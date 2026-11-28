@@ -2,6 +2,12 @@
  * REEA-1270 — near-miss panel + committed zero-offer replay probe (local or
  * served base). Reports, per query/viewport/locale: cards, the labelled
  * correction line (R-2), the recovery band, first-card ms and overflow.
+ *
+ * REEA-1299 — `firstCardMs` is the first frame a result card has a non-zero
+ * box, polled from navigation commit (the scripts/reea1275-probe.mjs paint
+ * definition). The earlier revision waited for `domcontentloaded` first, which
+ * reported document completion (0.7–2.0 s after paint) instead of first card.
+ * The navigation split is kept on each row so serve time stays attributable.
  */
 import { existsSync, writeFileSync, readFileSync } from "node:fs";
 import { brotliDecompressSync } from "node:zlib";
@@ -32,10 +38,34 @@ for (const q of SET) for (const width of WIDTHS) for (const loc of LOCALES) {
   if (loc === "ar") await ctx.addCookies([{ name: "rc_locale", value: "ar", url: BASE }]);
   const page = await ctx.newPage();
   const t0 = Date.now();
-  await page.goto(`${BASE}/results?q=${encodeURIComponent(q)}&market=KW`, { waitUntil: "domcontentloaded", timeout: 120000 });
+  // REEA-1299 — the gate is the shopper-visible first card, so poll from
+  // `commit` for a card with a non-zero box: the same paint definition
+  // scripts/reea1275-probe.mjs uses. Waiting for `domcontentloaded` first made
+  // this probe report document-parse completion, which lands 0.7–2.0 s AFTER
+  // the card paints, so the old number was not a first-card measurement.
+  await page.goto(`${BASE}/results?q=${encodeURIComponent(q)}&market=KW`, { waitUntil: "commit", timeout: 120000 });
   let firstCardMs = null;
-  try { await page.waitForSelector('article.result-card:not([aria-hidden])', { timeout: 20000 }); firstCardMs = Date.now() - t0; } catch {}
+  const paintDeadline = t0 + 20000;
+  while (Date.now() < paintDeadline) {
+    const painted = await page
+      .evaluate(() => {
+        for (const card of document.querySelectorAll('article.result-card:not([aria-hidden])')) {
+          const r = card.getBoundingClientRect();
+          if (r.width > 0 && r.height > 0) return performance.now();
+        }
+        return null;
+      })
+      .catch(() => null);
+    if (painted !== null) { firstCardMs = Date.now() - t0; break; }
+    await page.waitForTimeout(50);
+  }
   await page.waitForTimeout(4500);
+  // Keep the navigation split next to the paint number so serve time and
+  // document completion stay attributable (REEA-1299).
+  const nav = await page.evaluate(() => {
+    const n = performance.getEntriesByType("navigation")[0];
+    return n ? { responseStart: Math.round(n.responseStart), domContentLoaded: Math.round(n.domContentLoadedEventEnd), load: Math.round(n.loadEventEnd) } : null;
+  });
   const data = await page.evaluate(() => {
     const norm = (s) => (s ?? "").replace(/\s+/g, " ").trim();
     const line = document.querySelector("[data-near-miss-correction]");
@@ -48,8 +78,8 @@ for (const q of SET) for (const width of WIDTHS) for (const loc of LOCALES) {
       overflow: document.documentElement.scrollWidth > window.innerWidth + 1,
     };
   });
-  rows.push({ q, width, loc, firstCardMs, ...data });
-  console.log(`${q} ${width}/${loc}: cards=${data.cards} empty=${data.empty} line=${data.line ? data.line.to : "-"} recovery=${data.recovery} first=${firstCardMs} overflow=${data.overflow}`);
+  rows.push({ q, width, loc, firstCardMs, nav, ...data });
+  console.log(`${q} ${width}/${loc}: cards=${data.cards} empty=${data.empty} line=${data.line ? data.line.to : "-"} recovery=${data.recovery} first=${firstCardMs} dcl=${nav?.domContentLoaded ?? "?"} overflow=${data.overflow}`);
   await ctx.close();
 }
 await browser.close();
