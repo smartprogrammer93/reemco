@@ -27,6 +27,7 @@ import { resolveRequestLocale } from "@/lib/i18n-server";
 import { countryLabel } from "@/lib/results-meta";
 import { fill, getStrings } from "@/lib/i18n";
 import { siteOrigin } from "@/lib/site-origin";
+import "../../surfaces.css";
 
 /**
  * REEA-1268 (Bet 1a, rank 2) — the shopper-facing category browse surface.

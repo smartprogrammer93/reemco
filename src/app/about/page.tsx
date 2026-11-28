@@ -1,6 +1,7 @@
 import StaticPage, { StaticSection } from "@/components/StaticPage";
 import { getStrings } from "@/lib/i18n";
 import { resolveRequestLocale } from "@/lib/i18n-server";
+import "../surfaces.css";
 
 /* REEA-181 — copy blocks are final per the accepted design spec; keep each
    page ≈ one screen at 375px. */

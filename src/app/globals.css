@@ -169,7 +169,6 @@
   --rc-dark-action: #3D4EFF;
   --rc-dark-action-hover: #6E82FF;
 }
-
 /* REEA-1159 — theme resolution. Three states over ONE palette (no new hex):
    1. no explicit choice: follow the OS (the guarded media query below), which
       is the pre-REEA-1159 behaviour;
@@ -183,8 +182,9 @@
    has no mixins; src/app/theme-css.test.ts pins the two lists to be identical.
    `color-scheme` follows the choice too, so native scrollbars and form
    controls match the theme the shopper picked. */
-@media (prefers-color-scheme: dark) {
-  :root:not([data-theme="light"]) {
+@media (prefers-color-scheme: dark){
+:root:not([data-theme="light"]) {
+
     --rc-canvas: var(--rc-dark-canvas);
     --rc-surface: var(--rc-dark-surface);
     --rc-surface-sunken: var(--rc-dark-surface-sunken);
@@ -208,21 +208,21 @@
     --rc-skeleton-bg: #1A2129;
     --rc-skeleton-fill: #26303B;
   }
-
-  /* REEA-760 coupon chip fix (spec §6): the dark swap moves the chip fg to
+/* REEA-760 coupon chip fix (spec §6): the dark swap moves the chip fg to
      #FBBF24 but keeps the cream background (~1.5:1). The chip background
      follows the dark line token → #FBBF24 on #3A3128 ≈ 7.6:1; the light
      pairing stays untouched above. Existing tokens only. */
-  :root:not([data-theme="light"]) .coupon-badge {
+:root:not([data-theme="light"]) .coupon-badge {
+
     background: var(--rc-dark-line);
   }
 }
-
 /* REEA-1159 — the explicit dark choice, same mapping as the OS block above.
    Higher specificity than the base :root block, so it wins whether or not the
    OS is dark; the explicit light choice simply omits the attribute mapping
    and inherits the base light :root values. */
 :root[data-theme="dark"] {
+
   color-scheme: dark;
   --rc-canvas: var(--rc-dark-canvas);
   --rc-surface: var(--rc-dark-surface);
@@ -247,22 +247,22 @@
   --rc-skeleton-bg: #1A2129;
   --rc-skeleton-fill: #26303B;
 }
-
 /* REEA-1159 — an explicit light choice must also defeat a dark OS at the
    native-controls level. */
 :root[data-theme="light"] {
+
   color-scheme: light;
 }
-
 /* Layout gutter tightens below 400px (Direction A: 16px mobile density). */
-@media (max-width: 400px) {
-  :root {
+@media (max-width: 400px){
+:root {
+
     --rc-gutter: var(--rc-gutter-mobile);
   }
 }
-
 /* Arabic typography: designed, not a mirrored fallback. */
 [dir="rtl"] {
+
   --rc-font-body: var(--rc-font-arabic);
   --rc-font-display: var(--rc-font-arabic);
   --rc-font-mono: var(--rc-font-arabic);
@@ -282,48 +282,48 @@
   --rc-text-micro: 600 10px/16px var(--rc-font-arabic);
   letter-spacing: 0;
 }
-
 /* Latin product tokens inside AR are bidi-isolated, never split mid-token. */
 .lat {
+
   direction: ltr;
   unicode-bidi: isolate;
   font-family: var(--rc-font-display);
   font-variant-numeric: tabular-nums;
 }
-
-[dir="rtl"] .num,
 [dir="rtl"] .price {
+
   font-family: var(--rc-font-display);
   font-variant-numeric: tabular-nums;
 }
 body {
+
   background: var(--rc-canvas);
   color: var(--rc-body-text);
   font: var(--rc-text-body);
 }
-
 h1,
 h2,
 h3 {
+
   color: var(--rc-ink);
 }
-
 /* Display tracking per the brief's type scale (ls -.025em). */
 h1 {
+
   letter-spacing: -0.025em;
 }
-
 /* Tabular numerals on every price, count, and timestamp. The `!important` is
    load-bearing: price spans set type via the inline `font:` shorthand
    (font: var(--rc-text-price)), and that shorthand resets font-variant to its
    initial value — a plain class declaration loses to the inline style.
    Measured proof: proof.js in the REEA-53 harness (plain loses, important wins). */
 .tabular {
+
   font-variant-numeric: tabular-nums !important;
 }
-
 /* Header — sticky surface with a hairline (restraint carries over) */
 .site-header {
+
   position: sticky;
   top: 0;
   z-index: 20;
@@ -331,19 +331,19 @@ h1 {
   background: var(--rc-surface);
   border-bottom: 1px solid var(--rc-line);
 }
-
 /* Shared focus treatment: visible amber-ringed focus on controls. */
 .focusable:focus-visible,
 input:focus-visible,
 button:focus-visible,
 a:focus-visible {
+
   outline: none;
   border-color: var(--rc-primary);
   box-shadow: var(--rc-focus-ring);
 }
-
 /* Offer/result card: elev-1 → elev-2 + lift on hover/focus */
 .result-card {
+
   background: var(--rc-surface);
   border: 1px solid var(--rc-line);
   border-radius: var(--rc-radius-card);
@@ -354,54 +354,47 @@ a:focus-visible {
     box-shadow var(--rc-motion-fast) var(--rc-ease-out),
     border-color var(--rc-motion-fast) var(--rc-ease-out);
 }
-
 .result-card:hover,
 .result-card:focus-within {
+
   transform: translateY(-2px);
   box-shadow: var(--rc-elev-2);
   border-color: var(--rc-line-strong);
 }
-
 /* REEA-983 — the empty-state card is a status surface, not a clickable result:
    suppress the card hover lift so it never advertises an interaction it does
    not have (its pills and retry form carry the interactivity). */
 .result-card.empty-state:hover,
 .result-card.empty-state:focus-within {
+
   transform: none;
   box-shadow: var(--rc-elev-1);
   border-color: var(--rc-line);
 }
-
 /* Out-of-stock card: honest, muted, non-buyable */
 .result-card.is-oos {
+
   opacity: 0.7;
 }
-
-/* Best offer: elev-2 permanently + signal border */
-.result-card.is-best {
-  border-color: var(--rc-primary);
-  box-shadow: var(--rc-elev-2);
-}
-
 /* Coupon badge: amber pill, coupon VALUE only */
 .coupon-badge {
+
   background: var(--rc-fresh-bg);
   color: var(--rc-fresh);
   border-radius: var(--rc-radius-pill);
   padding: 2px 10px;
   font: var(--rc-text-small);
 }
-
 /* REEA-1095 AC12 — the REEA-760 dark remedy above sits BEFORE this base rule,
    so the base's --rc-fresh-bg won the cascade and the live dark page still
    measured #FBBF24 on #FEF3C7 ≈ 1.5:1 on results/product coupon pills. Same
    remedy, placed after the base: #FBBF24 on #3A3128 ≈ 7.6:1. */
-@media (prefers-color-scheme: dark) {
-  :root:not([data-theme="light"]) .coupon-badge {
+@media (prefers-color-scheme: dark){
+:root:not([data-theme="light"]) .coupon-badge {
+
     background: var(--rc-dark-line);
   }
 }
-
 /* REEA-760 coupon honesty line — one row per issuing retailer: chip →
    attribution → effective number. Layout rides the existing utilities
    (flex-wrap + gap-x-2/gap-y-1 + mt-2, i.e. the --rc-space-2/--rc-space-1
@@ -414,67 +407,55 @@ a:focus-visible {
    space is tight — number > chip > attribution — comes from nowrap-number +
    capped-chip + wrapping-attribution alone. */
 .coupon-line {
+
   min-width: 0;
 }
-
 .coupon-line .coupon-badge {
+
   min-width: 0;
   max-width: 28ch;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+@media (max-width: 640px){
+.coupon-line .coupon-badge {
 
-@media (max-width: 640px) {
-  .coupon-line .coupon-badge {
     max-width: 20ch;
   }
 }
-
 /* Attribution: the meta-stamp grammar (§2 table), muted. */
 .coupon-via {
+
   font: var(--rc-text-meta);
   text-transform: uppercase;
   letter-spacing: 0.04em;
   color: var(--rc-muted);
 }
-
 /* Effective number: the terminal eye-stop — label weight, primary hue,
    never wraps internally. */
 .coupon-effective {
+
   font: var(--rc-text-label);
   color: var(--rc-muted);
   white-space: nowrap;
 }
-
 .coupon-effective bdi {
+
   color: var(--rc-primary);
 }
-
 /* Meta stamps ("live · 3s ago · Jarir", section labels) — receipt-printer
    cue: system mono, uppercase, wide tracking. */
 .label-token,
 .meta-stamp {
+
   font: var(--rc-text-meta);
   text-transform: uppercase;
   letter-spacing: 0.04em;
 }
-
-/* Savings pill: sits directly after the price — green always means money
-   saved; the number the user decides on stays the loudest element. */
-.savings-pill {
-  display: inline-flex;
-  align-items: center;
-  border-radius: var(--rc-radius-pill);
-  background: var(--rc-savings-bg);
-  color: var(--rc-savings);
-  padding: 2px 10px;
-  font: var(--rc-text-small);
-  font-weight: 600;
-}
-
 /* Best-price flag: signal tint — the loudest non-price moment on a card. */
 .best-flag {
+
   display: inline-flex;
   align-items: center;
   border-radius: var(--rc-radius-pill);
@@ -483,18 +464,17 @@ a:focus-visible {
   padding: 2px 10px;
   font: var(--rc-text-label);
 }
-
 /* REEA-835 — pending swap in the best-flag slot: while the Kuwait retailer
    batch is still in flight the lead card carries the checking state instead
    of an unqualified "Best price". Same box (inline-flex pill, same padding +
    label font) so the settle swap moves nothing; the muted tint reads as
    progress, not as a price claim. */
 .best-flag-pending {
+
   background: transparent;
   border: 1px dashed var(--rc-muted);
   color: var(--rc-muted);
 }
-
 /* REEA-944 — pending-pill containment (REEA-863 spec, mirrors the REEA-848
    offer-row contract: min-width:0 + truncation inside a flex row). At the
    1280px two-column layout the pill's intrinsic min-content width ("Checking
@@ -505,6 +485,7 @@ a:focus-visible {
    REEA-835/847 pending decision and the settle swap are untouched, and the
    box (padding 2px 8px/10px, label font) does not change. */
 .best-flag-pending {
+
   min-width: 0;
   max-width: 100%;
   overflow: hidden;
@@ -512,7 +493,6 @@ a:focus-visible {
   white-space: nowrap;
   flex: 0 1 auto; /* may shrink, never grows past the row */
 }
-
 /* The pill is an inline-flex box: text-overflow applies to block containers,
    not to the flex container itself, so the ellipsis lives on the blockified
    text item (the <bdi>) — min-width:0 lets it shrink below its one-line
@@ -520,12 +500,12 @@ a:focus-visible {
    ellipsis. Direction-agnostic (works identically under dir="rtl"); no
    directional properties added per the REEA-863 RTL rule. */
 .best-flag-pending bdi {
+
   display: block;
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
 }
-
 /* REEA-963 R1 FR-1.3 — price-sanity warning chip: flagged offers stay
    visible but must not read as trustworthy, nor as an error state (designer
    brief: small inline badge + tooltip). Reuses the pending pill's muted
@@ -534,6 +514,7 @@ a:focus-visible {
    visual family. The full reason sentence rides the native `title`
    attribute on the chip's span (one hover/tap away). */
 .price-warn {
+
   display: inline-flex;
   align-items: center;
   border-radius: var(--rc-radius-pill);
@@ -545,12 +526,16 @@ a:focus-visible {
   min-width: 0;
   max-width: 100%;
 }
-
-/* Freshness / provenance stamp: mono uppercase, dot + relative time, never
-   omitted. REEA-283: nowrap + a min-width sized to the 'UPDATED {n} MINUTES
+/* Freshness / provenance stamp: mono uppercase,
+dot + relative time,
+never
+   omitted. REEA-283: nowrap + a min-width sized to the 'UPDATED {
+n}
+MINUTES
    AGO' copy — the chip keeps one line and its width no longer jiggle-shifts
    the row when the digit grows from one to two characters. */
 .fresh-chip {
+
   display: inline-flex;
   align-items: center;
   gap: 6px;
@@ -561,28 +546,27 @@ a:focus-visible {
   white-space: nowrap;
   min-width: 110px;
 }
-
 .fresh-dot {
+
   width: 8px;
   height: 8px;
   border-radius: var(--rc-radius-pill);
   background: var(--rc-savings); /* < 10 min */
 }
-
 .fresh-dot.is-late {
+
   background: var(--rc-fresh); /* ≥ 10 min — amber */
 }
-
 /* REEA-283 price rows: the LEAD figure carries the row's own treatment
    inline on .price-cur (hero: --rc-text-price/--rc-savings; retailer rows:
    font-weight 600/--rc-ink). The converted side rides beside it on the same
    baseline — small muted stamp, never wrapping inside the row. */
 .price-alt {
+
   font: var(--rc-text-small);
   color: var(--rc-muted);
   white-space: nowrap;
 }
-
 /* REEA-451 F8 — Arabic-session meta-stamp override: the converted-price stamp
    reads as body text — body-size line (13px/1.5), plain case and tracking.
    REEA-447 R3: the same override now covers .meta-stamp too — uppercase +
@@ -593,15 +577,16 @@ a:focus-visible {
 html[lang="ar"] .price-alt,
 html[lang="ar"] .meta-stamp,
 html[lang="ar"] .coupon-via {
+
   font-family: var(--rc-font-body);
   font-size: 13px;
   line-height: 1.5;
   text-transform: none;
   letter-spacing: normal;
 }
-
 /* Primary action (Search / Go to store / Retry) */
 .btn-primary {
+
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -611,20 +596,19 @@ html[lang="ar"] .coupon-via {
   font-weight: 600;
   transition: background var(--rc-motion-fast) var(--rc-ease-out);
 }
-
 .btn-primary:hover {
+
   background: var(--rc-primary-deep);
 }
-
 /* REEA-448 G4 — the retailer-row status cluster keeps an explicit 8px gutter
    between the lowest-listed badge and the stock dot+label; it was measured
    flush at 1280 on the deployed shell, so the row states its own gutter with
    the shared token instead of relying on utility order. Applies in both flex
    directions, so the stacked (<sm) shape gets the same breathing room. */
 .offer-row {
+
   gap: var(--rc-space-2);
 }
-
 /* REEA-448 G3 — store-button squeeze. The button label ("Go to store" /
    "إلى المتجر") is short and must never wrap, at any width; the squeeze part —
    tightened inline padding and the 36px floor, with the approx-conversion
@@ -632,97 +616,23 @@ html[lang="ar"] .coupon-via {
    absorbing it via min-width:0 — is scoped >=1280px per the spec. Unlayered
    rules like these win over the utility classes on the same element. */
 .offer-row .btn-primary {
+
   white-space: nowrap;
 }
+@media (min-width: 1280px){
+.offer-row .btn-primary {
 
-@media (min-width: 1280px) {
-  .offer-row .btn-primary {
     padding-inline: var(--rc-space-3); /* 12px */
     min-height: 36px;
   }
+.offer-row .price-alt {
 
-  .offer-row .price-alt {
     min-width: 0;
   }
 }
-
-/* Outline action: CTA on non-best offer cards */
-.btn-outline {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  border-radius: var(--rc-radius-control);
-  border: 1px solid var(--rc-primary);
-  color: var(--rc-primary);
-  background: transparent;
-  font-weight: 600;
-  transition: background var(--rc-motion-fast) var(--rc-ease-out);
-}
-
-.btn-outline:hover {
-  background: var(--rc-primary-tint);
-}
-
-/* Text input (hero 52px / compact 40px) */
-.text-input {
-  border: 1px solid var(--rc-line);
-  border-radius: var(--rc-radius-control);
-  background: var(--rc-surface);
-  color: var(--rc-ink);
-  font: var(--rc-text-body);
-  box-shadow: var(--rc-elev-1);
-}
-
-.text-input::placeholder {
-  color: var(--rc-muted);
-}
-
-/* Hero band: solid espresso band, ivory type, rounded bottom — stronger
-   contrast than the old gradient, less template-y. */
-.hero-band {
-  background: var(--rc-hero);
-  border-radius: 0 0 24px 24px;
-  padding-block: var(--rc-section-pad);
-  padding-inline: var(--rc-gutter);
-}
-
-.hero-title {
-  font: var(--rc-text-display);
-  letter-spacing: -0.025em;
-  color: var(--rc-dark-ink);
-}
-
-/* The one amber underline accent — sits under "best price" only. */
-.hero-accent {
-  border-bottom: 3px solid var(--rc-accent);
-}
-
-/* REEA-1156 D5 — Arabic glyph metrics make the inline box of "أفضل سعر"
-   taller than the h1 line box (measured accent y111–186 while the h1 ends at
-   165 and the paragraph starts at 173: a 13px overlap through the first
-   Arabic line). The Latin accent wraps across two h1 lines and stays clear
-   (EN 125–207 vs paragraph 209), so the anchored box is scoped to RTL: the
-   accent is painted at the h1's own block box (36px at 375), never at the
-   font's content-box bottom. Static inline position is preserved, so the
-   word stays in its designed slot; only the 3px bar moves to the h1 edge. */
-[dir="rtl"] .rc-hero h1 {
-  position: relative;
-}
-
-[dir="rtl"] .hero-accent {
-  position: absolute;
-  inset-block: 0;
-  block-size: 100%;
-  border-bottom: 3px solid var(--rc-accent);
-}
-
-.hero-sub {
-  color: var(--rc-dark-body-text);
-  font: var(--rc-text-body);
-}
-
 /* Preset-query chips on the espresso band */
 .query-pill {
+
   display: inline-flex;
   align-items: center;
   border-radius: var(--rc-radius-pill);
@@ -735,33 +645,34 @@ html[lang="ar"] .coupon-via {
   min-height: 36px;
   transition: background var(--rc-motion-fast) var(--rc-ease-out);
 }
-
 .query-pill:hover {
+
   background: rgba(245, 239, 230, 0.24);
 }
-
 /* Below-the-fold chips on canvas (results empty state) */
 .query-pill-on-light {
+
   background: var(--rc-primary-tint);
   color: var(--rc-primary);
 }
-
 /* REEA-983 — dark-mode pill contrast (same bug class as the REEA-760 coupon
    chip fix): the tint token keeps its light value in dark (the brief pins dark
    overrides to nine roles only), so the pill kept #FFEDD5 behind the flipped
    #FB923C primary ≈ 1.98:1, under the 4.5:1 floor at 13px. Component-level
    override, placed AFTER .query-pill:hover so it wins the equal-specificity
    cascade: #FB923C on #2B2118 ≈ 6.9:1. */
-@media (prefers-color-scheme: dark) {
-  :root:not([data-theme="light"]) .query-pill-on-light {
+@media (prefers-color-scheme: dark){
+:root:not([data-theme="light"]) .query-pill-on-light {
+
     background: var(--rc-dark-surface-sunken);
     color: var(--rc-dark-primary);
   }
+:root:not([data-theme="light"]) .query-pill-on-light:hover {
 
-  :root:not([data-theme="light"]) .query-pill-on-light:hover {
     background: var(--rc-dark-line);
   }
 }
+
 
 /* Loading ghosts: card-shaped blocks with a sheen — pre-first-offer never a
    blank area. */
@@ -774,13 +685,6 @@ html[lang="ar"] .coupon-via {
     opacity: 0.55;
   }
 }
-
-.r2-skeleton {
-  background: var(--rc-line);
-  border-radius: var(--rc-radius-control);
-  animation: rc-sheen 1.2s ease-in-out infinite;
-}
-
 /* Ghost card for the results streaming skeleton (REEA-224 item 2): real card
    geometry — radius 14px, card padding, one gutter between ghosts — so the
    footer sits at the same height from first paint through the settled grid.
@@ -790,6 +694,7 @@ html[lang="ar"] .coupon-via {
    the grid gutter below it — so streamed cards land inside their ghosts
    instead of nudging the page while slower retailers answer. */
 .skeleton-card {
+
   background: var(--rc-canvas);
   border: 1px solid var(--rc-line);
   border-radius: var(--rc-radius-card);
@@ -797,22 +702,21 @@ html[lang="ar"] .coupon-via {
   min-height: 640px;
   margin-bottom: var(--rc-space-4);
 }
+@media (max-width: 640px){
+.skeleton-card {
 
-@media (max-width: 640px) {
-  .skeleton-card {
     min-height: 560px;
   }
 }
-
 /* Skeleton fill bars: 12px tall on the deeper skeleton tone (REEA-224 item
    2). Heights live here so every ghost bar shares the exact figure. */
 .skeleton-block {
+
   height: 12px;
   background: var(--rc-skeleton-fill);
   border-radius: var(--rc-radius-control);
   animation: rc-sheen 1.2s ease-in-out infinite;
 }
-
 /* REEA-778 — the first-flush reserve boxes ride lh tiers (staged unit
    cc1b0a4; paired markup classes shipped on the merged head, these css
    sides complete them). lh is measured against the element's own line box,
@@ -825,52 +729,55 @@ html[lang="ar"] .coupon-via {
    Coverage line: desktop 2lh; mobile EN wraps deeper (7lh), the Arabic
    sentence lands shorter (html[lang=ar] override 5lh). */
 .heading-slot {
+
   height: calc(clamp(28px, 2.4vw, 32px) * 1.12) !important; /* --rc-text-h1 */
 }
-
 .coverage-line {
+
   overflow: clip;
   min-height: 2.8em;
   min-height: 2lh !important;
 }
+@media (max-width: 640px){
+.heading-slot {
 
-@media (max-width: 640px) {
-  .heading-slot {
     height: calc(clamp(28px, 2.4vw, 32px) * 2.24) !important; /* two h1 lines */
   }
-  .coverage-line {
+.coverage-line {
+
     min-height: 9.8em;
     min-height: 7lh !important;
   }
-  html[lang="ar"] .coverage-line {
+html[lang="ar"] .coverage-line {
+
     min-height: 7.5em;
     min-height: 5lh !important;
   }
 }
-
 /* REEA-793 — pending row: the fixed box DIRECTLY UNDER the count line, both
    views. Carries the shipped skeleton pulse-bar motif (skeleton-block) plus
    the honest label; no competing price. Renders ONLY in pending mode —
    normal passes add no box. */
 .pending-row {
+
   display: flex;
   flex-direction: column;
   align-items: flex-start;
   gap: 6px;
 }
-
 .pending-row .pending-row-bar {
+
   width: 220px;
 }
-
 /* REEA-793 B2 — the amber coverage-status pill rides the SAME coverage-line
    box; the trailing token is the sole interactive element in the line. */
 .coverage-status-chip {
+
   margin-inline-start: 6px;
   gap: 4px;
 }
-
 .coverage-refresh {
+
   font: inherit;
   color: inherit;
   background: none;
@@ -879,10 +786,10 @@ html[lang="ar"] .coupon-via {
   cursor: pointer;
   text-decoration: underline;
 }
-
 /* Sole interactive token keeps a real hit area on narrow screens (>=44px). */
-@media (max-width: 640px) {
-  .coverage-refresh {
+@media (max-width: 640px){
+.coverage-refresh {
+
     min-height: 44px;
     min-width: 44px;
     display: inline-flex;
@@ -890,22 +797,22 @@ html[lang="ar"] .coupon-via {
     justify-content: center;
   }
 }
-
 /* REEA-964 FR-2 — the related-accessories band: the SECOND product section,
    always labeled, visually subordinate to primary results (compact list rows
    instead of full cards, muted band surface). The per-item chip names every
    row as related, never a match. Visual polish beyond this structure belongs
    to the Graphic Designer. */
 .related-band {
+
   border-top: 1px dashed var(--rc-line-strong);
   padding-top: var(--rc-space-4);
 }
-
 .related-band .related-band-title {
+
   letter-spacing: 0.02em;
 }
-
 .related-band .related-band-list {
+
   list-style: none;
   margin: 0;
   padding: 0;
@@ -913,21 +820,21 @@ html[lang="ar"] .coupon-via {
   grid-template-columns: minmax(0, 1fr);
   gap: var(--rc-space-2);
 }
+@media (min-width: 1280px){
+.related-band .related-band-list {
 
-@media (min-width: 1280px) {
-  .related-band .related-band-list {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
-
 .related-band .related-item {
+
   display: flex;
   align-items: baseline;
   gap: var(--rc-space-2);
   min-width: 0;
 }
-
 .related-band .related-chip {
+
   flex: 0 0 auto;
   font: var(--rc-text-small);
   color: var(--rc-muted);
@@ -935,8 +842,8 @@ html[lang="ar"] .coupon-via {
   border-radius: var(--rc-radius-pill);
   padding: 2px 10px;
 }
-
 .related-band .related-item-link {
+
   display: flex;
   min-width: 0;
   flex-wrap: wrap;
@@ -945,12 +852,12 @@ html[lang="ar"] .coupon-via {
   color: inherit;
   text-decoration: none;
 }
-
 .related-band .related-item-link:hover .related-item-title {
+
   text-decoration: underline;
 }
-
 .related-band .related-item-title {
+
   font: var(--rc-text-body);
   color: var(--rc-ink);
   min-width: 0;
@@ -959,43 +866,43 @@ html[lang="ar"] .coupon-via {
   -webkit-line-clamp: 1;
   -webkit-box-orient: vertical;
 }
-
 /* REEA-1201 (Bet 7A-2) — the labelled accessory band reuses the related band's
    compact-row structure (one column at 375, two at ≥1280, minmax(0,1fr)
    tracks) so it cannot widen the page. Only the band identity differs. */
 .accessory-band {
+
   border-top-style: solid;
 }
-
 /* REEA-1201 AC 7b-1 — the honest in-scope count line. It is a plain statement,
    not a chip: it must wrap instead of widening the page at 375, and its digits
    stay LTR-isolated in Arabic through the surrounding bdi/template. */
 .in-scope-count,
 .thin-shelf-line {
+
   max-width: 100%;
   overflow-wrap: anywhere;
   word-break: normal;
 }
-
 /* REEA-793 B2 — lh tiers grow ONE STEP only in has-status mode (desktop 2lh
    -> 3lh; mobile EN 7lh -> 8lh; AR 5lh -> 6lh). Same !important single-owner
    pattern as the base tiers; the normal (no-status) pass is untouched. */
 .coverage-line.has-status {
+
   min-height: 4.2em;
   min-height: 3lh !important;
 }
+@media (max-width: 640px){
+.coverage-line.has-status {
 
-@media (max-width: 640px) {
-  .coverage-line.has-status {
     min-height: 11.2em;
     min-height: 8lh !important;
   }
-  html[lang="ar"] .coverage-line.has-status {
+html[lang="ar"] .coverage-line.has-status {
+
     min-height: 9em;
     min-height: 6lh !important;
   }
 }
-
 /* REEA-945 — SE-class (≤375px) pre-results chrome compaction. Measured on a
    prod serve (375x667, cold settled): the wrapped sticky header (113px) plus
    the wrapping selection row (124px EN / 168px AR) put ~500px of chrome above
@@ -1011,32 +918,21 @@ html[lang="ar"] .coupon-via {
    the page itself gains no horizontal overflow (AC3) and every control stays
    present and honest (AC2). The REEA-835/847 coverage line / pending chip and
    the REEA-848 CTA token-wrap rule are untouched; no data or ranking change. */
-@media (max-width: 375px) {
-  .site-header form {
+@media (max-width: 375px){
+.site-header form {
+
     flex-wrap: nowrap;
   }
-  .site-header form input[type="search"] {
+.site-header form input[type="search"] {
+
     flex: 1 1 0%;
     min-width: 0;
   }
-  .site-header form button[type="submit"] {
+.site-header form button[type="submit"] {
+
     width: auto;
   }
-  .selection-row,
-  .selection-row nav {
-    flex-wrap: nowrap;
-  }
-  .selection-row {
-    overflow-x: auto;
-  }
-  .selection-row > * {
-    flex-shrink: 0;
-  }
-  .selection-row .query-pill {
-    flex-shrink: 0;
-  }
 }
-
 /* REEA-822 — the results route fills the first viewport from first paint so
    the footer never renders INSIDE the loading/provisional shell. Measured on
    stamp 0d2e1eb at 375x812 (Fast-3G, scripts/reea822-cls-probe.mjs): the
@@ -1053,10 +949,10 @@ html[lang="ar"] .coupon-via {
    state) the main column stretches to the viewport and the footer sits below
    the fold. */
 .results-viewport-reserve {
+
   min-height: 100vh;
   min-height: 100svh;
 }
-
 /* ============================================================================
  * The Arrival — the signature moment (Brief v4). On results load a slim amber
  * pulse bar sweeps left→right while retailer chips ignite one-by-one
@@ -1065,16 +961,16 @@ html[lang="ar"] .coupon-via {
  * REAL per-retailer subtask states — never synthetic timers. Reduced motion:
  * plain fade, no transforms.
  * ========================================================================== */
-
 .pulse-bar {
+
   position: relative;
   height: 6px;
   border-radius: var(--rc-radius-pill);
   background: var(--rc-line);
   overflow: hidden;
 }
-
 .pulse-bar-fill {
+
   position: absolute;
   /* REEA-451 F7 — logical inset so the fill anchors the writing-direction's
      start edge automatically: right-first under dir=rtl, left under ltr
@@ -1085,15 +981,16 @@ html[lang="ar"] .coupon-via {
   background: var(--rc-primary);
   transition: width var(--rc-motion-arrival) var(--rc-ease-out);
 }
-
 /* The amber sweep: a slim highlight traveling left→right across the bar. */
 .pulse-bar-fill::after {
+
   content: "";
   position: absolute;
   inset: 0;
   background: linear-gradient(90deg, transparent, var(--rc-accent), transparent);
   animation: rc-sweep 1.4s ease-in-out infinite;
 }
+
 
 @keyframes rc-sweep {
   from {
@@ -1103,26 +1000,8 @@ html[lang="ar"] .coupon-via {
     transform: translateX(100%);
   }
 }
-
-/* Completion: the bar settles to savings-green. */
-.pulse-bar-fill.is-done {
-  background: var(--rc-savings);
-}
-
-.pulse-bar-fill.is-done::after {
-  animation: none;
-  content: none;
-}
-
-/* Rail of retailer chips: outlined → filled as offers land ("ignite"). */
-.rc-chip-rail {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--rc-space-2);
-  align-items: center;
-}
-
 .rc-chip {
+
   display: inline-flex;
   align-items: center;
   gap: 6px;
@@ -1138,27 +1017,6 @@ html[lang="ar"] .coupon-via {
     color var(--rc-motion-fast) var(--rc-ease-out);
 }
 
-.rc-chip.is-collecting {
-  border-color: var(--rc-primary);
-  color: var(--rc-primary);
-}
-
-/* Landed: the chip ignites with the signal color and pulses once. The pulse
-   rides the same stagger ladder as the card cascade, so a snapshot that lands
-   already-complete still reads as chips lighting up in sequence. */
-.rc-chip.is-done {
-  border-color: transparent;
-  background: var(--rc-primary);
-  color: var(--rc-on-primary);
-  animation: rc-chip-pulse var(--rc-motion-fast) var(--rc-ease-out);
-  animation-delay: calc(var(--cascade-index, 0) * var(--rc-stagger));
-}
-
-.rc-chip.is-failed {
-  border-color: var(--rc-error);
-  background: var(--rc-error-bg);
-  color: var(--rc-error);
-}
 
 @keyframes rc-chip-pulse {
   0% {
@@ -1169,27 +1027,19 @@ html[lang="ar"] .coupon-via {
   }
 }
 
-/* In-progress spinner inside a collecting chip. */
-.pulse-spinner {
-  width: 12px;
-  height: 12px;
-  border-radius: var(--rc-radius-pill);
-  border: 2px solid var(--rc-line);
-  border-top-color: var(--rc-primary);
-  animation: rc-spin 0.8s linear infinite;
-}
 
 @keyframes rc-spin {
   to {
     transform: rotate(360deg);
   }
 }
-
 /* Offer-card arrival: rise 8px→0, opacity, stagger 45ms. */
 .pulse-cascade {
+
   animation: rc-rise var(--rc-motion-arrival) var(--rc-ease-out) both;
   animation-delay: calc(var(--cascade-index, 0) * var(--rc-stagger));
 }
+
 
 @keyframes rc-rise {
   from {
@@ -1201,9 +1051,9 @@ html[lang="ar"] .coupon-via {
     transform: translateY(0);
   }
 }
-
 /* Cached-repeat label chip: clears when fresh lands. */
 .cached-chip {
+
   display: inline-flex;
   align-items: center;
   border-radius: var(--rc-radius-pill);
@@ -1212,24 +1062,16 @@ html[lang="ar"] .coupon-via {
   padding: 2px 10px;
   font: var(--rc-text-small);
 }
-
 /* REEA-1095 AC12 — same bug class as the coupon chip: --rc-fresh-bg is not
    swapped in dark, so #FBBF24 text sat on the cream #FEF3C7 fill (≈1.5:1).
    Follow the REEA-760 remedy: dark line surface → 7.6:1. */
-@media (prefers-color-scheme: dark) {
-  :root:not([data-theme="light"]) .cached-chip {
+@media (prefers-color-scheme: dark){
+:root:not([data-theme="light"]) .cached-chip {
+
     background: var(--rc-dark-line);
   }
 }
 
-/* Live dot for freshly collected offers (< 10 min → green pulse). */
-.live-dot {
-  width: 8px;
-  height: 8px;
-  border-radius: var(--rc-radius-pill);
-  background: var(--rc-savings);
-  animation: rc-live-pulse 2s ease-in-out infinite;
-}
 
 @keyframes rc-live-pulse {
   0%,
@@ -1240,9 +1082,9 @@ html[lang="ar"] .coupon-via {
     box-shadow: 0 0 0 4px rgba(22, 101, 52, 0.4);
   }
 }
-
 /* Micro-interactions: press feedback on primary controls. */
 .r2-btn {
+
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -1253,44 +1095,37 @@ html[lang="ar"] .coupon-via {
   font-weight: 600;
   transition: background var(--rc-motion-fast) var(--rc-ease-out);
 }
-
 .r2-btn:hover {
+
   background: var(--rc-primary-deep);
 }
-
 .r2-btn:active {
+
   transform: scale(0.98);
 }
-
 .r2-btn:focus-visible {
+
   outline: none;
   box-shadow: var(--rc-focus-ring);
 }
-
 /* REEA-1095 AC12 — OS-dark contrast for filled actions. --rc-primary flips to
    the bright #FB923C in dark for text/icons on dark surfaces, so a white
    label on the old #FB923C fill measured 2.26:1 (Search/Go/Best effective
    price/Retry). The dark action surface keeps #FFFFFF at 5.18:1 (hover
    7.31:1). The retailer rail's landed chip rides the same fill. */
-@media (prefers-color-scheme: dark) {
-  :root:not([data-theme="light"]) .btn-primary,
-  :root:not([data-theme="light"]) .r2-btn,
-  :root:not([data-theme="light"]) .rc-chip.is-done {
+@media (prefers-color-scheme: dark){
+:root:not([data-theme="light"]) .btn-primary,
+:root:not([data-theme="light"]) .r2-btn {
+
     background: var(--rc-dark-action);
     color: var(--rc-on-primary);
   }
+:root:not([data-theme="light"]) .btn-primary:hover,
+:root:not([data-theme="light"]) .r2-btn:hover {
 
-  :root:not([data-theme="light"]) .btn-primary:hover,
-  :root:not([data-theme="light"]) .r2-btn:hover {
     background: var(--rc-dark-action-hover);
   }
-
-  /* Outline hover: the light tint kept #FB923C text at ≈2.0:1 in dark. */
-  :root:not([data-theme="light"]) .btn-outline:hover {
-    background: var(--rc-dark-surface-sunken);
-  }
 }
-
 /* REEA-930 — lead-card primary CTA: a two-line button (decision line +
    freshness line) on the .r2-btn filled treatment. The main line wraps
    BETWEEN whole tokens only (REEA-848 rule), so a long effective figure or
@@ -1299,27 +1134,27 @@ html[lang="ar"] .coupon-via {
    width around it (AC1 no-shift). Full-width inside the card, min tap
    target kept. */
 .cta-lead {
+
   flex-direction: column;
   gap: var(--rc-space-1);
   min-height: 52px;
   padding-block: var(--rc-space-2);
   white-space: normal;
 }
-
 .cta-lead .cta-lead-main {
+
   display: flex;
   flex-wrap: wrap;
   align-items: baseline;
   justify-content: center;
   column-gap: var(--rc-space-1);
 }
-
 .cta-lead .cta-lead-age {
+
   font: var(--rc-text-small);
   font-weight: 400;
   opacity: 0.85;
 }
-
 /* REEA-1091 — freshness-anchored offer-row CTA label. The anchors that carry
    it are inline-flex buttons, so a fragment of text + spans would become
    separate flex items and lose the authored whitespace ("Checked4s ago·Xcite").
@@ -1328,41 +1163,38 @@ html[lang="ar"] .coupon-via {
    between words (never inside the tabular age). White-space stays INHERITED so
    the .offer-row .btn-primary no-wrap rule keeps its guarantee. */
 .offer-cta-label {
+
   display: inline-block;
   min-width: 0;
   max-width: 100%;
 }
-
 /* Reduced motion: plain fades only — no transforms, no stagger, no sweep. */
-@media (prefers-reduced-motion: reduce) {
-  .result-card,
-  .btn-primary,
-  .btn-outline,
-  .query-pill,
-  .r2-btn {
+@media (prefers-reduced-motion: reduce){
+.result-card,
+.btn-primary,
+.query-pill,
+.r2-btn {
+
     transition: opacity 100ms linear;
   }
+.result-card:hover,
+.result-card:focus-within,
+.r2-btn:active {
 
-  .result-card:hover,
-  .result-card:focus-within,
-  .r2-btn:active {
     transform: none;
   }
+.pulse-bar-fill,
+.pulse-bar-fill::after,
+.pulse-cascade,
+.skeleton-block {
 
-  .pulse-bar-fill,
-  .pulse-bar-fill::after,
-  .pulse-cascade,
-  .pulse-spinner,
-  .live-dot,
-  .r2-skeleton,
-  .skeleton-block,
-  .rc-chip.is-done {
     animation: none;
   }
+.pulse-cascade {
 
-  .pulse-cascade {
     animation: rc-fade 100ms linear both;
   }
+
 
   @keyframes rc-fade {
     from {
@@ -1373,27 +1205,26 @@ html[lang="ar"] .coupon-via {
     }
   }
 }
-
-@media (max-width: 640px) {
-  /* REEA-75: the stacked header search needs two rows under sm, so the
+@media (max-width: 640px){
+/* REEA-75: the stacked header search needs two rows under sm, so the
      sticky header grows with its content instead of clipping it. */
-  .site-header {
+.site-header {
+
     height: auto;
   }
+.result-card {
 
-  .result-card {
     padding: var(--rc-space-4);
   }
 }
-
 /* ============================================================================
  * DIRECTION A — "SHELF" (REEA-1055 design pack, REEA-1069 implementation).
  * Retail-shelf grammar: price is the hero, one status token per offer, fixed
  * offer anatomy, 2-up aligned shelf at 1280, 44px targets. Every colour is a
  * --rc-* token; no forked hex below this line.
  * ========================================================================== */
-
 .sr-only {
+
   position: absolute;
   inline-size: 1px;
   block-size: 1px;
@@ -1401,9 +1232,9 @@ html[lang="ar"] .coupon-via {
   clip: rect(0 0 0 0);
   white-space: nowrap;
 }
-
 /* ---------- Global header: brand row + search row at 375 ---------- */
 .site-header {
+
   position: sticky;
   inset-block-start: 0;
   z-index: 30;
@@ -1412,8 +1243,8 @@ html[lang="ar"] .coupon-via {
   background: var(--rc-surface);
   border-block-end: 1px solid var(--rc-line);
 }
-
 .rc-header-inner {
+
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -1424,41 +1255,41 @@ html[lang="ar"] .coupon-via {
   padding-inline: var(--rc-gutter);
   padding-block: var(--rc-space-2);
 }
-
 .rc-brand {
+
   display: inline-flex;
   align-items: center;
   min-block-size: var(--rc-tap);
   flex: 0 0 auto;
 }
-
 .rc-wordmark {
+
   font: 700 22px/1 var(--rc-font-display);
   letter-spacing: -0.03em;
   color: var(--rc-ink);
   text-decoration: none;
   white-space: nowrap;
 }
-
 .rc-wordmark .dot {
+
   color: var(--rc-primary);
 }
-
 .rc-header-search {
+
   flex: 1 1 auto;
   display: flex;
   gap: var(--rc-space-2);
   min-inline-size: 0;
   min-block-size: var(--rc-tap);
 }
-
 .rc-search-field {
+
   position: relative;
   flex: 1 1 auto;
   min-inline-size: 200px;
 }
-
 .rc-search-field input {
+
   inline-size: 100%;
   block-size: var(--rc-tap);
   padding-inline: 14px 40px;
@@ -1468,12 +1299,12 @@ html[lang="ar"] .coupon-via {
   font: var(--rc-text-body);
   color: var(--rc-ink);
 }
-
 .rc-search-field input::placeholder {
+
   color: var(--rc-muted);
 }
-
 .rc-search-field .icon-search {
+
   position: absolute;
   inset-inline-end: 12px;
   inset-block-start: 50%;
@@ -1481,16 +1312,16 @@ html[lang="ar"] .coupon-via {
   color: var(--rc-muted);
   pointer-events: none;
 }
-
 .rc-header-actions {
+
   display: flex;
   align-items: center;
   gap: var(--rc-space-1);
   margin-inline-start: auto;
 }
-
 .rc-icon-btn,
 .rc-lang-btn {
+
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -1504,17 +1335,16 @@ html[lang="ar"] .coupon-via {
   color: var(--rc-ink);
   cursor: pointer;
 }
-
 .rc-lang-btn {
+
   font: var(--rc-text-label);
   border-color: var(--rc-line);
 }
-
 .rc-icon-btn:hover,
 .rc-lang-btn:hover {
+
   background: var(--rc-surface-sunken);
 }
-
 /* REEA-1159 — the theme control. Same 44x44 header-control geometry as the
    language and menu buttons; a hairline border makes it a visible control
    rather than a bare glyph. It is icon-only because the 375px brand row has
@@ -1524,21 +1354,22 @@ html[lang="ar"] .coupon-via {
    surface + amber glyph; --rc-primary on --rc-surface-sunken is the shipped
    accent pairing in both themes. */
 .rc-theme-btn {
+
   border-color: var(--rc-line);
 }
-
 .rc-theme-btn[aria-pressed="true"] {
+
   background: var(--rc-surface-sunken);
   border-color: var(--rc-line-strong);
   color: var(--rc-primary);
 }
-
 /* Menu panel: a real navigation surface, never a decorative icon. */
 .rc-menu {
+
   position: relative;
 }
-
 .rc-menu-panel {
+
   position: absolute;
   inset-block-start: calc(100% + 6px);
   inset-inline-end: 0;
@@ -1552,8 +1383,8 @@ html[lang="ar"] .coupon-via {
   gap: 2px;
   z-index: 40;
 }
-
 .rc-menu-panel a {
+
   display: flex;
   align-items: center;
   min-block-size: var(--rc-tap);
@@ -1563,34 +1394,36 @@ html[lang="ar"] .coupon-via {
   color: var(--rc-ink);
   text-decoration: none;
 }
-
 .rc-menu-panel a:hover {
+
   background: var(--rc-surface-sunken);
 }
+@media (max-width: 640px){
+.rc-header-inner {
 
-@media (max-width: 640px) {
-  .rc-header-inner {
     row-gap: 4px;
     padding-block: 4px;
   }
-  .rc-header-search {
+.rc-header-search {
+
     flex-basis: 100%;
     order: 3;
   }
-  .rc-header-search .rc-search-field {
+.rc-header-search .rc-search-field {
+
     min-inline-size: 0;
   }
 }
-
 /* ---------- Filter / market bar: 6 controls, 2 rows at 375 ---------- */
 .rc-filter-bar {
+
   display: flex;
   flex-wrap: wrap;
   gap: var(--rc-space-2);
   padding-block: var(--rc-space-3);
 }
-
 .rc-chip {
+
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -1604,36 +1437,36 @@ html[lang="ar"] .coupon-via {
   color: var(--rc-body-text);
   cursor: pointer;
 }
-
 .rc-chip:hover {
+
   border-color: var(--rc-ink);
 }
-
 .rc-chip[aria-pressed="true"],
 .rc-chip.is-selected {
+
   background: var(--rc-primary-tint);
   border-color: var(--rc-primary);
   color: var(--rc-ink);
 }
-
 .rc-chip .check {
+
   inline-size: 14px;
   block-size: 14px;
   color: var(--rc-primary-deep);
   flex: none;
 }
-
 .rc-chip.is-action {
+
   color: var(--rc-primary);
   border-color: var(--rc-line);
 }
-
 /* REEA-1114 AC3 — hidden-match count on the filter chip that is hiding rows.
    Desktop reads the full "· N hidden"; at ≤640 the separator + word drop and
    the bare count rides a small tint badge, so the 3-per-row 44px grid at 375
    never clips the label (AC5). Same tint/primary roles as the selected chip,
    so it reads as part of the filter's state rather than a new control. */
 .rc-chip-count {
+
   /* Inline (not flex) so the designed " · 4 hidden" word spacing renders
      verbatim; `pre` keeps the separator's spaces from collapsing. */
   display: inline-block;
@@ -1642,53 +1475,56 @@ html[lang="ar"] .coupon-via {
   font-weight: 600;
   flex: none;
 }
+@media (prefers-color-scheme: dark){
+:root:not([data-theme="light"]) .rc-chip-count {
 
-@media (prefers-color-scheme: dark) {
-  :root:not([data-theme="light"]) .rc-chip-count {
     color: var(--rc-dark-primary);
   }
 }
-
 /* REEA-1095 AC12 — the selected filter chip kept the light #FFEDD5 tint in
    dark while --rc-ink flipped to #F5EFE6: ≈1.0:1, label invisible (only the
    check mark read). Dark selected state follows the shipped REEA-983/760
    remedy — dark sunken surface + bright primary text/border/check:
    #FB923C on #2A231C ≈ 6.84:1. */
-@media (prefers-color-scheme: dark) {
-  :root:not([data-theme="light"]) .rc-chip[aria-pressed="true"],
-  :root:not([data-theme="light"]) .rc-chip.is-selected {
+@media (prefers-color-scheme: dark){
+:root:not([data-theme="light"]) .rc-chip[aria-pressed="true"],
+:root:not([data-theme="light"]) .rc-chip.is-selected {
+
     background: var(--rc-dark-surface-sunken);
     border-color: var(--rc-dark-primary);
     color: var(--rc-dark-primary);
   }
+:root:not([data-theme="light"]) .rc-chip[aria-pressed="true"] .check,
+:root:not([data-theme="light"]) .rc-chip.is-selected .check {
 
-  :root:not([data-theme="light"]) .rc-chip[aria-pressed="true"] .check,
-  :root:not([data-theme="light"]) .rc-chip.is-selected .check {
     color: var(--rc-dark-primary);
   }
 }
+@media (max-width: 640px){
+.rc-filter-bar {
 
-@media (max-width: 640px) {
-  .rc-filter-bar {
     display: grid;
     grid-template-columns: repeat(3, minmax(0, 1fr));
     gap: var(--rc-space-2);
     padding-block: var(--rc-space-2);
   }
-  .rc-chip {
+.rc-chip {
+
     inline-size: 100%;
     padding-inline: 6px;
     font-size: 12px;
     white-space: nowrap;
   }
-  /* REEA-1114 AC5 — the count stays, the word goes. The chip label + a
+/* REEA-1114 AC5 — the count stays, the word goes. The chip label + a
      compact badge fits the 3-per-row cell at 375; the full sentence rides the
      empty-state heading below, so nothing is lost or truncated. */
-  .rc-chip-sep,
-  .rc-chip-hidden-suffix {
+.rc-chip-sep,
+.rc-chip-hidden-suffix {
+
     display: none;
   }
-  .rc-chip-count {
+.rc-chip-count {
+
     margin-inline-start: 4px;
     padding-inline: 5px;
     border-radius: var(--rc-radius-pill);
@@ -1698,24 +1534,24 @@ html[lang="ar"] .coupon-via {
     line-height: 1.3;
   }
 }
-
 /* ---------- Results heading + status line ---------- */
 .rc-results-head {
+
   padding-block: var(--rc-space-3) var(--rc-space-2);
 }
-
 .rc-results-head h1 {
+
   font: var(--rc-text-h1);
   letter-spacing: -0.02em;
   color: var(--rc-ink);
   overflow-wrap: anywhere;
 }
-
 /* REEA-1255 — the WhatsApp share control (REEA-1257 spec §8 exact CSS).
    It replaces the old copy affordance in the card media slot and the PDP
    media: a 44x44 icon-only anchor on the card, icon-only <641 on the PDP and
    a labelled pill >=641. Tokens flip with the theme; no new token. */
 .rc-share-wa {
+
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -1736,134 +1572,71 @@ html[lang="ar"] .coupon-via {
     transform var(--rc-motion-fast) var(--rc-ease-out),
     box-shadow var(--rc-motion-fast) var(--rc-ease-out);
 }
-
 .rc-share-wa:hover {
+
   background: var(--rc-surface-sunken);
 }
-
 .rc-share-wa:active {
+
   transform: scale(0.98);
   box-shadow: inset 0 0 0 1px var(--rc-line-strong);
 }
-
 .rc-share-wa:focus-visible {
+
   outline: none;
   box-shadow: var(--rc-focus-ring);
 }
-
 .rc-share-wa[aria-disabled="true"] {
+
   background: var(--rc-surface-sunken);
   color: var(--rc-muted);
   pointer-events: none;
   cursor: default;
 }
-
 .rc-share-wa.is-copied {
+
   color: var(--rc-savings);
 }
+.rc-card-share {
 
-.rc-share-wa__label {
-  display: none;
-  color: var(--rc-ink);
-  font: var(--rc-text-label);
-  white-space: nowrap;
-}
-
-.rc-card-share,
-.rc-product-media > .rc-share-wa {
   position: absolute;
   inset-block-start: 6px;
   inset-inline-end: 6px;
   z-index: 2;
 }
+@media (min-width: 641px){
+.rc-share-wa--pdp {
 
-@media (min-width: 641px) {
-  .rc-share-wa--pdp {
     inline-size: auto;
     padding-inline: 14px;
     border-radius: var(--rc-radius-pill);
   }
-
-  .rc-share-wa--pdp .rc-share-wa__label {
-    display: inline;
-  }
 }
+@media (hover: none){
+.rc-share-wa:hover {
 
-@media (hover: none) {
-  .rc-share-wa:hover {
     background: var(--rc-surface);
   }
 }
+@media (prefers-reduced-motion: reduce){
+.rc-share-wa {
 
-@media (prefers-reduced-motion: reduce) {
-  .rc-share-wa {
     transition: background var(--rc-motion-fast) var(--rc-ease-out);
   }
+.rc-share-wa:active {
 
-  .rc-share-wa:active {
     transform: none;
   }
 }
-
-/* Copy-failed fallback: the selectable message sits below the control, inside
-   the media frame (the card media clips at its rounded edge, so the block is
-   capped to the available height and scrolls). REEA-1264 adds the spec §5
-   `Copy this message` / `انسخ هذه الرسالة` prompt above the message; the
-   message itself is programmatically selected by the component. */
-.rc-share-wa__fallback {
-  position: absolute;
-  inset-block-start: calc(44px + 6px);
-  inset-inline-end: 0;
-  z-index: 3;
-  inline-size: max-content;
-  max-inline-size: min(240px, calc(100vw - 48px));
-  max-block-size: 40px;
-  overflow: auto;
-  padding: 6px 8px;
-  border: 1px solid var(--rc-line);
-  border-radius: var(--rc-radius-control);
-  background: var(--rc-surface);
-  color: var(--rc-ink);
-  font: var(--rc-text-small);
-  white-space: pre-wrap;
-  user-select: all;
-}
-
-.rc-share-wa__fallback-prompt {
-  display: block;
-  margin-block-end: 2px;
-  font-weight: 600;
-  color: var(--rc-ink);
-  /* The prompt is a label, not payload: keep it out of a manual copy so the
-     pasted clipboard is the message alone. */
-  user-select: none;
-}
-
-.rc-share-wa__fallback-message {
-  display: block;
-}
-
-/* REEA-1293 — the 375 PDP media box is 200px wide, narrower than the
-   fallback's 240px max-content box, so anchoring the fallback to the media's
-   inline-end pushed it 32px outside the frame and `overflow:hidden` clipped
-   the first word of the §5 `Copy this message` / `انسخ هذه الرسالة` prompt
-   (the card at 375 and every PDP ≥641 stay inside). Cap the fallback to the
-   media's inline size below 641 so the whole prompt is visible; ≥641 keeps
-   the 240px cap. The block is still absolute, so layout height is unchanged. */
-@media (max-width: 640px) {
-  .rc-product-media > .rc-share-wa__fallback {
-    max-inline-size: 100%;
-  }
-}
-
 .rc-results-meta {
+
   margin-block-start: 6px;
   font: var(--rc-text-meta);
   color: var(--rc-muted);
 }
-
 /* Partial response: one neutral inline status, sentence case, 13px. */
 .rc-partial {
+
   display: flex;
   gap: 10px;
   align-items: flex-start;
@@ -1876,20 +1649,15 @@ html[lang="ar"] .coupon-via {
   color: var(--rc-body-text);
   max-inline-size: 100%;
 }
-
 .rc-partial svg {
+
   color: var(--rc-status-unverified);
   flex: none;
 }
-
-.rc-partial .who {
-  color: var(--rc-ink);
-  font-weight: 600;
-}
-
 /* Status legend: once under the results heading, once on the product page.
    Collapsed by default so it never pushes the first price below the fold. */
 .rc-legend {
+
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -1897,13 +1665,13 @@ html[lang="ar"] .coupon-via {
   margin-block-start: var(--rc-space-2);
   min-block-size: var(--rc-status-h);
 }
-
 .rc-legend-title {
+
   font: var(--rc-text-meta);
   color: var(--rc-muted);
 }
-
 .rc-legend > summary {
+
   display: inline-flex;
   align-items: center;
   gap: 6px;
@@ -1913,174 +1681,33 @@ html[lang="ar"] .coupon-via {
   cursor: pointer;
   list-style: none;
 }
-
 .rc-legend > summary::-webkit-details-marker {
+
   display: none;
 }
-
 .rc-legend > summary::before {
+
   content: "ⓘ";
   color: var(--rc-status-unverified);
 }
-
-.rc-legend-body {
-  display: grid;
-  gap: 10px;
-  margin-block-start: var(--rc-space-2);
-  padding: var(--rc-space-3);
-  background: var(--rc-status-bg);
-  border: 1px solid var(--rc-status-border);
-  border-radius: var(--rc-radius-row);
-}
-
-.rc-legend-row {
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr);
-  gap: 10px;
-  align-items: start;
-}
-
-.rc-legend-row p {
-  font: var(--rc-text-small);
-  color: var(--rc-body-text);
-}
-
 /* ---------- Shelf + comparison card ---------- */
 .rc-shelf {
+
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   gap: var(--rc-space-4);
   padding-block: var(--rc-space-4) var(--rc-section-pad);
   align-items: stretch;
 }
+@media (min-width: 1280px){
+.rc-shelf {
 
-@media (min-width: 1280px) {
-  .rc-shelf {
     grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: var(--rc-space-5);
   }
 }
-
-/* ---------- REEA-1268 — category browse surface (/c/<slug>) ----------
-   Navigation + live-shelf chrome. Every value is a --rc-* token; logical
-   properties keep EN/LTR and AR/RTL on one layout, and min-width:0 plus
-   overflow-wrap keeps 375 free of horizontal overflow. The streamed shelf
-   reuses the results-page card grid; only its per-flush section padding is
-   trimmed so consecutive flushes read as one browse shelf. */
-.category-viewport-reserve {
-  min-height: 100svh;
-}
-.rc-cat-crumb {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--rc-space-2);
-  font: var(--rc-text-small);
-  color: var(--rc-muted);
-  min-width: 0;
-}
-.rc-cat-crumb a {
-  color: var(--rc-body-text);
-  text-decoration: underline;
-  text-underline-offset: 2px;
-}
-.rc-cat-crumb bdi {
-  color: var(--rc-ink);
-}
-.rc-cat-hero {
-  display: flex;
-  flex-direction: column;
-  gap: var(--rc-space-2);
-  padding-block: var(--rc-space-3) var(--rc-space-4);
-  min-width: 0;
-}
-.rc-cat-kicker {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--rc-space-2);
-  font: var(--rc-text-small);
-  color: var(--rc-muted);
-}
-.rc-cat-hero h1 {
-  font: var(--rc-text-h1);
-  color: var(--rc-ink);
-  letter-spacing: -0.02em;
-  overflow-wrap: anywhere;
-}
-.rc-cat-blurb {
-  font: var(--rc-text-body);
-  color: var(--rc-body-text);
-  max-width: 62ch;
-  overflow-wrap: anywhere;
-}
-.rc-cat-live-note,
-.rc-cat-terms {
-  font: var(--rc-text-small);
-  color: var(--rc-muted);
-  max-width: 72ch;
-  overflow-wrap: anywhere;
-}
-.rc-shelf.rc-cat-shelf {
-  padding-block: var(--rc-space-3) 0;
-}
-.rc-cat-summary {
-  display: flex;
-  flex-direction: column;
-  gap: var(--rc-space-2);
-  margin-top: var(--rc-space-5);
-  padding-top: var(--rc-space-3);
-  border-top: 1px solid var(--rc-line);
-  min-width: 0;
-}
-.rc-cat-count-line,
-.rc-cat-thin,
-.rc-cat-partial,
-.rc-cat-coverage {
-  font: var(--rc-text-small);
-  color: var(--rc-body-text);
-  overflow-wrap: anywhere;
-}
-.rc-cat-thin,
-.rc-cat-partial,
-.rc-cat-coverage {
-  color: var(--rc-muted);
-}
-.rc-cat-other {
-  margin-top: var(--rc-space-8);
-  padding-top: var(--rc-space-4);
-  border-top: 1px solid var(--rc-line);
-  min-width: 0;
-}
-.rc-cat-other h2 {
-  font: var(--rc-text-h2);
-  color: var(--rc-ink);
-  margin-bottom: var(--rc-space-3);
-}
-.rc-cat-other ul {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--rc-space-2);
-  list-style: none;
-  margin: 0;
-  padding: 0;
-}
-.rc-cat-other a {
-  display: inline-flex;
-  align-items: center;
-  min-height: 44px;
-  padding-inline: var(--rc-space-3);
-  border: 1px solid var(--rc-line-strong);
-  border-radius: var(--rc-radius-pill);
-  font: var(--rc-text-small);
-  color: var(--rc-body-text);
-  background: var(--rc-surface);
-}
-.rc-cat-other a:hover {
-  color: var(--rc-ink);
-  border-color: var(--rc-ink);
-}
-
 .rc-card {
+
   background: var(--rc-surface);
   border: 1px solid var(--rc-line);
   border-radius: var(--rc-radius-card);
@@ -2094,14 +1721,14 @@ html[lang="ar"] .coupon-via {
     box-shadow var(--rc-motion-fast) var(--rc-ease-out),
     border-color var(--rc-motion-fast) var(--rc-ease-out);
 }
-
 .rc-card:hover,
 .rc-card:focus-within {
+
   box-shadow: var(--rc-elev-2);
   border-color: var(--rc-line-strong);
 }
-
 .rc-card-top {
+
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -2109,8 +1736,8 @@ html[lang="ar"] .coupon-via {
   gap: var(--rc-space-2);
   min-inline-size: 0;
 }
-
 .rc-card-cat {
+
   font: var(--rc-text-meta);
   color: var(--rc-muted);
   text-transform: none;
@@ -2118,16 +1745,16 @@ html[lang="ar"] .coupon-via {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-
 .rc-card-basis {
+
   font: var(--rc-text-meta);
   color: var(--rc-muted);
   text-transform: none;
   white-space: nowrap;
   flex: none;
 }
-
 .rc-card-media {
+
   position: relative;
   inline-size: 100%;
   block-size: var(--rc-image-card);
@@ -2141,26 +1768,23 @@ html[lang="ar"] .coupon-via {
   overflow: hidden;
   flex: none;
 }
+.rc-card-media img {
 
-.rc-card-media img,
-.rc-product-media img,
-.rc-drop-thumb img,
-.rc-alt-thumb img {
   position: absolute;
   inset: 0;
   inline-size: 100%;
   block-size: 100%;
   object-fit: contain;
 }
-
 .rc-card-share {
+
   position: absolute;
   inset-block-start: 6px;
   inset-inline-end: 6px;
   z-index: 2;
 }
-
 .rc-card-media .rc-media-glyph {
+
   position: absolute;
   inset: 0;
   display: flex;
@@ -2168,28 +1792,27 @@ html[lang="ar"] .coupon-via {
   justify-content: center;
   color: var(--rc-muted);
 }
-
 .rc-card h2,
 .rc-card .rc-card-title {
+
   font: var(--rc-text-title);
   color: var(--rc-ink);
   min-inline-size: 0;
   overflow-wrap: anywhere;
 }
-
 .rc-price-line {
+
   display: flex;
   align-items: baseline;
   gap: 10px;
   flex-wrap: wrap;
 }
-
 .rc-price-card {
+
   font: var(--rc-text-price-card);
   color: var(--rc-ink);
   letter-spacing: -0.02em;
 }
-
 /* REEA-1198 — ONE price token is ONE figure. A currency code and its amount
    never split across lines: at 375 AR the disclosed-fallback headline broke
    "KD 0.47" into "KD" / "0.47", which reads as a broken number. The headline
@@ -2200,32 +1823,33 @@ html[lang="ar"] .coupon-via {
    horizontal overflow is introduced. */
 .rc-price-token,
 .price-cur {
+
   white-space: nowrap;
 }
-
 .rc-price-was {
+
   font: var(--rc-text-small);
   color: var(--rc-muted);
   text-decoration: line-through;
 }
-
 /* REEA-1177 AC 6a-1 — a non-headline offer row states its own was-price
    saving, so the Xcite row on the shelf reconciles without a second coupon. */
 .rc-row-was {
+
   font: var(--rc-text-small);
   color: var(--rc-muted);
   text-decoration: line-through;
   white-space: nowrap;
 }
-
 .rc-row-savings {
+
   font: var(--rc-text-small);
   color: var(--rc-savings);
   font-weight: 600;
   white-space: nowrap;
 }
-
 .rc-savings {
+
   display: inline-flex;
   align-items: center;
   gap: 6px;
@@ -2235,55 +1859,55 @@ html[lang="ar"] .coupon-via {
   padding: 3px 8px;
   border-radius: 6px;
 }
-
 .rc-savings-basis {
+
   font: var(--rc-text-meta);
   color: var(--rc-body-text);
 }
-
 /* REEA-1177 AC 6a-6 — the reconciling composition line is visible on the
    card/PDP without expanding the disclosure. It wraps at any width and never
    lets a long AR/EN arithmetic sentence overflow 375px. */
 .rc-price-composition {
+
   margin-block-start: var(--rc-space-1);
   font: var(--rc-text-small);
   color: var(--rc-body-text);
   min-inline-size: 0;
   overflow-wrap: anywhere;
 }
-
 .rc-composition-math {
+
   min-inline-size: 0;
   color: var(--rc-muted);
   overflow-wrap: anywhere;
 }
-
 .rc-coupon-applied {
+
   min-inline-size: 0;
   color: var(--rc-ink);
   font-weight: 600;
   overflow-wrap: anywhere;
 }
-
 /* REEA-1177 AC 6d-3 — the delivery caveat a foreign-currency card carries
    when it is the only offer for the product. */
 .rc-market-caveat {
+
   margin-block: 2px 4px;
   font: var(--rc-text-small);
   color: var(--rc-muted);
   overflow-wrap: anywhere;
 }
-
 /* REEA-1096 D6 — the shelf card keeps only the accepted 7-item anatomy.
    Everything else (coupons, retailer roll-up, seen range, alternatives/pairs,
    the lead CTA) lives behind this one disclosure so the default card height
    is the shelf's, not a page section's. */
 .rc-card-more {
+
   border-block-start: 1px solid var(--rc-line);
   padding-block-start: var(--rc-space-1);
 }
-
 .rc-card-more-summary {
+
   display: inline-flex;
   align-items: center;
   gap: 6px;
@@ -2293,30 +1917,30 @@ html[lang="ar"] .coupon-via {
   cursor: pointer;
   list-style: none;
 }
-
 .rc-card-more-summary::-webkit-details-marker {
+
   display: none;
 }
-
 .rc-card-more-summary::before {
+
   content: "+";
   color: var(--rc-primary);
   font-weight: 700;
 }
-
 .rc-card-more[open] > .rc-card-more-summary::before {
+
   content: "−";
 }
-
 .rc-card-more-body {
+
   display: grid;
   gap: var(--rc-space-2);
   padding-block: var(--rc-space-1) var(--rc-space-2);
 }
-
 /* The full-offer-set link is the only card-height addition left in the
    default anatomy (one 44px target at 375). */
 .rc-view-all {
+
   display: inline-flex;
   align-items: center;
   min-block-size: var(--rc-tap);
@@ -2324,14 +1948,14 @@ html[lang="ar"] .coupon-via {
   font-weight: 600;
   color: var(--rc-primary);
 }
-
 .rc-variants {
+
   display: flex;
   flex-wrap: wrap;
   gap: 6px;
 }
-
 .rc-variant {
+
   display: inline-flex;
   align-items: center;
   gap: 6px;
@@ -2344,36 +1968,29 @@ html[lang="ar"] .coupon-via {
   color: var(--rc-body-text);
   cursor: pointer;
 }
-
 .rc-variant[aria-pressed="true"] {
+
   border: 2px solid var(--rc-primary);
   color: var(--rc-ink);
   font-weight: 600;
 }
-
 /* REEA-1096 D2 — the selected chip carries the check glyph the pack's
    aria-pressed=true state specifies, so selection is distinguishable without
    colour alone. */
 .rc-variant[aria-pressed="true"] .check {
+
   inline-size: 14px;
   block-size: 14px;
   color: var(--rc-primary-deep);
   flex: none;
 }
-
-.rc-variant .swatch {
-  inline-size: 12px;
-  block-size: 12px;
-  border-radius: 50%;
-  border: 1px solid var(--rc-line-strong);
-}
-
 /* ---------- Offer rows: two explicit lines, fixed anatomy ---------- */
 .rc-offer-list {
+
   display: grid;
 }
-
 .rc-offer-row {
+
   display: grid;
   gap: 4px;
   min-block-size: var(--rc-row-h);
@@ -2382,29 +1999,29 @@ html[lang="ar"] .coupon-via {
   padding-inline: 2px;
   color: var(--rc-body-text);
 }
-
 .rc-offer-row:first-child {
+
   border-block-start: 0;
 }
-
 .rc-offer-row:hover {
+
   background: var(--rc-surface-sunken);
 }
-
 .rc-offer-line {
+
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: var(--rc-space-2);
   min-inline-size: 0;
 }
-
 .rc-offer-line.line-a,
 .rc-offer-line.line-b {
+
   justify-content: space-between;
 }
-
 .rc-offer-row .rc-retailer-name {
+
   font: var(--rc-text-label);
   color: var(--rc-ink);
   display: flex;
@@ -2412,13 +2029,13 @@ html[lang="ar"] .coupon-via {
   gap: 8px;
   min-inline-size: 0;
 }
-
 .rc-offer-row .rc-retailer-name .logo {
+
   font: 700 14px/1 var(--rc-font-display);
   letter-spacing: -0.02em;
 }
-
 .rc-offer-row .rc-stock {
+
   font: var(--rc-text-meta);
   color: var(--rc-body-text);
   display: inline-flex;
@@ -2426,30 +2043,30 @@ html[lang="ar"] .coupon-via {
   gap: 6px;
   white-space: nowrap;
 }
-
 .rc-offer-row .rc-stock .dot {
+
   inline-size: 7px;
   block-size: 7px;
   border-radius: 50%;
   background: var(--rc-savings);
   flex: none;
 }
-
 .rc-offer-row .rc-stock.is-out .dot {
+
   background: var(--rc-muted);
 }
-
 .rc-offer-row .rc-status {
+
   flex: none;
 }
-
 .rc-offer-row .rc-checked {
+
   font: var(--rc-text-meta);
   color: var(--rc-muted);
   white-space: nowrap;
 }
-
 .rc-offer-row .rc-offer-cta {
+
   min-block-size: 36px;
   padding-inline: 12px;
   flex: none;
@@ -2460,149 +2077,38 @@ html[lang="ar"] .coupon-via {
   position: relative;
   z-index: 1;
 }
-
 .rc-offer-row.is-out {
+
   color: var(--rc-body-text);
 }
-
 .rc-offer-row.is-out .rc-price-sm {
+
   color: var(--rc-body-text);
 }
-
 .rc-offer-row.is-out .rc-offer-cta {
+
   background: var(--rc-surface-sunken);
   color: var(--rc-muted);
   border-color: var(--rc-line);
 }
-
 .rc-price-sm {
+
   font: var(--rc-text-price-sm);
   color: var(--rc-ink);
   letter-spacing: -0.01em;
 }
+@media (max-width: 640px){
+.rc-card {
 
-/* REEA-1156 D10 — the two-line row is a <641px variant only. At >=641px the
-   product hero and the full-width offers table are ONE 64px grid row:
-   retailer, price, stock, status, checked, action, all on one baseline.
-   The signed-off columns (114.75 / 160.67 / 80.34 / 103.28 / 103.30 /
-   101.66) are expressed as proportional tracks: with the 12px column gap they
-   resolve to those exact px inside the 724px hero content box and fill the
-   1072px table without overflow. AR mirrors through the grid's inline axis. */
-@media (min-width: 641px) {
-  .rc-offers-table .rc-offer-row,
-  .rc-product-hero .rc-offer-row {
-    display: grid;
-    /* 63px of content + the 1px divider is the 64px row box; the first row has
-       no divider and min-block-size keeps its box at 64px too, so every row is
-       64px with 0 variance. */
-    grid-template-rows: 63px;
-    align-items: baseline;
-    grid-template-columns: 114.75fr 160.67fr 80.34fr 103.28fr 103.30fr 101.66fr;
-    grid-template-areas: "retailer price stock status checked cta";
-    column-gap: var(--rc-space-3);
-    row-gap: 0;
-    min-block-size: var(--rc-row-h);
-    padding-block: 0;
-  }
-  .rc-offers-table .rc-table-head,
-  .rc-product-hero .rc-table-head {
-    display: grid;
-    align-items: center;
-    grid-template-columns: 114.75fr 160.67fr 80.34fr 103.28fr 103.30fr 101.66fr;
-    column-gap: var(--rc-space-3);
-    row-gap: 0;
-  }
-  .rc-offers-table .rc-offer-line,
-  .rc-product-hero .rc-offer-line {
-    display: contents;
-  }
-  .rc-offers-table .rc-offer-row .rc-retailer-name,
-  .rc-product-hero .rc-offer-row .rc-retailer-name {
-    grid-area: retailer;
-    font: 700 14px/20px var(--rc-font-body);
-  }
-  .rc-offers-table .rc-offer-row .rc-retailer-name .logo,
-  .rc-product-hero .rc-offer-row .rc-retailer-name .logo {
-    font: 700 14px/20px var(--rc-font-display);
-    /* The retailer column is tight at the 641px floor; a long wordmark
-       ellipsises inside its cell instead of colliding with the price. */
-    min-inline-size: 0;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
-  .rc-offers-table .rc-offer-row .rc-price-sm,
-  .rc-product-hero .rc-offer-row .rc-price-sm {
-    grid-area: price;
-    grid-row: 1;
-    justify-self: start;
-    font-size: 20px;
-    line-height: 20px;
-  }
-  .rc-offers-table .rc-offer-row .rc-stock,
-  .rc-product-hero .rc-offer-row .rc-stock {
-    grid-area: stock;
-    font-size: 12px;
-    line-height: 20px;
-  }
-  .rc-offers-table .rc-offer-row .rc-status,
-  .rc-product-hero .rc-offer-row .rc-status {
-    grid-area: status;
-    justify-self: start;
-    block-size: 22px;
-  }
-  .rc-offers-table .rc-offer-row .rc-checked,
-  .rc-product-hero .rc-offer-row .rc-checked {
-    grid-area: checked;
-    font-size: 12px;
-    line-height: 20px;
-  }
-  .rc-offers-table .rc-offer-row .rc-offer-cta,
-  .rc-product-hero .rc-offer-row .rc-offer-cta {
-    grid-area: cta;
-    justify-self: end;
-    align-self: center;
-    min-block-size: 44px;
-    block-size: 44px;
-  }
-  /* The ≈KD conversion sits INSIDE the price cell on the same row: price at
-     the inline start, conversion at the inline end. This keeps the 64px
-     single-row anatomy and removes the implicit second grid row that used to
-     stagger the cells. */
-  .rc-offers-table .rc-offer-row .price-alt,
-  .rc-product-hero .rc-offer-row .price-alt {
-    grid-column: 2;
-    grid-row: 1;
-    justify-self: end;
-    align-self: center;
-    font-size: 12px;
-    line-height: 20px;
-    max-inline-size: 50%;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
-  /* REEA-1156 D10 — the market qualifier is a 375-only affordance (REEA-1161):
-     it is not one of the six fixed columns, and as a direct child of the
-     display:contents line wrapper it auto-placed into an implicit second row
-     (63px + 22.8px = 85.8px, the staggered half-line). At >=641 the price cell
-     already carries the foreign currency and the ≈KD conversion, so the badge
-     is suppressed here and the row stays one 64px line. */
-  .rc-offers-table .rc-offer-row .rc-market-badge,
-  .rc-product-hero .rc-offer-row .rc-market-badge {
-    display: none;
-  }
-}
-
-@media (max-width: 640px) {
-  .rc-card {
     padding: var(--rc-space-3);
     gap: var(--rc-space-1);
   }
-  .rc-card-media {
+.rc-card-media {
+
     block-size: var(--rc-image-card-mobile);
   }
-  .rc-offer-row {
+.rc-offer-row {
+
     /* REEA-1129 — at 375 the token's 44px hit band needs 11px of clear space
        below the 22px chip to reach the action without covering it. The old
        6px line gap only gave 6px, so the band clipped 5px off the action's top
@@ -2614,16 +2120,18 @@ html[lang="ar"] .coupon-via {
     min-block-size: var(--rc-row-h-mobile);
     padding-block: 7px;
   }
-  .rc-offer-row .rc-status {
+.rc-offer-row .rc-status {
+
     max-inline-size: 40%;
   }
-  .rc-offer-row .rc-offer-cta {
+.rc-offer-row .rc-offer-cta {
+
     min-block-size: var(--rc-tap);
   }
 }
-
 /* ---------- Status token: one neutral container for all three states ---------- */
 .rc-status {
+
   display: inline-flex;
   align-items: center;
   gap: 4px;
@@ -2637,42 +2145,41 @@ html[lang="ar"] .coupon-via {
   white-space: nowrap;
   max-inline-size: 100%;
 }
-
 /* REEA-1156 D10 — zero-width baseline anchor (see OfferStatus.tsx): the
    negative inline-end margin cancels the token's 4px flex gap so the icon and
    label keep their designed slots and the chip keeps its 22px box. */
 .rc-status-baseline {
+
   margin-inline-end: -4px;
 }
-
 .rc-status svg {
+
   inline-size: var(--rc-status-icon);
   block-size: var(--rc-status-icon);
   flex: none;
 }
-
 .rc-status.is-verified svg {
+
   color: var(--rc-status-verified);
 }
-
 .rc-status.is-unverified svg {
+
   color: var(--rc-status-unverified);
 }
-
 .rc-status.is-stale svg {
+
   color: var(--rc-status-stale);
 }
-
 .rc-status .label {
+
   white-space: nowrap;
 }
-
 /* Tooltip: the same sentence as the aria-label/title, shown on hover and
    keyboard focus (the token is focusable), never colour-only. */
 .rc-status[data-tip] {
+
   position: relative;
 }
-
 /* REEA-1129 — the 22px visual token keeps its exact chip box, but the pointer
    hit area is raised to the 44px AC12 floor with a non-visual pseudo-element.
    The absolute containing block is the token's PADDING box (20px: the 22px
@@ -2683,14 +2190,15 @@ html[lang="ar"] .coupon-via {
    icon, gap, label and the rendered 22px height are untouched and the row
    geometry cannot shift. */
 .rc-status[data-tip]::before {
+
   content: "";
   position: absolute;
   inset-block: -12px;
   inset-inline: 0;
 }
-
 .rc-status[data-tip]:hover::after,
 .rc-status[data-tip]:focus-visible::after {
+
   content: attr(data-tip);
   position: absolute;
   inset-block-end: calc(100% + 6px);
@@ -2704,607 +2212,52 @@ html[lang="ar"] .coupon-via {
   inline-size: 240px;
   z-index: 5;
 }
-
-/* ---------- Product hero + offers table ---------- */
-.rc-product-hero {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: var(--rc-space-4);
-  padding-block: var(--rc-space-6);
-  align-items: start;
-}
-
-/* REEA-1156 D10 (641–900 regression) — the six fixed offer columns need a
-   content column wide enough to keep the price on one 20px line. The
-   side-by-side hero at 641px leaves the body only 249px (320px image + gap),
-   so the single-line row overflowed: the retailer wordmark collapsed to 0px,
-   "KD 264.90" wrapped to two lines, and checked/action rendered past the
-   viewport. Stack the hero until the body can hold the six columns; the
-   side-by-side hero starts at 1024px, where the 632px body resolves a
-   one-line price and no clipped cells. The single-line offer variant stays
-   >=641px as specified. */
-@media (min-width: 641px) and (max-width: 1023px) {
-  .rc-product-hero {
-    grid-template-columns: minmax(0, 1fr);
-    gap: var(--rc-space-4);
-  }
-}
-
-@media (min-width: 1024px) {
-  .rc-product-hero {
-    grid-template-columns: var(--rc-image-hero) minmax(0, 1fr);
-    gap: var(--rc-space-6);
-  }
-}
-
-.rc-product-media {
-  position: relative;
-  inline-size: var(--rc-image-hero-mobile);
-  block-size: var(--rc-image-hero-mobile);
-  /* REEA-1156 D4 — same white image surface as the shelf card (design spec
-     §9: white #FFFFFF frame, theme only changes the hairline). */
-  background: #FFFFFF;
-  border: 1px solid var(--rc-line);
-  border-radius: var(--rc-image-radius);
-  overflow: hidden;
-}
-
-@media (min-width: 641px) {
-  .rc-product-media {
-    inline-size: var(--rc-image-hero);
-    block-size: var(--rc-image-hero);
-  }
-}
-
-.rc-product-hero h1 {
-  font: var(--rc-text-h1-product);
-  color: var(--rc-ink);
-  overflow-wrap: anywhere;
-}
-
-.rc-product-best {
-  margin-block-start: var(--rc-space-3);
-  display: flex;
-  align-items: baseline;
-  gap: 10px;
-  flex-wrap: wrap;
-}
-
-.rc-product-price {
-  font: var(--rc-text-price);
-  color: var(--rc-ink);
-  letter-spacing: -0.02em;
-}
-
-.rc-product-basis {
-  font: var(--rc-text-small);
-  color: var(--rc-body-text);
-  margin-block-start: 4px;
-}
-
-.rc-product-coupon {
-  font: var(--rc-text-small);
-  color: var(--rc-body-text);
-  margin-block-start: 4px;
-}
-
-.rc-product-meta {
-  font: var(--rc-text-meta);
-  color: var(--rc-muted);
-  margin-block-start: var(--rc-space-3);
-}
-
-.rc-hero-offer {
-  margin-block-start: var(--rc-space-3);
-}
-
-.rc-offers-table {
-  background: var(--rc-surface);
-  border: 1px solid var(--rc-line);
-  border-radius: var(--rc-radius-card);
-  padding: var(--rc-space-4);
-  inline-size: 100%;
-}
-
-.rc-offers-table h2 {
-  font: var(--rc-text-h2);
-  color: var(--rc-ink);
-}
-
-.rc-table-head {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr) minmax(0, 0.7fr) minmax(0, 0.9fr) minmax(0, 0.9fr) auto;
-  column-gap: var(--rc-space-3);
-  row-gap: 0;
-  padding-block: var(--rc-space-3);
-  border-block-end: 1px solid var(--rc-line-strong);
-  font: var(--rc-text-label);
-  color: var(--rc-muted);
-}
-
-@media (max-width: 640px) {
-  .rc-table-head {
-    display: none;
-  }
-  .rc-offers-table {
-    padding: var(--rc-space-3);
-  }
-}
-
-.rc-alt-grid {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: var(--rc-space-3);
-  padding-block: var(--rc-space-5);
-}
-
-@media (max-width: 900px) {
-  .rc-alt-grid {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-}
-
-@media (max-width: 640px) {
-  .rc-alt-grid {
-    grid-template-columns: minmax(0, 1fr);
-  }
-}
-
-.rc-alt {
-  background: var(--rc-surface);
-  border: 1px solid var(--rc-line);
-  border-radius: var(--rc-radius-row);
-  padding: var(--rc-space-3);
-  min-inline-size: 0;
-}
-
-.rc-alt-thumb {
-  position: relative;
-  inline-size: 100%;
-  block-size: 88px;
-  background: var(--rc-surface);
-  border: 1px solid var(--rc-line);
-  border-radius: 8px;
-  overflow: hidden;
-}
-
-.rc-alt .name {
-  font: var(--rc-text-small);
-  color: var(--rc-ink);
-  margin-block-start: 8px;
-  overflow-wrap: anywhere;
-}
-
-.rc-alt .price {
-  font: var(--rc-text-price-sm);
-  margin-block-start: 4px;
-}
-
-/* ---------- Home discovery modules ---------- */
-.rc-hero {
-  background: var(--rc-hero);
-  color: var(--rc-dark-ink);
-  padding-block: clamp(28px, 4vw, 56px);
-}
-
-.rc-hero-inner {
-  inline-size: 100%;
-  max-inline-size: var(--rc-layout-max-w);
-  margin-inline: auto;
-  padding-inline: var(--rc-gutter);
-}
-
-.rc-hero h1 {
-  color: var(--rc-dark-ink);
-  /* REEA-1096 D9 — the accepted pack's home hero is
-     clamp(34px, 4.2vw, 52px)/1.06 (34px at ≤640, 52px at 1280), not the
-     28/40 display token. The hero is the page's statement; the results
-     heading keeps the display token so the query echo stays below the price. */
-  font: 700 clamp(34px, 4.2vw, 52px) / 1.06 var(--rc-font-display);
-  letter-spacing: -0.025em;
-  max-inline-size: 17ch;
-}
-
-[dir="rtl"] .rc-hero h1 {
-  max-inline-size: 24ch;
-}
-
-.rc-hero .lead {
-  color: var(--rc-dark-body-text);
-  font: var(--rc-text-body);
-  max-inline-size: 52ch;
-  margin-block-start: var(--rc-space-2);
-}
-
 .rc-hero-search {
+
   display: flex;
   gap: var(--rc-space-2);
   margin-block-start: var(--rc-space-4);
   max-inline-size: 680px;
 }
-
 .rc-hero-search .rc-search-field input {
+
   block-size: 52px;
   background: var(--rc-surface);
   border-color: var(--rc-surface);
 }
-
 .rc-hero-search .btn-primary {
+
   min-block-size: 52px;
   padding-inline: 22px;
 }
-
-@media (max-width: 640px) {
-  /* One row at 375: the input keeps ≥200px (AC2's floor is the header search;
+@media (max-width: 640px){
+/* One row at 375: the input keeps ≥200px (AC2's floor is the header search;
      this hero field measures 240px+) and the submit stays a 44px target, so
      the hero does not eat the first discovery module's fold position. */
-  .rc-hero-search {
+.rc-hero-search {
+
     flex-direction: row;
     align-items: stretch;
   }
-  .rc-hero-search .rc-search-field {
+.rc-hero-search .rc-search-field {
+
     flex: 1 1 auto;
     min-inline-size: 0;
   }
-  .rc-hero-search .btn-primary {
+.rc-hero-search .btn-primary {
+
     inline-size: auto;
     padding-inline: 16px;
   }
-  .rc-suggestions {
-    flex-wrap: nowrap;
-    overflow-x: auto;
-    scrollbar-width: none;
-  }
-  .rc-suggestions::-webkit-scrollbar {
-    display: none;
-  }
-  .rc-suggestion {
-    flex: none;
-  }
-  .rc-home-caption {
-    margin-block-start: var(--rc-space-2);
-  }
 }
+@media (prefers-reduced-motion: no-preference){
 
-.rc-suggestions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--rc-space-2);
-  margin-block-start: var(--rc-space-3);
-}
-
-.rc-suggestion {
-  display: inline-flex;
-  align-items: center;
-  min-block-size: var(--rc-tap);
-  padding-inline: 14px;
-  border: 1px solid var(--rc-dark-line-strong);
-  border-radius: var(--rc-radius-pill);
-  color: var(--rc-dark-ink);
-  font: var(--rc-text-small);
-  background: transparent;
-  text-decoration: none;
-}
-
-.rc-suggestion:hover {
-  background: var(--rc-dark-surface-sunken);
-}
-
-.rc-module {
-  padding-block: clamp(32px, 4vw, 56px);
-  border-block-start: 1px solid var(--rc-line);
-}
-
-.rc-module-head {
-  display: flex;
-  align-items: flex-end;
-  justify-content: space-between;
-  gap: var(--rc-space-4);
-  margin-block-end: var(--rc-space-5);
-  flex-wrap: wrap;
-}
-
-.rc-module-head h2 {
-  font: var(--rc-text-h2);
-  color: var(--rc-ink);
-}
-
-.rc-live-note {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  font: var(--rc-text-meta);
-  color: var(--rc-muted);
-}
-
-.rc-pulse {
-  inline-size: 7px;
-  block-size: 7px;
-  border-radius: 50%;
-  background: var(--rc-savings);
-  flex: none;
-}
-
-.rc-retailer-strip {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--rc-space-2);
-}
-
-.rc-retailer {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  block-size: 48px;
-  padding-inline: 14px;
-  background: var(--rc-surface);
-  border: 1px solid var(--rc-line);
-  border-radius: var(--rc-radius-row);
-  font: var(--rc-text-label);
-  color: var(--rc-ink);
-}
-
-.rc-retailer .logo {
-  font: 700 15px/1 var(--rc-font-display);
-  letter-spacing: -0.02em;
-  color: var(--rc-ink);
-}
-
-.rc-retailer .dot-live {
-  inline-size: 7px;
-  block-size: 7px;
-  border-radius: 50%;
-  background: var(--rc-savings);
-  flex: none;
-}
-
-.rc-retailer .dot-live.is-down {
-  background: var(--rc-muted);
-}
-
-@media (max-width: 640px) {
-  .rc-retailer {
-    flex: 1 1 calc(50% - var(--rc-space-2));
-    justify-content: center;
-    white-space: nowrap;
-  }
-  .rc-retailer .rc-retailer-note {
-    display: none;
-  }
-}
-
-.rc-drop-grid {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: var(--rc-space-4);
-}
-
-@media (max-width: 900px) {
-  .rc-drop-grid {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-}
-
-@media (max-width: 640px) {
-  .rc-drop-grid {
-    grid-template-columns: minmax(0, 1fr);
-  }
-}
-
-.rc-drop-card {
-  background: var(--rc-surface);
-  border: 1px solid var(--rc-line);
-  border-radius: var(--rc-radius-card);
-  padding: var(--rc-space-4);
-  display: grid;
-  grid-template-columns: 96px minmax(0, 1fr);
-  gap: var(--rc-space-4);
-  align-items: start;
-  min-inline-size: 0;
-}
-
-.rc-drop-thumb {
-  position: relative;
-  inline-size: 96px;
-  block-size: 96px;
-  border-radius: var(--rc-image-radius);
-  background: var(--rc-surface);
-  border: 1px solid var(--rc-line);
-  overflow: hidden;
-}
-
-.rc-drop-card .name {
-  font: var(--rc-text-title);
-  color: var(--rc-ink);
-  min-block-size: 44px;
-  overflow-wrap: anywhere;
-}
-
-.rc-drop-card .price {
-  font: var(--rc-text-price-card);
-  margin-block-start: 6px;
-  color: var(--rc-ink);
-}
-
-.rc-drop-card .drop {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  font: var(--rc-text-label);
-  color: var(--rc-savings);
-  margin-block-start: 4px;
-}
-
-@media (max-width: 640px) {
-  /* Spec §3 home price-drop card: 96px image at every width. */
-  .rc-drop-card {
-    grid-template-columns: 96px minmax(0, 1fr);
-  }
-  .rc-drop-thumb {
-    inline-size: 96px;
-    block-size: 96px;
-  }
-}
-
-.rc-cat-grid {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: var(--rc-space-3);
-}
-
-@media (max-width: 900px) {
-  .rc-cat-grid {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-}
-
-@media (max-width: 640px) {
-  .rc-cat-grid {
-    grid-template-columns: minmax(0, 1fr);
-  }
-}
-
-.rc-cat {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  min-block-size: 56px;
-  padding-inline: 16px;
-  background: var(--rc-surface);
-  border: 1px solid var(--rc-line);
-  border-radius: var(--rc-radius-row);
-  font: var(--rc-text-title);
-  color: var(--rc-ink);
-  text-decoration: none;
-}
-
-.rc-cat:hover {
-  border-color: var(--rc-line-strong);
-}
-
-.rc-cat .rc-icon-dir {
-  color: var(--rc-muted);
-}
-
-.rc-method-band {
-  background: var(--rc-surface-sunken);
-  border-radius: var(--rc-radius-card);
-  padding: var(--rc-space-6);
-  display: grid;
-  grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr);
-  gap: var(--rc-space-6);
-}
-
-@media (max-width: 900px) {
-  .rc-method-band {
-    grid-template-columns: minmax(0, 1fr);
-  }
-}
-
-.rc-method-band h3 {
-  font: var(--rc-text-h3);
-  color: var(--rc-ink);
-}
-
-.rc-method-band p {
-  font: var(--rc-text-body);
-  margin-block-start: var(--rc-space-2);
-  color: var(--rc-body-text);
-}
-
-.rc-trust-list {
-  display: grid;
-  gap: 10px;
-  font: var(--rc-text-small);
-  list-style: none;
-  margin: 0;
-  padding: 0;
-}
-
-.rc-trust-list li {
-  display: flex;
-  gap: 8px;
-  align-items: flex-start;
-  color: var(--rc-body-text);
-}
-
-.rc-trust-list .tick {
-  color: var(--rc-savings);
-  flex: none;
-}
-
-.rc-module-empty {
-  background: var(--rc-surface-sunken);
-  border: 1px solid var(--rc-line);
-  border-radius: var(--rc-radius-card);
-  padding: var(--rc-space-5);
-  display: grid;
-  gap: var(--rc-space-2);
-}
-
-.rc-module-empty .title {
-  font: var(--rc-text-label);
-  color: var(--rc-ink);
-}
-
-.rc-module-empty .note {
-  font: var(--rc-text-small);
-  color: var(--rc-body-text);
-}
-
-/* ---------- Designed states: loading / empty / error ---------- */
-.rc-skeleton {
-  background: var(--rc-surface);
-  border: 1px solid var(--rc-line);
-  border-radius: var(--rc-radius-card);
-  padding: var(--rc-space-4);
-  display: grid;
-  gap: var(--rc-space-3);
-}
-
-.rc-sk {
-  background: var(--rc-skeleton-bg);
-  border-radius: 8px;
-}
-
-.rc-sk-fill {
-  background: var(--rc-skeleton-fill);
-}
-
-.rc-sk-media {
-  block-size: var(--rc-image-card);
-}
-
-.rc-sk-line {
-  block-size: 14px;
-}
-
-.rc-sk-line.short {
-  inline-size: 55%;
-}
-
-.rc-sk-price {
-  block-size: 34px;
-  inline-size: 45%;
-}
-
-@media (prefers-reduced-motion: no-preference) {
-  .rc-skeleton {
-    animation: rc-breathe 1.6s ease-in-out infinite;
-  }
   @keyframes rc-breathe {
     50% {
       opacity: 0.65;
     }
   }
 }
-
-@media (max-width: 640px) {
-  .rc-sk-media {
-    block-size: var(--rc-image-card-mobile);
-  }
-}
-
 /* REEA-1267 F-1 — the one-line false-empty escape. A notice row, not a
    control cluster: one sentence naming the filter + the true hidden count,
    with the one-tap reveal as its tail. It wraps as words at 375 (never
@@ -3315,14 +2268,15 @@ html[lang="ar"] .coupon-via {
    never strands the em-dash at the end of a line; at 375 EN the tail fits on
    the same line as the sentence. */
 .rc-hidden-escape {
+
   background: var(--rc-primary-tint);
   border: 1px solid var(--rc-line);
   border-radius: var(--rc-radius-card);
   padding: var(--rc-space-3) var(--rc-space-4);
   text-align: start;
 }
-
 .rc-hidden-escape p {
+
   margin: 0;
   display: flex;
   flex-wrap: wrap;
@@ -3333,23 +2287,23 @@ html[lang="ar"] .coupon-via {
   min-inline-size: 0;
   overflow-wrap: anywhere;
 }
-
 /* REEA-1276 — separator + action as ONE non-breaking unit. The old markup made
    them sibling flex items, so at 375 EN the row wrapped between them and line 1
    ended on a dangling "—". A wrap now moves the whole "— Show all" tail. */
 .rc-hidden-escape-tail {
+
   display: inline-flex;
   flex-wrap: nowrap;
   align-items: center;
   flex: none;
   max-inline-size: 100%;
 }
-
 .rc-hidden-escape-sep {
+
   white-space: pre;
 }
-
 .rc-hidden-escape-action {
+
   min-block-size: 44px;
   min-inline-size: 44px;
   /* REEA-1276 — tightened from space-2 so the tail fits the 375 EN case-b
@@ -3364,19 +2318,20 @@ html[lang="ar"] .coupon-via {
   cursor: pointer;
   flex: none;
 }
+@media (prefers-color-scheme: dark){
+:root:not([data-theme="light"]) .rc-hidden-escape {
 
-@media (prefers-color-scheme: dark) {
-  :root:not([data-theme="light"]) .rc-hidden-escape {
     background: var(--rc-dark-surface-sunken);
     border-color: var(--rc-dark-line);
   }
-  :root:not([data-theme="light"]) .rc-hidden-escape-action {
+:root:not([data-theme="light"]) .rc-hidden-escape-action {
+
     color: var(--rc-dark-primary);
   }
 }
-
 .rc-empty,
 .rc-error-state {
+
   background: var(--rc-surface);
   border: 1px solid var(--rc-line);
   border-radius: var(--rc-radius-card);
@@ -3386,209 +2341,124 @@ html[lang="ar"] .coupon-via {
   gap: var(--rc-space-3);
   justify-items: center;
 }
-
 .rc-empty .icon,
 .rc-error-state .icon {
+
   color: var(--rc-muted);
 }
-
 .rc-empty h2,
 .rc-error-state h2 {
+
   font: var(--rc-text-h2);
   color: var(--rc-ink);
 }
-
 .rc-empty p,
 .rc-error-state p {
+
   font: var(--rc-text-body);
   color: var(--rc-body-text);
   max-inline-size: 46ch;
 }
-
-.rc-empty .rc-suggestions,
 .rc-empty .suggestions {
+
   justify-content: center;
 }
-
-.rc-empty .rc-suggestion {
-  border-color: var(--rc-line-strong);
-  color: var(--rc-ink);
-}
-
 .rc-error-state {
+
   border-color: var(--rc-error-bg);
   background: var(--rc-error-bg);
 }
-
 .rc-error-state .icon {
+
   color: var(--rc-error);
 }
-
 /* ---------- Footer / trust band ---------- */
 .rc-footer {
+
   border-block-start: 1px solid var(--rc-line);
   padding-block: var(--rc-space-8) var(--rc-space-12);
   background: var(--rc-canvas);
 }
-
-.rc-footer-grid {
-  display: grid;
-  grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr);
-  gap: var(--rc-space-6);
-}
-
-@media (max-width: 900px) {
-  .rc-footer-grid {
-    grid-template-columns: minmax(0, 1fr);
-  }
-}
-
 .rc-disclosure {
+
   font: var(--rc-text-small);
   color: var(--rc-body-text);
   max-inline-size: 56ch;
 }
-
 .rc-footer-links {
+
   display: flex;
   flex-wrap: wrap;
   gap: var(--rc-space-4);
   font: var(--rc-text-small);
 }
-
 .rc-footer-links a {
+
   display: inline-flex;
   align-items: center;
   min-block-size: var(--rc-tap);
   color: var(--rc-body-text);
 }
-
-.rc-market-line {
-  font: var(--rc-text-meta);
-  color: var(--rc-muted);
-  margin-block-start: var(--rc-space-3);
-}
-
-/* ---------- Directional icon mirroring (RTL only) ---------- */
-[dir="rtl"] .rc-icon-dir {
-  transform: scaleX(-1);
-}
-
 /* ---------- v5 overrides of legacy v4 presentation ----------
    Meta/label tokens are now body font, sentence case (token diff §1). */
 .label-token,
 .meta-stamp {
+
   font: var(--rc-text-meta);
   text-transform: none;
   letter-spacing: normal;
 }
-
 .fresh-chip {
+
   font: var(--rc-text-meta);
   text-transform: none;
   letter-spacing: normal;
   min-inline-size: 0;
 }
-
 .coupon-via {
+
   text-transform: none;
   letter-spacing: normal;
 }
-
 /* No dashed outlines anywhere (token diff §4). */
 .best-flag-pending,
 .price-warn {
+
   border-style: solid;
   border-color: var(--rc-status-border);
   background: var(--rc-status-bg);
   color: var(--rc-body-text);
 }
-
 /* Card surface: shelf density. */
 .result-card {
+
   border-radius: var(--rc-radius-card);
   padding: var(--rc-space-4);
   gap: var(--rc-space-3);
 }
+@media (max-width: 640px){
+.result-card {
 
-@media (max-width: 640px) {
-  .result-card {
     padding: var(--rc-space-3);
   }
 }
-
 /* Suggestion pills are 44px targets. */
 .query-pill {
+
   min-block-size: var(--rc-tap);
 }
-
-/* REEA-945 compaction is superseded by the designed 2-row filter bar. */
-@media (max-width: 375px) {
-  .selection-row {
-    overflow-x: visible;
-    flex-wrap: wrap;
-  }
-}
-
-/* ---------- REEA-1069 home discovery polish + AR price lead ---------- */
-.rc-home-caption {
-  margin-block-start: var(--rc-space-4);
-  font: var(--rc-text-small);
-  color: var(--rc-muted);
-}
-
-.rc-home-live {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  margin-block-start: var(--rc-space-4);
-  font: var(--rc-text-meta);
-  color: var(--rc-muted);
-}
-
-.rc-home-partial {
-  margin-block-start: var(--rc-space-2);
-}
-
-.rc-cat-count {
-  margin-inline-start: 8px;
-  font: var(--rc-text-label);
-  color: var(--rc-muted);
-}
-
-.rc-drop-baseline {
-  margin-block-start: 4px;
-  font: var(--rc-text-small);
-  color: var(--rc-muted);
-}
-
-.rc-drop-baseline s {
-  text-decoration: line-through;
-}
-
-.rc-drop-checked {
-  margin-block-start: 6px;
-}
-
-.rc-method-provenance {
-  margin-block-start: var(--rc-space-2);
-  font: var(--rc-text-meta);
-  /* --rc-muted on --rc-surface-sunken measures 4.21:1 (token-diff §5
-     caution); body text carries the 12px line at 9.13:1. */
-  color: var(--rc-body-text);
-}
-
 .price-from {
+
   font: var(--rc-text-label);
   font-weight: 600;
   color: var(--rc-body-text);
   white-space: nowrap;
 }
-
-@media (max-width: 640px) {
-  /* AC15: the legend stays one 22px row so it cannot push the first price
+@media (max-width: 640px){
+/* AC15: the legend stays one 22px row so it cannot push the first price
      below the fold; each token keeps its own tooltip/aria-label. */
-  .rc-legend {
+.rc-legend {
+
     flex-wrap: nowrap;
     gap: 6px;
     overflow-x: auto;
@@ -3602,34 +2472,39 @@ html[lang="ar"] .coupon-via {
     margin-block-start: calc(var(--rc-space-2) - 12px);
     margin-block-end: -12px;
   }
-  .rc-legend::-webkit-scrollbar {
+.rc-legend::-webkit-scrollbar {
+
     display: none;
   }
-  .rc-legend-title {
+.rc-legend-title {
+
     display: none;
   }
-  /* First price above y=620 at 375: tighten the shelf entry rhythm without
+/* First price above y=620 at 375: tighten the shelf entry rhythm without
      shrinking the 100px recognition image or the 44px tap targets. */
-  .rc-shelf {
+.rc-shelf {
+
     padding-block-start: 4px;
   }
-  .rc-card {
+.rc-card {
+
     gap: 12px;
   }
-  .rc-card .rc-card-title {
+.rc-card .rc-card-title {
+
     display: -webkit-box;
     -webkit-line-clamp: 2;
     -webkit-box-orient: vertical;
     overflow: hidden;
   }
 }
-
 /* AC5/AC6 375 refinements: fixed two-line anatomy and a status token that
    stays inside 40% of the 319px row (EN "Needs verification" must not clip
    and must not push the price out of its fixed slot). */
-@media (max-width: 640px) {
-  .rc-card .rc-offer-row .label-token,
-  .rc-card .rc-offer-row .label-token[class] {
+@media (max-width: 640px){
+.rc-card .rc-offer-row .label-token,
+.rc-card .rc-offer-row .label-token[class] {
+
     flex: 1 1 0;
     min-inline-size: 0;
     max-inline-size: none;
@@ -3637,26 +2512,30 @@ html[lang="ar"] .coupon-via {
     text-overflow: ellipsis;
     white-space: nowrap;
   }
-  .rc-card .rc-offer-row .rc-offer-line.line-a {
+.rc-card .rc-offer-row .rc-offer-line.line-a {
+
     flex-wrap: nowrap;
   }
-  .rc-card .rc-offer-row .rc-offer-line.line-b {
+.rc-card .rc-offer-row .rc-offer-line.line-b {
+
     flex-wrap: nowrap;
     min-block-size: var(--rc-tap);
   }
-  /* REEA-1161 — the market qualifier ("Saudi price" / "KSA stock", and the
+/* REEA-1161 — the market qualifier ("Saudi price" / "KSA stock", and the
      Arabic equivalents) is the trust signal for a non-KWD row. The REEA-1096
      single-line rule above squeezed every .label-token with flex:1 1 0 +
      ellipsis, so at 375 it cut them to "Saudi ..." / "KSA st...". A row that
      carries a market badge lets line-a wrap and the badge keeps its full
      text (it may wrap internally on a very long locale) while the retailer
      name, stock dot and price keep their own slots. */
-  .rc-card .rc-offer-row.has-market .rc-offer-line.line-a {
+.rc-card .rc-offer-row.has-market .rc-offer-line.line-a {
+
     flex-wrap: wrap;
     justify-content: flex-start;
   }
-  .rc-card .rc-offer-row .rc-market-badge,
-  .rc-card .rc-offer-row .rc-market-badge[class] {
+.rc-card .rc-offer-row .rc-market-badge,
+.rc-card .rc-offer-row .rc-market-badge[class] {
+
     flex: 0 0 auto;
     min-inline-size: auto;
     max-inline-size: 100%;
@@ -3664,16 +2543,13 @@ html[lang="ar"] .coupon-via {
     text-overflow: clip;
     white-space: normal;
   }
-  /* REEA-1096 D4 — no component-level status squeeze: the token keeps its
-     designed geometry (padding-inline 8px, icon 14px, gap 4px). The 40% row
-     cap above still keeps "Needs verification" inside the 375 row. */
 }
-
-@media (min-width: 641px) {
-  /* Uniform row anatomy inside a comparison card: every line B reserves the
+@media (min-width: 641px){
+/* Uniform row anatomy inside a comparison card: every line B reserves the
      action slot, so a row without a rendered CTA cannot shrink the card's
      row set below its neighbours. */
-  .rc-card .rc-offer-row .rc-offer-line.line-b {
+.rc-card .rc-offer-row .rc-offer-line.line-b {
+
     min-block-size: 36px;
   }
 }
@@ -3691,13 +2567,12 @@ html[lang="ar"] .coupon-via {
    badge is gone; line A's status token is the one verification surface. */
 .rc-offer-row .rc-price-block,
 .rc-offer-row .rc-price-meta {
+
   display: contents;
 }
+@media (max-width: 640px){
+.rc-card .rc-offer-row .rc-price-block {
 
-@media (max-width: 640px) {
-  .rc-card .rc-offer-row .rc-price-block,
-  .rc-offers-table .rc-offer-row .rc-price-block,
-  .rc-product-hero .rc-offer-row .rc-price-block {
     display: flex;
     flex-direction: column;
     align-items: flex-start;
@@ -3705,246 +2580,115 @@ html[lang="ar"] .coupon-via {
     min-inline-size: 0;
     flex: 0 1 auto;
   }
-  .rc-card .rc-offer-row .rc-price-meta,
-  .rc-offers-table .rc-offer-row .rc-price-meta,
-  .rc-product-hero .rc-offer-row .rc-price-meta {
+.rc-card .rc-offer-row .rc-price-meta {
+
     display: flex;
     align-items: baseline;
     gap: var(--rc-space-1);
     min-inline-size: 0;
     white-space: nowrap;
   }
-  .rc-card .rc-offer-row .rc-price-block .price-cur,
-  .rc-card .rc-offer-row .rc-price-meta .price-alt,
-  .rc-card .rc-offer-row .rc-price-meta .rc-checked,
-  .rc-offers-table .rc-offer-row .rc-price-block .price-cur,
-  .rc-offers-table .rc-offer-row .rc-price-meta .price-alt,
-  .rc-offers-table .rc-offer-row .rc-price-meta .rc-checked,
-  .rc-product-hero .rc-offer-row .rc-price-block .price-cur,
-  .rc-product-hero .rc-offer-row .rc-price-meta .price-alt,
-  .rc-product-hero .rc-offer-row .rc-price-meta .rc-checked {
+.rc-card .rc-offer-row .rc-price-block .price-cur,
+.rc-card .rc-offer-row .rc-price-meta .price-alt,
+.rc-card .rc-offer-row .rc-price-meta .rc-checked {
+
     white-space: nowrap;
   }
-  /* The middot separated price from conversion on one line; on the stacked
+/* The middot separated price from conversion on one line; on the stacked
      meta line it moves between the conversion and the collection stamp. */
-  .rc-card .rc-offer-row .price-alt-sep,
-  .rc-offers-table .rc-offer-row .price-alt-sep,
-  .rc-product-hero .rc-offer-row .price-alt-sep {
+.rc-card .rc-offer-row .price-alt-sep {
+
     display: none;
   }
-  .rc-card .rc-offer-row .rc-price-meta .rc-checked::before,
-  .rc-offers-table .rc-offer-row .rc-price-meta .rc-checked::before,
-  .rc-product-hero .rc-offer-row .rc-price-meta .rc-checked::before {
+.rc-card .rc-offer-row .rc-price-meta .rc-checked::before {
+
     content: "·";
     margin-inline-end: 4px;
     color: var(--rc-muted);
   }
-  /* REEA-1096 D10 — the product surface uses the same two-line row geometry
-     as the shelf card at 375. Without nowrap the foreign-currency conversion
-     pushed the row to three lines (123px). */
-  .rc-offers-table .rc-offer-row .rc-offer-line.line-b,
-  .rc-product-hero .rc-offer-row .rc-offer-line.line-b {
-    flex-wrap: nowrap;
-    min-block-size: var(--rc-tap);
-  }
 }
-
-.rc-retailer-more {
-  color: var(--rc-muted);
-  font: var(--rc-text-meta);
-  justify-content: center;
-}
-
-/* Mobile suggestion rail: one 44px row (the base rule above would otherwise
-   win on source order). */
-@media (max-width: 640px) {
-  .rc-suggestions {
-    flex-wrap: nowrap;
-    overflow-x: auto;
-    scrollbar-width: none;
-  }
-  .rc-suggestions::-webkit-scrollbar {
-    display: none;
-  }
-  .rc-suggestion {
-    flex: none;
-  }
-}
-
-@media (max-width: 640px) {
-  /* Card anatomy (spec §3 item 1) is category + best-effective-price. The
+@media (max-width: 640px){
+/* Card anatomy (spec §3 item 1) is category + best-effective-price. The
      legacy freshness chip is redundant with the row's checked line; hiding
      it keeps the first price above y=620 at 375 (AC4/AC15). */
-  .rc-card-top {
+.rc-card-top {
+
     flex-wrap: nowrap;
   }
-  .rc-card-top .fresh-chip {
+.rc-card-top .fresh-chip {
+
     display: none;
   }
 }
-
 /* REEA-1096 D4 — the legend tokens are the same designed tokens as the offer
    rows; no ≤640 squeeze (padding-inline 8px, icon 14px, gap 4px). */
-
-@media (max-width: 640px) {
-  /* AC12: every interactive target at 375 is >=44x44. Inline text links get
+@media (max-width: 640px){
+/* AC12: every interactive target at 375 is >=44x44. Inline text links get
      the floor on their own surface; the card gap/padding is tightened by the
      same amount so the first price stays above y=620 (AC4). */
-  .rc-card-title a {
+.rc-card-title a {
+
     display: flex;
     align-items: center;
     min-block-size: var(--rc-tap);
   }
-  /* REEA-1096 D5 — the accepted pack's ≤640 card geometry is
+/* REEA-1096 D5 — the accepted pack's ≤640 card geometry is
      padding:12px (--rc-space-3) / gap:4px; the 8/8 squeeze was a workaround
      for the extra card blocks that D6 now moves behind the disclosure. */
-  .rc-card {
+.rc-card {
+
     padding: var(--rc-space-3);
     gap: var(--rc-space-1);
   }
-  .rc-alt .name {
-    display: flex;
-    align-items: center;
-    min-block-size: var(--rc-tap);
-  }
-  .rc-product-wrap {
-    padding-block: 8px;
-  }
-  .rc-product-wrap > .rc-results-meta a {
-    display: inline-flex;
-    align-items: center;
-    min-block-size: var(--rc-tap);
-  }
-  .rc-footer-links a,
-  .rc-footer-grid nav a {
+.rc-footer-links a {
+
     display: inline-flex;
     align-items: center;
     min-block-size: var(--rc-tap);
     min-inline-size: var(--rc-tap);
   }
 }
-
-@media (max-width: 640px) {
-  /* Alternatives / pairs rows already reserve a 48px list item; the anchor
+@media (max-width: 640px){
+/* Alternatives / pairs rows already reserve a 48px list item; the anchor
      itself must carry the 44px floor (AC12). */
-  .rc-card li > a,
-  .rc-card section[aria-label] li > a {
+.rc-card li > a,
+.rc-card section[aria-label] li > a {
+
     display: inline-flex;
     align-items: center;
     min-block-size: var(--rc-tap);
   }
 }
+@media (max-width: 640px){
+/* Spec §3 card anatomy item 6: variant chips are 44px at 375. */
+.rc-variant {
 
-@media (max-width: 640px) {
-  /* AC8: keep a real margin under the first-offer y=600 ceiling even when a
-     title wraps or a savings line is present. */
-  .rc-product-hero {
-    padding-block: 8px;
-  }
-}
-
-@media (max-width: 640px) {
-  /* Spec §3 card anatomy item 6: variant chips are 44px at 375. */
-  .rc-variant {
     min-block-size: var(--rc-tap);
   }
 }
-
 /* REEA-1069 AC4 — at 375 the full responder sentence sits below the primary
    shelf so the first price stays above y=620; at 641+ it stays under the
    heading. ONE coverage element, reordered only, never duplicated. */
-@media (max-width: 640px) {
-  .results-viewport-reserve {
+@media (max-width: 640px){
+.results-viewport-reserve {
+
     display: flex;
     flex-direction: column;
   }
-  .results-viewport-reserve > .rc-coverage-top {
+.results-viewport-reserve > .rc-coverage-top {
+
     order: 9;
   }
-  .results-viewport-reserve > section[data-primary-section="true"],
-  .results-viewport-reserve > .rc-results-grid {
+.results-viewport-reserve > section[data-primary-section="true"],
+.results-viewport-reserve > .rc-results-grid {
+
     order: 8;
   }
-  .results-viewport-reserve > section:not([data-primary-section="true"]) {
+.results-viewport-reserve > section:not([data-primary-section="true"]) {
+
     order: 10;
   }
 }
-
-@media (max-width: 640px) {
-  /* AC12: the module-head action link is a real 44px target at 375. */
-  a.rc-live-note {
-    display: inline-flex;
-    align-items: center;
-    min-block-size: var(--rc-tap);
-  }
-}
-
-@media (max-width: 640px) {
-  /* AC8: a product with a savings + named-baseline line must still put the
-     first offer above y=600 at 375. Tighten only the hero's vertical rhythm;
-     the 200px image, 22px h1 and 44px price are untouched. */
-  .rc-product-hero {
-    padding-block: 4px;
-  }
-  .rc-product-best {
-    margin-block-start: 8px;
-  }
-  .rc-product-basis,
-  .rc-product-coupon {
-    margin-block-start: 2px;
-  }
-  .rc-hero-offer {
-    margin-block-start: 8px;
-  }
-}
-
-@media (max-width: 640px) {
-  /* AC8 AR parity: a three-line Arabic product title plus the savings and
-     named-baseline lines must still put the first offer above y=600. */
-  .rc-product-hero h1 {
-    margin-block-start: 2px;
-    /* REEA-1156 D6 — at 375 the h1 bottom and the 34px price top were the same
-       y (417.4), so the 22px title and the price read as one cramped block. A
-       12px block-end gap puts the price at ≥429.4; the first offer row moves
-       to ~550, still inside the AC8 y≤600 ceiling. */
-    margin-block-end: 12px;
-  }
-  .rc-product-best {
-    margin-block-start: 0;
-  }
-  .rc-product-basis,
-  .rc-product-coupon {
-    margin-block-start: 0;
-  }
-  .rc-hero-offer {
-    margin-block-start: 0;
-  }
-  .rc-product-hero {
-    padding-block: 0;
-  }
-  /* AC12: inline collection actions are real 44px targets at 375. */
-  .rc-inline-action {
-    display: inline-flex;
-    align-items: center;
-    min-block-size: var(--rc-tap);
-  }
-}
-
-@media (max-width: 640px) {
-  /* AC8: the share utility rides the hero's top-inline-end corner at 375
-     instead of taking a 44px row above the h1; the first offer keeps real
-     headroom even when a coupon line is present. */
-  .rc-product-hero {
-    position: relative;
-  }
-  .rc-product-share {
-    position: absolute;
-    inset-block-start: 0;
-    inset-inline-end: 0;
-    z-index: 2;
-  }
-}
-
 /* ==========================================================================
  * REEA-1159 — explicit dark choice (data-theme="dark" on <html>).
  *
@@ -3958,66 +2702,61 @@ html[lang="ar"] .coupon-via {
  * the media-query blocks is pinned by src/app/theme-css.test.ts.
  * ========================================================================== */
 :root[data-theme="dark"] .coupon-badge {
+
   background: var(--rc-dark-line);
 }
-
 :root[data-theme="dark"] .query-pill-on-light {
+
   background: var(--rc-dark-surface-sunken);
   color: var(--rc-dark-primary);
 }
-
 :root[data-theme="dark"] .query-pill-on-light:hover {
+
   background: var(--rc-dark-line);
 }
-
 :root[data-theme="dark"] .cached-chip {
+
   background: var(--rc-dark-line);
 }
-
 :root[data-theme="dark"] .btn-primary,
-:root[data-theme="dark"] .r2-btn,
-:root[data-theme="dark"] .rc-chip.is-done {
+:root[data-theme="dark"] .r2-btn {
+
   background: var(--rc-dark-action);
   color: var(--rc-on-primary);
 }
-
 :root[data-theme="dark"] .btn-primary:hover,
 :root[data-theme="dark"] .r2-btn:hover {
+
   background: var(--rc-dark-action-hover);
 }
-
-:root[data-theme="dark"] .btn-outline:hover {
-  background: var(--rc-dark-surface-sunken);
-}
-
 :root[data-theme="dark"] .rc-chip-count {
+
   color: var(--rc-dark-primary);
 }
-
 /* REEA-1267 — explicit-dark twin of the OS-dark escape row (theme parity
    contract: every OS-dark declaration carries the identical explicit-dark
    one, so a pinned theme never falls back to the light tint). */
 :root[data-theme="dark"] .rc-hidden-escape {
+
   background: var(--rc-dark-surface-sunken);
   border-color: var(--rc-dark-line);
 }
-
 :root[data-theme="dark"] .rc-hidden-escape-action {
+
   color: var(--rc-dark-primary);
 }
-
 :root[data-theme="dark"] .rc-chip[aria-pressed="true"],
 :root[data-theme="dark"] .rc-chip.is-selected {
+
   background: var(--rc-dark-surface-sunken);
   border-color: var(--rc-dark-primary);
   color: var(--rc-dark-primary);
 }
-
 :root[data-theme="dark"] .rc-chip[aria-pressed="true"] .check,
 :root[data-theme="dark"] .rc-chip.is-selected .check {
+
   color: var(--rc-dark-primary);
 }
-
 /* ==========================================================================
  * REEA-1205 — responsive-spec rev 1 (§4/§5/§10): hero offer row + shelf card.
  *
@@ -4033,183 +2772,59 @@ html[lang="ar"] .coupon-via {
  * exactly what overflowed this row in REEA-1173. The reference composition at
  * ≥1280 keeps the signed-off proportions as `minmax(0, …)`.
  * ========================================================================== */
-
 /* §4.1/§5 — the two-line row is 92px at <641. The token is the floor; the
    content (20px line-a + 12px line gap + 44px line-b + 7px block padding +
    the 1px divider) resolves 91–93px, so every row in a set stays within the
    §9.7 ±1 band and rows without a status token cannot collapse below 92. */
 :root {
+
   --rc-row-h-mobile: 92px;
 }
-
 /* §4.6 — one baseline per row: centre alignment + a uniform 20px line box.
    Baseline alignment next to a 44px CTA is what produced the 20px delta QA
    measured at 900px (REEA-1173). */
-@media (min-width: 641px) {
-  .rc-offers-table .rc-offer-row,
-  .rc-product-hero .rc-offer-row {
-    display: grid;
-    /* 63px of content + the 1px divider is the 64px row box (§9.7). */
-    grid-template-rows: 63px;
-    align-items: center;
-    column-gap: var(--rc-space-3);
-    row-gap: 0;
-    min-block-size: var(--rc-row-h);
-    padding-block: 0;
-    overflow: visible;
-  }
-
-  /* §10 — every grid/flex child gets a 0 minimum so a long wordmark or a
-     "Checked N minutes ago" string cannot re-inflate its track. */
-  .rc-offers-table .rc-offer-row > *,
-  .rc-product-hero .rc-offer-row > *,
-  .rc-offers-table .rc-offer-row .rc-offer-line > *,
-  .rc-product-hero .rc-offer-row .rc-offer-line > * {
-    min-inline-size: 0;
-  }
-
-  /* §9.5 — the wordmark cell is a real 112px box at ≥641 (ellipsis only, never
+@media (min-width: 641px){
+/* §9.5 — the wordmark cell is a real 112px box at ≥641 (ellipsis only, never
      0px). It used to be an inline <bdi>, whose rect was the glyph run (42px),
      so the cell could collapse to nothing under a narrow track. */
-  .rc-offers-table .rc-offer-row .rc-retailer-name .logo,
-  .rc-product-hero .rc-offer-row .rc-retailer-name .logo,
-  .rc-card .rc-offer-row .rc-retailer-name .logo {
+.rc-card .rc-offer-row .rc-retailer-name .logo {
+
     display: block;
     min-inline-size: 112px;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
   }
+/* §4.2–4.5 — price, checked and stock never wrap at any width. */
+.rc-offer-row .price-cur,
+.rc-offer-row .rc-price-sm,
+.rc-offer-row .rc-checked {
 
-  /* §4.2–4.5 — price, checked and stock never wrap at any width. */
-  .rc-offer-row .price-cur,
-  .rc-offer-row .rc-price-sm,
-  .rc-offer-row .rc-checked {
     white-space: nowrap;
   }
 }
-
-/* ---------- §4.2 — 641–767: compact 5-cell hero row ---------- */
-@media (min-width: 641px) and (max-width: 767px) {
-  .rc-offers-table .rc-offer-row,
-  .rc-product-hero .rc-offer-row {
-    grid-template-columns: minmax(112px, 1.15fr) minmax(96px, 1.35fr) 22px minmax(100px, 0.95fr) minmax(102px, auto);
-    grid-template-areas: "retailer price status checked cta";
-  }
-  [dir="rtl"] .rc-offers-table .rc-offer-row,
-  [dir="rtl"] .rc-product-hero .rc-offer-row {
-    grid-template-columns: minmax(112px, 1.15fr) minmax(96px, 1.35fr) 22px minmax(104px, 0.95fr) minmax(112px, auto);
-  }
-  /* REEA-1220 — §4.2 is an icon-only 22×22 token here. 4px inline padding
-     centres the 14px icon inside the 22px box; the old 8px padding pushed the
-     icon past the border box even after the label was removed from flow. */
-  .rc-offers-table .rc-offer-row .rc-status,
-  .rc-product-hero .rc-offer-row .rc-status {
-    padding-inline: 4px;
-  }
-  /* REEA-1220 — the label is reducible at rank 5 in this compact variant; it
-     stays in the DOM (the token's aria-label and tooltip still carry the
-     words) but is visually hidden inside the 22px cell. Without this it
-     paints 26.9–45.6px wide from outside the box and lands on .rc-checked
-     (38.5px EN / 19.8px AR overlap at 641 and 700). The absolute 1×1 box is
-     pinned to the token's padding-box corner, so it paints nothing and its
-     rect stays inside the 22×22 cell. */
-  .rc-offers-table .rc-offer-row .rc-status .label,
-  .rc-product-hero .rc-offer-row .rc-status .label {
-    position: absolute;
-    inset-block-start: 0;
-    inset-inline-start: 0;
-    inline-size: 1px;
-    block-size: 1px;
-    overflow: hidden;
-    clip-path: inset(50%);
-  }
-  /* The stock word is suppressed in this variant; only the 7px availability
-     dot survives, inline at the retailer cell's inline start. The real .dot
-     element is kept (font-size:0 collapses the word to zero width), so the
-     out-of-stock colour state and the DOM's stock semantics still apply. */
-  .rc-offers-table .rc-offer-row .rc-stock,
-  .rc-product-hero .rc-offer-row .rc-stock {
-    grid-area: retailer;
-    grid-row: 1;
-    justify-self: start;
-    align-self: center;
-    font-size: 0;
-    line-height: 20px;
-    z-index: 1;
-  }
-  .rc-offers-table .rc-offer-row .rc-retailer-name,
-  .rc-product-hero .rc-offer-row .rc-retailer-name {
-    padding-inline-start: 13px; /* 7px dot + 6px gap */
-  }
-  .rc-offers-table .rc-offer-row .price-alt,
-  .rc-product-hero .rc-offer-row .price-alt {
-    display: none;
-  }
-  /* The decorative table head follows the row's five columns. */
-  .rc-offers-table .rc-table-head {
-    grid-template-columns: minmax(112px, 1.15fr) minmax(96px, 1.35fr) 22px minmax(100px, 0.95fr) minmax(102px, auto);
-  }
-  [dir="rtl"] .rc-offers-table .rc-table-head {
-    grid-template-columns: minmax(112px, 1.15fr) minmax(96px, 1.35fr) 22px minmax(104px, 0.95fr) minmax(112px, auto);
-  }
-  .rc-offers-table .rc-table-head > span:nth-child(3) {
-    display: none;
-  }
-}
-
-/* ---------- §4.3/§4.4 — 768–1279: full six-cell hero row ---------- */
-@media (min-width: 768px) and (max-width: 1279px) {
-  .rc-offers-table .rc-offer-row,
-  .rc-product-hero .rc-offer-row,
-  .rc-offers-table .rc-table-head {
-    grid-template-columns: minmax(112px, 1.05fr) minmax(96px, 1.4fr) minmax(64px, 0.65fr) minmax(96px, 0.9fr) minmax(100px, 0.95fr) minmax(102px, auto);
-  }
-  [dir="rtl"] .rc-offers-table .rc-offer-row,
-  [dir="rtl"] .rc-product-hero .rc-offer-row,
-  [dir="rtl"] .rc-offers-table .rc-table-head {
-    grid-template-columns: minmax(112px, 1.05fr) minmax(96px, 1.4fr) minmax(64px, 0.65fr) minmax(96px, 0.9fr) minmax(104px, 0.95fr) minmax(112px, auto);
-  }
-}
-
 /* §2.2 — the hero media box is 240px at 1024–1279 and 320px at ≥1280. The
    token is breakpoint-scoped, not re-paletted; the existing ≥1024 two-column
    hero rule and the ≥641 media rule both resolve it, so 1024 gets the 712px
    offer row the contract requires instead of a 632px one. */
-@media (min-width: 1024px) and (max-width: 1279px) {
-  :root {
+@media (min-width: 1024px) and (max-width: 1279px){
+:root {
+
     --rc-image-hero: 240px;
   }
 }
-
-/* ---------- §4.5 — ≥1280: the signed-off reference composition ---------- */
-@media (min-width: 1280px) {
-  .rc-offers-table .rc-offer-row,
-  .rc-product-hero .rc-offer-row,
-  .rc-offers-table .rc-table-head {
-    grid-template-columns: minmax(0, 114.75fr) minmax(0, 160.67fr) minmax(0, 80.34fr) minmax(0, 103.28fr) minmax(0, 103.30fr) minmax(0, 101.66fr);
-  }
-  /* §6.3 — the AR reference override: price 150fr, checked 104fr, CTA 112fr;
-     total still 664fr, same 728px row. The EN 101.66px CTA track clips the
-     Arabic label. */
-  [dir="rtl"] .rc-offers-table .rc-offer-row,
-  [dir="rtl"] .rc-product-hero .rc-offer-row,
-  [dir="rtl"] .rc-offers-table .rc-table-head {
-    grid-template-columns: minmax(0, 114.75fr) minmax(0, 150fr) minmax(0, 80.34fr) minmax(0, 103.28fr) minmax(0, 104fr) minmax(0, 112fr);
-  }
-}
-
 /* ---------- §2.3 — shelf: two columns from 768, 20px gap ---------- */
-@media (min-width: 768px) {
-  .rc-shelf {
+@media (min-width: 768px){
+.rc-shelf {
+
     grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: var(--rc-space-5); /* 20px */
   }
 }
-
 /* ---------- §5.2–5.4 — shelf card offer row at ≥641 ---------- */
-@media (min-width: 641px) {
-  .rc-card .rc-offer-row {
+@media (min-width: 641px){
+.rc-card .rc-offer-row {
+
     /* REEA-1219 — 72px is the FLOOR, not a fixed box. The REEA-1205 block
        fixed the row at 72px and centred a 22px/44px pair; a chip-heavy row
        (label + grade + mismatch + market + status) or a row whose price run
@@ -4227,16 +2842,19 @@ html[lang="ar"] .coupon-via {
     min-block-size: 72px;
     align-items: center;
   }
-  /* REEA-1219 — when line-a wraps, the chips stay with the wordmark at the
+/* REEA-1219 — when line-a wraps, the chips stay with the wordmark at the
      inline start and the status token keeps the inline-end slot; spreading
      every wrapped flex line with `space-between` scattered them mid-row. */
-  .rc-card .rc-offer-row .rc-offer-line.line-a {
+.rc-card .rc-offer-row .rc-offer-line.line-a {
+
     justify-content: flex-start;
   }
-  .rc-card .rc-offer-row .rc-status {
+.rc-card .rc-offer-row .rc-status {
+
     margin-inline-start: auto;
   }
-  .rc-card .rc-offer-row .rc-offer-cta {
+.rc-card .rc-offer-row .rc-offer-cta {
+
     block-size: var(--rc-tap);
     min-block-size: var(--rc-tap);
     min-inline-size: 60px; /* "Go" — §5.2 */
@@ -4245,68 +2863,76 @@ html[lang="ar"] .coupon-via {
        "Go" in the board screenshot). */
     margin-inline-start: auto;
   }
-  .rc-card .rc-offer-row .rc-checked {
+.rc-card .rc-offer-row .rc-checked {
+
     min-inline-size: 100px; /* §6.3 EN budget */
   }
-  [dir="rtl"] .rc-card .rc-offer-row .rc-checked {
+[dir="rtl"] .rc-card .rc-offer-row .rc-checked {
+
     min-inline-size: 104px; /* §6.3 AR budget */
   }
 }
-
 /* ---------- §4.1/§5.1 — <641: wordmark floor, AR checked/CTA budgets ---------- */
-@media (max-width: 640px) {
-  .rc-offer-row .rc-retailer-name .logo {
+@media (max-width: 640px){
+.rc-offer-row .rc-retailer-name .logo {
+
     display: block;
     min-inline-size: 96px; /* §9.5 floor at every breakpoint */
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
   }
-  .rc-offer-row .rc-checked {
+.rc-offer-row .rc-checked {
+
     min-inline-size: 104px;
   }
-  .rc-card .rc-offer-row .rc-offer-cta {
+.rc-card .rc-offer-row .rc-offer-cta {
+
     min-inline-size: 60px;
   }
-  /* REEA-1219 — the 375 row is a 92px FLOOR, not a fixed box. A row that
+/* REEA-1219 — the 375 row is a 92px FLOOR, not a fixed box. A row that
      carries a label/grade chip resolves a 22.8px line-a; a market row wraps
      line-a by design (REEA-1161). The old fixed block-size centred that
      overflow over the caption and the next row. min-block-size keeps the
      accepted 92px anatomy for a row that fits and lets a genuinely overfull
      row grow. */
-  .rc-offer-row {
+.rc-offer-row {
+
     block-size: auto;
     min-block-size: var(--rc-row-h-mobile);
   }
-  /* REEA-1219 — the wordmark cell may shrink when the row is overfull, but it
+/* REEA-1219 — the wordmark cell may shrink when the row is overfull, but it
      must never paint outside its own cell: the 96px logo used to spill over
      the first chip when the retailer cell was squeezed ("Xcite" on top of the
      accessory name). The logo now fills its cell and ellipsises there. */
-  .rc-card .rc-offer-row .rc-retailer-name {
+.rc-card .rc-offer-row .rc-retailer-name {
+
     flex: 0 1 96px;
     min-inline-size: 0;
     overflow: hidden;
   }
-  .rc-card .rc-offer-row .rc-retailer-name .logo {
+.rc-card .rc-offer-row .rc-retailer-name .logo {
+
     min-inline-size: 0;
     inline-size: 100%;
   }
-  /* REEA-1219 — the 40% status cap kept the token box at 125px while its
+/* REEA-1219 — the 40% status cap kept the token box at 125px while its
      label painted 8px outside it and pushed the row's scrollWidth past the
      card edge. At 375 the token takes its natural width (the retailer cell
      absorbs the difference); the row itself stays inside 313px. */
-  .rc-card .rc-offer-row .rc-status {
+.rc-card .rc-offer-row .rc-status {
+
     max-inline-size: none;
     overflow: hidden;
   }
-  /* REEA-1219 — 4px between the current price and its meta sub-line, so the
+/* REEA-1219 — 4px between the current price and its meta sub-line, so the
      inline font box of the price run cannot touch the collection stamp
      (a 2px overlap in EN, 10px in AR). */
-  .rc-card .rc-offer-row .rc-price-block {
+.rc-card .rc-offer-row .rc-price-block {
+
     gap: var(--rc-space-1);
   }
 }
-
 /* ---------- REEA-1219 — price-run boxes are line boxes, not font boxes ----------
    An inline <bdi> in the AR font stack resolves a getBoundingClientRect taller
    than its line box (78px for a 36.78px headline), so stacked price runs
@@ -4320,9 +2946,9 @@ html[lang="ar"] .coupon-via {
 .rc-price-line .price-cur bdi,
 .rc-price-line .rc-price-was bdi,
 .rc-price-line .price-warn bdi {
+
   display: inline-block;
 }
-
 /* ---------- §6.2 — LTR isolation inside the AR row ----------
    The price numerals and the Latin wordmarks keep their own direction even
    inside an RTL row; the Arabic font stack is not applied to a Latin brand. */
@@ -4330,14 +2956,14 @@ html[lang="ar"] .coupon-via {
 [dir="rtl"] .rc-offer-row .price-alt bdi,
 [dir="rtl"] .rc-offer-row .rc-row-was bdi,
 [dir="rtl"] .rc-offer-row .rc-retailer-name .logo {
+
   direction: ltr;
   unicode-bidi: isolate;
 }
-
 [dir="rtl"] .rc-offer-row .rc-retailer-name .logo {
+
   font-family: var(--rc-font-display);
 }
-
 /* =====================================================================
    REEA-1292 — MIZAN LAYER ("The Calibrated Market")
    The designer's REEA-1287 spec, implemented as a scoped layer appended
@@ -4346,35 +2972,42 @@ html[lang="ar"] .coupon-via {
    colophon) and the 375/1280 geometry. It is presentation only: no data
    contract, route, adapter or streaming behaviour is changed here.
    ===================================================================== */
-
 /* ---- 2.1–2.4 — canvas, type, grid ---------------------------------- */
 body {
+
   background: var(--rc-canvas);
   color: var(--rc-body-text);
   font: var(--rc-text-body);
   font-family: var(--rc-font-body);
 }
+h1,
+h2,
+h3,
+h4 {
 
-h1, h2, h3, h4 {
   color: var(--rc-ink);
   font-family: var(--rc-font-display);
   letter-spacing: -0.03em;
   line-height: 1.1;
 }
+[dir="rtl"] h1,
+[dir="rtl"] h2,
+[dir="rtl"] h3,
+[dir="rtl"] h4,
+[dir="rtl"] .rc-dateline {
 
-[dir="rtl"] h1, [dir="rtl"] h2, [dir="rtl"] h3, [dir="rtl"] h4,
-[dir="rtl"] .micro, [dir="rtl"] .rc-kicker, [dir="rtl"] .rc-dateline {
   letter-spacing: 0;
   text-transform: none;
 }
-
-@media (min-width: 1024px) {
-  :root { --rc-gutter: 64px; }
+@media (min-width: 1024px){
+:root {
+ --rc-gutter: 64px; }
 }
-
 /* ---- 2.6 — wordmark + beam ----------------------------------------- */
-.rc-brand { display: inline-flex; align-items: center; text-decoration: none; }
+.rc-brand {
+ display: inline-flex; align-items: center; text-decoration: none; }
 .rc-wordmark {
+
   display: inline-flex;
   align-items: center;
   gap: 8px;
@@ -4383,12 +3016,15 @@ h1, h2, h3, h4 {
   text-transform: lowercase;
   color: var(--rc-ink);
 }
-.rc-wordmark .rc-beam { inline-size: 20px; block-size: 20px; color: var(--rc-primary); flex: none; }
-.rc-wordmark .dot { color: var(--rc-primary); }
-.rc-wordmark-text { display: inline-block; }
-
+.rc-wordmark .rc-beam {
+ inline-size: 20px; block-size: 20px; color: var(--rc-primary); flex: none; }
+.rc-wordmark .dot {
+ color: var(--rc-primary); }
+.rc-wordmark-text {
+ display: inline-block; }
 /* ---- 3.2 — header / navigation / dateline -------------------------- */
 .site-header {
+
   position: sticky;
   inset-block-start: 0;
   z-index: 20;
@@ -4397,6 +3033,7 @@ h1, h2, h3, h4 {
   box-shadow: none;
 }
 .rc-header-inner {
+
   display: flex;
   align-items: center;
   gap: var(--rc-space-3);
@@ -4405,8 +3042,10 @@ h1, h2, h3, h4 {
   margin-inline: auto;
   padding-inline: var(--rc-gutter);
 }
-.rc-primary-nav { display: none; align-items: center; gap: var(--rc-space-4); }
+.rc-primary-nav {
+ display: none; align-items: center; gap: var(--rc-space-4); }
 .rc-primary-nav a {
+
   display: inline-flex;
   align-items: center;
   min-block-size: 44px;
@@ -4414,8 +3053,11 @@ h1, h2, h3, h4 {
   color: var(--rc-ink);
   text-decoration: none;
 }
-.rc-primary-nav a:hover, .rc-primary-nav a:focus-visible { text-decoration: underline; text-underline-offset: 3px; }
+.rc-primary-nav a:hover,
+.rc-primary-nav a:focus-visible {
+ text-decoration: underline; text-underline-offset: 3px; }
 .rc-dateline {
+
   display: none;
   margin-inline: auto;
   font: 600 10px/14px var(--rc-font-mono);
@@ -4424,9 +3066,13 @@ h1, h2, h3, h4 {
   color: var(--rc-muted);
   white-space: nowrap;
 }
-.rc-header-search { flex: 1 1 auto; min-inline-size: 0; }
-.rc-header-actions { display: flex; align-items: center; gap: var(--rc-space-2); }
-.rc-icon-btn, .rc-lang-btn {
+.rc-header-search {
+ flex: 1 1 auto; min-inline-size: 0; }
+.rc-header-actions {
+ display: flex; align-items: center; gap: var(--rc-space-2); }
+.rc-icon-btn,
+.rc-lang-btn {
+
   min-inline-size: 40px;
   block-size: 40px;
   border: 1px solid var(--rc-line-strong);
@@ -4434,28 +3080,39 @@ h1, h2, h3, h4 {
   background: transparent;
   color: var(--rc-ink);
 }
-.rc-icon-btn:hover, .rc-lang-btn:hover { border-color: var(--rc-primary); color: var(--rc-primary); }
-.rc-lang-btn { padding-inline: 8px; gap: 6px; font: 600 11px/1 var(--rc-font-body); }
-.rc-theme-btn[aria-pressed="true"] { background: var(--rc-primary-tint); border-color: var(--rc-primary); color: var(--rc-primary-deep); }
+.rc-icon-btn:hover,
+.rc-lang-btn:hover {
+ border-color: var(--rc-primary); color: var(--rc-primary); }
+.rc-lang-btn {
+ padding-inline: 8px; gap: 6px; font: 600 11px/1 var(--rc-font-body); }
+.rc-theme-btn[aria-pressed="true"] {
+ background: var(--rc-primary-tint); border-color: var(--rc-primary); color: var(--rc-primary-deep); }
 .rc-menu-panel {
+
   border: 1px solid var(--rc-ink);
   border-radius: var(--rc-radius-control);
   background: var(--rc-surface);
   box-shadow: var(--rc-elev-2);
   z-index: 30;
 }
-.rc-menu-panel a { min-block-size: 44px; font: 500 14px/1.4 var(--rc-font-body); color: var(--rc-ink); }
-.rc-menu-panel a:hover { background: var(--rc-primary-tint); }
-
-@media (min-width: 1024px) {
-  .rc-header-inner { min-block-size: 64px; }
-  .rc-primary-nav { display: flex; }
-  .rc-dateline { display: inline-block; }
-  .rc-wordmark { font-size: 24px; }
+.rc-menu-panel a {
+ min-block-size: 44px; font: 500 14px/1.4 var(--rc-font-body); color: var(--rc-ink); }
+.rc-menu-panel a:hover {
+ background: var(--rc-primary-tint); }
+@media (min-width: 1024px){
+.rc-header-inner {
+ min-block-size: 64px; }
+.rc-primary-nav {
+ display: flex; }
+.rc-dateline {
+ display: inline-block; }
+.rc-wordmark {
+ font-size: 24px; }
 }
-
 /* ---- 3.1 / 3.14 — search + controls -------------------------------- */
-.rc-search-field input, .text-input, input[type="search"] {
+.rc-search-field input,
+input[type="search"] {
+
   border: 2px solid var(--rc-ink);
   border-radius: var(--rc-radius-control);
   background: var(--rc-surface);
@@ -4463,17 +3120,21 @@ h1, h2, h3, h4 {
   font: 400 16px/1.4 var(--rc-font-body);
   padding-inline: 12px;
 }
-.rc-search-field input::placeholder { color: var(--rc-muted); }
-.rc-search-field input:hover { border-color: var(--rc-primary); }
+.rc-search-field input::placeholder {
+ color: var(--rc-muted); }
+.rc-search-field input:hover {
+ border-color: var(--rc-primary); }
 .rc-search-field input:focus-visible,
 .rc-search-field input:focus-within {
+
   border-color: var(--rc-primary);
   outline: none;
   box-shadow: 0 0 0 2px var(--rc-primary-tint);
 }
-.rc-search-field .icon-search { color: var(--rc-muted); }
-
+.rc-search-field .icon-search {
+ color: var(--rc-muted); }
 .btn-primary {
+
   background: var(--rc-primary);
   color: var(--rc-on-primary);
   border: 1px solid var(--rc-primary);
@@ -4483,10 +3144,15 @@ h1, h2, h3, h4 {
   padding-inline: 20px;
   box-shadow: none;
 }
-.btn-primary:hover { background: var(--rc-primary-deep); border-color: var(--rc-primary-deep); }
-.btn-primary:active { background: var(--rc-primary-deep); }
-.btn-primary:disabled, .btn-primary[aria-disabled="true"] { background: var(--rc-sunken); color: var(--rc-muted); border-color: var(--rc-line-strong); }
-.btn-secondary, .btn-outline {
+.btn-primary:hover {
+ background: var(--rc-primary-deep); border-color: var(--rc-primary-deep); }
+.btn-primary:active {
+ background: var(--rc-primary-deep); }
+.btn-primary:disabled,
+.btn-primary[aria-disabled="true"] {
+ background: var(--rc-sunken); color: var(--rc-muted); border-color: var(--rc-line-strong); }
+.btn-secondary {
+
   background: transparent;
   color: var(--rc-ink);
   border: 1px solid var(--rc-ink);
@@ -4495,14 +3161,21 @@ h1, h2, h3, h4 {
   min-block-size: 44px;
   padding-inline: 20px;
 }
-.btn-secondary:hover, .btn-outline:hover { background: var(--rc-primary-tint); border-color: var(--rc-primary); }
+.btn-secondary:hover {
+ background: var(--rc-primary-tint); border-color: var(--rc-primary); }
 :where(a, button, input, select, summary, [tabindex]):focus-visible {
+
   outline: 2px solid var(--rc-primary);
   outline-offset: 2px;
 }
-
 /* ---- 3.4 / 2.2 — status stamps (icon+text, never colour-only) ------- */
-.label-token, .meta-stamp, .fresh-chip, .best-flag, .cached-chip, .rc-status {
+.label-token,
+.meta-stamp,
+.fresh-chip,
+.best-flag,
+.cached-chip,
+.rc-status {
+
   display: inline-flex;
   align-items: center;
   gap: 4px;
@@ -4517,65 +3190,39 @@ h1, h2, h3, h4 {
   text-transform: uppercase;
   white-space: nowrap;
 }
-.best-flag { background: var(--rc-primary-tint); border-color: var(--rc-primary); color: var(--rc-primary-deep); }
-.fresh-chip { background: var(--rc-live); border-color: var(--rc-ink); color: var(--rc-live-ink); }
-.fresh-dot { inline-size: 6px; block-size: 6px; border-radius: 0; background: var(--rc-live-ink); }
-.cached-chip { background: var(--rc-fresh-bg); border-color: var(--rc-fresh); color: var(--rc-fresh); }
-.price-warn { background: var(--rc-warn-bg); border: 1px solid var(--rc-warn); color: var(--rc-warn); font: 600 10px/14px var(--rc-font-mono); padding-inline: 6px; text-transform: uppercase; }
-.savings-pill { background: var(--rc-savings-bg); color: var(--rc-savings); border: 1px solid var(--rc-savings); border-radius: 0; font: 600 10px/14px var(--rc-font-mono); }
+.best-flag {
+ background: var(--rc-primary-tint); border-color: var(--rc-primary); color: var(--rc-primary-deep); }
+.fresh-chip {
+ background: var(--rc-live); border-color: var(--rc-ink); color: var(--rc-live-ink); }
+.fresh-dot {
+ inline-size: 6px; block-size: 6px; border-radius: 0; background: var(--rc-live-ink); }
+.cached-chip {
+ background: var(--rc-fresh-bg); border-color: var(--rc-fresh); color: var(--rc-fresh); }
+.price-warn {
+ background: var(--rc-warn-bg); border: 1px solid var(--rc-warn); color: var(--rc-warn); font: 600 10px/14px var(--rc-font-mono); padding-inline: 6px; text-transform: uppercase; }
+.rc-dateline {
 
-/* ---- 4.1 — home masthead ------------------------------------------ */
-.rc-hero {
-  background: var(--rc-paper);
-  color: var(--rc-ink);
-  border-block-end: 2px solid var(--rc-ink);
-  padding-block: 24px 40px;
-}
-.rc-hero-inner {
-  max-inline-size: var(--rc-layout-max-w);
-  margin-inline: auto;
-  padding-inline: var(--rc-gutter);
-}
-.rc-masthead-top {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: var(--rc-space-3);
-  border-block-end: 1px solid var(--rc-ink);
-  padding-block-end: 12px;
-  margin-block-end: 20px;
-}
-.rc-kicker, .rc-dateline, .rc-home-caption, .rc-home-live, .rc-live-note, .rc-module-head .rc-live-note {
   font: 600 10px/14px var(--rc-font-mono);
   letter-spacing: 0.12em;
   text-transform: uppercase;
   color: var(--rc-muted);
 }
-.rc-kicker { color: var(--rc-ink); }
-.rc-hero h1 {
-  font: var(--rc-text-h1);
-  color: var(--rc-ink);
-  max-inline-size: 18ch;
-}
-.hero-accent { color: var(--rc-primary); }
-.rc-hero .lead {
-  font: var(--rc-text-body);
-  color: var(--rc-body-text);
-  max-inline-size: 46ch;
-  margin-block-start: 12px;
-}
 .rc-hero-search {
+
   display: grid;
   grid-template-columns: minmax(0, 1fr) 104px;
   gap: 8px;
   margin-block-start: 20px;
   max-inline-size: 620px;
 }
-.rc-hero-search .rc-search-field input { block-size: 52px; }
-.rc-hero-search .btn-primary { block-size: 52px; min-block-size: 52px; padding-inline: 12px; }
-.rc-suggestions { display: flex; flex-wrap: wrap; gap: 6px; margin-block-start: 12px; }
-.rc-suggestion, .query-pill, .query-pill-on-light, .rc-chip {
+.rc-hero-search .rc-search-field input {
+ block-size: 52px; }
+.rc-hero-search .btn-primary {
+ block-size: 52px; min-block-size: 52px; padding-inline: 12px; }
+.query-pill,
+.query-pill-on-light,
+.rc-chip {
+
   display: inline-flex;
   align-items: center;
   gap: 6px;
@@ -4590,90 +3237,56 @@ h1, h2, h3, h4 {
   text-transform: uppercase;
   text-decoration: none;
 }
-.rc-suggestion:hover, .query-pill:hover, .query-pill-on-light:hover { border-color: var(--rc-primary); color: var(--rc-primary-deep); background: var(--rc-primary-tint); }
-.rc-home-caption { margin-block: 20px 0; }
-.rc-home-live { margin-block: 24px 8px; display: flex; align-items: center; gap: 6px; }
-.rc-pulse { inline-size: 6px; block-size: 6px; background: var(--rc-live); border: 1px solid var(--rc-ink); display: inline-block; }
-
-@media (min-width: 1024px) {
-  .rc-hero { padding-block: 40px 64px; }
-  .rc-hero h1 { font: var(--rc-text-display); max-inline-size: 15ch; }
-  .rc-hero .lead { font: 400 17px/27px var(--rc-font-body); }
-  .rc-hero-inner { display: grid; grid-template-columns: minmax(0, 1fr) 380px; gap: 56px; align-items: start; }
-  .rc-masthead-top { grid-column: 1 / -1; }
-  .rc-hero h1, .rc-hero .lead { grid-column: 1; }
-  .rc-hero-search { grid-column: 2; grid-row: 2 / span 2; margin-block-start: 0; max-inline-size: none; }
-  .rc-suggestions { grid-column: 1; }
+.query-pill:hover,
+.query-pill-on-light:hover {
+ border-color: var(--rc-primary); color: var(--rc-primary-deep); background: var(--rc-primary-tint); }
+@media (min-width: 1024px){
+.rc-hero-search {
+ grid-column: 2; grid-row: 2 / span 2; margin-block-start: 0; max-inline-size: none; }
 }
-
-/* ---- 4.1 — home discovery modules -------------------------------- */
-.rc-module { border-block-start: 2px solid var(--rc-ink); margin-block-start: 32px; padding-block-start: 16px; }
-.rc-module-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: var(--rc-space-3); }
-.rc-module-head h2 { font: 700 20px/26px var(--rc-font-display); }
-.rc-module-head .rc-live-note { display: inline-flex; align-items: center; gap: 6px; }
-.rc-module-empty { border: 1px dashed var(--rc-line-strong); padding: 16px; color: var(--rc-muted); font: var(--rc-text-small); }
-.rc-module-empty .title { display: block; color: var(--rc-ink); font-weight: 600; }
-.rc-retailer-strip { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); border: 1px solid var(--rc-line); margin-block-start: 12px; }
-.rc-retailer { display: grid; grid-template-columns: 1fr auto; gap: 4px; min-block-size: 56px; padding: 8px 10px; border-block-end: 1px solid var(--rc-line); border-inline-end: 1px solid var(--rc-line); }
-.rc-retailer .logo { font: 600 11px/1.3 var(--rc-font-body); color: var(--rc-ink); }
-.rc-retailer-note { grid-column: 1 / -1; font: 600 9px/12px var(--rc-font-mono); letter-spacing: 0.08em; text-transform: uppercase; color: var(--rc-muted); }
-.rc-drop-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0; margin-block-start: 12px; }
-.rc-drop-card { display: grid; grid-template-columns: 72px minmax(0, 1fr); gap: 12px; padding-block: 12px; border-block-start: 1px solid var(--rc-line); border-radius: 0; background: transparent; box-shadow: none; }
-.rc-drop-thumb { inline-size: 72px; block-size: 72px; border: 1px solid var(--rc-line); background: var(--rc-surface); }
-.rc-drop-card .name { font: 600 14px/1.35 var(--rc-font-body); color: var(--rc-ink); text-decoration: none; }
-.rc-drop-card .price { font: 700 30px/30px var(--rc-font-display); color: var(--rc-ink); }
-.rc-drop-card .drop { font: 600 9px/14px var(--rc-font-mono); letter-spacing: 0.06em; text-transform: uppercase; color: var(--rc-savings); }
-.rc-drop-baseline, .rc-drop-checked { font: 500 11px/16px var(--rc-font-body); color: var(--rc-muted); }
-.rc-cat-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); border: 1px solid var(--rc-line); margin-block-start: 12px; }
-.rc-cat { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-block-size: 40px; padding-inline: 10px; border-block-end: 1px solid var(--rc-line); border-inline-end: 1px solid var(--rc-line); color: var(--rc-ink); text-decoration: none; font: 500 12px/1.3 var(--rc-font-body); }
-.rc-cat:hover { background: var(--rc-primary-tint); }
-.rc-cat-count { font: 600 10px/14px var(--rc-font-mono); color: var(--rc-muted); margin-inline-start: 6px; }
-.rc-icon-dir { color: var(--rc-muted); }
-.rc-method-band { display: grid; gap: 16px; border-block-start: 1px solid var(--rc-line); padding-block-start: 12px; }
-.rc-method-band h3 { font: 600 14px/1.4 var(--rc-font-body); }
-.rc-method-band p { font: var(--rc-text-small); color: var(--rc-body-text); }
-.rc-trust-list { list-style: none; padding: 0; margin: 0; display: grid; gap: 6px; font: var(--rc-text-small); }
-.rc-trust-list li { display: flex; gap: 6px; align-items: baseline; }
-.rc-trust-list .tick { color: var(--rc-savings); flex: none; }
-
-@media (min-width: 768px) {
-  .rc-retailer-strip { grid-template-columns: repeat(4, minmax(0, 1fr)); }
-  .rc-cat-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
-  .rc-method-band { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 40px; }
-}
-@media (min-width: 1024px) {
-  .rc-retailer-strip { grid-template-columns: repeat(6, minmax(0, 1fr)); }
-  .rc-drop-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 24px; }
-  .rc-drop-card { grid-template-columns: 96px minmax(0, 1fr); }
-  .rc-drop-thumb { inline-size: 96px; block-size: 96px; }
-  .rc-module-head h2 { font: var(--rc-text-h2); }
-}
-
 /* ---- 4.2 — results head, filters, collection strip ---------------- */
-.rc-results-head { border-block-end: 2px solid var(--rc-ink); padding-block-end: 16px; margin-block-end: 16px; }
-.rc-results-head h1 { font: 700 30px/32px var(--rc-font-display); letter-spacing: -0.03em; }
-.rc-results-head .meta-stamp, .rc-results-head .rc-live-note { margin-block-start: 8px; }
-.rc-filter-bar { display: flex; flex-wrap: wrap; gap: 6px; border-block-end: 1px solid var(--rc-line); padding-block-end: 12px; }
-.rc-chip { min-block-size: 30px; font: 600 10px/14px var(--rc-font-mono); }
-.rc-chip[aria-pressed="true"], .rc-chip.is-selected { background: var(--rc-primary-tint); border: 2px solid var(--rc-primary); color: var(--rc-primary-deep); }
-.rc-chip-count { font: 600 9px/12px var(--rc-font-mono); color: var(--rc-muted); }
-.rc-coverage-top, .coverage-line { border-block-start: 1px solid var(--rc-line); padding-block-start: 8px; font: 600 10px/14px var(--rc-font-mono); letter-spacing: 0.06em; text-transform: uppercase; color: var(--rc-muted); }
-.rc-partial { border: 1px solid var(--rc-warn); background: var(--rc-warn-bg); color: var(--rc-warn); padding: 8px; font: var(--rc-text-small); }
-.rc-partial svg { color: var(--rc-warn); }
-.pulse-bar { background: var(--rc-line); block-size: 6px; border-radius: 0; }
-.pulse-bar-fill { background: var(--rc-primary); border-radius: 0; }
-.rc-shelf { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0; padding-block: 8px 48px; }
-.rc-shelf.rc-cat-shelf { grid-template-columns: minmax(0, 1fr); }
-.rc-results-grid { gap: 0; }
-.results-viewport-reserve { min-block-size: 100svh; }
-
-@media (min-width: 1024px) {
-  .rc-results-head h1 { font: 700 40px/40px var(--rc-font-display); }
-  .rc-results-head { padding-block-end: 20px; margin-block-end: 24px; }
+.rc-results-head {
+ border-block-end: 2px solid var(--rc-ink); padding-block-end: 16px; margin-block-end: 16px; }
+.rc-results-head h1 {
+ font: 700 30px/32px var(--rc-font-display); letter-spacing: -0.03em; }
+.rc-results-head .meta-stamp {
+ margin-block-start: 8px; }
+.rc-filter-bar {
+ display: flex; flex-wrap: wrap; gap: 6px; border-block-end: 1px solid var(--rc-line); padding-block-end: 12px; }
+.rc-chip {
+ min-block-size: 30px; font: 600 10px/14px var(--rc-font-mono); }
+.rc-chip[aria-pressed="true"],
+.rc-chip.is-selected {
+ background: var(--rc-primary-tint); border: 2px solid var(--rc-primary); color: var(--rc-primary-deep); }
+.rc-chip-count {
+ font: 600 9px/12px var(--rc-font-mono); color: var(--rc-muted); }
+.rc-coverage-top,
+.coverage-line {
+ border-block-start: 1px solid var(--rc-line); padding-block-start: 8px; font: 600 10px/14px var(--rc-font-mono); letter-spacing: 0.06em; text-transform: uppercase; color: var(--rc-muted); }
+.rc-partial {
+ border: 1px solid var(--rc-warn); background: var(--rc-warn-bg); color: var(--rc-warn); padding: 8px; font: var(--rc-text-small); }
+.rc-partial svg {
+ color: var(--rc-warn); }
+.pulse-bar {
+ background: var(--rc-line); block-size: 6px; border-radius: 0; }
+.pulse-bar-fill {
+ background: var(--rc-primary); border-radius: 0; }
+.rc-shelf {
+ display: grid; grid-template-columns: minmax(0, 1fr); gap: 0; padding-block: 8px 48px; }
+.rc-results-grid {
+ gap: 0; }
+.results-viewport-reserve {
+ min-block-size: 100svh; }
+@media (min-width: 1024px){
+.rc-results-head h1 {
+ font: 700 40px/40px var(--rc-font-display); }
+.rc-results-head {
+ padding-block-end: 20px; margin-block-end: 24px; }
 }
-
 /* ---- 3.3 / 3.4 — the ledger entry --------------------------------- */
-.result-card, .rc-card {
+.result-card,
+.rc-card {
+
   position: relative;
   background: transparent;
   border: 0;
@@ -4688,8 +3301,13 @@ h1, h2, h3, h4 {
   min-inline-size: 0;
   transition: none;
 }
-.result-card:hover, .result-card:focus-within, .rc-card:hover, .rc-card:focus-within { box-shadow: none; border-color: var(--rc-ink); }
+.result-card:hover,
+.result-card:focus-within,
+.rc-card:hover,
+.rc-card:focus-within {
+ box-shadow: none; border-color: var(--rc-ink); }
 .rc-card::before {
+
   content: attr(data-rank);
   position: absolute;
   inset-block-start: 16px;
@@ -4700,18 +3318,32 @@ h1, h2, h3, h4 {
   color: var(--rc-muted);
   text-align: start;
 }
-.rc-card-top { gap: 8px; border-block-end: 1px solid var(--rc-line); padding-block-end: 8px; }
-.rc-card-cat, .rc-card-basis { font: 600 10px/14px var(--rc-font-mono); letter-spacing: 0.06em; text-transform: uppercase; color: var(--rc-muted); }
-.rc-card-media { inline-size: 112px; block-size: 112px; border: 1px solid var(--rc-line); border-radius: 0; padding: 8px; background: #FFFFFF; }
-.rc-card-title { font: 600 16px/1.35 var(--rc-font-body); color: var(--rc-ink); }
-.rc-card-title a { color: var(--rc-ink); text-decoration: none; }
-.rc-card-title a:hover { text-decoration: underline; text-underline-offset: 3px; }
-.rc-price-line { gap: 8px; border-block-start: 1px solid var(--rc-line); padding-block-start: 8px; }
-.rc-price-card { font: var(--rc-text-price-card) !important; letter-spacing: -0.02em; color: var(--rc-ink); }
-.rc-price-token { font: inherit; color: var(--rc-ink); white-space: nowrap; }
-.rc-price-was, .price-alt { font: 500 12px/18px var(--rc-font-body); color: var(--rc-muted); }
-.rc-variants { display: flex; flex-wrap: wrap; gap: 6px; }
+.rc-card-top {
+ gap: 8px; border-block-end: 1px solid var(--rc-line); padding-block-end: 8px; }
+.rc-card-cat,
+.rc-card-basis {
+ font: 600 10px/14px var(--rc-font-mono); letter-spacing: 0.06em; text-transform: uppercase; color: var(--rc-muted); }
+.rc-card-media {
+ inline-size: 112px; block-size: 112px; border: 1px solid var(--rc-line); border-radius: 0; padding: 8px; background: #FFFFFF; }
+.rc-card-title {
+ font: 600 16px/1.35 var(--rc-font-body); color: var(--rc-ink); }
+.rc-card-title a {
+ color: var(--rc-ink); text-decoration: none; }
+.rc-card-title a:hover {
+ text-decoration: underline; text-underline-offset: 3px; }
+.rc-price-line {
+ gap: 8px; border-block-start: 1px solid var(--rc-line); padding-block-start: 8px; }
+.rc-price-card {
+ font: var(--rc-text-price-card) !important; letter-spacing: -0.02em; color: var(--rc-ink); }
+.rc-price-token {
+ font: inherit; color: var(--rc-ink); white-space: nowrap; }
+.rc-price-was,
+.price-alt {
+ font: 500 12px/18px var(--rc-font-body); color: var(--rc-muted); }
+.rc-variants {
+ display: flex; flex-wrap: wrap; gap: 6px; }
 .rc-variant {
+
   display: inline-flex;
   align-items: center;
   gap: 6px;
@@ -4723,10 +3355,16 @@ h1, h2, h3, h4 {
   color: var(--rc-ink);
   font: 500 12px/1.3 var(--rc-font-body);
 }
-.rc-variant.is-selected, .rc-variant[aria-pressed="true"] { border: 2px solid var(--rc-primary); background: var(--rc-primary-tint); color: var(--rc-primary-deep); }
-.rc-variant .check { color: var(--rc-primary); }
-.rc-offer-list { border-block-start: 1px solid var(--rc-line); }
-.rc-offer-row, .offer-row {
+.rc-variant.is-selected,
+.rc-variant[aria-pressed="true"] {
+ border: 2px solid var(--rc-primary); background: var(--rc-primary-tint); color: var(--rc-primary-deep); }
+.rc-variant .check {
+ color: var(--rc-primary); }
+.rc-offer-list {
+ border-block-start: 1px solid var(--rc-line); }
+.rc-offer-row,
+.offer-row {
+
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   gap: 4px;
@@ -4738,175 +3376,209 @@ h1, h2, h3, h4 {
   box-shadow: none;
   min-block-size: 64px;
 }
-.rc-offer-row .line-a, .rc-offer-row .line-b, .offer-row .line-a, .offer-row .line-b {
+.rc-offer-row .line-a,
+.rc-offer-row .line-b,
+.offer-row .line-a,
+.offer-row .line-b {
+
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: 6px 8px;
   min-inline-size: 0;
 }
-.rc-retailer-name .logo { font: 600 13px/1.3 var(--rc-font-body); color: var(--rc-ink); }
-.rc-price-block { font: 700 20px/20px var(--rc-font-display); letter-spacing: -0.02em; color: var(--rc-ink); }
-.rc-price-meta, .rc-checked { font: 500 9px/14px var(--rc-font-mono); letter-spacing: 0.04em; color: var(--rc-muted); }
-.rc-offer-cta { min-block-size: 40px; min-inline-size: 64px; font: 600 11px/1 var(--rc-font-body); border-radius: var(--rc-radius-control); }
-.rc-offer-row .btn-primary, .offer-row .btn-primary { background: var(--rc-primary); color: var(--rc-on-primary); }
-.rc-offer-row .btn-secondary, .offer-row .btn-secondary { background: transparent; color: var(--rc-ink); border: 1px solid var(--rc-ink); }
-.rc-view-all { display: inline-flex; align-items: center; min-block-size: 44px; font: 600 10px/14px var(--rc-font-mono); letter-spacing: 0.08em; text-transform: uppercase; color: var(--rc-primary); text-decoration: none; }
-.rc-card-more { border-block-start: 1px solid var(--rc-line); }
-.rc-card-more-summary { display: inline-flex; align-items: center; min-block-size: 44px; font: 600 10px/14px var(--rc-font-mono); letter-spacing: 0.08em; text-transform: uppercase; color: var(--rc-muted); cursor: pointer; }
-.rc-card-more-body { font: var(--rc-text-small); color: var(--rc-body-text); }
-.rc-card-title-disclosure summary { border-radius: 0; font: 600 10px/14px var(--rc-font-mono); }
-
-@media (min-width: 1024px) {
-  .result-card, .rc-card { padding-inline-start: 32px; padding-block: 20px 32px; }
-  .rc-card::before { inline-size: 32px; inset-block-start: 20px; }
-  .rc-card-title { font: 600 20px/26px var(--rc-font-body); }
-  .rc-card-media { inline-size: 280px; block-size: 280px; }
-  .rc-price-card { font: var(--rc-text-price-xl) !important; }
+.rc-retailer-name .logo {
+ font: 600 13px/1.3 var(--rc-font-body); color: var(--rc-ink); }
+.rc-price-block {
+ font: 700 20px/20px var(--rc-font-display); letter-spacing: -0.02em; color: var(--rc-ink); }
+.rc-price-meta,
+.rc-checked {
+ font: 500 9px/14px var(--rc-font-mono); letter-spacing: 0.04em; color: var(--rc-muted); }
+.rc-offer-cta {
+ min-block-size: 40px; min-inline-size: 64px; font: 600 11px/1 var(--rc-font-body); border-radius: var(--rc-radius-control); }
+.rc-offer-row .btn-primary,
+.offer-row .btn-primary {
+ background: var(--rc-primary); color: var(--rc-on-primary); }
+.rc-offer-row .btn-secondary,
+.offer-row .btn-secondary {
+ background: transparent; color: var(--rc-ink); border: 1px solid var(--rc-ink); }
+.rc-view-all {
+ display: inline-flex; align-items: center; min-block-size: 44px; font: 600 10px/14px var(--rc-font-mono); letter-spacing: 0.08em; text-transform: uppercase; color: var(--rc-primary); text-decoration: none; }
+.rc-card-more {
+ border-block-start: 1px solid var(--rc-line); }
+.rc-card-more-summary {
+ display: inline-flex; align-items: center; min-block-size: 44px; font: 600 10px/14px var(--rc-font-mono); letter-spacing: 0.08em; text-transform: uppercase; color: var(--rc-muted); cursor: pointer; }
+.rc-card-more-body {
+ font: var(--rc-text-small); color: var(--rc-body-text); }
+.rc-card-title-disclosure summary {
+ border-radius: 0; font: 600 10px/14px var(--rc-font-mono); }
+@media (min-width: 1024px){
+.result-card,
+.rc-card {
+ padding-inline-start: 32px; padding-block: 20px 32px; }
+.rc-card::before {
+ inline-size: 32px; inset-block-start: 20px; }
+.rc-card-title {
+ font: 600 20px/26px var(--rc-font-body); }
+.rc-card-media {
+ inline-size: 280px; block-size: 280px; }
+.rc-price-card {
+ font: var(--rc-text-price-xl) !important; }
 }
-
-/* ---- 4.3 / 3.5 — product / comparison ----------------------------- */
-.rc-product-wrap { padding-block: 16px 48px; }
-.rc-results-meta { font: 600 10px/14px var(--rc-font-mono); letter-spacing: 0.08em; text-transform: uppercase; color: var(--rc-muted); }
-.rc-results-meta a { color: var(--rc-primary); text-decoration: none; }
-.rc-product-hero { display: grid; grid-template-columns: 112px minmax(0, 1fr); gap: 16px; align-items: start; border-block-end: 2px solid var(--rc-ink); padding-block-end: 20px; }
-.rc-product-media { inline-size: 112px; block-size: 112px; border: 1px solid var(--rc-line); background: #FFFFFF; padding: 8px; }
-.rc-product-hero h1 { font: var(--rc-text-h1-product); letter-spacing: -0.03em; }
-.rc-product-best {
-  border: 2px solid var(--rc-ink);
-  padding: 12px;
-  margin-block-start: 12px;
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  gap: 8px;
-}
-.rc-product-price { font: var(--rc-text-price-card) !important; letter-spacing: -0.02em; color: var(--rc-ink); }
-.rc-hero-offer { border-block-start: 1px solid var(--rc-line); margin-block-start: 8px; }
-.rc-product-meta, .rc-provisional, .rc-market-caveat { font: 500 11px/16px var(--rc-font-body); color: var(--rc-muted); }
-.rc-price-ruler { border: 1px solid var(--rc-line-strong); padding: 10px 12px; margin-block-start: 12px; color: var(--rc-primary); background: var(--rc-surface); }
-.rc-price-ruler figcaption { display: flex; align-items: baseline; justify-content: space-between; font: 600 10px/14px var(--rc-font-mono); letter-spacing: 0.12em; text-transform: uppercase; color: var(--rc-muted); }
-.rc-price-ruler svg { inline-size: 100%; block-size: 64px; display: block; }
-.rc-price-ruler-legend { display: flex; justify-content: space-between; font: 600 10px/14px var(--rc-font-mono); color: var(--rc-ink); }
-.rc-offers-table { border-block-start: 2px solid var(--rc-ink); margin-block-start: 20px; }
-.rc-offers-table h2 { font: var(--rc-text-h3); }
-.rc-table-head { font: 600 8px/12px var(--rc-font-mono); letter-spacing: 0.12em; text-transform: uppercase; color: var(--rc-muted); border-block-end: 1px solid var(--rc-line); padding-block-end: 6px; }
-.rc-coupon-applied, .coupon-line { border: 1px dashed var(--rc-line-strong); background: var(--rc-surface); border-radius: 0; }
-.rc-alt-grid { display: grid; gap: 0; border-block-start: 1px solid var(--rc-line); }
-.rc-alt { border-block-start: 1px solid var(--rc-line); padding-block: 10px; }
-.rc-error-state { border: 1px solid var(--rc-danger); background: var(--rc-danger-bg); color: var(--rc-danger); padding: 12px; }
-.rc-skeleton { border: 1px dashed var(--rc-line-strong); background: var(--rc-sunken); padding: 12px; }
-.rc-sk-line, .rc-sk-fill { background: var(--rc-line); }
-.rc-sk-fill { background: var(--rc-sunken); }
-
-@media (min-width: 1024px) {
-  .rc-product-hero { grid-template-columns: 280px minmax(0, 1fr); gap: 32px; }
-  .rc-product-media { inline-size: 280px; block-size: 280px; }
-  .rc-product-price { font: var(--rc-text-price-xl) !important; }
-  .rc-price-ruler svg { block-size: 72px; }
-}
-
+.rc-results-meta {
+ font: 600 10px/14px var(--rc-font-mono); letter-spacing: 0.08em; text-transform: uppercase; color: var(--rc-muted); }
+.rc-results-meta a {
+ color: var(--rc-primary); text-decoration: none; }
+.rc-market-caveat {
+ font: 500 11px/16px var(--rc-font-body); color: var(--rc-muted); }
+.rc-coupon-applied,
+.coupon-line {
+ border: 1px dashed var(--rc-line-strong); background: var(--rc-surface); border-radius: 0; }
+.rc-error-state {
+ border: 1px solid var(--rc-danger); background: var(--rc-danger-bg); color: var(--rc-danger); padding: 12px; }
 /* ---- 3.12 / 3.13 — footer colophon + state library ---------------- */
 .rc-footer {
+
   background: var(--rc-footer-bg);
   color: var(--rc-footer-ink);
   border-block-start: 2px solid var(--rc-ink);
   padding-block: 32px 48px;
   margin-block-start: 48px;
 }
-.rc-footer .rc-wordmark, .rc-footer .rc-wordmark-text { color: var(--rc-footer-ink); }
-.rc-footer .rc-wordmark .dot { color: var(--rc-brand-soft); }
-.rc-footer .rc-wordmark .rc-beam { color: var(--rc-brand-soft); }
-.rc-colophon-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: 24px; }
-.rc-colophon-brand .rc-disclosure { color: var(--rc-footer-muted); max-inline-size: 56ch; font: 400 12px/1.6 var(--rc-font-body); }
-.rc-colophon-method { font: 600 10px/14px var(--rc-font-mono); letter-spacing: 0.08em; text-transform: uppercase; color: var(--rc-footer-muted); margin-block-start: 12px; }
-.rc-colophon-grid h2 { font: 600 10px/14px var(--rc-font-mono); letter-spacing: 0.12em; text-transform: uppercase; color: var(--rc-footer-muted); margin-block-end: 8px; }
-.rc-colophon-grid nav { display: flex; flex-direction: column; }
-.rc-colophon-grid nav a, .rc-colophon-grid nav .rc-footer-links a { display: inline-flex; align-items: center; min-block-size: 44px; font: 500 12px/1.4 var(--rc-font-body); color: var(--rc-footer-ink); text-decoration: none; }
-.rc-colophon-grid nav a:hover, .rc-colophon-grid nav a:focus-visible { color: var(--rc-brand-soft); text-decoration: underline; text-underline-offset: 3px; }
-.rc-colophon-grid .rc-footer-links { flex-direction: column; gap: 0; }
-.rc-colophon-grid .rc-lang-btn { border-color: var(--rc-footer-muted); color: var(--rc-footer-ink); }
-.rc-footer-legal { border-block-start: 1px solid var(--rc-footer-muted); margin-block-start: 24px; padding-block-start: 12px; font: 600 10px/14px var(--rc-font-mono); letter-spacing: 0.08em; text-transform: uppercase; color: var(--rc-footer-muted); }
-
-@media (min-width: 768px) {
-  .rc-colophon-grid { grid-template-columns: minmax(0, 1.6fr) repeat(4, minmax(0, 1fr)); gap: 32px; }
+.rc-footer .rc-wordmark,
+.rc-footer .rc-wordmark-text {
+ color: var(--rc-footer-ink); }
+.rc-footer .rc-wordmark .dot {
+ color: var(--rc-brand-soft); }
+.rc-footer .rc-wordmark .rc-beam {
+ color: var(--rc-brand-soft); }
+.rc-colophon-grid {
+ display: grid; grid-template-columns: minmax(0, 1fr); gap: 24px; }
+.rc-colophon-brand .rc-disclosure {
+ color: var(--rc-footer-muted); max-inline-size: 56ch; font: 400 12px/1.6 var(--rc-font-body); }
+.rc-colophon-method {
+ font: 600 10px/14px var(--rc-font-mono); letter-spacing: 0.08em; text-transform: uppercase; color: var(--rc-footer-muted); margin-block-start: 12px; }
+.rc-colophon-grid h2 {
+ font: 600 10px/14px var(--rc-font-mono); letter-spacing: 0.12em; text-transform: uppercase; color: var(--rc-footer-muted); margin-block-end: 8px; }
+.rc-colophon-grid nav {
+ display: flex; flex-direction: column; }
+.rc-colophon-grid nav a,
+.rc-colophon-grid nav .rc-footer-links a {
+ display: inline-flex; align-items: center; min-block-size: 44px; font: 500 12px/1.4 var(--rc-font-body); color: var(--rc-footer-ink); text-decoration: none; }
+.rc-colophon-grid nav a:hover,
+.rc-colophon-grid nav a:focus-visible {
+ color: var(--rc-brand-soft); text-decoration: underline; text-underline-offset: 3px; }
+.rc-colophon-grid .rc-footer-links {
+ flex-direction: column; gap: 0; }
+.rc-colophon-grid .rc-lang-btn {
+ border-color: var(--rc-footer-muted); color: var(--rc-footer-ink); }
+.rc-footer-legal {
+ border-block-start: 1px solid var(--rc-footer-muted); margin-block-start: 24px; padding-block-start: 12px; font: 600 10px/14px var(--rc-font-mono); letter-spacing: 0.08em; text-transform: uppercase; color: var(--rc-footer-muted); }
+@media (min-width: 768px){
+.rc-colophon-grid {
+ grid-template-columns: minmax(0, 1.6fr) repeat(4, minmax(0, 1fr)); gap: 32px; }
 }
-@media (min-width: 1024px) {
-  .rc-footer { padding-block: 48px 64px; }
+@media (min-width: 1024px){
+.rc-footer {
+ padding-block: 48px 64px; }
 }
-
 /* State library: loading / partial / degraded / empty / error / stale. */
-.rc-empty, .empty-state { border: 1px solid var(--rc-warn); background: var(--rc-warn-bg); padding: 20px; }
-.rc-empty h2, .empty-state h2 { font: 700 20px/26px var(--rc-font-display); color: var(--rc-warn); }
-.rc-empty p, .empty-state p { font: var(--rc-text-small); color: var(--rc-body-text); }
-.rc-coverage-top .rc-partial { background: var(--rc-warn-bg); }
-.rc-live-note { display: inline-flex; align-items: center; gap: 6px; }
-.rc-share-wa, .rc-card-share .rc-share-wa, .rc-share-summary {
+.rc-empty,
+.empty-state {
+ border: 1px solid var(--rc-warn); background: var(--rc-warn-bg); padding: 20px; }
+.rc-empty h2,
+.empty-state h2 {
+ font: 700 20px/26px var(--rc-font-display); color: var(--rc-warn); }
+.rc-empty p,
+.empty-state p {
+ font: var(--rc-text-small); color: var(--rc-body-text); }
+.rc-coverage-top .rc-partial {
+ background: var(--rc-warn-bg); }
+.rc-share-wa,
+.rc-card-share .rc-share-wa {
+
   border: 1px solid var(--rc-line-strong);
   border-radius: var(--rc-radius-control);
   background: var(--rc-surface);
   color: var(--rc-ink);
   min-block-size: 40px;
 }
-.rc-share-wa:hover { border-color: var(--rc-primary); color: var(--rc-primary); }
-
+.rc-share-wa:hover {
+ border-color: var(--rc-primary); color: var(--rc-primary); }
 /* ---- 2.2 — Night Ledger: same grammar, cool tokens --------------- */
-@media (prefers-color-scheme: dark) {
-  :root:not([data-theme="light"]) body { background: var(--rc-canvas); }
-  :root:not([data-theme="light"]) .rc-card-media,
-  :root:not([data-theme="light"]) .rc-product-media,
-  :root:not([data-theme="light"]) .rc-drop-thumb { background: #11161D; border-color: var(--rc-line-strong); }
-  :root:not([data-theme="light"]) .rc-footer { border-block-start-color: var(--rc-line); }
+@media (prefers-color-scheme: dark){
+:root:not([data-theme="light"]) body {
+ background: var(--rc-canvas); }
+:root:not([data-theme="light"]) .rc-card-media {
+ background: #11161D; border-color: var(--rc-line-strong); }
+:root:not([data-theme="light"]) .rc-footer {
+ border-block-start-color: var(--rc-line); }
 }
-:root[data-theme="dark"] body { background: var(--rc-canvas); }
-:root[data-theme="dark"] .rc-card-media,
-:root[data-theme="dark"] .rc-product-media,
-:root[data-theme="dark"] .rc-drop-thumb { background: #11161D; border-color: var(--rc-line-strong); }
-:root[data-theme="dark"] .rc-footer { border-block-start-color: var(--rc-line); }
-
+:root[data-theme="dark"] body {
+ background: var(--rc-canvas); }
+:root[data-theme="dark"] .rc-card-media {
+ background: #11161D; border-color: var(--rc-line-strong); }
+:root[data-theme="dark"] .rc-footer {
+ border-block-start-color: var(--rc-line); }
 /* ---- 2.4 — motion / contrast preferences ------------------------- */
-@media (prefers-reduced-motion: reduce) {
-  *, *::before, *::after {
+@media (prefers-reduced-motion: reduce){
+*,
+*::before,
+*::after {
+
     animation-duration: 0ms !important;
     animation-iteration-count: 1 !important;
     transition-duration: 0ms !important;
     scroll-behavior: auto !important;
   }
-  .pulse-bar-fill::after { display: none; }
+.pulse-bar-fill::after {
+ display: none; }
 }
-@media (prefers-contrast: more) {
-  .label-token, .meta-stamp, .fresh-chip, .best-flag, .cached-chip, .rc-status,
-  .rc-chip, .rc-variant, .rc-search-field input { border-width: 2px; }
+@media (prefers-contrast: more){
+.label-token,
+.meta-stamp,
+.fresh-chip,
+.best-flag,
+.cached-chip,
+.rc-status,
+.rc-chip,
+.rc-variant,
+.rc-search-field input {
+ border-width: 2px; }
 }
-
 /* ---- REEA-1292 — overflow/ledger containment fixes from the live pass --- */
 .coverage-line,
 .coverage-line .rc-partial {
+
   white-space: normal;
   flex-wrap: wrap;
   overflow-wrap: anywhere;
 }
-.coverage-line .rc-partial span { min-inline-size: 0; }
-.rc-legend { flex-wrap: wrap; }
-.rc-product-hero > div { min-inline-size: 0; }
-.rc-product-hero h1,
-.rc-product-hero h1 bdi,
-.rc-product-price,
+.coverage-line .rc-partial span {
+ min-inline-size: 0; }
+.rc-legend {
+ flex-wrap: wrap; }
 .rc-price-card {
+
   overflow-wrap: anywhere;
   word-break: normal;
 }
-.rc-product-price { font-size: clamp(32px, 9vw, 40px) !important; }
-.rc-product-best { min-inline-size: 0; }
-.rc-offer-row, .offer-row, .rc-offer-line { min-inline-size: 0; }
-.rc-offer-row .price-cur, .rc-offer-row .rc-price-block { min-inline-size: 0; }
-@media (max-width: 640px) {
-  .rc-filter-bar {
+.rc-offer-row,
+.offer-row,
+.rc-offer-line {
+ min-inline-size: 0; }
+.rc-offer-row .price-cur,
+.rc-offer-row .rc-price-block {
+ min-inline-size: 0; }
+@media (max-width: 640px){
+.rc-filter-bar {
+
     display: grid;
     grid-template-columns: repeat(3, minmax(0, 1fr));
     gap: 6px;
   }
-  .rc-filter-bar .rc-chip {
+.rc-filter-bar .rc-chip {
+
     inline-size: 100%;
     min-block-size: 30px;
     font: 600 10px/14px var(--rc-font-mono);
@@ -4918,6 +3590,7 @@ h1, h2, h3, h4 {
   }
 }
 .meta-stamp.coverage-line {
+
   display: flex;
   flex-wrap: wrap;
   inline-size: 100%;
@@ -4926,52 +3599,16 @@ h1, h2, h3, h4 {
 }
 .coverage-line .rc-partial > span,
 .coverage-line .rc-partial > span > span {
+
   white-space: normal;
   overflow-wrap: anywhere;
 }
-.rc-price-ruler .sr-only { overflow: hidden; }
 /* Mizan ledger rows: content-sized floors, never a clipped fixed box. */
 .rc-offer-row,
-.offer-row,
-.rc-hero-offer .rc-offer-row {
+.offer-row {
+
   block-size: auto;
   height: auto;
   min-block-size: 64px;
   overflow: visible;
-}
-.rc-hero-offer .rc-offer-row { padding-block: 8px; }
-@media (min-width: 641px) {
-  .rc-offers-table .rc-offer-row {
-    grid-template-columns: minmax(0, 1fr) auto;
-    align-items: start;
-    gap: 8px 16px;
-  }
-  .rc-offers-table .rc-offer-row .line-a { grid-column: 1; }
-  .rc-offers-table .rc-offer-row .line-b {
-    grid-column: 2;
-    flex-direction: column;
-    align-items: flex-end;
-    gap: 4px;
-  }
-}
-/* Restore the signed-off desktop offer grid after the ledger overrides:
-   retailer / price / stock / status / checked / CTA on one baseline. */
-@media (min-width: 641px) {
-  .rc-offers-table .rc-offer-row,
-  .rc-product-hero .rc-offer-row {
-    grid-template-columns: 114.75fr 160.67fr 80.34fr 103.28fr 103.30fr 101.66fr;
-    grid-template-areas: "retailer price stock status checked cta";
-    grid-template-rows: auto;
-    min-block-size: 64px;
-    padding-block: 0;
-    align-items: center;
-  }
-  .rc-offers-table .rc-offer-row .rc-offer-line,
-  .rc-product-hero .rc-offer-row .rc-offer-line {
-    display: contents;
-  }
-  .rc-offers-table .rc-offer-row .line-b,
-  .rc-product-hero .rc-offer-row .line-b {
-    display: contents;
-  }
 }

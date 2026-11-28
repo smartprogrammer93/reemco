@@ -1,6 +1,7 @@
 import StaticPage from "@/components/StaticPage";
 import { getStrings } from "@/lib/i18n";
 import { resolveRequestLocale } from "@/lib/i18n-server";
+import "../surfaces.css";
 
 /* REEA-181 — single-screen contact page. overflow-wrap:anywhere keeps the
    email inside the gutter at 375px. */

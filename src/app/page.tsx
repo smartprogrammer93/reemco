@@ -11,6 +11,7 @@ import { readRetiredLanes } from "@/lib/collect/lane-health";
 import { getTrendingChips } from "@/lib/trending-chips";
 import { getStrings } from "@/lib/i18n";
 import { resolveRequestLocale } from "@/lib/i18n-server";
+import "./surfaces.css";
 
 /* Direction A "Shelf" home (REEA-1055 §3, REEA-1069): espresso hero with ONE
    search, then live discovery modules. Every module is populated from the

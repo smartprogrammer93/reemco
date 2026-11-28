@@ -22,6 +22,7 @@ import { resolveRequestLocale } from "@/lib/i18n-server";
 import { sanitizeSearchQuery } from "@/lib/search-params";
 import { decodeClickSeed, mergeSeededOfferRows } from "@/lib/pdp-click-seed";
 import { siteOrigin } from "@/lib/site-origin";
+import "../../surfaces.css";
 
 /**
  * REEA-1189 — a product page is an indexed URL too: it must carry a

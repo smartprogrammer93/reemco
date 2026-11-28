@@ -45,7 +45,10 @@ export function servedStylesheetCss(): string {
     // fourth time. The app stylesheet is the chunk that defines the design
     // tokens. Fail-safe: if the marker ever moves, inline every chunk rather
     // than ship an unstyled document.
-    const app = sheets.filter((css) => css.includes("--rc-ink"));
+    // REEA-1286 — match the token DEFINITION, not any use: surfaces.css
+    // references var(--rc-ink) throughout, so a bare includes("--rc-ink") would
+    // pull the other-surface rules back into the results document.
+    const app = sheets.filter((css) => css.includes("--rc-ink:"));
     cached = (app.length > 0 ? app : sheets).join("\n");
   } catch {
     // Build-time render before the chunk is written (or a dev run): fall back

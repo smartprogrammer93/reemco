@@ -22,6 +22,7 @@ function SkeletonCard({ tall }: { tall?: boolean }) {
 
 import { getStrings } from "@/lib/i18n";
 import { resolveRequestLocale } from "@/lib/i18n-server";
+import "../surfaces.css";
 
 export default async function ProductLoading() {
   // REEA-279 parity with the settled page: the flash stamp reads the same
