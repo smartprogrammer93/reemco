@@ -50,16 +50,18 @@ describe("REEA-1084 X-Powered-By suppression", () => {
   });
 });
 
-// REEA-1275 — first-card paint is gated on the route stylesheet: measured on
-// the served head, the production host answers every request with a ~0.5–1 s
-// floor, and with the stylesheet external the browser's FCP waited for it.
-// `experimental.inlineCss` removes that render-blocking request; Next's
-// documented duplication (once in `<style>`, once in the RSC payload) was a
-// regression while the streamed snapshots were untrimmed, but the trimmed
-// flush payload makes the document small enough that the trade-off wins. Pin
-// the flag so a future config rewrite cannot silently drop it.
-describe("REEA-1275 inlineCss", () => {
-  it("inlines the route CSS in the production build", () => {
-    expect(nextConfig.experimental?.inlineCss).toBe(true);
+// REEA-1290 — `experimental.inlineCss` (REEA-1275) made Next ship the same
+// ~104 KB route stylesheet three times per results document: the hoisted
+// `<style>` plus two RSC text chunks (the dynamic route streams a shell and a
+// page render, and React re-emits the style resource per render root). Measured
+// on the served head a62b750: 541,269 B document of which 104,361 B × 3 was
+// that one stylesheet. Turning the flag off delivers one cacheable
+// `<link rel="stylesheet">` and zero RSC copies (209,852 B document on the
+// identical tree). Pin the flag so a future config rewrite cannot silently
+// re-introduce the triplication — the defect is invisible to a build or a
+// screenshot, only to the served document.
+describe("REEA-1290 one stylesheet copy per document", () => {
+  it("delivers the route CSS as one external link, not an inline resource", () => {
+    expect(nextConfig.experimental?.inlineCss).toBe(false);
   });
 });

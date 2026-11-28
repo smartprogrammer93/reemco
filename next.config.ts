@@ -90,17 +90,22 @@ const nextConfig: NextConfig = {
   // existing deployment output mode is unchanged.
   ...(process.env.NEXT_OUTPUT === "standalone" ? { output: "standalone" } : {}),
   experimental: {
-    // REEA-1275 — first-card paint is gated on the route stylesheet. Measured
-    // on the served head: the production host answers every request with a
-    // ~0.5–1 s floor, and with the stylesheet external the browser's FCP
-    // landed only after that request, so no card could paint earlier. Inlining
-    // it removes the round-trip from the critical path. Next duplicates the
-    // inlined stylesheet once in `<style>` and once in the RSC payload (the
-    // documented trade-off); that ~200 KB duplication was a regression while
-    // the streamed snapshots were untrimmed, but with the REEA-1275 trimmed
-    // flush payload the document is small enough that removing the
-    // render-blocking request wins. The stylesheet content is unchanged.
-    inlineCss: true,
+    // REEA-1290 — `inlineCss: true` (REEA-1275) shipped the same ~104 KB
+    // stylesheet THREE times in every results document: once as the hoisted
+    // `<style>` in `<head>` and twice as RSC text chunks, because the dynamic
+    // results route streams a shell render and a page render and React
+    // re-emits its `precedence` style resource per render root (measured on
+    // the served head a62b750: 541,269 B document, 104,361 B × 3 = 313 KB of
+    // it was that one stylesheet). With the flag off Next emits exactly one
+    // `<link rel="stylesheet">` (same-origin, `style-src 'self'` already
+    // allows it, carries the request nonce) and zero RSC copies: the same
+    // document measured 209,852 B on the identical tree. The rendered CSS is
+    // byte-identical — this only changes how many copies ship. The stylesheet
+    // is now independently cacheable across pages and visits instead of being
+    // re-downloaded inside every HTML response. REEA-1275's reason for
+    // inlining (the box's ~0.5–1 s request floor delaying FCP) is re-measured
+    // by the REEA-1290 first-card probe on the deployed head, not assumed.
+    inlineCss: false,
   },
 };
 
