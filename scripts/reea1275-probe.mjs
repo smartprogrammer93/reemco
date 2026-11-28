@@ -20,13 +20,22 @@
  * (responseStart vs domContentLoadedEventEnd) so the fix can be attributed to
  * serve time or paint, and names the served stamp read before/after the run.
  *
- * Usage: node scripts/reea1275-probe.mjs [baseUrl] [query ...]
+ * Usage: BASE_URL=<base> SAMPLES=8 node scripts/reea1275-probe.mjs [query ...]
+ *        node scripts/reea1275-probe.mjs [baseUrl] [query ...]
+ *
+ * REEA-1286 — REEA-1313's DoD measurement contract documents the first form
+ * (`BASE_URL=… SAMPLES=8 node scripts/reea1275-probe.mjs "iphone 17 pro" …`);
+ * the positional form is kept so older tickets' commands still run. The base
+ * defaults to the production host.
  */
 import { chromium } from "playwright-core";
 import { randomUUID } from "node:crypto";
 
-const BASE = (process.argv[2] ?? "https://ns539626.ip-144-217-72.net").replace(/\/$/, "");
-const QUERIES = process.argv.slice(3).length > 0 ? process.argv.slice(3) : ["keychron v3 max", "iphone 17 pro"];
+const positional = process.argv.slice(2);
+const baseFromArg = positional[0]?.startsWith("http") ? positional[0] : null;
+const BASE = (process.env.BASE_URL?.trim() ?? baseFromArg ?? "https://ns539626.ip-144-217-72.net").replace(/\/$/, "");
+const queries = baseFromArg ? positional.slice(1) : positional;
+const QUERIES = queries.length > 0 ? queries : ["keychron v3 max", "iphone 17 pro"];
 const SAMPLES = Number(process.env.SAMPLES ?? 8);
 /** Pause between loads; 0 = back-to-back (the ticket's raw methodology). */
 const SETTLE_MS = Number(process.env.SETTLE_MS ?? 0);
