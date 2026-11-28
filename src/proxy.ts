@@ -89,12 +89,27 @@ export function resetPageRateLimiter(): void {
   pageBuckets.clear();
 }
 
+/**
+ * REEA-1295 — the category browse surfaces (`/c/<slug>`, lib/categories.ts)
+ * are live fan-out pages too: each render runs that category's 2-3 seed terms
+ * through the same staged collector as /results (REEA-1268), i.e. several
+ * ~15-lane retailer runs behind one document GET. They were added after
+ * REEA-1133 and missed this gate, so a crawler could drive unbounded category
+ * renders and starve the admission slots /results and /product shoppers need.
+ * The whole prefix is budgeted, not a slug allowlist: a category added to
+ * lib/categories.ts is covered without editing this file.
+ * `/c` itself has no index page (it 404s before any collection), so only the
+ * `/c/` prefix is gated.
+ */
+export const CATEGORY_PATH_PREFIX = "/c/";
+
 /** True for the page addresses whose render runs the live retailer fan-out. */
 export function isLiveFanoutPage(pathname: string): boolean {
   return (
     (RESULTS_PATHS as readonly string[]).includes(pathname) ||
     pathname === "/product" ||
-    pathname.startsWith("/product/")
+    pathname.startsWith("/product/") ||
+    pathname.startsWith(CATEGORY_PATH_PREFIX)
   );
 }
 

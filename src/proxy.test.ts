@@ -13,11 +13,14 @@ import {
   proxy,
   // REEA-1133 — per-IP page budget on the live fan-out addresses.
   PAGE_RATE_LIMIT,
+  // REEA-1295 — category surfaces are live fan-out pages too.
+  CATEGORY_PATH_PREFIX,
   checkPageRateLimit,
   clientAddressOf,
   isLiveFanoutPage,
   resetPageRateLimiter,
 } from "./proxy";
+import { CATEGORY_SLUGS, categoryHref } from "./lib/categories";
 import {
   MAX_REPORT_BODY_BYTES,
   parseCspReport,
@@ -273,11 +276,25 @@ describe("REEA-1133 per-IP page budget on live fan-out addresses", () => {
     expect(isLiveFanoutPage("/search")).toBe(true);
     expect(isLiveFanoutPage("/product")).toBe(true);
     expect(isLiveFanoutPage("/product/abc123")).toBe(true);
+    // REEA-1295 — `/c/<slug>` runs the same staged fan-out as /results.
+    expect(CATEGORY_PATH_PREFIX).toBe("/c/");
+    expect(isLiveFanoutPage("/c/laptops")).toBe(true);
+    expect(isLiveFanoutPage("/c/tv")).toBe(true);
+    // Fix the class: every approved category in the registry is budgeted, so a
+    // new slug is covered without a per-slug allowlist in the gate.
+    for (const slug of CATEGORY_SLUGS) {
+      expect(isLiveFanoutPage(categoryHref(slug))).toBe(true);
+    }
     // No fan-out behind these: the budget must not throttle them.
     expect(isLiveFanoutPage("/")).toBe(false);
     expect(isLiveFanoutPage("/about")).toBe(false);
     expect(isLiveFanoutPage("/api/health")).toBe(false);
     expect(isLiveFanoutPage("/api/results-followup")).toBe(false);
+    // `/c` has no index page (404 before any collection), so it stays ungated.
+    expect(isLiveFanoutPage("/c")).toBe(false);
+    expect(isLiveFanoutPage("/contact")).toBe(false);
+    // Prefix boundary: only `/c/` is the category surface, not any `/c…` path.
+    expect(isLiveFanoutPage("/catalog")).toBe(false);
   });
 
   it("answers 429 with Retry-After once a client exceeds the page budget", () => {
@@ -299,6 +316,57 @@ describe("REEA-1133 per-IP page budget on live fan-out addresses", () => {
     // The limited response still carries the hardening policy.
     expect(limited.headers.get("Content-Security-Policy")).toContain("default-src 'self'");
     expect(limited.headers.get("X-Content-Type-Options")).toBe("nosniff");
+  });
+
+  /**
+   * REEA-1295 — the regression the ticket measured on a62b750: 70 concurrent
+   * GET /c/laptops answered 70×200 / 0×429 while the /results control answered
+   * 59×200 / 11×429. Before this fix `isLiveFanoutPage("/c/laptops")` was
+   * false, so the 61st category render still started a fan-out.
+   */
+  it("answers 429 with Retry-After on a /c/<slug> burst (REEA-1295)", () => {
+    const ip = "198.51.100.20";
+    for (let i = 0; i < PAGE_RATE_LIMIT.limit; i += 1) {
+      const res = proxy(reqFrom("/c/laptops", ip));
+      expect(res.status).toBe(200);
+      expect(res.headers.get("X-RateLimit-Limit")).toBe(String(PAGE_RATE_LIMIT.limit));
+      expect(res.headers.get("X-RateLimit-Remaining")).toBe(
+        String(PAGE_RATE_LIMIT.limit - i - 1),
+      );
+    }
+    // The 61st category render never starts its 2-3 seed-term fan-out.
+    const limited = proxy(reqFrom("/c/tv", ip));
+    expect(limited.status).toBe(429);
+    expect(limited.headers.get("X-RateLimit-Limit")).toBe(String(PAGE_RATE_LIMIT.limit));
+    expect(limited.headers.get("X-RateLimit-Remaining")).toBe("0");
+    expect(limited.headers.get("Retry-After")).toBeTruthy();
+    expect(Number(limited.headers.get("Retry-After"))).toBeGreaterThan(0);
+    expect(limited.headers.get("Cache-Control")).toContain("no-store");
+    // The limited response still carries the hardening policy.
+    expect(limited.headers.get("Content-Security-Policy")).toContain("default-src 'self'");
+    expect(limited.headers.get("X-Content-Type-Options")).toBe("nosniff");
+  });
+
+  it("budgets a single /c/<slug> render without rejecting it (REEA-1295)", () => {
+    const res = proxy(reqFrom("/c/headphones", "198.51.100.21"));
+    expect(res.status).toBe(200);
+    expect(res.headers.get("X-RateLimit-Limit")).toBe(String(PAGE_RATE_LIMIT.limit));
+    expect(res.headers.get("X-RateLimit-Remaining")).toBe(
+      String(PAGE_RATE_LIMIT.limit - 1),
+    );
+  });
+
+  it("leaves /c and /contact ungated from an exhausted category client (REEA-1295)", () => {
+    const ip = "198.51.100.22";
+    for (let i = 0; i < PAGE_RATE_LIMIT.limit; i += 1) proxy(reqFrom("/c/laptops", ip));
+    expect(proxy(reqFrom("/c/laptops", ip)).status).toBe(429);
+    for (const path of ["/c", "/contact"]) {
+      const res = proxy(reqFrom(path, ip));
+      expect(res.status).toBe(200);
+      // Ungated paths carry no page-budget headers.
+      expect(res.headers.get("X-RateLimit-Limit")).toBeNull();
+      expect(res.headers.get("X-RateLimit-Remaining")).toBeNull();
+    }
   });
 
   it("budgets per client address: one exhausted IP does not throttle another", () => {
