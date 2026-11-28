@@ -74,9 +74,11 @@ function snap(products: NormalizedProduct[]): LiveSearchResult {
 describe("REEA-1296 AC1 — in-category seed selection", () => {
   it("pharmacy fans out over concrete pharmacy-pack nouns, not subject words", () => {
     const pharmacy = categoryBySlug("pharmacy")!;
-    expect(pharmacy.queries).toEqual(["vitamin c", "vitamins", "sunscreen"]);
+    expect(pharmacy.queries).toEqual(["vitamin c", "antiseptic", "sunscreen"]);
     expect(pharmacy.queries).not.toContain("pharmacy");
     expect(pharmacy.queries).not.toContain("medicine");
+    // "vitamins" answered a hypermarket's fortified cheese/ketchup/oil shelf.
+    expect(pharmacy.queries).not.toContain("vitamins");
   });
 
   it("drops printed matter from the pharmacy shelf (Jarir's book aisle)", () => {

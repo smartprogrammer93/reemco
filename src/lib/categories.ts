@@ -96,17 +96,19 @@ const FRIDGE_ACCESSORY_RE =
  *   washing-machines    -> washing machine, washer
  *   refrigerators       -> refrigerator, fridge
  *   tv                  -> television, tv, smart tv
- *   pharmacy            -> vitamin c, vitamins, sunscreen
+ *   pharmacy            -> vitamin c, antiseptic, sunscreen
  *
  * REEA-1296 — the pharmacy seed terms were "pharmacy" and "medicine", which
  * are SUBJECT words: the only lane that answered them was Jarir (a bookstore),
  * so the shelf led with pharmacy-themed books while the Kuwait pharmacy lanes
  * (Sultan Center, Blink, Aster, BinSina) answered nothing. The seeds are now
- * concrete pharmacy-pack nouns those lanes stock: measured live from the
- * coder edge 2026-11-28, `vitamin c` / `vitamins` / `sunscreen` answer from
- * Sultan Center with KWD prices (24 / 7 / 7 hits) and from the Gulf pharmacy
- * lanes with their own currencies. The seeds are still live shopper queries;
- * nothing is stored.
+ * concrete pharmacy-pack nouns those lanes stock. Measured live on the served
+ * head 2026-11-28: Sultan Center answers `vitamin c` (24 priced KWD rows),
+ * `antiseptic` (21: mouthwash, Dettol) and `sunscreen` (7) — supplements,
+ * antiseptics and sun care, no grocery rows. `vitamins` was dropped from the
+ * seed set because a hypermarket's vitamins query answers fortified cheese,
+ * ketchup and cooking oil, which led the pharmacy shelf with groceries. The
+ * seeds are still live shopper queries; nothing is stored.
  */
 export const CATEGORY_SURFACES: readonly CategorySurface[] = [
   {
@@ -193,7 +195,7 @@ export const CATEGORY_SURFACES: readonly CategorySurface[] = [
     // REEA-1296 — concrete pharmacy-pack nouns the Kuwait/Gulf pharmacy lanes
     // actually stock (see the registry header). The subject words "pharmacy"
     // and "medicine" answered only Jarir's book shelves.
-    queries: ["vitamin c", "vitamins", "sunscreen"],
+    queries: ["vitamin c", "antiseptic", "sunscreen"],
     // The pharmacy lanes' own relevance gate scopes the shelf; a keyword guard
     // would drop legitimate packs whose titles never say "pharmacy". Printed
     // matter is still dropped: a book is not a pharmacy pack.
