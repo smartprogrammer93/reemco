@@ -304,6 +304,15 @@ function coverageAggregateText(
    * cards at all. Absent = the pre-change lane-based count.
    */
   exactModelCards?: number,
+  /**
+   * REEA-1294 AC1/AC2 — true when the caller supplied the rendered shelf
+   * (`rendered`). On that path "N carry this" is the number of retailers whose
+   * offers actually paint, never the number of lanes whose adapter returned
+   * rows: a lane whose rows the market/stock selections or the shelf budget
+   * dropped must not be promised to the shopper. It is counted in the honest
+   * `similar` bucket instead ("had items, none matched").
+   */
+  renderedProvided = false,
 ): string {
   if (notes.length === 0) return "";
   const blockedSet = new Set(blocked);
@@ -328,10 +337,18 @@ function coverageAggregateText(
     }
     if (n.error) failed += 1;
     else if (n.hits > 0) {
-      if (zeroShelf) similar += 1;
+      // REEA-1294 — a lane that answered but whose rows are not on the
+      // rendered shelf is not a carrier the page can promise. It had items,
+      // none of which reached the shelf, so it belongs in `similar`.
+      if (zeroShelf || renderedProvided) similar += 1;
       else answered += 1;
     } else empty += 1;
   }
+  // REEA-1294 AC1 — the aggregate count and the "Prices from" sentence must
+  // name the SAME population. The sentence is built from `seen`, so the count
+  // is `seen` too; otherwise "9 carry this" could sit above one card while the
+  // sentence named four merchants.
+  if (renderedProvided && !zeroShelf) answered = seen.size;
   const checked = notes.length;
   // "carries this exact model" only when the query names one (a model-number
   // identity token) and is NOT a category query. `ps5` carries a digit but is
@@ -507,6 +524,7 @@ export function coverageParts(
     query,
     zeroShelf,
     exactModelCards,
+    rendered !== undefined,
   );
   if (aggregate !== "") parts.push({ kind: "text", value: aggregate });
   const sentence = (next: CoveragePart[]) => {

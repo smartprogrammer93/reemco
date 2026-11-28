@@ -1742,12 +1742,6 @@ function StageCoverage(props: {
   className?: string;
 }) {
   const snap = use(props.stages[props.stages.length - 1]);
-  const products = use(
-    useMemo(
-      () => renderedAcrossStages(props.stages, props.query, props.page, props.country, props.showOutOfStock),
-      [props.stages, props.query, props.page, props.country, props.showOutOfStock],
-    ),
-  );
   // REEA-1247 — the shelf truth is separate from the painted union: the union
   // includes related-band rows, which are suggestions, not results.
   const shelfRows = use(
@@ -1759,15 +1753,20 @@ function StageCoverage(props: {
   // REEA-574 R1 + REEA-601 — contributor names are recomputed at paint time
   // from the rows the streamed blocks actually render (country / out-of-stock
   // selections included), so a name in the sentence always has ≥1 visible
-  // offer row beside it, and every rendered row's merchant is named. Notes
-  // ride the final stage — the only snapshot where every hop has settled.
+  // offer row beside it. Notes ride the final stage — the only snapshot where
+  // every hop has settled.
+  // REEA-1294 AC1/AC2 — the coverage line speaks for the SHELF, not the
+  // related band (REEA-964 suggestions are not results). Passing the shelf
+  // union here makes "N carry this" count exactly the merchants whose offer
+  // rows paint as cards, so the line can never promise a retailer the shelf
+  // does not show. The related band keeps its own labelled heading.
   return (
     <>
       {/* REEA-1266 — the served shell's own honesty flag for the health probe. */}
       <CollectionPendingFlag pending={snap.settled === false} />
       <CoverageLine
         notes={snap.notes}
-        products={products}
+        products={shelfRows}
         query={props.query}
         locale={props.locale}
         pendingStatus={snap.kuwaitPendingStatus}

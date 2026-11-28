@@ -2484,18 +2484,24 @@ describe("REA-290 — retry once with backoff + per-query coverage line", () => 
     // Only Eureka + Sultan Center carry rows on this paint (Xcite's offers
     // filtered away by the country selection): Eureka ranks first in adapter
     // order even though Xcite answered more elsewhere.
+    // REEA-1294 AC1 — the aggregate counts the merchants whose rows RENDER
+    // (Eureka + Sultan Center); Xcite answered but its rows are not on this
+    // shelf, so it is the honest "similar" bucket, not a promised carrier.
     expect(coverageLine(notes, "en", [product("p", ["Sultan Center", "Eureka"])])).toBe(
-      "3 stores checked · 3 carry this. Prices from Eureka and Sultan Center.",
+      "3 stores checked · 2 carry this · 1 store had similar items, none matched. Prices from Eureka and Sultan Center.",
     );
     // AR: same helper, Arabic connective before the last name, half-width commas.
     expect(coverageLine(notes, "ar", [product("p", ["Sultan Center", "Eureka"])]).trim()).toBe(
-      "تم فحص 3 متاجر · 3 متاجر توفّر هذا. الأسعار من Eureka وSultan Center.",
+      "تم فحص 3 متاجر · متجران يوفّران هذا · متجر واحد لديه عناصر مشابهة، لا مطابقة. الأسعار من Eureka وSultan Center.",
     );
     // REEA-1238 AC 7B-4 — a merchant whose rows RENDERED is a contributor even
     // when its note carries an error: it counts as answered, never as a failed
     // lane above the named gap list, so the aggregate and the sentence agree.
+    // REEA-1294 AC1 — the aggregate counts only the rows this shelf paints
+    // (Jarir); the three lanes that answered without a rendered row are the
+    // honest "similar" bucket, so the count cannot promise them.
     expect(coverageLine([...notes, { merchant: "Jarir", hits: 0, error: "timeout" }], "en", [product("p", ["Jarir"])])).toBe(
-      "4 stores checked · 4 carry this. Prices from Jarir.",
+      "4 stores checked · 1 carries this · 3 stores had similar items, none matched. Prices from Jarir.",
     );
     // Zero rendered rows, no failures, no empty answers → the contributor
     // half stays hidden (REEA-574 R1). REEA-1247 AC1 — those lanes answered

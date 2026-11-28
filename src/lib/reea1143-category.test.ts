@@ -322,7 +322,14 @@ describe("REEA-1143 AC3/AC4 — aggregate coverage on thin and zero pages", () =
       undefined,
       "ps5",
     );
-    expect(line).toContain("3 stores checked · 2 carry this · 1 empty");
+    // REEA-1294 AC1/AC2 — the aggregate now counts the merchants whose rows
+    // RENDER (Wibi), not every lane that returned hits. Eureka answered but
+    // its rows are not on this shelf, so it is the honest "similar" bucket;
+    // Blink answered empty. The count can never promise a retailer the card
+    // does not show.
+    expect(line).toContain(
+      "3 stores checked · 1 carries this · 1 store had similar items, none matched · 1 empty",
+    );
     expect(line).not.toContain("exact model");
   });
 

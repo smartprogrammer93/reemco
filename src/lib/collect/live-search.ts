@@ -4444,18 +4444,41 @@ function stagedSnapshot(
   correction?: LiveSearchResult["correction"],
 ): LiveSearchResult {
   const { hits, notes } = filterNotes(country, settledSoFar);
+  // REEA-1294 — a labeled last-seen row that joins the merge is a lane that
+  // answered THIS document: its note must say so, or the coverage line would
+  // name a gap beside rows the shopper can see. A lane with a live answer
+  // keeps its live count (a live answer always wins its own listing, and the
+  // cohort pass dedupes its snapshot twin); a lane that had not settled yet
+  // gains its labeled count. The responder truth is re-derived from the same
+  // notes below, so the sentence and the rows cannot fork.
+  if (fill.length > 0) {
+    const filledByMerchant = new Map<string, number>();
+    for (const h of fill) {
+      filledByMerchant.set(h.merchant, (filledByMerchant.get(h.merchant) ?? 0) + 1);
+    }
+    const noted = new Map(notes.map((n) => [n.merchant, n] as const));
+    for (const [merchant, filled] of filledByMerchant) {
+      const existing = noted.get(merchant);
+      if (existing) {
+        existing.hits = Math.max(existing.hits, filled);
+        existing.error = undefined;
+        continue;
+      }
+      const note = { merchant, hits: filled, coupons: 0 };
+      notes.push(note);
+      noted.set(merchant, note);
+    }
+  }
   // REEA-254 payload trim + REEA-488 item 1: staged flushes render through
   // the card variant, which NOW reads `alternatives` — so every flush carries
   // the cheaper same-family list from the hits collected so far. The trim the
   // flush needs is the ENTRY sharing in finalizeGroups (one distinct object
   // per referenced group, referred to afterwards), not an empty array.
-  // REEA-510: intermediate flushes stay pure-live on purpose — a merchant
-  // that has not answered yet at flush time is still in flight, not silent;
-  // the last-seen fill lands with the converged snapshot only (finalSnapshot).
-  // REEA-1238 extends that to the finalized-at-budget document: it is the
-  // served answer, not an in-flight flush, so a silent lane's labeled rows
-  // may join it (the caller passes them in `fill`). Intermediate flushes pass
-  // nothing, so their pure-live contract is unchanged.
+  // REEA-510: the last-seen fill was converged-only. REEA-1294 AC5 extends it
+  // to the intermediate flushes the shopper actually sees first: a lane still
+  // in flight at flush time contributes its labeled ≤24 h rows (fromSnapshot)
+  // instead of a blank column, and a lane that answered live keeps its live
+  // rows (the caller filters the pool to silent merchants per flush).
   const products = groupHits(q, fill.length > 0 ? [...hits, ...fill] : hits, true, locale, true);
   // REEA-540 Bet A — confidence-line roll-up over the STORED observations
   // (window/dedup/threshold in lib/seen-range.ts). Purely additive: the
@@ -4501,6 +4524,12 @@ async function finalizedSnapshot(
   observations: SeenRow[] = [],
   /** REEA-1270 — the near-miss correction this run dispatched under. */
   correction?: LiveSearchResult["correction"],
+  /**
+   * REEA-1294 — the run's ONE ≤24 h last-seen read (the same pool the
+   * intermediate flushes consume), so the finalized document reuses it instead
+   * of paying a second store round trip. Absent = the pre-change own read.
+   */
+  fillPoolP?: Promise<SearchHit[]>,
 ): Promise<LiveSearchResult> {
   // The fill targets every collector, not only the settled set: the lanes
   // still in flight at the budget are the ones whose partner rows the shelf
@@ -4523,13 +4552,24 @@ async function finalizedSnapshot(
   // query (the bucket the pre-correction runs already wrote), so a corrected
   // dispatch still carries the typo query's ≤24 h rows instead of starting
   // cold under the corrected spelling.
-  const fill = await fillSilentFromLastSeen(correction?.from ?? q, null, fillTargets, Date.now(), undefined, {
-    includeAnswered: true,
-  });
+  // REEA-1294 — reuse the run's single fill pool when the staged caller
+  // supplied it (the same rows the intermediate flushes already read); the
+  // pool is all collectors' stored rows, exactly the includeAnswered contract
+  // below. A pool hiccup degrades to the pre-change own read, never to a
+  // failed document.
+  const fill = fillPoolP
+    ? await fillPoolP.catch(() => [] as SearchHit[])
+    : await fillSilentFromLastSeen(correction?.from ?? q, null, fillTargets, Date.now(), undefined, {
+        includeAnswered: true,
+      });
   const filledByMerchant = new Map<string, number>();
   for (const h of fill) {
     filledByMerchant.set(h.merchant, (filledByMerchant.get(h.merchant) ?? 0) + 1);
   }
+  // REEA-1294 — stagedSnapshot already reflects the labeled rows on each
+  // filled lane's note (and re-derives the responder truth); the loop below
+  // is kept as the finalized document's own idempotent upgrade for callers
+  // that pass fill directly.
   const snap = stagedSnapshot(q, country, settledSoFar, locale, observations, fill, correction);
   // A lane whose labeled rows joined the page answered for this document:
   // reflect that on its note so the responder truth and the coverage line
@@ -5452,6 +5492,33 @@ export function collectLiveResultsStaged(
         return rows;
       })
     : Promise.resolve<SeenRow[]>([]);
+  // REEA-1294 AC5 — ONE ≤24 h last-seen read for the whole run, issued with
+  // the fan-out. Every intermediate flush consumes whatever has landed (never
+  // awaited, so first paint cannot wait on a store read), filtered to the
+  // lanes that have NOT answered live yet: a live answer always wins its own
+  // listing, and stored rows keep `fromSnapshot` (the fill sets it). The same
+  // pool feeds the finalized document, so this adds no second store round trip
+  // and no per-query storage.
+  let fillPool: SearchHit[] = [];
+  const fillPoolP: Promise<SearchHit[]> = snapshotsEnabled
+    ? fillSilentFromLastSeen(
+        correction?.from ?? q,
+        null,
+        collectors.map((c) => ({ merchant: c.merchant, hits: [] as SearchHit[] })),
+        Date.now(),
+      )
+    : Promise.resolve<SearchHit[]>([]);
+  void fillPoolP.then((rows) => {
+    fillPool = rows;
+  }, () => {});
+  /** REEA-1294 — the labeled rows a flush may add: silent lanes only. */
+  const fillForFlush = (settledNow: ReadonlyArray<SettledAdapter>): SearchHit[] => {
+    if (fillPool.length === 0) return [];
+    const live = new Set(
+      settledNow.filter((s) => s.hits.length > 0).map((s) => s.merchant),
+    );
+    return fillPool.filter((h) => !live.has(h.merchant));
+  };
   // Round one: every retailer is contacted once, in parallel, at call time —
   // same single request per retailer as the blocking path, same bounded
   // per-collector timeouts (REEA-156). Completions append to the accumulator
@@ -5528,6 +5595,10 @@ export function collectLiveResultsStaged(
       locale,
       await seenRowsP,
       correction,
+      // REEA-1294 — share the run's ONE fill read when snapshots are enabled;
+      // a diagnostic chain (injected fetchImpl, snapshots off) keeps the
+      // finalized document's own store read exactly as before.
+      snapshotsEnabled ? fillPoolP : undefined,
     ),
   );
   const converged: Promise<LiveSearchResult> = Promise.all(runs)
@@ -5588,7 +5659,21 @@ export function collectLiveResultsStaged(
       return withStored(
         await Promise.race([
           untilArrivals(k + 1).then(() =>
-            stagedSnapshot(servedQuery, country, settled.slice(), locale, seenRows, [], correction),
+            // REEA-1294 AC5 — an intermediate flush now carries the labeled
+            // ≤24 h rows of the lanes still in flight at this arrival
+            // threshold, so the first card paints complete instead of waiting
+            // for the finalized snapshot. Live rows win their own listing and
+            // the stored rows keep `fromSnapshot`; the fill pool is read once
+            // per run and never awaited here.
+            stagedSnapshot(
+              servedQuery,
+              country,
+              settled.slice(),
+              locale,
+              seenRows,
+              fillForFlush(settled),
+              correction,
+            ),
           ),
           finalizeAtDeadline,
           ...(k === 0 && sharedWarm ? [sharedWarm] : []),

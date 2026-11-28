@@ -277,14 +277,17 @@ describe("AC-2 — the coverage sentence counts the exact-model cards, not the l
       keychronCard([egOffer(700)]),
       liveProduct("razer-0", razerTitles[0], [kwOffer("Quadra Stores", 21.9)]),
     ];
-    // Pre-change wording (no exact-card count): the lane count, 3.
+    // REEA-1294 AC1 — without the exact-card override the aggregate counts
+    // the merchants whose rows RENDER (Amazon.eg + Quadra Stores), not every
+    // lane that answered the phrase (Jarir's rows are not on this shelf).
+    // REEA-1261 AC-2 then narrows it further to the exact-model cards (1).
     expect(coverageLine(notes, "en", rendered, [], "keychron v3 max")).toContain(
-      "3 carry this exact model",
+      "2 carry this exact model",
     );
     // REEA-1261 AC-2: the sentence reads the painted exact-model cards.
     const honest = coverageLine(notes, "en", rendered, [], "keychron v3 max", false, 1);
     expect(honest).toContain("1 carries this exact model");
-    expect(honest).not.toContain("3 carry");
+    expect(honest).not.toContain("2 carry");
     // A category query keeps the generic wording, count untouched.
     expect(coverageLine(notes, "en", rendered, [], "laptop")).toContain("carry this");
     expect(coverageLine(notes, "en", rendered, [], "laptop")).not.toContain("exact model");
