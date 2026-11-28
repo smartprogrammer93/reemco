@@ -159,3 +159,74 @@ describe("REEA-1268 D-3 — the category count/coverage line", () => {
     expect(line.textContent).toContain("بطاقة مباشرة واحدة");
   });
 });
+
+// REEA-1296 AC2 — the market-lead statement is a SERVER component above this
+// shelf (components/CategoryMarketLead.tsx, pinned in its own suite), so the
+// tests below only cover the shelf's in-market paint policy.
+describe("REEA-1296 — in-market paint policy on the category shelf", () => {
+  it("paints in-market cards ahead of an early foreign flush", async () => {
+    const foreign = [
+      product("jarir-1", "Apple iPhone 18 Pro", [
+        { merchant: "Jarir", price: 300, currency: "SAR", url: "https://jarir.example/1", inStock: true },
+      ]),
+      product("jarir-2", "Apple iPhone Duo", [
+        { merchant: "Jarir", price: 310, currency: "SAR", url: "https://jarir.example/2", inStock: true },
+      ]),
+    ];
+    const mixed = [
+      product("xcite-1", "Samsung Galaxy A27", [
+        { merchant: "Xcite", price: 79, currency: "KWD", url: "https://xcite.example/1", inStock: true },
+        { merchant: "Eureka", price: 82, currency: "KWD", url: "https://eureka.example/1", inStock: true },
+      ]),
+      ...foreign,
+    ];
+    const def = categoryShelfDef(categoryBySlug("phones")!);
+    await act(async () => {
+      render(
+        <Suspense fallback={<p>loading</p>}>
+          <CategoryShelf
+            stages={[
+              Promise.resolve(
+                stage({
+                  cards: foreign,
+                  notes: [{ merchant: "Jarir", hits: 2 }],
+                  settled: false,
+                }),
+              ),
+              Promise.resolve(
+                stage({
+                  cards: mixed,
+                  notes: [
+                    { merchant: "Xcite", hits: 1 },
+                    { merchant: "Eureka", hits: 1 },
+                    { merchant: "Jarir", hits: 2 },
+                  ],
+                  settled: true,
+                }),
+              ),
+            ]}
+            def={def}
+            country="KW"
+            locale="en"
+            renderStartMs={NOW}
+          />
+        </Suspense>,
+      );
+    });
+    const ids = [...document.querySelectorAll("[data-product-id]")].map((el) =>
+      el.getAttribute("data-product-id"),
+    );
+    // The in-market card is on the shelf, and the top three contain a KWD
+    // offer: the early foreign flush could not spend the whole budget.
+    expect(ids).toContain("xcite-1");
+    const top3 = [...document.querySelectorAll("[data-in-market-retailers-kw]")]
+      .slice(0, 3)
+      .map((el) => Number(el.getAttribute("data-in-market-retailers-kw")));
+    expect(top3.some((n) => n > 0)).toBe(true);
+    // AC4 — the "carry" count is the distinct retailers on the PAINTED cards
+    // (Xcite, Eureka, Jarir), not the three lanes' answer totals.
+    const coverage = document.querySelector(".rc-cat-coverage");
+    expect(coverage?.textContent).toContain("3 carry this");
+    expect(coverage?.textContent).not.toMatch(/\d{2,} carry this/);
+  });
+});

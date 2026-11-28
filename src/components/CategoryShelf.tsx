@@ -29,10 +29,10 @@ import {
   type CategoryShelfDef,
 } from "@/lib/categories";
 import { CATEGORY_SHELF_CARDS, freshCardsForFlush, paintedIdsAfter } from "@/lib/results-shelf";
+import type { CategoryStage } from "@/lib/category-shelf";
 import { fill, getStrings, type Locale } from "@/lib/i18n";
 import { localizedAgeFor } from "@/lib/relative-time";
 import type { CountryCode } from "@/lib/country";
-import type { CategoryStage } from "@/lib/category-shelf";
 import type { NormalizedProduct } from "@/types/product";
 
 const EMPTY_PAINTED_IDS: ReadonlySet<string> = new Set<string>();
@@ -109,6 +109,11 @@ function CategorySummary({
       : null;
   // The aggregate sentence reads the painted cards: "M carry this" can never
   // exceed what is on screen, and a zero shelf reads "none carry this".
+  // REEA-1296 AC4 — the carrier count is folded from the PAINTED cards by
+  // the shared coverage chain (REEA-1294 already makes "N carry this" the
+  // rendered carriers, never the lane-answer count), so this surface passes
+  // the same population "Prices from" names: measured live, `/c/phones` read
+  // "14 carry this" above six Jarir cards before that fold.
   const parts = coverageParts(
     stage.notes,
     locale,
@@ -147,6 +152,13 @@ function CategorySummary({
   );
 }
 
+/**
+ * REEA-1296 AC2 — the market-lead statement lives in the SERVER component
+ * `CategoryMarketLead` (rendered above this shelf by the page), because it
+ * must speak for the cards the paint chain actually produced. It is not part
+ * of this client component's tree.
+ */
+
 /** Reserve the remaining shelf slots while later lanes are still answering. */
 function ShelfGhost({ slots }: { slots: number }) {
   return (
@@ -176,13 +188,23 @@ function CategoryStageAppend(props: {
 }) {
   const snap = use(props.stages[props.index]);
   const { locale, country } = props;
-  // Plain append policy (no comparison-first): a browse shelf is judged on
-  // its live depth, so every category card may claim a slot as it lands.
+  // REEA-1296 — the category shelf now leads with the market it speaks for.
+  // The plain append policy let the first-answering lane's foreign rows claim
+  // the six slots before the Kuwait offers merged (the measured `/c/laptops`
+  // and `/c/pharmacy` defect), so an intermediate flush may only paint
+  // in-market cards; the first flush is allowed ONE early card so the shelf
+  // still starts painting while the local lanes are in flight. The final
+  // flush spends the rest on the full in-market-led shelf.
   const fresh = freshCardsForFlush(
     snap.cards,
     props.paintedIds,
     false,
     CATEGORY_SHELF_CARDS,
+    {
+      inMarketFirst: country,
+      finalFlush: props.index === props.stages.length - 1,
+      earlySingles: props.paintedIds.size === 0 ? 1 : 0,
+    },
   );
   const nextPaintedIds = paintedIdsAfter(props.paintedIds, fresh);
   const nextPaintedCards = fresh.length

@@ -103,8 +103,15 @@ const ACCESSORY_MARKERS: readonly string[] = [
  *  Player", both devices (the reason it stayed out of the list above).
  *  `\bcords?\b` accepts "cord"/"cords" and leaves "cordless"/"record"/"accord"
  *  alone, so a bare "USB-C Data Cord" is an accessory while a cordless device
- *  stays a device. */
-const ACCESSORY_WORD_RE = /\bcords?\b/;
+ *  stays a device.
+ *
+ *  REEA-1296 — "stand" is the same class: a "TV Stand" / "Laptop Stand" is an
+ *  accessory OF the device, but a plain substring would also catch "Standing
+ *  Fan" and "Standard". `\bstands?\b` matches the noun only. Measured live on
+ *  `a62b750e910e`, the refrigerators shelf carried a "Hadab Fridge Magnet";
+ *  stands/magnets/mats are the accessory classes a category noun cannot catch
+ *  on its own. */
+const ACCESSORY_WORD_RE = /\bcords?\b|\bstands?\b/;
 
 /** Model-number shape (spec Rule 2): letters immediately followed by digits
  *  ("WH-1000XM6", "SM-R530"). The separator class is widened to a short

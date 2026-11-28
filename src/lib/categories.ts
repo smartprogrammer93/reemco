@@ -17,6 +17,7 @@
  * Client-safe on purpose (the streaming shelf component and the homepage
  * browse module both import it): no I/O, no `next/headers`, no clock read.
  */
+import { isAccessoryTitle } from "@/lib/relevance";
 import type { Locale } from "@/lib/i18n";
 
 export interface CategoryLabel {
@@ -43,10 +44,45 @@ export interface CategorySurface {
    * pharmacy inventory; their titles need no keyword guard).
    */
   match: ((title: string) => boolean) | null;
+  /**
+   * REEA-1296 — a category-specific NON-product guard. Some accessory classes
+   * carry the category noun in their title ("Hadab Fridge Magnet" says
+   * "fridge"), and some off-category titles carry none of the guard's words
+   * ("Pharmacy Administration" is a book). This regex drops those rows even
+   * when `match` accepts them. The generic accessory guard below already
+   * covers cases, covers, stands and cables; this field is for the classes
+   * that only make sense inside ONE surface.
+   */
+  exclude?: RegExp;
   blurb: CategoryLabel;
 }
 
 const has = (re: RegExp) => (title: string) => re.test(title);
+
+/**
+ * REEA-1296 — printed matter is never the primary product on a browse shelf.
+ * Measured live on `a62b750e910e`: `/c/pharmacy` led with six books from Jarir
+ * KSA and Amazon.eg ("Pharmacy Administration", "Pharmacy Stickers", "Clinical
+ * Medicine, 4th Edition"). Jarir is a bookstore, so any English subject word
+ * ("pharmacy", "medicine") also names a shelf of books. These rows carry no
+ * price the shopper can compare against a pharmacy pack, so they are dropped
+ * from the shelf — the same class as the accessory band, one guard for every
+ * surface.
+ */
+const PRINTED_MATTER_RE =
+  /\b(e-?books?|books?|edition|handbook|guide|textbook|workbook|paperback|hardcover|stickers?|notebook|journal|dictionary|encyclopedia|atlas|flashcards?|magazine|comic|syllabus|administration|assessment|review|practice)\b/i;
+
+/**
+ * REEA-1296 — a fridge magnet, a fridge mat, a fridge toy or a fridge cleaner
+ * is an accessory OF a refrigerator, not a refrigerator. The generic accessory
+ * markers do not name them, and the fridge noun in the title would otherwise
+ * keep them on the shelf (the ticket's measured "Hadab Fridge Magnet" card;
+ * the local run also surfaced a "Fridge Toy" and a "Fridge & Microwave Hygiene
+ * Cleaner"). The water-cooler class ("Water Cooler With Fridge") keeps a real
+ * fridge compartment and stays.
+ */
+const FRIDGE_ACCESSORY_RE =
+  /\b(magnet|mat|liner|filter|cleaner|wipe|wipes|deodorizer|toy|organi[sz]er|cover|holder|stand|shelf|bin|tray|drawer|scoop|egg)\b/i;
 
 /**
  * The eight approved surfaces (REEA-1268 D-1). Order is the browse order the
@@ -60,7 +96,17 @@ const has = (re: RegExp) => (title: string) => re.test(title);
  *   washing-machines    -> washing machine, washer
  *   refrigerators       -> refrigerator, fridge
  *   tv                  -> television, tv, smart tv
- *   pharmacy            -> pharmacy, medicine
+ *   pharmacy            -> vitamin c, vitamins, sunscreen
+ *
+ * REEA-1296 — the pharmacy seed terms were "pharmacy" and "medicine", which
+ * are SUBJECT words: the only lane that answered them was Jarir (a bookstore),
+ * so the shelf led with pharmacy-themed books while the Kuwait pharmacy lanes
+ * (Sultan Center, Blink, Aster, BinSina) answered nothing. The seeds are now
+ * concrete pharmacy-pack nouns those lanes stock: measured live from the
+ * coder edge 2026-11-28, `vitamin c` / `vitamins` / `sunscreen` answer from
+ * Sultan Center with KWD prices (24 / 7 / 7 hits) and from the Gulf pharmacy
+ * lanes with their own currencies. The seeds are still live shopper queries;
+ * nothing is stored.
  */
 export const CATEGORY_SURFACES: readonly CategorySurface[] = [
   {
@@ -123,6 +169,9 @@ export const CATEGORY_SURFACES: readonly CategorySurface[] = [
     label: { en: "Refrigerators", ar: "الثلاجات" },
     queries: ["refrigerator", "fridge"],
     match: has(/refrigerator|fridge|ثلاجة/i),
+    // REEA-1296 — "Hadab Fridge Magnet" matched the fridge noun; a magnet is
+    // not a refrigerator.
+    exclude: FRIDGE_ACCESSORY_RE,
     blurb: {
       en: "Fridges and refrigerators, live prices from the retailer lanes.",
       ar: "ثلاجات ومبردات، بأسعار مباشرة من متاجر التجزئة.",
@@ -141,10 +190,15 @@ export const CATEGORY_SURFACES: readonly CategorySurface[] = [
   {
     slug: "pharmacy",
     label: { en: "Pharmacy", ar: "الصيدلية" },
-    queries: ["pharmacy", "medicine"],
+    // REEA-1296 — concrete pharmacy-pack nouns the Kuwait/Gulf pharmacy lanes
+    // actually stock (see the registry header). The subject words "pharmacy"
+    // and "medicine" answered only Jarir's book shelves.
+    queries: ["vitamin c", "vitamins", "sunscreen"],
     // The pharmacy lanes' own relevance gate scopes the shelf; a keyword guard
-    // would drop legitimate packs whose titles never say "pharmacy".
+    // would drop legitimate packs whose titles never say "pharmacy". Printed
+    // matter is still dropped: a book is not a pharmacy pack.
     match: null,
+    exclude: PRINTED_MATTER_RE,
     blurb: {
       en: "Everyday pharmacy packs from the pharmacy lanes, collected live.",
       ar: "منتجات الصيدلية اليومية من متاجر الصيدلية، تُجمع مباشرة.",
@@ -187,8 +241,17 @@ export function categoryHref(slug: string): string {
  * static membership test, not a ranking signal: the live collection and the
  * results shelf still decide relevance and order. A `null` matcher accepts
  * the seed terms' own primary shelf (the pharmacy lanes scope themselves).
+ *
+ * REEA-1296 — two non-product classes are rejected for EVERY surface, because
+ * they are the same defect wherever they appear:
+ *  - accessory-class titles (case, cover, stand, cable, bundle, …) are not the
+ *    product the category is named after — one definition, from relevance.ts;
+ *  - a surface's own `exclude` class (printed matter on pharmacy, fridge
+ *    magnets on refrigerators) that the category noun would otherwise admit.
  */
 export function isCategoryMember(title: string, def: CategorySurface): boolean {
+  if (isAccessoryTitle(title)) return false;
+  if (def.exclude && def.exclude.test(title)) return false;
   return def.match === null ? true : def.match(title);
 }
 
@@ -198,6 +261,8 @@ export function isCategoryMember(title: string, def: CategorySurface): boolean {
  * arbitrary product: its count stays 0 on a load that did not query it.
  */
 export function categoryMatchesTitle(title: string, def: CategorySurface): boolean {
+  if (isAccessoryTitle(title)) return false;
+  if (def.exclude && def.exclude.test(title)) return false;
   return def.match === null ? false : def.match(title);
 }
 
@@ -217,6 +282,14 @@ export interface CategoryPageCopy {
   collectedLive: string;
   partialNote: string;
   cardsAria: string;
+  /**
+   * REEA-1296 AC2 — the page-level market-lead statement rendered ABOVE a
+   * shelf whose leading cards carry no in-market offer. `{market}` is the
+   * surface's own market label ("Kuwait"), `{markets}` the markets the shelf
+   * actually prices from ("Saudi/Egypt"). A foreign price is never headlined
+   * as the market's best price; this line says so before the cards.
+   */
+  noMarketLead: string;
 }
 
 const enCopy: CategoryPageCopy = {
@@ -235,6 +308,7 @@ const enCopy: CategoryPageCopy = {
   collectedLive: "Collected live",
   partialNote: "Some stores are still answering — this shelf shows what has landed so far.",
   cardsAria: "Category shelf cards",
+  noMarketLead: "No {market} offer — showing {markets} prices.",
 };
 
 const arCopy: CategoryPageCopy = {
@@ -253,10 +327,42 @@ const arCopy: CategoryPageCopy = {
   collectedLive: "جُمعت مباشرة",
   partialNote: "بعض المتاجر لا تزال تستجيب — يعرض هذا الرف ما وصل حتى الآن.",
   cardsAria: "بطاقات رف الفئة",
+  noMarketLead: "لا يوجد عرض في {market} — نعرض أسعار {markets}.",
 };
 
 export function categoryPageCopy(locale: Locale): CategoryPageCopy {
   return locale === "ar" ? arCopy : enCopy;
+}
+
+/**
+ * REEA-1296 AC2 — short market names for the market-lead line. Deliberately a
+ * small static map (the same three storefront markets the adapters serve, plus
+ * the Gulf currencies the pharmacy lanes answer in) so the line never prints a
+ * bare currency code at the shopper. `null` reads as the home market, exactly
+ * like the rest of the chrome. An unknown code falls back to its own spelling
+ * (better a code than a wrong market).
+ */
+const MARKET_LEAD_LABELS: Record<string, CategoryLabel> = {
+  KW: { en: "Kuwait", ar: "الكويت" },
+  SA: { en: "Saudi", ar: "السعودية" },
+  EG: { en: "Egypt", ar: "مصر" },
+  AED: { en: "UAE", ar: "الإمارات" },
+};
+
+export function marketLeadLabel(code: string | null, locale: Locale): string {
+  const key = (code ?? "KW").trim().toUpperCase();
+  return (MARKET_LEAD_LABELS[key] ?? { en: key || MARKET_LEAD_LABELS.KW.en, ar: key || MARKET_LEAD_LABELS.KW.ar })[locale];
+}
+
+/**
+ * Join the markets a foreign-only shelf prices from in the locale's own list
+ * style. EN uses the ticket's slash form ("Saudi/Egypt"); AR joins with " و"
+ * (the same rule the retailer-name sentence follows).
+ */
+export function marketLeadList(codes: readonly string[], locale: Locale): string {
+  const names = codes.map((code) => marketLeadLabel(code, locale));
+  if (names.length <= 1) return names.join("");
+  return locale === "ar" ? names.join(" و") : names.join("/");
 }
 
 /**

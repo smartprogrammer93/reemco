@@ -5,6 +5,7 @@ import { notFound } from "next/navigation";
 import { after } from "next/server";
 import { cookies, headers } from "next/headers";
 import CategoryShelf from "@/components/CategoryShelf";
+import CategoryMarketLead from "@/components/CategoryMarketLead";
 import CategoryShelfSkeleton from "@/components/CategoryShelfSkeleton";
 import {
   CATEGORY_SLUGS,
@@ -238,17 +239,26 @@ export default async function CategoryPage({
         </p>
       </header>
       {stages.length > 0 ? (
-        <Suspense fallback={<CategoryShelfSkeleton locale={locale} />}>
-          <CategoryShelf
-            stages={stages}
-            def={categoryShelfDef(def)}
-            country={country}
-            locale={locale}
-            renderStartMs={renderStartMs}
-            shareOrigin={siteOrigin()}
-            unreachableLanes={unreachableLanes}
-          />
-        </Suspense>
+        <>
+          {/* REEA-1296 AC2 — the market-lead statement streams in ABOVE the
+              shelf, in its own boundary so it never delays the first card.
+              It folds the same paint chain the shelf runs (server component
+              CategoryMarketLead), so the statement and the cards agree. */}
+          <Suspense fallback={null}>
+            <CategoryMarketLead stages={stages} country={country} locale={locale} />
+          </Suspense>
+          <Suspense fallback={<CategoryShelfSkeleton locale={locale} />}>
+            <CategoryShelf
+              stages={stages}
+              def={categoryShelfDef(def)}
+              country={country}
+              locale={locale}
+              renderStartMs={renderStartMs}
+              shareOrigin={siteOrigin()}
+              unreachableLanes={unreachableLanes}
+            />
+          </Suspense>
+        </>
       ) : (
         <p className="rc-cat-count-line" role="status">
           {fill(copy.emptyShelf, { checked: 0 })}

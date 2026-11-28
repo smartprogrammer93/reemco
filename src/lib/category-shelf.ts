@@ -22,7 +22,14 @@
  */
 import type { CountryCode } from "@/lib/country";
 import type { LiveSearchResult } from "@/lib/collect/coverage";
-import { shelfSectionsFromProducts } from "@/lib/results-shelf";
+import {
+  CATEGORY_SHELF_CARDS,
+  freshCardsForFlush,
+  paintedIdsAfter,
+  rankPrimaryByEffective,
+  shelfSectionsFromProducts,
+} from "@/lib/results-shelf";
+import { offerMarket } from "@/lib/market";
 import { isCategoryMember, type CategorySurface } from "@/lib/categories";
 import type { NormalizedProduct } from "@/types/product";
 
@@ -49,6 +56,66 @@ export interface CategoryStage {
   partial: boolean;
   answeredTerms: number;
   totalTerms: number;
+}
+
+/**
+ * REEA-1296 AC2 — the market-lead state of a category shelf's leading cards.
+ * A card is in-market when it carries at least one offer whose own storefront
+ * currency is the surface's market (the same predicate the card renderer uses
+ * for its market label). `markets` names the markets a foreign-only lead
+ * prices from, in first-seen order, so the page can state them before the
+ * shelf instead of letting a foreign figure read as the local best price.
+ */
+export interface CategoryMarketLead {
+  /** True when the leading cards carry NO offer in the surface's market. */
+  noMarketOffer: boolean;
+  /** Markets the leading cards price from (CountryCode values). */
+  markets: string[];
+  /** How many leading cards were inspected. */
+  examined: number;
+}
+
+/** How many leading cards the market-lead statement speaks for (AC2 top 3). */
+export const CATEGORY_LEAD_CARDS = 3;
+
+export function categoryMarketLead(
+  cards: readonly NormalizedProduct[],
+  scope: CountryCode | null,
+  topN: number = CATEGORY_LEAD_CARDS,
+): CategoryMarketLead {
+  const lead = cards.slice(0, Math.max(0, topN));
+  // The ALL view has no market to lead with: every storefront is in scope, so
+  // the fallback statement is inert (never "No offer" on an all-markets page).
+  if (scope === null) return { noMarketOffer: false, markets: [], examined: lead.length };
+  const markets: string[] = [];
+  let inMarket = false;
+  let offersSeen = 0;
+  for (const p of lead) {
+    for (const o of p.offers ?? []) {
+      offersSeen += 1;
+      // REEA-1296 — in-market here means the surface's OWN storefront market,
+      // the same KWD basis the card's `data-in-market-retailers-kw` prints.
+      // `isCrossMarketOffer` treats an unknown currency as local (AED from a
+      // Gulf pharmacy lane renders as "≈KD"), so it cannot answer "is this a
+      // Kuwait offer". Measured live: the AED BinSina row suppressed the
+      // fallback statement while every card still read 0 Kuwait retailers.
+      const market = offerMarket(o.currency);
+      if (market !== null && market === scope) {
+        inMarket = true;
+        continue;
+      }
+      // A foreign currency with no mapped market still names itself (the card
+      // prints "AED 20.00"), so the statement never drops it silently.
+      const key = market ?? o.currency.trim().toUpperCase();
+      if (key !== "" && !markets.includes(key)) markets.push(key);
+    }
+  }
+  return {
+    // A lead with no priced offer at all has nothing to claim either way.
+    noMarketOffer: offersSeen > 0 && !inMarket,
+    markets,
+    examined: lead.length,
+  };
 }
 
 function newestStamp(parts: readonly CategoryTermSnapshot[]): {
@@ -154,12 +221,27 @@ export function mergeCategoryStage(
     }
   }
   const answeredTerms = parts.filter((p) => p.snap !== null).length;
+  // REEA-1296 AC2 — the merged shelf must lead with the surface's own market.
+  // The per-term chain already ranks each term's primary shelf in-market first
+  // (REEA-1177), but concatenating term 1's rows ahead of term 2's kept the
+  // first-answering term's market order: measured live on `a62b750e910e`, a
+  // foreign-only first seed buried the later Kuwait offers under the fold. One
+  // ranking pass over the MERGED set (the same ranker, the category's own
+  // intent as the query) makes the shelf's order a property of the whole run,
+  // not of which lane happened to answer first.
+  let ranked = cards;
+  try {
+    ranked = rankPrimaryByEffective(cards, country, def.queries[0]);
+  } catch {
+    // A malformed offer set must not blank the shelf; keep the merge order.
+    ranked = cards;
+  }
   const settled =
     parts.length >= expectedTerms &&
     answeredTerms === expectedTerms &&
     parts.every((p) => p.snap !== null && p.snap.settled !== false);
   return {
-    cards,
+    cards: ranked,
     notes: mergeCategoryNotes(parts),
     ...newestStamp(parts),
     settled,
@@ -167,4 +249,40 @@ export function mergeCategoryStage(
     answeredTerms,
     totalTerms: expectedTerms,
   };
+}
+
+/**
+ * REEA-1296 AC2 — the cards the streamed shelf ACTUALLY paints, folded over
+ * the same per-flush chain the client renderer runs (in-market-first, one
+ * bounded early single, final flush spends the rest). The page-level
+ * market-lead statement reads this set, not the final snapshot: an earlier
+ * flush may have painted a card the settled snapshot no longer carries, and a
+ * statement that disagreed with the shelf would be exactly the dishonesty
+ * AC4 forbids. Pure arithmetic over the stages the page already started — no
+ * extra fetch, no clock read.
+ */
+export async function paintedCategoryCards(
+  stages: readonly Promise<CategoryStage>[],
+  country: CountryCode | null,
+): Promise<NormalizedProduct[]> {
+  const painted: NormalizedProduct[] = [];
+  let paintedIds: ReadonlySet<string> = new Set<string>();
+  for (let index = 0; index < stages.length; index += 1) {
+    let snap: CategoryStage;
+    try {
+      snap = await stages[index];
+    } catch {
+      // A rejected flush contributes nothing — the honest state of a stage
+      // that never landed (the page's own builders already fall back).
+      continue;
+    }
+    const fresh = freshCardsForFlush(snap.cards, paintedIds, false, CATEGORY_SHELF_CARDS, {
+      inMarketFirst: country,
+      finalFlush: index === stages.length - 1,
+      earlySingles: paintedIds.size === 0 ? 1 : 0,
+    });
+    painted.push(...fresh);
+    paintedIds = paintedIdsAfter(paintedIds, fresh);
+  }
+  return painted;
 }

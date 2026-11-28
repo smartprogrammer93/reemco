@@ -15,7 +15,7 @@
  * store.
  */
 import type { CountryCode } from "@/lib/country";
-import { isCrossMarketOffer, marketViewScope, scopeProductsByMarket } from "@/lib/market";
+import { isCrossMarketOffer, marketViewScope, offerMarket, scopeProductsByMarket } from "@/lib/market";
 import { effectiveKwdOfOffer } from "@/lib/price-composition";
 import { comparisonMerchantCount } from "@/lib/offer-integrity";
 import { filterProductsByStock } from "@/lib/stock";
@@ -385,6 +385,23 @@ export interface FlushPaintOptions {
    * merged card once the live answer lands.
    */
   earlySingles?: number;
+  /**
+   * REEA-1296 — a category shelf leads with the market it speaks for. When a
+   * market scope is set, cards carrying ≥1 in-market offer are ordered first
+   * (in-market comparisons, then in-market singles, then the foreign rows),
+   * and while the run is still streaming only in-market cards may claim a
+   * slot — except for the bounded `earlySingles` first-paint window. The
+   * final flush paints the whole shelf in that same order, so a foreign-only
+   * category still fills its six slots and the page states the fallback above
+   * them (lib/category-shelf.ts owns that statement).
+   *
+   * Divergence from `comparisonFirst`, stated: a comparison card is a
+   * cross-retailer merge in ANY market (a Jarir KSA + Amazon.eg pair counts),
+   * so comparison-first alone can still put two foreign rows above the one
+   * Kuwait offer the shopper came for. Measured live on `a62b750e910e`, five
+   * of six `/c/laptops` cards were foreign while the run held Kuwait offers.
+   */
+  inMarketFirst?: CountryCode | null;
 }
 
 export function freshCardsForFlush(
@@ -424,27 +441,60 @@ export function freshCardsForFlush(
   const earlySingles = Math.max(0, opts.earlySingles ?? 0);
   const comparisonOnly = comparisonFirst && !finalFlush && !leadFlush && earlySingles === 0;
   const singleTail = opts.singleTail ?? Number.POSITIVE_INFINITY;
+  // REEA-1296 — a market scope enables the category shelf's in-market lead.
+  // `null` (the ALL view) has no market to lead with, so the option is inert.
+  const inMarketScope = opts.inMarketFirst ?? null;
+  const inMarketFirst = inMarketScope !== null;
   // REEA-1238 — a card carrying two distinct retailers across the fetched set
   // (including a cross-market pair such as Danube Home + BinSina) is a
   // comparison card for paint purposes; the card's data-comparison-kw still
   // reports the Kuwait-only basis the depth gate reads.
   const isComparison = (p: NormalizedProduct): boolean =>
     comparisonMerchantCount(p.offers, null) >= 2;
-  const comparisonCards = comparisonFirst ? visible.filter(isComparison) : [];
-  const ordered = comparisonFirst
-    ? [...comparisonCards, ...visible.filter((p) => !isComparison(p))]
-    : visible;
+  // REEA-1296 — in-market membership is the SAME strict basis the card's
+  // `data-in-market-retailers-kw` prints and the page-level market-lead
+  // statement reads: the offer's own storefront market equals the surface's
+  // market (KWD for Kuwait). `isCrossMarketOffer` alone treats an unmapped
+  // currency (AED from the Gulf pharmacy lanes) as local, which would let an
+  // AED row lead a "No Kuwait offer" page — measured live while building this.
+  const isInMarket = (p: NormalizedProduct): boolean =>
+    inMarketFirst &&
+    (p.offers ?? []).some((o) => offerMarket(o.currency) === inMarketScope);
+  let ordered: readonly NormalizedProduct[];
+  if (inMarketFirst) {
+    const local = visible.filter(isInMarket);
+    const foreign = visible.filter((p) => !isInMarket(p));
+    // In-market comparisons lead, then in-market singles; the foreign rows
+    // keep their own comparison-then-single order behind them.
+    ordered = [
+      ...local.filter(isComparison),
+      ...local.filter((p) => !isComparison(p)),
+      ...foreign.filter(isComparison),
+      ...foreign.filter((p) => !isComparison(p)),
+    ];
+  } else if (comparisonFirst) {
+    ordered = [...visible.filter(isComparison), ...visible.filter((p) => !isComparison(p))];
+  } else {
+    ordered = visible;
+  }
   // The bounded single tail only exists to stop a comparison-rich page being
   // drowned by filler. A page with no comparison at all keeps its ordinary
   // wider shelf (six category cards, or the exact-model page) — capping it to
   // one/two singles would turn a thin comparison shelf into a near-empty one.
-  const hasComparison = comparisonCards.length > 0;
+  const hasComparison = ordered.some(isComparison);
   let singlesPainted = 0;
   for (const p of ordered) {
     if (paintedIds.has(p.productId)) continue;
     const comparison = isComparison(p);
     if (comparisonOnly && !comparison) continue;
-    if (comparisonFirst && !comparisonOnly && !comparison) {
+    // REEA-1296 — while the run streams, a category shelf reserves its slots
+    // for in-market rows. A flush whose cards are all foreign paints only the
+    // bounded early-single window (one first card) so the shelf still starts
+    // painting; the final flush spends whatever is left on the full shelf.
+    if (inMarketFirst && !finalFlush && !leadFlush && !isInMarket(p)) {
+      if (singlesPainted >= earlySingles) continue;
+      singlesPainted += 1;
+    } else if (comparisonFirst && !comparisonOnly && !comparison) {
       if (!finalFlush && !leadFlush) {
         // REEA-1275 — the bounded early-singles window of a wider exact-model
         // shelf: enough for the first card to paint, while the rest of the
