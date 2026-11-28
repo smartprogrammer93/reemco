@@ -53,15 +53,35 @@ describe("REEA-1084 X-Powered-By suppression", () => {
 // REEA-1290 — `experimental.inlineCss` (REEA-1275) made Next ship the same
 // ~104 KB route stylesheet three times per results document: the hoisted
 // `<style>` plus two RSC text chunks (the dynamic route streams a shell and a
-// page render, and React re-emits the style resource per render root). Measured
-// on the served head a62b750: 541,269 B document of which 104,361 B × 3 was
-// that one stylesheet. Turning the flag off delivers one cacheable
-// `<link rel="stylesheet">` and zero RSC copies (209,852 B document on the
-// identical tree). Pin the flag so a future config rewrite cannot silently
-// re-introduce the triplication — the defect is invisible to a build or a
-// screenshot, only to the served document.
+// page render, and React re-emits the `precedence` style resource in each
+// render root). Measured on the served head a62b750: 541,269 B document, of
+// which 104,361 B × 3 was that one stylesheet. Delivering it as an external
+// <link> deduped it to one copy but this box pays a ~1 s TTFB floor per
+// request, so first-card p75 moved from 1819 ms to 2302 ms (544e97f) — the
+// request costs more than the copies save.
+//
+// The fix keeps `inlineCss` for the next/font CSS but renders the app
+// stylesheet once as a plain <style> (no `precedence`, so not a resource) via
+// src/lib/served-stylesheet.ts. That is one document copy instead of three and
+// no render-blocking request. The build graph keeps the compiled chunk through
+// src/app/not-found.tsx, because the layout no longer imports it (a layout
+// import would put the resource back). Pin all three halves: dropping any one
+// silently restores the triplication or ships an unstyled document, and
+// neither is visible to a build or a screenshot.
 describe("REEA-1290 one stylesheet copy per document", () => {
-  it("delivers the route CSS as one external link, not an inline resource", () => {
-    expect(nextConfig.experimental?.inlineCss).toBe(false);
+  const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+  const read = (rel: string) => readFileSync(path.join(repoRoot, rel), "utf8");
+
+  it("keeps inlineCss for the font CSS and renders the app sheet once", () => {
+    expect(nextConfig.experimental?.inlineCss).toBe(true);
+    const layout = read("src/app/layout.tsx");
+    // A layout import re-creates the `precedence` resource Next duplicates per
+    // render root; the plain style element is the single document copy.
+    expect(layout).not.toContain('import "./globals.css"');
+    expect(layout).toContain("servedStylesheetCss()");
+  });
+
+  it("keeps the compiled stylesheet in the build graph via the 404 page", () => {
+    expect(read("src/app/not-found.tsx")).toContain('import "./globals.css"');
   });
 });

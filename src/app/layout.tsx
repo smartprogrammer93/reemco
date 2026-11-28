@@ -10,7 +10,7 @@ import ThemeToggle from "@/components/ThemeToggle";
 import { getStrings, localeDir } from "@/lib/i18n";
 import { resolveRequestLocale } from "@/lib/i18n-server";
 import { resolveRequestTheme } from "@/lib/theme-server";
-import "./globals.css";
+import { servedStylesheetCss } from "@/lib/served-stylesheet";
 
 /* Theme v1 §6: Inter 400/500/600/700, display swap; fallback stack in --rc-font-body. */
 const inter = Inter({
@@ -76,6 +76,21 @@ export default async function RootLayout({ children }: LayoutProps<"/">) {
       className={`${inter.variable} ${spaceGrotesk.variable} ${notoArabic.variable} h-full antialiased`}
     >
       <body className="flex min-h-full flex-col">
+        {/* REEA-1290 — the compiled global stylesheet, once per document.
+            `experimental.inlineCss` (REEA-1275) made Next emit it as a React
+            `precedence` style resource, which a streamed dynamic route
+            re-serialises in both its shell and page render roots: the served
+            results document carried the same ~104 KB three times. A plain
+            <style> (no `precedence`, so not a resource) is the document copy;
+            React only serialises it once more as part of this layout's tree,
+            so the triplication is gone and the CSS still ships with the first
+            byte (no render-blocking request — this box pays a ~1 s TTFB floor
+            per request; measured: an external <link> moved first-card p75 from
+            1819 ms to 2302 ms). The bytes are the build output, not a second
+            hand-written sheet: src/lib/served-stylesheet.ts reads the emitted
+            chunk, kept in the build graph by src/app/not-found.tsx. Rendered
+            CSS is unchanged. */}
+        <style dangerouslySetInnerHTML={{ __html: servedStylesheetCss() }} />
         {/* REEA-42 interim F2 control for the STATIC-EXPORT host only (Surge):
             Surge cannot emit response headers, so the header CSP from
             src/proxy.ts never runs there. This <meta http-equiv> policy is the
