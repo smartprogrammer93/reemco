@@ -1,6 +1,7 @@
 import type { MetadataRoute } from "next";
 import { readEvents } from "@/lib/event-store";
 import { PRODUCTS } from "@/lib/feed";
+import { CATEGORY_SURFACES, categoryHref } from "@/lib/categories";
 import { siteOrigin } from "@/lib/site-origin";
 import {
   SITEMAP_QUERY_SEEDS,
@@ -170,6 +171,19 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     { url: `${origin}/contact`, lastModified: now, changeFrequency: "monthly", priority: 0.5 },
   ];
 
+  // REEA-1296 AC3 — the eight `/c/<slug>` browse surfaces are the acquisition
+  // front door and every one is a live, self-canonical page (REEA-1268 D-2),
+  // yet none was submitted for indexing. They are listed here from the ONE
+  // category registry, so a slug can never be advertised without a route and
+  // a new surface cannot be forgotten. REEA-1269's product inventory is
+  // untouched; this only adds the category URLs.
+  const categoryPages: MetadataRoute.Sitemap = CATEGORY_SURFACES.map((surface) => ({
+    url: `${origin}${categoryHref(surface.slug)}`,
+    lastModified: now,
+    changeFrequency: "daily",
+    priority: 0.9,
+  }));
+
   // Top queries by volume: the same server-side tally the homepage chips use.
   // Any feed failure degrades to the curated seeds (getTrendingChips already
   // catches, but keep the sitemap render fail-open too).
@@ -233,5 +247,5 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     addProduct(canonicalProductIdForSlug(product.productId), now);
   }
 
-  return [...corePages, ...queryPages, ...productEntries];
+  return [...corePages, ...categoryPages, ...queryPages, ...productEntries];
 }
