@@ -83,11 +83,15 @@ const PRINTED_MATTER_RE =
  *
  * REEA-1296 AC1 — the "freezer" seed also surfaces Jarir's cookbook shelf
  * ("Oxford Bookworms 2: Death in The Freezer", "Foolproof Freezer - 60
- * Fuss-Free Dishes"). Printed matter is not an appliance, so the same guard
- * drops it: the freezer noun alone would keep a book whose subject is freezing.
+ * Fuss-Free Dishes") and the freezer-aisle accessories that are cheapest on
+ * the page ("Glad Freezer Zipper Bags", "Papco Storage And Freezer Bag",
+ * "Freezer Ice Pack" — measured on the served head eeb5dea, where they held
+ * the top three slots). Printed matter and freezer bags/packs are not
+ * appliances, so the same guard drops them. "Ice" alone stays out on purpose:
+ * a refrigerator's ice maker/dispenser is a feature of the appliance.
  */
 const FRIDGE_ACCESSORY_RE =
-  /\b(magnet|mat|liner|filter|cleaner|wipe|wipes|deodorizer|toy|organi[sz]er|cover|holder|stand|shelf|bin|tray|drawer|scoop|egg|cook|cooks|cooking|cookbook|dishes|recipes?|bookworms?|books?|edition|guide|handbook|atlas)\b/i;
+  /\b(magnet|mat|liner|filter|cleaner|wipe|wipes|deodorizer|toy|organi[sz]er|cover|holder|stand|shelf|bin|tray|drawer|scoop|egg|bags?|zipper|pouch|ice ?packs?|cook|cooks|cooking|cookbook|dishes|recipes?|bookworms?|books?|edition|guide|handbook|atlas)\b/i;
 
 /**
  * The eight approved surfaces (REEA-1268 D-1). Order is the browse order the

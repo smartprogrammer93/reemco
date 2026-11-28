@@ -116,6 +116,12 @@ describe("REEA-1296 AC1 — in-category seed selection", () => {
     expect(isCategoryMember("Oxford Bookworms 2: Death in The Freezer - Mp3 Pack", def)).toBe(false);
     expect(isCategoryMember("Foolproof Freezer - 60 Fuss-Free Dishes", def)).toBe(false);
     expect(isCategoryMember("The Pioneer Woman Cooks: Dinnertime - Freezer Classics", def)).toBe(false);
+    // The freezer aisle's cheapest rows are bags/packs, not appliances.
+    expect(isCategoryMember("Glad Freezer Zipper Bags, Size 27.4cm x 26.5cm 25 pcs", def)).toBe(false);
+    expect(isCategoryMember("Papco Storage And Freezer Medium Bag", def)).toBe(false);
+    expect(isCategoryMember("Freezer Ice Pack - Blue", def)).toBe(false);
+    // A fridge's ice maker/dispenser is a FEATURE, not an accessory.
+    expect(isCategoryMember("Samsung Refrigerator with Ice Maker 600L", def)).toBe(true);
   });
 
   it("drops accessory-class titles on every surface (fix the class)", () => {
