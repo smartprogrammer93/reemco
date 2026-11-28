@@ -269,6 +269,43 @@ export type CoveragePart =
   | { kind: "names"; names: string[]; ar: boolean };
 
 /**
+ * REEA-1312 — one lane below the weekly-success floor, as derived by
+ * lib/collect/lane-quarantine.ts from the measured rolling-week evidence. The
+ * type lives here (not in the server-side derivation module) so the browser
+ * bundle can read the shape without pulling the lane-health store graph in.
+ */
+export interface LaneQuarantineEntry {
+  merchant: string;
+  /** Attempts measured in the rolling window. */
+  attempts: number;
+  /** Failures measured in the rolling window. */
+  failures: number;
+  /** successes ÷ attempts over the window (0..1). */
+  successRate: number;
+  /** Named owner responsible for the re-check. */
+  owner: string;
+  /** UTC day ("YYYY-MM-DD") the owner re-checks the lane. */
+  recheckAt: string;
+}
+
+/**
+ * REEA-1312 — the request-time quarantine: lanes below the 50% weekly-success
+ * floor in the measured window, plus the window/re-check facts the coverage
+ * sentence states. Derived per request from live adapter results and the
+ * measured window — never a hand-written list, never a bundled catalog.
+ */
+export interface LaneQuarantine {
+  /** Lanes below the floor in the measured window, worst first. */
+  lanes: LaneQuarantineEntry[];
+  /** First UTC day of the measured window ("YYYY-MM-DD"). */
+  windowStart: string;
+  /** Last UTC day of the measured window ("YYYY-MM-DD"). */
+  windowEnd: string;
+  /** Re-check date for every entry in this window ("YYYY-MM-DD"). */
+  recheckAt: string;
+}
+
+/**
  * REEA-1143 — aggregate coverage statement: how much work the live run did,
  * in counts only. No retailer names (AC4 Data Minimization): the named
  * sentences below still carry the lane detail, this line carries the scale —
@@ -313,6 +350,15 @@ function coverageAggregateText(
    * `similar` bucket instead ("had items, none matched").
    */
   renderedProvided = false,
+  /**
+   * REEA-1312 — the lanes this page may NOT count as part of the comparison
+   * population: a lane below the 50% weekly-success floor that also failed
+   * THIS run. They leave `checked` and `failed` and are counted in the honest
+   * `unavailable` bucket instead ("N temporarily unavailable"). A lane that
+   * answered this run is never in this set, so live evidence always wins over
+   * a weekly statistic.
+   */
+  quarantined: ReadonlySet<string> = new Set(),
 ): string {
   if (notes.length === 0) return "";
   const blockedSet = new Set(blocked);
@@ -320,7 +366,12 @@ function coverageAggregateText(
   let empty = 0;
   let failed = 0;
   let similar = 0;
+  let unavailable = 0;
   for (const n of notes) {
+    if (quarantined.has(n.merchant)) {
+      unavailable += 1;
+      continue;
+    }
     if (blockedSet.has(n.merchant)) {
       failed += 1;
       continue;
@@ -349,7 +400,11 @@ function coverageAggregateText(
   // is `seen` too; otherwise "9 carry this" could sit above one card while the
   // sentence named four merchants.
   if (renderedProvided && !zeroShelf) answered = seen.size;
-  const checked = notes.length;
+  // REEA-1312 — a quarantined lane is not a comparison lane this page can
+  // render, so it leaves the "N stores checked" denominator. The honest bucket
+  // below still states how many were temporarily unavailable, so the smaller
+  // head is explained rather than silently shrunk.
+  const checked = Math.max(0, notes.length - unavailable);
   // "carries this exact model" only when the query names one (a model-number
   // identity token) and is NOT a category query. `ps5` carries a digit but is
   // a platform class ("2 carry this"), while `fold 7` is a model ("1 carries
@@ -400,6 +455,18 @@ function coverageAggregateText(
       );
     }
     if (failed > 0) parts.push(`لم يستجب ${failed}`);
+    if (unavailable > 0) {
+      // REEA-1312 — Arabic count agreement on the honest bucket.
+      parts.push(
+        unavailable === 1
+          ? "متجر واحد غير متاح مؤقتًا"
+          : unavailable === 2
+            ? "متجران غير متاحين مؤقتًا"
+            : unavailable <= 10
+              ? `${unavailable} متاجر غير متاحة مؤقتًا`
+              : `${unavailable} متجرًا غير متاح مؤقتًا`,
+      );
+    }
     if (empty > 0 && (answered > 0 || failed > 0)) parts.push(`${empty} بلا مطابقة`);
     return `${parts.join(" · ")}.`;
   }
@@ -421,6 +488,7 @@ function coverageAggregateText(
     );
   }
   if (failed > 0) parts.push(`${failed} failed`);
+  if (unavailable > 0) parts.push(`${unavailable} temporarily unavailable`);
   if (empty > 0 && (answered > 0 || failed > 0)) parts.push(`${empty} empty`);
   return `${parts.join(" · ")}.`;
 }
@@ -454,6 +522,14 @@ export function coverageParts(
    * coverageAggregateText). Absent = the pre-change lane-based count.
    */
   exactModelCards?: number,
+  /**
+   * REEA-1312 — the request-time lane quarantine (see LaneQuarantine). A lane
+   * below the weekly-success floor that also failed THIS run is named in the
+   * honest "Temporarily unavailable" bucket, excluded from the "N carry this"
+   * denominator and from the "failed" count, and given its re-check date.
+   * Absent = the pre-change sentence, byte for byte.
+   */
+  quarantine?: LaneQuarantine,
 ): CoveragePart[] {
   const ordered = [...notes].sort(
     (a, b) => coverageRank(a.merchant) - coverageRank(b.merchant),
@@ -479,6 +555,20 @@ export function coverageParts(
   if (rendered) {
     for (const p of rendered) for (const o of p.offers) seen.add(o.merchant);
   }
+  // REEA-1312 — the quarantine gate. A lane is excluded from THIS page's
+  // comparison population only when BOTH facts hold: its measured rolling
+  // week is below the 50% floor, and its own live note for this run is a
+  // failure with no painted row. A lane that answered this run (including a
+  // labeled last-seen fill that still painted) keeps its normal place, so
+  // live evidence always wins over a weekly statistic.
+  const quarantineNames = new Set((quarantine?.lanes ?? []).map((l) => l.merchant));
+  const quarantined = new Set<string>();
+  for (const n of ordered) {
+    if (!quarantineNames.has(n.merchant)) continue;
+    if (!n.error) continue;
+    if (!zeroShelf && seen.has(n.merchant)) continue;
+    quarantined.add(n.merchant);
+  }
   const blocked: string[] = [];
   // REEA-1207 AC 7B-4 — a note whose cause is a BLOCKED settle (no usable
   // payload from any hop, `blocked:` prefix from the shared settle point) is
@@ -488,6 +578,9 @@ export function coverageParts(
   // `answeredEmpty` ("No match at …") — the distinction the AC requires.
   for (const n of ordered) {
     if (seen.has(n.merchant)) continue;
+    // REEA-1312 — a quarantined lane gets ONE statement (the temporarily
+    // unavailable bucket), never a second "Unreachable" one.
+    if (quarantined.has(n.merchant)) continue;
     const zoneBlocked = unreachableSet.has(n.merchant);
     const blockedCause = typeof n.error === "string" && n.error.startsWith("blocked:");
     // REEA-1221 — a lane that simply did not settle inside the served
@@ -525,12 +618,39 @@ export function coverageParts(
     zeroShelf,
     exactModelCards,
     rendered !== undefined,
+    quarantined,
   );
   if (aggregate !== "") parts.push({ kind: "text", value: aggregate });
   const sentence = (next: CoveragePart[]) => {
     if (parts.length > 0) parts.push({ kind: "text", value: " " });
     parts.push(...next);
   };
+  // REEA-1312 AC1/AC5 — the honest bucket NAMES the quarantined lanes and
+  // states the re-check date, so a board reader on the served head can see
+  // which lanes left the comparison population and when they are reviewed.
+  // This is one statement per lane: a quarantined lane is removed from the
+  // "Unreachable" and "No response" halves below, never named twice.
+  if (quarantined.size > 0) {
+    const names = [...quarantined].sort(
+      (a, b) => coverageRank(a) - coverageRank(b),
+    );
+    const recheck = quarantine?.recheckAt;
+    sentence([
+      {
+        kind: "text",
+        value: ar ? "غير متاح مؤقتًا: " : "Temporarily unavailable: ",
+      },
+      { kind: "names", names, ar },
+      {
+        kind: "text",
+        value: recheck
+          ? ar
+            ? ` (إعادة الفحص ${recheck}).`
+            : ` (re-check ${recheck}).`
+          : ".",
+      },
+    ]);
+  }
   // AC9 — shopper copy only: no status code, no adapter internals.
   if (blocked.length > 0) {
     sentence([
@@ -552,6 +672,7 @@ export function coverageParts(
       // related-band rows: those are suggestions, not shelf prices, so their
       // merchants are not named under "Prices from".
       for (const n of ordered) {
+        if (quarantined.has(n.merchant)) continue;
         if (n.error) failed.push(n.merchant);
         else if (n.hits === 0) answeredEmpty.push(n.merchant);
       }
@@ -567,12 +688,14 @@ export function coverageParts(
       );
       // A merchant whose offers rendered DID answer — never also a gap.
       for (const n of ordered) {
+        if (quarantined.has(n.merchant)) continue;
         if (n.error && !seen.has(n.merchant)) failed.push(n.merchant);
       }
     }
   } else {
     // Notes-only fallback (server diagnostics): kept-hits count is the row count.
     for (const n of ordered) {
+      if (quarantined.has(n.merchant)) continue;
       if (n.error) failed.push(n.merchant);
       else if (n.hits > 0) answered.push(n.merchant); // success-but-empty: unnamed
     }
@@ -649,8 +772,9 @@ export function coverageLine(
   query?: string,
   shelfEmpty?: boolean,
   exactModelCards?: number,
+  quarantine?: LaneQuarantine,
 ): string {
-  return coverageParts(notes, locale, rendered, unreachable, query, shelfEmpty, exactModelCards)
+  return coverageParts(notes, locale, rendered, unreachable, query, shelfEmpty, exactModelCards, quarantine)
     .map((p) => (p.kind === "text" ? p.value : summarizeNames(p.names, p.ar)))
     .join("");
 }

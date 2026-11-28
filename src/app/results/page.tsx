@@ -29,6 +29,9 @@ import { hiddenShelfMatches } from "@/lib/hidden-matches";
 // REEA-1078 S2 — the serve path applies the persisted dead-lane retirement set
 // on top of the static retirement (see lib/collect/lane-health.ts).
 import { readLaneRetirement, recordLaneAttempts } from "@/lib/collect/lane-health";
+// REEA-1312 — lane health SLO + quarantine: derived from the same per-lane
+// daily evidence the retirement read already loads (no new store read/write).
+import { computeLaneQuarantine } from "@/lib/collect/lane-quarantine";
 // REEA-1078 AC9 — lane reachability from the same zone status /api/echo reports.
 import { readUnreachableLanes } from "@/lib/collect/zone-status";
 import { MARKET_COOKIE, resolveResultsMarket } from "@/lib/country";
@@ -269,10 +272,26 @@ export default async function ResultsPage({
   // shell and the fan-out by its whole latency, which is exactly the
   // first-card budget this ticket spends. Fail-open as before.
   const [retirement, unreachableLanes] = await Promise.all([
-    boundedRead(readLaneRetirement(), { retired: [], readmitted: [] }, LANE_READ_BUDGET_MS),
+    boundedRead(
+      readLaneRetirement(),
+      { retired: [], readmitted: [], evidence: {} },
+      LANE_READ_BUDGET_MS,
+    ),
     boundedRead(readUnreachableLanes(), [] as string[], LANE_READ_BUDGET_MS),
   ]);
   const { retired: retiredLanes, readmitted: readmittedLanes } = retirement;
+  // REEA-1312 — the lane-health quarantine (PM §6.3: a lane below 50% weekly
+  // success is named, excluded from the comparison population, and given an
+  // owner + re-check date). It is derived from the SAME per-lane daily evidence
+  // the retirement read already loaded (the same attempts/failures fold the
+  // weekly panel publishes), so this costs no extra store round trip and no new
+  // per-query write. The live-adapter overlay is applied at coverage time: a
+  // lane that answers THIS run keeps its normal place. Fail-open: an
+  // unreachable store yields empty evidence, so nothing extra is quarantined.
+  const laneQuarantine = computeLaneQuarantine(
+    { version: 1, lanes: retirement.evidence },
+    fanoutStartMs,
+  );
   // REEA-1261 AC-1/AC-2 — the exact-model card, read CONCURRENTLY with the
   // fan-out (it is one small shared-store GET; issuing it here keeps it off
   // the critical path). It is the same evidence the PDP seeds with
@@ -655,6 +674,7 @@ export default async function ResultsPage({
         renderStartMs={renderStartMs}
         queryId={queryId}
         unreachableLanes={unreachableLanes}
+        quarantine={laneQuarantine}
         shareOrigin={siteOrigin()}
       />
     </div>

@@ -56,7 +56,7 @@ import {
 } from "@/lib/market";
 import { merchantMarketCode } from "@/lib/collect/coverage";
 import SearchForm from "@/components/SearchForm";
-import { coverageParts, type LiveSearchResult } from "@/lib/collect/coverage";
+import { coverageParts, type LaneQuarantine, type LiveSearchResult } from "@/lib/collect/coverage";
 import { markLiveRefresh, withRefreshBypass } from "@/lib/query-cache";
 import { collectedAgeLabel, clientLocale, fill, getStrings, type Locale } from "@/lib/i18n";
 // REEA-1218 (Bet 8) — the static AR↔EN lexicon is browser-safe (no I/O); the
@@ -876,6 +876,11 @@ export default function ResultsClient(props: {
    *  from this egress. The coverage sentence names them as unreachable
    *  instead of letting a silent zero read as "we don't stock it". */
   unreachableLanes?: readonly string[];
+  /** REEA-1312 — the request-time lane quarantine derived server-side from the
+   *  measured rolling-week success: lanes below the 50% floor that also failed
+   *  this run leave the comparison population and are named as temporarily
+   *  unavailable with their owner's re-check date. */
+  quarantine?: LaneQuarantine;
   /** REEA-1255 — server-resolved site origin for the WhatsApp share URL
    *  (lib/site-origin.ts). Passed down, never read from the client env. */
   shareOrigin?: string;
@@ -1358,6 +1363,7 @@ function CoverageLine({
   unreachableLanes,
   shelfEmpty,
   exactModelCards,
+  quarantine,
   className,
 }: {
   notes: LiveSearchResult["notes"];
@@ -1378,6 +1384,10 @@ function CoverageLine({
    *  "N carry this exact model" number can never exceed the cards that answer
    *  the shopper's product. Absent = the pre-change lane-based count. */
   exactModelCards?: number;
+  /** REEA-1312 — the request-time lane quarantine: lanes below the 50% weekly
+   *  success floor that also failed this run leave the comparison population
+   *  and are named as temporarily unavailable with their re-check date. */
+  quarantine?: LaneQuarantine;
   className?: string;
 }) {
   const parts = coverageParts(
@@ -1388,6 +1398,7 @@ function CoverageLine({
     query,
     shelfEmpty,
     exactModelCards,
+    quarantine,
   );
   if (parts.length === 0 && !pendingStatus) return null;
   // REEA-778 — the settled sentence rides the SAME lh-tier box as its
@@ -1739,6 +1750,8 @@ function StageCoverage(props: {
   onRefresh?: () => void;
   /** REEA-1078 AC9 — merchants the reachability record names as blocked. */
   unreachableLanes?: readonly string[];
+  /** REEA-1312 — the request-time lane quarantine (coverage population gate). */
+  quarantine?: LaneQuarantine;
   className?: string;
 }) {
   const snap = use(props.stages[props.stages.length - 1]);
@@ -1774,6 +1787,7 @@ function StageCoverage(props: {
         unreachableLanes={props.unreachableLanes}
         shelfEmpty={shelfRows.length === 0}
         exactModelCards={exactModelCardCount(shelfRows, props.query)}
+        quarantine={props.quarantine}
         className={props.className}
       />
     </>
@@ -1795,6 +1809,8 @@ function StagedResults(props: {
   queryId?: string;
   /** REEA-1078 AC9 — merchants the reachability record names as blocked. */
   unreachableLanes?: readonly string[];
+  /** REEA-1312 — the request-time lane quarantine (coverage population gate). */
+  quarantine?: LaneQuarantine;
   /** REEA-1255 — server-resolved origin for the share URL. */
   shareOrigin?: string;
   /** REEA-1114 AC4 — in-place reveal handlers from the results shell. */
@@ -1986,7 +2002,7 @@ function StagedResults(props: {
           {query.length > 0 ? (
             <>
               {/* Partial-response banner above the designed panel. */}
-              <CoverageLine notes={finalSnap.notes} products={products} query={query} locale={locale} unreachableLanes={props.unreachableLanes} exactModelCards={exactModelCardCount(products, query)} />
+              <CoverageLine notes={finalSnap.notes} products={products} query={query} locale={locale} unreachableLanes={props.unreachableLanes} exactModelCards={exactModelCardCount(products, query)} quarantine={props.quarantine} />
               <EmptyState
                 query={query}
                 unavailable={emptyCase?.kind === "c"}
@@ -2069,7 +2085,7 @@ function StagedResults(props: {
                 REEA-1078 AC9 / REEA-1114 AC2(c) — the existing unreachable
                 sentence must still render on a zero-row page: it is the one
                 statement that explains why an empty shelf is not a no-match. */}
-            <CoverageLine notes={finalSnap.notes} products={products} query={query} locale={locale} unreachableLanes={props.unreachableLanes} exactModelCards={exactModelCardCount(products, query)} />
+            <CoverageLine notes={finalSnap.notes} products={products} query={query} locale={locale} unreachableLanes={props.unreachableLanes} exactModelCards={exactModelCardCount(products, query)} quarantine={props.quarantine} />
             {/* REEA-964 — the honest empty state rides the primary position;
                 the related band renders BELOW it, clearly not a result.
                 REEA-1114 — case (b) names the filter that hid the rows and
@@ -2109,7 +2125,7 @@ function StagedResults(props: {
             {hiddenByStock > 0 ? (
               <HiddenMatchesLine count={hiddenByStock} filter="stock" country={country} locale={locale} onReveal={props.onRevealOutOfStock} />
             ) : null}
-            <CoverageLine notes={finalSnap.notes} products={products} query={query} locale={locale} pendingStatus={finalSnap.kuwaitPendingStatus} onRefresh={onRefresh} unreachableLanes={props.unreachableLanes} exactModelCards={exactModelCardCount(products, query)} className="rc-coverage-top" />
+            <CoverageLine notes={finalSnap.notes} products={products} query={query} locale={locale} pendingStatus={finalSnap.kuwaitPendingStatus} onRefresh={onRefresh} unreachableLanes={props.unreachableLanes} exactModelCards={exactModelCardCount(products, query)} quarantine={props.quarantine} className="rc-coverage-top" />
             <ResultsGrid
               products={products}
               query={query}
@@ -2213,6 +2229,7 @@ function StagedResults(props: {
           locale={locale}
           onRefresh={onRefresh}
           unreachableLanes={props.unreachableLanes}
+          quarantine={props.quarantine}
           className="rc-coverage-top"
         />
       </Suspense>
@@ -2268,6 +2285,8 @@ function ResultsInner(props: {
   locale?: Locale;
   queryId?: string;
   unreachableLanes?: readonly string[];
+  /** REEA-1312 — the request-time lane quarantine (coverage population gate). */
+  quarantine?: LaneQuarantine;
   shareOrigin?: string;
   /** REEA-1270 AC R-2 — the near-miss correction the server dispatch applied. */
   correction?: LiveSearchResult["correction"];
@@ -2463,6 +2482,7 @@ function ResultsInner(props: {
         renderStartMs={props.renderStartMs}
         queryId={props.queryId}
         unreachableLanes={props.unreachableLanes}
+        quarantine={props.quarantine}
         shareOrigin={props.shareOrigin}
         onRevealOutOfStock={onRevealOutOfStock}
         onRevealAllCountries={onRevealAllCountries}

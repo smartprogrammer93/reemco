@@ -402,13 +402,26 @@ export async function writeLaneHealth(
  * static `DEFAULT_RETIRED_LANES` are applied separately by the dispatch layer,
  * so even a cold store still keeps Next Store out.
  */
-let memo: { at: number; lanes: string[]; readmitted: string[] } | null = null;
+let memo: {
+  at: number;
+  lanes: string[];
+  readmitted: string[];
+  evidence: Record<string, LaneHealth>;
+} | null = null;
 
 export interface LaneRetirementRead {
   /** Lanes the persisted state says are out of the default fan-out right now. */
   retired: string[];
   /** Lanes a canary returned to the fan-out (static retirement must not veto). */
   readmitted: string[];
+  /**
+   * REEA-1312 — the per-lane daily evidence behind the retirement decision.
+   * The serve path already reads it for this call, so the lane-health
+   * quarantine (lib/collect/lane-quarantine.ts) derives its rolling-week
+   * success from the SAME snapshot without a second store round trip. Empty
+   * when the read failed (fail open: nothing extra is quarantined).
+   */
+  evidence: Record<string, LaneHealth>;
 }
 
 /**
@@ -425,15 +438,19 @@ export async function readLaneRetirement(opts: {
 } = {}): Promise<LaneRetirementRead> {
   const now = opts.now ?? Date.now();
   if (memo && now - memo.at < RETIRED_LANES_MEMO_MS) {
-    return { retired: memo.lanes, readmitted: memo.readmitted };
+    return { retired: memo.lanes, readmitted: memo.readmitted, evidence: memo.evidence };
   }
   const read = await readLaneHealth({ kv: opts.kv });
   // Fail open AND memoize the failure: a store blip must not re-pay the KV
   // timeout on every serve for the next minute (AC-8 latency budget).
   const retired = read.reachable ? retiredLanesOf(read.state) : (memo?.lanes ?? []);
   const readmitted = read.reachable ? readmittedLanesOf(read.state) : (memo?.readmitted ?? []);
-  memo = { at: now, lanes: retired, readmitted };
-  return { retired, readmitted };
+  // REEA-1312 — keep the evidence beside the decision it produced. A failed
+  // read keeps the memoized snapshot (or nothing) so the quarantine fails open
+  // exactly like the retirement decision does.
+  const evidence = read.reachable ? read.state.lanes : (memo?.evidence ?? {});
+  memo = { at: now, lanes: retired, readmitted, evidence };
+  return { retired, readmitted, evidence };
 }
 
 export async function readRetiredLanes(opts: {
