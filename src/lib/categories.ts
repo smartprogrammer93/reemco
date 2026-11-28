@@ -94,6 +94,24 @@ const FRIDGE_ACCESSORY_RE =
   /\b(magnet|mat|liner|filter|cleaner|wipe|wipes|deodorizer|toy|organi[sz]er|cover|holder|stand|shelf|bin|tray|drawer|scoop|egg|bags?|zipper|pouch|ice ?packs?|cook|cooks|cooking|cookbook|dishes|recipes?|bookworms?|books?|edition|guide|handbook|atlas)\b/i;
 
 /**
+ * REEA-1332 — accessory classes that carry the TV noun and therefore pass the
+ * tv surface's own `match` test. Measured live on `/c/tv`: a "Govee TV LED
+ * Backlight" (KD 5.90) held a top-3 slot and a "Xiaomi TV Box S (3rd Gen)"
+ * (a streaming box) sat at rank 4. The generic accessory guard in
+ * relevance.ts names neither class, and each class only makes sense on this
+ * one surface, so it belongs here as the surface `exclude` — the mechanism
+ * REEA-1296 added for exactly this case.
+ *
+ * Word boundaries keep the class from eating real televisions: "Xbox" is not
+ * a "box", and an "Open Box" condition is not a box product, so the box class
+ * is spelled out instead of a bare `\bbox\b`. A title that says "with remote"
+ * is a genuine trade-off — the row is dropped from the SHELF, never from the
+ * live retailer offer set, so /results and the PDP still carry it.
+ */
+const TV_ACCESSORY_RE =
+  /\b(?:backlights?|sound\s?bars?|remotes?|brackets?|mount(?:s|ing)?|antennas?|tv\s?box(?:es)?|streaming\s+box(?:es)?|set[-\s]?top\s+box(?:es)?|media\s+(?:box|player)s?|apple\s+tv|chromecast|fire\s+tv\s+sticks?|tv\s+sticks?|led\s+strips?|light\s?strips?)\b/i;
+
+/**
  * The eight approved surfaces (REEA-1268 D-1). Order is the browse order the
  * homepage module renders; every surface is live at query time.
  *
@@ -197,6 +215,11 @@ export const CATEGORY_SURFACES: readonly CategorySurface[] = [
     label: { en: "TVs", ar: "التلفزيونات" },
     queries: ["television", "tv", "smart tv"],
     match: has(/television|\btv\b|تلفاز|تلفزيون/i),
+    // REEA-1332 — "Govee TV LED Backlight" and "Xiaomi TV Box S" both say "TV"
+    // and both passed `match`; an LED strip / streaming box is not a
+    // television. Soundbars, remotes, brackets, wall mounts, antennas and LED
+    // strips are the same class on this shelf.
+    exclude: TV_ACCESSORY_RE,
     blurb: {
       en: "Televisions and smart TVs compared live across the Kuwait lanes.",
       ar: "تلفزيونات وشاشات ذكية مقارنة مباشرة عبر متاجر الكويت.",
