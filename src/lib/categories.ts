@@ -94,7 +94,7 @@ const FRIDGE_ACCESSORY_RE =
  *   air-fryers          -> air fryer, philips air fryer, ninja air fryer
  *   phones              -> smartphone, iphone, samsung galaxy
  *   washing-machines    -> washing machine, washer
- *   refrigerators       -> refrigerator, fridge
+ *   refrigerators       -> refrigerator, fridge, freezer
  *   tv                  -> television, tv, smart tv
  *   pharmacy            -> vitamin c, antiseptic, sunscreen
  *
@@ -169,8 +169,12 @@ export const CATEGORY_SURFACES: readonly CategorySurface[] = [
   {
     slug: "refrigerators",
     label: { en: "Refrigerators", ar: "الثلاجات" },
-    queries: ["refrigerator", "fridge"],
-    match: has(/refrigerator|fridge|ثلاجة/i),
+    // REEA-1296 AC5 — "freezer" widens the shelf with the freezer & fridge
+    // combos the same lanes stock (measured live 2026-11-28: Danube Home 10
+    // kept, Eureka 6, Xcite 2) instead of leaving a 2-card page when the
+    // refrigerator query answers thin.
+    queries: ["refrigerator", "fridge", "freezer"],
+    match: has(/refrigerator|fridge|freezer|ثلاجة|مجمد/i),
     // REEA-1296 — "Hadab Fridge Magnet" matched the fridge noun; a magnet is
     // not a refrigerator.
     exclude: FRIDGE_ACCESSORY_RE,

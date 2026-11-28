@@ -108,6 +108,10 @@ describe("REEA-1296 AC1 — in-category seed selection", () => {
     expect(isCategoryMember("Hadab Fridge Magnet", def)).toBe(false);
     expect(isCategoryMember("Samsung Refrigerator 500L", def)).toBe(true);
     expect(isCategoryMember("Hoover Side By Side Refrigerator 18.5 CFT", def)).toBe(true);
+    // REEA-1296 AC5 — the "freezer" seed widens the shelf; a chest freezer is
+    // a refrigeration appliance, not an accessory.
+    expect(isCategoryMember("Dexon Convertible Freezer & Fridge 23C.F 510L", def)).toBe(true);
+    expect(isCategoryMember("Wansa Chest Freezer 300L", def)).toBe(true);
   });
 
   it("drops accessory-class titles on every surface (fix the class)", () => {
