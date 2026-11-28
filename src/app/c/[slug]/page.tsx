@@ -161,8 +161,20 @@ export default async function CategoryPage({
   );
 
   // One merged category flush per adapter-arrival stage. The final flush
-  // reads every term's finalized snapshot, so the settled count line speaks
-  // for the whole run rather than for the first term that happened to land.
+  // reads every term's CONVERGED snapshot, so the settled shelf speaks for the
+  // whole run rather than for the lanes that answered inside the document
+  // close clock.
+  //
+  // REEA-1296 AC5 — measured on the served head: the finalized-at-budget
+  // `final` snapshot painted 2 refrigerators while the same run's converged
+  // answer held 5 (and the results page, which folds that answer through its
+  // follow-up feed, painted all 5). The category page has no follow-up feed,
+  // so painting the finalized partial made it thinner than the live run it
+  // had just performed. The converged chain is capped by the same structural
+  // tail the page's after() already awaits, so the shelf is never thinner than
+  // the run, and the early flushes still paint the first card on arrival
+  // (first-card paint is untouched). A rejected converged chain falls back to
+  // the finalized snapshot instead of blanking the term.
   const maxStages = runs.reduce(
     (max, run) => Math.max(max, run.stages?.stages.length ?? 0),
     0,
@@ -173,7 +185,12 @@ export default async function CategoryPage({
     stages.push(
       Promise.all(
         runs.map(async (run) => {
-          const promise = final ? run.stages?.final : run.stages?.stages[index];
+          const handle = run.stages;
+          const promise = handle
+            ? final
+              ? handle.converged.catch(() => handle.final)
+              : handle.stages[index]
+            : undefined;
           if (!promise) return { term: run.term, snap: null };
           try {
             return { term: run.term, snap: await promise };
