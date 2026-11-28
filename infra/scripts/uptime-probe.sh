@@ -160,7 +160,9 @@ lat_json=$(jq -s \
   "$tmp/window.jsonl" 2>/dev/null) || lat_json='{}'
 
 if [ -n "$lat_json" ] && [ "$lat_json" != "{}" ]; then
-  printf '%s\n' "$lat_json" >>"$LATENCY_RECORD" 2>/dev/null || true
+  # The JSONL record must be one object per line (forensics/parsing), while the
+  # published ledger file stays human-readable.
+  printf '%s' "$lat_json" | jq -c . >>"$LATENCY_RECORD" 2>/dev/null || true
   printf '%s' "$lat_json" >"$tmp/latency.json"
   install -m 0644 "$tmp/latency.json" "$LEDGER_DIR/latency.json" 2>/dev/null \
     || cp -f "$tmp/latency.json" "$LEDGER_DIR/latency.json" 2>/dev/null || true
