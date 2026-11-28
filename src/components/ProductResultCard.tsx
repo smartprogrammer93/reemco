@@ -1037,17 +1037,24 @@ export default function ProductResultCard({
                 <bdi>{t.priceUnavailable}</bdi>
               </span>
             ) : (
-              <span
-                className="price-cur rc-price-card tabular"
-                /* REEA-1096 D1 — the price is ink (#1F1A14), not the savings
-                   green: the inline colour override is gone, so the stylesheet's
-                   .rc-price-card{color:var(--rc-ink)} token applies in both
-                   themes. */
-                style={{ font: "var(--rc-text-price-card)" }}
-              >
+              <>
+                {/* REEA-1320 — the AR "from" lead is its own flex item, never
+                    inside the nowrap .price-cur figure. At 375 AR a cross-market
+                    "ابتداءً من EGP 118,000.00" measured 338px inside the card's
+                    319px content box and scrolled the document 3px; splitting the
+                    lead lets .rc-price-line wrap it off the 294px figure. */}
                 {(locale ?? "en") === "ar" ? <span className="price-from">{t.fromWord} </span> : null}
-                <bdi>{heroPrice.primary}</bdi>
-              </span>
+                <span
+                  className="price-cur rc-price-card tabular"
+                  /* REEA-1096 D1 — the price is ink (#1F1A14), not the savings
+                     green: the inline colour override is gone, so the stylesheet's
+                     .rc-price-card{color:var(--rc-ink)} token applies in both
+                     themes. */
+                  style={{ font: "var(--rc-text-price-card)" }}
+                >
+                  <bdi>{heroPrice.primary}</bdi>
+                </span>
+              </>
             )}
             {!heroUnavailable && heroPrice.alt && <span className="price-alt">· <bdi>{heroPrice.alt}</bdi></span>}
             {heroListedLabel && (
