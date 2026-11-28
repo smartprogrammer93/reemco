@@ -106,6 +106,10 @@ deploy (REEA-1272 PASSed on `7c42e831`, then REEA-1280 served `a62b750`).
   transitions, newest first, each with its UTC serving-window start), `stamps`
   (each distinct stamp with its first-seen UTC time) and `methodology`
   (source/retention/stability read on the wire).
+- **Latency line (REEA-1302)**: the same route publishes `latency` — the
+  rolling p75 budget for `/__commit.txt` and `/api/health` that
+  `uptime-probe.sh` writes into the ledger volume. `latency.breach` is
+  recomputed from p75 vs budget on read, never trusted from the file.
 - **Stability read**: if `current.served_since` is at or before X and no
   `deploys` entry falls inside (X, Y], the head did not move during the window.
 - **Cache**: `cache-control: no-store` — a cached provenance read would repeat
@@ -542,6 +546,44 @@ a free external monitor (e.g. UptimeRobot free tier, 5-minute checks, email/SMS
 alert) pointed at `/api/health` and `/__commit.txt` — no secret on the box and
 no new server, so it stays inside the "no second server" constraint. Needs one
 human signup; flagged to the CEO in [REEA-1194](/REEA/issues/REEA-1194).
+
+### Latency tripwire + capacity baseline (REEA-1302)
+
+QA's first-card p75 verdicts were being taken on a host whose `/api/health` TTFB
+swung 1.8–10.5 s, with nothing recording whether the box was degraded at
+measurement time. Two things were wrong, and both are now instrumented:
+
+- **The instruments were conflated.** `/__commit.txt` is the host/control-plane
+  probe: a static file served by the app process, measured p75 **26 ms** over 48 h
+  on this box. `/api/health` is a full funnel walk (home + staged results +
+  product, live retailer adapters, documented cold walk 18–26 s), so its seconds
+  are application work, not host latency. It is budgeted separately and must not
+  be used as a host-latency gate.
+- **Deploy windows were counted as host regression.** The 16:37–17:27Z window on
+  2026-11-28 carried three deploys (`bde61be`, `f16d7aa`, `f1e90d9`); deploy
+  verification, the funnel smoke and cold starts all raise health latency and
+  occasionally time it out. Read `GET /api/deploys` `current.served_since` before
+  and after a measurement — do not measure inside a serving-window change.
+
+`infra/scripts/uptime-probe.sh` now computes a rolling **2 h p75** (12 samples,
+minimum 6) over successful 200 responses only, and writes it to
+`/var/log/reemco/latency.jsonl` and `latency.json` in the ledger volume. Budgets
+(`UPTIME_COMMIT_P75_BUDGET_S` default **0.5 s**, `UPTIME_HEALTH_P75_BUDGET_S`
+default **20 s**) are versioned here and can be tuned by environment injection.
+A breach writes `LATENCY ALERT` to `/var/log/reemco/uptime-alerts.log`, makes the
+unit exit 3 (journal), and — because `.github/workflows/uptime.yml` reads
+`/api/deploys.latency` — opens the same deduped `uptime-alert` GitHub issue as
+downtime. `GET /api/deploys` publishes the line read-only (`latency` block,
+`cache-control: no-store`, no per-query storage) so a QA pass can quote the
+budget state it measured against.
+
+**Provisioned capacity (measured 2026-11-28):** Xeon D-2141I 8c/16t, 32 GB ECC,
+2×512 GB NVMe RAID1. App container limits: 6 CPUs, 6 GiB, pids 2048. Under the
+committed 20-row near-miss probe the app peaked at **3.85 / 6 CPU** and
+**1.3 GiB / 6 GiB**, host load **2.4 / 16**, PSI cpu/io/memory **0.00**, swap
+< 10 MiB. The box is not oversubscribed; the ceiling is app-side funnel work,
+not host capacity. Re-measure with `docker stats`, `/proc/pressure/*` and
+`GET /__commit.txt` timing before naming a host regression.
 
 ### Link-rot guardrail (REEA-1252)
 

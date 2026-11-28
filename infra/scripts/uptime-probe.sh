@@ -50,6 +50,20 @@ TIMEOUT_S=${UPTIME_TIMEOUT_S:-45}
 # 20 MB at ~1 line/10 min is ~3 years; rotate anyway so a bad loop cannot fill
 # the disk. One previous file is kept for post-incident forensics.
 MAX_RECORD_BYTES=${UPTIME_MAX_RECORD_BYTES:-20971520}
+# REEA-1302 — latency tripwire. The availability record above already stores the
+# measured seconds for both routes; this turns that history into a budget that
+# ALERTS on regression instead of being read by hand. /__commit.txt is the
+# host/control-plane probe (a static file served by the app process); /api/health
+# is a full funnel walk (home + staged results + product, live retailer
+# adapters) and is budgeted accordingly, not treated as a host-latency metric.
+LATENCY_RECORD=${UPTIME_LATENCY_RECORD:-/var/log/reemco/latency.jsonl}
+# The deploy ledger volume is mounted read-only in the app, so writing the
+# summary here lets GET /api/deploys publish the same line QA reads on the box.
+LEDGER_DIR=${UPTIME_LEDGER_DIR:-/var/lib/docker/volumes/reemco_ledger/_data}
+LATENCY_WINDOW=${UPTIME_LATENCY_WINDOW:-12}      # 12 x 10 min = 2 h rolling
+LATENCY_MIN_SAMPLES=${UPTIME_LATENCY_MIN_SAMPLES:-6}
+COMMIT_P75_BUDGET_S=${UPTIME_COMMIT_P75_BUDGET_S:-0.5}
+HEALTH_P75_BUDGET_S=${UPTIME_HEALTH_P75_BUDGET_S:-20}
 
 ts=$(date -u +%FT%TZ)
 tmp=$(mktemp -d)
@@ -113,8 +127,59 @@ if [ "$commit_ok" = "true" ] && [ -x "$LEDGER" ]; then
   fi
 fi
 
+# REEA-1302 — rolling p75 latency budget. Only 200 responses count: a refused
+# connection during a blue/green switch or a 503 from the funnel cap is an
+# availability event already alerted above, not a latency reading. The p75 is
+# over a 2 h window so one deploy-verification spike cannot trip the budget, and
+# the same budget that alerts is published (latency.jsonl + latency.json in the
+# ledger volume) so a QA verdict can quote the reading it was measured against.
+tail -n "$LATENCY_WINDOW" "$RECORD" 2>/dev/null >"$tmp/window.jsonl" || true
+lat_json=$(jq -s \
+  --arg ts "$ts" \
+  --argjson window "$LATENCY_WINDOW" \
+  --argjson minn "$LATENCY_MIN_SAMPLES" \
+  --argjson cb "$COMMIT_P75_BUDGET_S" \
+  --argjson hb "$HEALTH_P75_BUDGET_S" '
+  def pct($a;$p): ($a|sort) as $s | ($s|length) as $n
+    | if $n==0 then null else $s[([(($n*$p)|floor),($n-1)]|min)] end;
+  ([.[]|select(type=="object")]) as $rows
+  | ([$rows[]|select(.commit_code==200)|.commit_s]) as $c
+  | ([$rows[]|select(.health_code==200)|.health_s]) as $h
+  | ($c|length) as $cn | ($h|length) as $hn
+  | {version:1,
+     generated_at:$ts,
+     source:"infra/scripts/uptime-probe.sh (10-minute on-box loopback probe)",
+     window:{samples:($rows|length), max_samples:$window, min_samples:$minn},
+     static:{samples:$cn, p50_s:pct($c;0.5), p75_s:pct($c;0.75), budget_s:$cb,
+             verdict:(if $cn<$minn then "insufficient"
+                      elif (pct($c;0.75)//0) > $cb then "breach" else "ok" end)},
+     health:{samples:$hn, p50_s:pct($h;0.5), p75_s:pct($h;0.75), budget_s:$hb,
+             verdict:(if $hn<$minn then "insufficient"
+                      elif (pct($h;0.75)//0) > $hb then "breach" else "ok" end)}}
+  | .breach = ((.static.verdict=="breach") or (.health.verdict=="breach"))' \
+  "$tmp/window.jsonl" 2>/dev/null) || lat_json='{}'
+
+if [ -n "$lat_json" ] && [ "$lat_json" != "{}" ]; then
+  printf '%s\n' "$lat_json" >>"$LATENCY_RECORD" 2>/dev/null || true
+  printf '%s' "$lat_json" >"$tmp/latency.json"
+  install -m 0644 "$tmp/latency.json" "$LEDGER_DIR/latency.json" 2>/dev/null \
+    || cp -f "$tmp/latency.json" "$LEDGER_DIR/latency.json" 2>/dev/null || true
+fi
+lat_breach=$(printf '%s' "$lat_json" | jq -r '.breach // false' 2>/dev/null || echo false)
+lat_static_p75=$(printf '%s' "$lat_json" | jq -r '.static.p75_s // "n/a"' 2>/dev/null || echo n/a)
+lat_health_p75=$(printf '%s' "$lat_json" | jq -r '.health.p75_s // "n/a"' 2>/dev/null || echo n/a)
+
+if [ "$lat_breach" = "true" ]; then
+  printf '%s LATENCY ALERT static_p75=%ss budget=%ss health_p75=%ss budget=%ss window=%s\n' \
+    "$ts" "$lat_static_p75" "$COMMIT_P75_BUDGET_S" "$lat_health_p75" "$HEALTH_P75_BUDGET_S" "$LATENCY_WINDOW" \
+    | tee -a "$ALERTS" >&2
+fi
+
 if [ "$ok" = "true" ]; then
-  printf '%s OK health=%s/%ss build=%s commit=%s/%ss\n' "$ts" "$hcode" "$htime" "$build" "$ccode" "$ctime"
+  printf '%s OK health=%s/%ss build=%s commit=%s/%ss latency_static_p75=%ss/%ss latency_health_p75=%ss/%ss\n' \
+    "$ts" "$hcode" "$htime" "$build" "$ccode" "$ctime" \
+    "$lat_static_p75" "$COMMIT_P75_BUDGET_S" "$lat_health_p75" "$HEALTH_P75_BUDGET_S"
+  [ "$lat_breach" = "true" ] && exit 3
   exit 0
 fi
 

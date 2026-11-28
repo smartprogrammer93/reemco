@@ -112,6 +112,34 @@ jobs:
             FAIL="$FAIL /__commit.txt($CODE,sha=${SHA:-none})"
           fi
 
+          # --- REEA-1302 latency tripwire -------------------------------------
+          # The 10-minute on-box probe publishes its rolling p75 budget in
+          # /api/deploys.latency (written by uptime-probe.sh into the ledger
+          # volume). A breach there means the box/app got slower than the
+          # recorded budget, which is exactly the condition that silently
+          # poisoned QA's p75 verdicts. Read it here so the breach has the same
+          # human alert path as downtime (deduped `uptime-alert` issue).
+          read -r CODE SECS <<<"$(probe "/api/deploys")"
+          LSTATUS=$(jq -r '.latency.status // "missing"' /tmp/body 2>/dev/null || echo missing)
+          LBREACH=$(jq -r '.latency.breach // false' /tmp/body 2>/dev/null || echo false)
+          LST=$(jq -r '.latency.static.p75_s // "n/a"' /tmp/body 2>/dev/null || echo n/a)
+          LSTB=$(jq -r '.latency.static.budget_s // "n/a"' /tmp/body 2>/dev/null || echo n/a)
+          LHL=$(jq -r '.latency.health.p75_s // "n/a"' /tmp/body 2>/dev/null || echo n/a)
+          LHB=$(jq -r '.latency.health.budget_s // "n/a"' /tmp/body 2>/dev/null || echo n/a)
+          if [ "$CODE" = "200" ] && [ "$LSTATUS" = "ok" ] && [ "$LBREACH" = "true" ]; then
+            record "/api/deploys" "$CODE" "$SECS" \
+              "latency breach static_p75=${LST}s/${LSTB}s health_p75=${LHL}s/${LHB}s"
+            FAIL="$FAIL /api/deploys(latency static_p75=${LST}s>${LSTB}s health_p75=${LHL}s>${LHB}s)"
+          elif [ "$CODE" = "200" ] && [ "$LSTATUS" = "ok" ]; then
+            record "/api/deploys" "$CODE" "$SECS" \
+              "latency ok static_p75=${LST}s/${LSTB}s health_p75=${LHL}s/${LHB}s"
+          else
+            # Advisory only: an older rollback artifact may not ship the route
+            # yet, and a missing line must not masquerade as a latency breach.
+            record "/api/deploys" "$CODE" "$SECS" "latency ${LSTATUS:-missing} (advisory)"
+            echo "::warning::/api/deploys latency line unavailable (code=$CODE status=${LSTATUS:-missing})"
+          fi
+
           {
             echo "### Uptime probe $TS against $BASE"
             echo '```'

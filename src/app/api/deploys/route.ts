@@ -34,15 +34,26 @@
  * served head, and "no provenance" is visible instead of being retried as a
  * transient failure. The weekly metrics route keeps its 503 rule for its own
  * store — /api/metrics/weekly's schema is untouched by this ticket.
+ *
+ * REEA-1302 — the same read now also publishes `latency`: the rolling p75
+ * budget for `/__commit.txt` (host/control-plane) and `/api/health` (a funnel
+ * walk) that the 10-minute on-box probe writes into the same ledger volume.
+ * A QA pass can therefore quote the box state it measured against instead of
+ * discovering later that the host was degraded. It is still one local file
+ * read per route, still no writes on a request.
  */
 import { buildDeployProvenance } from "@/lib/deploy-ledger";
+import { readLatencyTripwire } from "@/lib/latency-tripwire";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 export async function GET(): Promise<Response> {
-  return Response.json(buildDeployProvenance(), {
-    status: 200,
-    headers: { "cache-control": "no-store" },
-  });
+  return Response.json(
+    { ...buildDeployProvenance(), latency: readLatencyTripwire() },
+    {
+      status: 200,
+      headers: { "cache-control": "no-store" },
+    },
+  );
 }
