@@ -94,6 +94,25 @@ function measure({ surface, locale }) {
   };
 }
 
+/** The results shelf streams cards; wait until the card count stops moving so
+ *  the layout-height delta measures the fallback, not a later streamed card. */
+async function waitForStableCards(page, timeoutMs = 45000) {
+  const t0 = Date.now();
+  let last = -1;
+  let stable = 0;
+  while (Date.now() - t0 < timeoutMs) {
+    const n = await page.evaluate(() => document.querySelectorAll(".rc-card").length).catch(() => -1);
+    if (n > 0 && n === last) stable++;
+    else {
+      last = n;
+      stable = 0;
+    }
+    if (stable >= 2) return n;
+    await page.waitForTimeout(1000);
+  }
+  return last;
+}
+
 async function runCell({ surface, locale, width = 375, height = 812 }) {
   const context = await browser.newContext({
     viewport: { width, height },
@@ -120,10 +139,15 @@ async function runCell({ surface, locale, width = 375, height = 812 }) {
   await page.waitForSelector(`${mediaSel} .rc-share-wa, .rc-product-media > .rc-share-wa`, {
     timeout: 120000,
   });
-  // The results shelf streams; wait for the first card paint to settle before
-  // measuring so a re-render cannot detach the anchor mid-click.
-  await page.waitForTimeout(surface === "card" ? 1500 : 250);
-  const heightBefore = await page.evaluate(() => document.documentElement.scrollHeight);
+  // The results shelf streams; wait for the stream to settle before measuring
+  // so a later card cannot move the document height or detach the anchor.
+  await page.waitForLoadState("networkidle", { timeout: 45000 }).catch(() => {});
+  if (surface === "card") await waitForStableCards(page);
+  await page.waitForTimeout(500);
+  const heightBefore = await page.evaluate(() => ({
+    doc: document.documentElement.scrollHeight,
+    card: document.querySelector(".rc-card")?.getBoundingClientRect().height ?? 0,
+  }));
   const anchorSel = surface === "pdp" ? ".rc-product-media > .rc-share-wa" : ".rc-card-media .rc-share-wa";
   let opened = false;
   for (let i = 0; i < 8 && !opened; i++) {
@@ -144,10 +168,16 @@ async function runCell({ surface, locale, width = 375, height = 812 }) {
     }
   }
   if (!opened) throw new Error(`${surface}/${locale}: share fallback did not open`);
-  const heightAfter = await page.evaluate(() => document.documentElement.scrollHeight);
+  if (surface === "card") await waitForStableCards(page);
+  await page.waitForTimeout(500);
+  const heightAfter = await page.evaluate(() => ({
+    doc: document.documentElement.scrollHeight,
+    card: document.querySelector(".rc-card")?.getBoundingClientRect().height ?? 0,
+  }));
   const result = await page.evaluate(measure, { surface, locale });
   result.loadMs = Date.now() - t0;
-  result.layoutHeightDelta = heightAfter - heightBefore;
+  result.layoutHeightDelta = heightAfter.doc - heightBefore.doc;
+  result.cardHeightDelta = +(heightAfter.card - heightBefore.card).toFixed(2);
   await context.close();
   return result;
 }
