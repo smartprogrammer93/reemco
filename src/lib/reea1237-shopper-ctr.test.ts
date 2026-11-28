@@ -138,7 +138,9 @@ describe("REEA-1237 AC-1/AC-2/AC-4 — shopper-basis CTR on the payload", () => 
       { weeks: { [WEEK]: emptyWeek() }, source: "local", kvReadFailed: false },
       { [WEEK]: 2 },
       8,
-      { [WEEK]: 4 },
+      // REEA-1307 — 100 is the published denominator floor, so this week's
+      // ratio is still published (below it the field is null, never 0%).
+      { [WEEK]: 100 },
     );
     const body = (await res.json()) as { weeks: Record<string, Record<string, unknown>> };
     const w = body.weeks[WEEK];

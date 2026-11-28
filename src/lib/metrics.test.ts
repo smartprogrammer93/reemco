@@ -396,6 +396,22 @@ describe("REEA-807 store round-trip", () => {
       "retailer_adapter_attempts",
       "retailer_adapter_failures",
       "searches",
+      // REEA-1307 — the first-offer-flush band counters (aggregate integers
+      // only, no raw per-serve latency and no identifier).
+      "ttv_band_1000_1250",
+      "ttv_band_1250_1500",
+      "ttv_band_1500_1750",
+      "ttv_band_1750_2000",
+      "ttv_band_2000_2250",
+      "ttv_band_2250_2500",
+      "ttv_band_2500_2750",
+      "ttv_band_2750_3000",
+      "ttv_band_3000_3500",
+      "ttv_band_3500_4000",
+      "ttv_band_4000_5000",
+      "ttv_band_500_1000",
+      "ttv_band_gt_5000",
+      "ttv_band_lt_500",
       "zero_offer_searches",
     ]);
     // REEA-871 — the extension maps carry retailer names only, same keys as

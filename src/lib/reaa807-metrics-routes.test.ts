@@ -155,8 +155,12 @@ describe("REEA-807 GET /api/metrics/weekly", () => {
       "share_whatsapp",
       "share_whatsapp_per_1k_serves",
       "shopper_serves",
+      // REEA-1307 — the shopper-visible TTV block and the shopper-basis
+      // reconciliation line.
+      "shopper_ttv",
       // REEA-1237 (PM scope extension) — the aggregate query-term Pareto
       "top_queries",
+      "traffic_reconciliation",
       "zero_offer_searches",
     ]);
     // REEA-1148 AC-1 — the methodology block is always on the payload.

@@ -34,6 +34,15 @@
  *    Without the split every warm serve read as 3–10 s cold and the counter
  *    could not answer "what does a repeat shopper experience" (REEA-1074 F4).
  *
+ * REEA-1307 — shopper-visible time-to-value: a NEW band set
+ * (`ttv_band_*`, 250 ms resolution through the 1–3 s budget range) measures
+ * fan-out start → the first snapshot that paints ≥1 results-page card is
+ * ready to stream. It is deliberately separate from `latency_band_*` and
+ * `latency_p90_ms`, which clock full convergence at the 8.5 s tail cap. Cold
+ * live-collection serves only; warm memo hits keep their serve-clock bands.
+ * Aggregate band counts only — the weekly read derives p50/p75/p90, no raw
+ * per-serve row and no identifier.
+ *
  * Storage contract mirrors event-store.ts (REEA-233). REEA-1035 — the
  * shared-KV layout is per-field atomic counters: every increment is one
  * `SharedKv.incr(key, ttl)` under `metrics:weekly:v2:<isoWeek>:<field>`
@@ -161,6 +170,92 @@ export function warmLatencyBandOf(latencyMs: number): WarmLatencyBand {
 }
 
 /**
+ * REEA-1307 — shopper-visible time-to-value (TTV) bands.
+ *
+ * The published `latency_p90_ms` is the CONVERGENCE clock (fan-out start →
+ * the 8.5 s structural tail), not the clock the 2.0 s first-card budget is
+ * judged on. This band set measures the other clock: fan-out start → the
+ * first snapshot that paints ≥1 results-page card is ready to stream (the
+ * first-offer flush). It is a NEW counter, never a redefinition of
+ * `latency_band_*` / `latency_p90_ms`.
+ *
+ * 250 ms resolution through the 1–3 s range where the budget lives, so a
+ * derived p75 is interpolated within ±125 ms instead of a whole 1–3 s band.
+ * Raw millisecond values are never stored — only the band counts
+ * (aggregate integers only, no per-query row, no identifier).
+ *
+ * The bands are recorded for the COLD live-collection path only: a warm
+ * memo hit's first paint is a cache read, not the collection path the 2.0 s
+ * budget governs (the warm serve clock already has its own band set above).
+ */
+export const TTV_BAND_NAMES = [
+  "ttv_band_lt_500",
+  "ttv_band_500_1000",
+  "ttv_band_1000_1250",
+  "ttv_band_1250_1500",
+  "ttv_band_1500_1750",
+  "ttv_band_1750_2000",
+  "ttv_band_2000_2250",
+  "ttv_band_2250_2500",
+  "ttv_band_2500_2750",
+  "ttv_band_2750_3000",
+  "ttv_band_3000_3500",
+  "ttv_band_3500_4000",
+  "ttv_band_4000_5000",
+  "ttv_band_gt_5000",
+] as const;
+export type TtvBand = (typeof TTV_BAND_NAMES)[number];
+
+/** Upper edge of each TTV band in ms (the last band is open-ended). */
+const TTV_BAND_UPPER_MS = [500, 1_000, 1_250, 1_500, 1_750, 2_000, 2_250, 2_500, 2_750, 3_000, 3_500, 4_000, 5_000] as const;
+
+/** Pure: the single TTV band a first-card flush latency belongs to. */
+export function ttvBandOf(latencyMs: number): TtvBand {
+  const t = typeof latencyMs === "number" && Number.isFinite(latencyMs) ? Math.max(0, latencyMs) : 0;
+  for (let i = 0; i < TTV_BAND_UPPER_MS.length; i++) {
+    if (t < TTV_BAND_UPPER_MS[i]) return TTV_BAND_NAMES[i];
+  }
+  return TTV_BAND_NAMES[TTV_BAND_NAMES.length - 1];
+}
+
+/**
+ * REEA-1307 — derived p50/p75/p90 from the TTV band counts, using the same
+ * band-interpolation discipline as the existing p90 helper. The last band's
+ * real upper edge is the 8.5 s structural recording cap, so a p90 can never
+ * claim a tail the serve path could not reach. Returns null percentiles for
+ * a week with no sample (never 0 — an absent basis must not read as "0 ms").
+ */
+export function ttvPercentiles(w: Record<TtvBand, number>): {
+  p50_ms: number | null;
+  p75_ms: number | null;
+  p90_ms: number | null;
+  samples: number;
+} {
+  const counts = TTV_BAND_NAMES.map((name) => clampCount(w[name]));
+  const samples = counts.reduce((a, b) => a + b, 0);
+  if (samples === 0) return { p50_ms: null, p75_ms: null, p90_ms: null, samples: 0 };
+  const edges: Array<{ count: number; lo: number; hi: number }> = counts.map((count, i) => ({
+    count,
+    lo: i === 0 ? 0 : TTV_BAND_UPPER_MS[i - 1],
+    hi: i < TTV_BAND_UPPER_MS.length ? TTV_BAND_UPPER_MS[i] : COLD_RECORDING_CAP_MS,
+  }));
+  const percentile = (p: number): number => {
+    const rank = Math.ceil(p * samples);
+    let seen = 0;
+    for (const b of edges) {
+      if (b.count <= 0) continue;
+      if (rank <= seen + b.count) {
+        const within = (rank - seen) / b.count;
+        return Math.round(b.lo + within * (b.hi - b.lo));
+      }
+      seen += b.count;
+    }
+    return COLD_RECORDING_CAP_MS;
+  };
+  return { p50_ms: percentile(0.5), p75_ms: percentile(0.75), p90_ms: percentile(0.9), samples };
+}
+
+/**
  * REEA-1148 — the structural recording cap for a cold serve's latency band:
  * RESULTS_COMPLETION_BUDGET_MS (1800) + STAGE_TAIL_HEADROOM_MS (6200) + the
  * 500 ms settle margin the collection layer's own tail race uses. The
@@ -253,7 +348,13 @@ export interface ComparisonDepth {
  *  "full" when no retailer was still pending/staged, "pending" otherwise. */
 export type ServeOutcome = "full" | "pending";
 
-export interface WeekCounters {
+/**
+ * REEA-1307 — `Record<TtvBand, number>` carries the first-card flush band
+ * counts (see TTV_BAND_NAMES). They are ordinary scalar counters, so the
+ * REEA-1035 per-field atomic writer persists each band without a new target
+ * type; the weekly read derives p50/p75/p90 from the counts.
+ */
+export interface WeekCounters extends Record<TtvBand, number> {
   /** Live searches served (one fan-out page serve = one search). */
   searches: number;
   /** Searches whose converged answer carried zero offers. */
@@ -355,8 +456,14 @@ function emptyLinkSmoke(): LinkSmokeCounters {
   return { runs: 0, checked: 0, dead: 0, ok: 0, challenge: 0, by_retailer: {} };
 }
 
+/** REEA-1307 — zeroed first-card flush bands (every band is a scalar). */
+function emptyTtvBands(): Record<TtvBand, number> {
+  return Object.fromEntries(TTV_BAND_NAMES.map((name) => [name, 0])) as Record<TtvBand, number>;
+}
+
 export function emptyWeek(): WeekCounters {
   return {
+    ...emptyTtvBands(),
     searches: 0,
     zero_offer_searches: 0,
     offers_by_retailer: {},
@@ -472,6 +579,9 @@ function backfillWeek(week: WeekCounters): WeekCounters {
     // REEA-1200 — bot/health-check serves (the named CTR-denominator
     // subtraction). Weeks stored before this extension backfill 0.
     "bot_serves",
+    // REEA-1307 — first-card flush bands. Weeks stored before this extension
+    // backfill 0 (an absent band is "no sample", never a fabricated latency).
+    ...TTV_BAND_NAMES,
   ] as const) {
     week[key] = clampCount(week[key]);
   }
@@ -576,6 +686,16 @@ export interface SearchOutcome extends SearchOutcomeBase {
    *  paint: the value is the collection clock. Absent = "cold" (pre-change
    *  callers stay byte-identical). */
   serveKind?: ServeKind;
+  /**
+   * REEA-1307 — shopper-visible time-to-value for this serve: wall-clock ms
+   * from fan-out start to the first snapshot that paints ≥1 results-page
+   * card is ready to stream (the first-offer flush). Folded into exactly one
+   * TTV band (see ttvBandOf) for the COLD path only — a warm memo hit's
+   * first paint is a cache read, not the collection path the 2.0 s budget
+   * governs. Absent = no served card this serve (zero-offer/pending shell),
+   * so no sample is fabricated. Raw ms never persist; only the band index.
+   */
+  firstCardFlushMs?: number;
   /** REEA-1078 — aggregate comparison depth of the served card set (see
    *  ComparisonDepth). Absent = 0 cards (e.g. a snapshot-less serve). */
   comparisonDepth?: ComparisonDepth;
@@ -642,6 +762,14 @@ export function applySearchOutcome(
     w[warmLatencyBandOf(outcome.serveLatencyMs)] += 1;
   } else {
     w[latencyBandOf(outcome.serveLatencyMs)] += 1;
+    // REEA-1307 — the shopper-visible clock: one TTV band per cold serve that
+    // actually painted a first card. A warm serve records no TTV band (its
+    // first paint is a memo read, already covered by the warm serve bands);
+    // a serve with no served card (zero-offer/pending shell) records none, so
+    // the sample count is never inflated by a serve that showed no card.
+    if (typeof outcome.firstCardFlushMs === "number" && Number.isFinite(outcome.firstCardFlushMs)) {
+      w[ttvBandOf(outcome.firstCardFlushMs)] += 1;
+    }
   }
   // REEA-1078 — comparison depth totals. Clamped so multi ≤ total holds per
   // serve and per week; aggregate-only (two integers per serve, no cards).
@@ -1085,6 +1213,10 @@ const WEEKLY_SCALAR_FIELDS = [
   "cross_market_offers",
   // REEA-1200 — bot/health-check serve aggregate (one integer per week).
   "bot_serves",
+  // REEA-1307 — first-card flush bands (one integer per band per week). They
+  // ride the same scalar layout, so every band is persisted atomically and
+  // merged by the same read path as the latency bands.
+  ...TTV_BAND_NAMES,
 ] as const;
 type WeeklyScalarField = (typeof WEEKLY_SCALAR_FIELDS)[number];
 

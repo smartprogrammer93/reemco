@@ -353,6 +353,25 @@ export default async function ResultsPage({
     converged: staged.converged.then((snap) => withExactModel(snap)),
     allSettled: staged.allSettled.then((snap) => (snap ? withExactModel(snap) : snap)),
   };
+  // REEA-1307 — shopper-visible TTV: record when the FIRST card-bearing stage
+  // in the renderer's own paint order is ready to stream. The trimmed stage
+  // chain is that paint order (see trimStagesToPaintedDiff), so the first
+  // trimmed stage carrying a product is the first-card flush; the hook runs
+  // when that snapshot resolves, before React serializes it into the streamed
+  // document. A serve whose served document carries no card (zero offers,
+  // pending shell) leaves the clock null and records no TTV sample — the
+  // follow-up paint is not on the serve clock and must not fabricate one.
+  const firstCardFlushRef: { atMs: number | null } = { atMs: null };
+  const stagesWithFirstCardClock = seededStaged.stages.map((stage) =>
+    stage.then((snap) => {
+      if (firstCardFlushRef.atMs === null && snap.products.length > 0) {
+        // eslint-disable-next-line react-hooks/purity -- deferred stage hook, not render output
+        firstCardFlushRef.atMs = Date.now();
+      }
+      return snap;
+    }),
+  );
+  const servedStaged: LiveSearchStages = { ...seededStaged, stages: stagesWithFirstCardClock };
   // REEA-398 — keep the hops still in flight alive BEHIND the finalized
   // response: after() runs the run's allSettled chain once the document is
   // sent, so late offers converge into the cache and the follow-up feed
@@ -470,7 +489,7 @@ export default async function ResultsPage({
       // inflation in `comparison_cards_total`, so depth can be corrected; it
       // is an aggregate integer only — no card ids, no query text.
       const paintedCards = await paintedShelfCardsAcrossStages(
-        seededStaged.stages,
+        servedStaged.stages,
         query,
         1,
         country,
@@ -502,6 +521,15 @@ export default async function ResultsPage({
         // whether a fresh memo answered with no fan-out).
         serveKind: seededStaged.serveKind,
         serveLatencyMs: Math.max(0, recordedMs - fanoutStartMs),
+        // REEA-1307 — the shopper-visible clock: fan-out start → the first
+        // card-bearing stage ready to stream. Undefined for a warm memo hit
+        // (its first paint is a cache read, covered by the warm serve bands)
+        // and for a serve whose served document carried no card, so the TTV
+        // sample count only counts serves that actually showed a card.
+        firstCardFlushMs:
+          seededStaged.serveKind === "warm" || firstCardFlushRef.atMs === null
+            ? undefined
+            : Math.max(0, firstCardFlushRef.atMs - fanoutStartMs),
         adapterAttempts: adapterTelemetry.attempts,
         adapterFailures: adapterTelemetry.failures,
         // REEA-1267 — aggregate residual false-empty numerator (see above).
@@ -599,7 +627,7 @@ export default async function ResultsPage({
           Empty when nothing is visible. */}
       <Suspense fallback={null}>
         <ResultsStructuredData
-          stages={seededStaged.stages}
+          stages={servedStaged.stages}
           query={query}
           country={country}
           locale={locale}
@@ -623,7 +651,7 @@ export default async function ResultsPage({
         country={country}
         showOutOfStock={showOutOfStock}
         locale={locale}
-        stages={seededStaged.stages}
+        stages={servedStaged.stages}
         renderStartMs={renderStartMs}
         queryId={queryId}
         unreachableLanes={unreachableLanes}

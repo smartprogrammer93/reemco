@@ -23,13 +23,27 @@
  *   filtered_empty_searches,
  *   offer_link_clicks,
  *   shopper_serves, ctr_denominator_shopper, offer_link_ctr_shopper,
+ *   shopper_ttv: { p50_ms, p75_ms, p90_ms, samples },
+ *   traffic_reconciliation: { searches, bot_serves, shopper_serves,
+ *                             unexplained, formula },
  *   top_queries: [{ term, count, zero_offer, filtered_empty }],
  *   link_smoke: { runs, checked, ok, dead, challenge, by_retailer,
  *                 dead_rate, challenge_rate,
  *                 checkerContaminated?, methodologyNote? } } },
  *   methodology: { latency_band_clock, p90, shopper_visible_targets,
- *                  counter_naming, ctr_denominators, ctr_shopper,
- *                  top_queries, source } }
+ *                  counter_naming, shopper_ttv, traffic_reconciliation,
+ *                  ctr_denominators, ctr_shopper, top_queries, source } }
+ *
+ * REEA-1307 — two new fields and one published floor, no redefinitions:
+ *  - `shopper_ttv` is the NEW shopper-visible clock (first-offer flush on the
+ *    cold live-collection path), derived from the `ttv_band_*` counters. It
+ *    is explicitly NOT `latency_p90_ms`, which keeps its convergence clock.
+ *  - `traffic_reconciliation` publishes the shopper-basis arithmetic
+ *    `bot_serves + shopper_serves + unexplained = searches` per week, with
+ *    the residual explained in methodology (server-side data cannot know
+ *    whether a non-bot client executed the page).
+ *  - `offer_link_ctr_shopper` is now null below a 100-serve denominator floor
+ *    (stated in methodology.ctr_shopper), never a 0% artifact on noise.
  *
  * REEA-1237 (PM scope extension, v5 improvement read) — `top_queries` is the
  * week's aggregate query-term Pareto (highest count first, capped at 200),
@@ -135,7 +149,14 @@
  * standard 429 body and performs no counter or funnel read; the 200/503
  * payloads are otherwise byte-identical to the pre-gate response.
  */
-import { RETENTION_WEEKS, coldBandP90Ms, isoWeekKey, linkSmokeRates, readWeeklyCountersDetailed } from "@/lib/metrics";
+import {
+  RETENTION_WEEKS,
+  coldBandP90Ms,
+  isoWeekKey,
+  linkSmokeRates,
+  readWeeklyCountersDetailed,
+  ttvPercentiles,
+} from "@/lib/metrics";
 import type { WeeklyCountersRead } from "@/lib/metrics";
 import { readEvents } from "@/lib/event-store";
 import type { FunnelEvent } from "@/lib/events";
@@ -183,6 +204,56 @@ export const WEEKLY_METRICS_RATE_LIMIT = { limit: 30, windowMs: 60_000 };
  * box redeploys the same commit.
  */
 export const PAGE_VIEW_BEACON_SHIPPED_AT_MS = Date.UTC(2026, 10, 27);
+
+/**
+ * REEA-1307 — the shopper CTR is only published when its denominator clears
+ * this floor. With fewer than 100 shopper serves a week's ratio is dominated
+ * by one or two clicks (the W48 read was 5 clicks ÷ 8 views); publishing it
+ * invites a decision on noise. Below the floor the field is null — never 0%
+ * — and the floor is stated in `methodology.ctr_shopper`.
+ */
+export const SHOPPER_CTR_DENOMINATOR_FLOOR = 100;
+
+function nonNegInt(n: unknown): number {
+  return typeof n === "number" && Number.isFinite(n) && n > 0 ? Math.floor(n) : 0;
+}
+
+/**
+ * REEA-1307 — the shopper-basis traffic reconciliation for one week.
+ *
+ * The equation the ticket asks for is `bot_serves + shopper_serves +
+ * unexplained = searches`. Every term is clamped so a hostile blob can never
+ * invert it: bot_serves ≤ searches, shopper_serves ≤ searches − bot_serves,
+ * and `unexplained` is the non-negative residual. The residual is explained
+ * in `methodology.traffic_reconciliation` — it is the non-bot-UA serves that
+ * never fired a page-view beacon (non-JS fetchers with browser-like UAs,
+ * prefetchers/link previews, and any beacon dropped in transit). It cannot be
+ * driven to 0 from server-side data alone: the server knows the UA, not
+ * whether the client executed the page. The payload states that explicitly
+ * rather than pretending the two populations are the same.
+ */
+export function trafficReconciliation(
+  searches: number,
+  botServes: number,
+  shopperServes: number,
+): {
+  searches: number;
+  bot_serves: number;
+  shopper_serves: number;
+  unexplained: number;
+  formula: string;
+} {
+  const s = nonNegInt(searches);
+  const b = Math.min(nonNegInt(botServes), s);
+  const v = Math.min(nonNegInt(shopperServes), Math.max(0, s - b));
+  return {
+    searches: s,
+    bot_serves: b,
+    shopper_serves: v,
+    unexplained: Math.max(0, s - b - v),
+    formula: "bot_serves + shopper_serves + unexplained = searches",
+  };
+}
 
 /** Monday 00:00 UTC of an ISO week key ("2026-W48"), or null if unparseable. */
 export function isoWeekStartMs(week: string): number | null {
@@ -322,6 +393,11 @@ export function weeklyResponse(
   const keys = Object.keys(read.weeks).sort().slice(-windowWeeks);
   for (const week of keys) {
     const w = read.weeks[week];
+    // REEA-1307 — derived from the stored band counts, never stored raw.
+    const ttv = ttvPercentiles(w);
+    // REEA-1307 — the shopper-basis reconciliation; the residual is explained
+    // in methodology.traffic_reconciliation, not silently dropped.
+    const recon = trafficReconciliation(w.searches, w.bot_serves, views[week] ?? 0);
     weeks[week] = {
       searches: w.searches,
       zero_offer_searches: w.zero_offer_searches,
@@ -412,6 +488,20 @@ export function weeklyResponse(
       ctr_denominator_raw: w.searches,
       ctr_denominator_clean: Math.max(0, w.searches - Math.min(w.bot_serves, w.searches)),
       bot_serves: w.bot_serves,
+      // REEA-1307 — the shopper-visible time-to-value block: first-offer flush
+      // on the cold live-collection path, derived from the TTV band counts.
+      // Null percentiles for a week with no sample (never 0 ms). This is a
+      // NEW field; `latency_p90_ms` keeps its convergence clock untouched.
+      shopper_ttv: {
+        p50_ms: ttv.p50_ms,
+        p75_ms: ttv.p75_ms,
+        p90_ms: ttv.p90_ms,
+        samples: ttv.samples,
+      },
+      // REEA-1307 — one reconciliation line per week. The arithmetic is
+      // reproducible from the payload alone; `unexplained` is the non-bot-UA
+      // residual that never fired a page-view beacon (see methodology).
+      traffic_reconciliation: recon,
       offer_link_clicks: clicks[week] ?? 0,
       // REEA-1255 — WhatsApp share clicks (aggregate integer, type-only
       // event) and the leading-indicator rate per 1,000 results serves. The
@@ -436,9 +526,12 @@ export function weeklyResponse(
       // null — never 0 — when the week has no shopper serve to divide by, OR
       // when the week began before the page-view beacon shipped (a straddling
       // week would divide a full-week click numerator by a partial-week view
-      // denominator and overstate the rate; see shopperBasisCompleteForWeek).
+      // denominator and overstate the rate; see shopperBasisCompleteForWeek),
+      // OR when the denominator is below SHOPPER_CTR_DENOMINATOR_FLOOR (100):
+      // below the floor one or two clicks dominate the ratio, so it is noise,
+      // not a decision. The floor is stated in methodology.ctr_shopper.
       offer_link_ctr_shopper:
-        (views[week] ?? 0) > 0 && shopperBasisCompleteForWeek(week)
+        (views[week] ?? 0) >= SHOPPER_CTR_DENOMINATOR_FLOOR && shopperBasisCompleteForWeek(week)
           ? (clicks[week] ?? 0) / (views[week] as number)
           : null,
       // REEA-1237 (PM scope extension, v5 read) — the zero-offer /
@@ -488,6 +581,14 @@ export function weeklyResponse(
           "first-offer p75 ≤ 2.0 s (G3 guard — staged first-offer flush must not get slower); full-offer follow-up-complete ≤ 8.5 s (the recording cap); blocking aggregate gates: latency_band_gt_10s == 0 and serves_pending < 5% weekly (AC-8, ratified on REEA-1002; serves_pending is the all-serve count, a superset of cold pending, so a pass is conservative)",
         counter_naming:
           "AC-2 choice: RENAMED, not redefined. serves_full / serves_pending are the all-serve outcome split (formerly cold_serves_full / cold_serves_pending, whose names wrongly implied cold-only while the counter also folded warm serves). Cold and warm are not conflated: the disjoint latency_band_* / latency_warm_band_* sets carry that split, and serves_full + serves_pending == searches == sum(cold bands) + sum(warm bands) for every week, including weeks recorded before this change.",
+        // REEA-1307 — the NEW shopper-visible clock, stated so a reader never
+        // confuses it with latency_p90_ms (which is the convergence clock).
+        shopper_ttv:
+          "shopper_ttv = the shopper-visible time-to-value clock, NOT latency_p90_ms. CLOCK: fan-out start → the first snapshot that paints ≥1 results-page card is ready to stream (the first-offer flush). The timestamp hook runs on the renderer's own trimmed paint chain (trimStagesToPaintedDiff), so it is the first card-bearing flush, not full convergence. POPULATION: cold live-collection serves only — a fresh memo hit's first paint is a cache read, already covered by latency_warm_band_*; a serve whose served document carries no card (zero-offer or pending shell) records no sample, so samples counts serves that actually showed a card. A pending shell whose follow-up feed paints later is not on the serve clock and is excluded. RESOLUTION: 250 ms bands through 1–3 s, coarser above; p50/p75/p90 are band-interpolated (r = ceil(p × n), linear within the containing band; the >5 s band's real upper edge is the 8.5 s recording cap). Raw milliseconds are never stored — only band counts (aggregate integers, no per-query row, no identifier). A week with no sample answers null percentiles, never 0 ms.",
+        // REEA-1307 — the shopper-basis reconciliation, and why the residual
+        // is explained rather than driven to zero.
+        traffic_reconciliation:
+          "traffic_reconciliation states the shopper basis on one line: searches = bot_serves + shopper_serves + unexplained, with every term clamped so a hostile blob cannot invert it (bot_serves ≤ searches; shopper_serves ≤ searches − bot_serves; unexplained is the non-negative residual). searches is every served live search counted by the server; bot_serves is the subset whose User-Agent matched the shared bot/health-check predicate (lib/bot-ua.ts); shopper_serves is the client page_view beacon count (non-bot browsers that executed the page). unexplained is therefore the non-bot-UA serves that never fired a page-view beacon: non-JS fetchers with browser-like UAs (crawlers, link previews, prefetchers, HTTP clients), and any beacon lost in transit. It cannot be driven to 0 from server-side data alone — the server knows the UA, not whether the client executed the page. The W48 read (47,784 searches, 14,350 bot_serves, 8 shopper_serves) is dominated by this residual; the funnel's client search_submitted count is evidence that browsers did execute, but it is not bot-gated, so it cannot be subtracted from the server population. No new identifier is introduced.",
         // REEA-1200 (Bet 7C fold-in) — AC 7C-3: each CTR denominator states
         // its own population on the wire. AC 7C-4: the difference is exactly
         // the named `bot_serves` counter, published beside both so the
@@ -499,7 +600,7 @@ export function weeklyResponse(
         // the arithmetic is reproducible from the payload alone (clicks ÷
         // shopper_serves). AC-5: the beacon stores no identifier.
         ctr_shopper:
-          "offer_link_ctr_shopper = offer_link_clicks ÷ ctr_denominator_shopper. NUMERATOR basis: browser `item_clicked` beacons on offer links (results shelf and product-detail CTAs) from the anonymous funnel store — the same store, 90-day raw retention and clock as the denominator. DENOMINATOR basis: browser `page_view` beacons, one per served results page (query present), i.e. serves a shopper's own browser actually executed; shopper_serves and ctr_denominator_shopper are the same integer by construction (the shopper basis is exactly this count, no further subtraction). Both sides are client beacons, so a crawler that never executes JS contributes to neither — that is the shared basis the server-side ctr_denominator_clean could not provide. The transport drops `page_view` for the shared bot/health-check User-Agent predicate (lib/bot-ua.ts), so headless QA/smoke probes (which DO execute JS) do not inflate the denominator; the click numerator stays the unfiltered funnel stream (REEA-973), so a bot that clicks without a counted view is the only bot-side asymmetry, and QA click volume is negligible beside shopper views. The denominator counts results-page serves only; a product-detail offer CTA click (no shopper query, REEA-1078) is therefore a numerator-only increment, so it can only overstate the rate — read the ratio as an upper bound while such clicks exist. offer_link_ctr_shopper is a fraction (× 100 for percent) and is null when a week has no shopper serve, never 0, so an absent basis cannot read as a 0% rate. It is ALSO null for a week that began before the beacon shipped: such a week would pair a full-week click numerator with a partial-week view denominator and overstate the rate (the W48 read of 5 clicks ÷ 1 post-ship view would have shown 500%). The beacon shipped 2026-11-27, so shopper_serves is published from that day but the first week with a computable shopper CTR is the first full week after it (W49). A `page_view` event persists only `type`, a random per-event id and the server ingestion timestamp — no session, user, query or fingerprint identifier (AC-5). The 0.55% CTA success bar is judged on this field.",
+          "offer_link_ctr_shopper = offer_link_clicks ÷ ctr_denominator_shopper. NUMERATOR basis: browser `item_clicked` beacons on offer links (results shelf and product-detail CTAs) from the anonymous funnel store — the same store, 90-day raw retention and clock as the denominator. DENOMINATOR basis: browser `page_view` beacons, one per served results page (query present), i.e. serves a shopper's own browser actually executed; shopper_serves and ctr_denominator_shopper are the same integer by construction (the shopper basis is exactly this count, no further subtraction). Both sides are client beacons, so a crawler that never executes JS contributes to neither — that is the shared basis the server-side ctr_denominator_clean could not provide. The transport drops `page_view` for the shared bot/health-check User-Agent predicate (lib/bot-ua.ts), so headless QA/smoke probes (which DO execute JS) do not inflate the denominator; the click numerator stays the unfiltered funnel stream (REEA-973), so a bot that clicks without a counted view is the only bot-side asymmetry, and QA click volume is negligible beside shopper views. The denominator counts results-page serves only; a product-detail offer CTA click (no shopper query, REEA-1078) is therefore a numerator-only increment, so it can only overstate the rate — read the ratio as an upper bound while such clicks exist. offer_link_ctr_shopper is a fraction (× 100 for percent) and is null when a week has no shopper serve, never 0, so an absent basis cannot read as a 0% rate. It is ALSO null for a week that began before the beacon shipped: such a week would pair a full-week click numerator with a partial-week view denominator and overstate the rate (the W48 read of 5 clicks ÷ 1 post-ship view would have shown 500%). The beacon shipped 2026-11-27, so shopper_serves is published from that day but the first week with a computable shopper CTR is the first full week after it (W49). A `page_view` event persists only `type`, a random per-event id and the server ingestion timestamp — no session, user, query or fingerprint identifier (AC-5). The 0.55% CTA success bar is judged on this field. REEA-1307 — DENOMINATOR FLOOR: offer_link_ctr_shopper is published only when shopper_serves ≥ 100 (SHOPPER_CTR_DENOMINATOR_FLOOR); below that floor the field is null, never 0%, because one or two clicks dominate a tiny denominator (the W48 read was 5 clicks ÷ 8 views). The floor is a fixed build constant, not a setting.",
         // REEA-1237 (PM scope extension, v5 read) — the term Pareto states
         // its own normalization and population on the wire.
         top_queries:
@@ -508,7 +609,7 @@ export function weeklyResponse(
         // and arithmetic on the wire, so the leading indicator is auditable.
         share_whatsapp:
           "share_whatsapp = browser `share_whatsapp` click beacons on the results-surface WhatsApp share anchor (type-only funnel event: no query, no id, no session), counted per ISO week from the same anonymous event store and 90-day window as the other funnel counters. share_whatsapp_per_1k_serves = share_whatsapp ÷ searches × 1000, a derived leading indicator with no gate this cycle; it is null, never 0, when the week has no serve to divide by. Baseline before the entry point shipped is 0. No per-user identifier is created or persisted: the stored row is `{ type, id, ts }`.",
-        source: "REEA-1148 bet #2 AC-6c/AC-8; REEA-1009 S1b; REEA-1200 bet 7C AC 7C-3/7C-4; REEA-1237 shopper CTR basis + top-query Pareto (v5 read); REEA-1255 WhatsApp share counter; band definitions unchanged (REEA-871/REEA-884)",
+        source: "REEA-1148 bet #2 AC-6c/AC-8; REEA-1009 S1b; REEA-1200 bet 7C AC 7C-3/7C-4; REEA-1237 shopper CTR basis + top-query Pareto (v5 read); REEA-1255 WhatsApp share counter; REEA-1307 shopper-visible TTV + traffic reconciliation + CTR denominator floor; band definitions unchanged (REEA-871/REEA-884)",
       },
     },
     { headers: { "cache-control": "no-store" } },
