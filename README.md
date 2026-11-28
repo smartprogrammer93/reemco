@@ -54,6 +54,24 @@ The gate is CI-side, not in `infra/Dockerfile`: the box's CPU is production capa
 
 Artifact decision (REEA-1054): **GHCR gets no credentials on the box; the box builds from `/opt/reemco/src`.** Tradeoff: no standing registry credential on production (Least Privilege) and rollback does not depend on a registry being reachable; the cost is that a deploy consumes box CPU and the npm registry, and the artifact is reproducible from the pinned tree + Dockerfile rather than being a CI-built digest. Blast radius: the build happens before the running container is touched; a failed build leaves the previous tag serving, and `deploy.sh` auto-rolls-back on a failed verify.
 
+### Deploy gate — page-weight budget (REEA-1303)
+
+**Published budget: 640,000 bytes** for the served `/results?q=iphone+17+pro` document, measured EN at the 375 viewport. The blocking CI step is `Page-weight budget gate (REEA-1303)` in `.github/workflows/deploy-selfhosted.yml`; the check command is:
+
+```sh
+npm run page-weight
+```
+
+It builds the app on the runner, starts a real `next start` process, loads `scripts/page-weight-fixture.cjs` with `node --require` (a committed Shopify-shaped shelf) and turns the browser-clearance/relay tiers off, then reads the served document. The retailer fan-out is therefore replaced by a fixture and a fresh cache directory is used: **deterministic and offline** (no live retailer fetch, no offer-data drift, no egress reputation). It measures bytes, not live p75 — latency belongs to QA and [REEA-1302](/REEA/issues/REEA-1302). Use `npm run page-weight -- --document <file>` or `--base <url>` to audit a captured document or a running server, and `--simulate-dup` to prove the duplicate-stylesheet branch bites.
+
+The gate fails when either:
+- the served document exceeds **640,000 bytes**; or
+- the same inline stylesheet appears in more than one `<style>` element, or the app stylesheet appears more than **3** times in the raw document (the documented ceiling: the layout's document copy plus the two RSC copies the current streaming architecture emits — [REEA-1290](/REEA/issues/REEA-1290) kept those because stripping them saved only 5-8 ms client-side and shrank the sheet instead).
+
+Budget derivation: the ticket's ~556 KB baseline predates the Mizan makeover (`bf44986`), which landed while this gate was being built and grew the app stylesheet to 104,126 B. The served head `bf44986` now measures **633,516 B** live (EN, 375, 7 cards), of which the app stylesheet is 104,126 B × 3 copies = 312,378 B (49% of the document); the [REEA-1286](/REEA/issues/REEA-1286) lever is that triplication. The deterministic gate document measures **603,798 B** (8 fixture cards; its offer rows carry fewer fields than live adapters), so the published ceiling is 640,000 B: ~6,500 B (1%) above the live baseline and ~36,000 B (6%) above the fixture, while a fourth 104,126 B stylesheet copy (711,333 B) fails. The ceiling can be lowered to ~430 KB once the REEA-1286 RSC dedupe lands. The number is pinned by `src/page-weight-gate.test.ts`.
+
+Blast Radius: a red gate fails on the GitHub runner before any SSH or on-box build, so production is never touched and there is nothing to roll back. Rollback Path: revert the commit that added the step or the offending frontend commit; the on-host `deploy.sh`/`rollback.sh` path is unchanged, and a `workflow_dispatch` rollback run skips the gate for the same reason it skips lint/tests. A frontend change can be judged against this number before deploy: `npm run page-weight -- --skip-build` reuses a local `.next` build.
+
 ### Deploy parity check — after EVERY production deploy (REEA-296)
 
 1. `curl -fsS $PROD_BASE_URL/__commit.txt` — prints the SHA the live artifact was stamped with.

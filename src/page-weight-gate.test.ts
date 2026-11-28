@@ -1,0 +1,55 @@
+import { existsSync, readFileSync } from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import { describe, expect, it } from "vitest";
+
+// REEA-1303 — the served-document weight gate must stay in the deploy pipeline
+// and keep the published number honest. A dropped step or an undocumented
+// budget bump is invisible until a too-heavy document ships, which is exactly
+// the class this ticket exists to stop.
+describe("REEA-1303 page-weight budget gate", () => {
+  const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+  const workflow = readFileSync(
+    path.join(repoRoot, ".github", "workflows", "deploy-selfhosted.yml"),
+    "utf8",
+  );
+  const readme = readFileSync(path.join(repoRoot, "README.md"), "utf8");
+  const script = readFileSync(path.join(repoRoot, "scripts", "page-weight-gate.mjs"), "utf8");
+
+  it("runs a blocking page-weight gate before the on-box build", () => {
+    const gateStart = workflow.indexOf("name: Page-weight budget gate (REEA-1303)");
+    const resolveStart = workflow.indexOf("name: Resolve the tag to deploy", gateStart);
+    const dockerBuild = workflow.indexOf("docker build -f infra/Dockerfile");
+    expect(gateStart).toBeGreaterThan(-1);
+    expect(dockerBuild).toBeGreaterThan(-1);
+    expect(gateStart).toBeLessThan(dockerBuild);
+    const gate = workflow.slice(gateStart, resolveStart);
+    expect(gate).toContain("npm run page-weight");
+    expect(gate).toContain("set -euo pipefail");
+    // Skipped only for an explicit rollback, which redeploys an already
+    // verified artifact (same posture as the lint/test gate).
+    expect(gate).toContain("if: github.event_name == 'push' || inputs.rollback_sha == ''");
+  });
+
+  it("publishes the budget number and the check command in README", () => {
+    expect(readme).toContain("npm run page-weight");
+    expect(readme).toContain("640,000 bytes");
+    expect(readme).toContain("deterministic and offline");
+  });
+
+  it("keeps the script defaults in sync with the published budget", () => {
+    expect(script).toMatch(/PAGE_WEIGHT_BUDGET_BYTES \?\? 640_000/);
+    expect(script).toMatch(/PAGE_WEIGHT_MAX_COPIES \?\? 3/);
+    // The gate must be able to prove itself red (the negative control).
+    expect(script).toContain("--simulate-dup");
+    expect(script).toContain("PAGE_WEIGHT:");
+  });
+
+  it("ships the offline retailer fixture next to the gate", () => {
+    const fixture = path.join(repoRoot, "scripts", "page-weight-fixture.cjs");
+    expect(existsSync(fixture)).toBe(true);
+    const body = readFileSync(fixture, "utf8");
+    expect(body).toContain("globalThis.fetch");
+    expect(body).toContain("127\\.0\\.0\\.1");
+  });
+});

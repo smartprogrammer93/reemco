@@ -120,6 +120,35 @@ jobs:
           npm run lint
           NODE_ENV=test KV_REST_API_URL= KV_REST_API_TOKEN= npm run test
 
+      # REEA-1303 — served-document weight budget gate. The first-card p75
+      # budget was chased across REEA-1275 → 1280 → 1284 → 1286 → 1299 and each
+      # ticket handed the next a still-too-heavy document, because nothing in
+      # the build stopped a regression from shipping. This step renders the
+      # results surface (/results?q=iphone+17+pro, EN, 375) from a real
+      # production build in a real `next start` process and fails when the
+      # served document exceeds the published 640,000 B budget or carries a
+      # duplicated inline stylesheet. The retailer fan-out is replaced by a
+      # committed fixture (scripts/page-weight-fixture.cjs) with the
+      # browser/relay tiers explicitly off: deterministic, offline, and it
+      # measures bytes, not live p75 (QA and REEA-1302 own latency).
+      #
+      # Blast Radius: a red gate fails on the GitHub runner BEFORE any SSH or
+      # on-box build, so production is never touched and there is nothing to
+      # roll back. Cost-per-Environment: one runner `next build` in addition to
+      # the on-box build — the runner build also proves the tree builds before
+      # the box spends CPU on it. Rollback Path: revert the commit that added
+      # this step (or the offending frontend commit); the on-host
+      # deploy.sh/rollback.sh path is unchanged. A rollback run skips the gate
+      # for the same reason it skips lint/tests: it redeploys an artifact that
+      # was already verified, and an emergency rollback must not be blocked by
+      # a gate that is red on main.
+      - name: Page-weight budget gate (REEA-1303)
+        if: github.event_name == 'push' || inputs.rollback_sha == ''
+        timeout-minutes: 20
+        run: |
+          set -euo pipefail
+          npm run page-weight
+
       - name: Resolve the tag to deploy
         id: tag
         run: |
