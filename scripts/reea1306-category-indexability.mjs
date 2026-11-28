@@ -154,6 +154,37 @@ function canonicalOf(html) {
   return m ? m[1] : null;
 }
 
+/**
+ * Local schema.org-shape validation, used when the public validator is
+ * unreachable from this egress (it answers a Google "sorry" 429 page). These
+ * are the ItemList/ListItem properties schema.org defines and Google's
+ * structured-data guidance requires; a violation is reported, not tolerated.
+ */
+function validateItemListStructure(node, expected) {
+  const errors = [];
+  if (!node || typeof node !== "object") return ["no ItemList node"];
+  if (node["@context"] !== "https://schema.org") errors.push("@context must be https://schema.org");
+  if (node["@type"] !== "ItemList") errors.push("@type must be ItemList");
+  if (typeof node.name !== "string" || node.name.trim() === "") errors.push("name must be a non-empty string");
+  if (node.numberOfItems !== expected.count) errors.push(`numberOfItems ${node.numberOfItems} != rendered ${expected.count}`);
+  if (node.itemListOrder !== "https://schema.org/ItemListOrderAscending") errors.push("itemListOrder must be ItemListOrderAscending");
+  if (!Array.isArray(node.itemListElement)) return [...errors, "itemListElement must be an array"];
+  if (node.itemListElement.length !== expected.count) errors.push(`itemListElement ${node.itemListElement.length} != rendered ${expected.count}`);
+  node.itemListElement.forEach((el, i) => {
+    if (el?.["@type"] !== "ListItem") errors.push(`element ${i}: @type must be ListItem`);
+    if (el?.position !== i + 1) errors.push(`element ${i}: position must be ${i + 1}`);
+    if (typeof el?.name !== "string" || el.name.trim() === "") errors.push(`element ${i}: name must be a non-empty string`);
+    if (el?.url !== expected.urls[i]) errors.push(`element ${i}: url ${el?.url} != rendered ${expected.urls[i]}`);
+    try {
+      const u = new URL(el?.url);
+      if (u.protocol !== "https:") errors.push(`element ${i}: url must be https`);
+    } catch {
+      errors.push(`element ${i}: url is not absolute`);
+    }
+  });
+  return errors;
+}
+
 const rows = [];
 for (let run = 1; run <= RUNS; run++) {
   for (const slug of SLUGS) {
@@ -178,7 +209,18 @@ for (let run = 1; run <= RUNS; run++) {
     const actualUrls = Array.isArray(parsed?.itemListElement)
       ? parsed.itemListElement.map((e) => e.url)
       : [];
-    const validation = VALIDATE && blocks[0] ? await validateJsonLd(blocks[0]) : [];
+    let validation = [];
+    let validationSource = "none";
+    if (VALIDATE && blocks[0]) {
+      validation = await validateJsonLd(blocks[0]);
+      validationSource = "schema.org";
+      if (validation.some((e) => e.startsWith("validator "))) {
+        // The public validator is throttling this egress: fall back to the
+        // local schema.org-shape check and record which source was used.
+        validation = validateItemListStructure(parsed, expected);
+        validationSource = "local (schema.org validator unavailable)";
+      }
+    }
     const ok =
       r.status === 200 &&
       canonical === expected.canonical &&
@@ -203,11 +245,12 @@ for (let run = 1; run <= RUNS; run++) {
       itemListCount: parsed?.itemListElement?.length ?? 0,
       itemListUrlsMatch: JSON.stringify(actualUrls) === JSON.stringify(expected.urls),
       validationErrors: validation,
+      validationSource,
       parseError,
       ok,
     });
     console.log(
-      `run ${run} /c/${slug}: status=${r.status} ttfb=${r.ttfb} firstCard=${r.firstCard} end=${r.end} bytes=${r.bytes} ld=${blocks.length} canonical=${canonical === expected.canonical} cards=${expected.count} itemList=${parsed?.itemListElement?.length ?? 0} urlsMatch=${JSON.stringify(actualUrls) === JSON.stringify(expected.urls)} validation=${validation.length === 0 ? "0 errors" : validation.join(" | ")}`,
+      `run ${run} /c/${slug}: status=${r.status} ttfb=${r.ttfb} firstCard=${r.firstCard} end=${r.end} bytes=${r.bytes} ld=${blocks.length} canonical=${canonical === expected.canonical} cards=${expected.count} itemList=${parsed?.itemListElement?.length ?? 0} urlsMatch=${JSON.stringify(actualUrls) === JSON.stringify(expected.urls)} validationSource=${validationSource} validation=${validation.length === 0 ? "0 errors" : validation.join(" | ")}`,
     );
   }
 }
