@@ -112,6 +112,10 @@ describe("REEA-1296 AC1 — in-category seed selection", () => {
     // a refrigeration appliance, not an accessory.
     expect(isCategoryMember("Dexon Convertible Freezer & Fridge 23C.F 510L", def)).toBe(true);
     expect(isCategoryMember("Wansa Chest Freezer 300L", def)).toBe(true);
+    // REEA-1296 AC1 — but Jarir's cookbooks carry the freezer noun too.
+    expect(isCategoryMember("Oxford Bookworms 2: Death in The Freezer - Mp3 Pack", def)).toBe(false);
+    expect(isCategoryMember("Foolproof Freezer - 60 Fuss-Free Dishes", def)).toBe(false);
+    expect(isCategoryMember("The Pioneer Woman Cooks: Dinnertime - Freezer Classics", def)).toBe(false);
   });
 
   it("drops accessory-class titles on every surface (fix the class)", () => {

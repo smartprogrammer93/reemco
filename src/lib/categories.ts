@@ -75,14 +75,19 @@ const PRINTED_MATTER_RE =
 /**
  * REEA-1296 — a fridge magnet, a fridge mat, a fridge toy or a fridge cleaner
  * is an accessory OF a refrigerator, not a refrigerator. The generic accessory
- * markers do not name them, and the fridge noun in the title would otherwise
- * keep them on the shelf (the ticket's measured "Hadab Fridge Magnet" card;
- * the local run also surfaced a "Fridge Toy" and a "Fridge & Microwave Hygiene
- * Cleaner"). The water-cooler class ("Water Cooler With Fridge") keeps a real
- * fridge compartment and stays.
+ * markers do not name them, and the fridge/freezer noun in the title would
+ * otherwise keep them on the shelf (the ticket's measured "Hadab Fridge Magnet"
+ * card; the local run also surfaced a "Fridge Toy" and a "Fridge & Microwave
+ * Hygiene Cleaner"). The water-cooler class ("Water Cooler With Fridge") keeps
+ * a real fridge compartment and stays.
+ *
+ * REEA-1296 AC1 — the "freezer" seed also surfaces Jarir's cookbook shelf
+ * ("Oxford Bookworms 2: Death in The Freezer", "Foolproof Freezer - 60
+ * Fuss-Free Dishes"). Printed matter is not an appliance, so the same guard
+ * drops it: the freezer noun alone would keep a book whose subject is freezing.
  */
 const FRIDGE_ACCESSORY_RE =
-  /\b(magnet|mat|liner|filter|cleaner|wipe|wipes|deodorizer|toy|organi[sz]er|cover|holder|stand|shelf|bin|tray|drawer|scoop|egg)\b/i;
+  /\b(magnet|mat|liner|filter|cleaner|wipe|wipes|deodorizer|toy|organi[sz]er|cover|holder|stand|shelf|bin|tray|drawer|scoop|egg|cook|cooks|cooking|cookbook|dishes|recipes?|bookworms?|books?|edition|guide|handbook|atlas)\b/i;
 
 /**
  * The eight approved surfaces (REEA-1268 D-1). Order is the browse order the
