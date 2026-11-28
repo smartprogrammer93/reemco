@@ -1815,6 +1815,19 @@ html[lang="ar"] .coupon-via {
   display: block;
 }
 
+/* REEA-1293 — the 375 PDP media box is 200px wide, narrower than the
+   fallback's 240px max-content box, so anchoring the fallback to the media's
+   inline-end pushed it 32px outside the frame and `overflow:hidden` clipped
+   the first word of the §5 `Copy this message` / `انسخ هذه الرسالة` prompt
+   (the card at 375 and every PDP ≥641 stay inside). Cap the fallback to the
+   media's inline size below 641 so the whole prompt is visible; ≥641 keeps
+   the 240px cap. The block is still absolute, so layout height is unchanged. */
+@media (max-width: 640px) {
+  .rc-product-media > .rc-share-wa__fallback {
+    max-inline-size: 100%;
+  }
+}
+
 .rc-results-meta {
   margin-block-start: 6px;
   font: var(--rc-text-meta);
