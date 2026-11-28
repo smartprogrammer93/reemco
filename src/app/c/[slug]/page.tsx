@@ -7,6 +7,7 @@ import { cookies, headers } from "next/headers";
 import CategoryShelf from "@/components/CategoryShelf";
 import CategoryMarketLead from "@/components/CategoryMarketLead";
 import CategoryShelfSkeleton from "@/components/CategoryShelfSkeleton";
+import CategoryStructuredData from "@/components/CategoryStructuredData";
 import {
   CATEGORY_SLUGS,
   CATEGORY_SURFACES,
@@ -265,6 +266,18 @@ export default async function CategoryPage({
               CategoryMarketLead), so the statement and the cards agree. */}
           <Suspense fallback={null}>
             <CategoryMarketLead stages={stages} country={country} locale={locale} />
+          </Suspense>
+          {/* REEA-1306 — the crawler-facing half of the same paint chain:
+              an ItemList built from the cards this shelf actually paints, in
+              paint order, pointing at the same `/product/<id>` paths. Its own
+              boundary, so the H1/canonical shell is unaffected and the script
+              lands when the run settles. */}
+          <Suspense fallback={null}>
+            <CategoryStructuredData
+              stages={stages}
+              country={country}
+              name={def.label[locale]}
+            />
           </Suspense>
           <Suspense fallback={<CategoryShelfSkeleton locale={locale} />}>
             <CategoryShelf

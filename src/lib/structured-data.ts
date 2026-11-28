@@ -363,6 +363,72 @@ export function buildProductStructuredData(
   };
 }
 
+/**
+ * REEA-1306 — one `ItemList` node for a `/c/<slug>` browse surface.
+ *
+ * The elements are the cards the page's streamed shelf actually paints, in
+ * paint order, and each `url` is the same `/product/<id>` path the card links
+ * to (the card's href carries `?q=`/`market=`/`o=` tracking, which is not part
+ * of the indexable URL). `position` is 1-based, as schema.org requires.
+ */
+export interface ItemListJsonLd {
+  "@context": typeof SCHEMA_ORG;
+  "@type": "ItemList";
+  name: string;
+  numberOfItems: number;
+  itemListOrder: string;
+  itemListElement: {
+    "@type": "ListItem";
+    position: number;
+    name: string;
+    url: string;
+  }[];
+}
+
+export interface BuildCategoryItemListArgs {
+  /** The surface's visible label (the page's own H1 copy), never a rewrite. */
+  name: string;
+  /** The painted shelf cards, in the order the document paints them. */
+  cards: readonly NormalizedProduct[];
+  /** Absolute serving origin (lib/site-origin.ts). */
+  origin: string;
+}
+
+/**
+ * REEA-1306 — build the `ItemList` from the exact cards the category shelf
+ * paints. The caller passes `lib/category-shelf.ts` `paintedCategoryCards`
+ * (the renderer's own fold over the same stage promises), so the structured
+ * data can never describe a different set, order or URL than the document.
+ *
+ * No bundled catalogue and no second fan-out: a card is here only because a
+ * live per-retailer offer put it on the shelf in this request. Returns null
+ * when nothing painted, so an honest empty shelf makes no list claim.
+ */
+export function buildCategoryItemList(
+  args: BuildCategoryItemListArgs,
+): ItemListJsonLd | null {
+  const origin = args.origin.replace(/\/$/, "");
+  const elements: ItemListJsonLd["itemListElement"] = [];
+  for (const product of args.cards) {
+    if (!product?.productId) continue;
+    elements.push({
+      "@type": "ListItem",
+      position: elements.length + 1,
+      name: product.title?.trim() || product.productId,
+      url: productPageUrl(origin, product.productId),
+    });
+  }
+  if (elements.length === 0) return null;
+  return {
+    "@context": SCHEMA_ORG,
+    "@type": "ItemList",
+    name: args.name,
+    numberOfItems: elements.length,
+    itemListOrder: `${SCHEMA_ORG}/ItemListOrderAscending`,
+    itemListElement: elements,
+  };
+}
+
 /** Serialize one JSON-LD block for a <script> tag. `<` is escaped so a
  *  retailer title containing `</script>` cannot terminate the element. */
 export function serializeJsonLd(value: unknown): string {
