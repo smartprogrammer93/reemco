@@ -28,8 +28,24 @@ set -uo pipefail
 
 RECORD=${UPTIME_RECORD:-/var/log/reemco/uptime.jsonl}
 ALERTS=${UPTIME_ALERTS:-/var/log/reemco/uptime-alerts.log}
-HEALTH_URL=${UPTIME_HEALTH_URL:-http://127.0.0.1:3000/api/health}
-COMMIT_URL=${UPTIME_COMMIT_URL:-http://127.0.0.1:3000/__commit.txt}
+# REEA-1262/REEA-1291 — the app runs as a blue/green pair and a hardcoded
+# 127.0.0.1:3000 probes the STOPPED slot after a switch to `app_green`, so every
+# 10-minute tick would alert against a healthy box (and the ledger drift guard
+# below would never see the served head). Resolve the ACTIVE slot from the
+# deploy state, exactly as health-probe.sh/link-smoke.sh do.
+TAG_FILE=/etc/reemco/image-tag.env
+ACTIVE=$(sed -n 's/^REEMCO_ACTIVE_SLOT=//p' "$TAG_FILE" 2>/dev/null | tail -1 || true)
+case "$ACTIVE" in
+  app_green) PORT=3001 ;;
+  app) PORT=3000 ;;
+  *)
+    printf 'uptime-probe: no REEMCO_ACTIVE_SLOT in %s; falling back to the blue slot\n' "$TAG_FILE" >&2
+    PORT=3000
+    ACTIVE="app"
+    ;;
+esac
+HEALTH_URL=${UPTIME_HEALTH_URL:-http://127.0.0.1:${PORT}/api/health}
+COMMIT_URL=${UPTIME_COMMIT_URL:-http://127.0.0.1:${PORT}/__commit.txt}
 TIMEOUT_S=${UPTIME_TIMEOUT_S:-45}
 # 20 MB at ~1 line/10 min is ~3 years; rotate anyway so a bad loop cannot fill
 # the disk. One previous file is kept for post-incident forensics.
@@ -81,6 +97,21 @@ jq -nc \
     ok:$ok}' >>"$RECORD" 2>/dev/null \
   || printf '%s {"ts":"%s","health_code":"%s","commit_code":"%s","ok":%s}\n' \
        "$ts" "$ts" "$hcode" "$ccode" "$ok" >>"$RECORD"
+
+# REEA-1291 — ledger drift guard. The deploy path writes the provenance ledger
+# at the switch; if the head changes WITHOUT that path (a manual image swap, a
+# restore, a container restarted on an older tag), the ledger would keep naming
+# the previous stamp and QA's "stable since" read would be wrong. Ten minutes is
+# the reconciliation granularity — the deploy path itself is exact.
+LEDGER=/opt/reemco/scripts/deploy-ledger.sh
+if [ "$commit_ok" = "true" ] && [ -x "$LEDGER" ]; then
+  ledger_head=$("$LEDGER" head-stamp 2>/dev/null || true)
+  if [ "$ledger_head" != "$sha" ]; then
+    "$LEDGER" record --stamp "$sha" --slot "$ACTIVE" --mode observed --event observed \
+      --run-id "uptime-probe" >/dev/null 2>&1 \
+      || printf '%s WARN deploy ledger could not record observed head %s\n' "$ts" "$sha" >&2
+  fi
+fi
 
 if [ "$ok" = "true" ]; then
   printf '%s OK health=%s/%ss build=%s commit=%s/%ss\n' "$ts" "$hcode" "$htime" "$build" "$ccode" "$ctime"

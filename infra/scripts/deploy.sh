@@ -40,23 +40,71 @@ RELEASE_ENV="$ETC/release.env"
 APP_ENV="$ETC/app.env"
 LOG=/var/log/reemco/deploy.log
 LOCK=/var/lock/reemco-deploy.lock
+# REEA-1291 — the single writer of the deploy provenance ledger. GET
+# /api/deploys reads it; it is appended here at the upstream switch (and on a
+# revert), never from a request.
+LEDGER=/opt/reemco/scripts/deploy-ledger.sh
 
 TAG=""
 DRY_RUN=0
 RECONCILE=0
 MODE="deploy"
+DEPLOY_RUN_ID="${REEMCO_DEPLOY_RUN_ID:-manual}"
 while [ $# -gt 0 ]; do
   case "$1" in
     --tag) TAG="${2:-}"; shift 2 ;;
     --dry-run) DRY_RUN=1; shift ;;
     --reconcile) RECONCILE=1; shift ;;
     --mode) MODE="${2:-deploy}"; shift 2 ;;
+    --run-id) DEPLOY_RUN_ID="${2:-manual}"; shift 2 ;;
     *) echo "deploy.sh: unknown argument $1" >&2; exit 2 ;;
   esac
 done
 
 log() { printf '%s %s\n' "$(date -u +%FT%TZ)" "$*" | tee -a "$LOG"; }
 die() { log "FAILED: $*"; exit 1; }
+
+# REEA-1291 — record_served <tag> <slot> <event>
+#
+# Appends the deploy provenance transition the moment the served head changes:
+# right after a validated Caddy upstream switch (event=served), right after a
+# failed post-switch verify switches back (event=reverted), or when a reconcile
+# finds the ledger behind reality (event=reconciled). Best-effort on purpose: a
+# ledger write must never turn a healthy deploy into a failed one — the deploy
+# gate still attests the ledger separately (verify.sh check 6).
+record_served() {
+  local tag="$1" slot="$2" event="$3"
+  [ -n "$tag" ] || return 0
+  if [ -x "$LEDGER" ]; then
+    "$LEDGER" record --stamp "$tag" --slot "$slot" --mode "$MODE" --event "$event" \
+      --run-id "$DEPLOY_RUN_ID" >>"$LOG" 2>&1 \
+      || log "warning: deploy ledger write failed for $tag (GET /api/deploys may report served_since=null)"
+  else
+    log "warning: $LEDGER missing — deploy ledger not updated for $tag"
+  fi
+}
+
+# ledger_head_stamp — newest recorded stamp (empty when none/unreadable).
+ledger_head_stamp() {
+  [ -x "$LEDGER" ] || { printf ''; return 0; }
+  "$LEDGER" head-stamp 2>/dev/null || true
+}
+
+# reconcile_ledger <tag> <slot> — if the ledger's newest transition is not the
+# tag this stack is actually serving, append a reconciled entry. This is the
+# anti-drift guard for a stack brought up without a switch (restore, manual
+# `compose up`, ansible reconcile).
+reconcile_ledger() {
+  local tag="$1" slot="$2" head
+  [ -n "$tag" ] || return 0
+  head=$(ledger_head_stamp)
+  if [ "$head" = "$tag" ]; then
+    log "deploy ledger head already $tag"
+  else
+    log "deploy ledger head '${head:-none}' != served $tag — recording reconciled transition"
+    record_served "$tag" "$slot" "reconciled"
+  fi
+}
 
 # --- static config ----------------------------------------------------------
 [ -f "$COMPOSE" ] || die "missing $COMPOSE (run infra/ansible/playbook.yml)"
@@ -248,6 +296,7 @@ if [ "$RECONCILE" = "1" ]; then
       exit 0
       ;;
   esac
+  reconcile_ledger "$ACTIVE_TAG" "$ACTIVE"
   exec /opt/reemco/scripts/verify.sh --tag "$ACTIVE_TAG"
 fi
 
@@ -263,6 +312,7 @@ if [ "$TAG" = "$ACTIVE_TAG" ]; then
   log "tag $TAG is already active on $ACTIVE — reconciling stack shape, then re-verifying"
   write_state "$BLUE_TAG" "$GREEN_TAG" "$ACTIVE"
   reconcile_stack "$ACTIVE"
+  reconcile_ledger "$TAG" "$ACTIVE"
   exec /opt/reemco/scripts/verify.sh --tag "$TAG"
 fi
 
@@ -319,6 +369,10 @@ fi
 # From here the new build is the served one. Record it before verifying so the
 # state file cannot describe an upstream that is no longer live.
 write_state "$NEW_BLUE" "$NEW_GREEN" "$TARGET"
+# REEA-1291 — the head changed NOW: append the provenance transition before the
+# gate runs, so a build that fails verification is still recorded as having been
+# served (and the revert below records the way back).
+record_served "$TAG" "$TARGET" "served"
 
 if /opt/reemco/scripts/verify.sh --tag "$TAG"; then
   log "deploy verified: $TAG on $TARGET"
@@ -326,6 +380,10 @@ else
   log "post-switch verify FAILED for $TAG — switching the proxy back to $ACTIVE"
   if ! switch_upstream "$ACTIVE"; then
     log "ROLLBACK SWITCH FAILED — page the on-call (proxy may still point at $TARGET)"
+  else
+    # REEA-1291 — the head moved back; record the revert so a QA verdict taken
+    # across this window can see the flip instead of an unchanged first-seen.
+    record_served "$ACTIVE_TAG" "$ACTIVE" "reverted"
   fi
   # The active slot is the old one again; the target slot keeps the new tag
   # recorded (it will be overwritten by the next deploy or rollback).

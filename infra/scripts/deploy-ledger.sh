@@ -1,0 +1,148 @@
+#!/usr/bin/env bash
+# REEA-1291 — the deploy provenance ledger writer.
+#
+# WHY: /api/health says WHICH build is live, never WHEN it went live, so a QA
+# verdict could silently stop describing the served head after a later deploy
+# (REEA-1272 PASSed on 7c42e831, then REEA-1280 served a62b750). GET
+# /api/deploys reads this ledger; QA answers "was the head stable from X to Y?"
+# from it. The ledger is only as honest as its writer, so this script is the
+# SINGLE writer, called from the deploy path at the exact moment of a switch —
+# never from a request, never per user.
+#
+#   deploy-ledger.sh record --stamp <sha> --slot <app|app_green> \
+#       --mode <deploy|rollback|reconcile|observed> --event <served|reverted|reconciled|observed> \
+#       [--run-id <github run id>]
+#   deploy-ledger.sh head-stamp          # newest recorded stamp, empty if none
+#   deploy-ledger.sh path                # absolute path of the ledger file
+#   deploy-ledger.sh show                # the raw ledger document
+#
+# Storage: <ledger volume mountpoint>/deploys.json, the durable `ledger` docker
+# volume mounted read-only into the app at /data/ledger (compose.prod.yml). It
+# is in backup.sh's path set. Retention: newest 50 transitions; older rows are
+# dropped on append. The app reads the same file; it never writes.
+#
+# Idempotency: appending the stamp that is already the newest transition is a
+# no-op (a same-tag reconcile or a repeated probe cannot inflate the ledger).
+# Concurrent writers are serialised with flock. Every write is tmp+rename, so a
+# reader never sees a half-written document.
+#
+# Least privilege: needs the docker CLI (volume inspect) and jq; writes only
+# inside the ledger volume and /var/lock. No secrets are read or logged.
+set -euo pipefail
+
+VOLUME=reemco_ledger
+FILE_NAME=deploys.json
+MAX_ENTRIES=50
+LOCK=/var/lock/reemco-deploy-ledger.lock
+# Local/test override only (production never sets it): point the writer at an
+# explicit file instead of resolving the docker volume. The app side has its own
+# override (REEMCO_DEPLOY_LEDGER_DIR).
+LEDGER_FILE_OVERRIDE=${REEMCO_DEPLOY_LEDGER_FILE:-}
+
+die() { echo "deploy-ledger.sh: $*" >&2; exit 1; }
+
+ledger_file() {
+  if [ -n "$LEDGER_FILE_OVERRIDE" ]; then
+    printf '%s' "$LEDGER_FILE_OVERRIDE"
+    return 0
+  fi
+  local mp=""
+  mp=$(docker volume inspect "$VOLUME" --format '{{.Mountpoint}}' 2>/dev/null || true)
+  # Fallback keeps a read useful before the volume exists (first deploy).
+  [ -n "$mp" ] || mp="/var/lib/docker/volumes/${VOLUME}/_data"
+  printf '%s/%s' "$mp" "$FILE_NAME"
+}
+
+cmd_path() { ledger_file; }
+
+cmd_show() {
+  local file
+  file=$(ledger_file)
+  if [ -f "$file" ]; then cat "$file"; else printf '{"version":1,"entries":[]}\n'; fi
+}
+
+# Newest recorded stamp, empty when the ledger has none (or is unreadable).
+cmd_head_stamp() {
+  local file
+  file=$(ledger_file)
+  [ -f "$file" ] || return 0
+  jq -r '(.entries // [])[0].stamp // empty' "$file" 2>/dev/null || true
+}
+
+cmd_record() {
+  local stamp="" slot="" mode="" event="" run_id="manual"
+  while [ $# -gt 0 ]; do
+    case "$1" in
+      --stamp) stamp="${2:-}"; shift 2 ;;
+      --slot) slot="${2:-}"; shift 2 ;;
+      --mode) mode="${2:-}"; shift 2 ;;
+      --event) event="${2:-}"; shift 2 ;;
+      --run-id) run_id="${2:-manual}"; shift 2 ;;
+      *) die "record: unknown argument $1" ;;
+    esac
+  done
+  stamp=$(printf '%s' "$stamp" | tr 'A-F' 'a-f')
+  printf '%s' "$stamp" | grep -Eq '^[0-9a-f]{7,40}$' || die "record: --stamp '$stamp' is not a commit sha"
+  case "$slot" in app|app_green|"") : ;; *) die "record: --slot '$slot' must be app or app_green" ;; esac
+  [ -n "$mode" ] || die "record: --mode is required"
+  [ -n "$event" ] || die "record: --event is required"
+
+  local file now tmp doc
+  file=$(ledger_file)
+  mkdir -p "$(dirname "$file")"
+
+  # Serialise appends (deploy.sh, a rollback and the uptime probe can meet).
+  exec 9>"$LOCK"
+  flock -w 20 9 || { echo "deploy-ledger.sh: warning: could not lock $LOCK" >&2; }
+
+  now=$(date -u +%FT%TZ)
+  doc='{"version":1,"entries":[]}'
+  if [ -f "$file" ]; then
+    doc=$(cat "$file" 2>/dev/null || echo '{"version":1,"entries":[]}')
+  fi
+  # A corrupt ledger must not wedge the deploy: rebuild it rather than abort.
+  printf '%s' "$doc" | jq -e '(.entries // []) | type == "array"' >/dev/null 2>&1 \
+    || doc='{"version":1,"entries":[]}'
+
+  # Idempotent: the same stamp is already the newest transition.
+  if [ "$(printf '%s' "$doc" | jq -r '(.entries // [])[0].stamp // empty' 2>/dev/null || true)" = "$stamp" ]; then
+    echo "deploy-ledger.sh: $stamp already recorded as the newest transition (no-op)"
+    return 0
+  fi
+
+  tmp=$(mktemp "${file}.XXXXXX")
+  if ! jq -c \
+      --arg stamp "$stamp" \
+      --arg served_at "$now" \
+      --arg slot "$slot" \
+      --arg mode "$mode" \
+      --arg event "$event" \
+      --arg run_id "$run_id" \
+      --argjson max "$MAX_ENTRIES" \
+      '.version = 1
+       | .updated_at = $served_at
+       | .retention_max_entries = $max
+       | .entries = ([{stamp:$stamp, served_at:$served_at, slot:$slot, mode:$mode, event:$event, run_id:$run_id}]
+                     + ((.entries // []) | map(select(.stamp != null and .served_at != null))))
+       | .entries = .entries[0:$max]' \
+      <<<"$doc" >"$tmp"; then
+    rm -f "$tmp"
+    die "record: jq could not build the ledger document"
+  fi
+  chmod 0644 "$tmp"
+  mv "$tmp" "$file"
+  echo "deploy-ledger.sh: recorded $stamp ($event/$mode, slot ${slot:-n/a}) at $now -> $file"
+}
+
+cmd="${1:-}"
+[ $# -gt 0 ] && shift || true
+case "$cmd" in
+  record) cmd_record "$@" ;;
+  head-stamp) cmd_head_stamp ;;
+  path) cmd_path ;;
+  show) cmd_show ;;
+  ""|-h|--help)
+    sed -n '2,30p' "$0"
+    ;;
+  *) die "unknown command '$cmd' (record|head-stamp|path|show)" ;;
+esac

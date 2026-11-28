@@ -156,7 +156,8 @@ jobs:
           scp -o BatchMode=yes -o ConnectTimeout=15 -o StrictHostKeyChecking=yes -i ~/.ssh/id_ed25519 \
             infra/compose.prod.yml infra/Caddyfile "$TARGET:/opt/reemco/"
           scp -o BatchMode=yes -o ConnectTimeout=15 -o StrictHostKeyChecking=yes -i ~/.ssh/id_ed25519 \
-            infra/scripts/deploy.sh infra/scripts/rollback.sh infra/scripts/verify.sh infra/scripts/backup.sh \
+            infra/scripts/deploy.sh infra/scripts/deploy-ledger.sh infra/scripts/rollback.sh \
+            infra/scripts/verify.sh infra/scripts/backup.sh \
             infra/scripts/assert-containers.sh infra/scripts/docker-user-firewall.sh \
             infra/scripts/uptime-probe.sh infra/scripts/link-smoke.sh infra/scripts/health-probe.sh \
             "$TARGET:/opt/reemco/scripts/"
@@ -199,7 +200,7 @@ jobs:
           set -euo pipefail
           TARGET="${{ secrets.DEPLOY_USER || 'deploy' }}@${{ secrets.DEPLOY_HOST }}"
           ssh -o BatchMode=yes -o ConnectTimeout=15 -o StrictHostKeyChecking=yes -i ~/.ssh/id_ed25519 "$TARGET" \
-            "sudo /opt/reemco/scripts/deploy.sh --tag ${{ steps.tag.outputs.sha }}"
+            "sudo /opt/reemco/scripts/deploy.sh --tag ${{ steps.tag.outputs.sha }} --run-id ${{ github.run_id }}"
 
       # Verification from OUTSIDE the box: the gate must prove the public
       # surface, not loopback. Same checks as the retired Vercel pipeline
@@ -351,7 +352,7 @@ jobs:
           TARGET="${{ secrets.DEPLOY_USER || 'deploy' }}@${{ secrets.DEPLOY_HOST }}"
           echo "external verification failed — invoking on-host rollback"
           ssh -o BatchMode=yes -o ConnectTimeout=15 -o StrictHostKeyChecking=yes -i ~/.ssh/id_ed25519 "$TARGET" \
-            'sudo /opt/reemco/scripts/rollback.sh' || echo "::warning::rollback did not complete — page the on-call"
+            "sudo /opt/reemco/scripts/rollback.sh --run-id ${{ github.run_id }}" || echo "::warning::rollback did not complete — page the on-call"
 
       - name: Alert on failure
         if: failure()

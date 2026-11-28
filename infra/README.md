@@ -76,12 +76,44 @@ switch, not a stop-then-start:
 6. Only then stop the old slot. It is kept **stopped, not removed**, so
    `rollback.sh` is a start + switch, not a rebuild.
 
-Both slots mount the same durable volumes (metrics/events/collect): the new slot
-must read the state the old one wrote after the switch. Writes are append-only
-or tmp+rename, so the overlap cannot corrupt a file. `assert-containers.sh`
-asserts the active slot's hardening and that its running image tag matches the
-recorded state. `health-probe.sh` follows the active slot's port instead of a
-hardcoded 3000.
+Both slots mount the same durable volumes (metrics/events/collect/ledger): the
+new slot must read the state the old one wrote after the switch. Writes are
+append-only or tmp+rename, so the overlap cannot corrupt a file.
+`assert-containers.sh` asserts the active slot's hardening and that its running
+image tag matches the recorded state. `health-probe.sh` and `uptime-probe.sh`
+follow the active slot's port instead of a hardcoded 3000.
+
+### Deploy provenance ledger (REEA-1291)
+
+`GET /api/deploys` answers **when** each served stamp went live, so a QA verdict
+can be scoped to a stable head instead of being silently invalidated by a later
+deploy (REEA-1272 PASSed on `7c42e831`, then REEA-1280 served `a62b750`).
+
+- **Source of truth**: `deploy-ledger.sh record`, called by `deploy.sh`
+  immediately after a validated Caddy upstream switch (`event=served`), after a
+  failed post-switch verify switches back (`event=reverted`), and by the
+  reconcile paths when the ledger is behind reality (`event=reconciled`). The
+  10-minute `uptime-probe.sh` appends `event=observed` when it sees a served head
+  the ledger does not know (manual image swap / restore). **No request ever
+  writes to it** — the route is a pure read, with no rate-limit INCR and no
+  per-query/per-user storage.
+- **Storage**: `deploys.json` in the durable `reemco_ledger` docker volume,
+  mounted read-only into the app at `/data/ledger`, written host-side by the
+  deploy path. Retention: newest 50 transitions, truncated on append. The volume
+  is in `backup.sh`'s path set, so a restore drill carries provenance.
+- **Payload**: `current.served_since` (start of the current serving window, or
+  `null` when the ledger head disagrees with the served build), `deploys` (the
+  transitions, newest first, each with its UTC serving-window start), `stamps`
+  (each distinct stamp with its first-seen UTC time) and `methodology`
+  (source/retention/stability read on the wire).
+- **Stability read**: if `current.served_since` is at or before X and no
+  `deploys` entry falls inside (X, Y], the head did not move during the window.
+- **Cache**: `cache-control: no-store` — a cached provenance read would repeat
+  the stale-head defect in another endpoint.
+- **Gate**: `verify.sh` check 6 asserts the host ledger head equals the deployed
+  tag and, when the artifact serves the route, that it agrees with the served
+  stamp and is `no-store`. A rollback to a pre-REEA-1291 artifact (route 404) is
+  attested by the host ledger instead of failing the rollback.
 
 If a 503 is ever unavoidable, the Caddyfile serves a readable page with
 `Retry-After: 5` — for both Caddy's own no-upstream error (`handle_errors`) and
@@ -174,6 +206,11 @@ from git.
    `REEMCO_KV_TOKEN=` line (dead: no consumer, the KV REST surface was replaced by
    RESP to Valkey) or when any hand-made `/etc/reemco/*.bak-*` env copy remains
    (REEA-1086 F8). Both are host-side checks; the deploy gate runs them on the box.
+9. Deploy provenance (REEA-1291) — `verify.sh` fails unless the host ledger head is
+   the deployed tag, and, when the artifact serves `GET /api/deploys`, unless the
+   route reports `current.agrees_with_ledger: true` with a non-empty `served_since`
+   and `cache-control: no-store`. A rollback to a pre-REEA-1291 artifact (route 404)
+   is attested by the host ledger head instead, so the rollback path stays usable.
 
 The build gate is CI-side rather than in `infra/Dockerfile`: the box's CPU is
 production capacity, and `.dockerignore` excludes `.github` while

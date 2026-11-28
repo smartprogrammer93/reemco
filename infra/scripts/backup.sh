@@ -9,8 +9,8 @@
 # RAID is not backup. This is the only copy that survives losing the box.
 #
 # The app's durable state lives in docker named volumes (compose.prod.yml
-# mounts events/metrics/collect/redis). There is no /data on the host, so the
-# default path list below is the volume mountpoints — a backup pointed at
+# mounts events/metrics/collect/redis/ledger). There is no /data on the host, so
+# the default path list below is the volume mountpoints — a backup pointed at
 # /data/* would fail restic's path check and never capture the real data.
 set -euo pipefail
 LOG=/var/log/reemco/backup.log
@@ -21,7 +21,9 @@ log() { printf '%s %s\n' "$(date -u +%FT%TZ)" "$*" | tee -a "$LOG"; }
 [ -r "$RESTIC_PASSWORD_FILE" ] || { log "ERROR: RESTIC_PASSWORD_FILE not readable"; exit 1; }
 
 VOL_ROOT=/var/lib/docker/volumes
-DEFAULT_PATHS="$VOL_ROOT/reemco_metrics/_data $VOL_ROOT/reemco_events/_data $VOL_ROOT/reemco_collect/_data $VOL_ROOT/reemco_redis/_data"
+# REEA-1291 — reemco_ledger carries the deploy provenance history, so a restore
+# drill brings back "when did this head go live", not just the data it served.
+DEFAULT_PATHS="$VOL_ROOT/reemco_metrics/_data $VOL_ROOT/reemco_events/_data $VOL_ROOT/reemco_collect/_data $VOL_ROOT/reemco_redis/_data $VOL_ROOT/reemco_ledger/_data"
 PATHS=${BACKUP_PATHS:-$DEFAULT_PATHS}
 # Include the deployable config so a rebuild does not depend on remembering it.
 PATHS="$PATHS /opt/reemco /etc/reemco"

@@ -1,0 +1,48 @@
+/**
+ * REEA-1291 — GET /api/deploys: when did each served stamp go live?
+ *
+ * QA cannot prove a verdict still describes the served head: /api/health names
+ * the build but not its age, and a deploy that lands mid-verification silently
+ * invalidates the measurement. This route reads the append-only ledger the
+ * deploy path writes (infra/scripts/deploy-ledger.sh at the deploy.sh upstream
+ * switch) and answers, from one read:
+ *
+ *   - `current.served_since` — when the answering build became the served head
+ *     (null when the ledger has no matching head: missing file, drift, or a
+ *     head that was never recorded);
+ *   - `deploys` — the recent transitions, newest first, each with the UTC time
+ *     that serving window began;
+ *   - `stamps` — distinct stamps with their first-seen UTC time (literally
+ *     "when this stamp first went live").
+ *
+ * Stability is derivable from the payload alone: if `current.served_since` is
+ * at or before the start of the pass and no `deploys` entry falls inside the
+ * pass window, the head did not move. See `methodology.stability_read`.
+ *
+ * Read-only by design (REEA-1291 AC-1/AC-3): a request does no write — no
+ * per-query or per-user storage, no rate-limit INCR (unlike /api/health and
+ * /api/events, which own counters). The payload comes from one local file read
+ * of the durable ledger volume, so it is cheap enough to be the thing QA reads
+ * before and after a measurement.
+ *
+ * Cache: no-store (REEA-1291 AC-2). The entire point is to see a transition at
+ * the instant it happens; a cached ledger would repeat the defect (a stale
+ * head) in a different endpoint. The read is a local file, not a KV walk.
+ *
+ * A missing/unreadable ledger answers 200 with `ledger.status` set and
+ * `current.served_since: null` rather than 503: the route still names the
+ * served head, and "no provenance" is visible instead of being retried as a
+ * transient failure. The weekly metrics route keeps its 503 rule for its own
+ * store — /api/metrics/weekly's schema is untouched by this ticket.
+ */
+import { buildDeployProvenance } from "@/lib/deploy-ledger";
+
+export const runtime = "nodejs";
+export const dynamic = "force-dynamic";
+
+export async function GET(): Promise<Response> {
+  return Response.json(buildDeployProvenance(), {
+    status: 200,
+    headers: { "cache-control": "no-store" },
+  });
+}

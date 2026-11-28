@@ -43,6 +43,11 @@ services:
       EVENTS_DIR: /data/events
       METRICS_DIR: /data/metrics
       COLLECT_CACHE_DIR: /data/collect
+      # REEA-1291 — GET /api/deploys reads the deploy provenance ledger from
+      # here. The file is written ONLY by the deploy path (deploy.sh ->
+      # deploy-ledger.sh) on the host side of this volume; the app mounts it
+      # read-only and never writes it, so a request creates no per-query state.
+      REEMCO_DEPLOY_LEDGER_DIR: /data/ledger
       # /api/health walks the funnel against its own origin. Pin it to loopback
       # so the probe does not depend on public DNS, TLS or NAT hairpin: those
       # hops are asserted by verify.sh and the external smoke suite instead.
@@ -62,6 +67,10 @@ services:
       - events:/data/events
       - metrics:/data/metrics
       - collect:/data/collect
+      # REEA-1291 — the deploy provenance ledger, read-only in the app. Both
+      # slots mount the same volume: after a switch the new slot reads the same
+      # history, and the file is appended on the host at the switch instant.
+      - ledger:/data/ledger:ro
     depends_on:
       redis:
         condition: service_healthy
@@ -249,6 +258,10 @@ volumes:
   events:
   metrics:
   collect:
+  # REEA-1291 — deploy provenance ledger. Written on the host by the deploy
+  # path, mounted read-only into the app, and included in backup.sh's path set
+  # so provenance survives a restore drill.
+  ledger:
   redis:
   caddy-data:
   caddy-config:

@@ -14,6 +14,10 @@
 #      port set is exactly proxy 80/443 + loopback app 3000, and DOCKER-USER
 #      carries the Reemco allow-list on v4 and v6. Runs only when docker is
 #      available (i.e. on the host).
+#   5. secrets hygiene (REEA-1086 F8): no dead KV token, no stale env backups.
+#   6. deploy provenance (REEA-1291): the ledger head names the deployed tag, and
+#      when the artifact serves GET /api/deploys the wire agrees with it and is
+#      no-store. Skipped for a pre-REEA-1291 artifact on rollback (route 404).
 # Exit 0 = verified; non-zero = treat the deploy as failed.
 set -uo pipefail
 
@@ -147,6 +151,51 @@ if $SUDO test -r /etc/reemco/release.env; then
   echo "secrets hygiene OK (no dead REEMCO_KV_TOKEN, no stale *.bak-*)"
 else
   echo "secrets hygiene: skipped (cannot read /etc/reemco/release.env)"
+fi
+
+# 6. Deploy provenance (REEA-1291). The ledger is the record QA scopes a verdict
+# against, so the deploy gate must prove it names THIS head: a deploy whose
+# ledger write failed would leave /api/deploys reporting an older served_since
+# and silently re-open the defect the ticket closes. Host-side only (docker +
+# the ledger volume). A rollback to a pre-REEA-1291 artifact cannot serve the
+# route (404) — for that artifact the host-side ledger is still the attestation,
+# and the rollback gate must not fail merely because the route is new.
+if command -v docker >/dev/null 2>&1 && docker info >/dev/null 2>&1; then
+  LEDGER=/opt/reemco/scripts/deploy-ledger.sh
+  [ -x "$LEDGER" ] || fail "missing $LEDGER (infra/scripts/deploy-ledger.sh was not synced)"
+  LEDGER_PATH=$("$LEDGER" path 2>/dev/null || true)
+  [ -n "$LEDGER_PATH" ] || fail "deploy ledger path unresolved (REEA-1291)"
+  LEDGER_HEAD=$("$LEDGER" head-stamp 2>/dev/null || true)
+  [ -n "$TAG" ] || fail "deploy ledger check needs --tag"
+  [ "$LEDGER_HEAD" = "$TAG" ] \
+    || fail "deploy ledger head '${LEDGER_HEAD:-none}' != deployed '$TAG' at $LEDGER_PATH (REEA-1291)"
+  echo "deploy ledger head OK: $TAG ($LEDGER_PATH)"
+
+  # When the artifact serves the route, the wire must agree with the host ledger
+  # and must not be cacheable: a cached provenance read repeats the stale-head
+  # defect in a different endpoint.
+  DEPLOY_HEADERS=$(curl -sS -D- -o /tmp/reemco-deploys.json -m 20 "$BASE/api/deploys" 2>/dev/null || true)
+  DEPLOY_CODE=$(printf '%s' "$DEPLOY_HEADERS" | awk 'NR==1{print $2}')
+  if [ "$DEPLOY_CODE" = "404" ]; then
+    echo "deploy ledger route absent on this artifact (pre-REEA-1291) — host ledger attests $TAG"
+  elif [ "$DEPLOY_CODE" = "200" ]; then
+    printf '%s\n' "$DEPLOY_HEADERS" | grep -iq '^cache-control:.*no-store' \
+      || fail "/api/deploys is cacheable (expected cache-control: no-store, REEA-1291 AC-2)"
+    AGREES=$(jq -r '.current.agrees_with_ledger // false' /tmp/reemco-deploys.json 2>/dev/null || true)
+    [ "$AGREES" = "true" ] || fail "/api/deploys does not agree with the served head (REEA-1291)"
+    DEPLOY_STAMP=$(jq -r '.current.stamp // empty' /tmp/reemco-deploys.json 2>/dev/null || true)
+    DEPLOY_SINCE=$(jq -r '.current.served_since // empty' /tmp/reemco-deploys.json 2>/dev/null || true)
+    case "$TAG" in
+      "$DEPLOY_STAMP"*) : ;;
+      *) fail "/api/deploys current.stamp '$DEPLOY_STAMP' does not match deployed '$TAG' (REEA-1291)" ;;
+    esac
+    [ -n "$DEPLOY_SINCE" ] || fail "/api/deploys returned no served_since for the served head (REEA-1291)"
+    echo "deploy ledger route OK: served_since $DEPLOY_SINCE, no-store"
+  else
+    fail "/api/deploys returned ${DEPLOY_CODE:-no response} (expected 200 or 404, REEA-1291)"
+  fi
+else
+  echo "deploy ledger: skipped (docker unavailable in this shell)"
 fi
 
 echo "VERIFY PASSED for ${TAG:-$BASE}"

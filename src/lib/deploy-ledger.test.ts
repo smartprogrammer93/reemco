@@ -1,0 +1,231 @@
+/**
+ * REEA-1291 — deploy provenance ledger pins.
+ *
+ * The ticket's Done bar is "QA can answer 'was the head stable from X to Y?'
+ * from the route alone". These pins hold that property: transitions are
+ * newest-first with their UTC serving-window start, a stamp that was served
+ * twice shows both windows, malformed rows are dropped rather than trusted,
+ * retention is enforced on read, and a missing/unreadable ledger is reported
+ * as a status instead of a 500 (or, worse, as a stable head).
+ */
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { afterAll, describe, expect, it } from "vitest";
+import {
+  DEPLOY_LEDGER_MAX_ENTRIES,
+  buildDeployProvenance,
+  readDeployLedger,
+  stampFirstSeen,
+  stampMatches,
+} from "@/lib/deploy-ledger";
+
+const dirs: string[] = [];
+function ledgerDir(): string {
+  const dir = mkdtempSync(join(tmpdir(), "reemco-test-ledger-"));
+  dirs.push(dir);
+  return dir;
+}
+function writeLedger(dir: string, doc: unknown): string {
+  const path = join(dir, "deploys.json");
+  writeFileSync(path, typeof doc === "string" ? doc : JSON.stringify(doc), "utf8");
+  return path;
+}
+function entry(stamp: string, served_at: string, extra: Record<string, unknown> = {}) {
+  return { stamp, served_at, slot: "app", mode: "deploy", event: "served", run_id: "123", ...extra };
+}
+
+afterAll(() => {
+  for (const dir of dirs) rmSync(dir, { recursive: true, force: true });
+});
+
+const A = "a".repeat(40);
+const B = "b".repeat(40);
+
+describe("REEA-1291 deploy ledger read", () => {
+  it("reads transitions newest-first and derives first-seen per stamp", () => {
+    const dir = ledgerDir();
+    const path = writeLedger(dir, {
+      version: 1,
+      updated_at: "2026-11-28T10:00:00Z",
+      retention_max_entries: DEPLOY_LEDGER_MAX_ENTRIES,
+      entries: [
+        entry(B, "2026-11-28T10:00:00Z"),
+        entry(A, "2026-11-27T09:00:00Z"),
+      ],
+    });
+    const ledger = readDeployLedger({ path });
+    expect(ledger.status).toBe("ok");
+    expect(ledger.entries.map((e) => e.stamp)).toEqual([B, A]);
+
+    const stamps = stampFirstSeen(ledger.entries);
+    expect(stamps.map((s) => [s.stamp, s.first_seen_at, s.windows])).toEqual([
+      [B, "2026-11-28T10:00:00Z", 1],
+      [A, "2026-11-27T09:00:00Z", 1],
+    ]);
+  });
+
+  it("answers 'was the head stable from X to Y' from the payload alone", () => {
+    // A pass that started at 09:30 and ended at 09:50 on A: A was the head for
+    // the whole window, and no transition falls inside it.
+    const dir = ledgerDir();
+    const path = writeLedger(dir, {
+      version: 1,
+      entries: [entry(A, "2026-11-28T09:00:00Z")],
+    });
+    const stable = buildDeployProvenance({
+      path,
+      servedStamp: A.slice(0, 12),
+      now: Date.parse("2026-11-28T09:50:00Z"),
+    });
+    expect(stable.current.agrees_with_ledger).toBe(true);
+    expect(stable.current.served_since).toBe("2026-11-28T09:00:00Z");
+    expect(stable.current.served_since! <= "2026-11-28T09:30:00Z").toBe(true);
+    expect(
+      stable.deploys.filter((e) => e.served_at > "2026-11-28T09:30:00Z" && e.served_at <= "2026-11-28T09:50:00Z"),
+    ).toEqual([]);
+
+    // Now a deploy lands mid-pass (B at 10:00): the same read names the move.
+    writeLedger(dir, {
+      version: 1,
+      entries: [entry(B, "2026-11-28T10:00:00Z"), entry(A, "2026-11-28T09:00:00Z")],
+    });
+    const moved = buildDeployProvenance({
+      path,
+      servedStamp: B.slice(0, 12),
+      now: Date.parse("2026-11-28T10:05:00Z"),
+    });
+    expect(moved.current.served_since).toBe("2026-11-28T10:00:00Z");
+    expect(moved.current.served_for_seconds).toBe(300);
+    const inWindow = moved.deploys.filter(
+      (e) => e.served_at > "2026-11-28T09:30:00Z" && e.served_at <= "2026-11-28T10:05:00Z",
+    );
+    expect(inWindow.map((e) => e.stamp)).toEqual([B]);
+
+    // Drift: the ledger head is B but the box answers with A — name both and
+    // refuse to claim a served_since rather than assert a false stability.
+    const drift = buildDeployProvenance({
+      path,
+      servedStamp: A.slice(0, 12),
+      now: Date.parse("2026-11-28T10:05:00Z"),
+    });
+    expect(drift.current.agrees_with_ledger).toBe(false);
+    expect(drift.current.served_since).toBeNull();
+    expect(drift.current.ledger_head?.stamp).toBe(B);
+  });
+
+  it("keeps a revert visible as a second serving window for the same stamp", () => {
+    const dir = ledgerDir();
+    const path = writeLedger(dir, {
+      version: 1,
+      entries: [
+        entry(A, "2026-11-28T10:00:00Z", { mode: "rollback", event: "reverted" }),
+        entry(B, "2026-11-28T09:58:00Z", { mode: "deploy", event: "served" }),
+        entry(A, "2026-11-28T09:00:00Z", { mode: "deploy", event: "served" }),
+      ],
+    });
+    const payload = buildDeployProvenance({
+      path,
+      servedStamp: A.slice(0, 12),
+      now: Date.parse("2026-11-28T10:01:00Z"),
+    });
+    // served_since is the LATEST window start, not the earliest: a revert is a
+    // head move, and an earliest-first-seen read would hide it.
+    expect(payload.current.served_since).toBe("2026-11-28T10:00:00Z");
+    const stampA = payload.stamps.find((s) => s.stamp === A);
+    expect(stampA).toMatchObject({
+      first_seen_at: "2026-11-28T09:00:00Z",
+      last_served_at: "2026-11-28T10:00:00Z",
+      windows: 2,
+    });
+  });
+
+  it("drops malformed rows and enforces retention on read", () => {
+    const dir = ledgerDir();
+    const entries = [];
+    for (let i = 0; i < DEPLOY_LEDGER_MAX_ENTRIES + 12; i++) {
+      const minute = String(i % 60).padStart(2, "0");
+      const hour = String(Math.floor(i / 60)).padStart(2, "0");
+      entries.push(entry("c".repeat(40), `2026-11-28T${hour}:${minute}:00Z`));
+    }
+    entries.push({ stamp: "not-a-sha", served_at: "2026-11-28T11:00:00Z" });
+    entries.push({ stamp: "d".repeat(40), served_at: "yesterday-ish" });
+    entries.push({ stamp: "e".repeat(40) });
+    const path = writeLedger(dir, { version: 1, entries });
+    const ledger = readDeployLedger({ path });
+    expect(ledger.status).toBe("ok");
+    expect(ledger.entries.length).toBe(DEPLOY_LEDGER_MAX_ENTRIES);
+    expect(ledger.entries.every((e) => e.stamp === "c".repeat(40))).toBe(true);
+  });
+
+  it("reports a missing ledger as missing, not as a stable head", () => {
+    const path = join(ledgerDir(), "deploys.json");
+    const payload = buildDeployProvenance({
+      path,
+      servedStamp: A.slice(0, 12),
+      now: Date.parse("2026-11-28T10:00:00Z"),
+    });
+    expect(payload.ledger.status).toBe("missing");
+    expect(payload.deploys).toEqual([]);
+    expect(payload.current.agrees_with_ledger).toBe(false);
+    expect(payload.current.served_since).toBeNull();
+    expect(payload.current.ledger_head).toBeNull();
+  });
+
+  it("reports an unparseable ledger as unreadable and empty", () => {
+    const dir = ledgerDir();
+    const path = writeLedger(dir, "{not json");
+    const ledger = readDeployLedger({ path });
+    expect(ledger.status).toBe("unreadable");
+    expect(ledger.entries).toEqual([]);
+    // A document with no entries array is also unreadable, never "empty ok".
+    const path2 = writeLedger(ledgerDir(), { version: 1, rows: [] });
+    expect(readDeployLedger({ path: path2 }).status).toBe("unreadable");
+  });
+
+  it("matches a truncated build stamp to its ledger row in either direction", () => {
+    expect(stampMatches(A.slice(0, 12), A)).toBe(true);
+    expect(stampMatches(A, A.slice(0, 12))).toBe(true);
+    expect(stampMatches(B.slice(0, 12), A)).toBe(false);
+    expect(stampMatches("", A)).toBe(false);
+  });
+
+  it("publishes the source of truth, retention and stability method on the wire", () => {
+    const dir = ledgerDir();
+    const path = writeLedger(dir, { version: 1, entries: [entry(A, "2026-11-28T09:00:00Z")] });
+    const payload = buildDeployProvenance({
+      path,
+      servedStamp: A.slice(0, 12),
+      now: Date.parse("2026-11-28T09:30:00Z"),
+    });
+    expect(payload.methodology.source_of_truth).toContain("deploy.sh");
+    expect(payload.methodology.retention).toContain(String(DEPLOY_LEDGER_MAX_ENTRIES));
+    expect(payload.methodology.stability_read).toContain("served_since");
+    expect(payload.ledger.source_of_truth).toContain("deploy-ledger.sh");
+  });
+});
+
+describe("REEA-1291 GET /api/deploys", () => {
+  it("answers 200 no-store with real entries from the configured ledger dir", async () => {
+    const dir = ledgerDir();
+    writeLedger(dir, {
+      version: 1,
+      updated_at: "2026-11-28T10:00:00Z",
+      entries: [entry(B, "2026-11-28T10:00:00Z"), entry(A, "2026-11-27T09:00:00Z")],
+    });
+    process.env.REEMCO_DEPLOY_LEDGER_DIR = dir;
+    const { GET } = await import("@/app/api/deploys/route");
+    const res = await GET();
+    expect(res.status).toBe(200);
+    expect(res.headers.get("cache-control")).toBe("no-store");
+    const body = await res.json();
+    expect(body.ledger.status).toBe("ok");
+    expect(body.ledger.entries_count).toBe(2);
+    expect(body.deploys.map((e: { stamp: string }) => e.stamp)).toEqual([B, A]);
+    expect(body.stamps).toHaveLength(2);
+    expect(typeof body.current.stamp).toBe("string");
+    expect(body.current.ledger_head.stamp).toBe(B);
+    // AC-3: the weekly schema is untouched — this route is the chosen surface.
+    expect(body).not.toHaveProperty("weeks");
+  });
+});

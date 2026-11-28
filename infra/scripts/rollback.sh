@@ -17,9 +17,11 @@ set -euo pipefail
 
 PREV_FILE=/etc/reemco/image-tag.prev.env
 TAG=""
+RUN_ID="${REEMCO_DEPLOY_RUN_ID:-manual}"
 while [ $# -gt 0 ]; do
   case "$1" in
     --tag) TAG="${2:-}"; shift 2 ;;
+    --run-id) RUN_ID="${2:-manual}"; shift 2 ;;
     *) echo "rollback.sh: unknown argument $1" >&2; exit 2 ;;
   esac
 done
@@ -33,4 +35,4 @@ printf '%s' "$TAG" | grep -Eq '^[0-9a-f]{40}$' || { echo "rollback.sh: rollback 
 # deploy.sh re-records image-tag.prev.env from the currently active slot before
 # it switches, so re-running rollback.sh toggles back — idempotent, and a failed
 # rollback can itself be rolled back.
-exec /opt/reemco/scripts/deploy.sh --tag "$TAG" --mode rollback
+exec /opt/reemco/scripts/deploy.sh --tag "$TAG" --mode rollback --run-id "$RUN_ID"
