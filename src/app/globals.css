@@ -1597,13 +1597,6 @@ html[lang="ar"] .coverage-line.has-status {
 
   color: var(--rc-savings);
 }
-.rc-card-share {
-
-  position: absolute;
-  inset-block-start: 6px;
-  inset-inline-end: 6px;
-  z-index: 2;
-}
 @media (min-width: 641px){
 .rc-share-wa--pdp {
 
@@ -1778,10 +1771,94 @@ html[lang="ar"] .coverage-line.has-status {
 }
 .rc-card-share {
 
+  /* REEA-1318 — the copy-failed fallback is a child of this box, so the box
+     itself must span the media frame: a 44px anchor-sized containing block
+     made `max-inline-size:100%` resolve to 44px and the unboxed fallback
+     escaped the media's inline-end (51px outside the 112px frame at 375,
+     clipped by `.rc-card-media{overflow:hidden}`). The overlay is
+     pointer-transparent; the anchor opts back in below. */
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  pointer-events: none;
+}
+.rc-card-share > .rc-share-wa {
+
   position: absolute;
   inset-block-start: 6px;
   inset-inline-end: 6px;
-  z-index: 2;
+}
+/* The overlay is pointer-transparent so it cannot swallow media interactions;
+   only the enabled anchor opts back in. The disabled state keeps the base
+   `.rc-share-wa[aria-disabled="true"]{pointer-events:none}`. */
+.rc-card-share > .rc-share-wa:not([aria-disabled="true"]) {
+
+  pointer-events: auto;
+}
+/* The fallback must stay scrollable/selectable: pointer-events is inherited,
+   so the pointer-transparent overlay would otherwise make the <output> inert. */
+.rc-card-share > .rc-share-wa__fallback {
+
+  pointer-events: auto;
+}
+/* REEA-1318 — the copy-failed fallback is rendered on /results too, so its
+   base box belongs to the results stylesheet (globals.css). REEA-1286 had moved
+   it to surfaces.css, which left the shelf-card fallback with no inline/block
+   cap at all (`max-inline-size:none / overflow:visible` on the served head).
+   The block is absolute and scrolls inside the media frame; it adds no layout
+   height (AC2). */
+.rc-share-wa__fallback {
+
+  position: absolute;
+  inset-block-start: calc(44px + 6px);
+  inset-inline-end: 0;
+  z-index: 3;
+  inline-size: max-content;
+  max-inline-size: min(240px, calc(100vw - 48px));
+  max-block-size: 40px;
+  overflow: auto;
+  padding: 6px 8px;
+  border: 1px solid var(--rc-line);
+  border-radius: var(--rc-radius-control);
+  background: var(--rc-surface);
+  color: var(--rc-ink);
+  font: var(--rc-text-small);
+  white-space: pre-wrap;
+  user-select: all;
+}
+.rc-share-wa__fallback-prompt {
+
+  display: block;
+  margin-block-end: 2px;
+  font-weight: 600;
+  color: var(--rc-ink);
+  /* The prompt is a label, not payload: keep it out of a manual copy so the
+     pasted clipboard is the message alone. */
+  user-select: none;
+}
+.rc-share-wa__fallback-message {
+
+  display: block;
+}
+@media (max-width: 640px){
+/* REEA-1318 — both media frames are 112x112 at 375. The 40px block cap from
+   REEA-1264 is shorter than the wrapped §5 prompt (44px EN / 50px AR), so it
+   scroll-clipped the prompt's last line; the card fallback also had no inline
+   cap because its 44px `.rc-card-share` containing block made `100%` resolve to
+   44px. The card share box now spans the media (above), so `100%` here is the
+   110px padding box, and the block cap leaves the 44px+6px anchor row above it.
+   The prompt rides the label token so a message line stays visible in the
+   remaining 112px frame instead of the prompt eating all of it. */
+.rc-share-wa__fallback {
+
+    max-inline-size: 100%;
+    max-block-size: calc(100% - 48px);
+    overflow-wrap: anywhere;
+  }
+.rc-share-wa__fallback-prompt {
+
+    font: var(--rc-text-label);
+  }
 }
 .rc-card-media .rc-media-glyph {
 

@@ -88,6 +88,11 @@ const RESULTS_SELECTORS = [
   ".result-card",
   ".empty-state",
   ".rc-share-wa",
+  // REEA-1318 — the shelf card renders the copy-failed fallback, so its box
+  // must ship with /results (it was left behind in surfaces.css by REEA-1286).
+  ".rc-share-wa__fallback",
+  ".rc-share-wa__fallback-prompt",
+  ".rc-share-wa__fallback-message",
 ];
 
 /** Surfaces that render the moved rules; each must import surfaces.css. */
@@ -152,6 +157,20 @@ describe("REEA-1286 — results stylesheet keeps the shelf contract", () => {
     for (const selector of moved) {
       expect(selectorRe(selector).test(globals), `globals.css still carries ${selector}`).toBe(false);
       expect(selectorRe(selector).test(surfaces), `surfaces.css is missing ${selector}`).toBe(true);
+    }
+  });
+
+  it("REEA-1318 — the copy-failed fallback box stays in the results stylesheet", () => {
+    // The shelf card renders this <output>, so /results must ship its box;
+    // leaving it in surfaces.css made the card fallback `max-inline-size:none`
+    // on the served head and clipped 51px of the prompt outside the media.
+    for (const selector of [
+      ".rc-share-wa__fallback",
+      ".rc-share-wa__fallback-prompt",
+      ".rc-share-wa__fallback-message",
+    ]) {
+      expect(globals.includes(selector), `globals.css is missing ${selector}`).toBe(true);
+      expect(surfaces.includes(selector), `surfaces.css still carries ${selector}`).toBe(false);
     }
   });
 

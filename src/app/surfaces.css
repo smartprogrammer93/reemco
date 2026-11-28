@@ -219,45 +219,9 @@
     display: inline;
   }
 }
-.rc-share-wa__fallback {
-
-  position: absolute;
-  inset-block-start: calc(44px + 6px);
-  inset-inline-end: 0;
-  z-index: 3;
-  inline-size: max-content;
-  max-inline-size: min(240px, calc(100vw - 48px));
-  max-block-size: 40px;
-  overflow: auto;
-  padding: 6px 8px;
-  border: 1px solid var(--rc-line);
-  border-radius: var(--rc-radius-control);
-  background: var(--rc-surface);
-  color: var(--rc-ink);
-  font: var(--rc-text-small);
-  white-space: pre-wrap;
-  user-select: all;
-}
-.rc-share-wa__fallback-prompt {
-
-  display: block;
-  margin-block-end: 2px;
-  font-weight: 600;
-  color: var(--rc-ink);
-  /* The prompt is a label, not payload: keep it out of a manual copy so the
-     pasted clipboard is the message alone. */
-  user-select: none;
-}
-.rc-share-wa__fallback-message {
-
-  display: block;
-}
-@media (max-width: 640px){
-.rc-product-media > .rc-share-wa__fallback {
-
-    max-inline-size: 100%;
-  }
-}
+/* REEA-1318 — the fallback base box lives in globals.css because /results
+   renders it too; only the PDP-specific anchor placement stays in this
+   surfaces sheet. */
 .rc-partial .who {
 
   color: var(--rc-ink);
