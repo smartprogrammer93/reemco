@@ -120,17 +120,33 @@ function validatorErrors(node, path = "$", out = []) {
   return out;
 }
 
-async function validateJsonLd(jsonLd) {
+async function validateJsonLd(jsonLd, attempt = 0) {
   const html = `<html><head><script type="application/ld+json">${jsonLd}</script></head><body></body></html>`;
-  const res = await fetch("https://validator.schema.org/validate", {
-    method: "POST",
-    headers: { "content-type": "application/x-www-form-urlencoded" },
-    body: new URLSearchParams({ html }).toString(),
-  });
-  const text = await res.text();
-  // The endpoint prefixes its JSON with the JSONP guard `)]}'`.
-  const payload = JSON.parse(text.replace(/^\)\]\}'\n?/, ""));
-  return validatorErrors(payload);
+  try {
+    const res = await fetch("https://validator.schema.org/validate", {
+      method: "POST",
+      headers: { "content-type": "application/x-www-form-urlencoded" },
+      body: new URLSearchParams({ html }).toString(),
+    });
+    const text = await res.text();
+    // The endpoint prefixes its JSON with the JSONP guard `)]}'`. A 429/503 or
+    // an HTML maintenance page is retried; only a parsed payload is evidence.
+    const body = text.trim().replace(/^\)\]\}'\n?/, "");
+    if (res.status !== 200 || !body.startsWith("{")) {
+      if (attempt < 3) {
+        await new Promise((resolve) => setTimeout(resolve, 3000 * (attempt + 1)));
+        return validateJsonLd(jsonLd, attempt + 1);
+      }
+      return [`validator unavailable (HTTP ${res.status})`];
+    }
+    return validatorErrors(JSON.parse(body));
+  } catch (err) {
+    if (attempt < 3) {
+      await new Promise((resolve) => setTimeout(resolve, 3000 * (attempt + 1)));
+      return validateJsonLd(jsonLd, attempt + 1);
+    }
+    return [`validator request failed: ${err.message}`];
+  }
 }
 
 function canonicalOf(html) {
