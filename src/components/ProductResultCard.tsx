@@ -951,6 +951,7 @@ export default function ProductResultCard({
     <article
       className={`rc-card result-card min-w-0${oos ? " is-oos" : ""}${cascadeIndex != null ? " pulse-cascade" : ""}`}
       style={cascadeIndex != null ? ({ "--cascade-index": cascadeIndex } as React.CSSProperties) : undefined}
+      data-rank={rank >= 0 ? rank + 1 : undefined}
       {...comparisonAttrs}
     >
       <div className="rc-card-top">

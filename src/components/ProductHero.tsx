@@ -65,6 +65,63 @@ function sortLiveOffers(offers: LiveOffer[], scope: CountryCode | null): LiveOff
   return sortOffersByMarket(offers, null, scope);
 }
 
+/** Mizan §3.5 — the price-spread ruler. Marks are plotted only for offers
+ * that actually arrived; the sr-only table is the real carrier, so the SVG
+ * is a delighter, never the only comparison surface. */
+function PriceRuler({ offers, locale }: { offers: LiveOffer[]; locale?: Locale }) {
+  const t = getStrings(locale ?? clientLocale());
+  const priced = offers
+    .filter((o) => o.currency.trim().toUpperCase() === "KWD" && Number.isFinite(o.price) && o.price > 0)
+    .sort((a, b) => a.price - b.price);
+  if (priced.length < 2) return null;
+  const min = priced[0].price;
+  const max = priced[priced.length - 1].price;
+  const span = Math.max(max - min, 0.001);
+  const x = (p: number) => 12 + ((p - min) / span) * 296;
+  return (
+    <figure className="rc-price-ruler">
+      <figcaption>
+        <span>{t.priceSpread}</span>
+        <span className="rc-price-ruler-count">{priced.length}</span>
+      </figcaption>
+      <svg viewBox="0 0 320 64" role="img" aria-label={t.priceSpread}>
+        <line x1="12" y1="40" x2="308" y2="40" stroke="currentColor" strokeWidth="1.5" />
+        <line x1="12" y1="34" x2="12" y2="46" stroke="currentColor" strokeWidth="1.5" />
+        <line x1="308" y1="34" x2="308" y2="46" stroke="currentColor" strokeWidth="1.5" />
+        {priced.map((o, i) => (
+          <g key={`${o.merchant}-${o.price}-${i}`}>
+            <line x1={x(o.price)} y1="34" x2={x(o.price)} y2="46" stroke="currentColor" strokeWidth="1.5" />
+            <rect x={x(o.price) - 2.5} y="28" width="5" height="5" fill="currentColor" />
+          </g>
+        ))}
+      </svg>
+      <div className="rc-price-ruler-legend">
+        <bdi className="tabular">{formatCountryPrice(min, "KWD", HOME_MARKET).primary}</bdi>
+        <bdi className="tabular">{formatCountryPrice(max, "KWD", HOME_MARKET).primary}</bdi>
+      </div>
+      <div className="sr-only">
+        <table>
+        <caption>{t.priceSpread}</caption>
+        <thead>
+          <tr>
+            <th scope="col">{t.pricesHeading}</th>
+            <th scope="col">KWD</th>
+          </tr>
+        </thead>
+        <tbody>
+          {priced.map((o, i) => (
+            <tr key={`${o.merchant}-${o.price}-${i}`}>
+              <th scope="row">{o.merchant}</th>
+              <td>{formatCountryPrice(o.price, "KWD", HOME_MARKET).primary}</td>
+            </tr>
+          ))}
+        </tbody>
+        </table>
+      </div>
+    </figure>
+  );
+}
+
 function ProductMedia({
   product,
   query,
@@ -616,6 +673,7 @@ function ProductHeroBody({
                   couponText={bestCoupon?.discount}
                 />
               )}
+              <PriceRuler offers={offers} locale={locale} />
               <div className="rc-hero-offer">
                 <HeroOfferRow offer={best} locale={locale} nowMs={now} primary scope={scope} />
               </div>

@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
-import { Inter, Noto_Sans_Arabic, Space_Grotesk } from "next/font/google";
+import { IBM_Plex_Mono, IBM_Plex_Sans, IBM_Plex_Sans_Arabic } from "next/font/google";
 import Link from "next/link";
 import HeaderSearch from "@/components/HeaderSearch";
 import HeaderMenu from "@/components/HeaderMenu";
@@ -12,29 +12,29 @@ import { resolveRequestLocale } from "@/lib/i18n-server";
 import { resolveRequestTheme } from "@/lib/theme-server";
 import { servedStylesheetCss } from "@/lib/served-stylesheet";
 
-/* Theme v1 §6: Inter 400/500/600/700, display swap; fallback stack in --rc-font-body. */
-const inter = Inter({
-  variable: "--font-inter",
+/* REEA-1292 (Mizan spec §2.3) — IBM Plex is the bilingual superfamily:
+ * Plex Sans for EN, Plex Sans Arabic (a designed AR scale, not a substituted
+ * fallback), Plex Mono for provenance/meta. next/font self-hosts the woff2 at
+ * build time, so there is no runtime Google Fonts request and the served
+ * stylesheet keeps one font path. */
+const plexSans = IBM_Plex_Sans({
+  variable: "--font-plex-sans",
   subsets: ["latin"],
   weight: ["400", "500", "600", "700"],
   display: "swap",
 });
 
-/* Theme v2 (REEA-90 C7, plan §2.2): Space Grotesk 600/700 for display/headers. */
-const spaceGrotesk = Space_Grotesk({
-  variable: "--font-space-grotesk",
-  subsets: ["latin"],
-  weight: ["600", "700"],
+const plexArabic = IBM_Plex_Sans_Arabic({
+  variable: "--font-plex-arabic",
+  subsets: ["arabic"],
+  weight: ["400", "500", "600", "700"],
   display: "swap",
 });
 
-/* REEA-1069 — Direction A Arabic is designed, not a mirrored fallback
- * (REEA-1055 RTL checklist §B: Noto Sans Arabic 400/600/700). Loaded through
- * next/font so the AR chrome ships the same self-hosted font path as EN. */
-const notoArabic = Noto_Sans_Arabic({
-  variable: "--font-noto-arabic",
-  subsets: ["arabic"],
-  weight: ["400", "600", "700"],
+const plexMono = IBM_Plex_Mono({
+  variable: "--font-plex-mono",
+  subsets: ["latin"],
+  weight: ["400", "500", "600"],
   display: "swap",
 });
 
@@ -46,8 +46,12 @@ export const metadata: Metadata = {
 
 export function Wordmark({ size = 20 }: { size?: number }) {
   return (
-    <span className="font-bold lowercase" style={{ color: "var(--rc-ink)", fontSize: size }}>
-      reemco
+    <span className="rc-wordmark lat" style={{ fontSize: size }}>
+      {/* Mizan §2.6 — symmetric balance-beam glyph; never mirrored in RTL. */}
+      <svg className="rc-beam" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.8} strokeLinecap="round" aria-hidden>
+        <path d="M3 6h18M12 6v12M8 18h8M3 6v2M21 6v2" />
+      </svg>
+      <span className="rc-wordmark-text">reemco<span className="dot">.</span></span>
     </span>
   );
 }
@@ -66,6 +70,16 @@ export default async function RootLayout({ children }: LayoutProps<"/">) {
   // means no attribute: the shipped @media (prefers-color-scheme: dark) rules
   // keep following the OS, exactly as before this change.
   const theme = await resolveRequestTheme();
+  // REEA-1292 — one baked dateline for the whole document. This is a server
+  // component, so the reading is taken once per request and never recomputed
+  // on hydration; the label is localized chrome, the digits stay Latin.
+  // eslint-disable-next-line react-hooks/purity -- server render clock.
+  const datelineTime = new Intl.DateTimeFormat("en-GB", {
+    hour: "2-digit",
+    minute: "2-digit",
+    timeZone: "Asia/Kuwait",
+    hour12: false,
+  }).format(new Date());
   const dir = localeDir(locale);
   const t = getStrings(locale);
   return (
@@ -73,7 +87,7 @@ export default async function RootLayout({ children }: LayoutProps<"/">) {
       lang={locale}
       dir={dir}
       data-theme={theme ?? undefined}
-      className={`${inter.variable} ${spaceGrotesk.variable} ${notoArabic.variable} h-full antialiased`}
+      className={`${plexSans.variable} ${plexArabic.variable} ${plexMono.variable} h-full antialiased`}
     >
       <body className="flex min-h-full flex-col">
         {/* REEA-1290 — the compiled global stylesheet, once per document.
@@ -117,13 +131,19 @@ export default async function RootLayout({ children }: LayoutProps<"/">) {
             (brand + labelled language/menu controls, then a full-width search
             row with a ≥200px input); at ≥641 it is one 64px row. Every
             control is 44x44. */}
-        <header className="site-header">
+        <header className="site-header" role="banner">
           <div className="rc-header-inner">
             <Link href="/" className="rc-brand focusable" aria-label={t.brandHomeAria}>
-              <span className="rc-wordmark lat">
-                reemco<span className="dot">.</span>
-              </span>
+              <Wordmark size={22} />
             </Link>
+            <nav className="rc-primary-nav" aria-label={t.primaryNav}>
+              <Link href="/results">{t.navCompare}</Link>
+              <Link href="/#categories">{t.navCategories}</Link>
+              <Link href="/about">{t.menuHowCompare}</Link>
+            </nav>
+            <span className="rc-dateline" aria-hidden="true">
+              KUWAIT · KWD · {t.datelineLive} {datelineTime}
+            </span>
             <Suspense fallback={null}>
               <HeaderSearch locale={locale} />
             </Suspense>
@@ -137,30 +157,40 @@ export default async function RootLayout({ children }: LayoutProps<"/">) {
         <main className="flex-1">{children}</main>
         {/* Direction A footer / trust band: affiliate disclosure EN/AR, method
             link, contact, market/currency line, 44px link targets at 375. */}
-        <footer className="rc-footer">
+        <footer className="rc-footer" role="contentinfo">
           <div
             className="mx-auto w-full"
             style={{ maxWidth: "var(--rc-layout-max-w)", paddingInline: "var(--rc-gutter)" }}
           >
-            <div className="rc-footer-grid">
-              <div>
-                <span className="rc-wordmark lat">
-                  reemco<span className="dot">.</span>
-                </span>
-                <p className="rc-disclosure" style={{ marginBlockStart: "var(--rc-space-3)" }}>
-                  {t.footerDisclosure}
-                </p>
+            <div className="rc-colophon-grid">
+              <div className="rc-colophon-brand">
+                <Wordmark size={24} />
+                <p className="rc-disclosure">{t.footerDisclosure}</p>
+                <p className="rc-colophon-method">{t.marketLine}</p>
               </div>
+              <nav aria-label={t.colophonCompare}>
+                <h2>{t.colophonCompare}</h2>
+                <Link href="/results">{t.navCompare}</Link>
+                <Link href="/results?q=price%20drop">{t.homeAllDrops}</Link>
+                <Link href="/#categories">{t.navCategories}</Link>
+              </nav>
+              <nav aria-label={t.colophonCompany}>
+                <h2>{t.colophonCompany}</h2>
+                <FooterNav locale={locale} />
+              </nav>
               <div>
-                <nav className="rc-footer-links" aria-label={t.footerNav}>
-                  <Link href="/about">{t.menuHowCompare}</Link>
-                </nav>
-                <div style={{ marginBlockStart: "var(--rc-space-2)" }}>
-                  <FooterNav locale={locale} />
-                </div>
-                <p className="rc-market-line">{t.marketLine}</p>
+                <h2>{t.colophonLanguage}</h2>
+                <LocaleToggle locale={locale} />
               </div>
+              <nav aria-label={t.colophonCoverage}>
+                <h2>{t.colophonCoverage}</h2>
+                <Link href="/about">{t.menuHowCompare}</Link>
+                <Link href="/contact">{t.footerContact}</Link>
+              </nav>
             </div>
+            <p className="rc-footer-legal">
+              {t.legalLine} · {t.datelineLive} {datelineTime}
+            </p>
           </div>
         </footer>
       </body>

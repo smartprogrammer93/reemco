@@ -65,6 +65,14 @@ export default async function Home() {
       stages: await collectLiveResultsStagedAdmitted(c.query, { retiredLanes }),
     })),
   );
+  // REEA-1292 — one baked dateline for the masthead; server render only.
+  // eslint-disable-next-line react-hooks/purity -- server render clock.
+  const datelineTime = new Intl.DateTimeFormat("en-GB", {
+    hour: "2-digit",
+    minute: "2-digit",
+    timeZone: "Asia/Kuwait",
+    hour12: false,
+  }).format(new Date());
   const discovery = collectHomeDiscovery(runs);
   after(async () => {
     await Promise.all(runs.map((r) => r.stages.allSettled));
@@ -73,6 +81,10 @@ export default async function Home() {
     <>
       <section className="rc-hero">
         <div className="rc-hero-inner">
+          <div className="rc-masthead-top">
+            <span className="rc-kicker">{t.kicker}</span>
+            <span className="rc-dateline">KUWAIT · KWD · {t.datelineLive} {datelineTime}</span>
+          </div>
           <h1>
             {t.heroLead} <span className="hero-accent">{t.heroAccent}</span>
             {t.heroTail}

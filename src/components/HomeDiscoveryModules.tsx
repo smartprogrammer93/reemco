@@ -252,14 +252,16 @@ function ModuleSection({
   note,
   children,
   action,
+  id,
 }: {
   title: string;
   note?: React.ReactNode;
   children: React.ReactNode;
   action?: React.ReactNode;
+  id?: string;
 }) {
   return (
-    <section className="rc-module">
+    <section className="rc-module" id={id}>
       <div className="rc-module-head">
         <div>
           <h2>{title}</h2>
@@ -347,7 +349,7 @@ export default async function HomeDiscoveryModules({
       >
         <PriceDrops module={data.priceDrops} locale={locale} nowMs={nowMs} />
       </ModuleSection>
-      <ModuleSection title={copy.categoriesTitle}>
+      <ModuleSection title={copy.categoriesTitle} id="categories">
         <Categories module={data.categories} locale={locale} />
       </ModuleSection>
       <ModuleSection title={copy.methodTitle}>
