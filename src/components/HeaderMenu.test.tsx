@@ -1,0 +1,67 @@
+// @vitest-environment jsdom
+/**
+ * REEA-1357 — the header menu must be a modal navigation dialog, not the
+ * 220x200 popover the REEA-1343 sign-off rejected.
+ *
+ * These assertions cover what is provable without a browser: dialog semantics
+ * (role/aria-modal), the complete destination list (six links + language), the
+ * trigger's aria-expanded/aria-controls pair, Escape closing, and focus
+ * returning to the trigger. Tab trapping is browser-native for a modal
+ * <dialog> and is measured on the served head by
+ * scripts/reea1357-header-probe.mjs.
+ */
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { afterEach, describe, expect, it } from "vitest";
+import HeaderMenu from "@/components/HeaderMenu";
+
+afterEach(cleanup);
+
+describe("HeaderMenu (REEA-1357)", () => {
+  it("opens a modal dialog listing all seven destinations", () => {
+    render(<HeaderMenu locale="en" switchHref="/ar" />);
+    const trigger = screen.getByRole("button", { name: "Menu" });
+    expect(trigger.getAttribute("aria-haspopup")).toBe("dialog");
+    expect(trigger.getAttribute("aria-controls")).toBe("rc-menu-dialog");
+    expect(trigger.getAttribute("aria-expanded")).toBe("false");
+
+    fireEvent.click(trigger);
+
+    const dialog = document.getElementById("rc-menu-dialog") as HTMLDialogElement;
+    expect(dialog).not.toBeNull();
+    expect(dialog.getAttribute("role")).toBe("dialog");
+    expect(dialog.getAttribute("aria-modal")).toBe("true");
+    expect(dialog.open || dialog.hasAttribute("open")).toBe(true);
+    expect(trigger.getAttribute("aria-expanded")).toBe("true");
+
+    const hrefs = [...dialog.querySelectorAll("a")].map((a) => a.getAttribute("href"));
+    expect(hrefs).toContain("/results"); // Compare
+    expect(hrefs).toContain("/#categories"); // Categories
+    expect(hrefs.filter((h) => h === "/about")).toHaveLength(2); // How we compare + About
+    expect(hrefs).toContain("/privacy");
+    expect(hrefs).toContain("/contact");
+    expect(hrefs).toContain("/ar"); // language switch
+    expect(hrefs).toHaveLength(7);
+  });
+
+  it("closes on Escape and restores focus to the trigger", () => {
+    render(<HeaderMenu locale="en" switchHref="/ar" />);
+    const trigger = screen.getByRole("button", { name: "Menu" });
+    trigger.focus();
+    fireEvent.click(trigger);
+
+    const dialog = document.getElementById("rc-menu-dialog") as HTMLDialogElement;
+    fireEvent.keyDown(dialog, { key: "Escape" });
+
+    expect(dialog.open).toBe(false);
+    expect(trigger.getAttribute("aria-expanded")).toBe("false");
+    expect(document.activeElement).toBe(trigger);
+  });
+
+  it("closes after a destination is chosen", () => {
+    render(<HeaderMenu locale="en" switchHref="/ar" />);
+    fireEvent.click(screen.getByRole("button", { name: "Menu" }));
+    const dialog = document.getElementById("rc-menu-dialog") as HTMLDialogElement;
+    fireEvent.click([...dialog.querySelectorAll("a")].find((a) => a.textContent === "Privacy")!);
+    expect(dialog.open).toBe(false);
+  });
+});

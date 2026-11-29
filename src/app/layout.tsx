@@ -1,9 +1,7 @@
 import type { Metadata } from "next";
-import { Suspense } from "react";
 import { IBM_Plex_Mono, IBM_Plex_Sans, IBM_Plex_Sans_Arabic } from "next/font/google";
 import { headers } from "next/headers";
 import LocaleLink, { LocaleProvider } from "@/components/LocaleLink";
-import HeaderSearch from "@/components/HeaderSearch";
 import HeaderMenu from "@/components/HeaderMenu";
 import FooterNav from "@/components/FooterNav";
 import LocaleToggle from "@/components/LocaleToggle";
@@ -46,9 +44,16 @@ export const metadata: Metadata = {
   other: { referrer: "strict-origin-when-cross-origin" },
 };
 
-export function Wordmark({ size = 20 }: { size?: number }) {
+/**
+ * REEA-1357 — the header wordmark's size is a breakpoint token owned by the
+ * stylesheet (22px at 375, 24px at 1280). A `size` prop still lets callers
+ * outside the header (the footer colophon) pin an explicit value; when it is
+ * omitted the inline style is omitted too, so the CSS media query is not
+ * overridden by a constant inline font-size.
+ */
+export function Wordmark({ size }: { size?: number }) {
   return (
-    <span className="rc-wordmark lat" style={{ fontSize: size }}>
+    <span className="rc-wordmark lat" style={size ? { fontSize: size } : undefined}>
       {/* Mizan §2.6 — symmetric balance-beam glyph; never mirrored in RTL. */}
       <svg className="rc-beam" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.8} strokeLinecap="round" aria-hidden>
         <path d="M3 6h18M12 6v12M8 18h8M3 6v2M21 6v2" />
@@ -147,14 +152,19 @@ export default async function RootLayout({ children }: LayoutProps<"/">) {
             content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https:; font-src 'self' data:; connect-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'; object-src 'none'; upgrade-insecure-requests"
           />
         )}
-        {/* REEA-1069 — Direction A global header: at 375 this is TWO rows
-            (brand + labelled language/menu controls, then a full-width search
-            row with a ≥200px input); at ≥641 it is one 64px row. Every
-            control is 44x44. */}
+        {/* REEA-1357 (Mizan §3.2, REEA-1287) — the header is ONE fixed-height
+            bar: exactly 56px at 375 and 64px at ≥1024, in EN and AR alike
+            (mirrored layout only, never a taller AR bar). The bar carries the
+            wordmark (22/24px, inline start), the inline nav at ≥1024, the
+            centred KUWAIT · KWD · LIVE dateline at ≥1024, and the three 40px
+            controls (language / theme / menu). There is NO search field here:
+            the hero owns search on the home page and the results shelf owns
+            its own form, so the bar cannot grow with a stacked input. All
+            menu destinations live in the full-height dialog HeaderMenu opens. */}
         <header className="site-header" role="banner">
           <div className="rc-header-inner">
             <LocaleLink href="/" className="rc-brand focusable" aria-label={t.brandHomeAria}>
-              <Wordmark size={22} />
+              <Wordmark />
             </LocaleLink>
             <nav className="rc-primary-nav" aria-label={t.primaryNav}>
               <LocaleLink href="/results">{t.navCompare}</LocaleLink>
@@ -164,13 +174,10 @@ export default async function RootLayout({ children }: LayoutProps<"/">) {
             <span className="rc-dateline" aria-hidden="true">
               KUWAIT · KWD · {t.datelineLive} {datelineTime}
             </span>
-            <Suspense fallback={null}>
-              <HeaderSearch locale={locale} />
-            </Suspense>
             <div className="rc-header-actions">
               <LocaleToggle locale={locale} switchHref={switchHref} />
               <ThemeToggle locale={locale} initialTheme={theme} />
-              <HeaderMenu locale={locale} />
+              <HeaderMenu locale={locale} switchHref={switchHref} />
             </div>
           </div>
         </header>

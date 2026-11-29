@@ -3793,3 +3793,233 @@ input[type="search"] {
   outline: 2px solid var(--rc-primary);
   outline-offset: 2px;
 }
+
+/* ==========================================================================
+   REEA-1357 — HEADER GEOMETRY + NAV DIALOG (Mizan §3.2 / REEA-1287).
+   The REEA-1343 visual sign-off measured the served head at 109px (375) and
+   117px (1280) because the header stacked a search row and wrapped its flex
+   children, and AR/EN diverged. This final layer replaces that geometry with
+   one fixed-height bar in both locales:
+     375  → exactly 56px, ink hairline, wordmark 22px inline-start,
+             language/theme/menu 40x40, no nav links, no search field;
+     ≥1024 → exactly 64px, wordmark 24px, inline 12px/500 nav, centred
+             KUWAIT · KWD · LIVE dateline 10px mono, actions 40px, ink hairline.
+   Height is declared as BOTH height and block-size with box-sizing:border-box
+   so the 1px ink rule is inside the measured 56/64px box. AR mirrors the
+   layout (inline-start/inline-end only); it never gets a different height.
+   The menu is a full-height modal dialog (styles below), not a popover.
+   ========================================================================== */
+.site-header {
+  box-sizing: border-box;
+  position: sticky;
+  inset-block-start: 0;
+  z-index: 20;
+  display: flex;
+  align-items: center;
+  height: 56px;
+  block-size: 56px;
+  min-block-size: 56px;
+  max-block-size: 56px;
+  padding-block: 0;
+  background: var(--rc-paper);
+  border-block-end: 1px solid var(--rc-ink);
+  box-shadow: none;
+}
+.rc-header-inner {
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: var(--rc-space-3);
+  inline-size: 100%;
+  block-size: 100%;
+  /* The Mizan layer set a 56/64px min-block-size here; the bar already owns
+     that height, so the inner row must fill the CONTENT box (55/63px) instead
+     of overflowing the 1px rule by half a pixel on each side. */
+  min-block-size: 0;
+  max-block-size: 100%;
+  max-inline-size: var(--rc-layout-max-w);
+  margin-inline: auto;
+  padding-inline: var(--rc-gutter);
+  padding-block: 0;
+  position: relative;
+}
+.rc-brand {
+  flex: 0 0 auto;
+}
+.rc-wordmark {
+  font: 700 22px/1 var(--rc-font-display);
+  letter-spacing: -0.03em;
+}
+.rc-primary-nav {
+  display: none;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: var(--rc-space-4);
+}
+.rc-primary-nav a {
+  display: inline-flex;
+  align-items: center;
+  min-block-size: 40px;
+  font: 500 12px/1.2 var(--rc-font-body);
+  color: var(--rc-ink);
+  text-decoration: none;
+}
+/* Centred dateline: physical centring is direction-neutral, so AR mirrors the
+   surrounding row without shifting the stamp off-centre. */
+.rc-dateline {
+  display: none;
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  margin: 0;
+  font: 600 10px/14px var(--rc-font-mono);
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--rc-muted);
+  white-space: nowrap;
+  pointer-events: none;
+}
+.rc-header-actions {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: var(--rc-space-2);
+  margin-inline-start: auto;
+}
+.rc-header-actions .rc-icon-btn,
+.rc-header-actions .rc-lang-btn {
+  box-sizing: border-box;
+  flex: 0 0 auto;
+  inline-size: 40px;
+  block-size: 40px;
+  min-inline-size: 40px;
+  min-block-size: 40px;
+  max-inline-size: 40px;
+  max-block-size: 40px;
+  padding: 0;
+  gap: 0;
+  border: 1px solid var(--rc-line-strong);
+  border-radius: var(--rc-radius-control);
+  background: transparent;
+  color: var(--rc-ink);
+}
+/* At 40x40 the language control is icon-only in the bar; its accessible name
+   ("Switch language to …") carries the meaning and the visible label lives in
+   the menu dialog and the footer colophon. */
+.rc-header-actions .rc-lang-btn > span {
+  position: absolute;
+  inline-size: 1px;
+  block-size: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+@media (min-width: 1024px) {
+  .site-header {
+    height: 64px;
+    block-size: 64px;
+    min-block-size: 64px;
+    max-block-size: 64px;
+  }
+  .rc-wordmark {
+    font-size: 24px;
+  }
+  .rc-primary-nav {
+    display: flex;
+  }
+  .rc-dateline {
+    display: inline-block;
+  }
+}
+@media (max-width: 1023px) {
+  .rc-primary-nav,
+  .rc-dateline {
+    display: none;
+  }
+}
+
+/* ---------- REEA-1357 — full-height navigation dialog + scrim ---------- */
+.rc-menu {
+  display: inline-flex;
+  align-items: center;
+}
+.rc-menu-dialog {
+  box-sizing: border-box;
+  position: fixed;
+  inset-block: 0;
+  inset-inline-end: 0;
+  inset-inline-start: auto;
+  margin: 0;
+  inline-size: min(360px, 100%);
+  max-inline-size: 100%;
+  height: 100vh;
+  height: 100dvh;
+  max-height: 100vh;
+  max-height: 100dvh;
+  border: 0;
+  border-inline-start: 1px solid var(--rc-ink);
+  background: var(--rc-surface);
+  color: var(--rc-ink);
+  box-shadow: var(--rc-elev-3);
+  padding: var(--rc-space-4);
+  overflow-y: auto;
+}
+/* The UA hides a closed <dialog>; only declare the layout when it is open so
+   the closed element cannot leak into the document flow. */
+.rc-menu-dialog[open] {
+  display: flex;
+  flex-direction: column;
+  gap: var(--rc-space-4);
+}
+.rc-menu-dialog::backdrop {
+  background: rgb(13 17 23 / 0.6);
+}
+.rc-menu-dialog-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--rc-space-3);
+  padding-block-end: var(--rc-space-3);
+  border-block-end: 1px solid var(--rc-line-strong);
+}
+.rc-menu-dialog-title {
+  font: 600 10px/14px var(--rc-font-mono);
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--rc-muted);
+}
+.rc-menu-dialog-nav {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: 0;
+}
+.rc-menu-dialog-nav a {
+  display: flex;
+  align-items: center;
+  min-block-size: 48px;
+  padding-inline: var(--rc-space-2);
+  border-block-end: 1px solid var(--rc-line);
+  font: 500 16px/1.4 var(--rc-font-body);
+  color: var(--rc-ink);
+  text-decoration: none;
+}
+.rc-menu-dialog-nav a:hover,
+.rc-menu-dialog-nav a:focus-visible {
+  background: var(--rc-primary-tint);
+}
+.rc-menu-dialog-lang {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--rc-space-3);
+  padding-block-start: var(--rc-space-3);
+  border-block-start: 1px solid var(--rc-line-strong);
+}
+.rc-menu-dialog-lang-label {
+  font: 600 10px/14px var(--rc-font-mono);
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--rc-muted);
+}
