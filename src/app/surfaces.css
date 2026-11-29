@@ -3495,3 +3495,14 @@ body:has(.rc-dateline-strip) .site-header .rc-dateline {
     max-block-size: 64px;
   }
 }
+/* REEA-1363 — served-head target floor: the REEA-1358 drop-row name and the
+   1280 collect control still measured under 44px. */
+.rc-drop-card .name{
+  min-block-size:44px;
+}
+.rc-inline-action,
+.rc-log-collect{
+  min-block-size:44px;
+  display:inline-flex;
+  align-items:center;
+}
