@@ -3199,3 +3199,88 @@ body:has(.rc-dateline-strip) .site-header .rc-dateline {
 .rc-variant.is-selected:has(input:checked) .check{
   color:var(--rc-ink);
 }
+
+/* =====================================================================
+   REEA-1360 reopen — design sign-off REEA-1343 (batch 9db13e3):
+   PDP hero 320/200 with reserved geometry, alternatives 64px thumb with a
+   non-clipping name, and the side rail at the spec's top:16px.
+   ===================================================================== */
+
+/* §2.2 — hero media 200px at 375 (single column), 240px at 1024–1279 and
+   320px at ≥1280. The grid column follows the media box so the frame can
+   never overflow into the title column (measured overlap at 1280: the frame
+   was 320 in a 280 column). Geometry is reserved by the wrap's fixed width
+   plus the frame's aspect-ratio. */
+@media (min-width: 641px) and (max-width: 1023px) {
+  .rc-product-hero {
+    grid-template-columns: var(--rc-image-hero-mobile) minmax(0, 1fr);
+  }
+}
+@media (min-width: 1024px) and (max-width: 1279px) {
+  .rc-product-media-wrap {
+    inline-size: 240px;
+  }
+  .rc-product-hero {
+    grid-template-columns: 240px minmax(0, 1fr);
+  }
+}
+@media (min-width: 1280px) {
+  .rc-product-media-wrap {
+    inline-size: var(--rc-image-hero);
+  }
+  .rc-product-hero {
+    grid-template-columns: var(--rc-image-hero) minmax(0, 1fr);
+  }
+}
+
+/* The rail pins at the spec's 16px (REEA-1343 sign-off); the sticky header
+   sits above it by design. */
+.rc-product-side {
+  top: 16px;
+}
+
+/* §3.8 — alternatives: 64px thumbnail (the Warm --rc-image-alt token) in a
+   64px row, `LOWEST LIVE OFFER` on one line, and the title wraps to two lines
+   instead of clipping horizontally (measured scrollWidth 186 > clientWidth
+   119). The served alternative record carries no image, so the 64px tile is
+   the product monogram — never a stock photo. */
+.rc-alt-link {
+  block-size: 64px;
+  min-block-size: 64px;
+  padding-block: 0;
+  gap: 12px;
+}
+.rc-alt-thumb {
+  inline-size: var(--rc-image-alt, 64px);
+  block-size: var(--rc-image-alt, 64px);
+  border-radius: var(--rc-radius-image);
+  font: 600 20px/1 var(--rc-font-display);
+}
+.rc-alt-copy {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 0;
+  min-inline-size: 0;
+  flex: 1 1 auto;
+}
+.rc-alt-label {
+  font: 600 12px/14px var(--rc-font-mono);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: clip;
+}
+.rc-alt-name {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  font: 500 12px/14px var(--rc-font-body);
+  white-space: normal;
+  overflow: hidden;
+  text-overflow: clip;
+}
+.rc-alt-price {
+  font: 700 20px/20px var(--rc-font-display);
+  align-self: flex-end;
+  flex: none;
+}

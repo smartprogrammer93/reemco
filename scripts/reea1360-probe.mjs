@@ -12,6 +12,8 @@ const passes = [
   { name: "en-1280", width: 1280, locale: "en-KW", cookie: "en", dark: false },
   { name: "ar-1280", width: 1280, locale: "ar-KW", cookie: "ar", dark: false },
   { name: "en-375-dark", width: 375, locale: "en-KW", cookie: "en", dark: true },
+  { name: "ar-375-dark", width: 375, locale: "ar-KW", cookie: "ar", dark: true },
+  { name: "en-1280-dark", width: 1280, locale: "en-KW", cookie: "en", dark: true },
   { name: "ar-1280-dark", width: 1280, locale: "ar-KW", cookie: "ar", dark: true },
 ];
 
@@ -72,7 +74,9 @@ for (const pass of passes) {
         coupon: coupon ? { text: coupon.textContent.replace(/\s+/g, " ").slice(0, 120), dashed: cs(coupon, "border-top-style"), amount: cs(coupon.querySelector(".rc-coupon-amount"), "font-size"), codeSize: cs(coupon.querySelector(".rc-coupon-code"), "font-size"), codeBg: cs(coupon.querySelector(".rc-coupon-code"), "background-color"), copyH: rect(coupon.querySelector(".rc-coupon-copy"))?.height ?? null, perfW: rect(coupon.querySelector(".rc-coupon-perf"))?.width ?? null, expiry: coupon.querySelector(".rc-coupon-expiry")?.textContent ?? null, stamp: coupon.querySelector(".rc-coupon-stamp")?.textContent ?? null } : null,
         share: share ? { w: rect(share)?.width, h: rect(share)?.height } : null,
         panel: panel ? { border: cs(panel, "border-top-width"), padding: cs(panel, "padding-top"), labelSize: label ? cs(label, "font-size") : null, ctaHeight: cta ? rect(cta)?.height : null, ctaWidth: cta ? rect(cta)?.width : null, delta: delta?.textContent ?? null, deltaSize: delta ? cs(delta, "font-size") : null, fineSize: fine ? cs(fine, "font-size") : null } : null,
-        image: img ? { w: rect(img)?.width, h: rect(img)?.height } : null,
+        image: img ? { w: rect(img)?.width, h: rect(img)?.height, right: rect(img)?.right } : null,
+        titleBox: h1 ? { x: rect(h1)?.x, right: rect(h1)?.right } : null,
+        altNameOverflow: [...document.querySelectorAll(".rc-alt-name")].map((n) => ({ sw: n.scrollWidth, cw: n.clientWidth })),
         scrollWidth: document.documentElement.scrollWidth,
         clientWidth: document.documentElement.clientWidth,
         offerRows: document.querySelectorAll(".rc-offers-table .rc-offer-row").length,

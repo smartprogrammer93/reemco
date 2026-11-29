@@ -1311,17 +1311,22 @@ function ProductHeroBody({
                           <span className="rc-alt-thumb" aria-hidden>
                             {initialsOf(a.title)}
                           </span>
+                          {/* REEA-1360 reopen (REEA-1343) — the price is its own
+                              line at the row's inline-end, so the name keeps the
+                              full copy width instead of being squeezed to 46px by
+                              a long AR price string (measured scrollWidth 186 >
+                              clientWidth 119 EN / 86 AR). */}
                           <span className="rc-alt-copy">
                             <span className="rc-alt-label">{t.lowestLiveOffer}</span>
                             <span className="rc-alt-name">
                               <bdi>{cleanDisplayTitle(a.title)}</bdi>
                             </span>
+                            {figure != null && (
+                              <span className="rc-alt-price tabular">
+                                <bdi>{`${t.fromWord} ${figure}`}</bdi>
+                              </span>
+                            )}
                           </span>
-                          {figure != null && (
-                            <span className="rc-alt-price tabular">
-                              <bdi>{`${t.fromWord} ${figure}`}</bdi>
-                            </span>
-                          )}
                         </LocaleLink>
                       </li>
                     );
