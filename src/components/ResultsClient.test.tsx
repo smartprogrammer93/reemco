@@ -152,7 +152,9 @@ describe("country filter UI (REEA-170)", () => {
     );
     // REEA-1069 — the Direction A six-control filter/market bar (AC3):
     // All / Kuwait / Saudi / Egypt / In stock / Refresh.
-    expect(pills.map((b) => b.textContent)).toEqual([
+    // REEA-1359 / Mizan §4.2 — every filter chip now carries its live count,
+    // so the label is the chip text with the trailing count removed.
+    expect(pills.map((b) => (b.textContent ?? "").replace(/\d+$/, ""))).toEqual([
       "All",
       "Kuwait",
       "Saudi",
@@ -238,7 +240,7 @@ describe("stock selection UI (REEA-186)", () => {
     expect(html).not.toContain("Jarir");
     const inStockBtn = () =>
       Array.from(document.querySelectorAll('[role="group"][aria-label="Filters and market"] button')).find(
-        (b) => b.textContent === "In stock",
+        (b) => (b.textContent ?? "").startsWith("In stock"),
       ) as HTMLElement | undefined;
     expect(inStockBtn()).toBeDefined();
     expect(inStockBtn()?.getAttribute("aria-pressed")).toBe("true");
@@ -270,7 +272,7 @@ describe("stock selection UI (REEA-186)", () => {
     expect(html).toContain("Jarir");
     const inStockBtn = () =>
       Array.from(document.querySelectorAll('[role="group"][aria-label="Filters and market"] button')).find(
-        (b) => b.textContent === "In stock",
+        (b) => (b.textContent ?? "").startsWith("In stock"),
       ) as HTMLElement | undefined;
     expect(inStockBtn()?.getAttribute("aria-pressed")).toBe("false");
     // Re-pressing filters the SAME loaded payload again — the hidden listings
@@ -337,7 +339,7 @@ describe("refresh action (REEA-291 AC4)", () => {
     // Selection changes on the same view never go through the router either.
     const toggle = Array.from(
       document.querySelectorAll('[role="group"][aria-label="Filters and market"] button'),
-    ).find((b) => b.textContent === "In stock") as HTMLElement;
+    ).find((b) => (b.textContent ?? "").startsWith("In stock")) as HTMLElement;
     await act(async () => {
       fireEvent.click(toggle);
     });

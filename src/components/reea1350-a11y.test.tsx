@@ -139,7 +139,7 @@ describe("REEA-1350 — PDP variant group is a real radio group", () => {
 });
 
 describe("REEA-1350 — results card offer rows are real list items", () => {
-  it("renders the offer ledger as a <ul> whose children are <li>", () => {
+  it("renders the offer ledger as an <ol> whose children are <li>", () => {
     const { container } = render(
       <ProductResultCard
         product={product()}
@@ -151,7 +151,9 @@ describe("REEA-1350 — results card offer rows are real list items", () => {
       />,
     );
     const list = container.querySelector(".rc-offer-list");
-    expect(list?.tagName).toBe("UL");
+    // REEA-1359 / Mizan §3.4 — the ledger is ORDERED: rank is carried by the
+    // list itself, so the container is an <ol>, never a <ul>.
+    expect(list?.tagName).toBe("OL");
     const rows = list ? Array.from(list.children) : [];
     expect(rows.length).toBeGreaterThan(0);
     for (const row of rows) expect(row.tagName).toBe("LI");

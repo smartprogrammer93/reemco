@@ -47,7 +47,11 @@ export default function TrackedOutboundLink({
     <a
       href={href}
       target="_blank"
-      rel="noopener noreferrer"
+      /* REEA-1359 / Mizan §3.4 — every outbound retailer CTA is a sponsored
+         (affiliate) link and must say so: rel="sponsored noopener". This is the
+         ONE outbound-link primitive the shopper surfaces use, so the rel can
+         never drift per call site. */
+      rel="sponsored noopener"
       className={className}
       style={style}
       onClick={() => {

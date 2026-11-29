@@ -2,7 +2,7 @@ import ResultsClient from "@/components/ResultsClient";
 import ResultsPageViewBeacon from "@/components/ResultsPageViewBeacon";
 import ResultsStructuredData from "@/components/ResultsStructuredData";
 import { Suspense } from "react";
-import { collectLiveResultsStagedAdmitted } from "@/lib/collect/live-search";
+import { collectLiveResultsStagedAdmitted, COLLECTORS } from "@/lib/collect/live-search";
 import type { LiveSearchResult, LiveSearchStages } from "@/lib/collect/live-search";
 // REEA-1261 AC-1/AC-2 — the exact-model card folded into every served
 // snapshot: the same stored last observation the PDP seeds with, and the
@@ -303,6 +303,13 @@ export default async function ResultsPage({
     boundedRead(readUnreachableLanes(), [] as string[], LANE_READ_BUDGET_MS),
   ]);
   const { retired: retiredLanes, readmitted: readmittedLanes } = retirement;
+  // REEA-1359 / Mizan §4.2 — the collection strip's denominator is the lane
+  // set THIS serve dispatched: the live collector order after the persisted
+  // retirement overlay (a readmitted lane is active again). It is derived from
+  // the same collector set the fan-out runs, never a bundled lane list.
+  const laneTotal = COLLECTORS.filter(
+    (c) => readmittedLanes.includes(c.merchant) || !retiredLanes.includes(c.merchant),
+  ).length;
   // REEA-1312 — the lane-health quarantine (PM §6.3: a lane below 50% weekly
   // success is named, excluded from the comparison population, and given an
   // owner + re-check date). It is derived from the SAME per-lane daily evidence
@@ -712,6 +719,7 @@ export default async function ResultsPage({
         unreachableLanes={unreachableLanes}
         quarantine={laneQuarantine}
         shareOrigin={siteOrigin()}
+        laneTotal={laneTotal}
       />
     </div>
   );

@@ -1,0 +1,191 @@
+"use client";
+
+/**
+ * REEA-1359 / Mizan §4.2 (375) — the results search row and its sticky twin.
+ *
+ * In flow (above the filters): a 44px field + 44px submit and the sort line
+ * (10px mono, end-aligned). After the headline scrolls out, the same search
+ * affordance becomes a 56px sticky bar at the top of the viewport carrying the
+ * `Filters (n)` trigger, which opens the filter sheet (48px rows, 20px
+ * checkboxes, 48px Apply). The in-flow filter chips stay visible so the
+ * shopper can still see the active market/stock state; the sheet is the
+ * collapse path the spec asks for.
+ *
+ * All copy comes from the static EN/AR table (prop-resolved locale), the form
+ * posts to the locale-scoped results address, and the sticky visibility is an
+ * IntersectionObserver on the headline — no Date.now()/locale read in render,
+ * so the first paint and hydration agree.
+ */
+import { useEffect, useRef, useState } from "react";
+import { clientLocale, fill, getStrings, type Locale } from "@/lib/i18n";
+import { localeHref } from "@/lib/locale-url";
+import type { CountryCode } from "@/lib/country";
+
+export default function ResultsStickySearch({
+  query,
+  locale,
+  country,
+  showOutOfStock,
+  onSelectCountry,
+  onToggleStock,
+  onRefresh,
+}: {
+  query: string;
+  locale?: Locale;
+  country: CountryCode | null;
+  showOutOfStock: boolean;
+  onSelectCountry: (code: CountryCode | null) => void;
+  onToggleStock: (next: boolean) => void;
+  onRefresh: () => void;
+}) {
+  const l = locale ?? clientLocale();
+  const t = getStrings(l);
+  const [visible, setVisible] = useState(false);
+  const [sheetOpen, setSheetOpen] = useState(false);
+  const dialogRef = useRef<HTMLDialogElement>(null);
+  // Sheet-local pending state: nothing commits until Apply (spec §5.1).
+  const [pendingCountry, setPendingCountry] = useState<CountryCode | null>(country ?? null);
+  const [pendingStock, setPendingStock] = useState(!showOutOfStock);
+
+  const activeFilters = (country !== null ? 1 : 0) + (showOutOfStock ? 0 : 1);
+
+  useEffect(() => {
+    const headline = document.querySelector("[data-results-headline]");
+    if (!headline || typeof IntersectionObserver === "undefined") return;
+    const observer = new IntersectionObserver(
+      (entries) => {
+        const entry = entries[0];
+        if (!entry) return;
+        // Visible once the headline has scrolled fully above the viewport.
+        setVisible(!entry.isIntersecting && entry.boundingClientRect.top < 0);
+      },
+      { threshold: 0 },
+    );
+    observer.observe(headline);
+    return () => observer.disconnect();
+  }, []);
+
+  useEffect(() => {
+    const dialog = dialogRef.current;
+    if (!dialog) return;
+    if (sheetOpen && !dialog.open) dialog.showModal();
+    if (!sheetOpen && dialog.open) dialog.close();
+  }, [sheetOpen]);
+
+  const openSheet = () => {
+    setPendingCountry(country ?? null);
+    setPendingStock(!showOutOfStock);
+    setSheetOpen(true);
+  };
+
+  const commitSheet = () => {
+    onSelectCountry(pendingCountry);
+    // pendingStock true = "in stock only" pressed = hide out-of-stock.
+    onToggleStock(!pendingStock);
+    setSheetOpen(false);
+  };
+
+  const renderForm = (inputId: string) => (
+    <form
+      action={localeHref(l, "/results")}
+      method="get"
+      role="search"
+      className="rc-sticky-search-form"
+    >
+      <input type="hidden" name="c" defaultValue={country ?? ""} />
+      <input type="hidden" name="oos" defaultValue={showOutOfStock ? "1" : ""} />
+      <label className="sr-only" htmlFor={inputId}>
+        {t.searchLabel}
+      </label>
+      <input
+        id={inputId}
+        name="q"
+        type="search"
+        defaultValue={query}
+        placeholder={t.searchPlaceholder}
+        autoComplete="off"
+        className="rc-sticky-search-input"
+      />
+      <button type="submit" className="btn-primary rc-sticky-search-submit">
+        {t.searchButton}
+      </button>
+      <button
+        type="button"
+        className="btn-secondary rc-sticky-search-filters"
+        data-filters-sheet-trigger="true"
+        aria-haspopup="dialog"
+        aria-expanded={sheetOpen}
+        onClick={openSheet}
+      >
+        {fill(t.filtersTrigger, { n: activeFilters })}
+      </button>
+    </form>
+  );
+
+  return (
+    <>
+      {/* In-flow search row (spec §4.2 order: search row, filters, strip). */}
+      <div className="rc-results-searchrow" data-results-searchrow="true">
+        {renderForm("results-flow-q")}
+        <p className="rc-results-sort">{t.sortBestEffective}</p>
+      </div>
+
+      {/* Sticky twin — only after the headline scrolls out. It is display:none
+          until then, so the duplicate field never adds a hidden focus stop. */}
+      <div
+        className="rc-sticky-search"
+        data-sticky-search="true"
+        data-sticky-visible={visible ? "true" : "false"}
+      >
+        {renderForm("results-sticky-q")}
+      </div>
+
+      <dialog
+        ref={dialogRef}
+        className="rc-filter-sheet"
+        data-filters-sheet="true"
+        aria-label={t.filtersSheetTitle}
+        onClose={() => setSheetOpen(false)}
+        onClick={(e) => {
+          // Scrim tap (click on the dialog element itself) dismisses.
+          if (e.target === dialogRef.current) setSheetOpen(false);
+        }}
+      >
+        <h2 className="rc-filter-sheet-title">{t.filtersSheetTitle}</h2>
+        <div className="rc-filter-sheet-rows">
+          {[
+            { code: null as CountryCode | null, label: t.filterAll },
+            { code: "KW" as CountryCode, label: t.countryKW },
+            { code: "SA" as CountryCode, label: t.filterSaudi },
+            { code: "EG" as CountryCode, label: t.countryEG },
+          ].map((row) => (
+            <label key={row.code ?? "all"} className="rc-filter-sheet-row">
+              <input
+                type="checkbox"
+                className="rc-filter-sheet-check"
+                checked={pendingCountry === row.code}
+                onChange={() => setPendingCountry(row.code)}
+              />
+              <span>{row.label}</span>
+            </label>
+          ))}
+          <label className="rc-filter-sheet-row">
+            <input
+              type="checkbox"
+              className="rc-filter-sheet-check"
+              checked={pendingStock}
+              onChange={() => setPendingStock((v) => !v)}
+            />
+            <span>{t.filtersSheetStock}</span>
+          </label>
+          <button type="button" className="rc-filter-sheet-row rc-filter-sheet-refresh" onClick={onRefresh}>
+            {t.filtersSheetRefresh}
+          </button>
+        </div>
+        <button type="button" className="btn-primary rc-filter-sheet-apply" onClick={commitSheet}>
+          {t.filtersSheetApply}
+        </button>
+      </dialog>
+    </>
+  );
+}

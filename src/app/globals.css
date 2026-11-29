@@ -4355,3 +4355,445 @@ input[type="search"] {
   text-transform: uppercase;
   color: var(--rc-muted);
 }
+/* =====================================================================
+   REEA-1359 — RESULTS LEDGER TO MIZAN SPEC (§3.3 / §3.4 / §4.2, 375).
+   This layer owns the ledger list, its entry anatomy, the 64px collection
+   strip, the 30px filter chips and the 375 search row + filter sheet. The
+   1280 rail geometry belongs to REEA-1364 and is not rebuilt here.
+   ===================================================================== */
+
+/* ---- §3.3 — the ledger is an ordered list; entries are list items ----- */
+.rc-ledger {
+  display: block;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.rc-ledger > li,
+.rc-ledger-item {
+  list-style: none;
+  display: block;
+  min-inline-size: 0;
+}
+/* The visible rank rail is a real, aria-hidden span on the entry (the <ol>
+   carries the rank for assistive tech); the old pseudo-element is retired
+   inside the ledger only. */
+.rc-ledger .rc-card::before {
+  content: none;
+}
+.rc-rank {
+  position: absolute;
+  inset-block-start: 14px;
+  inset-inline-start: 0;
+  inline-size: 24px;
+  font: 600 10px/14px var(--rc-font-mono);
+  letter-spacing: 0.06em;
+  color: var(--rc-muted);
+  text-align: start;
+}
+/* §3.3 item 1 — entry rule 2px ink, 14px above, 24px between entries. */
+.rc-ledger .rc-card {
+  position: relative;
+  margin: 0;
+  padding: 14px 0 24px;
+  padding-inline-start: 24px;
+  border-block-start: 2px solid var(--rc-ink);
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+}
+.rc-ledger > li + li > .rc-card {
+  margin-block-start: 0;
+}
+/* §3.3 — the 112px product image is not in the entry anatomy. */
+.rc-ledger .rc-card-media {
+  display: none;
+}
+.rc-ledger .rc-card-title {
+  font: 600 16px/1.35 var(--rc-font-body);
+}
+/* §3.3 item 4 — 8px mono best-price label, 40px price, 9px mono delta. */
+.rc-price-label {
+  font: 600 8px/12px var(--rc-font-mono);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--rc-muted);
+  margin-block: 0 2px;
+}
+.rc-price-delta {
+  font: 600 9px/14px var(--rc-font-mono);
+  letter-spacing: 0.04em;
+  color: var(--rc-save);
+  margin-block: 2px 0;
+}
+.rc-ledger .rc-price-card {
+  font: 700 40px/40px var(--rc-font-display) !important;
+}
+/* §3.3 item 7 — disclosure trigger: 10px mono, 12px marker, 44px hit area. */
+.rc-ledger .rc-card-more-summary {
+  font: 600 10px/14px var(--rc-font-mono);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--rc-muted);
+}
+.rc-ledger .rc-card-more-summary::before {
+  font-size: 12px;
+  inline-size: 12px;
+  text-align: center;
+}
+/* §3.4 — offer ledger rows: 64px floor, 40px CTA, 64px min width. */
+.rc-ledger .rc-offer-list {
+  border-block-start: 1px solid var(--rc-line);
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.rc-ledger .rc-offer-row {
+  min-block-size: 64px;
+}
+.rc-ledger .rc-offer-row .rc-offer-cta {
+  block-size: 40px;
+  min-block-size: 40px;
+  min-inline-size: 64px;
+}
+.rc-ledger .rc-offer-row[data-offer-lead="false"] .rc-offer-cta {
+  background: transparent;
+  color: var(--rc-ink);
+  border: 1px solid var(--rc-ink);
+}
+.rc-ledger .rc-offer-row[data-offer-lead="false"] .rc-offer-cta:hover {
+  background: var(--rc-primary-tint);
+  border-color: var(--rc-primary);
+  color: var(--rc-primary-deep);
+}
+.rc-ledger .rc-offer-row[data-offer-lead="true"] .rc-offer-cta {
+  background: var(--rc-primary);
+  color: var(--rc-on-primary);
+  border: 1px solid var(--rc-primary);
+}
+/* §4.2 — 1280 ledger column (rail geometry itself is REEA-1364's). */
+@media (min-width: 1024px) {
+  .rc-ledger .rc-card {
+    padding: 20px 0 32px;
+    padding-inline-start: 32px;
+  }
+  .rc-rank {
+    inset-block-start: 20px;
+    inline-size: 32px;
+  }
+  .rc-ledger .rc-card-title {
+    font: 600 20px/26px var(--rc-font-body);
+  }
+  .rc-ledger .rc-price-card {
+    font: 700 52px/52px var(--rc-font-display) !important;
+  }
+  .rc-ledger .rc-offer-row {
+    min-block-size: 64px;
+  }
+  .rc-ledger .rc-offer-row .rc-offer-cta {
+    min-inline-size: 96px;
+    block-size: 40px;
+    min-block-size: 40px;
+  }
+}
+
+/* ---- §4.2 — 375 filter chips: 30px, wrapped 2-row grid, 6px gaps ----- */
+@media (max-width: 640px) {
+  .rc-filter-bar {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 6px;
+    border-block-end: 1px solid var(--rc-line);
+    padding-block-end: 8px;
+  }
+  .rc-filter-bar .rc-chip,
+  .rc-filter-bar .rc-chip[class] {
+    block-size: 30px;
+    min-block-size: 30px;
+    font: 600 10px/14px var(--rc-font-mono);
+    letter-spacing: 0.04em;
+    padding-inline: 6px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .rc-filter-bar .rc-chip .rc-chip-total {
+    font: 600 9px/12px var(--rc-font-mono);
+    color: var(--rc-muted);
+    margin-inline-start: 4px;
+  }
+}
+
+/* ---- §4.2 — 375 search row + sticky twin + filter sheet -------------- */
+.rc-results-searchrow {
+  display: grid;
+  gap: 8px;
+  margin-block: 8px 12px;
+}
+.rc-sticky-search-form {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 44px auto;
+  gap: 6px;
+  align-items: center;
+  min-inline-size: 0;
+}
+.rc-sticky-search-input {
+  block-size: 44px;
+  min-block-size: 44px;
+  inline-size: 100%;
+  border: 2px solid var(--rc-ink);
+  border-radius: var(--rc-radius-control);
+  background: var(--rc-surface);
+  color: var(--rc-ink);
+  font: 400 16px/1.4 var(--rc-font-body);
+  padding-inline: 10px;
+  min-inline-size: 0;
+}
+.rc-sticky-search-input::placeholder {
+  color: var(--rc-muted);
+}
+.rc-sticky-search-submit {
+  block-size: 44px;
+  min-block-size: 44px;
+  min-inline-size: 44px;
+  padding-inline: 8px;
+}
+.rc-sticky-search-filters {
+  block-size: 44px;
+  min-block-size: 44px;
+  padding-inline: 8px;
+  font: 600 10px/14px var(--rc-font-mono);
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+.rc-results-sort {
+  font: 600 10px/14px var(--rc-font-mono);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--rc-muted);
+  text-align: end;
+  margin: 0;
+}
+/* Sticky twin: hidden until the headline scrolls out, then a 56px bar at the
+   top of the viewport with a 1px ink rule (never a shadow). */
+.rc-sticky-search {
+  display: none;
+}
+.rc-sticky-search[data-sticky-visible="true"] {
+  display: block;
+  position: fixed;
+  inset-block-start: 0;
+  inset-inline: 0;
+  z-index: 25;
+  block-size: 56px;
+  background: var(--rc-paper);
+  border-block-end: 1px solid var(--rc-ink);
+  padding: 6px var(--rc-gutter-mobile, 16px);
+}
+@media (min-width: 641px) {
+  .rc-results-searchrow,
+  .rc-sticky-search,
+  .rc-sticky-search[data-sticky-visible="true"] {
+    display: none;
+  }
+}
+/* Filter sheet: 48px rows, 20px checkboxes, 48px Apply. */
+.rc-filter-sheet {
+  border: 0;
+  border-block-start: 2px solid var(--rc-ink);
+  padding: 16px;
+  inline-size: 100%;
+  max-inline-size: 100%;
+  margin: 0;
+  position: fixed;
+  inset-block-end: 0;
+  inset-inline: 0;
+  background: var(--rc-surface);
+  color: var(--rc-ink);
+  box-shadow: var(--rc-elev-3);
+}
+.rc-filter-sheet::backdrop {
+  background: rgba(13, 17, 23, 0.42);
+}
+.rc-filter-sheet-title {
+  font: 600 10px/14px var(--rc-font-mono);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--rc-muted);
+  margin-block: 0 8px;
+}
+.rc-filter-sheet-rows {
+  display: grid;
+}
+.rc-filter-sheet-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-block-size: 48px;
+  border-block-end: 1px solid var(--rc-line);
+  font: 500 14px/1.4 var(--rc-font-body);
+  color: var(--rc-ink);
+  text-align: start;
+}
+.rc-filter-sheet-check {
+  inline-size: 20px;
+  block-size: 20px;
+  accent-color: var(--rc-primary);
+  flex: none;
+}
+.rc-filter-sheet-refresh {
+  background: transparent;
+  border: 0;
+  border-block-end: 1px solid var(--rc-line);
+  color: var(--rc-primary);
+  font: 600 14px/1.4 var(--rc-font-body);
+  cursor: pointer;
+}
+.rc-filter-sheet-apply {
+  inline-size: 100%;
+  block-size: 48px;
+  min-block-size: 48px;
+  margin-block-start: 12px;
+}
+
+/* ---- §4.2 — the 64px collection strip ------------------------------- */
+.collection-strip {
+  position: relative;
+  block-size: 64px;
+  min-block-size: 64px;
+  max-block-size: 64px;
+  overflow: hidden;
+  border: 1px solid var(--rc-line-strong);
+  background: var(--rc-surface);
+  padding: 6px 10px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-rows: 6px auto auto;
+  column-gap: 8px;
+  row-gap: 4px;
+  margin-block: 8px 12px;
+}
+.collection-strip-bar {
+  grid-column: 1 / -1;
+  block-size: 6px;
+  display: flex;
+  background: var(--rc-sunken);
+  border-radius: 0;
+  overflow: hidden;
+}
+.collection-seg {
+  block-size: 6px;
+}
+.collection-seg-answered {
+  background: var(--rc-primary);
+}
+.collection-seg-collecting {
+  background: repeating-linear-gradient(
+    90deg,
+    var(--rc-line-strong) 0 3px,
+    transparent 3px 6px
+  );
+}
+.collection-seg-none {
+  background: var(--rc-warn);
+}
+.collection-strip-count {
+  grid-column: 1;
+  font: 600 8px/12px var(--rc-font-mono);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--rc-ink);
+  margin: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.collection-strip-stamp {
+  grid-column: 2;
+  grid-row: 2;
+  align-self: center;
+  display: inline-flex;
+  align-items: center;
+  min-block-size: 16px;
+  padding-inline: 4px;
+  border: 1px solid var(--rc-warn);
+  background: var(--rc-warn-bg);
+  color: var(--rc-warn);
+  font: 600 8px/12px var(--rc-font-mono);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+.collection-strip-note {
+  grid-column: 1 / -1;
+  font: 600 8px/12px var(--rc-font-mono);
+  letter-spacing: 0.04em;
+  color: var(--rc-muted);
+  margin: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+[dir="rtl"] .collection-strip-count,
+[dir="rtl"] .collection-strip-note,
+[dir="rtl"] .collection-strip-stamp {
+  letter-spacing: 0;
+  text-transform: none;
+}
+
+/* REEA-1359 — the collection strip is ledger provenance and must sit ABOVE the
+   headline/ledger. The ≤640 `.results-viewport-reserve` order rules push every
+   non-primary <section> below the shelf (the R-03 defect); the strip is the
+   one section that is explicitly ordered ahead of the entries. */
+@media (max-width: 640px) {
+  /* specificity must beat `.results-viewport-reserve > section:not([data-primary-section])` (0,2,1). */
+  .results-viewport-reserve > section.collection-strip {
+    order: 0;
+  }
+  /* §4.2 — 375 offer rows are a 64px floor; the CTA stays 40px and the meta
+     line rides beside the price so the row does not inflate to 92px. */
+  .rc-ledger .rc-offer-row {
+    min-block-size: 64px;
+    padding-block: 4px;
+    row-gap: 2px;
+  }
+  .rc-ledger .rc-offer-row .rc-checked {
+    font: 600 9px/12px var(--rc-font-mono);
+  }
+}
+
+/* REEA-1359 / Mizan §3.4 (1280) — the ledger's offer row is the four-column
+   grammar: rank | retailer + stamp + timestamp/availability | price | CTA.
+   RTL mirrors automatically because the tracks are logical. */
+@media (min-width: 1024px) {
+  .rc-ledger .rc-offer-list {
+    counter-reset: offer;
+  }
+  .rc-ledger .rc-offer-row {
+    counter-increment: offer;
+    grid-template-columns: 32px minmax(0, 1fr) 150px 96px;
+    grid-template-rows: auto;
+    column-gap: 12px;
+    row-gap: 0;
+    padding-block: 8px;
+    align-items: center;
+  }
+  .rc-ledger .rc-offer-row::before {
+    content: counter(offer);
+    grid-column: 1;
+    font: 600 10px/14px var(--rc-font-mono);
+    letter-spacing: 0.06em;
+    color: var(--rc-muted);
+  }
+  .rc-ledger .rc-offer-row .rc-offer-line.line-a {
+    grid-column: 2;
+  }
+  .rc-ledger .rc-offer-row .rc-offer-line.line-b {
+    grid-column: 3 / span 2;
+    display: grid;
+    grid-template-columns: minmax(0, 150px) 96px;
+    align-items: center;
+    column-gap: 8px;
+  }
+}

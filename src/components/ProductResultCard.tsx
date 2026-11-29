@@ -418,6 +418,7 @@ function ShelfOfferRow({
   locale,
   queryId,
   showSaving = false,
+  lead = false,
 }: {
   offer: PriceOffer;
   product: NormalizedProduct;
@@ -434,6 +435,12 @@ function ShelfOfferRow({
    *  the headline row's statement is the card-level composition line, so it
    *  is not restated here. */
   showSaving?: boolean;
+  /**
+   * REEA-1359 / Mizan §3.4 — only the entry's rank-01 offer row (its lead
+   * row) carries a FILLED CTA; every other row is outlined so the ledger's
+   * primary action is unambiguous and the rest read as alternatives.
+   */
+  lead?: boolean;
 }) {
   const t = getStrings(locale ?? clientLocale());
   const href = resolveOfferUrl(offer, product.title);
@@ -486,6 +493,10 @@ function ShelfOfferRow({
   return (
     <li
       className={`offer-row rc-offer-row${cross && market ? " has-market" : ""}${possibleMismatch ? " has-mismatch" : ""}${offer.inStock ? "" : " is-out"}`}
+      /* REEA-1359 / Mizan §3.4 — machine-readable lead marker: only the
+         rank-01 row carries a filled CTA; every other row is outlined in the
+         results ledger (the class stays the shared action primitive). */
+      data-offer-lead={lead ? "true" : "false"}
       /* REEA-1329 — the row's own storefront currency stamp, machine-readable so
          the shelf-integrity monitor can count in-market carriers from the same
          DOM the shopper sees (an AED row on a Kuwait search is a foreign
@@ -656,6 +667,7 @@ export default function ProductResultCard({
   matchStamp,
   recoveryMeta,
   compact = false,
+  ledger = false,
 }: {
   product: NormalizedProduct;
   isBest?: boolean;
@@ -693,6 +705,15 @@ export default function ProductResultCard({
    * which no contract item depends on. Saves ~9 KB per six-card shelf.
    */
   compact?: boolean;
+  /**
+   * REEA-1359 / Mizan §3.3 — the results LEDGER entry grammar. When true the
+   * card is painted as an entry inside the results `<ol>`: the 24px rank rail
+   * is real (aria-hidden) text, the 112px product image is dropped (it is not
+   * in the entry anatomy), and the best-price block carries the 8px mono
+   * `BEST EFFECTIVE PRICE` label plus the 9px mono delta. Recovery-shelf
+   * cards keep the default card rendering.
+   */
+  ledger?: boolean;
 }) {
   const detail = variant === "detail";
   const t = getStrings(locale ?? clientLocale());
@@ -813,6 +834,30 @@ export default function ProductResultCard({
     best != null && bestComposition != null && bestDiscount > 0
       ? formatCountryPrice(
           bestComposition.listed,
+          best.currency,
+          hasLocalOffer ? viewCountry : null,
+          locale,
+        ).primary
+      : null;
+  /* REEA-1359 / Mizan §3.3 item 4 — the ledger entry states how far its best
+     effective price sits below the next-cheapest comparable offer (same
+     currency, in stock, not integrity-flagged). 9px mono; absent when the
+     entry carries only one usable offer or the gap is zero. */
+  const nextBestOffer =
+    best != null && heroEffective != null
+      ? offers.find(
+          (o) =>
+            o !== best &&
+            o.currency === best.currency &&
+            o.inStock &&
+            !offerFlagged(o) &&
+            o.price > heroEffective,
+        )
+      : undefined;
+  const priceDeltaLabel =
+    best != null && heroEffective != null && nextBestOffer
+      ? formatCountryPrice(
+          nextBestOffer.price - heroEffective,
           best.currency,
           hasLocalOffer ? viewCountry : null,
           locale,
@@ -1069,14 +1114,22 @@ export default function ProductResultCard({
         </p>
       ) : null}
 
-      <CardMedia
-        product={product}
-        locale={locale}
-        query={query}
-        country={viewCountry}
-        shareOrigin={shareOrigin}
-        shareLoading={shareLoading}
-      />
+      {ledger ? (
+        <span className="rc-rank" aria-hidden="true">
+          {rank >= 0 ? rank + 1 : null}
+        </span>
+      ) : null}
+
+      {ledger ? null : (
+        <CardMedia
+          product={product}
+          locale={locale}
+          query={query}
+          country={viewCountry}
+          shareOrigin={shareOrigin}
+          shareLoading={shareLoading}
+        />
+      )}
 
       <h2 className="rc-card-title" title={titleChanged ? product.title : undefined}>
         <LocaleLink href={buildProductHref(product.productId, query, viewCountry, clickSeed)} className="hover:underline">
@@ -1120,6 +1173,15 @@ export default function ProductResultCard({
                   market: marketName(offerMarket(best.currency) as CountryCode, locale),
                 })}
               </bdi>
+            </p>
+          ) : null}
+          {/* REEA-1359 / Mizan §3.3 item 4 — the 8px mono label names the
+              effective figure, but only where the card can actually stand
+              behind the claim (REEA-1177: a single-retailer card must never
+              claim a "best effective price"). */}
+          {bestEffectiveClaim ? (
+            <p className="rc-price-label" data-best-price-label="true">
+              {t.bestEffectivePriceLabel}
             </p>
           ) : null}
           <div className="rc-price-line flex min-w-0 flex-wrap items-baseline gap-x-2 gap-y-1">
@@ -1185,6 +1247,11 @@ export default function ProductResultCard({
               </span>
             ) : null}
           </div>
+          {ledger && priceDeltaLabel && !oos ? (
+            <p className="rc-price-delta" data-price-delta="true">
+              <bdi>{fill(t.priceDeltaBelowNext, { x: priceDeltaLabel })}</bdi>
+            </p>
+          ) : null}
           {bestComposition && bestDiscount > 0 && !heroUnavailable && (
             // REEA-1177 AC 6a-2/6a-6 — ONE reconciling statement, visible
             // without expanding the disclosure: listed − applied = effective.
@@ -1238,11 +1305,12 @@ export default function ProductResultCard({
           <h3 className="label-token" style={{ color: "var(--rc-body-text)", marginBottom: 4 }}>
             {t.pricesHeading}
           </h3>
-          {/* REEA-1350 — the offer rows ARE list items, so their container is
-              the list: a <div> here made every <li> an orphan (axe `listitem`,
-              serious). The grid geometry is unchanged. */}
-          <ul className="rc-offer-list">
-            {shelfOffers.map((o) => (
+          {/* REEA-1359 / Mizan §3.4 — the offer rows are an ORDERED list: rank
+              is carried by the list itself, not by a per-row glyph, and every
+              <li> lives inside it (REEA-1350's axe `listitem` fix keeps the
+              container a real list). */}
+          <ol className="rc-offer-list" aria-label={fill(t.offersForAria, { x: displayTitle })}>
+            {shelfOffers.map((o, i) => (
               <ShelfOfferRow
                 key={`${o.merchant}-${o.url}`}
                 offer={o}
@@ -1255,9 +1323,10 @@ export default function ProductResultCard({
                 locale={locale}
                 queryId={queryId}
                 showSaving={best != null && o !== best}
+                lead={i === 0}
               />
             ))}
-          </ul>
+          </ol>
           {offers.length > SHELF_VISIBLE_OFFER_ROWS && (
             <LocaleLink href={buildProductHref(product.productId, query, viewCountry, clickSeed)} className="rc-view-all">
               {fill(t.viewAllOffers, { n: offers.length })}

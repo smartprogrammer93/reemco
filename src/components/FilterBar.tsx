@@ -4,6 +4,15 @@ import { rememberCountry, type CountryCode } from "@/lib/country";
 import { rememberShowOutOfStock } from "@/lib/stock";
 import { clientLocale, fill, getStrings, type Locale } from "@/lib/i18n";
 
+/** REEA-1359 / Mizan §4.2 — the per-filter counts the chips carry. */
+export interface FilterBarCounts {
+  all: number;
+  KW: number;
+  SA: number;
+  EG: number;
+  inStock: number;
+}
+
 /**
  * REEA-1069 — Direction A filter/market bar (REEA-1055 spec §3, AC3).
  *
@@ -49,6 +58,7 @@ export default function FilterBar({
   locale,
   hiddenByStock = 0,
   hiddenByCountry = 0,
+  counts,
 }: {
   country: CountryCode | null;
   showOutOfStock: boolean;
@@ -60,6 +70,8 @@ export default function FilterBar({
   hiddenByStock?: number;
   /** REEA-1114 — matches the selected market hides. */
   hiddenByCountry?: number;
+  /** REEA-1359 / Mizan §4.2 — every filter chip carries its live count. */
+  counts?: FilterBarCounts | null;
 }) {
   const t = getStrings(locale ?? clientLocale());
   const countries: { code: CountryCode | null; label: string; aria: string }[] = [
@@ -76,6 +88,17 @@ export default function FilterBar({
       {countries.map(({ code, label, aria }) => {
         const selected = code === country;
         const countryHidden = selected ? Math.max(0, hiddenByCountry) : 0;
+        // REEA-1359 / Mizan §4.2 — the chip's live count, from the same
+        // payload the chip filters. Absent only before the first snapshot.
+        const total = counts
+          ? code === null
+            ? counts.all
+            : code === "KW"
+              ? counts.KW
+              : code === "SA"
+                ? counts.SA
+                : counts.EG
+          : null;
         return (
           <button
             key={code ?? "all"}
@@ -98,6 +121,11 @@ export default function FilterBar({
               </svg>
             ) : null}
             {label}
+            {total != null ? (
+              <span className="rc-chip-total" data-chip-count="true">
+                {total}
+              </span>
+            ) : null}
             {countryHidden > 0 ? <ChipHiddenCount count={countryHidden} locale={locale} /> : null}
           </button>
         );
@@ -126,6 +154,11 @@ export default function FilterBar({
           </svg>
         ) : null}
         {t.inStock}
+        {counts ? (
+          <span className="rc-chip-total" data-chip-count="true">
+            {counts.inStock}
+          </span>
+        ) : null}
         {stockHidden > 0 ? <ChipHiddenCount count={stockHidden} locale={locale} /> : null}
       </button>
       <button type="button" className="rc-chip is-action" onClick={onRefresh}>

@@ -52,10 +52,13 @@ import {
   HOME_MARKET,
   marketName,
   marketViewScope,
+  offerMarket,
   sortOffersByMarket,
 } from "@/lib/market";
 import { merchantMarketCode } from "@/lib/collect/coverage";
 import SearchForm from "@/components/SearchForm";
+import CollectionStrip from "@/components/CollectionStrip";
+import ResultsStickySearch from "@/components/ResultsStickySearch";
 import { coverageParts, type LaneQuarantine, type LiveSearchResult } from "@/lib/collect/coverage";
 import { markLiveRefresh, withRefreshBypass } from "@/lib/query-cache";
 import { collectedAgeLabel, clientLocale, fill, getStrings, type Locale } from "@/lib/i18n";
@@ -932,27 +935,34 @@ function ResultsGrid({
   const bestAt = bestBadgeIndex(products, marketViewScope(country));
   return (
     <section aria-label={t.primaryResultsAria} data-primary-section="true">
-      <div
-        className="rc-shelf"
+      {/* REEA-1359 / Mizan §3.3 — the results ledger is an ORDERED list whose
+          entries are <li><article>: rank comes from the <ol>, the 24px rank
+          rail is decorative (aria-hidden on the entry), and every entry is a
+          real list item instead of a bare <div><article> pair. */}
+      <ol
+        className="rc-shelf rc-ledger"
+        aria-label={t.searchResultsAria}
         style={{ marginTop: "var(--rc-space-8)" }}
       >
         {products.map((p, i) => (
-          <ProductResultCard
-            key={p.productId}
-            product={p}
-            isBest={i === bestAt}
-            kuwaitBatchPending={kuwaitBatchPending} kuwaitPendingStatus={kuwaitPendingStatus}
-            query={query}
-            rank={(page - 1) * PAGE_SIZE + i}
-            country={country}
-            showOutOfStock={showOutOfStock} locale={locale}
-            renderStartMs={renderStartMs}
-            cascadeIndex={i}
-            queryId={queryId}
-            shareOrigin={shareOrigin}
-          />
+          <li key={p.productId} className="rc-ledger-item">
+            <ProductResultCard
+              product={p}
+              isBest={i === bestAt}
+              ledger
+              kuwaitBatchPending={kuwaitBatchPending} kuwaitPendingStatus={kuwaitPendingStatus}
+              query={query}
+              rank={(page - 1) * PAGE_SIZE + i}
+              country={country}
+              showOutOfStock={showOutOfStock} locale={locale}
+              renderStartMs={renderStartMs}
+              cascadeIndex={i}
+              queryId={queryId}
+              shareOrigin={shareOrigin}
+            />
+          </li>
         ))}
-      </div>
+      </ol>
     </section>
   );
 }
@@ -995,6 +1005,10 @@ export default function ResultsClient(props: {
    *  (staged snapshots carry it on the final flush; the blocking/static
    *  fallback reads it here). Absent = the query was dispatched as typed. */
   correction?: LiveSearchResult["correction"];
+  /** REEA-1359 / Mizan §4.2 — the number of lanes this serve dispatched, from
+   *  the server render's own collector set (never a bundled lane list). The
+   *  64px collection strip counts the lanes still collecting against it. */
+  laneTotal?: number;
 }) {
   return (
     <Suspense fallback={<LoadingFallback locale={props.locale} />}>
@@ -1012,6 +1026,7 @@ function SelectionRow({
   locale,
   hiddenByStock,
   hiddenByCountry,
+  counts,
 }: {
   country: CountryCode | null;
   showOutOfStock: boolean;
@@ -1022,11 +1037,13 @@ function SelectionRow({
   /** REEA-1114 AC3 — the active filter's hidden-match count for the chip. */
   hiddenByStock?: number;
   hiddenByCountry?: number;
+  /** REEA-1359 / Mizan §4.2 — per-filter counts on every chip. */
+  counts?: FilterCounts | null;
 }) {
-  // REEA-1069 — the Direction A filter/market bar: six 44px controls, two
-  // rows at 375, selected state with a check glyph + aria-pressed. The
-  // controls filter the already-loaded live payload IN PLACE (REEA-291 AC4);
-  // Refresh is the one explicit action that re-runs the collection.
+  // REEA-1069 — the Direction A filter/market bar: six controls, two rows at
+  // 375, selected state with a check glyph + aria-pressed. The controls filter
+  // the already-loaded live payload IN PLACE (REEA-291 AC4); Refresh is the
+  // one explicit action that re-runs the collection.
   return (
     <FilterBar
       country={country}
@@ -1037,8 +1054,46 @@ function SelectionRow({
       locale={locale}
       hiddenByStock={hiddenByStock}
       hiddenByCountry={hiddenByCountry}
+      counts={counts}
     />
   );
+}
+
+/** REEA-1359 / Mizan §4.2 — the counts the filter chips carry. Derived from
+ *  the SAME loaded live payload the chips filter (never a second fetch, never
+ *  a bundled count): one product can carry offers in several markets, so the
+ *  market counts are products with ≥1 offer in that market. */
+export interface FilterCounts {
+  all: number;
+  KW: number;
+  SA: number;
+  EG: number;
+  inStock: number;
+}
+
+export function filterCountsOf(products: readonly NormalizedProduct[]): FilterCounts {
+  let kw = 0;
+  let sa = 0;
+  let eg = 0;
+  let inStock = 0;
+  for (const p of products) {
+    let hasKw = false;
+    let hasSa = false;
+    let hasEg = false;
+    let hasStock = false;
+    for (const o of p.offers) {
+      const market = offerMarket(o.currency);
+      if (market === "KW") hasKw = true;
+      else if (market === "SA") hasSa = true;
+      else if (market === "EG") hasEg = true;
+      if (o.inStock) hasStock = true;
+    }
+    if (hasKw) kw += 1;
+    if (hasSa) sa += 1;
+    if (hasEg) eg += 1;
+    if (hasStock) inStock += 1;
+  }
+  return { all: products.length, KW: kw, SA: sa, EG: eg, inStock };
 }
 
 /* REEA-1099 — the shelf card population lives in ONE shared definition
@@ -1107,24 +1162,26 @@ function FlushBlock(props: {
   const badgeAt = bestAt < 0 ? -1 : bestBadgeIndex(products, marketViewScope(country));
   return (
     <div>
-      <div className={GRID_CLASS}>
+      <ol className={`${GRID_CLASS} rc-ledger`} aria-label={getStrings(locale ?? clientLocale()).searchResultsAria}>
         {products.map((p, i) => (
-          <ProductResultCard
-            key={p.productId}
-            product={p}
-            isBest={i === badgeAt}
-            kuwaitBatchPending={kuwaitBatchPending} kuwaitPendingStatus={kuwaitPendingStatus}
-            query={query}
-            rank={(page - 1) * PAGE_SIZE + i}
-            country={country}
-            showOutOfStock={showOutOfStock} locale={locale}
-            renderStartMs={renderStartMs}
-            cascadeIndex={i}
-            queryId={props.queryId}
-            shareOrigin={props.shareOrigin}
-          />
+          <li key={p.productId} className="rc-ledger-item">
+            <ProductResultCard
+              product={p}
+              isBest={i === badgeAt}
+              ledger
+              kuwaitBatchPending={kuwaitBatchPending} kuwaitPendingStatus={kuwaitPendingStatus}
+              query={query}
+              rank={(page - 1) * PAGE_SIZE + i}
+              country={country}
+              showOutOfStock={showOutOfStock} locale={locale}
+              renderStartMs={renderStartMs}
+              cascadeIndex={i}
+              queryId={props.queryId}
+              shareOrigin={props.shareOrigin}
+            />
+          </li>
         ))}
-      </div>
+      </ol>
     </div>
   );
 }
@@ -1269,7 +1326,7 @@ function ResultsHead({
   // (أسعار iPhone 15 في الكويت) instead of a prepended echo.
   const [before, after] = t.resultsHeading.split("{q}");
   return (
-    <div className="rc-results-head">
+    <div className="rc-results-head" data-results-headline="true">
       <h1>
         {query ? (
           <>
@@ -1925,6 +1982,8 @@ function StagedResults(props: {
   /** REEA-1114 AC4 — in-place reveal handlers from the results shell. */
   onRevealOutOfStock?: () => void;
   onRevealAllCountries?: () => void;
+  /** REEA-1359 — lanes this serve dispatched, for the collection strip. */
+  laneTotal?: number;
 }) {
   const { stages, query, page, country, showOutOfStock, onSelectCountry, onToggleStock, onRefresh, locale } = props;
   const finalPromise = stages[stages.length - 1];
@@ -2098,7 +2157,12 @@ function StagedResults(props: {
               definition), so the honesty flag never depends on which render
               branch painted. */}
           <CollectionPendingFlag pending />
-          <SelectionRow country={country} showOutOfStock={showOutOfStock} locale={locale} onSelectCountry={onSelectCountry} onToggleStock={onToggleStock} onRefresh={onRefresh} hiddenByStock={hiddenByStock} hiddenByCountry={hiddenByCountry} />
+          <ResultsStickySearch query={query} locale={locale} country={country} showOutOfStock={showOutOfStock} onSelectCountry={onSelectCountry} onToggleStock={onToggleStock} onRefresh={onRefresh} />
+          <SelectionRow country={country} showOutOfStock={showOutOfStock} locale={locale} onSelectCountry={onSelectCountry} onToggleStock={onToggleStock} onRefresh={onRefresh} hiddenByStock={hiddenByStock} hiddenByCountry={hiddenByCountry} counts={filterCountsOf(finalSnap.products)} />
+          {/* REEA-1359 / Mizan §4.2 — the 64px collection strip above the
+              headline: the provenance block the old coverage sentence put
+              below the shelf at 375 (R-03). */}
+          <CollectionStrip snapshot={finalSnap} laneTotal={props.laneTotal ?? 0} locale={locale} />
           <ResultsHead query={query} country={country} locale={locale}>
             <Suspense fallback={null}>
             </Suspense>
@@ -2174,7 +2238,9 @@ function StagedResults(props: {
             marker even after the follow-up feed answered without a richer
             snapshot. */}
         <CollectionPendingFlag pending={finalSnap.settled === false} />
-        <SelectionRow country={country} showOutOfStock={showOutOfStock} locale={locale} onSelectCountry={onSelectCountry} onToggleStock={onToggleStock} onRefresh={onRefresh} hiddenByStock={hiddenByStock} hiddenByCountry={hiddenByCountry} />
+        <ResultsStickySearch query={query} locale={locale} country={country} showOutOfStock={showOutOfStock} onSelectCountry={onSelectCountry} onToggleStock={onToggleStock} onRefresh={onRefresh} />
+        <SelectionRow country={country} showOutOfStock={showOutOfStock} locale={locale} onSelectCountry={onSelectCountry} onToggleStock={onToggleStock} onRefresh={onRefresh} hiddenByStock={hiddenByStock} hiddenByCountry={hiddenByCountry} counts={filterCountsOf(finalSnap.products)} />
+        <CollectionStrip snapshot={finalSnap} laneTotal={props.laneTotal ?? 0} locale={locale} />
         <ResultsHead query={query} country={country} locale={locale}>
         </ResultsHead>
         <StatusLegend locale={locale} />
@@ -2313,7 +2379,12 @@ function StagedResults(props: {
   // flushes — late devices still stack above earlier accessories.
   return (
     <ResultsErrorBoundary locale={locale}>
-      <SelectionRow country={country} showOutOfStock={showOutOfStock} locale={locale} onSelectCountry={onSelectCountry} onToggleStock={onToggleStock} onRefresh={onRefresh} hiddenByStock={hiddenByStock} hiddenByCountry={hiddenByCountry} />
+      <ResultsStickySearch query={query} locale={locale} country={country} showOutOfStock={showOutOfStock} onSelectCountry={onSelectCountry} onToggleStock={onToggleStock} onRefresh={onRefresh} />
+      <SelectionRow country={country} showOutOfStock={showOutOfStock} locale={locale} onSelectCountry={onSelectCountry} onToggleStock={onToggleStock} onRefresh={onRefresh} hiddenByStock={hiddenByStock} hiddenByCountry={hiddenByCountry} counts={finalSnap ? filterCountsOf(finalSnap.products) : null} />
+      {/* REEA-1359 / Mizan §4.2 — the 64px collection strip is part of the
+          FIRST paint (0/total ANSWERED · COLLECTING, PARTIAL) and fills in as
+          each adapter flush lands, so provenance is above the ledger. */}
+      <CollectionStrip stages={stages} snapshot={finalSnap} laneTotal={props.laneTotal ?? 0} locale={locale} />
       {/* REEA-1069 — the Direction A h1 renders IMMEDIATELY from the query
           (design loading state: heading on screen, only the shelf busy); the
           count/offers/age subline streams with the final snapshot in the SAME
@@ -2433,6 +2504,8 @@ function ResultsInner(props: {
   shareOrigin?: string;
   /** REEA-1270 AC R-2 — the near-miss correction the server dispatch applied. */
   correction?: LiveSearchResult["correction"];
+  /** REEA-1359 — lanes this serve dispatched, for the collection strip. */
+  laneTotal?: number;
 }) {
   const searchParams = useSearchParams();
   // REEA-279: one resolution per view — prop first (server-resolved), then
@@ -2632,13 +2705,16 @@ function ResultsInner(props: {
         shareOrigin={props.shareOrigin}
         onRevealOutOfStock={onRevealOutOfStock}
         onRevealAllCountries={onRevealAllCountries}
+        laneTotal={props.laneTotal}
       />
     );
   }
 
   return (
     <ResultsErrorBoundary locale={locale}>
-      <SelectionRow country={country} showOutOfStock={showOutOfStock} locale={locale} onSelectCountry={onSelectCountry} onToggleStock={onToggleStock} onRefresh={onRefresh} hiddenByStock={plainHidden.stock} hiddenByCountry={plainHidden.country} />
+      <ResultsStickySearch query={query} locale={locale} country={country} showOutOfStock={showOutOfStock} onSelectCountry={onSelectCountry} onToggleStock={onToggleStock} onRefresh={onRefresh} />
+      <SelectionRow country={country} showOutOfStock={showOutOfStock} locale={locale} onSelectCountry={onSelectCountry} onToggleStock={onToggleStock} onRefresh={onRefresh} hiddenByStock={plainHidden.stock} hiddenByCountry={plainHidden.country} counts={products ? filterCountsOf(products) : null} />
+      <CollectionStrip snapshot={null} laneTotal={props.laneTotal ?? 0} locale={locale} />
       <ResultsHead query={query} country={country} locale={locale}>
       </ResultsHead>
       <StatusLegend locale={locale} />

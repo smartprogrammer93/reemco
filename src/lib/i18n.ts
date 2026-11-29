@@ -447,6 +447,31 @@ const en = {
   statusStaleTip: "Collected more than 24 hours ago. Re-check before you buy.",
   savingsBaseline: "vs {x} listed price",
   bestEffectiveLabel: "best effective price",
+  /* REEA-1359 / Mizan §3.3 item 4 — the ledger entry's best-price block label
+     is 8px mono and explicitly names the effective figure. */
+  bestEffectivePriceLabel: "BEST EFFECTIVE PRICE",
+  /* REEA-1359 / Mizan §3.3 item 4 — the delta between this entry's best
+     effective price and its next-cheapest offer, 9px mono. */
+  priceDeltaBelowNext: "↓ {x} below next best",
+  /* REEA-1359 / Mizan §3.3 — the ledger's list label (the <ol> carries rank). */
+  searchResultsAria: "Search results",
+  /* REEA-1359 / Mizan §3.4 — each entry's offer list label. */
+  offersForAria: "Offers for {x}",
+  /* REEA-1359 / Mizan §4.2 — the 64px collection strip. */
+  collectionAnswered: "{n}/{total} ANSWERED",
+  collectionCollecting: "{n} COLLECTING",
+  collectionNoResponse: "{n} NO RESPONSE",
+  collectionPartial: "PARTIAL",
+  collectionAllAnswered: "ALL {total} ANSWERED · {time}",
+  collectionNote: "Rows arrive as retailers answer. No price is guessed.",
+  /* REEA-1359 / Mizan §4.2 — 375 search row + Filters sheet. */
+  sortBestEffective: "SORT · BEST EFFECTIVE",
+  filtersTrigger: "Filters ({n})",
+  filtersSheetTitle: "Filters",
+  filtersSheetApply: "Apply",
+  filtersSheetStock: "In stock only",
+  filtersSheetRefresh: "Refresh live prices",
+  searchRowAria: "Search the market",
   // REEA-1142 — market scope on the live offer set: a cross-market listing
   // names its market on the row ("Saudi price · ≈KD X") and the headline is
   // the selected market's cheapest offer, or the honest no-local-offer line.
@@ -868,6 +893,24 @@ const ar: typeof en = {
   statusStaleTip: "جُمع قبل أكثر من 24 ساعة. أعد التحقق قبل الشراء.",
   savingsBaseline: "مقارنةً بسعر {x} المعلن",
   bestEffectiveLabel: "أفضل سعر فعلي",
+  /* REEA-1359 / Mizan §3.3 — the Arabic ledger labels (no uppercase in AR). */
+  bestEffectivePriceLabel: "أفضل سعر فعلي",
+  priceDeltaBelowNext: "↓ {x} أقل من العرض التالي",
+  searchResultsAria: "نتائج البحث",
+  offersForAria: "عروض {x}",
+  collectionAnswered: "{n}/{total} مجاب",
+  collectionCollecting: "{n} قيد الجمع",
+  collectionNoResponse: "{n} بلا رد",
+  collectionPartial: "جزئي",
+  collectionAllAnswered: "كل {total} مجاب · {time}",
+  collectionNote: "تصل الصفوف مع رد المتاجر. لا يُخمَّن أي سعر.",
+  sortBestEffective: "الترتيب · أفضل سعر فعلي",
+  filtersTrigger: "التصفية ({n})",
+  filtersSheetTitle: "التصفية",
+  filtersSheetApply: "تطبيق",
+  filtersSheetStock: "المتوفر فقط",
+  filtersSheetRefresh: "تحديث الأسعار المباشرة",
+  searchRowAria: "ابحث في السوق",
   // REEA-1142 — نفس نطاق السوق في النسخة العربية.
   marketPrice: "سعر {market}",
   marketStock: "مخزون {market}",
