@@ -2620,6 +2620,29 @@ html[lang="ar"] .coverage-line.has-status {
     text-overflow: clip;
     white-space: normal;
   }
+/* REEA-1356 — the price-integrity chip ("Possible mismatch" / "احتمال عدم
+     تطابق") is the only warning that a row's figure may be a different
+     product. The REEA-1096 single-line rule squeezed it to a 16–47px ellipsis
+     sliver at 375 (measured on the served head 5352b68: clientWidth 16px vs
+     scrollWidth 132px), losing the warning entirely on a card with no other
+     integrity note. Same opt-out as the market badge above: the chip keeps
+     its full label (it may wrap internally on a long locale) and a row that
+     carries it lets line-a wrap to a second line instead of clipping it. */
+.rc-card .rc-offer-row.has-mismatch .rc-offer-line.line-a {
+
+    flex-wrap: wrap;
+    justify-content: flex-start;
+  }
+.rc-card .rc-offer-row .rc-mismatch-badge,
+.rc-card .rc-offer-row .rc-mismatch-badge[class] {
+
+    flex: 0 0 auto;
+    min-inline-size: auto;
+    max-inline-size: 100%;
+    overflow: visible;
+    text-overflow: clip;
+    white-space: normal;
+  }
 }
 @media (min-width: 641px){
 /* Uniform row anatomy inside a comparison card: every line B reserves the

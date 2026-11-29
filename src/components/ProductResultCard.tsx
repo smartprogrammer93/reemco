@@ -485,7 +485,7 @@ function ShelfOfferRow({
   const status = offerStatusForOffer(offer, renderStartMs ?? Date.now());
   return (
     <li
-      className={`offer-row rc-offer-row${cross && market ? " has-market" : ""}${offer.inStock ? "" : " is-out"}`}
+      className={`offer-row rc-offer-row${cross && market ? " has-market" : ""}${possibleMismatch ? " has-mismatch" : ""}${offer.inStock ? "" : " is-out"}`}
       /* REEA-1329 — the row's own storefront currency stamp, machine-readable so
          the shelf-integrity monitor can count in-market carriers from the same
          DOM the shopper sees (an AED row on a Kuwait search is a foreign
@@ -533,8 +533,13 @@ function ShelfOfferRow({
           // sees that this figure may be a different product. Same quiet chip
           // styling as the label tokens; the reason sentence rides the native
           // title attribute.
+          // REEA-1356 — the ≤640 single-line label rule squeezed this chip to a
+          // 16–47px ellipsis sliver on result cards. `has-mismatch` on the row
+          // plus `rc-mismatch-badge` (globals.css) keeps the full label on the
+          // offer row at 375; no `whitespace-nowrap` here so a long AR label can
+          // wrap inside the chip instead of clipping.
           <span
-            className="label-token rc-mismatch-badge shrink-0 whitespace-nowrap rounded px-2 py-0.5"
+            className="label-token rc-mismatch-badge shrink-0 rounded px-2 py-0.5"
             role="note"
             title={verifyTitleFor(offer.sanity?.reason, t)}
             style={{ background: "var(--rc-canvas)", color: "var(--rc-body-text)", border: "1px dashed var(--rc-line)" }}
