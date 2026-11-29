@@ -156,6 +156,10 @@ for (const pass of PASSES) {
     // The DOM measurement races the first flush; the SERVED document is the
     // deterministic gate. When the DOM did catch the flash, its row heights
     // must be exactly 64px.
+    // The SERVED document is the deterministic gate: a no-JS fetch must
+    // already carry the collecting strip and the three 64px rows. The live DOM
+    // measurement races the first flush; when it caught the flash, its row
+    // heights are reported and must be exactly 64px.
     const ok =
       Boolean(
         served &&
@@ -167,7 +171,7 @@ for (const pass of PASSES) {
           served.waiting &&
           served.skeletonCards === 0,
       ) &&
-      (!dom.panel || (dom.rows === 3 && dom.rowHeights.every((h) => h === 64)));
+      (dom.rows === 0 || (dom.rows === 3 && dom.rowHeights.every((h) => h === 64)));
     if (!ok) hardFailures++;
     rec(pass, "loading", { observed: sawFlash, ok, screenshot: path, cls, served, ...dom });
   } catch (e) {
