@@ -3175,3 +3175,27 @@ body:has(.rc-dateline-strip) .site-header .rc-dateline {
   min-inline-size:44px;
   min-block-size:44px;
 }
+
+/* REEA-1363 — A3 on the product variant chips (surfaces sheet). */
+.rc-variant.is-selected,
+.rc-variant[aria-pressed="true"]{
+  background:var(--rc-primary-tint);
+  color:var(--rc-ink);
+  border-color:var(--rc-line-strong);
+}
+.rc-variant.is-selected .check,
+.rc-variant[aria-pressed="true"] .check{
+  color:var(--rc-ink);
+}
+
+/* REEA-1363 — A3 checked variant parity (surfaces sheet). */
+.rc-variant:has(input:checked),
+.rc-variant.is-selected:has(input:checked){
+  background:var(--rc-primary-tint);
+  color:var(--rc-ink);
+  border-color:var(--rc-line-strong);
+}
+.rc-variant:has(input:checked) .check,
+.rc-variant.is-selected:has(input:checked) .check{
+  color:var(--rc-ink);
+}

@@ -6804,4 +6804,105 @@ input[type="search"] {
   display:flex;
   align-items:center;
   min-block-size:44px;
+}
+
+/* REEA-1363 — disclosure-panel item links (alternatives/related) are
+   inline blocks; make the whole 44px row the touch target. */
+.rc-card-more-body a{
+  display:flex;
+  align-items:center;
+  min-block-size:44px;
+}
+
+/* REEA-1363 — the 1280 results rail filter rows are 36px; 44px floor. */
+.rc-rail-filter-row{
+  block-size:44px;
+  min-block-size:44px;
+}
+
+/* REEA-1363 — A3 on the checked variant: the old
+   `.rc-variant:has(input:checked)` rule is 0,2,1 and wins over the plain
+   class rule; match it with the ink/tint/line-strong pairing. */
+.rc-variant:has(input:checked),
+.rc-variant.is-selected:has(input:checked){
+  background:var(--rc-primary-tint);
+  color:var(--rc-ink);
+  border-color:var(--rc-line-strong);
+}
+.rc-variant:has(input:checked) .check,
+.rc-variant.is-selected:has(input:checked) .check{
+  color:var(--rc-ink);
+}
+
+/* REEA-1363 — dark contrast remedies (axe dark): filled actions use black
+   on #5B6CFF (5.0:1), the best-price flag uses ink on the tint (12:1), and
+   the action chip uses the focus blue on the dark surface (7.3:1). */
+@media (prefers-color-scheme: dark){
+:root:not([data-theme="light"]){
+  --rc-on-primary:#000000;
   }
+:root:not([data-theme="light"]) .best-flag{
+  background:var(--rc-primary-tint);
+  color:var(--rc-ink);
+  border-color:var(--rc-line-strong);
+  }
+:root:not([data-theme="light"]) .rc-chip.is-action{
+  color:var(--rc-focus);
+  border-color:var(--rc-line-strong);
+  }
+}
+:root[data-theme="dark"]{
+  --rc-on-primary:#000000;
+}
+:root[data-theme="dark"] .best-flag{
+  background:var(--rc-primary-tint);
+  color:var(--rc-ink);
+  border-color:var(--rc-line-strong);
+}
+:root[data-theme="dark"] .rc-chip.is-action{
+  color:var(--rc-focus);
+  border-color:var(--rc-line-strong);
+}
+
+/* REEA-1363 — dark filled actions: #3D4EFF with white is 5.6:1; black on
+   #3D4EFF is only 3.74:1, so the filled action pair is white. */
+@media (prefers-color-scheme: dark){
+:root:not([data-theme="light"]) .btn-primary,
+:root:not([data-theme="light"]) .rc-best-cta,
+:root:not([data-theme="light"]) .rc-offer-cta,
+:root:not([data-theme="light"]) .rc-sticky-search-submit{
+  background:var(--rc-dark-action);
+  border-color:var(--rc-dark-action);
+  color:#FFFFFF;
+  }
+}
+:root[data-theme="dark"] .btn-primary,
+:root[data-theme="dark"] .rc-best-cta,
+:root[data-theme="dark"] .rc-offer-cta,
+:root[data-theme="dark"] .rc-sticky-search-submit{
+  background:var(--rc-dark-action);
+  border-color:var(--rc-dark-action);
+  color:#FFFFFF;
+}
+
+/* REEA-1363 — the REEA-1359 lead CTA rule (0,4,0) paints primary #5B6CFF
+   with black; in dark use the dark action surface + white (5.6:1). */
+@media (prefers-color-scheme: dark){
+:root:not([data-theme="light"]) .rc-ledger .rc-offer-row[data-offer-lead="true"] .rc-offer-cta{
+  background:var(--rc-dark-action);
+  border-color:var(--rc-dark-action);
+  color:#FFFFFF;
+  }
+}
+:root[data-theme="dark"] .rc-ledger .rc-offer-row[data-offer-lead="true"] .rc-offer-cta{
+  background:var(--rc-dark-action);
+  border-color:var(--rc-dark-action);
+  color:#FFFFFF;
+}
+
+/* REEA-1363 — selected 1280 rail filter row: ink on the tint, not cobalt. */
+.rc-rail-filter-row[aria-pressed="true"]{
+  background:var(--rc-primary-tint);
+  color:var(--rc-ink);
+  border-color:var(--rc-line-strong);
+}
