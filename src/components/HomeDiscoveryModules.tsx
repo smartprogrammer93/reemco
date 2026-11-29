@@ -1,6 +1,8 @@
 import Image from "next/image";
 import LocaleLink from "@/components/LocaleLink";
 import { formatPrimaryPrice } from "@/lib/format";
+import { isProxiedImageSrc, proxiedImageSrc } from "@/lib/image-proxy";
+import ProxyRetryImage from "@/components/ProxyRetryImage";
 import { localizedAgeFor } from "@/lib/relative-time";
 import { getStrings, type Locale } from "@/lib/i18n";
 import {
@@ -86,7 +88,7 @@ function RetailerStrip({
       ))}
       {rest > 0 ? (
         <div className="rc-retailer rc-retailer-more">
-          <span className="logo">{t.retailersMore.replace("{n}", String(rest))}</span>
+          <span className="logo">{t.retailersMoreShort.replace("{n}", String(rest))}</span>
           <span className="rc-retailer-status">
             <span className="rc-retailer-icon" aria-hidden>
               <svg viewBox="0 0 12 12" width={10} height={10} fill="none" stroke="currentColor" strokeWidth={1.6} strokeLinecap="round" strokeLinejoin="round">
@@ -121,43 +123,54 @@ function PriceDrops({
       />
     );
   }
-  // H-06 — exactly three 72px ledger rows: rank rail, two-line title, the
-  // checked merchant line, then the price / delta / struck baseline on the
-  // end. No thumbnail: a drop row is a ledger line, not a card.
+  // H-06 — exactly three 72px ledger rows. Each row reserves a 72px product
+  // thumb and stacks title / status / 30px price / 8px delta in their own
+  // grid tracks, so no title, price, delta or status box can intersect at
+  // 375 or 1280 (the previous side-by-side figure column squeezed the title
+  // and clipped the struck baseline).
   return (
     <div className="rc-drop-grid">
       {module.items.slice(0, 3).map((d: HomePriceDrop, i) => {
         const price = formatPrimaryPrice(d.currentPrice, d.currency, locale).label;
         const priceLead = locale === "ar" ? `${t.fromWord} ` : "";
-        const struck = formatPrimaryPrice(d.savings.struckPrice, d.savings.currency, locale).label;
         const saved = formatPrimaryPrice(d.savings.amount, d.savings.currency, locale).label;
         const checked =
           d.checkedAtEpochMs != null ? localizedAgeFor(locale, d.checkedAtEpochMs, nowMs) : null;
+        // REEA-1128 — the drop thumb follows the same proxied-source policy as
+        // the results card (Shopify photos go through our origin).
+        const thumb = proxiedImageSrc(d.image);
+        // §2.5 — no fetched image means a monogram tile, never a stock photo.
+        const monogram = d.title
+          .split(/\s+/)
+          .filter(Boolean)
+          .slice(0, 2)
+          .map((w) => w[0])
+          .join("")
+          .toUpperCase();
         return (
           <article className="rc-drop-card" key={`${d.productId}-${d.merchant}`}>
             <span className="rc-drop-rank" aria-hidden>
               {String(i + 1).padStart(2, "0")}
             </span>
-            <div className="rc-drop-thumb">
-              {d.image ? (
-                <Image
-                  src={d.image}
-                  alt={`${d.title} — product image`}
-                  width={72}
-                  height={72}
-                  sizes="72px"
-                  unoptimized
-                  referrerPolicy="no-referrer"
-                />
+            <span className="rc-drop-thumb" aria-hidden>
+              {thumb ? (
+                isProxiedImageSrc(thumb) ? (
+                  <ProxyRetryImage src={thumb} alt="" width={72} height={72} />
+                ) : (
+                  <Image
+                    src={thumb}
+                    alt=""
+                    width={72}
+                    height={72}
+                    sizes="72px"
+                    unoptimized
+                    referrerPolicy="no-referrer"
+                  />
+                )
               ) : (
-                <span className="rc-media-glyph" aria-hidden>
-                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.4} width={24} height={24}>
-                    <path d="M3 9.5 5.5 4h13L21 9.5V20H3V9.5Z" />
-                    <path d="M3 9.5h18M8.5 13.5h7" />
-                  </svg>
-                </span>
+                <span className="rc-drop-monogram">{monogram}</span>
               )}
-            </div>
+            </span>
             <div className="rc-drop-main">
               <LocaleLink href={d.href} className="name" title={d.title}>
                 <bdi>{d.title}</bdi>
@@ -171,18 +184,13 @@ function PriceDrops({
                   {copy.liveLabel}
                 </span>
               </div>
-            </div>
-            <div className="rc-drop-figures">
               <div className="price tabular">
                 {priceLead ? <span className="price-from">{priceLead}</span> : null}
                 <bdi>{price}</bdi>
               </div>
               <div className="drop">
-                <span aria-hidden>↓</span> <bdi>{saved}</bdi> {t.dropBelowListed}
+                ↓ <bdi>{saved}</bdi> {t.dropBelowListed}
               </div>
-              <s className="rc-drop-struck tabular">
-                <bdi>{struck}</bdi>
-              </s>
             </div>
           </article>
         );

@@ -590,6 +590,9 @@ const en = {
   retailerLive: "live",
   retailerNoResponse: "no response",
   retailersMore: "+{n} more checked",
+  // REEA-1358 H-05 — the 375 cell is 107px after the Warm v1 margin, so the
+  // summary cell names only the count; its status label carries "checked".
+  retailersMoreShort: "+{n} more",
   homeDropsTitle: "Price drops right now",
   homeDropsNote: "Live · updated in the last minute",
   homeAllDrops: "All price drops",
@@ -1084,6 +1087,7 @@ const ar: typeof en = {
   retailerLive: "مباشر",
   retailerNoResponse: "لا استجابة",
   retailersMore: "+{n} أخرى تم فحصها",
+  retailersMoreShort: "+{n} أخرى",
   homeDropsTitle: "انخفاضات الأسعار الآن",
   homeDropsNote: "مباشر · حُدِّث خلال الدقيقة الأخيرة",
   homeAllDrops: "كل انخفاضات الأسعار",

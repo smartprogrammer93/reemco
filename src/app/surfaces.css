@@ -2039,6 +2039,14 @@ body:has(.rc-dateline-strip) .site-header .rc-dateline {
    struck baseline 8px mono. ALL DROPS stays 10px mono (the module-head
    action already carries that). No thumbnail: a drop row is a ledger
    line, not a card. */
+/* H-05 — the Warm v1 375 margin leaves a 107px pulse cell; trim the cell
+   padding and status tracking so the 12px labels do not clip. */
+.rc-retailer {
+  padding: 6px 4px;
+}
+.rc-retailer-status {
+  letter-spacing: 0.02em;
+}
 .rc-drop-grid {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
@@ -3283,4 +3291,183 @@ body:has(.rc-dateline-strip) .site-header .rc-dateline {
   font: 700 20px/20px var(--rc-font-display);
   align-self: flex-end;
   flex: none;
+}
+
+/* =====================================================================
+   REEA-1358 H-06 revision — 72px thumb + collision-free 72px ledger row
+   The sign-off reopen on 9db13e34 measured no thumb and four bounding-box
+   intersections (title×merchant/age, price×arrow/struck). The row now
+   reserves a 72×72 thumb and gives title, status, price and delta their own
+   grid tracks, so no two of those boxes can intersect at 375 or 1280 in
+   EN/AR. Price is the H-06 30px drop-row token (REEA-1363 had raised it to
+   40px, which squeezed the title and clipped the baseline). Every label
+   stays on the REEA-1363 Warm v1 12px shopper floor; the struck baseline is
+   folded into the delta copy because a 12px struck line cannot fit beside
+   the 30px price in the 375 content column.
+   ===================================================================== */
+.rc-drop-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0;
+  margin-block-start: 12px;
+  border-block-start: 1px solid var(--rc-line);
+}
+.rc-drop-card {
+  display: grid;
+  grid-template-columns: 24px 72px minmax(0, 1fr);
+  column-gap: 8px;
+  align-items: center;
+  block-size: 72px;
+  min-block-size: 72px;
+  max-block-size: 72px;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  /* the hairline is a shadow, not a border, so the 72px thumb fills the row */
+  box-shadow: inset 0 -1px 0 var(--rc-line);
+  overflow: hidden;
+  container-type: inline-size;
+}
+.rc-drop-rank {
+  font: 600 12px/14px var(--rc-font-mono);
+  letter-spacing: 0.12em;
+  color: var(--rc-muted);
+}
+.rc-drop-thumb {
+  display: grid;
+  place-items: center;
+  inline-size: 72px;
+  block-size: 72px;
+  border: 1px solid var(--rc-line);
+  background: var(--rc-surface);
+  overflow: hidden;
+}
+.rc-drop-thumb img {
+  inline-size: 100%;
+  block-size: 100%;
+  object-fit: contain;
+}
+.rc-drop-monogram {
+  font: 600 18px/1 var(--rc-font-display);
+  letter-spacing: 0.02em;
+  color: var(--rc-muted);
+}
+.rc-drop-main {
+  display: grid;
+  grid-template-rows: 16px 12px 30px 12px;
+  align-content: center;
+  gap: 0;
+  block-size: 72px;
+  min-inline-size: 0;
+}
+.rc-drop-card .name {
+  display: block;
+  font: 600 14px/16px var(--rc-font-body);
+  color: var(--rc-ink);
+  text-decoration: none;
+  min-block-size: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.rc-drop-checked {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin-block-start: 0;
+  font: 600 12px/12px var(--rc-font-mono);
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--rc-muted);
+  white-space: nowrap;
+  overflow: hidden;
+}
+[dir="rtl"] .rc-drop-checked {
+  letter-spacing: 0;
+  text-transform: none;
+}
+.rc-drop-live {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  box-sizing: border-box;
+  padding-inline: 3px;
+  block-size: 12px;
+  min-block-size: 12px;
+  border: 1px solid var(--rc-ink);
+  background: var(--rc-live);
+  color: var(--rc-live-ink);
+  font: 600 12px/12px var(--rc-font-mono);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+[dir="rtl"] .rc-drop-live {
+  letter-spacing: 0;
+  text-transform: none;
+}
+.rc-drop-main .price {
+  margin: 0;
+  font: 700 30px/30px var(--rc-font-display);
+  letter-spacing: -0.02em;
+  color: var(--rc-ink);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.rc-drop-main .drop {
+  display: block;
+  margin: 0;
+  text-align: start;
+  font: 600 12px/12px var(--rc-font-mono);
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--rc-savings);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+[dir="rtl"] .rc-drop-main .drop {
+  letter-spacing: 0;
+  text-transform: none;
+}
+/* Inline children must not paint above the 12px delta track: an inline
+   font box is taller than its line box, which is what made the old arrow
+   intersect the price. The amount is an inline-block of the track height. */
+.rc-drop-main .drop bdi {
+  display: inline-block;
+  block-size: 12px;
+  line-height: 12px;
+}
+/* Reflow (REEA-1363 200% zoom): the thumb and rank step aside and the row
+   grows, so the text wraps instead of pushing the document wider. */
+@container (max-width: 240px) {
+  .rc-drop-card {
+    grid-template-columns: minmax(0, 1fr);
+    block-size: auto;
+    min-block-size: 72px;
+    max-block-size: none;
+    padding-block: 8px;
+    row-gap: 4px;
+  }
+  .rc-drop-rank,
+  .rc-drop-thumb {
+    display: none;
+  }
+  .rc-drop-main {
+    block-size: auto;
+    grid-template-rows: auto auto auto auto;
+    row-gap: 2px;
+  }
+  .rc-drop-card .name,
+  .rc-drop-checked,
+  .rc-drop-main .price,
+  .rc-drop-main .drop {
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+  .rc-drop-main .price {
+    font: 700 26px/30px var(--rc-font-display);
+  }
 }
