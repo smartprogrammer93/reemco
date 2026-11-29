@@ -250,11 +250,13 @@ cmd_open() {
   done
   [ -n "$ticket" ] || die "open: --ticket is required (the QA verify ticket, e.g. REEA-1300)"
   printf '%s' "$ticket" | grep -Eq '^[A-Z][A-Z0-9]*-[0-9]+$' || die "open: --ticket '$ticket' is not an issue identifier"
-  valid_ticket_state "$ticket_state" || die "open: --ticket-state '$ticket_state' must be todo|in_progress|in_review|blocked|done|cancelled"
-  # REEA-1392 AC-2: a window may only be opened by a ticket that can still move.
-  if is_terminal_state "$ticket_state"; then
-    die "open: ticket $ticket is $ticket_state (terminal) — a closed ticket cannot hold a QA window"
-  fi
+  # REEA-1392 AC-2: only work that can still move may open a window. The
+  # opener records its own ticket id; a terminal ticket is refused.
+  case "$ticket_state" in
+    todo|in_progress) : ;;
+    done|cancelled) die "open: ticket $ticket is $ticket_state (terminal) — a closed ticket cannot hold a QA window" ;;
+    *) die "open: --ticket-state '$ticket_state' must be todo|in_progress (a window is opened only by work that can still move)" ;;
+  esac
   printf '%s' "$ttl_minutes" | grep -Eq '^[0-9]+$' || die "open: --ttl-minutes '$ttl_minutes' is not a positive integer"
   [ "$ttl_minutes" -gt 0 ] || die "open: --ttl-minutes must be positive"
   if [ -n "$stamp" ]; then
