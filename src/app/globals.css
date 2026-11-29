@@ -6975,3 +6975,22 @@ input[type="search"] {
 [dir="rtl"] .rc-results-head h1{
   letter-spacing:0;
 }
+
+/* REEA-1359 — 768px collision: the ≥641 wordmark floor
+   (`.rc-card .rc-offer-row .rc-retailer-name .logo { min-inline-size: 112px }`)
+   made the logo overflow a shrunk retailer cell in the 5-track grid and paint
+   into the qualifier chip (`Wibi` × `Middle East Version`, ox 8.5). In the
+   ledger the retailer cell is the 1fr track, so the wordmark must shrink and
+   ellipsise inside its own cell instead of overflowing it. */
+.rc-ledger .rc-offer-row .rc-retailer-name {
+  flex: 0 1 auto;
+  min-inline-size: 0;
+  overflow: hidden;
+}
+.rc-ledger .rc-offer-row .rc-retailer-name .logo {
+  min-inline-size: 0;
+  max-inline-size: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
