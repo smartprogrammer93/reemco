@@ -111,7 +111,7 @@ jobs:
             # REEA-1392 — the app publishes the decision. A half-batch is a
             # loud FAILURE, never a silent defer: the announced batch was not
             # finished, so shipping it would invalidate the verdicts that follow.
-            ACTION=$(printf '%s' "$DATA" | jq -r '.deploy_gate.action // "deploy"')
+            ACTION=$(printf '%s' "$DATA" | jq -r '.deploy_gate.action // empty')
             if [ "$ACTION" = "fail" ]; then
               REASON=$(printf '%s' "$DATA" | jq -r '.deploy_gate.reason // "batch incomplete"')
               {
@@ -126,38 +126,40 @@ jobs:
             ORPHANED=$(printf '%s' "$DATA" | jq -r '.qa_window.orphaned // false')
             ORPHAN_REASON=$(printf '%s' "$DATA" | jq -r '.qa_window.orphaned_reason // empty')
             TICKET=$(printf '%s' "$DATA" | jq -r '.qa_window.current.ticket // "unknown"')
-            if [ "$STATE" = "open" ] && [ "$ORPHANED" = "true" ]; then
-              # REEA-1392 AC-1: a stale window must NEVER defer. Log it loudly
-              # and deploy; deploy.sh closes the stale window on the host.
-              echo "::warning::qa_window STALE (ticket=$TICKET $ORPHAN_REASON) — window ignored, deploy proceeds"
-              {
-                echo "### qa_window STALE — deploying (REEA-1392)"
-                echo "The open window names ticket $TICKET, which is $ORPHAN_REASON."
-                echo "An orphaned window must not freeze the head; deploy.sh closes it on this run."
-              } >> "$GITHUB_STEP_SUMMARY"
-              echo "deploy=true" >> "$GITHUB_OUTPUT"
-              exit 0
-            fi
-            if [ "$STATE" = "open" ]; then
-              WINDOW=$(printf '%s' "$DATA" | jq -r '.qa_window.current | "ticket=\(.ticket // "unknown") started_at=\(.started_at // "unknown") lease_until=\(.expires_at // "unknown") stamp=\((.stamp // "unrecorded")[0:12])"')
-              if [ "$(date -u +%s)" -ge "$deadline" ]; then
+            # A pre-REEA-1392 app has no deploy_gate; fail open (deploy) rather
+            # than infer a live window from a field that cannot call it stale.
+            if [ "$ACTION" = "deploy" ] || [ -z "$ACTION" ]; then
+              if [ "$STATE" = "open" ] && [ "$ORPHANED" = "true" ]; then
+                # REEA-1392 AC-1: a stale window must NEVER defer. Log it loudly
+                # and deploy; deploy.sh closes the stale window on the host.
+                echo "::warning::qa_window STALE (ticket=$TICKET $ORPHAN_REASON) — window ignored, deploy proceeds"
                 {
-                  echo "### Deploy deferred (REEA-1336 deploy cadence)"
-                  echo "A LIVE QA pass window is still open after ${WAIT_MIN}m: $WINDOW"
-                  echo "The served head did not move. The next push, or a manual"
-                  echo "'Deploy self-hosted' run after the pass closes, lands this commit."
+                  echo "### qa_window STALE — deploying (REEA-1392)"
+                  echo "The open window names ticket $TICKET, which is $ORPHAN_REASON."
+                  echo "An orphaned window must not freeze the head; deploy.sh closes it on this run."
                 } >> "$GITHUB_STEP_SUMMARY"
-                echo "::notice::deploy DEFERRED — LIVE QA pass window still open ($WINDOW); served head untouched. Re-run this workflow after the pass ends."
-                echo "deploy=false" >> "$GITHUB_OUTPUT"
-                exit 0
+              else
+                echo "deploy gate says deploy (state=$STATE orphaned=$ORPHANED)"
               fi
-              echo "QA pass window open ($WINDOW) — holding the deploy, re-checking in 30s (deadline ${WAIT_MIN}m)"
-              sleep 30
-            else
-              echo "no QA pass window open (state=$STATE) — deploying"
               echo "deploy=true" >> "$GITHUB_OUTPUT"
               exit 0
             fi
+            # ACTION=defer: a LIVE window. Hold up to the deadline, then defer
+            # green (the head stays put; the next push lands the batch).
+            WINDOW=$(printf '%s' "$DATA" | jq -r '.qa_window.current | "ticket=\(.ticket // "unknown") started_at=\(.started_at // "unknown") lease_until=\(.expires_at // "unknown") stamp=\((.stamp // "unrecorded")[0:12])"')
+            if [ "$(date -u +%s)" -ge "$deadline" ]; then
+              {
+                echo "### Deploy deferred (REEA-1336 deploy cadence)"
+                echo "A LIVE QA pass window is still open after ${WAIT_MIN}m: $WINDOW"
+                echo "The served head did not move. The next push, or a manual"
+                echo "'Deploy self-hosted' run after the pass closes, lands this commit."
+              } >> "$GITHUB_STEP_SUMMARY"
+              echo "::notice::deploy DEFERRED — LIVE QA pass window still open ($WINDOW); served head untouched. Re-run this workflow after the pass ends."
+              echo "deploy=false" >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
+            echo "QA pass window open ($WINDOW) — holding the deploy, re-checking in 30s (deadline ${WAIT_MIN}m)"
+            sleep 30
           done
 
   deploy:
