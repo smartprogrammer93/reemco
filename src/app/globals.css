@@ -6936,3 +6936,14 @@ input[type="search"] {
     max-inline-size:100%;
   }
 }
+
+/* REEA-1363 — dark "View all" link: cobalt #5B6CFF on #1D1913 is 4.0:1;
+   the focus blue #8FA2FF is 7.3:1. */
+@media (prefers-color-scheme: dark){
+:root:not([data-theme="light"]) .rc-view-all{
+  color:var(--rc-focus);
+  }
+}
+:root[data-theme="dark"] .rc-view-all{
+  color:var(--rc-focus);
+}
