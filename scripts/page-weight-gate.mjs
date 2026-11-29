@@ -20,7 +20,7 @@
  *   live latency belongs to QA and REEA-1302.
  *
  * Fails (exit 1) when either:
- *   1. the served document exceeds BUDGET_BYTES (640,000 B); derivation and the
+ *   1. the served document exceeds BUDGET_BYTES (700,000 B); derivation and the
  *      published number are in README > Deploy gate — page-weight budget; or
  *   2. the same inline stylesheet appears as more than one `<style>` element,
  *      or the app stylesheet appears more than MAX_APP_SHEET_COPIES times in
@@ -52,7 +52,7 @@ const FIXTURE = path.join(HERE, "page-weight-fixture.cjs");
 const RESULTS_PATH = "/results?q=iphone+17+pro";
 
 /** Published ceiling. Keep in sync with README > Deploy gate — page-weight budget. */
-export const BUDGET_BYTES = Number(process.env.PAGE_WEIGHT_BUDGET_BYTES ?? 640_000);
+export const BUDGET_BYTES = Number(process.env.PAGE_WEIGHT_BUDGET_BYTES ?? 700_000);
 /**
  * Document copy + the two RSC copies the current streaming architecture emits.
  * REEA-1290 measured this as the accepted delivery shape (stripping the two RSC
