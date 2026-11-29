@@ -32,7 +32,7 @@ vi.mock("next/link", () => ({
 }));
 
 import ResultsClient, { LoadingFallback } from "@/components/ResultsClient";
-import { renderToStaticMarkup } from "react-dom/server";
+import { renderToReadableStream, renderToStaticMarkup } from "react-dom/server";
 import {
   CollectionLoadingPanel,
   collectionProgressFrom,
@@ -364,6 +364,64 @@ describe("degraded / no answer (ST-03)", () => {
     expect(retry.disabled).toBe(true);
     expect(retry.textContent).toContain("Retrying…");
   });
+
+  // REEA-1403 — the defect was the WINDOW between the streamed panel landing
+  // and the client collection effect catching up (~1s): the served shell put
+  // `0 results for "…"` and the status legend above a panel that was already
+  // on screen. No client effect runs during SSR, so the SERVED streamed
+  // document (async SSR) IS that window — the suppression must come from the
+  // snapshot, not from the effect.
+  it("served streamed document paints no meta line or legend above the degraded panel", async () => {
+    searchParams.set("q", "washing machine");
+    const snap: LiveSearchResult = {
+      products: [],
+      notes: [
+        { merchant: "Xcite", hits: 0, error: "timeout" },
+        { merchant: "Blink", hits: 0, error: "HTTP 503" },
+      ],
+      settled: false,
+      collectedAt: "2026-11-29T14:09:00.000Z",
+    };
+    const stream = await renderToReadableStream(
+      <ResultsClient
+        query="washing machine"
+        page={1}
+        country="KW"
+        showOutOfStock={false}
+        locale="en"
+        stages={[Promise.resolve(snap), Promise.resolve(snap)]}
+        queriedLanes={["Xcite", "Blink"]}
+        queriedTotal={2}
+      />,
+    );
+    let html = "";
+    const reader = stream.getReader();
+    const decoder = new TextDecoder();
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      html += decoder.decode(value, { stream: true });
+    }
+    // The panel is in the served document...
+    expect(html).toContain('data-degraded-panel="true"');
+    expect(html).toContain("No retailer answered this time");
+    // ...and the lines above it never painted. The legend is now the fallback
+    // of the suppressed boundary (not static markup) and that boundary's
+    // streamed segment is EMPTY, so the browser's $RC swap removes it at the
+    // same moment the panel lands.
+    expect(html).not.toContain("0 results");
+    expect(html).not.toContain("rc-results-meta");
+    expect(html).not.toContain("Nothing matched");
+    // The coverage sentence ("none carry this") is replaced by the panel too —
+    // matching the converged degraded branch — while the hidden provisional
+    // marker keeps its /api/health meaning (settled:false here).
+    expect(html).not.toContain("none carry this");
+    expect(html).not.toContain("rc-coverage-top");
+    expect(html).toContain('data-collection-pending="1"');
+    const legendBoundary = html.match(/<template id="B:(\d+)"><\/template><div class="rc-legend"/);
+    expect(legendBoundary).not.toBeNull();
+    expect(html).toContain(`<div hidden id="S:${legendBoundary?.[1]}"></div>`);
+  });
 });
 
 describe("empty search (ST-04)", () => {
@@ -505,6 +563,62 @@ describe("stale (ST-06)", () => {
       );
     });
     expect(document.querySelector('[data-best-label="stale"]')).toBeNull();
+  });
+});
+
+describe("REEA-1403 — 375 completion line", () => {
+  it("keeps the full mixed line + HH:MM in the DOM (no string shortening)", async () => {
+    searchParams.set("q", "zzzzqqq");
+    const snap: LiveSearchResult = {
+      products: [],
+      notes: [
+        { merchant: "Xcite", hits: 0, error: "timeout" },
+        { merchant: "Blink", hits: 0, error: "HTTP 503" },
+        { merchant: "Jarir", hits: 0 },
+        { merchant: "Eureka", hits: 0 },
+      ],
+      settled: true,
+      collectedAt: "2026-11-29T14:09:00.000Z",
+    };
+    await act(async () => {
+      render(
+        <ResultsClient
+          query="zzzzqqq"
+          page={1}
+          country="KW"
+          showOutOfStock={false}
+          locale="en"
+          stages={[Promise.resolve(snap), Promise.resolve(snap)]}
+          queriedLanes={["Xcite", "Blink", "Jarir", "Eureka"]}
+          queriedTotal={4}
+        />,
+      );
+    });
+    const count = document.querySelector('[data-collection-count="true"]');
+    // kuwaitClock is UTC+3: 14:09Z reads 17:09. The copy is untouched; the
+    // 375 fix is layout-only so the timestamp can never be ellipsised away.
+    expect(count?.textContent).toBe("4 CHECKED · 2 ANSWERED · 2 NO RESPONSE · 17:09");
+  });
+
+  it("allows the completion/degraded line to wrap at 375 instead of clipping the time", () => {
+    const css = readFileSync(join(process.cwd(), "src/app/globals.css"), "utf8");
+    const block =
+      css.match(/@media \(max-width: 420px\) \{[\s\S]*?\n\}/)?.[0] ?? "";
+    expect(block).toContain(
+      '.collection-strip[data-collection-phase="complete"] .collection-strip-count',
+    );
+    expect(block).toContain(
+      '.collection-strip[data-collection-phase="degraded"] .collection-strip-count',
+    );
+    expect(block).toMatch(/white-space:\s*normal/);
+    // The nbsp-only note row is dropped so the wrapped line gets its two rows
+    // inside the fixed 64px strip instead of being clipped at the count box.
+    expect(block).toMatch(
+      /\.collection-strip\[data-collection-phase="complete"\] \.collection-strip-note[\s\S]*?display:\s*none/,
+    );
+    // Partial keeps its nowrap note sentence (the real copy must not be pushed
+    // out of the fixed 64px strip).
+    expect(block).not.toContain('data-collection-phase="partial"');
   });
 });
 

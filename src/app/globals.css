@@ -4921,6 +4921,29 @@ input[type="search"] {
   text-transform: none;
 }
 
+/* REEA-1403 — the mixed completion line must keep its HH:MM readable at 375.
+   `21 CHECKED · 4 ANSWERED · 17 NO RESPONSE · 22:35` measures 302px against the
+   297px count column at 12px, so the timestamp was ellipsised ("22…"). The
+   complete/degraded states carry no note text (nbsp), so the line may take a
+   second line inside the fixed 64px strip (6px bar + 2×16px lines + padding =
+   42px, above the 16px note row) instead of clipping the time. Partial keeps
+   nowrap: its note sentence is real copy and must not be pushed out. */
+@media (max-width: 420px) {
+  /* The complete/degraded note slot holds only a non-breaking space, so the
+     row can be dropped to give the wrapped count line its 2×16px rows without
+     growing the fixed 64px strip (6px bar + 2×16px lines + padding = 42px). */
+  .collection-strip[data-collection-phase="complete"] .collection-strip-note,
+  .collection-strip[data-collection-phase="degraded"] .collection-strip-note {
+    display: none;
+  }
+  .collection-strip[data-collection-phase="complete"] .collection-strip-count,
+  .collection-strip[data-collection-phase="degraded"] .collection-strip-count {
+    white-space: normal;
+    overflow-wrap: normal;
+    text-overflow: clip;
+  }
+}
+
 /* REEA-1359 — the collection strip is ledger provenance and must sit ABOVE the
    headline/ledger. The ≤640 `.results-viewport-reserve` order rules push every
    non-primary <section> below the shelf (the R-03 defect); the strip is the

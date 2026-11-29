@@ -1,6 +1,6 @@
 "use client";
 
-import { Component, Suspense, useEffect, useMemo, useRef, useState, use, type ReactNode } from "react";
+import { Component, Suspense, useEffect, useMemo, useRef, useState, use, type ComponentProps, type ReactNode } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import LocaleLink from "@/components/LocaleLink";
 import FilterBar from "@/components/FilterBar";
@@ -1502,6 +1502,59 @@ function ResultsMeta({
   );
 }
 
+/* REEA-1403 — the streamed shell's legend + count/offers/age meta line. It
+   suspends on the SAME final snapshot that paints the degraded panel and
+   applies the same degraded decision (`degradedRunOf`), so a degraded run never
+   paints `0 results for "…"` or the status legend above the panel: the panel is
+   the only story from its first paint, in the served document too (no JS or
+   hydration needed). Non-degraded runs get the unchanged legend + settled meta
+   line; the Suspense fallback keeps the design's collecting shell (legend + the
+   "." stamp ghost) until the final flush lands. */
+function StageMeta({
+  stages,
+  query,
+  page,
+  country,
+  showOutOfStock,
+  renderStartMs,
+  locale,
+  queriedTotal,
+  queriedLanes,
+}: {
+  stages: readonly Promise<LiveSearchResult>[];
+  query: string;
+  page: number;
+  country: CountryCode | null;
+  showOutOfStock: boolean;
+  renderStartMs?: number;
+  locale?: Locale;
+  queriedTotal?: number;
+  queriedLanes?: readonly string[];
+}) {
+  const snap = use(stages[stages.length - 1]);
+  const degraded = degradedRunOf(
+    snap,
+    query,
+    page,
+    country,
+    showOutOfStock,
+    queriedTotal ?? DEFAULT_LANE_TOTAL,
+    queriedLanes ?? [],
+  );
+  if (degraded) return null;
+  return (
+    <>
+      <StatusLegend locale={locale} />
+      <ResultsMeta
+        products={stagedView(snap, query, page, country, showOutOfStock)}
+        query={query}
+        renderStartMs={renderStartMs}
+        locale={locale}
+      />
+    </>
+  );
+}
+
 /* REEA-290 — per-query coverage line: which retailers answered this search
    and which did not, stated in plain text right on the results page. The
    sentence derives from the SAME live notes that produced the visible offers
@@ -1688,6 +1741,36 @@ function StagePendingRow(props: {
   return <DeviceLeadPendingRow locale={props.locale} />;
 }
 
+/**
+ * REEA-1403 — the ONE degraded decision. The panel and the honesty lines above
+ * it (the status legend and the `N results … collected live` meta line) must
+ * flip at the SAME instant: the streamed shell used to suppress those lines
+ * only when the client collection effect caught up after hydration (~1-2s), so
+ * the served document painted `0 results for "…"` above a degraded panel that
+ * was already on screen. Both call sites now derive the flag from the same
+ * final snapshot, so the panel is the only story from its first paint — with
+ * JS disabled or hydration still pending, too.
+ */
+function degradedRunOf(
+  snap: LiveSearchResult,
+  query: string,
+  page: number,
+  country: CountryCode | null,
+  showOutOfStock: boolean,
+  queriedTotal: number,
+  queriedLanes: readonly string[],
+): boolean {
+  if (query.length === 0) return false;
+  const sections = stagedSections(snap, query, country, showOutOfStock);
+  if (sections.primary.length > 0) return false;
+  const hidden = hiddenMatchReport(snap.products, query, country, showOutOfStock, page);
+  const emptyCase = emptyMatchCase(
+    hidden,
+    sections.related.length === 0 && collectionFailed(snap.notes),
+  );
+  return emptyCase.kind === "c" && collectionProgressFrom(snap, queriedTotal, queriedLanes).phase === "degraded";
+}
+
 /* REEA-964 — streamed empty-state + related band. Resolves with the FINAL
    stage (the only snapshot where every hop has settled), so the honest empty
    state and the capped related band land in the SERVED document when the run
@@ -1774,7 +1857,17 @@ function StageEmptyState(props: {
   // own notes + lane list, never from `snap.settled`: a run finalized at the
   // completion budget carries settled=false even though every lane is already
   // terminal, and that flag used to suppress the degraded panel.
-  const degraded = emptyCase.kind === "c" && progress.phase === "degraded";
+  // REEA-1403 — the SAME helper decides the legend/meta suppression above, so
+  // the panel and those lines can never disagree about when the run is degraded.
+  const degraded = degradedRunOf(
+    snap,
+    props.query,
+    props.page,
+    props.country,
+    props.showOutOfStock,
+    props.queriedTotal ?? DEFAULT_LANE_TOTAL,
+    props.queriedLanes ?? [],
+  );
   return (
     <>
       {degraded ? (
@@ -2067,6 +2160,42 @@ function StageCoverage(props: {
       />
     </>
   );
+}
+
+/**
+ * REEA-1403 — the coverage sentence is the other line the degraded shell must
+ * not carry. The converged degraded branch replaces it with the panel, and
+ * "none carry this" above a panel that says no retailer answered is the same
+ * contradiction the legend/meta suppression exists to avoid. Gating here
+ * (rather than inside StageCoverage) lets the decision land on the final
+ * snapshot alone, without waiting on the all-stages shelf union.
+ */
+function StageCoverageGate({
+  queriedTotal,
+  queriedLanes,
+  ...coverage
+}: ComponentProps<typeof StageCoverage> & {
+  queriedTotal?: number;
+  queriedLanes?: readonly string[];
+}) {
+  const snap = use(coverage.stages[coverage.stages.length - 1]);
+  const degraded = degradedRunOf(
+    snap,
+    coverage.query,
+    coverage.page,
+    coverage.country,
+    coverage.showOutOfStock,
+    queriedTotal ?? DEFAULT_LANE_TOTAL,
+    queriedLanes ?? [],
+  );
+  if (degraded) {
+    // The visible coverage sentence is replaced by the panel; the hidden
+    // provisional marker keeps its pre-existing meaning for /api/health (a
+    // degraded run finalized at the budget is still settled=false in the
+    // served shell), so the funnel walk behaves exactly as before.
+    return <CollectionPendingFlag pending={snap.settled === false} />;
+  }
+  return <StageCoverage {...coverage} />;
 }
 
 function StagedResults(props: {
@@ -2758,21 +2887,34 @@ function StagedResults(props: {
       <AliasSubstitutionLine query={query} />
       {/* REEA-1362 — the count/legend/coverage lines are suppressed in the
           degraded state: the degraded panel is the one story on screen (no
-          "0 results" wording, no "none carry this" contradiction). */}
+          "0 results" wording, no "none carry this" contradiction).
+          REEA-1403 — the suppression is applied INSIDE the suspended segment
+          (`StageMeta`), from the same final snapshot that paints the panel, so
+          it holds from the panel's first paint instead of waiting for the
+          client collection effect to flip `degradedNow` (~1-2s after
+          hydration). `degradedNow` still covers the converged path. */}
       {degradedNow ? null : (
         <>
-      <StatusLegend locale={locale} />
-      <Suspense fallback={<StampGhost locale={locale} />}>
-        <ResultsSubline
-          stage={finalPromise}
-          query={query}
-          page={page}
-          country={country}
-          showOutOfStock={showOutOfStock}
-          renderStartMs={props.renderStartMs}
-          locale={locale}
-        />
-      </Suspense>
+        <Suspense
+          fallback={
+            <>
+              <StatusLegend locale={locale} />
+              <StampGhost locale={locale} />
+            </>
+          }
+        >
+          <StageMeta
+            stages={stages}
+            query={query}
+            page={page}
+            country={country}
+            showOutOfStock={showOutOfStock}
+            renderStartMs={props.renderStartMs}
+            locale={locale}
+            queriedTotal={queriedTotal}
+            queriedLanes={queriedLanes}
+          />
+        </Suspense>
       {/* REEA-793 — the pending-row boundary is REORDERED AHEAD of the stamp
           boundary so the pending box lands directly under the count line in
           the streamed view as well; normal passes render null and add nothing. */}
@@ -2795,7 +2937,11 @@ function StagedResults(props: {
         />
       </Suspense>
       <Suspense fallback={<StampGhost locale={locale} />}>
-        <StageCoverage
+        {/* REEA-1403 — the coverage sentence is suppressed in the degraded
+            shell too (the panel already lists the per-retailer reasons), from
+            the same final snapshot, so no "none carry this" line sits above
+            the panel. */}
+        <StageCoverageGate
           stages={stages}
           query={query}
           page={page}
@@ -2806,6 +2952,8 @@ function StagedResults(props: {
           unreachableLanes={props.unreachableLanes}
           quarantine={props.quarantine}
           className="rc-coverage-top"
+          queriedTotal={queriedTotal}
+          queriedLanes={queriedLanes}
         />
       </Suspense>
         </>
