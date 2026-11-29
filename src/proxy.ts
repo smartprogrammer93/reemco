@@ -176,6 +176,59 @@ export function checkPageRateLimit(
 }
 
 /**
+ * REEA-1381 — `/api/og` is a public, unauthenticated, per-request PNG render:
+ * REEA-1335 measured ~1.1 s of satori/resvg CPU per card and there is no shared
+ * cache/CDN in front of Caddy, so `s-maxage` is unused and every distinct query
+ * string is a cold render. It was the one expensive render path missing from
+ * this gate (REEA-1133 covers the fan-out pages, REEA-1295 the category
+ * surfaces), so a crawler looping `?name=<unique>` could queue shopper renders
+ * behind it on the single Node process. This is a latency/availability vector
+ * (inputs are capped, no crash or data exposure).
+ *
+ * Deliberately a SEPARATE bucket from PAGE_RATE_LIMIT: social-crawler unfurls
+ * (Twitter, Slack, WhatsApp…) fetch og cards legitimately and must not spend
+ * the 60/min shopper page budget. 120/min absorbs a link-unfurl burst with
+ * headroom — a page render emits at most one card per share — while still
+ * capping the CPU amplification.
+ *
+ * Residual (pre-existing REEA-1301 caveat): per PROCESS, like the page gate and
+ * the REEA-37 ingestion limiter. The self-hosted box runs one Next server
+ * process today, so this is a real per-IP budget there; a future multi-worker
+ * deployment would enforce it per worker.
+ */
+export const OG_RATE_LIMIT = { limit: 120, windowMs: 60_000 } as const;
+
+const ogBuckets = new Map<string, number[]>();
+
+/** Test helper: clear the og bucket store. */
+export function resetOgRateLimiter(): void {
+  ogBuckets.clear();
+}
+
+/** True for the og share-card render endpoint. Exact path: it has no
+ *  sub-routes, and a prefix match would catch an unrelated `/api/og…` route.
+ *  REEA-1321 — the locale prefix is stripped first, so `/ar/api/og` (rewritten
+ *  onto `/api/og` below) is budgeted exactly once, like its bare twin. */
+export function isOgRenderPath(pathname: string): boolean {
+  return stripLocalePrefix(pathname) === "/api/og";
+}
+
+/**
+ * Sliding-window per-IP budget for the og render. Reuses the page gate's
+ * bounded, oldest-hit-expiry logic against its OWN store, and keys with the
+ * `og:` prefix so the two budgets can never share an entry even if a caller
+ * passes one store by mistake.
+ */
+export function checkOgRateLimit(
+  key: string,
+  now: number,
+  opts: { limit: number; windowMs: number } = OG_RATE_LIMIT,
+  store: Map<string, number[]> = ogBuckets,
+): { allowed: boolean; remaining: number; retryAfterMs?: number } {
+  return checkPageRateLimit(`og:${key}`, now, opts, store);
+}
+
+/**
  * REEA-1269 — /sitemap.xml is a crawler artifact, not a shopper page: the
  * folded catalogue changes on the scale of minutes and the render is
  * `force-dynamic` (REEA-1051), so Next's default `max-age=0, must-revalidate`
@@ -223,6 +276,7 @@ export function proxy(request: NextRequest) {
   const isAr = hasLocalePrefix(path);
   const renderPath = isAr ? stripLocalePrefix(path) : path;
   let pageBudget: { limit: number; remaining: number } | null = null;
+  let ogBudget: { limit: number; remaining: number } | null = null;
 
   // REEA-1133 — per-IP page gate BEFORE any render work. A 429 here means the
   // request never starts a fan-out; Retry-After tells the crawler/script when
@@ -245,6 +299,31 @@ export function proxy(request: NextRequest) {
       return limited;
     }
     pageBudget = { limit: PAGE_RATE_LIMIT.limit, remaining: gate.remaining };
+  }
+
+  // REEA-1381 — per-IP budget for the public og PNG render, BEFORE the route
+  // runs satori/resvg. Its own bucket (see OG_RATE_LIMIT) so a crawler's unfurl
+  // burst cannot consume the shopper page budget. Same 429 shape as the page
+  // gate: Retry-After tells the crawler when the window frees, and the response
+  // still carries the hardening CSP.
+  if (isOgRenderPath(path)) {
+    const gate = checkOgRateLimit(clientAddressOf(request), Date.now());
+    if (!gate.allowed) {
+      const limited = new NextResponse("Too many requests — please retry shortly.", {
+        status: 429,
+        headers: {
+          "Content-Type": "text/plain; charset=utf-8",
+          "Cache-Control": "no-store",
+          "Retry-After": String(Math.max(1, Math.ceil((gate.retryAfterMs ?? OG_RATE_LIMIT.windowMs) / 1000))),
+          "X-RateLimit-Limit": String(OG_RATE_LIMIT.limit),
+          "X-RateLimit-Remaining": "0",
+          ...hardeningHeaders(),
+        },
+      });
+      limited.headers.set(cspHeader, csp);
+      return limited;
+    }
+    ogBudget = { limit: OG_RATE_LIMIT.limit, remaining: gate.remaining };
   }
 
   const requestHeaders = new Headers(request.headers);
@@ -296,6 +375,13 @@ export function proxy(request: NextRequest) {
   if (pageBudget) {
     response.headers.set("X-RateLimit-Limit", String(pageBudget.limit));
     response.headers.set("X-RateLimit-Remaining", String(pageBudget.remaining));
+  }
+  // REEA-1381 — an allowed og render advertises its own budget. Only the
+  // limiter headers are set here: the route owns `cache-control`
+  // (public, max-age=3600, s-maxage=86400), so a browser absorbs repeats.
+  if (ogBudget) {
+    response.headers.set("X-RateLimit-Limit", String(ogBudget.limit));
+    response.headers.set("X-RateLimit-Remaining", String(ogBudget.remaining));
   }
   // REEA-439 — bounded shared window + locale Vary ride together on both
   // results addresses (sharedWindowHeaders above); middleware-set headers
