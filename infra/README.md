@@ -119,6 +119,60 @@ deploy (REEA-1272 PASSed on `7c42e831`, then REEA-1280 served `a62b750`).
   stamp and is `no-store`. A rollback to a pre-REEA-1291 artifact (route 404) is
   attested by the host ledger instead of failing the rollback.
 
+### Deploy cadence — one deploy per QA pass window (REEA-1336)
+
+QA verification is the company bottleneck, and a served head that moves during a
+verification pass invalidates the verdict. Four deploys landed on 2026-11-28 while
+passes were in flight (`bf44986` → `f2e234f` → `ba3afb8` → `54cc0bd2`); that is
+why the same first-card p75 gate was re-filed five times (REEA-1275 → 1280 → 1284
+→ 1286 → 1319) and why REEA-1316 had to be re-scoped to a moving stamp.
+
+The rule, enforced in code rather than by memory:
+
+1. **At most one production deploy per QA pass window.** QA announces start/end
+   on the verify ticket; deploys land outside that window.
+2. **Announce the stamp.** Every deploy records the outgoing and incoming stamps
+   with their timestamps in the REEA-1291 ledger (`deploy-ledger.sh --from`
+   writes `previous_stamp` beside `stamp`/`served_at`) and the incoming stamp is
+   posted on the verify ticket that is in flight.
+3. **Unavoidable mid-pass deploys** are announced on the verify ticket with both
+   stamps, so the verdict is scoped rather than invalidated.
+
+**Mechanism — `scripts/qa-window.sh`** (host, same `reemco_ledger` volume as the
+deploy ledger, written host-side only; the app mounts the volume read-only):
+
+```sh
+sudo /opt/reemco/scripts/qa-window.sh open --ticket REEA-1300 --stamp <served sha>
+sudo /opt/reemco/scripts/qa-window.sh status      # {"state":"open","current":{...}}
+sudo /opt/reemco/scripts/qa-window.sh close
+sudo /opt/reemco/scripts/qa-window.sh check --from <pass start> --to <pass end>
+```
+
+`deploy.sh` calls `qa-window.sh is-open` **before any mutation**: an open window
+makes a switch exit **3** with nothing touched (the CI job reports the deploy as
+deferred and green, not failed). Two deliberate exceptions, both logged:
+
+- `rollback.sh` (`--mode rollback`) bypasses the guard — the safety valve is never
+  blocked; restoring a known-good head beats waiting.
+- `--force-cadence "<reason>"` overrides it for an unavoidable mid-pass deploy.
+  The reason goes to `/var/log/reemco/deploy.log` and the ledger still records
+  both stamps.
+
+A reconcile (`--reconcile`) and a same-tag redeploy do not move the head, so they
+are never blocked. `GET /api/deploys` publishes the window as `qa_window`
+(`state`, `current`, `last_closed`) so a verdict can quote it, and the CI deploy
+job holds a push for up to `CADENCE_WAIT_MINUTES` (repo variable, default 12 —
+deliberately under the 15-minute parity window) before deferring it. The
+stamp-parity tripwire stays quiet while a window is open: the divergence is the
+cadence rule working, not an incident.
+
+**Success condition for this rule:** a QA pass completes on one stamp with zero
+mid-pass head movement and `qa-window.sh check --from <start> --to <end>` prints
+`STABLE` (no `/api/deploys` entry inside the pass). Rollback of this change:
+delete the `cadence` job + `needs:`/`if:` on the deploy job, drop the
+`cadence_guard` call in `deploy.sh` and the `qa_window` block from the route; the
+ledger's extra `previous_stamp` field is additive and can stay.
+
 If a 503 is ever unavoidable, the Caddyfile serves a readable page with
 `Retry-After: 5` — for both Caddy's own no-upstream error (`handle_errors`) and
 an app-generated 5xx (`handle_response`). It is never an empty body.
@@ -222,6 +276,17 @@ production capacity, and `.dockerignore` excludes `.github` while
 would need a widened build context to mean anything. The manual on-box build
 fallback therefore bypasses CI — treat it as emergency-only and run the gate
 commands by hand first.
+
+10. Deploy cadence (REEA-1336) — the `cadence` job in
+   `.github/workflows/deploy-selfhosted.yml` reads the QA pass window from
+   `GET /api/deploys` and holds a push for up to `CADENCE_WAIT_MINUTES` (repo
+   variable, default 12) while a window is open; after the deadline the deploy
+   job is **skipped green** (deferred, not failed) and the head stays put. On the
+   box, `deploy.sh` independently refuses the switch (exit 3) while
+   `qa-window.sh is-open` succeeds. Bypasses: `rollback_sha` runs (and
+   `--mode rollback`) always deploy, and `--force-cadence "<reason>"` is the
+   explicit mid-pass override. See *Deploy cadence* above; rollback of this gate
+   is described there too.
 
 **Advisory — runs and alerts, but does not fail the deploy:**
 

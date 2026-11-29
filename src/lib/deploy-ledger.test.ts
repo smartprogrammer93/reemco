@@ -16,6 +16,7 @@ import {
   DEPLOY_LEDGER_MAX_ENTRIES,
   buildDeployProvenance,
   readDeployLedger,
+  readQaWindow,
   stampFirstSeen,
   stampMatches,
 } from "@/lib/deploy-ledger";
@@ -28,6 +29,11 @@ function ledgerDir(): string {
 }
 function writeLedger(dir: string, doc: unknown): string {
   const path = join(dir, "deploys.json");
+  writeFileSync(path, typeof doc === "string" ? doc : JSON.stringify(doc), "utf8");
+  return path;
+}
+function writeQaWindow(dir: string, doc: unknown): string {
+  const path = join(dir, "qa-window.json");
   writeFileSync(path, typeof doc === "string" ? doc : JSON.stringify(doc), "utf8");
   return path;
 }
@@ -225,7 +231,95 @@ describe("REEA-1291 GET /api/deploys", () => {
     expect(body.stamps).toHaveLength(2);
     expect(typeof body.current.stamp).toBe("string");
     expect(body.current.ledger_head.stamp).toBe(B);
+    // REEA-1336: the cadence window is published even when no window file
+    // exists — "closed" is the honest default, never an omitted field.
+    expect(body.qa_window.state).toBe("closed");
+    expect(body.qa_window.status).toBe("missing");
+    expect(body.methodology.cadence).toContain("one production deploy per QA pass window");
     // AC-3: the weekly schema is untouched — this route is the chosen surface.
     expect(body).not.toHaveProperty("weeks");
+  });
+});
+
+describe("REEA-1336 QA pass window + outgoing stamp", () => {
+  it("records the outgoing stamp beside the incoming one", () => {
+    const dir = ledgerDir();
+    const path = writeLedger(dir, {
+      version: 1,
+      entries: [entry(B, "2026-11-29T00:57:26Z", { previous_stamp: A })],
+    });
+    const ledger = readDeployLedger({ path });
+    expect(ledger.entries[0].previous_stamp).toBe(A);
+    const payload = buildDeployProvenance({
+      path,
+      servedStamp: B.slice(0, 12),
+      now: Date.parse("2026-11-29T01:00:00Z"),
+    });
+    expect(payload.current.ledger_head?.previous_stamp).toBe(A);
+  });
+
+  it("keeps a row whose outgoing stamp is malformed, with previous_stamp null", () => {
+    const dir = ledgerDir();
+    const path = writeLedger(dir, {
+      version: 1,
+      entries: [entry(A, "2026-11-29T00:57:26Z", { previous_stamp: "not-a-sha" })],
+    });
+    const ledger = readDeployLedger({ path });
+    expect(ledger.entries).toHaveLength(1);
+    expect(ledger.entries[0].previous_stamp).toBeNull();
+  });
+
+  it("reads an open pass window, and treats a missing file as closed", () => {
+    const dir = ledgerDir();
+    const missing = readQaWindow({ path: join(dir, "qa-window.json") });
+    expect(missing.status).toBe("missing");
+    expect(missing.state).toBe("closed");
+
+    const path = writeQaWindow(dir, {
+      version: 1,
+      updated_at: "2026-11-29T01:00:00Z",
+      current: {
+        state: "open",
+        ticket: "REEA-1300",
+        stamp: A,
+        owner: "devops",
+        started_at: "2026-11-29T01:00:00Z",
+        ended_at: null,
+        note: "",
+      },
+      windows: [],
+    });
+    const open = readQaWindow({ path });
+    expect(open.status).toBe("ok");
+    expect(open.state).toBe("open");
+    expect(open.current?.ticket).toBe("REEA-1300");
+    expect(open.current?.stamp).toBe(A);
+
+    const payload = buildDeployProvenance({
+      path: writeLedger(dir, { version: 1, entries: [entry(A, "2026-11-29T00:57:26Z")] }),
+      qaWindowPath: path,
+      servedStamp: A.slice(0, 12),
+      now: Date.parse("2026-11-29T01:05:00Z"),
+    });
+    expect(payload.qa_window.state).toBe("open");
+    expect(payload.qa_window.current?.started_at).toBe("2026-11-29T01:00:00Z");
+  });
+
+  it("reports the last closed pass and drops a corrupt window document", () => {
+    const dir = ledgerDir();
+    const path = writeQaWindow(dir, {
+      version: 1,
+      current: { state: "closed", ticket: "REEA-1300", started_at: "2026-11-29T00:00:00Z", ended_at: "2026-11-29T01:00:00Z" },
+      windows: [
+        { state: "closed", ticket: "REEA-1300", started_at: "2026-11-29T00:00:00Z", ended_at: "2026-11-29T01:00:00Z" },
+      ],
+    });
+    const closed = readQaWindow({ path });
+    expect(closed.state).toBe("closed");
+    expect(closed.last_closed?.ended_at).toBe("2026-11-29T01:00:00Z");
+
+    const corrupt = readQaWindow({ path: writeQaWindow(ledgerDir(), "{not json") });
+    expect(corrupt.status).toBe("unreadable");
+    expect(corrupt.state).toBe("closed");
   });
 });

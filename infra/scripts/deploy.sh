@@ -5,6 +5,20 @@
 #   /opt/reemco/scripts/deploy.sh --reconcile
 #   /opt/reemco/scripts/rollback.sh [--tag <sha>]     (wrapper: prev slot/tag)
 #
+# REEA-1336 — DEPLOY CADENCE. QA verification is the company bottleneck and a
+# served head that moves during a verification pass invalidates the verdict
+# (the same first-card p75 gate was re-filed five times). `qa-window.sh` keeps
+# the pass window machine-readable; this script refuses to switch the served
+# head while one is open (exit 3), so a deploy lands outside the pass instead
+# of inside it. Two deliberate exceptions, both logged:
+#   * `--mode rollback` (rollback.sh): the safety valve must never be blocked —
+#     restoring a known-good head is worth the announcement, not the wait.
+#   * `--force-cadence "<reason>"`: an unavoidable mid-pass deploy. The reason
+#     is written to the deploy log and the ledger records both stamps, so the
+#     verdict can be scoped instead of invalidated.
+# A reconcile (`--reconcile`) and a same-tag redeploy do not move the head, so
+# they are never blocked.
+#
 # REEA-1262 — ZERO-DOWNTIME BLUE/GREEN. The defect this fixes: the old
 # single-service deploy stopped the only shopper-facing build before the new one
 # could answer, so every push produced ~50 s of 503 / connection-refused. The
@@ -44,11 +58,15 @@ LOCK=/var/lock/reemco-deploy.lock
 # /api/deploys reads it; it is appended here at the upstream switch (and on a
 # revert), never from a request.
 LEDGER=/opt/reemco/scripts/deploy-ledger.sh
+# REEA-1336 — the QA pass window (open/close/check). deploy.sh reads it before
+# it switches the served head; the app reads the same file for /api/deploys.
+QA_WINDOW=/opt/reemco/scripts/qa-window.sh
 
 TAG=""
 DRY_RUN=0
 RECONCILE=0
 MODE="deploy"
+FORCE_CADENCE=""
 DEPLOY_RUN_ID="${REEMCO_DEPLOY_RUN_ID:-manual}"
 while [ $# -gt 0 ]; do
   case "$1" in
@@ -57,6 +75,7 @@ while [ $# -gt 0 ]; do
     --reconcile) RECONCILE=1; shift ;;
     --mode) MODE="${2:-deploy}"; shift 2 ;;
     --run-id) DEPLOY_RUN_ID="${2:-manual}"; shift 2 ;;
+    --force-cadence) FORCE_CADENCE="${2:-}"; shift 2 ;;
     *) echo "deploy.sh: unknown argument $1" >&2; exit 2 ;;
   esac
 done
@@ -64,24 +83,55 @@ done
 log() { printf '%s %s\n' "$(date -u +%FT%TZ)" "$*" | tee -a "$LOG"; }
 die() { log "FAILED: $*"; exit 1; }
 
-# REEA-1291 — record_served <tag> <slot> <event>
+# REEA-1291 / REEA-1336 — record_served <tag> <slot> <event> [<outgoing tag>]
 #
 # Appends the deploy provenance transition the moment the served head changes:
 # right after a validated Caddy upstream switch (event=served), right after a
 # failed post-switch verify switches back (event=reverted), or when a reconcile
-# finds the ledger behind reality (event=reconciled). Best-effort on purpose: a
-# ledger write must never turn a healthy deploy into a failed one — the deploy
-# gate still attests the ledger separately (verify.sh check 6).
+# finds the ledger behind reality (event=reconciled). The outgoing stamp is
+# recorded with it (`--from`), so one row is the complete transition the
+# cadence rule requires ("outgoing and incoming stamps + timestamps").
+# Best-effort on purpose: a ledger write must never turn a healthy deploy into
+# a failed one — the deploy gate still attests the ledger separately (verify.sh
+# check 6).
 record_served() {
-  local tag="$1" slot="$2" event="$3"
+  local tag="$1" slot="$2" event="$3" from="${4:-}"
   [ -n "$tag" ] || return 0
   if [ -x "$LEDGER" ]; then
     "$LEDGER" record --stamp "$tag" --slot "$slot" --mode "$MODE" --event "$event" \
-      --run-id "$DEPLOY_RUN_ID" >>"$LOG" 2>&1 \
+      --run-id "$DEPLOY_RUN_ID" --from "$from" >>"$LOG" 2>&1 \
       || log "warning: deploy ledger write failed for $tag (GET /api/deploys may report served_since=null)"
   else
     log "warning: $LEDGER missing — deploy ledger not updated for $tag"
   fi
+}
+
+# REEA-1336 — cadence_guard <outgoing tag> <incoming tag>
+#
+# Exit 3 (a distinct code the workflow reports as "deferred", not "failed")
+# when a QA pass window is open and neither exception applies. The check runs
+# BEFORE any mutation, so a blocked deploy leaves the served head untouched.
+cadence_guard() {
+  local outgoing="$1" incoming="$2" window status
+  [ -x "$QA_WINDOW" ] || { log "cadence: $QA_WINDOW missing — guard skipped (pre-REEA-1336 sync)"; return 0; }
+
+  if [ "$MODE" = "rollback" ]; then
+    log "cadence: rollback — guard bypassed (restoring ${outgoing:-previous} -> $incoming; the safety valve is never blocked)"
+    return 0
+  fi
+
+  "$QA_WINDOW" is-open >/dev/null 2>&1 || { log "cadence: no QA pass window open — deploying ${outgoing:-none} -> $incoming"; return 0; }
+
+  window=$("$QA_WINDOW" status 2>/dev/null || true)
+  status=$(printf '%s' "$window" | jq -r '(.current.ticket // "unknown") + " open since " + (.current.started_at // "unknown") + " (served " + ((.current.stamp // "unrecorded")[0:12]) + ")"' 2>/dev/null || echo "unknown")
+
+  if [ -n "$FORCE_CADENCE" ]; then
+    log "cadence: OVERRIDE — QA pass window $status; deploying ${outgoing:-none} -> $incoming anyway: $FORCE_CADENCE"
+    return 0
+  fi
+
+  log "cadence: BLOCKED — QA pass window $status; ${outgoing:-none} -> $incoming deferred (no head movement). Close the window with qa-window.sh close, or re-run with --force-cadence '<reason>'."
+  exit 3
 }
 
 # ledger_head_stamp — newest recorded stamp (empty when none/unreadable).
@@ -102,7 +152,7 @@ reconcile_ledger() {
     log "deploy ledger head already $tag"
   else
     log "deploy ledger head '${head:-none}' != served $tag — recording reconciled transition"
-    record_served "$tag" "$slot" "reconciled"
+    record_served "$tag" "$slot" "reconciled" "$head"
   fi
 }
 
@@ -325,6 +375,11 @@ if ! docker image inspect "${REPO}:${TAG}" >/dev/null 2>&1; then
   die "image ${REPO}:${TAG} is not present on this host — service untouched (still on ${ACTIVE_TAG:-nothing}). Build it first: docker build -f infra/Dockerfile --build-arg REEMCO_COMMIT=$TAG -t ${REPO}:$TAG ."
 fi
 
+# REEA-1336 — cadence guard BEFORE any mutation. A QA pass window in flight
+# defers this switch (exit 3, nothing touched) unless it is a rollback or an
+# explicit --force-cadence override; see the header contract.
+cadence_guard "$ACTIVE_TAG" "$TAG"
+
 if [ "$DRY_RUN" = "1" ]; then
   log "dry run: would start $TARGET with $TAG alongside $ACTIVE, switch the proxy only after health+search 200, then stop $ACTIVE"
   exit 0
@@ -371,8 +426,9 @@ fi
 write_state "$NEW_BLUE" "$NEW_GREEN" "$TARGET"
 # REEA-1291 — the head changed NOW: append the provenance transition before the
 # gate runs, so a build that fails verification is still recorded as having been
-# served (and the revert below records the way back).
-record_served "$TAG" "$TARGET" "served"
+# served (and the revert below records the way back). REEA-1336 — the outgoing
+# stamp is recorded with it, so one row carries both sides of the transition.
+record_served "$TAG" "$TARGET" "served" "$ACTIVE_TAG"
 
 if /opt/reemco/scripts/verify.sh --tag "$TAG"; then
   log "deploy verified: $TAG on $TARGET"
@@ -383,7 +439,7 @@ else
   else
     # REEA-1291 — the head moved back; record the revert so a QA verdict taken
     # across this window can see the flip instead of an unchanged first-seen.
-    record_served "$ACTIVE_TAG" "$ACTIVE" "reverted"
+    record_served "$ACTIVE_TAG" "$ACTIVE" "reverted" "$TAG"
   fi
   # The active slot is the old one again; the target slot keeps the new tag
   # recorded (it will be overwritten by the next deploy or rollback).

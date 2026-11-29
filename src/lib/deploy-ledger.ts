@@ -34,6 +34,13 @@
  * this stamp first went live".
  *
  * Server-only module (node:fs); never import from client code.
+ *
+ * REEA-1336 — the same read now also publishes `qa_window`: the QA pass window
+ * that `infra/scripts/qa-window.sh` writes host-side into the same ledger
+ * volume. `deploy.sh` refuses to move the served head while that window is
+ * open, so a verdict measured on one stamp cannot be invalidated by a deploy
+ * landing mid-pass. Each transition also carries `previous_stamp`, making one
+ * ledger row the complete outgoing -> incoming pair the cadence rule asks for.
  */
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
@@ -44,6 +51,14 @@ export const DEPLOY_LEDGER_MAX_ENTRIES = 50;
 
 /** Ledger file name inside the mounted volume. */
 export const DEPLOY_LEDGER_FILE_NAME = "deploys.json";
+
+/**
+ * REEA-1336 — the QA pass window file. Written host-side by
+ * infra/scripts/qa-window.sh in the same ledger volume (read-only in the app),
+ * so /api/deploys can publish "a pass is in flight, the head is frozen"
+ * without a write on the request path.
+ */
+export const QA_WINDOW_FILE_NAME = "qa-window.json";
 
 /** Container mount point of the durable ledger volume (compose.prod.yml). */
 export const DEPLOY_LEDGER_DEFAULT_DIR = "/data/ledger";
@@ -70,6 +85,14 @@ export interface DeployLedgerEntry {
   event: string | null;
   /** GitHub Actions run id when the deploy came from CI, else `manual`. */
   run_id: string | null;
+  /**
+   * REEA-1336 — the stamp that was served immediately before this transition
+   * (the outgoing side). null for a first deploy, for a pre-REEAA-1336 row, or
+   * when the writer could not name it. One row is therefore the complete
+   * transition the cadence rule requires, and a QA reader can quote both
+   * stamps of an unavoidable mid-pass deploy.
+   */
+  previous_stamp: string | null;
 }
 
 export interface DeployLedgerState {
@@ -119,24 +142,62 @@ export interface DeployProvenance {
       mode: string | null;
       event: string | null;
       run_id: string | null;
+      previous_stamp: string | null;
     } | null;
   };
   /** Every distinct stamp in the ledger with its first-seen UTC time. */
   stamps: DeployStampFirstSeen[];
   /** Raw transitions, newest first (what a stability read needs). */
   deploys: DeployLedgerEntry[];
+  /**
+   * REEA-1336 — the QA pass window, as published by the deploy cadence rule.
+   * `state: "open"` means a verification pass is in flight and the deploy path
+   * refuses to move the served head; a pass verdict must quote one stamp.
+   */
+  qa_window: QaWindowState;
   methodology: {
     source_of_truth: string;
     retention: string;
     written_when: string;
     stability_read: string;
     caching: string;
+    cadence: string;
   };
+}
+
+/** One QA pass window as written by infra/scripts/qa-window.sh. */
+export interface QaPassWindow {
+  state: "open" | "closed";
+  ticket: string | null;
+  /** Served stamp recorded when the pass opened (the head the pass measures). */
+  stamp: string | null;
+  owner: string | null;
+  started_at: string | null;
+  ended_at: string | null;
+  note: string | null;
+}
+
+export interface QaWindowState {
+  status: DeployLedgerStatus;
+  path: string;
+  /** "open" only when a pass is in flight; "closed" otherwise (or no file). */
+  state: "open" | "closed";
+  /** The in-flight pass, or null when none is open. */
+  current: QaPassWindow | null;
+  /** The most recently closed pass (a verdict can be checked against it). */
+  last_closed: QaPassWindow | null;
+  updated_at: string | null;
 }
 
 export function deployLedgerPath(env: Record<string, string | undefined> = process.env): string {
   const dir = (env[DEPLOY_LEDGER_DIR_ENV] || DEPLOY_LEDGER_DEFAULT_DIR).trim();
   return join(dir, DEPLOY_LEDGER_FILE_NAME);
+}
+
+/** Path of the QA pass window document (same directory as the deploy ledger). */
+export function qaWindowPath(env: Record<string, string | undefined> = process.env): string {
+  const dir = (env[DEPLOY_LEDGER_DIR_ENV] || DEPLOY_LEDGER_DEFAULT_DIR).trim();
+  return join(dir, QA_WINDOW_FILE_NAME);
 }
 
 function asString(value: unknown): string | null {
@@ -154,6 +215,9 @@ function parseEntry(raw: unknown): DeployLedgerEntry | null {
   const servedAt = asString(row.served_at);
   if (!stamp || !STAMP_RE.test(stamp)) return null;
   if (!servedAt || !ISO_RE.test(servedAt) || Number.isNaN(Date.parse(servedAt))) return null;
+  // The outgoing stamp is auxiliary: an invalid value becomes null rather than
+  // dropping the whole transition (the served head is still attested).
+  const previous = asString(row.previous_stamp);
   return {
     stamp: stamp.toLowerCase(),
     served_at: servedAt,
@@ -161,6 +225,7 @@ function parseEntry(raw: unknown): DeployLedgerEntry | null {
     mode: asString(row.mode),
     event: asString(row.event),
     run_id: asString(row.run_id),
+    previous_stamp: previous && STAMP_RE.test(previous) ? previous.toLowerCase() : null,
   };
 }
 
@@ -215,6 +280,82 @@ export function readDeployLedger(opts: { path?: string } = {}): DeployLedgerStat
   };
 }
 
+/**
+ * REEA-1336 — read the QA pass window document written by
+ * infra/scripts/qa-window.sh. Never throws: a missing or unparseable file is
+ * reported as a status and treated as "closed", because the app's job here is
+ * to publish the window, not to enforce it (deploy.sh enforces it host-side).
+ */
+export function readQaWindow(opts: { path?: string } = {}): QaWindowState {
+  const path = opts.path ?? qaWindowPath();
+  const empty: QaWindowState = {
+    path,
+    status: "missing",
+    state: "closed",
+    current: null,
+    last_closed: null,
+    updated_at: null,
+  };
+  let text: string;
+  try {
+    text = readFileSync(path, "utf8");
+  } catch {
+    return empty;
+  }
+  let doc: unknown;
+  try {
+    doc = JSON.parse(text);
+  } catch {
+    return { ...empty, status: "unreadable" };
+  }
+  if (!doc || typeof doc !== "object") return { ...empty, status: "unreadable" };
+  const record = doc as Record<string, unknown>;
+
+  const parseWindow = (raw: unknown): QaPassWindow | null => {
+    if (!raw || typeof raw !== "object") return null;
+    const row = raw as Record<string, unknown>;
+    const state = asString(row.state);
+    if (state !== "open" && state !== "closed") return null;
+    const startedAt = asString(row.started_at);
+    const endedAt = asString(row.ended_at);
+    const stamp = asString(row.stamp);
+    return {
+      state,
+      ticket: asString(row.ticket),
+      stamp: stamp && STAMP_RE.test(stamp) ? stamp.toLowerCase() : null,
+      owner: asString(row.owner),
+      started_at:
+        startedAt && ISO_RE.test(startedAt) && !Number.isNaN(Date.parse(startedAt))
+          ? startedAt
+          : null,
+      ended_at:
+        endedAt && ISO_RE.test(endedAt) && !Number.isNaN(Date.parse(endedAt)) ? endedAt : null,
+      note: asString(row.note),
+    };
+  };
+
+  const current = parseWindow(record.current);
+  const open = current !== null && current.state === "open" ? current : null;
+  const closedHistory = Array.isArray(record.windows)
+    ? record.windows
+        .map(parseWindow)
+        .filter((w): w is QaPassWindow => w !== null && w.state === "closed")
+    : [];
+  const lastClosed =
+    closedHistory[0] ??
+    (current !== null && current.state === "closed" ? current : null);
+  const updatedAt = asString(record.updated_at);
+
+  return {
+    path,
+    status: "ok",
+    state: open ? "open" : "closed",
+    current: open,
+    last_closed: lastClosed,
+    updated_at: updatedAt && !Number.isNaN(Date.parse(updatedAt)) ? updatedAt : null,
+  };
+}
+
 /** Distinct stamps with their first-seen / last-served timestamps. */
 export function stampFirstSeen(entries: DeployLedgerEntry[]): DeployStampFirstSeen[] {
   const byStamp = new Map<string, DeployLedgerEntry[]>();
@@ -255,6 +396,7 @@ export function stampMatches(servedStamp: string, ledgerStamp: string): boolean 
 export function buildDeployProvenance(
   opts: {
     path?: string;
+    qaWindowPath?: string;
     servedStamp?: string;
     now?: number;
   } = {},
@@ -262,6 +404,7 @@ export function buildDeployProvenance(
   const now = opts.now ?? Date.now();
   const generatedAt = new Date(now).toISOString();
   const ledger = readDeployLedger({ path: opts.path });
+  const qaWindow = readQaWindow({ path: opts.qaWindowPath });
   const servedStamp = (opts.servedStamp ?? resolveBuildStamp()).trim().toLowerCase();
   const head = ledger.entries[0] ?? null;
   const agrees = head !== null && stampMatches(servedStamp, head.stamp);
@@ -293,11 +436,13 @@ export function buildDeployProvenance(
             mode: head.mode,
             event: head.event,
             run_id: head.run_id,
+            previous_stamp: head.previous_stamp,
           }
         : null,
     },
     stamps: stampFirstSeen(ledger.entries),
     deploys: ledger.entries,
+    qa_window: qaWindow,
     methodology: {
       source_of_truth:
         "The ledger is written ONLY by the deploy path: deploy-ledger.sh appends one transition when deploy.sh switches Caddy's upstream to the new slot, when a failed post-switch verify switches back, and when the 10-minute uptime probe observes a head the ledger does not know. No request writes to it.",
@@ -309,6 +454,8 @@ export function buildDeployProvenance(
         "To answer \"was the head stable from X to Y?\": read `current.served_since`; if it is at or before X, and no entry in `deploys` has served_at inside (X, Y], the head did not move during the window. Any entry inside (X, Y] names the stamp that was served instead.",
       caching:
         "cache-control: no-store. A provenance read exists to catch a transition at the instant it happens, so neither a browser nor the edge may replay an older ledger. The read itself is one local file read — no per-query or per-user storage, no rate-limit increment.",
+      cadence:
+        "REEA-1336 deploy cadence: at most one production deploy per QA pass window. QA announces start/end on the verify ticket; deploy.sh refuses to switch the served head while qa_window.state is \"open\" (exit 3, nothing touched) and qa-window.sh open/close records the window. A rollback bypasses the guard (the safety valve is never blocked) and an unavoidable mid-pass deploy requires an explicit --force-cadence reason; either way the ledger row carries previous_stamp -> stamp + served_at, so the verdict can be scoped. Success condition: qa-window.sh check --from <pass start> --to <pass end> prints STABLE, i.e. no ledger entry inside the pass.",
     },
   };
 }

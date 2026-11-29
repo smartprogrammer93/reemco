@@ -96,6 +96,19 @@ jobs:
             exit 0
           fi
 
+          # REEA-1336 — a QA pass window deliberately freezes the served head:
+          # deploy.sh refuses to switch it while the window is open, so a
+          # divergence during a pass is the cadence rule working, not an
+          # incident. Read the window the deploy route publishes and stay quiet
+          # (a deploy that genuinely failed mid-pass still alerts through its
+          # own workflow's deploy-alert step).
+          WINDOW=$(curl -fsS -m 20 -H 'accept: application/json' "$BASE/api/deploys" 2>/dev/null \
+            | jq -r '.qa_window.state // "closed"' 2>/dev/null || echo "unknown")
+          if [ "$WINDOW" = "open" ]; then
+            echo "PARITY DEFERRED: a QA pass window is open on the box (REEA-1336 deploy cadence) — the served head is frozen by design; the deferred deploy lands after the pass closes."
+            exit 0
+          fi
+
           # REEA-1233 — identify the deploy run for the head BEFORE the age
           # gate. A failed (or cancelled) deploy run means nothing is in
           # flight: the divergence is final, so a fresh commit that rolled

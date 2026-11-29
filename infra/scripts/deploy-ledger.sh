@@ -11,7 +11,13 @@
 #
 #   deploy-ledger.sh record --stamp <sha> --slot <app|app_green> \
 #       --mode <deploy|rollback|reconcile|observed> --event <served|reverted|reconciled|observed> \
-#       [--run-id <github run id>]
+#       [--run-id <github run id>] [--from <outgoing sha>]
+#
+# REEA-1336 — `--from` records the OUTGOING stamp beside the incoming one, so
+# one ledger row is the complete transition (outgoing -> incoming + timestamp)
+# the deploy-cadence rule requires. deploy.sh always passes it: the currently
+# served tag for a deploy, the failed tag for a revert, and the ledger head for
+# a reconcile. Absent (a first deploy, or a pre-REEA-1336 row) it is null.
 #   deploy-ledger.sh head-stamp          # newest recorded stamp, empty if none
 #   deploy-ledger.sh path                # absolute path of the ledger file
 #   deploy-ledger.sh show                # the raw ledger document
@@ -70,7 +76,7 @@ cmd_head_stamp() {
 }
 
 cmd_record() {
-  local stamp="" slot="" mode="" event="" run_id="manual"
+  local stamp="" slot="" mode="" event="" run_id="manual" from_stamp=""
   while [ $# -gt 0 ]; do
     case "$1" in
       --stamp) stamp="${2:-}"; shift 2 ;;
@@ -78,11 +84,19 @@ cmd_record() {
       --mode) mode="${2:-}"; shift 2 ;;
       --event) event="${2:-}"; shift 2 ;;
       --run-id) run_id="${2:-manual}"; shift 2 ;;
+      --from) from_stamp="${2:-}"; shift 2 ;;
       *) die "record: unknown argument $1" ;;
     esac
   done
   stamp=$(printf '%s' "$stamp" | tr 'A-F' 'a-f')
   printf '%s' "$stamp" | grep -Eq '^[0-9a-f]{7,40}$' || die "record: --stamp '$stamp' is not a commit sha"
+  # REEA-1336 — the outgoing stamp is optional (a first deploy has none), but a
+  # value that is present must be a sha: a typo must not publish a bogus
+  # transition to a QA reader.
+  if [ -n "$from_stamp" ]; then
+    from_stamp=$(printf '%s' "$from_stamp" | tr 'A-F' 'a-f')
+    printf '%s' "$from_stamp" | grep -Eq '^[0-9a-f]{7,40}$' || die "record: --from '$from_stamp' is not a commit sha"
+  fi
   case "$slot" in app|app_green|"") : ;; *) die "record: --slot '$slot' must be app or app_green" ;; esac
   [ -n "$mode" ] || die "record: --mode is required"
   [ -n "$event" ] || die "record: --event is required"
@@ -118,11 +132,12 @@ cmd_record() {
       --arg mode "$mode" \
       --arg event "$event" \
       --arg run_id "$run_id" \
+      --arg previous_stamp "$from_stamp" \
       --argjson max "$MAX_ENTRIES" \
       '.version = 1
        | .updated_at = $served_at
        | .retention_max_entries = $max
-       | .entries = ([{stamp:$stamp, served_at:$served_at, slot:$slot, mode:$mode, event:$event, run_id:$run_id}]
+       | .entries = ([{stamp:$stamp, served_at:$served_at, slot:$slot, mode:$mode, event:$event, run_id:$run_id, previous_stamp:(if $previous_stamp == "" then null else $previous_stamp end)}]
                      + ((.entries // []) | map(select(.stamp != null and .served_at != null))))
        | .entries = .entries[0:$max]' \
       <<<"$doc" >"$tmp"; then
@@ -131,7 +146,7 @@ cmd_record() {
   fi
   chmod 0644 "$tmp"
   mv "$tmp" "$file"
-  echo "deploy-ledger.sh: recorded $stamp ($event/$mode, slot ${slot:-n/a}) at $now -> $file"
+  echo "deploy-ledger.sh: recorded ${from_stamp:-none} -> $stamp ($event/$mode, slot ${slot:-n/a}) at $now -> $file"
 }
 
 cmd="${1:-}"

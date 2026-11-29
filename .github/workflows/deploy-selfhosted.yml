@@ -63,7 +63,77 @@ env:
   IMAGE_REPO: reemco/app
 
 jobs:
+  # REEA-1336 — DEPLOY CADENCE GATE. QA verification is the company bottleneck
+  # and a served head that moves mid-pass invalidates the verdict (the same
+  # first-card p75 gate was re-filed five times). A pass window is announced on
+  # the QA verify ticket and recorded host-side with
+  # `/opt/reemco/scripts/qa-window.sh open`, which `deploy.sh` enforces (exit 3,
+  # no head movement). This job is the CI half: while a window is open it does
+  # not deploy, so a push that lands mid-pass is deferred instead of breaking
+  # the pass. It waits up to CADENCE_WAIT_MINUTES (default 12, deliberately
+  # under the 15-minute stamp-parity invariant so a wait never trips that
+  # alert) and then skips the deploy job green — the next push or a manual
+  # workflow_dispatch after the pass ends lands the batched head.
+  #
+  # Rollback runs bypass the gate: an emergency rollback restores a known-good
+  # head and must never wait behind a verification pass. Read-only over the
+  # public /api/deploys route (the same payload QA reads), no SSH, no secrets.
+  cadence:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    outputs:
+      deploy: ${{ steps.gate.outputs.deploy }}
+    steps:
+      - name: QA pass window gate
+        id: gate
+        env:
+          BASE: ${{ env.SITE_ADDRESS }}
+          WAIT_MIN: ${{ vars.CADENCE_WAIT_MINUTES || '12' }}
+          ROLLBACK_SHA: ${{ inputs.rollback_sha }}
+        run: |
+          set -uo pipefail
+          if [ -n "$ROLLBACK_SHA" ]; then
+            echo "::notice::rollback run — cadence gate bypassed (the safety valve is never blocked)"
+            echo "deploy=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          deadline=$(( $(date -u +%s) + WAIT_MIN * 60 ))
+          while :; do
+            # A ledger read that fails (app down, edge interstitial) must not
+            # wedge deploys: fail open with a warning, because availability is
+            # uptime.yml's lane and a frozen deploy queue is its own outage.
+            STATE=$(curl -fsS -m 20 -H 'accept: application/json' "$BASE/api/deploys" 2>/dev/null \
+              | jq -r '.qa_window.state // "closed"' 2>/dev/null || echo "unknown")
+            case "$STATE" in
+              open)
+                WINDOW=$(curl -fsS -m 20 -H 'accept: application/json' "$BASE/api/deploys" 2>/dev/null \
+                  | jq -r '.qa_window.current | "ticket=\(.ticket // "unknown") started_at=\(.started_at // "unknown") stamp=\((.stamp // "unrecorded")[0:12])"' 2>/dev/null || echo "unknown")
+                if [ "$(date -u +%s)" -ge "$deadline" ]; then
+                  {
+                    echo "### Deploy deferred (REEA-1336 deploy cadence)"
+                    echo "A QA pass window is still open after ${WAIT_MIN}m: $WINDOW"
+                    echo "The served head did not move. The next push, or a manual"
+                    echo "'Deploy self-hosted' run after the pass closes, lands this commit."
+                  } >> "$GITHUB_STEP_SUMMARY"
+                  echo "::notice::deploy DEFERRED — QA pass window still open ($WINDOW); served head untouched. Re-run this workflow after the pass ends."
+                  echo "deploy=false" >> "$GITHUB_OUTPUT"
+                  exit 0
+                fi
+                echo "QA pass window open ($WINDOW) — holding the deploy, re-checking in 30s (deadline ${WAIT_MIN}m)"
+                sleep 30
+                ;;
+              *)
+                [ "$STATE" = "unknown" ] && echo "::warning::could not read $BASE/api/deploys (qa_window.state unknown) — proceeding with the deploy"
+                echo "no QA pass window open (state=$STATE) — deploying"
+                echo "deploy=true" >> "$GITHUB_OUTPUT"
+                exit 0
+                ;;
+            esac
+          done
+
   deploy:
+    needs: cadence
+    if: needs.cadence.outputs.deploy == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
@@ -185,7 +255,8 @@ jobs:
           scp -o BatchMode=yes -o ConnectTimeout=15 -o StrictHostKeyChecking=yes -i ~/.ssh/id_ed25519 \
             infra/compose.prod.yml infra/Caddyfile "$TARGET:/opt/reemco/"
           scp -o BatchMode=yes -o ConnectTimeout=15 -o StrictHostKeyChecking=yes -i ~/.ssh/id_ed25519 \
-            infra/scripts/deploy.sh infra/scripts/deploy-ledger.sh infra/scripts/rollback.sh \
+            infra/scripts/deploy.sh infra/scripts/deploy-ledger.sh infra/scripts/qa-window.sh \
+            infra/scripts/rollback.sh \
             infra/scripts/verify.sh infra/scripts/backup.sh \
             infra/scripts/assert-containers.sh infra/scripts/docker-user-firewall.sh \
             infra/scripts/uptime-probe.sh infra/scripts/link-smoke.sh infra/scripts/health-probe.sh \

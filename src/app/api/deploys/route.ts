@@ -41,6 +41,12 @@
  * A QA pass can therefore quote the box state it measured against instead of
  * discovering later that the host was degraded. It is still one local file
  * read per route, still no writes on a request.
+ *
+ * REEA-1336 — the payload also carries `qa_window`, the QA pass window written
+ * host-side by infra/scripts/qa-window.sh, and each transition carries
+ * `previous_stamp` (the outgoing side). A QA reader can therefore quote the
+ * one stamp a verdict describes, prove no deploy landed inside the pass, and
+ * scope an unavoidable mid-pass deploy by both stamps. Still a pure read.
  */
 import { buildDeployProvenance } from "@/lib/deploy-ledger";
 import { readLatencyTripwire } from "@/lib/latency-tripwire";
