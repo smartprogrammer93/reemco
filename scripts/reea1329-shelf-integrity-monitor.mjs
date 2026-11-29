@@ -518,12 +518,30 @@ if (!LANE_ONLY) {
       const url = `${BASE}${t.path}`;
       try {
         await page.goto(url, { waitUntil: "domcontentloaded", timeout: 120000 });
-        // Settle on the first card OR the honest empty state; a page with
-        // neither is a slow zero page and is read after the short cap.
-        await page
-          .waitForSelector("article.rc-card, [data-empty-state='true']", { timeout: 20000 })
-          .catch(() => null);
-        await page.waitForTimeout(t.kind === "query" || t.kind === "zero-query" ? 3000 : 2000);
+        // Settle on the page's own state, not on a fixed sleep: the results
+        // shell carries the REEA-1266 collection-pending flag while the live
+        // fan-out runs, so a load is measured only after that flag is gone and
+        // the shelf (cards or the honest empty state) has painted. Home has no
+        // such flag and is read after a short settle.
+        if (t.kind === "home") {
+          await page.waitForTimeout(6000);
+        } else if (t.kind === "category") {
+          await page
+            .waitForSelector("article.rc-card, [data-category-shelf-cards], .rc-cat-count-line", { timeout: 90000 })
+            .catch(() => null);
+          await page.waitForTimeout(2500);
+        } else {
+          await page
+            .waitForFunction(
+              () =>
+                !document.querySelector("[data-collection-pending='true']") &&
+                (document.querySelector("article.rc-card") || document.querySelector("[data-empty-state='true']")),
+              undefined,
+              { timeout: 90000 },
+            )
+            .catch(() => null);
+          await page.waitForTimeout(2500);
+        }
         const data = await page.evaluate(extractInPage);
         const carry = parseCarry(data.coverage);
         const zero = data.cards === 0 || data.offerRows === 0;
