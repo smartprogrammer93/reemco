@@ -21,7 +21,7 @@
  *  - AR keeps the amount in an LTR isolate followed by د.ك (REEA-1328).
  */
 import type { CountryCode } from "@/lib/country";
-import { formatKWD } from "@/lib/format";
+import { formatKWD, formatPrice } from "@/lib/format";
 import { checkedAgeLabel, fill, getStrings, type Locale } from "@/lib/i18n";
 import {
   headlineOfferFor,
@@ -120,6 +120,22 @@ function effectiveOf(
  * Returns a pending card (no amount, "Collecting live prices") when the
  * painted set holds no claimable live offer.
  */
+/** The asserted price label in the offer's own currency. KWD uses the site's
+ *  KD / د.ك convention (AR amount isolated then د.ك); a foreign currency keeps
+ *  its own Intl stamp so a cross-market-only PDP never labels EGP as KD. */
+function priceLabel(value: number, currency: string, locale: Locale): string {
+  const code = (currency || "KWD").trim().toUpperCase();
+  if (code === "KWD") {
+    return locale === "ar"
+      ? `\u2066${formatKWD(value)}\u2069 د.ك`
+      : `KD ${formatKWD(value)}`;
+  }
+  // Intl stamps a NBSP between the code and the amount; normalise it so the
+  // tag copy and the rendered card use one stable space.
+  const native = formatPrice(value, code, locale).replace(/\u00a0/g, " ");
+  return locale === "ar" ? `\u2066${native}\u2069` : native;
+}
+
 export function buildShareCard(args: ShareCardArgs): ShareCard {
   const t = getStrings(args.locale);
   const origin = args.origin.replace(/\/+$/, "");
@@ -159,16 +175,25 @@ export function buildShareCard(args: ShareCardArgs): ShareCard {
     Number.isFinite(effective) &&
     effective > 0;
 
-  // The price spread over the same claimable rows (effective figures, so the
-  // range speaks the same currency the headline does).
-  const priced = claimable
-    .filter((offer) => !isPossibleMismatchOffer(offer))
-    .map((offer) => effectiveOf(offer, coupons))
-    .filter((v): v is number => v !== null && v > 0)
-    .sort((a, b) => a - b);
-  const min = priced.length > 0 ? priced[0] : null;
-  const max = priced.length > 0 ? priced[priced.length - 1] : null;
-  const retailers = distinctRetailerCount(claimable);
+  // The price spread is a KWD-market statement: only the comparable,
+  // in-market KWD rows contribute, and only when at least two retailers are
+  // priced. A foreign-only product has no KWD spread to state.
+  const headlineCurrency = headline ? headline.currency.trim().toUpperCase() : "";
+  const priced =
+    headlineCurrency === "KWD"
+      ? claimable
+          .filter((offer) => !isPossibleMismatchOffer(offer))
+          .filter((offer) => offer.currency.trim().toUpperCase() === "KWD")
+          .map((offer) => effectiveOf(offer, coupons))
+          .filter((v): v is number => v !== null && v > 0)
+          .sort((a, b) => a - b)
+      : [];
+  const min = priced.length > 1 ? priced[0] : null;
+  const max = priced.length > 1 ? priced[priced.length - 1] : null;
+  // The retailer count describes the SAME row set the page renders (including
+  // the labelled cross-market rows), so it cannot disagree with the hero's
+  // "N retailers answered" line.
+  const retailers = distinctRetailerCount(rows);
   const age = headline ? ageSeconds(headline.collectedAt, args.nowMs) : null;
 
   const pendingDescription = t.ogCollecting;
@@ -179,7 +204,7 @@ export function buildShareCard(args: ShareCardArgs): ShareCard {
     title = pendingTitle;
     description = pendingDescription;
   } else {
-    const priceText = formatKWD(effective);
+    const priceText = priceLabel(effective, headlineCurrency, args.locale);
     // A home card is a branded surface, not a single product: keep the branded
     // title and carry the asserted figure in the description instead of
     // pretending one product names the whole home page.
@@ -194,18 +219,13 @@ export function buildShareCard(args: ShareCardArgs): ShareCard {
       description = fill(t.ogDescription, {
         n,
         age: ageText ?? "",
-        min: formatKWD(min),
-        max: formatKWD(max),
+        min: priceLabel(min, "KWD", args.locale),
+        max: priceLabel(max, "KWD", args.locale),
       });
-    } else if (min !== null && retailers <= 1) {
-      description = fill(t.ogDescriptionOne, {
-        age: ageText ?? "",
-        min: formatKWD(min),
-      });
-    } else if (ageText !== null) {
-      description = fill(t.ogDescriptionNoSpread, { n, age: ageText });
+    } else if (retailers <= 1) {
+      description = fill(t.ogDescriptionOne, { age: ageText ?? "" });
     } else {
-      description = fill(t.ogDescriptionNoSpread, { n, age: "" });
+      description = fill(t.ogDescriptionNoSpread, { n, age: ageText ?? "" });
     }
     // A missing age must not leave a dangling separator ("·  ·").
     description = description
@@ -218,7 +238,7 @@ export function buildShareCard(args: ShareCardArgs): ShareCard {
   // The card URL is deterministic for this render: every asserted figure (or
   // the pending state) is encoded, so the image can never disagree with the
   // title/description. `age` is quantised to minutes to keep the URL stable
-  // within a collection minute.
+  // within a collection minute; `cur` keeps a foreign figure in its currency.
   const params = new URLSearchParams();
   params.set("lang", args.locale);
   params.set("s", args.surface);
@@ -226,6 +246,7 @@ export function buildShareCard(args: ShareCardArgs): ShareCard {
   params.set("n", String(retailers));
   if (hasPrice && effective !== null) {
     params.set("price", String(Number(effective.toFixed(2))));
+    params.set("cur", headlineCurrency || "KWD");
     if (min !== null) params.set("min", String(Number(min.toFixed(2))));
     if (max !== null) params.set("max", String(Number(max.toFixed(2))));
     params.set("age", String(age === null ? -1 : Math.floor(age / 60)));

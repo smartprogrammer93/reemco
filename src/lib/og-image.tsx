@@ -23,7 +23,7 @@
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { ImageResponse } from "next/og";
-import { formatKwdLabel, formatKWD } from "@/lib/format";
+import { formatKwdLabel, formatKWD, formatPrice } from "@/lib/format";
 import { checkedAgeLabel, fill, getStrings, type Locale } from "@/lib/i18n";
 
 export const OG_CARD_WIDTH = 1200;
@@ -47,6 +47,8 @@ export interface OgCardParams {
   name: string;
   /** Effective best price; null = pending (no amount asserted). */
   price: number | null;
+  /** ISO-4217 code of the asserted figure (the offer currency). */
+  currency: string;
   min: number | null;
   max: number | null;
   retailers: number;
@@ -266,7 +268,9 @@ export async function renderShareCardPng(params: OgCardParams): Promise<ImageRes
                 textAlign: align,
               }}
             >
-              {formatKwdLabel(params.price as number, locale)}
+              {params.currency.trim().toUpperCase() === "KWD"
+                  ? formatKwdLabel(params.price as number, locale)
+                  : formatPrice(params.price as number, params.currency, locale)}
             </div>
           </>
         ) : (

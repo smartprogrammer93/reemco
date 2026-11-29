@@ -513,12 +513,11 @@ const en = {
   // the painted shelf holds a live offer; a pending shelf says so instead.
   // AR keeps the amount in an LTR isolate (U+2066/U+2069) followed by د.ك.
   ogSiteName: "Reemco",
-  ogTitleWithPrice: "{title} — KD {price} · Reemco",
+  ogTitleWithPrice: "{title} — {price} · Reemco",
   ogTitlePending: "{title} · Reemco",
   ogDescription:
-    "{n} retailers compared in Kuwait · {age} · prices from KD {min} to KD {max}",
-  ogDescriptionOne:
-    "1 retailer compared in Kuwait · {age} · price from KD {min}",
+    "{n} retailers compared in Kuwait · {age} · prices from {min} to {max}",
+  ogDescriptionOne: "1 retailer compared in Kuwait · {age}",
   ogDescriptionNoSpread: "{n} retailers compared in Kuwait · {age}",
   ogCollecting: "Collecting live prices",
   ogImageAlt: "{title} — live prices in Kuwait",
@@ -905,12 +904,11 @@ const ar: typeof en = {
   // sentence never reorders the figure; the age phrase is the shared
   // checkedAgeLabel output.
   ogSiteName: "ريمكو",
-  ogTitleWithPrice: "{title} — \u2066{price}\u2069 د.ك · ريمكو",
+  ogTitleWithPrice: "{title} — {price} · ريمكو",
   ogTitlePending: "{title} · ريمكو",
   ogDescription:
-    "{n} متاجر في الكويت · {age} · الأسعار من \u2066{min}\u2069 د.ك إلى \u2066{max}\u2069 د.ك",
-  ogDescriptionOne:
-    "متجر واحد في الكويت · {age} · السعر من \u2066{min}\u2069 د.ك",
+    "{n} متاجر في الكويت · {age} · الأسعار من {min} إلى {max}",
+  ogDescriptionOne: "متجر واحد في الكويت · {age}",
   ogDescriptionNoSpread: "{n} متاجر في الكويت · {age}",
   ogCollecting: "جارٍ جمع الأسعار المباشرة",
   ogImageAlt: "{title} — أسعار مباشرة في الكويت",

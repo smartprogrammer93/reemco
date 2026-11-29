@@ -143,6 +143,34 @@ describe("product share card (AC-1/AC-3/AC-4)", () => {
     expect(card.bestPrice?.value).toBeCloseTo(129.9, 2);
     expect(card.title).toContain("KD 129.90");
   });
+
+  it("keeps a foreign-only product in its own currency, never a bare KD label", () => {
+    const egp: PriceOffer = {
+      merchant: "Amazon.eg",
+      price: 3668.92,
+      currency: "EGP",
+      url: "https://amazon.eg/p/1",
+      inStock: true,
+      collectedAt: CHECKED_AT,
+      collectedAtEpochMs: Date.parse(CHECKED_AT),
+    };
+    const card = buildShareCard({
+      surface: "product",
+      locale: "en",
+      origin: ORIGIN,
+      canonicalUrl: `${ORIGIN}/product/keychron-v3-max`,
+      name: "Keychron V3 Max",
+      offers: [egp],
+      scope: "KW",
+      nowMs: NOW,
+      requireStamp: true,
+    });
+    expect(card.hasPrice).toBe(true);
+    expect(card.title).toBe("Keychron V3 Max — EGP 3,668.92 · Reemco");
+    expect(card.title).not.toContain("KD 3,668.92");
+    expect(card.description).toBe("1 retailer compared in Kuwait · Checked 4m ago");
+    expect(card.imageUrl).toContain("cur=EGP");
+  });
 });
 
 describe("home/category share card (AC-2)", () => {

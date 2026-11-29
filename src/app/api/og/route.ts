@@ -32,6 +32,8 @@ export async function GET(req: NextRequest) {
   // Retailer names are short; cap so a hostile query cannot bloat the render.
   const name = (params.get("name") ?? "Reemco").slice(0, 160);
   const price = readNumber(params.get("price"));
+  const curRaw = (params.get("cur") ?? "KWD").trim().toUpperCase();
+  const currency = /^[A-Z]{3}$/.test(curRaw) ? curRaw : "KWD";
   const min = readNumber(params.get("min"));
   const max = readNumber(params.get("max"));
   const retailersRaw = readNumber(params.get("n"));
@@ -48,6 +50,7 @@ export async function GET(req: NextRequest) {
     surface,
     name,
     price: price !== null && price > 0 ? price : null,
+    currency,
     min,
     max,
     retailers,
