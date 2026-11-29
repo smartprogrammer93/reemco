@@ -409,3 +409,104 @@ describe("REEA-1133 per-IP page budget on live fan-out addresses", () => {
     expect(checkPageRateLimit("k", 1001, opts, store).allowed).toBe(true);
   });
 });
+
+/**
+ * REEA-1321 — locale is a URL prefix, not a cookie. `/ar…` must be rewritten
+ * onto the same bare route with a whitelisted `x-locale` request header (so
+ * the render knows the URL stated Arabic), while a bare URL carries no locale
+ * header (the REEA-279 cookie preference chain stays in charge) and any other
+ * first segment (e.g. `/fr`) is not rewritten at all — Next's own 404 handles
+ * it, so an unknown prefix never renders a duplicate EN page (AC7).
+ */
+describe("REEA-1321 /ar locale rewrite", () => {
+  const BASE = "https://ns539626.ip-144-217-72.net";
+
+  it("rewrites /ar onto / with x-locale=ar and no cookie dependency", () => {
+    const res = proxy(new NextRequest(BASE + "/ar"));
+    expect(res.headers.get("x-middleware-rewrite")).toBe(BASE + "/");
+    expect(res.headers.get("x-middleware-request-x-locale")).toBe("ar");
+    expect(res.headers.get("x-middleware-override-headers")).toContain("x-locale");
+    // The hardening policy rides the rewritten response too.
+    expect(res.headers.get("Content-Security-Policy")).toContain("default-src 'self'");
+  });
+
+  it("rewrites /ar/results onto /results and keeps q/market/stock/page", () => {
+    const res = proxy(
+      new NextRequest(BASE + "/ar/results?q=iphone&market=sa&stock=all&page=2"),
+    );
+    expect(res.headers.get("x-middleware-rewrite")).toBe(
+      BASE + "/results?q=iphone&market=sa&stock=all&page=2",
+    );
+    expect(res.headers.get("x-middleware-request-x-locale")).toBe("ar");
+    // The live results window still applies to the Arabic address.
+    expect(res.headers.get("Cache-Control") ?? "").toContain("s-maxage=");
+  });
+
+  it("rewrites /ar/product/<slug> and /ar/c/<slug> onto their bare routes", () => {
+    const pdp = proxy(new NextRequest(BASE + "/ar/product/apple-iphone17-pro-256gb"));
+    expect(pdp.headers.get("x-middleware-rewrite")).toBe(
+      BASE + "/product/apple-iphone17-pro-256gb",
+    );
+    expect(pdp.headers.get("x-middleware-request-x-locale")).toBe("ar");
+    const cat = proxy(new NextRequest(BASE + "/ar/c/tv"));
+    expect(cat.headers.get("x-middleware-rewrite")).toBe(BASE + "/c/tv");
+    expect(cat.headers.get("x-middleware-request-x-locale")).toBe("ar");
+  });
+
+  it("bare URLs carry NO x-locale (cookie preference chain keeps deciding)", () => {
+    const res = proxy(new NextRequest(BASE + "/results?q=sony"));
+    expect(res.headers.get("x-middleware-rewrite")).toBeNull();
+    expect(res.headers.get("x-middleware-request-x-locale")).toBeNull();
+    // A spoofed client header on a bare URL is dropped, not trusted.
+    const spoofed = proxy(
+      new NextRequest(BASE + "/results?q=sony", { headers: { "x-locale": "ar" } }),
+    );
+    expect(spoofed.headers.get("x-middleware-request-x-locale")).toBeNull();
+  });
+
+  it("forwards the original address for the JS-disabled language switch", () => {
+    const res = proxy(
+      new NextRequest(BASE + "/ar/results?q=iphone&market=sa"),
+    );
+    expect(res.headers.get("x-middleware-request-x-request-path")).toBe(
+      "/ar/results?q=iphone&market=sa",
+    );
+    const bare = proxy(new NextRequest(BASE + "/results?q=iphone"));
+    expect(bare.headers.get("x-middleware-request-x-request-path")).toBe(
+      "/results?q=iphone",
+    );
+  });
+
+  it("does not rewrite an unknown prefix (/fr) — Next's 404 owns it", () => {
+    const res = proxy(new NextRequest(BASE + "/fr"));
+    expect(res.headers.get("x-middleware-rewrite")).toBeNull();
+    expect(res.headers.get("x-middleware-request-x-locale")).toBeNull();
+    const nested = proxy(new NextRequest(BASE + "/fr/results?q=x"));
+    expect(nested.headers.get("x-middleware-rewrite")).toBeNull();
+  });
+
+  it("budgets the Arabic fan-out addresses exactly like their bare twins", () => {
+    expect(isLiveFanoutPage("/ar/results")).toBe(true);
+    expect(isLiveFanoutPage("/ar/search")).toBe(true);
+    expect(isLiveFanoutPage("/ar/product/x")).toBe(true);
+    expect(isLiveFanoutPage("/ar/c/tv")).toBe(true);
+    expect(isLiveFanoutPage("/ar")).toBe(false);
+    expect(isLiveFanoutPage("/ar/about")).toBe(false);
+    expect(isLiveFanoutPage("/arabic/results")).toBe(false);
+  });
+
+  it("429s an Arabic results burst at the same per-IP budget", () => {
+    resetPageRateLimiter();
+    const req = () =>
+      new NextRequest(BASE + "/ar/results?q=iphone", {
+        headers: { "x-forwarded-for": "203.0.113.9" },
+      });
+    for (let i = 0; i < PAGE_RATE_LIMIT.limit; i += 1) {
+      expect(proxy(req()).status).toBe(200);
+    }
+    const limited = proxy(req());
+    expect(limited.status).toBe(429);
+    expect(limited.headers.get("Retry-After")).toBeTruthy();
+    resetPageRateLimiter();
+  });
+});

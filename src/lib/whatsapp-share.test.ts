@@ -22,6 +22,10 @@ import type { NormalizedProduct } from "@/types/product";
 const ORIGIN = "https://ns539626.ip-144-217-72.net";
 const QUERY = "iphone 15";
 const PDP_URL = buildPdpShareUrl(ORIGIN, "apple-iphone15", QUERY);
+// REEA-1321 — the shared URL is locale-scoped: an Arabic surface shares the
+// /ar canonical, so the recipient opens Arabic instead of their own cookie
+// locale. EN keeps the bare canonical URL.
+const AR_PDP_URL = buildPdpShareUrl(ORIGIN, "apple-iphone15", QUERY, "ar");
 
 function product(offers: NormalizedProduct["offers"], title = "Apple iPhone 15, 128GB"): NormalizedProduct {
   return {
@@ -152,7 +156,9 @@ describe("REEA-1255 AC2 — zero-offer product page", () => {
       country: "KW",
     });
     expect(share.message).toContain("غير متوفر في الكويت حالياً. قارن البدائل:");
-    expect(share.message).toContain(PDP_URL);
+    // REEA-1321 — AR carries the /ar canonical PDP URL.
+    expect(share.message).toContain(AR_PDP_URL);
+    expect(share.message).not.toContain(PDP_URL);
     expect(share.message).not.toContain("KD 0");
   });
 });
