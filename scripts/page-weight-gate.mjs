@@ -53,7 +53,18 @@ const RESULTS_PATH = "/results?q=iphone+17+pro";
 /** REEA-1392 — machine-readable gate result for the deploy failure ledger. */
 const RESULT_FILE = process.env.PAGE_WEIGHT_RESULT_FILE ?? path.join(REPO_ROOT, "page-weight-result.json");
 
-/** Published ceiling. Keep in sync with README > Deploy gate — page-weight budget. */
+/**
+ * Published ceiling. Keep in sync with README > Deploy gate — page-weight budget.
+ *
+ * REEA-1395 / CEO decision recorded on REEA-1370 (2026-11-29): raised
+ * 640,000 -> 700,000 B as a recorded, time-boxed exception for the frozen Mizan
+ * Warm batch — the approved token sheet grew the app stylesheet 104,126 ->
+ * 130,266 B, tripled in the document. The debt is owned on REEA-1395:
+ * externalize the inline stylesheet and return this to 640,000 B next window.
+ * This gate measures the deterministic fixture route `/results?q=iphone+17+pro`,
+ * NOT the live shopper document (live measured 699,990 B on `bd6a9793`); state
+ * both when reporting a pass so the route is never implied to be the live page.
+ */
 export const BUDGET_BYTES = Number(process.env.PAGE_WEIGHT_BUDGET_BYTES ?? 700_000);
 /**
  * Document copy + the two RSC copies the current streaming architecture emits.
