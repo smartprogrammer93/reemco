@@ -169,6 +169,33 @@ async function measureOne(browser, pass, query) {
       .catch(() => false);
     await page.waitForTimeout(600);
 
+    // The degraded panel can be present in the streamed shell before the client
+    // effect flips the shell to the degraded view; for a few frames the old
+    // "0 results for …" subline is still in the DOM. Wait for the client to
+    // settle on the all-lane-failure run (subline removed) before measuring;
+    // if it never settles, measure anyway so a real contradiction goes red.
+    const quick = await page.evaluate(() => {
+      const strip = document.querySelector("[data-collection-strip]");
+      return strip?.querySelector("[data-collection-count]")?.textContent ?? null;
+    });
+    const quickCounts = parseCounts(quick);
+    const quickOutage =
+      quickCounts.answered === 0 &&
+      (quickCounts.collecting === 0 || quickCounts.collecting === null) &&
+      quickCounts.noResponse !== null &&
+      quickCounts.noResponse > 0;
+    let settled = null;
+    if (quickOutage) {
+      settled = await page
+        .waitForFunction(() => !/0\s*results/i.test(document.body.innerText), {
+          timeout: 8000,
+          polling: 250,
+        })
+        .then(() => true)
+        .catch(() => false);
+      await page.waitForTimeout(500);
+    }
+
     const dom = await page.evaluate(() => {
       const panel = document.querySelector('[data-degraded-panel="true"]');
       const strip = document.querySelector("[data-collection-strip]");
@@ -212,10 +239,14 @@ async function measureOne(browser, pass, query) {
       locale: pass.locale,
       query,
       terminal,
+      settled,
       counts,
+      // A terminal strip prints the completion line ("N CHECKED · ... · N NO
+      // RESPONSE"), which has no COLLECTING segment at all; null therefore
+      // means zero lanes in flight once answered is 0 and noResponse > 0.
       allLanesTerminal:
         counts.answered === 0 &&
-        counts.collecting === 0 &&
+        (counts.collecting === 0 || counts.collecting === null) &&
         counts.noResponse !== null &&
         counts.noResponse > 0 &&
         (counts.total === null || counts.total > 0),
