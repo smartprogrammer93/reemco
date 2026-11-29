@@ -112,7 +112,7 @@ describe("REEA-541 AC2 — same layout EN + AR", () => {
     const en = buildShareSummary(product, { locale: "en", now: NOW });
     const ar = buildShareSummary(product, { locale: "ar", now: NOW });
     expect(ar).toBe(
-      "iPhone 17 Pro — أفضل سعر الآن: Xcite 4,099.000 د.ك · Jarir 4,199.000 د.ك · تم التحقق 3h ago",
+      "iPhone 17 Pro — أفضل سعر الآن: Xcite د.ك 4,099.000 · Jarir د.ك 4,199.000 · تم التحقق 3h ago",
     );
     // Same layout: same number of ' · ' segments and the same offer order.
     expect(ar.split(" · ").length).toBe(en.split(" · ").length);

@@ -45,7 +45,6 @@ import ProxyRetryImage from "@/components/ProxyRetryImage";
 import { clientLocale, fill, getStrings, type Locale } from "@/lib/i18n";
 import { localeHref } from "@/lib/locale-url";
 import FreshnessBadge from "@/components/FreshnessBadge";
-import OfferStatusToken from "@/components/OfferStatus";
 import { offerStatusForOffer } from "@/lib/offer-status";
 // REEA-1178 — the ONE offer-row integrity definition (merchant count, mismatch
 // marker), shared with the weekly comparison-depth fold.
@@ -419,6 +418,7 @@ function ShelfOfferRow({
   queryId,
   showSaving = false,
   lead = false,
+  offerIndex,
 }: {
   offer: PriceOffer;
   product: NormalizedProduct;
@@ -441,6 +441,9 @@ function ShelfOfferRow({
    * primary action is unambiguous and the rest read as alternatives.
    */
   lead?: boolean;
+  /** REEA-1359 — the row's 1-based rank in this entry's offer list (the
+   *  visible 28px track; the <ol> carries the semantic rank). */
+  offerIndex: number;
 }) {
   const t = getStrings(locale ?? clientLocale());
   const href = resolveOfferUrl(offer, product.title);
@@ -490,6 +493,18 @@ function ShelfOfferRow({
         : t.dateUnknown;
   // eslint-disable-next-line react-hooks/purity -- fallback clock only when the server did not bake renderStartMs (REEA-283 pattern).
   const status = offerStatusForOffer(offer, renderStartMs ?? Date.now());
+  // REEA-1359 (Mizan Warm §3.4/§8) — the offer row is a fixed five-track grid
+  // at ≥641 (rank 28 / retailer 1fr / status 140 / price 118 / action 92) and a
+  // stacked two-line block at 375 with the 44px action in its own row. The
+  // status cell is a green/amber/grey dot + 12px sentence-case text, never a
+  // filled lime chip; the price and action live in their own tracks so nothing
+  // can intersect (the old free-form line-b put the action under the price).
+  const statusLabel =
+    status === "verified"
+      ? `${t.statusLive}${clock ? ` ${clock}` : ""}`
+      : status === "unverified"
+        ? t.statusUnverified
+        : t.statusStale;
   return (
     <li
       className={`offer-row rc-offer-row${cross && market ? " has-market" : ""}${possibleMismatch ? " has-mismatch" : ""}${offer.inStock ? "" : " is-out"}`}
@@ -497,25 +512,24 @@ function ShelfOfferRow({
          rank-01 row carries a filled CTA; every other row is outlined in the
          results ledger (the class stays the shared action primitive). */
       data-offer-lead={lead ? "true" : "false"}
+      data-offer-status={status}
       /* REEA-1329 — the row's own storefront currency stamp, machine-readable so
          the shelf-integrity monitor can count in-market carriers from the same
          DOM the shopper sees (an AED row on a Kuwait search is a foreign
          listing even though the badge rule only tags mapped markets). */
       data-offer-currency={offer.currency}
     >
+      <span className="rc-offer-rank" aria-hidden="true">
+        {offerIndex}
+      </span>
       <div className="rc-offer-line line-a">
         <span className="rc-retailer-name">
           <bdi className="logo lat">{offer.merchant}</bdi>
         </span>
         {cross && market ? (
-          // REEA-1161 — the market qualifier is the trust signal for a
-          // non-KWD row, so it carries its full text: `rc-market-badge` opts
-          // it out of the 375 single-line ellipsis rule (globals.css) and the
-          // title is a fallback for any environment that still truncates.
           <span
-            className="label-token rc-market-badge rounded-none px-2 py-0.5"
+            className="label-token rc-market-badge"
             title={marketPriceLabel(market, locale)}
-            style={{ background: "var(--rc-canvas)", color: "var(--rc-body-text)", border: "1px solid var(--rc-line)" }}
           >
             <bdi>{marketPriceLabel(market, locale)}</bdi>
           </span>
@@ -523,37 +537,22 @@ function ShelfOfferRow({
         {offer.label ? (
           <span
             dir="auto"
-            className="label-token inline-flex min-w-0 max-w-[36ch] shrink-0 items-center overflow-hidden text-ellipsis whitespace-nowrap rounded-none px-2 py-0.5"
+            className="label-token rc-offer-qualifier inline-flex min-w-0 max-w-[36ch] shrink-0 items-center overflow-hidden text-ellipsis whitespace-nowrap"
             title={offer.label}
-            style={{ background: "var(--rc-canvas)", color: "var(--rc-body-text)", border: "1px solid var(--rc-line)" }}
           >
             {offer.label}
           </span>
         ) : null}
         {offer.grade && gradeBadgeLabel(offer.grade) ? (
-          <span
-            className="label-token shrink-0 whitespace-nowrap rounded-none px-2 py-0.5"
-            style={{ background: "var(--rc-canvas)", color: "var(--rc-body-text)", border: "1px solid var(--rc-line)" }}
-          >
+          <span className="label-token rc-offer-qualifier">
             {gradeBadgeLabel(offer.grade)}
           </span>
         ) : null}
         {possibleMismatch ? (
-          // REEA-1178 AC3 — the marker the ticket asks for: a distinct chip on
-          // the row itself (not only the tooltip) so a shopper scanning prices
-          // sees that this figure may be a different product. Same quiet chip
-          // styling as the label tokens; the reason sentence rides the native
-          // title attribute.
-          // REEA-1356 — the ≤640 single-line label rule squeezed this chip to a
-          // 16–47px ellipsis sliver on result cards. `has-mismatch` on the row
-          // plus `rc-mismatch-badge` (globals.css) keeps the full label on the
-          // offer row at 375; no `whitespace-nowrap` here so a long AR label can
-          // wrap inside the chip instead of clipping.
           <span
-            className="label-token rc-mismatch-badge shrink-0 rounded-none px-2 py-0.5"
+            className="label-token rc-mismatch-badge"
             role="note"
             title={verifyTitleFor(offer.sanity?.reason, t)}
-            style={{ background: "var(--rc-canvas)", color: "var(--rc-body-text)", border: "1px dashed var(--rc-line)" }}
           >
             {t.mismatchBadge}
           </span>
@@ -563,35 +562,19 @@ function ShelfOfferRow({
           {offer.inStock ? t.inStock : t.outOfStock}
         </span>
         {cross && market ? (
-          // REEA-1142 — never "Verified" for Kuwait on a foreign listing: the
-          // badge names the market the stock actually belongs to ("KSA stock").
-          // REEA-1161 — full text at 375 (rc-market-badge) + title fallback.
-          <span
-            className="label-token rc-market-badge rounded-none px-2 py-0.5"
-            title={marketStockLabel(market, locale)}
-            style={{ background: "var(--rc-canvas)", color: "var(--rc-body-text)", border: "1px solid var(--rc-line)" }}
-          >
+          <span className="label-token rc-market-badge" title={marketStockLabel(market, locale)}>
             <bdi>{marketStockLabel(market, locale)}</bdi>
           </span>
         ) : null}
-        {/* REEA-963 keeps ONE verification surface: a flagged cross-market row
-            still carries its warning token; only the unqualified "Verified"
-            is replaced by the market badge above. */}
-        {!cross || status !== "verified" ? (
-          <OfferStatusToken
-            status={status}
-            locale={locale}
-            title={rowReason && !rowUnavailable ? verifyTitleFor(rowReason, t) : undefined}
-          />
-        ) : null}
+      </div>
+      <div
+        className="rc-status rc-offer-status"
+        title={rowReason && !rowUnavailable ? verifyTitleFor(rowReason, t) : undefined}
+      >
+        <span className="rc-offer-status-dot" aria-hidden="true" />
+        <span className="rc-offer-status-text">{statusLabel}</span>
       </div>
       <div className="rc-offer-line line-b">
-        {/* REEA-1094 — line B keeps the price as the largest figure and the
-            action in the inline-end slot; the conversion stamp and the
-            collection stamp share ONE meta sub-line under the price at 375,
-            so a foreign-currency row never has to widen past the card. The
-            wrappers are display:contents above 641px (globals.css), so the
-            desktop line/table geometry is unchanged. */}
         <span className="rc-price-block">
           {rowWas && rowWasLabel && (
             <span className="rc-row-was tabular">
@@ -627,23 +610,25 @@ function ShelfOfferRow({
             <span className="rc-checked">{checked}</span>
           </span>
         </span>
-        {!offer.inStock || !href ? (
-          <button type="button" className="btn-secondary rc-offer-cta" disabled>
-            {t.offerGo}
-          </button>
-        ) : (
-          <TrackedOutboundLink
-            href={href}
-            query={query}
-            rank={rank}
-            itemId={product.productId}
-            queryId={queryId}
-            retailer={offer.merchant}
-            className="btn-primary focusable min-h-9 shrink-0 px-3 rc-offer-cta"
-          >
-            {t.offerGo}
-          </TrackedOutboundLink>
-        )}
+        <div className="rc-offer-action">
+          {!offer.inStock || !href ? (
+            <button type="button" className="btn-secondary rc-offer-cta" disabled>
+              {t.offerGo}
+            </button>
+          ) : (
+            <TrackedOutboundLink
+              href={href}
+              query={query}
+              rank={rank}
+              itemId={product.productId}
+              queryId={queryId}
+              retailer={offer.merchant}
+              className="btn-primary focusable min-h-9 shrink-0 px-3 rc-offer-cta"
+            >
+              {t.offerGo}
+            </TrackedOutboundLink>
+          )}
+        </div>
       </div>
     </li>
   );
@@ -1129,8 +1114,7 @@ export default function ProductResultCard({
         </span>
       ) : null}
 
-      {ledger ? null : (
-        <CardMedia
+      <CardMedia
           product={product}
           locale={locale}
           query={query}
@@ -1138,12 +1122,11 @@ export default function ProductResultCard({
           shareOrigin={shareOrigin}
           shareLoading={shareLoading}
         />
-      )}
 
       {ledger ? (
-        // REEA-1361 / Mizan §3.10 — the ledger entry has no media frame
-        // (`.rc-ledger .rc-card-media` is hidden), so the 40x40 share control
-        // sits inline-end of the product title instead of the media corner.
+        // REEA-1361 / Mizan §3.10 — the 40x40 share control sits inline-end
+        // of the product title; the media frame's own corner share is hidden
+        // in the ledger so there is exactly one share affordance.
         <div className="rc-card-title-row">
           <h2 className="rc-card-title" title={titleChanged ? product.title : undefined}>
             <LocaleLink href={buildProductHref(product.productId, query, viewCountry, clickSeed)} className="hover:underline">
@@ -1362,6 +1345,7 @@ export default function ProductResultCard({
                 queryId={queryId}
                 showSaving={best != null && o !== best}
                 lead={i === 0}
+                offerIndex={i + 1}
               />
             ))}
           </ol>

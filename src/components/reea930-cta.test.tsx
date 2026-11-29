@@ -283,7 +283,7 @@ describe("REEA-930 AC6 — Arabic locale", () => {
     const cta = container.querySelector(".cta-lead");
     expect(cta?.textContent).toContain("أفضل سعر فعلي");
     expect(cta?.textContent).toContain("←");
-    expect(cta?.textContent).toContain("99.000 د.ك");
+    expect(cta?.textContent).toContain("د.ك 99.000");
     expect(cta?.textContent).toContain("تم التحقق");
     // REEA-1100 — the CTA age is the localizedAgePair ladder now: a 12s
     // stamp reads "الآن", never the old compact "قبل 12ث" and never "12s ago".

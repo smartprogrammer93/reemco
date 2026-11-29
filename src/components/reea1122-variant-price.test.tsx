@@ -132,8 +132,8 @@ describe("REEA-1122 — product-hero variant chips", () => {
   it("keeps the same absolute labels in Arabic/RTL", async () => {
     const section = await heroVariantSection("ar", product(), 319.9);
     const chips = chipTexts(section);
-    expect(chips[0]).toContain("319.900 د.ك");
-    expect(chips[1]).toContain("329.900 د.ك");
+    expect(chips[0]).toContain("د.ك 319.900");
+    expect(chips[1]).toContain("د.ك 329.900");
     expect(chips.join(" ")).not.toMatch(/\bKD 0\b/);
   });
 

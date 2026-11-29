@@ -109,24 +109,28 @@ export default function FilterBar({
                 ? `${aria}, ${fill(t.chipHiddenAria, { n: countryHidden })}`
                 : aria
             }
-            className="rc-chip"
+            className="rc-chip-target"
             onClick={() => {
               rememberCountry(code);
               onSelectCountry(code);
             }}
           >
-            {selected ? (
-              <svg className="check" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2.4} strokeLinecap="round" strokeLinejoin="round" aria-hidden>
-                <path d="m4 12.5 5 5L20 6.5" />
-              </svg>
-            ) : null}
-            {label}
-            {total != null ? (
-              <span className="rc-chip-total" data-chip-count="true">
-                {total}
-              </span>
-            ) : null}
-            {countryHidden > 0 ? <ChipHiddenCount count={countryHidden} locale={locale} /> : null}
+            {/* REEA-1359 rework — the button is the 44px hit target; the
+                visible chip keeps its 30px height. */}
+            <span className="rc-chip">
+              {selected ? (
+                <svg className="check" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2.4} strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+                  <path d="m4 12.5 5 5L20 6.5" />
+                </svg>
+              ) : null}
+              {label}
+              {total != null ? (
+                <span className="rc-chip-total" data-chip-count="true">
+                  {total}
+                </span>
+              ) : null}
+              {countryHidden > 0 ? <ChipHiddenCount count={countryHidden} locale={locale} /> : null}
+            </span>
           </button>
         );
       })}
@@ -138,7 +142,7 @@ export default function FilterBar({
             ? `${t.inStock}, ${fill(t.chipHiddenAria, { n: stockHidden })}`
             : undefined
         }
-        className="rc-chip"
+        className="rc-chip-target"
         onClick={() => {
           // Pressed means "show in-stock only" (hide out-of-stock). Toggling
           // the filter OFF reveals out-of-stock listings: the control is a
@@ -148,21 +152,23 @@ export default function FilterBar({
           onToggleStock(nextShowOutOfStock);
         }}
       >
-        {inStockPressed ? (
-          <svg className="check" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2.4} strokeLinecap="round" strokeLinejoin="round" aria-hidden>
-            <path d="m4 12.5 5 5L20 6.5" />
-          </svg>
-        ) : null}
-        {t.inStock}
-        {counts ? (
-          <span className="rc-chip-total" data-chip-count="true">
-            {counts.inStock}
-          </span>
-        ) : null}
-        {stockHidden > 0 ? <ChipHiddenCount count={stockHidden} locale={locale} /> : null}
+        <span className="rc-chip">
+          {inStockPressed ? (
+            <svg className="check" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2.4} strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+              <path d="m4 12.5 5 5L20 6.5" />
+            </svg>
+          ) : null}
+          {t.inStock}
+          {counts ? (
+            <span className="rc-chip-total" data-chip-count="true">
+              {counts.inStock}
+            </span>
+          ) : null}
+          {stockHidden > 0 ? <ChipHiddenCount count={stockHidden} locale={locale} /> : null}
+        </span>
       </button>
-      <button type="button" className="rc-chip is-action" onClick={onRefresh}>
-        {t.refresh}
+      <button type="button" className="rc-chip-target" onClick={onRefresh}>
+        <span className="rc-chip is-action">{t.refresh}</span>
       </button>
     </div>
   );

@@ -27,7 +27,7 @@ describe("REEA-1198 — cross-market headline parts", () => {
   it("splits the AR sentence so the price token is the last, isolated figure", () => {
     const parts = crossMarketHeadlineParts([SAR_OFFER], "KW", "ar");
     expect(parts).not.toBeNull();
-    expect(parts?.price).toBe("0.473 د.ك");
+    expect(parts?.price).toBe("د.ك 0.473");
     expect(parts?.prefix).toBe("لا يوجد عرض في الكويت · سعر السعودية من ");
     expect(parts?.suffix).toBe("");
     expect(join(parts as CrossMarketHeadlineParts)).toBe(

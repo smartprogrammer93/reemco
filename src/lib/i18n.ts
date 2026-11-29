@@ -487,6 +487,9 @@ const en = {
   statusLegendAria: "Status legend",
   offerStatusAria: "Verification status",
   statusVerified: "Verified",
+  // REEA-1359 (Mizan Warm §3.4) — the offer-row status cell: green dot + 12px
+  // "Live hh:mm", sentence case, never a filled lime chip.
+  statusLive: "Live",
   statusUnverified: "Needs verification",
   statusStale: "Stale",
   statusVerifiedTip: "Cross-checked against the retailer’s live page during this collection run.",
@@ -496,7 +499,7 @@ const en = {
   bestEffectiveLabel: "best effective price",
   /* REEA-1359 / Mizan §3.3 item 4 — the ledger entry's best-price block label
      is 8px mono and explicitly names the effective figure. */
-  bestEffectivePriceLabel: "BEST EFFECTIVE PRICE",
+  bestEffectivePriceLabel: "Best effective price",
   /* REEA-1359 / Mizan §3.3 item 4 — the delta between this entry's best
      effective price and its next-cheapest offer, 9px mono. */
   priceDeltaBelowNext: "↓ {x} below next best",
@@ -1000,6 +1003,7 @@ const ar: typeof en = {
   statusLegendAria: "دليل حالات التحقق",
   offerStatusAria: "حالة التحقق",
   statusVerified: "موثّق",
+  statusLive: "مباشر",
   statusUnverified: "بحاجة للتحقق",
   statusStale: "قديم",
   statusVerifiedTip: "تم التحقق منه مقابل صفحة المتجر المباشرة أثناء هذا الجمع.",

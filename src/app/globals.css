@@ -6152,3 +6152,535 @@ input[type="search"] {
   flex:0 0 auto;
   max-inline-size:100%;
   }
+
+/* ==========================================================================
+   REEA-1359 — MIZAN WARM v1 RESULTS REWORK (theme-revision §3 row + PM
+   ruling REEA-1382). Additive on the shipped structure: ol/li semantics,
+   rank-01-only fill, rel=sponsored, 30px chips, 64px strip, 375 sticky
+   search + Filters(n) sheet and the 240px rail all stand. This layer
+   replaces the entry anatomy only.
+   ========================================================================== */
+
+/* §6 — surface: warm card, radius 12, elev-1 + hairline, paper page; the
+   2px ink rules are retired. */
+.rc-ledger .rc-card {
+  border: 1px solid var(--rc-line);
+  border-block-start: 1px solid var(--rc-line);
+  border-radius: var(--rc-radius-card);
+  background: var(--rc-surface);
+  box-shadow: var(--rc-elev-1);
+  padding: 16px;
+  padding-inline-start: 16px;
+  gap: 12px;
+}
+.rc-ledger > li + li {
+  margin-block-start: 16px;
+}
+.rc-results-head {
+  border-block-end: 1px solid var(--rc-line);
+}
+.rc-results-rail {
+  border-block-start: 1px solid var(--rc-line);
+}
+.rc-filter-sheet {
+  border-block-start: 1px solid var(--rc-line);
+}
+
+/* §1 — card-head product frame: 160px ≥641 / 120px at 375, radius 10,
+   object-fit contain, geometry reserved (the frame is a fixed box even when
+   the retailer image is missing, so the glyph fallback never reflows). */
+.rc-ledger .rc-card-media {
+  display: block;
+  inline-size: var(--rc-image-card);
+  block-size: var(--rc-image-card);
+  min-inline-size: var(--rc-image-card);
+  min-block-size: var(--rc-image-card);
+  border: 1px solid var(--rc-line);
+  border-radius: var(--rc-radius-image);
+  background: #FFFFFF;
+  padding: 8px;
+  box-shadow: none;
+}
+@media (max-width: 640px) {
+  .rc-ledger .rc-card-media {
+    inline-size: var(--rc-image-card-mobile);
+    block-size: var(--rc-image-card-mobile);
+    min-inline-size: var(--rc-image-card-mobile);
+    min-block-size: var(--rc-image-card-mobile);
+  }
+}
+.rc-ledger .rc-card-media img,
+.rc-ledger .rc-card-media .rc-media-glyph {
+  object-fit: contain;
+}
+/* one share affordance only: the title-row ShareMenu (REEA-1361). */
+.rc-ledger .rc-card-share {
+  display: none;
+}
+
+/* §2 — offer rows: fixed five-track grid at ≥641. */
+.rc-ledger .rc-offer-list {
+  border-block-start: 1px solid var(--rc-line);
+}
+.rc-ledger .rc-offer-row {
+  display: grid;
+  grid-template-columns: 28px minmax(0, 1fr) 140px 118px 92px;
+  grid-template-rows: 64px;
+  align-items: center;
+  block-size: 64px;
+  min-block-size: 64px;
+  max-block-size: 64px;
+  padding-block: 0;
+  padding-inline: 0;
+  column-gap: 8px;
+  row-gap: 0;
+  overflow: hidden;
+  border-block-start: 0;
+  border-block-end: 1px solid var(--rc-line);
+  border-radius: 0;
+  background: transparent;
+}
+.rc-ledger .rc-offer-row:first-child {
+  border-block-start: 1px solid var(--rc-line);
+}
+.rc-ledger .rc-offer-row::before {
+  content: none;
+}
+.rc-ledger .rc-offer-rank {
+  grid-column: 1;
+  font: 600 12px/1.4 var(--rc-font-body);
+  font-variant-numeric: tabular-nums;
+  color: var(--rc-muted);
+  letter-spacing: 0;
+}
+.rc-ledger .rc-offer-row .rc-offer-line.line-a {
+  grid-column: 2;
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: 6px;
+  min-inline-size: 0;
+  overflow: hidden;
+}
+.rc-ledger .rc-offer-row .rc-offer-line.line-a .rc-retailer-name {
+  min-inline-size: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.rc-ledger .rc-offer-row .rc-offer-line.line-a .label-token,
+.rc-ledger .rc-offer-row .rc-offer-line.line-a .rc-stock {
+  min-inline-size: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  flex: 0 1 auto;
+}
+.rc-ledger .rc-offer-status {
+  grid-column: 3;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  inline-size: 140px;
+  max-inline-size: 140px;
+  white-space: nowrap;
+  overflow: hidden;
+  font: 400 12px/1.4 var(--rc-font-body);
+  color: var(--rc-body-text);
+  letter-spacing: 0;
+}
+.rc-ledger .rc-offer-status-dot {
+  inline-size: 8px;
+  block-size: 8px;
+  border-radius: 50%;
+  flex: none;
+  background: var(--rc-muted);
+}
+.rc-ledger .rc-offer-row[data-offer-status="verified"] .rc-offer-status-dot {
+  background: var(--rc-savings);
+}
+.rc-ledger .rc-offer-row[data-offer-status="unverified"] .rc-offer-status-dot {
+  background: var(--rc-warn);
+}
+.rc-ledger .rc-offer-status-text {
+  min-inline-size: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.rc-ledger .rc-offer-row .rc-offer-line.line-b {
+  grid-column: 4 / span 2;
+  display: grid;
+  grid-template-columns: 118px 92px;
+  align-items: center;
+  column-gap: 0;
+  min-inline-size: 0;
+  overflow: hidden;
+}
+.rc-ledger .rc-offer-row .rc-price-block {
+  grid-column: 1;
+  display: block;
+  min-inline-size: 0;
+  overflow: hidden;
+  white-space: nowrap;
+}
+.rc-ledger .rc-offer-row .rc-price-block .price-cur {
+  font: 700 18px/1.2 var(--rc-font-display);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.01em;
+  color: var(--rc-ink);
+  white-space: nowrap;
+  display: block;
+  overflow: hidden;
+}
+.rc-ledger .rc-offer-row .rc-price-meta {
+  display: block;
+  font: 400 12px/1.4 var(--rc-font-body);
+  color: var(--rc-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.rc-ledger .rc-offer-row .rc-checked {
+  font: 400 12px/1.4 var(--rc-font-body);
+  color: var(--rc-muted);
+  white-space: nowrap;
+}
+.rc-ledger .rc-offer-row .rc-row-was {
+  display: block;
+  font: 400 12px/1.3 var(--rc-font-body);
+  color: var(--rc-muted);
+  text-decoration: line-through;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.rc-ledger .rc-offer-row .rc-row-savings {
+  display: none;
+}
+.rc-ledger .rc-offer-action {
+  grid-column: 2;
+  display: flex;
+  justify-content: flex-end;
+  align-items: center;
+}
+.rc-ledger .rc-offer-row .rc-offer-cta,
+.rc-ledger .rc-offer-row .rc-offer-cta.btn-primary,
+.rc-ledger .rc-offer-row .rc-offer-cta.btn-secondary {
+  inline-size: 92px;
+  block-size: 44px;
+  min-block-size: 44px;
+  min-inline-size: 92px;
+  max-inline-size: 92px;
+  padding-inline: 0;
+  justify-content: center;
+  align-items: center;
+  display: inline-flex;
+  font: 600 12px/1 var(--rc-font-body);
+}
+.rc-ledger .rc-offer-row[data-offer-lead="false"] .rc-offer-cta {
+  background: transparent;
+  color: var(--rc-ink);
+  border: 1px solid var(--rc-line-strong);
+}
+.rc-ledger .rc-offer-row[data-offer-lead="false"] .rc-offer-cta:hover {
+  background: var(--rc-primary-tint);
+  border-color: var(--rc-primary);
+  color: var(--rc-primary-deep);
+}
+.rc-ledger .rc-offer-row[data-offer-lead="true"] .rc-offer-cta {
+  background: var(--rc-primary);
+  color: var(--rc-on-primary);
+  border: 1px solid var(--rc-primary);
+}
+
+/* §2 — 375: stacked two-line block, 44px action in its own row, 0 overlap. */
+@media (max-width: 640px) {
+  .rc-ledger .rc-offer-row {
+    grid-template-columns: minmax(0, 1fr) 140px;
+    grid-template-rows: auto auto 44px;
+    row-gap: 6px;
+    block-size: auto;
+    min-block-size: 0;
+    max-block-size: none;
+    padding-block: 10px;
+    overflow: visible;
+  }
+  .rc-ledger .rc-offer-rank {
+    display: none;
+  }
+  .rc-ledger .rc-offer-row .rc-offer-line.line-a {
+    grid-column: 1;
+    grid-row: 1;
+  }
+  .rc-ledger .rc-offer-row .rc-offer-status {
+    grid-column: 2;
+    grid-row: 1;
+  }
+  .rc-ledger .rc-offer-row .rc-offer-line.line-b {
+    grid-column: 1 / span 2;
+    grid-row: 2 / span 2;
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto 44px;
+    row-gap: 6px;
+  }
+  .rc-ledger .rc-offer-row .rc-price-block {
+    grid-column: 1;
+    grid-row: 1;
+  }
+  .rc-ledger .rc-offer-row .rc-offer-action {
+    grid-column: 1;
+    grid-row: 2;
+  }
+  .rc-ledger .rc-offer-row .rc-offer-cta,
+  .rc-ledger .rc-offer-row .rc-offer-cta.btn-primary,
+  .rc-ledger .rc-offer-row .rc-offer-cta.btn-secondary {
+    justify-self: end;
+  }
+  /* the variant/grade qualifier chips are not in the 375 row anatomy; market
+     and mismatch chips stay (honesty). */
+  .rc-ledger .rc-offer-row .label-token.rc-offer-qualifier {
+    display: none;
+  }
+}
+
+/* §4 — type floor: no shopper string under 12px on the results surface. */
+.rc-results-layout :is(
+  .label-token,
+  .meta-stamp,
+  .fresh-chip,
+  .rc-status,
+  .rc-card-cat,
+  .rc-card-basis,
+  .rc-price-label,
+  .rc-price-delta,
+  .rc-card-more-summary,
+  .rc-card-title-disclosure summary,
+  .rc-view-all,
+  .rc-results-sort,
+  .rc-chip,
+  .rc-chip-count,
+  .collection-strip-count,
+  .collection-strip-note,
+  .collection-strip-stamp,
+  .rc-coverage-top,
+  .coverage-line,
+  .rc-results-meta,
+  .rc-rail-heading,
+  .rc-rail-filter-count,
+  .rc-rail-count,
+  .rc-rail-stamp,
+  .rc-rail-note,
+  .rc-rail-disclosure summary,
+  .rc-offer-rank,
+  .rc-offer-status,
+  .rc-offer-status-text,
+  .rc-price-meta,
+  .rc-checked,
+  .rc-row-was,
+  .rc-sticky-search-filters,
+  .rc-filter-sheet-title
+) {
+  font-size: 12px;
+  letter-spacing: 0;
+}
+.rc-price-label {
+  font: 600 12px/1.4 var(--rc-font-body);
+  text-transform: none;
+}
+.rc-price-delta {
+  font: 600 12px/1.4 var(--rc-font-body);
+}
+.rc-ledger .cta-lead-main > span:first-child {
+  font: 600 12px/1.4 var(--rc-font-body);
+  letter-spacing: 0;
+  text-transform: none;
+}
+.rc-results-layout .rc-card-cat,
+.rc-results-layout .rc-card-basis,
+.rc-results-layout .rc-card-more-summary,
+.rc-results-layout .rc-card-title-disclosure summary,
+.rc-results-layout .rc-view-all,
+.rc-results-layout .rc-results-sort,
+.rc-results-layout .rc-rail-heading,
+.rc-results-layout .rc-rail-disclosure summary,
+.rc-results-layout .rc-filter-sheet-title {
+  font-family: var(--rc-font-body);
+  font-weight: 600;
+}
+.rc-results-layout .rc-chip,
+.rc-results-layout .rc-chip-count {
+  font-family: var(--rc-font-body);
+  font-weight: 600;
+}
+.rc-results-layout .collection-strip-count,
+.rc-results-layout .collection-strip-note,
+.rc-results-layout .collection-strip-stamp,
+.rc-results-layout .rc-coverage-top,
+.rc-results-layout .coverage-line,
+.rc-results-layout .rc-results-meta,
+.rc-results-layout .rc-rail-filter-count,
+.rc-results-layout .rc-rail-count,
+.rc-results-layout .rc-rail-note {
+  font-family: var(--rc-font-body);
+  font-weight: 400;
+}
+
+/* §5 — AR: full variant labels wrap to two lines (no mid-word ellipsis),
+   letter-spacing 0, 1.7 leading; the currency prefix is in lib/format.ts. */
+[dir="rtl"] .rc-ledger .rc-variants .rc-variant,
+[dir="rtl"] .rc-ledger .rc-card-title,
+[dir="rtl"] .rc-ledger .rc-card-more-body {
+  white-space: normal;
+  overflow-wrap: anywhere;
+  letter-spacing: 0;
+  line-height: 1.7;
+}
+.rc-ledger .rc-variants .rc-variant {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+[dir="rtl"] .rc-ledger .rc-offer-status,
+[dir="rtl"] .rc-ledger .rc-offer-status-text,
+[dir="rtl"] .rc-ledger .rc-offer-row .rc-price-meta,
+[dir="rtl"] .rc-ledger .rc-offer-row .rc-checked,
+[dir="rtl"] .rc-ledger .rc-offer-row .rc-retailer-name {
+  letter-spacing: 0;
+  line-height: 1.7;
+}
+
+/* REEA-1359 — the status cell keeps the legacy `.rc-status` hook for the
+   one-verification-surface pin but renders as dot + text, never a fill chip. */
+.rc-ledger .rc-offer-status.rc-status {
+  background: transparent;
+  border: 0;
+  padding: 0;
+  min-block-size: 0;
+  border-radius: 0;
+  font: 400 12px/1.4 var(--rc-font-body);
+  color: var(--rc-body-text);
+  letter-spacing: 0;
+  white-space: nowrap;
+  overflow: hidden;
+}
+
+/* REEA-1359 rework — the earlier 64px-row layer pinned line-a to 20px and
+   line-b to 40px with overflow:hidden; in the new stacked/track grid those
+   fixed boxes clipped the price block into the status and action cells
+   (48 measured intersections at 375). Let the lines size to their content. */
+.rc-ledger .rc-offer-row .rc-offer-line.line-a,
+.rc-ledger .rc-offer-row .rc-offer-line.line-b {
+  block-size: auto;
+  min-block-size: 0;
+  max-block-size: none;
+}
+.rc-ledger .rc-offer-row .rc-offer-line.line-a {
+  overflow: hidden;
+}
+.rc-ledger .rc-offer-row .rc-offer-line.line-b {
+  overflow: visible;
+}
+
+/* REEA-1359 rework §2/§4 — the 30px filter chip keeps its 30px VISUAL height
+   (retained criterion) while the interactive target is 44x44 (rework
+   acceptance): the button is the 44px hit area, the chip is the inner visual
+   box. Same for the 40px share trigger, which the 44px floor supersedes. */
+.rc-filter-bar .rc-chip-target {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-block-size: 44px;
+  min-inline-size: 44px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+}
+.rc-filter-bar .rc-chip-target .rc-chip {
+  pointer-events: none;
+}
+.rc-results-layout .rc-share-trigger,
+.rc-ledger .rc-share-trigger {
+  inline-size: 44px;
+  block-size: 44px;
+  min-inline-size: 44px;
+  min-block-size: 44px;
+}
+
+/* REEA-1359 rework — 44px targets on the results surface (acceptance item:
+   0 targets <44x44). The title link and the 1280 rail filter rows are the
+   remaining interactive boxes under the floor. */
+.rc-ledger .rc-card-title a {
+  min-block-size: 44px;
+  display: inline-flex;
+  align-items: center;
+}
+.rc-results-rail .rc-rail-filter-row {
+  block-size: 44px;
+  min-block-size: 44px;
+}
+.rc-results-rail .rc-rail-disclosure summary {
+  min-block-size: 44px;
+}
+.rc-share-row-action {
+  min-block-size: 44px;
+}
+
+/* REEA-1359 rework — the alternatives/pairs links inside a results card are
+   interactive targets too; give them the 44px floor (the ≤640 rule already
+   covered them, 1280 did not). */
+.rc-ledger .rc-card li > a {
+  min-block-size: 44px;
+  display: inline-flex;
+  align-items: center;
+}
+
+/* REEA-1359 rework — at 1280 the entry's price block is a fixed 300px end
+   column. The 1364 layer's `margin-inline-start:auto` made the price line a
+   fit-content flex item; with a wrapping price token that collapsed to one
+   character wide (vertical "KD 257.900" in the live pass). Give the column a
+   real width and keep the figure unbroken. */
+@media (min-width: 1280px) {
+  .rc-results-main .rc-card .rc-price-line {
+    inline-size: 300px;
+    min-inline-size: 300px;
+    max-inline-size: 300px;
+    white-space: normal;
+  }
+  .rc-results-main .rc-card .rc-price-line .price-cur,
+  .rc-results-main .rc-card .rc-price-line .price-cur bdi,
+  .rc-results-main .rc-card .rc-price-line .rc-price-token {
+    white-space: nowrap;
+  }
+}
+
+/* REEA-1359 rework §4 — sentence case, no letter-spacing on the results meta
+   labels (the old mono-caps texture was the cold read). */
+.rc-results-layout .rc-card-cat,
+.rc-results-layout .rc-card-basis,
+.rc-results-layout .fresh-chip,
+.rc-results-layout .label-token,
+.rc-results-layout .meta-stamp,
+.rc-results-layout .rc-status,
+.rc-results-layout .rc-card-more-summary,
+.rc-results-layout .rc-card-title-disclosure summary,
+.rc-results-layout .rc-view-all,
+.rc-results-layout .rc-results-sort,
+.rc-results-layout .rc-chip,
+.rc-results-layout .rc-chip-count,
+.rc-results-layout .rc-rail-heading,
+.rc-results-layout .rc-rail-disclosure summary,
+.rc-results-layout .rc-filter-sheet-title,
+.rc-results-layout .collection-strip-count,
+.rc-results-layout .collection-strip-note,
+.rc-results-layout .collection-strip-stamp,
+.rc-results-layout .rc-coverage-top,
+.rc-results-layout .coverage-line,
+.rc-results-layout .rc-results-meta,
+.rc-results-layout .rc-rail-filter-count,
+.rc-results-layout .rc-rail-count,
+.rc-results-layout .rc-rail-note,
+.rc-results-layout .rc-rail-stamp {
+  text-transform: none;
+  letter-spacing: 0;
+}

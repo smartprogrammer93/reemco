@@ -31,12 +31,13 @@ export function formatKWD(value: number): string {
   }
 }
 
-/** REEA-1328 — the KWD token in the page locale. Mizan §2.2: AR renders the
- *  amount first and `د.ك` after it in RTL reading order; EN keeps the shipped
- *  `KD <amount>` prefix. Both forms stay one string so a caller can wrap the
- *  whole label in its `bdi dir=ltr` isolate. */
+/** REEA-1328 / REEA-1359 (Mizan Warm §5) — the KWD token in the page
+ *  locale. AR now renders the `د.ك` PREFIX consistently (hero, offer rows,
+ *  chips, savings) instead of flipping amount-first/suffix; EN keeps the
+ *  shipped `KD <amount>` prefix. Both forms stay one string so a caller can
+ *  wrap the whole label in its `bdi dir=ltr` isolate. */
 export function formatKwdLabel(value: number, locale: Locale = "en"): string {
-  return locale === "ar" ? `${formatKWD(value)} د.ك` : `KD ${formatKWD(value)}`;
+  return locale === "ar" ? `د.ك ${formatKWD(value)}` : `KD ${formatKWD(value)}`;
 }
 
 /** Format a price with its currency. KWD renders in the Kuwaiti convention —

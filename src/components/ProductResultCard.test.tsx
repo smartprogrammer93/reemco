@@ -360,7 +360,7 @@ describe("REEA-540 Bet A — seen-recently confidence line", () => {
     );
     expect(container.textContent).toContain("شوهد مؤخرًا:");
     // Figures keep the formatter's lead — only the chrome translates.
-    expect(container.textContent).toContain("4,099.000 د.ك\u20134,350.000 د.ك");
+    expect(container.textContent).toContain("د.ك 4,099.000\u2013د.ك 4,350.000");
     expect(container.textContent).toContain("آخر 14 يومًا");
   });
 
@@ -410,7 +410,7 @@ describe("REEA-540 Bet A — seen-recently confidence line", () => {
       <ProductResultCard product={firstSeen} query="سماعات" rank={0} locale="ar" />,
     );
     expect(container.textContent).toContain("شوهد لأول مرة:");
-    expect(container.textContent).toContain("94.950 د.ك");
+    expect(container.textContent).toContain("د.ك 94.950");
     expect(container.textContent).not.toContain("آخر 14 يومًا");
     expect(container.textContent).not.toContain("Seen recently");
   });
@@ -542,7 +542,7 @@ describe("REEA-721 — heading `from` figure: matching offers only, KD-space, <=
         locale="ar"
       />,
     );
-    expect(ar.container.textContent ?? "").toContain("0.816 د.ك");
+    expect(ar.container.textContent ?? "").toContain("د.ك 0.816");
   });
 });
 
@@ -691,11 +691,13 @@ describe("REEA-848 — offer-row layout contract (chip/stock gap, CTA containmen
     // Direction A offer row: exactly two explicit lines (line A retailer +
     // stock + one status token; line B price + checked + action). No shared
     // grid tracks, so nothing can collide or ellipsize at 375.
-    const [left, right] = Array.from(row.children) as HTMLElement[];
-    expect(left.className).toContain("rc-offer-line");
-    expect(left.className).toContain("line-a");
-    expect(right.className).toContain("rc-offer-line");
-    expect(right.className).toContain("line-b");
+    // REEA-1359 (Mizan Warm §8) — the row is now a five-track grid with a
+    // rank cell and a status cell; line A (retailer) and line B (price +
+    // action) remain the two explicit lines the containment contract pins.
+    const left = row.querySelector(".rc-offer-line.line-a") as HTMLElement;
+    const right = row.querySelector(".rc-offer-line.line-b") as HTMLElement;
+    expect(left).toBeTruthy();
+    expect(right).toBeTruthy();
     // The listing qualifier stays visible and unshrinkable, bidi-isolated.
     const chip = (Array.from(row.getElementsByTagName("span")).find(
       (el) => el.getAttribute("dir") === "auto",

@@ -92,14 +92,15 @@ describe("REEA-1359 — ledger entry anatomy", () => {
         renderStartMs={RENDER_MS}
       />,
     );
-    // No 112px product image in the entry anatomy.
-    expect(container.querySelector(".rc-card-media")).toBeNull();
+    // REEA-1359 (Mizan Warm §1) — the 160/120px card-head frame is restored
+    // (the pre-revision "no image" rule is explicitly reversed).
+    expect(container.querySelector(".rc-card-media")).toBeTruthy();
     // Rank rail is real text but aria-hidden (the <ol> carries rank).
     const rank = container.querySelector(".rc-rank");
     expect(rank?.getAttribute("aria-hidden")).toBe("true");
     expect(rank?.textContent?.trim()).toBe("1");
     // Best-price label, 8px mono.
-    expect(container.querySelector(".rc-price-label")?.textContent).toContain("BEST EFFECTIVE PRICE");
+    expect(container.querySelector(".rc-price-label")?.textContent).toContain("Best effective price");
     // Offers are an ORDERED list, labelled per entry.
     const offers = container.querySelector("ol.rc-offer-list");
     expect(offers).toBeTruthy();
