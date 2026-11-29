@@ -1131,11 +1131,33 @@ export default function ProductResultCard({
         />
       )}
 
-      <h2 className="rc-card-title" title={titleChanged ? product.title : undefined}>
-        <LocaleLink href={buildProductHref(product.productId, query, viewCountry, clickSeed)} className="hover:underline">
-          <bdi>{displayTitle}</bdi>
-        </LocaleLink>
-      </h2>
+      {ledger ? (
+        // REEA-1361 / Mizan §3.10 — the ledger entry has no media frame
+        // (`.rc-ledger .rc-card-media` is hidden), so the 40x40 share control
+        // sits inline-end of the product title instead of the media corner.
+        <div className="rc-card-title-row">
+          <h2 className="rc-card-title" title={titleChanged ? product.title : undefined}>
+            <LocaleLink href={buildProductHref(product.productId, query, viewCountry, clickSeed)} className="hover:underline">
+              <bdi>{displayTitle}</bdi>
+            </LocaleLink>
+          </h2>
+          <ShareMenu
+            product={product}
+            query={query}
+            country={viewCountry}
+            locale={locale}
+            origin={shareOrigin}
+            variant="pdp"
+            loading={shareLoading}
+          />
+        </div>
+      ) : (
+        <h2 className="rc-card-title" title={titleChanged ? product.title : undefined}>
+          <LocaleLink href={buildProductHref(product.productId, query, viewCountry, clickSeed)} className="hover:underline">
+            <bdi>{displayTitle}</bdi>
+          </LocaleLink>
+        </h2>
+      )}
 
       {titleChanged && (
         <details className="rc-card-title-disclosure">

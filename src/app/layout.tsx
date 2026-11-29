@@ -130,6 +130,12 @@ export default async function RootLayout({ children }: LayoutProps<"/">) {
             chunk, kept in the build graph by src/app/not-found.tsx. Rendered
             CSS is unchanged. */}
         <style dangerouslySetInnerHTML={{ __html: servedStylesheetCss() }} />
+        {/* REEA-1361 — one no-JS rule for the whole document: with scripting
+            off the share trigger (which needs JS to open its dialog) is hidden
+            and the plain WhatsApp/X anchor list in each ShareMenu's
+            <noscript> is shown. Kept here, once, so the page-weight gate does
+            not see the same inline sheet repeated per card. */}
+        <noscript dangerouslySetInnerHTML={{ __html: "<style>.rc-share-trigger{display:none}</style>" }} />
         {/* REEA-42 interim F2 control for the STATIC-EXPORT host only (Surge):
             Surge cannot emit response headers, so the header CSP from
             src/proxy.ts never runs there. This <meta http-equiv> policy is the

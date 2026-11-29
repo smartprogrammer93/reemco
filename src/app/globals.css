@@ -2209,6 +2209,24 @@ html[lang="ar"] .rc-share-row-live {
   min-inline-size: 0;
   overflow-wrap: anywhere;
 }
+/* REEA-1361 / Mizan §3.10 — the ledger entry has no media frame, so the share
+   control rides inline-end of the product title. The title keeps its own
+   wrapping; the control never shrinks. */
+.rc-card-title-row {
+
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+}
+.rc-card-title-row > .rc-card-title {
+
+  flex: 1 1 auto;
+  min-inline-size: 0;
+}
+.rc-card-title-row > .rc-share-trigger {
+
+  flex: none;
+}
 .rc-price-line {
 
   display: flex;

@@ -328,10 +328,10 @@ export default function ShareMenu({
   };
 
   // No-JS plain anchor list. Built as raw HTML because React renders
-  // `<noscript>` as text content; the inline style hides the inert trigger
-  // only when scripting is off.
+  // `<noscript>` as text content. The rule that hides the inert trigger lives
+  // ONCE in the root layout's <noscript> (a per-card <style> here would make
+  // the page-weight gate see the same inline sheet many times).
   const noJsHtml = [
-    "<style>.rc-share-trigger{display:none}</style>",
     '<div class="rc-share-nojs">',
     `<a href="${escapeAttr(share.href)}" target="_blank" rel="noopener noreferrer">${escapeHtml(t.shareRowWhatsApp)}</a>`,
     `<a href="${escapeAttr(xHref)}" target="_blank" rel="noopener noreferrer">${escapeHtml(t.shareRowX)}</a>`,
