@@ -312,7 +312,7 @@ describe("REEA-1035 stored schema + route byte-shape", () => {
       { kv, now: WEEK_MS },
     );
     const keyRe =
-      /^metrics:weekly:v2:\d{4}-W\d{2}:(searches|zero_offer_searches|cold_serves_full|cold_serves_pending|comparison_cards_total|comparison_cards_multi_retailer|comparison_cards_cross_market|latency_band_(lt_1s|1_3s|3_10s|gt_10s)|latency_warm_band_(lt_1s|1_3s|3_10s|gt_10s)|ls_(runs|checked|dead|ok|challenge)|(offer|att|fail|lsbr_checked|lsbr_dead|lsbr_challenge):[^:]+)$/;
+      /^metrics:weekly:v2:\d{4}-W\d{2}:(searches|zero_offer_searches|zero_exact_match_searches|recovery_shelf_searches|cold_serves_full|cold_serves_pending|comparison_cards_total|comparison_cards_multi_retailer|comparison_cards_cross_market|latency_band_(lt_1s|1_3s|3_10s|gt_10s)|latency_warm_band_(lt_1s|1_3s|3_10s|gt_10s)|ls_(runs|checked|dead|ok|challenge)|(offer|att|fail|lsbr_checked|lsbr_dead|lsbr_challenge):[^:]+)$/;
     for (const [key, value] of kv.entries) {
       expect(key).toMatch(keyRe);
       expect(value).toMatch(/^\d+$/);
@@ -322,6 +322,15 @@ describe("REEA-1035 stored schema + route byte-shape", () => {
     expect(counter(kv, v2(`${WEEK}:ls_checked`))).toBe(7);
     expect(counter(kv, v2(`${WEEK}:lsbr_checked:Xcite`))).toBe(7);
     expect(counter(kv, v2(`${WEEK}:lsbr_dead:Xcite`))).toBe(1);
+    // REEA-1334 — the zero-exact-match split rides the same atomic layout;
+    // a field present on the week record but absent from WEEKLY_SCALAR_FIELDS
+    // would never reach the store (the REEA-1261 class).
+    await recordSearchOutcome(
+      { ...outcome(), zeroExactMatch: true, recoveryShelf: true },
+      { kv, now: WEEK_MS },
+    );
+    expect(counter(kv, v2(`${WEEK}:zero_exact_match_searches`))).toBe(1);
+    expect(counter(kv, v2(`${WEEK}:recovery_shelf_searches`))).toBe(1);
   });
 
   it("weekly route payload shape from the v2 layout: REEA-1148 renamed outcome split, derived p90, methodology", async () => {

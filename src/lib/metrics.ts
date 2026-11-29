@@ -1254,6 +1254,12 @@ const WEEKLY_SCALAR_FIELDS = [
   "duplicate_cards",
   // REEA-1142 — cross-market offer aggregate (one integer per week).
   "cross_market_offers",
+  // REEA-1334 — zero-exact-match serves and the recovery-shelf subset. They
+  // ride the same per-field atomic layout; without this list entry the week
+  // record and the route payload would carry the fields but the KV writer
+  // would never persist them (the REEA-1261 cross_market_cards class).
+  "zero_exact_match_searches",
+  "recovery_shelf_searches",
   // REEA-1200 — bot/health-check serve aggregate (one integer per week).
   "bot_serves",
   // REEA-1307 — first-card flush bands (one integer per band per week). They
