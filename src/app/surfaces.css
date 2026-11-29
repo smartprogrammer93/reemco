@@ -1851,10 +1851,12 @@ a.rc-live-note {
    ===================================================================== */
 
 /* ---- H-02 — dateline strip -----------------------------------------
-   10px mono, 16px inline padding, 24px block. At 1280 the header already
-   carries the dateline (spec §3.2), so the strip is the 375 provenance
-   line and is hidden once that header line exists — one provenance line,
-   never the duplicated copy the reject measured. */
+   10px mono, 16px inline padding, 24px block, visible at 375 and 1280 as
+   the sign-off acceptance requires. At 1280 the header's own centred
+   dateline (spec §3.2) stays in the header chrome, so the page would show
+   the same provenance twice: the strip is the page line and the header
+   copy yields to it (visibility, not display, so the accepted header
+   geometry does not shift). */
 .rc-dateline-strip {
   display: flex;
   align-items: center;
@@ -1873,10 +1875,10 @@ a.rc-live-note {
   letter-spacing: 0;
   text-transform: none;
 }
-@media (min-width: 1024px) {
-  .rc-dateline-strip {
-    display: none;
-  }
+/* Home is the only surface that renders the strip; hide the header's
+   duplicate dateline there while keeping its box (header layout intact). */
+body:has(.rc-dateline-strip) .site-header .rc-dateline {
+  visibility: hidden;
 }
 
 /* ---- H-04 — hero search card: label 10px mono + 6px gap ------------
