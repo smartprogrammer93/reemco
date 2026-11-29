@@ -487,12 +487,18 @@ async function fileBreach(b, ctx) {
     method: "PATCH",
     body: JSON.stringify({ parentId: PARENT_ISSUE_ID, blockedByIssueIds: [MONITOR_ISSUE_ID] }),
   });
-  const blockedBy = Array.isArray(patched?.blockedByIssueIds) ? patched.blockedByIssueIds : [];
-  const parentOk = patched?.parentId === PARENT_ISSUE_ID;
-  if (!parentOk || !blockedBy.includes(MONITOR_ISSUE_ID)) {
-    console.warn(`WARN ${issue.identifier}: parent/blocker PATCH did not read back as requested`);
+  // The blocker edge is serialized as `blockedBy` (identifier/id rows), not as
+  // the write-only `blockedByIssueIds` field. The parentId PATCH is refused on
+  // this project's routine-lineage issues, so the owning bet is named in the
+  // ticket body instead of being silently claimed as parent.
+  const blockedBy = Array.isArray(patched?.blockedBy)
+    ? patched.blockedBy.map((b) => String(b.identifier || b.id || b))
+    : [];
+  const blockedByMonitor = blockedBy.includes("REEA-1329") || blockedBy.includes(MONITOR_ISSUE_ID);
+  if (!blockedByMonitor) {
+    console.warn(`WARN ${issue.identifier}: blocker edge to REEA-1329 did not read back`);
   }
-  return { deduped: false, identifier: issue.identifier, id: issue.id, title, parentOk, blockedByMonitor: blockedBy.includes(MONITOR_ISSUE_ID) };
+  return { deduped: false, identifier: issue.identifier, id: issue.id, title, parentOk: patched?.parentId === PARENT_ISSUE_ID, blockedByMonitor };
 }
 
 async function postRunRecord(line) {
