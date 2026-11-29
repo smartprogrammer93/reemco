@@ -6906,3 +6906,33 @@ input[type="search"] {
   color:var(--rc-ink);
   border-color:var(--rc-line-strong);
 }
+
+/* REEA-1363 — the REEA-1359 375 ledger status column is 140px; at the
+   187.5px reflow width it must narrow so the row cannot overflow by 3px. */
+.rc-ledger{
+  container-type:inline-size;
+}
+@container (max-width:240px){
+  .rc-ledger .rc-offer-row{
+    grid-template-columns:minmax(0,1fr) 110px;
+  }
+  .rc-ledger .rc-offer-status{
+    max-inline-size:100%;
+  }
+}
+
+/* REEA-1363 — at 375 the ledger status column is 110px (the 1280 rail
+   keeps 140px); this is the reflow width too, so 200% zoom cannot add the
+   3px overflow the 140px column produced. */
+@media (max-width:640px){
+  .rc-ledger .rc-offer-row{
+    grid-template-columns:minmax(0,1fr) 110px;
+  }
+}
+
+@media (max-width:640px){
+  .rc-ledger .rc-offer-status{
+    inline-size:100%;
+    max-inline-size:100%;
+  }
+}
