@@ -40,7 +40,7 @@
  */
 import { spawn } from "node:child_process";
 import { createHash } from "node:crypto";
-import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -50,6 +50,8 @@ const HERE = path.dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT = path.resolve(HERE, "..");
 const FIXTURE = path.join(HERE, "page-weight-fixture.cjs");
 const RESULTS_PATH = "/results?q=iphone+17+pro";
+/** REEA-1392 — machine-readable gate result for the deploy failure ledger. */
+const RESULT_FILE = process.env.PAGE_WEIGHT_RESULT_FILE ?? path.join(REPO_ROOT, "page-weight-result.json");
 
 /** Published ceiling. Keep in sync with README > Deploy gate — page-weight budget. */
 export const BUDGET_BYTES = Number(process.env.PAGE_WEIGHT_BUDGET_BYTES ?? 700_000);
@@ -276,6 +278,31 @@ function record(result, problems, source) {
       `source=${source} status=${problems.length === 0 ? "PASS" : "FAIL"}`,
   );
   for (const p of problems) fail(p);
+  // REEA-1392 — a machine-readable result beside the human line, so the deploy
+  // workflow's failure path can record the gate + measured-vs-budget numbers in
+  // the ledger (`deploy-ledger.sh record-attempt`) instead of leaving the
+  // reason in CI logs only.
+  try {
+    writeFileSync(
+      RESULT_FILE,
+      JSON.stringify(
+        {
+          gate: "Page-weight budget gate (REEA-1303)",
+          status: problems.length === 0 ? "PASS" : "FAIL",
+          bytes: result.bytes,
+          budget: BUDGET_BYTES,
+          problems,
+          source,
+          recorded_at: new Date().toISOString(),
+        },
+        null,
+        2,
+      ) + "\n",
+      "utf8",
+    );
+  } catch {
+    /* a result file must never turn a green gate red */
+  }
   return problems.length === 0 ? 0 : 1;
 }
 

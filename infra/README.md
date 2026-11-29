@@ -142,13 +142,30 @@ The rule, enforced in code rather than by memory:
 deploy ledger, written host-side only; the app mounts the volume read-only):
 
 ```sh
-sudo /opt/reemco/scripts/qa-window.sh open --ticket REEA-1300 --stamp <served sha>
-sudo /opt/reemco/scripts/qa-window.sh status      # {"state":"open","current":{...}}
+sudo /opt/reemco/scripts/qa-window.sh open --ticket REEA-1300 --stamp <served sha> --ttl-minutes 60
+sudo /opt/reemco/scripts/qa-window.sh status      # {"state":"open","orphaned":false,...}
+sudo /opt/reemco/scripts/qa-window.sh state --ticket REEA-1300 --state done   # closes its window
 sudo /opt/reemco/scripts/qa-window.sh close
 sudo /opt/reemco/scripts/qa-window.sh check --from <pass start> --to <pass end>
 ```
 
-`deploy.sh` calls `qa-window.sh is-open` **before any mutation**: an open window
+**REEA-1392 — a window is a lease, never a forever-freeze.** The 2026-11-29
+incident: a window opened on REEA-1376 at 12:15Z, REEA-1376 went `done` at 14:23Z,
+and nothing validated the window against ticket state, so it deferred every deploy
+for 3.5 hours. `open` now records the ticket state and an `expires_at` lease
+(default 60 min); only `todo`/`in_progress` may open; `state` records a ticket
+going terminal and closes its window; `is-open`/`sweep` treat a terminal or
+expired window as STALE, log `qa_window STALE (ticket=<id> terminal|expired)`,
+close it, and let the deploy proceed. `/api/deploys` publishes
+`qa_window.orphaned`/`orphaned_reason` and `deploy_gate.action`
+(`deploy`/`defer`/`fail`), so the CI job never has to infer staleness.
+
+`qa-window.sh batch --tickets REEA-1358,REEA-1360 --state in_progress` records
+the announced batch; `/api/deploys.batch_incomplete` + `deploy_gate.action=fail`
+make the deploy workflow REFUSE a half-batch (loud, not a silent defer). Closing
+the last batch ticket (`state --state done`) arms the deploy.
+
+`deploy.sh` calls `qa-window.sh status` **before any mutation**: a LIVE window
 makes a switch exit **3** with nothing touched (the CI job reports the deploy as
 deferred and green, not failed). Two deliberate exceptions, both logged:
 
@@ -277,16 +294,20 @@ would need a widened build context to mean anything. The manual on-box build
 fallback therefore bypasses CI — treat it as emergency-only and run the gate
 commands by hand first.
 
-10. Deploy cadence (REEA-1336) — the `cadence` job in
-   `.github/workflows/deploy-selfhosted.yml` reads the QA pass window from
-   `GET /api/deploys` and holds a push for up to `CADENCE_WAIT_MINUTES` (repo
-   variable, default 12) while a window is open; after the deadline the deploy
-   job is **skipped green** (deferred, not failed) and the head stays put. On the
-   box, `deploy.sh` independently refuses the switch (exit 3) while
-   `qa-window.sh is-open` succeeds. Bypasses: `rollback_sha` runs (and
-   `--mode rollback`) always deploy, and `--force-cadence "<reason>"` is the
-   explicit mid-pass override. See *Deploy cadence* above; rollback of this gate
-   is described there too.
+10. Deploy cadence (REEA-1336 / REEA-1392) — the `cadence` job in
+   `.github/workflows/deploy-selfhosted.yml` reads `GET /api/deploys` and holds a
+   push for up to `CADENCE_WAIT_MINUTES` (repo variable, default 12) only while a
+   **LIVE** window is open; an orphaned window (`qa_window.orphaned`, ticket
+   terminal or lease expired) is ignored and the deploy proceeds. An incomplete
+   announced batch (`batch_incomplete`) **fails** the run loudly, never defers.
+   After the deadline a live-window hold skips the deploy job green and the head
+   stays put. On the box, `deploy.sh` independently refuses the switch (exit 3)
+   only while the window is live, and closes a stale window before deploying.
+   Bypasses: `rollback_sha` runs (and `--mode rollback`) always deploy, and
+   `--force-cadence "<reason>"` is the explicit mid-pass override. A failed
+   deploy attempt is recorded to the ledger and surfaced as
+   `last_attempt`/`deploy_blocked_reason`. See *Deploy cadence* above; rollback of
+   this gate is described there too.
 
 **Advisory — runs and alerts, but does not fail the deploy:**
 

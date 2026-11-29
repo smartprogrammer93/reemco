@@ -63,3 +63,6 @@ reea1051-adapter-probe.json
 
 # REEA-1069 local verification probes (scratch, not shipped)
 /probe*.tmp.mjs
+
+# REEA-1392 deploy failure ledger input (written by scripts/page-weight-gate.mjs)
+/page-weight-result.json

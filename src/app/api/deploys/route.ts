@@ -47,6 +47,16 @@
  * `previous_stamp` (the outgoing side). A QA reader can therefore quote the
  * one stamp a verdict describes, prove no deploy landed inside the pass, and
  * scope an unavoidable mid-pass deploy by both stamps. Still a pure read.
+ *
+ * REEA-1392 — two sibling defects are now loud instead of inferred:
+ *   - `qa_window.orphaned: true` (plus `orphaned_reason`) when an open window's
+ *     ticket is `done`/`cancelled` or its lease expired. `deploy_gate` carries
+ *     the machine-readable decision (`deploy`/`defer`/`fail`), so a stale
+ *     window can never silently defer and a half-batch fails loudly.
+ *   - `last_attempt` is the recorded last deploy attempt (run id, head, outcome,
+ *     failed step, gate, measured-vs-budget); when it failed, `deploy_blocked`
+ *     and `deploy_blocked_reason` say why the head did not move. This is the
+ *     record that used to exist only in GitHub Actions logs.
  */
 import { buildDeployProvenance } from "@/lib/deploy-ledger";
 import { readLatencyTripwire } from "@/lib/latency-tripwire";

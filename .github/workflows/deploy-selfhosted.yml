@@ -102,33 +102,62 @@ jobs:
             # A ledger read that fails (app down, edge interstitial) must not
             # wedge deploys: fail open with a warning, because availability is
             # uptime.yml's lane and a frozen deploy queue is its own outage.
-            STATE=$(curl -fsS -m 20 -H 'accept: application/json' "$BASE/api/deploys" 2>/dev/null \
-              | jq -r '.qa_window.state // "closed"' 2>/dev/null || echo "unknown")
-            case "$STATE" in
-              open)
-                WINDOW=$(curl -fsS -m 20 -H 'accept: application/json' "$BASE/api/deploys" 2>/dev/null \
-                  | jq -r '.qa_window.current | "ticket=\(.ticket // "unknown") started_at=\(.started_at // "unknown") stamp=\((.stamp // "unrecorded")[0:12])"' 2>/dev/null || echo "unknown")
-                if [ "$(date -u +%s)" -ge "$deadline" ]; then
-                  {
-                    echo "### Deploy deferred (REEA-1336 deploy cadence)"
-                    echo "A QA pass window is still open after ${WAIT_MIN}m: $WINDOW"
-                    echo "The served head did not move. The next push, or a manual"
-                    echo "'Deploy self-hosted' run after the pass closes, lands this commit."
-                  } >> "$GITHUB_STEP_SUMMARY"
-                  echo "::notice::deploy DEFERRED — QA pass window still open ($WINDOW); served head untouched. Re-run this workflow after the pass ends."
-                  echo "deploy=false" >> "$GITHUB_OUTPUT"
-                  exit 0
-                fi
-                echo "QA pass window open ($WINDOW) — holding the deploy, re-checking in 30s (deadline ${WAIT_MIN}m)"
-                sleep 30
-                ;;
-              *)
-                [ "$STATE" = "unknown" ] && echo "::warning::could not read $BASE/api/deploys (qa_window.state unknown) — proceeding with the deploy"
-                echo "no QA pass window open (state=$STATE) — deploying"
-                echo "deploy=true" >> "$GITHUB_OUTPUT"
+            DATA=$(curl -fsS -m 20 -H 'accept: application/json' "$BASE/api/deploys" 2>/dev/null || true)
+            if [ -z "$DATA" ] || ! printf '%s' "$DATA" | jq -e . >/dev/null 2>&1; then
+              echo "::warning::could not read $BASE/api/deploys — proceeding with the deploy (availability is uptime.yml's lane)"
+              echo "deploy=true" >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
+            # REEA-1392 — the app publishes the decision. A half-batch is a
+            # loud FAILURE, never a silent defer: the announced batch was not
+            # finished, so shipping it would invalidate the verdicts that follow.
+            ACTION=$(printf '%s' "$DATA" | jq -r '.deploy_gate.action // "deploy"')
+            if [ "$ACTION" = "fail" ]; then
+              REASON=$(printf '%s' "$DATA" | jq -r '.deploy_gate.reason // "batch incomplete"')
+              {
+                echo "### Deploy REFUSED — batch incomplete (REEA-1392)"
+                echo "$REASON"
+                echo "The announced batch is not terminal; closing the last batch ticket arms the deploy."
+              } >> "$GITHUB_STEP_SUMMARY"
+              echo "::error::deploy REFUSED — $REASON"
+              exit 1
+            fi
+            STATE=$(printf '%s' "$DATA" | jq -r '.qa_window.state // "closed"')
+            ORPHANED=$(printf '%s' "$DATA" | jq -r '.qa_window.orphaned // false')
+            ORPHAN_REASON=$(printf '%s' "$DATA" | jq -r '.qa_window.orphaned_reason // empty')
+            TICKET=$(printf '%s' "$DATA" | jq -r '.qa_window.current.ticket // "unknown"')
+            if [ "$STATE" = "open" ] && [ "$ORPHANED" = "true" ]; then
+              # REEA-1392 AC-1: a stale window must NEVER defer. Log it loudly
+              # and deploy; deploy.sh closes the stale window on the host.
+              echo "::warning::qa_window STALE (ticket=$TICKET $ORPHAN_REASON) — window ignored, deploy proceeds"
+              {
+                echo "### qa_window STALE — deploying (REEA-1392)"
+                echo "The open window names ticket $TICKET, which is $ORPHAN_REASON."
+                echo "An orphaned window must not freeze the head; deploy.sh closes it on this run."
+              } >> "$GITHUB_STEP_SUMMARY"
+              echo "deploy=true" >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
+            if [ "$STATE" = "open" ]; then
+              WINDOW=$(printf '%s' "$DATA" | jq -r '.qa_window.current | "ticket=\(.ticket // "unknown") started_at=\(.started_at // "unknown") lease_until=\(.expires_at // "unknown") stamp=\((.stamp // "unrecorded")[0:12])"')
+              if [ "$(date -u +%s)" -ge "$deadline" ]; then
+                {
+                  echo "### Deploy deferred (REEA-1336 deploy cadence)"
+                  echo "A LIVE QA pass window is still open after ${WAIT_MIN}m: $WINDOW"
+                  echo "The served head did not move. The next push, or a manual"
+                  echo "'Deploy self-hosted' run after the pass closes, lands this commit."
+                } >> "$GITHUB_STEP_SUMMARY"
+                echo "::notice::deploy DEFERRED — LIVE QA pass window still open ($WINDOW); served head untouched. Re-run this workflow after the pass ends."
+                echo "deploy=false" >> "$GITHUB_OUTPUT"
                 exit 0
-                ;;
-            esac
+              fi
+              echo "QA pass window open ($WINDOW) — holding the deploy, re-checking in 30s (deadline ${WAIT_MIN}m)"
+              sleep 30
+            else
+              echo "no QA pass window open (state=$STATE) — deploying"
+              echo "deploy=true" >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
           done
 
   deploy:
@@ -142,6 +171,36 @@ jobs:
           ref: ${{ inputs.rollback_sha || github.sha }}
           fetch-depth: 0
 
+      # REEA-1392 AC-5 — the gate must know what it is shipping. The announced
+      # batch list lives in the ledger (qa-window.sh batch); if any announced
+      # ticket is still non-terminal the deploy FAILS loudly here, before any
+      # SSH or host build. A silent proceed would ship a half-batch and let
+      # verifiers measure code that is still in flight.
+      - name: Batch completeness gate (REEA-1392)
+        id: batchgate
+        if: inputs.rollback_sha == ''
+        env:
+          BASE: ${{ env.SITE_ADDRESS }}
+        run: |
+          set -uo pipefail
+          DATA=$(curl -fsS -m 20 -H 'accept: application/json' "$BASE/api/deploys" 2>/dev/null || true)
+          if [ -z "$DATA" ] || ! printf '%s' "$DATA" | jq -e . >/dev/null 2>&1; then
+            echo "::warning::could not read $BASE/api/deploys — batch gate skipped (availability is uptime.yml's lane)"
+            exit 0
+          fi
+          if [ "$(printf '%s' "$DATA" | jq -r '.batch_incomplete // false')" = "true" ]; then
+            REASON=$(printf '%s' "$DATA" | jq -r '.deploy_gate.reason // "batch incomplete"')
+            OPEN=$(printf '%s' "$DATA" | jq -r '(.deploy_gate.open_batch_tickets // []) | join(", ")')
+            {
+              echo "### Deploy REFUSED — batch incomplete (REEA-1392)"
+              echo "$REASON"
+              echo "Open batch tickets: $OPEN"
+            } >> "$GITHUB_STEP_SUMMARY"
+            echo "::error::batch incomplete — $REASON"
+            exit 1
+          fi
+          echo "batch complete (or none announced) — deploy may proceed"
+
       # REEA-1060 — production dependency audit gate. The committed lockfile is
       # what the box builds from, so a high/critical production advisory must
       # fail the deploy BEFORE the host builds anything. `npm audit` reads
@@ -150,6 +209,7 @@ jobs:
       # an explicit rollback, which deliberately redeploys a previously verified
       # commit and must not be blocked by an advisory published since.
       - name: Production dependency audit gate (0 high/critical)
+        id: audit
         if: github.event_name == 'push' || inputs.rollback_sha == ''
         run: |
           set -euo pipefail
@@ -184,6 +244,7 @@ jobs:
         run: npm ci
 
       - name: Build gate — lint + full test suite (blocking)
+        id: buildgate
         if: github.event_name == 'push' || inputs.rollback_sha == ''
         run: |
           set -euo pipefail
@@ -213,6 +274,7 @@ jobs:
       # was already verified, and an emergency rollback must not be blocked by
       # a gate that is red on main.
       - name: Page-weight budget gate (REEA-1303)
+        id: pageweight
         if: github.event_name == 'push' || inputs.rollback_sha == ''
         timeout-minutes: 20
         run: |
@@ -306,6 +368,7 @@ jobs:
       # surface, not loopback. Same checks as the retired Vercel pipeline
       # (stamp, four security headers, health) plus the funnel smoke suite.
       - name: Verify public surface (stamp + headers)
+        id: verify
         run: |
           set -euo pipefail
           BASE="$SITE_ADDRESS"
@@ -470,3 +533,58 @@ jobs:
           else
             gh issue create --title "DEPLOY ALERT: self-hosted deploy failed" --label deploy-alert --body "$BODY"
           fi
+
+      # REEA-1392 AC-2 — a failed deploy attempt writes its record into the
+      # ledger AT THE POINT OF FAILURE, so `/api/deploys.last_attempt` answers
+      # "why did the last deploy not land?" without reading CI logs. The sibling
+      # defect (2026-11-29) was two page-weight failures that were invisible from
+      # the ledger and cost five hours.
+      #
+      # `job.status` at this point is the job outcome; the failed step is derived
+      # from the step outcomes. `continue-on-error` keeps a ledger-write problem
+      # from changing the deploy outcome. The script is shipped here as well as
+      # in "Sync infra to host", so an early failure (before that sync) is still
+      # recorded.
+      - name: Record deploy attempt in ledger (REEA-1392)
+        if: always()
+        continue-on-error: true
+        env:
+          JOB_OUTCOME: ${{ job.status }}
+          FAILED_STEP: ${{ steps.audit.outcome == 'failure' && 'Production dependency audit gate' || steps.buildgate.outcome == 'failure' && 'Build gate (lint + tests)' || steps.pageweight.outcome == 'failure' && 'Page-weight budget gate (REEA-1303)' || steps.batchgate.outcome == 'failure' && 'Batch completeness gate' || steps.verify.outcome == 'failure' && 'Verify public surface' || steps.smoke.outcome == 'failure' && 'Funnel smoke check' || steps.memory.outcome == 'failure' && 'Memory headroom gate' || steps.deploy.outcome == 'failure' && 'Deploy pinned tag' || 'unknown' }}
+          HEAD_SHA: ${{ steps.tag.outputs.sha || github.sha }}
+        run: |
+          set -uo pipefail
+          TARGET="${{ secrets.DEPLOY_USER || 'deploy' }}@${{ secrets.DEPLOY_HOST }}"
+          # SSH may not have been prepared yet if an early gate failed.
+          mkdir -p ~/.ssh && chmod 700 ~/.ssh
+          [ -s ~/.ssh/id_ed25519 ] || { printf '%s\n' "${{ secrets.DEPLOY_SSH_KEY }}" > ~/.ssh/id_ed25519; chmod 600 ~/.ssh/id_ed25519; }
+          [ -s ~/.ssh/known_hosts ] || { printf '%s\n' "${{ secrets.DEPLOY_KNOWN_HOSTS }}" > ~/.ssh/known_hosts; chmod 644 ~/.ssh/known_hosts; }
+          SSH="ssh -o BatchMode=yes -o ConnectTimeout=15 -o StrictHostKeyChecking=yes -i ~/.ssh/id_ed25519"
+          SCP="scp -o BatchMode=yes -o ConnectTimeout=15 -o StrictHostKeyChecking=yes -i ~/.ssh/id_ed25519"
+          # Ship the writer even if the earlier "Sync infra to host" never ran.
+          $SCP infra/scripts/deploy-ledger.sh "$TARGET:/tmp/deploy-ledger-reea1392.sh" || true
+          $SSH "$TARGET" 'sudo install -m 0755 /tmp/deploy-ledger-reea1392.sh /opt/reemco/scripts/deploy-ledger.sh' || true
+
+          OUTCOME="failed"
+          case "$JOB_OUTCOME" in
+            success) OUTCOME="success" ;;
+            cancelled) OUTCOME="cancelled" ;;
+          esac
+          GATE="$FAILED_STEP"
+          MEASURED=""
+          BUDGET=""
+          DETAIL=""
+          if [ -f page-weight-result.json ]; then
+            MEASURED=$(jq -r '.bytes // empty' page-weight-result.json 2>/dev/null || true)
+            BUDGET=$(jq -r '.budget // empty' page-weight-result.json 2>/dev/null || true)
+            DETAIL=$(jq -r '(.problems // []) | join("; ")' page-weight-result.json 2>/dev/null || true)
+            [ -n "$MEASURED" ] && GATE="Page-weight budget gate (REEA-1303)"
+          fi
+          ARGS="--run-id ${{ github.run_id }} --head-sha $(printf '%q' "$HEAD_SHA") --outcome $(printf '%q' "$OUTCOME")"
+          ARGS="$ARGS --failed-step $(printf '%q' "$FAILED_STEP") --gate $(printf '%q' "$GATE")"
+          [ -n "$MEASURED" ] && ARGS="$ARGS --measured $MEASURED"
+          [ -n "$BUDGET" ] && ARGS="$ARGS --budget $BUDGET"
+          [ -n "$DETAIL" ] && ARGS="$ARGS --detail $(printf '%q' "$DETAIL")"
+          $SSH "$TARGET" "sudo /opt/reemco/scripts/deploy-ledger.sh record-attempt $ARGS" \
+            || echo "::warning::could not record the deploy attempt in the ledger (deploy outcome unchanged)"
+          echo "recorded attempt: outcome=$OUTCOME failed_step=$FAILED_STEP gate=$GATE measured=${MEASURED:-n/a} budget=${BUDGET:-n/a}"

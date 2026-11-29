@@ -106,13 +106,20 @@ record_served() {
   fi
 }
 
-# REEA-1336 — cadence_guard <outgoing tag> <incoming tag>
+# REEA-1336 / REEA-1392 — cadence_guard <outgoing tag> <incoming tag>
 #
 # Exit 3 (a distinct code the workflow reports as "deferred", not "failed")
-# when a QA pass window is open and neither exception applies. The check runs
-# BEFORE any mutation, so a blocked deploy leaves the served head untouched.
+# when a LIVE QA pass window is open and neither exception applies. The check
+# runs BEFORE any mutation, so a blocked deploy leaves the served head untouched.
+#
+# REEA-1392 — a window whose owning ticket is `done`/`cancelled`, or whose lease
+# has expired, is STALE, not live. It must not defer anything: the guard logs
+# `qa_window STALE (ticket=<id> terminal|expired)`, closes it on the host, and
+# proceeds. This is the structural fix for the 2026-11-29 freeze, where a window
+# on REEA-1376 outlived the ticket by 80 minutes and deferred every deploy for
+# 3.5 hours.
 cadence_guard() {
-  local outgoing="$1" incoming="$2" window status
+  local outgoing="$1" incoming="$2" window state orphaned reason ticket status
   [ -x "$QA_WINDOW" ] || { log "cadence: $QA_WINDOW missing — guard skipped (pre-REEA-1336 sync)"; return 0; }
 
   if [ "$MODE" = "rollback" ]; then
@@ -120,10 +127,25 @@ cadence_guard() {
     return 0
   fi
 
-  "$QA_WINDOW" is-open >/dev/null 2>&1 || { log "cadence: no QA pass window open — deploying ${outgoing:-none} -> $incoming"; return 0; }
-
   window=$("$QA_WINDOW" status 2>/dev/null || true)
-  status=$(printf '%s' "$window" | jq -r '(.current.ticket // "unknown") + " open since " + (.current.started_at // "unknown") + " (served " + ((.current.stamp // "unrecorded")[0:12]) + ")"' 2>/dev/null || echo "unknown")
+  state=$(printf '%s' "$window" | jq -r '.state // "closed"' 2>/dev/null || echo "closed")
+  orphaned=$(printf '%s' "$window" | jq -r '.orphaned // false' 2>/dev/null || echo "false")
+  reason=$(printf '%s' "$window" | jq -r '.orphaned_reason // empty' 2>/dev/null || true)
+  ticket=$(printf '%s' "$window" | jq -r '.current.ticket // "unknown"' 2>/dev/null || echo "unknown")
+
+  if [ "$state" != "open" ]; then
+    log "cadence: no QA pass window open — deploying ${outgoing:-none} -> $incoming"
+    return 0
+  fi
+
+  # REEA-1392 AC-1: a stale window is closed and the deploy proceeds.
+  if [ "$orphaned" = "true" ]; then
+    log "cadence: qa_window STALE (ticket=$ticket $reason) — closing the stale window; deploying ${outgoing:-none} -> $incoming"
+    "$QA_WINDOW" sweep >>"$LOG" 2>&1 || log "warning: qa-window.sh sweep failed — window will be swept on the next deploy"
+    return 0
+  fi
+
+  status=$(printf '%s' "$window" | jq -r '(.current.ticket // "unknown") + " open since " + (.current.started_at // "unknown") + " (served " + ((.current.stamp // "unrecorded")[0:12]) + ", lease until " + (.current.expires_at // "unknown") + ")"' 2>/dev/null || echo "unknown")
 
   if [ -n "$FORCE_CADENCE" ]; then
     log "cadence: OVERRIDE — QA pass window $status; deploying ${outgoing:-none} -> $incoming anyway: $FORCE_CADENCE"

@@ -37,6 +37,11 @@ function writeQaWindow(dir: string, doc: unknown): string {
   writeFileSync(path, typeof doc === "string" ? doc : JSON.stringify(doc), "utf8");
   return path;
 }
+function writeAttempt(dir: string, doc: unknown): string {
+  const path = join(dir, "last-attempt.json");
+  writeFileSync(path, typeof doc === "string" ? doc : JSON.stringify(doc), "utf8");
+  return path;
+}
 function entry(stamp: string, served_at: string, extra: Record<string, unknown> = {}) {
   return { stamp, served_at, slot: "app", mode: "deploy", event: "served", run_id: "123", ...extra };
 }
@@ -235,7 +240,16 @@ describe("REEA-1291 GET /api/deploys", () => {
     // exists — "closed" is the honest default, never an omitted field.
     expect(body.qa_window.state).toBe("closed");
     expect(body.qa_window.status).toBe("missing");
-    expect(body.methodology.cadence).toContain("one production deploy per QA pass window");
+    // REEA-1392: the deploy decision and the last attempt are first-class
+    // fields, so a blocked deploy never requires reading CI logs.
+    expect(body.qa_window.orphaned).toBe(false);
+    expect(body.deploy_gate.action).toBe("deploy");
+    expect(body.deploy_gate.deploy).toBe(true);
+    expect(body.deploy_blocked).toBe(false);
+    expect(body).toHaveProperty("last_attempt");
+    expect(Array.isArray(body.batch)).toBe(true);
+    expect(body.batch_incomplete).toBe(false);
+    expect(body.methodology.cadence).toContain("one production deploy per LIVE QA pass window");
     // AC-3: the weekly schema is untouched — this route is the chosen surface.
     expect(body).not.toHaveProperty("weeks");
   });
@@ -321,5 +335,242 @@ describe("REEA-1336 QA pass window + outgoing stamp", () => {
     const corrupt = readQaWindow({ path: writeQaWindow(ledgerDir(), "{not json") });
     expect(corrupt.status).toBe("unreadable");
     expect(corrupt.state).toBe("closed");
+  });
+});
+
+describe("REEA-1392 orphaned QA window + deploy gate", () => {
+  const openWindow = (ticket: string, ticketState: string, expiresAt: string) => ({
+    version: 2,
+    updated_at: "2026-11-29T15:43:00Z",
+    current: {
+      state: "open",
+      ticket,
+      ticket_state: ticketState,
+      stamp: A,
+      owner: "devops",
+      started_at: "2026-11-29T12:15:48Z",
+      expires_at: expiresAt,
+      ttl_minutes: 60,
+      ended_at: null,
+      closed_reason: null,
+      note: "",
+    },
+    windows: [],
+    batch: [],
+  });
+
+  it("AC-1/AC-4 — a window pinned to a done ticket is STALE and the gate deploys", () => {
+    const dir = ledgerDir();
+    const qaPath = writeQaWindow(dir, openWindow("REEA-1376", "done", "2026-11-29T13:15:48Z"));
+    const payload = buildDeployProvenance({
+      path: writeLedger(dir, { version: 1, entries: [entry(A, "2026-11-29T12:10:16Z")] }),
+      qaWindowPath: qaPath,
+      servedStamp: A.slice(0, 12),
+      now: Date.parse("2026-11-29T15:43:00Z"),
+    });
+    // The window file still says "open" — the read must call it orphaned.
+    expect(payload.qa_window.state).toBe("open");
+    expect(payload.qa_window.orphaned).toBe(true);
+    expect(payload.qa_window.orphaned_reason).toBe("ticket_terminal");
+    expect(payload.deploy_gate.action).toBe("deploy");
+    expect(payload.deploy_gate.deploy).toBe(true);
+    expect(payload.deploy_gate.defer).toBe(false);
+    expect(payload.deploy_gate.stale_window).toBe(true);
+    expect(payload.deploy_gate.reason).toContain("STALE");
+  });
+
+  it("a cancelled ticket is terminal too", () => {
+    const dir = ledgerDir();
+    const qaPath = writeQaWindow(dir, openWindow("REEA-1380", "cancelled", "2026-11-29T23:59:59Z"));
+    const payload = buildDeployProvenance({
+      path: writeLedger(dir, { version: 1, entries: [entry(A, "2026-11-29T12:10:16Z")] }),
+      qaWindowPath: qaPath,
+      servedStamp: A.slice(0, 12),
+      now: Date.parse("2026-11-29T15:43:00Z"),
+    });
+    expect(payload.qa_window.orphaned).toBe(true);
+    expect(payload.deploy_gate.deploy).toBe(true);
+  });
+
+  it("an expired lease is STALE even while the ticket is in_progress", () => {
+    const dir = ledgerDir();
+    const qaPath = writeQaWindow(dir, openWindow("REEA-1370", "in_progress", "2026-11-29T13:15:48Z"));
+    const payload = buildDeployProvenance({
+      path: writeLedger(dir, { version: 1, entries: [entry(A, "2026-11-29T12:10:16Z")] }),
+      qaWindowPath: qaPath,
+      servedStamp: A.slice(0, 12),
+      now: Date.parse("2026-11-29T15:43:00Z"),
+    });
+    expect(payload.qa_window.orphaned).toBe(true);
+    expect(payload.qa_window.orphaned_reason).toBe("expired");
+    expect(payload.deploy_gate.deploy).toBe(true);
+  });
+
+  it("a LIVE window still defers — the guard must not become a no-op", () => {
+    const dir = ledgerDir();
+    const qaPath = writeQaWindow(dir, openWindow("REEA-1370", "in_progress", "2026-11-29T16:30:00Z"));
+    const payload = buildDeployProvenance({
+      path: writeLedger(dir, { version: 1, entries: [entry(A, "2026-11-29T12:10:16Z")] }),
+      qaWindowPath: qaPath,
+      servedStamp: A.slice(0, 12),
+      now: Date.parse("2026-11-29T15:43:00Z"),
+    });
+    expect(payload.qa_window.orphaned).toBe(false);
+    expect(payload.deploy_gate.action).toBe("defer");
+    expect(payload.deploy_gate.deploy).toBe(false);
+    expect(payload.deploy_gate.reason).toContain("REEA-1370");
+  });
+});
+
+describe("REEA-1392 last deploy attempt is surfaced, never CI-only", () => {
+  const failedAttempt = {
+    version: 1,
+    last_attempt: {
+      run_id: "46284179592",
+      head_sha: B,
+      outcome: "failed",
+      failed_step: "Page-weight budget gate (REEA-1303)",
+      gate: "Page-weight budget gate (REEA-1303)",
+      measured: 670290,
+      budget: 640000,
+      detail: "served document 670290 B exceeds the 640000 B budget by 30290 B",
+      recorded_at: "2026-11-29T17:08:00Z",
+    },
+  };
+
+  it("AC-2/AC-3 — a synthetic gate failure populates deploy_blocked_reason", () => {
+    const dir = ledgerDir();
+    const payload = buildDeployProvenance({
+      path: writeLedger(dir, { version: 1, entries: [entry(A, "2026-11-29T12:10:16Z")] }),
+      qaWindowPath: writeQaWindow(dir, { version: 2, current: { state: "closed" }, windows: [] }),
+      attemptPath: writeAttempt(dir, failedAttempt),
+      servedStamp: A.slice(0, 12),
+      now: Date.parse("2026-11-29T17:08:00Z"),
+    });
+    expect(payload.last_attempt).toMatchObject({
+      run_id: "46284179592",
+      head_sha: B,
+      outcome: "failed",
+      failed_step: "Page-weight budget gate (REEA-1303)",
+      gate: "Page-weight budget gate (REEA-1303)",
+      measured: 670290,
+      budget: 640000,
+    });
+    expect(payload.deploy_blocked).toBe(true);
+    expect(payload.deploy_blocked_reason).toBeTruthy();
+    expect(payload.deploy_blocked_reason).toContain("Page-weight budget gate");
+    expect(payload.deploy_blocked_reason).toContain("670290");
+    expect(payload.deploy_blocked_reason).toContain("640000");
+    // A blocked last attempt does not itself freeze the next push.
+    expect(payload.deploy_gate.deploy).toBe(true);
+  });
+
+  it("a successful attempt clears deploy_blocked", () => {
+    const dir = ledgerDir();
+    const payload = buildDeployProvenance({
+      path: writeLedger(dir, { version: 1, entries: [entry(A, "2026-11-29T12:10:16Z")] }),
+      qaWindowPath: writeQaWindow(dir, { version: 2, current: { state: "closed" }, windows: [] }),
+      attemptPath: writeAttempt(dir, {
+        version: 1,
+        last_attempt: { ...failedAttempt.last_attempt, outcome: "success", failed_step: null, gate: null },
+      }),
+      servedStamp: A.slice(0, 12),
+      now: Date.parse("2026-11-29T17:08:00Z"),
+    });
+    expect(payload.last_attempt?.outcome).toBe("success");
+    expect(payload.deploy_blocked).toBe(false);
+    expect(payload.deploy_blocked_reason).toBeNull();
+  });
+
+  it("a missing attempt file is a status, not a fake failure", () => {
+    const dir = ledgerDir();
+    const payload = buildDeployProvenance({
+      path: writeLedger(dir, { version: 1, entries: [entry(A, "2026-11-29T12:10:16Z")] }),
+      qaWindowPath: writeQaWindow(dir, { version: 2, current: { state: "closed" }, windows: [] }),
+      attemptPath: join(dir, "last-attempt.json"),
+      servedStamp: A.slice(0, 12),
+      now: Date.parse("2026-11-29T17:08:00Z"),
+    });
+    expect(payload.last_attempt).toBeNull();
+    expect(payload.deploy_blocked).toBe(false);
+  });
+});
+
+describe("REEA-1392 partial batch gate", () => {
+  it("AC-5 — an incomplete announced batch fails loudly with the open tickets", () => {
+    const dir = ledgerDir();
+    const qaPath = writeQaWindow(dir, {
+      version: 2,
+      current: { state: "closed", ticket: "REEA-1376", ticket_state: "in_progress" },
+      windows: [],
+      batch: [
+        { ticket: "REEA-1358", state: "in_progress" },
+        { ticket: "REEA-1360", state: "done" },
+        { ticket: "REEA-1363", state: "todo" },
+      ],
+    });
+    const payload = buildDeployProvenance({
+      path: writeLedger(dir, { version: 1, entries: [entry(A, "2026-11-29T12:10:16Z")] }),
+      qaWindowPath: qaPath,
+      servedStamp: A.slice(0, 12),
+      now: Date.parse("2026-11-29T17:13:24Z"),
+    });
+    expect(payload.batch_incomplete).toBe(true);
+    expect(payload.deploy_gate.action).toBe("fail");
+    expect(payload.deploy_gate.deploy).toBe(false);
+    expect(payload.deploy_gate.open_batch_tickets).toEqual(["REEA-1358", "REEA-1363"]);
+    expect(payload.deploy_gate.reason).toContain("REEA-1358");
+  });
+
+  it("a fully terminal batch arms the deploy", () => {
+    const dir = ledgerDir();
+    const qaPath = writeQaWindow(dir, {
+      version: 2,
+      current: { state: "closed", ticket: "REEA-1376", ticket_state: "done" },
+      windows: [],
+      batch: [
+        { ticket: "REEA-1358", state: "done" },
+        { ticket: "REEA-1360", state: "cancelled" },
+      ],
+    });
+    const payload = buildDeployProvenance({
+      path: writeLedger(dir, { version: 1, entries: [entry(A, "2026-11-29T12:10:16Z")] }),
+      qaWindowPath: qaPath,
+      servedStamp: A.slice(0, 12),
+      now: Date.parse("2026-11-29T17:13:24Z"),
+    });
+    expect(payload.batch_incomplete).toBe(false);
+    expect(payload.deploy_gate.action).toBe("deploy");
+    expect(payload.deploy_gate.deploy).toBe(true);
+  });
+});
+
+describe("REEA-1392 legacy window ceiling", () => {
+  it("a pre-1392 window with no lease expires after the documented ceiling", () => {
+    const dir = ledgerDir();
+    // The exact live shape at 2026-11-29T15:43Z: open, no expires_at, no
+    // ticket_state, started 3.5h earlier — it must not defer forever.
+    const qaPath = writeQaWindow(dir, {
+      version: 1,
+      current: {
+        state: "open",
+        ticket: "REEA-1376",
+        stamp: A,
+        owner: "devops",
+        started_at: "2026-11-29T12:15:48Z",
+        ended_at: null,
+        note: "",
+      },
+      windows: [],
+    });
+    const payload = buildDeployProvenance({
+      path: writeLedger(dir, { version: 1, entries: [entry(A, "2026-11-29T12:10:16Z")] }),
+      qaWindowPath: qaPath,
+      servedStamp: A.slice(0, 12),
+      now: Date.parse("2026-11-29T15:43:00Z"),
+    });
+    expect(payload.qa_window.orphaned).toBe(true);
+    expect(payload.qa_window.orphaned_reason).toBe("expired");
+    expect(payload.deploy_gate.deploy).toBe(true);
   });
 });

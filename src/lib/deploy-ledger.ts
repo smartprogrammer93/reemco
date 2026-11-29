@@ -60,6 +60,21 @@ export const DEPLOY_LEDGER_FILE_NAME = "deploys.json";
  */
 export const QA_WINDOW_FILE_NAME = "qa-window.json";
 
+/**
+ * REEA-1392 — the last deploy attempt file. Written host-side by
+ * `deploy-ledger.sh record-attempt` from the workflow's failure path, so a
+ * failed deploy gate is visible from `/api/deploys` instead of only in CI logs.
+ */
+export const LAST_ATTEMPT_FILE_NAME = "last-attempt.json";
+
+/**
+ * REEA-1392 — the legacy-window ceiling. Windows opened before this change have
+ * no `expires_at`; without a fallback they could freeze the head forever. An
+ * open window with no lease that started more than this many minutes ago is
+ * treated as expired.
+ */
+export const QA_WINDOW_LEGACY_TTL_MINUTES = 60;
+
 /** Container mount point of the durable ledger volume (compose.prod.yml). */
 export const DEPLOY_LEDGER_DEFAULT_DIR = "/data/ledger";
 
@@ -155,6 +170,25 @@ export interface DeployProvenance {
    * refuses to move the served head; a pass verdict must quote one stamp.
    */
   qa_window: QaWindowState;
+  /**
+   * REEA-1392 — the last deploy attempt, success or failure. This is the
+   * sibling defect: a failed gate (page-weight, smoke, verify) used to be
+   * visible only in CI logs, so nobody knew why the served head had not moved.
+   */
+  last_attempt: DeployAttempt | null;
+  /** True when the last recorded attempt did not succeed. */
+  deploy_blocked: boolean;
+  /** The gate + measured-vs-budget reason when `deploy_blocked`; else null. */
+  deploy_blocked_reason: string | null;
+  /**
+   * REEA-1392 — the machine-readable deploy decision. The CI cadence job and
+   * `deploy.sh` both act on the same rules; this is the app-side answer so a
+   * stale window cannot silently defer and a half-batch cannot silently ship.
+   */
+  deploy_gate: DeployGate;
+  /** REEA-1392 — the announced batch the next deploy is shipping. */
+  batch: QaBatchTicket[];
+  batch_incomplete: boolean;
   methodology: {
     source_of_truth: string;
     retention: string;
@@ -169,12 +203,28 @@ export interface DeployProvenance {
 export interface QaPassWindow {
   state: "open" | "closed";
   ticket: string | null;
+  /**
+   * REEA-1392 — the owning ticket's state as recorded by the window writer.
+   * `done`/`cancelled` makes an open window STALE: it no longer holds the head.
+   */
+  ticket_state: string | null;
   /** Served stamp recorded when the pass opened (the head the pass measures). */
   stamp: string | null;
   owner: string | null;
   started_at: string | null;
+  /** REEA-1392 — the lease deadline. Past it the window is STALE. */
+  expires_at: string | null;
+  ttl_minutes: number | null;
   ended_at: string | null;
+  /** `manual` | `ticket_terminal` | `expired` | null for legacy rows. */
+  closed_reason: string | null;
   note: string | null;
+}
+
+/** REEA-1392 — one ticket in the announced deploy batch. */
+export interface QaBatchTicket {
+  ticket: string;
+  state: string;
 }
 
 export interface QaWindowState {
@@ -182,11 +232,55 @@ export interface QaWindowState {
   path: string;
   /** "open" only when a pass is in flight; "closed" otherwise (or no file). */
   state: "open" | "closed";
+  /**
+   * REEA-1392 — true when the window is open but no longer live: its ticket is
+   * `done`/`cancelled`, or its lease expired. An orphaned window must NOT defer
+   * a deploy; the app publishes it so the stale state is visible from the
+   * ledger instead of inferred.
+   */
+  orphaned: boolean;
+  /** `ticket_terminal` | `expired` | null. */
+  orphaned_reason: "ticket_terminal" | "expired" | null;
   /** The in-flight pass, or null when none is open. */
   current: QaPassWindow | null;
   /** The most recently closed pass (a verdict can be checked against it). */
   last_closed: QaPassWindow | null;
   updated_at: string | null;
+}
+
+/** REEA-1392 — the recorded last deploy attempt (written by the CI failure path). */
+export interface DeployAttempt {
+  run_id: string;
+  head_sha: string | null;
+  outcome: "success" | "failed" | "cancelled";
+  failed_step: string | null;
+  gate: string | null;
+  measured: number | null;
+  budget: number | null;
+  detail: string | null;
+  recorded_at: string;
+}
+
+export interface DeployAttemptState {
+  status: DeployLedgerStatus;
+  path: string;
+  last_attempt: DeployAttempt | null;
+  updated_at: string | null;
+}
+
+/** REEA-1392 — the deploy decision derived from window + batch state. */
+export interface DeployGate {
+  /** `deploy` = proceed; `defer` = hold for a live pass; `fail` = refuse loudly. */
+  action: "deploy" | "defer" | "fail";
+  /** True when the deploy may proceed (including an orphaned window). */
+  deploy: boolean;
+  defer: boolean;
+  /** Human-readable reason; never empty when `defer` or `fail`. */
+  reason: string | null;
+  /** True when an open window was found stale and is being ignored. */
+  stale_window: boolean;
+  batch_incomplete: boolean;
+  open_batch_tickets: string[];
 }
 
 export function deployLedgerPath(env: Record<string, string | undefined> = process.env): string {
@@ -198,6 +292,12 @@ export function deployLedgerPath(env: Record<string, string | undefined> = proce
 export function qaWindowPath(env: Record<string, string | undefined> = process.env): string {
   const dir = (env[DEPLOY_LEDGER_DIR_ENV] || DEPLOY_LEDGER_DEFAULT_DIR).trim();
   return join(dir, QA_WINDOW_FILE_NAME);
+}
+
+/** REEA-1392 — path of the last deploy attempt document. */
+export function lastAttemptPath(env: Record<string, string | undefined> = process.env): string {
+  const dir = (env[DEPLOY_LEDGER_DIR_ENV] || DEPLOY_LEDGER_DEFAULT_DIR).trim();
+  return join(dir, LAST_ATTEMPT_FILE_NAME);
 }
 
 function asString(value: unknown): string | null {
@@ -286,12 +386,15 @@ export function readDeployLedger(opts: { path?: string } = {}): DeployLedgerStat
  * reported as a status and treated as "closed", because the app's job here is
  * to publish the window, not to enforce it (deploy.sh enforces it host-side).
  */
-export function readQaWindow(opts: { path?: string } = {}): QaWindowState {
+export function readQaWindow(opts: { path?: string; now?: number } = {}): QaWindowState {
   const path = opts.path ?? qaWindowPath();
+  const now = opts.now ?? Date.now();
   const empty: QaWindowState = {
     path,
     status: "missing",
     state: "closed",
+    orphaned: false,
+    orphaned_reason: null,
     current: null,
     last_closed: null,
     updated_at: null,
@@ -318,18 +421,28 @@ export function readQaWindow(opts: { path?: string } = {}): QaWindowState {
     if (state !== "open" && state !== "closed") return null;
     const startedAt = asString(row.started_at);
     const endedAt = asString(row.ended_at);
+    const expiresAt = asString(row.expires_at);
     const stamp = asString(row.stamp);
+    const ttl = row.ttl_minutes;
     return {
       state,
       ticket: asString(row.ticket),
+      ticket_state: asString(row.ticket_state),
       stamp: stamp && STAMP_RE.test(stamp) ? stamp.toLowerCase() : null,
       owner: asString(row.owner),
       started_at:
         startedAt && ISO_RE.test(startedAt) && !Number.isNaN(Date.parse(startedAt))
           ? startedAt
           : null,
+      expires_at:
+        expiresAt && ISO_RE.test(expiresAt) && !Number.isNaN(Date.parse(expiresAt))
+          ? expiresAt
+          : null,
+      ttl_minutes:
+        typeof ttl === "number" && Number.isFinite(ttl) && ttl > 0 ? ttl : null,
       ended_at:
         endedAt && ISO_RE.test(endedAt) && !Number.isNaN(Date.parse(endedAt)) ? endedAt : null,
+      closed_reason: asString(row.closed_reason),
       note: asString(row.note),
     };
   };
@@ -346,15 +459,193 @@ export function readQaWindow(opts: { path?: string } = {}): QaWindowState {
     (current !== null && current.state === "closed" ? current : null);
   const updatedAt = asString(record.updated_at);
 
+  // REEA-1392 — an open window is only LIVE while its ticket can still move and
+  // its lease has not run out. Anything else is orphaned and must not defer.
+  let orphanedReason: "ticket_terminal" | "expired" | null = null;
+  if (open) {
+    if (open.ticket_state === "done" || open.ticket_state === "cancelled") {
+      orphanedReason = "ticket_terminal";
+    } else if (open.expires_at !== null && Date.parse(open.expires_at) <= now) {
+      orphanedReason = "expired";
+    } else if (open.expires_at === null && open.started_at !== null) {
+      // Pre-REEA-1392 window: no lease. Apply the documented ceiling so an old
+      // window cannot freeze the head indefinitely.
+      if (Date.parse(open.started_at) + QA_WINDOW_LEGACY_TTL_MINUTES * 60_000 <= now) {
+        orphanedReason = "expired";
+      }
+    }
+  }
+
   return {
     path,
     status: "ok",
     state: open ? "open" : "closed",
+    orphaned: orphanedReason !== null,
+    orphaned_reason: orphanedReason,
     current: open,
     last_closed: lastClosed,
     updated_at: updatedAt && !Number.isNaN(Date.parse(updatedAt)) ? updatedAt : null,
   };
 }
+
+/**
+ * REEA-1392 — read the announced deploy batch. It lives in the QA window
+ * document (`batch`), because the window writer is the single host-side writer
+ * in the ledger volume. A malformed row is dropped, never guessed at.
+ */
+export function readQaBatch(path: string): QaBatchTicket[] {
+  let text: string;
+  try {
+    text = readFileSync(path, "utf8");
+  } catch {
+    return [];
+  }
+  let doc: unknown;
+  try {
+    doc = JSON.parse(text);
+  } catch {
+    return [];
+  }
+  if (!doc || typeof doc !== "object") return [];
+  const raw = (doc as Record<string, unknown>).batch;
+  if (!Array.isArray(raw)) return [];
+  const out: QaBatchTicket[] = [];
+  for (const item of raw) {
+    if (!item || typeof item !== "object") continue;
+    const row = item as Record<string, unknown>;
+    const ticket = asString(row.ticket);
+    if (!ticket) continue;
+    out.push({ ticket, state: asString(row.state) ?? "in_progress" });
+  }
+  return out;
+}
+
+/**
+ * REEA-1392 — read the last deploy attempt written by the workflow failure
+ * path. Never throws: a missing/unparseable file is a status, so the route can
+ * say "no attempt recorded" instead of a 500.
+ */
+export function readLastAttempt(opts: { path?: string } = {}): DeployAttemptState {
+  const path = opts.path ?? lastAttemptPath();
+  const empty: DeployAttemptState = {
+    path,
+    status: "missing",
+    last_attempt: null,
+    updated_at: null,
+  };
+  let text: string;
+  try {
+    text = readFileSync(path, "utf8");
+  } catch {
+    return empty;
+  }
+  let doc: unknown;
+  try {
+    doc = JSON.parse(text);
+  } catch {
+    return { ...empty, status: "unreadable" };
+  }
+  if (!doc || typeof doc !== "object") return { ...empty, status: "unreadable" };
+  const record = doc as Record<string, unknown>;
+  const raw = record.last_attempt;
+  if (!raw || typeof raw !== "object") return { ...empty, status: "unreadable" };
+  const row = raw as Record<string, unknown>;
+  const runId = asString(row.run_id);
+  const outcome = asString(row.outcome);
+  const recordedAt = asString(row.recorded_at);
+  if (!runId || !recordedAt) return { ...empty, status: "unreadable" };
+  if (outcome !== "success" && outcome !== "failed" && outcome !== "cancelled") {
+    return { ...empty, status: "unreadable" };
+  }
+  const headSha = asString(row.head_sha);
+  const measured = typeof row.measured === "number" && Number.isFinite(row.measured) ? row.measured : null;
+  const budget = typeof row.budget === "number" && Number.isFinite(row.budget) ? row.budget : null;
+  return {
+    status: "ok",
+    path,
+    updated_at: recordedAt,
+    last_attempt: {
+      run_id: runId,
+      head_sha: headSha && STAMP_RE.test(headSha) ? headSha.toLowerCase() : null,
+      outcome,
+      failed_step: asString(row.failed_step),
+      gate: asString(row.gate),
+      measured,
+      budget,
+      detail: asString(row.detail),
+      recorded_at: recordedAt,
+    },
+  };
+}
+
+/**
+ * REEA-1392 — build the deploy decision from the window and batch state. The
+ * rules are deliberately explicit so the CI cadence job and deploy.sh cannot
+ * drift from the published ledger:
+ *   - an orphaned window is ignored (deploy proceeds);
+ *   - a LIVE window defers;
+ *   - an incomplete announced batch refuses loudly.
+ */
+export function buildDeployGate(
+  qaWindow: QaWindowState,
+  batch: QaBatchTicket[],
+): DeployGate {
+  const openBatch = batch
+    .filter((t) => t.state !== "done" && t.state !== "cancelled")
+    .map((t) => t.ticket);
+  const batchIncomplete = openBatch.length > 0;
+  if (batchIncomplete) {
+    return {
+      action: "fail",
+      deploy: false,
+      defer: false,
+      reason: `batch incomplete: ${openBatch.length} announced ticket(s) non-terminal (${openBatch.join(", ")})`,
+      stale_window: qaWindow.orphaned,
+      batch_incomplete: true,
+      open_batch_tickets: openBatch,
+    };
+  }
+  if (qaWindow.state === "open" && !qaWindow.orphaned) {
+    const ticket = qaWindow.current?.ticket ?? "unknown";
+    return {
+      action: "defer",
+      deploy: false,
+      defer: true,
+      reason: `live QA pass window on ${ticket} (lease until ${qaWindow.current?.expires_at ?? "unknown"})`,
+      stale_window: false,
+      batch_incomplete: false,
+      open_batch_tickets: [],
+    };
+  }
+  return {
+    action: "deploy",
+    deploy: true,
+    defer: false,
+    reason: qaWindow.orphaned
+      ? `qa_window STALE (ticket=${qaWindow.current?.ticket ?? "unknown"} ${qaWindow.orphaned_reason ?? "stale"}) — window ignored, deploy proceeds`
+      : null,
+    stale_window: qaWindow.orphaned,
+    batch_incomplete: false,
+    open_batch_tickets: [],
+  };
+}
+
+/**
+ * REEA-1392 — the loud failure reason for a blocked deploy. It must name the
+ * gate AND the measured-vs-budget numbers, because "the reason exists only in
+ * CI logs" is the bug being fixed.
+ */
+export function deployBlockedReason(attempt: DeployAttempt | null): string | null {
+  if (!attempt || attempt.outcome === "success") return null;
+  const gate = attempt.gate ?? attempt.failed_step ?? "deploy gate";
+  if (attempt.measured !== null && attempt.budget !== null) {
+    const over = attempt.measured - attempt.budget;
+    return `${gate}: measured ${attempt.measured} B vs budget ${attempt.budget} B (over by ${over} B)`;
+  }
+  if (attempt.detail) return `${gate}: ${attempt.detail}`;
+  return `${gate}: ${attempt.outcome}${attempt.failed_step && attempt.failed_step !== gate ? ` at ${attempt.failed_step}` : ""}`;
+}
+
 
 /** Distinct stamps with their first-seen / last-served timestamps. */
 export function stampFirstSeen(entries: DeployLedgerEntry[]): DeployStampFirstSeen[] {
@@ -397,6 +688,7 @@ export function buildDeployProvenance(
   opts: {
     path?: string;
     qaWindowPath?: string;
+    attemptPath?: string;
     servedStamp?: string;
     now?: number;
   } = {},
@@ -404,7 +696,11 @@ export function buildDeployProvenance(
   const now = opts.now ?? Date.now();
   const generatedAt = new Date(now).toISOString();
   const ledger = readDeployLedger({ path: opts.path });
-  const qaWindow = readQaWindow({ path: opts.qaWindowPath });
+  const qaWindow = readQaWindow({ path: opts.qaWindowPath, now });
+  const batch = readQaBatch(opts.qaWindowPath ?? qaWindowPath());
+  const attempt = readLastAttempt({ path: opts.attemptPath });
+  const deployGate = buildDeployGate(qaWindow, batch);
+  const blockedReason = deployBlockedReason(attempt.last_attempt);
   const servedStamp = (opts.servedStamp ?? resolveBuildStamp()).trim().toLowerCase();
   const head = ledger.entries[0] ?? null;
   const agrees = head !== null && stampMatches(servedStamp, head.stamp);
@@ -443,6 +739,12 @@ export function buildDeployProvenance(
     stamps: stampFirstSeen(ledger.entries),
     deploys: ledger.entries,
     qa_window: qaWindow,
+    last_attempt: attempt.last_attempt,
+    deploy_blocked: blockedReason !== null,
+    deploy_blocked_reason: blockedReason,
+    deploy_gate: deployGate,
+    batch,
+    batch_incomplete: deployGate.batch_incomplete,
     methodology: {
       source_of_truth:
         "The ledger is written ONLY by the deploy path: deploy-ledger.sh appends one transition when deploy.sh switches Caddy's upstream to the new slot, when a failed post-switch verify switches back, and when the 10-minute uptime probe observes a head the ledger does not know. No request writes to it.",
@@ -455,7 +757,7 @@ export function buildDeployProvenance(
       caching:
         "cache-control: no-store. A provenance read exists to catch a transition at the instant it happens, so neither a browser nor the edge may replay an older ledger. The read itself is one local file read — no per-query or per-user storage, no rate-limit increment.",
       cadence:
-        "REEA-1336 deploy cadence: at most one production deploy per QA pass window. QA announces start/end on the verify ticket; deploy.sh refuses to switch the served head while qa_window.state is \"open\" (exit 3, nothing touched) and qa-window.sh open/close records the window. A rollback bypasses the guard (the safety valve is never blocked) and an unavoidable mid-pass deploy requires an explicit --force-cadence reason; either way the ledger row carries previous_stamp -> stamp + served_at, so the verdict can be scoped. Success condition: qa-window.sh check --from <pass start> --to <pass end> prints STABLE, i.e. no ledger entry inside the pass.",
+        "REEA-1336/REEA-1392 deploy cadence: at most one production deploy per LIVE QA pass window. A window is a lease (ticket state + expires_at); an open window whose ticket is done/cancelled or whose lease expired is STALE (`qa_window.orphaned: true`) and does NOT defer — deploy.sh closes it and proceeds, logging `qa_window STALE (ticket=<id> terminal)`. Only a live window defers (exit 3, nothing touched). A rollback bypasses the guard (the safety valve is never blocked) and an unavoidable mid-pass deploy requires an explicit --force-cadence reason; either way the ledger row carries previous_stamp -> stamp + served_at. `deploy_gate.action` is the machine-readable decision (`deploy`/`defer`/`fail`); an incomplete announced batch is `fail`, not a silent defer. Success condition: qa-window.sh check --from <pass start> --to <pass end> prints STABLE.",
     },
   };
 }
