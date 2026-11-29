@@ -132,9 +132,19 @@ describe("REEA-1122 — product-hero variant chips", () => {
   it("keeps the same absolute labels in Arabic/RTL", async () => {
     const section = await heroVariantSection("ar", product(), 319.9);
     const chips = chipTexts(section);
-    expect(chips[0]).toContain("KD 319.90");
-    expect(chips[1]).toContain("KD 329.90");
+    expect(chips[0]).toContain("319.90 د.ك");
+    expect(chips[1]).toContain("329.90 د.ك");
     expect(chips.join(" ")).not.toMatch(/\bKD 0\b/);
+  });
+
+  it("REEA-1328 — names the selected (hero) variant in the h1", async () => {
+    // The group title said Blue while the cheapest chip and the hero price
+    // were Orange; the identity line must name the variant it is pricing.
+    await heroVariantSection("en", product({ title: "Apple iPhone 17 Pro 256GB Blue" }), 319.9);
+    const h1 = document.querySelector("h1");
+    expect(h1?.textContent).toContain("Orange");
+    expect(h1?.textContent).not.toContain("Blue");
+    expect(document.body.textContent).toContain("Apple iPhone 17 Pro 256GB Blue");
   });
 
   it("rides the live hero price, not a stale identity base from another pass", async () => {

@@ -363,7 +363,7 @@ describe("REEA-540 Bet A — seen-recently confidence line", () => {
     );
     expect(container.textContent).toContain("شوهد مؤخرًا:");
     // Figures keep the formatter's lead — only the chrome translates.
-    expect(container.textContent).toContain("KD 4,099\u2013KD 4,350");
+    expect(container.textContent).toContain("4,099 د.ك\u20134,350 د.ك");
     expect(container.textContent).toContain("آخر 14 يومًا");
   });
 
@@ -413,7 +413,7 @@ describe("REEA-540 Bet A — seen-recently confidence line", () => {
       <ProductResultCard product={firstSeen} query="سماعات" rank={0} locale="ar" />,
     );
     expect(container.textContent).toContain("شوهد لأول مرة:");
-    expect(container.textContent).toContain("KD 94.95");
+    expect(container.textContent).toContain("94.95 د.ك");
     expect(container.textContent).not.toContain("آخر 14 يومًا");
     expect(container.textContent).not.toContain("Seen recently");
   });
@@ -545,7 +545,7 @@ describe("REEA-721 — heading `from` figure: matching offers only, KD-space, <=
         locale="ar"
       />,
     );
-    expect(ar.container.textContent ?? "").toContain("KD 0.82");
+    expect(ar.container.textContent ?? "").toContain("0.82 د.ك");
   });
 });
 

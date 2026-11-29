@@ -101,10 +101,10 @@ function PriceDrops({
   return (
     <div className="rc-drop-grid">
       {module.items.map((d: HomePriceDrop) => {
-        const price = formatPrimaryPrice(d.currentPrice, d.currency).label;
+        const price = formatPrimaryPrice(d.currentPrice, d.currency, locale).label;
         const priceLead = locale === "ar" ? `${t.fromWord} ` : "";
-        const struck = formatPrimaryPrice(d.savings.struckPrice, d.savings.currency).label;
-        const saved = formatPrimaryPrice(d.savings.amount, d.savings.currency).label;
+        const struck = formatPrimaryPrice(d.savings.struckPrice, d.savings.currency, locale).label;
+        const saved = formatPrimaryPrice(d.savings.amount, d.savings.currency, locale).label;
         const checked =
           d.checkedAtEpochMs != null ? localizedAgeFor(locale, d.checkedAtEpochMs, nowMs) : null;
         // REEA-1128 — the drop thumbnail follows the same proxied-source

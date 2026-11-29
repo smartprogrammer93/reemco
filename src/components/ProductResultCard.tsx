@@ -452,12 +452,12 @@ function ShelfOfferRow({
     (composed.appliedDiscount ?? 0) > 0 &&
     composed.listed > offer.price + 0.005;
   const rowWasLabel = rowWas
-    ? formatCountryPrice(composed.listed, offer.currency, cross ? null : country).primary
+    ? formatCountryPrice(composed.listed, offer.currency, cross ? null : country, locale).primary
     : null;
   const rowSavingLabel = rowWas
-    ? formatCountryPrice(composed.appliedDiscount ?? 0, offer.currency, cross ? null : country).primary
+    ? formatCountryPrice(composed.appliedDiscount ?? 0, offer.currency, cross ? null : country, locale).primary
     : null;
-  const row = formatCountryPrice(offer.price, offer.currency, cross ? null : country);
+  const row = formatCountryPrice(offer.price, offer.currency, cross ? null : country, locale);
   const market = offerMarket(offer.currency);
   const rowReason = offerFlagged(offer) ? offer.sanity?.reason : undefined;
   const rowUnavailable = rowReason === "price_unavailable";
@@ -722,7 +722,7 @@ export default function ProductResultCard({
   const bestDiscount = bestComposition?.appliedDiscount ?? 0;
   const bestKnown = bestComposition?.effective != null;
   const primaryCoupon = best ? bestCouponForOffer(best, realCoupons) : null;
-  const couponRows = buildCouponRows(realCoupons, offers, viewCountry);
+  const couponRows = buildCouponRows(realCoupons, offers, viewCountry, locale);
   // REEA-1096 D6 — the disclosure only renders when there is something behind
   // it (a card with zero offers and no extras must not show an empty drawer).
   const altRows = foldAlternativeRows(product.alternatives);
@@ -750,7 +750,7 @@ export default function ProductResultCard({
     leadEff == null
       ? null
       : hasLocalOffer
-        ? formatCountryPrice(leadEff, best?.currency ?? "KWD", viewCountry).primary.replace(/\u00A0/g, " ")
+        ? formatCountryPrice(leadEff, best?.currency ?? "KWD", viewCountry, locale).primary.replace(/\u00A0/g, " ")
         : best != null
           ? crossMarketLeadLabel(best, scope, locale)
           : null;
@@ -767,7 +767,7 @@ export default function ProductResultCard({
     : best?.price;
   const heroPrice =
     best != null && heroEffective != null
-      ? formatCountryPrice(heroEffective, best.currency, hasLocalOffer ? viewCountry : null)
+      ? formatCountryPrice(heroEffective, best.currency, hasLocalOffer ? viewCountry : null, locale)
       : null;
   const heroListedLabel =
     best != null && bestComposition != null && bestDiscount > 0
@@ -775,6 +775,7 @@ export default function ProductResultCard({
           bestComposition.listed,
           best.currency,
           hasLocalOffer ? viewCountry : null,
+          locale,
         ).primary
       : null;
   // REEA-1147 AC2 — a card is a cross-store comparison only when at least two
@@ -913,8 +914,8 @@ export default function ProductResultCard({
                   // not a cheaper-than-card claim, so it only gets the honest
                   // converted label.
                   const figure = cheaperClaim
-                    ? railFromPriceLabelGuarded(a, cardLeadKwd)
-                    : railFromPriceLabel(a);
+                    ? railFromPriceLabelGuarded(a, cardLeadKwd, locale)
+                    : railFromPriceLabel(a, locale);
                   return (
                     <li
                       key={a.productId}
@@ -1123,7 +1124,7 @@ export default function ProductResultCard({
                   verification status token. */}
               {cheapestListed != null ? (
                 <span className="tabular" style={{ fontWeight: 600, color: "var(--rc-ink)" }}>
-                  <bdi>{formatCountryPrice(cheapestListed + v.priceDelta, "KWD", viewCountry).primary}</bdi>
+                  <bdi>{formatCountryPrice(cheapestListed + v.priceDelta, "KWD", viewCountry, locale).primary}</bdi>
                 </span>
               ) : null}
             </span>
@@ -1202,7 +1203,7 @@ export default function ProductResultCard({
               <span className="tabular">{basisRetailers}</span>{" "}
               {basisRetailers === 1 ? t.retailersOne : t.retailersMany} · {t.fromWord}{" "}
               <span className="tabular" style={{ fontWeight: 600, color: "var(--rc-ink)" }}>
-                <bdi>{formatCountryPrice(cheapestListed, "KWD", viewCountry).primary}</bdi>
+                <bdi>{formatCountryPrice(cheapestListed, "KWD", viewCountry, locale).primary}</bdi>
               </span>
             </p>
           )}
@@ -1224,7 +1225,7 @@ export default function ProductResultCard({
               {/* REEA-1167 — one scoped observation is a "first seen" figure,
                   not a 14-day range claim. */}
               {`${product.seenRange.firstSeen ? t.firstSeenLead : t.seenRecentlyLead} `}
-              <span className="tabular"><bdi>{formatSeenRangeLabel(product.seenRange, viewCountry)}</bdi></span>
+              <span className="tabular"><bdi>{formatSeenRangeLabel(product.seenRange, viewCountry, locale)}</bdi></span>
               {product.seenRange.firstSeen ? null : ` · ${t.seenRecentlyWindow}`}
             </p>
           )}
@@ -1246,8 +1247,8 @@ export default function ProductResultCard({
                     // cheaper-alternatives row carries the AC4 unit guard, a
                     // complementary "Pairs with" row gets the honest label.
                     const figure = cheaperClaim
-                      ? railFromPriceLabelGuarded(a, cardLeadKwd)
-                      : railFromPriceLabel(a);
+                      ? railFromPriceLabelGuarded(a, cardLeadKwd, locale)
+                      : railFromPriceLabel(a, locale);
                     return (
                       <li
                         key={a.productId}

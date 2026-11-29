@@ -90,7 +90,7 @@ describe("REEA-1217 item 1 — no false 'No Kuwait offer' while the batch is pen
       />,
     );
     const body = text(container);
-    expect(body).toContain("سعر السعودية من KD 546.64");
+    expect(body).toContain("سعر السعودية من 546.64 د.ك");
     expect(body).not.toContain("لا يوجد عرض في");
   });
 

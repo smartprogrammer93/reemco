@@ -1536,7 +1536,7 @@ a.rc-live-note {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  min-block-size: 32px;
+  min-block-size: var(--rc-tap);
   padding-inline: 10px;
   border: 1px solid var(--rc-line-strong);
   border-radius: var(--rc-radius-chip);
@@ -1610,7 +1610,7 @@ a.rc-live-note {
 .rc-cat-grid {
  display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); border: 1px solid var(--rc-line); margin-block-start: 12px; }
 .rc-cat {
- display: flex; align-items: center; justify-content: space-between; gap: 8px; min-block-size: 40px; padding-inline: 10px; border-block-end: 1px solid var(--rc-line); border-inline-end: 1px solid var(--rc-line); color: var(--rc-ink); text-decoration: none; font: 500 12px/1.3 var(--rc-font-body); }
+ display: flex; align-items: center; justify-content: space-between; gap: 8px; min-block-size: var(--rc-tap); padding-inline: 10px; border-block-end: 1px solid var(--rc-line); border-inline-end: 1px solid var(--rc-line); color: var(--rc-ink); text-decoration: none; font: 500 12px/1.3 var(--rc-font-body); }
 .rc-cat:hover {
  background: var(--rc-primary-tint); }
 .rc-cat-count {
@@ -1793,4 +1793,38 @@ a.rc-live-note {
 
     display: contents;
   }
+}
+
+/* REEA-1328 — at 375 the PDP hero stacks: the identity h1 takes the full
+   content width instead of a 215px column beside the 112px media (the QA
+   REEA-1316 pass measured a 6-line EN / 10-line AR heading there). The media
+   keeps its 112px square; the title, price, ruler and offers follow below it
+   in one column. */
+@media (max-width: 640px) {
+  .rc-product-hero {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .rc-product-media {
+    inline-size: var(--rc-image-hero-mobile);
+    block-size: var(--rc-image-hero-mobile);
+  }
+}
+
+/* REEA-1328 — the home share control rides the masthead's inline-end at the
+   44x44 target the rest of the share family uses. The hero is the dark
+   espresso surface, so the control keeps the dark-line/ink pairing instead of
+   the light card surface. */
+.rc-share-wa--home {
+  flex: none;
+  inline-size: var(--rc-tap);
+  min-inline-size: var(--rc-tap);
+  block-size: var(--rc-tap);
+  min-block-size: var(--rc-tap);
+  border-color: var(--rc-dark-line-strong);
+  background: transparent;
+  color: var(--rc-dark-ink);
+}
+.rc-share-wa--home:hover {
+  background: var(--rc-dark-surface-sunken);
+  color: var(--rc-dark-ink);
 }

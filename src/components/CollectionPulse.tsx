@@ -158,7 +158,7 @@ export function PulseOfferCascade({
         const eff = effectivePrice(offer, offer.coupon);
         // REEA-195 AC-4: KWD-primary labels on the cascade cards too; the
         // count-up animates in the same KWD space it lands on.
-        const hero = formatPrimaryPrice(offer.price, offer.currency);
+        const hero = formatPrimaryPrice(offer.price, offer.currency, locale);
         // REEA-1142 AC1 — a cross-market listing names its market on the row
         // and carries the market-specific stock badge instead of "Verified".
         const cross = isCrossMarketOffer(offer, scope);
@@ -180,10 +180,10 @@ export function PulseOfferCascade({
               currency="KWD"
               priceLabel={crossLabel}
               marketBadge={cross && market ? marketStockLabel(market, locale) : undefined}
-              effectivePriceLabel={eff !== null ? formatPrimaryPrice(eff, offer.currency).label : undefined}
+              effectivePriceLabel={eff !== null ? formatPrimaryPrice(eff, offer.currency, locale).label : undefined}
               compareAtLabel={
                 offer.wasPrice != null && offer.wasPrice > offer.price
-                  ? formatPrimaryPrice(offer.wasPrice, offer.currency).label
+                  ? formatPrimaryPrice(offer.wasPrice, offer.currency, locale).label
                   : undefined
               }
               coupon={offer.coupon}
@@ -196,7 +196,7 @@ export function PulseOfferCascade({
                 // Both ends of the gap are KWD-space numbers — the pill prints
                 // in the same KWD space the ranking uses.
                 i === bestIndex && worst > best
-                  ? formatPrimaryPrice(worst - best, "KWD").label
+                  ? formatPrimaryPrice(worst - best, "KWD", locale).label
                   : null
               }
               locale={locale}

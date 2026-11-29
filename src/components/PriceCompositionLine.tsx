@@ -41,14 +41,14 @@ export default function PriceCompositionLine({
   if (applied == null && composition.kind !== "coupon") return null;
   if (applied != null && applied <= 0) return null;
 
-  const listed = formatCountryPrice(composition.listed, currency, country).primary.replace(/\u00A0/g, " ");
+  const listed = formatCountryPrice(composition.listed, currency, country, locale).primary.replace(/\u00A0/g, " ");
   const discount =
     applied != null
-      ? formatCountryPrice(applied, currency, country).primary.replace(/\u00A0/g, " ")
+      ? formatCountryPrice(applied, currency, country, locale).primary.replace(/\u00A0/g, " ")
       : null;
   const effective =
     composition.effective != null
-      ? formatCountryPrice(composition.effective, currency, country).primary.replace(/\u00A0/g, " ")
+      ? formatCountryPrice(composition.effective, currency, country, locale).primary.replace(/\u00A0/g, " ")
       : null;
 
   return (

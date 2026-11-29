@@ -118,7 +118,7 @@ describe("REEA-1236 — results Alternatives rail renders the converted figure",
     );
     const section = container.querySelector('section[aria-label="بدائل"]');
     expect(section).not.toBeNull();
-    expect(section!.textContent).toContain("ابتداءً من ≈KD 267.57");
+    expect(section!.textContent).toContain("ابتداءً من ≈267.57 د.ك");
     expect(section!.querySelector("bdi")).not.toBeNull();
   });
 

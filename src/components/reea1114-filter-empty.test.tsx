@@ -242,7 +242,8 @@ describe("REEA-1114 AC2 — the other two cases keep their copy", () => {
     expect(card.getAttribute("data-empty-case")).toBe("a");
     expect(card.textContent).toContain("No match found");
     expect(card.textContent).toContain("Check the spelling or try a broader search term.");
-    expect(document.body.textContent).toContain("No matches — try a shorter phrase.");
+    // REEA-1328 — the duplicate hint line is consolidated into this card.
+    expect(document.body.textContent).not.toContain("No matches — try a shorter phrase.");
     expect(card.querySelector("[data-empty-reveal]")).toBeNull();
   });
 

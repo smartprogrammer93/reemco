@@ -1,4 +1,5 @@
 import { currencyForCountry, type CountryCode } from "@/lib/country";
+import type { Locale } from "@/lib/i18n";
 import type { PriceOffer } from "@/types/product";
 
 /**
@@ -35,12 +36,20 @@ export function formatKWD(value: number): string {
   }
 }
 
+/** REEA-1328 — the KWD token in the page locale. Mizan §2.2: AR renders the
+ *  amount first and `د.ك` after it in RTL reading order; EN keeps the shipped
+ *  `KD <amount>` prefix. Both forms stay one string so a caller can wrap the
+ *  whole label in its `bdi dir=ltr` isolate. */
+export function formatKwdLabel(value: number, locale: Locale = "en"): string {
+  return locale === "ar" ? `${formatKWD(value)} د.ك` : `KD ${formatKWD(value)}`;
+}
+
 /** Format a price with its currency. KWD renders in the Kuwaiti convention —
- *  "KD 349" / "KD 14.90" (REEA-488); every other ISO code keeps its Intl
- *  currency stamp as before. */
-export function formatPrice(price: number, currency: string): string {
+ *  "KD 349" / "KD 14.90" (REEA-488) in EN and "349 د.ك" / "14.90 د.ك" in AR
+ *  (REEA-1328); every other ISO code keeps its Intl currency stamp as before. */
+export function formatPrice(price: number, currency: string, locale: Locale = "en"): string {
   const code = currency.trim().toUpperCase();
-  if (!code || code === "KWD") return `KD ${formatKWD(price)}`;
+  if (!code || code === "KWD") return formatKwdLabel(price, locale);
   try {
     return new Intl.NumberFormat("en-US", {
       style: "currency",
@@ -95,8 +104,8 @@ export function toKwdNumeric(price: number, currency: string): number {
  *  a derived number must not read like a third decimal was measured. KWD lands
  *  as the REEA-488 KD form ("KD 40.72", whole figures bare — no trailing-zero
  *  noise on the derived side either); other codes keep their Intl stamp. */
-function formatConverted(value: number, code: string): string {
-  if (code === "KWD") return `KD ${formatKWD(value)}`;
+function formatConverted(value: number, code: string, locale: Locale = "en"): string {
+  if (code === "KWD") return formatKwdLabel(value, locale);
   try {
     return new Intl.NumberFormat("en-US", {
       style: "currency",
@@ -117,13 +126,20 @@ function formatConverted(value: number, code: string): string {
  * prefixed with ≈ — while the scraped stamp and every KWD-native figure keep
  * their exact rendered precision (fils included) unchanged.
  */
-export function formatPrimaryPrice(price: number, currency: string): PrimaryPrice {
+export function formatPrimaryPrice(
+  price: number,
+  currency: string,
+  locale: Locale = "en",
+): PrimaryPrice {
   const code = currency.trim().toUpperCase();
-  if (!code || code === "KWD") return { value: price, label: formatPrice(price, "KWD") };
+  if (!code || code === "KWD") return { value: price, label: formatPrice(price, "KWD", locale) };
   const rate = TO_KWD[code];
-  if (!rate) return { value: price, label: formatPrice(price, code) };
+  if (!rate) return { value: price, label: formatPrice(price, code, locale) };
   const kwd = toKwdNumeric(price, currency);
-  return { value: kwd, label: `≈${formatConverted(kwd, "KWD")} · ${formatPrice(price, code)}` };
+  return {
+    value: kwd,
+    label: `≈${formatConverted(kwd, "KWD", locale)} · ${formatPrice(price, code, locale)}`,
+  };
 }
 
 export interface CountryPrice {
@@ -163,6 +179,7 @@ export function formatCountryPrice(
   price: number,
   currency: string,
   country: CountryCode | null,
+  locale: Locale = "en",
 ): CountryPrice {
   const native = currency.trim().toUpperCase();
   const lead = country ? currencyForCountry(country) : native;
@@ -172,22 +189,26 @@ export function formatCountryPrice(
     const nativeRate = native ? toKwdFactor(native) : undefined;
     const alt =
       native && native !== "KWD" && nativeRate != null
-        ? `≈${formatConverted(price * nativeRate, "KWD")}`
+        ? `≈${formatConverted(price * nativeRate, "KWD", locale)}`
         : null;
-    return { value: price, primary: formatPrice(price, lead || native || "KWD"), alt };
+    return {
+      value: price,
+      primary: formatPrice(price, lead || native || "KWD", locale),
+      alt,
+    };
   }
 
   // Lead differs from native: bridge through KWD-space on the reference table.
   const nativeRate = native ? toKwdFactor(native) : undefined;
   const leadRate = toKwdFactor(lead);
   if (nativeRate == null || leadRate == null) {
-    return { value: price, primary: formatPrice(price, native || lead), alt: null };
+    return { value: price, primary: formatPrice(price, native || lead, locale), alt: null };
   }
   const converted = (price * nativeRate) / leadRate;
   return {
     value: converted,
-    primary: `≈${formatConverted(converted, lead)}`,
-    alt: formatPrice(price, native),
+    primary: `≈${formatConverted(converted, lead, locale)}`,
+    alt: formatPrice(price, native, locale),
   };
 }
 

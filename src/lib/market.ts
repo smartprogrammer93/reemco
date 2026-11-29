@@ -202,17 +202,18 @@ export function convertedLabel(
   price: number,
   currency: string,
   scope: CountryCode,
-  opts?: { approx?: boolean },
+  opts?: { approx?: boolean; locale?: Locale },
 ): string {
   const target = currencyForCountry(scope);
   const factor = toKwdFactor(target);
   const native = currency.trim().toUpperCase();
+  const locale = opts?.locale ?? "en";
   if (!factor || native === target) {
     // Same currency: the figure is native, never an approximation.
-    return formatPrice(price, native || target);
+    return formatPrice(price, native || target, locale);
   }
   const converted = toKwdNumeric(price, native) / factor;
-  const label = formatPrice(converted, target);
+  const label = formatPrice(converted, target, locale);
   return opts?.approx === false ? label : `≈${label}`;
 }
 
@@ -231,7 +232,7 @@ export function crossMarketRowLabel(
   const t = getStrings(locale ?? "en");
   return {
     market: fill(t.marketPrice, { market: marketLabelForCopy(market, locale) }),
-    price: convertedLabel(offer.price, offer.currency, scope),
+    price: convertedLabel(offer.price, offer.currency, scope, { locale }),
   };
 }
 
@@ -299,7 +300,7 @@ export function crossMarketHeadlineParts(
   const [head, tail] = template.split("{price}");
   return {
     prefix: fill(head, values),
-    price: convertedLabel(cross.price, cross.currency, scope, { approx: false }),
+    price: convertedLabel(cross.price, cross.currency, scope, { approx: false, locale }),
     suffix: fill(tail ?? "", values),
   };
 }
@@ -310,12 +311,12 @@ export function crossMarketLeadLabel(
   scope: CountryCode | null,
   locale?: Locale,
 ): string {
-  if (scope === null) return formatPrice(offer.price, offer.currency);
+  if (scope === null) return formatPrice(offer.price, offer.currency, locale ?? "en");
   const market = offerMarket(offer.currency);
   const t = getStrings(locale ?? "en");
   return fill(t.crossMarketLead, {
     market: market === null ? "" : marketLabelForCopy(market, locale),
-    price: convertedLabel(offer.price, offer.currency, scope, { approx: false }),
+    price: convertedLabel(offer.price, offer.currency, scope, { approx: false, locale }),
   });
 }
 

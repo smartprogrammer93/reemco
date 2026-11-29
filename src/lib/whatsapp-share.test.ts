@@ -168,9 +168,9 @@ describe("REEA-1255 AC2 — AR bidi hardening", () => {
     });
     // Product title isolated, offer tokens isolated (spec §3.2 rule 7).
     expect(share.message).toContain("\u2066Apple iPhone 15, 128GB\u2069");
-    expect(share.message).toContain("\u2066Xcite KD 204.90\u2069");
-    expect(share.message).toContain("\u2066Yousifi KD 204.90\u2069");
-    expect(share.message).toContain("\u2066Eureka KD 239.90\u2069");
+    expect(share.message).toContain("\u2066Xcite 204.90 د.ك\u2069");
+    expect(share.message).toContain("\u2066Yousifi 204.90 د.ك\u2069");
+    expect(share.message).toContain("\u2066Eureka 239.90 د.ك\u2069");
     expect(share.message).toContain("مقارنة أسعار في الكويت");
     expect(share.message).toContain("المقارنة المباشرة:");
   });

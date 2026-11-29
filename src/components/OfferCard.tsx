@@ -63,10 +63,12 @@ function CountUpPrice({
   priceLabel,
   price,
   currency,
+  locale,
 }: {
   priceLabel: string;
   price: number;
   currency: string;
+  locale?: Locale;
 }) {
   const [shown, setShown] = useState(priceLabel);
   const [lastPriceLabel, setLastPriceLabel] = useState(priceLabel);
@@ -89,12 +91,12 @@ function CountUpPrice({
       // Intermediate frames animate the numeric part; the final frame lands on
       // the exact served label (REEA-195: the label can carry the scraped-currency
       // stamp behind the KWD primary figure).
-      setShown(p === 1 ? priceLabel : formatPrice(price * eased, currency));
+      setShown(p === 1 ? priceLabel : formatPrice(price * eased, currency, locale));
       if (p < 1) raf = requestAnimationFrame(tick);
     };
     raf = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(raf);
-  }, [priceLabel, price, currency]);
+  }, [priceLabel, price, currency, locale]);
   return <><bdi>{shown}</bdi></>;
 }
 
@@ -180,7 +182,7 @@ export default function OfferCard({
   // REEA-1177 AC 6a-2 — the coupon line states the applied amount (or the
   // honest "up to") beside the code, never an unreconciled face value.
   const applied = coupon && price != null ? parseDiscountAmount(price, coupon.discount) : null;
-  const appliedLabel = applied != null ? formatPrice(applied, currency ?? "KWD") : null;
+  const appliedLabel = applied != null ? formatPrice(applied, currency ?? "KWD", locale) : null;
   const upToLabel = coupon && applied == null ? coupon.discount : null;
   return (
     <article className={`result-card${isBest ? " is-best" : ""}`}>
@@ -216,7 +218,7 @@ export default function OfferCard({
       <div className="mt-2 flex flex-wrap items-baseline gap-x-2 gap-y-1">
         <span className="tabular" style={{ font: "var(--rc-text-price)", color: "var(--rc-ink)" }}>
           {price != null ? (
-            <CountUpPrice priceLabel={priceLabel} price={price} currency={currency ?? "KWD"} />
+            <CountUpPrice priceLabel={priceLabel} price={price} currency={currency ?? "KWD"} locale={locale} />
           ) : (
             <bdi>{priceLabel}</bdi>
           )}

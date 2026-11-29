@@ -41,7 +41,7 @@ function OfferRow({ offer, best, locale, now }: { offer: LiveOffer; best: boolea
     >
       <div className="flex items-baseline gap-2">
         <strong style={{ fontSize: 20, fontVariantNumeric: "tabular-nums" }}>
-          {formatPrimaryPrice(offer.price, offer.currency).label}
+          {formatPrimaryPrice(offer.price, offer.currency, l).label}
         </strong>
         {best && (
           <span

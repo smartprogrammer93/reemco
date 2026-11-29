@@ -96,8 +96,8 @@ function PriceRuler({ offers, locale }: { offers: LiveOffer[]; locale?: Locale }
         ))}
       </svg>
       <div className="rc-price-ruler-legend">
-        <bdi className="tabular">{formatCountryPrice(min, "KWD", HOME_MARKET).primary}</bdi>
-        <bdi className="tabular">{formatCountryPrice(max, "KWD", HOME_MARKET).primary}</bdi>
+        <bdi className="tabular">{formatCountryPrice(min, "KWD", HOME_MARKET, locale).primary}</bdi>
+        <bdi className="tabular">{formatCountryPrice(max, "KWD", HOME_MARKET, locale).primary}</bdi>
       </div>
       <div className="sr-only">
         <table>
@@ -112,7 +112,7 @@ function PriceRuler({ offers, locale }: { offers: LiveOffer[]; locale?: Locale }
           {priced.map((o, i) => (
             <tr key={`${o.merchant}-${o.price}-${i}`}>
               <th scope="row">{o.merchant}</th>
-              <td>{formatCountryPrice(o.price, "KWD", HOME_MARKET).primary}</td>
+              <td>{formatCountryPrice(o.price, "KWD", HOME_MARKET, locale).primary}</td>
             </tr>
           ))}
         </tbody>
@@ -197,7 +197,7 @@ function HeroOfferRow({
   // reference behind it, so a Saudi price never reads as a Kuwait price.
   const cross = isCrossMarketOffer(offer, scope);
   const market = offerMarket(offer.currency);
-  const price = formatCountryPrice(offer.price, offer.currency, null);
+  const price = formatCountryPrice(offer.price, offer.currency, null, locale);
   return (
     <div className={`rc-offer-row${offer.inStock ? "" : " is-out"}`}>
       <div className="rc-offer-line line-a">
@@ -500,7 +500,34 @@ function ProductHeroBody({
     hasLocalOffer || oosReference
       ? null
       : crossMarketHeadlineParts(offers as unknown as NormalizedProduct["offers"], scope, locale);
-  const displayTitle = cleanDisplayTitle(product.title);
+  // REEA-1328 — the hero prices the cheapest variant, so the identity line
+  // must name THAT variant. The group's canonical title is an arbitrary member
+  // spelling (it said "Blue" while the selected chip and the hero price were
+  // Black); the variation set is the served truth for this page. Selection is
+  // derived from the price-sorted set (delta 0 = the cheapest variant the
+  // headline uses), never a positional `i === 0` literal.
+  const selectedVariation = product.variations.length
+    ? product.variations.reduce((cheapest, v) => (v.priceDelta < cheapest.priceDelta ? v : cheapest))
+    : null;
+  const escapeLabel = (label: string) => label.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  const titleColour = selectedVariation
+    ? product.variations.find((v) => {
+        if (v.id === selectedVariation.id) return false;
+        try {
+          return new RegExp(`\\b${escapeLabel(v.label)}\\b`, "i").test(product.title);
+        } catch {
+          return product.title.toLowerCase().includes(v.label.toLowerCase());
+        }
+      })
+    : null;
+  const variantTitle =
+    titleColour && selectedVariation
+      ? product.title.replace(
+          new RegExp(`\\b${escapeLabel(titleColour.label)}\\b`, "i"),
+          selectedVariation.label,
+        )
+      : product.title;
+  const displayTitle = cleanDisplayTitle(variantTitle);
   const titleChanged = displayTitleChanged(product.title, displayTitle);
   // REEA-1162 / REEA-1192 — the answered line is a RETAILER count and it must
   // describe the SAME row set the offer table renders, so the two lines can
@@ -546,11 +573,11 @@ function ProductHeroBody({
     : null;
   const heroPrice =
     best != null && heroEffective != null
-      ? formatCountryPrice(heroEffective, best.currency, hasLocalOffer ? viewCountry : null)
+      ? formatCountryPrice(heroEffective, best.currency, hasLocalOffer ? viewCountry : null, locale)
       : null;
   const heroListedLabel =
     best != null && bestComposition != null && (bestComposition.appliedDiscount ?? 0) > 0
-      ? formatCountryPrice(bestComposition.listed, best.currency, hasLocalOffer ? viewCountry : null).primary
+      ? formatCountryPrice(bestComposition.listed, best.currency, hasLocalOffer ? viewCountry : null, locale).primary
       : null;
   // REEA-1122 — the variant chips ride the SAME price pass as the hero: the
   // effective KWD-space figure. Before any live offer lands, fall back to the
@@ -781,8 +808,8 @@ function ProductHeroBody({
       {product.variations.length > 0 && (
         <section aria-label={t.variationsLabel} style={{ marginBlockStart: "var(--rc-space-6)" }}>
           <h2 style={{ font: "var(--rc-text-h2)" }}>{t.variationsLabel}</h2>
-          <div className="rc-variants" style={{ marginBlockStart: "var(--rc-space-3)" }}>
-            {product.variations.map((v, i) => {
+          <div className="rc-variants" role="radiogroup" aria-label={t.variationsLabel} style={{ marginBlockStart: "var(--rc-space-3)" }}>
+            {product.variations.map((v) => {
               // REEA-1122 — the results card prints the variant's ABSOLUTE
               // price (base + delta); the hero used to print the raw delta, so
               // the cheapest variant read "Orange KD 0" beside a paid product.
@@ -790,15 +817,20 @@ function ProductHeroBody({
               // name only, never an invented number.
               const chipPrice =
                 variantBaseKwd != null
-                  ? formatCountryPrice(variantBaseKwd + v.priceDelta, "KWD", viewCountry).primary
+                  ? formatCountryPrice(variantBaseKwd + v.priceDelta, "KWD", viewCountry, locale).primary
                   : null;
+              // REEA-1328 — selected = the variant the hero actually prices,
+              // never the first array slot.
+              const selected = selectedVariation?.id === v.id;
               return (
                 <span
                   key={v.id}
-                  className={`rc-variant${i === 0 ? " is-selected" : ""}`}
-                  aria-pressed={i === 0 ? "true" : "false"}
+                  role="radio"
+                  aria-checked={selected ? "true" : "false"}
+                  aria-pressed={selected ? "true" : "false"}
+                  className={`rc-variant${selected ? " is-selected" : ""}`}
                 >
-                  {i === 0 ? (
+                  {selected ? (
                     <svg className="check" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2.4} strokeLinecap="round" strokeLinejoin="round" aria-hidden>
                       <path d="m4 12.5 5 5L20 6.5" />
                     </svg>
@@ -833,8 +865,8 @@ function ProductHeroBody({
                 // cheaper-alternatives row carries the AC4 unit guard, a
                 // complementary "Pairs with" row gets the honest label.
                 const figure = cheaperClaim
-                  ? railFromPriceLabelGuarded(a, variantBaseKwd)
-                  : railFromPriceLabel(a);
+                  ? railFromPriceLabelGuarded(a, variantBaseKwd, locale)
+                  : railFromPriceLabel(a, locale);
                 return (
                   <article className="rc-alt" key={a.productId}>
                     <Link href={buildResultsHref(a.title, 1, viewCountry)} className="name">

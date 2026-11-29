@@ -3150,8 +3150,8 @@ h4 {
 .rc-icon-btn,
 .rc-lang-btn {
 
-  min-inline-size: 40px;
-  block-size: 40px;
+  min-inline-size: var(--rc-tap);
+  block-size: var(--rc-tap);
   border: 1px solid var(--rc-line-strong);
   border-radius: var(--rc-radius-control);
   background: transparent;
@@ -3303,7 +3303,7 @@ input[type="search"] {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  min-block-size: 32px;
+  min-block-size: var(--rc-tap);
   padding-inline: 10px;
   border: 1px solid var(--rc-line-strong);
   border-radius: var(--rc-radius-chip);
@@ -3331,7 +3331,7 @@ input[type="search"] {
 .rc-filter-bar {
  display: flex; flex-wrap: wrap; gap: 6px; border-block-end: 1px solid var(--rc-line); padding-block-end: 12px; }
 .rc-chip {
- min-block-size: 30px; font: 600 10px/14px var(--rc-font-mono); }
+ min-block-size: var(--rc-tap); font: 600 10px/14px var(--rc-font-mono); }
 .rc-chip[aria-pressed="true"],
 .rc-chip.is-selected {
  background: var(--rc-primary-tint); border: 2px solid var(--rc-primary); color: var(--rc-primary-deep); }
@@ -3424,7 +3424,7 @@ input[type="search"] {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  min-block-size: 34px;
+  min-block-size: var(--rc-tap);
   padding-inline: 10px;
   border: 1px solid var(--rc-line-strong);
   border-radius: 0;
@@ -3657,7 +3657,7 @@ input[type="search"] {
 .rc-filter-bar .rc-chip {
 
     inline-size: 100%;
-    min-block-size: 30px;
+    min-block-size: var(--rc-tap);
     font: 600 10px/14px var(--rc-font-mono);
     letter-spacing: 0.04em;
     padding-inline: 6px;

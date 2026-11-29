@@ -51,6 +51,7 @@ export function buildCouponRows(
   coupons: Coupon[],
   offers: PriceOffer[],
   country: CountryCode | null,
+  locale: Locale = "en",
 ): CouponRow[] {
   // REEA-1177 AC 6a-3 — derived was-price entries are not coupons.
   const real = coupons.filter((c) => !isWasPriceCoupon(c, offers));
@@ -92,14 +93,14 @@ export function buildCouponRows(
     const lead = leadOffer(offers, merchant) ?? offers[0] ?? null;
     const appliedLabel =
       applied != null && lead
-        ? formatCountryPrice(applied, lead.currency, country).primary.replace(/\u00A0/g, " ")
+        ? formatCountryPrice(applied, lead.currency, country, locale).primary.replace(/\u00A0/g, " ")
         : null;
     const upToLabel = applied == null ? best.discount : null;
     // Once per card, on the row whose retailer holds the cheapest matching
     // offer; with no offers at all there is nothing to compute on.
     let effectiveLabel: string | null = null;
     if ((merchant === cheapestMerchant || cheapestMerchant === "") && lead && effective != null) {
-      effectiveLabel = formatCountryPrice(effective, lead.currency, country).primary.replace(
+      effectiveLabel = formatCountryPrice(effective, lead.currency, country, locale).primary.replace(
         /\u00A0/g,
         " ",
       );

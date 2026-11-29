@@ -1115,10 +1115,10 @@ describe("coverage line (REEA-290)", () => {
   });
 });
 
-describe("empty-state hint line (REEA-332 item 2)", () => {
+describe("one empty-state message (REEA-1328 consolidates REEA-332)", () => {
   const HINT = "No matches — try a shorter phrase.";
 
-  it("shows one hint line under the count heading when the answer is empty", async () => {
+  it("renders the single empty-state card, not a second hint line under the h1", async () => {
     searchParams.set("q", "zzxwq kvqpl");
     await act(async () => {
       render(
@@ -1127,13 +1127,12 @@ describe("empty-state hint line (REEA-332 item 2)", () => {
     });
     const heading = document.querySelector("h1");
     expect(heading?.textContent).toContain("zzxwq kvqpl");
-    // The hint rides DIRECTLY under the count heading…
-    const hint = heading?.nextElementSibling;
-    expect(hint?.tagName).toBe("P");
-    expect(hint?.textContent).toBe(HINT);
-    // …in the stated treatment: small text, muted colour.
-    expect(hint?.getAttribute("style")).toContain("font: var(--rc-text-small)");
-    expect(hint?.getAttribute("style")).toContain("color: var(--rc-muted)");
+    const card = document.querySelector("[data-empty-state]") as HTMLElement | null;
+    expect(card).not.toBeNull();
+    expect(card?.textContent).toContain("No match found");
+    expect(card?.textContent).toContain("Check the spelling or try a broader search term.");
+    // REEA-1316 item 6 — the old second line is gone.
+    expect(document.body.textContent).not.toContain(HINT);
   });
 
   it("keeps heading + hint through staged convergence — one heading, hint under it", async () => {
@@ -1147,11 +1146,11 @@ describe("empty-state hint line (REEA-332 item 2)", () => {
       );
     });
     // Converged: the heading from the streamed shell stays (REEA-224 geometry),
-    // exactly one h1, hint line beneath it, then the empty-state card.
+    // exactly one h1, then the ONE empty-state card — no second hint line.
     const headings = document.querySelectorAll("h1");
     expect(headings).toHaveLength(1);
     expect(headings[0].textContent).toContain("zzxwq");
-    expect(headings[0].nextElementSibling?.textContent).toBe(HINT);
+    expect(document.body.textContent).not.toContain(HINT);
     expect(document.body.textContent).toContain("No match found");
   });
 
@@ -1302,9 +1301,11 @@ describe("REEA-721 QA item5 — honest empty in the SERVED streamed document", (
     );
     const html = await drain(stream);
     // QA grade item 5: the delivered document itself states the honest zero —
-    // count heading plus its hint line — not only the filter row over space.
+    // count heading plus the ONE empty-state message — not only the filter row.
     expect(html).toContain("zzxwq");
-    expect(html).toContain("No matches — try a shorter phrase.");
+    expect(html).toContain("No match found");
+    expect(html).toContain("Check the spelling or try a broader search term.");
+    expect(html).not.toContain("No matches — try a shorter phrase.");
   });
 
   it("keeps the skeleton while a finalized-at-budget zero is still provisional", async () => {

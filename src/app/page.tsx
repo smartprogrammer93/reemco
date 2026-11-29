@@ -4,6 +4,7 @@ import { after } from "next/server";
 import type { Metadata } from "next";
 import SearchForm from "@/components/SearchForm";
 import HomeDiscoveryModules, { HomeDiscoverySkeleton } from "@/components/HomeDiscoveryModules";
+import ShareHomeButton from "@/components/ShareHomeButton";
 import { collectLiveResultsStagedAdmitted } from "@/lib/collect/live-search";
 import { collectHomeDiscovery } from "@/lib/collect/home-discovery";
 // REEA-1078 S2 — dead-lane retirement for the chip pre-warm fan-outs.
@@ -11,6 +12,7 @@ import { readRetiredLanes } from "@/lib/collect/lane-health";
 import { getTrendingChips } from "@/lib/trending-chips";
 import { getStrings } from "@/lib/i18n";
 import { resolveRequestLocale } from "@/lib/i18n-server";
+import { siteOrigin } from "@/lib/site-origin";
 import "./surfaces.css";
 
 /* Direction A "Shelf" home (REEA-1055 §3, REEA-1069): espresso hero with ONE
@@ -85,6 +87,7 @@ export default async function Home() {
           <div className="rc-masthead-top">
             <span className="rc-kicker">{t.kicker}</span>
             <span className="rc-dateline">KUWAIT · KWD · {t.datelineLive} {datelineTime}</span>
+            <ShareHomeButton locale={locale} origin={siteOrigin()} />
           </div>
           <h1>
             {t.heroLead} <span className="hero-accent">{t.heroAccent}</span>

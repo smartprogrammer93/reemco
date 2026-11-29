@@ -84,6 +84,7 @@ interface ShareOffer {
 export function shareOffers(
   product: NormalizedProduct,
   scope: CountryCode,
+  locale: Locale = "en",
 ): ShareOffer[] {
   const byRetailer = new Map<string, ShareOffer>();
   for (const offer of product.offers as PriceOffer[]) {
@@ -95,7 +96,7 @@ export function shareOffers(
     const kwd = toKwdNumeric(offer.price, offer.currency);
     const candidate: ShareOffer = {
       retailer,
-      price: formatCountryPrice(offer.price, offer.currency, scope).primary,
+      price: formatCountryPrice(offer.price, offer.currency, scope, locale).primary,
       kwd,
     };
     const current = byRetailer.get(key);
@@ -134,7 +135,7 @@ export function buildWhatsAppShare(opts: {
   const scope = opts.country ?? HOME_MARKET;
   const title = capShareTitle(opts.product.title);
   const pdpUrl = buildPdpShareUrl(opts.origin, opts.product.productId, opts.query);
-  const offers = shareOffers(opts.product, scope);
+  const offers = shareOffers(opts.product, scope, opts.locale);
 
   const message =
     offers.length > 0

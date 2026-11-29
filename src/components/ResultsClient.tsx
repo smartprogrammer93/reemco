@@ -490,7 +490,7 @@ function RelatedBand({
                 <span className="related-item-title">{p.title}</span>
                 {priced ? (
                   <span className="related-item-meta" style={{ font: "var(--rc-text-small)", color: "var(--rc-muted)" }}>
-                    {t.fromWord} {formatPrice(priced.price, priced.currency)}
+                    {t.fromWord} {formatPrice(priced.price, priced.currency, locale)}
                   </span>
                 ) : null}
               </Link>
@@ -548,7 +548,7 @@ function AccessoryBand({
                 <span className="related-item-title">{p.title}</span>
                 {priced ? (
                   <span className="related-item-meta" style={{ font: "var(--rc-text-small)", color: "var(--rc-muted)" }}>
-                    {t.fromWord} {formatPrice(priced.price, priced.currency)}
+                    {t.fromWord} {formatPrice(priced.price, priced.currency, locale)}
                   </span>
                 ) : null}
               </Link>
@@ -630,7 +630,7 @@ function ZeroRecovery({
                 >
                   <span className="related-item-title">{item.product.title}</span>
                   <span className="related-item-meta" style={{ font: "var(--rc-text-small)", color: "var(--rc-muted)" }}>
-                    {t.fromWord} {formatPrice(item.price, item.currency)}
+                    {t.fromWord} {formatPrice(item.price, item.currency, locale)}
                   </span>
                 </Link>
               </li>
@@ -683,7 +683,7 @@ function ZeroRecovery({
                 >
                   <span className="related-item-title">{item.product.title}</span>
                   <span className="related-item-meta" style={{ font: "var(--rc-text-small)", color: "var(--rc-muted)" }}>
-                    {t.fromWord} {formatPrice(item.price, item.currency)}
+                    {t.fromWord} {formatPrice(item.price, item.currency, locale)}
                   </span>
                 </Link>
               </li>
@@ -1177,41 +1177,6 @@ function ResultsHead({
       {children}
     </div>
   );
-}
-
-/* The honest-empty hint sits DIRECTLY under the h1 (REEA-332 item 2): one
-   muted line naming the retry shape. It renders only once the answer is an
-   honest zero — never while a finalized-at-budget snapshot may still deepen. */
-function HintLine({ locale }: { locale?: Locale }) {
-  const t = getStrings(locale ?? clientLocale());
-  return <p style={{ font: "var(--rc-text-small)", color: "var(--rc-muted)" }}>{t.emptyHint}</p>;
-}
-
-function ResultsHint({
-  stage,
-  query,
-  page,
-  country,
-  showOutOfStock,
-  locale,
-}: {
-  stage: Promise<LiveSearchResult>;
-  query: string;
-  page: number;
-  country: CountryCode | null;
-  showOutOfStock: boolean;
-  locale?: Locale;
-}) {
-  const snap = use(stage);
-  if (snap.settled === false) return null;
-  const visible = stagedView(snap, query, page, country, showOutOfStock);
-  if (visible.length > 0) return null;
-  // REEA-1114 AC2 — "try a shorter phrase" is only true for a genuine
-  // no-match (a). A filter-hidden zero (b) and an outage (c) have their own
-  // story in the empty state; the hint must not contradict it.
-  const hidden = hiddenMatchReport(snap.products, query, country, showOutOfStock, page);
-  if (emptyMatchCase(hidden, collectionFailed(snap.notes)).kind !== "a") return null;
-  return <HintLine locale={locale} />;
 }
 
 /* The meta subline under the heading: count + retailer offers + the live
@@ -1980,7 +1945,6 @@ function StagedResults(props: {
           <SelectionRow country={country} showOutOfStock={showOutOfStock} locale={locale} onSelectCountry={onSelectCountry} onToggleStock={onToggleStock} onRefresh={onRefresh} hiddenByStock={hiddenByStock} hiddenByCountry={hiddenByCountry} />
           <ResultsHead query={query} country={country} locale={locale}>
             <Suspense fallback={null}>
-              <ResultsHint stage={finalPromise} query={query} page={page} country={country} showOutOfStock={showOutOfStock} locale={locale} />
             </Suspense>
           </ResultsHead>
           <StatusLegend locale={locale} />
@@ -2042,7 +2006,6 @@ function StagedResults(props: {
         <CollectionPendingFlag pending={finalSnap.settled === false} />
         <SelectionRow country={country} showOutOfStock={showOutOfStock} locale={locale} onSelectCountry={onSelectCountry} onToggleStock={onToggleStock} onRefresh={onRefresh} hiddenByStock={hiddenByStock} hiddenByCountry={hiddenByCountry} />
         <ResultsHead query={query} country={country} locale={locale}>
-          {products.length === 0 && query.length > 0 && emptyCase?.kind === "a" ? <HintLine locale={locale} /> : null}
         </ResultsHead>
         <StatusLegend locale={locale} />
         <ResultsMeta products={products} query={query} renderStartMs={props.renderStartMs} locale={locale} />
@@ -2172,14 +2135,6 @@ function StagedResults(props: {
           moves when it lands. */}
       <ResultsHead query={query} country={country} locale={locale}>
         <Suspense fallback={null}>
-          <ResultsHint
-            stage={finalPromise}
-            query={query}
-            page={page}
-            country={country}
-            showOutOfStock={showOutOfStock}
-            locale={locale}
-          />
         </Suspense>
       </ResultsHead>
       {/* REEA-1218 AC-3 — render the alias disclosure in the INITIAL streamed
@@ -2494,7 +2449,6 @@ function ResultsInner(props: {
     <ResultsErrorBoundary locale={locale}>
       <SelectionRow country={country} showOutOfStock={showOutOfStock} locale={locale} onSelectCountry={onSelectCountry} onToggleStock={onToggleStock} onRefresh={onRefresh} hiddenByStock={plainHidden.stock} hiddenByCountry={plainHidden.country} />
       <ResultsHead query={query} country={country} locale={locale}>
-        {zero && plainEmptyCase.kind === "a" ? <HintLine locale={locale} /> : null}
       </ResultsHead>
       <StatusLegend locale={locale} />
       <ResultsMeta products={products} query={query} renderStartMs={props.renderStartMs} locale={locale} />

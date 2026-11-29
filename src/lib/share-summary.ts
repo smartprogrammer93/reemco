@@ -36,7 +36,7 @@ export function buildShareSummary(
   const now = opts.now ?? Date.now();
   const offers = sortOffers(product.offers, product.coupons[0] ?? null).slice(0, SUMMARY_MAX_OFFERS);
   const offerLine = offers
-    .map((o) => `${o.merchant} ${formatCountryPrice(o.price, o.currency, country).primary}`)
+    .map((o) => `${o.merchant} ${formatCountryPrice(o.price, o.currency, country, opts.locale).primary}`)
     .join(" · ");
   const pieces: string[] = [];
   if (offerLine) pieces.push(offerLine);

@@ -132,7 +132,7 @@ describe("REEA-1142 AC2 — the headline is the local offer", () => {
     const { container } = render(
       <ProductResultCard product={card([SAR_OFFER])} isBest rank={0} locale="ar" />,
     );
-    expect(text(container)).toContain("لا يوجد عرض في الكويت · سعر السعودية من KD 0.47");
+    expect(text(container)).toContain("لا يوجد عرض في الكويت · سعر السعودية من 0.47 د.ك");
   });
 
   it("the lead CTA names the market instead of claiming a Kuwait best price", () => {

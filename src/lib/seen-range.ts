@@ -272,9 +272,13 @@ export function attachSeenRanges(
 /** Range label through the EXISTING country-led formatter (AC4): each end
  *  renders like every other price on the card ("KD 4,099"); a one-value
  *  window collapses to the single figure. */
-export function formatSeenRangeLabel(range: SeenRange, country: CountryCode | null): string {
-  const lo = formatCountryPrice(range.min.price, range.min.currency, country).primary;
+export function formatSeenRangeLabel(
+  range: SeenRange,
+  country: CountryCode | null,
+  locale: import("@/lib/i18n").Locale = "en",
+): string {
+  const lo = formatCountryPrice(range.min.price, range.min.currency, country, locale).primary;
   if (range.max.price === range.min.price && range.max.currency === range.min.currency) return lo;
-  const hi = formatCountryPrice(range.max.price, range.max.currency, country).primary;
+  const hi = formatCountryPrice(range.max.price, range.max.currency, country, locale).primary;
   return `${lo}\u2013${hi}`;
 }

@@ -23,7 +23,8 @@
  *     amount is unknown) instead of overstating the alternative.
  */
 import type { PriceOffer, ProductAlternative } from "@/types/product";
-import { formatKWD, formatPrice, toKwdFactor } from "@/lib/format";
+import { formatKwdLabel, formatPrice, toKwdFactor } from "@/lib/format";
+import type { Locale } from "@/lib/i18n";
 import { compositionOfOffer, effectiveKwdOfOffer } from "@/lib/price-composition";
 
 /**
@@ -91,13 +92,13 @@ function normaliseLabelSpaces(label: string): string {
  *   non-KWD source with no reference factor     → "SAR 3,279.00" (own symbol,
  *     never a bare native amount under a KD label — REEA-195 pass-through)
  */
-export function railFromPriceLabel(a: ProductAlternative): string {
+export function railFromPriceLabel(a: ProductAlternative, locale: Locale = "en"): string {
   const code = railSourceCode(a);
-  if (code === "KWD") return formatPrice(a.fromPrice, "KWD");
+  if (code === "KWD") return formatPrice(a.fromPrice, "KWD", locale);
   if (!toKwdFactor(code)) {
-    return normaliseLabelSpaces(formatPrice(a.fromNativePrice ?? a.fromPrice, code));
+    return normaliseLabelSpaces(formatPrice(a.fromNativePrice ?? a.fromPrice, code, locale));
   }
-  return `≈KD ${formatKWD(a.fromPrice)}`;
+  return `≈${formatKwdLabel(a.fromPrice, locale)}`;
 }
 
 /**
@@ -116,6 +117,7 @@ export function railFromPriceLabel(a: ProductAlternative): string {
 export function railFromPriceLabelGuarded(
   a: ProductAlternative,
   cardLeadKwd: number | null | undefined,
+  locale: Locale = "en",
 ): string | null {
   const code = railSourceCode(a);
   if (
@@ -127,8 +129,8 @@ export function railFromPriceLabelGuarded(
     a.fromPrice > cardLeadKwd * RAIL_UNIT_GUARD_FACTOR
   ) {
     return a.fromNativePrice != null && Number.isFinite(a.fromNativePrice)
-      ? normaliseLabelSpaces(formatPrice(a.fromNativePrice, code))
+      ? normaliseLabelSpaces(formatPrice(a.fromNativePrice, code, locale))
       : null;
   }
-  return railFromPriceLabel(a);
+  return railFromPriceLabel(a, locale);
 }
