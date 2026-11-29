@@ -465,7 +465,20 @@ async function fileBreach(b, ctx) {
     }),
   });
   const issue = created?.issue || created;
-  return { deduped: false, identifier: issue.identifier, id: issue.id, title };
+  // The create route parents a new issue to the routine lineage and does not
+  // apply blockedByIssueIds, so the two fields the breach rule names are set
+  // explicitly after creation and read back to prove they landed (the same
+  // field-hygiene PATCH the PM asked for on REEA-1329).
+  const patched = await api(`/api/issues/${issue.id}`, {
+    method: "PATCH",
+    body: JSON.stringify({ parentId: PARENT_ISSUE_ID, blockedByIssueIds: [MONITOR_ISSUE_ID] }),
+  });
+  const blockedBy = Array.isArray(patched?.blockedByIssueIds) ? patched.blockedByIssueIds : [];
+  const parentOk = patched?.parentId === PARENT_ISSUE_ID;
+  if (!parentOk || !blockedBy.includes(MONITOR_ISSUE_ID)) {
+    console.warn(`WARN ${issue.identifier}: parent/blocker PATCH did not read back as requested`);
+  }
+  return { deduped: false, identifier: issue.identifier, id: issue.id, title, parentOk, blockedByMonitor: blockedBy.includes(MONITOR_ISSUE_ID) };
 }
 
 async function postRunRecord(line) {
@@ -473,6 +486,42 @@ async function postRunRecord(line) {
     method: "POST",
     body: JSON.stringify({ body: line }),
   });
+}
+
+/**
+ * Wait until the page's own DOM is quiet: the staged flush appends cards and
+ * offer rows after the first settled stage, so a read taken the moment the
+ * pending flag clears can miss a row that appends a beat later (measured:
+ * /c/headphones 1280 read 6 carriers mid-flush while the settled page paints
+ * 7, and the sentence had already moved to 7). Sample the card/row/coverage
+ * signature until it has been unchanged for `quietMs`; a page that never
+ * quiets inside `capMs` is read as-is and flagged `unstable` on the record.
+ */
+async function waitForStable(page, quietMs = 2500, capMs = 60000) {
+  const start = Date.now();
+  let last = null;
+  let lastChange = Date.now();
+  while (Date.now() - start < capMs) {
+    const sig = await page
+      .evaluate(() => {
+        const cards = document.querySelectorAll("article.rc-card").length;
+        const rows = document.querySelectorAll("li.offer-row, li.rc-offer-row").length;
+        const cov =
+          (document.querySelector(".coverage-line")?.textContent ?? "") +
+          (document.querySelector(".rc-cat-coverage")?.textContent ?? "");
+        return `${cards}|${rows}|${cov.length}|${cov}`;
+      })
+      .catch(() => null);
+    if (sig === null) return false;
+    if (sig !== last) {
+      last = sig;
+      lastChange = Date.now();
+    } else if (Date.now() - lastChange >= quietMs) {
+      return true;
+    }
+    await page.waitForTimeout(500);
+  }
+  return false;
 }
 
 /* -------------------------------------------------------------------- main */
@@ -542,15 +591,35 @@ if (!LANE_ONLY) {
             .catch(() => null);
           await page.waitForTimeout(2500);
         }
-        const data = await page.evaluate(extractInPage);
-        const carry = parseCarry(data.coverage);
-        const zero = data.cards === 0 || data.offerRows === 0;
+        // A read taken mid-flush cannot prove an overclaim: the sentence and
+        // the cards would describe different moments. Measure until the DOM is
+        // quiet AND the sentence reconciles with the painted cards (or the page
+        // is a zero page); a genuinely overclaiming page stays inconsistent
+        // after every retry, and that is the breach we file.
+        let data = null;
+        let carry = null;
+        let zero = false;
+        let stable = false;
+        let reconciled = false;
+        for (let attempt = 0; attempt < 4; attempt += 1) {
+          stable = await waitForStable(page, 3000, 45000);
+          data = await page.evaluate(extractInPage);
+          carry = parseCarry(data.coverage);
+          zero = data.cards === 0 || data.offerRows === 0;
+          const ceiling =
+            carry.exactModel
+              ? Math.max(data.distinctInMarket.length, data.cards)
+              : data.distinctInMarket.length;
+          reconciled = carry.count <= ceiling && !(zero && carry.count > 0);
+          if (reconciled || !stable) break;
+          await page.waitForTimeout(3000);
+        }
         const contradictions = [];
         // Coverage breach A: the promised in-market carrier count exceeds
         // what the shelf actually paints. An exact-model claim counts cards
         // (REEA-1261's semantic), so its ceiling is the rendered card count.
         const ceiling = carry.exactModel ? Math.max(data.distinctInMarket.length, data.cards) : data.distinctInMarket.length;
-        if (carry.count > ceiling) {
+        if (stable && carry.count > ceiling) {
           contradictions.push({
             condition: carry.exactModel
               ? `coverage overstatement — ${carry.count} carry this exact model above ${ceiling} rendered in-market carriers`
@@ -558,7 +627,7 @@ if (!LANE_ONLY) {
           });
         }
         // Coverage breach B: a self-contradictory zero page.
-        if (zero && carry.count > 0) {
+        if (stable && zero && carry.count > 0) {
           contradictions.push({ condition: `zero-page contradiction — "${carry.count} carry this" above 0 offers` });
         }
         if (SHOTS_ON) {
@@ -580,6 +649,8 @@ if (!LANE_ONLY) {
           exactModel: carry.exactModel,
           carryRaw: carry.raw,
           zero,
+          stable,
+          reconciled,
           contradictions,
         });
         console.log(
@@ -692,13 +763,15 @@ const runLine = [
   "",
   `- Stamp: \`${before.stamp}\` · health \`${JSON.stringify(before.health)}\` · head ${headStable ? "stable" : "MOVED (void)"}`,
   `- Panel: ${pagesChecked} page loads (${PANEL_PAGES.length} pages + ${QUERIES.length + ZERO_QUERIES.length} queries × ${LOCALES.length} locales × ${WIDTHS.length} widths)`,
+  `- Unstable reads (not evaluated): ${pages.filter((p) => p.stable === false).length}`,
   `- Lane health: week ${lane.week ?? "n/a"} · ${lane.lanes.length} measured lanes · ${lane.quarantined.length} quarantined · comparison_depth ${lane.comparisonDepth ? (lane.comparisonDepth.ratio * 100).toFixed(1) + "%" : "n/a"}`,
   `- Breaches: ${breaches.length} measured · ${filed.length} filed · ${deduped.length} deduped${FORCE_BREACH ? " · forced control included" : ""}`,
+  FORCE_BREACH ? "- Mode: **negative control** (one synthetic coverage breach injected to exercise the filing path)." : null,
   clean ? "- Result: **clean** — no coverage or lane breach." : `- Result: **breach** — see ${[...filed, ...deduped].map((f) => `[${f.identifier}](/REEA/issues/${f.identifier})`).join(", ") || "dry run"}.`,
   lane.quarantined.length
     ? `- Quarantined: ${lane.quarantined.map((q) => `${q.merchant} ${(q.successRate * 100).toFixed(1)}% (owner ${q.owner}, re-check ${q.recheckAt})`).join("; ")}`
     : "- Quarantined: none.",
-].join("\n");
+].filter(Boolean).join("\n");
 
 console.log("\n" + runLine.replace(/^\*\*.*\*\*$/, "").trim());
 if (!DRY_RUN && headStable) await postRunRecord(runLine);
