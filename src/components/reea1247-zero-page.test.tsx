@@ -185,20 +185,25 @@ describe("REEA-1247 AC1/AC2/AC3 — the xyzzy zero page is internally consistent
 });
 
 describe("REEA-1247 AC4 — nearest in-market recovery", () => {
-  it("renders ≤5 live in-market matches, each labelled with the matched term", async () => {
+  it("renders the live in-market matches, each labelled with the matched term", async () => {
     await act(async () => {
       renderZero(DYSON, "dyson airwrap case", "en");
     });
-    const band = document.querySelector('[data-recovery-band="true"]') as HTMLElement;
-    expect(band).not.toBeNull();
-    expect(band.getAttribute("aria-label")).toBe("You might also like");
-    const items = Array.from(band.querySelectorAll("[data-recovery-item]"));
+    // REEA-1334 — the same set now renders as a full card shelf (the compact
+    // band is superseded, never duplicated); every card keeps the honesty
+    // stamp and the matched query term.
+    const shelf = document.querySelector('[data-recovery-shelf="true"]') as HTMLElement;
+    expect(shelf).not.toBeNull();
+    expect(shelf.getAttribute("aria-label")).toBe("None carry this exact model — closest matches");
+    const items = Array.from(shelf.querySelectorAll("[data-recovery-item]"));
     expect(items.length).toBeGreaterThan(0);
-    expect(items.length).toBeLessThanOrEqual(5);
+    expect(items.length).toBeLessThanOrEqual(8);
     for (const item of items) {
       expect(item.getAttribute("data-recovery-market")).toBe("KW");
       expect(item.getAttribute("data-recovery-term")).toBe("dyson");
-      expect(item.textContent).toContain("Closest match: “dyson”");
+      expect(item.getAttribute("data-not-exact-match")).toBe("true");
+      expect(item.textContent).toContain("Not an exact match");
+      expect(item.textContent).toContain("similar model");
       // The rendered price is a real Kuwait offer from this run.
       expect(item.textContent).toMatch(/KD|د\.ك/);
     }
@@ -206,33 +211,32 @@ describe("REEA-1247 AC4 — nearest in-market recovery", () => {
     expect(document.querySelector('[data-foreign-band="true"]')).toBeNull();
   });
 
-  it("keeps the Arabic recovery band and matched-term label", async () => {
+  it("keeps the Arabic recovery shelf and matched-term label", async () => {
     await act(async () => {
       renderZero(DYSON, "dyson airwrap case", "ar");
     });
-    const band = document.querySelector('[data-recovery-band="true"]') as HTMLElement;
-    expect(band).not.toBeNull();
-    expect(band.textContent).toContain("قد يعجبك أيضًا");
-    expect(band.textContent).toContain("أقرب مطابقة: «dyson»");
+    const shelf = document.querySelector('[data-recovery-shelf="true"]') as HTMLElement;
+    expect(shelf).not.toBeNull();
+    expect(shelf.textContent).toContain("لا يوجد من يوفّر هذا الطراز بالتحديد — أقرب المطابقات");
+    expect(shelf.textContent).toContain("ليست مطابقة تامة");
   });
 });
 
 describe("REEA-1247 AC5 — nothing in market is stated, foreign offers separated", () => {
-  it("says 'Not stocked in Kuwait' and keeps the foreign band apart", async () => {
+  it("says 'Not stocked in Kuwait' and labels the foreign cards by market", async () => {
     await act(async () => {
       renderZero(SONY_FOREIGN, "sony wh-1000xm6 ear pads", "en");
     });
     const text = (document.body.textContent ?? "").replace(/\s+/g, " ");
     expect(text).toContain("Not stocked in Kuwait");
     expect(document.querySelector('[data-recovery-band="true"]')).toBeNull();
-    const foreign = document.querySelector('[data-foreign-band="true"]') as HTMLElement;
-    expect(foreign).not.toBeNull();
-    expect(foreign.getAttribute("aria-label")).toBe("Available outside Kuwait");
-    const rows = Array.from(foreign.querySelectorAll("[data-foreign-item]"));
+    const shelf = document.querySelector('[data-recovery-shelf="true"]') as HTMLElement;
+    expect(shelf).not.toBeNull();
+    const rows = Array.from(shelf.querySelectorAll("[data-recovery-item]"));
     expect(rows.length).toBeGreaterThan(0);
-    expect(rows.length).toBeLessThanOrEqual(5);
+    expect(rows.length).toBeLessThanOrEqual(8);
     for (const row of rows) {
-      expect(row.getAttribute("data-market")).toBe("SA");
+      expect(row.getAttribute("data-recovery-market")).toBe("SA");
       expect(row.getAttribute("data-recovery-term")).toBe("sony");
     }
     // The Dyson row carries no query term — it is not padded into recovery.
@@ -245,6 +249,6 @@ describe("REEA-1247 AC5 — nothing in market is stated, foreign offers separate
     });
     const text = (document.body.textContent ?? "").replace(/\s+/g, " ");
     expect(text).toContain("غير متوفر في الكويت");
-    expect(text).toContain("متوفر خارج الكويت");
+    expect(text).toContain("لا يوجد من يوفّر هذا الطراز بالتحديد — أقرب المطابقات");
   });
 });

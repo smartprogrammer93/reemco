@@ -275,6 +275,17 @@ const en = {
   closestMatchChip: "Closest match: “{term}”",
   notStockedInKuwait: "Not stocked in Kuwait",
   foreignAlternativesLabel: "Available outside Kuwait",
+  // REEA-1334 — the zero-exact-match recovery shelf. The header states the
+  // honesty contract in one sentence (none carry the exact model), and every
+  // card carries the visible stamp plus the payload's own match reason, so a
+  // closest match can never read as the exact product.
+  recoveryShelfTitle: "None carry this exact model — closest matches",
+  notExactMatchStamp: "Not an exact match",
+  matchStampVariant: "different variant",
+  matchStampSameFamily: "same product family",
+  matchStampSameBrand: "same brand",
+  matchStampSimilarModel: "similar model",
+  matchStampRelated: "similar product",
   // REEA-1201 (Bet 7A-2) — the honest in-scope count line. The number is the
   // payload's primary-scope card count (never the padded shelf), so the line
   // says "in-scope" and names the query. Arabic carries its own dual/few/other
@@ -675,6 +686,14 @@ const ar: typeof en = {
   closestMatchChip: "أقرب مطابقة: «{term}»",
   notStockedInKuwait: "غير متوفر في الكويت",
   foreignAlternativesLabel: "متوفر خارج الكويت",
+  // REEA-1334 — the AR side of the zero-exact-match recovery shelf.
+  recoveryShelfTitle: "لا يوجد من يوفّر هذا الطراز بالتحديد — أقرب المطابقات",
+  notExactMatchStamp: "ليست مطابقة تامة",
+  matchStampVariant: "نسخة مختلفة",
+  matchStampSameFamily: "عائلة المنتج نفسها",
+  matchStampSameBrand: "العلامة التجارية نفسها",
+  matchStampSimilarModel: "طراز مشابه",
+  matchStampRelated: "منتج مشابه",
   // REEA-1201 (Bet 7A-2) — Arabic plural ladder for the honest count line.
   inScopeCountOne: "منتج واحد ضمن نطاق البحث عن «{q}»",
   inScopeCountDual: "منتجان ضمن نطاق البحث عن «{q}»",

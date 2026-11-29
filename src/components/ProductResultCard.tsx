@@ -642,6 +642,8 @@ export default function ProductResultCard({
   cascadeIndex,
   queryId,
   shareOrigin,
+  matchStamp,
+  recoveryMeta,
 }: {
   product: NormalizedProduct;
   isBest?: boolean;
@@ -658,6 +660,19 @@ export default function ProductResultCard({
   cascadeIndex?: number;
   /** REEA-1255 — server-resolved origin for the share's PDP URL. */
   shareOrigin?: string;
+  /**
+   * REEA-1334 — the zero-exact-match recovery stamp. Present only on a card
+   * painted inside the "closest matches" shelf: the visible "not an exact
+   * match" label plus the payload's own match reason. Absent on every primary
+   * shelf card, so ordinary pages render byte-for-byte.
+   */
+  matchStamp?: { label: string; reason: string; reasonKey: string };
+  /**
+   * REEA-1334 — non-visual recovery facts for QA/probes: the query term this
+   * card carries and the market its lead offer speaks for. Attribute-only; no
+   * layout or class change.
+   */
+  recoveryMeta?: { matchedTerm: string; market: CountryCode };
 }) {
   const detail = variant === "detail";
   const t = getStrings(locale ?? clientLocale());
@@ -954,6 +969,19 @@ export default function ProductResultCard({
       style={cascadeIndex != null ? ({ "--cascade-index": cascadeIndex } as React.CSSProperties) : undefined}
       data-rank={rank >= 0 ? rank + 1 : undefined}
       {...comparisonAttrs}
+      {...(recoveryMeta
+        ? {
+            "data-recovery-item": "true",
+            "data-recovery-term": recoveryMeta.matchedTerm,
+            "data-recovery-market": recoveryMeta.market,
+          }
+        : {})}
+      {...(matchStamp
+        ? {
+            "data-not-exact-match": "true",
+            "data-match-reason": matchStamp.reasonKey,
+          }
+        : {})}
     >
       <div className="rc-card-top">
         <span className="rc-card-cat">{product.brand || t.allProducts}</span>
@@ -970,6 +998,34 @@ export default function ProductResultCard({
           </span>
         </span>
       </div>
+
+      {matchStamp ? (
+        // REEA-1334 AC-2 — every recovery card carries the visible honesty
+        // stamp AND the payload's own match reason beside it. The stamp is
+        // part of the card (not a page-level disclaimer), so a screenshot of
+        // one card cannot present it as the exact product.
+        <p
+          className="rc-match-stamp"
+          data-not-exact-match="true"
+          data-match-reason={matchStamp.reasonKey}
+          style={{
+            alignSelf: "flex-start",
+            display: "inline-flex",
+            alignItems: "center",
+            flexWrap: "wrap",
+            gap: "6px",
+            font: "var(--rc-text-small)",
+            color: "var(--rc-warn)",
+            border: "1px solid var(--rc-line-strong)",
+            borderRadius: "var(--rc-radius-chip)",
+            padding: "2px 10px",
+          }}
+        >
+          <span>{matchStamp.label}</span>
+          <span aria-hidden>·</span>
+          <span data-match-stamp-reason="true">{matchStamp.reason}</span>
+        </p>
+      ) : null}
 
       <CardMedia
         product={product}

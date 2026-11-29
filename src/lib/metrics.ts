@@ -359,6 +359,19 @@ export interface WeekCounters extends Record<TtvBand, number> {
   searches: number;
   /** Searches whose converged answer carried zero offers. */
   zero_offer_searches: number;
+  /**
+   * REEA-1334 — served pages whose EXACT shelf was empty (zero primary-scope
+   * cards) while the run still held live rows. This is the dead-end
+   * population the recovery shelf addresses; it is a different population
+   * from `zero_offer_searches`, which only counts a snapshot with NO products
+   * at all. `recovery_shelf_searches` is the subset whose served document
+   * painted the recovery shelf, so `zero_exact_match_searches −
+   * recovery_shelf_searches` is the residual "still dead" count. Aggregate
+   * integers only — no query text, no identifiers, no per-query row.
+   */
+  zero_exact_match_searches: number;
+  /** REEA-1334 — the subset of the above that rendered a recovery shelf. */
+  recovery_shelf_searches: number;
   /** Offers delivered per retailer (the coverage-line `hits`, summed). */
   offers_by_retailer: Record<string, number>;
   /**
@@ -486,6 +499,10 @@ export function emptyWeek(): WeekCounters {
     filter_hidden_searches: 0,
     duplicate_cards: 0,
     cross_market_offers: 0,
+    // REEA-1334 — zero-exact-match population and its recovered subset.
+    // Weeks stored before this extension backfill 0.
+    zero_exact_match_searches: 0,
+    recovery_shelf_searches: 0,
     // REEA-1200 — bot/health-check serves excluded from the clean CTR
     // denominator. Weeks stored before this extension backfill 0.
     bot_serves: 0,
@@ -576,6 +593,9 @@ function backfillWeek(week: WeekCounters): WeekCounters {
     "duplicate_cards",
     // REEA-1142 — cross-market offer aggregate (integer, no identifiers).
     "cross_market_offers",
+    // REEA-1334 — zero-exact-match serves and the recovery-shelf subset.
+    "zero_exact_match_searches",
+    "recovery_shelf_searches",
     // REEA-1200 — bot/health-check serves (the named CTR-denominator
     // subtraction). Weeks stored before this extension backfill 0.
     "bot_serves",
@@ -725,6 +745,22 @@ export interface SearchOutcome extends SearchOutcomeBase {
    */
   filterHidden?: boolean;
   /**
+   * REEA-1334 — true when the SERVED page's exact shelf was empty (zero
+   * primary-scope cards) while the run still held live rows. One boolean per
+   * serve folds into `zero_exact_match_searches`; no query text, no
+   * identifiers. Absent = false, so every pre-change caller stays
+   * byte-identical.
+   */
+  zeroExactMatch?: boolean;
+  /**
+   * REEA-1334 — true when that same served page painted the recovery shelf
+   * (≥1 closest-match card). The subset counter lets the reader separate
+   * "recovered" from "still dead": `zero_exact_match_searches −
+   * recovery_shelf_searches` is the residual dead-end count. One boolean per
+   * serve; aggregate only.
+   */
+  recoveryShelf?: boolean;
+  /**
    * REEA-1142 AC5 — offers on the served shelf whose market differs from the
    * selected market. One aggregate integer per serve; no per-offer record.
    */
@@ -793,6 +829,13 @@ export function applySearchOutcome(
   if (outcome.filteredEmpty === true) w.filtered_empty_searches += 1;
   // REEA-1267 — the filter-hid-matches population (escape explained it).
   if (outcome.filterHidden === true) w.filter_hidden_searches += 1;
+  // REEA-1334 — zero-exact-match pages and the recovered subset. The subset
+  // is clamped to its parent so a hostile blob can never invert the split:
+  // recovery_shelf_searches ≤ zero_exact_match_searches by construction.
+  if (outcome.zeroExactMatch === true) w.zero_exact_match_searches += 1;
+  if (outcome.recoveryShelf === true && outcome.zeroExactMatch === true) {
+    w.recovery_shelf_searches += 1;
+  }
   // REEA-1142 AC5 — cross-market offer aggregate. Clamped like every counter;
   // no upper invariant beyond the served offer count.
   w.cross_market_offers += clampCount(outcome.crossMarketOffers);

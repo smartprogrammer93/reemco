@@ -393,6 +393,8 @@ describe("REEA-807 store round-trip", () => {
       "latency_warm_band_lt_1s",
       "link_smoke",
       "offers_by_retailer",
+      // REEA-1334 — zero-exact-match population and its recovered subset.
+      "recovery_shelf_searches",
       "retailer_adapter_attempts",
       "retailer_adapter_failures",
       "searches",
@@ -412,6 +414,7 @@ describe("REEA-807 store round-trip", () => {
       "ttv_band_500_1000",
       "ttv_band_gt_5000",
       "ttv_band_lt_500",
+      "zero_exact_match_searches",
       "zero_offer_searches",
     ]);
     // REEA-871 — the extension maps carry retailer names only, same keys as

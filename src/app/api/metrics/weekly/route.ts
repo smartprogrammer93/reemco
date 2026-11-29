@@ -13,6 +13,7 @@
  * Response shape (no-store):
  * { generated_at, retention_weeks, weeks: { "<ISOWeek>": {
  *   searches, zero_offer_searches, offers_by_retailer,
+ *   zero_exact_match_searches, recovery_shelf_searches,
  *   serves_full, serves_pending,
  *   retailer_adapter_attempts, retailer_adapter_failures,
  *   latency_band_lt_1s, latency_band_1_3s, latency_band_3_10s,
@@ -480,6 +481,13 @@ export function weeklyResponse(
       // REEA-1142 AC5 — offers served outside the selected market (integer
       // aggregate; no identifiers).
       cross_market_offers: w.cross_market_offers,
+      // REEA-1334 — the zero-exact-match dead-end population and its recovered
+      // subset, published as SEPARATE integers so the reader can tell
+      // "recovered" from "still dead" without any per-query row:
+      // zero_exact_match_searches − recovery_shelf_searches is the residual.
+      // Both are aggregate counts; no query text, no identifiers.
+      zero_exact_match_searches: w.zero_exact_match_searches,
+      recovery_shelf_searches: w.recovery_shelf_searches,
       // REEA-1200 (Bet 7C fold-in, AC 7C-3/7C-4) — the CTR denominators as
       // SEPARATE integers, never one blended figure: raw is every served
       // search; clean is the same population minus the named bot/health-check
@@ -609,7 +617,10 @@ export function weeklyResponse(
         // and arithmetic on the wire, so the leading indicator is auditable.
         share_whatsapp:
           "share_whatsapp = browser `share_whatsapp` click beacons on the results-surface WhatsApp share anchor (type-only funnel event: no query, no id, no session), counted per ISO week from the same anonymous event store and 90-day window as the other funnel counters. share_whatsapp_per_1k_serves = share_whatsapp ÷ searches × 1000, a derived leading indicator with no gate this cycle; it is null, never 0, when the week has no serve to divide by. Baseline before the entry point shipped is 0. No per-user identifier is created or persisted: the stored row is `{ type, id, ts }`.",
-        source: "REEA-1148 bet #2 AC-6c/AC-8; REEA-1009 S1b; REEA-1200 bet 7C AC 7C-3/7C-4; REEA-1237 shopper CTR basis + top-query Pareto (v5 read); REEA-1255 WhatsApp share counter; REEA-1307 shopper-visible TTV + traffic reconciliation + CTR denominator floor; band definitions unchanged (REEA-871/REEA-884)",
+        // REEA-1334 — the zero-exact-match split states its own populations.
+        recovery_shelf:
+          "zero_exact_match_searches = served results pages whose EXACT shelf rendered zero primary-scope cards while the run still held live rows. It is a DIFFERENT population from zero_offer_searches, which counts a snapshot with no products at all: a typo query such as `whirpool microwave` fetches real microwave ovens, so zero_offer_searches does not see it even though the exact shelf is empty. recovery_shelf_searches = the subset whose served document painted the REEA-1334 'closest matches' shelf (≥1 card). The residual zero_exact_match_searches − recovery_shelf_searches is the 'still dead' count, published so the reader can tell recovered from dead without any per-query row. Both are aggregate integers folded once per serve: no query text, no identifier, no per-serve record.",
+        source: "REEA-1148 bet #2 AC-6c/AC-8; REEA-1009 S1b; REEA-1200 bet 7C AC 7C-3/7C-4; REEA-1237 shopper CTR basis + top-query Pareto (v5 read); REEA-1255 WhatsApp share counter; REEA-1307 shopper-visible TTV + traffic reconciliation + CTR denominator floor; REEA-1334 zero-exact-match recovery-shelf split; band definitions unchanged (REEA-871/REEA-884)",
       },
     },
     { headers: { "cache-control": "no-store" } },

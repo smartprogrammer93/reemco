@@ -16,6 +16,9 @@ import { recordQueryTerm } from "@/lib/query-terms";
 // REEA-1099 — the ONE results-page shelf card definition the renderer uses;
 // the comparison-depth counter folds over this same set.
 import { resultsShelfCards } from "@/lib/results-shelf";
+// REEA-1334 — the zero-exact-match recovery shelf population, folded from the
+// SAME served snapshot the renderer paints (no second fan-out, no query text).
+import { recoveryShelfCards } from "@/lib/recovery-shelf";
 // REEA-1141 AC-4 — the served streamed shelf's paint chain and its duplicate
 // fold: the SAME helpers the StageAppend boundaries run, so the counter can
 // never describe a different population than the page painted.
@@ -487,6 +490,15 @@ export default async function ResultsPage({
       const servedShelfEmpty = served
         ? resultsShelfCards(served, query, 1, country, showOutOfStock).length === 0
         : false;
+      // REEA-1334 — the recovery shelf the SERVED document paints: the exact
+      // shelf is empty and the same live snapshot holds ≥1 eligible closest
+      // match. The fold uses the renderer's own helper, so "recovered" is the
+      // page the shopper actually got, not a counterfactual. Aggregate-only:
+      // two booleans per serve, no query text, no identifiers.
+      const recoveryCards = served
+        ? recoveryShelfCards(served.products, query, country, showOutOfStock)
+        : [];
+      const recoveryShelfRendered = servedShelfEmpty && recoveryCards.length > 0;
       const servedHidden = served
         ? hiddenShelfMatches(served.products, query, 1, country, showOutOfStock).cards.length
         : 0;
@@ -558,6 +570,10 @@ export default async function ResultsPage({
         filterHidden,
         // REEA-1141 AC-4 — aggregate duplicate-card inflation (see above).
         duplicateCards,
+        // REEA-1334 — zero-exact-match served pages and the recovered subset,
+        // so the weekly read can separate "recovered" from "still dead".
+        zeroExactMatch: servedShelfEmpty,
+        recoveryShelf: recoveryShelfRendered,
         // REEA-1142 AC5 — cross-market offers on the served shelf.
         crossMarketOffers,
         // REEA-1200 (Bet 7C fold-in) — one boolean per serve: the shared

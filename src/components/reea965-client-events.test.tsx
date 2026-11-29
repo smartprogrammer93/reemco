@@ -157,9 +157,10 @@ describe("REEA-965 client offer events", () => {
     expect(sent.filter((e) => e.type === "result_impressed")).toHaveLength(1);
   });
 
-  it("fires related_click with the band item's cheapest-offer retailer", async () => {
+  it("fires result_click from the recovery shelf card's offer CTA", async () => {
     searchParams.set("q", "sony wh-1000xm6");
-    // The accessory-marked title under a device query scores 1 → related band.
+    // The accessory-marked title under a device query is a zero-primary row;
+    // REEA-1334 renders it as a closest-match card.
     await act(async () => {
       render(
         <ResultsClient
@@ -184,16 +185,17 @@ describe("REEA-965 client offer events", () => {
         />,
       );
     });
-    // REEA-1247 AC3 — a zero-primary page renders its matched rows in the
-    // relabelled recovery band, and their clicks ride the same related_click.
-    const band = document.querySelector('[data-recovery-band="true"]');
-    expect(band).not.toBeNull();
-    const link = band!.querySelector<HTMLAnchorElement>("a.related-item-link");
+    // REEA-1334 — the recovery surface is a card shelf now, so its offer CTA
+    // rides the same result_click contract as a primary card (retailer = the
+    // offer the CTA acts on).
+    const shelf = document.querySelector('[data-recovery-shelf="true"]');
+    expect(shelf).not.toBeNull();
+    const link = shelf!.querySelector<HTMLAnchorElement>("a.btn-primary");
     expect(link).not.toBeNull();
     await act(async () => {
       fireEvent.click(link as HTMLAnchorElement);
     });
-    const related = sent.filter((e) => e.type === "related_click");
+    const related = sent.filter((e) => e.type === "result_click");
     expect(related).toHaveLength(1);
     expect(related[0]).toMatchObject({
       queryId: "qid-9",

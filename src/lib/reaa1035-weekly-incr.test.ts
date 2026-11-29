@@ -359,6 +359,8 @@ describe("REEA-1035 stored schema + route byte-shape", () => {
       "offer_link_clicks",
       "offer_link_ctr_shopper",
       "offers_by_retailer",
+      // REEA-1334 — zero-exact-match population and its recovered subset.
+      "recovery_shelf_searches",
       "retailer_adapter_attempts",
       "retailer_adapter_failures",
       "searches",
@@ -373,6 +375,7 @@ describe("REEA-1035 stored schema + route byte-shape", () => {
       // REEA-1237 (PM scope extension) — the aggregate query-term Pareto
       "top_queries",
       "traffic_reconciliation",
+      "zero_exact_match_searches",
       "zero_offer_searches",
     ]);
     expect(Object.keys(week.link_smoke as object).sort()).toEqual([

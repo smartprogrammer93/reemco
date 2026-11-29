@@ -66,6 +66,9 @@ import { ARABIC_EMPTY_SUGGESTIONS, arabicQueryAlias } from "@/lib/arabic-lexicon
 // REEA-1247 — nearest in-market recovery for the zero-offer page: pure, live
 // from the run's own snapshot products, and never a fabricated offer.
 import { nearestMatches } from "@/lib/zero-recovery";
+// REEA-1334 — the zero-exact-match recovery shelf: the SAME live snapshot's
+// non-primary rows, rendered as full cards instead of a dead end.
+import { recoveryShelfCards, type RecoveryShelfCard } from "@/lib/recovery-shelf";
 // REEA-1266 — the ONE provisional-shell marker pair shared with the
 // /api/health funnel walk, so the probe's "still working" detection can never
 // drift from what this renderer actually stamps.
@@ -691,6 +694,109 @@ function ZeroRecovery({
           </ul>
         </section>
       ) : null}
+    </>
+  );
+}
+
+/* REEA-1334 AC-1/AC-2 — the zero-exact-match recovery shelf.
+   A page whose exact shelf is empty must not be a wall when the SAME run
+   already fetched live rows: the non-primary, query-term-carrying rows render
+   here as full result cards (the card contract, not compact chips), capped at
+   RECOVERY_SHELF_CAP, with the pinned honesty header above them. Every card
+   carries its visible "not an exact match" stamp and the payload's own match
+   reason, so a closest match can never read as the exact product. The shelf
+   replaces the REEA-1247 compact recovery band on pages where it renders (the
+   band would repeat the same rows); a page with no eligible row keeps the
+   band and the unchanged zero state (AC-4). */
+function recoveryStampFor(
+  card: RecoveryShelfCard,
+  t: ReturnType<typeof getStrings>,
+): { label: string; reason: string; reasonKey: string } {
+  const reason =
+    card.productScope === "variant"
+      ? t.matchStampVariant
+      : card.productScope === "consumable"
+        ? t.matchStampRelated
+        : card.matchReason === "brand_family"
+          ? t.matchStampSameBrand
+          : card.matchReason === "query_token"
+            ? t.matchStampSameFamily
+            : t.matchStampSimilarModel;
+  return { label: t.notExactMatchStamp, reason, reasonKey: card.matchReason };
+}
+
+function RecoveryShelf({
+  cards,
+  query,
+  page,
+  country,
+  showOutOfStock,
+  locale,
+  queryId,
+  renderStartMs,
+  shareOrigin,
+}: {
+  cards: RecoveryShelfCard[];
+  query: string;
+  page: number;
+  country: CountryCode | null;
+  showOutOfStock: boolean;
+  locale?: Locale;
+  queryId?: string;
+  renderStartMs?: number;
+  shareOrigin?: string;
+}) {
+  if (cards.length === 0) return null;
+  const l = locale ?? clientLocale();
+  const t = getStrings(l);
+  const anyInMarket = cards.some((card) => card.market === HOME_MARKET);
+  return (
+    <>
+      {/* REEA-1247 AC5 — when no eligible card carries a Kuwait offer the
+          page still states that plainly; the shelf below then carries the
+          foreign rows with their own market labels (never a KD figure). */}
+      {!anyInMarket ? (
+        <p
+          className="not-stocked-line"
+          data-not-stocked="true"
+          style={{ font: "var(--rc-text-small)", color: "var(--rc-muted)", marginTop: "var(--rc-space-4)" }}
+        >
+          {t.notStockedInKuwait}
+        </p>
+      ) : null}
+      <section
+        className="rc-recovery-shelf"
+        aria-label={t.recoveryShelfTitle}
+        data-recovery-shelf="true"
+        data-recovery-shelf-count={cards.length}
+        style={{ marginTop: "var(--rc-space-8)" }}
+      >
+        <h2
+          className="rc-recovery-shelf-title"
+          data-recovery-shelf-title="true"
+          style={{ font: "var(--rc-text-body)", color: "var(--rc-ink)", marginBottom: "var(--rc-space-2)" }}
+        >
+          {t.recoveryShelfTitle}
+        </h2>
+        <div className="rc-shelf">
+          {cards.map((card, i) => (
+            <ProductResultCard
+              key={card.product.productId}
+              product={card.product}
+              query={query}
+              rank={(page - 1) * PAGE_SIZE + i}
+              country={country}
+              showOutOfStock={showOutOfStock}
+              locale={locale}
+              renderStartMs={renderStartMs}
+              queryId={queryId}
+              shareOrigin={shareOrigin}
+              matchStamp={recoveryStampFor(card, t)}
+              recoveryMeta={{ matchedTerm: card.matchedTerm, market: card.market }}
+            />
+          ))}
+        </div>
+      </section>
     </>
   );
 }
@@ -1476,6 +1582,9 @@ function StageEmptyState(props: {
   locale?: Locale;
   /** REEA-965 — per-query metrics id for the band's related_click events. */
   queryId?: string;
+  /** REEA-1334 — the page's baked clock / share origin for the shelf cards. */
+  renderStartMs?: number;
+  shareOrigin?: string;
   /** REEA-1114 AC4 — in-place reveal handlers from the results shell. */
   onRevealOutOfStock?: () => void;
   onRevealAllCountries?: () => void;
@@ -1484,6 +1593,17 @@ function StageEmptyState(props: {
   if (props.query.length === 0) return null;
   const sections = stagedSections(snap, props.query, props.country, props.showOutOfStock);
   if (sections.primary.length > 0) return null;
+  // REEA-1334 — the recovery population is the SAME live snapshot's
+  // non-primary, query-term-carrying rows (never a second fan-out). When it is
+  // non-empty the shelf renders as full cards and the compact REEA-1247 band
+  // is suppressed (it would repeat the same rows); otherwise the page keeps
+  // the unchanged zero state (AC-4).
+  const recoveryCards = recoveryShelfCards(
+    snap.products,
+    props.query,
+    props.country,
+    props.showOutOfStock,
+  );
   // REEA-1114 — the filter-aware classification reads the SAME final
   // snapshot the section split just read, so the count on the card is
   // exactly the rows this view hid.
@@ -1525,13 +1645,29 @@ function StageEmptyState(props: {
       {/* REEA-1247 AC3/AC4 — a zero-primary page has no product, so it cannot
           own "Accessories for this product": the band is replaced by nearest
           in-market matches ("You might also like") from this run's live rows,
-          with foreign-only answers kept in their own separated band. */}
-      <ZeroRecovery
-        products={[...sections.related, ...sections.accessory]}
-        query={props.query}
-        locale={props.locale}
-        queryId={props.queryId}
-      />
+          with foreign-only answers kept in their own separated band.
+          REEA-1334 — when eligible closest matches exist they render as a
+          card shelf instead, so the page is not a dead end. */}
+      {recoveryCards.length > 0 ? (
+        <RecoveryShelf
+          cards={recoveryCards}
+          query={props.query}
+          page={props.page}
+          country={props.country}
+          showOutOfStock={props.showOutOfStock}
+          locale={props.locale}
+          queryId={props.queryId}
+          renderStartMs={props.renderStartMs}
+          shareOrigin={props.shareOrigin}
+        />
+      ) : (
+        <ZeroRecovery
+          products={[...sections.related, ...sections.accessory]}
+          query={props.query}
+          locale={props.locale}
+          queryId={props.queryId}
+        />
+      )}
     </>
   );
 }
@@ -1857,6 +1993,12 @@ function StagedResults(props: {
   const finalSections = finalSnap
     ? stagedSections(finalSnap, query, country, showOutOfStock)
     : null;
+  // REEA-1334 — the recovery shelf cards from the SAME converged snapshot the
+  // zero state reads. Non-empty only when the exact shelf is empty; the
+  // renderer below paints them as full cards instead of a dead end.
+  const recoveryCards = finalSnap
+    ? recoveryShelfCards(finalSnap.products, query, country, showOutOfStock)
+    : [];
   const products = finalSections
     ? finalSections.primary.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE)
     : null;
@@ -1993,12 +2135,26 @@ function StagedResults(props: {
                     : undefined
                 }
               />
-              <ZeroRecovery
-                products={[...finalSections.related, ...finalSections.accessory]}
-                query={query}
-                locale={locale}
-                queryId={props.queryId}
-              />
+              {recoveryCards.length > 0 ? (
+                <RecoveryShelf
+                  cards={recoveryCards}
+                  query={query}
+                  page={page}
+                  country={country}
+                  showOutOfStock={showOutOfStock}
+                  locale={locale}
+                  queryId={props.queryId}
+                  renderStartMs={props.renderStartMs}
+                  shareOrigin={props.shareOrigin}
+                />
+              ) : (
+                <ZeroRecovery
+                  products={[...finalSections.related, ...finalSections.accessory]}
+                  query={query}
+                  locale={locale}
+                  queryId={props.queryId}
+                />
+              )}
             </>
           ) : null}
         </ResultsErrorBoundary>
@@ -2080,13 +2236,29 @@ function StagedResults(props: {
               }
             />
             {/* REEA-1247 AC3/AC4 — zero primary shelf: no accessory band on a
-                page with no product; nearest in-market matches instead. */}
-            <ZeroRecovery
-              products={[...finalSections.related, ...finalSections.accessory]}
-              query={query}
-              locale={locale}
-              queryId={props.queryId}
-            />
+                page with no product; nearest in-market matches instead.
+                REEA-1334 — eligible closest matches render as a full card
+                shelf, so the page is not a dead end. */}
+            {recoveryCards.length > 0 ? (
+              <RecoveryShelf
+                cards={recoveryCards}
+                query={query}
+                page={page}
+                country={country}
+                showOutOfStock={showOutOfStock}
+                locale={locale}
+                queryId={props.queryId}
+                renderStartMs={props.renderStartMs}
+                shareOrigin={props.shareOrigin}
+              />
+            ) : (
+              <ZeroRecovery
+                products={[...finalSections.related, ...finalSections.accessory]}
+                query={query}
+                locale={locale}
+                queryId={props.queryId}
+              />
+            )}
           </>
         ) : (
           <>
@@ -2227,6 +2399,8 @@ function StagedResults(props: {
           showOutOfStock={showOutOfStock}
           locale={locale}
           queryId={props.queryId}
+          renderStartMs={props.renderStartMs}
+          shareOrigin={props.shareOrigin}
           onRevealOutOfStock={props.onRevealOutOfStock}
           onRevealAllCountries={props.onRevealAllCountries}
         />
@@ -2376,6 +2550,9 @@ function ResultsInner(props: {
   // fallback path — primary results vs the capped related band — so the
   // static-host view obeys the two-section contract too.
   const plainSections = shelfSectionsFromProducts(served, query, country, showOutOfStock);
+  // REEA-1334 — the same recovery shelf on the static/blocking fallback path,
+  // from the same selection-filtered set the primary partition just read.
+  const plainRecoveryCards = recoveryShelfCards(served, query, country, showOutOfStock);
   const products = plainSections.primary;
   const matchCount = products.length;
   const zero = query.length > 0 && matchCount === 0;
@@ -2499,12 +2676,26 @@ function ResultsInner(props: {
                 : undefined
             }
           />
-          <ZeroRecovery
-            products={[...plainSections.related, ...plainSections.accessory]}
-            query={query}
-            locale={locale}
-            queryId={props.queryId}
-          />
+          {plainRecoveryCards.length > 0 ? (
+            <RecoveryShelf
+              cards={plainRecoveryCards}
+              query={query}
+              page={page}
+              country={country}
+              showOutOfStock={showOutOfStock}
+              locale={locale}
+              queryId={props.queryId}
+              renderStartMs={props.renderStartMs}
+              shareOrigin={props.shareOrigin}
+            />
+          ) : (
+            <ZeroRecovery
+              products={[...plainSections.related, ...plainSections.accessory]}
+              query={query}
+              locale={locale}
+              queryId={props.queryId}
+            />
+          )}
         </>
       ) : (
         <>
