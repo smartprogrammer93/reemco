@@ -131,14 +131,26 @@ for (const vp of VIEWPORTS) {
       const url = `${BASE}/${locale === "ar" ? "ar" : ""}`.replace(/\/$/, "/");
       await page.goto(url, { waitUntil: "domcontentloaded", timeout: 90000 });
       await page.waitForSelector("header.site-header", { timeout: 60000 });
-      await page.waitForTimeout(1200);
+      await page.waitForTimeout(2500);
 
       const head = await page.evaluate(collect);
 
       // Menu dialog: open it, check semantics + trap + destinations, Escape.
+      // The live box pays a ~1s TTFB and hydration lands after first paint, so
+      // a single early click can hit a not-yet-interactive button; retry until
+      // the dialog actually opens (or fail loudly).
       const trigger = page.locator("header .rc-menu-btn");
-      await trigger.click();
-      await page.waitForSelector("#rc-menu-dialog[open]", { timeout: 10000 });
+      let opened = false;
+      for (let attempt = 0; attempt < 10 && !opened; attempt++) {
+        await trigger.click();
+        try {
+          await page.waitForSelector("#rc-menu-dialog[open]", { timeout: 2000 });
+          opened = true;
+        } catch {
+          await page.waitForTimeout(600);
+        }
+      }
+      if (!opened) throw new Error(`${locale}/${theme}/${vp.label}: menu dialog never opened after retries`);
       const dialog = await page.evaluate(collectDialog);
 
       // Tab trap: focus the last destination and Tab once; focus must stay
