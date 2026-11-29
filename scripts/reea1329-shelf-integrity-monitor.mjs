@@ -783,8 +783,13 @@ const summary = {
 };
 writeFileSync(OUT, JSON.stringify(summary, null, 2));
 
+// AC3 — the one-line run record the board reads without CI logs:
+//   RUN <stamp> · <generated_at> · pages <n> · breaches <n> filed
+const runHeadline = `RUN ${before.stamp} · ${generated_at} · pages ${pagesChecked} · breaches ${filed.length} filed${FORCE_BREACH ? " · control" : ""} · ${clean ? "clean" : "breach"}`;
 const runLine = [
   `**Shelf-integrity monitor run — ${generated_at}**`,
+  "",
+  `\`${runHeadline}\``,
   "",
   `- Stamp: \`${before.stamp}\` · health \`${JSON.stringify(before.health)}\` · head ${headStable ? "stable" : "MOVED (void)"}`,
   `- Panel: ${pagesChecked} page loads (${PANEL_PAGES.length} pages + ${QUERIES.length + ZERO_QUERIES.length} queries × ${LOCALES.length} locales × ${WIDTHS.length} widths)`,
