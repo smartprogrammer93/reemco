@@ -1202,10 +1202,13 @@ export default function ProductResultCard({
             <span
               key={v.id}
               className={`rc-variant${i === 0 ? " is-selected" : ""}`}
-              /* REEA-1096 D2 — the pack's selected state is keyed on
-                 aria-pressed=true (2px primary border, 600 weight, check
-                 glyph). The old is-selected class matched no rule. */
-              aria-pressed={i === 0 ? "true" : "false"}
+              /* REEA-1350 — the card's variant chips are a preview of the PDP's
+                 group, not controls: `aria-pressed` is a toggle-button state and
+                 is not allowed on a generic <span> (axe aria-allowed-attr,
+                 critical). The selected chip is marked with `aria-current`,
+                 which IS supported on a generic element and needs no new copy;
+                 the interactive group lives on the product page (real radios). */
+              aria-current={i === 0 ? "true" : undefined}
             >
               {i === 0 ? (
                 <svg className="check" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2.4} strokeLinecap="round" strokeLinejoin="round" aria-hidden>
@@ -1230,7 +1233,10 @@ export default function ProductResultCard({
           <h3 className="label-token" style={{ color: "var(--rc-body-text)", marginBottom: 4 }}>
             {t.pricesHeading}
           </h3>
-          <div className="rc-offer-list">
+          {/* REEA-1350 — the offer rows ARE list items, so their container is
+              the list: a <div> here made every <li> an orphan (axe `listitem`,
+              serious). The grid geometry is unchanged. */}
+          <ul className="rc-offer-list">
             {shelfOffers.map((o) => (
               <ShelfOfferRow
                 key={`${o.merchant}-${o.url}`}
@@ -1246,7 +1252,7 @@ export default function ProductResultCard({
                 showSaving={best != null && o !== best}
               />
             ))}
-          </div>
+          </ul>
           {offers.length > SHELF_VISIBLE_OFFER_ROWS && (
             <LocaleLink href={buildProductHref(product.productId, query, viewCountry, clickSeed)} className="rc-view-all">
               {fill(t.viewAllOffers, { n: offers.length })}

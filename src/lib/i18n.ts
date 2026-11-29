@@ -412,6 +412,8 @@ const en = {
   themeLight: "light",
   themeDark: "dark",
   filterAria: "Filters and market",
+  // REEA-1350 / Mizan §3.15 — the skip link is the first focusable element.
+  skipToResults: "Skip to results",
   filterSaudi: "Saudi",
   resultsHeading: "{q} prices in {country}",
   resultsHeadingAll: "All products prices in {country}",
@@ -795,6 +797,8 @@ const ar: typeof en = {
   themeLight: "الفاتح",
   themeDark: "الداكن",
   filterAria: "التصفية والسوق",
+  // REEA-1350 / Mizan §3.15 — first focusable element, Arabic copy.
+  skipToResults: "تخطَّ إلى النتائج",
   filterSaudi: "السعودية",
   resultsHeading: "أسعار {q} في {country}",
   resultsHeadingAll: "أسعار كل المنتجات في {country}",

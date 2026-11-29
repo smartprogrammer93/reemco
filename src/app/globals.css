@@ -3689,3 +3689,84 @@ input[type="search"] {
   min-block-size: 64px;
   overflow: visible;
 }
+
+/* ---- REEA-1350 — axe critical/serious fixes + REEA-1345 advisories --------- */
+
+/* REEA-1345 §3.7 / REEA-1350 — the variant group is a real radio group. The
+   native input is visually hidden but focusable, so Tab reaches the group,
+   arrow keys move the selection and Space selects it. Rows are 44px at every
+   width (they were 36px above 640). The selected state is styled from the
+   checked radio, never from a toggle-button attribute (`aria-pressed` is not
+   allowed on role="radio" — axe aria-allowed-attr, critical). */
+.rc-variant {
+  position: relative;
+  min-block-size: var(--rc-tap);
+  cursor: pointer;
+}
+.rc-variant-input {
+  position: absolute;
+  inline-size: 1px;
+  block-size: 1px;
+  margin: -1px;
+  padding: 0;
+  border: 0;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+.rc-variant .check {
+  inline-size: 14px;
+  block-size: 14px;
+  flex: none;
+}
+.rc-variant.is-selected,
+.rc-variant:has(input:checked) {
+  border: 2px solid var(--rc-primary);
+  background: var(--rc-primary-tint);
+  color: var(--rc-primary-deep);
+  font-weight: 600;
+}
+.rc-variant:has(input:focus-visible) {
+  outline: 2px solid var(--rc-primary);
+  outline-offset: 2px;
+}
+
+/* REEA-1350 — the offer rows are <li> elements, so their container is a real
+   list now (a <div> made every row an orphan: axe `listitem`, serious). The
+   grid geometry is unchanged; the list carries no marker or inherited inset. */
+.rc-offer-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+/* REEA-1345 §5.1 — every filter chip keeps the 44x44 touch floor at 1280 too
+   (measured 42/39px there). The label keeps its size; only the hit area grows. */
+.rc-chip {
+  min-inline-size: var(--rc-tap);
+}
+
+/* Mizan §3.15 — "Skip to results" is the first focusable element in the DOM and
+   stays out of the layout until it is focused. */
+.rc-skip-link {
+  position: absolute;
+  inset-block-start: -100%;
+  inset-inline-start: 0;
+  z-index: 50;
+  display: inline-flex;
+  align-items: center;
+  min-block-size: var(--rc-tap);
+  padding-inline: var(--rc-space-4);
+  background: var(--rc-surface);
+  color: var(--rc-ink);
+  border: 2px solid var(--rc-primary);
+  font: var(--rc-text-label);
+  text-decoration: none;
+}
+.rc-skip-link:focus,
+.rc-skip-link:focus-visible {
+  inset-block-start: 0;
+  outline: 2px solid var(--rc-primary);
+  outline-offset: 2px;
+}

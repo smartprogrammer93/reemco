@@ -106,6 +106,10 @@ export default async function RootLayout({ children }: LayoutProps<"/">) {
     >
       <body className="flex min-h-full flex-col">
         <LocaleProvider locale={locale}>
+        {/* REEA-1350 (Mizan §3.15) — "Skip to results" is the first focusable
+            element in the DOM, so keyboard and screen-reader shoppers can jump
+            the header/nav without tabbing through it. Off-layout until focused. */}
+        <a href="#main" className="rc-skip-link">{t.skipToResults}</a>
         {/* REEA-1290 — the compiled global stylesheet, once per document.
             `experimental.inlineCss` (REEA-1275) made Next emit it as a React
             `precedence` style resource, which a streamed dynamic route
@@ -170,7 +174,7 @@ export default async function RootLayout({ children }: LayoutProps<"/">) {
             </div>
           </div>
         </header>
-        <main className="flex-1">{children}</main>
+        <main id="main" tabIndex={-1} className="flex-1">{children}</main>
         {/* Direction A footer / trust band: affiliate disclosure EN/AR, method
             link, contact, market/currency line, 44px link targets at 375. */}
         <footer className="rc-footer" role="contentinfo">

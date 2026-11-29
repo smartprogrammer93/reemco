@@ -29,6 +29,9 @@ describe("CollectionPulse (plan §2.6, REEA-90 C8)", () => {
   it("renders real subtask states — spinner for collecting, failure chip for failed", () => {
     const { container } = render(<CollectionPulse job={runningJob()} elapsedLabel="12s" />);
     expect(screen.getByRole("progressbar").getAttribute("aria-valuenow")).toBe("50");
+    // REEA-1350 — the streaming bar is exposed as a progressbar, so it must
+    // have an accessible name (axe aria-progressbar-name, serious).
+    expect(screen.getByRole("progressbar").getAttribute("aria-label")).toBe("Collecting live offers");
     expect(container.querySelector(".rc-chip-rail")).toBeTruthy();
     expect(container.querySelector(".pulse-spinner")).toBeTruthy();
     expect(screen.getByText("Failed")).toBeTruthy();

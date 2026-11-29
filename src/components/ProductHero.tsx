@@ -182,6 +182,7 @@ function HeroOfferRow({
   nowMs,
   primary,
   scope,
+  priceDelta = 0,
 }: {
   offer: LiveOffer;
   locale?: Locale;
@@ -189,6 +190,10 @@ function HeroOfferRow({
   primary: boolean;
   /** REEA-1142 — the market this surface speaks for. */
   scope: CountryCode | null;
+  /** REEA-1350 §3.7 — the selected variant's KWD delta, so the hero row's
+   *  figure moves with the variant the shopper picked and never disagrees
+   *  with the price above it. 0 for the cheapest (default) selection. */
+  priceDelta?: number;
 }) {
   const t = getStrings(locale ?? clientLocale());
   const status = offerStatusForLiveOffer(offer, nowMs);
@@ -197,7 +202,7 @@ function HeroOfferRow({
   // reference behind it, so a Saudi price never reads as a Kuwait price.
   const cross = isCrossMarketOffer(offer, scope);
   const market = offerMarket(offer.currency);
-  const price = formatCountryPrice(offer.price, offer.currency, null, locale);
+  const price = formatCountryPrice(offer.price + priceDelta, offer.currency, null, locale);
   return (
     <div className={`rc-offer-row${offer.inStock ? "" : " is-out"}`}>
       <div className="rc-offer-line line-a">
@@ -506,9 +511,29 @@ function ProductHeroBody({
   // Black); the variation set is the served truth for this page. Selection is
   // derived from the price-sorted set (delta 0 = the cheapest variant the
   // headline uses), never a positional `i === 0` literal.
-  const selectedVariation = product.variations.length
+  const cheapestVariation = product.variations.length
     ? product.variations.reduce((cheapest, v) => (v.priceDelta < cheapest.priceDelta ? v : cheapest))
     : null;
+  // REEA-1350 (REEA-1345 §3.7 folded in) — the variant group is a real radio
+  // group, so the selection is shopper state. The initial value is the
+  // cheapest variant (the one the hero prices); it is derived from the served
+  // variation set on the server render and on the client render alike, so the
+  // first paint is identical in both and hydration cannot drift.
+  const [selectedVariationId, setSelectedVariationId] = useState<string | null>(
+    cheapestVariation?.id ?? null,
+  );
+  const selectedVariation =
+    product.variations.find((v) => v.id === selectedVariationId) ?? cheapestVariation;
+  // §3.7 — "the current price and CTA must update with the variant". The
+  // figure is measured from the cheapest selection, so first paint adds 0 and
+  // the page the shopper already sees does not change. Variant deltas are
+  // KWD-space amounts, so they only ride a KWD offer; a foreign-currency row
+  // keeps its own listed amount instead of mixing currencies.
+  const variantDeltaKwd =
+    selectedVariation && cheapestVariation
+      ? selectedVariation.priceDelta - cheapestVariation.priceDelta
+      : 0;
+  const heroDelta = best && best.currency.trim().toUpperCase() === "KWD" ? variantDeltaKwd : 0;
   const escapeLabel = (label: string) => label.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
   const titleColour = selectedVariation
     ? product.variations.find((v) => {
@@ -573,11 +598,11 @@ function ProductHeroBody({
     : null;
   const heroPrice =
     best != null && heroEffective != null
-      ? formatCountryPrice(heroEffective, best.currency, hasLocalOffer ? viewCountry : null, locale)
+      ? formatCountryPrice(heroEffective + heroDelta, best.currency, hasLocalOffer ? viewCountry : null, locale)
       : null;
   const heroListedLabel =
     best != null && bestComposition != null && (bestComposition.appliedDiscount ?? 0) > 0
-      ? formatCountryPrice(bestComposition.listed, best.currency, hasLocalOffer ? viewCountry : null, locale).primary
+      ? formatCountryPrice(bestComposition.listed + heroDelta, best.currency, hasLocalOffer ? viewCountry : null, locale).primary
       : null;
   // REEA-1122 — the variant chips ride the SAME price pass as the hero: the
   // effective KWD-space figure. Before any live offer lands, fall back to the
@@ -702,7 +727,7 @@ function ProductHeroBody({
               )}
               <PriceRuler offers={offers} locale={locale} />
               <div className="rc-hero-offer">
-                <HeroOfferRow offer={best} locale={locale} nowMs={now} primary scope={scope} />
+                <HeroOfferRow offer={best} locale={locale} nowMs={now} primary scope={scope} priceDelta={heroDelta} />
               </div>
               <p className="rc-product-meta">
                 {fill(answered === 1 ? t.productCollectedOne : t.productCollected, {
@@ -808,7 +833,20 @@ function ProductHeroBody({
       {product.variations.length > 0 && (
         <section aria-label={t.variationsLabel} style={{ marginBlockStart: "var(--rc-space-6)" }}>
           <h2 style={{ font: "var(--rc-text-h2)" }}>{t.variationsLabel}</h2>
-          <div className="rc-variants" role="radiogroup" aria-label={t.variationsLabel} style={{ marginBlockStart: "var(--rc-space-3)" }}>
+          {/* REEA-1350 (REEA-1345 §3.7 folded in) — a real radio group, not a
+              row of decorative spans: one visually hidden but focusable
+              <input type="radio"> per variant inside its label, so Tab reaches
+              the group, arrows move the selection and Space selects it. The
+              old `role="radio"` + `aria-pressed` spans were pointer-only AND
+              carried an attribute the radio role does not support
+              (aria-allowed-attr). Selection is state and drives the hero price
+              and the hero offer row's figure below. */}
+          <div
+            className="rc-variants"
+            role="radiogroup"
+            aria-label={t.variationsLabel}
+            style={{ marginBlockStart: "var(--rc-space-3)" }}
+          >
             {product.variations.map((v) => {
               // REEA-1122 — the results card prints the variant's ABSOLUTE
               // price (base + delta); the hero used to print the raw delta, so
@@ -823,27 +861,30 @@ function ProductHeroBody({
               // never the first array slot.
               const selected = selectedVariation?.id === v.id;
               return (
-                <span
-                  key={v.id}
-                  role="radio"
-                  aria-checked={selected ? "true" : "false"}
-                  aria-pressed={selected ? "true" : "false"}
-                  className={`rc-variant${selected ? " is-selected" : ""}`}
-                >
+                <label key={v.id} className={`rc-variant${selected ? " is-selected" : ""}`}>
+                  <input
+                    type="radio"
+                    name={`rc-variant-${product.productId}`}
+                    value={v.id}
+                    checked={selected}
+                    onChange={() => setSelectedVariationId(v.id)}
+                    className="rc-variant-input"
+                  />
                   {selected ? (
                     <svg className="check" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2.4} strokeLinecap="round" strokeLinejoin="round" aria-hidden>
                       <path d="m4 12.5 5 5L20 6.5" />
                     </svg>
                   ) : null}
                   {v.label}
-                  {/* REEA-1096 D2/D3 — selected state keyed on aria-pressed; the
-                      chip is name + price, never a verification status token. */}
+                  {/* REEA-1096 D2/D3 — the selected state is the checked radio
+                      plus the check glyph; the chip is name + price, never a
+                      verification status token. */}
                   {chipPrice ? (
                     <span className="tabular" style={{ fontWeight: 600, color: "var(--rc-ink)" }}>
                       <bdi>{chipPrice}</bdi>
                     </span>
                   ) : null}
-                </span>
+                </label>
               );
             })}
           </div>

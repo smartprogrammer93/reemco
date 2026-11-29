@@ -245,6 +245,10 @@ export default function CollectionPulse({
           <div
             className="pulse-bar"
             role="progressbar"
+            /* REEA-1350 — a progressbar must carry an accessible name
+               (axe aria-progressbar-name, serious): the streaming PDP exposed
+               an unnamed bar while offers were still arriving. */
+            aria-label={t.collectingAria}
             aria-valuenow={progress}
             aria-valuemin={0}
             aria-valuemax={100}
