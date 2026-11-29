@@ -34,7 +34,7 @@ import { canonicalKey, gradeBadgeLabel } from "@/lib/collect/canonical-product";
 import { ageSeconds, collectedClock, localizedAgeFromStamp } from "@/lib/relative-time";
 import CouponLine, { buildCouponRows } from "@/components/CouponLine";
 import PriceCompositionLine from "@/components/PriceCompositionLine";
-import ShareWhatsAppButton from "@/components/ShareWhatsAppButton";
+import ShareMenu from "@/components/ShareMenu";
 import TrackedOutboundLink from "@/components/TrackedOutboundLink";
 import { LiveAge } from "@/components/OfferCtaLabel";
 import { resolveOfferUrl } from "@/lib/links";
@@ -183,7 +183,7 @@ function CardMedia({
           <CategoryGlyph />
         </span>
         <div className="rc-card-share">
-          <ShareWhatsAppButton
+          <ShareMenu
             product={product}
             query={query}
             country={country}
@@ -212,7 +212,7 @@ function CardMedia({
         />
       )}
       <div className="rc-card-share">
-        <ShareWhatsAppButton
+        <ShareMenu
           product={product}
           query={query}
           country={country}
@@ -896,7 +896,7 @@ export default function ProductResultCard({
           {product.brand ? <RetailerChip>{product.brand}</RetailerChip> : null}
           {best && <StockDot state={best.inStock ? "in" : "out"} locale={locale} />}
           <FreshnessBadge scrapedAt={product.scrapedAt} renderStartMs={renderStartMs} locale={locale} />
-          <ShareWhatsAppButton
+          <ShareMenu
             product={product}
             query={query}
             country={viewCountry}

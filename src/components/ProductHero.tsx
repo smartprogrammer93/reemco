@@ -40,9 +40,9 @@ import PriceCompositionLine from "@/components/PriceCompositionLine";
 import TrackedOutboundLink from "@/components/TrackedOutboundLink";
 import CollectionPulse from "@/components/CollectionPulse";
 import OfferStatusToken, { StatusLegend } from "@/components/OfferStatus";
-// REEA-1255 — the SAME WhatsApp share component the results surface uses
+// REEA-1255 / REEA-1361 — the SAME share menu the results surface uses
 // (no parallel PDP implementation): the PDP is the other comparison surface.
-import ShareWhatsAppButton from "@/components/ShareWhatsAppButton";
+import ShareMenu from "@/components/ShareMenu";
 import { buildResultsHref } from "@/lib/country";
 import { cleanDisplayTitle, displayTitleChanged } from "@/lib/display-title";
 import { isProxiedImageSrc, proxiedImageSrc } from "@/lib/image-proxy";
@@ -160,10 +160,10 @@ function ProductMedia({
           </svg>
         </span>
       )}
-      {/* REEA-1255 / REEA-1257 §2.2 — the share control lives inside the
+      {/* REEA-1255 / REEA-1361 §2.2 — the share control lives inside the
           media box at its top-inline-end, replacing the old absolute Copy
           pill (0px layout height, so the h1/price/offer rows do not move). */}
-      <ShareWhatsAppButton
+      <ShareMenu
         product={product}
         query={query}
         country={country}

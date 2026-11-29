@@ -1860,6 +1860,338 @@ html[lang="ar"] .coverage-line.has-status {
     font: var(--rc-text-label);
   }
 }
+/* ---- REEA-1361 — share menu (Mizan §3.10 / §3.13) ------------------------
+   One trigger, two presentations: a 375 bottom sheet (2px ink top border,
+   32x3 grabber, 8px mono title, 48px rows with LIVE LINK, 8px note, scrim)
+   and a 1280 240px popover anchored to the 40x40 control (e2 shadow, 2px
+   radius). The dialog is the same DOM primitive at both widths; the desktop
+   rules position it in the top layer so the media frame's overflow cannot
+   clip it. Tokens flip with the theme. */
+.rc-share-trigger {
+
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  inline-size: 40px;
+  block-size: 40px;
+  min-inline-size: 40px;
+  min-block-size: 40px;
+  padding: 0;
+  border: 1px solid var(--rc-line-strong);
+  border-radius: var(--rc-radius-control);
+  background: var(--rc-surface);
+  color: var(--rc-ink);
+  cursor: pointer;
+}
+.rc-share-trigger:hover {
+
+  border-color: var(--rc-primary);
+  color: var(--rc-primary);
+}
+.rc-share-trigger[aria-expanded="true"] {
+
+  background: var(--rc-primary-tint);
+  border-color: var(--rc-primary);
+  color: var(--rc-primary-deep);
+}
+.rc-share-trigger[aria-disabled="true"] {
+
+  background: var(--rc-surface-sunken);
+  color: var(--rc-muted);
+  pointer-events: none;
+  cursor: default;
+}
+/* The card media overlay is pointer-transparent; the control opts back in
+   and sits at the frame's top-inline-end. */
+.rc-card-share .rc-share-trigger {
+
+  position: absolute;
+  inset-block-start: 6px;
+  inset-inline-end: 6px;
+  z-index: 3;
+  pointer-events: auto;
+}
+/* The no-JS plain anchor list. It is only painted when scripting is off
+   (the <noscript> wrapper); the inline style in the component hides the
+   inert trigger in that same case. */
+.rc-share-nojs {
+
+  position: absolute;
+  inset-block-start: 6px;
+  inset-inline-end: 6px;
+  z-index: 4;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  pointer-events: auto;
+}
+.rc-share-nojs a {
+
+  display: inline-flex;
+  align-items: center;
+  min-block-size: 40px;
+  padding-inline: 10px;
+  border: 1px solid var(--rc-line-strong);
+  border-radius: var(--rc-radius-control);
+  background: var(--rc-surface);
+  color: var(--rc-ink);
+  font: var(--rc-text-label);
+  text-decoration: none;
+}
+.rc-share-dialog {
+
+  position: fixed;
+  inset-block-start: auto;
+  inset-block-end: 0;
+  inset-inline: 0;
+  margin: 0;
+  padding: 0;
+  inline-size: 100%;
+  max-inline-size: none;
+  max-block-size: 100%;
+  min-block-size: 240px;
+  border: 0;
+  border-block-start: 2px solid var(--rc-ink);
+  border-radius: 0;
+  background: var(--rc-surface);
+  color: var(--rc-ink);
+  box-shadow: var(--rc-elev-3);
+  pointer-events: auto;
+  z-index: 60;
+  overflow: auto;
+}
+.rc-share-dialog:not([open]) {
+
+  display: none;
+}
+.rc-share-dialog::backdrop {
+
+  background: rgba(13, 17, 23, 0.42);
+}
+.rc-share-sheet {
+
+  padding: 0 var(--rc-gutter) calc(16px + env(safe-area-inset-bottom));
+}
+.rc-share-head {
+
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  padding-block: 8px 10px;
+  border-block-end: 1px solid var(--rc-line);
+}
+.rc-share-grabber {
+
+  display: block;
+  inline-size: 32px;
+  block-size: 3px;
+  margin-inline: auto;
+  background: var(--rc-ink);
+}
+.rc-share-title {
+
+  font: 600 8px/12px var(--rc-font-mono);
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--rc-ink);
+  text-align: center;
+}
+.rc-share-close {
+
+  position: absolute;
+  inset-block-start: 0;
+  inset-inline-end: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  inline-size: 40px;
+  block-size: 40px;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: var(--rc-radius-control);
+  background: transparent;
+  color: var(--rc-ink);
+  cursor: pointer;
+}
+.rc-share-close:hover {
+
+  border-color: var(--rc-line-strong);
+}
+.rc-share-toast {
+
+  margin: 10px 0 0;
+  padding: 8px 10px;
+  background: var(--rc-live);
+  color: var(--rc-live-ink);
+  font: var(--rc-text-label);
+}
+/* Keep the live region in the tree even while empty so the confirmation is
+   announced when it fills; only its box collapses. */
+.rc-share-toast:empty {
+
+  block-size: 0;
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+}
+.rc-share-rows {
+
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.rc-share-row {
+
+  border-block-end: 1px solid var(--rc-line);
+}
+.rc-share-row:last-child {
+
+  border-block-end: 0;
+}
+.rc-share-row-action {
+
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  inline-size: 100%;
+  block-size: 48px;
+  min-block-size: 48px;
+  padding: 0;
+  padding-inline-end: 2px;
+  border: 0;
+  background: transparent;
+  color: var(--rc-ink);
+  font: var(--rc-text-label);
+  text-align: start;
+  text-decoration: none;
+  cursor: pointer;
+}
+.rc-share-row-action:hover {
+
+  background: var(--rc-surface-sunken);
+}
+.rc-share-row-icon {
+
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  inline-size: 24px;
+  block-size: 24px;
+  color: var(--rc-ink);
+}
+.rc-share-row-label {
+
+  flex: 1 1 auto;
+  min-inline-size: 0;
+  font: 600 14px/1.2 var(--rc-font-body);
+  color: var(--rc-ink);
+  overflow-wrap: anywhere;
+}
+.rc-share-row-live {
+
+  flex: none;
+  font: 600 8px/12px var(--rc-font-mono);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--rc-muted);
+}
+.rc-share-fallback {
+
+  display: block;
+  margin: 10px 0 0;
+  padding: 8px 10px;
+  border: 1px solid var(--rc-error);
+  background: var(--rc-error-bg);
+  color: var(--rc-ink);
+  font: var(--rc-text-small);
+}
+.rc-share-fallback-prompt {
+
+  display: block;
+  font-weight: 600;
+  user-select: none;
+}
+.rc-share-fallback-url {
+
+  display: block;
+  overflow-wrap: anywhere;
+  user-select: all;
+}
+.rc-share-note {
+
+  margin: 10px 0 0;
+  font: 400 8px/12px var(--rc-font-mono);
+  letter-spacing: 0.02em;
+  color: var(--rc-muted);
+}
+/* Arabic title/marker: uppercase is a no-op but tracking breaks glyph
+   joining, so the sheet keeps normal spacing under lang=ar. */
+html[lang="ar"] .rc-share-title,
+html[lang="ar"] .rc-share-row-live {
+
+  letter-spacing: normal;
+}
+@media (min-width: 641px){
+.rc-share-dialog {
+
+    inset-block-start: var(--rc-share-pop-top, 72px);
+    inset-block-end: auto;
+    inset-inline-start: auto;
+    inset-inline-end: var(--rc-share-pop-inline-end, 16px);
+    inline-size: 240px;
+    max-inline-size: 240px;
+    min-block-size: 0;
+    margin: 0;
+    border: 1px solid var(--rc-line-strong);
+    border-radius: 2px;
+    box-shadow: var(--rc-elev-2);
+    overflow: visible;
+  }
+  .rc-share-dialog::backdrop {
+
+    background: transparent;
+  }
+  .rc-share-sheet {
+
+    padding: 6px 8px 8px;
+  }
+  .rc-share-head {
+
+    padding-block: 2px 6px;
+    border-block-end: 1px solid var(--rc-line);
+  }
+  .rc-share-grabber {
+
+    display: none;
+  }
+  .rc-share-close {
+
+    position: absolute;
+    inset-block-start: 2px;
+    inset-inline-end: 0;
+    inline-size: 28px;
+    block-size: 28px;
+  }
+  .rc-share-row-action {
+
+    block-size: 40px;
+    min-block-size: 40px;
+    gap: 8px;
+  }
+  .rc-share-row-label {
+
+    font: 600 12px/1.2 var(--rc-font-body);
+  }
+}
+@media (prefers-reduced-motion: reduce){
+.rc-share-trigger {
+
+    transition: none;
+  }
+}
 .rc-card-media .rc-media-glyph {
 
   position: absolute;

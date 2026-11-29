@@ -213,6 +213,17 @@
   inset-inline-end: 6px;
   z-index: 2;
 }
+/* REEA-1361 — the share menu trigger keeps the same media-corner placement
+   the WhatsApp anchor had; the sheet/popover lives in the top layer, so this
+   media frame's overflow never clips it. */
+.rc-product-media > .rc-share-trigger,
+.rc-product-media > .rc-share-nojs {
+
+  position: absolute;
+  inset-block-start: 6px;
+  inset-inline-end: 6px;
+  z-index: 2;
+}
 @media (min-width: 641px){
 .rc-share-wa--pdp .rc-share-wa__label {
 

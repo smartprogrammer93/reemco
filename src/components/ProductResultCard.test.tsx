@@ -325,17 +325,14 @@ describe("REEA-760 coupon honesty line", () => {
   });
 });
 
-describe("REEA-1255 — WhatsApp share placement (replaces the copy affordance)", () => {
+describe("REEA-1255 / REEA-1361 — share menu placement (replaces the copy affordance)", () => {
   it("rides the media slot of the results card AND the detail variant alike", () => {
     const list = render(<ProductResultCard product={product(false)} query="xm6" rank={0} />);
-    expect(
-      list.getByRole("link", { name: "Share on WhatsApp" }),
-    ).toBeTruthy();
+    // REEA-1361 turned the WhatsApp-only anchor into the share menu trigger.
+    expect(list.getByRole("button", { name: "Share" })).toBeTruthy();
     cleanup();
     const detail = render(<ProductResultCard product={product(false)} variant="detail" />);
-    expect(
-      detail.getByRole("link", { name: "Share this comparison on WhatsApp" }),
-    ).toBeTruthy();
+    expect(detail.getByRole("button", { name: "Share" })).toBeTruthy();
   });
 });
 
