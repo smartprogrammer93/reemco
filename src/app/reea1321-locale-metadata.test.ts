@@ -149,7 +149,10 @@ describe("REEA-1321 AC4 — PDP and category carry reciprocal alternates", () =>
       ar: `${en}/ar/c/tv`,
       "x-default": `${en}/c/tv`,
     });
-  });
+    // REEA-1335 — the category head now folds the same live shelf stage the
+    // page paints, so the canonical-shape pin needs headroom for one fan-out
+    // (the assertion itself is unchanged).
+  }, 15000);
 });
 
 describe("REEA-1321 — static trust pages are locale-scoped too", () => {

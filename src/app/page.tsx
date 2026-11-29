@@ -1,9 +1,10 @@
-import { Suspense } from "react";
+import { Suspense, cache } from "react";
 import LocaleLink from "@/components/LocaleLink";
 import { after } from "next/server";
 import type { Metadata } from "next";
 import SearchForm from "@/components/SearchForm";
 import HomeDiscoveryModules, { HomeDiscoverySkeleton } from "@/components/HomeDiscoveryModules";
+import HomeStructuredData from "@/components/HomeStructuredData";
 import ShareHomeButton from "@/components/ShareHomeButton";
 import { collectLiveResultsStagedAdmitted } from "@/lib/collect/live-search";
 import { collectHomeDiscovery } from "@/lib/collect/home-discovery";
@@ -12,8 +13,10 @@ import { readRetiredLanes } from "@/lib/collect/lane-health";
 import { getTrendingChips } from "@/lib/trending-chips";
 import { getStrings } from "@/lib/i18n";
 import { resolveRequestLocale } from "@/lib/i18n-server";
-import { siteOrigin } from "@/lib/site-origin";
 import { localeAlternates } from "@/lib/locale-url";
+import { HOME_MARKET } from "@/lib/market";
+import { buildShareCard, shareCardMetadata } from "@/lib/social-card";
+import { siteOrigin } from "@/lib/site-origin";
 import "./surfaces.css";
 
 /* Direction A "Shelf" home (REEA-1055 §3, REEA-1069): espresso hero with ONE
@@ -23,22 +26,85 @@ import "./surfaces.css";
 const EXAMPLES = ["iPhone 17 Pro", "WH-1000XM6", "Scope II keyboard"];
 
 /**
+ * REEA-1335 — one request-scoped home fan-out. `generateMetadata` needs the
+ * same live answer the discovery modules paint (the preview must not assert a
+ * price the home page is still collecting), so both callers share this cached
+ * loader instead of running the retailer fan-out twice.
+ */
+const loadHomeData = cache(async (locale: string) => {
+  // REEA-542 Bet C — chip row: position 1 stays curated (the deterministic QA
+  // anchor); the remaining slots come from the last-24h top queries.
+  const chips = await getTrendingChips(EXAMPLES);
+  // REEA-437 — pre-resolve every rendered chip behind the homepage response:
+  // each query gets the SAME live per-query fan-out the results page runs.
+  // REEA-1078 S2 — the pre-warm runs obey the same dead-lane retirement set.
+  // REEA-1133 — bounded FAIL-CLOSED admission; a denied run resolves with the
+  // honest pending shell and is deferred behind the response.
+  const retiredLanes = await readRetiredLanes();
+  const runs = await Promise.all(
+    chips.map(async (c) => ({
+      query: c.query,
+      stages: await collectLiveResultsStagedAdmitted(c.query, { retiredLanes }),
+    })),
+  );
+  // REEA-1070 AC1 — those SAME runs are the live source for the home
+  // discovery modules below. No bundled catalogue and no second round of
+  // retailer requests.
+  const discovery = collectHomeDiscovery(runs);
+  return { chips, runs, discovery, locale };
+});
+
+/**
  * REEA-448 G1 — the home <title>/description pair localizes with the session,
- * like the /results templates already do (REEA-400): the ar session reads the
- * Arabic pair instead of keeping the English one under lang="ar".
+ * like the /results templates already do (REEA-400).
+ *
+ * REEA-1321 — the home page had NO canonical at all and no alternates, so a
+ * crawler could not tell which locale URL was canonical. It is self-canonical
+ * per locale (/ for EN, /ar for AR) with the reciprocal en/ar/x-default set.
+ *
+ * REEA-1335 — AC-2/AC-7: the same head now also carries the share-preview
+ * card and the Organization/WebSite JSON-LD (rendered by HomeStructuredData
+ * in the page body). The preview's price is derived from the same live
+ * discovery answer the modules paint.
  */
 export async function generateMetadata(): Promise<Metadata> {
   const locale = await resolveRequestLocale();
   const t = getStrings(locale);
-  // REEA-1321 — the home page had NO canonical at all and no alternates, so a
-  // crawler could not tell which locale URL was canonical. It is now
-  // self-canonical per locale (/ for EN, /ar for AR) with the reciprocal
-  // en/ar/x-default set, matching the results/PDP/category surfaces.
-  const alternates = localeAlternates({ locale, origin: siteOrigin(), path: "/" });
+  const origin = siteOrigin();
+  const alternates = localeAlternates({ locale, origin, path: "/" });
+  const { runs, discovery } = await loadHomeData(locale);
+  // Await the same discovery promise the page streams; the run finals are
+  // then already settled, so this fold adds no second retailer hop.
+  await discovery;
+  const snapshots = await Promise.all(
+    runs.map(async (run) => {
+      try {
+        return await run.stages.final;
+      } catch {
+        return null;
+      }
+    }),
+  );
+  const offers = snapshots.flatMap((snap) =>
+    (snap?.products ?? []).flatMap((product) => product.offers ?? []),
+  );
+  const card = buildShareCard({
+    surface: "home",
+    locale,
+    origin,
+    canonicalUrl: alternates.canonical,
+    name: t.homeTitle,
+    offers,
+    coupons: [],
+    scope: HOME_MARKET,
+    nowMs: Date.now(),
+    requireStamp: true,
+  });
   return {
     title: t.homeTitle,
     description: t.homeDescription,
     alternates: { canonical: alternates.canonical, languages: alternates.languages },
+    ...shareCardMetadata(card),
   };
 }
 
@@ -47,57 +113,28 @@ export default async function Home() {
   // query strings shoppers type, so they are content, not chrome.
   const locale = await resolveRequestLocale();
   const t = getStrings(locale);
-  // REEA-542 Bet C — chip row: position 1 stays curated (the deterministic QA
-  // anchor); the remaining slots come from the last-24h top queries.
-  const chips = await getTrendingChips(EXAMPLES);
-  // REEA-437 — pre-resolve every rendered chip behind the homepage response:
-  // each query gets the SAME live per-query fan-out the results page runs,
-  // started as the shopper reads the hero, so clicking a chip lands on warm
-  // hop/discovery caches and (once the run converged) the short query-cache
-  // memo instead of paying a cold start behind the first paint. No bundled
-  // snapshots: every memo entry is this run's own live fetch, and the
-  // per-instance memo expires with the instance — offers stay live at query
-  // time. `after` keeps the chain alive behind the finished response.
-  //
-  // REEA-1070 AC1 — those SAME runs are the live source for the home
-  // discovery modules below (retailer strip, price drops, categories, method
-  // band). One fan-out per rendered query feeds both the warm cache and the
-  // modules; no bundled catalogue and no second round of retailer requests.
-  // REEA-1078 S2 — the pre-warm runs obey the same dead-lane retirement set
-  // as the results page; a store failure fails open (static retirement only).
-  // REEA-1133 — the home pre-warm is a page-path fan-out too (three queries =
-  // three ~15-lane runs per render), so it takes the same bounded FAIL-CLOSED
-  // admission as /results. A denied run resolves immediately with the honest
-  // pending shell and is deferred behind the response instead of multiplying
-  // the retailer lanes; the modules then render their no-response state rather
-  // than inventing merchandise.
-  const retiredLanes = await readRetiredLanes();
-  const runs = await Promise.all(
-    chips.map(async (c) => ({
-      query: c.query,
-      stages: await collectLiveResultsStagedAdmitted(c.query, { retiredLanes }),
-    })),
-  );
+  const origin = siteOrigin();
+  const { chips, runs, discovery } = await loadHomeData(locale);
   // REEA-1292 — one baked dateline for the masthead; server render only.
-  // eslint-disable-next-line react-hooks/purity -- server render clock.
   const datelineTime = new Intl.DateTimeFormat("en-GB", {
     hour: "2-digit",
     minute: "2-digit",
     timeZone: "Asia/Kuwait",
     hour12: false,
   }).format(new Date());
-  const discovery = collectHomeDiscovery(runs);
   after(async () => {
     await Promise.all(runs.map((r) => r.stages.allSettled));
   });
   return (
     <>
+      {/* REEA-1335 AC-7 — Organization + WebSite/SearchAction, server-rendered. */}
+      <HomeStructuredData origin={origin} />
       <section className="rc-hero">
         <div className="rc-hero-inner">
           <div className="rc-masthead-top">
             <span className="rc-kicker">{t.kicker}</span>
             <span className="rc-dateline">KUWAIT · KWD · {t.datelineLive} {datelineTime}</span>
-            <ShareHomeButton locale={locale} origin={siteOrigin()} />
+            <ShareHomeButton locale={locale} origin={origin} />
           </div>
           <h1>
             {t.heroLead} <span className="hero-accent">{t.heroAccent}</span>

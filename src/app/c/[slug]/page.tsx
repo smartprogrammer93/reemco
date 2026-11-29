@@ -1,4 +1,4 @@
-import { Suspense } from "react";
+import { Suspense, cache } from "react";
 import type { Metadata } from "next";
 import LocaleLink from "@/components/LocaleLink";
 import { notFound } from "next/navigation";
@@ -23,12 +23,13 @@ import {
 } from "@/lib/collect/live-search";
 import { readLaneRetirement } from "@/lib/collect/lane-health";
 import { readUnreachableLanes } from "@/lib/collect/zone-status";
-import { MARKET_COOKIE, resolveResultsMarket } from "@/lib/country";
+import { MARKET_COOKIE, resolveResultsMarket, type CountryCode } from "@/lib/country";
 import { resolveRequestLocale } from "@/lib/i18n-server";
 import { countryLabel } from "@/lib/results-meta";
-import { fill, getStrings } from "@/lib/i18n";
-import { siteOrigin } from "@/lib/site-origin";
+import { fill, getStrings, type Locale } from "@/lib/i18n";
+import { buildShareCard, shareCardMetadata } from "@/lib/social-card";
 import { localeAlternates } from "@/lib/locale-url";
+import { siteOrigin } from "@/lib/site-origin";
 import "../../surfaces.css";
 
 /**
@@ -48,9 +49,87 @@ import "../../surfaces.css";
 type CategoryParams = Promise<{ slug: string }>;
 
 /**
+ * REEA-1335 — one request-scoped category fan-out. The head metadata's share
+ * card has to describe the SAME shelf the page paints (no "Collecting live
+ * prices" on a page that already shows prices), so generateMetadata and the
+ * page body share this cached loader instead of running the fan-out twice.
+ */
+const loadCategoryData = cache(
+  async (slug: string, locale: Locale, country: CountryCode | null) => {
+    const def = categoryBySlug(slug);
+    if (!def) return null;
+    const renderStartMs = Date.now();
+    // REEA-1078 S2/AC9 — the category fan-out obeys the same retired-lane and
+    // unreachable-lane reads as every other serve path.
+    const [retirement, unreachableLanes] = await Promise.all([
+      readLaneRetirement(),
+      readUnreachableLanes(),
+    ]);
+    // The live fan-out starts here, one admitted staged run per seed term, in
+    // parallel. Each run is the SAME collection path the results page uses.
+    const runs = await Promise.all(
+      def.queries.map(async (term) => {
+        try {
+          const stages = await collectLiveResultsStagedAdmitted(term, {
+            locale,
+            retiredLanes: retirement.retired,
+            readmittedLanes: retirement.readmitted,
+          });
+          return { term, stages };
+        } catch {
+          return { term, stages: null as LiveSearchStages | null };
+        }
+      }),
+    );
+    // One merged category flush per adapter-arrival stage. The final flush
+    // reads every term's BOUNDED converged snapshot, so the settled shelf
+    // speaks for the whole run (REEA-1296 AC5).
+    const maxStages = runs.reduce(
+      (max, run) => Math.max(max, run.stages?.stages.length ?? 0),
+      0,
+    );
+    const stages: Promise<CategoryStage>[] = [];
+    for (let index = 0; index < maxStages; index += 1) {
+      const final = index === maxStages - 1;
+      stages.push(
+        Promise.all(
+          runs.map(async (run) => {
+            const handle = run.stages;
+            const promise = handle
+              ? final
+                ? handle.allSettled.then((snap) => snap ?? handle.final)
+                : handle.stages[index]
+              : undefined;
+            if (!promise) return { term: run.term, snap: null };
+            try {
+              return { term: run.term, snap: await promise };
+            } catch {
+              return { term: run.term, snap: null };
+            }
+          }),
+        ).then((parts) =>
+          mergeCategoryStage(
+            parts,
+            def,
+            country,
+            false,
+            def.queries.length,
+          ),
+        ),
+      );
+    }
+    return { def, renderStartMs, retirement, unreachableLanes, runs, stages };
+  },
+);
+
+/**
  * REEA-1268 D-2 / REEA-1189 pattern — a category surface is an indexed URL:
  * it carries a category-specific title/description in the session locale and
  * a self-referencing canonical at the one `/c/<slug>` address.
+ *
+ * REEA-1335 — AC-2/AC-3: the same head now carries the share-preview card,
+ * derived from the final painted shelf stage (the same cards the page shows),
+ * so the preview's retailer count/price/age cannot disagree with the shelf.
  */
 export async function generateMetadata({
   params,
@@ -80,6 +159,35 @@ export async function generateMetadata({
     origin: siteOrigin(),
     path: `/c/${def.slug}`,
   });
+  // REEA-1335 — AC-2/AC-3: the share card describes the final painted shelf
+  // stage (the same cards the page shows), so the preview's retailer count,
+  // price and age cannot disagree with the shelf.
+  const data = await loadCategoryData(slug, locale, country);
+  let finalStage: CategoryStage | null = null;
+  if (data && data.stages.length > 0) {
+    try {
+      finalStage = await data.stages[data.stages.length - 1];
+    } catch {
+      finalStage = null;
+    }
+  }
+  const cards = finalStage?.cards ?? [];
+  const offers = cards.flatMap((card) => card.offers ?? []);
+  const coupons = cards.flatMap((card) => card.coupons ?? []);
+  const card = buildShareCard({
+    surface: "category",
+    locale,
+    origin: siteOrigin(),
+    canonicalUrl: alternates.canonical,
+    name: def.label[locale],
+    offers,
+    coupons,
+    scope: country,
+    nowMs: data?.renderStartMs ?? Date.now(),
+    // The shelf paints only live observations (REEA-1268/1296); a row without
+    // its own stamp is not a price claim.
+    requireStamp: true,
+  });
   return {
     title: fill(t.productMetaTitle, { title: def.label[locale], country: market }),
     description: fill(t.productMetaDescription, {
@@ -87,6 +195,7 @@ export async function generateMetadata({
       country: market,
     }),
     alternates: { canonical: alternates.canonical, languages: alternates.languages },
+    ...shareCardMetadata(card),
   };
 }
 
@@ -141,86 +250,9 @@ export default async function CategoryPage({
   );
   // Category pages do not expose the stock toggle; the default view hides
   // out-of-stock rows exactly like the results page's default.
-  const showOutOfStock = false;
-  // eslint-disable-next-line react-hooks/purity -- intentional single clock read per server render (REEA-283 pattern); hydration reuses the serialized value.
-  const renderStartMs = Date.now();
-
-  // REEA-1078 S2/AC9 — the category fan-out obeys the same retired-lane and
-  // unreachable-lane reads as every other serve path.
-  const [retirement, unreachableLanes] = await Promise.all([
-    readLaneRetirement(),
-    readUnreachableLanes(),
-  ]);
-
-  // The live fan-out starts here, one admitted staged run per seed term, in
-  // parallel. Each run is the SAME collection path the results page uses; a
-  // run that cannot be admitted serves its honest pending shell instead of
-  // multiplying the retailer lanes.
-  const runs = await Promise.all(
-    def.queries.map(async (term) => {
-      try {
-        const stages = await collectLiveResultsStagedAdmitted(term, {
-          locale,
-          retiredLanes: retirement.retired,
-          readmittedLanes: retirement.readmitted,
-        });
-        return { term, stages };
-      } catch {
-        return { term, stages: null as LiveSearchStages | null };
-      }
-    }),
-  );
-
-  // One merged category flush per adapter-arrival stage. The final flush
-  // reads every term's BOUNDED converged snapshot, so the settled shelf speaks
-  // for the whole run rather than for the lanes that answered inside the
-  // document close clock.
-  //
-  // REEA-1296 AC5 — measured on the served head 51b8c3e: the finalized-at-budget
-  // `final` snapshot painted 2 refrigerators while the same run's converged
-  // answer held 5 (the results page, which folds that answer through its
-  // follow-up feed, painted all 5). The category page has no follow-up feed, so
-  // painting the finalized partial made it thinner than the live run it had
-  // just performed. The final flush now awaits `allSettled` — the converged
-  // answer capped by the SAME structural tail the page's after() already awaits
-  // (REEA-1148: value and clock from one bounded wait, ~8.5 s) — and falls back
-  // to the finalized snapshot at the cap, so the document close stays bounded
-  // and no term is ever blanked. The early flushes still paint the first card
-  // on arrival, so first-card paint is untouched (measured p75 1.1 s).
-  const maxStages = runs.reduce(
-    (max, run) => Math.max(max, run.stages?.stages.length ?? 0),
-    0,
-  );
-  const stages: Promise<CategoryStage>[] = [];
-  for (let index = 0; index < maxStages; index += 1) {
-    const final = index === maxStages - 1;
-    stages.push(
-      Promise.all(
-        runs.map(async (run) => {
-          const handle = run.stages;
-          const promise = handle
-            ? final
-              ? handle.allSettled.then((snap) => snap ?? handle.final)
-              : handle.stages[index]
-            : undefined;
-          if (!promise) return { term: run.term, snap: null };
-          try {
-            return { term: run.term, snap: await promise };
-          } catch {
-            return { term: run.term, snap: null };
-          }
-        }),
-      ).then((parts) =>
-        mergeCategoryStage(
-          parts,
-          def,
-          country,
-          showOutOfStock,
-          def.queries.length,
-        ),
-      ),
-    );
-  }
+  const data = await loadCategoryData(slug, locale, country);
+  if (!data) notFound();
+  const { renderStartMs, runs, stages, unreachableLanes } = data;
 
   // Keep the hops still in flight alive behind the finished response so the
   // run's converged answer lands in the memo for the next request.

@@ -508,6 +508,26 @@ const en = {
   homeTitle: "Reemco Price Compare",
   homeDescription:
     "Prices, coupons and stock, compared honestly across retailers.",
+  // REEA-1335 — server-rendered share-preview copy. One contract for the
+  // og:/twitter: tags and the /api/og card: an amount is asserted only when
+  // the painted shelf holds a live offer; a pending shelf says so instead.
+  // AR keeps the amount in an LTR isolate (U+2066/U+2069) followed by د.ك.
+  ogSiteName: "Reemco",
+  ogTitleWithPrice: "{title} — KD {price} · Reemco",
+  ogTitlePending: "{title} · Reemco",
+  ogDescription:
+    "{n} retailers compared in Kuwait · {age} · prices from KD {min} to KD {max}",
+  ogDescriptionOne:
+    "1 retailer compared in Kuwait · {age} · price from KD {min}",
+  ogDescriptionNoSpread: "{n} retailers compared in Kuwait · {age}",
+  ogCollecting: "Collecting live prices",
+  ogImageAlt: "{title} — live prices in Kuwait",
+  ogImageBestLabel: "Best effective price",
+  ogImageRetailers: "{n} retailers compared in Kuwait",
+  ogImageRetailersOne: "1 retailer compared in Kuwait",
+  ogImageSpread: "Price spread",
+  ogImageMarket: "KUWAIT · KWD",
+  ogImagePending: "Collecting live prices",
 };
 
 /** The AR dictionary is checked against the EN shape at compile time. */
@@ -880,6 +900,26 @@ const ar: typeof en = {
   homeTitle: "ريمكو — قارن الأسعار في الكويت",
   homeDescription:
     "قارن الأسعار والكوبونات وحالة التوافر عبر متاجر الكويت. تُجمع العروض لحظة بحثك — أفضل سعر فعلي يفوز.",
+  // REEA-1335 — share-preview copy. The amount rides an LTR isolate (the
+  // literal U+2066/U+2069 in the template) followed by د.ك, so the RTL
+  // sentence never reorders the figure; the age phrase is the shared
+  // checkedAgeLabel output.
+  ogSiteName: "ريمكو",
+  ogTitleWithPrice: "{title} — \u2066{price}\u2069 د.ك · ريمكو",
+  ogTitlePending: "{title} · ريمكو",
+  ogDescription:
+    "{n} متاجر في الكويت · {age} · الأسعار من \u2066{min}\u2069 د.ك إلى \u2066{max}\u2069 د.ك",
+  ogDescriptionOne:
+    "متجر واحد في الكويت · {age} · السعر من \u2066{min}\u2069 د.ك",
+  ogDescriptionNoSpread: "{n} متاجر في الكويت · {age}",
+  ogCollecting: "جارٍ جمع الأسعار المباشرة",
+  ogImageAlt: "{title} — أسعار مباشرة في الكويت",
+  ogImageBestLabel: "أفضل سعر فعلي",
+  ogImageRetailers: "{n} متاجر في الكويت",
+  ogImageRetailersOne: "متجر واحد في الكويت",
+  ogImageSpread: "مدى الأسعار",
+  ogImageMarket: "الكويت · د.ك",
+  ogImagePending: "جارٍ جمع الأسعار المباشرة",
 };
 
 export type Strings = typeof en;

@@ -4,23 +4,20 @@ import { notFound } from "next/navigation";
 import { after } from "next/server";
 import ProductHero from "@/components/ProductHero";
 import ProductStructuredData from "@/components/ProductStructuredData";
-import { seedCatalogPageWithLastObservation } from "@/lib/collect/last-observation";
-import { startProductCollectionStaged } from "@/lib/collect/runner";
-import type { StagedProductCollection } from "@/lib/collect/runner";
 import { PRODUCTS } from "@/lib/feed";
-import { resolveProductIdentity } from "@/lib/product-identity";
+import { loadPdpPageData } from "@/lib/pdp-page-data";
 import {
   canonicalProductIdForSlug,
   humanizeProductSlug,
   productTitleForId,
 } from "@/lib/product-canonical";
+import { cleanDisplayTitle } from "@/lib/display-title";
 import { resolveResultsMarket } from "@/lib/country";
 import { countryLabel } from "@/lib/results-meta";
 import { fill, getStrings } from "@/lib/i18n";
-import { marketViewScope, scopeProductsByMarket } from "@/lib/market";
 import { resolveRequestLocale } from "@/lib/i18n-server";
 import { sanitizeSearchQuery } from "@/lib/search-params";
-import { decodeClickSeed, mergeSeededOfferRows } from "@/lib/pdp-click-seed";
+import { buildShareCard, shareCardMetadata } from "@/lib/social-card";
 import { siteOrigin } from "@/lib/site-origin";
 import { localeAlternates } from "@/lib/locale-url";
 import "../../surfaces.css";
@@ -30,8 +27,14 @@ import "../../surfaces.css";
  * product-specific title/description and a self-referencing canonical that
  * matches the one URL the sitemap lists. The canonical id folds a live merge
  * slug onto its catalog identity when they name the same SKU, so the same
- * product never advertises two URLs. Resolution here is slug/title-only (no
- * live fan-out), so generateMetadata adds no render cost to the page.
+ * product never advertises two URLs.
+ *
+ * REEA-1335 — the same render now carries the share-preview card (og:/twitter:
+ * tags). The price asserted there is derived from the SAME painted offer set
+ * the hero renders: both callers share one request-scoped resolution
+ * (lib/pdp-page-data.ts), so the preview can never advertise a price the page
+ * does not show (AC-4). A pending page asserts no amount and says "Collecting
+ * live prices" instead.
  */
 export async function generateMetadata({
   params,
@@ -41,7 +44,7 @@ export async function generateMetadata({
   searchParams: Promise<{ [key: string]: string | string[] | undefined }>;
 }): Promise<Metadata> {
   const { productId } = await params;
-  const { c, market } = await searchParams;
+  const { c, market, q, o } = await searchParams;
   const locale = await resolveRequestLocale();
   const country = resolveResultsMarket(market, c, undefined, undefined);
   const canonicalId = canonicalProductIdForSlug(productId);
@@ -58,6 +61,29 @@ export async function generateMetadata({
     origin: siteOrigin(),
     path: `/product/${encodeURIComponent(canonicalId)}`,
   });
+  const carriedQuery = sanitizeSearchQuery(q) ?? "";
+  const seedToken = typeof o === "string" ? o : "";
+  // REEA-1335 — one request-scoped resolution shared with the page body below,
+  // so the preview's asserted price is derived from the SAME painted offer set
+  // the hero renders (AC-4).
+  const data = await loadPdpPageData(productId, country, carriedQuery, seedToken);
+  const productName = data
+    ? cleanDisplayTitle(data.product.title) || title
+    : title;
+  const card = buildShareCard({
+    surface: "product",
+    locale,
+    origin: siteOrigin(),
+    canonicalUrl: alternates.canonical,
+    name: productName,
+    offers: data?.product.offers ?? [],
+    coupons: data?.product.coupons ?? [],
+    scope: country,
+    nowMs: data?.renderStartMs ?? Date.now(),
+    // REEA-1192 — the PDP paints only rows carrying their own observation
+    // stamp; a catalog seed is an identity hint, never a price claim.
+    requireStamp: true,
+  });
   return {
     title: fill(strings.productMetaTitle, { title, country: marketLabel }),
     description: fill(strings.productMetaDescription, {
@@ -65,6 +91,7 @@ export async function generateMetadata({
       country: marketLabel,
     }),
     alternates: { canonical: alternates.canonical, languages: alternates.languages },
+    ...shareCardMetadata(card),
   };
 }
 
@@ -97,94 +124,38 @@ export default async function ProductPage({
   // the detail page re-runs the SAME live fan-out and merge map. A slug-only
   // visit (shared link, sitemap) keeps the decode-from-slug path.
   const carriedQuery = sanitizeSearchQuery(q);
-  // REEA-283/REEA-1091 — one clock reading per server render, taken BEFORE the
-  // live fan-out starts. It is threaded into the hero card and the live panel
-  // (and down to every offer card), so the served HTML and the hydration pass
-  // derive the same "Checked Ns ago" / freshness / elapsed labels. Without a
-  // baked value the client components fall back to Date.now() DURING render,
-  // which recomputes on hydration and logs React #418 (text mismatch).
-  // eslint-disable-next-line react-hooks/purity -- intentional single clock read per server render (REEA-283); hydration reuses the serialized value.
-  const renderStartMs = Date.now();
   // REEA-279 — chrome locale for the detail card, the live panel and the
   // back link; cookie → Accept-Language hint → "en".
   const locale = await resolveRequestLocale();
-  const product = await resolveProductIdentity(productId, country, carriedQuery);
-  if (!product) notFound();
   // REEA-1246 (Bet 7) — the click carries the offer set the shelf card
-  // rendered. A card can be clicked before the shelf run writes its query
-  // memo, so this page's own bounded fan-out would otherwise paint a
-  // DIFFERENT partial set than the one the shopper just saw (measured:
-  // card Wibi KD 314.90 → cold PDP Eureka KD 331.90). Seed the page with the
-  // clicked rows: each carries its own live `collectedAt` (never a bundled
-  // figure), renders as Needs verification until this run re-checks it, and
-  // enters the fan-out below so every retailer the card showed is covered.
-  // The token names its own productId — a mismatched URL is ignored.
-  const seed =
-    product.productId === productId ? decodeClickSeed(o, productId, renderStartMs) : null;
-  const seeded = seed
-    ? {
-        ...product,
-        offers: mergeSeededOfferRows(
-          product.offers,
-          seed.rows,
-        ) as unknown as typeof product.offers,
-      }
-    : product;
-  // Catalog identities carry bundled offers — apply the same market scope the
-  // live path applies (REEA-1142: every offer stays, tagged to its market;
-  // the renderer labels cross-market rows). Idempotent on live products.
-  const shown = scopeProductsByMarket([seeded], marketViewScope(country))[0];
-  // REEA-1211 — a catalog seed carries no collection stamp, so its page paints
-  // only what this request's live fan-out confirms. When the identity's only
-  // listing is unreliable (keychron-v3-max: one amazon.eg search listing that
-  // answers HTTP 503 for long stretches) that means an empty offer table — a
-  // sitemap URL advertised to crawlers that renders no offer. Seed the page
-  // with the last COMPLETED collection from the shared store instead: those
-  // rows carry their own collectedAt, are marked "cache" (Needs verification,
-  // not this run's Verified), and are replaced row-by-row by this run's live
-  // re-checks. The sitemap asks the same question (lib/collect/last-observation)
-  // before advertising the URL, so the two surfaces cannot disagree.
-  const painted = await seedCatalogPageWithLastObservation(shown);
-  // REEA-248 — start the live per-product collection during the server render
-  // (the detail-page sibling of results-page streaming): the panel's first
-  // retailer offer rides the streamed HTML with no click needed, and the
-  // client only continues the same job by polling afterwards — no second POST
-  // on first paint. The static preview host keeps its old client-initiated
-  // path (no shared job store there; see CollectionPanel AC10 note).
-  // REEA-693 item 1 — the job handshake no longer holds up the shell: the
-  // stage rides into the panel boundary AS A PROMISE (consumed via use() in
-  // CollectionPanel), so the hero + panel fallback flush with the first chunk
-  // (shell <= 2s) and the first offer lands in its own streamed boundary as
-  // soon as a retailer answers. The manual Collect-now stays exactly as it
-  // is — the no-JS / boundary-not-yet-flushed fallback.
-  // REEA-882 — the page keeps the full StagedProductCollection handle (not
-  // just firstStage) and registers `after()` on the run's finalStage, so the
-  // serverless invocation outlives the streamed response until the WHOLE run
-  // settles (the runner's own budget watchdog finalizes terminal states).
-  // Holding only firstStage left the rest of runCollection a floating
-  // promise: the invocation froze when the stream ended, the runner died
-  // mid-run with subtasks stuck `collecting`, and the REEA-870 reap marked
-  // every product-page job `failed` with 0 offers at ~30s. Same shape as the
-  // results page (`staged.allSettled` behind after(), REEA-398).
-  const stagedCollection: Promise<StagedProductCollection | null> | undefined =
-    process.env.STATIC_EXPORT
-      ? undefined
-      : startProductCollectionStaged(painted).then(
-          (s) => s,
-          () => null,
-        );
+  // rendered; REEA-1211 — a catalog seed falls back to the last completed
+  // observation. REEA-1335 — the SAME resolver feeds generateMetadata above,
+  // so the head and the hero describe one offer set and one baked clock.
+  const seedToken = typeof o === "string" ? o : "";
+  const data = await loadPdpPageData(
+    productId,
+    country,
+    carriedQuery ?? "",
+    seedToken,
+  );
+  if (!data) notFound();
+  const {
+    product: painted,
+    renderStartMs,
+    stagedCollection,
+    canonicalProductId,
+  } = data;
+  // REEA-248 — the live per-product collection starts during the server
+  // render; the panel's first retailer offer rides the streamed HTML. The
+  // static preview host keeps its old client-initiated path.
+  // REEA-882 — the page keeps the full StagedProductCollection handle and
+  // registers `after()` on the run's finalStage, so the invocation outlives
+  // the streamed response until the WHOLE run settles.
   const firstStage = stagedCollection?.then((s) => s?.firstStage ?? null);
   // REEA-1168 AC-7 — the PDP JSON-LD awaits the SAME staged run's terminal
   // snapshot (no second fan-out). It renders in its own Suspense boundary so
   // the shell/hero flush first and the script lands when the run settles.
   const finalStage = stagedCollection?.then((s) => s?.finalStage ?? null);
-  const canonicalProductId = canonicalProductIdForSlug(productId);
-
-  // REEA-882 — keep the invocation alive past the streamed response until the
-  // run's tail finalizes: the page-level counterpart of the results page's
-  // `after(() => staged.allSettled)` (REEA-398). Registered on the page, not
-  // in the runner lib, so the runner stays request-scope-free for tests.
-  // maxDuration (45s) already covers the runner's 10s budget with headroom.
   if (stagedCollection) {
     after(() =>
       stagedCollection.then(
@@ -197,6 +168,10 @@ export default async function ProductPage({
 
   return (
     <>
+      {/* REEA-1335 AC-1 — og:type=product is a valid Open Graph type that
+          Next's metadata API rejects, so it is emitted here and React hoists
+          it into the document head (server-rendered; no client JS needed). */}
+      <meta property="og:type" content="product" />
       <ProductHero
         product={painted}
         country={country}
