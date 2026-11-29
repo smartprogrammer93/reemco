@@ -2090,7 +2090,7 @@ html[lang="ar"] .coverage-line.has-status {
 }
 .rc-share-title {
 
-  font: 600 10px/14px var(--rc-font-mono);
+  font: 600 12px/16px var(--rc-font-mono);
   letter-spacing: 0.1em;
   text-transform: uppercase;
   color: var(--rc-ink);
@@ -2191,7 +2191,7 @@ html[lang="ar"] .coverage-line.has-status {
 .rc-share-row-live {
 
   flex: none;
-  font: 600 10px/14px var(--rc-font-mono);
+  font: 600 12px/16px var(--rc-font-mono);
   letter-spacing: 0.08em;
   text-transform: uppercase;
   color: var(--rc-muted);
@@ -2221,7 +2221,7 @@ html[lang="ar"] .coverage-line.has-status {
 .rc-share-note {
 
   margin: 10px 0 0;
-  font: 400 10px/14px var(--rc-font-mono);
+  font: 400 12px/16px var(--rc-font-mono);
   letter-spacing: 0.02em;
   color: var(--rc-muted);
 }
@@ -3653,7 +3653,7 @@ h4 {
 
   display: none;
   margin-inline: auto;
-  font: 600 10px/14px var(--rc-font-mono);
+  font: 600 12px/16px var(--rc-font-mono);
   letter-spacing: 0.12em;
   text-transform: uppercase;
   color: var(--rc-muted);
@@ -3778,7 +3778,7 @@ input[type="search"] {
   border-radius: var(--rc-status-radius);
   background: var(--rc-status-bg);
   color: var(--rc-status-ink);
-  font: 600 10px/14px var(--rc-font-mono);
+  font: 600 12px/16px var(--rc-font-mono);
   letter-spacing: 0.08em;
   text-transform: uppercase;
   white-space: nowrap;
@@ -3800,10 +3800,10 @@ input[type="search"] {
 .cached-chip {
  background: var(--rc-fresh-bg); border-color: var(--rc-fresh); color: var(--rc-fresh); }
 .price-warn {
- background: var(--rc-warn-bg); border: 1px solid var(--rc-warn); color: var(--rc-warn); font: 600 10px/14px var(--rc-font-mono); padding-inline: 6px; text-transform: uppercase; }
+ background: var(--rc-warn-bg); border: 1px solid var(--rc-warn); color: var(--rc-warn); font: 600 12px/16px var(--rc-font-mono); padding-inline: 6px; text-transform: uppercase; }
 .rc-dateline {
 
-  font: 600 10px/14px var(--rc-font-mono);
+  font: 600 12px/16px var(--rc-font-mono);
   letter-spacing: 0.12em;
   text-transform: uppercase;
   color: var(--rc-muted);
@@ -3833,7 +3833,7 @@ input[type="search"] {
   border-radius: var(--rc-radius-chip);
   background: var(--rc-surface);
   color: var(--rc-ink);
-  font: 600 10px/14px var(--rc-font-mono);
+  font: 600 12px/16px var(--rc-font-mono);
   letter-spacing: 0.06em;
   text-transform: uppercase;
   text-decoration: none;
@@ -3855,15 +3855,15 @@ input[type="search"] {
 .rc-filter-bar {
  display: flex; flex-wrap: wrap; gap: 6px; border-block-end: 1px solid var(--rc-line); padding-block-end: 12px; }
 .rc-chip {
- min-block-size: var(--rc-tap); font: 600 10px/14px var(--rc-font-mono); }
+ min-block-size: var(--rc-tap); font: 600 12px/16px var(--rc-font-mono); }
 .rc-chip[aria-pressed="true"],
 .rc-chip.is-selected {
  background: var(--rc-primary-tint); border: 2px solid var(--rc-primary); color: var(--rc-primary-deep); }
 .rc-chip-count {
- font: 600 10px/14px var(--rc-font-mono); color: var(--rc-muted); }
+ font: 600 12px/16px var(--rc-font-mono); color: var(--rc-muted); }
 .rc-coverage-top,
 .coverage-line {
- border-block-start: 1px solid var(--rc-line); padding-block-start: 8px; font: 600 10px/14px var(--rc-font-mono); letter-spacing: 0.06em; text-transform: uppercase; color: var(--rc-muted); }
+ border-block-start: 1px solid var(--rc-line); padding-block-start: 8px; font: 600 12px/16px var(--rc-font-mono); letter-spacing: 0.06em; text-transform: uppercase; color: var(--rc-muted); }
 .rc-partial {
  border: 1px solid var(--rc-warn); background: var(--rc-warn-bg); color: var(--rc-warn); padding: 8px; font: var(--rc-text-small); }
 .rc-partial svg {
@@ -3918,7 +3918,7 @@ input[type="search"] {
   inset-block-start: 16px;
   inset-inline-start: 0;
   inline-size: 24px;
-  font: 600 10px/14px var(--rc-font-mono);
+  font: 600 12px/16px var(--rc-font-mono);
   letter-spacing: 0.06em;
   color: var(--rc-muted);
   text-align: start;
@@ -3927,7 +3927,7 @@ input[type="search"] {
  gap: 8px; border-block-end: 1px solid var(--rc-line); padding-block-end: 8px; }
 .rc-card-cat,
 .rc-card-basis {
- font: 600 10px/14px var(--rc-font-mono); letter-spacing: 0.06em; text-transform: uppercase; color: var(--rc-muted); }
+ font: 600 12px/16px var(--rc-font-mono); letter-spacing: 0.06em; text-transform: uppercase; color: var(--rc-muted); }
 .rc-card-media {
  inline-size: 112px; block-size: 112px; border: 1px solid var(--rc-line); border-radius: 0; padding: 8px; background: #FFFFFF; }
 .rc-card-title {
@@ -3998,7 +3998,7 @@ input[type="search"] {
  font: 700 20px/20px var(--rc-font-display); letter-spacing: -0.02em; color: var(--rc-ink); }
 .rc-price-meta,
 .rc-checked {
- font: 500 10px/14px var(--rc-font-mono); letter-spacing: 0.04em; color: var(--rc-muted); }
+ font: 500 12px/16px var(--rc-font-mono); letter-spacing: 0.04em; color: var(--rc-muted); }
 .rc-offer-cta {
  min-block-size: 40px; min-inline-size: 64px; font: 600 12px/1 var(--rc-font-body); border-radius: var(--rc-radius-control); }
 .rc-offer-row .btn-primary,
@@ -4008,15 +4008,15 @@ input[type="search"] {
 .offer-row .btn-secondary {
  background: transparent; color: var(--rc-ink); border: 1px solid var(--rc-ink); }
 .rc-view-all {
- display: inline-flex; align-items: center; min-block-size: 44px; font: 600 10px/14px var(--rc-font-mono); letter-spacing: 0.08em; text-transform: uppercase; color: var(--rc-primary); text-decoration: none; }
+ display: inline-flex; align-items: center; min-block-size: 44px; font: 600 12px/16px var(--rc-font-mono); letter-spacing: 0.08em; text-transform: uppercase; color: var(--rc-primary); text-decoration: none; }
 .rc-card-more {
  border-block-start: 1px solid var(--rc-line); }
 .rc-card-more-summary {
- display: inline-flex; align-items: center; min-block-size: 44px; font: 600 10px/14px var(--rc-font-mono); letter-spacing: 0.08em; text-transform: uppercase; color: var(--rc-muted); cursor: pointer; }
+ display: inline-flex; align-items: center; min-block-size: 44px; font: 600 12px/16px var(--rc-font-mono); letter-spacing: 0.08em; text-transform: uppercase; color: var(--rc-muted); cursor: pointer; }
 .rc-card-more-body {
  font: var(--rc-text-small); color: var(--rc-body-text); }
 .rc-card-title-disclosure summary {
- border-radius: 0; font: 600 10px/14px var(--rc-font-mono); }
+ border-radius: 0; font: 600 12px/16px var(--rc-font-mono); }
 @media (min-width: 1024px){
 .result-card,
 .rc-card {
@@ -4031,7 +4031,7 @@ input[type="search"] {
  font: var(--rc-text-price-xl) !important; }
 }
 .rc-results-meta {
- font: 600 10px/14px var(--rc-font-mono); letter-spacing: 0.08em; text-transform: uppercase; color: var(--rc-muted); }
+ font: 600 12px/16px var(--rc-font-mono); letter-spacing: 0.08em; text-transform: uppercase; color: var(--rc-muted); }
 .rc-results-meta a {
  color: var(--rc-primary); text-decoration: none; }
 .rc-market-caveat {
@@ -4062,9 +4062,9 @@ input[type="search"] {
 .rc-colophon-brand .rc-disclosure {
  color: var(--rc-footer-muted); max-inline-size: 56ch; font: 400 12px/1.6 var(--rc-font-body); }
 .rc-colophon-method {
- font: 600 10px/14px var(--rc-font-mono); letter-spacing: 0.08em; text-transform: uppercase; color: var(--rc-footer-muted); margin-block-start: 12px; }
+ font: 600 12px/16px var(--rc-font-mono); letter-spacing: 0.08em; text-transform: uppercase; color: var(--rc-footer-muted); margin-block-start: 12px; }
 .rc-colophon-grid h2 {
- font: 600 10px/14px var(--rc-font-mono); letter-spacing: 0.12em; text-transform: uppercase; color: var(--rc-footer-muted); margin-block-end: 8px; }
+ font: 600 12px/16px var(--rc-font-mono); letter-spacing: 0.12em; text-transform: uppercase; color: var(--rc-footer-muted); margin-block-end: 8px; }
 .rc-colophon-grid nav {
  display: flex; flex-direction: column; }
 .rc-colophon-grid nav a,
@@ -4078,7 +4078,7 @@ input[type="search"] {
 .rc-colophon-grid .rc-lang-btn {
  border-color: var(--rc-footer-muted); color: var(--rc-footer-ink); }
 .rc-footer-legal {
- border-block-start: 1px solid var(--rc-footer-muted); margin-block-start: 24px; padding-block-start: 12px; font: 600 10px/14px var(--rc-font-mono); letter-spacing: 0.08em; text-transform: uppercase; color: var(--rc-footer-muted); }
+ border-block-start: 1px solid var(--rc-footer-muted); margin-block-start: 24px; padding-block-start: 12px; font: 600 12px/16px var(--rc-font-mono); letter-spacing: 0.08em; text-transform: uppercase; color: var(--rc-footer-muted); }
 @media (min-width: 768px){
 .rc-colophon-grid {
  grid-template-columns: minmax(0, 1.6fr) repeat(4, minmax(0, 1fr)); gap: 32px; }
@@ -4186,7 +4186,7 @@ input[type="search"] {
 
     inline-size: 100%;
     min-block-size: var(--rc-tap);
-    font: 600 10px/14px var(--rc-font-mono);
+    font: 600 12px/16px var(--rc-font-mono);
     letter-spacing: 0.04em;
     padding-inline: 6px;
     white-space: nowrap;
@@ -4384,7 +4384,7 @@ input[type="search"] {
   top: 50%;
   transform: translate(-50%, -50%);
   margin: 0;
-  font: 600 10px/14px var(--rc-font-mono);
+  font: 600 12px/16px var(--rc-font-mono);
   letter-spacing: 0.12em;
   text-transform: uppercase;
   color: var(--rc-muted);
@@ -4495,7 +4495,7 @@ input[type="search"] {
   border-block-end: 1px solid var(--rc-line-strong);
 }
 .rc-menu-dialog-title {
-  font: 600 10px/14px var(--rc-font-mono);
+  font: 600 12px/16px var(--rc-font-mono);
   letter-spacing: 0.12em;
   text-transform: uppercase;
   color: var(--rc-muted);
@@ -4529,7 +4529,7 @@ input[type="search"] {
   border-block-start: 1px solid var(--rc-line-strong);
 }
 .rc-menu-dialog-lang-label {
-  font: 600 10px/14px var(--rc-font-mono);
+  font: 600 12px/16px var(--rc-font-mono);
   letter-spacing: 0.12em;
   text-transform: uppercase;
   color: var(--rc-muted);
@@ -4565,7 +4565,7 @@ input[type="search"] {
   inset-block-start: 14px;
   inset-inline-start: 0;
   inline-size: 24px;
-  font: 600 10px/14px var(--rc-font-mono);
+  font: 600 12px/16px var(--rc-font-mono);
   letter-spacing: 0.06em;
   color: var(--rc-muted);
   text-align: start;
@@ -4593,14 +4593,14 @@ input[type="search"] {
 }
 /* §3.3 item 4 — 8px mono best-price label, 40px price, 9px mono delta. */
 .rc-price-label {
-  font: 600 10px/14px var(--rc-font-mono);
+  font: 600 12px/16px var(--rc-font-mono);
   letter-spacing: 0.08em;
   text-transform: uppercase;
   color: var(--rc-muted);
   margin-block: 0 2px;
 }
 .rc-price-delta {
-  font: 600 10px/14px var(--rc-font-mono);
+  font: 600 12px/16px var(--rc-font-mono);
   letter-spacing: 0.04em;
   color: var(--rc-save);
   margin-block: 2px 0;
@@ -4610,7 +4610,7 @@ input[type="search"] {
 }
 /* §3.3 item 7 — disclosure trigger: 10px mono, 12px marker, 44px hit area. */
 .rc-ledger .rc-card-more-summary {
-  font: 600 10px/14px var(--rc-font-mono);
+  font: 600 12px/16px var(--rc-font-mono);
   letter-spacing: 0.08em;
   text-transform: uppercase;
   color: var(--rc-muted);
@@ -4689,7 +4689,7 @@ input[type="search"] {
   .rc-filter-bar .rc-chip[class] {
     block-size: 30px;
     min-block-size: 30px;
-    font: 600 10px/14px var(--rc-font-mono);
+    font: 600 12px/16px var(--rc-font-mono);
     letter-spacing: 0.04em;
     padding-inline: 6px;
     white-space: nowrap;
@@ -4697,7 +4697,7 @@ input[type="search"] {
     text-overflow: ellipsis;
   }
   .rc-filter-bar .rc-chip .rc-chip-total {
-    font: 600 10px/14px var(--rc-font-mono);
+    font: 600 12px/16px var(--rc-font-mono);
     color: var(--rc-muted);
     margin-inline-start: 4px;
   }
@@ -4741,13 +4741,13 @@ input[type="search"] {
   block-size: 44px;
   min-block-size: 44px;
   padding-inline: 8px;
-  font: 600 10px/14px var(--rc-font-mono);
+  font: 600 12px/16px var(--rc-font-mono);
   letter-spacing: 0.04em;
   text-transform: uppercase;
   white-space: nowrap;
 }
 .rc-results-sort {
-  font: 600 10px/14px var(--rc-font-mono);
+  font: 600 12px/16px var(--rc-font-mono);
   letter-spacing: 0.08em;
   text-transform: uppercase;
   color: var(--rc-muted);
@@ -4796,7 +4796,7 @@ input[type="search"] {
   background: rgba(13, 17, 23, 0.42);
 }
 .rc-filter-sheet-title {
-  font: 600 10px/14px var(--rc-font-mono);
+  font: 600 12px/16px var(--rc-font-mono);
   letter-spacing: 0.08em;
   text-transform: uppercase;
   color: var(--rc-muted);
@@ -4879,7 +4879,7 @@ input[type="search"] {
 }
 .collection-strip-count {
   grid-column: 1;
-  font: 600 10px/14px var(--rc-font-mono);
+  font: 600 12px/16px var(--rc-font-mono);
   letter-spacing: 0.06em;
   text-transform: uppercase;
   color: var(--rc-ink);
@@ -4899,14 +4899,14 @@ input[type="search"] {
   border: 1px solid var(--rc-warn);
   background: var(--rc-warn-bg);
   color: var(--rc-warn);
-  font: 600 10px/14px var(--rc-font-mono);
+  font: 600 12px/16px var(--rc-font-mono);
   letter-spacing: 0.08em;
   text-transform: uppercase;
   white-space: nowrap;
 }
 .collection-strip-note {
   grid-column: 1 / -1;
-  font: 600 10px/14px var(--rc-font-mono);
+  font: 600 12px/16px var(--rc-font-mono);
   letter-spacing: 0.04em;
   color: var(--rc-muted);
   margin: 0;
@@ -4938,7 +4938,7 @@ input[type="search"] {
     row-gap: 2px;
   }
   .rc-ledger .rc-offer-row .rc-checked {
-    font: 600 10px/14px var(--rc-font-mono);
+    font: 600 12px/16px var(--rc-font-mono);
   }
 }
 
@@ -4961,7 +4961,7 @@ input[type="search"] {
   .rc-ledger .rc-offer-row::before {
     content: counter(offer);
     grid-column: 1;
-    font: 600 10px/14px var(--rc-font-mono);
+    font: 600 12px/16px var(--rc-font-mono);
     letter-spacing: 0.06em;
     color: var(--rc-muted);
   }
@@ -5077,7 +5077,7 @@ input[type="search"] {
 }
 .rc-rail-heading {
   display: block;
-  font: 600 10px/14px var(--rc-font-mono);
+  font: 600 12px/16px var(--rc-font-mono);
   letter-spacing: 0.12em;
   text-transform: uppercase;
   color: var(--rc-ink);
@@ -5112,7 +5112,7 @@ input[type="search"] {
   color: var(--rc-primary-deep);
 }
 .rc-rail-filter-count {
-  font: 600 10px/14px var(--rc-font-mono);
+  font: 600 12px/16px var(--rc-font-mono);
   color: var(--rc-muted);
   margin-inline-start: auto;
 }
@@ -5140,7 +5140,7 @@ input[type="search"] {
 }
 .rc-rail-count {
   display: block;
-  font: 600 10px/14px var(--rc-font-mono);
+  font: 600 12px/16px var(--rc-font-mono);
   letter-spacing: 0.04em;
   color: var(--rc-body-text);
   overflow-wrap: anywhere;
@@ -5157,7 +5157,7 @@ input[type="search"] {
   border: 1px solid var(--rc-warn);
   background: var(--rc-warn-bg);
   color: var(--rc-warn);
-  font: 600 10px/14px var(--rc-font-mono);
+  font: 600 12px/16px var(--rc-font-mono);
   letter-spacing: 0.08em;
   text-transform: uppercase;
 }
@@ -5168,7 +5168,7 @@ input[type="search"] {
 .rc-rail-note {
   display: block;
   margin-block-start: 6px;
-  font: 400 10px/14px var(--rc-font-mono);
+  font: 400 12px/16px var(--rc-font-mono);
   color: var(--rc-muted);
 }
 .rc-rail-disclosure {
@@ -5177,7 +5177,7 @@ input[type="search"] {
 }
 .rc-rail-disclosure summary {
   cursor: pointer;
-  font: 600 10px/14px var(--rc-font-mono);
+  font: 600 12px/16px var(--rc-font-mono);
   letter-spacing: 0.08em;
   text-transform: uppercase;
   color: var(--rc-body-text);
@@ -5262,7 +5262,7 @@ input[type="search"] {
   background: var(--rc-line-strong);
 }
 .rc-collection-count {
-  font: 600 10px/14px var(--rc-font-mono);
+  font: 600 12px/16px var(--rc-font-mono);
   letter-spacing: 0.08em;
   text-transform: uppercase;
   color: var(--rc-ink-2, var(--rc-body-text));
@@ -5273,12 +5273,12 @@ input[type="search"] {
   color: var(--rc-warn);
 }
 .rc-collection-note {
-  font: 400 10px/14px var(--rc-font-mono);
+  font: 400 12px/16px var(--rc-font-mono);
   letter-spacing: 0.04em;
   color: var(--rc-muted);
 }
 .rc-collection-label {
-  font: 600 10px/14px var(--rc-font-mono);
+  font: 600 12px/16px var(--rc-font-mono);
   letter-spacing: 0.12em;
   text-transform: uppercase;
   color: var(--rc-muted);
@@ -5292,7 +5292,7 @@ input[type="search"] {
   min-block-size: 20px;
   padding-inline: 5px;
   border: 1px solid currentColor;
-  font: 600 10px/1 var(--rc-font-mono);
+  font: 600 12px/16px var(--rc-font-mono);
   letter-spacing: 0.06em;
   text-transform: uppercase;
   white-space: nowrap;
@@ -5346,7 +5346,7 @@ input[type="search"] {
   border-block-end: 1px solid var(--rc-line);
 }
 .rc-state-row .rank {
-  font: 600 10px/14px var(--rc-font-mono);
+  font: 600 12px/16px var(--rc-font-mono);
   letter-spacing: 0.06em;
   color: var(--rc-muted);
   font-variant-numeric: tabular-nums;
@@ -5369,7 +5369,7 @@ input[type="search"] {
 }
 .rc-state-row .waiting,
 .rc-waiting-status {
-  font: 600 10px/14px var(--rc-font-mono);
+  font: 600 12px/16px var(--rc-font-mono);
   letter-spacing: 0.1em;
   text-transform: uppercase;
   color: var(--rc-warn);
@@ -5448,7 +5448,7 @@ input[type="search"] {
   display: flex;
   flex-wrap: wrap;
   gap: 4px 12px;
-  font: 600 10px/14px var(--rc-font-mono);
+  font: 600 12px/16px var(--rc-font-mono);
   letter-spacing: 0.06em;
   text-transform: uppercase;
   color: var(--rc-warn);
@@ -5485,7 +5485,7 @@ input[type="search"] {
   justify-items: start;
 }
 .rc-empty-kicker {
-  font: 600 10px/14px var(--rc-font-mono);
+  font: 600 12px/16px var(--rc-font-mono);
   letter-spacing: 0.1em;
   text-transform: uppercase;
   color: var(--rc-muted);
@@ -5643,7 +5643,7 @@ input[type="search"] {
    the ledger it is the same 8px mono label the price block carries, so no
    entry ever shows a 16px body "best price" line. */
 .rc-ledger .cta-lead-main > span:first-child {
-  font: 600 8px/12px var(--rc-font-mono);
+  font: 600 12px/16px var(--rc-font-mono);
   letter-spacing: 0.08em;
   text-transform: uppercase;
 }
@@ -5722,8 +5722,433 @@ input[type="search"] {
    delta to the 10px micro token; the Mizan §3.3 numbers are explicit (8px
    mono label, 9px mono delta), so the ledger pins them back. */
 .rc-price-label {
-  font: 600 8px/12px var(--rc-font-mono);
+  font: 600 12px/16px var(--rc-font-mono);
 }
 .rc-price-delta {
-  font: 600 9px/14px var(--rc-font-mono);
+  font: 600 12px/16px var(--rc-font-mono);
 }
+/* ==========================================================================
+   REEA-1363 — MIZAN WARM v1 (REEA-1373 theme-revision document).
+   The board lifted the park and named this ticket the vehicle for the
+   revision. These are the document's token values; old semantic names are
+   aliased onto them so the shipped components inherit the warm surface
+   without a component-by-component hex pass. The §7 token names remain
+   resolvable (brand/save/warn/stale/danger/verified).
+   ========================================================================== */
+:root{
+  --rc-bg:#FBF7F0;
+  --rc-canvas:var(--rc-bg);
+  --rc-paper:var(--rc-bg);
+  --rc-surface:#FFFFFF;
+  --rc-sunken:#F2EBDD;
+  --rc-surface-sunken:var(--rc-sunken);
+  --rc-ink:#17130E;
+  --rc-body-text:#3B342A;
+  --rc-ink-2:var(--rc-body-text);
+  --rc-muted:#6B6154;
+  --rc-line:#E2D8C6;
+  --rc-line-strong:#8A7A62;
+  --rc-primary:#2438E8;
+  --rc-primary-deep:#1B2CC4;
+  --rc-primary-tint:#EEF0FE;
+  --rc-on-primary:#FFFFFF;
+  --rc-hero:#FBF7F0;
+  --rc-save-ink:#0B6B3A;
+  --rc-save-bg:#E6F2E4;
+  --rc-save-line:#BFD8B0;
+  --rc-savings:var(--rc-save-ink);
+  --rc-savings-bg:var(--rc-save-bg);
+  --rc-save:var(--rc-save-ink);
+  --rc-verified:var(--rc-save-ink);
+  --rc-verified-bg:var(--rc-save-bg);
+  --rc-live-ink:#0B6B3A;
+  --rc-live-bg:#EAF4E2;
+  --rc-live:var(--rc-live-bg);
+  --rc-warn-ink:#8A4B08;
+  --rc-warn-bg:#FBEFD9;
+  --rc-warn-line:#E8CFA4;
+  --rc-warn:var(--rc-warn-ink);
+  --rc-fresh:var(--rc-warn-ink);
+  --rc-fresh-bg:var(--rc-warn-bg);
+  --rc-stale-ink:#6B6154;
+  --rc-stale-bg:#F2EBDD;
+  --rc-stale:var(--rc-stale-ink);
+  --rc-status-bg:var(--rc-sunken);
+  --rc-status-border:var(--rc-line);
+  --rc-status-ink:var(--rc-ink);
+  --rc-status-verified:var(--rc-save-ink);
+  --rc-status-unverified:var(--rc-warn-ink);
+  --rc-status-stale:var(--rc-stale-ink);
+  --rc-status-radius:8px;
+  --rc-status-h:24px;
+  --rc-error:#B42318;
+  --rc-error-bg:#FEE4E2;
+  --rc-danger:#B42318;
+  --rc-danger-bg:#FEE4E2;
+  --rc-focus:#2438E8;
+  --rc-focus-ring:0 0 0 2px var(--rc-focus);
+  --rc-brand:#2438E8;
+  --rc-brand-deep:#1B2CC4;
+  --rc-brand-tint:#EEF0FE;
+  --rc-brand-fill:#2438E8;
+  --rc-footer-bg:#17130E;
+  --rc-footer-ink:#F5EFE6;
+  --rc-footer-muted:#CFC2AE;
+
+  --rc-font-body:"IBM Plex Sans",system-ui,-apple-system,"Segoe UI",sans-serif;
+  --rc-font-display:var(--rc-font-body);
+  --rc-font-arabic:"IBM Plex Sans Arabic","Noto Sans Arabic",system-ui,sans-serif;
+  --rc-font-mono:ui-monospace,SFMono-Regular,Menlo,monospace;
+  --rc-text-display:700 clamp(30px,3.2vw,40px)/1.08 var(--rc-font-display);
+  --rc-text-h1:700 clamp(26px,2.4vw,30px)/1.15 var(--rc-font-display);
+  --rc-text-h1-product:700 clamp(26px,2.4vw,30px)/1.15 var(--rc-font-display);
+  --rc-text-h2:650 22px/1.25 var(--rc-font-display);
+  --rc-text-h3:600 17px/1.35 var(--rc-font-display);
+  --rc-text-price:700 clamp(34px,3.6vw,44px)/1.02 var(--rc-font-display);
+  --rc-text-price-card:700 clamp(30px,3vw,38px)/1.04 var(--rc-font-display);
+  --rc-text-price-sm:700 20px/1.1 var(--rc-font-display);
+  --rc-text-price-xl:700 44px/44px var(--rc-font-display);
+  --rc-text-title:600 16px/1.35 var(--rc-font-body);
+  --rc-text-body:400 15px/1.6 var(--rc-font-body);
+  --rc-text-body-lg:400 17px/1.6 var(--rc-font-body);
+  --rc-text-small:400 13px/1.5 var(--rc-font-body);
+  --rc-text-meta:400 12px/1.4 var(--rc-font-body);
+  --rc-text-label:600 12px/1.35 var(--rc-font-body);
+  --rc-text-micro:600 12px/1.4 var(--rc-font-mono);
+  --rc-ar-line-height:1.7;
+  --rc-ar-letter-spacing:0;
+
+  --rc-radius-card:12px;
+  --rc-radius-panel:14px;
+  --rc-radius-row:8px;
+  --rc-radius-chip:8px;
+  --rc-radius-control:10px;
+  --rc-radius-button:10px;
+  --rc-radius-image:10px;
+  --rc-radius-pill:8px;
+
+  --rc-tap:44px;
+  --rc-gutter:24px;
+  --rc-gutter-mobile:16px;
+  --rc-layout-max-w:1120px;
+  --rc-content-max:1120px;
+  --rc-rail-results:240px;
+  --rc-rail-product:360px;
+  --rc-image-card:160px;
+  --rc-image-card-mobile:120px;
+  --rc-image-drop:72px;
+  --rc-image-alt:64px;
+  --rc-image-hero:320px;
+  --rc-image-hero-mobile:200px;
+  --rc-row-h:64px;
+  --rc-row-h-mobile:96px;
+
+  --rc-elev-1:0 1px 2px rgba(23,19,14,.06),0 1px 0 rgba(23,19,14,.04);
+  --rc-elev-2:0 8px 24px rgba(23,19,14,.10),0 2px 4px rgba(23,19,14,.06);
+  --rc-elev-3:0 16px 40px rgba(23,19,14,.14);
+  --rc-motion-fast:120ms;
+  --rc-motion-base:180ms;
+  --rc-ease:cubic-bezier(.2,.7,.2,1);
+}
+@media (prefers-color-scheme: dark){
+:root:not([data-theme="light"]) {
+  --rc-bg:#14110C;
+  --rc-canvas:var(--rc-bg);
+  --rc-paper:var(--rc-bg);
+  --rc-surface:#1D1913;
+  --rc-sunken:#2A231C;
+  --rc-surface-sunken:var(--rc-sunken);
+  --rc-ink:#F5EFE6;
+  --rc-body-text:#D8CDBC;
+  --rc-ink-2:var(--rc-body-text);
+  --rc-muted:#A79783;
+  --rc-line:#3A3128;
+  --rc-line-strong:#8A7A62;
+  --rc-primary:#5B6CFF;
+  --rc-primary-deep:#5B6CFF;
+  --rc-primary-tint:#23284F;
+  --rc-on-primary:#0B0A08;
+  --rc-hero:#14110C;
+  --rc-save-ink:#7BD9A6;
+  --rc-save-bg:#16301F;
+  --rc-save-line:#2F5B3E;
+  --rc-savings:var(--rc-save-ink);
+  --rc-savings-bg:var(--rc-save-bg);
+  --rc-save:var(--rc-save-ink);
+  --rc-verified:var(--rc-save-ink);
+  --rc-verified-bg:var(--rc-save-bg);
+  --rc-live-ink:#7BD9A6;
+  --rc-live-bg:#16301F;
+  --rc-live:var(--rc-live-bg);
+  --rc-warn-ink:#F2B45C;
+  --rc-warn-bg:#33260F;
+  --rc-warn-line:#5A441C;
+  --rc-warn:var(--rc-warn-ink);
+  --rc-fresh:var(--rc-warn-ink);
+  --rc-fresh-bg:var(--rc-warn-bg);
+  --rc-stale-ink:#A79783;
+  --rc-stale-bg:#2A231C;
+  --rc-stale:var(--rc-stale-ink);
+  --rc-status-bg:var(--rc-sunken);
+  --rc-status-border:var(--rc-line);
+  --rc-status-ink:var(--rc-ink);
+  --rc-status-verified:var(--rc-save-ink);
+  --rc-status-unverified:var(--rc-warn-ink);
+  --rc-status-stale:var(--rc-stale-ink);
+  --rc-error:#FF8A80;
+  --rc-error-bg:#35191A;
+  --rc-danger:#FF8A80;
+  --rc-danger-bg:#35191A;
+  --rc-focus:#5B6CFF;
+  --rc-focus-ring:0 0 0 2px var(--rc-focus);
+  --rc-brand:#5B6CFF;
+  --rc-brand-deep:#5B6CFF;
+  --rc-brand-tint:#23284F;
+  --rc-brand-fill:#5B6CFF;
+  --rc-footer-bg:#0E0B07;
+  --rc-footer-ink:#F5EFE6;
+  --rc-footer-muted:#B9AC98;
+  }
+}
+:root[data-theme="dark"] {
+  --rc-bg:#14110C;
+  --rc-canvas:var(--rc-bg);
+  --rc-paper:var(--rc-bg);
+  --rc-surface:#1D1913;
+  --rc-sunken:#2A231C;
+  --rc-surface-sunken:var(--rc-sunken);
+  --rc-ink:#F5EFE6;
+  --rc-body-text:#D8CDBC;
+  --rc-ink-2:var(--rc-body-text);
+  --rc-muted:#A79783;
+  --rc-line:#3A3128;
+  --rc-line-strong:#8A7A62;
+  --rc-primary:#5B6CFF;
+  --rc-primary-deep:#5B6CFF;
+  --rc-primary-tint:#23284F;
+  --rc-on-primary:#0B0A08;
+  --rc-hero:#14110C;
+  --rc-save-ink:#7BD9A6;
+  --rc-save-bg:#16301F;
+  --rc-save-line:#2F5B3E;
+  --rc-savings:var(--rc-save-ink);
+  --rc-savings-bg:var(--rc-save-bg);
+  --rc-save:var(--rc-save-ink);
+  --rc-verified:var(--rc-save-ink);
+  --rc-verified-bg:var(--rc-save-bg);
+  --rc-live-ink:#7BD9A6;
+  --rc-live-bg:#16301F;
+  --rc-live:var(--rc-live-bg);
+  --rc-warn-ink:#F2B45C;
+  --rc-warn-bg:#33260F;
+  --rc-warn-line:#5A441C;
+  --rc-warn:var(--rc-warn-ink);
+  --rc-fresh:var(--rc-warn-ink);
+  --rc-fresh-bg:var(--rc-warn-bg);
+  --rc-stale-ink:#A79783;
+  --rc-stale-bg:#2A231C;
+  --rc-stale:var(--rc-stale-ink);
+  --rc-status-bg:var(--rc-sunken);
+  --rc-status-border:var(--rc-line);
+  --rc-status-ink:var(--rc-ink);
+  --rc-status-verified:var(--rc-save-ink);
+  --rc-status-unverified:var(--rc-warn-ink);
+  --rc-status-stale:var(--rc-stale-ink);
+  --rc-error:#FF8A80;
+  --rc-error-bg:#35191A;
+  --rc-danger:#FF8A80;
+  --rc-danger-bg:#35191A;
+  --rc-focus:#5B6CFF;
+  --rc-focus-ring:0 0 0 2px var(--rc-focus);
+  --rc-brand:#5B6CFF;
+  --rc-brand-deep:#5B6CFF;
+  --rc-brand-tint:#23284F;
+  --rc-brand-fill:#5B6CFF;
+  --rc-footer-bg:#0E0B07;
+  --rc-footer-ink:#F5EFE6;
+  --rc-footer-muted:#B9AC98;
+}
+[dir="rtl"] body{
+  font-family:var(--rc-font-arabic);
+  line-height:var(--rc-ar-line-height);
+}
+[dir="rtl"]{
+  letter-spacing:0;
+}
+:focus-visible{
+  outline:3px solid color-mix(in srgb,var(--rc-focus) 30%,transparent);
+  outline-offset:2px;
+}
+
+/* REEA-1363 — Mizan Warm v1 component retoken: radius/elevation/imagery,
+   44px interactive floor, green live dot, and the footer disclosure at the
+   13px body floor. */
+:root{
+  --rc-image-radius:10px;
+}
+.rc-card-media,
+.rc-product-media,
+.rc-drop-thumb,
+.rc-alt-thumb{
+  border-radius:var(--rc-radius-image);
+}
+.rc-savings{
+  border-radius:var(--rc-radius-chip);
+}
+.rc-pulse{
+  background:var(--rc-live-ink);
+  border:0;
+  border-radius:50%;
+}
+.rc-header-actions .rc-icon-btn,
+.rc-header-actions .rc-lang-btn{
+  inline-size:44px;
+  block-size:44px;
+  min-inline-size:44px;
+  min-block-size:44px;
+  max-inline-size:44px;
+  max-block-size:44px;
+  border-radius:var(--rc-radius-chip);
+}
+.rc-offer-cta,
+.rc-ledger .rc-offer-row .rc-offer-cta,
+.rc-share-row-action,
+.rc-waiting-stop{
+  min-block-size:44px;
+}
+.rc-ledger .rc-offer-row .rc-offer-cta{
+  block-size:44px;
+}
+.rc-colophon-brand .rc-disclosure{
+  font:400 13px/1.6 var(--rc-font-body);
+}
+.rc-card{
+  border-radius:var(--rc-radius-card);
+}
+.rc-card-media{
+  box-shadow:var(--rc-elev-1);
+}
+.rc-offer-row{
+  border-radius:var(--rc-radius-row);
+}
+
+/* REEA-1363 — Mizan Warm v1 Arabic type: designed Arabic family, 1.7 body
+   leading, letter-spacing 0, and the warm heading/price steps. */
+[dir="rtl"]{
+  --rc-font-body:var(--rc-font-arabic);
+  --rc-font-display:var(--rc-font-arabic);
+  --rc-text-display:700 clamp(30px,3.2vw,40px)/1.7 var(--rc-font-arabic);
+  --rc-text-h1:700 clamp(26px,2.4vw,30px)/1.7 var(--rc-font-arabic);
+  --rc-text-h1-product:700 clamp(26px,2.4vw,30px)/1.7 var(--rc-font-arabic);
+  --rc-text-h2:650 22px/1.7 var(--rc-font-arabic);
+  --rc-text-h3:600 17px/1.7 var(--rc-font-arabic);
+  --rc-text-price:700 clamp(34px,3.6vw,44px)/1.3 var(--rc-font-arabic);
+  --rc-text-price-card:700 clamp(30px,3vw,38px)/1.3 var(--rc-font-arabic);
+  --rc-text-price-sm:700 20px/1.4 var(--rc-font-arabic);
+  --rc-text-price-xl:700 44px/1.3 var(--rc-font-arabic);
+  --rc-text-title:600 16px/1.7 var(--rc-font-arabic);
+  --rc-text-body:400 15px/1.7 var(--rc-font-arabic);
+  --rc-text-body-lg:400 17px/1.7 var(--rc-font-arabic);
+  --rc-text-small:400 13px/1.7 var(--rc-font-arabic);
+  --rc-text-meta:400 12px/1.7 var(--rc-font-arabic);
+  --rc-text-label:600 12px/1.7 var(--rc-font-arabic);
+  --rc-text-micro:600 12px/1.7 var(--rc-font-arabic);
+  letter-spacing:0;
+}
+/* REEA-1363 — the warm price-card/h1 steps replace the old 52/40/34px
+   literals that the REEA-1359/1360 layers pinned. */
+.rc-ledger .rc-price-card{
+  font:var(--rc-text-price-card)!important;
+}
+.rc-results-main .rc-card .rc-price-card,
+.rc-results-main .rc-card .rc-price-line .price-cur{
+  font:var(--rc-text-price-card)!important;
+}
+.rc-results-head h1{
+  font:var(--rc-text-h1);
+}
+[dir="rtl"] .rc-results-head h1{
+  font:var(--rc-text-h1);
+}
+@media (min-width:1024px){
+  .rc-results-head h1{
+    font:var(--rc-text-h1);
+  }
+  [dir="rtl"] .rc-results-head h1{
+    font:var(--rc-text-h1);
+  }
+  .rc-product-title-row h1{
+    font-size:30px;
+    line-height:36px;
+  }
+  [dir="rtl"] .rc-product-title-row h1{
+    font-size:30px;
+    line-height:42px;
+  }
+}
+
+/* REEA-1363 — Mizan Warm v1 reflow: status labels wrap at 12px, and the
+   200px PDP hero shrinks below the 187.5px reflow width instead of widening
+   the document. */
+.rc-status,
+.rc-status .label,
+.rc-status bdi,
+.label-token bdi{
+  white-space:normal;
+  overflow-wrap:anywhere;
+}
+.rc-status{
+  flex:0 1 auto;
+  max-inline-size:100%;
+}
+
+
+/* REEA-1363 — Mizan Warm v1: shopper labels are 12px sentence case with no
+   letter-spacing/uppercase (the old mono-caps texture was the cold read). */
+.label-token,
+.meta-stamp,
+.rc-status,
+.rc-status .label,
+.rc-dateline,
+.rc-dateline-strip,
+.rc-coverage-top,
+.coverage-line,
+.rc-results-meta,
+.rc-chip,
+.rc-filter-bar .rc-chip,
+.rc-colophon-grid h2,
+.rc-colophon-method,
+.rc-footer-legal,
+.collection-strip-count,
+.collection-strip-note,
+.collection-strip-stamp,
+.rc-rail-count,
+.rc-rail-stamp,
+.rc-rail-note,
+.rc-rail-heading,
+.rc-rail-disclosure summary,
+.rc-price-label,
+.rc-price-delta,
+.rc-state-stamp,
+.rc-collection-count,
+.rc-collection-note,
+.rc-collection-label,
+.rc-degraded-reasons,
+.rc-empty-kicker,
+.rc-waiting,
+.rc-waiting-status{
+  letter-spacing:0;
+  text-transform:none;
+}
+
+/* REEA-1363 — the warm 12px "Price needs verification" stamp must not be
+   shrunk to a 14px stub by the price line; let it wrap as a whole chip. */
+.price-warn,
+.price-warn bdi{
+  white-space:normal;
+  overflow-wrap:anywhere;
+}
+.price-warn{
+  flex:0 0 auto;
+  max-inline-size:100%;
+  }
