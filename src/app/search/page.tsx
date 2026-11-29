@@ -3,6 +3,9 @@ import { sanitizeSearchQuery, sanitizePage } from "@/lib/search-params";
 import { siteOrigin } from "@/lib/site-origin";
 import { localeAlternates } from "@/lib/locale-url";
 import { resolveRequestLocale } from "@/lib/i18n-server";
+import { getStrings } from "@/lib/i18n";
+import { buildResultsMeta } from "@/lib/results-meta";
+import { buildQueryShareCard, shareCardMetadata } from "@/lib/social-card";
 import type { Metadata } from "next";
 
 type SearchParams = Promise<{ [key: string]: string | string[] | undefined }>;
@@ -33,9 +36,23 @@ export async function generateMetadata({
     path: "/results",
     search: `${queryPart}${pagePart}`,
   });
+  // REEA-1398 — /search is the duplicate address of /results?q= and can be
+  // shared too, so it carries the same query-scoped OG/Twitter set; its
+  // og:url is the canonical /results URL, never the duplicate /search one.
+  const meta = buildResultsMeta({ query, country: null, locale });
+  const card = buildQueryShareCard({
+    locale,
+    origin: siteOrigin(),
+    canonicalUrl: alternates.canonical,
+    title: meta.title,
+    description: meta.description,
+    name: query || getStrings(locale).allProducts,
+  });
   return {
-    title: "Results — Reemco",
+    title: meta.title,
+    description: meta.description,
     alternates: { canonical: alternates.canonical, languages: alternates.languages },
+    ...shareCardMetadata(card),
   };
 }
 

@@ -20,8 +20,12 @@ function readNumber(raw: string | null): number | null {
   return Number.isFinite(n) ? n : null;
 }
 
-function readSurface(raw: string | null): "product" | "category" | "home" {
-  if (raw === "category" || raw === "home") return raw;
+function readSurface(
+  raw: string | null,
+): "product" | "category" | "home" | "results" {
+  // REEA-1398 — the query-results head reuses this route; `results` is a
+  // label/diagnostics value only (the layout is shared by every surface).
+  if (raw === "category" || raw === "home" || raw === "results") return raw;
   return "product";
 }
 

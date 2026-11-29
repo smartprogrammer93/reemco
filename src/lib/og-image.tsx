@@ -43,7 +43,7 @@ const LIVE_INK = "#0D1117";
 
 export interface OgCardParams {
   lang: Locale;
-  surface: "product" | "category" | "home";
+  surface: "product" | "category" | "home" | "results";
   name: string;
   /** Effective best price; null = pending (no amount asserted). */
   price: number | null;
@@ -292,22 +292,27 @@ export async function renderShareCardPng(params: OgCardParams): Promise<ImageRes
           </div>
         )}
 
-        {/* Meta: retailers, checked age, price spread. */}
-        <div
-          style={{
-            display: "flex",
-            position: "absolute",
-            top: 480,
-            width: 1088,
-            ...anchor,
-            fontSize: 24,
-            lineHeight: 1.3,
-            color: BODY,
-            textAlign: align,
-          }}
-        >
-          {retailerLine}
-        </div>
+        {/* Meta: retailers, checked age, price spread. REEA-1398 — a pending
+            card (e.g. the /results head, which is emitted before the live
+            fan-out lands) knows no retailer count; printing "0 retailers
+            compared" would be a claim, so the line is withheld instead. */}
+        {retailers > 0 ? (
+          <div
+            style={{
+              display: "flex",
+              position: "absolute",
+              top: 480,
+              width: 1088,
+              ...anchor,
+              fontSize: 24,
+              lineHeight: 1.3,
+              color: BODY,
+              textAlign: align,
+            }}
+          >
+            {retailerLine}
+          </div>
+        ) : null}
         {checked ? (
           <div
             style={{

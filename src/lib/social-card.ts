@@ -271,6 +271,54 @@ export function buildShareCard(args: ShareCardArgs): ShareCard {
 }
 
 /**
+ * REEA-1398 — the `/results` share card.
+ *
+ * A query page cannot await the live fan-out inside `generateMetadata`: the
+ * head is emitted before the streamed shelf, so blocking on the collection
+ * would cost the first-card budget this batch protects. The card therefore
+ * asserts NO amount — it reuses the existing `/api/og` pending state
+ * ("Collecting live prices") and carries the query in the title, description
+ * and image name instead. Canonical URL, locale and site name come from the
+ * same helpers the home/category/PDP cards use, so the tag set stays
+ * comparable without inventing a second image service.
+ */
+export interface QueryShareCardArgs {
+  locale: Locale;
+  /** Absolute serving origin, no trailing slash (lib/site-origin.ts). */
+  origin: string;
+  /** Self-referencing canonical for this locale (no viewer filter params). */
+  canonicalUrl: string;
+  /** Query/locale-scoped SEO title (buildResultsMeta). */
+  title: string;
+  /** Query/locale-scoped description (buildResultsMeta). */
+  description: string;
+  /** The query text painted on the card image; empty → market label. */
+  name: string;
+}
+
+export function buildQueryShareCard(args: QueryShareCardArgs): ShareCard {
+  const t = getStrings(args.locale);
+  const origin = args.origin.replace(/\/+$/, "");
+  const name = args.name.trim() === "" ? t.allProducts : args.name.trim();
+  const params = new URLSearchParams();
+  params.set("lang", args.locale);
+  params.set("s", "results");
+  params.set("name", name);
+  return {
+    title: args.title,
+    description: args.description,
+    canonicalUrl: args.canonicalUrl,
+    imageUrl: `${origin}/api/og?${params.toString()}`,
+    imageAlt: fill(t.ogImageAlt, { title: name }),
+    ogType: "website",
+    ogLocale: args.locale === "ar" ? "ar_KW" : "en_KW",
+    siteName: t.ogSiteName,
+    hasPrice: false,
+    bestPrice: null,
+  };
+}
+
+/**
  * Map a share card onto Next's metadata objects.
  *
  * `og:type=product` is a valid Open Graph type but is not in Next's input

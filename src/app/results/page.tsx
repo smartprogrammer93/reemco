@@ -45,10 +45,11 @@ import {
   marketViewScope,
   scopeProductsByMarket,
 } from "@/lib/market";
-import { LOCALE_COOKIE, resolveUiLocale } from "@/lib/i18n";
+import { getStrings, LOCALE_COOKIE, resolveUiLocale } from "@/lib/i18n";
 import { urlLocaleOf } from "@/lib/i18n-server";
 import { isRefreshSignal, REFRESH_COOKIE } from "@/lib/query-cache";
 import { buildResultsMeta } from "@/lib/results-meta";
+import { buildQueryShareCard, shareCardMetadata } from "@/lib/social-card";
 import { siteOrigin } from "@/lib/site-origin";
 import { localeAlternates } from "@/lib/locale-url";
 import { sanitizeSearchQuery, sanitizePage } from "@/lib/search-params";
@@ -111,10 +112,26 @@ export async function generateMetadata({
     path: "/results",
     search: `${queryPart}${pagePart}`,
   });
+  // REEA-1398 — the search shelf is the landing page for shared links, so it
+  // carries the same OG/Twitter set as home/category/PDP. The card is built
+  // from the SAME query/locale-scoped title and description above (never a
+  // generic site-wide card) and its image is the existing `/api/og` pending
+  // state: the head is emitted before the live fan-out lands, so blocking on
+  // the collection here would cost the first-card budget. No amount is
+  // asserted — "Collecting live prices" is the honest claim at head time.
+  const card = buildQueryShareCard({
+    locale,
+    origin: siteOrigin(),
+    canonicalUrl: alternates.canonical,
+    title: meta.title,
+    description: meta.description,
+    name: query || getStrings(locale).allProducts,
+  });
   return {
     title: meta.title,
     description: meta.description,
     alternates: { canonical: alternates.canonical, languages: alternates.languages },
+    ...shareCardMetadata(card),
   };
 }
 
