@@ -485,6 +485,11 @@ function ShelfOfferRow({
   return (
     <li
       className={`offer-row rc-offer-row${cross && market ? " has-market" : ""}${offer.inStock ? "" : " is-out"}`}
+      /* REEA-1329 — the row's own storefront currency stamp, machine-readable so
+         the shelf-integrity monitor can count in-market carriers from the same
+         DOM the shopper sees (an AED row on a Kuwait search is a foreign
+         listing even though the badge rule only tags mapped markets). */
+      data-offer-currency={offer.currency}
     >
       <div className="rc-offer-line line-a">
         <span className="rc-retailer-name">

@@ -189,8 +189,14 @@ function extractInPage() {
     for (const row of rows) {
       const name = norm(row.querySelector(".rc-retailer-name")?.textContent);
       if (!name) continue;
-      if (row.classList.contains("has-market") || row.querySelector(".rc-market-badge")) crossMarket.push(name);
-      else inMarket.push(name);
+      // REEA-1329 — in-market means the row is priced in the page market's own
+      // currency. The row carries its storefront currency stamp
+      // (data-offer-currency), so an AED row on a Kuwait search is a foreign
+      // listing even when the badge rule (mapped markets only) does not tag it.
+      // A legacy row with no stamp is counted as in-market, never guessed away.
+      const currency = (row.getAttribute("data-offer-currency") || "").trim().toUpperCase();
+      const isInMarket = currency === "" || currency === "KWD";
+      (isInMarket ? inMarket : crossMarket).push(name);
     }
     return {
       retailersInMarket: [...new Set(inMarket)],
