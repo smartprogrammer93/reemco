@@ -277,6 +277,65 @@ describe("degraded / no answer (ST-03)", () => {
     expect(css).toMatch(/\.rc-degraded-panel\s*\{[\s\S]*?border:\s*2px solid var\(--rc-warn\)/);
   });
 
+  // REEA-1384 — the live outage shape: every dispatched lane carries a
+  // terminal error note, but the serve closed at the completion budget, so
+  // `settled` is false. Terminality (not the settled flag) decides both the
+  // degraded panel and the strip's terminal state.
+  it("all-error lanes with settled:false render the degraded panel and a terminal strip", async () => {
+    searchParams.set("q", "playstation 5");
+    const snap: LiveSearchResult = {
+      products: [],
+      notes: [
+        { merchant: "Xcite", hits: 0, error: "timeout" },
+        { merchant: "Blink", hits: 0, error: "HTTP 503" },
+        { merchant: "Eureka", hits: 0, error: "no answer within the completion budget" },
+      ],
+      settled: false,
+      collectedAt: "2026-11-29T14:09:00.000Z",
+    };
+    await act(async () => {
+      render(
+        <ResultsClient
+          query="playstation 5"
+          page={1}
+          country="KW"
+          showOutOfStock={false}
+          locale="en"
+          stages={[Promise.resolve(snap), Promise.resolve(snap)]}
+          queriedLanes={["Xcite", "Blink", "Eureka"]}
+          queriedTotal={3}
+        />,
+      );
+    });
+    const panel = document.querySelector('[data-degraded-panel="true"]');
+    expect(panel).not.toBeNull();
+    expect(panel?.getAttribute("data-empty-case")).toBe("c");
+    expect(panel?.textContent).toContain("No retailer answered this time");
+    expect(panel?.textContent).toContain("We checked 3 retailers at 14:09.");
+    expect(panel?.textContent).toContain("Nothing is shown rather than a stale price.");
+    expect(panel?.textContent).toContain("Xcite · timeout");
+    expect(panel?.textContent).toContain("Blink · HTTP 503");
+    expect(panel?.textContent).toContain("Eureka · timeout");
+    expect(panel?.querySelector('[data-retry-live-check="true"]')).not.toBeNull();
+    expect(panel?.textContent).toContain("See how we compare");
+    // The strip must be terminal — every dispatched lane carries a note — with
+    // no PARTIAL claim and no busy state.
+    const strip = document.querySelector('[data-collection-strip="true"]');
+    expect(strip).not.toBeNull();
+    expect(strip?.getAttribute("data-collection-phase")).toBe("degraded");
+    expect(strip?.getAttribute("data-collection-partial")).toBe("false");
+    expect(strip?.getAttribute("aria-busy")).toBeNull();
+    expect(strip?.querySelector('[data-collection-partial-stamp="true"]')).toBeNull();
+    expect(strip?.textContent).toContain("3 CHECKED · 0 ANSWERED · 3 NO RESPONSE");
+    // No empty-state wording, no hidden-match line, no card frames.
+    expect(document.body.textContent).not.toContain("0 results");
+    expect(document.body.textContent).not.toContain("Nothing matched");
+    expect(document.querySelector('[data-primary-section="true"]')).toBeNull();
+    // The spec's 2px warn border still backs the panel (REEA-1363 tokens).
+    const css = readFileSync(join(process.cwd(), "src/app/globals.css"), "utf8");
+    expect(css).toMatch(/\.rc-degraded-panel\s*\{[\s\S]*?border:\s*2px solid var\(--rc-warn\)/);
+  });
+
   it("throttles the retry: the control disables and announces Retrying…", async () => {
     searchParams.set("q", "coffee machine");
     const snap: LiveSearchResult = {
@@ -472,6 +531,20 @@ describe("pure helpers", () => {
       settled: false,
     };
     expect(collectionProgressFrom(partial, 2, ["Xcite", "Blink"]).phase).toBe("partial");
+    // REEA-1384 — terminality decides the phase, not the serve's settled flag:
+    // a finalized-at-budget all-failure run is still degraded.
+    const failedAtBudget: LiveSearchResult = {
+      products: [],
+      notes: [
+        { merchant: "Xcite", hits: 0, error: "timeout" },
+        { merchant: "Jarir", hits: 0, error: "HTTP 503" },
+      ],
+      settled: false,
+    };
+    const progress = collectionProgressFrom(failedAtBudget, 2, ["Xcite", "Jarir"]);
+    expect(progress.phase).toBe("degraded");
+    expect(progress.counts.settled).toBe(true);
+    expect(progress.counts.collecting).toBe(0);
   });
 
   it("compacts adapter reasons for the 8px mono list", () => {

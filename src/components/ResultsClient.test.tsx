@@ -1653,7 +1653,19 @@ describe("R2: honest empty state + relevance hierarchy (REEA-964)", () => {
       settled: true,
     };
     await act(async () => {
-      render(<ResultsClient query="dyson v15" page={1} country={null} locale="en" stages={[Promise.resolve(failedSnap), Promise.resolve(failedSnap)]} />);
+      render(
+        <ResultsClient
+          query="dyson v15"
+          page={1}
+          country={null}
+          locale="en"
+          stages={[Promise.resolve(failedSnap), Promise.resolve(failedSnap)]}
+          /* REEA-1384 — the degraded decision needs the dispatched lane list:
+             every lane must carry a terminal error note. */
+          queriedLanes={["Xcite", "Jarir"]}
+          queriedTotal={2}
+        />,
+      );
     });
     const text = document.body.textContent ?? "";
     // REEA-1096 D11: a collection failure must not claim a no-match — it says

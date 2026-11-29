@@ -31,7 +31,9 @@
  *    and the strip states `SHOWING WHAT ARRIVED · HH:MM` with no busy claim;
  *  - completion — `ALL total ANSWERED · HH:MM` with a verified stamp, or the
  *    honest mixed line (`total CHECKED · answered ANSWERED · noResponse NO
- *    RESPONSE`) when some lanes never answered.
+ *    RESPONSE`) when some lanes never answered;
+ *  - `degraded` — REEA-1384: every dispatched lane is terminal and none
+ *    answered. Same mixed completion line, no PARTIAL stamp, no aria-busy.
  * The count announcements ride ONE hidden polite region throttled to 2s, so a
  * burst of retailer arrivals never floods a screen reader.
  */
@@ -70,7 +72,12 @@ export function collectionCountsOf(
     collecting,
     noResponse,
     total,
-    settled: snap.settled !== false && collecting === 0,
+    // REEA-1384 — terminality, not the serve's `settled` flag. A snapshot that
+    // closed at the completion budget carries settled=false even when every
+    // dispatched lane already has a terminal note; with 0 COLLECTING the strip
+    // must not keep claiming PARTIAL, and the panel must not fall back to the
+    // empty state. This is the same rule `collectionProgressFrom` documents.
+    settled: collecting === 0,
     at: snap.collectedAt,
   };
 }
@@ -167,6 +174,12 @@ export default function CollectionStrip({
         ? collectionCountsOf(snapshot, laneTotal)
         : streamedCounts;
   const partial = !counts.settled && !stopped && !loading;
+  // REEA-1384 — a terminal run in which no lane answered is the degraded
+  // phase, not "complete": the completion line still renders (mixed form), the
+  // PARTIAL stamp does not, and aria-busy is absent because nothing is in
+  // flight. answered === 0 also means answered-empty === 0, so this is the
+  // same rule `collectionProgressFrom` uses for the degraded panel.
+  const degraded = counts.settled && counts.answered === 0 && counts.noResponse > 0;
   const busy = loading || partial;
   const clock = kuwaitClock(stopped ? (frozenAt ?? counts.at) : counts.at);
   const total = counts.total;
@@ -194,7 +207,15 @@ export default function CollectionStrip({
               time: clock ?? "—",
             })
           : fill(t.collectionAllAnswered, { total, time: clock ?? "—" });
-  const phase = loading ? "loading" : stopped ? "stopped" : partial ? "partial" : "complete";
+  const phase = loading
+    ? "loading"
+    : stopped
+      ? "stopped"
+      : partial
+        ? "partial"
+        : degraded
+          ? "degraded"
+          : "complete";
   const note = loading
     ? t.checkingStores
     : partial || stopped

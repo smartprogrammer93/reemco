@@ -264,6 +264,10 @@ describe("REEA-1114 AC2 — the other two cases keep their copy", () => {
           page={1}
           country={null}
           stages={[Promise.resolve(down), Promise.resolve(down)]}
+          /* REEA-1384 — degraded requires every dispatched lane to be terminal,
+             so the fixture states its own dispatched population. */
+          queriedLanes={["Xcite", "Jarir"]}
+          queriedTotal={2}
         />,
       );
     });

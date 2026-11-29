@@ -1769,11 +1769,12 @@ function StageEmptyState(props: {
     props.queriedLanes ?? [],
   );
   const checked = snap.responders?.queried.length ?? progress.counts.total;
-  // REEA-1362 — degraded only when every settled lane failed and the run is
-  // not still waiting on others: a partial failure with an empty-but-successful
-  // answer is the empty state, and a finalized-at-budget snapshot keeps the
-  // empty panel until the follow-up feed answers.
-  const degraded = emptyCase.kind === "c" && snap.settled !== false;
+  // REEA-1362 / REEA-1384 — degraded only when every DISPATCHED lane reached a
+  // terminal error note and no lane answered. Terminality comes from the run's
+  // own notes + lane list, never from `snap.settled`: a run finalized at the
+  // completion budget carries settled=false even though every lane is already
+  // terminal, and that flag used to suppress the degraded panel.
+  const degraded = emptyCase.kind === "c" && progress.phase === "degraded";
   return (
     <>
       {degraded ? (
@@ -2330,7 +2331,11 @@ function StagedResults(props: {
     // final phase and the degraded decision both derive from the run's notes.
     const finalProgress = collectionProgressFrom(finalSnap, queriedTotal, queriedLanes);
     const finalChecked = finalSnap.responders?.queried.length ?? finalProgress.counts.total;
-    const finalDegraded = emptyCase?.kind === "c" && finalSnap.settled !== false;
+    // REEA-1384 — the degraded decision reads lane terminality from the run's
+    // own notes + dispatched lane list (`collectionProgressFrom`), not the
+    // serve's `settled` flag: a run finalized at the completion budget has
+    // settled=false while every lane already carries a terminal error note.
+    const finalDegraded = emptyCase?.kind === "c" && finalProgress.phase === "degraded";
     // Converged view: full count + empty state, identical to the blocking path.
     // REEA-332 item 2: the count heading rides BOTH branches, so the zero case
     // keeps its heading + hint line exactly where the streamed shell put them —
@@ -2340,7 +2345,12 @@ function StagedResults(props: {
     // naming the pending retailers) until the follow-up feed has answered; the
     // empty state then appears only after the widened retry also came back
     // zero, and names what was tried.
-    const provisionalZero = products.length === 0 && finalSnap.settled === false && !feedDone;
+    // REEA-1384 — but a run where every dispatched lane is already terminal is
+    // NOT still pending, so the degraded view must not sit behind this gate.
+    // `settled=false` keeps its provisional meaning only for the genuinely
+    // pending case.
+    const provisionalZero =
+      products.length === 0 && finalSnap.settled === false && !feedDone && !finalDegraded;
     if (provisionalZero) {
       // REEA-1156 D11 — a finalized-at-budget zero must NOT unmount the
       // designed empty panel while the follow-up feed is still pending: that
@@ -2495,18 +2505,19 @@ function StagedResults(props: {
         {/* REEA-1266 — the served snapshot is still flagged provisional
             (finalized-at-budget), so the document keeps the machine-readable
             marker even after the follow-up feed answered without a richer
-            snapshot. */}
-        <CollectionPendingFlag pending={finalSnap.settled === false} />
+            snapshot. REEA-1384 — a terminal all-lane-failure run is not still
+            working, so the marker is not claimed for the degraded view. */}
+        <CollectionPendingFlag pending={finalSnap.settled === false && !finalDegraded} />
         <ResultsStickySearch query={query} locale={locale} country={country} showOutOfStock={showOutOfStock} onSelectCountry={onSelectCountry} onToggleStock={onToggleStock} onRefresh={onRefresh} />
         <SelectionRow country={country} showOutOfStock={showOutOfStock} locale={locale} onSelectCountry={onSelectCountry} onToggleStock={onToggleStock} onRefresh={onRefresh} hiddenByStock={hiddenByStock} hiddenByCountry={hiddenByCountry} counts={filterCountsOf(finalSnap.products)} />
-        {finalDegraded ? null : (
-          <>
-            <CollectionStrip snapshot={finalSnap} laneTotal={laneTotal} locale={locale} stopped={stopped} frozenCounts={stopped ? collection.counts : undefined} frozenAt={stopped ? collection.at : undefined} />
-            {collection.phase === "partial" && !stopped ? (
-              <WaitingRows lanes={collection.pendingLanes} locale={locale} onStopWaiting={stopWaiting} />
-            ) : null}
-          </>
-        )}
+        {/* REEA-1384 — the strip stays above the degraded panel too: once every
+            dispatched lane is terminal it must state the completion line
+            (phase degraded), not disappear while the panel explains the
+            outage. */}
+        <CollectionStrip snapshot={finalSnap} laneTotal={laneTotal} locale={locale} stopped={stopped} frozenCounts={stopped ? collection.counts : undefined} frozenAt={stopped ? collection.at : undefined} />
+        {collection.phase === "partial" && !stopped ? (
+          <WaitingRows lanes={collection.pendingLanes} locale={locale} onStopWaiting={stopWaiting} />
+        ) : null}
         <ResultsHead query={query} country={country} locale={locale}>
         </ResultsHead>
         {finalDegraded ? null : (
@@ -2707,31 +2718,31 @@ function StagedResults(props: {
       >
       <ResultsStickySearch query={query} locale={locale} country={country} showOutOfStock={showOutOfStock} onSelectCountry={onSelectCountry} onToggleStock={onToggleStock} onRefresh={onRefresh} />
       <SelectionRow country={country} showOutOfStock={showOutOfStock} locale={locale} onSelectCountry={onSelectCountry} onToggleStock={onToggleStock} onRefresh={onRefresh} hiddenByStock={hiddenByStock} hiddenByCountry={hiddenByCountry} counts={finalSnap ? filterCountsOf(finalSnap.products) : null} />
-      {degradedNow ? null : (
-        <>
-          {/* REEA-1359 / Mizan §4.2 — the 64px collection strip is part of the
-              FIRST paint (0/total ANSWERED · COLLECTING, PARTIAL) and fills in
-              as each adapter flush lands, so provenance is above the ledger.
-              REEA-1362 adds the Stop waiting freeze and the dashed collecting
-              rows beneath it. REEA-1372 — the strip now suspends on the same
-              first stage that paints the cards, so the served document carries
-              the real counts beside the priced rows instead of a permanent
-              0/total that only a client effect could correct. */}
-          <Suspense fallback={<CollectionStrip loading laneTotal={laneTotal} locale={locale} />}>
-            <StageCollectionStrip
-              stages={stages}
-              laneTotal={laneTotal}
-              locale={locale}
-              stopped={stopped}
-              frozenCounts={stopped ? collection.counts : undefined}
-              frozenAt={stopped ? collection.at : undefined}
-            />
-          </Suspense>
-          {collection.phase === "partial" && !stopped ? (
-            <WaitingRows lanes={collection.pendingLanes} locale={locale} onStopWaiting={stopWaiting} />
-          ) : null}
-        </>
-      )}
+      {/* REEA-1359 / Mizan §4.2 — the 64px collection strip is part of the
+          FIRST paint (0/total ANSWERED · COLLECTING, PARTIAL) and fills in
+          as each adapter flush lands, so provenance is above the ledger.
+          REEA-1362 adds the Stop waiting freeze and the dashed collecting
+          rows beneath it. REEA-1372 — the strip now suspends on the same
+          first stage that paints the cards, so the served document carries
+          the real counts beside the priced rows instead of a permanent
+          0/total that only a client effect could correct.
+          REEA-1384 — the strip also renders in the degraded state: once every
+          dispatched lane is terminal it states the completion line (phase
+          degraded, no PARTIAL/aria-busy) above the degraded panel instead of
+          disappearing or sitting at PARTIAL forever. */}
+      <Suspense fallback={<CollectionStrip loading laneTotal={laneTotal} locale={locale} />}>
+        <StageCollectionStrip
+          stages={stages}
+          laneTotal={laneTotal}
+          locale={locale}
+          stopped={stopped}
+          frozenCounts={stopped ? collection.counts : undefined}
+          frozenAt={stopped ? collection.at : undefined}
+        />
+      </Suspense>
+      {collection.phase === "partial" && !stopped ? (
+        <WaitingRows lanes={collection.pendingLanes} locale={locale} onStopWaiting={stopWaiting} />
+      ) : null}
       {/* REEA-1069 — the Direction A h1 renders IMMEDIATELY from the query
           (design loading state: heading on screen, only the shelf busy); the
           count/offers/age subline streams with the final snapshot in the SAME

@@ -167,7 +167,10 @@ describe("REEA-1359 — 64px collection strip", () => {
     expect(counts.noResponse).toBe(4);
     expect(counts.total).toBe(21);
     expect(counts.collecting).toBe(0);
-    expect(counts.settled).toBe(false);
+    // REEA-1384 — terminality, not the serve's settled flag: every dispatched
+    // lane already carries a note, so the strip is settled even though the
+    // snapshot closed at the completion budget (settled=false).
+    expect(counts.settled).toBe(true);
   });
 
   it("renders the strip with a segmented bar and the PARTIAL stamp", () => {

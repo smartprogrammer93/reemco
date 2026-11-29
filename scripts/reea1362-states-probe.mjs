@@ -130,7 +130,7 @@ for (const pass of PASSES) {
     const path = await shot(page, pass, "loading");
     // Let the results settle, then read the document's cumulative layout shift.
     await page
-      .waitForSelector('[data-collection-strip][data-phase="complete"]', { timeout: 25000 })
+      .waitForSelector('[data-collection-strip][data-collection-phase="complete"]', { timeout: 25000 })
       .catch(() => null);
     const cls = await page.evaluate(() => Math.round((window.__rcCls ?? 0) * 10000) / 10000).catch(() => null);
     // The DOM measurement races the first flush; the SERVED document is the
