@@ -146,6 +146,8 @@ describe("REEA-807 GET /api/metrics/weekly", () => {
       "link_smoke",
       "offer_link_clicks",
       "offer_link_ctr_shopper",
+      "offer_link_ctr_shopper_basis",
+      "offer_link_ctr_shopper_null_reason",
       "offers_by_retailer",
       // REEA-1334 — zero-exact-match population and its recovered subset.
       "recovery_shelf_searches",
@@ -156,6 +158,7 @@ describe("REEA-807 GET /api/metrics/weekly", () => {
       "serves_pending",
       "share_whatsapp",
       "share_whatsapp_per_1k_serves",
+      "shopper_pdp_views",
       "shopper_serves",
       // REEA-1307 — the shopper-visible TTV block and the shopper-basis
       // reconciliation line.

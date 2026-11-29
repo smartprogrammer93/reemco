@@ -13,7 +13,9 @@
 import { cleanup, render } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import ResultsPageViewBeacon from "@/components/ResultsPageViewBeacon";
+import ProductPageViewBeacon from "@/components/ProductPageViewBeacon";
 import { validateEvent } from "@/lib/events";
+import { hasPageViewBeenCounted, resetPageViewAck } from "@/lib/page-view-ack";
 import type { ClientEvent } from "@/lib/telemetry";
 
 const sent: ClientEvent[] = [];
@@ -22,11 +24,16 @@ vi.mock("@/lib/telemetry", async (importOriginal) => {
   const mod = await importOriginal<typeof import("@/lib/telemetry")>();
   return {
     ...mod,
+    // REEA-1396 — the real transport returns whether the beacon was
+    // dispatched; the mock reports "sent" for a non-empty batch, which is
+    // what the beacons' page-view latch keys on.
     trackEvent: vi.fn((ev: ClientEvent) => {
       sent.push(ev);
+      return true;
     }),
     trackEvents: vi.fn((events: ClientEvent[]) => {
       sent.push(...events);
+      return events.length > 0;
     }),
   };
 });
@@ -34,6 +41,7 @@ vi.mock("@/lib/telemetry", async (importOriginal) => {
 afterEach(() => {
   cleanup();
   sent.length = 0;
+  resetPageViewAck();
   vi.clearAllMocks();
 });
 
@@ -67,5 +75,36 @@ describe("REEA-1237 results page-view beacon", () => {
   it("renders nothing and never throws into the page", () => {
     const { container } = render(<ResultsPageViewBeacon serveKey="serve-1" />);
     expect(container.innerHTML).toBe("");
+  });
+
+  it("latches that this document counted a page view (REEA-1396)", () => {
+    expect(hasPageViewBeenCounted()).toBe(false);
+    render(<ResultsPageViewBeacon serveKey="serve-1" />);
+    expect(hasPageViewBeenCounted()).toBe(true);
+  });
+});
+
+describe("REEA-1396 product-detail page-view beacon", () => {
+  it("fires exactly one product_view for a served product-detail page", () => {
+    render(<ProductPageViewBeacon serveKey="pdp-1" />);
+    expect(sent).toHaveLength(1);
+    expect(sent[0]).toEqual({ type: "product_view" });
+    // The stored row carries ONLY the type — no query, no id, no session.
+    expect(Object.keys(sent[0])).toEqual(["type"]);
+    expect(validateEvent(sent[0]).ok).toBe(true);
+  });
+
+  it("does not double-fire on a re-render of the SAME serve, fires on a new one", () => {
+    const { rerender } = render(<ProductPageViewBeacon serveKey="pdp-1" />);
+    rerender(<ProductPageViewBeacon serveKey="pdp-1" />);
+    expect(sent.filter((e) => e.type === "product_view")).toHaveLength(1);
+    rerender(<ProductPageViewBeacon serveKey="pdp-2" />);
+    expect(sent.filter((e) => e.type === "product_view")).toHaveLength(2);
+  });
+
+  it("latches a counted page view, so a PDP share click is backed by one", () => {
+    expect(hasPageViewBeenCounted()).toBe(false);
+    render(<ProductPageViewBeacon serveKey="pdp-1" />);
+    expect(hasPageViewBeenCounted()).toBe(true);
   });
 });

@@ -26,7 +26,8 @@
  * aggregate count, never the page.
  */
 import { useEffect, useRef } from "react";
-import { trackEvent } from "@/lib/telemetry";
+import { markPageViewCounted } from "@/lib/page-view-ack";
+import { trackEvents } from "@/lib/telemetry";
 
 export default function ResultsPageViewBeacon({ serveKey }: { serveKey: string }) {
   // Component-local memory only — no cookie, no localStorage, no session id.
@@ -34,7 +35,10 @@ export default function ResultsPageViewBeacon({ serveKey }: { serveKey: string }
   useEffect(() => {
     if (!serveKey || firedRef.current === serveKey) return;
     firedRef.current = serveKey;
-    trackEvent({ type: "page_view" });
+    // REEA-1396 — latch only when the beacon survived the bot gate, so the
+    // share counter (which reads the latch) is on the same basis as this
+    // serve count: a dropped view can never license a counted share click.
+    if (trackEvents([{ type: "page_view" }])) markPageViewCounted();
   }, [serveKey]);
   return null;
 }

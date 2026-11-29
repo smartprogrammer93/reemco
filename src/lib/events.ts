@@ -69,7 +69,20 @@ export const V1_SCHEMA_VERSION = 1;
  * the funnel's "bots pass unchanged" rule — the transport gates it on the
  * same shared bot predicate as the v1 stream.
  */
-export const CTR_EVENT_TYPES = ["page_view"] as const;
+/**
+ * REEA-1396 — `product_view` joins the CTR basis as the product-detail
+ * counterpart of `page_view`. W48 read `share_whatsapp` 170 against
+ * `shopper_serves` 24: the share affordance is rendered on BOTH the results
+ * surface and the product-detail page, but the page-view beacon was mounted
+ * on the results surface only. Every share click on a product-detail page
+ * therefore incremented the numerator against a denominator that never saw
+ * that page — a surface-coverage gap, not shopper behaviour. This type is the
+ * missing denominator on the surface that carries the same click beacons
+ * (share + offer CTAs). Like `page_view` it is type-only: the persisted row is
+ * `{ type, id, ts }`, so no query, session, user or fingerprint identifier is
+ * ever stored (AC-5).
+ */
+export const CTR_EVENT_TYPES = ["page_view", "product_view"] as const;
 
 export const EVENT_TYPES = [...FUNNEL_EVENT_TYPES, ...V1_EVENT_TYPES, ...CTR_EVENT_TYPES] as const;
 export type EventType = (typeof EVENT_TYPES)[number];
@@ -274,6 +287,14 @@ export type RawEvent = z.input<typeof eventSchema>;
  */
 const pageViewSchema = z.object({ type: z.literal("page_view") });
 
+/**
+ * REEA-1396 — the product-detail page-view beacon schema: a type and nothing
+ * else, exactly like `page_view`. Zod strips unknown keys, so a client that
+ * sends extra properties still stores only `{ type: "product_view" }` — the
+ * aggregate count is the entire persisted fact (AC-5).
+ */
+const productViewSchema = z.object({ type: z.literal("product_view") });
+
 export type EventValidation =
   | { ok: true; event: Omit<FunnelEvent, "id" | "ts"> }
   | { ok: false; error: string };
@@ -326,7 +347,17 @@ export function validateEvent(raw: unknown): EventValidation {
   if (ctr.success) {
     return { ok: true, event: { type: "page_view" } };
   }
-  const errors = [...funnel.error.issues, ...v1.error.issues, ...ctr.error.issues];
+  // REEA-1396 — the product-detail page-view beacon, same type-only rule.
+  const pdp = productViewSchema.safeParse(raw);
+  if (pdp.success) {
+    return { ok: true, event: { type: "product_view" } };
+  }
+  const errors = [
+    ...funnel.error.issues,
+    ...v1.error.issues,
+    ...ctr.error.issues,
+    ...pdp.error.issues,
+  ];
   return { ok: false, error: errors.map((i) => i.message).join("; ") };
 }
 

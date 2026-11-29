@@ -15,6 +15,7 @@
 import { cleanup, fireEvent, render, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import ShareMenu from "@/components/ShareMenu";
+import { markPageViewCounted, resetPageViewAck } from "@/lib/page-view-ack";
 import { trackEvent } from "@/lib/telemetry";
 import type { NormalizedProduct } from "@/types/product";
 
@@ -23,6 +24,7 @@ vi.mock("@/lib/telemetry", () => ({ trackEvent: vi.fn(), trackEvents: vi.fn() })
 afterEach(() => {
   cleanup();
   window.getSelection()?.removeAllRanges();
+  resetPageViewAck();
   vi.restoreAllMocks();
 });
 
@@ -317,6 +319,9 @@ describe("REEA-1361 — no-JS plain anchor list", () => {
 
 describe("REEA-1361 — telemetry", () => {
   it("fires the type-only share_whatsapp counter on the WhatsApp row", () => {
+    // REEA-1396 — the click is only counted on a page that counted a page
+    // view; the beacon latches that before any shopper can interact.
+    markPageViewCounted();
     const { getByRole, baseElement } = render(
       <ShareMenu product={product()} query="iphone 15" origin={ORIGIN} locale="en" variant="card" />,
     );
@@ -325,5 +330,16 @@ describe("REEA-1361 — telemetry", () => {
     fireEvent.click(wa as HTMLAnchorElement);
     expect(trackEvent).toHaveBeenCalledTimes(1);
     expect(trackEvent).toHaveBeenCalledWith({ type: "share_whatsapp" });
+  });
+
+  it("does NOT count a share click when the page never counted a page view (REEA-1396)", () => {
+    resetPageViewAck();
+    const { getByRole, baseElement } = render(
+      <ShareMenu product={product()} query="iphone 15" origin={ORIGIN} locale="en" variant="card" />,
+    );
+    openMenu(getByRole);
+    const wa = baseElement.querySelector<HTMLAnchorElement>("[data-share-whatsapp]");
+    fireEvent.click(wa as HTMLAnchorElement);
+    expect(trackEvent).not.toHaveBeenCalled();
   });
 });

@@ -43,8 +43,8 @@ function chunkEvents(events: ClientEvent[]): ClientEvent[][] {
   return chunks;
 }
 
-export function trackEvents(events: ClientEvent[]): void {
-  if (typeof window === "undefined" || events.length === 0) return;
+export function trackEvents(events: ClientEvent[]): boolean {
+  if (typeof window === "undefined" || events.length === 0) return false;
   // REEA-981 (AC-4, R2 spec FR-3.2) — bot/health-check traffic contributes
   // zero events to any rate the FR-4 read uses. The server render tail gates
   // on the SAME shared predicate; this is the client half of the same gate,
@@ -63,14 +63,25 @@ export function trackEvents(events: ClientEvent[]): void {
   // stream (REEA-973), so a bot that clicks without a counted view is the
   // only asymmetry left — QA click volume is negligible beside shopper
   // views, and it can only make the published CTR a slight over-estimate.
+  //
+  // REEA-1396 — that asymmetry is now closed at the emitter: the beacons
+  // return whether they were dispatched, and the share beacon is gated on a
+  // counted page view (lib/page-view-ack.ts). A bot's view is dropped here,
+  // so its share click is not counted either. `product_view` (the
+  // product-detail counterpart) rides the same filtered set.
   if (isBotUserAgent(typeof navigator === "undefined" ? null : navigator.userAgent)) {
     const filteredTypes: readonly string[] = [...V1_EVENT_TYPES, ...CTR_EVENT_TYPES];
     events = events.filter((e) => !filteredTypes.includes(e.type));
-    if (events.length === 0) return;
+    if (events.length === 0) return false;
   }
   for (const chunk of chunkEvents(events)) {
     sendChunk(chunk);
   }
+  // REEA-1396 — true when the beacon was actually dispatched. The page-view
+  // beacons use it to latch "this document counted a shopper page view"; the
+  // share beacon reads that latch, so a share click can never be counted on a
+  // page whose view was dropped.
+  return true;
 }
 
 function sendChunk(events: ClientEvent[]): void {
@@ -98,6 +109,6 @@ function sendChunk(events: ClientEvent[]): void {
   }
 }
 
-export function trackEvent(event: ClientEvent): void {
-  trackEvents([event]);
+export function trackEvent(event: ClientEvent): boolean {
+  return trackEvents([event]);
 }

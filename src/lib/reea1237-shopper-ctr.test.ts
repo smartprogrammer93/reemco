@@ -64,9 +64,13 @@ describe("REEA-1237 AC-5 — the page_view beacon persists no identifier", () =>
 
   it("is a CTR event, not a funnel or v1 event (so it does not inherit funnel semantics)", () => {
     expect(EVENT_TYPES).toContain("page_view");
-    expect(CTR_EVENT_TYPES).toEqual(["page_view"]);
+    // REEA-1396 — the product-detail counterpart joins the CTR set; both are
+    // type-only page-view beacons, never funnel/v1 events.
+    expect(CTR_EVENT_TYPES).toEqual(["page_view", "product_view"]);
     expect((FUNNEL_EVENT_TYPES as readonly string[]).includes("page_view")).toBe(false);
     expect((V1_EVENT_TYPES as readonly string[]).includes("page_view")).toBe(false);
+    expect((FUNNEL_EVENT_TYPES as readonly string[]).includes("product_view")).toBe(false);
+    expect((V1_EVENT_TYPES as readonly string[]).includes("product_view")).toBe(false);
   });
 });
 
@@ -144,18 +148,22 @@ describe("REEA-1237 AC-1/AC-2/AC-4 — shopper-basis CTR on the payload", () => 
     );
     const body = (await res.json()) as { weeks: Record<string, Record<string, unknown>> };
     const w = body.weeks[WEEK];
-    for (const key of ["shopper_serves", "ctr_denominator_shopper"]) {
+    for (const key of ["shopper_serves", "shopper_pdp_views", "ctr_denominator_shopper"]) {
       expect(Number.isInteger(w[key])).toBe(true);
     }
     expect(typeof w.offer_link_ctr_shopper).toBe("number");
-    // The week object carries no scalar strings at all (the only strings are
-    // methodology prose and the retailer-name keys of the maps).
-    expect(Object.values(w).filter((v) => typeof v === "string")).toHaveLength(0);
+    // REEA-1396 — the only scalar string is the null-reason reporting text
+    // (absent when the ratio is published); the basis label is a nested
+    // object of prose, never an identifier.
+    const scalarStrings = Object.entries(w)
+      .filter(([, v]) => typeof v === "string")
+      .map(([k]) => k);
+    expect(scalarStrings.every((k) => k === "offer_link_ctr_shopper_null_reason")).toBe(true);
     // No query text, no id, no UA anywhere in the serialized week.
     const serialized = JSON.stringify(w);
     expect(serialized).not.toContain("sony");
     expect(serialized).not.toMatch(/"queryId"/);
-    expect(serialized).not.toMatch(/"session/);
+    expect(serialized).not.toMatch(/"session"/);
   });
 
   it("keeps the ratio bounded by the two published integers (no cross-source blending)", async () => {

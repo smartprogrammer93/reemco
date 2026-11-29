@@ -92,10 +92,15 @@ describe("AC 7C-3/7C-4 — separate denominators, named subtraction", () => {
     for (const key of ["ctr_denominator_raw", "ctr_denominator_clean", "bot_serves"]) {
       expect(Number.isInteger(w[key])).toBe(true);
     }
-    // The only strings on the payload are retailer names and methodology
-    // prose — never a query, user, session, IP or UA.
-    const scalarStrings = Object.entries(w).filter(([, v]) => typeof v === "string");
-    expect(scalarStrings).toHaveLength(0);
+    // REEA-1396 — the only scalar string on the week is the CTR null-reason
+    // reporting text (absent when the ratio is published). Every other
+    // string lives in retailer-name maps or the basis label, and no value is
+    // ever a query, user, session, IP or UA.
+    const scalarStrings = Object.entries(w)
+      .filter(([, v]) => typeof v === "string")
+      .map(([k]) => k);
+    expect(scalarStrings.every((k) => k === "offer_link_ctr_shopper_null_reason")).toBe(true);
+    expect(JSON.stringify(w)).not.toMatch(/"session/);
     for (const value of Object.values(body.methodology)) expect(typeof value).toBe("string");
   });
 });

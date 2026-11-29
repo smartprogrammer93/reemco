@@ -2,7 +2,9 @@ import { Suspense } from "react";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { after } from "next/server";
+import { randomUUID } from "node:crypto";
 import ProductHero from "@/components/ProductHero";
+import ProductPageViewBeacon from "@/components/ProductPageViewBeacon";
 import ProductStructuredData from "@/components/ProductStructuredData";
 import { PRODUCTS } from "@/lib/feed";
 import { loadPdpPageData } from "@/lib/pdp-page-data";
@@ -174,8 +176,20 @@ export default async function ProductPage({
   const catalogRow = PRODUCTS.find((p) => p.productId === canonicalProductId);
   const fallbackCoupons = catalogRow?.coupons ?? [];
 
+  // REEA-1396 — the per-serve key for the product-detail page-view beacon:
+  // generated once per server render, so one serve = one `product_view`
+  // beacon. It is local memory on the client and is NOT sent with the event,
+  // so the stored row stays `{ type, id, ts }` (no query, no id, no session).
+  const serveKey = randomUUID();
+
   return (
     <>
+      {/* REEA-1396 — the shopper CTR basis on this surface: the share
+          affordance and the offer CTAs here fire click beacons, so the page
+          that carries them must contribute a shopper page view to the same
+          basis. Without this, every PDP share click was a numerator-only
+          increment (the W48 170-vs-24 gap). Renders nothing. */}
+      <ProductPageViewBeacon serveKey={serveKey} />
       {/* REEA-1335 AC-1 — og:type=product is a valid Open Graph type that
           Next's metadata API rejects, so it is emitted here and React hoists
           it into the document head (server-rendered; no client JS needed). */}

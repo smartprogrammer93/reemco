@@ -14,6 +14,7 @@ import {
 import { createPortal } from "react-dom";
 import type { CountryCode } from "@/lib/country";
 import { clientLocale, getStrings, type Locale } from "@/lib/i18n";
+import { hasPageViewBeenCounted } from "@/lib/page-view-ack";
 import { trackEvent } from "@/lib/telemetry";
 import { buildPdpShareUrl, buildWhatsAppShare, capShareTitle } from "@/lib/whatsapp-share";
 import type { NormalizedProduct } from "@/types/product";
@@ -419,7 +420,13 @@ export default function ShareMenu({
                 data-share-whatsapp="true"
                 data-share-message={share.message}
                 onClick={() => {
-                  trackEvent({ type: "share_whatsapp" });
+                  // REEA-1396 — a share click is only counted on a page that
+                  // counted a shopper page view. The page-view beacon latches
+                  // that fact (lib/page-view-ack.ts) after surviving the bot
+                  // gate; without it this click is a numerator-only increment
+                  // and would break the serve basis (W48: 170 shares vs 24
+                  // counted views).
+                  if (hasPageViewBeenCounted()) trackEvent({ type: "share_whatsapp" });
                   closeMenu();
                 }}
               >
