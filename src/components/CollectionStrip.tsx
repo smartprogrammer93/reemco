@@ -22,8 +22,20 @@
  * streamed stage promises. The clock is derived from the snapshot's own ISO
  * `collectedAt` in a fixed UTC+3 (Kuwait) frame, never from `Date.now()` or
  * the host locale, so no React #418 can be produced.
+ *
+ * REEA-1362 extends the same box with the state library's other phases:
+ *  - `loading` — the first paint of the loading flash: `0/total ANSWERED ·
+ *    COLLECTING`, a LIVE stamp and CHECKING LIVE STORES… (no PARTIAL claim
+ *    before a single retailer has answered);
+ *  - `stopped` — the shopper pressed Stop waiting: the arrived set is frozen
+ *    and the strip states `SHOWING WHAT ARRIVED · HH:MM` with no busy claim;
+ *  - completion — `ALL total ANSWERED · HH:MM` with a verified stamp, or the
+ *    honest mixed line (`total CHECKED · answered ANSWERED · noResponse NO
+ *    RESPONSE`) when some lanes never answered.
+ * The count announcements ride ONE hidden polite region throttled to 2s, so a
+ * burst of retailer arrivals never floods a screen reader.
  */
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { summarizeResponders, type LiveSearchResult } from "@/lib/collect/coverage";
 import { clientLocale, fill, getStrings, type Locale } from "@/lib/i18n";
 
@@ -80,6 +92,10 @@ export default function CollectionStrip({
   laneTotal = 0,
   locale,
   className,
+  loading = false,
+  stopped = false,
+  frozenCounts,
+  frozenAt,
 }: {
   /** Streamed per-adapter stages — subscribed to for live counts. */
   stages?: readonly Promise<LiveSearchResult>[];
@@ -89,6 +105,13 @@ export default function CollectionStrip({
   laneTotal?: number;
   locale?: Locale;
   className?: string;
+  /** REEA-1362 — the loading flash's first paint (0/total, LIVE, checking). */
+  loading?: boolean;
+  /** REEA-1362 — Stop waiting froze the arrived set. */
+  stopped?: boolean;
+  /** The frozen counts/at captured when the shopper pressed Stop waiting. */
+  frozenCounts?: CollectionCounts;
+  frozenAt?: string;
 }) {
   const l = locale ?? clientLocale();
   const t = getStrings(l);
@@ -100,7 +123,7 @@ export default function CollectionStrip({
   );
 
   useEffect(() => {
-    if (snapshot || !stages || stages.length === 0) return;
+    if (stopped || snapshot || loading || !stages || stages.length === 0) return;
     let alive = true;
     stages.forEach((stage) => {
       stage.then(
@@ -121,37 +144,81 @@ export default function CollectionStrip({
     return () => {
       alive = false;
     };
-  }, [stages, snapshot, laneTotal]);
+  }, [stages, snapshot, laneTotal, loading, stopped]);
 
   // A converged snapshot is authoritative and derived during render; otherwise
-  // the strip follows the streamed counts.
-  const counts = snapshot ? collectionCountsOf(snapshot, laneTotal) : streamedCounts;
-  // No dispatched lanes (static-host / blocking fallback): nothing honest to
-  // count, so the strip is omitted instead of printing "0/0 ANSWERED".
-  if (counts.total <= 0) return null;
-
-  const partial = !counts.settled;
-  const clock = kuwaitClock(counts.at);
+  // the strip follows the streamed counts. A loading flash and a stopped set
+  // override both with their own deterministic view.
+  const counts = stopped
+    ? (frozenCounts ?? streamedCounts)
+    : loading
+      ? initialCollectionCounts(laneTotal)
+      : snapshot
+        ? collectionCountsOf(snapshot, laneTotal)
+        : streamedCounts;
+  const partial = !counts.settled && !stopped && !loading;
+  const busy = loading || partial;
+  const clock = kuwaitClock(stopped ? (frozenAt ?? counts.at) : counts.at);
   const total = counts.total;
   const barTotal = Math.max(1, total);
   const answeredPct = (counts.answered / barTotal) * 100;
-  const collectingPct = (counts.collecting / barTotal) * 100;
+  const collectingPct = counts.collecting > 0 ? (counts.collecting / barTotal) * 100 : 0;
   const noResponsePct = Math.max(0, 100 - answeredPct - collectingPct);
-  const countLine = partial
-    ? [
-        fill(t.collectionAnswered, { n: counts.answered, total }),
-        fill(t.collectionCollecting, { n: counts.collecting }),
-        fill(t.collectionNoResponse, { n: counts.noResponse }),
-      ].join(" · ")
-    : fill(t.collectionAllAnswered, { total, time: clock ?? "" });
+  const countLine = loading
+    ? fill(t.collectionCounting, { answered: 0, total })
+    : stopped
+      ? fill(t.collectionStopped, { time: clock ?? "—" })
+      : partial
+        ? counts.answered === 0 && counts.noResponse === 0
+          ? fill(t.collectionCounting, { answered: 0, total })
+          : [
+              fill(t.collectionAnswered, { n: counts.answered, total }),
+              fill(t.collectionCollecting, { n: counts.collecting }),
+              fill(t.collectionNoResponse, { n: counts.noResponse }),
+            ].join(" · ")
+        : counts.noResponse > 0
+          ? fill(t.collectionCompleteMixed, {
+              total,
+              answered: counts.answered,
+              noResponse: counts.noResponse,
+              time: clock ?? "—",
+            })
+          : fill(t.collectionAllAnswered, { total, time: clock ?? "—" });
+  const phase = loading ? "loading" : stopped ? "stopped" : partial ? "partial" : "complete";
+  const note = loading
+    ? t.checkingStores
+    : partial || stopped
+      ? t.collectionNote
+      : "\u00A0";
+
+  // REEA-1362 — one polite live region, throttled to 2s (never one announcement
+  // per retailer). The visible count line updates immediately; the hidden
+  // region batches.
+  const [announced, setAnnounced] = useState(countLine);
+  const announcedRef = useRef(countLine);
+  useEffect(() => {
+    announcedRef.current = countLine;
+  }, [countLine]);
+  useEffect(() => {
+    const id = setInterval(() => {
+      setAnnounced((prev) => (prev === announcedRef.current ? prev : announcedRef.current));
+    }, 2000);
+    return () => clearInterval(id);
+  }, []);
+
+  // No dispatched lanes (static-host / blocking fallback): nothing honest to
+  // count, so the strip is omitted instead of printing "0/0 ANSWERED". This
+  // early return sits AFTER every hook so the hook order is unconditional.
+  if (counts.total <= 0) return null;
 
   return (
     <section
       className={`collection-strip${className ? " " + className : ""}`}
       data-collection-strip="true"
       data-collection-partial={partial ? "true" : "false"}
+      data-collection-phase={phase}
       aria-label={t.liveCollectionAria}
-      aria-busy={partial}
+      aria-busy={busy ? "true" : undefined}
     >
       <div className="collection-strip-bar" data-collection-segmented="true" aria-hidden="true">
         <span
@@ -167,15 +234,28 @@ export default function CollectionStrip({
           style={{ inlineSize: `${noResponsePct}%` }}
         />
       </div>
-      <p className="collection-strip-count" aria-live="polite">
+      <p className="collection-strip-count" data-collection-count="true">
         {countLine}
       </p>
-      {partial ? (
+      {loading ? (
+        <span className="collection-strip-stamp is-live" data-state-stamp="live">
+          {t.liveStamp}
+        </span>
+      ) : partial ? (
         <span className="collection-strip-stamp" data-collection-partial-stamp="true">
           {t.collectionPartial}
         </span>
+      ) : stopped ? null : counts.noResponse === 0 ? (
+        <span className="collection-strip-stamp is-verified" data-state-stamp="verified">
+          {t.statusVerified}
+        </span>
       ) : null}
-      <p className="collection-strip-note">{t.collectionNote}</p>
+      <p className="collection-strip-note" data-collection-note={phase === "loading" ? undefined : "true"}>
+        {note}
+      </p>
+      <p className="rc-sr-only" aria-live="polite" aria-atomic="true" data-collection-announcer="true">
+        {announced}
+      </p>
     </section>
   );
 }

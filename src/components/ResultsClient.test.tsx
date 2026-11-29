@@ -452,9 +452,10 @@ describe("staged progressive results (REEA-178)", () => {
     await act(async () => {
       render(<ResultsClient query="zzzzqqq" page={1} country={null} stages={stages} />);
     });
-    // Not a blank band: the skeleton cards reserve the shelf while the final
-    // stage is pending, and the empty state has not been claimed yet.
-    expect(document.querySelectorAll(".skeleton-card").length).toBeGreaterThan(0);
+    // Not a blank band: REEA-1362 reserves the shelf with the state library's
+    // 64px loading rows while the final stage is pending, and the empty state
+    // has not been claimed yet.
+    expect(document.querySelectorAll(".rc-state-row").length).toBeGreaterThan(0);
     expect(document.querySelector('[data-empty-state="true"]')).toBeNull();
 
     await act(async () => {
@@ -463,7 +464,7 @@ describe("staged progressive results (REEA-178)", () => {
     });
     // Converged zero: the honest empty state replaces the ghost.
     expect(document.querySelector('[data-empty-state="true"]')).not.toBeNull();
-    expect(document.querySelectorAll(".skeleton-card")).toHaveLength(0);
+    expect(document.querySelectorAll(".rc-state-row")).toHaveLength(0);
   });
 
   it("REEA-1068 D1 — renderedAcrossStages adopts React thenables (SSR prop shape)", async () => {
@@ -945,7 +946,7 @@ describe("zero-result state category links (REEA-281 AC-3)", () => {
         <ResultsClient query="zzzqqqnothing" page={1} products={[]} suggestions={[]} />,
       );
     });
-    const links = Array.from(document.querySelectorAll<HTMLAnchorElement>("div.result-card a.query-pill"));
+    const links = Array.from(document.querySelectorAll<HTMLAnchorElement>('[data-empty-state="true"] a.query-pill'));
     expect(links.length).toBeGreaterThanOrEqual(3);
     // Every pill is a working onward path: a results query link.
     for (const a of links) expect(a.getAttribute("href")).toMatch(/^\/results\?q=/);
@@ -961,8 +962,8 @@ describe("zero-result state category links (REEA-281 AC-3)", () => {
         <ResultsClient query="zzzqqqnothing" page={1} products={[]} suggestions={[SAMPLE_PRODUCTS[0]]} />,
       );
     });
-    const links = Array.from(document.querySelectorAll<HTMLAnchorElement>("div.result-card a.query-pill"));
-    expect(links.map((a) => a.textContent)).toEqual(["iPhone", "Dyson vacuum", "Kindle"]);
+    const links = Array.from(document.querySelectorAll<HTMLAnchorElement>('[data-empty-state="true"] a.query-pill'));
+    expect(links.map((a) => a.textContent)).toEqual(["iPhone 17", "Sony", "Phones"]);
     for (const a of links) expect(a.getAttribute("href")).toMatch(/^\/results\?q=/);
   });
 
@@ -976,10 +977,10 @@ describe("zero-result state category links (REEA-281 AC-3)", () => {
         <ResultsClient query="zzzqqqnothing" page={1} products={[]} suggestions={many} />,
       );
     });
-    const links = Array.from(document.querySelectorAll<HTMLAnchorElement>("div.result-card a.query-pill"));
+    const links = Array.from(document.querySelectorAll<HTMLAnchorElement>('[data-empty-state="true"] a.query-pill'));
     // Static editorial pills only — live suggestions never masquerade as
     // results or onward paths on the empty state (FR-1.1).
-    expect(links.map((a) => a.textContent)).toEqual(["iPhone", "Dyson vacuum", "Kindle"]);
+    expect(links.map((a) => a.textContent)).toEqual(["iPhone 17", "Sony", "Phones"]);
   });
 });
 
@@ -1131,8 +1132,8 @@ describe("one empty-state message (REEA-1328 consolidates REEA-332)", () => {
     expect(heading?.textContent).toContain("zzxwq kvqpl");
     const card = document.querySelector("[data-empty-state]") as HTMLElement | null;
     expect(card).not.toBeNull();
-    expect(card?.textContent).toContain("No match found");
-    expect(card?.textContent).toContain("Check the spelling or try a broader search term.");
+    expect(card?.textContent).toContain("Nothing matched “zzxwq kvqpl”.");
+    expect(card?.textContent).toContain("We do not invent results to fill the page.");
     // REEA-1316 item 6 — the old second line is gone.
     expect(document.body.textContent).not.toContain(HINT);
   });
@@ -1153,7 +1154,7 @@ describe("one empty-state message (REEA-1328 consolidates REEA-332)", () => {
     expect(headings).toHaveLength(1);
     expect(headings[0].textContent).toContain("zzxwq");
     expect(document.body.textContent).not.toContain(HINT);
-    expect(document.body.textContent).toContain("No match found");
+    expect(document.body.textContent).toContain("Nothing matched");
   });
 
   it("shows no hint once the query matched something", async () => {
@@ -1251,31 +1252,28 @@ describe("cold-start zero handling (REEA-437)", () => {
       );
     });
     // Empty state after BOTH forms answered zero, naming what was tried.
-    expect(document.body.textContent).toContain("No match found");
+    expect(document.body.textContent).toContain("Nothing matched");
     expect(document.body.textContent).toContain("We searched “lg gram mini”, “lg gram”.");
   });
 });
 
-describe("collecting busy state on the pulse-bar rail (REEA-447 R1)", () => {
-  it("ships aria-busy in the served markup while collecting", () => {
-    // Served (pre-hydration) markup: the rail exists precisely while the
-    // staged boundary is still collecting, and carries the busy state.
+describe("collecting busy state on the collection strip (REEA-447 R1 / REEA-1362)", () => {
+  it("ships the reserved collecting panel with aria-busy in the served markup", () => {
+    // REEA-1362 — the loading flash is the state library's collecting panel:
+    // a 64px strip from the first paint (0 / 21 ANSWERED · COLLECTING,
+    // CHECKING LIVE STORES…) plus three reserved 64px rows.
     const html = renderToStaticMarkup(<LoadingFallback locale="en" />);
-    expect(html).toContain('class="pulse-bar"');
+    expect(html).toContain('data-collection-strip="true"');
     expect(html).toContain('aria-busy="true"');
+    expect(html).toContain("0 / 21 ANSWERED");
+    expect(html).toContain("WAITING…");
+    expect(html.match(/class="rc-state-row"/g)?.length ?? 0).toBe(3);
   });
 
-  it("drops aria-busy once the shell has settled", async () => {
-    // Hydrated pass: the settling flip removes the attribute (undefined
-    // omits it), so the busy signal never outlives the collection — and the
-    // settled view itself never re-mounts the rail. Async act drains the
-    // one-tick settle before the assertions run.
-    await act(async () => {
-      render(<LoadingFallback locale="en" />);
-    });
-    const bar = document.querySelector(".pulse-bar");
-    expect(bar).not.toBeNull();
-    expect(bar?.getAttribute("aria-busy")).toBeNull();
+  it("reserves 64px rows and never paints a skeleton card", () => {
+    const html = renderToStaticMarkup(<LoadingFallback locale="en" />);
+    expect(html).toContain("rc-state-row");
+    expect(html).not.toContain("skeleton-card");
   });
 });
 
@@ -1305,8 +1303,8 @@ describe("REEA-721 QA item5 — honest empty in the SERVED streamed document", (
     // QA grade item 5: the delivered document itself states the honest zero —
     // count heading plus the ONE empty-state message — not only the filter row.
     expect(html).toContain("zzxwq");
-    expect(html).toContain("No match found");
-    expect(html).toContain("Check the spelling or try a broader search term.");
+    expect(html).toContain("Nothing matched “zzxwq”.");
+    expect(html).toContain("We do not invent results to fill the page.");
     expect(html).not.toContain("No matches — try a shorter phrase.");
   });
 
@@ -1334,7 +1332,7 @@ describe("first-flush reserves (REEA-778)", () => {
 
   it("inlines heading-slot + coverage-line reserves into the streamed shell", () => {
     const html = renderToStaticMarkup(
-      <ResultsClient query="iPhone 17 Pro" page={1} country={null} stages={[PENDING]} locale="en" />,
+      <ResultsClient query="iPhone 17 Pro" page={1} country={null} stages={[PENDING]} laneTotal={21} locale="en" />,
     );
     // REEA-1069 — the Direction A h1 renders immediately (no heading-slot
     // ghost is needed); the count subline keeps its stamp reserve.
@@ -1433,23 +1431,24 @@ describe("exact-SKU lead under the default stock view (REEA-822)", () => {
 describe("first-flush named-slot ghost (REEA-970)", () => {
   const PENDING: Promise<LiveSearchResult> = new Promise(() => {});
 
-  it("inlines .skeleton-card named retailer slots into the streamed shell while stage 0 is pending", () => {
+  it("inlines the state library's reserved 64px rows into the streamed shell while stage 0 is pending", () => {
     const html = renderToStaticMarkup(
-      <ResultsClient query="iPhone 17 Pro" page={1} country={null} stages={[PENDING]} locale="en" />,
+      <ResultsClient query="iPhone 17 Pro" page={1} country={null} stages={[PENDING]} laneTotal={21} locale="en" />,
     );
-    // The ghost card geometry itself — previously 0 unescaped occurrences in
-    // any streamed response (QA measurement).
-    expect(html).toContain('class="skeleton-card"');
-    // The pending slots are NAMED: leading retailers on the label-token
-    // grammar the real offer rows use (REEA-756 slot contract).
-    expect(html).toContain(">Xcite</span>");
-    expect(html).toContain(">Blink</span>");
+    // REEA-1362 — the first-flush reserve is the loading state's 64px rows
+    // (rank / 8px bar / WAITING…), never the old 560px skeleton cards.
+    expect(html).toContain("data-state-rows");
+    expect(html.match(/class="rc-state-row"/g)?.length ?? 0).toBe(3);
+    expect(html).toContain("WAITING…");
+    expect(html).not.toContain('class="skeleton-card"');
+    // The collecting strip is on screen from the same first paint.
+    expect(html).toContain("0 / 21 ANSWERED · COLLECTING");
   });
 
   it("paints no ghost once the first flush has landed", async () => {
-    // renderToStaticMarkup always shows fallbacks (finalSnap converges via
-    // useEffect, which static render never runs) — the settled assertion
-    // needs the real streaming renderer, same as the REEA-437 pins.
+    // DOM pass: the raw stream carries the fallback chunk and the replacement
+    // chunk; the live DOM after hydration must hold only the settled content.
+    const snap = { products: [], notes: [], suggestions: [], settled: true };
     const drain = async (stream: ReadableStream<Uint8Array>): Promise<string> => {
       let html = "";
       const reader = stream.getReader();
@@ -1461,7 +1460,6 @@ describe("first-flush named-slot ghost (REEA-970)", () => {
       }
       return html;
     };
-    const snap = { products: [], notes: [], suggestions: [], settled: true };
     const stream = await renderToReadableStream(
       <ResultsClient query="iPhone 17 Pro" page={1} country={null} stages={[Promise.resolve(snap)]} locale="en" />,
     );
@@ -1520,13 +1518,13 @@ describe("R2: honest empty state + relevance hierarchy (REEA-964)", () => {
       if (done) break;
       html += decoder.decode(value, { stream: true });
     }
-    // Pinned FR-1.1 heading — copy must not be reworded without PM sign-off.
-    expect(html).toContain("No match found");
+    // REEA-1362 — the spec §3.13 empty-search heading echoes the query.
+    expect(html).toContain("Nothing matched “zzqqxx nonexistent gadget”.");
     // The three static example pills, as query links.
     const pills = Array.from(html.matchAll(/href="\/results\?q=[^"]*"/g)).map((m) => m[0]);
-    expect(pills.some((h) => h.includes("iPhone"))).toBe(true);
-    expect(pills.some((h) => h.includes("Dyson+vacuum"))).toBe(true);
-    expect(pills.some((h) => h.includes("Kindle"))).toBe(true);
+    expect(pills.some((h) => h.includes("iPhone%2017") || h.includes("iPhone+17") || h.includes("iPhone"))).toBe(true);
+    expect(pills.some((h) => h.includes("Sony"))).toBe(true);
+    expect(pills.some((h) => h.includes("Phones"))).toBe(true);
     // FR-1.2: the retry input ships pre-filled with the FAILED query.
     expect(html).toContain('value="zzqqxx nonexistent gadget"');
     // Zero confident matches: the count heading is an honest zero (the count
@@ -1562,7 +1560,7 @@ describe("R2: honest empty state + relevance hierarchy (REEA-964)", () => {
       if (done) break;
       html += decoder.decode(value, { stream: true });
     }
-    expect(html).toContain("No match found");
+    expect(html).toContain("Nothing matched “zzzzqqq”.");
     expect(html).toContain('data-empty-state="true"');
   });
 
@@ -1580,7 +1578,7 @@ describe("R2: honest empty state + relevance hierarchy (REEA-964)", () => {
       render(<ResultsClient query="iphone 17 pro" page={1} country={null} locale="en" stages={[Promise.resolve(snap), Promise.resolve(snap)]} />);
     });
     const html = document.body.innerHTML;
-    expect(html).toContain("No match found");
+    expect(html).toContain("Nothing matched");
     expect((document.body.textContent ?? "").replace(/\s+/g, " ")).toContain("0 results for");
     // REEA-1247 AC3/AC4 supersedes the REEA-964 zero-page band: a page with no
     // product cannot own "Accessories for this product". REEA-1334 renders the
@@ -1594,7 +1592,7 @@ describe("R2: honest empty state + relevance hierarchy (REEA-964)", () => {
     expect(document.body.textContent ?? "").not.toContain("Accessories for this product");
     expect(document.body.textContent ?? "").not.toContain("Prices from");
     // The shelf never occupies the primary position: it follows the section.
-    expect(html.indexOf("No match found")).toBeLessThan(
+    expect(html.indexOf("Nothing matched")).toBeLessThan(
       html.indexOf("None carry this exact model — closest matches"),
     );
   });
@@ -1660,9 +1658,9 @@ describe("R2: honest empty state + relevance hierarchy (REEA-964)", () => {
     const text = document.body.textContent ?? "";
     // REEA-1096 D11: a collection failure must not claim a no-match — it says
     // the stores didn't answer, and the outage line rides that one story.
-    expect(text).toContain("The stores didn’t answer this time");
-    expect(text).not.toContain("No match found");
-    expect(text).toContain("temporarily unavailable");
+    expect(text).toContain("No retailer answered this time");
+    expect(text).not.toContain("Nothing matched");
+    expect(text).toContain("Nothing is shown rather than a stale price.");
   });
 
   it("E6 boundary: a genuine empty shelf with no errors renders no unavailable line", async () => {

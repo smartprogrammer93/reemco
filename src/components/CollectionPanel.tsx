@@ -331,7 +331,18 @@ function CollectionPanelBody({
       {job && job.status === "complete" && !cachedNoticeAt && (
         <p style={{ font: "var(--rc-text-small)", color: "var(--rc-muted)", marginTop: 8 }}>
           {t.liveResultsLead}{" "}
-          {localizedAgeFromStamp(locale ?? "en", job.finishedAt ?? job.startedAt, now) ?? t.dateUnknown} ·{" "}
+          {/* REEA-1362 — one consistent relative age across the page: this line
+              cites the SAME lead offer the hero's "Collected live …" sentence
+              cites, so the panel can never say "collected 2 days ago" while
+              the hero says 3 days. The job completion stamp is only the
+              fallback when the run kept no offer rows. */}
+          {localizedAgeFromStamp(
+            locale ?? "en",
+            job.offers.length > 0
+              ? sortOffersByMarket(job.offers, null, marketScope(country))[0]?.collectedAt
+              : (job.finishedAt ?? job.startedAt),
+            now,
+          ) ?? t.dateUnknown} ·{" "}
           <button
             type="button"
             onClick={() => void start({ force: true })}

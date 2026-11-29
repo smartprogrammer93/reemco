@@ -233,21 +233,21 @@ describe("REEA-1142 supersedes the market-hidden empty state", () => {
 });
 
 describe("REEA-1114 AC2 — the other two cases keep their copy", () => {
-  it("a genuine no-match keeps 'No match found' + the spelling line + the hint", async () => {
+  it("a genuine no-match keeps the spec §3.13 empty search copy", async () => {
     searchParams.set("q", "zzzzqqq");
     await act(async () => {
       render(<ResultsClient query="zzzzqqq" page={1} products={[]} />);
     });
     const card = emptyState() as HTMLElement;
     expect(card.getAttribute("data-empty-case")).toBe("a");
-    expect(card.textContent).toContain("No match found");
-    expect(card.textContent).toContain("Check the spelling or try a broader search term.");
+    expect(card.textContent).toContain("Nothing matched");
+    expect(card.textContent).toContain("We do not invent results to fill the page.");
     // REEA-1328 — the duplicate hint line is consolidated into this card.
     expect(document.body.textContent).not.toContain("No matches — try a shorter phrase.");
     expect(card.querySelector("[data-empty-reveal]")).toBeNull();
   });
 
-  it("a failed collection keeps the existing outage copy and drops the spelling hint", async () => {
+  it("a failed collection renders the degraded panel and drops the spelling hint", async () => {
     searchParams.set("q", "wh-1000xm6");
     vi.stubGlobal("fetch", vi.fn(async () => ({ ok: false, json: async () => null })));
     const down: LiveSearchResult = {
@@ -269,7 +269,8 @@ describe("REEA-1114 AC2 — the other two cases keep their copy", () => {
     });
     const card = emptyState() as HTMLElement;
     expect(card.getAttribute("data-empty-case")).toBe("c");
-    expect(card.textContent).toContain("The stores didn’t answer this time");
+    expect(card.textContent).toContain("No retailer answered this time");
+    expect(card.textContent).toContain("Nothing is shown rather than a stale price.");
     expect(card.textContent).not.toContain("Check the spelling");
     expect(document.body.textContent).not.toContain("No matches — try a shorter phrase.");
   });

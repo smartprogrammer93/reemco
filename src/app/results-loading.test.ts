@@ -39,7 +39,9 @@ vi.mock("next/headers", () => ({
 import ResultsLoading from "./results/loading";
 
 async function stamp(html: string): Promise<string> {
-  const match = html.match(/meta-stamp[^>]*>([^<]+)</);
+  // REEA-1362 — the flash label is the shared 64px strip's loading note
+  // (CHECKING LIVE STORES… / جارٍ التحقق من المتاجر…), not the old meta-stamp.
+  const match = html.match(/collection-strip-note[^>]*>([^<]+)</);
   return match ? match[1] : "";
 }
 
@@ -57,7 +59,8 @@ describe("ResultsLoading flash locale (REA-437 / REEA-448 G2)", () => {
   it("renders the English stamp with no header hint and does not throw", async () => {
     const html = await renderFlash();
     expect(await stamp(html)).toBe("Checking live stores…");
-    expect(html).toContain("skeleton-card");
+    expect(html).toContain("data-state-rows");
+    expect(html).toContain("data-collection-strip");
     // REEA-778 check 2 — the reserves ride the flash markup itself: heading
     // slot + locale-tiered coverage-line box, painted before any boundary
     // swaps so heading/stamp land in-slot with zero pushdown. EN tier: 1lh.
@@ -92,9 +95,9 @@ describe("ResultsLoading flash locale (REA-437 / REEA-448 G2)", () => {
 });
 
 describe("ResultsLoading busy state (REEA-447 R1)", () => {
-  it("ships aria-busy on the collecting pulse-bar rail", async () => {
+  it("ships aria-busy on the collecting strip", async () => {
     const html = await renderFlash();
-    expect(html).toContain('class="pulse-bar"');
+    expect(html).toContain('data-collection-strip="true"');
     expect(html).toContain('aria-busy="true"');
   });
 });

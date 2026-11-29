@@ -926,6 +926,7 @@ function ProductHeroBody({
   // REEA-1246 AC1 — while this page's own re-check is still running, a
   // headline that came from the inherited/clicked rows is provisional.
   const provisional = collecting && best != null;
+
   // REEA-1360 §3.2 — the image caption names the retailer the image came from.
   const imageMerchant =
     best?.merchant ?? product.offers.find((o) => o.merchant)?.merchant ?? null;
@@ -976,7 +977,12 @@ function ProductHeroBody({
     onScroll();
     window.addEventListener("scroll", onScroll, { passive: true });
     return () => window.removeEventListener("scroll", onScroll);
-  }, [best?.url, heroPrice?.primary]);
+  }, [best?.url, heroPrice?.primary]);  // REEA-1362 — a stale-only best offer is labelled BEST AVAILABLE · STALE on
+  // the PDP best-price panel too (never a bare figure that reads as live).
+  const staleBestPdp =
+    best != null &&
+    offerStatusForLiveOffer(best, now) === "stale" &&
+    !offers.some((o) => o !== best && offerStatusForLiveOffer(o, now) !== "stale");
 
   return (
     // REEA-1277 — the identity this page actually resolved, machine-readable.
@@ -1026,6 +1032,7 @@ function ProductHeroBody({
                   <bdi>{headlineParts.prefix}<span className="rc-price-token">{headlineParts.price}</span>{headlineParts.suffix}</bdi>
                 </p>
               )}
+
             </div>
           </div>
         </div>
@@ -1042,7 +1049,7 @@ function ProductHeroBody({
             >
               <div className="rc-best-head">
                 <h2 id="rc-best-price-heading" className="rc-best-label">
-                  {t.bestEffectivePrice}
+                  {staleBestPdp ? t.staleBestLabel : t.bestEffectivePrice}
                 </h2>
                 <OfferStatusToken status={offerStatusForLiveOffer(best, now)} locale={locale} />
               </div>

@@ -91,7 +91,7 @@ describe("REEA-1218 — Arabic empty state", () => {
     const suggestions = container.querySelector("[data-empty-suggestions]");
     expect(suggestions).not.toBeNull();
     const labels = Array.from(suggestions?.querySelectorAll("a") ?? []).map((a) => a.textContent);
-    expect(labels).toEqual(["غسالة", "لابتوب", "بانادول"]);
-    expect(getByText("لا توجد مطابقة")).toBeTruthy();
+    expect(labels).toEqual(["iPhone 17", "Sony", "Phones"]);
+    expect(getByText("لا شيء يطابق «زجاجة».")).toBeTruthy();
   });
 });

@@ -168,6 +168,7 @@ const en = {
   idleLive: "Live collection idle.",
   liveCollectionAria: "Live price collection",
   collectingAria: "Collecting live offers",
+  liveStamp: "LIVE",
   checkingStores: "Checking live stores…",
   checkingStore: "Checking {x}…",
   collectionComplete: "Collection complete",
@@ -240,8 +241,38 @@ const en = {
   // rephrasing, then the three editorially chosen example queries (FR-1.1)
   // rendered as pills. The failed query itself lives in the pre-filled retry
   // input (FR-1.2), not in the heading.
-  emptyTitle: "No match found",
-  emptyBody: "Check the spelling or try a broader search term.",
+  // REEA-1362 — the empty search is a first-class state (Mizan spec §3.13):
+  // an 8px mono kicker names the live check, the heading echoes the query, and
+  // the copy says plainly that nothing was invented to fill the page. This
+  // supersedes the REEA-964 FR-1.1 "No match found" copy on the makeover.
+  emptyKicker: "NO MATCH · {n} RETAILERS CHECKED LIVE",
+  // Arabic counted-noun forms for the kicker/announcer (1 متجر واحد, 2 متجرين,
+  // 3–10 متاجر, 11+ متجرًا) — never "1 متجرًا".
+  retailerCountOne: "1 retailer",
+  retailerCountTwo: "2 retailers",
+  retailerCountMany: "{n} retailers",
+  retailerCountFew: "{n} retailers",
+  emptyTitle: "Nothing matched “{q}”.",
+  emptyBody:
+    "Try a shorter name, a model number, or a category. We do not invent results to fill the page.",
+  // REEA-1362 — state library copy (Mizan spec §3.13). Counts are 8px mono
+  // in the strip; the note states the arrival rule so a partial page never
+  // reads as a finished comparison.
+  collectionHeading: "Collecting live offers",
+  collectionCounting: "{answered} / {total} ANSWERED · COLLECTING",
+  collectionCompleteMixed:
+    "{total} CHECKED · {answered} ANSWERED · {noResponse} NO RESPONSE · {time}",
+  collectionStopped: "SHOWING WHAT ARRIVED · {time}",
+  stopWaiting: "Stop waiting",
+  collectingRow: "COLLECTING",
+  waitingRow: "WAITING…",
+  degradedTitle: "No retailer answered this time",
+  degradedCopy:
+    "We checked {n} retailers at {time}. Nothing is shown rather than a stale price.",
+  retryLiveCheck: "Retry live check",
+  retrying: "Retrying…",
+  seeHowWeCompare: "See how we compare",
+  staleBestLabel: "BEST AVAILABLE · STALE",
   // REEA-1218 AC-3 — the AR substitution line. When an Arabic query is served
   // under its curated Latin alias, the shelf says so explicitly; it is never a
   // silent substitution. `{alias}` is the dispatched spelling, `{query}` the
@@ -274,10 +305,12 @@ const en = {
   // 44px filter grid never clips (AC5).
   chipHiddenWord: "hidden",
   chipHiddenAria: "{n} hidden by this filter",
-  // FR-1.1 — the three static example product queries (editorially chosen).
-  emptyExample1: "iPhone",
-  emptyExample2: "Dyson vacuum",
-  emptyExample3: "Kindle",
+  // REEA-1362 — the three suggestion chips are the spec's exact tokens
+  // (iPhone 17 / Sony / Phones), identical in EN and AR so the recovery path
+  // is the same one-tap query in both languages.
+  emptyExample1: "iPhone 17",
+  emptyExample2: "Sony",
+  emptyExample3: "Phones",
   // FR-1.3 / E6 — the related band under the empty state, and the honest
   // "stores didn't answer" variant (never imply a no-match on an outage).
   relatedNotExactLabel: "Related items — not an exact match",
@@ -710,6 +743,7 @@ const ar: typeof en = {
   idleLive: "الجمع المباشر غير نشط.",
   liveCollectionAria: "جمع الأسعار المباشر",
   collectingAria: "جمع العروض المباشرة",
+  liveStamp: "مباشر",
   checkingStores: "جارٍ التحقق من المتاجر…",
   checkingStore: "جارٍ التحقق من {x}…",
   collectionComplete: "اكتمل الجمع",
@@ -772,8 +806,34 @@ const ar: typeof en = {
   errorBodyShort: "تعذّر تحميل النتائج. تحقق من اتصالك ثم أعد المحاولة.",
   notFoundTitle: "الصفحة غير موجودة",
   notFoundBody: "الصفحة التي تبحث عنها غير موجودة. جرّب إحدى عمليات البحث هذه:",
-  emptyTitle: "لا توجد مطابقة",
-  emptyBody: "تحقق من الإملاء أو جرّب مصطلح بحث أوسع.",
+  // REEA-1362 — AR side of the empty-search state (Mizan §3.13), authored not
+  // translated word-for-word: the kicker names the live check, the heading
+  // echoes the shopper's query, and the copy promises no invented results.
+  emptyKicker: "لا مطابقة · {retailers} تم التحقق منها مباشرةً",
+  retailerCountOne: "متجر واحد",
+  retailerCountTwo: "متجرين",
+  retailerCountMany: "{n} متجرًا",
+  retailerCountFew: "{n} متاجر",
+  emptyTitle: "لا شيء يطابق «{q}».",
+  emptyBody:
+    "جرّب اسمًا أقصر أو رقم موديل أو فئة. نحن لا نخترع نتائج لملء الصفحة.",
+  // REEA-1362 — AR state-library copy. Counts stay Latin digits (the shipped
+  // mono grammar); the words are Arabic so the strip reads as designed RTL.
+  collectionHeading: "جارٍ جمع العروض المباشرة",
+  collectionCounting: "{answered} / {total} استجاب · جارٍ الجمع",
+  collectionCompleteMixed:
+    "{total} تم التحقق · {answered} استجاب · {noResponse} بلا رد · {time}",
+  collectionStopped: "نعرض ما وصل · {time}",
+  stopWaiting: "إيقاف الانتظار",
+  collectingRow: "قيد الجمع",
+  waitingRow: "في الانتظار…",
+  degradedTitle: "لم يستجب أي متجر هذه المرة",
+  degradedCopy:
+    "تحققنا من {n} متجرًا عند {time}. لا نعرض شيئًا بدلًا من سعر قديم.",
+  retryLiveCheck: "أعد التحقق المباشر",
+  retrying: "جارٍ إعادة المحاولة…",
+  seeHowWeCompare: "كيف نقارن",
+  staleBestLabel: "أفضل سعر متاح · قديم",
   // REEA-1218 AC-3 — the explicit Arabic substitution line, e.g.
   // «بحثنا عن washing machine بدلًا من غسالة».
   aliasSubstitution: "بحثنا عن {alias} بدلًا من «{query}».",
@@ -796,9 +856,9 @@ const ar: typeof en = {
   emptyShowAllCountries: "أظهر كل الدول",
   chipHiddenWord: "مخفية",
   chipHiddenAria: "{n} مخفية بسبب هذا الفلتر",
-  emptyExample1: "آيفون",
-  emptyExample2: "مكنسة دايسون",
-  emptyExample3: "كيندل",
+  emptyExample1: "iPhone 17",
+  emptyExample2: "Sony",
+  emptyExample3: "Phones",
   relatedNotExactLabel: "عناصر ذات صلة — ليست مطابقة تامة",
   relatedChip: "ذات صلة",
   // REEA-1247 AC3/AC4/AC5 — the AR side of the zero-offer recovery surface.

@@ -205,7 +205,7 @@ describe("F-1/F-2 — the hidden set is the payload's confident in-scope set", (
     expect(escapeLine()).toBeNull();
     const card = emptyState();
     expect(card?.getAttribute("data-empty-case")).toBe("a");
-    expect(card?.textContent).toContain("No match found");
+    expect(card?.textContent).toContain("Nothing matched");
   });
 });
 

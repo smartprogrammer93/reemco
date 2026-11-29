@@ -47,6 +47,22 @@
   --rc-error: #B42318;
   --rc-error-bg: #FEE4E2;
 
+  /* REEA-1362 — the state library's token names. These seven were USED by
+     the shipped CSS (.rc-partial, .rc-empty, .rc-error-state, the skeleton
+     bars) but never declared, so every one of those declarations was invalid
+     at computed-value time and silently fell back: the partial banner had no
+     border or #FFF0D6 fill, the empty panel had no warn border, the error row
+     had no danger border and the skeleton bars had no sunken track. They are
+     aliases of the already-shipped palette (no new hex), declared here so the
+     state surfaces actually paint, with the dark map below giving parity. */
+  --rc-paper: #F4F5F0;
+  --rc-brand: #2438E8;
+  --rc-sunken: #E9EBE4;
+  --rc-warn: #8A4B00;
+  --rc-warn-bg: #FFF0D6;
+  --rc-danger: #B42318;
+  --rc-danger-bg: #FEE4E2;
+
   /* Legacy freshness aliases — the v5 status system replaces the ad-hoc
      dashed freshness pill, but the coupon/age surfaces still consume these
      names. Mapped onto the status system, never a forked colour. */
@@ -163,6 +179,7 @@
   --rc-dark-savings: #6EE7A8;
   --rc-dark-savings-bg: #12281D;
   --rc-dark-fresh: #F5C56B;
+  --rc-dark-warn-bg: #2E2410;
   --rc-dark-error: #FF8A80;
   --rc-dark-error-bg: #35191A;
   --rc-dark-status-bg: #1E252D;
@@ -211,6 +228,15 @@
     --rc-fresh: var(--rc-dark-fresh);
     --rc-error: var(--rc-dark-error);
     --rc-error-bg: var(--rc-dark-error-bg);
+    /* REEA-1362 — state-library aliases, dark parity (same names as the
+       light block so the state surfaces paint in both themes). */
+    --rc-paper: var(--rc-dark-canvas);
+    --rc-brand: var(--rc-dark-primary);
+    --rc-sunken: var(--rc-dark-surface-sunken);
+    --rc-warn: var(--rc-dark-fresh);
+    --rc-warn-bg: var(--rc-dark-warn-bg);
+    --rc-danger: var(--rc-dark-error);
+    --rc-danger-bg: var(--rc-dark-error-bg);
     --rc-status-bg: var(--rc-dark-status-bg);
     --rc-status-border: var(--rc-dark-status-border);
     --rc-status-ink: var(--rc-dark-status-ink);
@@ -250,6 +276,15 @@
   --rc-fresh: var(--rc-dark-fresh);
   --rc-error: var(--rc-dark-error);
   --rc-error-bg: var(--rc-dark-error-bg);
+  /* REEA-1362 — state-library aliases, dark parity (same names as the
+     light block so the state surfaces paint in both themes). */
+  --rc-paper: var(--rc-dark-canvas);
+  --rc-brand: var(--rc-dark-primary);
+  --rc-sunken: var(--rc-dark-surface-sunken);
+  --rc-warn: var(--rc-dark-fresh);
+  --rc-warn-bg: var(--rc-dark-warn-bg);
+  --rc-danger: var(--rc-dark-error);
+  --rc-danger-bg: var(--rc-dark-error-bg);
   --rc-status-bg: var(--rc-dark-status-bg);
   --rc-status-border: var(--rc-dark-status-border);
   --rc-status-ink: var(--rc-dark-status-ink);
@@ -5040,4 +5075,388 @@ input[type="search"] {
 [dir="rtl"] .rc-rail-disclosure summary {
   letter-spacing: 0;
   text-transform: none;
+}
+
+/* ==========================================================================
+   REEA-1362 — state library (loading / partial / degraded / empty / stale).
+   Mizan spec §3.13 + §4.2 streaming geometry. Every row reserves 64px so an
+   arrived retailer row swaps into the same box the skeleton held (no CLS),
+   the collection strip is one fixed 64px panel in every phase, and motion is
+   disabled under prefers-reduced-motion.
+   ========================================================================== */
+
+.rc-collection-strip {
+  box-sizing: border-box;
+  display: grid;
+  gap: 8px;
+  min-block-size: 64px;
+  margin-block: 0 16px;
+  padding: 12px;
+  border: 1px dashed var(--rc-line-strong);
+  background: var(--rc-surface);
+  color: var(--rc-ink);
+}
+.rc-collection-strip[data-phase="partial"],
+.rc-collection-strip[data-phase="stopped"] {
+  border: 1px solid var(--rc-warn);
+  background: var(--rc-warn-bg);
+  padding: 8px;
+}
+.rc-collection-strip[data-phase="complete"] {
+  border: 1px solid var(--rc-line-strong);
+  background: var(--rc-surface);
+}
+.rc-collection-strip-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.rc-collection-heading {
+  font: 600 14px/20px var(--rc-font-body);
+  color: var(--rc-ink);
+  min-inline-size: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.rc-collection-strip[data-phase="partial"] .rc-collection-heading,
+.rc-collection-strip[data-phase="stopped"] .rc-collection-heading {
+  color: var(--rc-warn);
+}
+.rc-collection-bar {
+  display: flex;
+  block-size: 6px;
+  inline-size: 100%;
+  overflow: hidden;
+  background: var(--rc-line);
+  border-radius: 0;
+}
+.rc-collection-bar > i {
+  display: block;
+  block-size: 6px;
+}
+.rc-collection-bar > .is-answered {
+  background: var(--rc-live);
+  border-inline-end: 1px solid var(--rc-ink);
+}
+.rc-collection-bar > .is-collecting {
+  background: var(--rc-warn);
+  opacity: 0.55;
+}
+.rc-collection-bar > .is-noresponse {
+  background: var(--rc-line-strong);
+}
+.rc-collection-count {
+  font: 600 8px/12px var(--rc-font-mono);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--rc-ink-2, var(--rc-body-text));
+  font-variant-numeric: tabular-nums;
+}
+.rc-collection-strip[data-phase="partial"] .rc-collection-count,
+.rc-collection-strip[data-phase="stopped"] .rc-collection-count {
+  color: var(--rc-warn);
+}
+.rc-collection-note {
+  font: 400 8px/12px var(--rc-font-mono);
+  letter-spacing: 0.04em;
+  color: var(--rc-muted);
+}
+.rc-collection-label {
+  font: 600 8px/12px var(--rc-font-mono);
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--rc-muted);
+}
+
+/* State stamps: 20px high, square icon slot, 9px mono 600 uppercase. */
+.rc-state-stamp {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-block-size: 20px;
+  padding-inline: 5px;
+  border: 1px solid currentColor;
+  font: 600 9px/1 var(--rc-font-mono);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+.rc-state-stamp .sq {
+  inline-size: 4px;
+  block-size: 4px;
+  background: currentColor;
+  flex: none;
+}
+.rc-state-stamp.is-live {
+  background: var(--rc-live);
+  border-color: var(--rc-ink);
+  color: var(--rc-live-ink);
+}
+.rc-state-stamp.is-partial,
+.rc-state-stamp.is-warn {
+  background: var(--rc-warn-bg);
+  border-color: var(--rc-warn);
+  color: var(--rc-warn);
+}
+.rc-state-stamp.is-verified {
+  background: var(--rc-savings-bg);
+  border-color: var(--rc-savings);
+  color: var(--rc-savings);
+}
+.rc-state-stamp.is-stale {
+  background: var(--rc-status-bg);
+  border-color: var(--rc-line-strong);
+  color: var(--rc-status-stale);
+}
+
+/* Reserved 64px skeleton / waiting rows. */
+.rc-state-rows {
+  display: grid;
+  gap: 0;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.rc-state-row,
+.rc-waiting-row {
+  box-sizing: border-box;
+  display: grid;
+  grid-template-columns: 24px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px;
+  min-block-size: 64px;
+  block-size: 64px;
+  padding-block: 12px;
+  border-block-end: 1px solid var(--rc-line);
+}
+.rc-state-row .rank {
+  font: 600 10px/14px var(--rc-font-mono);
+  letter-spacing: 0.06em;
+  color: var(--rc-muted);
+  font-variant-numeric: tabular-nums;
+}
+.rc-state-row .bar {
+  position: relative;
+  display: block;
+  block-size: 8px;
+  inline-size: 100%;
+  max-inline-size: 220px;
+  background: var(--rc-sunken);
+  overflow: hidden;
+}
+.rc-state-row .bar > i {
+  display: block;
+  block-size: 8px;
+  inline-size: 38%;
+  background: var(--rc-brand);
+  opacity: 0.38;
+}
+.rc-state-row .waiting,
+.rc-waiting-status {
+  font: 600 8px/12px var(--rc-font-mono);
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--rc-warn);
+  white-space: nowrap;
+}
+
+/* Partial-response waiting rows: dashed + hatch, retailer + COLLECTING + —. */
+.rc-waiting-list {
+  margin: 0 0 16px;
+  padding: 0;
+  list-style: none;
+}
+.rc-waiting-row {
+  grid-template-columns: minmax(0, 1fr) auto auto auto;
+  gap: 12px;
+  min-block-size: 64px;
+  border: 1px dashed var(--rc-line-strong);
+  border-block-end: 1px dashed var(--rc-line-strong);
+  padding: 12px;
+  background-color: var(--rc-surface);
+  background-image: repeating-linear-gradient(
+    135deg,
+    var(--rc-sunken) 0,
+    var(--rc-sunken) 1px,
+    transparent 1px,
+    transparent 7px
+  );
+}
+.rc-waiting-name {
+  font: 600 13px/1.3 var(--rc-font-body);
+  color: var(--rc-ink);
+}
+.rc-waiting-price {
+  font: 700 20px/20px var(--rc-font-display);
+  color: var(--rc-muted);
+  font-variant-numeric: tabular-nums;
+}
+.rc-waiting-stop {
+  min-block-size: 40px;
+  padding-inline: 12px;
+  border: 1px solid var(--rc-line-strong);
+  background: transparent;
+  color: var(--rc-ink);
+  font: 600 11px/1 var(--rc-font-body);
+  cursor: pointer;
+}
+.rc-waiting-stop:hover {
+  border-color: var(--rc-primary);
+  color: var(--rc-primary);
+}
+
+/* Degraded / no-answer panel (2px warn border, per-retailer reasons). */
+.rc-degraded-panel {
+  box-sizing: border-box;
+  border: 2px solid var(--rc-warn);
+  background: var(--rc-warn-bg);
+  padding: 16px;
+  margin-block: 0 16px;
+  display: grid;
+  gap: 10px;
+}
+.rc-degraded-title {
+  margin: 0;
+  font: 700 15px/20px var(--rc-font-body);
+  color: var(--rc-warn);
+}
+.rc-degraded-copy {
+  margin: 0;
+  font: var(--rc-text-body);
+  color: var(--rc-ink);
+}
+.rc-degraded-reasons {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  font: 600 8px/12px var(--rc-font-mono);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--rc-warn);
+}
+.rc-degraded-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.rc-degraded-actions .btn-primary,
+.rc-degraded-actions .btn-secondary {
+  min-block-size: 48px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  text-decoration: none;
+}
+.rc-degraded-actions .btn-primary[aria-disabled="true"] {
+  cursor: progress;
+}
+
+/* Empty search: exact spec strings, left-aligned to the ledger grid. */
+.rc-empty-search {
+  box-sizing: border-box;
+  inline-size: 100%;
+  max-inline-size: none;
+  margin: 0;
+  padding: 20px 16px;
+  border: 2px solid var(--rc-ink);
+  background: var(--rc-surface);
+  text-align: start;
+  display: grid;
+  gap: 10px;
+  justify-items: start;
+}
+.rc-empty-kicker {
+  font: 600 8px/12px var(--rc-font-mono);
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--rc-muted);
+}
+.rc-empty-title {
+  margin: 0;
+  font: 700 20px/26px var(--rc-font-display);
+  color: var(--rc-ink);
+  text-align: start;
+}
+.rc-empty-copy {
+  margin: 0;
+  font: var(--rc-text-small);
+  color: var(--rc-body-text);
+  max-inline-size: 56ch;
+}
+.rc-empty-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-block-start: 4px;
+}
+
+/* Row arrival: 400ms fade + 4px translate, 40ms stagger, reduced-motion off. */
+@keyframes rc-state-arrive {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+.rc-state-row,
+.rc-waiting-row {
+  animation: rc-state-arrive var(--rc-motion-arrival, 400ms) var(--rc-ease-out) both;
+  animation-delay: calc(var(--rc-stagger, 40ms) * var(--rc-i, 0));
+}
+@media (prefers-reduced-motion: reduce) {
+  .rc-state-row,
+  .rc-waiting-row {
+    animation: none;
+    transform: none;
+  }
+}
+.rc-sr-only {
+  position: absolute;
+  inline-size: 1px;
+  block-size: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+/* REEA-1362 — the stale-best label reuses the shipped .best-flag geometry with
+   the neutral stale fill, so a >24h figure reads as "available, not live". */
+.best-flag.is-stale {
+  background: var(--rc-status-bg);
+  border-color: var(--rc-line-strong);
+  color: var(--rc-status-stale);
+}
+
+/* REEA-1362 — the shared 64px strip's state skins. The geometry stays
+   REEA-1359's; the partial state carries the spec's 1px warn border on
+   #FFF0D6, the loading first paint is the dashed collecting box, and the
+   LIVE / verified stamps keep their colour + text label. */
+.collection-strip[data-collection-partial="true"] {
+  border-color: var(--rc-warn);
+  background: var(--rc-warn-bg);
+}
+.collection-strip[data-collection-phase="loading"] {
+  border-style: dashed;
+}
+.collection-strip-stamp.is-live {
+  border-color: var(--rc-ink);
+  background: var(--rc-live);
+  color: var(--rc-live-ink);
+}
+.collection-strip-stamp.is-verified {
+  border-color: var(--rc-savings);
+  background: var(--rc-savings-bg);
+  color: var(--rc-savings);
 }

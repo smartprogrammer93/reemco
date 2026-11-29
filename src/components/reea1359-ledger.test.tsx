@@ -177,8 +177,10 @@ describe("REEA-1359 — 64px collection strip", () => {
     expect(strip?.getAttribute("data-collection-partial")).toBe("true");
     expect(container.querySelector("[data-collection-segmented]")).toBeTruthy();
     expect(container.querySelector("[data-collection-partial-stamp]")?.textContent).toBe("PARTIAL");
-    expect(strip?.textContent).toContain("0/21 ANSWERED");
-    expect(strip?.textContent).toContain("21 COLLECTING");
+    // REEA-1362 — the first paint now states the spec §4.2 compact line
+    // ("0 / 21 ANSWERED · COLLECTING") instead of the three-part partial
+    // line; the segmented bar still encodes the 21 collecting lanes.
+    expect(strip?.textContent).toMatch(/0 ?\/ ?21 ANSWERED · COLLECTING/);
   });
 
   it("derives a deterministic Kuwait clock from the ISO stamp", () => {

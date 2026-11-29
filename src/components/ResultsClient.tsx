@@ -30,7 +30,21 @@ import {
   priceSanityStatusOf,
   type RenderedOffer,
 } from "@/lib/metrics-events";
-import { HeadingGhost, SkeletonCard, StampGhost, coverageLhTier } from "@/components/SkeletonSlots";
+import { HeadingGhost, StampGhost, coverageLhTier } from "@/components/SkeletonSlots";
+// REEA-1362 — the state library (loading / partial / degraded / empty / stale)
+// lives in ONE module so the route flash and the streamed shell share the same
+// reserved geometry and the same honesty copy.
+import {
+  CollectionLoadingPanel,
+  CollectionSkeletonRows,
+  WaitingRows,
+  DegradedPanel,
+  EmptySearchPanel,
+  collectionProgressFrom,
+  degradedReasons,
+  DEFAULT_LANE_TOTAL,
+  type CollectionPhase,
+} from "@/components/ResultsStateLibrary";
 import { PRODUCTS } from "@/lib/feed";
 import { realCouponsFor } from "@/lib/price-composition";
 import { resultsShelfCards, resultsShelfSections, shelfSectionsFromProducts, RESULTS_PAGE_SIZE, CATEGORY_SHELF_CARDS, freshCardsForFlush, paintedIdsAfter, preferRicherSnapshot, shelfCardBudget } from "@/lib/results-shelf";
@@ -66,7 +80,7 @@ import { collectedAgeLabel, clientLocale, fill, getStrings, type Locale } from "
 // REEA-1218 (Bet 8) — the static AR↔EN lexicon is browser-safe (no I/O); the
 // results surface reads it only for the substitution line and the Arabic
 // empty-state suggestions, so the lexicon ships as one static asset (AC-7).
-import { ARABIC_EMPTY_SUGGESTIONS, arabicQueryAlias } from "@/lib/arabic-lexicon";
+import { arabicQueryAlias } from "@/lib/arabic-lexicon";
 // REEA-1247 — nearest in-market recovery for the zero-offer page: pure, live
 // from the run's own snapshot products, and never a fabricated offer.
 import { nearestMatches } from "@/lib/zero-recovery";
@@ -147,35 +161,17 @@ class ResultsErrorBoundary extends Component<
    across all three sites. */
 
 export function LoadingFallback({ locale }: { locale?: Locale }) {
-  const t = getStrings(locale ?? clientLocale());
-  // REEA-447 R1 — busy state on the collecting rail: aria-busy rides while
-  // the partial is still collecting and comes off once the shell has settled
-  // (same grammar as CollectionPulse's aria-busy={!settled} on the product
-  // panel). When the staged content lands, the boundary swap removes the
-  // container — and with it the attribute — so the busy signal never outlives
-  // the collection it describes.
-  const [isDone, setIsDone] = useState(false);
-  useEffect(() => {
-    // Deferred one tick so the settling flip never re-renders synchronously
-    // inside the mount commit (cascading-render guard).
-    queueMicrotask(() => setIsDone(true));
-  }, []);
+  // REEA-1362 — the collecting flash is the state library's loading panel: a
+  // 64px collection strip from the first paint (0 / 21 ANSWERED · COLLECTING,
+  // CHECKING LIVE STORES…, aria-busy="true") plus three reserved 64px rows
+  // (rank, 8px sunken bar + 38% brand overlay, WAITING… 8px amber). The
+  // heading and coverage-line reserves stay so the settled h1 and meta land in
+  // their own boxes (REEA-224 identical-markup rule with results/loading.tsx).
   return (
     <div className="space-y-4">
-      <div className="pulse-bar" aria-hidden aria-busy={isDone ? undefined : true}>
-        <div className="pulse-bar-fill" style={{ width: "100%" }} />
-      </div>
-      <p className="meta-stamp" style={{ color: "var(--rc-muted)" }}>
-        {t.checkingStores}
-      </p>
-      {/* REEA-224 identical-markup rule: heading/stamp reserves + named-slot
-          card ghosts come from the shared SkeletonSlots geometry; REEA-778
-          passes the locale so the coverage-line reserve rides its lh tier. */}
+      <CollectionLoadingPanel locale={locale} />
       <HeadingGhost />
       <StampGhost locale={locale} />
-      <SkeletonCard />
-      <SkeletonCard />
-      <SkeletonCard />
     </div>
   );
 }
@@ -261,7 +257,7 @@ function HiddenMatchesLine({
    we hold the rows. */
 function EmptyState({
   query,
-  unavailable,
+  checked,
   country,
   locale,
   tries,
@@ -269,8 +265,8 @@ function EmptyState({
   onReveal,
 }: {
   query: string;
-  /** E6 — zero offers because the adapters failed, not an empty shelf. */
-  unavailable?: boolean;
+  /** REEA-1362 — the live-checked retailer count for the empty kicker. */
+  checked: number;
   country: CountryCode | null;
   locale?: Locale;
   /** REEA-437 AC-2 — the query forms the live run issued before declaring
@@ -284,76 +280,37 @@ function EmptyState({
 }) {
   const resolvedLocale = locale ?? clientLocale();
   const t = getStrings(resolvedLocale);
-  // REEA-1218 AC-4 — the Arabic empty state's three suggestions come from the
-  // same curated lexicon the matcher uses (غسالة / لابتوب / بانادول), not from
-  // generic English examples. EN keeps its shipped FR-1.1 pills.
-  const suggestions =
-    resolvedLocale === "ar"
-      ? ARABIC_EMPTY_SUGGESTIONS
-      : [t.emptyExample1, t.emptyExample2, t.emptyExample3];
+  // REEA-1267 F-1 — a filter-hidden zero is not a no-match: one line names the
+  // filter, the true count and the one-tap reveal. No spelling copy, no
+  // suggestion chips (the query was fine, the filter was the problem).
+  if (hidden) {
+    return (
+      <div className="rc-empty rc-empty-hidden" data-empty-state="true" data-empty-case="b">
+        <HiddenMatchesLine
+          count={hidden.count}
+          filter={hidden.filter}
+          country={country}
+          locale={resolvedLocale}
+          onReveal={onReveal}
+        />
+      </div>
+    );
+  }
+  // REEA-1362 — the genuine no-match is the spec §3.13 empty search: exact
+  // kicker/heading/copy strings, the three suggestion chips and a ledger-left
+  // alignment (no centred card, no icon block). The pre-filled retry field
+  // stays directly under the chips (REEA-964 FR-1.2).
   return (
-    <div
-      className="result-card empty-state rc-empty mx-auto w-full max-w-xl"
-      data-empty-state="true"
-      data-empty-case={hidden ? "b" : unavailable ? "c" : "a"}
-    >
-      {hidden ? null : (
-        <svg className="icon" width={34} height={34} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.5} aria-hidden>
-          <path d="M3 9.5 5.5 4h13L21 9.5V20H3V9.5Z" />
-          <path d="M3 9.5h18M8.5 13.5h7" />
-        </svg>
-      )}
-      {hidden ? (
-        <>
-          {/* REEA-1267 F-1 — one line: the count, the filter that hid the
-              matches and the one-tap reveal. No spelling copy, no suggestions:
-              the query was fine, the filter was the problem. */}
-          <HiddenMatchesLine
-            count={hidden.count}
-            filter={hidden.filter}
-            country={country}
-            locale={resolvedLocale}
-            onReveal={onReveal}
-          />
-        </>
-      ) : unavailable ? (
-        <>
-          {/* REEA-1096 D11 — one story per state. A collection failure says
-              "The stores didn't answer" and never claims a no-match. */}
-          <h2>{t.emptyUnavailableTitle}</h2>
-          <p style={{ font: "var(--rc-text-body)", color: "var(--rc-body-text)" }}>{t.emptyUnavailable}</p>
-        </>
-      ) : (
-        <>
-          <h2>{t.emptyTitle}</h2>
-          <p>{t.emptyBody}</p>
-          <p style={{ font: "var(--rc-text-small)", color: "var(--rc-muted)" }}>{t.emptyRetailersAsked}</p>
-        </>
-      )}
+    <EmptySearchPanel query={query} checked={checked} country={country} locale={resolvedLocale}>
       {tries && tries.length > 0 ? (
-        <p className="mt-2" style={{ font: "var(--rc-text-small)", color: "var(--rc-muted)" }}>
-          {fill(t.triedForms, { tries: tries.join('”, “') })}
+        <p style={{ font: "var(--rc-text-small)", color: "var(--rc-muted)" }}>
+          {fill(t.triedForms, { tries: tries.join("”, “") })}
         </p>
       ) : null}
-      {/* REEA-1114 — the example pills answer "what should I type instead?".
-          A filter-hidden zero does not ask that question, so case (b) drops
-          them; the reveal action is the onward path. */}
-      {hidden ? null : (
-        <div className="mt-4 flex flex-wrap gap-2" data-empty-suggestions="true">
-          {suggestions.map((q) => (
-            <LocaleLink key={q} href={buildResultsHref(q, 1, country)} className="query-pill query-pill-on-light">
-              {q}
-            </LocaleLink>
-          ))}
-        </div>
-      )}
-      {/* FR-1.2 — the failed query pre-filled; retry is one keystroke away.
-          mt-6 (REEA-983): 24px puts the retry form on the space scale as the
-          terminal block of the card, one step past the pills. */}
-      <div className="mt-6">
+      <div className="mt-2">
         <SearchForm defaultValue={query} country={country} locale={locale} />
       </div>
-    </div>
+    </EmptySearchPanel>
   );
 }
 
@@ -1006,10 +963,16 @@ export default function ResultsClient(props: {
    *  (staged snapshots carry it on the final flush; the blocking/static
    *  fallback reads it here). Absent = the query was dispatched as typed. */
   correction?: LiveSearchResult["correction"];
+
   /** REEA-1359 / Mizan §4.2 — the number of lanes this serve dispatched, from
    *  the server render's own collector set (never a bundled lane list). The
    *  64px collection strip counts the lanes still collecting against it. */
   laneTotal?: number;
+  /** REEA-1362 — the lanes this serve dispatched (COVERAGE_ORDER minus the
+   *  retired set), so the state library's strip names the retailer it is still
+   *  waiting on instead of only counting it. */
+  queriedLanes?: readonly string[];
+  queriedTotal?: number;
 }) {
   return (
     <Suspense fallback={<LoadingFallback locale={props.locale} />}>
@@ -1162,13 +1125,12 @@ const GRID_CLASS = "rc-shelf";
    Two ghosts mirror the xl two-column settled grid; below xl they stack
    one-per-row exactly like real cards. aria-hidden: presentation chrome,
    never announced content. */
-function StagedGridGhost() {
-  return (
-    <div className={GRID_CLASS} aria-hidden>
-      <SkeletonCard />
-      <SkeletonCard />
-    </div>
-  );
+function StagedGridGhost({ locale }: { locale?: Locale }) {
+  // REEA-1362 — the first-flush reserve is the state library's loading rows,
+  // not the old 560px skeleton cards: rank rail, 8px sunken bar + 38% brand
+  // overlay, WAITING… 8px amber, 64px each (spec §3.13). The collecting strip
+  // above is already on screen from the first paint.
+  return <CollectionSkeletonRows count={3} locale={locale} />;
 }
 
 
@@ -1679,8 +1641,30 @@ function StageEmptyState(props: {
   /** REEA-1114 AC4 — in-place reveal handlers from the results shell. */
   onRevealOutOfStock?: () => void;
   onRevealAllCountries?: () => void;
+  /** REEA-1362 — the dispatched lane list / count the strip reserves. */
+  queriedLanes?: readonly string[];
+  queriedTotal?: number;
+  /** REEA-1362 — degraded-panel retry (throttled 30s). */
+  onRefresh?: () => void;
 }) {
   const snap = use(props.stages[props.stages.length - 1]);
+  // REEA-1362 — the degraded panel's retry is throttled 30s and announces
+  // "Retrying…" while the live run is re-issued. The timer is client-only, so
+  // SSR and hydration both start from the enabled button.
+  const [retryPending, setRetryPending] = useState(false);
+  const retryTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(
+    () => () => {
+      if (retryTimer.current) clearTimeout(retryTimer.current);
+    },
+    [],
+  );
+  const onRetry = () => {
+    if (retryPending) return;
+    setRetryPending(true);
+    props.onRefresh?.();
+    retryTimer.current = setTimeout(() => setRetryPending(false), 30_000);
+  };
   if (props.query.length === 0) return null;
   const sections = stagedSections(snap, props.query, props.country, props.showOutOfStock);
   if (sections.primary.length > 0) return null;
@@ -1709,37 +1693,58 @@ function StageEmptyState(props: {
     hidden,
     sections.related.length === 0 && collectionFailed(snap.notes),
   );
-  // E6 — zero offers because the collection FAILED (not a real empty shelf)
-  // says so, instead of implying a no-match. Requires zero related rows too:
-  // with related items the page is "near match", not an outage story.
+  const progress = collectionProgressFrom(
+    snap,
+    props.queriedTotal ?? DEFAULT_LANE_TOTAL,
+    props.queriedLanes ?? [],
+  );
+  const checked = snap.responders?.queried.length ?? progress.counts.total;
+  // REEA-1362 — degraded only when every settled lane failed and the run is
+  // not still waiting on others: a partial failure with an empty-but-successful
+  // answer is the empty state, and a finalized-at-budget snapshot keeps the
+  // empty panel until the follow-up feed answers.
+  const degraded = emptyCase.kind === "c" && snap.settled !== false;
   return (
     <>
-      <EmptyState
-        query={props.query}
-        unavailable={emptyCase.kind === "c"}
-        country={props.country}
-        locale={props.locale}
-        tries={snap.attemptedQueries}
-        hidden={
-          emptyCase.kind === "b"
-            ? { filter: emptyCase.filter, count: emptyCase.count }
-            : null
-        }
-        onReveal={
-          emptyCase.kind === "b"
-            ? emptyCase.filter === "stock"
-              ? props.onRevealOutOfStock
-              : props.onRevealAllCountries
-            : undefined
-        }
-      />
+      {degraded ? (
+        <DegradedPanel
+          total={checked}
+          at={snap.collectedAt}
+          reasons={degradedReasons(snap)}
+          locale={props.locale}
+          onRetry={onRetry}
+          retryPending={retryPending}
+        />
+      ) : (
+        <EmptyState
+          query={props.query}
+          checked={checked}
+          country={props.country}
+          locale={props.locale}
+          tries={snap.attemptedQueries}
+          hidden={
+            emptyCase.kind === "b"
+              ? { filter: emptyCase.filter, count: emptyCase.count }
+              : null
+          }
+          onReveal={
+            emptyCase.kind === "b"
+              ? emptyCase.filter === "stock"
+                ? props.onRevealOutOfStock
+                : props.onRevealAllCountries
+              : undefined
+          }
+        />
+      )}
       {/* REEA-1247 AC3/AC4 — a zero-primary page has no product, so it cannot
           own "Accessories for this product": the band is replaced by nearest
           in-market matches ("You might also like") from this run's live rows,
           with foreign-only answers kept in their own separated band.
           REEA-1334 — when eligible closest matches exist they render as a
-          card shelf instead, so the page is not a dead end. */}
-      {recoveryCards.length > 0 ? (
+          card shelf instead, so the page is not a dead end.
+          REEA-1362 — the degraded state replaces the ledger entirely: no
+          prices, no skeletons, no empty card frames. */}
+      {degraded ? null : recoveryCards.length > 0 ? (
         <RecoveryShelf
           cards={recoveryCards}
           query={props.query}
@@ -2015,12 +2020,98 @@ function StagedResults(props: {
   /** REEA-1114 AC4 — in-place reveal handlers from the results shell. */
   onRevealOutOfStock?: () => void;
   onRevealAllCountries?: () => void;
+
   /** REEA-1359 — lanes this serve dispatched, for the collection strip. */
   laneTotal?: number;
+  /** REEA-1362 — the dispatched lane list (COVERAGE_ORDER minus retirements),
+   *  so the strip can name the retailer it is still waiting on. */
+  queriedLanes?: readonly string[];
+  queriedTotal?: number;
 }) {
   const { stages, query, page, country, showOutOfStock, onSelectCountry, onToggleStock, onRefresh, locale } = props;
   const finalPromise = stages[stages.length - 1];
   const [finalSnap, setFinalSnap] = useState<LiveSearchResult | null>(null);
+  // REEA-1362 — collection strip state. SSR starts at 0 / N ANSWERED ·
+  // COLLECTING; every resolved stage deepens the counts until the run settles.
+  // No clock is read here: the completion line derives from the snapshot's own
+  // collectedAt stamp, so SSR and hydration agree.
+  const queriedTotal = props.queriedTotal ?? DEFAULT_LANE_TOTAL;
+  // REEA-1362 — the shared strip takes the dispatched denominator under its
+  // REEA-1359 name; accept the state library's queriedTotal/queriedLanes too
+  // so the same population is used by every render path.
+  const laneTotal = props.laneTotal ?? props.queriedTotal ?? props.queriedLanes?.length ?? 0;
+  const queriedLanes = props.queriedLanes ?? [];
+  const laneKey = queriedLanes.join("|");
+  const [collection, setCollection] = useState(() => ({
+    phase: "collecting" as CollectionPhase,
+    counts: { total: queriedTotal, answered: 0, collecting: queriedTotal, noResponse: 0, settled: false },
+    at: undefined as string | undefined,
+    pendingLanes: [...queriedLanes],
+  }));
+  const [stopped, setStopped] = useState(false);
+  const stoppedRef = useRef(false);
+  const stopWaiting = () => {
+    if (stoppedRef.current) return;
+    stoppedRef.current = true;
+    setStopped(true);
+    setCollection((current) => ({
+      ...current,
+      phase: "stopped",
+      pendingLanes: [],
+      at: current.at ?? (props.renderStartMs ? new Date(props.renderStartMs).toISOString() : undefined),
+    }));
+  };
+  useEffect(() => {
+    let alive = true;
+    (async () => {
+      for (const stage of stages) {
+        let snap: LiveSearchResult;
+        try {
+          snap = await stage;
+        } catch {
+          continue;
+        }
+        if (!alive) return;
+        const progress = collectionProgressFrom(snap, queriedTotal, queriedLanes);
+        if (!stoppedRef.current) {
+          setCollection({
+            phase: progress.phase,
+            counts: progress.counts,
+            at: progress.at,
+            pendingLanes: progress.pendingLanes,
+          });
+        }
+        if (progress.phase === "complete" || progress.phase === "degraded") return;
+        // Yield one task so the partial paint (banner + dashed rows) reaches
+        // the screen before the next flush lands; on the live box the stages
+        // arrive seconds apart, so this only affects already-resolved batches.
+        await new Promise((resolve) => setTimeout(resolve, 0));
+      }
+    })();
+    return () => {
+      alive = false;
+    };
+    // The stage promises are baked server props; query identity is the reset
+    // key for a new search, laneKey the dispatched-population identity.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [query, stages.length, queriedTotal, laneKey]);
+  const degradedNow = collection.phase === "degraded";
+  // REEA-1362 — the degraded panel's retry is throttled 30s (spec §3.13) and
+  // announces Retrying… while the live check is re-issued.
+  const [retryPending, setRetryPending] = useState(false);
+  const retryTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(
+    () => () => {
+      if (retryTimer.current) clearTimeout(retryTimer.current);
+    },
+    [],
+  );
+  const retryLiveCheck = () => {
+    if (retryPending) return;
+    setRetryPending(true);
+    onRefresh();
+    retryTimer.current = setTimeout(() => setRetryPending(false), 30_000);
+  };
   // REEA-437 AC-3 — one-shot flag: the follow-up feed has answered (richer
   // snapshot or "nothing pending"), so a zero at that point is the honest
   // settled answer and the heading may show its real count.
@@ -2165,6 +2256,11 @@ function StagedResults(props: {
   }, [eventsKey, query, page, products, props.queryId]);
 
   if (finalSnap && finalSections && products) {
+    // REEA-1362 — the converged snapshot's own collection truth: the strip's
+    // final phase and the degraded decision both derive from the run's notes.
+    const finalProgress = collectionProgressFrom(finalSnap, queriedTotal, queriedLanes);
+    const finalChecked = finalSnap.responders?.queried.length ?? finalProgress.counts.total;
+    const finalDegraded = emptyCase?.kind === "c" && finalSnap.settled !== false;
     // Converged view: full count + empty state, identical to the blocking path.
     // REEA-332 item 2: the count heading rides BOTH branches, so the zero case
     // keeps its heading + hint line exactly where the streamed shell put them —
@@ -2209,18 +2305,30 @@ function StagedResults(props: {
           <CollectionPendingFlag pending />
           <ResultsStickySearch query={query} locale={locale} country={country} showOutOfStock={showOutOfStock} onSelectCountry={onSelectCountry} onToggleStock={onToggleStock} onRefresh={onRefresh} />
           <SelectionRow country={country} showOutOfStock={showOutOfStock} locale={locale} onSelectCountry={onSelectCountry} onToggleStock={onToggleStock} onRefresh={onRefresh} hiddenByStock={hiddenByStock} hiddenByCountry={hiddenByCountry} counts={filterCountsOf(finalSnap.products)} />
-          {/* REEA-1359 / Mizan §4.2 — the 64px collection strip above the
-              headline: the provenance block the old coverage sentence put
-              below the shelf at 375 (R-03). */}
-          <CollectionStrip snapshot={finalSnap} laneTotal={props.laneTotal ?? 0} locale={locale} />
+          {finalDegraded ? null : (
+            <>
+              {/* REEA-1359 / Mizan §4.2 — the 64px collection strip above the
+                  headline: the provenance block the old coverage sentence put
+                  below the shelf at 375 (R-03). REEA-1362 adds the Stop waiting
+                  freeze and the dashed collecting rows beneath it. */}
+              <CollectionStrip snapshot={finalSnap} laneTotal={laneTotal} locale={locale} stopped={stopped} frozenCounts={stopped ? collection.counts : undefined} frozenAt={stopped ? collection.at : undefined} />
+              {collection.phase === "partial" && !stopped ? (
+                <WaitingRows lanes={collection.pendingLanes} locale={locale} onStopWaiting={stopWaiting} />
+              ) : null}
+            </>
+          )}
           <ResultsHead query={query} country={country} locale={locale}>
             <Suspense fallback={null}>
             </Suspense>
           </ResultsHead>
-          <StatusLegend locale={locale} />
-          <Suspense fallback={<StampGhost locale={locale} />}>
-            <ResultsSubline stage={finalPromise} query={query} page={page} country={country} showOutOfStock={showOutOfStock} renderStartMs={props.renderStartMs} locale={locale} />
-          </Suspense>
+          {finalDegraded ? null : (
+            <>
+              <StatusLegend locale={locale} />
+              <Suspense fallback={<StampGhost locale={locale} />}>
+                <ResultsSubline stage={finalPromise} query={query} page={page} country={country} showOutOfStock={showOutOfStock} renderStartMs={props.renderStartMs} locale={locale} />
+              </Suspense>
+            </>
+          )}
           {/* REEA-1218 AC-3 — the alias disclosure survives the provisional
               zero view too, so a still-converging Arabic query never looks
               like it silently swapped the shopper's language. */}
@@ -2230,16 +2338,28 @@ function StagedResults(props: {
               well, never silently substituted. */}
           <NearMissCorrectionLine correction={finalSnap.correction} locale={locale} />
           {/* REEA-793 — pending row ahead of the stamp boundary in this view too. */}
-          <Suspense fallback={null}>
-            <StagePendingRow stages={stages} locale={locale} />
-          </Suspense>
+          {finalDegraded ? null : (
+            <Suspense fallback={null}>
+              <StagePendingRow stages={stages} locale={locale} />
+            </Suspense>
+          )}
           {query.length > 0 ? (
+            finalDegraded ? (
+              <DegradedPanel
+                total={finalChecked}
+                at={finalSnap.collectedAt}
+                reasons={degradedReasons(finalSnap)}
+                locale={locale}
+                onRetry={retryLiveCheck}
+                retryPending={retryPending}
+              />
+            ) : (
             <>
               {/* Partial-response banner above the designed panel. */}
               <CoverageLine notes={finalSnap.notes} products={products} query={query} locale={locale} unreachableLanes={props.unreachableLanes} exactModelCards={exactModelCardCount(products, query)} quarantine={props.quarantine} market={country ?? undefined} />
               <EmptyState
                 query={query}
-                unavailable={emptyCase?.kind === "c"}
+                checked={finalChecked}
                 country={country}
                 locale={locale}
                 tries={finalSnap.attemptedQueries}
@@ -2277,6 +2397,7 @@ function StagedResults(props: {
                 />
               )}
             </>
+            )
           ) : null}
       </ResultsLayout>
         </ResultsErrorBoundary>
@@ -2308,11 +2429,22 @@ function StagedResults(props: {
         <CollectionPendingFlag pending={finalSnap.settled === false} />
         <ResultsStickySearch query={query} locale={locale} country={country} showOutOfStock={showOutOfStock} onSelectCountry={onSelectCountry} onToggleStock={onToggleStock} onRefresh={onRefresh} />
         <SelectionRow country={country} showOutOfStock={showOutOfStock} locale={locale} onSelectCountry={onSelectCountry} onToggleStock={onToggleStock} onRefresh={onRefresh} hiddenByStock={hiddenByStock} hiddenByCountry={hiddenByCountry} counts={filterCountsOf(finalSnap.products)} />
-        <CollectionStrip snapshot={finalSnap} laneTotal={props.laneTotal ?? 0} locale={locale} />
+        {finalDegraded ? null : (
+          <>
+            <CollectionStrip snapshot={finalSnap} laneTotal={laneTotal} locale={locale} stopped={stopped} frozenCounts={stopped ? collection.counts : undefined} frozenAt={stopped ? collection.at : undefined} />
+            {collection.phase === "partial" && !stopped ? (
+              <WaitingRows lanes={collection.pendingLanes} locale={locale} onStopWaiting={stopWaiting} />
+            ) : null}
+          </>
+        )}
         <ResultsHead query={query} country={country} locale={locale}>
         </ResultsHead>
-        <StatusLegend locale={locale} />
-        <ResultsMeta products={products} query={query} renderStartMs={props.renderStartMs} locale={locale} />
+        {finalDegraded ? null : (
+          <>
+            <StatusLegend locale={locale} />
+            <ResultsMeta products={products} query={query} renderStartMs={props.renderStartMs} locale={locale} />
+          </>
+        )}
         {/* REEA-1218 AC-3 — the Arabic substitution line sits above the count
             line, so the shopper sees which Latin spelling answered their
             Arabic query before reading the true offer count. */}
@@ -2326,20 +2458,24 @@ function StagedResults(props: {
             REEA-1261 AC-2 — a brand+model query replaces the in-scope sentence
             with the exact-model count, which counts only the cards that answer
             the shopper's exact product and discloses when none is in market. */}
-        {exactModelLine ? (
-          <ExactModelCountLine
-            count={exactModelLine.count}
-            market={exactModelLine.market}
-            noneInMarket={exactModelLine.noneInMarket}
-            locale={locale}
-          />
-        ) : inScopeCount > 0 ? (
-          <InScopeCountLine count={inScopeCount} query={query} locale={locale} />
-        ) : null}
-        {thinShelf ? <ThinShelfLine query={query} locale={locale} /> : null}
-        {/* REEA-793 B1 — the pending row sits DIRECTLY UNDER the count line
-            in the converged view, before the coverage stamp. */}
-        {finalSnap.deviceLeadPending ? <DeviceLeadPendingRow locale={locale} /> : null}
+        {finalDegraded ? null : (
+          <>
+            {exactModelLine ? (
+              <ExactModelCountLine
+                count={exactModelLine.count}
+                market={exactModelLine.market}
+                noneInMarket={exactModelLine.noneInMarket}
+                locale={locale}
+              />
+            ) : inScopeCount > 0 ? (
+              <InScopeCountLine count={inScopeCount} query={query} locale={locale} />
+            ) : null}
+            {thinShelf ? <ThinShelfLine query={query} locale={locale} /> : null}
+            {/* REEA-793 B1 — the pending row sits DIRECTLY UNDER the count line
+                in the converged view, before the coverage stamp. */}
+            {finalSnap.deviceLeadPending ? <DeviceLeadPendingRow locale={locale} /> : null}
+          </>
+        )}
         {products.length === 0 && query.length > 0 ? (
           <>
             {/* REEA-1156 D11 — the partial-response banner sits ABOVE the
@@ -2352,6 +2488,17 @@ function StagedResults(props: {
                 REEA-1078 AC9 / REEA-1114 AC2(c) — the existing unreachable
                 sentence must still render on a zero-row page: it is the one
                 statement that explains why an empty shelf is not a no-match. */}
+            {finalDegraded ? (
+              <DegradedPanel
+                total={finalChecked}
+                at={finalSnap.collectedAt}
+                reasons={degradedReasons(finalSnap)}
+                locale={locale}
+                onRetry={retryLiveCheck}
+                retryPending={retryPending}
+              />
+            ) : (
+              <>
             <CoverageLine notes={finalSnap.notes} products={products} query={query} locale={locale} unreachableLanes={props.unreachableLanes} exactModelCards={exactModelCardCount(products, query)} quarantine={props.quarantine} market={country ?? undefined} />
             {/* REEA-964 — the honest empty state rides the primary position;
                 the related band renders BELOW it, clearly not a result.
@@ -2359,7 +2506,7 @@ function StagedResults(props: {
                 reveals them in place; the spelling copy is case (a) only. */}
             <EmptyState
               query={query}
-              unavailable={emptyCase?.kind === "c"}
+              checked={finalChecked}
               country={country}
               locale={locale}
               tries={finalSnap.attemptedQueries}
@@ -2399,6 +2546,8 @@ function StagedResults(props: {
                 locale={locale}
                 queryId={props.queryId}
               />
+            )}
+              </>
             )}
           </>
         ) : (
@@ -2467,10 +2616,19 @@ function StagedResults(props: {
       >
       <ResultsStickySearch query={query} locale={locale} country={country} showOutOfStock={showOutOfStock} onSelectCountry={onSelectCountry} onToggleStock={onToggleStock} onRefresh={onRefresh} />
       <SelectionRow country={country} showOutOfStock={showOutOfStock} locale={locale} onSelectCountry={onSelectCountry} onToggleStock={onToggleStock} onRefresh={onRefresh} hiddenByStock={hiddenByStock} hiddenByCountry={hiddenByCountry} counts={finalSnap ? filterCountsOf(finalSnap.products) : null} />
-      {/* REEA-1359 / Mizan §4.2 — the 64px collection strip is part of the
-          FIRST paint (0/total ANSWERED · COLLECTING, PARTIAL) and fills in as
-          each adapter flush lands, so provenance is above the ledger. */}
-      <CollectionStrip stages={stages} snapshot={finalSnap} laneTotal={props.laneTotal ?? 0} locale={locale} />
+      {degradedNow ? null : (
+        <>
+          {/* REEA-1359 / Mizan §4.2 — the 64px collection strip is part of the
+              FIRST paint (0/total ANSWERED · COLLECTING, PARTIAL) and fills in
+              as each adapter flush lands, so provenance is above the ledger.
+              REEA-1362 adds the Stop waiting freeze and the dashed collecting
+              rows beneath it. */}
+          <CollectionStrip stages={stages} snapshot={finalSnap} laneTotal={laneTotal} locale={locale} stopped={stopped} frozenCounts={stopped ? collection.counts : undefined} frozenAt={stopped ? collection.at : undefined} />
+          {collection.phase === "partial" && !stopped ? (
+            <WaitingRows lanes={collection.pendingLanes} locale={locale} onStopWaiting={stopWaiting} />
+          ) : null}
+        </>
+      )}
       {/* REEA-1069 — the Direction A h1 renders IMMEDIATELY from the query
           (design loading state: heading on screen, only the shelf busy); the
           count/offers/age subline streams with the final snapshot in the SAME
@@ -2484,6 +2642,11 @@ function StagedResults(props: {
           shell too, not only after convergence, so the served document already
           carries it for QA and the shopper sees it before the shelf lands. */}
       <AliasSubstitutionLine query={query} />
+      {/* REEA-1362 — the count/legend/coverage lines are suppressed in the
+          degraded state: the degraded panel is the one story on screen (no
+          "0 results" wording, no "none carry this" contradiction). */}
+      {degradedNow ? null : (
+        <>
       <StatusLegend locale={locale} />
       <Suspense fallback={<StampGhost locale={locale} />}>
         <ResultsSubline
@@ -2531,13 +2694,16 @@ function StagedResults(props: {
           className="rc-coverage-top"
         />
       </Suspense>
-      <div className="rc-results-grid flex min-w-0 flex-col items-stretch gap-4" style={{ marginTop: "var(--rc-space-8)" }}>
+        </>
+      )}
+      {degradedNow ? null : (
+      <div className="rc-results-grid flex min-w-0 flex-col items-stretch gap-4" aria-busy={collection.phase === "collecting" || collection.phase === "partial" ? "true" : undefined} style={{ marginTop: "var(--rc-space-8)" }}>
         {/* REEA-970 — the first-flush boundary now carries the named-slot
             ghost: while stage 0 is in flight the card region paints the
             retailers' named skeleton slots (StagedGridGhost) instead of the
             blank band the null fallback left. Later append boundaries keep
             fallback={null} — they append below already-painted content. */}
-        <Suspense fallback={<StagedGridGhost />}>
+        <Suspense fallback={<StagedGridGhost locale={locale} />}>
           <StageAppend
             stages={stages}
             index={0}
@@ -2551,6 +2717,7 @@ function StagedResults(props: {
           />
         </Suspense>
       </div>
+      )}
       {/* REEA-964 — streamed honest empty state + capped related band: land in
           the served document when the final stage settles at zero confident
           matches; render null on every confident-match pass. */}
@@ -2567,6 +2734,9 @@ function StagedResults(props: {
           shareOrigin={props.shareOrigin}
           onRevealOutOfStock={props.onRevealOutOfStock}
           onRevealAllCountries={props.onRevealAllCountries}
+          queriedLanes={queriedLanes}
+          queriedTotal={queriedTotal}
+          onRefresh={onRefresh}
         />
       </Suspense>
       </ResultsLayout>
@@ -2591,14 +2761,21 @@ function ResultsInner(props: {
   shareOrigin?: string;
   /** REEA-1270 AC R-2 — the near-miss correction the server dispatch applied. */
   correction?: LiveSearchResult["correction"];
+
   /** REEA-1359 — lanes this serve dispatched, for the collection strip. */
   laneTotal?: number;
+  /** REEA-1362 — the dispatched lane list / count for the state library. */
+  queriedLanes?: readonly string[];
+  queriedTotal?: number;
 }) {
   const searchParams = useSearchParams();
   // REEA-279: one resolution per view — prop first (server-resolved), then
   // the client chain (cookie → browser hint → "en"); every child receives
   // this value explicitly, so SSR markup and hydration always agree.
   const locale = props.locale ?? clientLocale();
+  // REEA-1362 — one denominator for every render path (the shared strip uses
+  // the REEA-1359 name; the state library's props are accepted as aliases).
+  const laneTotal = props.laneTotal ?? props.queriedTotal ?? props.queriedLanes?.length ?? 0;
   const router = useRouter();
   // AC-U4 (REEA-13): malformed/oversized params degrade safely before use.
   const query = props.query ?? sanitizeSearchQuery(searchParams.get("q")) ?? "";
@@ -2792,7 +2969,10 @@ function ResultsInner(props: {
         shareOrigin={props.shareOrigin}
         onRevealOutOfStock={onRevealOutOfStock}
         onRevealAllCountries={onRevealAllCountries}
+
         laneTotal={props.laneTotal}
+        queriedLanes={props.queriedLanes}
+        queriedTotal={props.queriedTotal}
       />
     );
   }
@@ -2818,7 +2998,7 @@ function ResultsInner(props: {
       >
       <ResultsStickySearch query={query} locale={locale} country={country} showOutOfStock={showOutOfStock} onSelectCountry={onSelectCountry} onToggleStock={onToggleStock} onRefresh={onRefresh} />
       <SelectionRow country={country} showOutOfStock={showOutOfStock} locale={locale} onSelectCountry={onSelectCountry} onToggleStock={onToggleStock} onRefresh={onRefresh} hiddenByStock={plainHidden.stock} hiddenByCountry={plainHidden.country} counts={products ? filterCountsOf(products) : null} />
-      <CollectionStrip snapshot={null} laneTotal={props.laneTotal ?? 0} locale={locale} />
+      <CollectionStrip snapshot={null} laneTotal={laneTotal} locale={locale} />
       <ResultsHead query={query} country={country} locale={locale}>
       </ResultsHead>
       <StatusLegend locale={locale} />
@@ -2848,6 +3028,7 @@ function ResultsInner(props: {
         <>
           <EmptyState
             query={query}
+            checked={props.queriedTotal ?? DEFAULT_LANE_TOTAL}
             country={country}
             locale={locale}
             hidden={

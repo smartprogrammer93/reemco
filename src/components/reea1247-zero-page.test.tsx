@@ -156,7 +156,7 @@ describe("REEA-1247 AC1/AC2/AC3 — the xyzzy zero page is internally consistent
       renderZero(XYZZY, "xyzzy no such thing", "en");
     });
     const text = (document.body.textContent ?? "").replace(/\s+/g, " ");
-    expect(text).toContain("No match found");
+    expect(text).toContain("Nothing matched");
     expect(text).toContain("0 results for");
     // AC1 — the live defect was "12 carry this" above 0 rendered offers.
     expect(text).toContain("none carry this");
@@ -176,7 +176,7 @@ describe("REEA-1247 AC1/AC2/AC3 — the xyzzy zero page is internally consistent
       renderZero(XYZZY, "xyzzy no such thing", "ar");
     });
     const text = (document.body.textContent ?? "").replace(/\s+/g, " ");
-    expect(text).toContain("لا توجد مطابقة");
+    expect(text).toContain("لا شيء يطابق");
     expect(text).toContain("لا أحد يوفّر هذا");
     expect(text).toContain("عناصر مشابهة");
     expect(text).not.toContain("الأسعار من");

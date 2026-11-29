@@ -2,7 +2,7 @@ import ResultsClient from "@/components/ResultsClient";
 import ResultsPageViewBeacon from "@/components/ResultsPageViewBeacon";
 import ResultsStructuredData from "@/components/ResultsStructuredData";
 import { Suspense } from "react";
-import { collectLiveResultsStagedAdmitted, COLLECTORS } from "@/lib/collect/live-search";
+import { collectLiveResultsStagedAdmitted } from "@/lib/collect/live-search";
 import type { LiveSearchResult, LiveSearchStages } from "@/lib/collect/live-search";
 // REEA-1261 AC-1/AC-2 — the exact-model card folded into every served
 // snapshot: the same stored last observation the PDP seeds with, and the
@@ -31,12 +31,13 @@ import { trimStagesToPaintedDiff } from "@/lib/results-shelf";
 import { hiddenShelfMatches } from "@/lib/hidden-matches";
 // REEA-1078 S2 — the serve path applies the persisted dead-lane retirement set
 // on top of the static retirement (see lib/collect/lane-health.ts).
-import { readLaneRetirement, recordLaneAttempts } from "@/lib/collect/lane-health";
+import { DEFAULT_RETIRED_LANES, readLaneRetirement, recordLaneAttempts } from "@/lib/collect/lane-health";
 // REEA-1312 — lane health SLO + quarantine: derived from the same per-lane
 // daily evidence the retirement read already loads (no new store read/write).
 import { computeLaneQuarantine } from "@/lib/collect/lane-quarantine";
 // REEA-1078 AC9 — lane reachability from the same zone status /api/echo reports.
 import { readUnreachableLanes } from "@/lib/collect/zone-status";
+import { COVERAGE_ORDER } from "@/lib/collect/coverage";
 import { MARKET_COOKIE, resolveResultsMarket } from "@/lib/country";
 import {
   countCrossMarketOffers,
@@ -303,13 +304,16 @@ export default async function ResultsPage({
     boundedRead(readUnreachableLanes(), [] as string[], LANE_READ_BUDGET_MS),
   ]);
   const { retired: retiredLanes, readmitted: readmittedLanes } = retirement;
-  // REEA-1359 / Mizan §4.2 — the collection strip's denominator is the lane
-  // set THIS serve dispatched: the live collector order after the persisted
-  // retirement overlay (a readmitted lane is active again). It is derived from
-  // the same collector set the fan-out runs, never a bundled lane list.
-  const laneTotal = COLLECTORS.filter(
-    (c) => readmittedLanes.includes(c.merchant) || !retiredLanes.includes(c.merchant),
-  ).length;
+  // REEA-1362 — the dispatched lane population for the state library's strip:
+  // the fixed adapter presentation order minus the lanes this serve retires.
+  // Presentation only (the run's own notes remain the source of truth for who
+  // answered); it lets the collecting strip name the retailer it waits on and
+  // reserve the 0 / N count from the first paint.
+  const dispatchRetired = new Set<string>([
+    ...DEFAULT_RETIRED_LANES.filter((lane) => !readmittedLanes.includes(lane)),
+    ...retiredLanes,
+  ]);
+  const queriedLanes = COVERAGE_ORDER.filter((lane) => !dispatchRetired.has(lane));
   // REEA-1312 — the lane-health quarantine (PM §6.3: a lane below 50% weekly
   // success is named, excluded from the comparison population, and given an
   // owner + re-check date). It is derived from the SAME per-lane daily evidence
@@ -716,7 +720,9 @@ export default async function ResultsPage({
         unreachableLanes={unreachableLanes}
         quarantine={laneQuarantine}
         shareOrigin={siteOrigin()}
-        laneTotal={laneTotal}
+        laneTotal={queriedLanes.length}
+        queriedLanes={queriedLanes}
+        queriedTotal={queriedLanes.length}
       />
     </div>
   );

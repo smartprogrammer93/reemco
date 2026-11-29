@@ -816,6 +816,15 @@ export default function ProductResultCard({
           ? crossMarketLeadLabel(best, scope, locale)
           : null;
   const leadAgeSecs = best != null ? ageSeconds(best.collectedAt, renderStartMs) : null;
+  // REEA-1362 — spec §3.13 stale: a stale row never wins "best effective"
+  // unless no fresher offer exists; in that case the best price is labelled
+  // BEST AVAILABLE · STALE instead of an unqualified "Best price". The clock
+  // is the baked server render stamp (never Date.now() during render).
+  const staleBest =
+    renderStartMs != null &&
+    best != null &&
+    offerStatusForOffer(best, renderStartMs) === "stale" &&
+    !offers.some((o) => o !== best && offerStatusForOffer(o, renderStartMs) !== "stale");
 
   const heroReason = best && offerFlagged(best) ? best.sanity?.reason : undefined;
   const heroUnavailable = heroReason === "price_unavailable";
@@ -1258,7 +1267,14 @@ export default function ProductResultCard({
               ) : hasLocalOffer && !oos && !offerFlagged(best) ? (
                 // REEA-1142 AC2 — a cross-market-only card never claims an
                 // unqualified "Best price" on the Kuwait surface.
-                <span className="best-flag">{t.bestPrice}</span>
+                // REEA-1362 — a stale-only card labels its best price
+                // BEST AVAILABLE · STALE (spec §3.13), never "Best price".
+                <span
+                  className={"best-flag" + (staleBest ? " is-stale" : "")}
+                  data-best-label={staleBest ? "stale" : "best"}
+                >
+                  {staleBest ? t.staleBestLabel : t.bestPrice}
+                </span>
               ) : null
             ) : null}
             {oos ? (
