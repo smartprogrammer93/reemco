@@ -477,29 +477,41 @@ await step(7, "deployed results notes carry every registered adapter (REEA-238/2
 // Accept-Language (locale variants never share an entry), never the
 // `private, no-store` dynamic-page rewrite that made every unique search pay a
 // full origin render (x-vercel-cache MISS, age 0).
-await step(8, "served cache-window headers on repeated /results (REEA-447 R5)", async () => {
-  const url = `${BASE}/results?q=${encodeURIComponent(FIXTURE_QUERY)}`;
-  const get = async () =>
+//
+// REEA-1354: the REEA-1321 Arabic-prefixed addresses (/ar/results, /ar/search)
+// serve the same public s-maxage window and the same Accept-Language-driven
+// market chain, so they need the identical edge Vary (infra/Caddyfile
+// @resultsVary). Asserting them here is the regression test for the missing
+// /ar matchers: without the Caddyfile fix these two fail while /results passes.
+await step(8, "served cache-window headers on /results and the /ar results addresses (REEA-447 R5, REEA-1354)", async () => {
+  const get = async (address) =>
     fetchWithThrottleRetry(
-      url,
+      `${BASE}${address}?q=${encodeURIComponent(FIXTURE_QUERY)}`,
       () => ({ headers: { accept: "text/html", "cache-control": "max-age=0" }, redirect: "follow", signal: AbortSignal.timeout(15000) }),
       { log: console.log },
     );
-  const first = await get();
-  const second = await get(); // the repeat the window exists for
-  if (!first.ok || !second.ok) throw new Error(`results GETs returned ${first.status}/${second.status}`);
   const problems = [];
-  for (const [label, resp] of [["first", first], ["repeat", second]]) {
+  const checkWindow = (label, resp) => {
     const cc = resp.headers.get("cache-control") ?? "";
     const vary = resp.headers.get("vary") ?? "";
     if (!/s-maxage=\d+/.test(cc)) problems.push(`${label}: Cache-Control "${cc || "(missing)"}" has no s-maxage window`);
     if (/no-store/i.test(cc)) problems.push(`${label}: Cache-Control "${cc}" is a no-store rewrite (renderer overwrote the window)`);
     if (!/\baccept-language\b/i.test(vary)) problems.push(`${label}: Vary "${vary || "(missing)"}" drops Accept-Language`);
+  };
+  const first = await get("/results");
+  const second = await get("/results"); // the repeat the window exists for
+  if (!first.ok || !second.ok) throw new Error(`results GETs returned ${first.status}/${second.status}`);
+  checkWindow("first", first);
+  checkWindow("repeat", second);
+  for (const address of ["/ar/results", "/ar/search"]) {
+    const resp = await get(address);
+    if (!resp.ok) throw new Error(`${address} returned HTTP ${resp.status}`);
+    checkWindow(address, resp);
   }
   if (problems.length) throw new Error(problems.join(" | "));
   const age = Number(second.headers.get("age") ?? 0);
   const cacheState = second.headers.get("x-vercel-cache") ?? "?";
-  return `window served (s-maxage + Accept-Language vary, no-store absent) — repeat x-vercel-cache=${cacheState} age=${age}s`;
+  return `window served (s-maxage + Accept-Language vary, no-store absent) — repeat x-vercel-cache=${cacheState} age=${age}s; /ar/results and /ar/search carry the same Vary`;
 });
 
 // REEA-1088: the served CSP must be the strict per-request nonce policy, and

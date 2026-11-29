@@ -438,8 +438,11 @@ describe("REEA-1321 /ar locale rewrite", () => {
       BASE + "/results?q=iphone&market=sa&stock=all&page=2",
     );
     expect(res.headers.get("x-middleware-request-x-locale")).toBe("ar");
-    // The live results window still applies to the Arabic address.
+    // The live results window still applies to the Arabic address, and the
+    // locale Vary must ride with it (REEA-1354: the edge re-asserts the same
+    // list for /ar/results and /ar/search — see src/reea1354-vary.test.ts).
     expect(res.headers.get("Cache-Control") ?? "").toContain("s-maxage=");
+    expect(res.headers.get("Vary") ?? "").toContain("Accept-Language");
   });
 
   it("rewrites /ar/product/<slug> and /ar/c/<slug> onto their bare routes", () => {
