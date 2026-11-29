@@ -5692,7 +5692,7 @@ input[type="search"] {
     display: none;
   }
   .rc-ledger .rc-offer-row .rc-checked {
-    font: 600 9px/12px var(--rc-font-mono);
+    font: 600 12px/16px var(--rc-font-mono);
   }
   .rc-ledger .rc-offer-row .rc-retailer-name {
     min-inline-size: 0;
@@ -5704,7 +5704,7 @@ input[type="search"] {
 }
 @media (min-width: 641px) {
   .rc-ledger .rc-offer-row .rc-checked {
-    font: 600 9px/12px var(--rc-font-mono);
+    font: 600 12px/16px var(--rc-font-mono);
   }
 }
 
