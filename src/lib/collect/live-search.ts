@@ -2981,6 +2981,57 @@ const CATEGORY_SHELF_CARDS = 6;
  */
 const CATEGORY_SHELF_SINGLES = 1;
 
+/**
+ * REEA-1372 — how many head slots one retailer may take on a category shelf
+ * that cannot compare (no card carries two in-market retailers). Two keeps a
+ * retailer's best rows without letting its catalogue fill the page: the
+ * served `washing machine` shelf was six Alghanim Electronics rows while five
+ * other Kuwait lanes had answered.
+ */
+const CATEGORY_HEAD_PER_MERCHANT = 2;
+
+/**
+ * REEA-1372 — the no-comparison breadth rule.
+ *
+ * When no merged card can carry >=2 in-market retailers (a category query
+ * whose lanes each answer with their own SKUs), slicing the ranked head spent
+ * every slot on the ONE retailer whose titles happened to head-match: the
+ * served `washing machine` page painted six Alghanim Electronics rows while
+ * Xcite (16 hits), Eureka (24), Danube Home (23), Wibi (10) and Yousifi (5)
+ * had answered with real Kuwait washers. Kuwait-first means the shelf shows
+ * the Kuwait retailers that answered, not one retailer's catalogue.
+ *
+ * The six slots are dealt round-robin across distinct retailers in the
+ * ranked order: each retailer's highest-ranked card first, then its next. The
+ * ladder is NOT re-ordered here — a cross-market row that legitimately ranks
+ * above an in-market one keeps its slot (the card labels it, REEA-1142); this
+ * rule only stops one retailer from taking every slot.
+ */
+function breadthAcrossRetailers(products: readonly NormalizedProduct[]): NormalizedProduct[] {
+  const byMerchant = new Map<string, NormalizedProduct[]>();
+  for (const p of products) {
+    const lead = p.offers[0];
+    const merchant = lead?.merchant ?? "";
+    const list = byMerchant.get(merchant);
+    if (list) list.push(p);
+    else byMerchant.set(merchant, [p]);
+  }
+  const out: NormalizedProduct[] = [];
+  const queues = [...byMerchant.values()];
+  for (let round = 0; round < products.length; round++) {
+    let added = false;
+    for (const queue of queues) {
+      const next = queue[round];
+      if (next) {
+        out.push(next);
+        added = true;
+      }
+    }
+    if (!added) break;
+  }
+  return out;
+}
+
 function comparisonLedShelf(products: NormalizedProduct[]): NormalizedProduct[] {
   const inMarket: NormalizedProduct[] = [];
   const crossMarketPairs: NormalizedProduct[] = [];
@@ -2991,7 +3042,7 @@ function comparisonLedShelf(products: NormalizedProduct[]): NormalizedProduct[] 
     else singles.push(p);
   }
   if (inMarket.length === 0 && crossMarketPairs.length === 0) {
-    return products.slice(0, CATEGORY_SHELF_CARDS);
+    return breadthAcrossRetailers(products).slice(0, CATEGORY_SHELF_CARDS);
   }
   // REEA-1238 AC 7B-2b — stamp the classification on the card so the render
   // keeps the cross-market rows it merged (tagged, REEA-1142) instead of
@@ -3136,66 +3187,114 @@ function rankByRelevance(query: string, groups: HitGroup[]): HitGroup[] {
     a.cheapest - b.cheapest ||
     a.arrival - b.arrival;
 
-  // One bucket per (class, tier). The class axis exists only for a
-  // category-intent query: class products are emitted first, then neutral
-  // rows, then the complement aisle — each block keeps the untouched 1→4 tier
-  // ladder and its retailer round-robin, so nothing inside a block is
-  // re-tiered. For every other query the class axis is a single value and the
-  // block order is byte-for-byte the pre-1143 tier ladder.
-  const bucketKey = (r: Ranked): string => {
-    const idx = r.tier >= 1 && r.tier <= 4 ? r.tier - 1 : 4;
-    return `${r.categoryClass}:${idx}`;
-  };
-  const byKey = new Map<string, Ranked[]>();
-  for (const r of ranked) {
-    const k = bucketKey(r);
-    const bucket = byKey.get(k);
-    if (bucket) bucket.push(r);
-    else byKey.set(k, [r]);
-  }
-  // REEA-222: a tier-0 group (zero query-token coverage) is the WEAKEST match
-  // and joins the bottom bucket. Clamping it into the lead bucket let a cheap
-  // cross-category card (an Instax camera at KWD 44 under `iPhone 17 Pro Max`)
-  // outrank every phone on the inside-tier price tiebreak and steal the single
-  // Best-price badge. Unknown/absent tiers (Infinity) keep their old home —
-  // the last matched block.
-  const blockOrder = intent
-    ? [0, 1, 2].flatMap((cls) => [0, 1, 2, 3, 4].map((idx) => `${cls}:${idx}`))
-    : [0, 1, 2, 3, 4].map((idx) => `1:${idx}`);
-  const out: HitGroup[] = [];
-  for (const key of blockOrder) {
-    const bucket = byKey.get(key);
-    // Empty blocks are holes — skip them, the later blocks still contribute
-    // while the slice budget lasts.
-    if (!bucket || bucket.length === 0) continue;
-    if (out.length >= LIVE_SEARCH_MAX_PRODUCTS) break;
-    bucket.sort(insideTier);
-    const block = bucket.map((r) => r.group);
-    // REEA-1154 / D4 — device-first head INSIDE this tier. The cross-retailer
-    // breadth round-robin below (selectAcrossRetailers) interleaves merchants,
-    // so a cheap accessory from an early merchant (an Amazon MagSafe case, a
-    // Wibi privacy protector) landed ABOVE the Fold7 phones on a cold serve
-    // even though the tier comparator put devices first: the comparator orders
-    // the bucket before the round-robin, and the shelf renders this order
-    // (there is no device/accessory container split). Re-heading the selected
-    // block restores the comparator's device-first verdict without touching
-    // the tier ladder: a tier-1 phone still beats a tier-2 accessory, and a
-    // tier-3 cross-category device stays in its own lower bucket. An
-    // accessory-naming query ("iphone case") keeps its accessory head because
-    // those cases are their own tier 1. The stored-snapshot guard
-    // (skuLeadSnap → narrowDeviceLead) still applies on memo/KV replays.
-    out.push(
-      ...narrowDeviceLead(
+  // REEA-1372 — the no-comparison head cap. When no card can carry two
+  // in-market retailers, the tier head block belongs to the ONE retailer
+  // whose titles happen to head-match the category, and it alone can fill the
+  // whole 10-card budget before any other retailer is reached: the served
+  // `washing machine` page painted six Alghanim Electronics rows while Xcite
+  // (16 hits), Eureka (24), Danube Home (23) and Wibi (10) had answered with
+  // real Kuwait washers. A Kuwait price comparison must show the retailers
+  // that answered, so one retailer may take at most TWO head slots; its later
+  // rows are deferred behind every other retailer's own ladder and only fill
+  // budget that would otherwise go unused. Relevance still decides which card
+  // represents each merchant, and the class/tier block order is untouched.
+  //
+  // The cap is applied ONLY when the head the uncapped ladder would paint has
+  // no comparison card: a shelf that already compares two in-market retailers
+  // keeps the pre-change ladder byte for byte. This is decided on the
+  // SELECTED head, not on the presence of a comparison group anywhere in the
+  // cohort — live, a stray two-lane group ranked below a 10-card single-lane
+  // head, so a cohort-level check disabled the cap and the page still painted
+  // one retailer six times.
+  const uncapped = selectRankedShelf(Infinity);
+  const head = uncapped.slice(0, CATEGORY_SHELF_CARDS);
+  const headHasComparison = head.some((g) => comparisonMerchantCount(g.offers, "KW") >= 2);
+  if (!intent || headHasComparison) return uncapped;
+  return selectRankedShelf(CATEGORY_HEAD_PER_MERCHANT);
+
+  /** One pass of the class/tier ladder with a per-merchant head cap. */
+  function selectRankedShelf(headCapPerMerchant: number): HitGroup[] {
+    // One bucket per (class, tier). The class axis exists only for a
+    // category-intent query: class products are emitted first, then neutral
+    // rows, then the complement aisle — each block keeps the untouched 1→4 tier
+    // ladder and its retailer round-robin, so nothing inside a block is
+    // re-tiered. For every other query the class axis is a single value and the
+    // block order is byte-for-byte the pre-1143 tier ladder.
+    const bucketKey = (r: Ranked): string => {
+      const idx = r.tier >= 1 && r.tier <= 4 ? r.tier - 1 : 4;
+      return `${r.categoryClass}:${idx}`;
+    };
+    const byKey = new Map<string, Ranked[]>();
+    for (const r of ranked) {
+      const k = bucketKey(r);
+      const bucket = byKey.get(k);
+      if (bucket) bucket.push(r);
+      else byKey.set(k, [r]);
+    }
+    // REEA-222: a tier-0 group (zero query-token coverage) is the WEAKEST match
+    // and joins the bottom bucket. Clamping it into the lead bucket let a cheap
+    // cross-category card (an Instax camera at KWD 44 under `iPhone 17 Pro Max`)
+    // outrank every phone on the inside-tier price tiebreak and steal the single
+    // Best-price badge. Unknown/absent tiers (Infinity) keep their old home —
+    // the last matched block.
+    const blockOrder = intent
+      ? [0, 1, 2].flatMap((cls) => [0, 1, 2, 3, 4].map((idx) => `${cls}:${idx}`))
+      : [0, 1, 2, 3, 4].map((idx) => `1:${idx}`);
+    const out: HitGroup[] = [];
+    const merchantCards = new Map<string, number>();
+    const deferred: HitGroup[] = [];
+    for (const key of blockOrder) {
+      const bucket = byKey.get(key);
+      // Empty blocks are holes — skip them, the later blocks still contribute
+      // while the slice budget lasts.
+      if (!bucket || bucket.length === 0) continue;
+      if (out.length >= LIVE_SEARCH_MAX_PRODUCTS) break;
+      bucket.sort(insideTier);
+      const block = bucket.map((r) => r.group);
+      // REEA-1154 / D4 — device-first head INSIDE this tier. The cross-retailer
+      // breadth round-robin below (selectAcrossRetailers) interleaves merchants,
+      // so a cheap accessory from an early merchant (an Amazon MagSafe case, a
+      // Wibi privacy protector) landed ABOVE the Fold7 phones on a cold serve
+      // even though the tier comparator put devices first: the comparator orders
+      // the bucket before the round-robin, and the shelf renders this order
+      // (there is no device/accessory container split). Re-heading the selected
+      // block restores the comparator's device-first verdict without touching
+      // the tier ladder: a tier-1 phone still beats a tier-2 accessory, and a
+      // tier-3 cross-category device stays in its own lower bucket. An
+      // accessory-naming query ("iphone case") keeps its accessory head because
+      // those cases are their own tier 1. The stored-snapshot guard
+      // (skuLeadSnap → narrowDeviceLead) still applies on memo/KV replays.
+      const picked = narrowDeviceLead(
         query,
         selectAcrossRetailers(
           leadWithBrandMatch(block, query),
           LIVE_SEARCH_MAX_PRODUCTS - out.length,
         ),
         (g) => !g.accessory,
-      ),
-    );
+      );
+      // REEA-1372 — enforce the head cap: a retailer's first rows keep their
+      // relevance slots; later rows wait behind every other retailer's ladder
+      // and only fill budget nothing else used.
+      for (const group of picked) {
+        if (out.length >= LIVE_SEARCH_MAX_PRODUCTS) break;
+        const leadMerchant = group.offers[0]?.merchant ?? "";
+        const taken = merchantCards.get(leadMerchant) ?? 0;
+        if (taken >= headCapPerMerchant) {
+          deferred.push(group);
+          continue;
+        }
+        merchantCards.set(leadMerchant, taken + 1);
+        out.push(group);
+      }
+    }
+    // REEA-1372 — a thin category (or a single-retailer category) still fills
+    // its budget: the deferred rows keep their own relevance order.
+    for (const group of deferred) {
+      if (out.length >= LIVE_SEARCH_MAX_PRODUCTS) break;
+      out.push(group);
+    }
+    return out;
   }
-  return out;
 }
 
 /**

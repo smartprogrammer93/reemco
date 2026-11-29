@@ -4,7 +4,7 @@ import { Component, Suspense, useEffect, useMemo, useRef, useState, use, type Re
 import { useRouter, useSearchParams } from "next/navigation";
 import LocaleLink from "@/components/LocaleLink";
 import FilterBar from "@/components/FilterBar";
-import ResultsRail, { type RailFilterCounts } from "@/components/ResultsRail";
+import ResultsRail, { type RailFilterCounts, type RailSnapshot } from "@/components/ResultsRail";
 import { StatusLegend } from "@/components/OfferStatus";
 import ProductResultCard from "@/components/ProductResultCard";
 import { searchProducts } from "@/lib/search";
@@ -72,7 +72,7 @@ import {
 } from "@/lib/market";
 import { merchantMarketCode } from "@/lib/collect/coverage";
 import SearchForm from "@/components/SearchForm";
-import CollectionStrip from "@/components/CollectionStrip";
+import CollectionStrip, { collectionCountsOf, type CollectionCounts } from "@/components/CollectionStrip";
 import ResultsStickySearch from "@/components/ResultsStickySearch";
 import { coverageParts, type LaneQuarantine, type LiveSearchResult } from "@/lib/collect/coverage";
 import { markLiveRefresh, withRefreshBypass } from "@/lib/query-cache";
@@ -1050,6 +1050,8 @@ function ResultsLayout({ rail, children, locale }: { rail: ReactNode; children: 
 function ResultsRailFor(props: {
   stages?: readonly Promise<LiveSearchResult>[];
   products?: NormalizedProduct[];
+  /** REEA-1372 — server-folded collection snapshot for the served document. */
+  seedSnap?: RailSnapshot | null;
   locale?: Locale;
   country: CountryCode | null;
   showOutOfStock: boolean;
@@ -1202,6 +1204,70 @@ function FlushBlock(props: {
    is a separate final-stage boundary (StageEmptyState below), so a
    below-threshold row can never append into the primary flow mid-stream. */
 const EMPTY_PAINTED_IDS: ReadonlySet<string> = new Set<string>();
+
+/**
+ * REEA-1372 — the strip's counts must be folded from the run's own final
+ * snapshot, not a first-paint 0/total that only a client effect can correct.
+ * The served document used to carry "0/21 ANSWERED" above priced cards; with
+ * no JS (curl, QA document reads, a slow hydration) the contradiction was
+ * permanent.
+ *
+ * This boundary suspends on the LAST stage — the same converged snapshot the
+ * final card flush paints — so the served document carries the real counts
+ * beside the real shelf. While the run is still collecting the honest first
+ * paint is the loading strip (0/total, LIVE, CHECKING LIVE STORES…), which is
+ * a documented pending state, not a claim that nothing answered.
+ */
+function StageCollectionStrip(props: {
+  stages: Promise<LiveSearchResult>[];
+  laneTotal: number;
+  locale?: Locale;
+  stopped?: boolean;
+  frozenCounts?: CollectionCounts;
+  frozenAt?: string;
+}) {
+  const final = use(props.stages[props.stages.length - 1]);
+  const seedCounts = collectionCountsOf(final, props.laneTotal);
+  return (
+    <CollectionStrip
+      stages={props.stages}
+      snapshot={null}
+      laneTotal={props.laneTotal}
+      locale={props.locale}
+      stopped={props.stopped}
+      frozenCounts={props.frozenCounts}
+      frozenAt={props.frozenAt}
+      seedCounts={seedCounts}
+    />
+  );
+}
+
+/**
+ * REEA-1372 — the 1280 rail's server-side first paint. It suspends on the
+ * same final stage the ledger paints and seeds the rail with that snapshot's
+ * own notes, so the served document carries real collection counts instead of
+ * the client-only "0/0 answered" that used to sit above priced cards.
+ */
+function StageRail(props: {
+  stages: Promise<LiveSearchResult>[];
+  locale?: Locale;
+  country: CountryCode | null;
+  showOutOfStock: boolean;
+  onSelectCountry: (code: CountryCode | null) => void;
+  onToggleStock: (next: boolean) => void;
+  onRefresh: () => void;
+  hiddenByStock?: number;
+  hiddenByCountry?: number;
+  counts?: RailFilterCounts | null;
+}) {
+  const final = use(props.stages[props.stages.length - 1]);
+  const seedSnap: RailSnapshot = {
+    notes: final.notes,
+    responders: final.responders,
+    settled: final.settled,
+  };
+  return <ResultsRailFor {...props} seedSnap={seedSnap} />;
+}
 
 function StageAppend(props: {
   stages: Promise<LiveSearchResult>[];
@@ -2604,18 +2670,39 @@ function StagedResults(props: {
       <ResultsLayout
         locale={locale}
         rail={
-          <ResultsRailFor
-            stages={stages}
-            locale={locale}
-            country={country}
-            showOutOfStock={showOutOfStock}
-            onSelectCountry={onSelectCountry}
-            onToggleStock={onToggleStock}
-            onRefresh={onRefresh}
-            hiddenByStock={hiddenByStock}
-            hiddenByCountry={hiddenByCountry}
-            counts={finalSnap ? filterCountsOf(finalSnap.products) : null}
-          />
+          /* REEA-1372 — the 1280 rail's collection counts must be real in the
+              served document too. It suspends on the same final stage the
+              ledger paints; the fallback claims no count (RailLiveCollection
+              hides itself when no lanes are known), so no false "0/0 answered"
+              sits above priced cards. */
+          <Suspense
+            fallback={
+              <ResultsRailFor
+                locale={locale}
+                country={country}
+                showOutOfStock={showOutOfStock}
+                onSelectCountry={onSelectCountry}
+                onToggleStock={onToggleStock}
+                onRefresh={onRefresh}
+                hiddenByStock={hiddenByStock}
+                hiddenByCountry={hiddenByCountry}
+                counts={finalSnap ? filterCountsOf(finalSnap.products) : null}
+              />
+            }
+          >
+            <StageRail
+              stages={stages}
+              locale={locale}
+              country={country}
+              showOutOfStock={showOutOfStock}
+              onSelectCountry={onSelectCountry}
+              onToggleStock={onToggleStock}
+              onRefresh={onRefresh}
+              hiddenByStock={hiddenByStock}
+              hiddenByCountry={hiddenByCountry}
+              counts={finalSnap ? filterCountsOf(finalSnap.products) : null}
+            />
+          </Suspense>
         }
       >
       <ResultsStickySearch query={query} locale={locale} country={country} showOutOfStock={showOutOfStock} onSelectCountry={onSelectCountry} onToggleStock={onToggleStock} onRefresh={onRefresh} />
@@ -2626,8 +2713,20 @@ function StagedResults(props: {
               FIRST paint (0/total ANSWERED · COLLECTING, PARTIAL) and fills in
               as each adapter flush lands, so provenance is above the ledger.
               REEA-1362 adds the Stop waiting freeze and the dashed collecting
-              rows beneath it. */}
-          <CollectionStrip stages={stages} snapshot={finalSnap} laneTotal={laneTotal} locale={locale} stopped={stopped} frozenCounts={stopped ? collection.counts : undefined} frozenAt={stopped ? collection.at : undefined} />
+              rows beneath it. REEA-1372 — the strip now suspends on the same
+              first stage that paints the cards, so the served document carries
+              the real counts beside the priced rows instead of a permanent
+              0/total that only a client effect could correct. */}
+          <Suspense fallback={<CollectionStrip loading laneTotal={laneTotal} locale={locale} />}>
+            <StageCollectionStrip
+              stages={stages}
+              laneTotal={laneTotal}
+              locale={locale}
+              stopped={stopped}
+              frozenCounts={stopped ? collection.counts : undefined}
+              frozenAt={stopped ? collection.at : undefined}
+            />
+          </Suspense>
           {collection.phase === "partial" && !stopped ? (
             <WaitingRows lanes={collection.pendingLanes} locale={locale} onStopWaiting={stopWaiting} />
           ) : null}

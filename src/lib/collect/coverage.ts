@@ -707,6 +707,20 @@ export function coverageParts(
     if (parts.length > 0) parts.push({ kind: "text", value: " " });
     parts.push(...next);
   };
+  // REEA-1372 — cross-market honesty in one plain sentence. When every
+  // painted offer is priced in another market's currency (a Saudi SAR row on
+  // a Kuwait search), the page states that no Kuwait retailer answered
+  // instead of letting the aggregate's "none carry this" imply the Kuwait
+  // search found nothing. The foreign rows keep their own labelled rows; this
+  // sentence explains why the shelf is not a Kuwait result set.
+  if (rendered && !zeroShelf && inMarketSeen.size === 0 && seen.size > 0) {
+    sentence([
+      {
+        kind: "text",
+        value: ar ? "لم يجب أي متجر كويتي." : "No Kuwait retailer answered.",
+      },
+    ]);
+  }
   // REEA-1312 AC1/AC5 — the honest bucket NAMES the quarantined lanes and
   // states the re-check date, so a board reader on the served head can see
   // which lanes left the comparison population and when they are reviewed.

@@ -96,6 +96,7 @@ export default function CollectionStrip({
   stopped = false,
   frozenCounts,
   frozenAt,
+  seedCounts,
 }: {
   /** Streamed per-adapter stages — subscribed to for live counts. */
   stages?: readonly Promise<LiveSearchResult>[];
@@ -112,14 +113,23 @@ export default function CollectionStrip({
   /** The frozen counts/at captured when the shopper pressed Stop waiting. */
   frozenCounts?: CollectionCounts;
   frozenAt?: string;
+  /**
+   * REEA-1372 — server-resolved counts for the FIRST paint, folded from the
+   * very stage whose snapshot paints the shelf in the same flush. The strip
+   * used to render 0/total unconditionally and only catch up in a client
+   * effect, so the served document showed "0/21 ANSWERED" above priced cards.
+   * The seed is derived from a real snapshot (never invented) and serialized
+   * as a prop, so the server HTML and the hydration pass agree.
+   */
+  seedCounts?: CollectionCounts;
 }) {
   const l = locale ?? clientLocale();
   const t = getStrings(l);
-  // Deterministic first paint (0/total) — identical on server and client. The
-  // streamed counts only move from an async stage handler, never a synchronous
-  // effect body, so no cascading render is triggered.
+  // Deterministic first paint — identical on server and client. With no seed
+  // it is 0/total; with a server-folded seed it is the counts of the snapshot
+  // that painted the shelf, so the two never contradict each other.
   const [streamedCounts, setStreamedCounts] = useState<CollectionCounts>(() =>
-    initialCollectionCounts(laneTotal),
+    seedCounts ?? initialCollectionCounts(laneTotal),
   );
 
   useEffect(() => {

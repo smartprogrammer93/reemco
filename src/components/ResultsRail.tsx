@@ -21,7 +21,7 @@ import type { NormalizedProduct } from "@/types/product";
  * guessed; a lane that did not answer is named as such.
  */
 
-type RailSnapshot = Pick<LiveSearchResult, "notes" | "responders" | "settled">;
+export type RailSnapshot = Pick<LiveSearchResult, "notes" | "responders" | "settled">;
 
 /** The same per-market product counts the <1280 chips carry (REEA-1359). */
 export interface RailFilterCounts {
@@ -155,6 +155,10 @@ function RailFilters({
 
 function RailLiveCollection({ c, locale }: { c: ReturnType<typeof countsOf>; locale?: Locale }) {
   const t = getStrings(locale ?? clientLocale());
+  // REEA-1372 — no dispatched lanes known yet (the server fallback, before the
+  // first snapshot lands): print no count rather than a false "0/0 answered"
+  // above a shelf that may already carry priced cards.
+  if (c.queried === 0) return null;
   return (
     <div className="rc-rail-section">
       <span className="rc-rail-heading">{t.railLiveCollection}</span>
@@ -228,6 +232,13 @@ function RailBody({
 
 function RailFromStage(props: {
   stages: readonly Promise<LiveSearchResult>[];
+  /**
+   * REEA-1372 — server-folded snapshot for the first paint, resolved from the
+   * same final stage the ledger paints. Without it the served document showed
+   * "0/0 answered" on the 1280 rail above priced cards (the rail only deepened
+   * from a client effect).
+   */
+  seedSnap?: RailSnapshot | null;
   locale?: Locale;
   country: CountryCode | null;
   showOutOfStock: boolean;
@@ -242,7 +253,9 @@ function RailFromStage(props: {
   // but it subscribes instead of suspending: a second Suspense boundary on
   // the page shell re-emitted the first-flush ghost (REEA-970). The rail
   // paints its shell immediately and deepens when the run settles.
-  const [snap, setSnap] = useState<RailSnapshot | null>(null);
+  // REEA-1372 — the shell seeds from the server-resolved final snapshot when
+  // one was passed, so the served document carries real counts.
+  const [snap, setSnap] = useState<RailSnapshot | null>(props.seedSnap ?? null);
   useEffect(() => {
     let alive = true;
     props.stages[props.stages.length - 1].then(
@@ -276,6 +289,9 @@ export default function ResultsRail(props: {
   /** Static/blocking fallback: derive the answered population from the
    *  already-rendered offers instead of a streamed snapshot. */
   products?: readonly NormalizedProduct[];
+  /** REEA-1372 — server-folded snapshot for the served document (see
+   *  RailFromStage). Absent = the pre-change client-only deepening. */
+  seedSnap?: RailSnapshot | null;
   locale?: Locale;
   country: CountryCode | null;
   showOutOfStock: boolean;
