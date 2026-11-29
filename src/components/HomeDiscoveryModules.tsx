@@ -1,10 +1,7 @@
 import LocaleLink from "@/components/LocaleLink";
-import Image from "next/image";
 import { formatPrimaryPrice } from "@/lib/format";
-import { isProxiedImageSrc, proxiedImageSrc } from "@/lib/image-proxy";
-import ProxyRetryImage from "@/components/ProxyRetryImage";
 import { localizedAgeFor } from "@/lib/relative-time";
-import { fill, getStrings, type Locale } from "@/lib/i18n";
+import { getStrings, type Locale } from "@/lib/i18n";
 import {
   HOME_DISCOVERY_COPY,
   type HomeCategory,
@@ -19,18 +16,24 @@ import {
  * Data comes ONLY from the live per-query fan-out the home page starts
  * (`collectHomeDiscovery` over the same runs the chip pre-warm uses). There
  * is no bundled catalogue: the retailer strip is this load's own responder
- * truth, price-drop cards are offers that carried a real compare-at price,
+ * truth, price-drop rows are offers that carried a real compare-at price,
  * categories are the live-collected counts, and the method band states the
  * live run's own provenance.
  *
  * Every module has an explicit loading / empty / no-response state. A calm
  * designed line replaces invented merchandise. Partial runs stay visible
  * with a neutral inline note instead of blanking the modules.
+ *
+ * REEA-1358 — the home composition follows the REEA-1287 §4.1 geometry: a
+ * 2×3 retailer pulse (6 cells) at 375 and 6 cells across at 1280, three 72px
+ * price-drop ledger rows, and drops + category index sharing one 1.4fr/1fr
+ * 56px-gap section at 1280. The strip keeps reporting the run's own truth:
+ * the checked-but-not-shown count rides the module note instead of a ninth
+ * cell that broke the specified grid.
  */
 
-function LiveDot({ live }: { live: boolean }) {
-  return <span className={`dot-live${live ? "" : " is-down"}`} aria-hidden />;
-}
+/** H-05: six cells is the whole grid at 375 (2 rows × 3) and at 1280. */
+const PULSE_CELLS = 6;
 
 function CalmLine({ title, note }: { title: string; note?: string }) {
   return (
@@ -52,26 +55,45 @@ function RetailerStrip({
   const t = getStrings(locale);
   if (module.status === "no-response") return <CalmLine title={copy.noResponseModule} />;
   if (module.items.length === 0) return <CalmLine title={copy.emptyRetailer} />;
-  // The live fan-out queries 23 adapters. The strip is a glanceable shelf,
-  // not a directory: keep the eight coverage-order leaders and state how
-  // many more were checked, so the module keeps its designed geometry and
-  // still reports the run's own truth (never an invented retailer list).
-  const shown = module.items.slice(0, 8);
+  // The live fan-out queries 23 adapters. The strip is the designed 2×3
+  // glanceable grid (6 cells), matching the target sheet: five named
+  // coverage-order leaders plus one checked-but-not-shown summary cell.
+  // Every cell carries an icon + text label, never a colour-only dot.
+  const shown = module.items.slice(0, PULSE_CELLS - 1);
   const rest = module.items.length - shown.length;
   return (
     <div className="rc-retailer-strip">
       {shown.map((r: HomeRetailer) => (
         <div className="rc-retailer" key={r.merchant}>
           <bdi className="logo lat">{r.merchant}</bdi>
-          <LiveDot live={r.state === "live"} />
-          <span className="rc-retailer-note">
-            {r.state === "live" ? copy.liveLabel : copy.noResponseLabel}
+          <span className={`rc-retailer-status${r.state === "live" ? " is-live" : ""}`}>
+            <span className="rc-retailer-icon" aria-hidden>
+              <svg viewBox="0 0 12 12" width={10} height={10} fill="none" stroke="currentColor" strokeWidth={1.6} strokeLinecap="round" strokeLinejoin="round">
+                {r.state === "live" ? (
+                  <path d="m1.5 6.2 3 3L10.5 3" />
+                ) : (
+                  <>
+                    <circle cx="6" cy="6" r="4.6" />
+                    <path d="M6 3.6v3.2M6 8.6h.01" />
+                  </>
+                )}
+              </svg>
+            </span>
+            <span>{r.state === "live" ? copy.liveLabel : copy.noResponseLabel}</span>
           </span>
         </div>
       ))}
       {rest > 0 ? (
         <div className="rc-retailer rc-retailer-more">
-          <span>{t.retailersMore.replace("{n}", String(rest))}</span>
+          <span className="logo">{t.retailersMore.replace("{n}", String(rest))}</span>
+          <span className="rc-retailer-status">
+            <span className="rc-retailer-icon" aria-hidden>
+              <svg viewBox="0 0 12 12" width={10} height={10} fill="none" stroke="currentColor" strokeWidth={1.6} strokeLinecap="round" strokeLinejoin="round">
+                <path d="m1.5 6.2 3 3L10.5 3" />
+              </svg>
+            </span>
+            <span>{t.homeChecked}</span>
+          </span>
         </div>
       ) : null}
     </div>
@@ -98,65 +120,48 @@ function PriceDrops({
       />
     );
   }
+  // H-06 — exactly three 72px ledger rows: rank rail, two-line title, the
+  // checked merchant line, then the price / delta / struck baseline on the
+  // end. No thumbnail: a drop row is a ledger line, not a card.
   return (
     <div className="rc-drop-grid">
-      {module.items.map((d: HomePriceDrop) => {
+      {module.items.slice(0, 3).map((d: HomePriceDrop, i) => {
         const price = formatPrimaryPrice(d.currentPrice, d.currency, locale).label;
         const priceLead = locale === "ar" ? `${t.fromWord} ` : "";
         const struck = formatPrimaryPrice(d.savings.struckPrice, d.savings.currency, locale).label;
         const saved = formatPrimaryPrice(d.savings.amount, d.savings.currency, locale).label;
         const checked =
           d.checkedAtEpochMs != null ? localizedAgeFor(locale, d.checkedAtEpochMs, nowMs) : null;
-        // REEA-1128 — the drop thumbnail follows the same proxied-source
-        // policy as the results card (Shopify photos go through our origin).
-        const thumb = proxiedImageSrc(d.image);
         return (
           <article className="rc-drop-card" key={`${d.productId}-${d.merchant}`}>
-            <LocaleLink href={d.href} className="rc-drop-thumb" aria-label={d.title}>
-              {thumb ? (
-                isProxiedImageSrc(thumb) ? (
-                  <ProxyRetryImage src={thumb} alt={`${d.title} — product image`} width={96} height={96} />
-                ) : (
-                  <Image
-                    src={thumb}
-                    alt={`${d.title} — product image`}
-                    width={96}
-                    height={96}
-                    sizes="96px"
-                    unoptimized
-                    referrerPolicy="no-referrer"
-                  />
-                )
-              ) : (
-                <span className="rc-media-glyph" aria-hidden>
-                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.4} width={34} height={34}>
-                    <path d="M3 9.5 5.5 4h13L21 9.5V20H3V9.5Z" />
-                    <path d="M3 9.5h18M8.5 13.5h7" />
-                  </svg>
-                </span>
-              )}
-            </LocaleLink>
-            <div>
-              <LocaleLink href={d.href} className="name">
+            <span className="rc-drop-rank" aria-hidden>
+              {String(i + 1).padStart(2, "0")}
+            </span>
+            <div className="rc-drop-main">
+              <LocaleLink href={d.href} className="name" title={d.title}>
                 <bdi>{d.title}</bdi>
               </LocaleLink>
+              <div className="rc-drop-checked">
+                <bdi className="lat">{d.merchant}</bdi>
+                {" · "}
+                <span>{checked ?? t.dateUnknown}</span>
+                <span className="rc-drop-live">
+                  <span className="rc-status-sq" aria-hidden />
+                  {copy.liveLabel}
+                </span>
+              </div>
+            </div>
+            <div className="rc-drop-figures">
               <div className="price tabular">
                 {priceLead ? <span className="price-from">{priceLead}</span> : null}
                 <bdi>{price}</bdi>
               </div>
               <div className="drop">
-                <span aria-hidden>↓</span> <bdi>{saved}</bdi> {t.dropLower}
+                <span aria-hidden>↓</span> <bdi>{saved}</bdi> {t.dropBelowListed}
               </div>
-              <div className="rc-drop-baseline">
-                <s className="tabular"><bdi>{struck}</bdi></s>
-                {" · "}
-                <span>{fill(t.savingsBaseline, { x: d.savings.baseline.merchant })}</span>
-              </div>
-              <div className="rc-live-note rc-drop-checked">
-                {checked ? `${t.homeChecked} ${checked}` : t.dateUnknown}
-                {" · "}
-                <bdi className="lat">{d.merchant}</bdi>
-              </div>
+              <s className="rc-drop-struck tabular">
+                <bdi>{struck}</bdi>
+              </s>
             </div>
           </article>
         );
@@ -247,6 +252,45 @@ function MethodBand({ discovery, locale }: { discovery: HomeDiscovery; locale: L
   );
 }
 
+function ModuleHead({
+  title,
+  note,
+  action,
+}: {
+  title: string;
+  note?: React.ReactNode;
+  action?: React.ReactNode;
+}) {
+  return (
+    <div className="rc-module-head">
+      <div>
+        <h2>{title}</h2>
+        {note ? <span className="rc-live-note">{note}</span> : null}
+      </div>
+      {action}
+    </div>
+  );
+}
+
+function ModuleBlock({
+  title,
+  note,
+  children,
+  action,
+}: {
+  title: string;
+  note?: React.ReactNode;
+  children: React.ReactNode;
+  action?: React.ReactNode;
+}) {
+  return (
+    <>
+      <ModuleHead title={title} note={note} action={action} />
+      {children}
+    </>
+  );
+}
+
 function ModuleSection({
   title,
   note,
@@ -262,13 +306,7 @@ function ModuleSection({
 }) {
   return (
     <section className="rc-module" id={id}>
-      <div className="rc-module-head">
-        <div>
-          <h2>{title}</h2>
-          {note ? <span className="rc-live-note">{note}</span> : null}
-        </div>
-        {action}
-      </div>
+      <ModuleHead title={title} note={note} action={action} />
       {children}
     </section>
   );
@@ -291,6 +329,8 @@ export default async function HomeDiscoveryModules({
     data.collectedAtEpochMs != null ? localizedAgeFor(locale, data.collectedAtEpochMs, nowMs) : null;
   const answered = [...new Set(data.queries.flatMap((q) => q.responders.answered))];
   const noResponse = [...new Set(data.queries.flatMap((q) => q.responders.noResponse))];
+  // H-05 — the checked-but-not-shown count is the sixth pulse cell, so the
+  // module note carries only the run's live age.
   return (
     <div aria-busy={data.partial ? true : undefined}>
       <p className="rc-home-live">
@@ -333,25 +373,33 @@ export default async function HomeDiscoveryModules({
       >
         <RetailerStrip module={data.retailerStrip} locale={locale} />
       </ModuleSection>
-      <ModuleSection
-        title={copy.priceDropsTitle}
-        note={
-          <>
-            <span className="rc-pulse" aria-hidden />
-            {t.homeDropsNote}
-          </>
-        }
-        action={
-          <LocaleLink href="/results?q=price%20drop" className="rc-live-note">
-            {t.homeAllDrops}
-          </LocaleLink>
-        }
-      >
-        <PriceDrops module={data.priceDrops} locale={locale} nowMs={nowMs} />
-      </ModuleSection>
-      <ModuleSection title={copy.categoriesTitle} id="categories">
-        <Categories module={data.categories} locale={locale} />
-      </ModuleSection>
+      {/* H-11 — at 1280 the price drops (left, 1.4fr) and the category index
+          (right, 1fr) are one section with a 56px gap; below 1024 they stack. */}
+      <section className="rc-module rc-home-split">
+        <div className="rc-split-col">
+          <ModuleBlock
+            title={copy.priceDropsTitle}
+            note={
+              <>
+                <span className="rc-pulse" aria-hidden />
+                {t.homeDropsNote}
+              </>
+            }
+            action={
+              <LocaleLink href="/results?q=price%20drop" className="rc-live-note">
+                {t.homeAllDrops}
+              </LocaleLink>
+            }
+          >
+            <PriceDrops module={data.priceDrops} locale={locale} nowMs={nowMs} />
+          </ModuleBlock>
+        </div>
+        <div className="rc-split-col" id="categories">
+          <ModuleBlock title={copy.categoriesTitle}>
+            <Categories module={data.categories} locale={locale} />
+          </ModuleBlock>
+        </div>
+      </section>
       <ModuleSection title={copy.methodTitle}>
         <MethodBand discovery={data} locale={locale} />
       </ModuleSection>

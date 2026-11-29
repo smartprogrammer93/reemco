@@ -46,6 +46,8 @@ const en = {
   toggleAria: "Switch language",
   searchPlaceholder: "Search for a product…",
   searchLabel: "Search for a product",
+  // REEA-1358 H-04 — the hero search card's visible 10px mono label.
+  searchMarketLabel: "SEARCH THE MARKET",
   searchButton: "Search",
   refresh: "Refresh",
   footerAbout: "About",
@@ -479,6 +481,9 @@ const en = {
   homeDropsEmptyNote:
     "We checked every retailer live just now. Nothing moved yet — the next collection runs when you open a product.",
   dropLower: "lower than its listed price",
+  // REEA-1358 H-06 — the 8px mono delta on the 72px drop row (target sheet
+  // wording: "below listed").
+  dropBelowListed: "below listed",
   homeCategoriesTitle: "Browse by category",
   catPhones: "Phones",
   catLaptops: "Laptops",
@@ -535,6 +540,7 @@ const ar: typeof en = {
   toggleAria: "تبديل اللغة",
   searchPlaceholder: "ابحث عن منتج…",
   searchLabel: "ابحث عن منتج",
+  searchMarketLabel: "ابحث في السوق",
   searchButton: "بحث",
   refresh: "تحديث",
   footerAbout: "عن ريمكو",
@@ -873,6 +879,7 @@ const ar: typeof en = {
   homeDropsEmptyNote:
     "تحققنا من كل متجر مباشرةً الآن. لم يتغير شيء بعد — يبدأ الجمع التالي عند فتح منتج.",
   dropLower: "أقل من سعره المعلن",
+  dropBelowListed: "أقل من المعلن",
   homeCategoriesTitle: "تصفح حسب الفئة",
   catPhones: "هواتف",
   catLaptops: "حواسيب محمولة",

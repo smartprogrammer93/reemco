@@ -129,11 +129,16 @@ export default async function Home() {
     <>
       {/* REEA-1335 AC-7 — Organization + WebSite/SearchAction, server-rendered. */}
       <HomeStructuredData origin={origin} />
+      {/* REEA-1358 H-02 — the dateline is provenance, so it gets its own
+          24px strip under the header at 375 (the header carries it at 1280,
+          spec §3.2). One baked server clock, never a client-side Date. */}
+      <div className="rc-dateline-strip">
+        KUWAIT · KWD · {t.datelineLive} {datelineTime}
+      </div>
       <section className="rc-hero">
         <div className="rc-hero-inner">
           <div className="rc-masthead-top">
             <span className="rc-kicker">{t.kicker}</span>
-            <span className="rc-dateline">KUWAIT · KWD · {t.datelineLive} {datelineTime}</span>
             <ShareHomeButton locale={locale} origin={origin} />
           </div>
           <h1>
@@ -141,7 +146,11 @@ export default async function Home() {
             {t.heroTail}
           </h1>
           <p className="lead">{t.heroSub}</p>
-          <SearchForm variant="hero" locale={locale} />
+          {/* REEA-1358 H-04 — label 10px mono + 6px gap above the 52px field. */}
+          <div className="rc-hero-search-card">
+            <span className="rc-search-label">{t.searchMarketLabel}</span>
+            <SearchForm variant="hero" locale={locale} />
+          </div>
           <div className="rc-suggestions">
             {chips.map((c) => (
               <LocaleLink key={c.query} href={`/results?q=${encodeURIComponent(c.query)}`} className="rc-suggestion">

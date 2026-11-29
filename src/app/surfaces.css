@@ -1828,3 +1828,334 @@ a.rc-live-note {
   background: var(--rc-dark-surface-sunken);
   color: var(--rc-dark-ink);
 }
+
+/* =====================================================================
+   REEA-1358 — HOME COMPOSITION (H-02/H-04/H-05/H-06/H-11)
+   The REEA-1287 §4.1 home geometry, measured against the REEA-1314
+   checklist. Presentation only: no data contract, route or streaming
+   behaviour changes. Selectors here are home-only, so they belong in the
+   surface sheet (REEA-1286 split) rather than globals.css.
+   ===================================================================== */
+
+/* ---- H-02 — dateline strip -----------------------------------------
+   10px mono, 16px inline padding, 24px block. At 1280 the header already
+   carries the dateline (spec §3.2), so the strip is the 375 provenance
+   line and is hidden once that header line exists — one provenance line,
+   never the duplicated copy the reject measured. */
+.rc-dateline-strip {
+  display: flex;
+  align-items: center;
+  block-size: 24px;
+  min-block-size: 24px;
+  padding-inline: 16px;
+  border-block-end: 1px solid var(--rc-line);
+  background: var(--rc-paper);
+  font: 600 10px/14px var(--rc-font-mono);
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--rc-muted);
+  white-space: nowrap;
+}
+[dir="rtl"] .rc-dateline-strip {
+  letter-spacing: 0;
+  text-transform: none;
+}
+@media (min-width: 1024px) {
+  .rc-dateline-strip {
+    display: none;
+  }
+}
+
+/* ---- H-04 — hero search card: label 10px mono + 6px gap ------------
+   The card wrapper takes the hero's right column at 1280 (spec §4.1:
+   380px search card) instead of the bare form doing it. */
+.rc-hero-search-card {
+  margin-block-start: 20px;
+}
+.rc-search-label {
+  display: block;
+  margin-block-end: 6px;
+  font: 600 10px/14px var(--rc-font-mono);
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--rc-ink-2);
+}
+[dir="rtl"] .rc-search-label {
+  letter-spacing: 0;
+  text-transform: none;
+}
+.rc-hero-search-card .rc-hero-search {
+  margin-block-start: 0;
+}
+@media (min-width: 1024px) {
+  .rc-hero-search-card {
+    grid-column: 2;
+    grid-row: 2 / span 2;
+    margin-block-start: 0;
+  }
+  .rc-hero-search-card .rc-hero-search {
+    max-inline-size: none;
+  }
+}
+
+/* ---- H-04 — hint chips are 32px with the 1px strong rule ----------- */
+.rc-suggestion {
+  block-size: 32px;
+  min-block-size: 32px;
+  padding-inline: 10px;
+}
+
+/* ---- H-03/H-11 — hero lede 15/23 at 375, 17/27 at 1280 -------------
+   Arabic keeps its designed 1.8 leading (§2.3) instead of the EN 23px. */
+.rc-hero .lead {
+  font: 400 15px/23px var(--rc-font-body);
+}
+@media (min-width: 1024px) {
+  .rc-hero .lead {
+    font: 400 17px/27px var(--rc-font-body);
+  }
+}
+[dir="rtl"] .rc-hero .lead {
+  font: 400 15px/27px var(--rc-font-arabic);
+}
+@media (min-width: 1024px) {
+  [dir="rtl"] .rc-hero .lead {
+    font: 400 17px/31px var(--rc-font-arabic);
+  }
+}
+
+/* ---- H-03 advisory — the brand word is colour only; the underline was
+   extra decoration not in the spec, and the RTL absolute overlay that
+   existed only to host it goes with it. */
+.hero-accent {
+  border-bottom: 0;
+}
+[dir="rtl"] .hero-accent {
+  position: static;
+  border-bottom: 0;
+}
+
+/* ---- H-05 — retailer pulse: 2×3 grid of 56px cells at 375, 6 cells
+   across at 1280. Status is an icon + text stamp (§3.5), never a
+   colour-only dot, and the checked-but-not-shown count rides the module
+   note so the grid stays six cells. */
+.rc-retailer-strip {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 1px;
+  background: var(--rc-line);
+  border: 1px solid var(--rc-line);
+  margin-block-start: 12px;
+}
+.rc-retailer {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-content: center;
+  gap: 4px;
+  block-size: 56px;
+  min-block-size: 56px;
+  padding: 6px 8px;
+  background: var(--rc-surface);
+  border: 0;
+  min-inline-size: 0;
+}
+.rc-retailer .logo {
+  font: 600 11px/1.3 var(--rc-font-body);
+  color: var(--rc-ink);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.rc-retailer-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  max-inline-size: 100%;
+  min-block-size: 16px;
+  padding-inline: 4px;
+  border: 1px solid var(--rc-line-strong);
+  background: transparent;
+  color: var(--rc-muted);
+  font: 600 9px/12px var(--rc-font-mono);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  white-space: nowrap;
+  overflow: hidden;
+}
+.rc-retailer-status.is-live {
+  background: var(--rc-live);
+  border-color: var(--rc-ink);
+  color: var(--rc-live-ink);
+}
+.rc-retailer-icon {
+  display: inline-flex;
+  flex: none;
+}
+[dir="rtl"] .rc-retailer-status {
+  letter-spacing: 0;
+  text-transform: none;
+}
+@media (min-width: 768px) and (max-width: 1023px) {
+  .rc-retailer-strip {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+@media (min-width: 1024px) {
+  .rc-retailer-strip {
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+  }
+}
+
+/* ---- H-06 — price drops: three 72px ledger rows --------------------
+   Rank rail 24px, two-line title, merchant/checked line, price 30px,
+   delta 8px mono in the savings token (--rc-save in the REEA-1287 token
+   sheet is shipped here as --rc-savings, same #0B6B3A / dark #6EE7A8),
+   struck baseline 8px mono. ALL DROPS stays 10px mono (the module-head
+   action already carries that). No thumbnail: a drop row is a ledger
+   line, not a card. */
+.rc-drop-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0;
+  margin-block-start: 12px;
+  border-block-start: 1px solid var(--rc-line);
+}
+.rc-drop-card {
+  display: grid;
+  grid-template-columns: 24px minmax(0, 1fr) auto;
+  column-gap: 8px;
+  align-items: center;
+  block-size: 72px;
+  min-block-size: 72px;
+  max-block-size: 72px;
+  padding-block: 8px;
+  padding-inline: 0;
+  border: 0;
+  border-block-end: 1px solid var(--rc-line);
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+  overflow: hidden;
+}
+.rc-drop-rank {
+  font: 600 10px/14px var(--rc-font-mono);
+  letter-spacing: 0.12em;
+  color: var(--rc-muted);
+}
+.rc-drop-main {
+  display: grid;
+  gap: 2px;
+  align-content: center;
+  min-inline-size: 0;
+}
+.rc-drop-card .name {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  font: 600 16px/19px var(--rc-font-body);
+  color: var(--rc-ink);
+  text-decoration: none;
+  min-block-size: 0;
+  overflow: hidden;
+}
+.rc-drop-checked {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin-block-start: 0;
+  font: 600 8px/10px var(--rc-font-mono);
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--rc-muted);
+  white-space: nowrap;
+  overflow: hidden;
+}
+[dir="rtl"] .rc-drop-checked {
+  letter-spacing: 0;
+  text-transform: none;
+}
+.rc-drop-live {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding-inline: 4px;
+  min-block-size: 14px;
+  border: 1px solid var(--rc-ink);
+  background: var(--rc-live);
+  color: var(--rc-live-ink);
+  font: 600 8px/10px var(--rc-font-mono);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+[dir="rtl"] .rc-drop-live {
+  letter-spacing: 0;
+  text-transform: none;
+}
+.rc-drop-figures {
+  display: grid;
+  gap: 2px;
+  justify-items: end;
+}
+.rc-drop-card .price {
+  font: 700 30px/30px var(--rc-font-display);
+  letter-spacing: -0.02em;
+  color: var(--rc-ink);
+  white-space: nowrap;
+  margin-block-start: 0;
+}
+.rc-drop-card .drop {
+  display: block;
+  margin-block-start: 0;
+  font: 600 8px/10px var(--rc-font-mono);
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--rc-savings);
+  white-space: nowrap;
+  text-align: end;
+}
+[dir="rtl"] .rc-drop-card .drop {
+  letter-spacing: 0;
+  text-transform: none;
+}
+.rc-drop-struck {
+  display: block;
+  margin-block-start: 0;
+  font: 500 8px/10px var(--rc-font-mono);
+  letter-spacing: 0.04em;
+  color: var(--rc-muted);
+  text-decoration: line-through;
+  text-align: end;
+}
+[dir="rtl"] .rc-drop-struck {
+  letter-spacing: 0;
+}
+
+/* ---- H-11 — 1280 drops (1.4fr) + category index (1fr), 56px gap ----
+   One section, two columns; below 1024 the two blocks stack with a rule
+   between them. The index keeps two columns so it holds the 1fr rail. */
+.rc-home-split {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0;
+}
+.rc-home-split > .rc-split-col + .rc-split-col {
+  margin-block-start: 24px;
+  padding-block-start: 24px;
+  border-block-start: 1px solid var(--rc-line);
+}
+.rc-home-split .rc-cat-grid {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+@media (min-width: 1024px) {
+  .rc-home-split {
+    grid-template-columns: 1.4fr 1fr;
+    gap: 56px;
+    align-items: start;
+  }
+  .rc-home-split > .rc-split-col + .rc-split-col {
+    margin-block-start: 0;
+    padding-block-start: 0;
+    border-block-start: 0;
+  }
+}
