@@ -8,6 +8,7 @@ import ProductPageViewBeacon from "@/components/ProductPageViewBeacon";
 import ProductStructuredData from "@/components/ProductStructuredData";
 import { PRODUCTS } from "@/lib/feed";
 import { loadPdpPageData } from "@/lib/pdp-page-data";
+import { seedCatalogPageWithLastObservation } from "@/lib/collect/last-observation";
 import {
   canonicalProductIdForSlug,
   humanizeProductSlug,
@@ -175,6 +176,24 @@ export default async function ProductPage({
   // surface never has to bundle the catalog. A served coupon always wins.
   const catalogRow = PRODUCTS.find((p) => p.productId === canonicalProductId);
   const fallbackCoupons = catalogRow?.coupons ?? [];
+  // REEA-1360 reopen (REEA-1343) — the alternatives ledger renders a 64px
+  // retailer image thumb. A catalog alternative carries no image of its own;
+  // its LAST VERIFIED observation does (same evidence source the PDP seed
+  // uses, no extra retailer hop). Missing observation → the monogram tile.
+  const alternativesWithImages = await Promise.all(
+    painted.alternatives.map(async (a) => {
+      if (a.image) return a;
+      const row = PRODUCTS.find((p) => p.productId === a.productId);
+      if (!row) return a;
+      const observed = await seedCatalogPageWithLastObservation(row);
+      const image = observed.image ?? observed.offers.find((o) => o.image)?.image;
+      return image ? { ...a, image } : a;
+    }),
+  );
+  const paintedWithAlternatives = {
+    ...painted,
+    alternatives: alternativesWithImages,
+  };
 
   // REEA-1396 — the per-serve key for the product-detail page-view beacon:
   // generated once per server render, so one serve = one `product_view`
@@ -195,7 +214,7 @@ export default async function ProductPage({
           it into the document head (server-rendered; no client JS needed). */}
       <meta property="og:type" content="product" />
       <ProductHero
-        product={painted}
+        product={paintedWithAlternatives}
         country={country}
         locale={locale}
         query={carriedQuery ?? ""}

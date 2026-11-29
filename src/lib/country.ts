@@ -222,7 +222,10 @@ export function filterProductsByCountry(
       // REEA-1236 — KWD-space rebuild with the winning offer's own currency +
       // native amount; a raw native minimum must never reach a KD label.
       const priced = alternativeFromPriceOf(altOffers);
-      return priced == null ? [] : [{ ...a, ...priced }];
+      const image = a.image ?? alt.image ?? altOffers.find((o) => o.image)?.image;
+      return priced == null
+        ? []
+        : [{ ...a, ...priced, ...(image ? { image } : {}) }];
     });
     return { ...p, offers, alternatives };
   });

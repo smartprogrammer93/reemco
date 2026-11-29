@@ -1305,11 +1305,38 @@ function ProductHeroBody({
                     const figure = cheaperClaim
                       ? railFromPriceLabelGuarded(a, variantBaseKwd, locale)
                       : railFromPriceLabel(a, locale);
+                    // REEA-1360 reopen — resolve the proxied thumb once; an
+                    // absent/unproxyable image falls back to the monogram.
+                    const altImage = a.image ? proxiedImageSrc(a.image) : undefined;
                     return (
                       <li key={a.productId} className={`rc-alt ${cheaperClaim ? "rc-alt-row" : "rc-pair-row"}`}>
                         <LocaleLink href={buildResultsHref(a.title, 1, viewCountry)} className="rc-alt-link">
-                          <span className="rc-alt-thumb" aria-hidden>
-                            {initialsOf(a.title)}
+                          {/* REEA-1360 reopen (REEA-1343) — a real 64px retailer
+                              image when the served alternative carries one, through
+                              the existing /api/image proxy; otherwise the monogram
+                              tile (never a stock photo). */}
+                          <span className="rc-alt-thumb" aria-hidden={altImage ? undefined : true}>
+                            {altImage ? (
+                              isProxiedImageSrc(altImage) ? (
+                                <ProxyRetryImage
+                                  src={altImage}
+                                  alt={cleanDisplayTitle(a.title)}
+                                  width={64}
+                                  height={64}
+                                />
+                              ) : (
+                                <Image
+                                  src={altImage}
+                                  alt={cleanDisplayTitle(a.title)}
+                                  width={64}
+                                  height={64}
+                                  unoptimized
+                                  referrerPolicy="no-referrer"
+                                />
+                              )
+                            ) : (
+                              initialsOf(a.title)
+                            )}
                           </span>
                           {/* REEA-1360 reopen (REEA-1343) — the price is its own
                               line at the row's inline-end, so the name keeps the

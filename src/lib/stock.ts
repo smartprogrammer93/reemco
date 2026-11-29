@@ -124,7 +124,12 @@ export function filterProductsByStock(
       // minimum, so a SAR 3,279 listing painted "from KD 3,279" on a card whose
       // headline said KD 383.44.
       const priced = alternativeFromPriceOf(altOffers);
-      return priced == null ? [] : [{ ...a, ...priced }];
+      // REEA-1360 reopen — carry the referenced item's own retailer image so
+      // the alternatives ledger can render a real 64px thumb.
+      const image = a.image ?? alt.image ?? altOffers.find((o) => o.image)?.image;
+      return priced == null
+        ? []
+        : [{ ...a, ...priced, ...(image ? { image } : {}) }];
     });
     out.push({ ...p, offers, alternatives });
   }

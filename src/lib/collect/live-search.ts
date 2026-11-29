@@ -3825,6 +3825,15 @@ function finalizeGroups(
         fromPrice: rollup.value,
         fromCurrency: rollup.offer.currency,
         fromNativePrice: composition.effective ?? composition.listed,
+        // REEA-1360 reopen — the winning offer's own retailer image rides the
+        // alternative so the 64px ledger thumb can show real imagery through
+        // the existing /api/image proxy (monogram when absent).
+        ...(rollup.offer.image
+          ? { image: rollup.offer.image }
+          : (() => {
+              const withImage = g.offers.find((o) => o.image);
+              return withImage?.image ? { image: withImage.image } : {};
+            })()),
       };
       metas.set(g, m);
     }

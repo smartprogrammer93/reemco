@@ -3471,3 +3471,27 @@ body:has(.rc-dateline-strip) .site-header .rc-dateline {
     font: 700 26px/30px var(--rc-font-display);
   }
 }
+
+/* REEA-1360 reopen (REEA-1343, second pass) — the 64px thumb must be able to
+   hold a real image, and the 1280 offer rows must measure exactly 64px
+   (measured 65px on bd6a9793: the 1px divider sat outside a 64px box). */
+.rc-alt-thumb {
+  position: relative;
+  overflow: hidden;
+}
+.rc-alt-thumb img {
+  position: absolute;
+  inset: 0;
+  inline-size: 100%;
+  block-size: 100%;
+  object-fit: contain;
+}
+@media (min-width: 1280px) {
+  .rc-product-main .rc-offers-table .rc-offer-row {
+    box-sizing: border-box;
+    grid-template-rows: 63px;
+    block-size: 64px;
+    min-block-size: 64px;
+    max-block-size: 64px;
+  }
+}

@@ -171,6 +171,13 @@ export interface ProductAlternative {
    * its own currency symbol instead of a KD label.
    */
   fromNativePrice?: number;
+  /**
+   * REEA-1360 reopen (REEA-1343) — the referenced item's own retailer image,
+   * when the served record carries one. The alternatives ledger renders it
+   * through the existing /api/image proxy in a 64px thumb; absent means the
+   * renderer shows the product monogram tile (never a stock photo).
+   */
+  image?: string;
 }
 
 /** A single normalized product record from the feed. */
