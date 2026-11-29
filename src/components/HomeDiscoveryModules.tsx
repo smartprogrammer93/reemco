@@ -1,4 +1,4 @@
-import Link from "next/link";
+import LocaleLink from "@/components/LocaleLink";
 import Image from "next/image";
 import { formatPrimaryPrice } from "@/lib/format";
 import { isProxiedImageSrc, proxiedImageSrc } from "@/lib/image-proxy";
@@ -112,7 +112,7 @@ function PriceDrops({
         const thumb = proxiedImageSrc(d.image);
         return (
           <article className="rc-drop-card" key={`${d.productId}-${d.merchant}`}>
-            <Link href={d.href} className="rc-drop-thumb" aria-label={d.title}>
+            <LocaleLink href={d.href} className="rc-drop-thumb" aria-label={d.title}>
               {thumb ? (
                 isProxiedImageSrc(thumb) ? (
                   <ProxyRetryImage src={thumb} alt={`${d.title} — product image`} width={96} height={96} />
@@ -135,11 +135,11 @@ function PriceDrops({
                   </svg>
                 </span>
               )}
-            </Link>
+            </LocaleLink>
             <div>
-              <Link href={d.href} className="name">
+              <LocaleLink href={d.href} className="name">
                 <bdi>{d.title}</bdi>
-              </Link>
+              </LocaleLink>
               <div className="price tabular">
                 {priceLead ? <span className="price-from">{priceLead}</span> : null}
                 <bdi>{price}</bdi>
@@ -182,7 +182,7 @@ function Categories({
   return (
     <div className="rc-cat-grid">
       {module.items.map((c: HomeCategory) => (
-        <Link className="rc-cat" href={c.href} key={c.id}>
+        <LocaleLink className="rc-cat" href={c.href} key={c.id}>
           <span>
             {c.label[locale]}
             {c.count > 0 ? <span className="rc-cat-count">{c.count}</span> : null}
@@ -190,7 +190,7 @@ function Categories({
           <svg className="rc-icon-dir" width={16} height={16} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" aria-hidden>
             <path d="M5 12h14M13 6l6 6-6 6" />
           </svg>
-        </Link>
+        </LocaleLink>
       ))}
     </div>
   );
@@ -342,9 +342,9 @@ export default async function HomeDiscoveryModules({
           </>
         }
         action={
-          <Link href="/results?q=price%20drop" className="rc-live-note">
+          <LocaleLink href="/results?q=price%20drop" className="rc-live-note">
             {t.homeAllDrops}
-          </Link>
+          </LocaleLink>
         }
       >
         <PriceDrops module={data.priceDrops} locale={locale} nowMs={nowMs} />

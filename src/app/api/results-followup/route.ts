@@ -53,6 +53,7 @@ import { queryCacheKey } from "@/lib/query-cache";
 // under the same memo identity and fresh window the page's memo uses.
 import { replayFreshSharedQuerySnapshot } from "@/lib/collect/query-layer";
 import { LOCALE_COOKIE, resolveUiLocale } from "@/lib/i18n";
+import { isSupportedLocale } from "@/lib/locale-url";
 import { checkRateLimitShared } from "@/lib/rate-limit-kv";
 import { rateLimitHeaders } from "@/lib/rate-limit";
 
@@ -101,7 +102,14 @@ export async function GET(req: Request): Promise<Response> {
   const localeCookie = (req.headers.get("cookie") ?? "").match(
     new RegExp(`(?:^|;\\s*)${LOCALE_COOKIE}=([^;]+)`),
   )?.[1];
-  const locale = resolveUiLocale(localeCookie, req.headers.get("accept-language"), query);
+  // REEA-1321 — the page states its locale on the request, because an /ar
+  // document must fold in AR representative titles even when the rc_locale
+  // cookie says EN (URL wins). Whitelisted only: anything else falls back to
+  // the existing cookie/Accept-Language/query chain.
+  const statedLocale = url.searchParams.get("locale");
+  const locale = isSupportedLocale(statedLocale)
+    ? statedLocale
+    : resolveUiLocale(localeCookie, req.headers.get("accept-language"), query);
 
   // Same-worker fast path: the page's own run is still pending on this
   // thread — await its converged chain, no extra hop traffic at all.

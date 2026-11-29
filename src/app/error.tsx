@@ -1,11 +1,15 @@
 "use client";
 
-import { clientLocale, getStrings } from "@/lib/i18n";
+import { getStrings } from "@/lib/i18n";
+import { useDocumentLocale } from "@/components/LocaleLink";
 
 /* Brief v4 error state: inline card (no overlay), plain human message; Retry
  * re-runs with the same URL, so the query survives exactly. */
 export default function GlobalRouteError({ reset }: { error: Error; reset: () => void }) {
-  const t = getStrings(clientLocale());
+  // REEA-1321 — the boundary renders inside the root layout, so it reads the
+  // document locale the server resolved (an /ar error state must not flip to
+  // EN chrome because the cookie says en).
+  const t = getStrings(useDocumentLocale());
   return (
     <div
       className="mx-auto w-full px-6 py-6"

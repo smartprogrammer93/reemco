@@ -45,9 +45,11 @@ import {
   scopeProductsByMarket,
 } from "@/lib/market";
 import { LOCALE_COOKIE, resolveUiLocale } from "@/lib/i18n";
+import { urlLocaleOf } from "@/lib/i18n-server";
 import { isRefreshSignal, REFRESH_COOKIE } from "@/lib/query-cache";
 import { buildResultsMeta } from "@/lib/results-meta";
 import { siteOrigin } from "@/lib/site-origin";
+import { localeAlternates } from "@/lib/locale-url";
 import { sanitizeSearchQuery, sanitizePage } from "@/lib/search-params";
 import { filterProductsByStock, resolveResultsStock } from "@/lib/stock";
 import { appendEvents } from "@/lib/event-store";
@@ -86,7 +88,8 @@ export async function generateMetadata({
   // cookie and no Accept-Language header, an Arabic-script query decides the
   // session, so "آيفون" gets the Arabic title template instead of the mixed
   // "آيفون prices in Kuwait - Reemco".
-  const locale = resolveUiLocale(hint.localeCookie, hint.acceptLanguage, query);
+  // REEA-1321 — the URL prefix wins over the cookie preference chain.
+  const locale = hint.urlLocale ?? resolveUiLocale(hint.localeCookie, hint.acceptLanguage, query);
   const meta = buildResultsMeta({ query, country, locale });
   // REEA-1168 AC-3 — the query surface keeps ONE canonical shape: /results?q=
   // (never the /search duplicate, never the market/stock filter params, which
@@ -97,11 +100,20 @@ export async function generateMetadata({
   const page = sanitizePage(params.page);
   const queryPart = query ? `?q=${encodeURIComponent(query)}` : "";
   const pagePart = page > 1 ? `${queryPart ? "&" : "?"}page=${page}` : "";
-  const canonical = `${siteOrigin()}/results${queryPart}${pagePart}`;
+  // REEA-1321 — self-referencing canonical per locale plus the reciprocal
+  // en/ar/x-default set: AR canonicalises to /ar/results..., never to the EN
+  // URL (which made Google treat AR as a duplicate of EN), and both locales
+  // advertise the same alternates so the pair is reciprocal.
+  const alternates = localeAlternates({
+    locale,
+    origin: siteOrigin(),
+    path: "/results",
+    search: `${queryPart}${pagePart}`,
+  });
   return {
     title: meta.title,
     description: meta.description,
-    alternates: { canonical },
+    alternates: { canonical: alternates.canonical, languages: alternates.languages },
   };
 }
 
@@ -143,6 +155,8 @@ async function readPreferenceHint(): Promise<{
   acceptLanguage: string | null;
   refresh: boolean;
   userAgent: string | null;
+  /** REEA-1321 — the locale the URL states (/ar...), which wins over cookies. */
+  urlLocale: "en" | "ar" | undefined;
 }> {
   try {
     const cookieStore = await cookies();
@@ -157,9 +171,13 @@ async function readPreferenceHint(): Promise<{
       // REEA-965 — read for the shared bot-traffic decision only (FR-3.2);
       // the UA string itself is never stored on any event.
       userAgent: headersList.get("user-agent"),
+      // REEA-1321 — the URL prefix is the source of truth (the proxy sets
+      // x-locale only for /ar...), so a prefixed request renders AR even when
+      // rc_locale says EN (AC3), and a bare request keeps the cookie chain.
+      urlLocale: urlLocaleOf(headersList),
     };
   } catch {
-    return { cookie: undefined, localeCookie: undefined, acceptLanguage: null, refresh: false, userAgent: null };
+    return { cookie: undefined, localeCookie: undefined, acceptLanguage: null, refresh: false, userAgent: null, urlLocale: undefined };
   }
 }
 
@@ -241,7 +259,9 @@ export default async function ResultsPage({
   // rc_locale cookie wins, then the coarse Accept-Language hint, then the
   // Arabic-script query text (REEA-448 G2), then "en" — the same call the
   // metadata above makes, so chrome and title never fork on locale.
-  const locale = resolveUiLocale(hint.localeCookie, hint.acceptLanguage, query);
+  // REEA-1321 — same precedence as the metadata: a /ar URL renders Arabic
+  // even when the cookie says EN, so chrome and title never fork on locale.
+  const locale = hint.urlLocale ?? resolveUiLocale(hint.localeCookie, hint.acceptLanguage, query);
   // REEA-186 — stock selection (`?oos=1` shows out-of-stock listings).
   // Default hides them; the ResultsClient view applies it BEFORE slicing each
   // staged snapshot so counts and pages match the visible set. Offers stay

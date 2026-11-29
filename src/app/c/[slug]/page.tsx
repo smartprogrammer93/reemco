@@ -1,6 +1,6 @@
 import { Suspense } from "react";
 import type { Metadata } from "next";
-import Link from "next/link";
+import LocaleLink from "@/components/LocaleLink";
 import { notFound } from "next/navigation";
 import { after } from "next/server";
 import { cookies, headers } from "next/headers";
@@ -28,6 +28,7 @@ import { resolveRequestLocale } from "@/lib/i18n-server";
 import { countryLabel } from "@/lib/results-meta";
 import { fill, getStrings } from "@/lib/i18n";
 import { siteOrigin } from "@/lib/site-origin";
+import { localeAlternates } from "@/lib/locale-url";
 import "../../surfaces.css";
 
 /**
@@ -71,13 +72,21 @@ export async function generateMetadata({
     prefs.acceptLanguage,
   );
   const market = countryLabel(country, locale);
+  // REEA-1321 — the category surface is an indexable route, so it carries the
+  // self-canonical for its locale plus the reciprocal en/ar/x-default
+  // alternates (home, results, PDP and category are the four AC4 surfaces).
+  const alternates = localeAlternates({
+    locale,
+    origin: siteOrigin(),
+    path: `/c/${def.slug}`,
+  });
   return {
     title: fill(t.productMetaTitle, { title: def.label[locale], country: market }),
     description: fill(t.productMetaDescription, {
       title: def.label[locale],
       country: market,
     }),
-    alternates: { canonical: `${siteOrigin()}/c/${def.slug}` },
+    alternates: { canonical: alternates.canonical, languages: alternates.languages },
   };
 }
 
@@ -238,7 +247,7 @@ export default async function CategoryPage({
       }}
     >
       <nav aria-label={copy.breadcrumbBrowse} className="rc-cat-crumb">
-        <Link href="/">{copy.breadcrumbHome}</Link>
+        <LocaleLink href="/">{copy.breadcrumbHome}</LocaleLink>
         <span aria-hidden>/</span>
         <span>{copy.breadcrumbBrowse}</span>
         <span aria-hidden>/</span>
@@ -301,7 +310,7 @@ export default async function CategoryPage({
         <ul>
           {CATEGORY_SURFACES.filter((c) => c.slug !== def.slug).map((c) => (
             <li key={c.slug}>
-              <Link href={categoryHref(c.slug)}>{c.label[locale]}</Link>
+              <LocaleLink href={categoryHref(c.slug)}>{c.label[locale]}</LocaleLink>
             </li>
           ))}
         </ul>

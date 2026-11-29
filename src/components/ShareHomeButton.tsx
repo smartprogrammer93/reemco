@@ -1,4 +1,5 @@
 import { getStrings, type Locale } from "@/lib/i18n";
+import { localizedPath } from "@/lib/locale-url";
 
 /**
  * REEA-1328 — the home surface's share entry point. REEA-1316 measured
@@ -19,10 +20,13 @@ export default function ShareHomeButton({
   origin: string;
 }) {
   const t = getStrings(locale);
+  // REEA-1321 — the shared home link is locale-scoped: an Arabic surface
+  // shares /ar so the recipient opens Arabic (URL is the source of truth).
+  const homeUrl = `${origin.replace(/\/+$/, "")}${localizedPath(locale, "/")}`;
   const message =
     locale === "ar"
-      ? `ريمكو — قارن الأسعار المباشرة لدى متاجر الكويت\n${origin}/`
-      : `Reemco — compare live prices across Kuwait retailers\n${origin}/`;
+      ? `ريمكو — قارن الأسعار المباشرة لدى متاجر الكويت\n${homeUrl}`
+      : `Reemco — compare live prices across Kuwait retailers\n${homeUrl}`;
   return (
     <a
       href={`https://wa.me/?text=${encodeURIComponent(message)}`}

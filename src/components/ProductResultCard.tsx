@@ -1,4 +1,4 @@
-import Link from "next/link";
+import LocaleLink, { useDocumentLocale } from "@/components/LocaleLink";
 import Image from "next/image";
 import type { NormalizedProduct, PriceOffer, ProductAlternative } from "@/types/product";
 import { buildProductHref, buildResultsHref, type CountryCode } from "@/lib/country";
@@ -43,6 +43,7 @@ import { cleanDisplayTitle, displayTitleChanged } from "@/lib/display-title";
 import { isProxiedImageSrc, proxiedImageSrc } from "@/lib/image-proxy";
 import ProxyRetryImage from "@/components/ProxyRetryImage";
 import { clientLocale, fill, getStrings, type Locale } from "@/lib/i18n";
+import { localeHref } from "@/lib/locale-url";
 import FreshnessBadge from "@/components/FreshnessBadge";
 import OfferStatusToken from "@/components/OfferStatus";
 import { offerStatusForOffer } from "@/lib/offer-status";
@@ -690,6 +691,11 @@ export default function ProductResultCard({
 }) {
   const detail = variant === "detail";
   const t = getStrings(locale ?? clientLocale());
+  // REEA-1321 — the "cheaper alternatives" anchors are plain <a> (no
+  // prefetch), but they are internal navigations: keep them inside /ar when
+  // the document is Arabic. The layout provider carries the server locale.
+  const documentLocale = useDocumentLocale();
+  const uiLocale = locale ?? documentLocale;
   const displayTitle = cleanDisplayTitle(product.title);
   const titleChanged = displayTitleChanged(product.title, displayTitle);
   // REEA-1177 AC 6d-1/6d-2 — the card speaks for the selected market; the
@@ -951,7 +957,7 @@ export default function ProductResultCard({
                       className="flex min-h-12 flex-wrap items-center justify-between gap-x-2 gap-y-0.5 rounded px-1 py-1 hover:bg-[var(--rc-canvas)]"
                     >
                       <a
-                        href={buildResultsHref(a.title, 1, viewCountry, showOutOfStock)}
+                        href={localeHref(uiLocale, buildResultsHref(a.title, 1, viewCountry, showOutOfStock))}
                         className="min-w-0 hover:underline"
                         style={{ font: "var(--rc-text-body)", fontWeight: 500, color: "var(--rc-ink)" }}
                         title={displayTitleChanged(a.title, cleanDisplayTitle(a.title)) ? a.title : undefined}
@@ -1051,9 +1057,9 @@ export default function ProductResultCard({
       />
 
       <h2 className="rc-card-title" title={titleChanged ? product.title : undefined}>
-        <Link href={buildProductHref(product.productId, query, viewCountry, clickSeed)} className="hover:underline">
+        <LocaleLink href={buildProductHref(product.productId, query, viewCountry, clickSeed)} className="hover:underline">
           <bdi>{displayTitle}</bdi>
-        </Link>
+        </LocaleLink>
       </h2>
 
       {titleChanged && (
@@ -1225,9 +1231,9 @@ export default function ProductResultCard({
             ))}
           </div>
           {offers.length > SHELF_VISIBLE_OFFER_ROWS && (
-            <Link href={buildProductHref(product.productId, query, viewCountry, clickSeed)} className="rc-view-all">
+            <LocaleLink href={buildProductHref(product.productId, query, viewCountry, clickSeed)} className="rc-view-all">
               {fill(t.viewAllOffers, { n: offers.length })}
-            </Link>
+            </LocaleLink>
           )}
         </section>
       )}
@@ -1325,7 +1331,7 @@ export default function ProductResultCard({
                         className="flex min-h-12 flex-wrap items-center justify-between gap-x-2 gap-y-0.5 rounded px-1 py-1 hover:bg-[var(--rc-canvas)]"
                       >
                         <a
-                          href={buildResultsHref(a.title, 1, viewCountry, showOutOfStock)}
+                          href={localeHref(uiLocale, buildResultsHref(a.title, 1, viewCountry, showOutOfStock))}
                           className="min-w-0 hover:underline"
                           style={{ font: "var(--rc-text-body)", fontWeight: 500, color: "var(--rc-ink)" }}
                           title={displayTitleChanged(a.title, cleanDisplayTitle(a.title)) ? a.title : undefined}

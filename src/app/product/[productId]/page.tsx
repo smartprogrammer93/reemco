@@ -22,6 +22,7 @@ import { resolveRequestLocale } from "@/lib/i18n-server";
 import { sanitizeSearchQuery } from "@/lib/search-params";
 import { decodeClickSeed, mergeSeededOfferRows } from "@/lib/pdp-click-seed";
 import { siteOrigin } from "@/lib/site-origin";
+import { localeAlternates } from "@/lib/locale-url";
 import "../../surfaces.css";
 
 /**
@@ -47,15 +48,23 @@ export async function generateMetadata({
   const title = productTitleForId(canonicalId) ?? humanizeProductSlug(productId);
   const marketLabel = countryLabel(country, locale);
   const strings = getStrings(locale);
+  // REEA-1321 — self-referencing canonical per locale plus reciprocal
+  // en/ar/x-default alternates on the PDP, matching the one canonical key the
+  // sitemap lists (REEA-1269). The locale comes from the URL prefix first
+  // (resolveRequestLocale honours x-locale), so /ar/product/<slug> never
+  // advertises the bare EN URL as its canonical.
+  const alternates = localeAlternates({
+    locale,
+    origin: siteOrigin(),
+    path: `/product/${encodeURIComponent(canonicalId)}`,
+  });
   return {
     title: fill(strings.productMetaTitle, { title, country: marketLabel }),
     description: fill(strings.productMetaDescription, {
       title,
       country: marketLabel,
     }),
-    alternates: {
-      canonical: `${siteOrigin()}/product/${encodeURIComponent(canonicalId)}`,
-    },
+    alternates: { canonical: alternates.canonical, languages: alternates.languages },
   };
 }
 

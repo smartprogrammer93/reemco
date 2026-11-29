@@ -2,7 +2,7 @@
 
 import { Component, Suspense, useEffect, useMemo, useRef, useState, use, type ReactNode } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
-import Link from "next/link";
+import LocaleLink from "@/components/LocaleLink";
 import FilterBar from "@/components/FilterBar";
 import { StatusLegend } from "@/components/OfferStatus";
 import ProductResultCard from "@/components/ProductResultCard";
@@ -337,9 +337,9 @@ function EmptyState({
       {hidden ? null : (
         <div className="mt-4 flex flex-wrap gap-2" data-empty-suggestions="true">
           {suggestions.map((q) => (
-            <Link key={q} href={buildResultsHref(q, 1, country)} className="query-pill query-pill-on-light">
+            <LocaleLink key={q} href={buildResultsHref(q, 1, country)} className="query-pill query-pill-on-light">
               {q}
-            </Link>
+            </LocaleLink>
           ))}
         </div>
       )}
@@ -478,7 +478,7 @@ function RelatedBand({
           return (
             <li key={p.productId} className="related-item" data-related-item="true">
               <span className="related-chip">{t.relatedChip}</span>
-              <Link
+              <LocaleLink
                 href={`/product/${encodeURIComponent(p.productId)}`}
                 className="related-item-link focusable"
                 aria-label={`${t.relatedChip}: ${p.title}`}
@@ -496,7 +496,7 @@ function RelatedBand({
                     {t.fromWord} {formatPrice(priced.price, priced.currency, locale)}
                   </span>
                 ) : null}
-              </Link>
+              </LocaleLink>
             </li>
           );
         })}
@@ -537,7 +537,7 @@ function AccessoryBand({
           return (
             <li key={p.productId} className="related-item" data-accessory-item="true">
               <span className="related-chip">{t.accessoryChip}</span>
-              <Link
+              <LocaleLink
                 href={`/product/${encodeURIComponent(p.productId)}`}
                 className="related-item-link focusable"
                 aria-label={`${t.accessoryChip}: ${p.title}`}
@@ -554,7 +554,7 @@ function AccessoryBand({
                     {t.fromWord} {formatPrice(priced.price, priced.currency, locale)}
                   </span>
                 ) : null}
-              </Link>
+              </LocaleLink>
             </li>
           );
         })}
@@ -616,7 +616,7 @@ function ZeroRecovery({
                 <span className="related-chip">
                   {fill(t.closestMatchChip, { term: item.matchedTerm })}
                 </span>
-                <Link
+                <LocaleLink
                   href={`/product/${encodeURIComponent(item.product.productId)}`}
                   className="related-item-link focusable"
                   aria-label={`${fill(t.closestMatchChip, { term: item.matchedTerm })}: ${item.product.title}`}
@@ -635,7 +635,7 @@ function ZeroRecovery({
                   <span className="related-item-meta" style={{ font: "var(--rc-text-small)", color: "var(--rc-muted)" }}>
                     {t.fromWord} {formatPrice(item.price, item.currency, locale)}
                   </span>
-                </Link>
+                </LocaleLink>
               </li>
             ))}
           </ul>
@@ -669,7 +669,7 @@ function ZeroRecovery({
                 data-market={item.market}
               >
                 <span className="related-chip">{marketName(item.market, l)}</span>
-                <Link
+                <LocaleLink
                   href={`/product/${encodeURIComponent(item.product.productId)}`}
                   className="related-item-link focusable"
                   aria-label={`${marketName(item.market, l)}: ${item.product.title}`}
@@ -688,7 +688,7 @@ function ZeroRecovery({
                   <span className="related-item-meta" style={{ font: "var(--rc-text-small)", color: "var(--rc-muted)" }}>
                     {t.fromWord} {formatPrice(item.price, item.currency, locale)}
                   </span>
-                </Link>
+                </LocaleLink>
               </li>
             ))}
           </ul>
@@ -1973,7 +1973,10 @@ function StagedResults(props: {
     if (followedQueryRef.current === query) return;
     followedQueryRef.current = query;
     const controller = new AbortController();
-    fetch(`/api/results-followup?q=${encodeURIComponent(query)}`, { signal: controller.signal })
+    fetch(
+      `/api/results-followup?q=${encodeURIComponent(query)}&locale=${locale}`,
+      { signal: controller.signal },
+    )
       .then((res) => (res.ok ? (res.json() as Promise<LiveSearchResult | null>) : null))
       .then((late) => {
         if (!late || !Array.isArray(late.products)) return;
@@ -1985,7 +1988,10 @@ function StagedResults(props: {
       })
       .finally(() => setFeedDone(true));
     return () => controller.abort();
-  }, [query]);
+    // REEA-1321 — the follow-up feed must answer in the SAME locale the page
+    // rendered (an /ar page cannot fold in EN representative titles), so the
+    // whitelisted locale rides the request and a locale change re-runs it.
+  }, [query, locale]);
 
   // REEA-37 funnel events fire once per CONVERGED result set (identity with
   // the REEA-186 stock selection included), so partial flushes never emit

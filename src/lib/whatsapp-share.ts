@@ -30,6 +30,7 @@ import type { CountryCode } from "@/lib/country";
 import { cleanDisplayTitle } from "@/lib/display-title";
 import { formatCountryPrice, toKwdNumeric } from "@/lib/format";
 import { getStrings, type Locale } from "@/lib/i18n";
+import { localizedPath } from "@/lib/locale-url";
 import { HOME_MARKET, isCrossMarketOffer } from "@/lib/market";
 import type { NormalizedProduct, PriceOffer } from "@/types/product";
 
@@ -61,13 +62,18 @@ export function capShareTitle(raw: string): string {
 }
 
 /** The canonical PDP URL: origin + /product/<id>, plus ?q= only when the
- *  surface's rendered PDP link carries the query. Other params are stripped. */
+ *  surface's rendered PDP link carries the query. Other params are stripped.
+ *  REEA-1321 — the URL is locale-scoped: a share started on an Arabic surface
+ *  links /ar/product/<id>, so the recipient opens Arabic rather than falling
+ *  back to their own cookie locale (the URL is the source of truth). */
 export function buildPdpShareUrl(
   origin: string,
   productId: string,
   query?: string,
+  locale: Locale = "en",
 ): string {
-  const base = `${origin.replace(/\/+$/, "")}/product/${encodeURIComponent(productId)}`;
+  const path = localizedPath(locale, `/product/${encodeURIComponent(productId)}`);
+  const base = `${origin.replace(/\/+$/, "")}${path}`;
   return query && query.trim() !== "" ? `${base}?q=${encodeURIComponent(query.trim())}` : base;
 }
 
@@ -134,7 +140,7 @@ export function buildWhatsAppShare(opts: {
   const t = getStrings(opts.locale);
   const scope = opts.country ?? HOME_MARKET;
   const title = capShareTitle(opts.product.title);
-  const pdpUrl = buildPdpShareUrl(opts.origin, opts.product.productId, opts.query);
+  const pdpUrl = buildPdpShareUrl(opts.origin, opts.product.productId, opts.query, opts.locale);
   const offers = shareOffers(opts.product, scope, opts.locale);
 
   const message =

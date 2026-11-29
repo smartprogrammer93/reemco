@@ -1,5 +1,5 @@
 import { Suspense } from "react";
-import Link from "next/link";
+import LocaleLink from "@/components/LocaleLink";
 import { after } from "next/server";
 import type { Metadata } from "next";
 import SearchForm from "@/components/SearchForm";
@@ -13,6 +13,7 @@ import { getTrendingChips } from "@/lib/trending-chips";
 import { getStrings } from "@/lib/i18n";
 import { resolveRequestLocale } from "@/lib/i18n-server";
 import { siteOrigin } from "@/lib/site-origin";
+import { localeAlternates } from "@/lib/locale-url";
 import "./surfaces.css";
 
 /* Direction A "Shelf" home (REEA-1055 §3, REEA-1069): espresso hero with ONE
@@ -29,7 +30,16 @@ const EXAMPLES = ["iPhone 17 Pro", "WH-1000XM6", "Scope II keyboard"];
 export async function generateMetadata(): Promise<Metadata> {
   const locale = await resolveRequestLocale();
   const t = getStrings(locale);
-  return { title: t.homeTitle, description: t.homeDescription };
+  // REEA-1321 — the home page had NO canonical at all and no alternates, so a
+  // crawler could not tell which locale URL was canonical. It is now
+  // self-canonical per locale (/ for EN, /ar for AR) with the reciprocal
+  // en/ar/x-default set, matching the results/PDP/category surfaces.
+  const alternates = localeAlternates({ locale, origin: siteOrigin(), path: "/" });
+  return {
+    title: t.homeTitle,
+    description: t.homeDescription,
+    alternates: { canonical: alternates.canonical, languages: alternates.languages },
+  };
 }
 
 export default async function Home() {
@@ -97,9 +107,9 @@ export default async function Home() {
           <SearchForm variant="hero" locale={locale} />
           <div className="rc-suggestions">
             {chips.map((c) => (
-              <Link key={c.query} href={`/results?q=${encodeURIComponent(c.query)}`} className="rc-suggestion">
+              <LocaleLink key={c.query} href={`/results?q=${encodeURIComponent(c.query)}`} className="rc-suggestion">
                 <bdi>{c.label}</bdi>
-              </Link>
+              </LocaleLink>
             ))}
           </div>
         </div>

@@ -159,16 +159,34 @@ async function catalogProductsWithOffers(
   return out;
 }
 
+
+/**
+ * REEA-1321 — locale alternates on every submitted URL. The Arabic surface is
+ * the same path under the /ar prefix (the proxy rewrites it onto the same
+ * route), and the PM contract says the sitemap must emit the /ar variants or
+ * both alternates. Alternates keep ONE entry per canonical URL (no duplicate
+ * <url> elements for the same page) while still submitting both locales, and
+ * the listed AR URLs are exactly the ones that render — no 404s advertised.
+ */
+function withLocaleAlternates(url: string): {
+  alternates: { languages: Record<string, string> };
+} {
+  const parsed = new URL(url);
+  const barePath = parsed.pathname === "/" ? "" : parsed.pathname;
+  const ar = `${parsed.origin}/ar${barePath}${parsed.search}`;
+  return { alternates: { languages: { en: url, ar, "x-default": url } } };
+}
+
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   const now = new Date();
   // REEA-1051 — the origin follows REEMCO_SITE_ORIGIN (the host actually
   // serving), never a hard-coded rollback alias. See lib/site-origin.ts.
   const origin = siteOrigin();
   const corePages: MetadataRoute.Sitemap = [
-    { url: origin, lastModified: now, changeFrequency: "weekly", priority: 1 },
-    { url: `${origin}/about`, lastModified: now, changeFrequency: "monthly", priority: 0.6 },
-    { url: `${origin}/privacy`, lastModified: now, changeFrequency: "monthly", priority: 0.5 },
-    { url: `${origin}/contact`, lastModified: now, changeFrequency: "monthly", priority: 0.5 },
+    { url: origin, lastModified: now, changeFrequency: "weekly", priority: 1, ...withLocaleAlternates(origin) },
+    { url: `${origin}/about`, lastModified: now, changeFrequency: "monthly", priority: 0.6, ...withLocaleAlternates(`${origin}/about`) },
+    { url: `${origin}/privacy`, lastModified: now, changeFrequency: "monthly", priority: 0.5, ...withLocaleAlternates(`${origin}/privacy`) },
+    { url: `${origin}/contact`, lastModified: now, changeFrequency: "monthly", priority: 0.5, ...withLocaleAlternates(`${origin}/contact`) },
   ];
 
   // REEA-1296 AC3 — the eight `/c/<slug>` browse surfaces are the acquisition
@@ -182,6 +200,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     lastModified: now,
     changeFrequency: "daily",
     priority: 0.9,
+    ...withLocaleAlternates(`${origin}${categoryHref(surface.slug)}`),
   }));
 
   // Top queries by volume: the same server-side tally the homepage chips use.
@@ -205,6 +224,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     lastModified: now,
     changeFrequency: "daily",
     priority: 0.9,
+    ...withLocaleAlternates(`${origin}/results?q=${encodeURIComponent(query)}`),
   }));
 
   // REEA-1192 / REEA-1211 — sitemap honesty: a /product/* URL is listed only
@@ -233,11 +253,13 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     if (listedCanonicalIds.has(canonicalId)) return;
     if (productEntries.length >= SITEMAP_PRODUCT_CAP) return;
     listedCanonicalIds.add(canonicalId);
+    const productUrl = `${origin}/product/${encodeURIComponent(canonicalId)}`;
     productEntries.push({
-      url: `${origin}/product/${encodeURIComponent(canonicalId)}`,
+      url: productUrl,
       lastModified,
       changeFrequency: "weekly",
       priority: 0.8,
+      ...withLocaleAlternates(productUrl),
     });
   };
   for (const product of liveProducts) {

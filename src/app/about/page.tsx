@@ -1,15 +1,32 @@
 import StaticPage, { StaticSection } from "@/components/StaticPage";
 import { getStrings } from "@/lib/i18n";
 import { resolveRequestLocale } from "@/lib/i18n-server";
+import { siteOrigin } from "@/lib/site-origin";
+import { localeAlternates } from "@/lib/locale-url";
+import type { Metadata } from "next";
 import "../surfaces.css";
 
 /* REEA-181 — copy blocks are final per the accepted design spec; keep each
    page ≈ one screen at 375px. */
-export const metadata = {
-  title: "About – Reemco",
-  description:
-    "What Reemco compares, which retailers it covers, and how fresh its prices are.",
-};
+/**
+ * REEA-1321 — the trust pages are indexable too, so they carry a
+ * self-referencing canonical per locale and the reciprocal en/ar/x-default
+ * alternates instead of the bare static `metadata` object (which could not
+ * name a locale URL). The copy is unchanged.
+ */
+export async function generateMetadata(): Promise<Metadata> {
+  const locale = await resolveRequestLocale();
+  const alternates = localeAlternates({
+    locale,
+    origin: siteOrigin(),
+    path: "/about",
+  });
+  return {
+    title: "About – Reemco",
+    description: "What Reemco compares, which retailers it covers, and how fresh its prices are.",
+    alternates: { canonical: alternates.canonical, languages: alternates.languages },
+  };
+}
 
 export default async function AboutPage() {
   const locale = await resolveRequestLocale();

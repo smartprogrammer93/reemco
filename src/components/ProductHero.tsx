@@ -15,7 +15,7 @@
  */
 
 import { Suspense, useEffect, useState, use } from "react";
-import Link from "next/link";
+import LocaleLink from "@/components/LocaleLink";
 import Image from "next/image";
 import { useCollection, type CollectionPhase } from "@/lib/collect/useCollection";
 import type { CollectJob, LiveOffer } from "@/lib/collect/types";
@@ -610,7 +610,7 @@ function ProductHeroBody({
       <nav className="rc-results-meta" aria-label={t.allOffersLead}>
         {/* REEA-1140 — the back link returns to the query the shopper came
             from when it is carried; a shared-link visit keeps the title. */}
-        <Link href={buildResultsHref(query || product.title, 1, viewCountry)}>{t.allOffersLead}</Link>
+        <LocaleLink href={buildResultsHref(query || product.title, 1, viewCountry)}>{t.allOffersLead}</LocaleLink>
       </nav>
       <div className="rc-product-hero">
         <ProductMedia
@@ -869,9 +869,9 @@ function ProductHeroBody({
                   : railFromPriceLabel(a, locale);
                 return (
                   <article className="rc-alt" key={a.productId}>
-                    <Link href={buildResultsHref(a.title, 1, viewCountry)} className="name">
+                    <LocaleLink href={buildResultsHref(a.title, 1, viewCountry)} className="name">
                       <bdi>{cleanDisplayTitle(a.title)}</bdi>
-                    </Link>
+                    </LocaleLink>
                     {figure != null && (
                       <div className="price tabular">
                         <bdi>{`${t.fromWord} ${figure}`}</bdi>
