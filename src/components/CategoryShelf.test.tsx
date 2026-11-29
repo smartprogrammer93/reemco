@@ -223,10 +223,13 @@ describe("REEA-1296 — in-market paint policy on the category shelf", () => {
       .slice(0, 3)
       .map((el) => Number(el.getAttribute("data-in-market-retailers-kw")));
     expect(top3.some((n) => n > 0)).toBe(true);
-    // AC4 — the "carry" count is the distinct retailers on the PAINTED cards
-    // (Xcite, Eureka, Jarir), not the three lanes' answer totals.
+    // AC4 — the "carry" count is the distinct IN-MARKET retailers on the
+    // PAINTED cards (Xcite, Eureka). REEA-1329: Jarir's SAR row is a labelled
+    // cross-market row, reported separately, never promised as a Kuwait
+    // carrier.
     const coverage = document.querySelector(".rc-cat-coverage");
-    expect(coverage?.textContent).toContain("3 carry this");
+    expect(coverage?.textContent).toContain("2 carry this");
+    expect(coverage?.textContent).toContain("1 ships from abroad");
     expect(coverage?.textContent).not.toMatch(/\d{2,} carry this/);
   });
 });

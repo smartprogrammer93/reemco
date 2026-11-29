@@ -1329,6 +1329,7 @@ function CoverageLine({
   shelfEmpty,
   exactModelCards,
   quarantine,
+  market,
   className,
 }: {
   notes: LiveSearchResult["notes"];
@@ -1353,6 +1354,10 @@ function CoverageLine({
    *  success floor that also failed this run leave the comparison population
    *  and are named as temporarily unavailable with their re-check date. */
   quarantine?: LaneQuarantine;
+  /** REEA-1329 — the market this page speaks for. "N carry this" counts only
+   *  distinct carriers in that market; cross-market rows are reported in their
+   *  own "ship from abroad" clause. Absent = Kuwait (the served default). */
+  market?: CountryCode | null;
   className?: string;
 }) {
   const parts = coverageParts(
@@ -1364,6 +1369,7 @@ function CoverageLine({
     shelfEmpty,
     exactModelCards,
     quarantine,
+    market,
   );
   if (parts.length === 0 && !pendingStatus) return null;
   // REEA-778 — the settled sentence rides the SAME lh-tier box as its
@@ -1753,6 +1759,7 @@ function StageCoverage(props: {
         shelfEmpty={shelfRows.length === 0}
         exactModelCards={exactModelCardCount(shelfRows, props.query)}
         quarantine={props.quarantine}
+        market={props.country ?? undefined}
         className={props.className}
       />
     </>
@@ -1966,7 +1973,7 @@ function StagedResults(props: {
           {query.length > 0 ? (
             <>
               {/* Partial-response banner above the designed panel. */}
-              <CoverageLine notes={finalSnap.notes} products={products} query={query} locale={locale} unreachableLanes={props.unreachableLanes} exactModelCards={exactModelCardCount(products, query)} quarantine={props.quarantine} />
+              <CoverageLine notes={finalSnap.notes} products={products} query={query} locale={locale} unreachableLanes={props.unreachableLanes} exactModelCards={exactModelCardCount(products, query)} quarantine={props.quarantine} market={country ?? undefined} />
               <EmptyState
                 query={query}
                 unavailable={emptyCase?.kind === "c"}
@@ -2048,7 +2055,7 @@ function StagedResults(props: {
                 REEA-1078 AC9 / REEA-1114 AC2(c) — the existing unreachable
                 sentence must still render on a zero-row page: it is the one
                 statement that explains why an empty shelf is not a no-match. */}
-            <CoverageLine notes={finalSnap.notes} products={products} query={query} locale={locale} unreachableLanes={props.unreachableLanes} exactModelCards={exactModelCardCount(products, query)} quarantine={props.quarantine} />
+            <CoverageLine notes={finalSnap.notes} products={products} query={query} locale={locale} unreachableLanes={props.unreachableLanes} exactModelCards={exactModelCardCount(products, query)} quarantine={props.quarantine} market={country ?? undefined} />
             {/* REEA-964 — the honest empty state rides the primary position;
                 the related band renders BELOW it, clearly not a result.
                 REEA-1114 — case (b) names the filter that hid the rows and
@@ -2088,7 +2095,7 @@ function StagedResults(props: {
             {hiddenByStock > 0 ? (
               <HiddenMatchesLine count={hiddenByStock} filter="stock" country={country} locale={locale} onReveal={props.onRevealOutOfStock} />
             ) : null}
-            <CoverageLine notes={finalSnap.notes} products={products} query={query} locale={locale} pendingStatus={finalSnap.kuwaitPendingStatus} onRefresh={onRefresh} unreachableLanes={props.unreachableLanes} exactModelCards={exactModelCardCount(products, query)} quarantine={props.quarantine} className="rc-coverage-top" />
+            <CoverageLine notes={finalSnap.notes} products={products} query={query} locale={locale} pendingStatus={finalSnap.kuwaitPendingStatus} onRefresh={onRefresh} unreachableLanes={props.unreachableLanes} exactModelCards={exactModelCardCount(products, query)} quarantine={props.quarantine} market={country ?? undefined} className="rc-coverage-top" />
             <ResultsGrid
               products={products}
               query={query}

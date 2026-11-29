@@ -91,6 +91,7 @@ function CategorySummary({
   locale,
   renderStartMs,
   unreachableLanes,
+  market,
 }: {
   stage: CategoryStage;
   paintedCards: readonly NormalizedProduct[];
@@ -98,6 +99,8 @@ function CategorySummary({
   locale: Locale;
   renderStartMs: number;
   unreachableLanes?: readonly string[];
+  /** REEA-1329 — the market this shelf speaks for (see coverageParts). */
+  market?: CountryCode | null;
 }) {
   const copy = categoryPageCopy(locale);
   const painted = paintedCards.length;
@@ -121,6 +124,9 @@ function CategorySummary({
     unreachableLanes,
     def.queries[0],
     painted === 0,
+    undefined,
+    undefined,
+    market,
   );
   return (
     <div className="rc-cat-summary">
@@ -258,6 +264,7 @@ function CategoryStageAppend(props: {
           locale={locale}
           renderStartMs={props.renderStartMs}
           unreachableLanes={props.unreachableLanes}
+          market={props.country ?? undefined}
         />
       ) : null}
       {next}

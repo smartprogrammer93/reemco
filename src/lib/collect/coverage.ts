@@ -1,4 +1,5 @@
 import type { NormalizedProduct } from "@/types/product";
+import { currencyForCountry, type CountryCode } from "@/lib/country";
 import {
   categoryIntent,
   curatedBrandInTitle,
@@ -359,6 +360,22 @@ function coverageAggregateText(
    * a weekly statistic.
    */
   quarantined: ReadonlySet<string> = new Set(),
+  /**
+   * REEA-1329 (PM ruling on [REEA-1324](/REEA/issues/REEA-1324)) — the number
+   * of DISTINCT IN-MARKET carriers whose offers paint on the rendered shelf.
+   * "N carry this" is a promise to a Kuwait shopper that N shops can deliver
+   * the item here; a cross-market row (a Saudi SAR row, an Egyptian EGP row)
+   * is labelled with its market and is not a Kuwait carrier. On the rendered
+   * path the count is this number, never `seen.size` (all markets). Absent =
+   * the pre-change all-market count, byte for byte.
+   */
+  inMarketAnswered?: number,
+  /**
+   * REEA-1329 — distinct cross-market-only retailers on the rendered shelf
+   * (retailers with no in-market row at all). Reported separately ("M ship
+   * from abroad") and never folded into "N carry this". Absent = no clause.
+   */
+  crossMarketOnly?: number,
 ): string {
   if (notes.length === 0) return "";
   const blockedSet = new Set(blocked);
@@ -414,10 +431,18 @@ function coverageAggregateText(
   // REEA-1261 AC-2 — the exact-model sentence counts the exact-model CARDS
   // the shelf renders, not the lanes that answered the phrase. A Razer V3
   // row answers "keychron v3 max" as a lane but carries a different brand.
+  // REEA-1329 — on the rendered path a generic "N carry this" counts the
+  // distinct IN-MARKET carriers the shelf paints (PM ruling: a cross-market
+  // row cannot deliver in Kuwait, so it must not be promised); the
+  // exact-model wording keeps its card semantic, so it stays `answered`.
+  const carrierCount =
+    renderedProvided && !zeroShelf && typeof inMarketAnswered === "number"
+      ? Math.max(0, inMarketAnswered)
+      : answered;
   const carriesCount =
     exact && typeof exactModelCards === "number"
       ? Math.max(0, exactModelCards)
-      : answered;
+      : carrierCount;
   if (ar) {
     // Arabic count agreement: 1/2 take their own forms, 3–10 take the plural
     // (متاجر), 11–99 the singular accusative (متجرًا). Same rule on the
@@ -442,6 +467,20 @@ function coverageAggregateText(
               ? `${carriesCount} متاجر توفّر ${target}`
               : `${carriesCount} متجر يوفّر ${target}`;
     const parts = [head, carries];
+    if (typeof crossMarketOnly === "number" && crossMarketOnly > 0) {
+      // REEA-1329 — the cross-market rows are reported as their own honest
+      // bucket: they carry a price but ship from abroad, so they are never
+      // folded into the Kuwait "carry this" count.
+      parts.push(
+        crossMarketOnly === 1
+          ? "متجر واحد يشحن من الخارج"
+          : crossMarketOnly === 2
+            ? "متجران يشحنان من الخارج"
+            : crossMarketOnly <= 10
+              ? `${crossMarketOnly} متاجر تشحن من الخارج`
+              : `${crossMarketOnly} متجرًا يشحن من الخارج`,
+      );
+    }
     if (similar > 0) {
       // REEA-1247 AC1 — what those non-rendering lanes actually returned.
       parts.push(
@@ -479,6 +518,15 @@ function coverageAggregateText(
         ? `1 carries ${carryBase}`
         : `${carriesCount} carry ${carryBase}`;
   const parts = [head, carries];
+  if (typeof crossMarketOnly === "number" && crossMarketOnly > 0) {
+    // REEA-1329 — a cross-market row carries a price but ships from abroad;
+    // it is its own honest bucket, never a Kuwait "carry this" carrier.
+    parts.push(
+      crossMarketOnly === 1
+        ? "1 ships from abroad"
+        : `${crossMarketOnly} ship from abroad`,
+    );
+  }
   if (similar > 0) {
     // REEA-1247 AC1 — what those non-rendering lanes actually returned.
     parts.push(
@@ -530,6 +578,16 @@ export function coverageParts(
    * Absent = the pre-change sentence, byte for byte.
    */
   quarantine?: LaneQuarantine,
+  /**
+   * REEA-1329 (PM ruling, [REEA-1324](/REEA/issues/REEA-1324)) — the market
+   * the page speaks for. "N carry this" counts only distinct carriers IN this
+   * market; a row whose storefront currency is another market (a Saudi SAR row
+   * on a Kuwait search) is reported separately as "M ship from abroad".
+   * Absent = Kuwait (the served default). `null` = the explicit ALL view, where
+   * every offer is in scope. Absent stays byte-for-byte compatible for callers
+   * whose offers carry no known foreign currency.
+   */
+  market?: CountryCode | null,
 ): CoveragePart[] {
   const ordered = [...notes].sort(
     (a, b) => coverageRank(a.merchant) - coverageRank(b.merchant),
@@ -555,6 +613,28 @@ export function coverageParts(
   if (rendered) {
     for (const p of rendered) for (const o of p.offers) seen.add(o.merchant);
   }
+  // REEA-1329 — split the painted carrier set by market. A merchant counts as
+  // an in-market carrier only when at least one of its painted offers is
+  // priced in the page market's own currency: a row quoted in AED/SAR/EGP is
+  // a foreign listing however its adapter tags it (live BinSina answers AED
+  // on a Kuwait search), so it cannot be promised as a Kuwait carrier. The
+  // market tag is never guessed; the CURRENCY is the storefront's own stamp,
+  // which is exactly what the shopper pays in. Cross-market-only merchants are
+  // the ones with no in-market row at all.
+  const scope: CountryCode | null = market === undefined ? "KW" : market;
+  const scopeCurrency = scope === null ? null : currencyForCountry(scope);
+  const inMarketSeen = new Set<string>();
+  if (rendered) {
+    for (const p of rendered) {
+      for (const o of p.offers) {
+        const currency = typeof o.currency === "string" ? o.currency.trim().toUpperCase() : "";
+        if (scopeCurrency === null || currency === "" || currency === scopeCurrency) {
+          inMarketSeen.add(o.merchant);
+        }
+      }
+    }
+  }
+  const crossMarketOnly = [...seen].filter((m) => !inMarketSeen.has(m)).length;
   // REEA-1312 — the quarantine gate. A lane is excluded from THIS page's
   // comparison population only when BOTH facts hold: its measured rolling
   // week is below the 50% floor, and its own live note for this run is a
@@ -619,6 +699,8 @@ export function coverageParts(
     exactModelCards,
     rendered !== undefined,
     quarantined,
+    inMarketSeen.size,
+    crossMarketOnly,
   );
   if (aggregate !== "") parts.push({ kind: "text", value: aggregate });
   const sentence = (next: CoveragePart[]) => {
@@ -773,8 +855,9 @@ export function coverageLine(
   shelfEmpty?: boolean,
   exactModelCards?: number,
   quarantine?: LaneQuarantine,
+  market?: CountryCode | null,
 ): string {
-  return coverageParts(notes, locale, rendered, unreachable, query, shelfEmpty, exactModelCards, quarantine)
+  return coverageParts(notes, locale, rendered, unreachable, query, shelfEmpty, exactModelCards, quarantine, market)
     .map((p) => (p.kind === "text" ? p.value : summarizeNames(p.names, p.ar)))
     .join("");
 }
