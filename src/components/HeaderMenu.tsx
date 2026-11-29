@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import Link from "next/link";
+import LocaleLink from "@/components/LocaleLink";
 import { clientLocale, getStrings, type Locale } from "@/lib/i18n";
 
 /**
@@ -55,9 +55,9 @@ export default function HeaderMenu({ locale }: { locale?: Locale }) {
       {open ? (
         <nav id="rc-menu-panel" className="rc-menu-panel" aria-label={t.menuLabel}>
           {links.map((l) => (
-            <Link key={`${l.href}-${l.label}`} href={l.href} onClick={() => setOpen(false)}>
+            <LocaleLink key={`${l.href}-${l.label}`} href={l.href} onClick={() => setOpen(false)}>
               {l.label}
-            </Link>
+            </LocaleLink>
           ))}
         </nav>
       ) : null}

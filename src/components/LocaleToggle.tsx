@@ -1,34 +1,62 @@
 "use client";
 
 import { LOCALE_COOKIE, fill, getStrings, rememberLocale, type Locale } from "@/lib/i18n";
+import { localeSwitchHref, localeSwitchCookieValue } from "@/lib/locale-url";
 
 /**
- * REEA-279 / REEA-1069 — the global header's labelled language switch
- * (REEA-1055 AC2): a 44x44 control that names the language it switches TO in
- * that language's own script, with a globe glyph and an explicit aria-label.
- * Clicking records the choice in the single rc_locale preference cookie and
- * reloads the shell so the server re-renders every chrome string and the html
- * lang/dir attributes from the new cookie.
+ * REEA-279 / REEA-1069 / REEA-1321 — the global language switch.
+ *
+ * REEA-1321 changed the contract: locale is a URL prefix, so this is now a
+ * real `<a href>` to the same page in the other locale, not a cookie button.
+ * The href is built on the server (layout) from the address the proxy
+ * forwarded, so it is correct in the served HTML with JS disabled and carries
+ * `q`/`market`/`stock`/`page` unchanged. Clicking still refreshes the
+ * `rc_locale` preference so a later bare-URL visit keeps the shopper's
+ * language, and recomputes the target from the live address first — a
+ * client-side navigation can leave the server-rendered href stale.
+ *
+ * Security (REEA-1321 §8): the target is always a same-origin path produced
+ * by localeSwitchHref (whitelisted `en|ar` + a normalized path), never a
+ * reflected origin — no open redirect.
  */
-export default function LocaleToggle({ locale }: { locale: Locale }) {
+export default function LocaleToggle({
+  locale,
+  switchHref,
+}: {
+  locale: Locale;
+  /** Server-built target for the other locale; "/" fallback outside a request. */
+  switchHref?: string;
+}) {
   const t = getStrings(locale);
-  const next: Locale = locale === "ar" ? "en" : "ar";
+  const next = localeSwitchCookieValue(locale);
+  const href = switchHref ?? localeSwitchHref(locale, "/");
   return (
-    <button
-      type="button"
+    <a
+      href={href}
+      hrefLang={next}
       aria-label={fill(t.toggleAriaTo, { lang: t.toggleLabel })}
-      onClick={() => {
-        rememberLocale(next);
-        if (typeof window !== "undefined") window.location.reload();
-      }}
       className="rc-lang-btn focusable"
       data-locale-cookie={LOCALE_COOKIE}
+      data-locale-target={next}
+      onClick={(e) => {
+        // Preference cookie first: the URL decides this navigation, but the
+        // cookie keeps a later bare-URL visit in the chosen language.
+        rememberLocale(next);
+        if (typeof window === "undefined") return;
+        // Recompute from the LIVE address so the switch always preserves the
+        // current query (q/market/stock/page) even after client navigation.
+        const live = localeSwitchHref(locale, window.location.pathname + window.location.search);
+        if (live !== href) {
+          e.preventDefault();
+          window.location.assign(live);
+        }
+      }}
     >
       <svg width={16} height={16} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.7} aria-hidden>
         <circle cx="12" cy="12" r="9" />
         <path d="M3 12h18M12 3c2.5 3 2.5 15 0 18M12 3c-2.5 3-2.5 15 0 18" />
       </svg>
       <span>{t.toggleLabel}</span>
-    </button>
+    </a>
   );
 }

@@ -5,7 +5,7 @@
 // HTML to style), so the 404 page — the least paint-sensitive surface —
 // carries the import instead. It still gets the layout inline copy too.
 import "./globals.css";
-import Link from "next/link";
+import LocaleLink from "@/components/LocaleLink";
 import { getStrings } from "@/lib/i18n";
 import { resolveRequestLocale } from "@/lib/i18n-server";
 
@@ -25,14 +25,14 @@ export default async function NotFound() {
       </p>
       <div className="flex flex-wrap justify-center gap-4" style={{ marginTop: "var(--rc-space-4)" }}>
         {EXAMPLES.map((q) => (
-          <Link
+          <LocaleLink
             key={q}
             href={`/results?q=${encodeURIComponent(q)}`}
             className="hover:underline"
             style={{ font: "var(--rc-text-small)", color: "var(--rc-primary)" }}
           >
             {q}
-          </Link>
+          </LocaleLink>
         ))}
       </div>
     </div>

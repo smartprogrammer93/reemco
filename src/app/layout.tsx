@@ -1,7 +1,8 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
 import { IBM_Plex_Mono, IBM_Plex_Sans, IBM_Plex_Sans_Arabic } from "next/font/google";
-import Link from "next/link";
+import { headers } from "next/headers";
+import LocaleLink, { LocaleProvider } from "@/components/LocaleLink";
 import HeaderSearch from "@/components/HeaderSearch";
 import HeaderMenu from "@/components/HeaderMenu";
 import FooterNav from "@/components/FooterNav";
@@ -9,6 +10,7 @@ import LocaleToggle from "@/components/LocaleToggle";
 import ThemeToggle from "@/components/ThemeToggle";
 import { getStrings, localeDir } from "@/lib/i18n";
 import { resolveRequestLocale } from "@/lib/i18n-server";
+import { localeSwitchHref, normalizeRequestPath } from "@/lib/locale-url";
 import { resolveRequestTheme } from "@/lib/theme-server";
 import { servedStylesheetCss } from "@/lib/served-stylesheet";
 
@@ -82,6 +84,19 @@ export default async function RootLayout({ children }: LayoutProps<"/">) {
   }).format(new Date());
   const dir = localeDir(locale);
   const t = getStrings(locale);
+  // REEA-1321 — the language switch target is built on the SERVER from the
+  // address the proxy forwarded, so the served HTML already carries the right
+  // `<a href>` with `q`/`market`/`stock`/`page` preserved: the switch works
+  // with JS disabled, and no client state is needed for the first paint. The
+  // value is normalized into a same-origin path (never a protocol-relative or
+  // absolute URL), so the switch cannot become an open redirect.
+  let requestPath = "/";
+  try {
+    requestPath = normalizeRequestPath((await headers()).get("x-request-path"));
+  } catch {
+    // No request context (unit tests rendering the layout directly): "/".
+  }
+  const switchHref = localeSwitchHref(locale, requestPath);
   return (
     <html
       lang={locale}
@@ -90,6 +105,7 @@ export default async function RootLayout({ children }: LayoutProps<"/">) {
       className={`${plexSans.variable} ${plexArabic.variable} ${plexMono.variable} h-full antialiased`}
     >
       <body className="flex min-h-full flex-col">
+        <LocaleProvider locale={locale}>
         {/* REEA-1290 — the compiled global stylesheet, once per document.
             `experimental.inlineCss` (REEA-1275) made Next emit it as a React
             `precedence` style resource, which a streamed dynamic route
@@ -133,13 +149,13 @@ export default async function RootLayout({ children }: LayoutProps<"/">) {
             control is 44x44. */}
         <header className="site-header" role="banner">
           <div className="rc-header-inner">
-            <Link href="/" className="rc-brand focusable" aria-label={t.brandHomeAria}>
+            <LocaleLink href="/" className="rc-brand focusable" aria-label={t.brandHomeAria}>
               <Wordmark size={22} />
-            </Link>
+            </LocaleLink>
             <nav className="rc-primary-nav" aria-label={t.primaryNav}>
-              <Link href="/results">{t.navCompare}</Link>
-              <Link href="/#categories">{t.navCategories}</Link>
-              <Link href="/about">{t.menuHowCompare}</Link>
+              <LocaleLink href="/results">{t.navCompare}</LocaleLink>
+              <LocaleLink href="/#categories">{t.navCategories}</LocaleLink>
+              <LocaleLink href="/about">{t.menuHowCompare}</LocaleLink>
             </nav>
             <span className="rc-dateline" aria-hidden="true">
               KUWAIT · KWD · {t.datelineLive} {datelineTime}
@@ -148,7 +164,7 @@ export default async function RootLayout({ children }: LayoutProps<"/">) {
               <HeaderSearch locale={locale} />
             </Suspense>
             <div className="rc-header-actions">
-              <LocaleToggle locale={locale} />
+              <LocaleToggle locale={locale} switchHref={switchHref} />
               <ThemeToggle locale={locale} initialTheme={theme} />
               <HeaderMenu locale={locale} />
             </div>
@@ -170,9 +186,9 @@ export default async function RootLayout({ children }: LayoutProps<"/">) {
               </div>
               <nav aria-label={t.colophonCompare}>
                 <h2>{t.colophonCompare}</h2>
-                <Link href="/results">{t.navCompare}</Link>
-                <Link href="/results?q=price%20drop">{t.homeAllDrops}</Link>
-                <Link href="/#categories">{t.navCategories}</Link>
+                <LocaleLink href="/results">{t.navCompare}</LocaleLink>
+                <LocaleLink href="/results?q=price%20drop">{t.homeAllDrops}</LocaleLink>
+                <LocaleLink href="/#categories">{t.navCategories}</LocaleLink>
               </nav>
               <nav aria-label={t.colophonCompany}>
                 <h2>{t.colophonCompany}</h2>
@@ -180,12 +196,12 @@ export default async function RootLayout({ children }: LayoutProps<"/">) {
               </nav>
               <div>
                 <h2>{t.colophonLanguage}</h2>
-                <LocaleToggle locale={locale} />
+                <LocaleToggle locale={locale} switchHref={switchHref} />
               </div>
               <nav aria-label={t.colophonCoverage}>
                 <h2>{t.colophonCoverage}</h2>
-                <Link href="/about">{t.menuHowCompare}</Link>
-                <Link href="/contact">{t.footerContact}</Link>
+                <LocaleLink href="/about">{t.menuHowCompare}</LocaleLink>
+                <LocaleLink href="/contact">{t.footerContact}</LocaleLink>
               </nav>
             </div>
             <p className="rc-footer-legal">
@@ -193,6 +209,7 @@ export default async function RootLayout({ children }: LayoutProps<"/">) {
             </p>
           </div>
         </footer>
+        </LocaleProvider>
       </body>
     </html>
   );

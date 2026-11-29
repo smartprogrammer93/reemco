@@ -3,6 +3,8 @@
 import { recallCountry, sanitizeCountry } from "@/lib/country";
 import { recallShowOutOfStock, sanitizeShowOutOfStock } from "@/lib/stock";
 import { clientLocale, getStrings, type Locale } from "@/lib/i18n";
+import { useDocumentLocale } from "@/components/LocaleLink";
+import { localeHref } from "@/lib/locale-url";
 
 /** Direction A search: header 44px input + button inside a two-row 375
  *  header (input ≥200px), hero 52px, inline 44px. defaultValue echoes the
@@ -25,6 +27,12 @@ export default function SearchForm({
   /** REEA-279 chrome locale resolved server-side; client chain otherwise. */
   locale?: Locale;
 }) {
+  // REEA-1321 — the form posts to the locale-scoped results address, so a
+  // search started on an Arabic page lands on /ar/results (URL is the source
+  // of truth); the document locale comes from the layout provider when the
+  // caller did not pass one.
+  const documentLocale = useDocumentLocale();
+  const uiLocale = locale ?? documentLocale;
   const t = getStrings(locale ?? clientLocale());
   const header = variant === "header";
   const hero = variant === "hero";
@@ -44,7 +52,7 @@ export default function SearchForm({
   return (
     <form
       key={`${defaultValue ?? ""}|${carried ?? ""}|${carriedOos ? "1" : ""}`}
-      action="/results"
+      action={localeHref(uiLocale, "/results")}
       method="get"
       className={formClass}
       role="search"

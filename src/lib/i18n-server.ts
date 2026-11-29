@@ -61,6 +61,12 @@ export async function resolveRequestLocale(queryText?: string): Promise<"en" | "
   try {
     const cookieStore = await cookies();
     const headersList = await headers();
+    // REEA-1321 — the URL prefix is the source of truth: the proxy states it
+    // as `x-locale` when the request is `/ar…`, and that wins over the cookie
+    // (AC3: `/ar` renders Arabic even with rc_locale=en). Bare URLs carry no
+    // header, so the REEA-279 preference chain below still decides what a bare
+    // URL renders — the cookie is a default preference, never the switch.
+    if (urlLocaleOf(headersList) === "ar") return "ar";
     const hint = queryText ?? (await readRequestQueryText(headersList));
     return resolveUiLocale(
       cookieStore.get(LOCALE_COOKIE)?.value,
@@ -70,4 +76,16 @@ export async function resolveRequestLocale(queryText?: string): Promise<"en" | "
   } catch {
     return resolveUiLocale(undefined, null, queryText);
   }
+}
+
+/**
+ * REEA-1321 — the locale the request URL states (proxy-set, whitelisted).
+ * Only `ar` is ever emitted for a prefixed request; anything else (including
+ * a spoofed value) is ignored, so a bare URL can never be forced into AR by a
+ * client header. Exported for the results page's own preference read, which
+ * must apply the same precedence.
+ */
+export function urlLocaleOf(headersList: Headers): "en" | "ar" | undefined {
+  const stated = headersList.get("x-locale");
+  return stated === "ar" ? "ar" : stated === "en" ? "en" : undefined;
 }

@@ -9,6 +9,7 @@
  * Security lenses: Secure Defaults, Fail Securely, Minimize Attack Surface.
  */
 import { NextResponse, type NextRequest } from "next/server";
+import { hasLocalePrefix, stripLocalePrefix } from "./lib/locale-url";
 
 const CSP_MODE = (process.env.CSP_MODE ?? "enforce").toLowerCase(); // "enforce" | "report-only"
 
@@ -58,6 +59,19 @@ export function buildCsp(nonce: string, mode: string = CSP_MODE): string {
 export const RESULTS_PATHS = ["/results", "/search"] as const;
 
 /**
+ * REEA-1321 — the same two addresses also exist under the Arabic prefix
+ * (`/ar/results`, `/ar/search`). next.config's `headers()` matches the
+ * INCOMING request path (it runs before this proxy, per the documented
+ * execution order), so the bounded window has to be declared for the
+ * prefixed addresses explicitly; the proxy below sets it on the rewritten
+ * response as well.
+ */
+export const RESULTS_PATH_SOURCES = [
+  ...RESULTS_PATHS,
+  ...RESULTS_PATHS.map((path) => `/ar${path}`),
+] as const;
+
+/**
  * REEA-1133 — page-level per-IP budget for the addresses that run the live
  * retailer fan-out (F1/REEA-1121). REEA-1121 measured 20 parallel distinct
  * /results?q= renders on the live box answering 20×200 with zero 429s; every
@@ -103,13 +117,17 @@ export function resetPageRateLimiter(): void {
  */
 export const CATEGORY_PATH_PREFIX = "/c/";
 
-/** True for the page addresses whose render runs the live retailer fan-out. */
+/** True for the page addresses whose render runs the live retailer fan-out.
+ *  REEA-1321 — the Arabic addresses (`/ar/results`, `/ar/product/…`) render
+ *  the same fan-out through the rewrite below, so the predicate strips the
+ *  locale prefix first: the budget covers both locales by construction. */
 export function isLiveFanoutPage(pathname: string): boolean {
+  const bare = stripLocalePrefix(pathname);
   return (
-    (RESULTS_PATHS as readonly string[]).includes(pathname) ||
-    pathname === "/product" ||
-    pathname.startsWith("/product/") ||
-    pathname.startsWith(CATEGORY_PATH_PREFIX)
+    (RESULTS_PATHS as readonly string[]).includes(bare) ||
+    bare === "/product" ||
+    bare.startsWith("/product/") ||
+    bare.startsWith(CATEGORY_PATH_PREFIX)
   );
 }
 
@@ -195,6 +213,15 @@ export function proxy(request: NextRequest) {
   const enforce = CSP_MODE === "enforce";
   const cspHeader = enforce ? "Content-Security-Policy" : "Content-Security-Policy-Report-Only";
   const path = request.nextUrl.pathname;
+  // REEA-1321 — locale is a URL prefix. `/ar…` is rewritten onto the same
+  // bare route with `x-locale: ar`, so one page implementation serves both
+  // locales and the URL stays the source of truth (no `?lang=`, no cookie
+  // dependency). A bare URL carries NO locale header, which keeps the REEA-279
+  // cookie preference chain in charge of what a bare URL renders. Anything
+  // that is not `/ar`/`/ar/…` (e.g. `/fr`) is not rewritten and falls through
+  // to Next's own 404 — no duplicate EN page (AC7).
+  const isAr = hasLocalePrefix(path);
+  const renderPath = isAr ? stripLocalePrefix(path) : path;
   let pageBudget: { limit: number; remaining: number } | null = null;
 
   // REEA-1133 — per-IP page gate BEFORE any render work. A 429 here means the
@@ -241,8 +268,27 @@ export function proxy(request: NextRequest) {
   if (queryHint) {
     requestHeaders.set("x-query-text", encodeURIComponent(queryHint));
   }
+  // REEA-1321 — locale precedence: the URL prefix is stated here and wins
+  // over the cookie everywhere downstream (AC3). A client-supplied x-locale on
+  // a bare URL is dropped, so the cookie preference still decides that render.
+  requestHeaders.delete("x-locale");
+  if (isAr) requestHeaders.set("x-locale", "ar");
+  // The language switch needs the CURRENT address (path + query) to preserve
+  // `q`/`market`/`stock`/`page` with JS disabled. After the rewrite below the
+  // render graph no longer sees the original path, so the proxy is the one
+  // place that can forward it. nextUrl.search is already percent-encoded, so
+  // the header stays ASCII-clean; src/lib/locale-url.ts normalizes it into a
+  // same-origin path before it is ever used as an href.
+  requestHeaders.set("x-request-path", `${path}${request.nextUrl.search}`);
 
-  const response = NextResponse.next({ request: { headers: requestHeaders } });
+  // REEA-1321 — `/ar` renders the bare route. Preserve the query string so
+  // `q`, `market`, `stock` and `page` survive the prefix, and keep the same
+  // request-header lane (CSP nonce, locale, query hint) as a direct render.
+  const response = isAr
+    ? NextResponse.rewrite(new URL(`${renderPath}${request.nextUrl.search}`, request.url), {
+        request: { headers: requestHeaders },
+      })
+    : NextResponse.next({ request: { headers: requestHeaders } });
   response.headers.set(cspHeader, csp);
   for (const [key, value] of Object.entries(hardeningHeaders())) {
     response.headers.set(key, value);
@@ -254,7 +300,9 @@ export function proxy(request: NextRequest) {
   // REEA-439 — bounded shared window + locale Vary ride together on both
   // results addresses (sharedWindowHeaders above); middleware-set headers
   // merge with the framework's own list instead of being overwritten.
-  if (RESULTS_PATHS.some((source) => path === source)) {
+  // REEA-1321 — the Arabic addresses render the same live path, so they carry
+  // the same window (the locale lives in the URL, so the entries differ).
+  if ((RESULTS_PATHS as readonly string[]).includes(renderPath)) {
     for (const [key, value] of Object.entries(sharedWindowHeaders())) {
       response.headers.set(key, value);
     }

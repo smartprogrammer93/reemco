@@ -1,6 +1,6 @@
 import { execSync } from "node:child_process";
 import type { NextConfig } from "next";
-import { RESULTS_PATHS, sharedWindowHeaders, sitemapCacheHeaders } from "./src/proxy";
+import { RESULTS_PATH_SOURCES, sharedWindowHeaders, sitemapCacheHeaders } from "./src/proxy";
 
 /**
  * REEA-439 — the bounded shared window for repeat identical searches is built
@@ -67,7 +67,7 @@ const nextConfig: NextConfig = {
   headers: async () => {
     const windowHeaders = sharedWindowHeaders();
     return [
-      ...RESULTS_PATHS.map((source) => ({
+      ...RESULTS_PATH_SOURCES.map((source) => ({
         source,
         headers: Object.entries(windowHeaders).map(([key, value]) => ({ key, value })),
       })),
