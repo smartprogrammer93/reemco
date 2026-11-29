@@ -1,0 +1,319 @@
+"use client";
+
+import { useEffect, useState } from "react";
+import { rememberCountry, type CountryCode } from "@/lib/country";
+import { rememberShowOutOfStock } from "@/lib/stock";
+import { clientLocale, fill, getStrings, type Locale } from "@/lib/i18n";
+import type { LiveSearchResult } from "@/lib/collect/live-search";
+import type { NormalizedProduct } from "@/types/product";
+
+/**
+ * REEA-1364 (R-08/R-09) — the 1280 results rail.
+ *
+ * A 240px sticky panel carrying the same in-place market/stock controls the
+ * <1280 chip bar carries, plus the live-collection provenance the checklist
+ * asks for: a 6px segmented bar, the answered/collecting/no-response count
+ * line, a PARTIAL stamp when the run is not whole, and the disclosure that
+ * explains how the counts are derived.
+ *
+ * Every figure is folded from THIS run's own `responders`/`notes` — the same
+ * live fan-out the ledger paints. Nothing is a static registry and nothing is
+ * guessed; a lane that did not answer is named as such.
+ */
+
+type RailSnapshot = Pick<LiveSearchResult, "notes" | "responders" | "settled">;
+
+/** The same per-market product counts the <1280 chips carry (REEA-1359). */
+export interface RailFilterCounts {
+  all: number;
+  KW: number;
+  SA: number;
+  EG: number;
+  inStock: number;
+}
+
+function countsOf(snap: RailSnapshot | null): {
+  queried: number;
+  answered: number;
+  empty: number;
+  noResponse: number;
+  collecting: number;
+  partial: boolean;
+} {
+  if (!snap) return { queried: 0, answered: 0, empty: 0, noResponse: 0, collecting: 0, partial: false };
+  const responders = snap.responders;
+  const answered = responders
+    ? responders.answered.length
+    : snap.notes.filter((n) => !n.error && n.hits > 0).length;
+  const empty = responders
+    ? responders.answeredEmpty.length
+    : snap.notes.filter((n) => !n.error && n.hits === 0).length;
+  const noResponse = responders
+    ? responders.noResponse.length
+    : snap.notes.filter((n) => Boolean(n.error)).length;
+  const queried = responders ? responders.queried.length : snap.notes.length;
+  const collecting = Math.max(0, queried - answered - empty - noResponse);
+  return {
+    queried,
+    answered,
+    empty,
+    noResponse,
+    collecting,
+    partial: noResponse > 0 || empty > 0 || snap.settled === false,
+  };
+}
+
+function SegBar({ c }: { c: ReturnType<typeof countsOf> }) {
+  const total = Math.max(1, c.queried || c.answered + c.empty + c.noResponse + c.collecting);
+  const seg = (n: number, cls: string) =>
+    n > 0 ? <span key={cls} className={`rc-rail-seg ${cls}`} style={{ inlineSize: `${(n / total) * 100}%` }} /> : null;
+  return (
+    <div className="rc-rail-segbar" aria-hidden>
+      {seg(c.answered, "is-answered")}
+      {seg(c.empty, "is-empty")}
+      {seg(c.collecting, "is-collecting")}
+      {seg(c.noResponse, "is-noresponse")}
+    </div>
+  );
+}
+
+function RailFilters({
+  country,
+  showOutOfStock,
+  onSelectCountry,
+  onToggleStock,
+  onRefresh,
+  locale,
+  hiddenByStock,
+  hiddenByCountry,
+  counts,
+}: {
+  country: CountryCode | null;
+  showOutOfStock: boolean;
+  onSelectCountry: (code: CountryCode | null) => void;
+  onToggleStock: (next: boolean) => void;
+  onRefresh: () => void;
+  locale?: Locale;
+  hiddenByStock: number;
+  hiddenByCountry: number;
+  counts?: RailFilterCounts | null;
+}) {
+  const t = getStrings(locale ?? clientLocale());
+  const countries: { code: CountryCode | null; label: string; count?: number }[] = [
+    { code: null, label: t.filterAll, count: counts?.all },
+    { code: "KW", label: t.countryKW, count: counts?.KW },
+    { code: "SA", label: t.filterSaudi, count: counts?.SA },
+    { code: "EG", label: t.countryEG, count: counts?.EG },
+  ];
+  const inStockPressed = !showOutOfStock;
+  return (
+    <div className="rc-rail-section">
+      <span className="rc-rail-heading">{t.railFilters}</span>
+      {countries.map(({ code, label, count }) => {
+        const selected = code === country;
+        const hidden = selected ? Math.max(0, hiddenByCountry) : 0;
+        const shown = hidden > 0 ? hidden : count;
+        return (
+          <button
+            key={code ?? "all"}
+            type="button"
+            aria-pressed={selected}
+            className="rc-rail-filter-row"
+            onClick={() => {
+              rememberCountry(code);
+              onSelectCountry(code);
+            }}
+          >
+            <span>{label}</span>
+            {shown != null ? <span className="rc-rail-filter-count">{shown}</span> : null}
+          </button>
+        );
+      })}
+      <button
+        type="button"
+        aria-pressed={inStockPressed}
+        className="rc-rail-filter-row"
+        onClick={() => {
+          const next = inStockPressed;
+          rememberShowOutOfStock(next);
+          onToggleStock(next);
+        }}
+      >
+        <span>{t.inStock}</span>
+        {inStockPressed && hiddenByStock > 0 ? (
+          <span className="rc-rail-filter-count">{hiddenByStock}</span>
+        ) : counts?.inStock != null ? (
+          <span className="rc-rail-filter-count">{counts.inStock}</span>
+        ) : null}
+      </button>
+      <button type="button" className="rc-rail-filter-row" onClick={onRefresh}>
+        <span>{t.refresh}</span>
+      </button>
+    </div>
+  );
+}
+
+function RailLiveCollection({ c, locale }: { c: ReturnType<typeof countsOf>; locale?: Locale }) {
+  const t = getStrings(locale ?? clientLocale());
+  return (
+    <div className="rc-rail-section">
+      <span className="rc-rail-heading">{t.railLiveCollection}</span>
+      <SegBar c={c} />
+      <span className="rc-rail-count">
+        {fill(t.railAnswered, { n: c.answered, total: c.queried })}
+        {c.collecting > 0 ? ` · ${fill(t.railCollecting, { n: c.collecting })}` : ""}
+        {c.noResponse > 0 ? ` · ${fill(t.railNoResponse, { n: c.noResponse })}` : ""}
+        {c.empty > 0 ? ` · ${fill(t.railEmptyAnswer, { n: c.empty })}` : ""}
+      </span>
+      {c.partial ? <span className="rc-rail-stamp">{t.railPartial}</span> : null}
+      <span className="rc-rail-note">{t.railNote}</span>
+    </div>
+  );
+}
+
+function RailDisclosure({ locale }: { locale?: Locale }) {
+  const t = getStrings(locale ?? clientLocale());
+  return (
+    <div className="rc-rail-section">
+      <details className="rc-rail-disclosure">
+        <summary>{t.railDisclosure}</summary>
+        <p>{t.railDisclosureBody}</p>
+      </details>
+    </div>
+  );
+}
+
+function RailBody({
+  snap,
+  country,
+  showOutOfStock,
+  onSelectCountry,
+  onToggleStock,
+  onRefresh,
+  locale,
+  hiddenByStock,
+  hiddenByCountry,
+  counts,
+}: {
+  snap: RailSnapshot | null;
+  country: CountryCode | null;
+  showOutOfStock: boolean;
+  onSelectCountry: (code: CountryCode | null) => void;
+  onToggleStock: (next: boolean) => void;
+  onRefresh: () => void;
+  locale?: Locale;
+  hiddenByStock: number;
+  hiddenByCountry: number;
+  counts?: RailFilterCounts | null;
+}) {
+  const c = countsOf(snap);
+  return (
+    <>
+      <RailFilters
+        country={country}
+        showOutOfStock={showOutOfStock}
+        onSelectCountry={onSelectCountry}
+        onToggleStock={onToggleStock}
+        onRefresh={onRefresh}
+        locale={locale}
+        hiddenByStock={hiddenByStock}
+        hiddenByCountry={hiddenByCountry}
+        counts={counts}
+      />
+      <RailLiveCollection c={c} locale={locale} />
+      <RailDisclosure locale={locale} />
+    </>
+  );
+}
+
+function RailFromStage(props: {
+  stages: readonly Promise<LiveSearchResult>[];
+  locale?: Locale;
+  country: CountryCode | null;
+  showOutOfStock: boolean;
+  onSelectCountry: (code: CountryCode | null) => void;
+  onToggleStock: (next: boolean) => void;
+  onRefresh: () => void;
+  hiddenByStock: number;
+  hiddenByCountry: number;
+  counts?: RailFilterCounts | null;
+}) {
+  // REEA-1364 — the rail folds the SAME streamed snapshot the ledger paints,
+  // but it subscribes instead of suspending: a second Suspense boundary on
+  // the page shell re-emitted the first-flush ghost (REEA-970). The rail
+  // paints its shell immediately and deepens when the run settles.
+  const [snap, setSnap] = useState<RailSnapshot | null>(null);
+  useEffect(() => {
+    let alive = true;
+    props.stages[props.stages.length - 1].then(
+      (s) => {
+        if (alive) setSnap(s);
+      },
+      () => {},
+    );
+    return () => {
+      alive = false;
+    };
+  }, [props.stages]);
+  return (
+    <RailBody
+      snap={snap}
+      locale={props.locale}
+      country={props.country}
+      showOutOfStock={props.showOutOfStock}
+      onSelectCountry={props.onSelectCountry}
+      onToggleStock={props.onToggleStock}
+      onRefresh={props.onRefresh}
+      hiddenByStock={props.hiddenByStock}
+      hiddenByCountry={props.hiddenByCountry}
+      counts={props.counts}
+    />
+  );
+}
+
+export default function ResultsRail(props: {
+  stages?: readonly Promise<LiveSearchResult>[];
+  /** Static/blocking fallback: derive the answered population from the
+   *  already-rendered offers instead of a streamed snapshot. */
+  products?: readonly NormalizedProduct[];
+  locale?: Locale;
+  country: CountryCode | null;
+  showOutOfStock: boolean;
+  onSelectCountry: (code: CountryCode | null) => void;
+  onToggleStock: (next: boolean) => void;
+  onRefresh: () => void;
+  hiddenByStock?: number;
+  hiddenByCountry?: number;
+  counts?: RailFilterCounts | null;
+}) {
+  const hiddenByStock = Math.max(0, props.hiddenByStock ?? 0);
+  const hiddenByCountry = Math.max(0, props.hiddenByCountry ?? 0);
+  if (!props.stages || props.stages.length === 0) {
+    const merchants = new Set<string>();
+    for (const p of props.products ?? []) for (const o of p.offers) merchants.add(o.merchant);
+    const snap: RailSnapshot | null =
+      merchants.size > 0
+        ? {
+            notes: [...merchants].map((merchant) => ({ merchant, hits: 1 })),
+            settled: true,
+          }
+        : null;
+    return (
+      <RailBody
+        snap={snap}
+        locale={props.locale}
+        country={props.country}
+        showOutOfStock={props.showOutOfStock}
+        onSelectCountry={props.onSelectCountry}
+        onToggleStock={props.onToggleStock}
+        onRefresh={props.onRefresh}
+        hiddenByStock={hiddenByStock}
+        hiddenByCountry={hiddenByCountry}
+        counts={props.counts}
+      />
+    );
+  }
+  return (
+    <RailFromStage {...props} stages={props.stages} hiddenByStock={hiddenByStock} hiddenByCountry={hiddenByCountry} counts={props.counts} />
+  );
+}

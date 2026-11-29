@@ -4,6 +4,7 @@ import { Component, Suspense, useEffect, useMemo, useRef, useState, use, type Re
 import { useRouter, useSearchParams } from "next/navigation";
 import LocaleLink from "@/components/LocaleLink";
 import FilterBar from "@/components/FilterBar";
+import ResultsRail, { type RailFilterCounts } from "@/components/ResultsRail";
 import { StatusLegend } from "@/components/OfferStatus";
 import ProductResultCard from "@/components/ProductResultCard";
 import { searchProducts } from "@/lib/search";
@@ -1063,6 +1064,38 @@ function SelectionRow({
  *  the SAME loaded live payload the chips filter (never a second fetch, never
  *  a bundled count): one product can carry offers in several markets, so the
  *  market counts are products with ≥1 offer in that market. */
+/* REEA-1364 (R-08) — at 1280 the results surface is a 240px sticky rail plus
+   the 1fr ledger; below 1280 the rail is display:none and the page keeps its
+   single-column chip-bar composition. The same DOM serves both: the rail is
+   the desktop expression of the same in-place controls, never a second fetch. */
+function ResultsLayout({ rail, children, locale }: { rail: ReactNode; children: ReactNode; locale?: Locale }) {
+  const t = getStrings(locale ?? clientLocale());
+  return (
+    <div className="rc-results-layout">
+      <div className="rc-results-main">{children}</div>
+      <aside className="rc-results-rail" aria-label={t.filterAria}>
+        {rail}
+      </aside>
+    </div>
+  );
+}
+
+function ResultsRailFor(props: {
+  stages?: readonly Promise<LiveSearchResult>[];
+  products?: NormalizedProduct[];
+  locale?: Locale;
+  country: CountryCode | null;
+  showOutOfStock: boolean;
+  onSelectCountry: (code: CountryCode | null) => void;
+  onToggleStock: (next: boolean) => void;
+  onRefresh: () => void;
+  hiddenByStock?: number;
+  hiddenByCountry?: number;
+  counts?: RailFilterCounts | null;
+}) {
+  return <ResultsRail {...props} />;
+}
+
 export interface FilterCounts {
   all: number;
   KW: number;
@@ -2152,6 +2185,23 @@ function StagedResults(props: {
       // now" instead of the lone "." placeholder.
       return (
         <ResultsErrorBoundary locale={locale}>
+      <ResultsLayout
+        locale={locale}
+        rail={
+          <ResultsRailFor
+            stages={stages}
+            locale={locale}
+            country={country}
+            showOutOfStock={showOutOfStock}
+            onSelectCountry={onSelectCountry}
+            onToggleStock={onToggleStock}
+            onRefresh={onRefresh}
+            hiddenByStock={hiddenByStock}
+            hiddenByCountry={hiddenByCountry}
+            counts={finalSnap ? filterCountsOf(finalSnap.products) : null}
+          />
+        }
+      >
           {/* REEA-1266 — the provisional-shell marker rides the converged
               zero view too (a finalized-at-budget zero is provisional by
               definition), so the honesty flag never depends on which render
@@ -2228,11 +2278,29 @@ function StagedResults(props: {
               )}
             </>
           ) : null}
+      </ResultsLayout>
         </ResultsErrorBoundary>
       );
     }
     return (
       <ResultsErrorBoundary locale={locale}>
+      <ResultsLayout
+        locale={locale}
+        rail={
+          <ResultsRailFor
+            stages={stages}
+            locale={locale}
+            country={country}
+            showOutOfStock={showOutOfStock}
+            onSelectCountry={onSelectCountry}
+            onToggleStock={onToggleStock}
+            onRefresh={onRefresh}
+            hiddenByStock={hiddenByStock}
+            hiddenByCountry={hiddenByCountry}
+            counts={finalSnap ? filterCountsOf(finalSnap.products) : null}
+          />
+        }
+      >
         {/* REEA-1266 — the served snapshot is still flagged provisional
             (finalized-at-budget), so the document keeps the machine-readable
             marker even after the follow-up feed answered without a richer
@@ -2365,6 +2433,7 @@ function StagedResults(props: {
             <RelatedBand items={finalSections.related} locale={locale} queryId={props.queryId} />
           </>
         )}
+      </ResultsLayout>
       </ResultsErrorBoundary>
     );
   }
@@ -2379,6 +2448,23 @@ function StagedResults(props: {
   // flushes — late devices still stack above earlier accessories.
   return (
     <ResultsErrorBoundary locale={locale}>
+      <ResultsLayout
+        locale={locale}
+        rail={
+          <ResultsRailFor
+            stages={stages}
+            locale={locale}
+            country={country}
+            showOutOfStock={showOutOfStock}
+            onSelectCountry={onSelectCountry}
+            onToggleStock={onToggleStock}
+            onRefresh={onRefresh}
+            hiddenByStock={hiddenByStock}
+            hiddenByCountry={hiddenByCountry}
+            counts={finalSnap ? filterCountsOf(finalSnap.products) : null}
+          />
+        }
+      >
       <ResultsStickySearch query={query} locale={locale} country={country} showOutOfStock={showOutOfStock} onSelectCountry={onSelectCountry} onToggleStock={onToggleStock} onRefresh={onRefresh} />
       <SelectionRow country={country} showOutOfStock={showOutOfStock} locale={locale} onSelectCountry={onSelectCountry} onToggleStock={onToggleStock} onRefresh={onRefresh} hiddenByStock={hiddenByStock} hiddenByCountry={hiddenByCountry} counts={finalSnap ? filterCountsOf(finalSnap.products) : null} />
       {/* REEA-1359 / Mizan §4.2 — the 64px collection strip is part of the
@@ -2483,6 +2569,7 @@ function StagedResults(props: {
           onRevealAllCountries={props.onRevealAllCountries}
         />
       </Suspense>
+      </ResultsLayout>
     </ResultsErrorBoundary>
   );
 }
@@ -2712,6 +2799,23 @@ function ResultsInner(props: {
 
   return (
     <ResultsErrorBoundary locale={locale}>
+      <ResultsLayout
+        locale={locale}
+        rail={
+          <ResultsRailFor
+            products={products}
+            locale={locale}
+            country={country}
+            showOutOfStock={showOutOfStock}
+            onSelectCountry={onSelectCountry}
+            onToggleStock={onToggleStock}
+            onRefresh={onRefresh}
+            hiddenByStock={plainHidden.stock}
+            hiddenByCountry={plainHidden.country}
+            counts={products ? filterCountsOf(products) : null}
+          />
+        }
+      >
       <ResultsStickySearch query={query} locale={locale} country={country} showOutOfStock={showOutOfStock} onSelectCountry={onSelectCountry} onToggleStock={onToggleStock} onRefresh={onRefresh} />
       <SelectionRow country={country} showOutOfStock={showOutOfStock} locale={locale} onSelectCountry={onSelectCountry} onToggleStock={onToggleStock} onRefresh={onRefresh} hiddenByStock={plainHidden.stock} hiddenByCountry={plainHidden.country} counts={products ? filterCountsOf(products) : null} />
       <CollectionStrip snapshot={null} laneTotal={props.laneTotal ?? 0} locale={locale} />
@@ -2800,6 +2904,7 @@ function ResultsInner(props: {
           <RelatedBand items={plainSections.related} locale={locale} queryId={props.queryId} />
         </>
       )}
+      </ResultsLayout>
     </ResultsErrorBoundary>
   );
 }

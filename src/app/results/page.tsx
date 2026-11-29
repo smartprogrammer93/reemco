@@ -677,10 +677,7 @@ export default async function ResultsPage({
   });
 
   return (
-    <div
-      className="results-viewport-reserve mx-auto w-full py-6"
-      style={{ maxWidth: "var(--rc-layout-max-w)", paddingInline: "var(--rc-gutter)" }}
-    >
+    <div className="results-viewport-reserve rc-page w-full py-6">
       {/* REEA-1168 / REEA-1212 — Product/Offer JSON-LD for the offers this run
           actually painted. It folds the SAME staged promises ResultsClient
           paints through the renderer's own paint chain (no second fan-out, no

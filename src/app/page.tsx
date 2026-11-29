@@ -160,7 +160,7 @@ export default async function Home() {
           </div>
         </div>
       </section>
-      <div className="mx-auto w-full" style={{ maxWidth: "var(--rc-layout-max-w)", paddingInline: "var(--rc-gutter)" }}>
+      <div className="rc-page w-full">
         <p className="rc-home-caption">{t.heroCaption}</p>
         {/* REEA-1070 AC1 — the live discovery modules stream in behind the
             hero. The fallback is the loading state; the resolved data carries

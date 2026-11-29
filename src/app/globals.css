@@ -4830,3 +4830,214 @@ input[type="search"] {
     column-gap: 8px;
   }
 }
+
+/* =====================================================================
+   REEA-1364 — results 1280 rail + shared page box (R-08/R-09).
+   /results loads only globals.css (REEA-1286), so every selector this
+   surface renders lives here. The ledger's own 4-column row grammar is
+   REEA-1359's `.rc-ledger` layer above; this block owns the rail and the
+   1280 page measure around it.
+   ===================================================================== */
+
+/* Shared page box: 64px gutter at 1280, 1200px content max at >=1328. */
+.rc-page {
+  inline-size: 100%;
+  max-inline-size: calc(var(--rc-layout-max-w) + 2 * var(--rc-gutter));
+  margin-inline: auto;
+  padding-inline: var(--rc-gutter);
+}
+
+/* ---- R-08 — 240px sticky results rail + 1fr ledger ------------------ */
+.rc-results-rail {
+  display: none;
+}
+.rc-results-layout {
+  display: block;
+}
+@media (min-width: 1280px) {
+  .rc-results-layout {
+    display: grid;
+    grid-template-columns: 240px minmax(0, 1fr);
+    gap: 56px;
+    align-items: start;
+  }
+  .rc-results-main {
+    grid-column: 2;
+    grid-row: 1;
+    min-inline-size: 0;
+  }
+  .rc-results-rail {
+    grid-column: 1;
+    grid-row: 1;
+    display: block;
+    position: sticky;
+    top: 16px;
+    align-self: start;
+    min-inline-size: 0;
+    border-block-start: 2px solid var(--rc-ink);
+    background: var(--rc-surface);
+    padding-block: 12px 16px;
+  }
+  /* R-09 — the logical grid mirrors automatically: in RTL column 1 is the
+     inline-start (right), so the rail lands on the right and the ledger on
+     the left with identical geometry. */
+  .rc-results-main > .rc-filter-bar {
+    display: none;
+  }
+  /* The 64px collection strip is the <1280 ledger provenance; at 1280 the
+     rail carries the same LIVE COLLECTION bar, counts, stamp and note. */
+  .rc-results-main .collection-strip {
+    display: none;
+  }
+  .rc-results-head h1 {
+    font: 700 42px/42px var(--rc-font-display);
+    letter-spacing: -0.03em;
+  }
+  [dir="rtl"] .rc-results-head h1 {
+    font: 600 42px/52px var(--rc-font-arabic);
+    letter-spacing: 0;
+  }
+  /* Price hierarchy: 52px in a 300px end column on the results card. */
+  .rc-results-main .rc-card .rc-price-line {
+    justify-content: flex-end;
+    max-inline-size: 300px;
+    margin-inline-start: auto;
+  }
+  .rc-results-main .rc-card .rc-price-card,
+  .rc-results-main .rc-card .rc-price-line .price-cur {
+    /* The card carries the price token inline, so the 1280 step needs the
+       !important that the token's own inline shorthand would otherwise win. */
+    font: 700 52px/52px var(--rc-font-display) !important;
+  }
+  [dir="rtl"] .rc-results-main .rc-card .rc-price-card,
+  [dir="rtl"] .rc-results-main .rc-card .rc-price-line .price-cur {
+    font: 600 52px/64px var(--rc-font-arabic) !important;
+  }
+}
+
+/* Rail internals — FILTERS rows, LIVE COLLECTION bar, disclosure. */
+.rc-rail-section {
+  padding-inline: 12px;
+  padding-block-end: 14px;
+  border-block-end: 1px solid var(--rc-line);
+  margin-block-end: 14px;
+}
+.rc-rail-section:last-child {
+  border-block-end: 0;
+  margin-block-end: 0;
+  padding-block-end: 0;
+}
+.rc-rail-heading {
+  display: block;
+  font: 600 10px/14px var(--rc-font-mono);
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--rc-ink);
+  margin-block-end: 6px;
+}
+[dir="rtl"] .rc-rail-heading {
+  letter-spacing: 0;
+  text-transform: none;
+}
+.rc-rail-filter-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  inline-size: 100%;
+  block-size: 36px;
+  min-block-size: 36px;
+  padding-inline: 4px;
+  border: 0;
+  border-block-end: 1px solid var(--rc-line);
+  background: transparent;
+  color: var(--rc-ink);
+  font: 600 12px/16px var(--rc-font-body);
+  text-align: start;
+  cursor: pointer;
+}
+.rc-rail-filter-row:last-of-type {
+  border-block-end: 0;
+}
+.rc-rail-filter-row[aria-pressed="true"] {
+  background: var(--rc-primary-tint);
+  color: var(--rc-primary-deep);
+}
+.rc-rail-filter-count {
+  font: 600 10px/14px var(--rc-font-mono);
+  color: var(--rc-muted);
+  margin-inline-start: auto;
+}
+.rc-rail-segbar {
+  display: flex;
+  inline-size: 100%;
+  block-size: 6px;
+  margin-block: 8px;
+  background: var(--rc-line);
+}
+.rc-rail-seg {
+  block-size: 6px;
+}
+.rc-rail-seg.is-answered {
+  background: var(--rc-savings);
+}
+.rc-rail-seg.is-empty {
+  background: var(--rc-line-strong);
+}
+.rc-rail-seg.is-noresponse {
+  background: var(--rc-warn);
+}
+.rc-rail-seg.is-collecting {
+  background: var(--rc-primary);
+}
+.rc-rail-count {
+  display: block;
+  font: 600 8px/12px var(--rc-font-mono);
+  letter-spacing: 0.04em;
+  color: var(--rc-body-text);
+  overflow-wrap: anywhere;
+}
+[dir="rtl"] .rc-rail-count {
+  letter-spacing: 0;
+}
+.rc-rail-stamp {
+  display: inline-flex;
+  align-items: center;
+  min-block-size: 18px;
+  padding-inline: 6px;
+  margin-block-start: 6px;
+  border: 1px solid var(--rc-warn);
+  background: var(--rc-warn-bg);
+  color: var(--rc-warn);
+  font: 600 8px/12px var(--rc-font-mono);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+[dir="rtl"] .rc-rail-stamp {
+  letter-spacing: 0;
+  text-transform: none;
+}
+.rc-rail-note {
+  display: block;
+  margin-block-start: 6px;
+  font: 400 8px/12px var(--rc-font-mono);
+  color: var(--rc-muted);
+}
+.rc-rail-disclosure {
+  font: 400 11px/16px var(--rc-font-body);
+  color: var(--rc-muted);
+}
+.rc-rail-disclosure summary {
+  cursor: pointer;
+  font: 600 10px/14px var(--rc-font-mono);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--rc-body-text);
+  min-block-size: 32px;
+  display: flex;
+  align-items: center;
+}
+[dir="rtl"] .rc-rail-disclosure summary {
+  letter-spacing: 0;
+  text-transform: none;
+}

@@ -2811,3 +2811,112 @@ a.rc-live-note {
   font: var(--rc-text-body);
   color: var(--rc-body-text);
 }
+
+/* =====================================================================
+   REEA-1364 — H-11 home 1280 measure and P-10's four-column product ledger.
+   The product rail itself is REEA-1360's layer above; this block adds the
+   home hero measure the checklist names and the ledger grammar P-10 asks
+   for. The results rail lives in globals.css (REEA-1286: /results does not
+   load this sheet).
+   ===================================================================== */
+
+/* ---- H-11 — home headline 52/52, 620px measure, sticky search card --- */
+@media (min-width: 1280px) {
+  .rc-hero h1 {
+    font: 700 52px/52px var(--rc-font-display);
+    max-inline-size: 620px;
+  }
+  [dir="rtl"] .rc-hero h1 {
+    font: 600 52px/72px var(--rc-font-arabic);
+    max-inline-size: 620px;
+  }
+  .rc-hero-search-card {
+    position: sticky;
+    top: 16px;
+    align-self: start;
+  }
+  /* The home hero shares the page box: 64px margins + a 1200px content max
+     (G-09). At 1280 the content measure is 1152px. */
+  .rc-hero-inner {
+    max-inline-size: calc(var(--rc-layout-max-w) + 2 * var(--rc-gutter));
+  }
+}
+
+/* ---- P-10 — four-column offer ledger: rank 32px / retailer 1fr /
+   price 150px / CTA 96px. The rank is a CSS counter (REEA-1359's ledger
+   grammar), so the 375 two-line markup is untouched. ---- */
+@media (min-width: 1280px) {
+  .rc-product-main .rc-offers-table {
+    counter-reset: offer;
+  }
+  .rc-product-main .rc-offers-table .rc-offer-row,
+  .rc-product-main .rc-offers-table .rc-table-head {
+    grid-template-columns: 32px minmax(0, 1fr) 150px 96px;
+    grid-template-areas: none;
+    grid-template-rows: 64px;
+    column-gap: 12px;
+    align-items: center;
+  }
+  .rc-product-main .rc-offers-table .rc-offer-row {
+    counter-increment: offer;
+  }
+  .rc-product-main .rc-offers-table .rc-offer-row::before {
+    content: counter(offer);
+    grid-column: 1;
+    grid-row: 1;
+    font: 600 10px/14px var(--rc-font-mono);
+    letter-spacing: 0.12em;
+    color: var(--rc-muted);
+  }
+  [dir="rtl"] .rc-product-main .rc-offers-table .rc-offer-row::before {
+    letter-spacing: 0;
+  }
+  .rc-product-main .rc-offers-table .rc-offer-row .line-a {
+    grid-column: 2;
+    grid-row: 1;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+    min-inline-size: 0;
+  }
+  .rc-product-main .rc-offers-table .rc-offer-row .line-b {
+    display: contents;
+  }
+  .rc-product-main .rc-offers-table .rc-offer-row .rc-price-block {
+    grid-column: 3;
+    grid-row: 1;
+    display: grid;
+    justify-items: end;
+    gap: 2px;
+    min-inline-size: 0;
+  }
+  .rc-product-main .rc-offers-table .rc-offer-row .rc-price-meta {
+    display: flex;
+    justify-content: flex-end;
+    gap: 4px;
+    min-inline-size: 0;
+  }
+  .rc-product-main .rc-offers-table .rc-offer-row .rc-offer-cta {
+    grid-column: 4;
+    grid-row: 1;
+    inline-size: 96px;
+    min-inline-size: 96px;
+    min-block-size: 40px;
+    padding-inline: 8px;
+  }
+  .rc-product-main .rc-offers-table .rc-table-head > span:nth-child(3),
+  .rc-product-main .rc-offers-table .rc-table-head > span:nth-child(4),
+  .rc-product-main .rc-offers-table .rc-table-head > span:nth-child(5) {
+    display: none;
+  }
+  .rc-product-main .rc-offers-table .rc-table-head > span:nth-child(1) {
+    grid-column: 2;
+  }
+  .rc-product-main .rc-offers-table .rc-table-head > span:nth-child(2) {
+    grid-column: 3;
+  }
+  .rc-product-main .rc-offers-table .rc-table-head > span:nth-child(6) {
+    grid-column: 4;
+  }
+}

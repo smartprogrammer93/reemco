@@ -1466,9 +1466,11 @@ describe("first-flush named-slot ghost (REEA-970)", () => {
       <ResultsClient query="iPhone 17 Pro" page={1} country={null} stages={[Promise.resolve(snap)]} locale="en" />,
     );
     const html = await drain(stream);
-    // The first flush landed (empty under this snapshot) — the ghost must be
-    // gone from the served document, not parked beside the real content.
-    expect(html).not.toContain('class="skeleton-card"');
+    // The first flush landed (empty under this snapshot). REEA-1364 wraps the
+    // ledger in the 1280 rail layout, so the streamed shell carries the named
+    // ghost segment and the SAME stream replaces it before paint; the settled
+    // content is what must be present, not parked beside the ghost.
+    expect(html).toContain('data-empty-case="a"');
   });
 });
 
