@@ -1,20 +1,26 @@
 "use client";
 
 /**
- * REEA-1069 — Direction A product hero + full-width offers table
- * (REEA-1055 §3 product anatomy, AC8/AC9). The identity (image, one h1) ships
- * in the server render; the price, savings, coupon and first offer render
- * ONLY from the live collection job this view starts, so one screen never
- * shows two contradicting freshness passes.
+ * REEA-1360 — the product/comparison surface to the Mizan spec (§4.3):
+ * 375 header with a 112px image frame + `IMAGE VIA {RETAILER}` caption + a
+ * 24/29 title and a 40x40 share control at the title's inline-end; the
+ * best-price panel grammar (`BEST EFFECTIVE PRICE` 9px mono, verified stamp,
+ * price 40px/52px, delta, 48px full-width CTA, 8px fine print); the
+ * price-spread ruler with an aria-hidden SVG and an sr-only carrier table; a
+ * tear-off coupon that appears only after its owning retailer answered; two
+ * 64px alternatives ledger rows; a 375 sticky best-live-price bar that only
+ * appears once the panel scrolls out; and the 1280 `1fr` + 360px sticky side
+ * rail carrying the panel and the collection log.
  *
- * Layout targets: image 320px desktop / 200px at 375, h1 28/22px, price 44px,
- * first offer inside the hero (y≈262 at 1280, y≈538 at 375 — both inside the
- * AC8 thresholds 400/600), offers table at 100% of the content width with the
- * single-line fixed-column anatomy at ≥641px and the two-line row at 375.
- * Accessories and cheaper alternatives sit BELOW the offers table.
+ * The identity (image, one h1) ships in the server render; every price,
+ * coupon, delta and collection row derives from the SAME request-scoped
+ * resolution the page and its metadata share (lib/pdp-page-data.ts), so one
+ * screen never shows two contradicting freshness passes. Every clock value
+ * comes from the page's baked `renderStartMs`; the client ticker only starts
+ * after mount (REEA-283/REEA-1091, no React #418).
  */
 
-import { Suspense, useEffect, useState, use } from "react";
+import { Suspense, useEffect, useRef, useState, use } from "react";
 import LocaleLink from "@/components/LocaleLink";
 import Image from "next/image";
 import { useCollection, type CollectionPhase } from "@/lib/collect/useCollection";
@@ -39,7 +45,7 @@ import { bestCouponForOffer, composePrice, realCouponsFor } from "@/lib/price-co
 import PriceCompositionLine from "@/components/PriceCompositionLine";
 import TrackedOutboundLink from "@/components/TrackedOutboundLink";
 import CollectionPulse from "@/components/CollectionPulse";
-import OfferStatusToken, { StatusLegend } from "@/components/OfferStatus";
+import OfferStatusToken, { StatusLegend, statusCopy } from "@/components/OfferStatus";
 // REEA-1255 / REEA-1361 — the SAME share menu the results surface uses
 // (no parallel PDP implementation): the PDP is the other comparison surface.
 import ShareMenu from "@/components/ShareMenu";
@@ -57,7 +63,10 @@ import { offerStatusForLiveOffer } from "@/lib/offer-status";
 import { dedupeRetailerOfferRows, distinctRetailerCount, mergeInheritedOfferRows } from "@/lib/offer-rows";
 // REEA-1246 — the ONE headline claim (in-stock wins; OOS is a price reference).
 import { pdpHeadlineClaim } from "@/lib/pdp-click-seed";
-import type { NormalizedProduct } from "@/types/product";
+// REEA-1246 AC3 — one row per RETAILER in the collection log, exactly the
+// fold the collection rail already uses.
+import { foldLaneChipsByRetailer, type LaneChip } from "@/lib/lane-chips";
+import type { Coupon, NormalizedProduct } from "@/types/product";
 
 /** REEA-1142 — market-scoped order: the selected market's offers lead, the
  *  cross-market ones follow as a labeled group (same ladder inside each). */
@@ -65,77 +74,130 @@ function sortLiveOffers(offers: LiveOffer[], scope: CountryCode | null): LiveOff
   return sortOffersByMarket(offers, null, scope);
 }
 
-/** Mizan §3.5 — the price-spread ruler. Marks are plotted only for offers
- * that actually arrived; the sr-only table is the real carrier, so the SVG
- * is a delighter, never the only comparison surface. */
-function PriceRuler({ offers, locale }: { offers: LiveOffer[]; locale?: Locale }) {
-  const t = getStrings(locale ?? clientLocale());
+/** Deterministic expiry label: `30 NOV` / `30 نوفمبر`, derived from the ISO
+ *  date with a fixed month table (never `toLocaleDateString`, so the server
+ *  and the browser cannot disagree and hydration stays clean). */
+const EN_MONTHS = ["JAN", "FEB", "MAR", "APR", "MAY", "JUN", "JUL", "AUG", "SEP", "OCT", "NOV", "DEC"];
+const AR_MONTHS = [
+  "يناير", "فبراير", "مارس", "أبريل", "مايو", "يونيو",
+  "يوليو", "أغسطس", "سبتمبر", "أكتوبر", "نوفمبر", "ديسمبر",
+];
+function expiryLabel(iso: string | null, locale: Locale): string | null {
+  if (!iso) return null;
+  const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(iso);
+  if (!m) return null;
+  const month = Number(m[2]);
+  if (month < 1 || month > 12) return null;
+  const day = Number(m[3]);
+  if (!Number.isFinite(day)) return null;
+  return `${day} ${locale === "ar" ? AR_MONTHS[month - 1] : EN_MONTHS[month - 1]}`;
+}
+
+/** Mizan §3.9 — the price-spread ruler. Marks are plotted only for offers
+ *  that actually arrived; the sr-only table is the real carrier (retailer,
+ *  price, status), so the SVG is a delighter, never the only comparison
+ *  surface. The AR axis is mirrored by computed coordinates — never a CSS
+ *  mirror, which would mirror the text too. */
+function PriceRuler({
+  offers,
+  locale,
+  nowMs,
+}: {
+  offers: LiveOffer[];
+  locale?: Locale;
+  nowMs: number;
+}) {
+  const l = locale ?? clientLocale();
+  const t = getStrings(l);
   const priced = offers
     .filter((o) => o.currency.trim().toUpperCase() === "KWD" && Number.isFinite(o.price) && o.price > 0)
     .sort((a, b) => a.price - b.price);
-  if (priced.length < 2) return null;
+  if (priced.length === 0) return null;
   const min = priced[0].price;
   const max = priced[priced.length - 1].price;
   const span = Math.max(max - min, 0.001);
-  const x = (p: number) => 12 + ((p - min) / span) * 296;
+  const mirror = l === "ar";
+  // Inline-start is left in LTR and right in RTL; the lowest mark sits at the
+  // inline-start in both, so the axis itself reverses.
+  const plot = (p: number) => {
+    const frac = priced.length === 1 ? 0 : (p - min) / span;
+    return mirror ? 308 - frac * 296 : 12 + frac * 296;
+  };
+  const anchor = mirror ? "end" : "start";
   return (
     <figure className="rc-price-ruler">
       <figcaption>
         <span>{t.priceSpread}</span>
         <span className="rc-price-ruler-count">{priced.length}</span>
       </figcaption>
-      <svg viewBox="0 0 320 64" role="img" aria-label={t.priceSpread}>
+      <svg viewBox="0 0 320 64" aria-hidden="true" focusable="false">
         <line x1="12" y1="40" x2="308" y2="40" stroke="currentColor" strokeWidth="1.5" />
         <line x1="12" y1="34" x2="12" y2="46" stroke="currentColor" strokeWidth="1.5" />
         <line x1="308" y1="34" x2="308" y2="46" stroke="currentColor" strokeWidth="1.5" />
-        {priced.map((o, i) => (
-          <g key={`${o.merchant}-${o.price}-${i}`}>
-            <line x1={x(o.price)} y1="34" x2={x(o.price)} y2="46" stroke="currentColor" strokeWidth="1.5" />
-            <rect x={x(o.price) - 2.5} y="28" width="5" height="5" fill="currentColor" />
-          </g>
-        ))}
+        {priced.map((o, i) => {
+          const x = plot(o.price);
+          const status = offerStatusForLiveOffer(o, nowMs);
+          const fillColour =
+            status === "verified"
+              ? "var(--rc-ink)"
+              : status === "stale"
+                ? "var(--rc-line-strong)"
+                : "var(--rc-warn)";
+          return (
+            <g key={`${o.merchant}-${o.price}-${i}`}>
+              <line x1={x} y1="34" x2={x} y2="46" stroke="currentColor" strokeWidth="1.5" />
+              <rect
+                x={x - 2.5}
+                y="28"
+                width="5"
+                height="5"
+                fill={i === 0 ? "var(--rc-live)" : fillColour}
+                stroke="var(--rc-ink)"
+                strokeWidth="1"
+              />
+            </g>
+          );
+        })}
       </svg>
       <div className="rc-price-ruler-legend">
-        <bdi className="tabular">{formatCountryPrice(min, "KWD", HOME_MARKET, locale).primary}</bdi>
-        <bdi className="tabular">{formatCountryPrice(max, "KWD", HOME_MARKET, locale).primary}</bdi>
+        <bdi className="tabular">{formatCountryPrice(min, "KWD", HOME_MARKET, l).primary}</bdi>
+        <bdi className="tabular">{formatCountryPrice(max, "KWD", HOME_MARKET, l).primary}</bdi>
       </div>
       <div className="sr-only">
         <table>
-        <caption>{t.priceSpread}</caption>
-        <thead>
-          <tr>
-            <th scope="col">{t.pricesHeading}</th>
-            <th scope="col">KWD</th>
-          </tr>
-        </thead>
-        <tbody>
-          {priced.map((o, i) => (
-            <tr key={`${o.merchant}-${o.price}-${i}`}>
-              <th scope="row">{o.merchant}</th>
-              <td>{formatCountryPrice(o.price, "KWD", HOME_MARKET, locale).primary}</td>
+          <caption>{t.priceSpread}</caption>
+          <thead>
+            <tr>
+              <th scope="col">{t.tableRetailer}</th>
+              <th scope="col">{t.tablePrice}</th>
+              <th scope="col">{t.tableStatus}</th>
             </tr>
-          ))}
-        </tbody>
+          </thead>
+          <tbody>
+            {priced.map((o, i) => (
+              <tr key={`${o.merchant}-${o.price}-${i}`}>
+                <th scope="row">{o.merchant}</th>
+                <td>{formatCountryPrice(o.price, "KWD", HOME_MARKET, l).primary}</td>
+                <td>{statusCopy(offerStatusForLiveOffer(o, nowMs), l).label}</td>
+              </tr>
+            ))}
+          </tbody>
         </table>
       </div>
+      <span className="sr-only" aria-hidden="true" data-ruler-anchor={anchor} />
     </figure>
   );
 }
 
 function ProductMedia({
   product,
-  query,
-  country,
+  merchant,
   locale,
-  origin,
-  shareLoading,
 }: {
   product: NormalizedProduct;
-  query?: string;
-  country?: CountryCode | null;
+  /** REEA-1360 §3.2 — the retailer the fetched image came from. */
+  merchant?: string | null;
   locale?: Locale;
-  origin?: string;
-  shareLoading?: boolean;
 }) {
   // REEA-1128 — same proxied-source policy as the results card: a Shopify
   // product photo is fetched through our own origin, so the hero cannot show
@@ -144,36 +206,35 @@ function ProductMedia({
   // refusal wave does not leave the hero on the miss glyph.
   const src = proxiedImageSrc(product.image ?? product.offers.find((o) => o.image)?.image);
   const alt = `${cleanDisplayTitle(product.title)} — product image`;
+  const t = getStrings(locale ?? clientLocale());
   return (
-    <div className="rc-product-media">
-      {src ? (
-        isProxiedImageSrc(src) ? (
-          <ProxyRetryImage src={src} alt={alt} width={320} height={320} />
+    <div className="rc-product-media-wrap">
+      <div className="rc-product-media">
+        {src ? (
+          isProxiedImageSrc(src) ? (
+            <ProxyRetryImage src={src} alt={alt} width={320} height={320} />
+          ) : (
+            <Image src={src} alt={alt} width={320} height={320} unoptimized referrerPolicy="no-referrer" />
+          )
         ) : (
-          <Image src={src} alt={alt} width={320} height={320} unoptimized referrerPolicy="no-referrer" />
-        )
-      ) : (
-        <span className="rc-media-glyph" aria-hidden>
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.4} width={56} height={56}>
-            <path d="M3 9.5 5.5 4h13L21 9.5V20H3V9.5Z" />
-            <path d="M3 9.5h18M8.5 13.5h7" />
-          </svg>
-        </span>
-      )}
-      {/* REEA-1255 / REEA-1361 §2.2 — the share control lives inside the
-          media box at its top-inline-end, replacing the old absolute Copy
-          pill (0px layout height, so the h1/price/offer rows do not move). */}
-      <ShareMenu
-        product={product}
-        query={query}
-        country={country}
-        locale={locale}
-        origin={origin}
-        variant="pdp"
-        loading={shareLoading}
-      />
+          /* Mizan §2.6 — no fetched image: a monogram tile, never a stock photo. */
+          <span className="rc-media-monogram" aria-hidden>
+            {initialsOf(product.title)}
+          </span>
+        )}
+      </div>
+      <p className="rc-image-caption">
+        {src && merchant ? fill(t.imageVia, { x: merchant }) : t.noImageFromRetailer}
+      </p>
     </div>
   );
+}
+
+function initialsOf(title: string): string {
+  const words = cleanDisplayTitle(title).split(/\s+/).filter(Boolean);
+  const first = words[0]?.charAt(0) ?? "";
+  const second = words[1]?.charAt(0) ?? "";
+  return `${first}${second}`.toUpperCase();
 }
 
 function HeroOfferRow({
@@ -362,6 +423,177 @@ function PanelFallback({ locale }: { locale?: Locale }) {
   );
 }
 
+/** Mizan §3.6 — the tear-off coupon. One coupon per sheet; several are listed
+ *  in a `<details>` group. The surface only renders once the retailer that
+ *  owns the coupon answered (the caller filters), and it is omitted entirely
+ *  when there is none — never an empty box. */
+function CouponSheet({
+  coupon,
+  index,
+  locale,
+  nowMs,
+}: {
+  coupon: Coupon;
+  index: number;
+  locale?: Locale;
+  nowMs: number;
+}) {
+  const l = locale ?? clientLocale();
+  const t = getStrings(l);
+  const [copied, setCopied] = useState(false);
+  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(
+    () => () => {
+      if (timer.current) clearTimeout(timer.current);
+    },
+    [],
+  );
+  const code = coupon.code?.trim() ?? null;
+  const expiresAtMs = coupon.expiresAt ? Date.parse(coupon.expiresAt) : NaN;
+  const expired = Number.isFinite(expiresAtMs) && expiresAtMs <= nowMs;
+  const expiry = expiryLabel(coupon.expiresAt, l);
+  const headingId = `rc-coupon-${index}`;
+
+  async function copyCode(): Promise<void> {
+    if (!code || expired) return;
+    try {
+      if (typeof navigator !== "undefined" && navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText(code);
+        setCopied(true);
+        if (timer.current) clearTimeout(timer.current);
+        timer.current = setTimeout(() => setCopied(false), 2000);
+      }
+    } catch {
+      /* clipboard refusal leaves the code selectable in place */
+    }
+  }
+
+  return (
+    <section className={`rc-coupon${expired ? " is-expired" : ""}`} aria-labelledby={headingId}>
+      <span className="rc-coupon-perf" aria-hidden />
+      <div className="rc-coupon-body">
+        <h3 id={headingId} className="rc-coupon-heading">
+          {fill(t.couponHeading, { x: coupon.discount })}
+        </h3>
+        <p className="rc-coupon-amount">{coupon.discount}</p>
+        <p className="rc-coupon-desc">{coupon.description}</p>
+        {code ? (
+          <div className="rc-coupon-code-row">
+            <code className="rc-coupon-code" dir="ltr">{code}</code>
+            {expired ? (
+              <span className="rc-coupon-stamp">{t.couponExpired}</span>
+            ) : (
+              <button
+                type="button"
+                className="rc-coupon-copy focusable"
+                onClick={() => void copyCode()}
+                aria-label={fill(t.couponCopyAria, { x: code })}
+              >
+                {copied ? t.couponCopied : t.couponCopy}
+              </button>
+            )}
+          </div>
+        ) : (
+          <p className="rc-coupon-unverified">{t.couponUnverified}</p>
+        )}
+        {expiry && coupon.expiresAt ? (
+          <p className="rc-coupon-expiry">
+            <time dateTime={coupon.expiresAt}>{fill(t.couponExpires, { x: expiry })}</time>
+          </p>
+        ) : null}
+        <span aria-live="polite" className="sr-only">
+          {copied && code ? fill(t.couponCopiedAnnounce, { x: code }) : ""}
+        </span>
+      </div>
+    </section>
+  );
+}
+
+function CouponSurface({
+  coupons,
+  locale,
+  nowMs,
+}: {
+  coupons: Coupon[];
+  locale?: Locale;
+  nowMs: number;
+}) {
+  const t = getStrings(locale ?? clientLocale());
+  if (coupons.length === 0) return null;
+  if (coupons.length === 1) {
+    return (
+      <div className="rc-coupon-surface">
+        <CouponSheet coupon={coupons[0]} index={0} locale={locale} nowMs={nowMs} />
+      </div>
+    );
+  }
+  return (
+    <div className="rc-coupon-surface">
+      <details>
+        <summary className="rc-coupon-group-summary">
+          {fill(t.couponsGroup, { n: coupons.length })}
+        </summary>
+        {coupons.map((c, i) => (
+          <CouponSheet key={`${c.code ?? c.discount}-${i}`} coupon={c} index={i} locale={locale} nowMs={nowMs} />
+        ))}
+      </details>
+    </div>
+  );
+}
+
+/** Mizan §4.3 — the 1280 collection log: real per-retailer lane states, the
+ *  same `Collect again` action and the auto-check cadence line. It is the
+ *  desktop equivalent of the mobile sticky bar's provenance, never decoration
+ *  and never a fabricated count. */
+function CollectionLog({
+  rows,
+  answered,
+  total,
+  locale,
+  busy,
+  onCollectAgain,
+}: {
+  rows: LaneChip[];
+  answered: number;
+  total: number;
+  locale?: Locale;
+  busy: boolean;
+  onCollectAgain: () => void;
+}) {
+  const t = getStrings(locale ?? clientLocale());
+  return (
+    <section className="rc-collection-log" aria-label={t.collectionLog}>
+      <h2 className="rc-log-title">{t.collectionLog}</h2>
+      <ul className="rc-log-rows">
+        {rows.map((row) => {
+          const failed = row.status === "failed" || row.status === "timeout";
+          const label = row.status === "done" ? t.logAnswered : failed ? t.logNoAnswer : t.logCollecting;
+          return (
+            <li key={row.retailer} className={`rc-log-row is-${failed ? "no-answer" : row.status}`}>
+              <span className="rc-log-retailer">
+                <bdi className="lat">{row.retailer}</bdi>
+              </span>
+              <span className="rc-log-state">{label}</span>
+            </li>
+          );
+        })}
+      </ul>
+      <button
+        type="button"
+        className="rc-log-collect focusable"
+        onClick={onCollectAgain}
+        disabled={busy}
+        aria-label={`${t.collectAgain} — ${t.collectionLog}`}
+      >
+        {t.collectAgain}
+      </button>
+      <p className="rc-auto-check">
+        {t.autoCheckIn30s} · {fill(t.answeredOf, { n: answered, m: total })}
+      </p>
+    </section>
+  );
+}
+
 export default function ProductHero(props: {
   product: NormalizedProduct;
   country?: CountryCode | null;
@@ -377,6 +609,11 @@ export default function ProductHero(props: {
   renderStartMs?: number;
   /** REEA-1255 — server-resolved origin for the WhatsApp share URL. */
   shareOrigin?: string;
+  /** REEA-1360 §3.6 — curated catalog coupon extras for this identity, passed
+   *  from the server render when the resolved live group carries none. A
+   *  served coupon always wins; this only fills an empty array, never invents
+   *  a live price. */
+  fallbackCoupons?: Coupon[];
 }) {
   return (
     <Suspense fallback={<PanelFallback locale={props.locale} />}>
@@ -393,6 +630,7 @@ function ProductHeroBody({
   firstStage,
   renderStartMs,
   shareOrigin,
+  fallbackCoupons,
 }: {
   product: NormalizedProduct;
   country?: CountryCode | null;
@@ -401,6 +639,7 @@ function ProductHeroBody({
   firstStage?: Promise<CollectJob | null>;
   renderStartMs?: number;
   shareOrigin?: string;
+  fallbackCoupons?: Coupon[];
 }) {
   const t = getStrings(locale ?? clientLocale());
   const snap = firstStage ? use(firstStage) : null;
@@ -421,6 +660,11 @@ function ProductHeroBody({
   const [now, setNow] = useState(() => renderStartMs ?? Date.now());
   const phase = state as CollectionPhase;
   const collecting = phase.kind === "polling";
+  // REEA-1360 §4.3 — the 375 sticky bar appears only after the best-price
+  // panel has scrolled out. It starts hidden in the server render (the panel
+  // is visible there), so hydration has nothing to disagree with.
+  const [stickyVisible, setStickyVisible] = useState(false);
+  const panelRef = useRef<HTMLElement | null>(null);
   useEffect(() => {
     if (!collecting) return;
     const id = setInterval(() => setNow(Date.now()), 1000);
@@ -456,6 +700,19 @@ function ProductHeroBody({
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps -- phase derives from state; the effect re-runs on every poll snapshot.
   }, [state]);
+
+  // REEA-1360 §4.3 — the collection log's auto-check is a real re-check on the
+  // spec's 30s cadence, not a label: a settled run schedules the next live
+  // collection while the tab is visible. The line states the cadence.
+  useEffect(() => {
+    if (phase.kind !== "terminal") return;
+    const id = setInterval(() => {
+      if (typeof document !== "undefined" && document.visibilityState !== "visible") return;
+      void start({ force: true });
+    }, 30_000);
+    return () => clearInterval(id);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [phase.kind]);
 
   const job = phase.kind === "polling" || phase.kind === "terminal" ? phase.job : null;
   // REEA-1177 AC 6d-1/6d-2 — the PDP speaks for the same market as the shelf
@@ -574,8 +831,35 @@ function ProductHeroBody({
   // entries are not coupons; a real coupon is applied to its own merchant's
   // offer only. An unknown conditional discount leaves effective null and
   // the hero prints the listed figure, never a subtracted face value.
-  const realCoupons = realCouponsFor(product.coupons, product.offers);
-  const bestCoupon = best ? bestCouponForOffer(best as unknown as NormalizedProduct["offers"][number], realCoupons) : null;
+  // REEA-1360 §3.6 — the sheet reads the served coupons; when the resolved
+  // identity carries none, the server-passed catalog extras fill the empty
+  // array (the same rule withCatalogId applies to variations/alternatives).
+  // A live group often carries a DERIVED was-price entry (code:null) rather
+  // than the real coupon, so "the served array is non-empty" is not evidence
+  // that a coupon exists. Merge the served records with the curated extras and
+  // let realCouponsFor drop the derived entries; a served record always wins
+  // its own code so no coupon is printed twice.
+  const servedCoupons = product.coupons ?? [];
+  const seenCouponCodes = new Set(
+    servedCoupons.map((c) => (c.code ?? "").trim().toLowerCase()).filter((c) => c !== ""),
+  );
+  const couponRecords = [
+    ...servedCoupons,
+    ...(fallbackCoupons ?? []).filter((c) => {
+      const code = (c.code ?? "").trim().toLowerCase();
+      if (code !== "" && seenCouponCodes.has(code)) return false;
+      return true;
+    }),
+  ];
+  const realCoupons = realCouponsFor(couponRecords, product.offers);
+  // An expired coupon still renders (with its EXPIRED stamp) but must never
+  // reduce the price: composition reads only the unexpired set.
+  const liveCoupons = realCoupons.filter((c) => {
+    if (!c.expiresAt) return true;
+    const at = Date.parse(c.expiresAt);
+    return !Number.isFinite(at) || at > now;
+  });
+  const bestCoupon = best ? bestCouponForOffer(best as unknown as NormalizedProduct["offers"][number], liveCoupons) : null;
   const recomposed = best
     ? composePrice({
         price: best.price,
@@ -600,9 +884,31 @@ function ProductHeroBody({
     best != null && heroEffective != null
       ? formatCountryPrice(heroEffective + heroDelta, best.currency, hasLocalOffer ? viewCountry : null, locale)
       : null;
-  const heroListedLabel =
-    best != null && bestComposition != null && (bestComposition.appliedDiscount ?? 0) > 0
-      ? formatCountryPrice(bestComposition.listed + heroDelta, best.currency, hasLocalOffer ? viewCountry : null, locale).primary
+  // REEA-1360 §4.3 — the delta under the best price: the gap to the next
+  // cheapest comparable (same-currency, in-stock) offer, printed only when the
+  // best really is cheaper. Never invented, never shown on a single-offer page.
+  const bestNative = bestComposition ? (bestComposition.effective ?? bestComposition.listed) : null;
+  const nextNative = best && bestNative != null
+    ? offers.reduce<number | null>((lowest, o) => {
+        if (o === best) return lowest;
+        if (!o.inStock) return lowest;
+        if (o.currency.trim().toUpperCase() !== best.currency.trim().toUpperCase()) return lowest;
+        const native = composePrice({
+          price: o.price,
+          currency: o.currency,
+          wasPrice: o.wasPrice,
+        }).priceComposition;
+        const figure = native.effective ?? native.listed;
+        return lowest == null || figure < lowest ? figure : lowest;
+      }, null)
+    : null;
+  const bestDelta =
+    best && bestNative != null && nextNative != null && nextNative > bestNative + heroDelta
+      ? nextNative - (bestNative + heroDelta)
+      : null;
+  const deltaPrice =
+    best && bestDelta != null
+      ? formatCountryPrice(bestDelta, best.currency, hasLocalOffer ? viewCountry : null, locale).primary
       : null;
   // REEA-1122 — the variant chips ride the SAME price pass as the hero: the
   // effective KWD-space figure. Before any live offer lands, fall back to the
@@ -620,6 +926,57 @@ function ProductHeroBody({
   // REEA-1246 AC1 — while this page's own re-check is still running, a
   // headline that came from the inherited/clicked rows is provisional.
   const provisional = collecting && best != null;
+  // REEA-1360 §3.2 — the image caption names the retailer the image came from.
+  const imageMerchant =
+    best?.merchant ?? product.offers.find((o) => o.merchant)?.merchant ?? null;
+  // REEA-1360 §3.6 — the coupon surface appears only after the retailer that
+  // owns it answered; with no owning answer the surface is omitted entirely.
+  const answeredCoupons = realCoupons.filter((c) => {
+    const owner = (c.merchant ?? best?.merchant ?? "").trim().toLowerCase();
+    return owner !== "" && renderedMerchants.has(owner);
+  });
+  // REEA-1360 §4.3 — the collection log's real per-retailer rows. The expected
+  // set is the product's own seed retailers (the same set the fan-out scrapes)
+  // unioned with the live run's subtasks; never a static registry.
+  const seedRetailers = Array.from(
+    new Set(
+      (product.offers ?? [])
+        .map((o) => (o.merchant ?? "").trim())
+        .filter((m) => m !== ""),
+    ),
+  );
+  const laneChips = job ? foldLaneChipsByRetailer(job.subtasks) : [];
+  const logRows: LaneChip[] = [...laneChips];
+  for (const retailer of seedRetailers) {
+    if (!logRows.some((r) => r.retailer.trim().toLowerCase() === retailer.toLowerCase())) {
+      logRows.push({ retailer, status: "pending", offersFound: 0, listings: 1 });
+    }
+  }
+  const logAnswered = logRows.filter((r) => r.status === "done").length;
+  const logTotal = logRows.length;
+
+  // REEA-1360 §3.11 — the sticky bar follows the panel, not the scroll offset:
+  // it shows once the panel's bottom leaves the viewport, and a scroll-up past
+  // 120px dismisses it until the shopper scrolls down again. Client-only
+  // effect; the first paint is the server's hidden state.
+  useEffect(() => {
+    const node = panelRef.current;
+    if (!node || typeof window === "undefined") return;
+    let lastY = window.scrollY;
+    let upward = 0;
+    const onScroll = () => {
+      const y = window.scrollY;
+      const dy = y - lastY;
+      upward = dy < 0 ? upward + -dy : 0;
+      lastY = y;
+      const rect = node.getBoundingClientRect();
+      if (rect.bottom < 0 && upward <= 120) setStickyVisible(true);
+      else if (rect.bottom >= 0 || upward > 120) setStickyVisible(false);
+    };
+    onScroll();
+    window.addEventListener("scroll", onScroll, { passive: true });
+    return () => window.removeEventListener("scroll", onScroll);
+  }, [best?.url, heroPrice?.primary]);
 
   return (
     // REEA-1277 — the identity this page actually resolved, machine-readable.
@@ -627,77 +984,94 @@ function ProductHeroBody({
     // that paints another product's offer set can no longer pass on the
     // canonical tag alone. Nested result cards carry their own ids; this one
     // is the page identity (first in document order).
-    <div
-      className="mx-auto w-full rc-product-wrap"
-      data-product-id={product.productId}
-      style={{ maxWidth: "var(--rc-layout-max-w)", paddingInline: "var(--rc-gutter)", paddingBlock: "var(--rc-space-4)" }}
-    >
+    <div className="rc-product-wrap" data-product-id={product.productId}>
       <nav className="rc-results-meta" aria-label={t.allOffersLead}>
         {/* REEA-1140 — the back link returns to the query the shopper came
             from when it is carried; a shared-link visit keeps the title. */}
         <LocaleLink href={buildResultsHref(query || product.title, 1, viewCountry)}>{t.allOffersLead}</LocaleLink>
       </nav>
-      <div className="rc-product-hero">
-        <ProductMedia
-          product={product}
-          query={query}
-          country={viewCountry}
-          locale={locale}
-          origin={shareOrigin}
-          shareLoading={collecting && !offers.some((o) => o.inStock)}
-        />
-        <div>
-          <h1 style={{ marginBlockStart: "var(--rc-space-2)" }}>
-            <bdi className="lat">{displayTitle}</bdi>
-          </h1>
-          {titleChanged && (
-            <details style={{ marginBlockStart: 4 }}>
-              <summary className="label-token cursor-pointer" style={{ color: "var(--rc-muted)" }}>
-                {t.originalTitleLabel}
-              </summary>
-              <p style={{ font: "var(--rc-text-small)", color: "var(--rc-muted)" }}>{product.title}</p>
-            </details>
-          )}
-          {best && heroPrice ? (
-            <>
+      <div className="rc-product-layout">
+        <div className="rc-product-head">
+          <div className="rc-product-hero">
+            <ProductMedia product={product} merchant={imageMerchant} locale={locale} />
+            <div className="rc-product-title-block">
+              <div className="rc-product-title-row">
+                <h1>
+                  <bdi className="lat">{displayTitle}</bdi>
+                </h1>
+                {/* REEA-1360 §3.10 — the share control is a 40x40 target at the
+                    title's inline-end (the sheet/popover itself is REEA-1361). */}
+                <div className="rc-product-share">
+                  <ShareMenu
+                    product={product}
+                    query={query}
+                    country={viewCountry}
+                    locale={locale}
+                    origin={shareOrigin}
+                    variant="pdp"
+                    loading={collecting && !offers.some((o) => o.inStock)}
+                  />
+                </div>
+              </div>
+              {titleChanged && (
+                <details style={{ marginBlockStart: 4 }}>
+                  <summary className="label-token cursor-pointer" style={{ color: "var(--rc-muted)" }}>
+                    {t.originalTitleLabel}
+                  </summary>
+                  <p style={{ font: "var(--rc-text-small)", color: "var(--rc-muted)" }}>{product.title}</p>
+                </details>
+              )}
               {headlineParts && (
-                <p
-                  className="rc-market-headline"
-                  role="status"
-                  style={{ font: "var(--rc-text-body)", color: "var(--rc-body-text)", marginBlock: "0 4px" }}
-                >
+                <p className="rc-market-headline" role="status">
                   <bdi>{headlineParts.prefix}<span className="rc-price-token">{headlineParts.price}</span>{headlineParts.suffix}</bdi>
                 </p>
               )}
-              <div className="rc-product-best">
-                <span className="rc-product-price tabular price-cur">
-                  {(locale ?? "en") === "ar" ? <span className="price-from">{t.fromWord} </span> : null}
-                  <bdi>{heroPrice.primary}</bdi>
-                </span>
-                {heroPrice.alt && <span className="price-alt">· <bdi>{heroPrice.alt}</bdi></span>}
-                {heroListedLabel && (
-                  <span className="rc-price-was tabular">
-                    <bdi>{heroListedLabel}</bdi>
-                  </span>
-                )}
-                {oosReference ? (
-                  // REEA-1246 AC2 — no buyable offer answered: the figure is a
-                  // disclosed price reference, never a best-price claim.
-                  <span className="price-reference label-token" role="status">
-                    <bdi>{t.priceReference}</bdi>
-                  </span>
-                ) : null}
+            </div>
+          </div>
+        </div>
+
+        {/* Mizan §4.3 — the 1280 side rail: best-price panel + collection log,
+            sticky at top:16px. At 375 this block is the panel directly under
+            the header (the log is the desktop-only provenance surface). */}
+        <aside className="rc-product-side">
+          {best && heroPrice ? (
+            <section
+              ref={panelRef}
+              className="rc-product-best rc-hero-offer"
+              aria-labelledby="rc-best-price-heading"
+            >
+              <div className="rc-best-head">
+                <h2 id="rc-best-price-heading" className="rc-best-label">
+                  {t.bestEffectivePrice}
+                </h2>
+                <OfferStatusToken status={offerStatusForLiveOffer(best, now)} locale={locale} />
               </div>
+              <p className="rc-product-price tabular price-cur">
+                <bdi>{heroPrice.primary}</bdi>
+              </p>
+              {heroPrice.alt && (
+                <span className="price-alt">
+                  · <bdi>{heroPrice.alt}</bdi>
+                </span>
+              )}
+              {oosReference ? (
+                // REEA-1246 AC2 — no buyable offer answered: the figure is a
+                // disclosed price reference, never a best-price claim.
+                <span className="price-reference label-token" role="status">
+                  <bdi>{t.priceReference}</bdi>
+                </span>
+              ) : null}
+              {deltaPrice ? (
+                <p className="rc-best-delta">
+                  <bdi>{`↓ ${deltaPrice} ${t.belowNextBest}`}</bdi>
+                </p>
+              ) : null}
               {provisional ? (
                 // REEA-1246 AC1 — first paint is seeded from the shelf card's
                 // live rows; until this page's own fan-out converges the figure
                 // is explicitly provisional (it can only improve or be
                 // re-confirmed, never silently worse than the click).
-                <p
-                  className="rc-provisional"
-                  role="status"
-                  style={{ font: "var(--rc-text-small)", color: "var(--rc-muted)", marginBlock: "4px 0" }}
-                >
+                <p className="rc-provisional" role="status">
                   <bdi>{t.pdpProvisional}</bdi>
                 </p>
               ) : null}
@@ -725,25 +1099,27 @@ function ProductHeroBody({
                   couponText={bestCoupon?.discount}
                 />
               )}
-              <PriceRuler offers={offers} locale={locale} />
-              <div className="rc-hero-offer">
-                <HeroOfferRow offer={best} locale={locale} nowMs={now} primary scope={scope} priceDelta={heroDelta} />
-              </div>
-              <p className="rc-product-meta">
-                {fill(answered === 1 ? t.productCollectedOne : t.productCollected, {
-                  age:
-                    best.collectedAtEpochMs != null
-                      ? localizedAgeFor(locale ?? "en", best.collectedAtEpochMs, now)
-                      : (() => {
-                          const secs = ageSeconds(best.collectedAt, now);
-                          return secs == null ? t.dateUnknown : checkedAgeLabel(locale ?? "en", secs);
-                        })(),
-                  n: answered,
-                })}
-              </p>
-            </>
+              {best.inStock ? (
+                <TrackedOutboundLink
+                  href={best.url}
+                  query=""
+                  rank={0}
+                  itemId={best.merchant}
+                  retailer={best.merchant}
+                  className="rc-best-cta btn-primary focusable"
+                >
+                  {fill(t.offerGoTo, { x: best.merchant })}
+                </TrackedOutboundLink>
+              ) : (
+                <button type="button" className="rc-best-cta btn-secondary" disabled>
+                  {t.offerGo}
+                </button>
+              )}
+              <p className="rc-best-fine">{t.bestFinePrint}</p>
+              <PriceRuler offers={offers} locale={locale} nowMs={now} />
+            </section>
           ) : phase.kind === "terminal" && job?.status === "failed" ? (
-            <div className="rc-error-state" role="alert" style={{ marginBlockStart: "var(--rc-space-4)" }}>
+            <div className="rc-error-state" role="alert">
               <svg className="icon" width={34} height={34} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.6} aria-hidden>
                 <circle cx="12" cy="12" r="9" />
                 <path d="M12 7v6M12 17h.01" />
@@ -755,176 +1131,259 @@ function ProductHeroBody({
               </button>
             </div>
           ) : (
-            <div className="rc-skeleton" style={{ marginBlockStart: "var(--rc-space-4)" }} aria-busy="true">
-              <div className="rc-sk rc-sk-line short" />
-              <div className="rc-sk rc-sk-fill rc-sk-price" />
-              <div className="rc-sk rc-sk-line" />
-              <div className="rc-sk rc-sk-line" style={{ blockSize: 44 }} />
+            <section className="rc-product-best is-collecting" aria-labelledby="rc-best-price-heading">
+              <h2 id="rc-best-price-heading" className="rc-best-label">
+                {t.bestEffectivePrice}
+              </h2>
+              <p className="rc-best-collecting">{t.collectingLiveOffers}</p>
+              <div
+                className="rc-best-progress"
+                role="progressbar"
+                aria-label={t.collectingLiveOffers}
+                aria-valuemin={0}
+                aria-valuemax={logTotal || 1}
+                aria-valuenow={logAnswered}
+              >
+                <span
+                  className="rc-best-progress-fill"
+                  style={{ inlineSize: `${logTotal > 0 ? Math.round((logAnswered / logTotal) * 100) : 0}%` }}
+                />
+              </div>
+              <p className="rc-best-answered">
+                {fill(t.answeredOf, { n: logAnswered, m: logTotal })}
+              </p>
+              <button type="button" className="rc-best-cta btn-secondary" disabled>
+                {t.collectingCta}
+              </button>
+            </section>
+          )}
+          <CollectionLog
+            rows={logRows}
+            answered={logAnswered}
+            total={logTotal}
+            locale={locale}
+            busy={phase.kind === "starting" || phase.kind === "polling"}
+            onCollectAgain={() => void start({ force: true })}
+          />
+        </aside>
+
+        <div className="rc-product-main">
+          {failedRetailers.length > 0 && offers.length > 0 ? (
+            <div className="rc-partial" role="status">
+              <svg width={16} height={16} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.8} strokeLinecap="round" aria-hidden>
+                <circle cx="12" cy="12" r="9" />
+                <path d="M12 11v5M12 7.8h.01" />
+              </svg>
+              <p>
+                {fill(t.productRetailersAnswered, { n: answered })}
+                {/* REEA-1156 — a separator before the retailer list, so the line
+                    reads "5 retailers answered · Eureka" / "استجاب 5 متاجر:
+                    Eureka" instead of a run-on verb phrase. The Latin name stays
+                    an isolated bdi (dir=ltr via .lat). */}
+                {locale === "ar" ? ": " : " · "}
+                {failedRetailers.map((name, i) => (
+                  <span key={name}>
+                    <bdi className="lat">{name}</bdi>
+                    {i < failedRetailers.length - 1 ? "، " : ""}
+                  </span>
+                ))}
+              </p>
             </div>
+          ) : null}
+
+          {job && job.status === "collecting" && (
+            <CollectionPulse
+              job={job}
+              elapsedLabel={`${Math.max(0, Math.round((now - Date.parse(job.startedAt)) / 1000))}s`}
+              onRetryRetailer={(retailer) => void retryRetailer(retailer, job.jobId)}
+              locale={locale}
+            />
+          )}
+
+          {product.variations.length > 0 && (
+            <section aria-label={t.variationsLabel} className="rc-variations-section">
+              <h2>{t.variationsLabel}</h2>
+              {/* REEA-1350 (REEA-1345 §3.7 folded in) — a real radio group, not
+                  a row of decorative spans: one visually hidden but focusable
+                  <input type="radio"> per variant inside its label, so Tab reaches
+                  the group, arrows move the selection and Space selects it. The
+                  old `role="radio"` + `aria-pressed` spans were pointer-only AND
+                  carried an attribute the radio role does not support
+                  (aria-allowed-attr). Selection is state and drives the hero price
+                  and the hero offer row's figure below. */}
+              <div className="rc-variants" role="radiogroup" aria-label={t.variationsLabel}>
+                {product.variations.map((v) => {
+                  // REEA-1122 — the results card prints the variant's ABSOLUTE
+                  // price (base + delta); the hero used to print the raw delta, so
+                  // the cheapest variant read "Orange KD 0" beside a paid product.
+                  // Same convention here: name + absolute KWD figure. No base →
+                  // name only, never an invented number.
+                  const chipPrice =
+                    variantBaseKwd != null
+                      ? formatCountryPrice(variantBaseKwd + v.priceDelta, "KWD", viewCountry, locale).primary
+                      : null;
+                  // REEA-1328 — selected = the variant the hero actually prices,
+                  // never the first array slot.
+                  const selected = selectedVariation?.id === v.id;
+                  return (
+                    <label key={v.id} className={`rc-variant${selected ? " is-selected" : ""}`}>
+                      <input
+                        type="radio"
+                        name={`rc-variant-${product.productId}`}
+                        value={v.id}
+                        checked={selected}
+                        onChange={() => setSelectedVariationId(v.id)}
+                        className="rc-variant-input"
+                      />
+                      {selected ? (
+                        <svg className="check" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2.4} strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+                          <path d="m4 12.5 5 5L20 6.5" />
+                        </svg>
+                      ) : null}
+                      {v.label}
+                      {/* REEA-1096 D2/D3 — the selected state is the checked radio
+                          plus the check glyph; the chip is name + price, never a
+                          verification status token. */}
+                      {chipPrice ? (
+                        <span className="tabular" style={{ fontWeight: 600, color: "var(--rc-ink)" }}>
+                          <bdi>{chipPrice}</bdi>
+                        </span>
+                      ) : null}
+                    </label>
+                  );
+                })}
+              </div>
+            </section>
+          )}
+
+          {/* REEA-1360 §8 — ONE canonical offer ledger. The old hero offer row
+              repeated the best retailer/price inside the same viewport; the
+              best-price panel is now the only place the headline offer appears
+              twice (its CTA), and the ledger is the single comparison list. */}
+          {offers.length > 0 ? (
+            <OfferTable offers={offers} locale={locale} nowMs={now} scope={scope} />
+          ) : phase.kind === "polling" || phase.kind === "starting" || phase.kind === "idle" ? (
+            <TableSkeleton locale={locale} />
+          ) : job?.status === "failed" && staleFallback && staleFallback.offers.length > 0 ? (
+            <div className="rc-offers-table">
+              <p className="rc-results-meta">
+                {t.showingCachedLead}{" "}
+                {localizedAgeFromStamp(locale ?? "en", staleFallback.finishedAt ?? staleFallback.startedAt, now) ??
+                  t.dateUnknown}{" "}
+                {t.staleNote}
+              </p>
+              <OfferTable offers={dedupeRetailerOfferRows(sortLiveOffers(scopeProductsByMarket([{ ...product, offers: staleFallback.offers as unknown as NormalizedProduct["offers"] }], scope)[0].offers as unknown as LiveOffer[], scope))} locale={locale} nowMs={now} scope={scope} />
+            </div>
+          ) : null}
+
+          <CouponSurface coupons={answeredCoupons} locale={locale} nowMs={now} />
+
+          {(
+            [
+              [t.alternativesLabel, foldAlternativeRows(product.alternatives).slice(0, 2), true],
+              [t.pairsWithLabel, foldAlternativeRows(product.pairsWith ?? []).slice(0, 2), false],
+            ] as const
+          ).map(([label, rows, cheaperClaim]) =>
+            rows.length === 0 ? null : (
+              <section key={label} aria-label={label} className="rc-alt-section">
+                <h2>{label}</h2>
+                {/* Mizan §3.8 — a ledger list of 64px rows: 44px monogram
+                    thumbnail, `LOWEST LIVE OFFER` 8px mono, price at the
+                    inline-end, and the WHOLE row is one link. */}
+                <ul className="rc-alt-ledger">
+                  {rows.map((a) => {
+                    // REEA-1236 — the PDP shares the rail component contract: the
+                    // cheaper-alternatives row carries the AC4 unit guard, a
+                    // complementary "Pairs with" row gets the honest label.
+                    const figure = cheaperClaim
+                      ? railFromPriceLabelGuarded(a, variantBaseKwd, locale)
+                      : railFromPriceLabel(a, locale);
+                    return (
+                      <li key={a.productId} className={`rc-alt ${cheaperClaim ? "rc-alt-row" : "rc-pair-row"}`}>
+                        <LocaleLink href={buildResultsHref(a.title, 1, viewCountry)} className="rc-alt-link">
+                          <span className="rc-alt-thumb" aria-hidden>
+                            {initialsOf(a.title)}
+                          </span>
+                          <span className="rc-alt-copy">
+                            <span className="rc-alt-label">{t.lowestLiveOffer}</span>
+                            <span className="rc-alt-name">
+                              <bdi>{cleanDisplayTitle(a.title)}</bdi>
+                            </span>
+                          </span>
+                          {figure != null && (
+                            <span className="rc-alt-price tabular">
+                              <bdi>{`${t.fromWord} ${figure}`}</bdi>
+                            </span>
+                          )}
+                        </LocaleLink>
+                      </li>
+                    );
+                  })}
+                </ul>
+              </section>
+            ),
+          )}
+
+          <p className="rc-product-meta">
+            {best
+              ? fill(answered === 1 ? t.productCollectedOne : t.productCollected, {
+                  age:
+                    best.collectedAtEpochMs != null
+                      ? localizedAgeFor(locale ?? "en", best.collectedAtEpochMs, now)
+                      : (() => {
+                          const secs = ageSeconds(best.collectedAt, now);
+                          return secs == null ? t.dateUnknown : checkedAgeLabel(locale ?? "en", secs);
+                        })(),
+                  n: answered,
+                })
+              : t.dateUnknown}
+          </p>
+
+          {job && job.status === "complete" && !cachedNoticeAt && (
+            <p className="rc-live-note-row">
+              {t.liveResultsLead}{" "}
+              {localizedAgeFromStamp(locale ?? "en", job.finishedAt ?? job.startedAt, now) ?? t.dateUnknown} ·{" "}
+              <button type="button" onClick={() => void start({ force: true })} className="rc-inline-action hover:underline">
+                {t.collectAgain}
+              </button>
+            </p>
+          )}
+          {cachedNoticeAt && (
+            <p className="rc-live-note-row">
+              <span className="cached-chip">
+                {t.cachedLead} {localizedAgeFromStamp(locale ?? "en", cachedNoticeAt, now) ?? t.dateUnknown}
+              </span>
+            </p>
           )}
         </div>
       </div>
 
-      {failedRetailers.length > 0 && offers.length > 0 ? (
-        <div className="rc-partial" role="status">
-          <svg width={16} height={16} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.8} strokeLinecap="round" aria-hidden>
-            <circle cx="12" cy="12" r="9" />
-            <path d="M12 11v5M12 7.8h.01" />
-          </svg>
-          <p>
-            {fill(t.productRetailersAnswered, { n: answered })}
-            {/* REEA-1156 — a separator before the retailer list, so the line
-                reads "5 retailers answered · Eureka" / "استجاب 5 متاجر:
-                Eureka" instead of a run-on verb phrase. The Latin name stays
-                an isolated bdi (dir=ltr via .lat). */}
-            {locale === "ar" ? ": " : " · "}
-            {failedRetailers.map((name, i) => (
-              <span key={name}>
-                <bdi className="lat">{name}</bdi>
-                {i < failedRetailers.length - 1 ? "، " : ""}
-              </span>
-            ))}
+      {/* Mizan §3.11 — 375-only sticky best-live-price bar. Hidden in the
+          server render (the panel is on screen), absent entirely when no price
+          exists (degraded), and removed from focus while hidden. */}
+      {best && heroPrice ? (
+        <div
+          className="rc-sticky-bar"
+          role="region"
+          aria-label={t.bestLivePrice}
+          hidden={!stickyVisible}
+        >
+          <p className="rc-sticky-label">{t.bestLivePrice}</p>
+          <p className="rc-sticky-price tabular">
+            <bdi>{heroPrice.primary}</bdi>
           </p>
-        </div>
-      ) : null}
-
-      {job && job.status === "collecting" && (
-        <CollectionPulse
-          job={job}
-          elapsedLabel={`${Math.max(0, Math.round((now - Date.parse(job.startedAt)) / 1000))}s`}
-          onRetryRetailer={(retailer) => void retryRetailer(retailer, job.jobId)}
-          locale={locale}
-        />
-      )}
-
-      {offers.length > 0 ? (
-        <OfferTable offers={offers} locale={locale} nowMs={now} scope={scope} />
-      ) : phase.kind === "polling" || phase.kind === "starting" || phase.kind === "idle" ? (
-        <TableSkeleton locale={locale} />
-      ) : job?.status === "failed" && staleFallback && staleFallback.offers.length > 0 ? (
-        <div className="rc-offers-table">
-          <p className="rc-results-meta">
-            {t.showingCachedLead}{" "}
-            {localizedAgeFromStamp(locale ?? "en", staleFallback.finishedAt ?? staleFallback.startedAt, now) ??
-              t.dateUnknown}{" "}
-            {t.staleNote}
-          </p>
-          <OfferTable offers={dedupeRetailerOfferRows(sortLiveOffers(scopeProductsByMarket([{ ...product, offers: staleFallback.offers as unknown as NormalizedProduct["offers"] }], scope)[0].offers as unknown as LiveOffer[], scope))} locale={locale} nowMs={now} scope={scope} />
-        </div>
-      ) : null}
-
-      {job && job.status === "complete" && !cachedNoticeAt && (
-        <p style={{ font: "var(--rc-text-small)", color: "var(--rc-muted)", marginBlockStart: 8 }}>
-          {t.liveResultsLead}{" "}
-          {localizedAgeFromStamp(locale ?? "en", job.finishedAt ?? job.startedAt, now) ?? t.dateUnknown} ·{" "}
-          <button type="button" onClick={() => void start({ force: true })} className="rc-inline-action hover:underline" style={{ color: "var(--rc-primary)" }}>
-            {t.collectAgain}
-          </button>
-        </p>
-      )}
-      {cachedNoticeAt && (
-        <p style={{ marginBlockStart: 8 }}>
-          <span className="cached-chip">
-            {t.cachedLead} {new Date(cachedNoticeAt).toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit" })}
-          </span>
-        </p>
-      )}
-
-      {product.variations.length > 0 && (
-        <section aria-label={t.variationsLabel} style={{ marginBlockStart: "var(--rc-space-6)" }}>
-          <h2 style={{ font: "var(--rc-text-h2)" }}>{t.variationsLabel}</h2>
-          {/* REEA-1350 (REEA-1345 §3.7 folded in) — a real radio group, not a
-              row of decorative spans: one visually hidden but focusable
-              <input type="radio"> per variant inside its label, so Tab reaches
-              the group, arrows move the selection and Space selects it. The
-              old `role="radio"` + `aria-pressed` spans were pointer-only AND
-              carried an attribute the radio role does not support
-              (aria-allowed-attr). Selection is state and drives the hero price
-              and the hero offer row's figure below. */}
-          <div
-            className="rc-variants"
-            role="radiogroup"
-            aria-label={t.variationsLabel}
-            style={{ marginBlockStart: "var(--rc-space-3)" }}
+          <TrackedOutboundLink
+            href={best.url}
+            query=""
+            rank={0}
+            itemId={best.merchant}
+            retailer={best.merchant}
+            className="rc-sticky-cta btn-primary focusable"
           >
-            {product.variations.map((v) => {
-              // REEA-1122 — the results card prints the variant's ABSOLUTE
-              // price (base + delta); the hero used to print the raw delta, so
-              // the cheapest variant read "Orange KD 0" beside a paid product.
-              // Same convention here: name + absolute KWD figure. No base →
-              // name only, never an invented number.
-              const chipPrice =
-                variantBaseKwd != null
-                  ? formatCountryPrice(variantBaseKwd + v.priceDelta, "KWD", viewCountry, locale).primary
-                  : null;
-              // REEA-1328 — selected = the variant the hero actually prices,
-              // never the first array slot.
-              const selected = selectedVariation?.id === v.id;
-              return (
-                <label key={v.id} className={`rc-variant${selected ? " is-selected" : ""}`}>
-                  <input
-                    type="radio"
-                    name={`rc-variant-${product.productId}`}
-                    value={v.id}
-                    checked={selected}
-                    onChange={() => setSelectedVariationId(v.id)}
-                    className="rc-variant-input"
-                  />
-                  {selected ? (
-                    <svg className="check" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2.4} strokeLinecap="round" strokeLinejoin="round" aria-hidden>
-                      <path d="m4 12.5 5 5L20 6.5" />
-                    </svg>
-                  ) : null}
-                  {v.label}
-                  {/* REEA-1096 D2/D3 — the selected state is the checked radio
-                      plus the check glyph; the chip is name + price, never a
-                      verification status token. */}
-                  {chipPrice ? (
-                    <span className="tabular" style={{ fontWeight: 600, color: "var(--rc-ink)" }}>
-                      <bdi>{chipPrice}</bdi>
-                    </span>
-                  ) : null}
-                </label>
-              );
-            })}
-          </div>
-        </section>
-      )}
-
-      {(
-        [
-          [t.alternativesLabel, foldAlternativeRows(product.alternatives), true],
-          [t.pairsWithLabel, foldAlternativeRows(product.pairsWith ?? []), false],
-        ] as const
-      ).map(([label, rows, cheaperClaim]) =>
-        rows.length === 0 ? null : (
-          <section key={label} aria-label={label} style={{ marginBlockStart: "var(--rc-space-6)" }}>
-            <h2 style={{ font: "var(--rc-text-h2)" }}>{label}</h2>
-            <div className="rc-alt-grid">
-              {rows.map((a) => {
-                // REEA-1236 — the PDP shares the rail component contract: the
-                // cheaper-alternatives row carries the AC4 unit guard, a
-                // complementary "Pairs with" row gets the honest label.
-                const figure = cheaperClaim
-                  ? railFromPriceLabelGuarded(a, variantBaseKwd, locale)
-                  : railFromPriceLabel(a, locale);
-                return (
-                  <article className="rc-alt" key={a.productId}>
-                    <LocaleLink href={buildResultsHref(a.title, 1, viewCountry)} className="name">
-                      <bdi>{cleanDisplayTitle(a.title)}</bdi>
-                    </LocaleLink>
-                    {figure != null && (
-                      <div className="price tabular">
-                        <bdi>{`${t.fromWord} ${figure}`}</bdi>
-                      </div>
-                    )}
-                  </article>
-                );
-              })}
-            </div>
-          </section>
-        ),
-      )}
+            {fill(t.offerGoTo, { x: best.merchant })}
+          </TrackedOutboundLink>
+        </div>
+      ) : null}
     </div>
   );
 }

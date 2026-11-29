@@ -1751,8 +1751,10 @@ a.rc-live-note {
   overflow-wrap: anywhere;
   word-break: normal;
 }
-.rc-product-price {
- font-size: clamp(32px, 9vw, 40px) !important; }
+/* REEA-1360 — the price scale is the spec's, not a viewport interpolation:
+   40px at 375 (price-l) and 52px at 1280 (price-xl). The old clamp read
+   33.75px at 375, off the scale. The AR tokens carry the designed Arabic
+   line-height (1.3x) instead of the EN 40/40. */
 .rc-product-best {
  min-inline-size: 0; }
 .rc-price-ruler .sr-only {
@@ -2169,4 +2171,643 @@ a.rc-live-note {
     padding-block-start: 0;
     border-block-start: 0;
   }
+}
+
+/* =====================================================================
+   REEA-1360 — product/comparison surface to Mizan §3.6/§3.8/§3.9/§3.11/§4.3
+   (P-02/P-03/P-04/P-07/P-08/P-09/P-10). Appended last so the geometry here
+   is the one the served page measures; every earlier product block above is
+   either superseded or narrowed by a more specific selector.
+   ===================================================================== */
+
+.rc-product-wrap {
+  max-inline-size: var(--rc-layout-max-w);
+  margin-inline: auto;
+  padding-inline: var(--rc-gutter);
+  padding-block: 8px 96px;
+}
+@media (min-width: 1024px) {
+  /* 64px desktop margins and a 1,200px max content column: at 1280 the box
+     is the viewport minus the margins (1,152px content); above 1,328px it
+     caps at 1,200px content. */
+  .rc-product-wrap {
+    max-inline-size: 1328px;
+    padding-inline: 64px;
+    padding-block: 24px 96px;
+  }
+}
+
+/* 375: one column — header, best panel, then the ledger. 1280: `1fr` main +
+   360px sticky side at top:16px with the spec's 56px gap. */
+.rc-product-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+}
+@media (min-width: 1024px) {
+  .rc-product-layout {
+    grid-template-columns: minmax(0, 1fr) 360px;
+    column-gap: 56px;
+    align-items: start;
+  }
+  .rc-product-head {
+    grid-column: 1;
+    grid-row: 1;
+  }
+  .rc-product-main {
+    grid-column: 1;
+    grid-row: 2;
+  }
+  .rc-product-side {
+    grid-column: 2;
+    grid-row: 1 / span 2;
+    inline-size: 360px;
+    align-self: start;
+    position: sticky;
+    /* REEA-1360 — the spec's "top:16px" is the offset below the chrome: the
+       site header is sticky at 64px (REEA-1357), so a literal 16px pins the
+       panel's label and the top of its price under the header. The rail
+       therefore sticks 16px below that 64px bar (80px measured). */
+    top: calc(64px + 16px);
+  }
+}
+
+/* ---- P-02 header: 112px frame (280px at 1280) + caption + 24/29 title and
+   the 40x40 share control at the title's inline-end. ---- */
+.rc-product-media-wrap {
+  inline-size: var(--rc-image-hero-mobile);
+  min-inline-size: 0;
+}
+@media (min-width: 1024px) {
+  .rc-product-media-wrap {
+    inline-size: var(--rc-image-hero);
+  }
+}
+.rc-product-media-wrap .rc-product-media {
+  position: relative;
+  inline-size: 100%;
+  block-size: auto;
+  aspect-ratio: 1 / 1;
+  padding: 8px;
+  border: 1px solid var(--rc-line);
+  border-radius: 0;
+  background: #FFFFFF;
+  overflow: hidden;
+}
+.rc-media-monogram {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font: 600 clamp(24px, 20%, 56px)/1 var(--rc-font-display);
+  color: var(--rc-muted);
+  letter-spacing: 0.04em;
+}
+.rc-image-caption {
+  margin-block-start: 6px;
+  font: 600 8px/12px var(--rc-font-mono);
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--rc-muted);
+  overflow-wrap: anywhere;
+}
+[dir="rtl"] .rc-image-caption {
+  letter-spacing: 0;
+  text-transform: none;
+}
+.rc-product-title-row {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+.rc-product-title-row h1 {
+  flex: 1 1 auto;
+  min-inline-size: 0;
+  margin: 0;
+  font: var(--rc-text-h1-product);
+  letter-spacing: -0.03em;
+  color: var(--rc-ink);
+  overflow-wrap: anywhere;
+  word-break: normal;
+}
+@media (min-width: 1024px) {
+  .rc-product-title-row h1 {
+    font-size: 30px;
+    line-height: 36px;
+  }
+}
+[dir="rtl"] .rc-product-title-row h1 {
+  letter-spacing: 0;
+}
+@media (min-width: 1024px) {
+  [dir="rtl"] .rc-product-title-row h1 {
+    font-size: 30px;
+    line-height: 42px;
+  }
+}
+.rc-product-share {
+  flex: none;
+  /* REEA-1360 — the control belongs to the title row (inline-end of the h1),
+     not to the hero box: the earlier 375 rule pinned it absolutely to the
+     hero's top-inline-end, which put it beside the image. */
+  position: static;
+  inset: auto;
+}
+.rc-product-share .rc-share-trigger {
+  inline-size: 40px;
+  block-size: 40px;
+  min-inline-size: 40px;
+  min-block-size: 40px;
+  border-radius: 0;
+}
+
+/* ---- P-03 best-price panel: 2px ink border, 12px padding, 9px mono label +
+   verified stamp, 40px/52px price, 9px --rc-save delta, 48px full-width CTA,
+   8px fine print. Never a "from" label. ---- */
+.rc-product-best,
+.rc-product-best.rc-hero-offer {
+  display: block;
+  border: 2px solid var(--rc-ink);
+  padding: 12px;
+  margin-block-start: 0;
+  background: var(--rc-surface);
+  min-inline-size: 0;
+}
+.rc-best-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.rc-best-label {
+  margin: 0;
+  font: 600 9px/14px var(--rc-font-mono);
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--rc-ink);
+}
+[dir="rtl"] .rc-best-label {
+  letter-spacing: 0;
+  text-transform: none;
+}
+.rc-product-best .rc-product-price {
+  display: block;
+  margin: 8px 0 0;
+  line-height: 1;
+}
+.rc-product-best .rc-price-was {
+  display: inline-block;
+  margin-inline-start: 8px;
+  font: 600 12px/16px var(--rc-font-body);
+  color: var(--rc-muted);
+  text-decoration: line-through;
+}
+.rc-best-delta {
+  margin: 6px 0 0;
+  font: 600 9px/14px var(--rc-font-mono);
+  letter-spacing: 0.06em;
+  color: var(--rc-save);
+}
+[dir="rtl"] .rc-best-delta {
+  letter-spacing: 0;
+}
+.rc-product-best .rc-provisional,
+.rc-product-best .rc-market-caveat,
+.rc-product-best .price-reference {
+  margin: 6px 0 0;
+  font: 500 11px/16px var(--rc-font-body);
+  color: var(--rc-muted);
+}
+.rc-best-cta {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  inline-size: 100%;
+  block-size: 48px;
+  min-block-size: 48px;
+  margin-block-start: 12px;
+  border-radius: 0;
+  font: 600 14px/20px var(--rc-font-body);
+  text-decoration: none;
+}
+.rc-best-fine {
+  margin: 8px 0 0;
+  font: 500 8px/12px var(--rc-font-mono);
+  letter-spacing: 0.04em;
+  color: var(--rc-muted);
+}
+[dir="rtl"] .rc-best-fine {
+  letter-spacing: 0;
+}
+.rc-product-best .rc-price-ruler {
+  margin-block-start: 14px;
+}
+.rc-best-collecting {
+  margin: 8px 0 0;
+  font: 600 14px/20px var(--rc-font-body);
+  color: var(--rc-ink);
+}
+.rc-best-progress {
+  position: relative;
+  block-size: 2px;
+  margin-block-start: 8px;
+  background: var(--rc-line);
+  overflow: hidden;
+}
+.rc-best-progress-fill {
+  position: absolute;
+  inset-block: 0;
+  inset-inline-start: 0;
+  background: var(--rc-primary);
+}
+.rc-best-answered {
+  margin: 6px 0 0;
+  font: 600 8px/12px var(--rc-font-mono);
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--rc-muted);
+}
+
+/* ---- P-04 ruler: 64px at 375 / 72px at 1280, an aria-hidden SVG and a real
+   sr-only carrier table (retailer/price/status). ---- */
+.rc-price-ruler svg {
+  inline-size: 100%;
+  block-size: 64px;
+  display: block;
+}
+@media (min-width: 1024px) {
+  .rc-price-ruler svg {
+    block-size: 72px;
+  }
+}
+.rc-price-ruler text {
+  font-family: var(--rc-font-mono);
+}
+
+/* ---- P-08 alternatives: two 64px ledger rows, 44px monogram thumbnail,
+   `LOWEST LIVE OFFER` 8px mono, whole row one link. ---- */
+.rc-alt-section {
+  margin-block-start: 24px;
+}
+.rc-alt-section h2 {
+  font: var(--rc-text-h2);
+  color: var(--rc-ink);
+}
+.rc-alt-ledger {
+  list-style: none;
+  margin: 8px 0 0;
+  padding: 0;
+  border-block-start: 1px solid var(--rc-line);
+}
+.rc-alt-ledger > li {
+  border: 0;
+  padding: 0;
+  background: transparent;
+}
+.rc-alt-link {
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  block-size: 64px;
+  min-block-size: 64px;
+  padding-block: 8px;
+  border-block-end: 1px solid var(--rc-line);
+  text-decoration: none;
+  color: var(--rc-ink);
+}
+.rc-alt-thumb {
+  flex: none;
+  inline-size: 44px;
+  block-size: 44px;
+  border: 1px solid var(--rc-line);
+  background: #FFFFFF;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font: 600 14px/1 var(--rc-font-display);
+  color: var(--rc-muted);
+  letter-spacing: 0.02em;
+}
+.rc-alt-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-inline-size: 0;
+  flex: 1 1 auto;
+}
+.rc-alt-label {
+  font: 600 8px/12px var(--rc-font-mono);
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--rc-muted);
+}
+[dir="rtl"] .rc-alt-label {
+  letter-spacing: 0;
+  text-transform: none;
+}
+.rc-alt-name {
+  font: 500 12px/16px var(--rc-font-body);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.rc-alt-price {
+  flex: none;
+  font: 700 20px/20px var(--rc-font-display);
+  color: var(--rc-ink);
+}
+
+/* ---- P-07 coupon: tear-off, 1px dashed ink border, 8px perforation at the
+   inline-start, 22px/700 amount, 11px mono code chip on --rc-live, 36px copy
+   button with a 44px hit area, and a real expired state. ---- */
+.rc-coupon-surface {
+  margin-block-start: 20px;
+}
+.rc-coupon {
+  position: relative;
+  display: flex;
+  border: 1px dashed var(--rc-ink);
+  padding: 12px;
+  background: var(--rc-surface);
+}
+.rc-coupon-perf {
+  flex: none;
+  inline-size: 8px;
+  margin-inline-start: -12px;
+  margin-inline-end: 10px;
+  background-image: radial-gradient(circle at 4px 50%, var(--rc-canvas) 2px, transparent 2.6px);
+  background-size: 8px 12px;
+  background-repeat: repeat-y;
+}
+.rc-coupon-body {
+  flex: 1 1 auto;
+  min-inline-size: 0;
+}
+.rc-coupon-heading {
+  margin: 0;
+  font: 600 9px/14px var(--rc-font-mono);
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--rc-muted);
+}
+[dir="rtl"] .rc-coupon-heading {
+  letter-spacing: 0;
+  text-transform: none;
+}
+.rc-coupon-amount {
+  margin: 2px 0 0;
+  font: 700 22px/26px var(--rc-font-display);
+  color: var(--rc-ink);
+}
+.rc-coupon-desc {
+  margin: 2px 0 0;
+  font: 400 11px/1.5 var(--rc-font-body);
+  color: var(--rc-body-text);
+}
+.rc-coupon-code-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-block-start: 8px;
+}
+.rc-coupon-code {
+  font: 600 11px/16px var(--rc-font-mono);
+  letter-spacing: 0.14em;
+  background: var(--rc-live);
+  color: var(--rc-live-ink);
+  padding: 4px 8px;
+}
+.rc-coupon-copy {
+  position: relative;
+  block-size: 36px;
+  min-block-size: 36px;
+  padding-inline: 12px;
+  border: 1px solid var(--rc-ink);
+  border-radius: 0;
+  background: var(--rc-surface);
+  color: var(--rc-ink);
+  font: 600 12px/18px var(--rc-font-body);
+  cursor: pointer;
+}
+.rc-coupon-copy::after {
+  content: "";
+  position: absolute;
+  inset: -4px;
+}
+.rc-coupon-stamp {
+  font: 600 9px/14px var(--rc-font-mono);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  padding: 3px 6px;
+  border: 1px solid var(--rc-line-strong);
+  background: var(--rc-surface-sunken);
+  color: var(--rc-muted);
+}
+.rc-coupon.is-expired .rc-coupon-code {
+  text-decoration: line-through;
+}
+.rc-coupon-expiry {
+  margin: 6px 0 0;
+  font: 600 8px/12px var(--rc-font-mono);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--rc-warn);
+}
+[dir="rtl"] .rc-coupon-expiry {
+  letter-spacing: 0;
+  text-transform: none;
+}
+.rc-coupon-unverified {
+  margin: 6px 0 0;
+  font: 500 10px/14px var(--rc-font-body);
+  color: var(--rc-warn);
+}
+.rc-coupon-group-summary {
+  display: flex;
+  align-items: center;
+  min-block-size: 44px;
+  font: 600 10px/14px var(--rc-font-mono);
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--rc-ink);
+  cursor: pointer;
+}
+
+/* ---- P-10 collection log: desktop-only provenance surface, real lane rows,
+   40px Collect again, 8px auto-check cadence line. ---- */
+.rc-collection-log {
+  display: none;
+}
+@media (min-width: 1024px) {
+  .rc-collection-log {
+    display: block;
+    margin-block-start: 24px;
+    border: 1px solid var(--rc-line);
+    padding: 12px;
+    background: var(--rc-surface);
+  }
+}
+.rc-log-title {
+  margin: 0 0 8px;
+  font: 600 9px/14px var(--rc-font-mono);
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--rc-ink);
+}
+[dir="rtl"] .rc-log-title {
+  letter-spacing: 0;
+  text-transform: none;
+}
+.rc-log-rows {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.rc-log-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-block-size: 36px;
+  border-block-end: 1px solid var(--rc-line);
+  font: 500 12px/18px var(--rc-font-body);
+  color: var(--rc-ink);
+}
+.rc-log-row:last-child {
+  border-block-end: 0;
+}
+.rc-log-state {
+  font: 600 9px/14px var(--rc-font-mono);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--rc-muted);
+}
+[dir="rtl"] .rc-log-state {
+  letter-spacing: 0;
+  text-transform: none;
+}
+.rc-log-row.is-done .rc-log-state {
+  color: var(--rc-savings);
+}
+.rc-log-row.is-collecting .rc-log-state,
+.rc-log-row.is-pending .rc-log-state {
+  color: var(--rc-warn);
+}
+.rc-log-row.is-no-answer .rc-log-state {
+  color: var(--rc-error);
+}
+.rc-log-collect {
+  inline-size: 100%;
+  block-size: 40px;
+  min-block-size: 40px;
+  margin-block-start: 12px;
+  border: 1px solid var(--rc-ink);
+  border-radius: 0;
+  background: var(--rc-surface);
+  color: var(--rc-ink);
+  font: 600 12px/18px var(--rc-font-body);
+  cursor: pointer;
+}
+.rc-auto-check {
+  margin: 8px 0 0;
+  font: 600 8px/12px var(--rc-font-mono);
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--rc-muted);
+}
+[dir="rtl"] .rc-auto-check {
+  letter-spacing: 0;
+  text-transform: none;
+}
+
+/* ---- P-09 sticky bar (375 only): 64px + safe area, 2px ink top border,
+   8px mono label, 22px price, 44px CTA. Hidden until the panel scrolls out
+   and absent in the degraded state (it is not rendered without a price). ---- */
+.rc-sticky-bar {
+  display: none;
+}
+@media (max-width: 1023px) {
+  .rc-sticky-bar {
+    position: fixed;
+    inset-inline: 0;
+    inset-block-end: 0;
+    z-index: 10;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    block-size: calc(64px + env(safe-area-inset-bottom));
+    padding-inline: 16px;
+    padding-block-end: env(safe-area-inset-bottom);
+    border-block-start: 2px solid var(--rc-ink);
+    background: var(--rc-surface);
+  }
+  .rc-sticky-bar[hidden] {
+    display: none;
+  }
+  .rc-sticky-label {
+    margin: 0;
+    font: 600 8px/12px var(--rc-font-mono);
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    color: var(--rc-muted);
+    flex: none;
+  }
+  .rc-sticky-price {
+    margin: 0;
+    font: 700 22px/24px var(--rc-font-display);
+    color: var(--rc-ink);
+    flex: none;
+  }
+  .rc-sticky-cta {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    margin-inline-start: auto;
+    block-size: 44px;
+    min-block-size: 44px;
+    padding-inline: 14px;
+    border-radius: 0;
+    font: 600 12px/18px var(--rc-font-body);
+    text-decoration: none;
+  }
+}
+
+/* ---- supporting rows on the surface ---- */
+.rc-variations-section {
+  margin-block-start: 24px;
+}
+.rc-variations-section h2 {
+  font: var(--rc-text-h2);
+  color: var(--rc-ink);
+}
+.rc-variations-section .rc-variants {
+  margin-block-start: 8px;
+}
+.rc-product-meta {
+  margin-block-start: 16px;
+  font: 600 9px/14px var(--rc-font-mono);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--rc-muted);
+}
+[dir="rtl"] .rc-product-meta {
+  letter-spacing: 0;
+  text-transform: none;
+}
+.rc-live-note-row {
+  margin-block-start: 8px;
+  font: 500 11px/16px var(--rc-font-body);
+  color: var(--rc-muted);
+}
+.rc-live-note-row .rc-inline-action {
+  color: var(--rc-primary);
+}
+.rc-market-headline {
+  margin: 6px 0 0;
+  font: var(--rc-text-body);
+  color: var(--rc-body-text);
 }

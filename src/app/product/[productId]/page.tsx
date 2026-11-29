@@ -166,6 +166,14 @@ export default async function ProductPage({
     );
   }
 
+  // REEA-1360 §3.6 — the coupon surface must be able to appear on a catalog
+  // PDP. A live identity group that carries no coupon array loses the curated
+  // catalog coupon extras (the same extras `withCatalogId` already fills for
+  // variations/alternatives); pass them from the server render so the client
+  // surface never has to bundle the catalog. A served coupon always wins.
+  const catalogRow = PRODUCTS.find((p) => p.productId === canonicalProductId);
+  const fallbackCoupons = catalogRow?.coupons ?? [];
+
   return (
     <>
       {/* REEA-1335 AC-1 — og:type=product is a valid Open Graph type that
@@ -180,6 +188,7 @@ export default async function ProductPage({
         firstStage={firstStage}
         renderStartMs={renderStartMs}
         shareOrigin={siteOrigin()}
+        fallbackCoupons={fallbackCoupons}
       />
       {finalStage ? (
         <Suspense fallback={null}>

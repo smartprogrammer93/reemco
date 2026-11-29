@@ -24,6 +24,12 @@
   /* Base palette — unchanged Warm Signal values (AA preserved) */
   --rc-canvas: #F4F5F0;
   --rc-surface: #FFFFFF;
+  /* REEA-1360 — the header/dateline/home-split surfaces paint
+     `background: var(--rc-paper)`, but the token was never defined: an
+     invalid var() drops the declaration to transparent, so the sticky header
+     let scrolled content show through it. One alias to the existing surface
+     token (dark mode follows it), no new colour. */
+  --rc-paper: var(--rc-surface);
   --rc-surface-sunken: #E9EBE4;
   --rc-ink: #0D1117;
   --rc-body-text: #2A3038;
@@ -81,7 +87,10 @@
 
   --rc-text-display: 700 clamp(34px, 4vw, 52px)/1.0 var(--rc-font-display);
   --rc-text-h1: 700 clamp(34px, 3.2vw, 40px)/1.0 var(--rc-font-display);
-  --rc-text-h1-product: 700 clamp(30px, 2.8vw, 34px)/1.05 var(--rc-font-display);
+  /* REEA-1360 — the product title is the spec geometry (P-02): 24/29 at
+     375 and 30px at 1280 (surfaces.css raises it there), never the old
+     30/31.5 clamp. */
+  --rc-text-h1-product: 700 24px/29px var(--rc-font-display);
   --rc-text-h2: 700 26px/32px var(--rc-font-display);
   --rc-text-h3: 600 20px/26px var(--rc-font-display);
   --rc-text-price: 700 clamp(40px, 4vw, 52px)/1.0 var(--rc-font-display);
@@ -94,6 +103,9 @@
   --rc-text-label: 600 12px/18px var(--rc-font-body);
   --rc-text-micro: 600 10px/14px var(--rc-font-mono);
   --rc-text-price-xl: 700 52px/52px var(--rc-font-display);
+  /* REEA-1360 — the spec’s --rc-save delta ink is the existing savings
+     token under the name the Mizan sheet uses; one alias, no new colour. */
+  --rc-save: var(--rc-savings);
 
   /* Space rhythm — 4px base; new row/gutter tokens on-scale */
   --rc-space-1: 4px; --rc-space-2: 8px; --rc-space-3: 12px; --rc-space-4: 16px;
@@ -268,11 +280,14 @@
   --rc-font-mono: var(--rc-font-arabic);
   --rc-text-display: 600 52px/72px var(--rc-font-arabic);
   --rc-text-h1: 600 34px/48px var(--rc-font-arabic);
-  --rc-text-h1-product: 600 34px/48px var(--rc-font-arabic);
+  /* REEA-1360 — AR title keeps the 24px size but the mandatory Arabic
+     line-height minimum (spec §2.3: headings 1.35–1.5, never the EN 29px). */
+  --rc-text-h1-product: 600 24px/33px var(--rc-font-arabic);
   --rc-text-h2: 600 26px/38px var(--rc-font-arabic);
   --rc-text-h3: 600 20px/30px var(--rc-font-arabic);
   --rc-text-price: 600 40px/52px var(--rc-font-arabic);
   --rc-text-price-card: 600 40px/52px var(--rc-font-arabic);
+  --rc-text-price-xl: 600 52px/68px var(--rc-font-arabic);
   --rc-text-price-sm: 600 20px/26px var(--rc-font-arabic);
   --rc-text-title: 600 16px/29px var(--rc-font-arabic);
   --rc-text-body: 400 16px/29px var(--rc-font-arabic);
