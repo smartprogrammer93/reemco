@@ -6684,3 +6684,124 @@ input[type="search"] {
   text-transform: none;
   letter-spacing: 0;
 }
+/* REEA-1363 — PM ruling A1–A3 (REEA-1382). A1: dark focus is #8FA2FF,
+   3px ring + 2px offset (7.87:1 on #14110C). A2: fallbacks for the last
+   three consumed names so consumed-minus-defined is empty. A3: selected
+   chips use the tint fill + ink text + line-strong border, never cobalt
+   text on the tint (dark 3.38:1). */
+:root{
+  --rc-i:0;
+  --rc-share-pop-top:72px;
+  --rc-share-pop-inline-end:16px;
+  --rc-focus-ring:0 0 0 3px var(--rc-focus);
+}
+@media (prefers-color-scheme: dark){
+:root:not([data-theme="light"]){
+  --rc-focus:#8FA2FF;
+  --rc-focus-ring:0 0 0 3px var(--rc-focus);
+  }
+}
+:root[data-theme="dark"]{
+  --rc-focus:#8FA2FF;
+  --rc-focus-ring:0 0 0 3px var(--rc-focus);
+}
+:focus-visible{
+  outline:3px solid var(--rc-focus);
+  outline-offset:2px;
+}
+.rc-variant.is-selected,
+.rc-variant[aria-pressed="true"],
+.rc-chip[aria-pressed="true"],
+.rc-chip.is-selected{
+  background:var(--rc-primary-tint);
+  color:var(--rc-ink);
+  border-color:var(--rc-line-strong);
+}
+.rc-variant.is-selected .check,
+.rc-variant[aria-pressed="true"] .check,
+.rc-chip[aria-pressed="true"] .check,
+.rc-chip.is-selected .check{
+  color:var(--rc-ink);
+}
+
+/* REEA-1363 — 44px interactive floor on the results/header surfaces. */
+.rc-primary-nav a,
+.rc-chip,
+.rc-filter-bar .rc-chip,
+.rc-share-trigger,
+.rc-related-item-link,
+.rc-card-title a,
+.rc-share-row-action{
+  min-block-size:44px;
+}
+.rc-related-item-link{
+  display:flex;
+  align-items:center;
+}
+
+/* REEA-1363 — 44px target floor for the remaining results/header links. */
+.rc-primary-nav a{
+  min-inline-size:44px;
+  justify-content:center;
+}
+.rc-filter-bar .rc-chip[class]{
+  min-block-size:44px;
+}
+.rc-share-trigger{
+  min-block-size:44px;
+  min-inline-size:44px;
+}
+.rc-related-item-link a{
+  min-block-size:44px;
+  display:flex;
+  align-items:center;
+}
+.rc-results-meta a{
+  min-block-size:44px;
+  display:inline-flex;
+  align-items:center;
+}
+
+/* REEA-1363 — related/accessory links and the share trigger at 44px. */
+.related-band a,
+.accessory-band a,
+.rc-related-item-link{
+  min-block-size:44px;
+  display:flex;
+  align-items:center;
+}
+.rc-share-trigger{
+  inline-size:44px;
+  block-size:44px;
+}
+
+/* REEA-1363 — A3 dark parity: the explicit-dark chip rule (0,3,0) must not
+   win with cobalt text; ink on the tint is 12.35:1. */
+@media (prefers-color-scheme: dark){
+:root:not([data-theme="light"]) .rc-chip[aria-pressed="true"],
+:root:not([data-theme="light"]) .rc-chip.is-selected,
+:root:not([data-theme="light"]) .rc-variant.is-selected,
+:root:not([data-theme="light"]) .rc-variant[aria-pressed="true"]{
+  background:var(--rc-primary-tint);
+  color:var(--rc-ink);
+  border-color:var(--rc-line-strong);
+  }
+}
+:root[data-theme="dark"] .rc-chip[aria-pressed="true"],
+:root[data-theme="dark"] .rc-chip.is-selected,
+:root[data-theme="dark"] .rc-variant.is-selected,
+:root[data-theme="dark"] .rc-variant[aria-pressed="true"]{
+  background:var(--rc-primary-tint);
+  color:var(--rc-ink);
+  border-color:var(--rc-line-strong);
+}
+
+/* REEA-1363 — card-title and related/accessory anchors are inline links;
+   make them 44px boxes so the target census sees the real touch area. */
+.rc-card-title a,
+.related-band a,
+.accessory-band a{
+  display:flex;
+  align-items:center;
+  min-block-size:44px;
+  }

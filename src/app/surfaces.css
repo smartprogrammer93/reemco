@@ -3042,3 +3042,136 @@ body:has(.rc-dateline-strip) .site-header .rc-dateline {
     max-inline-size:100%;
   }
 }
+
+/* REEA-1363 — PM ruling scope additions: 72px home drop thumb, PDP hero
+   320/200, alternatives 64. Geometry reserved; existing /api/image proxy. */
+.rc-drop-card{
+  grid-template-columns:24px 72px minmax(0,1fr) auto;
+}
+.rc-drop-thumb{
+  inline-size:72px;
+  block-size:72px;
+  border:1px solid var(--rc-line);
+  border-radius:var(--rc-radius-image);
+  background:var(--rc-surface);
+  overflow:hidden;
+  display:grid;
+  place-items:center;
+}
+.rc-drop-thumb img{
+  inline-size:100%;
+  block-size:100%;
+  object-fit:contain;
+}
+@media (max-width:640px){
+  .rc-product-hero{
+    grid-template-columns:minmax(0,1fr);
+  }
+  .rc-product-media{
+    inline-size:var(--rc-image-hero-mobile);
+    block-size:var(--rc-image-hero-mobile);
+  }
+}
+@media (min-width:641px){
+  .rc-product-hero{
+    grid-template-columns:var(--rc-image-hero) minmax(0,1fr);
+  }
+  .rc-product-media{
+    inline-size:var(--rc-image-hero);
+    block-size:var(--rc-image-hero);
+  }
+}
+.rc-alt-thumb{
+  inline-size:64px;
+  block-size:64px;
+  border-radius:var(--rc-radius-image);
+}
+
+/* REEA-1363 — Mizan Warm home drop row at 375: 72px thumb, main column,
+   figures on their own row so the 30-38px price never collapses the title. */
+@media (max-width:640px){
+  .rc-drop-card{
+    grid-template-columns:24px 72px minmax(0,1fr);
+    grid-template-rows:auto auto;
+    block-size:auto;
+    min-block-size:96px;
+    max-block-size:none;
+    row-gap:6px;
+    align-items:start;
+  }
+  .rc-drop-main{
+    grid-column:3;
+    grid-row:1;
+    min-inline-size:0;
+  }
+  .rc-drop-figures{
+    grid-column:2 / -1;
+    grid-row:2;
+    display:flex;
+    flex-wrap:wrap;
+    align-items:baseline;
+    gap:8px;
+    justify-items:start;
+  }
+  .rc-drop-card .price{
+    font:var(--rc-text-price-card);
+    white-space:normal;
+  }
+  .rc-drop-card .drop,
+  .rc-drop-card .rc-drop-struck{
+    text-align:start;
+  }
+}
+/* REEA-1363 — 44px interactive floor on the home/product surfaces. */
+.rc-suggestion,
+.rc-drop-card .name,
+.rc-log-collect,
+.rc-alt a{
+  min-block-size:44px;
+}
+.rc-drop-card .name{
+  display:flex;
+  align-items:center;
+}
+.rc-variant-input{
+  inset:0;
+  inline-size:100%;
+  block-size:100%;
+  margin:0;
+}
+
+/* REEA-1363 — 44px target floor for the home/product links and the
+   visually-hidden variant radio (the label is the visual target). */
+.rc-live-note{
+  min-block-size:44px;
+  display:inline-flex;
+  align-items:center;
+}
+.rc-variant-input{
+  position:absolute;
+  inset:0;
+  inline-size:100%;
+  block-size:100%;
+  margin:0;
+  clip:auto;
+  clip-path:none;
+  opacity:0;
+}
+
+/* REEA-1363 — the product share trigger keeps the 44px floor. */
+.rc-share-trigger{
+  inline-size:44px;
+  block-size:44px;
+}
+.rc-variant-input{
+  inline-size:44px;
+  block-size:44px;
+}
+
+/* REEA-1363 — PDP share control 44px (the product-share rule is 0,2,0). */
+.rc-product-share .rc-share-trigger{
+  inline-size:44px;
+  block-size:44px;
+  min-inline-size:44px;
+  min-block-size:44px;
+}

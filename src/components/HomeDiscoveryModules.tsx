@@ -1,3 +1,4 @@
+import Image from "next/image";
 import LocaleLink from "@/components/LocaleLink";
 import { formatPrimaryPrice } from "@/lib/format";
 import { localizedAgeFor } from "@/lib/relative-time";
@@ -137,6 +138,26 @@ function PriceDrops({
             <span className="rc-drop-rank" aria-hidden>
               {String(i + 1).padStart(2, "0")}
             </span>
+            <div className="rc-drop-thumb">
+              {d.image ? (
+                <Image
+                  src={d.image}
+                  alt={`${d.title} — product image`}
+                  width={72}
+                  height={72}
+                  sizes="72px"
+                  unoptimized
+                  referrerPolicy="no-referrer"
+                />
+              ) : (
+                <span className="rc-media-glyph" aria-hidden>
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.4} width={24} height={24}>
+                    <path d="M3 9.5 5.5 4h13L21 9.5V20H3V9.5Z" />
+                    <path d="M3 9.5h18M8.5 13.5h7" />
+                  </svg>
+                </span>
+              )}
+            </div>
             <div className="rc-drop-main">
               <LocaleLink href={d.href} className="name" title={d.title}>
                 <bdi>{d.title}</bdi>
