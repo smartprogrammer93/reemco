@@ -793,6 +793,7 @@ function RecoveryShelf({
               shareOrigin={shareOrigin}
               matchStamp={recoveryStampFor(card, t)}
               recoveryMeta={{ matchedTerm: card.matchedTerm, market: card.market }}
+              compact
             />
           ))}
         </div>

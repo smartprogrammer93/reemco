@@ -649,6 +649,7 @@ export default function ProductResultCard({
   shareOrigin,
   matchStamp,
   recoveryMeta,
+  compact = false,
 }: {
   product: NormalizedProduct;
   isBest?: boolean;
@@ -678,6 +679,14 @@ export default function ProductResultCard({
    * layout or class change.
    */
   recoveryMeta?: { matchedTerm: string; market: CountryCode };
+  /**
+   * REEA-1334 AC-6 — the recovery shelf's weight ceiling. A shelf card keeps
+   * the full visible contract (title, market labelling, coupon/effective
+   * price, stock, checked stamp, offer-row Go CTA) but omits the collapsed
+   * "more details" disclosure (alternatives/pairs/seen-range/second CTA),
+   * which no contract item depends on. Saves ~9 KB per six-card shelf.
+   */
+  compact?: boolean;
 }) {
   const detail = variant === "detail";
   const t = getStrings(locale ?? clientLocale());
@@ -1228,7 +1237,7 @@ export default function ProductResultCard({
           lines, the retailer/price roll-up, the seen-range stamp, the
           alternatives/pairs lists and the lead CTA. Each offer row keeps its
           own outbound action, so the primary job stays one click away. */}
-      {hasMore && (
+      {hasMore && !compact && (
       <details className="rc-card-more">
         <summary className="rc-card-more-summary">{t.cardMoreDetails}</summary>
         <div className="rc-card-more-body">
