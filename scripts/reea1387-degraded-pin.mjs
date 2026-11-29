@@ -188,7 +188,7 @@ async function measureOne(browser, pass, query) {
     if (quickOutage) {
       settled = await page
         .waitForFunction(() => !/0\s*results/i.test(document.body.innerText), {
-          timeout: 8000,
+          timeout: Number(process.env.SETTLE_WAIT_MS || 30000),
           polling: 250,
         })
         .then(() => true)
