@@ -117,7 +117,7 @@ for (const pass of passes) {
     await page.screenshot({ path: `/tmp/reea1361-${LABEL}-${pass.name}-open.png` });
 
     // Copy link: clipboard value + the aria-live confirmation.
-    const copy = page.locator(".rc-share-row-copy").first();
+    const copy = page.locator("dialog[open] .rc-share-row-copy").first();
     let copyProbe = null;
     if (await copy.count()) {
       await copy.click();
@@ -129,7 +129,7 @@ for (const pass of passes) {
         } catch {
           clip = null;
         }
-        const toast = document.querySelector("[data-share-toast]");
+        const toast = document.querySelector("dialog[open] [data-share-toast]");
         return {
           clipboard: clip,
           toastText: toast?.textContent ?? null,
@@ -145,9 +145,12 @@ for (const pass of passes) {
     await page.waitForTimeout(250);
     const closedProbe = await page.evaluate(() => ({
       dialogOpen: Boolean(document.querySelector("dialog[open]")),
-      activeIsTrigger: document.activeElement?.matches?.("[data-share-trigger]") ?? false,
-      ariaExpanded: document.querySelector("[data-share-trigger]")?.getAttribute("aria-expanded") ?? null,
     }));
+    const triggerAfter = await trigger.evaluate((el) => ({
+      activeIsTrigger: el === document.activeElement,
+      ariaExpanded: el.getAttribute("aria-expanded"),
+    }));
+    const closedProbeMerged = { ...closedProbe, ...triggerAfter };
 
     console.log(
       JSON.stringify({
@@ -156,7 +159,7 @@ for (const pass of passes) {
         tabTrapHeld: tabTrace.every(Boolean),
         ...openProbe,
         copy: copyProbe,
-        afterEscape: closedProbe,
+        afterEscape: closedProbeMerged,
       }),
     );
   } catch (err) {
