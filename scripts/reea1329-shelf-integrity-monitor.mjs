@@ -186,6 +186,14 @@ function extractInPage() {
     const rows = Array.from(card.querySelectorAll("li.offer-row, li.rc-offer-row"));
     const inMarket = [];
     const crossMarket = [];
+    // REEA-1329 — the card's own in-market carrier names (attribute, built from
+    // the offers the card holds). The visible row list is capped at three, so
+    // the attribute is the population the coverage sentence speaks for.
+    const stated = (card.getAttribute("data-in-market-merchants-kw") || "")
+      .split("|")
+      .map((m) => m.trim())
+      .filter(Boolean);
+    for (const name of stated) inMarket.push(name);
     for (const row of rows) {
       const name = norm(row.querySelector(".rc-retailer-name")?.textContent);
       if (!name) continue;
@@ -616,7 +624,12 @@ if (!LANE_ONLY) {
             carry.exactModel
               ? Math.max(data.distinctInMarket.length, data.cards)
               : data.distinctInMarket.length;
-          reconciled = carry.count <= ceiling && !(zero && carry.count > 0);
+          // Agreement, not just non-overclaim: a sentence that lags the cards
+          // (an underclaim) is a stale read of the same page, so retry it too.
+          const overclaim = carry.count > ceiling;
+          const underclaim = !carry.exactModel && carry.count < data.distinctInMarket.length;
+          const zeroLie = zero && carry.count > 0;
+          reconciled = stable && !overclaim && !underclaim && !zeroLie;
           if (reconciled || !stable) break;
           await page.waitForTimeout(3000);
         }

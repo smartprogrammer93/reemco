@@ -865,6 +865,23 @@ export default function ProductResultCard({
     "data-in-market-retailers-kw": String(
       comparisonMerchantCount(offers, HOME_MARKET),
     ),
+    // REEA-1329 — the card's own in-market carrier NAMES, from the offers it
+    // holds (the row list is capped at three visible rows, so counting painted
+    // rows would under-read a card that carries more carriers behind "view
+    // all"). The shelf-integrity monitor unions this list across the rendered
+    // cards and compares it with the coverage sentence the same load paints,
+    // so the invariant is measured on the card's own population. Non-visual:
+    // attribute only.
+    "data-in-market-merchants-kw": [
+      ...new Set(
+        offers
+          .filter((o) => {
+            const c = typeof o.currency === "string" ? o.currency.trim().toUpperCase() : "";
+            return c === "" || c === "KWD";
+          })
+          .map((o) => o.merchant),
+      ),
+    ].join("|"),
   } as const;
 
   if (detail) {
