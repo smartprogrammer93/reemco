@@ -91,7 +91,7 @@ describe("computeLaneQuarantine — derived from measured lane success (AC-2)", 
         "Next Store": windowLane(1000, 800), // 20% success
         "Lulu Hypermarket": windowLane(1000, 690), // 31%
         "Amazon.eg": windowLane(1000, 580), // 42%
-        Xcite: windowLane(1000, 100), // 90% — healthy
+        Xcite: windowLane(1000, 40), // 96% — clears its REEA-1407 95% floor
         Eureka: windowLane(1000, 0), // 100% — healthy
       }),
       NOW,

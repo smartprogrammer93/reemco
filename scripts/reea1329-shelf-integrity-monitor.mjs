@@ -111,6 +111,20 @@ const LANE_CMD =
   "curl -s https://ns539626.ip-144-217-72.net/api/metrics/weekly?weeks=4; curl -s https://ns539626.ip-144-217-72.net/api/lane-health";
 
 const FLOOR = 0.5; // quarantine success floor (PM policy §6.3)
+/**
+ * REEA-1407 — must-carry floors. The served head publishes the same numbers in
+ * `/api/lane-health.policy.required_lanes`; this constant is the fallback for a
+ * head older than the policy change, so the monitor never silently judges a
+ * must-carry lane by the 50% default. When the served policy IS present, that
+ * wins (the head is the source of truth, not the script).
+ */
+const REQUIRED_FLOORS_FALLBACK = {
+  Xcite: {
+    successFloor: 0.95,
+    reason:
+      "Must-carry: the largest Kuwait electronics catalogue; a Kuwait search must contain Xcite. 66.2% weekly success deleted it from one serve in three while the 50% floor called it healthy (REEA-1407).",
+  },
+};
 const MIN_ATTEMPTS = 100; // sample-size guard, same as the served head
 const DEPTH_FLOOR = 0.2; // comparison_depth floor (ticket)
 const QUARANTINE_STALE_DAYS = 14; // a lane below the floor this long is a breach
@@ -319,12 +333,31 @@ function evaluateLanes({ weekly, laneHealth }) {
   const quarantine = laneHealth.body && Array.isArray(laneHealth.body.quarantined) ? laneHealth.body.quarantined : [];
   const quarantineByName = new Map(quarantine.map((q) => [q.merchant, q]));
   out.quarantined = quarantine;
+  // REEA-1407 — the must-carry floors come from the served head's own policy
+  // when it publishes them; the fallback keeps an older head honest instead of
+  // silently judging Xcite by the 50% default.
+  const servedRequired = Array.isArray(laneHealth.body?.policy?.required_lanes)
+    ? laneHealth.body.policy.required_lanes
+    : null;
+  out.requiredPolicySource = servedRequired ? "served /api/lane-health policy" : "monitor fallback (head predates REEA-1407)";
+  const requiredFloors = new Map();
+  for (const row of servedRequired || []) {
+    const merchant = String(row?.merchant || "").trim();
+    const floor = Number(row?.success_floor);
+    if (merchant && Number.isFinite(floor) && floor > 0 && floor <= 1) {
+      requiredFloors.set(merchant, { successFloor: floor, reason: String(row?.reason || "") });
+    }
+  }
+  for (const [merchant, spec] of Object.entries(REQUIRED_FLOORS_FALLBACK)) {
+    if (!requiredFloors.has(merchant)) requiredFloors.set(merchant, spec);
+  }
   for (const [merchant, n] of Object.entries(attempts)) {
     const a = Number(n) || 0;
     if (a < MIN_ATTEMPTS) continue;
     const f = Math.min(Number(failures[merchant]) || 0, a);
     const successRate = 1 - f / a;
     const q = quarantineByName.get(merchant);
+    const required = requiredFloors.get(merchant) || null;
     out.lanes.push({
       merchant,
       attempts: a,
@@ -333,7 +366,32 @@ function evaluateLanes({ weekly, laneHealth }) {
       quarantined: Boolean(q),
       owner: q?.owner || "Fullstack Coder",
       recheckAt: q?.recheckAt || null,
+      requiredCoverage: Boolean(required),
+      successFloor: required ? required.successFloor : FLOOR,
     });
+    // REEA-1407 AC-3 — a must-carry lane below ITS floor is a coverage breach
+    // (critical), filed through this monitor's existing deduped path. This is
+    // the case the 50% rule missed: Xcite at 66.2% was "healthy".
+    if (required && successRate < required.successFloor) {
+      out.breaches.push({
+        condition: `must-carry lane ${merchant} at ${(successRate * 100).toFixed(1)}% weekly success is below its ${(required.successFloor * 100).toFixed(0)}% floor`,
+        subject: `lane ${merchant}`,
+        locale: null,
+        severity: "critical",
+        lane: {
+          merchant,
+          attempts: a,
+          failures: f,
+          successRate,
+          week: complete,
+          requiredCoverage: true,
+          successFloor: required.successFloor,
+          floorReason: required.reason,
+          owner: q?.owner || "Fullstack Coder",
+          recheckAt: q?.recheckAt || null,
+        },
+      });
+    }
     if (successRate < FLOOR && !q) {
       out.breaches.push({
         condition: "lane below 50% weekly success and not quarantined",
@@ -432,6 +490,10 @@ function breachBody(b, ctx) {
     lines.push("");
     lines.push(`- Lane: **${b.lane.merchant}**`);
     lines.push(`- Attempts: **${b.lane.attempts}**, failures: **${b.lane.failures}**, weekly success: **${(b.lane.successRate * 100).toFixed(1)}%**`);
+    if (b.lane.requiredCoverage) {
+      lines.push(`- Must-carry floor: **${(b.lane.successFloor * 100).toFixed(0)}%** — the shelf invariant says this retailer must be on the shelf`);
+      if (b.lane.floorReason) lines.push(`- Policy reasoning: ${b.lane.floorReason}`);
+    }
     lines.push(`- Week: ${b.lane.week}`);
     if (b.lane.owner) lines.push(`- Owner: ${b.lane.owner}; re-check: ${b.lane.recheckAt || "n/a"}`);
   }
@@ -801,6 +863,14 @@ const runLine = [
   lane.quarantined.length
     ? `- Quarantined: ${lane.quarantined.map((q) => `${q.merchant} ${(q.successRate * 100).toFixed(1)}% (owner ${q.owner}, re-check ${q.recheckAt})`).join("; ")}`
     : "- Quarantined: none.",
+  // REEA-1407 — the must-carry measurement rides the run record so the board
+  // can read Xcite's weekly success and its floor without opening CI logs.
+  ...(lane.lanes || [])
+    .filter((l) => l.requiredCoverage)
+    .map(
+      (l) =>
+        `- Must-carry: **${l.merchant}** ${(l.successRate * 100).toFixed(1)}% weekly (${l.attempts} attempts) vs ${(l.successFloor * 100).toFixed(0)}% floor — ${l.successRate >= l.successFloor ? "MET" : "BREACH"} (policy source: ${lane.requiredPolicySource})`,
+    ),
 ].filter(Boolean).join("\n");
 
 console.log("\n" + runLine.replace(/^\*\*.*\*\*$/, "").trim());

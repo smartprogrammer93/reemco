@@ -17,7 +17,7 @@
  *  - the shopper copy is unchanged: the blocked lane is named UNREACHABLE, not
  *    also "No response" (REEA-1078 AC9).
  */
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { BlockedLaneError, collectLiveResultsStaged, collectSettled } from "@/lib/collect/live-search";
 import { coverageLine } from "@/lib/collect/coverage";
 
@@ -62,7 +62,7 @@ describe("REEA-1099 blocked-lane failure accounting", () => {
   it("still retries a generic retailer blip once (REEA-290 unchanged)", async () => {
     let calls = 0;
     const collector: RetailerCollector = {
-      merchant: "Xcite",
+      merchant: "Blink",
       country: "KW",
       collect: async () => {
         calls += 1;
@@ -72,6 +72,29 @@ describe("REEA-1099 blocked-lane failure accounting", () => {
     const settled = await collectSettled(collector, "iphone 17", egress().impl);
     expect(calls).toBe(2);
     expect(settled.error).toBe("HTTP 503");
+  });
+
+  it("REEA-1407 — a must-carry lane's transient 5xx gets the deeper bounded ladder", async () => {
+    // Xcite is the board-cited must-carry lane: one dropped answer must not
+    // delete the biggest Kuwait catalogue, so its transient failures ride the
+    // 400/1200/3000 ms ladder instead of the single REEA-290 retry.
+    vi.useFakeTimers();
+    let calls = 0;
+    const collector: RetailerCollector = {
+      merchant: "Xcite",
+      country: "KW",
+      collect: async () => {
+        calls += 1;
+        throw new Error("HTTP 503");
+      },
+    };
+    const pending = collectSettled(collector, "iphone 17", egress().impl);
+    await vi.runAllTimersAsync();
+    const settled = await pending;
+    vi.useRealTimers();
+    expect(calls).toBe(4);
+    expect(settled.error).toBe("HTTP 503");
+    expect(settled.errorClass).toBe("http_server");
   });
 
   it("records Lulu as a failure while a healthy lane stays at zero", async () => {

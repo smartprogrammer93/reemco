@@ -39,6 +39,17 @@ import {
 // REEA-1009 — bet #2 server-side flag (S1a reads it at dispatch time; OFF is
 // the pre-bet serve path per spec §9).
 import { bet2FailFastEnabled } from "@/lib/collect/bet2-flag";
+// REEA-1407 — the cause-aware error describer and the bounded retry ladder
+// (must-carry lanes get the deeper, budget-guarded ladder).
+import {
+  type LaneErrorClass,
+  LANE_RETRY_MIN_ATTEMPT_MS,
+  describeLaneError,
+  firstCauseCode,
+  isRetryableLaneError,
+  isTransientCauseCode,
+  laneRetryDelaysMs,
+} from "@/lib/collect/lane-retry";
 // REEA-1221 — real-browser clearance tier for the lanes whose origin sits
 // behind a JavaScript challenge no plain hop can solve (Next Store).
 import {
@@ -4278,7 +4289,13 @@ export interface AdapterTelemetry {
   failures: Record<string, number>;
 }
 
-type SettledAdapter = { merchant: string; hits: SearchHit[]; error?: string };
+type SettledAdapter = {
+  merchant: string;
+  hits: SearchHit[];
+  error?: string;
+  /** REEA-1407 — the failure class the bounded retry ladder settled under. */
+  errorClass?: LaneErrorClass;
+};
 
 /**
  * REEA-1099 — a lane that was DISPATCHED but answered with no usable payload
@@ -4324,6 +4341,32 @@ export function isWindowAbortError(err: unknown): boolean {
 }
 
 /**
+ * REEA-1407 — classify a settled lane failure into the class the bounded retry
+ * ladder keys on. Lives here (not in lane-retry.ts) because the two terminal
+ * predicates above are defined here; lane-retry.ts stays the pure describer and
+ * ladder, so there is no module cycle.
+ */
+export function classifyLaneError(err: unknown): LaneErrorClass {
+  if (isBlockedLaneError(err)) return "blocked";
+  if (isWindowAbortError(err)) return "window_abort";
+  const message = err instanceof Error ? err.message : String(err ?? "");
+  const http = message.match(/^HTTP\s+(\d{3})$/);
+  if (http) {
+    const status = Number(http[1]);
+    if (status === 408 || status === 429) return "http_rate_limit";
+    if (status >= 500) return "http_server";
+    return "http_rejection";
+  }
+  if (isTransientCauseCode(firstCauseCode(err))) return "transient_network";
+  // undici's opaque transport throws carry no code on the top-level TypeError:
+  // "fetch failed", "socket hang up", "other side closed", "terminated".
+  if (/fetch failed|socket hang up|other side closed|terminated|network/i.test(message)) {
+    return "transient_network";
+  }
+  return "unknown";
+}
+
+/**
  * REEA-290 — every failing adapter gets one bounded retry before render,
  * riding the same polite pause the amazon.eg hop pioneered (REEA-149): a
  * single 403/503 blip or a momentary timeout should not drop a retailer from
@@ -4355,9 +4398,14 @@ export async function collectSettled(
   c: RetailerCollector,
   q: string,
   fetchImpl: FetchImpl,
+  options?: {
+    /** Absolute epoch ms after which no further attempt may START (defaults
+     *  to one LIVE_SEARCH_BUDGET_MS from this dispatch). REEA-1407 AC-2: the
+     *  ladder must stay inside the per-query budget. */
+    deadlineAt?: number;
+  },
 ): Promise<SettledAdapter> {
-  const asError = (err: unknown): string =>
-    err instanceof Error ? err.message : String(err);
+  const deadlineAt = options?.deadlineAt ?? Date.now() + LIVE_SEARCH_BUDGET_MS;
   // REEA-635 C3 — dispatch-level LatinBridge: Arabic-script shopper queries
   // reach every adapter hop in their curated Latin spelling, the one the
   // JSON catalogs actually carry (REEA-550's measured shape: `دوف صابون` →
@@ -4394,7 +4442,11 @@ export async function collectSettled(
     }
     return { merchant: c.merchant, hits };
   } catch (err) {
-    const firstError = asError(err);
+    // REEA-1407 — the note carries the REAL cause, not undici's opaque
+    // "fetch failed": the cause chain is walked once here so the shelf note,
+    // the follow-up payload and the lane-health diagnostics all name
+    // ECONNRESET / TLS / DNS / HTTP status instead of a shrug.
+    const firstError = describeLaneError(err);
     // REEA-1099 — a zone-blocked lane (no usable payload from any hop) is a
     // terminal outcome, not a blip: settle it as a failure at once. Retrying
     // only re-pays the challenge handshake and adds latency for an answer
@@ -4413,19 +4465,39 @@ export async function collectSettled(
     if (bet2FailFastEnabled() && isWindowAbortError(err)) {
       return { merchant: c.merchant, hits: [], error: firstError };
     }
-    await new Promise((r) => setTimeout(r, AMAZON_RETRY_BACKOFF_MS));
-    try {
-      return { merchant: c.merchant, hits: stampCollected(await c.collect(dq, fetchImpl)) };
-    } catch (retryErr) {
-      // Both attempts down: report the LAST error — it is the state the
-      // final snapshot actually served. Fall back to the first message when
-      // the retry produced only an empty abort reason.
-      return {
-        merchant: c.merchant,
-        hits: [],
-        error: asError(retryErr) || firstError,
-      };
+    // REEA-1407 AC-2 — bounded retry with backoff INSIDE the per-query budget.
+    // A must-carry lane whose hop died on a transient class (connection reset,
+    // TLS, DNS, 429/5xx) gets the deeper ladder; every other lane keeps the
+    // shipped single REEA-290 retry. The ladder stops as soon as the remaining
+    // window cannot fit another attempt, so a slow hop never pins the run.
+    const errorClass = classifyLaneError(err);
+    const delays = laneRetryDelaysMs(c.merchant, errorClass, {
+      failFast: bet2FailFastEnabled(),
+    });
+    let lastError = firstError;
+    let lastClass = errorClass;
+    for (const delay of delays) {
+      if (Date.now() + delay + LANE_RETRY_MIN_ATTEMPT_MS > deadlineAt) break;
+      await new Promise((r) => setTimeout(r, delay));
+      if (Date.now() + LANE_RETRY_MIN_ATTEMPT_MS > deadlineAt) break;
+      try {
+        return { merchant: c.merchant, hits: stampCollected(await c.collect(dq, fetchImpl)) };
+      } catch (retryErr) {
+        // Both attempts down: report the LAST error — it is the state the
+        // final snapshot actually served, with its real cause.
+        lastError = describeLaneError(retryErr) || lastError;
+        lastClass = classifyLaneError(retryErr);
+        // A retry that answered terminally (403/404, a blocked shell, an
+        // exhausted window) ends the ladder: more attempts cannot change it.
+        if (!isRetryableLaneError(lastClass)) break;
+      }
     }
+    return {
+      merchant: c.merchant,
+      hits: [],
+      error: lastError,
+      ...(lastClass ? { errorClass: lastClass } : {}),
+    };
   }
 }
 
@@ -4475,6 +4547,9 @@ export function filterNotes(
       hits: kept.length,
       coupons: couponed,
       ...(s.error ? { error: s.error } : {}),
+      // REEA-1407 — the failure class rides the note so the diagnostics panel
+      // and /api/results-followup name it without re-parsing prose.
+      ...(s.errorClass ? { errorClass: s.errorClass } : {}),
     });
   }
   return { hits, notes };

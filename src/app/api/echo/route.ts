@@ -40,7 +40,11 @@ import {
   fetchThroughChallenge,
   jarirFallbackKey,
 } from "@/lib/collect/search-fallback";
-import { jarirHits, jsdClearedHtml } from "@/lib/collect/live-search";
+import { jarirHits, jsdClearedHtml, classifyLaneError } from "@/lib/collect/live-search";
+// REEA-1407 — the same cause-aware describer the lane note uses, so the echo
+// cell and the shelf note name one failure class.
+import { causeChainOf, describeLaneError } from "@/lib/collect/lane-retry";
+import { lookup } from "node:dns/promises";
 // REEA-1221 — the real-browser clearance tier is the Next Store lane's last
 // hop; this probe reports whether it launches and paints from THIS runtime, so
 // a failed lane is diagnosable from the served payload without another deploy.
@@ -318,6 +322,91 @@ async function probeSultan(fetchImpl: typeof fetch): Promise<ZoneProbe> {
   }
 }
 
+/* ------------------------------------------------------- REEA-1407 — Xcite */
+/**
+ * REEA-1407 diagnosis tripwire. The board's escalation on Xcite was measured
+ * as the opaque note `fetch failed`; that string is undici's top-level
+ * TypeError and hides whether the hop died on DNS, TCP, TLS, a timeout, or an
+ * HTTP rejection. This cell runs the collector's EXACT hop (POST to the Algolia
+ * proxy, same index/params) from the deployed runtime, three bounded attempts
+ * with the lane's own polite pauses, and reports per attempt:
+ *   status/ms/bytes/hits  — when a response arrived
+ *   error/errorClass/cause — when it did not, with the walked cause chain
+ * plus the runtime's own DNS view of www.xcite.com (address family included,
+ * because an IPv6-only path is a different bug from a blocked IPv4 egress).
+ * Read-only, bounded, no persisted state. A network-layer answer here is what
+ * loops DevOps in on [REEA-1407](/REEA/issues/REEA-1407) with evidence instead
+ * of "fetch failed".
+ */
+const XCITE_URL = "https://www.xcite.com/api/algolia/proxy";
+const XCITE_INDEX = "xcite_prod_kw_en_main";
+const XCITE_QUERY = "washing machine";
+/** The collector's own per-attempt ceiling is 4 s; the tripwire keeps 2.5 s so
+ *  three attempts + pauses stay well inside this route's probe budget. */
+const XCITE_WINDOW_MS = 2_500;
+
+interface XciteAttempt {
+  attempt: number;
+  status: number | 0;
+  ms: number;
+  bytes?: number;
+  hits?: number;
+  error?: string;
+  errorClass?: string;
+  cause?: ReturnType<typeof causeChainOf>;
+}
+
+async function probeXcite(fetchImpl: typeof fetch): Promise<Record<string, unknown>> {
+  const dns = await lookup("www.xcite.com", { all: true })
+    .then((rows) => ({
+      ok: true,
+      addresses: rows.map((r) => ({ address: r.address, family: r.family })),
+    }))
+    .catch((err: unknown) => ({ ok: false, error: describeLaneError(err), cause: causeChainOf(err) }));
+  const attempts: XciteAttempt[] = [];
+  const body = JSON.stringify({
+    requests: [{ indexName: XCITE_INDEX, params: { query: XCITE_QUERY, hitsPerPage: 24 } }],
+  });
+  for (let attempt = 0; attempt < 3; attempt += 1) {
+    if (attempt > 0) await new Promise((r) => setTimeout(r, attempt === 1 ? 400 : 1_200));
+    const started = Date.now();
+    try {
+      const res = await fetchImpl(XCITE_URL, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body,
+        cache: "no-store",
+        signal: AbortSignal.timeout(XCITE_WINDOW_MS),
+      });
+      const text = await res.text();
+      let hits: number | null = null;
+      try {
+        const parsed = JSON.parse(text) as { results?: { hits?: unknown[] }[] };
+        hits = parsed?.results?.[0]?.hits?.length ?? null;
+      } catch {
+        hits = null;
+      }
+      attempts.push({ attempt, status: res.status, ms: Date.now() - started, bytes: text.length, hits: hits ?? undefined });
+    } catch (err) {
+      attempts.push({
+        attempt,
+        status: 0,
+        ms: Date.now() - started,
+        error: describeLaneError(err),
+        errorClass: classifyLaneError(err),
+        cause: causeChainOf(err),
+      });
+    }
+  }
+  return {
+    url: XCITE_URL,
+    query: XCITE_QUERY,
+    dns,
+    answered: attempts.some((a) => a.status === 200 && (a.hits ?? 0) > 0),
+    attempts,
+  };
+}
+
 // Same caller key as the sibling /api/health and /api/events limiters
 // (client IP from the proxy chain).
 function clientKey(req: Request): string {
@@ -359,7 +448,7 @@ export async function GET(req: Request): Promise<Response> {
     .then(async (res) => ((await res.json()) as { ip?: string }).ip ?? "")
     .catch(() => "");
 
-  const [echo, fallbackIp, luluRaw, pckRaw, sultan, nextstore, luluPinned, pckPinned, jarir] = await Promise.all([
+  const [echo, fallbackIp, luluRaw, pckRaw, sultan, nextstore, luluPinned, pckPinned, jarir, xcite] = await Promise.all([
     hopEcho,
     ipOnly,
     probeZone(fetch, LULU_URL, {}),
@@ -380,6 +469,8 @@ export async function GET(req: Request): Promise<Response> {
     }),
     // REEA-1051 — Jarir discovery tripwire (see probeJarir above).
     probeJarir(fetch),
+    // REEA-1407 — Xcite diagnosis: exact collector hop, cause chain, DNS view.
+    probeXcite(fetch),
   ]);
   // REEA-1221 — the browser tier probe rides the Next Store collector's own
   // URL + content selector, bounded by the tier's own windows. The runtime's
@@ -444,6 +535,10 @@ export async function GET(req: Request): Promise<Response> {
       originIp: echo.originIp || fallbackIp,
       echoError: echo.error,
       zones,
+      // REEA-1407 — Xcite lane diagnosis from this egress: DNS view, exact hop,
+      // per-attempt cause chain. The board's "Xcite missing" question is
+      // answerable from here without another deploy.
+      xcite,
       // REEA-1051 — per-route Jarir discovery shape from this egress.
       jarir,
       // REEA-1221 — real-browser clearance tier status on this egress.

@@ -53,6 +53,57 @@ import {
  */
 export const LANE_QUARANTINE_SUCCESS_FLOOR = 0.5;
 
+/**
+ * REEA-1407 — MUST-CARRY lane floors: the retailers whose absence voids the
+ * comparison, with the number and the reasoning recorded here (the ticket's
+ * AC-3: "record the number and the reasoning in the lane-health policy").
+ *
+ * The 50% default is a "stop poisoning the population" floor, not a "the shelf
+ * must contain this retailer" floor. Xcite measured 66.2% weekly success
+ * (38,249 attempts / 12,938 failures, window 2026-11-22 → 2026-11-28) and was
+ * therefore classified healthy — one shopper in three got a shelf without the
+ * largest Kuwait electronics catalogue, which is the board's escalation on
+ * REEA-1407.
+ *
+ * Floor: 0.95. Reasoning: the shelf invariant is "a Kuwait search contains
+ * Xcite", so the lane may miss one serve in twenty (a single transient blip
+ * the bounded retry could not absorb) and still be healthy; anything worse is
+ * a coverage breach, named on the page and filed by the shelf-integrity
+ * monitor. 0.95 is also the number the ticket's success condition asks the
+ * served `/api/lane-health` to reach over ≥100 attempts, so the policy and the
+ * acceptance test are the same measurement, not two drifting numbers.
+ */
+export interface RequiredLaneFloor {
+  merchant: string;
+  successFloor: number;
+  /** Why this lane carries a stricter floor than the 50% default. */
+  reason: string;
+}
+
+export const LANE_REQUIRED_FLOORS: readonly RequiredLaneFloor[] = [
+  {
+    merchant: "Xcite",
+    successFloor: 0.95,
+    reason:
+      "Must-carry: the largest Kuwait electronics catalogue; the shelf invariant says a Kuwait search must contain Xcite. 66.2% weekly success (38,249 attempts / 12,938 failures, W48) deleted it from one serve in three while the 50% floor called it healthy. 0.95 tolerates one transient miss in twenty and names any repeat failure (REEA-1407).",
+  },
+];
+
+/** The floor a lane is judged against: its must-carry floor when it has one,
+ *  otherwise the PM §6.3 50% default. */
+export function laneSuccessFloor(merchant: string): number {
+  return requiredLaneFloor(merchant)?.successFloor ?? LANE_QUARANTINE_SUCCESS_FLOOR;
+}
+
+/** Is this lane one whose absence voids the comparison (deep retry ladder)? */
+export function isMustCarryLane(merchant: string): boolean {
+  return LANE_REQUIRED_FLOORS.some((f) => f.merchant === merchant);
+}
+
+export function requiredLaneFloor(merchant: string): RequiredLaneFloor | undefined {
+  return LANE_REQUIRED_FLOORS.find((f) => f.merchant === merchant);
+}
+
 /** The rolling window: seven COMPLETE UTC days ending yesterday. */
 export const LANE_QUARANTINE_WINDOW_DAYS = 7;
 
@@ -140,7 +191,11 @@ export function computeLaneQuarantine(
     const totals = laneWindowTotals(lane, window.days);
     if (totals.attempts < LANE_QUARANTINE_MIN_ATTEMPTS) continue;
     const successRate = 1 - totals.failures / totals.attempts;
-    if (successRate >= LANE_QUARANTINE_SUCCESS_FLOOR) continue;
+    // REEA-1407 — judge a must-carry lane against its own (stricter) floor so
+    // "Xcite at 66%" is no longer classified healthy by the 50% default.
+    const floor = laneSuccessFloor(merchant);
+    if (successRate >= floor) continue;
+    const required = requiredLaneFloor(merchant);
     lanes.push({
       merchant,
       attempts: totals.attempts,
@@ -148,6 +203,8 @@ export function computeLaneQuarantine(
       successRate,
       owner: LANE_QUARANTINE_OWNER,
       recheckAt,
+      successFloor: floor,
+      ...(required ? { requiredCoverage: true, floorReason: required.reason } : {}),
     });
   }
   // Worst first: the coverage sentence names the most broken lanes first, and
@@ -198,6 +255,16 @@ export interface LaneHealthRow {
   quarantined: boolean;
   owner: string;
   recheckAt: string;
+  /** REEA-1407 — the floor this lane is judged against (0.95 for a must-carry
+   *  lane, 0.5 for the PM §6.3 default). */
+  successFloor: number;
+  /** REEA-1407 — weekly success clears this lane's floor. */
+  meetsFloor: boolean;
+  /** REEA-1407 — the lane is one whose absence voids the comparison. */
+  requiredCoverage: boolean;
+  /** REEA-1407 — today's PARTIAL UTC bucket, so a fix is observable before
+   *  the seven COMPLETE days roll over (the weekly window lags by design). */
+  today: { day: string; attempts: number; failures: number; successRate: number | null };
 }
 
 /**
@@ -213,23 +280,82 @@ export function laneHealthTable(
   const quarantine = computeLaneQuarantine(state, now);
   const byName = new Map(quarantine.lanes.map((l) => [l.merchant, l] as const));
   const window = laneQuarantineWindow(now);
+  const today = utcDayOf(now);
   const rows: LaneHealthRow[] = [];
   for (const [merchant, lane] of Object.entries(state.lanes)) {
     const totals = laneWindowTotals(lane, window.days);
     if (totals.attempts === 0) continue;
+    const successRate = 1 - totals.failures / totals.attempts;
     const q = byName.get(merchant);
+    const floor = laneSuccessFloor(merchant);
+    const dayBucket = (lane.days ?? []).find((d) => d.day === today);
+    const todayAttempts = Math.max(0, dayBucket?.attempts ?? 0);
+    const todayFailures = Math.min(Math.max(0, dayBucket?.failures ?? 0), todayAttempts);
     rows.push({
       merchant,
       attempts: totals.attempts,
       failures: totals.failures,
-      successRate: 1 - totals.failures / totals.attempts,
+      successRate,
       quarantined: Boolean(q),
       owner: q?.owner ?? LANE_QUARANTINE_OWNER,
       recheckAt: q?.recheckAt ?? quarantine.recheckAt,
+      successFloor: floor,
+      meetsFloor: successRate >= floor,
+      requiredCoverage: isMustCarryLane(merchant),
+      today: {
+        day: today,
+        attempts: todayAttempts,
+        failures: todayFailures,
+        successRate: todayAttempts > 0 ? 1 - todayFailures / todayAttempts : null,
+      },
     });
   }
   rows.sort((a, b) => a.successRate - b.successRate || a.merchant.localeCompare(b.merchant));
   return rows;
+}
+
+/**
+ * REEA-1407 AC-3 — the coverage breaches the monitor files: a must-carry lane
+ * whose measured weekly success is below ITS floor. Derived from the same rows
+ * `/api/lane-health` publishes, so the monitor's breach and the served policy
+ * are one computation. Empty = the shelf invariant holds.
+ */
+export function requiredLaneBreaches(
+  state: LaneHealthState,
+  now = Date.now(),
+): Array<{
+  merchant: string;
+  attempts: number;
+  failures: number;
+  successRate: number;
+  successFloor: number;
+  reason: string;
+  recheckAt: string;
+}> {
+  const rows = laneHealthTable(state, now);
+  const out: Array<{
+    merchant: string;
+    attempts: number;
+    failures: number;
+    successRate: number;
+    successFloor: number;
+    reason: string;
+    recheckAt: string;
+  }> = [];
+  for (const row of rows) {
+    if (!row.requiredCoverage || row.meetsFloor) continue;
+    const policy = requiredLaneFloor(row.merchant);
+    out.push({
+      merchant: row.merchant,
+      attempts: row.attempts,
+      failures: row.failures,
+      successRate: row.successRate,
+      successFloor: row.successFloor,
+      reason: policy?.reason ?? "must-carry lane below its weekly success floor",
+      recheckAt: row.recheckAt,
+    });
+  }
+  return out;
 }
 
 /** Test/diagnostic helper: an empty state, re-exported so callers do not need

@@ -43,7 +43,15 @@ export interface LiveSearchResult {
    *  REEA-488 item 2: `coupons` counts that merchant's kept offers carrying
    *  coupon info among `hits` — coupon coverage per stage, so under-delivery
    *  by a specific adapter is measurable instead of guessed. */
-  notes: { merchant: string; hits: number; coupons?: number; error?: string }[];
+  notes: {
+    merchant: string;
+    hits: number;
+    coupons?: number;
+    error?: string;
+    /** REEA-1407 — the failure class the lane settled under, so diagnostics
+     *  can tell a connection reset from an HTTP rejection without prose. */
+    errorClass?: string;
+  }[];
   /**
    * REEA-1070 AC2 — structured responder truth for this query, stamped by
    * the live snapshot builder from the same notes the page renders. The calm
@@ -287,6 +295,13 @@ export interface LaneQuarantineEntry {
   owner: string;
   /** UTC day ("YYYY-MM-DD") the owner re-checks the lane. */
   recheckAt: string;
+  /** REEA-1407 — the floor this lane was judged against (0.95 for a
+   *  must-carry lane, 0.5 for the PM §6.3 default). Absent on a legacy entry. */
+  successFloor?: number;
+  /** REEA-1407 — the lane's absence voids the comparison (must-carry). */
+  requiredCoverage?: boolean;
+  /** REEA-1407 — why a must-carry lane carries the stricter floor. */
+  floorReason?: string;
 }
 
 /**

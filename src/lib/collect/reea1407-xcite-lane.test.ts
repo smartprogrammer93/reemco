@@ -1,0 +1,331 @@
+/**
+ * REEA-1407 — the Xcite lane: real-cause diagnosis, bounded transient retry,
+ * and the raised must-carry floor.
+ *
+ * The board's escalation: 133 Xcite washing machines, none on Reemco's shelf.
+ * `/api/lane-health` measured 38,249 attempts / 12,938 failures (66.2%) and the
+ * 50% floor called the lane healthy; the live note was the opaque `fetch failed`.
+ *
+ * Pins in this fixture:
+ *  1. DIAGNOSIS — the note names the walked cause (ECONNRESET / DNS / TLS /
+ *     AggregateError member), not undici's top-level `fetch failed`, and the
+ *     classifier separates network failures from HTTP rejections.
+ *  2. RETRY (AC-2) — a forced transient failure is retried with backoff before
+ *     the lane can be labelled no-response; the ladder is bounded and stops
+ *     when the per-query budget cannot fit another attempt. Non-must-carry
+ *     lanes keep the shipped single retry.
+ *  3. POLICY (AC-3) — Xcite is judged against a 95% must-carry floor: 66.2% is
+ *     quarantined and named as a breach, 96% is healthy, and the served
+ *     `/api/lane-health` publishes the number, the reasoning and today's
+ *     partial bucket so the fix is observable before the week rolls over.
+ */
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import {
+  BlockedLaneError,
+  classifyLaneError,
+  collectSettled,
+} from "@/lib/collect/live-search";
+import {
+  DEFAULT_RETRY_BACKOFF_MS,
+  MUST_CARRY_RETRY_BACKOFF_MS,
+  causeChainOf,
+  describeLaneError,
+  firstCauseCode,
+  isTransientCauseCode,
+  laneRetryDelaysMs,
+} from "@/lib/collect/lane-retry";
+import {
+  LANE_REQUIRED_FLOORS,
+  computeLaneQuarantine,
+  isMustCarryLane,
+  laneHealthTable,
+  laneQuarantineWindow,
+  laneSuccessFloor,
+  requiredLaneBreaches,
+} from "@/lib/collect/lane-quarantine";
+import type { LaneHealthState } from "@/lib/collect/lane-health";
+
+const NOW = Date.parse("2026-11-29T12:00:00.000Z");
+
+/** The real undici shape: a top-level TypeError whose cause carries the code. */
+function fetchFailed(code = "ECONNRESET", message = "read ECONNRESET"): TypeError {
+  const cause = Object.assign(new Error(message), { code });
+  return new TypeError("fetch failed", { cause });
+}
+
+/** autoSelectFamily's all-addresses-failed shape. */
+function aggregateFetchFailed(): TypeError {
+  const member = Object.assign(new Error("connect ECONNREFUSED 45.60.33.202:443"), {
+    code: "ECONNREFUSED",
+  });
+  const cause = Object.assign(new AggregateError([member], "all addresses failed"), {
+    code: "ECONNREFUSED",
+  });
+  return new TypeError("fetch failed", { cause });
+}
+
+type Collector = Parameters<typeof collectSettled>[0];
+
+function collector(merchant: string, collect: Collector["collect"]): Collector {
+  return { merchant, country: "KW", collect };
+}
+
+const noFetch = (async () => {
+  throw new Error("the injected collectors never fetch");
+}) as unknown as typeof fetch;
+
+const HIT = {
+  title: "Samsung Front Load Washing Machine 9 kg",
+  merchant: "Xcite",
+  country: "KW" as const,
+  price: 179,
+  currency: "KWD",
+  url: "https://www.xcite.com/samsung-washing-machine/p",
+  inStock: true,
+};
+
+describe("REEA-1407 diagnosis — the note names the real cause", () => {
+  it("appends the walked cause code to undici's opaque fetch failure", () => {
+    expect(describeLaneError(fetchFailed())).toBe("fetch failed (ECONNRESET)");
+    expect(firstCauseCode(fetchFailed("EAI_AGAIN", "getaddrinfo EAI_AGAIN www.xcite.com"))).toBe("EAI_AGAIN");
+  });
+
+  it("walks AggregateError members (autoSelectFamily per-address failures)", () => {
+    const err = aggregateFetchFailed();
+    const chain = causeChainOf(err);
+    expect(chain[0]?.code).toBe("ECONNREFUSED");
+    expect(chain[0]?.members?.[0]?.code).toBe("ECONNREFUSED");
+    expect(firstCauseCode(err)).toBe("ECONNREFUSED");
+    expect(describeLaneError(err)).toBe("fetch failed (ECONNREFUSED)");
+  });
+
+  it("keeps HTTP-level rejections verbatim (no invented cause)", () => {
+    expect(describeLaneError(new Error("HTTP 403"))).toBe("HTTP 403");
+    expect(describeLaneError(new Error("HTTP 503"))).toBe("HTTP 503");
+  });
+
+  it("classifies network failures apart from HTTP rejections", () => {
+    expect(classifyLaneError(fetchFailed())).toBe("transient_network");
+    expect(classifyLaneError(aggregateFetchFailed())).toBe("transient_network");
+    expect(classifyLaneError(new TypeError("fetch failed"))).toBe("transient_network");
+    expect(classifyLaneError(new Error("HTTP 429"))).toBe("http_rate_limit");
+    expect(classifyLaneError(new Error("HTTP 503"))).toBe("http_server");
+    expect(classifyLaneError(new Error("HTTP 403"))).toBe("http_rejection");
+    expect(classifyLaneError(new BlockedLaneError())).toBe("blocked");
+    const abort = Object.assign(new Error("The operation was aborted due to timeout"), {
+      name: "TimeoutError",
+    });
+    expect(classifyLaneError(abort)).toBe("window_abort");
+    expect(isTransientCauseCode("ECONNRESET")).toBe(true);
+    expect(isTransientCauseCode("HTTP 404")).toBe(false);
+  });
+
+  it("gives the must-carry lane a deeper ladder, everyone else the shipped one", () => {
+    expect(laneRetryDelaysMs("Xcite", "transient_network")).toEqual(MUST_CARRY_RETRY_BACKOFF_MS);
+    expect(laneRetryDelaysMs("Xcite", "http_server")).toEqual(MUST_CARRY_RETRY_BACKOFF_MS);
+    expect(laneRetryDelaysMs("Xcite", "http_rejection")).toEqual(DEFAULT_RETRY_BACKOFF_MS);
+    expect(laneRetryDelaysMs("Xcite", "unknown")).toEqual(DEFAULT_RETRY_BACKOFF_MS);
+    expect(laneRetryDelaysMs("Blink", "transient_network")).toEqual(DEFAULT_RETRY_BACKOFF_MS);
+    expect(laneRetryDelaysMs("Xcite", "blocked")).toEqual([]);
+    expect(laneRetryDelaysMs("Xcite", "window_abort")).toEqual([]);
+    // REEA-1009 §9 — flag OFF reverts to the shipped REEA-290 retry.
+    expect(laneRetryDelaysMs("Xcite", "window_abort", { failFast: false })).toEqual(
+      DEFAULT_RETRY_BACKOFF_MS,
+    );
+  });
+});
+
+describe("REEA-1407 AC-2 — a transient failure is retried before no-response", () => {
+  it("recovers a dropped connection on the retry (forced-failure control)", async () => {
+    let calls = 0;
+    const lane = collector("Xcite", async () => {
+      calls += 1;
+      // Two dropped connections, then the real payload: the exact shape a
+      // flaky retailer edge produces. One attempt would have deleted Xcite.
+      if (calls <= 2) throw fetchFailed();
+      return [HIT];
+    });
+    const settled = await collectSettled(lane, "washing machine", noFetch, {
+      deadlineAt: Date.now() + 16_000,
+    });
+    expect(calls).toBe(3);
+    expect(settled.error).toBeUndefined();
+    expect(settled.hits).toHaveLength(1);
+    expect(settled.hits[0]?.merchant).toBe("Xcite");
+    expect(settled.hits[0]?.collectedAt).toBeTruthy();
+  });
+
+  it("settles no-response only after the bounded ladder, with the real cause", async () => {
+    vi.useFakeTimers();
+    let calls = 0;
+    const lane = collector("Xcite", async () => {
+      calls += 1;
+      throw fetchFailed();
+    });
+    const pending = collectSettled(lane, "washing machine", noFetch, {
+      deadlineAt: Date.now() + 16_000,
+    });
+    await vi.runAllTimersAsync();
+    const settled = await pending;
+    vi.useRealTimers();
+    // 1 first attempt + the three must-carry pauses (400/1200/3000 ms).
+    expect(calls).toBe(1 + MUST_CARRY_RETRY_BACKOFF_MS.length);
+    expect(settled.hits).toEqual([]);
+    expect(settled.error).toBe("fetch failed (ECONNRESET)");
+    expect(settled.errorClass).toBe("transient_network");
+  });
+
+  it("never starts a retry the per-query budget cannot fit", async () => {
+    let calls = 0;
+    const lane = collector("Xcite", async () => {
+      calls += 1;
+      throw fetchFailed();
+    });
+    const settled = await collectSettled(lane, "washing machine", noFetch, {
+      deadlineAt: Date.now() + 500,
+    });
+    expect(calls).toBe(1);
+    expect(settled.error).toBe("fetch failed (ECONNRESET)");
+  });
+
+  it("keeps the shipped single retry for a non-must-carry lane", async () => {
+    let calls = 0;
+    const lane = collector("Blink", async () => {
+      calls += 1;
+      throw fetchFailed();
+    });
+    const settled = await collectSettled(lane, "washing machine", noFetch, {
+      deadlineAt: Date.now() + 16_000,
+    });
+    expect(calls).toBe(2);
+    expect(settled.errorClass).toBe("transient_network");
+  });
+
+  it("does not retry a blocked lane or an exhausted window", async () => {
+    let blockedCalls = 0;
+    const blocked = await collectSettled(
+      collector("Xcite", async () => {
+        blockedCalls += 1;
+        throw new BlockedLaneError();
+      }),
+      "washing machine",
+      noFetch,
+      { deadlineAt: Date.now() + 16_000 },
+    );
+    expect(blockedCalls).toBe(1);
+    expect(blocked.error).toMatch(/blocked/i);
+  });
+});
+
+/* ------------------------------------------------------- policy (AC-3) ---- */
+
+function lane(days: Array<[string, number, number]>) {
+  return {
+    days: days.map(([day, attempts, failures]) => ({ day, attempts, failures })),
+    canaryStreak: 0,
+  };
+}
+
+function windowLane(attempts: number, failures: number) {
+  const window = laneQuarantineWindow(NOW);
+  return lane(window.days.map((day) => [day, attempts, failures] as [string, number, number]));
+}
+
+function state(lanes: Record<string, ReturnType<typeof lane>>): LaneHealthState {
+  return { version: 1, lanes };
+}
+
+describe("REEA-1407 AC-3 — the raised must-carry floor is the policy", () => {
+  it("records the number and the reasoning", () => {
+    const xcite = LANE_REQUIRED_FLOORS.find((f) => f.merchant === "Xcite");
+    expect(xcite?.successFloor).toBe(0.95);
+    expect(xcite?.reason).toMatch(/must-carry/i);
+    expect(xcite?.reason).toMatch(/66\.2%/);
+    expect(laneSuccessFloor("Xcite")).toBe(0.95);
+    expect(laneSuccessFloor("Blink")).toBe(0.5);
+    expect(isMustCarryLane("Xcite")).toBe(true);
+    expect(isMustCarryLane("Blink")).toBe(false);
+  });
+
+  it("quarantines Xcite at the board's measured 66.2% (the 50% floor missed it)", () => {
+    const attempts = 38_249;
+    const failures = 12_938; // the ticket's window
+    const q = computeLaneQuarantine(state({ Xcite: windowLane(attempts, failures) }), NOW);
+    expect(q.lanes.map((l) => l.merchant)).toEqual(["Xcite"]);
+    expect(q.lanes[0]?.successFloor).toBe(0.95);
+    expect(q.lanes[0]?.requiredCoverage).toBe(true);
+    expect(q.lanes[0]?.floorReason).toMatch(/must-carry/i);
+  });
+
+  it("keeps a 96% Xcite healthy and a 60% Blink healthy (default floor unchanged)", () => {
+    const q = computeLaneQuarantine(
+      state({ Xcite: windowLane(1000, 40), Blink: windowLane(1000, 400) }),
+      NOW,
+    );
+    expect(q.lanes).toEqual([]);
+  });
+
+  it("exposes the floor, today's partial bucket and the breach on /api/lane-health", async () => {
+    const window = laneQuarantineWindow(NOW);
+    const today = new Date(NOW).toISOString().slice(0, 10);
+    const fixture = state({
+      Xcite: lane([
+        ...window.days.map((d) => [d, 1000, 400] as [string, number, number]),
+        [today, 120, 6] as [string, number, number],
+      ]),
+    });
+    const rows = laneHealthTable(fixture, NOW);
+    const xcite = rows.find((r) => r.merchant === "Xcite")!;
+    expect(xcite.successFloor).toBe(0.95);
+    expect(xcite.requiredCoverage).toBe(true);
+    expect(xcite.meetsFloor).toBe(false);
+    expect(xcite.today).toEqual({ day: today, attempts: 120, failures: 6, successRate: 0.95 });
+
+    const breaches = requiredLaneBreaches(fixture, NOW);
+    expect(breaches.map((b) => b.merchant)).toEqual(["Xcite"]);
+    expect(breaches[0]?.successFloor).toBe(0.95);
+    expect(breaches[0]?.reason).toMatch(/must-carry/i);
+  });
+});
+
+describe("REEA-1407 — /api/lane-health publishes the raised policy", () => {
+  beforeEach(() => {
+    vi.resetModules();
+  });
+  afterEach(() => {
+    vi.doUnmock("@/lib/collect/lane-health");
+    vi.restoreAllMocks();
+  });
+
+  it("answers policy.required_lanes, breaches and per-lane floors", async () => {
+    const window = laneQuarantineWindow(NOW);
+    const fixture: LaneHealthState = state({
+      Xcite: windowLane(38_249, 12_938),
+      Blink: windowLane(1000, 440),
+    });
+    vi.doMock("@/lib/collect/lane-health", async (importOriginal) => {
+      const actual = await importOriginal<typeof import("@/lib/collect/lane-health")>();
+      return { ...actual, readLaneHealth: async () => ({ reachable: true, state: fixture }) };
+    });
+    const { GET } = await import("@/app/api/lane-health/route");
+    const res = await GET();
+    const body = (await res.json()) as {
+      policy: { success_floor: number; required_lanes: Array<{ merchant: string; success_floor: number; reason: string }> };
+      breaches: Array<{ merchant: string; successFloor: number }>;
+      lanes: Array<{ merchant: string; successFloor: number; meetsFloor: boolean; requiredCoverage: boolean }>;
+    };
+    expect(body.policy.success_floor).toBe(0.5);
+    expect(body.policy.required_lanes).toEqual([
+      expect.objectContaining({ merchant: "Xcite", success_floor: 0.95 }),
+    ]);
+    expect(body.policy.required_lanes[0]?.reason).toMatch(/must-carry/i);
+    expect(body.breaches.map((b) => b.merchant)).toEqual(["Xcite"]);
+    expect(body.breaches[0]?.successFloor).toBe(0.95);
+    const xcite = body.lanes.find((l) => l.merchant === "Xcite")!;
+    expect(xcite.requiredCoverage).toBe(true);
+    expect(xcite.meetsFloor).toBe(false);
+  });
+});
+
+// The `window` const above is only used to build the fixture; keep the lint
+// rule honest about it.

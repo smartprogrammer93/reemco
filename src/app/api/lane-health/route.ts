@@ -27,9 +27,11 @@ import {
   LANE_QUARANTINE_MIN_ATTEMPTS,
   LANE_QUARANTINE_OWNER,
   LANE_QUARANTINE_SUCCESS_FLOOR,
+  LANE_REQUIRED_FLOORS,
   computeLaneQuarantine,
   laneHealthTable,
   laneQuarantineWindow,
+  requiredLaneBreaches,
 } from "@/lib/collect/lane-quarantine";
 
 export const runtime = "nodejs";
@@ -54,12 +56,23 @@ export async function GET(): Promise<Response> {
         success_floor: LANE_QUARANTINE_SUCCESS_FLOOR,
         min_attempts: LANE_QUARANTINE_MIN_ATTEMPTS,
         owner: LANE_QUARANTINE_OWNER,
+        // REEA-1407 AC-3 — the must-carry floors with their reasoning, so the
+        // raised policy is readable from the served head itself (not a comment
+        // on the ticket) and the monitor files against the same number.
+        required_lanes: LANE_REQUIRED_FLOORS.map((f) => ({
+          merchant: f.merchant,
+          success_floor: f.successFloor,
+          reason: f.reason,
+        })),
         auto_release:
-          "derived per request from the rolling window; a lane leaves quarantine when its weekly success clears the floor",
+          "derived per request from the rolling window; a lane leaves quarantine when its weekly success clears its floor",
         source:
           "per-lane attempts/failures recorded by the results after() tail (the same fold /api/metrics/weekly publishes)",
       },
       quarantined: quarantine.lanes,
+      // REEA-1407 — a must-carry lane below ITS floor is a breach even while
+      // the lane is not quarantined (66% Xcite was the defect this names).
+      breaches: requiredLaneBreaches(state, now),
       lanes: laneHealthTable(state, now),
     },
     { status: 200, headers: { "cache-control": "no-store" } },
