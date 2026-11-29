@@ -166,6 +166,8 @@ for (const pass of PASSES) {
         marginLeft: cRect?.x ?? null,
         marginRight: cRect && rect(main) ? +(rect(main).w - cRect.x - cRect.w).toFixed(1) : null,
       },
+      bestPriceLabels: [...document.querySelectorAll("main ol.rc-ledger > li article *")].filter((el) => /best effective/i.test((el.textContent || "").trim()) && el.children.length === 0).map((el) => ({ tag: el.tagName, cls: String(el.className || ""), size: getComputedStyle(el).fontSize, family: getComputedStyle(el).fontFamily.split(",")[0], text: (el.textContent || "").trim().slice(0, 40) })),
+      offerRowHeights: [...new Set([...document.querySelectorAll("main ol.rc-ledger .rc-offer-row")].map((el) => +el.getBoundingClientRect().height.toFixed(1)))],
       entry: {
         topRule: cs(article)?.borderTopWidth ?? cs(card)?.borderTopWidth ?? null,
         radius: cs(card)?.borderTopLeftRadius ?? null,

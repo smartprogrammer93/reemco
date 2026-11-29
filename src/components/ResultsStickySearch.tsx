@@ -47,22 +47,34 @@ export default function ResultsStickySearch({
   const [pendingCountry, setPendingCountry] = useState<CountryCode | null>(country ?? null);
   const [pendingStock, setPendingStock] = useState(!showOutOfStock);
 
-  const activeFilters = (country !== null ? 1 : 0) + (showOutOfStock ? 0 : 1);
+  // REEA-1359 — the applied-filter count the sticky trigger names. A results
+  // page carries three view filters: the market selection, the stock selection
+  // and the query itself; the sheet edits the first two and Apply commits them.
+  const activeFilters =
+    (country !== null ? 1 : 0) + (showOutOfStock ? 0 : 1) + (query.length > 0 ? 1 : 0);
 
   useEffect(() => {
-    const headline = document.querySelector("[data-results-headline]");
-    if (!headline || typeof IntersectionObserver === "undefined") return;
-    const observer = new IntersectionObserver(
-      (entries) => {
-        const entry = entries[0];
-        if (!entry) return;
-        // Visible once the headline has scrolled fully above the viewport.
-        setVisible(!entry.isIntersecting && entry.boundingClientRect.top < 0);
-      },
-      { threshold: 0 },
-    );
-    observer.observe(headline);
-    return () => observer.disconnect();
+    // REEA-1359 — a scroll/resize check, not an IntersectionObserver on one
+    // captured node: the streaming view is replaced by the converged view, so
+    // an observer bound to the first headline stopped firing after the swap
+    // (the QA "search row never sticks" finding). Reading the CURRENT headline
+    // on every scroll survives that remount and is deterministic.
+    const read = () => {
+      const headline = document.querySelector("[data-results-headline]");
+      if (!headline) {
+        setVisible(false);
+        return;
+      }
+      const rect = headline.getBoundingClientRect();
+      setVisible(rect.bottom < 0);
+    };
+    read();
+    window.addEventListener("scroll", read, { passive: true });
+    window.addEventListener("resize", read);
+    return () => {
+      window.removeEventListener("scroll", read);
+      window.removeEventListener("resize", read);
+    };
   }, []);
 
   useEffect(() => {

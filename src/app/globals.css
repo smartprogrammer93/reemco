@@ -5632,3 +5632,98 @@ input[type="search"] {
   border-color: var(--rc-dark-action);
   color: var(--rc-on-primary);
   }
+/* =====================================================================
+   REEA-1359 (reopen R-05/R-07) — QA acceptance on the served head:
+   the best-price label is 8px mono, offer rows are EXACTLY 64px at 375
+   and 1280, and the 375 sticky search row actually appears after the
+   headline scrolls out (the observer-on-one-node version did not).
+   ===================================================================== */
+
+/* The lead CTA inside the disclosure also names "Best effective price"; in
+   the ledger it is the same 8px mono label the price block carries, so no
+   entry ever shows a 16px body "best price" line. */
+.rc-ledger .cta-lead-main > span:first-child {
+  font: 600 8px/12px var(--rc-font-mono);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+[dir="rtl"] .rc-ledger .cta-lead-main > span:first-child {
+  letter-spacing: 0;
+  text-transform: none;
+}
+
+/* §3.4 — the ledger row is a fixed 64px box: 20px retailer+stamp line and a
+   40px price+CTA line, 1px vertical padding. Content is ellipsised, never
+   allowed to grow the row (the QA measured 75/119px before). */
+.rc-ledger .rc-offer-row {
+  block-size: 64px;
+  min-block-size: 64px;
+  max-block-size: 64px;
+  grid-template-rows: 20px 40px;
+  row-gap: 2px;
+  padding-block: 1px;
+  align-items: center;
+  overflow: hidden;
+}
+.rc-ledger .rc-offer-row .rc-offer-line.line-a {
+  block-size: 20px;
+  flex-wrap: nowrap;
+  overflow: hidden;
+}
+.rc-ledger .rc-offer-row .rc-offer-line.line-b {
+  block-size: 40px;
+  flex-wrap: nowrap;
+  overflow: hidden;
+}
+/* The price block stops being display:contents in the ledger so the 4-column
+   desktop row has exactly two line-b items (price block + CTA), not three. */
+.rc-ledger .rc-offer-row .rc-price-block {
+  display: block;
+  min-inline-size: 0;
+}
+.rc-ledger .rc-offer-row .rc-price-meta {
+  display: inline;
+}
+@media (max-width: 640px) {
+  /* §3.4 375 row 1 is retailer + stamp only; the variant/grade qualifier chips
+     are what wrapped line-a and pushed the row to 119px. Market and
+     mismatch chips stay (honesty), ellipsised. */
+  .rc-ledger .rc-offer-row .label-token:not(.rc-market-badge):not(.rc-mismatch-badge):not(.price-reference) {
+    display: none;
+  }
+  .rc-ledger .rc-offer-row .rc-checked {
+    font: 600 9px/12px var(--rc-font-mono);
+  }
+  .rc-ledger .rc-offer-row .rc-retailer-name {
+    min-inline-size: 0;
+    max-inline-size: 96px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+}
+@media (min-width: 641px) {
+  .rc-ledger .rc-offer-row .rc-checked {
+    font: 600 9px/12px var(--rc-font-mono);
+  }
+}
+
+/* REEA-1359 (reopen R-05) — the 64px ledger row keeps the §3.4 row anatomy:
+   price + availability/timestamp + CTA. The row-level was-price and savings
+   restatement overflowed the 40px line and painted over the price at 375;
+   the card-level composition line already states them, so the row drops
+   them in the ledger only. */
+.rc-ledger .rc-offer-row .rc-row-was,
+.rc-ledger .rc-offer-row .rc-row-savings {
+  display: none;
+}
+
+/* REEA-1359 (reopen R-05) — REEA-1363's closed type scale moved the label and
+   delta to the 10px micro token; the Mizan §3.3 numbers are explicit (8px
+   mono label, 9px mono delta), so the ledger pins them back. */
+.rc-price-label {
+  font: 600 8px/12px var(--rc-font-mono);
+}
+.rc-price-delta {
+  font: 600 9px/14px var(--rc-font-mono);
+}
