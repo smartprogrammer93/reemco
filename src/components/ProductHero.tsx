@@ -274,7 +274,7 @@ function HeroOfferRow({
           // REEA-1161 — full market qualifier on the hero row too, with the
           // same title fallback the shelf card uses.
           <span
-            className="label-token rc-market-badge rounded px-2 py-0.5"
+            className="label-token rc-market-badge rounded-none px-2 py-0.5"
             title={marketPriceLabel(market, locale)}
             style={{ background: "var(--rc-canvas)", color: "var(--rc-body-text)", border: "1px solid var(--rc-line)" }}
           >
@@ -287,7 +287,7 @@ function HeroOfferRow({
         </span>
         {cross && market ? (
           <span
-            className="label-token rc-market-badge rounded px-2 py-0.5"
+            className="label-token rc-market-badge rounded-none px-2 py-0.5"
             title={marketStockLabel(market, locale)}
             style={{ background: "var(--rc-canvas)", color: "var(--rc-body-text)", border: "1px solid var(--rc-line)" }}
           >
@@ -1126,7 +1126,7 @@ function ProductHeroBody({
               <PriceRuler offers={offers} locale={locale} nowMs={now} />
             </section>
           ) : phase.kind === "terminal" && job?.status === "failed" ? (
-            <div className="rc-error-state" role="alert">
+            <div className="rc-error-state" role="alert" aria-live="assertive" aria-atomic="true">
               <svg className="icon" width={34} height={34} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.6} aria-hidden>
                 <circle cx="12" cy="12" r="9" />
                 <path d="M12 7v6M12 17h.01" />

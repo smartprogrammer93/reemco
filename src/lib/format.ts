@@ -3,33 +3,28 @@ import type { Locale } from "@/lib/i18n";
 import type { PriceOffer } from "@/types/product";
 
 /**
- * REEA-488 item 3 + REEA-574 R2 — Kuwaiti display convention for KD figures:
- * at most TWO decimals on EVERY KD output, through ONE helper. Whole amounts
- * render bare ("KD 349" / "Save KD 3", never "KD 349.000"); any fraction
- * rounds half-expand (Intl default) and pads to hundredths ("KD 559.87",
- * "KD 6.50"), so the savings pill keeps its integer style while price sites
- * keep their trailing zero. Applied to hero price, ≈ twin, offer rows, colour
- * chips, alternatives and the savings pill, in both locales — the label space
- * is ASCII on every view. The cap is the REEA-281 ≤2 rule extended to the
- * KWD-native side too (spec `reea-574-craft-spec` R2): chip and twin of one
- * value must print identically.
+ * REEA-488 item 3 + REEA-1363 A-11 — Kuwaiti display convention for KD
+ * figures: exactly THREE decimals (fils precision) on EVERY KD output,
+ * through ONE helper. "KD 314.900", "Save KD 3.000", "KD 559.867" — the
+ * third decimal is the measured unit the retailers publish, so a price
+ * never reads like a rounded estimate. Applied to hero price, ≈ twin,
+ * offer rows, colour chips, alternatives and the savings pill, in both
+ * locales — the label space is ASCII on every view.
  */
-function kdDigitCount(value: number): number {
-  const mille = Math.round(Math.abs(value) * 1000);
-  if (mille % 1000 === 0) return 0; // whole amount — no decimals, no trailing-zero noise
-  return 2; // any fraction caps at hundredths: 559.867 → "559.87"
+function kdDigitCount(_value: number): number {
+  return 3; // fils precision — always three decimals, never rounded away
 }
 
-/** THE KD formatter — plain KD-space digits for one figure (grouping kept, no
- *  currency prefix, maximumFractionDigits: 2). Every KD output in the app
- *  renders through here so one rounding rule covers hero price, twin, row,
- *  chip, alternative and savings pill alike (REEA-574 R2). */
+/** THE KD formatter — plain KD-space digits for one figure (grouping kept,
+ *  minimumFractionDigits: 3). Every KD output in the app renders through
+ *  here so one rounding rule covers hero price, twin, row, chip,
+ *  alternative and savings pill alike (REEA-1363 A-11). */
 export function formatKWD(value: number): string {
   const digits = kdDigitCount(value);
   try {
     return new Intl.NumberFormat("en-US", {
       minimumFractionDigits: digits,
-      maximumFractionDigits: digits, // ≤2 decimals, Intl half-expand rounding
+      maximumFractionDigits: digits, // exact fils precision
     }).format(value);
   } catch {
     return value.toFixed(digits);

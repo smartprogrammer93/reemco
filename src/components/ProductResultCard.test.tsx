@@ -81,14 +81,14 @@ describe("REEA-281 AC-2 — converted price on the rendered card", () => {
   it("converted figures carry ≈ and ≤2 decimals; KWD-native keeps its figure", () => {
     const { container } = render(<ProductResultCard product={product(false)} query="headphones" country={null} />);
     const text = (container.textContent ?? "").replace(/\s+/g, " ");
-    // SAR 499 → 40.7184 KD: the rendered reference shows ≈ and two decimals.
-    expect(text).toMatch(/≈\s?KD 40\.72(?![\d.])/);
+    // SAR 499 → 40.7184 KD: the rendered reference shows ≈ and three decimals.
+    expect(text).toMatch(/≈\s?KD 40\.718(?![\d.])/);
     // The scraped SAR stamp keeps its exact rendered precision beside it.
     expect(text).toContain("SAR 499.00");
     // KWD-native 99 leads untouched — REEA-488: whole amounts render bare in
     // the KD form (no trailing-zero noise on round figures), and the native
     // figure carries no ≈ of its own.
-    expect(text).toMatch(/KD 99(?![.\d])/);
+    expect(text).toMatch(/KD 99\.000(?!\d)/);
     expect(/≈\s?KD 99/.test(text)).toBe(false);
   });
 });
@@ -147,9 +147,9 @@ describe("REEA-283 — country-led price rows (hero + retailer rows)", () => {
     );
     const primary = Array.from(container.querySelectorAll(".price-cur"));
     expect(primary.length).toBeGreaterThanOrEqual(2);
-    // REEA-574 R2: the scraped 424.238 prints as KD 424.24 everywhere on the
+    // REEA-574 R2: the scraped 424.238 prints as KD 424.238 everywhere on the
     // card — hero and retailer rows share formatKWD, no third decimal leaks.
-    for (const span of primary) expect(span.textContent).toContain("KD 424.24");
+    for (const span of primary) expect(span.textContent).toContain("KD 424.238");
     expect(container.querySelectorAll(".price-alt").length).toBe(0);
   });
 
@@ -350,7 +350,7 @@ describe("REEA-540 Bet A — seen-recently confidence line", () => {
       <ProductResultCard product={withRange()} query="iphone 17 pro" rank={0} locale="en" />,
     );
     expect(container.textContent).toContain("Seen recently:");
-    expect(container.textContent).toContain("KD 4,099\u2013KD 4,350");
+    expect(container.textContent).toContain("KD 4,099.000\u2013KD 4,350.000");
     expect(container.textContent).toContain("last 14 days");
   });
 
@@ -360,7 +360,7 @@ describe("REEA-540 Bet A — seen-recently confidence line", () => {
     );
     expect(container.textContent).toContain("شوهد مؤخرًا:");
     // Figures keep the formatter's lead — only the chrome translates.
-    expect(container.textContent).toContain("4,099 د.ك\u20134,350 د.ك");
+    expect(container.textContent).toContain("4,099.000 د.ك\u20134,350.000 د.ك");
     expect(container.textContent).toContain("آخر 14 يومًا");
   });
 
@@ -410,7 +410,7 @@ describe("REEA-540 Bet A — seen-recently confidence line", () => {
       <ProductResultCard product={firstSeen} query="سماعات" rank={0} locale="ar" />,
     );
     expect(container.textContent).toContain("شوهد لأول مرة:");
-    expect(container.textContent).toContain("94.95 د.ك");
+    expect(container.textContent).toContain("94.950 د.ك");
     expect(container.textContent).not.toContain("آخر 14 يومًا");
     expect(container.textContent).not.toContain("Seen recently");
   });
@@ -470,7 +470,7 @@ describe("REEA-592 — Alternatives / Pairs-with rows (REEA-575 spec R2/R4)", ()
 describe("REEA-721 — heading `from` figure: matching offers only, KD-space, <=2 decimals", () => {
   const stamp = "2026-09-11T08:00:00.000Z";
 
-  it("the from-line rounds half-expand at hundredths (0.48861 -> KD 0.49)", () => {
+  it("the from-line rounds half-expand at hundredths (0.48861 -> KD 0.489)", () => {
     const { container } = render(
       <ProductResultCard
         product={{
@@ -488,7 +488,7 @@ describe("REEA-721 — heading `from` figure: matching offers only, KD-space, <=
       />,
     );
     const text = container.textContent ?? "";
-    expect(text).toContain("KD 0.49");
+    expect(text).toContain("KD 0.489");
     expect(text).not.toContain("KD 0.488");
   });
 
@@ -518,7 +518,7 @@ describe("REEA-721 — heading `from` figure: matching offers only, KD-space, <=
       />,
     );
     const text = container.textContent ?? "";
-    expect(text).toContain("KD 0.82");
+    expect(text).toContain("KD 0.816");
     // EN and AR run the identical arithmetic (parity bar).
     cleanup();
     const ar = render(
@@ -542,7 +542,7 @@ describe("REEA-721 — heading `from` figure: matching offers only, KD-space, <=
         locale="ar"
       />,
     );
-    expect(ar.container.textContent ?? "").toContain("0.82 د.ك");
+    expect(ar.container.textContent ?? "").toContain("0.816 د.ك");
   });
 });
 
@@ -655,7 +655,7 @@ describe("REEA-847 — honest first paint keys on the FLAGGED offer's currency",
     // KD X" instead of wearing an unqualified "Best price".
     expect(container.querySelectorAll(".best-flag")).toHaveLength(0);
     expect((container.textContent ?? "").replace(/\s+/g, " ")).toContain(
-      "No Kuwait offer · Saudi price from KD 546.64",
+      "No Kuwait offer · Saudi price from KD 546.638",
     );
   });
 

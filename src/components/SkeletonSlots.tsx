@@ -78,7 +78,7 @@ export function SkeletonCard() {
       <div className="skeleton-block mt-4 w-32" />
       {COVERAGE_ORDER.slice(0, 4).map((merchant) => (
         <div key={merchant} className="mt-4 flex items-center gap-2">
-          <span className="label-token rounded px-2 py-0.5" style={{ color: "var(--rc-muted)" }}>
+          <span className="label-token rounded-none px-2 py-0.5" style={{ color: "var(--rc-muted)" }}>
             {merchant}
           </span>
           <div className="skeleton-block min-w-0 flex-1" />

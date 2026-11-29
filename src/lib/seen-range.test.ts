@@ -182,7 +182,7 @@ describe("REEA-540 AC4 — label through the existing formatter", () => {
         { min: { price: 4099, currency: "KWD" }, max: { price: 4350, currency: "KWD" } },
         null,
       ),
-    ).toBe("KD 4,099\u2013KD 4,350");
+    ).toBe("KD 4,099.000\u2013KD 4,350.000");
   });
 
   it("a one-value window collapses to the single figure", () => {
@@ -191,7 +191,7 @@ describe("REEA-540 AC4 — label through the existing formatter", () => {
         { min: { price: 4099, currency: "KWD" }, max: { price: 4099, currency: "KWD" } },
         null,
       ),
-    ).toBe("KD 4,099");
+    ).toBe("KD 4,099.000");
   });
 });
 

@@ -12,7 +12,7 @@
  *    its own `.rc-price-token` span (the sentence still wraps around it);
  *  - the headline text is unchanged for the reader (same sentence string);
  *  - the hero and offer-row price spans keep the figure in one `.price-cur`
- *    token, and the `≈KD 0.47` conversion stamp stays in `.price-alt`;
+ *    token, and the `≈KD 0.473` conversion stamp stays in `.price-alt`;
  *  - the stylesheet carries `white-space: nowrap` for those tokens.
  */
 import { readFileSync } from "node:fs";
@@ -61,17 +61,17 @@ function card(offers: PriceOffer[]): NormalizedProduct {
 const text = (el: Element | null | undefined) => (el?.textContent ?? "").replace(/\s+/g, " ");
 
 describe("REEA-1198 — the fallback price token is one unbroken figure (375 AR)", () => {
-  it("splits the AR headline so KD 0.47 is its own nowrap token", () => {
+  it("splits the AR headline so KD 0.473 is its own nowrap token", () => {
     const { container } = render(
       <ProductResultCard product={card([SAR_OFFER])} isBest rank={0} locale="ar" />,
     );
     const headline = container.querySelector(".rc-market-headline bdi");
     expect(headline).not.toBeNull();
     // The reader still gets the exact honest sentence, character for character.
-    expect(text(headline)).toBe("لا يوجد عرض في الكويت · سعر السعودية من 0.47 د.ك");
+    expect(text(headline)).toBe("لا يوجد عرض في الكويت · سعر السعودية من 0.473 د.ك");
     const token = headline?.querySelector(".rc-price-token");
     expect(token).not.toBeNull();
-    expect(text(token)).toBe("0.47 د.ك");
+    expect(text(token)).toBe("0.473 د.ك");
     // The sentence is NOT inside the token: only the figure is nowrap.
     expect(text(token)).not.toContain("سعر السعودية");
   });
@@ -81,8 +81,8 @@ describe("REEA-1198 — the fallback price token is one unbroken figure (375 AR)
       <ProductResultCard product={card([SAR_OFFER])} isBest rank={0} locale="en" />,
     );
     const headline = container.querySelector(".rc-market-headline bdi");
-    expect(text(headline)).toBe("No Kuwait offer · Saudi price from KD 0.47");
-    expect(text(headline?.querySelector(".rc-price-token"))).toBe("KD 0.47");
+    expect(text(headline)).toBe("No Kuwait offer · Saudi price from KD 0.473");
+    expect(text(headline?.querySelector(".rc-price-token"))).toBe("KD 0.473");
   });
 
   it("the hero price and the ≈KD conversion stamp stay inside their price tokens", () => {
@@ -93,8 +93,8 @@ describe("REEA-1198 — the fallback price token is one unbroken figure (375 AR)
     expect(hero).not.toBeNull();
     expect(text(hero)).toContain("SAR 5.80");
     const alt = container.querySelector(".rc-price-line .price-alt");
-    expect(text(alt)).toBe("· ≈0.47 د.ك");
-    expect(text(alt?.querySelector("bdi"))).toBe("≈0.47 د.ك");
+    expect(text(alt)).toBe("· ≈0.473 د.ك");
+    expect(text(alt?.querySelector("bdi"))).toBe("≈0.473 د.ك");
   });
 
   it("the offer-row price and ≈KD stamp are the same single tokens", () => {
@@ -104,7 +104,7 @@ describe("REEA-1198 — the fallback price token is one unbroken figure (375 AR)
     const rowPrice = container.querySelector(".rc-offer-row .rc-price-block .price-cur");
     expect(text(rowPrice)).toBe("SAR 5.80");
     const rowAlt = container.querySelector(".rc-offer-row .rc-price-meta .price-alt bdi");
-    expect(text(rowAlt)).toBe("≈0.47 د.ك");
+    expect(text(rowAlt)).toBe("≈0.473 د.ك");
   });
 
   it("the disclosure repetition of the headline carries the same token split", () => {
@@ -116,7 +116,7 @@ describe("REEA-1198 — the fallback price token is one unbroken figure (375 AR)
     );
     expect(bodies.length).toBeGreaterThanOrEqual(2);
     for (const p of bodies) {
-      expect(text(p.querySelector(".rc-price-token"))).toBe("0.47 د.ك");
+      expect(text(p.querySelector(".rc-price-token"))).toBe("0.473 د.ك");
     }
   });
 

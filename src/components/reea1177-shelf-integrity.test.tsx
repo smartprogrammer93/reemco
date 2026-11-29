@@ -98,13 +98,13 @@ describe("Bet 6a AC1/AC2/AC3 — one reconciling statement, no double-counted co
     );
     const body = text(container);
     // Headline = effective price.
-    expect(container.querySelector(".price-cur")?.textContent).toContain("KD 319.90");
+    expect(container.querySelector(".price-cur")?.textContent).toContain("KD 319.900");
     // Exactly one reconciling composition line: listed − 90 = 319.90.
     const composition = container.querySelector(".rc-price-composition");
     expect(composition).not.toBeNull();
     expect(text(composition as HTMLElement)).toContain("Save KD 90");
     expect(text(composition as HTMLElement)).toContain("Listed KD 409.90");
-    expect(text(composition as HTMLElement)).toContain("KD 90 = You pay KD 319.90");
+    expect(text(composition as HTMLElement)).toContain("KD 90.000 = You pay KD 319.900");
     // The derived coupon entry is the was-price markdown, never a coupon.
     expect(container.querySelectorAll(".coupon-line")).toHaveLength(0);
     expect(container.querySelectorAll(".coupon-badge")).toHaveLength(0);
@@ -112,7 +112,7 @@ describe("Bet 6a AC1/AC2/AC3 — one reconciling statement, no double-counted co
   });
 
   it("a non-headline Xcite row still states its own was-price saving, without a coupon", () => {
-    // The live shape: Wibi KD 314.90 leads, Xcite 409.90/90/319.90 is the
+    // The live shape: Wibi KD 314.900 leads, Xcite 409.90/90/319.90 is the
     // second row. The Xcite row reconciles on its own and never adds a
     // "KD 90 coupon" statement.
     const wibi: PriceOffer = {
@@ -140,7 +140,7 @@ describe("Bet 6a AC1/AC2/AC3 — one reconciling statement, no double-counted co
     expect(xciteRow).toBeTruthy();
     expect(text(xciteRow as HTMLElement)).toContain("KD 409.90");
     expect(text(xciteRow as HTMLElement)).toContain("Save KD 90");
-    expect(text(xciteRow as HTMLElement)).toContain("KD 319.90");
+    expect(text(xciteRow as HTMLElement)).toContain("KD 319.900");
     expect(container.querySelectorAll(".coupon-badge")).toHaveLength(0);
     expect(container.querySelectorAll(".coupon-line")).toHaveLength(0);
   });
@@ -167,12 +167,12 @@ describe("Bet 6a AC1/AC2/AC3 — one reconciling statement, no double-counted co
     const body = text(container);
     expect(container.querySelector(".price-cur")?.textContent).toContain("KD 283.41");
     const composition = container.querySelector(".rc-price-composition");
-    expect(text(composition as HTMLElement)).toContain("Coupon KD 31.49 off at checkout");
-    expect(text(composition as HTMLElement)).toContain("Listed KD 314.90");
+    expect(text(composition as HTMLElement)).toContain("Coupon KD 31.490 off at checkout");
+    expect(text(composition as HTMLElement)).toContain("Listed KD 314.900");
     expect(text(composition as HTMLElement)).toContain("You pay KD 283.41");
     // The coupon drawer line carries the code and the applied amount.
     expect(container.querySelector(".coupon-badge")?.textContent).toBe("SAVE10");
-    expect(container.querySelector(".coupon-applied")?.textContent).toContain("KD 31.49");
+    expect(container.querySelector(".coupon-applied")?.textContent).toContain("KD 31.490");
     expect(container.querySelector(".coupon-effective")?.textContent).toContain("KD 283.41");
     expect(body).not.toContain("No coupon available");
   });
@@ -249,10 +249,10 @@ describe("Bet 6d AC7 — Kuwait default and the foreign-only exception", () => {
       />,
     );
     const body = text(container);
-    expect(body).toContain("No Kuwait offer · Saudi price from KD 0.47");
+    expect(body).toContain("No Kuwait offer · Saudi price from KD 0.473");
     expect(body).toContain("Saudi price");
     expect(body).toContain("SAR 5.80");
-    expect(body).toContain("≈KD 0.47");
+    expect(body).toContain("≈KD 0.473");
     expect(body).toContain("Delivery from Saudi Arabia · customs may apply");
     // No unqualified Kuwait "Best price" claim on a foreign-only card.
     expect(container.querySelector(".best-flag")).toBeNull();
@@ -341,8 +341,8 @@ describe("Bet 6a AC5 — the PDP reconciles listed − saving = price", () => {
     });
     const body = text(container);
     expect(body).toContain("Listed KD 365");
-    expect(body).toContain("KD 50.10 = You pay KD 314.90");
-    expect(body).toContain("Save KD 50.10");
+    expect(body).toContain("KD 50.100 = You pay KD 314.900");
+    expect(body).toContain("Save KD 50.100");
     expect(body).not.toContain("coupon applied at checkout");
   });
 });

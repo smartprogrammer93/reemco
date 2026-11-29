@@ -136,20 +136,20 @@ describe("cross-market copy (AC1/AC2)", () => {
   it("names the market on the row with the converted ≈KD reference", () => {
     const row = crossMarketRowLabel(SAR_OFFER, "KW", "en");
     expect(row?.market).toBe("Saudi price");
-    expect(row?.price).toBe("≈KD 0.47");
+    expect(row?.price).toBe("≈KD 0.473");
   });
 
   it("has the Arabic equivalent", () => {
     const row = crossMarketRowLabel(SAR_OFFER, "KW", "ar");
     expect(row?.market).toBe("سعر السعودية");
-    expect(row?.price).toBe("≈0.47 د.ك");
+    expect(row?.price).toBe("≈0.473 د.ك");
   });
 
   it("renders the honest no-local-offer headline EN+AR", () => {
     const en = crossMarketHeadline([SAR_CHEAPER], "KW", "en");
-    expect(en).toBe("No Kuwait offer · Saudi price from KD 0.37");
+    expect(en).toBe("No Kuwait offer · Saudi price from KD 0.367");
     const ar = crossMarketHeadline([SAR_CHEAPER], "KW", "ar");
-    expect(ar).toBe("لا يوجد عرض في الكويت · سعر السعودية من 0.37 د.ك");
+    expect(ar).toBe("لا يوجد عرض في الكويت · سعر السعودية من 0.367 د.ك");
   });
 
   it("returns null when a local offer exists", () => {

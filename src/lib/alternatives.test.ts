@@ -15,7 +15,7 @@
  *  2. `railFromPriceLabel` prints "≈KD X" for a convertible non-KWD source,
  *     "KD X" for KWD-native / legacy records, and the source currency with
  *     its own symbol when no reference conversion exists (REEA-195).
- *  3. AC2 exact figures: SAR 2,799 → "≈KD 228.40"; SAR 4,699 → "≈KD 383.44".
+ *  3. AC2 exact figures: SAR 2,799 → "≈KD 228.398"; SAR 4,699 → "≈KD 383.438".
  *  4. AC4 render guard: a leaked raw figure above 3x the card's own lead is
  *     demoted to the offer's own native currency, never painted as KD.
  *  5. The results pipeline (`filterProductsByStock` / `filterProductsByCountry`)
@@ -55,8 +55,8 @@ describe("alternativeFromPriceOf — converted figure with provenance", () => {
 
   it("picks the cheapest offer after conversion, not the smallest raw numeric", () => {
     const priced = alternativeFromPriceOf([
-      sarOffer(3279), // ≈KD 267.57
-      sarOffer(4699), // ≈KD 383.44
+      sarOffer(3279), // ≈KD 267.566
+      sarOffer(4699), // ≈KD 383.438
       { merchant: "Xcite", price: 300, currency: "KWD", url: "https://xcite.example/1", inStock: true },
     ]);
     expect(priced!.fromCurrency).toBe("SAR");
@@ -76,7 +76,7 @@ describe("alternativeFromPriceOf — converted figure with provenance", () => {
 });
 
 describe("railFromPriceLabel — never a bare native amount under a KD label", () => {
-  it("AC2: SAR 2,799 prints ≈KD 228.40, not KD 2,799", () => {
+  it("AC2: SAR 2,799 prints ≈KD 228.398, not KD 2,799", () => {
     const a: ProductAlternative = {
       productId: "apple-iphone15-128gb",
       title: "Apple iPhone 15, 128 Apple A16 Bionic",
@@ -84,10 +84,10 @@ describe("railFromPriceLabel — never a bare native amount under a KD label", (
       fromCurrency: "SAR",
       fromNativePrice: 2799,
     };
-    expect(railFromPriceLabel(a)).toBe("≈KD 228.40");
+    expect(railFromPriceLabel(a)).toBe("≈KD 228.398");
   });
 
-  it("AC2: SAR 4,699 prints ≈KD 383.44", () => {
+  it("AC2: SAR 4,699 prints ≈KD 383.438", () => {
     const a: ProductAlternative = {
       productId: "apple-iphone15-pro-128gb",
       title: "Apple iPhone 15 Pro",
@@ -95,14 +95,14 @@ describe("railFromPriceLabel — never a bare native amount under a KD label", (
       fromCurrency: "SAR",
       fromNativePrice: 4699,
     };
-    expect(railFromPriceLabel(a)).toBe("≈KD 383.44");
+    expect(railFromPriceLabel(a)).toBe("≈KD 383.438");
   });
 
   it("KWD-native and legacy records (no source code) keep the bare KD form", () => {
-    expect(railFromPriceLabel({ productId: "a", title: "Case", fromPrice: 3.9 })).toBe("KD 3.90");
+    expect(railFromPriceLabel({ productId: "a", title: "Case", fromPrice: 3.9 })).toBe("KD 3.900");
     expect(
       railFromPriceLabel({ productId: "a", title: "Case", fromPrice: 3.9, fromCurrency: "KWD" }),
-    ).toBe("KD 3.90");
+    ).toBe("KD 3.900");
   });
 
   it("a source with no reference conversion prints its own currency symbol", () => {
@@ -129,7 +129,7 @@ describe("AC4 — no alternatives entry can print a figure >3x the card's own pr
   };
 
   it("demotes a leaked raw figure to its own native currency", () => {
-    // card's own lead: Jarir SAR 4,699 → ≈KD 383.44
+    // card's own lead: Jarir SAR 4,699 → ≈KD 383.438
     const label = railFromPriceLabelGuarded(leaked, 4699 * 0.0816);
     expect(label).toBe("SAR 3,279.00");
     expect(label).not.toContain("KD 3,279");
@@ -149,17 +149,17 @@ describe("AC4 — no alternatives entry can print a figure >3x the card's own pr
       { ...leaked, fromPrice: 3279 * 0.0816 },
       cardLead,
     );
-    expect(label).toBe("≈KD 267.57");
+    expect(label).toBe("≈KD 267.566");
     expect(3279 * 0.0816).toBeLessThanOrEqual(cardLead * RAIL_UNIT_GUARD_FACTOR);
   });
 
   it("a legitimate KWD-native accessory above 3x is not demoted (pairs case)", () => {
-    // a KD 6.45 cable under a KD 1.00 card is real, not a unit leak
+    // a KD 6.450 cable under a KD 1.00 card is real, not a unit leak
     const label = railFromPriceLabelGuarded(
       { productId: "p", title: "HDMI cable", fromPrice: 6.45, fromCurrency: "KWD" },
       1,
     );
-    expect(label).toBe("KD 6.45");
+    expect(label).toBe("KD 6.450");
   });
 });
 
@@ -191,13 +191,13 @@ describe("results selection passes rebuild fromPrice in KWD-space", () => {
     expect(alt.fromPrice).toBeCloseTo(267.5664, 4);
     expect(alt.fromCurrency).toBe("SAR");
     expect(alt.fromNativePrice).toBe(3279);
-    expect(railFromPriceLabel(alt)).toBe("≈KD 267.57");
+    expect(railFromPriceLabel(alt)).toBe("≈KD 267.566");
   });
 
   it("filterProductsByCountry converts the referenced offers", () => {
     const out = filterProductsByCountry([card, cheaper], "SA");
     const alt = out.find((p) => p.productId === card.productId)!.alternatives[0];
     expect(alt.fromPrice).toBeCloseTo(267.5664, 4);
-    expect(railFromPriceLabel(alt)).toBe("≈KD 267.57");
+    expect(railFromPriceLabel(alt)).toBe("≈KD 267.566");
   });
 });

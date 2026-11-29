@@ -68,9 +68,9 @@ describe("REEA-1255 AC2/AC5(a) — the rendered wa.me payload", () => {
     expect(decoded).toBe(share.message);
     // Spec §3.1 template, cheapest first, one line per retailer.
     expect(decoded).toContain("Apple iPhone 15, 128GB — Kuwait price check");
-    expect(decoded).toContain("1. Xcite KD 204.90");
-    expect(decoded).toContain("2. Yousifi KD 204.90");
-    expect(decoded).toContain("3. Eureka KD 239.90");
+    expect(decoded).toContain("1. Xcite KD 204.900");
+    expect(decoded).toContain("2. Yousifi KD 204.900");
+    expect(decoded).toContain("3. Eureka KD 239.900");
     expect(decoded).toContain(`Live comparison: ${PDP_URL}`);
     // Cross-market Jarir and OOS Blink are excluded.
     expect(decoded).not.toContain("Jarir");
@@ -174,9 +174,9 @@ describe("REEA-1255 AC2 — AR bidi hardening", () => {
     });
     // Product title isolated, offer tokens isolated (spec §3.2 rule 7).
     expect(share.message).toContain("\u2066Apple iPhone 15, 128GB\u2069");
-    expect(share.message).toContain("\u2066Xcite 204.90 د.ك\u2069");
-    expect(share.message).toContain("\u2066Yousifi 204.90 د.ك\u2069");
-    expect(share.message).toContain("\u2066Eureka 239.90 د.ك\u2069");
+    expect(share.message).toContain("\u2066Xcite 204.900 د.ك\u2069");
+    expect(share.message).toContain("\u2066Yousifi 204.900 د.ك\u2069");
+    expect(share.message).toContain("\u2066Eureka 239.900 د.ك\u2069");
     expect(share.message).toContain("مقارنة أسعار في الكويت");
     expect(share.message).toContain("المقارنة المباشرة:");
   });

@@ -205,7 +205,7 @@ export default function OfferCard({
           // REEA-1161 — the detail card's market badge keeps its full text and
           // carries a title fallback, matching the shelf row's marker.
           <span
-            className="label-token rc-market-badge rounded px-2 py-0.5"
+            className="label-token rc-market-badge rounded-none px-2 py-0.5"
             title={marketBadge}
             style={{ background: "var(--rc-canvas)", color: "var(--rc-body-text)", border: "1px solid var(--rc-line)" }}
           >

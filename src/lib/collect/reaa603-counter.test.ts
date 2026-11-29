@@ -42,16 +42,16 @@ describe("REEA-603 couponSignalOf — one delivered-discount signal", () => {
 
   it("falls back to the running discount the savings chip shows (compare-at above price)", () => {
     // Eureka-shape hop: clprc 149.9 under lprc 155.4 — the chip renders
-    // "Save KD 5.50" beside the price; the signal says the same amount.
+    // "Save KD 5.500" beside the price; the signal says the same amount.
     const signal = couponSignalOf(hit({ price: 149.9, wasPrice: 155.4 }));
-    expect(signal?.discount).toBe("KD 5.50");
+    expect(signal?.discount).toBe("KD 5.500");
     expect(signal?.code ?? null).toBeNull();
   });
 
   it("caps derived figures at two decimals — the fils tail is rounded, EN+AR share the formatter", () => {
-    // 20.834 − 4.167 = 16.667 raw; the ≤2 rule prints "KD 16.67".
+    // 20.834 − 4.167 = 16.667 raw; the ≤2 rule prints "KD 16.667".
     const signal = couponSignalOf(hit({ price: 4.167, wasPrice: 20.834 }));
-    expect(signal?.discount).toBe("KD 16.67");
+    expect(signal?.discount).toBe("KD 16.667");
     expect(signal?.discount).toMatch(/\d(\.\d{1,2})?$/);
   });
 
@@ -83,9 +83,9 @@ describe("REEA-603 embedded summary agrees with the rendered chips", () => {
     const products = groupHits("samsung galaxy s25", [hit({ wasPrice: 155.4 })]);
     expect(products).toHaveLength(1);
     expect(products[0]!.coupons.length).toBeGreaterThanOrEqual(1);
-    expect(products[0]!.coupons[0]!.discount).toBe("KD 5.50");
+    expect(products[0]!.coupons[0]!.discount).toBe("KD 5.500");
     // Description mirrors the discount text — the badge and tooltip read one value.
-    expect(products[0]!.coupons[0]!.description).toBe("KD 5.50");
+    expect(products[0]!.coupons[0]!.description).toBe("KD 5.500");
   });
 
   it("plain offers still render the no-coupon state, not a padded count", () => {

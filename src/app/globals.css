@@ -47,21 +47,26 @@
   --rc-error: #B42318;
   --rc-error-bg: #FEE4E2;
 
-  /* REEA-1362 — the state library's token names. These seven were USED by
-     the shipped CSS (.rc-partial, .rc-empty, .rc-error-state, the skeleton
-     bars) but never declared, so every one of those declarations was invalid
-     at computed-value time and silently fell back: the partial banner had no
-     border or #FFF0D6 fill, the empty panel had no warn border, the error row
-     had no danger border and the skeleton bars had no sunken track. They are
-     aliases of the already-shipped palette (no new hex), declared here so the
-     state surfaces actually paint, with the dark map below giving parity. */
+  /* REEA-1362 — the state library's token names (paper/brand/sunken/warn/
+     danger) were used but undeclared; they are aliases of the shipped
+     palette (no new hex). REEA-1363 completes the §7 map with the remaining
+     names, including the dark brand/tint/fill overrides below. */
   --rc-paper: #F4F5F0;
   --rc-brand: #2438E8;
+  --rc-brand-deep: var(--rc-primary-deep);
+  --rc-brand-tint: var(--rc-primary-tint);
+  --rc-brand-fill: var(--rc-primary);
   --rc-sunken: #E9EBE4;
+  --rc-ink-2: var(--rc-body-text);
   --rc-warn: #8A4B00;
   --rc-warn-bg: #FFF0D6;
   --rc-danger: #B42318;
   --rc-danger-bg: #FEE4E2;
+  --rc-verified: var(--rc-savings);
+  --rc-verified-bg: var(--rc-savings-bg);
+  --rc-stale: var(--rc-status-stale);
+  --rc-stale-bg: var(--rc-status-bg);
+  --rc-save: var(--rc-savings);
 
   /* Legacy freshness aliases — the v5 status system replaces the ad-hoc
      dashed freshness pill, but the coupon/age surfaces still consume these
@@ -101,19 +106,22 @@
   --rc-font-arabic: var(--font-plex-arabic), "IBM Plex Sans Arabic", "Noto Sans Arabic", system-ui, sans-serif;
   --rc-font-mono: var(--font-plex-mono), "IBM Plex Mono", ui-monospace, "SFMono-Regular", Menlo, monospace;
 
-  --rc-text-display: 700 clamp(34px, 4vw, 52px)/1.0 var(--rc-font-display);
-  --rc-text-h1: 700 clamp(34px, 3.2vw, 40px)/1.0 var(--rc-font-display);
-  /* REEA-1360 — the product title is the spec geometry (P-02): 24/29 at
-     375 and 30px at 1280 (surfaces.css raises it there), never the old
-     30/31.5 clamp. */
-  --rc-text-h1-product: 700 24px/29px var(--rc-font-display);
+  /* REEA-1363 — the type scale is closed: 10/12/14/16/18/20/26/34/40/52.
+     Display and hero price snap to 34/40 at mobile and 52 at the 1280
+     layout instead of a clamp that lands on 51.2/33.75. The REEA-1360
+     product title is snapped from 24/29 to 26/30 on the same scale
+     (surfaces.css raises it to 34/40 at 1280). */
+  --rc-text-display: 700 34px/34px var(--rc-font-display);
+  --rc-text-h1: 700 34px/34px var(--rc-font-display);
+  --rc-text-h1-product: 700 26px/30px var(--rc-font-display);
   --rc-text-h2: 700 26px/32px var(--rc-font-display);
   --rc-text-h3: 600 20px/26px var(--rc-font-display);
-  --rc-text-price: 700 clamp(40px, 4vw, 52px)/1.0 var(--rc-font-display);
+  --rc-text-price: 700 40px/40px var(--rc-font-display);
   --rc-text-price-card: 700 40px/40px var(--rc-font-display);
   --rc-text-price-sm: 700 20px/20px var(--rc-font-display);
   --rc-text-title: 600 16px/1.35 var(--rc-font-body);
   --rc-text-body: 400 16px/26px var(--rc-font-body);
+  --rc-text-body-lg: 400 18px/28px var(--rc-font-body);
   --rc-text-small: 400 14px/22px var(--rc-font-body);
   --rc-text-meta: 500 12px/18px var(--rc-font-body);
   --rc-text-label: 600 12px/18px var(--rc-font-body);
@@ -176,6 +184,7 @@
   --rc-dark-body-text: #C6D0DB;
   --rc-dark-muted: #9BA6B4;
   --rc-dark-primary: #8FA2FF;
+  --rc-dark-primary-deep: #8FA2FF;
   --rc-dark-savings: #6EE7A8;
   --rc-dark-savings-bg: #12281D;
   --rc-dark-fresh: #F5C56B;
@@ -188,6 +197,14 @@
   --rc-dark-status-verified: #6EE7A8;
   --rc-dark-status-unverified: #F5C56B;
   --rc-dark-status-stale: #A8B1BD;
+  /* REEA-1363 — dark fills for the §7 aliases and status tokens. The light
+     lavender primary tint (#E8EAFF) made AR dark selected-variant prices
+     read 1.01:1; the dark tint is the ink-blue #1B2340 instead. */
+  --rc-dark-primary-tint: #1B2340;
+  --rc-dark-verified-bg: #12281D;
+  --rc-dark-warn-bg: #3A2A12;
+  --rc-dark-stale-bg: #1E252D;
+  --rc-dark-fresh-bg: #3A2A12;
 
   /* REEA-1095 AC12 — filled-action surfaces. The dark map's --rc-dark-primary
      (#FB923C) is a text/icon accent on dark surfaces; white on it is only
@@ -223,9 +240,16 @@
     --rc-body-text: var(--rc-dark-body-text);
     --rc-muted: var(--rc-dark-muted);
     --rc-primary: var(--rc-dark-primary);
+    --rc-primary-deep: var(--rc-dark-primary-deep);
+    --rc-primary-tint: var(--rc-dark-primary-tint);
+    --rc-brand: #8FA2FF;
+    --rc-brand-deep: var(--rc-dark-primary-deep);
+    --rc-brand-tint: #1B2340;
+    --rc-brand-fill: #3D4EFF;
     --rc-savings: var(--rc-dark-savings);
     --rc-savings-bg: var(--rc-dark-savings-bg);
     --rc-fresh: var(--rc-dark-fresh);
+    --rc-fresh-bg: var(--rc-dark-fresh-bg);
     --rc-error: var(--rc-dark-error);
     --rc-error-bg: var(--rc-dark-error-bg);
     /* REEA-1362 — state-library aliases, dark parity (same names as the
@@ -271,9 +295,16 @@
   --rc-body-text: var(--rc-dark-body-text);
   --rc-muted: var(--rc-dark-muted);
   --rc-primary: var(--rc-dark-primary);
+  --rc-primary-deep: var(--rc-dark-primary-deep);
+  --rc-primary-tint: var(--rc-dark-primary-tint);
+  --rc-brand: #8FA2FF;
+  --rc-brand-deep: var(--rc-dark-primary-deep);
+  --rc-brand-tint: #1B2340;
+  --rc-brand-fill: #3D4EFF;
   --rc-savings: var(--rc-dark-savings);
   --rc-savings-bg: var(--rc-dark-savings-bg);
   --rc-fresh: var(--rc-dark-fresh);
+  --rc-fresh-bg: var(--rc-dark-fresh-bg);
   --rc-error: var(--rc-dark-error);
   --rc-error-bg: var(--rc-dark-error-bg);
   /* REEA-1362 — state-library aliases, dark parity (same names as the
@@ -313,11 +344,11 @@
   --rc-font-body: var(--rc-font-arabic);
   --rc-font-display: var(--rc-font-arabic);
   --rc-font-mono: var(--rc-font-arabic);
-  --rc-text-display: 600 52px/72px var(--rc-font-arabic);
+  --rc-text-display: 600 34px/48px var(--rc-font-arabic);
   --rc-text-h1: 600 34px/48px var(--rc-font-arabic);
-  /* REEA-1360 — AR title keeps the 24px size but the mandatory Arabic
-     line-height minimum (spec §2.3: headings 1.35–1.5, never the EN 29px). */
-  --rc-text-h1-product: 600 24px/33px var(--rc-font-arabic);
+  /* REEA-1363 — AR title on the closed scale (26/36 = 1.38), keeping the
+     mandatory Arabic heading ratio (spec §2.3: 1.35–1.5). */
+  --rc-text-h1-product: 600 26px/36px var(--rc-font-arabic);
   --rc-text-h2: 600 26px/38px var(--rc-font-arabic);
   --rc-text-h3: 600 20px/30px var(--rc-font-arabic);
   --rc-text-price: 600 40px/52px var(--rc-font-arabic);
@@ -326,11 +357,27 @@
   --rc-text-price-sm: 600 20px/26px var(--rc-font-arabic);
   --rc-text-title: 600 16px/29px var(--rc-font-arabic);
   --rc-text-body: 400 16px/29px var(--rc-font-arabic);
+  --rc-text-body-lg: 400 18px/32px var(--rc-font-arabic);
   --rc-text-small: 400 14px/25px var(--rc-font-arabic);
   --rc-text-meta: 500 12px/20px var(--rc-font-arabic);
   --rc-text-label: 600 12px/20px var(--rc-font-arabic);
   --rc-text-micro: 600 10px/16px var(--rc-font-arabic);
   letter-spacing: 0;
+}
+/* REEA-1363 — desktop snap: display/hero figures are exactly 52px at the
+   1280 layout (the old clamp measured 51.2), and every AR heading keeps a
+   line-height ratio >= 1.35 (52/72 = 1.38). */
+@media (min-width: 1024px){
+:root {
+
+    --rc-text-display: 700 52px/52px var(--rc-font-display);
+    --rc-text-price: 700 52px/52px var(--rc-font-display);
+  }
+[dir="rtl"] {
+
+    --rc-text-display: 600 52px/72px var(--rc-font-arabic);
+    --rc-text-price: 600 52px/72px var(--rc-font-arabic);
+  }
 }
 /* Latin product tokens inside AR are bidi-isolated, never split mid-token. */
 .lat {
@@ -388,6 +435,7 @@ button:focus-visible,
 a:focus-visible {
 
   outline: none;
+  outline-offset: 2px;
   border-color: var(--rc-primary);
   box-shadow: var(--rc-focus-ring);
 }
@@ -629,7 +677,7 @@ html[lang="ar"] .meta-stamp,
 html[lang="ar"] .coupon-via {
 
   font-family: var(--rc-font-body);
-  font-size: 13px;
+  font-size: 14px;
   line-height: 1.5;
   text-transform: none;
   letter-spacing: normal;
@@ -1580,7 +1628,7 @@ html[lang="ar"] .coverage-line.has-status {
     border-radius: var(--rc-radius-pill);
     background: var(--rc-primary-tint);
     color: var(--rc-primary-deep);
-    font-size: 11px;
+    font-size: 12px;
     line-height: 1.3;
   }
 }
@@ -2042,7 +2090,7 @@ html[lang="ar"] .coverage-line.has-status {
 }
 .rc-share-title {
 
-  font: 600 8px/12px var(--rc-font-mono);
+  font: 600 10px/14px var(--rc-font-mono);
   letter-spacing: 0.1em;
   text-transform: uppercase;
   color: var(--rc-ink);
@@ -2143,7 +2191,7 @@ html[lang="ar"] .coverage-line.has-status {
 .rc-share-row-live {
 
   flex: none;
-  font: 600 8px/12px var(--rc-font-mono);
+  font: 600 10px/14px var(--rc-font-mono);
   letter-spacing: 0.08em;
   text-transform: uppercase;
   color: var(--rc-muted);
@@ -2173,7 +2221,7 @@ html[lang="ar"] .coverage-line.has-status {
 .rc-share-note {
 
   margin: 10px 0 0;
-  font: 400 8px/12px var(--rc-font-mono);
+  font: 400 10px/14px var(--rc-font-mono);
   letter-spacing: 0.02em;
   color: var(--rc-muted);
 }
@@ -2303,6 +2351,27 @@ html[lang="ar"] .rc-share-row-live {
 
   white-space: nowrap;
 }
+/* REEA-1363 — at 200% zoom the effective content box drops below 240px, so
+   the hero/offer figure may break instead of forcing a horizontal scrollbar.
+   At every normal width the container query does not match and the one-token
+   no-break rule above is unchanged. */
+.rc-card,
+.rc-price-line,
+.rc-offer-row {
+
+  container-type: inline-size;
+}
+/* The narrow-container override lives at the END of this sheet (after every
+   legacy nowrap rule) so it wins the cascade; see the final block. */
+/* REEA-1363 — the alternatives "from ≈KD" tail may shrink and wrap at 200%
+   zoom; at normal widths it still sits on the row's inline-end. */
+.rc-alt-from {
+
+  flex-shrink: 1;
+  min-inline-size: 0;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
 .rc-price-was {
 
   font: var(--rc-text-small);
@@ -2334,7 +2403,7 @@ html[lang="ar"] .rc-share-row-live {
   color: var(--rc-savings);
   font: var(--rc-text-label);
   padding: 3px 8px;
-  border-radius: 6px;
+  border-radius: var(--rc-radius-control);
 }
 .rc-savings-basis {
 
@@ -2612,15 +2681,38 @@ html[lang="ar"] .rc-share-row-live {
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  block-size: var(--rc-status-h);
+  block-size: auto;
+  min-block-size: var(--rc-status-h);
   padding-inline: var(--rc-status-pad-x);
   background: var(--rc-status-bg);
   border: 1px solid var(--rc-status-border);
   border-radius: var(--rc-status-radius);
   color: var(--rc-status-ink);
   font: var(--rc-status-label);
-  white-space: nowrap;
+  white-space: normal;
   max-inline-size: 100%;
+}
+/* REEA-1363 (G-05/G-12) — the state fill is part of the token, not a colour
+   dot: verified #E3F4E8, needs-check/partial #FFF0D6, stale #ECEEEA, each
+   with the state ink and a matching border. Dark uses the dark role fills
+   (#12281D / #3A2A12 / #1E252D) through the §7 aliases. */
+.rc-status.is-verified {
+
+  background: var(--rc-verified-bg);
+  border-color: var(--rc-status-verified);
+  color: var(--rc-status-verified);
+}
+.rc-status.is-unverified {
+
+  background: var(--rc-warn-bg);
+  border-color: var(--rc-status-unverified);
+  color: var(--rc-status-unverified);
+}
+.rc-status.is-stale {
+
+  background: var(--rc-stale-bg);
+  border-color: var(--rc-status-border);
+  color: var(--rc-status-stale);
 }
 /* REEA-1156 D10 — zero-width baseline anchor (see OfferStatus.tsx): the
    negative inline-end margin cancels the token's 4px flex gap so the icon and
@@ -2649,7 +2741,8 @@ html[lang="ar"] .rc-share-row-live {
 }
 .rc-status .label {
 
-  white-space: nowrap;
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
 /* Tooltip: the same sentence as the aria-label/title, shown on hover and
    keyboard focus (the token is focusable), never colour-only. */
@@ -2684,7 +2777,7 @@ html[lang="ar"] .rc-share-row-live {
   color: var(--rc-canvas);
   font: var(--rc-text-small);
   padding: 6px 10px;
-  border-radius: 8px;
+  border-radius: var(--rc-radius-control);
   white-space: normal;
   inline-size: 240px;
   z-index: 5;
@@ -3584,7 +3677,7 @@ h4 {
 .rc-lang-btn:hover {
  border-color: var(--rc-primary); color: var(--rc-primary); }
 .rc-lang-btn {
- padding-inline: 8px; gap: 6px; font: 600 11px/1 var(--rc-font-body); }
+ padding-inline: 8px; gap: 6px; font: 600 12px/1 var(--rc-font-body); }
 .rc-theme-btn[aria-pressed="true"] {
  background: var(--rc-primary-tint); border-color: var(--rc-primary); color: var(--rc-primary-deep); }
 .rc-menu-panel {
@@ -3690,6 +3783,14 @@ input[type="search"] {
   text-transform: uppercase;
   white-space: nowrap;
 }
+/* REEA-1363 — stamps and the status token may wrap under 200% zoom; at
+   normal widths their content fits, so the one-line geometry is unchanged. */
+.label-token,
+.rc-status {
+
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
 .best-flag {
  background: var(--rc-primary-tint); border-color: var(--rc-primary); color: var(--rc-primary-deep); }
 .fresh-chip {
@@ -3748,7 +3849,7 @@ input[type="search"] {
 .rc-results-head {
  border-block-end: 2px solid var(--rc-ink); padding-block-end: 16px; margin-block-end: 16px; }
 .rc-results-head h1 {
- font: 700 30px/32px var(--rc-font-display); letter-spacing: -0.03em; }
+ font: var(--rc-text-h1); letter-spacing: -0.03em; }
 .rc-results-head .meta-stamp {
  margin-block-start: 8px; }
 .rc-filter-bar {
@@ -3759,7 +3860,7 @@ input[type="search"] {
 .rc-chip.is-selected {
  background: var(--rc-primary-tint); border: 2px solid var(--rc-primary); color: var(--rc-primary-deep); }
 .rc-chip-count {
- font: 600 9px/12px var(--rc-font-mono); color: var(--rc-muted); }
+ font: 600 10px/14px var(--rc-font-mono); color: var(--rc-muted); }
 .rc-coverage-top,
 .coverage-line {
  border-block-start: 1px solid var(--rc-line); padding-block-start: 8px; font: 600 10px/14px var(--rc-font-mono); letter-spacing: 0.06em; text-transform: uppercase; color: var(--rc-muted); }
@@ -3780,6 +3881,10 @@ input[type="search"] {
 @media (min-width: 1024px){
 .rc-results-head h1 {
  font: 700 40px/40px var(--rc-font-display); }
+/* REEA-1363 — AR headings keep the designed 1.35+ line ratio at desktop too
+   (40/54 = 1.35); the EN 40/40 rule above must not flatten the AR scale. */
+[dir="rtl"] .rc-results-head h1 {
+ font: 600 40px/54px var(--rc-font-arabic); }
 .rc-results-head {
  padding-block-end: 20px; margin-block-end: 24px; }
 }
@@ -3888,14 +3993,14 @@ input[type="search"] {
   min-inline-size: 0;
 }
 .rc-retailer-name .logo {
- font: 600 13px/1.3 var(--rc-font-body); color: var(--rc-ink); }
+ font: 600 14px/1.3 var(--rc-font-body); color: var(--rc-ink); }
 .rc-price-block {
  font: 700 20px/20px var(--rc-font-display); letter-spacing: -0.02em; color: var(--rc-ink); }
 .rc-price-meta,
 .rc-checked {
- font: 500 9px/14px var(--rc-font-mono); letter-spacing: 0.04em; color: var(--rc-muted); }
+ font: 500 10px/14px var(--rc-font-mono); letter-spacing: 0.04em; color: var(--rc-muted); }
 .rc-offer-cta {
- min-block-size: 40px; min-inline-size: 64px; font: 600 11px/1 var(--rc-font-body); border-radius: var(--rc-radius-control); }
+ min-block-size: 40px; min-inline-size: 64px; font: 600 12px/1 var(--rc-font-body); border-radius: var(--rc-radius-control); }
 .rc-offer-row .btn-primary,
 .offer-row .btn-primary {
  background: var(--rc-primary); color: var(--rc-on-primary); }
@@ -3930,7 +4035,7 @@ input[type="search"] {
 .rc-results-meta a {
  color: var(--rc-primary); text-decoration: none; }
 .rc-market-caveat {
- font: 500 11px/16px var(--rc-font-body); color: var(--rc-muted); }
+ font: 500 12px/16px var(--rc-font-body); color: var(--rc-muted); }
 .rc-coupon-applied,
 .coupon-line {
  border: 1px dashed var(--rc-line-strong); background: var(--rc-surface); border-radius: 0; }
@@ -3942,7 +4047,7 @@ input[type="search"] {
   background: var(--rc-footer-bg);
   color: var(--rc-footer-ink);
   border-block-start: 2px solid var(--rc-ink);
-  padding-block: 32px 48px;
+  padding-block: 24px;
   margin-block-start: 48px;
 }
 .rc-footer .rc-wordmark,
@@ -3980,7 +4085,7 @@ input[type="search"] {
 }
 @media (min-width: 1024px){
 .rc-footer {
- padding-block: 48px 64px; }
+ padding-block: 48px; }
 }
 /* State library: loading / partial / degraded / empty / error / stale. */
 .rc-empty,
@@ -4216,10 +4321,16 @@ input[type="search"] {
   z-index: 20;
   display: flex;
   align-items: center;
+  /* Normal 375/1280 geometry is the fixed 56/64px bar below. `height:auto`
+     (the later declaration) lets the row wrap under 200% zoom instead of
+     forcing a horizontal scroll: vertical growth is reflow, sideways
+     overflow is not. At normal width the one-row content is shorter than
+     the 56px floor, so the measured bar stays exactly 56px. */
   height: 56px;
   block-size: 56px;
   min-block-size: 56px;
-  max-block-size: 56px;
+  height: auto;
+  block-size: auto;
   padding-block: 0;
   background: var(--rc-paper);
   border-block-end: 1px solid var(--rc-ink);
@@ -4227,16 +4338,16 @@ input[type="search"] {
 }
 .rc-header-inner {
   display: flex;
-  flex-wrap: nowrap;
+  flex-wrap: wrap;
   align-items: center;
   gap: var(--rc-space-3);
   inline-size: 100%;
-  block-size: 100%;
+  block-size: auto;
   /* The Mizan layer set a 56/64px min-block-size here; the bar already owns
      that height, so the inner row must fill the CONTENT box (55/63px) instead
      of overflowing the 1px rule by half a pixel on each side. */
-  min-block-size: 0;
-  max-block-size: 100%;
+  min-block-size: 56px;
+  max-block-size: none;
   max-inline-size: var(--rc-layout-max-w);
   margin-inline: auto;
   padding-inline: var(--rc-gutter);
@@ -4482,14 +4593,14 @@ input[type="search"] {
 }
 /* §3.3 item 4 — 8px mono best-price label, 40px price, 9px mono delta. */
 .rc-price-label {
-  font: 600 8px/12px var(--rc-font-mono);
+  font: 600 10px/14px var(--rc-font-mono);
   letter-spacing: 0.08em;
   text-transform: uppercase;
   color: var(--rc-muted);
   margin-block: 0 2px;
 }
 .rc-price-delta {
-  font: 600 9px/14px var(--rc-font-mono);
+  font: 600 10px/14px var(--rc-font-mono);
   letter-spacing: 0.04em;
   color: var(--rc-save);
   margin-block: 2px 0;
@@ -4586,7 +4697,7 @@ input[type="search"] {
     text-overflow: ellipsis;
   }
   .rc-filter-bar .rc-chip .rc-chip-total {
-    font: 600 9px/12px var(--rc-font-mono);
+    font: 600 10px/14px var(--rc-font-mono);
     color: var(--rc-muted);
     margin-inline-start: 4px;
   }
@@ -4768,7 +4879,7 @@ input[type="search"] {
 }
 .collection-strip-count {
   grid-column: 1;
-  font: 600 8px/12px var(--rc-font-mono);
+  font: 600 10px/14px var(--rc-font-mono);
   letter-spacing: 0.06em;
   text-transform: uppercase;
   color: var(--rc-ink);
@@ -4788,14 +4899,14 @@ input[type="search"] {
   border: 1px solid var(--rc-warn);
   background: var(--rc-warn-bg);
   color: var(--rc-warn);
-  font: 600 8px/12px var(--rc-font-mono);
+  font: 600 10px/14px var(--rc-font-mono);
   letter-spacing: 0.08em;
   text-transform: uppercase;
   white-space: nowrap;
 }
 .collection-strip-note {
   grid-column: 1 / -1;
-  font: 600 8px/12px var(--rc-font-mono);
+  font: 600 10px/14px var(--rc-font-mono);
   letter-spacing: 0.04em;
   color: var(--rc-muted);
   margin: 0;
@@ -4827,7 +4938,7 @@ input[type="search"] {
     row-gap: 2px;
   }
   .rc-ledger .rc-offer-row .rc-checked {
-    font: 600 9px/12px var(--rc-font-mono);
+    font: 600 10px/14px var(--rc-font-mono);
   }
 }
 
@@ -4924,12 +5035,14 @@ input[type="search"] {
   .rc-results-main .collection-strip {
     display: none;
   }
+  /* REEA-1363 — REEA-1364's 42px is off the closed scale; 40/40 EN and
+     40/54 AR (1.35) keep the same 1280 step on the scale. */
   .rc-results-head h1 {
-    font: 700 42px/42px var(--rc-font-display);
+    font: 700 40px/40px var(--rc-font-display);
     letter-spacing: -0.03em;
   }
   [dir="rtl"] .rc-results-head h1 {
-    font: 600 42px/52px var(--rc-font-arabic);
+    font: 600 40px/54px var(--rc-font-arabic);
     letter-spacing: 0;
   }
   /* Price hierarchy: 52px in a 300px end column on the results card. */
@@ -5027,7 +5140,7 @@ input[type="search"] {
 }
 .rc-rail-count {
   display: block;
-  font: 600 8px/12px var(--rc-font-mono);
+  font: 600 10px/14px var(--rc-font-mono);
   letter-spacing: 0.04em;
   color: var(--rc-body-text);
   overflow-wrap: anywhere;
@@ -5044,7 +5157,7 @@ input[type="search"] {
   border: 1px solid var(--rc-warn);
   background: var(--rc-warn-bg);
   color: var(--rc-warn);
-  font: 600 8px/12px var(--rc-font-mono);
+  font: 600 10px/14px var(--rc-font-mono);
   letter-spacing: 0.08em;
   text-transform: uppercase;
 }
@@ -5055,11 +5168,11 @@ input[type="search"] {
 .rc-rail-note {
   display: block;
   margin-block-start: 6px;
-  font: 400 8px/12px var(--rc-font-mono);
+  font: 400 10px/14px var(--rc-font-mono);
   color: var(--rc-muted);
 }
 .rc-rail-disclosure {
-  font: 400 11px/16px var(--rc-font-body);
+  font: 400 12px/18px var(--rc-font-body);
   color: var(--rc-muted);
 }
 .rc-rail-disclosure summary {
@@ -5149,7 +5262,7 @@ input[type="search"] {
   background: var(--rc-line-strong);
 }
 .rc-collection-count {
-  font: 600 8px/12px var(--rc-font-mono);
+  font: 600 10px/14px var(--rc-font-mono);
   letter-spacing: 0.08em;
   text-transform: uppercase;
   color: var(--rc-ink-2, var(--rc-body-text));
@@ -5160,12 +5273,12 @@ input[type="search"] {
   color: var(--rc-warn);
 }
 .rc-collection-note {
-  font: 400 8px/12px var(--rc-font-mono);
+  font: 400 10px/14px var(--rc-font-mono);
   letter-spacing: 0.04em;
   color: var(--rc-muted);
 }
 .rc-collection-label {
-  font: 600 8px/12px var(--rc-font-mono);
+  font: 600 10px/14px var(--rc-font-mono);
   letter-spacing: 0.12em;
   text-transform: uppercase;
   color: var(--rc-muted);
@@ -5179,7 +5292,7 @@ input[type="search"] {
   min-block-size: 20px;
   padding-inline: 5px;
   border: 1px solid currentColor;
-  font: 600 9px/1 var(--rc-font-mono);
+  font: 600 10px/1 var(--rc-font-mono);
   letter-spacing: 0.06em;
   text-transform: uppercase;
   white-space: nowrap;
@@ -5256,7 +5369,7 @@ input[type="search"] {
 }
 .rc-state-row .waiting,
 .rc-waiting-status {
-  font: 600 8px/12px var(--rc-font-mono);
+  font: 600 10px/14px var(--rc-font-mono);
   letter-spacing: 0.1em;
   text-transform: uppercase;
   color: var(--rc-warn);
@@ -5286,7 +5399,7 @@ input[type="search"] {
   );
 }
 .rc-waiting-name {
-  font: 600 13px/1.3 var(--rc-font-body);
+  font: 600 14px/1.3 var(--rc-font-body);
   color: var(--rc-ink);
 }
 .rc-waiting-price {
@@ -5300,7 +5413,7 @@ input[type="search"] {
   border: 1px solid var(--rc-line-strong);
   background: transparent;
   color: var(--rc-ink);
-  font: 600 11px/1 var(--rc-font-body);
+  font: 600 12px/1 var(--rc-font-body);
   cursor: pointer;
 }
 .rc-waiting-stop:hover {
@@ -5320,7 +5433,7 @@ input[type="search"] {
 }
 .rc-degraded-title {
   margin: 0;
-  font: 700 15px/20px var(--rc-font-body);
+  font: 700 16px/22px var(--rc-font-body);
   color: var(--rc-warn);
 }
 .rc-degraded-copy {
@@ -5335,7 +5448,7 @@ input[type="search"] {
   display: flex;
   flex-wrap: wrap;
   gap: 4px 12px;
-  font: 600 8px/12px var(--rc-font-mono);
+  font: 600 10px/14px var(--rc-font-mono);
   letter-spacing: 0.06em;
   text-transform: uppercase;
   color: var(--rc-warn);
@@ -5372,7 +5485,7 @@ input[type="search"] {
   justify-items: start;
 }
 .rc-empty-kicker {
-  font: 600 8px/12px var(--rc-font-mono);
+  font: 600 10px/14px var(--rc-font-mono);
   letter-spacing: 0.1em;
   text-transform: uppercase;
   color: var(--rc-muted);
@@ -5460,3 +5573,62 @@ input[type="search"] {
   background: var(--rc-savings-bg);
   color: var(--rc-savings);
 }
+/* ==========================================================================
+   REEA-1363 — 200% ZOOM REFLOW (G-16/A-04).
+   The QA emulation sets `zoom: 2` on the document at a 375 viewport, so the
+   effective content box is 187.5px. At that width the fixed one-line price/
+   meta/status runs would widen the document; these container queries let
+   them wrap. They sit at the END of the sheet so they beat the legacy
+   nowrap rules above, and they never match at normal widths (the cards are
+   wider than 240px there), so the one-token/one-line geometry is unchanged.
+   ========================================================================== */
+@container (max-width: 240px){
+.price-cur {
+
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+.rc-card .rc-offer-row .rc-price-meta,
+.rc-card .rc-offer-row .rc-price-meta .price-alt,
+.rc-card .rc-offer-row .rc-price-meta .rc-checked,
+.rc-offer-row .rc-checked,
+.rc-offer-row .rc-price-sm,
+.rc-offer-row .rc-status,
+.rc-offer-row .rc-retailer-name .logo {
+
+    white-space: normal;
+    overflow-wrap: anywhere;
+    min-inline-size: 0;
+  }
+.rc-offer-row .rc-status {
+
+    flex: 0 1 auto;
+    max-inline-size: 100%;
+  }
+.rc-price-line > .tabular,
+.rc-price-line > .price-from {
+
+    flex-shrink: 1;
+    min-inline-size: 0;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+}
+
+/* REEA-1363 — the REEA-1359 lead-offer CTA paints var(--rc-primary), which in
+   dark is the #8FA2FF text accent; white on it is ~1.7:1. Filled actions use
+   the dark action surface (#3D4EFF, white 5.5:1) instead. */
+@media (prefers-color-scheme: dark){
+:root:not([data-theme="light"]) .rc-ledger .rc-offer-row[data-offer-lead="true"] .rc-offer-cta {
+
+    background: var(--rc-dark-action);
+    border-color: var(--rc-dark-action);
+    color: var(--rc-on-primary);
+  }
+}
+:root[data-theme="dark"] .rc-ledger .rc-offer-row[data-offer-lead="true"] .rc-offer-cta {
+
+  background: var(--rc-dark-action);
+  border-color: var(--rc-dark-action);
+  color: var(--rc-on-primary);
+  }

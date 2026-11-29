@@ -55,10 +55,10 @@ describe("product share card (AC-1/AC-3/AC-4)", () => {
     });
     expect(card.hasPrice).toBe(true);
     expect(card.bestPrice?.value).toBeCloseTo(314.9, 2);
-    expect(card.title).toBe("Apple iPhone 17 Pro 256Gb — KD 314.90 · Reemco");
+    expect(card.title).toBe("Apple iPhone 17 Pro 256Gb — KD 314.900 · Reemco");
     expect(card.description).toContain("3 retailers compared in Kuwait");
     expect(card.description).toContain("Checked 4m ago");
-    expect(card.description).toContain("prices from KD 314.90 to KD 331.90");
+    expect(card.description).toContain("prices from KD 314.900 to KD 331.90");
     expect(card.ogType).toBe("product");
     expect(card.ogLocale).toBe("en_KW");
     // The card URL carries the asserted state so image and tags cannot diverge.
@@ -82,7 +82,7 @@ describe("product share card (AC-1/AC-3/AC-4)", () => {
       requireStamp: true,
     });
     expect(card.ogLocale).toBe("ar_KW");
-    expect(card.title).toContain("\u2066314.90\u2069 د.ك");
+    expect(card.title).toContain("\u2066314.900\u2069 د.ك");
     expect(card.title.endsWith("ريمكو")).toBe(true);
     expect(card.description).toContain("3 متاجر في الكويت");
     expect(card.description).toContain("حُدِّث قبل 4 دقائق");
@@ -205,7 +205,7 @@ describe("home/category share card (AC-2)", () => {
       requireStamp: true,
     });
     expect(card.ogType).toBe("website");
-    expect(card.title).toBe("Laptops — KD 314.90 · Reemco");
+    expect(card.title).toBe("Laptops — KD 314.900 · Reemco");
     expect(card.imageUrl).toContain("s=category");
   });
 });

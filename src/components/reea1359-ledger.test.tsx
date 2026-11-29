@@ -196,7 +196,7 @@ describe("REEA-1359 — served stylesheet pins", () => {
     expect(css).toMatch(/@media \(max-width: 640px\)[\s\S]*?\.rc-filter-bar \.rc-chip[^{]*\{[^}]*block-size: 30px/);
     expect(css).toMatch(/\.collection-strip \{[^}]*block-size: 64px/);
     expect(css).toMatch(/\.rc-ledger \{[^}]*list-style: none/);
-    expect(css).toMatch(/\.rc-price-label \{[^}]*font: 600 8px\/12px/);
+    expect(css).toMatch(/\.rc-price-label \{[^}]*font: 600 10px\/14px/);
   });
 
   it("outlines every non-lead offer CTA in the ledger", () => {

@@ -46,7 +46,7 @@ describe("REEA-541 AC4 — clipboard with select-on-click fallback", () => {
     await waitFor(() => expect(writeText).toHaveBeenCalledTimes(1));
     const text = writeText.mock.calls[0][0] as string;
     // Cheapest-first (Xcite before Jarir) and the freshness bucket tail ride the line.
-    expect(text).toContain("best now: Xcite KD 4,099 · Jarir KD 4,199");
+    expect(text).toContain("best now: Xcite KD 4,099.000 · Jarir KD 4,199.000");
     expect(text).toMatch(/verified \dh ago/);
   });
 

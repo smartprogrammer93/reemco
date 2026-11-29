@@ -123,7 +123,7 @@ function StockDot({ state, locale }: { state: "in" | "out"; locale?: Locale }) {
 function RetailerChip({ children }: { children: React.ReactNode }) {
   return (
     <span
-      className="label-token inline-flex items-center rounded px-2 py-0.5"
+      className="label-token inline-flex items-center rounded-none px-2 py-0.5"
       style={{
         color: "var(--rc-body-text)",
         background: "var(--rc-canvas)",
@@ -250,7 +250,7 @@ function ThumbRow({ product }: { product: NormalizedProduct }) {
             alt=""
             width={64}
             height={64}
-            className="h-16 w-16 rounded object-contain"
+            className="h-16 w-16 rounded-none object-contain"
             style={{ background: "var(--rc-canvas)" }}
           />
         ) : (
@@ -263,7 +263,7 @@ function ThumbRow({ product }: { product: NormalizedProduct }) {
             sizes="64px"
             unoptimized
             referrerPolicy="no-referrer"
-            className="h-16 w-16 rounded object-contain"
+            className="h-16 w-16 rounded-none object-contain"
             style={{ background: "var(--rc-canvas)" }}
           />
         ),
@@ -513,7 +513,7 @@ function ShelfOfferRow({
           // it out of the 375 single-line ellipsis rule (globals.css) and the
           // title is a fallback for any environment that still truncates.
           <span
-            className="label-token rc-market-badge rounded px-2 py-0.5"
+            className="label-token rc-market-badge rounded-none px-2 py-0.5"
             title={marketPriceLabel(market, locale)}
             style={{ background: "var(--rc-canvas)", color: "var(--rc-body-text)", border: "1px solid var(--rc-line)" }}
           >
@@ -523,7 +523,7 @@ function ShelfOfferRow({
         {offer.label ? (
           <span
             dir="auto"
-            className="label-token inline-flex min-w-0 max-w-[36ch] shrink-0 items-center overflow-hidden text-ellipsis whitespace-nowrap rounded px-2 py-0.5"
+            className="label-token inline-flex min-w-0 max-w-[36ch] shrink-0 items-center overflow-hidden text-ellipsis whitespace-nowrap rounded-none px-2 py-0.5"
             title={offer.label}
             style={{ background: "var(--rc-canvas)", color: "var(--rc-body-text)", border: "1px solid var(--rc-line)" }}
           >
@@ -532,7 +532,7 @@ function ShelfOfferRow({
         ) : null}
         {offer.grade && gradeBadgeLabel(offer.grade) ? (
           <span
-            className="label-token shrink-0 whitespace-nowrap rounded px-2 py-0.5"
+            className="label-token shrink-0 whitespace-nowrap rounded-none px-2 py-0.5"
             style={{ background: "var(--rc-canvas)", color: "var(--rc-body-text)", border: "1px solid var(--rc-line)" }}
           >
             {gradeBadgeLabel(offer.grade)}
@@ -550,7 +550,7 @@ function ShelfOfferRow({
           // offer row at 375; no `whitespace-nowrap` here so a long AR label can
           // wrap inside the chip instead of clipping.
           <span
-            className="label-token rc-mismatch-badge shrink-0 rounded px-2 py-0.5"
+            className="label-token rc-mismatch-badge shrink-0 rounded-none px-2 py-0.5"
             role="note"
             title={verifyTitleFor(offer.sanity?.reason, t)}
             style={{ background: "var(--rc-canvas)", color: "var(--rc-body-text)", border: "1px dashed var(--rc-line)" }}
@@ -567,7 +567,7 @@ function ShelfOfferRow({
           // badge names the market the stock actually belongs to ("KSA stock").
           // REEA-1161 — full text at 375 (rc-market-badge) + title fallback.
           <span
-            className="label-token rc-market-badge rounded px-2 py-0.5"
+            className="label-token rc-market-badge rounded-none px-2 py-0.5"
             title={marketStockLabel(market, locale)}
             style={{ background: "var(--rc-canvas)", color: "var(--rc-body-text)", border: "1px solid var(--rc-line)" }}
           >
@@ -974,7 +974,7 @@ export default function ProductResultCard({
         {titleChanged && (
           <details className="rc-card-title-disclosure mt-1">
             <summary
-              className="label-token cursor-pointer list-none inline-flex items-center rounded px-2 py-0.5"
+              className="label-token cursor-pointer list-none inline-flex items-center rounded-none px-2 py-0.5"
               style={{ color: "var(--rc-muted)", border: "1px solid var(--rc-line)" }}
             >
               {t.originalTitleLabel}
@@ -1030,7 +1030,7 @@ export default function ProductResultCard({
                   return (
                     <li
                       key={a.productId}
-                      className="flex min-h-12 flex-wrap items-center justify-between gap-x-2 gap-y-0.5 rounded px-1 py-1 hover:bg-[var(--rc-canvas)]"
+                      className="flex min-h-12 flex-wrap items-center justify-between gap-x-2 gap-y-0.5 rounded-none px-1 py-1 hover:bg-[var(--rc-canvas)]"
                     >
                       <a
                         href={localeHref(uiLocale, buildResultsHref(a.title, 1, viewCountry, showOutOfStock))}
@@ -1042,7 +1042,7 @@ export default function ProductResultCard({
                       </a>
                       {figure != null && (
                         <span
-                          className="tabular ms-auto shrink-0"
+                          className="tabular ms-auto shrink-0 rc-alt-from"
                           style={{ font: "var(--rc-text-body)", fontWeight: 600, color: "var(--rc-ink)" }}
                         >
                           <bdi>{`${t.fromWord} ${figure}`}</bdi>
@@ -1171,7 +1171,7 @@ export default function ProductResultCard({
       {titleChanged && (
         <details className="rc-card-title-disclosure">
           <summary
-            className="label-token cursor-pointer list-none inline-flex items-center rounded px-2 py-0.5"
+            className="label-token cursor-pointer list-none inline-flex items-center rounded-none px-2 py-0.5"
             style={{ color: "var(--rc-muted)", border: "1px solid var(--rc-line)" }}
           >
             {t.originalTitleLabel}
@@ -1218,7 +1218,7 @@ export default function ProductResultCard({
           <div className="rc-price-line flex min-w-0 flex-wrap items-baseline gap-x-2 gap-y-1">
             {crossMarketBest && best && offerMarket(best.currency) ? (
               <span
-                className="label-token shrink-0 whitespace-nowrap rounded px-2 py-0.5"
+                className="label-token shrink-0 whitespace-nowrap rounded-none px-2 py-0.5"
                 style={{ background: "var(--rc-canvas)", color: "var(--rc-body-text)", border: "1px solid var(--rc-line)" }}
               >
                 <bdi>{marketPriceLabel(offerMarket(best.currency) as CountryCode, locale)}</bdi>
@@ -1463,7 +1463,7 @@ export default function ProductResultCard({
                     return (
                       <li
                         key={a.productId}
-                        className="flex min-h-12 flex-wrap items-center justify-between gap-x-2 gap-y-0.5 rounded px-1 py-1 hover:bg-[var(--rc-canvas)]"
+                        className="flex min-h-12 flex-wrap items-center justify-between gap-x-2 gap-y-0.5 rounded-none px-1 py-1 hover:bg-[var(--rc-canvas)]"
                       >
                         <a
                           href={localeHref(uiLocale, buildResultsHref(a.title, 1, viewCountry, showOutOfStock))}
@@ -1475,7 +1475,7 @@ export default function ProductResultCard({
                         </a>
                         {figure != null && (
                           <span
-                            className="tabular ms-auto shrink-0"
+                            className="tabular ms-auto shrink-0 rc-alt-from"
                             style={{ font: "var(--rc-text-body)", fontWeight: 600, color: "var(--rc-ink)" }}
                           >
                             <bdi>{`${t.fromWord} ${figure}`}</bdi>

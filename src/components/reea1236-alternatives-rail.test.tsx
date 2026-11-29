@@ -8,16 +8,16 @@
  * (`apple-iphone15-128gb`) — the rail overstated by 12.3x.
  *
  * Checks:
- *  1. Results rail: a SAR-sourced alternative prints "from ≈KD 267.57"
+ *  1. Results rail: a SAR-sourced alternative prints "from ≈KD 267.566"
  *     (AC2), never "from KD 3,279".
  *  2. Detail variant of the same card carries the identical figure.
  *  3. AC4: a leaked raw figure above 3x the card's lead is demoted to the
  *     offer's own currency — no KD label on a native amount.
  *  4. AR: the figure rides the localized "ابتداءً من" lead inside the <bdi>,
  *     RTL preserved, no overflow-prone long token.
- *  5. KWD-native entries keep the bare "KD 6.45" form.
+ *  5. KWD-native entries keep the bare "KD 6.450" form.
  *  6. PDP: the hero rail shares the contract — a SAR alternative prints
- *     "≈KD 267.57", never the raw 3,279.
+ *     "≈KD 267.566", never the raw 3,279.
  */
 import { Suspense, act } from "react";
 import { cleanup, render, screen } from "@testing-library/react";
@@ -47,7 +47,7 @@ afterEach(() => {
   resetSessionCacheForTests();
 });
 
-const SAR_3279_KWD = 3279 * 0.0816; // ≈KD 267.57
+const SAR_3279_KWD = 3279 * 0.0816; // ≈KD 267.566
 
 function card(alternatives: ProductAlternative[]): NormalizedProduct {
   return {
@@ -88,12 +88,12 @@ function railText(container: HTMLElement): string {
 }
 
 describe("REEA-1236 — results Alternatives rail renders the converted figure", () => {
-  it("EN: SAR alternative prints from ≈KD 267.57, never KD 3,279", () => {
+  it("EN: SAR alternative prints from ≈KD 267.566, never KD 3,279", () => {
     const { container } = render(
       <ProductResultCard product={card(corrected)} query="iphone 15" rank={0} locale="en" />,
     );
     const text = railText(container);
-    expect(text).toContain("from ≈KD 267.57");
+    expect(text).toContain("from ≈KD 267.566");
     expect(text).not.toContain("KD 3,279");
   });
 
@@ -108,7 +108,7 @@ describe("REEA-1236 — results Alternatives rail renders the converted figure",
       />,
     );
     const text = railText(container);
-    expect(text).toContain("from ≈KD 267.57");
+    expect(text).toContain("from ≈KD 267.566");
     expect(text).not.toContain("KD 3,279");
   });
 
@@ -118,7 +118,7 @@ describe("REEA-1236 — results Alternatives rail renders the converted figure",
     );
     const section = container.querySelector('section[aria-label="بدائل"]');
     expect(section).not.toBeNull();
-    expect(section!.textContent).toContain("ابتداءً من ≈267.57 د.ك");
+    expect(section!.textContent).toContain("ابتداءً من ≈267.566 د.ك");
     expect(section!.querySelector("bdi")).not.toBeNull();
   });
 
@@ -150,12 +150,12 @@ describe("REEA-1236 — results Alternatives rail renders the converted figure",
         locale="en"
       />,
     );
-    expect(railText(container)).toContain("from KD 6.45");
+    expect(railText(container)).toContain("from KD 6.450");
   });
 });
 
 describe("REEA-1236 — PDP hero rail shares the same contract", () => {
-  it("EN: SAR alternative prints from ≈KD 267.57, never KD 3,279", async () => {
+  it("EN: SAR alternative prints from ≈KD 267.566, never KD 3,279", async () => {
     await act(async () => {
       render(
         <Suspense fallback={null}>
@@ -171,7 +171,7 @@ describe("REEA-1236 — PDP hero rail shares the same contract", () => {
     });
     const section = document.querySelector('section[aria-label="Alternatives"]');
     expect(section).not.toBeNull();
-    expect(section!.textContent).toContain("from ≈KD 267.57");
+    expect(section!.textContent).toContain("from ≈KD 267.566");
     expect(section!.textContent).not.toContain("KD 3,279");
     expect(screen.getByText("Apple iPhone 15, 128 Apple A16 Bionic")).toBeTruthy();
   });

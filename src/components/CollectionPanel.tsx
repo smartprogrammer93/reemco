@@ -45,7 +45,7 @@ function OfferRow({ offer, best, locale, now }: { offer: LiveOffer; best: boolea
         </strong>
         {best && (
           <span
-            className="rounded px-2 py-0.5"
+            className="rounded-none px-2 py-0.5"
             style={{
               font: "var(--rc-text-small)",
               background: "var(--rc-primary-tint, var(--rc-canvas))",
@@ -282,7 +282,7 @@ function CollectionPanelBody({
           <button
             type="button"
             onClick={() => void start({ force: true })}
-            className="btn-primary rounded px-3 py-1.5"
+            className="btn-primary rounded-[2px] px-3 py-1.5"
             style={{
               font: "var(--rc-text-body)",
               marginTop: 8,

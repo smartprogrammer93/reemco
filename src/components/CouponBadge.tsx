@@ -41,8 +41,8 @@ export default function CouponBadge({
       {coupon.code && (
         <>
           <code
-            className="rounded px-1"
-            style={{ fontFamily: "var(--rc-font-mono), monospace", fontSize: 13, fontWeight: 600 }}
+            className="rounded-none px-1"
+            style={{ fontFamily: "var(--rc-font-mono), monospace", fontSize: 14, fontWeight: 600 }}
           >
             {coupon.code}
           </code>
@@ -50,7 +50,7 @@ export default function CouponBadge({
             type="button"
             onClick={copyCode}
             aria-label={`${t.copyAriaLead} ${coupon.code}`}
-            className="focusable flex h-8 w-8 items-center justify-center rounded border"
+            className="focusable flex h-8 w-8 items-center justify-center rounded-[2px] border"
             style={{ borderColor: "var(--rc-fresh)", color: "var(--rc-fresh)" }}
           >
             {copied ? (

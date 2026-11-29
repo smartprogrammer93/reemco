@@ -121,7 +121,7 @@ describe("REEA-1122 — product-hero variant chips", () => {
     const chips = chipTexts(section);
     expect(chips).toHaveLength(2);
     expect(chips[0]).toContain("Orange");
-    expect(chips[0]).toContain("KD 319.90");
+    expect(chips[0]).toContain("KD 319.900");
     expect(chips[1]).toContain("Blue");
     expect(chips[1]).toContain("KD 329.90");
     expect(chips.join(" ")).not.toMatch(/\bKD 0\b/);
@@ -132,8 +132,8 @@ describe("REEA-1122 — product-hero variant chips", () => {
   it("keeps the same absolute labels in Arabic/RTL", async () => {
     const section = await heroVariantSection("ar", product(), 319.9);
     const chips = chipTexts(section);
-    expect(chips[0]).toContain("319.90 د.ك");
-    expect(chips[1]).toContain("329.90 د.ك");
+    expect(chips[0]).toContain("319.900 د.ك");
+    expect(chips[1]).toContain("329.900 د.ك");
     expect(chips.join(" ")).not.toMatch(/\bKD 0\b/);
   });
 
@@ -148,7 +148,7 @@ describe("REEA-1122 — product-hero variant chips", () => {
   });
 
   it("rides the live hero price, not a stale identity base from another pass", async () => {
-    // The identity record says KD 319.90 but this hero's live pass found KD 363
+    // The identity record says KD 319.900 but this hero's live pass found KD 363
     // (the live box's real case: results card 314.90, product hero 363). The
     // chip must agree with the price on THIS screen.
     const section = await heroVariantSection("en", product(), 363);

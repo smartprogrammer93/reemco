@@ -88,9 +88,10 @@
 }
 [dir="rtl"] .hero-accent {
 
-  position: absolute;
-  inset-block: 0;
-  block-size: 100%;
+  /* REEA-1363 — the absolute RTL accent used its static position and could
+     sit outside the hero at 200% zoom (left -51px). Static keeps the same
+     inline underline on the accent words and never widens the document. */
+  position: static;
   border-bottom: 3px solid var(--rc-accent);
 }
 .hero-sub {
@@ -665,7 +666,7 @@
   block-size: 88px;
   background: var(--rc-surface);
   border: 1px solid var(--rc-line);
-  border-radius: 8px;
+  border-radius: 0;
   overflow: hidden;
 }
 .rc-alt .name {
@@ -815,7 +816,7 @@
 }
 .rc-retailer .logo {
 
-  font: 700 15px/1 var(--rc-font-display);
+  font: 700 16px/1 var(--rc-font-display);
   letter-spacing: -0.02em;
   color: var(--rc-ink);
 }
@@ -1034,7 +1035,7 @@
 .rc-sk {
 
   background: var(--rc-skeleton-bg);
-  border-radius: 8px;
+  border-radius: var(--rc-radius-control);
 }
 .rc-sk-fill {
 
@@ -1572,7 +1573,7 @@ a.rc-live-note {
 .rc-hero h1 {
  font: var(--rc-text-display); max-inline-size: 15ch; }
 .rc-hero .lead {
- font: 400 17px/27px var(--rc-font-body); }
+ font: 400 18px/28px var(--rc-font-body); }
 .rc-hero-inner {
  display: grid; grid-template-columns: minmax(0, 1fr) 380px; gap: 56px; align-items: start; }
 .rc-masthead-top {
@@ -1600,24 +1601,31 @@ a.rc-live-note {
 .rc-retailer {
  display: grid; grid-template-columns: 1fr auto; gap: 4px; min-block-size: 56px; padding: 8px 10px; border-block-end: 1px solid var(--rc-line); border-inline-end: 1px solid var(--rc-line); }
 .rc-retailer .logo {
- font: 600 11px/1.3 var(--rc-font-body); color: var(--rc-ink); }
+ font: 600 12px/1.3 var(--rc-font-body); color: var(--rc-ink); }
 .rc-retailer-note {
- grid-column: 1 / -1; font: 600 9px/12px var(--rc-font-mono); letter-spacing: 0.08em; text-transform: uppercase; color: var(--rc-muted); }
+ grid-column: 1 / -1; font: 600 10px/14px var(--rc-font-mono); letter-spacing: 0.08em; text-transform: uppercase; color: var(--rc-muted); }
 .rc-drop-grid {
  display: grid; grid-template-columns: minmax(0, 1fr); gap: 0; margin-block-start: 12px; }
 .rc-drop-card {
  display: grid; grid-template-columns: 72px minmax(0, 1fr); gap: 12px; padding-block: 12px; border-block-start: 1px solid var(--rc-line); border-radius: 0; background: transparent; box-shadow: none; }
+.rc-drop-card > div {
+ min-inline-size: 0; }
 .rc-drop-thumb {
  inline-size: 72px; block-size: 72px; border: 1px solid var(--rc-line); background: var(--rc-surface); }
 .rc-drop-card .name {
  font: 600 14px/1.35 var(--rc-font-body); color: var(--rc-ink); text-decoration: none; }
 .rc-drop-card .price {
- font: 700 30px/30px var(--rc-font-display); color: var(--rc-ink); }
+ font: var(--rc-text-price-card); color: var(--rc-ink); overflow-wrap: anywhere; }
+.rc-drop-card .price bdi,
+.rc-drop-card .drop bdi,
+.rc-drop-baseline bdi,
+.rc-drop-checked bdi {
+ overflow-wrap: anywhere; }
 .rc-drop-card .drop {
- font: 600 9px/14px var(--rc-font-mono); letter-spacing: 0.06em; text-transform: uppercase; color: var(--rc-savings); }
+ font: 600 10px/14px var(--rc-font-mono); letter-spacing: 0.06em; text-transform: uppercase; color: var(--rc-savings); }
 .rc-drop-baseline,
 .rc-drop-checked {
- font: 500 11px/16px var(--rc-font-body); color: var(--rc-muted); }
+ font: 500 12px/16px var(--rc-font-body); color: var(--rc-muted); overflow-wrap: anywhere; }
 .rc-cat-grid {
  display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); border: 1px solid var(--rc-line); margin-block-start: 12px; }
 .rc-cat {
@@ -1683,12 +1691,12 @@ a.rc-live-note {
   gap: 8px;
 }
 .rc-product-price {
- font: var(--rc-text-price-card) !important; letter-spacing: -0.02em; color: var(--rc-ink); }
+ font: var(--rc-text-price) !important; letter-spacing: -0.02em; color: var(--rc-ink); }
 .rc-hero-offer {
  border-block-start: 1px solid var(--rc-line); margin-block-start: 8px; }
 .rc-product-meta,
 .rc-provisional {
- font: 500 11px/16px var(--rc-font-body); color: var(--rc-muted); }
+ font: 500 12px/16px var(--rc-font-body); color: var(--rc-muted); }
 .rc-price-ruler {
  border: 1px solid var(--rc-line-strong); padding: 10px 12px; margin-block-start: 12px; color: var(--rc-primary); background: var(--rc-surface); }
 .rc-price-ruler figcaption {
@@ -1702,7 +1710,7 @@ a.rc-live-note {
 .rc-offers-table h2 {
  font: var(--rc-text-h3); }
 .rc-table-head {
- font: 600 8px/12px var(--rc-font-mono); letter-spacing: 0.12em; text-transform: uppercase; color: var(--rc-muted); border-block-end: 1px solid var(--rc-line); padding-block-end: 6px; }
+ font: 600 10px/14px var(--rc-font-mono); letter-spacing: 0.12em; text-transform: uppercase; color: var(--rc-muted); border-block-end: 1px solid var(--rc-line); padding-block-end: 6px; }
 .rc-alt-grid {
  display: grid; gap: 0; border-block-start: 1px solid var(--rc-line); }
 .rc-alt {
@@ -1860,7 +1868,9 @@ a.rc-live-note {
 .rc-dateline-strip {
   display: flex;
   align-items: center;
-  block-size: 24px;
+  /* REEA-1363 — auto height + normal wrapping: one line at 375, a wrapped
+     line at 200% zoom instead of a horizontal scrollbar. */
+  block-size: auto;
   min-block-size: 24px;
   padding-inline: 16px;
   border-block-end: 1px solid var(--rc-line);
@@ -1869,7 +1879,8 @@ a.rc-live-note {
   letter-spacing: 0.12em;
   text-transform: uppercase;
   color: var(--rc-muted);
-  white-space: nowrap;
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
 [dir="rtl"] .rc-dateline-strip {
   letter-spacing: 0;
@@ -1923,19 +1934,19 @@ body:has(.rc-dateline-strip) .site-header .rc-dateline {
 /* ---- H-03/H-11 — hero lede 15/23 at 375, 17/27 at 1280 -------------
    Arabic keeps its designed 1.8 leading (§2.3) instead of the EN 23px. */
 .rc-hero .lead {
-  font: 400 15px/23px var(--rc-font-body);
+  font: 400 16px/24px var(--rc-font-body);
 }
 @media (min-width: 1024px) {
   .rc-hero .lead {
-    font: 400 17px/27px var(--rc-font-body);
+    font: 400 18px/28px var(--rc-font-body);
   }
 }
 [dir="rtl"] .rc-hero .lead {
-  font: 400 15px/27px var(--rc-font-arabic);
+  font: 400 16px/28px var(--rc-font-arabic);
 }
 @media (min-width: 1024px) {
   [dir="rtl"] .rc-hero .lead {
-    font: 400 17px/31px var(--rc-font-arabic);
+    font: 400 18px/32px var(--rc-font-arabic);
   }
 }
 
@@ -1975,7 +1986,7 @@ body:has(.rc-dateline-strip) .site-header .rc-dateline {
   min-inline-size: 0;
 }
 .rc-retailer .logo {
-  font: 600 11px/1.3 var(--rc-font-body);
+  font: 600 12px/1.3 var(--rc-font-body);
   color: var(--rc-ink);
   overflow: hidden;
   text-overflow: ellipsis;
@@ -1991,7 +2002,7 @@ body:has(.rc-dateline-strip) .site-header .rc-dateline {
   border: 1px solid var(--rc-line-strong);
   background: transparent;
   color: var(--rc-muted);
-  font: 600 9px/12px var(--rc-font-mono);
+  font: 600 10px/14px var(--rc-font-mono);
   letter-spacing: 0.08em;
   text-transform: uppercase;
   white-space: nowrap;
@@ -2078,7 +2089,7 @@ body:has(.rc-dateline-strip) .site-header .rc-dateline {
   align-items: center;
   gap: 4px;
   margin-block-start: 0;
-  font: 600 8px/10px var(--rc-font-mono);
+  font: 600 10px/14px var(--rc-font-mono);
   letter-spacing: 0.04em;
   text-transform: uppercase;
   color: var(--rc-muted);
@@ -2098,7 +2109,7 @@ body:has(.rc-dateline-strip) .site-header .rc-dateline {
   border: 1px solid var(--rc-ink);
   background: var(--rc-live);
   color: var(--rc-live-ink);
-  font: 600 8px/10px var(--rc-font-mono);
+  font: 600 10px/14px var(--rc-font-mono);
   letter-spacing: 0.08em;
   text-transform: uppercase;
   white-space: nowrap;
@@ -2113,7 +2124,7 @@ body:has(.rc-dateline-strip) .site-header .rc-dateline {
   justify-items: end;
 }
 .rc-drop-card .price {
-  font: 700 30px/30px var(--rc-font-display);
+  font: 700 40px/40px var(--rc-font-display);
   letter-spacing: -0.02em;
   color: var(--rc-ink);
   white-space: nowrap;
@@ -2122,7 +2133,7 @@ body:has(.rc-dateline-strip) .site-header .rc-dateline {
 .rc-drop-card .drop {
   display: block;
   margin-block-start: 0;
-  font: 600 8px/10px var(--rc-font-mono);
+  font: 600 10px/14px var(--rc-font-mono);
   letter-spacing: 0.04em;
   text-transform: uppercase;
   color: var(--rc-savings);
@@ -2136,7 +2147,7 @@ body:has(.rc-dateline-strip) .site-header .rc-dateline {
 .rc-drop-struck {
   display: block;
   margin-block-start: 0;
-  font: 500 8px/10px var(--rc-font-mono);
+  font: 500 10px/14px var(--rc-font-mono);
   letter-spacing: 0.04em;
   color: var(--rc-muted);
   text-decoration: line-through;
@@ -2267,7 +2278,7 @@ body:has(.rc-dateline-strip) .site-header .rc-dateline {
 }
 .rc-image-caption {
   margin-block-start: 6px;
-  font: 600 8px/12px var(--rc-font-mono);
+  font: 600 10px/14px var(--rc-font-mono);
   letter-spacing: 0.1em;
   text-transform: uppercase;
   color: var(--rc-muted);
@@ -2293,10 +2304,12 @@ body:has(.rc-dateline-strip) .site-header .rc-dateline {
   overflow-wrap: anywhere;
   word-break: normal;
 }
+/* REEA-1363 — the REEA-1360 30px desktop title is off the closed scale;
+   34/40 keeps the same prominent step on the scale (AR 34/46 = 1.35). */
 @media (min-width: 1024px) {
   .rc-product-title-row h1 {
-    font-size: 30px;
-    line-height: 36px;
+    font-size: 34px;
+    line-height: 40px;
   }
 }
 [dir="rtl"] .rc-product-title-row h1 {
@@ -2304,8 +2317,8 @@ body:has(.rc-dateline-strip) .site-header .rc-dateline {
 }
 @media (min-width: 1024px) {
   [dir="rtl"] .rc-product-title-row h1 {
-    font-size: 30px;
-    line-height: 42px;
+    font-size: 34px;
+    line-height: 46px;
   }
 }
 .rc-product-share {
@@ -2345,7 +2358,7 @@ body:has(.rc-dateline-strip) .site-header .rc-dateline {
 }
 .rc-best-label {
   margin: 0;
-  font: 600 9px/14px var(--rc-font-mono);
+  font: 600 10px/14px var(--rc-font-mono);
   letter-spacing: 0.12em;
   text-transform: uppercase;
   color: var(--rc-ink);
@@ -2368,7 +2381,7 @@ body:has(.rc-dateline-strip) .site-header .rc-dateline {
 }
 .rc-best-delta {
   margin: 6px 0 0;
-  font: 600 9px/14px var(--rc-font-mono);
+  font: 600 10px/14px var(--rc-font-mono);
   letter-spacing: 0.06em;
   color: var(--rc-save);
 }
@@ -2379,7 +2392,7 @@ body:has(.rc-dateline-strip) .site-header .rc-dateline {
 .rc-product-best .rc-market-caveat,
 .rc-product-best .price-reference {
   margin: 6px 0 0;
-  font: 500 11px/16px var(--rc-font-body);
+  font: 500 12px/18px var(--rc-font-body);
   color: var(--rc-muted);
 }
 .rc-best-cta {
@@ -2396,7 +2409,7 @@ body:has(.rc-dateline-strip) .site-header .rc-dateline {
 }
 .rc-best-fine {
   margin: 8px 0 0;
-  font: 500 8px/12px var(--rc-font-mono);
+  font: 500 10px/14px var(--rc-font-mono);
   letter-spacing: 0.04em;
   color: var(--rc-muted);
 }
@@ -2426,7 +2439,7 @@ body:has(.rc-dateline-strip) .site-header .rc-dateline {
 }
 .rc-best-answered {
   margin: 6px 0 0;
-  font: 600 8px/12px var(--rc-font-mono);
+  font: 600 10px/14px var(--rc-font-mono);
   letter-spacing: 0.1em;
   text-transform: uppercase;
   color: var(--rc-muted);
@@ -2501,7 +2514,7 @@ body:has(.rc-dateline-strip) .site-header .rc-dateline {
   flex: 1 1 auto;
 }
 .rc-alt-label {
-  font: 600 8px/12px var(--rc-font-mono);
+  font: 600 10px/14px var(--rc-font-mono);
   letter-spacing: 0.1em;
   text-transform: uppercase;
   color: var(--rc-muted);
@@ -2550,7 +2563,7 @@ body:has(.rc-dateline-strip) .site-header .rc-dateline {
 }
 .rc-coupon-heading {
   margin: 0;
-  font: 600 9px/14px var(--rc-font-mono);
+  font: 600 10px/14px var(--rc-font-mono);
   letter-spacing: 0.1em;
   text-transform: uppercase;
   color: var(--rc-muted);
@@ -2561,12 +2574,12 @@ body:has(.rc-dateline-strip) .site-header .rc-dateline {
 }
 .rc-coupon-amount {
   margin: 2px 0 0;
-  font: 700 22px/26px var(--rc-font-display);
+  font: 700 20px/26px var(--rc-font-display);
   color: var(--rc-ink);
 }
 .rc-coupon-desc {
   margin: 2px 0 0;
-  font: 400 11px/1.5 var(--rc-font-body);
+  font: 400 12px/1.5 var(--rc-font-body);
   color: var(--rc-body-text);
 }
 .rc-coupon-code-row {
@@ -2577,7 +2590,7 @@ body:has(.rc-dateline-strip) .site-header .rc-dateline {
   margin-block-start: 8px;
 }
 .rc-coupon-code {
-  font: 600 11px/16px var(--rc-font-mono);
+  font: 600 12px/18px var(--rc-font-mono);
   letter-spacing: 0.14em;
   background: var(--rc-live);
   color: var(--rc-live-ink);
@@ -2601,7 +2614,7 @@ body:has(.rc-dateline-strip) .site-header .rc-dateline {
   inset: -4px;
 }
 .rc-coupon-stamp {
-  font: 600 9px/14px var(--rc-font-mono);
+  font: 600 10px/14px var(--rc-font-mono);
   letter-spacing: 0.08em;
   text-transform: uppercase;
   padding: 3px 6px;
@@ -2614,7 +2627,7 @@ body:has(.rc-dateline-strip) .site-header .rc-dateline {
 }
 .rc-coupon-expiry {
   margin: 6px 0 0;
-  font: 600 8px/12px var(--rc-font-mono);
+  font: 600 10px/14px var(--rc-font-mono);
   letter-spacing: 0.08em;
   text-transform: uppercase;
   color: var(--rc-warn);
@@ -2655,7 +2668,7 @@ body:has(.rc-dateline-strip) .site-header .rc-dateline {
 }
 .rc-log-title {
   margin: 0 0 8px;
-  font: 600 9px/14px var(--rc-font-mono);
+  font: 600 10px/14px var(--rc-font-mono);
   letter-spacing: 0.12em;
   text-transform: uppercase;
   color: var(--rc-ink);
@@ -2683,7 +2696,7 @@ body:has(.rc-dateline-strip) .site-header .rc-dateline {
   border-block-end: 0;
 }
 .rc-log-state {
-  font: 600 9px/14px var(--rc-font-mono);
+  font: 600 10px/14px var(--rc-font-mono);
   letter-spacing: 0.08em;
   text-transform: uppercase;
   color: var(--rc-muted);
@@ -2716,7 +2729,7 @@ body:has(.rc-dateline-strip) .site-header .rc-dateline {
 }
 .rc-auto-check {
   margin: 8px 0 0;
-  font: 600 8px/12px var(--rc-font-mono);
+  font: 600 10px/14px var(--rc-font-mono);
   letter-spacing: 0.1em;
   text-transform: uppercase;
   color: var(--rc-muted);
@@ -2752,7 +2765,7 @@ body:has(.rc-dateline-strip) .site-header .rc-dateline {
   }
   .rc-sticky-label {
     margin: 0;
-    font: 600 8px/12px var(--rc-font-mono);
+    font: 600 10px/14px var(--rc-font-mono);
     letter-spacing: 0.1em;
     text-transform: uppercase;
     color: var(--rc-muted);
@@ -2760,7 +2773,7 @@ body:has(.rc-dateline-strip) .site-header .rc-dateline {
   }
   .rc-sticky-price {
     margin: 0;
-    font: 700 22px/24px var(--rc-font-display);
+    font: 700 20px/24px var(--rc-font-display);
     color: var(--rc-ink);
     flex: none;
   }
@@ -2791,7 +2804,7 @@ body:has(.rc-dateline-strip) .site-header .rc-dateline {
 }
 .rc-product-meta {
   margin-block-start: 16px;
-  font: 600 9px/14px var(--rc-font-mono);
+  font: 600 10px/14px var(--rc-font-mono);
   letter-spacing: 0.06em;
   text-transform: uppercase;
   color: var(--rc-muted);
@@ -2802,7 +2815,7 @@ body:has(.rc-dateline-strip) .site-header .rc-dateline {
 }
 .rc-live-note-row {
   margin-block-start: 8px;
-  font: 500 11px/16px var(--rc-font-body);
+  font: 500 12px/18px var(--rc-font-body);
   color: var(--rc-muted);
 }
 .rc-live-note-row .rc-inline-action {
@@ -2920,5 +2933,93 @@ body:has(.rc-dateline-strip) .site-header .rc-dateline {
   }
   .rc-product-main .rc-offers-table .rc-table-head > span:nth-child(6) {
     grid-column: 4;
+}
+}
+/* REEA-1363 — home/product reflow containers. These selectors live in the
+   surfaces sheet (the results sheet must not carry them); the container
+   queries below let the home drop rows, retailer strip and category index
+   wrap at the 187.5px reflow width instead of widening the document. */
+.rc-product-best,
+.rc-hero-offer,
+.rc-drop-card,
+.rc-retailer-strip,
+.rc-cat-grid {
+
+  container-type: inline-size;
+}
+
+/* REEA-1363 — the REEA-1358 72px home drop row is a three-column grid whose
+   auto figure column cannot fit a 40px nowrap price at reflow width; at the
+   same narrow-container query the row grows and the figure wraps at the
+   next scale step (26/30). */
+@container (max-width: 240px){
+.rc-drop-card {
+
+    block-size: auto;
+    min-block-size: 72px;
+    max-block-size: none;
+    grid-template-columns: 24px minmax(0, 1fr) minmax(0, 1fr);
+  }
+.rc-drop-card .price {
+
+    font: 700 26px/30px var(--rc-font-display);
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+.rc-drop-card .drop,
+.rc-drop-card .rc-drop-checked,
+.rc-drop-card .rc-drop-live,
+.rc-drop-card .rc-drop-struck {
+
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+.rc-drop-card .rc-drop-checked {
+
+    flex-wrap: wrap;
+    min-inline-size: 0;
+    overflow: visible;
+  }
+}
+
+/* REEA-1363 — the 2x3 retailer pulse strip cannot hold two name+status cells
+   at 187.5px; at reflow width it becomes one column and the status wraps. */
+@container (max-width: 240px){
+.rc-retailer-strip {
+
+    grid-template-columns: minmax(0, 1fr);
+  }
+.rc-retailer {
+
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+.rc-retailer .logo,
+.rc-retailer-status,
+.rc-retailer-note {
+
+    white-space: normal;
+    overflow-wrap: anywhere;
+    min-inline-size: 0;
+  }
+}
+
+/* REEA-1363 — the 2-column category index cannot hold a long label plus its
+   arrow at 187.5px; at reflow width it becomes one column and the label
+   wraps instead of pushing the icon past the viewport. */
+@container (max-width: 240px){
+.rc-cat-grid {
+
+    grid-template-columns: minmax(0, 1fr);
+  }
+.rc-cat {
+
+    min-inline-size: 0;
+    gap: 4px;
+  }
+.rc-cat > span,
+.rc-cat .rc-cat-label {
+
+    min-inline-size: 0;
+    overflow-wrap: anywhere;
   }
 }

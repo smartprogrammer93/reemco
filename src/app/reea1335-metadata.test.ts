@@ -73,9 +73,9 @@ describe("PDP share-preview head (AC-1/AC-4)", () => {
     // Next rejects og:type=product in generateMetadata; the page emits it as a
     // hoisted meta tag instead (verified on the served head).
     expect(og.type).toBeUndefined();
-    expect(og.title).toBe("Apple iPhone 17 Pro 256Gb — KD 314.90 · Reemco");
+    expect(og.title).toBe("Apple iPhone 17 Pro 256Gb — KD 314.900 · Reemco");
     expect(String(og.description)).toContain("3 retailers compared in Kuwait");
-    expect(String(og.description)).toContain("prices from KD 314.90 to KD 331.90");
+    expect(String(og.description)).toContain("prices from KD 314.900 to KD 331.90");
     expect(og.url).toBe(
       "https://ns539626.ip-144-217-72.net/product/iphone-17-pro",
     );

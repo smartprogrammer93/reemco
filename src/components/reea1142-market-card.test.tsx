@@ -3,7 +3,7 @@
  * REEA-1142 — render-side pins for the Kuwait market scope.
  *
  * The live defect: a danube.sa SAR offer rendered on the Kuwait surface as
- * `SAR 5.80 · ≈KD 0.47` with an "In stock · Verified" badge and won the
+ * `SAR 5.80 · ≈KD 0.473` with an "In stock · Verified" badge and won the
  * "best effective price" headline. These pins assert the accepted policy on
  * the actual shelf card:
  *  - a cross-market row names its market and keeps its own currency beside
@@ -72,7 +72,7 @@ describe("REEA-1142 AC1 — cross-market rows are labeled", () => {
     const body = text(container);
     expect(body).toContain("Saudi price");
     expect(body).toContain("SAR 5.80");
-    expect(body).toContain("≈KD 0.47");
+    expect(body).toContain("≈KD 0.473");
   });
 
   it("never badges a cross-market row as Kuwait Verified", () => {
@@ -123,7 +123,7 @@ describe("REEA-1142 AC2 — the headline is the local offer", () => {
       <ProductResultCard product={card([SAR_OFFER])} isBest rank={0} />,
     );
     const body = text(container);
-    expect(body).toContain("No Kuwait offer · Saudi price from KD 0.47");
+    expect(body).toContain("No Kuwait offer · Saudi price from KD 0.473");
     // An unqualified "Best price" claim is withheld.
     expect(body).not.toContain("Best price");
   });
@@ -132,7 +132,7 @@ describe("REEA-1142 AC2 — the headline is the local offer", () => {
     const { container } = render(
       <ProductResultCard product={card([SAR_OFFER])} isBest rank={0} locale="ar" />,
     );
-    expect(text(container)).toContain("لا يوجد عرض في الكويت · سعر السعودية من 0.47 د.ك");
+    expect(text(container)).toContain("لا يوجد عرض في الكويت · سعر السعودية من 0.473 د.ك");
   });
 
   it("the lead CTA names the market instead of claiming a Kuwait best price", () => {
@@ -142,7 +142,7 @@ describe("REEA-1142 AC2 — the headline is the local offer", () => {
     const cta = container.querySelector(".cta-lead");
     expect(cta).not.toBeNull();
     const ctaText = text(cta as HTMLElement);
-    expect(ctaText).toContain("Saudi price KD 0.47");
+    expect(ctaText).toContain("Saudi price KD 0.473");
     expect(ctaText).not.toContain("Best effective price");
   });
 });

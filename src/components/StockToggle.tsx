@@ -42,7 +42,7 @@ export default function StockToggle({
     >
       <span
         aria-hidden
-        className="inline-flex h-4 w-4 items-center justify-center rounded border text-center"
+        className="inline-flex h-4 w-4 items-center justify-center rounded-[2px] border text-center"
         style={{
           borderColor: "var(--rc-line)",
           background: showOutOfStock ? "var(--rc-primary)" : "transparent",

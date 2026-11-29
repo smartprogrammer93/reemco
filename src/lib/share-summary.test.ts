@@ -44,7 +44,7 @@ describe("REEA-541 AC1 — one line, on-screen order, existing formatting", () =
 
   it("copies the exact rendered line: sortOffers order + KD figures + verified bucket label", () => {
     expect(buildShareSummary(product, { locale: "en", now: NOW })).toBe(
-      "iPhone 17 Pro — best now: Xcite KD 4,099 · Jarir KD 4,199 · Eureka KD 4,250 · Sultan Center KD 4,300 · verified 3h ago",
+      "iPhone 17 Pro — best now: Xcite KD 4,099.000 · Jarir KD 4,199.000 · Eureka KD 4,250.000 · Sultan Center KD 4,300.000 · verified 3h ago",
     );
   });
 
@@ -55,7 +55,7 @@ describe("REEA-541 AC1 — one line, on-screen order, existing formatting", () =
       offer("Jarir", 4199),
     ]);
     expect(buildShareSummary(p, { locale: "en", now: NOW })).toBe(
-      "iPhone 17 Pro — best now: Xcite KD 4,099 · Jarir KD 4,199 · CheapOOS KD 999 · verified 3h ago",
+      "iPhone 17 Pro — best now: Xcite KD 4,099.000 · Jarir KD 4,199.000 · CheapOOS KD 999.000 · verified 3h ago",
     );
   });
 
@@ -72,7 +72,7 @@ describe("REEA-541 AC1 — one line, on-screen order, existing formatting", () =
     ]);
     const line = buildShareSummary(p, { locale: "en", now: NOW });
     expect(line).toBe(
-      "iPhone 17 Pro — best now: M1 KD 100 · M2 KD 200 · M3 KD 300 · M4 KD 400 · M5 KD 500 · verified 3h ago",
+      "iPhone 17 Pro — best now: M1 KD 100.000 · M2 KD 200.000 · M3 KD 300.000 · M4 KD 400.000 · M5 KD 500.000 · verified 3h ago",
     );
     expect(line).not.toContain("M6");
   });
@@ -83,7 +83,7 @@ describe("REEA-541 AC1 — selections and freshness honored", () => {
 
   it("country selection decides the lead figure, exactly like the rendered rows", () => {
     // No selection: the native KD figure leads.
-    expect(buildShareSummary(kwdOnly, { locale: "en", now: NOW })).toContain("Xcite KD 4,099");
+    expect(buildShareSummary(kwdOnly, { locale: "en", now: NOW })).toContain("Xcite KD 4,099.000");
     // SA selection: the lead reads in SAR through the same shared formatter
     // (Intl stamps may carry a non-breaking space — normalize before matching).
     const sa = buildShareSummary(kwdOnly, { locale: "en", country: "SA", now: NOW }).replace(/\s+/g, " ");
@@ -93,7 +93,7 @@ describe("REEA-541 AC1 — selections and freshness honored", () => {
   it("a missing scrape stamp omits the verified tail — never a fabricated date", () => {
     const p = productWith([offer("Xcite", 4099)], null);
     expect(buildShareSummary(p, { locale: "en", now: NOW })).toBe(
-      "iPhone 17 Pro — best now: Xcite KD 4,099",
+      "iPhone 17 Pro — best now: Xcite KD 4,099.000",
     );
   });
 
@@ -112,7 +112,7 @@ describe("REEA-541 AC2 — same layout EN + AR", () => {
     const en = buildShareSummary(product, { locale: "en", now: NOW });
     const ar = buildShareSummary(product, { locale: "ar", now: NOW });
     expect(ar).toBe(
-      "iPhone 17 Pro — أفضل سعر الآن: Xcite 4,099 د.ك · Jarir 4,199 د.ك · تم التحقق 3h ago",
+      "iPhone 17 Pro — أفضل سعر الآن: Xcite 4,099.000 د.ك · Jarir 4,199.000 د.ك · تم التحقق 3h ago",
     );
     // Same layout: same number of ' · ' segments and the same offer order.
     expect(ar.split(" · ").length).toBe(en.split(" · ").length);

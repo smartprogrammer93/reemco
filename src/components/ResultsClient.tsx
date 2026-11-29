@@ -131,7 +131,7 @@ class ResultsErrorBoundary extends Component<
     if (this.state.failed) {
       const t = getStrings(this.props.locale ?? clientLocale());
       return (
-        <div className="rc-error-state" role="alert">
+        <div className="rc-error-state" role="alert" aria-live="assertive" aria-atomic="true">
           <svg className="icon" width={34} height={34} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.6} aria-hidden>
             <circle cx="12" cy="12" r="9" />
             <path d="M12 7v6M12 17h.01" />
@@ -785,6 +785,8 @@ function InScopeCountLine({
       className="in-scope-count"
       data-in-scope-count="true"
       data-in-scope-total={count}
+      aria-live="polite"
+      aria-atomic="true"
       style={{ font: "var(--rc-text-body)", color: "var(--rc-ink)", marginTop: "var(--rc-space-3)" }}
     >
       {fill(before, { n: count })}
@@ -819,6 +821,8 @@ function ExactModelCountLine({
       data-exact-model-count="true"
       data-exact-model-total={count}
       data-exact-model-none-in-market={noneInMarket ? "true" : "false"}
+      aria-live="polite"
+      aria-atomic="true"
       style={{ font: "var(--rc-text-body)", color: "var(--rc-ink)", marginTop: "var(--rc-space-3)" }}
     >
       {fill(template, { n: count, market })}

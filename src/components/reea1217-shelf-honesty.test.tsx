@@ -10,7 +10,7 @@
  *     over one rendered Xcite row (KD 2.90) because the single row was a
  *     possible-mismatch offer (zero comparison lanes).
  *  3. EN `iphone 17 pro` / `apple-iphone17-pro-256gb`: the headline was Wibi
- *     KD 314.90 but the three-row cap printed Xcite/Eureka only — the best
+ *     KD 314.900 but the three-row cap printed Xcite/Eureka only — the best
  *     merchant was absent from the card's own list.
  *
  * The pins are shopper-visible: no false absence claim while the batch may
@@ -73,7 +73,7 @@ describe("REEA-1217 item 1 — no false 'No Kuwait offer' while the batch is pen
       />,
     );
     const body = text(container);
-    expect(body).toContain("Saudi price from KD 546.64");
+    expect(body).toContain("Saudi price from KD 546.638");
     expect(body).not.toContain("No Kuwait offer");
   });
 
@@ -90,7 +90,7 @@ describe("REEA-1217 item 1 — no false 'No Kuwait offer' while the batch is pen
       />,
     );
     const body = text(container);
-    expect(body).toContain("سعر السعودية من 546.64 د.ك");
+    expect(body).toContain("سعر السعودية من 546.638 د.ك");
     expect(body).not.toContain("لا يوجد عرض في");
   });
 
@@ -106,7 +106,7 @@ describe("REEA-1217 item 1 — no false 'No Kuwait offer' while the batch is pen
         locale="en"
       />,
     );
-    expect(text(container)).toContain("No Kuwait offer · Saudi price from KD 546.64");
+    expect(text(container)).toContain("No Kuwait offer · Saudi price from KD 546.638");
   });
 });
 
@@ -153,7 +153,7 @@ describe("REEA-1217 item 2 — the basis line agrees with the rows the card rend
 });
 
 describe("REEA-1217 item 3 — the headline's merchant appears in its own list", () => {
-  // Live shape: Wibi's KD 314.90 was the cheapest in-market offer but came
+  // Live shape: Wibi's KD 314.900 was the cheapest in-market offer but came
   // from the last-seen snapshot, so the live-first ladder sorted it below the
   // three-row cap; the card headlined Wibi while printing Xcite/Eureka only.
   const WIBI: PriceOffer = {
@@ -184,7 +184,7 @@ describe("REEA-1217 item 3 — the headline's merchant appears in its own list",
       />,
     );
     const hero = container.querySelector(".rc-price-card");
-    expect(text(hero as Element)).toContain("KD 314.90");
+    expect(text(hero as Element)).toContain("KD 314.900");
     const rows = [...container.querySelectorAll("li.offer-row .rc-retailer-name")].map((el) => text(el));
     expect(rows[0]).toBe("Wibi");
     expect(rows).toContain("Wibi");

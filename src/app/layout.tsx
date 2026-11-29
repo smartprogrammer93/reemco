@@ -169,7 +169,11 @@ export default async function RootLayout({ children }: LayoutProps<"/">) {
             menu destinations live in the full-height dialog HeaderMenu opens. */}
         <header className="site-header" role="banner">
           <div className="rc-header-inner">
-            <LocaleLink href="/" className="rc-brand focusable" aria-label={t.brandHomeAria}>
+            {/* REEA-1363 G-22/A-01 — the accessible name must contain the
+                visible wordmark ("reemco."), or axe's label-content-name-
+                mismatch fires in AR dark. Prefixing the visible text keeps
+                the link's home meaning without hiding the brand glyph. */}
+            <LocaleLink href="/" className="rc-brand focusable" aria-label={`reemco. ${t.brandHomeAria}`}>
               <Wordmark />
             </LocaleLink>
             <nav className="rc-primary-nav" aria-label={t.primaryNav}>
