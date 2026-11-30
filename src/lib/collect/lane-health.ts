@@ -47,6 +47,17 @@ import { getSharedKv } from "@/lib/collect/kv";
  * Yousifi, YasO, Hobby Center, Bomai: 19,447 attempts each, 0 offers in W48)
  * were already not retired. A lane still leaves the fan-out only when the
  * 7-day every-attempt-failed rule or the canary says so.
+ *
+ * REEA-1447 (2026-11-30) — Alghanim Electronics is retired this cycle on the
+ * CEO's D2 answer to the REEA-1446 decision card ("Retire the lane"). It
+ * measured 4,176/4,176 failures (0.0%) and 0 offers in W49 while the shelf
+ * still advertised it as one of the 21 stores, and REEA-666 had already
+ * closed it once as a permanently-silent 403 adapter. The retirement is
+ * reversible: the adapter, parser and tests stay declared in COLLECTORS, and
+ * the daily canary re-admits the lane the day its storefront answers with a
+ * priced card. Restoring it is a separate ticket; the zero-success breach
+ * rule (REEA-1447 AC-1) still names it from the stored evidence on the day it
+ * answered nothing.
  */
 export const DEFAULT_RETIRED_LANES: readonly string[] = [
   // REEA-1221 — PM ruling on REEA-1225 (2026-11-26). These three lanes left the
@@ -64,6 +75,12 @@ export const DEFAULT_RETIRED_LANES: readonly string[] = [
   "Bomai",
   "Hobby Center",
   "YasO",
+  // REEA-1447 — CEO D2 on REEA-1446 (2026-11-30): retire Alghanim Electronics
+  // this cycle. 4,176 attempts / 4,176 failures (0.0%), 0 offers in W49;
+  // REEA-666 closed it once as a permanently-silent 403. Leaving it in the
+  // lane set inflated the advertised store count with a lane that answered
+  // nothing. Reversible via the canary; restoring it is a separate ticket.
+  "Alghanim Electronics",
 ];
 
 /**

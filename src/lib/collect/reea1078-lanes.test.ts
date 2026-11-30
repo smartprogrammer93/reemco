@@ -27,8 +27,18 @@ describe("dead-lane retirement at dispatch (REEA-1078 S2)", () => {
       deadlineMs: 2000,
     });
     await staged.allSettled;
-    expect([...DEFAULT_RETIRED_LANES].sort()).toEqual(["Bomai", "Hobby Center", "YasO"]);
+    // REEA-1447 — Alghanim Electronics joins the static list this cycle (CEO
+    // D2 on REEA-1446); the adapter stays declared, the canary can re-admit it.
+    expect([...DEFAULT_RETIRED_LANES].sort()).toEqual([
+      "Alghanim Electronics",
+      "Bomai",
+      "Hobby Center",
+      "YasO",
+    ]);
     expect(urls.some((u) => u.includes("nextstore.com.kw"))).toBe(true);
+    // REEA-1447 AC-3 — a retired lane is not contacted, so its attempts stop
+    // growing and it leaves the advertised store count.
+    expect(urls.some((u) => u.includes("alghanim-store.com"))).toBe(false);
   });
 
   it("counts a Next Store hop that never painted the grid as a blocked failure, not a zero", async () => {

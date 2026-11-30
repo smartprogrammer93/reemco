@@ -31,13 +31,15 @@ import { summarizeResponders, type LiveSearchResult } from "@/lib/collect/covera
 /**
  * REEA-1362 — the lanes a fresh results fan-out dispatches. It is the fixed
  * adapter presentation order (COVERAGE_ORDER, parity-pinned to COLLECTORS)
- * minus the three code-level retirements in DEFAULT_RETIRED_LANES
- * (Bomai / Hobby Center / YasO — "no addressable catalogue", PM ruling on
- * REEA-1225). Kept as a constant so the loading flash can reserve the strip's
- * count before the run starts; the live strip always prefers the run's own
- * lane list when the page supplies it.
+ * minus the code-level retirements in DEFAULT_RETIRED_LANES (Bomai / Hobby
+ * Center / YasO on the PM ruling on REEA-1225; Alghanim Electronics added by
+ * the CEO's D2 answer on REEA-1446 / REEA-1447). Kept as a constant so the
+ * loading flash can reserve the strip's count before the run starts; the live
+ * strip always prefers the run's own lane list when the page supplies it.
+ * Pinned by `reea1447-zero-success.test.ts` to COVERAGE_ORDER minus
+ * DEFAULT_RETIRED_LANES, so it cannot drift from the configured lane set.
  */
-export const DEFAULT_LANE_TOTAL = 21;
+export const DEFAULT_LANE_TOTAL = 20;
 
 export type CollectionPhase = "collecting" | "partial" | "stopped" | "complete" | "degraded";
 

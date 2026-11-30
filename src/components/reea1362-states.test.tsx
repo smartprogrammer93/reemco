@@ -97,7 +97,7 @@ describe("loading state (ST-01)", () => {
   it("reserves 64px rows, carries aria-busy and the 0 / N collecting strip from first paint", () => {
     const html = renderToStaticMarkup(<LoadingFallback locale="en" />);
     expect(html).toContain('aria-busy="true"');
-    expect(html).toContain("0 / 21 ANSWERED · COLLECTING");
+    expect(html).toContain("0 / 20 ANSWERED · COLLECTING");
     // CSS uppercases the label; the raw text keeps the shipped sentence.
     expect(html).toContain("Checking live stores…");
     expect(html).toContain("WAITING…");
@@ -116,9 +116,11 @@ describe("loading state (ST-01)", () => {
   });
 
   it("exports the pinned dispatched-lane total", () => {
-    expect(DEFAULT_LANE_TOTAL).toBe(21);
+    // REEA-1447 — Alghanim Electronics retired this cycle: 24 adapters minus
+    // the four code-level retirements (Bomai / Hobby Center / YasO / Alghanim).
+    expect(DEFAULT_LANE_TOTAL).toBe(20);
     const html = renderToStaticMarkup(<CollectionLoadingPanel locale="en" />);
-    expect(html).toContain("0 / 21 ANSWERED");
+    expect(html).toContain("0 / 20 ANSWERED");
   });
 });
 

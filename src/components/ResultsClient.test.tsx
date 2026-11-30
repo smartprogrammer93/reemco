@@ -1296,12 +1296,14 @@ describe("cold-start zero handling (REEA-437)", () => {
 describe("collecting busy state on the collection strip (REEA-447 R1 / REEA-1362)", () => {
   it("ships the reserved collecting panel with aria-busy in the served markup", () => {
     // REEA-1362 — the loading flash is the state library's collecting panel:
-    // a 64px strip from the first paint (0 / 21 ANSWERED · COLLECTING,
+    // a 64px strip from the first paint (0 / 20 ANSWERED · COLLECTING,
     // CHECKING LIVE STORES…) plus three reserved 64px rows.
+    // REEA-1447 — Alghanim Electronics retired, so the pinned dispatched total
+    // is 20 (COVERAGE_ORDER minus the four code-level retirements).
     const html = renderToStaticMarkup(<LoadingFallback locale="en" />);
     expect(html).toContain('data-collection-strip="true"');
     expect(html).toContain('aria-busy="true"');
-    expect(html).toContain("0 / 21 ANSWERED");
+    expect(html).toContain("0 / 20 ANSWERED");
     expect(html).toContain("WAITING…");
     expect(html.match(/class="rc-state-row"/g)?.length ?? 0).toBe(3);
   });

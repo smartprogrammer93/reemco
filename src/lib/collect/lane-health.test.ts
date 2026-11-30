@@ -66,11 +66,20 @@ describe("DEFAULT_RETIRED_LANES (AC-6 / REEA-1221)", () => {
     // REEA-1225 (2026-11-26) took exactly three lanes out on evidence that their
     // storefront carries no in-market catalogue at all — not because they fail.
     // Next Store, which used to be retired here, is re-admitted and dispatched.
-    expect([...DEFAULT_RETIRED_LANES].sort()).toEqual(["Bomai", "Hobby Center", "YasO"]);
+    // REEA-1447 — Alghanim Electronics is retired this cycle on the CEO's D2
+    // answer (REEA-1446): 4,176/4,176 failures and 0 offers in W49, a lane the
+    // shelf advertised while it answered nothing. Reversible via the canary.
+    expect([...DEFAULT_RETIRED_LANES].sort()).toEqual([
+      "Alghanim Electronics",
+      "Bomai",
+      "Hobby Center",
+      "YasO",
+    ]);
     expect(DEFAULT_RETIRED_LANES).not.toContain("Next Store");
     expect(DEFAULT_RETIRED_LANES).not.toContain("Lulu Hypermarket");
     expect(DEFAULT_RETIRED_LANES).not.toContain("BinSina");
     expect(DEFAULT_RETIRED_LANES).not.toContain("Yousifi");
+    expect(DEFAULT_RETIRED_LANES).not.toContain("Xcite");
   });
 });
 

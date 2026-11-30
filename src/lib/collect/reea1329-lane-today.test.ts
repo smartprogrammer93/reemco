@@ -134,7 +134,7 @@ describe("REEA-1329 — /api/lane-health publishes the today bucket", () => {
     const res = await GET();
     const body = (await res.json()) as {
       lanes: unknown[];
-      breaches: unknown[];
+      breaches: Array<{ merchant: string; zeroSuccess: boolean }>;
       today: {
         day: string;
         partial: boolean;
@@ -144,7 +144,11 @@ describe("REEA-1329 — /api/lane-health publishes the today bucket", () => {
       };
     };
     expect(body.lanes).toEqual([]);
-    expect(body.breaches).toEqual([]);
+    // REEA-1447 — the top-level breach list is no longer empty when a lane is
+    // at literal zero TODAY: the zero-success rule names Xcite from the same
+    // today bucket, independent of the (empty) rolling-week window.
+    expect(body.breaches.map((b) => b.merchant)).toEqual(["Xcite"]);
+    expect(body.breaches[0]?.zeroSuccess).toBe(true);
     expect(body.today.day).toBe(TODAY);
     expect(body.today.partial).toBe(true);
     expect(body.today.policy.min_attempts).toBe(LANE_TODAY_MIN_ATTEMPTS);

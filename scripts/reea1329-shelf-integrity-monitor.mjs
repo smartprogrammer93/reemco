@@ -373,6 +373,15 @@ function evaluateLanes({ weekly, laneHealth }) {
   for (const [merchant, spec] of Object.entries(REQUIRED_FLOORS_FALLBACK)) {
     if (!requiredFloors.has(merchant)) requiredFloors.set(merchant, spec);
   }
+  // REEA-1447 — a lane the served head no longer dispatches is not judged by
+  // the weekly rules (its stored attempts freeze and its quarantine would
+  // otherwise linger for weeks). The zero-success rule still names it on the
+  // day it answered nothing, below.
+  const retiredLanes = new Set(
+    (Array.isArray(laneHealth.body?.policy?.retired_lanes) ? laneHealth.body.policy.retired_lanes : [])
+      .map((m) => String(m || "").trim())
+      .filter(Boolean),
+  );
   // REEA-1329 — a "week" that is really today's partial data cannot carry the
   // weekly-only gates (quarantine and comparison depth need a complete week).
   const completeWeekBasis = weekBasis === "last complete ISO week";
@@ -385,6 +394,7 @@ function evaluateLanes({ weekly, laneHealth }) {
     const successRate = 1 - f / a;
     const q = quarantineByName.get(merchant);
     const required = requiredFloors.get(merchant) || null;
+    const retired = retiredLanes.has(merchant);
     out.lanes.push({
       merchant,
       attempts: a,
@@ -394,8 +404,10 @@ function evaluateLanes({ weekly, laneHealth }) {
       owner: q?.owner || "Fullstack Coder",
       recheckAt: q?.recheckAt || null,
       requiredCoverage: Boolean(required),
+      retired,
       successFloor: required ? required.successFloor : FLOOR,
     });
+    if (retired) continue;
     // REEA-1407 AC-3 — a must-carry lane below ITS floor is a coverage breach
     // (critical), filed through this monitor's existing deduped path. This is
     // the case the 50% rule missed: Xcite at 66.2% was "healthy".
@@ -461,20 +473,31 @@ function evaluateLanes({ weekly, laneHealth }) {
   // the head's own computation (same policy, same evidence); file it unless a
   // must-carry breach already named this lane, so one standing breach is one
   // ticket.
+  // REEA-1447 — the served head also publishes the zero-success rule here: a
+  // lane that failed every attempt in the trailing 24 h is filed with its own
+  // wording, independent of the must-carry floors (and independent of the
+  // retirement decision, which is reversible). A retired lane can still be
+  // named on the day it answered nothing.
   for (const t of out.today?.breaches ?? []) {
     const merchant = String(t?.merchant || "").trim();
     const a = Number(t?.attempts) || 0;
     if (!merchant || a < MIN_ATTEMPTS) continue;
     const f = Math.min(Number(t?.failures) || 0, a);
     const floor = Number(t?.success_floor ?? t?.successFloor);
-    if (!Number.isFinite(floor) || floor <= 0 || floor > 1) continue;
+    const zeroSuccess = t?.zeroSuccess === true || (a > 0 && f >= a);
+    // The zero-success rule needs no floor: literal zero is a breach on its
+    // own. A floor-bearing today breach still needs a usable floor.
+    if (!zeroSuccess && (!Number.isFinite(floor) || floor <= 0 || floor > 1)) continue;
     const successRate = 1 - f / a;
-    if (successRate >= floor || mustCarryBreached.has(merchant)) continue;
+    if (!zeroSuccess && successRate >= floor) continue;
+    if (mustCarryBreached.has(merchant)) continue;
     mustCarryBreached.add(merchant);
     out.breaches.push({
       // Stable wording so a standing today-breach dedupes onto one ticket
       // instead of filing a fresh one on every run (the ticket's dedupe rule).
-      condition: `must-carry lane ${merchant} below its ${(floor * 100).toFixed(0)}% floor on today's partial bucket`,
+      condition: zeroSuccess
+        ? `lane ${merchant} at 0% success in the trailing 24h (${f}/${a} attempts) — zero-success rule`
+        : `must-carry lane ${merchant} below its ${(floor * 100).toFixed(0)}% floor on today's partial bucket`,
       subject: `lane ${merchant}`,
       locale: null,
       severity: "critical",
@@ -484,12 +507,14 @@ function evaluateLanes({ weekly, laneHealth }) {
         failures: f,
         successRate,
         week: `${t.day || new Date().toISOString().slice(0, 10)} (partial)`,
-        requiredCoverage: true,
-        successFloor: floor,
-        floorReason: String(t?.reason || ""),
+        requiredCoverage: Boolean(t?.requiredCoverage ?? !zeroSuccess),
+        successFloor: Number.isFinite(floor) && floor > 0 && floor <= 1 ? floor : null,
+        floorReason: String(t?.floorReason || t?.reason || ""),
         owner: String(t?.owner || "Fullstack Coder"),
         recheckAt: t?.recheck_at || t?.recheckAt || null,
         today: true,
+        zeroSuccess,
+        window: t?.window || { kind: "trailing_24h", day: t?.day || null, partial: true },
       },
     });
   }
@@ -939,7 +964,8 @@ const runLine = [
   `- Panel: ${pagesChecked} page loads (${PANEL_PAGES.length} pages + ${QUERIES.length + ZERO_QUERIES.length} queries × ${LOCALES.length} locales × ${WIDTHS.length} widths)`,
   `- Unstable reads (not evaluated): ${pages.filter((p) => p.stable === false).length}`,
   `- Lane health: week ${lane.week ?? "n/a"}${lane.weekBasis && lane.weekBasis !== "last complete ISO week" ? ` (basis: ${lane.weekBasis}; the 50% quarantine and 20% depth gates need a complete week and were not applied)` : ""} · ${lane.lanes.length} measured lanes · ${lane.quarantined.length} quarantined · comparison_depth ${lane.comparisonDepth ? (lane.comparisonDepth.ratio * 100).toFixed(1) + "%" : "n/a"}${lane.depthGateApplied === false ? " (gate not applied — partial basis)" : ""}`,
-  `- Today (partial, ${lane.today?.day || "n/a"}): ${lane.today ? `${lane.today.lanes.length} measured lanes · ${lane.today.breaches.length} must-carry breaches` : "not published by the served head"}`,
+  `- Today (partial, ${lane.today?.day || "n/a"}): ${lane.today ? `${lane.today.lanes.length} measured lanes · ${lane.today.breaches.length} today breaches (must-carry floor + zero-success rule)` : "not published by the served head"}`,
+  `- Retired lanes (excluded from the weekly gates): ${lane.lanes.filter((l) => l.retired).map((l) => l.merchant).join(", ") || "none"}`,
   `- Breaches: ${breaches.length} measured · ${filed.length} filed · ${deduped.length} deduped${FORCE_BREACH ? " · forced control included" : ""}`,
   FORCE_BREACH ? "- Mode: **negative control** (one synthetic coverage breach injected to exercise the filing path)." : null,
   clean ? "- Result: **clean** — no coverage or lane breach." : `- Result: **breach** — see ${[...filed, ...deduped].map((f) => `[${f.identifier}](/REEA/issues/${f.identifier})`).join(", ") || "dry run"}.`,

@@ -69,6 +69,10 @@ describe("REEA-557 Alghanim Electronics lane", () => {
   it("empty whole-query answer gets one bounded per-word round, gate scores the ORIGINAL query", async () => {
     resetDiscoveryCache();
     const seenQ: string[] = [];
+    // REEA-1447 — Alghanim Electronics is retired this cycle (CEO D2 on
+    // REEA-1446), so this whole-fan-out probe re-admits it explicitly, the
+    // same path the canary uses; the lane's own adapter test above runs
+    // without the fan-out filter.
     const { notes } = await collectLiveResults("coffee 50g", {
       fetchImpl: async (url) => {
         // Only the Alghanim lane's hops are tracked; sibling collectors fan out
@@ -87,6 +91,7 @@ describe("REEA-557 Alghanim Electronics lane", () => {
           { headers: { "content-type": "text/html" } },
         );
       },
+      readmittedLanes: ["Alghanim Electronics"],
     });
     expect(seenQ[0]).toBe("coffee 50g");
     expect(seenQ).toContain("coffee");

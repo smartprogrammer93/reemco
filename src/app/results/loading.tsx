@@ -1,7 +1,7 @@
 /**
  * REEA-114 — results loading state. REEA-1362 rebuilds it as the state
  * library's collecting panel (Mizan spec §3.13 / §4.2): a 64px collection
- * strip from the first paint (`0 / 21 ANSWERED · COLLECTING`,
+ * strip from the first paint (`0 / 20 ANSWERED · COLLECTING`,
  * `CHECKING LIVE STORES…`, `aria-busy="true"`) and three reserved 64px rows
  * (rank, 8px sunken bar + 38% brand overlay, `WAITING…` 8px amber). No
  * spinner, no fake price.

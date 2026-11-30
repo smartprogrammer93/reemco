@@ -190,19 +190,21 @@ describe("REEA-262 staged adapter dispatch", () => {
 
     // Scheduled-and-silent would look identical for the new stores: each
     // one must also have answered with parsed hits and no error note.
+    // REEA-1447 — Alghanim Electronics is retired this cycle (CEO D2 on
+    // REEA-1446), so it is not dispatched and contributes no note.
     for (const merchant of [
       "Quadra Stores",
       "Lulu Hypermarket",
       "Aster Pharmacy",
       "Nahdi",
       "Danube Home",
-      "Alghanim Electronics",
       "BinSina",
     ]) {
       const note = snap.notes.find((n) => n.merchant === merchant);
       expect(note?.hits, `${merchant} must contribute hits`).toBeGreaterThan(0);
       expect(note?.error).toBeUndefined();
     }
+    expect(snap.notes.find((n) => n.merchant === "Alghanim Electronics")).toBeUndefined();
 
     // The offers themselves ride the merged cards (price + availability).
     const card = snap.products[0];

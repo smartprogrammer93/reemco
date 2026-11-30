@@ -463,6 +463,217 @@ export function requiredLaneTodayBreaches(
   return out;
 }
 
+/**
+ * REEA-1447 — the ZERO-SUCCESS rule: a lane that failed EVERY attempt in the
+ * trailing 24 h is a breach no matter what floor it carries. The weekly
+ * quarantine is deliberately a "below 50% weekly success" gate, so a lane at
+ * literal zero can sit outside `quarantined` and outside the must-carry
+ * subset (Alghanim Electronics measured 4,176/4,176 failures and 0 offers in
+ * W49 while only Xcite was required). A lane that answers nothing is a trust
+ * cost even when it is not a must-carry retailer.
+ *
+ * Basis: the SAME per-lane daily evidence the serve tail already writes (the
+ * `today.lanes` bucket), never a second store read and never the rolling-week
+ * window ([REEA-1441](/REEA/issues/REEA-1441) owns that fix). The sample guard
+ * is the same 100-attempt floor the other lane rules use, so a handful of
+ * quiet-morning probes cannot breach a lane.
+ */
+export const LANE_ZERO_SUCCESS_MIN_ATTEMPTS = 100;
+
+/** One lane at literal 0% success in the trailing-24h (today) bucket. */
+export interface LaneZeroSuccessBreach {
+  merchant: string;
+  day: string;
+  attempts: number;
+  failures: number;
+  successRate: 0;
+  successFloor: number;
+  reason: string;
+  recheckAt: string;
+  /** The rule that produced this entry, so a reader cannot confuse it with the
+   *  weekly must-carry floor. */
+  zeroSuccess: true;
+  /** The window the attempts/failures were measured over. */
+  window: { kind: "trailing_24h"; day: string; partial: boolean };
+  /** Present when the lane is also a must-carry lane. */
+  requiredCoverage?: boolean;
+  floorReason?: string;
+}
+
+/**
+ * REEA-1447 — every lane whose today bucket has `attempts >= 100` and zero
+ * successes. Derived from the stored per-lane evidence only; a lane with no
+ * evidence today is not a breach (it simply was not dispatched), and a lane
+ * that answered once is not at literal zero.
+ */
+export function zeroSuccessBreaches(
+  state: LaneHealthState,
+  now = Date.now(),
+): LaneZeroSuccessBreach[] {
+  const day = utcDayOf(now);
+  const recheckAt = utcDayOf(now + LANE_QUARANTINE_RECHECK_DAYS * DAY_MS);
+  const out: LaneZeroSuccessBreach[] = [];
+  for (const row of laneTodayTable(state, now)) {
+    if (row.attempts < LANE_ZERO_SUCCESS_MIN_ATTEMPTS) continue;
+    if (row.failures < row.attempts) continue; // literal zero, not "mostly failing"
+    const required = requiredLaneFloor(row.merchant);
+    out.push({
+      merchant: row.merchant,
+      day,
+      attempts: row.attempts,
+      failures: row.attempts,
+      successRate: 0,
+      successFloor: row.successFloor,
+      reason: required
+        ? `Must-carry lane ${row.merchant} failed every one of its ${row.attempts} attempts in the trailing 24 h — zero offers and zero successful answers (zero-success rule, REEA-1447).`
+        : `Lane ${row.merchant} failed every one of its ${row.attempts} attempts in the trailing 24 h — zero offers and zero successful answers (zero-success rule, REEA-1447).`,
+      recheckAt,
+      zeroSuccess: true,
+      window: { kind: "trailing_24h", day, partial: true },
+      ...(required ? { requiredCoverage: true, floorReason: required.reason } : {}),
+    });
+  }
+  out.sort((a, b) => a.merchant.localeCompare(b.merchant));
+  return out;
+}
+
+/** One breach entry as published by `/api/lane-health.breaches`. */
+export interface LaneBreach {
+  merchant: string;
+  /** Attempts over the window named by `window` (trailing 24 h for the
+   *  zero-success rule, the rolling week for the must-carry floor). */
+  attempts: number;
+  failures: number;
+  successRate: number;
+  successFloor: number;
+  reason: string;
+  recheckAt: string;
+  /** True when this entry was produced by the zero-success rule. */
+  zeroSuccess: boolean;
+  /** The lane is must-carry. */
+  requiredCoverage: boolean;
+  window:
+    | { kind: "trailing_24h"; day: string; partial: boolean }
+    | { kind: "rolling_7d"; start: string; end: string };
+  /** When a zero-success lane is ALSO below its weekly floor, the weekly
+   *  detail rides the same entry so one lane is one breach. */
+  weekly?: {
+    attempts: number;
+    failures: number;
+    successRate: number;
+    successFloor: number;
+    reason: string;
+    window: { kind: "rolling_7d"; start: string; end: string };
+  };
+}
+
+/**
+ * REEA-1447 AC-1 — the breach list `/api/lane-health` publishes. It merges the
+ * existing weekly must-carry floor breaches with the zero-success rule, one
+ * entry per merchant. A lane at literal zero today headlines its trailing-24h
+ * numbers (the AC asks for those) and carries its weekly detail underneath;
+ * a lane that only breaches its weekly floor keeps the weekly framing.
+ */
+export function laneBreaches(state: LaneHealthState, now = Date.now()): LaneBreach[] {
+  const weekly = requiredLaneBreaches(state, now);
+  const weeklyByName = new Map(weekly.map((b) => [b.merchant, b] as const));
+  const window = laneQuarantineWindow(now);
+  const out: LaneBreach[] = [];
+  const seen = new Set<string>();
+  for (const z of zeroSuccessBreaches(state, now)) {
+    seen.add(z.merchant);
+    const w = weeklyByName.get(z.merchant);
+    out.push({
+      merchant: z.merchant,
+      attempts: z.attempts,
+      failures: z.failures,
+      successRate: z.successRate,
+      successFloor: z.successFloor,
+      reason: z.reason,
+      recheckAt: z.recheckAt,
+      zeroSuccess: true,
+      requiredCoverage: Boolean(z.requiredCoverage),
+      window: z.window,
+      ...(w
+        ? {
+            weekly: {
+              attempts: w.attempts,
+              failures: w.failures,
+              successRate: w.successRate,
+              successFloor: w.successFloor,
+              reason: w.reason,
+              window: { kind: "rolling_7d" as const, start: window.start, end: window.end },
+            },
+          }
+        : {}),
+    });
+  }
+  for (const w of weekly) {
+    if (seen.has(w.merchant)) continue;
+    out.push({
+      merchant: w.merchant,
+      attempts: w.attempts,
+      failures: w.failures,
+      successRate: w.successRate,
+      successFloor: w.successFloor,
+      reason: w.reason,
+      recheckAt: w.recheckAt,
+      zeroSuccess: false,
+      requiredCoverage: true,
+      window: { kind: "rolling_7d", start: window.start, end: window.end },
+    });
+  }
+  out.sort(
+    (a, b) =>
+      a.successRate - b.successRate ||
+      Number(b.zeroSuccess) - Number(a.zeroSuccess) ||
+      a.merchant.localeCompare(b.merchant),
+  );
+  return out;
+}
+
+/** The today-bucket breach entry shape (zero-success rule or must-carry). */
+export type LaneTodayBreach =
+  | LaneZeroSuccessBreach
+  | {
+      merchant: string;
+      day: string;
+      attempts: number;
+      failures: number;
+      successRate: number;
+      successFloor: number;
+      reason: string;
+      recheckAt: string;
+      zeroSuccess: false;
+      requiredCoverage: true;
+      window: { kind: "trailing_24h"; day: string; partial: boolean };
+    };
+
+/**
+ * REEA-1447 — the today bucket's breach list: the zero-success rule for every
+ * lane, plus the must-carry floor for lanes the zero rule did not already
+ * name (one lane, one entry). This is the block the shelf-integrity monitor
+ * files from, so a lane at literal zero is named on the day it fails instead
+ * of waiting for a complete week.
+ */
+export function laneTodayBreaches(
+  state: LaneHealthState,
+  now = Date.now(),
+): LaneTodayBreach[] {
+  const zero = zeroSuccessBreaches(state, now);
+  const seen = new Set(zero.map((b) => b.merchant));
+  const required = requiredLaneTodayBreaches(state, now).filter((b) => !seen.has(b.merchant));
+  return [
+    ...zero,
+    ...required.map((b) => ({
+      ...b,
+      zeroSuccess: false as const,
+      requiredCoverage: true as const,
+      window: { kind: "trailing_24h" as const, day: b.day, partial: true },
+    })),
+  ];
+}
+
 /** Test/diagnostic helper: an empty state, re-exported so callers do not need
  *  to reach into lane-health for the shape. */
 export function emptyQuarantineState(): LaneHealthState {
