@@ -32,6 +32,13 @@
  * (`REEA-1329`) — stamp, pages checked, breaches filed — so the board can see
  * the cadence without reading CI logs.
  *
+ * Cadence (Paperclip routine `e9a05c77-56c5-4fd3-aa2f-0b0fa1b08c2e`, "Shelf-
+ * integrity weekly monitor"): weekly, Sunday 02:00 Asia/Kuwait (cron
+ * `0 2 * * 0`). Each fire creates a fresh execution issue under REEA-1329, and
+ * the heartbeat runs this script with that issue as `PAPERCLIP_TASK_ID`, so the
+ * run record and any breach ticket have a dated home. The routine's
+ * `skip_if_active` policy stops a second run while one is still open.
+ *
  * Usage (the exact command QA can replay):
  *   BASE_URL=https://ns539626.ip-144-217-72.net OUT=/tmp/reea1329.json \
  *     SHOTS=/tmp/reea1329-shots node scripts/reea1329-shelf-integrity-monitor.mjs
