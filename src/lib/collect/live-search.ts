@@ -1860,16 +1860,32 @@ async function ounassHop(fetchImpl: FetchImpl, url: string, signal: AbortSignal)
  * shared bounded body read.
  */
 export const XCITE_ALGOLIA_URL = "https://www.xcite.com/api/algolia/proxy";
-/** Browser-shaped headers: the edge's bot rules answer a Chrome identity where
- *  a bare JSON POST is bounced (the request is the site's own frontend call). */
-export const XCITE_EDGE_HEADERS: Record<string, string> = {
-  accept: "application/json, text/plain, */*",
-  "accept-language": "en-US,en;q=0.9",
-  "user-agent":
-    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36",
-  origin: "https://www.xcite.com",
-  referer: "https://www.xcite.com/",
-};
+/**
+ * Browser-shaped identity ladder for the edge. The hop IS the storefront's own
+ * frontend call, so the verified-crawler identity leads (Imperva allow-lists
+ * it), the scripted-Chrome set follows with sec-ch-ua/sec-fetch, and the plain
+ * runtime fingerprint is last — the same three-step rotation the CF lanes ride
+ * (REEA-272/369), with `accept: application/json` because this is the JSON API.
+ */
+export const XCITE_EDGE_IDENTITIES: readonly Record<string, string>[] = [
+  {
+    ...VERIFIED_BOT_HEADERS,
+    accept: "application/json, text/plain, */*",
+    "sec-fetch-dest": "empty",
+    "sec-fetch-mode": "cors",
+    "sec-fetch-site": "same-origin",
+  },
+  {
+    ...CHALLENGE_HEADERS,
+    accept: "application/json, text/plain, */*",
+    "sec-fetch-dest": "empty",
+    "sec-fetch-mode": "cors",
+    "sec-fetch-site": "same-origin",
+    origin: "https://www.xcite.com",
+    referer: "https://www.xcite.com/",
+  },
+  { accept: "application/json, text/plain, */*", "accept-language": "en-US,en;q=0.9" },
+];
 /** Bounded redirect budget for the edge challenge (measured loops exceed 20). */
 export const XCITE_MAX_REDIRECTS = 6;
 
@@ -1892,42 +1908,72 @@ export async function fetchFollowingCookies(
   url: string,
   init: RequestInit,
   signal: AbortSignal,
-  opts: { maxRedirects?: number; headers?: Record<string, string> } = {},
+  opts: {
+    maxRedirects?: number;
+    headers?: Record<string, string>;
+    /** REEA-1407 — identity ladder: an edge that answers 403 to one identity
+     *  often passes the next (Imperva allow-lists the verified crawler; the
+     *  scripted-Chrome set carries sec-ch-ua/sec-fetch; the plain set is the
+     *  runtime's own TLS/H2 fingerprint). The jar persists across identities so
+     *  a cookie seeded by one is replayed on the next. */
+    identities?: readonly Record<string, string>[];
+  } = {},
 ): Promise<{ res: Response; hops: EdgeHopTrace[] }> {
   const maxRedirects = opts.maxRedirects ?? XCITE_MAX_REDIRECTS;
   const jar = new Map<string, string>();
   const hops: EdgeHopTrace[] = [];
-  let current = url;
-  let method = typeof init.method === "string" ? init.method.toUpperCase() : "GET";
-  let body = init.body;
-  for (let hop = 0; hop <= maxRedirects; hop += 1) {
-    if (signal.aborted) throw new Error("The operation was aborted due to timeout");
-    const headers = new Headers(init.headers);
-    for (const [k, v] of Object.entries(opts.headers ?? {})) headers.set(k, v);
-    if (jar.size > 0) headers.set("cookie", [...jar].map(([k, v]) => `${k}=${v}`).join("; "));
-    const started = Date.now();
-    const res = await fetchImpl(current, { ...init, method, body, headers, redirect: "manual", cache: "no-store", signal });
-    const location = res.headers.get("location") ?? undefined;
-    hops.push({ status: res.status, ...(location ? { location } : {}), ms: Date.now() - started });
-    for (const sc of res.headers.getSetCookie?.() ?? []) {
-      const kv = sc.split(";")[0];
-      const i = kv.indexOf("=");
-      if (i > 0) jar.set(kv.slice(0, i).trim(), kv.slice(i + 1).trim());
+  const identities = opts.identities && opts.identities.length > 0 ? opts.identities : [opts.headers ?? {}];
+  let lastStatus = 0;
+  let redirectLoop = false;
+  for (const identity of identities) {
+    if (signal.aborted) break;
+    let current = url;
+    let method = typeof init.method === "string" ? init.method.toUpperCase() : "GET";
+    let body = init.body;
+    for (let hop = 0; hop <= maxRedirects; hop += 1) {
+      if (signal.aborted) throw new Error("The operation was aborted due to timeout");
+      const headers = new Headers(init.headers);
+      for (const [k, v] of Object.entries(identity)) headers.set(k, v);
+      for (const [k, v] of Object.entries(opts.headers ?? {})) headers.set(k, v);
+      if (jar.size > 0) headers.set("cookie", [...jar].map(([k, v]) => `${k}=${v}`).join("; "));
+      const started = Date.now();
+      const res = await fetchImpl(current, { ...init, method, body, headers, redirect: "manual", cache: "no-store", signal });
+      const location = res.headers.get("location") ?? undefined;
+      hops.push({ status: res.status, ...(location ? { location } : {}), ms: Date.now() - started });
+      for (const sc of res.headers.getSetCookie?.() ?? []) {
+        const kv = sc.split(";")[0];
+        const i = kv.indexOf("=");
+        if (i > 0) jar.set(kv.slice(0, i).trim(), kv.slice(i + 1).trim());
+      }
+      const isRedirect = res.status >= 300 && res.status < 400 && Boolean(location);
+      if (!isRedirect) {
+        lastStatus = res.status;
+        if (res.ok) return { res: await readCappedResponse(res), hops };
+        // Not a redirect and not OK: this identity was rejected (403/429/5xx).
+        // Try the next identity with whatever cookie the edge just seeded.
+        break;
+      }
+      // 303 (and 301/302 for a non-GET) become a body-less GET, as a browser does.
+      if (res.status === 303 || (res.status !== 307 && res.status !== 308 && method !== "GET")) {
+        method = "GET";
+        body = undefined;
+      }
+      current = new URL(location as string, current).toString();
+      if (hop === maxRedirects) {
+        lastStatus = res.status;
+        redirectLoop = true;
+      }
     }
-    const isRedirect = res.status >= 300 && res.status < 400 && Boolean(location);
-    if (!isRedirect) {
-      if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      return { res: await readCappedResponse(res), hops };
-    }
-    // 303 (and 301/302 for a non-GET) become a body-less GET, as a browser does.
-    if (res.status === 303 || (res.status !== 307 && res.status !== 308 && method !== "GET")) {
-      method = "GET";
-      body = undefined;
-    }
-    current = new URL(location as string, current).toString();
   }
-  const last = hops[hops.length - 1]?.status ?? 0;
-  throw new Error(`redirect loop after ${maxRedirects} hops (HTTP ${last})`);
+  const err = new Error(
+    redirectLoop
+      ? `redirect loop after ${maxRedirects} hops (HTTP ${lastStatus})`
+      : lastStatus > 0
+        ? `HTTP ${lastStatus}`
+        : `redirect loop (${hops.length} hops)`,
+  );
+  (err as Error & { hops?: EdgeHopTrace[] }).hops = hops;
+  throw err;
 }
 
 /* ------------------------------------ REEA-1466 — live coupon hop ---- */
@@ -2017,7 +2063,7 @@ export const COLLECTORS: RetailerCollector[] = [
           }),
         },
         AbortSignal.timeout(LIVE_SEARCH_TIMEOUT_MS),
-        { headers: XCITE_EDGE_HEADERS },
+        { identities: XCITE_EDGE_IDENTITIES },
       );
       // REEA-1466 — live coupon hop: the PDP's own `potentialPromotion[]`.
       // Bounded to the cheapest answered offers (the rows a card would lead

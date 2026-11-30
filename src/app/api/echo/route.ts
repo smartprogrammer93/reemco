@@ -57,7 +57,7 @@ import {
 import { getSharedKv } from "@/lib/collect/kv";
 import {
   XCITE_ALGOLIA_URL,
-  XCITE_EDGE_HEADERS,
+  XCITE_EDGE_IDENTITIES,
   type EdgeHopTrace,
   classifyLaneError,
   fetchFollowingCookies,
@@ -425,7 +425,7 @@ async function probeXcite(fetchImpl: FetchImpl): Promise<Record<string, unknown>
         XCITE_URL,
         { method: "POST", headers: { "content-type": "application/json" }, body },
         AbortSignal.timeout(XCITE_WINDOW_MS),
-        { headers: XCITE_EDGE_HEADERS },
+        { identities: XCITE_EDGE_IDENTITIES },
       );
       const text = await res.text();
       let hits: number | null = null;
@@ -437,6 +437,10 @@ async function probeXcite(fetchImpl: FetchImpl): Promise<Record<string, unknown>
       }
       attempts.push({ attempt, status: res.status, ms: Date.now() - started, bytes: text.length, hits: hits ?? undefined, hops });
     } catch (err) {
+      // REEA-1407 — a rejected identity ladder still reports the redirect
+      // trace the helper attached, so a 403 is readable as "302 → 403" (edge
+      // challenge) versus a bare 403 (IP-reputation block).
+      const hops = (err as Error & { hops?: EdgeHopTrace[] }).hops;
       attempts.push({
         attempt,
         status: 0,
@@ -444,6 +448,7 @@ async function probeXcite(fetchImpl: FetchImpl): Promise<Record<string, unknown>
         error: describeLaneError(err),
         errorClass: classifyLaneError(err),
         cause: causeChainOf(err),
+        ...(hops ? { hops } : {}),
       });
     }
   }

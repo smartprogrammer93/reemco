@@ -185,6 +185,51 @@ describe("REEA-1407 — the Xcite edge hop (redirect loop from the deployed egre
     expect(parsed.results[0]?.hits).toHaveLength(1);
   });
 
+  it("rotates identities when the edge rejects one (403 → next identity)", async () => {
+    const seen: string[] = [];
+    const impl = (async (_url: string, init?: RequestInit) => {
+      const ua = new Headers(init?.headers).get("user-agent") ?? "plain";
+      seen.push(ua);
+      if (ua === "bot-A") {
+        return new Response("blocked", {
+          status: 403,
+          headers: { "set-cookie": "visid_incap_9=seeded; Path=/" },
+        });
+      }
+      return new Response(JSON.stringify(HITS), { status: 200, headers: { "content-type": "application/json" } });
+    }) as unknown as typeof fetch;
+    const { res, hops } = await fetchFollowingCookies(
+      impl as never,
+      XCITE_ALGOLIA_URL,
+      { method: "POST", body: "{}" },
+      AbortSignal.timeout(4_000),
+      { identities: [{ "user-agent": "bot-A" }, { "user-agent": "chrome-B" }] },
+    );
+    expect(seen).toEqual(["bot-A", "chrome-B"]);
+    expect(hops.map((h) => h.status)).toEqual([403, 200]);
+    expect(res.status).toBe(200);
+  });
+
+  it("attaches the hop trace to a rejected ladder (403 readable as a chain)", async () => {
+    const impl = (async () =>
+      new Response("blocked", { status: 403 })) as unknown as typeof fetch;
+    const err = await fetchFollowingCookies(
+      impl as never,
+      XCITE_ALGOLIA_URL,
+      { method: "POST" },
+      AbortSignal.timeout(4_000),
+      { identities: [{ "user-agent": "bot-A" }, { "user-agent": "chrome-B" }] },
+    ).then(
+      () => {
+        throw new Error("expected the ladder to be rejected");
+      },
+      (e: unknown) => e as Error & { hops?: Array<{ status: number }> },
+    );
+    expect(err.message).toBe("HTTP 403");
+    expect(err.hops?.map((h) => h.status)).toEqual([403, 403]);
+    expect(classifyLaneError(err)).toBe("http_rejection");
+  });
+
   it("gives up honestly after the bounded redirect budget", async () => {
     const impl = (async () =>
       new Response("", {
