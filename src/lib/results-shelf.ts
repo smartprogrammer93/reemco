@@ -41,6 +41,32 @@ import { hiddenShelfMatches } from "@/lib/hidden-matches";
 export const RESULTS_PAGE_SIZE = 20;
 
 /**
+ * REEA-1430 — the payload's own query intent for a served set. Every card is
+ * stamped at serve time, so the first one answers for the page; null means the
+ * feed predates the classifier (the page then makes no zero-hero claim).
+ */
+export function payloadIntentOf(
+  products: readonly NormalizedProduct[],
+): NonNullable<NormalizedProduct["intent"]> | null {
+  for (const p of products) if (p.intent) return p.intent;
+  return null;
+}
+
+/** REEA-1430 — how many of these cards the classifier placed in the hero band. */
+export function heroCountOf(products: readonly NormalizedProduct[]): number {
+  return products.filter((p) => p.scope === "hero").length;
+}
+
+/** REEA-1430 — the closest card a zero-hero page can name: the shelf's own
+ *  first card (recovery head, then accessory, then related, then the remaining
+ *  primary rows). Pure; never invents a card. */
+export function closestCardOf(
+  ordered: readonly NormalizedProduct[],
+): NormalizedProduct | null {
+  return ordered.length > 0 ? ordered[0] : null;
+}
+
+/**
  * REEA-1201 (Bet 7A-2) — the three sections the honest shelf renders:
  * primary shelf cards, the labelled accessory band, and the existing related
  * band. Accessory cards NEVER enter `primary` (AC 7b-2).
@@ -229,10 +255,20 @@ export function rankPrimaryByEffective(
   // is derived by the same pure predicate, never guessed.
   const tierRank = (p: NormalizedProduct): number =>
     (p.marketTier ?? marketTierOf(p)) === "in_market" ? 0 : 1;
+  // REEA-1430 — the payload's own role decides the band: hero cards lead the
+  // shelf, then in-scope products, then anything the classifier kept in the
+  // primary set without a role. Inside each tier the existing exact-model and
+  // best-effective ordering is preserved byte-for-byte (AC-9). Cards from a
+  // feed that predates the field all rank 2, so the pre-change order stands.
+  const scopeRank = (p: NormalizedProduct): number =>
+    p.scope === "hero" ? 0 : p.scope === "in_scope" ? 1 : 2;
   return [...products].sort((a, b) => {
     const ta = tierRank(a);
     const tb = tierRank(b);
     if (ta !== tb) return ta - tb;
+    const sa = scopeRank(a);
+    const sb = scopeRank(b);
+    if (sa !== sb) return sa - sb;
     const ea = exactRank(a);
     const eb = exactRank(b);
     if (ea !== eb) return ea - eb;
@@ -304,6 +340,7 @@ export function paintedShelfFromProducts(
       comparisonFirst: true,
       finalFlush: true,
       singleTail: budget === CATEGORY_SHELF_CARDS ? 1 : 2,
+      heroFirst: true,
     },
   );
 }
@@ -438,6 +475,15 @@ export interface FlushPaintOptions {
    * Kuwait-first ruling accepts.
    */
   marketFloor?: boolean;
+  /**
+   * REEA-1430 — the shelf's first band is the hero band. When the payload
+   * carries the classifier's `scope`, hero cards paint before every in-scope
+   * or unclassified card, whatever their comparison/price rank; the
+   * comparison-first and in-market-first policies then order WITHIN each
+   * band. Absent `scope` (a feed that predates the classifier) leaves the
+   * pre-change order untouched.
+   */
+  heroFirst?: boolean;
 }
 
 export function freshCardsForFlush(
@@ -503,23 +549,34 @@ export function freshCardsForFlush(
     (marketFloor
       ? (p.marketTier ?? marketTierOf(p)) === "in_market"
       : (p.offers ?? []).some((o) => offerMarket(o.currency) === inMarketScope));
-  let ordered: readonly NormalizedProduct[];
-  if (inMarketFirst) {
-    const local = visible.filter(isInMarket);
-    const foreign = visible.filter((p) => !isInMarket(p));
-    // In-market comparisons lead, then in-market singles; the foreign rows
-    // keep their own comparison-then-single order behind them.
-    ordered = [
-      ...local.filter(isComparison),
-      ...local.filter((p) => !isComparison(p)),
-      ...foreign.filter(isComparison),
-      ...foreign.filter((p) => !isComparison(p)),
-    ];
-  } else if (comparisonFirst) {
-    ordered = [...visible.filter(isComparison), ...visible.filter((p) => !isComparison(p))];
-  } else {
-    ordered = visible;
-  }
+  const orderByPolicy = (rows: readonly NormalizedProduct[]): readonly NormalizedProduct[] => {
+    if (inMarketFirst) {
+      const local = rows.filter(isInMarket);
+      const foreign = rows.filter((p) => !isInMarket(p));
+      // In-market comparisons lead, then in-market singles; the foreign rows
+      // keep their own comparison-then-single order behind them.
+      return [
+        ...local.filter(isComparison),
+        ...local.filter((p) => !isComparison(p)),
+        ...foreign.filter(isComparison),
+        ...foreign.filter((p) => !isComparison(p)),
+      ];
+    }
+    if (comparisonFirst) {
+      return [...rows.filter(isComparison), ...rows.filter((p) => !isComparison(p))];
+    }
+    return rows;
+  };
+  // REEA-1430 — the hero band is the FIRST band. Hero cards paint before every
+  // in-scope/unclassified card; each band keeps the existing policy order
+  // (including the REEA-1450 Kuwait-first floor).
+  const heroLed = opts.heroFirst === true;
+  const ordered: readonly NormalizedProduct[] = heroLed
+    ? [
+        ...orderByPolicy(visible.filter((p) => p.scope === "hero")),
+        ...orderByPolicy(visible.filter((p) => p.scope !== "hero")),
+      ]
+    : orderByPolicy(visible);
   // The bounded single tail only exists to stop a comparison-rich page being
   // drowned by filler. A page with no comparison at all keeps its ordinary
   // wider shelf (six category cards, or the exact-model page) — capping it to
@@ -642,6 +699,54 @@ export function preferRicherSnapshot<T extends { products: readonly NormalizedPr
 }
 
 /**
+ * REEA-1430 — the sync twin of `paintedShelfCardsAcrossStages` over ALREADY
+ * RESOLVED snapshots. The streamed empty-state boundary needs to know whether
+ * any flush painted a card before it claims "no exact match"; the same flush
+ * policy the renderer and the metrics fold apply is reused here so the answer
+ * is the shelf the shopper actually saw. Pure and client-safe.
+ */
+export function paintedShelfFromStagesSync(
+  snaps: readonly {
+    products: readonly NormalizedProduct[];
+    replay?: boolean;
+    seedLead?: boolean;
+  }[],
+  query: string,
+  page: number,
+  country: CountryCode | null,
+  showOutOfStock: boolean,
+): NormalizedProduct[] {
+  let paintedIds: ReadonlySet<string> = new Set<string>();
+  const painted: NormalizedProduct[] = [];
+  const budget = shelfCardBudget(query);
+  const singleTail = budget === CATEGORY_SHELF_CARDS ? 1 : 2;
+  for (let index = 0; index < snaps.length; index += 1) {
+    const snap = snaps[index];
+    const fresh = freshCardsForFlush(
+      resultsShelfCards(snap, query, page, country, showOutOfStock),
+      paintedIds,
+      snap.replay === true,
+      budget,
+      {
+        comparisonFirst: true,
+        finalFlush: index === snaps.length - 1,
+        singleTail,
+        leadFlush: snap.seedLead === true,
+        // REEA-1450 — the same Kuwait-first floor the renderer and the async
+        // fold apply, so this sync mirror describes the painted shelf.
+        marketFloor: true,
+        inMarketFirst: HOME_MARKET,
+        earlySingles: budget === CATEGORY_SHELF_CARDS ? 0 : 1,
+        heroFirst: true,
+      },
+    );
+    painted.push(...fresh);
+    paintedIds = paintedIdsAfter(paintedIds, fresh);
+  }
+  return painted;
+}
+
+/**
  * Async mirror of the streamed paint chain over a run's stage promises: the
  * exact card sequence the served document paints (see StageAppend). Used by
  * the results page's after() tail to fold the duplicate-card counter and the
@@ -705,6 +810,7 @@ export async function paintedShelfCardsAcrossStages(
         // page keeps its first-card paint and the category shelf keeps its
         // comparison-only rule.
         earlySingles: budget === CATEGORY_SHELF_CARDS ? 0 : 1,
+        heroFirst: true,
       },
     );
     painted.push(...fresh);
@@ -812,7 +918,9 @@ export function trimStagesToPaintedDiff(
             // can paint; foreign-only cards wait for the final stage.
             marketFloor: true,
             inMarketFirst: HOME_MARKET,
-            earlySingles: budget === CATEGORY_SHELF_CARDS ? 0 : 1,
+            // REEA-1430 — and the hero band paints first, as the renderer does.
+            earlySingles,
+            heroFirst: true,
           },
         );
         paintedIds = paintedIdsAfter(earlierPainted, fresh);

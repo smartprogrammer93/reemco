@@ -254,6 +254,19 @@ export interface NormalizedProduct {
    * floor, and the renderer then re-derives it with the same pure predicate.
    */
   marketTier?: MarketTier;
+  /**
+   * REEA-1430 — the query intent the serve-time classifier resolved for this
+   * card's query. Payload-carried so the renderer, the EN and the AR page read
+   * ONE server decision instead of each guessing client-side.
+   */
+  intent?: QueryIntent;
+  /**
+   * REEA-1430 — what this card IS relative to that intent (`hero` answers the
+   * query, `in_scope` is a same-family variant, `accessory` a companion
+   * product, `related` affinity only). The banding and the zero-hero honesty
+   * line read this field; the UI never re-derives it.
+   */
+  scope?: CardScope;
 }
 
 /**
@@ -270,6 +283,25 @@ export type MarketTier = "in_market" | "foreign_only";
  * probe read ONE enum.
  */
 export type ProductScope = "primary" | "accessory" | "consumable" | "variant";
+
+/**
+ * REEA-1430 — the query intent the serve-time classifier resolved for the
+ * shopper's query. `model` names one product model ("iphone 15"), `category`
+ * names a product aisle ("laptop", "air fryer"; "ps5" is a platform, so it is
+ * a category), `accessory` names a companion product ("screen protector"),
+ * `brand` names a brand only ("sony"), and `generic` is everything else.
+ * Server-side and payload-carried so EN and AR render the same bands.
+ */
+export type QueryIntent = "model" | "category" | "accessory" | "brand" | "generic";
+
+/**
+ * REEA-1430 — what one served card IS relative to the query intent:
+ * `hero` answers the query (the exact model, or a product of the queried
+ * category), `in_scope` is a same-family/other-variant product, `accessory`
+ * is a companion product, and `related` is affinity only. The shelf bands and
+ * the zero-hero honesty line read this field; the UI never re-derives it.
+ */
+export type CardScope = "hero" | "in_scope" | "accessory" | "related";
 
 /**
  * REEA-1200 (Bet 7A-1) — why the card matched: the query's own identity

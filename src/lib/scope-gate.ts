@@ -34,12 +34,15 @@ import {
   arabicAliasFormsForToken,
   arabicFamilyAliasesForToken,
   arabicPhraseAliasForQuery,
+  carriesExactModel,
   categoryClassesInTitle,
   categoryIntent,
   curatedBrandInTitle,
   dispatchIdentity,
+  exactModelQuery,
   foldArabicForMatch,
   isAccessoryTitle,
+  isCategoryComplementTitle,
   isModelAliasShape,
   latinBridgeDispatch,
   matchesModelIdentity,
@@ -51,12 +54,26 @@ import {
   titleCarriesCode,
   titleMatchesBrand,
 } from "@/lib/relevance";
-import type { MatchReason, ProductScope } from "@/types/product";
+import type { CardScope, MatchReason, ProductScope, QueryIntent } from "@/types/product";
 
 /** The one verdict shape every results card carries (AC 7a-1). */
 export interface ScopeVerdict {
   matchReason: MatchReason;
   productScope: ProductScope;
+  /**
+   * REEA-1430 — the query intent this verdict was decided under, and the
+   * card's role relative to it. Both are payload fields (AC-7) so the shelf
+   * bands and the zero-hero statement read ONE server decision.
+   */
+  intent: QueryIntent;
+  scope: CardScope;
+}
+
+/** REEA-1430 — the query intent and, for a category query, the class id. */
+export interface QueryIntentVerdict {
+  intent: QueryIntent;
+  /** The curated category class id (`laptop`, `air-fryer`, …) or null. */
+  classId: string | null;
 }
 
 /**
@@ -66,7 +83,9 @@ export interface ScopeVerdict {
  * primary slot; `related`-matched cards (a different model, a different
  * product class) never fill one either.
  */
-export function isPrimaryShelfScope(verdict: ScopeVerdict): boolean {
+export function isPrimaryShelfScope(
+  verdict: Pick<ScopeVerdict, "matchReason" | "productScope">,
+): boolean {
   return (
     (verdict.productScope === "primary" || verdict.productScope === "variant") &&
     verdict.matchReason !== "related"
@@ -219,6 +238,128 @@ export function queryProductClass(query: string): string | null {
   if (words.some((w) => PRODUCE_NOUNS.has(w))) return "produce";
   if (PRODUCE_AR.some((w) => folded.includes(w))) return "produce";
   return null;
+}
+
+/* ---------------------------------------------------------------------------
+ * REEA-1430 — query intent. The shelf's first job is the thing the shopper
+ * asked for. A model query ("iphone 15") has an exact answer; a category
+ * query ("laptop", "air fryer", "ps5") has a class answer; an accessory query
+ * ("screen protector") has accessories AS its answer; a brand-only query
+ * ("sony") has family answers. The intent is derived from the query alone and
+ * is locale-independent (Arabic rides the same curated bridges the class
+ * tables use), so EN and AR serve one shelf.
+ * ------------------------------------------------------------------------- */
+
+/** REEA-1430 — the query's intent. Pure and deterministic. */
+export function queryIntentOf(query: string): QueryIntentVerdict {
+  const q = normalizedTitle(query);
+  if (q === "") return { intent: "generic", classId: null };
+  // An accessory query ("iphone 17 pro case", "screen protector") is about the
+  // companion, so its rows are the answer — not accessories of an absent
+  // device (REEA-1430 AC-5).
+  if (isAccessoryTitle(query)) return { intent: "accessory", classId: null };
+  const category = categoryIntent(query);
+  if (category) {
+    // REEA-1430 — a platform/model token that IS the class noun ("ps5",
+    // "playstation5") names ONE product family, not the aisle: the ticket's
+    // model-intent panel counts consoles alongside phone models. Its
+    // companions (controllers) are still classified against the class id.
+    const models = modelIdentityTokens(query);
+    if (models.length > 0 && models.every((t) => category.nouns.includes(t))) {
+      return { intent: "model", classId: category.id };
+    }
+    return { intent: "category", classId: category.id };
+  }
+  const produceClass = queryProductClass(query);
+  if (produceClass !== null) return { intent: "category", classId: produceClass };
+  // "iphone 15" carries a model-identity token but names no curated category;
+  // "samsung galaxy s25 ultra" likewise. A brand+model query is a model query.
+  if (modelIdentityTokens(query).length > 0) return { intent: "model", classId: null };
+  if (curatedBrandInTitle(query) !== null) return { intent: "brand", classId: null };
+  return { intent: "generic", classId: null };
+}
+
+/**
+ * REEA-1430 — a companion of a category: a product that lives in the class's
+ * ecosystem but is not the class product itself. Measured live on `615d2549`:
+ * `ps5` served seven DualSense controllers and no console, every one of them
+ * classified `primary`. The category's own `product` regex counts a controller
+ * as a gaming-console row (correct for the category RANKING, which must keep
+ * controllers above games/bags), so the shelf scope needs this narrower
+ * companion test. Kept here, beside the scope decision, so the ranking table
+ * stays untouched.
+ */
+const CLASS_COMPANIONS: Readonly<Record<string, RegExp>> = {
+  "gaming-console": /\b(controller|dualsense|gamepad|headset|charging (?:station|dock|kit)|camera|remote)\b/i,
+  // "remote" stays OUT: a TV listing routinely bundles one ("… with Remote"),
+  // and demoting the television for its own remote is over-suppression.
+  tv: /\b(box|backlight|mount|bracket|antenna)\b/i,
+};
+
+/** The class product's own hero noun(s) when the class regex is wider than the
+ *  hero (a "console" under `ps5`; a bare "ps5" mention is a controller/accessory
+ *  reference, not necessarily the console). */
+const CLASS_HERO_OVERRIDE: Readonly<Record<string, RegExp>> = {
+  "gaming-console": /\bconsole\b/i,
+};
+
+/** True when a title is a companion of the queried class, not the class product. */
+export function isClassCompanion(classId: string | null, title: string): boolean {
+  if (classId === null) return false;
+  const companion = CLASS_COMPANIONS[classId];
+  if (!companion || !companion.test(title)) return false;
+  const hero = CLASS_HERO_OVERRIDE[classId];
+  // A console bundle that also names a controller is still the console.
+  return !(hero && hero.test(title));
+}
+
+/**
+ * REEA-1430 — does this title answer a model query exactly? A curated
+ * brand+model identity (REEA-1261) or a model-identity token the title
+ * carries (the query's own identity plus the model guard). Anything else that
+ * is merely in scope is a family/variant card, never the hero.
+ */
+function exactModelHero(query: string, title: string): boolean {
+  if (exactModelQuery(query) !== null && carriesExactModel(query, title)) return true;
+  if (modelIdentityTokens(query).length === 0) return false;
+  return carriesQueryIdentity(query, title) && modelIdentityPasses(query, title);
+}
+
+/** REEA-1430 — map the classifier's product scope onto the card's role
+ *  relative to the query intent. Pure; one definition. */
+function cardScopeOf(
+  intent: QueryIntent,
+  classId: string | null,
+  query: string,
+  title: string,
+  productScope: ProductScope,
+  matchReason: MatchReason,
+): CardScope {
+  // REEA-1261's carve-out carried onto the payload: a card the classifier
+  // bucketed accessory/consumable only because it shared a token is a
+  // DIFFERENT product, so it belongs in the related band, never in the band
+  // that claims to complement the query.
+  if (matchReason === "related") return "related";
+  if (productScope === "accessory") return "accessory";
+  if (productScope === "consumable") return "related";
+  // An accessory query's in-scope cards ARE accessories (AC-5).
+  if (intent === "accessory") return "accessory";
+  // A category query's in-scope card is the product class the shopper asked
+  // for: a laptop under `laptop`, an air fryer under `air fryer`.
+  if (intent === "category") return "hero";
+  if (intent === "model") {
+    if (exactModelHero(query, title)) return "hero";
+    // REEA-1430 — a platform/model query that names a curated class ("ps5")
+    // has the class product itself as its hero (the console), even when the
+    // title spells the platform apart ("PlayStation 5 Console").
+    if (classId !== null && queryProductClass(query) !== null && !isClassCompanion(classId, title)) {
+      return "hero";
+    }
+    return "in_scope";
+  }
+  // Brand/generic: only a card that carries the query's own identity is the
+  // answer; a storefront-ranked neighbour is in scope, not the hero.
+  return carriesQueryIdentity(query, title) ? "hero" : "in_scope";
 }
 
 /** Every class a title names (curated category intents + consumable aisles). */
@@ -377,8 +518,18 @@ function inScopeReason(query: string, title: string): MatchReason {
  */
 export function classifyProductScope(query: string, title: string): ScopeVerdict {
   const q = normalizedTitle(query);
+  const { intent, classId } = queryIntentOf(query);
+  const verdict = (
+    matchReason: MatchReason,
+    productScope: ProductScope,
+  ): ScopeVerdict => ({
+    matchReason,
+    productScope,
+    intent,
+    scope: cardScopeOf(intent, classId, query, title, productScope, matchReason),
+  });
   if (q === "" || normalizedTitle(title) === "") {
-    return { matchReason: "related", productScope: "accessory" };
+    return verdict("related", "accessory");
   }
   const carries = carriesQueryIdentity(query, title);
   const titleClasses = titleProductClasses(title);
@@ -392,18 +543,16 @@ export function classifyProductScope(query: string, title: string): ScopeVerdict
   //    does not take this branch.
   const exactCodes = skuCodeTokens(dispatchIdentity(query)).filter((c) => !isModelAliasShape(c));
   if (exactCodes.length > 0 && titleCarriesCode(title, exactCodes)) {
-    return {
-      matchReason: "query_token",
-      productScope: isPackVariant(title) ? "variant" : "primary",
-    };
+    return verdict("query_token", isPackVariant(title) ? "variant" : "primary");
   }
 
   // 1. The shopper asked for a device/product; an accessory-marked title
-  //    ("... Case", "... Screen Protector", "... Cable") is the companion
-  //    product, never a peer. An accessory query ("iphone 17 pro case") keeps
-  //    its accessories primary — the marker is then the product itself.
-  if (isAccessoryTitle(title) && !isAccessoryTitle(query)) {
-    return { matchReason: carries ? "query_token" : "related", productScope: "accessory" };
+  //    ("... Case", "... Screen Protector", "... Frame Screen") is the
+  //    companion product, never a peer. An accessory query ("iphone 17 pro
+  //    case") keeps its accessories in scope — the marker is then the product
+  //    itself (its `scope` still reads accessory, AC-5).
+  if (isAccessoryTitle(title) && intent !== "accessory") {
+    return verdict(carries ? "query_token" : "related", "accessory");
   }
 
   // 2. Class conflict: the title names an aisle the query's class does not.
@@ -411,15 +560,23 @@ export function classifyProductScope(query: string, title: string): ScopeVerdict
     const conflicts = [...titleClasses].filter((c) => c !== queryClass);
     if (conflicts.length > 0) {
       const consumable = conflicts.some((c) => CONSUMABLE_CLASSES.has(c));
-      return {
-        matchReason: carries ? "query_token" : "related",
-        productScope: consumable ? "consumable" : "accessory",
-      };
+      return verdict(carries ? "query_token" : "related", consumable ? "consumable" : "accessory");
     }
-    return {
-      matchReason: inScopeReason(query, title),
-      productScope: isPackVariant(title) ? "variant" : "primary",
-    };
+    // REEA-1430 — a companion of the class (a DualSense under `ps5`, a TV box
+    // under `tv`) names the class but is not the class product.
+    if (isClassCompanion(classId, title)) {
+      const consumable = [...titleClasses].some((c) => CONSUMABLE_CLASSES.has(c));
+      return verdict(carries ? "query_token" : "related", consumable ? "consumable" : "accessory");
+    }
+    // REEA-1430 AC-3 — the complement aisle (air-fryer liners/parchment, a
+    // laptop sleeve/bag) can name the class in its own title; the curated
+    // complement table is the ONE definition the category ranking already
+    // uses, so the shelf and the ranking agree.
+    if (isCategoryComplementTitle(title)) {
+      const consumable = [...titleClasses].some((c) => CONSUMABLE_CLASSES.has(c));
+      return verdict(carries ? "query_token" : "related", consumable ? "consumable" : "accessory");
+    }
+    return verdict(inScopeReason(query, title), isPackVariant(title) ? "variant" : "primary");
   }
 
   // 3. Exact-model / unknown-class query: only a card that answers the
@@ -427,19 +584,13 @@ export function classifyProductScope(query: string, title: string): ScopeVerdict
   //    `panadol`) is in scope. A same-class row that misses the model
   //    (S26 under `s25 ultra`) is related, not a primary slot.
   if ((carries || carriesFamilyAlias(query, title)) && modelIdentityPasses(query, title)) {
-    return {
-      matchReason: inScopeReason(query, title),
-      productScope: isPackVariant(title) ? "variant" : "primary",
-    };
+    return verdict(inScopeReason(query, title), isPackVariant(title) ? "variant" : "primary");
   }
 
   // 4. Out of scope: bucket by the aisle the title names (a dishwasher
   //    tablet is a consumable; a webcam or a card mat is an accessory).
   const consumable = [...titleClasses].some((c) => CONSUMABLE_CLASSES.has(c));
-  return {
-    matchReason: carries ? "query_token" : "related",
-    productScope: consumable ? "consumable" : "accessory",
-  };
+  return verdict(carries ? "query_token" : "related", consumable ? "consumable" : "accessory");
 }
 
 /**

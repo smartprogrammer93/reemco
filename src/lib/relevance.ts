@@ -94,6 +94,15 @@ const ACCESSORY_MARKERS: readonly string[] = [
   // phones on the served shelf. "cord" stays out on purpose: a plain substring
   // would also classify a "Cordless Vacuum" as an accessory.
   "cable",
+  // REEA-1430 — the "frame screen" class was the last EN accessory shape with
+  // no marker: measured live on `615d2549`, "Panzerglass Aluminum Frame Screen
+  // For Iphone 16 & Iphone 15" led `iphone 15` as a `primary` card. Kept as the
+  // compound noun (not a bare "frame") so a "Samsung The Frame TV" stays a TV.
+  "frame screen", "screen guard",
+  // REEA-1430 — the UNIQ "Air Fender" bumper led `iphone 15` with no marker in
+  // its title. Kept as the compound noun (not a bare "fender") so the guitar
+  // brand Fender stays a device.
+  "air fender",
   "كيبل",
   "كفر", "جراب", "واقي", "غطاء", "شاحن", "كابل", "وصلة", "حامل",
 ];
