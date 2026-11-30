@@ -947,8 +947,10 @@ const runLine = [
     ? `- Quarantined: ${lane.quarantined.map((q) => `${q.merchant} ${(q.successRate * 100).toFixed(1)}% (owner ${q.owner}, re-check ${q.recheckAt})`).join("; ")}`
     : "- Quarantined: none.",
   // REEA-1407 — the must-carry measurement rides the run record so the board
-  // can read Xcite's weekly success and its floor without opening CI logs.
-  ...(lane.lanes || [])
+  // can read Xcite's weekly success and its floor without opening CI logs. On a
+  // partial basis the "week" IS today's bucket, so it is printed once, below,
+  // rather than twice under two different labels.
+  ...(lane.weekBasis === "last complete ISO week" || !lane.today ? lane.lanes || [] : [])
     .filter((l) => l.requiredCoverage)
     .map(
       (l) =>
