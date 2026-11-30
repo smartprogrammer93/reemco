@@ -296,7 +296,7 @@ async function readLaneHealth() {
  * weekly panel already publishes — no new storage.
  */
 function evaluateLanes({ weekly, laneHealth }) {
-  const out = { week: null, weeks: [], lanes: [], quarantined: [], comparisonDepth: null, breaches: [], void: false, reason: null };
+  const out = { week: null, weekBasis: null, weeks: [], lanes: [], quarantined: [], comparisonDepth: null, today: null, breaches: [], void: false, reason: null };
   if (!weekly.body || weekly.status !== 200) {
     out.void = true;
     out.reason = `metrics/weekly answered ${weekly.status}`;
@@ -333,6 +333,21 @@ function evaluateLanes({ weekly, laneHealth }) {
   const quarantine = laneHealth.body && Array.isArray(laneHealth.body.quarantined) ? laneHealth.body.quarantined : [];
   const quarantineByName = new Map(quarantine.map((q) => [q.merchant, q]));
   out.quarantined = quarantine;
+  // REEA-1329 — the served head's TODAY partial bucket. The complete-week table
+  // is empty after a store reset (or on the day a lane fix ships), so this is
+  // the only served measurement of "is the must-carry lane failing right now".
+  // Read it as evidence; it never changes the weekly quarantine decision.
+  const todayBody = laneHealth.body && typeof laneHealth.body.today === "object" && laneHealth.body.today
+    ? laneHealth.body.today
+    : null;
+  out.today = todayBody
+    ? {
+        day: String(todayBody.day || ""),
+        partial: todayBody.partial !== false,
+        lanes: Array.isArray(todayBody.lanes) ? todayBody.lanes : [],
+        breaches: Array.isArray(todayBody.breaches) ? todayBody.breaches : [],
+      }
+    : null;
   // REEA-1407 — the must-carry floors come from the served head's own policy
   // when it publishes them; the fallback keeps an older head honest instead of
   // silently judging Xcite by the 50% default.
@@ -351,6 +366,11 @@ function evaluateLanes({ weekly, laneHealth }) {
   for (const [merchant, spec] of Object.entries(REQUIRED_FLOORS_FALLBACK)) {
     if (!requiredFloors.has(merchant)) requiredFloors.set(merchant, spec);
   }
+  // REEA-1329 — a "week" that is really today's partial data cannot carry the
+  // weekly-only gates (quarantine and comparison depth need a complete week).
+  const completeWeekBasis = weekBasis === "last complete ISO week";
+  /** Lanes already filed as a must-carry breach this run: one lane, one ticket. */
+  const mustCarryBreached = new Set();
   for (const [merchant, n] of Object.entries(attempts)) {
     const a = Number(n) || 0;
     if (a < MIN_ATTEMPTS) continue;
@@ -372,7 +392,14 @@ function evaluateLanes({ weekly, laneHealth }) {
     // REEA-1407 AC-3 — a must-carry lane below ITS floor is a coverage breach
     // (critical), filed through this monitor's existing deduped path. This is
     // the case the 50% rule missed: Xcite at 66.2% was "healthy".
-    if (required && successRate < required.successFloor) {
+    //
+    // REEA-1329 — when the basis is NOT a complete week (a store reset leaves
+    // the rolling window blank), the "week" is really today's partial data. The
+    // served `today` block owns that measurement then, so the weekly framing is
+    // used only when the head does not publish one (an older head).
+    const mustCarryFromWeek = completeWeekBasis || !out.today;
+    if (required && mustCarryFromWeek && successRate < required.successFloor) {
+      mustCarryBreached.add(merchant);
       out.breaches.push({
         condition: `must-carry lane ${merchant} at ${(successRate * 100).toFixed(1)}% weekly success is below its ${(required.successFloor * 100).toFixed(0)}% floor`,
         subject: `lane ${merchant}`,
@@ -392,7 +419,12 @@ function evaluateLanes({ weekly, laneHealth }) {
         },
       });
     }
-    if (successRate < FLOOR && !q) {
+    // REEA-1329 — one lane, one ticket: the must-carry rule already filed this
+    // lane as critical, so the generic <50% rule must not file it again. And on
+    // a partial basis nothing can be quarantined (the window is empty), so the
+    // "below 50% and not quarantined" gate would fire on every thin lane: it
+    // needs a complete week to mean anything.
+    if (completeWeekBasis && !mustCarryBreached.has(merchant) && successRate < FLOOR && !q) {
       out.breaches.push({
         condition: "lane below 50% weekly success and not quarantined",
         subject: `lane ${merchant}`,
@@ -417,10 +449,52 @@ function evaluateLanes({ weekly, laneHealth }) {
       });
     }
   }
+  // REEA-1329 — the must-carry floor must be able to fire on the day a fix
+  // ships, not only when a complete week rolls over. A served `today` breach is
+  // the head's own computation (same policy, same evidence); file it unless a
+  // must-carry breach already named this lane, so one standing breach is one
+  // ticket.
+  for (const t of out.today?.breaches ?? []) {
+    const merchant = String(t?.merchant || "").trim();
+    const a = Number(t?.attempts) || 0;
+    if (!merchant || a < MIN_ATTEMPTS) continue;
+    const f = Math.min(Number(t?.failures) || 0, a);
+    const floor = Number(t?.success_floor ?? t?.successFloor);
+    if (!Number.isFinite(floor) || floor <= 0 || floor > 1) continue;
+    const successRate = 1 - f / a;
+    if (successRate >= floor || mustCarryBreached.has(merchant)) continue;
+    mustCarryBreached.add(merchant);
+    out.breaches.push({
+      // Stable wording so a standing today-breach dedupes onto one ticket
+      // instead of filing a fresh one on every run (the ticket's dedupe rule).
+      condition: `must-carry lane ${merchant} below its ${(floor * 100).toFixed(0)}% floor on today's partial bucket`,
+      subject: `lane ${merchant}`,
+      locale: null,
+      severity: "critical",
+      lane: {
+        merchant,
+        attempts: a,
+        failures: f,
+        successRate,
+        week: `${t.day || new Date().toISOString().slice(0, 10)} (partial)`,
+        requiredCoverage: true,
+        successFloor: floor,
+        floorReason: String(t?.reason || ""),
+        owner: String(t?.owner || "Fullstack Coder"),
+        recheckAt: t?.recheck_at || t?.recheckAt || null,
+        today: true,
+      },
+    });
+  }
   out.lanes.sort((a, b) => a.successRate - b.successRate || a.merchant.localeCompare(b.merchant));
   const depth = last.comparison_depth || null;
   out.comparisonDepth = depth;
-  if (depth && typeof depth.ratio === "number" && depth.ratio < DEPTH_FLOOR) {
+  // REEA-1329 — the 20% floor is a WEEKLY ratio; on a partial basis (store
+  // reset, or the first hours of a week) it is a fraction of a day and must
+  // not file. The run record says the gate was not applied so the reading is
+  // never silently dropped.
+  out.depthGateApplied = completeWeekBasis;
+  if (completeWeekBasis && depth && typeof depth.ratio === "number" && depth.ratio < DEPTH_FLOOR) {
     out.breaches.push({
       condition: `comparison_depth ${(depth.ratio * 100).toFixed(1)}% below 20%`,
       subject: `comparison_depth ${complete}`,
@@ -489,12 +563,13 @@ function breachBody(b, ctx) {
     lines.push("## Measured lane");
     lines.push("");
     lines.push(`- Lane: **${b.lane.merchant}**`);
-    lines.push(`- Attempts: **${b.lane.attempts}**, failures: **${b.lane.failures}**, weekly success: **${(b.lane.successRate * 100).toFixed(1)}%**`);
+    lines.push(`- Attempts: **${b.lane.attempts}**, failures: **${b.lane.failures}**, ${b.lane.today ? "today's partial-bucket" : "weekly"} success: **${(b.lane.successRate * 100).toFixed(1)}%**`);
     if (b.lane.requiredCoverage) {
       lines.push(`- Must-carry floor: **${(b.lane.successFloor * 100).toFixed(0)}%** — the shelf invariant says this retailer must be on the shelf`);
       if (b.lane.floorReason) lines.push(`- Policy reasoning: ${b.lane.floorReason}`);
     }
-    lines.push(`- Week: ${b.lane.week}`);
+    lines.push(`- Window: ${b.lane.week}${b.lane.today ? " (today's bucket is observational; quarantine still reads the seven complete days)" : ""}`);
+    lines.push(`- Served measurement: \`curl -s ${BASE}/api/lane-health\` (see \`today.breaches\`)`);
     if (b.lane.owner) lines.push(`- Owner: ${b.lane.owner}; re-check: ${b.lane.recheckAt || "n/a"}`);
   }
   if (b.depth) {
@@ -856,7 +931,8 @@ const runLine = [
   `- Stamp: \`${before.stamp}\` · health \`${JSON.stringify(before.health)}\` · head ${headStable ? "stable" : "MOVED (void)"}`,
   `- Panel: ${pagesChecked} page loads (${PANEL_PAGES.length} pages + ${QUERIES.length + ZERO_QUERIES.length} queries × ${LOCALES.length} locales × ${WIDTHS.length} widths)`,
   `- Unstable reads (not evaluated): ${pages.filter((p) => p.stable === false).length}`,
-  `- Lane health: week ${lane.week ?? "n/a"} · ${lane.lanes.length} measured lanes · ${lane.quarantined.length} quarantined · comparison_depth ${lane.comparisonDepth ? (lane.comparisonDepth.ratio * 100).toFixed(1) + "%" : "n/a"}`,
+  `- Lane health: week ${lane.week ?? "n/a"}${lane.weekBasis && lane.weekBasis !== "last complete ISO week" ? ` (basis: ${lane.weekBasis}; the 50% quarantine and 20% depth gates need a complete week and were not applied)` : ""} · ${lane.lanes.length} measured lanes · ${lane.quarantined.length} quarantined · comparison_depth ${lane.comparisonDepth ? (lane.comparisonDepth.ratio * 100).toFixed(1) + "%" : "n/a"}${lane.depthGateApplied === false ? " (gate not applied — partial basis)" : ""}`,
+  `- Today (partial, ${lane.today?.day || "n/a"}): ${lane.today ? `${lane.today.lanes.length} measured lanes · ${lane.today.breaches.length} must-carry breaches` : "not published by the served head"}`,
   `- Breaches: ${breaches.length} measured · ${filed.length} filed · ${deduped.length} deduped${FORCE_BREACH ? " · forced control included" : ""}`,
   FORCE_BREACH ? "- Mode: **negative control** (one synthetic coverage breach injected to exercise the filing path)." : null,
   clean ? "- Result: **clean** — no coverage or lane breach." : `- Result: **breach** — see ${[...filed, ...deduped].map((f) => `[${f.identifier}](/REEA/issues/${f.identifier})`).join(", ") || "dry run"}.`,
@@ -870,6 +946,14 @@ const runLine = [
     .map(
       (l) =>
         `- Must-carry: **${l.merchant}** ${(l.successRate * 100).toFixed(1)}% weekly (${l.attempts} attempts) vs ${(l.successFloor * 100).toFixed(0)}% floor — ${l.successRate >= l.successFloor ? "MET" : "BREACH"} (policy source: ${lane.requiredPolicySource})`,
+    ),
+  // REEA-1329 — today's partial bucket on the record too, so a fix shipped
+  // mid-week is observable without waiting for the seven-day window.
+  ...(lane.today?.lanes || [])
+    .filter((l) => l.requiredCoverage)
+    .map(
+      (l) =>
+        `- Must-carry today: **${l.merchant}** ${(l.successRate * 100).toFixed(1)}% (${l.attempts} attempts) vs ${(l.successFloor * 100).toFixed(0)}% floor — ${l.successRate >= l.successFloor ? "MET" : "BREACH"}`,
     ),
 ].filter(Boolean).join("\n");
 
