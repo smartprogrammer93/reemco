@@ -1843,14 +1843,99 @@ async function ounassHop(fetchImpl: FetchImpl, url: string, signal: AbortSignal)
     }
   }
 }
+/* ------------------------------------------ REEA-1407 — Xcite edge hop ---- */
+/**
+ * Measured on the served head 2026-11-30 (`/api/echo.xcite` on `a6241c8`):
+ * the Xcite hop from the deployed egress dies as
+ * `fetch failed (redirect count exceeded)` — Imperva/Incapsula answers with a
+ * redirect chain, and undici follows redirects WITHOUT replaying `Set-Cookie`,
+ * so a cookie-seeded challenge bounces until the 20-redirect ceiling. The same
+ * POST answers 200/24 hits from another egress, so the payload shape is fine.
+ *
+ * This hop therefore follows redirects itself, carrying the cookies the edge
+ * seeds (bounded, polite), and returns the first non-redirect answer. It keeps
+ * the collector's own window via the caller's signal, and every hop rides the
+ * shared bounded body read.
+ */
+export const XCITE_ALGOLIA_URL = "https://www.xcite.com/api/algolia/proxy";
+/** Browser-shaped headers: the edge's bot rules answer a Chrome identity where
+ *  a bare JSON POST is bounced (the request is the site's own frontend call). */
+export const XCITE_EDGE_HEADERS: Record<string, string> = {
+  accept: "application/json, text/plain, */*",
+  "accept-language": "en-US,en;q=0.9",
+  "user-agent":
+    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36",
+  origin: "https://www.xcite.com",
+  referer: "https://www.xcite.com/",
+};
+/** Bounded redirect budget for the edge challenge (measured loops exceed 20). */
+export const XCITE_MAX_REDIRECTS = 6;
+
+export interface EdgeHopTrace {
+  status: number;
+  location?: string;
+  ms: number;
+}
+
+/**
+ * POST/GET with manual redirect following and a cookie jar: each 3xx hop's
+ * `Set-Cookie` is replayed on the next request, so a cookie-seeded challenge
+ * terminates instead of looping. Returns the terminal Response plus the hop
+ * trace (the echo cell publishes the trace; the lane note carries the cause).
+ * Throws `redirect loop after N hops (HTTP <status>)` when the budget is spent
+ * and `HTTP <status>` for a terminal non-2xx, keeping the existing vocabulary.
+ */
+export async function fetchFollowingCookies(
+  fetchImpl: FetchImpl,
+  url: string,
+  init: RequestInit,
+  signal: AbortSignal,
+  opts: { maxRedirects?: number; headers?: Record<string, string> } = {},
+): Promise<{ res: Response; hops: EdgeHopTrace[] }> {
+  const maxRedirects = opts.maxRedirects ?? XCITE_MAX_REDIRECTS;
+  const jar = new Map<string, string>();
+  const hops: EdgeHopTrace[] = [];
+  let current = url;
+  let method = typeof init.method === "string" ? init.method.toUpperCase() : "GET";
+  let body = init.body;
+  for (let hop = 0; hop <= maxRedirects; hop += 1) {
+    if (signal.aborted) throw new Error("The operation was aborted due to timeout");
+    const headers = new Headers(init.headers);
+    for (const [k, v] of Object.entries(opts.headers ?? {})) headers.set(k, v);
+    if (jar.size > 0) headers.set("cookie", [...jar].map(([k, v]) => `${k}=${v}`).join("; "));
+    const started = Date.now();
+    const res = await fetchImpl(current, { ...init, method, body, headers, redirect: "manual", cache: "no-store", signal });
+    const location = res.headers.get("location") ?? undefined;
+    hops.push({ status: res.status, ...(location ? { location } : {}), ms: Date.now() - started });
+    for (const sc of res.headers.getSetCookie?.() ?? []) {
+      const kv = sc.split(";")[0];
+      const i = kv.indexOf("=");
+      if (i > 0) jar.set(kv.slice(0, i).trim(), kv.slice(i + 1).trim());
+    }
+    const isRedirect = res.status >= 300 && res.status < 400 && Boolean(location);
+    if (!isRedirect) {
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      return { res: await readCappedResponse(res), hops };
+    }
+    // 303 (and 301/302 for a non-GET) become a body-less GET, as a browser does.
+    if (res.status === 303 || (res.status !== 307 && res.status !== 308 && method !== "GET")) {
+      method = "GET";
+      body = undefined;
+    }
+    current = new URL(location as string, current).toString();
+  }
+  const last = hops[hops.length - 1]?.status ?? 0;
+  throw new Error(`redirect loop after ${maxRedirects} hops (HTTP ${last})`);
+}
+
 export const COLLECTORS: RetailerCollector[] = [
   {
     merchant: "Xcite",
     country: "KW",
     collect: async (query, fetchImpl) => {
-      const res = await fetchChecked(
+      const { res } = await fetchFollowingCookies(
         fetchImpl,
-        "https://www.xcite.com/api/algolia/proxy",
+        XCITE_ALGOLIA_URL,
         {
           method: "POST",
           headers: { "content-type": "application/json" },
@@ -1861,6 +1946,7 @@ export const COLLECTORS: RetailerCollector[] = [
           }),
         },
         AbortSignal.timeout(LIVE_SEARCH_TIMEOUT_MS),
+        { headers: XCITE_EDGE_HEADERS },
       );
       return xciteHits(await res.json(), query);
     },
@@ -4359,8 +4445,10 @@ export function classifyLaneError(err: unknown): LaneErrorClass {
   }
   if (isTransientCauseCode(firstCauseCode(err))) return "transient_network";
   // undici's opaque transport throws carry no code on the top-level TypeError:
-  // "fetch failed", "socket hang up", "other side closed", "terminated".
-  if (/fetch failed|socket hang up|other side closed|terminated|network/i.test(message)) {
+  // "fetch failed", "socket hang up", "other side closed", "terminated". A
+  // redirect-loop exhaustion is edge-side and can clear on a fresh connection
+  // (REEA-1407: Xcite's Imperva edge), so it rides the transient class too.
+  if (/fetch failed|socket hang up|other side closed|terminated|redirect|network/i.test(message)) {
     return "transient_network";
   }
   return "unknown";

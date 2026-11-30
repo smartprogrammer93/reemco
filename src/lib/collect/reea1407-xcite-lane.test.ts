@@ -22,8 +22,12 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   BlockedLaneError,
+  COLLECTORS,
+  XCITE_ALGOLIA_URL,
+  XCITE_MAX_REDIRECTS,
   classifyLaneError,
   collectSettled,
+  fetchFollowingCookies,
 } from "@/lib/collect/live-search";
 import {
   DEFAULT_RETRY_BACKOFF_MS,
@@ -132,6 +136,88 @@ describe("REEA-1407 diagnosis — the note names the real cause", () => {
     expect(laneRetryDelaysMs("Xcite", "window_abort", { failFast: false })).toEqual(
       DEFAULT_RETRY_BACKOFF_MS,
     );
+  });
+});
+
+describe("REEA-1407 — the Xcite edge hop (redirect loop from the deployed egress)", () => {
+  const HITS = {
+    results: [
+      {
+        hits: [
+          {
+            name: "Samsung Front Load Washing Machine 9 kg",
+            price: 179,
+            slug: "samsung-front-load-washing-machine-9kg",
+            currency: "KWD",
+            inStock: true,
+          },
+        ],
+      },
+    ],
+  };
+
+  it("carries the edge's Set-Cookie across a redirect instead of looping", async () => {
+    const calls: Array<{ url: string; cookie: string | null }> = [];
+    const impl = (async (url: string, init?: RequestInit) => {
+      const headers = new Headers(init?.headers);
+      calls.push({ url: String(url), cookie: headers.get("cookie") });
+      if (calls.length === 1) {
+        return new Response("", {
+          status: 302,
+          headers: { location: "/api/algolia/proxy?incap=1", "set-cookie": "incap_ses_1=abc123; Path=/" },
+        });
+      }
+      return new Response(JSON.stringify(HITS), { status: 200, headers: { "content-type": "application/json" } });
+    }) as unknown as typeof fetch;
+    const { res, hops } = await fetchFollowingCookies(
+      impl as never,
+      XCITE_ALGOLIA_URL,
+      { method: "POST", body: "{}" },
+      AbortSignal.timeout(4_000),
+    );
+    expect(hops.map((h) => h.status)).toEqual([302, 200]);
+    expect(calls).toHaveLength(2);
+    expect(calls[0]?.cookie).toBeNull();
+    // The seeded cookie is replayed on the next hop — without this undici
+    // loops until the 20-redirect ceiling (`redirect count exceeded`).
+    expect(calls[1]?.cookie).toContain("incap_ses_1=abc123");
+    const parsed = (await res.json()) as typeof HITS;
+    expect(parsed.results[0]?.hits).toHaveLength(1);
+  });
+
+  it("gives up honestly after the bounded redirect budget", async () => {
+    const impl = (async () =>
+      new Response("", {
+        status: 302,
+        headers: { location: "/api/algolia/proxy?again=1", "set-cookie": "incap_ses_1=abc123; Path=/" },
+      })) as unknown as typeof fetch;
+    await expect(
+      fetchFollowingCookies(impl as never, XCITE_ALGOLIA_URL, { method: "POST" }, AbortSignal.timeout(4_000)),
+    ).rejects.toThrow(new RegExp(`redirect loop after ${XCITE_MAX_REDIRECTS} hops`));
+    expect(classifyLaneError(new Error(`redirect loop after ${XCITE_MAX_REDIRECTS} hops (HTTP 302)`))).toBe(
+      "transient_network",
+    );
+  });
+
+  it("the Xcite collector parses a cookie-cleared answer into live hits", async () => {
+    const calls: number[] = [];
+    const impl = (async () => {
+      calls.push(1);
+      if (calls.length === 1) {
+        return new Response("", {
+          status: 302,
+          headers: { location: "/api/algolia/proxy?incap=1", "set-cookie": "visid_incap_9=xyz; Path=/" },
+        });
+      }
+      return new Response(JSON.stringify(HITS), { status: 200, headers: { "content-type": "application/json" } });
+    }) as unknown as typeof fetch;
+    const xcite = COLLECTORS.find((c) => c.merchant === "Xcite")!;
+    const hits = await xcite.collect("washing machine", impl as never);
+    expect(calls).toHaveLength(2);
+    expect(hits).toHaveLength(1);
+    expect(hits[0]?.merchant).toBe("Xcite");
+    expect(hits[0]?.url).toBe("https://www.xcite.com/samsung-front-load-washing-machine-9kg/p");
+    expect(hits[0]?.price).toBe(179);
   });
 });
 

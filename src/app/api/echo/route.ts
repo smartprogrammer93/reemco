@@ -40,7 +40,15 @@ import {
   fetchThroughChallenge,
   jarirFallbackKey,
 } from "@/lib/collect/search-fallback";
-import { jarirHits, jsdClearedHtml, classifyLaneError } from "@/lib/collect/live-search";
+import {
+  XCITE_ALGOLIA_URL,
+  XCITE_EDGE_HEADERS,
+  type EdgeHopTrace,
+  classifyLaneError,
+  fetchFollowingCookies,
+  jarirHits,
+  jsdClearedHtml,
+} from "@/lib/collect/live-search";
 // REEA-1407 — the same cause-aware describer the lane note uses, so the echo
 // cell and the shelf note name one failure class.
 import { causeChainOf, describeLaneError } from "@/lib/collect/lane-retry";
@@ -338,7 +346,7 @@ async function probeSultan(fetchImpl: typeof fetch): Promise<ZoneProbe> {
  * loops DevOps in on [REEA-1407](/REEA/issues/REEA-1407) with evidence instead
  * of "fetch failed".
  */
-const XCITE_URL = "https://www.xcite.com/api/algolia/proxy";
+const XCITE_URL = XCITE_ALGOLIA_URL;
 const XCITE_INDEX = "xcite_prod_kw_en_main";
 const XCITE_QUERY = "washing machine";
 /** The collector's own per-attempt ceiling is 4 s; the tripwire keeps 2.5 s so
@@ -354,6 +362,9 @@ interface XciteAttempt {
   error?: string;
   errorClass?: string;
   cause?: ReturnType<typeof causeChainOf>;
+  /** REEA-1407 — the redirect chain the edge answered with (the measured
+   *  failure class: Imperva bounces the hop and undici drops Set-Cookie). */
+  hops?: EdgeHopTrace[];
 }
 
 async function probeXcite(fetchImpl: typeof fetch): Promise<Record<string, unknown>> {
@@ -371,13 +382,16 @@ async function probeXcite(fetchImpl: typeof fetch): Promise<Record<string, unkno
     if (attempt > 0) await new Promise((r) => setTimeout(r, attempt === 1 ? 400 : 1_200));
     const started = Date.now();
     try {
-      const res = await fetchImpl(XCITE_URL, {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body,
-        cache: "no-store",
-        signal: AbortSignal.timeout(XCITE_WINDOW_MS),
-      });
+      // The COLLECTOR's hop, cookie-carry included: a probe of the plain
+      // undici hop would report the redirect loop the collector no longer
+      // takes, so it would not describe what the lane actually does.
+      const { res, hops } = await fetchFollowingCookies(
+        fetchImpl as unknown as Parameters<typeof fetchFollowingCookies>[0],
+        XCITE_URL,
+        { method: "POST", headers: { "content-type": "application/json" }, body },
+        AbortSignal.timeout(XCITE_WINDOW_MS),
+        { headers: XCITE_EDGE_HEADERS },
+      );
       const text = await res.text();
       let hits: number | null = null;
       try {
@@ -386,7 +400,7 @@ async function probeXcite(fetchImpl: typeof fetch): Promise<Record<string, unkno
       } catch {
         hits = null;
       }
-      attempts.push({ attempt, status: res.status, ms: Date.now() - started, bytes: text.length, hits: hits ?? undefined });
+      attempts.push({ attempt, status: res.status, ms: Date.now() - started, bytes: text.length, hits: hits ?? undefined, hops });
     } catch (err) {
       attempts.push({
         attempt,
