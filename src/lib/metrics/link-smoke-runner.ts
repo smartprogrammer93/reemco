@@ -86,7 +86,10 @@ export async function maybeRunDailyLinkSmoke(deps: DailyLinkSmokeDeps): Promise<
       ((opts: { base: string }) =>
         runDeadLinkSmoke(opts) as unknown as Promise<LinkSmokeResult>);
     const result = await run({ base: deps.origin });
-    await recordLinkSmoke(result);
+    // Pass the injected clock into the week bucket: the daily guard is pinned
+    // to `now`, so the aggregate must land in the same week a caller reads.
+    // Production defaults to Date.now, so this is a no-op there.
+    await recordLinkSmoke(result, { now: now() });
     lastRunDay = today;
     if (kv) {
       await kv.set(LINK_SMOKE_DAY_KEY, today, LINK_SMOKE_DAY_TTL_S).catch(() => false);
