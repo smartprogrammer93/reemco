@@ -26,6 +26,9 @@
  */
 import { PRODUCTS } from "@/lib/feed";
 import { classifyProductScope } from "@/lib/scope-gate";
+// REEA-1450 — the seeded card carries the same server-side market tier the
+// collector stamps on live rows.
+import { stampMarketTier } from "@/lib/market-tier";
 import { carriesExactModel, exactModelQuery } from "@/lib/relevance";
 import type { NormalizedProduct } from "@/types/product";
 
@@ -55,7 +58,11 @@ export function stampSeededCard(
   query: string,
   product: NormalizedProduct,
 ): NormalizedProduct {
-  return { ...product, ...classifyProductScope(query, product.title) };
+  // REEA-1450 — the seeded card is folded in AFTER the collector's snapshot
+  // boundary, so it must carry the Kuwait-first market tier too: a store row
+  // that predates the floor would otherwise reach the shelf with no tier and
+  // could sit above an in-market card.
+  return stampMarketTier({ ...product, ...classifyProductScope(query, product.title) });
 }
 
 /**

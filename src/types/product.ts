@@ -243,7 +243,24 @@ export interface NormalizedProduct {
    * ordinary cards and on feeds that predate the flag.
    */
   comparisonAcrossMarkets?: boolean;
+  /**
+   * REEA-1450 — the Kuwait-first market tier, computed SERVER-side from this
+   * card's own offer rows (lib/market-tier.ts) and stamped on every served
+   * snapshot path. `in_market` = at least one Kuwait retailer with an offer
+   * row; `foreign_only` = none. The shopper-facing UI only READS this value:
+   * it renders `data-market-tier`, orders every `in_market` card above every
+   * `foreign_only` card, and puts the foreign-only cards in their labelled
+   * band. Never derive the tier client-side — absent on feeds that predate the
+   * floor, and the renderer then re-derives it with the same pure predicate.
+   */
+  marketTier?: MarketTier;
 }
+
+/**
+ * REEA-1450 — the two market tiers a results card can carry. Exported here so
+ * the stamping module, the shelf chain and the card read ONE enum.
+ */
+export type MarketTier = "in_market" | "foreign_only";
 
 /**
  * REEA-1200 (Bet 7A-1) — what the card is relative to the queried product:

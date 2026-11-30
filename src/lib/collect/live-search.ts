@@ -128,6 +128,9 @@ import {
 // REEA-1200 AC 7a-1 — the deterministic scope gate stamps `matchReason` /
 // `productScope` on every served card at the snapshot boundary.
 import { stampScopeFields } from "@/lib/scope-gate";
+// REEA-1450 — the Kuwait-first market tier rides the same boundary, so every
+// served card carries the verdict the shelf floor ranks it by.
+import { stampMarketTiers } from "@/lib/market-tier";
 // REEA-1270 (Bet 3) — bounded, deterministic near-miss correction for
 // misspelled Latin brand/model tokens, applied on the one bounded retry.
 import { nearMissCorrection, type NearMissCorrection } from "@/lib/near-miss";
@@ -5244,7 +5247,12 @@ function withHonestyFlags(q: string, snap: LiveSearchResult): LiveSearchResult {
   // fields and no card can reach the shelf unclassified. The classifier is
   // deterministic from the query and the card's own title; re-stamping a
   // replay yields the identical verdict (idempotent by construction).
-  const products = stampScopeFields(q, snap.products);
+  // REEA-1450 — and the Kuwait-first market tier on the same boundary: every
+  // served card carries the tier it will be ranked and rendered by
+  // (`data-market-tier`), so the DOM verdict is the payload's verdict on every
+  // path and never a client-side guess. Pure derivation from the card's own
+  // offer rows, so a replay re-stamps the identical value.
+  const products = stampMarketTiers(stampScopeFields(q, snap.products));
   const suggestions = snap.suggestions ? stampScopeFields(q, snap.suggestions) : undefined;
   return {
     ...snap,
