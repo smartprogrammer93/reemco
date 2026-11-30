@@ -42,13 +42,14 @@ function product(
   productId: string,
   title: string,
   offers: NormalizedProduct["offers"],
+  coupons: NormalizedProduct["coupons"] = [],
 ): NormalizedProduct {
   return {
     productId,
     title,
     brand: "Brand",
     offers,
-    coupons: [],
+    coupons,
     variations: [],
     alternatives: [],
     scrapedAt: "2026-11-23T12:00:00.000Z",
@@ -78,17 +79,24 @@ function snapshot(
 
 describe("buildHomeDiscovery (REEA-1070 AC1)", () => {
   it("populates every module from the live snapshot, with named baselines", () => {
-    const phone = product("apple-iphone-17-pro", "Apple iPhone 17 Pro 256GB", [
-      offer("Xcite", 189.9, "KWD", 214),
-      offer("Blink", 214.9, "KWD"),
-    ]);
-    const audio = product("sony-wh-1000xm6", "Sony WH-1000XM6 Headphones", [
-      offer("Eureka", 329, "KWD", 349),
-    ]);
+    const phone = product(
+      "apple-iphone-17-pro",
+      "Apple iPhone 17 Pro 256GB",
+      [offer("Xcite", 189.9, "KWD", 214), offer("Blink", 214.9, "KWD")],
+      // A real redeemable coupon → the band may claim it.
+      [{ code: "SAVE10", description: "KD 5 off", discount: "KD 5 off", expiresAt: null, merchant: "Xcite" }],
+    );
+    const audio = product(
+      "sony-wh-1000xm6",
+      "Sony WH-1000XM6 Headphones",
+      [offer("Eureka", 329, "KWD", 349)],
+      // A derived was-price mirror → NOT a coupon the shelf shows.
+      [{ code: null, description: "KD 20.000", discount: "KD 20.000", expiresAt: null, merchant: "Eureka" }],
+    );
     const snap = snapshot(
       "iphone 17 pro",
       [
-        { merchant: "Xcite", hits: 2, coupons: 1 },
+        { merchant: "Xcite", hits: 2, coupons: 2 },
         { merchant: "Blink", hits: 1 },
         { merchant: "Jarir", hits: 0, error: "no answer within the 1800 ms completion budget" },
       ],
@@ -160,7 +168,11 @@ describe("buildHomeDiscovery (REEA-1070 AC1)", () => {
 
     // Method band carries live stats + both disclosure locales.
     expect(data.methodBand.offers).toBe(3);
+    // REEA-1451 — "coupons applied" counts coupon LINES the shelf can render
+    // (1 real coupon on the phone), never the raw adapter note count (3
+    // reported: 2 + 1) that included the derived was-price mirror.
     expect(data.methodBand.coupons).toBe(1);
+    expect(data.queries[0].coupons).toBe(1);
     expect(data.methodBand.retailersAnswered).toBe(2);
     expect(data.methodBand.retailersQueried).toBe(3);
     expect(data.methodBand.disclosure).toEqual(disclosure);

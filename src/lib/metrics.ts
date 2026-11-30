@@ -408,6 +408,29 @@ export interface WeekCounters extends Record<TtvBand, number> {
   comparison_cards_cross_market: number;
   comparison_cards_multi_retailer: number;
   /**
+   * REEA-1451 — the Kuwait-answer numerator and denominator: non-bot serves
+   * whose shelf painted ≥1 card (denominator) and the subset whose TOP-3
+   * cards included ≥1 in-market Kuwait card (numerator). Aggregate integers
+   * only — no per-card rows, no query text, no locale split (EN and AR
+   * serves fold into the same denominators). Both are 0 for weeks recorded
+   * before this counter shipped; the payload answers null, never 0%, on a
+   * zero denominator.
+   */
+  kuwait_answer_serves: number;
+  kuwait_answer_denominator: number;
+  /**
+   * REEA-1451 — coupon coverage over served shelf cards: the post-ship card
+   * population the coupon counters fold (the matched denominator), cards that
+   * render ≥1 coupon line, and cards that carried a real coupon record but
+   * rendered none (the unexplained render gap). All three fold the SAME
+   * per-serve card total, so the ratio shares one population; clamped so
+   * comparison_cards_with_coupon + coupon_cards_without_reason ≤
+   * coupon_cards_total ≤ comparison_cards_total. Aggregate integers only.
+   */
+  coupon_cards_total: number;
+  comparison_cards_with_coupon: number;
+  coupon_cards_without_reason: number;
+  /**
    * REEA-1114 AC6 / REEA-1267 — the RESIDUAL false-empty: a served page that
    * presented the no-match state (its own snapshot carried zero hidden
    * matches, so the escape could not render) while the run's converged answer
@@ -495,6 +518,14 @@ export function emptyWeek(): WeekCounters {
     comparison_cards_total: 0,
     comparison_cards_cross_market: 0,
     comparison_cards_multi_retailer: 0,
+    // REEA-1451 — coverage instrumentation. Weeks stored before this
+    // extension backfill 0; the payload answers null (with a reason) on a
+    // zero denominator instead of presenting 0/0 as 0.
+    kuwait_answer_serves: 0,
+    kuwait_answer_denominator: 0,
+    coupon_cards_total: 0,
+    comparison_cards_with_coupon: 0,
+    coupon_cards_without_reason: 0,
     filtered_empty_searches: 0,
     filter_hidden_searches: 0,
     duplicate_cards: 0,
@@ -583,6 +614,14 @@ function backfillWeek(week: WeekCounters): WeekCounters {
     "comparison_cards_total",
     "comparison_cards_cross_market",
     "comparison_cards_multi_retailer",
+    // REEA-1451 — Kuwait-answer numerator/denominator and coupon coverage.
+    // Weeks stored before this extension backfill 0 (the payload then
+    // answers null on a zero denominator, never 0%).
+    "kuwait_answer_serves",
+    "kuwait_answer_denominator",
+    "coupon_cards_total",
+    "comparison_cards_with_coupon",
+    "coupon_cards_without_reason",
     // REEA-1114 / REEA-1267 — the residual false-empty counter and the
     // filter-hid-matches population. Weeks stored before this extension
     // backfill 0, like every earlier aggregate addition.
@@ -626,6 +665,28 @@ export function normalizeWeek(week: WeekCounters): WeekCounters {
   week.comparison_cards_multi_retailer = Math.min(
     week.comparison_cards_multi_retailer,
     week.comparison_cards_total,
+  );
+  // REEA-1451 — the coupon basis is the post-ship card population the coupon
+  // counters folded, which can never exceed the week's full card population
+  // (it is a subset of the same serves). The two coupon buckets are disjoint
+  // (a rendered card is not an "expected but not rendered" card): clamp each
+  // to that basis and the no-render bucket to what is left after the rendered
+  // bucket.
+  week.coupon_cards_total = Math.min(week.coupon_cards_total, week.comparison_cards_total);
+  week.comparison_cards_with_coupon = Math.min(
+    week.comparison_cards_with_coupon,
+    week.coupon_cards_total,
+  );
+  week.coupon_cards_without_reason = Math.min(
+    week.coupon_cards_without_reason,
+    Math.max(0, week.coupon_cards_total - week.comparison_cards_with_coupon),
+  );
+  // REEA-1451 — the Kuwait-answer numerator is a subset of the denominator
+  // (both are non-bot serves with ≥1 card), so a hostile blob cannot make the
+  // rate exceed 100%.
+  week.kuwait_answer_serves = Math.min(
+    week.kuwait_answer_serves,
+    week.kuwait_answer_denominator,
   );
   // REEA-935 — per-outcome link-smoke aggregates. Weeks stored before the
   // extension have no ok/challenge: challenge backfills 0 (the old checker
@@ -775,6 +836,32 @@ export interface SearchOutcome extends SearchOutcomeBase {
    * byte-identical.
    */
   botServe?: boolean;
+  /**
+   * REEA-1451 — true when this serve's TOP-3 results-page shelf cards contain
+   * ≥1 card carrying an in-market Kuwait merchant (lib/coverage-metrics.ts,
+   * the same card predicate the depth fold uses). Folded only for non-bot
+   * serves with ≥1 rendered card: it is the numerator of the Kuwait-answer
+   * rate the PM scores the next window on. One boolean per serve — no card
+   * ids, no query text, no locale (EN and AR serves share the denominator).
+   * Absent = false, so every pre-change caller stays byte-identical.
+   */
+  kuwaitAnswer?: boolean;
+  /**
+   * REEA-1451 — of this serve's shelf cards, how many render ≥1 coupon line
+   * (the renderer's own `buildCouponRows` predicate, lib/coverage-metrics.ts).
+   * One integer per serve; folded clamped to cards_total so a hostile payload
+   * can never invert the ratio. Absent = 0.
+   */
+  cardsWithCoupon?: number;
+  /**
+   * REEA-1451 — of this serve's shelf cards, how many carried ≥1 REAL
+   * (non-derived) coupon record but rendered no coupon line at all: a coupon
+   * was expected and the shelf dropped it without a stated reason. Derived
+   * was-price entries are NOT expected coupons (REEA-1177 AC 6a-3), so a card
+   * whose only coupon records are markdown mirrors counts 0 here. One integer
+   * per serve; clamped so withCoupon + withoutReason ≤ cards_total. Absent = 0.
+   */
+  couponExpectedNoRender?: number;
 }
 
 /** Pure: fold one search outcome into the weekly buckets. */
@@ -819,6 +906,31 @@ export function applySearchOutcome(
     clampCount(outcome.comparisonDepth?.cardsCrossMarket),
     cardsTotal,
   );
+  // REEA-1451 — the Kuwait-answer denominator is non-bot serves whose shelf
+  // painted ≥1 card; the numerator is the subset whose top-3 carried an
+  // in-market Kuwait card. Bot/health-check serves are excluded from BOTH
+  // terms, so the ratio shares one population (the same UA predicate that
+  // already folds bot_serves). A serve with zero cards contributes to
+  // neither term. Aggregate-only: two integers per serve, no cards.
+  if (cardsTotal > 0 && outcome.botServe !== true) {
+    w.kuwait_answer_denominator += 1;
+    if (outcome.kuwaitAnswer === true) w.kuwait_answer_serves += 1;
+  }
+  // REEA-1451 — coupon coverage over the SAME served card population the
+  // coupon counters fold, recorded as its own denominator so a week that
+  // straddles the ship divides a post-ship numerator by a post-ship
+  // denominator (never the full-week comparison total). The two buckets are
+  // disjoint by construction (a card that rendered a line is never counted as
+  // "expected but not rendered"), and both are clamped to the card total so a
+  // hostile payload cannot invert the ratio.
+  w.coupon_cards_total += cardsTotal;
+  const cardsWithCoupon = Math.min(clampCount(outcome.cardsWithCoupon), cardsTotal);
+  const cardsNoReason = Math.min(
+    clampCount(outcome.couponExpectedNoRender),
+    Math.max(0, cardsTotal - cardsWithCoupon),
+  );
+  w.comparison_cards_with_coupon += cardsWithCoupon;
+  w.coupon_cards_without_reason += cardsNoReason;
   // REEA-1141 AC-4 — duplicate cards painted by the served streamed shelf.
   // Clamped per serve so a hostile payload can never inflate the week; the
   // reader subtracts this from cards_total when it is non-zero.
@@ -1262,6 +1374,14 @@ const WEEKLY_SCALAR_FIELDS = [
   "recovery_shelf_searches",
   // REEA-1200 — bot/health-check serve aggregate (one integer per week).
   "bot_serves",
+  // REEA-1451 — Kuwait-answer numerator/denominator and coupon coverage. They
+  // MUST ride this list: a field present on the week record but absent here is
+  // never persisted on the KV path (the REEA-1261 cross_market_cards class).
+  "kuwait_answer_serves",
+  "kuwait_answer_denominator",
+  "coupon_cards_total",
+  "comparison_cards_with_coupon",
+  "coupon_cards_without_reason",
   // REEA-1307 — first-card flush bands (one integer per band per week). They
   // ride the same scalar layout, so every band is persisted atomically and
   // merged by the same read path as the latency bands.

@@ -32,7 +32,8 @@ import {
 } from "@/lib/results-offers";
 import { canonicalKey, gradeBadgeLabel } from "@/lib/collect/canonical-product";
 import { ageSeconds, collectedClock, localizedAgeFromStamp } from "@/lib/relative-time";
-import CouponLine, { buildCouponRows } from "@/components/CouponLine";
+import CouponLine from "@/components/CouponLine";
+import { buildCouponRows } from "@/lib/coupon-rows";
 import PriceCompositionLine from "@/components/PriceCompositionLine";
 import ShareMenu from "@/components/ShareMenu";
 import TrackedOutboundLink from "@/components/TrackedOutboundLink";

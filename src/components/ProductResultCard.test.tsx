@@ -10,7 +10,7 @@
 import { cleanup, render } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import ProductResultCard from "@/components/ProductResultCard";
-import { buildCouponRows } from "@/components/CouponLine";
+import { buildCouponRows } from "@/lib/coupon-rows";
 import type { NormalizedProduct } from "@/types/product";
 
 vi.mock("next/link", () => ({

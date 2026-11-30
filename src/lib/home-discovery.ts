@@ -20,6 +20,11 @@ import {
   type ResponderSummary,
 } from "@/lib/collect/coverage";
 import { savingsFor, type OfferSavings } from "@/lib/savings";
+// REEA-1451 — the band's "coupons applied" claim counts coupon LINES the
+// comparison can actually render (the same predicate the result cards and the
+// weekly coupon_coverage counter use), never the raw adapter coupon records
+// that included derived was-price markdowns no card shows.
+import { renderedCouponRowCount } from "@/lib/coverage-metrics";
 // REEA-1268 — the browse module links to the fixed category surfaces, so the
 // homepage's "Browse categories" module is navigation, not a search list.
 import {
@@ -42,6 +47,9 @@ export interface HomeQueryTruth {
   query: string;
   responders: ResponderSummary;
   offers: number;
+  /** REEA-1451 — coupon LINES the shelf can render for this query's products
+   *  (lib/coupon-rows.ts), not the raw adapter coupon count: derived was-price
+   *  entries are not coupons and never inflate the "coupons applied" claim. */
   coupons: number;
   /** False when the snapshot finalized at the completion budget. */
   settled: boolean;
@@ -373,7 +381,12 @@ export function buildHomeDiscovery(
     }
     const responders = snap.responders ?? summarizeResponders(snap.notes);
     const offers = snap.products.reduce((n, p) => n + p.offers.length, 0);
-    const coupons = snap.notes.reduce((n, note) => n + (note.coupons ?? 0), 0);
+    // REEA-1451 — the honest "coupons applied": coupon lines the comparison
+    // can render, computed through the renderer's own projection (ALL-market
+    // here, because the band's offer count is all-market too). A band that
+    // claimed adapter coupon records while every card said "No coupon
+    // available" advertised a promise the shelf never showed.
+    const coupons = renderedCouponRowCount(snap.products, null);
     return {
       query,
       responders,

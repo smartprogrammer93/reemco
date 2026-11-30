@@ -128,12 +128,17 @@ describe("REEA-807 GET /api/metrics/weekly", () => {
     expect(Object.keys(week).sort()).toEqual([
       "bot_serves",
       "comparison_depth",
+      // REEA-1451 — the three additive coverage blocks (new keys only; the
+      // pre-change keys and their values are unchanged, AC-5).
+      "coupon_coverage",
       "cross_market_offers",
       "ctr_denominator_clean",
       "ctr_denominator_raw",
       "ctr_denominator_shopper",
       "filter_hidden_searches",
       "filtered_empty_searches",
+      "foreign_only_card_share",
+      "kuwait_answer_rate",
       "latency_band_1_3s",
       "latency_band_3_10s",
       "latency_band_gt_10s",

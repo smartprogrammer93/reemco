@@ -16,6 +16,10 @@ import { recordQueryTerm } from "@/lib/query-terms";
 // REEA-1099 — the ONE results-page shelf card definition the renderer uses;
 // the comparison-depth counter folds over this same set.
 import { resultsShelfCards } from "@/lib/results-shelf";
+// REEA-1451 — the Kuwait-answer and coupon-coverage fold, computed from the
+// SAME shelf slice the renderer paints (lib/coverage-metrics.ts), so the
+// weekly coverage numbers can never describe a different population.
+import { couponCoverageOf, kuwaitAnswerOf } from "@/lib/coverage-metrics";
 // REEA-1334 — the zero-exact-match recovery shelf population, folded from the
 // SAME served snapshot the renderer paints (no second fan-out, no query text).
 import { recoveryShelfCards } from "@/lib/recovery-shelf";
@@ -516,6 +520,15 @@ export default async function ResultsPage({
       const shelfCards = pageSnap
         ? resultsShelfCards(pageSnap, query, 1, country, showOutOfStock)
         : [];
+      // REEA-1451 — coverage instrumentation on the SAME served shelf: the
+      // Kuwait-answer fact (does the TOP-3 carry ≥1 in-market Kuwait card?)
+      // and the coupon facts (does a card render a coupon line, and did a real
+      // coupon exist without rendering?). The coupon fold uses the card's own
+      // market scope, exactly like the renderer; the Kuwait-answer predicate
+      // is HOME_MARKET by definition. Aggregate-only: two integers and one
+      // boolean per serve, no card ids, no query text, no locale split.
+      const kuwaitAnswer = kuwaitAnswerOf(shelfCards);
+      const couponCoverage = couponCoverageOf(shelfCards, country);
       // REEA-1142 AC5 — the cross-market share of the SAME shelf the page
       // painted: offers whose market differs from the selected market (e.g.
       // danube.sa SAR rows on a Kuwait search). Aggregate integer only.
@@ -630,6 +643,13 @@ export default async function ResultsPage({
         // subtraction behind the clean CTR denominator (AC 7C-3/7C-4). The
         // UA string itself is never stored.
         botServe,
+        // REEA-1451 — coverage instrumentation (see the fold above). The
+        // Kuwait-answer terms are folded only for non-bot serves with ≥1
+        // card, so bot/QA probes cannot move the coverage rate; the coupon
+        // terms fold over the same served card population as cards_total.
+        kuwaitAnswer,
+        cardsWithCoupon: couponCoverage.cardsWithCoupon,
+        couponExpectedNoRender: couponCoverage.couponExpectedNoRender,
       });
       if (!botServe) {
         // REEA-1237 — one aggregate {term, count} row per week (no user id,

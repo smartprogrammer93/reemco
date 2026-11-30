@@ -169,6 +169,30 @@
  * `offer_link_ctr_shopper_null_reason`, so a null week is explained on the
  * wire. The 100-serve floor is unchanged; W48 stays null (it began before the
  * beacon shipped) and carries the written reconciliation.
+ *
+ * REEA-1451 — coverage instrumentation (PM improvement read §F4/F5, D4
+ * approved by the CEO on 2026-11-30). ADDITIVE ONLY: three new per-week
+ * blocks, no existing key or value redefined (AC-5).
+ *  - `kuwait_answer_rate` = non-bot serves whose TOP-3 results-page shelf
+ *    cards contain ≥1 in-market Kuwait card ÷ non-bot serves whose shelf
+ *    painted ≥1 card. `{numerator, denominator, ratio, basis, definition,
+ *    null_reason}`. Bot/health-check serves are excluded from BOTH terms and
+ *    stated; EN and AR serves share the same denominators (no locale split);
+ *    a zero denominator is null with a reason, never 0%.
+ *  - `foreign_only_card_share` = the existing
+ *    `comparison_depth.cross_market_cards ÷ cards_total`, exposed as its own
+ *    named ratio with definition and basis so the REEA-1450 floor ticket has
+ *    a scored number. `comparison_depth` itself is unchanged.
+ *  - `coupon_coverage` = `{cards_with_coupon, cards_total, ratio,
+ *    coupon_cards_without_reason}` over served shelf cards, folded through the
+ *    renderer's own coupon chain (lib/coupon-rows.ts): a card counts only when
+ *    it renders a coupon line, and `coupon_cards_without_reason` counts cards
+ *    where a REAL coupon was expected but none rendered. A truthful 0.0 is
+ *    answered when no coupon renders; derived was-price markdowns are not
+ *    coupons.
+ *  Every new metric carries `basis` (denominator, exclusions, window, served
+ *  stamp, counter ship day, partial-week flag) and a `null_reason` path; the
+ *  methodology block states the same populations on the wire.
  */
 import {
   RETENTION_WEEKS,
@@ -181,6 +205,10 @@ import {
 import type { WeeklyCountersRead } from "@/lib/metrics";
 import { readEvents } from "@/lib/event-store";
 import type { FunnelEvent } from "@/lib/events";
+// REEA-1451 — the coverage ratios share ONE null rule: a zero denominator is
+// null, never 0%. The card predicates behind the counters live in
+// lib/coverage-metrics.ts and lib/coupon-rows.ts (the renderer's own chain).
+import { ratioOf } from "@/lib/coverage-metrics";
 // REEA-1237 (PM scope extension, v5 read) — the per-week aggregate query-term
 // store: the zero-offer / filtered-empty Pareto, capped at 200 terms.
 import { readQueryTerms, topQueryTerms } from "@/lib/query-terms";
@@ -355,6 +383,26 @@ export function ctrBasisCompleteForWeek(week: string): boolean {
 export const W48_BASIS_RECONCILIATION =
   "W48 reconciliation (served stamp measured 2026-11-29): share_whatsapp 170 vs shopper_serves 24 vs offer_link_clicks 5. A share click requires a page view, so the numerator counted serves the denominator never saw. Mechanism: the page-view beacon was mounted on the results surface only, while the share affordance is rendered on BOTH the results surface and the product-detail page — so every PDP share click was a numerator-only increment (only 24 counted results-page views existed for 170 clicks, so the large majority of those clicks were counted without a counted view). Compounding it, the page-view beacon is dropped for bot User-Agents while the share click beacon was not, so a JS-executing probe could also click share without a counted view. This is a surface-coverage/basis defect, not shopper behaviour: the share counter is now gated on a counted page view and the denominator now spans both surfaces (page_view + product_view). W48 stays null because it began before the beacon shipped (2026-11-27); W49 is the first week published on the fixed basis.";
 
+/**
+ * REEA-1451 — the UTC day the Kuwait-answer and coupon-coverage counters
+ * ship with this build. A week whose Monday is BEFORE this day can only have
+ * recorded the post-ship serves, so its coverage numbers are published with
+ * `partial_week: true` (the ratio is still a real ratio over the recorded
+ * population — numerator and denominator share that population — but it is
+ * not the whole week). W49 (Monday 2026-11-30) is the first week the counters
+ * exist for and is partial; W50 is the first complete week.
+ *
+ * This is a one-time build fact, not a setting: it must not move when the box
+ * redeploys the same commit.
+ */
+export const COVERAGE_COUNTERS_SHIPPED_AT_MS = Date.UTC(2026, 10, 30);
+
+/** True when the coverage counters covered the WHOLE week (began after ship). */
+export function coverageBasisCompleteForWeek(week: string): boolean {
+  const start = isoWeekStartMs(week);
+  return start !== null && start > COVERAGE_COUNTERS_SHIPPED_AT_MS;
+}
+
 // Same caller key as the sibling gated routes (first X-Forwarded-For hop).
 function clientKey(req: Request): string {
   const fwd = req.headers.get("x-forwarded-for");
@@ -519,6 +567,51 @@ export function weeklyResponse(
           : shopperDenom === 0
             ? "no shopper page counted this week (denominator 0): null, never 0%."
             : `denominator ${shopperDenom} is below the ${SHOPPER_CTR_DENOMINATOR_FLOOR}-serve floor; one or two clicks would dominate the ratio, so it is noise, not a decision.`;
+    // REEA-1451 — coverage instrumentation. Every ratio below shares the ONE
+    // null rule: a zero denominator is null with a written reason, never a
+    // 0.0 artifact. Numerator and denominator always name the same served
+    // population (the post-ship counters fold the same serves), so a partial
+    // week is still a real ratio over the recorded population — labelled, not
+    // silently compared with a complete week.
+    const coverageComplete = coverageBasisCompleteForWeek(week);
+    const coverageShipNote = coverageComplete
+      ? null
+      : `partial week: the coverage counters shipped ${new Date(COVERAGE_COUNTERS_SHIPPED_AT_MS).toISOString().slice(0, 10)} and record only serves after that; numerator and denominator share this post-ship population, so read it as a partial-window rate, not a full-week one.`;
+    const kuwaitNum = nonNegInt(w.kuwait_answer_serves);
+    const kuwaitDen = nonNegInt(w.kuwait_answer_denominator);
+    const kuwaitRatio = ratioOf(kuwaitNum, kuwaitDen);
+    const kuwaitNullReason: string | null =
+      kuwaitRatio !== null
+        ? null
+        : nonNegInt(w.searches) === 0
+          ? "no serve was recorded this week (searches 0): 0/0 is null, never 0%."
+          : kuwaitDen === 0 && nonNegInt(w.bot_serves) >= nonNegInt(w.searches)
+            ? "every recorded serve this week was a bot/health-check serve (bot_serves = searches); the Kuwait-answer basis excludes them, so the denominator is 0 and the rate is null."
+            : kuwaitDen === 0 && !coverageComplete
+              ? "no non-bot serve with a rendered card has been recorded under this counter yet this week (it shipped " +
+                new Date(COVERAGE_COUNTERS_SHIPPED_AT_MS).toISOString().slice(0, 10) +
+                "): null, never 0%."
+              : "no non-bot serve painted a results-page card this week (zero-offer or pending shells), so the top-3 basis is empty: null, never 0%.";
+    const foreignOnlyRatio = ratioOf(
+      nonNegInt(w.comparison_cards_cross_market),
+      nonNegInt(w.comparison_cards_total),
+    );
+    const couponTotal = nonNegInt(w.coupon_cards_total);
+    const couponWithCoupon = Math.min(
+      nonNegInt(w.comparison_cards_with_coupon),
+      couponTotal,
+    );
+    const couponRatio = ratioOf(couponWithCoupon, couponTotal);
+    const couponNullReason: string | null =
+      couponRatio !== null
+        ? null
+        : nonNegInt(w.comparison_cards_total) === 0
+          ? "no results-page shelf card was recorded this week (cards_total 0): 0/0 is null, never 0%."
+          : !coverageComplete
+            ? "no shelf card has been recorded under the coupon counter yet this week (it shipped " +
+              new Date(COVERAGE_COUNTERS_SHIPPED_AT_MS).toISOString().slice(0, 10) +
+              "); the week's cards were painted before it existed: null, never 0%."
+            : "the coupon counter recorded zero cards this week: null, never 0%.";
     weeks[week] = {
       searches: w.searches,
       zero_offer_searches: w.zero_offer_searches,
@@ -697,6 +790,98 @@ export function weeklyResponse(
       // REEA-935 — per-outcome counts plus the derived dead/challenge rates;
       // the annotation fields ride verbatim when stamped.
       link_smoke: { ...w.link_smoke, ...linkSmokeRates(w.link_smoke) },
+      // REEA-1451 — Kuwait-answer rate: the share of non-bot served query
+      // pages whose TOP-3 shelf cards contain ≥1 in-market Kuwait card.
+      // Numerator and denominator are serves (not cards), both folded by the
+      // same after() pass, so a manual 18-query panel reconciles by the
+      // before/after delta of these two integers. Bot/health-check serves are
+      // excluded from both terms and stated; EN and AR serves share the same
+      // denominators (the fold has no locale input). A zero denominator is
+      // null with a reason — never 0/0 presented as 0%.
+      kuwait_answer_rate: {
+        numerator: kuwaitNum,
+        denominator: kuwaitDen,
+        ratio: kuwaitRatio,
+        definition:
+          "kuwait_answer_rate = kuwait_answer_serves ÷ kuwait_answer_denominator. numerator: non-bot serves whose TOP-3 results-page shelf cards include ≥1 card carrying ≥1 in-market Kuwait merchant with a non-flagged offer (the same comparisonMerchantsOf(..., 'KW') predicate the comparison-depth fold uses: duplicate offer rows folded, possible-mismatch offers excluded, market-scoped). denominator: non-bot serves whose served results-page shelf painted ≥1 card. A serve counts once, regardless of how many Kuwait cards the top-3 holds.",
+        basis: {
+          week,
+          numerator:
+            "kuwait_answer_serves = non-bot serves whose top-3 shelf carried ≥1 in-market Kuwait card",
+          denominator:
+            "kuwait_answer_denominator = non-bot serves whose served results-page shelf painted ≥1 card (cards_total > 0)",
+          exclusions:
+            "bot/health-check serves (the shared UA predicate, lib/bot-ua.ts) are excluded from BOTH terms; serves that painted zero cards (zero-offer or pending shells) are excluded from both terms; locale is not a filter — EN and AR serves are counted in the same denominators.",
+          window: week,
+          served_stamp: servedStamp(),
+          counter_shipped_at: new Date(COVERAGE_COUNTERS_SHIPPED_AT_MS)
+            .toISOString()
+            .slice(0, 10),
+          partial_week: !coverageComplete,
+          note: coverageShipNote,
+        },
+        null_reason: kuwaitNullReason,
+      },
+      // REEA-1451 — the foreign-only card share, published explicitly so the
+      // REEA-1450 floor ticket has a scored number. Derived from the EXISTING
+      // comparison_depth counters (cross_market_cards ÷ cards_total); the
+      // existing comparison_depth.ratio stays untouched (AC-5).
+      foreign_only_card_share: {
+        numerator: nonNegInt(w.comparison_cards_cross_market),
+        denominator: nonNegInt(w.comparison_cards_total),
+        ratio: foreignOnlyRatio,
+        definition:
+          "foreign_only_card_share = comparison_depth.cross_market_cards ÷ comparison_depth.cards_total: the share of served results-page shelf cards whose only offers are cross-market (no in-market Kuwait merchant at all). It is the complement-side read of comparison_depth — the same population, the same fold, the same card definition — exposed as its own named ratio so the floor ticket can score it without hand division.",
+        basis: {
+          week,
+          numerator:
+            "comparison_depth.cross_market_cards = served shelf cards with no in-market Kuwait merchant (a foreign-only card), recorded by the REEA-1207 counter",
+          denominator:
+            "comparison_depth.cards_total = served results-page shelf cards (deduped by productId, duplicate offer rows folded), the same population comparison_depth publishes",
+          exclusions:
+            "none beyond the depth definition: bot serves are INCLUDED here, exactly as in comparison_depth, so the share reconciles with the published cards_total; no locale filter.",
+          window: week,
+          served_stamp: servedStamp(),
+        },
+        null_reason:
+          foreignOnlyRatio !== null
+            ? null
+            : "no results-page shelf card was recorded this week (cards_total 0): 0/0 is null, never 0%.",
+      },
+      // REEA-1451 — coupon coverage: the share of served shelf cards that
+      // actually render a coupon line, plus the cards where a real coupon was
+      // expected and none rendered. A truthful zero is required when no
+      // coupon renders: denominator > 0 with numerator 0 answers ratio 0.0,
+      // and coupon_cards_without_reason stays 0 when there was no real coupon
+      // to drop (derived was-price entries are not coupons).
+      coupon_coverage: {
+        cards_with_coupon: couponWithCoupon,
+        cards_total: couponTotal,
+        ratio: couponRatio,
+        coupon_cards_without_reason: Math.min(
+          nonNegInt(w.coupon_cards_without_reason),
+          Math.max(0, couponTotal - couponWithCoupon),
+        ),
+        definition:
+          "coupon_coverage = cards_with_coupon ÷ cards_total over served results-page shelf cards. A card counts as cards_with_coupon when its rendered card carries ≥1 coupon line — the renderer's own predicate (lib/coupon-rows.ts buildCouponRows over the card's visibleShelfOffers projection), so a derived was-price markdown that the card does NOT show is not a coupon. coupon_cards_without_reason counts cards where a REAL (non-derived) coupon record existed but no coupon line rendered (the unexplained render gap); it is 0 when there was no real coupon to show, which is the honest zero on today's shelves.",
+        basis: {
+          week,
+          numerator:
+            "comparison_cards_with_coupon = served shelf cards that render ≥1 coupon line",
+          denominator:
+            "coupon_cards_total = served results-page shelf cards folded by this counter (the matched post-ship population; for a complete week it equals comparison_depth.cards_total)",
+          exclusions:
+            "bot serves are INCLUDED (the coupon question is about the shelf, not about who asked); no locale filter — EN and AR serves are counted in the same denominator. Derived was-price entries are excluded from the coupon definition, not from the denominator.",
+          window: week,
+          served_stamp: servedStamp(),
+          counter_shipped_at: new Date(COVERAGE_COUNTERS_SHIPPED_AT_MS)
+            .toISOString()
+            .slice(0, 10),
+          partial_week: !coverageComplete,
+          note: coverageShipNote,
+        },
+        null_reason: couponNullReason,
+      },
     };
   }
 
@@ -764,13 +949,21 @@ export function weeklyResponse(
         // and arithmetic on the wire, so the leading indicator is auditable.
         share_whatsapp:
           "share_whatsapp = browser `share_whatsapp` click beacons on the comparison surfaces' WhatsApp share affordance — the results ledger cards and the product-detail hero share menu — counted per ISO week from the same anonymous event store and 90-day window as the other funnel counters. REEA-1396 — COUNTED ONLY ON A COUNTED PAGE VIEW: the click handler emits this event only when the document counted a shopper page view (lib/page-view-ack.ts), and that latch is set only when the page-view beacon survived the shared bot/health-check User-Agent gate. A share click therefore cannot be counted on a page the denominator never saw: the W48 read (share_whatsapp 170 against shopper_serves 24) was a surface-coverage defect — the beacon existed on the results surface only while the share affordance was rendered on the product-detail page too — plus a bot-gate asymmetry. The denominator now spans both surfaces (page_view + product_view). share_whatsapp_per_1k_serves = share_whatsapp ÷ searches × 1000, a derived leading indicator with no gate this cycle; it is null, never 0, when the week has no serve to divide by. Baseline before the entry point shipped is 0. No per-user identifier is created or persisted: the stored row is `{ type, id, ts }`.",
+        // REEA-1451 — the three coverage metrics state their own populations,
+        // arithmetic and null rules on the wire (AC-2/AC-4/AC-6).
+        kuwait_answer_rate:
+          "kuwait_answer_rate = kuwait_answer_serves ÷ kuwait_answer_denominator, both published as integers. BASIS: non-bot serves whose served results-page shelf painted ≥1 card (denominator), and of those the serves whose TOP-3 shelf cards carried ≥1 in-market Kuwait merchant with a non-flagged offer (numerator). The card predicate is the same comparisonMerchantsOf(..., 'KW') fold comparison_depth uses — duplicate offer rows folded, possible-mismatch offers excluded, market-scoped to Kuwait. EXCLUSIONS: bot/health-check serves (shared UA predicate, lib/bot-ua.ts) are excluded from BOTH terms so a QA/smoke probe cannot move the rate; serves that painted zero cards are excluded from both terms; locale is not a filter — EN and AR serves are counted in the same denominators. RECONCILIATION: a manual panel reconciles by the before/after delta of these two integers on the same served stamp — each panel serve that paints a card increments the denominator by 1, and one whose top-3 carries an in-market Kuwait card increments the numerator by 1. NULL: a zero denominator answers null with a reason, never 0%. The counters shipped 2026-11-30; a week that began before that day is marked partial_week because only post-ship serves could be recorded.",
+        foreign_only_card_share:
+          "foreign_only_card_share = comparison_depth.cross_market_cards ÷ comparison_depth.cards_total, published as its own named ratio beside the unchanged comparison_depth block. It is the share of served results-page shelf cards with no in-market Kuwait merchant at all (a foreign-only card) — the complement-side read the REEA-1450 floor ticket scores. Population and fold are exactly comparison_depth's: deduped by productId, duplicate offer rows folded, bot serves included (so it reconciles with the published cards_total), no locale filter. NULL: cards_total 0 answers null with a reason, never 0%; the existing comparison_depth.ratio keeps its historical 0-when-empty behavior untouched.",
+        coupon_coverage:
+          "coupon_coverage = cards_with_coupon ÷ cards_total over served results-page shelf cards, plus coupon_cards_without_reason. A card counts as cards_with_coupon only when its rendered card carries ≥1 coupon line: the fold runs the renderer's own chain (visibleShelfOffers → realCouponsFor → buildCouponRows in lib/coupon-rows.ts), so a derived was-price markdown that the card does not show is not a coupon and cannot inflate the claim. coupon_cards_without_reason counts cards where a REAL (non-derived) coupon record existed but no line rendered — the unexplained render gap; it is 0 when there was no real coupon to show (today's shelves carry only derived was-price entries, so the truthful read is 0 coupon cards, 0 unexplained, ratio 0.0). cards_total is the counter's own post-ship card population, so numerator and denominator share a basis even in the week the counter ships. bot serves are INCLUDED (the question is what the shelf shows); EN and AR serves share the denominator. NULL: a zero denominator answers null with a reason, never 0%.",
         // REEA-1396 — the written W48 reconciliation rides the payload so the
         // null week is explained on the wire, not only on the ticket.
         ctr_basis_reconciliation: W48_BASIS_RECONCILIATION,
         // REEA-1334 — the zero-exact-match split states its own populations.
         recovery_shelf:
           "zero_exact_match_searches = served results pages whose EXACT shelf rendered zero primary-scope cards while the run still held live rows. It is a DIFFERENT population from zero_offer_searches, which counts a snapshot with no products at all: a typo query such as `whirpool microwave` fetches real microwave ovens, so zero_offer_searches does not see it even though the exact shelf is empty. recovery_shelf_searches = the subset whose served document painted the REEA-1334 'closest matches' shelf (≥1 card). The residual zero_exact_match_searches − recovery_shelf_searches is the 'still dead' count, published so the reader can tell recovered from dead without any per-query row. Both are aggregate integers folded once per serve: no query text, no identifier, no per-serve record.",
-        source: "REEA-1148 bet #2 AC-6c/AC-8; REEA-1009 S1b; REEA-1200 bet 7C AC 7C-3/7C-4; REEA-1237 shopper CTR basis + top-query Pareto (v5 read); REEA-1255 WhatsApp share counter; REEA-1307 shopper-visible TTV + traffic reconciliation + CTR denominator floor; REEA-1334 zero-exact-match recovery-shelf split; REEA-1396 page_view/share reconciliation — product_view denominator + share-click page-view gate + basis-labelled CTR + W48 annotation; band definitions unchanged (REEA-871/REEA-884)",
+        source: "REEA-1148 bet #2 AC-6c/AC-8; REEA-1009 S1b; REEA-1200 bet 7C AC 7C-3/7C-4; REEA-1237 shopper CTR basis + top-query Pareto (v5 read); REEA-1255 WhatsApp share counter; REEA-1307 shopper-visible TTV + traffic reconciliation + CTR denominator floor; REEA-1334 zero-exact-match recovery-shelf split; REEA-1396 page_view/share reconciliation — product_view denominator + share-click page-view gate + basis-labelled CTR + W48 annotation; REEA-1451 Kuwait-answer rate + foreign-only card share + coupon coverage (additive, basis/null_reason labelled, no existing key redefined); band definitions unchanged (REEA-871/REEA-884)",
       },
     },
     { headers: { "cache-control": "no-store" } },

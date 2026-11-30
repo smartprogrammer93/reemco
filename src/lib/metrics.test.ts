@@ -378,11 +378,18 @@ describe("REEA-807 store round-trip", () => {
       "comparison_cards_cross_market",
       "comparison_cards_multi_retailer",
       "comparison_cards_total",
+      // REEA-1451 — coupon coverage + Kuwait-answer counters (aggregate
+      // integers only; new keys, no existing counter redefined).
+      "comparison_cards_with_coupon",
+      "coupon_cards_total",
+      "coupon_cards_without_reason",
       // REEA-1141 AC-4 — duplicate-card aggregate, integer only.
       "cross_market_offers",
       "duplicate_cards",
       "filter_hidden_searches",
       "filtered_empty_searches",
+      "kuwait_answer_denominator",
+      "kuwait_answer_serves",
       "latency_band_1_3s",
       "latency_band_3_10s",
       "latency_band_gt_10s",

@@ -312,7 +312,7 @@ describe("REEA-1035 stored schema + route byte-shape", () => {
       { kv, now: WEEK_MS },
     );
     const keyRe =
-      /^metrics:weekly:v2:\d{4}-W\d{2}:(searches|zero_offer_searches|zero_exact_match_searches|recovery_shelf_searches|cold_serves_full|cold_serves_pending|comparison_cards_total|comparison_cards_multi_retailer|comparison_cards_cross_market|latency_band_(lt_1s|1_3s|3_10s|gt_10s)|latency_warm_band_(lt_1s|1_3s|3_10s|gt_10s)|ls_(runs|checked|dead|ok|challenge)|(offer|att|fail|lsbr_checked|lsbr_dead|lsbr_challenge):[^:]+)$/;
+      /^metrics:weekly:v2:\d{4}-W\d{2}:(searches|zero_offer_searches|zero_exact_match_searches|recovery_shelf_searches|cold_serves_full|cold_serves_pending|comparison_cards_total|comparison_cards_multi_retailer|comparison_cards_cross_market|coupon_cards_total|comparison_cards_with_coupon|coupon_cards_without_reason|kuwait_answer_serves|kuwait_answer_denominator|latency_band_(lt_1s|1_3s|3_10s|gt_10s)|latency_warm_band_(lt_1s|1_3s|3_10s|gt_10s)|ls_(runs|checked|dead|ok|challenge)|(offer|att|fail|lsbr_checked|lsbr_dead|lsbr_challenge):[^:]+)$/;
     for (const [key, value] of kv.entries) {
       expect(key).toMatch(keyRe);
       expect(value).toMatch(/^\d+$/);
@@ -331,6 +331,24 @@ describe("REEA-1035 stored schema + route byte-shape", () => {
     );
     expect(counter(kv, v2(`${WEEK}:zero_exact_match_searches`))).toBe(1);
     expect(counter(kv, v2(`${WEEK}:recovery_shelf_searches`))).toBe(1);
+    // REEA-1451 — the coverage counters MUST reach the atomic store too: a
+    // field present on the week record but absent from WEEKLY_SCALAR_FIELDS
+    // is silently never persisted (the REEA-1261 class). This is the
+    // smallest check that would have caught that.
+    await recordSearchOutcome(
+      {
+        ...outcome(),
+        comparisonDepth: { cardsTotal: 2, cardsMultiRetailer: 1, cardsCrossMarket: 0 },
+        kuwaitAnswer: true,
+        cardsWithCoupon: 1,
+        couponExpectedNoRender: 0,
+      },
+      { kv, now: WEEK_MS },
+    );
+    expect(counter(kv, v2(`${WEEK}:kuwait_answer_denominator`))).toBe(1);
+    expect(counter(kv, v2(`${WEEK}:kuwait_answer_serves`))).toBe(1);
+    expect(counter(kv, v2(`${WEEK}:coupon_cards_total`))).toBe(2);
+    expect(counter(kv, v2(`${WEEK}:comparison_cards_with_coupon`))).toBe(1);
   });
 
   it("weekly route payload shape from the v2 layout: REEA-1148 renamed outcome split, derived p90, methodology", async () => {
@@ -349,12 +367,17 @@ describe("REEA-1035 stored schema + route byte-shape", () => {
     expect(Object.keys(week).sort()).toEqual([
       "bot_serves",
       "comparison_depth",
+      // REEA-1451 — the three additive coverage blocks. They are new keys;
+      // no existing key or value moved (AC-5).
+      "coupon_coverage",
       "cross_market_offers",
       "ctr_denominator_clean",
       "ctr_denominator_raw",
       "ctr_denominator_shopper",
       "filter_hidden_searches",
       "filtered_empty_searches",
+      "foreign_only_card_share",
+      "kuwait_answer_rate",
       "latency_band_1_3s",
       "latency_band_3_10s",
       "latency_band_gt_10s",
