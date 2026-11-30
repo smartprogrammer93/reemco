@@ -1459,9 +1459,17 @@ function StageCollectionStrip(props: {
   stopped?: boolean;
   frozenCounts?: CollectionCounts;
   frozenAt?: string;
+  /** REEA-1447 — the server-published must-carry / zero-success lane sets, so
+   *  the served document names the miss and excludes it from the count even
+   *  without JS. */
+  mustCarryLanes?: readonly string[];
+  zeroSuccessLanes?: readonly string[];
 }) {
   const final = use(props.stages[props.stages.length - 1]);
   const seedCounts = collectionCountsOf(final, props.laneTotal);
+  // REEA-1447 AC-2 — the no-JS / curl view must carry the same miss line and
+  // store-count exclusion the hydrated view derives.
+  const missedLanes = missedLanesOf(final, props.mustCarryLanes, props.zeroSuccessLanes);
   return (
     <CollectionStrip
       stages={props.stages}
@@ -1472,6 +1480,7 @@ function StageCollectionStrip(props: {
       frozenCounts={props.frozenCounts}
       frozenAt={props.frozenAt}
       seedCounts={seedCounts}
+      missedLanes={missedLanes}
     />
   );
 }
@@ -2465,6 +2474,9 @@ function StageCoverage(props: {
   unreachableLanes?: readonly string[];
   /** REEA-1312 — the request-time lane quarantine (coverage population gate). */
   quarantine?: LaneQuarantine;
+  /** REEA-1447 — the server-published must-carry / zero-success lane sets. */
+  mustCarryLanes?: readonly string[];
+  zeroSuccessLanes?: readonly string[];
   className?: string;
 }) {
   const snap = use(props.stages[props.stages.length - 1]);
@@ -2502,6 +2514,7 @@ function StageCoverage(props: {
         exactModelCards={exactModelCardCount(shelfRows, props.query)}
         quarantine={props.quarantine}
         market={props.country ?? undefined}
+        missed={missedLanesOf(snap, props.mustCarryLanes, props.zeroSuccessLanes)}
         className={props.className}
       />
     </>
@@ -3274,6 +3287,8 @@ function StagedResults(props: {
           stopped={stopped}
           frozenCounts={stopped ? collection.counts : undefined}
           frozenAt={stopped ? collection.at : undefined}
+          mustCarryLanes={props.mustCarryLanes}
+          zeroSuccessLanes={props.zeroSuccessLanes}
         />
       </Suspense>
       {collection.phase === "partial" && !stopped ? (
@@ -3361,6 +3376,8 @@ function StagedResults(props: {
           className="rc-coverage-top"
           queriedTotal={queriedTotal}
           queriedLanes={queriedLanes}
+          mustCarryLanes={props.mustCarryLanes}
+          zeroSuccessLanes={props.zeroSuccessLanes}
         />
       </Suspense>
         </>
