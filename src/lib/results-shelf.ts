@@ -919,7 +919,7 @@ export function trimStagesToPaintedDiff(
             marketFloor: true,
             inMarketFirst: HOME_MARKET,
             // REEA-1430 — and the hero band paints first, as the renderer does.
-            earlySingles,
+            earlySingles: budget === CATEGORY_SHELF_CARDS ? 0 : 1,
             heroFirst: true,
           },
         );

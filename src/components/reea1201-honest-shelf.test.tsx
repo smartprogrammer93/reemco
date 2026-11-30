@@ -143,7 +143,10 @@ describe("REEA-1201 AC 7b-2 — the labelled accessory band", () => {
     const { container } = renderResults(S25_SHELF, "en", "samsung galaxy s25 ultra");
     const band = container.querySelector("[data-accessory-band]") as HTMLElement;
     expect(band).not.toBeNull();
-    expect(band.textContent).toContain("Accessories for this product");
+    // REEA-1430 renamed the band from "Accessories for this product" to
+    // "Accessories & compatibility": on a zero-hero page there is no product to
+    // own accessories, so the heading must state what the band actually holds.
+    expect(band.textContent).toContain("Accessories & compatibility");
     expect(band.querySelectorAll("[data-accessory-item]").length).toBe(2);
     // No accessory title inside the primary section.
     const primary = container.querySelector("[data-primary-section]") as HTMLElement;
@@ -160,7 +163,8 @@ describe("REEA-1201 AC 7b-2 — the labelled accessory band", () => {
     const { container } = renderResults(S25_SHELF, "ar", "samsung galaxy s25 ultra");
     const band = container.querySelector("[data-accessory-band]") as HTMLElement;
     expect(band).not.toBeNull();
-    expect(band.textContent).toContain("ملحقات هذا المنتج");
+    // REEA-1430 — the translated heading for the renamed band.
+    expect(band.textContent).toContain("الملحقات والتوافق");
   });
 });
 

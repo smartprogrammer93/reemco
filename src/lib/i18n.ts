@@ -370,10 +370,20 @@ const en = {
   exactModelNoneInMarketDual: "{n} retailers carry this model · none in {market}",
   exactModelNoneInMarketFew: "{n} retailers carry this model · none in {market}",
   exactModelNoneInMarketMany: "{n} retailers carry this model · none in {market}",
-  // REEA-1201 AC 7b-2 — the labelled accessory band, pinned copy.
-  accessoryBandLabel: "Accessories for this product",
-  accessoryBandAria: "Accessories for this product",
+  // REEA-1201 AC 7b-2 / REEA-1430 — the labelled accessory band. Renamed from
+  // "Accessories for this product": on a zero-hero page there is no product to
+  // own accessories, so the band states what it actually holds — compatible
+  // accessories — and never claims a hero product.
+  accessoryBandLabel: "Accessories & compatibility",
+  accessoryBandAria: "Accessories & compatibility",
   accessoryChip: "Accessory",
+  // REEA-1430 — the zero-hero honesty line, above the first card. AC-2's
+  // model-intent shape names the closest match; the PM's category-word shape
+  // says the shelf is showing similar items, not the exact thing.
+  zeroHeroModelLine: "No exact match for “{q}” — showing compatible accessories",
+  zeroHeroSimilarLine: "Showing similar items — no exact match",
+  zeroHeroClosest: "Closest match: “{title}”",
+  zeroHeroAria: "No exact match",
   // REEA-1201 AC 7b-3 — thin-shelf honesty: every card has one in-market
   // retailer, so the page says no cross-retailer match was found.
   thinShelfLine:
@@ -925,9 +935,16 @@ const ar: typeof en = {
   exactModelNoneInMarketDual: "متجران يبيعان هذا الموديل · لا يوجد عرض في {market}",
   exactModelNoneInMarketFew: "{n} متاجر تبيع هذا الموديل · لا يوجد عرض في {market}",
   exactModelNoneInMarketMany: "{n} متجرًا يبيع هذا الموديل · لا يوجد عرض في {market}",
-  accessoryBandLabel: "ملحقات هذا المنتج",
-  accessoryBandAria: "ملحقات هذا المنتج",
+  accessoryBandLabel: "الملحقات والتوافق",
+  accessoryBandAria: "الملحقات والتوافق",
   accessoryChip: "ملحق",
+  // REEA-1430 — the Arabic zero-hero line. Translated, not an English leak
+  // (AC-6); the query and closest-match title stay bidi-isolated at the call
+  // site so the sentence keeps its RTL order.
+  zeroHeroModelLine: "لا يوجد مطابق تام لـ«{q}» — نعرض الملحقات المتوافقة",
+  zeroHeroSimilarLine: "نعرض عناصر مشابهة — لا يوجد مطابق تام",
+  zeroHeroClosest: "أقرب مطابقة: «{title}»",
+  zeroHeroAria: "لا يوجد مطابق تام",
   thinShelfLine:
     "لم نجد مطابقة عبر أكثر من متجر لـ«{q}» — نعرض عروض متجر واحد.",
   primaryResultsAria: "النتائج الأساسية",

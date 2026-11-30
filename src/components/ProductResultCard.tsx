@@ -896,10 +896,16 @@ export default function ProductResultCard({
     "data-comparison": comparison ? "1" : "0",
     "data-in-market-retailers": String(inMarketRetailers),
     // REEA-1207 AC 7B-1 — the card states its own scope class so the committed
-    // probe measures the COMPARISON shelf (primary/variant), not the related
-    // alternatives band that reuses this same card component. Non-visual:
-    // attribute only.
-    "data-product-scope": product.productScope ?? "unscoped",
+    // probe measures the COMPARISON shelf, not the related alternatives band
+    // that reuses this same card component. REEA-1430 AC-7 — the value is the
+    // payload's own `scope` (hero/in_scope/accessory/related), so the rendered
+    // attribute can never diverge from the classifier; a feed that predates
+    // the field falls back to its legacy productScope. Non-visual: attribute
+    // only.
+    "data-product-scope": product.scope ?? product.productScope ?? "unscoped",
+    // REEA-1430 AC-7 — the query intent the serve-time classifier resolved,
+    // carried per card so EN and AR render the same bands from one payload.
+    "data-intent": product.intent ?? undefined,
     // REEA-1207 AC 7B-1R — the rev-2 gate counts only IN-MARKET (Kuwait)
     // retailers: a card carrying one Kuwait store and one cross-market row is
     // a single-retailer card, and a cross-market-only card is never depth. The

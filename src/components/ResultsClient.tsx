@@ -47,7 +47,10 @@ import {
 } from "@/components/ResultsStateLibrary";
 import { PRODUCTS } from "@/lib/feed";
 import { realCouponsFor } from "@/lib/price-composition";
-import { resultsShelfCards, resultsShelfSections, shelfSectionsFromProducts, RESULTS_PAGE_SIZE, CATEGORY_SHELF_CARDS, freshCardsForFlush, paintedIdsAfter, preferRicherSnapshot, shelfCardBudget } from "@/lib/results-shelf";
+import { resultsShelfCards, resultsShelfSections, shelfSectionsFromProducts, RESULTS_PAGE_SIZE, CATEGORY_SHELF_CARDS, freshCardsForFlush, paintedIdsAfter, preferRicherSnapshot, shelfCardBudget, payloadIntentOf, heroCountOf, closestCardOf, paintedShelfFromStagesSync } from "@/lib/results-shelf";
+// REEA-1430 — the zero-hero honesty decision: the ONE pure rule that says when
+// a shelf must state "no exact match" and which card is the closest one.
+import { zeroHeroDecision, type ZeroHeroDecision } from "@/lib/zero-hero";
 // REEA-1201 (Bet 7A-2) — the honest shelf's pure decisions: the in-scope count
 // plural ladder and the thin-shelf test (same comparison-merchant count the
 // card basis prints, so the page line can never contradict a card).
@@ -497,10 +500,24 @@ function AccessoryBand({
         {t.accessoryBandLabel}
       </h2>
       <ul className="related-band-list mt-2">
-        {items.map((p) => {
+        {items.map((p, i) => {
           const priced = [...p.offers].sort((a, b) => a.price - b.price)[0];
           return (
-            <li key={p.productId} className="related-item" data-accessory-item="true">
+            <li
+              key={p.productId}
+              className="related-item"
+              data-accessory-item="true"
+              /* REEA-1430 AC-1/AC-4/AC-7 — the band row carries the payload's
+                 own scope and intent. Its rank restarts at 1 INSIDE this band
+                 (`data-band-rank`), while `data-rank` stays the document-unique
+                 shelf sequence: an accessory row can therefore never claim
+                 document rank 1 for a model-intent query, and a document-wide
+                 rank probe still reads unique values. */
+              data-product-scope="accessory"
+              data-intent={p.intent ?? undefined}
+              data-band="accessory"
+              data-band-rank={i + 1}
+            >
               <span className="related-chip">{t.accessoryChip}</span>
               <LocaleLink
                 href={`/product/${encodeURIComponent(p.productId)}`}
@@ -939,6 +956,52 @@ function ExactModelCountLine({
       style={{ font: "var(--rc-text-body)", color: "var(--rc-ink)", marginTop: "var(--rc-space-3)" }}
     >
       {fill(template, { n: count, market })}
+    </p>
+  );
+}
+
+/* REEA-1430 — the zero-hero honesty line. It sits ABOVE the first card on a
+   shelf that holds no card answering the query: AC-2's model-intent shape
+   ("No exact match for “PS5” — showing compatible accessories") and the PM's
+   category-word shape ("Showing similar items — no exact match"). The closest
+   card is named from the shelf's own payload — never invented. The query and
+   the title stay bidi-isolated so the Arabic sentence keeps its RTL order. */
+function ZeroHeroLine({
+  decision,
+  query,
+  locale,
+}: {
+  decision: ZeroHeroDecision;
+  query: string;
+  locale?: Locale;
+}) {
+  const l = locale ?? clientLocale();
+  const t = getStrings(l);
+  const template =
+    decision.kind === "model-accessory" ? t.zeroHeroModelLine : t.zeroHeroSimilarLine;
+  const [before, after] = template.split("{q}");
+  return (
+    <p
+      className="zero-hero-line"
+      data-zero-hero="true"
+      data-zero-hero-kind={decision.kind}
+      role="note"
+      aria-label={t.zeroHeroAria}
+      style={{ font: "var(--rc-text-body)", color: "var(--rc-ink)", marginTop: "var(--rc-space-3)" }}
+    >
+      {before}
+      <bdi>{query}</bdi>
+      {after ?? ""}
+      {decision.closestTitle ? (
+        <>
+          {" "}
+          <span data-zero-hero-closest="true" style={{ color: "var(--rc-muted)" }}>
+            {t.zeroHeroClosest.split("{title}")[0]}
+            <bdi>{decision.closestTitle}</bdi>
+            {t.zeroHeroClosest.split("{title}")[1] ?? ""}
+          </span>
+        </>
+      ) : null}
     </p>
   );
 }
@@ -1496,6 +1559,9 @@ function StageAppend(props: {
     marketFloor: true,
     inMarketFirst: HOME_MARKET,
     earlySingles: budget === CATEGORY_SHELF_CARDS ? 0 : 1,
+    // REEA-1430 — the hero band paints first, and this block's ranks continue
+    // the document sequence (AC-4) instead of restarting at 1 per flush.
+    heroFirst: true,
   });
   // REEA-1450 — the document rank continues across the append-only flushes
   // (AC-4: `data-rank` is unique within the painted document). The foreign-only
@@ -2005,6 +2071,17 @@ function StageEmptyState(props: {
   onRefresh?: () => void;
 }) {
   const snap = use(props.stages[props.stages.length - 1]);
+  // REEA-1430 — the zero-hero statement is about the SHELF THE PAGE PAINTED,
+  // not the last snapshot alone. An early flush can paint a hero card the
+  // finalized-at-budget snapshot no longer carries (measured live on `ps5`:
+  // three PS5 consoles painted, the finalized snapshot held only accessories).
+  // Claiming "no exact match" under those painted consoles would contradict
+  // the page, so the boundary stands down when the flush chain painted
+  // anything. The combined promise is memoised so `use` adopts one stable
+  // thenable per served stage list instead of re-suspending every render; it
+  // is declared before every early return so the hook order is stable.
+  const allSnapsPromise = useMemo(() => Promise.all(props.stages), [props.stages]);
+  const allSnaps = use(allSnapsPromise);
   // REEA-1362 — the degraded panel's retry is throttled 30s and announces
   // "Retrying…" while the live run is re-issued. The timer is client-only, so
   // SSR and hydration both start from the enabled button.
@@ -2025,6 +2102,17 @@ function StageEmptyState(props: {
   if (props.query.length === 0) return null;
   const sections = stagedSections(snap, props.query, props.country, props.showOutOfStock);
   if (sections.primary.length > 0) return null;
+  if (
+    paintedShelfFromStagesSync(
+      allSnaps,
+      props.query,
+      props.page,
+      props.country,
+      props.showOutOfStock,
+    ).length > 0
+  ) {
+    return null;
+  }
   // REEA-1334 — the recovery population is the SAME live snapshot's
   // non-primary, query-term-carrying rows (never a second fan-out). When it is
   // non-empty the shelf renders as full cards and the compact REEA-1247 band
@@ -2072,6 +2160,29 @@ function StageEmptyState(props: {
     props.queriedTotal ?? DEFAULT_LANE_TOTAL,
     props.queriedLanes ?? [],
   );
+  // REEA-1430 — a zero-primary shelf with cards to show states WHY it has no
+  // hero ("No exact match … showing compatible accessories" / "showing similar
+  // items"), and does not also claim "0 results" over a painted shelf. The
+  // decision reads the payload's own intent/scope, never a client guess. A
+  // filter-hidden zero keeps its existing filter line; a degraded run keeps the
+  // panel as the one story.
+  const zeroHero =
+    degraded || emptyCase.kind === "b"
+      ? null
+      : zeroHeroDecision({
+          intent: payloadIntentOf(snap.products),
+          heroCount: heroCountOf(sections.primary),
+          accessoryCount:
+            sections.accessory.length +
+            recoveryCards.filter((card) => card.productScope === "accessory").length,
+          closestTitle:
+            closestCardOf([
+              ...recoveryCards.map((card) => card.product),
+              ...sections.accessory,
+              ...sections.related,
+              ...sections.primary,
+            ])?.title ?? null,
+        });
   return (
     <>
       {degraded ? (
@@ -2083,6 +2194,8 @@ function StageEmptyState(props: {
           onRetry={onRetry}
           retryPending={retryPending}
         />
+      ) : zeroHero ? (
+        <ZeroHeroLine decision={zeroHero} query={props.query} locale={props.locale} />
       ) : (
         <EmptyState
           query={props.query}
@@ -2133,6 +2246,35 @@ function StageEmptyState(props: {
         />
       )}
     </>
+  );
+}
+
+/* REEA-1430 — the streamed shell's accessory band. The converged view already
+   renders the band below the shelf; this boundary lands it in the SERVED
+   document too, so AC-1's "PanzerGlass carries accessory scope and renders
+   below the hero band" is measurable on the served stamp instead of only after
+   hydration. It suspends on the last stage (the same snapshot the converged
+   view reads) and renders null on a zero-primary page: that page owns its own
+   recovery band (StageEmptyState), so the band is never painted twice. */
+function StageAccessoryBand(props: {
+  stages: readonly Promise<LiveSearchResult>[];
+  query: string;
+  page: number;
+  country: CountryCode | null;
+  showOutOfStock: boolean;
+  locale?: Locale;
+  queryId?: string;
+}) {
+  const snap = use(props.stages[props.stages.length - 1]);
+  if (props.query.length === 0) return null;
+  const sections = stagedSections(snap, props.query, props.country, props.showOutOfStock);
+  if (sections.primary.length === 0) return null;
+  return (
+    <AccessoryBand
+      items={sections.accessory}
+      locale={props.locale}
+      queryId={props.queryId}
+    />
   );
 }
 
@@ -2622,6 +2764,26 @@ function StagedResults(props: {
   const products = finalSections
     ? finalSections.primary.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE)
     : null;
+  // REEA-1430 — the zero-hero decision for the converged view, from the SAME
+  // snapshot the shelf reads. It is computed here so both the empty branch and
+  // the card branch state it in one place.
+  const finalZeroHero =
+    finalSnap && finalSections
+      ? zeroHeroDecision({
+          intent: payloadIntentOf(finalSnap.products),
+          heroCount: heroCountOf(finalSections.primary),
+          accessoryCount:
+            finalSections.accessory.length +
+            recoveryCards.filter((card) => card.productScope === "accessory").length,
+          closestTitle:
+            closestCardOf([
+              ...recoveryCards.map((card) => card.product),
+              ...finalSections.accessory,
+              ...finalSections.related,
+              ...finalSections.primary,
+            ])?.title ?? null,
+        })
+      : null;
   // REEA-1201 — the honest in-scope total is the FULL primary shelf, not the
   // page slice; the thin-shelf decision folds the cards this page renders.
   const inScopeCount = finalSections ? finalSections.primary.length : 0;
@@ -2948,25 +3110,33 @@ function StagedResults(props: {
                 the related band renders BELOW it, clearly not a result.
                 REEA-1114 — case (b) names the filter that hid the rows and
                 reveals them in place; the spelling copy is case (a) only. */}
-            <EmptyState
-              query={query}
-              checked={finalChecked}
-              country={country}
-              locale={locale}
-              tries={finalSnap.attemptedQueries}
-              hidden={
-                emptyCase?.kind === "b"
-                  ? { filter: emptyCase.filter, count: emptyCase.count }
-                  : null
-              }
-              onReveal={
-                emptyCase?.kind === "b"
-                  ? emptyCase.filter === "stock"
-                    ? props.onRevealOutOfStock
-                    : props.onRevealAllCountries
-                  : undefined
-              }
-            />
+            {/* REEA-1430 — a zero-primary shelf that still has cards to show
+                states the zero-hero line instead of claiming "0 results" over
+                a painted shelf (AC-2 / PM category-word amendment). A
+                filter-hidden zero keeps its own line. */}
+            {finalZeroHero && emptyCase?.kind !== "b" ? (
+              <ZeroHeroLine decision={finalZeroHero} query={query} locale={locale} />
+            ) : (
+              <EmptyState
+                query={query}
+                checked={finalChecked}
+                country={country}
+                locale={locale}
+                tries={finalSnap.attemptedQueries}
+                hidden={
+                  emptyCase?.kind === "b"
+                    ? { filter: emptyCase.filter, count: emptyCase.count }
+                    : null
+                }
+                onReveal={
+                  emptyCase?.kind === "b"
+                    ? emptyCase.filter === "stock"
+                      ? props.onRevealOutOfStock
+                      : props.onRevealAllCountries
+                    : undefined
+                }
+              />
+            )}
             {/* REEA-1247 AC3/AC4 — zero primary shelf: no accessory band on a
                 page with no product; nearest in-market matches instead.
                 REEA-1334 — eligible closest matches render as a full card
@@ -3002,6 +3172,9 @@ function StagedResults(props: {
               <HiddenMatchesLine count={hiddenByStock} filter="stock" country={country} locale={locale} onReveal={props.onRevealOutOfStock} />
             ) : null}
             <CoverageLine notes={finalSnap.notes} products={products} query={query} locale={locale} pendingStatus={finalSnap.kuwaitPendingStatus} onRefresh={onRefresh} unreachableLanes={props.unreachableLanes} exactModelCards={exactModelCardCount(products, query)} quarantine={props.quarantine} market={country ?? undefined} missed={missedLanes} className="rc-coverage-top" />
+            {/* REEA-1430 — a shelf whose rendered cards are all in-scope (no
+                hero) still says so above the first card. */}
+            {finalZeroHero ? <ZeroHeroLine decision={finalZeroHero} query={query} locale={locale} /> : null}
             <ResultsGrid
               products={products}
               query={query}
@@ -3214,6 +3387,21 @@ function StagedResults(props: {
         </Suspense>
       </div>
       )}
+      {/* REEA-1430 — the accessory band lands in the served document below the
+          streamed shelf, from the same final snapshot the converged view uses. */}
+      {degradedNow ? null : (
+        <Suspense fallback={null}>
+          <StageAccessoryBand
+            stages={stages}
+            query={query}
+            page={page}
+            country={country}
+            showOutOfStock={showOutOfStock}
+            locale={locale}
+            queryId={props.queryId}
+          />
+        </Suspense>
+      )}
       {/* REEA-964 — streamed honest empty state + capped related band: land in
           the served document when the final stage settles at zero confident
           matches; render null on every confident-match pass. */}
@@ -3400,6 +3588,22 @@ function ResultsInner(props: {
   const products = plainSections.primary;
   const matchCount = products.length;
   const zero = query.length > 0 && matchCount === 0;
+  // REEA-1430 — the same zero-hero decision on the static/blocking fallback,
+  // from the same payload fields (a pre-classifier catalogue makes no claim).
+  const plainZeroHero = zeroHeroDecision({
+    intent: payloadIntentOf(served),
+    heroCount: heroCountOf(plainSections.primary),
+    accessoryCount:
+      plainSections.accessory.length +
+      plainRecoveryCards.filter((card) => card.productScope === "accessory").length,
+    closestTitle:
+      closestCardOf([
+        ...plainRecoveryCards.map((card) => card.product),
+        ...plainSections.accessory,
+        ...plainSections.related,
+        ...plainSections.primary,
+      ])?.title ?? null,
+  });
   // REEA-1201 — same honest count/thin-shelf decisions on the fallback path.
   const plainInScopeCount = plainSections.primary.length;
   // REEA-1261 AC-2 — the same exact-model count on the fallback path, from
@@ -3528,24 +3732,28 @@ function ResultsInner(props: {
       {plainThinShelf ? <ThinShelfLine query={query} locale={locale} /> : null}
       {zero ? (
         <>
-          <EmptyState
-            query={query}
-            checked={props.queriedTotal ?? DEFAULT_LANE_TOTAL}
-            country={country}
-            locale={locale}
-            hidden={
-              plainEmptyCase.kind === "b"
-                ? { filter: plainEmptyCase.filter, count: plainEmptyCase.count }
-                : null
-            }
-            onReveal={
-              plainEmptyCase.kind === "b"
-                ? plainEmptyCase.filter === "stock"
-                  ? onRevealOutOfStock
-                  : onRevealAllCountries
-                : undefined
-            }
-          />
+          {plainZeroHero && plainEmptyCase.kind !== "b" ? (
+            <ZeroHeroLine decision={plainZeroHero} query={query} locale={locale} />
+          ) : (
+            <EmptyState
+              query={query}
+              checked={props.queriedTotal ?? DEFAULT_LANE_TOTAL}
+              country={country}
+              locale={locale}
+              hidden={
+                plainEmptyCase.kind === "b"
+                  ? { filter: plainEmptyCase.filter, count: plainEmptyCase.count }
+                  : null
+              }
+              onReveal={
+                plainEmptyCase.kind === "b"
+                  ? plainEmptyCase.filter === "stock"
+                    ? onRevealOutOfStock
+                    : onRevealAllCountries
+                  : undefined
+              }
+            />
+          )}
           {plainRecoveryCards.length > 0 ? (
             <RecoveryShelf
               cards={plainRecoveryCards}
@@ -3573,6 +3781,7 @@ function ResultsInner(props: {
           {plainHidden.stock > 0 ? (
             <HiddenMatchesLine count={plainHidden.stock} filter="stock" country={country} locale={locale} onReveal={onRevealOutOfStock} />
           ) : null}
+          {plainZeroHero ? <ZeroHeroLine decision={plainZeroHero} query={query} locale={locale} /> : null}
           <ResultsGrid
             products={products}
             query={query}
