@@ -603,6 +603,15 @@ export function coverageParts(
    * whose offers carry no known foreign currency.
    */
   market?: CountryCode | null,
+  /**
+   * REEA-1447 AC-2 — the dispatched lanes that answered NOTHING on this serve
+   * (a must-carry or zero-success lane whose live note is a failure). They are
+   * excluded from the "N stores checked" denominator and from "N failed", and
+   * counted in the honest "temporarily unavailable" bucket — the named-miss
+   * line above the ledger says which lane is missing and why it matters.
+   * Absent = the pre-change sentence, byte for byte.
+   */
+  missed?: readonly string[],
 ): CoveragePart[] {
   const ordered = [...notes].sort(
     (a, b) => coverageRank(a.merchant) - coverageRank(b.merchant),
@@ -656,7 +665,13 @@ export function coverageParts(
   // failure with no painted row. A lane that answered this run (including a
   // labeled last-seen fill that still painted) keeps its normal place, so
   // live evidence always wins over a weekly statistic.
-  const quarantineNames = new Set((quarantine?.lanes ?? []).map((l) => l.merchant));
+  const quarantineNames = new Set([
+    ...(quarantine?.lanes ?? []).map((l) => l.merchant),
+    // REEA-1447 — a must-carry / zero-success lane that answered nothing on
+    // THIS serve leaves the comparison population exactly like a weekly
+    // quarantine does, so "N stores checked" cannot include it.
+    ...(missed ?? []),
+  ]);
   const quarantined = new Set<string>();
   for (const n of ordered) {
     if (!quarantineNames.has(n.merchant)) continue;
@@ -885,8 +900,9 @@ export function coverageLine(
   exactModelCards?: number,
   quarantine?: LaneQuarantine,
   market?: CountryCode | null,
+  missed?: readonly string[],
 ): string {
-  return coverageParts(notes, locale, rendered, unreachable, query, shelfEmpty, exactModelCards, quarantine, market)
+  return coverageParts(notes, locale, rendered, unreachable, query, shelfEmpty, exactModelCards, quarantine, market, missed)
     .map((p) => (p.kind === "text" ? p.value : summarizeNames(p.names, p.ar)))
     .join("");
 }

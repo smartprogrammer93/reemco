@@ -93,6 +93,54 @@ export function kuwaitClock(iso: string | undefined): string | null {
   return `${hh}:${mm}`;
 }
 
+/**
+ * REEA-1447 AC-2 / REEA-1417 — the named-miss line that sits directly under the
+ * collection strip and above the ledger. One line, at most two names, then
+ * "and N more"; every Latin name is bdi-isolated so Arabic does not glue it.
+ * It carries `data-must-carry-miss="true"` for the QA pass.
+ */
+export function MustCarryMissLine({
+  names,
+  locale,
+}: {
+  names: readonly string[];
+  locale?: Locale;
+}) {
+  const l = locale ?? clientLocale();
+  const t = getStrings(l);
+  const unique = [...new Set(names.filter(Boolean))];
+  if (unique.length === 0) return null;
+  const shown = unique.slice(0, 2);
+  const extra = unique.length - shown.length;
+  const template = unique.length === 1 ? t.mustCarryMissOne : t.mustCarryMissMany;
+  const placeholder = unique.length === 1 ? "{x}" : "{names}";
+  const [before, after] = template.split(placeholder);
+  const joiner = l === "ar" ? " و" : " and ";
+  return (
+    <p
+      className="collection-strip-miss"
+      data-must-carry-miss="true"
+      role="status"
+      style={{ font: "var(--rc-text-small)", color: "var(--rc-warn)", marginTop: 4 }}
+    >
+      {before}
+      {shown.map((n, i) => (
+        <span key={n}>
+          {i > 0 ? (extra > 0 ? (l === "ar" ? "، " : ", ") : joiner) : null}
+          <bdi className="lat">{n}</bdi>
+        </span>
+      ))}
+      {extra > 0 ? (
+        <span>
+          {l === "ar" ? " و" : " and "}
+          {fill(t.mustCarryMissMore, { n: extra })}
+        </span>
+      ) : null}
+      {after}
+    </p>
+  );
+}
+
 export default function CollectionStrip({
   stages,
   snapshot,
@@ -104,8 +152,9 @@ export default function CollectionStrip({
   frozenCounts,
   frozenAt,
   seedCounts,
+  missedLanes,
 }: {
-  /** Streamed per-adapter stages — subscribed to for live counts. */
+  /** Streamed per-adapter stages — subscribed to for counts. */
   stages?: readonly Promise<LiveSearchResult>[];
   /** Converged snapshot (client view) — its notes are authoritative. */
   snapshot?: LiveSearchResult | null;
@@ -129,6 +178,15 @@ export default function CollectionStrip({
    * as a prop, so the server HTML and the hydration pass agree.
    */
   seedCounts?: CollectionCounts;
+  /**
+   * REEA-1447 AC-2 — the dispatched lanes that answered NOTHING on this serve
+   * (a must-carry or zero-success lane whose live note is a failure). They
+   * leave the store-count claim: the strip's `N CHECKED` denominator and the
+   * `NO RESPONSE` figure exclude them, and the named-miss line above the
+   * ledger says which lane is missing and why it matters. Derived from this
+   * serve's own notes by the caller — never a bundled lane list.
+   */
+  missedLanes?: readonly string[];
 }) {
   const l = locale ?? clientLocale();
   const t = getStrings(l);
@@ -173,6 +231,16 @@ export default function CollectionStrip({
       : snapshot
         ? collectionCountsOf(snapshot, laneTotal)
         : streamedCounts;
+  // REEA-1447 AC-2 — a lane that answered NOTHING on this serve leaves the
+  // store-count claim. The caller derives the set from the serve's own live
+  // notes (a must-carry or zero-success lane whose note is a failure), so a
+  // failed lane can never be advertised as one of the "N CHECKED" stores. The
+  // same lane is named on the miss line below.
+  const missed = [...new Set((missedLanes ?? []).filter(Boolean))];
+  const missedCount = Math.min(missed.length, counts.noResponse);
+  const rawTotal = counts.total;
+  const total = Math.max(0, rawTotal - missedCount);
+  const noResponse = Math.max(0, counts.noResponse - missedCount);
   const partial = !counts.settled && !stopped && !loading;
   // REEA-1384 — a terminal run in which no lane answered is the degraded
   // phase, not "complete": the completion line still renders (mixed form), the
@@ -182,7 +250,6 @@ export default function CollectionStrip({
   const degraded = counts.settled && counts.answered === 0 && counts.noResponse > 0;
   const busy = loading || partial;
   const clock = kuwaitClock(stopped ? (frozenAt ?? counts.at) : counts.at);
-  const total = counts.total;
   const barTotal = Math.max(1, total);
   const answeredPct = (counts.answered / barTotal) * 100;
   const collectingPct = counts.collecting > 0 ? (counts.collecting / barTotal) * 100 : 0;
@@ -192,21 +259,29 @@ export default function CollectionStrip({
     : stopped
       ? fill(t.collectionStopped, { time: clock ?? "—" })
       : partial
-        ? counts.answered === 0 && counts.noResponse === 0
+        ? counts.answered === 0 && noResponse === 0
           ? fill(t.collectionCounting, { answered: 0, total })
           : [
               fill(t.collectionAnswered, { n: counts.answered, total }),
               fill(t.collectionCollecting, { n: counts.collecting }),
-              fill(t.collectionNoResponse, { n: counts.noResponse }),
+              fill(t.collectionNoResponse, { n: noResponse }),
             ].join(" · ")
-        : counts.noResponse > 0
-          ? fill(t.collectionCompleteMixed, {
+        : missedCount > 0
+          ? fill(t.collectionCompleteMissed, {
               total,
               answered: counts.answered,
-              noResponse: counts.noResponse,
+              noResponse,
+              missed: missedCount,
               time: clock ?? "—",
             })
-          : fill(t.collectionAllAnswered, { total, time: clock ?? "—" });
+          : noResponse > 0
+            ? fill(t.collectionCompleteMixed, {
+                total,
+                answered: counts.answered,
+                noResponse,
+                time: clock ?? "—",
+              })
+            : fill(t.collectionAllAnswered, { total, time: clock ?? "—" });
   const phase = loading
     ? "loading"
     : stopped
@@ -240,53 +315,60 @@ export default function CollectionStrip({
   // No dispatched lanes (static-host / blocking fallback): nothing honest to
   // count, so the strip is omitted instead of printing "0/0 ANSWERED". This
   // early return sits AFTER every hook so the hook order is unconditional.
-  if (counts.total <= 0) return null;
+  // REEA-1447 — the miss line still renders when every dispatched lane was a
+  // named miss, so the absence is stated even when no store is left to count.
+  if (rawTotal <= 0 && missed.length === 0) return null;
 
   return (
-    <section
-      className={`collection-strip${className ? " " + className : ""}`}
-      data-collection-strip="true"
-      data-collection-partial={partial ? "true" : "false"}
-      data-collection-phase={phase}
-      aria-label={t.liveCollectionAria}
-      aria-busy={busy ? "true" : undefined}
-    >
-      <div className="collection-strip-bar" data-collection-segmented="true" aria-hidden="true">
-        <span
-          className="collection-seg collection-seg-answered"
-          style={{ inlineSize: `${answeredPct}%` }}
-        />
-        <span
-          className="collection-seg collection-seg-collecting"
-          style={{ inlineSize: `${collectingPct}%` }}
-        />
-        <span
-          className="collection-seg collection-seg-none"
-          style={{ inlineSize: `${noResponsePct}%` }}
-        />
-      </div>
-      <p className="collection-strip-count" data-collection-count="true">
-        {countLine}
-      </p>
-      {loading ? (
-        <span className="collection-strip-stamp is-live" data-state-stamp="live">
-          {t.liveStamp}
-        </span>
-      ) : partial ? (
-        <span className="collection-strip-stamp" data-collection-partial-stamp="true">
-          {t.collectionPartial}
-        </span>
-      ) : stopped ? null : counts.noResponse === 0 ? (
-        <span className="collection-strip-stamp is-verified" data-state-stamp="verified">
-          {t.statusVerified}
-        </span>
+    <>
+      {total > 0 ? (
+        <section
+          className={`collection-strip${className ? " " + className : ""}`}
+          data-collection-strip="true"
+          data-collection-partial={partial ? "true" : "false"}
+          data-collection-phase={phase}
+          aria-label={t.liveCollectionAria}
+          aria-busy={busy ? "true" : undefined}
+        >
+          <div className="collection-strip-bar" data-collection-segmented="true" aria-hidden="true">
+            <span
+              className="collection-seg collection-seg-answered"
+              style={{ inlineSize: `${answeredPct}%` }}
+            />
+            <span
+              className="collection-seg collection-seg-collecting"
+              style={{ inlineSize: `${collectingPct}%` }}
+            />
+            <span
+              className="collection-seg collection-seg-none"
+              style={{ inlineSize: `${noResponsePct}%` }}
+            />
+          </div>
+          <p className="collection-strip-count" data-collection-count="true">
+            {countLine}
+          </p>
+          {loading ? (
+            <span className="collection-strip-stamp is-live" data-state-stamp="live">
+              {t.liveStamp}
+            </span>
+          ) : partial ? (
+            <span className="collection-strip-stamp" data-collection-partial-stamp="true">
+              {t.collectionPartial}
+            </span>
+          ) : stopped ? null : noResponse === 0 && missedCount === 0 ? (
+            <span className="collection-strip-stamp is-verified" data-state-stamp="verified">
+              {t.statusVerified}
+            </span>
+          ) : null}
+          <p className="collection-strip-note" data-collection-note={phase === "loading" ? undefined : "true"}>
+            {note}
+          </p>
+          <p className="rc-sr-only" data-collection-announcer="true">
+            {announced}
+          </p>
+        </section>
       ) : null}
-      <p className="collection-strip-note" data-collection-note={phase === "loading" ? undefined : "true"}>
-        {note}
-      </p>
-      <p className="rc-sr-only" data-collection-announcer="true">
-        {announced}
-      </p>
-    </section>
+      <MustCarryMissLine names={missed} locale={l} />
+    </>
   );
 }

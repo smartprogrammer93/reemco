@@ -38,7 +38,7 @@ import { hiddenShelfMatches } from "@/lib/hidden-matches";
 import { DEFAULT_RETIRED_LANES, readLaneRetirement, recordLaneAttempts } from "@/lib/collect/lane-health";
 // REEA-1312 — lane health SLO + quarantine: derived from the same per-lane
 // daily evidence the retirement read already loads (no new store read/write).
-import { computeLaneQuarantine } from "@/lib/collect/lane-quarantine";
+import { computeLaneQuarantine, LANE_REQUIRED_FLOORS, zeroSuccessBreaches } from "@/lib/collect/lane-quarantine";
 // REEA-1078 AC9 — lane reachability from the same zone status /api/echo reports.
 import { readUnreachableLanes } from "@/lib/collect/zone-status";
 import { COVERAGE_ORDER } from "@/lib/collect/coverage";
@@ -347,6 +347,16 @@ export default async function ResultsPage({
     { version: 1, lanes: retirement.evidence },
     fanoutStartMs,
   );
+  // REEA-1447 AC-2 — the must-carry policy and the lanes measured at literal
+  // zero in today's bucket, read from the SAME evidence this serve already
+  // loaded (no extra store read). The client renderer intersects these with
+  // the serve's own live notes, so a lane that answered is never called a miss
+  // and a lane that was not dispatched is never counted either.
+  const mustCarryLanes = LANE_REQUIRED_FLOORS.map((f) => f.merchant);
+  const zeroSuccessLanes = zeroSuccessBreaches(
+    { version: 1, lanes: retirement.evidence },
+    fanoutStartMs,
+  ).map((b) => b.merchant);
   // REEA-1261 AC-1/AC-2 — the exact-model card, read CONCURRENTLY with the
   // fan-out (it is one small shared-store GET; issuing it here keeps it off
   // the critical path). It is the same evidence the PDP seeds with
@@ -760,6 +770,8 @@ export default async function ResultsPage({
         laneTotal={queriedLanes.length}
         queriedLanes={queriedLanes}
         queriedTotal={queriedLanes.length}
+        mustCarryLanes={mustCarryLanes}
+        zeroSuccessLanes={zeroSuccessLanes}
       />
     </div>
   );

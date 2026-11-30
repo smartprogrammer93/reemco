@@ -1110,6 +1110,12 @@ export default function ResultsClient(props: {
    *  waiting on instead of only counting it. */
   queriedLanes?: readonly string[];
   queriedTotal?: number;
+  /** REEA-1447 — the must-carry policy merchants the serve knows about, so the
+   *  strip can name a must-carry lane that answered nothing on this serve. */
+  mustCarryLanes?: readonly string[];
+  /** REEA-1447 — lanes measured at literal 0% success in today's bucket (the
+   *  served lane-health evidence, passed from the server render). */
+  zeroSuccessLanes?: readonly string[];
 }) {
   return (
     <Suspense fallback={<LoadingFallback locale={props.locale} />}>
@@ -1804,6 +1810,7 @@ function CoverageLine({
   exactModelCards,
   quarantine,
   market,
+  missed,
   className,
 }: {
   notes: LiveSearchResult["notes"];
@@ -1832,6 +1839,10 @@ function CoverageLine({
    *  distinct carriers in that market; cross-market rows are reported in their
    *  own "ship from abroad" clause. Absent = Kuwait (the served default). */
   market?: CountryCode | null;
+  /** REEA-1447 AC-2 — must-carry / zero-success lanes that answered nothing on
+   *  this serve: excluded from "N stores checked" and "N failed", counted in
+   *  the honest "temporarily unavailable" bucket. */
+  missed?: readonly string[];
   className?: string;
 }) {
   const parts = coverageParts(
@@ -1844,6 +1855,7 @@ function CoverageLine({
     exactModelCards,
     quarantine,
     market,
+    missed,
   );
   if (parts.length === 0 && !pendingStatus) return null;
   // REEA-778 — the settled sentence rides the SAME lh-tier box as its
@@ -2390,6 +2402,28 @@ function StageCoverageGate({
   return <StageCoverage {...coverage} />;
 }
 
+/**
+ * REEA-1447 AC-2 — the dispatched lanes that answered NOTHING on this serve.
+ * A lane counts only when (a) its own live note carries an error and (b) the
+ * server render named it as must-carry or as a literal-zero lane in today's
+ * bucket. Derived from this serve's notes, never a bundled lane list, and live
+ * evidence wins: a must-carry lane that answered is never called a miss.
+ */
+function missedLanesOf(
+  snap: LiveSearchResult,
+  mustCarry: readonly string[] = [],
+  zeroSuccess: readonly string[] = [],
+): string[] {
+  const policy = new Set([...mustCarry, ...zeroSuccess]);
+  const out: string[] = [];
+  for (const note of snap.notes ?? []) {
+    if (!note.error) continue;
+    if (!policy.has(note.merchant)) continue;
+    out.push(note.merchant);
+  }
+  return [...new Set(out)];
+}
+
 function StagedResults(props: {
   stages: Promise<LiveSearchResult>[];
   query: string;
@@ -2419,6 +2453,10 @@ function StagedResults(props: {
    *  so the strip can name the retailer it is still waiting on. */
   queriedLanes?: readonly string[];
   queriedTotal?: number;
+  /** REEA-1447 — the must-carry policy merchants the serve knows about. */
+  mustCarryLanes?: readonly string[];
+  /** REEA-1447 — lanes measured at literal 0% success in today's bucket. */
+  zeroSuccessLanes?: readonly string[];
 }) {
   const { stages, query, page, country, showOutOfStock, onSelectCountry, onToggleStock, onRefresh, locale } = props;
   const finalPromise = stages[stages.length - 1];
@@ -2657,6 +2695,10 @@ function StagedResults(props: {
     // serve's `settled` flag: a run finalized at the completion budget has
     // settled=false while every lane already carries a terminal error note.
     const finalDegraded = emptyCase?.kind === "c" && finalProgress.phase === "degraded";
+    // REEA-1447 AC-2 — the lanes this serve dispatched but that answered
+    // nothing, from the serve's own notes + the server-published policy sets.
+    // They leave the store-count claim and are named above the ledger.
+    const missedLanes = missedLanesOf(finalSnap, props.mustCarryLanes, props.zeroSuccessLanes);
     // Converged view: full count + empty state, identical to the blocking path.
     // REEA-332 item 2: the count heading rides BOTH branches, so the zero case
     // keeps its heading + hint line exactly where the streamed shell put them —
@@ -2712,7 +2754,7 @@ function StagedResults(props: {
                   headline: the provenance block the old coverage sentence put
                   below the shelf at 375 (R-03). REEA-1362 adds the Stop waiting
                   freeze and the dashed collecting rows beneath it. */}
-              <CollectionStrip snapshot={finalSnap} laneTotal={laneTotal} locale={locale} stopped={stopped} frozenCounts={stopped ? collection.counts : undefined} frozenAt={stopped ? collection.at : undefined} />
+              <CollectionStrip snapshot={finalSnap} laneTotal={laneTotal} locale={locale} stopped={stopped} frozenCounts={stopped ? collection.counts : undefined} frozenAt={stopped ? collection.at : undefined} missedLanes={missedLanes} />
               {collection.phase === "partial" && !stopped ? (
                 <WaitingRows lanes={collection.pendingLanes} locale={locale} onStopWaiting={stopWaiting} />
               ) : null}
@@ -2757,7 +2799,7 @@ function StagedResults(props: {
             ) : (
             <>
               {/* Partial-response banner above the designed panel. */}
-              <CoverageLine notes={finalSnap.notes} products={products} query={query} locale={locale} unreachableLanes={props.unreachableLanes} exactModelCards={exactModelCardCount(products, query)} quarantine={props.quarantine} market={country ?? undefined} />
+              <CoverageLine notes={finalSnap.notes} products={products} query={query} locale={locale} unreachableLanes={props.unreachableLanes} exactModelCards={exactModelCardCount(products, query)} quarantine={props.quarantine} market={country ?? undefined} missed={missedLanes} />
               <EmptyState
                 query={query}
                 checked={finalChecked}
@@ -2835,7 +2877,7 @@ function StagedResults(props: {
             dispatched lane is terminal it must state the completion line
             (phase degraded), not disappear while the panel explains the
             outage. */}
-        <CollectionStrip snapshot={finalSnap} laneTotal={laneTotal} locale={locale} stopped={stopped} frozenCounts={stopped ? collection.counts : undefined} frozenAt={stopped ? collection.at : undefined} />
+        <CollectionStrip snapshot={finalSnap} laneTotal={laneTotal} locale={locale} stopped={stopped} frozenCounts={stopped ? collection.counts : undefined} frozenAt={stopped ? collection.at : undefined} missedLanes={missedLanes} />
         {collection.phase === "partial" && !stopped ? (
           <WaitingRows lanes={collection.pendingLanes} locale={locale} onStopWaiting={stopWaiting} />
         ) : null}
@@ -2959,7 +3001,7 @@ function StagedResults(props: {
             {hiddenByStock > 0 ? (
               <HiddenMatchesLine count={hiddenByStock} filter="stock" country={country} locale={locale} onReveal={props.onRevealOutOfStock} />
             ) : null}
-            <CoverageLine notes={finalSnap.notes} products={products} query={query} locale={locale} pendingStatus={finalSnap.kuwaitPendingStatus} onRefresh={onRefresh} unreachableLanes={props.unreachableLanes} exactModelCards={exactModelCardCount(products, query)} quarantine={props.quarantine} market={country ?? undefined} className="rc-coverage-top" />
+            <CoverageLine notes={finalSnap.notes} products={products} query={query} locale={locale} pendingStatus={finalSnap.kuwaitPendingStatus} onRefresh={onRefresh} unreachableLanes={props.unreachableLanes} exactModelCards={exactModelCardCount(products, query)} quarantine={props.quarantine} market={country ?? undefined} missed={missedLanes} className="rc-coverage-top" />
             <ResultsGrid
               products={products}
               query={query}
@@ -3221,6 +3263,10 @@ function ResultsInner(props: {
   /** REEA-1362 — the dispatched lane list / count for the state library. */
   queriedLanes?: readonly string[];
   queriedTotal?: number;
+  /** REEA-1447 — the must-carry policy merchants the serve knows about. */
+  mustCarryLanes?: readonly string[];
+  /** REEA-1447 — lanes measured at literal 0% success in today's bucket. */
+  zeroSuccessLanes?: readonly string[];
 }) {
   const searchParams = useSearchParams();
   // REEA-279: one resolution per view — prop first (server-resolved), then
@@ -3427,6 +3473,8 @@ function ResultsInner(props: {
         laneTotal={props.laneTotal}
         queriedLanes={props.queriedLanes}
         queriedTotal={props.queriedTotal}
+        mustCarryLanes={props.mustCarryLanes}
+        zeroSuccessLanes={props.zeroSuccessLanes}
       />
     );
   }

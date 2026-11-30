@@ -262,6 +262,10 @@ const en = {
   collectionCounting: "{answered} / {total} ANSWERED · COLLECTING",
   collectionCompleteMixed:
     "{total} CHECKED · {answered} ANSWERED · {noResponse} NO RESPONSE · {time}",
+  /* REEA-1447 — a settled strip with a must-carry / zero-success miss: the
+     store-count claim excludes the missing lane and names it as MISSING. */
+  collectionCompleteMissed:
+    "{total} CHECKED · {answered} ANSWERED · {noResponse} NO RESPONSE · {missed} MISSING · {time}",
   collectionStopped: "SHOWING WHAT ARRIVED · {time}",
   stopWaiting: "Stop waiting",
   collectingRow: "COLLECTING",
@@ -524,6 +528,12 @@ const en = {
   collectionPartial: "PARTIAL",
   collectionAllAnswered: "ALL {total} ANSWERED · {time}",
   collectionNote: "Rows arrive as retailers answer. No price is guessed.",
+  /* REEA-1447 / REEA-1417 — the named-miss line above the ledger: a
+     must-carry or zero-success retailer that answered nothing on this serve.
+     At most two names are printed, then "and N more". */
+  mustCarryMissOne: "{x} didn't answer — its prices may be missing",
+  mustCarryMissMany: "{names} didn't answer — their prices may be missing",
+  mustCarryMissMore: "{n} more",
   /* REEA-1359 / Mizan §4.2 — 375 search row + Filters sheet. */
   sortBestEffective: "SORT · BEST EFFECTIVE",
   filtersTrigger: "Filters ({n})",
@@ -841,6 +851,8 @@ const ar: typeof en = {
   collectionCounting: "{answered} / {total} استجاب · جارٍ الجمع",
   collectionCompleteMixed:
     "{total} تم التحقق · {answered} استجاب · {noResponse} بلا رد · {time}",
+  collectionCompleteMissed:
+    "{total} تم التحقق · {answered} استجاب · {noResponse} بلا رد · {missed} لم يرد · {time}",
   collectionStopped: "نعرض ما وصل · {time}",
   stopWaiting: "إيقاف الانتظار",
   collectingRow: "قيد الجمع",
@@ -1044,6 +1056,9 @@ const ar: typeof en = {
   collectionPartial: "جزئي",
   collectionAllAnswered: "كل {total} مجاب · {time}",
   collectionNote: "تصل الصفوف مع رد المتاجر. لا يُخمَّن أي سعر.",
+  mustCarryMissOne: "لم يستجب {x} — قد تكون أسعاره غير مضمّنة",
+  mustCarryMissMany: "لم يستجب {names} — قد تكون أسعارهم غير مضمّنة",
+  mustCarryMissMore: "{n} أخرى",
   sortBestEffective: "الترتيب · أفضل سعر فعلي",
   filtersTrigger: "التصفية ({n})",
   filtersSheetTitle: "التصفية",
