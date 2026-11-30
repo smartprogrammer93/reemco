@@ -1,0 +1,156 @@
+/**
+ * REEA-1329 — the `today` partial bucket on `/api/lane-health`.
+ *
+ * The defect this pins: after a store reset (or on the day a lane fix ships)
+ * the rolling seven-complete-day window carries no evidence, so the served
+ * payload answered `lanes: []`, `breaches: []` and no `today` key while Xcite
+ * was failing 1,644/1,644 attempts on the day — the must-carry floor could not
+ * fire for another week.
+ *
+ * Pins:
+ *  1. `laneTodayTable` reads TODAY's persisted bucket (the same evidence the
+ *     serve tail writes), judges it against the lane's own floor and omits a
+ *     lane with no evidence today.
+ *  2. `requiredLaneTodayBreaches` fires only for must-carry lanes, only at the
+ *     sample-size guard (>=100 attempts) — a quiet morning is not a breach.
+ *  3. `/api/lane-health` publishes `today{day,partial,policy,lanes,breaches}`;
+ *     it is observational and does not change the weekly quarantine.
+ */
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import {
+  LANE_TODAY_MIN_ATTEMPTS,
+  laneTodayTable,
+  laneQuarantineWindow,
+  requiredLaneTodayBreaches,
+} from "@/lib/collect/lane-quarantine";
+import type { LaneHealthState } from "@/lib/collect/lane-health";
+
+const NOW = Date.parse("2026-11-30T09:00:00.000Z");
+const TODAY = new Date(NOW).toISOString().slice(0, 10);
+
+function lane(days: Array<[string, number, number]>) {
+  return {
+    days: days.map(([day, attempts, failures]) => ({ day, attempts, failures })),
+    canaryStreak: 0,
+  };
+}
+
+function state(lanes: Record<string, ReturnType<typeof lane>>): LaneHealthState {
+  return { version: 1, lanes };
+}
+
+describe("REEA-1329 — today's partial lane bucket", () => {
+  it("confirms the complete-week window excludes today", () => {
+    expect(laneQuarantineWindow(NOW).days).not.toContain(TODAY);
+  });
+
+  it("exposes today's measured bucket against the lane's own floor", () => {
+    const rows = laneTodayTable(
+      state({
+        Xcite: lane([[TODAY, 1644, 1644]]),
+        "Lulu Hypermarket": lane([[TODAY, 500, 100]]),
+        // Evidence from yesterday only: not in today's table.
+        Jarir: lane([["2026-11-29", 400, 0]]),
+      }),
+      NOW,
+    );
+    expect(rows.map((r) => r.merchant)).toEqual(["Xcite", "Lulu Hypermarket"]);
+    const xcite = rows.find((r) => r.merchant === "Xcite")!;
+    expect(xcite).toMatchObject({
+      day: TODAY,
+      attempts: 1644,
+      failures: 1644,
+      successRate: 0,
+      successFloor: 0.95,
+      meetsFloor: false,
+      requiredCoverage: true,
+    });
+    const lulu = rows.find((r) => r.merchant === "Lulu Hypermarket")!;
+    expect(lulu.successRate).toBe(0.8);
+    expect(lulu.successFloor).toBe(0.5);
+    expect(lulu.meetsFloor).toBe(true);
+    expect(lulu.requiredCoverage).toBe(false);
+  });
+
+  it("files a today breach for a must-carry lane only at the sample guard", () => {
+    // 99 attempts is a quiet morning, not evidence.
+    expect(
+      requiredLaneTodayBreaches(state({ Xcite: lane([[TODAY, 99, 99]]) }), NOW),
+    ).toEqual([]);
+    // At the guard, 100% failure today is a must-carry breach.
+    const breaches = requiredLaneTodayBreaches(
+      state({ Xcite: lane([[TODAY, LANE_TODAY_MIN_ATTEMPTS, LANE_TODAY_MIN_ATTEMPTS]]) }),
+      NOW,
+    );
+    expect(breaches).toHaveLength(1);
+    expect(breaches[0]).toMatchObject({
+      merchant: "Xcite",
+      day: TODAY,
+      attempts: LANE_TODAY_MIN_ATTEMPTS,
+      successRate: 0,
+      successFloor: 0.95,
+    });
+    expect(breaches[0]?.reason).toMatch(/must-carry/i);
+  });
+
+  it("does not breach a non-must-carry lane on today's partial bucket", () => {
+    // Blink at 40% today is below the 50% weekly floor but today is partial;
+    // quarantine still reads the seven complete days, so today stays silent.
+    expect(
+      requiredLaneTodayBreaches(state({ Blink: lane([[TODAY, 1000, 600]]) }), NOW),
+    ).toEqual([]);
+    // A healthy must-carry lane is not a breach either.
+    expect(
+      requiredLaneTodayBreaches(state({ Xcite: lane([[TODAY, 1000, 10]]) }), NOW),
+    ).toEqual([]);
+  });
+});
+
+describe("REEA-1329 — /api/lane-health publishes the today bucket", () => {
+  beforeEach(() => {
+    vi.resetModules();
+    vi.spyOn(Date, "now").mockReturnValue(NOW);
+  });
+  afterEach(() => {
+    vi.doUnmock("@/lib/collect/lane-health");
+    vi.restoreAllMocks();
+  });
+
+  it("answers today{day,partial,policy,lanes,breaches} while the weekly table is empty", async () => {
+    // The store-reset shape: only today's bucket exists, so the seven-complete-
+    // day window has nothing and `lanes` is empty.
+    const fixture: LaneHealthState = state({
+      Xcite: lane([[TODAY, 1644, 1644]]),
+      Jarir: lane([[TODAY, 800, 40]]),
+    });
+    vi.doMock("@/lib/collect/lane-health", async (importOriginal) => {
+      const actual = await importOriginal<typeof import("@/lib/collect/lane-health")>();
+      return {
+        ...actual,
+        readLaneHealth: async () => ({ reachable: true, state: fixture }),
+      };
+    });
+    const { GET } = await import("@/app/api/lane-health/route");
+    const res = await GET();
+    const body = (await res.json()) as {
+      lanes: unknown[];
+      breaches: unknown[];
+      today: {
+        day: string;
+        partial: boolean;
+        policy: { min_attempts: number; note: string };
+        lanes: Array<{ merchant: string; successRate: number; meetsFloor: boolean }>;
+        breaches: Array<{ merchant: string; successFloor: number }>;
+      };
+    };
+    expect(body.lanes).toEqual([]);
+    expect(body.breaches).toEqual([]);
+    expect(body.today.day).toBe(TODAY);
+    expect(body.today.partial).toBe(true);
+    expect(body.today.policy.min_attempts).toBe(LANE_TODAY_MIN_ATTEMPTS);
+    expect(body.today.policy.note).toMatch(/partial/i);
+    expect(body.today.lanes.map((l) => l.merchant)).toEqual(["Xcite", "Jarir"]);
+    expect(body.today.breaches.map((b) => b.merchant)).toEqual(["Xcite"]);
+    expect(body.today.breaches[0]?.successFloor).toBe(0.95);
+  });
+});

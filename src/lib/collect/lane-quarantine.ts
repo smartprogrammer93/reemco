@@ -358,6 +358,111 @@ export function requiredLaneBreaches(
   return out;
 }
 
+/**
+ * REEA-1329 — sample-size guard for the PARTIAL today bucket. A quiet morning
+ * (a handful of probes) must not breach a lane; the same 100-attempt floor the
+ * weekly window uses keeps the today reading evidence-backed.
+ */
+export const LANE_TODAY_MIN_ATTEMPTS = 100;
+
+/** One lane's today PARTIAL bucket, for `/api/lane-health.today` and the
+ *  monitor's fast-feedback lane check. Observational only: quarantine stays a
+ *  seven-complete-day decision, so a quiet morning cannot hide a lane. */
+export interface LaneTodayRow {
+  merchant: string;
+  /** UTC day of the partial bucket ("YYYY-MM-DD"). */
+  day: string;
+  attempts: number;
+  failures: number;
+  successRate: number;
+  successFloor: number;
+  meetsFloor: boolean;
+  requiredCoverage: boolean;
+}
+
+/**
+ * REEA-1329 — every lane with evidence in TODAY's partial UTC bucket, judged
+ * against its own floor. The weekly table drops a lane whose rolling window is
+ * empty (a store reset leaves the last complete week blank), which made the
+ * served `/api/lane-health` blind exactly when a fix needed watching: Xcite
+ * could fail 100% of today's 1,600 attempts and the payload said `lanes: []`.
+ * This is the same persisted evidence, read on the day it was written.
+ */
+export function laneTodayTable(
+  state: LaneHealthState,
+  now = Date.now(),
+): LaneTodayRow[] {
+  const day = utcDayOf(now);
+  const rows: LaneTodayRow[] = [];
+  for (const [merchant, lane] of Object.entries(state.lanes)) {
+    const bucket = (lane.days ?? []).find((d) => d.day === day);
+    const attempts = Math.max(0, bucket?.attempts ?? 0);
+    if (attempts === 0) continue;
+    const failures = Math.min(Math.max(0, bucket?.failures ?? 0), attempts);
+    const successRate = 1 - failures / attempts;
+    const floor = laneSuccessFloor(merchant);
+    rows.push({
+      merchant,
+      day,
+      attempts,
+      failures,
+      successRate,
+      successFloor: floor,
+      meetsFloor: successRate >= floor,
+      requiredCoverage: isMustCarryLane(merchant),
+    });
+  }
+  rows.sort((a, b) => a.successRate - b.successRate || a.merchant.localeCompare(b.merchant));
+  return rows;
+}
+
+/**
+ * REEA-1329 — the must-carry lanes below their floor on TODAY's partial bucket,
+ * with enough attempts to be evidence rather than noise. This is what lets the
+ * Xcite floor fire on the day the fix ships instead of seven days later; it
+ * does not quarantine anything (the complete-week window still owns that).
+ */
+export function requiredLaneTodayBreaches(
+  state: LaneHealthState,
+  now = Date.now(),
+): Array<{
+  merchant: string;
+  day: string;
+  attempts: number;
+  failures: number;
+  successRate: number;
+  successFloor: number;
+  reason: string;
+  recheckAt: string;
+}> {
+  const recheckAt = utcDayOf(now + LANE_QUARANTINE_RECHECK_DAYS * DAY_MS);
+  const out: Array<{
+    merchant: string;
+    day: string;
+    attempts: number;
+    failures: number;
+    successRate: number;
+    successFloor: number;
+    reason: string;
+    recheckAt: string;
+  }> = [];
+  for (const row of laneTodayTable(state, now)) {
+    if (!row.requiredCoverage || row.meetsFloor) continue;
+    if (row.attempts < LANE_TODAY_MIN_ATTEMPTS) continue;
+    out.push({
+      merchant: row.merchant,
+      day: row.day,
+      attempts: row.attempts,
+      failures: row.failures,
+      successRate: row.successRate,
+      successFloor: row.successFloor,
+      reason: requiredLaneFloor(row.merchant)?.reason ?? "must-carry lane below its floor today",
+      recheckAt,
+    });
+  }
+  return out;
+}
+
 /** Test/diagnostic helper: an empty state, re-exported so callers do not need
  *  to reach into lane-health for the shape. */
 export function emptyQuarantineState(): LaneHealthState {

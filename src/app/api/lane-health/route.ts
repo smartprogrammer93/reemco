@@ -15,23 +15,35 @@
  * Payload:
  *   generated_at, store_reachable, window{start,end,days},
  *   policy{success_floor,min_attempts,owner,auto_release},
- *   quarantined[LaneQuarantineEntry], lanes[LaneHealthRow]
+ *   quarantined[LaneQuarantineEntry], lanes[LaneHealthRow],
+ *   today{day,partial,policy,lanes[LaneTodayRow],breaches[]}
+ *
+ * REEA-1329 — `today` is the CURRENT partial UTC bucket, published because the
+ * rolling window deliberately excludes it: after a store reset (or on the day a
+ * lane fix ships) the complete-week table is empty, so `lanes: []` made the
+ * served head blind to a must-carry lane failing every attempt TODAY. The today
+ * block is observational — it never quarantines — but its `breaches` are the
+ * must-carry lanes below their floor with enough attempts to be evidence, which
+ * is the fast-feedback half the shelf-integrity monitor files against.
  *
  * `store_reachable: false` means the shared store could not be read; the
  * payload then answers with an empty table rather than 503, exactly like the
  * serve path fails open (nothing extra is quarantined). A genuinely empty
  * store is not a failure — the table is simply empty.
  */
-import { readLaneHealth } from "@/lib/collect/lane-health";
+import { readLaneHealth, utcDayOf } from "@/lib/collect/lane-health";
 import {
   LANE_QUARANTINE_MIN_ATTEMPTS,
   LANE_QUARANTINE_OWNER,
   LANE_QUARANTINE_SUCCESS_FLOOR,
   LANE_REQUIRED_FLOORS,
+  LANE_TODAY_MIN_ATTEMPTS,
   computeLaneQuarantine,
   laneHealthTable,
   laneQuarantineWindow,
+  laneTodayTable,
   requiredLaneBreaches,
+  requiredLaneTodayBreaches,
 } from "@/lib/collect/lane-quarantine";
 
 export const runtime = "nodejs";
@@ -74,6 +86,22 @@ export async function GET(): Promise<Response> {
       // the lane is not quarantined (66% Xcite was the defect this names).
       breaches: requiredLaneBreaches(state, now),
       lanes: laneHealthTable(state, now),
+      // REEA-1329 — today's PARTIAL bucket. The complete-week table above is
+      // empty right after a store reset (or on the day a lane fix ships), so
+      // without this the served head cannot show Xcite failing every attempt
+      // today. Observational only: quarantine still reads the seven complete
+      // days. `breaches` is the must-carry subset with enough attempts today
+      // to be evidence, and it is what the shelf-integrity monitor files.
+      today: {
+        day: utcDayOf(now),
+        partial: true,
+        policy: {
+          min_attempts: LANE_TODAY_MIN_ATTEMPTS,
+          note: "today's partial UTC bucket; observational only — the seven complete days still decide quarantine",
+        },
+        lanes: laneTodayTable(state, now),
+        breaches: requiredLaneTodayBreaches(state, now),
+      },
     },
     { status: 200, headers: { "cache-control": "no-store" } },
   );
