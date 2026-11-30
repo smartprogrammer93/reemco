@@ -303,14 +303,29 @@ const CLASS_HERO_OVERRIDE: Readonly<Record<string, RegExp>> = {
   "gaming-console": /\bconsole\b/i,
 };
 
+/**
+ * REEA-1430 — the media/software shape of a platform query: a game names the
+ * platform as a SUFFIX ("… Director's Cut - PS5") or with "for", never as the
+ * product. Measured live on the AR `ps5` run on `a900a32`: a Ghost of Tsushima
+ * game ranked hero above eight controllers because the title carries "PS5"
+ * twice and names no curated complement. The separator is required so a bare
+ * console title ("Sony PlayStation 5") stays the product.
+ */
+const CLASS_MEDIA_COMPANIONS: Readonly<Record<string, RegExp>> = {
+  "gaming-console":
+    /(?:[-,–/|]\s*|\bfor\s+)(?:ps ?[345]|playstation ?[345]|xbox(?: one| series [xs])?|nintendo switch)\b/i,
+};
+
 /** True when a title is a companion of the queried class, not the class product. */
 export function isClassCompanion(classId: string | null, title: string): boolean {
   if (classId === null) return false;
-  const companion = CLASS_COMPANIONS[classId];
-  if (!companion || !companion.test(title)) return false;
   const hero = CLASS_HERO_OVERRIDE[classId];
   // A console bundle that also names a controller is still the console.
-  return !(hero && hero.test(title));
+  const heroNamed = hero !== undefined && hero.test(title);
+  const companion = CLASS_COMPANIONS[classId];
+  if (companion && companion.test(title) && !heroNamed) return true;
+  const media = CLASS_MEDIA_COMPANIONS[classId];
+  return media !== undefined && media.test(title) && !heroNamed;
 }
 
 /**

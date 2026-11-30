@@ -65,6 +65,18 @@ describe("REEA-1430 AC-2 — ps5: the console is the hero, the controller is a c
     const v = verdict("ps5", "PlayStation 5 Console with DualSense Controller");
     expect(v.scope).toBe("hero");
   });
+
+  it("demotes a game that only names the platform as a suffix", () => {
+    // Measured live on the AR ps5 run on a900a32: a Ghost of Tsushima game led
+    // above eight controllers because the title carries "PS5" twice.
+    const v = verdict("ps5", "SONY PS5 GHOST OF TSUSHIMA DIRECTOR'S CUT- PS5, Black, 10GHOCU2");
+    expect(v.scope).toBe("accessory");
+  });
+
+  it("keeps a bare console title as the product", () => {
+    const v = verdict("ps5", "Sony PlayStation 5");
+    expect(v.scope).toBe("hero");
+  });
 });
 
 describe("REEA-1430 AC-3 — air fryer: the liner is not the appliance", () => {
