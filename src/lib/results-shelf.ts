@@ -15,7 +15,10 @@
  * store.
  */
 import type { CountryCode } from "@/lib/country";
-import { isCrossMarketOffer, marketViewScope, offerMarket, scopeProductsByMarket } from "@/lib/market";
+import { HOME_MARKET, isCrossMarketOffer, marketViewScope, offerMarket, scopeProductsByMarket } from "@/lib/market";
+// REEA-1450 — the Kuwait-first market floor: one tier predicate and one stable
+// ordering, shared by the shelf ranking, the paint chain and the renderer.
+import { marketTierOf, orderByMarketTier } from "@/lib/market-tier";
 import { effectiveKwdOfOffer } from "@/lib/price-composition";
 import { comparisonMerchantCount } from "@/lib/offer-integrity";
 import { filterProductsByStock } from "@/lib/stock";
@@ -104,10 +107,13 @@ export function shelfSectionsFromProducts(
   // and the counter folds the SAME chain so depth can never count an artefact
   // the shopper does not see. Applied AFTER the REEA-1177 ranking so the
   // survivor is the card the page would have led with.
+  // REEA-1450 — the same floor applies INSIDE every band the page renders
+  // (the accessory and related lists are bands too): an in-market row precedes
+  // a foreign-only row, and the existing order is preserved inside each tier.
   return {
     primary: uniqueCardsByProductId(ranked.primary),
-    related: uniqueCardsByProductId(ranked.related),
-    accessory: uniqueCardsByProductId(ranked.accessory),
+    related: uniqueCardsByProductId(orderByMarketTier(ranked.related)),
+    accessory: uniqueCardsByProductId(orderByMarketTier(ranked.accessory)),
   };
 }
 
@@ -193,6 +199,14 @@ function scopeSections(
  * The exact-identity tier only exists for queries that name a curated brand
  * AND a model token, so category and brand-only shelves keep the price order
  * byte-for-byte.
+ *
+ * REEA-1450 — the Kuwait-first floor is the OUTERMOST key, above even the
+ * exact-model tier: a card with ≥1 Kuwait retailer always ranks above a card
+ * with none, on every query page. The exact model still leads inside the
+ * in-market tier and still leads the foreign-only band; it just cannot answer
+ * a Kuwait price query from above a Kuwait card. Price order inside each
+ * market tier is unchanged (the same effective key the headline prints), so
+ * AC-7's in-tier ordering is preserved.
  */
 export function rankPrimaryByEffective(
   products: readonly NormalizedProduct[],
@@ -210,7 +224,15 @@ export function rankPrimaryByEffective(
   const hasExactIdentity = q !== "" && exactModelQuery(q) !== null;
   const exactRank = (p: NormalizedProduct): number =>
     hasExactIdentity && carriesExactModel(q, p.title) ? 0 : 1;
+  // REEA-1450 — the market tier is read from the payload's own stamped verdict
+  // (the collector stamps every served card); a card that predates the stamp
+  // is derived by the same pure predicate, never guessed.
+  const tierRank = (p: NormalizedProduct): number =>
+    (p.marketTier ?? marketTierOf(p)) === "in_market" ? 0 : 1;
   return [...products].sort((a, b) => {
+    const ta = tierRank(a);
+    const tb = tierRank(b);
+    if (ta !== tb) return ta - tb;
     const ea = exactRank(a);
     const eb = exactRank(b);
     if (ea !== eb) return ea - eb;
@@ -402,6 +424,20 @@ export interface FlushPaintOptions {
    * of six `/c/laptops` cards were foreign while the run held Kuwait offers.
    */
   inMarketFirst?: CountryCode | null;
+  /**
+   * REEA-1450 — the Kuwait-first market FLOOR for a query page. Unlike the
+   * REEA-1296 category lead (which allows one early foreign card so the shelf
+   * starts painting), the floor is absolute: a foreign-only card may never
+   * paint above an in-market card, so while the run streams NO foreign-only
+   * card claims a slot and the final flush paints them after every in-market
+   * card. The predicate is the payload's own `marketTier` (lib/market-tier.ts),
+   * so the paint chain, the metrics fold and the rendered `data-market-tier`
+   * cannot disagree. The cost is stated: a query whose only cards are
+   * foreign-only waits for the finalize to paint its shelf (the pending
+   * collection strip covers that window), which is exactly the trade the CEO's
+   * Kuwait-first ruling accepts.
+   */
+  marketFloor?: boolean;
 }
 
 export function freshCardsForFlush(
@@ -443,7 +479,8 @@ export function freshCardsForFlush(
   const singleTail = opts.singleTail ?? Number.POSITIVE_INFINITY;
   // REEA-1296 — a market scope enables the category shelf's in-market lead.
   // `null` (the ALL view) has no market to lead with, so the option is inert.
-  const inMarketScope = opts.inMarketFirst ?? null;
+  const marketFloor = opts.marketFloor === true;
+  const inMarketScope = opts.inMarketFirst ?? (marketFloor ? HOME_MARKET : null);
   const inMarketFirst = inMarketScope !== null;
   // REEA-1238 — a card carrying two distinct retailers across the fetched set
   // (including a cross-market pair such as Danube Home + BinSina) is a
@@ -457,9 +494,15 @@ export function freshCardsForFlush(
   // market (KWD for Kuwait). `isCrossMarketOffer` alone treats an unmapped
   // currency (AED from the Gulf pharmacy lanes) as local, which would let an
   // AED row lead a "No Kuwait offer" page — measured live while building this.
+  // REEA-1450 — the results-page floor reads the payload's own stamped tier
+  // instead, so the paint chain and the rendered `data-market-tier` are one
+  // verdict: any Kuwait retailer offer row makes the card paintable, exactly
+  // as the card prints it.
   const isInMarket = (p: NormalizedProduct): boolean =>
     inMarketFirst &&
-    (p.offers ?? []).some((o) => offerMarket(o.currency) === inMarketScope);
+    (marketFloor
+      ? (p.marketTier ?? marketTierOf(p)) === "in_market"
+      : (p.offers ?? []).some((o) => offerMarket(o.currency) === inMarketScope));
   let ordered: readonly NormalizedProduct[];
   if (inMarketFirst) {
     const local = visible.filter(isInMarket);
@@ -491,8 +534,13 @@ export function freshCardsForFlush(
     // for in-market rows. A flush whose cards are all foreign paints only the
     // bounded early-single window (one first card) so the shelf still starts
     // painting; the final flush spends whatever is left on the full shelf.
-    if (inMarketFirst && !finalFlush && !leadFlush && !isInMarket(p)) {
-      if (singlesPainted >= earlySingles) continue;
+    // REEA-1450 — the results-page floor closes that window for FOREIGN cards
+    // only: an in-market single may still paint early (the `earlySingles`
+    // window keeps first-card latency), but a foreign-only card waits for the
+    // final flush's labelled band, and a foreign-only seed LEAD gets no
+    // exemption either.
+    if (inMarketFirst && !finalFlush && !isInMarket(p)) {
+      if (marketFloor || singlesPainted >= earlySingles) continue;
       singlesPainted += 1;
     } else if (comparisonFirst && !comparisonOnly && !comparison) {
       if (!finalFlush && !leadFlush) {
@@ -646,6 +694,16 @@ export async function paintedShelfCardsAcrossStages(
         finalFlush: index === stages.length - 1,
         singleTail,
         leadFlush: snap.seedLead === true,
+        // REEA-1450 — the results page's Kuwait-first floor: no foreign-only
+        // card paints while the run streams, and the final flush paints them
+        // in the labelled band after every in-market card. The fold MUST apply
+        // the renderer's own policy or the counters describe a different shelf.
+        marketFloor: true,
+        inMarketFirst: HOME_MARKET,
+        // The `earlySingles` window still applies to IN-MARKET singles only
+        // (the floor skips foreign cards unconditionally), so the exact-model
+        // page keeps its first-card paint and the category shelf keeps its
+        // comparison-only rule.
         earlySingles: budget === CATEGORY_SHELF_CARDS ? 0 : 1,
       },
     );
@@ -721,7 +779,6 @@ export function trimStagesToPaintedDiff(
   if (page !== 1) return stages.map((stage) => stage.then(stripServedOnlyPayload));
   const budget = shelfCardBudget(query);
   const singleTail = budget === CATEGORY_SHELF_CARDS ? 1 : 2;
-  const earlySingles = budget === CATEGORY_SHELF_CARDS ? 0 : 1;
   let paintedIds: ReadonlySet<string> = new Set<string>();
   // Hidden (revealable) rows already carried by an earlier flush, so they ride
   // the stream once instead of once per adapter flush.
@@ -750,7 +807,12 @@ export function trimStagesToPaintedDiff(
             finalFlush: false,
             singleTail,
             leadFlush: snap.seedLead === true,
-            earlySingles,
+            // REEA-1450 — the trim must mirror the renderer's floor exactly:
+            // an intermediate stage carries only the in-market cards its flush
+            // can paint; foreign-only cards wait for the final stage.
+            marketFloor: true,
+            inMarketFirst: HOME_MARKET,
+            earlySingles: budget === CATEGORY_SHELF_CARDS ? 0 : 1,
           },
         );
         paintedIds = paintedIdsAfter(earlierPainted, fresh);
