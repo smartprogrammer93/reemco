@@ -2184,6 +2184,12 @@ function StageEmptyState(props: {
           accessoryCount:
             sections.accessory.length +
             recoveryCards.filter((card) => card.productScope === "accessory").length,
+          hasCards:
+            sections.primary.length +
+              sections.accessory.length +
+              sections.related.length +
+              recoveryCards.length >
+            0,
           closestTitle:
             closestCardOf([
               ...recoveryCards.map((card) => card.product),
@@ -2285,6 +2291,39 @@ function StageAccessoryBand(props: {
       queryId={props.queryId}
     />
   );
+}
+
+/* REEA-1430 AC-10/AC-11 — the category-word honesty line in the served
+   document, above the first streamed card. A category query has no exact
+   model, so the page says "Showing similar items — no exact match for “q”"
+   and names the closest card even though in-category products lead the hero
+   band. Zero-primary pages are owned by StageEmptyState (never painted
+   twice); a model query that answered exactly makes no claim. */
+function StageZeroHeroNotice(props: {
+  stages: readonly Promise<LiveSearchResult>[];
+  query: string;
+  country: CountryCode | null;
+  showOutOfStock: boolean;
+  locale?: Locale;
+}) {
+  const snap = use(props.stages[props.stages.length - 1]);
+  if (props.query.length === 0) return null;
+  const sections = stagedSections(snap, props.query, props.country, props.showOutOfStock);
+  if (sections.primary.length === 0) return null;
+  const decision = zeroHeroDecision({
+    intent: payloadIntentOf(snap.products),
+    heroCount: heroCountOf(sections.primary),
+    accessoryCount: sections.accessory.length,
+    hasCards:
+      sections.primary.length + sections.accessory.length + sections.related.length > 0,
+    closestTitle:
+      closestCardOf([
+        ...sections.primary,
+        ...sections.accessory,
+        ...sections.related,
+      ])?.title ?? null,
+  });
+  return decision ? <ZeroHeroLine decision={decision} query={props.query} locale={props.locale} /> : null;
 }
 
 /* REEA-1267 — the streamed shell's escape boundary. The converged view
@@ -2788,6 +2827,12 @@ function StagedResults(props: {
           accessoryCount:
             finalSections.accessory.length +
             recoveryCards.filter((card) => card.productScope === "accessory").length,
+          hasCards:
+            finalSections.primary.length +
+              finalSections.accessory.length +
+              finalSections.related.length +
+              recoveryCards.length >
+            0,
           closestTitle:
             closestCardOf([
               ...recoveryCards.map((card) => card.product),
@@ -3383,6 +3428,20 @@ function StagedResults(props: {
         </>
       )}
       {degradedNow ? null : (
+      <>
+      {/* REEA-1430 AC-10/AC-11 — the category-word line lands ABOVE the first
+          streamed card in the served document, not only after hydration. It
+          renders null on a zero-primary page (StageEmptyState owns that line)
+          and on a model query that answered exactly. */}
+      <Suspense fallback={null}>
+        <StageZeroHeroNotice
+          stages={stages}
+          query={query}
+          country={country}
+          showOutOfStock={showOutOfStock}
+          locale={locale}
+        />
+      </Suspense>
       <div className="rc-results-grid flex min-w-0 flex-col items-stretch gap-4" aria-busy={collection.phase === "collecting" || collection.phase === "partial" ? "true" : undefined} style={{ marginTop: "var(--rc-space-8)" }}>
         {/* REEA-970 — the first-flush boundary now carries the named-slot
             ghost: while stage 0 is in flight the card region paints the
@@ -3403,6 +3462,7 @@ function StagedResults(props: {
           />
         </Suspense>
       </div>
+      </>
       )}
       {/* REEA-1430 — the accessory band lands in the served document below the
           streamed shelf, from the same final snapshot the converged view uses. */}
@@ -3613,6 +3673,12 @@ function ResultsInner(props: {
     accessoryCount:
       plainSections.accessory.length +
       plainRecoveryCards.filter((card) => card.productScope === "accessory").length,
+    hasCards:
+      plainSections.primary.length +
+        plainSections.accessory.length +
+        plainSections.related.length +
+        plainRecoveryCards.length >
+      0,
     closestTitle:
       closestCardOf([
         ...plainRecoveryCards.map((card) => card.product),

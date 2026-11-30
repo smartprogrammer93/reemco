@@ -381,7 +381,8 @@ const en = {
   // model-intent shape names the closest match; the PM's category-word shape
   // says the shelf is showing similar items, not the exact thing.
   zeroHeroModelLine: "No exact match for “{q}” — showing compatible accessories",
-  zeroHeroSimilarLine: "Showing similar items — no exact match",
+  // REEA-1430 AC-10 — the CEO-approved category-word wording names the query.
+  zeroHeroSimilarLine: "Showing similar items — no exact match for “{q}”",
   zeroHeroClosest: "Closest match: “{title}”",
   zeroHeroAria: "No exact match",
   // REEA-1201 AC 7b-3 — thin-shelf honesty: every card has one in-market
@@ -942,7 +943,8 @@ const ar: typeof en = {
   // (AC-6); the query and closest-match title stay bidi-isolated at the call
   // site so the sentence keeps its RTL order.
   zeroHeroModelLine: "لا يوجد مطابق تام لـ«{q}» — نعرض الملحقات المتوافقة",
-  zeroHeroSimilarLine: "نعرض عناصر مشابهة — لا يوجد مطابق تام",
+  // REEA-1430 AC-10/AC-11 — the Arabic category-word wording names the query.
+  zeroHeroSimilarLine: "نعرض عناصر مشابهة — لا يوجد مطابق تام لـ«{q}»",
   zeroHeroClosest: "أقرب مطابقة: «{title}»",
   zeroHeroAria: "لا يوجد مطابق تام",
   thinShelfLine:

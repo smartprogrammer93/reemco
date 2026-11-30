@@ -147,6 +147,22 @@ const SCREEN_PROTECTORS: NormalizedProduct[] = [
   ),
 ];
 
+/** AC-10/AC-11: a category word names no exact model, so the shelf says so. */
+const LAPTOPS: NormalizedProduct[] = [
+  card(
+    "laptop-1",
+    "HP Laptop 15.6 inch 512GB 16GB RAM Windows 11 - Silver",
+    { productScope: "variant", scope: "hero", intent: "category" },
+    [kwd("Xcite", 189.9)],
+  ),
+  card(
+    "laptop-2",
+    "Lenovo Legion 5 15.1 inch Gaming Laptop i7 1TB",
+    { productScope: "variant", scope: "hero", intent: "category" },
+    [kwd("Jarir", 349.9)],
+  ),
+];
+
 function snap(products: NormalizedProduct[]): LiveSearchResult {
   return {
     products,
@@ -264,6 +280,41 @@ describe("REEA-1430 AC-5 — screen protector: accessories are the answer, not a
     const text = (container.textContent ?? "").replace(/\s+/g, " ");
     expect(text).not.toContain("0 results");
     expect(text).not.toContain("Nothing matched");
+  });
+});
+
+describe("REEA-1430 AC-10/AC-11 — a category word states that it is showing similar items", () => {
+  it("renders the EN line with the query and the closest match above the first card", () => {
+    const { container } = renderPlain(LAPTOPS, "laptop", "en");
+    const line = container.querySelector("[data-zero-hero]") as HTMLElement;
+    expect(line).not.toBeNull();
+    expect(line.getAttribute("data-zero-hero-kind")).toBe("similar");
+    const text = line.textContent ?? "";
+    expect(text).toContain("Showing similar items — no exact match for");
+    expect(text).toContain("laptop");
+    expect(text).toContain("HP Laptop 15.6 inch");
+    // The hero band still leads with the in-category product.
+    const first = container.querySelector("[data-primary-section] article.rc-card") as HTMLElement;
+    expect(first.textContent).toContain("HP Laptop");
+    expect(first.getAttribute("data-product-scope")).toBe("hero");
+  });
+
+  it("renders the translated AR line, not an English leak", () => {
+    const { container } = renderPlain(LAPTOPS, "laptop", "ar");
+    const line = container.querySelector("[data-zero-hero]") as HTMLElement;
+    expect(line).not.toBeNull();
+    expect(line.textContent).toContain("نعرض عناصر مشابهة — لا يوجد مطابق تام");
+    expect(line.textContent).not.toContain("Showing similar items");
+  });
+
+  it("still renders it in the served/streamed document above the first card", async () => {
+    await act(async () => {
+      renderStaged([snap(LAPTOPS)], "laptop", "en");
+      await Promise.resolve();
+    });
+    const line = document.querySelector("[data-zero-hero]") as HTMLElement;
+    expect(line).not.toBeNull();
+    expect(line.textContent).toContain("Showing similar items — no exact match for");
   });
 });
 
