@@ -76,19 +76,77 @@ jobs:
   # workflow_dispatch after the pass ends lands the batched head.
   #
   # Rollback runs bypass the gate: an emergency rollback restores a known-good
-  # head and must never wait behind a verification pass. Read-only over the
-  # public /api/deploys route (the same payload QA reads), no SSH, no secrets.
+  # head and must never wait behind a verification pass. The gate itself is a
+  # read of the public /api/deploys route (the same payload QA reads); SSH is
+  # used only for the REEA-1410 containment verdict, which needs git.
   cadence:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     outputs:
       deploy: ${{ steps.gate.outputs.deploy }}
     steps:
-      # Needed only so a refused/failed gate can ship the ledger writer to the
-      # box below (the gate itself reads the public route, no SSH).
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           fetch-depth: 0
+
+      # REEA-1410 — readiness is commit containment, not ticket status. The app
+      # container has no git checkout, so this job computes the graph verdict
+      # (`git merge-base --is-ancestor <commit> origin/main`) and writes it into
+      # the announced batch document on the box. The app publishes it; the gate
+      # refuses only when a named commit is missing or unverified. A ticket
+      # being non-terminal is a close-out diagnostic and never a refusal.
+      # Continue-on-error: a write failure must not wedge the run — the gate
+      # step below reports "unverified" loudly instead of inferring readiness.
+      - name: Batch commit containment verdict (REEA-1410)
+        if: inputs.rollback_sha == ''
+        continue-on-error: true
+        env:
+          TARGET: ${{ secrets.DEPLOY_USER || 'deploy' }}@${{ secrets.DEPLOY_HOST }}
+        run: |
+          set -uo pipefail
+          mkdir -p ~/.ssh && chmod 700 ~/.ssh
+          printf '%s\n' "${{ secrets.DEPLOY_SSH_KEY }}" > ~/.ssh/id_ed25519
+          chmod 600 ~/.ssh/id_ed25519
+          printf '%s\n' "${{ secrets.DEPLOY_KNOWN_HOSTS }}" > ~/.ssh/known_hosts
+          chmod 644 ~/.ssh/known_hosts
+          SSH="ssh -o BatchMode=yes -o ConnectTimeout=15 -o StrictHostKeyChecking=yes -i ~/.ssh/id_ed25519"
+          SCP="scp -o BatchMode=yes -o ConnectTimeout=15 -o StrictHostKeyChecking=yes -i ~/.ssh/id_ed25519"
+          # Ship the writer first: the box may still run the pre-REEa-1410 script,
+          # which has no `containment` command.
+          $SCP infra/scripts/qa-window.sh "$TARGET:/tmp/qa-window-reea1410.sh" \
+            || { echo "::warning::could not ship qa-window.sh — containment verdict not written"; exit 0; }
+          $SSH "$TARGET" 'sudo install -m 0755 /tmp/qa-window-reea1410.sh /opt/reemco/scripts/qa-window.sh' \
+            || { echo "::warning::could not install qa-window.sh — containment verdict not written"; exit 0; }
+          BATCH=$($SSH "$TARGET" 'sudo /opt/reemco/scripts/qa-window.sh show' 2>/dev/null || true)
+          if [ -z "$BATCH" ] || ! printf '%s' "$BATCH" | jq -e . >/dev/null 2>&1; then
+            echo "::warning::could not read the batch document on the host — containment verdict not written"
+            exit 0
+          fi
+          HEAD=$(git rev-parse HEAD)
+          git update-ref refs/remotes/origin/main "$HEAD"
+          VERDICTS='{}'
+          while IFS=$'\t' read -r TICKET COMMITS; do
+            [ -n "$TICKET" ] || continue
+            MISSING='[]'
+            CONTAINED=true
+            for SHA in $(printf '%s' "$COMMITS" | tr ',' ' '); do
+              if git merge-base --is-ancestor "$SHA" origin/main 2>/dev/null; then
+                :
+              else
+                CONTAINED=false
+                MISSING=$(printf '%s' "$MISSING" | jq -c --arg s "$SHA" '. + [$s]')
+              fi
+            done
+            VERDICTS=$(printf '%s' "$VERDICTS" | jq -c --arg t "$TICKET" --argjson c "$CONTAINED" --argjson m "$MISSING" '.[$t] = {contained: $c, missing: $m}')
+          done < <(printf '%s' "$BATCH" | jq -r '(.batch // [])[] | select(((.commits // []) | length) > 0) | [.ticket, ((.commits // []) | join(","))] | @tsv')
+          COUNT=$(printf '%s' "$VERDICTS" | jq 'length')
+          if [ "$COUNT" = "0" ]; then
+            echo "no announced batch ticket names commits — containment is not a gate input (ticket state is never one)"
+            exit 0
+          fi
+          printf '{"verdicts":%s}\n' "$VERDICTS" | $SSH "$TARGET" "sudo /opt/reemco/scripts/qa-window.sh containment --head $HEAD" \
+            || { echo "::warning::could not write the containment verdict"; exit 0; }
+          echo "wrote containment verdict for $COUNT ticket(s) against origin/main $HEAD"
 
       - name: QA pass window gate
         id: gate
@@ -114,16 +172,20 @@ jobs:
               echo "deploy=true" >> "$GITHUB_OUTPUT"
               exit 0
             fi
-            # REEA-1392 — the app publishes the decision. A half-batch is a
-            # loud FAILURE, never a silent defer: the announced batch was not
-            # finished, so shipping it would invalidate the verdicts that follow.
+            # REEA-1410 — the app publishes the decision from the commit graph.
+            # A named batch commit missing from origin/main (or one whose
+            # containment was never verified) is a loud FAILURE, never a silent
+            # defer: shipping a commit that is not on main invalidates the
+            # verdicts that follow. Ticket status is not consulted.
             ACTION=$(printf '%s' "$DATA" | jq -r '.deploy_gate.action // empty')
             if [ "$ACTION" = "fail" ]; then
-              REASON=$(printf '%s' "$DATA" | jq -r '.deploy_gate.reason // "batch incomplete"')
+              REASON=$(printf '%s' "$DATA" | jq -r '.deploy_gate.reason // "batch commit containment failed"')
+              MISSING=$(printf '%s' "$DATA" | jq -r '(.deploy_gate.missing_commits // []) | join(", ")')
               {
-                echo "### Deploy REFUSED — batch incomplete (REEA-1392)"
+                echo "### Deploy REFUSED — batch commit containment (REEA-1410)"
                 echo "$REASON"
-                echo "The announced batch is not terminal; closing the last batch ticket arms the deploy."
+                if [ -n "$MISSING" ]; then echo "Missing commits: $MISSING"; fi
+                echo "The gate reads the commit graph, not ticket status; pushing the missing commit (or re-running so CI writes a fresh containment verdict) arms the deploy."
               } >> "$GITHUB_STEP_SUMMARY"
               echo "::error::deploy REFUSED — $REASON"
               exit 1
@@ -205,12 +267,14 @@ jobs:
           ref: ${{ inputs.rollback_sha || github.sha }}
           fetch-depth: 0
 
-      # REEA-1392 AC-5 — the gate must know what it is shipping. The announced
-      # batch list lives in the ledger (qa-window.sh batch); if any announced
-      # ticket is still non-terminal the deploy FAILS loudly here, before any
-      # SSH or host build. A silent proceed would ship a half-batch and let
-      # verifiers measure code that is still in flight.
-      - name: Batch completeness gate (REEA-1392)
+      # REEA-1392/REEA-1410 — the gate must know what it is shipping. The
+      # announced batch lives in the ledger (qa-window.sh batch); if a named
+      # batch commit is not contained in origin/main (or its containment was
+      # never verified) the deploy FAILS loudly here, before any SSH or host
+      # build. Ticket state is a close-out diagnostic, not a refusal: the 29 Nov
+      # stall was the old `state !== "done"` test freezing a fully-contained
+      # batch. The cadence job above wrote the containment verdict this reads.
+      - name: Batch commit containment gate (REEA-1410)
         id: batchgate
         if: inputs.rollback_sha == ''
         env:
@@ -222,18 +286,21 @@ jobs:
             echo "::warning::could not read $BASE/api/deploys — batch gate skipped (availability is uptime.yml's lane)"
             exit 0
           fi
-          if [ "$(printf '%s' "$DATA" | jq -r '.batch_incomplete // false')" = "true" ]; then
-            REASON=$(printf '%s' "$DATA" | jq -r '.deploy_gate.reason // "batch incomplete"')
+          ACTION=$(printf '%s' "$DATA" | jq -r '.deploy_gate.action // empty')
+          if [ "$ACTION" = "fail" ]; then
+            REASON=$(printf '%s' "$DATA" | jq -r '.deploy_gate.reason // "batch commit containment failed"')
+            MISSING=$(printf '%s' "$DATA" | jq -r '(.deploy_gate.missing_commits // []) | join(", ")')
             OPEN=$(printf '%s' "$DATA" | jq -r '(.deploy_gate.open_batch_tickets // []) | join(", ")')
             {
-              echo "### Deploy REFUSED — batch incomplete (REEA-1392)"
+              echo "### Deploy REFUSED — batch commit containment (REEA-1410)"
               echo "$REASON"
-              echo "Open batch tickets: $OPEN"
+              if [ -n "$MISSING" ]; then echo "Missing commits: $MISSING"; fi
+              if [ -n "$OPEN" ]; then echo "Open batch tickets (close-out only, not the refusal): $OPEN"; fi
             } >> "$GITHUB_STEP_SUMMARY"
-            echo "::error::batch incomplete — $REASON"
+            echo "::error::batch commit containment failed — $REASON"
             exit 1
           fi
-          echo "batch complete (or none announced) — deploy may proceed"
+          echo "batch commits contained (or none announced) — deploy may proceed"
 
       # REEA-1060 — production dependency audit gate. The committed lockfile is
       # what the box builds from, so a high/critical production advisory must

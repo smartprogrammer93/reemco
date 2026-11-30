@@ -161,9 +161,18 @@ close it, and let the deploy proceed. `/api/deploys` publishes
 (`deploy`/`defer`/`fail`), so the CI job never has to infer staleness.
 
 `qa-window.sh batch --tickets REEA-1358,REEA-1360 --state in_progress` records
-the announced batch; `/api/deploys.batch_incomplete` + `deploy_gate.action=fail`
-make the deploy workflow REFUSE a half-batch (loud, not a silent defer). Closing
-the last batch ticket (`state --state done`) arms the deploy.
+the announced batch. **REEA-1410 — readiness is commit containment, not ticket
+status.** Name the commits per ticket (`batch --set "REEA-1358=<sha>[,<sha>]"` or
+`--commits ...`); the CI cadence job computes
+`git merge-base --is-ancestor <commit> origin/main` and writes the verdict with
+`qa-window.sh containment --head <origin/main sha>`. `/api/deploys` publishes
+`batch[].{ticket,commits,contained,head,missing_commits}` and
+`deploy_gate.{missing_commits,containment_head,unverified_tickets}`;
+`deploy_gate.action=fail` + `batch_incomplete` now mean a named commit is
+missing from origin/main or was never verified. A non-terminal ticket appears in
+`deploy_gate.open_batch_tickets` as a close-out flag and never refuses the
+deploy — the 29 Nov stall was the old ticket-state test. `qa_window.note`
+carries the batch commit list.
 
 `deploy.sh` calls `qa-window.sh status` **before any mutation**: a LIVE window
 makes a switch exit **3** with nothing touched (the CI job reports the deploy as
@@ -294,16 +303,22 @@ would need a widened build context to mean anything. The manual on-box build
 fallback therefore bypasses CI — treat it as emergency-only and run the gate
 commands by hand first.
 
-10. Deploy cadence (REEA-1336 / REEA-1392) — the `cadence` job in
+10. Deploy cadence (REEA-1336 / REEA-1392 / REEA-1410) — the `cadence` job in
    `.github/workflows/deploy-selfhosted.yml` reads `GET /api/deploys` and holds a
    push for up to `CADENCE_WAIT_MINUTES` (repo variable, default 12) only while a
    **LIVE** window is open; an orphaned window (`qa_window.orphaned`, ticket
-   terminal or lease expired) is ignored and the deploy proceeds. An incomplete
-   announced batch (`batch_incomplete`) **fails** the run loudly, never defers.
-   After the deadline a live-window hold skips the deploy job green and the head
-   stays put. On the box, `deploy.sh` independently refuses the switch (exit 3)
-   only while the window is live, and closes a stale window before deploying.
-   Bypasses: `rollback_sha` runs (and `--mode rollback`) always deploy, and
+   terminal or lease expired) is ignored and the deploy proceeds. Readiness is
+   **commit containment**: the job computes `git merge-base --is-ancestor
+   <commit> origin/main` for every named batch commit and writes the verdict with
+   `qa-window.sh containment`, so the app can publish `contained`/`head`/
+   `missing_commits` without a git checkout. A missing or unverified commit
+   (`deploy_gate.action=fail`, `batch_incomplete`) **fails** the run loudly,
+   never defers. Ticket status is a close-out diagnostic
+   (`open_batch_tickets`) and is not a gate input. After the deadline a
+   live-window hold skips the deploy job green and the head stays put. On the
+   box, `deploy.sh` independently refuses the switch (exit 3) only while the
+   window is live, and closes a stale window before deploying. Bypasses:
+   `rollback_sha` runs (and `--mode rollback`) always deploy, and
    `--force-cadence "<reason>"` is the explicit mid-pass override. A failed
    deploy attempt is recorded to the ledger and surfaced as
    `last_attempt`/`deploy_blocked_reason`. See *Deploy cadence* above; rollback of

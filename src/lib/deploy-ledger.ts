@@ -186,8 +186,17 @@ export interface DeployProvenance {
    * stale window cannot silently defer and a half-batch cannot silently ship.
    */
   deploy_gate: DeployGate;
-  /** REEA-1392 — the announced batch the next deploy is shipping. */
+  /**
+   * REEA-1392/REEA-1410 — the announced batch the next deploy is shipping.
+   * Readiness is commit containment, not ticket status: each entry names the
+   * commits and carries the CI containment verdict.
+   */
   batch: QaBatchTicket[];
+  /**
+   * REEA-1410 — true only when the gate refuses because a named batch commit is
+   * missing from origin/main (or its containment was never verified). Ticket
+   * status is a close-out diagnostic and never sets this flag.
+   */
   batch_incomplete: boolean;
   methodology: {
     source_of_truth: string;
@@ -221,10 +230,29 @@ export interface QaPassWindow {
   note: string | null;
 }
 
-/** REEA-1392 — one ticket in the announced deploy batch. */
+/**
+ * REEA-1392/REEA-1410 — one ticket in the announced deploy batch.
+ *
+ * `state` is a close-out signal only. Readiness is the commit graph: the gate
+ * refuses when any named commit is not an ancestor of origin/main. The app runs
+ * in a container without a git checkout, so `contained`/`head`/`missing_commits`
+ * are the verdict written into this document by the CI cadence job
+ * (`qa-window.sh containment`, computed with
+ * `git merge-base --is-ancestor <commit> origin/main`). The gate reads that
+ * verdict and never infers readiness from `state`.
+ */
 export interface QaBatchTicket {
   ticket: string;
+  /** Close-out diagnostic (`done`/`cancelled`/…); never a gate input. */
   state: string;
+  /** Named commits this batch ships; empty when the batch names none. */
+  commits: string[];
+  /** CI verdict: true = every named commit is contained in origin/main. */
+  contained: boolean | null;
+  /** origin/main sha the containment verdict was computed against. */
+  head: string | null;
+  /** Named commits the verdict found missing (empty when `contained`). */
+  missing_commits: string[];
 }
 
 export interface QaWindowState {
@@ -268,7 +296,11 @@ export interface DeployAttemptState {
   updated_at: string | null;
 }
 
-/** REEA-1392 — the deploy decision derived from window + batch state. */
+/**
+ * REEA-1392/REEA-1410 — the deploy decision derived from window + batch state.
+ * Readiness is commit containment: ticket state is reported as a close-out
+ * diagnostic (`open_batch_tickets`) but never decides `action`.
+ */
 export interface DeployGate {
   /** `deploy` = proceed; `defer` = hold for a live pass; `fail` = refuse loudly. */
   action: "deploy" | "defer" | "fail";
@@ -279,7 +311,19 @@ export interface DeployGate {
   reason: string | null;
   /** True when an open window was found stale and is being ignored. */
   stale_window: boolean;
+  /**
+   * REEA-1410 — true only when a named batch commit is missing from
+   * origin/main (or its containment was never verified). A non-terminal ticket
+   * does not set this flag.
+   */
   batch_incomplete: boolean;
+  /** REEA-1410 — named commits not contained in the checked head. */
+  missing_commits: string[];
+  /** REEA-1410 — origin/main sha the containment verdict was computed against. */
+  containment_head: string | null;
+  /** Tickets with named commits but no containment verdict (cannot prove readiness). */
+  unverified_tickets: string[];
+  /** REEA-1410 — close-out diagnostic only: batch tickets still non-terminal. */
   open_batch_tickets: string[];
 }
 
@@ -489,9 +533,13 @@ export function readQaWindow(opts: { path?: string; now?: number } = {}): QaWind
 }
 
 /**
- * REEA-1392 — read the announced deploy batch. It lives in the QA window
- * document (`batch`), because the window writer is the single host-side writer
- * in the ledger volume. A malformed row is dropped, never guessed at.
+ * REEA-1392/REEA-1410 — read the announced deploy batch. It lives in the QA
+ * window document (`batch`), because the window writer is the single host-side
+ * writer in the ledger volume. A malformed row is dropped, never guessed at.
+ *
+ * Each entry carries the named commits and the CI containment verdict
+ * (`contained`, `head`, `missing_commits`). A missing verdict stays `null` so
+ * the gate can say "not verified" instead of inventing readiness.
  */
 export function readQaBatch(path: string): QaBatchTicket[] {
   let text: string;
@@ -515,7 +563,27 @@ export function readQaBatch(path: string): QaBatchTicket[] {
     const row = item as Record<string, unknown>;
     const ticket = asString(row.ticket);
     if (!ticket) continue;
-    out.push({ ticket, state: asString(row.state) ?? "in_progress" });
+    const commits = Array.isArray(row.commits)
+      ? row.commits
+          .map((c) => asString(c))
+          .filter((c): c is string => c !== null && STAMP_RE.test(c))
+          .map((c) => c.toLowerCase())
+      : [];
+    const missing = Array.isArray(row.missing_commits)
+      ? row.missing_commits
+          .map((c) => asString(c))
+          .filter((c): c is string => c !== null && STAMP_RE.test(c))
+          .map((c) => c.toLowerCase())
+      : [];
+    const head = asString(row.head);
+    out.push({
+      ticket,
+      state: asString(row.state) ?? "in_progress",
+      commits,
+      contained: typeof row.contained === "boolean" ? row.contained : null,
+      head: head && STAMP_RE.test(head) ? head.toLowerCase() : null,
+      missing_commits: missing,
+    });
   }
   return out;
 }
@@ -579,12 +647,22 @@ export function readLastAttempt(opts: { path?: string } = {}): DeployAttemptStat
 }
 
 /**
- * REEA-1392 — build the deploy decision from the window and batch state. The
- * rules are deliberately explicit so the CI cadence job and deploy.sh cannot
- * drift from the published ledger:
+ * REEA-1392/REEA-1410 — build the deploy decision from the window and batch
+ * state. The rules are deliberately explicit so the CI cadence job and
+ * deploy.sh cannot drift from the published ledger:
+ *   - readiness is COMMIT CONTAINMENT: a named batch commit that is not an
+ *     ancestor of origin/main refuses loudly. Ticket state is a close-out
+ *     diagnostic and never decides the gate (the 29 Nov stall was the old
+ *     `state !== "done"` test refusing a batch whose commits were all served);
+ *   - a named commit with no CI containment verdict is "not verified", which
+ *     also refuses: the gate may not infer readiness from anything else;
  *   - an orphaned window is ignored (deploy proceeds);
- *   - a LIVE window defers;
- *   - an incomplete announced batch refuses loudly.
+ *   - a LIVE window defers.
+ *
+ * The app container has no git checkout. `contained`/`head`/`missing_commits`
+ * on each entry are the verdict the CI cadence job writes host-side with
+ * `git merge-base --is-ancestor <commit> origin/main`; this function evaluates
+ * that recorded graph evidence, it does not shell out.
  */
 export function buildDeployGate(
   qaWindow: QaWindowState,
@@ -593,15 +671,41 @@ export function buildDeployGate(
   const openBatch = batch
     .filter((t) => t.state !== "done" && t.state !== "cancelled")
     .map((t) => t.ticket);
-  const batchIncomplete = openBatch.length > 0;
+
+  const missing: string[] = [];
+  const unverified: string[] = [];
+  let containmentHead: string | null = null;
+  for (const entry of batch) {
+    if (entry.commits.length === 0) continue; // no named commit, nothing to gate
+    if (entry.head) containmentHead = containmentHead ?? entry.head;
+    if (entry.contained === false) {
+      // Name the exact commits the verdict found missing; a legacy verdict
+      // without a missing list falls back to the ticket's named commits.
+      const named = entry.missing_commits.length > 0 ? entry.missing_commits : entry.commits;
+      for (const sha of named) if (!missing.includes(sha)) missing.push(sha);
+    } else if (entry.contained !== true) {
+      unverified.push(entry.ticket);
+    }
+  }
+
+  const batchIncomplete = missing.length > 0 || unverified.length > 0;
+  const closeOut =
+    openBatch.length > 0 ? `; open tickets (close-out only): ${openBatch.join(", ")}` : "";
   if (batchIncomplete) {
+    const reason =
+      missing.length > 0
+        ? `batch commits missing from origin/main (head ${containmentHead ?? "unknown"}): ${missing.join(", ")}${closeOut}`
+        : `batch commit containment unverified against origin/main (head ${containmentHead ?? "unknown"}): ${unverified.join(", ")} — run the CI containment step`;
     return {
       action: "fail",
       deploy: false,
       defer: false,
-      reason: `batch incomplete: ${openBatch.length} announced ticket(s) non-terminal (${openBatch.join(", ")})`,
+      reason,
       stale_window: qaWindow.orphaned,
       batch_incomplete: true,
+      missing_commits: missing,
+      containment_head: containmentHead,
+      unverified_tickets: unverified,
       open_batch_tickets: openBatch,
     };
   }
@@ -614,7 +718,10 @@ export function buildDeployGate(
       reason: `live QA pass window on ${ticket} (lease until ${qaWindow.current?.expires_at ?? "unknown"})`,
       stale_window: false,
       batch_incomplete: false,
-      open_batch_tickets: [],
+      missing_commits: [],
+      containment_head: containmentHead,
+      unverified_tickets: [],
+      open_batch_tickets: openBatch,
     };
   }
   return {
@@ -626,7 +733,10 @@ export function buildDeployGate(
       : null,
     stale_window: qaWindow.orphaned,
     batch_incomplete: false,
-    open_batch_tickets: [],
+    missing_commits: [],
+    containment_head: containmentHead,
+    unverified_tickets: [],
+    open_batch_tickets: openBatch,
   };
 }
 
@@ -757,7 +867,7 @@ export function buildDeployProvenance(
       caching:
         "cache-control: no-store. A provenance read exists to catch a transition at the instant it happens, so neither a browser nor the edge may replay an older ledger. The read itself is one local file read — no per-query or per-user storage, no rate-limit increment.",
       cadence:
-        "REEA-1336/REEA-1392 deploy cadence: at most one production deploy per LIVE QA pass window. A window is a lease (ticket state + expires_at); an open window whose ticket is done/cancelled or whose lease expired is STALE (`qa_window.orphaned: true`) and does NOT defer — deploy.sh closes it and proceeds, logging `qa_window STALE (ticket=<id> terminal)`. Only a live window defers (exit 3, nothing touched). A rollback bypasses the guard (the safety valve is never blocked) and an unavoidable mid-pass deploy requires an explicit --force-cadence reason; either way the ledger row carries previous_stamp -> stamp + served_at. `deploy_gate.action` is the machine-readable decision (`deploy`/`defer`/`fail`); an incomplete announced batch is `fail`, not a silent defer. Success condition: qa-window.sh check --from <pass start> --to <pass end> prints STABLE.",
+        "REEA-1336/REEA-1392/REEA-1410 deploy cadence: at most one production deploy per LIVE QA pass window. A window is a lease (ticket state + expires_at); an open window whose ticket is done/cancelled or whose lease expired is STALE (`qa_window.orphaned: true`) and does NOT defer — deploy.sh closes it and proceeds, logging `qa_window STALE (ticket=<id> terminal)`. Only a live window defers (exit 3, nothing touched). A rollback bypasses the guard (the safety valve is never blocked) and an unavoidable mid-pass deploy requires an explicit --force-cadence reason; either way the ledger row carries previous_stamp -> stamp + served_at. `deploy_gate.action` is the machine-readable decision (`deploy`/`defer`/`fail`). Readiness is commit containment, not ticket status: a named batch commit that is not an ancestor of origin/main fails the gate and `missing_commits` names it; a non-terminal batch ticket is reported in `open_batch_tickets` as a close-out diagnostic only. The containment verdict is computed by the CI cadence job (`git merge-base --is-ancestor <commit> origin/main`) and written to the batch document via `qa-window.sh containment`; the app container has no git checkout. Success condition: qa-window.sh check --from <pass start> --to <pass end> prints STABLE.",
     },
   };
 }

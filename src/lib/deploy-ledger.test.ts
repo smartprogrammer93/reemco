@@ -496,54 +496,213 @@ describe("REEA-1392 last deploy attempt is surfaced, never CI-only", () => {
   });
 });
 
-describe("REEA-1392 partial batch gate", () => {
-  it("AC-5 — an incomplete announced batch fails loudly with the open tickets", () => {
-    const dir = ledgerDir();
-    const qaPath = writeQaWindow(dir, {
-      version: 2,
-      current: { state: "closed", ticket: "REEA-1376", ticket_state: "in_progress" },
-      windows: [],
-      batch: [
-        { ticket: "REEA-1358", state: "in_progress" },
-        { ticket: "REEA-1360", state: "done" },
-        { ticket: "REEA-1363", state: "todo" },
-      ],
-    });
-    const payload = buildDeployProvenance({
-      path: writeLedger(dir, { version: 1, entries: [entry(A, "2026-11-29T12:10:16Z")] }),
-      qaWindowPath: qaPath,
-      servedStamp: A.slice(0, 12),
-      now: Date.parse("2026-11-29T17:13:24Z"),
-    });
-    expect(payload.batch_incomplete).toBe(true);
-    expect(payload.deploy_gate.action).toBe("fail");
-    expect(payload.deploy_gate.deploy).toBe(false);
-    expect(payload.deploy_gate.open_batch_tickets).toEqual(["REEA-1358", "REEA-1363"]);
-    expect(payload.deploy_gate.reason).toContain("REEA-1358");
+describe("REEA-1410 deploy readiness is commit containment, not ticket status", () => {
+  const C = "c".repeat(40);
+  const D = "d".repeat(40);
+  const closedWindow = (ticketState = "in_progress") => ({
+    version: 2,
+    current: { state: "closed", ticket: "REEA-1370", ticket_state: ticketState },
+    windows: [],
+  });
+  const liveWindow = () => ({
+    version: 2,
+    updated_at: "2026-11-29T21:23:00Z",
+    current: {
+      state: "open",
+      ticket: "REEA-1370",
+      ticket_state: "in_progress",
+      stamp: B,
+      owner: "devops",
+      started_at: "2026-11-29T21:23:00Z",
+      expires_at: "2026-11-30T01:23:00Z",
+      ttl_minutes: 240,
+      ended_at: null,
+      closed_reason: null,
+      note: "",
+    },
+    windows: [],
   });
 
-  it("a fully terminal batch arms the deploy", () => {
+  it("AC-1 synthetic case A — all tickets done, one named commit not contained → fail", () => {
     const dir = ledgerDir();
     const qaPath = writeQaWindow(dir, {
-      version: 2,
-      current: { state: "closed", ticket: "REEA-1376", ticket_state: "done" },
-      windows: [],
+      ...closedWindow("done"),
       batch: [
-        { ticket: "REEA-1358", state: "done" },
-        { ticket: "REEA-1360", state: "cancelled" },
+        {
+          ticket: "REEA-1358",
+          state: "done",
+          commits: [A],
+          contained: true,
+          head: B,
+          missing_commits: [],
+        },
+        {
+          ticket: "REEA-1363",
+          state: "done",
+          commits: [C],
+          contained: false,
+          head: B,
+          missing_commits: [C],
+        },
       ],
     });
     const payload = buildDeployProvenance({
-      path: writeLedger(dir, { version: 1, entries: [entry(A, "2026-11-29T12:10:16Z")] }),
+      path: writeLedger(dir, { version: 1, entries: [entry(B, "2026-11-29T20:00:00Z")] }),
       qaWindowPath: qaPath,
-      servedStamp: A.slice(0, 12),
-      now: Date.parse("2026-11-29T17:13:24Z"),
+      servedStamp: B.slice(0, 12),
+      now: Date.parse("2026-11-29T22:30:00Z"),
+    });
+    expect(payload.deploy_gate.action).toBe("fail");
+    expect(payload.deploy_gate.deploy).toBe(false);
+    expect(payload.deploy_gate.batch_incomplete).toBe(true);
+    expect(payload.deploy_gate.missing_commits).toEqual([C]);
+    expect(payload.deploy_gate.containment_head).toBe(B);
+    expect(payload.deploy_gate.reason).toContain(C);
+    expect(payload.deploy_gate.reason).toContain(B);
+    // No open tickets: this refusal is purely the commit graph.
+    expect(payload.deploy_gate.open_batch_tickets).toEqual([]);
+  });
+
+  it("AC-2 synthetic case B — every named commit contained, one ticket in_progress → not fail", () => {
+    const dir = ledgerDir();
+    const qaPath = writeQaWindow(dir, {
+      ...closedWindow(),
+      batch: [
+        {
+          ticket: "REEA-1358",
+          state: "in_progress",
+          commits: [A],
+          contained: true,
+          head: B,
+          missing_commits: [],
+        },
+        {
+          ticket: "REEA-1360",
+          state: "done",
+          commits: [D],
+          contained: true,
+          head: B,
+          missing_commits: [],
+        },
+      ],
+    });
+    const payload = buildDeployProvenance({
+      path: writeLedger(dir, { version: 1, entries: [entry(B, "2026-11-29T20:00:00Z")] }),
+      qaWindowPath: qaPath,
+      servedStamp: B.slice(0, 12),
+      now: Date.parse("2026-11-29T22:30:00Z"),
+    });
+    expect(payload.deploy_gate.action).toBe("deploy");
+    expect(payload.deploy_gate.deploy).toBe(true);
+    expect(payload.deploy_gate.batch_incomplete).toBe(false);
+    expect(payload.deploy_gate.missing_commits).toEqual([]);
+    // The open ticket is published as a close-out flag, not a refusal.
+    expect(payload.deploy_gate.open_batch_tickets).toEqual(["REEA-1358"]);
+    expect(payload.batch.map((b) => [b.ticket, b.commits, b.contained])).toEqual([
+      ["REEA-1358", [A], true],
+      ["REEA-1360", [D], true],
+    ]);
+  });
+
+  it("AC-2 — a LIVE window still defers a contained batch (never fails it)", () => {
+    const dir = ledgerDir();
+    const qaPath = writeQaWindow(dir, {
+      ...liveWindow(),
+      batch: [
+        {
+          ticket: "REEA-1358",
+          state: "in_progress",
+          commits: [A],
+          contained: true,
+          head: B,
+          missing_commits: [],
+        },
+      ],
+    });
+    const payload = buildDeployProvenance({
+      path: writeLedger(dir, { version: 1, entries: [entry(B, "2026-11-29T20:00:00Z")] }),
+      qaWindowPath: qaPath,
+      servedStamp: B.slice(0, 12),
+      now: Date.parse("2026-11-29T22:30:00Z"),
+    });
+    expect(payload.deploy_gate.action).toBe("defer");
+    expect(payload.deploy_gate.defer).toBe(true);
+    expect(payload.deploy_gate.batch_incomplete).toBe(false);
+    expect(payload.deploy_gate.open_batch_tickets).toEqual(["REEA-1358"]);
+  });
+
+  it("a named commit with no containment verdict refuses as unverified", () => {
+    const dir = ledgerDir();
+    const qaPath = writeQaWindow(dir, {
+      ...closedWindow(),
+      batch: [{ ticket: "REEA-1358", state: "done", commits: [A], contained: null }],
+    });
+    const payload = buildDeployProvenance({
+      path: writeLedger(dir, { version: 1, entries: [entry(B, "2026-11-29T20:00:00Z")] }),
+      qaWindowPath: qaPath,
+      servedStamp: B.slice(0, 12),
+      now: Date.parse("2026-11-29T22:30:00Z"),
+    });
+    expect(payload.deploy_gate.action).toBe("fail");
+    expect(payload.deploy_gate.unverified_tickets).toEqual(["REEA-1358"]);
+    expect(payload.deploy_gate.reason).toContain("unverified");
+  });
+
+  it("a batch that names no commits is not a gate input (the old stall case)", () => {
+    const dir = ledgerDir();
+    const qaPath = writeQaWindow(dir, {
+      ...closedWindow(),
+      batch: [
+        { ticket: "REEA-1358", state: "in_progress", commits: [] },
+        { ticket: "REEA-1363", state: "todo", commits: [] },
+      ],
+    });
+    const payload = buildDeployProvenance({
+      path: writeLedger(dir, { version: 1, entries: [entry(B, "2026-11-29T20:00:00Z")] }),
+      qaWindowPath: qaPath,
+      servedStamp: B.slice(0, 12),
+      now: Date.parse("2026-11-29T22:30:00Z"),
+    });
+    expect(payload.deploy_gate.action).toBe("deploy");
+    expect(payload.deploy_gate.batch_incomplete).toBe(false);
+    expect(payload.deploy_gate.open_batch_tickets).toEqual(["REEA-1358", "REEA-1363"]);
+  });
+
+  it("a fully terminal contained batch arms the deploy", () => {
+    const dir = ledgerDir();
+    const qaPath = writeQaWindow(dir, {
+      ...closedWindow("done"),
+      batch: [
+        {
+          ticket: "REEA-1358",
+          state: "done",
+          commits: [A],
+          contained: true,
+          head: B,
+          missing_commits: [],
+        },
+        {
+          ticket: "REEA-1360",
+          state: "cancelled",
+          commits: [D],
+          contained: true,
+          head: B,
+          missing_commits: [],
+        },
+      ],
+    });
+    const payload = buildDeployProvenance({
+      path: writeLedger(dir, { version: 1, entries: [entry(B, "2026-11-29T20:00:00Z")] }),
+      qaWindowPath: qaPath,
+      servedStamp: B.slice(0, 12),
+      now: Date.parse("2026-11-29T22:30:00Z"),
     });
     expect(payload.batch_incomplete).toBe(false);
     expect(payload.deploy_gate.action).toBe("deploy");
     expect(payload.deploy_gate.deploy).toBe(true);
   });
 });
+
 
 describe("REEA-1392 legacy window ceiling", () => {
   it("a pre-1392 window with no lease expires after the documented ceiling", () => {

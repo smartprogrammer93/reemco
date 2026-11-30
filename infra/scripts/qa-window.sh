@@ -22,6 +22,12 @@
 #     and closes the window, so the deploy proceeds instead of deferring.
 #   * `batch` records the announced batch ticket list; /api/deploys exposes
 #     `batch_incomplete` so the deploy gate refuses a half-finished batch.
+#   * REEA-1410 — readiness is COMMIT CONTAINMENT, not ticket status. Each batch
+#     entry carries the named commits; the CI cadence job computes
+#     `git merge-base --is-ancestor <commit> origin/main` and writes the verdict
+#     here (`containment`). The app publishes `contained`/`head`/`missing_commits`
+#     and the gate refuses only when a named commit is missing or unverified.
+#     A non-terminal ticket is a close-out diagnostic, never a refusal.
 #
 # The cadence rule this file implements:
 #   1. At most one production deploy per QA pass window. QA announces start/end
@@ -43,7 +49,11 @@
 #                     [--batch "REEA-1,REEA-2"] [--note <text>]
 #   qa-window.sh close [--ticket <REEA-NNNN>] [--note <text>]
 #   qa-window.sh state --ticket <REEA-NNNN> --state <todo|in_progress|in_review|blocked|done|cancelled>
-#   qa-window.sh batch --tickets "REEA-1,REEA-2" [--state <state>] | --set "REEA-1=done" | --clear
+#   qa-window.sh batch --tickets "REEA-1,REEA-2" [--state <state>]
+#                     | --set "REEA-1=done" | --set "REEA-1=<sha>[,<sha>]"
+#                     | --commits "REEA-1=<sha>[,<sha>]" | --clear
+#   qa-window.sh containment --head <origin/main sha> [--file <json>]
+#                     # writes the CI containment verdicts (stdin/file JSON)
 #   qa-window.sh status            # current window as JSON (state closed when none)
 #   qa-window.sh is-open           # exit 0 = live open window (deploy guard), 1 = closed/stale
 #   qa-window.sh sweep             # close an orphaned/expired window, print status
@@ -98,6 +108,71 @@ is_terminal_state() {
 
 valid_ticket_state() {
   case "$1" in todo|in_progress|in_review|blocked|done|cancelled) return 0 ;; *) return 1 ;; esac
+}
+
+# REEA-1410 — a commit sha in the same 7..40 hex form the app and ledger accept.
+valid_sha() {
+  printf '%s' "$1" | grep -Eq '^[0-9a-fA-F]{7,40}$'
+}
+
+# parse_commits <csv> — a comma-separated commit list as a JSON array. Fails the
+# whole command (not a subshell) on a malformed sha, lowercases, dedupes.
+parse_commits() {
+  local csv="$1" sha out=()
+  while IFS= read -r sha; do
+    [ -n "$sha" ] || continue
+    valid_sha "$sha" || die "batch: '$sha' is not a commit sha"
+    out+=("$(printf '%s' "$sha" | tr 'A-F' 'a-f')")
+  done < <(printf '%s\n' "$csv" | tr ',' '\n' | sed 's/^ *//;s/ *$//')
+  printf '%s\n' "${out[@]}" | jq -R -s -c 'split("\n") | map(select(length > 0)) | unique'
+}
+
+# batch_gate_json — REEA-1410: the commit-containment verdict read from the
+# document on stdin. Readiness is the commit graph; `open_batch_tickets` is a
+# close-out diagnostic and never sets batch_incomplete.
+batch_gate_json() {
+  jq -c '
+    def named: [ (.batch // [])[] | select(((.commits // []) | length) > 0) ];
+    named as $named
+    | ($named
+        | map(select(.contained == false)
+              | ((.missing_commits // []) as $m
+                 | if ($m | length) > 0 then $m else (.commits // []) end))
+        | add // []) as $missing
+    | ($named | map(select(.contained == null) | .ticket) | unique) as $unverified
+    | ($named | map(.head // empty) | first // null) as $head
+    | ([ (.batch // [])[]
+         | select((.state // "in_progress") != "done" and (.state // "in_progress") != "cancelled")
+         | .ticket ]) as $open
+    | {
+        missing_commits: $missing,
+        unverified_tickets: $unverified,
+        containment_head: $head,
+        open_batch_tickets: $open,
+        batch_incomplete: (($missing | length) > 0 or ($unverified | length) > 0)
+      }'
+}
+
+# refresh_batch_note — REEA-1410 AC-4: the open window's note carries the batch
+# commit list. Idempotent: an existing "| batch commits: ..." suffix is replaced,
+# so a manual note survives and repeated batch writes do not accumulate.
+refresh_batch_note() {
+  jq -c '
+    ((.batch // [])
+      | map(select(((.commits // []) | length) > 0)
+            | .ticket + "=" + ((.commits // []) | join(","))
+              + " (" + (if .contained == true then "contained"
+                        elif .contained == false then "missing"
+                        else "unverified" end) + ")")
+      | join("; ")) as $summary
+    | if (.current.state // "closed") == "open" then
+        .current.note = (
+          ((.current.note // "") | sub(" \\| batch commits: [^|]*$"; "")) as $base
+          | if $summary == "" then $base
+            elif $base == "" then "batch commits: " + $summary
+            else $base + " | batch commits: " + $summary end
+        )
+      else . end'
 }
 
 # read_doc — the current document, or an empty skeleton. A corrupt file is
@@ -179,11 +254,12 @@ cmd_show() {
 }
 
 cmd_status() {
-  local doc reason
+  local doc reason gate
   doc=$(read_doc)
   valid_doc "$doc" || die "window document is unreadable"
   reason=$(orphan_reason "$doc")
-  printf '%s' "$doc" | jq -c --arg reason "$reason" '
+  gate=$(printf '%s' "$doc" | batch_gate_json)
+  printf '%s' "$doc" | jq -c --arg reason "$reason" --argjson gate "$gate" '
     {
       state: ((.current.state // "closed") | if . == "open" then "open" else "closed" end),
       orphaned: ($reason != ""),
@@ -196,8 +272,19 @@ cmd_status() {
             ttl_minutes: .current.ttl_minutes, note: .current.note }
         else null end
       ),
-      batch: (.batch // []),
-      batch_incomplete: ([ (.batch // [])[] | select((.state // "in_progress") != "done" and (.state // "in_progress") != "cancelled") ] | length > 0),
+      batch: ((.batch // []) | map({
+        ticket: .ticket,
+        state: (.state // "in_progress"),
+        commits: (.commits // []),
+        contained: (if .contained == true then true elif .contained == false then false else null end),
+        head: (.head // null),
+        missing_commits: (.missing_commits // [])
+      })),
+      batch_incomplete: $gate.batch_incomplete,
+      missing_commits: $gate.missing_commits,
+      unverified_tickets: $gate.unverified_tickets,
+      containment_head: $gate.containment_head,
+      open_batch_tickets: $gate.open_batch_tickets,
       last_closed: ((.windows // [])[0] // null)
     }'
 }
@@ -286,7 +373,7 @@ cmd_open() {
   expires_at=$(iso_after_minutes "$ttl_minutes")
   if [ -n "$batch_csv" ]; then
     batch_json=$(printf '%s' "$batch_csv" | tr ',' '\n' | sed 's/^ *//;s/ *$//' | grep -v '^$' | jq -R -s -c '
-      split("\n") | map(select(length > 0) | {ticket: ., state: "in_progress"})' 2>/dev/null || printf '[]')
+      split("\n") | map(select(length > 0) | {ticket: ., state: "in_progress", commits: [], contained: null, head: null, missing_commits: []})' 2>/dev/null || printf '[]')
   else
     batch_json=$(printf '%s' "$doc" | jq -c '(.batch // [])')
   fi
@@ -312,6 +399,7 @@ cmd_open() {
                   closed_reason:null, note:$note}
     | .batch = $batch
     | .windows = (.windows // [])' <<<"$doc")
+  doc=$(printf '%s' "$doc" | refresh_batch_note)
   write_doc "$doc"
   echo "qa-window.sh: opened QA pass window for $ticket ($ticket_state) at $now, lease until $expires_at (served stamp ${stamp:-unrecorded}) — deploys are blocked until close/expiry"
 }
@@ -377,6 +465,7 @@ cmd_state() {
     | .updated_at = $now
     | .batch = ((.batch // []) | map(if .ticket == $ticket then .state = $state else . end))
     | (if .current.state == "open" and .current.ticket == $ticket then .current.ticket_state = $state else . end)' <<<"$doc")
+  doc=$(printf '%s' "$doc" | refresh_batch_note)
   write_doc "$doc"
   if [ "$open_ticket" = "$ticket" ] && is_terminal_state "$state"; then
     echo "qa-window.sh: ticket $ticket is $state (terminal) — closing its QA window; deploy proceeds"
@@ -387,20 +476,23 @@ cmd_state() {
   fi
 }
 
-# cmd_batch — REEA-1392: the announced batch the next deploy is shipping. The
-# app publishes `batch_incomplete`; the deploy workflow refuses a half-batch.
+# cmd_batch — REEA-1392/REEA-1410: the announced batch the next deploy is
+# shipping. Each entry carries the named commits; the gate refuses only when a
+# named commit is missing from origin/main (or has no containment verdict).
+# Ticket state is recorded here but is a close-out signal, not a gate input.
 cmd_batch() {
-  local tickets="" state="in_progress" set_pair="" clear=0
+  local tickets="" state="in_progress" set_pair="" commits_pair="" clear=0
   while [ $# -gt 0 ]; do
     case "$1" in
       --tickets) tickets="${2:-}"; shift 2 ;;
       --state) state="${2:-}"; shift 2 ;;
       --set) set_pair="${2:-}"; shift 2 ;;
+      --commits) commits_pair="${2:-}"; shift 2 ;;
       --clear) clear=1; shift ;;
       *) die "batch: unknown argument $1" ;;
     esac
   done
-  local doc now batch_json
+  local doc now batch_json set_ticket set_value commits_json
   doc=$(read_doc)
   valid_doc "$doc" || doc='{"version":1,"windows":[]}'
   now=$(iso_now)
@@ -409,24 +501,102 @@ cmd_batch() {
   valid_doc "$doc" || doc='{"version":1,"windows":[]}'
   if [ "$clear" = "1" ]; then
     doc=$(printf '%s' "$doc" | jq -c --arg now "$now" '.version = 2 | .updated_at = $now | .batch = []' <<<"$doc")
-  elif [ -n "$set_pair" ]; then
-    local set_ticket="${set_pair%%=*}" set_state="${set_pair#*=}"
-    printf '%s' "$set_ticket" | grep -Eq '^[A-Z][A-Z0-9]*-[0-9]+$' || die "batch: --set ticket '$set_ticket' is not an issue identifier"
-    valid_ticket_state "$set_state" || die "batch: --set state '$set_state' is invalid"
-    doc=$(printf '%s' "$doc" | jq -c --arg t "$set_ticket" --arg s "$set_state" --arg now "$now" '
-      .version = 2 | .updated_at = $now
-      | .batch = ((.batch // []) | if any(.ticket == $t) then map(if .ticket == $t then .state = $s else . end) else . + [{ticket:$t, state:$s}] end)' <<<"$doc")
+  elif [ -n "$set_pair" ] || [ -n "$commits_pair" ]; then
+    set_value="${set_pair:-$commits_pair}"
+    set_ticket="${set_value%%=*}"
+    set_value="${set_value#*=}"
+    [ "$set_ticket" != "$set_value" ] || die "batch: '$set_pair$commits_pair' must be TICKET=VALUE"
+    printf '%s' "$set_ticket" | grep -Eq '^[A-Z][A-Z0-9]*-[0-9]+$' || die "batch: ticket '$set_ticket' is not an issue identifier"
+    if [ -n "$set_pair" ] && valid_ticket_state "$set_value"; then
+      # A state update is a close-out signal; it never invalidates the verdict.
+      doc=$(printf '%s' "$doc" | jq -c --arg t "$set_ticket" --arg s "$set_value" --arg now "$now" '
+        .version = 2 | .updated_at = $now
+        | .batch = ((.batch // []) | if any(.ticket == $t)
+            then map(if .ticket == $t then .state = $s else . end)
+            else . + [{ticket:$t, state:$s, commits:[], contained:null, head:null, missing_commits:[]}] end)' <<<"$doc")
+    else
+      commits_json=$(parse_commits "$set_value")
+      doc=$(printf '%s' "$doc" | jq -c --arg t "$set_ticket" --argjson c "$commits_json" --arg now "$now" '
+        .version = 2 | .updated_at = $now
+        | .batch = ((.batch // []) | if any(.ticket == $t)
+            then map(if .ticket == $t then (.commits = $c | .contained = null | .head = null | .missing_commits = []) else . end)
+            else . + [{ticket:$t, state:"in_progress", commits:$c, contained:null, head:null, missing_commits:[]}] end)' <<<"$doc")
+    fi
   elif [ -n "$tickets" ]; then
     valid_ticket_state "$state" || die "batch: --state '$state' is invalid"
     batch_json=$(printf '%s' "$tickets" | tr ',' '\n' | sed 's/^ *//;s/ *$//' | grep -v '^$' | jq -R -s -c \
-      --arg s "$state" 'split("\n") | map(select(length > 0) | {ticket: ., state: $s})' 2>/dev/null || printf '[]')
+      --arg s "$state" 'split("\n") | map(select(length > 0) | {ticket: ., state: $s, commits: [], contained: null, head: null, missing_commits: []})' 2>/dev/null || printf '[]')
     doc=$(printf '%s' "$doc" | jq -c --argjson batch "$batch_json" --arg now "$now" \
       '.version = 2 | .updated_at = $now | .batch = $batch' <<<"$doc")
   else
-    die "batch: one of --tickets, --set, or --clear is required"
+    die "batch: one of --tickets, --set, --commits, or --clear is required"
   fi
+  doc=$(printf '%s' "$doc" | refresh_batch_note)
   write_doc "$doc"
-  printf '%s' "$doc" | jq -c '{batch: (.batch // []), batch_incomplete: ([ (.batch // [])[] | select((.state // "in_progress") != "done" and (.state // "in_progress") != "cancelled") ] | length > 0)}'
+  local gate
+  gate=$(printf '%s' "$doc" | batch_gate_json)
+  printf '%s' "$doc" | jq -c --argjson gate "$gate" '{batch: (.batch // [])} + $gate'
+}
+
+# cmd_containment — REEA-1410: write the CI containment verdict into the batch
+# document. The app cannot run git (it serves from a tree, not a checkout), so
+# the cadence job computes `git merge-base --is-ancestor <commit> origin/main`
+# for every named batch commit and records the result here. Input (stdin or
+# --file) is {"verdicts":{"REEA-1234":{"contained":true|false,"missing":[<sha>]}}}.
+cmd_containment() {
+  local head="" file="" input doc now gate
+  while [ $# -gt 0 ]; do
+    case "$1" in
+      --head) head="${2:-}"; shift 2 ;;
+      --file) file="${2:-}"; shift 2 ;;
+      *) die "containment: unknown argument $1" ;;
+    esac
+  done
+  [ -n "$head" ] || die "containment: --head is required (the origin/main sha checked)"
+  head=$(printf '%s' "$head" | tr 'A-F' 'a-f')
+  valid_sha "$head" || die "containment: --head '$head' is not a commit sha"
+  if [ -n "$file" ]; then
+    [ -r "$file" ] || die "containment: cannot read verdict file '$file'"
+    input=$(cat "$file")
+  else
+    input=$(cat)
+  fi
+  [ -n "$input" ] || die "containment: no verdict JSON on stdin (or --file)"
+  printf '%s' "$input" | jq -e '(.verdicts // {}) | type == "object"' >/dev/null 2>&1 \
+    || die "containment: expected {\"verdicts\": {...}}"
+  printf '%s' "$input" | jq -e '
+    (.verdicts // {}) | to_entries | all(
+      (.key | test("^[A-Z][A-Z0-9]*-[0-9]+$"))
+      and (.value.contained | type == "boolean")
+      and ((.value.missing // []) | type == "array")
+      and (((.value.missing // []) | all(test("^[0-9a-fA-F]{7,40}$"))))
+    )' >/dev/null 2>&1 \
+    || die "containment: malformed verdicts (ticket id, contained boolean, missing sha list)"
+
+  doc=$(read_doc)
+  valid_doc "$doc" || doc='{"version":1,"windows":[]}'
+  now=$(iso_now)
+  lock
+  doc=$(read_doc)
+  valid_doc "$doc" || doc='{"version":1,"windows":[]}'
+  local verdicts
+  verdicts=$(printf '%s' "$input" | jq -c '(.verdicts // {}) | with_entries(.value.missing = ((.value.missing // []) | map(ascii_downcase)))')
+  printf '%s' "$verdicts" | jq -r --argjson batch "$(printf '%s' "$doc" | jq -c '[.batch[]?.ticket]')" '
+    keys[] | . as $k | select(($batch | index($k)) == null)' \
+    | while IFS= read -r t; do echo "qa-window.sh: warning: containment verdict for $t is not in the announced batch" >&2; done
+  doc=$(printf '%s' "$doc" | jq -c --arg head "$head" --arg now "$now" --argjson verdicts "$verdicts" '
+    .version = 2 | .updated_at = $now
+    | .batch = ((.batch // []) | map(
+        . as $e
+        | ($verdicts[$e.ticket] // null) as $v
+        | if $v == null then .
+          else (.contained = $v.contained | .head = $head | .missing_commits = ($v.missing // [])) end))
+    | .containment = {head: $head, recorded_at: $now}' <<<"$doc")
+  doc=$(printf '%s' "$doc" | refresh_batch_note)
+  write_doc "$doc"
+  gate=$(printf '%s' "$doc" | batch_gate_json)
+  echo "qa-window.sh: containment verdict written for head $head (verdicts=$(printf '%s' "$verdicts" | jq 'length'))"
+  printf '%s' "$doc" | jq -c --argjson gate "$gate" '{batch: (.batch // [])} + $gate'
 }
 
 # cmd_check --from <iso> --to <iso> — the ticket's success condition, read from
@@ -481,6 +651,7 @@ case "$cmd" in
   close) cmd_close "$@" ;;
   state) cmd_state "$@" ;;
   batch) cmd_batch "$@" ;;
+  containment) cmd_containment "$@" ;;
   status) cmd_status "$@" ;;
   is-open) cmd_is_open "$@" ;;
   sweep) cmd_sweep "$@" ;;
@@ -490,5 +661,5 @@ case "$cmd" in
   ""|-h|--help)
     sed -n '2,60p' "$0"
     ;;
-  *) die "unknown command '$cmd' (open|close|state|batch|status|is-open|sweep|check|show|path)" ;;
+  *) die "unknown command '$cmd' (open|close|state|batch|containment|status|is-open|sweep|check|show|path)" ;;
 esac
