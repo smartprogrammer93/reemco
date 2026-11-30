@@ -50,6 +50,26 @@ describe("REEA-1078 daily link smoke", () => {
     expect(w.link_smoke.by_retailer.Xcite).toEqual({ checked: 9, dead: 1, challenge: 1 });
   });
 
+  it("REEA-1407 unblock — the metric week follows the injected clock, never the process clock", async () => {
+    // Regression pin for the deploy-gate red at 2026-11-30T00:24Z: the day
+    // guard stamped `today` from the injected clock, but recordLinkSmoke used
+    // the real Date.now(), so a run injected into W51 recorded into the real
+    // current week (W49) and the week the run belonged to stayed empty —
+    // `weeks[W51].link_smoke` was undefined and the build gate failed on a
+    // perfectly healthy tree. The day stamp and the metric week must be one
+    // clock.
+    const weekBoundaryDay = Date.UTC(2026, 11, 14, 5, 0, 0); // 2026-12-14 05:00Z (W51)
+    const ran = await maybeRunDailyLinkSmoke({
+      origin: "http://127.0.0.1:3000",
+      now: () => weekBoundaryDay,
+      run: async () => result,
+    });
+    expect(ran).toBe(true);
+    const weeks = await readWeeklyCounters({});
+    expect(weeks[isoWeekKey(weekBoundaryDay)]?.link_smoke.runs).toBe(1);
+    expect(weeks[isoWeekKey(weekBoundaryDay)]?.link_smoke.checked).toBe(9);
+  });
+
   it("does not stamp a failed run — the next probe retries", async () => {
     let calls = 0;
     const flaky = async () => {
