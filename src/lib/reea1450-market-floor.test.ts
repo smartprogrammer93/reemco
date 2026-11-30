@@ -13,6 +13,7 @@
 import { describe, expect, it } from "vitest";
 import type { NormalizedProduct, PriceOffer } from "@/types/product";
 import {
+  foreignOnlyCardsAreSaudiOnly,
   marketTierOf,
   marketTierSummary,
   orderByMarketTier,
@@ -137,8 +138,35 @@ describe("REEA-1450 — the server-side market tier", () => {
   });
 });
 
-describe("REEA-1450 — the ordering floor in the shelf ranking", () => {
-  it("a cheaper foreign-only card never outranks an in-market card", () => {
+describe("REEA-1458 — the shared Saudi-only detection (band heading + zero statement)", () => {
+  it("is true only when every resolvable foreign storefront is Saudi", () => {
+    expect(foreignOnlyCardsAreSaudiOnly([saudi(27.37), saudi(30)])).toBe(true);
+    expect(foreignOnlyCardsAreSaudiOnly([egypt(40)])).toBe(false);
+    expect(foreignOnlyCardsAreSaudiOnly([saudi(1), egypt(2)])).toBe(false);
+    // Empty / all-in-market sets never claim Saudi prices.
+    expect(foreignOnlyCardsAreSaudiOnly([])).toBe(false);
+  });
+
+  it("reads the adapter's own market tag first, exactly like the tier", () => {
+    // Same `rowMarket` read the tier uses: a tagged storefront is judged on its
+    // tag, not on the currency it happens to charge.
+    const taggedSaudi = product("Fridge", [
+      { ...offer("Danube Home", 9, "EGP"), market: "SA" },
+    ]);
+    expect(foreignOnlyCardsAreSaudiOnly([taggedSaudi])).toBe(true);
+    const taggedEgypt = product("Fridge", [
+      { ...offer("Danube Home", 9, "SAR"), market: "EG" },
+    ]);
+    expect(foreignOnlyCardsAreSaudiOnly([taggedEgypt])).toBe(false);
+  });
+
+  it("never claims Saudi for an untagged, unknown-currency shelf", () => {
+    const unknown = product("Fridge", [offer("Some Store", 9, "XYZ")]);
+    expect(foreignOnlyCardsAreSaudiOnly([unknown])).toBe(false);
+  });
+});
+
+describe("REEA-1450 — the ordering floor in the shelf ranking", () => {  it("a cheaper foreign-only card never outranks an in-market card", () => {
     const cheapForeign = saudi(1);
     const expensiveLocal = kuwait(900);
     const ranked = rankPrimaryByEffective([cheapForeign, expensiveLocal], "KW");

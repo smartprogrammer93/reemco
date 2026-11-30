@@ -337,7 +337,16 @@ const en = {
   foreignOnlyBandLabel: "Delivered from Saudi Arabia · customs may apply",
   foreignOnlyBandLabelMixed: "Delivered from abroad · customs may apply",
   foreignOnlyBandAria: "Delivered from Saudi Arabia — not sold in Kuwait",
+  foreignOnlyBandAriaMixed: "Delivered from abroad — not sold in Kuwait",
   zeroInMarketStatement: "No Kuwait retailer carries this — showing Saudi prices",
+  // REEA-1458 — the same statement on a shelf whose foreign-only cards are not
+  // all Saudi storefronts (Egypt-only or a mixed foreign set). It must not keep
+  // claiming Saudi prices beside an Egyptian row while the band heading above it
+  // already generalises; both lines are chosen by ONE shared detection
+  // (`foreignOnlyCardsAreSaudiOnly` in lib/market-tier.ts). The Saudi case keeps
+  // the exact AC-1/AC-2 copy above, byte-for-byte.
+  zeroInMarketStatementMixed:
+    "No Kuwait retailer carries this — showing prices from abroad",
   // REEA-1334 — the zero-exact-match recovery shelf. The header states the
   // honesty contract in one sentence (none carry the exact model), and every
   // card carries the visible stamp plus the payload's own match reason, so a
@@ -913,7 +922,14 @@ const ar: typeof en = {
   foreignOnlyBandLabel: "يُشحن من السعودية · قد تُطبَّق رسوم جمركية",
   foreignOnlyBandLabelMixed: "يُشحن من خارج الكويت · قد تُطبَّق رسوم جمركية",
   foreignOnlyBandAria: "يُشحن من السعودية — غير متوفر في الكويت",
+  foreignOnlyBandAriaMixed: "يُشحن من خارج الكويت — غير متوفر في الكويت",
   zeroInMarketStatement: "لا يوجد متجر كويتي يوفّر هذا — نعرض أسعار السعودية",
+  // REEA-1458 — the AR side of the mixed-market statement: the shelf's
+  // foreign-only cards are Egypt-only or a mix of foreign markets, so the
+  // sentence names prices "from abroad" instead of Saudi prices. Faithful to
+  // the EN variant, never a transliteration.
+  zeroInMarketStatementMixed:
+    "لا يوجد متجر كويتي يوفّر هذا — نعرض أسعارًا من خارج الكويت",
   // REEA-1334 — the AR side of the zero-exact-match recovery shelf.
   recoveryShelfTitle: "لا يوجد من يوفّر هذا الطراز بالتحديد — أقرب المطابقات",
   notExactMatchStamp: "ليست مطابقة تامة",

@@ -118,3 +118,38 @@ export function marketTierSummary<T extends Pick<NormalizedProduct, "offers">>(
     zeroInMarket: inMarket.length === 0 && foreignOnly.length > 0,
   };
 }
+
+/** The one foreign market the REEA-1450 copy names explicitly. */
+const SAUDI_MARKET: CountryCode = "SA";
+
+/**
+ * REEA-1458 — the ONE storefront-market detection shared by the foreign-only
+ * band heading and the zero-in-market statement.
+ *
+ * The REEA-1450 copy names Saudi Arabia because that was the foreign storefront
+ * on the measured shelves (`ثلاجة` / `شاحن`). On a shelf whose foreign-only
+ * cards are Egypt-only, or a mix of foreign markets, both lines must generalise
+ * to "from abroad" — otherwise the statement keeps claiming Saudi prices beside
+ * an Egyptian row while the heading above it already says "delivered from
+ * abroad". One definition, two render sites: the heading and the statement can
+ * never disagree about where the prices come from.
+ *
+ * The read is the same one the tier uses (`rowMarket`: the adapter's `market`
+ * tag first, then the currency), so a card that is `foreign_only` on a tagged
+ * storefront is judged on that storefront, not on a guessed currency. True only
+ * when the set is non-empty and every resolvable market is Saudi; an untagged /
+ * unknown market returns false, so the page never claims Saudi prices it cannot
+ * trace to a Saudi storefront (live-data fidelity).
+ */
+export function foreignOnlyCardsAreSaudiOnly<T extends Pick<NormalizedProduct, "offers">>(
+  products: readonly T[],
+): boolean {
+  const markets = new Set<CountryCode>();
+  for (const product of products) {
+    for (const offer of product.offers ?? []) {
+      const market = rowMarket(offer);
+      if (market !== null) markets.add(market);
+    }
+  }
+  return markets.size > 0 && [...markets].every((m) => m === SAUDI_MARKET);
+}

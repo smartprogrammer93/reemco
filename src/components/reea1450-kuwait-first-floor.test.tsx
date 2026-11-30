@@ -217,3 +217,85 @@ describe("REEA-1450 AC-3/AC-4/AC-5 — mixed shelf: the floor holds", () => {
     expect(doc.querySelector("[data-zero-in-market]")).toBeNull();
   });
 });
+
+/**
+ * REEA-1458 — the zero-in-market statement must name the same origin the band
+ * heading names. The bound AC-1/AC-2 copy ("showing Saudi prices") stays
+ * byte-identical for a Saudi-only foreign shelf; an Egypt-only or mixed foreign
+ * shelf generalises both lines to "from abroad" via the ONE shared
+ * `foreignOnlyCardsAreSaudiOnly` detection.
+ */
+describe("REEA-1458 — the zero statement agrees with the band heading on origin", () => {
+  const boundStatementEn = "No Kuwait retailer carries this — showing Saudi prices";
+  const boundStatementAr = "لا يوجد متجر كويتي يوفّر هذا — نعرض أسعار السعودية";
+  const mixedStatementEn = "No Kuwait retailer carries this — showing prices from abroad";
+  const mixedStatementAr = "لا يوجد متجر كويتي يوفّر هذا — نعرض أسعارًا من خارج الكويت";
+  const boundHeadingEn = "Delivered from Saudi Arabia · customs may apply";
+  const boundHeadingAr = "يُشحن من السعودية · قد تُطبَّق رسوم جمركية";
+  const mixedHeadingEn = "Delivered from abroad · customs may apply";
+  const mixedHeadingAr = "يُشحن من خارج الكويت · قد تُطبَّق رسوم جمركية";
+
+  const saudiOnly = snapshot([
+    product("Fridge Art: Pretty 'n' Pink", [offer("Danube Home", 27.37, "SAR")]),
+    product("Samsung Fridge 400L", [offer("Danube Home", 899, "SAR")]),
+  ]);
+  const egyptOnly = snapshot([
+    product("Fridge Egypt A", [offer("Amazon.eg", 40, "EGP")]),
+    product("Fridge Egypt B", [offer("Jumia Egypt", 60, "EGP")]),
+  ]);
+  const mixedForeign = snapshot([
+    product("Fridge Saudi", [offer("Danube Home", 27.37, "SAR")]),
+    product("Fridge Egypt", [offer("Amazon.eg", 40, "EGP")]),
+  ]);
+
+  const statementOf = (doc: Document) =>
+    text(doc.querySelector("[data-zero-in-market]") as Element);
+  const headingOf = (doc: Document) =>
+    text(doc.querySelector("[data-foreign-only-band-heading]") as Element);
+
+  it("a Saudi-only foreign shelf keeps the bound AC-1/AC-2 statement and heading (EN)", async () => {
+    const doc = await renderPage(saudiOnly, { query: "ثلاجة", locale: "en" });
+    expect(statementOf(doc)).toBe(boundStatementEn);
+    expect(headingOf(doc)).toBe(boundHeadingEn);
+  });
+
+  it("a Saudi-only foreign shelf keeps the bound AC-1/AC-2 statement and heading (AR)", async () => {
+    const doc = await renderPage(saudiOnly, { query: "ثلاجة", locale: "ar" });
+    expect(statementOf(doc)).toBe(boundStatementAr);
+    expect(headingOf(doc)).toBe(boundHeadingAr);
+  });
+
+  it("an Egypt-only shelf generalises the statement and the heading (EN)", async () => {
+    const doc = await renderPage(egyptOnly, { query: "fridge", locale: "en" });
+    expect(statementOf(doc)).toBe(mixedStatementEn);
+    expect(headingOf(doc)).toBe(mixedHeadingEn);
+    // Neither line claims a Saudi storefront the shelf does not carry.
+    expect(statementOf(doc)).not.toMatch(/Saudi/i);
+    expect(headingOf(doc)).not.toMatch(/Saudi/i);
+    // The accessible band label agrees too.
+    expect(
+      doc.querySelector("[data-foreign-only-band]")?.getAttribute("aria-label"),
+    ).toBe("Delivered from abroad — not sold in Kuwait");
+  });
+
+  it("an Egypt-only shelf generalises the statement and the heading (AR)", async () => {
+    const doc = await renderPage(egyptOnly, { query: "fridge", locale: "ar" });
+    expect(statementOf(doc)).toBe(mixedStatementAr);
+    expect(headingOf(doc)).toBe(mixedHeadingAr);
+    expect(statementOf(doc)).not.toMatch(/السعودية/);
+    expect(headingOf(doc)).not.toMatch(/السعودية/);
+    expect(
+      doc.querySelector("[data-foreign-only-band]")?.getAttribute("aria-label"),
+    ).toBe("يُشحن من خارج الكويت — غير متوفر في الكويت");
+  });
+
+  it("a mixed Saudi+Egypt foreign shelf generalises both lines (EN and AR)", async () => {
+    const en = await renderPage(mixedForeign, { query: "fridge", locale: "en" });
+    expect(statementOf(en)).toBe(mixedStatementEn);
+    expect(headingOf(en)).toBe(mixedHeadingEn);
+    cleanup();
+    const ar = await renderPage(mixedForeign, { query: "fridge", locale: "ar" });
+    expect(statementOf(ar)).toBe(mixedStatementAr);
+    expect(headingOf(ar)).toBe(mixedHeadingAr);
+  });
+});

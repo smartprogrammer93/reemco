@@ -77,7 +77,7 @@ import { merchantMarketCode } from "@/lib/collect/coverage";
 // REEA-1450 — the Kuwait-first market floor: the payload's own tier, the stable
 // partition and the document-level zero-in-market fact. The renderer only
 // reads them; it never invents a second definition.
-import { marketTierSummary, partitionByMarketTier } from "@/lib/market-tier";
+import { marketTierSummary, partitionByMarketTier, foreignOnlyCardsAreSaudiOnly } from "@/lib/market-tier";
 import SearchForm from "@/components/SearchForm";
 import CollectionStrip, { collectionCountsOf, type CollectionCounts } from "@/components/CollectionStrip";
 import ResultsStickySearch from "@/components/ResultsStickySearch";
@@ -550,9 +550,25 @@ function AccessoryBand({
  * exactly when the query's painted shelf carries no in-market (Kuwait) card,
  * so a Saudi price at position 1 is never presented as a Kuwait answer. The
  * copy is pinned in both locales (lib/i18n.ts `zeroInMarketStatement`).
+ *
+ * REEA-1458 — the sentence must not hard-code "showing Saudi prices" on a
+ * shelf whose foreign-only cards are Egypt-only or a mix of foreign markets.
+ * It takes the painted foreign-only cards and picks the honest sentence with
+ * the SAME `foreignOnlyCardsAreSaudiOnly` detection the band heading uses, so
+ * the statement and the heading can never disagree about where the prices come
+ * from. The Saudi case keeps the bound AC-1/AC-2 copy byte-for-byte.
  */
-function ZeroInMarketStatement({ locale }: { locale?: Locale }) {
+function ZeroInMarketStatement({
+  items,
+  locale,
+}: {
+  /** The painted foreign-only cards this statement sits above (the band's own
+   *  item set, so the two lines describe one population). */
+  items: NormalizedProduct[];
+  locale?: Locale;
+}) {
   const t = getStrings(locale ?? clientLocale());
+  const onlySaudi = foreignOnlyCardsAreSaudiOnly(items);
   return (
     <p
       className="zero-in-market-line"
@@ -565,7 +581,7 @@ function ZeroInMarketStatement({ locale }: { locale?: Locale }) {
         marginBottom: "var(--rc-space-2)",
       }}
     >
-      {t.zeroInMarketStatement}
+      {onlySaudi ? t.zeroInMarketStatement : t.zeroInMarketStatementMixed}
     </p>
   );
 }
@@ -579,6 +595,11 @@ function ZeroInMarketStatement({ locale }: { locale?: Locale }) {
  * row keeps its own market chip and delivery caveat through the card itself,
  * and the heading names Saudi delivery only when every item in the band really
  * is a Saudi storefront (otherwise the honest "from abroad" variant).
+ *
+ * REEA-1458 — the Saudi detection is the ONE `foreignOnlyCardsAreSaudiOnly`
+ * definition in lib/market-tier.ts, shared with the zero-in-market statement
+ * above the shelf; the visible heading, its accessible label and that statement
+ * therefore always agree about where the prices come from.
  */
 function ForeignOnlyBand({
   items,
@@ -605,16 +626,11 @@ function ForeignOnlyBand({
 }) {
   const t = getStrings(locale ?? clientLocale());
   if (items.length === 0) return null;
-  const markets = new Set(
-    items
-      .flatMap((p) => (p.offers ?? []).map((o) => offerMarket(o.currency)))
-      .filter((m): m is CountryCode => m !== null),
-  );
-  const onlySaudi = markets.size > 0 && [...markets].every((m) => m === "SA");
+  const onlySaudi = foreignOnlyCardsAreSaudiOnly(items);
   return (
     <section
       className="related-band foreign-only-band"
-      aria-label={t.foreignOnlyBandAria}
+      aria-label={onlySaudi ? t.foreignOnlyBandAria : t.foreignOnlyBandAriaMixed}
       data-foreign-only-band="true"
       data-market-tier="foreign_only"
       style={{ marginTop: "var(--rc-space-8)" }}
@@ -1079,7 +1095,7 @@ function ResultsGrid({
   const rankBase = (page - 1) * PAGE_SIZE;
   return (
     <section aria-label={t.primaryResultsAria} data-primary-section="true">
-      {zeroInMarket ? <ZeroInMarketStatement locale={locale} /> : null}
+      {zeroInMarket ? <ZeroInMarketStatement items={foreignOnly} locale={locale} /> : null}
       {inMarket.length > 0 ? (
       /* REEA-1359 / Mizan §3.3 — the results ledger is an ORDERED list whose
           entries are <li><article>: rank comes from the <ol>, the 24px rank
@@ -1381,7 +1397,9 @@ function FlushBlock(props: {
   const badgeAt = bestAt < 0 ? -1 : bestBadgeIndex(inMarket, marketViewScope(country));
   return (
     <div>
-      {props.isFinalFlush && props.zeroInMarket ? <ZeroInMarketStatement locale={locale} /> : null}
+      {props.isFinalFlush && props.zeroInMarket ? (
+        <ZeroInMarketStatement items={foreignOnly} locale={locale} />
+      ) : null}
       {inMarket.length > 0 ? (
         <ol className={`${GRID_CLASS} rc-ledger`} aria-label={getStrings(locale ?? clientLocale()).searchResultsAria}>
           {inMarket.map((p, i) => (
