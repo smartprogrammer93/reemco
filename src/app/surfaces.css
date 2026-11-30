@@ -3536,3 +3536,90 @@ body:has(.rc-dateline-strip) .site-header .rc-dateline {
 :root[data-theme="dark"] .rc-price-ruler{
   color:var(--rc-focus);
 }
+
+/* =====================================================================
+   REEA-1358 H-06 final — three text tracks + whole-row target
+   The 22:36Z sign-off reopen on 58aa102 measured 5px/4px text-box
+   intersections (EUREKA×price, JUST NOW×price, price×savings) because the
+   four-track stack put font boxes taller than their tracks next to each
+   other. The row is still exactly 72px and keeps the 72×72 thumb; its text
+   is now three tracks sized to their font boxes (16px headline, 39px price,
+   16px status+delta), so the status/price/delta rects cannot intersect.
+   The whole 72px row is one link, which keeps the REEA-1363 44px target
+   floor without forcing the title line to 44px.
+   ===================================================================== */
+.rc-drop-card {
+  position: relative;
+}
+.rc-drop-link {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+}
+.rc-drop-headline {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  block-size: 16px;
+  min-inline-size: 0;
+}
+.rc-drop-card .name {
+  flex: 1 1 auto;
+  min-inline-size: 0;
+  min-block-size: 0;
+  font: 600 12px/16px var(--rc-font-body);
+  color: var(--rc-ink);
+  text-decoration: none;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.rc-drop-main {
+  grid-template-rows: 16px 39px 16px;
+}
+.rc-drop-main .price {
+  margin: 0;
+  font: 700 30px/39px var(--rc-font-display);
+  letter-spacing: -0.02em;
+  color: var(--rc-ink);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.rc-drop-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+  block-size: 16px;
+  min-inline-size: 0;
+}
+.rc-drop-checked {
+  flex: 0 1 auto;
+  min-inline-size: 0;
+  margin-block-start: 0;
+  font: 600 12px/16px var(--rc-font-mono);
+  letter-spacing: 0;
+  text-transform: uppercase;
+  color: var(--rc-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+[dir="rtl"] .rc-drop-checked {
+  letter-spacing: 0;
+  text-transform: none;
+}
+.rc-drop-main .drop {
+  flex: none;
+  margin: 0;
+  font: 600 12px/16px var(--rc-font-mono);
+  letter-spacing: 0;
+  text-transform: uppercase;
+  color: var(--rc-savings);
+  white-space: nowrap;
+}
+[dir="rtl"] .rc-drop-main .drop {
+  letter-spacing: 0;
+  text-transform: none;
+}

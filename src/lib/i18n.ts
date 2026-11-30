@@ -603,6 +603,8 @@ const en = {
   // REEA-1358 H-06 — the 8px mono delta on the 72px drop row (target sheet
   // wording: "below listed").
   dropBelowListed: "below listed",
+  // REEA-1358 H-06 — descriptive alt for the 72px drop thumb (REEA-1287 §4).
+  productImageAlt: "{x} — product image",
   homeCategoriesTitle: "Browse by category",
   catPhones: "Phones",
   catLaptops: "Laptops",
@@ -1096,6 +1098,7 @@ const ar: typeof en = {
     "تحققنا من كل متجر مباشرةً الآن. لم يتغير شيء بعد — يبدأ الجمع التالي عند فتح منتج.",
   dropLower: "أقل من سعره المعلن",
   dropBelowListed: "أقل من المعلن",
+  productImageAlt: "صورة المنتج: {x}",
   homeCategoriesTitle: "تصفح حسب الفئة",
   catPhones: "هواتف",
   catLaptops: "حواسيب محمولة",

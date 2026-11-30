@@ -4,7 +4,7 @@ import { formatPrimaryPrice } from "@/lib/format";
 import { isProxiedImageSrc, proxiedImageSrc } from "@/lib/image-proxy";
 import ProxyRetryImage from "@/components/ProxyRetryImage";
 import { localizedAgeFor } from "@/lib/relative-time";
-import { getStrings, type Locale } from "@/lib/i18n";
+import { fill, getStrings, type Locale } from "@/lib/i18n";
 import {
   HOME_DISCOVERY_COPY,
   type HomeCategory,
@@ -123,11 +123,12 @@ function PriceDrops({
       />
     );
   }
-  // H-06 — exactly three 72px ledger rows. Each row reserves a 72px product
-  // thumb and stacks title / status / 30px price / 8px delta in their own
-  // grid tracks, so no title, price, delta or status box can intersect at
-  // 375 or 1280 (the previous side-by-side figure column squeezed the title
-  // and clipped the struck baseline).
+  // H-06 — exactly three 72px ledger rows. The row is a whole-row link with
+  // a 72px product thumb, and the visible text sits on three separate tracks:
+  // headline (title + LIVE stamp), price, then status + savings delta. Each
+  // track is sized to its font box, so the status/price/delta text rects
+  // cannot intersect at 375 or 1280 in EN/AR (the sign-off reopen measured
+  // 5px/4px text-box overlaps in the previous four-track stack).
   return (
     <div className="rc-drop-grid">
       {module.items.slice(0, 3).map((d: HomePriceDrop, i) => {
@@ -147,19 +148,24 @@ function PriceDrops({
           .map((w) => w[0])
           .join("")
           .toUpperCase();
+        // §4 item 1 — descriptive, locale-aware alt on every drop thumb.
+        const imageAlt = fill(t.productImageAlt, { x: d.title });
         return (
           <article className="rc-drop-card" key={`${d.productId}-${d.merchant}`}>
+            {/* REEA-1363 44px floor: the whole 72px row is the target, so the
+                title text can stay a 16px line without shrinking the hit area. */}
+            <LocaleLink href={d.href} className="rc-drop-link" aria-label={d.title} />
             <span className="rc-drop-rank" aria-hidden>
               {String(i + 1).padStart(2, "0")}
             </span>
-            <span className="rc-drop-thumb" aria-hidden>
+            <span className="rc-drop-thumb">
               {thumb ? (
                 isProxiedImageSrc(thumb) ? (
-                  <ProxyRetryImage src={thumb} alt="" width={72} height={72} />
+                  <ProxyRetryImage src={thumb} alt={imageAlt} width={72} height={72} />
                 ) : (
                   <Image
                     src={thumb}
-                    alt=""
+                    alt={imageAlt}
                     width={72}
                     height={72}
                     sizes="72px"
@@ -168,17 +174,14 @@ function PriceDrops({
                   />
                 )
               ) : (
-                <span className="rc-drop-monogram">{monogram}</span>
+                <span className="rc-drop-monogram" role="img" aria-label={imageAlt}>{monogram}</span>
               )}
             </span>
             <div className="rc-drop-main">
-              <LocaleLink href={d.href} className="name" title={d.title}>
-                <bdi>{d.title}</bdi>
-              </LocaleLink>
-              <div className="rc-drop-checked">
-                <bdi className="lat">{d.merchant}</bdi>
-                {" · "}
-                <span>{checked ?? t.dateUnknown}</span>
+              <div className="rc-drop-headline">
+                <span className="name" title={d.title}>
+                  <bdi>{d.title}</bdi>
+                </span>
                 <span className="rc-drop-live">
                   <span className="rc-status-sq" aria-hidden />
                   {copy.liveLabel}
@@ -188,8 +191,15 @@ function PriceDrops({
                 {priceLead ? <span className="price-from">{priceLead}</span> : null}
                 <bdi>{price}</bdi>
               </div>
-              <div className="drop">
-                ↓ <bdi>{saved}</bdi> {t.dropBelowListed}
+              <div className="rc-drop-foot">
+                <span className="rc-drop-checked">
+                  <bdi className="lat">{d.merchant}</bdi>
+                  {" · "}
+                  <span>{checked ?? t.dateUnknown}</span>
+                </span>
+                <span className="drop">
+                  ↓ <bdi>{saved}</bdi>
+                </span>
               </div>
             </div>
           </article>
