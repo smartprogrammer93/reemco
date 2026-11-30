@@ -112,10 +112,11 @@ jobs:
           SSH="ssh -o BatchMode=yes -o ConnectTimeout=15 -o StrictHostKeyChecking=yes -i ~/.ssh/id_ed25519"
           SCP="scp -o BatchMode=yes -o ConnectTimeout=15 -o StrictHostKeyChecking=yes -i ~/.ssh/id_ed25519"
           # Ship the writer first: the box may still run the pre-REEa-1410 script,
-          # which has no `containment` command.
-          $SCP infra/scripts/qa-window.sh "$TARGET:/tmp/qa-window-reea1410.sh" \
+          # which has no `containment` command. The path carries the run id so a
+          # file left by another user in /tmp cannot block the upload.
+          $SCP infra/scripts/qa-window.sh "$TARGET:/tmp/qa-window-reea1410-${{ github.run_id }}.sh" \
             || { echo "::warning::could not ship qa-window.sh — containment verdict not written"; exit 0; }
-          $SSH "$TARGET" 'sudo install -m 0755 /tmp/qa-window-reea1410.sh /opt/reemco/scripts/qa-window.sh' \
+          $SSH "$TARGET" 'sudo install -m 0755 /tmp/qa-window-reea1410-${{ github.run_id }}.sh /opt/reemco/scripts/qa-window.sh' \
             || { echo "::warning::could not install qa-window.sh — containment verdict not written"; exit 0; }
           BATCH=$($SSH "$TARGET" 'sudo /opt/reemco/scripts/qa-window.sh show' 2>/dev/null || true)
           if [ -z "$BATCH" ] || ! printf '%s' "$BATCH" | jq -e . >/dev/null 2>&1; then
