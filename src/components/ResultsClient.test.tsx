@@ -582,11 +582,23 @@ describe("staged progressive results (REEA-178)", () => {
         ...INTERIM.offers,
       ],
     };
+    // REEA-1450 — the Kuwait-first floor keeps a foreign-only card out of the
+    // streaming shelf (it paints in the labelled band on the final flush), so
+    // the interim card must carry the Kuwait row that makes it paintable while
+    // the batch is pending. The withhold rule this test pins is unchanged: an
+    // interim lead may not claim "Best price" while the Kuwait batch may land.
+    const INTERIM_PAINTABLE: NormalizedProduct = {
+      ...INTERIM,
+      offers: [
+        { merchant: "Xcite", price: 389, currency: "KWD", url: "https://xcite.example/p1", inStock: true },
+        ...INTERIM.offers,
+      ],
+    };
     const stages: Promise<LiveSearchResult>[] = [
-      // First flush: only a fallback (non-Kuwait) offer rendered, Kuwait
-      // retailers still in flight — the exact evidence shape.
+      // First flush: a Kuwait row answered while the other Kuwait retailers
+      // are still in flight — the batch-pending shape.
       Promise.resolve({
-        products: [INTERIM],
+        products: [INTERIM_PAINTABLE],
         notes: [{ merchant: "Amazon.eg", hits: 1 }],
         suggestions: [INTERIM],
         kuwaitPendingStatus: true,
@@ -701,12 +713,24 @@ describe("staged progressive results (REEA-178)", () => {
         ...JARIR_SAR_LEAD.offers,
       ],
     };
+    // REEA-1450 — a card whose only rows are Saudi storefronts is foreign-only
+    // and now waits for the labelled band, so the interim card carries the
+    // Kuwait row that makes it paintable. Its PRICE lead stays the cheaper SAR
+    // row (Xcite at KD 900 is dearer than SAR 6,699 ≈ KD 546.6), which is the
+    // non-KWD interim lead REEA-847 pins.
+    const JARIR_SAR_INTERIM: NormalizedProduct = {
+      ...JARIR_SAR_LEAD,
+      offers: [
+        ...JARIR_SAR_LEAD.offers,
+        { merchant: "Xcite", price: 900, currency: "KWD", url: "https://xcite.example/p1", inStock: true },
+      ],
+    };
     const stages: Promise<LiveSearchResult>[] = [
       // First flush: a Kuwait-PRIMARY merchant answered (Jarir), so the
       // snapshot flag is false — but its lead is SAR, non-KWD, and the batch
       // may still land. The flag slot must still carry the checking state.
       Promise.resolve({
-        products: [JARIR_SAR_LEAD],
+        products: [JARIR_SAR_INTERIM],
         notes: [{ merchant: "Jarir", hits: 1 }],
         suggestions: [JARIR_SAR_LEAD],
         kuwaitPendingStatus: false,
@@ -813,9 +837,21 @@ describe("staged progressive results (REEA-178)", () => {
         { merchant: "Xcite", price: 359.9, currency: "KWD", url: "https://xcite.example/p1", inStock: true },
       ],
     };
+    // REEA-1450 — a Saudi-only card is foreign-only and no longer paints in
+    // the streaming shelf, so the cold flush carries the Kuwait row that makes
+    // it paintable while its PRICE lead stays the cheaper SAR row (Xcite at
+    // KD 900 is dearer than SAR 6,699 ≈ KD 546.6) — the REEA-847 non-KWD
+    // interim lead.
+    const JARIR_SAR_INTERIM: NormalizedProduct = {
+      ...JARIR_SAR_LEAD,
+      offers: [
+        ...JARIR_SAR_LEAD.offers,
+        { merchant: "Xcite", price: 900, currency: "KWD", url: "https://xcite.example/p1", inStock: true },
+      ],
+    };
     const stages: Promise<LiveSearchResult>[] = [
       Promise.resolve({
-        products: [JARIR_SAR_LEAD],
+        products: [JARIR_SAR_INTERIM],
         notes: [{ merchant: "Jarir", hits: 1 }],
         suggestions: [JARIR_SAR_LEAD],
       }),
@@ -823,7 +859,7 @@ describe("staged progressive results (REEA-178)", () => {
       // does not own the badge (a prior block rendered) — so the streamed
       // union paints exactly ONE flag slot, the pending pill on flush 0.
       Promise.resolve({
-        products: [JARIR_SAR_LEAD, XCITE_KWD],
+        products: [JARIR_SAR_INTERIM, XCITE_KWD],
         notes: [{ merchant: "Jarir", hits: 1 }],
         suggestions: [JARIR_SAR_LEAD],
         settled: true,
