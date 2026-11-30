@@ -71,6 +71,10 @@ import {
   sortOffersByMarket,
 } from "@/lib/market";
 import { merchantMarketCode } from "@/lib/collect/coverage";
+// REEA-1450 — the Kuwait-first market floor: the payload's own tier, the stable
+// partition and the document-level zero-in-market fact. The renderer only
+// reads them; it never invents a second definition.
+import { marketTierSummary, partitionByMarketTier } from "@/lib/market-tier";
 import SearchForm from "@/components/SearchForm";
 import CollectionStrip, { collectionCountsOf, type CollectionCounts } from "@/components/CollectionStrip";
 import ResultsStickySearch from "@/components/ResultsStickySearch";
@@ -525,6 +529,115 @@ function AccessoryBand({
 }
 
 /**
+ * REEA-1450 — the zero-in-market statement. It renders ABOVE the first card
+ * exactly when the query's painted shelf carries no in-market (Kuwait) card,
+ * so a Saudi price at position 1 is never presented as a Kuwait answer. The
+ * copy is pinned in both locales (lib/i18n.ts `zeroInMarketStatement`).
+ */
+function ZeroInMarketStatement({ locale }: { locale?: Locale }) {
+  const t = getStrings(locale ?? clientLocale());
+  return (
+    <p
+      className="zero-in-market-line"
+      role="note"
+      data-zero-in-market="true"
+      style={{
+        font: "var(--rc-text-body)",
+        color: "var(--rc-ink)",
+        marginTop: "var(--rc-space-2)",
+        marginBottom: "var(--rc-space-2)",
+      }}
+    >
+      {t.zeroInMarketStatement}
+    </p>
+  );
+}
+
+/**
+ * REEA-1450 — the labelled foreign-only band. It holds every card the server
+ * stamped `foreign_only` and sits BELOW the in-market shelf, so breadth stays
+ * available while no foreign-only card can answer a Kuwait query from above an
+ * in-market one. It reuses the existing band heading/list grammar (the same
+ * `related-band-title` and shelf grid classes) — no new visual language. Each
+ * row keeps its own market chip and delivery caveat through the card itself,
+ * and the heading names Saudi delivery only when every item in the band really
+ * is a Saudi storefront (otherwise the honest "from abroad" variant).
+ */
+function ForeignOnlyBand({
+  items,
+  query,
+  country,
+  showOutOfStock,
+  locale,
+  queryId,
+  shareOrigin,
+  renderStartMs,
+  rankBase,
+}: {
+  items: NormalizedProduct[];
+  query: string;
+  country: CountryCode | null;
+  showOutOfStock: boolean;
+  locale?: Locale;
+  queryId?: string;
+  shareOrigin?: string;
+  renderStartMs?: number;
+  /** The document rank the first band card continues from (AC-4: `data-rank`
+   *  is unique within the painted document). */
+  rankBase: number;
+}) {
+  const t = getStrings(locale ?? clientLocale());
+  if (items.length === 0) return null;
+  const markets = new Set(
+    items
+      .flatMap((p) => (p.offers ?? []).map((o) => offerMarket(o.currency)))
+      .filter((m): m is CountryCode => m !== null),
+  );
+  const onlySaudi = markets.size > 0 && [...markets].every((m) => m === "SA");
+  return (
+    <section
+      className="related-band foreign-only-band"
+      aria-label={t.foreignOnlyBandAria}
+      data-foreign-only-band="true"
+      data-market-tier="foreign_only"
+      style={{ marginTop: "var(--rc-space-8)" }}
+    >
+      <h2
+        className="related-band-title"
+        data-foreign-only-band-heading="true"
+        style={{ font: "var(--rc-text-small)", color: "var(--rc-muted)" }}
+      >
+        {onlySaudi ? t.foreignOnlyBandLabel : t.foreignOnlyBandLabelMixed}
+      </h2>
+      <ol
+        className={`${GRID_CLASS} rc-ledger`}
+        aria-label={t.searchResultsAria}
+        style={{ marginTop: "var(--rc-space-4)" }}
+      >
+        {items.map((p, i) => (
+          <li key={p.productId} className="rc-ledger-item">
+            <ProductResultCard
+              product={p}
+              isBest={false}
+              ledger
+              query={query}
+              rank={rankBase + i}
+              country={country}
+              showOutOfStock={showOutOfStock}
+              locale={locale}
+              renderStartMs={renderStartMs}
+              cascadeIndex={i}
+              queryId={queryId}
+              shareOrigin={shareOrigin}
+            />
+          </li>
+        ))}
+      </ol>
+    </section>
+  );
+}
+
+/**
  * REEA-1247 AC3/AC4/AC5 — the zero-offer recovery surface. It replaces the old
  * "Accessories for this product" band on a page that has no product: a zero
  * result cannot own accessories, and padding the last impression with a
@@ -893,20 +1006,28 @@ function ResultsGrid({
   shareOrigin?: string;
 }) {
   const t = getStrings(locale ?? clientLocale());
+  // REEA-1450 — the Kuwait-first floor: the in-market shelf paints only the
+  // `in_market` cards; the server-stamped `foreign_only` cards go to the
+  // labelled band below it. `data-rank` stays unique across both (AC-4).
+  const { inMarket, foreignOnly } = partitionByMarketTier(products);
+  const { zeroInMarket } = marketTierSummary(products);
   // REEA-1142 AC2 — the single "Best price" badge rests on a LOCAL offer only.
-  const bestAt = bestBadgeIndex(products, marketViewScope(country));
+  const bestAt = bestBadgeIndex(inMarket, marketViewScope(country));
+  const rankBase = (page - 1) * PAGE_SIZE;
   return (
     <section aria-label={t.primaryResultsAria} data-primary-section="true">
-      {/* REEA-1359 / Mizan §3.3 — the results ledger is an ORDERED list whose
+      {zeroInMarket ? <ZeroInMarketStatement locale={locale} /> : null}
+      {inMarket.length > 0 ? (
+      /* REEA-1359 / Mizan §3.3 — the results ledger is an ORDERED list whose
           entries are <li><article>: rank comes from the <ol>, the 24px rank
           rail is decorative (aria-hidden on the entry), and every entry is a
-          real list item instead of a bare <div><article> pair. */}
+          real list item instead of a bare <div><article> pair. */
       <ol
         className="rc-shelf rc-ledger"
         aria-label={t.searchResultsAria}
         style={{ marginTop: "var(--rc-space-8)" }}
       >
-        {products.map((p, i) => (
+        {inMarket.map((p, i) => (
           <li key={p.productId} className="rc-ledger-item">
             <ProductResultCard
               product={p}
@@ -914,7 +1035,7 @@ function ResultsGrid({
               ledger
               kuwaitBatchPending={kuwaitBatchPending} kuwaitPendingStatus={kuwaitPendingStatus}
               query={query}
-              rank={(page - 1) * PAGE_SIZE + i}
+              rank={rankBase + i}
               country={country}
               showOutOfStock={showOutOfStock} locale={locale}
               renderStartMs={renderStartMs}
@@ -925,6 +1046,18 @@ function ResultsGrid({
           </li>
         ))}
       </ol>
+      ) : null}
+      <ForeignOnlyBand
+        items={foreignOnly}
+        query={query}
+        country={country}
+        showOutOfStock={showOutOfStock}
+        locale={locale}
+        queryId={queryId}
+        shareOrigin={shareOrigin}
+        renderStartMs={renderStartMs}
+        rankBase={rankBase + inMarket.length}
+      />
     </section>
   );
 }
@@ -1156,34 +1289,65 @@ function FlushBlock(props: {
   queryId?: string;
   /** REEA-1255 — server-resolved origin for the card share's PDP URL. */
   shareOrigin?: string;
+  /** REEA-1450 — the document rank this flush continues from, so `data-rank`
+   *  stays unique across the append-only flushes (AC-4). */
+  rankBase?: number;
+  /** REEA-1450 — the final flush owns the foreign-only band and, when the run
+   *  has no in-market card at all, the zero-in-market statement above it. */
+  isFinalFlush?: boolean;
+  /** REEA-1450 — the run's painted shelf carries zero in-market cards. */
+  zeroInMarket?: boolean;
 }) {
   const { products, bestAt, query, page, country, showOutOfStock, renderStartMs, locale, kuwaitBatchPending, kuwaitPendingStatus } = props;
   if (products.length === 0) return null;
+  const rankBase = props.rankBase ?? (page - 1) * PAGE_SIZE;
+  // REEA-1450 — the floor is absolute: this block paints the in-market cards in
+  // the primary ledger and the server-stamped foreign-only cards in the
+  // labelled band below it. An intermediate flush never carries a foreign card
+  // (the paint chain reserves every streaming slot for in-market rows), so the
+  // band only ever appears on the final flush — after every in-market card.
+  const { inMarket, foreignOnly } = partitionByMarketTier(products);
   // REEA-213: inside a participating block the badge rides the first
   // in-stock card of the final sorted order, never a later cheaper one.
-  const badgeAt = bestAt < 0 ? -1 : bestBadgeIndex(products, marketViewScope(country));
+  const badgeAt = bestAt < 0 ? -1 : bestBadgeIndex(inMarket, marketViewScope(country));
   return (
     <div>
-      <ol className={`${GRID_CLASS} rc-ledger`} aria-label={getStrings(locale ?? clientLocale()).searchResultsAria}>
-        {products.map((p, i) => (
-          <li key={p.productId} className="rc-ledger-item">
-            <ProductResultCard
-              product={p}
-              isBest={i === badgeAt}
-              ledger
-              kuwaitBatchPending={kuwaitBatchPending} kuwaitPendingStatus={kuwaitPendingStatus}
-              query={query}
-              rank={(page - 1) * PAGE_SIZE + i}
-              country={country}
-              showOutOfStock={showOutOfStock} locale={locale}
-              renderStartMs={renderStartMs}
-              cascadeIndex={i}
-              queryId={props.queryId}
-              shareOrigin={props.shareOrigin}
-            />
-          </li>
-        ))}
-      </ol>
+      {props.isFinalFlush && props.zeroInMarket ? <ZeroInMarketStatement locale={locale} /> : null}
+      {inMarket.length > 0 ? (
+        <ol className={`${GRID_CLASS} rc-ledger`} aria-label={getStrings(locale ?? clientLocale()).searchResultsAria}>
+          {inMarket.map((p, i) => (
+            <li key={p.productId} className="rc-ledger-item">
+              <ProductResultCard
+                product={p}
+                isBest={i === badgeAt}
+                ledger
+                kuwaitBatchPending={kuwaitBatchPending} kuwaitPendingStatus={kuwaitPendingStatus}
+                query={query}
+                rank={rankBase + i}
+                country={country}
+                showOutOfStock={showOutOfStock} locale={locale}
+                renderStartMs={renderStartMs}
+                cascadeIndex={i}
+                queryId={props.queryId}
+                shareOrigin={props.shareOrigin}
+              />
+            </li>
+          ))}
+        </ol>
+      ) : null}
+      {props.isFinalFlush ? (
+        <ForeignOnlyBand
+          items={foreignOnly}
+          query={query}
+          country={country}
+          showOutOfStock={showOutOfStock}
+          locale={locale}
+          queryId={props.queryId}
+          shareOrigin={props.shareOrigin}
+          renderStartMs={renderStartMs}
+          rankBase={rankBase + inMarket.length}
+        />
+      ) : null}
     </div>
   );
 }
@@ -1311,13 +1475,31 @@ function StageAppend(props: {
   // The metrics fold (paintedShelfCardsAcrossStages) applies the identical
   // policy.
   const seedLead = snap.seedLead === true;
+  const isFinalFlush = index === stages.length - 1;
   const fresh = freshCardsForFlush(visible, paintedIds, replay, budget, {
     comparisonFirst: true,
-    finalFlush: index === stages.length - 1,
+    finalFlush: isFinalFlush,
     singleTail: budget === CATEGORY_SHELF_CARDS ? 1 : 2,
     leadFlush: seedLead,
+    // REEA-1450 — the Kuwait-first floor on the results page. No foreign-only
+    // card claims a streaming slot (the floor skips them unconditionally), and
+    // the final flush paints them into the labelled band below every in-market
+    // card. An in-market single keeps its bounded early-paint window so the
+    // first card still lands early; `inMarketFirst` is HOME_MARKET because the
+    // tier is fixed to the company's home market, not the viewer's market pill.
+    marketFloor: true,
+    inMarketFirst: HOME_MARKET,
     earlySingles: budget === CATEGORY_SHELF_CARDS ? 0 : 1,
   });
+  // REEA-1450 — the document rank continues across the append-only flushes
+  // (AC-4: `data-rank` is unique within the painted document). The foreign-only
+  // band on the final flush continues after the in-market cards of this block.
+  const rankBase = paintedIds.size;
+  // REEA-1450 — the zero-in-market statement is a document-level fact: the
+  // page says "No Kuwait retailer carries this" only when the run's whole
+  // painted shelf carries no in-market card. It rides the final flush, which
+  // is the first block to paint anything when every card is foreign-only.
+  const zeroInMarket = isFinalFlush && marketTierSummary(visible).zeroInMarket;
   const nextPaintedIds = paintedIdsAfter(paintedIds, fresh);
   // REEA-222: badge ownership follows the first flush that actually RENDERS
   // cards, not index 0 blindly. When the earliest snapshots are empty under
@@ -1356,7 +1538,16 @@ function StageAppend(props: {
 
   return (
     <>
-      <FlushBlock products={fresh} bestAt={badgeOwner ? 0 : -1} kuwaitBatchPending={kuwaitBatchPending} kuwaitPendingStatus={kuwaitPendingStatus} {...props} />
+      <FlushBlock
+        products={fresh}
+        bestAt={badgeOwner ? 0 : -1}
+        kuwaitBatchPending={kuwaitBatchPending}
+        kuwaitPendingStatus={kuwaitPendingStatus}
+        rankBase={rankBase}
+        isFinalFlush={isFinalFlush}
+        zeroInMarket={zeroInMarket}
+        {...props}
+      />
       {next}
     </>
   );

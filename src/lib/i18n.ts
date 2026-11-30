@@ -324,6 +324,16 @@ const en = {
   closestMatchChip: "Closest match: “{term}”",
   notStockedInKuwait: "Not stocked in Kuwait",
   foreignAlternativesLabel: "Available outside Kuwait",
+  // REEA-1450 — the Kuwait-first floor. The foreign-only band below the
+  // in-market shelf names the delivery reality instead of letting a Saudi
+  // price read as a Kuwait answer; the mixed variant keeps the heading honest
+  // when the band carries a non-Saudi market (the per-row market chip names
+  // each row's own market either way). The statement renders above the first
+  // card only when the query has ZERO in-market cards.
+  foreignOnlyBandLabel: "Delivered from Saudi Arabia · customs may apply",
+  foreignOnlyBandLabelMixed: "Delivered from abroad · customs may apply",
+  foreignOnlyBandAria: "Delivered from Saudi Arabia — not sold in Kuwait",
+  zeroInMarketStatement: "No Kuwait retailer carries this — showing Saudi prices",
   // REEA-1334 — the zero-exact-match recovery shelf. The header states the
   // honesty contract in one sentence (none carry the exact model), and every
   // card carries the visible stamp plus the payload's own match reason, so a
@@ -874,6 +884,13 @@ const ar: typeof en = {
   closestMatchChip: "أقرب مطابقة: «{term}»",
   notStockedInKuwait: "غير متوفر في الكويت",
   foreignAlternativesLabel: "متوفر خارج الكويت",
+  // REEA-1450 — the AR side of the Kuwait-first floor: the foreign-only band
+  // heading and the zero-in-market statement. Faithful to the EN sentence (the
+  // band names Saudi delivery and customs), never a transliteration.
+  foreignOnlyBandLabel: "يُشحن من السعودية · قد تُطبَّق رسوم جمركية",
+  foreignOnlyBandLabelMixed: "يُشحن من خارج الكويت · قد تُطبَّق رسوم جمركية",
+  foreignOnlyBandAria: "يُشحن من السعودية — غير متوفر في الكويت",
+  zeroInMarketStatement: "لا يوجد متجر كويتي يوفّر هذا — نعرض أسعار السعودية",
   // REEA-1334 — the AR side of the zero-exact-match recovery shelf.
   recoveryShelfTitle: "لا يوجد من يوفّر هذا الطراز بالتحديد — أقرب المطابقات",
   notExactMatchStamp: "ليست مطابقة تامة",

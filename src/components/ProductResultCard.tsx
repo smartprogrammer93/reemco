@@ -31,6 +31,8 @@ import {
   visibleShelfOffers,
 } from "@/lib/results-offers";
 import { canonicalKey, gradeBadgeLabel } from "@/lib/collect/canonical-product";
+// REEA-1450 — the card prints the server-derived Kuwait-first market tier.
+import { marketTierOf } from "@/lib/market-tier";
 import { ageSeconds, collectedClock, localizedAgeFromStamp } from "@/lib/relative-time";
 import CouponLine from "@/components/CouponLine";
 import { buildCouponRows } from "@/lib/coupon-rows";
@@ -910,6 +912,12 @@ export default function ProductResultCard({
     "data-in-market-retailers-kw": String(
       comparisonMerchantCount(offers, HOME_MARKET),
     ),
+    // REEA-1450 — the Kuwait-first market tier the server stamped on this card
+    // (lib/market-tier.ts). The renderer only READS it: the shelf orders every
+    // `in_market` card above every `foreign_only` card and the foreign-only
+    // band prints the rest. When a payload predates the stamp the SAME pure
+    // predicate derives it, so the DOM verdict can never fork from the payload.
+    "data-market-tier": product.marketTier ?? marketTierOf(product),
     // REEA-1329 — the card's own in-market carrier NAMES, from the offers it
     // holds (the row list is capped at three visible rows, so counting painted
     // rows would under-read a card that carries more carriers behind "view
