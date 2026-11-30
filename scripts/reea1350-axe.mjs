@@ -70,7 +70,7 @@ for (const [label, path] of PAGES) {
       const result = await page.evaluate(async () => {
         // eslint-disable-next-line no-undef
         const r = await axe.run(document, {
-          runOnly: { type: "tag", values: ["wcag2a", "wcag2aa"] },
+          runOnly: { type: "tag", values: ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"] },
           resultTypes: ["violations"],
         });
         return r.violations.map((v) => ({

@@ -11,12 +11,16 @@
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 process.env.METRICS_DIR = mkdtempSync(join(tmpdir(), "reemco-test-linksmoke-"));
 process.env.KV_REST_API_URL = "";
 process.env.KV_REST_API_TOKEN = "";
 
+// REEA-1363 — another test in the same worker may have loaded @/lib/metrics
+// before METRICS_DIR was set; reset so this file's temp store is the one the
+// runner writes and the reader reads.
+vi.resetModules();
 const { maybeRunDailyLinkSmoke, utcDayOf } = await import("@/lib/metrics/link-smoke-runner");
 const { isoWeekKey, readWeeklyCounters } = await import("@/lib/metrics");
 

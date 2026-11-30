@@ -3506,3 +3506,33 @@ body:has(.rc-dateline-strip) .site-header .rc-dateline {
   display:inline-flex;
   align-items:center;
 }
+
+/* REEA-1363 — AR dark contrast (REEA-1343 reopen on 58aa102):
+   the r2 lead CTA was black on #3D4EFF (3.73:1); white is 5.6:1.
+   Cobalt text on the dark surface was 4.19:1; use the focus blue (7.3:1). */
+@media (prefers-color-scheme: dark){
+:root:not([data-theme="light"]) .cta-lead,
+:root:not([data-theme="light"]) .cta-lead.r2-btn{
+  background:var(--rc-dark-action);
+  border-color:var(--rc-dark-action);
+  color:#FFFFFF;
+  }
+:root:not([data-theme="light"]) .rc-filter-sheet-refresh{
+  color:var(--rc-focus);
+  }
+:root:not([data-theme="light"]) .rc-price-ruler{
+  color:var(--rc-focus);
+  }
+}
+:root[data-theme="dark"] .cta-lead,
+:root[data-theme="dark"] .cta-lead.r2-btn{
+  background:var(--rc-dark-action);
+  border-color:var(--rc-dark-action);
+  color:#FFFFFF;
+}
+:root[data-theme="dark"] .rc-filter-sheet-refresh{
+  color:var(--rc-focus);
+}
+:root[data-theme="dark"] .rc-price-ruler{
+  color:var(--rc-focus);
+}

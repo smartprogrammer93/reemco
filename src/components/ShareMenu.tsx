@@ -378,9 +378,11 @@ export default function ShareMenu({
             </button>
           </div>
 
-          <p className="rc-share-toast" role="status" aria-live="polite" data-share-toast>
-            {copied ? t.shareCopiedToast : ""}
-          </p>
+          {copied ? (
+            <p className="rc-share-toast" role="status" aria-live="polite" data-share-toast>
+              {t.shareCopiedToast}
+            </p>
+          ) : null}
 
           <ul className="rc-share-rows">
             {canNativeShare ? (

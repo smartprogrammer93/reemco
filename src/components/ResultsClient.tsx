@@ -131,7 +131,7 @@ class ResultsErrorBoundary extends Component<
     if (this.state.failed) {
       const t = getStrings(this.props.locale ?? clientLocale());
       return (
-        <div className="rc-error-state" role="alert" aria-live="assertive" aria-atomic="true">
+        <div className="rc-error-state" role="alert" aria-atomic="true">
           <svg className="icon" width={34} height={34} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.6} aria-hidden>
             <circle cx="12" cy="12" r="9" />
             <path d="M12 7v6M12 17h.01" />
@@ -1039,6 +1039,7 @@ function ResultsLayout({ rail, children, locale }: { rail: ReactNode; children: 
   const t = getStrings(locale ?? clientLocale());
   return (
     <div className="rc-results-layout">
+      <div className="rc-sr-only" aria-live="assertive" aria-atomic="true" data-error-announcer="true" />
       <div className="rc-results-main">{children}</div>
       <aside className="rc-results-rail" aria-label={t.filterAria}>
         {rail}

@@ -284,7 +284,7 @@ export default function CollectionStrip({
       <p className="collection-strip-note" data-collection-note={phase === "loading" ? undefined : "true"}>
         {note}
       </p>
-      <p className="rc-sr-only" aria-live="polite" aria-atomic="true" data-collection-announcer="true">
+      <p className="rc-sr-only" data-collection-announcer="true">
         {announced}
       </p>
     </section>
