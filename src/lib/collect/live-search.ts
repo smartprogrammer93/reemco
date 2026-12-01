@@ -237,65 +237,36 @@ export const LIVE_SEARCH_BUDGET_MS = 16_000;
  * raise cannot silently strand the fold again.
  */
 export const FOLLOW_UP_WAIT_MS = LIVE_SEARCH_BUDGET_MS;
+export {
+  RESULTS_COMPLETION_BUDGET_MS,
+  STAGE_TAIL_HEADROOM_MS,
+} from "./completion-clock";
+// Local bindings for this module's own use (a re-export does not create them).
+import {
+  RESULTS_COMPLETION_BUDGET_MS,
+  STAGE_TAIL_HEADROOM_MS,
+} from "./completion-clock";
 /**
- * REEA-398 — per-query completion budget for the streamed results page.
- * The page finalizes on this clock: whatever has answered lands in the
- * served document together with its coverage line, and the HTML stream
- * closes instead of staying open until the slowest adapter lands (measured
- * 17-21s on the deployed edge before this budget). Late hops keep running
- * behind the finalized response and fold into the page in place via the
- * follow-up feed (/api/results-followup) — no reload, no bundled snapshot.
- * ~4.5s sits inside the old REEA-398 brief window. REEA-693 item 1 tightens
- * the first-paint guarantee to first offer card <= 3s P95: the finalize clock
- * is what caps the worst case (every stage also resolves on this timer), so
- * the window moves to ~2.8s — inside the 3s bar with room for the streamed
- * swap to land. REEA-756 tightens the full-list bar to < 2.5 s p75 on a
- * throttled Fast-3G client: the document closes earlier (~1.8 s + flush) so
- * the LAST staged boundary — the one that completes the offer list — is still
- * on the wire, not still being produced, inside the 2.5 s line; the first
- * paced round on the served head graded the close tick's tail right ON the
- * line (full-list p75 2507 ms), so the clock moves one more notch with the
- * same arithmetic. Late hops are NOT cut short: the landing window behind the
- * closed document rides STAGE_TAIL_HEADROOM_MS below and stays unchanged
- * (~8 s from the run start) — only the document-close clock moves earlier,
- * exactly as in the REEA-693 item-1 step.
+ * REEA-1516 AC-2 — grace the finalized document gets for the shared-store reads
+ * that ride the fan-out (the ≤24 h fill pool and the observation roll-up).
+ * They are issued with the fan-out and normally land long before the close
+ * tick; the bound only stops a store hiccup from holding the stream open past
+ * the completion clock, and a timeout degrades to "no stored rows this serve"
+ * (the same fail-open contract every other store read on this path already has).
  */
-export const RESULTS_COMPLETION_BUDGET_MS = 1_800;
-/**
- * REEA-466 — headroom the staged hop chain gets BEHIND the completion budget:
- * the finalize clock closes the document, the same run's late hops plus one
- * bounded converge round (deepen / widened retry) land inside this headroom,
- * and the write-through / follow-up feed that ride them settle right behind
- * the closed document. Measured before this: the staged default rode the
- * 16 s blocking ceiling instead, so `after()` kept the stream open ~19-25 s
- * after the visible content flushed (QA REEA-467 finding 1). The blocking
- * callers still thread their own LIVE_SEARCH_BUDGET_MS signal.
- * REEA-645 item 1 — raised 400 -> 3500. With the old value the behind-the-
- * response tail ceiling (deadline + headroom ≈ 4.9 s) sat almost exactly on
- * the finalize clock, so the lanes the REEA-607 cycle-1 table caught as
- * standing budget notes (PC Kuwait, BinSina on every query; Nahdi / Next
- * Store / Sultan Center intermittently) died in the tail too and the follow-
- * up feed had nothing left to fold in. The handshake-chain lanes measure
- * ~5–6 s end-to-end behind the deploy edge (REA-416 tier note; REEA-526 /
- * REEA-550 cold-handshake notes), so the tail now rides ~8 s from the run
- * start — still a hard ceiling far under the blocking path, aligned with the
- * follow-up feed's own bounded wait (FOLLOW_UP_WAIT_MS = 8000). First paint
- * is untouched: the finalize clock and the after() race keep their values;
- * the headroom only widens how long late hops may LAND behind the closed
- * document.
- * REEA-693 item 1 — raised 3500 -> 5200 as the finalize clock moved 4500 ->
- * 2800: the landing window measured from the RUN START (deadline + headroom)
- * stays ~8 s either way, so the handshake-chain lanes keep the same room to
- * land behind the closed document and the follow-up feed (FOLLOW_UP_WAIT_MS
- * = 8000) still covers the tail — only the document closes earlier.
- * REEA-756 — raised 5200 -> 6200 as the finalize clock moved 2800 -> 1800
- * (two notches: 2800 -> 2000, then the paced round on the served head showed
- * the close-tick tail sitting right on the 2.5 s line): the same lockstep
- * holds — deadline + headroom stays ~8 s from the run start, the handshake-
- * chain lanes keep their landing room behind the closed document, and only
- * the document-close clock moves earlier with it.
- */
-export const STAGE_TAIL_HEADROOM_MS = 6_200;
+const FINALIZE_STORE_GRACE_MS = 200;
+
+/** Bounded, timer-clearing store read for the finalize path (never throws). */
+function boundedStoreRead<T>(read: Promise<T>, fallback: T, ms: number): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const deadline = new Promise<T>((resolve) => {
+    timer = setTimeout(() => resolve(fallback), ms);
+  });
+  return Promise.race([read.catch(() => fallback), deadline]).finally(() => {
+    if (timer) clearTimeout(timer);
+  });
+}
+
 /** Cap of distinct product groups served per query. REEA-721: the head-query
  *  bar is "~10 cards" — every head query's served set must stay a scannable
  *  shortlist (the near-duplicate merge below keeps the tail honest), while
@@ -5412,7 +5383,7 @@ const NO_CACHE: QueryCache = {
  * The weekly latency bands clock fan-out start → the converged-chain
  * recording, and the bet #2 methodology (REEA-1009 S1b / AC-8) states that
  * recording is structurally capped at RESULTS_COMPLETION_BUDGET_MS +
- * STAGE_TAIL_HEADROOM_MS + one settle margin (8.5 s). Before this, the
+ * STAGE_TAIL_HEADROOM_MS + one settle margin (the derived cap). Before this, the
  * results after() tail awaited `staged.converged` directly, so a serve whose
  * convergence (round one + deepen + widened retry) ran long was recorded
  * past the cap — that is where the 87 serves >10 s on the W48 read came from,
@@ -5540,10 +5511,14 @@ function replaySnap(q: string, snap: LiveSearchResult): LiveSearchResult {
  * (the stale memo / shared-layer sibling this serve already replays). The read
  * is issued with the fan-out at run start, so on the deployed box it has landed
  * long before the first adapter answers; the bound only stops a KV hiccup from
- * holding the first paint. It never moves the document-close clock, because the
- * finalize timer already owns that.
+ * holding the first paint.
+ * REEA-1516 AC-2 — every staged flush, INCLUDING the final one, folds the
+ * stored answer before it resolves, so this bound is also a term of the
+ * document-close tick. Lowered 250 -> 100 ms: a read that has not landed by
+ * then is a store hiccup, and the flush paints the live rows it already has
+ * (fail-open, the same contract as the other store reads on this path).
  */
-export const STORED_MERGE_WAIT_MS = 250;
+export const STORED_MERGE_WAIT_MS = 100;
 
 /**
  * REEA-1279 — fold a STORED live answer's offer rows into this run's own
@@ -6091,22 +6066,31 @@ export function collectLiveResultsStaged(
   // response-cache write-through.
   const finalizeAtDeadline: Promise<LiveSearchResult> = new Promise<void>((resolve) =>
     setTimeout(resolve, deadlineMs),
-  ).then(async () =>
-    finalizedSnapshot(
+  ).then(async () => {
+    // REEA-1516 AC-2 — the close tick may not slip on a slow shared-store
+    // read: the fill/observation reads rode the fan-out and get one bounded
+    // grace, degrading to "no stored rows this serve" if they are still out.
+    const [observations, fillRows] = await Promise.all([
+      boundedStoreRead(seenRowsP, [] as SeenRow[], FINALIZE_STORE_GRACE_MS),
+      snapshotsEnabled
+        ? boundedStoreRead(fillPoolP, [] as SearchHit[], FINALIZE_STORE_GRACE_MS)
+        : Promise.resolve([] as SearchHit[]),
+    ]);
+    return finalizedSnapshot(
       servedQuery,
       country,
       collectors,
       settled.slice(),
       deadlineMs,
       locale,
-      await seenRowsP,
+      observations,
       correction,
       // REEA-1294 — share the run's ONE fill read when snapshots are enabled;
       // a diagnostic chain (injected fetchImpl, snapshots off) keeps the
       // finalized document's own store read exactly as before.
-      snapshotsEnabled ? fillPoolP : undefined,
-    ),
-  );
+      snapshotsEnabled ? Promise.resolve(fillRows) : undefined,
+    );
+  });
   const converged: Promise<LiveSearchResult> = Promise.all(runs)
     .then(() => deepenSilent(servedQuery, settled, fetchImpl))
     // REEA-510 — publish this round's live answers as last-seen snapshots on

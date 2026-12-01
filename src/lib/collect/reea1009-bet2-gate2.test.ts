@@ -40,8 +40,10 @@ import {
   collectSettled,
   isWindowAbortError,
   nextStoreHits,
+  RESULTS_COMPLETION_BUDGET_MS,
+  STAGE_TAIL_HEADROOM_MS,
 } from "@/lib/collect/live-search";
-import { emptyWeek } from "@/lib/metrics";
+import { COLD_RECORDING_CAP_MS, emptyWeek } from "@/lib/metrics";
 import { weeklyResponse } from "@/app/api/metrics/weekly/route";
 import { classifyEchoError } from "@/app/api/echo/route";
 
@@ -312,9 +314,11 @@ describe("REEA-1009 AC-7: page-structure integrity (HTTP 200 Magento SSR shape, 
 
 describe("REEA-1009 S1a constants and the rotation-budget boundary", () => {
   it("the rotation budget finishes inside the 8 s joined window with margin", () => {
-    // Joined hop ceiling = RESULTS_COMPLETION_BUDGET_MS (1800) + STAGE_TAIL_HEADROOM_MS (6200) = 8000.
-    expect(BET2_CHALLENGE_ROTATION_BUDGET_MS).toBeLessThan(8000);
-    expect(8000 - BET2_CHALLENGE_ROTATION_BUDGET_MS).toBeGreaterThanOrEqual(1000);
+    // REEA-1516 — the joined hop ceiling is deadline + headroom; read it from
+    // the constants so a completion-clock change cannot leave this pin stale.
+    const joinedCeilingMs = RESULTS_COMPLETION_BUDGET_MS + STAGE_TAIL_HEADROOM_MS;
+    expect(BET2_CHALLENGE_ROTATION_BUDGET_MS).toBeLessThan(joinedCeilingMs);
+    expect(joinedCeilingMs - BET2_CHALLENGE_ROTATION_BUDGET_MS).toBeGreaterThanOrEqual(1000);
   });
 
   it("an attempt is started only when the budget still carries pause + answer margin", () => {
@@ -331,7 +335,7 @@ describe("REEA-1009 S1a constants and the rotation-budget boundary", () => {
 describe("REEA-1009 S1b / REEA-1148: the weekly read ALWAYS carries the metric-honesty note", () => {
   const read = { weeks: { "2026-W38": emptyWeek() }, source: "kv" as const, kvReadFailed: false };
 
-  it("states the 8.5 s recording cap, the band-interpolated p90, the shopper-visible targets and the AC-2 counter naming", async () => {
+  it("states the recording cap, the band-interpolated p90, the shopper-visible targets and the AC-2 counter naming", async () => {
     const res = weeklyResponse(read, {}, 8);
     expect(res.status).toBe(200);
     const body = (await res.json()) as {
@@ -339,8 +343,14 @@ describe("REEA-1009 S1b / REEA-1148: the weekly read ALWAYS carries the metric-h
       weeks: Record<string, unknown>;
     };
     expect(body.methodology).toBeTruthy();
-    expect(body.methodology!.latency_band_clock).toContain("8.5");
-    expect(body.methodology!.latency_band_clock).toContain("1800");
+    // REEA-1516 — the published cap derives from the collection clock, so the
+    // pin reads the constants instead of a literal that could go stale.
+    expect(body.methodology!.latency_band_clock).toContain(
+      (COLD_RECORDING_CAP_MS / 1000).toFixed(1),
+    );
+    expect(body.methodology!.latency_band_clock).toContain(
+      String(RESULTS_COMPLETION_BUDGET_MS),
+    );
     expect(body.methodology!.p90).toContain("band-interpolated");
     expect(body.methodology!.shopper_visible_targets).toContain("2.0");
     expect(body.methodology!.counter_naming).toContain("RENAMED");
@@ -353,7 +363,9 @@ describe("REEA-1009 S1b / REEA-1148: the weekly read ALWAYS carries the metric-h
     const res = weeklyResponse(read, {}, 8);
     const body = (await res.json()) as { methodology?: Record<string, string> };
     expect(body.methodology).toBeTruthy();
-    expect(body.methodology!.latency_band_clock).toContain("8.5");
+    expect(body.methodology!.latency_band_clock).toContain(
+      (COLD_RECORDING_CAP_MS / 1000).toFixed(1),
+    );
     expect(body.methodology!.counter_naming).toContain("RENAMED");
   });
 });

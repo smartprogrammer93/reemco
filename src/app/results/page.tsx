@@ -225,8 +225,14 @@ async function readPreferenceHint(): Promise<{
  * simply withholds its label, and a slow seed degrades to "no seed this serve".
  * A store blip can cost one serve's labels or seed; it must never delay the
  * first card.
+ * REEA-1516 AC-2 — the two lane reads also sit in front of the fan-out start,
+ * and the fan-out start is what the document-close clock is measured from, so
+ * their bound is a tail term too. Lowered 250 -> 120 ms: the reads are
+ * instance-memoized for a minute, so only a store hiccup ever spends it, and a
+ * timeout degrades to the static retirement / no reachability label exactly as
+ * before.
  */
-const LANE_READ_BUDGET_MS = 250;
+const LANE_READ_BUDGET_MS = 120;
 const SEED_READ_BUDGET_MS = 400;
 
 async function boundedRead<T>(read: Promise<T>, fallback: T, budgetMs: number): Promise<T> {

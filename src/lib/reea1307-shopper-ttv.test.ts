@@ -19,7 +19,9 @@
 import { describe, expect, it } from "vitest";
 import {
   applySearchOutcome,
+  COLD_RECORDING_CAP_MS,
   emptyWeek,
+  LATENCY_BAND_EDGES_MS,
   isoWeekKey,
   readWeeklyCounters,
   recordSearchOutcome,
@@ -206,9 +208,16 @@ describe("REEA-1307 — the weekly payload", () => {
     expect(typeof ttv.p75_ms).toBe("number");
     expect(typeof ttv.p90_ms).toBe("number");
     // AC-1 — the new field is NOT a redefinition of the convergence p90: the
-    // convergence clock still interpolates its own 3–10 s band (7,950 ms for
-    // 1,000 serves there), while shopper_ttv reports the first-offer clock.
-    expect(w.latency_p90_ms).toBe(7_950);
+    // convergence clock still interpolates its own 3–10 s band, while
+    // shopper_ttv reports the first-offer clock. REEA-1516 — the band upper
+    // edge is the derived recording cap, so compute it from the constant.
+    const convergenceP90 = Math.round(
+      LATENCY_BAND_EDGES_MS.mid +
+        0.9 *
+          (Math.min(LATENCY_BAND_EDGES_MS.top, COLD_RECORDING_CAP_MS) -
+            LATENCY_BAND_EDGES_MS.mid),
+    );
+    expect(w.latency_p90_ms).toBe(convergenceP90);
     expect(w.latency_p90_ms).not.toBe(ttv.p90_ms);
     // AC-3 — the reconciliation line is reproducible from the payload.
     const rec = w.traffic_reconciliation as Record<string, number | string>;

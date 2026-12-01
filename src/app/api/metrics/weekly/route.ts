@@ -98,10 +98,10 @@
  *
  * REEA-1009 S1b / REEA-1148 — the 200 payload ALWAYS carries a
  * `methodology` block stating what the latency bands actually clock
- * (full-convergence recording, 8.5 s structural cap, now enforced by the
+ * (full-convergence recording, structural cap derived from the completion clock, now enforced by the
  * results after() tail), that p90 is band-interpolated, and the ratified
  * shopper-visible targets (first-offer p75 ≤ 2.0 s; follow-up-complete
- * ≤ 8.5 s). REEA-1148 removed the bet-flag gate: the W49 read found no
+ * ≤ the derived recording cap). REEA-1148 removed the bet-flag gate: the W49 read found no
  * methodology on the served stamp because the flag was off, so AC-6c (the
  * payload states its own clock) was not on the wire. Reporting text only:
  * no counter changes (AC-4).
@@ -119,7 +119,7 @@
  *    the payload.
  *  - `latency_p90_ms` is a DERIVED per-week field (not a stored counter): the
  *    REEA-884 interpolation with the 3–10 s band's upper edge set to the
- *    recording cap, so the reported p90 cannot claim a tail past 8.5 s.
+ *    recording cap, so the reported p90 cannot claim a tail past the derived recording cap.
  *
  * REEA-1078 — measurement integrity (REEA-1074 F4 / AC-A): the payload now
  * carries (a) `comparison_depth` per week — cards_total,
@@ -200,6 +200,7 @@
  *  methodology block states the same populations on the wire.
  */
 import {
+  COLD_RECORDING_CAP_MS,
   RETENTION_WEEKS,
   coldBandP90Ms,
   isoWeekKey,
@@ -208,6 +209,12 @@ import {
   ttvPercentiles,
 } from "@/lib/metrics";
 import type { WeeklyCountersRead } from "@/lib/metrics";
+// REEA-1516 — the published cap text derives from the collection clock, so a
+// future completion-budget change cannot leave the methodology sentence stale.
+import {
+  RESULTS_COMPLETION_BUDGET_MS,
+  STAGE_TAIL_HEADROOM_MS,
+} from "@/lib/collect/completion-clock";
 import { readEvents } from "@/lib/event-store";
 import type { FunnelEvent } from "@/lib/events";
 // REEA-1451 — the coverage ratios share ONE null rule: a zero denominator is
@@ -1021,17 +1028,17 @@ export function weeklyResponse(
       // instrumentation (AC-4/REEA-865 stand), bands untouched (REEA-884).
       methodology: {
         latency_band_clock:
-          "fan-out start → converged-chain recording at the structural tail cap: RESULTS_COMPLETION_BUDGET_MS (1800 ms) + STAGE_TAIL_HEADROOM_MS (6200 ms) + 500 ms settle margin = 8.5 s. The results after() tail now records on that bounded wait (REEA-1148), so a cold serve is never banded past the cap; latency_band_gt_10s is unreachable for a serve recorded by this build.",
+          `fan-out start → converged-chain recording at the structural tail cap: RESULTS_COMPLETION_BUDGET_MS (${RESULTS_COMPLETION_BUDGET_MS} ms) + STAGE_TAIL_HEADROOM_MS (${STAGE_TAIL_HEADROOM_MS} ms) + 500 ms settle margin = ${(COLD_RECORDING_CAP_MS / 1000).toFixed(1)} s. The results after() tail now records on that bounded wait (REEA-1148), so a cold serve is never banded past the cap; latency_band_gt_10s is unreachable for a serve recorded by this build.`,
         p90:
-          "REEA-884 band-interpolated inside the containing band (r = ceil(0.9 × n), linear within the band); the 3–10 s band's real upper edge is the 8.5 s recording cap, so the derived latency_p90_ms cannot report a tail past the cap. A figure above 8.5 s is interpolation, not a measured tail.",
+          `REEA-884 band-interpolated inside the containing band (r = ceil(0.9 × n), linear within the band); the 3–10 s band's real upper edge is the ${(COLD_RECORDING_CAP_MS / 1000).toFixed(1)} s recording cap, so the derived latency_p90_ms cannot report a tail past the cap. A figure above ${(COLD_RECORDING_CAP_MS / 1000).toFixed(1)} s is interpolation, not a measured tail.`,
         shopper_visible_targets:
-          "first-offer p75 ≤ 2.0 s (G3 guard — staged first-offer flush must not get slower); full-offer follow-up-complete ≤ 8.5 s (the recording cap); blocking aggregate gates: latency_band_gt_10s == 0 and serves_pending < 5% weekly (AC-8, ratified on REEA-1002; serves_pending is the all-serve count, a superset of cold pending, so a pass is conservative)",
+          `first-offer p75 ≤ 2.0 s (G3 guard — staged first-offer flush must not get slower); full-offer follow-up-complete ≤ ${(COLD_RECORDING_CAP_MS / 1000).toFixed(1)} s (the recording cap); blocking aggregate gates: latency_band_gt_10s == 0 and serves_pending < 5% weekly (AC-8, ratified on REEA-1002; serves_pending is the all-serve count, a superset of cold pending, so a pass is conservative)`,
         counter_naming:
           "AC-2 choice: RENAMED, not redefined. serves_full / serves_pending are the all-serve outcome split (formerly cold_serves_full / cold_serves_pending, whose names wrongly implied cold-only while the counter also folded warm serves). Cold and warm are not conflated: the disjoint latency_band_* / latency_warm_band_* sets carry that split, and serves_full + serves_pending == searches == sum(cold bands) + sum(warm bands) for every week, including weeks recorded before this change.",
         // REEA-1307 — the NEW shopper-visible clock, stated so a reader never
         // confuses it with latency_p90_ms (which is the convergence clock).
         shopper_ttv:
-          "shopper_ttv = the shopper-visible time-to-value clock, NOT latency_p90_ms. CLOCK: fan-out start → the first snapshot that paints ≥1 results-page card is ready to stream (the first-offer flush). The timestamp hook runs on the renderer's own trimmed paint chain (trimStagesToPaintedDiff), so it is the first card-bearing flush, not full convergence. POPULATION: cold live-collection serves only — a fresh memo hit's first paint is a cache read, already covered by latency_warm_band_*; a serve whose served document carries no card (zero-offer or pending shell) records no sample, so samples counts serves that actually showed a card. A pending shell whose follow-up feed paints later is not on the serve clock and is excluded. RESOLUTION: 250 ms bands through 1–3 s, coarser above; p50/p75/p90 are band-interpolated (r = ceil(p × n), linear within the containing band; the >5 s band's real upper edge is the 8.5 s recording cap). Raw milliseconds are never stored — only band counts (aggregate integers, no per-query row, no identifier). A week with no sample answers null percentiles, never 0 ms.",
+          "shopper_ttv = the shopper-visible time-to-value clock, NOT latency_p90_ms. CLOCK: fan-out start → the first snapshot that paints ≥1 results-page card is ready to stream (the first-offer flush). The timestamp hook runs on the renderer's own trimmed paint chain (trimStagesToPaintedDiff), so it is the first card-bearing flush, not full convergence. POPULATION: cold live-collection serves only — a fresh memo hit's first paint is a cache read, already covered by latency_warm_band_*; a serve whose served document carries no card (zero-offer or pending shell) records no sample, so samples counts serves that actually showed a card. A pending shell whose follow-up feed paints later is not on the serve clock and is excluded. RESOLUTION: 250 ms bands through 1–3 s, coarser above; p50/p75/p90 are band-interpolated (r = ceil(p × n), linear within the containing band; the >5 s band's real upper edge is the recording cap derived from the completion clock). Raw milliseconds are never stored — only band counts (aggregate integers, no per-query row, no identifier). A week with no sample answers null percentiles, never 0 ms.",
         // REEA-1307 — the shopper-basis reconciliation, and why the residual
         // is explained rather than driven to zero.
         traffic_reconciliation:

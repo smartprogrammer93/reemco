@@ -2008,6 +2008,9 @@ describe("completion-budget finalize (REEA-398)", () => {
     // start (REA-645 tier alignment with FOLLOW_UP_WAIT_MS): moving the close
     // clock earlier must not shrink the window late hops may still LAND in.
     expect(RESULTS_COMPLETION_BUDGET_MS + STAGE_TAIL_HEADROOM_MS).toBeGreaterThanOrEqual(7_500);
+    // REEA-1516 AC-2 — and the landing window stays inside the documented ~8 s
+    // ceiling the follow-up feed and the metrics recording cap assume.
+    expect(RESULTS_COMPLETION_BUDGET_MS + STAGE_TAIL_HEADROOM_MS).toBeLessThanOrEqual(8_000);
   });
 
   it("late offers land through the follow-up feed from the SAME run, no second fan-out", async () => {

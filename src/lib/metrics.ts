@@ -38,7 +38,7 @@
  * (`ttv_band_*`, 250 ms resolution through the 1–3 s budget range) measures
  * fan-out start → the first snapshot that paints ≥1 results-page card is
  * ready to stream. It is deliberately separate from `latency_band_*` and
- * `latency_p90_ms`, which clock full convergence at the 8.5 s tail cap. Cold
+ * `latency_p90_ms`, which clock full convergence at the structural tail cap. Cold
  * live-collection serves only; warm memo hits keep their serve-clock bands.
  * Aggregate band counts only — the weekly read derives p50/p75/p90, no raw
  * per-serve row and no identifier.
@@ -71,6 +71,13 @@ import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { randomUUID } from "node:crypto";
 import { getSharedKv, type SharedKv } from "@/lib/collect/kv";
+// REEA-1516 — the recording cap derives from the collection clock, so it cannot
+// drift from the served stream-close budget. The constants live in a leaf module
+// (no adapters) so this server-only metrics module does not pull the fan-out in.
+import {
+  RESULTS_COMPLETION_BUDGET_MS,
+  STAGE_TAIL_HEADROOM_MS,
+} from "@/lib/collect/completion-clock";
 // REEA-1178 — the ONE offer-row integrity definition: the depth fold reads the
 // same merchant/dedupe/mismatch rules the results card renders.
 import { comparisonMerchantsOf } from "@/lib/offer-integrity";
@@ -173,7 +180,7 @@ export function warmLatencyBandOf(latencyMs: number): WarmLatencyBand {
  * REEA-1307 — shopper-visible time-to-value (TTV) bands.
  *
  * The published `latency_p90_ms` is the CONVERGENCE clock (fan-out start →
- * the 8.5 s structural tail), not the clock the 2.0 s first-card budget is
+ * the structural tail cap), not the clock the 2.0 s first-card budget is
  * judged on. This band set measures the other clock: fan-out start → the
  * first snapshot that paints ≥1 results-page card is ready to stream (the
  * first-offer flush). It is a NEW counter, never a redefinition of
@@ -221,7 +228,7 @@ export function ttvBandOf(latencyMs: number): TtvBand {
 /**
  * REEA-1307 — derived p50/p75/p90 from the TTV band counts, using the same
  * band-interpolation discipline as the existing p90 helper. The last band's
- * real upper edge is the 8.5 s structural recording cap, so a p90 can never
+ * real upper edge is the structural recording cap, so a p90 can never
  * claim a tail the serve path could not reach. Returns null percentiles for
  * a week with no sample (never 0 — an absent basis must not read as "0 ms").
  */
@@ -257,13 +264,18 @@ export function ttvPercentiles(w: Record<TtvBand, number>): {
 
 /**
  * REEA-1148 — the structural recording cap for a cold serve's latency band:
- * RESULTS_COMPLETION_BUDGET_MS (1800) + STAGE_TAIL_HEADROOM_MS (6200) + the
- * 500 ms settle margin the collection layer's own tail race uses. The
- * results after() tail now records on this bound (see convergedWithinCap in
- * lib/collect/live-search.ts), so a cold serve cannot be banded past it and
- * the >10 s band is unreachable for a serve recorded by this build.
+ * RESULTS_COMPLETION_BUDGET_MS + STAGE_TAIL_HEADROOM_MS + the 500 ms settle
+ * margin the collection layer's own tail race uses. The results after() tail
+ * records on this bound (see convergedWithinCap in lib/collect/live-search.ts),
+ * so a cold serve cannot be banded past it and the >10 s band is unreachable
+ * for a serve recorded by this build.
+ *
+ * REEA-1516 — derived from the collection constants instead of a literal, so a
+ * later completion-clock change cannot leave the published cap behind (the
+ * 1800 ms literal did exactly that when the clock moved to 1500 ms).
  */
-export const COLD_RECORDING_CAP_MS = 8_500;
+export const COLD_RECORDING_CAP_MS =
+  RESULTS_COMPLETION_BUDGET_MS + STAGE_TAIL_HEADROOM_MS + 500;
 
 /**
  * REEA-884/REEA-1148 — derived cold-serve p90 from the four band counts.

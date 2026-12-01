@@ -21,7 +21,7 @@ process.env.KV_REST_API_TOKEN = "";
 
 const { GET: weeklyGET, weeklyResponse } = await import("@/app/api/metrics/weekly/route");
 const { POST: smokePOST } = await import("@/app/api/metrics/link-smoke/route");
-const { recordSearchOutcome, isoWeekKey, emptyWeek } = await import("@/lib/metrics");
+const { recordSearchOutcome, isoWeekKey, emptyWeek, COLD_RECORDING_CAP_MS } = await import("@/lib/metrics");
 const { appendEvents } = await import("@/lib/event-store");
 
 // The route-side writes (smoke ingest, event timestamps) ride the REAL clock
@@ -102,7 +102,7 @@ describe("REEA-807 GET /api/metrics/weekly", () => {
     expect(week.ctr_denominator_clean).toBe(2);
     // REEA-871/REEA-1148 — the all-serve outcome split rides the same
     // payload under its honest names (AC-2: RENAMED), and the derived p90
-    // can never claim a tail past the 8.5 s recording cap.
+    // can never claim a tail past the derived recording cap.
     expect(week.serves_full).toBe(1);
     expect(week.serves_pending).toBe(1);
     expect((week.serves_full as number) + (week.serves_pending as number)).toBe(week.searches);
@@ -118,7 +118,7 @@ describe("REEA-807 GET /api/metrics/weekly", () => {
     expect(bands.reduce((n, b) => n + (week[b] as number), 0) + warmBands.reduce((n, b) => n + (week[b] as number), 0)).toBe(week.searches);
     expect(warmBands.reduce((n, b) => n + (week[b] as number), 0)).toBe(0);
     // Derived from the bands, capped at the structural recording cap.
-    expect(week.latency_p90_ms).toBe(8_500);
+    expect(week.latency_p90_ms).toBe(COLD_RECORDING_CAP_MS);
     expect(week.retailer_adapter_attempts).toEqual({ Xcite: 2, Jarir: 1 });
     expect(week.retailer_adapter_failures).toEqual({ Xcite: 1 });
     for (const [merchant, attempts] of Object.entries(week.retailer_adapter_attempts as Record<string, number>)) {
