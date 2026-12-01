@@ -765,7 +765,17 @@ async function cacheClearedBody(
  * `stampCollected` keeps it, so the freshness chip still shows the true age.
  * Nothing bundled ever enters this cache; it is written only from a live hop.
  */
-const LANE_HITS_TTL_S = 30 * 60;
+// REEA-1465 — raised 30 min -> 2 h on measured evidence. The reader tier's free
+// quota is 20/60 s and the box sits on it, so a cold query is a coin flip. The
+// parsed-row cache is the one replay that spends NO provider request, and the
+// traffic that dominates this box is a small repeated query set (the weekly
+// Pareto is 72% labelled probe tokens), so a longer residency removes that
+// population from the relay entirely. Fidelity is preserved rather than
+// assumed: every cached row keeps its own `collectedAt`, so the shelf's
+// freshness chip still shows the true age — these are live-collected rows being
+// replayed, not a bundled catalogue. The BODY cache stays at 30 min, because a
+// longer body residency would also preserve jina's cached Cloudflare 403s.
+const LANE_HITS_TTL_S = 2 * 60 * 60;
 /** A lane's scored rows are small; anything above this is not worth storing. */
 const LANE_HITS_MAX_VALUE_BYTES = 64 * 1024;
 
