@@ -1296,14 +1296,16 @@ describe("cold-start zero handling (REEA-437)", () => {
 describe("collecting busy state on the collection strip (REEA-447 R1 / REEA-1362)", () => {
   it("ships the reserved collecting panel with aria-busy in the served markup", () => {
     // REEA-1362 — the loading flash is the state library's collecting panel:
-    // a 64px strip from the first paint (0 / 20 ANSWERED · COLLECTING,
-    // CHECKING LIVE STORES…) plus three reserved 64px rows.
+    // a 64px strip from the first paint. REEA-1478 — that first paint states
+    // the dispatched store count, never a false "0 answered" (priced rows may
+    // already be in the same served document).
     // REEA-1447 — Alghanim Electronics retired, so the pinned dispatched total
     // is 20 (COVERAGE_ORDER minus the four code-level retirements).
     const html = renderToStaticMarkup(<LoadingFallback locale="en" />);
     expect(html).toContain('data-collection-strip="true"');
     expect(html).toContain('aria-busy="true"');
-    expect(html).toContain("0 / 20 ANSWERED");
+    expect(html).toContain("20 STORES");
+    expect(html).not.toContain("0 / 20 ANSWERED");
     expect(html).toContain("WAITING…");
     expect(html.match(/class="rc-state-row"/g)?.length ?? 0).toBe(3);
   });
@@ -1481,8 +1483,10 @@ describe("first-flush named-slot ghost (REEA-970)", () => {
     expect(html.match(/class="rc-state-row"/g)?.length ?? 0).toBe(3);
     expect(html).toContain("WAITING…");
     expect(html).not.toContain('class="skeleton-card"');
-    // The collecting strip is on screen from the same first paint.
-    expect(html).toContain("0 / 21 ANSWERED · COLLECTING");
+    // REEA-1478 — the pending first paint carries the dispatched denominator,
+    // not a "0 answered" claim that would contradict streamed priced rows.
+    expect(html).toContain("21 STORES");
+    expect(html).not.toContain("0 / 21 ANSWERED");
   });
 
   it("paints no ghost once the first flush has landed", async () => {

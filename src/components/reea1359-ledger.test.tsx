@@ -153,18 +153,22 @@ describe("REEA-1359 — results ledger semantics", () => {
 describe("REEA-1359 — 64px collection strip", () => {
   it("first paint is deterministic 0/total + PARTIAL", () => {
     const counts = initialCollectionCounts(21);
-    expect(counts).toEqual({ answered: 0, collecting: 21, noResponse: 0, total: 21, settled: false });
+    expect(counts).toEqual({ answered: 0, noOffers: 0, collecting: 21, noResponse: 0, total: 21, settled: false });
   });
 
-  it("folds the snapshot's own live notes into answered/collecting/no response", () => {
+  it("folds the snapshot's own live notes into answered/no-offers/no response", () => {
     const notes = [
       ...Array.from({ length: 11 }, (_, i) => ({ merchant: `M${i}`, hits: 2 })),
       ...Array.from({ length: 6 }, (_, i) => ({ merchant: `C${i}`, hits: 0 })),
       ...Array.from({ length: 4 }, (_, i) => ({ merchant: `N${i}`, hits: 0, error: "timeout" })),
     ];
     const snap: LiveSearchResult = { products: [], notes, settled: false, collectedAt: COLLECTED };
+    // REEA-1478 — with no ledger passed the responders' own split is used:
+    // only the 11 lanes that kept an offer are ANSWERED; the 6 answered-empty
+    // lanes are NO OFFERS, never ANSWERED.
     const counts = collectionCountsOf(snap, 21);
-    expect(counts.answered).toBe(17);
+    expect(counts.answered).toBe(11);
+    expect(counts.noOffers).toBe(6);
     expect(counts.noResponse).toBe(4);
     expect(counts.total).toBe(21);
     expect(counts.collecting).toBe(0);

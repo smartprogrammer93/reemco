@@ -47,7 +47,7 @@ import {
 } from "@/components/ResultsStateLibrary";
 import { PRODUCTS } from "@/lib/feed";
 import { realCouponsFor } from "@/lib/price-composition";
-import { resultsShelfCards, resultsShelfSections, shelfSectionsFromProducts, RESULTS_PAGE_SIZE, CATEGORY_SHELF_CARDS, freshCardsForFlush, paintedIdsAfter, preferRicherSnapshot, shelfCardBudget, payloadIntentOf, heroCountOf, closestCardOf, paintedShelfFromStagesSync } from "@/lib/results-shelf";
+import { resultsShelfCards, resultsShelfSections, shelfSectionsFromProducts, RESULTS_PAGE_SIZE, CATEGORY_SHELF_CARDS, freshCardsForFlush, paintedIdsAfter, preferRicherSnapshot, shelfCardBudget, payloadIntentOf, heroCountOf, closestCardOf, paintedShelfFromStagesSync, ledgerMerchantsOf } from "@/lib/results-shelf";
 // REEA-1430 — the zero-hero honesty decision: the ONE pure rule that says when
 // a shelf must state "no exact match" and which card is the closest one.
 import { zeroHeroDecision, type ZeroHeroDecision } from "@/lib/zero-hero";
@@ -172,11 +172,12 @@ class ResultsErrorBoundary extends Component<
 
 export function LoadingFallback({ locale }: { locale?: Locale }) {
   // REEA-1362 — the collecting flash is the state library's loading panel: a
-  // 64px collection strip from the first paint (0 / 21 ANSWERED · COLLECTING,
-  // CHECKING LIVE STORES…, aria-busy="true") plus three reserved 64px rows
-  // (rank, 8px sunken bar + 38% brand overlay, WAITING… 8px amber). The
-  // heading and coverage-line reserves stay so the settled h1 and meta land in
-  // their own boxes (REEA-224 identical-markup rule with results/loading.tsx).
+  // 64px collection strip from the first paint (REEA-1478: the dispatched
+  // store count, not a false "0 answered"; CHECKING LIVE STORES…,
+  // aria-busy="true") plus three reserved 64px rows (rank, 8px sunken bar +
+  // 38% brand overlay, WAITING… 8px amber). The heading and coverage-line
+  // reserves stay so the settled h1 and meta land in their own boxes
+  // (REEA-224 identical-markup rule with results/loading.tsx).
   return (
     <div className="space-y-4">
       <CollectionLoadingPanel locale={locale} />
@@ -1207,6 +1208,9 @@ export default function ResultsClient(props: {
   showOutOfStock?: boolean;
   /** REEA-178 staged live collection — one promise per adapter flush. */
   stages?: Promise<LiveSearchResult>[];
+  /** REEA-1478 — the exact ledger the served document paints, folded to the
+   *  two numbers the counter needs (never the full product payload). */
+  ledgerShelf?: Promise<{ painted: boolean; answered: number }>;
   /** REEA-283 server-render clock. Serialized into the streamed props so
    *  hydration reuses the SAME value the SSR freshness digit was computed
    *  from — no Date.now() recompute on either pass, no mismatch. */
@@ -1333,6 +1337,8 @@ function ResultsRailFor(props: {
   hiddenByStock?: number;
   hiddenByCountry?: number;
   counts?: RailFilterCounts | null;
+  /** REEA-1478 - the ledger fold for the rail's answered figure. */
+  ledgerAnswered?: number;
 }) {
   return <ResultsRail {...props} />;
 }
@@ -1531,16 +1537,29 @@ const EMPTY_PAINTED_IDS: ReadonlySet<string> = new Set<string>();
  * This boundary suspends on the LAST stage — the same converged snapshot the
  * final card flush paints — so the served document carries the real counts
  * beside the real shelf. While the run is still collecting the honest first
- * paint is the loading strip (0/total, LIVE, CHECKING LIVE STORES…), which is
- * a documented pending state, not a claim that nothing answered.
+ * paint is the pending strip (the dispatched store count, LIVE, CHECKING LIVE
+ * STORES…), which states no answered figure at all.
+ *
+ * REEA-1478 — the seed is folded from the SAME cards the ledger paints for
+ * this page (`ledgerMerchantsOf`), so the served counter equals the retailers
+ * with a rendered offer row instead of every responder.
  */
+const EMPTY_LEDGER: Promise<{ painted: boolean; answered: number }> = Promise.resolve({ painted: false, answered: 0 });
+
 function StageCollectionStrip(props: {
   stages: Promise<LiveSearchResult>[];
+  /** REEA-1478 - the exact ledger fold from the page render. */
+  ledgerShelf?: Promise<{ painted: boolean; answered: number }>;
   laneTotal: number;
   locale?: Locale;
   stopped?: boolean;
   frozenCounts?: CollectionCounts;
   frozenAt?: string;
+  /** REEA-1478 — the results view identity the ledger is painted for. */
+  query: string;
+  page: number;
+  country: CountryCode | null;
+  showOutOfStock: boolean;
   /** REEA-1447 — the server-published must-carry / zero-success lane sets, so
    *  the served document names the miss and excludes it from the count even
    *  without JS. */
@@ -1548,7 +1567,19 @@ function StageCollectionStrip(props: {
   zeroSuccessLanes?: readonly string[];
 }) {
   const final = use(props.stages[props.stages.length - 1]);
-  const seedCounts = collectionCountsOf(final, props.laneTotal);
+  // REEA-1478 - suspend on the exact cumulative paint chain the served
+  // document runs, then fold the counter from those same cards. Callers that
+  // do not pass the promise (unit tests) fold the budgeted chain from the
+  // final snapshot instead.
+  const ledger = use(props.ledgerShelf ?? EMPTY_LEDGER);
+  // A zero-primary page paints no shelf card at all: its ledger is the
+  // recovery shelf, which the converged fold handles. Fall back to it instead
+  // of claiming "0 answered" above recovery cards.
+  const seedAnswered =
+    props.ledgerShelf && ledger.painted
+      ? ledger.answered
+      : ledgerMerchantsOf(final, props.query, props.page, props.country, props.showOutOfStock, false).length;
+  const seedCounts = collectionCountsOf(final, props.laneTotal, undefined, seedAnswered);
   // REEA-1447 AC-2 — the no-JS / curl view must carry the same miss line and
   // store-count exclusion the hydrated view derives.
   const missedLanes = missedLanesOf(final, props.mustCarryLanes, props.zeroSuccessLanes);
@@ -1559,10 +1590,13 @@ function StageCollectionStrip(props: {
       laneTotal={props.laneTotal}
       locale={props.locale}
       stopped={props.stopped}
-      frozenCounts={props.frozenCounts}
       frozenAt={props.frozenAt}
       seedCounts={seedCounts}
       missedLanes={missedLanes}
+      query={props.query}
+      page={props.page}
+      country={props.country}
+      showOutOfStock={props.showOutOfStock}
     />
   );
 }
@@ -1575,6 +1609,10 @@ function StageCollectionStrip(props: {
  */
 function StageRail(props: {
   stages: Promise<LiveSearchResult>[];
+  /** REEA-1478 - the served document ledger fold, for the rail counter. */
+  ledgerShelf?: Promise<{ painted: boolean; answered: number }>;
+  query: string;
+  page: number;
   locale?: Locale;
   country: CountryCode | null;
   showOutOfStock: boolean;
@@ -1586,12 +1624,19 @@ function StageRail(props: {
   counts?: RailFilterCounts | null;
 }) {
   const final = use(props.stages[props.stages.length - 1]);
+  const ledger = use(props.ledgerShelf ?? EMPTY_LEDGER);
   const seedSnap: RailSnapshot = {
     notes: final.notes,
     responders: final.responders,
     settled: final.settled,
   };
-  return <ResultsRailFor {...props} seedSnap={seedSnap} />;
+  // REEA-1478 - the rail's answered figure is the same ledger fold the strip
+  // prints; a zero-primary page answers through its recovery shelf.
+  const ledgerAnswered =
+    props.ledgerShelf && ledger.painted
+      ? ledger.answered
+      : ledgerMerchantsOf(final, props.query, props.page, props.country, props.showOutOfStock, false).length;
+  return <ResultsRailFor {...props} seedSnap={seedSnap} ledgerAnswered={ledgerAnswered} />;
 }
 
 function StageAppend(props: {
@@ -2756,6 +2801,8 @@ function missedLanesOf(
 
 function StagedResults(props: {
   stages: Promise<LiveSearchResult>[];
+  /** REEA-1478 - the exact ledger fold this document paints. */
+  ledgerShelf?: Promise<{ painted: boolean; answered: number }>;
   query: string;
   page: number;
   country: CountryCode | null;
@@ -2791,10 +2838,12 @@ function StagedResults(props: {
   const { stages, query, page, country, showOutOfStock, onSelectCountry, onToggleStock, onRefresh, locale } = props;
   const finalPromise = stages[stages.length - 1];
   const [finalSnap, setFinalSnap] = useState<LiveSearchResult | null>(null);
-  // REEA-1362 — collection strip state. SSR starts at 0 / N ANSWERED ·
-  // COLLECTING; every resolved stage deepens the counts until the run settles.
-  // No clock is read here: the completion line derives from the snapshot's own
-  // collectedAt stamp, so SSR and hydration agree.
+  // REEA-1362 — collection strip state. SSR renders the pending strip (the
+  // dispatched store count, REEA-1478) and the suspended strip resolves from
+  // the same final stage the ledger paints; every resolved stage deepens the
+  // counts until the run settles. No clock is read here: the completion line
+  // derives from the snapshot's own collectedAt stamp, so SSR and hydration
+  // agree.
   const queriedTotal = props.queriedTotal ?? DEFAULT_LANE_TOTAL;
   // REEA-1362 — the shared strip takes the dispatched denominator under its
   // REEA-1359 name; accept the state library's queriedTotal/queriedLanes too
@@ -2802,9 +2851,14 @@ function StagedResults(props: {
   const laneTotal = props.laneTotal ?? props.queriedTotal ?? props.queriedLanes?.length ?? 0;
   const queriedLanes = props.queriedLanes ?? [];
   const laneKey = queriedLanes.join("|");
+  // REEA-1478 — the answered figure is folded from the SAME cards the ledger
+  // paints for this page (or the recovery shelf on a zero-primary page), never
+  // from the raw responder set. This is the counter/ledger equality contract.
+  const ledgerFor = (snap: LiveSearchResult): string[] =>
+    ledgerMerchantsOf(snap, query, page, country, showOutOfStock, true);
   const [collection, setCollection] = useState(() => ({
     phase: "collecting" as CollectionPhase,
-    counts: { total: queriedTotal, answered: 0, collecting: queriedTotal, noResponse: 0, settled: false },
+    counts: { total: queriedTotal, answered: 0, noOffers: 0, collecting: queriedTotal, noResponse: 0, settled: false },
     at: undefined as string | undefined,
     pendingLanes: [...queriedLanes],
   }));
@@ -2832,7 +2886,7 @@ function StagedResults(props: {
           continue;
         }
         if (!alive) return;
-        const progress = collectionProgressFrom(snap, queriedTotal, queriedLanes);
+        const progress = collectionProgressFrom(snap, queriedTotal, queriedLanes, ledgerFor(snap));
         if (!stoppedRef.current) {
           setCollection({
             phase: progress.phase,
@@ -2852,9 +2906,11 @@ function StagedResults(props: {
       alive = false;
     };
     // The stage promises are baked server props; query identity is the reset
-    // key for a new search, laneKey the dispatched-population identity.
+    // key for a new search, laneKey the dispatched-population identity. The
+    // view identity (page/selection) is a ledger-fold input (REEA-1478), so a
+    // selection change re-folds the answered figure from the new ledger.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [query, stages.length, queriedTotal, laneKey]);
+  }, [query, stages.length, queriedTotal, laneKey, page, country, showOutOfStock]);
   const degradedNow = collection.phase === "degraded";
   // REEA-1362 — the degraded panel's retry is throttled 30s (spec §3.13) and
   // announces Retrying… while the live check is re-issued.
@@ -3094,6 +3150,11 @@ function StagedResults(props: {
             hiddenByStock={hiddenByStock}
             hiddenByCountry={hiddenByCountry}
             counts={finalSnap ? filterCountsOf(finalSnap.products) : null}
+            ledgerAnswered={
+              finalSnap
+                ? ledgerMerchantsOf(finalSnap, query, page, country, showOutOfStock, false).length
+                : undefined
+            }
           />
         }
       >
@@ -3110,7 +3171,7 @@ function StagedResults(props: {
                   headline: the provenance block the old coverage sentence put
                   below the shelf at 375 (R-03). REEA-1362 adds the Stop waiting
                   freeze and the dashed collecting rows beneath it. */}
-              <CollectionStrip snapshot={finalSnap} laneTotal={laneTotal} locale={locale} stopped={stopped} frozenCounts={stopped ? collection.counts : undefined} frozenAt={stopped ? collection.at : undefined} missedLanes={missedLanes} />
+              <CollectionStrip snapshot={finalSnap} laneTotal={laneTotal} locale={locale} stopped={stopped} frozenAt={stopped ? collection.at : undefined} missedLanes={missedLanes} query={query} page={page} country={country} showOutOfStock={showOutOfStock} />
               {collection.phase === "partial" && !stopped ? (
                 <WaitingRows lanes={collection.pendingLanes} locale={locale} onStopWaiting={stopWaiting} />
               ) : null}
@@ -3218,6 +3279,11 @@ function StagedResults(props: {
             hiddenByStock={hiddenByStock}
             hiddenByCountry={hiddenByCountry}
             counts={finalSnap ? filterCountsOf(finalSnap.products) : null}
+            ledgerAnswered={
+              finalSnap
+                ? ledgerMerchantsOf(finalSnap, query, page, country, showOutOfStock, false).length
+                : undefined
+            }
           />
         }
       >
@@ -3233,7 +3299,7 @@ function StagedResults(props: {
             dispatched lane is terminal it must state the completion line
             (phase degraded), not disappear while the panel explains the
             outage. */}
-        <CollectionStrip snapshot={finalSnap} laneTotal={laneTotal} locale={locale} stopped={stopped} frozenCounts={stopped ? collection.counts : undefined} frozenAt={stopped ? collection.at : undefined} missedLanes={missedLanes} />
+        <CollectionStrip snapshot={finalSnap} laneTotal={laneTotal} locale={locale} stopped={stopped} frozenAt={stopped ? collection.at : undefined} missedLanes={missedLanes} query={query} page={page} country={country} showOutOfStock={showOutOfStock} />
         {collection.phase === "partial" && !stopped ? (
           <WaitingRows lanes={collection.pendingLanes} locale={locale} onStopWaiting={stopWaiting} />
         ) : null}
@@ -3433,6 +3499,9 @@ function StagedResults(props: {
           >
             <StageRail
               stages={stages}
+              ledgerShelf={props.ledgerShelf}
+              query={query}
+              page={page}
               locale={locale}
               country={country}
               showOutOfStock={showOutOfStock}
@@ -3466,8 +3535,12 @@ function StagedResults(props: {
           laneTotal={laneTotal}
           locale={locale}
           stopped={stopped}
-          frozenCounts={stopped ? collection.counts : undefined}
           frozenAt={stopped ? collection.at : undefined}
+          ledgerShelf={props.ledgerShelf}
+          query={query}
+          page={page}
+          country={country}
+          showOutOfStock={showOutOfStock}
           mustCarryLanes={props.mustCarryLanes}
           zeroSuccessLanes={props.zeroSuccessLanes}
         />
@@ -3639,6 +3712,8 @@ function ResultsInner(props: {
   country?: CountryCode | null;
   showOutOfStock?: boolean;
   stages?: Promise<LiveSearchResult>[];
+  /** REEA-1478 - the served document ledger fold, for the strip counter. */
+  ledgerShelf?: Promise<{ painted: boolean; answered: number }>;
   renderStartMs?: number;
   locale?: Locale;
   queryId?: string;
@@ -3830,6 +3905,24 @@ function ResultsInner(props: {
         }
       : null;
   const plainThinShelf = isThinShelf(products, marketViewScope(country));
+  // REEA-1478 — the blocking/static fallback paints cards from this payload
+  // with no live run behind it. The strip's seed is folded from those same
+  // painted cards, so it can never claim "0 answered" above them.
+  const plainLedgerMerchants = ledgerMerchantsOf(
+    { products: allProducts },
+    query,
+    page,
+    country,
+    showOutOfStock,
+  );
+  const plainLedgerCounts = {
+    answered: plainLedgerMerchants.length,
+    noOffers: Math.max(0, laneTotal - plainLedgerMerchants.length),
+    collecting: 0,
+    noResponse: 0,
+    total: laneTotal,
+    settled: true,
+  };
   // REEA-1114 — the static-host fallback path obeys the same filter-aware
   // empty state: a zero that a filter hid names the filter and reveals the
   // rows in place instead of blaming the spelling.
@@ -3868,6 +3961,7 @@ function ResultsInner(props: {
     return (
       <StagedResults
         stages={staged}
+        ledgerShelf={props.ledgerShelf}
         query={query}
         page={page}
         country={country}
@@ -3899,6 +3993,7 @@ function ResultsInner(props: {
         rail={
           <ResultsRailFor
             products={products}
+            ledgerAnswered={plainLedgerMerchants.length}
             locale={locale}
             country={country}
             showOutOfStock={showOutOfStock}
@@ -3913,7 +4008,7 @@ function ResultsInner(props: {
       >
       <ResultsStickySearch query={query} locale={locale} country={country} showOutOfStock={showOutOfStock} onSelectCountry={onSelectCountry} onToggleStock={onToggleStock} onRefresh={onRefresh} />
       <SelectionRow country={country} showOutOfStock={showOutOfStock} locale={locale} onSelectCountry={onSelectCountry} onToggleStock={onToggleStock} onRefresh={onRefresh} hiddenByStock={plainHidden.stock} hiddenByCountry={plainHidden.country} counts={products ? filterCountsOf(products) : null} />
-      <CollectionStrip snapshot={null} laneTotal={laneTotal} locale={locale} />
+      <CollectionStrip snapshot={null} laneTotal={laneTotal} locale={locale} seedCounts={plainLedgerCounts} query={query} page={page} country={country} showOutOfStock={showOutOfStock} />
       <ResultsHead query={query} country={country} locale={locale}>
       </ResultsHead>
       <StatusLegend locale={locale} />

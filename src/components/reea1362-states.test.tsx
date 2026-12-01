@@ -94,10 +94,14 @@ function card(id: string, offers: NormalizedProduct["offers"]): NormalizedProduc
 }
 
 describe("loading state (ST-01)", () => {
-  it("reserves 64px rows, carries aria-busy and the 0 / N collecting strip from first paint", () => {
+  it("reserves 64px rows, carries aria-busy and the pending strip from first paint", () => {
     const html = renderToStaticMarkup(<LoadingFallback locale="en" />);
     expect(html).toContain('aria-busy="true"');
-    expect(html).toContain("0 / 20 ANSWERED · COLLECTING");
+    // REEA-1478 — the pending paint states the dispatched store count and
+    // makes no answered claim (priced rows may already be in the document).
+    expect(html).toContain("20 STORES");
+    expect(html).not.toContain("0 / 20 ANSWERED");
+    expect(html).toContain('data-collection-pending="true"');
     // CSS uppercases the label; the raw text keeps the shipped sentence.
     expect(html).toContain("Checking live stores…");
     expect(html).toContain("WAITING…");
@@ -120,7 +124,8 @@ describe("loading state (ST-01)", () => {
     // the four code-level retirements (Bomai / Hobby Center / YasO / Alghanim).
     expect(DEFAULT_LANE_TOTAL).toBe(20);
     const html = renderToStaticMarkup(<CollectionLoadingPanel locale="en" />);
-    expect(html).toContain("0 / 20 ANSWERED");
+    expect(html).toContain("20 STORES");
+    expect(html).not.toContain("0 / 20 ANSWERED");
   });
 });
 
@@ -153,7 +158,7 @@ describe("partial response (ST-02)", () => {
     expect(strip).not.toBeNull();
     expect(strip?.getAttribute("data-collection-phase")).toBe("partial");
     expect(strip?.getAttribute("aria-busy")).toBe("true");
-    expect(strip?.textContent).toContain("2/4 ANSWERED · 2 COLLECTING · 0 NO RESPONSE");
+    expect(strip?.textContent).toContain("1/4 ANSWERED · 1 NO OFFERS · 2 COLLECTING · 0 NO RESPONSE");
     expect(strip?.textContent).toContain("PARTIAL");
     expect(strip?.textContent).toContain("Rows arrive as retailers answer. No price is guessed.");
     // The warn banner is the spec's 1px warn strip (the CSS tokens now exist).
@@ -204,7 +209,12 @@ describe("partial response (ST-02)", () => {
   it("completion becomes ALL N ANSWERED · HH:MM with a verified stamp", async () => {
     searchParams.set("q", "dyson vacuum");
     const snap: LiveSearchResult = {
-      products: [card("dyson", [offer("Xcite", 79.9)])],
+      // REEA-1478 — every dispatched lane must carry a rendered offer row for
+      // the ALL form: the counter is the ledger, not the responder set.
+      products: [
+        card("dyson", [offer("Xcite", 79.9)]),
+        card("dyson vacuum", [offer("Blink", 89.9)]),
+      ],
       notes: [
         { merchant: "Xcite", hits: 1 },
         { merchant: "Blink", hits: 2 },
@@ -328,7 +338,7 @@ describe("degraded / no answer (ST-03)", () => {
     expect(strip?.getAttribute("data-collection-partial")).toBe("false");
     expect(strip?.getAttribute("aria-busy")).toBeNull();
     expect(strip?.querySelector('[data-collection-partial-stamp="true"]')).toBeNull();
-    expect(strip?.textContent).toContain("3 CHECKED · 0 ANSWERED · 3 NO RESPONSE");
+    expect(strip?.textContent).toContain("0 / 3 ANSWERED · 0 NO OFFERS · 3 NO RESPONSE · 17:09");
     // No empty-state wording, no hidden-match line, no card frames.
     expect(document.body.textContent).not.toContain("0 results");
     expect(document.body.textContent).not.toContain("Nothing matched");
@@ -607,7 +617,10 @@ describe("REEA-1403 — 375 completion line", () => {
     const count = document.querySelector('[data-collection-count="true"]');
     // kuwaitClock is UTC+3: 14:09Z reads 17:09. The copy is untouched; the
     // 375 fix is layout-only so the timestamp can never be ellipsised away.
-    expect(count?.textContent).toBe("4 CHECKED · 2 ANSWERED · 2 NO RESPONSE · 17:09");
+    // REEA-1478 — a settled serve with no carrier states a terminal count in
+    // the fraction grammar (never COLLECTING) and names the answered-empty
+    // lanes separately.
+    expect(count?.textContent).toBe("0 / 4 ANSWERED · 2 NO OFFERS · 2 NO RESPONSE · 17:09");
   });
 
   it("allows the completion/degraded line to wrap at 375 instead of clipping the time", () => {

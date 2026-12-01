@@ -36,6 +36,10 @@ import type { LiveSearchResult } from "@/lib/collect/coverage";
 // benign ESM cycle: both imports are function declarations resolved at call
 // time, never at module-init time.
 import { hiddenShelfMatches } from "@/lib/hidden-matches";
+// REEA-1478 — the answered counter folds the exact offer rows the card paints,
+// so it uses the card's own visible-offer projection (no second definition).
+import { visibleShelfOffers } from "@/lib/results-offers";
+import { recoveryShelfCards } from "@/lib/recovery-shelf";
 
 /** Cards per results page. Same slice the renderer applies (REEA-114/291). */
 export const RESULTS_PAGE_SIZE = 20;
@@ -404,6 +408,84 @@ export function resultsShelfCards(
   showOutOfStock: boolean,
 ): NormalizedProduct[] {
   return shelfCardsFromProducts(snap.products, query, page, country, showOutOfStock);
+}
+
+/**
+ * REEA-1478 — distinct merchant names of the offer rows a set of painted
+ * shelf cards renders, through the card's own visible-offer projection
+ * (`visibleShelfOffers`, the one definition ProductResultCard paints). The
+ * counter derived from it equals the ledger by construction.
+ *
+ * Pure and client-safe: no fetch, no store, no bundled catalogue.
+ */
+export function ledgerMerchantsOfCards(
+  cards: readonly NormalizedProduct[],
+  country: CountryCode | null | undefined,
+): string[] {
+  // The card treats an undefined market as the home market (Kuwait); an
+  // explicit null is the ALL view. Mirror that so the fold sees the same
+  // scoping the paint does.
+  const view = country === undefined ? HOME_MARKET : country;
+  const merchants = new Set<string>();
+  for (const card of cards) {
+    for (const row of visibleShelfOffers(card, view).cardRows) {
+      // A row always paints a merchant cell; a payload with a blank name still
+      // paints a priced row, so fall back to the card identity.
+      const name = row.merchant?.trim() || card.productId;
+      if (name) merchants.add(name);
+    }
+  }
+  // Code-unit order: deterministic on the server and the client (no locale
+  // collation, so hydration cannot disagree with the served document).
+  return [...merchants].sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
+}
+
+/**
+ * REEA-1478 — the retailers the ledger actually paints on THIS page.
+ *
+ * The answered counter used to be folded from the run's notes, which count
+ * every retailer that responded (including lanes that answered with no kept
+ * offer). That number can never equal the ledger: on `q=washing+machine` it
+ * read "16 ANSWERED" above 4 cards from 4 retailers, and at first paint it
+ * read "0 / 20 ANSWERED" above priced rows.
+ *
+ * This helper folds the SAME cards the renderer paints — the streamed shelf's
+ * budgeted flush set at first paint (`painted: true`), the converged primary
+ * slice after hydration, or the recovery shelf when the primary shelf is empty
+ * — and returns the distinct merchant names of the rendered offer rows. The
+ * counter derived from it equals the ledger by construction, at first paint
+ * and after hydration.
+ *
+ * Pure and client-safe: no fetch, no store, no bundled catalogue.
+ */
+export function ledgerMerchantsOf(
+  snap: { products: readonly NormalizedProduct[] },
+  query: string,
+  page: number,
+  country: CountryCode | null | undefined,
+  showOutOfStock: boolean,
+  painted = false,
+): string[] {
+  const view = country === undefined ? HOME_MARKET : country;
+  const safePage = Math.max(1, Math.floor(page) || 1);
+  const start = (safePage - 1) * RESULTS_PAGE_SIZE;
+  const sections = resultsShelfSections(snap, query, view, showOutOfStock);
+  const converged = sections.primary.slice(start, start + RESULTS_PAGE_SIZE);
+  // REEA-1207/1238 — the STREAMED shelf is budgeted per query class, so at
+  // first paint the served document carries only the budgeted flush set; the
+  // hydrated converged view carries the primary page slice. The counter must
+  // describe the document it sits in, so `painted` selects the budgeted chain.
+  const paintedCards: NormalizedProduct[] =
+    converged.length === 0
+      ? // A zero-primary page renders the recovery shelf instead; those cards
+        // are <article> cards with their own offer rows, so they answer too.
+        recoveryShelfCards(snap.products, query, view, showOutOfStock).map(
+          (card) => card.product,
+        )
+      : painted
+        ? paintedShelfFromProducts(snap.products, query, safePage, view, showOutOfStock)
+        : converged;
+  return ledgerMerchantsOfCards(paintedCards, view);
 }
 
 /* ---------------------------------------------------------------------------

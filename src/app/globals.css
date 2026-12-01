@@ -4970,6 +4970,12 @@ input[type="search"] {
 .collection-seg-answered {
   background: var(--rc-primary);
 }
+/* REEA-1478 — retailers that answered with no kept offer: a quiet neutral
+   segment, so the answered bar never absorbs them and the NO RESPONSE warn
+   segment stays the failure signal. */
+.collection-seg-empty {
+  background: var(--rc-line-strong);
+}
 .collection-seg-collecting {
   background: repeating-linear-gradient(
     90deg,

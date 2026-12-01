@@ -14,24 +14,30 @@
  * (`summarizeResponders`) — never a bundled lane list. `laneTotal` is the
  * number of lanes this serve dispatched, passed from the server render; a
  * lane with no note yet is counted as COLLECTING, a lane with an error as NO
- * RESPONSE, and answered-empty lanes as ANSWERED (they did answer).
+ * RESPONSE. REEA-1478 — ANSWERED is only the retailers whose offer rows the
+ * ledger actually paints (`ledgerMerchantsOf`); a lane that answered with no
+ * kept offer is counted as NO OFFERS, so the counter can never exceed the
+ * ledger it sits above.
  *
- * Hydration safety (REEA-283 pattern): the first render is deterministic
- * (`0/total ANSWERED · total COLLECTING`) and identical on the server and the
- * client; the counts only change from an effect that subscribes to the
- * streamed stage promises. The clock is derived from the snapshot's own ISO
- * `collectedAt` in a fixed UTC+3 (Kuwait) frame, never from `Date.now()` or
- * the host locale, so no React #418 can be produced.
+ * Hydration safety (REEA-283 pattern): the first render is deterministic and
+ * identical on the server and the client; the counts only change from an
+ * effect that subscribes to the streamed stage promises. The clock is derived
+ * from the snapshot's own ISO `collectedAt` in a fixed UTC+3 (Kuwait) frame,
+ * never from `Date.now()` or the host locale, so no React #418 can be
+ * produced.
  *
  * REEA-1362 extends the same box with the state library's other phases:
- *  - `loading` — the first paint of the loading flash: `0/total ANSWERED ·
- *    COLLECTING`, a LIVE stamp and CHECKING LIVE STORES… (no PARTIAL claim
- *    before a single retailer has answered);
+ *  - `loading` — the first paint of the loading flash: REEA-1478 changed this
+ *    from a false `0/total ANSWERED · COLLECTING` claim to the dispatched
+ *    store count (`N STORES`), a LIVE stamp and CHECKING LIVE STORES… — a
+ *    pending state that states no answered figure, so it can never contradict
+ *    priced rows already in the same document;
  *  - `stopped` — the shopper pressed Stop waiting: the arrived set is frozen
  *    and the strip states `SHOWING WHAT ARRIVED · HH:MM` with no busy claim;
  *  - completion — `ALL total ANSWERED · HH:MM` with a verified stamp, or the
- *    honest mixed line (`total CHECKED · answered ANSWERED · noResponse NO
- *    RESPONSE`) when some lanes never answered;
+ *    honest mixed line (`total CHECKED · answered ANSWERED · noOffers NO
+ *    OFFERS · noResponse NO RESPONSE`) when some lanes never answered, or a
+ *    terminal `0 / total ANSWERED · … · HH:MM` when nothing carried;
  *  - `degraded` — REEA-1384: every dispatched lane is terminal and none
  *    answered. Same mixed completion line, no PARTIAL stamp, no aria-busy.
  * The count announcements ride ONE hidden polite region throttled to 2s, so a
@@ -40,9 +46,17 @@
 import { useEffect, useRef, useState } from "react";
 import { summarizeResponders, type LiveSearchResult } from "@/lib/collect/coverage";
 import { clientLocale, fill, getStrings, type Locale } from "@/lib/i18n";
+import { ledgerMerchantsOf, ledgerMerchantsOfCards, paintedShelfFromStagesSync } from "@/lib/results-shelf";
+import type { CountryCode } from "@/lib/country";
 
 export interface CollectionCounts {
   answered: number;
+  /**
+   * REEA-1478 — retailers that answered with no kept offer (or whose offers
+   * the page did not paint). They are not ANSWERED above the ledger; the
+   * answered figure counts only the retailers whose offer rows render.
+   */
+  noOffers: number;
   collecting: number;
   noResponse: number;
   total: number;
@@ -54,21 +68,37 @@ export interface CollectionCounts {
 /** The deterministic first-paint state: nothing has answered yet. */
 export function initialCollectionCounts(laneTotal: number): CollectionCounts {
   const total = Math.max(0, laneTotal);
-  return { answered: 0, collecting: total, noResponse: 0, total, settled: false };
+  return { answered: 0, noOffers: 0, collecting: total, noResponse: 0, total, settled: false };
 }
 
-/** Fold one snapshot's own live notes into the strip's counts. */
+/**
+ * Fold one snapshot's own live notes into the strip's counts.
+ *
+ * REEA-1478 — `answered` is the number of retailers whose offer rows the
+ * ledger paints on this page (from `ledgerMerchantsOf`, the same card
+ * projection the renderer uses), not every responder. A lane that answered
+ * with no kept offer is counted in `noOffers`; it did answer, but it carries
+ * nothing, so it must not inflate the counter above the ledger. With no
+ * ledger passed (a non-results surface), the responders' own answered/empty
+ * split is used — the same grammar the 1280 rail already prints.
+ */
 export function collectionCountsOf(
   snap: LiveSearchResult,
   laneTotal: number,
+  ledgerMerchants?: readonly string[],
+  ledgerAnswered?: number,
 ): CollectionCounts {
   const responders = snap.responders ?? summarizeResponders(snap.notes);
-  const answered = responders.answered.length + responders.answeredEmpty.length;
+  const responded = responders.answered.length + responders.answeredEmpty.length;
+  const answered =
+    ledgerAnswered ?? (ledgerMerchants ? new Set(ledgerMerchants.filter(Boolean)).size : responders.answered.length);
+  const noOffers = Math.max(0, responded - answered);
   const noResponse = responders.noResponse.length;
-  const total = Math.max(laneTotal, responders.queried.length, answered + noResponse);
-  const collecting = Math.max(0, total - answered - noResponse);
+  const total = Math.max(laneTotal, responders.queried.length, answered + noOffers + noResponse);
+  const collecting = Math.max(0, total - answered - noOffers - noResponse);
   return {
     answered,
+    noOffers,
     collecting,
     noResponse,
     total,
@@ -153,6 +183,10 @@ export default function CollectionStrip({
   frozenAt,
   seedCounts,
   missedLanes,
+  query,
+  page,
+  country,
+  showOutOfStock,
 }: {
   /** Streamed per-adapter stages — subscribed to for counts. */
   stages?: readonly Promise<LiveSearchResult>[];
@@ -162,7 +196,7 @@ export default function CollectionStrip({
   laneTotal?: number;
   locale?: Locale;
   className?: string;
-  /** REEA-1362 — the loading flash's first paint (0/total, LIVE, checking). */
+  /** REEA-1362 — the loading flash's first paint (pending, LIVE, checking). */
   loading?: boolean;
   /** REEA-1362 — Stop waiting froze the arrived set. */
   stopped?: boolean;
@@ -187,9 +221,31 @@ export default function CollectionStrip({
    * serve's own notes by the caller — never a bundled lane list.
    */
   missedLanes?: readonly string[];
+  /**
+   * REEA-1478 — the results view identity. When present, the answered figure
+   * is folded from the SAME cards the ledger paints for this page
+   * (`ledgerMerchantsOf`), so the counter equals the retailers with a rendered
+   * offer row at first paint and after hydration. Without it the responders'
+   * own answered/empty split is used.
+   */
+  query?: string;
+  page?: number;
+  country?: CountryCode | null;
+  showOutOfStock?: boolean;
 }) {
   const l = locale ?? clientLocale();
   const t = getStrings(l);
+  // The page identity is fixed for a serve; when the caller supplies it the
+  // ledger fold is exact. `query === undefined` keeps the responders grammar.
+  // `painted` selects the streamed shelf's budgeted flush set (the first-paint
+  // document) vs the hydrated converged primary slice.
+  const ledgerOf = (
+    snap: LiveSearchResult,
+    painted: boolean,
+  ): readonly string[] | undefined =>
+    query === undefined
+      ? undefined
+      : ledgerMerchantsOf(snap, query, page ?? 1, country, showOutOfStock ?? false, painted);
   // Deterministic first paint — identical on server and client. With no seed
   // it is 0/total; with a server-folded seed it is the counts of the snapshot
   // that painted the shelf, so the two never contradict each other.
@@ -200,26 +256,52 @@ export default function CollectionStrip({
   useEffect(() => {
     if (stopped || snapshot || loading || !stages || stages.length === 0) return;
     let alive = true;
-    stages.forEach((stage) => {
-      stage.then(
-        (snap) => {
-          if (!alive || !snap) return;
-          setStreamedCounts((current) => {
-            const next = collectionCountsOf(snap, laneTotal);
-            // Never regress a richer count: a later flush can only add
-            // answers, so keep the max answered figure of the two.
-            return next.answered >= current.answered ? next : current;
-          });
-        },
-        () => {
+    (async () => {
+      // REEA-1478 - fold the SAME cumulative flush chain the StageAppend
+      // boundaries run, over the flushes that have landed so far, so the
+      // streamed counter describes the cards actually painted at this moment.
+      const resolved: LiveSearchResult[] = [];
+      for (const stage of stages) {
+        let snap: LiveSearchResult;
+        try {
+          snap = await stage;
+        } catch {
           /* a failed flush leaves the last honest counts in place */
-        },
-      );
-    });
+          continue;
+        }
+        if (!alive || !snap) return;
+        resolved.push(snap);
+        const streamedCards =
+          query === undefined
+            ? []
+            : paintedShelfFromStagesSync(
+                resolved,
+                query,
+                page ?? 1,
+                country ?? null,
+                showOutOfStock ?? false,
+              );
+        // A zero-primary run paints no shelf card; its ledger is the recovery
+        // shelf, which the converged fold answers for.
+        const merchants =
+          query === undefined
+            ? undefined
+            : streamedCards.length > 0
+              ? ledgerMerchantsOfCards(streamedCards, country)
+              : ledgerMerchantsOf(snap, query, page ?? 1, country, showOutOfStock ?? false, false);
+        setStreamedCounts((current) => {
+          const next = collectionCountsOf(snap, laneTotal, merchants);
+          // Never regress a richer count: a later flush can only add answers,
+          // so keep the max answered figure of the two.
+          return next.answered >= current.answered ? next : current;
+        });
+      }
+    })();
     return () => {
       alive = false;
     };
-  }, [stages, snapshot, laneTotal, loading, stopped]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [stages, snapshot, laneTotal, loading, stopped, query, page, country, showOutOfStock]);
 
   // A converged snapshot is authoritative and derived during render; otherwise
   // the strip follows the streamed counts. A loading flash and a stopped set
@@ -229,7 +311,7 @@ export default function CollectionStrip({
     : loading
       ? initialCollectionCounts(laneTotal)
       : snapshot
-        ? collectionCountsOf(snapshot, laneTotal)
+        ? collectionCountsOf(snapshot, laneTotal, ledgerOf(snapshot, false))
         : streamedCounts;
   // REEA-1447 AC-2 — a lane that answered NOTHING on this serve leaves the
   // store-count claim. The caller derives the set from the serve's own live
@@ -241,47 +323,69 @@ export default function CollectionStrip({
   const rawTotal = counts.total;
   const total = Math.max(0, rawTotal - missedCount);
   const noResponse = Math.max(0, counts.noResponse - missedCount);
+  const noOffers = Math.max(0, Math.min(counts.noOffers, total - counts.answered));
   const partial = !counts.settled && !stopped && !loading;
-  // REEA-1384 — a terminal run in which no lane answered is the degraded
-  // phase, not "complete": the completion line still renders (mixed form), the
-  // PARTIAL stamp does not, and aria-busy is absent because nothing is in
-  // flight. answered === 0 also means answered-empty === 0, so this is the
-  // same rule `collectionProgressFrom` uses for the degraded panel.
-  const degraded = counts.settled && counts.answered === 0 && counts.noResponse > 0;
+  // REEA-1384 / REEA-1478 — a terminal run in which no lane answered is the
+  // degraded phase, not "complete": the completion line still renders (mixed
+  // form), the PARTIAL stamp does not, and aria-busy is absent because nothing
+  // is in flight. A lane that answered with no offer is NOT a degraded run, so
+  // `noOffers` must be zero too — this is the same rule
+  // `collectionProgressFrom` uses for the degraded panel.
+  const degraded =
+    counts.settled && counts.answered === 0 && noOffers === 0 && counts.noResponse > 0;
   const busy = loading || partial;
   const clock = kuwaitClock(stopped ? (frozenAt ?? counts.at) : counts.at);
   const barTotal = Math.max(1, total);
   const answeredPct = (counts.answered / barTotal) * 100;
+  const noOffersPct = noOffers > 0 ? (noOffers / barTotal) * 100 : 0;
   const collectingPct = counts.collecting > 0 ? (counts.collecting / barTotal) * 100 : 0;
-  const noResponsePct = Math.max(0, 100 - answeredPct - collectingPct);
+  const noResponsePct = Math.max(0, 100 - answeredPct - noOffersPct - collectingPct);
   const countLine = loading
-    ? fill(t.collectionCounting, { answered: 0, total })
+    ? // REEA-1478 — a pending first paint states the dispatched denominator
+      // only. It must not claim "0 answered" (the served document may already
+      // paint priced rows) and must not say COLLECTING on a settled serve.
+      fill(t.collectionStores, { total: Math.max(0, laneTotal) })
     : stopped
       ? fill(t.collectionStopped, { time: clock ?? "—" })
       : partial
-        ? counts.answered === 0 && noResponse === 0
+        ? counts.answered === 0 && noOffers === 0 && noResponse === 0
           ? fill(t.collectionCounting, { answered: 0, total })
           : [
               fill(t.collectionAnswered, { n: counts.answered, total }),
+              ...(noOffers > 0 ? [fill(t.collectionNoOffers, { n: noOffers })] : []),
               fill(t.collectionCollecting, { n: counts.collecting }),
               fill(t.collectionNoResponse, { n: noResponse }),
             ].join(" · ")
-        : missedCount > 0
-          ? fill(t.collectionCompleteMissed, {
+        : counts.answered === 0
+          ? fill(t.collectionCompleteZero, {
+              answered: 0,
               total,
-              answered: counts.answered,
+              noOffers,
               noResponse,
-              missed: missedCount,
               time: clock ?? "—",
             })
-          : noResponse > 0
-            ? fill(t.collectionCompleteMixed, {
-                total,
-                answered: counts.answered,
-                noResponse,
-                time: clock ?? "—",
-              })
-            : fill(t.collectionAllAnswered, { total, time: clock ?? "—" });
+          : missedCount > 0
+            ? fill(
+                noOffers > 0 ? t.collectionCompleteMissedOffers : t.collectionCompleteMissed,
+                {
+                  total,
+                  answered: counts.answered,
+                  noOffers,
+                  noResponse,
+                  missed: missedCount,
+                  time: clock ?? "—",
+                },
+              )
+            : noResponse > 0 || noOffers > 0
+              ? fill(noOffers > 0 ? t.collectionCompleteMixedOffers : t.collectionCompleteMixed, {
+                  total,
+                  answered: counts.answered,
+                  noOffers,
+                  noResponse,
+                  time: clock ?? "—",
+                })
+              : fill(t.collectionAllAnswered, { total, time: clock ?? "—" });
+
   const phase = loading
     ? "loading"
     : stopped
@@ -335,6 +439,12 @@ export default function CollectionStrip({
               className="collection-seg collection-seg-answered"
               style={{ inlineSize: `${answeredPct}%` }}
             />
+            {noOffersPct > 0 ? (
+              <span
+                className="collection-seg collection-seg-empty"
+                style={{ inlineSize: `${noOffersPct}%` }}
+              />
+            ) : null}
             <span
               className="collection-seg collection-seg-collecting"
               style={{ inlineSize: `${collectingPct}%` }}
@@ -344,9 +454,18 @@ export default function CollectionStrip({
               style={{ inlineSize: `${noResponsePct}%` }}
             />
           </div>
-          <p className="collection-strip-count" data-collection-count="true">
-            {countLine}
-          </p>
+          {/* REEA-1478 — a pending first paint carries the denominator, not a
+              count claim: `data-collection-count` marks a real ledger-derived
+              counter, so a raw-document read finds exactly one. */}
+          {loading ? (
+            <p className="collection-strip-count" data-collection-pending="true">
+              {countLine}
+            </p>
+          ) : (
+            <p className="collection-strip-count" data-collection-count="true">
+              {countLine}
+            </p>
+          )}
           {loading ? (
             <span className="collection-strip-stamp is-live" data-state-stamp="live">
               {t.liveStamp}

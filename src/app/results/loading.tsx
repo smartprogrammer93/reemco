@@ -1,10 +1,14 @@
 /**
  * REEA-114 — results loading state. REEA-1362 rebuilds it as the state
  * library's collecting panel (Mizan spec §3.13 / §4.2): a 64px collection
- * strip from the first paint (`0 / 20 ANSWERED · COLLECTING`,
- * `CHECKING LIVE STORES…`, `aria-busy="true"`) and three reserved 64px rows
- * (rank, 8px sunken bar + 38% brand overlay, `WAITING…` 8px amber). No
- * spinner, no fake price.
+ * strip from the first paint (`20 STORES`, `CHECKING LIVE STORES…`,
+ * `aria-busy="true"`) and three reserved 64px rows (rank, 8px sunken bar +
+ * 38% brand overlay, `WAITING…` 8px amber). No spinner, no fake price.
+ *
+ * REEA-1478 — the strip's pending line states the dispatched denominator, not
+ * `0 / 20 ANSWERED`: this skeleton is part of the served document, and the
+ * page's priced rows stream into that same document, so a "0 answered" claim
+ * here would contradict them.
  *
  * REEA-224 identical-markup rule: the panel is the SAME module
  * ResultsClient.LoadingFallback renders, so a streamed chunk swaps into its

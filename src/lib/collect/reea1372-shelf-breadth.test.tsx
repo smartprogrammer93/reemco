@@ -177,7 +177,7 @@ describe("REEA-1372 AC4 — the served strip counts match the painted shelf", ()
     const html = renderToStaticMarkup(
       <CollectionStrip
         laneTotal={21}
-        seedCounts={{ answered: 9, collecting: 12, noResponse: 0, total: 21, settled: false }}
+        seedCounts={{ answered: 9, noOffers: 0, collecting: 12, noResponse: 0, total: 21, settled: false }}
       />,
     );
     expect(html).toContain("9/21 ANSWERED");
@@ -185,10 +185,11 @@ describe("REEA-1372 AC4 — the served strip counts match the painted shelf", ()
     expect(html).not.toContain("0 / 21 ANSWERED");
   });
 
-  it("still renders the honest loading paint when no stage has answered yet", () => {
+  it("REEA-1478 — a pending first paint states the store count, not a false 0 answered", () => {
     const html = renderToStaticMarkup(<CollectionStrip laneTotal={21} loading />);
-    expect(html).toContain("0 / 21 ANSWERED");
-    expect(html).toContain("COLLECTING");
+    expect(html).toContain("21 STORES");
+    expect(html).not.toContain("0 / 21 ANSWERED");
+    expect(html).not.toContain("COLLECTING");
   });
 
   it("the 1280 rail claims no count before a snapshot lands, then prints the real one", () => {

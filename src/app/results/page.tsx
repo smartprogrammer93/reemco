@@ -26,7 +26,7 @@ import { recoveryShelfCards } from "@/lib/recovery-shelf";
 // REEA-1141 AC-4 — the served streamed shelf's paint chain and its duplicate
 // fold: the SAME helpers the StageAppend boundaries run, so the counter can
 // never describe a different population than the page painted.
-import { paintedShelfCardsAcrossStages, duplicateCardsOf } from "@/lib/results-shelf";
+import { paintedShelfCardsAcrossStages, duplicateCardsOf, ledgerMerchantsOfCards } from "@/lib/results-shelf";
 // REEA-1275 — the served stream carries ONLY the cards each flush paints, not
 // every cumulative snapshot; the last stage stays full for the converged view.
 import { trimStagesToPaintedDiff } from "@/lib/results-shelf";
@@ -727,6 +727,24 @@ export default async function ResultsPage({
     }
   });
 
+  // REEA-1478 — the exact ledger the served document paints, as a promise the
+  // strip boundary can suspend on. It runs the SAME cumulative flush chain the
+  // StageAppend boundaries run (`paintedShelfCardsAcrossStages`) and folds it
+  // to the merchant names the counter needs. The promise is created here (not
+  // in render) so the server and the hydrated client suspend on the same
+  // instance, and it resolves to two numbers — never the full product payload
+  // or the merchant list, which would re-serialize the shelf into the document.
+  const ledgerShelf = paintedShelfCardsAcrossStages(
+    servedStaged.stages,
+    query,
+    page,
+    country,
+    showOutOfStock,
+  ).then((cards) => ({
+    painted: cards.length > 0,
+    answered: ledgerMerchantsOfCards(cards, country).length,
+  }));
+
   return (
     <div className="results-viewport-reserve rc-page w-full py-6">
       {/* REEA-1168 / REEA-1212 — Product/Offer JSON-LD for the offers this run
@@ -762,6 +780,7 @@ export default async function ResultsPage({
         showOutOfStock={showOutOfStock}
         locale={locale}
         stages={servedStaged.stages}
+        ledgerShelf={ledgerShelf}
         renderStartMs={renderStartMs}
         queryId={queryId}
         unreachableLanes={unreachableLanes}

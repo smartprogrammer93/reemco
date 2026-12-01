@@ -267,12 +267,28 @@ const en = {
   // reads as a finished comparison.
   collectionHeading: "Collecting live offers",
   collectionCounting: "{answered} / {total} ANSWERED · COLLECTING",
+  /* REEA-1478 — the pending first paint states the dispatched denominator only;
+     it must never claim "0 answered" while the same document already paints
+     priced rows (and it must not say COLLECTING on a settled serve). */
+  collectionStores: "{total} STORES",
+  /* REEA-1478 — answered-empty lanes (a retailer that answered with no kept
+     offer) are not ANSWERED above the ledger; they get their own bucket so the
+     counter equals the retailers with a rendered offer row. */
+  collectionNoOffers: "{n} NO OFFERS",
   collectionCompleteMixed:
     "{total} CHECKED · {answered} ANSWERED · {noResponse} NO RESPONSE · {time}",
+  collectionCompleteMixedOffers:
+    "{total} CHECKED · {answered} ANSWERED · {noOffers} NO OFFERS · {noResponse} NO RESPONSE · {time}",
+  /* REEA-1478 — a settled serve with no carrier: a terminal count in the same
+     fraction grammar as the collecting line, with the clock and no COLLECTING. */
+  collectionCompleteZero:
+    "{answered} / {total} ANSWERED · {noOffers} NO OFFERS · {noResponse} NO RESPONSE · {time}",
   /* REEA-1447 — a settled strip with a must-carry / zero-success miss: the
      store-count claim excludes the missing lane and names it as MISSING. */
   collectionCompleteMissed:
     "{total} CHECKED · {answered} ANSWERED · {noResponse} NO RESPONSE · {missed} MISSING · {time}",
+  collectionCompleteMissedOffers:
+    "{total} CHECKED · {answered} ANSWERED · {noOffers} NO OFFERS · {noResponse} NO RESPONSE · {missed} MISSING · {time}",
   collectionStopped: "SHOWING WHAT ARRIVED · {time}",
   stopWaiting: "Stop waiting",
   collectingRow: "COLLECTING",
@@ -881,10 +897,18 @@ const ar: typeof en = {
   // mono grammar); the words are Arabic so the strip reads as designed RTL.
   collectionHeading: "جارٍ جمع العروض المباشرة",
   collectionCounting: "{answered} / {total} استجاب · جارٍ الجمع",
+  collectionStores: "{total} متجر",
+  collectionNoOffers: "{n} بلا عروض",
   collectionCompleteMixed:
     "{total} تم التحقق · {answered} استجاب · {noResponse} بلا رد · {time}",
+  collectionCompleteMixedOffers:
+    "{total} تم التحقق · {answered} استجاب · {noOffers} بلا عروض · {noResponse} بلا رد · {time}",
+  collectionCompleteZero:
+    "{answered} / {total} استجاب · {noOffers} بلا عروض · {noResponse} بلا رد · {time}",
   collectionCompleteMissed:
     "{total} تم التحقق · {answered} استجاب · {noResponse} بلا رد · {missed} لم يرد · {time}",
+  collectionCompleteMissedOffers:
+    "{total} تم التحقق · {answered} استجاب · {noOffers} بلا عروض · {noResponse} بلا رد · {missed} لم يرد · {time}",
   collectionStopped: "نعرض ما وصل · {time}",
   stopWaiting: "إيقاف الانتظار",
   collectingRow: "قيد الجمع",

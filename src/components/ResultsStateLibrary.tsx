@@ -46,8 +46,14 @@ export type CollectionPhase = "collecting" | "partial" | "stopped" | "complete" 
 export interface CollectionCounts {
   /** Retailers this run dispatched (the strip's denominator). */
   total: number;
-  /** Retailers that responded this run (offers or a successful empty answer). */
+  /**
+   * REEA-1478 — retailers whose offer rows the ledger paints on this page.
+   * Answered-empty lanes are NOT counted here (they carry nothing); they are
+   * counted in `noOffers` so the counter can never exceed the ledger.
+   */
   answered: number;
+  /** Retailers that answered with no kept offer on this page. */
+  noOffers: number;
   /** Retailers still in flight. */
   collecting: number;
   /** Retailers that errored, timed out or missed the completion budget. */
@@ -259,11 +265,16 @@ export function EmptySearchPanel({
 /** One run snapshot → the strip's phase + counts + the lanes still in flight.
  *  Derived only from the snapshot's own notes/responders and the dispatched
  *  lane list; a missing lane list falls back to the count arithmetic so the
- *  component also works on the static/blocking fallback path. */
+ *  component also works on the static/blocking fallback path.
+ *
+ *  REEA-1478 — `ledgerMerchants` (when the caller has the painted ledger) is
+ *  the answered figure: only retailers whose offer rows render count as
+ *  ANSWERED. Everything else that responded is `noOffers`. */
 export function collectionProgressFrom(
   snap: LiveSearchResult,
   total: number,
   lanes: readonly string[] = [],
+  ledgerMerchants?: readonly string[],
 ): {
   phase: CollectionPhase;
   counts: CollectionCounts;
@@ -272,7 +283,11 @@ export function collectionProgressFrom(
 } {
   const notes = snap.notes ?? [];
   const responders = snap.responders ?? summarizeResponders(notes);
-  const answered = responders.answered.length + responders.answeredEmpty.length;
+  const responded = responders.answered.length + responders.answeredEmpty.length;
+  const answered = ledgerMerchants
+    ? new Set(ledgerMerchants.filter(Boolean)).size
+    : responders.answered.length;
+  const noOffers = Math.max(0, responded - answered);
   const noResponse = responders.noResponse.length;
   const settledMerchants = new Set(notes.map((n) => n.merchant));
   const pendingLanes = lanes.filter((lane) => !settledMerchants.has(lane));
@@ -284,18 +299,20 @@ export function collectionProgressFrom(
   const allSettled = collecting === 0;
   // Degraded only when every dispatched lane reached a terminal failure and
   // no lane answered: an empty-but-successful answer is the empty state, not
-  // an outage.
-  const degraded = allSettled && answered === 0 && noResponse > 0 && responders.answeredEmpty.length === 0;
+  // an outage. REEA-1478 — a lane that answered with no offer is still an
+  // answer, so `noOffers` must be zero for the degraded panel.
+  const degraded =
+    allSettled && answered === 0 && noOffers === 0 && noResponse > 0;
   const phase: CollectionPhase = degraded
     ? "degraded"
     : allSettled
       ? "complete"
-      : answered > 0
+      : responded > 0
         ? "partial"
         : "collecting";
   return {
     phase,
-    counts: { total, answered, collecting, noResponse, settled: allSettled, at: snap.collectedAt },
+    counts: { total, answered, noOffers, collecting, noResponse, settled: allSettled, at: snap.collectedAt },
     at: snap.collectedAt,
     pendingLanes,
   };

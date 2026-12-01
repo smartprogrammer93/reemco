@@ -32,7 +32,10 @@ export interface RailFilterCounts {
   inStock: number;
 }
 
-function countsOf(snap: RailSnapshot | null): {
+function countsOf(
+  snap: RailSnapshot | null,
+  ledgerAnswered?: number,
+): {
   queried: number;
   answered: number;
   empty: number;
@@ -42,12 +45,23 @@ function countsOf(snap: RailSnapshot | null): {
 } {
   if (!snap) return { queried: 0, answered: 0, empty: 0, noResponse: 0, collecting: 0, partial: false };
   const responders = snap.responders;
-  const answered = responders
-    ? responders.answered.length
-    : snap.notes.filter((n) => !n.error && n.hits > 0).length;
-  const empty = responders
-    ? responders.answeredEmpty.length
-    : snap.notes.filter((n) => !n.error && n.hits === 0).length;
+  const responded = responders
+    ? responders.answered.length + responders.answeredEmpty.length
+    : snap.notes.filter((n) => !n.error).length;
+  // REEA-1478 - the rail's answered figure is the SAME ledger fold the
+  // collection strip prints: retailers whose offer rows render. A lane that
+  // answered with no kept offer is "answered, no offers", never ANSWERED.
+  const answered =
+    ledgerAnswered ??
+    (responders
+      ? responders.answered.length
+      : snap.notes.filter((n) => !n.error && n.hits > 0).length);
+  const empty =
+    ledgerAnswered != null
+      ? Math.max(0, responded - answered)
+      : responders
+        ? responders.answeredEmpty.length
+        : snap.notes.filter((n) => !n.error && n.hits === 0).length;
   const noResponse = responders
     ? responders.noResponse.length
     : snap.notes.filter((n) => Boolean(n.error)).length;
@@ -198,6 +212,7 @@ function RailBody({
   hiddenByStock,
   hiddenByCountry,
   counts,
+  ledgerAnswered,
 }: {
   snap: RailSnapshot | null;
   country: CountryCode | null;
@@ -209,8 +224,10 @@ function RailBody({
   hiddenByStock: number;
   hiddenByCountry: number;
   counts?: RailFilterCounts | null;
+  /** REEA-1478 - the ledger fold for the rail's answered figure. */
+  ledgerAnswered?: number;
 }) {
-  const c = countsOf(snap);
+  const c = countsOf(snap, ledgerAnswered);
   return (
     <>
       <RailFilters
@@ -248,6 +265,8 @@ function RailFromStage(props: {
   hiddenByStock: number;
   hiddenByCountry: number;
   counts?: RailFilterCounts | null;
+  /** REEA-1478 - the ledger fold for the rail's answered figure. */
+  ledgerAnswered?: number;
 }) {
   // REEA-1364 — the rail folds the SAME streamed snapshot the ledger paints,
   // but it subscribes instead of suspending: a second Suspense boundary on
@@ -280,6 +299,7 @@ function RailFromStage(props: {
       hiddenByStock={props.hiddenByStock}
       hiddenByCountry={props.hiddenByCountry}
       counts={props.counts}
+      ledgerAnswered={props.ledgerAnswered}
     />
   );
 }
@@ -301,6 +321,8 @@ export default function ResultsRail(props: {
   hiddenByStock?: number;
   hiddenByCountry?: number;
   counts?: RailFilterCounts | null;
+  /** REEA-1478 - the ledger fold for the rail's answered figure. */
+  ledgerAnswered?: number;
 }) {
   const hiddenByStock = Math.max(0, props.hiddenByStock ?? 0);
   const hiddenByCountry = Math.max(0, props.hiddenByCountry ?? 0);
@@ -326,10 +348,11 @@ export default function ResultsRail(props: {
         hiddenByStock={hiddenByStock}
         hiddenByCountry={hiddenByCountry}
         counts={props.counts}
+        ledgerAnswered={props.ledgerAnswered}
       />
     );
   }
   return (
-    <RailFromStage {...props} stages={props.stages} hiddenByStock={hiddenByStock} hiddenByCountry={hiddenByCountry} counts={props.counts} />
+    <RailFromStage {...props} stages={props.stages} hiddenByStock={hiddenByStock} hiddenByCountry={hiddenByCountry} counts={props.counts} ledgerAnswered={props.ledgerAnswered} />
   );
 }
