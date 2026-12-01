@@ -18,6 +18,7 @@
  * (measured 2026-12-01), not an invented contract.
  */
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { groupHits } from "@/lib/collect/live-search";
 import type { Coupon, NormalizedProduct, PriceOffer } from "@/types/product";
 import {
   EUREKA_OFFERS_URL,
@@ -512,5 +513,59 @@ describe("REEA-1466 — stale-while-revalidate coupon feed cache", () => {
     expect(cachedEurekaFeed()).toBeNull();
     const coupons = await eurekaCouponsForTargets([target], impl as never);
     expect(coupons.size).toBe(0);
+  });
+});
+
+describe("REEA-1466 — live coupon on a snapshot-filled Eureka offer", () => {
+  beforeEach(() => resetEurekaFeedCache());
+  afterEach(() => resetEurekaFeedCache());
+
+  it("the card build attaches the live index record to a snapshot row", async () => {
+    const impl = async () =>
+      new Response(
+        JSON.stringify(
+          eurekaFeed([
+            { itid: 109, itmn: "DEXON GAS COOKER 60X60 CM CFS-DGM66FSS STEEL", lp: "179.900", ipr: "179.900", endt: "Dec 31 2026 12:00AM" },
+          ]),
+        ),
+        { headers: { "content-type": "application/json" } },
+      );
+    await startEurekaFeedRefresh(impl as never);
+    const products = groupHits("dexon gas cooker", [
+      {
+        title: "DEXON GAS COOKER 60X60 CM CFS-DGM66FSS STEEL",
+        merchant: "Eureka",
+        country: "KW",
+        price: 179.9,
+        currency: "KWD",
+        url: "https://www.eureka.com.kw/products/details/109",
+        inStock: true,
+        fromSnapshot: true,
+      },
+    ]);
+    expect(products).toHaveLength(1);
+    const coupon = products[0].coupons.find((c) => c.id === "eureka:gift-coupon:109");
+    expect(coupon).toBeDefined();
+    expect(coupon?.terms).toBe("Gift coupon with DEXON GAS COOKER 60X60 CM CFS-DGM66FSS STEEL");
+    expect(coupon?.fetchedAt).toBe(cachedEurekaFeed()?.fetchedAt);
+    // The card renders that row.
+    const rows = buildCouponRows(products[0].coupons, products[0].offers, "KW", "en");
+    expect(rows.some((r) => r.merchant === "Eureka")).toBe(true);
+  });
+
+  it("a cold index leaves the snapshot row with no coupon (never a guess)", () => {
+    const products = groupHits("dexon gas cooker", [
+      {
+        title: "DEXON GAS COOKER 60X60 CM CFS-DGM66FSS STEEL",
+        merchant: "Eureka",
+        country: "KW",
+        price: 179.9,
+        currency: "KWD",
+        url: "https://www.eureka.com.kw/products/details/109",
+        inStock: true,
+        fromSnapshot: true,
+      },
+    ]);
+    expect(products[0].coupons).toEqual([]);
   });
 });

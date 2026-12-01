@@ -639,3 +639,58 @@ export async function eurekaCouponsForTargets(
   if (!entry) return new Map();
   return eurekaCouponsFromIndex(entry.items, targets, entry.fetchedAt);
 }
+
+/**
+ * REEA-1466 — ensure the live coupon index is loaded into THIS process even
+ * when the lane answered zero live hits. The offer set can then be filled from
+ * the ≤24 h last-seen snapshot, and the card build still attaches the live
+ * coupon by item id — a snapshot offer with a real, current coupon is honest
+ * (the coupon carries its own fetch stamp; the row carries its snapshot
+ * provenance).
+ */
+export async function primeEurekaIndex(
+  fetchImpl: (url: string, init?: RequestInit) => Promise<Response>,
+): Promise<void> {
+  if (cachedEurekaFeed()) return;
+  const shared = await readSharedEurekaFeed();
+  if (shared) {
+    if (!eurekaFeedCache) eurekaFeedCache = shared;
+    return;
+  }
+  const refresh = startEurekaFeedRefresh(fetchImpl);
+  await Promise.race([
+    refresh,
+    new Promise<void>((resolve) => {
+      const timer = setTimeout(resolve, EUREKA_COUPON_GRACE_MS);
+      if (typeof timer === "object" && "unref" in timer) timer.unref();
+    }),
+  ]);
+}
+
+/**
+ * REEA-1466 — the SYNC card-build lookup: the live coupon record for one
+ * Eureka offer URL from the in-process index (null when the index is cold or
+ * the item is not a gift coupon). This is what lets a snapshot-filled offer
+ * still carry the retailer's live coupon without another hop.
+ */
+export function cachedEurekaCouponFor(url: string): Coupon | null {
+  const entry = cachedEurekaFeed();
+  if (!entry) return null;
+  const id = eurekaItemIdOf(url);
+  if (!id) return null;
+  const item = entry.items.find((candidate) => candidate.itid === id);
+  if (!item) return null;
+  return {
+    id: `eureka:gift-coupon:${item.itid}`,
+    code: null,
+    description: "Gift coupon",
+    discount: "Gift coupon",
+    expiresAt: item.expiresAt,
+    merchant: "Eureka",
+    terms: item.terms,
+    termsAr: item.termsAr,
+    sourceUrl: EUREKA_OFFERS_URL,
+    fetchedAt: entry.fetchedAt,
+    deterministic: false,
+  };
+}

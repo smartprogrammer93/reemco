@@ -151,8 +151,10 @@ import type { Coupon, NormalizedProduct, PriceOffer, ProductAlternative, Product
 // no coupon record, so their cards keep the honest "No coupon available".
 import {
   COUPON_WINDOW_MS,
+  cachedEurekaCouponFor,
   eurekaCouponsForTargets,
   fetchXciteCoupons,
+  primeEurekaIndex,
   startEurekaFeedRefresh,
   type CouponTarget,
 } from "@/lib/collect/coupon-lanes";
@@ -2154,8 +2156,11 @@ export const COLLECTORS: RetailerCollector[] = [
       );
       // REEA-1466 — live coupon hop: Eureka's own `/home/GetOffers` Gift
       // Coupon feed, matched by the offer's objectID (`itid`). Cashback groups
-      // are out of scope; a failed read leaves `coupon` absent.
+      // are out of scope; a failed read leaves `coupon` absent. The index is
+      // primed even when this hop answered ZERO live hits, so the card build
+      // can still attach the live coupon to a snapshot-filled offer.
       const hits = eurekaHits(await res.json(), query);
+      await primeEurekaIndex(fetchImpl);
       await attachEurekaCoupons(hits, fetchImpl);
       return hits;
     },
@@ -4292,7 +4297,13 @@ function finalizeGroups(
     // two honest attributions, never one merged row.
     const couponSeen = new Map<string, Coupon>();
     for (const o of group.offers) {
-      const signal = couponSignalOf(o);
+      // REEA-1466 — a lane-delivered record wins; when the Eureka lane itself
+      // answered zero live hits the offer is filled from the ≤24 h last-seen
+      // snapshot, so the card build still attaches the LIVE coupon by item id
+      // from the in-process index (the coupon carries its own fetch stamp).
+      const signal =
+        couponSignalOf(o) ??
+        (o.merchant === "Eureka" ? cachedEurekaCouponFor(o.url) : null);
       if (!signal) continue;
       const key = `${o.merchant}|${signal.code ?? ""}|${signal.discount}`;
       // REEA-1466 — stamp the issuing retailer onto the FULL lane-delivered
