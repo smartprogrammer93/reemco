@@ -1261,6 +1261,31 @@ export function relayBudgetKey(id: string, windowId: number): string {
 }
 
 /**
+ * REEA-1465 — how many slots the current shared window has left, WITHOUT
+ * consuming one. Retries are the first thing to sacrifice when the relay is at
+ * its published ceiling: a shell answer costs a second call that usually
+ * returns the same shell, so under pressure the ladder should spend that slot
+ * on the next independent hop instead. Returns the full limit when no shared
+ * store is bound (the per-process window governs there).
+ */
+export async function relayBudgetHeadroom(id: string, limits: RelayLimits): Promise<number> {
+  const kv = getSharedKv();
+  if (!kv || limits.limit <= 0) return limits.limit;
+  try {
+    const windowId = Math.floor(Date.now() / limits.windowMs);
+    const raw = await kv.get(relayBudgetKey(id, windowId));
+    const used = raw === null ? 0 : Number(raw);
+    if (!Number.isFinite(used)) return limits.limit;
+    return Math.max(0, limits.limit - used);
+  } catch {
+    return limits.limit;
+  }
+}
+
+/** Retries are only worth a slot while the shared window has this much left. */
+const RELAY_RETRY_MIN_HEADROOM = 4;
+
+/**
  * REEA-1465 — one atomic INCR on the shared store for the current fixed
  * window. Returns false only when the window is already at its limit; null
  * means "no shared store / store hiccup", and the caller keeps its per-process
@@ -1471,7 +1496,10 @@ export async function jinaClearedHtml(
       // The relay rendered the zone's challenge shell from its own egress; one
       // short breath, then one retry.
       lastFailure = "reader relay answered without the lane's content selector";
-      if (attempt === 0) {
+      // REEA-1465 — a shell usually answers the same on an immediate retry, so
+      // only spend that slot while the shared window has room. Under pressure
+      // the ladder moves to the next independent hop instead of re-paying.
+      if (attempt === 0 && (await relayBudgetHeadroom("jina", jinaLimits())) >= RELAY_RETRY_MIN_HEADROOM) {
         await sleep(RELAY_RETRY_SHELL_WAIT_MS);
         continue;
       }
@@ -1537,7 +1565,8 @@ export async function relayMarkdown(url: string, marker: string): Promise<string
         return md;
       }
       lastFailure = "reader relay markdown carried no product rows";
-      if (attempt === 0) {
+      // REEA-1465 — same headroom gate as the html hop (one provider quota).
+      if (attempt === 0 && (await relayBudgetHeadroom("jina", jinaLimits())) >= RELAY_RETRY_MIN_HEADROOM) {
         await sleep(RELAY_RETRY_SHELL_WAIT_MS);
         continue;
       }

@@ -62,6 +62,7 @@ import {
   browserLastError,
   jinaClearedHtml,
   readLaneHits,
+  relayLastFailure,
   relayClearedHtml,
   relayMarkdown,
   writeLaneHits,
@@ -2456,6 +2457,11 @@ export const COLLECTORS: RetailerCollector[] = [
       // for a lane that delivered nothing (REEA-1207 AC 7B-3).
       throw new BlockedLaneError(
         "blocked: no usable payload from any Next Store hop (challenge shell, no Magento grid)" +
+          // REEA-1465 — name the RELAY cause too. The browser tier is dead on
+          // this egress (IP reputation), so the browser string alone hid the
+          // real reason a lane settled blocked (budget spent / 429 cooldown /
+          // a shell from every hop).
+          (relayLastFailure() ? ` [relay: ${relayLastFailure().slice(0, 160)}]` : "") +
           (browserLastError() ? ` [browser: ${browserLastError().slice(0, 160)}]` : ""),
       );
     },
@@ -2587,7 +2593,8 @@ export const COLLECTORS: RetailerCollector[] = [
       // the note names the cause.
       throw new BlockedLaneError(
         "blocked: no usable payload from any Lulu hop (Cloudflare block on every plain hop, relay gave no page)" +
-          (browserLastError() ? ` [relay: ${browserLastError().slice(0, 120)}]` : ""),
+          (relayLastFailure() ? ` [relay: ${relayLastFailure().slice(0, 160)}]` : "") +
+          (browserLastError() ? ` [browser: ${browserLastError().slice(0, 120)}]` : ""),
       );
     },
   },
