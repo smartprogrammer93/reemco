@@ -23,8 +23,8 @@
 		-Server
 	}
 
-	# REEA-1059 / REEA-1354 / REEA-1499 — locale Vary on every crawl-shelf
-	# surface. The app declares this list (src/lib/crawl-shelf.ts
+	# REEA-1059 / REEA-1354 / REEA-1499 / REEA-1547 — the complete cache key on
+	# every crawl-shelf surface. The app declares this list (src/lib/crawl-shelf.ts
 	# CRAWL_SHELF_VARY, re-used by src/proxy.ts sharedWindowHeaders + next.config
 	# headers()), but on the self-hosted standalone runtime Next 16's app-router
 	# response writes its own Vary over it, so the served header drops
@@ -40,13 +40,25 @@
 	# change here is checked by the deploy gate. If CRAWL_SHELF_VARY changes,
 	# change this line in the same commit.
 	#
+	# REEA-1547 — the served document also varies on the `rc_locale` and
+	# `rc_theme` cookies (the bare address's locale is cookie → Accept-Language
+	# → query script; `<html data-theme>` comes from rc_theme), so the shared
+	# cache key must include `Cookie`. Crawlers send no cookies, so the crawler
+	# hit rate this shelf exists for is unaffected. reverse_proxy APPENDS the
+	# upstream's own framework Vary line, so the served response carried TWO
+	# Vary lines; RFC 9111 unions them, but a naive cache may read only one. The
+	# `>` prefix below sets the field with `defer`, so Caddy applies it when the
+	# response is written — after the proxy has copied the upstream lines — and
+	# the served response carries ONE complete Vary line. (`header_down` is
+	# matcher-less, so it cannot do this per-path; the deferred `header` can.)
+	#
 	# Every address rides ONE named path matcher: the `header` directive takes
 	# exactly one matcher token, so `header /results* /ar/results* … Vary` is NOT
 	# a matcher list — Caddy 2.11 silently parses the extra tokens as a header
 	# replacement (verified with `caddy adapt`). src/reea1354-vary.test.ts pins
 	# this matcher against the app's shelf path sources.
 	@crawlShelfVary path / /about /privacy /contact /ar /ar/about /ar/privacy /ar/contact /product* /ar/product* /c* /ar/c* /results* /ar/results* /search* /ar/search*
-	header @crawlShelfVary Vary "Accept-Language, rsc, next-router-state-tree, next-router-prefetch, next-router-segment-prefetch, Accept-Encoding"
+	header @crawlShelfVary >Vary "Cookie, Accept-Language, rsc, next-router-state-tree, next-router-prefetch, next-router-segment-prefetch, Accept-Encoding"
 
 	# REEA-1262 — the upstream is the ACTIVE app slot, injected from
 	# /etc/reemco/image-tag.env. deploy.sh/rollback.sh switch it with

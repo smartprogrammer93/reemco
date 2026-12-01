@@ -505,6 +505,9 @@ await step(8, "served cache-window headers on /results and the /ar results addre
     if (!/s-maxage=\d+/.test(cc)) problems.push(`${label}: Cache-Control "${cc || "(missing)"}" has no s-maxage window`);
     if (/no-store/i.test(cc)) problems.push(`${label}: Cache-Control "${cc}" is a no-store rewrite (renderer overwrote the window)`);
     if (!/\baccept-language\b/i.test(vary)) problems.push(`${label}: Vary "${vary || "(missing)"}" drops Accept-Language`);
+    // REEA-1547 — rc_locale/rc_theme change the served lang/dir and data-theme,
+    // so a shared cache keyed without Cookie can serve the wrong locale/theme.
+    if (!/\bcookie\b/i.test(vary)) problems.push(`${label}: Vary "${vary || "(missing)"}" drops Cookie`);
   };
   const first = await get("/results");
   const second = await get("/results"); // the repeat the window exists for
@@ -519,7 +522,7 @@ await step(8, "served cache-window headers on /results and the /ar results addre
   if (problems.length) throw new Error(problems.join(" | "));
   const age = Number(second.headers.get("age") ?? 0);
   const cacheState = second.headers.get("x-vercel-cache") ?? "?";
-  return `window served (s-maxage + Accept-Language vary, no-store absent) — repeat x-vercel-cache=${cacheState} age=${age}s; /ar/results and /ar/search carry the same Vary`;
+  return `window served (s-maxage + Accept-Language/Cookie vary, no-store absent) — repeat x-vercel-cache=${cacheState} age=${age}s; /ar/results and /ar/search carry the same Vary`;
 });
 
 // REEA-1088: the served CSP must be the strict per-request nonce policy, and

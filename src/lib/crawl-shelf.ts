@@ -40,13 +40,25 @@ export const CRAWL_SHELF_S_MAXAGE_S = 60;
  *  contract allows. */
 export const CRAWL_SHELF_SWR_S = 60;
 
-/** The locale Vary the shelf addresses need. The bare address's locale is
- *  decided by the cookie → Accept-Language chain, so a shared cache must key
- *  on Accept-Language; the Arabic address is a URL prefix and keeps its own
- *  entry. The framework's own vary terms ride along so the list survives the
- *  renderer wherever it does not rewrite Vary itself. */
+/** The complete shared-cache key for the shelf addresses.
+ *
+ *  REEA-1547 — the served document varies on more than Accept-Language:
+ *  `rc_locale` decides the bare address's locale ahead of Accept-Language
+ *  (lib/i18n-server.ts: cookie → Accept-Language → query script), and
+ *  `rc_theme` decides `<html data-theme>` (lib/theme-server.ts). Neither was
+ *  in Vary, so a shared cache keyed on Accept-Language alone could hand an
+ *  Arabic page to an English shopper (or pin one theme for everyone) for the
+ *  whole 60 s window. `Cookie` is the fail-closed key: crawlers send none, so
+ *  the crawler hit rate this shelf exists for is unaffected, and a shopper
+ *  with a locale/theme preference gets the right bytes.
+ *
+ *  The Arabic address is a URL prefix and keeps its own entry; the framework's
+ *  own vary terms ride along so one merged line stays a complete key wherever
+ *  the renderer does not rewrite Vary itself. The edge (infra/Caddyfile) must
+ *  carry this exact list and collapse the renderer's duplicate Vary line.
+ */
 export const CRAWL_SHELF_VARY =
-  "Accept-Language, rsc, next-router-state-tree, next-router-prefetch, next-router-segment-prefetch, Accept-Encoding";
+  "Cookie, Accept-Language, rsc, next-router-state-tree, next-router-prefetch, next-router-segment-prefetch, Accept-Encoding";
 
 /**
  * Core indexable pages (the sitemap's four `corePages`, plus their REEA-1321

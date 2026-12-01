@@ -32,6 +32,14 @@ const ALL_SHELF_SOURCES = [
   ...RESULTS_PATH_SOURCES,
 ];
 
+/** Split a Vary header value into its request-header names. */
+function varyTerms(vary: string): string[] {
+  return vary
+    .split(",")
+    .map((term) => term.trim())
+    .filter(Boolean);
+}
+
 describe("REEA-1499 crawl shelf header", () => {
   it("is shared-cacheable and inside the approved 60–120 s band", () => {
     const { "Cache-Control": cc, Vary } = crawlShelfCacheHeaders();
@@ -47,6 +55,16 @@ describe("REEA-1499 crawl shelf header", () => {
     expect(CRAWL_SHELF_TTL_MS).toBeLessThanOrEqual(120_000);
     expect(Vary).toBe(CRAWL_SHELF_VARY);
     expect(Vary).toContain("Accept-Language");
+    // REEA-1547 — rc_locale and rc_theme change the served bytes (lang/dir and
+    // data-theme), so the shared-cache key must cover the cookie.
+    expect(varyTerms(Vary)).toContain("Cookie");
+  });
+
+  it("is one deduped line, so a naive cache reads the complete key", () => {
+    // REEA-1547 — RFC 9111 unions multi-line Vary, but a naive cache may read
+    // only one line. The policy must stay a single line with no duplicate term.
+    const terms = varyTerms(CRAWL_SHELF_VARY);
+    expect(new Set(terms.map((term) => term.toLowerCase())).size).toBe(terms.length);
   });
 
   it("is the same window the server-side memo uses", () => {
