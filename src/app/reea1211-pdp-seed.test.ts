@@ -27,9 +27,15 @@ const mocks = vi.hoisted(() => ({
   afterTasks: [] as Array<() => unknown>,
 }));
 
-vi.mock("@/lib/collect/runner", () => ({
-  startProductCollectionStaged: mocks.startStaged,
-}));
+// REEA-1499 — keep the REAL shelfProductCollection in the mocked runner. The
+// seeded observation here is 55 minutes old and the shelf TTL is 120 s, so the
+// helper returns null and the live re-check still runs (the behaviour these
+// pins assert). Mocking the whole module would leave the page's shelf helper
+// undefined and break the render for an unrelated reason.
+vi.mock("@/lib/collect/runner", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/lib/collect/runner")>();
+  return { ...actual, startProductCollectionStaged: mocks.startStaged };
+});
 
 vi.mock("@/lib/product-identity", () => ({
   resolveProductIdentity: mocks.resolveIdentity,

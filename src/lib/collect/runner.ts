@@ -16,6 +16,7 @@
  */
 import type { CollectJob, LiveOffer, RetailerSubtask } from "@/lib/collect/types";
 import { OVERALL_BUDGET_MS, isStaleCollectingJob, normalizedListingUrlOf } from "@/lib/collect/types";
+import { shelfStampsWithinTtl } from "@/lib/crawl-shelf";
 import { effectivePriceKwd } from "@/lib/format";
 import type { NormalizedProduct } from "@/types/product";
 import { scrapeOffer, subtaskFor, type FetchImpl } from "@/lib/collect/scraper";
@@ -292,6 +293,67 @@ export async function startProductCollectionStaged(
     return snap;
   });
   return { jobId: job.jobId, firstStage, finalStage };
+}
+
+/**
+ * REEA-1499 — the PDP's labelled bounded-staleness shelf.
+ *
+ * A product page is the sitemap's dominant indexable surface (307 of the 338
+ * URLs served on stamp f6964dc). Before this, every render called
+ * startProductCollectionStaged() and re-scraped every listing, so a crawler
+ * pass paid one cold per-product fan-out per URL — the box cost the crawl
+ * shelf exists to remove.
+ *
+ * This builds a StagedProductCollection backed by the painted offer set when
+ * EVERY stamped row is still inside the crawl-shelf TTL (lib/crawl-shelf.ts,
+ * the same window the edge header and the query memo use). Nothing is invented:
+ * jobId, stamps, subtasks and offers all derive from the live-collected rows
+ * the page would paint, and their `collectedAt` keeps the "checked Xm ago"
+ * label honest. Returns null when there is no stamped row or the shelf has
+ * aged out, so the caller runs the real live re-check exactly as before.
+ *
+ * The job is marked `complete` with one success subtask per distinct listing,
+ * so the client renders the shelf as a terminal collection (no poll on mount)
+ * and the JSON-LD derives its offers from the same rows. A shopper's explicit
+ * re-check still starts a real run through the existing POST path.
+ */
+export function shelfProductCollection(
+  product: NormalizedProduct,
+  nowMs: number = Date.now(),
+): StagedProductCollection | null {
+  const offers = ((product.offers ?? []) as unknown as LiveOffer[]).filter(
+    (o) => typeof o.collectedAt === "string" && o.collectedAt !== "",
+  );
+  if (offers.length === 0) return null;
+  const stamps = offers.map((o) => Date.parse(o.collectedAt));
+  // A row whose stamp cannot be parsed is not evidence of a shelf age.
+  if (stamps.some((stamp) => !Number.isFinite(stamp))) return null;
+  if (!shelfStampsWithinTtl(stamps, nowMs)) return null;
+  const oldest = Math.min(...stamps);
+  const newest = Math.max(...stamps);
+  const startedAt = new Date(oldest).toISOString();
+  const finishedAt = new Date(newest).toISOString();
+  const job: CollectJob = {
+    // Deterministic id: the shelf is the same answer for the same rows, so a
+    // repeat render names the same collection instead of minting a new job.
+    jobId: `shelf-${product.productId}-${newest}`,
+    productId: product.productId,
+    status: "complete",
+    mode: "cache",
+    startedAt,
+    finishedAt,
+    subtasks: uniqueListings(offers).map((o) => ({
+      retailer: o.merchant,
+      domain: o.domain ?? "",
+      status: "done",
+      offersFound: 1,
+      startedAt,
+      finishedAt,
+    })),
+    offers,
+  };
+  const snap = Promise.resolve(job);
+  return { jobId: job.jobId, firstStage: snap, finalStage: snap };
 }
 
 /**

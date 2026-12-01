@@ -14,7 +14,7 @@
  */
 import { cache } from "react";
 import { seedCatalogPageWithLastObservation } from "@/lib/collect/last-observation";
-import { startProductCollectionStaged } from "@/lib/collect/runner";
+import { shelfProductCollection, startProductCollectionStaged } from "@/lib/collect/runner";
 import type { StagedProductCollection } from "@/lib/collect/runner";
 import type { CountryCode } from "@/lib/country";
 import { marketViewScope, scopeProductsByMarket } from "@/lib/market";
@@ -73,13 +73,21 @@ export const loadPdpPageData = cache(
     // this request's live fan-out confirms; fall back to the last completed
     // observation when the live answer is empty.
     const painted = await seedCatalogPageWithLastObservation(shown);
+    // REEA-1499 — labelled bounded-staleness shelf. When every painted row is
+    // still inside the crawl-shelf TTL, this request serves the shelf (the
+    // same live-collected rows with their honest "checked Xm ago" stamps) and
+    // starts NO per-product fan-out. A shelf older than the TTL returns null,
+    // so the live re-check runs exactly as before and refreshes it.
+    const shelf = shelfProductCollection(painted, renderStartMs);
     const stagedCollection: Promise<StagedProductCollection | null> | undefined =
       process.env.STATIC_EXPORT
         ? undefined
-        : startProductCollectionStaged(painted).then(
-            (s) => s,
-            () => null,
-          );
+        : shelf
+          ? Promise.resolve(shelf)
+          : startProductCollectionStaged(painted).then(
+              (s) => s,
+              () => null,
+            );
     return {
       product: painted,
       renderStartMs,
