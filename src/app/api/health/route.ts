@@ -75,6 +75,10 @@ import {
   FRESH_CHIP_ALT_RE as CHIP_ALT_RE,
   FRESH_CHIP_RE as CHIP_RE,
 } from "@/lib/freshness-chip";
+// REEA-1547 — this endpoint walks the live funnel on every cache miss, so it
+// is a live read, not a static verdict: every answer (200 or 503) must carry
+// `cache-control: no-store` or a browser/future CDN could replay it.
+import { withNoStore } from "@/lib/public-diagnostics";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -207,7 +211,12 @@ function clientKey(req: NextRequest): string {
 }
 
 function verdictResponse(ok: boolean): Response {
-  return Response.json({ ok, build: BUILD_SHA }, { status: ok ? 200 : 503 });
+  // REEA-1547 — the 200 and the 503 are both live-read answers. The body stays
+  // the REEA-377 minimum; only the no-store contract is added here.
+  return Response.json(
+    { ok, build: BUILD_SHA },
+    { status: ok ? 200 : 503, headers: withNoStore() },
+  );
 }
 
 export async function GET(req: NextRequest): Promise<Response> {

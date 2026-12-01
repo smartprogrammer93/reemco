@@ -1,6 +1,8 @@
 /**
- * REEA-1527 — the shared contract for the four public JSON diagnostics
- * (/api/echo, /api/lane-health, /api/deploys, /api/metrics/weekly).
+ * REEA-1527 / REEA-1547 — the shared contract for the public JSON diagnostics
+ * (/api/echo, /api/lane-health, /api/deploys, /api/metrics/weekly) and the two
+ * live reads that are not diagnostics but answer the same way (/api/health,
+ * /api/results-followup).
  *
  * REEA-1521's security verdict found two gaps that belong to the CLASS, not to
  * one route: /api/echo was the only diagnostic without `cache-control:
@@ -9,12 +11,19 @@
  * poller could hammer Valkey/CPU with no ceiling). Both invariants are kept
  * here so a new diagnostic cannot be born with only one of them:
  *
- *   1. every answer carries `cache-control: no-store` — the 200, the 429 and
- *      any gated error answer. Live egress/store state must never be cached.
+ *   1. every answer carries `cache-control: no-store` — the 200, the 429, the
+ *      503 and any gated error answer. Live egress/store state must never be
+ *      cached.
  *   2. the shared fixed-window gate runs BEFORE the route's store/file read,
  *      under a namespaced bucket (`<route>:<caller>`) so one diagnostic's burst
  *      cannot drain another's. In particular this must not share the bare-IP
  *      bucket /api/health uses.
+ *
+ * REEA-1547 — /api/health (a live funnel walk) and /api/results-followup (a
+ * bounded live collection on the cross-worker path) shipped with NO
+ * cache-control at all, so heuristic caching by a browser or a future CDN
+ * could replay them. They import `withNoStore` below instead of re-declaring
+ * the header, so the class stays one contract.
  *
  * Fail-closed: a denied caller answers 429 with `Retry-After` and
  * `X-RateLimit-*` and never reaches the read behind the gate (REEA-837 wire
@@ -29,6 +38,16 @@ import { checkRateLimitShared } from "@/lib/rate-limit-kv";
 
 /** The cache-freshness header every diagnostic answer carries. */
 export const DIAGNOSTIC_NO_STORE = { "cache-control": "no-store" } as const;
+
+/**
+ * REEA-1547 — merge the no-store contract into a route's own headers. The
+ * no-store value wins over any caller-supplied `cache-control`, so a live read
+ * cannot opt back into caching by accident. Returns a plain record suitable
+ * for `Response.json(..., { headers })`.
+ */
+export function withNoStore(headers: Record<string, string> = {}): Record<string, string> {
+  return { ...headers, ...DIAGNOSTIC_NO_STORE };
+}
 
 /**
  * Per-caller budget for the board/QA lane table (60/min). These are polled by

@@ -56,6 +56,10 @@ import { LOCALE_COOKIE, resolveUiLocale } from "@/lib/i18n";
 import { isSupportedLocale } from "@/lib/locale-url";
 import { checkRateLimitShared } from "@/lib/rate-limit-kv";
 import { rateLimitHeaders } from "@/lib/rate-limit";
+// REEA-1547 — every answer from this feed is a live read (the same-worker run
+// or a bounded cross-worker collection), so the 200 and the 429 must both carry
+// `cache-control: no-store`; a browser/future CDN must not replay them.
+import { withNoStore } from "@/lib/public-diagnostics";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -90,9 +94,12 @@ export async function GET(req: Request): Promise<Response> {
     FOLLOWUP_RATE_LIMIT,
   );
   if (!gate.allowed) {
-    return Response.json({ error: "rate limit exceeded" }, { status: 429, headers: rateLimitHeaders(gate) });
+    return Response.json(
+      { error: "rate limit exceeded" },
+      { status: 429, headers: withNoStore(rateLimitHeaders(gate)) },
+    );
   }
-  const gateHeaders = rateLimitHeaders(gate);
+  const gateHeaders = withNoStore(rateLimitHeaders(gate));
 
   const url = new URL(req.url);
   const query = sanitizeSearchQuery(url.searchParams.get("q")) ?? "";
