@@ -63,6 +63,7 @@ function h2Failure(code: string): TypeError {
 
 afterEach(() => {
   vi.unstubAllGlobals();
+  vi.unstubAllEnvs();
 });
 
 describe("REEA-1475 scope — the dispatcher serves the Xcite zone only", () => {
@@ -103,6 +104,17 @@ describe("REEA-1475 scope — the dispatcher serves the Xcite zone only", () => 
     await lane("https://www.jarir.com/sa-en/search?q=panadol");
     expect(h2Calls).toEqual(["https://www.xcite.com/api/algolia/proxy"]);
     expect(platformCalls).toEqual(["https://www.jarir.com/sa-en/search?q=panadol"]);
+  });
+
+  it("the offline page-weight gate can turn the live hop off (fixture stays authoritative)", async () => {
+    vi.stubEnv("REEMCO_XCITE_H2", "off");
+    const h2 = vi.fn(async () => new Response("{}", { status: 200 }));
+    const platform = vi.fn(async () => new Response("{}", { status: 200 }));
+    vi.stubGlobal("fetch", platform);
+    const lane = laneFetch(h2 as never);
+    await lane("https://www.xcite.com/api/algolia/proxy", { method: "POST" });
+    expect(h2).not.toHaveBeenCalled();
+    expect(platform).toHaveBeenCalledTimes(1);
   });
 
   it("the shared default sends the Xcite hop through undici's own fetch with the agent", async () => {

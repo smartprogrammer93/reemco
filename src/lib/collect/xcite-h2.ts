@@ -121,6 +121,19 @@ export const xciteH2Fetch: FetchImpl = (url, init) => {
 };
 
 /**
+ * REEA-1303 — the offline page-weight gate spawns `next start` with
+ * `REEMCO_XCITE_H2=off`. That gate replaces `globalThis.fetch` with a
+ * committed fixture so the measured document is a deterministic function of
+ * the checked-out code; a live Xcite hop would bypass that fixture and leak
+ * real offers (and their bytes) into the budget. Off means "use the platform
+ * fetch for every host", i.e. exactly the pre-REEA-1475 gate behaviour.
+ */
+function xciteH2Disabled(): boolean {
+  const flag = process.env.REEMCO_XCITE_H2?.trim().toLowerCase();
+  return flag === "off" || flag === "0" || flag === "false";
+}
+
+/**
  * The production lane default: requests to the Xcite zone ride the HTTP/2
  * hop, everything else keeps the platform fetch byte-for-byte.
  *
@@ -130,7 +143,8 @@ export const xciteH2Fetch: FetchImpl = (url, init) => {
  * the routing itself can be tested without the network.
  */
 export function laneFetch(h2: FetchImpl = xciteH2Fetch): FetchImpl {
-  return (url, init) => (isXciteUrl(url) ? h2(url, init) : fetch(url, init));
+  return (url, init) =>
+    isXciteUrl(url) && !xciteH2Disabled() ? h2(url, init) : fetch(url, init);
 }
 
 /** The shared instance the lane collectors and `/api/echo` both use. */

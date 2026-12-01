@@ -180,6 +180,13 @@ async function startServer(port, cacheDir) {
         KV_REST_API_TOKEN: "",
         COLLECT_CACHE_DIR: path.join(cacheDir, "collect"),
         EVENTS_DIR: path.join(cacheDir, "events"),
+        // REEA-1475 — the Xcite lane now rides its own HTTP/2 transport, which
+        // calls undici's fetch directly and would therefore bypass the
+        // `globalThis.fetch` fixture above: live Xcite offers would leak real
+        // bytes into a document this gate promises is deterministic. Off
+        // returns every host to the platform fetch, so the measurement stays a
+        // function of the checked-out code.
+        REEMCO_XCITE_H2: "off",
         NODE_OPTIONS: `--require ${FIXTURE}`,
       },
       stdio: ["ignore", "pipe", "pipe"],

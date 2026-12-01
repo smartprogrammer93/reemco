@@ -45,6 +45,13 @@ describe("REEA-1303 page-weight budget gate", () => {
     expect(script).toContain("PAGE_WEIGHT:");
   });
 
+  // REEA-1475 — a lane transport that bypasses `globalThis.fetch` (the Xcite
+  // HTTP/2 hop) must not put live offers into the deterministic measurement:
+  // the gate's server env has to disable it.
+  it("disables the live Xcite HTTP/2 hop in the measured server", () => {
+    expect(script).toMatch(/REEMCO_XCITE_H2:\s*"off"/);
+  });
+
   it("ships the offline retailer fixture next to the gate", () => {
     const fixture = path.join(repoRoot, "scripts", "page-weight-fixture.cjs");
     expect(existsSync(fixture)).toBe(true);
