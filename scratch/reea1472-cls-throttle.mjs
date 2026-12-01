@@ -10,7 +10,7 @@ const runs = Number(process.argv[7] || 3);
 const cpu = Number(process.argv[8] || 4);
 
 const exe = "/opt/ms-playwright/chromium-1194/chrome-linux/chrome";
-const url = `${base}/${locale}/results?q=${encodeURIComponent(q)}`;
+const url = `${base}/${locale}/results?q=${encodeURIComponent(q)}&_r=${process.env.BUST ? Date.now() : ""}`;
 const browser = await chromium.launch({ executablePath: exe, args: ["--no-sandbox"] });
 
 for (let i = 0; i < runs; i++) {

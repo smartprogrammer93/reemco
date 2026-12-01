@@ -48,18 +48,39 @@ export function coverageLhTier(locale?: string): number {
    Unreserved, that late line pushes the whole visible grid down between
    flushes — the layout shift the acceptance line forbids. REEA-778: the
    reserve rides the SAME `meta-stamp coverage-line` grammar as the settled
-   sentence, sized to the locale's lh tier (EN one line, AR two), so the
-   real coverage line swaps into its own box and paints in-slot from the
-   first streamed flush. */
+   sentence, sized to the locale's lh tier, so the real coverage line swaps
+   into its own box and paints in-slot from the first streamed flush.
+   REEA-1472 — the tier now follows the SETTLED sentence's real wrapping per
+   viewport (the AR sentence is ~7 lines at 1280 and ~11 at 375), so a late
+   coverage line cannot push the shelf down; see `.coverage-ghost` in
+   globals.css. The ghost is invisible, so an over-reserve costs no pixels. */
 export function StampGhost({ locale }: { locale?: string } = {}) {
   return (
     <p
       className="meta-stamp coverage-line"
       aria-hidden
+      data-coverage-ghost="true"
       style={{ visibility: "hidden", minHeight: `${coverageLhTier(locale)}lh` }}
     >
       .
     </p>
+  );
+}
+
+/* REEA-1472 — the above-shelf meta block's reserve. `StageMeta` resolves on
+   the final snapshot; until then its fallback used to reserve only a single
+   coverage line, so a late meta/in-scope/thin-shelf block pushed the already
+   painted shelf down (~194px on AR 1280 laptop — the dominant remaining CLS).
+   These hidden lines carry the SAME classes as the settled lines, so the
+   reserve and the settled block share their typography and line count at
+   1280; the swap changes no height and the shelf never moves. */
+export function MetaGhost() {
+  return (
+    <div className="meta-ghost" aria-hidden data-meta-ghost="true">
+      <p className="meta-stamp" style={{ visibility: "hidden", font: "var(--rc-text-meta)", marginBlockStart: "6px" }}>.</p>
+      <p className="in-scope-count" style={{ visibility: "hidden", font: "var(--rc-text-body)", marginTop: "var(--rc-space-3)" }}>.</p>
+      <p className="thin-shelf-line" style={{ visibility: "hidden", font: "var(--rc-text-small)", marginTop: "var(--rc-space-2)" }}>.</p>
+    </div>
   );
 }
 

@@ -30,7 +30,7 @@ import {
   priceSanityStatusOf,
   type RenderedOffer,
 } from "@/lib/metrics-events";
-import { HeadingGhost, StampGhost, coverageLhTier } from "@/components/SkeletonSlots";
+import { HeadingGhost, MetaGhost, StampGhost, coverageLhTier } from "@/components/SkeletonSlots";
 // REEA-1362 — the state library (loading / partial / degraded / empty / stale)
 // lives in ONE module so the route flash and the streamed shell share the same
 // reserved geometry and the same honesty copy.
@@ -3456,7 +3456,9 @@ function StagedResults(props: {
           fallback={
             <>
               <StatusLegend locale={locale} />
-              <StampGhost locale={locale} />
+              {/* REEA-1472 — the meta block's own reserve, so its late lines
+                  do not push the already painted shelf. */}
+              <MetaGhost />
             </>
           }
         >

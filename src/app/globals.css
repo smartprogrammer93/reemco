@@ -988,6 +988,42 @@ html[lang="ar"] .coverage-line {
   overflow-wrap: anywhere;
   word-break: normal;
 }
+/* REEA-1472 — the invisible reserves for the late above-shelf block. The
+   settled AR coverage sentence wraps to ~7 lines at 1280 and ~11 at 375, so
+   the old 2lh ghost under-reserved by ~74px and a late coverage/meta boundary
+   pushed the already painted shelf down (the AR 1280 laptop CLS). The ghost is
+   `visibility:hidden`, so a generous reserve costs no visible pixels; the tier
+   tracks the settled sentence's real wrapping per locale and viewport. */
+[data-coverage-ghost="true"] {
+
+  min-height: 2lh !important;
+}
+@media (min-width: 641px){
+[data-coverage-ghost="true"] {
+
+    min-height: 3lh !important;
+  }
+html[lang="ar"] [data-coverage-ghost="true"] {
+
+    min-height: 7lh !important;
+  }
+}
+@media (max-width: 640px){
+[data-coverage-ghost="true"] {
+
+    min-height: 4lh !important;
+  }
+html[lang="ar"] [data-coverage-ghost="true"] {
+
+    min-height: 11lh !important;
+  }
+}
+/* The meta ghost is a wrapper only: its hidden children carry the settled
+   lines' own classes, fonts and margins, so the reserve matches their box. */
+.meta-ghost {
+
+  display: block;
+}
 /* REEA-793 B2 — lh tiers grow ONE STEP only in has-status mode (desktop 2lh
    -> 3lh; mobile EN 7lh -> 8lh; AR 5lh -> 6lh). Same !important single-owner
    pattern as the base tiers; the normal (no-status) pass is untouched. */

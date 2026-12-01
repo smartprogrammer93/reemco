@@ -6,11 +6,8 @@ const exe = "/opt/ms-playwright/chromium-1194/chrome-linux/chrome";
 const url = `${base}/ar/results?q=laptop`;
 const browser = await chromium.launch({ executablePath: exe, args: ["--no-sandbox"] });
 const variants = [
-  { name: "baseline", css: "" },
-  { name: "no coverage", css: ".rc-coverage-top{display:none!important}" },
-  { name: "no meta/in-scope/thin", css: ".rc-results-meta,.in-scope-count,.thin-shelf-line{display:none!important}" },
-  { name: "no zero-hero", css: ".zero-hero-line{display:none!important}" },
-  { name: "no all above-shelf extras", css: ".rc-coverage-top,.rc-results-meta,.in-scope-count,.thin-shelf-line,.zero-hero-line{display:none!important}" },
+  { name: 'baseline', css: '' },
+  { name: 'grid min-height 3600px', css: '.rc-results-grid{min-height:3600px}' },
 ];
 for (const v of variants) {
   const totals = [];
