@@ -60,6 +60,11 @@ import { sanitizeSearchQuery, sanitizePage } from "@/lib/search-params";
 import { filterProductsByStock, resolveResultsStock } from "@/lib/stock";
 import { appendEvents } from "@/lib/event-store";
 import { isBotUserAgent } from "@/lib/bot-ua";
+// REEA-1463 — explicit probe-serve identification. A smoke/QA harness labels
+// its request (header or reserved `?probe=1`); the predicate never guesses a
+// User-Agent, and the label is folded into the aggregate `probe_serves`
+// counter instead of being recorded as shopper demand.
+import { PROBE_HEADER, isProbeLabel } from "@/lib/probe";
 import { buildRenderEvents } from "@/lib/metrics-events";
 import { partitionByConfidence } from "@/lib/confidence";
 import { exactSkuKeep } from "@/lib/relevance";
@@ -177,6 +182,8 @@ async function readPreferenceHint(): Promise<{
   acceptLanguage: string | null;
   refresh: boolean;
   userAgent: string | null;
+  /** REEA-1463 — the explicit probe label (never a UA guess). */
+  probe: boolean;
   /** REEA-1321 — the locale the URL states (/ar...), which wins over cookies. */
   urlLocale: "en" | "ar" | undefined;
 }> {
@@ -193,13 +200,17 @@ async function readPreferenceHint(): Promise<{
       // REEA-965 — read for the shared bot-traffic decision only (FR-3.2);
       // the UA string itself is never stored on any event.
       userAgent: headersList.get("user-agent"),
+      // REEA-1463 — the explicit probe label, read from the documented header
+      // only. A probe is a known caller; the UA string is not consulted for
+      // this decision.
+      probe: isProbeLabel(headersList.get(PROBE_HEADER)),
       // REEA-1321 — the URL prefix is the source of truth (the proxy sets
       // x-locale only for /ar...), so a prefixed request renders AR even when
       // rc_locale says EN (AC3), and a bare request keeps the cookie chain.
       urlLocale: urlLocaleOf(headersList),
     };
   } catch {
-    return { cookie: undefined, localeCookie: undefined, acceptLanguage: null, refresh: false, userAgent: null, urlLocale: undefined };
+    return { cookie: undefined, localeCookie: undefined, acceptLanguage: null, refresh: false, userAgent: null, probe: false, urlLocale: undefined };
   }
 }
 
@@ -276,6 +287,13 @@ export default async function ResultsPage({
   // KWD-first local offers instead of a mixed KWD/SAR/EGP list. One tap on a
   // pill overwrites the hint and persists across sessions.
   const hint = await readPreferenceHint();
+  // REEA-1463 — one explicit probe decision for this serve: the documented
+  // header, or the reserved `?probe=1` parameter for a shell/curl probe. The
+  // UA predicate is a separate, unchanged signal (bot_serves); a probe label
+  // wins over it for the Pareto/zero-offer exclusion, so a browser-UA probe
+  // cannot enter shopper demand.
+  const probeParam = Array.isArray(params.probe) ? params.probe[0] : params.probe;
+  const probeServe = hint.probe || isProbeLabel(probeParam);
   const country = resolveResultsMarket(params.market, params.c, hint.cookie, hint.acceptLanguage);
   // REEA-279 — the same request-time read resolves the chrome locale: the
   // rc_locale cookie wins, then the coarse Accept-Language hint, then the
@@ -653,6 +671,11 @@ export default async function ResultsPage({
         // subtraction behind the clean CTR denominator (AC 7C-3/7C-4). The
         // UA string itself is never stored.
         botServe,
+        // REEA-1463 — the explicit probe label. One boolean per serve folds
+        // into the aggregate `probe_serves` counter and keeps the serve out
+        // of the zero-offer numerator; the Pareto gate below reads the same
+        // fact. No UA guess, no per-serve row, no query text added.
+        probeServe,
         // REEA-1451 — coverage instrumentation (see the fold above). The
         // Kuwait-answer terms are folded only for non-bot serves with ≥1
         // card, so bot/QA probes cannot move the coverage rate; the coupon
@@ -661,10 +684,12 @@ export default async function ResultsPage({
         cardsWithCoupon: couponCoverage.cardsWithCoupon,
         couponExpectedNoRender: couponCoverage.couponExpectedNoRender,
       });
-      if (!botServe) {
+      if (!botServe && !probeServe) {
         // REEA-1237 — one aggregate {term, count} row per week (no user id,
         // no session id, no per-serve row), marked with the same zero-offer
         // and filtered-empty facts so the Pareto fix can be targeted.
+        // REEA-1463 — a labelled probe never enters the demand Pareto, even
+        // when its UA looks like a browser.
         await recordQueryTerm(query, {
           zeroOffer: snapshotOutcome.zeroOffers === true,
           filteredEmpty,
@@ -696,7 +721,10 @@ export default async function ResultsPage({
   // here on the pure lib pieces) — the metrics count what the page counts,
   // so zero_result_shown fires exactly when the page shows the empty state.
   after(async () => {
-    if (!query || isBotUserAgent(hint.userAgent)) return;
+    // REEA-1463 — a labelled probe emits no server-side render event either:
+    // its search_performed / zero_result_shown is synthetic traffic, not a
+    // shopper read. The bot-UA gate is unchanged and still applies.
+    if (!query || isBotUserAgent(hint.userAgent) || probeServe) return;
     try {
       const snap = (await seededStaged.converged.then(
         (s) => s,
@@ -769,7 +797,7 @@ export default async function ResultsPage({
           serve counts exactly once and a new render (new query / refresh)
           counts again. The server records `searches` only when a query is
           present, so the beacon mirrors that population. Renders nothing. */}
-      {query ? <ResultsPageViewBeacon serveKey={queryId} /> : null}
+      {query ? <ResultsPageViewBeacon serveKey={queryId} probe={probeServe} /> : null}
       {/* REEA-965 — the per-query id rides the committed REEA-964 props seam:
           click events client-side join the same query execution's server-side
           search_performed through this value (FR-3.1). */}

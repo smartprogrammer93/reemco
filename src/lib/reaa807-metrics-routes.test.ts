@@ -154,6 +154,11 @@ describe("REEA-807 GET /api/metrics/weekly", () => {
       "offer_link_ctr_shopper_basis",
       "offer_link_ctr_shopper_null_reason",
       "offers_by_retailer",
+      // REEA-1463 — the auditable probe exclusion: an aggregate integer, its
+      // share of all serves, and the stored/legacy basis beside bot/shopper.
+      "probe_serves",
+      "probe_serves_basis",
+      "probe_serves_pct",
       // REEA-1334 — zero-exact-match population and its recovered subset.
       "recovery_shelf_searches",
       "retailer_adapter_attempts",
@@ -170,9 +175,14 @@ describe("REEA-807 GET /api/metrics/weekly", () => {
       "shopper_ttv",
       // REEA-1237 (PM scope extension) — the aggregate query-term Pareto
       "top_queries",
+      // REEA-1463 — the corrected Pareto's own basis (rows/serves/zero-offer
+      // rate + excluded legacy probe totals).
+      "top_queries_basis",
       "traffic_reconciliation",
       "zero_exact_match_searches",
       "zero_offer_searches",
+      // REEA-1463 — the zero-offer field's corrected basis.
+      "zero_offer_searches_basis",
     ]);
     // REEA-1148 AC-1 — the methodology block is always on the payload.
     expect(body.methodology).toBeTruthy();

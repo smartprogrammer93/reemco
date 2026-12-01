@@ -1,9 +1,11 @@
 import { chromium as pw } from "playwright-core";
 import chromium from "@sparticuz/chromium";
+// REEA-1463 — this crawl is probe traffic, not shopper demand.
+import { PROBE_HEADERS } from "./probe-headers.mjs";
 
 const exePath = await chromium.executablePath();
 const browser = await pw.launch({ executablePath: exePath, args: chromium.args, headless: true });
-const page = await browser.newPage();
+const page = await browser.newPage({ extraHTTPHeaders: PROBE_HEADERS });
 const BASE = "https://ns539626.ip-144-217-72.net";
 const pages = ["/", "/search", "/results?q=sony", "/results?q=asus", "/results?q=zzzqqq"];
 const all = new Map();

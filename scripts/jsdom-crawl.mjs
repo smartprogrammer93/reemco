@@ -4,8 +4,14 @@ const { JSDOM } = jsdom;
 const BASE = "https://ns539626.ip-144-217-72.net";
 const pages = ["/", "/search", "/results?q=sony", "/results?q=asus", "/results?q=zzzqqq"];
 
+// REEA-1463 — jsdom cannot set a request header here, so the documented
+// reserved query parameter is the explicit probe label.
+function probeUrl(path) {
+  return `${BASE}${path}${path.includes("?") ? "&" : "?"}probe=1`;
+}
+
 for (const p of pages) {
-  const dom = await JSDOM.fromURL(BASE + p, {
+  const dom = await JSDOM.fromURL(probeUrl(p), {
     runScripts: "dangerously",
     resources: "usable",
     pretendToBeVisual: true,

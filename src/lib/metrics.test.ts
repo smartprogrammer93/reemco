@@ -400,6 +400,8 @@ describe("REEA-807 store round-trip", () => {
       "latency_warm_band_lt_1s",
       "link_smoke",
       "offers_by_retailer",
+      // REEA-1463 — explicitly labelled probe serves (aggregate integer only).
+      "probe_serves",
       // REEA-1334 — zero-exact-match population and its recovered subset.
       "recovery_shelf_searches",
       "retailer_adapter_attempts",

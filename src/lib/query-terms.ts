@@ -68,6 +68,62 @@ export interface QueryTermCounters {
 export type WeekQueryTerms = Record<string, QueryTermCounters>;
 export type QueryTermsMap = Record<string, WeekQueryTerms>;
 
+/**
+ * REEA-1463 — the pre-label probe shape. Before the explicit
+ * `X-Reemco-Probe: 1` / `?probe=1` signal shipped, QA/smoke harnesses busted
+ * the memo cache with `q=<letter><epoch-ms>-<n>` (e.g. `f1796002588522-2`,
+ * `g1796002651744-3`). Those rows are test traffic, not shopper demand. The
+ * term store is not rewritten: the read path filters this documented legacy
+ * shape out of the published Pareto and reports the excluded rows/serves, so
+ * the W49 Pareto is corrected on the served stamp while the storage shape and
+ * 200-row cap stay unchanged. New probes are identified by the explicit label
+ * and never enter the store at all.
+ */
+export const LEGACY_PROBE_TERM_RE = /^[a-z]\d{10,}-\d+$/;
+
+/** True when a stored term is a pre-REEA-1463 cache-busting probe token. */
+export function isLegacyProbeTerm(term: string): boolean {
+  return LEGACY_PROBE_TERM_RE.test(term);
+}
+
+export interface LegacyProbeFilter {
+  /** The map with legacy probe terms removed; the input is not mutated. */
+  terms: WeekQueryTerms;
+  /** Legacy probe rows removed from the published Pareto. */
+  excludedRows: number;
+  /** Legacy probe serves carried by those rows. */
+  excludedServes: number;
+  /** Of those serves, the synthetic zero-offer marks removed. */
+  excludedZeroOffers: number;
+  /** Of those serves, the synthetic filtered-empty marks removed. */
+  excludedFilteredEmpty: number;
+}
+
+/**
+ * Pure: remove the documented pre-label probe shape from one week's term map
+ * and return the audit totals the weekly payload publishes. This is a
+ * read-time correction only — no stored counter is rewritten and no new
+ * identifier is created.
+ */
+export function filterLegacyProbeTerms(map: WeekQueryTerms): LegacyProbeFilter {
+  const terms: WeekQueryTerms = {};
+  let excludedRows = 0;
+  let excludedServes = 0;
+  let excludedZeroOffers = 0;
+  let excludedFilteredEmpty = 0;
+  for (const [term, counters] of Object.entries(map)) {
+    if (isLegacyProbeTerm(term)) {
+      excludedRows += 1;
+      excludedServes += counters.count;
+      excludedZeroOffers += counters.zero_offer;
+      excludedFilteredEmpty += counters.filtered_empty;
+      continue;
+    }
+    terms[term] = counters;
+  }
+  return { terms, excludedRows, excludedServes, excludedZeroOffers, excludedFilteredEmpty };
+}
+
 const CONTROL_CHARS = /[\u0000-\u001f\u007f]/g;
 
 /**

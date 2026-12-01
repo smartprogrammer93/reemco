@@ -478,6 +478,17 @@ export interface WeekCounters extends Record<TtvBand, number> {
    * stored (Data Minimization).
    */
   bot_serves: number;
+  /**
+   * REEA-1463 — served live searches explicitly labelled as a probe by a
+   * smoke/QA harness (`X-Reemco-Probe: 1` or `?probe=1`), and NOT already
+   * counted as a bot/health-check serve. It is disjoint from `bot_serves`
+   * (bot precedence: a labelled probe whose UA matches the bot predicate is
+   * counted once in `bot_serves`), so the published reconciliation
+   * `searches = bot_serves + probe_serves + shopper_serves + unexplained`
+   * cannot double count. Aggregate integer only — no UA, no query text, no
+   * per-serve row.
+   */
+  probe_serves: number;
   link_smoke: LinkSmokeCounters;
 }
 
@@ -537,6 +548,10 @@ export function emptyWeek(): WeekCounters {
     // REEA-1200 — bot/health-check serves excluded from the clean CTR
     // denominator. Weeks stored before this extension backfill 0.
     bot_serves: 0,
+    // REEA-1463 — explicitly labelled probe serves, disjoint from bot_serves.
+    // Weeks stored before this extension backfill 0; the read path adds any
+    // legacy probe terms excluded from the Pareto on the same week.
+    probe_serves: 0,
     link_smoke: emptyLinkSmoke(),
   };
 }
@@ -638,6 +653,10 @@ function backfillWeek(week: WeekCounters): WeekCounters {
     // REEA-1200 — bot/health-check serves (the named CTR-denominator
     // subtraction). Weeks stored before this extension backfill 0.
     "bot_serves",
+    // REEA-1463 — explicitly labelled probe serves. Weeks stored before this
+    // extension backfill 0; the weekly read adds legacy probe terms excluded
+    // from the Pareto for the same week.
+    "probe_serves",
     // REEA-1307 — first-card flush bands. Weeks stored before this extension
     // backfill 0 (an absent band is "no sample", never a fabricated latency).
     ...TTV_BAND_NAMES,
@@ -688,6 +707,16 @@ export function normalizeWeek(week: WeekCounters): WeekCounters {
     week.kuwait_answer_serves,
     week.kuwait_answer_denominator,
   );
+  // REEA-1463 — probe_serves is a subset of the non-bot serve population
+  // (bot precedence keeps the two counters disjoint), so a hostile blob
+  // cannot push it past `searches − bot_serves`.
+  week.probe_serves = Math.min(
+    week.probe_serves,
+    Math.max(0, week.searches - week.bot_serves),
+  );
+  // A zero-offer serve is one of the counted serves; a partial write can
+  // never make the numerator exceed its population.
+  week.zero_offer_searches = Math.min(week.zero_offer_searches, week.searches);
   // REEA-935 — per-outcome link-smoke aggregates. Weeks stored before the
   // extension have no ok/challenge: challenge backfills 0 (the old checker
   // had no challenge vocabulary) and ok backfills to checked - dead, so the
@@ -837,6 +866,17 @@ export interface SearchOutcome extends SearchOutcomeBase {
    */
   botServe?: boolean;
   /**
+   * REEA-1463 — true when the request carried the explicit probe label
+   * (`X-Reemco-Probe: 1` or `?probe=1`). One boolean per serve folds into the
+   * aggregate `probe_serves` counter and excludes the serve from the
+   * zero-offer numerator; the caller also skips the demand Pareto. The label
+   * is a request fact, never a UA guess. A labelled probe whose UA already
+   * matched the bot predicate is counted in `bot_serves` instead (bot
+   * precedence), so the two counters stay disjoint. Absent = false, so every
+   * pre-change caller stays byte-identical.
+   */
+  probeServe?: boolean;
+  /**
    * REEA-1451 — true when this serve's TOP-3 results-page shelf cards contain
    * ≥1 card carrying an in-market Kuwait merchant (lib/coverage-metrics.ts,
    * the same card predicate the depth fold uses). Folded only for non-bot
@@ -872,7 +912,10 @@ export function applySearchOutcome(
 ): WeekCountersMap {
   const w = ensureWeek(weeks, week);
   w.searches += 1;
-  if (outcome.zeroOffers) w.zero_offer_searches += 1;
+  // REEA-1463 — a labelled probe's zero-offer result is synthetic: it is not
+  // a shopper dead end. The bot-UA gate is unchanged; this is the explicit
+  // probe label only (see lib/probe.ts).
+  if (outcome.zeroOffers && outcome.probeServe !== true) w.zero_offer_searches += 1;
   // REEA-871 — cold-serve outcome: exactly one bucket per serve, so
   // cold_serves_full + cold_serves_pending == searches holds by construction.
   if (outcome.serveOutcome === "pending") w.cold_serves_pending += 1;
@@ -954,7 +997,13 @@ export function applySearchOutcome(
   // REEA-1200 (Bet 7C fold-in) — bot/health-check serves. Exactly one bump per
   // bot serve, and the reader clamps it to `searches` so
   // ctr_denominator_clean ≤ ctr_denominator_raw holds even on a hostile blob.
+  // REEA-1463 — bot precedence keeps the published reconciliation terms
+  // disjoint: a labelled probe whose UA already matched the bot predicate is
+  // counted here, not in `probe_serves`, so
+  // `bot_serves + probe_serves + shopper_serves + unexplained == searches`
+  // cannot double count.
   if (outcome.botServe === true) w.bot_serves += 1;
+  else if (outcome.probeServe === true) w.probe_serves += 1;
   for (const [merchant, hits] of Object.entries(outcome.offersByRetailer ?? {})) {
     const by = clampCount(hits);
     if (by > 0) bumpRetailer(w.offers_by_retailer, merchant, by);
@@ -1374,6 +1423,10 @@ const WEEKLY_SCALAR_FIELDS = [
   "recovery_shelf_searches",
   // REEA-1200 — bot/health-check serve aggregate (one integer per week).
   "bot_serves",
+  // REEA-1463 — explicitly labelled probe serve aggregate (one integer per
+  // week). MUST ride this list or the KV writer would never persist it (the
+  // REEA-1261 cross_market_cards class).
+  "probe_serves",
   // REEA-1451 — Kuwait-answer numerator/denominator and coupon coverage. They
   // MUST ride this list: a field present on the week record but absent here is
   // never persisted on the KV path (the REEA-1261 cross_market_cards class).

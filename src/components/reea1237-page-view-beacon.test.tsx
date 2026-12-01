@@ -82,6 +82,14 @@ describe("REEA-1237 results page-view beacon", () => {
     render(<ResultsPageViewBeacon serveKey="serve-1" />);
     expect(hasPageViewBeenCounted()).toBe(true);
   });
+
+  it("skips page_view for an explicitly labelled probe (REEA-1463)", () => {
+    render(<ResultsPageViewBeacon serveKey="serve-1" probe />);
+    expect(sent).toHaveLength(0);
+    // A probe page must not latch the share counter either: the probe is not a
+    // shopper page on either side of the CTR ratio.
+    expect(hasPageViewBeenCounted()).toBe(false);
+  });
 });
 
 describe("REEA-1396 product-detail page-view beacon", () => {

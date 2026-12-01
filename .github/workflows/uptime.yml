@@ -75,7 +75,10 @@ jobs:
           probe() { # <path> -> writes body to /tmp/body, echoes "<code> <seconds>"
             local res
             : > /tmp/body
-            res=$(curl -s -o /tmp/body -w '%{http_code} %{time_total}' --max-time 45 "$BASE$1" 2>/dev/null || true)
+            # REEA-1463 — every uptime GET is labelled a probe; the results
+            # page must not score this monitor as shopper demand.
+            res=$(curl -s -o /tmp/body -w '%{http_code} %{time_total}' --max-time 45 \
+              -H 'X-Reemco-Probe: 1' "$BASE$1" 2>/dev/null || true)
             [ -n "$res" ] || res="000 0"
             printf '%s' "$res"
           }

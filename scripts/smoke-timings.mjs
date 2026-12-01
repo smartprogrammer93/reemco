@@ -25,6 +25,8 @@
  *        import { measureResultsTimings } ...      (used by smoke-check.mjs)
  */
 import { fetchWithThrottleRetry } from "./smoke-http.mjs";
+// REEA-1463 — these 19 timing GETs are probe traffic, not shopper demand.
+import { PROBE_HEADERS } from "./probe-headers.mjs";
 
 const BASE = (process.env.SMOKE_BASE_URL || "https://ns539626.ip-144-217-72.net").replace(/\/$/, "");
 
@@ -74,6 +76,7 @@ export function hasFirstOfferCard(html) {
 }
 
 const HEADERS = {
+  ...PROBE_HEADERS,
   accept: "text/html,application/xhtml+xml",
   "accept-language": "en",
   "user-agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/126.0 Safari/537.36",

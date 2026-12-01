@@ -63,6 +63,8 @@ import { brotliDecompressSync } from "node:zlib";
 import { execSync } from "node:child_process";
 import { chromium as pw } from "playwright-core";
 import chromium from "@sparticuz/chromium";
+// REEA-1463 — the monitor's page loads are labelled probes, not shopper demand.
+import { PROBE_HEADERS } from "./probe-headers.mjs";
 
 const BASE = (process.env.BASE_URL || "https://ns539626.ip-144-217-72.net").replace(/\/$/, "");
 const OUT = process.env.OUT || "/tmp/reea1329-shelf-integrity.json";
@@ -749,6 +751,7 @@ if (!LANE_ONLY) {
       viewport: { width, height: width === 375 ? 812 : 900 },
       locale: locale === "ar" ? "ar-KW" : "en-KW",
       colorScheme: "light",
+      extraHTTPHeaders: PROBE_HEADERS,
     });
     if (locale === "ar") await ctx.addCookies([{ name: "rc_locale", value: "ar", url: BASE }]);
     const page = await ctx.newPage();

@@ -26,6 +26,10 @@ import { measureResultsTimings } from "./smoke-timings.mjs";
 import { classifyAttempt } from "./dead-link-smoke.mjs";
 import { fetchWithThrottleRetry, gotoWithThrottleRetry } from "./smoke-http.mjs";
 import { longestNotesArray, notesMerchants } from "./flight-notes.mjs";
+// REEA-1463 — every request this harness makes is explicitly labelled a probe,
+// so the weekly demand Pareto and zero-offer numerator cannot score smoke
+// traffic as shopper demand. The server reads only this label, never a UA.
+import { PROBE_HEADERS } from "./probe-headers.mjs";
 
 // REEA-1051 — default to the self-hosted production box (the Vercel alias is
 // the rollback path only and is currently deployment-disabled). Workflows
@@ -120,8 +124,10 @@ const browser = await pw.launch({
   headless: true,
 });
 const keeper = await browser.newPage();
+await keeper.setExtraHTTPHeaders(PROBE_HEADERS);
 await keeper.goto("about:blank");
 const page = await browser.newPage();
+await page.setExtraHTTPHeaders(PROBE_HEADERS);
 page.setDefaultTimeout(30000);
 
 await step(1, "home page loads (200, no fatal render error)", async () => {
@@ -223,6 +229,7 @@ await step(4, "results surface last-verified freshness (REEA-65)", async () => {
 //     and documentElement.scrollWidth must stay <=375 on every page.
 await step(5, "375px mobile pass: no horizontal overflow, CTAs in viewport (REEA-75)", async () => {
   const mobile = await browser.newPage({ viewport: { width: 375, height: 667 } });
+  await mobile.setExtraHTTPHeaders(PROBE_HEADERS);
   mobile.setDefaultTimeout(30000);
   const violations = [];
   const pages = ["/", `/results?q=${encodeURIComponent(FIXTURE_QUERY)}`];
@@ -326,7 +333,7 @@ await step(6, "catalog offer URLs resolve (link-health, advisory)", async () => 
         // Same headers the collector uses (REEA-93): amazon.eg answers plain
         // fetches with an Arabic apology interstitial; Accept-Language: en
         // makes the real SSR results page come back consistently.
-        const res = await fetch(url, { headers: { accept: "text/html,application/xhtml+xml", "accept-language": "en", "user-agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/126.0 Safari/537.36" }, redirect: "follow", signal: AbortSignal.timeout(15000) });
+        const res = await fetch(url, { headers: { ...PROBE_HEADERS, accept: "text/html,application/xhtml+xml", "accept-language": "en", "user-agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/126.0 Safari/537.36" }, redirect: "follow", signal: AbortSignal.timeout(15000) });
         // REEA-115: xcite answers stale/guessed slugs with HTTP 200 + a branded
         // "404: Page Not Found" shell — treat that title as a dead link too.
         const html = await res.text();
@@ -396,6 +403,7 @@ await step(7, "deployed results notes carry every registered adapter (REEA-238/2
     `${BASE}/results?q=${encodeURIComponent("iPhone 15")}`,
     () => ({
       headers: {
+        ...PROBE_HEADERS,
         "user-agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/126.0 Safari/537.36",
         cookie: "rc_refresh=1",
       },
@@ -487,7 +495,7 @@ await step(8, "served cache-window headers on /results and the /ar results addre
   const get = async (address) =>
     fetchWithThrottleRetry(
       `${BASE}${address}?q=${encodeURIComponent(FIXTURE_QUERY)}`,
-      () => ({ headers: { accept: "text/html", "cache-control": "max-age=0" }, redirect: "follow", signal: AbortSignal.timeout(15000) }),
+      () => ({ headers: { ...PROBE_HEADERS, accept: "text/html", "cache-control": "max-age=0" }, redirect: "follow", signal: AbortSignal.timeout(15000) }),
       { log: console.log },
     );
   const problems = [];
@@ -527,7 +535,7 @@ await step(9, "served CSP carries a fresh per-request nonce (REEA-1088)", async 
     const resp = await fetchWithThrottleRetry(
       `${BASE}/`,
       () => ({
-        headers: { accept: "text/html" },
+        headers: { ...PROBE_HEADERS, accept: "text/html" },
         redirect: "follow",
         signal: AbortSignal.timeout(15000),
       }),

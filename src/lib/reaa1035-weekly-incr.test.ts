@@ -312,7 +312,7 @@ describe("REEA-1035 stored schema + route byte-shape", () => {
       { kv, now: WEEK_MS },
     );
     const keyRe =
-      /^metrics:weekly:v2:\d{4}-W\d{2}:(searches|zero_offer_searches|zero_exact_match_searches|recovery_shelf_searches|cold_serves_full|cold_serves_pending|comparison_cards_total|comparison_cards_multi_retailer|comparison_cards_cross_market|coupon_cards_total|comparison_cards_with_coupon|coupon_cards_without_reason|kuwait_answer_serves|kuwait_answer_denominator|latency_band_(lt_1s|1_3s|3_10s|gt_10s)|latency_warm_band_(lt_1s|1_3s|3_10s|gt_10s)|ls_(runs|checked|dead|ok|challenge)|(offer|att|fail|lsbr_checked|lsbr_dead|lsbr_challenge):[^:]+)$/;
+      /^metrics:weekly:v2:\d{4}-W\d{2}:(searches|probe_serves|zero_offer_searches|zero_exact_match_searches|recovery_shelf_searches|cold_serves_full|cold_serves_pending|comparison_cards_total|comparison_cards_multi_retailer|comparison_cards_cross_market|coupon_cards_total|comparison_cards_with_coupon|coupon_cards_without_reason|kuwait_answer_serves|kuwait_answer_denominator|latency_band_(lt_1s|1_3s|3_10s|gt_10s)|latency_warm_band_(lt_1s|1_3s|3_10s|gt_10s)|ls_(runs|checked|dead|ok|challenge)|(offer|att|fail|lsbr_checked|lsbr_dead|lsbr_challenge):[^:]+)$/;
     for (const [key, value] of kv.entries) {
       expect(key).toMatch(keyRe);
       expect(value).toMatch(/^\d+$/);
@@ -393,6 +393,11 @@ describe("REEA-1035 stored schema + route byte-shape", () => {
       "offer_link_ctr_shopper_basis",
       "offer_link_ctr_shopper_null_reason",
       "offers_by_retailer",
+      // REEA-1463 — the auditable probe exclusion (aggregate integer, share,
+      // stored/legacy basis) beside bot/shopper.
+      "probe_serves",
+      "probe_serves_basis",
+      "probe_serves_pct",
       // REEA-1334 — zero-exact-match population and its recovered subset.
       "recovery_shelf_searches",
       "retailer_adapter_attempts",
@@ -409,9 +414,12 @@ describe("REEA-1035 stored schema + route byte-shape", () => {
       "shopper_ttv",
       // REEA-1237 (PM scope extension) — the aggregate query-term Pareto
       "top_queries",
+      // REEA-1463 — the corrected Pareto basis + zero-offer basis.
+      "top_queries_basis",
       "traffic_reconciliation",
       "zero_exact_match_searches",
       "zero_offer_searches",
+      "zero_offer_searches_basis",
     ]);
     expect(Object.keys(week.link_smoke as object).sort()).toEqual([
       "by_retailer",

@@ -105,6 +105,29 @@ jq -r '.samples[] | .query as $q | .notes[] | select(.merchant|test("Next Store|
 
 Do not retire Next Store or Lulu on this evidence alone: both are egress-reputation regressions against adapters that are unchanged and were verified on Vercel. Ounass was the only lane that failed on two egresses.
 
+## Probe traffic — explicit label required (REEA-1463)
+
+The weekly query Pareto (`/api/metrics/weekly` → `top_queries`) and the
+zero-offer numerator are **shopper** reads. A smoke, QA, uptime, deploy or
+monitor probe is known test traffic, so it must label its request:
+
+    X-Reemco-Probe: 1
+
+or, for a shell/curl probe, append the reserved query parameter `probe=1`
+(e.g. `/results?q=sony&probe=1`). The server predicate is
+`src/lib/probe.ts` and reads **only** that explicit label — never a
+User-Agent guess. A labelled probe is counted in the aggregate
+`probe_serves` counter, excluded from the demand Pareto and the zero-offer
+numerator, and its results-page `page_view` beacon is skipped. Harnesses under
+`scripts/` import `scripts/probe-headers.mjs`; the scheduled uptime/deploy
+probes send the header directly.
+
+Pre-label probes used `q=<letter><epoch-ms>-<n>` (e.g. `f1796002588522-2`).
+Those terms are removed from the published Pareto at read time
+(`filterLegacyProbeTerms`) without rewriting the stored term map, and the
+removed rows/serves are reported in `top_queries_basis` /
+`zero_offer_searches_basis`.
+
 ## Funnel instrumentation (REEA-37)
 
 Anonymous, cookie-free funnel events (`search_submitted`, `result_impressed`,

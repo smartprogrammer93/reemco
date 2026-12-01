@@ -27,15 +27,20 @@
  *   offer_link_ctr_shopper, offer_link_ctr_shopper_basis,
  *   offer_link_ctr_shopper_null_reason,
  *   shopper_ttv: { p50_ms, p75_ms, p90_ms, samples },
- *   traffic_reconciliation: { searches, bot_serves, shopper_serves,
- *                             unexplained, formula },
+ *   traffic_reconciliation: { searches, bot_serves, probe_serves,
+ *                             shopper_serves, unexplained, formula },
+ *   probe_serves, probe_serves_pct, probe_serves_basis,
+ *   zero_offer_searches_basis,
  *   top_queries: [{ term, count, zero_offer, filtered_empty }],
+ *   top_queries_basis: { rows, serves, zero_offer_serves,
+ *                        zero_offer_rate, legacy_probe_* },
  *   link_smoke: { runs, checked, ok, dead, challenge, by_retailer,
  *                 dead_rate, challenge_rate,
  *                 checkerContaminated?, methodologyNote? } } },
  *   methodology: { latency_band_clock, p90, shopper_visible_targets,
  *                  counter_naming, shopper_ttv, traffic_reconciliation,
- *                  ctr_denominators, ctr_shopper, top_queries, source } }
+ *                  ctr_denominators, ctr_shopper, top_queries,
+ *                  probe_identification, source } }
  *
  * REEA-1307 — two new fields and one published floor, no redefinitions:
  *  - `shopper_ttv` is the NEW shopper-visible clock (first-offer flush on the
@@ -211,7 +216,7 @@ import type { FunnelEvent } from "@/lib/events";
 import { ratioOf } from "@/lib/coverage-metrics";
 // REEA-1237 (PM scope extension, v5 read) — the per-week aggregate query-term
 // store: the zero-offer / filtered-empty Pareto, capped at 200 terms.
-import { readQueryTerms, topQueryTerms } from "@/lib/query-terms";
+import { filterLegacyProbeTerms, readQueryTerms, topQueryTerms } from "@/lib/query-terms";
 import type { QueryTermsMap } from "@/lib/query-terms";
 // REEA-1134 F5 — this read is the last API route without a rate-limit gate;
 // it now rides the same REEA-827 shared fixed-window gate as its siblings.
@@ -301,37 +306,49 @@ function servedStamp(): string {
 /**
  * REEA-1307 — the shopper-basis traffic reconciliation for one week.
  *
- * The equation the ticket asks for is `bot_serves + shopper_serves +
- * unexplained = searches`. Every term is clamped so a hostile blob can never
- * invert it: bot_serves ≤ searches, shopper_serves ≤ searches − bot_serves,
- * and `unexplained` is the non-negative residual. The residual is explained
- * in `methodology.traffic_reconciliation` — it is the non-bot-UA serves that
- * never fired a page-view beacon (non-JS fetchers with browser-like UAs,
- * prefetchers/link previews, and any beacon dropped in transit). It cannot be
- * driven to 0 from server-side data alone: the server knows the UA, not
- * whether the client executed the page. The payload states that explicitly
- * rather than pretending the two populations are the same.
+ * The equation the ticket asks for is `bot_serves + probe_serves +
+ * shopper_serves + unexplained = searches`. Every term is clamped so a
+ * hostile blob can never invert it: bot_serves ≤ searches, probe_serves ≤
+ * searches − bot_serves, shopper_serves ≤ searches − bot_serves −
+ * probe_serves, and `unexplained` is the non-negative residual. The residual
+ * is explained in `methodology.traffic_reconciliation` — it is the
+ * non-bot/non-probe serves that never fired a page-view beacon (non-JS
+ * fetchers with browser-like UAs, prefetchers/link previews, and any beacon
+ * dropped in transit). It cannot be driven to 0 from server-side data alone:
+ * the server knows the UA and the explicit probe label, not whether the
+ * client executed the page. The payload states that explicitly rather than
+ * pretending the populations are the same.
+ *
+ * REEA-1463 — `probeServes` is the explicit probe label only, and is disjoint
+ * from `botServes` (bot precedence in lib/metrics.ts). Legacy probe terms
+ * excluded from the Pareto are added to this term by the caller for a week
+ * recorded before the counter shipped; see `probe_serves_basis` on the
+ * payload.
  */
 export function trafficReconciliation(
   searches: number,
   botServes: number,
   shopperServes: number,
+  probeServes = 0,
 ): {
   searches: number;
   bot_serves: number;
+  probe_serves: number;
   shopper_serves: number;
   unexplained: number;
   formula: string;
 } {
   const s = nonNegInt(searches);
   const b = Math.min(nonNegInt(botServes), s);
-  const v = Math.min(nonNegInt(shopperServes), Math.max(0, s - b));
+  const p = Math.min(nonNegInt(probeServes), Math.max(0, s - b));
+  const v = Math.min(nonNegInt(shopperServes), Math.max(0, s - b - p));
   return {
     searches: s,
     bot_serves: b,
+    probe_serves: p,
     shopper_serves: v,
-    unexplained: Math.max(0, s - b - v),
-    formula: "bot_serves + shopper_serves + unexplained = searches",
+    unexplained: Math.max(0, s - b - p - v),
+    formula: "bot_serves + probe_serves + shopper_serves + unexplained = searches",
   };
 }
 
@@ -544,12 +561,39 @@ export function weeklyResponse(
     const w = read.weeks[week];
     // REEA-1307 — derived from the stored band counts, never stored raw.
     const ttv = ttvPercentiles(w);
+    // REEA-1463 — the legacy probe shape is excluded from the published
+    // Pareto at read time, and its removed serves are added to the explicit
+    // probe counter so the exclusion is auditable on the same stamp. The
+    // stored `probe_serves` counter is 0 for weeks recorded before the label
+    // shipped; the legacy term map is the only pre-ship source, so the
+    // payload states both components in `probe_serves_basis`.
+    const legacyProbe = filterLegacyProbeTerms(terms[week] ?? {});
+    const storedProbeServes = nonNegInt(w.probe_serves);
+    const probeServes = storedProbeServes + legacyProbe.excludedServes;
     // REEA-1307 — the shopper-basis reconciliation; the residual is explained
     // in methodology.traffic_reconciliation, not silently dropped. REEA-1396 —
     // this equation stays on the RESULTS serve population (`searches` counts
     // results serves only), so its shopper term is the results page views, not
-    // the combined CTR denominator.
-    const recon = trafficReconciliation(w.searches, w.bot_serves, views[week] ?? 0);
+    // the combined CTR denominator. REEA-1463 — the explicit probe term is
+    // published beside bot/shopper, clamped disjoint by trafficReconciliation.
+    const recon = trafficReconciliation(
+      w.searches,
+      w.bot_serves,
+      views[week] ?? 0,
+      probeServes,
+    );
+    // REEA-1463 — the share uses the same clamped probe term the payload
+    // publishes, so a hostile/legacy overflow cannot print a >100% share.
+    const probeServesPct = w.searches > 0 ? (recon.probe_serves / w.searches) * 100 : null;
+    // REEA-1463 — the corrected Pareto and its own basis: rows, serves and
+    // zero-offer marks over the published non-bot/non-probe population. The
+    // rate is a Pareto read (the term map is lossy under concurrency), not a
+    // decision counter; the denominator is stated so it cannot be mistaken
+    // for the all-serve `searches`.
+    const topQueries = topQueryTerms(legacyProbe.terms);
+    const paretoServes = topQueries.reduce((n, row) => n + row.count, 0);
+    const paretoZeroOffers = topQueries.reduce((n, row) => n + row.zero_offer, 0);
+    const paretoZeroRate = paretoServes > 0 ? paretoZeroOffers / paretoServes : null;
     // REEA-1396 — the shopper CTR basis, computed once from the two published
     // integers so the ratio is reproducible from the payload alone.
     const resultsViews = nonNegInt(views[week] ?? 0);
@@ -615,6 +659,27 @@ export function weeklyResponse(
     weeks[week] = {
       searches: w.searches,
       zero_offer_searches: w.zero_offer_searches,
+      // REEA-1463 — the zero-offer field states its corrected basis. The
+      // stored counter excludes explicit probe serves from this change on;
+      // the Pareto basis below carries the non-bot/non-probe term-level
+      // dead-end rate so a reader does not have to hand-filter the rows.
+      zero_offer_searches_basis: {
+        week,
+        population:
+          "serves whose converged answer carried zero offers, excluding explicit probe serves (`X-Reemco-Probe: 1` / `?probe=1`). Bot/health-check serves keep their existing treatment in this counter; the corrected Pareto excludes them too, so its term-level rate is the shopper read.",
+        excluded_probe_serves: recon.probe_serves,
+        denominator:
+          "searches = every served live search (bot, probe and shopper); the Pareto basis publishes the non-bot/non-probe term-level population and rate.",
+        pareto_serves: paretoServes,
+        pareto_zero_offer_serves: paretoZeroOffers,
+        pareto_zero_offer_rate: paretoZeroRate,
+        legacy_probe_rows_excluded: legacyProbe.excludedRows,
+        legacy_probe_serves_excluded: legacyProbe.excludedServes,
+        legacy_probe_zero_offers_excluded: legacyProbe.excludedZeroOffers,
+        note:
+          "the Pareto basis above is the term-level shopper dead-end read; `zero_offer_searches` remains the stored serve-level counter and excludes explicit probe serves from this build on.",
+        served_stamp: servedStamp(),
+      },
       offers_by_retailer: w.offers_by_retailer,
       // REEA-871/REEA-1148 — all-serve outcome split, published under honest
       // names (AC-2 choice: RENAMED). The stored counter has always folded
@@ -709,6 +774,26 @@ export function weeklyResponse(
       ctr_denominator_raw: w.searches,
       ctr_denominator_clean: Math.max(0, w.searches - Math.min(w.bot_serves, w.searches)),
       bot_serves: w.bot_serves,
+      // REEA-1463 — explicit probe serves beside bot/shopper so the exclusion
+      // is auditable rather than silent. `probe_serves` is disjoint from
+      // `bot_serves` (bot precedence), and the legacy Pareto-derived component
+      // is stated separately so a pre-counter week cannot pretend the stored
+      // counter saw it. The percentage is over `searches`; the Pareto share is
+      // in `top_queries_basis`.
+      probe_serves: recon.probe_serves,
+      probe_serves_pct: probeServesPct,
+      probe_serves_basis: {
+        week,
+        stored_counter: storedProbeServes,
+        legacy_probe_serves_excluded: legacyProbe.excludedServes,
+        legacy_probe_rows_excluded: legacyProbe.excludedRows,
+        total: recon.probe_serves,
+        denominator: "searches = every served live search counted by the server",
+        pct: probeServesPct,
+        population:
+          "explicit `X-Reemco-Probe: 1` / `?probe=1` serves, disjoint from bot_serves (bot precedence). For a week recorded before the counter shipped, the total adds the documented legacy probe terms removed from the Pareto at read time; serves that never entered the term map are not recoverable and stay in `unexplained`.",
+        served_stamp: servedStamp(),
+      },
       // REEA-1307 — the shopper-visible time-to-value block: first-offer flush
       // on the cold live-collection path, derived from the TTV band counts.
       // Null percentiles for a week with no sample (never 0 ms). This is a
@@ -786,7 +871,29 @@ export function weeklyResponse(
       // filtered-empty Pareto: aggregate {term, count} rows for this week,
       // highest count first, capped at 200. Each row carries the two dead-end
       // marks. No per-serve row, no user id, no session id.
-      top_queries: topQueryTerms(terms[week] ?? {}),
+      // REEA-1463 — the published rows are the non-bot/non-probe population:
+      // legacy `q=<letter><epoch-ms>-<n>` probe terms are removed at read
+      // time (storage shape and 200-row cap unchanged).
+      top_queries: topQueries,
+      top_queries_basis: {
+        week,
+        population:
+          "non-bot, non-probe shopper serves. Explicit probe serves are never recorded (lib/probe.ts); legacy probe terms are excluded from the stored map at read time.",
+        rows: topQueries.length,
+        serves: paretoServes,
+        zero_offer_serves: paretoZeroOffers,
+        zero_offer_rate: paretoZeroRate,
+        legacy_probe_rows_excluded: legacyProbe.excludedRows,
+        legacy_probe_serves_excluded: legacyProbe.excludedServes,
+        legacy_probe_zero_offers_excluded: legacyProbe.excludedZeroOffers,
+        null_reason:
+          paretoServes === 0
+            ? "no non-probe shopper term was recorded this week: the Pareto dead-end rate is null, never 0%."
+            : null,
+        served_stamp: servedStamp(),
+        note:
+          "counts are a Pareto read (one small per-week blob, read-modify-write), not a decision counter; a concurrent serve can lose an increment.",
+      },
       // REEA-935 — per-outcome counts plus the derived dead/challenge rates;
       // the annotation fields ride verbatim when stamped.
       link_smoke: { ...w.link_smoke, ...linkSmokeRates(w.link_smoke) },
@@ -928,7 +1035,7 @@ export function weeklyResponse(
         // REEA-1307 — the shopper-basis reconciliation, and why the residual
         // is explained rather than driven to zero.
         traffic_reconciliation:
-          "traffic_reconciliation states the shopper basis on one line: searches = bot_serves + shopper_serves + unexplained, with every term clamped so a hostile blob cannot invert it (bot_serves ≤ searches; shopper_serves ≤ searches − bot_serves; unexplained is the non-negative residual). searches is every served live search counted by the server; bot_serves is the subset whose User-Agent matched the shared bot/health-check predicate (lib/bot-ua.ts); shopper_serves is the client page_view beacon count (non-bot browsers that executed the page). unexplained is therefore the non-bot-UA serves that never fired a page-view beacon: non-JS fetchers with browser-like UAs (crawlers, link previews, prefetchers, HTTP clients), and any beacon lost in transit. It cannot be driven to 0 from server-side data alone — the server knows the UA, not whether the client executed the page. The W48 read (47,784 searches, 14,350 bot_serves, 8 shopper_serves) is dominated by this residual; the funnel's client search_submitted count is evidence that browsers did execute, but it is not bot-gated, so it cannot be subtracted from the server population. No new identifier is introduced. REEA-1396 — this equation is over the RESULTS serve population only (`searches` counts results serves), so its shopper term is the results-surface page views (shopper_serves); the product-detail page views (shopper_pdp_views) are published separately and are not part of this equation — they are the second half of the CTR denominator, not of the results-serve reconciliation.",
+          "traffic_reconciliation states the shopper basis on one line: searches = bot_serves + probe_serves + shopper_serves + unexplained, with every term clamped so a hostile blob cannot invert it (bot_serves ≤ searches; probe_serves ≤ searches − bot_serves; shopper_serves ≤ searches − bot_serves − probe_serves; unexplained is the non-negative residual). searches is every served live search counted by the server; bot_serves is the subset whose User-Agent matched the shared bot/health-check predicate (lib/bot-ua.ts); probe_serves is the subset explicitly labelled by a smoke/QA harness with `X-Reemco-Probe: 1` or `?probe=1`, and is DISJOINT from bot_serves (bot precedence: a labelled probe whose UA already matched the bot predicate is counted once in bot_serves). shopper_serves is the client page_view beacon count (non-bot, non-probe browsers that executed the page; the results-page beacon skips a labelled probe). unexplained is therefore the non-bot/non-probe serves that never fired a page-view beacon: non-JS fetchers with browser-like UAs (crawlers, link previews, prefetchers, HTTP clients), and any beacon lost in transit. It cannot be driven to 0 from server-side data alone — the server knows the UA and the explicit probe label, not whether the client executed the page. The W48 read (47,784 searches, 14,350 bot_serves, 8 shopper_serves) is dominated by this residual; the funnel's client search_submitted count is evidence that browsers did execute, but it is not bot-gated, so it cannot be subtracted from the server population. No new identifier is introduced. REEA-1396 — this equation is over the RESULTS serve population only (`searches` counts results serves), so its shopper term is the results-surface page views (shopper_serves); the product-detail page views (shopper_pdp_views) are published separately and are not part of this equation — they are the second half of the CTR denominator, not of the results-serve reconciliation. REEA-1463 — for a week recorded before the probe counter shipped, `probe_serves` adds the documented legacy probe terms removed from the Pareto at read time (see `probe_serves_basis`); serves that never entered the term map are not recoverable and stay in `unexplained`.",
         // REEA-1200 (Bet 7C fold-in) — AC 7C-3: each CTR denominator states
         // its own population on the wire. AC 7C-4: the difference is exactly
         // the named `bot_serves` counter, published beside both so the
@@ -944,7 +1051,7 @@ export function weeklyResponse(
         // REEA-1237 (PM scope extension, v5 read) — the term Pareto states
         // its own normalization and population on the wire.
         top_queries:
-          "top_queries = the week's aggregate query-term Pareto, highest count first, capped at 200 rows. Each row is {term, count, zero_offer, filtered_empty}: count = shopper serves for that term; zero_offer = of those, serves whose converged answer carried zero offers; filtered_empty = of those, residual false-empty serves (the page presented no-match while the run held a confident match the active filter hid; 0 when the escape rendered). Zero-offer and filtered-empty terms are included and marked, never dropped. Terms are normalized only for noise — case-folded, internal whitespace collapsed, control characters stripped, capped at 80 characters — and are NOT stemmed, so Arabic and Latin terms stay comparable. Bot/health-check serves are not recorded (the shared UA predicate, lib/bot-ua.ts), so a QA/smoke probe's term cannot dominate the Pareto. Storage is aggregate-only: one {term → three integers} map per ISO week, no user id, no session id, no per-serve row. The store admits up to 1,000 terms per week (above the published 200) so a term that first trends later in the week can still compete; a new term at saturation displaces a count-1 tail term and then accumulates. It is a small per-week blob written read-modify-write, so a concurrent serve can lose an increment; these counts are a Pareto read, not a decision counter.",
+          "top_queries = the week's aggregate query-term Pareto, highest count first, capped at 200 rows. Each row is {term, count, zero_offer, filtered_empty}: count = shopper serves for that term; zero_offer = of those, serves whose converged answer carried zero offers; filtered_empty = of those, residual false-empty serves (the page presented no-match while the run held a confident match the active filter hid; 0 when the escape rendered). Zero-offer and filtered-empty terms are included and marked, never dropped. Terms are normalized only for noise — case-folded, internal whitespace collapsed, control characters stripped, capped at 80 characters — and are NOT stemmed, so Arabic and Latin terms stay comparable. Bot/health-check serves are not recorded (the shared UA predicate, lib/bot-ua.ts), so a QA/smoke probe's term cannot dominate the Pareto. Storage is aggregate-only: one {term → three integers} map per ISO week, no user id, no session id, no per-serve row. The store admits up to 1,000 terms per week (above the published 200) so a term that first trends later in the week can still compete; a new term at saturation displaces a count-1 tail term and then accumulates. It is a small per-week blob written read-modify-write, so a concurrent serve can lose an increment; these counts are a Pareto read, not a decision counter. REEA-1463 — explicit probe serves (`X-Reemco-Probe: 1` / `?probe=1`) are never recorded, even when their UA looks like a browser; the documented legacy `q=<letter><epoch-ms>-<n>` probe shape is excluded from the published rows at read time, with the removed row/serve/zero-offer counts stated in `top_queries_basis` and `zero_offer_searches_basis`. The basis block publishes the corrected Pareto's rows, serves and zero-offer rate so the shopper dead-end read needs no hand-filtering; the stored map, its shape and the 200-row cap are unchanged.",
         // REEA-1255 — the WhatsApp share counter states its own population
         // and arithmetic on the wire, so the leading indicator is auditable.
         share_whatsapp:
@@ -963,7 +1070,11 @@ export function weeklyResponse(
         // REEA-1334 — the zero-exact-match split states its own populations.
         recovery_shelf:
           "zero_exact_match_searches = served results pages whose EXACT shelf rendered zero primary-scope cards while the run still held live rows. It is a DIFFERENT population from zero_offer_searches, which counts a snapshot with no products at all: a typo query such as `whirpool microwave` fetches real microwave ovens, so zero_offer_searches does not see it even though the exact shelf is empty. recovery_shelf_searches = the subset whose served document painted the REEA-1334 'closest matches' shelf (≥1 card). The residual zero_exact_match_searches − recovery_shelf_searches is the 'still dead' count, published so the reader can tell recovered from dead without any per-query row. Both are aggregate integers folded once per serve: no query text, no identifier, no per-serve record.",
-        source: "REEA-1148 bet #2 AC-6c/AC-8; REEA-1009 S1b; REEA-1200 bet 7C AC 7C-3/7C-4; REEA-1237 shopper CTR basis + top-query Pareto (v5 read); REEA-1255 WhatsApp share counter; REEA-1307 shopper-visible TTV + traffic reconciliation + CTR denominator floor; REEA-1334 zero-exact-match recovery-shelf split; REEA-1396 page_view/share reconciliation — product_view denominator + share-click page-view gate + basis-labelled CTR + W48 annotation; REEA-1451 Kuwait-answer rate + foreign-only card share + coupon coverage (additive, basis/null_reason labelled, no existing key redefined); band definitions unchanged (REEA-871/REEA-884)",
+        // REEA-1463 — the probe identification contract states itself on the
+        // wire, so a harness author does not have to read the code.
+        probe_identification:
+          "probe_serves is an aggregate integer of served live searches explicitly labelled by a smoke/QA harness. IDENTIFICATION IS EXPLICIT, NEVER A UA GUESS: the request must carry `X-Reemco-Probe: 1` (the documented header) or the reserved `?probe=1` query parameter. Both the server predicate (lib/probe.ts) and the harnesses under scripts/ plus the scheduled uptime/deploy probes apply the label. A labelled probe is excluded from the demand Pareto and from the zero-offer numerator, is not counted as a shopper page_view, and is counted once in `probe_serves` (unless its UA already matched the bot predicate, in which case bot precedence counts it in `bot_serves`). Legacy pre-label probes used `q=<letter><epoch-ms>-<n>`; those terms are removed from the published Pareto at read time and reported in `top_queries_basis`/`zero_offer_searches_basis` without rewriting the stored map. Aggregate only: no per-serve row, no session id, no query beyond the existing term map.",
+        source: "REEA-1148 bet #2 AC-6c/AC-8; REEA-1009 S1b; REEA-1200 bet 7C AC 7C-3/7C-4; REEA-1237 shopper CTR basis + top-query Pareto (v5 read); REEA-1255 WhatsApp share counter; REEA-1307 shopper-visible TTV + traffic reconciliation + CTR denominator floor; REEA-1334 zero-exact-match recovery-shelf split; REEA-1396 page_view/share reconciliation — product_view denominator + share-click page-view gate + basis-labelled CTR + W48 annotation; REEA-1451 Kuwait-answer rate + foreign-only card share + coupon coverage (additive, basis/null_reason labelled, no existing key redefined); REEA-1463 explicit probe-serve exclusion from the Pareto and zero-offer signal (probe_serves/probe_serves_pct + basis, legacy term filter); band definitions unchanged (REEA-871/REEA-884)",
       },
     },
     { headers: { "cache-control": "no-store" } },

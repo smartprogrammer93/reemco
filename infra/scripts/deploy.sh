@@ -324,7 +324,9 @@ wait_ready() {
       code=$(curl -s -o /tmp/reemco-ready-health.json -w '%{http_code}' -m 60 \
         "http://127.0.0.1:${port}/api/health" || echo 000)
       if [ "$code" = "200" ]; then
+        # REEA-1463 — the readiness GET is a probe, not shopper demand.
         search=$(curl -s -o /dev/null -w '%{http_code}' -m 90 \
+          -H 'X-Reemco-Probe: 1' \
           "http://127.0.0.1:${port}/results?q=iphone+17+pro" || echo 000)
         if [ "$search" = "200" ]; then
           log "slot $slot ready: stamp=$tag health=200 search=200"

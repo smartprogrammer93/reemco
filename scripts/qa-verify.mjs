@@ -11,6 +11,9 @@
 import { existsSync, writeFileSync } from "node:fs";
 import { chromium as pw } from "playwright-core";
 import chromium from "@sparticuz/chromium";
+// REEA-1463 — QA's page loads are labelled probes so they cannot enter the
+// shopper demand Pareto or the zero-offer numerator.
+import { PROBE_HEADERS } from "./probe-headers.mjs";
 
 const BASE = (process.env.QA_BASE_URL || "https://reemco-price-compare-preview.surge.sh").replace(/\/$/, "");
 const EVIDENCE_PATH = process.env.QA_EVIDENCE || "/work/scratch/evidence.json";
@@ -273,7 +276,7 @@ await timed(async () => {
 // land, return job JSON (machine timestamps) + timing + cookie surface.
 async function liveVisit(opts = {}) {
   const b = await ensureBrowser();
-  const ctx = await b.newContext({ viewport: { width: 1280, height: 800 }, ...opts });
+  const ctx = await b.newContext({ viewport: { width: 1280, height: 800 }, extraHTTPHeaders: PROBE_HEADERS, ...opts });
   const p = await ctx.newPage();
   p.setDefaultTimeout(20000);
   const headers = [];
@@ -358,7 +361,7 @@ await timed(async () => {
 // RT AC-4: machine per-offer collectedAt vs server clock (+-5s)
 await timed(async () => {
   const b = await ensureBrowser();
-  const ctx = await b.newContext({ viewport: { width: 1280, height: 800 } });
+  const ctx = await b.newContext({ viewport: { width: 1280, height: 800 }, extraHTTPHeaders: PROBE_HEADERS });
   const p = await ctx.newPage();
   p.setDefaultTimeout(20000);
   await p.goto(`${BASE}/results?q=iPhone%2017%20Pro`, { waitUntil: "commit" });
@@ -422,7 +425,7 @@ await timed(async () => {
 // RT AC-3 cached label lifecycle + RT AC-2 arrival staging on product page
 await timed(async () => {
   const b = await ensureBrowser();
-  const ctx = await b.newContext({ viewport: { width: 1280, height: 800 } });
+  const ctx = await b.newContext({ viewport: { width: 1280, height: 800 }, extraHTTPHeaders: PROBE_HEADERS });
   const p = await ctx.newPage();
   p.setDefaultTimeout(20000);
   await p.goto(`${BASE}/results?q=iPhone%2017%20Pro`, { waitUntil: "commit" });
@@ -503,7 +506,7 @@ await timed(async () => {
 // RT AC-5 all-failure: api unavailable -> retry/error within ceiling, never blank
 await timed(async () => {
   const b = await ensureBrowser();
-  const ctx = await b.newContext({ viewport: { width: 1280, height: 800 } });
+  const ctx = await b.newContext({ viewport: { width: 1280, height: 800 }, extraHTTPHeaders: PROBE_HEADERS });
   const p = await ctx.newPage();
   p.setDefaultTimeout(15000);
   await p.route("**/api/**", (route) => route.abort());
@@ -545,7 +548,7 @@ await timed(async () => {
 // chip state is observable; capture mixed chip states + card rise steps.
 await timed(async () => {
   const b = await ensureBrowser();
-  const ctx = await b.newContext({ viewport: { width: 1280, height: 800 } });
+  const ctx = await b.newContext({ viewport: { width: 1280, height: 800 }, extraHTTPHeaders: PROBE_HEADERS });
   const p = await ctx.newPage();
   p.setDefaultTimeout(20000);
   await p.route("**/api/collect-jobs/**", async (route) => {
@@ -592,7 +595,7 @@ await timed(async () => {
   const queries = ["iPhone 17 Pro", "WH-1000XM6", "Scope II keyboard", "sony", "samsung", "dyson", "jbl", "logitech", "anker", "apple watch"];
   const rows = [];
   const b = await ensureBrowser();
-  const ctx = await b.newContext({ viewport: { width: 1280, height: 800 } });
+  const ctx = await b.newContext({ viewport: { width: 1280, height: 800 }, extraHTTPHeaders: PROBE_HEADERS });
   const p = await ctx.newPage();
   p.setDefaultTimeout(15000);
   let firstHref = null;

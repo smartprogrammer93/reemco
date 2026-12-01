@@ -36,6 +36,8 @@
  */
 
 import { fetchWithThrottleRetry } from "./smoke-http.mjs";
+// REEA-1463 — the burst and /api/echo reads are probe traffic.
+import { PROBE_HEADERS } from "./probe-headers.mjs";
 
 const args = process.argv.slice(2);
 function argValue(name, fallback = "") {
@@ -135,7 +137,7 @@ async function readEcho(label) {
   const res = await fetchWithThrottleRetry(
     `${BASE}/api/echo`,
     () => ({
-      headers: { accept: "application/json" },
+      headers: { ...PROBE_HEADERS, accept: "application/json" },
       redirect: "follow",
       signal: AbortSignal.timeout(60_000),
     }),
@@ -175,6 +177,7 @@ async function burst() {
           url,
           () => ({
             headers: {
+              ...PROBE_HEADERS,
               accept: "text/html",
               // Force the cold/staged render the gate is about; a warm serve
               // replays a snapshot and skips the fan-out.

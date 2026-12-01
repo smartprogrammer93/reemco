@@ -22,6 +22,12 @@
  * do execute JS — never inflate the shopper denominator. Non-JS crawlers
  * never reach a beacon at all.
  *
+ * REEA-1463 probe gate: a serve explicitly labelled `X-Reemco-Probe: 1` (or
+ * `?probe=1`) is not a shopper page even when its UA looks like a browser.
+ * The server passes that request fact down as `probe`; the beacon then skips
+ * `page_view` (and does not latch the share counter), so `shopper_serves` and
+ * the results-serve reconciliation stay disjoint from `probe_serves`.
+ *
  * Non-visual: renders nothing. Fire-and-forget; a lost beacon degrades the
  * aggregate count, never the page.
  */
@@ -29,16 +35,22 @@ import { useEffect, useRef } from "react";
 import { markPageViewCounted } from "@/lib/page-view-ack";
 import { trackEvents } from "@/lib/telemetry";
 
-export default function ResultsPageViewBeacon({ serveKey }: { serveKey: string }) {
+export default function ResultsPageViewBeacon({
+  serveKey,
+  probe = false,
+}: {
+  serveKey: string;
+  probe?: boolean;
+}) {
   // Component-local memory only — no cookie, no localStorage, no session id.
   const firedRef = useRef<string | null>(null);
   useEffect(() => {
-    if (!serveKey || firedRef.current === serveKey) return;
+    if (!serveKey || probe || firedRef.current === serveKey) return;
     firedRef.current = serveKey;
     // REEA-1396 — latch only when the beacon survived the bot gate, so the
     // share counter (which reads the latch) is on the same basis as this
     // serve count: a dropped view can never license a counted share click.
     if (trackEvents([{ type: "page_view" }])) markPageViewCounted();
-  }, [serveKey]);
+  }, [serveKey, probe]);
   return null;
 }
