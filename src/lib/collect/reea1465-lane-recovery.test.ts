@@ -193,6 +193,17 @@ function nextStoreGrid(): string {
   );
 }
 
+/** The markdown render the ladder now leads with (measured shape). */
+function nextStoreMarkdown(): string {
+  return (
+    "Title: Search results for: 'laptop'\n\n" +
+    "**[Razer Laptop Sleeve 16](https://www.nextstore.com.kw/razer-laptop-sleeve.html \"Razer Laptop Sleeve 16\")**" +
+    "[Razer](https://www.nextstore.com.kw/brand/razer) KD 34.000\n\n" +
+    "**[UGreen Desktop Laptop Stand](https://www.nextstore.com.kw/ugreen-laptop-stand.html \"UGreen Desktop Laptop Stand\")**" +
+    "[UGreen](https://www.nextstore.com.kw/brand/ugreen) KD 5.000\n"
+  );
+}
+
 function nextStoreNoMatch(): string {
   return "<html><head><title>Search results for: 'panadol'</title></head><body>Your search did not match any products.</body></html>";
 }
@@ -250,8 +261,11 @@ describe("REEA-1465 Next Store grid", () => {
 });
 
 describe("REEA-1465 relay-first lane ladder", () => {
-  it("Next Store answers from the relay while every plain hop is blocked", async () => {
-    relayHtml = nextStoreGrid();
+  it("Next Store answers from the markdown relay in ONE call while every plain hop is blocked", async () => {
+    // REEA-1465 — the html render answers the shell on nearly every query on
+    // this zone, so leading with it spent a relay slot on an unusable answer
+    // and put the deployment on the provider's ceiling. Markdown leads now.
+    relayText = nextStoreMarkdown();
     const settled = await collectSettled(laneOf("Next Store"), "laptop", fetch, {
       deadlineAt: Date.now() + 16_000,
     });
@@ -327,7 +341,7 @@ describe("REEA-1465 relay body cache at the measured page sizes", () => {
 
 describe("REEA-1465 deployment-wide relay budget", () => {
   it("spends one shared fixed-window counter key per relay call", async () => {
-    relayHtml = nextStoreGrid();
+    relayText = nextStoreMarkdown();
     await collectSettled(laneOf("Next Store"), "laptop", fetch, { deadlineAt: Date.now() + 16_000 });
     const windowId = Math.floor(Date.now() / 60_000);
     const key = relayBudgetKey("jina", windowId);
@@ -338,7 +352,7 @@ describe("REEA-1465 deployment-wide relay budget", () => {
     // A burst of workers serving one query all miss the same URL and all ask
     // for a slot; the one that wins is already writing the body. The blocked
     // hop waits one beat and replays that write instead of failing the lane.
-    relayHtml = nextStoreGrid();
+    relayText = nextStoreMarkdown();
     for (let i = 0; i < 20; i++) {
       await collectSettled(laneOf("Next Store"), `burst-${i}`, fetch, { deadlineAt: Date.now() + 16_000 });
     }
@@ -355,7 +369,7 @@ describe("REEA-1465 deployment-wide relay budget", () => {
   it("degrades instead of overrunning the provider quota once the shared window is spent", async () => {
     // 20/60 s is the published free ceiling; the 21st call in the same window
     // must degrade rather than earn a 429 and a 20 s cooldown.
-    relayHtml = nextStoreGrid();
+    relayText = nextStoreMarkdown();
     for (let i = 0; i < 20; i++) {
       await collectSettled(laneOf("Next Store"), `query-${i}`, fetch, { deadlineAt: Date.now() + 16_000 });
     }

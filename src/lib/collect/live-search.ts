@@ -2380,10 +2380,25 @@ export const COLLECTORS: RetailerCollector[] = [
         body !== "" &&
         !/Just a moment\.\.\.|Sorry, you have been blocked|cf-error-details/i.test(body) &&
         /Search results for/i.test(body);
-      // REEA-1465 — the html render with an explicit wait selector. Measured
-      // live 2026-12-01: `laptop` answered 402 KB / 13 `product-item-link`
-      // cards / 14 priced spans in 859 ms, and `kettle` 352 KB in 7.6 s, where
-      // the bare render raced the paint and handed back the 5.9 KB shell.
+      // REEA-1465 — MARKDOWN FIRST. Re-measured on the served head
+      // 7c4ed4026eb5: jina's html render of this zone answers the 5.9 KB
+      // "Just a moment" shell on nearly every query (laptop, tablet, monitor,
+      // keyboard, printer, router all measured shell-only), while the markdown
+      // render carries the painted grid with the storefront's own "Search
+      // results for" title. Leading with html therefore spent one relay call
+      // per attempt on an answer the ladder could not use, and the box needs
+      // every slot: at ~6 attempts/min per lane the two-hop shape put the
+      // deployment on the provider's 20/60 s ceiling and the losers settled
+      // blocked. Markdown-first spends ONE call and answers. The html render
+      // stays behind it as an independent capacity for the rounds where the
+      // markdown render is refused.
+      const markdown = await relayMarkdown(searchUrl, "Search results for");
+      if (markdown) {
+        const mdHits = nextStoreMarkdownHits(markdown, query);
+        await writeLaneHits("Next Store", searchUrl, mdHits);
+        // A real page with no matching rows is the store saying "no match".
+        return mdHits;
+      }
       const relayed = await jinaClearedHtml(
         searchUrl,
         ["product-item-link", "Search results for"],
@@ -2398,15 +2413,6 @@ export const COLLECTORS: RetailerCollector[] = [
         // A real page with no product grid at all is the store saying "no match".
         await writeLaneHits("Next Store", searchUrl, []);
         return [];
-      }
-      // REEA-1221 — the markdown render as an independent capacity: it carries
-      // the painted grid even when the html mode answers the shell.
-      const markdown = await relayMarkdown(searchUrl, "Search results for");
-      if (markdown) {
-        const mdHits = nextStoreMarkdownHits(markdown, query);
-        await writeLaneHits("Next Store", searchUrl, mdHits);
-        // A real page with no matching rows is the store saying "no match".
-        return mdHits;
       }
       // Second, independent capacity: the meta-relay's rendered HTML.
       const relayedHtml = await relayClearedHtml(searchUrl, ".product-item-link");
