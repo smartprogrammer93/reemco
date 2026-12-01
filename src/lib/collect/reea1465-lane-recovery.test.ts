@@ -47,6 +47,7 @@ import {
 } from "@/lib/collect/live-search";
 import {
   jinaClearedHtml,
+  relayMarkdown,
   jinaHeaders,
   jinaRetryHeaders,
   laneHitsKey,
@@ -68,6 +69,8 @@ let relayHtml = "";
 let relayText = "";
 /** When set, the relay answers this status instead of the body. */
 let relayStatus = 200;
+/** REEA-1465 — a per-call markdown script, so the three-attempt hop can be pinned. */
+let markdownQueue: string[] = [];
 
 function reset(): void {
   table.clear();
@@ -76,6 +79,7 @@ function reset(): void {
   relayHtml = "";
   relayText = "";
   relayStatus = 200;
+  markdownQueue = [];
   resetRelayState();
   // REEA-1465 — re-assert this file's env before EVERY case. `getSharedKv()`
   // resolves once and caches, so the very first call must already see the fake
@@ -130,7 +134,7 @@ vi.stubGlobal(
       }
       // The html hop reads relayHtml; the markdown hop reads relayText.
       const mode = (init?.headers as Record<string, string> | undefined)?.["x-respond-with"];
-      const body = mode === "markdown" ? relayText : relayHtml;
+      const body = mode === "markdown" && markdownQueue.length > 0 ? markdownQueue.shift()! : mode === "markdown" ? relayText : relayHtml;
       return new Response(body, { headers: { "content-type": "text/html" } });
     }
     // Every plain hop from this egress answers Cloudflare's block page.
@@ -320,6 +324,22 @@ describe("REEA-1465 parsed-row cache", () => {
     const url = "https://www.nextstore.com.kw/catalogsearch/result/index/?q=panadol";
     await writeLaneHits("Next Store", url, []);
     expect(await readLaneHits("Next Store", url)).toEqual([]);
+  });
+});
+
+describe("REEA-1465 three-attempt markdown hop", () => {
+  it("keeps rendering until one attempt is not the Cloudflare interstitial", async () => {
+    // Measured on 5347a050f87e: the honest echo cell reported nextStore
+    // "challenge-shell" with headroom 20 of 20 — the provider rendered the
+    // interstitial, not the page. Two attempts at a ~50% shell rate leave ~25%
+    // success, which was the lane's day rate; a third independent render takes
+    // the failure probability to ~12.5%.
+    const shell = "Title: Just a moment...\n\nWarning: Target URL returned error 403\n\nMarkdown Content:\n";
+    markdownQueue = [shell, shell, nextStoreMarkdown()];
+    const url = "https://www.nextstore.com.kw/catalogsearch/result/index/?q=three-attempt";
+    const out = await relayMarkdown(url, "Search results for");
+    expect(out).toContain("Search results for: 'laptop'");
+    expect(relayCalls).toBe(3);
   });
 });
 
