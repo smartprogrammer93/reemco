@@ -20,7 +20,9 @@
  *   latency_band_gt_10s, latency_p90_ms,
  *   latency_warm_band_lt_1s, latency_warm_band_1_3s,
  *   latency_warm_band_3_10s, latency_warm_band_gt_10s,
- *   comparison_depth: { cards_total, cards_multi_retailer, ratio },
+ *   comparison_depth: { cards_total, cards_multi_retailer, cross_market_cards,
+ *                       ratio, pre_change_reference, duplicate_cards,
+ *                       dedupe_ratio, basis, null_reason },
  *   filtered_empty_searches,
  *   offer_link_clicks,
  *   shopper_serves, shopper_pdp_views, ctr_denominator_shopper,
@@ -198,6 +200,19 @@
  *  Every new metric carries `basis` (denominator, exclusions, window, served
  *  stamp, counter ship day, partial-week flag) and a `null_reason` path; the
  *  methodology block states the same populations on the wire.
+ *
+ * REEA-1485 — comparison_depth basis labelling (REEA-1482 `metric` v1.0 §8
+ * contract gap). ADDITIVE ONLY: the depth block gains `basis` (week,
+ * numerator, denominator, exclusions, window, served_stamp,
+ * counter_shipped_at, partial_week, note) and `null_reason`, and the
+ * methodology block gains `comparison_depth`. `ratio`, `cards_total`,
+ * `cards_multi_retailer`, `cross_market_cards`, `pre_change_reference`,
+ * `duplicate_cards` and `dedupe_ratio` keep their exact values and meanings
+ * (the historical 0-when-empty ratio included). The basis pins the contract's
+ * population (shelf-quality, bot-inclusive, EN/AR pooled, Kuwait-only), the
+ * partial-week state (the counters shipped 2026-11-30, so W49 is partial) and
+ * the §5 "what this does not measure" line, so a reader cannot read the
+ * ratio without its week, stamp, population or partial state.
  */
 import {
   COLD_RECORDING_CAP_MS,
@@ -743,6 +758,35 @@ export function weeklyResponse(
                 w.comparison_cards_total - Math.min(w.duplicate_cards, w.comparison_cards_total),
               ) / w.comparison_cards_total
             : 1,
+        // REEA-1485 — the REEA-1482 `metric` v1.0 basis labelling. The number
+        // above is unchanged; this object only says which week, stamp,
+        // population and partial state it belongs to, so a depth read cannot
+        // be quoted without them (§4 reading rule). Population and fold are
+        // exactly the contract's §1/§2: shelf-quality, bot-inclusive, EN/AR
+        // pooled, Kuwait-only, viewport-unfiltered.
+        basis: {
+          week,
+          numerator:
+            "cards_multi_retailer = served results-page shelf cards whose offer set includes ≥2 distinct in-market Kuwait retailers, each counted retailer carrying a non-flagged offer (sanity status ok and ratioToMedian ≥ 0.1). A merchant counts once per card regardless of how many offer rows it holds; cross-market merchants never count toward depth.",
+          denominator:
+            "cards_total = all served results-page shelf cards in the week, deduped by productId. Cross-market-only cards stay in this denominator (they are shelf cards) and never in the numerator.",
+          exclusions:
+            "bot/health-check serves are INCLUDED in both terms — this is a shelf-quality metric, not shopper traffic; no locale filter (EN and AR pooled); no viewport filter; possible-mismatch offers are excluded from the merchant count by the sanity gate; duplicate cards are folded by productId and duplicate offer rows by merchant+price+URL.",
+          window: week,
+          served_stamp: servedStamp(),
+          counter_shipped_at: new Date(COVERAGE_COUNTERS_SHIPPED_AT_MS)
+            .toISOString()
+            .slice(0, 10),
+          partial_week: !coverageComplete,
+          note: coverageShipNote,
+        },
+        // REEA-1485 — a zero denominator is explained on the wire. The ratio
+        // above keeps its historical 0-when-empty value (AC-4: not
+        // redefined); this field is the reason that 0 is not a 0% depth.
+        null_reason:
+          nonNegInt(w.comparison_cards_total) > 0
+            ? null
+            : "no results-page shelf card was recorded this week (cards_total 0): 0/0 is not a card share. The historical ratio stays 0 and must not be read as 0% depth.",
       },
       // REEA-1114 AC6 / REEA-1267 — false-empty numerator. REEA-1267 corrected
       // it to the lie the shopper saw: the served page presented the no-match
@@ -1063,6 +1107,11 @@ export function weeklyResponse(
           "foreign_only_card_share = comparison_depth.cross_market_cards ÷ comparison_depth.cards_total, published as its own named ratio beside the unchanged comparison_depth block. It is the share of served results-page shelf cards with no in-market Kuwait merchant at all (a foreign-only card) — the complement-side read the REEA-1450 floor ticket scores. Population and fold are exactly comparison_depth's: deduped by productId, duplicate offer rows folded, bot serves included (so it reconciles with the published cards_total), no locale filter. NULL: cards_total 0 answers null with a reason, never 0%; the existing comparison_depth.ratio keeps its historical 0-when-empty behavior untouched.",
         coupon_coverage:
           "coupon_coverage = cards_with_coupon ÷ cards_total over served results-page shelf cards, plus coupon_cards_without_reason. A card counts as cards_with_coupon only when its rendered card carries ≥1 coupon line: the fold runs the renderer's own chain (visibleShelfOffers → realCouponsFor → buildCouponRows in lib/coupon-rows.ts), so a derived was-price markdown that the card does not show is not a coupon and cannot inflate the claim. coupon_cards_without_reason counts cards where a REAL (non-derived) coupon record existed but no line rendered — the unexplained render gap; it is 0 when there was no real coupon to show (today's shelves carry only derived was-price entries, so the truthful read is 0 coupon cards, 0 unexplained, ratio 0.0). cards_total is the counter's own post-ship card population, so numerator and denominator share a basis even in the week the counter ships. bot serves are INCLUDED (the question is what the shelf shows); EN and AR serves share the denominator. NULL: a zero denominator answers null with a reason, never 0%.",
+        // REEA-1485 — the headline coverage metric states its own contract on
+        // the wire (REEA-1482 `metric` v1.0 §1 definition, §2 basis, §5
+        // "what this does not measure"). Text only: no counter or value moves.
+        comparison_depth:
+          "comparison_depth = cards_multi_retailer ÷ cards_total, the in-market depth headline coverage number (REEA-1482 `metric` v1.0 §1). DEFINITION: served results-page shelf cards whose offer set includes ≥2 distinct in-market Kuwait retailers, each counted retailer carrying a non-flagged offer (sanity status ok and ratioToMedian ≥ 0.1), over all served results-page shelf cards in the week, deduped by productId. In-market is market-scoped to Kuwait through the same comparisonMerchantsOf(..., 'KW') predicate the Kuwait-answer counter uses; a merchant counts once per card regardless of how many offer rows it holds; duplicate offer rows are folded by merchant+price+URL; cross-market merchants never count toward depth, and cross-market-only cards stay in the denominator but never in the numerator. Distinct means retailer identity, not offer rows or prices. Unit: card share, not serve share and not card count. BASIS (§2): every served query in the week, no fixed panel or query allowlist (the top_queries Pareto is a separate block); EN and AR pooled, with no per-locale split; the server-rendered results-page shelf card population, not viewport-filtered; bot/health-check serves INCLUDED in both terms because this is a shelf-quality metric, not a shopper-traffic metric (shopper reach is read separately via shopper_serves/shopper_ttv/CTR); Kuwait only. WINDOW: the named ISO week, computed at request time under cache-control no-store — every read must quote generated_at and the served stamp, and two reads minutes apart are not a trend. PARTIAL WEEK: the counters shipped 2026-11-30, so 2026-W49 is marked partial_week true and read as a partial-window rate; 2026-W50 is the first complete week. WHAT THIS DOES NOT MEASURE (§5): a high in-market depth number can still hide cards whose two Kuwait retailers charge the same price (no saving), offers that are listed but out of stock, variant mismatches that pass the ratioToMedian ≥ 0.1 gate, a shelf almost no shopper saw because bot serves dominate, zero coupon coverage, zero click-through, and a majority of shelf cards that are foreign-only and therefore not Kuwait-comparable at all. It is also a card share, not a serve share, so it does not say how many shoppers got a comparison; and pre_change_reference.ratio 0.1713 is the W48 pre-REEA-1178 read on a different fold — read it beside the current number, never as a trend across the change.",
         // REEA-1396 — the written W48 reconciliation rides the payload so the
         // null week is explained on the wire, not only on the ticket.
         ctr_basis_reconciliation: W48_BASIS_RECONCILIATION,
@@ -1073,7 +1122,7 @@ export function weeklyResponse(
         // wire, so a harness author does not have to read the code.
         probe_identification:
           "probe_serves is an aggregate integer of served live searches explicitly labelled by a smoke/QA harness. IDENTIFICATION IS EXPLICIT, NEVER A UA GUESS: the request must carry `X-Reemco-Probe: 1` (the documented header) or the reserved `?probe=1` query parameter. Both the server predicate (lib/probe.ts) and the harnesses under scripts/ plus the scheduled uptime/deploy probes apply the label. A labelled probe is excluded from the demand Pareto and from the zero-offer numerator, is not counted as a shopper page_view, and is counted once in `probe_serves` (unless its UA already matched the bot predicate, in which case bot precedence counts it in `bot_serves`). Legacy pre-label probes used `q=<letter><epoch-ms>-<n>`; those terms are removed from the published Pareto at read time and reported in `top_queries_basis`/`zero_offer_searches_basis` without rewriting the stored map. Aggregate only: no per-serve row, no session id, no query beyond the existing term map.",
-        source: "REEA-1148 bet #2 AC-6c/AC-8; REEA-1009 S1b; REEA-1200 bet 7C AC 7C-3/7C-4; REEA-1237 shopper CTR basis + top-query Pareto (v5 read); REEA-1255 WhatsApp share counter; REEA-1307 shopper-visible TTV + traffic reconciliation + CTR denominator floor; REEA-1334 zero-exact-match recovery-shelf split; REEA-1396 page_view/share reconciliation — product_view denominator + share-click page-view gate + basis-labelled CTR + W48 annotation; REEA-1451 Kuwait-answer rate + foreign-only card share + coupon coverage (additive, basis/null_reason labelled, no existing key redefined); REEA-1463 explicit probe-serve exclusion from the Pareto and zero-offer signal (probe_serves/probe_serves_pct + basis, legacy term filter); band definitions unchanged (REEA-871/REEA-884)",
+        source: "REEA-1148 bet #2 AC-6c/AC-8; REEA-1009 S1b; REEA-1200 bet 7C AC 7C-3/7C-4; REEA-1237 shopper CTR basis + top-query Pareto (v5 read); REEA-1255 WhatsApp share counter; REEA-1307 shopper-visible TTV + traffic reconciliation + CTR denominator floor; REEA-1334 zero-exact-match recovery-shelf split; REEA-1396 page_view/share reconciliation — product_view denominator + share-click page-view gate + basis-labelled CTR + W48 annotation; REEA-1451 Kuwait-answer rate + foreign-only card share + coupon coverage (additive, basis/null_reason labelled, no existing key redefined); REEA-1463 explicit probe-serve exclusion from the Pareto and zero-offer signal (probe_serves/probe_serves_pct + basis, legacy term filter); REEA-1485 comparison_depth basis/null_reason/methodology labelling (REEA-1482 metric contract §8, additive only); band definitions unchanged (REEA-871/REEA-884)",
       },
     },
     { headers: { "cache-control": "no-store" } },

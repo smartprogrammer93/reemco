@@ -141,13 +141,16 @@ describe("weekly fold exposes the duplicate-card aggregate (AC-4)", () => {
     expect(depth.dedupe_ratio).toBeCloseTo(35 / 40);
     // No per-card records, no identifiers: integers + one derived ratio, plus
     // REEA-1178 AC-5's definition and pre-change reference (still aggregate).
+    // REEA-1485 adds only the basis label and the null_reason path.
     expect(Object.keys(depth).sort()).toEqual([
+      "basis",
       "cards_multi_retailer",
       "cards_total",
       "cross_market_cards",
       "dedupe_ratio",
       "definition",
       "duplicate_cards",
+      "null_reason",
       "pre_change_reference",
       "ratio",
     ]);

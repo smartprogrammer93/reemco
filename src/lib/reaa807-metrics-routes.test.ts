@@ -206,6 +206,13 @@ describe("REEA-807 GET /api/metrics/weekly", () => {
       pre_change_reference: expect.objectContaining({ ratio: 0.1713 }),
       duplicate_cards: 0,
       dedupe_ratio: 1,
+      // REEA-1485 — the REEA-1482 contract basis labelling is additive; the
+      // empty week keeps ratio 0 and states why in null_reason.
+      basis: expect.objectContaining({
+        week: WEEK_KEY,
+        counter_shipped_at: "2026-11-30",
+      }),
+      null_reason: expect.any(String),
     });
     expect((week.comparison_depth as { definition: string }).definition).toContain(
       "distinct in-market merchants with a non-flagged offer",
@@ -246,18 +253,27 @@ describe("REEA-807 GET /api/metrics/weekly", () => {
       pre_change_reference: expect.objectContaining({ ratio: 0.1713 }),
       duplicate_cards: 0,
       dedupe_ratio: 1,
+      // REEA-1485 — additive contract labelling; a populated week has no
+      // null reason and carries the served basis.
+      basis: expect.objectContaining({
+        week: WEEK_KEY,
+        counter_shipped_at: "2026-11-30",
+      }),
+      null_reason: null,
     });
     // Aggregate only: two integers and a derived ratio, plus the REEA-1141
     // duplicate-card aggregate and its derived dedupe ratio. REEA-1178 AC-5
     // adds the definition and the pre-change reference — still no per-card,
     // no per-query, no identifiers.
     expect(Object.keys(week.comparison_depth as object).sort()).toEqual([
+      "basis",
       "cards_multi_retailer",
       "cards_total",
       "cross_market_cards",
       "dedupe_ratio",
       "definition",
       "duplicate_cards",
+      "null_reason",
       "pre_change_reference",
       "ratio",
     ]);
