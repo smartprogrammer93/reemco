@@ -23,6 +23,7 @@ import {
   XCITE_COUPON_MAX_FETCHES,
   eurekaCouponsFromFeed,
   eurekaExpiryOf,
+  fetchEurekaOffersFeed,
   fetchXciteCoupons,
   promotionValueOf,
   xciteCouponsFromPdp,
@@ -406,5 +407,46 @@ describe("REEA-1466 AC-1 — the card's own predicate", () => {
     );
     // No user/session/query/fingerprint identifier anywhere in the record.
     expect(keys.some((k) => /user|session|query|fingerprint|visitor/i.test(k))).toBe(false);
+  });
+});
+
+describe("REEA-1466 — the deployed-runtime coupon probe (/api/echo.coupons)", () => {
+  it("reports the feed's status, bytes and parsed Gift Coupon count", async () => {
+    const impl = async () =>
+      new Response(
+        JSON.stringify(
+          eurekaFeed([
+            { itid: 269062, itmn: "MOTOROLA EDGE 70", lp: "159.900", ipr: "139.900", endt: "Dec 10 2026 12:00AM" },
+          ]),
+        ),
+        { headers: { "content-type": "application/json" } },
+      );
+    const { payload, probe } = await fetchEurekaOffersFeed(impl as never, AbortSignal.timeout(5_000));
+    expect(probe.status).toBe(200);
+    expect(probe.bytes).toBeGreaterThan(0);
+    expect(probe.groups).toBe(2); // Cashback + Gift Coupon groups parsed
+    expect(probe.giftCoupons).toBe(1);
+    expect(probe.error).toBeUndefined();
+    expect(payload).toBeTruthy();
+  });
+
+  it("names a blocked/non-JSON answer instead of throwing", async () => {
+    const impl = async () =>
+      new Response("<html><body>blocked</body></html>", {
+        headers: { "content-type": "text/html" },
+      });
+    const { payload, probe } = await fetchEurekaOffersFeed(impl as never, AbortSignal.timeout(5_000));
+    expect(payload).toBeNull();
+    expect(probe.status).toBe(200);
+    expect(probe.error).toBeTruthy();
+    expect(probe.giftCoupons).toBe(0);
+  });
+
+  it("names an HTTP failure with its status", async () => {
+    const impl = async () => new Response("nope", { status: 403 });
+    const { payload, probe } = await fetchEurekaOffersFeed(impl as never, AbortSignal.timeout(5_000));
+    expect(payload).toBeNull();
+    expect(probe.status).toBe(403);
+    expect(probe.error).toBe("HTTP 403");
   });
 });

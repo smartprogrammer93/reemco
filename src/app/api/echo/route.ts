@@ -43,6 +43,14 @@ import {
 // REEA-1475 — the Xcite hop's shared HTTP/2 transport (same singleton Agent
 // the lane collector uses).
 import { xciteH2Fetch } from "@/lib/collect/xcite-h2";
+// REEA-1466 — the live coupon data source: the Eureka Gift Coupon feed read
+// and the Xcite PDP promotion parser, probed from this runtime.
+import {
+  COUPON_WINDOW_MS,
+  fetchEurekaOffersFeed,
+  xciteCouponsFromPdp,
+  xcitePdpDataOf,
+} from "@/lib/collect/coupon-lanes";
 import {
   XCITE_ALGOLIA_URL,
   XCITE_EDGE_HEADERS,
@@ -425,6 +433,46 @@ async function probeXcite(fetchImpl: FetchImpl): Promise<Record<string, unknown>
   };
 }
 
+/**
+ * REEA-1466 — one Xcite PDP read from THIS egress over the same HTTP/2 lane
+ * transport the collector uses: status, bytes, and how many
+ * `potentialPromotion` records the parser finds. The coupon hop is
+ * silent-by-design on failure (honest "no coupon"), so this cell is what names
+ * a blocked/slow/empty promotion read on the deployed box.
+ */
+const XCITE_COUPON_PDP_URL =
+  "https://www.xcite.com/apple-iphone-17-pro-max-6-9-256gb-cosmic-orange/p";
+
+async function probeXciteCouponPdp(): Promise<{
+  url: string;
+  status: number;
+  bytes: number;
+  promotions: number;
+  error?: string;
+}> {
+  const probe = { url: XCITE_COUPON_PDP_URL, status: 0, bytes: 0, promotions: 0 };
+  try {
+    const res = await xciteH2Fetch(XCITE_COUPON_PDP_URL, {
+      headers: XCITE_EDGE_HEADERS,
+      signal: AbortSignal.timeout(COUPON_WINDOW_MS),
+    } as RequestInit);
+    probe.status = res.status;
+    if (!res.ok) return { ...probe, error: `HTTP ${res.status}` };
+    const html = await res.text();
+    probe.bytes = html.length;
+    const data = xcitePdpDataOf(html);
+    if (!data) return { ...probe, error: "no __NEXT_DATA__ in the served document" };
+    probe.promotions = xciteCouponsFromPdp(
+      data,
+      { merchant: "Xcite", url: XCITE_COUPON_PDP_URL, price: 0 },
+      new Date().toISOString(),
+    ).length;
+    return probe;
+  } catch (err) {
+    return { ...probe, error: err instanceof Error ? err.message : String(err) };
+  }
+}
+
 // Same caller key as the sibling /api/health and /api/events limiters
 // (client IP from the proxy chain).
 function clientKey(req: Request): string {
@@ -548,6 +596,16 @@ export async function GET(req: Request): Promise<Response> {
     // persist in the background instead of failing the probe response.
     void recordEchoZoneStatus(zones);
   }
+  // REEA-1466 — the live coupon data source as THIS egress sees it: the
+  // Eureka Gift Coupon feed read (status/bytes/parsed Gift Coupon count) and
+  // one Xcite PDP promotion read. The shelf's coupon hop is silent-by-design
+  // on failure, so without this cell a zero coupon card on production cannot
+  // say whether the feed was blocked, slow, or simply had no record.
+  const [eurekaFeedRead, xcitePdp] = await Promise.all([
+    fetchEurekaOffersFeed(fetch, AbortSignal.timeout(COUPON_WINDOW_MS)),
+    probeXciteCouponPdp(),
+  ]);
+  const coupons = { eurekaFeed: eurekaFeedRead.probe, xcitePdp };
   // REEA-837 — the budget is observable on success responses too, so a burst
   // is diagnosable before it trips.
   return Response.json(
@@ -560,6 +618,8 @@ export async function GET(req: Request): Promise<Response> {
       // per-attempt cause chain. The board's "Xcite missing" question is
       // answerable from here without another deploy.
       xcite,
+      // REEA-1466 — the coupon data source from this egress.
+      coupons,
       // REEA-1051 — per-route Jarir discovery shape from this egress.
       jarir,
       // REEA-1221 — real-browser clearance tier status on this egress.

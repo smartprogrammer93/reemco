@@ -1204,7 +1204,14 @@ describe("collectLiveResults", () => {
     // retry. REEA-437: a fully silent answer additionally gets the ONE
     // widened zero-result round, so two calls land eight hops total, still
     // none from a cached entry.
-    expect(calls.filter((u) => u.startsWith("https://www.eureka.com.kw/"))).toHaveLength(8);
+    // REEA-1466 — the coupon feed read is a separate concurrent hop, not part
+    // of the discovery ladder, so count only the homepage hops here.
+    expect(
+      calls.filter(
+        (u) =>
+          u.startsWith("https://www.eureka.com.kw/") && !u.includes("/home/GetOffers"),
+      ),
+    ).toHaveLength(8);
     // The crafted value never interpolated into a follow-up fetch URL.
     expect(calls.filter((u) => u.includes("evil.example"))).toHaveLength(0);
   });

@@ -146,8 +146,11 @@ import type { Coupon, NormalizedProduct, PriceOffer, ProductAlternative, Product
 // no coupon record, so their cards keep the honest "No coupon available".
 import {
   COUPON_WINDOW_MS,
-  fetchEurekaCoupons,
+  EUREKA_COUPON_WINDOW_MS,
+  eurekaCouponsFromFeed,
+  fetchEurekaOffersFeed,
   fetchXciteCoupons,
+  type CouponFeedProbe,
   type CouponTarget,
 } from "@/lib/collect/coupon-lanes";
 // REEA-437 — the snapshot shape and the coverage sentence moved to the pure
@@ -1987,6 +1990,38 @@ async function attachCoupons(
   }
 }
 
+/**
+ * REEA-1466 — attach the Eureka Gift Coupon records from a feed read that was
+ * started CONCURRENTLY with the search hops. By the time the hits land the
+ * feed is usually already parsed, so this adds no latency to the lane; if the
+ * read is still pending it is awaited only inside its own bounded window and a
+ * failure leaves every hit without a coupon (never a guess).
+ */
+async function attachEurekaCoupons(
+  hits: SearchHit[],
+  feedP: Promise<{ payload: unknown | null; probe: CouponFeedProbe }>,
+): Promise<void> {
+  if (hits.length === 0) return;
+  try {
+    const { payload } = await feedP;
+    if (!payload) return;
+    const fetchedAt = new Date().toISOString();
+    const targets: CouponTarget[] = hits.map((h) => ({
+      merchant: h.merchant,
+      url: h.url,
+      price: h.price,
+    }));
+    const coupons = eurekaCouponsFromFeed(payload, targets, fetchedAt);
+    if (coupons.size === 0) return;
+    for (const hit of hits) {
+      const coupon = coupons.get(hit.url);
+      if (coupon) hit.coupon = coupon;
+    }
+  } catch {
+    // A failed feed read is simply "no coupon" — never a synthesized one.
+  }
+}
+
 export const COLLECTORS: RetailerCollector[] = [
   {
     merchant: "Xcite",
@@ -2071,6 +2106,14 @@ export const COLLECTORS: RetailerCollector[] = [
     merchant: "Eureka",
     country: "KW",
     collect: async (query, fetchImpl) => {
+      // REEA-1466 — the retailer's coupon feed read STARTS HERE, concurrently
+      // with the discovery/search hops, so a coupon can never delay the offer
+      // answer: by the time the hits land the feed is usually already parsed.
+      // A slow or blocked feed degrades to "no coupon" inside its own window.
+      const feedP = fetchEurekaOffersFeed(
+        fetchImpl,
+        AbortSignal.timeout(EUREKA_COUPON_WINDOW_MS),
+      );
       const signal = AbortSignal.timeout(LIVE_SEARCH_TIMEOUT_MS * 2);
       let appId, searchKey;
       const cached = readDiscovery("eureka");
@@ -2109,7 +2152,7 @@ export const COLLECTORS: RetailerCollector[] = [
       // Coupon feed, matched by the offer's objectID (`itid`). Cashback groups
       // are out of scope; a failed read leaves `coupon` absent.
       const hits = eurekaHits(await res.json(), query);
-      await attachCoupons(hits, fetchImpl, fetchEurekaCoupons);
+      await attachEurekaCoupons(hits, feedP);
       return hits;
     },
   },

@@ -42,6 +42,15 @@ export { COUPON_MAX_AGE_MS, isExpiredCoupon, isStaleCoupon };
  *  a delayed shelf. */
 export const COUPON_WINDOW_MS = 2_000;
 
+/**
+ * REEA-1466 — the Eureka feed read is STARTED concurrently with the lane's
+ * search hops and bounded to this window. Measured live from a consumer
+ * egress: the feed answers in ~0.5 s; the deployed box's storefront answers
+ * are slower (~1.4–3.5 s), so 1.5 s keeps the read inside the lane's own
+ * completion budget while still giving a real chance to land.
+ */
+export const EUREKA_COUPON_WINDOW_MS = 1_500;
+
 /** Bounded PDP reads per Xcite collection: the lead offers plus the cheapest
  *  ones (deduped), so the product a card headlines is sampled, not only the
  *  cheapest accessory. Six parallel reads stay inside the 2 s hop window. */
@@ -58,9 +67,20 @@ const XCITE_COUPON_HEADERS: Record<string, string> = {
     "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36",
 };
 
+/**
+ * The Eureka storefront's edge is browser-shaped: the deployed egress answered
+ * the plain `accept: application/json` + short UA read with nothing usable, so
+ * the feed hop presents the same identity the retailer's own frontend does
+ * (Chrome UA, html accept list, same-origin referer). The endpoint still
+ * answers JSON; the accept list only keeps the WAF from classing the hop as a
+ * bot. This is the retailer's own document, read live — nothing bundled.
+ */
 const EUREKA_COUPON_HEADERS: Record<string, string> = {
-  accept: "application/json",
-  "user-agent": "Mozilla/5.0",
+  accept: "text/html,application/xhtml+xml,application/json;q=0.9,*/*;q=0.8",
+  "accept-language": "en-US,en;q=0.9",
+  referer: "https://www.eureka.com.kw/",
+  "user-agent":
+    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36",
 };
 
 /** One offer the coupon hop may attach a record to. Deliberately minimal so
@@ -290,15 +310,6 @@ export function eurekaCouponsFromFeed(
   return out;
 }
 
-async function readJsonOrNull(res: Response): Promise<unknown | null> {
-  if (!res.ok) return null;
-  try {
-    return JSON.parse(await readBodyCapped(res)) as unknown;
-  } catch {
-    return null;
-  }
-}
-
 /**
  * Live Xcite coupon hop: read the PDPs of the offers the card would lead with
  * and return the promotion record each one publishes. Never throws — a failed
@@ -356,6 +367,66 @@ export async function fetchXciteCoupons(
   return out;
 }
 
+/** The deployed-runtime diagnostic shape of one coupon feed read. Carried by
+ *  `/api/echo.coupons` so a silent zero on production names its cause. */
+export interface CouponFeedProbe {
+  url: string;
+  status: number;
+  bytes: number;
+  /** Gift Coupon items parsed out of the feed (0 when the read failed). */
+  giftCoupons: number;
+  /** Offer groups parsed (Cashback + Gift Coupon). */
+  groups: number;
+  error?: string;
+}
+
+/**
+ * Read Eureka's own offers feed and hand back both the payload and the probe.
+ * Kept separate from the mapping so the lane can START this read concurrently
+ * with the search hops: the coupon must never delay the offer answer, and a
+ * slow feed is simply "no coupon".
+ */
+export async function fetchEurekaOffersFeed(
+  fetchImpl: (url: string, init?: RequestInit) => Promise<Response>,
+  signal: AbortSignal,
+): Promise<{ payload: unknown | null; probe: CouponFeedProbe }> {
+  const probe: CouponFeedProbe = {
+    url: EUREKA_OFFERS_URL,
+    status: 0,
+    bytes: 0,
+    giftCoupons: 0,
+    groups: 0,
+  };
+  try {
+    const res = await fetchImpl(EUREKA_OFFERS_URL, {
+      headers: EUREKA_COUPON_HEADERS,
+      cache: "no-store",
+      signal,
+    });
+    probe.status = res.status;
+    if (!res.ok) {
+      probe.error = `HTTP ${res.status}`;
+      return { payload: null, probe };
+    }
+    const text = await readBodyCapped(res);
+    probe.bytes = text.length;
+    const payload = JSON.parse(text) as unknown;
+    const groups = eurekaOffersOf(payload);
+    probe.groups = groups.length;
+    for (const group of groups) {
+      const typeId = Number(group.oftypid ?? group.oftyp);
+      const typeName =
+        typeof group.oftypn === "string" ? group.oftypn.trim().toLowerCase() : "";
+      if (typeId !== EUREKA_COUPON_TYPE_ID && typeName !== EUREKA_COUPON_TYPE_NAME) continue;
+      probe.giftCoupons += Array.isArray(group.itms) ? group.itms.length : 0;
+    }
+    return { payload, probe };
+  } catch (err) {
+    probe.error = err instanceof Error ? err.message : String(err);
+    return { payload: null, probe };
+  }
+}
+
 /**
  * Live Eureka coupon hop: one read of the retailer's own offers feed, mapped
  * onto the offers this run answered with. Never throws.
@@ -367,12 +438,7 @@ export async function fetchEurekaCoupons(
 ): Promise<Map<string, Coupon>> {
   if (targets.length === 0) return new Map();
   const fetchedAt = new Date().toISOString();
-  const res = await fetchImpl(EUREKA_OFFERS_URL, {
-    headers: EUREKA_COUPON_HEADERS,
-    cache: "no-store",
-    signal,
-  });
-  const payload = await readJsonOrNull(res);
+  const { payload } = await fetchEurekaOffersFeed(fetchImpl, signal);
   if (!payload) return new Map();
   return eurekaCouponsFromFeed(payload, targets, fetchedAt);
 }
