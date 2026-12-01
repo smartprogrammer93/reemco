@@ -16,14 +16,18 @@
  * Every fixture is the shape the live payloads actually answered with
  * (measured 2026-12-01), not an invented contract.
  */
-import { describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { Coupon, NormalizedProduct, PriceOffer } from "@/types/product";
 import {
   EUREKA_OFFERS_URL,
   XCITE_COUPON_MAX_FETCHES,
   eurekaCouponsFromFeed,
   eurekaExpiryOf,
+  cachedEurekaFeed,
+  eurekaCouponsForTargets,
   fetchEurekaOffersFeed,
+  resetEurekaFeedCache,
+  startEurekaFeedRefresh,
   fetchXciteCoupons,
   promotionValueOf,
   xciteCouponsFromPdp,
@@ -448,5 +452,64 @@ describe("REEA-1466 — the deployed-runtime coupon probe (/api/echo.coupons)", 
     expect(payload).toBeNull();
     expect(probe.status).toBe(403);
     expect(probe.error).toBe("HTTP 403");
+  });
+});
+
+describe("REEA-1466 — stale-while-revalidate coupon feed cache", () => {
+  const EUREKA_URL = "https://www.eureka.com.kw/products/details/269062";
+  const target = { merchant: "Eureka", url: EUREKA_URL, price: 139.9 };
+
+  function feedResponse(): Response {
+    return new Response(
+      JSON.stringify(
+        eurekaFeed([
+          { itid: 269062, itmn: "MOTOROLA EDGE 70", lp: "159.900", ipr: "139.900", endt: "Dec 10 2026 12:00AM" },
+        ]),
+      ),
+      { headers: { "content-type": "application/json" } },
+    );
+  }
+
+  beforeEach(() => resetEurekaFeedCache());
+  afterEach(() => resetEurekaFeedCache());
+
+  it("a warm live read attaches instantly and stamps its real fetchedAt", async () => {
+    let calls = 0;
+    const impl = async () => {
+      calls += 1;
+      return feedResponse();
+    };
+    await startEurekaFeedRefresh(impl as never);
+    const cached = cachedEurekaFeed();
+    expect(cached).not.toBeNull();
+    expect(calls).toBe(1);
+
+    const coupons = await eurekaCouponsForTargets([target], impl as never);
+    const coupon = coupons.get(EUREKA_URL);
+    expect(coupon?.id).toBe("eureka:gift-coupon:269062");
+    // The stamp is the LIVE READ's moment, not the attach moment.
+    expect(coupon?.fetchedAt).toBe(cached?.fetchedAt);
+    // The warm cache did not pay a second network read.
+    expect(calls).toBe(1);
+  });
+
+  it("a cold cache waits only the grace and yields no coupon on a slow read", async () => {
+    const slow = async () =>
+      new Promise<Response>((resolve) => {
+        setTimeout(() => resolve(feedResponse()), 600);
+      });
+    const started = Date.now();
+    const coupons = await eurekaCouponsForTargets([target], slow as never);
+    expect(coupons.size).toBe(0);
+    // Bounded by the grace window, never by the slow retailer.
+    expect(Date.now() - started).toBeLessThan(450);
+  });
+
+  it("a failed refresh leaves no cache and never throws", async () => {
+    const impl = async () => new Response("nope", { status: 403 });
+    await startEurekaFeedRefresh(impl as never);
+    expect(cachedEurekaFeed()).toBeNull();
+    const coupons = await eurekaCouponsForTargets([target], impl as never);
+    expect(coupons.size).toBe(0);
   });
 });

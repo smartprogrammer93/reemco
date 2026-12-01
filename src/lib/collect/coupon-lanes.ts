@@ -43,13 +43,22 @@ export { COUPON_MAX_AGE_MS, isExpiredCoupon, isStaleCoupon };
 export const COUPON_WINDOW_MS = 2_000;
 
 /**
- * REEA-1466 — the Eureka feed read is STARTED concurrently with the lane's
- * search hops and bounded to this window. Measured live from a consumer
- * egress: the feed answers in ~0.5 s; the deployed box's storefront answers
- * are slower (~1.4–3.5 s), so 1.5 s keeps the read inside the lane's own
- * completion budget while still giving a real chance to land.
+ * REEA-1466 — the Eureka storefront's offers feed is slow from the deployed
+ * box (measured: the read succeeds — `/api/echo.coupons.eurekaFeed` 200/5754
+ * bytes/12 gift coupons — but takes longer than the 1.8 s completion budget),
+ * so waiting for it inside the lane would push Eureka out of the served
+ * snapshot. The hop therefore reads it stale-while-revalidate:
+ *  - a per-process cache holds the last successful live read with its real
+ *    `fetchedAt` (10 min TTL; well inside AC-4's 24 h freshness rule);
+ *  - a cold cache starts the live read in the BACKGROUND and waits at most
+ *    `EUREKA_COUPON_GRACE_MS` for it, so the offer answer is never delayed;
+ *  - the next query gets the cached live payload instantly.
+ * Nothing is bundled: every cached payload came from a live retailer read.
  */
-export const EUREKA_COUPON_WINDOW_MS = 1_500;
+export const EUREKA_COUPON_TTL_MS = 10 * 60 * 1_000;
+export const EUREKA_COUPON_GRACE_MS = 250;
+/** The background refresh may run longer than the grace; it is bounded here. */
+export const EUREKA_COUPON_REFRESH_MS = 8_000;
 
 /** Bounded PDP reads per Xcite collection: the lead offers plus the cheapest
  *  ones (deduped), so the product a card headlines is sampled, not only the
@@ -441,4 +450,91 @@ export async function fetchEurekaCoupons(
   const { payload } = await fetchEurekaOffersFeed(fetchImpl, signal);
   if (!payload) return new Map();
   return eurekaCouponsFromFeed(payload, targets, fetchedAt);
+}
+
+/* ------------------- REEA-1466 — the stale-while-revalidate feed cache ---- */
+
+interface EurekaFeedCacheEntry {
+  payload: unknown;
+  /** The REAL live-read moment — stamped onto every record it feeds. */
+  fetchedAt: string;
+}
+
+let eurekaFeedCache: EurekaFeedCacheEntry | null = null;
+let eurekaFeedInflight: Promise<void> | null = null;
+/** Guards against a late background read writing into a reset cache (tests). */
+let eurekaFeedGeneration = 0;
+
+/** Test hook — a fresh process/cold cache. */
+export function resetEurekaFeedCache(): void {
+  eurekaFeedGeneration += 1;
+  eurekaFeedCache = null;
+  eurekaFeedInflight = null;
+}
+
+/** The cached live read when it is inside its TTL; null otherwise. */
+export function cachedEurekaFeed(
+  now: number = Date.now(),
+): EurekaFeedCacheEntry | null {
+  if (!eurekaFeedCache) return null;
+  const t = Date.parse(eurekaFeedCache.fetchedAt);
+  if (!Number.isFinite(t) || now - t > EUREKA_COUPON_TTL_MS) return null;
+  return eurekaFeedCache;
+}
+
+/**
+ * Start (or join) the background live read of Eureka's own offers feed. The
+ * promise resolves when the read completes; callers race it against the
+ * grace so the offer answer is never delayed.
+ */
+export function startEurekaFeedRefresh(
+  fetchImpl: (url: string, init?: RequestInit) => Promise<Response>,
+): Promise<void> {
+  if (eurekaFeedInflight) return eurekaFeedInflight;
+  const generation = eurekaFeedGeneration;
+  const run = fetchEurekaOffersFeed(
+    fetchImpl,
+    AbortSignal.timeout(EUREKA_COUPON_REFRESH_MS),
+  )
+    .then(({ payload }) => {
+      if (payload && generation === eurekaFeedGeneration) {
+        eurekaFeedCache = { payload, fetchedAt: new Date().toISOString() };
+      }
+    })
+    .catch(() => {
+      // A failed refresh keeps the previous cached read (it ages out by TTL).
+    })
+    .finally(() => {
+      if (eurekaFeedInflight === run) eurekaFeedInflight = null;
+    });
+  eurekaFeedInflight = run;
+  return run;
+}
+
+/**
+ * The lane's coupon attach: use the cached live feed when present; on a cold
+ * cache start the live read in the background and give it at most the grace
+ * window, so the offers always answer on time and the next query gets the
+ * payload instantly. Records carry the cache's real `fetchedAt`.
+ */
+export async function eurekaCouponsForTargets(
+  targets: readonly CouponTarget[],
+  fetchImpl: (url: string, init?: RequestInit) => Promise<Response>,
+): Promise<Map<string, Coupon>> {
+  if (targets.length === 0) return new Map();
+  let entry = cachedEurekaFeed();
+  if (!entry) {
+    const refresh = startEurekaFeedRefresh(fetchImpl);
+    await Promise.race([
+      refresh,
+      new Promise<void>((resolve) => {
+        const timer = setTimeout(resolve, EUREKA_COUPON_GRACE_MS);
+        // Do not keep the process alive for the grace alone.
+        if (typeof timer === "object" && "unref" in timer) timer.unref();
+      }),
+    ]);
+    entry = cachedEurekaFeed();
+  }
+  if (!entry) return new Map();
+  return eurekaCouponsFromFeed(entry.payload, targets, entry.fetchedAt);
 }

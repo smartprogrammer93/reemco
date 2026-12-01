@@ -48,6 +48,7 @@ import { xciteH2Fetch } from "@/lib/collect/xcite-h2";
 import {
   COUPON_WINDOW_MS,
   fetchEurekaOffersFeed,
+  startEurekaFeedRefresh,
   xciteCouponsFromPdp,
   xcitePdpDataOf,
 } from "@/lib/collect/coupon-lanes";
@@ -601,6 +602,7 @@ export async function GET(req: Request): Promise<Response> {
   // one Xcite PDP promotion read. The shelf's coupon hop is silent-by-design
   // on failure, so without this cell a zero coupon card on production cannot
   // say whether the feed was blocked, slow, or simply had no record.
+  void startEurekaFeedRefresh(fetch);
   const [eurekaFeedRead, xcitePdp] = await Promise.all([
     fetchEurekaOffersFeed(fetch, AbortSignal.timeout(COUPON_WINDOW_MS)),
     probeXciteCouponPdp(),
