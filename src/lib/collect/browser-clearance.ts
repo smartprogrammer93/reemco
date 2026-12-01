@@ -1178,7 +1178,17 @@ const RELAY_MAX_WAIT_MS = 2_500;
  * a definitive answer, and the waits are capped so the lane stays inside its
  * own window.
  */
-const RELAY_RETRY_MAX_WAIT_MS = 8_000;
+// REEA-1465 — raised 8 s -> 25 s on the first honest measurement of this cell.
+// /api/echo (cache-busting probe) now reports the real answer instead of a
+// store replay, and on the served head 9620923cbfd3 it read
+//   nextStore: ok false, bytes 0, ms 10078, reason "markdown relay HTTP 429"
+// while LuLu's concurrent probe answered 886 KB / 20 app-cards and the shared
+// window still showed headroom 9 of 20. The provider's real ceiling for this
+// egress is tighter than its published 20/60 s, and an 8 s wait re-attempted
+// inside the same throttle window, so both attempts 429'd and the lane settled
+// blocked. Waiting up to 25 s lets the throttle clear inside the SAME lane
+// attempt, which is what turns those 429s into answers.
+const RELAY_RETRY_MAX_WAIT_MS = 25_000;
 const RELAY_RETRY_SHELL_WAIT_MS = 1_500;
 /**
  * REEA-1465 — how long a budget-blocked hop waits before replaying the shared
