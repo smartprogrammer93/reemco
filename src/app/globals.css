@@ -403,6 +403,23 @@ body {
   color: var(--rc-body-text);
   font: var(--rc-text-body);
 }
+/* REEA-1560 — first-paint footer guard. The PDP streams its live collection,
+   so the shell can paint while `main#main` still holds only the hero (91px at
+   375). Without a reserve the 810px footer sits INSIDE that first viewport and
+   is then pushed off-screen when the offers land: a visible footer flash and
+   layout-shift 0.759-0.767 at 375 / 0.282-0.390 at 1280 on the served stamp
+   570cb3747ab3 (REEA-1545 evidence). The real PDP content is already taller
+   than 100svh, so this floor changes no settled geometry (main 2024px, footer
+   y 2129 before and after); it only keeps the footer below the fold until the
+   collection arrives. 100svh, never a fixed pixel value: the header is 57px at
+   <=767 and 64px at >=768, so the reserve must follow the viewport. Scoped to
+   `#main` — the footer also starts below the fold on results/category/home, so
+   a slow live fetch there cannot produce the same flash. Layout guard only:
+   no token, colour, type or spacing change. */
+main#main {
+
+  min-block-size: 100svh;
+}
 h1,
 h2,
 h3 {
