@@ -31,7 +31,6 @@ import {
 import { CATEGORY_SHELF_CARDS, freshCardsForFlush, paintedIdsAfter } from "@/lib/results-shelf";
 import type { CategoryStage } from "@/lib/category-shelf";
 import { fill, getStrings, type Locale } from "@/lib/i18n";
-import { localizedAgeFor } from "@/lib/relative-time";
 import type { CountryCode } from "@/lib/country";
 import type { NormalizedProduct } from "@/types/product";
 
@@ -89,7 +88,6 @@ function CategorySummary({
   paintedCards,
   def,
   locale,
-  renderStartMs,
   unreachableLanes,
   market,
 }: {
@@ -97,7 +95,6 @@ function CategorySummary({
   paintedCards: readonly NormalizedProduct[];
   def: CategoryShelfDef;
   locale: Locale;
-  renderStartMs: number;
   unreachableLanes?: readonly string[];
   /** REEA-1329 — the market this shelf speaks for (see coverageParts). */
   market?: CountryCode | null;
@@ -106,10 +103,6 @@ function CategorySummary({
   const painted = paintedCards.length;
   const available = stage.cards.length;
   const checked = stage.notes.length;
-  const age =
-    stage.collectedAtEpochMs != null
-      ? localizedAgeFor(locale, stage.collectedAtEpochMs, renderStartMs)
-      : null;
   // The aggregate sentence reads the painted cards: "M carry this" can never
   // exceed what is on screen, and a zero shelf reads "none carry this".
   // REEA-1296 AC4 — the carrier count is folded from the PAINTED cards by
@@ -140,7 +133,6 @@ function CategorySummary({
           {available > painted ? (
             <>{" · "}{fill(copy.showingOf, { shown: painted, available })}</>
           ) : null}
-          {age ? <>{" · "}{copy.collectedLive} <bdi>{age}</bdi></> : null}
         </p>
       )}
       {painted > 0 && painted < CATEGORY_SHELF_CARDS && stage.settled ? (
@@ -262,7 +254,6 @@ function CategoryStageAppend(props: {
           paintedCards={nextPaintedCards}
           def={props.def}
           locale={locale}
-          renderStartMs={props.renderStartMs}
           unreachableLanes={props.unreachableLanes}
           market={props.country ?? undefined}
         />

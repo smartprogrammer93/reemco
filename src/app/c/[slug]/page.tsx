@@ -4,6 +4,7 @@ import LocaleLink from "@/components/LocaleLink";
 import { notFound } from "next/navigation";
 import { after } from "next/server";
 import { cookies, headers } from "next/headers";
+import CategoryAgeLine from "@/components/CategoryAgeLine";
 import CategoryShelf from "@/components/CategoryShelf";
 import CategoryMarketLead from "@/components/CategoryMarketLead";
 import CategoryShelfSkeleton from "@/components/CategoryShelfSkeleton";
@@ -318,6 +319,19 @@ export default async function CategoryPage({
               stages={stages}
               country={country}
               name={def.label[locale]}
+            />
+          </Suspense>
+          {/* REEA-1516 AC-1 — the page-level collection age ABOVE the first
+              card, in the results page's own grammar (`collected live 22s
+              ago` / `جُمعت مباشرة قبل 22 ثانية`). It suspends on the SAME
+              final flush the shelf paints, so the stated age cannot disagree
+              with the shelf it labels, and it paints in its own boundary so
+              the first card still streams independently. */}
+          <Suspense fallback={null}>
+            <CategoryAgeLine
+              stages={stages}
+              locale={locale}
+              renderStartMs={renderStartMs}
             />
           </Suspense>
           <Suspense fallback={<CategoryShelfSkeleton locale={locale} />}>

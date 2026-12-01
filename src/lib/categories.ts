@@ -343,7 +343,7 @@ const enCopy: CategoryPageCopy = {
   emptyShelf:
     "No live match this load. {checked} stores were checked just now — no stored catalogue is shown.",
   pendingShelf: "Still checking the stores live — offers appear as they land.",
-  collectedLive: "Collected live",
+  collectedLive: "collected live",
   partialNote: "Some stores are still answering — this shelf shows what has landed so far.",
   cardsAria: "Category shelf cards",
   noMarketLead: "No {market} offer — showing {markets} prices.",

@@ -327,6 +327,16 @@
 
   padding-block: var(--rc-space-3) 0;
 }
+/* REEA-1516 AC-1 — the page-level collection age sits ABOVE the shelf, so it
+   must not push the first card: it reserves no fixed height and paints in its
+   own boundary. Same type ramp as the settled count line, muted. */
+.rc-cat-age {
+
+  font: var(--rc-text-small);
+  color: var(--rc-muted);
+  margin-block: 0 var(--rc-space-2);
+  overflow-wrap: anywhere;
+}
 .rc-cat-summary {
 
   display: flex;
