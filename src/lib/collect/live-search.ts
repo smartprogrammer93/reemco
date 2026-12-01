@@ -5727,16 +5727,22 @@ function renderBusySnapshot(probe: StagedRunProbe): LiveSearchResult {
  * Contract:
  *  - fresh memo hit: no fan-out ran, so no slot is taken and no wait is paid —
  *    the repeat path stays instant even while every slot is busy.
- *  - slot granted inside RENDER_ADMISSION_WAIT_MS: the run streams exactly as
- *    before; the slot is released when its hops settle (or its tail cap fires,
- *    at which point the hop ceiling has already aborted them).
- *  - slot NOT granted: this render does not fan out. It serves the honest
- *    pending shell and queues the SAME run behind the response
- *    (RENDER_DEFERRED_WAIT_MS, also fail-closed). The deferred run registers a
- *    follow-up placeholder BEFORE returning, so the open page's feed finds the
- *    queued run instead of starting a second unadmitted fan-out; its converged
- *    answer also feeds the page's after() metrics, so the counters stay honest
- *    about what was actually delivered.
+ *  - stale memo hit (REEA-1516 AC-2): the labelled replay is served at once.
+ *    A slot is tried with NO wait: free means the deepening runs behind the
+ *    response; busy means the same replay is served and the deepening is
+ *    deferred (the no-slot contract below). A repeat never pays the cold
+ *    admission wait before its first byte.
+ *  - slot granted inside RENDER_ADMISSION_WAIT_MS (cold render): the run
+ *    streams exactly as before; the slot is released when its hops settle (or
+ *    its tail cap fires, at which point the hop ceiling has already aborted
+ *    them).
+ *  - slot NOT granted: this render does not fan out. It serves the labelled
+ *    replay when one is on hand, else the honest pending shell, and queues the
+ *    SAME run behind the response (RENDER_DEFERRED_WAIT_MS, also fail-closed).
+ *    The deferred run registers a follow-up placeholder BEFORE returning, so
+ *    the open page's feed finds the queued run instead of starting a second
+ *    unadmitted fan-out; its converged answer also feeds the page's after()
+ *    metrics, so the counters stay honest about what was actually delivered.
  *
  * Live-at-query-time policy untouched: every snapshot is a live fan-out answer
  * (or a memo of one); the pending shell invents no merchandise.
@@ -5749,7 +5755,13 @@ export async function collectLiveResultsStagedAdmitted(
   // Fresh memo hit — no fan-out, no slot (the REEA-291 repeat path).
   if (probe.cached && !probe.cached.stale) return collectLiveResultsStaged(query, opts);
 
-  const release = await tryAcquireCollectionSlot(RENDER_ADMISSION_WAIT_MS);
+  // REEA-1516 AC-2 — only a COLD render may wait on the collection cap. A
+  // stale repeat already holds a labelled live answer, so it is served NOW:
+  // a free slot lets the deepening run behind the response, and a busy cap
+  // serves the same replay and defers the deepening to the follow-up feed.
+  // Before this, a repeat paid up to RENDER_ADMISSION_WAIT_MS before its first
+  // byte, which put the repeat tail on the cold-serve clock.
+  const release = await tryAcquireCollectionSlot(probe.cached ? 0 : RENDER_ADMISSION_WAIT_MS);
   if (release) {
     let staged: LiveSearchStages;
     try {
