@@ -334,6 +334,24 @@ describe("REEA-1465 deployment-wide relay budget", () => {
     expect(table.get(key)?.value).toBe("1");
   });
 
+  it("replays the shared body cache when the window is spent mid-burst", async () => {
+    // A burst of workers serving one query all miss the same URL and all ask
+    // for a slot; the one that wins is already writing the body. The blocked
+    // hop waits one beat and replays that write instead of failing the lane.
+    relayHtml = nextStoreGrid();
+    for (let i = 0; i < 20; i++) {
+      await collectSettled(laneOf("Next Store"), `burst-${i}`, fetch, { deadlineAt: Date.now() + 16_000 });
+    }
+    const url = "https://www.nextstore.com.kw/catalogsearch/result/index/?q=burst-late";
+    const body = "<html><title>Search results for</title></html>";
+    // The cache is empty at the first read; a concurrent worker writes it while
+    // this hop is waiting out the spent window.
+    setTimeout(() => table.set(`jina-cleared:${url}`, { value: body, ttl: 1800 }), 150);
+    const out = await jinaClearedHtml(url, ["Search results for"]);
+    expect(out).toBe(body);
+    expect(relayCalls).toBe(20);
+  });
+
   it("degrades instead of overrunning the provider quota once the shared window is spent", async () => {
     // 20/60 s is the published free ceiling; the 21st call in the same window
     // must degrade rather than earn a 429 and a 20 s cooldown.

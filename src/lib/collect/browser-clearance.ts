@@ -1162,6 +1162,15 @@ const RELAY_MAX_WAIT_MS = 2_500;
  */
 const RELAY_RETRY_MAX_WAIT_MS = 8_000;
 const RELAY_RETRY_SHELL_WAIT_MS = 1_500;
+/**
+ * REEA-1465 — how long a budget-blocked hop waits before replaying the shared
+ * cache. A burst of workers serving the same query all miss the same URL and
+ * all ask for a slot; when the 20/60 s window is spent, one of them is already
+ * writing that body. Waiting one beat and re-reading turns those blocked
+ * attempts into cache hits instead of lane failures — and spends no provider
+ * request.
+ */
+const RELAY_BUDGET_REPLAY_WAIT_MS = 700;
 
 export type RelayLimits = { limit: number; windowMs: number };
 
@@ -1396,7 +1405,10 @@ export async function relayClearedHtml(url: string, contentSelector: string): Pr
   const key = `relay-cleared:${url}`;
   const cached = await readClearedBody(kv, key, (body) => body.includes(token));
   if (cached) return cached;
-  if (!(await acquireRelaySlot("microlink-html", microlinkLimits()))) return "";
+  if (!(await acquireRelaySlot("microlink-html", microlinkLimits()))) {
+    await sleep(RELAY_BUDGET_REPLAY_WAIT_MS);
+    return (await readClearedBody(kv, key, (body) => body.includes(token))) ?? "";
+  }
   try {
     const target = `${RELAY_ENDPOINT}?url=${encodeURIComponent(url)}&meta=false&data.html.selector=body`;
     const res = await fetch(target, { signal: AbortSignal.timeout(RELAY_TIMEOUT_MS) });
@@ -1477,7 +1489,10 @@ export async function jinaClearedHtml(
   // 12-query panel).
   for (let attempt = 0; attempt < 2; attempt++) {
     if (attempt === 0) {
-      if (!(await acquireRelaySlot("jina", jinaLimits()))) return "";
+      if (!(await acquireRelaySlot("jina", jinaLimits()))) {
+        await sleep(RELAY_BUDGET_REPLAY_WAIT_MS);
+        return (await readClearedBody(kv, key, carries)) ?? "";
+      }
     } else {
       takePaidRelaySlot("jina");
     }
@@ -1550,7 +1565,10 @@ export async function relayMarkdown(url: string, marker: string): Promise<string
   if (cached) return cached;
   for (let attempt = 0; attempt < 2; attempt++) {
     if (attempt === 0) {
-      if (!(await acquireRelaySlot("jina", jinaLimits()))) return "";
+      if (!(await acquireRelaySlot("jina", jinaLimits()))) {
+        await sleep(RELAY_BUDGET_REPLAY_WAIT_MS);
+        return (await readClearedBody(kv, key, (body) => body.includes(marker))) ?? "";
+      }
     } else {
       takePaidRelaySlot("jina");
     }
