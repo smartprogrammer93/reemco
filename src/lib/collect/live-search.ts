@@ -71,6 +71,10 @@ import type { FetchImpl } from "@/lib/collect/scraper";
 import { countryForCurrency, type CountryCode } from "@/lib/country";
 import { fillSilentFromLastSeen, readSeenObservations, rememberRound } from "@/lib/collect/last-seen";
 import { readCappedResponse } from "@/lib/collect/read-body";
+// REEA-1475 — the Xcite-only HTTP/2 lane default (host-scoped; every other
+// host keeps the platform fetch). An injected `opts.fetchImpl` still wins, so
+// fixtures are untouched.
+import { laneDefaultFetch } from "@/lib/collect/xcite-h2";
 import { mirrorSharedQuerySnapshot, replaySharedQuerySnapshot } from "@/lib/collect/query-layer";
 import { attachSeenRanges, type SeenRow } from "@/lib/seen-range";
 import { sanitizeExternalUrl } from "@/lib/safe-url";
@@ -5092,7 +5096,9 @@ export async function runLaneCanary(
 ): Promise<boolean> {
   const collector = COLLECTORS.find((c) => c.merchant === merchant);
   if (!collector) return false;
-  const fetchImpl: FetchImpl = opts.fetchImpl ?? ((u, init) => fetch(u, init));
+  // REEA-1475 — the canary runs the REAL adapter, so it must ride the same
+  // host-scoped transport the shelf uses (Xcite over HTTP/2).
+  const fetchImpl: FetchImpl = opts.fetchImpl ?? laneDefaultFetch;
   try {
     const settled = await collectSettled(collector, opts.query ?? LANE_CANARY_QUERY, fetchImpl);
     return !settled.error;
@@ -5630,7 +5636,10 @@ export function collectLiveResultsStaged(
   query: string,
   opts: StagedCollectOptions = {},
 ): LiveSearchStages {
-  const baseFetch: FetchImpl = opts.fetchImpl ?? ((u, init) => fetch(u, init));
+  // REEA-1475 — the production lane default is host-scoped: the Xcite zone
+  // rides its HTTP/2 dispatcher, every other retailer keeps the platform
+  // fetch. Injected runs (tests, diagnostics) bypass it entirely.
+  const baseFetch: FetchImpl = opts.fetchImpl ?? laneDefaultFetch;
   // REEA-224 F4 — thread the overall budget signal into every hop: each hop
   // still carries its own attempt window, whichever expires first aborts.
   // REEA-398 — TWO clocks on the staged path. The hop chain keeps the

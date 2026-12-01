@@ -15,6 +15,10 @@ import { PER_RETAILER_TIMEOUT_MS } from "@/lib/collect/types";
 import { searchRetailerFallback } from "@/lib/collect/search-fallback";
 import { siteOrigin } from "@/lib/site-origin";
 import { readBodyCapped } from "@/lib/collect/read-body";
+// REEA-1475 — host-scoped lane transport (Xcite rides HTTP/2; all others the
+// platform fetch). Type-only in the other direction, so there is no runtime
+// module cycle with xcite-h2.ts.
+import { laneDefaultFetch } from "@/lib/collect/xcite-h2";
 import { savingsFor } from "@/lib/savings";
 
 export function domainOf(url: string): string {
@@ -220,7 +224,10 @@ export async function scrapeOffer(
   offer: SeedListing,
   opts: { timeoutMs?: number; fetchImpl?: FetchImpl; now?: number } = {},
 ): Promise<ScrapeOutcome> {
-  const fetchImpl: FetchImpl = opts.fetchImpl ?? ((url, init) => fetch(url, init));
+  // REEA-1475 — same host-scoped transport as the live lane: an Xcite PDP
+  // fetch rides the retailer's HTTP/2 dispatcher (its Imperva wall answers
+  // 403 to HTTP/1.1), every other retailer keeps the platform fetch.
+  const fetchImpl: FetchImpl = opts.fetchImpl ?? laneDefaultFetch;
   const domain = domainOf(offer.url);
   // REEA-866 — the REEA-264 lane-aware default (SC hosts ~2 s, everyone else
   // the shared budget) is retired: the completion-budget staged render no

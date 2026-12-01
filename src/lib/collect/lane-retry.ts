@@ -54,9 +54,17 @@ const TRANSIENT_CODES: ReadonlySet<string> = new Set([
   "EAI_AGAIN",
   "EAI_FAIL",
   "UND_ERR_SOCKET",
+  "UND_ERR_CLOSED",
   "UND_ERR_CONNECT_TIMEOUT",
   "UND_ERR_HEADERS_TIMEOUT",
   "UND_ERR_BODY_TIMEOUT",
+  // REEA-1475 — the Xcite hop now rides HTTP/2. A stream reset, a GOAWAY or a
+  // session error is a connection-level failure the bounded ladder can answer
+  // on a fresh h2 session; without these codes a transient h2 reset would
+  // classify as `unknown` and settle Xcite as no-response without a retry.
+  "ERR_HTTP2_STREAM_ERROR",
+  "ERR_HTTP2_GOAWAY_SESSION",
+  "ERR_HTTP2_SESSION_ERROR",
   "ERR_TLS_CERT_ALTNAME_INVALID",
   "ERR_SSL_WRONG_VERSION_NUMBER",
   "ERR_SSL_DECRYPTION_FAILED_OR_BAD_RECORD_MAC",

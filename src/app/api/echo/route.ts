@@ -40,6 +40,9 @@ import {
   fetchThroughChallenge,
   jarirFallbackKey,
 } from "@/lib/collect/search-fallback";
+// REEA-1475 — the Xcite hop's shared HTTP/2 transport (same singleton Agent
+// the lane collector uses).
+import { xciteH2Fetch } from "@/lib/collect/xcite-h2";
 import {
   XCITE_ALGOLIA_URL,
   XCITE_EDGE_HEADERS,
@@ -52,6 +55,7 @@ import {
 // REEA-1407 — the same cause-aware describer the lane note uses, so the echo
 // cell and the shelf note name one failure class.
 import { causeChainOf, describeLaneError } from "@/lib/collect/lane-retry";
+import type { FetchImpl } from "@/lib/collect/scraper";
 import { lookup } from "node:dns/promises";
 // REEA-1221 — the real-browser clearance tier is the Next Store lane's last
 // hop; this probe reports whether it launches and paints from THIS runtime, so
@@ -367,7 +371,7 @@ interface XciteAttempt {
   hops?: EdgeHopTrace[];
 }
 
-async function probeXcite(fetchImpl: typeof fetch): Promise<Record<string, unknown>> {
+async function probeXcite(fetchImpl: FetchImpl): Promise<Record<string, unknown>> {
   const dns = await lookup("www.xcite.com", { all: true })
     .then((rows) => ({
       ok: true,
@@ -484,7 +488,10 @@ export async function GET(req: Request): Promise<Response> {
     // REEA-1051 — Jarir discovery tripwire (see probeJarir above).
     probeJarir(fetch),
     // REEA-1407 — Xcite diagnosis: exact collector hop, cause chain, DNS view.
-    probeXcite(fetch),
+    // REEA-1475 — the probe rides the SAME host-scoped HTTP/2 dispatcher the
+    // lane uses (one shared Agent, no second pool), so the cell reports what
+    // the shelf actually does instead of a neighbouring h1 probe.
+    probeXcite(xciteH2Fetch),
   ]);
   // REEA-1221 — the browser tier probe rides the Next Store collector's own
   // URL + content selector, bounded by the tier's own windows. The runtime's
