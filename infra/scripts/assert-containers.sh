@@ -215,11 +215,27 @@ done
 # the DOCKER-USER allow-list: no service may publish anything except the proxy's
 # 80/443 (tcp + HTTP/3 udp) on all interfaces and the app's 3000 on loopback.
 # Anything else is a FAIL, so a deploy cannot widen the attack surface silently.
+#
+# REEA-1506 — deliberate out-of-band diagnostic containers (ACME / brand-domain
+# probes) legitimately publish their own ports, and an orphaned one used to fail
+# a deploy AFTER the new slot had already been switched in (run 46602241928
+# attempt 1, `caddy-probe` on 18080/18443), costing a rollback + retry. Such a
+# container opts out ONLY by carrying the explicit label
+#   --label com.reemco.ingress=probe
+# and the skip is printed so it stays visible in the deploy log. The default is
+# unchanged: an unlabelled container publishing outside the allow-list still
+# FAILs. Labels are immutable after creation, so a probe that predates this
+# change must be recreated with the label (docker stop/rm + docker run --label).
 assert_published_ports() {
-  local cid name ports bad
+  local cid name ports bad ingress
   for cid in $(docker ps -q 2>/dev/null); do
     name=$(docker inspect --format '{{.Name}}' "$cid" | sed 's#^/##')
     ports=$(docker inspect --format '{{json .NetworkSettings.Ports}}' "$cid")
+    ingress=$(docker inspect --format '{{index .Config.Labels "com.reemco.ingress"}}' "$cid" 2>/dev/null || true)
+    if [ "$ingress" = "probe" ]; then
+      ok "$name: skipped ingress assertion (label com.reemco.ingress=probe; out-of-band diagnostic, published $(printf '%s' "$ports" | jq -r 'to_entries[] | "\(.key)"' | paste -sd, -))"
+      continue
+    fi
     bad=$(printf '%s' "$ports" | jq -r '
       to_entries[]
       | .key as $k

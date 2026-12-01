@@ -496,6 +496,27 @@ proxy 80/443 (tcp + udp) on all interfaces and app 3000 on `127.0.0.1`, and
 `DOCKER-USER` must carry the jump on v4 and v6. A new `ports:` entry therefore
 fails the deploy gate instead of silently widening the attack surface.
 
+**Opting an out-of-band diagnostic container out of the ingress assertion
+(REEA-1506).** Deliberate probes — an ACME or brand-domain check started by
+hand, a restore drill, a one-off caddy probe — publish their own ports and are
+not part of the ingress surface. They may opt out of *only* the published-port
+assertion by carrying the explicit label:
+
+```sh
+docker run --label com.reemco.ingress=probe ...
+```
+
+The assertion prints `ok: <name>: skipped ingress assertion (label
+com.reemco.ingress=probe; …)` so the skip is visible in the deploy log. The
+default is unchanged and stays strict: an **unlabelled** container publishing
+anything outside proxy 80/443 + loopback 3000/3001 still FAILs the gate. Labels
+are immutable after creation, so a probe started without the label cannot be
+retagged — stop/remove it and re-run it with `--label com.reemco.ingress=probe`
+(or stop it before a deploy window). Do not add the label to a service: the
+allow-list is the default precisely so a real service cannot widen ingress
+silently. The regression test is `src/assert-containers.test.ts` (a labelled
+probe on 18080/18443 passes; the same container without the label fails).
+
 **3. docker group — accepted with reason.** `deploy` and `ubuntu` are members of
 `docker`, which is root-equivalent on the host: `docker run -v /:/host` is a root
 shell. The scoped sudo allow-list (`/etc/sudoers.d/reemco-deploy`, REEA-1054) is
@@ -584,7 +605,10 @@ Drill gotcha: the drill leaves scratch containers publishing `127.0.0.1:3100`.
 container outside the compose project publishing outside proxy 80/443 +
 loopback 3000, so a drill overlapping a deploy makes that deploy's rollback
 verification fail (observed in run `45758034793` attempt 1). Remove the scratch
-containers when the drill finishes, or run it outside a deploy window.
+containers when the drill finishes, or run it outside a deploy window. A
+long-lived diagnostic probe should instead be started with
+`--label com.reemco.ingress=probe`, which skips only the published-port
+assertion and prints the skip reason (REEA-1506).
 
 
 Backup, on demand (the timer does this nightly):
