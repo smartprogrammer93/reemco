@@ -474,7 +474,9 @@ export const HOME_DISCOVERY_COPY: Record<"en" | "ar", HomeDiscoveryCopy> = {
     emptyCategories: "No live categories matched this load.",
     noResponseModule: "We couldn't reach the retailers — no cached snapshot is shown.",
     methodOffers: "live offers compared",
-    methodCoupons: "coupons applied",
+    // REEA-1479 — name the basis: this is the site-wide coupon-row count the
+    // home shelf can render, never a per-product promise for the PDP ahead.
+    methodCoupons: "coupons collected across retailers",
     methodRetailers: "retailers answered",
     methodProvenance: "Collected live just now",
     disclosure:
@@ -493,7 +495,9 @@ export const HOME_DISCOVERY_COPY: Record<"en" | "ar", HomeDiscoveryCopy> = {
     emptyCategories: "لا توجد فئات مباشرة في هذه الجولة.",
     noResponseModule: "تعذّر الوصول إلى المتاجر — لا تُعرض نسخة مخزَّنة.",
     methodOffers: "عروض مباشرة تمت مقارنتها",
-    methodCoupons: "كوبونات مطبَّقة",
+    // REEA-1479 — same site-wide basis in AR; the old unscoped "كوبونات مطبَّقة"
+    // read as a per-product claim.
+    methodCoupons: "كوبونات مجمّعة من المتاجر",
     methodRetailers: "متاجر أجابت",
     methodProvenance: "جُمعت مباشرة الآن",
     disclosure:

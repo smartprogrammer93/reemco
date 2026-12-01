@@ -268,7 +268,7 @@ function MethodBand({ discovery, locale }: { discovery: HomeDiscovery; locale: L
           </svg>
           <span>{`${band.offers} ${copy.methodOffers}`}</span>
         </li>
-        <li>
+        <li data-coupon-basis="sitewide" data-coupon-count={band.coupons}>
           <svg className="tick" width={15} height={15} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2.2} strokeLinecap="round" strokeLinejoin="round" aria-hidden>
             <path d="m4 12.5 5 5L20 6.5" />
           </svg>
