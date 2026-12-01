@@ -24,6 +24,7 @@ does not exist on the host.
 | `scripts/verify.sh` | Commit stamp + health build parity + 4 security headers + no `Via` leak + absent `X-Powered-By` + health + container hardening assertions |
 | `scripts/assert-compose-hardening.sh` | CI gate: renders the compose file and asserts the hardening invariants |
 | `scripts/assert-containers.sh` | Post-deploy `docker inspect` assertions on the running stack (called by `verify.sh`) |
+| `scripts/secrets-hygiene.sh` | `/etc/reemco` hygiene: no dead KV token, no stale `*.env.bak-*` env copies; non-env backups ignored (called by `verify.sh`) |
 | `scripts/backup.sh` | Restic backup of the durable state (docker volumes + `/opt/reemco` + `/etc/reemco`) |
 | `scripts/restore-drill.sh` | Restore latest snapshot to a scratch dir and verify the sample against live volumes |
 | `systemd/` | `/api/health` probe timers (the scheduled health cadence) + daily backup |
@@ -288,8 +289,14 @@ from git.
    deliberately. The timing probe before the functional steps is report-only too.
 8. Secrets hygiene — `verify.sh` fails when `/etc/reemco/release.env` still carries a
    `REEMCO_KV_TOKEN=` line (dead: no consumer, the KV REST surface was replaced by
-   RESP to Valkey) or when any hand-made `/etc/reemco/*.bak-*` env copy remains
-   (REEA-1086 F8). Both are host-side checks; the deploy gate runs them on the box.
+   RESP to Valkey) or when a hand-made **ENV** backup matching
+   `/etc/reemco/*.env.bak-*` remains (`app.env`, `release.env`, `backup.env`,
+   `image-tag.env` copies — REEA-1086 F8). Both are host-side checks; the deploy gate
+   runs them on the box. The glob is env-only on purpose (REEA-1550): a non-env backup
+   such as `NOTES.md.bak-*` is reported as an advisory and never fails a deploy —
+   REEA-1542 was rolled back for exactly that false positive. **NOTES.md backups belong
+   in `/var/backups/reemco/`**, never in `/etc/reemco/`; `src/secrets-hygiene.test.ts`
+   pins both sides (a `NOTES.md.bak-*` is ignored, an `app.env.bak-*` still fails).
 9. Deploy provenance (REEA-1291) — `verify.sh` fails unless the host ledger head is
    the deployed tag, and, when the artifact serves `GET /api/deploys`, unless the
    route reports `current.agrees_with_ledger: true` with a non-empty `served_since`

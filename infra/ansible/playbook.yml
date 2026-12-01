@@ -232,6 +232,8 @@
         - { src: "scripts/backup.sh", dest: "/opt/reemco/scripts/backup.sh", mode: "0755" }
         - { src: "scripts/restore-drill.sh", dest: "/opt/reemco/scripts/restore-drill.sh", mode: "0755" }
         - { src: "scripts/assert-containers.sh", dest: "/opt/reemco/scripts/assert-containers.sh", mode: "0755" }
+        # REEA-1550 — env-only secrets hygiene assertion called by verify.sh.
+        - { src: "scripts/secrets-hygiene.sh", dest: "/opt/reemco/scripts/secrets-hygiene.sh", mode: "0755" }
         - { src: "scripts/docker-user-firewall.sh", dest: "/opt/reemco/scripts/docker-user-firewall.sh", mode: "0755" }
         # REEA-1194 — on-box availability record for /api/health + /__commit.txt.
         - { src: "scripts/uptime-probe.sh", dest: "/opt/reemco/scripts/uptime-probe.sh", mode: "0755" }

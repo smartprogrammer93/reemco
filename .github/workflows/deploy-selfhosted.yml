@@ -422,6 +422,7 @@ jobs:
             infra/scripts/deploy.sh infra/scripts/deploy-ledger.sh infra/scripts/qa-window.sh \
             infra/scripts/rollback.sh \
             infra/scripts/verify.sh infra/scripts/backup.sh \
+            infra/scripts/secrets-hygiene.sh \
             infra/scripts/assert-containers.sh infra/scripts/docker-user-firewall.sh \
             infra/scripts/uptime-probe.sh infra/scripts/link-smoke.sh infra/scripts/health-probe.sh \
             "$TARGET:/opt/reemco/scripts/"

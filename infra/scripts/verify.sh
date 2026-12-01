@@ -14,7 +14,9 @@
 #      port set is exactly proxy 80/443 + loopback app 3000, and DOCKER-USER
 #      carries the Reemco allow-list on v4 and v6. Runs only when docker is
 #      available (i.e. on the host).
-#   5. secrets hygiene (REEA-1086 F8): no dead KV token, no stale env backups.
+#   5. secrets hygiene (REEA-1086 F8): no dead KV token, no stale ENV backups
+#      (*.env.bak-*); non-env backups such as NOTES.md.bak-* are ignored
+#      (REEA-1550 — notes backups belong in /var/backups/reemco/).
 #   6. deploy provenance (REEA-1291): the ledger head names the deployed tag, and
 #      when the artifact serves GET /api/deploys the wire agrees with it and is
 #      no-store. Skipped for a pre-REEA-1291 artifact on rollback (route 404).
@@ -134,24 +136,20 @@ else
   echo "container hardening: skipped (docker unavailable in this shell)"
 fi
 
-# 5. Secrets hygiene (REEA-1086 F8). The KV REST surface is dead: the app talks
-# to Valkey over RESP via REDIS_URL set by compose.prod.yml, and both
-# KV_REST_API_* values in app.env are intentionally empty. So a REEMCO_KV_TOKEN
-# line in release.env is dead credential material, and hand-made *.bak-* copies
-# of the env files keep the old KV URL/token alive on disk. Neither has a
-# consumer — deploy.sh and rollback.sh read release.env + image-tag*.env only —
-# so both are removable without touching the running stack.
-SUDO=""
-[ "$(id -u)" -eq 0 ] || SUDO="sudo -n"
-if $SUDO test -r /etc/reemco/release.env; then
-  $SUDO grep -q '^REEMCO_KV_TOKEN=' /etc/reemco/release.env 2>/dev/null \
-    && fail "dead REEMCO_KV_TOKEN present in /etc/reemco/release.env"
-  STALE_BAKS=$($SUDO ls -d /etc/reemco/*.bak-* 2>/dev/null || true)
-  [ -z "$STALE_BAKS" ] || fail "stale env backups present in /etc/reemco: $STALE_BAKS"
-  echo "secrets hygiene OK (no dead REEMCO_KV_TOKEN, no stale *.bak-*)"
-else
-  echo "secrets hygiene: skipped (cannot read /etc/reemco/release.env)"
-fi
+# 5. Secrets hygiene (REEA-1086 F8 / REEA-1550). The KV REST surface is dead:
+# the app talks to Valkey over RESP via REDIS_URL set by compose.prod.yml, and
+# both KV_REST_API_* values in app.env are intentionally empty. So a
+# REEMCO_KV_TOKEN line in release.env is dead credential material, and
+# hand-made ENV backups (*.env.bak-*) keep the old KV URL/token alive on disk.
+# Neither has a consumer — deploy.sh and rollback.sh read release.env +
+# image-tag*.env only — so both are removable without touching the stack.
+# REEA-1550: the glob is env-only. A non-env backup such as NOTES.md.bak-1539
+# is NOT a stale env copy and must never fail a deploy; NOTES backups belong in
+# /var/backups/reemco/. The assertion lives in secrets-hygiene.sh so the
+# ignored/fail-closed split is pinned by src/secrets-hygiene.test.ts.
+HYGIENE=/opt/reemco/scripts/secrets-hygiene.sh
+[ -x "$HYGIENE" ] || fail "missing $HYGIENE (infra/scripts/secrets-hygiene.sh was not synced)"
+"$HYGIENE" /etc/reemco || fail "secrets hygiene assertion failed (see FAIL line above)"
 
 # 6. Deploy provenance (REEA-1291). The ledger is the record QA scopes a verdict
 # against, so the deploy gate must prove it names THIS head: a deploy whose
