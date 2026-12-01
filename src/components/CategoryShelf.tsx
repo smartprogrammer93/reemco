@@ -192,19 +192,24 @@ function CategoryStageAppend(props: {
   // and `/c/pharmacy` defect), so an intermediate flush may only paint
   // in-market cards. The final flush spends the rest on the full
   // in-market-led shelf.
-  // REEA-1540 — the bounded early-card window is closed for FOREIGN rows: the
-  // pre-1540 first flush could paint one foreign card, and because the shelf is
-  // append-only that zero-in-market card stayed above the comparison cards the
-  // final flush painted (measured `/c/tv` shape: a 0 card could precede a
-  // 2-retailer card). A foreign-only first flush now paints nothing until a
-  // Kuwait card or the finalize lands — the same stated trade REEA-1450 made
-  // on the results page. In-market cards still paint on every flush.
+  // REEA-1540 — the intermediate flush is COMPARISON-ONLY again (the
+  // REEA-1238 category rule), and the bounded early-card window is closed:
+  // measured live after the first landing of this ticket, `/c/laptops` painted
+  // four single-retailer cards in its early flushes and the two 2-retailer
+  // cards could only append at slots 5–6, so a single still outranked a
+  // comparison in the append-only document. Reserving every intermediate slot
+  // for a comparison card (plus the final flush's comparison-led shelf) makes
+  // the depth order hold in the served document, not just in the converged
+  // view. Stated trade, inherited from REEA-1238/REEA-1450: a category page
+  // whose early flushes carry no comparison shows its ghost until a comparison
+  // or the finalize lands.
   const fresh = freshCardsForFlush(
     snap.cards,
     props.paintedIds,
     false,
     CATEGORY_SHELF_CARDS,
     {
+      comparisonFirst: true,
       inMarketFirst: country,
       finalFlush: props.index === props.stages.length - 1,
       earlySingles: 0,

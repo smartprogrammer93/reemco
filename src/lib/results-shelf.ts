@@ -719,8 +719,8 @@ export function freshCardsForFlush(
     }
     if (comparisonFirst) {
       // REEA-1540 — the same depth order inside the comparison-first policy
-      // (the ALL view and the hidden-reveal fold): the card's printed Kuwait
-      // count decides, not arrival order.
+      // used by the hidden-reveal fold and the settled shelf builder: the
+      // card's printed Kuwait count decides, not arrival order.
       return orderByComparisonRank([
         ...rows.filter(isComparison),
         ...rows.filter((p) => !isComparison(p)),

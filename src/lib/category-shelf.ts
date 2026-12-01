@@ -277,12 +277,15 @@ export async function paintedCategoryCards(
       continue;
     }
     const fresh = freshCardsForFlush(snap.cards, paintedIds, false, CATEGORY_SHELF_CARDS, {
+      // REEA-1540 — the renderer runs the REEA-1238 comparison-only
+      // intermediate flush and has closed the early-card window, so a
+      // single-retailer card can never claim a slot the comparison cards need.
+      // The fold MUST apply the identical policy or the market-lead statement
+      // and the ItemList would describe a different shelf than the page
+      // painted.
+      comparisonFirst: true,
       inMarketFirst: country,
       finalFlush: index === stages.length - 1,
-      // REEA-1540 — the renderer closed the early foreign-card window so a
-      // zero-in-market card can never sit above the comparison cards; the fold
-      // MUST apply the same policy or the market-lead statement and the
-      // ItemList would describe a different shelf than the page painted.
       earlySingles: 0,
     });
     painted.push(...fresh);

@@ -106,9 +106,12 @@ describe("REEA-1296 AC2 — the market-lead statement", () => {
   });
 
   it("reads the PAINTED shelf, not the final snapshot", async () => {
-    // The earlier flush painted the Kuwait card; the settled snapshot only
-    // carries the foreign one. The statement must not claim "No Kuwait offer".
-    const kw = product("kw-phone", "Samsung Galaxy A27", [offer("Xcite", 79)]);
+    // The earlier flush painted the Kuwait comparison card; the settled
+    // snapshot only carries the foreign one. The statement must not claim
+    // "No Kuwait offer". REEA-1540 — the intermediate flush is comparison-only
+    // again, so the early card must be a comparison (two Kuwait retailers) to
+    // paint; a single-retailer Kuwait card now waits for the final flush.
+    const kw = product("kw-phone", "Samsung Galaxy A27", [offer("Xcite", 79), offer("Eureka", 82)]);
     const sa = product("sa-phone", "Apple iPhone 18 Pro", [offer("Jarir", 300, "SAR")]);
     const container = await renderLead([
       stage({ cards: [kw], settled: false }),
