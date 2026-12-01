@@ -9,7 +9,11 @@
  *  - EN "N coupons collected across retailers" / AR "N كوبونات مجمّعة من المتاجر"
  *  - `data-coupon-basis="sitewide"` and `data-coupon-count` on the line
  *  - the unscoped "coupons applied" / "كوبونات مطبَّقة" no longer appears
- *  - 0 renders honestly as 0 (no static or hand-written number)
+ *  - the count is the serve payload's own number, never a static one
+ *
+ * REEA-1542 supersedes the old "0 renders honestly as 0" expectation: a zero
+ * count is not painted as a proof line at all. The zero case is pinned in
+ * `reea1542-coverage-zero.test.tsx`; this file pins the ≥1 rendering.
  *
  * HomeDiscoveryModules is an async server component, so the test awaits the
  * element it returns and renders that, the way the RSC boundary would.
@@ -83,14 +87,17 @@ describe("REEA-1479 home coupon claim basis", () => {
     expect(container.textContent).not.toContain("كوبونات مطبَّقة");
   });
 
-  it("renders the payload count honestly, including zero", async () => {
+  it("hides the coupon line when the payload count is zero (REEA-1542)", async () => {
     const zero: HomeDiscovery = {
       ...discovery,
       methodBand: { ...discovery.methodBand, coupons: 0 },
     };
     const { container } = await renderModules(zero, "en");
     const line = container.querySelector('[data-coupon-basis="sitewide"]');
-    expect(line?.getAttribute("data-coupon-count")).toBe("0");
-    expect(text(line)).toBe("0 coupons collected across retailers");
+    expect(line).toBeNull();
+    expect(container.textContent).not.toContain("0 coupons collected across retailers");
+    // The other two proof points still render their real numbers.
+    expect(container.textContent).toContain("78 live offers compared");
+    expect(container.textContent).toContain("12/20 retailers answered");
   });
 });

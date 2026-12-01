@@ -240,6 +240,40 @@ function Categories({
   );
 }
 
+/**
+ * REEA-1542 — a coverage counter is a proof point only when it is non-zero.
+ *
+ * The band sits under a hero that promises "Prices, coupons and stock", so a
+ * "0 coupons collected across retailers" line argues against the promise it is
+ * meant to prove. A zero stays honest and stays reported where it changes a
+ * decision (`/api/metrics/weekly`); it is just not painted as a shopper proof
+ * line. Every counter in the band routes through `CoveragePoint`, so the rule
+ * is one predicate rather than a per-line special case: coupons, offers and
+ * retailers answered all disappear at 0 and all render their real value at ≥1.
+ *
+ * Non-count claims (the affiliate disclosure) are not coverage counters and
+ * keep rendering.
+ */
+export function coveragePointVisible(count: number): boolean {
+  return Number.isFinite(count) && count > 0;
+}
+
+function CoveragePoint({
+  count,
+  children,
+  ...liProps
+}: { count: number; children: React.ReactNode } & React.LiHTMLAttributes<HTMLLIElement>) {
+  if (!coveragePointVisible(count)) return null;
+  return (
+    <li {...liProps}>
+      <svg className="tick" width={15} height={15} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2.2} strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+        <path d="m4 12.5 5 5L20 6.5" />
+      </svg>
+      {children}
+    </li>
+  );
+}
+
 function MethodBand({ discovery, locale }: { discovery: HomeDiscovery; locale: Locale }) {
   const copy = HOME_DISCOVERY_COPY[locale];
   const t = getStrings(locale);
@@ -262,24 +296,19 @@ function MethodBand({ discovery, locale }: { discovery: HomeDiscovery; locale: L
         ) : null}
       </div>
       <ul className="rc-trust-list">
-        <li>
-          <svg className="tick" width={15} height={15} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2.2} strokeLinecap="round" strokeLinejoin="round" aria-hidden>
-            <path d="m4 12.5 5 5L20 6.5" />
-          </svg>
+        <CoveragePoint count={band.offers}>
           <span>{`${band.offers} ${copy.methodOffers}`}</span>
-        </li>
-        <li data-coupon-basis="sitewide" data-coupon-count={band.coupons}>
-          <svg className="tick" width={15} height={15} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2.2} strokeLinecap="round" strokeLinejoin="round" aria-hidden>
-            <path d="m4 12.5 5 5L20 6.5" />
-          </svg>
+        </CoveragePoint>
+        <CoveragePoint
+          count={band.coupons}
+          data-coupon-basis="sitewide"
+          data-coupon-count={band.coupons}
+        >
           <span>{`${band.coupons} ${copy.methodCoupons}`}</span>
-        </li>
-        <li>
-          <svg className="tick" width={15} height={15} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2.2} strokeLinecap="round" strokeLinejoin="round" aria-hidden>
-            <path d="m4 12.5 5 5L20 6.5" />
-          </svg>
+        </CoveragePoint>
+        <CoveragePoint count={band.retailersAnswered}>
           <span>{`${band.retailersAnswered}/${band.retailersQueried} ${copy.methodRetailers}`}</span>
-        </li>
+        </CoveragePoint>
         <li>
           <svg className="tick" width={15} height={15} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2.2} strokeLinecap="round" strokeLinejoin="round" aria-hidden>
             <path d="m4 12.5 5 5L20 6.5" />
