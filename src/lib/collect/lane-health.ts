@@ -124,6 +124,42 @@ export interface LaneDayRecord {
   day: string;
   attempts: number;
   failures: number;
+  /**
+   * REEA-1554 — QUERY-BASIS counters recorded beside the attempt counters so
+   * a reader can never confuse the two denominators.
+   *
+   * `queries` counts SERVES in which the lane was dispatched (one per serve,
+   * however many hops the retry ladder spent inside it). The query-basis
+   * answer count is DERIVED as `attempts - failures`: a serve whose lane
+   * returned a usable answer, including an explicit no-match (AC 7B-4). The
+   * attempt basis counts collector runs, so the two denominators diverge only
+   * when a lane is re-dispatched inside one serve (deepen/follow-up), which is
+   * exactly the case this field makes visible instead of guessing.
+   *
+   * `shelfServed` counts serves whose served results shelf painted >=1 card
+   * (the denominator a panel reading the page shares) and `shelfPresented`
+   * counts the subset whose shelf carried >=1 offer from the lane — live OR a
+   * stored last-seen fill. A stored-fill card can put the lane on the shelf
+   * even when its live hop failed, so `shelfPresented` may exceed the live
+   * answer count: that gap is the stored-fill share, published rather than
+   * hidden inside a single "success" number.
+   *
+   * The `synthetic*` counters repeat the same facts over synthetic serves
+   * only (shared bot/health-check UA predicate, or an explicit
+   * `X-Reemco-Probe: 1` / `?probe=1` label), so probe/QA traffic can be read
+   * apart from shopper traffic instead of silently standing in for it.
+   *
+   * Every field is an aggregate integer. Days recorded before this counter
+   * shipped backfill 0 and the payload answers null with a stated reason.
+   */
+  queries?: number;
+  shelfServed?: number;
+  shelfPresented?: number;
+  syntheticAttempts?: number;
+  syntheticFailures?: number;
+  syntheticQueries?: number;
+  syntheticShelfServed?: number;
+  syntheticShelfPresented?: number;
 }
 
 export interface LaneHealth {
@@ -163,6 +199,25 @@ export interface LaneHealthRead {
 
 export function emptyLaneHealth(): LaneHealth {
   return { days: [], canaryStreak: 0 };
+}
+
+/**
+ * REEA-1554 — one serve's per-lane facts for the query-basis fold. `synthetic`
+ * is the shared bot/probe predicate already computed for the serve (bot
+ * precedence: a labelled probe whose UA also matches the bot predicate is
+ * synthetic either way). `shelfMerchants` is the merchant set the served
+ * results shelf actually painted (lib/results-shelf.ts ledgerMerchantsOfCards),
+ * never a second fetch or a per-card record.
+ */
+export interface LaneServeTelemetry {
+  attempts?: Record<string, number>;
+  failures?: Record<string, number>;
+  /** Merchants whose offers painted on this serve's shelf (live or fill). */
+  shelfMerchants?: readonly string[];
+  /** True when this serve painted >=1 results-page shelf card. */
+  shelfPainted?: boolean;
+  /** True for a bot-UA or explicitly labelled probe serve. */
+  synthetic?: boolean;
 }
 
 export function emptyLaneHealthState(): LaneHealthState {
@@ -210,12 +265,43 @@ export function normalizeLaneHealthState(raw: unknown): LaneHealthState {
         const day = cleanName((d as LaneDayRecord).day);
         if (!/^\d{4}-\d{2}-\d{2}$/.test(day)) continue;
         const attempts = clampCount((d as LaneDayRecord).attempts);
+        const failures = Math.min(clampCount((d as LaneDayRecord).failures), attempts);
+        // REEA-1554 — query/shelf counters are clamped to their own parents so
+        // a hand-edited or partial blob cannot invert a rate: a serve count can
+        // never exceed the runs that serve produced, and a shelf presence can
+        // never exceed the serves that painted a shelf. Missing fields (a day
+        // recorded before this counter shipped) read 0 — the payload then
+        // answers null with the ship date, never a fabricated rate.
+        const queries = Math.min(clampCount((d as LaneDayRecord).queries), attempts);
+        const shelfServed = clampCount((d as LaneDayRecord).shelfServed);
+        const shelfPresented = Math.min(clampCount((d as LaneDayRecord).shelfPresented), shelfServed);
+        const syntheticAttempts = Math.min(
+          clampCount((d as LaneDayRecord).syntheticAttempts),
+          attempts,
+        );
         lane.days.push({
           day,
           attempts,
           // Same invariant the serve fold enforces: failures can never exceed
           // attempts, so a hand-edited value cannot invert a week's reading.
-          failures: Math.min(clampCount((d as LaneDayRecord).failures), attempts),
+          failures,
+          queries,
+          shelfServed,
+          shelfPresented,
+          syntheticAttempts,
+          syntheticFailures: Math.min(
+            clampCount((d as LaneDayRecord).syntheticFailures),
+            syntheticAttempts,
+          ),
+          syntheticQueries: Math.min(clampCount((d as LaneDayRecord).syntheticQueries), queries),
+          syntheticShelfServed: Math.min(
+            clampCount((d as LaneDayRecord).syntheticShelfServed),
+            shelfServed,
+          ),
+          syntheticShelfPresented: Math.min(
+            clampCount((d as LaneDayRecord).syntheticShelfPresented),
+            shelfPresented,
+          ),
         });
       }
     }
@@ -249,7 +335,7 @@ export function pruneLaneDays(state: LaneHealthState, now = Date.now()): LaneHea
  */
 export function applyLaneAttempts(
   state: LaneHealthState,
-  telemetry: { attempts?: Record<string, number>; failures?: Record<string, number> },
+  telemetry: LaneServeTelemetry,
   now = Date.now(),
 ): LaneHealthState {
   const next: LaneHealthState = {
@@ -263,6 +349,28 @@ export function applyLaneAttempts(
   };
   const day = utcDayOf(now);
   const iso = new Date(now).toISOString();
+  const synthetic = telemetry.synthetic === true;
+  // REEA-1554 — the shelf denominator is a property of the SERVE, not of a
+  // lane: it is recorded on every lane that has evidence today (the lanes
+  // below), so one lane record answers its own ratio without a second read.
+  const shelfPainted = telemetry.shelfPainted === true ? 1 : 0;
+  const syntheticShelfPainted = synthetic ? shelfPainted : 0;
+  const shelfMerchants = new Set(
+    (telemetry.shelfMerchants ?? []).map((m) => cleanName(m)).filter(Boolean),
+  );
+  const blankBucket = (): LaneDayRecord => ({
+    day,
+    attempts: 0,
+    failures: 0,
+    queries: 0,
+    shelfServed: 0,
+    shelfPresented: 0,
+    syntheticAttempts: 0,
+    syntheticFailures: 0,
+    syntheticQueries: 0,
+    syntheticShelfServed: 0,
+    syntheticShelfPresented: 0,
+  });
   for (const [merchantRaw, attemptsRaw] of Object.entries(telemetry.attempts ?? {})) {
     const merchant = cleanName(merchantRaw);
     if (!merchant) continue;
@@ -270,12 +378,28 @@ export function applyLaneAttempts(
     if (attempts === 0) continue;
     const failures = Math.min(clampCount(telemetry.failures?.[merchantRaw]), attempts);
     const lane = (next.lanes[merchant] ??= emptyLaneHealth());
-    const bucket = lane.days.find((d) => d.day === day);
-    if (bucket) {
-      bucket.attempts += attempts;
-      bucket.failures += failures;
-    } else {
-      lane.days.push({ day, attempts, failures });
+    let bucket = lane.days.find((d) => d.day === day);
+    if (!bucket) {
+      bucket = blankBucket();
+      lane.days.push(bucket);
+    }
+    bucket.attempts += attempts;
+    bucket.failures += failures;
+    // REEA-1554 — one serve is one query-basis attempt for this lane, however
+    // many collector runs the retry ladder spent inside it. `?? 0` keeps a
+    // state built before this counter shipped (or by a test) from producing
+    // NaN: an absent query field is an honest zero, not a broken rate.
+    bucket.queries = (bucket.queries ?? 0) + 1;
+    if (synthetic) {
+      bucket.syntheticQueries = (bucket.syntheticQueries ?? 0) + 1;
+      bucket.syntheticAttempts = (bucket.syntheticAttempts ?? 0) + attempts;
+      bucket.syntheticFailures = (bucket.syntheticFailures ?? 0) + failures;
+    }
+    bucket.shelfServed = (bucket.shelfServed ?? 0) + shelfPainted;
+    bucket.syntheticShelfServed = (bucket.syntheticShelfServed ?? 0) + syntheticShelfPainted;
+    if (shelfMerchants.has(merchant)) {
+      bucket.shelfPresented = (bucket.shelfPresented ?? 0) + 1;
+      if (synthetic) bucket.syntheticShelfPresented = (bucket.syntheticShelfPresented ?? 0) + 1;
     }
     if (failures >= attempts) {
       // Every attempt failed: start or extend the streak.
@@ -284,6 +408,25 @@ export function applyLaneAttempts(
       // At least one attempt answered: the streak is disproven.
       lane.failingSince = undefined;
       lane.lastSuccessAt = iso;
+    }
+  }
+  // REEA-1554 — a stored-fill-only lane (its live hop failed, its offer still
+  // painted from last-seen) has shelf evidence but no attempt evidence this
+  // serve. Record it so the shelf basis is not silently missing a lane the
+  // shopper actually saw; `queries` stays 0 because it was not dispatched.
+  for (const merchant of shelfMerchants) {
+    if (telemetry.attempts?.[merchant] !== undefined) continue;
+    const lane = (next.lanes[merchant] ??= emptyLaneHealth());
+    let bucket = lane.days.find((d) => d.day === day);
+    if (!bucket) {
+      bucket = blankBucket();
+      lane.days.push(bucket);
+    }
+    bucket.shelfServed = (bucket.shelfServed ?? 0) + shelfPainted;
+    bucket.shelfPresented = (bucket.shelfPresented ?? 0) + 1;
+    if (synthetic) {
+      bucket.syntheticShelfServed = (bucket.syntheticShelfServed ?? 0) + syntheticShelfPainted;
+      bucket.syntheticShelfPresented = (bucket.syntheticShelfPresented ?? 0) + 1;
     }
   }
   return pruneLaneDays(next, now);
@@ -487,9 +630,16 @@ export function resetRetiredLanesMemo(): void {
  * the same deferred after() tail as the weekly outcome counters — behind the
  * response, so it can never delay a render. Best-effort: a store failure
  * leaves the next serve to try again.
+ *
+ * REEA-1554 — the same call also folds the QUERY-BASIS counters (serves
+ * dispatched, serves answered) and the SERVED-SHELF counters (serves whose
+ * shelf painted a card, serves whose shelf carried the lane), split for
+ * synthetic serves. It is still one read + one write of the same aggregate
+ * blob and one call per serve: no per-query row, no identifier, no extra
+ * round trip.
  */
 export async function recordLaneAttempts(
-  telemetry: { attempts?: Record<string, number>; failures?: Record<string, number> },
+  telemetry: LaneServeTelemetry,
   opts: { now?: number; kv?: ReturnType<typeof getSharedKv> } = {},
 ): Promise<void> {
   const merchants = Object.keys(telemetry.attempts ?? {});

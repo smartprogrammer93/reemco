@@ -370,7 +370,12 @@ describe("REEA-1407 AC-3 — the raised must-carry floor is the policy", () => {
     expect(xcite.successFloor).toBe(0.95);
     expect(xcite.requiredCoverage).toBe(true);
     expect(xcite.meetsFloor).toBe(false);
-    expect(xcite.today).toEqual({ day: today, attempts: 120, failures: 6, successRate: 0.95 });
+    expect(xcite.today).toMatchObject({ day: today, attempts: 120, failures: 6, successRate: 0.95 });
+    // REEA-1554 — today carries the labelled bases too; the fixture records no
+    // query/shelf counters, so those answer null with the ship-date reason.
+    expect(xcite.today.basis.query.successRate).toBeNull();
+    expect(xcite.today.basis.query.null_reason).toMatch(/2026-12-01/);
+    expect(xcite.today.basis.attempt.successRate).toBe(0.95);
 
     const breaches = requiredLaneBreaches(fixture, NOW);
     expect(breaches.map((b) => b.merchant)).toEqual(["Xcite"]);

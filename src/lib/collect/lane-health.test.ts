@@ -113,8 +113,22 @@ describe("applyLaneAttempts — daily evidence from the serve telemetry", () => 
       { attempts: { "Next Store": 2 }, failures: { "Next Store": 2 } },
       now,
     );
+    // REEA-1554 — the same fold also records the query-basis denominator
+    // (one serve) and the shelf counters (no shelf facts were passed).
     expect(next.lanes["Next Store"].days).toEqual([
-      { day: "2026-11-23", attempts: 2, failures: 2 },
+      {
+        day: "2026-11-23",
+        attempts: 2,
+        failures: 2,
+        queries: 1,
+        shelfServed: 0,
+        shelfPresented: 0,
+        syntheticAttempts: 0,
+        syntheticFailures: 0,
+        syntheticQueries: 0,
+        syntheticShelfServed: 0,
+        syntheticShelfPresented: 0,
+      },
     ]);
     expect(next.lanes["Next Store"].failingSince).toBe("2026-11-23T10:00:00.000Z");
   });
@@ -145,7 +159,19 @@ describe("applyLaneAttempts — daily evidence from the serve telemetry", () => 
       { attempts: { Blink: 2 }, failures: { Blink: 5 } },
       now + 3_600_000,
     );
-    expect(second.lanes.Blink.days[0]).toEqual({ day: "2026-11-23", attempts: 4, failures: 3 });
+    expect(second.lanes.Blink.days[0]).toEqual({
+      day: "2026-11-23",
+      attempts: 4,
+      failures: 3,
+      queries: 2,
+      shelfServed: 0,
+      shelfPresented: 0,
+      syntheticAttempts: 0,
+      syntheticFailures: 0,
+      syntheticQueries: 0,
+      syntheticShelfServed: 0,
+      syntheticShelfPresented: 0,
+    });
   });
 
   it("keeps the input state untouched (pure fold)", () => {
@@ -371,7 +397,23 @@ describe("normalizeLaneHealthState", () => {
         },
       },
     });
-    expect(state.lanes.Xcite.days).toEqual([{ day: "2026-11-23", attempts: 0, failures: 0 }]);
+    // REEA-1554 — an absent query/shelf counter backfills 0 (a day recorded
+    // before the ship date), never a fabricated rate.
+    expect(state.lanes.Xcite.days).toEqual([
+      {
+        day: "2026-11-23",
+        attempts: 0,
+        failures: 0,
+        queries: 0,
+        shelfServed: 0,
+        shelfPresented: 0,
+        syntheticAttempts: 0,
+        syntheticFailures: 0,
+        syntheticQueries: 0,
+        syntheticShelfServed: 0,
+        syntheticShelfPresented: 0,
+      },
+    ]);
     expect(state.lanes.Xcite.canaryStreak).toBe(0);
     expect(state.lanes.Xcite.retiredAt).toBeUndefined();
   });

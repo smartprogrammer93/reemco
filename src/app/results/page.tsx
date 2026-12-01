@@ -709,9 +709,21 @@ export default async function ResultsPage({
       // the 7-day auto-retire rule reads. Behind the response (deferred
       // after() tail), aggregate-only, best-effort: a store failure leaves the
       // next serve to try again.
+      // REEA-1554 — the same call also folds the query-basis and served-shelf
+      // counters, from facts this tail already holds: the painted shelf the
+      // shopper's document carried (`paintedCards`, the REEA-1141/RREA-1478
+      // chain — never a second fan-out) and the bot/probe population labels
+      // read above. A lane can be on the shelf from a stored last-seen fill
+      // even when its live hop failed, which is the gap a paced panel sees;
+      // recording it is what lets the two bases be reconciled from the payload
+      // instead of guessed at. Still aggregate-only: one merchant set, no card
+      // ids, no query text.
       await recordLaneAttempts({
         attempts: adapterTelemetry.attempts,
         failures: adapterTelemetry.failures,
+        shelfMerchants: ledgerMerchantsOfCards(paintedCards, country),
+        shelfPainted: paintedCards.length > 0,
+        synthetic: botServe || probeServe,
       });
     }
   });

@@ -139,6 +139,9 @@ describe("REEA-807 GET /api/metrics/weekly", () => {
       "filtered_empty_searches",
       "foreign_only_card_share",
       "kuwait_answer_rate",
+      // REEA-1554 — the per-lane query/shelf bases ride the week beside the
+      // attempt-basis counters (additive; no existing key changes meaning).
+      "lane_query_success",
       "latency_band_1_3s",
       "latency_band_3_10s",
       "latency_band_gt_10s",

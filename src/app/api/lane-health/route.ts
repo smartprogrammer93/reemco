@@ -50,6 +50,10 @@ import {
   gateDiagnostic,
 } from "@/lib/public-diagnostics";
 import {
+  LANE_BASIS_ATTEMPT,
+  LANE_BASIS_QUERY,
+  LANE_BASIS_SHELF,
+  LANE_QUERY_COUNTER_SHIPPED_AT,
   LANE_QUARANTINE_MIN_ATTEMPTS,
   LANE_QUARANTINE_OWNER,
   LANE_QUARANTINE_SUCCESS_FLOOR,
@@ -63,6 +67,16 @@ import {
   laneTodayBreaches,
   laneTodayTable,
 } from "@/lib/collect/lane-quarantine";
+// REEA-1554 — the published bases quote the SERVED stamp, so a reader can tie
+// the numbers to the build that produced them (the same stamp /api/health and
+// /__commit.txt serve). One file read per process: a redeploy is a new process.
+import { resolveBuildStamp } from "@/lib/build-stamp";
+
+let cachedServedStamp: string | null = null;
+function servedStamp(): string {
+  if (cachedServedStamp === null) cachedServedStamp = resolveBuildStamp();
+  return cachedServedStamp;
+}
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -89,6 +103,13 @@ export async function GET(req?: Request): Promise<Response> {
       },
       policy: {
         success_floor: LANE_QUARANTINE_SUCCESS_FLOOR,
+        // REEA-1554 — which basis the floor is scored on, stated on the wire.
+        // The floor and the must-carry list are UNCHANGED (AC-4): quarantine
+        // and every breach still read the attempt basis. The query and shelf
+        // bases are published beside it so the AC owner can name the basis the
+        // >=95% is scored on without guessing at the denominator.
+        scored_basis: LANE_BASIS_ATTEMPT,
+        query_counter_shipped_at: LANE_QUERY_COUNTER_SHIPPED_AT,
         min_attempts: LANE_QUARANTINE_MIN_ATTEMPTS,
         owner: LANE_QUARANTINE_OWNER,
         // REEA-1407 AC-3 — the must-carry floors with their reasoning, so the
@@ -113,7 +134,78 @@ export async function GET(req?: Request): Promise<Response> {
         // store count (AC-3) without a second source.
         retired_lanes: [...DEFAULT_RETIRED_LANES],
         source:
-          "per-lane attempts/failures recorded by the results after() tail (the same fold /api/metrics/weekly publishes)",
+          "per-lane attempts/failures (attempt basis) and per-serve query/shelf counters (query and shelf bases) recorded by the results after() tail; no new store round trip, no per-query row",
+      },
+      // REEA-1554 — the measurement contract for the three bases this payload
+      // publishes. Every rate below carries one of these labels and its own
+      // denominators; none is a bare "success rate" a reader has to interpret.
+      basis: {
+        attempt: {
+          label: LANE_BASIS_ATTEMPT,
+          unit: "collector run (one adapter invocation per lane per serve)",
+          numerator:
+            "attempts - failures = runs that returned a usable answer; an explicit no-match off a payload the adapter trusts counts as answered",
+          denominator: "attempts = collector runs that settled for this lane",
+          population:
+            "every served results page that dispatched the lane — bot/health-check, explicitly labelled probe and shopper serves pooled (the per-population split rides by_population on each row)",
+          exclusions: "none in this block; the population split is published separately",
+          note:
+            "the bounded retry ladder inside one collector run is ONE attempt, so it does not multiply this denominator",
+        },
+        query: {
+          label: LANE_BASIS_QUERY,
+          unit: "serve (one query served by the results page)",
+          numerator:
+            "answered = serves where the lane returned a usable live answer (an explicit no-match counts as answered)",
+          denominator: "queries = serves where the lane was dispatched",
+          population:
+            "every served results page that dispatched the lane; by_population.synthetic / non_synthetic split the same counters",
+          exclusions:
+            "a serve that never dispatched the lane is in neither term (a warm memo serve runs no fan-out)",
+          counter_shipped_at: LANE_QUERY_COUNTER_SHIPPED_AT,
+          note:
+            "this is the denominator a paced panel shares: each panel serve that dispatches the lane adds 1 to queries and 1 to answered only when the lane answers. Attempt and query denominators coincide while one collector run is dispatched per lane per serve; they diverge when a lane is re-dispatched inside a serve, and a day recorded before the ship date has no query denominator (null, never 0%).",
+        },
+        shelf: {
+          label: LANE_BASIS_SHELF,
+          unit: "serve whose results shelf painted >=1 card",
+          numerator:
+            "shelf_presented = serves whose served results shelf carried >=1 offer from this lane — live OR a stored last-seen fill",
+          denominator: "shelf_served = serves whose served results shelf painted >=1 card",
+          population:
+            "every served results page whose shelf painted a card; by_population splits the same counters",
+          exclusions: "a serve that painted no card is in neither term",
+          counter_shipped_at: LANE_QUERY_COUNTER_SHIPPED_AT,
+          note:
+            "this is the basis a panel reading the rendered page observes. shelf_presented - answered is the stored-fill share: an offer the shopper saw that the live adapter did not produce.",
+        },
+        populations: {
+          all:
+            "every serve that dispatched the lane (the row itself): bot, labelled probe and shopper traffic pooled",
+          synthetic:
+            "serves whose User-Agent matched the shared bot/health-check predicate (lib/bot-ua.ts) OR that carried the explicit probe label (X-Reemco-Probe: 1 / ?probe=1); bot precedence, so the two never double count. A QA panel that labels its traffic, or uses a headless UA, lands here.",
+          non_synthetic:
+            "every other serve. This is the population closest to a paced shopper panel, but it still includes non-JS crawlers and prefetchers the server cannot tell apart from a browser — the page-view beacon is the only client-side discriminator and it is not part of this fold.",
+        },
+        served_stamp: servedStamp(),
+        window: { start: window.start, end: window.end, days: window.days },
+      },
+      // REEA-1554 — how a panel result and this bucket are reconciled from the
+      // payload alone (AC-3). The statements below are the whole reconciliation:
+      // the bases, the population split, and the stored-fill gap.
+      reconciliation: {
+        panel_to_query_basis:
+          "A paced panel shares the QUERY basis: each panel serve that dispatches the lane adds 1 to query.queries and, when the lane answers, 1 to query.answered. A panel that reads the rendered page shares the SHELF basis (shelf.shelf_presented / shelf.shelf_served). Neither is the attempt basis, which counts collector runs.",
+        panel_to_population:
+          "The bucket pools every serve, so its row rates include bot/health-check and labelled-probe traffic. Read by_population.synthetic for that population and by_population.non_synthetic for the paced/shopper-like one; a panel that labels its traffic (?probe=1 / X-Reemco-Probe) or uses a headless UA is counted in synthetic. A bucket rate and a paced panel rate over different populations are both true and are not a contradiction.",
+        stored_fill:
+          "shelf_presented - answered is the stored-fill share: serves where the lane's offer painted from a stored last-seen row after its live hop failed. It is why a panel reading the shelf can report a higher answer rate than the live adapter does.",
+        attempt_vs_query:
+          "Attempt and query denominators coincide while one collector run is dispatched per lane per serve. They diverge when a lane is re-dispatched inside one serve (deepen/follow-up), and for a day recorded before the " +
+          LANE_QUERY_COUNTER_SHIPPED_AT +
+          " counter ship, where the query denominator is absent.",
+        scored_basis:
+          "Quarantine and every breach still score the ATTEMPT basis (policy.scored_basis); the floor and must-carry list are unchanged by this ticket (AC-4). The query and shelf bases are published beside it so the >=95% AC can name the basis it is scored on.",
       },
       quarantined: quarantine.lanes,
       // REEA-1407 — a must-carry lane below ITS floor is a breach even while
@@ -135,7 +227,10 @@ export async function GET(req?: Request): Promise<Response> {
         policy: {
           min_attempts: LANE_TODAY_MIN_ATTEMPTS,
           zero_success_min_attempts: LANE_ZERO_SUCCESS_MIN_ATTEMPTS,
-          note: "today's partial UTC bucket; observational only — the seven complete days still decide quarantine",
+          // REEA-1554 — the same labelled bases over today's partial bucket.
+          scored_basis: LANE_BASIS_ATTEMPT,
+          query_counter_shipped_at: LANE_QUERY_COUNTER_SHIPPED_AT,
+          note: "today's partial UTC bucket; observational only — the seven complete days still decide quarantine. Each lane row carries the attempt, query and shelf bases with their denominators.",
         },
         lanes: laneTodayTable(state, now),
         breaches: laneTodayBreaches(state, now),

@@ -236,6 +236,17 @@ import type { FunnelEvent } from "@/lib/events";
 // null, never 0%. The card predicates behind the counters live in
 // lib/coverage-metrics.ts and lib/coupon-rows.ts (the renderer's own chain).
 import { ratioOf } from "@/lib/coverage-metrics";
+// REEA-1554 — the per-lane query/shelf bases are derived from the SAME daily
+// evidence /api/lane-health publishes, through the SAME pure builder, so the
+// weekly block and the lane-health payload cannot drift apart.
+import { readLaneHealth, type LaneHealthState } from "@/lib/collect/lane-health";
+import {
+  LANE_BASIS_ATTEMPT,
+  LANE_BASIS_QUERY,
+  LANE_BASIS_SHELF,
+  LANE_QUERY_COUNTER_SHIPPED_AT,
+  laneBasisBlocks,
+} from "@/lib/collect/lane-quarantine";
 // REEA-1237 (PM scope extension, v5 read) — the per-week aggregate query-term
 // store: the zero-offer / filtered-empty Pareto, capped at 200 terms.
 import { filterLegacyProbeTerms, readQueryTerms, topQueryTerms } from "@/lib/query-terms";
@@ -516,10 +527,14 @@ export async function GET(req: Request): Promise<Response> {
   const gateHeaders = gate.headers;
 
   const windowWeeks = parseWeeksParam(new URL(req.url).searchParams.get("weeks"));
-  const [read, events, terms] = await Promise.all([
+  // REEA-1554 — the per-lane query/shelf block reads the SAME lane-health
+  // evidence the lane-health route serves, in the same parallel batch: one
+  // more bounded store read, no new counter and no second fold.
+  const [read, events, terms, laneRead] = await Promise.all([
     readWeeklyCountersDetailed(),
     readEvents(),
     readQueryTerms(),
+    readLaneHealth().catch(() => ({ state: { version: 1 as const, lanes: {} }, reachable: false })),
   ]);
   // REEA-1237 — the shopper denominator rides the same read as the click
   // numerator: one event store, one window, one basis.
@@ -533,9 +548,119 @@ export async function GET(req: Request): Promise<Response> {
     terms.weeks,
     sharesByWeek(events),
     productViewsByWeek(events),
+    laneRead.reachable ? laneRead.state : null,
   );
   for (const [name, value] of Object.entries(gateHeaders)) res.headers.set(name, value);
   return res;
+}
+
+/**
+ * REEA-1554 — the per-lane query-basis and served-shelf rates for one ISO
+ * week, derived from the per-lane daily evidence the results after() tail
+ * writes (the same records /api/lane-health publishes, through the same pure
+ * builder). No new counter and no second fold: this block is a different
+ * window over one source of truth.
+ *
+ * The week's UTC days are selected by ISO week key, so the block covers
+ * exactly the window it names. A lane with no evidence in the window is
+ * omitted; an empty result answers null with a reason. `partial_week` is true
+ * when any covered day predates the ${LANE_QUERY_COUNTER_SHIPPED_AT} counter ship,
+ * because that day has no query-basis denominator (the rate is null, never 0%).
+ */
+export function laneQuerySuccessBlock(
+  week: string,
+  evidence: LaneHealthState | null,
+  stamp: string,
+): Record<string, unknown> {
+  const dayKeys = new Set<string>();
+  for (const lane of Object.values(evidence?.lanes ?? {})) {
+    for (const d of lane.days ?? []) {
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(d.day)) continue;
+      const ms = Date.parse(d.day + "T00:00:00Z");
+      if (Number.isFinite(ms) && isoWeekKey(ms) === week) dayKeys.add(d.day);
+    }
+  }
+  const days = [...dayKeys].sort();
+  const lanes: Record<string, unknown> = {};
+  for (const [merchant, lane] of Object.entries(evidence?.lanes ?? {})) {
+    const blocks = laneBasisBlocks(lane, days);
+    if (blocks.attempt.attempts === 0 && blocks.shelf.shelf_served === 0) continue;
+    lanes[merchant] = {
+      merchant,
+      attempt: blocks.attempt,
+      query: blocks.query,
+      shelf: blocks.shelf,
+      by_population: blocks.by_population,
+    };
+  }
+  const partial = days.some((d) => d < LANE_QUERY_COUNTER_SHIPPED_AT);
+  return {
+    window: week,
+    days_covered: days,
+    days_in_window: days.length,
+    counter_shipped_at: LANE_QUERY_COUNTER_SHIPPED_AT,
+    partial_week: partial,
+    served_stamp: stamp,
+    source:
+      "the per-lane daily evidence the results after() tail writes — the same records /api/lane-health publishes — aggregated over the UTC days of this ISO week through the same pure basis builder",
+    basis: {
+      attempt: {
+        label: LANE_BASIS_ATTEMPT,
+        numerator:
+          "attempts - failures = collector runs that returned a usable answer (an explicit no-match counts as answered)",
+        denominator: "attempts = collector runs that settled for this lane",
+        population:
+          "every serve that dispatched the lane — bot/health-check, labelled probe and shopper traffic pooled",
+        note: "the bounded retry ladder inside one collector run is ONE attempt",
+      },
+      query: {
+        label: LANE_BASIS_QUERY,
+        numerator:
+          "answered = serves where the lane returned a usable live answer (an explicit no-match counts as answered)",
+        denominator: "queries = serves where the lane was dispatched",
+        population: "every serve that dispatched the lane; by_population splits it",
+        exclusions: "a serve that never dispatched the lane is in neither term",
+        counter_shipped_at: LANE_QUERY_COUNTER_SHIPPED_AT,
+        note:
+          "the denominator a paced panel shares. Attempt and query denominators coincide while one collector run is dispatched per lane per serve; they diverge when a lane is re-dispatched inside one serve.",
+      },
+      shelf: {
+        label: LANE_BASIS_SHELF,
+        numerator:
+          "shelf_presented = serves whose served results shelf carried >=1 offer from this lane — live OR a stored last-seen fill",
+        denominator: "shelf_served = serves whose served results shelf painted >=1 card",
+        population: "every serve whose shelf painted a card; by_population splits it",
+        exclusions: "a serve that painted no card is in neither term",
+        counter_shipped_at: LANE_QUERY_COUNTER_SHIPPED_AT,
+        note:
+          "the basis a panel reading the rendered page observes. shelf_presented - answered is the stored-fill share.",
+      },
+      populations: {
+        synthetic:
+          "bot/health-check UA (lib/bot-ua.ts) OR explicit probe label (X-Reemco-Probe: 1 / ?probe=1), bot precedence; a QA panel lands here",
+        non_synthetic:
+          "every other serve — the population closest to a paced shopper panel, though it still includes non-JS crawlers the server cannot tell from a browser",
+      },
+      served_stamp: stamp,
+    },
+    reconciliation: {
+      panel_to_query_basis:
+        "A paced panel shares the query basis: each panel serve that dispatches the lane adds 1 to query.queries and 1 to query.answered only when the lane answers. A panel reading the rendered page shares the shelf basis.",
+      panel_to_population:
+        "The week pools every serve; read by_population.synthetic for the bot/probe population and by_population.non_synthetic for the paced/shopper-like one. Different populations can read different rates without contradicting each other.",
+      stored_fill:
+        "shelf_presented - answered is the stored-fill share: an offer the shopper saw that the live adapter did not produce.",
+      scored_basis:
+        "Quarantine and the must-carry floor still score the attempt basis; this block publishes the query and shelf bases beside it, unchanged in meaning.",
+    },
+    null_reason:
+      Object.keys(lanes).length === 0
+        ? "no per-lane evidence for this week's UTC days on the served head: lane-health keeps an 8-day rolling window, so a week older than that has no daily records (and a day before " +
+          LANE_QUERY_COUNTER_SHIPPED_AT +
+          " has no query-basis denominator)"
+        : null,
+    lanes,
+  };
 }
 
 /**
@@ -568,6 +693,10 @@ export function weeklyResponse(
   terms: QueryTermsMap = {},
   shares: Record<string, number> = {},
   pdpViews: Record<string, number> = {},
+  // REEA-1554 — the per-lane daily evidence /api/lane-health publishes. The
+  // GET reads it from the same shared store; a caller that omits it publishes
+  // an empty, reason-labelled block rather than a fabricated rate.
+  laneEvidence: LaneHealthState | null = null,
 ): Response {
   const weeks: Record<string, unknown> = {};
   const keys = Object.keys(read.weeks).sort().slice(-windowWeeks);
@@ -704,6 +833,11 @@ export function weeklyResponse(
       serves_pending: w.cold_serves_pending,
       retailer_adapter_attempts: w.retailer_adapter_attempts,
       retailer_adapter_failures: w.retailer_adapter_failures,
+      // REEA-1554 — the SAME per-lane evidence the attempt counters above are
+      // folded from, published on the query and served-shelf bases with their
+      // own denominators and population split. Additive: the attempt-basis
+      // maps above keep their exact keys and values.
+      lane_query_success: laneQuerySuccessBlock(week, laneEvidence, servedStamp()),
       latency_band_lt_1s: w.latency_band_lt_1s,
       latency_band_1_3s: w.latency_band_1_3s,
       latency_band_3_10s: w.latency_band_3_10s,
@@ -1110,6 +1244,12 @@ export function weeklyResponse(
         // REEA-1485 — the headline coverage metric states its own contract on
         // the wire (REEA-1482 `metric` v1.0 §1 definition, §2 basis, §5
         // "what this does not measure"). Text only: no counter or value moves.
+        // REEA-1554 — the per-lane query-basis contract states itself on the
+        // wire, so a panel author never has to guess which denominator applies.
+        lane_query_success:
+          "lane_query_success = the per-lane query-basis and served-shelf rates for this ISO week, derived from the SAME per-lane daily evidence /api/lane-health publishes (the results after() tail fold), through the same pure builder. THREE BASES ARE PUBLISHED, NEVER ONE: (1) attempt = collector runs that settled, attempts - failures answered — the attempt-level number /api/lane-health already publishes; (2) query = serves where the lane was dispatched (queries) and serves where it returned a usable live answer (answered, including an explicit no-match); (3) shelf = serves whose results shelf painted >=1 card (shelf_served) and serves whose shelf carried >=1 offer from the lane (shelf_presented), live OR stored last-seen fill. shelf_presented - answered is the stored-fill share: an offer the shopper saw that the live adapter did not produce, which is why a panel reading the rendered page can read a higher answer rate than the live adapter. POPULATION: each lane row carries by_population.all/synthetic/non_synthetic. synthetic = shared bot/health-check UA predicate (lib/bot-ua.ts) OR explicit probe label (X-Reemco-Probe: 1 / ?probe=1), bot precedence, so a QA panel lands there; non_synthetic = every other serve, the population closest to a paced shopper panel (it still includes non-JS crawlers the server cannot tell from a browser). The week pools every serve, so its all-population rate is NOT a shopper rate and is not a contradiction with a paced panel over a different population. RECONCILIATION: a paced panel shares the query basis (one panel serve that dispatches the lane = queries +1; a lane answer = answered +1) or, when it reads the rendered page, the shelf basis. WINDOW: the UTC days of the named ISO week, selected by ISO week key; days_covered states them. PARTIAL: the counters shipped " +
+          LANE_QUERY_COUNTER_SHIPPED_AT +
+          ", so a week with any covered day before that date is partial_week true and its query/shelf rates are null for those days (never 0%). NULL: a zero denominator answers null with a reason (laneQueryNullReason / laneShelfNullReason on the lane-health rows carry the same rule). SOURCE RETENTION: lane-health keeps an 8-day rolling window, so a week older than that has no daily records and the block answers null with a reason. The quarantine floor and the must-carry list are UNCHANGED and still score the attempt basis (AC-4). No new counter, no per-query row, no identifier: the block is a different window over the same aggregate day records.",
         comparison_depth:
           "comparison_depth = cards_multi_retailer ÷ cards_total, the in-market depth headline coverage number (REEA-1482 `metric` v1.0 §1). DEFINITION: served results-page shelf cards whose offer set includes ≥2 distinct in-market Kuwait retailers, each counted retailer carrying a non-flagged offer (sanity status ok and ratioToMedian ≥ 0.1), over all served results-page shelf cards in the week, deduped by productId. In-market is market-scoped to Kuwait through the same comparisonMerchantsOf(..., 'KW') predicate the Kuwait-answer counter uses; a merchant counts once per card regardless of how many offer rows it holds; duplicate offer rows are folded by merchant+price+URL; cross-market merchants never count toward depth, and cross-market-only cards stay in the denominator but never in the numerator. Distinct means retailer identity, not offer rows or prices. Unit: card share, not serve share and not card count. BASIS (§2): every served query in the week, no fixed panel or query allowlist (the top_queries Pareto is a separate block); EN and AR pooled, with no per-locale split; the server-rendered results-page shelf card population, not viewport-filtered; bot/health-check serves INCLUDED in both terms because this is a shelf-quality metric, not a shopper-traffic metric (shopper reach is read separately via shopper_serves/shopper_ttv/CTR); Kuwait only. WINDOW: the named ISO week, computed at request time under cache-control no-store — every read must quote generated_at and the served stamp, and two reads minutes apart are not a trend. PARTIAL WEEK: the counters shipped 2026-11-30, so 2026-W49 is marked partial_week true and read as a partial-window rate; 2026-W50 is the first complete week. WHAT THIS DOES NOT MEASURE (§5): a high in-market depth number can still hide cards whose two Kuwait retailers charge the same price (no saving), offers that are listed but out of stock, variant mismatches that pass the ratioToMedian ≥ 0.1 gate, a shelf almost no shopper saw because bot serves dominate, zero coupon coverage, zero click-through, and a majority of shelf cards that are foreign-only and therefore not Kuwait-comparable at all. It is also a card share, not a serve share, so it does not say how many shoppers got a comparison; and pre_change_reference.ratio 0.1713 is the W48 pre-REEA-1178 read on a different fold — read it beside the current number, never as a trend across the change.",
         // REEA-1396 — the written W48 reconciliation rides the payload so the

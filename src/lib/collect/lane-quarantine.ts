@@ -174,6 +174,263 @@ export function laneWindowTotals(
 }
 
 /**
+ * REEA-1554 — the UTC day the query-basis and served-shelf counters shipped.
+ * A day recorded before this date carries no query/shelf denominator, so the
+ * payload answers null with this date stated as the reason — never a 0% that
+ * would read as "the lane answered nothing".
+ *
+ * This is a one-time build fact, not a setting: it must not move when the box
+ * redeploys the same commit.
+ */
+export const LANE_QUERY_COUNTER_SHIPPED_AT = "2026-12-01";
+
+/**
+ * REEA-1554 — the published basis labels. Every rate in this module's tables
+ * carries one, so a reader cannot take an attempt-basis number for a
+ * query-basis number (or a live-answer number for a shopper-visible one).
+ */
+export const LANE_BASIS_ATTEMPT = "attempt";
+export const LANE_BASIS_QUERY = "query";
+export const LANE_BASIS_SHELF = "shelf";
+
+/** One lane's attempt-basis counts: adapter invocations and their failures. */
+export interface LaneAttemptBasis {
+  basis: typeof LANE_BASIS_ATTEMPT;
+  attempts: number;
+  failures: number;
+  /** Runs that returned a usable answer (attempts − failures). */
+  answered: number;
+  successRate: number;
+}
+
+/**
+ * One lane's QUERY-basis counts: serves in which the lane was dispatched, and
+ * serves in which it returned a usable live answer (including an explicit
+ * no-match). `queries` is the denominator the paced panel shares; `answered`
+ * is derived from the same attempt/failure record, so the two bases cannot
+ * drift apart through a second fold.
+ */
+export interface LaneQueryBasis {
+  basis: typeof LANE_BASIS_QUERY;
+  queries: number;
+  answered: number;
+  successRate: number | null;
+  null_reason: string | null;
+}
+
+/**
+ * One lane's SERVED-SHELF counts: serves whose results shelf painted ≥1 card
+ * (the denominator a panel reading the page shares), and the subset whose
+ * shelf carried ≥1 offer from the lane — live or a stored last-seen fill.
+ * `shelf_presented − answered` is the stored-fill share: the shopper-visible
+ * answer the live adapter did not produce.
+ */
+export interface LaneShelfBasis {
+  basis: typeof LANE_BASIS_SHELF;
+  shelf_served: number;
+  shelf_presented: number;
+  successRate: number | null;
+  null_reason: string | null;
+}
+
+/**
+ * The same three bases over ONE traffic population. `synthetic` is the shared
+ * bot/health-check UA predicate or an explicit probe label (bot precedence);
+ * `non_synthetic` is every other serve — the population a paced panel that
+ * looks like a shopper is closest to. `all` is published on the row itself.
+ */
+export interface LanePopulationBasis {
+  attempts: number;
+  failures: number;
+  answered: number;
+  attempt_rate: number | null;
+  queries: number;
+  query_rate: number | null;
+  shelf_served: number;
+  shelf_presented: number;
+  shelf_rate: number | null;
+}
+
+/** A lane's basis blocks, as published on a lane-health row. */
+export interface LaneBasisBlocks {
+  attempt: LaneAttemptBasis;
+  query: LaneQueryBasis;
+  shelf: LaneShelfBasis;
+  by_population: {
+    all: LanePopulationBasis;
+    synthetic: LanePopulationBasis;
+    non_synthetic: LanePopulationBasis;
+  };
+}
+
+/** Ratio with a zero-denominator null rule: null, never 0%. */
+function basisRate(numerator: number, denominator: number): number | null {
+  return denominator > 0 ? numerator / denominator : null;
+}
+
+/**
+ * REEA-1554 — sum one lane's attempt/query/shelf evidence over the given UTC
+ * days. Pure; every term is clamped to its parent so a hostile or pre-ship
+ * record cannot invert a rate. Missing fields (days recorded before the
+ * counter shipped) read 0 and are explained by `counterShipped` below.
+ */
+export function laneBasisTotals(
+  lane: LaneHealth | undefined,
+  days: readonly string[],
+): {
+  attempts: number;
+  failures: number;
+  queries: number;
+  shelfServed: number;
+  shelfPresented: number;
+  syntheticAttempts: number;
+  syntheticFailures: number;
+  syntheticQueries: number;
+  syntheticShelfServed: number;
+  syntheticShelfPresented: number;
+  /** False when no recorded day carries a query-basis denominator at all. */
+  queryCounterPresent: boolean;
+} {
+  const wanted = new Set(days);
+  let attempts = 0;
+  let failures = 0;
+  let queries = 0;
+  let shelfServed = 0;
+  let shelfPresented = 0;
+  let syntheticAttempts = 0;
+  let syntheticFailures = 0;
+  let syntheticQueries = 0;
+  let syntheticShelfServed = 0;
+  let syntheticShelfPresented = 0;
+  let queryCounterPresent = false;
+  for (const d of lane?.days ?? []) {
+    if (!wanted.has(d.day)) continue;
+    const dayAttempts = Math.max(0, d.attempts ?? 0);
+    const dayFailures = Math.min(Math.max(0, d.failures ?? 0), dayAttempts);
+    attempts += dayAttempts;
+    failures += dayFailures;
+    const dayQueries = Math.min(Math.max(0, d.queries ?? 0), dayAttempts);
+    const dayShelfServed = Math.max(0, d.shelfServed ?? 0);
+    const dayShelfPresented = Math.min(Math.max(0, d.shelfPresented ?? 0), dayShelfServed);
+    queries += dayQueries;
+    shelfServed += dayShelfServed;
+    shelfPresented += dayShelfPresented;
+    if (dayQueries > 0 || dayShelfServed > 0) queryCounterPresent = true;
+    const daySyntheticAttempts = Math.min(Math.max(0, d.syntheticAttempts ?? 0), dayAttempts);
+    syntheticAttempts += daySyntheticAttempts;
+    syntheticFailures += Math.min(Math.max(0, d.syntheticFailures ?? 0), daySyntheticAttempts);
+    syntheticQueries += Math.min(Math.max(0, d.syntheticQueries ?? 0), dayQueries);
+    syntheticShelfServed += Math.min(Math.max(0, d.syntheticShelfServed ?? 0), dayShelfServed);
+    syntheticShelfPresented += Math.min(
+      Math.max(0, d.syntheticShelfPresented ?? 0),
+      dayShelfPresented,
+    );
+  }
+  return {
+    attempts,
+    failures,
+    queries,
+    shelfServed,
+    shelfPresented,
+    syntheticAttempts,
+    syntheticFailures,
+    syntheticQueries,
+    syntheticShelfServed,
+    syntheticShelfPresented,
+    queryCounterPresent,
+  };
+}
+
+/** The null reason a query-basis block carries when it has no denominator. */
+export function laneQueryNullReason(queries: number): string | null {
+  if (queries > 0) return null;
+  return `no query-basis denominator in this window: the lane was not dispatched, or every recorded day predates the ${LANE_QUERY_COUNTER_SHIPPED_AT} counter ship`;
+}
+
+/** The null reason a served-shelf block carries when it has no denominator. */
+export function laneShelfNullReason(shelfServed: number): string | null {
+  if (shelfServed > 0) return null;
+  return `no served shelf in this window: no serve painted a results-page card, or every recorded day predates the ${LANE_QUERY_COUNTER_SHIPPED_AT} counter ship`;
+}
+
+function populationBasis(
+  attempts: number,
+  failures: number,
+  queries: number,
+  shelfServed: number,
+  shelfPresented: number,
+): LanePopulationBasis {
+  const answered = Math.max(0, attempts - failures);
+  // Clamp a hostile/population-split record so a rate cannot exceed 100%.
+  const presented = Math.min(Math.max(0, shelfPresented), Math.max(0, shelfServed));
+  return {
+    attempts,
+    failures,
+    answered,
+    attempt_rate: basisRate(answered, attempts),
+    queries,
+    query_rate: basisRate(Math.min(answered, queries), queries),
+    shelf_served: shelfServed,
+    shelf_presented: presented,
+    shelf_rate: basisRate(presented, shelfServed),
+  };
+}
+
+/**
+ * REEA-1554 — build one lane's three basis blocks plus the population split,
+ * from the SAME stored day records. Attempt basis and query basis are derived
+ * here together, so a reader can compare them on one payload and neither can
+ * be published without the other.
+ */
+export function laneBasisBlocks(
+  lane: LaneHealth | undefined,
+  days: readonly string[],
+): LaneBasisBlocks {
+  const t = laneBasisTotals(lane, days);
+  const answered = Math.max(0, t.attempts - t.failures);
+  return {
+    attempt: {
+      basis: LANE_BASIS_ATTEMPT,
+      attempts: t.attempts,
+      failures: t.failures,
+      answered,
+      successRate: t.attempts > 0 ? answered / t.attempts : 0,
+    },
+    query: {
+      basis: LANE_BASIS_QUERY,
+      queries: t.queries,
+      answered: Math.min(answered, t.queries),
+      successRate: basisRate(Math.min(answered, t.queries), t.queries),
+      null_reason: laneQueryNullReason(t.queries),
+    },
+    shelf: {
+      basis: LANE_BASIS_SHELF,
+      shelf_served: t.shelfServed,
+      shelf_presented: t.shelfPresented,
+      successRate: basisRate(t.shelfPresented, t.shelfServed),
+      null_reason: laneShelfNullReason(t.shelfServed),
+    },
+    by_population: {
+      all: populationBasis(t.attempts, t.failures, t.queries, t.shelfServed, t.shelfPresented),
+      synthetic: populationBasis(
+        t.syntheticAttempts,
+        t.syntheticFailures,
+        t.syntheticQueries,
+        t.syntheticShelfServed,
+        t.syntheticShelfPresented,
+      ),
+      non_synthetic: populationBasis(
+        Math.max(0, t.attempts - t.syntheticAttempts),
+        Math.max(0, t.failures - t.syntheticFailures),
+        Math.max(0, t.queries - t.syntheticQueries),
+        Math.max(0, t.shelfServed - t.syntheticShelfServed),
+        Math.max(0, t.shelfPresented - t.syntheticShelfPresented),
+      ),
+    },
+  };
+}
+
+/**
  * AC-2 — derive the quarantine from measured lane success. No hardcoded list:
  * the only inputs are the per-lane daily evidence the serve tail already
  * folds and the current clock. A lane flips in when its rolling-week success
@@ -264,7 +521,23 @@ export interface LaneHealthRow {
   requiredCoverage: boolean;
   /** REEA-1407 — today's PARTIAL UTC bucket, so a fix is observable before
    *  the seven COMPLETE days roll over (the weekly window lags by design). */
-  today: { day: string; attempts: number; failures: number; successRate: number | null };
+  today: {
+    day: string;
+    attempts: number;
+    failures: number;
+    successRate: number | null;
+    /** REEA-1554 — the same three labelled bases over today's PARTIAL
+     *  bucket. */
+    basis: LaneBasisBlocks;
+  };
+  /**
+   * REEA-1554 — the three published bases over THIS window, each labelled and
+   * each with its own denominators. `successRate` above remains the
+   * attempt-basis number it always was (contract stability); `query` and
+   * `shelf` are the query-level and shopper-visible rates published beside
+   * it, so neither can be read as the other.
+   */
+  basis: LaneBasisBlocks;
 }
 
 /**
@@ -302,11 +575,15 @@ export function laneHealthTable(
       successFloor: floor,
       meetsFloor: successRate >= floor,
       requiredCoverage: isMustCarryLane(merchant),
+      basis: laneBasisBlocks(lane, window.days),
       today: {
         day: today,
         attempts: todayAttempts,
         failures: todayFailures,
         successRate: todayAttempts > 0 ? 1 - todayFailures / todayAttempts : null,
+        // REEA-1554 — today carries the same three labelled bases, over the
+        // PARTIAL day bucket, so a fix is observable on the day it ships.
+        basis: laneBasisBlocks(lane, [today]),
       },
     });
   }
@@ -378,6 +655,9 @@ export interface LaneTodayRow {
   successFloor: number;
   meetsFloor: boolean;
   requiredCoverage: boolean;
+  /** REEA-1554 — the same labelled attempt/query/shelf bases as the weekly
+   *  table, over today's PARTIAL bucket only. */
+  basis: LaneBasisBlocks;
 }
 
 /**
@@ -410,6 +690,7 @@ export function laneTodayTable(
       successFloor: floor,
       meetsFloor: successRate >= floor,
       requiredCoverage: isMustCarryLane(merchant),
+      basis: laneBasisBlocks(lane, [day]),
     });
   }
   rows.sort((a, b) => a.successRate - b.successRate || a.merchant.localeCompare(b.merchant));
@@ -540,6 +821,10 @@ export function zeroSuccessBreaches(
 /** One breach entry as published by `/api/lane-health.breaches`. */
 export interface LaneBreach {
   merchant: string;
+  /** REEA-1554 — the basis the entry's numbers are measured on. Every breach
+   *  this module files reads the attempt counters, so it is the attempt label;
+   *  the query/shelf bases ride the lane rows beside it. */
+  basis: typeof LANE_BASIS_ATTEMPT;
   /** Attempts over the window named by `window` (trailing 24 h for the
    *  zero-success rule, the rolling week for the must-carry floor). */
   attempts: number;
@@ -585,6 +870,7 @@ export function laneBreaches(state: LaneHealthState, now = Date.now()): LaneBrea
     const w = weeklyByName.get(z.merchant);
     out.push({
       merchant: z.merchant,
+      basis: LANE_BASIS_ATTEMPT,
       attempts: z.attempts,
       failures: z.failures,
       successRate: z.successRate,
@@ -612,6 +898,7 @@ export function laneBreaches(state: LaneHealthState, now = Date.now()): LaneBrea
     if (seen.has(w.merchant)) continue;
     out.push({
       merchant: w.merchant,
+      basis: LANE_BASIS_ATTEMPT,
       attempts: w.attempts,
       failures: w.failures,
       successRate: w.successRate,
