@@ -1,0 +1,334 @@
+/**
+ * REEA-1465 — sub-floor lane recovery for Next Store and LuLu Hypermarket.
+ *
+ * The ticket's measured baseline (production, 2026-11-30T21:05Z) was Next
+ * Store 27.7% and LuLu 41.6% against a 0.50 policy floor. Re-measured on the
+ * served head 2026-12-01 the shapes were:
+ *
+ *  - LuLu's list page no longer always ships the `app-product-card` blocks the
+ *    lane was written against: `laptop` answered an 866 KB page with a real
+ *    8-product grid and ZERO `app-product-card` occurrences, so the old scanner
+ *    read 0 cards and the lane settled `blocked` on a good answer.
+ *  - Next Store's local browser tier is refused by Cloudflare's IP reputation
+ *    block (`/api/echo` browserProbe `gotoOk: false`), leaving the reader relay
+ *    as its only working hop — but the lane spent ~1.7 s of the 1.8 s
+ *    completion budget on the dead hops first, and the relay's html render
+ *    raced the origin's paint (a bare render answered the 5.9 KB shell where
+ *    `x-wait-for-selector` answered the 290-400 KB Magento grid).
+ *  - The reader relay's 20/60 s budget was enforced per PROCESS, and the box
+ *    runs many worker threads, so the deployment overran the provider's quota
+ *    and cascaded 429 cooldowns across the lanes.
+ *
+ * These cases pin each repair, plus the parsed-row cache that keeps a repeat
+ * query inside the completion budget. The relay hosts and the shared store are
+ * faked in-process, so nothing touches the public internet.
+ */
+import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
+
+const PREV_ENV = {
+  REDIS_URL: process.env.REDIS_URL,
+  KV_REST_API_URL: process.env.KV_REST_API_URL,
+  KV_REST_API_TOKEN: process.env.KV_REST_API_TOKEN,
+  CLEARANCE_RELAY: process.env.CLEARANCE_RELAY,
+  BROWSER_CLEARANCE: process.env.BROWSER_CLEARANCE,
+};
+
+process.env.REDIS_URL = "";
+process.env.KV_REST_API_URL = "https://kv.example.test/";
+process.env.KV_REST_API_TOKEN = "test-token";
+process.env.CLEARANCE_RELAY = "on";
+process.env.BROWSER_CLEARANCE = "off";
+
+import {
+  COLLECTORS,
+  collectSettled,
+  luluListHits,
+  nextStoreHits,
+} from "@/lib/collect/live-search";
+import {
+  laneHitsKey,
+  readLaneHits,
+  relayBudgetKey,
+  resetRelayState,
+  writeLaneHits,
+} from "@/lib/collect/browser-clearance";
+import { scanLuluListCards } from "@/lib/collect/search-fallback";
+
+const KV_ORIGIN = "https://kv.example.test";
+const JINA_ORIGIN = "https://r.jina.ai";
+
+type Write = { key: string; value: string; ttl: number };
+const table = new Map<string, { value: string; ttl: number }>();
+const writes: Write[] = [];
+let relayCalls = 0;
+let relayHtml = "";
+let relayText = "";
+/** When set, the relay answers this status instead of the body. */
+let relayStatus = 200;
+
+function reset(): void {
+  table.clear();
+  writes.length = 0;
+  relayCalls = 0;
+  relayHtml = "";
+  relayText = "";
+  relayStatus = 200;
+  resetRelayState();
+  // REEA-1465 — re-assert this file's env before EVERY case. `getSharedKv()`
+  // resolves once and caches, so the very first call must already see the fake
+  // store; restoring the ambient env per case would let the first case resolve
+  // to "no store" and silently degrade every later case.
+  process.env.REDIS_URL = "";
+  process.env.KV_REST_API_URL = "https://kv.example.test/";
+  process.env.KV_REST_API_TOKEN = "test-token";
+  process.env.CLEARANCE_RELAY = "on";
+  process.env.BROWSER_CLEARANCE = "off";
+}
+
+function setBodyValue(body: string): { value: string; ttl: number } {
+  const marker = body.lastIndexOf("\nEX\n");
+  if (marker < 0) return { value: body, ttl: 0 };
+  return { value: body.slice(0, marker), ttl: Number(body.slice(marker + 4)) };
+}
+
+vi.stubGlobal(
+  "fetch",
+  vi.fn(async (input: string | URL, init?: RequestInit): Promise<Response> => {
+    const url = new URL(String(input));
+    if (url.origin === KV_ORIGIN) {
+      const [, command, rawKey] = url.pathname.split("/");
+      const key = decodeURIComponent(rawKey ?? "");
+      if (command === "get") {
+        return new Response(JSON.stringify({ result: table.get(key)?.value ?? null, ok: true }));
+      }
+      if (command === "set") {
+        const { value, ttl } = setBodyValue(String(init?.body ?? ""));
+        table.set(key, { value, ttl });
+        writes.push({ key, value, ttl });
+        return new Response(JSON.stringify({ result: "OK", ok: true }));
+      }
+      if (command === "incr") {
+        // REEA-1465 — the shared relay budget rides this atomic op.
+        const ttl = Number(String(init?.body ?? "0"));
+        const next = Number(table.get(key)?.value ?? "0") + 1;
+        table.set(key, { value: String(next), ttl });
+        return new Response(JSON.stringify({ result: next, ok: true }));
+      }
+      if (command === "del") {
+        const existed = table.delete(key);
+        return new Response(JSON.stringify({ result: existed ? 1 : 0, ok: true }));
+      }
+      throw new Error(`unexpected KV command ${command}`);
+    }
+    if (url.origin === JINA_ORIGIN) {
+      relayCalls += 1;
+      if (relayStatus !== 200) {
+        return new Response("rate limited", { status: relayStatus });
+      }
+      // The html hop reads relayHtml; the markdown hop reads relayText.
+      const mode = (init?.headers as Record<string, string> | undefined)?.["x-respond-with"];
+      const body = mode === "markdown" ? relayText : relayHtml;
+      return new Response(body, { headers: { "content-type": "text/html" } });
+    }
+    // Every plain hop from this egress answers Cloudflare's block page.
+    if (url.hostname.endsWith("nextstore.com.kw") || url.hostname.endsWith("luluhypermarket.com")) {
+      return new Response("<!DOCTYPE html><title>Just a moment...</title>", { status: 403 });
+    }
+    throw new Error(`unexpected fetch ${url}`);
+  }),
+);
+
+beforeEach(reset);
+afterAll(() => {
+  // REEA-1465 — restore the ambient env and the real fetch for every later file
+  // in this worker. Leaving CLEARANCE_RELAY=on behind would enable real relay
+  // calls in hermetic cases (the live-product metadata case blew its 5 s budget
+  // that way in the first full-suite run).
+  for (const [key, value] of Object.entries(PREV_ENV)) {
+    if (value === undefined) delete process.env[key];
+    else process.env[key] = value;
+  }
+  vi.unstubAllGlobals();
+});
+
+/** The CURRENT LuLu render measured live 2026-12-01 (`laptop`). */
+function luluAnchorRender(): string {
+  return (
+    "<html><head><title>laptop | LuLu Kuwait</title></head><body>" +
+    '<a href="/en-kw/wagon-r-vibes-laptop-bag-5001-15-6-inches/p/1641941/">Wagon R Vibes Laptop Bag 5001 15.6 inches</a>' +
+    '<span data-testid="product-price">2.900 KWD</span>' +
+    '<span class="line-through" data-testid="product-price">4.900</span>' +
+    '<a href="/en-kw/lenovo-ideapad-1-15iau7-laptop/p/1641942/">Lenovo IdeaPad 1 15IAU7 Laptop, 15.6 inches FHD</a>' +
+    '<span data-testid="product-price">239.900 KWD</span>' +
+    // A nav link to a product page with no price box: must not become a card.
+    '<a href="/en-kw/some-banner/p/999/">Promo banner</a>' +
+    "</body></html>"
+  );
+}
+
+/** The REEA-1221 render: `app-product-card` blocks. */
+function luluAppCardRender(): string {
+  return (
+    '<div class="app-product-card"><a href="/en-kw/philips-air-fryer/p/555/">' +
+    '<img alt="Philips 1000 Series Air Fryer, 3.2L hover image"></a>' +
+    '<span data-testid="product-price">14.900 KWD</span></div>'
+  );
+}
+
+function nextStoreGrid(): string {
+  return (
+    "<html><head><title>Search results for: 'laptop'</title></head><body>" +
+    '<li class="item product product-item">' +
+    '<a class="product-item-link" href="https://www.nextstore.com.kw/razer-laptop-sleeve.html">' +
+    "Razer Laptop Sleeve 16</a>" +
+    '<span data-price-amount="34.000" data-price-type="finalPrice"></span>' +
+    "</li>" +
+    '<li class="item product product-item">' +
+    '<a class="product-item-link" href="https://www.nextstore.com.kw/ugreen-laptop-stand.html">' +
+    "UGreen Desktop Laptop Stand</a>" +
+    '<span data-price-amount="5.000" data-price-type="finalPrice"></span>' +
+    "</li>" +
+    "</body></html>"
+  );
+}
+
+function nextStoreNoMatch(): string {
+  return "<html><head><title>Search results for: 'panadol'</title></head><body>Your search did not match any products.</body></html>";
+}
+
+function laneOf(name: string) {
+  const c = COLLECTORS.find((x) => x.merchant === name);
+  if (!c) throw new Error(`lane ${name} missing`);
+  return c;
+}
+
+describe("REEA-1465 LuLu card render", () => {
+  it("reads the CURRENT anchor render (no app-product-card) with real prices", () => {
+    const cards = scanLuluListCards(luluAnchorRender());
+    expect(cards).toHaveLength(2);
+    expect(cards[0]).toMatchObject({
+      title: "Wagon R Vibes Laptop Bag 5001 15.6 inches",
+      url: "https://gcc.luluhypermarket.com/en-kw/wagon-r-vibes-laptop-bag-5001-15-6-inches/p/1641941/",
+      price: 2.9,
+      currency: "KWD",
+      wasPrice: 4.9,
+    });
+    expect(cards[1].price).toBe(239.9);
+    // The banner link carries no price box and is skipped, not invented.
+    expect(cards.some((c) => c.url.endsWith("/p/999/"))).toBe(false);
+  });
+
+  it("keeps reading the app-product-card render (no regression)", () => {
+    const cards = scanLuluListCards(luluAppCardRender());
+    expect(cards).toHaveLength(1);
+    expect(cards[0]).toMatchObject({
+      title: "Philips 1000 Series Air Fryer, 3.2L",
+      price: 14.9,
+      currency: "KWD",
+    });
+  });
+
+  it("the lane's hit contract scores the anchor render against the query", () => {
+    const hits = luluListHits(luluAnchorRender(), "laptop");
+    expect(hits.length).toBeGreaterThanOrEqual(1);
+    expect(hits[0]).toMatchObject({ merchant: "Lulu Hypermarket", country: "KW", price: 2.9 });
+  });
+});
+
+describe("REEA-1465 Next Store grid", () => {
+  it("reads the Magento grid the waited relay render returns", () => {
+    const hits = nextStoreHits(nextStoreGrid(), "laptop");
+    expect(hits).toHaveLength(2);
+    expect(hits[0]).toMatchObject({
+      merchant: "Next Store",
+      price: 34,
+      currency: "KWD",
+      url: "https://www.nextstore.com.kw/razer-laptop-sleeve.html",
+    });
+  });
+});
+
+describe("REEA-1465 relay-first lane ladder", () => {
+  it("Next Store answers from the relay while every plain hop is blocked", async () => {
+    relayHtml = nextStoreGrid();
+    const settled = await collectSettled(laneOf("Next Store"), "laptop", fetch, {
+      deadlineAt: Date.now() + 16_000,
+    });
+    expect(settled.error).toBeUndefined();
+    expect(settled.hits.length).toBe(2);
+    expect(relayCalls).toBe(1);
+  });
+
+  it("Next Store settles an explicit no-match instead of blocked on a real empty page", async () => {
+    relayHtml = nextStoreNoMatch();
+    const settled = await collectSettled(laneOf("Next Store"), "panadol", fetch, {
+      deadlineAt: Date.now() + 16_000,
+    });
+    expect(settled.error).toBeUndefined();
+    expect(settled.hits).toHaveLength(0);
+  });
+
+  it("LuLu answers from the relay on the current anchor render", async () => {
+    relayHtml = luluAnchorRender();
+    const settled = await collectSettled(laneOf("Lulu Hypermarket"), "laptop", fetch, {
+      deadlineAt: Date.now() + 16_000,
+    });
+    expect(settled.error).toBeUndefined();
+    expect(settled.hits.length).toBeGreaterThanOrEqual(1);
+    expect(relayCalls).toBe(1);
+  });
+});
+
+describe("REEA-1465 parsed-row cache", () => {
+  it("replays a cached lane answer without spending a relay call", async () => {
+    const url = "https://gcc.luluhypermarket.com/en-kw/list/?search_text=laptop";
+    await writeLaneHits("Lulu Hypermarket", url, [
+      { title: "Wagon R Vibes Laptop Bag", merchant: "Lulu Hypermarket", price: 2.9, currency: "KWD", url: `${url}#p1641941` },
+    ]);
+    expect(table.has(laneHitsKey("Lulu Hypermarket", url))).toBe(true);
+    const read = await readLaneHits<{ title: string }>("Lulu Hypermarket", url);
+    expect(read).toHaveLength(1);
+
+    relayHtml = luluAnchorRender();
+    const settled = await collectSettled(laneOf("Lulu Hypermarket"), "laptop", fetch, {
+      deadlineAt: Date.now() + 16_000,
+    });
+    expect(settled.hits.length).toBeGreaterThanOrEqual(1);
+    expect(relayCalls).toBe(0);
+  });
+
+  it("caches a no-match answer as an empty array, not as a miss", async () => {
+    const url = "https://www.nextstore.com.kw/catalogsearch/result/index/?q=panadol";
+    await writeLaneHits("Next Store", url, []);
+    expect(await readLaneHits("Next Store", url)).toEqual([]);
+  });
+});
+
+describe("REEA-1465 deployment-wide relay budget", () => {
+  it("spends one shared fixed-window counter key per relay call", async () => {
+    relayHtml = nextStoreGrid();
+    await collectSettled(laneOf("Next Store"), "laptop", fetch, { deadlineAt: Date.now() + 16_000 });
+    const windowId = Math.floor(Date.now() / 60_000);
+    const key = relayBudgetKey("jina", windowId);
+    expect(table.get(key)?.value).toBe("1");
+  });
+
+  it("degrades instead of overrunning the provider quota once the shared window is spent", async () => {
+    // 20/60 s is the published free ceiling; the 21st call in the same window
+    // must degrade rather than earn a 429 and a 20 s cooldown.
+    relayHtml = nextStoreGrid();
+    for (let i = 0; i < 20; i++) {
+      await collectSettled(laneOf("Next Store"), `query-${i}`, fetch, { deadlineAt: Date.now() + 16_000 });
+    }
+    const spent = relayCalls;
+    expect(spent).toBe(20);
+    const settled = await collectSettled(laneOf("Next Store"), "query-over", fetch, {
+      deadlineAt: Date.now() + 16_000,
+    });
+    expect(relayCalls).toBe(spent);
+    // Nothing else can answer (every plain hop 403s), so this call is blocked —
+    // which is the honest read of "the relay budget was spent", not a silent 0.
+    expect(settled.error).toBeTruthy();
+    expect(settled.hits).toHaveLength(0);
+  });
+});

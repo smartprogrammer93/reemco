@@ -576,6 +576,17 @@ export function browserLastError(): string {
   return lastFailure;
 }
 
+/**
+ * REEA-1465 — the same last-failure read for the reader-relay tier. The relay
+ * hops share this accumulator, so a probe can tell "the budget was spent / the
+ * hop is cooling down after a 429" (no call was made at all) apart from "the
+ * relay answered a challenge shell". Without it both shapes look like an empty
+ * answer — exactly the ambiguity that hid this lane's real cause.
+ */
+export function relayLastFailure(): string {
+  return lastFailure;
+}
+
 export interface BrowserProbe {
   enabled: boolean;
   ok: boolean;
@@ -719,6 +730,66 @@ async function cacheClearedBody(
   if (!kv) return false;
   if (storedBytes(value) > CLEARANCE_CACHE_MAX_VALUE_BYTES) return false;
   return kv.set(key, value, ttlSeconds).catch(() => false);
+}
+
+/**
+ * REEA-1465 — the lane's PARSED-ROW cache.
+ *
+ * Why it exists: the clearance body cache only stores pages under 256 KB
+ * (REEA-1241), and the two recovered lanes' live pages are far above it —
+ * LuLu's list page measures ~866 KB and Next Store's Magento grid ~290-400 KB
+ * (measured live 2026-12-01). So a repeat query inside the TTL still spent a
+ * fresh relay call, which is exactly the shared 20/60 s budget the reader tier
+ * publishes: every cold query paid it, bursts exhausted it, and the lanes
+ * degraded to `blocked`. The parsed rows for one URL are a few KB, so caching
+ * THEM (not the page) keeps the same 30-minute live-data residency the body
+ * cache already has, spends no store space, and lets a repeat answer in one
+ * KV round trip — inside the 1800 ms completion budget instead of behind it.
+ *
+ * Fidelity: rows carry the `collectedAt` of the fetch that produced them, and
+ * `stampCollected` keeps it, so the freshness chip still shows the true age.
+ * Nothing bundled ever enters this cache; it is written only from a live hop.
+ */
+const LANE_HITS_TTL_S = 30 * 60;
+/** A lane's scored rows are small; anything above this is not worth storing. */
+const LANE_HITS_MAX_VALUE_BYTES = 64 * 1024;
+
+/** Cache key for one lane's parsed rows for one live URL. */
+export function laneHitsKey(merchant: string, url: string): string {
+  return `lanehits:${merchant}:${url}`;
+}
+
+export async function readLaneHits<T>(merchant: string, url: string): Promise<T[] | null> {
+  const kv = getSharedKv();
+  if (!kv) return null;
+  try {
+    const raw = await kv.get(laneHitsKey(merchant, url));
+    if (!raw) return null;
+    if (storedBytes(raw) > LANE_HITS_MAX_VALUE_BYTES) return null;
+    const parsed: unknown = JSON.parse(raw);
+    return Array.isArray(parsed) ? (parsed as T[]) : null;
+  } catch {
+    return null;
+  }
+}
+
+export async function writeLaneHits(
+  merchant: string,
+  url: string,
+  hits: readonly unknown[],
+): Promise<boolean> {
+  const kv = getSharedKv();
+  if (!kv) return false;
+  try {
+    // An EMPTY array is a real answer too ("the store has no match for this
+    // query"): caching it stops a no-match query re-spending a relay call on
+    // every serve while the page stays the same.
+    const value = JSON.stringify(hits);
+    if (storedBytes(value) > LANE_HITS_MAX_VALUE_BYTES) return false;
+    return await kv.set(laneHitsKey(merchant, url), value, LANE_HITS_TTL_S);
+  } catch {
+    return false;
+  }
 }
 
 /**
@@ -1135,6 +1206,18 @@ export function resetRelayState(): void {
  * Take one slot on a relay's budget, waiting at most RELAY_MAX_WAIT_MS. Returns
  * false when the hop must degrade this call (cooldown or spent budget), and
  * leaves the reason in `lastFailure` so the lane's note names it.
+ *
+ * REEA-1465 — the budget is DEPLOYMENT-WIDE, not per process. The provider
+ * counts requests per EGRESS IP, and `next start` hands requests to many worker
+ * threads (43 measured locally), so a per-process sliding window let every
+ * worker believe it owned the full quota: the box could emit 43x the published
+ * 20/60 s, the provider answered 429, and `applyRelayCooldown` then silenced
+ * that worker's reader hops for 20-120 s. Measured on the served head
+ * 2026-12-01: Next Store settled `blocked` on 561 of 636 weekly attempts while
+ * the same adapter answered cleanly from a single-threaded probe. The slot now
+ * spends a shared fixed-window counter (the REEA-827 pattern) so all workers
+ * share one real budget; a store hiccup falls back to the per-process window,
+ * exactly as the rate-limit layer does.
  */
 async function acquireRelaySlot(id: string, limits: RelayLimits): Promise<boolean> {
   const state = relayState(id);
@@ -1150,9 +1233,51 @@ async function acquireRelaySlot(id: string, limits: RelayLimits): Promise<boolea
     return false;
   }
   if (wait > 0) await new Promise((r) => setTimeout(r, wait));
+  // REEA-1465 — the shared budget is the authority when the store is bound.
+  // Its window is a fixed window, so a full window means "wait for the next
+  // one" instead of an in-place wait; degrade rather than pin the lane.
+  if (limits.limit > 0) {
+    const shared = await spendSharedRelaySlot(id, limits, Date.now());
+    if (shared === false) {
+      lastFailure = `${id} relay budget spent deployment-wide (${limits.limit}/${Math.round(
+        limits.windowMs / 1000,
+      )}s)`;
+      return false;
+    }
+  }
   state.hits.push(Date.now());
   return true;
 }
+
+/** Fixed-window shared counter key for one relay budget. */
+export function relayBudgetKey(id: string, windowId: number): string {
+  return `relaybudget:${id}:${windowId}`;
+}
+
+/**
+ * REEA-1465 — one atomic INCR on the shared store for the current fixed
+ * window. Returns false only when the window is already at its limit; null
+ * means "no shared store / store hiccup", and the caller keeps its per-process
+ * window as the degraded authority.
+ */
+async function spendSharedRelaySlot(
+  id: string,
+  limits: RelayLimits,
+  now: number,
+): Promise<boolean | null> {
+  const kv = getSharedKv();
+  if (!kv?.incr) return null;
+  try {
+    const windowId = Math.floor(now / limits.windowMs);
+    const ttl = Math.ceil(limits.windowMs / 1000) + 1;
+    const count = await kv.incr(relayBudgetKey(id, windowId), ttl);
+    if (typeof count !== "number" || !Number.isFinite(count)) return null;
+    return count <= limits.limit;
+  } catch {
+    return null;
+  }
+}
+
 
 function sleep(ms: number): Promise<void> {
   return new Promise((r) => setTimeout(r, ms));
@@ -1204,12 +1329,16 @@ export function relayTierEnabled(): boolean {
  * Authorization header read from the environment — never logged, never baked
  * into the image.
  */
-export function jinaHeaders(mode: "html" | "markdown"): Record<string, string> {
+export function jinaHeaders(mode: "html" | "markdown", waitForSelector?: string): Record<string, string> {
   const headers: Record<string, string> = {
     "x-respond-with": mode,
     "x-timeout": mode === "markdown" ? "45" : "40",
     accept: mode === "markdown" ? "text/plain" : "text/html",
   };
+  // REEA-1465 — the render must be told what to wait for. A bare html render
+  // races the origin's paint and answers the challenge shell on the zones the
+  // lane needs (see jinaClearedHtml's note).
+  if (waitForSelector) headers["x-wait-for-selector"] = waitForSelector;
   if (process.env.JINA_API_KEY) headers.authorization = `Bearer ${process.env.JINA_API_KEY}`;
   return headers;
 }
@@ -1273,9 +1402,19 @@ export async function jinaClearedHtml(
    * page. Pass every shape that counts as an answer: a lane whose storefront
    * answers a query with "0 results found" ships no product rows at all, and
    * gating on the row selector alone rejected that page as "no page" — Nest's
-   * 11-of-12 blocked panel settle (REEA-1229). Any listed marker matches.
+   * 11-of-12 blocked panel settle (REEEA-1229). Any listed marker matches.
    */
   marker: string | readonly string[],
+  /**
+   * REEA-1465 — the selector the relay must WAIT FOR before answering. Without
+   * it the html render races the origin's own paint and hands back the shell
+   * (measured live 2026-12-01 on Next Store: `microwave` answered a 5.9 KB
+   * "Just a moment" body, while the same URL with `x-wait-for-selector:
+   * .product-item-link` answered the full 290-400 KB Magento grid). The relay
+   * ignores the header when the selector never appears, so a genuine no-match
+   * page still answers.
+   */
+  options?: { waitForSelector?: string },
 ): Promise<string> {
   if (!relayTierEnabled()) return "";
   const markers = (Array.isArray(marker) ? marker : [marker])
@@ -1298,7 +1437,7 @@ export async function jinaClearedHtml(
     }
     try {
       const res = await fetch(`${JINA_ENDPOINT}${url}`, {
-        headers: jinaHeaders("html"),
+        headers: jinaHeaders("html", options?.waitForSelector),
         signal: AbortSignal.timeout(JINA_TIMEOUT_MS),
       });
       if (!res.ok) {

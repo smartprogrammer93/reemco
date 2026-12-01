@@ -1026,6 +1026,23 @@ export function arabicQueryForms(query: string): string[] {
 }
 
 export function scanLuluListCards(html: string): NextStoreCard[] {
+  const appCards = scanLuluAppCards(html);
+  // REEA-1465 — the Kuwait list page now ships TWO render shapes. The
+  // `app-product-card` block the lane was written against is gone from the
+  // served head (measured live 2026-12-01: `laptop` answered an 866 KB page
+  // carrying a real 8-product grid and ZERO `app-product-card` occurrences),
+  // so the old split read zero cards off a page that clearly had stock and the
+  // lane settled `blocked` on a perfectly good answer. The second shape is a
+  // product anchor (`href="/en-kw/<slug>/p/<id>/"`) whose own text is the
+  // title, followed by the same `data-testid="product-price"` contract
+  // (selling price first, struck-through original second). Both shapes are
+  // read here so a theme flip cannot silently blank the lane again.
+  if (appCards.length > 0) return appCards;
+  return scanLuluAnchorCards(html);
+}
+
+/** The REEA-1221 render: `app-product-card` blocks. */
+function scanLuluAppCards(html: string): NextStoreCard[] {
   const out: NextStoreCard[] = [];
   const seen = new Set<string>();
   for (const seg of html.split("app-product-card").slice(1)) {
@@ -1052,6 +1069,55 @@ export function scanLuluListCards(html: string): NextStoreCard[] {
       price,
       currency: "KWD",
       inStock: !/out of stock|غير متوفر/i.test(seg),
+      ...(wasPrice !== undefined ? { wasPrice } : {}),
+    });
+  }
+  return out;
+}
+
+/**
+ * REEA-1465 — the CURRENT LuLu Kuwait render (measured live 2026-12-01). Each
+ * card is an anchor whose own text is the product title:
+ *
+ *   <a data-testid="Wagon R Vibes Laptop Bag 5001 15.6 inches-0" … href=
+ *     "/en-kw/wagon-r-vibes-laptop-bag-5001-15-6-inches/p/1641941/">Wagon R
+ *     Vibes Laptop Bag 5001 15.6 inches</a>
+ *   … <span … data-testid="product-price">2.900 KWD</span> …
+ *   <span class="line-through" data-testid="product-price">4.900</span>
+ *
+ * The price rides the SAME `data-testid` contract the app-card render used, so
+ * the read is the anchor title plus the first selling price inside a bounded
+ * window after it (the next card starts far below this bound). A struck-through
+ * original is the later price that is strictly higher. Only anchors that carry
+ * a price become cards, so nav links to `/p/` pages without a price box are
+ * skipped rather than invented.
+ */
+const LULU_CARD_WINDOW_CHARS = 4_000;
+
+function scanLuluAnchorCards(html: string): NextStoreCard[] {
+  const out: NextStoreCard[] = [];
+  const seen = new Set<string>();
+  const anchorRe = /<a\b[^>]*href="(\/en-kw\/[^"?#]+?\/p\/\d+\/)"[^>]*>([\s\S]{0,300}?)<\/a>/g;
+  for (const m of html.matchAll(anchorRe)) {
+    const href = m[1];
+    if (seen.has(href)) continue;
+    const title = decodeEntities(m[2].replace(/<[^>]+>/g, " ")).replace(/\s+/g, " ").trim();
+    if (!title || title.length < 3) continue;
+    const start = m.index ?? 0;
+    const windowHtml = html.slice(start, start + LULU_CARD_WINDOW_CHARS);
+    const prices = [...windowHtml.matchAll(/data-testid="product-price"[^>]*>\s*([\d.,]+)\s*(?:KWD|KD)?/g)]
+      .map((p) => priceNumber(p[1]))
+      .filter((p) => Number.isFinite(p) && p > 0);
+    const price = prices[0];
+    if (price === undefined) continue;
+    const wasPrice = prices.slice(1).find((p) => p > price);
+    seen.add(href);
+    out.push({
+      title,
+      url: `https://gcc.luluhypermarket.com${href}`,
+      price,
+      currency: "KWD",
+      inStock: !/out of stock|غير متوفر/i.test(windowHtml),
       ...(wasPrice !== undefined ? { wasPrice } : {}),
     });
   }

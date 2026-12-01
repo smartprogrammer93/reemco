@@ -61,8 +61,10 @@ import {
   browserClearedHtml,
   browserLastError,
   jinaClearedHtml,
+  readLaneHits,
   relayClearedHtml,
   relayMarkdown,
+  writeLaneHits,
 } from "@/lib/collect/browser-clearance";
 import {
   defaultQueryCache,
@@ -2378,47 +2380,77 @@ export const COLLECTORS: RetailerCollector[] = [
       // same shell — Cloudflare binds the clearance to the TLS fingerprint, so
       // a cookie replayed into `fetch` does not clear it. A real Chromium does
       // (13 priced cards on `laptop`), so the ladder now ends on the shared
-      // browser tier. Cheap hops stay first: they answer instantly on the
-      // rounds where the challenge has already stepped aside, and the browser
-      // tier is KV-replayed per URL so a repeat query pays nothing.
+      // browser tier.
+      //
+      // REEA-1465 — re-measured 2026-12-01 on the served head. The browser tier
+      // now ALSO fails on this zone (`/api/echo` browserProbe: `gotoOk: false`,
+      // "cloudflare WAF block (not a challenge)" in 223 ms — the block is IP
+      // reputation, so no amount of client-side clearance helps), which left
+      // the reader relay as the ONLY hop that answers. Leading with the two
+      // dead hops spent ~1.7 s of the 1.8 s completion budget before the one
+      // working call, so the lane was absent from every first paint and settled
+      // `blocked` on 561 of 636 weekly attempts. The relay now leads, the plain
+      // and browser hops stay behind it as last resort, and the parsed rows are
+      // cached per URL so a repeat answers inside the budget.
       const searchUrl = `https://www.nextstore.com.kw/catalogsearch/result/index/?q=${encodeURIComponent(query)}`;
+      const cachedHits = await readLaneHits<SearchHit>("Next Store", searchUrl);
+      if (cachedHits) return cachedHits;
       const hasGrid = (html: string): boolean =>
         html !== "" &&
         !/Just a moment\.\.\.|Sorry, you have been blocked|cf-error-details/i.test(html) &&
         html.includes("product-item-link");
-      const html = await challengeHtmlHop(fetchImpl, searchUrl, "browser").catch(() => "");
-      if (hasGrid(html)) return nextStoreHits(html, query);
-      // REEA-1221 — no jsdom round here: measured 2026-11-26, jsdom polls its
-      // whole 4 s window on this zone and still hands back the "Just a moment"
-      // shell (the managed challenge wants a real TLS/JS client), so the ladder
-      // goes straight to the browser tier that does clear it.
-      const painted = await browserClearedHtml(searchUrl, ".product-item-link");
-      if (hasGrid(painted)) return nextStoreHits(painted, query);
-      // REEA-1221 — last hop: a reader relay renders the challenged page from
-      // its own egress. Reached only when the local browser could not finish
-      // the navigation (measured on the self-hosted box), and KV-cached per URL
-      // so a repeat query spends nothing.
-      // REEA-1221 — the markdown render is tried FIRST because it is the relay
-      // mode that actually paints this zone's grid (measured 2026-11-26: 81 KB
-      // of priced rows, while the same relay's html mode hands back the 5.9 KB
-      // "Just a moment" shell). Ordering the working hop first keeps the lane
-      // inside its window instead of spending it on a daily-capped html call.
-      // REEA-1242 — the marker is the storefront's OWN results-page title, not
-      // a price token: a query the store simply does not stock renders a real
-      // page with zero matching rows (measured 2026-11-26: `panadol` answers a
-      // 48 KB "Search results for: 'panadol'" page), and that is an explicit
-      // no-match — not the blocked zero the lane used to record.
+      // A real results page: the storefront's OWN title, with or without rows.
+      // A query the store simply does not stock renders a real page with zero
+      // matching rows (measured 2026-11-26: `panadol` answers a 48 KB "Search
+      // results for: 'panadol'" page) — that is an explicit no-match, not the
+      // blocked zero the lane used to record.
+      const answeredPage = (body: string): boolean =>
+        body !== "" &&
+        !/Just a moment\.\.\.|Sorry, you have been blocked|cf-error-details/i.test(body) &&
+        /Search results for/i.test(body);
+      // REEA-1465 — the html render with an explicit wait selector. Measured
+      // live 2026-12-01: `laptop` answered 402 KB / 13 `product-item-link`
+      // cards / 14 priced spans in 859 ms, and `kettle` 352 KB in 7.6 s, where
+      // the bare render raced the paint and handed back the 5.9 KB shell.
+      const relayed = await jinaClearedHtml(
+        searchUrl,
+        ["product-item-link", "Search results for"],
+        { waitForSelector: ".product-item-link" },
+      ).catch(() => "");
+      if (hasGrid(relayed)) {
+        const hits = nextStoreHits(relayed, query);
+        await writeLaneHits("Next Store", searchUrl, hits);
+        return hits;
+      }
+      if (answeredPage(relayed)) {
+        // A real page with no product grid at all is the store saying "no match".
+        await writeLaneHits("Next Store", searchUrl, []);
+        return [];
+      }
+      // REEA-1221 — the markdown render as an independent capacity: it carries
+      // the painted grid even when the html mode answers the shell.
       const markdown = await relayMarkdown(searchUrl, "Search results for");
       if (markdown) {
         const mdHits = nextStoreMarkdownHits(markdown, query);
-        if (mdHits.length > 0) return mdHits;
+        await writeLaneHits("Next Store", searchUrl, mdHits);
         // A real page with no matching rows is the store saying "no match".
-        return [];
+        return mdHits;
       }
-      // Second, independent capacity: the rendered-HTML relay, kept as the
-      // fallback for the rounds where the markdown render is rate-limited.
-      const relayed = await relayClearedHtml(searchUrl, ".product-item-link");
-      if (hasGrid(relayed)) return nextStoreHits(relayed, query);
+      // Second, independent capacity: the meta-relay's rendered HTML.
+      const relayedHtml = await relayClearedHtml(searchUrl, ".product-item-link");
+      if (hasGrid(relayedHtml)) {
+        const hits = nextStoreHits(relayedHtml, query);
+        await writeLaneHits("Next Store", searchUrl, hits);
+        return hits;
+      }
+      // Last resort: the cheap plain hop, then the local browser tier. Both
+      // answer the block page from this egress today, but they stay for the
+      // rounds where the WAF steps aside (measured 2026-11-26: a real Chromium
+      // painted 13 priced cards before the IP reputation block landed).
+      const html = await challengeHtmlHop(fetchImpl, searchUrl, "browser").catch(() => "");
+      if (hasGrid(html)) return nextStoreHits(html, query);
+      const painted = await browserClearedHtml(searchUrl, ".product-item-link");
+      if (hasGrid(painted)) return nextStoreHits(painted, query);
       // A lane that never got a grid is a coverage loss, not an "answered
       // empty": settle it as a blocked failure so the counter stops reading 0
       // for a lane that delivered nothing (REEA-1207 AC 7B-3).
@@ -2462,46 +2494,94 @@ export const COLLECTORS: RetailerCollector[] = [
       // that renders the page from its own egress. Cheap hops stay first: they
       // answer instantly on the rounds where the WAF has stepped aside.
       const searchUrl = `https://gcc.luluhypermarket.com/en-kw/list/?search_text=${encodeURIComponent(query)}`;
+      // REEA-1465 — parsed-row cache first: a repeat inside the 30-minute
+      // residency answers in one KV round trip instead of a relay call, which
+      // is what keeps this lane inside the 1800 ms completion budget (the
+      // relay hop alone measures ~1.0-2.5 s) and stops repeat queries from
+      // spending the shared reader budget.
+      const cachedHits = await readLaneHits<SearchHit>("Lulu Hypermarket", searchUrl);
+      if (cachedHits) return cachedHits;
       const isShell = (html: string): boolean =>
         html === "" ||
         /cf-error-details|Sorry, you have been blocked|Just a moment|Attention Required|Enable JavaScript and cookies/i.test(
           html,
         );
-      // A body we trust to be the storefront's answer, either contract.
+      // A body we trust to be the storefront's answer. REEA-1465 — the served
+      // head now ships TWO card renders: the `app-product-card` blocks the
+      // lane was written against (still served on some queries: `basmati rice`
+      // measured 20 blocks on 2026-12-01) AND a newer anchor grid whose only
+      // stable marker is `data-testid="product-price"` (`laptop` measured 8
+      // priced cards, zero app-product-card). A zero-result page carries the
+      // storefront's own "LuLu Kuwait" title and neither card marker, so it is
+      // a real answer, not a blocked shell.
       const answered = (html: string): boolean =>
         !isShell(html) &&
-        (html.includes("app-product-card") || html.includes("application/ld+json"));
-      const parse = (html: string): SearchHit[] =>
-        html.includes("app-product-card") ? luluListHits(html, query) : luluHits(html, query);
+        (html.includes("app-product-card") ||
+          html.includes("product-price") ||
+          html.includes("application/ld+json") ||
+          /LuLu Kuwait/i.test(html));
+      const parse = (html: string): SearchHit[] => {
+        // The list-page scanner reads BOTH card renders (REEA-1465); the
+        // JSON-LD contract is kept as an additive fallback for a PDP/older
+        // render that ships Product records instead of priced cards.
+        const rows = luluListHits(html, query);
+        if (rows.length > 0) return rows;
+        return html.includes("application/ld+json") ? luluHits(html, query) : rows;
+      };
+      // REEA-1465 — relay FIRST. Measured 2026-12-01 on the served head: the
+      // plain challenge / jsdom / pinned-IP hops and the local browser all
+      // answer Cloudflare's block page from this egress, so leading with them
+      // spent 4-5 s of a 1.8 s budget before the hop that answers. The relay
+      // answers the list page in ~1.0-2.5 s; waiting on the price selector
+      // makes its render deterministic instead of racing the origin's paint.
+      const relayed = await jinaClearedHtml(
+        searchUrl,
+        ["app-product-card", "product-price", "LuLu Kuwait"],
+        { waitForSelector: '[data-testid="product-price"]' },
+      ).catch(() => "");
+      if (answered(relayed)) {
+        const hits = parse(relayed);
+        await writeLaneHits("Lulu Hypermarket", searchUrl, hits);
+        if (hits.length > 0) return hits;
+        // A real page with no matching rows is the storefront saying "no match".
+        return [];
+      }
       let answeredEmpty = false;
       for (const hop of [
-        () => challengeHtmlHop(fetchImpl, searchUrl, "browser").catch(() => ""),
-        () => jsdClearedHtml(fetchImpl, searchUrl).catch(() => ""),
-        () => staticIpHtml(fetchImpl, searchUrl).catch(() => ""),
         // REEA-1242 — the durable hop: a real Chromium that runs the challenge
         // JS and holds cf_clearance. Measured 2026-11-26 on the production
         // egress: with the pinned desktop identity the browser paints the
-        // list page (908 KB, `app-product-card` priced cards) where every
-        // plain hop is refused.
+        // list page (908 KB, priced cards) where every plain hop is refused.
         () => browserClearedHtml(searchUrl, "app-product-card").catch(() => ""),
+        () => challengeHtmlHop(fetchImpl, searchUrl, "browser").catch(() => ""),
+        () => jsdClearedHtml(fetchImpl, searchUrl).catch(() => ""),
+        () => staticIpHtml(fetchImpl, searchUrl).catch(() => ""),
       ]) {
         const body = await hop();
         if (!answered(body)) continue;
         const hits = parse(body);
-        if (hits.length > 0) return hits;
+        if (hits.length > 0) {
+          await writeLaneHits("Lulu Hypermarket", searchUrl, hits);
+          return hits;
+        }
         // A real page with no matching rows is the storefront saying "no match"
         // — keep the first one and let a later hop/relay try to answer.
         answeredEmpty = true;
       }
-      // Last hop: a reader relay renders the page from its own egress, and the
-      // answer is KV-cached per URL so a repeat query spends no relay call.
-      const relayed = await jinaClearedHtml(searchUrl, "app-product-card");
-      if (answered(relayed)) {
-        const hits = parse(relayed);
-        if (hits.length > 0) return hits;
+      // Last, independent capacity: the meta-relay's rendered HTML.
+      const relayedHtml = await relayClearedHtml(searchUrl, "app-product-card");
+      if (answered(relayedHtml)) {
+        const hits = parse(relayedHtml);
+        if (hits.length > 0) {
+          await writeLaneHits("Lulu Hypermarket", searchUrl, hits);
+          return hits;
+        }
         answeredEmpty = true;
       }
-      if (answeredEmpty) return [];
+      if (answeredEmpty) {
+        await writeLaneHits("Lulu Hypermarket", searchUrl, []);
+        return [];
+      }
       // Nothing produced a page we trust: that is a coverage loss, not an
       // "answered empty" zero (REEA-1207 AC 7B-3), so the counter sees it and
       // the note names the cause.

@@ -73,6 +73,16 @@ import { lookup } from "node:dns/promises";
 // hop; this probe reports whether it launches and paints from THIS runtime, so
 // a failed lane is diagnosable from the served payload without another deploy.
 import { browserProbe, browserTierStats } from "@/lib/collect/browser-clearance";
+// REEA-1465 — the reader-relay tier is the Next Store / LuLu lanes' only
+// working hop from this egress, so its health and latency are probed here too.
+// Without this cell the board could see a lane blocked but not WHY.
+import {
+  jinaClearedHtml,
+  jinaLimits,
+  relayLastFailure,
+  relayMarkdown,
+  relayTierEnabled,
+} from "@/lib/collect/browser-clearance";
 import { ounassListingLastDiag } from "@/lib/collect/live-search";
 import { readRuntimeMemory } from "@/lib/runtime-memory";
 // REEA-782 — GET /api/echo rides the shared rate limiter (REEA-37 bucket,
@@ -112,6 +122,10 @@ const PCK_URL = "https://pckuwait.com/wp-json/wc/store/v1/products?search=dell&p
 // the deployed egress, which is the AC-7 tripwire. The zone STAYS if the S2
 // flag is rolled back (read-only diagnostic, §9).
 const NEXTSTORE_URL = "https://www.nextstore.com.kw/catalogsearch/result/index/?q=iphone%2017";
+// REEA-1465 — the collector's OWN LuLu route. The legacy `LULU_URL` above
+// probes a route this storefront no longer serves, so the relay probe has to
+// ask the list page the lane actually reads.
+const LULU_LIST_URL = "https://gcc.luluhypermarket.com/en-kw/list/?search_text=basmati+rice";
 // Mirrors the collector's per-zone curated pairs (live-search.ts): each zone
 // rides its own edge, so the observation table walks each pair separately.
 const LULU_KUWAIT_IPS: readonly string[] = ["104.18.40.47", "172.64.147.209"];
@@ -477,6 +491,59 @@ async function probeXciteCouponPdp(): Promise<{
   }
 }
 
+/**
+ * REEA-1465 — reader-relay probe for the two recovered lanes. Runs the SAME
+ * hops the collectors run, with the SAME wait selectors, and reports what the
+ * deployed runtime actually got: answered bytes, whether the lane's own
+ * content marker landed, elapsed ms, and the relay tier's budget view. A
+ * `blocked` lane whose relay cell is green is a scanner defect; a red cell is
+ * a capacity defect — the two are otherwise indistinguishable from the shelf.
+ */
+async function probeRelay(): Promise<Record<string, unknown>> {
+  const enabled = relayTierEnabled();
+  const limits = jinaLimits();
+  const budget = { enabled, limit: limits.limit, windowSeconds: Math.round(limits.windowMs / 1000) };
+  if (!enabled) return { ...budget, nextStore: null, lulu: null };
+  // Bounded: the probe must never outlive the route's own maxDuration, so each
+  // relay call is raced against a 10 s cap and reports `timedOut` instead of
+  // holding the answer open.
+  const withCap = async <T,>(p: Promise<T>, ms: number): Promise<T | "timedOut"> =>
+    Promise.race([p, new Promise<"timedOut">((r) => setTimeout(() => r("timedOut"), ms))]);
+  const nextStart = Date.now();
+  const nextCall = withCap(relayMarkdown(NEXTSTORE_URL, "Search results for").catch(() => ""), 10_000);
+  const luluStart = Date.now();
+  const luluCall = withCap(
+    jinaClearedHtml(LULU_LIST_URL, ["app-product-card", "product-price", "LuLu Kuwait"], {
+      waitForSelector: '[data-testid="product-price"]',
+    }).catch(() => ""),
+    10_000,
+  );
+  const [nextRaw, luluRaw] = await Promise.all([nextCall, luluCall]);
+  const nextBody = typeof nextRaw === "string" ? nextRaw : "";
+  const luluBody = typeof luluRaw === "string" ? luluRaw : "";
+  return {
+    ...budget,
+    nextStore: {
+      ok: nextBody.includes("Search results for"),
+      timedOut: nextRaw === "timedOut",
+      bytes: nextBody.length,
+      ms: Date.now() - nextStart,
+      productRows: (nextBody.match(/\*\*\[/g) ?? []).length,
+      // A degraded hop (budget spent / 429 cooldown) makes no call at all, so
+      // its empty answer is not evidence about the relay itself.
+      reason: nextBody === "" ? relayLastFailure() || null : null,
+    },
+    lulu: {
+      ok: luluBody.includes("app-product-card") || luluBody.includes("product-price"),
+      timedOut: luluRaw === "timedOut",
+      bytes: luluBody.length,
+      ms: Date.now() - luluStart,
+      appCards: (luluBody.match(/app-product-card/g) ?? []).length,
+      pricedSpans: (luluBody.match(/data-testid="product-price"/g) ?? []).length,
+      reason: luluBody === "" ? relayLastFailure() || null : null,
+    },
+  };}
+
 // Same caller key as the sibling /api/health and /api/events limiters
 // (client IP from the proxy chain).
 function clientKey(req: Request): string {
@@ -566,6 +633,13 @@ export async function GET(req: Request): Promise<Response> {
   // box cannot say WHY it contributed no offer.
   const ounassListing = ounassListingLastDiag();
   const browser = await browserProbe(NEXTSTORE_URL, ".product-item-link");
+  // REEA-1465 — the reader-relay cell. Next Store and LuLu answer every plain
+  // hop (and the local browser) with Cloudflare's block page from this egress,
+  // so the relay is their only working hop; this probe names whether it
+  // answers, how big the answer is, and how long it took, per lane, from the
+  // deployed runtime. Read-only: no counters, no store writes beyond the
+  // tier's own cache.
+  const relay = await probeRelay();
   // REEA-1250 — sampled AFTER the browser probe, so the recycle counters and
   // the memory picture include the navigation this request just paid for.
   const runtime = readRuntimeMemory();
@@ -648,6 +722,8 @@ export async function GET(req: Request): Promise<Response> {
       jarir,
       // REEA-1221 — real-browser clearance tier status on this egress.
       browser,
+      // REEA-1465 — reader-relay status/latency for the two recovered lanes.
+      relay,
       // REEA-1250 — recycle counters + policy, so the deploy gate and the
       // on-call can see whether the tier is bounded rather than pinned for the
       // process lifetime.
