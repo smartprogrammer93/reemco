@@ -55,11 +55,13 @@ function laneWith(partial: {
   attempts: number;
   failures: number;
   queries?: number;
+  queryAnswered?: number;
   shelfServed?: number;
   shelfPresented?: number;
   syntheticAttempts?: number;
   syntheticFailures?: number;
   syntheticQueries?: number;
+  syntheticQueryAnswered?: number;
   syntheticShelfServed?: number;
   syntheticShelfPresented?: number;
 }): LaneHealthState {
@@ -180,11 +182,13 @@ describe("REEA-1554 — three labelled bases, never one bare rate", () => {
         attempts: 1000,
         failures: 800,
         queries: 1000,
+        queryAnswered: 200,
         shelfServed: 1000,
         shelfPresented: 900,
         syntheticAttempts: 600,
         syntheticFailures: 570,
         syntheticQueries: 600,
+        syntheticQueryAnswered: 30,
         syntheticShelfServed: 600,
         syntheticShelfPresented: 520,
       },
@@ -274,6 +278,7 @@ describe("REEA-1554 — the lane-health tables carry the bases", () => {
             attempts: 100,
             failures: 40,
             queries: 100,
+            queryAnswered: 60,
             shelfServed: 100,
             shelfPresented: 90,
           },
@@ -290,7 +295,7 @@ describe("REEA-1554 — the lane-health tables carry the bases", () => {
 
   it("keeps successRate on the attempt basis and publishes the other two beside it", () => {
     const rows = laneHealthTable(
-      laneWith({ attempts: 1000, failures: 400, queries: 1000, shelfServed: 1000, shelfPresented: 900 }),
+      laneWith({ attempts: 1000, failures: 400, queries: 1000, queryAnswered: 600, shelfServed: 1000, shelfPresented: 900 }),
       NOW,
     );
     const row = rows[0];
@@ -312,6 +317,7 @@ describe("REEA-1554 — the lane-health tables carry the bases", () => {
                 attempts: 120,
                 failures: 6,
                 queries: 120,
+                queryAnswered: 114,
                 shelfServed: 120,
                 shelfPresented: 100,
               },
@@ -349,11 +355,13 @@ describe("REEA-1554 — /api/lane-health publishes the bases and the reconciliat
       attempts: 1000,
       failures: 800,
       queries: 1000,
+      queryAnswered: 200,
       shelfServed: 1000,
       shelfPresented: 700,
       syntheticAttempts: 600,
       syntheticFailures: 570,
       syntheticQueries: 600,
+      syntheticQueryAnswered: 30,
       syntheticShelfServed: 600,
       syntheticShelfPresented: 420,
     });
@@ -364,6 +372,7 @@ describe("REEA-1554 — /api/lane-health publishes the bases and the reconciliat
       attempts: 120,
       failures: 6,
       queries: 120,
+      queryAnswered: 114,
       shelfServed: 120,
       shelfPresented: 100,
     });
@@ -447,7 +456,14 @@ describe("REEA-1554 — /api/lane-health publishes the bases and the reconciliat
 });
 
 interface WeeklyLaneRow {
-  query: { queries: number; answered: number; successRate: number | null; basis: string };
+  query: {
+    queries: number;
+    answered: number;
+    successRate: number | null;
+    basis: string;
+    partial: boolean;
+    partial_reason: string | null;
+  };
   shelf: { shelf_served: number; shelf_presented: number; successRate: number | null; basis: string };
   by_population: {
     synthetic: { query_rate: number | null };
@@ -459,6 +475,7 @@ interface WeeklyLaneQueryBlock {
   window: string;
   days_covered: string[];
   days_in_window: number;
+  days_missing: number;
   counter_shipped_at: string;
   partial_week: boolean;
   basis: Record<string, { label: string }>;
@@ -505,11 +522,13 @@ describe("REEA-1554 — /api/metrics/weekly exposes the same query-level rate", 
               attempts: 1000,
               failures: 800,
               queries: 1000,
+              queryAnswered: 200,
               shelfServed: 1000,
               shelfPresented: 700,
               syntheticAttempts: 600,
               syntheticFailures: 570,
               syntheticQueries: 600,
+              syntheticQueryAnswered: 30,
               syntheticShelfServed: 600,
               syntheticShelfPresented: 420,
             },
@@ -518,6 +537,7 @@ describe("REEA-1554 — /api/metrics/weekly exposes the same query-level rate", 
               attempts: 500,
               failures: 100,
               queries: 500,
+              queryAnswered: 400,
               shelfServed: 500,
               shelfPresented: 450,
             },
@@ -538,7 +558,9 @@ describe("REEA-1554 — /api/metrics/weekly exposes the same query-level rate", 
     const block = body.weeks[WEEK].lane_query_success;
     expect(block.window).toBe(WEEK);
     expect(block.days_covered).toEqual(["2026-11-30", "2026-12-01"]);
-    expect(block.days_in_window).toBe(2);
+    // The window is the ISO week's seven UTC days, never the covered subset.
+    expect(block.days_in_window).toBe(7);
+    expect(block.days_missing).toBe(5);
     expect(block.counter_shipped_at).toBe(LANE_QUERY_COUNTER_SHIPPED_AT);
     // A day before the ship date has no query denominator, so the week is
     // marked partial rather than presenting a clean rate.
@@ -566,12 +588,48 @@ describe("REEA-1554 — /api/metrics/weekly exposes the same query-level rate", 
     expect(body.methodology.lane_query_success).toContain(LANE_QUERY_COUNTER_SHIPPED_AT);
   });
 
+  it("marks the first week that starts after the ship date complete", async () => {
+    const W50 = isoWeekKey(Date.parse("2026-12-07T00:00:00.000Z"));
+    expect(W50).toBe("2026-W50");
+    const weeks: WeekCountersMap = { [W50]: emptyWeek() };
+    const evidence: LaneHealthState = {
+      version: 1,
+      lanes: {
+        Xcite: {
+          days: [
+            {
+              day: "2026-12-07",
+              attempts: 100,
+              failures: 40,
+              queries: 100,
+              queryAnswered: 60,
+              shelfServed: 100,
+              shelfPresented: 90,
+            },
+          ],
+          canaryStreak: 0,
+        },
+      },
+    };
+    const body = await payload(weeks, evidence);
+    const block = body.weeks[W50].lane_query_success;
+    expect(block.partial_week).toBe(false);
+    expect(block.days_in_window).toBe(7);
+    expect(block.lanes.Xcite.query.partial).toBe(false);
+    expect(block.lanes.Xcite.query.successRate).toBe(0.6);
+    expect(block.lanes.Xcite.shelf.successRate).toBe(0.9);
+  });
+
   it("answers null with a reason when the week has no per-lane evidence", async () => {
     const weeks: WeekCountersMap = { [WEEK]: emptyWeek() };
     const body = await payload(weeks, null);
     const block = body.weeks[WEEK].lane_query_success;
     expect(block.lanes).toEqual({});
     expect(block.null_reason).toMatch(/no per-lane evidence/i);
-    expect(block.partial_week).toBe(false);
+    // W49 began before the counter ship day, so the week is partial even with
+    // no covered day at all.
+    expect(block.partial_week).toBe(true);
+    expect(block.days_in_window).toBe(7);
+    expect(block.days_missing).toBe(7);
   });
 });

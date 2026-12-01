@@ -153,11 +153,22 @@ export interface LaneDayRecord {
    * shipped backfill 0 and the payload answers null with a stated reason.
    */
   queries?: number;
+  /**
+   * Serves in which this lane returned a usable LIVE answer (including an
+   * explicit no-match). This is the query-basis NUMERATOR and it shares the
+   * `queries` population: both are incremented by the same serve fold, so the
+   * rate is answered/queries over one population. Deriving it from
+   * `attempts - failures` instead would mix the all-day attempt population
+   * with a post-ship query denominator on the day the counter ships.
+   */
+  queryAnswered?: number;
   shelfServed?: number;
   shelfPresented?: number;
   syntheticAttempts?: number;
   syntheticFailures?: number;
   syntheticQueries?: number;
+  /** The same answer counter over synthetic (bot/probe) serves. */
+  syntheticQueryAnswered?: number;
   syntheticShelfServed?: number;
   syntheticShelfPresented?: number;
 }
@@ -293,7 +304,12 @@ export function normalizeLaneHealthState(raw: unknown): LaneHealthState {
             clampCount((d as LaneDayRecord).syntheticFailures),
             syntheticAttempts,
           ),
+          queryAnswered: Math.min(clampCount((d as LaneDayRecord).queryAnswered), queries),
           syntheticQueries: Math.min(clampCount((d as LaneDayRecord).syntheticQueries), queries),
+          syntheticQueryAnswered: Math.min(
+            clampCount((d as LaneDayRecord).syntheticQueryAnswered),
+            Math.min(clampCount((d as LaneDayRecord).syntheticQueries), queries),
+          ),
           syntheticShelfServed: Math.min(
             clampCount((d as LaneDayRecord).syntheticShelfServed),
             shelfServed,
@@ -363,11 +379,13 @@ export function applyLaneAttempts(
     attempts: 0,
     failures: 0,
     queries: 0,
+    queryAnswered: 0,
     shelfServed: 0,
     shelfPresented: 0,
     syntheticAttempts: 0,
     syntheticFailures: 0,
     syntheticQueries: 0,
+    syntheticQueryAnswered: 0,
     syntheticShelfServed: 0,
     syntheticShelfPresented: 0,
   });
@@ -390,10 +408,15 @@ export function applyLaneAttempts(
     // state built before this counter shipped (or by a test) from producing
     // NaN: an absent query field is an honest zero, not a broken rate.
     bucket.queries = (bucket.queries ?? 0) + 1;
+    // The query-basis numerator shares this serve population: one answered
+    // serve per serve whose lane returned a usable answer.
+    const answered = failures < attempts ? 1 : 0;
+    bucket.queryAnswered = (bucket.queryAnswered ?? 0) + answered;
     if (synthetic) {
       bucket.syntheticQueries = (bucket.syntheticQueries ?? 0) + 1;
       bucket.syntheticAttempts = (bucket.syntheticAttempts ?? 0) + attempts;
       bucket.syntheticFailures = (bucket.syntheticFailures ?? 0) + failures;
+      bucket.syntheticQueryAnswered = (bucket.syntheticQueryAnswered ?? 0) + answered;
     }
     bucket.shelfServed = (bucket.shelfServed ?? 0) + shelfPainted;
     bucket.syntheticShelfServed = (bucket.syntheticShelfServed ?? 0) + syntheticShelfPainted;

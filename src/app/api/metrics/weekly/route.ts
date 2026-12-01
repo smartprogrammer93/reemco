@@ -246,6 +246,7 @@ import {
   LANE_BASIS_SHELF,
   LANE_QUERY_COUNTER_SHIPPED_AT,
   laneBasisBlocks,
+  laneWindowIsPartial,
 } from "@/lib/collect/lane-quarantine";
 // REEA-1237 (PM scope extension, v5 read) — the per-week aggregate query-term
 // store: the zero-offer / filtered-empty Pareto, capped at 200 terms.
@@ -555,6 +556,26 @@ export async function GET(req: Request): Promise<Response> {
 }
 
 /**
+ * REEA-1554 — the UTC Monday of an ISO week key ("2026-W49"). Used only to
+ * size the window the block claims: a week is seven UTC days, so
+ * `days_in_window` must not shrink to the days that happen to carry
+ * evidence, and `partial_week` must be judged on the week's own start (a
+ * week that began before the counter ship date is partial even when the only
+ * covered day is the ship day itself).
+ */
+export function isoWeekMondayMs(week: string): number | null {
+  const m = /^(\d{4})-W(\d{2})$/.exec(week);
+  if (!m) return null;
+  const year = Number(m[1]);
+  const weekNo = Number(m[2]);
+  if (weekNo < 1 || weekNo > 53) return null;
+  const jan4 = Date.UTC(year, 0, 4);
+  const jan4Day = new Date(jan4).getUTCDay() || 7; // Mon=1 … Sun=7
+  const week1Monday = jan4 - (jan4Day - 1) * 86_400_000;
+  return week1Monday + (weekNo - 1) * 7 * 86_400_000;
+}
+
+/**
  * REEA-1554 — the per-lane query-basis and served-shelf rates for one ISO
  * week, derived from the per-lane daily evidence the results after() tail
  * writes (the same records /api/lane-health publishes, through the same pure
@@ -581,6 +602,16 @@ export function laneQuerySuccessBlock(
     }
   }
   const days = [...dayKeys].sort();
+  // The window the block names is the ISO week's seven UTC days, whether or
+  // not every day carries evidence: sizing it by `days.length` made a week
+  // with one covered day read as a one-day window.
+  const weekStartMs = isoWeekMondayMs(week);
+  const weekDays =
+    weekStartMs === null
+      ? []
+      : Array.from({ length: 7 }, (_, i) =>
+          new Date(weekStartMs + i * 86_400_000).toISOString().slice(0, 10),
+        );
   const lanes: Record<string, unknown> = {};
   for (const [merchant, lane] of Object.entries(evidence?.lanes ?? {})) {
     const blocks = laneBasisBlocks(lane, days);
@@ -593,11 +624,16 @@ export function laneQuerySuccessBlock(
       by_population: blocks.by_population,
     };
   }
-  const partial = days.some((d) => d < LANE_QUERY_COUNTER_SHIPPED_AT);
+  // Partial means the window includes the counter ship day (or earlier): only
+  // post-ship serves are counted, so the query/shelf denominators are smaller
+  // than the attempt denominator. Judged on the week's own start, so a week
+  // whose only covered day is the ship day is still partial.
+  const partial = laneWindowIsPartial(weekDays.length > 0 ? weekDays : days);
   return {
     window: week,
     days_covered: days,
-    days_in_window: days.length,
+    days_in_window: weekDays.length > 0 ? weekDays.length : 7,
+    days_missing: weekDays.filter((d) => !dayKeys.has(d)).length,
     counter_shipped_at: LANE_QUERY_COUNTER_SHIPPED_AT,
     partial_week: partial,
     served_stamp: stamp,
@@ -1247,7 +1283,7 @@ export function weeklyResponse(
         // REEA-1554 — the per-lane query-basis contract states itself on the
         // wire, so a panel author never has to guess which denominator applies.
         lane_query_success:
-          "lane_query_success = the per-lane query-basis and served-shelf rates for this ISO week, derived from the SAME per-lane daily evidence /api/lane-health publishes (the results after() tail fold), through the same pure builder. THREE BASES ARE PUBLISHED, NEVER ONE: (1) attempt = collector runs that settled, attempts - failures answered — the attempt-level number /api/lane-health already publishes; (2) query = serves where the lane was dispatched (queries) and serves where it returned a usable live answer (answered, including an explicit no-match); (3) shelf = serves whose results shelf painted >=1 card (shelf_served) and serves whose shelf carried >=1 offer from the lane (shelf_presented), live OR stored last-seen fill. shelf_presented - answered is the stored-fill share: an offer the shopper saw that the live adapter did not produce, which is why a panel reading the rendered page can read a higher answer rate than the live adapter. POPULATION: each lane row carries by_population.all/synthetic/non_synthetic. synthetic = shared bot/health-check UA predicate (lib/bot-ua.ts) OR explicit probe label (X-Reemco-Probe: 1 / ?probe=1), bot precedence, so a QA panel lands there; non_synthetic = every other serve, the population closest to a paced shopper panel (it still includes non-JS crawlers the server cannot tell from a browser). The week pools every serve, so its all-population rate is NOT a shopper rate and is not a contradiction with a paced panel over a different population. RECONCILIATION: a paced panel shares the query basis (one panel serve that dispatches the lane = queries +1; a lane answer = answered +1) or, when it reads the rendered page, the shelf basis. WINDOW: the UTC days of the named ISO week, selected by ISO week key; days_covered states them. PARTIAL: the counters shipped " +
+          "lane_query_success = the per-lane query-basis and served-shelf rates for this ISO week, derived from the SAME per-lane daily evidence /api/lane-health publishes (the results after() tail fold), through the same pure builder. THREE BASES ARE PUBLISHED, NEVER ONE: (1) attempt = collector runs that settled, attempts - failures answered — the attempt-level number /api/lane-health already publishes; (2) query = serves where the lane was dispatched (queries) and serves where it returned a usable live answer (answered, including an explicit no-match); (3) shelf = serves whose results shelf painted >=1 card (shelf_served) and serves whose shelf carried >=1 offer from the lane (shelf_presented), live OR stored last-seen fill. shelf_presented - answered is the stored-fill share: an offer the shopper saw that the live adapter did not produce, which is why a panel reading the rendered page can read a higher answer rate than the live adapter. POPULATION: each lane row carries by_population.all/synthetic/non_synthetic. synthetic = shared bot/health-check UA predicate (lib/bot-ua.ts) OR explicit probe label (X-Reemco-Probe: 1 / ?probe=1), bot precedence, so a QA panel lands there; non_synthetic = every other serve, the population closest to a paced shopper panel (it still includes non-JS crawlers the server cannot tell from a browser). The week pools every serve, so its all-population rate is NOT a shopper rate and is not a contradiction with a paced panel over a different population. RECONCILIATION: a paced panel shares the query basis (one panel serve that dispatches the lane = queries +1; a lane answer = answered +1) or, when it reads the rendered page, the shelf basis. WINDOW: the seven UTC days of the named ISO week (days_in_window = 7); days_covered states which of them carry evidence and days_missing the remainder. PARTIAL: the counters shipped " +
           LANE_QUERY_COUNTER_SHIPPED_AT +
           ", so a week with any covered day before that date is partial_week true and its query/shelf rates are null for those days (never 0%). NULL: a zero denominator answers null with a reason (laneQueryNullReason / laneShelfNullReason on the lane-health rows carry the same rule). SOURCE RETENTION: lane-health keeps an 8-day rolling window, so a week older than that has no daily records and the block answers null with a reason. The quarantine floor and the must-carry list are UNCHANGED and still score the attempt basis (AC-4). No new counter, no per-query row, no identifier: the block is a different window over the same aggregate day records.",
         comparison_depth:

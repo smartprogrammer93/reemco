@@ -292,11 +292,13 @@ export function laneBasisTotals(
   attempts: number;
   failures: number;
   queries: number;
+  queryAnswered: number;
   shelfServed: number;
   shelfPresented: number;
   syntheticAttempts: number;
   syntheticFailures: number;
   syntheticQueries: number;
+  syntheticQueryAnswered: number;
   syntheticShelfServed: number;
   syntheticShelfPresented: number;
   /** False when no recorded day carries a query-basis denominator at all. */
@@ -306,11 +308,13 @@ export function laneBasisTotals(
   let attempts = 0;
   let failures = 0;
   let queries = 0;
+  let queryAnswered = 0;
   let shelfServed = 0;
   let shelfPresented = 0;
   let syntheticAttempts = 0;
   let syntheticFailures = 0;
   let syntheticQueries = 0;
+  let syntheticQueryAnswered = 0;
   let syntheticShelfServed = 0;
   let syntheticShelfPresented = 0;
   let queryCounterPresent = false;
@@ -324,6 +328,7 @@ export function laneBasisTotals(
     const dayShelfServed = Math.max(0, d.shelfServed ?? 0);
     const dayShelfPresented = Math.min(Math.max(0, d.shelfPresented ?? 0), dayShelfServed);
     queries += dayQueries;
+    queryAnswered += Math.min(Math.max(0, d.queryAnswered ?? 0), dayQueries);
     shelfServed += dayShelfServed;
     shelfPresented += dayShelfPresented;
     if (dayQueries > 0 || dayShelfServed > 0) queryCounterPresent = true;
@@ -331,6 +336,10 @@ export function laneBasisTotals(
     syntheticAttempts += daySyntheticAttempts;
     syntheticFailures += Math.min(Math.max(0, d.syntheticFailures ?? 0), daySyntheticAttempts);
     syntheticQueries += Math.min(Math.max(0, d.syntheticQueries ?? 0), dayQueries);
+    syntheticQueryAnswered += Math.min(
+      Math.max(0, d.syntheticQueryAnswered ?? 0),
+      Math.min(Math.max(0, d.syntheticQueries ?? 0), dayQueries),
+    );
     syntheticShelfServed += Math.min(Math.max(0, d.syntheticShelfServed ?? 0), dayShelfServed);
     syntheticShelfPresented += Math.min(
       Math.max(0, d.syntheticShelfPresented ?? 0),
@@ -341,11 +350,13 @@ export function laneBasisTotals(
     attempts,
     failures,
     queries,
+    queryAnswered,
     shelfServed,
     shelfPresented,
     syntheticAttempts,
     syntheticFailures,
     syntheticQueries,
+    syntheticQueryAnswered,
     syntheticShelfServed,
     syntheticShelfPresented,
     queryCounterPresent,
@@ -381,20 +392,25 @@ export function laneShelfNullReason(shelfServed: number): string | null {
 function populationBasis(
   attempts: number,
   failures: number,
+  queryAnswered: number,
   queries: number,
   shelfServed: number,
   shelfPresented: number,
 ): LanePopulationBasis {
-  const answered = Math.max(0, attempts - failures);
+  // The attempt-basis answer count and the query-basis answer count are
+  // different facts: `attemptAnswered` reads every run, `answered` reads only
+  // the serves in the query population.
+  const attemptAnswered = Math.max(0, attempts - failures);
+  const answered = Math.min(Math.max(0, queryAnswered), Math.max(0, queries));
   // Clamp a hostile/population-split record so a rate cannot exceed 100%.
   const presented = Math.min(Math.max(0, shelfPresented), Math.max(0, shelfServed));
   return {
     attempts,
     failures,
     answered,
-    attempt_rate: basisRate(answered, attempts),
+    attempt_rate: basisRate(attemptAnswered, attempts),
     queries,
-    query_rate: basisRate(Math.min(answered, queries), queries),
+    query_rate: basisRate(answered, queries),
     shelf_served: shelfServed,
     shelf_presented: presented,
     shelf_rate: basisRate(presented, shelfServed),
@@ -426,8 +442,8 @@ export function laneBasisBlocks(
     query: {
       basis: LANE_BASIS_QUERY,
       queries: t.queries,
-      answered: Math.min(answered, t.queries),
-      successRate: basisRate(Math.min(answered, t.queries), t.queries),
+      answered: Math.min(t.queryAnswered, t.queries),
+      successRate: basisRate(Math.min(t.queryAnswered, t.queries), t.queries),
       null_reason: laneQueryNullReason(t.queries),
       partial,
       partial_reason: partialReason,
@@ -442,10 +458,18 @@ export function laneBasisBlocks(
       partial_reason: partialReason,
     },
     by_population: {
-      all: populationBasis(t.attempts, t.failures, t.queries, t.shelfServed, t.shelfPresented),
+      all: populationBasis(
+        t.attempts,
+        t.failures,
+        t.queryAnswered,
+        t.queries,
+        t.shelfServed,
+        t.shelfPresented,
+      ),
       synthetic: populationBasis(
         t.syntheticAttempts,
         t.syntheticFailures,
+        t.syntheticQueryAnswered,
         t.syntheticQueries,
         t.syntheticShelfServed,
         t.syntheticShelfPresented,
@@ -453,6 +477,7 @@ export function laneBasisBlocks(
       non_synthetic: populationBasis(
         Math.max(0, t.attempts - t.syntheticAttempts),
         Math.max(0, t.failures - t.syntheticFailures),
+        Math.max(0, t.queryAnswered - t.syntheticQueryAnswered),
         Math.max(0, t.queries - t.syntheticQueries),
         Math.max(0, t.shelfServed - t.syntheticShelfServed),
         Math.max(0, t.shelfPresented - t.syntheticShelfPresented),
