@@ -26,7 +26,7 @@ await page.addInitScript(() => {
       t: Math.round(performance.now()), label,
       head: pick(".rc-results-head"), legend: pick(".rc-legend"), meta: pick(".rc-results-meta"),
       inScope: pick(".in-scope-count"), thin: pick(".thin-shelf-line"),
-      cov: pick(".rc-coverage-top"), zh: pick(".zero-hero-line"),
+      cov: pick(".rc-coverage-top"), covH: (()=>{const e=document.querySelector(".rc-coverage-top"); return e?Math.round(e.getBoundingClientRect().height):null;})(), zh: pick(".zero-hero-line"), zhH: (()=>{const e=document.querySelector(".zero-hero-line"); return e?Math.round(e.getBoundingClientRect().height):null;})(),
       grid: grid ? Math.round(grid.getBoundingClientRect().top + scrollY) : null,
       gridH: grid ? Math.round(grid.getBoundingClientRect().height) : null,
       sec: sec ? Math.round(sec.getBoundingClientRect().top + scrollY) : null,
@@ -39,5 +39,5 @@ await page.addInitScript(() => {
 await page.goto(url, { waitUntil: "load", timeout: 180000 });
 await page.waitForTimeout(15000);
 const out = await page.evaluate(() => window.__samples);
-for (const r of out) console.log(`t=${r.t} head=${r.head} legend=${r.legend} meta=${r.meta} inScope=${r.inScope} thin=${r.thin} cov=${r.cov} zh=${r.zh} grid=${r.grid}/${r.gridH} sec=${r.sec}/${r.secH}`);
+for (const r of out) console.log(`t=${r.t} head=${r.head} legend=${r.legend} meta=${r.meta} inScope=${r.inScope} thin=${r.thin} cov=${r.cov}/${r.covH} zh=${r.zh}/${r.zhH} grid=${r.grid}/${r.gridH} sec=${r.sec}/${r.secH}`);
 await browser.close();
