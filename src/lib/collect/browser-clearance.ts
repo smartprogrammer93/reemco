@@ -1191,6 +1191,18 @@ const RELAY_MAX_WAIT_MS = 2_500;
 const RELAY_RETRY_MAX_WAIT_MS = 25_000;
 const RELAY_RETRY_SHELL_WAIT_MS = 1_500;
 /**
+ * REEA-1465 — the floor for a THROTTLE wait. The 429 path used the shell-retry
+ * floor (1.5 s) whenever the provider answered without a `retry-after`, so a
+ * throttled lane re-attempted inside the same throttle window and 429'd again.
+ * Measured on 3e573aec73fa: the honest cell reported
+ *   nextStore: ok false, ms 9511, verdict "empty", reason "markdown relay HTTP 429"
+ * and the day bucket stayed at 23.3% despite three attempts being available.
+ * A throttle wait is not a render breath: it gets its own 10 s floor, capped by
+ * RELAY_RETRY_MAX_WAIT_MS (25 s) and still overridden upward by the provider's
+ * own retry-after.
+ */
+const RELAY_RETRY_429_MIN_WAIT_MS = 10_000;
+/**
  * REEA-1465 — how long a budget-blocked hop waits before replaying the shared
  * cache. A burst of workers serving the same query all miss the same URL and
  * all ask for a slot; when the 20/60 s window is spent, one of them is already
@@ -1586,7 +1598,7 @@ export async function jinaClearedHtml(
           applyRelayCooldown("jina", retryAfter, jinaLimits().windowMs);
           if (attempt === 0) {
             // Pay the provider's own pause once, then retry on this same call.
-            const waitMs = Math.min(RELAY_RETRY_MAX_WAIT_MS, Math.max(RELAY_RETRY_SHELL_WAIT_MS, retryAfter * 1000));
+            const waitMs = Math.min(RELAY_RETRY_MAX_WAIT_MS, Math.max(RELAY_RETRY_429_MIN_WAIT_MS, retryAfter * 1000));
             await sleep(waitMs);
             relayState("jina").cooldownUntil = 0;
             continue;
@@ -1674,7 +1686,7 @@ export async function relayMarkdown(url: string, marker: string): Promise<string
           const retryAfter = retryAfterSeconds(res);
           applyRelayCooldown("jina", retryAfter, jinaLimits().windowMs);
           if (attempt < 2) {
-            const waitMs = Math.min(RELAY_RETRY_MAX_WAIT_MS, Math.max(RELAY_RETRY_SHELL_WAIT_MS, retryAfter * 1000));
+            const waitMs = Math.min(RELAY_RETRY_MAX_WAIT_MS, Math.max(RELAY_RETRY_429_MIN_WAIT_MS, retryAfter * 1000));
             await sleep(waitMs);
             relayState("jina").cooldownUntil = 0;
             continue;
