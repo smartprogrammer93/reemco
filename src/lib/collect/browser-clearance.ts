@@ -1325,6 +1325,34 @@ async function spendSharedRelaySlot(
   try {
     const windowId = Math.floor(now / limits.windowMs);
     const ttl = Math.ceil(limits.windowMs / 1000) + 1;
+    // REEA-1465 — a fixed window admits 2x its limit across a boundary (20 at
+    // the end of one window plus 20 at the start of the next is 40 in a rolling
+    // minute), and the provider counts a ROLLING minute: that 2x spike earns a
+    // 429, which sets a 20-120 s cooldown that then fails every lane in that
+    // worker. Measured on the served head: blocked notes read "jina relay
+    // cooling down after a rate-limit answer" on three of eight sampled queries.
+    // The spend therefore also weighs the previous window by the share of it
+    // that still falls inside the rolling window, and refuses when that estimate
+    // is already at the limit — so the deployment never crosses the provider's
+    // real count, at the cost of being conservative near a boundary.
+    const elapsedFraction = (now % limits.windowMs) / limits.windowMs;
+    if (kv.get) {
+      const [prevRaw, curRaw] = await Promise.all([
+        kv.get(relayBudgetKey(id, windowId - 1)),
+        kv.get(relayBudgetKey(id, windowId)),
+      ]);
+      const prev = prevRaw === null ? 0 : Number(prevRaw);
+      const cur = curRaw === null ? 0 : Number(curRaw);
+      if (Number.isFinite(prev) && Number.isFinite(cur)) {
+        const rolling = cur + prev * (1 - elapsedFraction);
+        if (rolling >= limits.limit) {
+          relayFailure = `${id} relay budget spent deployment-wide (${limits.limit}/${Math.round(
+            limits.windowMs / 1000,
+          )}s, rolling)`;
+          return false;
+        }
+      }
+    }
     const count = await kv.incr(relayBudgetKey(id, windowId), ttl);
     if (typeof count !== "number" || !Number.isFinite(count)) return null;
     return count <= limits.limit;
