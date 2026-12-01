@@ -1147,7 +1147,15 @@ const RELAY_TIMEOUT_MS = 12_000;
  */
 export const JINA_TIMEOUT_MS = 20_000;
 /** Never silence a hop for less than this, nor for longer than two minutes. */
-const RELAY_COOLDOWN_FLOOR_MS = 20_000;
+// REEA-1465 — lowered 20 s -> 5 s on measured evidence. A 429 is now a rare
+// event because the shared budget is a true sliding window, but when one lands
+// the old floor silenced that worker's reader hops for twenty seconds, which
+// failed every lane behind it. Measured on the served head 95d88f39d6f9: a cold
+// ten-query sample settled 8 blocked, and the notes named "jina relay cooling
+// down after a rate-limit answer" on the ones that had budget headroom. The
+// provider's own retry-after still wins when it is longer; this is only the
+// floor for a 429 that arrives without one.
+const RELAY_COOLDOWN_FLOOR_MS = 5_000;
 const RELAY_COOLDOWN_CAP_MS = 120_000;
 /** A lane will wait this long for a relay slot before it takes the degraded path. */
 const RELAY_MAX_WAIT_MS = 2_500;
