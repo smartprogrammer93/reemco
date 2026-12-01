@@ -139,6 +139,17 @@ import { stampMarketTiers } from "@/lib/market-tier";
 // misspelled Latin brand/model tokens, applied on the one bounded retry.
 import { nearMissCorrection, type NearMissCorrection } from "@/lib/near-miss";
 import type { Coupon, NormalizedProduct, PriceOffer, ProductAlternative, ProductVariation } from "@/types/product";
+// REEA-1466 — the live coupon data source: each must-carry lane reads its own
+// retailer-published promotion payload at query time (Xcite PDP
+// `potentialPromotion`, Eureka `/home/GetOffers`) and stamps the record onto
+// the offers that retailer just answered with. Jarir and Sultan Center expose
+// no coupon record, so their cards keep the honest "No coupon available".
+import {
+  COUPON_WINDOW_MS,
+  fetchEurekaCoupons,
+  fetchXciteCoupons,
+  type CouponTarget,
+} from "@/lib/collect/coupon-lanes";
 // REEA-437 — the snapshot shape and the coverage sentence moved to the pure
 // ./coverage.ts so the browser-side results shell can import them without
 // pulling this server-only module into the client bundle; re-exported here so
@@ -348,13 +359,15 @@ export interface SearchHit {
    */
   fromSnapshot?: boolean;
   /**
-   * REEA-488 item 2 — the listing's coupon info when its retailer contract
-   * carries any: the machine-readable discount value ("10% off", "5 KWD off")
-   * plus the optional code. Absent = this hop surfaced no coupon for the
-   * offer; filterNotes counts both sides into the per-merchant coupon
-   * coverage so under-delivery per adapter is measurable.
+   * REEA-488 item 2 / REEA-1466 — the listing's coupon record when its
+   * retailer contract carries one. Since REEA-1466 this is the FULL record
+   * the lane's live coupon hop fetched (terms, expiry, source URL, fetched_at,
+   * deterministic flag), not just the discount string: provenance has to
+   * survive card assembly to be honest on the shelf. Absent = this hop
+   * surfaced no coupon for the offer; filterNotes counts both sides into the
+   * per-merchant coupon coverage so under-delivery per adapter is measurable.
    */
-  coupon?: { discount: string; code?: string | null };
+  coupon?: Coupon;
 }
 
 /**
@@ -1935,6 +1948,45 @@ export async function fetchFollowingCookies(
   throw new Error(`redirect loop after ${maxRedirects} hops (HTTP ${last})`);
 }
 
+/* ------------------------------------ REEA-1466 — live coupon hop ---- */
+/**
+ * Attach the lane's live coupon records to the offers it just answered with.
+ *
+ * Runs AFTER the offer hop inside the same collector, on its own bounded
+ * window: the offers already landed, so a slow or blocked coupon read
+ * degrades to "no coupon" instead of delaying the shelf. `hit.coupon` is
+ * stamped only for the exact listing URL the retailer published the record
+ * for — never a merchant-wide guess. Target selection is the fetcher's own
+ * (Xcite samples the lead + cheapest answered offers so the product the card
+ * headlines is covered, not only the cheapest accessory).
+ */
+async function attachCoupons(
+  hits: SearchHit[],
+  fetchImpl: FetchImpl,
+  fetcher: (
+    targets: readonly CouponTarget[],
+    impl: FetchImpl,
+    signal: AbortSignal,
+  ) => Promise<Map<string, Coupon>>,
+): Promise<void> {
+  if (hits.length === 0) return;
+  const targets: CouponTarget[] = hits.map((h) => ({
+    merchant: h.merchant,
+    url: h.url,
+    price: h.price,
+  }));
+  try {
+    const coupons = await fetcher(targets, fetchImpl, AbortSignal.timeout(COUPON_WINDOW_MS));
+    if (coupons.size === 0) return;
+    for (const hit of hits) {
+      const coupon = coupons.get(hit.url);
+      if (coupon) hit.coupon = coupon;
+    }
+  } catch {
+    // AC-4/data policy — a failed coupon hop yields NO coupon, never a guess.
+  }
+}
+
 export const COLLECTORS: RetailerCollector[] = [
   {
     merchant: "Xcite",
@@ -1955,7 +2007,12 @@ export const COLLECTORS: RetailerCollector[] = [
         AbortSignal.timeout(LIVE_SEARCH_TIMEOUT_MS),
         { headers: XCITE_EDGE_HEADERS },
       );
-      return xciteHits(await res.json(), query);
+      // REEA-1466 — live coupon hop: the PDP's own `potentialPromotion[]`.
+      // Bounded to the cheapest answered offers (the rows a card would lead
+      // with); a blocked/empty read leaves `coupon` absent (honest no-coupon).
+      const hits = xciteHits(await res.json(), query);
+      await attachCoupons(hits, fetchImpl, fetchXciteCoupons);
+      return hits;
     },
   },
   {
@@ -2048,7 +2105,12 @@ export const COLLECTORS: RetailerCollector[] = [
         },
         signal,
       );
-      return eurekaHits(await res.json(), query);
+      // REEA-1466 — live coupon hop: Eureka's own `/home/GetOffers` Gift
+      // Coupon feed, matched by the offer's objectID (`itid`). Cashback groups
+      // are out of scope; a failed read leaves `coupon` absent.
+      const hits = eurekaHits(await res.json(), query);
+      await attachCoupons(hits, fetchImpl, fetchEurekaCoupons);
+      return hits;
     },
   },
   {
@@ -4186,8 +4248,10 @@ function finalizeGroups(
       const signal = couponSignalOf(o);
       if (!signal) continue;
       const key = `${o.merchant}|${signal.code ?? ""}|${signal.discount}`;
-      if (!couponSeen.has(key))
-        couponSeen.set(key, { code: signal.code ?? null, description: signal.discount, discount: signal.discount, expiresAt: null, merchant: o.merchant });
+      // REEA-1466 — stamp the issuing retailer onto the FULL lane-delivered
+      // record (terms/expiry/source/fetched_at/deterministic ride along); the
+      // derived was-price fallback keeps its minimal shape.
+      if (!couponSeen.has(key)) couponSeen.set(key, { ...signal, merchant: o.merchant });
     }
     return {
       // REEA-1140 — canonical SKU slug from the MERGE IDENTITY, not the
@@ -4608,11 +4672,20 @@ export async function collectSettled(
  * figure rides the shared KD formatter (formatPrice → formatKWD), so every
  * rendered amount keeps the ≤2-decimal rule (REEA-574 R2) in EN and AR alike.
  */
-export function couponSignalOf(hit: SearchHit): { discount: string; code?: string | null } | null {
-  const text = hit.coupon?.discount.trim();
-  if (text) return { discount: text, ...(hit.coupon?.code ? { code: hit.coupon.code } : {}) };
+export function couponSignalOf(hit: SearchHit): Coupon | null {
+  const record = hit.coupon;
+  const text = record?.discount?.trim();
+  // REEA-1466 — a lane-delivered record rides through whole (terms, expiry,
+  // source URL, fetched_at, deterministic flag): provenance must survive to
+  // the shelf, not just the discount string.
+  if (record && text) return record;
   if (hit.wasPrice != null && hit.wasPrice > hit.price) {
-    return { discount: formatPrice(hit.wasPrice - hit.price, hit.currency) };
+    return {
+      code: null,
+      description: formatPrice(hit.wasPrice - hit.price, hit.currency),
+      discount: formatPrice(hit.wasPrice - hit.price, hit.currency),
+      expiresAt: null,
+    };
   }
   return null;
 }

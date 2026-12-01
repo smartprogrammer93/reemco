@@ -120,6 +120,13 @@ export interface PriceOffer {
 }
 
 export interface Coupon {
+  /**
+   * REEA-1466 — stable metadata id of the retailer-published record this
+   * coupon came from (e.g. `xcite:<discountId>`, `eureka:gift-coupon:<itid>`).
+   * A record carrying one is a REAL fetched coupon, never a derived was-price
+   * entry. Aggregate metadata only — no user/session/query identifier.
+   */
+  id?: string;
   code: string | null;
   description: string;
   discount: string; // human-readable, e.g. "10% off" or "$5 off"
@@ -131,6 +138,26 @@ export interface Coupon {
    * guess beyond what the served rows carry.
    */
   merchant?: string;
+  /**
+   * REEA-1466 — the retailer's own terms text, verbatim (EN side of the
+   * record). Rendered beside the code so the shopper can judge redeemability.
+   */
+  terms?: string;
+  /** REEA-1466 — the same terms as published in Arabic, when the retailer
+   *  serves them (Xcite publishes both; Eureka's type label is localized). */
+  termsAr?: string;
+  /** REEA-1466 — the exact retailer URL the record was fetched from. */
+  sourceUrl?: string;
+  /** REEA-1466 — ISO time the record was fetched. Shown on the coupon line;
+   *  older than 24 h renders stale and never claims a live discount. */
+  fetchedAt?: string;
+  /**
+   * REEA-1466 — true only when the discount is deterministic for a SINGLE
+   * unit of THIS product (fixed amount, or a percentage with a computable
+   * cap). False/absent means the coupon is qualified: it renders its terms
+   * and never changes the comparison/effective price.
+   */
+  deterministic?: boolean;
 }
 
 export interface ProductVariation {

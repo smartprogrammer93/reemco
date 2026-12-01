@@ -54,8 +54,9 @@ import { cleanDisplayTitle, displayTitleChanged } from "@/lib/display-title";
 import { isProxiedImageSrc, proxiedImageSrc } from "@/lib/image-proxy";
 import ProxyRetryImage from "@/components/ProxyRetryImage";
 import { cheapestListedKwd, foldAlternativeRows } from "@/components/ProductResultCard";
-import { ageSeconds, localizedAgeFor, localizedAgeFromStamp } from "@/lib/relative-time";
+import { absoluteStamp, ageSeconds, localizedAgeFor, localizedAgeFromStamp } from "@/lib/relative-time";
 import { checkedAgeLabel, clientLocale, fill, getStrings, type Locale } from "@/lib/i18n";
+import { isStaleCoupon } from "@/lib/coupon-validity";
 import { offerStatusForLiveOffer } from "@/lib/offer-status";
 // REEA-1162 — one row per distinct retailer offer and a distinct-retailer
 // count line: the collect run scrapes one listing per merged-card row, so a
@@ -452,6 +453,11 @@ function CouponSheet({
   const expiresAtMs = coupon.expiresAt ? Date.parse(coupon.expiresAt) : NaN;
   const expired = Number.isFinite(expiresAtMs) && expiresAtMs <= nowMs;
   const expiry = expiryLabel(coupon.expiresAt, l);
+  // REEA-1466 AC-4 — the record's own fetch moment; >24 h is stale and the
+  // sheet stops claiming a live discount (the amount/description stay as the
+  // retailer published them, the stamp says when we saw them).
+  const fetched = coupon.fetchedAt ? absoluteStamp(coupon.fetchedAt) : null;
+  const stale = isStaleCoupon(coupon, nowMs);
   const headingId = `rc-coupon-${index}`;
 
   async function copyCode(): Promise<void> {
@@ -501,6 +507,13 @@ function CouponSheet({
             <time dateTime={coupon.expiresAt}>{fill(t.couponExpires, { x: expiry })}</time>
           </p>
         ) : null}
+        {fetched != null && (
+          <p className="rc-coupon-fetched">
+            <time dateTime={coupon.fetchedAt}>
+              {stale ? fill(t.couponStaleChecked, { x: fetched }) : fill(t.couponChecked, { x: fetched })}
+            </time>
+          </p>
+        )}
         <span aria-live="polite" className="sr-only">
           {copied && code ? fill(t.couponCopiedAnnounce, { x: code }) : ""}
         </span>

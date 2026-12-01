@@ -1330,7 +1330,9 @@ describe("collectLiveResults depth pass (REEA-149)", () => {
     resetDiscoveryCache();
     const calls: string[] = [];
     await collectLiveResults("WH-1000XM6", { fetchImpl: modelCodeFetch(calls) });
-    const xciteCalls = calls.filter((u) => u.includes("xcite.com")).length;
+    // REEA-1466 — count the SEARCH hop only: the lane's live coupon hop reads
+    // the product page after the answer, which is not a re-fetch of the query.
+    const xciteCalls = calls.filter((u) => u.includes("/api/algolia/proxy")).length;
     expect(xciteCalls).toBe(1);
   });
 
@@ -1723,11 +1725,17 @@ describe("collectLiveResultsStaged (REEA-178)", () => {
 
     const first = await firstPaintedFlush(staged);
     expect(first.products).toHaveLength(1);
-    // REEA-277: stage 0 opens when the FIRST round-one answer lands — the fast
-    // Xcite hop is on screen while the delayed Eureka/Sultan hops are still in
+    // REEA-277: stage 0 opens when the FIRST round-one answer lands — a fast
+    // KW hop is on screen while the delayed Eureka/Sultan hops are still in
     // flight. Each flush renders the tier ladder over everything answered so
     // far, and the converged final carries the full-ranked union.
-    expect(first.products[0].offers.some((o) => o.merchant === "Xcite")).toBe(true);
+    // REEA-1466: the lane's answer now includes its live coupon hop, so the
+    // first painted flush is whichever fast KW lane completed its own answer
+    // first (Xcite or Blink); what REEA-277 pins is that a real answer is on
+    // screen while the two-step/delayed lanes are still in flight.
+    expect(
+      first.products[0].offers.some((o) => o.merchant === "Xcite" || o.merchant === "Blink"),
+    ).toBe(true);
     expect(first.notes.some((n) => n.merchant === "Eureka")).toBe(false);
     // AC-3: every snapshot carries its own real completion stamp.
     expect(Date.now() - Date.parse(first.products[0].scrapedAt!)).toBeLessThan(5_000);
@@ -2385,6 +2393,9 @@ describe("REA-290 — retry once with backoff + per-query coverage line", () => 
     let xciteCalls = 0;
     const fetchImpl = async (url: string): Promise<Response> => {
       if (url.includes("xcite.com")) {
+        // REEA-1466 — the coupon hop reads the PDP after the answer; it is not
+        // part of the REEA-290 retry ladder, so only the search hop counts.
+        if (!url.includes("/api/algolia/proxy")) return jsonResponse({});
         xciteCalls++;
         if (xciteCalls === 1) return new Response("forbidden", { status: 403 });
         return jsonResponse({

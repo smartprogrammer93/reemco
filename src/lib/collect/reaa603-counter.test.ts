@@ -34,7 +34,15 @@ function hit(over: Partial<SearchHit>): SearchHit {
 describe("REEA-603 couponSignalOf — one delivered-discount signal", () => {
   it("explicit coupon text wins the slot, code included, savings never double-counted", () => {
     const signal = couponSignalOf(
-      hit({ coupon: { discount: "10% off", code: "SAVE10" }, wasPrice: 169 }),
+      hit({
+        coupon: {
+          code: "SAVE10",
+          description: "10% off",
+          discount: "10% off",
+          expiresAt: null,
+        },
+        wasPrice: 169,
+      }),
     );
     expect(signal?.discount).toBe("10% off");
     expect(signal?.code).toBe("SAVE10");

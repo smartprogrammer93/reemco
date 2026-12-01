@@ -2644,6 +2644,19 @@ body:has(.rc-dateline-strip) .site-header .rc-dateline {
   letter-spacing: 0;
   text-transform: none;
 }
+/* REEA-1466 AC-4 — the record's fetch moment on the PDP coupon sheet: the
+   same receipt-printer meta grammar, muted (stale copy is the sentence, not
+   a colour change — the sheet never claims a live discount when stale). */
+.rc-coupon-fetched {
+  margin: 4px 0 0;
+  font: var(--rc-text-meta);
+  letter-spacing: 0.04em;
+  color: var(--rc-muted);
+  overflow-wrap: anywhere;
+}
+[dir="rtl"] .rc-coupon-fetched {
+  letter-spacing: 0;
+}
 .rc-coupon-unverified {
   margin: 6px 0 0;
   font: 500 12px/16px var(--rc-font-body);

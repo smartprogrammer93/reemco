@@ -542,6 +542,30 @@ a:focus-visible {
 
   color: var(--rc-primary);
 }
+/* REEA-1466 AC-1/AC-4 — the retailer's own terms on their own wrapped line:
+   the source link carries the exact URL the record was fetched from, so the
+   line never overflows at 375 (overflow-wrap:anywhere + flex-basis 100%). */
+.coupon-line .coupon-terms {
+
+  flex: 1 1 100%;
+  min-width: 0;
+  font: var(--rc-text-small);
+  color: var(--rc-body-text);
+  overflow-wrap: anywhere;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+span.coupon-terms {
+
+  text-decoration: none;
+}
+/* Fetch-time stamp: the receipt-printer meta grammar, muted; never wraps. */
+.coupon-line .coupon-stamp {
+
+  font: var(--rc-text-meta);
+  color: var(--rc-muted);
+  white-space: nowrap;
+}
 /* Meta stamps ("live · 3s ago · Jarir", section labels) — receipt-printer
    cue: system mono, uppercase, wide tracking. */
 .label-token,

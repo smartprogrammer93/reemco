@@ -200,10 +200,11 @@ describe("REEA-1407 — the Xcite edge hop (redirect loop from the deployed egre
   });
 
   it("the Xcite collector parses a cookie-cleared answer into live hits", async () => {
-    const calls: number[] = [];
-    const impl = (async () => {
-      calls.push(1);
-      if (calls.length === 1) {
+    const calls: string[] = [];
+    const impl = (async (url: string) => {
+      calls.push(url);
+      const searchHops = calls.filter((u) => u.includes("/api/algolia/proxy")).length;
+      if (searchHops === 1) {
         return new Response("", {
           status: 302,
           headers: { location: "/api/algolia/proxy?incap=1", "set-cookie": "visid_incap_9=xyz; Path=/" },
@@ -213,11 +214,15 @@ describe("REEA-1407 — the Xcite edge hop (redirect loop from the deployed egre
     }) as unknown as typeof fetch;
     const xcite = COLLECTORS.find((c) => c.merchant === "Xcite")!;
     const hits = await xcite.collect("washing machine", impl as never);
-    expect(calls).toHaveLength(2);
+    // REEA-1407 pins the cookie-cleared SEARCH hop: request + cookie replay.
+    // REEA-1466 adds one live coupon hop (the PDP), which is not a search
+    // re-fetch; it answers the non-PDP body above, so no coupon is invented.
+    expect(calls.filter((u) => u.includes("/api/algolia/proxy"))).toHaveLength(2);
     expect(hits).toHaveLength(1);
     expect(hits[0]?.merchant).toBe("Xcite");
     expect(hits[0]?.url).toBe("https://www.xcite.com/samsung-front-load-washing-machine-9kg/p");
     expect(hits[0]?.price).toBe(179);
+    expect(hits[0]?.coupon).toBeUndefined();
   });
 });
 

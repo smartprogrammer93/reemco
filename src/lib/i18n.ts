@@ -116,6 +116,12 @@ const en = {
   compositionMath: "Listed {listed} − {discount} = You pay {effective}",
   couponAppliedAtCheckout: "Coupon {x} off at checkout",
   couponUpTo: "up to {x} off at checkout",
+  // REEA-1466 AC-4 — the coupon record's own fetch time, and the stale state
+  // (older than 24 h) that claims no live discount. {x} is the absolute
+  // fetch stamp (YYYY-MM-DD HH:MM UTC), never a fabricated moment.
+  couponChecked: "Checked {x}",
+  couponStaleChecked: "Stale · checked {x}",
+  couponSourceLead: "Source",
   // REEA-540 Bet A — confidence-line pair on results cards:
   // "Seen recently: KD 4,099–KD 4,350 · last 14 days".
   seenRecentlyLead: "Seen recently:",
@@ -753,6 +759,10 @@ const ar: typeof en = {
   compositionMath: "المعلن {listed} − {discount} = تدفع {effective}",
   couponAppliedAtCheckout: "كوبون {x} خصم عند الدفع",
   couponUpTo: "حتى {x} خصمًا عند الدفع",
+  // REEA-1466 AC-4 — AR counterpart of the coupon fetch/stale stamp.
+  couponChecked: "تم التحقق {x}",
+  couponStaleChecked: "قديم · تم التحقق {x}",
+  couponSourceLead: "المصدر",
   // REEA-540 Bet A — AR counterpart of the results-card confidence pair.
   seenRecentlyLead: "شوهد مؤخرًا:",
   seenRecentlyWindow: "آخر 14 يومًا",

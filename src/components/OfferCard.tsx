@@ -6,6 +6,7 @@ import { absoluteStamp, ageSeconds, isTenMinutesOld, relativeAge } from "@/lib/r
 import { formatPrice, parseDiscountAmount } from "@/lib/format";
 import type { Coupon } from "@/types/product";
 import { clientLocale, getStrings, type Locale } from "@/lib/i18n";
+import { couponTermsFor, isStaleCoupon } from "@/lib/coupon-validity";
 import CouponLine from "@/components/CouponLine";
 
 /**
@@ -181,9 +182,19 @@ export default function OfferCard({
   const href = safeHref(url) ?? "";
   // REEA-1177 AC 6a-2 — the coupon line states the applied amount (or the
   // honest "up to") beside the code, never an unreconciled face value.
-  const applied = coupon && price != null ? parseDiscountAmount(price, coupon.discount) : null;
+  // REEA-1466 — a qualified record (`deterministic:false`) never applies a
+  // face value: it states its terms instead.
+  const applied =
+    coupon && price != null && coupon.deterministic !== false
+      ? parseDiscountAmount(price, coupon.discount)
+      : null;
   const appliedLabel = applied != null ? formatPrice(applied, currency ?? "KWD", locale) : null;
-  const upToLabel = coupon && applied == null ? coupon.discount : null;
+  // REEA-1466 AC-1/AC-4 — terms + the record's own fetch time; stale (>24 h)
+  // rows claim no live discount.
+  const termsLabel = coupon ? couponTermsFor(coupon, locale ?? "en") : null;
+  const upToLabel = coupon && applied == null && termsLabel == null ? coupon.discount : null;
+  const fetchedAt = coupon?.fetchedAt?.trim() || null;
+  const stale = coupon != null && fetchedAt != null && isStaleCoupon(coupon);
   return (
     <article className={`result-card${isBest ? " is-best" : ""}`}>
       {/* Retailer name first, calm (§5.3 order). REEA-451 F6 — the Latin name +
@@ -234,7 +245,19 @@ export default function OfferCard({
         {isBest && savings && <span className="savings-pill"><bdi>{`${t.saveLead} ${savings}`}</bdi></span>}
       </div>
       {coupon ? (
-        <CouponLine row={{ coupon, merchant, effectiveLabel: effectivePriceLabel ?? null, appliedLabel, upToLabel }} locale={locale} />
+        <CouponLine
+          row={{
+            coupon,
+            merchant,
+            effectiveLabel: effectivePriceLabel ?? null,
+            appliedLabel,
+            upToLabel,
+            termsLabel,
+            fetchedAt,
+            stale,
+          }}
+          locale={locale}
+        />
       ) : effectivePriceLabel ? (
         <p className="tabular mt-1" style={{ font: "var(--rc-text-small)", color: "var(--rc-savings)" }}>
           <>{`${t.effectiveLead} ${effectivePriceLabel} ${t.effectiveTail}`}</>

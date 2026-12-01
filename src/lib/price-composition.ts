@@ -25,6 +25,11 @@
 import type { Coupon, PriceComposition, PriceOffer } from "@/types/product";
 import { parseDiscountAmount, toKwdNumeric } from "@/lib/format";
 import { roundMoney } from "@/lib/savings";
+// REEA-1466 AC-4 — the ONE validity contract: an expired coupon is not a
+// coupon and never changes the comparison price.
+import { isExpiredCoupon } from "@/lib/coupon-validity";
+
+export { isExpiredCoupon };
 
 export interface ComposedOfferPrice {
   /** KWD-space amount used for ordering (effective, else listed). */
@@ -36,7 +41,9 @@ export interface ComposePriceInput {
   price: number;
   currency: string;
   wasPrice?: number;
-  coupon?: { code?: string | null; discount: string } | null;
+  /** REEA-1466 — `deterministic:false` marks a qualified coupon (bundle,
+   *  add-on, bank term) whose discount cannot be computed for a single unit. */
+  coupon?: { code?: string | null; discount: string; deterministic?: boolean } | null;
 }
 
 /**
@@ -49,7 +56,13 @@ export function composePrice(input: ComposePriceInput): ComposedOfferPrice {
   const coupon = input.coupon ?? null;
 
   if (coupon) {
-    const applied = parseDiscountAmount(price, coupon.discount);
+    // REEA-1466 — a qualified (non-deterministic) coupon never changes the
+    // comparison price: the discount depends on cart contents, a companion
+    // product or a bank term we cannot compute for one unit. `deterministic:
+    // false` is the explicit statement of that, so no face value is ever
+    // subtracted even when the discount string looks machine-readable.
+    const applied =
+      coupon.deterministic === false ? null : parseDiscountAmount(price, coupon.discount);
     const composition: PriceComposition =
       applied == null
         ? { listed: price, appliedDiscount: null, effective: null, kind: "coupon" }
@@ -131,9 +144,14 @@ export function effectiveKwdOfOffer(offer: PriceOffer): number {
  * explicit "… off" text.
  */
 export function isWasPriceCoupon(
-  coupon: { code?: string | null; discount: string },
+  coupon: { code?: string | null; discount: string; id?: string; sourceUrl?: string },
   offers: readonly PriceOffer[],
 ): boolean {
+  // REEA-1466 — a record carrying its retailer provenance (`id`/`sourceUrl`)
+  // came from the lane's live coupon hop, not from the was-price derivation,
+  // so it is a REAL coupon even when it has no shopper-facing code (Xcite's
+  // auto-applied bundle, Eureka's gift coupon).
+  if (coupon.id?.trim() || coupon.sourceUrl?.trim()) return false;
   if (coupon.code?.trim()) return false;
   const discount = coupon.discount.trim();
   const applied = parseDiscountAmount(1, discount);
@@ -153,12 +171,14 @@ export function isWasPriceCoupon(
   return !/%/.test(discount) && !/\boff\b/i.test(discount);
 }
 
-/** Only the entries that are actually coupons (Bet 6a AC3). */
+/** Only the entries that are actually coupons (Bet 6a AC3), and still valid
+ *  (REEA-1466 AC-4: an expired coupon is not a coupon). */
 export function realCouponsFor(
   coupons: readonly Coupon[],
   offers: readonly PriceOffer[],
+  now: number = Date.now(),
 ): Coupon[] {
-  return coupons.filter((c) => !isWasPriceCoupon(c, offers));
+  return coupons.filter((c) => !isWasPriceCoupon(c, offers) && !isExpiredCoupon(c, now));
 }
 
 /** Coupons that apply to one merchant (unstamped records ride every row). */
@@ -208,6 +228,12 @@ export function withCouponComposition(
 ): PriceOffer[] {
   return offers.map((offer) => {
     const coupon = coupons.length > 0 ? bestCouponForOffer(offer, coupons) : null;
+    // REEA-1466 AC-7 — a QUALIFIED coupon (bundle/add-on/bank term) renders as
+    // its own line but never touches the comparison price. Keep the offer's
+    // served composition (the retailer's own was-price evidence) instead of
+    // replacing it with the coupon's "listed, no applied value" statement,
+    // which would otherwise reorder a was-price offer on the shelf.
+    if (coupon && coupon.deterministic === false) return offer;
     const composed = composePrice({
       price: offer.price,
       currency: offer.currency,

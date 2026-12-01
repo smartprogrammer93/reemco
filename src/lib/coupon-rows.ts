@@ -5,13 +5,18 @@
  * "cards with a coupon line" must agree with the card the shopper saw, so it
  * folds exactly this function — never a second, hand-rolled approximation.
  *
- * The rules are unchanged from REEA-760 / REEA-1177 (AC 6a-2/6a-3):
+ * The rules are unchanged from REEA-760 / REEA-1177 (AC 6a-2/6a-3), with the
+ * REEA-1466 live-record additions:
  *  - derived was-price entries (`code:null`, discount equal to the offer's own
  *    markdown) are NOT coupons and never produce a row;
  *  - one row per ISSUING retailer, best single coupon wins the slot;
  *  - a stamped coupon whose merchant has no row on the market-scoped card is
  *    skipped rather than attributed to a fallback merchant;
- *  - every row states its applied amount (or the honest "up to").
+ *  - every row states its applied amount (or the honest "up to"), and a
+ *    qualified/non-deterministic record states its retailer terms instead;
+ *  - an EXPIRED record never renders; a record fetched >24 h ago renders
+ *    stale and claims no live discount (REEA-1466 AC-4);
+ *  - the row carries the record's own fetch time for that honesty stamp.
  *
  * Pure: no React, no I/O — safe for the server-side after() fold.
  */
@@ -20,6 +25,7 @@ import type { CountryCode } from "@/lib/country";
 import { formatCountryPrice } from "@/lib/format";
 import type { Locale } from "@/lib/i18n";
 import { composePrice, effectiveKwdOfOffer, isWasPriceCoupon } from "@/lib/price-composition";
+import { couponTermsFor, isExpiredCoupon, isStaleCoupon } from "@/lib/coupon-validity";
 
 export interface CouponRow {
   coupon: Coupon;
@@ -32,6 +38,15 @@ export interface CouponRow {
   appliedLabel: string | null;
   /** REEA-1177 AC 6a-2 — "up to X" when the applied value is conditional. */
   upToLabel: string | null;
+  /** REEA-1466 — the retailer's own terms (localized), for a qualified
+   *  record whose value depends on cart contents. Null when the record has
+   *  no terms beyond its stated value. */
+  termsLabel: string | null;
+  /** REEA-1466 AC-4 — ISO fetch time of the record (null on legacy records
+   *  that predate the live coupon lane). */
+  fetchedAt: string | null;
+  /** REEA-1466 AC-4 — true when fetched >24 h ago: no live-discount claim. */
+  stale: boolean;
 }
 
 /** The merchant's cheapest matching offer in card order, null when the
@@ -56,9 +71,12 @@ export function buildCouponRows(
   offers: PriceOffer[],
   country: CountryCode | null,
   locale: Locale = "en",
+  now: number = Date.now(),
 ): CouponRow[] {
   // REEA-1177 AC 6a-3 — derived was-price entries are not coupons.
-  const real = coupons.filter((c) => !isWasPriceCoupon(c, offers));
+  // REEA-1466 AC-4 — an expired coupon never renders (nor does it reach the
+  // comparison price: realCouponsFor drops it before composition).
+  const real = coupons.filter((c) => !isWasPriceCoupon(c, offers) && !isExpiredCoupon(c, now));
   // Cheapest ANSWERING merchant in KWD-space (REEA-254/REEA-604 rule — the
   // same normalized key sortOffers ranks on), ties keep the first seen.
   let cheapest: PriceOffer | null = null;
@@ -99,9 +117,17 @@ export function buildCouponRows(
       applied != null && lead
         ? formatCountryPrice(applied, lead.currency, country, locale).primary.replace(/\u00A0/g, " ")
         : null;
-    const upToLabel = applied == null ? best.discount : null;
+    // REEA-1466 — a qualified coupon states its retailer terms instead of the
+    // vague "up to X off at checkout" (the value depends on cart contents).
+    const termsLabel = couponTermsFor(best, locale);
+    const upToLabel = applied == null && termsLabel == null ? best.discount : null;
+    // REEA-1466 AC-4 — the record's own fetch time; >24 h renders stale and
+    // claims no live discount.
+    const fetchedAt = best.fetchedAt?.trim() || null;
+    const stale = fetchedAt != null && isStaleCoupon(best, now);
     // Once per card, on the row whose retailer holds the cheapest matching
-    // offer; with no offers at all there is nothing to compute on.
+    // offer; with no offers at all there is nothing to compute on. A
+    // non-deterministic coupon composes no effective figure at all.
     let effectiveLabel: string | null = null;
     if ((merchant === cheapestMerchant || cheapestMerchant === "") && lead && effective != null) {
       effectiveLabel = formatCountryPrice(effective, lead.currency, country, locale).primary.replace(
@@ -109,7 +135,16 @@ export function buildCouponRows(
         " ",
       );
     }
-    rows.push({ coupon: best, merchant, effectiveLabel, appliedLabel, upToLabel });
+    rows.push({
+      coupon: best,
+      merchant,
+      effectiveLabel,
+      appliedLabel,
+      upToLabel,
+      termsLabel,
+      fetchedAt,
+      stale,
+    });
   });
   return rows;
 }

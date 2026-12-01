@@ -1404,7 +1404,11 @@ export default function ProductResultCard({
             <CouponLine key={`${row.merchant}-${row.coupon.code ?? ""}-${row.coupon.discount}`} row={row} locale={locale} />
           ))}
 
-          {!primaryCoupon && offers.length > 0 && (
+          {/* REEA-1466 AC-1 — the empty-slot line is the CARD's own predicate:
+              it appears only when no coupon line renders, so a real coupon
+              from a non-headline retailer can never sit beside "No coupon
+              available". */}
+          {couponRows.length === 0 && offers.length > 0 && (
             <p style={{ font: "var(--rc-text-small)", color: "var(--rc-muted)" }}>{t.couponNoneLabel}</p>
           )}
 

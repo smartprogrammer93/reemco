@@ -1,0 +1,378 @@
+/**
+ * REEA-1466 — live coupon ingestion for the four must-carry retailers.
+ *
+ * The shelf promised coupons while every card said "No coupon available"
+ * because no adapter ever produced a coupon record: the only source was
+ * `couponSignalOf`'s was-price derivation, which `realCouponsFor` correctly
+ * drops as "not a coupon". This module is the missing DATA SOURCE: it reads
+ * each retailer's OWN published promotion payload at query time and maps it
+ * onto the offers that retailer just answered with.
+ *
+ * Policy (binding on this ticket):
+ *  - fetched live, per query, through the lane's adapter — never a bundled or
+ *    hand-written list; a failed hop yields NO coupon, never a guess;
+ *  - a record counts only when the retailer publishes it, it is currently
+ *    valid (expiry enforced), and it changes what the shopper pays for the
+ *    product it is attached to;
+ *  - deterministic only for a single unit of THIS product (fixed amount, or a
+ *    percentage with a computable cap). A cross-sell/bundle coupon is
+ *    qualified: it renders its terms and never changes the comparison price;
+ *  - metadata only (id, public code, terms, value, expiry, source URL,
+ *    fetched_at) — no user, session, query or fingerprint identifier.
+ *
+ * Sources measured live 2026-12-01:
+ *  - Xcite: PDP `potentialPromotion[]` — automatic cart/bundle discounts with
+ *    EN+AR terms, discount rule id and target slug
+ *    (`IPHONE_17_EQ_50OFF_APR13` → "Add the EQ iPhone 17 Pro Max Screen
+ *    Protector & get it for 50% OFF! Discount applied in cart").
+ *  - Eureka: `GET /home/GetOffers` — `Gift Coupon` entries keyed by `itid`
+ *    (the offer's `objectID`) with `endt` expiry.
+ *  - Jarir / Sultan Center: their live payloads carry no coupon record
+ *    (Constructor merchandising tags / `spclprice` markdowns only), so the
+ *    card keeps the honest "No coupon available".
+ */
+import type { Coupon } from "@/types/product";
+import { readBodyCapped } from "@/lib/collect/read-body";
+import { COUPON_MAX_AGE_MS, isExpiredCoupon, isStaleCoupon } from "@/lib/coupon-validity";
+
+export { COUPON_MAX_AGE_MS, isExpiredCoupon, isStaleCoupon };
+
+/** Per-collection budget for the coupon hop. Small on purpose: the offers
+ *  already answered, so a slow coupon feed degrades to "no coupon", never to
+ *  a delayed shelf. */
+export const COUPON_WINDOW_MS = 2_000;
+
+/** Bounded PDP reads per Xcite collection: the lead offers plus the cheapest
+ *  ones (deduped), so the product a card headlines is sampled, not only the
+ *  cheapest accessory. Six parallel reads stay inside the 2 s hop window. */
+export const XCITE_COUPON_MAX_FETCHES = 6;
+/** Lead (served/relevance order) targets sampled before the cheapest ones. */
+export const XCITE_COUPON_LEAD_TARGETS = 3;
+
+export const EUREKA_OFFERS_URL = "https://www.eureka.com.kw/home/GetOffers";
+
+const XCITE_COUPON_HEADERS: Record<string, string> = {
+  accept: "text/html,application/xhtml+xml",
+  "accept-language": "en-US,en;q=0.9",
+  "user-agent":
+    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36",
+};
+
+const EUREKA_COUPON_HEADERS: Record<string, string> = {
+  accept: "application/json",
+  "user-agent": "Mozilla/5.0",
+};
+
+/** One offer the coupon hop may attach a record to. Deliberately minimal so
+ *  the pure parsers stay free of the collection types. */
+export interface CouponTarget {
+  merchant: string;
+  url: string;
+  price: number;
+}
+
+/** The retailer's own offer types we accept (Eureka `oftypid`/`oftypn`).
+ *  Cashback is OUT of scope per the ticket: it is not a coupon. */
+const EUREKA_COUPON_TYPE_ID = 3;
+const EUREKA_COUPON_TYPE_NAME = "gift coupon";
+
+/** "…/<slug>/p" → "<slug>"; also accepts a bare slug. */
+export function xciteSlugOf(url: string): string {
+  try {
+    const path = new URL(url).pathname.replace(/\/+$/, "");
+    const parts = path.split("/").filter(Boolean);
+    if (parts.length === 0) return "";
+    return parts[parts.length - 1] === "p"
+      ? (parts[parts.length - 2] ?? "")
+      : (parts[parts.length - 1] ?? "");
+  } catch {
+    return "";
+  }
+}
+
+/** The target slug a `potentialPromotion` applies to (`<slug>/p`). */
+function promotionTargetSlug(promo: Record<string, unknown>): string {
+  const slug = typeof promo.slug === "string" ? promo.slug.trim() : "";
+  return slug.replace(/\/+$/, "").replace(/\/p$/, "");
+}
+
+/**
+ * The machine-readable value of a promotion, only when it can be stated
+ * honestly: `"N% off"` / `"KD N off"` parse for a single unit; anything else
+ * keeps the retailer's own prose and never changes the comparison price.
+ */
+export function promotionValueOf(message: string): { discount: string; parseable: boolean } {
+  const text = message.trim();
+  const percent = text.match(/(\d+(?:\.\d+)?)\s*%/);
+  if (percent) {
+    const pct = Number.parseFloat(percent[1]);
+    if (Number.isFinite(pct) && pct > 0 && pct <= 100) {
+      return { discount: `${pct}% off`, parseable: true };
+    }
+  }
+  const amount = text.match(/(?:KD|KWD)\s*(\d+(?:\.\d+)?)/i);
+  if (amount) {
+    const value = Number.parseFloat(amount[1]);
+    if (Number.isFinite(value) && value > 0) {
+      return { discount: `KD ${value} off`, parseable: true };
+    }
+  }
+  return { discount: text, parseable: false };
+}
+
+/** Walk any parsed payload for `potentialPromotion` arrays. */
+function collectPromotions(node: unknown, out: Record<string, unknown>[]): void {
+  if (!node || typeof node !== "object") return;
+  if (Array.isArray(node)) {
+    for (const child of node) collectPromotions(child, out);
+    return;
+  }
+  const record = node as Record<string, unknown>;
+  const promotions = record.potentialPromotion;
+  if (Array.isArray(promotions)) {
+    for (const promo of promotions) {
+      if (promo && typeof promo === "object" && !Array.isArray(promo)) {
+        out.push(promo as Record<string, unknown>);
+      }
+    }
+  }
+  for (const value of Object.values(record)) collectPromotions(value, out);
+}
+
+/** Parse the `__NEXT_DATA__` block out of a served PDP document. */
+export function xcitePdpDataOf(html: string): unknown | null {
+  const match = html.match(
+    /<script[^>]*id=["']__NEXT_DATA__["'][^>]*type=["']application\/json["'][^>]*>([\s\S]*?)<\/script>/,
+  );
+  const raw = match?.[1] ?? null;
+  if (!raw) return null;
+  try {
+    return JSON.parse(raw) as unknown;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Map one Xcite PDP document onto coupon records for THIS offer. A promotion
+ * whose target slug is this product applies deterministically (when its value
+ * parses); a cross-sell/bundle promotion is qualified and never changes the
+ * comparison price.
+ */
+export function xciteCouponsFromPdp(
+  payload: unknown,
+  target: CouponTarget,
+  fetchedAt: string,
+): Coupon[] {
+  const promotions: Record<string, unknown>[] = [];
+  collectPromotions(payload, promotions);
+  const offerSlug = xciteSlugOf(target.url);
+  const out: Coupon[] = [];
+  for (const promo of promotions) {
+    const messageEn =
+      typeof promo.messageEn === "string" ? promo.messageEn.trim() : "";
+    const messageAr =
+      typeof promo.messageAr === "string" ? promo.messageAr.trim() : "";
+    if (!messageEn && !messageAr) continue;
+    const discountId =
+      typeof promo.discountId === "string" && promo.discountId.trim()
+        ? promo.discountId.trim()
+        : "";
+    const targetSlug = promotionTargetSlug(promo);
+    const appliesToThisProduct = targetSlug !== "" && targetSlug === offerSlug;
+    const value = promotionValueOf(messageEn || messageAr);
+    const deterministic = appliesToThisProduct && value.parseable;
+    out.push({
+      id: discountId ? `xcite:${discountId}` : undefined,
+      code: null,
+      description: messageEn || messageAr,
+      discount: deterministic ? value.discount : `${value.discount} (add-on)`,
+      expiresAt: null,
+      merchant: "Xcite",
+      terms: messageEn || messageAr,
+      ...(messageAr ? { termsAr: messageAr } : {}),
+      sourceUrl: target.url,
+      fetchedAt,
+      deterministic,
+    });
+  }
+  return out;
+}
+
+/** The offers array out of Eureka's `/home/GetOffers` envelope (the payload
+ *  ships it as a JSON string inside `JsonResult`). */
+export function eurekaOffersOf(payload: unknown): Record<string, unknown>[] {
+  const raw = (payload as { JsonResult?: unknown })?.JsonResult;
+  let parsed: unknown = raw;
+  if (typeof raw === "string") {
+    try {
+      parsed = JSON.parse(raw) as unknown;
+    } catch {
+      return [];
+    }
+  }
+  if (!Array.isArray(parsed)) return [];
+  return parsed.filter(
+    (group): group is Record<string, unknown> =>
+      Boolean(group) && typeof group === "object" && !Array.isArray(group),
+  );
+}
+
+/** "Dec 31 2026 12:00AM" → end-of-day ISO (the retailer's own expiry). */
+export function eurekaExpiryOf(text: unknown): string | null {
+  if (typeof text !== "string") return null;
+  const match = /^([A-Za-z]{3})\s+(\d{1,2})\s+(\d{4})/.exec(text.trim());
+  if (!match) return null;
+  const months: Record<string, number> = {
+    jan: 1, feb: 2, mar: 3, apr: 4, may: 5, jun: 6,
+    jul: 7, aug: 8, sep: 9, oct: 10, nov: 11, dec: 12,
+  };
+  const month = months[match[1].toLowerCase()];
+  const day = Number(match[2]);
+  const year = Number(match[3]);
+  if (!month || !Number.isFinite(day) || !Number.isFinite(year)) return null;
+  const iso = `${year}-${String(month).padStart(2, "0")}-${String(day).padStart(2, "0")}T23:59:59.000Z`;
+  return Number.isNaN(Date.parse(iso)) ? null : iso;
+}
+
+/** `<objectID>` out of a Eureka product URL. */
+export function eurekaItemIdOf(url: string): string | null {
+  const match = /\/products\/details\/(\d+)/.exec(url);
+  return match?.[1] ?? null;
+}
+
+/**
+ * Map Eureka's live Gift Coupon feed onto the offers it just answered with,
+ * keyed by the offer URL. Cashback groups are skipped (out of scope); a gift
+ * coupon's monetary value is not stated in the feed, so the record is
+ * qualified and never changes the comparison price.
+ */
+export function eurekaCouponsFromFeed(
+  payload: unknown,
+  targets: readonly CouponTarget[],
+  fetchedAt: string,
+): Map<string, Coupon> {
+  const byItemId = new Map<string, CouponTarget>();
+  for (const target of targets) {
+    const id = eurekaItemIdOf(target.url);
+    if (id) byItemId.set(id, target);
+  }
+  const out = new Map<string, Coupon>();
+  for (const group of eurekaOffersOf(payload)) {
+    const typeId = Number(group.oftypid ?? group.oftyp);
+    const typeName =
+      typeof group.oftypn === "string" ? group.oftypn.trim().toLowerCase() : "";
+    if (typeId !== EUREKA_COUPON_TYPE_ID && typeName !== EUREKA_COUPON_TYPE_NAME) continue;
+    const items = Array.isArray(group.itms) ? group.itms : [];
+    for (const item of items) {
+      if (!item || typeof item !== "object") continue;
+      const rec = item as Record<string, unknown>;
+      const itemId = String(rec.itid ?? "");
+      const target = byItemId.get(itemId);
+      if (!target) continue;
+      const name = typeof rec.itmn === "string" ? rec.itmn.trim() : "";
+      const coupon: Coupon = {
+        id: `eureka:gift-coupon:${itemId}`,
+        code: null,
+        description: "Gift coupon",
+        discount: "Gift coupon",
+        expiresAt: eurekaExpiryOf(rec.endt),
+        merchant: "Eureka",
+        terms: name ? `Gift coupon with ${name}` : "Gift coupon",
+        termsAr: "كوبون هدية",
+        sourceUrl: EUREKA_OFFERS_URL,
+        fetchedAt,
+        deterministic: false,
+      };
+      out.set(target.url, coupon);
+    }
+  }
+  return out;
+}
+
+async function readJsonOrNull(res: Response): Promise<unknown | null> {
+  if (!res.ok) return null;
+  try {
+    return JSON.parse(await readBodyCapped(res)) as unknown;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Live Xcite coupon hop: read the PDPs of the offers the card would lead with
+ * and return the promotion record each one publishes. Never throws — a failed
+ * hop is simply "no coupon".
+ *
+ * Target selection matters: Xcite's `potentialPromotion` is product-specific
+ * and measured on a meaningful subset (4/20 TV PDPs), so sampling only the
+ * cheapest listings misses the product a card headlines — for `iphone 17 pro`
+ * the four cheapest hits are 16–19 KD cases while the phones (which carry the
+ * EQ bundle) sit at the top of the relevance order. The hop therefore samples
+ * the LEAD answered offers plus the CHEAPEST ones, deduped, bounded.
+ */
+export async function fetchXciteCoupons(
+  targets: readonly CouponTarget[],
+  fetchImpl: (url: string, init?: RequestInit) => Promise<Response>,
+  signal: AbortSignal,
+): Promise<Map<string, Coupon>> {
+  const fetchedAt = new Date().toISOString();
+  const seen = new Set<string>();
+  const bounded: CouponTarget[] = [];
+  const take = (target: CouponTarget): void => {
+    if (bounded.length >= XCITE_COUPON_MAX_FETCHES || seen.has(target.url)) return;
+    seen.add(target.url);
+    bounded.push(target);
+  };
+  // Lead offers in served (relevance) order — the products a card headlines.
+  for (const target of targets.slice(0, XCITE_COUPON_LEAD_TARGETS)) take(target);
+  // Then the cheapest answered offers, so a low-priced promo row is covered too.
+  for (const target of [...targets].sort((a, b) => a.price - b.price)) take(target);
+  const results = await Promise.allSettled(
+    bounded.map(async (target) => {
+      const res = await fetchImpl(target.url, {
+        headers: XCITE_COUPON_HEADERS,
+        cache: "no-store",
+        signal,
+      });
+      if (!res.ok) return null;
+      const html = await readBodyCapped(res);
+      const payload = xcitePdpDataOf(html);
+      if (!payload) return null;
+      const coupons = xciteCouponsFromPdp(payload, target, fetchedAt);
+      if (coupons.length === 0) return null;
+      // Prefer a promotion that applies to this product itself; otherwise the
+      // first published cross-sell/bundle term.
+      const best = coupons.find((c) => c.deterministic) ?? coupons[0];
+      return { url: target.url, coupon: best };
+    }),
+  );
+  const out = new Map<string, Coupon>();
+  for (const result of results) {
+    if (result.status === "fulfilled" && result.value) {
+      out.set(result.value.url, result.value.coupon);
+    }
+  }
+  return out;
+}
+
+/**
+ * Live Eureka coupon hop: one read of the retailer's own offers feed, mapped
+ * onto the offers this run answered with. Never throws.
+ */
+export async function fetchEurekaCoupons(
+  targets: readonly CouponTarget[],
+  fetchImpl: (url: string, init?: RequestInit) => Promise<Response>,
+  signal: AbortSignal,
+): Promise<Map<string, Coupon>> {
+  if (targets.length === 0) return new Map();
+  const fetchedAt = new Date().toISOString();
+  const res = await fetchImpl(EUREKA_OFFERS_URL, {
+    headers: EUREKA_COUPON_HEADERS,
+    cache: "no-store",
+    signal,
+  });
+  const payload = await readJsonOrNull(res);
+  if (!payload) return new Map();
+  return eurekaCouponsFromFeed(payload, targets, fetchedAt);
+}
