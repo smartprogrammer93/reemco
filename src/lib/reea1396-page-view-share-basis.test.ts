@@ -208,3 +208,107 @@ describe("REEA-1396 AC-4 — W48 is annotated, not silently dropped", () => {
     expect(basis.note).toBeNull();
   });
 });
+
+/**
+ * REEA-1396 — the PM sign-off condition: W48 must appear as an explicit null
+ * row in `.weeks`, not only as methodology text. The served counter store has
+ * no W48 record, so the row is built from the CTR basis alone and must say so
+ * (`counters_recorded: false`), never present absent counters as zeros.
+ */
+describe("REEA-1396 AC-4 — W48 is an explicit null row in .weeks", () => {
+  async function body(
+    stored: WeekCountersMap,
+    windowWeeks: number,
+    clicks: Record<string, number> = {},
+    views: Record<string, number> = {},
+    shares: Record<string, number> = {},
+    pdpViews: Record<string, number> = {},
+  ): Promise<{ weeks: Record<string, Record<string, unknown>> }> {
+    return (await weeklyResponse(
+      { weeks: stored, source: "local", kvReadFailed: false },
+      clicks,
+      windowWeeks,
+      views,
+      {},
+      shares,
+      pdpViews,
+    ).json()) as { weeks: Record<string, Record<string, unknown>> };
+  }
+
+  function w49Only(): WeekCountersMap {
+    const stored: WeekCountersMap = { [WEEK]: emptyWeek() };
+    stored[WEEK].searches = 4_000;
+    return stored;
+  }
+
+  it("publishes the reconciliation row when the counter store holds no W48 record", async () => {
+    const payload = await body(
+      w49Only(),
+      2,
+      { [STRADDLING_WEEK]: 5 },
+      { [STRADDLING_WEEK]: 24 },
+      { [STRADDLING_WEEK]: 170 },
+    );
+    const w = payload.weeks[STRADDLING_WEEK];
+    expect(w).toBeTruthy();
+    // The row exists for the reconciliation, not because counters were recorded.
+    expect(w.counters_recorded).toBe(false);
+    expect(w.note as string).toContain("ABSENT rather than zero");
+    // The ticket's measured numbers, reproducible from the payload.
+    expect(w.offer_link_clicks).toBe(5);
+    expect(w.shopper_serves).toBe(24);
+    // The event store retained no W48 product_view row: null, never a fake 0.
+    expect(w.shopper_pdp_views).toBeNull();
+    expect(w.ctr_denominator_shopper).toBe(24);
+    expect(w.share_whatsapp).toBe(170);
+    // Straddling both beacon ship days: the ratio stays null, with the reason.
+    expect(w.offer_link_ctr_shopper).toBeNull();
+    expect(w.offer_link_ctr_shopper_null_reason as string).toContain("partial basis");
+    const basis = w.offer_link_ctr_shopper_basis as Record<string, unknown>;
+    expect(basis.note).toBe(W48_BASIS_RECONCILIATION);
+    expect(basis.published).toBe(false);
+    expect(basis.floor).toBe(SHOPPER_CTR_DENOMINATOR_FLOOR);
+    expect(typeof basis.served_stamp).toBe("string");
+  });
+
+  it("does not fabricate basis integers the event store does not retain", async () => {
+    // No W48 event rows at all: the integers are null (not recorded), never 0.
+    const payload = await body(w49Only(), 2);
+    const w = payload.weeks[STRADDLING_WEEK];
+    expect(w.offer_link_clicks).toBeNull();
+    expect(w.shopper_serves).toBeNull();
+    expect(w.shopper_pdp_views).toBeNull();
+    expect(w.ctr_denominator_shopper).toBeNull();
+    expect(w.share_whatsapp).toBeNull();
+    expect(w.offer_link_ctr_shopper).toBeNull();
+    expect(w.offer_link_ctr_shopper_null_reason as string).toContain("partial basis");
+    expect((w.offer_link_ctr_shopper_basis as Record<string, unknown>).note).toBe(
+      W48_BASIS_RECONCILIATION,
+    );
+  });
+
+  it("omits the row when the claimed window starts after W48", async () => {
+    const payload = await body(w49Only(), 1);
+    expect(payload.weeks[STRADDLING_WEEK]).toBeUndefined();
+    expect(Object.keys(payload.weeks)).toEqual([WEEK]);
+  });
+
+  it("does not duplicate the row when the store already holds W48", async () => {
+    const stored: WeekCountersMap = { [STRADDLING_WEEK]: emptyWeek(), [WEEK]: emptyWeek() };
+    stored[STRADDLING_WEEK].searches = 60_529;
+    stored[WEEK].searches = 4_000;
+    const payload = await body(stored, 2);
+    expect(payload.weeks[STRADDLING_WEEK].counters_recorded).toBeUndefined();
+    expect(payload.weeks[STRADDLING_WEEK].searches).toBe(60_529);
+  });
+
+  it("keeps an empty store empty (REEA-996/REEA-807 contract)", async () => {
+    const payload = await body({}, 8);
+    expect(payload.weeks).toEqual({});
+  });
+
+  it("lists the window in ISO-week order", async () => {
+    const payload = await body(w49Only(), 2);
+    expect(Object.keys(payload.weeks)).toEqual([STRADDLING_WEEK, WEEK]);
+  });
+});
