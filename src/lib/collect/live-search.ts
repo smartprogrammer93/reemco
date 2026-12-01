@@ -5688,6 +5688,11 @@ export function readLiveQueryMemo(
  * Nothing bundled: every number here is still a live-fetch product.
  */
 function renderBusySnapshot(probe: StagedRunProbe): LiveSearchResult {
+  // REEA-1516 AC-2 — a stale replay is a labelled live answer already on hand:
+  // a render that cannot get a slot serves it instead of an empty shell, and
+  // the deferred run deepens the open page through the follow-up feed. Only a
+  // truly cold query gets the honest empty pending shell.
+  if (probe.cached) return replaySnap(probe.q, probe.cached.value);
   const snap = stagedSnapshot(probe.q, probe.country, [], probe.locale, []);
   for (const c of probe.collectors) {
     snap.notes.push({
@@ -5819,9 +5824,9 @@ export async function collectLiveResultsStagedAdmitted(
     ),
     converged: queuedConverged,
     adapterTelemetry: queuedTelemetry,
-    // No cached first paint led this serve; the recorded clock is the cold
-    // collection clock of the queued run (REEA-1078 semantics).
-    serveKind: "cold",
+    // REEA-1516 — a stale replay led the paint when one was on hand; only a
+    // truly cold query records the cold collection clock of the queued run.
+    serveKind: probe.cached ? "warm" : "cold",
   };
 }
 
@@ -6248,16 +6253,25 @@ export function collectLiveResultsStaged(
   const allSettled: Promise<LiveSearchResult | null> = convergedWithinCap(converged, tailCapMs);
 
   if (cached) {
-    // Stale window only reaches here (fresh returns above): cache-first flush,
-    // live stages behind it, converged full-ranked final. REEA-1078 — the
-    // shopper's FIRST PAINT is the cached live answer, so this is a warm
-    // serve: the recorded clock is the serve clock (request → finalized
-    // response), not the collection clock of the fan-out deepening behind it.
+    // Stale window only reaches here (fresh returns above): the cached live
+    // answer is the served document. REEA-1078 — the shopper's FIRST PAINT is
+    // that cached answer, so this is a warm serve: the recorded clock is the
+    // serve clock (request → finalized response), not the collection clock of
+    // the fan-out deepening behind it.
     // REEA-1141 — the lead is a REPLAY (flagged): the streaming renderer
     // paints the live stage's newest version of the same products rather than
     // appending the stale shelf beside it, so one productId = one card.
+    // REEA-1516 AC-2 — the document closes on that replay instead of holding
+    // the stream open for the deepening: the live chain still runs behind the
+    // response (registered follow-up + memo write-through), and
+    // /api/results-followup folds its converged rows into the open page. The
+    // crawl-shelf policy already allows a labelled bounded-staleness shelf, so
+    // the served document stays honest ("collected live Xm ago") and fast.
+    const servedReplay = Promise.resolve(replaySnap(servedQuery, cached.value));
     return {
-      stages: [Promise.resolve(replaySnap(servedQuery, cached.value)), ...stages],
+      stages: [servedReplay],
+      // The live chain's final stays the memo write-through / after() tail
+      // value; the served DOCUMENT is the replay above.
       final,
       allSettled,
       converged,

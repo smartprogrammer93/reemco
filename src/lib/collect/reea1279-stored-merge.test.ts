@@ -151,18 +151,13 @@ describe("REEA-1279 — the staged serve folds the stored answer into its live s
       country: "KW",
       deadlineMs: 400,
     });
-    // The lead replay still paints nothing (REEA-1141): it carries no claim on
-    // the live shelf, and the first live stage that paints a card carries the
-    // stored answer's rows on that same card.
+    // REEA-1516 AC-2 — the stale serve's DOCUMENT is the cached replay (one
+    // stage). The live chain still runs behind the response and folds the
+    // stored answer's rows onto the live card; that is the follow-up payload,
+    // which is what `staged.final` carries here.
+    expect(staged.stages.length).toBe(1);
     expect((await staged.stages[0]).replay).toBe(true);
-    let painted: LiveSearchResult | null = null;
-    for (const stage of staged.stages) {
-      const snap = await stage;
-      if (snap.replay !== true && snap.products.length > 0) {
-        painted = snap;
-        break;
-      }
-    }
+    const painted: LiveSearchResult | null = await staged.final;
     expect(painted).toBeTruthy();
     const card = painted?.products.find((p) => p.productId === "sony-dualsense-controller-ps5");
     expect(card).toBeTruthy();

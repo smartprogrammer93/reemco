@@ -73,8 +73,11 @@ describe("serve kind (REEA-1078 AC-3)", () => {
       country: "KW",
     });
     expect(staged.serveKind).toBe("warm");
-    // The cached live answer is the FIRST stage — the shopper's first paint.
-    expect(staged.stages.length).toBeGreaterThan(1);
+    // REEA-1516 AC-2 — the stale serve's DOCUMENT is the cached live answer
+    // (one stage, flagged replay); the live chain runs behind the response and
+    // reaches the open page through the follow-up feed.
+    expect(staged.stages.length).toBe(1);
+    expect((await staged.stages[0]).replay).toBe(true);
     expect((await staged.stages[0]).products).toHaveLength(1);
   });
 

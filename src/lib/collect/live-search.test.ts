@@ -2100,10 +2100,13 @@ describe("query memo window (REEA-291 AC5)", () => {
     const coldCalls = calls.length;
 
     // AC4's Refresh: no fresh-window shortcut. The cached answer still leads
-    // as the first flush, the live fan-out re-runs behind it, and the fresh
-    // stamps ride the converged write-through.
+    // as the served document, the live fan-out re-runs behind it, and the
+    // fresh stamps ride the converged write-through.
+    // REEA-1516 AC-2 — the served document closes on the replay (one stage);
+    // the deepening arrives through the registered follow-up, not by holding
+    // the stream open for the live chain.
     const refreshed = collectLiveResultsStaged("xm6", { fetchImpl, cache, refresh: true });
-    expect(refreshed.stages.length).toBeGreaterThan(1);
+    expect(refreshed.stages.length).toBe(1);
     const finalSnap = await refreshed.final;
     expect(calls.length).toBeGreaterThan(coldCalls);
     expect(finalSnap.products).toHaveLength(1);
@@ -3296,12 +3299,13 @@ describe("REEA-921 memo stale-write (pending class killed at the memo)", () => {
     expect(memo).not.toBeNull();
     expect(memo!.stale).toBe(true);
 
-    // SERVE-2 (repeat, same window): stale path — cached first paint plus a
-    // LIVE re-run behind the response, and the run's converged chain is
-    // registered as this serve's follow-up.
+    // SERVE-2 (repeat, same window): stale path — the cached replay IS the
+    // served document (REEA-1516 AC-2 closes on it), a LIVE re-run still runs
+    // behind the response, and the run's converged chain is registered as this
+    // serve's follow-up.
     const before = calls.length;
     const repeat = collectLiveResultsStaged("xm6", { fetchImpl, cache, deadlineMs: 60 });
-    expect(repeat.stages.length).toBeGreaterThan(1);
+    expect(repeat.stages.length).toBe(1);
 
     // First paint byte-identical to what SERVE-1's document served (REEA-674
     // AC4 restated for the stale path: only the follow-up fold differs).
