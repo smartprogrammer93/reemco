@@ -164,7 +164,7 @@ export async function GET(req?: Request): Promise<Response> {
             "a serve that never dispatched the lane is in neither term (a warm memo serve runs no fan-out)",
           counter_shipped_at: LANE_QUERY_COUNTER_SHIPPED_AT,
           note:
-            "this is the denominator a paced panel shares: each panel serve that dispatches the lane adds 1 to queries and 1 to answered only when the lane answers. Attempt and query denominators coincide while one collector run is dispatched per lane per serve; they diverge when a lane is re-dispatched inside a serve, and a day recorded before the ship date has no query denominator (null, never 0%).",
+            "this is the denominator a paced panel shares: each panel serve that dispatches the lane adds 1 to queries and 1 to answered only when the lane answers. Attempt and query denominators coincide while one collector run is dispatched per lane per serve; they diverge when a lane is re-dispatched inside a serve. PARTIAL: each query/shelf block carries partial + partial_reason; a window that includes the ship day covers only the post-ship serves, so its denominator is smaller than the attempt denominator and the two rates are not a contradiction.",
         },
         shelf: {
           label: LANE_BASIS_SHELF,
@@ -177,7 +177,7 @@ export async function GET(req?: Request): Promise<Response> {
           exclusions: "a serve that painted no card is in neither term",
           counter_shipped_at: LANE_QUERY_COUNTER_SHIPPED_AT,
           note:
-            "this is the basis a panel reading the rendered page observes. shelf_presented - answered is the stored-fill share: an offer the shopper saw that the live adapter did not produce.",
+            "this is the basis a panel reading the rendered page observes. shelf_presented - answered is the stored-fill share: an offer the shopper saw that the live adapter did not produce. PARTIAL carries the same ship-day rule as the query basis.",
         },
         populations: {
           all:
@@ -201,7 +201,7 @@ export async function GET(req?: Request): Promise<Response> {
         stored_fill:
           "shelf_presented - answered is the stored-fill share: serves where the lane's offer painted from a stored last-seen row after its live hop failed. It is why a panel reading the shelf can report a higher answer rate than the live adapter does.",
         attempt_vs_query:
-          "Attempt and query denominators coincide while one collector run is dispatched per lane per serve. They diverge when a lane is re-dispatched inside one serve (deepen/follow-up), and for a day recorded before the " +
+          "Attempt and query denominators coincide while one collector run is dispatched per lane per serve. They diverge when a lane is re-dispatched inside one serve (deepen/follow-up), and a window that includes the ship day is partial (partial + partial_reason on the block) because only post-ship serves are counted; an earlier day has no query denominator at all (" +
           LANE_QUERY_COUNTER_SHIPPED_AT +
           " counter ship, where the query denominator is absent.",
         scored_basis:

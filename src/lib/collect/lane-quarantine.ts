@@ -216,6 +216,14 @@ export interface LaneQueryBasis {
   answered: number;
   successRate: number | null;
   null_reason: string | null;
+  /**
+   * True when the window includes a day on/before the counter ship date: only
+   * the serves recorded AFTER the ship are in this denominator, so it is
+   * smaller than the attempt denominator and the two rates are not a
+   * contradiction. Stated per block, not inferred by the reader.
+   */
+  partial: boolean;
+  partial_reason: string | null;
 }
 
 /**
@@ -231,6 +239,9 @@ export interface LaneShelfBasis {
   shelf_presented: number;
   successRate: number | null;
   null_reason: string | null;
+  /** Same partial-window rule as the query basis: see LaneQueryBasis.partial. */
+  partial: boolean;
+  partial_reason: string | null;
 }
 
 /**
@@ -341,6 +352,20 @@ export function laneBasisTotals(
   };
 }
 
+/**
+ * REEA-1554 — the partial-window reason: a window that includes the counter
+ * ship day (or an earlier day) carries only the post-ship serves in the query
+ * and shelf denominators. The attempt denominator also covers the earlier
+ * serves, so the two rates are measured over different populations until the
+ * window moves fully past the ship date.
+ */
+export const LANE_PARTIAL_WINDOW_REASON = `the query and shelf counters shipped ${LANE_QUERY_COUNTER_SHIPPED_AT}; a window that includes that day (or an earlier one) covers only the serves recorded after the ship, so this denominator is smaller than the attempt denominator`;
+
+/** True when any day in the window is on/before the counter ship date. */
+export function laneWindowIsPartial(days: readonly string[]): boolean {
+  return days.some((d) => d <= LANE_QUERY_COUNTER_SHIPPED_AT);
+}
+
 /** The null reason a query-basis block carries when it has no denominator. */
 export function laneQueryNullReason(queries: number): string | null {
   if (queries > 0) return null;
@@ -388,6 +413,8 @@ export function laneBasisBlocks(
 ): LaneBasisBlocks {
   const t = laneBasisTotals(lane, days);
   const answered = Math.max(0, t.attempts - t.failures);
+  const partial = laneWindowIsPartial(days);
+  const partialReason = partial ? LANE_PARTIAL_WINDOW_REASON : null;
   return {
     attempt: {
       basis: LANE_BASIS_ATTEMPT,
@@ -402,6 +429,8 @@ export function laneBasisBlocks(
       answered: Math.min(answered, t.queries),
       successRate: basisRate(Math.min(answered, t.queries), t.queries),
       null_reason: laneQueryNullReason(t.queries),
+      partial,
+      partial_reason: partialReason,
     },
     shelf: {
       basis: LANE_BASIS_SHELF,
@@ -409,6 +438,8 @@ export function laneBasisBlocks(
       shelf_presented: t.shelfPresented,
       successRate: basisRate(t.shelfPresented, t.shelfServed),
       null_reason: laneShelfNullReason(t.shelfServed),
+      partial,
+      partial_reason: partialReason,
     },
     by_population: {
       all: populationBasis(t.attempts, t.failures, t.queries, t.shelfServed, t.shelfPresented),

@@ -622,7 +622,7 @@ export function laneQuerySuccessBlock(
         exclusions: "a serve that never dispatched the lane is in neither term",
         counter_shipped_at: LANE_QUERY_COUNTER_SHIPPED_AT,
         note:
-          "the denominator a paced panel shares. Attempt and query denominators coincide while one collector run is dispatched per lane per serve; they diverge when a lane is re-dispatched inside one serve.",
+          "the denominator a paced panel shares. Attempt and query denominators coincide while one collector run is dispatched per lane per serve; they diverge when a lane is re-dispatched inside one serve. Each lane block carries partial + partial_reason: a week that includes the ship day covers only the post-ship serves, so its query/shelf denominators are smaller than the attempt denominator.",
       },
       shelf: {
         label: LANE_BASIS_SHELF,

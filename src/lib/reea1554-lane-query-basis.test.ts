@@ -255,10 +255,39 @@ describe("REEA-1554 — three labelled bases, never one bare rate", () => {
     expect(legacy.query.null_reason).toContain(LANE_QUERY_COUNTER_SHIPPED_AT);
     expect(legacy.shelf.successRate).toBeNull();
     expect(legacy.shelf.null_reason).toContain(LANE_QUERY_COUNTER_SHIPPED_AT);
+    // The window includes the ship day, so the block states it is partial:
+    // the query denominator covers only the post-ship serves.
+    expect(legacy.query.partial).toBe(true);
+    expect(legacy.query.partial_reason).toContain(LANE_QUERY_COUNTER_SHIPPED_AT);
+    expect(legacy.shelf.partial).toBe(true);
   });
 });
 
 describe("REEA-1554 — the lane-health tables carry the bases", () => {
+  it("does not call a window past the ship date partial", () => {
+    const later = "2026-12-02";
+    const blocks = laneBasisBlocks(
+      {
+        days: [
+          {
+            day: later,
+            attempts: 100,
+            failures: 40,
+            queries: 100,
+            shelfServed: 100,
+            shelfPresented: 90,
+          },
+        ],
+        canaryStreak: 0,
+      },
+      [later],
+    );
+    expect(blocks.query.partial).toBe(false);
+    expect(blocks.query.partial_reason).toBeNull();
+    expect(blocks.query.successRate).toBe(0.6);
+    expect(blocks.shelf.partial).toBe(false);
+  });
+
   it("keeps successRate on the attempt basis and publishes the other two beside it", () => {
     const rows = laneHealthTable(
       laneWith({ attempts: 1000, failures: 400, queries: 1000, shelfServed: 1000, shelfPresented: 900 }),
