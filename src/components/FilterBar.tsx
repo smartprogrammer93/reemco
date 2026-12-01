@@ -44,9 +44,32 @@ function ChipHiddenCount({ count, locale }: { count: number; locale?: Locale }) 
         {" · "}
       </span>
       <span>{count}</span>
-      <span className="rc-chip-hidden-suffix"> {t.chipHiddenWord}</span>
+      {" "}
+      <span className="rc-chip-hidden-suffix">{t.chipHiddenWord}</span>
     </span>
   );
+}
+
+/**
+ * REEA-1472 — the accessible name of a chip must CONTAIN its visible text
+ * (WCAG 2.5.3 / axe `label-content-name-mismatch`). The visible chip carries
+ * the label AND the live count (`All 10`), so the name is built from the same
+ * pieces the shopper sees. The count span carries a leading whitespace text
+ * node (collapsed at the start of its own line, so the chip's painted width is
+ * unchanged) which keeps axe's extracted visible text and the name joined the
+ * same way; the hidden-match clause is comma-separated, and axe's punctuation
+ * stripping removes the comma.
+ */
+function chipAriaName(
+  label: string,
+  total: number | null,
+  hidden: number,
+  t: ReturnType<typeof getStrings>,
+): string {
+  let name = label;
+  if (total != null) name += ` ${total}`;
+  if (hidden > 0) name += `, ${fill(t.chipHiddenAria, { n: hidden })}`;
+  return name;
 }
 
 export default function FilterBar({
@@ -74,18 +97,21 @@ export default function FilterBar({
   counts?: FilterBarCounts | null;
 }) {
   const t = getStrings(locale ?? clientLocale());
-  const countries: { code: CountryCode | null; label: string; aria: string }[] = [
-    { code: null, label: t.filterAll, aria: t.filterAll },
-    { code: "KW", label: t.countryKW, aria: t.countryKW },
-    { code: "SA", label: t.filterSaudi, aria: t.countrySA },
-    { code: "EG", label: t.countryEG, aria: t.countryEG },
+  // REEA-1472 — the chip's accessible name is derived from its VISIBLE label
+  // (not a separate full-name variant), because WCAG 2.5.3 requires the
+  // visible text to be part of the accessible name.
+  const countries: { code: CountryCode | null; label: string }[] = [
+    { code: null, label: t.filterAll },
+    { code: "KW", label: t.countryKW },
+    { code: "SA", label: t.filterSaudi },
+    { code: "EG", label: t.countryEG },
   ];
   const inStockPressed = !showOutOfStock;
   const stockHidden = inStockPressed ? Math.max(0, hiddenByStock) : 0;
 
   return (
     <div className="rc-filter-bar" role="group" aria-label={t.filterAria}>
-      {countries.map(({ code, label, aria }) => {
+      {countries.map(({ code, label }) => {
         const selected = code === country;
         const countryHidden = selected ? Math.max(0, hiddenByCountry) : 0;
         // REEA-1359 / Mizan §4.2 — the chip's live count, from the same
@@ -104,11 +130,7 @@ export default function FilterBar({
             key={code ?? "all"}
             type="button"
             aria-pressed={selected}
-            aria-label={
-              countryHidden > 0
-                ? `${aria}, ${fill(t.chipHiddenAria, { n: countryHidden })}`
-                : aria
-            }
+            aria-label={chipAriaName(label, total, countryHidden, t)}
             className="rc-chip-target"
             onClick={() => {
               rememberCountry(code);
@@ -124,11 +146,13 @@ export default function FilterBar({
                 </svg>
               ) : null}
               {label}
+              {" "}
               {total != null ? (
                 <span className="rc-chip-total" data-chip-count="true">
                   {total}
                 </span>
               ) : null}
+              {" "}
               {countryHidden > 0 ? <ChipHiddenCount count={countryHidden} locale={locale} /> : null}
             </span>
           </button>
@@ -139,7 +163,7 @@ export default function FilterBar({
         aria-pressed={inStockPressed}
         aria-label={
           stockHidden > 0
-            ? `${t.inStock}, ${fill(t.chipHiddenAria, { n: stockHidden })}`
+            ? chipAriaName(t.inStock, counts ? counts.inStock : null, stockHidden, t)
             : undefined
         }
         className="rc-chip-target"
@@ -159,11 +183,13 @@ export default function FilterBar({
             </svg>
           ) : null}
           {t.inStock}
+          {" "}
           {counts ? (
             <span className="rc-chip-total" data-chip-count="true">
               {counts.inStock}
             </span>
           ) : null}
+          {" "}
           {stockHidden > 0 ? <ChipHiddenCount count={stockHidden} locale={locale} /> : null}
         </span>
       </button>

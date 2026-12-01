@@ -443,13 +443,24 @@ function RelatedBand({
       <ul className="related-band-list mt-2">
         {items.map((p) => {
           const priced = [...p.offers].sort((a, b) => a.price - b.price)[0];
+          /* REEA-1472 — the accessible name must CONTAIN the visible row text.
+             The row visibly carries the title and the price, so the name is
+             built from the same two strings (one helper keeps them identical);
+             axe `label-content-name-mismatch` then reports 0. */
+          const priceText = priced
+            ? `${t.fromWord} ${formatPrice(priced.price, priced.currency, locale)}`
+            : null;
           return (
             <li key={p.productId} className="related-item" data-related-item="true">
               <span className="related-chip">{t.relatedChip}</span>
               <LocaleLink
                 href={`/product/${encodeURIComponent(p.productId)}`}
                 className="related-item-link focusable"
-                aria-label={`${t.relatedChip}: ${p.title}`}
+                aria-label={
+                  priceText
+                    ? `${t.relatedChip}: ${p.title} ${priceText}`
+                    : `${t.relatedChip}: ${p.title}`
+                }
                 onClick={() => {
                   // REEA-965 AC-9 — fire-and-forget; navigation is not delayed.
                   if (!queryId || !priced) return;
@@ -459,9 +470,13 @@ function RelatedBand({
                 }}
               >
                 <span className="related-item-title">{p.title}</span>
-                {priced ? (
+                {/* REEA-1472 — a whitespace-only flex item is not rendered; it
+                    keeps the extracted visible text joined exactly like the
+                    accessible name, so WCAG 2.5.3 holds. */}
+                {" "}
+                {priceText ? (
                   <span className="related-item-meta" style={{ font: "var(--rc-text-small)", color: "var(--rc-muted)" }}>
-                    {t.fromWord} {formatPrice(priced.price, priced.currency, locale)}
+                    {priceText}
                   </span>
                 ) : null}
               </LocaleLink>
@@ -502,6 +517,11 @@ function AccessoryBand({
       <ul className="related-band-list mt-2">
         {items.map((p, i) => {
           const priced = [...p.offers].sort((a, b) => a.price - b.price)[0];
+          /* REEA-1472 — the band link's accessible name includes the visible
+             price, so `label-content-name-mismatch` cannot fire on it. */
+          const priceText = priced
+            ? `${t.fromWord} ${formatPrice(priced.price, priced.currency, locale)}`
+            : null;
           return (
             <li
               key={p.productId}
@@ -522,7 +542,11 @@ function AccessoryBand({
               <LocaleLink
                 href={`/product/${encodeURIComponent(p.productId)}`}
                 className="related-item-link focusable"
-                aria-label={`${t.accessoryChip}: ${p.title}`}
+                aria-label={
+                  priceText
+                    ? `${t.accessoryChip}: ${p.title} ${priceText}`
+                    : `${t.accessoryChip}: ${p.title}`
+                }
                 onClick={() => {
                   if (!queryId || !priced) return;
                   trackEvents([
@@ -531,9 +555,13 @@ function AccessoryBand({
                 }}
               >
                 <span className="related-item-title">{p.title}</span>
-                {priced ? (
+                {/* REEA-1472 — a whitespace-only flex item is not rendered; it
+                    keeps the extracted visible text joined exactly like the
+                    accessible name, so WCAG 2.5.3 holds. */}
+                {" "}
+                {priceText ? (
                   <span className="related-item-meta" style={{ font: "var(--rc-text-small)", color: "var(--rc-muted)" }}>
-                    {t.fromWord} {formatPrice(priced.price, priced.currency, locale)}
+                    {priceText}
                   </span>
                 ) : null}
               </LocaleLink>
@@ -712,7 +740,11 @@ function ZeroRecovery({
             {t.youMightAlsoLike}
           </h2>
           <ul className="related-band-list mt-2">
-            {inMarket.map((item) => (
+            {inMarket.map((item) => {
+              /* REEA-1472 — same accessible-name-contains-visible-text rule. */
+              const chip = fill(t.closestMatchChip, { term: item.matchedTerm });
+              const priceText = `${t.fromWord} ${formatPrice(item.price, item.currency, locale)}`;
+              return (
               <li
                 key={item.product.productId}
                 className="related-item"
@@ -720,13 +752,11 @@ function ZeroRecovery({
                 data-recovery-term={item.matchedTerm}
                 data-recovery-market="KW"
               >
-                <span className="related-chip">
-                  {fill(t.closestMatchChip, { term: item.matchedTerm })}
-                </span>
+                <span className="related-chip">{chip}</span>
                 <LocaleLink
                   href={`/product/${encodeURIComponent(item.product.productId)}`}
                   className="related-item-link focusable"
-                  aria-label={`${fill(t.closestMatchChip, { term: item.matchedTerm })}: ${item.product.title}`}
+                  aria-label={`${chip}: ${item.product.title} ${priceText}`}
                   onClick={() => {
                     if (!queryId) return;
                     trackEvents([
@@ -739,12 +769,16 @@ function ZeroRecovery({
                   }}
                 >
                   <span className="related-item-title">{item.product.title}</span>
+                  {/* REEA-1472 — non-rendering flex whitespace keeps the
+                      visible text joined like the accessible name. */}
+                  {" "}
                   <span className="related-item-meta" style={{ font: "var(--rc-text-small)", color: "var(--rc-muted)" }}>
-                    {t.fromWord} {formatPrice(item.price, item.currency, locale)}
+                    {priceText}
                   </span>
                 </LocaleLink>
               </li>
-            ))}
+              );
+            })}
           </ul>
         </section>
       ) : (
@@ -767,7 +801,11 @@ function ZeroRecovery({
             {t.foreignAlternativesLabel}
           </h2>
           <ul className="related-band-list mt-2">
-            {foreign.map((item) => (
+            {foreign.map((item) => {
+              /* REEA-1472 — same accessible-name-contains-visible-text rule. */
+              const chip = marketName(item.market, l);
+              const priceText = `${t.fromWord} ${formatPrice(item.price, item.currency, locale)}`;
+              return (
               <li
                 key={item.product.productId}
                 className="related-item"
@@ -775,11 +813,11 @@ function ZeroRecovery({
                 data-recovery-term={item.matchedTerm}
                 data-market={item.market}
               >
-                <span className="related-chip">{marketName(item.market, l)}</span>
+                <span className="related-chip">{chip}</span>
                 <LocaleLink
                   href={`/product/${encodeURIComponent(item.product.productId)}`}
                   className="related-item-link focusable"
-                  aria-label={`${marketName(item.market, l)}: ${item.product.title}`}
+                  aria-label={`${chip}: ${item.product.title} ${priceText}`}
                   onClick={() => {
                     if (!queryId) return;
                     trackEvents([
@@ -792,12 +830,16 @@ function ZeroRecovery({
                   }}
                 >
                   <span className="related-item-title">{item.product.title}</span>
+                  {/* REEA-1472 — non-rendering flex whitespace keeps the
+                      visible text joined like the accessible name. */}
+                  {" "}
                   <span className="related-item-meta" style={{ font: "var(--rc-text-small)", color: "var(--rc-muted)" }}>
-                    {t.fromWord} {formatPrice(item.price, item.currency, locale)}
+                    {priceText}
                   </span>
                 </LocaleLink>
               </li>
-            ))}
+              );
+            })}
           </ul>
         </section>
       ) : null}
@@ -1636,6 +1678,18 @@ function StageAppend(props: {
   // named-slot ghost in the reserve, so the shopper sees "still checking"
   // geometry instead of an empty band until the honest empty state lands.
   const shelfStillEmpty = paintedIds.size === 0 && fresh.length === 0;
+  // REEA-1472 — the accessory band paints in the SAME commit as the final
+  // flush that finishes the shelf. As a sibling Suspense boundary after the
+  // grid it streamed in while the shelf was still the 192px first-flush ghost,
+  // then was pushed ~3,300px down when the cards painted (CLS 0.25–0.34 on AR
+  // 1280). Inside this boundary the band's first paint coincides with the last
+  // card's, so it never moves and the shelf above it is never pushed. The
+  // band is read from the same final snapshot the converged view uses, and a
+  // zero-primary page keeps its own recovery band (StageEmptyState).
+  const finalSections =
+    isFinalFlush && props.query.length > 0
+      ? stagedSections(snap, props.query, props.country, props.showOutOfStock)
+      : null;
   const next = index + 1 < stages.length ? (
     <Suspense fallback={shelfStillEmpty ? <StagedGridGhost /> : null}>
       <StageAppend {...props} index={index + 1} paintedIds={nextPaintedIds} />
@@ -1654,6 +1708,13 @@ function StageAppend(props: {
         zeroInMarket={zeroInMarket}
         {...props}
       />
+      {finalSections && finalSections.primary.length > 0 ? (
+        <AccessoryBand
+          items={finalSections.accessory}
+          locale={props.locale}
+          queryId={props.queryId}
+        />
+      ) : null}
       {next}
     </>
   );
@@ -1840,15 +1901,48 @@ function StageMeta({
     queriedLanes ?? [],
   );
   if (degraded) return null;
+  const visible = stagedView(snap, query, page, country, showOutOfStock);
+  // REEA-1472 — the in-scope / exact-model / thin-shelf lines are part of the
+  // shelf's above-shelf block in the CONVERGED view. The streamed view used to
+  // omit them, so when the follow-up feed converged the page the client added
+  // them and pushed the whole shelf down by ~138px (the dominant AR 1280
+  // laptop CLS). Rendering them here from the same final snapshot keeps the
+  // streamed and converged above-shelf blocks identical, so the convergence
+  // swap moves nothing.
+  const sections = stagedSections(snap, query, country, showOutOfStock);
+  const exactModelCards = exactModelCardsOf(visible, query);
+  const exactModelLine =
+    isExactModelQuery(query) && exactModelCards.length > 0
+      ? {
+          count: exactModelCards.length,
+          market: marketName(marketViewScope(country) ?? HOME_MARKET, locale),
+          noneInMarket: exactModelOnlyOutsideMarket(
+            exactModelCards,
+            marketViewScope(country) ?? HOME_MARKET,
+          ),
+        }
+      : null;
+  const thinShelf = isThinShelf(visible, marketViewScope(country));
   return (
     <>
       <StatusLegend locale={locale} />
       <ResultsMeta
-        products={stagedView(snap, query, page, country, showOutOfStock)}
+        products={visible}
         query={query}
         renderStartMs={renderStartMs}
         locale={locale}
       />
+      {exactModelLine ? (
+        <ExactModelCountLine
+          count={exactModelLine.count}
+          market={exactModelLine.market}
+          noneInMarket={exactModelLine.noneInMarket}
+          locale={locale}
+        />
+      ) : sections.primary.length > 0 ? (
+        <InScopeCountLine count={sections.primary.length} query={query} locale={locale} />
+      ) : null}
+      {thinShelf ? <ThinShelfLine query={query} locale={locale} /> : null}
     </>
   );
 }
@@ -2286,35 +2380,6 @@ function StageEmptyState(props: {
         />
       )}
     </>
-  );
-}
-
-/* REEA-1430 — the streamed shell's accessory band. The converged view already
-   renders the band below the shelf; this boundary lands it in the SERVED
-   document too, so AC-1's "PanzerGlass carries accessory scope and renders
-   below the hero band" is measurable on the served stamp instead of only after
-   hydration. It suspends on the last stage (the same snapshot the converged
-   view reads) and renders null on a zero-primary page: that page owns its own
-   recovery band (StageEmptyState), so the band is never painted twice. */
-function StageAccessoryBand(props: {
-  stages: readonly Promise<LiveSearchResult>[];
-  query: string;
-  page: number;
-  country: CountryCode | null;
-  showOutOfStock: boolean;
-  locale?: Locale;
-  queryId?: string;
-}) {
-  const snap = use(props.stages[props.stages.length - 1]);
-  if (props.query.length === 0) return null;
-  const sections = stagedSections(snap, props.query, props.country, props.showOutOfStock);
-  if (sections.primary.length === 0) return null;
-  return (
-    <AccessoryBand
-      items={sections.accessory}
-      locale={props.locale}
-      queryId={props.queryId}
-    />
   );
 }
 
@@ -3489,21 +3554,9 @@ function StagedResults(props: {
       </div>
       </>
       )}
-      {/* REEA-1430 — the accessory band lands in the served document below the
-          streamed shelf, from the same final snapshot the converged view uses. */}
-      {degradedNow ? null : (
-        <Suspense fallback={null}>
-          <StageAccessoryBand
-            stages={stages}
-            query={query}
-            page={page}
-            country={country}
-            showOutOfStock={showOutOfStock}
-            locale={locale}
-            queryId={props.queryId}
-          />
-        </Suspense>
-      )}
+      {/* REEA-1472 — the accessory band is no longer a sibling boundary here:
+          it renders inside the final flush boundary (StageAppend), so it can
+          never paint before the shelf settles. */}
       {/* REEA-964 — streamed honest empty state + capped related band: land in
           the served document when the final stage settles at zero confident
           matches; render null on every confident-match pass. */}

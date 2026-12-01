@@ -963,6 +963,13 @@ html[lang="ar"] .coverage-line {
   display: -webkit-box;
   -webkit-line-clamp: 1;
   -webkit-box-orient: vertical;
+  /* REEA-1472 — the RTL paragraph direction made Chromium's line-clamp clip
+     the LOGICAL START of a Latin title and put the ellipsis on the left
+     (`…pple iPhone 15 …` instead of `Apple iPhone 15 …`). `plaintext` derives
+     each title's paragraph direction from its own first strong character, so
+     a Latin title clamps at its end exactly like the EN page, while an Arabic
+     title keeps its RTL clamp. No markup change and no locale read. */
+  unicode-bidi: plaintext;
 }
 /* REEA-1201 (Bet 7A-2) — the labelled accessory band reuses the related band's
    compact-row structure (one column at 375, two at ≥1280, minmax(0,1fr)

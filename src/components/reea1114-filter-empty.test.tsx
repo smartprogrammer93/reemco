@@ -129,7 +129,7 @@ describe("REEA-1114 AC1/AC3 — the In stock filter hid the matches", () => {
     const inStock = chips().find((b) => b.textContent?.includes("In stock")) as HTMLElement;
     expect(inStock.textContent).toContain("1 hidden");
     expect(inStock.getAttribute("aria-pressed")).toBe("true");
-    expect(inStock.getAttribute("aria-label")).toBe("In stock, 1 hidden by this filter");
+    expect(inStock.getAttribute("aria-label")).toBe("In stock 0, 1 hidden by this filter");
     // REEA-1267 F-1 — the escape is ONE line and the one-tap control is its
     // "— Show all" tail; the filter is named on the same line.
     const reveal = card.querySelector('[data-empty-reveal="stock"]') as HTMLElement;

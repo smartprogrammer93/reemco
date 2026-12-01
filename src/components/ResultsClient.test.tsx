@@ -154,7 +154,7 @@ describe("country filter UI (REEA-170)", () => {
     // All / Kuwait / Saudi / Egypt / In stock / Refresh.
     // REEA-1359 / Mizan §4.2 — every filter chip now carries its live count,
     // so the label is the chip text with the trailing count removed.
-    expect(pills.map((b) => (b.textContent ?? "").replace(/\d+$/, ""))).toEqual([
+    expect(pills.map((b) => (b.textContent ?? "").replace(/\s*\d+\s*$/,""))).toEqual([
       "All",
       "Kuwait",
       "Saudi",
