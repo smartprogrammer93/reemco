@@ -37,6 +37,7 @@ import {
   carriesExactModel,
   categoryClassesInTitle,
   categoryIntent,
+  categoryRowClass,
   curatedBrandInTitle,
   dispatchIdentity,
   exactModelQuery,
@@ -359,9 +360,21 @@ function cardScopeOf(
   if (productScope === "consumable") return "related";
   // An accessory query's in-scope cards ARE accessories (AC-5).
   if (intent === "accessory") return "accessory";
-  // A category query's in-scope card is the product class the shopper asked
-  // for: a laptop under `laptop`, an air fryer under `air fryer`.
-  if (intent === "category") return "hero";
+  // REEA-1492 — a category query's HERO is the class product itself (a laptop
+  // under `laptop`, an air fryer under `air fryer`), decided by the same
+  // curated class table the ranking already uses. A row the retailer ranked
+  // under the class but whose title names no class noun (measured live: a
+  // "Blow Molding Round Foldable Table" led `laptop` at rank 1 because the
+  // price-only shelf re-rank treated every primary row as the hero) is only
+  // plausibly in scope: it keeps its primary slot but ranks behind the rows
+  // that name the class. Produce queries carry no title-side class table, so
+  // their primary rows keep the hero role (the class conflict gate already
+  // keeps the wrong aisles out).
+  if (intent === "category") {
+    const category = categoryIntent(query);
+    if (category === null) return "hero";
+    return categoryRowClass(category, title) === "product" ? "hero" : "in_scope";
+  }
   if (intent === "model") {
     if (exactModelHero(query, title)) return "hero";
     // REEA-1430 — a platform/model query that names a curated class ("ps5")
