@@ -33,6 +33,10 @@
  */
 import type { Coupon } from "@/types/product";
 import { readBodyCapped } from "@/lib/collect/read-body";
+// REEA-1466 — the shared store lets every server worker see ONE live coupon
+// read instead of each warming its own process cache. Null when unbound
+// (local dev/tests), where the in-process cache is the only tier.
+import { getSharedKv } from "@/lib/collect/kv";
 import { COUPON_MAX_AGE_MS, isExpiredCoupon, isStaleCoupon } from "@/lib/coupon-validity";
 
 export { COUPON_MAX_AGE_MS, isExpiredCoupon, isStaleCoupon };
@@ -44,21 +48,15 @@ export const COUPON_WINDOW_MS = 2_000;
 
 /**
  * REEA-1466 — the Eureka storefront's offers feed is slow from the deployed
- * box (measured: the read succeeds — `/api/echo.coupons.eurekaFeed` 200/5754
- * bytes/12 gift coupons — but takes longer than the 1.8 s completion budget),
- * so waiting for it inside the lane would push Eureka out of the served
- * snapshot. The hop therefore reads it stale-while-revalidate:
- *  - a per-process cache holds the last successful live read with its real
- *    `fetchedAt` (10 min TTL; well inside AC-4's 24 h freshness rule);
- *  - a cold cache starts the live read in the BACKGROUND and waits at most
- *    `EUREKA_COUPON_GRACE_MS` for it, so the offer answer is never delayed;
- *  - the next query gets the cached live payload instantly.
- * Nothing is bundled: every cached payload came from a live retailer read.
+ * box (measured: the read succeeds — `/api/echo.coupons.eurekaFeed` 200/~5.8
+ * KB/12 gift coupons — but takes longer than the 1.8 s completion budget), so
+ * waiting for it inside the lane would push Eureka out of the served
+ * snapshot. The hop reads it stale-while-revalidate (see the cache section at
+ * the bottom of this file): a live-read metadata index, in-process and in the
+ * shared store when bound, with the real `fetchedAt`; a cold cache starts the
+ * live read in the background and waits only a short grace. Nothing is
+ * bundled: every cached index came from a live retailer read.
  */
-export const EUREKA_COUPON_TTL_MS = 10 * 60 * 1_000;
-export const EUREKA_COUPON_GRACE_MS = 250;
-/** The background refresh may run longer than the grace; it is bounded here. */
-export const EUREKA_COUPON_REFRESH_MS = 8_000;
 
 /** Bounded PDP reads per Xcite collection: the lead offers plus the cheapest
  *  ones (deduped), so the product a card headlines is sampled, not only the
@@ -271,6 +269,77 @@ export function eurekaItemIdOf(url: string): string | null {
 }
 
 /**
+ * REEA-1466 AC-6 — the coupon metadata index of one Eureka feed read. Only
+ * metadata is kept (item id, terms string, expiry); the raw feed payload is
+ * discarded after parsing, and this index is what the shared cache persists.
+ */
+export interface EurekaCouponIndexItem {
+  itid: string;
+  terms: string;
+  termsAr: string;
+  expiresAt: string | null;
+}
+
+/** Parse the live Gift Coupon groups into the metadata index (Cashback is out
+ *  of scope per the ticket). */
+export function eurekaCouponIndexFromFeed(payload: unknown): EurekaCouponIndexItem[] {
+  const out: EurekaCouponIndexItem[] = [];
+  for (const group of eurekaOffersOf(payload)) {
+    const typeId = Number(group.oftypid ?? group.oftyp);
+    const typeName =
+      typeof group.oftypn === "string" ? group.oftypn.trim().toLowerCase() : "";
+    if (typeId !== EUREKA_COUPON_TYPE_ID && typeName !== EUREKA_COUPON_TYPE_NAME) continue;
+    const items = Array.isArray(group.itms) ? group.itms : [];
+    for (const item of items) {
+      if (!item || typeof item !== "object") continue;
+      const rec = item as Record<string, unknown>;
+      const itid = String(rec.itid ?? "").trim();
+      if (!itid) continue;
+      const name = typeof rec.itmn === "string" ? rec.itmn.trim() : "";
+      out.push({
+        itid,
+        terms: name ? `Gift coupon with ${name}` : "Gift coupon",
+        termsAr: "كوبون هدية",
+        expiresAt: eurekaExpiryOf(rec.endt),
+      });
+    }
+  }
+  return out;
+}
+
+/** Map a parsed metadata index onto the offers it names, keyed by offer URL. */
+export function eurekaCouponsFromIndex(
+  items: readonly EurekaCouponIndexItem[],
+  targets: readonly CouponTarget[],
+  fetchedAt: string,
+): Map<string, Coupon> {
+  const byItemId = new Map<string, CouponTarget>();
+  for (const target of targets) {
+    const id = eurekaItemIdOf(target.url);
+    if (id) byItemId.set(id, target);
+  }
+  const out = new Map<string, Coupon>();
+  for (const item of items) {
+    const target = byItemId.get(item.itid);
+    if (!target) continue;
+    out.set(target.url, {
+      id: `eureka:gift-coupon:${item.itid}`,
+      code: null,
+      description: "Gift coupon",
+      discount: "Gift coupon",
+      expiresAt: item.expiresAt,
+      merchant: "Eureka",
+      terms: item.terms,
+      termsAr: item.termsAr,
+      sourceUrl: EUREKA_OFFERS_URL,
+      fetchedAt,
+      deterministic: false,
+    });
+  }
+  return out;
+}
+
+/**
  * Map Eureka's live Gift Coupon feed onto the offers it just answered with,
  * keyed by the offer URL. Cashback groups are skipped (out of scope); a gift
  * coupon's monetary value is not stated in the feed, so the record is
@@ -281,42 +350,7 @@ export function eurekaCouponsFromFeed(
   targets: readonly CouponTarget[],
   fetchedAt: string,
 ): Map<string, Coupon> {
-  const byItemId = new Map<string, CouponTarget>();
-  for (const target of targets) {
-    const id = eurekaItemIdOf(target.url);
-    if (id) byItemId.set(id, target);
-  }
-  const out = new Map<string, Coupon>();
-  for (const group of eurekaOffersOf(payload)) {
-    const typeId = Number(group.oftypid ?? group.oftyp);
-    const typeName =
-      typeof group.oftypn === "string" ? group.oftypn.trim().toLowerCase() : "";
-    if (typeId !== EUREKA_COUPON_TYPE_ID && typeName !== EUREKA_COUPON_TYPE_NAME) continue;
-    const items = Array.isArray(group.itms) ? group.itms : [];
-    for (const item of items) {
-      if (!item || typeof item !== "object") continue;
-      const rec = item as Record<string, unknown>;
-      const itemId = String(rec.itid ?? "");
-      const target = byItemId.get(itemId);
-      if (!target) continue;
-      const name = typeof rec.itmn === "string" ? rec.itmn.trim() : "";
-      const coupon: Coupon = {
-        id: `eureka:gift-coupon:${itemId}`,
-        code: null,
-        description: "Gift coupon",
-        discount: "Gift coupon",
-        expiresAt: eurekaExpiryOf(rec.endt),
-        merchant: "Eureka",
-        terms: name ? `Gift coupon with ${name}` : "Gift coupon",
-        termsAr: "كوبون هدية",
-        sourceUrl: EUREKA_OFFERS_URL,
-        fetchedAt,
-        deterministic: false,
-      };
-      out.set(target.url, coupon);
-    }
-  }
-  return out;
+  return eurekaCouponsFromIndex(eurekaCouponIndexFromFeed(payload), targets, fetchedAt);
 }
 
 /**
@@ -453,9 +487,33 @@ export async function fetchEurekaCoupons(
 }
 
 /* ------------------- REEA-1466 — the stale-while-revalidate feed cache ---- */
+/**
+ * The Eureka feed is slow from the deployed box (the read is real — 200 /
+ * ~5.8 KB / 12 gift coupons — but takes longer than the 1.8 s completion
+ * budget), so awaiting it inside the lane either aborts or pushes Eureka out
+ * of the served snapshot. The hop keeps the last successful LIVE read as a
+ * coupon-metadata index and serves it stale-while-revalidate:
+ *  - in-process cache (instant) + the shared KV store when bound, so every
+ *    server worker sees the same live read instead of each warming its own;
+ *  - cold cache: the live read starts in the background and the attach waits
+ *    at most the grace window, so the offer answer is never delayed;
+ *  - TTL 10 min (inside AC-4's 24 h freshness rule); nothing bundled — every
+ *    cached index came from a live retailer read, and the line still prints
+ *    its real fetch stamp.
+ * AC-6: the persisted index is coupon metadata only (item id, terms string,
+ * expiry) — no user/session/query/fingerprint identifier.
+ */
+export const EUREKA_COUPON_TTL_MS = 10 * 60 * 1_000;
+export const EUREKA_COUPON_GRACE_MS = 250;
+/** The background refresh may run longer than the grace; it is bounded here. */
+export const EUREKA_COUPON_REFRESH_MS = 8_000;
+/** Shared-store key/TTL — the coupon metadata index, not the raw feed. */
+export const EUREKA_COUPON_KV_KEY = "coupons:eureka:feed";
+export const EUREKA_COUPON_KV_TTL_S = 600;
 
 interface EurekaFeedCacheEntry {
-  payload: unknown;
+  /** Coupon metadata only (AC-6). */
+  items: EurekaCouponIndexItem[];
   /** The REAL live-read moment — stamped onto every record it feeds. */
   fetchedAt: string;
 }
@@ -472,14 +530,48 @@ export function resetEurekaFeedCache(): void {
   eurekaFeedInflight = null;
 }
 
-/** The cached live read when it is inside its TTL; null otherwise. */
+function freshEntry(
+  entry: EurekaFeedCacheEntry | null,
+  now: number,
+): EurekaFeedCacheEntry | null {
+  if (!entry) return null;
+  const t = Date.parse(entry.fetchedAt);
+  if (!Number.isFinite(t) || now - t > EUREKA_COUPON_TTL_MS) return null;
+  return entry;
+}
+
+/** The in-process cached live read when it is inside its TTL; null otherwise. */
 export function cachedEurekaFeed(
   now: number = Date.now(),
 ): EurekaFeedCacheEntry | null {
-  if (!eurekaFeedCache) return null;
-  const t = Date.parse(eurekaFeedCache.fetchedAt);
-  if (!Number.isFinite(t) || now - t > EUREKA_COUPON_TTL_MS) return null;
-  return eurekaFeedCache;
+  return freshEntry(eurekaFeedCache, now);
+}
+
+/** Read the shared coupon-metadata index (cross-worker), when a store is bound. */
+async function readSharedEurekaFeed(): Promise<EurekaFeedCacheEntry | null> {
+  const kv = getSharedKv();
+  if (!kv) return null;
+  try {
+    const raw = await kv.get(EUREKA_COUPON_KV_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as EurekaFeedCacheEntry;
+    if (!Array.isArray(parsed.items)) return null;
+    if (typeof parsed.fetchedAt !== "string") return null;
+    return freshEntry(parsed, Date.now());
+  } catch {
+    return null;
+  }
+}
+
+/** Publish a successful live read to the shared store (metadata index only). */
+async function writeSharedEurekaFeed(entry: EurekaFeedCacheEntry): Promise<void> {
+  const kv = getSharedKv();
+  if (!kv) return;
+  try {
+    await kv.set(EUREKA_COUPON_KV_KEY, JSON.stringify(entry), EUREKA_COUPON_KV_TTL_S);
+  } catch {
+    // A failed publish leaves the in-process cache authoritative.
+  }
 }
 
 /**
@@ -497,9 +589,14 @@ export function startEurekaFeedRefresh(
     AbortSignal.timeout(EUREKA_COUPON_REFRESH_MS),
   )
     .then(({ payload }) => {
-      if (payload && generation === eurekaFeedGeneration) {
-        eurekaFeedCache = { payload, fetchedAt: new Date().toISOString() };
-      }
+      if (!payload) return;
+      const entry: EurekaFeedCacheEntry = {
+        items: eurekaCouponIndexFromFeed(payload),
+        fetchedAt: new Date().toISOString(),
+      };
+      if (generation !== eurekaFeedGeneration) return;
+      eurekaFeedCache = entry;
+      return writeSharedEurekaFeed(entry);
     })
     .catch(() => {
       // A failed refresh keeps the previous cached read (it ages out by TTL).
@@ -512,10 +609,10 @@ export function startEurekaFeedRefresh(
 }
 
 /**
- * The lane's coupon attach: use the cached live feed when present; on a cold
- * cache start the live read in the background and give it at most the grace
- * window, so the offers always answer on time and the next query gets the
- * payload instantly. Records carry the cache's real `fetchedAt`.
+ * The lane's coupon attach: use the live index when present (in-process, then
+ * the shared store); on a cold cache start the live read in the background and
+ * give it at most the grace window, so the offers always answer on time.
+ * Records carry the live read's real `fetchedAt`.
  */
 export async function eurekaCouponsForTargets(
   targets: readonly CouponTarget[],
@@ -523,7 +620,11 @@ export async function eurekaCouponsForTargets(
 ): Promise<Map<string, Coupon>> {
   if (targets.length === 0) return new Map();
   let entry = cachedEurekaFeed();
-  if (!entry) {
+  if (!entry) entry = await readSharedEurekaFeed();
+  if (entry) {
+    // Warm the in-process cache from the shared one for the next query.
+    if (!eurekaFeedCache) eurekaFeedCache = entry;
+  } else {
     const refresh = startEurekaFeedRefresh(fetchImpl);
     await Promise.race([
       refresh,
@@ -533,8 +634,8 @@ export async function eurekaCouponsForTargets(
         if (typeof timer === "object" && "unref" in timer) timer.unref();
       }),
     ]);
-    entry = cachedEurekaFeed();
+    entry = cachedEurekaFeed() ?? (await readSharedEurekaFeed());
   }
   if (!entry) return new Map();
-  return eurekaCouponsFromFeed(entry.payload, targets, entry.fetchedAt);
+  return eurekaCouponsFromIndex(entry.items, targets, entry.fetchedAt);
 }

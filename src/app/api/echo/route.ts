@@ -515,7 +515,11 @@ export async function GET(req: Request): Promise<Response> {
     .then(async (res) => ((await res.json()) as { ip?: string }).ip ?? "")
     .catch(() => "");
 
-  const [echo, fallbackIp, luluRaw, pckRaw, sultan, nextstore, luluPinned, pckPinned, jarir, xcite] = await Promise.all([
+  // REEA-1466 — the coupon data source probes ride the SAME fan-out (not an
+  // extra sequential phase), so this route's latency does not grow: the
+  // Eureka feed read and one Xcite PDP read answer alongside the zone probes.
+  void startEurekaFeedRefresh(fetch);
+  const [echo, fallbackIp, luluRaw, pckRaw, sultan, nextstore, luluPinned, pckPinned, jarir, xcite, eurekaFeedRead, xcitePdp] = await Promise.all([
     hopEcho,
     ipOnly,
     probeZone(fetch, LULU_URL, {}),
@@ -541,6 +545,10 @@ export async function GET(req: Request): Promise<Response> {
     // lane uses (one shared Agent, no second pool), so the cell reports what
     // the shelf actually does instead of a neighbouring h1 probe.
     probeXcite(xciteH2Fetch),
+    // REEA-1466 — Eureka Gift Coupon feed read from this egress.
+    fetchEurekaOffersFeed(fetch, AbortSignal.timeout(COUPON_WINDOW_MS)),
+    // REEA-1466 — one Xcite PDP promotion read over the lane transport.
+    probeXciteCouponPdp(),
   ]);
   // REEA-1221 — the browser tier probe rides the Next Store collector's own
   // URL + content selector, bounded by the tier's own windows. The runtime's
@@ -599,14 +607,10 @@ export async function GET(req: Request): Promise<Response> {
   }
   // REEA-1466 — the live coupon data source as THIS egress sees it: the
   // Eureka Gift Coupon feed read (status/bytes/parsed Gift Coupon count) and
-  // one Xcite PDP promotion read. The shelf's coupon hop is silent-by-design
-  // on failure, so without this cell a zero coupon card on production cannot
-  // say whether the feed was blocked, slow, or simply had no record.
-  void startEurekaFeedRefresh(fetch);
-  const [eurekaFeedRead, xcitePdp] = await Promise.all([
-    fetchEurekaOffersFeed(fetch, AbortSignal.timeout(COUPON_WINDOW_MS)),
-    probeXciteCouponPdp(),
-  ]);
+  // one Xcite PDP promotion read (both already resolved inside the probe
+  // fan-out above). The shelf's coupon hop is silent-by-design on failure, so
+  // without this cell a zero coupon card on production cannot say whether the
+  // feed was blocked, slow, or simply had no record.
   const coupons = { eurekaFeed: eurekaFeedRead.probe, xcitePdp };
   // REEA-837 — the budget is observable on success responses too, so a burst
   // is diagnosable before it trips.
