@@ -622,11 +622,21 @@ export async function probeRelay(capMs: number = RELAY_PROBE_CAP_MS): Promise<Re
   // holding the answer open.
   const withCap = async <T,>(p: Promise<T>, ms: number): Promise<T | typeof RELAY_TIMEOUT_SENTINEL> =>
     Promise.race([p, new Promise<typeof RELAY_TIMEOUT_SENTINEL>((r) => setTimeout(() => r(RELAY_TIMEOUT_SENTINEL), ms))]);
+  // REEA-1465 — the probe must exercise the provider, not its cache. The two
+  // fixed probe URLs are warm almost always (the echo cell answered from the
+  // store in ~23 ms on every read), so the cell could never say whether the
+  // reader tier was healthy from this egress — it only ever replayed. A
+  // rotating parameter busts the body cache per read while leaving the page
+  // identical (Magento and the LuLu list both ignore unknown params), so the
+  // cell now reports a real render each time.
+  const probeTag = `reemco_probe=${Math.floor(Date.now() / 60_000)}`;
+  const nextUrl = `${NEXTSTORE_URL}&${probeTag}`;
+  const luluUrl = `${LULU_LIST_URL}&${probeTag}`;
   const nextStart = Date.now();
-  const nextCall = withCap(relayMarkdown(NEXTSTORE_URL, "Search results for").catch(() => ""), capMs);
+  const nextCall = withCap(relayMarkdown(nextUrl, "Search results for").catch(() => ""), capMs);
   const luluStart = Date.now();
   const luluCall = withCap(
-    jinaClearedHtml(LULU_LIST_URL, LULU_RELAY_MARKERS, {
+    jinaClearedHtml(luluUrl, LULU_RELAY_MARKERS, {
       waitForSelector: '[data-testid="product-price"]',
     }).catch(() => ""),
     capMs,
