@@ -240,31 +240,32 @@ describe("REEA-1430 AC-1 — iphone 15: the phone leads, the frame screen is bel
 });
 
 describe("REEA-1430 AC-2 — ps5: no console answered, so the page says so", () => {
-  it("states the model-intent line and names the closest match (EN)", () => {
+  it("states one no-exact-match sentence and names the closest match (EN)", () => {
     const { container } = renderPlain(PS5_CONTROLLERS, "ps5", "en");
     const line = container.querySelector("[data-zero-hero]") as HTMLElement;
     expect(line).not.toBeNull();
     expect(line.getAttribute("data-zero-hero-kind")).toBe("model-accessory");
     const text = line.textContent ?? "";
-    expect(text).toContain("No exact match for");
-    expect(text).toContain("showing compatible accessories");
-    // QA's FAIL on served e0b2adf: the CEO-approved AC-10 wording must also
-    // appear on a zero-primary shelf, even when the answers are accessories,
-    // and both query occurrences must be bidi-isolated and rendered.
+    // REEA-1492 — ONE statement per zero-primary shelf. The CEO-approved AC-10
+    // wording is the binding sentence; the older AC-2 accessories clause that
+    // repeated the "no exact match" claim in the same line is gone (the
+    // labelled accessory band below carries the compatibility claim).
     expect(text).toContain("Showing similar items — no exact match for “ps5”");
+    expect(text).not.toContain("showing compatible accessories");
+    expect(text.match(/no exact match/gi) ?? []).toHaveLength(1);
     expect(text).toContain("PS5");
     expect(text).toContain("Sony PS5 DualSense Wireless Controller");
     // It is not also a "0 results" page: the cards answer the shelf.
     expect(container.querySelector("[data-empty-state]")).toBeNull();
   });
 
-  it("states it in Arabic too", () => {
+  it("states it in Arabic too, once", () => {
     const { container } = renderPlain(PS5_CONTROLLERS, "ps5", "ar");
     const line = container.querySelector("[data-zero-hero]") as HTMLElement;
     expect(line).not.toBeNull();
-    expect(line.textContent).toContain("لا يوجد مطابق تام");
-    expect(line.textContent).toContain("نعرض الملحقات المتوافقة");
     expect(line.textContent).toContain("نعرض عناصر مشابهة — لا يوجد مطابق تام لـ«ps5»");
+    expect(line.textContent).not.toContain("نعرض الملحقات المتوافقة");
+    expect((line.textContent ?? "").match(/لا يوجد مطابق تام/g) ?? []).toHaveLength(1);
     expect(line.textContent).not.toContain("No exact match");
   });
 });

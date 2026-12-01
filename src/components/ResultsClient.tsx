@@ -1018,12 +1018,15 @@ function ExactModelCountLine({
   );
 }
 
-/* REEA-1430 — the zero-hero honesty line. It sits ABOVE the first card on a
-   shelf that holds no card answering the query: AC-2's model-intent shape
-   ("No exact match for “PS5” — showing compatible accessories") and the PM's
-   category-word shape ("Showing similar items — no exact match"). The closest
-   card is named from the shelf's own payload — never invented. The query and
-   the title stay bidi-isolated so the Arabic sentence keeps its RTL order. */
+/* REEA-1430 / REEA-1492 — the zero-hero honesty line. It sits ABOVE the first
+   card on a shelf that holds no card answering the query and states the
+   CEO-approved AC-10 wording ("Showing similar items — no exact match"). One
+   statement per zero-primary shelf: the model-intent accessories clause was
+   removed because it repeated the same "no exact match" claim in the same
+   line (served `ps5` read broken); the labelled accessory band below already
+   carries the compatibility claim. The closest card is named from the shelf's
+   own payload — never invented. The query and the title stay bidi-isolated so
+   the Arabic sentence keeps its RTL order. */
 function ZeroHeroLine({
   decision,
   query,
@@ -1035,12 +1038,10 @@ function ZeroHeroLine({
 }) {
   const l = locale ?? clientLocale();
   const t = getStrings(l);
-  const template =
-    decision.kind === "model-accessory" ? t.zeroHeroModelLine : t.zeroHeroSimilarLine;
-  // REEA-1430 — a zero-primary line may name the query more than once (the
-  // model-intent line states both AC-2's and AC-10's sentences). Split on every
-  // occurrence and bidi-isolate each, instead of dropping everything after the
-  // second `{q}`.
+  // REEA-1492 — one statement per zero-primary shelf: both kinds render the
+  // AC-10 similar-items sentence. Split on every `{q}` occurrence so each query
+  // mention stays bidi-isolated; this template carries exactly one.
+  const template = t.zeroHeroSimilarLine;
   const parts = template.split("{q}");
   return (
     <p
@@ -2288,9 +2289,9 @@ function StageEmptyState(props: {
     props.queriedTotal ?? DEFAULT_LANE_TOTAL,
     props.queriedLanes ?? [],
   );
-  // REEA-1430 — a zero-primary shelf with cards to show states WHY it has no
-  // hero ("No exact match … showing compatible accessories" / "showing similar
-  // items"), and does not also claim "0 results" over a painted shelf. The
+  // REEA-1430 / REEA-1492 — a zero-primary shelf with cards to show states WHY
+  // it has no hero ("showing similar items — no exact match"), one statement
+  // per shelf, and does not also claim "0 results" over a painted shelf. The
   // decision reads the payload's own intent/scope, never a client guess. A
   // filter-hidden zero keeps its existing filter line; a degraded run keeps the
   // panel as the one story.

@@ -392,14 +392,12 @@ const en = {
   accessoryBandLabel: "Accessories & compatibility",
   accessoryBandAria: "Accessories & compatibility",
   accessoryChip: "Accessory",
-  // REEA-1430 — the zero-hero honesty line, above the first card. QA's FAIL on
-  // served e0b2adf: a zero-primary shelf must carry the CEO-approved
-  // "Showing similar items — no exact match" wording of AC-10 even when the
-  // answers are compatible accessories (ps5), so the model-intent line states
-  // BOTH: AC-2's accessories clause and AC-10's similar-items sentence.
-  zeroHeroModelLine:
-    "No exact match for “{q}” — showing compatible accessories. Showing similar items — no exact match for “{q}”",
-  // REEA-1430 AC-10 — the CEO-approved category-word wording names the query.
+  // REEA-1430 AC-10 — the CEO-approved zero-hero wording names the query. ONE
+  // statement per zero-primary shelf: REEA-1492 removed the model-intent
+  // accessories clause that repeated the "no exact match" claim inside the
+  // same line (served `ps5` stated it twice and read broken). The labelled
+  // accessory band below already carries the compatibility claim, so this one
+  // sentence owns the no-exact-match statement on every zero-primary shelf.
   zeroHeroSimilarLine: "Showing similar items — no exact match for “{q}”",
   zeroHeroClosest: "Closest match: “{title}”",
   zeroHeroAria: "No exact match",
@@ -968,12 +966,10 @@ const ar: typeof en = {
   accessoryBandLabel: "الملحقات والتوافق",
   accessoryBandAria: "الملحقات والتوافق",
   accessoryChip: "ملحق",
-  // REEA-1430 — the Arabic zero-hero line. Translated, not an English leak
-  // (AC-6); the query and closest-match title stay bidi-isolated at the call
-  // site so the sentence keeps its RTL order.
-  zeroHeroModelLine:
-    "لا يوجد مطابق تام لـ«{q}» — نعرض الملحقات المتوافقة. نعرض عناصر مشابهة — لا يوجد مطابق تام لـ«{q}»",
-  // REEA-1430 AC-10/AC-11 — the Arabic category-word wording names the query.
+  // REEA-1430 AC-10/AC-11 — the Arabic zero-hero wording names the query (one
+  // statement per zero-primary shelf, REEA-1492). Translated, not an English
+  // leak (AC-6); the query and closest-match title stay bidi-isolated at the
+  // call site so the sentence keeps its RTL order.
   zeroHeroSimilarLine: "نعرض عناصر مشابهة — لا يوجد مطابق تام لـ«{q}»",
   zeroHeroClosest: "أقرب مطابقة: «{title}»",
   zeroHeroAria: "لا يوجد مطابق تام",

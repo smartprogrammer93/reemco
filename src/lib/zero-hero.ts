@@ -14,8 +14,10 @@
  * The decision is deliberately conservative:
  *  - a category word always states the similar-items line (AC-10), because no
  *    exact model was named even when in-category products lead the hero band;
- *  - a model query with no hero card states the compatible-accessories line
- *    (AC-2) when companions answered, else the similar-items line;
+ *  - a model query with no hero card states the similar-items line (AC-10)
+ *    whether companions answered or not; the labelled accessory band already
+ *    carries the "compatible accessories" claim (REEA-1492 — the old combined
+ *    sentence repeated the no-exact-match claim in one line);
  *  - an accessory query is NOT a "no exact match" page: its accessories are
  *    the answer (AC-5), so no line is claimed;
  *  - a feed that predates the classifier carries no `intent`, so the page
@@ -40,10 +42,10 @@ export interface ZeroHeroDecision {
  * `heroCount` the number of hero-scope cards the shelf holds, `accessoryCount`
  * the companion cards that answered instead, and `hasCards` whether the shelf
  * has any card at all to name as the closest match. When the query names a
- * model and only companions answered, the line says so explicitly ("showing
- * compatible accessories"); a category word states the similar-items line
- * (AC-10) whether or not in-category products lead; every other zero-hero
- * shelf states the similar-items line.
+ * model and only companions answered, the kind still records that fact
+ * (`model-accessory`), but the rendered sentence is the single AC-10
+ * similar-items line; a category word states that same line (AC-10) whether or
+ * not in-category products lead; every other zero-hero shelf states it too.
  */
 export function zeroHeroDecision(input: {
   intent: QueryIntent | null;
