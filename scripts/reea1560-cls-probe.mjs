@@ -43,6 +43,8 @@ const THROTTLE = opt("throttle", "slow3g");
 const CLS_BUDGET = Number(opt("budget", 0.105));
 const ONLY_VP = opt("vp", "");
 const ONLY_LOCALE = opt("locale", "");
+const ONLY_ROUTES = (opt("only", "") || "").split(",").filter(Boolean);
+const ABLATE = args.includes("--ablate");
 const UA =
   "Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Mobile/15E148 Safari/604.1";
 
@@ -150,12 +152,20 @@ const INIT = () => {
     if (!f && !mn) return;
     const fr = f ? f.getBoundingClientRect() : null;
     const mr = mn ? mn.getBoundingClientRect() : null;
+    // The guard only works at first paint if the app sheet is ALREADY applied
+    // when the shell paints: record the computed min-block-size of main and a
+    // known app-sheet value (the 560px/640px skeleton card) on every sample.
+    const sk = document.querySelector(".skeleton-card");
+    const hd = document.querySelector(".site-header");
     m.samples.push({
       tag,
       t: Math.round(performance.now()),
       footerTop: fr ? Math.round(fr.top) : null,
       footerH: fr ? Math.round(fr.height) : null,
       mainH: mr ? Math.round(mr.height) : null,
+      mainMin: mn ? getComputedStyle(mn).minBlockSize : null,
+      sheetApplied: sk ? getComputedStyle(sk).minHeight : null,
+      headerH: hd ? getComputedStyle(hd).height : null,
       vh: window.innerHeight,
       ready: document.readyState,
     });
@@ -209,7 +219,9 @@ const INIT = () => {
 async function main() {
   const stamp = await getStreamed("/__commit.txt", "en");
   console.log(`STAMP | ${(stamp.text.trim() || "?").slice(0, 12)}`);
-  const routes = ROUTES[MODE] ?? ROUTES.matrix;
+  const routes = (ROUTES[MODE] ?? ROUTES.matrix).filter(
+    (r) => !ONLY_ROUTES.length || ONLY_ROUTES.includes(r.label),
+  );
   const browser = await launchBrowser();
   let failures = 0;
   try {
@@ -240,8 +252,19 @@ async function main() {
             const sep = route.path.includes("?") ? "&" : "?";
             const url = `${BASE}${route.path}${sep}_r=${Date.now()}-${r}-${locale}-${vp.w}`;
             try {
-              const resp = await page.goto(url, { waitUntil: "load", timeout: 45_000 });
-              const status = resp?.status() ?? 0;
+              // The box rate-limits bursts (HTTP 429 → Next's error page, no
+              // layout): retry with backoff instead of recording a 0.0000 CLS
+              // for a document that never rendered.
+              let resp = null;
+              let status = 0;
+              for (let attempt = 0; attempt < 4; attempt++) {
+                resp = await page.goto(url, { waitUntil: "load", timeout: 45_000 });
+                status = resp?.status() ?? 0;
+                if (status !== 429 && status < 500) break;
+                const wait = 12_000 * (attempt + 1);
+                console.log(`    RETRY | HTTP ${status} — ${wait}ms backoff`);
+                await page.waitForTimeout(wait);
+              }
               await page.waitForFunction(
                 () => {
                   const mm = window.__r1560;
@@ -266,11 +289,15 @@ async function main() {
               const first = footerSamples[0] ?? null;
               const settled = m.samples[m.samples.length - 1] ?? null;
               const footerSources = m.shifts.flatMap((s) => s.sources.filter((x) => x.startsWith("footer")));
+              const fcp = m.paints.find((p) => p.name === "first-contentful-paint")?.t ?? null;
+              // Geometry painted at FCP: the last sample at or before the paint
+              // entry (rAF samples run just before the frame is committed).
+              const atFcp = fcp == null ? null : [...m.samples].filter((s) => s.t <= fcp + 40).slice(-1)[0] ?? null;
               const cls = Number(m.cls.toFixed(4));
               const bad = cls > CLS_BUDGET;
               if (bad) failures++;
               console.log(
-                `RUN | r${r} | ${locale}(${chrome.lang}/${chrome.dir || "ltr"}) | ${vp.w}x${vp.h} | ${route.label} | HTTP ${status} | CLS ${cls.toFixed(4)} | shifts ${m.shifts.length} | samples ${m.samples.length} | footer-min-y ${minFooterTop} (above-fold samples ${aboveFold.length}) | main-first ${first?.mainH ?? "-"} | settled main ${settled?.mainH ?? "-"} footer-y ${settled?.footerTop ?? "-"} | domReady ${m.domReady ?? "-"}ms | ${bad ? "FAIL" : "ok"}`,
+                `RUN | r${r} | ${locale}(${chrome.lang}/${chrome.dir || "ltr"}) | ${vp.w}x${vp.h} | ${route.label} | HTTP ${status} | CLS ${cls.toFixed(4)} | shifts ${m.shifts.length} | samples ${m.samples.length} | FCP ${fcp ?? "-"}ms | at-FCP main-h ${atFcp?.mainH ?? "-"} min-block ${atFcp?.mainMin ?? "-"} sheet ${atFcp?.sheetApplied ?? "-"} footer-y ${atFcp?.footerTop ?? "-"} | footer-min-y ${minFooterTop} (above-fold samples ${aboveFold.length}) | first main-h ${first?.mainH ?? "-"} min-block ${first?.mainMin ?? "-"} sheet ${first?.sheetApplied ?? "-"} header ${first?.headerH ?? "-"} | settled main ${settled?.mainH ?? "-"} footer-y ${settled?.footerTop ?? "-"} | domReady ${m.domReady ?? "-"}ms | ${bad ? "FAIL" : "ok"}`,
               );
               if (!chrome.hasMain || !chrome.hasFooter || m.samples.length === 0) {
                 console.log(
@@ -286,6 +313,31 @@ async function main() {
                 );
               }
               if (footerSources.length) console.log(`    footer is a shift source: ${footerSources.slice(0, 3).join(" | ")}`);
+              if (ABLATE) {
+                // AC2 — settled geometry must not depend on the guard: drop the
+                // reserve on the settled DOM and re-measure. Equal numbers prove
+                // the floor is below the real content (no new whitespace).
+                const ab = await page.evaluate(() => {
+                  const mn = document.querySelector("main#main");
+                  const f = document.querySelector("footer.rc-footer");
+                  if (!mn || !f) return null;
+                  const read = () => ({
+                    mainH: Math.round(mn.getBoundingClientRect().height),
+                    footerTop: Math.round(f.getBoundingClientRect().top),
+                  });
+                  const before = { ...read(), minBlock: getComputedStyle(mn).minBlockSize };
+                  mn.style.minBlockSize = "0px";
+                  const after = read();
+                  mn.style.minBlockSize = "";
+                  return { before, after };
+                });
+                if (ab) {
+                  const same = ab.before.mainH === ab.after.mainH && ab.before.footerTop === ab.after.footerTop;
+                  console.log(
+                    `    ABLATE | settled min-block ${ab.before.minBlock} | main ${ab.before.mainH}->${ab.after.mainH} footer-y ${ab.before.footerTop}->${ab.after.footerTop} | ${same ? "unchanged (guard adds no height)" : "GUARD ADDS HEIGHT"}`,
+                  );
+                }
+              }
             } catch (e) {
               console.log(`RUN | r${r} | ${locale} | ${vp.w}x${vp.h} | ${route.label} | ERROR ${e.message?.slice(0, 120)}`);
             }
