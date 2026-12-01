@@ -60,16 +60,24 @@
  */
 import { buildDeployProvenance } from "@/lib/deploy-ledger";
 import { readLatencyTripwire } from "@/lib/latency-tripwire";
+// REEA-1527 — the shared diagnostic gate: no-store on every answer plus the
+// namespaced REEA-827 caller budget, enforced BEFORE the ledger/tripwire reads.
+import { DEPLOYS_RATE_LIMIT, diagnosticDenied, gateDiagnostic } from "@/lib/public-diagnostics";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
-export async function GET(): Promise<Response> {
+export async function GET(req?: Request): Promise<Response> {
+  // REEA-1527 — the gate sits ahead of the two local file reads: a spent caller
+  // answers 429 without touching the ledger volume. The bucket is namespaced
+  // (`deploys:<ip>`) so it cannot drain /api/health's bare-IP budget.
+  const gate = await gateDiagnostic(req, "deploys", DEPLOYS_RATE_LIMIT);
+  if (!gate.allowed) return diagnosticDenied(gate);
   return Response.json(
     { ...buildDeployProvenance(), latency: readLatencyTripwire() },
     {
       status: 200,
-      headers: { "cache-control": "no-store" },
+      headers: gate.headers,
     },
   );
 }

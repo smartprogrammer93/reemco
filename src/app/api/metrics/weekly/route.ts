@@ -227,8 +227,10 @@ import { filterLegacyProbeTerms, readQueryTerms, topQueryTerms } from "@/lib/que
 import type { QueryTermsMap } from "@/lib/query-terms";
 // REEA-1134 F5 — this read is the last API route without a rate-limit gate;
 // it now rides the same REEA-827 shared fixed-window gate as its siblings.
-import { checkRateLimitShared } from "@/lib/rate-limit-kv";
-import { rateLimitHeaders } from "@/lib/rate-limit";
+// REEA-1527 — the gate and its `cache-control: no-store` header are shared by
+// all four public diagnostics (lib/public-diagnostics.ts), so a route cannot
+// ship with only one of the two invariants.
+import { diagnosticDenied, gateDiagnostic } from "@/lib/public-diagnostics";
 // REEA-1396 — the published CTR basis label quotes the SERVED stamp, so a
 // reader can tie the number to the build that produced it (the same stamp
 // /api/health and /__commit.txt serve).
@@ -427,12 +429,6 @@ export function coverageBasisCompleteForWeek(week: string): boolean {
   return start !== null && start > COVERAGE_COUNTERS_SHIPPED_AT_MS;
 }
 
-// Same caller key as the sibling gated routes (first X-Forwarded-For hop).
-function clientKey(req: Request): string {
-  const fwd = req.headers.get("x-forwarded-for");
-  return (fwd ? fwd.split(",")[0].trim() : "") || req.headers.get("x-real-ip") || "unknown";
-}
-
 function parseWeeksParam(raw: string | null): number {
   const n = Number.parseInt(raw ?? "", 10);
   if (!Number.isFinite(n) || n < 1) return 8;
@@ -497,16 +493,12 @@ export function sharesByWeek(events: FunnelEvent[]): Record<string, number> {
 export async function GET(req: Request): Promise<Response> {
   // REEA-1134 F5 — gate ahead of the store reads: a spent caller answers 429
   // without touching the weekly counters or the funnel store.
-  const gate = await checkRateLimitShared(
-    `metrics-weekly:${clientKey(req)}`,
-    Date.now(),
-    WEEKLY_METRICS_RATE_LIMIT,
-  );
-  if (!gate.allowed) {
-    return Response.json({ error: "rate limit exceeded" }, { status: 429, headers: rateLimitHeaders(gate) });
-  }
+  // REEA-1527 — the same gate carries `cache-control: no-store` on the 200/503
+  // answers, so the published window is never served from a cache.
+  const gate = await gateDiagnostic(req, "metrics-weekly", WEEKLY_METRICS_RATE_LIMIT);
+  if (!gate.allowed) return diagnosticDenied(gate);
   // REEA-837 wire shape: the budget stays observable on the 200/503 answers.
-  const gateHeaders = rateLimitHeaders(gate);
+  const gateHeaders = gate.headers;
 
   const windowWeeks = parseWeeksParam(new URL(req.url).searchParams.get("weeks"));
   const [read, events, terms] = await Promise.all([

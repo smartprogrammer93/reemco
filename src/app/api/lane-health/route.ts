@@ -42,6 +42,13 @@
  * store is not a failure — the table is simply empty.
  */
 import { DEFAULT_RETIRED_LANES, readLaneHealth, utcDayOf } from "@/lib/collect/lane-health";
+// REEA-1527 — the shared diagnostic gate: no-store on every answer plus the
+// namespaced REEA-827 caller budget, enforced BEFORE the shared-store read.
+import {
+  LANE_HEALTH_RATE_LIMIT,
+  diagnosticDenied,
+  gateDiagnostic,
+} from "@/lib/public-diagnostics";
 import {
   LANE_QUARANTINE_MIN_ATTEMPTS,
   LANE_QUARANTINE_OWNER,
@@ -60,7 +67,12 @@ import {
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
-export async function GET(): Promise<Response> {
+export async function GET(req?: Request): Promise<Response> {
+  // REEA-1527 — the gate sits ahead of `readLaneHealth()`: a spent caller
+  // answers 429 without touching Valkey. The bucket is namespaced
+  // (`lane-health:<ip>`) so it cannot drain /api/health's bare-IP budget.
+  const gate = await gateDiagnostic(req, "lane-health", LANE_HEALTH_RATE_LIMIT);
+  if (!gate.allowed) return diagnosticDenied(gate);
   const now = Date.now();
   const read = await readLaneHealth();
   const state = read.reachable ? read.state : { version: 1 as const, lanes: {} };
@@ -129,6 +141,6 @@ export async function GET(): Promise<Response> {
         breaches: laneTodayBreaches(state, now),
       },
     },
-    { status: 200, headers: { "cache-control": "no-store" } },
+    { status: 200, headers: gate.headers },
   );
 }

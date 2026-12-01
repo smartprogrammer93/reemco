@@ -8,6 +8,12 @@
  * Pins: under-budget 200 with the normal probe report, drained-bucket 429
  * with ZERO upstream fetches (fail closed), and per-caller isolation on
  * recovery within the same window.
+ *
+ * REEA-1527 — /api/echo was the only one of the four public diagnostics whose
+ * answer carried no `cache-control`, so a browser or a future CDN could replay
+ * a stale hop/zone answer. Both the 200 and the 429 now pin
+ * `cache-control: no-store`, mirroring /api/lane-health, /api/deploys and
+ * /api/metrics/weekly. These assertions fail on the pre-fix route.
  */
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -36,6 +42,8 @@ describe("REEA-782 GET /api/echo rate limit", () => {
   it("under-budget caller gets 200 with the normal probe report shape", async () => {
     const res = await GET(echoReq("203.0.113.9"));
     expect(res.status).toBe(200);
+    // REEA-1527 — a live egress diagnostic must never be heuristically cached.
+    expect(res.headers.get("cache-control")).toBe("no-store");
     const body = (await res.json()) as { zones: Record<string, unknown>; checkedAt: string };
     // Probes ran (offline stub answered each), report shape intact.
     // REEA-1009 S2(ii) — the Next Store tripwire zone joins the set (I-4:
@@ -61,6 +69,8 @@ describe("REEA-782 GET /api/echo rate limit", () => {
     expect(res.status).toBe(429);
     const body = (await res.json()) as { error: string };
     expect(body.error).toBe("rate limit exceeded");
+    // REEA-1527 — the denial carries the same no-store header as the 200.
+    expect(res.headers.get("cache-control")).toBe("no-store");
     expect(fetchCalls).toBe(0);
   });
 

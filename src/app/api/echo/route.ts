@@ -93,8 +93,11 @@ import { readRuntimeMemory } from "@/lib/runtime-memory";
 // window otherwise). Gate sits ahead of the probe fan-out: past the limit
 // the route answers 429 with ZERO upstream fetches.
 import { after } from "next/server";
-import { checkRateLimitShared } from "@/lib/rate-limit-kv";
-import { rateLimitHeaders } from "@/lib/rate-limit";
+// REEA-1527 — the shared diagnostic gate (no-store on every answer + the
+// namespaced REEA-827 caller budget) is one contract for all four public JSON
+// diagnostics; see lib/public-diagnostics.ts. Echo keeps its existing 120/min
+// budget (the helper's default).
+import { diagnosticDenied, gateDiagnostic } from "@/lib/public-diagnostics";
 import { recordEchoZoneStatus } from "@/lib/collect/zone-status";
 
 export const runtime = "nodejs";
@@ -662,13 +665,6 @@ export async function probeRelay(capMs: number = RELAY_PROBE_CAP_MS): Promise<Re
     },
   };
 }
-// Same caller key as the sibling /api/health and /api/events limiters
-// (client IP from the proxy chain).
-function clientKey(req: Request): string {
-  const fwd = req.headers.get("x-forwarded-for");
-  return (fwd ? fwd.split(",")[0].trim() : "") || req.headers.get("x-real-ip") || "unknown";
-}
-
 // REEA-1250 — the runtime memory picture (cgroup limit/current/anonymous,
 // Node RSS/heap, and whether the image's explicit heap cap is in force) comes
 // from the shared `runtime-memory` module, so the recycle policy and this
@@ -682,10 +678,10 @@ export async function GET(req: Request): Promise<Response> {
   // REEA-826 — the memory bucket is per serverless instance; the deployment-
   // wide budget is supplied by the REEA-827 shared-KV counter when the KV
   // binding is present (per-instance fallback otherwise).
-  const gate = await checkRateLimitShared(`echo:${clientKey(req)}`, Date.now());
-  if (!gate.allowed) {
-    return Response.json({ error: "rate limit exceeded" }, { status: 429, headers: rateLimitHeaders(gate) });
-  }
+  // REEA-1527 — the denial (and the 200 below) also carries `cache-control:
+  // no-store`, so a live egress answer is never heuristically cached.
+  const gate = await gateDiagnostic(req, "echo");
+  if (!gate.allowed) return diagnosticDenied(gate);
   // The hop identity rides verbatim to the echo services, so what they report
   // IS what the retailer zones see from this runtime (headers + source IP).
   const hopEcho: Promise<{ headers: Record<string, string>; originIp: string; error?: string }> = fetch(HEADER_ECHO_URL, {
@@ -858,6 +854,7 @@ export async function GET(req: Request): Promise<Response> {
       identity: VERIFIED_BOT_HEADERS["user-agent"],
       checkedAt: new Date().toISOString(),
     },
-    { headers: rateLimitHeaders(gate) },
+    // REEA-1527 — no-store + the REEA-837 budget view on the success answer.
+    { headers: gate.headers },
   );
 }
