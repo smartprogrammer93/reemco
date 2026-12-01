@@ -141,6 +141,11 @@
   --rc-row-h: 64px;          /* desktop offer row */
   --rc-row-h-mobile: 64px;   /* 375 two-line offer row */
   --rc-tap: 44px;            /* WCAG 2.2 AA target floor */
+  /* REEA-1493 — the settled rank-1 card's reserved height for the streamed
+     first flush (measured 615–775px on the live AR 1280 laptop shelf). The
+     640/560 tiers are the shipped .skeleton-card geometry, so the reserve is
+     the card slot rather than a 192px ghost. */
+  --rc-first-card-reserve: 640px;
 
   /* Shape */
   --rc-radius-control: 2px;
@@ -1013,33 +1018,64 @@ html[lang="ar"] .coverage-line {
   word-break: normal;
 }
 /* REEA-1472 — the invisible reserves for the late above-shelf block. The
-   settled AR coverage sentence wraps to ~7 lines at 1280 and ~11 at 375, so
-   the old 2lh ghost under-reserved by ~74px and a late coverage/meta boundary
-   pushed the already painted shelf down (the AR 1280 laptop CLS). The ghost is
-   `visibility:hidden`, so a generous reserve costs no visible pixels; the tier
-   tracks the settled sentence's real wrapping per locale and viewport. */
-[data-coverage-ghost="true"] {
+   settled AR coverage sentence wraps to ~6 lines at 1280 and ~10 at 375, so
+   the old 2lh ghost under-reserved and a late coverage/meta boundary pushed
+   the already painted shelf down (the AR 1280 laptop CLS).
+   REEA-1493 — the tier is now the SETTLED box on BOTH sides of the boundary:
+   the selector is the settled line's own `.meta-stamp.coverage-line` grammar
+   (the ghost carries the identical classes), not a ghost-only hook. Before
+   this the ghost reserved 7lh of the AR 14px/21px stamp override while the
+   settled line paints at the results-surface 12px/18px floor — a ~40px
+   shrink that moved the shelf on every cold serve. Reserving the settled
+   wrapping (6lh desktop, 10lh AR / 9lh EN at 375 — measured on the live
+   shelf) makes the swap height-neutral; an over-reserve is invisible blank
+   space under a hidden box, a pixel change on neither side. The has-status
+   tier below still owns the pending-chip box (later rule, same weight). */
+.meta-stamp.coverage-line {
 
   min-height: 2lh !important;
 }
 @media (min-width: 641px){
-[data-coverage-ghost="true"] {
+.meta-stamp.coverage-line {
 
-    min-height: 3lh !important;
-  }
-html[lang="ar"] [data-coverage-ghost="true"] {
-
-    min-height: 7lh !important;
+    min-height: 6lh !important;
   }
 }
 @media (max-width: 640px){
-[data-coverage-ghost="true"] {
+.meta-stamp.coverage-line {
 
-    min-height: 4lh !important;
+    min-height: 9lh !important;
   }
-html[lang="ar"] [data-coverage-ghost="true"] {
+html[lang="ar"] .meta-stamp.coverage-line {
 
-    min-height: 11lh !important;
+    min-height: 10lh !important;
+  }
+}
+/* REEA-1493 — the streamed first-flush card slot. The 3 collecting rows alone
+   reserve 192px, so the rank-1 card segment (615–775px at desktop) grew the
+   grid inside the viewport and pushed the shelf below it down. The slot
+   reserves the settled card geometry; the rows paint at its top. */
+.rc-first-flush-slot {
+
+  min-height: var(--rc-first-card-reserve);
+}
+@media (max-width: 640px){
+.rc-first-flush-slot {
+
+    min-height: 560px;
+  }
+}
+/* REEA-1493 — the zero-hero honesty line's first-flush slot (see
+   ZeroHeroReserve): 2 settled lines at desktop, 4 at 375, on the settled
+   line's own font. Hidden, so the reserve costs no pixels. */
+.zero-hero-reserve {
+
+  min-height: 2lh;
+}
+@media (max-width: 640px){
+.zero-hero-reserve {
+
+    min-height: 4lh;
   }
 }
 /* The meta ghost is a wrapper only: its hidden children carry the settled

@@ -51,13 +51,19 @@ export function coverageLhTier(locale?: string): number {
    sentence, sized to the locale's lh tier, so the real coverage line swaps
    into its own box and paints in-slot from the first streamed flush.
    REEA-1472 — the tier now follows the SETTLED sentence's real wrapping per
-   viewport (the AR sentence is ~7 lines at 1280 and ~11 at 375), so a late
-   coverage line cannot push the shelf down; see `.coverage-ghost` in
-   globals.css. The ghost is invisible, so an over-reserve costs no pixels. */
+   viewport, so a late coverage line cannot push the shelf down; see
+   `.coverage-line` in globals.css. The ghost is invisible, so a generous
+   reserve costs no pixels.
+   REEA-1493 — the ghost now carries the settled line's OWN `rc-coverage-top`
+   class. It used to omit it, so the ghost inherited the AR 14px/21px stamp
+   override while the settled line paints at the 12px/18px results-surface
+   floor: the reserve and the settled box disagreed by a line and every late
+   coverage line moved the shelf ~28px (the residual AR 1280 laptop CLS). The
+   shared class is the identical-markup rule (REEA-224) for this slot. */
 export function StampGhost({ locale }: { locale?: string } = {}) {
   return (
     <p
-      className="meta-stamp coverage-line"
+      className="meta-stamp coverage-line rc-coverage-top"
       aria-hidden
       data-coverage-ghost="true"
       style={{ visibility: "hidden", minHeight: `${coverageLhTier(locale)}lh` }}
@@ -73,11 +79,16 @@ export function StampGhost({ locale }: { locale?: string } = {}) {
    painted shelf down (~194px on AR 1280 laptop — the dominant remaining CLS).
    These hidden lines carry the SAME classes as the settled lines, so the
    reserve and the settled block share their typography and line count at
-   1280; the swap changes no height and the shelf never moves. */
+   1280; the swap changes no height and the shelf never moves.
+   REEA-1493 — the first hidden line used to ride the `.meta-stamp` grammar,
+   which is 24px tall here, while the settled count line is the 16px
+   `.rc-results-meta`: the reserve over-ran by 8px and every late meta block
+   moved the shelf (the residual AR 1280 laptop CLS). It now carries the
+   settled line's own class, so the reserve is the settled box. */
 export function MetaGhost() {
   return (
     <div className="meta-ghost" aria-hidden data-meta-ghost="true">
-      <p className="meta-stamp" style={{ visibility: "hidden", font: "var(--rc-text-meta)", marginBlockStart: "6px" }}>.</p>
+      <p className="rc-results-meta" style={{ visibility: "hidden", marginBlockStart: "6px" }}>.</p>
       <p className="in-scope-count" style={{ visibility: "hidden", font: "var(--rc-text-body)", marginTop: "var(--rc-space-3)" }}>.</p>
       <p className="thin-shelf-line" style={{ visibility: "hidden", font: "var(--rc-text-small)", marginTop: "var(--rc-space-2)" }}>.</p>
     </div>

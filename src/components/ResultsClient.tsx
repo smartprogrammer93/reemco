@@ -65,6 +65,9 @@ import {
   isExactModelQuery,
   isThinShelf,
 } from "@/lib/shelf-honesty";
+// REEA-1493 — the query-side category table, read only to decide whether the
+// zero-hero line's slot must be reserved before the payload answers.
+import { categoryIntent } from "@/lib/relevance";
 import { formatPrice, sortOffers } from "@/lib/format";
 import {
   HOME_MARKET,
@@ -1405,7 +1408,18 @@ function StagedGridGhost({ locale }: { locale?: Locale }) {
   // not the old 560px skeleton cards: rank rail, 8px sunken bar + 38% brand
   // overlay, WAITING… 8px amber, 64px each (spec §3.13). The collecting strip
   // above is already on screen from the first paint.
-  return <CollectionSkeletonRows count={3} locale={locale} />;
+  // REEA-1493 — the three rows alone reserve 192px while the settled rank-1
+  // card is 615–775px tall at desktop, so the streamed card segment's arrival
+  // grew the grid inside the viewport and pushed the shelf below it down (the
+  // residual AR 1280 laptop CLS, ~0.21). The slot now reserves the settled
+  // card geometry (--rc-first-card-reserve) under the same rows, so the card
+  // lands in its slot instead of over a short ghost; the rows stay at the
+  // slot's top and the slot is invisible, so the reserve costs no pixels.
+  return (
+    <div className="rc-first-flush-slot" data-first-flush-slot="true" aria-hidden>
+      <CollectionSkeletonRows count={3} locale={locale} />
+    </div>
+  );
 }
 
 
@@ -2415,6 +2429,37 @@ function StageZeroHeroNotice(props: {
       ])?.title ?? null,
   });
   return decision ? <ZeroHeroLine decision={decision} query={props.query} locale={props.locale} /> : null;
+}
+
+/* REEA-1493 — the zero-hero line's first-flush reserve. The honesty line
+   lands on the final snapshot ABOVE the first card, so with a null fallback
+   its arrival pushed the grid (and the already-painted shelf) down by the
+   line's own height — the residual AR 1280 laptop CLS measured at ~0.07 after
+   the card/meta/coverage reserves. A category word always states the line
+   (AC-10: `zeroHeroDecision` returns the similar-items sentence for every
+   category-intent shelf), and that class is readable from the query alone via
+   `categoryIntent` — the same pure table the classifier reads — so the
+   reserve is deterministic, not a guess. A hidden `p` carrying the settled
+   line's font and top margin reserves 2 lines at desktop and 4 at 375, the
+   measured settled heights; `visibility:hidden` means no pixels change.
+   Model queries with no hero still land the line late (they cannot be told
+   apart before the payload answers) and keep their previous, smaller shift. */
+function ZeroHeroReserve({ query, locale }: { query: string; locale?: Locale }) {
+  if (categoryIntent(query) === null) return null;
+  return (
+    <p
+      className="zero-hero-reserve"
+      aria-hidden
+      data-zero-hero-reserve="true"
+      style={{
+        visibility: "hidden",
+        font: "var(--rc-text-body)",
+        marginTop: "var(--rc-space-3)",
+      }}
+    >
+      .
+    </p>
+  );
 }
 
 /* REEA-1267 — the streamed shell's escape boundary. The converged view
@@ -3526,7 +3571,7 @@ function StagedResults(props: {
           streamed card in the served document, not only after hydration. It
           renders null on a zero-primary page (StageEmptyState owns that line)
           and on a model query that answered exactly. */}
-      <Suspense fallback={null}>
+      <Suspense fallback={<ZeroHeroReserve query={query} locale={locale} />}>
         <StageZeroHeroNotice
           stages={stages}
           query={query}

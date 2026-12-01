@@ -64,8 +64,12 @@ describe("ResultsLoading flash locale (REA-437 / REEA-448 G2)", () => {
     // REEA-778 check 2 — the reserves ride the flash markup itself: heading
     // slot + locale-tiered coverage-line box, painted before any boundary
     // swaps so heading/stamp land in-slot with zero pushdown. EN tier: 1lh.
+    // REEA-1493 — the ghost now carries the settled line's own
+    // `rc-coverage-top` class so the reserve and the settled box share their
+    // typography (the ghost previously inherited the AR 14px/21px override
+    // while the settled line paints at 12px/18px).
     expect(html).toContain("heading-slot skeleton-block");
-    expect(html).toContain('class="meta-stamp coverage-line"');
+    expect(html).toContain('class="meta-stamp coverage-line rc-coverage-top"');
     expect(html).toContain("min-height:1lh");
   });
 

@@ -1376,13 +1376,15 @@ describe("first-flush reserves (REEA-778)", () => {
     // ghost is needed); the count subline keeps its stamp reserve.
     expect(html).toContain("<h1>");
     expect(html).toContain("iPhone 17 Pro");
-    expect(html).toContain('class="meta-stamp coverage-line"');
+    // REEA-1493 — the ghost carries the settled line's `rc-coverage-top`
+    // class so the reserve and the settled box share typography.
+    expect(html).toContain('class="meta-stamp coverage-line rc-coverage-top"');
   });
 
   it("sizes the coverage-line reserve on the locale lh tier (EN 1lh, AR 2lh)", () => {
     const en = renderToStaticMarkup(<LoadingFallback locale="en" />);
     const ar = renderToStaticMarkup(<LoadingFallback locale="ar" />);
-    expect(en).toContain('class="meta-stamp coverage-line"');
+    expect(en).toContain('class="meta-stamp coverage-line rc-coverage-top"');
     expect(en).toContain("min-height:1lh");
     expect(ar).toContain("min-height:2lh");
   });

@@ -412,13 +412,21 @@ describe("degraded / no answer (ST-03)", () => {
     // streamed segment is EMPTY, so the browser's $RC swap removes it at the
     // same moment the panel lands.
     expect(html).not.toContain("0 results");
-    expect(html).not.toContain("rc-results-meta");
+    // REEA-1493 — the hidden first-flush reserve now carries the settled
+    // count line's own class (identical-markup rule), so the blunt
+    // "rc-results-meta" substring no longer means "the settled line painted".
+    // The settled line renders with no attributes (`<p class="rc-results-meta">`);
+    // the reserve is `<p class="rc-results-meta" style="visibility:hidden…">`.
+    expect(html).not.toContain('<p class="rc-results-meta">');
     expect(html).not.toContain("Nothing matched");
     // The coverage sentence ("none carry this") is replaced by the panel too —
     // matching the converged degraded branch — while the hidden provisional
     // marker keeps its /api/health meaning (settled:false here).
     expect(html).not.toContain("none carry this");
-    expect(html).not.toContain("rc-coverage-top");
+    // REEA-1493 — the coverage ghost also carries `rc-coverage-top` now, so
+    // assert the SETTLED line's own inline reserve (2lh; the EN ghost is 1lh)
+    // instead of the class name.
+    expect(html).not.toContain("min-height:2lh");
     expect(html).toContain('data-collection-pending="1"');
     const legendBoundary = html.match(/<template id="B:(\d+)"><\/template><div class="rc-legend"/);
     expect(legendBoundary).not.toBeNull();
