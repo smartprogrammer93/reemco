@@ -130,6 +130,8 @@ describe("applyLaneAttempts — daily evidence from the serve telemetry", () => 
         syntheticQueryAnswered: 0,
         syntheticShelfServed: 0,
         syntheticShelfPresented: 0,
+        // REEA-1441 R5(a)/(c) — the bucket's first evidence timestamp.
+        startedAt: "2026-11-23T10:00:00.000Z",
       },
     ]);
     expect(next.lanes["Next Store"].failingSince).toBe("2026-11-23T10:00:00.000Z");
@@ -175,6 +177,8 @@ describe("applyLaneAttempts — daily evidence from the serve telemetry", () => 
       syntheticQueryAnswered: 0,
       syntheticShelfServed: 0,
       syntheticShelfPresented: 0,
+      // REEA-1441 R5(c) — the earliest bucket start is preserved.
+      startedAt: "2026-11-23T10:00:00.000Z",
     });
   });
 

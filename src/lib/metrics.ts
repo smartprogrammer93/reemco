@@ -1301,9 +1301,18 @@ export async function readWeeklyCounters(
 export interface WeeklyCountersRead {
   weeks: WeekCountersMap;
   /** Which layer supplied the returned weeks. */
-  source: "kv" | "local";
+  source: "kv" | "local" | "kv+mirror";
   /** True when a KV store is bound but the read failed (REEA-996). */
   kvReadFailed: boolean;
+  /**
+   * REEA-1441 — weeks recovered from the durable mirror on the persistent
+   * `/data` volume. The shared Valkey is a 384 MB `allkeys-lru` keyspace that
+   * also carries the 1 MiB page-body cache, so cold weekly keys can be
+   * evicted; this count makes a recovery visible instead of silent.
+   */
+  mirrorWeeks?: number;
+  /** True when the durable mirror is enabled (production METRICS_DIR). */
+  mirrorEnabled?: boolean;
 }
 
 /** One classified attempt to read the shared blob. */
@@ -1331,6 +1340,85 @@ async function readKvBlob(kv: SharedKv): Promise<KvBlobRead> {
   return { state: "value", weeks: parseBlob(raw).weeks };
 }
 
+/**
+ * REEA-1441 — durable weekly mirror.
+ *
+ * The weekly counters are per-field keys in the same 384 MB `allkeys-lru`
+ * Valkey as the 1 MiB page-body cache. At a week rollover the previous week's
+ * keys stop being incremented, become cold, and can be evicted; the route
+ * then answers one week instead of four with no error. The mirror is a
+ * bounded snapshot on the persistent `/data` volume (the same volume the
+ * metrics store already uses), written after a successful read and merged on
+ * the next read. It is enabled only when METRICS_DIR is set (production) or a
+ * directory is injected (tests), so injected-store tests keep their exact
+ * behaviour.
+ */
+export function weeklyMirrorPath(dir = METRICS_DIR): string {
+  return join(dir, "weekly-mirror.json");
+}
+
+function mirrorEnabled(opts: { dir?: string }): boolean {
+  return Boolean(process.env.METRICS_DIR || opts.dir);
+}
+
+function readWeeklyMirror(dir = METRICS_DIR): WeekCountersMap {
+  try {
+    const parsed = JSON.parse(readFileSync(weeklyMirrorPath(dir), "utf8")) as MetricsBlob;
+    if (!parsed || typeof parsed !== "object" || !parsed.weeks || typeof parsed.weeks !== "object") {
+      return {};
+    }
+    return parsed.weeks;
+  } catch {
+    return {};
+  }
+}
+
+function writeWeeklyMirror(weeks: WeekCountersMap, dir = METRICS_DIR): void {
+  try {
+    mkdirSync(dir, { recursive: true });
+    const tmp = join(dir, `weekly-mirror.${randomUUID()}.tmp`);
+    writeFileSync(tmp, JSON.stringify({ version: 1, weeks } satisfies MetricsBlob));
+    renameSync(tmp, weeklyMirrorPath(dir));
+  } catch {
+    // best-effort — the KV read remains the primary path
+  }
+}
+
+let lastWeeklyMirrorAt = 0;
+const WEEKLY_MIRROR_MIN_INTERVAL_MS = 60_000;
+
+/**
+ * Fill weeks the shared keyspace has lost from the durable mirror, then
+ * refresh the mirror with the merged map (throttled). KV wins for any week it
+ * still holds, so this can never double-count; the mirror only supplies weeks
+ * that are absent from the store.
+ */
+function mergeWeeklyMirror(
+  weeks: WeekCountersMap,
+  opts: { dir?: string },
+): { weeks: WeekCountersMap; mirrorWeeks: number } {
+  if (!mirrorEnabled(opts)) return { weeks, mirrorWeeks: 0 };
+  const dir = opts.dir ?? METRICS_DIR;
+  const mirror = readWeeklyMirror(dir);
+  let mirrorWeeks = 0;
+  for (const [week, w] of Object.entries(mirror)) {
+    if (weeks[week]) continue;
+    weeks[week] = normalizeWeek(w);
+    mirrorWeeks++;
+  }
+  const now = Date.now();
+  if (now - lastWeeklyMirrorAt >= WEEKLY_MIRROR_MIN_INTERVAL_MS) {
+    lastWeeklyMirrorAt = now;
+    writeWeeklyMirror(pruneWeeks(weeks), dir);
+  }
+  return { weeks, mirrorWeeks };
+}
+
+/** Test hook: drop the mirror write throttle. */
+export function resetWeeklyMirrorState(): void {
+  lastWeeklyMirrorAt = 0;
+}
+
 /** readWeeklyCounters with the storage-fact classification (REEA-996). */
 export async function readWeeklyCountersDetailed(
   opts: { dir?: string; kv?: SharedKv | null } = {},
@@ -1354,27 +1442,46 @@ export async function readWeeklyCountersDetailed(
       const blob = await readKvBlob(kv);
       const weeks = blob.state === "value" ? blob.weeks : {};
       for (const [week, w] of Object.entries(v2)) addWeekInto(weeks, week, w);
+      // REEA-1441 — fill weeks the keyspace has lost from the durable mirror.
+      const mirrored = mergeWeeklyMirror(pruneWeeks(normalizeAll(weeks)), opts);
       return {
-        weeks: pruneWeeks(normalizeAll(weeks)),
-        source: "kv",
+        weeks: mirrored.weeks,
+        source: mirrored.mirrorWeeks > 0 ? "kv+mirror" : "kv",
         // REEA-996 semantics preserved: a failed blob read is never
         // honest-empty. With v2 data present the weeks answer anyway (the
         // route only 503s when BOTH the classification says failed AND no
         // data could be read); with an empty keyspace the loud 503 stands.
         kvReadFailed: blob.state === "failed",
+        mirrorWeeks: mirrored.mirrorWeeks,
+        mirrorEnabled: mirrorEnabled(opts),
       };
     }
     const blob = await readKvBlob(kv);
     if (blob.state === "value") {
-      return { weeks: pruneWeeks(normalizeAll(blob.weeks)), source: "kv", kvReadFailed: false };
+      const mirrored = mergeWeeklyMirror(pruneWeeks(normalizeAll(blob.weeks)), opts);
+      return {
+        weeks: mirrored.weeks,
+        source: mirrored.mirrorWeeks > 0 ? "kv+mirror" : "kv",
+        kvReadFailed: false,
+        mirrorWeeks: mirrored.mirrorWeeks,
+        mirrorEnabled: mirrorEnabled(opts),
+      };
     }
     return {
       weeks: readLocalNormalized(),
       source: "local",
       kvReadFailed: blob.state === "failed",
+      mirrorWeeks: 0,
+      mirrorEnabled: mirrorEnabled(opts),
     };
   }
-  return { weeks: readLocalNormalized(), source: "local", kvReadFailed: false };
+  return {
+    weeks: readLocalNormalized(),
+    source: "local",
+    kvReadFailed: false,
+    mirrorWeeks: 0,
+    mirrorEnabled: mirrorEnabled(opts),
+  };
 }
 
 /**

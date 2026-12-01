@@ -2,10 +2,10 @@
  * REEA-1447 — retire the dead Alghanim lane and breach any lane at 0% success.
  *
  * Pins:
- *  1. ZERO-SUCCESS RULE (AC-1): every lane with `attempts >= 100` and zero
- *     successes in the trailing-24h bucket is a breach, must-carry or not, with
- *     merchant / attempts / failures / window. No dependence on the rolling-week
- *     window (REEA-1441 owns that).
+ *  1. ZERO-SUCCESS RULE (AC-1): every lane at literal zero with attempts at or
+ *     above the scaled day guard (REEA-1441 R5(b)) in the trailing-24h bucket
+ *     is a breach, must-carry or not, with merchant / attempts / failures /
+ *     window. No dependence on the rolling-week window (REEA-1441 owns that).
  *  2. SERVED ROUTE: `/api/lane-health.breaches` names Xcite and Alghanim with
  *     their trailing-24h numbers; `today.breaches` carries the zero-success
  *     flag the shelf-integrity monitor files from; `policy.zero_success` and
@@ -31,6 +31,7 @@ import {
   laneBreaches,
   laneQuarantineWindow,
   laneTodayBreaches,
+  laneTodayMinAttempts,
   zeroSuccessBreaches,
 } from "@/lib/collect/lane-quarantine";
 
@@ -56,8 +57,8 @@ describe("REEA-1447 AC-1 — the zero-success rule", () => {
         Xcite: lane([[TODAY, 4176, 4176]]),
         "Alghanim Electronics": lane([[TODAY, 4176, 4176]]),
         Blink: lane([[TODAY, 500, 40]]),
-        // A quiet lane under the guard is not evidence.
-        Jarir: lane([[TODAY, LANE_ZERO_SUCCESS_MIN_ATTEMPTS - 1, 99]]),
+        // A quiet lane under the scaled guard (R5(b)) is not evidence.
+        Jarir: lane([[TODAY, laneTodayMinAttempts(NOW) - 1, laneTodayMinAttempts(NOW) - 1]]),
         // Evidence from yesterday only: not today's bucket.
         Eureka: lane([["2026-11-29", 900, 900]]),
       }),

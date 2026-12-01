@@ -252,6 +252,10 @@ import { ratioOf } from "@/lib/coverage-metrics";
 // evidence /api/lane-health publishes, through the SAME pure builder, so the
 // weekly block and the lane-health payload cannot drift apart.
 import { readLaneHealth, type LaneHealthState } from "@/lib/collect/lane-health";
+// REEA-1441 — reconstruct a complete day the shared store lost from the same
+// weekly counters this route already read, so the per-lane block names the
+// days it actually covers instead of silently dropping one.
+import { backfillLaneWindow } from "@/lib/collect/lane-window-backfill";
 import {
   LANE_BASIS_ATTEMPT,
   LANE_BASIS_QUERY,
@@ -657,6 +661,12 @@ export async function GET(req: Request): Promise<Response> {
   // numerator: one event store, one window, one basis.
   // REEA-1396 — the product-detail half of the shopper basis rides the SAME
   // single read, so both denominator populations share one store and window.
+  // REEA-1441 — reconstruct a complete day the shared store lost (W49 minus
+  // the recorded day = Nov 30) before building the per-lane block, so the
+  // window names the days it actually covers.
+  const laneEvidence = laneRead.reachable
+    ? backfillLaneWindow(laneRead.state, Date.now(), read.weeks).state
+    : null;
   const res = weeklyResponse(
     read,
     clicksByWeek(events),
@@ -665,7 +675,7 @@ export async function GET(req: Request): Promise<Response> {
     terms.weeks,
     sharesByWeek(events),
     productViewsByWeek(events),
-    laneRead.reachable ? laneRead.state : null,
+    laneEvidence,
   );
   for (const [name, value] of Object.entries(gateHeaders)) res.headers.set(name, value);
   return res;
@@ -1374,6 +1384,27 @@ export function weeklyResponse(
       // W48_RECONCILIATION_WEEK): a week in the claimed window that the
       // counter store does not hold is annotated, never silently dropped.
       weeks: orderedWeeks,
+      // REEA-1441 — storage provenance. The shared Valkey is a 384 MB
+      // `allkeys-lru` keyspace shared with the 1 MiB page-body cache, so cold
+      // weekly keys can be evicted; a reader must be able to tell a shorter
+      // map caused by eviction from a genuine retention window. `source`
+      // names the layer(s) that supplied the answer and `mirror_weeks_recovered`
+      // counts the weeks the durable `/data` mirror restored.
+      storage: {
+        source: read.source,
+        kv_read_failed: read.kvReadFailed,
+        mirror_enabled: read.mirrorEnabled === true,
+        mirror_weeks_recovered: read.mirrorWeeks ?? 0,
+        // REEA-1396 may add a reconciliation-only row; count the rows the
+        // reader sees separately from the weeks the counter store retains.
+        weeks_returned: Object.keys(orderedWeeks).length,
+        weeks_retained: Object.keys(weeks).length,
+        weeks_requested: windowWeeks,
+        retention_reason:
+          Object.keys(weeks).length < windowWeeks
+            ? "fewer counter weeks are retained than requested: the pre-fix allkeys-lru keyspace evicted older weekly keys (W48 is gone while W49 survived, so this was selective eviction, not a flush or a TTL). REEA-1396's reconciliation-only W48 row is annotated, not a populated counter week; the durable mirror now retains every week it observes and will answer the requested window as those weeks accumulate."
+            : null,
+      },
       // REEA-1009 S1b / REEA-1148 — metric honesty (bet #2 spec v1.0 §5,
       // AC-6(c)/AC-8). Always on the payload, not bet-flag-gated: the W49
       // read found it missing on the served stamp, which is the AC-6c defect

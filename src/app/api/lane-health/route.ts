@@ -41,7 +41,14 @@
  * serve path fails open (nothing extra is quarantined). A genuinely empty
  * store is not a failure — the table is simply empty.
  */
-import { DEFAULT_RETIRED_LANES, readLaneHealth, utcDayOf } from "@/lib/collect/lane-health";
+import {
+  DEFAULT_RETIRED_LANES,
+  readLaneHealth,
+  resetRetiredLanesMemo,
+  utcDayOf,
+  writeLaneHealth,
+  writeLaneHealthMirror,
+} from "@/lib/collect/lane-health";
 // REEA-1527 — the shared diagnostic gate: no-store on every answer plus the
 // namespaced REEA-827 caller budget, enforced BEFORE the shared-store read.
 import {
@@ -65,8 +72,15 @@ import {
   laneHealthTable,
   laneQuarantineWindow,
   laneTodayBreaches,
+  laneTodayElapsedFraction,
+  laneTodayMinAttempts,
   laneTodayTable,
+  laneWindowCoverage,
 } from "@/lib/collect/lane-quarantine";
+// REEA-1441 — reconstruct an evicted complete day from the same-basis weekly
+// counters (the same results after() tail writes both), and read that store.
+import { backfillLaneWindow } from "@/lib/collect/lane-window-backfill";
+import { readWeeklyCountersDetailed, type WeekCountersMap } from "@/lib/metrics";
 // REEA-1554 — the published bases quote the SERVED stamp, so a reader can tie
 // the numbers to the build that produced them (the same stamp /api/health and
 // /__commit.txt serve). One file read per process: a redeploy is a new process.
@@ -88,10 +102,36 @@ export async function GET(req?: Request): Promise<Response> {
   const gate = await gateDiagnostic(req, "lane-health", LANE_HEALTH_RATE_LIMIT);
   if (!gate.allowed) return diagnosticDenied(gate);
   const now = Date.now();
-  const read = await readLaneHealth();
-  const state = read.reachable ? read.state : { version: 1 as const, lanes: {} };
+  // REEA-1441 — read the weekly counters in the same batch: they are the
+  // same-basis source for reconstructing a complete day the shared store lost.
+  const [read, weekly] = await Promise.all([
+    readLaneHealth(),
+    readWeeklyCountersDetailed().catch(() => ({ weeks: {} as WeekCountersMap })),
+  ]);
+  const baseState = read.reachable ? read.state : { version: 1 as const, lanes: {} };
+  const backfill = backfillLaneWindow(baseState, now, weekly.weeks);
+  const state = backfill.state;
+  // Persist a reconstructed day once so the serve-path quarantine reads the
+  // same evidence instead of waiting for a later route read. Best-effort: the
+  // KV/mirror write must never fail this diagnostic.
+  if (backfill.backfilledDays.length > 0) {
+    await writeLaneHealth(state).catch(() => false);
+    // Force the durable copy too: the KV/mirror write throttle must not leave
+    // the reconstructed day out of the mirror.
+    writeLaneHealthMirror(state);
+    // The serve path memoizes the retirement read for 60 s; drop it so the
+    // shelf quarantine sees the reconstructed day on the next serve.
+    resetRetiredLanesMemo();
+  }
   const window = laneQuarantineWindow(now);
+  const coverage = laneWindowCoverage(state, now);
   const quarantine = computeLaneQuarantine(state, now);
+  const lanes = laneHealthTable(state, now);
+  const todayRows = laneTodayTable(state, now);
+  const emptyReason =
+    lanes.length === 0
+      ? `no per-lane evidence in the seven complete days ${window.start}..${window.end}: ${coverage.coveredDays.length}/7 days covered, oldest retained record ${coverage.resetAt ?? "none"} — the shared store lost the window (allkeys-lru eviction of the single lane_health:v1 blob), not a healthy empty week`
+      : null;
   return Response.json(
     {
       generated_at: new Date(now).toISOString(),
@@ -100,6 +140,28 @@ export async function GET(req?: Request): Promise<Response> {
         start: window.start,
         end: window.end,
         days: window.days.length,
+        // REEA-1441 — the window is only honest if a reader can see which
+        // days carry evidence. An empty `lanes` now carries `empty_reason`
+        // below instead of reading as "all healthy".
+        covered_days: coverage.coveredDays,
+        missing_days: coverage.missingDays,
+        reset_at: coverage.resetAt,
+        total_attempts: coverage.totalAttempts,
+        backfilled_days: backfill.backfilledDays,
+        empty_reason: emptyReason,
+      },
+      // REEA-1441 — storage provenance. `source` names the layer(s) that
+      // supplied the evidence; `mirror_days` counts the durable-mirror day
+      // records merged in, so an eviction is visible rather than silent.
+      storage: {
+        source: read.source ?? "unknown",
+        store_reachable: read.reachable,
+        mirror_days: read.mirrorDays ?? 0,
+        oldest_retained_day: coverage.resetAt,
+        covered_days: coverage.coveredDays,
+        missing_days: coverage.missingDays,
+        empty_reason: emptyReason,
+        note: "the per-lane daily evidence is mirrored on the persistent /data volume and merged on read; an allkeys-lru eviction of the single lane_health:v1 blob no longer resets the seven-day window",
       },
       policy: {
         success_floor: LANE_QUARANTINE_SUCCESS_FLOOR,
@@ -124,10 +186,19 @@ export async function GET(req?: Request): Promise<Response> {
           "derived per request from the rolling window; a lane leaves quarantine when its weekly success clears its floor",
         // REEA-1447 — the zero-success rule is published with the same policy
         // block so a board reader can see the threshold the served head used.
+        // REEA-1441 R5(b) — the today guard scales with the elapsed UTC day so
+        // a post-deploy bucket is not silenced by a flat 100-attempt floor.
         zero_success: {
           min_attempts: LANE_ZERO_SUCCESS_MIN_ATTEMPTS,
           window: "trailing_24h",
-          note: "every lane with attempts >= 100 and successRate = 0 in today's bucket is a breach, must-carry or not",
+          min_attempts_scaled: laneTodayMinAttempts(now),
+          note: "every lane with attempts >= the scaled day guard and successRate = 0 in today's bucket is a breach, must-carry or not; the guard scales from 20 at 00:00Z to 100 at the end of the UTC day (R5(b))",
+        },
+        today_min_attempts: {
+          full_day: LANE_TODAY_MIN_ATTEMPTS,
+          scaled: laneTodayMinAttempts(now),
+          elapsed_fraction: laneTodayElapsedFraction(now),
+          note: "R5(b) — max(20, floor(100 × elapsed_fraction)); the seven-complete-day quarantine keeps the fixed full-day guard (R5(d))",
         },
         // REEA-1447 — the lanes the served head no longer dispatches. Published
         // so a reader can reconcile the configured lane set with the advertised
@@ -213,7 +284,7 @@ export async function GET(req?: Request): Promise<Response> {
       // REEA-1447 — merged with the zero-success rule (one lane, one entry);
       // a lane at literal zero headlines its trailing-24h attempts/failures.
       breaches: laneBreaches(state, now),
-      lanes: laneHealthTable(state, now),
+      lanes,
       // REEA-1329 — today's PARTIAL bucket. The complete-week table above is
       // empty right after a store reset (or on the day a lane fix ships), so
       // without this the served head cannot show Xcite failing every attempt
@@ -224,15 +295,33 @@ export async function GET(req?: Request): Promise<Response> {
       today: {
         day: utcDayOf(now),
         partial: true,
+        // REEA-1441 R5(a)/(c) — the bucket's reset marker and attempt count,
+        // so a reader can tell a 42-attempt post-deploy sample from a
+        // 1,145-attempt cumulative day. The durable mirror preserves the
+        // earliest `startedAt`, so a deploy no longer resets the bucket.
+        bucket: {
+          reset_at:
+            todayRows
+              .map((r) => state.lanes[r.merchant]?.days.find((d) => d.day === r.day)?.startedAt)
+              .filter((x): x is string => Boolean(x))
+              .sort()[0] ?? `${utcDayOf(now)}T00:00:00.000Z`,
+          attempts: todayRows.reduce((sum, r) => sum + r.attempts, 0),
+          elapsed_fraction: laneTodayElapsedFraction(now),
+          min_attempts: laneTodayMinAttempts(now),
+          full_day_min_attempts: LANE_TODAY_MIN_ATTEMPTS,
+          note: "R5(a)/(c) — reset_at is the earliest evidence timestamp for today's bucket; attempts is the bucket total. R5(b) scales the breach guard from 20 at 00:00Z to 100 at the end of the UTC day.",
+        },
         policy: {
-          min_attempts: LANE_TODAY_MIN_ATTEMPTS,
-          zero_success_min_attempts: LANE_ZERO_SUCCESS_MIN_ATTEMPTS,
+          min_attempts: laneTodayMinAttempts(now),
+          full_day_min_attempts: LANE_TODAY_MIN_ATTEMPTS,
+          zero_success_min_attempts: laneTodayMinAttempts(now),
+          zero_success_full_day_min_attempts: LANE_ZERO_SUCCESS_MIN_ATTEMPTS,
           // REEA-1554 — the same labelled bases over today's partial bucket.
           scored_basis: LANE_BASIS_ATTEMPT,
           query_counter_shipped_at: LANE_QUERY_COUNTER_SHIPPED_AT,
           note: "today's partial UTC bucket; observational only — the seven complete days still decide quarantine. Each lane row carries the attempt, query and shelf bases with their denominators.",
         },
-        lanes: laneTodayTable(state, now),
+        lanes: todayRows,
         breaches: laneTodayBreaches(state, now),
       },
     },

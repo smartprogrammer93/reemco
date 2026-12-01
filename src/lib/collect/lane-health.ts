@@ -27,6 +27,9 @@
  * is written. Every store call is best-effort — a KV hiccup degrades to
  * "nothing extra is retired", never to a failed serve (graceful degradation).
  */
+import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { randomUUID } from "node:crypto";
 import { getSharedKv } from "@/lib/collect/kv";
 
 /**
@@ -171,6 +174,22 @@ export interface LaneDayRecord {
   syntheticQueryAnswered?: number;
   syntheticShelfServed?: number;
   syntheticShelfPresented?: number;
+  /**
+   * REEA-1441 — set when this day was reconstructed from the same-basis weekly
+   * counters because the original per-day record was evicted from the shared
+   * store. A derived day is real measured evidence (weekly total minus the
+   * recorded days of the same ISO week), never an invented number; the payload
+   * names it in `window.backfilled_days` so a reader can tell it apart.
+   */
+  derived?: string;
+  /**
+   * REEA-1441 R5(a)/(c) — ISO timestamp of the first attempt folded into this
+   * day bucket. Published as `today.bucket.reset_at`: a bucket that starts at
+   * 00:00Z is cumulative for the day, while a later start (or a recreated
+   * bucket) is visible instead of being read as a full day. The durable mirror
+   * keeps the earliest start, so a deploy does not reset it.
+   */
+  startedAt?: string;
 }
 
 export interface LaneHealth {
@@ -206,6 +225,15 @@ export interface LaneHealthRead {
   state: LaneHealthState;
   /** false = the shared store could not be read; the caller must fail open. */
   reachable: boolean;
+  /**
+   * REEA-1441 — which layer supplied the evidence. `kv+mirror` means the
+   * durable mirror filled days the shared blob had lost; `mirror` means the
+   * KV read failed or was empty and the mirror carried the window. Published
+   * on `/api/lane-health` so an eviction is visible, not silent.
+   */
+  source?: "kv" | "kv+mirror" | "mirror" | "empty" | "unreachable";
+  /** Number of day records the durable mirror contributed. */
+  mirrorDays?: number;
 }
 
 export function emptyLaneHealth(): LaneHealth {
@@ -290,6 +318,7 @@ export function normalizeLaneHealthState(raw: unknown): LaneHealthState {
           clampCount((d as LaneDayRecord).syntheticAttempts),
           attempts,
         );
+        const derivedRaw = (d as LaneDayRecord).derived;
         lane.days.push({
           day,
           attempts,
@@ -318,6 +347,9 @@ export function normalizeLaneHealthState(raw: unknown): LaneHealthState {
             clampCount((d as LaneDayRecord).syntheticShelfPresented),
             shelfPresented,
           ),
+          // REEA-1441 — preserve the provenance of a reconstructed day.
+          derived: typeof derivedRaw === "string" ? derivedRaw.slice(0, 80) : undefined,
+          startedAt: cleanIso((d as LaneDayRecord).startedAt),
         });
       }
     }
@@ -388,6 +420,8 @@ export function applyLaneAttempts(
     syntheticQueryAnswered: 0,
     syntheticShelfServed: 0,
     syntheticShelfPresented: 0,
+    // REEA-1441 R5(a)/(c) — the bucket's first evidence timestamp.
+    startedAt: iso,
   });
   for (const [merchantRaw, attemptsRaw] of Object.entries(telemetry.attempts ?? {})) {
     const merchant = cleanName(merchantRaw);
@@ -400,6 +434,11 @@ export function applyLaneAttempts(
     if (!bucket) {
       bucket = blankBucket();
       lane.days.push(bucket);
+    } else if (!bucket.startedAt) {
+      // REEA-1441 R5(c) — a bucket written before this marker shipped gets the
+      // first observation timestamp, which is honest ("observed since"), not a
+      // fabricated 00:00Z claim.
+      bucket.startedAt = iso;
     }
     bucket.attempts += attempts;
     bucket.failures += failures;
@@ -444,6 +483,11 @@ export function applyLaneAttempts(
     if (!bucket) {
       bucket = blankBucket();
       lane.days.push(bucket);
+    } else if (!bucket.startedAt) {
+      // REEA-1441 R5(c) — a bucket written before this marker shipped gets the
+      // first observation timestamp, which is honest ("observed since"), not a
+      // fabricated 00:00Z claim.
+      bucket.startedAt = iso;
     }
     bucket.shelfServed = (bucket.shelfServed ?? 0) + shelfPainted;
     bucket.shelfPresented = (bucket.shelfPresented ?? 0) + 1;
@@ -549,34 +593,226 @@ export function readmittedLanesOf(state: LaneHealthState): string[] {
 }
 
 /**
- * Read the persisted state. A failed/unparseable read reports `reachable:
- * false` so the caller fails open (retire nothing extra) instead of treating
- * a store blip as "everything recovered".
+ * REEA-1441 — durable mirror for the per-lane daily evidence.
+ *
+ * Why: the measurement lives in ONE shared-KV blob (`lane_health:v1`), and
+ * that blob shares a 384 MB `allkeys-lru` Valkey with the 1 MiB page-body
+ * cache (`infra/compose.prod.yml`). Under memory pressure the store can evict
+ * the blob; the next serve's read-modify-write then recreates it with only
+ * the current day, and `/api/lane-health` answers `lanes: []` while
+ * `today.lanes` is populated. That is exactly the defect this ticket names:
+ * the keys are gone, not filtered.
+ *
+ * The mirror is a bounded snapshot on the persistent `/data` volume (the same
+ * volume the metrics store already uses). It is written beside the KV write
+ * and merged on read, so an eviction or a deploy cannot reset the window.
+ * It is enabled only when METRICS_DIR is set (production) or an explicit
+ * mirror path is given, so tests keep their injected-store behaviour.
  */
-export async function readLaneHealth(opts: { kv?: ReturnType<typeof getSharedKv> } = {}): Promise<LaneHealthRead> {
+export function laneHealthMirrorPath(): string | null {
+  const explicit = process.env.LANE_HEALTH_MIRROR_FILE;
+  if (explicit) return explicit;
+  const dir = process.env.METRICS_DIR;
+  return dir ? join(dir, "lane-health.json") : null;
+}
+
+function countMirrorDays(state: LaneHealthState): number {
+  let n = 0;
+  for (const lane of Object.values(state.lanes)) n += lane.days.length;
+  return n;
+}
+
+/** Merge one day record, taking the most complete snapshot per counter. */
+function mergeDayRecords(a: LaneDayRecord, b: LaneDayRecord): LaneDayRecord {
+  const out: LaneDayRecord = { ...a };
+  const fields = [
+    "attempts",
+    "failures",
+    "queries",
+    "shelfServed",
+    "shelfPresented",
+    "syntheticAttempts",
+    "syntheticFailures",
+    "syntheticQueries",
+    "syntheticShelfServed",
+    "syntheticShelfPresented",
+  ] as const;
+  for (const f of fields) out[f] = Math.max(a[f] ?? 0, b[f] ?? 0);
+  out.derived = a.derived ?? b.derived;
+  // REEA-1441 R5(c) — keep the EARLIEST bucket start, so a mirror merge can
+  // restore the original 00:00Z reset instead of the recreated bucket's time.
+  out.startedAt =
+    a.startedAt && b.startedAt
+      ? a.startedAt < b.startedAt
+        ? a.startedAt
+        : b.startedAt
+      : (a.startedAt ?? b.startedAt);
+  return out;
+}
+
+/**
+ * Union two lane-health snapshots. The KV blob is the primary source; the
+ * mirror fills days the blob lost and supplies metadata only when the blob
+ * has none. Same-day counters take the larger value, so a mirror snapshot
+ * cannot double-count and a recreated blob cannot shrink a day.
+ */
+export function mergeLaneHealthStates(base: LaneHealthState, extra: LaneHealthState): LaneHealthState {
+  const out: LaneHealthState = {
+    version: 1,
+    lanes: Object.fromEntries(
+      Object.entries(base.lanes).map(([m, l]) => [
+        m,
+        { ...l, days: l.days.map((d) => ({ ...d })) },
+      ]),
+    ),
+  };
+  for (const [merchant, lane] of Object.entries(extra.lanes)) {
+    const target = out.lanes[merchant];
+    if (!target) {
+      out.lanes[merchant] = { ...lane, days: lane.days.map((d) => ({ ...d })) };
+      continue;
+    }
+    const byDay = new Map(target.days.map((d) => [d.day, d] as const));
+    for (const d of lane.days) {
+      const existing = byDay.get(d.day);
+      if (existing) {
+        const merged = mergeDayRecords(existing, d);
+        const idx = target.days.findIndex((x) => x.day === d.day);
+        if (idx >= 0) target.days[idx] = merged;
+        byDay.set(d.day, merged);
+      } else {
+        target.days.push({ ...d });
+        byDay.set(d.day, target.days[target.days.length - 1]);
+      }
+    }
+    target.days.sort((a, b) => a.day.localeCompare(b.day));
+    target.failingSince ??= lane.failingSince;
+    target.canaryStreak = Math.max(target.canaryStreak, lane.canaryStreak);
+    target.retiredAt ??= lane.retiredAt;
+    target.retiredReason ??= lane.retiredReason;
+    target.readmittedAt ??= lane.readmittedAt;
+    target.lastCanaryAt ??= lane.lastCanaryAt;
+    target.lastSuccessAt ??= lane.lastSuccessAt;
+  }
+  return pruneLaneDays(out);
+}
+
+/** Read the durable mirror (best-effort; null when absent/unreadable/disabled). */
+export function readLaneHealthMirror(path = laneHealthMirrorPath()): LaneHealthState | null {
+  if (!path) return null;
+  try {
+    return pruneLaneDays(normalizeLaneHealthState(JSON.parse(readFileSync(path, "utf8"))));
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Write the durable mirror atomically. It merges with the existing mirror
+ * first so a stale process snapshot cannot drop a day another process wrote.
+ * Best-effort: a disk hiccup degrades to the KV-only posture.
+ */
+export function writeLaneHealthMirror(
+  state: LaneHealthState,
+  path = laneHealthMirrorPath(),
+): boolean {
+  if (!path) return false;
+  try {
+    const existing = readLaneHealthMirror(path);
+    const merged = existing
+      ? mergeLaneHealthStates(state, existing)
+      : pruneLaneDays(normalizeLaneHealthState(state));
+    mkdirSync(dirname(path), { recursive: true });
+    const tmp = `${path}.${randomUUID()}.tmp`;
+    writeFileSync(tmp, JSON.stringify(merged));
+    renameSync(tmp, path);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/** Small in-process memo so the serve path does not re-read the file per serve. */
+let mirrorMemo: { at: number; state: LaneHealthState | null } | null = null;
+const MIRROR_MEMO_MS = 2_000;
+let lastMirrorWriteAt = 0;
+const MIRROR_WRITE_MIN_INTERVAL_MS = 5_000;
+
+function cachedLaneHealthMirror(): LaneHealthState | null {
+  const now = Date.now();
+  if (mirrorMemo && now - mirrorMemo.at < MIRROR_MEMO_MS) return mirrorMemo.state;
+  const state = readLaneHealthMirror();
+  mirrorMemo = { at: now, state };
+  return state;
+}
+
+function maybeWriteLaneHealthMirror(state: LaneHealthState): boolean {
+  const now = Date.now();
+  if (now - lastMirrorWriteAt < MIRROR_WRITE_MIN_INTERVAL_MS) return false;
+  lastMirrorWriteAt = now;
+  const ok = writeLaneHealthMirror(state);
+  if (ok) mirrorMemo = { at: now, state };
+  return ok;
+}
+
+/** Test hook: drop the mirror memo + write throttle. */
+export function resetLaneHealthMirrorState(): void {
+  mirrorMemo = null;
+  lastMirrorWriteAt = 0;
+}
+
+/**
+ * Read the persisted state. A failed/unparseable KV read falls back to the
+ * durable mirror; only when neither layer answers does `reachable` report
+ * false (the caller then fails open). The mirror is merged on every read so
+ * a blob that was evicted and recreated with only today cannot hide the
+ * seven complete days the window needs.
+ */
+export async function readLaneHealth(opts: {
+  kv?: ReturnType<typeof getSharedKv>;
+  mirror?: boolean;
+} = {}): Promise<LaneHealthRead> {
   const kv = opts.kv === undefined ? getSharedKv() : opts.kv;
-  if (!kv) return { state: emptyLaneHealthState(), reachable: false };
+  const mirror = opts.mirror === false ? null : cachedLaneHealthMirror();
+  const mirrorDays = mirror ? countMirrorDays(mirror) : 0;
+  if (!kv) {
+    return mirror
+      ? { state: mirror, reachable: true, source: "mirror", mirrorDays }
+      : { state: emptyLaneHealthState(), reachable: false, source: "unreachable" };
+  }
   const raw = await kv.get(LANE_HEALTH_KEY).catch(() => null);
   if (raw === null) {
-    // A bound store with no key is an honest empty state, not a failure.
-    return { state: emptyLaneHealthState(), reachable: true };
+    // A bound store with no key is an honest empty state, not a failure —
+    // unless the mirror still carries the window, in which case use it.
+    return mirror
+      ? { state: mirror, reachable: true, source: "mirror", mirrorDays }
+      : { state: emptyLaneHealthState(), reachable: true, source: "empty" };
   }
   try {
-    return { state: normalizeLaneHealthState(JSON.parse(raw)), reachable: true };
+    const kvState = normalizeLaneHealthState(JSON.parse(raw));
+    if (!mirror) return { state: kvState, reachable: true, source: "kv" };
+    const merged = mergeLaneHealthStates(kvState, mirror);
+    return { state: merged, reachable: true, source: "kv+mirror", mirrorDays };
   } catch {
-    return { state: emptyLaneHealthState(), reachable: false };
+    return mirror
+      ? { state: mirror, reachable: true, source: "mirror", mirrorDays }
+      : { state: emptyLaneHealthState(), reachable: false, source: "unreachable" };
   }
 }
 
 export async function writeLaneHealth(
   state: LaneHealthState,
-  opts: { kv?: ReturnType<typeof getSharedKv> } = {},
+  opts: { kv?: ReturnType<typeof getSharedKv>; mirror?: boolean } = {},
 ): Promise<boolean> {
   const kv = opts.kv === undefined ? getSharedKv() : opts.kv;
   if (!kv) return false;
-  return kv
+  const ok = await kv
     .set(LANE_HEALTH_KEY, JSON.stringify(state), LANE_HEALTH_TTL_S)
     .catch(() => false);
+  // REEA-1441 — mirror even when the KV write failed: the durable copy is the
+  // recovery path for exactly that case.
+  if (opts.mirror !== false) maybeWriteLaneHealthMirror(state);
+  return ok;
 }
 
 /**
@@ -782,6 +1018,10 @@ export async function maybeRunDailyLaneHealth(
     pruneLaneDays(state, now());
     const written = await writeLaneHealth(state, { kv });
     if (!written && kv) return null;
+    // REEA-1441 — the daily pass is the one guaranteed full snapshot; force
+    // the durable mirror here so the window survives a later eviction/deploy.
+    writeLaneHealthMirror(state);
+    mirrorMemo = { at: now(), state };
     lastLaneHealthDay = today;
     if (kv) {
       await kv.set(LANE_HEALTH_DAY_KEY, today, LANE_HEALTH_TTL_S).catch(() => false);
@@ -811,4 +1051,5 @@ export function resetLaneHealthRunState(): void {
   laneHealthRunning = false;
   lastLaneHealthDay = "";
   memo = null;
+  resetLaneHealthMirrorState();
 }

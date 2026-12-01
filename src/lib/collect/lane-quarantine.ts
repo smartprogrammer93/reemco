@@ -698,6 +698,73 @@ export function requiredLaneBreaches(
  */
 export const LANE_TODAY_MIN_ATTEMPTS = 100;
 
+/**
+ * REEA-1441 R5(b) — the day-bucket guard must scale with the elapsed UTC day.
+ * A flat 100-attempt floor silenced the monitor for the hours after a deploy
+ * (measured 2026-12-01 06:23Z: Xcite 42/42 = 0% and 14 of 20 lanes under their
+ * floors, no breach filed). The scaled guard is
+ * `max(20, floor(100 × elapsed_fraction))`: 20 attempts is the noise floor,
+ * and the guard rises linearly to the full-day 100 at the end of the UTC day.
+ * This changes only the TODAY observational block; the seven-complete-day
+ * quarantine keeps the fixed 100-attempt guard (R5(d)).
+ */
+export function laneTodayElapsedFraction(now = Date.now()): number {
+  const day = utcDayOf(now);
+  const start = Date.parse(`${day}T00:00:00.000Z`);
+  if (!Number.isFinite(start)) return 1;
+  const fraction = (now - start) / DAY_MS;
+  return Math.min(1, Math.max(0, fraction));
+}
+
+/** REEA-1441 R5(b) — scaled today-bucket sample guard. */
+export function laneTodayMinAttempts(now = Date.now()): number {
+  return Math.max(20, Math.floor(LANE_TODAY_MIN_ATTEMPTS * laneTodayElapsedFraction(now)));
+}
+
+/**
+ * REEA-1441 — coverage of the rolling seven-complete-day window. The payload
+ * uses this to say which days actually carry evidence, which are missing, and
+ * how old the oldest retained record is (`reset_at`), so an evicted store can
+ * no longer answer an empty `lanes` array that reads as "healthy".
+ */
+export interface LaneWindowCoverage {
+  /** Window days with at least one lane's attempt evidence. */
+  coveredDays: string[];
+  /** Window days with no lane evidence at all. */
+  missingDays: string[];
+  /** Oldest day record retained anywhere in the state (the reset marker). */
+  resetAt: string | null;
+  /** Attempts summed over the window days across every lane. */
+  totalAttempts: number;
+}
+
+export function laneWindowCoverage(
+  state: LaneHealthState,
+  now = Date.now(),
+): LaneWindowCoverage {
+  const window = laneQuarantineWindow(now);
+  const wanted = new Set(window.days);
+  const covered = new Set<string>();
+  let resetAt: string | null = null;
+  let totalAttempts = 0;
+  for (const lane of Object.values(state.lanes)) {
+    for (const d of lane.days ?? []) {
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(d.day)) continue;
+      if (resetAt === null || d.day < resetAt) resetAt = d.day;
+      if (!wanted.has(d.day)) continue;
+      const attempts = Math.max(0, d.attempts ?? 0);
+      totalAttempts += attempts;
+      if (attempts > 0) covered.add(d.day);
+    }
+  }
+  return {
+    coveredDays: window.days.filter((d) => covered.has(d)),
+    missingDays: window.days.filter((d) => !covered.has(d)),
+    resetAt,
+    totalAttempts,
+  };
+}
+
 /** One lane's today PARTIAL bucket, for `/api/lane-health.today` and the
  *  monitor's fast-feedback lane check. Observational only: quarantine stays a
  *  seven-complete-day decision, so a quiet morning cannot hide a lane. */
@@ -771,8 +838,11 @@ export function requiredLaneTodayBreaches(
   successFloor: number;
   reason: string;
   recheckAt: string;
+  /** REEA-1441 R5(b) — the scaled sample guard that produced this entry. */
+  minAttempts: number;
 }> {
   const recheckAt = utcDayOf(now + LANE_QUARANTINE_RECHECK_DAYS * DAY_MS);
+  const minAttempts = laneTodayMinAttempts(now);
   const out: Array<{
     merchant: string;
     day: string;
@@ -782,10 +852,11 @@ export function requiredLaneTodayBreaches(
     successFloor: number;
     reason: string;
     recheckAt: string;
+    minAttempts: number;
   }> = [];
   for (const row of laneTodayTable(state, now)) {
     if (!row.requiredCoverage || row.meetsFloor) continue;
-    if (row.attempts < LANE_TODAY_MIN_ATTEMPTS) continue;
+    if (row.attempts < minAttempts) continue;
     out.push({
       merchant: row.merchant,
       day: row.day,
@@ -795,6 +866,7 @@ export function requiredLaneTodayBreaches(
       successFloor: row.successFloor,
       reason: requiredLaneFloor(row.merchant)?.reason ?? "must-carry lane below its floor today",
       recheckAt,
+      minAttempts,
     });
   }
   return out;
@@ -835,6 +907,8 @@ export interface LaneZeroSuccessBreach {
   /** Present when the lane is also a must-carry lane. */
   requiredCoverage?: boolean;
   floorReason?: string;
+  /** REEA-1441 R5(b) — the scaled sample guard that produced this entry. */
+  minAttempts?: number;
 }
 
 /**
@@ -849,9 +923,10 @@ export function zeroSuccessBreaches(
 ): LaneZeroSuccessBreach[] {
   const day = utcDayOf(now);
   const recheckAt = utcDayOf(now + LANE_QUARANTINE_RECHECK_DAYS * DAY_MS);
+  const minAttempts = laneTodayMinAttempts(now);
   const out: LaneZeroSuccessBreach[] = [];
   for (const row of laneTodayTable(state, now)) {
-    if (row.attempts < LANE_ZERO_SUCCESS_MIN_ATTEMPTS) continue;
+    if (row.attempts < minAttempts) continue;
     if (row.failures < row.attempts) continue; // literal zero, not "mostly failing"
     const required = requiredLaneFloor(row.merchant);
     out.push({
@@ -867,6 +942,7 @@ export function zeroSuccessBreaches(
       recheckAt,
       zeroSuccess: true,
       window: { kind: "trailing_24h", day, partial: true },
+      minAttempts,
       ...(required ? { requiredCoverage: true, floorReason: required.reason } : {}),
     });
   }
@@ -906,6 +982,8 @@ export interface LaneBreach {
     reason: string;
     window: { kind: "rolling_7d"; start: string; end: string };
   };
+  /** REEA-1441 R5(b) — the scaled sample guard for a trailing-24h entry. */
+  minAttempts?: number;
 }
 
 /**
@@ -936,6 +1014,7 @@ export function laneBreaches(state: LaneHealthState, now = Date.now()): LaneBrea
       zeroSuccess: true,
       requiredCoverage: Boolean(z.requiredCoverage),
       window: z.window,
+      minAttempts: z.minAttempts,
       ...(w
         ? {
             weekly: {
@@ -990,6 +1069,8 @@ export type LaneTodayBreach =
       zeroSuccess: false;
       requiredCoverage: true;
       window: { kind: "trailing_24h"; day: string; partial: boolean };
+      /** REEA-1441 R5(b) — the scaled sample guard that produced this entry. */
+      minAttempts?: number;
     };
 
 /**
