@@ -148,6 +148,20 @@ describe("REEA-1361 — open sheet/popover", () => {
   });
 });
 
+/**
+ * REEA-1582 — the full suite spawns a worker per test file (286 of them in the
+ * failing deploy run), so a 1 s default `waitFor` is not a load-proof budget for
+ * a passive effect. The clipboard-rejection case gets an explicit budget.
+ *
+ * The ordering matters as much as the budget: the open effect moves focus to the
+ * first action inside a `requestAnimationFrame`, and jsdom's `focus()` clears the
+ * current selection. Clicking Copy before that frame lands (as the old test did)
+ * lets a load-delayed frame wipe the pre-selected fallback URL *after* the
+ * copy-failed effect set it — a state a longer timeout can never recover. Wait
+ * for the menu's focus to settle first, then click, matching the real sequence.
+ */
+const LOAD_TIMEOUT = 15_000;
+
 describe("REEA-1361 — copy link", () => {
   it("writes the canonical locale-aware URL and announces the confirmation", async () => {
     const writeText = vi.fn().mockResolvedValue(undefined);
@@ -179,27 +193,40 @@ describe("REEA-1361 — copy link", () => {
     await waitFor(() => expect(writeText).toHaveBeenCalledWith(`${ORIGIN}/ar/product/apple-iphone15`));
   });
 
-  it("clipboard rejection reveals a selectable URL fallback (no dead end)", async () => {
-    Object.defineProperty(navigator, "clipboard", {
-      value: { writeText: vi.fn().mockRejectedValue(new Error("denied")) },
-      configurable: true,
-    });
-    const { getByRole, baseElement } = render(
-      <ShareMenu product={product()} origin={ORIGIN} locale="en" variant="card" />,
-    );
-    openMenu(getByRole);
-    fireEvent.click(baseElement.querySelector(".rc-share-row-copy") as HTMLButtonElement);
-    const output = await waitFor(() => {
-      const el = baseElement.querySelector("output");
-      expect(el).toBeTruthy();
-      return el as HTMLOutputElement;
-    });
-    expect(output.textContent).toContain("Couldn't copy");
-    expect(output.textContent).toContain(`${ORIGIN}/product/apple-iphone15`);
-    await waitFor(() =>
-      expect(window.getSelection()?.toString()).toBe(`${ORIGIN}/product/apple-iphone15`),
-    );
-  });
+  it(
+    "clipboard rejection reveals a selectable URL fallback (no dead end)",
+    { timeout: 30_000 },
+    async () => {
+      Object.defineProperty(navigator, "clipboard", {
+        value: { writeText: vi.fn().mockRejectedValue(new Error("denied")) },
+        configurable: true,
+      });
+      const { getByRole, baseElement } = render(
+        <ShareMenu product={product()} origin={ORIGIN} locale="en" variant="card" />,
+      );
+      openMenu(getByRole);
+      const copy = baseElement.querySelector<HTMLButtonElement>(".rc-share-row-copy");
+      expect(copy).toBeTruthy();
+      // Let the deferred focus land before Copy is clicked: jsdom focus() clears
+      // the selection, so a late frame would wipe the URL this test asserts on.
+      await waitFor(() => expect(document.activeElement).toBe(copy), { timeout: LOAD_TIMEOUT });
+      fireEvent.click(copy as HTMLButtonElement);
+      const output = await waitFor(
+        () => {
+          const el = baseElement.querySelector("output");
+          expect(el).toBeTruthy();
+          return el as HTMLOutputElement;
+        },
+        { timeout: LOAD_TIMEOUT },
+      );
+      expect(output.textContent).toContain("Couldn't copy");
+      expect(output.textContent).toContain(`${ORIGIN}/product/apple-iphone15`);
+      await waitFor(
+        () => expect(window.getSelection()?.toString()).toBe(`${ORIGIN}/product/apple-iphone15`),
+        { timeout: LOAD_TIMEOUT },
+      );
+    },
+  );
 });
 
 describe("REEA-1361 — native share path", () => {
