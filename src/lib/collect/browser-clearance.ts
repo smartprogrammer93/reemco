@@ -56,10 +56,19 @@ export const RELAY_MAX_RESPONSE_BODY_BYTES = 2 * 1024 * 1024;
  *  or the cache sees it. */
 export const BROWSER_MAX_CONTENT_BYTES = 2 * 1024 * 1024;
 /** REEA-1241 — no clearance answer larger than this enters the shared KV
- *  store. 256 KB keeps the cache namespace bounded well under half of the
- *  384 MB allkeys-lru ceiling even at the measured key counts, so `allkeys-lru`
- *  can no longer evict `ratelimit:*` / `metrics:*` because of page churn. */
-export const CLEARANCE_CACHE_MAX_VALUE_BYTES = 256 * 1024;
+ *  store.
+ *
+ *  REEA-1465 — raised 256 KB -> 1 MiB on measured evidence. Both recovered
+ *  lanes' live pages sit ABOVE the old cap (LuLu's list page 883-921 KB, Next
+ *  Store's Magento grid 290-402 KB), so neither was ever cached: every attempt
+ *  re-spent a reader-relay call, the box overran the provider's published
+ *  20/60 s ceiling, and lanes degraded to `blocked` on a spent budget. At the
+ *  30-minute TTL the namespace holds only the queries of the last half hour
+ *  (~5-10 distinct pages at the measured serve rate), so 1 MiB is a few MB of
+ *  the 384 MB allkeys-lru ceiling, not the 371 MB the old uncapped write
+ *  produced. Anything still above the cap answers this query and stays out of
+ *  the store. */
+export const CLEARANCE_CACHE_MAX_VALUE_BYTES = 1024 * 1024;
 /** Hard bound on one navigation. */
 const NAV_TIMEOUT_MS = 12_000;
 /** Bound on waiting for the page to paint the lane's content selector. The
@@ -514,6 +523,12 @@ export function resetBrowserTierForTests(): void {
  * needing another guess-and-deploy cycle.
  */
 let lastFailure = "";
+/** REEA-1465 — relay-tier failures, kept SEPARATE from the browser tier's
+ * accumulator. They used to share one string, so a blocked lane's note and
+ * the /api/echo relay cell reported the browser's Cloudflare message as if it
+ * were the relay's — which hid a spent relay budget behind a dead-browser
+ * sentence. */
+let relayFailure = "";
 /** Which launch arg set answered (-1 until a browser is up). */
 let lastLaunchArgs = -1;
 /** The launched Chromium's own version string, or "" until it answers. */
@@ -584,7 +599,7 @@ export function browserLastError(): string {
  * answer — exactly the ambiguity that hid this lane's real cause.
  */
 export function relayLastFailure(): string {
-  return lastFailure;
+  return relayFailure;
 }
 
 export interface BrowserProbe {
@@ -681,7 +696,7 @@ async function readCappedBody(res: Response, maxBytes: number, label: string): P
   try {
     return await readBodyCapped(res, maxBytes);
   } catch {
-    lastFailure = `${label} answer exceeded the ${maxBytes}-byte cap`;
+    relayFailure = `${label} answer exceeded the ${maxBytes}-byte cap`;
     return "";
   }
 }
@@ -1229,13 +1244,13 @@ async function acquireRelaySlot(id: string, limits: RelayLimits): Promise<boolea
   const state = relayState(id);
   const now = Date.now();
   if (now < state.cooldownUntil) {
-    lastFailure = `${id} relay cooling down after a rate-limit answer`;
+    relayFailure = `${id} relay cooling down after a rate-limit answer`;
     return false;
   }
   state.hits = state.hits.filter((t) => now - t < limits.windowMs);
   const wait = relayWaitMs(state.hits, now, limits);
   if (wait > RELAY_MAX_WAIT_MS) {
-    lastFailure = `${id} relay budget spent (${limits.limit}/${Math.round(limits.windowMs / 1000)}s)`;
+    relayFailure = `${id} relay budget spent (${limits.limit}/${Math.round(limits.windowMs / 1000)}s)`;
     return false;
   }
   if (wait > 0) await new Promise((r) => setTimeout(r, wait));
@@ -1245,7 +1260,7 @@ async function acquireRelaySlot(id: string, limits: RelayLimits): Promise<boolea
   if (limits.limit > 0) {
     const shared = await spendSharedRelaySlot(id, limits, Date.now());
     if (shared === false) {
-      lastFailure = `${id} relay budget spent deployment-wide (${limits.limit}/${Math.round(
+      relayFailure = `${id} relay budget spent deployment-wide (${limits.limit}/${Math.round(
         limits.windowMs / 1000,
       )}s)`;
       return false;
@@ -1386,7 +1401,7 @@ export async function relayClearedHtml(url: string, contentSelector: string): Pr
     const target = `${RELAY_ENDPOINT}?url=${encodeURIComponent(url)}&meta=false&data.html.selector=body`;
     const res = await fetch(target, { signal: AbortSignal.timeout(RELAY_TIMEOUT_MS) });
     if (!res.ok) {
-      lastFailure = `relay HTTP ${res.status}`;
+      relayFailure = `relay HTTP ${res.status}`;
       if (res.status === 429 || res.status === 503) {
         applyRelayCooldown("microlink-html", retryAfterSeconds(res), microlinkLimits().windowMs);
       }
@@ -1400,18 +1415,18 @@ export async function relayClearedHtml(url: string, contentSelector: string): Pr
     try {
       payload = JSON.parse(text) as { data?: { html?: unknown } } | null;
     } catch {
-      lastFailure = "relay answered non-JSON";
+      relayFailure = "relay answered non-JSON";
       return "";
     }
     const html = typeof payload?.data?.html === "string" ? payload.data.html : "";
     if (!html.includes(token)) {
-      lastFailure = "relay answered without the lane's content selector";
+      relayFailure = "relay answered without the lane's content selector";
       return "";
     }
     await cacheClearedBody(kv, key, html, RELAY_TTL_S);
     return html;
   } catch (err) {
-    lastFailure = err instanceof Error ? err.message : String(err);
+    relayFailure = err instanceof Error ? err.message : String(err);
     return "";
   }
 }
@@ -1472,7 +1487,7 @@ export async function jinaClearedHtml(
         signal: AbortSignal.timeout(JINA_TIMEOUT_MS),
       });
       if (!res.ok) {
-        lastFailure = `reader relay HTTP ${res.status}`;
+        relayFailure = `reader relay HTTP ${res.status}`;
         if (res.status === 429 || res.status === 503) {
           const retryAfter = retryAfterSeconds(res);
           applyRelayCooldown("jina", retryAfter, jinaLimits().windowMs);
@@ -1495,7 +1510,7 @@ export async function jinaClearedHtml(
       }
       // The relay rendered the zone's challenge shell from its own egress; one
       // short breath, then one retry.
-      lastFailure = "reader relay answered without the lane's content selector";
+      relayFailure = "reader relay answered without the lane's content selector";
       // REEA-1465 — a shell usually answers the same on an immediate retry, so
       // only spend that slot while the shared window has room. Under pressure
       // the ladder moves to the next independent hop instead of re-paying.
@@ -1505,7 +1520,7 @@ export async function jinaClearedHtml(
       }
       return "";
     } catch (err) {
-      lastFailure = err instanceof Error ? err.message : String(err);
+      relayFailure = err instanceof Error ? err.message : String(err);
       if (attempt === 0) {
         await sleep(RELAY_RETRY_SHELL_WAIT_MS);
         continue;
@@ -1545,7 +1560,7 @@ export async function relayMarkdown(url: string, marker: string): Promise<string
         signal: AbortSignal.timeout(JINA_TIMEOUT_MS),
       });
       if (!res.ok) {
-        lastFailure = `markdown relay HTTP ${res.status}`;
+        relayFailure = `markdown relay HTTP ${res.status}`;
         if (res.status === 429 || res.status === 503) {
           const retryAfter = retryAfterSeconds(res);
           applyRelayCooldown("jina", retryAfter, jinaLimits().windowMs);
@@ -1564,7 +1579,7 @@ export async function relayMarkdown(url: string, marker: string): Promise<string
         await cacheClearedBody(kv, key, md, MARKDOWN_TTL_S);
         return md;
       }
-      lastFailure = "reader relay markdown carried no product rows";
+      relayFailure = "reader relay markdown carried no product rows";
       // REEA-1465 — same headroom gate as the html hop (one provider quota).
       if (attempt === 0 && (await relayBudgetHeadroom("jina", jinaLimits())) >= RELAY_RETRY_MIN_HEADROOM) {
         await sleep(RELAY_RETRY_SHELL_WAIT_MS);
@@ -1572,7 +1587,7 @@ export async function relayMarkdown(url: string, marker: string): Promise<string
       }
       return "";
     } catch (err) {
-      lastFailure = err instanceof Error ? err.message : String(err);
+      relayFailure = err instanceof Error ? err.message : String(err);
       if (attempt === 0) {
         await sleep(RELAY_RETRY_SHELL_WAIT_MS);
         continue;

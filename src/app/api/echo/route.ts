@@ -80,6 +80,7 @@ import {
   JINA_TIMEOUT_MS,
   jinaClearedHtml,
   jinaLimits,
+  relayBudgetHeadroom,
   relayLastFailure,
   relayMarkdown,
   relayTierEnabled,
@@ -602,7 +603,16 @@ const LULU_MARKERS: readonly string[] = ["app-product-card", "product-price"];
 export async function probeRelay(capMs: number = RELAY_PROBE_CAP_MS): Promise<Record<string, unknown>> {
   const enabled = relayTierEnabled();
   const limits = jinaLimits();
-  const budget = { enabled, limit: limits.limit, windowSeconds: Math.round(limits.windowMs / 1000) };
+  // REEA-1465 — publish the shared window's remaining headroom, so a lane that
+  // degrades on a spent budget is readable here instead of inferred.
+  const headroom = await relayBudgetHeadroom("jina", limits);
+  const budget = {
+    enabled,
+    limit: limits.limit,
+    windowSeconds: Math.round(limits.windowMs / 1000),
+    headroom,
+    used: Math.max(0, limits.limit - headroom),
+  };
   if (!enabled) return { ...budget, nextStore: null, lulu: null };
   // Bounded: the probe must never outlive the route's own maxDuration, so each
   // relay call is raced against the cap and reports the sentinel instead of

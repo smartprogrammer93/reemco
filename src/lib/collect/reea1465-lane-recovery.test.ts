@@ -46,6 +46,7 @@ import {
   nextStoreHits,
 } from "@/lib/collect/live-search";
 import {
+  jinaClearedHtml,
   laneHitsKey,
   readLaneHits,
   relayBudgetKey,
@@ -301,6 +302,26 @@ describe("REEA-1465 parsed-row cache", () => {
     const url = "https://www.nextstore.com.kw/catalogsearch/result/index/?q=panadol";
     await writeLaneHits("Next Store", url, []);
     expect(await readLaneHits("Next Store", url)).toEqual([]);
+  });
+});
+
+describe("REEA-1465 relay body cache at the measured page sizes", () => {
+  it("caches an 883 KB LuLu list page and replays it without spending a relay call", async () => {
+    // Measured live: the LuLu list page is 883-921 KB and Next Store's Magento
+    // grid 290-402 KB — both ABOVE the pre-1465 256 KB value cap, so neither
+    // was ever cached and every attempt re-spent a relay call against the
+    // provider's 20/60 s ceiling. At 1 MiB they cache; a repeat must not call.
+    relayHtml = "x".repeat(883 * 1024) + '<div class="app-product-card"><span data-testid="product-price">14.900 KWD</span></div>';
+    const url = "https://gcc.luluhypermarket.com/en-kw/list/?search_text=air+fryer";
+    const first = await jinaClearedHtml(url, ["app-product-card", "product-price"]);
+    expect(first.length).toBeGreaterThan(883 * 1024);
+    const callsAfterFirst = relayCalls;
+    expect(callsAfterFirst).toBe(1);
+    expect(writes.some((w) => w.key === `jina-cleared:${url}`)).toBe(true);
+
+    const replayed = await jinaClearedHtml(url, ["app-product-card", "product-price"]);
+    expect(replayed.length).toBe(first.length);
+    expect(relayCalls).toBe(callsAfterFirst);
   });
 });
 
