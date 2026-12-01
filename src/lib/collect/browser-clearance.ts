@@ -1124,7 +1124,13 @@ const JINA_ENDPOINT = "https://r.jina.ai/";
 // queries are in flight.
 const RELAY_TTL_S = 30 * 60;
 const RELAY_TIMEOUT_MS = 12_000;
-const JINA_TIMEOUT_MS = 20_000;
+/**
+ * REEA-1519 — exported so the `/api/echo` relay probe can size its own wait
+ * against one real reader-relay call instead of a guessed 10 s that was shorter
+ * than the markdown render it measures. The probe must not wait longer than a
+ * call the tier itself would still be paying for.
+ */
+export const JINA_TIMEOUT_MS = 20_000;
 /** Never silence a hop for less than this, nor for longer than two minutes. */
 const RELAY_COOLDOWN_FLOOR_MS = 20_000;
 const RELAY_COOLDOWN_CAP_MS = 120_000;

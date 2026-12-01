@@ -77,6 +77,7 @@ import { browserProbe, browserTierStats } from "@/lib/collect/browser-clearance"
 // working hop from this egress, so its health and latency are probed here too.
 // Without this cell the board could see a lane blocked but not WHY.
 import {
+  JINA_TIMEOUT_MS,
   jinaClearedHtml,
   jinaLimits,
   relayLastFailure,
@@ -492,58 +493,165 @@ async function probeXciteCouponPdp(): Promise<{
 }
 
 /**
+ * REEA-1519 — the value the probe's own cap resolves instead of a body. It is
+ * a control signal, never a payload: measuring it as one reported `bytes: 8`
+ * (the sentinel's length) and counted product rows over the word "timedOut".
+ * Every consumer goes through `measureRelayAnswer`, which treats it as an empty
+ * body.
+ */
+export const RELAY_TIMEOUT_SENTINEL = "timedOut";
+
+/**
+ * REEA-1519 — what a relay cell's answer actually says. `timedOut` is NOT a
+ * lane failure: the probe stopped waiting while the hop was still working, so
+ * the cell is `inconclusive` and must never read as a red lane. `challenge-shell`
+ * is the opposite shape — a real body arrived but carried none of the lane's
+ * own markers, which is the Cloudflare interstitial the lane really failed on.
+ * Keeping those apart is the whole point of the cell: before this, a capped hop
+ * and a challenge shell were both just `ok: false`.
+ */
+export type RelayCellVerdict = "ok" | "challenge-shell" | "empty" | "inconclusive";
+
+export interface RelayCellMeasurement {
+  ok: boolean;
+  timedOut: boolean;
+  verdict: RelayCellVerdict;
+  bytes: number;
+  /** The answered body with the cap sentinel already removed. */
+  body: string;
+}
+
+/**
+ * REEA-1519 — classify one relay hop's answer for the echo cell. Pure and
+ * exported so the two defects are pinned by a unit test instead of a live wait:
+ * a sentinel answer measures zero bytes and zero rows (never 8), and a capped
+ * hop is `inconclusive` where a challenge shell is `challenge-shell`.
+ */
+export function measureRelayAnswer(raw: unknown, markers: readonly string[]): RelayCellMeasurement {
+  const timedOut = raw === RELAY_TIMEOUT_SENTINEL;
+  // The sentinel is a control value, not a body: never measure it.
+  const body = !timedOut && typeof raw === "string" ? raw : "";
+  const ok = body !== "" && markers.some((marker) => body.includes(marker));
+  const verdict: RelayCellVerdict = timedOut
+    ? "inconclusive"
+    : ok
+      ? "ok"
+      : body === ""
+        ? "empty"
+        : "challenge-shell";
+  return { ok, timedOut, verdict, bytes: body.length, body };
+}
+
+/**
+ * REEA-1519 — the reason a capped hop carries, so the board reads "the probe
+ * stopped waiting" instead of "the lane failed".
+ */
+const RELAY_TIMEOUT_REASON =
+  "probe cap hit while the hop was still working — inconclusive, not a lane failure";
+
+/**
+ * REEA-1519 — the tier DISCARDS a challenge shell before the probe can see it:
+ * `relayMarkdown` / `jinaClearedHtml` return "" when the relay answered a body
+ * carrying none of the lane's own markers. The only evidence the shell arrived
+ * is the tier's own last-failure note, so the cell names it from there instead
+ * of reporting the ambiguous "empty". Best-effort: the note is a per-process
+ * value shared with the lanes, so a stale note can only relabel an already
+ * empty cell — it can never turn a real answer into a shell.
+ */
+const RELAY_SHELL_FAILURE = /without the lane's content selector|carried no product rows/i;
+
+export function emptyRelayVerdict(reason: string | null): RelayCellVerdict {
+  return reason && RELAY_SHELL_FAILURE.test(reason) ? "challenge-shell" : "empty";
+}
+
+/**
+ * REEA-1519 — the probe now waits as long as one real reader-relay call can
+ * take (`JINA_TIMEOUT_MS`), not the old 10 s that was shorter than the Next
+ * Store markdown render it measures. Measured live on the deployed head
+ * (2026-12-01) the cell read `nextStore.timedOut=true` while
+ * `/results?q=microwave` rendered Next Store offers, i.e. the cap was labelling
+ * a working lane red. The probe runs alongside the browser tier now (see GET),
+ * so this ceiling does not stack behind every other phase and still fits the
+ * route's 30 s maxDuration; and a capped hop is labelled `inconclusive` either
+ * way, because the tier's own retry ladder can outlive even this ceiling.
+ */
+const RELAY_PROBE_CAP_MS = JINA_TIMEOUT_MS;
+
+/** The lane's own content markers — the same ones the collectors gate on. */
+const NEXTSTORE_MARKERS: readonly string[] = ["Search results for"];
+/** The relay hop's presence gate: every shape that counts as a LuLu page. */
+const LULU_RELAY_MARKERS: readonly string[] = ["app-product-card", "product-price", "LuLu Kuwait"];
+/** What the cell counts as an answered LuLu render (the two row markers). */
+const LULU_MARKERS: readonly string[] = ["app-product-card", "product-price"];
+
+/**
  * REEA-1465 — reader-relay probe for the two recovered lanes. Runs the SAME
  * hops the collectors run, with the SAME wait selectors, and reports what the
  * deployed runtime actually got: answered bytes, whether the lane's own
  * content marker landed, elapsed ms, and the relay tier's budget view. A
  * `blocked` lane whose relay cell is green is a scanner defect; a red cell is
  * a capacity defect — the two are otherwise indistinguishable from the shelf.
+ *
+ * REEA-1519 — each cell carries a `verdict` so `timedOut` (probe cap, still
+ * working → `inconclusive`) is never conflated with a challenge shell (a real
+ * body without the lane's markers → `challenge-shell`).
+ *
+ * Exported for the REEA-1519 pin; `capMs` is injectable so a test can prove the
+ * cap path without waiting 20 s.
  */
-async function probeRelay(): Promise<Record<string, unknown>> {
+export async function probeRelay(capMs: number = RELAY_PROBE_CAP_MS): Promise<Record<string, unknown>> {
   const enabled = relayTierEnabled();
   const limits = jinaLimits();
   const budget = { enabled, limit: limits.limit, windowSeconds: Math.round(limits.windowMs / 1000) };
   if (!enabled) return { ...budget, nextStore: null, lulu: null };
   // Bounded: the probe must never outlive the route's own maxDuration, so each
-  // relay call is raced against a 10 s cap and reports `timedOut` instead of
+  // relay call is raced against the cap and reports the sentinel instead of
   // holding the answer open.
-  const withCap = async <T,>(p: Promise<T>, ms: number): Promise<T | "timedOut"> =>
-    Promise.race([p, new Promise<"timedOut">((r) => setTimeout(() => r("timedOut"), ms))]);
+  const withCap = async <T,>(p: Promise<T>, ms: number): Promise<T | typeof RELAY_TIMEOUT_SENTINEL> =>
+    Promise.race([p, new Promise<typeof RELAY_TIMEOUT_SENTINEL>((r) => setTimeout(() => r(RELAY_TIMEOUT_SENTINEL), ms))]);
   const nextStart = Date.now();
-  const nextCall = withCap(relayMarkdown(NEXTSTORE_URL, "Search results for").catch(() => ""), 10_000);
+  const nextCall = withCap(relayMarkdown(NEXTSTORE_URL, "Search results for").catch(() => ""), capMs);
   const luluStart = Date.now();
   const luluCall = withCap(
-    jinaClearedHtml(LULU_LIST_URL, ["app-product-card", "product-price", "LuLu Kuwait"], {
+    jinaClearedHtml(LULU_LIST_URL, LULU_RELAY_MARKERS, {
       waitForSelector: '[data-testid="product-price"]',
     }).catch(() => ""),
-    10_000,
+    capMs,
   );
   const [nextRaw, luluRaw] = await Promise.all([nextCall, luluCall]);
-  const nextBody = typeof nextRaw === "string" ? nextRaw : "";
-  const luluBody = typeof luluRaw === "string" ? luluRaw : "";
+  const next = measureRelayAnswer(nextRaw, NEXTSTORE_MARKERS);
+  const lulu = measureRelayAnswer(luluRaw, LULU_MARKERS);
+  // A degraded hop (budget spent / 429 cooldown) makes no call at all, so its
+  // empty answer is not evidence about the relay itself; a capped hop gets its
+  // own reason instead of borrowing the last relay failure.
+  const nextReason = next.timedOut ? RELAY_TIMEOUT_REASON : next.body === "" ? relayLastFailure() || null : null;
+  const luluReason = lulu.timedOut ? RELAY_TIMEOUT_REASON : lulu.body === "" ? relayLastFailure() || null : null;
+  const nextVerdict = next.timedOut ? "inconclusive" : next.body === "" ? emptyRelayVerdict(nextReason) : next.verdict;
+  const luluVerdict = lulu.timedOut ? "inconclusive" : lulu.body === "" ? emptyRelayVerdict(luluReason) : lulu.verdict;
   return {
     ...budget,
+    capMs,
     nextStore: {
-      ok: nextBody.includes("Search results for"),
-      timedOut: nextRaw === "timedOut",
-      bytes: nextBody.length,
+      ok: next.ok,
+      timedOut: next.timedOut,
+      verdict: nextVerdict,
+      bytes: next.bytes,
       ms: Date.now() - nextStart,
-      productRows: (nextBody.match(/\*\*\[/g) ?? []).length,
-      // A degraded hop (budget spent / 429 cooldown) makes no call at all, so
-      // its empty answer is not evidence about the relay itself.
-      reason: nextBody === "" ? relayLastFailure() || null : null,
+      productRows: (next.body.match(/\*\*\[/g) ?? []).length,
+      reason: nextReason,
     },
     lulu: {
-      ok: luluBody.includes("app-product-card") || luluBody.includes("product-price"),
-      timedOut: luluRaw === "timedOut",
-      bytes: luluBody.length,
+      ok: lulu.ok,
+      timedOut: lulu.timedOut,
+      verdict: luluVerdict,
+      bytes: lulu.bytes,
       ms: Date.now() - luluStart,
-      appCards: (luluBody.match(/app-product-card/g) ?? []).length,
-      pricedSpans: (luluBody.match(/data-testid="product-price"/g) ?? []).length,
-      reason: luluBody === "" ? relayLastFailure() || null : null,
+      appCards: (lulu.body.match(/app-product-card/g) ?? []).length,
+      pricedSpans: (lulu.body.match(/data-testid="product-price"/g) ?? []).length,
+      reason: luluReason,
     },
-  };}
-
+  };
+}
 // Same caller key as the sibling /api/health and /api/events limiters
 // (client IP from the proxy chain).
 function clientKey(req: Request): string {
@@ -632,14 +740,16 @@ export async function GET(req: Request): Promise<Response> {
   // hop): the lane settles an explicit no-match either way, so without this the
   // box cannot say WHY it contributed no offer.
   const ounassListing = ounassListingLastDiag();
-  const browser = await browserProbe(NEXTSTORE_URL, ".product-item-link");
   // REEA-1465 — the reader-relay cell. Next Store and LuLu answer every plain
   // hop (and the local browser) with Cloudflare's block page from this egress,
   // so the relay is their only working hop; this probe names whether it
   // answers, how big the answer is, and how long it took, per lane, from the
   // deployed runtime. Read-only: no counters, no store writes beyond the
   // tier's own cache.
-  const relay = await probeRelay();
+  // REEA-1519 — it now runs ALONGSIDE the browser tier instead of after it, so
+  // its own 20 s ceiling overlaps the Chromium navigation rather than stacking
+  // behind every earlier phase; the answer still lands inside maxDuration.
+  const [browser, relay] = await Promise.all([browserProbe(NEXTSTORE_URL, ".product-item-link"), probeRelay()]);
   // REEA-1250 — sampled AFTER the browser probe, so the recycle counters and
   // the memory picture include the navigation this request just paid for.
   const runtime = readRuntimeMemory();
