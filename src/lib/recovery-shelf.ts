@@ -27,9 +27,15 @@
  * (a foreign-only row must never take the head), genuine accessories after
  * similar products (REEA-1201's "accessories never fill a primary slot"
  * rule, carried onto the recovery head), then closer matches, then the
- * effective price the card will print, then productId.
+ * REEA-1540 comparison depth (a card two Kuwait retailers carry precedes a
+ * single-retailer card of equal relevance), then the effective price the card
+ * will print, then productId.
  */
 import { HOME_MARKET, marketViewScope, offerMarket, scopeProductsByMarket } from "@/lib/market";
+// REEA-1540 — comparison-first: the recovery head must not put a single-
+// retailer card above a card comparing two Kuwait retailers (live `ps5` put
+// the six-retailer DualSense card third behind two one-retailer accessories).
+import { comparisonRankOf } from "@/lib/comparison-rank";
 import { effectiveKwdOfOffer } from "@/lib/price-composition";
 import { exactSkuKeep } from "@/lib/relevance";
 import { filterProductsByStock } from "@/lib/stock";
@@ -144,6 +150,10 @@ export function recoveryShelfCards(
       Number(a.accessory) - Number(b.accessory) ||
       // More query terms carried = nearer.
       b.matchedTerms.length - a.matchedTerms.length ||
+      // REEA-1540 — at equal relevance a card comparing ≥2 Kuwait retailers
+      // precedes a single-retailer card; a zero-in-market card never precedes
+      // a Kuwait card. The verdict is the card's own printed basis.
+      comparisonRankOf(a.product) - comparisonRankOf(b.product) ||
       // Cheaper effective first, then deterministic id.
       a.leadPrice - b.leadPrice ||
       a.product.productId.localeCompare(b.product.productId),

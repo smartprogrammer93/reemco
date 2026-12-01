@@ -219,10 +219,17 @@ describe("REEA-1296 — in-market paint policy on the category shelf", () => {
     // The in-market card is on the shelf, and the top three contain a KWD
     // offer: the early foreign flush could not spend the whole budget.
     expect(ids).toContain("xcite-1");
-    const top3 = [...document.querySelectorAll("[data-in-market-retailers-kw]")]
-      .slice(0, 3)
-      .map((el) => Number(el.getAttribute("data-in-market-retailers-kw")));
-    expect(top3.some((n) => n > 0)).toBe(true);
+    const counts = [...document.querySelectorAll("[data-in-market-retailers-kw]")].map(
+      (el) => Number(el.getAttribute("data-in-market-retailers-kw")),
+    );
+    // REEA-1540 — the rendered shelf leads with the comparison card (Xcite +
+    // Eureka = 2 in-market retailers) and no zero-in-market card precedes a
+    // card carrying ≥2. The painted order is the card's own printed verdict.
+    expect(counts[0]).toBe(2);
+    const firstMulti = counts.findIndex((n) => n >= 2);
+    const firstZero = counts.indexOf(0);
+    expect(firstMulti).toBe(0);
+    expect(firstZero === -1 || firstMulti < firstZero).toBe(true);
     // AC4 — the "carry" count is the distinct IN-MARKET retailers on the
     // PAINTED cards (Xcite, Eureka). REEA-1329: Jarir's SAR row is a labelled
     // cross-market row, reported separately, never promised as a Kuwait

@@ -190,9 +190,15 @@ function CategoryStageAppend(props: {
   // The plain append policy let the first-answering lane's foreign rows claim
   // the six slots before the Kuwait offers merged (the measured `/c/laptops`
   // and `/c/pharmacy` defect), so an intermediate flush may only paint
-  // in-market cards; the first flush is allowed ONE early card so the shelf
-  // still starts painting while the local lanes are in flight. The final
-  // flush spends the rest on the full in-market-led shelf.
+  // in-market cards. The final flush spends the rest on the full
+  // in-market-led shelf.
+  // REEA-1540 — the bounded early-card window is closed for FOREIGN rows: the
+  // pre-1540 first flush could paint one foreign card, and because the shelf is
+  // append-only that zero-in-market card stayed above the comparison cards the
+  // final flush painted (measured `/c/tv` shape: a 0 card could precede a
+  // 2-retailer card). A foreign-only first flush now paints nothing until a
+  // Kuwait card or the finalize lands — the same stated trade REEA-1450 made
+  // on the results page. In-market cards still paint on every flush.
   const fresh = freshCardsForFlush(
     snap.cards,
     props.paintedIds,
@@ -201,7 +207,7 @@ function CategoryStageAppend(props: {
     {
       inMarketFirst: country,
       finalFlush: props.index === props.stages.length - 1,
-      earlySingles: props.paintedIds.size === 0 ? 1 : 0,
+      earlySingles: 0,
     },
   );
   const nextPaintedIds = paintedIdsAfter(props.paintedIds, fresh);

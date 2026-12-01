@@ -19,6 +19,9 @@ import { HOME_MARKET, isCrossMarketOffer, marketViewScope, offerMarket, scopePro
 // REEA-1450 — the Kuwait-first market floor: one tier predicate and one stable
 // ordering, shared by the shelf ranking, the paint chain and the renderer.
 import { marketTierOf, orderByMarketTier } from "@/lib/market-tier";
+// REEA-1540 — comparison-first ranking: one depth verdict (the card's own
+// Kuwait retailer count) shared by every ranker and the paint chain.
+import { comparisonRankOf, orderByComparisonRank } from "@/lib/comparison-rank";
 import { effectiveKwdOfOffer } from "@/lib/price-composition";
 import { comparisonMerchantCount } from "@/lib/offer-integrity";
 import { filterProductsByStock } from "@/lib/stock";
@@ -239,6 +242,18 @@ function scopeSections(
  * a Kuwait price query from above a Kuwait card. Price order inside each
  * market tier is unchanged (the same effective key the headline prints), so
  * AC-7's in-tier ordering is preserved.
+ *
+ * REEA-1540 — comparison-first ranking: INSIDE an equal-relevance band (same
+ * market tier, same scope role, same exact-model verdict) a card carrying ≥2
+ * in-market Kuwait retailers now precedes a single-retailer card, and a
+ * zero-in-market card never precedes a Kuwait card. The depth verdict is the
+ * card's own printed basis (`lib/comparison-rank.ts` → the same
+ * `comparisonMerchantCount` figure `data-in-market-retailers-kw` prints), so
+ * this rank cannot claim a comparison the card denies. It is deliberately
+ * below scope and exact-model relevance (the ACs' "at equal relevance"), and
+ * above price: the cheapest single can no longer claim the slot a comparison
+ * needs, while a genuinely single-retailer product keeps its `1 retailer`
+ * label and stays on the page (the PM's stated trade).
  */
 export function rankPrimaryByEffective(
   products: readonly NormalizedProduct[],
@@ -268,6 +283,10 @@ export function rankPrimaryByEffective(
   // feed that predates the field all rank 2, so the pre-change order stands.
   const scopeRank = (p: NormalizedProduct): number =>
     p.scope === "hero" ? 0 : p.scope === "in_scope" ? 1 : 2;
+  // REEA-1540 — the in-market comparison depth of the card, from the payload's
+  // own offer rows. A card the merge gave two Kuwait retailers ranks 0; one
+  // retailer ranks 1; no Kuwait retailer ranks 2.
+  const comparisonRank = (p: NormalizedProduct): number => comparisonRankOf(p);
   return [...products].sort((a, b) => {
     const ta = tierRank(a);
     const tb = tierRank(b);
@@ -278,6 +297,9 @@ export function rankPrimaryByEffective(
     const ea = exactRank(a);
     const eb = exactRank(b);
     if (ea !== eb) return ea - eb;
+    const ca = comparisonRank(a);
+    const cb = comparisonRank(b);
+    if (ca !== cb) return ca - cb;
     const ka = key(a);
     const kb = key(b);
     // REEA-1430 — QA's FAIL on served e0b2adf measured the same query's rank
@@ -295,9 +317,12 @@ export function rankPrimaryByEffective(
 
 /** REEA-1430 — deterministic order for the labelled accessory band: the
  *  REEA-1450 market tier first (in-market before foreign-only), then the
- *  cheapest effective figure, then productId. The band is not a rank, but the
- *  same candidate set must render the same `data-band-rank` sequence (QA
- *  measured the band order drifting between requests). */
+ *  REEA-1540 comparison depth (a card two Kuwait retailers carry precedes a
+ *  single-retailer card), then the cheapest effective figure, then productId.
+ *  The band is not a rank, but the same candidate set must render the same
+ *  `data-band-rank` sequence (QA measured the band order drifting between
+ *  requests), and a comparison card must not sit below a single merely because
+ *  the single is cheaper. */
 export function rankAccessoryByEffective(
   products: readonly NormalizedProduct[],
 ): NormalizedProduct[] {
@@ -312,6 +337,9 @@ export function rankAccessoryByEffective(
     const ta = tierRank(a);
     const tb = tierRank(b);
     if (ta !== tb) return ta - tb;
+    const ca = comparisonRankOf(a);
+    const cb = comparisonRankOf(b);
+    if (ca !== cb) return ca - cb;
     const ka = key(a);
     const kb = key(b);
     if (ka == null && kb == null) return a.productId.localeCompare(b.productId);
@@ -648,9 +676,13 @@ export function freshCardsForFlush(
   const inMarketScope = opts.inMarketFirst ?? (marketFloor ? HOME_MARKET : null);
   const inMarketFirst = inMarketScope !== null;
   // REEA-1238 — a card carrying two distinct retailers across the fetched set
-  // (including a cross-market pair such as Danube Home + BinSina) is a
-  // comparison card for paint purposes; the card's data-comparison-kw still
-  // reports the Kuwait-only basis the depth gate reads.
+  // (including a cross-market pair such as Danube Home + BinSina) stays in the
+  // comparison BAND for paint/cap purposes, so the one-single tail can never
+  // drop a pinned pair (AC 7B-2b). REEA-1540 does not change that band: it
+  // orders inside it by the card's own Kuwait depth (`orderByComparisonRank`),
+  // so a card two Kuwait retailers carry leads a one-Kuwait-retailer card and
+  // a cross-market pair still paints. The card's `data-in-market-retailers-kw`
+  // remains the printed, Kuwait-only basis.
   const isComparison = (p: NormalizedProduct): boolean =>
     comparisonMerchantCount(p.offers, null) >= 2;
   // REEA-1296 — in-market membership is the SAME strict basis the card's
@@ -673,17 +705,31 @@ export function freshCardsForFlush(
       const local = rows.filter(isInMarket);
       const foreign = rows.filter((p) => !isInMarket(p));
       // In-market comparisons lead, then in-market singles; the foreign rows
-      // keep their own comparison-then-single order behind them.
-      return [
+      // keep their own comparison-then-single order behind them. REEA-1540 —
+      // inside that band the card's own Kuwait depth orders the rows: a card
+      // two Kuwait retailers carry precedes a one-retailer card, and a
+      // zero-in-market card follows every Kuwait card. The depth partition is
+      // stable, so the price order inside each depth band is preserved.
+      return orderByComparisonRank([
         ...local.filter(isComparison),
         ...local.filter((p) => !isComparison(p)),
         ...foreign.filter(isComparison),
         ...foreign.filter((p) => !isComparison(p)),
-      ];
+      ]);
     }
     if (comparisonFirst) {
-      return [...rows.filter(isComparison), ...rows.filter((p) => !isComparison(p))];
+      // REEA-1540 — the same depth order inside the comparison-first policy
+      // (the ALL view and the hidden-reveal fold): the card's printed Kuwait
+      // count decides, not arrival order.
+      return orderByComparisonRank([
+        ...rows.filter(isComparison),
+        ...rows.filter((p) => !isComparison(p)),
+      ]);
     }
+    // REEA-1296 — the ALL view has no market to lead with, and REEA-1540
+    // leaves its ordinary price-ranked order byte-for-byte: the depth rank is
+    // a property of the Kuwait-first surfaces (/results, /c/*), where the
+    // caller always supplies a market policy.
     return rows;
   };
   // REEA-1430 — the hero band is the FIRST band. Hero cards paint before every

@@ -113,11 +113,14 @@ describe("mergeCategoryStage (REEA-1268 D-1/D-3)", () => {
     );
 
     // The blender matched the "air fryer" term's shelf but not the category.
-    // Order follows the renderer's own price-ranked primary shelf, and the
+    // REEA-1540 — order is the renderer's own primary ranking, which now puts
+    // the comparison card first: the Philips card carries three Kuwait
+    // retailers (Xcite, Eureka, Wibi) while the cheaper Xiaomi carries one, so
+    // a 2+-retailer card outranks a 1-retailer card of equal relevance. The
     // duplicate Philips card keeps its slot with the richer offer set.
     expect(stage.cards.map((p) => p.productId)).toEqual([
-      "xiaomi-air-fryer-6-5l",
       "philips-air-fryer-1700w",
+      "xiaomi-air-fryer-6-5l",
       "ninja-max-pro-air-fryer",
     ]);
     // One card per product, and the richer live offer set won.
