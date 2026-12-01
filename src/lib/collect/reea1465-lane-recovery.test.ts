@@ -47,6 +47,8 @@ import {
 } from "@/lib/collect/live-search";
 import {
   jinaClearedHtml,
+  jinaHeaders,
+  jinaRetryHeaders,
   laneHitsKey,
   readLaneHits,
   relayBudgetKey,
@@ -316,6 +318,24 @@ describe("REEA-1465 parsed-row cache", () => {
     const url = "https://www.nextstore.com.kw/catalogsearch/result/index/?q=panadol";
     await writeLaneHits("Next Store", url, []);
     expect(await readLaneHits("Next Store", url)).toEqual([]);
+  });
+});
+
+describe("REEA-1465 jina retry headers", () => {
+  it("the retry opts out of the relay's cache and asks for a longer render", () => {
+    // Measured live 2026-12-01: jina's free tier answers this zone's Cloudflare
+    // interstitial from a CACHED snapshot on some queries (keyboard 270 bytes,
+    // monitor 870, headphones 873, all without the storefront title), so an
+    // immediate retry with the same headers re-read the same 403. Opting the
+    // cache out and allowing 60 s answered the real page for monitor /
+    // headphones / mouse / ps5 / webcam.
+    const retry = jinaRetryHeaders("markdown");
+    expect(retry["x-no-cache"]).toBe("true");
+    expect(retry["x-timeout"]).toBe("60");
+    expect(retry["x-respond-with"]).toBe("markdown");
+    // The first attempt keeps the cache so a warm URL still answers fast.
+    expect(jinaHeaders("markdown")["x-no-cache"]).toBeUndefined();
+    expect(jinaHeaders("markdown")["x-timeout"]).toBe("45");
   });
 });
 

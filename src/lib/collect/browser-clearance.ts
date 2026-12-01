@@ -1412,6 +1412,28 @@ export function relayTierEnabled(): boolean {
  * Authorization header read from the environment — never logged, never baked
  * into the image.
  */
+/**
+ * REEA-1465 — the RETRY header set. Measured live 2026-12-01: jina's free tier
+ * answers the zone's Cloudflare interstitial ("Just a moment...", 403) from a
+ * CACHED snapshot on some queries — keyboard returned 270 bytes, monitor 870,
+ * headphones 873, all with no "Search results for" title — so an immediate
+ * retry with the same headers re-read the same 403. Retrying with the cache
+ * opted out AND the render given 60 s instead of 45 answered the real page for
+ * every one of monitor / headphones / mouse / ps5 / webcam. The retry is the
+ * only place that pays this cost; the first attempt keeps the cache so a warm
+ * URL still answers in ~60 ms.
+ */
+export function jinaRetryHeaders(mode: "html" | "markdown", waitForSelector?: string): Record<string, string> {
+  return {
+    ...jinaHeaders(mode, waitForSelector),
+    "x-no-cache": "true",
+    "x-timeout": "60",
+  };
+}
+
+/** Bound on the cache-opted-out retry (the header asks for 60 s). */
+const JINA_RETRY_TIMEOUT_MS = 65_000;
+
 export function jinaHeaders(mode: "html" | "markdown", waitForSelector?: string): Record<string, string> {
   const headers: Record<string, string> = {
     "x-respond-with": mode,
@@ -1526,8 +1548,8 @@ export async function jinaClearedHtml(
     }
     try {
       const res = await fetch(`${JINA_ENDPOINT}${url}`, {
-        headers: jinaHeaders("html", options?.waitForSelector),
-        signal: AbortSignal.timeout(JINA_TIMEOUT_MS),
+        headers: attempt === 0 ? jinaHeaders("html", options?.waitForSelector) : jinaRetryHeaders("html", options?.waitForSelector),
+        signal: AbortSignal.timeout(attempt === 0 ? JINA_TIMEOUT_MS : JINA_RETRY_TIMEOUT_MS),
       });
       if (!res.ok) {
         relayFailure = `reader relay HTTP ${res.status}`;
@@ -1602,8 +1624,8 @@ export async function relayMarkdown(url: string, marker: string): Promise<string
     }
     try {
       const res = await fetch(`${JINA_ENDPOINT}${url}`, {
-        headers: jinaHeaders("markdown"),
-        signal: AbortSignal.timeout(JINA_TIMEOUT_MS),
+        headers: attempt === 0 ? jinaHeaders("markdown") : jinaRetryHeaders("markdown"),
+        signal: AbortSignal.timeout(attempt === 0 ? JINA_TIMEOUT_MS : JINA_RETRY_TIMEOUT_MS),
       });
       if (!res.ok) {
         relayFailure = `markdown relay HTTP ${res.status}`;
