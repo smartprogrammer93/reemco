@@ -139,7 +139,9 @@ export function shelfSectionsFromProducts(
   return {
     primary: uniqueCardsByProductId(ranked.primary),
     related: uniqueCardsByProductId(orderByMarketTier(ranked.related)),
-    accessory: uniqueCardsByProductId(orderByMarketTier(ranked.accessory)),
+    // REEA-1430 — a stable band order: market tier, price, then productId, so
+    // the same candidate set always paints the same `data-band-rank` sequence.
+    accessory: uniqueCardsByProductId(rankAccessoryByEffective(ranked.accessory)),
   };
 }
 
@@ -274,10 +276,45 @@ export function rankPrimaryByEffective(
     if (ea !== eb) return ea - eb;
     const ka = key(a);
     const kb = key(b);
-    if (ka == null && kb == null) return 0;
+    // REEA-1430 — QA's FAIL on served e0b2adf measured the same query's rank
+    // order drifting between requests. The live candidate pool can differ (a
+    // lane that answered one request may not answer the next), but a tie must
+    // never depend on arrival order: productId is the stable final key, so the
+    // same candidate set always renders the same shelf.
+    if (ka == null && kb == null) return a.productId.localeCompare(b.productId);
     if (ka == null) return 1;
     if (kb == null) return -1;
-    return ka - kb;
+    if (ka !== kb) return ka - kb;
+    return a.productId.localeCompare(b.productId);
+  });
+}
+
+/** REEA-1430 — deterministic order for the labelled accessory band: the
+ *  REEA-1450 market tier first (in-market before foreign-only), then the
+ *  cheapest effective figure, then productId. The band is not a rank, but the
+ *  same candidate set must render the same `data-band-rank` sequence (QA
+ *  measured the band order drifting between requests). */
+export function rankAccessoryByEffective(
+  products: readonly NormalizedProduct[],
+): NormalizedProduct[] {
+  const key = (p: NormalizedProduct): number | null => {
+    const offers = p.offers ?? [];
+    if (offers.length === 0) return null;
+    return Math.min(...offers.map((o) => effectiveKwdOfOffer(o)));
+  };
+  const tierRank = (p: NormalizedProduct): number =>
+    (p.marketTier ?? marketTierOf(p)) === "in_market" ? 0 : 1;
+  return [...products].sort((a, b) => {
+    const ta = tierRank(a);
+    const tb = tierRank(b);
+    if (ta !== tb) return ta - tb;
+    const ka = key(a);
+    const kb = key(b);
+    if (ka == null && kb == null) return a.productId.localeCompare(b.productId);
+    if (ka == null) return 1;
+    if (kb == null) return -1;
+    if (ka !== kb) return ka - kb;
+    return a.productId.localeCompare(b.productId);
   });
 }
 

@@ -1,6 +1,6 @@
 "use client";
 
-import { Component, Suspense, useEffect, useMemo, useRef, useState, use, type ComponentProps, type ReactNode } from "react";
+import { Component, Fragment, Suspense, useEffect, useMemo, useRef, useState, use, type ComponentProps, type ReactNode } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import LocaleLink from "@/components/LocaleLink";
 import FilterBar from "@/components/FilterBar";
@@ -995,7 +995,11 @@ function ZeroHeroLine({
   const t = getStrings(l);
   const template =
     decision.kind === "model-accessory" ? t.zeroHeroModelLine : t.zeroHeroSimilarLine;
-  const [before, after] = template.split("{q}");
+  // REEA-1430 — a zero-primary line may name the query more than once (the
+  // model-intent line states both AC-2's and AC-10's sentences). Split on every
+  // occurrence and bidi-isolate each, instead of dropping everything after the
+  // second `{q}`.
+  const parts = template.split("{q}");
   return (
     <p
       className="zero-hero-line"
@@ -1005,9 +1009,12 @@ function ZeroHeroLine({
       aria-label={t.zeroHeroAria}
       style={{ font: "var(--rc-text-body)", color: "var(--rc-ink)", marginTop: "var(--rc-space-3)" }}
     >
-      {before}
-      <bdi>{query}</bdi>
-      {after ?? ""}
+      {parts.map((part, index) => (
+        <Fragment key={index}>
+          {part}
+          {index < parts.length - 1 ? <bdi>{query}</bdi> : null}
+        </Fragment>
+      ))}
       {decision.closestTitle ? (
         <>
           {" "}

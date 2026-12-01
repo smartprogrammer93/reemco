@@ -52,7 +52,11 @@ describe("REEA-1201 — payload-scope partition", () => {
     ];
     const sections = shelfSectionsFromProducts(products, "samsung galaxy s25 ultra", "KW", false);
     expect(sections.primary.map((p) => p.productId)).toEqual(["phone", "phone-variant"]);
-    expect(sections.accessory.map((p) => p.productId)).toEqual(["case", "screen"]);
+    // REEA-1430 — the band now renders in a deterministic order (cheapest
+    // effective first, then productId), so the screen protector precedes the
+    // case; the partition contract (only accessory/consumable rows) is what
+    // this pin measures.
+    expect(sections.accessory.map((p) => p.productId)).toEqual(["screen", "case"]);
     expect(sections.related.map((p) => p.productId)).toEqual(["soap"]);
   });
 

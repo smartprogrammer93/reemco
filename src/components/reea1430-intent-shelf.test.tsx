@@ -248,6 +248,10 @@ describe("REEA-1430 AC-2 — ps5: no console answered, so the page says so", () 
     const text = line.textContent ?? "";
     expect(text).toContain("No exact match for");
     expect(text).toContain("showing compatible accessories");
+    // QA's FAIL on served e0b2adf: the CEO-approved AC-10 wording must also
+    // appear on a zero-primary shelf, even when the answers are accessories,
+    // and both query occurrences must be bidi-isolated and rendered.
+    expect(text).toContain("Showing similar items — no exact match for “ps5”");
     expect(text).toContain("PS5");
     expect(text).toContain("Sony PS5 DualSense Wireless Controller");
     // It is not also a "0 results" page: the cards answer the shelf.
@@ -260,6 +264,7 @@ describe("REEA-1430 AC-2 — ps5: no console answered, so the page says so", () 
     expect(line).not.toBeNull();
     expect(line.textContent).toContain("لا يوجد مطابق تام");
     expect(line.textContent).toContain("نعرض الملحقات المتوافقة");
+    expect(line.textContent).toContain("نعرض عناصر مشابهة — لا يوجد مطابق تام لـ«ps5»");
     expect(line.textContent).not.toContain("No exact match");
   });
 });

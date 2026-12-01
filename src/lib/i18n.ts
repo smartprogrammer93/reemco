@@ -386,10 +386,13 @@ const en = {
   accessoryBandLabel: "Accessories & compatibility",
   accessoryBandAria: "Accessories & compatibility",
   accessoryChip: "Accessory",
-  // REEA-1430 — the zero-hero honesty line, above the first card. AC-2's
-  // model-intent shape names the closest match; the PM's category-word shape
-  // says the shelf is showing similar items, not the exact thing.
-  zeroHeroModelLine: "No exact match for “{q}” — showing compatible accessories",
+  // REEA-1430 — the zero-hero honesty line, above the first card. QA's FAIL on
+  // served e0b2adf: a zero-primary shelf must carry the CEO-approved
+  // "Showing similar items — no exact match" wording of AC-10 even when the
+  // answers are compatible accessories (ps5), so the model-intent line states
+  // BOTH: AC-2's accessories clause and AC-10's similar-items sentence.
+  zeroHeroModelLine:
+    "No exact match for “{q}” — showing compatible accessories. Showing similar items — no exact match for “{q}”",
   // REEA-1430 AC-10 — the CEO-approved category-word wording names the query.
   zeroHeroSimilarLine: "Showing similar items — no exact match for “{q}”",
   zeroHeroClosest: "Closest match: “{title}”",
@@ -958,7 +961,8 @@ const ar: typeof en = {
   // REEA-1430 — the Arabic zero-hero line. Translated, not an English leak
   // (AC-6); the query and closest-match title stay bidi-isolated at the call
   // site so the sentence keeps its RTL order.
-  zeroHeroModelLine: "لا يوجد مطابق تام لـ«{q}» — نعرض الملحقات المتوافقة",
+  zeroHeroModelLine:
+    "لا يوجد مطابق تام لـ«{q}» — نعرض الملحقات المتوافقة. نعرض عناصر مشابهة — لا يوجد مطابق تام لـ«{q}»",
   // REEA-1430 AC-10/AC-11 — the Arabic category-word wording names the query.
   zeroHeroSimilarLine: "نعرض عناصر مشابهة — لا يوجد مطابق تام لـ«{q}»",
   zeroHeroClosest: "أقرب مطابقة: «{title}»",

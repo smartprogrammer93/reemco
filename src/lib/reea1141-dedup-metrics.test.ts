@@ -84,10 +84,12 @@ describe("streamed paint chain helpers", () => {
       Promise.resolve(snap([A, B])),
     ];
     const painted = await paintedShelfCardsAcrossStages(stages, "panadol", 1, null, false);
-    expect(painted.map((p) => p.productId)).toEqual([A.productId, B.productId]);
+    // REEA-1430 — equal-price cards now tie-break on productId (deterministic
+    // shelf order), so the two live cards paint in id order, not arrival order.
+    expect(painted.map((p) => p.productId)).toEqual([B.productId, A.productId]);
     expect(duplicateCardsOf(painted)).toBe(0);
-    // The surviving card is the LIVE (newest) version, not the replay's.
-    expect(painted[0].scrapedAt).toBe("2026-11-23T23:27:22.000Z");
+    // The surviving cards are the LIVE (newest) version, not the replay's.
+    for (const p of painted) expect(p.scrapedAt).toBe("2026-11-23T23:27:22.000Z");
   });
 
   it("a rejected stage contributes nothing instead of failing the fold", async () => {
