@@ -343,3 +343,118 @@ describe("REEA-1361 — telemetry", () => {
     expect(trackEvent).not.toHaveBeenCalled();
   });
 });
+
+/**
+ * REEA-1348 — the PDP passes the selected variant (rendered title + KWD-space
+ * delta) into the menu. The WhatsApp payload, the X intent text and the native
+ * share title must all name the variant the page is showing and quote that
+ * variant's amount, and must move when the shopper switches chips.
+ */
+describe("REEA-1348 — the share payload follows the selected variant", () => {
+  function variantProduct(): NormalizedProduct {
+    return {
+      ...product(),
+      title: "Sony WF-C510 Truly Wireless Earbuds Blue",
+      offers: [
+        {
+          merchant: "Lulu Hypermarket",
+          price: 12.9,
+          currency: "KWD",
+          url: "https://lulu.example/p",
+          inStock: true,
+        },
+      ],
+    };
+  }
+  const BLACK = "Sony WF-C510 Truly Wireless Earbuds Black";
+  const BLUE = "Sony WF-C510 Truly Wireless Earbuds Blue";
+
+  it("WhatsApp/X text name the rendered variant and quote its amount", () => {
+    const { getByRole, baseElement } = render(
+      <ShareMenu
+        product={variantProduct()}
+        origin={ORIGIN}
+        locale="en"
+        variant="pdp"
+        shareTitle={BLACK}
+        variantDeltaKwd={0}
+      />,
+    );
+    openMenu(getByRole);
+    const wa = baseElement.querySelector<HTMLAnchorElement>("[data-share-whatsapp]");
+    expect(wa?.getAttribute("data-share-message")).toContain(`${BLACK} — Kuwait price check`);
+    expect(wa?.getAttribute("data-share-message")).toContain("1. Lulu Hypermarket KD 12.900");
+    expect(wa?.getAttribute("data-share-message")).not.toContain("Blue");
+    const x = baseElement.querySelector<HTMLAnchorElement>('a[href^="https://x.com/intent/post"]');
+    const xText = decodeURIComponent(
+      (x?.getAttribute("href") ?? "").match(/[?&]text=([^&]*)/)?.[1] ?? "",
+    );
+    expect(xText).toBe(`${BLACK} — Kuwait price check`);
+  });
+
+  it("AC2 — a variant switch updates the WhatsApp and X payloads (no stale cross-variant text)", () => {
+    const { getByRole, baseElement, rerender } = render(
+      <ShareMenu
+        product={variantProduct()}
+        origin={ORIGIN}
+        locale="en"
+        variant="pdp"
+        shareTitle={BLACK}
+        variantDeltaKwd={0}
+      />,
+    );
+    openMenu(getByRole);
+    expect(
+      baseElement.querySelector<HTMLAnchorElement>("[data-share-whatsapp]")?.getAttribute("data-share-message"),
+    ).toContain("KD 12.900");
+
+    rerender(
+      <ShareMenu
+        product={variantProduct()}
+        origin={ORIGIN}
+        locale="en"
+        variant="pdp"
+        shareTitle={BLUE}
+        variantDeltaKwd={3}
+      />,
+    );
+    const wa = baseElement.querySelector<HTMLAnchorElement>("[data-share-whatsapp]");
+    expect(wa?.getAttribute("data-share-message")).toContain(`${BLUE} — Kuwait price check`);
+    expect(wa?.getAttribute("data-share-message")).toContain("1. Lulu Hypermarket KD 15.900");
+    expect(wa?.getAttribute("data-share-message")).not.toContain("Black");
+    expect(wa?.getAttribute("data-share-message")).not.toContain("12.900");
+    const x = baseElement.querySelector<HTMLAnchorElement>('a[href^="https://x.com/intent/post"]');
+    const xText = decodeURIComponent(
+      (x?.getAttribute("href") ?? "").match(/[?&]text=([^&]*)/)?.[1] ?? "",
+    );
+    expect(xText).toBe(`${BLUE} — Kuwait price check`);
+  });
+
+  it("AR: the selected variant and its amount stay isolated and localised", () => {
+    const { getByRole, baseElement } = render(
+      <ShareMenu
+        product={variantProduct()}
+        origin={ORIGIN}
+        locale="ar"
+        variant="pdp"
+        shareTitle={BLUE}
+        variantDeltaKwd={3}
+      />,
+    );
+    fireEvent.click(getByRole("button", { name: "مشاركة" }));
+    const message =
+      baseElement.querySelector<HTMLAnchorElement>("[data-share-whatsapp]")?.getAttribute("data-share-message") ?? "";
+    expect(message).toContain(`\u2066${BLUE}\u2069 — مقارنة أسعار في الكويت`);
+    expect(message).toContain("1. \u2066Lulu Hypermarket د.ك 15.900\u2069");
+  });
+
+  it("omitting the variant props keeps the record-title payload (result cards unchanged)", () => {
+    const { getByRole, baseElement } = render(
+      <ShareMenu product={variantProduct()} origin={ORIGIN} locale="en" variant="card" />,
+    );
+    openMenu(getByRole);
+    expect(
+      baseElement.querySelector<HTMLAnchorElement>("[data-share-whatsapp]")?.getAttribute("data-share-message"),
+    ).toContain(`${BLUE} — Kuwait price check`);
+  });
+});

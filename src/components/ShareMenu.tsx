@@ -70,6 +70,8 @@ export default function ShareMenu({
   origin = "",
   variant,
   loading = false,
+  shareTitle,
+  variantDeltaKwd = 0,
 }: {
   product: NormalizedProduct;
   /** The query the surface was reached with; omitted on a direct PDP visit. */
@@ -81,12 +83,34 @@ export default function ShareMenu({
   variant: "card" | "pdp";
   /** True while the PDP collection is still running with no in-stock offer. */
   loading?: boolean;
+  /**
+   * REEA-1348 — the title the surface actually renders. The PDP passes its
+   * variant-aware h1 here, so the WhatsApp/X/native-share text names the
+   * SELECTED variant instead of the group's arbitrary member spelling.
+   * Absent = the record title (the result card, which has no variant picker).
+   */
+  shareTitle?: string;
+  /**
+   * REEA-1348 — the selected variant's KWD-space delta against the variant
+   * the surface headlines; the same figure the hero price and the selected
+   * chip carry. Applied to KWD offers only; absent/0 changes nothing.
+   */
+  variantDeltaKwd?: number;
 }) {
   const loc = locale ?? clientLocale();
   const t = getStrings(loc);
-  const share = buildWhatsAppShare({ product, query, country, locale: loc, origin });
+  const renderedTitle = shareTitle ?? product.title;
+  const share = buildWhatsAppShare({
+    product,
+    query,
+    country,
+    locale: loc,
+    origin,
+    shareTitle,
+    variantDeltaKwd,
+  });
   const pdpPath = buildPdpShareUrl(origin, product.productId, query, loc);
-  const xText = `${capShareTitle(product.title)} — ${t.shareWaLead}`;
+  const xText = `${capShareTitle(renderedTitle)} — ${t.shareWaLead}`;
   const xHref = `https://x.com/intent/post?text=${encodeURIComponent(xText)}&url=${encodeURIComponent(pdpPath)}`;
 
   const [open, setOpen] = useState(false);
@@ -261,7 +285,9 @@ export default function ShareMenu({
 
   async function nativeShare(): Promise<void> {
     const data = {
-      title: capShareTitle(product.title),
+      // REEA-1348 — the OS sheet names the variant the page is showing, not
+      // the group's arbitrary member spelling.
+      title: capShareTitle(renderedTitle),
       text: t.shareWaLead,
       url: canonicalShareUrl(),
     };

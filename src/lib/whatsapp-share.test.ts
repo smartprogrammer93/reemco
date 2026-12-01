@@ -12,9 +12,11 @@
 import { describe, expect, it } from "vitest";
 import {
   WHATSAPP_SHARE_MAX_HREF,
+  WHATSAPP_SHARE_MAX_TITLE,
   buildPdpShareUrl,
   buildWhatsAppShare,
   capShareTitle,
+  shareOffers,
 } from "@/lib/whatsapp-share";
 import { formatCountryPrice } from "@/lib/format";
 import type { NormalizedProduct } from "@/types/product";
@@ -200,5 +202,126 @@ describe("REEA-1255 AC2 — cheapest-first ordering and retailer dedupe", () => 
     expect(share.message).toContain("1. Xcite KD 40");
     expect(share.message).toContain("2. Eureka KD 50");
     expect(share.message).not.toContain("KD 45");
+  });
+});
+
+/**
+ * REEA-1348 — the share must name the SELECTED variant and quote that
+ * variant's amount. The product record's own `title` is the group's arbitrary
+ * member spelling (it said "Blue" while the page's h1/selected chip said
+ * "Black"), and the offer set is priced for the variant the surface
+ * headlines, so both need the selected-variant inputs the PDP passes.
+ */
+describe("REEA-1348 — the share names the selected variant and quotes its amount", () => {
+  function variantProduct(): NormalizedProduct {
+    // The record title names Blue (the arbitrary member spelling); the page
+    // renders Black because Black is the cheapest variant it headlines.
+    return product(
+      [
+        { merchant: "Lulu Hypermarket", price: 12.9, currency: "KWD", url: "https://lulu.example/p", inStock: true },
+        { merchant: "Xcite", price: 15.9, currency: "KWD", url: "https://xcite.example/p", inStock: true },
+        { merchant: "Jarir", price: 500, currency: "SAR", url: "https://jarir.example/p", inStock: true },
+      ],
+      "Sony WF-C510 Truly Wireless Earbuds Blue",
+    );
+  }
+  const RENDERED_BLACK = "Sony WF-C510 Truly Wireless Earbuds Black";
+
+  it("names the rendered variant title, not the record's arbitrary member spelling", () => {
+    const share = buildWhatsAppShare({
+      product: variantProduct(),
+      origin: ORIGIN,
+      locale: "en",
+      country: "KW",
+      shareTitle: RENDERED_BLACK,
+    });
+    expect(share.message.startsWith(`${RENDERED_BLACK} — Kuwait price check`)).toBe(true);
+    expect(share.message).not.toContain("Blue");
+  });
+
+  it("prices the selected variant: the delta rides KWD offers only", () => {
+    // Blue is +KD 3.00 over the cheapest variant the page headlines.
+    const share = buildWhatsAppShare({
+      product: variantProduct(),
+      origin: ORIGIN,
+      locale: "en",
+      country: "KW",
+      shareTitle: "Sony WF-C510 Truly Wireless Earbuds Blue",
+      variantDeltaKwd: 3,
+    });
+    expect(share.message).toContain("1. Lulu Hypermarket KD 15.900");
+    expect(share.message).toContain("2. Xcite KD 18.900");
+    expect(share.message).not.toContain("KD 12.900");
+  });
+
+  it("a zero delta is byte-identical to the pre-1348 payload (cheapest selection)", () => {
+    const base = buildWhatsAppShare({
+      product: variantProduct(),
+      origin: ORIGIN,
+      locale: "en",
+      country: "KW",
+    });
+    const zero = buildWhatsAppShare({
+      product: variantProduct(),
+      origin: ORIGIN,
+      locale: "en",
+      country: "KW",
+      shareTitle: base.message.split(" — ")[0],
+      variantDeltaKwd: 0,
+    });
+    expect(zero.message).toBe(base.message);
+    expect(base.message).toContain("1. Lulu Hypermarket KD 12.900");
+  });
+
+  it("never adds a KD delta to a non-KWD row (a Saudi-scope SAR row keeps its native amount)", () => {
+    const offers = shareOffers(variantProduct(), "SA", "en", 3);
+    const sar = offers.find((o) => o.retailer === "Jarir");
+    // 500 SAR is the only in-market row for the Saudi scope, so it stays the
+    // single line and keeps its own native amount rather than 500 + 3.
+    expect(sar?.price).toContain("500");
+    expect(sar?.price).not.toContain("503");
+  });
+
+  it("AR: names the selected variant and keeps the amount in an LRI isolate + د.ك", () => {
+    const share = buildWhatsAppShare({
+      product: variantProduct(),
+      origin: ORIGIN,
+      locale: "ar",
+      country: "KW",
+      shareTitle: "Sony WF-C510 Truly Wireless Earbuds Blue",
+      variantDeltaKwd: 3,
+    });
+    expect(share.message).toContain(`\u2066Sony WF-C510 Truly Wireless Earbuds Blue\u2069 — مقارنة أسعار في الكويت`);
+    expect(share.message).toContain("1. \u2066Lulu Hypermarket د.ك 15.900\u2069");
+    expect(share.message).toContain("2. \u2066Xcite د.ك 18.900\u2069");
+  });
+
+  it("AC3 — still carries the top-3 retailer lines and the live comparison URL", () => {
+    const share = buildWhatsAppShare({
+      product: variantProduct(),
+      origin: ORIGIN,
+      locale: "en",
+      country: "KW",
+      shareTitle: RENDERED_BLACK,
+      variantDeltaKwd: 3,
+    });
+    expect(share.message).toContain("1. Lulu Hypermarket KD 15.900");
+    expect(share.message).toContain("2. Xcite KD 18.900");
+    expect(share.message).toContain(`Live comparison: ${buildPdpShareUrl(ORIGIN, "apple-iphone15")}`);
+    expect(decodeURIComponent(share.href.slice("https://wa.me/?text=".length))).toBe(share.message);
+    expect(share.href.length).toBeLessThan(WHATSAPP_SHARE_MAX_HREF);
+  });
+
+  it("caps the variant title at 80 characters like every other share title", () => {
+    const long = `${"A".repeat(120)} Black`;
+    expect(capShareTitle(long).length).toBeLessThanOrEqual(WHATSAPP_SHARE_MAX_TITLE);
+    const share = buildWhatsAppShare({
+      product: variantProduct(),
+      origin: ORIGIN,
+      locale: "en",
+      country: "KW",
+      shareTitle: long,
+    });
+    expect(share.message.startsWith(capShareTitle(long))).toBe(true);
   });
 });

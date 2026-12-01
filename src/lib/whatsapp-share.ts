@@ -23,6 +23,13 @@
  *  - `href = https://wa.me/?text=` + encodeURIComponent(message), asserted
  *    under 2,000 characters.
  *
+ * REEA-1348 — the payload is variant-aware when the surface passes the
+ * selected variant: `shareTitle` names the variant the page is showing (the
+ * h1/selected chip) and `variantDeltaKwd` prices that variant, so a shopper
+ * can never share a message that names one variant while quoting another's
+ * amount. Both are optional and default to the record title / zero delta, so
+ * surfaces without a variant picker (result cards) are byte-identical.
+ *
  * Pure: no clock, no randomness, no client env reads. The server render
  * passes origin/query/locale/country down, so SSR and hydration agree.
  */
@@ -86,12 +93,20 @@ interface ShareOffer {
 /**
  * The offers the surface renders for the selected market, in-stock only,
  * deduped by retailer (cheapest per retailer), ascending by converted KD.
+ *
+ * REEA-1348 — `variantDeltaKwd` is the selected variant's KWD-space delta
+ * against the variant the surface headlines (the same figure ProductHero adds
+ * to the hero price and prints on the chip). It rides KWD offers only: a
+ * variant delta is a KD amount, so adding it to a foreign-currency row would
+ * mix currencies. 0 (or absent) is the cheapest selection and changes nothing.
  */
 export function shareOffers(
   product: NormalizedProduct,
   scope: CountryCode,
   locale: Locale = "en",
+  variantDeltaKwd = 0,
 ): ShareOffer[] {
+  const delta = Number.isFinite(variantDeltaKwd) ? variantDeltaKwd : 0;
   const byRetailer = new Map<string, ShareOffer>();
   for (const offer of product.offers as PriceOffer[]) {
     if (!offer.inStock) continue;
@@ -99,10 +114,12 @@ export function shareOffers(
     const retailer = (offer.merchant ?? "").trim();
     if (!retailer) continue;
     const key = retailer.toLowerCase();
-    const kwd = toKwdNumeric(offer.price, offer.currency);
+    const native =
+      delta !== 0 && offer.currency.trim().toUpperCase() === "KWD" ? offer.price + delta : offer.price;
+    const kwd = toKwdNumeric(native, offer.currency);
     const candidate: ShareOffer = {
       retailer,
-      price: formatCountryPrice(offer.price, offer.currency, scope, locale).primary,
+      price: formatCountryPrice(native, offer.currency, scope, locale).primary,
       kwd,
     };
     const current = byRetailer.get(key);
@@ -136,12 +153,25 @@ export function buildWhatsAppShare(opts: {
   locale: Locale;
   /** Viewer's market selection; null/undefined = the home market (KW). */
   country?: CountryCode | null;
+  /**
+   * REEA-1348 — the title the surface actually renders (the PDP's h1, which
+   * names the SELECTED variant). The product record's own `title` is the
+   * group's arbitrary member spelling, so a share built from it can name a
+   * variant the page is not showing. Absent = the record title (cards).
+   */
+  shareTitle?: string;
+  /**
+   * REEA-1348 — the selected variant's KWD-space delta against the variant
+   * the surface headlines, exactly the figure the hero price and the selected
+   * chip carry. Applied to KWD offers only; absent/0 changes nothing.
+   */
+  variantDeltaKwd?: number;
 }): WhatsAppShare {
   const t = getStrings(opts.locale);
   const scope = opts.country ?? HOME_MARKET;
-  const title = capShareTitle(opts.product.title);
+  const title = capShareTitle(opts.shareTitle ?? opts.product.title);
   const pdpUrl = buildPdpShareUrl(opts.origin, opts.product.productId, opts.query, opts.locale);
-  const offers = shareOffers(opts.product, scope, opts.locale);
+  const offers = shareOffers(opts.product, scope, opts.locale, opts.variantDeltaKwd ?? 0);
 
   const message =
     offers.length > 0

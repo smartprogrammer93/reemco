@@ -1019,7 +1019,13 @@ function ProductHeroBody({
                   <bdi className="lat">{displayTitle}</bdi>
                 </h1>
                 {/* REEA-1360 §3.10 — the share control is a 40x40 target at the
-                    title's inline-end (the sheet/popover itself is REEA-1361). */}
+                    title's inline-end (the sheet/popover itself is REEA-1361).
+                    REEA-1348 — the share payload rides the SAME selected-variant
+                    inputs as the h1 above and the hero price/CTA: `displayTitle`
+                    names the selected variant and `heroDelta` is that variant's
+                    KWD-space delta (0 on the cheapest selection and whenever the
+                    headline offer is non-KWD), so the message can never name one
+                    variant while quoting another's amount. */}
                 <div className="rc-product-share">
                   <ShareMenu
                     product={product}
@@ -1029,6 +1035,8 @@ function ProductHeroBody({
                     origin={shareOrigin}
                     variant="pdp"
                     loading={collecting && !offers.some((o) => o.inStock)}
+                    shareTitle={displayTitle}
+                    variantDeltaKwd={heroDelta}
                   />
                 </div>
               </div>
