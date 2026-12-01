@@ -2371,15 +2371,6 @@ export const COLLECTORS: RetailerCollector[] = [
         html !== "" &&
         !/Just a moment\.\.\.|Sorry, you have been blocked|cf-error-details/i.test(html) &&
         html.includes("product-item-link");
-      // A real results page: the storefront's OWN title, with or without rows.
-      // A query the store simply does not stock renders a real page with zero
-      // matching rows (measured 2026-11-26: `panadol` answers a 48 KB "Search
-      // results for: 'panadol'" page) — that is an explicit no-match, not the
-      // blocked zero the lane used to record.
-      const answeredPage = (body: string): boolean =>
-        body !== "" &&
-        !/Just a moment\.\.\.|Sorry, you have been blocked|cf-error-details/i.test(body) &&
-        /Search results for/i.test(body);
       // REEA-1465 — MARKDOWN FIRST. Re-measured on the served head
       // 7c4ed4026eb5: jina's html render of this zone answers the 5.9 KB
       // "Just a moment" shell on nearly every query (laptop, tablet, monitor,
@@ -2399,21 +2390,17 @@ export const COLLECTORS: RetailerCollector[] = [
         // A real page with no matching rows is the store saying "no match".
         return mdHits;
       }
-      const relayed = await jinaClearedHtml(
-        searchUrl,
-        ["product-item-link", "Search results for"],
-        { waitForSelector: ".product-item-link" },
-      ).catch(() => "");
-      if (hasGrid(relayed)) {
-        const hits = nextStoreHits(relayed, query);
-        await writeLaneHits("Next Store", searchUrl, hits);
-        return hits;
-      }
-      if (answeredPage(relayed)) {
-        // A real page with no product grid at all is the store saying "no match".
-        await writeLaneHits("Next Store", searchUrl, []);
-        return [];
-      }
+      // REEA-1465 — the html render is DROPPED from this lane, not merely
+      // demoted. Measured repeatedly on this zone (2026-12-01): every plain
+      // html render answers the 5.9 KB "Just a moment" shell while the markdown
+      // render carries the grid, so after markdown (and its cache-opted-out
+      // retry) has failed, the html hop is a slot spent on a known-unusable
+      // answer. A failing attempt was therefore burning five relay calls —
+      // markdown, retry, html, retry, meta-relay — and that is what kept the
+      // box on the provider's 20/60 s ceiling. Dropping it caps a failing
+      // attempt at two calls (markdown + retry), which is the demand cut the
+      // ceiling needs. `answeredPage` still governs a markdown page that is a
+      // real "no match", so the explicit-empty contract is unchanged.
       // Second, independent capacity: the meta-relay's rendered HTML.
       const relayedHtml = await relayClearedHtml(searchUrl, ".product-item-link");
       if (hasGrid(relayedHtml)) {

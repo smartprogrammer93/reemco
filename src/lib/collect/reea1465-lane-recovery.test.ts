@@ -277,7 +277,9 @@ describe("REEA-1465 relay-first lane ladder", () => {
   });
 
   it("Next Store settles an explicit no-match instead of blocked on a real empty page", async () => {
-    relayHtml = nextStoreNoMatch();
+    // The markdown render leads now; a real page with no matching rows is the
+    // store saying "no match", not a blocked zero.
+    relayText = "Title: Search results for: 'panadol'\n\nMarkdown Content:\n\nYour search request 'panadol' did not match any products.\n";
     const settled = await collectSettled(laneOf("Next Store"), "panadol", fetch, {
       deadlineAt: Date.now() + 16_000,
     });
