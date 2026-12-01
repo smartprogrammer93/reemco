@@ -67,7 +67,14 @@ export const XCITE_COUPON_LEAD_TARGETS = 3;
 
 export const EUREKA_OFFERS_URL = "https://www.eureka.com.kw/home/GetOffers";
 
-const XCITE_COUPON_HEADERS: Record<string, string> = {
+/**
+ * REEA-1348 (repair of a REEA-1407 leftover) — exported so `/api/echo`'s
+ * coupon probe presents the SAME identity this lane's hop presents; the
+ * route referenced the pre-ladder `XCITE_EDGE_HEADERS` name that REEA-1407
+ * replaced with `XCITE_EDGE_IDENTITIES`, which left the route's type check
+ * (and therefore the production build) failing on origin/main.
+ */
+export const XCITE_COUPON_HEADERS: Record<string, string> = {
   accept: "text/html,application/xhtml+xml",
   "accept-language": "en-US,en;q=0.9",
   "user-agent":

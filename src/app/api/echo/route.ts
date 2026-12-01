@@ -47,6 +47,7 @@ import { xciteH2Fetch } from "@/lib/collect/xcite-h2";
 // and the Xcite PDP promotion parser, probed from this runtime.
 import {
   COUPON_WINDOW_MS,
+  XCITE_COUPON_HEADERS,
   cachedEurekaFeed,
   fetchEurekaOffersFeed,
   readSharedEurekaFeed,
@@ -481,7 +482,10 @@ async function probeXciteCouponPdp(): Promise<{
   const probe = { url: XCITE_COUPON_PDP_URL, status: 0, bytes: 0, promotions: 0 };
   try {
     const res = await xciteH2Fetch(XCITE_COUPON_PDP_URL, {
-      headers: XCITE_EDGE_HEADERS,
+      // REEA-1348 — the probe rides the coupon lane's own identity (the name
+      // this line used, XCITE_EDGE_HEADERS, was removed by REEA-1407's
+      // identity ladder; the route kept the reference and stopped type-checking).
+      headers: XCITE_COUPON_HEADERS,
       signal: AbortSignal.timeout(COUPON_WINDOW_MS),
     } as RequestInit);
     probe.status = res.status;
