@@ -744,11 +744,19 @@ export function buildDeployGate(
  * REEA-1392 — the loud failure reason for a blocked deploy. It must name the
  * gate AND the measured-vs-budget numbers, because "the reason exists only in
  * CI logs" is the bug being fixed.
+ *
+ * REEA-1551 — the measured/budget fields are recorded whenever the page-weight
+ * result file exists, even on a non-page-weight failure (AC-3). Comparing bytes
+ * then is only meaningful when the page-weight gate is the one that failed;
+ * otherwise a host-verify failure would read "over by -412620 B" and re-create
+ * the wrong-gate triage the ticket is fixing. The numbers stay in the payload,
+ * the reason names the real gate and its detail.
  */
 export function deployBlockedReason(attempt: DeployAttempt | null): string | null {
   if (!attempt || attempt.outcome === "success") return null;
   const gate = attempt.gate ?? attempt.failed_step ?? "deploy gate";
-  if (attempt.measured !== null && attempt.budget !== null) {
+  const isPageWeightGate = /page-weight/i.test(gate);
+  if (isPageWeightGate && attempt.measured !== null && attempt.budget !== null) {
     const over = attempt.measured - attempt.budget;
     return `${gate}: measured ${attempt.measured} B vs budget ${attempt.budget} B (over by ${over} B)`;
   }

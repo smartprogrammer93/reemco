@@ -120,6 +120,43 @@ deploy (REEA-1272 PASSed on `7c42e831`, then REEA-1280 served `a62b750`).
   stamp and is `no-store`. A rollback to a pre-REEA-1291 artifact (route 404) is
   attested by the host ledger instead of failing the rollback.
 
+### Deploy attempt ledger — `last_attempt.gate` mapping (REEA-1392 / REEA-1551)
+
+`GET /api/deploys.last_attempt` is the record of the last deploy attempt (run id,
+head, outcome, failed step, gate, measured-vs-budget, detail), written by the
+workflow step **Record deploy attempt in ledger (REEA-1392)** through
+`deploy-ledger.sh record-attempt`. `last_attempt.gate` must name the step that
+actually failed; a green run is not a gate outcome.
+
+The mapping is a single tested script, `infra/scripts/deploy-attempt-gate.sh`,
+invoked by that workflow step and pinned by
+`src/reea1551-deploy-ledger-gate.test.ts`:
+
+| outcome | `FAILED_STEP` | `gate` |
+| --- | --- | --- |
+| `success` / `cancelled` | any | `null` |
+| `failed` | `unknown` or empty | `null` |
+| `failed` | any named failing step | that step verbatim (e.g. `Verify public surface`, `Deploy pinned tag`, `Page-weight budget gate (REEA-1303)`) |
+
+`measured`/`budget`/`detail` are populated from `page-weight-result.json`
+whenever that file exists and parses, **regardless of which gate failed** — they
+prove the page-weight gate was green when a different step failed. The app-side
+`deploy_blocked_reason` compares bytes only when the gate is the page-weight
+gate; the numbers stay in the payload either way.
+
+**Why (REEA-1551).** Run `46689306390` (head `5f49f66`, 2026-12-01 16:23Z) failed
+the post-switch host verify (`VERIFY FAILED: stale env backups present in
+/etc/reemco`) while the page-weight gate PASSED. The old workflow overwrote
+`gate` with `Page-weight budget gate (REEA-1303)` whenever
+`page-weight-result.json` existed, so triage spent its first pass on a green
+gate. The override is removed; the mapping now only derives from `FAILED_STEP`.
+
+**Rollback Path.** Revert the REEA-1551 commit: the workflow goes back to the
+inline mapping, and the host-side writer is unchanged (`record-attempt` already
+accepts `--gate`, and an empty `--gate` is stored as `null`), so no box change or
+redeploy of infra scripts is needed. This is ledger content only — no production
+serving behaviour changes.
+
 ### Deploy cadence — one deploy per QA pass window (REEA-1336)
 
 QA verification is the company bottleneck, and a served head that moves during a

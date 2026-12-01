@@ -673,16 +673,16 @@ jobs:
             success) OUTCOME="success" ;;
             cancelled) OUTCOME="cancelled" ;;
           esac
-          GATE="$FAILED_STEP"
-          MEASURED=""
-          BUDGET=""
-          DETAIL=""
-          if [ -f page-weight-result.json ]; then
-            MEASURED=$(jq -r '.bytes // empty' page-weight-result.json 2>/dev/null || true)
-            BUDGET=$(jq -r '.budget // empty' page-weight-result.json 2>/dev/null || true)
-            DETAIL=$(jq -r '(.problems // []) | join("; ")' page-weight-result.json 2>/dev/null || true)
-            [ -n "$MEASURED" ] && GATE="Page-weight budget gate (REEA-1303)"
-          fi
+          # REEA-1551 — the gate label names the step that actually failed; the
+          # page-weight result file only supplies measured/budget/detail. It
+          # used to overwrite the gate whenever the file existed, which
+          # mislabelled a host-verify failure as the page-weight gate. The
+          # mapping lives in one tested script so it cannot drift again.
+          MAPPING=$(bash infra/scripts/deploy-attempt-gate.sh --outcome "$OUTCOME" --failed-step "$FAILED_STEP" --page-weight-result page-weight-result.json 2>/dev/null || echo '{}')
+          GATE=$(printf '%s' "$MAPPING" | jq -r '.gate // empty')
+          MEASURED=$(printf '%s' "$MAPPING" | jq -r '.measured // empty')
+          BUDGET=$(printf '%s' "$MAPPING" | jq -r '.budget // empty')
+          DETAIL=$(printf '%s' "$MAPPING" | jq -r '.detail // empty')
           ARGS="--run-id ${{ github.run_id }} --head-sha $(printf '%q' "$HEAD_SHA") --outcome $(printf '%q' "$OUTCOME")"
           ARGS="$ARGS --failed-step $(printf '%q' "$FAILED_STEP") --gate $(printf '%q' "$GATE")"
           [ -n "$MEASURED" ] && ARGS="$ARGS --measured $MEASURED"
@@ -690,4 +690,4 @@ jobs:
           [ -n "$DETAIL" ] && ARGS="$ARGS --detail $(printf '%q' "$DETAIL")"
           $SSH "$TARGET" "sudo /opt/reemco/scripts/deploy-ledger.sh record-attempt $ARGS" \
             || echo "::warning::could not record the deploy attempt in the ledger (deploy outcome unchanged)"
-          echo "recorded attempt: outcome=$OUTCOME failed_step=$FAILED_STEP gate=$GATE measured=${MEASURED:-n/a} budget=${BUDGET:-n/a}"
+          echo "recorded attempt: outcome=$OUTCOME failed_step=$FAILED_STEP gate=${GATE:-none} measured=${MEASURED:-n/a} budget=${BUDGET:-n/a}"
