@@ -1653,7 +1653,7 @@ export async function relayMarkdown(url: string, marker: string): Promise<string
   const key = `relay-md:${url}`;
   const cached = await readClearedBody(kv, key, (body) => body.includes(marker));
   if (cached) return cached;
-  // REEA-1465 — THREE attempts, not two, on measured evidence. The honest
+  // REEA-1465 — FOUR attempts. The honest
   // /api/echo cell on 5347a050f87e reported
   //   nextStore: ok false, bytes 0, verdict "challenge-shell",
   //              reason "reader relay markdown carried no product rows"
@@ -1662,11 +1662,12 @@ export async function relayMarkdown(url: string, marker: string): Promise<string
   // all; it rendered the zone's Cloudflare interstitial instead of the page.
   // That is a per-request coin flip on jina's own egress, and two attempts at a
   // measured ~50% shell rate leaves ~25% success, which is exactly the lane's
-  // day rate. A third independent render takes the failure probability to
-  // ~12.5%, and it also LOWERS demand: today 0.24 answered x 1 call + 0.76
-  // blocked x 2 calls = 1.76 calls per attempt, against 0.88 x 1 + 0.12 x 3 =
-  // 1.24 after the fix.
-  for (let attempt = 0; attempt < 3; attempt++) {
+  // day rate. Three renders lifted the post-deploy slice to 46.8% (111
+  // attempts / 59 failures on a082242bd43e) but stopped just under the floor,
+  // which implies the per-attempt answer rate is ~19%, not 50%: 1 - 0.81^3 =
+  // 47%. A fourth independent render takes that to ~57%, and demand has room —
+  // the shared window sits at 8-11 used of 20 after the throttle fix.
+  for (let attempt = 0; attempt < 4; attempt++) {
     if (attempt === 0) {
       if (!(await acquireRelaySlot("jina", jinaLimits()))) {
         await sleep(RELAY_BUDGET_REPLAY_WAIT_MS);
@@ -1685,7 +1686,7 @@ export async function relayMarkdown(url: string, marker: string): Promise<string
         if (res.status === 429 || res.status === 503) {
           const retryAfter = retryAfterSeconds(res);
           applyRelayCooldown("jina", retryAfter, jinaLimits().windowMs);
-          if (attempt < 2) {
+          if (attempt < 3) {
             const waitMs = Math.min(RELAY_RETRY_MAX_WAIT_MS, Math.max(RELAY_RETRY_429_MIN_WAIT_MS, retryAfter * 1000));
             await sleep(waitMs);
             relayState("jina").cooldownUntil = 0;
@@ -1702,14 +1703,14 @@ export async function relayMarkdown(url: string, marker: string): Promise<string
       }
       relayFailure = "reader relay markdown carried no product rows";
       // REEA-1465 — same headroom gate as the html hop (one provider quota).
-      if (attempt < 2 && (await relayBudgetHeadroom("jina", jinaLimits())) >= RELAY_RETRY_MIN_HEADROOM) {
+      if (attempt < 3 && (await relayBudgetHeadroom("jina", jinaLimits())) >= RELAY_RETRY_MIN_HEADROOM) {
         await sleep(RELAY_RETRY_SHELL_WAIT_MS);
         continue;
       }
       return "";
     } catch (err) {
       relayFailure = err instanceof Error ? err.message : String(err);
-      if (attempt < 2) {
+      if (attempt < 3) {
         await sleep(RELAY_RETRY_SHELL_WAIT_MS);
         continue;
       }

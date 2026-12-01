@@ -327,19 +327,21 @@ describe("REEA-1465 parsed-row cache", () => {
   });
 });
 
-describe("REEA-1465 three-attempt markdown hop", () => {
+describe("REEA-1465 four-attempt markdown hop", () => {
   it("keeps rendering until one attempt is not the Cloudflare interstitial", async () => {
     // Measured on 5347a050f87e: the honest echo cell reported nextStore
     // "challenge-shell" with headroom 20 of 20 — the provider rendered the
     // interstitial, not the page. Two attempts at a ~50% shell rate leave ~25%
     // success, which was the lane's day rate; a third independent render takes
-    // the failure probability to ~12.5%.
+    // the failure probability to ~12.5%; three lifted the post-deploy slice to
+    // 46.8% but stopped under the floor, which implies a per-attempt answer
+    // rate near 19% — a fourth render takes that to ~57%.
     const shell = "Title: Just a moment...\n\nWarning: Target URL returned error 403\n\nMarkdown Content:\n";
-    markdownQueue = [shell, shell, nextStoreMarkdown()];
-    const url = "https://www.nextstore.com.kw/catalogsearch/result/index/?q=three-attempt";
+    markdownQueue = [shell, shell, shell, nextStoreMarkdown()];
+    const url = "https://www.nextstore.com.kw/catalogsearch/result/index/?q=four-attempt";
     const out = await relayMarkdown(url, "Search results for");
     expect(out).toContain("Search results for: 'laptop'");
-    expect(relayCalls).toBe(3);
+    expect(relayCalls).toBe(4);
   });
 });
 
