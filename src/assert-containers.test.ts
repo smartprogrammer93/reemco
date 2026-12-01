@@ -276,7 +276,10 @@ describe("REEA-1506 published-port opt-out", () => {
     ]);
     expect(status, stdout).toBe(0);
     expect(stdout).toMatch(/ok: caddy-probe: skipped ingress assertion \(label com\.reemco\.ingress=probe/);
-    expect(stdout).toContain("18080/tcp");
+    // The skip line must name the HOST bindings (18080/18443), not just the
+    // container-side port, so the deploy log shows what was actually skipped.
+    expect(stdout).toContain("18080/tcp -> 0.0.0.0:18080");
+    expect(stdout).toContain("18443/tcp -> 0.0.0.0:18443");
     expect(stdout).not.toContain("FAIL: caddy-probe");
   });
 

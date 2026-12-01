@@ -227,13 +227,20 @@ done
 # FAILs. Labels are immutable after creation, so a probe that predates this
 # change must be recreated with the label (docker stop/rm + docker run --label).
 assert_published_ports() {
-  local cid name ports bad ingress
+  local cid name ports bad ingress skipped
   for cid in $(docker ps -q 2>/dev/null); do
     name=$(docker inspect --format '{{.Name}}' "$cid" | sed 's#^/##')
     ports=$(docker inspect --format '{{json .NetworkSettings.Ports}}' "$cid")
     ingress=$(docker inspect --format '{{index .Config.Labels "com.reemco.ingress"}}' "$cid" 2>/dev/null || true)
     if [ "$ingress" = "probe" ]; then
-      ok "$name: skipped ingress assertion (label com.reemco.ingress=probe; out-of-band diagnostic, published $(printf '%s' "$ports" | jq -r 'to_entries[] | "\(.key)"' | paste -sd, -))"
+      # Print the actual host bindings that are being skipped, not the
+      # container-side port, so the deploy log names 18080/18443 and not 6379.
+      skipped=$(printf '%s' "$ports" | jq -r '
+        to_entries[]
+        | .key as $k
+        | (.value // [])[]
+        | "\($k) -> \(.HostIp):\(.HostPort)"' | paste -sd, -)
+      ok "$name: skipped ingress assertion (label com.reemco.ingress=probe; out-of-band diagnostic, published ${skipped:-none})"
       continue
     fi
     bad=$(printf '%s' "$ports" | jq -r '
