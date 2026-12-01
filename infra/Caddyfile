@@ -23,28 +23,30 @@
 		-Server
 	}
 
-	# REEA-1059 / REEA-1354 — locale Vary on the results addresses. The app
-	# declares this list (src/proxy.ts sharedWindowHeaders + next.config
-	# headers()), but on the self-hosted standalone runtime Next 16's
-	# app-router response writes its own Vary over it, so the served header
-	# drops Accept-Language and a shared cache could hand one locale's results
-	# to another. There is no shared cache in front of Caddy today; a CDN at
-	# the DNS cutover would make this real. Re-assert the app's exact list at
-	# the edge, where nothing overwrites it, for BOTH the bare and the
-	# REEA-1321 Arabic-prefixed addresses: /ar/results and /ar/search run the
-	# same Accept-Language-driven market chain (?c= → rc_market → region hint),
+	# REEA-1059 / REEA-1354 / REEA-1499 — locale Vary on every crawl-shelf
+	# surface. The app declares this list (src/lib/crawl-shelf.ts
+	# CRAWL_SHELF_VARY, re-used by src/proxy.ts sharedWindowHeaders + next.config
+	# headers()), but on the self-hosted standalone runtime Next 16's app-router
+	# response writes its own Vary over it, so the served header drops
+	# Accept-Language and a shared cache could hand one locale's page to another.
+	# There is no shared cache in front of Caddy today; a CDN at the DNS cutover
+	# would make this real. Re-assert the app's exact list at the edge, where
+	# nothing overwrites it, for the bare and REEA-1321 Arabic-prefixed
+	# addresses: /ar/results and /ar/search run the same Accept-Language-driven
+	# market chain (?c= → rc_market → region hint), and the product/category/core
+	# pages resolve their locale through the same cookie → Accept-Language chain,
 	# so their public s-maxage window needs the same cache key. Step 8 of
-	# scripts/smoke-check.mjs asserts it on the wire for all four paths, so a
-	# change here is checked by the deploy gate. If sharedWindowHeaders()
-	# changes, change this line in the same commit.
+	# scripts/smoke-check.mjs asserts it on the wire for the results paths, so a
+	# change here is checked by the deploy gate. If CRAWL_SHELF_VARY changes,
+	# change this line in the same commit.
 	#
-	# The four addresses ride ONE named path matcher: the `header` directive
-	# takes exactly one matcher token, so `header /results* /ar/results* … Vary`
-	# is NOT a matcher list — Caddy 2.11 silently parses the extra tokens as a
-	# header replacement (verified with `caddy adapt`). src/reea1354-vary.test.ts
-	# pins this matcher against RESULTS_PATH_SOURCES.
-	@resultsVary path /results* /ar/results* /search* /ar/search*
-	header @resultsVary Vary "Accept-Language, rsc, next-router-state-tree, next-router-prefetch, next-router-segment-prefetch, Accept-Encoding"
+	# Every address rides ONE named path matcher: the `header` directive takes
+	# exactly one matcher token, so `header /results* /ar/results* … Vary` is NOT
+	# a matcher list — Caddy 2.11 silently parses the extra tokens as a header
+	# replacement (verified with `caddy adapt`). src/reea1354-vary.test.ts pins
+	# this matcher against the app's shelf path sources.
+	@crawlShelfVary path / /about /privacy /contact /ar /ar/about /ar/privacy /ar/contact /product* /ar/product* /c* /ar/c* /results* /ar/results* /search* /ar/search*
+	header @crawlShelfVary Vary "Accept-Language, rsc, next-router-state-tree, next-router-prefetch, next-router-segment-prefetch, Accept-Encoding"
 
 	# REEA-1262 — the upstream is the ACTIVE app slot, injected from
 	# /etc/reemco/image-tag.env. deploy.sh/rollback.sh switch it with

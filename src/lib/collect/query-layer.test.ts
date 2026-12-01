@@ -7,6 +7,7 @@
  * and the no-binding fast path.
  */
 import { describe, expect, it, vi } from "vitest";
+import { CRAWL_SHELF_TTL_MS } from "@/lib/crawl-shelf";
 import { QUERY_CACHE_MAX_AGE_MS } from "@/lib/query-cache";
 
 process.env.KV_REST_API_URL = "https://kv.example.test/";
@@ -109,9 +110,11 @@ describe("shared-layer fresh replay (REEA-1154 D4)", () => {
 
   it("keeps an aged mirror out of the fresh path (the caller still runs live)", async () => {
     await mirrorSharedQuerySnapshot("fold7-aged", fresh);
-    // The memo ceiling outlives the fresh window; a 90 s old answer is still
-    // replayable, just not as a fresh one.
-    expect(await replayFreshSharedQuerySnapshot<Snapshot>("fold7-aged", T0 + 90_000)).toBeNull();
+    // The memo ceiling outlives the fresh window; a shelf older than the
+    // REEA-1499 TTL is still replayable, just not as a fresh answer.
+    expect(
+      await replayFreshSharedQuerySnapshot<Snapshot>("fold7-aged", T0 + CRAWL_SHELF_TTL_MS + 1),
+    ).toBeNull();
     expect(await replaySharedQuerySnapshot<Snapshot>("fold7-aged")).not.toBeNull();
   });
 

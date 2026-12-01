@@ -9,6 +9,7 @@
  * Security lenses: Secure Defaults, Fail Securely, Minimize Attack Surface.
  */
 import { NextResponse, type NextRequest } from "next/server";
+import { crawlShelfCacheHeaders } from "./lib/crawl-shelf";
 import { hasLocalePrefix, stripLocalePrefix } from "./lib/locale-url";
 
 const CSP_MODE = (process.env.CSP_MODE ?? "enforce").toLowerCase(); // "enforce" | "report-only"
@@ -240,14 +241,17 @@ export function sitemapCacheHeaders(): { "Cache-Control": string } {
   return { "Cache-Control": "public, max-age=0, s-maxage=600, stale-while-revalidate=3600" };
 }
 
+/**
+ * REEA-439 / REEA-1499 — the bounded shared window for the crawl-shelf
+ * surfaces. The window, the Vary pair and the label contract are ONE policy in
+ * lib/crawl-shelf.ts (also read by the server-side memo and the PDP re-check
+ * gate); this export is the proxy/next.config view of it. The header is
+ * `public, max-age=0, s-maxage=60, stale-while-revalidate=60` — a 120 s total
+ * lifetime, the top of the CEO-approved 60–120 s shelf, so a shared cache can
+ * never hand out a page older than the "checked Xm ago" label contract allows.
+ */
 export function sharedWindowHeaders(): { "Cache-Control": string; Vary: string } {
-  return {
-    "Cache-Control": "public, max-age=0, s-maxage=45, stale-while-revalidate=15",
-    // Carries Accept-Language first (locale must not share entries) plus the
-    // framework's own vary terms so the combined list survives wherever the
-    // renderer does not rewrite Vary itself.
-    Vary: "Accept-Language, rsc, next-router-state-tree, next-router-prefetch, next-router-segment-prefetch, Accept-Encoding",
-  };
+  return crawlShelfCacheHeaders();
 }
 
 /** Shared hardening headers for every response this proxy returns. */

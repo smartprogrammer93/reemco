@@ -1,17 +1,31 @@
 import { execSync } from "node:child_process";
 import type { NextConfig } from "next";
+import {
+  CRAWL_SHELF_CATEGORY_PATH_SOURCES,
+  CRAWL_SHELF_CORE_PATH_SOURCES,
+  CRAWL_SHELF_PRODUCT_PATH_SOURCES,
+} from "./src/lib/crawl-shelf";
 import { RESULTS_PATH_SOURCES, sharedWindowHeaders, sitemapCacheHeaders } from "./src/proxy";
 
 /**
- * REEA-439 — the bounded shared window for repeat identical searches is built
- * once by sharedWindowHeaders() in src/proxy.ts (window + locale Vary keep one
- * identity; repeat-search.test.ts pins the builder). REEA-447 R5 — the window
- * is ALSO declared here via headers(), which Next applies to the FINAL served
- * response after rendering: on the deployed head the middleware-set pair was
- * overwritten by the renderer's own dynamic-page headers (every unique search
- * paid a full origin render — x-vercel-cache MISS, age 0). Config headers
- * survive that rewrite, so the served /results response carries the bounded
- * shared-cache window; scripts/smoke-check.mjs asserts it on the wire.
+ * REEA-439 / REEA-1499 — the labelled bounded-staleness crawl shelf is built
+ * once by crawlShelfCacheHeaders() in src/lib/crawl-shelf.ts (window + locale
+ * Vary keep one identity; the same module supplies the server-side memo window
+ * and the PDP re-check gate, so the header cannot promise a freshness the page
+ * does not deliver). REEA-447 R5 — the window is declared here via headers(),
+ * which Next applies to the FINAL served response after rendering: on the
+ * deployed head the middleware-set pair was overwritten by the renderer's own
+ * dynamic-page headers (every unique search paid a full origin render —
+ * x-vercel-cache MISS, age 0). Config headers survive that rewrite, so the
+ * served surface carries the bounded shared-cache window.
+ *
+ * REEA-1499 — every indexable surface from the sitemap is covered: the four
+ * core pages (and their /ar twins), the /product/* inventory, the /c/<slug>
+ * browse surfaces, and the /results//search query pages. Before this, only the
+ * query pages carried the window; product and category pages answered
+ * `private, no-cache, no-store`, so every crawler hit paid a cold fan-out
+ * (307 product URLs + 8 category URLs on the served sitemap).
+ *
  * Identity is unchanged: the shared cache keys on the URL — `?q=` plus the
  * `c`/`oos`/`page` view params, locale via the Accept-Language Vary — and
  * Refresh bypasses with a unique `?_r=` stamp (see src/lib/query-cache.ts).
@@ -66,14 +80,24 @@ const nextConfig: NextConfig = {
   },
   headers: async () => {
     const windowHeaders = sharedWindowHeaders();
+    // REEA-1499 — the sitemap's indexable surfaces: core, product, category
+    // and query pages. Deduped so a source can never be declared twice.
+    const shelfSources = [
+      ...new Set<string>([
+        ...CRAWL_SHELF_CORE_PATH_SOURCES,
+        ...CRAWL_SHELF_PRODUCT_PATH_SOURCES,
+        ...CRAWL_SHELF_CATEGORY_PATH_SOURCES,
+        ...RESULTS_PATH_SOURCES,
+      ]),
+    ];
     return [
-      ...RESULTS_PATH_SOURCES.map((source) => ({
+      ...shelfSources.map((source) => ({
         source,
         headers: Object.entries(windowHeaders).map(([key, value]) => ({ key, value })),
       })),
       // REEA-1269 S-6 — the crawler artifact carries its own bounded shared
       // window (the renderer rewrites dynamic-route cache headers, config
-      // headers survive; same mechanism as the results window above).
+      // headers survive; same mechanism as the shelf window above).
       {
         source: "/sitemap.xml",
         headers: Object.entries(sitemapCacheHeaders()).map(([key, value]) => ({ key, value })),

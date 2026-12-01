@@ -1,15 +1,17 @@
 /**
- * REEA-439 — bounded-staleness repeat-search regression tests:
- * the shared edge window (src/proxy.ts sharedWindowHeaders) must stay in the
- * 30–60 s band with a stale tail that keeps the worst served age ≈60 s, must
+ * REEA-439 / REEA-1499 — bounded-staleness repeat-search regression tests:
+ * the shared shelf window (src/lib/crawl-shelf.ts, surfaced by
+ * sharedWindowHeaders) must stay in the CEO-approved 60–120 s band with a
+ * stale tail that keeps the worst served age at the top of that band, must
  * not be `no-store` (that is the bug this issue fixes), and must cover both
- * results addresses; the server-side memo window stays inside the same band;
- * and the Refresh bypass always produces a UNIQUE URL (guaranteed miss on the
- * shared entry) without disturbing the normalized-query identity the memo
- * keys on.
+ * results addresses; the server-side memo window is the SAME shelf lifetime,
+ * so a repeat inside it never starts a second fan-out; and the Refresh bypass
+ * always produces a UNIQUE URL (guaranteed miss on the shared entry) without
+ * disturbing the normalized-query identity the memo keys on.
  */
 import { describe, expect, it } from "vitest";
 import { RESULTS_PATHS, sharedWindowHeaders } from "@/proxy";
+import { CRAWL_SHELF_TTL_MS } from "@/lib/crawl-shelf";
 import {
   QUERY_CACHE_FRESH_MS,
   createQueryCache,
@@ -17,7 +19,7 @@ import {
   withRefreshBypass,
 } from "@/lib/query-cache";
 
-describe("REEA-439 shared repeat-search window (headers)", () => {
+describe("REEA-439/1499 shared crawl-shelf window (headers)", () => {
   it("sets a bounded shared window on both results addresses", () => {
     expect([...RESULTS_PATHS]).toContain("/results");
     expect([...RESULTS_PATHS]).toContain("/search");
@@ -31,20 +33,24 @@ describe("REEA-439 shared repeat-search window (headers)", () => {
     expect(swrMatch).not.toBeNull();
     const fresh = Number(smatch![1]);
     const swr = Number(swrMatch![1]);
-    // Issue: the window is about a minute (30–60 s band).
-    expect(fresh).toBeGreaterThanOrEqual(30);
-    expect(fresh).toBeLessThanOrEqual(60);
-    // AC-3: worst served age ≈ 60 s plus one fetch cycle.
-    expect(fresh + swr).toBeLessThanOrEqual(60);
+    // REEA-1499: the approved shelf band is 60–120 s.
+    expect(fresh).toBeGreaterThanOrEqual(60);
+    expect(fresh).toBeLessThanOrEqual(120);
+    expect(swr).toBeGreaterThan(0);
+    // The full header lifetime is the shelf TTL, so a shared cache can never
+    // hand out a page older than the "checked Xm ago" label contract allows.
+    expect(fresh + swr).toBeLessThanOrEqual(120);
+    expect(fresh + swr).toBe(CRAWL_SHELF_TTL_MS / 1000);
   });
 
   it("keeps locale out of shared entries via Accept-Language vary", () => {
     expect(sharedWindowHeaders().Vary).toContain("Accept-Language");
   });
 
-  it("memo fresh window stays inside the same bounded band", () => {
-    expect(QUERY_CACHE_FRESH_MS).toBeGreaterThanOrEqual(30_000);
-    expect(QUERY_CACHE_FRESH_MS).toBeLessThanOrEqual(60_000);
+  it("memo fresh window is the same shelf lifetime (60–120 s band)", () => {
+    expect(QUERY_CACHE_FRESH_MS).toBe(CRAWL_SHELF_TTL_MS);
+    expect(QUERY_CACHE_FRESH_MS).toBeGreaterThanOrEqual(60_000);
+    expect(QUERY_CACHE_FRESH_MS).toBeLessThanOrEqual(120_000);
   });
 });
 

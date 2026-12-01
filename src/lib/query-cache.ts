@@ -43,12 +43,18 @@
  * runs the live path. Nothing is persisted or bundled.
  */
 
+import { CRAWL_SHELF_TTL_MS } from "@/lib/crawl-shelf";
 import { dispatchIdentity } from "@/lib/relevance";
 
 /** Memoization window (REEA-291 AC5): entries this young serve immediately.
- *  REEA-439 tightened it to the 30–60 s band so the whole repeat path
- *  (shared edge entry + this memo) stays under ~60 s of served age. */
-export const QUERY_CACHE_FRESH_MS = 60_000; // 60 s — top of the REEA-439 band
+ *  REEA-1499 — the CEO-approved crawl shelf is a 60–120 s labelled bounded-
+ *  staleness read, so this memo window is the SAME total lifetime as the edge
+ *  header (lib/crawl-shelf.ts): a repeat inside the TTL must never start a
+ *  second adapter fan-out, and the visible "checked Xm ago" label is the
+ *  contract for a shelf that shoppers share. A shelf older than this is
+ *  re-collected on the next request. (REEA-439 had tightened the window to
+ *  30–60 s; REEA-1499 supersedes that band with the approved 60–120 s shelf.) */
+export const QUERY_CACHE_FRESH_MS = CRAWL_SHELF_TTL_MS;
 /** Stale-serving ceiling (REEA-277 AC-2/AC-3): repeats inside 5 min HIT with
  *  SWR; older entries are dropped and re-collected live (≤ 15 min budget). */
 export const QUERY_CACHE_MAX_AGE_MS = 300_000;
