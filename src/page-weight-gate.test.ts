@@ -33,16 +33,27 @@ describe("REEA-1303 page-weight budget gate", () => {
 
   it("publishes the budget number and the check command in README", () => {
     expect(readme).toContain("npm run page-weight");
-    expect(readme).toContain("700,000 bytes");
+    expect(readme).toContain("640,000 bytes");
     expect(readme).toContain("deterministic and offline");
   });
 
   it("keeps the script defaults in sync with the published budget", () => {
-    expect(script).toMatch(/PAGE_WEIGHT_BUDGET_BYTES \?\? 700_000/);
+    expect(script).toMatch(/PAGE_WEIGHT_BUDGET_BYTES \?\? 640_000/);
     expect(script).toMatch(/PAGE_WEIGHT_MAX_COPIES \?\? 3/);
     // The gate must be able to prove itself red (the negative control).
     expect(script).toContain("--simulate-dup");
     expect(script).toContain("PAGE_WEIGHT:");
+  });
+
+  // REEA-1395 — the sheet is a hashed external <link> now. The gate must accept
+  // that shape (or it would report an unstyled serve on every document) and
+  // still catch a duplicate reference or a re-inlined body.
+  it("accepts external stylesheet delivery and still catches duplicates", () => {
+    expect(script).toContain("stylesheetLinksOf");
+    expect(script).toContain("delivery");
+    expect(script).toContain("duplicateLink");
+    expect(script).toContain("no stylesheet referenced in the document (unstyled serve)");
+    expect(readme).toContain("immutable");
   });
 
   // REEA-1475 — a lane transport that bypasses `globalThis.fetch` (the Xcite

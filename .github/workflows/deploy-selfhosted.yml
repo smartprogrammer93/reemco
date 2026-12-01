@@ -359,11 +359,11 @@ jobs:
       # the build stopped a regression from shipping. This step renders the
       # results surface (/results?q=iphone+17+pro, EN, 375) from a real
       # production build in a real `next start` process and fails when the
-      # served document exceeds the published 700,000 B budget or carries a
-      # duplicated inline stylesheet. The retailer fan-out is replaced by a
-      # committed fixture (scripts/page-weight-fixture.cjs) with the
-      # browser/relay tiers explicitly off: deterministic, offline, and it
-      # measures bytes, not live p75 (QA and REEA-1302 own latency).
+      # served document exceeds the published 640,000 B budget or carries a
+      # duplicated stylesheet (inline body or repeated href). The retailer
+      # fan-out is replaced by a committed fixture (scripts/page-weight-fixture.cjs)
+      # with the browser/relay tiers explicitly off: deterministic, offline, and
+      # it measures bytes, not live p75 (QA and REEA-1302 own latency).
       #
       # Blast Radius: a red gate fails on the GitHub runner BEFORE any SSH or
       # on-box build, so production is never touched and there is nothing to

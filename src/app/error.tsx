@@ -2,6 +2,9 @@
 
 import { getStrings } from "@/lib/i18n";
 import { useDocumentLocale } from "@/components/LocaleLink";
+// REEA-1395 — the boundary replaces the page on an error, so it names the
+// external app sheet itself; otherwise the error state would paint unstyled.
+import "./globals.css";
 
 /* Brief v4 error state: inline card (no overlay), plain human message; Retry
  * re-runs with the same URL, so the query survives exactly. */

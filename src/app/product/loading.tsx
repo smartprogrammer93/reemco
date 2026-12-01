@@ -23,6 +23,8 @@ function SkeletonCard({ tall }: { tall?: boolean }) {
 import { getStrings } from "@/lib/i18n";
 import { resolveRequestLocale } from "@/lib/i18n-server";
 import "../surfaces.css";
+// REEA-1395 — external app sheet, imported after surfaces.css for cascade order.
+import "../globals.css";
 
 export default async function ProductLoading() {
   // REEA-279 parity with the settled page: the flash stamp reads the same

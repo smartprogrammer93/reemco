@@ -18,6 +18,10 @@ import { HOME_MARKET } from "@/lib/market";
 import { buildShareCard, shareCardMetadata } from "@/lib/social-card";
 import { siteOrigin } from "@/lib/site-origin";
 import "./surfaces.css";
+// REEA-1395 — the app sheet is a hashed external asset referenced by one
+// <link>; imported AFTER surfaces.css so the emitted link order keeps the
+// pre-1395 cascade (globals last).
+import "./globals.css";
 
 /* Direction A "Shelf" home (REEA-1055 §3, REEA-1069): espresso hero with ONE
    search, then live discovery modules. Every module is populated from the

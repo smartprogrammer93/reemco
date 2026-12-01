@@ -1,6 +1,9 @@
 "use client";
 
 import ProductResultCard from "@/components/ProductResultCard";
+// REEA-1395 — the boundary replaces the page on an error, so it names the
+// external app sheet itself.
+import "../globals.css";
 
 export default function ProductError({ reset }: { error: Error; reset: () => void }) {
   return (

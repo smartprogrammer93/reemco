@@ -20,12 +20,19 @@
  *   live latency belongs to QA and REEA-1302.
  *
  * Fails (exit 1) when either:
- *   1. the served document exceeds BUDGET_BYTES (700,000 B); derivation and the
+ *   1. the served document exceeds BUDGET_BYTES (640,000 B); derivation and the
  *      published number are in README > Deploy gate — page-weight budget; or
- *   2. the same inline stylesheet appears as more than one `<style>` element,
- *      or the app stylesheet appears more than MAX_APP_SHEET_COPIES times in
- *      the raw document (the documented ceiling: the layout's document copy
- *      plus the two RSC copies the current streaming architecture emits).
+ *   2. the stylesheet delivery regresses: no stylesheet is referenced at all
+ *      (unstyled serve), the same inline `<style>` body appears more than once,
+ *      the same stylesheet href is referenced by more than one `<link>`, or an
+ *      inline-delivery document carries more than MAX_APP_SHEET_COPIES copies
+ *      of the app sheet (the legacy inline ceiling).
+ *
+ * REEA-1395 — the app sheet is now a content-hashed static asset referenced by
+ * one `<link>` (external delivery) instead of an inline `<style>` body. The
+ * gate therefore accepts both shapes and still catches a re-inline regression:
+ * an external document must reference the sheet, carry no `--rc-ink:` body, and
+ * must not repeat a href; an inline document keeps the REEA-1290 copy ceiling.
  *
  * Usage:
  *   node scripts/page-weight-gate.mjs            # build if needed, then gate
@@ -56,21 +63,24 @@ const RESULT_FILE = process.env.PAGE_WEIGHT_RESULT_FILE ?? path.join(REPO_ROOT, 
 /**
  * Published ceiling. Keep in sync with README > Deploy gate — page-weight budget.
  *
- * REEA-1395 / CEO decision recorded on REEA-1370 (2026-11-29): raised
- * 640,000 -> 700,000 B as a recorded, time-boxed exception for the frozen Mizan
- * Warm batch — the approved token sheet grew the app stylesheet 104,126 ->
- * 130,266 B, tripled in the document. The debt is owned on REEA-1395:
- * externalize the inline stylesheet and return this to 640,000 B next window.
+ * REEA-1303 published 640,000 B against a 603,798 B deterministic fixture.
+ * REEA-1370/RREA-1393 raised it to 700,000 B as a recorded, time-boxed
+ * exception for the frozen Mizan Warm batch, because the approved token sheet
+ * grew the app stylesheet to ~137 KB and the inline delivery tripled it in the
+ * document (670,290 B). REEA-1395 paid that back: the sheet is a content-hashed
+ * static asset referenced by one <link>, so the deterministic fixture document
+ * measured 213,529 B on the change. The published ceiling returns to 640,000 B
+ * — the exception is removed, not lowered.
  * This gate measures the deterministic fixture route `/results?q=iphone+17+pro`,
- * NOT the live shopper document (live measured 699,990 B on `bd6a9793`); state
- * both when reporting a pass so the route is never implied to be the live page.
+ * NOT the live shopper document; state both when reporting a pass so the route
+ * is never implied to be the live page.
  */
-export const BUDGET_BYTES = Number(process.env.PAGE_WEIGHT_BUDGET_BYTES ?? 700_000);
+export const BUDGET_BYTES = Number(process.env.PAGE_WEIGHT_BUDGET_BYTES ?? 640_000);
 /**
- * Document copy + the two RSC copies the current streaming architecture emits.
- * REEA-1290 measured this as the accepted delivery shape (stripping the two RSC
- * copies saved only 5-8 ms client-side, so the sheet was shrunk instead). A
- * fourth copy is the regression this ceiling catches.
+ * Legacy inline-delivery ceiling: document copy + the two RSC copies the
+ * streaming architecture emitted (REEA-1290). REEA-1395 moved the sheet to an
+ * external <link>, so this only bites when a document re-inlines it; the
+ * external path is policed by the duplicate-href and no-body checks instead.
  */
 export const MAX_APP_SHEET_COPIES = Number(process.env.PAGE_WEIGHT_MAX_COPIES ?? 3);
 
@@ -215,14 +225,32 @@ async function fetchDocument(base) {
   return await res.text();
 }
 
-/** The app stylesheet is the inline `<style>` carrying the design tokens. */
-function appStyleOf(html) {
+/** Inline `<style>` bodies (the pre-1395 delivery shape). */
+function inlineStylesOf(html) {
   const re = /<style\b[^>]*>([\s\S]*?)<\/style>/gi;
   let match;
   const blocks = [];
   while ((match = re.exec(html))) blocks.push(match[1]);
-  const app = blocks.filter((css) => css.includes("--rc-ink"));
-  return { blocks, app };
+  return blocks;
+}
+
+/**
+ * REEA-1395 — same-origin stylesheet hrefs from `<link rel="stylesheet">`.
+ * Attribute order is not guaranteed, so rel and href are read per tag. Only
+ * stylesheet links count; `preload`/`modulepreload` links are not references.
+ */
+function stylesheetLinksOf(html) {
+  const refs = [];
+  const re = /<link\b[^>]*>/gi;
+  let match;
+  while ((match = re.exec(html))) {
+    const tag = match[0];
+    const rel = /\brel\s*=\s*["']?([^"'\s>]+)/i.exec(tag)?.[1]?.toLowerCase();
+    if (rel !== "stylesheet") continue;
+    const href = /\bhref\s*=\s*["']([^"']+)["']/i.exec(tag)?.[1];
+    if (href) refs.push(href);
+  }
+  return refs;
 }
 
 /**
@@ -236,33 +264,43 @@ function fingerprintOf(css) {
 
 function analyse(html, { simulateDup = false } = {}) {
   let document = html;
-  const { blocks, app } = appStyleOf(document);
-  if (simulateDup && app.length > 0) {
-    // Negative control: append the app sheet as a second inline <style>, the
-    // shape a re-introduced `inlineCss` precedence resource produces.
-    document += `<style>${app[0]}</style>`;
+  const initialInlineApp = inlineStylesOf(document).filter((css) => css.includes("--rc-ink:"));
+  const initialLinks = stylesheetLinksOf(document);
+  if (simulateDup) {
+    // Negative control: re-emit the sheet the way a regression would — a
+    // second inline <style> for inline delivery, a second <link> for external
+    // delivery.
+    if (initialInlineApp.length > 0) document += `<style>${initialInlineApp[0]}</style>`;
+    else if (initialLinks.length > 0) document += `<link rel="stylesheet" href="${initialLinks[0]}"/>`;
   }
 
   const bytes = Buffer.byteLength(document, "utf8");
-  const styled = appStyleOf(document);
+  const blocks = inlineStylesOf(document);
+  const inlineApp = blocks.filter((css) => css.includes("--rc-ink:"));
+  const links = stylesheetLinksOf(document);
 
   const byHash = new Map();
-  for (const css of styled.blocks) {
+  for (const css of blocks) {
     const hash = createHash("sha256").update(css).digest("hex");
     byHash.set(hash, (byHash.get(hash) ?? 0) + 1);
   }
   const duplicateInline = [...byHash.values()].some((n) => n > 1);
+  const duplicateLink = links.length !== new Set(links).size;
 
-  const appCss = styled.app[0] ?? app[0] ?? "";
+  const appCss = inlineApp[0] ?? "";
   const fingerprint = appCss ? fingerprintOf(appCss) : "";
   const appCopies = fingerprint ? document.split(fingerprint).length - 1 : 0;
+  const delivery = inlineApp.length > 0 ? "inline" : links.length > 0 ? "external" : "none";
   const cards = (document.match(/<article[^>]*\bresult-card\b/g) ?? []).length;
 
   return {
     bytes,
-    styleTags: styled.blocks.length,
+    styleTags: blocks.length,
     duplicateInline,
-    appStyleBytes: Buffer.byteLength(appCss, "utf8"),
+    duplicateLink,
+    delivery,
+    sheetLinks: links.length,
+    inlineSheetBytes: Buffer.byteLength(appCss, "utf8"),
     appCopies,
     fingerprint,
     cards,
@@ -276,14 +314,20 @@ function verdict(result) {
       `served document ${result.bytes} B exceeds the ${BUDGET_BYTES} B budget by ${result.bytes - BUDGET_BYTES} B`,
     );
   }
+  if (result.delivery === "none") {
+    problems.push("no stylesheet referenced in the document (unstyled serve)");
+  }
   if (result.duplicateInline) {
     problems.push("the same inline stylesheet appears in more than one <style> element");
   }
-  if (result.appCopies === 0) {
-    problems.push("no app stylesheet found in the document (unstyled serve)");
-  } else if (result.appCopies > MAX_APP_SHEET_COPIES) {
+  if (result.duplicateLink) {
     problems.push(
-      `the app stylesheet appears ${result.appCopies}x (ceiling ${MAX_APP_SHEET_COPIES}: document copy + RSC copies)`,
+      `the same stylesheet href is referenced by more than one <link> (${result.sheetLinks} stylesheet links)`,
+    );
+  }
+  if (result.delivery === "inline" && result.appCopies > MAX_APP_SHEET_COPIES) {
+    problems.push(
+      `the inline app stylesheet appears ${result.appCopies}x (ceiling ${MAX_APP_SHEET_COPIES}: document copy + RSC copies)`,
     );
   }
   return problems;
@@ -292,7 +336,8 @@ function verdict(result) {
 function record(result, problems, source) {
   log(
     `PAGE_WEIGHT: bytes=${result.bytes} budget=${BUDGET_BYTES} style_tags=${result.styleTags} ` +
-      `app_sheet_bytes=${result.appStyleBytes} app_copies=${result.appCopies} cards=${result.cards} ` +
+      `app_sheet_bytes=${result.inlineSheetBytes} app_copies=${result.appCopies} delivery=${result.delivery} ` +
+      `sheet_links=${result.sheetLinks} cards=${result.cards} ` +
       `source=${source} status=${problems.length === 0 ? "PASS" : "FAIL"}`,
   );
   for (const p of problems) fail(p);
@@ -309,6 +354,9 @@ function record(result, problems, source) {
           status: problems.length === 0 ? "PASS" : "FAIL",
           bytes: result.bytes,
           budget: BUDGET_BYTES,
+          delivery: result.delivery,
+          sheet_links: result.sheetLinks,
+          inline_sheet_bytes: result.inlineSheetBytes,
           problems,
           source,
           recorded_at: new Date().toISOString(),

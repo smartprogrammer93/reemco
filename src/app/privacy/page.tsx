@@ -5,6 +5,8 @@ import { siteOrigin } from "@/lib/site-origin";
 import { localeAlternates } from "@/lib/locale-url";
 import type { Metadata } from "next";
 import "../surfaces.css";
+// REEA-1395 — external app sheet, imported after surfaces.css for cascade order.
+import "../globals.css";
 
 /* REEA-181 — plain-language privacy summary; copy is final per the accepted
    design spec. */

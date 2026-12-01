@@ -22,6 +22,9 @@
 import { resolveRequestLocale } from "@/lib/i18n-server";
 import { HeadingGhost, StampGhost } from "@/components/SkeletonSlots";
 import { CollectionLoadingPanel } from "@/components/ResultsStateLibrary";
+// REEA-1395 — the loading boundary renders inside the layout, so its segment
+// graph names the external app sheet too (deduped with the page import).
+import "../globals.css";
 
 export default async function ResultsLoading() {
   // REEA-279 — the loading stamp is chrome: it comes from the table too.

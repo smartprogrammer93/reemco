@@ -1,6 +1,14 @@
 import type { Metadata } from "next";
 import { IBM_Plex_Mono, IBM_Plex_Sans, IBM_Plex_Sans_Arabic } from "next/font/google";
 import { headers } from "next/headers";
+// REEA-1395 — the app stylesheet is a build-emitted, content-hashed static
+// asset (`/_next/static/chunks/<hash>.css`, served `immutable`), referenced by
+// a `<link>` in the document instead of an inline `<style>` body. It is
+// imported by the route entry modules (page.tsx / loading.tsx / error.tsx /
+// not-found.tsx) AFTER `surfaces.css` where that sheet applies, so the emitted
+// link order keeps the pre-1395 cascade (surfaces before globals). The root
+// layout deliberately does NOT import it: a layout import would emit globals
+// first and let three surfaces/globals selectors resolve differently.
 import LocaleLink, { LocaleProvider } from "@/components/LocaleLink";
 import HeaderMenu from "@/components/HeaderMenu";
 import FooterNav from "@/components/FooterNav";
@@ -10,7 +18,6 @@ import { getStrings, localeDir } from "@/lib/i18n";
 import { resolveRequestLocale } from "@/lib/i18n-server";
 import { localeSwitchHref, normalizeRequestPath } from "@/lib/locale-url";
 import { resolveRequestTheme } from "@/lib/theme-server";
-import { servedStylesheetCss } from "@/lib/served-stylesheet";
 
 /* REEA-1292 (Mizan spec §2.3) — IBM Plex is the bilingual superfamily:
  * Plex Sans for EN, Plex Sans Arabic (a designed AR scale, not a substituted
@@ -115,21 +122,18 @@ export default async function RootLayout({ children }: LayoutProps<"/">) {
             element in the DOM, so keyboard and screen-reader shoppers can jump
             the header/nav without tabbing through it. Off-layout until focused. */}
         <a href="#main" className="rc-skip-link">{t.skipToResults}</a>
-        {/* REEA-1290 — the compiled global stylesheet, once per document.
-            `experimental.inlineCss` (REEA-1275) made Next emit it as a React
-            `precedence` style resource, which a streamed dynamic route
-            re-serialises in both its shell and page render roots: the served
-            results document carried the same ~104 KB three times. A plain
-            <style> (no `precedence`, so not a resource) is the document copy;
-            React only serialises it once more as part of this layout's tree,
-            so the triplication is gone and the CSS still ships with the first
-            byte (no render-blocking request — this box pays a ~1 s TTFB floor
-            per request; measured: an external <link> moved first-card p75 from
-            1819 ms to 2302 ms). The bytes are the build output, not a second
-            hand-written sheet: src/lib/served-stylesheet.ts reads the emitted
-            chunk, kept in the build graph by src/app/not-found.tsx. Rendered
-            CSS is unchanged. */}
-        <style dangerouslySetInnerHTML={{ __html: servedStylesheetCss() }} />
+        {/* REEA-1395 — the app stylesheet is NOT inlined here any more. Each
+            route entry module imports `globals.css`, so Next emits one
+            render-blocking `<link rel="stylesheet" href="/_next/static/chunks/
+            <hash>.css">` in the head: the CSS still arrives before first paint
+            (no FOUC) but the ~137 KB body no longer rides every HTML response,
+            and a repeat navigation reuses the `immutable` cached asset instead
+            of re-downloading it inside the document. Before this, REEA-1290
+            read the emitted chunk and copied it into a plain <style> to dodge
+            the `inlineCss` triplication; that triplication is gone now that
+            the sheet is a link (a link is not a React `precedence` style
+            resource), so the document carries no stylesheet body at all.
+            REEA-1395 measured this against the REEA-1303 budget. */}
         {/* REEA-1361 — one no-JS rule for the whole document: with scripting
             off the share trigger (which needs JS to open its dialog) is hidden
             and the plain WhatsApp/X anchor list in each ShareMenu's

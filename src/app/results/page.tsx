@@ -66,6 +66,10 @@ import { isBotUserAgent } from "@/lib/bot-ua";
 // counter instead of being recorded as shopper demand.
 import { PROBE_HEADER, isProbeLabel } from "@/lib/probe";
 import { buildRenderEvents } from "@/lib/metrics-events";
+// REEA-1395 — the results document gets the app sheet as a hashed external
+// asset (one <link>, no stylesheet body). /results deliberately keeps globals
+// alone; surfaces.css stays on the surface routes.
+import "../globals.css";
 import { partitionByConfidence } from "@/lib/confidence";
 import { exactSkuKeep } from "@/lib/relevance";
 import { randomUUID } from "node:crypto";

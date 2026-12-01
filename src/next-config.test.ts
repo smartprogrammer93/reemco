@@ -50,38 +50,81 @@ describe("REEA-1084 X-Powered-By suppression", () => {
   });
 });
 
-// REEA-1290 — `experimental.inlineCss` (REEA-1275) made Next ship the same
-// ~104 KB route stylesheet three times per results document: the hoisted
-// `<style>` plus two RSC text chunks (the dynamic route streams a shell and a
-// page render, and React re-emits the `precedence` style resource in each
-// render root). Measured on the served head a62b750: 541,269 B document, of
-// which 104,361 B × 3 was that one stylesheet. Delivering it as an external
-// <link> deduped it to one copy but this box pays a ~1 s TTFB floor per
-// request, so first-card p75 moved from 1819 ms to 2302 ms (544e97f) — the
-// request costs more than the copies save.
-//
-// The fix keeps `inlineCss` for the next/font CSS but renders the app
-// stylesheet once as a plain <style> (no `precedence`, so not a resource) via
-// src/lib/served-stylesheet.ts. That is one document copy instead of three and
-// no render-blocking request. The build graph keeps the compiled chunk through
-// src/app/not-found.tsx, because the layout no longer imports it (a layout
-// import would put the resource back). Pin all three halves: dropping any one
-// silently restores the triplication or ships an unstyled document, and
-// neither is visible to a build or a screenshot.
-describe("REEA-1290 one stylesheet copy per document", () => {
+// REEA-1395 — the app stylesheet must leave the HTML document. REEA-1290 kept
+// `inlineCss: true` and hand-copied the emitted chunk into a `<style>`, which
+// meant every served document carried the ~137 KB sheet body; on the streamed
+// results route it appeared three times and the deterministic fixture measured
+// 670,290 B against a 640,000 B budget. REEA-1395 externalises the sheet:
+// `inlineCss: false` emits a content-hashed `/_next/static/chunks/<hash>.css`
+// `<link>` that the box serves `immutable`. Pin the delivery shape and the
+// import wiring, because a layout import would emit globals BEFORE surfaces.css
+// and flip three surfaces/globals selectors (`.rc-variant.is-selected` color,
+// `.rc-pulse` background/border, `.rc-variant-input` geometry) that the
+// pre-1395 document resolved with globals last. Neither regression is visible
+// to a build or a screenshot.
+describe("REEA-1395 external stylesheet delivery", () => {
   const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
   const read = (rel: string) => readFileSync(path.join(repoRoot, rel), "utf8");
+  // Match an actual `import "…css"` statement, not a prose mention in a
+  // comment; position pins the emitted <link> order.
+  const importAt = (src: string, file: string) => {
+    const match = new RegExp(`^import\\s+["'][^"']*${file.replace(/\./g, "\\.")}["']`, "m").exec(src);
+    return match ? match.index : -1;
+  };
 
-  it("keeps inlineCss for the font CSS and renders the app sheet once", () => {
-    expect(nextConfig.experimental?.inlineCss).toBe(true);
+  it("disables inlineCss so the sheet is a <link>, not a <style> body", () => {
+    expect(nextConfig.experimental?.inlineCss).toBe(false);
+  });
+
+  it("does not import globals.css in the root layout (cascade order)", () => {
     const layout = read("src/app/layout.tsx");
-    // A layout import re-creates the `precedence` resource Next duplicates per
-    // render root; the plain style element is the single document copy.
-    expect(layout).not.toContain('import "./globals.css"');
-    expect(layout).toContain("servedStylesheetCss()");
+    expect(importAt(layout, "globals.css")).toBe(-1);
+    expect(layout).not.toContain("servedStylesheetCss()");
+  });
+
+  it("every paintable route entry imports the app sheet", () => {
+    const entries = [
+      "src/app/page.tsx",
+      "src/app/results/page.tsx",
+      "src/app/results/loading.tsx",
+      "src/app/search/page.tsx",
+      "src/app/product/[productId]/page.tsx",
+      "src/app/product/loading.tsx",
+      "src/app/product/error.tsx",
+      "src/app/c/[slug]/page.tsx",
+      "src/app/about/page.tsx",
+      "src/app/privacy/page.tsx",
+      "src/app/contact/page.tsx",
+      "src/app/error.tsx",
+      "src/app/not-found.tsx",
+    ];
+    for (const entry of entries) {
+      expect(importAt(read(entry), "globals.css"), `${entry} must import globals.css`).toBeGreaterThan(-1);
+    }
+  });
+
+  it("imports globals.css AFTER surfaces.css on surface routes", () => {
+    // The emitted link order follows the import order; globals must stay last so
+    // the cascade matches the pre-1395 document (surfaces < globals).
+    const surfaceRoutes = [
+      "src/app/page.tsx",
+      "src/app/product/[productId]/page.tsx",
+      "src/app/product/loading.tsx",
+      "src/app/c/[slug]/page.tsx",
+      "src/app/about/page.tsx",
+      "src/app/privacy/page.tsx",
+      "src/app/contact/page.tsx",
+    ];
+    for (const route of surfaceRoutes) {
+      const src = read(route);
+      const surfacesAt = importAt(src, "surfaces.css");
+      const globalsAt = importAt(src, "globals.css");
+      expect(surfacesAt, `${route} must import surfaces.css`).toBeGreaterThan(-1);
+      expect(globalsAt, `${route} must import globals.css`).toBeGreaterThan(surfacesAt);
+    }
   });
 
   it("keeps the compiled stylesheet in the build graph via the 404 page", () => {
-    expect(read("src/app/not-found.tsx")).toContain('import "./globals.css"');
+    expect(importAt(read("src/app/not-found.tsx"), "globals.css")).toBeGreaterThan(-1);
   });
 });

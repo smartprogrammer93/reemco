@@ -1,9 +1,7 @@
-// REEA-1290 — keeps the compiled global stylesheet in the build graph.
-// The root layout no longer imports it: it renders the emitted chunk as one
-// plain <style> (src/lib/served-stylesheet.ts) so a document does not carry
-// three copies of the stylesheet. A route-handler import is tree-shaken (no
-// HTML to style), so the 404 page — the least paint-sensitive surface —
-// carries the import instead. It still gets the layout inline copy too.
+// REEA-1395 — the root layout now imports globals.css directly, so the sheet
+// is a build-emitted, content-hashed static asset referenced by one <link>.
+// This import is kept (deduped by the bundler) so the 404 route's graph also
+// names the sheet explicitly; the layout link is what every document carries.
 import "./globals.css";
 import LocaleLink from "@/components/LocaleLink";
 import { getStrings } from "@/lib/i18n";

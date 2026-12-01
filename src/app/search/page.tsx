@@ -7,6 +7,9 @@ import { getStrings } from "@/lib/i18n";
 import { buildResultsMeta } from "@/lib/results-meta";
 import { buildQueryShareCard, shareCardMetadata } from "@/lib/social-card";
 import type { Metadata } from "next";
+// REEA-1395 — explicit external app sheet on the /search entry (the body is
+// the shared ResultsPage, whose import is deduped with this one).
+import "../globals.css";
 
 type SearchParams = Promise<{ [key: string]: string | string[] | undefined }>;
 

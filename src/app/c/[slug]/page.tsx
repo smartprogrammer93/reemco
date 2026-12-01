@@ -32,6 +32,8 @@ import { buildShareCard, shareCardMetadata } from "@/lib/social-card";
 import { localeAlternates } from "@/lib/locale-url";
 import { siteOrigin } from "@/lib/site-origin";
 import "../../surfaces.css";
+// REEA-1395 — external app sheet, imported after surfaces.css for cascade order.
+import "../../globals.css";
 
 /**
  * REEA-1268 (Bet 1a, rank 2) — the shopper-facing category browse surface.

@@ -184,33 +184,50 @@ describe("REEA-1286 — results stylesheet keeps the shelf contract", () => {
 });
 
 describe("REEA-1286 — route import wiring", () => {
+  // Match an actual `import "…css"` statement, not a prose mention in a
+  // comment (several files discuss surfaces.css/globals.css without importing
+  // it). Position is used to pin the emitted <link> order.
+  const importAt = (src: string, file: string) => {
+    const match = new RegExp(`^import\\s+["'][^"']*${file.replace(/\./g, "\\.")}["']`, "m").exec(src);
+    return match ? match.index : -1;
+  };
+
   it("keeps the build-graph import on the 404 page and /results free of surfaces.css", () => {
-    // REEA-1290 delivers the compiled sheet through src/lib/served-stylesheet.ts,
-    // so the build-graph import lives on the 404 page and the layout renders the
-    // emitted chunk; /results must not import surfaces.css or it would ship the
+    // REEA-1395 — the app sheet is a hashed external asset referenced by a
+    // <link>; each route entry imports it directly. The layout must NOT import
+    // it (a layout import emits globals before surfaces.css and flips the
+    // cascade), and /results must not import surfaces.css or it would ship the
     // other-surface rules again.
     const notFound = readFileSync(join(ROOT, "src/app/not-found.tsx"), "utf8");
-    expect(notFound).toContain('import "./globals.css"');
+    expect(importAt(notFound, "globals.css")).toBeGreaterThan(-1);
     const layout = readFileSync(join(ROOT, "src/app/layout.tsx"), "utf8");
-    expect(layout).toContain("servedStylesheetCss()");
+    expect(importAt(layout, "globals.css")).toBe(-1);
     for (const page of ["src/app/results/page.tsx", "src/app/results/loading.tsx"]) {
       const src = readFileSync(join(ROOT, page), "utf8");
-      expect(src.includes("surfaces.css"), `${page} must not import surfaces.css`).toBe(false);
+      expect(importAt(src, "globals.css"), `${page} must import globals.css`).toBeGreaterThan(-1);
+      expect(importAt(src, "surfaces.css"), `${page} must not import surfaces.css`).toBe(-1);
     }
   });
 
-  it("served-stylesheet.ts selects the token definition, not any token use", () => {
-    // surfaces.css references var(--rc-ink) throughout; a bare includes("--rc-ink")
-    // would pull the other-surface chunk back into the results document.
-    const served = readFileSync(join(ROOT, "src/lib/served-stylesheet.ts"), "utf8");
-    expect(served).toContain('css.includes("--rc-ink:")');
-    expect(surfaces).toContain("var(--rc-ink)");
+  it("keeps globals.css last on every surface route (cascade order)", () => {
+    // The external <link> order follows the import order. globals.css must come
+    // after surfaces.css so the three selectors that declare the same property
+    // in both sheets resolve exactly as they did when globals was the document
+    // <style> (surfaces first, globals last).
+    for (const page of SURFACE_ROUTES) {
+      const src = readFileSync(join(ROOT, page), "utf8");
+      const surfacesAt = importAt(src, "surfaces.css");
+      const globalsAt = importAt(src, "globals.css");
+      expect(surfacesAt, `${page} must import surfaces.css`).toBeGreaterThan(-1);
+      expect(globalsAt, `${page} must import globals.css`).toBeGreaterThan(-1);
+      expect(globalsAt, `${page} must import globals.css after surfaces.css`).toBeGreaterThan(surfacesAt);
+    }
   });
 
   it("every surface that renders the moved rules imports surfaces.css", () => {
     for (const page of SURFACE_ROUTES) {
       const src = readFileSync(join(ROOT, page), "utf8");
-      expect(src.includes("surfaces.css"), `${page} must import surfaces.css`).toBe(true);
+      expect(importAt(src, "surfaces.css"), `${page} must import surfaces.css`).toBeGreaterThan(-1);
     }
   });
 });

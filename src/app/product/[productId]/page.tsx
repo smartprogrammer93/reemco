@@ -24,6 +24,9 @@ import { buildShareCard, shareCardMetadata } from "@/lib/social-card";
 import { siteOrigin } from "@/lib/site-origin";
 import { localeAlternates } from "@/lib/locale-url";
 import "../../surfaces.css";
+// REEA-1395 — external app sheet, imported after surfaces.css to keep the
+// emitted link order (globals last) identical to the pre-1395 document.
+import "../../globals.css";
 
 /**
  * REEA-1189 — a product page is an indexed URL too: it must carry a

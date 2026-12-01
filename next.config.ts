@@ -114,18 +114,21 @@ const nextConfig: NextConfig = {
   // existing deployment output mode is unchanged.
   ...(process.env.NEXT_OUTPUT === "standalone" ? { output: "standalone" } : {}),
   experimental: {
-    // REEA-1290 — keep inline delivery, drop the triplication.
-    // `inlineCss: true` (REEA-1275) is right for this box: every request pays
-    // a ~1 s TTFB floor, so an external render-blocking <link> moved the
-    // results first-card p75 from 1819 ms to 2302 ms (measured on 544e97f).
-    // But it made Next emit the ~104 KB stylesheet as a React precedence
-    // resource, and a streamed dynamic route re-serialises that resource in
-    // both its shell and page render roots: the served document carried it
-    // three times (a62b750: 541,269 B, of which 104,361 B × 3). The flag stays
-    // on for the next/font CSS, while the app stylesheet is rendered once as a
-    // plain <style> by the root layout (src/lib/served-stylesheet.ts): same
-    // bytes, one document copy, no render-blocking request.
-    inlineCss: true,
+    // REEA-1395 — external stylesheet delivery. REEA-1275/RREA-1290 kept
+    // `inlineCss: true` because this box pays a ~1 s TTFB floor per request,
+    // so inlining bought first-card paint. But inlining means the compiled
+    // sheet (~137 KB on the deterministic fixture) rides EVERY document, and
+    // on a streamed dynamic route it appeared three times, pushing the served
+    // results document to 670,290 B against a 640,000 B budget. REEA-1395
+    // externalises it instead: `inlineCss: false` makes Next emit a
+    // content-hashed `/_next/static/chunks/<hash>.css` <link>, which the box
+    // already serves with `Cache-Control: public, max-age=31536000, immutable`
+    // (measured on the served head). The link is render-blocking in the head,
+    // so first paint still waits for the sheet (no FOUC); repeat navigation
+    // reuses the cached asset. Document bytes are the point of this ticket and
+    // the budget cannot be lowered to pass, so the TTFB trade-off is accepted
+    // and recorded here.
+    inlineCss: false,
   },
 };
 
