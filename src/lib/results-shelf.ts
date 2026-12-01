@@ -685,6 +685,23 @@ export function freshCardsForFlush(
   // remains the printed, Kuwait-only basis.
   const isComparison = (p: NormalizedProduct): boolean =>
     comparisonMerchantCount(p.offers, null) >= 2;
+  // REEA-1577 — the intermediate COMPARISON-ONLY gate must use the card's own
+  // PRINTED depth (`data-in-market-retailers-kw`, Kuwait-scoped), not the
+  // any-market REEA-1238 band above. QA REEA-1562 measured the residual on
+  // served `9f5639b`: a card with ONE Kuwait retailer plus one cross-market row
+  // (the REEA-1238 pair) passed the old any-market gate, painted in an early
+  // flush, and a later Kuwait comparison appended BELOW it —
+  // `/c/headphones` painted `2,2,1,5,2,2`, a 1-retailer card above a
+  // 5-retailer card at equal relevance. Reserving every intermediate slot for
+  // a card whose own count says >=2 (the same verdict the ranker and the
+  // card's attribute read) means a 1-retailer card can only paint in the final
+  // flush, whose fresh list is already depth-ordered — so the append-only
+  // document can never place a 1 above a >=2. Stated trade, unchanged from
+  // REEA-1238/REEA-1450: that cross-market pair waits for the finalize instead
+  // of painting early. The band predicate above still governs the final
+  // flush's single tail, so a pinned pair is never dropped from the shelf.
+  const isDepthComparison = (p: NormalizedProduct): boolean =>
+    comparisonRankOf(p) === 0;
   // REEA-1296 — in-market membership is the SAME strict basis the card's
   // `data-in-market-retailers-kw` prints and the page-level market-lead
   // statement reads: the offer's own storefront market equals the surface's
@@ -751,7 +768,10 @@ export function freshCardsForFlush(
   for (const p of ordered) {
     if (paintedIds.has(p.productId)) continue;
     const comparison = isComparison(p);
-    if (comparisonOnly && !comparison) continue;
+    // REEA-1577 — the comparison-only slot is reserved on the PRINTED depth
+    // basis, so a cross-market pair (1 Kuwait retailer) cannot claim an early
+    // slot the Kuwait comparisons need. See `isDepthComparison` above.
+    if (comparisonOnly && !isDepthComparison(p)) continue;
     // REEA-1296 — while the run streams, a category shelf reserves its slots
     // for in-market rows. A flush whose cards are all foreign paints only the
     // bounded early-single window (one first card) so the shelf still starts
