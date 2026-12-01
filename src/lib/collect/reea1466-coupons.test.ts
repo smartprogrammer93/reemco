@@ -2,9 +2,10 @@
  * REEA-1466 — live coupon ingestion for the four must-carry retailers.
  *
  * Pins the binding acceptance criteria this lane owns:
- * - AC-1: a retailer-published record renders with code/terms/value/source,
- *   and a retailer with no record keeps the honest "No coupon available"
- *   (buildCouponRows returns zero rows — the card's own predicate).
+ * - AC-1: a retailer-published record renders with code/terms/value/source.
+ * - AC-4c (PM ruling 2026-12-01): a retailer with no record renders NOTHING —
+ *   buildCouponRows returns zero rows and the card carries no coupon element
+ *   (no placeholder, no empty badge).
  * - AC-4: an expired record never renders; a >24 h record renders stale and
  *   claims no live discount; a non-deterministic record never changes the
  *   comparison price.

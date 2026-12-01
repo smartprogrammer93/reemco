@@ -234,7 +234,8 @@ const en = {
   shareCopyFailed: "Couldn't copy — select the link and copy it manually.",
   shareClose: "Close",
   couponMoreSuffix: "more",
-  couponNoneLabel: "No coupon available",
+  // REEA-1466 AC-4c (PM ruling 2026-12-01) — a coupon-less card renders
+  // NOTHING, so the old "No coupon available" placeholder string is gone.
   errorTitle: "Something went wrong",
   errorBody:
     "We couldn't finish loading this page. Check your connection and try again — your search stays put.",
@@ -858,7 +859,7 @@ const ar: typeof en = {
   shareCopyFailed: "تعذّر النسخ — حدّد الرابط وانسخه يدوياً.",
   shareClose: "إغلاق",
   couponMoreSuffix: "أخرى",
-  couponNoneLabel: "لا توجد قسيمة متاحة",
+  // REEA-1466 AC-4c — AR counterpart: no placeholder on a coupon-less card.
   errorTitle: "حدث خطأ ما",
   errorBody:
     "تعذّر إكمال تحميل هذه الصفحة. تحقق من اتصالك ثم أعد المحاولة — سيبقى بحثك كما هو.",

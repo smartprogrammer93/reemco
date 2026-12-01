@@ -108,7 +108,8 @@ describe("Bet 6a AC1/AC2/AC3 — one reconciling statement, no double-counted co
     // The derived coupon entry is the was-price markdown, never a coupon.
     expect(container.querySelectorAll(".coupon-line")).toHaveLength(0);
     expect(container.querySelectorAll(".coupon-badge")).toHaveLength(0);
-    expect(body).toContain("No coupon available");
+    // REEA-1466 AC-4c (PM ruling) — no placeholder for a coupon-less card.
+    expect(body).not.toContain("No coupon available");
   });
 
   it("a non-headline Xcite row still states its own was-price saving, without a coupon", () => {

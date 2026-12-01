@@ -548,7 +548,7 @@ export function cachedEurekaFeed(
 }
 
 /** Read the shared coupon-metadata index (cross-worker), when a store is bound. */
-async function readSharedEurekaFeed(): Promise<EurekaFeedCacheEntry | null> {
+export async function readSharedEurekaFeed(): Promise<EurekaFeedCacheEntry | null> {
   const kv = getSharedKv();
   if (!kv) return null;
   try {

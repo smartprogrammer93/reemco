@@ -214,13 +214,16 @@ describe("REEA-468 G3 coupon-slot copy", () => {
     coupons: [{ code: "SAVE10", description: "10% off", discount: "10% off", expiresAt: null }],
   };
 
-  it("an answered card without promos states 'No coupon available'", () => {
+  it("a card without a real coupon renders NO coupon element (PM AC-4c)", () => {
     const { container } = render(<ProductResultCard product={noCoupon} query="xm6" rank={0} />);
-    expect(container.textContent).toContain("No coupon available");
+    // PM ruling 2026-12-01: no placeholder, no empty badge, no generic chip —
+    // the zero is reported by coupon_coverage alone, never by card noise.
+    expect(container.querySelectorAll(".coupon-line")).toHaveLength(0);
     expect(container.querySelector(".coupon-badge")).toBeNull();
+    expect(container.textContent).not.toContain("No coupon available");
   });
 
-  it("a promo listing shows the coupon honesty line instead of the empty-slot line", () => {
+  it("a promo listing shows the coupon honesty line instead of any empty-slot line", () => {
     const { container } = render(<ProductResultCard product={withCoupon} query="xm6" rank={0} country={null} />);
     // REEA-760: chip carries the CODE verbatim (paste-and-go), attribution
     // names the issuing retailer (unstamped record falls back to the card's
@@ -236,11 +239,12 @@ describe("REEA-468 G3 coupon-slot copy", () => {
     expect(container.textContent).not.toContain("No coupon available");
   });
 
-  it("the Arabic locale mirrors the same distinction", () => {
+  it("the Arabic locale mirrors the same absence", () => {
     const { container } = render(
       <ProductResultCard product={noCoupon} query="كيبورد" rank={0} locale="ar" />,
     );
-    expect(container.textContent).toContain("لا توجد قسيمة متاحة");
+    expect(container.querySelectorAll(".coupon-line")).toHaveLength(0);
+    expect(container.textContent).not.toContain("لا توجد قسيمة متاحة");
   });
 });
 

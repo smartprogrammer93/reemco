@@ -14,6 +14,11 @@
  * in production but surfaced in tests via the returned diagnostics.
  */
 import zlib from "node:zlib";
+// REEA-1466 — `after()` keeps the request context alive until the background
+// coupon-feed read completes, so the live read lands in the shared store even
+// though the offer answer was already sent. Outside a request scope (tests,
+// direct handler calls) the promise simply runs on its own.
+import { after } from "next/server";
 import {
   APP_ID_ALLOW,
   CHALLENGE_HEADERS,
@@ -2104,8 +2109,15 @@ export const COLLECTORS: RetailerCollector[] = [
     collect: async (query, fetchImpl) => {
       // REEA-1466 — warm the retailer's own coupon feed in the BACKGROUND.
       // A warm cache attaches instantly; a cold one is given only a short
-      // grace after the hits, so the offer answer is never delayed.
-      void startEurekaFeedRefresh(fetchImpl);
+      // grace after the hits, so the offer answer is never delayed. The read
+      // is registered with `after()` so the request context is not torn down
+      // before it lands in the shared store (the next query then attaches).
+      const feedRefresh = startEurekaFeedRefresh(fetchImpl);
+      try {
+        after(() => feedRefresh);
+      } catch {
+        // No request scope (tests / direct handler calls): the promise runs on.
+      }
       const signal = AbortSignal.timeout(LIVE_SEARCH_TIMEOUT_MS * 2);
       let appId, searchKey;
       const cached = readDiscovery("eureka");

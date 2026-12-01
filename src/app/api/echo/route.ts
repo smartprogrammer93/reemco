@@ -47,11 +47,14 @@ import { xciteH2Fetch } from "@/lib/collect/xcite-h2";
 // and the Xcite PDP promotion parser, probed from this runtime.
 import {
   COUPON_WINDOW_MS,
+  cachedEurekaFeed,
   fetchEurekaOffersFeed,
+  readSharedEurekaFeed,
   startEurekaFeedRefresh,
   xciteCouponsFromPdp,
   xcitePdpDataOf,
 } from "@/lib/collect/coupon-lanes";
+import { getSharedKv } from "@/lib/collect/kv";
 import {
   XCITE_ALGOLIA_URL,
   XCITE_EDGE_HEADERS,
@@ -519,7 +522,7 @@ export async function GET(req: Request): Promise<Response> {
   // extra sequential phase), so this route's latency does not grow: the
   // Eureka feed read and one Xcite PDP read answer alongside the zone probes.
   void startEurekaFeedRefresh(fetch);
-  const [echo, fallbackIp, luluRaw, pckRaw, sultan, nextstore, luluPinned, pckPinned, jarir, xcite, eurekaFeedRead, xcitePdp] = await Promise.all([
+  const [echo, fallbackIp, luluRaw, pckRaw, sultan, nextstore, luluPinned, pckPinned, jarir, xcite, eurekaFeedRead, xcitePdp, sharedFeedAt] = await Promise.all([
     hopEcho,
     ipOnly,
     probeZone(fetch, LULU_URL, {}),
@@ -549,6 +552,10 @@ export async function GET(req: Request): Promise<Response> {
     fetchEurekaOffersFeed(fetch, AbortSignal.timeout(COUPON_WINDOW_MS)),
     // REEA-1466 — one Xcite PDP promotion read over the lane transport.
     probeXciteCouponPdp(),
+    // REEA-1466 — is the live coupon index actually in the shared store?
+    readSharedEurekaFeed()
+      .then((entry) => entry?.fetchedAt ?? null)
+      .catch(() => null),
   ]);
   // REEA-1221 — the browser tier probe rides the Next Store collector's own
   // URL + content selector, bounded by the tier's own windows. The runtime's
@@ -611,7 +618,18 @@ export async function GET(req: Request): Promise<Response> {
   // fan-out above). The shelf's coupon hop is silent-by-design on failure, so
   // without this cell a zero coupon card on production cannot say whether the
   // feed was blocked, slow, or simply had no record.
-  const coupons = { eurekaFeed: eurekaFeedRead.probe, xcitePdp };
+  const coupons = {
+    eurekaFeed: eurekaFeedRead.probe,
+    xcitePdp,
+    // REEA-1466 — where the live index actually lives: shared store bound? a
+    // cached read in this process? a live index in the shared store (its real
+    // fetch moment)? A null `sharedAt` is why a cold worker attaches nothing.
+    store: {
+      bound: Boolean(getSharedKv()),
+      cachedAt: cachedEurekaFeed()?.fetchedAt ?? null,
+      sharedAt: sharedFeedAt,
+    },
+  };
   // REEA-837 — the budget is observable on success responses too, so a burst
   // is diagnosable before it trips.
   return Response.json(
