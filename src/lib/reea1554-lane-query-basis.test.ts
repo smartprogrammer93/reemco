@@ -37,6 +37,7 @@ import {
   LANE_BASIS_SHELF,
   LANE_QUERY_COUNTER_SHIPPED_AT,
   LANE_QUARANTINE_SUCCESS_FLOOR,
+  LANE_SHELF_ANSWERED_COUNTER_SHIPPED_AT,
   LANE_REQUIRED_FLOORS,
   laneBasisBlocks,
   laneHealthTable,
@@ -219,9 +220,17 @@ describe("REEA-1554 — three labelled bases, never one bare rate", () => {
       successRate: 0.9,
       null_reason: null,
     });
-    // The stored-fill gap is the reconciliation number: 900 shopper-visible
-    // answers against 200 live ones.
-    expect(blocks.shelf.shelf_presented - blocks.query.answered).toBe(700);
+    // REEA-1585 — stored_fill is derived on one population and is never
+    // negative. This fixture predates the joint shelf/answer counter, so the
+    // exact count is unavailable and the payload publishes a labelled lower
+    // bound instead of the old `shelf_presented - answered` subtraction.
+    expect(blocks.shelf.stored_fill).toBe(700);
+    expect(blocks.shelf.stored_fill_basis).toBe("lower_bound");
+    expect(blocks.shelf.stored_fill_basis_reason).toContain(
+      LANE_SHELF_ANSWERED_COUNTER_SHIPPED_AT,
+    );
+    expect(blocks.shelf.shelf_answered).toBeNull();
+    expect(blocks.shelf.answered_minus_shelf_presented).toBe(0);
   });
 
   it("splits synthetic (bot/probe) from the shopper-like population", () => {
@@ -264,6 +273,188 @@ describe("REEA-1554 — three labelled bases, never one bare rate", () => {
     expect(legacy.query.partial).toBe(true);
     expect(legacy.query.partial_reason).toContain(LANE_QUERY_COUNTER_SHIPPED_AT);
     expect(legacy.shelf.partial).toBe(true);
+  });
+});
+
+describe("REEA-1585 — the serve fold records the joint shelf/answer counter", () => {
+  it("counts a presented serve only when the lane answered live", () => {
+    const answeredPaint = applyLaneAttempts(
+      emptyLaneHealthState(),
+      {
+        attempts: { Xcite: 2 },
+        failures: { Xcite: 1 },
+        shelfMerchants: ["Xcite"],
+        shelfPainted: true,
+        synthetic: false,
+      },
+      NOW,
+    );
+    expect(answeredPaint.lanes.Xcite.days[0]).toMatchObject({
+      shelfPresented: 1,
+      shelfAnswered: 1,
+      shelfAnsweredFullDay: true,
+    });
+    // A stored-fill-only serve (the lane was not dispatched) is presented but
+    // never answered, so the joint counter must not move.
+    const storedOnly = applyLaneAttempts(
+      answeredPaint,
+      { shelfMerchants: ["Xcite"], shelfPainted: true, synthetic: false },
+      NOW + 1000,
+    );
+    expect(storedOnly.lanes.Xcite.days[0]).toMatchObject({
+      shelfPresented: 2,
+      shelfAnswered: 1,
+    });
+  });
+
+  it("does not count a presented serve whose live hop failed", () => {
+    const failed = applyLaneAttempts(
+      emptyLaneHealthState(),
+      {
+        attempts: { Xcite: 1 },
+        failures: { Xcite: 1 },
+        shelfMerchants: ["Xcite"],
+        shelfPainted: true,
+        synthetic: false,
+      },
+      NOW,
+    );
+    expect(failed.lanes.Xcite.days[0]).toMatchObject({
+      shelfPresented: 1,
+      shelfAnswered: 0,
+      shelfAnsweredFullDay: true,
+    });
+  });
+
+  it("marks an upgraded legacy bucket as not full-day", () => {
+    const legacy = normalizeLaneHealthState({
+      lanes: {
+        Xcite: {
+          days: [
+            {
+              day: TODAY,
+              attempts: 2,
+              failures: 1,
+              queries: 2,
+              queryAnswered: 1,
+              shelfServed: 2,
+              shelfPresented: 1,
+            },
+          ],
+          canaryStreak: 0,
+        },
+      },
+    });
+    // A legacy day stays ABSENT, not a fabricated 0: that is what tells the
+    // payload stored_fill is only a lower bound.
+    expect(legacy.lanes.Xcite.days[0].shelfAnswered).toBeUndefined();
+    const upgraded = applyLaneAttempts(
+      legacy,
+      {
+        attempts: { Xcite: 1 },
+        failures: { Xcite: 0 },
+        shelfMerchants: ["Xcite"],
+        shelfPainted: true,
+        synthetic: false,
+      },
+      NOW + 1000,
+    );
+    expect(upgraded.lanes.Xcite.days[0]).toMatchObject({
+      shelfPresented: 2,
+      shelfAnswered: 1,
+      shelfAnsweredFullDay: false,
+    });
+  });
+});
+
+describe("REEA-1585 — stored_fill is non-negative on one population (production shape)", () => {
+  // QA's 2026-12-01 served read: Xcite shelf_presented 83 against
+  // query.answered 209 — the old subtraction published -126.
+  const productionShape = {
+    days: [
+      {
+        day: TODAY,
+        attempts: 209,
+        failures: 0,
+        queries: 209,
+        queryAnswered: 209,
+        shelfServed: 209,
+        shelfPresented: 83,
+      },
+    ],
+    canaryStreak: 0,
+  };
+
+  it("never publishes a negative stored_fill when answered exceeds presented", () => {
+    const blocks = laneBasisBlocks(productionShape, [TODAY]);
+    expect(blocks.query.answered).toBe(209);
+    expect(blocks.shelf.shelf_presented).toBe(83);
+    // The old subtraction: 83 - 209 = -126. The fixed quantity is a
+    // non-negative lower bound on one population, and the negative difference
+    // is relabelled as live answers that painted no card.
+    expect(blocks.shelf.stored_fill).toBeGreaterThanOrEqual(0);
+    expect(blocks.shelf.stored_fill).toBe(0);
+    expect(blocks.shelf.stored_fill_basis).toBe("lower_bound");
+    expect(blocks.shelf.shelf_answered).toBeNull();
+    expect(blocks.shelf.answered_minus_shelf_presented).toBe(126);
+    for (const p of [
+      blocks.by_population.all,
+      blocks.by_population.synthetic,
+      blocks.by_population.non_synthetic,
+    ]) {
+      expect(p.stored_fill).toBeGreaterThanOrEqual(0);
+      expect(p.answered_minus_shelf_presented).toBeGreaterThanOrEqual(0);
+    }
+  });
+
+  it("derives the exact stored fill when the joint counter covers the window", () => {
+    const exact = {
+      days: [
+        {
+          day: "2026-12-02",
+          attempts: 209,
+          failures: 0,
+          queries: 209,
+          queryAnswered: 209,
+          shelfServed: 209,
+          shelfPresented: 83,
+          shelfAnswered: 80,
+          shelfAnsweredFullDay: true,
+        },
+      ],
+      canaryStreak: 0,
+    };
+    const blocks = laneBasisBlocks(exact, ["2026-12-02"]);
+    expect(blocks.shelf.shelf_answered).toBe(80);
+    expect(blocks.shelf.stored_fill).toBe(3);
+    expect(blocks.shelf.stored_fill_basis).toBe("exact");
+    expect(blocks.shelf.stored_fill_basis_reason).toBeNull();
+    expect(blocks.shelf.answered_minus_shelf_presented).toBe(126);
+    expect(blocks.shelf.shelf_answered_counter_shipped_at).toBe(
+      LANE_SHELF_ANSWERED_COUNTER_SHIPPED_AT,
+    );
+  });
+
+  it("keeps a stored-fill-only lane non-negative (presented, never answered)", () => {
+    const storedOnly = {
+      days: [
+        {
+          day: TODAY,
+          attempts: 0,
+          failures: 0,
+          queries: 0,
+          queryAnswered: 0,
+          shelfServed: 50,
+          shelfPresented: 50,
+        },
+      ],
+      canaryStreak: 0,
+    };
+    const blocks = laneBasisBlocks(storedOnly, [TODAY]);
+    expect(blocks.shelf.shelf_presented).toBe(50);
+    expect(blocks.shelf.stored_fill).toBe(50);
+    expect(blocks.shelf.stored_fill).toBeGreaterThanOrEqual(0);
+    expect(blocks.shelf.answered_minus_shelf_presented).toBe(0);
   });
 });
 
@@ -344,6 +535,10 @@ describe("REEA-1554 — the lane-health tables carry the bases", () => {
 describe("REEA-1554 — /api/lane-health publishes the bases and the reconciliation", () => {
   beforeEach(() => {
     vi.resetModules();
+    // REEA-1585 — the route reads the real clock; pin it to the fixture's NOW
+    // so the rolling window and today's bucket are the ones the fixture built
+    // (otherwise this test changes meaning at every UTC midnight).
+    vi.spyOn(Date, "now").mockReturnValue(NOW);
   });
   afterEach(() => {
     vi.doUnmock("@/lib/collect/lane-health");
@@ -392,7 +587,16 @@ describe("REEA-1554 — /api/lane-health publishes the bases and the reconciliat
         basis: {
           attempt: { basis: string; successRate: number };
           query: { basis: string; queries: number; answered: number; successRate: number };
-          shelf: { basis: string; shelf_served: number; shelf_presented: number; successRate: number };
+          shelf: {
+            basis: string;
+            shelf_served: number;
+            shelf_presented: number;
+            shelf_answered: number | null;
+            stored_fill: number;
+            stored_fill_basis: string;
+            answered_minus_shelf_presented: number;
+            successRate: number;
+          };
           by_population: { synthetic: { query_rate: number }; non_synthetic: { query_rate: number } };
         };
       }>;
@@ -438,6 +642,12 @@ describe("REEA-1554 — /api/lane-health publishes the bases and the reconciliat
     // populations, not a contradiction.
     expect(xcite.basis.by_population.synthetic.query_rate).toBeCloseTo(0.05, 6);
     expect(xcite.basis.by_population.non_synthetic.query_rate).toBeCloseTo(0.425, 6);
+    // REEA-1585 — the stored-fill quantity rides the shelf block and is never
+    // negative; this legacy fixture publishes a labelled lower bound.
+    expect(xcite.basis.shelf.stored_fill).toBe(3500);
+    expect(xcite.basis.shelf.stored_fill_basis).toBe("lower_bound");
+    expect(xcite.basis.shelf.shelf_answered).toBeNull();
+    expect(xcite.basis.shelf.answered_minus_shelf_presented).toBe(0);
 
     // AC-1: today carries the same bases.
     expect(body.today.lanes[0]?.basis.query.basis).toBe(LANE_BASIS_QUERY);
@@ -453,6 +663,77 @@ describe("REEA-1554 — /api/lane-health publishes the bases and the reconciliat
       expect(body.reconciliation[key]).toBeTruthy();
     }
   });
+
+  it("publishes a non-negative stored_fill when answered exceeds presented (production shape)", async () => {
+    // QA's 2026-12-01 read: Xcite shelf_presented 83, query.answered 209 — the
+    // old subtraction published -126.
+    const fixture = laneWith({
+      attempts: 209,
+      failures: 0,
+      queries: 209,
+      queryAnswered: 209,
+      shelfServed: 209,
+      shelfPresented: 83,
+    });
+    fixture.lanes.Xcite.days.push({
+      day: TODAY,
+      attempts: 209,
+      failures: 0,
+      queries: 209,
+      queryAnswered: 209,
+      shelfServed: 209,
+      shelfPresented: 83,
+    });
+    vi.doMock("@/lib/collect/lane-health", async (importOriginal) => {
+      const actual = await importOriginal<typeof import("@/lib/collect/lane-health")>();
+      return { ...actual, readLaneHealth: async () => ({ reachable: true, state: fixture }) };
+    });
+    const { GET } = await import("@/app/api/lane-health/route");
+    const res = await GET();
+    const body = (await res.json()) as {
+      reconciliation: Record<string, string>;
+      lanes: Array<{
+        merchant: string;
+        basis: {
+          query: { answered: number };
+          shelf: {
+            shelf_presented: number;
+            stored_fill: number;
+            stored_fill_basis: string;
+            answered_minus_shelf_presented: number;
+          };
+        };
+      }>;
+      today: {
+        lanes: Array<{
+          merchant: string;
+          basis: {
+            query: { answered: number };
+            shelf: {
+              shelf_presented: number;
+              stored_fill: number;
+              stored_fill_basis: string;
+              answered_minus_shelf_presented: number;
+            };
+          };
+        }>;
+      };
+    };
+    for (const row of [...body.lanes, ...body.today.lanes]) {
+      expect(row.basis.shelf.stored_fill).toBeGreaterThanOrEqual(0);
+      // The old negative gap is now the honest `answered_minus_...` quantity.
+      expect(row.basis.shelf.answered_minus_shelf_presented).toBe(
+        Math.max(0, row.basis.query.answered - row.basis.shelf.shelf_presented),
+      );
+    }
+    const xcite = body.today.lanes.find((l) => l.merchant === "Xcite")!;
+    expect(xcite.basis.query.answered).toBe(209);
+    expect(xcite.basis.shelf.shelf_presented).toBe(83);
+    expect(xcite.basis.shelf.stored_fill).toBe(0);
+    expect(xcite.basis.shelf.stored_fill_basis).toBe("lower_bound");
+    expect(xcite.basis.shelf.answered_minus_shelf_presented).toBe(126);
+    expect(body.reconciliation.stored_fill).toContain("answered_minus_shelf_presented");
+  });
 });
 
 interface WeeklyLaneRow {
@@ -464,10 +745,21 @@ interface WeeklyLaneRow {
     partial: boolean;
     partial_reason: string | null;
   };
-  shelf: { shelf_served: number; shelf_presented: number; successRate: number | null; basis: string };
+  shelf: {
+    shelf_served: number;
+    shelf_presented: number;
+    shelf_answered: number | null;
+    stored_fill: number;
+    stored_fill_basis: string;
+    stored_fill_basis_reason: string | null;
+    answered_minus_shelf_presented: number;
+    shelf_answered_counter_shipped_at: string;
+    successRate: number | null;
+    basis: string;
+  };
   by_population: {
-    synthetic: { query_rate: number | null };
-    non_synthetic: { query_rate: number | null };
+    synthetic: { query_rate: number | null; stored_fill: number };
+    non_synthetic: { query_rate: number | null; stored_fill: number };
   };
 }
 
@@ -578,6 +870,18 @@ describe("REEA-1554 — /api/metrics/weekly exposes the same query-level rate", 
     expect(xcite.shelf.successRate).toBeCloseTo(1150 / 1500, 6);
     expect(xcite.by_population.synthetic.query_rate).toBe(0.05);
     expect(xcite.by_population.non_synthetic.query_rate).toBeCloseTo(570 / 900, 6);
+    // REEA-1585 — stored_fill is non-negative and labelled on this surface too.
+    expect(xcite.shelf.stored_fill).toBe(550);
+    expect(xcite.shelf.stored_fill_basis).toBe("lower_bound");
+    expect(xcite.shelf.shelf_answered).toBeNull();
+    expect(xcite.shelf.answered_minus_shelf_presented).toBe(0);
+    const shelfBasis = block.basis.shelf as {
+      label: string;
+      shelf_answered_counter_shipped_at: string;
+    };
+    expect(shelfBasis.shelf_answered_counter_shipped_at).toBe(
+      LANE_SHELF_ANSWERED_COUNTER_SHIPPED_AT,
+    );
 
     // AC-5: the attempt-basis counters keep their exact values.
     expect(body.weeks[WEEK].retailer_adapter_attempts).toEqual({ Xcite: 1500 });
@@ -618,6 +922,75 @@ describe("REEA-1554 — /api/metrics/weekly exposes the same query-level rate", 
     expect(block.lanes.Xcite.query.partial).toBe(false);
     expect(block.lanes.Xcite.query.successRate).toBe(0.6);
     expect(block.lanes.Xcite.shelf.successRate).toBe(0.9);
+  });
+
+  it("publishes a non-negative stored_fill when answered exceeds presented (production shape)", async () => {
+    // QA's 2026-12-01 read, W49: Xcite shelf_presented 83 against
+    // query.answered 209 — the old subtraction published -126 on this surface.
+    const weeks: WeekCountersMap = { [WEEK]: emptyWeek() };
+    const evidence: LaneHealthState = {
+      version: 1,
+      lanes: {
+        Xcite: {
+          days: [
+            {
+              day: "2026-11-30",
+              attempts: 209,
+              failures: 0,
+              queries: 209,
+              queryAnswered: 209,
+              shelfServed: 209,
+              shelfPresented: 83,
+            },
+          ],
+          canaryStreak: 0,
+        },
+      },
+    };
+    const body = await payload(weeks, evidence);
+    const row = body.weeks[WEEK].lane_query_success.lanes.Xcite;
+    expect(row.query.answered).toBe(209);
+    expect(row.shelf.shelf_presented).toBe(83);
+    expect(row.shelf.stored_fill).toBeGreaterThanOrEqual(0);
+    expect(row.shelf.stored_fill).toBe(0);
+    expect(row.shelf.stored_fill_basis).toBe("lower_bound");
+    expect(row.shelf.stored_fill_basis_reason).toContain(
+      LANE_SHELF_ANSWERED_COUNTER_SHIPPED_AT,
+    );
+    expect(row.shelf.answered_minus_shelf_presented).toBe(126);
+    expect(row.by_population.synthetic.stored_fill).toBeGreaterThanOrEqual(0);
+  });
+
+  it("derives the exact stored fill on a week fully covered by the joint counter", async () => {
+    const W50 = isoWeekKey(Date.parse("2026-12-07T00:00:00.000Z"));
+    const weeks: WeekCountersMap = { [W50]: emptyWeek() };
+    const evidence: LaneHealthState = {
+      version: 1,
+      lanes: {
+        Xcite: {
+          days: [
+            {
+              day: "2026-12-07",
+              attempts: 209,
+              failures: 0,
+              queries: 209,
+              queryAnswered: 209,
+              shelfServed: 209,
+              shelfPresented: 83,
+              shelfAnswered: 80,
+              shelfAnsweredFullDay: true,
+            },
+          ],
+          canaryStreak: 0,
+        },
+      },
+    };
+    const body = await payload(weeks, evidence);
+    const row = body.weeks[W50].lane_query_success.lanes.Xcite;
+    expect(row.shelf.shelf_answered).toBe(80);
+    expect(row.shelf.stored_fill).toBe(3);
+    expect(row.shelf.stored_fill_basis).toBe("exact");
+    expect(row.shelf.stored_fill_basis_reason).toBeNull();
   });
 
   it("answers null with a reason when the week has no per-lane evidence", async () => {

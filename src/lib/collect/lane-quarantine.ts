@@ -185,6 +185,17 @@ export function laneWindowTotals(
 export const LANE_QUERY_COUNTER_SHIPPED_AT = "2026-12-01";
 
 /**
+ * REEA-1585 (REEA-1554 AC-3) — the UTC day the JOINT shelf/answer counter
+ * (`shelfAnswered`: a serve whose shelf carried this lane's offer AND whose
+ * live hop answered) shipped. Days recorded before it have no joint reading,
+ * so `stored_fill` can only be published as a labelled lower bound for a
+ * window that includes one — never as a fabricated exact number.
+ *
+ * This is a one-time build fact, like LANE_QUERY_COUNTER_SHIPPED_AT.
+ */
+export const LANE_SHELF_ANSWERED_COUNTER_SHIPPED_AT = "2026-12-01";
+
+/**
  * REEA-1554 — the published basis labels. Every rate in this module's tables
  * carries one, so a reader cannot take an attempt-basis number for a
  * query-basis number (or a live-answer number for a shopper-visible one).
@@ -230,13 +241,41 @@ export interface LaneQueryBasis {
  * One lane's SERVED-SHELF counts: serves whose results shelf painted ≥1 card
  * (the denominator a panel reading the page shares), and the subset whose
  * shelf carried ≥1 offer from the lane — live or a stored last-seen fill.
- * `shelf_presented − answered` is the stored-fill share: the shopper-visible
- * answer the live adapter did not produce.
+ *
+ * REEA-1585 (REEA-1554 AC-3) — the stored-fill quantity is derived on ONE
+ * population. `shelf_answered` is the joint counter (presented serves whose
+ * live hop answered); `stored_fill = shelf_presented − shelf_answered` is the
+ * presented-but-not-answered count and is non-negative by construction.
+ *
+ * The previous text claimed `shelf_presented − query.answered` was the
+ * stored-fill share. That subtraction mixes populations: `answered` counts
+ * serves where the lane answered even when the offer never painted a card, so
+ * it can exceed `shelf_presented` (measured: negative on 16 of 20 lanes on the
+ * 2026-12-01 stamp). The honest name for that difference is now
+ * `answered_minus_shelf_presented` (live answers that did not paint a card).
+ *
+ * When a covered day predates the joint counter, `shelf_answered` is null and
+ * `stored_fill` is published as the non-negative LOWER BOUND
+ * `max(0, shelf_presented − answered)` with `stored_fill_basis:
+ * "lower_bound"` and a stated reason. It is never a negative number and never
+ * silently presented as exact.
  */
 export interface LaneShelfBasis {
   basis: typeof LANE_BASIS_SHELF;
   shelf_served: number;
   shelf_presented: number;
+  /** Joint presented-and-answered serves; null when a covered day predates it. */
+  shelf_answered: number | null;
+  /** Non-negative stored-fill count (exact or a labelled lower bound). */
+  stored_fill: number;
+  /** "exact" only when every covered day carries the joint counter. */
+  stored_fill_basis: "exact" | "lower_bound";
+  /** Why stored_fill is a lower bound (null when exact). */
+  stored_fill_basis_reason: string | null;
+  /** Live answers that did not paint a card — the old negative gap, relabelled. */
+  answered_minus_shelf_presented: number;
+  /** The day the joint shelf/answer counter shipped. */
+  shelf_answered_counter_shipped_at: string;
   successRate: number | null;
   null_reason: string | null;
   /** Same partial-window rule as the query basis: see LaneQueryBasis.partial. */
@@ -260,6 +299,11 @@ export interface LanePopulationBasis {
   shelf_served: number;
   shelf_presented: number;
   shelf_rate: number | null;
+  /** REEA-1585 — the same joint counter/derivation, split by population. */
+  shelf_answered: number | null;
+  stored_fill: number;
+  stored_fill_basis: "exact" | "lower_bound";
+  answered_minus_shelf_presented: number;
 }
 
 /** A lane's basis blocks, as published on a lane-health row. */
@@ -295,6 +339,15 @@ export function laneBasisTotals(
   queryAnswered: number;
   shelfServed: number;
   shelfPresented: number;
+  /**
+   * REEA-1585 — the joint presented-and-answered counter summed over the days
+   * that carry it, and whether EVERY covered day carries it. `covered` false
+   * means the aggregate `shelfAnswered` is a partial count, so stored_fill can
+   * only be a labelled lower bound.
+   */
+  shelfAnswered: number;
+  syntheticShelfAnswered: number;
+  shelfAnsweredCovered: boolean;
   syntheticAttempts: number;
   syntheticFailures: number;
   syntheticQueries: number;
@@ -311,6 +364,9 @@ export function laneBasisTotals(
   let queryAnswered = 0;
   let shelfServed = 0;
   let shelfPresented = 0;
+  let shelfAnswered = 0;
+  let syntheticShelfAnswered = 0;
+  let shelfAnsweredCovered = true;
   let syntheticAttempts = 0;
   let syntheticFailures = 0;
   let syntheticQueries = 0;
@@ -332,6 +388,23 @@ export function laneBasisTotals(
     shelfServed += dayShelfServed;
     shelfPresented += dayShelfPresented;
     if (dayQueries > 0 || dayShelfServed > 0) queryCounterPresent = true;
+    // REEA-1585 — a day that contributed presented serves must carry the joint
+    // shelf/answer counter from its first evidence; otherwise the aggregate
+    // stored-fill is only a lower bound. A day with zero presented serves
+    // contributes nothing to stored_fill, so it cannot break coverage.
+    if (dayShelfPresented > 0) {
+      const joint = typeof d.shelfAnswered === "number" ? Math.max(0, d.shelfAnswered) : null;
+      if (joint === null || d.shelfAnsweredFullDay !== true) {
+        shelfAnsweredCovered = false;
+      } else {
+        shelfAnswered += Math.min(joint, dayShelfPresented);
+        const syntheticJoint =
+          typeof d.syntheticShelfAnswered === "number"
+            ? Math.min(Math.max(0, d.syntheticShelfAnswered), dayShelfPresented)
+            : 0;
+        syntheticShelfAnswered += syntheticJoint;
+      }
+    }
     const daySyntheticAttempts = Math.min(Math.max(0, d.syntheticAttempts ?? 0), dayAttempts);
     syntheticAttempts += daySyntheticAttempts;
     syntheticFailures += Math.min(Math.max(0, d.syntheticFailures ?? 0), daySyntheticAttempts);
@@ -353,6 +426,9 @@ export function laneBasisTotals(
     queryAnswered,
     shelfServed,
     shelfPresented,
+    shelfAnswered,
+    syntheticShelfAnswered,
+    shelfAnsweredCovered,
     syntheticAttempts,
     syntheticFailures,
     syntheticQueries,
@@ -396,6 +472,8 @@ function populationBasis(
   queries: number,
   shelfServed: number,
   shelfPresented: number,
+  shelfAnswered: number,
+  shelfAnsweredCovered: boolean,
 ): LanePopulationBasis {
   // The attempt-basis answer count and the query-basis answer count are
   // different facts: `attemptAnswered` reads every run, `answered` reads only
@@ -404,6 +482,13 @@ function populationBasis(
   const answered = Math.min(Math.max(0, queryAnswered), Math.max(0, queries));
   // Clamp a hostile/population-split record so a rate cannot exceed 100%.
   const presented = Math.min(Math.max(0, shelfPresented), Math.max(0, shelfServed));
+  // REEA-1585 — stored fill is presented-but-not-answered on ONE population.
+  // With the joint counter the count is exact; without it, the non-negative
+  // pigeonhole lower bound (at most `answered` of the presented can be live).
+  const joint = Math.min(Math.max(0, shelfAnswered), presented);
+  const storedFill = shelfAnsweredCovered
+    ? Math.max(0, presented - joint)
+    : Math.max(0, presented - answered);
   return {
     attempts,
     failures,
@@ -414,7 +499,16 @@ function populationBasis(
     shelf_served: shelfServed,
     shelf_presented: presented,
     shelf_rate: basisRate(presented, shelfServed),
+    shelf_answered: shelfAnsweredCovered ? joint : null,
+    stored_fill: storedFill,
+    stored_fill_basis: shelfAnsweredCovered ? "exact" : "lower_bound",
+    answered_minus_shelf_presented: Math.max(0, answered - presented),
   };
+}
+
+/** REEA-1585 — why a stored_fill is a lower bound rather than the exact count. */
+function storedFillLowerBoundReason(): string {
+  return `the joint shelf/answer counter (shelf_answered: a presented serve whose live hop answered) shipped ${LANE_SHELF_ANSWERED_COUNTER_SHIPPED_AT}; a covered day recorded before it has no joint reading, so stored_fill is published as the non-negative lower bound max(0, shelf_presented - answered), not the exact presented-but-unanswered count`;
 }
 
 /**
@@ -429,8 +523,17 @@ export function laneBasisBlocks(
 ): LaneBasisBlocks {
   const t = laneBasisTotals(lane, days);
   const answered = Math.max(0, t.attempts - t.failures);
+  const queryAnswered = Math.min(t.queryAnswered, t.queries);
   const partial = laneWindowIsPartial(days);
   const partialReason = partial ? LANE_PARTIAL_WINDOW_REASON : null;
+  // REEA-1585 — the stored-fill quantity on ONE population. When the joint
+  // counter covers every presented day the count is exact; otherwise publish
+  // the non-negative pigeonhole lower bound and say so, never the old
+  // `shelf_presented - answered` subtraction that could go negative.
+  const jointAnswered = Math.min(Math.max(0, t.shelfAnswered), t.shelfPresented);
+  const storedFill = t.shelfAnsweredCovered
+    ? Math.max(0, t.shelfPresented - jointAnswered)
+    : Math.max(0, t.shelfPresented - queryAnswered);
   return {
     attempt: {
       basis: LANE_BASIS_ATTEMPT,
@@ -442,8 +545,8 @@ export function laneBasisBlocks(
     query: {
       basis: LANE_BASIS_QUERY,
       queries: t.queries,
-      answered: Math.min(t.queryAnswered, t.queries),
-      successRate: basisRate(Math.min(t.queryAnswered, t.queries), t.queries),
+      answered: queryAnswered,
+      successRate: basisRate(queryAnswered, t.queries),
       null_reason: laneQueryNullReason(t.queries),
       partial,
       partial_reason: partialReason,
@@ -452,6 +555,12 @@ export function laneBasisBlocks(
       basis: LANE_BASIS_SHELF,
       shelf_served: t.shelfServed,
       shelf_presented: t.shelfPresented,
+      shelf_answered: t.shelfAnsweredCovered ? jointAnswered : null,
+      stored_fill: storedFill,
+      stored_fill_basis: t.shelfAnsweredCovered ? "exact" : "lower_bound",
+      stored_fill_basis_reason: t.shelfAnsweredCovered ? null : storedFillLowerBoundReason(),
+      answered_minus_shelf_presented: Math.max(0, queryAnswered - t.shelfPresented),
+      shelf_answered_counter_shipped_at: LANE_SHELF_ANSWERED_COUNTER_SHIPPED_AT,
       successRate: basisRate(t.shelfPresented, t.shelfServed),
       null_reason: laneShelfNullReason(t.shelfServed),
       partial,
@@ -465,6 +574,8 @@ export function laneBasisBlocks(
         t.queries,
         t.shelfServed,
         t.shelfPresented,
+        t.shelfAnswered,
+        t.shelfAnsweredCovered,
       ),
       synthetic: populationBasis(
         t.syntheticAttempts,
@@ -473,6 +584,8 @@ export function laneBasisBlocks(
         t.syntheticQueries,
         t.syntheticShelfServed,
         t.syntheticShelfPresented,
+        t.syntheticShelfAnswered,
+        t.shelfAnsweredCovered,
       ),
       non_synthetic: populationBasis(
         Math.max(0, t.attempts - t.syntheticAttempts),
@@ -481,6 +594,8 @@ export function laneBasisBlocks(
         Math.max(0, t.queries - t.syntheticQueries),
         Math.max(0, t.shelfServed - t.syntheticShelfServed),
         Math.max(0, t.shelfPresented - t.syntheticShelfPresented),
+        Math.max(0, t.shelfAnswered - t.syntheticShelfAnswered),
+        t.shelfAnsweredCovered,
       ),
     },
   };
