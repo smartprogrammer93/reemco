@@ -65,6 +65,7 @@ import {
   LANE_QUARANTINE_OWNER,
   LANE_QUARANTINE_SUCCESS_FLOOR,
   LANE_REQUIRED_FLOORS,
+  LANE_SHELF_ANSWERED_COUNTER_SHIPPED_AT,
   LANE_TODAY_MIN_ATTEMPTS,
   LANE_ZERO_SUCCESS_MIN_ATTEMPTS,
   computeLaneQuarantine,
@@ -247,8 +248,17 @@ export async function GET(req?: Request): Promise<Response> {
             "every served results page whose shelf painted a card; by_population splits the same counters",
           exclusions: "a serve that painted no card is in neither term",
           counter_shipped_at: LANE_QUERY_COUNTER_SHIPPED_AT,
-          note:
-            "this is the basis a panel reading the rendered page observes. shelf_presented - answered is the stored-fill share: an offer the shopper saw that the live adapter did not produce. PARTIAL carries the same ship-day rule as the query basis.",
+          // REEA-1585 (REEA-1554 AC-3) — the stored-fill quantity is derived on
+          // ONE population. `shelf_answered` is the joint counter (presented
+          // serves whose live hop answered); `stored_fill = shelf_presented -
+          // shelf_answered` is non-negative by construction. The old
+          // `shelf_presented - query.answered` subtraction mixed populations
+          // (an answered serve may paint no card) and went negative on 16 of
+          // 20 lanes on the 2026-12-01 stamp; that difference is now published
+          // as `answered_minus_shelf_presented`, never as stored fill.
+          shelf_answered_counter_shipped_at: LANE_SHELF_ANSWERED_COUNTER_SHIPPED_AT,
+          stored_fill_note:
+            "stored_fill = shelf_presented - shelf_answered, both over the serves whose shelf carried this lane's offer: presented serves whose live hop did not answer. It is always >= 0. When a covered day predates the joint counter, shelf_answered is null and stored_fill is the non-negative lower bound max(0, shelf_presented - answered) with stored_fill_basis=lower_bound + stored_fill_basis_reason; it is never presented as exact. answered_minus_shelf_presented is the honest name for live answers that painted no card (the difference the old text mislabelled as stored fill). PARTIAL carries the same ship-day rule as the query basis.",
         },
         populations: {
           all:
@@ -270,7 +280,7 @@ export async function GET(req?: Request): Promise<Response> {
         panel_to_population:
           "The bucket pools every serve, so its row rates include bot/health-check and labelled-probe traffic. Read by_population.synthetic for that population and by_population.non_synthetic for the paced/shopper-like one; a panel that labels its traffic (?probe=1 / X-Reemco-Probe) or uses a headless UA is counted in synthetic. A bucket rate and a paced panel rate over different populations are both true and are not a contradiction.",
         stored_fill:
-          "shelf_presented - answered is the stored-fill share: serves where the lane's offer painted from a stored last-seen row after its live hop failed. It is why a panel reading the shelf can report a higher answer rate than the live adapter does.",
+          "stored_fill = shelf_presented - shelf_answered on ONE population (serves whose shelf carried this lane's offer): the presented serves whose live hop did not answer, i.e. a stored last-seen fill. It is always >= 0. The previous claim that shelf_presented - answered was the stored-fill share was wrong because answered counts serves where the lane answered even when no card painted, so answered can exceed shelf_presented and the subtraction went negative on 16 of 20 lanes (2026-12-01 stamp). That difference is now published as answered_minus_shelf_presented (live answers that did not paint a card), not as stored fill. When a covered day predates the shelf_answered counter (" + LANE_SHELF_ANSWERED_COUNTER_SHIPPED_AT + "), shelf_answered is null and stored_fill is a labelled non-negative lower bound (stored_fill_basis=lower_bound, stored_fill_basis_reason), never a fabricated exact number. It is why a panel reading the shelf can report a higher answer rate than the live adapter does.",
         attempt_vs_query:
           "Attempt and query denominators coincide while one collector run is dispatched per lane per serve. They diverge when a lane is re-dispatched inside one serve (deepen/follow-up), and a window that includes the ship day is partial (partial + partial_reason on the block) because only post-ship serves are counted; an earlier day has no query denominator at all (" +
           LANE_QUERY_COUNTER_SHIPPED_AT +
