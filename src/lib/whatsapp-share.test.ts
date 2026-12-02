@@ -325,3 +325,57 @@ describe("REEA-1348 — the share names the selected variant and quotes its amou
     expect(share.message.startsWith(capShareTitle(long))).toBe(true);
   });
 });
+
+describe("REEA-1322 — the shared URL declares the filter state and strips transient params", () => {
+  it("carries the active market and stock reveal, never the o= seed", () => {
+    const url = buildPdpShareUrl(ORIGIN, "apple-iphone15", "iphone", "en", "SA", true);
+    expect(url).toBe(`${ORIGIN}/product/apple-iphone15?q=iphone&market=sa&stock=all`);
+    expect(url).not.toContain("o=");
+    expect(url).not.toContain("rc_refresh");
+  });
+
+  it("keeps the pinned defaults out of the shared URL", () => {
+    expect(buildPdpShareUrl(ORIGIN, "apple-iphone15", "", "en", "KW")).toBe(
+      `${ORIGIN}/product/apple-iphone15`,
+    );
+    // An unknown market (undefined) is omitted; the explicit ALL chip is kept.
+    expect(buildPdpShareUrl(ORIGIN, "apple-iphone15", "", "en", undefined)).toBe(
+      `${ORIGIN}/product/apple-iphone15`,
+    );
+    expect(buildPdpShareUrl(ORIGIN, "apple-iphone15", "", "en", null)).toBe(
+      `${ORIGIN}/product/apple-iphone15?market=ALL`,
+    );
+  });
+
+  it("the WhatsApp message links the same filtered canonical, with no o=/rc_refresh", () => {
+    const share = buildWhatsAppShare({
+      product: product([
+        {
+          merchant: "Xcite",
+          price: 204.9,
+          currency: "KWD",
+          inStock: true,
+          url: "https://xcite.com/p/1",
+          collectedAt: "2026-12-02T00:00:00.000Z",
+        },
+      ]),
+      query: "iphone",
+      origin: ORIGIN,
+      locale: "en",
+      country: "SA",
+      showOutOfStock: true,
+    });
+    expect(share.message).toContain(
+      `${ORIGIN}/product/apple-iphone15?q=iphone&market=sa&stock=all`,
+    );
+    expect(share.message).not.toContain("o=");
+    expect(share.message).not.toContain("rc_refresh");
+  });
+
+  it("AR shares stay locale-scoped and keep the filter state", () => {
+    const url = buildPdpShareUrl(ORIGIN, "apple-iphone15", "ايفون", "ar", "EG");
+    expect(url).toBe(
+      `${ORIGIN}/ar/product/apple-iphone15?q=${encodeURIComponent("ايفون")}&market=eg`,
+    );
+  });
+});

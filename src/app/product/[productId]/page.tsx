@@ -23,6 +23,9 @@ import { sanitizeSearchQuery } from "@/lib/search-params";
 import { buildShareCard, shareCardMetadata } from "@/lib/social-card";
 import { siteOrigin } from "@/lib/site-origin";
 import { localeAlternates } from "@/lib/locale-url";
+// REEA-1322 — the ONE canonical/share contract: non-default market only, no
+// `q`/`o`/transient params in the PDP canonical.
+import { canonicalPdpSearch } from "@/lib/canonical-url";
 import "../../surfaces.css";
 // REEA-1395 — external app sheet, imported after surfaces.css to keep the
 // emitted link order (globals last) identical to the pre-1395 document.
@@ -62,10 +65,17 @@ export async function generateMetadata({
   // sitemap lists (REEA-1269). The locale comes from the URL prefix first
   // (resolveRequestLocale honours x-locale), so /ar/product/<slug> never
   // advertises the bare EN URL as its canonical.
+  // REEA-1322 — the PDP canonical carries only a non-default market (the
+  // declared filter state that changes the offer set); `q` is provenance for
+  // the collection, not identity, and the `o=` seed is a transient internal
+  // optimisation. Both stay out of the canonical, so a shared link and the
+  // address-bar copy resolve to the same one document URL.
+  const canonicalSearch = canonicalPdpSearch({ market, c });
   const alternates = localeAlternates({
     locale,
     origin: siteOrigin(),
     path: `/product/${encodeURIComponent(canonicalId)}`,
+    search: canonicalSearch,
   });
   const carriedQuery = sanitizeSearchQuery(q) ?? "";
   const seedToken = typeof o === "string" ? o : "";

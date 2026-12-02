@@ -3803,14 +3803,57 @@ function ResultsInner(props: {
   const page = overridden ? 1 : urlPage;
 
   // Selection handlers: filter the loaded payload immediately (AC4) and keep
-  // the URL echo in sync for sharing / a later reload — history.replaceState
+  // the URL echo in sync for sharing / a later reload — history.pushState
   // updates the address without navigation or network round-trip.
+  // REEA-1322 AC2 — pushState (not replaceState) so Back/Forward have real
+  // entries to restore the filter state from; the popstate listener below
+  // re-reads the address and re-applies it. The echo keeps the CURRENT
+  // pathname, so an /ar/results page stays Arabic instead of silently
+  // switching to the bare EN address.
+  const selectionHref = (nextCountry: CountryCode | null, nextOos: boolean): string => {
+    const href = buildResultsHref(query, 1, nextCountry, nextOos);
+    const queryIndex = href.indexOf("?");
+    const search = queryIndex >= 0 ? href.slice(queryIndex) : "";
+    const pathname =
+      typeof window !== "undefined" ? window.location.pathname : "/results";
+    return `${pathname}${search}`;
+  };
   const applySelection = (nextCountry: CountryCode | null, nextOos: boolean) => {
     setSelectionOverride({ key: viewKey, country: nextCountry, showOutOfStock: nextOos });
     if (typeof window !== "undefined") {
-      window.history.replaceState(null, "", buildResultsHref(query, 1, nextCountry, nextOos));
+      window.history.pushState(null, "", selectionHref(nextCountry, nextOos));
     }
   };
+  // REEA-1322 AC2 — Back/Forward restore the filter state the address
+  // declares. The popstate listener parses the same resolution chain the
+  // server and the first paint use, so a restored entry renders exactly the
+  // view its URL names (an entry with no filter params restores the
+  // server-resolved default for this query).
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const onPopState = () => {
+      const params = new URLSearchParams(window.location.search);
+      const explicitMarket =
+        sanitizeMarket(params.get("market")) ?? sanitizeMarket(params.get("c"));
+      const nextCountry =
+        explicitMarket === null
+          ? resolvedCountry
+          : explicitMarket === "ALL"
+            ? null
+            : explicitMarket;
+      const nextOos =
+        sanitizeStockParam(params.get("stock")) ??
+        sanitizeShowOutOfStock(params.get("oos")) ??
+        resolvedOos;
+      setSelectionOverride({
+        key: viewKey,
+        country: nextCountry,
+        showOutOfStock: nextOos,
+      });
+    };
+    window.addEventListener("popstate", onPopState);
+    return () => window.removeEventListener("popstate", onPopState);
+  }, [viewKey, resolvedCountry, resolvedOos]);
   const onSelectCountry = (code: CountryCode | null) => applySelection(code, showOutOfStock);
   const onToggleStock = (next: boolean) => applySelection(country, next);
   // REEA-1114 AC4 — the empty state's one-tap reveal. It rides the SAME

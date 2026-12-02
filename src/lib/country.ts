@@ -246,8 +246,11 @@ export function buildResultsHref(
   // REEA-1177 AC 6d-2 — the shareable URL carries the market and stock
   // selections in the addressable form. Kuwait/in-stock are the defaults, so
   // they are omitted; ALL is explicit (otherwise it would reproduce Kuwait).
+  // REEA-1322 — the addressable contract is `market=kw|sa|eg|ALL`: country
+  // codes are lowercase so the chip-written URL is byte-identical to the
+  // self-canonical (AC1); the ALL sentinel stays uppercase.
   if (country === null) params.set("market", "ALL");
-  else if (country !== "KW") params.set("market", country);
+  else if (country !== "KW") params.set("market", country.toLowerCase());
   if (showOutOfStock) params.set("stock", "all");
   const qs = params.toString();
   return qs ? `/results?${qs}` : "/results";
@@ -274,8 +277,11 @@ export function buildProductHref(
   if (query) params.set("q", query);
   // REEA-1177 AC 6d-2 — carry the market in the addressable form so the
   // detail view reproduces the shelf the shopper came from.
+  // REEA-1322 — same lowercase country form as buildResultsHref; `o` is the
+  // clicked-card seed and stays an internal optimisation (the share builders
+  // strip it, the PDP canonical never carries it).
   if (country === null) params.set("market", "ALL");
-  else if (country !== "KW") params.set("market", country);
+  else if (country !== "KW") params.set("market", country.toLowerCase());
   if (seed) params.set("o", seed);
   const qs = params.toString();
   return `/product/${encodeURIComponent(productId)}${qs ? `?${qs}` : ""}`;

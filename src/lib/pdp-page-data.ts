@@ -78,7 +78,15 @@ export const loadPdpPageData = cache(
     // same live-collected rows with their honest "checked Xm ago" stamps) and
     // starts NO per-product fan-out. A shelf older than the TTL returns null,
     // so the live re-check runs exactly as before and refreshes it.
-    const shelf = shelfProductCollection(painted, renderStartMs);
+    // REEA-1322 AC4 — a link that carries the clicked-card `o=` seed is a
+    // SHARED link: the PM decision says the recipient always runs a fresh
+    // collection, so the seed is only a provisional first paint and the shelf
+    // short-circuit must not turn it into a terminal answer. Bypass the shelf
+    // on a seeded visit; a bare sitemap URL keeps the crawl shelf.
+    const seededVisit = seed !== null;
+    const shelf = seededVisit
+      ? null
+      : shelfProductCollection(painted, renderStartMs);
     const stagedCollection: Promise<StagedProductCollection | null> | undefined =
       process.env.STATIC_EXPORT
         ? undefined

@@ -485,3 +485,43 @@ describe("REEA-1348 — the share payload follows the selected variant", () => {
     ).toContain(`${BLUE} — Kuwait price check`);
   });
 });
+
+describe("REEA-1322 AC3 — a share from a filtered results shelf declares that view", () => {
+  it("carries market=sa and stock=all in copy-link, WhatsApp and X, never o=/rc_refresh", async () => {
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true });
+    const { getByRole, baseElement } = render(
+      <ShareMenu
+        product={product()}
+        query="iphone"
+        country="SA"
+        showOutOfStock
+        origin={ORIGIN}
+        locale="en"
+        variant="card"
+      />,
+    );
+    openMenu(getByRole);
+    const expected = `${ORIGIN}/product/apple-iphone15?q=iphone&market=sa&stock=all`;
+    const message =
+      baseElement.querySelector<HTMLAnchorElement>("[data-share-whatsapp]")?.getAttribute("data-share-message") ?? "";
+    expect(message).toContain(expected);
+    expect(message).not.toContain("o=");
+    expect(message).not.toContain("rc_refresh");
+    const x = baseElement.querySelector<HTMLAnchorElement>('a[href^="https://x.com/intent/post"]');
+    expect(x?.getAttribute("href")).toContain(encodeURIComponent(expected));
+    fireEvent.click(baseElement.querySelector(".rc-share-row-copy") as HTMLButtonElement);
+    await waitFor(() => expect(writeText).toHaveBeenCalledWith(expected));
+  });
+
+  it("the PDP surface keeps the default market out of its share URL", () => {
+    const { getByRole, baseElement } = render(
+      <ShareMenu product={product()} query="iphone" country="KW" origin={ORIGIN} locale="en" variant="pdp" />,
+    );
+    openMenu(getByRole);
+    const message =
+      baseElement.querySelector<HTMLAnchorElement>("[data-share-whatsapp]")?.getAttribute("data-share-message") ?? "";
+    expect(message).toContain(`${ORIGIN}/product/apple-iphone15?q=iphone`);
+    expect(message).not.toContain("market=");
+  });
+});

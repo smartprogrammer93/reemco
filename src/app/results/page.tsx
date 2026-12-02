@@ -56,6 +56,8 @@ import { buildResultsMeta } from "@/lib/results-meta";
 import { buildQueryShareCard, shareCardMetadata } from "@/lib/social-card";
 import { siteOrigin } from "@/lib/site-origin";
 import { localeAlternates } from "@/lib/locale-url";
+// REEA-1322 — the ONE canonical/search contract for a filtered results view.
+import { canonicalResultsSearch } from "@/lib/canonical-url";
 import { sanitizeSearchQuery, sanitizePage } from "@/lib/search-params";
 import { filterProductsByStock, resolveResultsStock } from "@/lib/stock";
 import { appendEvents } from "@/lib/event-store";
@@ -107,14 +109,23 @@ export async function generateMetadata({
   const locale = hint.urlLocale ?? resolveUiLocale(hint.localeCookie, hint.acceptLanguage, query);
   const meta = buildResultsMeta({ query, country, locale });
   // REEA-1168 AC-3 — the query surface keeps ONE canonical shape: /results?q=
-  // (never the /search duplicate, never the market/stock filter params, which
-  // are viewer selections over the same live payload). Page 2+ names its page
-  // so the canonical matches the slice the document actually renders. The
-  // encoding matches every internal /results link (encodeURIComponent), so a
-  // crawler sees the same URL string the site itself emits.
-  const page = sanitizePage(params.page);
-  const queryPart = query ? `?q=${encodeURIComponent(query)}` : "";
-  const pagePart = page > 1 ? `${queryPart ? "&" : "?"}page=${page}` : "";
+  // (never the /search duplicate). REEA-1322 — a non-default FILTERED view is
+  // self-canonical: the canonical now carries the explicit `market` and
+  // `stock` selections (and page 2+ names its page), so a copied address
+  // declares the view it reproduces instead of canonicalising back to the
+  // unfiltered shelf. The pinned defaults (KW, in-stock) are omitted, invalid
+  // or unknown values are ignored, and the reserved `sort`/`verified`/
+  // `coupons` params never enter the canonical. The query keeps the site's
+  // canonical `%20` encoding (the sitemap/canonical form; `+` decodes to the
+  // same query, so the encoding is not a different view).
+  const canonicalSearch = canonicalResultsSearch({
+    q: params.q,
+    page: params.page,
+    market: params.market,
+    c: params.c,
+    stock: params.stock,
+    oos: params.oos,
+  });
   // REEA-1321 — self-referencing canonical per locale plus the reciprocal
   // en/ar/x-default set: AR canonicalises to /ar/results..., never to the EN
   // URL (which made Google treat AR as a duplicate of EN), and both locales
@@ -123,7 +134,7 @@ export async function generateMetadata({
     locale,
     origin: siteOrigin(),
     path: "/results",
-    search: `${queryPart}${pagePart}`,
+    search: canonicalSearch,
   });
   // REEA-1398 — the search shelf is the landing page for shared links, so it
   // carries the same OG/Twitter set as home/category/PDP. The card is built

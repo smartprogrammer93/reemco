@@ -165,6 +165,7 @@ function CardMedia({
   country,
   shareOrigin,
   shareLoading = false,
+  showOutOfStock = false,
 }: {
   product: NormalizedProduct;
   locale?: Locale;
@@ -174,6 +175,8 @@ function CardMedia({
   shareOrigin?: string;
   /** REEA-1255 — true while the Kuwait batch may still land with no in-stock offer. */
   shareLoading?: boolean;
+  /** REEA-1322 AC3 — the active stock filter rides the shared URL. */
+  showOutOfStock?: boolean;
 }) {
   const src = proxiedImageSrc(product.image ?? product.offers.find((o) => o.image)?.image);
   const displayTitle = cleanDisplayTitle(product.title);
@@ -193,6 +196,7 @@ function CardMedia({
             origin={shareOrigin}
             variant="card"
             loading={shareLoading}
+            showOutOfStock={showOutOfStock}
           />
         </div>
       </div>
@@ -222,6 +226,7 @@ function CardMedia({
           origin={shareOrigin}
           variant="card"
           loading={shareLoading}
+          showOutOfStock={showOutOfStock}
         />
       </div>
     </div>
@@ -957,6 +962,7 @@ export default function ProductResultCard({
             locale={locale}
             origin={shareOrigin}
             variant="pdp"
+            showOutOfStock={showOutOfStock}
           />
         </div>
         <div className="mt-2 flex flex-wrap items-start justify-between gap-x-4 gap-y-1">
@@ -1136,6 +1142,7 @@ export default function ProductResultCard({
           country={viewCountry}
           shareOrigin={shareOrigin}
           shareLoading={shareLoading}
+          showOutOfStock={showOutOfStock}
         />
 
       {ledger ? (
@@ -1156,6 +1163,7 @@ export default function ProductResultCard({
             origin={shareOrigin}
             variant="pdp"
             loading={shareLoading}
+            showOutOfStock={showOutOfStock}
           />
         </div>
       ) : (

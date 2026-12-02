@@ -184,13 +184,46 @@ describe("country filter UI (REEA-170)", () => {
       document.querySelectorAll('[role="group"][aria-label="Filters and market"] button'),
     );
     expect(pillsAfter[2].getAttribute("aria-pressed")).toBe("true");
-    expect(window.location.search).toContain("market=SA");
+    expect(window.location.search).toContain("market=sa");
     await act(async () => {
       fireEvent.click(pillsAfter[0]); // All
     });
     expect(document.body.innerHTML).toContain("Xcite");
     expect(document.body.innerHTML).toContain("Jarir");
     expect(window.location.search).toContain("market=ALL");
+  });
+
+  it("REEA-1322 AC2 — a chip pushState entry and Back restore the address-declared state", async () => {
+    searchParams.set("q", "airpods");
+    window.history.replaceState(null, "", "/results?q=airpods");
+    await act(async () => {
+      render(
+        <ResultsClient query="airpods" page={1} products={MIXED} suggestions={MIXED} country="KW" />,
+      );
+    });
+    const pills = Array.from(
+      document.querySelectorAll('[role="group"][aria-label="Filters and market"] button'),
+    );
+    await act(async () => {
+      fireEvent.click(pills[2]); // Saudi Arabia
+    });
+    // The toggle writes a real history entry (not replaceState) so Back has
+    // something to return to; no full reload happened.
+    expect(window.location.search).toContain("market=sa");
+    expect(document.body.innerHTML).toContain("Jarir");
+    // Simulate the Back navigation: the address returns to the entry before
+    // the toggle, and the popstate listener must re-apply its state.
+    await act(async () => {
+      window.history.replaceState(null, "", "/results?q=airpods");
+      window.dispatchEvent(new PopStateEvent("popstate"));
+    });
+    const after = Array.from(
+      document.querySelectorAll('[role="group"][aria-label="Filters and market"] button'),
+    );
+    expect(after[1].getAttribute("aria-pressed")).toBe("true"); // Kuwait default
+    expect(after[2].getAttribute("aria-pressed")).toBe("false");
+    expect(document.body.innerHTML).toContain("Xcite");
+    expect(document.body.innerHTML).not.toContain("Jarir");
   });
 
   it("the header search carries the active selection into the next query", async () => {

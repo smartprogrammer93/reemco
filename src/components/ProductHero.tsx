@@ -939,6 +939,16 @@ function ProductHeroBody({
   // REEA-1246 AC1 — while this page's own re-check is still running, a
   // headline that came from the inherited/clicked rows is provisional.
   const provisional = collecting && best != null;
+  // REEA-1322 AC5 — the collection failed ENTIRELY (no live row answered) and
+  // the only rows left are the inherited `o=`/click seed or a stored last
+  // observation. The figure is still real live-collected data, but it is not
+  // this visit's answer: it must be labelled degraded instead of silently
+  // becoming the final price.
+  const degradedSeed =
+    job?.status === "failed" &&
+    jobOffers.length === 0 &&
+    inheritedOffers.length > 0 &&
+    offers.length > 0;
 
   // REEA-1360 §3.2 — the image caption names the retailer the image came from.
   const imageMerchant =
@@ -1102,6 +1112,24 @@ function ProductHeroBody({
                 <p className="rc-provisional" role="status">
                   <bdi>{t.pdpProvisional}</bdi>
                 </p>
+              ) : null}
+              {degradedSeed ? (
+                // REEA-1322 AC5 — the collection failed entirely: the figure is
+                // the inherited/seed set, not this visit's answer. Say so and
+                // offer the retry instead of letting the seed read as final.
+                <>
+                  <p className="rc-provisional" role="alert">
+                    <bdi>{t.pdpDegradedSeed}</bdi>
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => void start({ force: true })}
+                    className="btn-secondary focusable min-h-11 px-4"
+                    style={{ marginBlockStart: 8 }}
+                  >
+                    {t.tryAgain}
+                  </button>
+                </>
               ) : null}
               {!hasLocalOffer && best && isCrossMarketOffer(best, scope) && offerMarket(best.currency) ? (
                 // REEA-1177 AC 6d-3 — the only-offer foreign card names its

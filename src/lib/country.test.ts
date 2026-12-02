@@ -119,8 +119,10 @@ describe("buildResultsHref", () => {
   it("carries q, page>1 and the addressable market selection", () => {
     // REEA-1177 AC 6d-2 — Kuwait is the default, so it is omitted; ALL is
     // explicit (otherwise the URL would reproduce the Kuwait default).
+    // REEA-1322 — the addressable country form is lowercase (`market=sa|eg`),
+    // byte-identical to the self-canonical; the ALL sentinel stays uppercase.
     expect(buildResultsHref("airpods", 1, "KW")).toBe("/results?q=airpods");
-    expect(buildResultsHref("lg gram", 2, "EG")).toBe("/results?q=lg+gram&page=2&market=EG");
+    expect(buildResultsHref("lg gram", 2, "EG")).toBe("/results?q=lg+gram&page=2&market=eg");
     expect(buildResultsHref("airpods", 1, null)).toBe("/results?q=airpods&market=ALL");
     expect(buildResultsHref("", 1, null)).toBe("/results?market=ALL");
   });

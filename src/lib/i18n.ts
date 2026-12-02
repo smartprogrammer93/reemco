@@ -78,6 +78,10 @@ const en = {
   // offer set; until this page's own fan-out converges the figure is
   // explicitly provisional (it may still improve).
   pdpProvisional: "Checking more stores — provisional price",
+  // REEA-1322 AC5 — the collection failed entirely; the inherited/seed rows
+  // stay visible but are labelled degraded, with a retry, never as final.
+  pdpDegradedSeed:
+    "Retailers didn’t answer this time — showing the prices from your search. Retry to check again.",
   lowestListed: "Lowest listed price",
   // REEA-963 R1 FR-1.3 — the sanity warning affordance: flagged offers stay
   // visible but never read as trustworthy. The badge label is short (inline
@@ -751,6 +755,9 @@ const ar: typeof en = {
   priceReference: "غير متوفر — سعر مرجعي",
   // REEA-1246 AC1 — AR side of the provisional first-paint label (EN above).
   pdpProvisional: "جارٍ فحص متاجر أخرى — سعر مبدئي",
+  // REEA-1322 AC5 — AR side of the degraded-seed label (EN above).
+  pdpDegradedSeed:
+    "لم يستجب المتاجر هذه المرة — نعرض الأسعار التي وصلت من بحثك. أعد المحاولة للتحقق مرة أخرى.",
   lowestListed: "أقل سعر معروض",
   // REEA-963 — AR side of the sanity warning affordance (EN above). The badge
   // stays short; the per-reason sentences ride the title attribute.

@@ -34,6 +34,7 @@
  * passes origin/query/locale/country down, so SSR and hydration agree.
  */
 import type { CountryCode } from "@/lib/country";
+import { shareMarketParam } from "@/lib/canonical-url";
 import { cleanDisplayTitle } from "@/lib/display-title";
 import { formatCountryPrice, toKwdNumeric } from "@/lib/format";
 import { getStrings, type Locale } from "@/lib/i18n";
@@ -69,19 +70,36 @@ export function capShareTitle(raw: string): string {
 }
 
 /** The canonical PDP URL: origin + /product/<id>, plus ?q= only when the
- *  surface's rendered PDP link carries the query. Other params are stripped.
+ *  surface's rendered PDP link carries the query, plus the declared
+ *  non-default filter state. Transient params (`o` clicked-card seed,
+ *  `rc_refresh` / `_r` refresh markers) are never copied: the recipient runs
+ *  a fresh collection.
  *  REEA-1321 — the URL is locale-scoped: a share started on an Arabic surface
  *  links /ar/product/<id>, so the recipient opens Arabic rather than falling
- *  back to their own cookie locale (the URL is the source of truth). */
+ *  back to their own cookie locale (the URL is the source of truth).
+ *  REEA-1322 — a share started on a filtered results view carries the active
+ *  market (`market=sa`, `market=ALL`) and, when the shopper had the
+ *  out-of-stock reveal on, `stock=all`. `undefined` market means the surface
+ *  does not know the selection and omits the param; `null` is the explicit
+ *  All chip. */
 export function buildPdpShareUrl(
   origin: string,
   productId: string,
   query?: string,
   locale: Locale = "en",
+  market?: CountryCode | "ALL" | null,
+  showOutOfStock = false,
 ): string {
   const path = localizedPath(locale, `/product/${encodeURIComponent(productId)}`);
   const base = `${origin.replace(/\/+$/, "")}${path}`;
-  return query && query.trim() !== "" ? `${base}?q=${encodeURIComponent(query.trim())}` : base;
+  const parts: string[] = [];
+  // `encodeURIComponent` (not URLSearchParams) keeps the existing `%20` space
+  // encoding every PDP share link has used, so old and new links stay one form.
+  if (query && query.trim() !== "") parts.push(`q=${encodeURIComponent(query.trim())}`);
+  const marketParam = shareMarketParam(market);
+  if (marketParam !== null) parts.push(`market=${marketParam}`);
+  if (showOutOfStock) parts.push("stock=all");
+  return parts.length === 0 ? base : `${base}?${parts.join("&")}`;
 }
 
 interface ShareOffer {
@@ -151,8 +169,15 @@ export function buildWhatsAppShare(opts: {
   /** Server-resolved site origin (lib/site-origin.ts). */
   origin: string;
   locale: Locale;
-  /** Viewer's market selection; null/undefined = the home market (KW). */
+  /** Viewer's market selection; null = the explicit All chip, undefined =
+   *  the surface does not know it (omitted from the shared URL). */
   country?: CountryCode | null;
+  /**
+   * REEA-1322 — true when the shopper had the results out-of-stock reveal on;
+   * the shared URL carries `stock=all` so the recipient sees the same filtered
+   * view. Ignored by the PDP (it always shows the full offer set).
+   */
+  showOutOfStock?: boolean;
   /**
    * REEA-1348 — the title the surface actually renders (the PDP's h1, which
    * names the SELECTED variant). The product record's own `title` is the
@@ -170,7 +195,14 @@ export function buildWhatsAppShare(opts: {
   const t = getStrings(opts.locale);
   const scope = opts.country ?? HOME_MARKET;
   const title = capShareTitle(opts.shareTitle ?? opts.product.title);
-  const pdpUrl = buildPdpShareUrl(opts.origin, opts.product.productId, opts.query, opts.locale);
+  const pdpUrl = buildPdpShareUrl(
+    opts.origin,
+    opts.product.productId,
+    opts.query,
+    opts.locale,
+    opts.country,
+    opts.showOutOfStock ?? false,
+  );
   const offers = shareOffers(opts.product, scope, opts.locale, opts.variantDeltaKwd ?? 0);
 
   const message =

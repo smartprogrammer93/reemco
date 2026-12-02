@@ -72,6 +72,7 @@ export default function ShareMenu({
   loading = false,
   shareTitle,
   variantDeltaKwd = 0,
+  showOutOfStock = false,
 }: {
   product: NormalizedProduct;
   /** The query the surface was reached with; omitted on a direct PDP visit. */
@@ -96,6 +97,12 @@ export default function ShareMenu({
    * chip carry. Applied to KWD offers only; absent/0 changes nothing.
    */
   variantDeltaKwd?: number;
+  /**
+   * REEA-1322 AC3 — the active results filter state, so a share started on a
+   * filtered shelf declares that view (`market=sa` from `country`, and
+   * `stock=all` here). The PDP passes nothing (it always shows the full set).
+   */
+  showOutOfStock?: boolean;
 }) {
   const loc = locale ?? clientLocale();
   const t = getStrings(loc);
@@ -108,8 +115,16 @@ export default function ShareMenu({
     origin,
     shareTitle,
     variantDeltaKwd,
+    showOutOfStock,
   });
-  const pdpPath = buildPdpShareUrl(origin, product.productId, query, loc);
+  const pdpPath = buildPdpShareUrl(
+    origin,
+    product.productId,
+    query,
+    loc,
+    country,
+    showOutOfStock,
+  );
   const xText = `${capShareTitle(renderedTitle)} — ${t.shareWaLead}`;
   const xHref = `https://x.com/intent/post?text=${encodeURIComponent(xText)}&url=${encodeURIComponent(pdpPath)}`;
 
@@ -260,13 +275,23 @@ export default function ShareMenu({
   function canonicalShareUrl(): string {
     // The canonical, locale-aware PDP URL. `origin` is the server-resolved
     // site origin; the browser origin is only a defensive fallback.
+    // REEA-1322 AC3 — built from scratch, so the address-bar copy can never
+    // carry the clicked-card `o=` seed or a transient `rc_refresh`/`_r`
+    // marker; it does carry the declared query and filter state.
     const base =
       origin && origin.trim() !== ""
         ? origin
         : typeof window !== "undefined"
           ? window.location.origin
           : "";
-    return buildPdpShareUrl(base, product.productId, query, loc);
+    return buildPdpShareUrl(
+      base,
+      product.productId,
+      query,
+      loc,
+      country,
+      showOutOfStock,
+    );
   }
 
   async function copyLink(): Promise<void> {
