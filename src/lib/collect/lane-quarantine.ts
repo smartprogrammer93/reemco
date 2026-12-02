@@ -196,6 +196,15 @@ export const LANE_QUERY_COUNTER_SHIPPED_AT = "2026-12-01";
 export const LANE_SHELF_ANSWERED_COUNTER_SHIPPED_AT = "2026-12-01";
 
 /**
+ * REEA-1589 — the day the MATCH-DROP counter shipped. A day recorded before
+ * this date carries no answered-offer denominator, so the `match_drop` block
+ * answers null with this date as the stated reason instead of a 0% that would
+ * read as "nothing was dropped". Same one-time build fact rule as the query
+ * counter: it must not move when the box redeploys the same commit.
+ */
+export const LANE_MATCH_DROP_COUNTER_SHIPPED_AT = "2026-12-02";
+
+/**
  * REEA-1554 — the published basis labels. Every rate in this module's tables
  * carries one, so a reader cannot take an attempt-basis number for a
  * query-basis number (or a live-answer number for a shopper-visible one).
@@ -203,6 +212,8 @@ export const LANE_SHELF_ANSWERED_COUNTER_SHIPPED_AT = "2026-12-01";
 export const LANE_BASIS_ATTEMPT = "attempt";
 export const LANE_BASIS_QUERY = "query";
 export const LANE_BASIS_SHELF = "shelf";
+/** REEA-1589 — answered offers that never reached a served card. */
+export const LANE_BASIS_MATCH_DROP = "match_drop";
 
 /** One lane's attempt-basis counts: adapter invocations and their failures. */
 export interface LaneAttemptBasis {
@@ -284,6 +295,24 @@ export interface LaneShelfBasis {
 }
 
 /**
+ * REEA-1589 — one lane's MATCH-DROP basis: the offers the adapter answered and
+ * kept, and the subset absent from every served card. `match_drop_rate` is the
+ * answered-but-dropped share the match floor exists to measure; it shares the
+ * served-shelf population (one serve fold, one card population), so it can
+ * never describe a different set of cards than the shelf basis beside it.
+ */
+export interface LaneMatchDropBasis {
+  basis: typeof LANE_BASIS_MATCH_DROP;
+  offers_answered: number;
+  offers_dropped: number;
+  match_drop_rate: number | null;
+  null_reason: string | null;
+  /** Same partial-window rule as the query basis: see LaneQueryBasis.partial. */
+  partial: boolean;
+  partial_reason: string | null;
+}
+
+/**
  * The same three bases over ONE traffic population. `synthetic` is the shared
  * bot/health-check UA predicate or an explicit probe label (bot precedence);
  * `non_synthetic` is every other serve — the population a paced panel that
@@ -304,6 +333,10 @@ export interface LanePopulationBasis {
   stored_fill: number;
   stored_fill_basis: "exact" | "lower_bound";
   answered_minus_shelf_presented: number;
+  /** REEA-1589 — the same population's answered/dropped offers. */
+  offers_answered: number;
+  offers_dropped: number;
+  match_drop_rate: number | null;
 }
 
 /** A lane's basis blocks, as published on a lane-health row. */
@@ -311,6 +344,8 @@ export interface LaneBasisBlocks {
   attempt: LaneAttemptBasis;
   query: LaneQueryBasis;
   shelf: LaneShelfBasis;
+  /** REEA-1589 — the match-drop basis, published beside the shelf basis. */
+  match_drop: LaneMatchDropBasis;
   by_population: {
     all: LanePopulationBasis;
     synthetic: LanePopulationBasis;
@@ -354,8 +389,15 @@ export function laneBasisTotals(
   syntheticQueryAnswered: number;
   syntheticShelfServed: number;
   syntheticShelfPresented: number;
+  /** REEA-1589 — answered offers and the subset absent from every served card. */
+  offersAnswered: number;
+  offersDropped: number;
+  syntheticOffersAnswered: number;
+  syntheticOffersDropped: number;
   /** False when no recorded day carries a query-basis denominator at all. */
   queryCounterPresent: boolean;
+  /** False when no recorded day carries a match-drop denominator at all. */
+  matchDropCounterPresent: boolean;
 } {
   const wanted = new Set(days);
   let attempts = 0;
@@ -373,7 +415,12 @@ export function laneBasisTotals(
   let syntheticQueryAnswered = 0;
   let syntheticShelfServed = 0;
   let syntheticShelfPresented = 0;
+  let offersAnswered = 0;
+  let offersDropped = 0;
+  let syntheticOffersAnswered = 0;
+  let syntheticOffersDropped = 0;
   let queryCounterPresent = false;
+  let matchDropCounterPresent = false;
   for (const d of lane?.days ?? []) {
     if (!wanted.has(d.day)) continue;
     const dayAttempts = Math.max(0, d.attempts ?? 0);
@@ -418,6 +465,21 @@ export function laneBasisTotals(
       Math.max(0, d.syntheticShelfPresented ?? 0),
       dayShelfPresented,
     );
+    // REEA-1589 — match-drop counters, clamped to their own parent so a
+    // hostile or partial record cannot report more drops than answers.
+    const dayOffersAnswered = Math.max(0, d.offersAnswered ?? 0);
+    offersAnswered += dayOffersAnswered;
+    offersDropped += Math.min(Math.max(0, d.offersDropped ?? 0), dayOffersAnswered);
+    if (dayOffersAnswered > 0) matchDropCounterPresent = true;
+    const daySyntheticOffersAnswered = Math.min(
+      Math.max(0, d.syntheticOffersAnswered ?? 0),
+      dayOffersAnswered,
+    );
+    syntheticOffersAnswered += daySyntheticOffersAnswered;
+    syntheticOffersDropped += Math.min(
+      Math.max(0, d.syntheticOffersDropped ?? 0),
+      daySyntheticOffersAnswered,
+    );
   }
   return {
     attempts,
@@ -435,7 +497,12 @@ export function laneBasisTotals(
     syntheticQueryAnswered,
     syntheticShelfServed,
     syntheticShelfPresented,
+    offersAnswered,
+    offersDropped,
+    syntheticOffersAnswered,
+    syntheticOffersDropped,
     queryCounterPresent,
+    matchDropCounterPresent,
   };
 }
 
@@ -465,6 +532,24 @@ export function laneShelfNullReason(shelfServed: number): string | null {
   return `no served shelf in this window: no serve painted a results-page card, or every recorded day predates the ${LANE_QUERY_COUNTER_SHIPPED_AT} counter ship`;
 }
 
+/**
+ * REEA-1589 — the match-drop partial-window reason: a window that includes the
+ * counter ship day carries only the post-ship serves, so its denominator is
+ * smaller than the shelf basis beside it.
+ */
+export const LANE_MATCH_DROP_PARTIAL_REASON = `the match-drop counter shipped ${LANE_MATCH_DROP_COUNTER_SHIPPED_AT}; a window that includes that day (or an earlier one) covers only the serves recorded after the ship, so this denominator is smaller than the shelf basis`;
+
+/** True when any day in the window is on/before the match-drop ship date. */
+export function laneMatchDropWindowIsPartial(days: readonly string[]): boolean {
+  return days.some((d) => d <= LANE_MATCH_DROP_COUNTER_SHIPPED_AT);
+}
+
+/** The null reason a match-drop block carries when it has no denominator. */
+export function laneMatchDropNullReason(offersAnswered: number): string | null {
+  if (offersAnswered > 0) return null;
+  return `no answered-offer denominator in this window: no lane returned an offer on a recorded serve, or every recorded day predates the ${LANE_MATCH_DROP_COUNTER_SHIPPED_AT} counter ship`;
+}
+
 function populationBasis(
   attempts: number,
   failures: number,
@@ -474,6 +559,8 @@ function populationBasis(
   shelfPresented: number,
   shelfAnswered: number,
   shelfAnsweredCovered: boolean,
+  offersAnswered = 0,
+  offersDropped = 0,
 ): LanePopulationBasis {
   // The attempt-basis answer count and the query-basis answer count are
   // different facts: `attemptAnswered` reads every run, `answered` reads only
@@ -489,6 +576,8 @@ function populationBasis(
   const storedFill = shelfAnsweredCovered
     ? Math.max(0, presented - joint)
     : Math.max(0, presented - answered);
+  // REEA-1589 — the same population's answered/dropped offers.
+  const dropped = Math.min(Math.max(0, offersDropped), Math.max(0, offersAnswered));
   return {
     attempts,
     failures,
@@ -503,6 +592,9 @@ function populationBasis(
     stored_fill: storedFill,
     stored_fill_basis: shelfAnsweredCovered ? "exact" : "lower_bound",
     answered_minus_shelf_presented: Math.max(0, answered - presented),
+    offers_answered: Math.max(0, offersAnswered),
+    offers_dropped: dropped,
+    match_drop_rate: basisRate(dropped, offersAnswered),
   };
 }
 
@@ -534,6 +626,10 @@ export function laneBasisBlocks(
   const storedFill = t.shelfAnsweredCovered
     ? Math.max(0, t.shelfPresented - jointAnswered)
     : Math.max(0, t.shelfPresented - queryAnswered);
+  // REEA-1589 — the match-drop basis rides the same fold and the same served
+  // shelf population as the shelf block, so the drop rate cannot describe a
+  // different card population than the shelf rate beside it.
+  const matchDropPartial = laneMatchDropWindowIsPartial(days);
   return {
     attempt: {
       basis: LANE_BASIS_ATTEMPT,
@@ -566,6 +662,15 @@ export function laneBasisBlocks(
       partial,
       partial_reason: partialReason,
     },
+    match_drop: {
+      basis: LANE_BASIS_MATCH_DROP,
+      offers_answered: t.offersAnswered,
+      offers_dropped: t.offersDropped,
+      match_drop_rate: basisRate(t.offersDropped, t.offersAnswered),
+      null_reason: laneMatchDropNullReason(t.offersAnswered),
+      partial: matchDropPartial,
+      partial_reason: matchDropPartial ? LANE_MATCH_DROP_PARTIAL_REASON : null,
+    },
     by_population: {
       all: populationBasis(
         t.attempts,
@@ -576,6 +681,8 @@ export function laneBasisBlocks(
         t.shelfPresented,
         t.shelfAnswered,
         t.shelfAnsweredCovered,
+        t.offersAnswered,
+        t.offersDropped,
       ),
       synthetic: populationBasis(
         t.syntheticAttempts,
@@ -586,6 +693,8 @@ export function laneBasisBlocks(
         t.syntheticShelfPresented,
         t.syntheticShelfAnswered,
         t.shelfAnsweredCovered,
+        t.syntheticOffersAnswered,
+        t.syntheticOffersDropped,
       ),
       non_synthetic: populationBasis(
         Math.max(0, t.attempts - t.syntheticAttempts),
@@ -596,6 +705,8 @@ export function laneBasisBlocks(
         Math.max(0, t.shelfPresented - t.syntheticShelfPresented),
         Math.max(0, t.shelfAnswered - t.syntheticShelfAnswered),
         t.shelfAnsweredCovered,
+        Math.max(0, t.offersAnswered - t.syntheticOffersAnswered),
+        Math.max(0, t.offersDropped - t.syntheticOffersDropped),
       ),
     },
   };

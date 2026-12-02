@@ -99,6 +99,7 @@ import {
   canonicalFields,
   canonicalKey,
   capacityLabelOf,
+  consumableMergeCompatible,
   familyDisplayTitle,
   listingLabel,
   mergeCompatible,
@@ -3293,6 +3294,8 @@ const CATEGORY_SHELF_CARDS = 6;
  * one-comparison query clears the gate (1/2) and a two-comparison query keeps
  * a full comparison-led page. A query with no comparison still keeps the
  * ordinary six-card category page.
+ * REEA-1589 — the one tail slot is a Kuwait-lane card when one answered (see
+ * comparisonLedShelf), never a foreign-only row over an answered Kuwait offer.
  */
 const CATEGORY_SHELF_SINGLES = 1;
 
@@ -3347,27 +3350,82 @@ function breadthAcrossRetailers(products: readonly NormalizedProduct[]): Normali
   return out;
 }
 
+/**
+ * REEA-1589 — a lane that SERVES Kuwait (the COLLECTORS `country` tag), which
+ * is a different question from the storefront market of the offer it returns.
+ * Aster Pharmacy, Nahdi, BinSina and Danube Home serve Kuwait while their
+ * storefronts price in AED/SAR; the shelf's in-market tier (REEA-1450) still
+ * labels those rows honestly as foreign prices, but the match floor must not
+ * drop them: an offer a Kuwait lane answered is a Kuwait answer.
+ */
+function isKuwaitLaneMerchant(merchant: string): boolean {
+  const name = merchant.trim().toLowerCase();
+  if (!name) return false;
+  return COLLECTORS.some(
+    (c) => c.country === "KW" && c.merchant.trim().toLowerCase() === name,
+  );
+}
+
+/** True when the card carries ≥1 offer from a Kuwait-serving lane. */
+function carriesKuwaitLaneOffer(offers: readonly { merchant: string }[]): boolean {
+  return offers.some((o) => isKuwaitLaneMerchant(o.merchant));
+}
+
+/**
+ * REEA-1589 — the category shelf assembly, with the match floor this ticket
+ * requires: an offer a Kuwait lane answered and the merge kept must reach a
+ * shelf card. The pre-change rev-2 assembly kept `inMarket` comparisons, every
+ * cross-market pair, and exactly ONE single-retailer card, so as soon as any
+ * cross-market pair existed every in-market single was silently dropped —
+ * measured live on the W49 panel: `vitamin c` answered 95 offers (Sultan
+ * Center 24 KWD rows among them) and served 2 cards, none from a Kuwait lane;
+ * `coffee` answered 164 offers and served 2 cards.
+ *
+ * The ladder is comparison-first (REEA-1540) and market-first (REEA-1450):
+ *  1. cards carrying ≥2 in-market Kuwait storefronts (the depth definition);
+ *  2. comparison cards that carry a Kuwait-lane offer (the cross-market pairs
+ *     REEA-1238 keeps, e.g. Danube Home + BinSina — both Kuwait-serving);
+ *  3. ONE tail single, taken from the Kuwait-lane singles first (breadth
+ *     across distinct merchants) and only then from a foreign-only card, so a
+ *     shelf with a Kuwait answer never spends its alternative slot on a
+ *     foreign-only row while a Kuwait-lane row was answered.
+ * The tail stays ONE (REEA-1238 AC 7B-2R): the per-query depth gate reads the
+ * served shelf, and a one-comparison query paints 1/2 = 50% only while the
+ * alternative slot is a single. More singles would dilute the comparison
+ * ratio the electronics panel is scored on (criterion 6 of REEA-1589).
+ */
 function comparisonLedShelf(products: NormalizedProduct[]): NormalizedProduct[] {
   const inMarket: NormalizedProduct[] = [];
-  const crossMarketPairs: NormalizedProduct[] = [];
-  const singles: NormalizedProduct[] = [];
+  const kuwaitLanePairs: NormalizedProduct[] = [];
+  const kuwaitLaneSingles: NormalizedProduct[] = [];
+  const foreignSingles: NormalizedProduct[] = [];
   for (const p of products) {
-    if (comparisonMerchantCount(p.offers, "KW") >= 2) inMarket.push(p);
-    else if (comparisonMerchantCount(p.offers, null) >= 2) crossMarketPairs.push(p);
-    else singles.push(p);
+    const kw = comparisonMerchantCount(p.offers, "KW");
+    const kuwaitLane = carriesKuwaitLaneOffer(p.offers);
+    if (kw >= 2) inMarket.push(p);
+    else if (kuwaitLane && comparisonMerchantCount(p.offers, null) >= 2) kuwaitLanePairs.push(p);
+    else if (kuwaitLane) kuwaitLaneSingles.push(p);
+    else foreignSingles.push(p);
   }
-  if (inMarket.length === 0 && crossMarketPairs.length === 0) {
+  if (inMarket.length === 0 && kuwaitLanePairs.length === 0) {
+    // No comparison card anywhere: the pre-change breadth page stands (it
+    // already deals across retailers, so no Kuwait lane's rows are lost).
     return breadthAcrossRetailers(products).slice(0, CATEGORY_SHELF_CARDS);
   }
   // REEA-1238 AC 7B-2b — stamp the classification on the card so the render
   // keeps the cross-market rows it merged (tagged, REEA-1142) instead of
   // scoping them away and painting a single-retailer row. The in-market
   // comparison band is unaffected: its cards stay market-scoped.
-  const crossPairs = crossMarketPairs.map((p) => ({ ...p, comparisonAcrossMarkets: true }));
+  const crossPairs = kuwaitLanePairs.map((p) => ({ ...p, comparisonAcrossMarkets: true }));
+  // REEA-1589 — the tail is a Kuwait-lane card when one answered; only a
+  // shelf with no Kuwait-lane single falls back to a foreign-only card.
+  const tail =
+    breadthAcrossRetailers(kuwaitLaneSingles)[0] ??
+    breadthAcrossRetailers(foreignSingles)[0];
   return [
     ...inMarket,
     ...crossPairs,
-    ...singles.slice(0, CATEGORY_SHELF_SINGLES),
+    ...(tail ? [tail].slice(0, CATEGORY_SHELF_SINGLES) : []),
   ].slice(0, CATEGORY_SHELF_CARDS);
 }
 
@@ -3693,6 +3751,29 @@ function buildGroups(query: string, hits: SearchHit[]): HitGroup[] {
       if (g.accessory !== accessory) continue;
       if (!mergeCompatible(g.fields, fields)) continue;
       if (!chosen || cheapestOf(g) < cheapestOf(chosen)) chosen = g;
+    }
+    // REEA-1589 — the consumable aisle has no model line, so the canonical
+    // tuple cannot fold two retailers' spellings of one grocery/pharmacy
+    // product. The narrow brand+size+form rule (canonical-product.ts) joins
+    // the group when the device-shaped tuple does not: this is what lets a
+    // Kuwait lane's Panadol/Garnier/Ariel row compare on the SAME card as
+    // another Kuwait lane's row instead of forking two single-retailer cards.
+    // Gated on the same accessory class, so a soap never folds into a device.
+    // Every member title is tested, not only the first: a group seeded by a
+    // terse spelling must still accept a later retailer's fuller spelling.
+    if (!chosen) {
+      for (const g of groups) {
+        if (g.accessory !== accessory) continue;
+        let compatible = false;
+        for (const memberTitle of g.titles) {
+          if (consumableMergeCompatible(memberTitle, title)) {
+            compatible = true;
+            break;
+          }
+        }
+        if (!compatible) continue;
+        if (!chosen || cheapestOf(g) < cheapestOf(chosen)) chosen = g;
+      }
     }
     if (!chosen) {
       // The tuple comes from a shared cache — copy before the group seeds it.
@@ -4599,6 +4680,15 @@ export interface LiveSearchStages {
 export interface AdapterTelemetry {
   attempts: Record<string, number>;
   failures: Record<string, number>;
+  /**
+   * REEA-1589 — the listing identity of every offer each adapter returned and
+   * kept (`merchant|normalized listing URL`), deduped per lane across the
+   * serve's runs. The results after() tail compares this set with the offers
+   * the served shelf actually painted to fold `match_drop_rate` — the offers
+   * that were answered and then lost at the match/merge/rank step. Aggregate-
+   * only: listing identities, no card ids, no query text; never stored.
+   */
+  answeredOffers?: Record<string, string[]>;
 }
 
 type SettledAdapter = {
@@ -5486,7 +5576,18 @@ function withHonestyFlags(q: string, snap: LiveSearchResult): LiveSearchResult {
   // (`data-market-tier`), so the DOM verdict is the payload's verdict on every
   // path and never a client-side guess. Pure derivation from the card's own
   // offer rows, so a replay re-stamps the identical value.
-  const products = stampMarketTiers(stampScopeFields(q, snap.products));
+  const products = stampMarketTiers(stampScopeFields(q, snap.products)).map((p) => {
+    // REEA-1589 — stamp the Kuwait-SERVING lane count on every served card, on
+    // every snapshot path (fresh, finalized, memo/KV replay), so a panel can
+    // read the match-floor criterion from the payload. Derived from the card's
+    // own fetched merchants through the same lane-country definition the shelf
+    // assembly uses; idempotent, so a replay re-stamps the identical value.
+    const kwServing = new Set<string>();
+    for (const offer of p.offers ?? []) {
+      if (isKuwaitLaneMerchant(offer.merchant)) kwServing.add(offer.merchant.toLowerCase());
+    }
+    return { ...p, kwServingRetailers: kwServing.size };
+  });
   const suggestions = snap.suggestions ? stampScopeFields(q, snap.suggestions) : undefined;
   return {
     ...snap,
@@ -6105,11 +6206,29 @@ export function collectLiveResultsStaged(
   const adapterTelemetry: Promise<AdapterTelemetry> = Promise.all(runs).then(() => {
     const attempts: Record<string, number> = {};
     const failures: Record<string, number> = {};
+    // REEA-1589 — the answered-offer population: the listing identity of every
+    // offer each lane returned and kept, deduped per lane across this serve's
+    // runs. The after() tail folds it against the served shelf to publish
+    // `match_drop_rate` (offers answered but absent from every served card).
+    const answeredOffers: Record<string, string[]> = {};
+    const seenOffers = new Map<string, Set<string>>();
     for (const s of settled) {
       attempts[s.merchant] = (attempts[s.merchant] ?? 0) + 1;
       if (s.error) failures[s.merchant] = (failures[s.merchant] ?? 0) + 1;
+      for (const hit of s.hits ?? []) {
+        const key = `${hit.merchant.toLowerCase()}|${normalizedListingUrlOf(hit.url)}`;
+        let lane = seenOffers.get(s.merchant);
+        if (!lane) {
+          lane = new Set<string>();
+          seenOffers.set(s.merchant, lane);
+          answeredOffers[s.merchant] = [];
+        }
+        if (lane.has(key)) continue;
+        lane.add(key);
+        answeredOffers[s.merchant].push(key);
+      }
     }
-    return { attempts, failures };
+    return { attempts, failures, answeredOffers };
   });
 
   // REEA-398 finalize clock: every stage ALSO resolves on this timer, so the

@@ -923,6 +923,16 @@ export default function ProductResultCard({
     "data-in-market-retailers-kw": String(
       comparisonMerchantCount(offers, HOME_MARKET),
     ),
+    // REEA-1589 — the Kuwait-SERVING lane count the server stamped on the card
+    // (payload field `kwServingRetailers`). A different question from the
+    // storefront-market count above: Aster Pharmacy, Nahdi, BinSina and Danube
+    // Home serve Kuwait while pricing in AED/SAR, so their rows are honestly
+    // labelled foreign prices but they are still Kuwait answers. The match
+    // floor's criterion ("≥2 Kuwait lanes on one card") reads this attribute;
+    // the card's comparison CLAIM still reads the storefront-market count.
+    "data-in-market-retailers-serves-kw": String(
+      product.kwServingRetailers ?? 0,
+    ),
     // REEA-1450 — the Kuwait-first market tier the server stamped on this card
     // (lib/market-tier.ts). The renderer only READS it: the shelf orders every
     // `in_market` card above every `foreign_only` card and the foreign-only

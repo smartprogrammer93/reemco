@@ -28,7 +28,16 @@
  *     spelling covers the retailer-tailed long spelling of the same line.
  */
 
-import { isAccessoryTitle, normalizeArabicText } from "@/lib/relevance";
+import {
+  foldArabicForMatch,
+  isAccessoryTitle,
+  normalizeArabicText,
+  normalizedTitle,
+} from "@/lib/relevance";
+// REEA-1589 — the consumable class table is owned by the scope gate; the
+// grocery/pharmacy merge rule reads the SAME definition instead of a second
+// list of aisle words.
+import { titleProductClasses } from "@/lib/scope-gate";
 
 export interface CanonicalFields {
   brand: string;
@@ -856,6 +865,170 @@ export function mergeCompatible(a: CanonicalFields, b: CanonicalFields): boolean
   if (a.modelLine === "" && b.modelLine === "" && a.storage === "" && b.storage === "") {
     return compatibleFields(a, b);
   }
+  return true;
+}
+
+/* ---------------------------------------------------------------------------
+ * REEA-1589 — consumable (grocery/pharmacy) cross-retailer identity.
+ *
+ * The canonical tuple above is device-shaped: a brand token plus a model line
+ * plus a capacity. A grocery/pharmacy shelf has no model line — two retailers
+ * carrying the same 24-tablet Panadol pack spell it "Panadol Extra Tablets
+ * 24's" and "Panadol Extra Pain Relief Tablets 24tablets", so the model lines
+ * differ and `mergeCompatible` forks one product into two single-retailer
+ * cards. Measured on the W49 pharmacy/grocery panel: 10/90 primary cards
+ * carried two in-market Kuwait merchants, so no pharmacy card could compare
+ * the chains that stock the product (criterion 3 of this ticket).
+ *
+ * This is a SECOND, deliberately narrow merge rule for the consumable aisles
+ * only (food / beverage / personal-care / household / medicine / produce, the
+ * same class table the scope gate owns). It reads only the fetched titles:
+ *  - same first identity token (the brand anchor, e.g. "panadol", "garnier");
+ *  - same pack size when both titles name one (24 tablets ≡ 24's ≡ 24 ct,
+ *    400 ml ≡ 400ml); a different size never merges;
+ *  - a product-form conflict never merges (shampoo ≠ conditioner, soap ≠
+ *    body wash) — a form named on one side must appear on the other;
+ *  - the remaining identity words of one title must be a subset of the other
+ *    ("Dove Beauty Cream Bar Soap Pink" ⊂ "Dove Soap Pink" is one product;
+ *    "Nivea Sun SPF50" vs "Nivea Sun SPF30" is two, so neither is a subset).
+ * Nothing is bundled: every value comes from the two live titles.
+ * ------------------------------------------------------------------------- */
+
+const CONSUMABLE_CLASS_IDS: ReadonlySet<string> = new Set([
+  "food",
+  "beverage",
+  "personal-care",
+  "household",
+  "medicine",
+  "produce",
+]);
+
+/** Packaging / pack-count words that never identify a product. */
+const PACK_NOISE: ReadonlySet<string> = new Set([
+  "pack", "packs", "packet", "packets", "pcs", "pc", "pieces", "piece",
+  "count", "ct", "unit", "units", "bottle", "bottles", "box", "boxes",
+  "tube", "tubes", "jar", "jars", "can", "cans", "tin", "tins", "sachet",
+  "sachets", "carton", "cartons", "bag", "bags", "value", "multipack",
+  "assorted", "single", "total",
+]);
+
+/** Product forms: a form word on both sides must AGREE, never conflict. */
+const FORM_WORDS: ReadonlySet<string> = new Set([
+  "shampoo", "conditioner", "soap", "toothpaste", "mouthwash", "detergent",
+  "bleach", "sunscreen", "serum", "cream", "lotion", "gel", "spray", "oil",
+  "milk", "powder", "juice", "water", "coffee", "tea", "rice", "flour",
+  "sugar", "dates", "honey", "cheese", "yogurt", "butter", "wipes",
+  "sanitizer", "deodorant", "tissue", "tablets", "capsules", "caplets",
+  "syrup", "drops", "solution",
+  // Arabic forms, folded by foldArabicForMatch (ه/ي finals).
+  "شامبو", "بلسم", "صابون", "معجون", "غسول", "كريم", "لوشن", "جل", "بخاخ",
+  "سيروم", "زيت", "حليب", "مسحوق", "قهوه", "شاي", "ارز", "دقيق", "سكر",
+  "تمر", "عسل", "جبن", "زبادي", "زبده", "مناديل", "معقم", "مزيل", "واقي",
+  "شمس", "اقراص", "كبسولات", "حبوب", "شراب", "قطره",
+]);
+
+/** Size unit → canonical unit. Count units collapse to `ct` so a pack count
+ *  spelled "24 tablets", "24's" or "24 ct" agrees. Arabic units are the same
+ *  role after foldArabicForMatch (أقراص → اقراص, مل, لتر, جم, كجم). */
+const SIZE_UNIT: Readonly<Record<string, string>> = {
+  ml: "ml", l: "l", litre: "l", liter: "l", litres: "l", liters: "l",
+  g: "g", gm: "g", gram: "g", grams: "g", kg: "kg", mg: "mg", oz: "oz",
+  tablet: "ct", tablets: "ct", tab: "ct", tabs: "ct", caplet: "ct",
+  caplets: "ct", capsule: "ct", capsules: "ct", softgel: "ct",
+  softgels: "ct", sachet: "ct", sachets: "ct", pcs: "ct", pc: "ct",
+  pieces: "ct", piece: "ct", count: "ct", ct: "ct",
+  مل: "ml", لتر: "l", جم: "g", غرام: "g", كجم: "kg", كغ: "kg", مغ: "mg",
+  قرص: "ct", اقراص: "ct", كبسوله: "ct", كبسولات: "ct", حبه: "ct",
+  حبات: "ct", حبوب: "ct",
+};
+
+const SIZE_RE =
+  /(\d+(?:\.\d+)?)\s*(ml|l|litres?|liters?|grams?|gm|kg|mg|oz|tablets?|tabs?|caplets?|capsules?|softgels?|sachets?|pcs|pieces?|count|ct)\b/gi;
+/** Arabic pack sizes: "24 قرص", "400 مل", "1 كجم". */
+const SIZE_AR_RE = /(\d+(?:\.\d+)?)\s*(مل|لتر|جم|غرام|كجم|كغ|مغ|اقراص|قرص|كبسولات|كبسوله|حبوب|حبه|حبات)/g;
+/** A bare apostrophe-s pack count ("24's"). */
+const COUNT_S_RE = /(\d+)\s*'s\b/gi;
+
+/** Stop words that carry no identity in a consumable title. */
+const CONSUMABLE_STOP: ReadonlySet<string> = new Set([
+  "the", "and", "for", "with", "of", "in", "on", "to", "from", "by", "per",
+  "new", "original", "fresh", "premium", "quality", "best", "special",
+  "offer", "price", "imported", "local",
+]);
+
+function consumableTokens(title: string): { brand: string; size: string; variants: Set<string>; forms: Set<string> } | null {
+  const classes = [...titleProductClasses(title)].filter((id) => CONSUMABLE_CLASS_IDS.has(id));
+  if (classes.length === 0) return null;
+  const foldedRaw = foldArabicForMatch(normalizedTitle(title));
+  const sizes: string[] = [];
+  for (const m of foldedRaw.matchAll(SIZE_RE)) {
+    const unit = SIZE_UNIT[m[2].toLowerCase()];
+    if (unit) sizes.push(`${Number(m[1])}${unit}`);
+  }
+  for (const m of foldedRaw.matchAll(SIZE_AR_RE)) {
+    const unit = SIZE_UNIT[m[2]];
+    if (unit) sizes.push(`${Number(m[1])}${unit}`);
+  }
+  for (const m of foldedRaw.matchAll(COUNT_S_RE)) sizes.push(`${Number(m[1])}ct`);
+  // Remove the pack-size spans BEFORE tokenising, so "24's", "24tablets" and
+  // "24 tablets" all leave no stray "24"/"s"/"24tablets" identity word behind.
+  const withoutSizes = foldedRaw
+    .replace(SIZE_RE, " ")
+    .replace(SIZE_AR_RE, " ")
+    .replace(COUNT_S_RE, " ")
+    .replace(/[^a-z0-9\u0600-\u06FF]+/g, " ")
+    .trim();
+  if (withoutSizes === "") return null;
+  const raw = withoutSizes.split(" ").filter(Boolean);
+  const forms = new Set<string>();
+  const variants = new Set<string>();
+  let brand = "";
+  for (const token of raw) {
+    if (token.length === 1 && /[a-z]/.test(token)) continue; // stray "s" from "24's"
+    if (CONSUMABLE_STOP.has(token) || PACK_NOISE.has(token)) continue;
+    if (FORM_WORDS.has(token)) {
+      forms.add(token);
+      continue;
+    }
+    if (!/^[a-z0-9\u0600-\u06FF]/.test(token)) continue;
+    if (/^\d/.test(token)) {
+      // A numeric token that is not a parsed size still identifies the SKU
+      // ("SPF50") — keep it as a variant word.
+      variants.add(token);
+      continue;
+    }
+    if (brand === "") {
+      brand = token;
+      continue;
+    }
+    variants.add(token);
+  }
+  if (brand === "") return null;
+  sizes.sort();
+  return { brand, size: sizes.join("+"), variants, forms };
+}
+
+/**
+ * REEA-1589 — true when two live consumable titles name the same product under
+ * the narrow grocery/pharmacy rule documented above. Pure; deterministic on the
+ * two titles (no query, no catalogue, no clock).
+ */
+export function consumableMergeCompatible(aTitle: string, bTitle: string): boolean {
+  const a = consumableTokens(aTitle);
+  const b = consumableTokens(bTitle);
+  if (!a || !b) return false;
+  if (a.brand !== b.brand) return false;
+  // A different pack size is a different SKU ("24 tablets" ≠ "48 tablets").
+  if (a.size !== "" && b.size !== "" && a.size !== b.size) return false;
+  // A form named on both sides must agree (shampoo ≠ conditioner); a form on
+  // one side must be restated on the other, else the identity words decide.
+  if (a.forms.size > 0 && b.forms.size > 0) {
+    const sharedForm = [...a.forms].some((f) => b.forms.has(f));
+    if (!sharedForm) return false;
+  }
+  const [small, large] = a.variants.size <= b.variants.size ? [a.variants, b.variants] : [b.variants, a.variants];
+  if (small.size === 0) return false; // brand+size only: too generic to merge
+  if (![...small].every((t) => large.has(t))) return false;
   return true;
 }
 

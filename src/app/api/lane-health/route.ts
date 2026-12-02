@@ -60,7 +60,9 @@ import {
   LANE_BASIS_ATTEMPT,
   LANE_BASIS_QUERY,
   LANE_BASIS_SHELF,
+  LANE_BASIS_MATCH_DROP,
   LANE_QUERY_COUNTER_SHIPPED_AT,
+  LANE_MATCH_DROP_COUNTER_SHIPPED_AT,
   LANE_QUARANTINE_MIN_ATTEMPTS,
   LANE_QUARANTINE_OWNER,
   LANE_QUARANTINE_SUCCESS_FLOOR,
@@ -173,6 +175,7 @@ export async function GET(req?: Request): Promise<Response> {
         // >=95% is scored on without guessing at the denominator.
         scored_basis: LANE_BASIS_ATTEMPT,
         query_counter_shipped_at: LANE_QUERY_COUNTER_SHIPPED_AT,
+        match_drop_counter_shipped_at: LANE_MATCH_DROP_COUNTER_SHIPPED_AT,
         min_attempts: LANE_QUARANTINE_MIN_ATTEMPTS,
         owner: LANE_QUARANTINE_OWNER,
         // REEA-1407 AC-3 — the must-carry floors with their reasoning, so the
@@ -259,6 +262,21 @@ export async function GET(req?: Request): Promise<Response> {
           shelf_answered_counter_shipped_at: LANE_SHELF_ANSWERED_COUNTER_SHIPPED_AT,
           stored_fill_note:
             "stored_fill = shelf_presented - shelf_answered, both over the serves whose shelf carried this lane's offer: presented serves whose live hop did not answer. It is always >= 0. When a covered day predates the joint counter, shelf_answered is null and stored_fill is the non-negative lower bound max(0, shelf_presented - answered) with stored_fill_basis=lower_bound + stored_fill_basis_reason; it is never presented as exact. answered_minus_shelf_presented is the honest name for live answers that painted no card (the difference the old text mislabelled as stored fill). PARTIAL carries the same ship-day rule as the query basis.",
+        },
+        match_drop: {
+          label: LANE_BASIS_MATCH_DROP,
+          unit: "answered offer (merchant + normalized listing URL)",
+          numerator:
+            "offers_dropped = answered offers that appear on NO served results shelf card — the answered-but-dropped population the match floor measures",
+          denominator:
+            "offers_answered = offers the lane's adapter returned and kept for this serve, deduped by merchant + normalized listing URL",
+          population:
+            "every served results page that dispatched the lane, folded on the SAME served shelf population as the shelf basis above; by_population splits the same counters",
+          exclusions:
+            "a merged row is not a drop: an answered listing folded onto another retailer's card is served, so the comparison is the listing identity both sides carry",
+          counter_shipped_at: LANE_MATCH_DROP_COUNTER_SHIPPED_AT,
+          note:
+            "match_drop_rate = offers_dropped ÷ offers_answered. It is the rate the match-floor ticket (REEA-1589) publishes and must trend down; PARTIAL carries the same ship-day rule as the query basis, so a window that includes the ship day covers only post-ship serves.",
         },
         populations: {
           all:

@@ -260,8 +260,10 @@ import {
   LANE_BASIS_ATTEMPT,
   LANE_BASIS_QUERY,
   LANE_BASIS_SHELF,
+  LANE_BASIS_MATCH_DROP,
   LANE_QUERY_COUNTER_SHIPPED_AT,
   LANE_SHELF_ANSWERED_COUNTER_SHIPPED_AT,
+  LANE_MATCH_DROP_COUNTER_SHIPPED_AT,
   laneBasisBlocks,
   laneWindowIsPartial,
 } from "@/lib/collect/lane-quarantine";
@@ -748,6 +750,9 @@ export function laneQuerySuccessBlock(
       attempt: blocks.attempt,
       query: blocks.query,
       shelf: blocks.shelf,
+      // REEA-1589 — the answered-but-dropped rate, on the same serve fold and
+      // the same served shelf population as the shelf block beside it.
+      match_drop: blocks.match_drop,
       by_population: blocks.by_population,
     };
   }
@@ -762,6 +767,7 @@ export function laneQuerySuccessBlock(
     days_in_window: weekDays.length > 0 ? weekDays.length : 7,
     days_missing: weekDays.filter((d) => !dayKeys.has(d)).length,
     counter_shipped_at: LANE_QUERY_COUNTER_SHIPPED_AT,
+    match_drop_counter_shipped_at: LANE_MATCH_DROP_COUNTER_SHIPPED_AT,
     partial_week: partial,
     served_stamp: stamp,
     source:
@@ -800,6 +806,20 @@ export function laneQuerySuccessBlock(
         shelf_answered_counter_shipped_at: LANE_SHELF_ANSWERED_COUNTER_SHIPPED_AT,
         note:
           "the basis a panel reading the rendered page observes. stored_fill = shelf_presented - shelf_answered (joint presented-and-answered counter) on one population, always >= 0. When a covered day predates the joint counter, shelf_answered is null and stored_fill is a labelled non-negative lower bound max(0, shelf_presented - answered) (stored_fill_basis=lower_bound + reason). answered_minus_shelf_presented is live answers that painted no card — the difference the old text mislabelled as stored fill.",
+      },
+      match_drop: {
+        label: LANE_BASIS_MATCH_DROP,
+        numerator:
+          "offers_dropped = answered offers (merchant + normalized listing URL) that appear on NO served shelf card",
+        denominator:
+          "offers_answered = offers the lane's adapter returned and kept for this serve (deduped by merchant + normalized listing URL)",
+        population:
+          "every serve that dispatched the lane, folded on the SAME served shelf population as the shelf basis beside it; by_population splits the same counters",
+        exclusions:
+          "a merged row is not a drop: the comparison is the listing identity both the answered offer and the served row carry, so a retailer's listing folded onto another retailer's card still counts as served",
+        counter_shipped_at: LANE_MATCH_DROP_COUNTER_SHIPPED_AT,
+        note:
+          "match_drop_rate = offers_dropped ÷ offers_answered — the share of answered offers lost at the match/merge/rank/shelf step. Each lane block carries partial + partial_reason: a week that includes the ship day covers only the post-ship serves.",
       },
       populations: {
         synthetic:

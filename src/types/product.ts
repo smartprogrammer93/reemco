@@ -282,6 +282,18 @@ export interface NormalizedProduct {
    */
   marketTier?: MarketTier;
   /**
+   * REEA-1589 — the number of distinct KUWAIT-SERVING lanes whose offers this
+   * card carries, computed SERVER-side from the fetched offer merchants (the
+   * same lane-country definition the match floor's shelf assembly uses). This
+   * is a different question from `data-in-market-retailers-kw` (which counts
+   * storefront-market Kuwait rows): a Kuwait-serving lane may price in AED/SAR
+   * while its rows are labelled honestly as foreign prices. Published so a
+   * panel can measure the match-floor criterion ("≥2 Kuwait lanes on one
+   * card") from the served payload without guessing, and so the renderer never
+   * derives it client-side. Absent on feeds that predate the field.
+   */
+  kwServingRetailers?: number;
+  /**
    * REEA-1430 — the query intent the serve-time classifier resolved for this
    * card's query. Payload-carried so the renderer, the EN and the AR page read
    * ONE server decision instead of each guessing client-side.

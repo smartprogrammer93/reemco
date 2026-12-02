@@ -197,6 +197,22 @@ export interface LaneDayRecord {
   syntheticShelfServed?: number;
   syntheticShelfPresented?: number;
   /**
+   * REEA-1589 — MATCH-DROP counters, recorded beside the shelf counters on the
+   * SAME serve population. `offersAnswered` counts the offers this lane's
+   * adapter returned and kept (deduped by merchant + listing URL) and
+   * `offersDropped` counts the subset absent from every served card — the
+   * answered-but-dropped population the match floor exists to measure.
+   * `match_drop_rate = offersDropped ÷ offersAnswered`; both terms are one
+   * serve fold, so the rate cannot mix populations. Days recorded before this
+   * counter shipped carry no field and the payload answers null with a stated
+   * reason (see lane-quarantine.ts).
+   */
+  offersAnswered?: number;
+  offersDropped?: number;
+  /** The same match-drop counters over synthetic (bot/probe) serves. */
+  syntheticOffersAnswered?: number;
+  syntheticOffersDropped?: number;
+  /**
    * REEA-1441 — set when this day was reconstructed from the same-basis weekly
    * counters because the original per-day record was evicted from the shared
    * store. A derived day is real measured evidence (weekly total minus the
@@ -277,6 +293,15 @@ export interface LaneServeTelemetry {
   shelfMerchants?: readonly string[];
   /** True when this serve painted >=1 results-page shelf card. */
   shelfPainted?: boolean;
+  /**
+   * REEA-1589 — the answered-offer population of this serve, per lane: offers
+   * the adapter returned and kept, and the subset that never reached a served
+   * card. Both are derived at the serve boundary from the same shelf the page
+   * painted, so `match_drop_rate` shares the shelf's population and can never
+   * describe a different set of cards.
+   */
+  offersAnswered?: Record<string, number>;
+  offersDropped?: Record<string, number>;
   /** True for a bot-UA or explicitly labelled probe serve. */
   synthetic?: boolean;
 }
@@ -393,6 +418,35 @@ export function normalizeLaneHealthState(raw: unknown): LaneHealthState {
             shelfServed,
           ),
           syntheticShelfPresented,
+          // REEA-1589 — match-drop counters: the dropped count can never exceed
+          // the answered count, and the synthetic pair is clamped to the same
+          // parents so a hand-edited blob cannot invert a rate. The fields are
+          // written only when the record actually carries answered-offer
+          // evidence, so a pre-ship day keeps its pre-change shape.
+          ...(clampCount((d as LaneDayRecord).offersAnswered) > 0
+            ? {
+                offersAnswered: clampCount((d as LaneDayRecord).offersAnswered),
+                offersDropped: Math.min(
+                  clampCount((d as LaneDayRecord).offersDropped),
+                  clampCount((d as LaneDayRecord).offersAnswered),
+                ),
+                ...(clampCount((d as LaneDayRecord).syntheticOffersAnswered) > 0
+                  ? {
+                      syntheticOffersAnswered: Math.min(
+                        clampCount((d as LaneDayRecord).syntheticOffersAnswered),
+                        clampCount((d as LaneDayRecord).offersAnswered),
+                      ),
+                      syntheticOffersDropped: Math.min(
+                        clampCount((d as LaneDayRecord).syntheticOffersDropped),
+                        Math.min(
+                          clampCount((d as LaneDayRecord).syntheticOffersAnswered),
+                          clampCount((d as LaneDayRecord).offersAnswered),
+                        ),
+                      ),
+                    }
+                  : {}),
+              }
+            : {}),
           // REEA-1441 — preserve the provenance of a reconstructed day.
           derived: typeof derivedRaw === "string" ? derivedRaw.slice(0, 80) : undefined,
           startedAt: cleanIso((d as LaneDayRecord).startedAt),
@@ -452,6 +506,23 @@ export function applyLaneAttempts(
   const shelfMerchants = new Set(
     (telemetry.shelfMerchants ?? []).map((m) => cleanName(m)).filter(Boolean),
   );
+  // REEA-1589 — the match-drop counters are per-lane integers folded on the
+  // SAME serve; a lane absent from the map has no answered-offer evidence.
+  const offersAnsweredByLane = new Map<string, number>();
+  for (const [merchantRaw, n] of Object.entries(telemetry.offersAnswered ?? {})) {
+    const merchant = cleanName(merchantRaw);
+    if (!merchant) continue;
+    const answered = clampCount(n);
+    if (answered === 0) continue;
+    offersAnsweredByLane.set(merchant, answered);
+  }
+  const offersDroppedByLane = new Map<string, number>();
+  for (const [merchantRaw, n] of Object.entries(telemetry.offersDropped ?? {})) {
+    const merchant = cleanName(merchantRaw);
+    if (!merchant) continue;
+    const answered = offersAnsweredByLane.get(merchant) ?? 0;
+    offersDroppedByLane.set(merchant, Math.min(clampCount(n), answered));
+  }
   const blankBucket = (): LaneDayRecord => ({
     day,
     attempts: 0,
@@ -535,6 +606,18 @@ export function applyLaneAttempts(
         }
       }
       if (synthetic) bucket.syntheticShelfPresented = (bucket.syntheticShelfPresented ?? 0) + 1;
+    }
+    // REEA-1589 — fold the answered/dropped offer counters for this lane on
+    // the same serve population as the shelf counters above.
+    const answeredOffers = offersAnsweredByLane.get(merchant);
+    if (answeredOffers !== undefined) {
+      const droppedOffers = offersDroppedByLane.get(merchant) ?? 0;
+      bucket.offersAnswered = (bucket.offersAnswered ?? 0) + answeredOffers;
+      bucket.offersDropped = (bucket.offersDropped ?? 0) + droppedOffers;
+      if (synthetic) {
+        bucket.syntheticOffersAnswered = (bucket.syntheticOffersAnswered ?? 0) + answeredOffers;
+        bucket.syntheticOffersDropped = (bucket.syntheticOffersDropped ?? 0) + droppedOffers;
+      }
     }
     if (failures >= attempts) {
       // Every attempt failed: start or extend the streak.
@@ -714,8 +797,17 @@ function mergeDayRecords(a: LaneDayRecord, b: LaneDayRecord): LaneDayRecord {
     "syntheticQueryAnswered",
     "syntheticShelfServed",
     "syntheticShelfPresented",
+    "offersAnswered",
+    "offersDropped",
+    "syntheticOffersAnswered",
+    "syntheticOffersDropped",
   ] as const;
-  for (const f of fields) out[f] = Math.max(a[f] ?? 0, b[f] ?? 0);
+  for (const f of fields) {
+    // REEA-1589 — never invent a field a legacy day never carried: a merged
+    // bucket keeps the pre-change shape when neither side recorded it.
+    if (a[f] === undefined && b[f] === undefined) continue;
+    out[f] = Math.max(a[f] ?? 0, b[f] ?? 0);
+  }
   // REEA-1585 — the joint shelf/answer counter is merged like its siblings, but
   // its PRESENCE is part of the evidence: a snapshot that predates the counter
   // cannot claim the merged day is fully covered, so full-day stays true only

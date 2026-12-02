@@ -27,6 +27,9 @@ import { recoveryShelfCards } from "@/lib/recovery-shelf";
 // fold: the SAME helpers the StageAppend boundaries run, so the counter can
 // never describe a different population than the page painted.
 import { paintedShelfCardsAcrossStages, duplicateCardsOf, ledgerMerchantsOfCards } from "@/lib/results-shelf";
+// REEA-1589 — the ONE listing identity the match-drop fold compares the
+// answered offers against the served cards on.
+import { normalizedListingUrlOf } from "@/lib/collect/types";
 // REEA-1275 — the served stream carries ONLY the cards each flush paints, not
 // every cumulative snapshot; the last stage stays full for the converged view.
 import { trimStagesToPaintedDiff } from "@/lib/results-shelf";
@@ -551,7 +554,11 @@ export default async function ResultsPage({
           (s) => s,
           () => null,
         ),
-        seededStaged.adapterTelemetry.catch(() => ({ attempts: {}, failures: {} })),
+        seededStaged.adapterTelemetry.catch(() => ({
+          attempts: {} as Record<string, number>,
+          failures: {} as Record<string, number>,
+          answeredOffers: {} as Record<string, string[]>,
+        })),
       ]);
       // REEA-1148 — the outcome/offer counters keep the REEA-921 definition
       // (did the registered follow-up deliver the converged answer?), which
@@ -729,11 +736,33 @@ export default async function ResultsPage({
       // recording it is what lets the two bases be reconciled from the payload
       // instead of guessed at. Still aggregate-only: one merchant set, no card
       // ids, no query text.
+      // REEA-1589 — the match-drop fold: for every offer a lane answered and
+      // kept (the run's own telemetry), did it reach a served card? The
+      // comparison is on the ONE listing identity (merchant + normalized
+      // listing URL) both sides carry, so a merged row is not a drop while an
+      // answered offer that vanished at the merge/rank/shelf step is. Same
+      // painted shelf as the shelf basis; aggregate integers only.
+      const shelfOfferKeys = new Set<string>();
+      for (const card of paintedCards) {
+        for (const offer of card.offers ?? []) {
+          shelfOfferKeys.add(
+            `${(offer.merchant ?? "").toLowerCase()}|${normalizedListingUrlOf(offer.url)}`,
+          );
+        }
+      }
+      const offersAnswered: Record<string, number> = {};
+      const offersDropped: Record<string, number> = {};
+      for (const [merchant, keys] of Object.entries(adapterTelemetry.answeredOffers ?? {})) {
+        offersAnswered[merchant] = keys.length;
+        offersDropped[merchant] = keys.filter((key) => !shelfOfferKeys.has(key)).length;
+      }
       await recordLaneAttempts({
         attempts: adapterTelemetry.attempts,
         failures: adapterTelemetry.failures,
         shelfMerchants: ledgerMerchantsOfCards(paintedCards, country),
         shelfPainted: paintedCards.length > 0,
+        offersAnswered,
+        offersDropped,
         synthetic: botServe || probeServe,
       });
     }
