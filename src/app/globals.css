@@ -7144,3 +7144,42 @@ input[type="search"] {
 :root[data-theme="dark"] .rc-filter-sheet-refresh{
   color:var(--rc-focus);
 }
+
+/* ==========================================================================
+   REEA-1588 — brand token drift on the shipped shopper surfaces, measured on
+   the served stamp by REEA-1444 rev 7c55e0fc. Token values only: no new
+   direction, no layout change except the one sub-44 target's own box.
+   ========================================================================== */
+
+/* A3 — selected variant/filter chip: 1px #8A7A62 rule on the warm #F2EBDD
+   sunken fill, ink text, check glyph retained (G-12: never colour-only).
+   Dark keeps the dark tint from the 0,3,0 dark-parity rules above; the 1px
+   rule applies in both themes. */
+.rc-variant.is-selected,
+.rc-variant[aria-pressed="true"],
+.rc-variant:has(input:checked),
+.rc-variant.is-selected:has(input:checked),
+.rc-chip.is-selected,
+.rc-chip[aria-pressed="true"]{
+  border:1px solid var(--rc-line-strong);
+  background:var(--rc-sunken);
+  color:var(--rc-ink);
+}
+
+/* REEA-1361 share sheet/popover — theme-revision retoken radius 14. */
+.rc-share-dialog{
+  border-radius:var(--rc-radius-panel);
+}
+
+/* G-14 — Arabic text carries no tracking; the token exists for exactly this. */
+html[lang="ar"] *{
+  letter-spacing:var(--rc-ar-letter-spacing)!important;
+}
+
+/* REEA-1588 ruling — the "Original retailer title" label-token is a TARGET,
+   not a label: it is a <summary> that toggles <details>, and it was served at
+   156x24. The chip stays the label face; the control's own box now meets the
+   44px floor (G-10 / checklist item 2). */
+.rc-card-title-disclosure summary.label-token{
+  min-block-size:var(--rc-tap);
+}
