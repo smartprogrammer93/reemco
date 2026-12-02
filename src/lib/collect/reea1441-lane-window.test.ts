@@ -12,7 +12,7 @@
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { SharedKv } from "@/lib/collect/kv";
 import {
   LANE_HEALTH_KEY,
@@ -78,9 +78,14 @@ describe("REEA-1441 — lane-health durable mirror", () => {
     dir = mkdtempSync(join(tmpdir(), "reea1441-lh-"));
     process.env.LANE_HEALTH_MIRROR_FILE = join(dir, "lane-health.json");
     resetLaneHealthMirrorState();
+    // REEA-1585 — the mirror write/read prune against the real clock, so the
+    // fixture's 2026-11-24 day silently fell out of the 8-day retention at the
+    // next UTC midnight. Pin the clock to the fixture's NOW.
+    vi.spyOn(Date, "now").mockReturnValue(NOW);
   });
 
   afterEach(() => {
+    vi.restoreAllMocks();
     delete process.env.LANE_HEALTH_MIRROR_FILE;
     resetLaneHealthMirrorState();
     rmSync(dir, { recursive: true, force: true });
