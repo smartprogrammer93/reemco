@@ -167,6 +167,28 @@ export interface LaneDayRecord {
   queryAnswered?: number;
   shelfServed?: number;
   shelfPresented?: number;
+  /**
+   * REEA-1585 (REEA-1554 AC-3) — the JOINT counter the stored-fill derivation
+   * was missing: serves where this lane returned a usable LIVE answer AND its
+   * offer painted on the served shelf. `shelfPresented − shelfAnswered` is the
+   * stored-fill count on ONE population (the serves whose shelf carried the
+   * lane's offer), so it can never go negative the way
+   * `shelf_presented − query.answered` did (those two terms sit on different
+   * populations: an answered serve may paint no card, so answered can exceed
+   * presented).
+   *
+   * ABSENT means the day predates this counter. A bucket created by this build
+   * starts at 0 with `shelfAnsweredFullDay = true` (all its recorded evidence
+   * is covered); a bucket written by an earlier build is upgraded in place and
+   * carries `shelfAnsweredFullDay = false`, because the pre-upgrade presented
+   * serves have no joint reading. The payload publishes an exact stored_fill
+   * only when every covered day is full-day, and otherwise a labelled,
+   * non-negative lower bound — never a fabricated exact number.
+   */
+  shelfAnswered?: number;
+  syntheticShelfAnswered?: number;
+  /** True only when shelfAnswered covered this bucket from its first evidence. */
+  shelfAnsweredFullDay?: boolean;
   syntheticAttempts?: number;
   syntheticFailures?: number;
   syntheticQueries?: number;
@@ -318,6 +340,29 @@ export function normalizeLaneHealthState(raw: unknown): LaneHealthState {
           clampCount((d as LaneDayRecord).syntheticAttempts),
           attempts,
         );
+        const syntheticShelfPresented = Math.min(
+          clampCount((d as LaneDayRecord).syntheticShelfPresented),
+          shelfPresented,
+        );
+        // REEA-1585 — the joint shelf/answer counter is only meaningful when the
+        // record actually carries it. A legacy day (absent field) must stay
+        // absent, not be fabricated as 0: that distinction is what tells the
+        // payload whether stored_fill is exact or only a lower bound. A hostile
+        // value is clamped to the presented count it is a subset of.
+        const rawShelfAnswered = (d as LaneDayRecord).shelfAnswered;
+        const shelfAnswered =
+          typeof rawShelfAnswered === "number"
+            ? Math.min(clampCount(rawShelfAnswered), shelfPresented)
+            : undefined;
+        const rawSyntheticShelfAnswered = (d as LaneDayRecord).syntheticShelfAnswered;
+        const syntheticShelfAnswered =
+          typeof rawSyntheticShelfAnswered === "number"
+            ? Math.min(
+                clampCount(rawSyntheticShelfAnswered),
+                Math.min(shelfAnswered ?? syntheticShelfPresented, syntheticShelfPresented),
+              )
+            : undefined;
+        const rawShelfAnsweredFullDay = (d as LaneDayRecord).shelfAnsweredFullDay;
         const derivedRaw = (d as LaneDayRecord).derived;
         lane.days.push({
           day,
@@ -328,6 +373,10 @@ export function normalizeLaneHealthState(raw: unknown): LaneHealthState {
           queries,
           shelfServed,
           shelfPresented,
+          shelfAnswered,
+          syntheticShelfAnswered,
+          shelfAnsweredFullDay:
+            typeof rawShelfAnsweredFullDay === "boolean" ? rawShelfAnsweredFullDay : undefined,
           syntheticAttempts,
           syntheticFailures: Math.min(
             clampCount((d as LaneDayRecord).syntheticFailures),
@@ -343,10 +392,7 @@ export function normalizeLaneHealthState(raw: unknown): LaneHealthState {
             clampCount((d as LaneDayRecord).syntheticShelfServed),
             shelfServed,
           ),
-          syntheticShelfPresented: Math.min(
-            clampCount((d as LaneDayRecord).syntheticShelfPresented),
-            shelfPresented,
-          ),
+          syntheticShelfPresented,
           // REEA-1441 — preserve the provenance of a reconstructed day.
           derived: typeof derivedRaw === "string" ? derivedRaw.slice(0, 80) : undefined,
           startedAt: cleanIso((d as LaneDayRecord).startedAt),
@@ -414,6 +460,11 @@ export function applyLaneAttempts(
     queryAnswered: 0,
     shelfServed: 0,
     shelfPresented: 0,
+    // REEA-1585 — a bucket this build creates carries the joint shelf/answer
+    // counter from its first evidence, so its stored-fill reading is exact.
+    shelfAnswered: 0,
+    syntheticShelfAnswered: 0,
+    shelfAnsweredFullDay: true,
     syntheticAttempts: 0,
     syntheticFailures: 0,
     syntheticQueries: 0,
@@ -423,6 +474,18 @@ export function applyLaneAttempts(
     // REEA-1441 R5(a)/(c) — the bucket's first evidence timestamp.
     startedAt: iso,
   });
+  /**
+   * REEA-1585 — a bucket written by an earlier build has no joint
+   * shelf/answer counter. Initialize it at 0 and mark the bucket partial: the
+   * presented serves already folded into it have no joint reading, so the
+   * stored-fill quantity derived from it can only be a lower bound.
+   */
+  const ensureShelfAnswered = (bucket: LaneDayRecord): void => {
+    if (bucket.shelfAnswered !== undefined) return;
+    bucket.shelfAnswered = 0;
+    bucket.syntheticShelfAnswered = 0;
+    bucket.shelfAnsweredFullDay = false;
+  };
   for (const [merchantRaw, attemptsRaw] of Object.entries(telemetry.attempts ?? {})) {
     const merchant = cleanName(merchantRaw);
     if (!merchant) continue;
@@ -440,6 +503,7 @@ export function applyLaneAttempts(
       // fabricated 00:00Z claim.
       bucket.startedAt = iso;
     }
+    ensureShelfAnswered(bucket);
     bucket.attempts += attempts;
     bucket.failures += failures;
     // REEA-1554 — one serve is one query-basis attempt for this lane, however
@@ -461,6 +525,15 @@ export function applyLaneAttempts(
     bucket.syntheticShelfServed = (bucket.syntheticShelfServed ?? 0) + syntheticShelfPainted;
     if (shelfMerchants.has(merchant)) {
       bucket.shelfPresented = (bucket.shelfPresented ?? 0) + 1;
+      // REEA-1585 — the joint counter: this serve's offer painted AND the
+      // lane answered live. `shelfPresented - shelfAnswered` is therefore the
+      // presented-but-not-answered (stored-fill) count on one population.
+      if (answered === 1) {
+        bucket.shelfAnswered = (bucket.shelfAnswered ?? 0) + 1;
+        if (synthetic) {
+          bucket.syntheticShelfAnswered = (bucket.syntheticShelfAnswered ?? 0) + 1;
+        }
+      }
       if (synthetic) bucket.syntheticShelfPresented = (bucket.syntheticShelfPresented ?? 0) + 1;
     }
     if (failures >= attempts) {
@@ -489,8 +562,11 @@ export function applyLaneAttempts(
       // fabricated 00:00Z claim.
       bucket.startedAt = iso;
     }
+    ensureShelfAnswered(bucket);
     bucket.shelfServed = (bucket.shelfServed ?? 0) + shelfPainted;
     bucket.shelfPresented = (bucket.shelfPresented ?? 0) + 1;
+    // This serve was NOT dispatched to the lane (no attempt evidence), so the
+    // joint counter stays where it was: the presented serve is stored fill.
     if (synthetic) {
       bucket.syntheticShelfServed = (bucket.syntheticShelfServed ?? 0) + syntheticShelfPainted;
       bucket.syntheticShelfPresented = (bucket.syntheticShelfPresented ?? 0) + 1;
@@ -629,15 +705,38 @@ function mergeDayRecords(a: LaneDayRecord, b: LaneDayRecord): LaneDayRecord {
     "attempts",
     "failures",
     "queries",
+    "queryAnswered",
     "shelfServed",
     "shelfPresented",
     "syntheticAttempts",
     "syntheticFailures",
     "syntheticQueries",
+    "syntheticQueryAnswered",
     "syntheticShelfServed",
     "syntheticShelfPresented",
   ] as const;
   for (const f of fields) out[f] = Math.max(a[f] ?? 0, b[f] ?? 0);
+  // REEA-1585 — the joint shelf/answer counter is merged like its siblings, but
+  // its PRESENCE is part of the evidence: a snapshot that predates the counter
+  // cannot claim the merged day is fully covered, so full-day stays true only
+  // when both snapshots carry it from the day's first evidence.
+  const aAnswered = typeof a.shelfAnswered === "number";
+  const bAnswered = typeof b.shelfAnswered === "number";
+  if (aAnswered || bAnswered) {
+    out.shelfAnswered = Math.max(aAnswered ? a.shelfAnswered! : 0, bAnswered ? b.shelfAnswered! : 0);
+    const aSynthetic = typeof a.syntheticShelfAnswered === "number";
+    const bSynthetic = typeof b.syntheticShelfAnswered === "number";
+    out.syntheticShelfAnswered =
+      aSynthetic || bSynthetic
+        ? Math.max(aSynthetic ? a.syntheticShelfAnswered! : 0, bSynthetic ? b.syntheticShelfAnswered! : 0)
+        : undefined;
+    out.shelfAnsweredFullDay =
+      a.shelfAnsweredFullDay === true && b.shelfAnsweredFullDay === true;
+  } else {
+    out.shelfAnswered = undefined;
+    out.syntheticShelfAnswered = undefined;
+    out.shelfAnsweredFullDay = undefined;
+  }
   out.derived = a.derived ?? b.derived;
   // REEA-1441 R5(c) — keep the EARLIEST bucket start, so a mirror merge can
   // restore the original 00:00Z reset instead of the recreated bucket's time.

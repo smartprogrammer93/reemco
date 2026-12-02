@@ -124,6 +124,10 @@ describe("applyLaneAttempts — daily evidence from the serve telemetry", () => 
         queryAnswered: 0,
         shelfServed: 0,
         shelfPresented: 0,
+        // REEA-1585 — the joint shelf/answer counter rides the same fold.
+        shelfAnswered: 0,
+        syntheticShelfAnswered: 0,
+        shelfAnsweredFullDay: true,
         syntheticAttempts: 0,
         syntheticFailures: 0,
         syntheticQueries: 0,
@@ -171,6 +175,10 @@ describe("applyLaneAttempts — daily evidence from the serve telemetry", () => 
       queryAnswered: 1,
       shelfServed: 0,
       shelfPresented: 0,
+      // REEA-1585 — the joint shelf/answer counter rides the same fold.
+      shelfAnswered: 0,
+      syntheticShelfAnswered: 0,
+      shelfAnsweredFullDay: true,
       syntheticAttempts: 0,
       syntheticFailures: 0,
       syntheticQueries: 0,
