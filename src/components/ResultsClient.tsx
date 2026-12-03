@@ -1344,6 +1344,8 @@ function ResultsRailFor(props: {
   counts?: RailFilterCounts | null;
   /** REEA-1478 - the ledger fold for the rail's answered figure. */
   ledgerAnswered?: number;
+  /** REEA-1417 — a must-carry retailer is missing on this serve. */
+  mustCarryMiss?: boolean;
 }) {
   return <ResultsRail {...props} />;
 }
@@ -3160,6 +3162,7 @@ function StagedResults(props: {
                 ? ledgerMerchantsOf(finalSnap, query, page, country, showOutOfStock, false).length
                 : undefined
             }
+            mustCarryMiss={missedLanes.length > 0}
           />
         }
       >
@@ -3289,6 +3292,7 @@ function StagedResults(props: {
                 ? ledgerMerchantsOf(finalSnap, query, page, country, showOutOfStock, false).length
                 : undefined
             }
+            mustCarryMiss={missedLanes.length > 0}
           />
         }
       >

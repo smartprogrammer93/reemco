@@ -11,12 +11,16 @@
  *    must-carry lane is missing, and stays "Best effective price" when every
  *    must-carry lane answered.
  */
+import { act } from "react";
 import { cleanup, render } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import CollectionStrip from "@/components/CollectionStrip";
 import ProductResultCard from "@/components/ProductResultCard";
+import ResultsRail from "@/components/ResultsRail";
 import type { LiveSearchResult } from "@/lib/collect/coverage";
 import type { NormalizedProduct } from "@/types/product";
+
+(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 vi.mock("next/link", () => ({
   default: ({
@@ -131,5 +135,50 @@ describe("REEA-1417 — qualified best-price label", () => {
     expect(label?.textContent).toBe("Best effective price");
     expect(label?.getAttribute("data-best-price-qualified")).toBeNull();
     expect(container.querySelector('[data-best-label="best"]')).toBeTruthy();
+  });
+});
+
+describe("REEA-1417 — the 1280 rail stamp agrees with the strip", () => {
+  const railProps = {
+    locale: "en" as const,
+    country: null,
+    showOutOfStock: false,
+    onSelectCountry: () => {},
+    onToggleStock: () => {},
+    onRefresh: () => {},
+  };
+
+  it("does not print PARTIAL for a non-must-carry no-response", async () => {
+    const snap: LiveSearchResult = {
+      products: [],
+      notes: [
+        { merchant: "Xcite", hits: 10 },
+        { merchant: "Next Store", hits: 0, error: "HTTP 503" },
+      ],
+      settled: true,
+      collectedAt: COLLECTED,
+    };
+    let container!: HTMLElement;
+    await act(async () => {
+      ({ container } = render(<ResultsRail stages={[Promise.resolve(snap)]} {...railProps} />));
+    });
+    expect(container.querySelector(".rc-rail-stamp")).toBeNull();
+  });
+
+  it("prints PARTIAL when a must-carry lane is missing", async () => {
+    const snap: LiveSearchResult = {
+      products: [],
+      notes: [
+        { merchant: "Xcite", hits: 0, error: "HTTP 403" },
+        { merchant: "Jarir", hits: 4 },
+      ],
+      settled: true,
+      collectedAt: COLLECTED,
+    };
+    let container!: HTMLElement;
+    await act(async () => {
+      ({ container } = render(<ResultsRail stages={[Promise.resolve(snap)]} {...railProps} mustCarryMiss />));
+    });
+    expect(container.querySelector(".rc-rail-stamp")?.textContent).toBe("Partial");
   });
 });

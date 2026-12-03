@@ -73,7 +73,11 @@ function countsOf(
     empty,
     noResponse,
     collecting,
-    partial: noResponse > 0 || empty > 0 || snap.settled === false,
+    // REEA-1417 — the rail stamp uses the SAME predicate as the collection
+    // strip: PARTIAL only while lanes are still collecting or a must-carry
+    // lane is missing (the caller supplies that fact). A non-must-carry
+    // no-response must not print PARTIAL over a strip that says complete.
+    partial: collecting > 0,
   };
 }
 
@@ -167,7 +171,16 @@ function RailFilters({
   );
 }
 
-function RailLiveCollection({ c, locale }: { c: ReturnType<typeof countsOf>; locale?: Locale }) {
+function RailLiveCollection({
+  c,
+  locale,
+  mustCarryMiss = false,
+}: {
+  c: ReturnType<typeof countsOf>;
+  locale?: Locale;
+  /** REEA-1417 — a must-carry retailer is missing on this serve. */
+  mustCarryMiss?: boolean;
+}) {
   const t = getStrings(locale ?? clientLocale());
   // REEA-1372 — no dispatched lanes known yet (the server fallback, before the
   // first snapshot lands): print no count rather than a false "0/0 answered"
@@ -183,7 +196,7 @@ function RailLiveCollection({ c, locale }: { c: ReturnType<typeof countsOf>; loc
         {c.noResponse > 0 ? ` · ${fill(t.railNoResponse, { n: c.noResponse })}` : ""}
         {c.empty > 0 ? ` · ${fill(t.railEmptyAnswer, { n: c.empty })}` : ""}
       </span>
-      {c.partial ? <span className="rc-rail-stamp">{t.railPartial}</span> : null}
+      {c.partial || mustCarryMiss ? <span className="rc-rail-stamp">{t.railPartial}</span> : null}
       <span className="rc-rail-note">{t.railNote}</span>
     </div>
   );
@@ -213,6 +226,7 @@ function RailBody({
   hiddenByCountry,
   counts,
   ledgerAnswered,
+  mustCarryMiss = false,
 }: {
   snap: RailSnapshot | null;
   country: CountryCode | null;
@@ -226,6 +240,8 @@ function RailBody({
   counts?: RailFilterCounts | null;
   /** REEA-1478 - the ledger fold for the rail's answered figure. */
   ledgerAnswered?: number;
+  /** REEA-1417 — a must-carry retailer is missing on this serve. */
+  mustCarryMiss?: boolean;
 }) {
   const c = countsOf(snap, ledgerAnswered);
   return (
@@ -241,7 +257,7 @@ function RailBody({
         hiddenByCountry={hiddenByCountry}
         counts={counts}
       />
-      <RailLiveCollection c={c} locale={locale} />
+      <RailLiveCollection c={c} locale={locale} mustCarryMiss={mustCarryMiss} />
       <RailDisclosure locale={locale} />
     </>
   );
@@ -267,6 +283,8 @@ function RailFromStage(props: {
   counts?: RailFilterCounts | null;
   /** REEA-1478 - the ledger fold for the rail's answered figure. */
   ledgerAnswered?: number;
+  /** REEA-1417 — a must-carry retailer is missing on this serve. */
+  mustCarryMiss?: boolean;
 }) {
   // REEA-1364 — the rail folds the SAME streamed snapshot the ledger paints,
   // but it subscribes instead of suspending: a second Suspense boundary on
@@ -300,6 +318,7 @@ function RailFromStage(props: {
       hiddenByCountry={props.hiddenByCountry}
       counts={props.counts}
       ledgerAnswered={props.ledgerAnswered}
+      mustCarryMiss={props.mustCarryMiss}
     />
   );
 }
@@ -323,6 +342,8 @@ export default function ResultsRail(props: {
   counts?: RailFilterCounts | null;
   /** REEA-1478 - the ledger fold for the rail's answered figure. */
   ledgerAnswered?: number;
+  /** REEA-1417 — a must-carry retailer is missing on this serve. */
+  mustCarryMiss?: boolean;
 }) {
   const hiddenByStock = Math.max(0, props.hiddenByStock ?? 0);
   const hiddenByCountry = Math.max(0, props.hiddenByCountry ?? 0);
@@ -349,6 +370,7 @@ export default function ResultsRail(props: {
         hiddenByCountry={hiddenByCountry}
         counts={props.counts}
         ledgerAnswered={props.ledgerAnswered}
+        mustCarryMiss={props.mustCarryMiss}
       />
     );
   }
