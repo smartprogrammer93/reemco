@@ -193,35 +193,58 @@ describe("country filter UI (REEA-170)", () => {
     expect(window.location.search).toContain("market=ALL");
   });
 
-  it("REEA-1322 AC2 — a chip pushState entry and Back restore the address-declared state", async () => {
+  it("REEA-1616 — Forward restores the address-declared filter state, not the previous entry's", async () => {
+    // QA repro on served 88c05ed3: start on the explicit SA+all view, click
+    // Kuwait (URL becomes the default KW view), then Back (SA) and Forward
+    // (KW). Forward used to change only the URL while the Saudi chip stayed
+    // pressed; the popstate re-resolution must read the address + the
+    // persisted preference exactly like the server does.
     searchParams.set("q", "airpods");
-    window.history.replaceState(null, "", "/results?q=airpods");
+    window.history.replaceState(null, "", "/results?q=airpods&market=sa&stock=all");
     await act(async () => {
       render(
-        <ResultsClient query="airpods" page={1} products={MIXED} suggestions={MIXED} country="KW" />,
+        <ResultsClient
+          query="airpods"
+          page={1}
+          products={MIXED}
+          suggestions={MIXED}
+          country="SA"
+          showOutOfStock
+        />,
       );
     });
     const pills = Array.from(
       document.querySelectorAll('[role="group"][aria-label="Filters and market"] button'),
     );
+    expect(pills[2].getAttribute("aria-pressed")).toBe("true"); // Saudi (initial)
     await act(async () => {
-      fireEvent.click(pills[2]); // Saudi Arabia
+      fireEvent.click(pills[1]); // Kuwait: writes a real history entry
     });
-    // The toggle writes a real history entry (not replaceState) so Back has
-    // something to return to; no full reload happened.
-    expect(window.location.search).toContain("market=sa");
-    expect(document.body.innerHTML).toContain("Jarir");
-    // Simulate the Back navigation: the address returns to the entry before
-    // the toggle, and the popstate listener must re-apply its state.
+    expect(window.location.search).toContain("q=airpods");
+    expect(window.location.search).not.toContain("market=");
+    expect(window.location.search).toContain("stock=all");
+    // Back to the explicit SA entry: the listener restores Saudi.
     await act(async () => {
-      window.history.replaceState(null, "", "/results?q=airpods");
+      window.history.replaceState(null, "", "/results?q=airpods&market=sa&stock=all");
       window.dispatchEvent(new PopStateEvent("popstate"));
     });
-    const after = Array.from(
+    let after = Array.from(
       document.querySelectorAll('[role="group"][aria-label="Filters and market"] button'),
     );
-    expect(after[1].getAttribute("aria-pressed")).toBe("true"); // Kuwait default
-    expect(after[2].getAttribute("aria-pressed")).toBe("false");
+    expect(after[2].getAttribute("aria-pressed")).toBe("true");
+    expect(document.body.innerHTML).toContain("Jarir");
+    // Forward to the KW-default entry: the address omits `market`, so the
+    // listener resolves the persisted preference (KW, set by the click) —
+    // the chip and shelf must follow the address, not stay on Saudi.
+    await act(async () => {
+      window.history.replaceState(null, "", "/results?q=airpods&stock=all");
+      window.dispatchEvent(new PopStateEvent("popstate"));
+    });
+    after = Array.from(
+      document.querySelectorAll('[role="group"][aria-label="Filters and market"] button'),
+    );
+    expect(after[1].getAttribute("aria-pressed")).toBe("true"); // Kuwait
+    expect(after[2].getAttribute("aria-pressed")).toBe("false"); // Saudi
     expect(document.body.innerHTML).toContain("Xcite");
     expect(document.body.innerHTML).not.toContain("Jarir");
   });

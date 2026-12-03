@@ -314,6 +314,18 @@ export function readMarketCookie(): CountryCode | null {
   return value === "ALL" ? null : value;
 }
 
+/**
+ * REEA-1616 — the RAW persisted market value (`kw|sa|eg|ALL`) for the client
+ * popstate re-resolution. Unlike readMarketCookie this keeps the explicit ALL
+ * sentinel, so a forward entry that omits `market` resolves exactly the way
+ * the server would resolve the same address (cookie → Accept-Language → KW).
+ */
+export function readMarketCookieRaw(): string | undefined {
+  if (typeof document === "undefined") return undefined;
+  const match = document.cookie.match(new RegExp(`(?:^|;\\s*)${MARKET_COOKIE}=([^;]*)`));
+  return match?.[1];
+}
+
 export function recallCountry(): CountryCode | null {
   return rememberedCountry ?? readMarketCookie();
 }

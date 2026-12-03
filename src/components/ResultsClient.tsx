@@ -9,12 +9,14 @@ import { StatusLegend } from "@/components/OfferStatus";
 import ProductResultCard from "@/components/ProductResultCard";
 import { searchProducts } from "@/lib/search";
 import { sanitizePage, sanitizeSearchQuery } from "@/lib/search-params";
-import { bestBadgeIndex, recallShowOutOfStock, rememberShowOutOfStock, sanitizeShowOutOfStock, sanitizeStockParam } from "@/lib/stock";
+import { bestBadgeIndex, recallShowOutOfStock, rememberShowOutOfStock, resolveResultsStock, sanitizeShowOutOfStock, sanitizeStockParam } from "@/lib/stock";
 import {
   buildResultsHref,
   countryFromAcceptLanguage,
+  readMarketCookieRaw,
   recallCountry,
   rememberCountry,
+  resolveResultsMarket,
   sanitizeMarket,
   type CountryCode,
 } from "@/lib/country";
@@ -3837,26 +3839,26 @@ function ResultsInner(props: {
     }
   };
   // REEA-1322 AC2 — Back/Forward restore the filter state the address
-  // declares. The popstate listener parses the same resolution chain the
-  // server and the first paint use, so a restored entry renders exactly the
-  // view its URL names (an entry with no filter params restores the
-  // server-resolved default for this query).
+  // declares. REEA-1616 — the re-resolution must start from the ADDRESS, not
+  // from the props of the original render: a forward entry that omits
+  // `market`/`stock` names the DEFAULT view, which the server resolves through
+  // the persisted market preference (cookie → Accept-Language → KW) and the
+  // in-stock default. The previous handler fell back to `resolvedCountry`
+  // (the initial URL's SA), so Forward left the Saudi chip pressed while the
+  // address said Kuwait and the shelf contradicted the address bar. Both
+  // helpers are the SAME chain the server route runs, so a restored entry
+  // renders exactly what a reload of that address renders.
   useEffect(() => {
     if (typeof window === "undefined") return;
     const onPopState = () => {
       const params = new URLSearchParams(window.location.search);
-      const explicitMarket =
-        sanitizeMarket(params.get("market")) ?? sanitizeMarket(params.get("c"));
-      const nextCountry =
-        explicitMarket === null
-          ? resolvedCountry
-          : explicitMarket === "ALL"
-            ? null
-            : explicitMarket;
-      const nextOos =
-        sanitizeStockParam(params.get("stock")) ??
-        sanitizeShowOutOfStock(params.get("oos")) ??
-        resolvedOos;
+      const nextCountry = resolveResultsMarket(
+        params.get("market"),
+        params.get("c"),
+        readMarketCookieRaw(),
+        typeof navigator !== "undefined" ? navigator.language ?? null : null,
+      );
+      const nextOos = resolveResultsStock(params.get("stock"), params.get("oos"));
       setSelectionOverride({
         key: viewKey,
         country: nextCountry,
@@ -3865,7 +3867,7 @@ function ResultsInner(props: {
     };
     window.addEventListener("popstate", onPopState);
     return () => window.removeEventListener("popstate", onPopState);
-  }, [viewKey, resolvedCountry, resolvedOos]);
+  }, [viewKey]);
   const onSelectCountry = (code: CountryCode | null) => applySelection(code, showOutOfStock);
   const onToggleStock = (next: boolean) => applySelection(country, next);
   // REEA-1114 AC4 — the empty state's one-tap reveal. It rides the SAME
