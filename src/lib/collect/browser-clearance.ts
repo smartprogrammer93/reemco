@@ -557,6 +557,8 @@ function noteJinaFailure(message: string): void {
  */
 export type RelayRateLimit = { limit: string | null; remaining: string | null; reset: string | null; status: number | null; at: number | null };
 let lastRelayRateLimit: RelayRateLimit = { limit: null, remaining: null, reset: null, status: null, at: null };
+const RELAY_PROVIDER_REMAINING_KEY = "relay-rl:jina";
+const RELAY_PROVIDER_REMAINING_TTL_S = 61;
 export function relayRateLimit(): RelayRateLimit {
   return lastRelayRateLimit;
 }
@@ -568,6 +570,16 @@ function noteRelayRateLimit(res: Response): void {
     status: res.status,
     at: Date.now(),
   };
+  // REEA-1465 — publish it to the SHARED store. This module state is per
+  // process and this deployment runs many workers, so a header captured by one
+  // worker told only that worker; the others kept guessing. Writing it shared
+  // is what makes the provider's own accounting deployment-wide, which is the
+  // whole point of reading it.
+  const remaining = lastRelayRateLimit.remaining;
+  const kv = getSharedKv();
+  if (remaining !== null && kv?.set) {
+    void kv.set(RELAY_PROVIDER_REMAINING_KEY, remaining, RELAY_PROVIDER_REMAINING_TTL_S).catch(() => undefined);
+  }
 }
 /** Which launch arg set answered (-1 until a browser is up). */
 let lastLaunchArgs = -1;
@@ -1447,6 +1459,21 @@ async function spendSharedRelaySlot(
     // one busy minute it reports the limit as spent for roughly half of the next
     // minute, halving real throughput. The provider's `remaining` is the truth;
     // the local estimate is only the fallback for the first call of a process.
+    // REEA-1465 — the SHARED copy of the provider's remaining, written by
+    // whichever worker last heard from the provider. Per-process state cannot
+    // bound a shared ceiling; this can.
+    if (kv.get && kv.incrBy) {
+      const sharedRaw = await kv.get(RELAY_PROVIDER_REMAINING_KEY);
+      const left = sharedRaw === null ? null : Number(sharedRaw);
+      if (left !== null && Number.isFinite(left)) {
+        if (left <= 0) {
+          relayFailure = `${id} relay budget spent deployment-wide (provider reports 0 left)`;
+          return false;
+        }
+        await kv.incrBy(RELAY_PROVIDER_REMAINING_KEY, -1, RELAY_PROVIDER_REMAINING_TTL_S).catch(() => null);
+        return true;
+      }
+    }
     const provider = lastRelayRateLimit;
     if (provider.at !== null && provider.remaining !== null && now - provider.at < limits.windowMs) {
       const left = Number(provider.remaining);
@@ -1536,6 +1563,13 @@ function applyRelayCooldown(id: string, retryAfterSeconds: number, windowMs: num
   const requested = retryAfterSeconds > 0 ? retryAfterSeconds * 1000 : windowMs;
   const ms = Math.min(RELAY_COOLDOWN_CAP_MS, Math.max(RELAY_COOLDOWN_FLOOR_MS, requested));
   relayState(id).cooldownUntil = Date.now() + ms;
+  // REEA-1465 — a throttle answer's `remaining` (usually "0") is stale by the
+  // time the cooldown clears, so forget it rather than let a spent value refuse
+  // the retry we are about to make: clear the per-process copy and drop the
+  // shared one, so the next attempt re-derives the budget from the provider.
+  lastRelayRateLimit = { ...lastRelayRateLimit, remaining: null, at: null };
+  const kv = getSharedKv();
+  if (kv?.del) void kv.del(RELAY_PROVIDER_REMAINING_KEY).catch(() => undefined);
 }
 
 function retryAfterSeconds(res: Response): number {
