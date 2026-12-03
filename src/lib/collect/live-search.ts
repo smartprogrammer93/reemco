@@ -2632,7 +2632,16 @@ export const COLLECTORS: RetailerCollector[] = [
       // blocked. Markdown-first spends ONE call and answers. The html render
       // stays behind it as an independent capacity for the rounds where the
       // markdown render is refused.
-      const markdown = await relayMarkdown(searchUrl, "Search results for");
+      // REEA-1612 — ONE FRESH render, not a cached-then-retry ladder. Measured
+      // live 2026-12-03 on this lane's head queries: the cache-respecting shape
+      // answered 6/10 and the same queries with `x-no-cache` answered 5/6 (83%)
+      // at 6.1-10.7 s. This zone's cached snapshots are frequently Cloudflare's
+      // 403 shell, so leading with the cache spent a provider slot on an answer
+      // the parser cannot use, then a second slot to fix it — exactly the demand
+      // that kept the box on its 20/60 s ceiling and settled the lane blocked.
+      // One fresh call per attempt fits the window (~5.5 attempts/min) and the
+      // parsed-row cache still answers a repeat with no provider call at all.
+      const markdown = await relayMarkdown(searchUrl, "Search results for", { fresh: true });
       if (markdown) {
         const mdHits = nextStoreMarkdownHits(markdown, query);
         await writeLaneHits("Next Store", searchUrl, mdHits);

@@ -1228,6 +1228,10 @@ export const JINA_TIMEOUT_MS = 40_000;
 // floor for a 429 that arrives without one.
 const RELAY_COOLDOWN_FLOOR_MS = 5_000;
 const RELAY_COOLDOWN_CAP_MS = 120_000;
+/** REEA-1612 — the bounded rest for a 429 that arrives without a `retry-after`.
+ *  See applyRelayCooldown: a full-window (60 s) fallback silenced a worker's
+ *  reader hops for a whole minute after one throttle answer. */
+const RELAY_COOLDOWN_FALLBACK_MS = 10_000;
 /** A lane will wait this long for a relay slot before it takes the degraded path. */
 const RELAY_MAX_WAIT_MS = 2_500;
 /**
@@ -1565,11 +1569,20 @@ async function acquireRetrySlot(id: string, limits: RelayLimits): Promise<boolea
 
 /**
  * Set a hop's cooldown from the relay's own answer. `retry-after` wins when it
- * is present; otherwise the hop rests one window. Never shorter than the floor
- * (a relay that answers 429 immediately would otherwise be hammered).
+ * is present; otherwise the hop rests a bounded interval. Never shorter than the
+ * floor (a relay that answers 429 immediately would otherwise be hammered).
+ *
+ * REEA-1612 — the no-retry-after fallback used to rest a FULL window (60 s),
+ * which silenced every reader hop in that worker for a whole minute after ONE
+ * 429. With 43 workers that is how a handful of throttle answers took the
+ * Next Store lane down: the shared gate already refuses a spent window, so the
+ * cooldown only has to stop a hammer, not re-implement the quota. A bounded
+ * 10 s rest is enough for the provider's rolling minute to move on, and the
+ * `remaining` copy is forgotten on the way out (REEA-1465) so the next call
+ * re-derives the budget instead of trusting a stale "0".
  */
 function applyRelayCooldown(id: string, retryAfterSeconds: number, windowMs: number): void {
-  const requested = retryAfterSeconds > 0 ? retryAfterSeconds * 1000 : windowMs;
+  const requested = retryAfterSeconds > 0 ? retryAfterSeconds * 1000 : Math.min(windowMs, RELAY_COOLDOWN_FALLBACK_MS);
   const ms = Math.min(RELAY_COOLDOWN_CAP_MS, Math.max(RELAY_COOLDOWN_FLOOR_MS, requested));
   relayState(id).cooldownUntil = Date.now() + ms;
   // REEA-1465 — a throttle answer's `remaining` (usually "0") is stale by the
@@ -1628,6 +1641,29 @@ export function jinaRetryHeaders(mode: "html" | "markdown", waitForSelector?: st
 
 /** Bound on the cache-opted-out retry (the header asks for 60 s). */
 const JINA_RETRY_TIMEOUT_MS = 65_000;
+
+/**
+ * REEA-1612 — the FRESH first render. Measured live 2026-12-03 on the six head
+ * queries this lane actually serves: the cache-respecting render answered a
+ * real "Search results for" page on 6 of 10, while the SAME six queries with
+ * `x-no-cache` answered 5 of 6 (83%) at 6.1-10.7 s. The zone's cached snapshots
+ * are frequently Cloudflare's 403 shell, so leading with the cache spends a
+ * provider slot on an answer the parser cannot use; leading with one fresh
+ * render both answers more often and caps a failing attempt at ONE call instead
+ * of two-to-three against the same 20/60 s window. `x-timeout: 30` keeps the
+ * whole hop inside the results page's 45 s `maxDuration` with room for the
+ * after() telemetry to record it.
+ */
+export function jinaFreshHeaders(mode: "html" | "markdown", waitForSelector?: string): Record<string, string> {
+  return {
+    ...jinaHeaders(mode, waitForSelector),
+    "x-no-cache": "true",
+    "x-timeout": "30",
+  };
+}
+
+/** Bound on one fresh render (the header asks for 30 s). */
+const RELAY_FRESH_TIMEOUT_MS = 35_000;
 
 export function jinaHeaders(mode: "html" | "markdown", waitForSelector?: string): Record<string, string> {
   const headers: Record<string, string> = {
@@ -1808,12 +1844,57 @@ export async function jinaClearedHtml(
  */
 const MARKDOWN_TTL_S = 30 * 60;
 
-export async function relayMarkdown(url: string, marker: string): Promise<string> {
+export async function relayMarkdown(
+  url: string,
+  marker: string,
+  /**
+   * REEA-1612 — `fresh` leads with ONE cache-opted-out render instead of the
+   * cached-then-retry ladder. Next Store passes it: its cached snapshots are
+   * usually Cloudflare's 403 shell (measured 2026-12-03: the cache-respecting
+   * shape answered 6/10, the fresh shape 5/6 at 83%), so the ladder spent a
+   * slot on a known-unusable answer and then a second slot to fix it. One fresh
+   * call per attempt is both the higher-yield and the cheaper shape against the
+   * 20/60 s ceiling. The lane's parsed-row cache still answers a repeat inside
+   * the window without any provider call at all.
+   */
+  options?: { fresh?: boolean },
+): Promise<string> {
   if (!relayTierEnabled()) return "";
   const kv = getSharedKv();
   const key = `relay-md:${url}`;
   const cached = await readClearedBody(kv, key, (body) => body.includes(marker));
   if (cached) return cached;
+  if (options?.fresh) {
+    if (!(await acquireRelaySlot("jina", jinaLimits()))) {
+      jinaFailure = relayFailure;
+      await sleep(RELAY_BUDGET_REPLAY_WAIT_MS);
+      return (await readClearedBody(kv, key, (body) => body.includes(marker))) ?? "";
+    }
+    try {
+      const res = await fetch(`${JINA_ENDPOINT}${url}`, {
+        headers: jinaFreshHeaders("markdown"),
+        signal: AbortSignal.timeout(RELAY_FRESH_TIMEOUT_MS),
+      });
+      noteRelayRateLimit(res);
+      if (!res.ok) {
+        noteJinaFailure(`markdown relay HTTP ${res.status}`);
+        if (res.status === 429 || res.status === 503) {
+          applyRelayCooldown("jina", retryAfterSeconds(res), jinaLimits().windowMs);
+        }
+        return "";
+      }
+      const md = await readCappedBody(res, RELAY_MAX_RESPONSE_BODY_BYTES, "markdown relay");
+      if (md.includes(marker)) {
+        await cacheClearedBody(kv, key, md, MARKDOWN_TTL_S);
+        return md;
+      }
+      noteJinaFailure("reader relay markdown carried no visible product rows (fresh render)");
+      return "";
+    } catch (err) {
+      noteJinaFailure(err instanceof Error ? err.message : String(err));
+      return "";
+    }
+  }
   // REEA-1465 — THREE attempts. The honest
   // /api/echo cell on 5347a050f87e reported
   //   nextStore: ok false, bytes 0, verdict "challenge-shell",

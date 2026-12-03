@@ -173,6 +173,34 @@ describe("REEA-1612 conditional third render", () => {
   });
 });
 
+describe("REEA-1612 fresh first render", () => {
+  it("spends ONE cache-opted-out call and answers", async () => {
+    // Measured live 2026-12-03 on the lane's head queries: the fresh render
+    // answered 5/6 (83%) where the cache-respecting shape answered 6/10.
+    markdownQueue = [PAGE];
+    const out = await relayMarkdown(
+      "https://www.nextstore.com.kw/catalogsearch/result/index/?q=fresh",
+      "Search results for",
+      { fresh: true },
+    );
+    expect(out).toContain("Search results for");
+    expect(relayCalls).toBe(1);
+  });
+
+  it("does not retry a shell in fresh mode: one call per attempt, not two", async () => {
+    // The point of the demand cut: a failing attempt costs ONE provider call.
+    // The next serve re-renders; the parsed-row cache still answers repeats.
+    markdownQueue = [SHELL, PAGE];
+    const out = await relayMarkdown(
+      "https://www.nextstore.com.kw/catalogsearch/result/index/?q=fresh-shell",
+      "Search results for",
+      { fresh: true },
+    );
+    expect(out).toBe("");
+    expect(relayCalls).toBe(1);
+  });
+});
+
 describe("REEA-1612 amazon.eg: a 200 is not a match", () => {
   it("treats a card-less 200 search shell as a transient failure, not an answer", () => {
     // Measured live 2026-12-03: after ~6 rapid requests the same URL degraded
