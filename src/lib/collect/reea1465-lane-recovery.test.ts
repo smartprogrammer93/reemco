@@ -69,6 +69,8 @@ let relayHtml = "";
 let relayText = "";
 /** When set, the relay answers this status instead of the body. */
 let relayStatus = 200;
+/** REEA-1636 — the provider's `x-ratelimit-remaining` header, when present. */
+let relayRemaining: string | null = null;
 /** REEA-1465 — a per-call markdown script, so the three-attempt hop can be pinned. */
 let markdownQueue: string[] = [];
 
@@ -79,6 +81,7 @@ function reset(): void {
   relayHtml = "";
   relayText = "";
   relayStatus = 200;
+  relayRemaining = null;
   markdownQueue = [];
   resetRelayState();
   // REEA-1465 — re-assert this file's env before EVERY case. `getSharedKv()`
@@ -121,6 +124,23 @@ vi.stubGlobal(
         table.set(key, { value: String(next), ttl });
         return new Response(JSON.stringify({ result: next, ok: true }));
       }
+      if (command === "incrby") {
+        // REEA-1636 — the provider-remaining spend rides a SIGNED INCRBY; a
+        // fake that only knows get/set/incr/del swallowed the request and left
+        // the stored value frozen at the published number.
+        const [, , rawKey2, rawDelta] = url.pathname.split("/");
+        const key2 = decodeURIComponent(rawKey2 ?? "");
+        const delta = Number(rawDelta);
+        const next = Number(table.get(key2)?.value ?? "0") + delta;
+        table.set(key2, { value: String(next), ttl: table.get(key2)?.ttl ?? 0 });
+        return new Response(JSON.stringify({ result: next, ok: true }));
+      }
+      if (command === "expire") {
+        const ttl = Number(url.pathname.split("/")[3] ?? 0);
+        const existing = table.get(key);
+        if (existing) existing.ttl = ttl;
+        return new Response(JSON.stringify({ result: existing ? 1 : 0, ok: true }));
+      }
       if (command === "del") {
         const existed = table.delete(key);
         return new Response(JSON.stringify({ result: existed ? 1 : 0, ok: true }));
@@ -135,7 +155,9 @@ vi.stubGlobal(
       // The html hop reads relayHtml; the markdown hop reads relayText.
       const mode = (init?.headers as Record<string, string> | undefined)?.["x-respond-with"];
       const body = mode === "markdown" && markdownQueue.length > 0 ? markdownQueue.shift()! : mode === "markdown" ? relayText : relayHtml;
-      return new Response(body, { headers: { "content-type": "text/html" } });
+      const headers: Record<string, string> = { "content-type": "text/html" };
+      if (relayRemaining !== null) headers["x-ratelimit-remaining"] = relayRemaining;
+      return new Response(body, { headers });
     }
     // Every plain hop from this egress answers Cloudflare's block page.
     if (url.hostname.endsWith("nextstore.com.kw") || url.hostname.endsWith("luluhypermarket.com")) {
@@ -427,5 +449,32 @@ describe("REEA-1465 deployment-wide relay budget", () => {
     // which is the honest read of "the relay budget was spent", not a silent 0.
     expect(settled.error).toBeTruthy();
     expect(settled.hits).toHaveLength(0);
+  });
+});
+
+describe("REEA-1636 shared relay remaining", () => {
+  it("publishes the provider remaining, then two spends lower it 5 -> 4 -> 3", async () => {
+    relayText = nextStoreMarkdown();
+    // The provider's first answer publishes its remaining to the shared store.
+    relayRemaining = "5";
+    await collectSettled(laneOf("Next Store"), "spend-prime", fetch, {
+      deadlineAt: Date.now() + 16_000,
+    });
+    // noteRelayRateLimit publishes fire-and-forget; let the write land.
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(table.get("relay-rl:jina")?.value).toBe("5");
+
+    // Subsequent answers carry no header, so nothing republishes: the shared
+    // spend path is the only authority, and each spend must DECREMENT it.
+    relayRemaining = null;
+    await collectSettled(laneOf("Next Store"), "spend-one", fetch, {
+      deadlineAt: Date.now() + 16_000,
+    });
+    expect(table.get("relay-rl:jina")?.value).toBe("4");
+    await collectSettled(laneOf("Next Store"), "spend-two", fetch, {
+      deadlineAt: Date.now() + 16_000,
+    });
+    expect(table.get("relay-rl:jina")?.value).toBe("3");
+    expect(relayCalls).toBe(3);
   });
 });

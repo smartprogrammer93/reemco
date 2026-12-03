@@ -37,11 +37,28 @@ vi.stubGlobal(
     }
     if (url.includes("/incrby/")) {
       if (wire1035.incrByMode === "down") throw new Error("KV unreachable");
+      if (wire1035.incrByMode === "counter") {
+        // REEA-1636 — stateful INCRBY, so a signed delta is observable on the
+        // wire and in the stored value instead of a fixed canned answer.
+        const [, , rawKey, rawBy] = new URL(url).pathname.split("/");
+        const key = decodeURIComponent(rawKey ?? "");
+        const by = Number(rawBy);
+        const next = (wire1035.counter.get(key) ?? 0) + by;
+        wire1035.counter.set(key, next);
+        return new Response(JSON.stringify({ result: next, ok: true }));
+      }
       return new Response(JSON.stringify({ result: wire1035.incrByResult, ok: true }));
     }
     if (url.includes("/expire/")) {
       wire1035.expireCalls.push(url);
       return new Response(JSON.stringify({ result: 1, ok: true }));
+    }
+    if (wire1035.incrByMode === "counter" && url.includes("/get/")) {
+      // The zero-delta branch reads instead of INCRBY; serve it from the same
+      // counter so the test sees the real stored value.
+      const [, , rawKey] = new URL(url).pathname.split("/");
+      const value = wire1035.counter.get(decodeURIComponent(rawKey ?? ""));
+      return new Response(JSON.stringify({ result: value === undefined ? null : String(value), ok: true }));
     }
     const mode = responses[Math.min(calls.length - 1, responses.length - 1)];
     if (mode === "down") throw new Error("KV unreachable");
@@ -72,8 +89,10 @@ const wire1035 = {
       }
       return { error: `unexpected command ${name}` };
     }),
-  incrByMode: "ok" as "ok" | "down",
+  incrByMode: "ok" as "ok" | "down" | "counter",
   incrByResult: 1 as unknown,
+  /** REEA-1636 — a stateful counter for signed-INCRBY assertions. */
+  counter: new Map<string, number>(),
   expireCalls: [] as string[],
   store: new Map<string, string>(),
 };
@@ -89,6 +108,7 @@ afterEach(() => {
   wire1035.pipelineMode = "ok";
   wire1035.incrByMode = "ok";
   wire1035.incrByResult = 1;
+  wire1035.counter.clear();
   wire1035.expireCalls.length = 0;
   wire1035.store.clear();
 });
@@ -196,5 +216,42 @@ describe("REEA-1035 SharedKv keys / mget / incrBy wires", () => {
   it("incrBy() reports a down store as null — the caller degrades, the request never fails", async () => {
     wire1035.incrByMode = "down";
     expect(await getSharedKv()!.incrBy!("k", 1, 60)).toBeNull();
+  });
+
+  // REEA-1636 — the shared relay remaining is published by the provider header
+  // and spent with incrBy(-1). Clamping the delta to +1 inverted every spend;
+  // this pins the wire delta and the stored value against the REST adapter.
+  it("incrBy() sends a negative delta and the shared relay remaining falls 5 -> 4 -> 3", async () => {
+    wire1035.incrByMode = "counter";
+    wire1035.counter.set("relay-rl:jina", 5);
+    const kv = getSharedKv()!;
+    expect(await kv.incrBy!("relay-rl:jina", -1, 61)).toBe(4);
+    expect(calls.at(-1)!.url).toContain("/incrby/relay-rl%3Ajina/-1");
+    expect(wire1035.expireCalls).toHaveLength(0); // existing key: TTL untouched
+    expect(await kv.incrBy!("relay-rl:jina", -1, 61)).toBe(3);
+    expect(calls.at(-1)!.url).toContain("/incrby/relay-rl%3Ajina/-1");
+    expect(wire1035.counter.get("relay-rl:jina")).toBe(3);
+    expect(wire1035.expireCalls).toHaveLength(0);
+  });
+
+  it("incrBy() arms the expire when a negative delta creates the key", async () => {
+    wire1035.incrByMode = "counter";
+    expect(await getSharedKv()!.incrBy!("relay-rl:jina", -1, 61)).toBe(-1);
+    expect(wire1035.counter.get("relay-rl:jina")).toBe(-1);
+    expect(wire1035.expireCalls).toHaveLength(1);
+    expect(wire1035.expireCalls[0]).toContain("/expire/relay-rl%3Ajina/61");
+  });
+
+  it("incrBy() with a zero delta reads the current value and never creates a key", async () => {
+    wire1035.incrByMode = "counter";
+    wire1035.counter.set("relay-rl:jina", 3);
+    expect(await getSharedKv()!.incrBy!("relay-rl:jina", 0, 61)).toBe(3);
+    expect(calls.at(-1)!.url).toContain("/get/relay-rl%3Ajina");
+    expect(wire1035.expireCalls).toHaveLength(0);
+
+    const before = calls.length;
+    expect(await getSharedKv()!.incrBy!("relay-rl:missing", 0, 61)).toBe(0);
+    expect(calls.length).toBe(before + 1); // one GET, no INCRBY/EXPIRE
+    expect(wire1035.expireCalls).toHaveLength(0);
   });
 });

@@ -232,6 +232,35 @@ describe("native redis store", () => {
     expect(await kv.incrBy("metrics:weekly", 4, 900)).toBe(7);
   });
 
+  // REEA-1636 — the shared relay remaining is spent with incrBy(-1). Clamping
+  // the delta to +1 inverted every spend; this pins the wire command and the
+  // stored value against the native Redis adapter.
+  it("decrements on a negative delta: the shared relay remaining falls 5 -> 4 -> 3", async () => {
+    const kv = makeRedisKv(url)!;
+    await kv.set("relay-rl:jina", "5", 61);
+    const armed = ttls.get("relay-rl:jina");
+    expect(await kv.incrBy("relay-rl:jina", -1, 61)).toBe(4);
+    expect(await kv.incrBy("relay-rl:jina", -1, 61)).toBe(3);
+    expect(await kv.get("relay-rl:jina")).toBe("3");
+    expect(ttls.get("relay-rl:jina")).toBe(armed); // existing key: TTL untouched
+  });
+
+  it("arms the TTL when a negative delta creates the key", async () => {
+    const kv = makeRedisKv(url)!;
+    expect(await kv.incrBy("relay-rl:new", -1, 61)).toBe(-1);
+    expect(await kv.get("relay-rl:new")).toBe("-1");
+    expect(ttls.get("relay-rl:new")).toBe(61);
+  });
+
+  it("reads the current value on a zero delta without creating the key", async () => {
+    const kv = makeRedisKv(url)!;
+    expect(await kv.incrBy("relay-rl:zero-missing", 0, 61)).toBe(0);
+    expect(store.has("relay-rl:zero-missing")).toBe(false);
+    expect(ttls.has("relay-rl:zero-missing")).toBe(false);
+    await kv.set("relay-rl:zero", "3", 61);
+    expect(await kv.incrBy("relay-rl:zero", 0, 61)).toBe(3);
+  });
+
   it("enumerates matching keys", async () => {
     const kv = makeRedisKv(url)!;
     await kv.set("metrics:weekly:v2:a:xcite", "1", 60);

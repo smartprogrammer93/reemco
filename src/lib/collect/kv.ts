@@ -67,16 +67,18 @@ export interface SharedKv {
    */
   incr?(key: string, ttlSeconds: number): Promise<number | null>;
   /**
-   * REEA-1035 — atomic increment by N (Upstash INCRBY), creating the key
-   * with a TTL when absent. The per-field weekly counters carry deltas > 1
-   * (a serve can deliver several offers for one retailer); looping `incr`
-   * per unit would multiply the request count against the same store that
-   * rate-limits. Arms the expire when the answer equals the requested
-   * increment — the observable signature of a key created by this call
-   * (counter keys only ever hold positive INCR results, so a stored 0 is
-   * not a state they can be found in). Returns the post-increment count,
-   * or null when unsupported/unreachable. Optional so existing test fakes
-   * keep compiling.
+   * REEA-1035 / REEA-1636 — atomic SIGNED increment by N (Upstash INCRBY),
+   * creating the key with a TTL when absent. The per-field weekly counters
+   * carry deltas > 1 (a serve can deliver several offers for one retailer);
+   * looping `incr` per unit would multiply the request count against the same
+   * store that rate-limits. A NEGATIVE delta decrements: the deployment-wide
+   * relay remaining spends one slot with -1, so clamping the delta to +1
+   * inverted every spend (REEA-1636). Arms the expire when the answer equals
+   * the requested delta — the observable signature of a key created by this
+   * call, including a key created by a negative INCRBY. A zero delta is a
+   * read of the current value and never creates a key. Returns the
+   * post-increment count, or null when unsupported/unreachable. Optional so
+   * existing test fakes keep compiling.
    */
   incrBy?(key: string, by: number, ttlSeconds: number): Promise<number | null>;
   /**
@@ -232,11 +234,26 @@ function makeKv(base: string, token: string): SharedKv {
       }
       return data.result;
     },
-    // REEA-1035 — atomic INCRBY with TTL arming on create (see the contract
-    // comment). Same failure shape as incr: null degrades the caller to its
-    // local layer, it never fails the request.
+    // REEA-1035 / REEA-1636 — atomic signed INCRBY with TTL arming on create
+    // (see the contract comment). A negative delta must reach the wire as
+    // negative: the shared relay remaining spends with -1, and clamping it to
+    // +1 made every spend RAISE the remaining instead of lowering it. A zero
+    // delta reads the current value rather than creating a key at 0. Same
+    // failure shape as incr: null degrades the caller to its local layer, it
+    // never fails the request.
     async incrBy(key, by, ttlSeconds) {
-      const n = Math.max(1, Math.floor(by));
+      const n = Math.trunc(by);
+      if (!Number.isFinite(n)) return null;
+      if (n === 0) {
+        const data = await request(`get/${encodeURIComponent(key)}`);
+        if (!data || data.ok === false) return null;
+        if (typeof data.result === "number") return data.result;
+        if (typeof data.result === "string") {
+          const current = Number(stripTtlEcho(data.result));
+          return Number.isFinite(current) ? current : null;
+        }
+        return 0;
+      }
       const data = await request(`incrby/${encodeURIComponent(key)}/${n}`);
       if (!data || data.ok === false || typeof data.result !== "number") return null;
       if (data.result === n) {

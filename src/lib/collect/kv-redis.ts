@@ -255,9 +255,22 @@ export function makeRedisKv(url: string, options: { timeoutMs?: number } = {}): 
       }
       return reply.value;
     },
-    // Atomic INCRBY with TTL arming on create (REEA-1035 semantics).
+    // Atomic signed INCRBY with TTL arming on create (REEA-1035 semantics).
+    // REEA-1636 — a negative delta DECREMENTS; clamping it to +1 made every
+    // shared relay spend raise the remaining. A zero delta reads the current
+    // value instead of creating a key at 0.
     async incrBy(key, by, ttlSeconds) {
-      const n = Math.max(1, Math.floor(by));
+      const n = Math.trunc(by);
+      if (!Number.isFinite(n)) return null;
+      if (n === 0) {
+        const replies = await run([["GET", key]]);
+        const reply = replies?.[0];
+        if (!reply || reply.kind === "error") return null;
+        if (reply.kind === "null") return 0;
+        if (reply.kind !== "string") return null;
+        const current = Number(reply.value);
+        return Number.isFinite(current) ? current : null;
+      }
       const replies = await run([["INCRBY", key, String(n)]]);
       const reply = replies?.[0];
       if (!reply || reply.kind !== "number") return null;
