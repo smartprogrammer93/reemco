@@ -564,4 +564,72 @@ await step(9, "served CSP carries a fresh per-request nonce (REEA-1088)", async 
   return `nonce ${nonce.slice(0, 8)}… fresh per request, script-src strict-dynamic, no unsafe-inline`;
 });
 
-console.log(`SMOKE PASSED — ${BASE} funnel (home → search → click-out → freshness → link-health → adapter parity → served cache window → CSP nonce) is healthy.`);
+// REEA-1638 — the 5xx maintenance path is a PUBLIC surface: every deploy slot
+// swap produces one. Both Caddy 5xx handlers used to emit only Retry-After and
+// Content-Type, so the R7 header set was absent exactly when the site was
+// unhealthy, and /api/* got the HTML page instead of JSON. The Caddyfile now
+// carries the static-page header set and a JSON branch on both handlers, and
+// the @probe5xx `error` route forces a real 503 through handle_errors so this
+// step can measure it without waiting for an outage. Deliberately NOT
+// fetchWithThrottleRetry: a 503 here is the assertion target, not the app's
+// page gate pacing a machine client, so it must be measured once instead of
+// retried into a throttled-out (exit 2) verdict. The variable is named
+// `response` so the REEA-1184 static pin for app GETs stays honest.
+await step(10, "forced 5xx carries the public header set; /api/* answers JSON (REEA-1638)", async () => {
+  const EXPECTED = {
+    "content-security-policy": /default-src 'none';.*style-src 'unsafe-inline'/i,
+    "strict-transport-security": /max-age=63072000; includeSubDomains; preload/i,
+    "x-content-type-options": /^nosniff$/i,
+    "referrer-policy": /^strict-origin-when-cross-origin$/i,
+    "x-frame-options": /^DENY$/i,
+    "cache-control": /no-store/i,
+    "retry-after": /^5$/,
+  };
+  const probe = async (address) => {
+    const response = await fetch(`${BASE}${address}`, {
+      headers: { ...PROBE_HEADERS, accept: "*/*" },
+      redirect: "follow",
+      signal: AbortSignal.timeout(15000),
+    });
+    return { resp: response, body: await response.text() };
+  };
+  const problems = [];
+  const assertHeaders = (label, resp) => {
+    for (const [name, pattern] of Object.entries(EXPECTED)) {
+      const value = resp.headers.get(name) ?? "";
+      if (!pattern.test(value)) problems.push(`${label}: ${name} "${value || "(missing)"}" fails ${pattern}`);
+    }
+    const server = resp.headers.get("server");
+    if (server) problems.push(`${label}: Server leaked ("${server}")`);
+  };
+
+  const html = await probe("/__5xx");
+  if (html.resp.status < 500) throw new Error(`GET /__5xx returned HTTP ${html.resp.status}, expected a forced 5xx`);
+  assertHeaders("/__5xx", html.resp);
+  if (!/text\/html/i.test(html.resp.headers.get("content-type") ?? "")) {
+    problems.push(`/__5xx: content-type "${html.resp.headers.get("content-type") ?? "(missing)"}" is not the maintenance page`);
+  }
+  if (!/temporarily unavailable/i.test(html.body)) problems.push("/__5xx: body is not the static maintenance page");
+
+  const api = await probe("/api/__5xx");
+  if (api.resp.status < 500) throw new Error(`GET /api/__5xx returned HTTP ${api.resp.status}, expected a forced 5xx`);
+  assertHeaders("/api/__5xx", api.resp);
+  if (!/application\/json/i.test(api.resp.headers.get("content-type") ?? "")) {
+    problems.push(`/api/__5xx: content-type "${api.resp.headers.get("content-type") ?? "(missing)"}" is not application/json (HTML on an API error path)`);
+  }
+  let parsed = null;
+  try {
+    parsed = JSON.parse(api.body);
+  } catch {
+    problems.push(`/api/__5xx: body is not JSON: ${api.body.slice(0, 80)}`);
+  }
+  if (parsed) {
+    if (parsed.ok !== false) problems.push(`/api/__5xx: JSON ok=${JSON.stringify(parsed.ok)} is not false`);
+    if (parsed.status !== api.resp.status) problems.push(`/api/__5xx: JSON status ${parsed.status} != HTTP ${api.resp.status}`);
+    if (parsed.retry_after_s !== 5) problems.push(`/api/__5xx: JSON retry_after_s ${parsed.retry_after_s} != 5`);
+  }
+  if (problems.length) throw new Error(problems.join(" | "));
+  return `forced ${html.resp.status} carries CSP/HSTS/XCTO/Referrer-Policy/XFO/no-store/Retry-After; /api/__5xx answers JSON (status ${api.resp.status}, retry_after_s 5)`;
+});
+
+console.log(`SMOKE PASSED — ${BASE} funnel (home → search → click-out → freshness → link-health → adapter parity → served cache window → CSP nonce → forced-5xx headers) is healthy.`);

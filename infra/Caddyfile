@@ -85,10 +85,33 @@
 		# (handle_response only runs for the matched statuses).
 		@app5xx status 500 502 503 504
 		handle_response @app5xx {
+			# REEA-1638 — the proxy generates this body, so the app's middleware
+			# headers never run on the 5xx path. Repeat the public header set here
+			# (identical in handle_errors below — src/reea1638-caddy-5xx-headers.test.ts
+			# pins the pair). The page is static and runs no script, so the CSP is
+			# nonce-less with default-src 'none'; it uses inline style attributes,
+			# so style-src must allow 'unsafe-inline'.
 			header -Server
 			header Retry-After "5"
-			header Content-Type "text/html; charset=utf-8"
-			respond "<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><title>Reemco — temporarily unavailable</title></head><body style=\"font-family:system-ui,sans-serif;max-width:32rem;margin:15vh auto;padding:0 1rem\"><h1>We are checking prices again</h1><p>Reemco is briefly unavailable. Please try again in a few seconds.</p><p><a href=\"/\">Reload the home page</a></p></body></html>" {rp.status_code}
+			header Strict-Transport-Security "max-age=63072000; includeSubDomains; preload"
+			header X-Content-Type-Options "nosniff"
+			header Referrer-Policy "strict-origin-when-cross-origin"
+			header X-Frame-Options "DENY"
+			header Cache-Control "no-store"
+			header Content-Security-Policy "default-src 'none'; style-src 'unsafe-inline'; img-src 'self' data:; base-uri 'none'; form-action 'self'"
+			# REEA-1638 — /api/* consumers must never receive the HTML page on an
+			# error path: answer JSON with the same status and Retry-After so a
+			# monitoring probe that parses /api/health keeps working while the
+			# site is unhealthy. scripts/smoke-check.mjs step 10 asserts both.
+			@api5xx path /api/*
+			handle @api5xx {
+				header Content-Type "application/json"
+				respond "{\"ok\":false,\"status\":{rp.status_code},\"retry_after_s\":5}" {rp.status_code}
+			}
+			handle {
+				header Content-Type "text/html; charset=utf-8"
+				respond "<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><title>Reemco — temporarily unavailable</title></head><body style=\"font-family:system-ui,sans-serif;max-width:32rem;margin:15vh auto;padding:0 1rem\"><h1>We are checking prices again</h1><p>Reemco is briefly unavailable. Please try again in a few seconds.</p><p><a href=\"/\">Reload the home page</a></p></body></html>" {rp.status_code}
+			}
 		}
 		handle_response {
 			header -Via
@@ -99,23 +122,48 @@
 		health_timeout 5s
 	}
 
-	# REEA-1262 — Caddy's OWN errors (no healthy upstream: connection refused /
+	# REEA-1638 — Caddy's OWN errors (no healthy upstream: connection refused /
 	# dial timeout while a slot is being swapped or during a cold start) are not
 	# upstream responses, so the handle_response above cannot see them. AC-4:
 	# answer a readable page with Retry-After instead of Caddy's empty 503.
+	# The header set is the same one handle_response @app5xx sets: the app's
+	# middleware never runs here either.
 	handle_errors {
 		@caddy5xx expression {err.status_code} >= 500
 		handle @caddy5xx {
 			header -Server
 			header Retry-After "5"
-			header Content-Type "text/html; charset=utf-8"
-			respond "<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><title>Reemco — temporarily unavailable</title></head><body style=\"font-family:system-ui,sans-serif;max-width:32rem;margin:15vh auto;padding:0 1rem\"><h1>We are checking prices again</h1><p>Reemco is briefly unavailable. Please try again in a few seconds.</p><p><a href=\"/\">Reload the home page</a></p></body></html>" {err.status_code}
+			header Strict-Transport-Security "max-age=63072000; includeSubDomains; preload"
+			header X-Content-Type-Options "nosniff"
+			header Referrer-Policy "strict-origin-when-cross-origin"
+			header X-Frame-Options "DENY"
+			header Cache-Control "no-store"
+			header Content-Security-Policy "default-src 'none'; style-src 'unsafe-inline'; img-src 'self' data:; base-uri 'none'; form-action 'self'"
+			# REEA-1638 — same API contract on the Caddy-origin error path.
+			@api5xx path /api/*
+			handle @api5xx {
+				header Content-Type "application/json"
+				respond "{\"ok\":false,\"status\":{err.status_code},\"retry_after_s\":5}" {err.status_code}
+			}
+			handle {
+				header Content-Type "text/html; charset=utf-8"
+				respond "<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><title>Reemco — temporarily unavailable</title></head><body style=\"font-family:system-ui,sans-serif;max-width:32rem;margin:15vh auto;padding:0 1rem\"><h1>We are checking prices again</h1><p>Reemco is briefly unavailable. Please try again in a few seconds.</p><p><a href=\"/\">Reload the home page</a></p></body></html>" {err.status_code}
+			}
 		}
 		handle {
 			header -Server
 			respond "{err.status_code} {err.status_text}"
 		}
 	}
+
+	# REEA-1638 — deterministic 5xx probe for the deploy gate. `error` raises a
+	# real error (not a normal response), so it travels the handle_errors path
+	# exactly like a dead upstream does; /api/__5xx proves the JSON branch and
+	# /__5xx the HTML one. scripts/smoke-check.mjs step 10 asserts the served
+	# header set on both. Internal probe paths, not shopper surfaces; the `error`
+	# directive is ordered before reverse_proxy, so the app never sees them.
+	@probe5xx path /__5xx /api/__5xx
+	error @probe5xx 503
 
 	log {
 		output stdout
