@@ -661,6 +661,7 @@ export default function ProductResultCard({
   recoveryMeta,
   compact = false,
   ledger = false,
+  mustCarryMiss = false,
 }: {
   product: NormalizedProduct;
   isBest?: boolean;
@@ -698,6 +699,13 @@ export default function ProductResultCard({
    * which no contract item depends on. Saves ~9 KB per six-card shelf.
    */
   compact?: boolean;
+  /**
+   * REEA-1417 — the serve is missing a must-carry retailer (Xcite/Jarir/
+   * Eureka/Sultan Center). A market-wide "best" claim is unverifiable then, so
+   * the card qualifies the label to the responding population. Absent on every
+   * ordinary card, so an all-answered shelf renders byte-for-byte.
+   */
+  mustCarryMiss?: boolean;
   /**
    * REEA-1359 / Mizan §3.3 — the results LEDGER entry grammar. When true the
    * card is painted as an entry inside the results `<ol>`: the 24px rank rail
@@ -1225,10 +1233,16 @@ export default function ProductResultCard({
           {/* REEA-1359 / Mizan §3.3 item 4 — the 8px mono label names the
               effective figure, but only where the card can actually stand
               behind the claim (REEA-1177: a single-retailer card must never
-              claim a "best effective price"). */}
+              claim a "best effective price").
+              REEA-1417 — while a must-carry retailer is missing the label is
+              qualified to the responding population. */}
           {bestEffectiveClaim ? (
-            <p className="rc-price-label" data-best-price-label="true">
-              {t.bestEffectivePriceLabel}
+            <p
+              className="rc-price-label"
+              data-best-price-label="true"
+              data-best-price-qualified={mustCarryMiss ? "true" : undefined}
+            >
+              {mustCarryMiss ? t.bestPriceAmongResponding : t.bestEffectivePriceLabel}
             </p>
           ) : null}
           <div className="rc-price-line flex min-w-0 flex-wrap items-baseline gap-x-2 gap-y-1">
@@ -1287,9 +1301,13 @@ export default function ProductResultCard({
                 // BEST AVAILABLE · STALE (spec §3.13), never "Best price".
                 <span
                   className={"best-flag" + (staleBest ? " is-stale" : "")}
-                  data-best-label={staleBest ? "stale" : "best"}
+                  data-best-label={staleBest ? "stale" : mustCarryMiss ? "best-among-responding" : "best"}
                 >
-                  {staleBest ? t.staleBestLabel : t.bestPrice}
+                  {staleBest
+                    ? t.staleBestLabel
+                    : mustCarryMiss
+                      ? t.bestPriceAmongResponding
+                      : t.bestPrice}
                 </span>
               ) : null
             ) : null}

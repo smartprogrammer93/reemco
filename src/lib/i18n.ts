@@ -562,6 +562,10 @@ const en = {
   /* REEA-1359 / Mizan §3.3 item 4 — the ledger entry's best-price block label
      is 8px mono and explicitly names the effective figure. */
   bestEffectivePriceLabel: "Best effective price",
+  /* REEA-1417 — the qualified label while a must-carry retailer is missing:
+     a market-wide "best" claim is unverifiable when Xcite/Jarir/Eureka/Sultan
+     Center did not answer, so the card names the responding population. */
+  bestPriceAmongResponding: "BEST PRICE AMONG RESPONDING RETAILERS",
   /* REEA-1359 / Mizan §3.3 item 4 — the delta between this entry's best
      effective price and its next-cheapest offer, 9px mono. */
   priceDeltaBelowNext: "↓ {x} below next best",
@@ -1124,6 +1128,8 @@ const ar: typeof en = {
   bestEffectiveLabel: "أفضل سعر فعلي",
   /* REEA-1359 / Mizan §3.3 — the Arabic ledger labels (no uppercase in AR). */
   bestEffectivePriceLabel: "أفضل سعر فعلي",
+  /* REEA-1417 — the Arabic equivalent of the qualified label. */
+  bestPriceAmongResponding: "أفضل سعر بين المتاجر المستجيبة",
   priceDeltaBelowNext: "↓ {x} أقل من العرض التالي",
   searchResultsAria: "نتائج البحث",
   offersForAria: "عروض {x}",

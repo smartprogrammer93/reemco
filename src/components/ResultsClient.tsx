@@ -1119,6 +1119,7 @@ function ResultsGrid({
   kuwaitPendingStatus,
   queryId,
   shareOrigin,
+  mustCarryMiss = false,
 }: {
   products: NormalizedProduct[];
   query: string;
@@ -1137,6 +1138,9 @@ function ResultsGrid({
   queryId?: string;
   /** REEA-1255 — server-resolved origin for the card share's PDP URL. */
   shareOrigin?: string;
+  /** REEA-1417 — the serve is missing a must-carry retailer, so every card
+   *  qualifies its best-price claim to the responding population. */
+  mustCarryMiss?: boolean;
 }) {
   const t = getStrings(locale ?? clientLocale());
   // REEA-1450 — the Kuwait-first floor: the in-market shelf paints only the
@@ -1175,6 +1179,7 @@ function ResultsGrid({
               cascadeIndex={i}
               queryId={queryId}
               shareOrigin={shareOrigin}
+              mustCarryMiss={mustCarryMiss}
             />
           </li>
         ))}
@@ -3452,6 +3457,9 @@ function StagedResults(props: {
                   rendered, or the lead is non-KWD — REEA-847). */
               kuwaitBatchPending={finalSnap.settled === false && !feedDone}
               kuwaitPendingStatus={finalSnap.kuwaitPendingStatus === true}
+              /* REEA-1417 — the qualified best-price label is a shelf fact:
+                  every card on this serve knows a must-carry lane is missing. */
+              mustCarryMiss={missedLanes.length > 0}
             />
             {/* REEA-1201 AC 7b-2 — the labelled accessory band sits BELOW the
                 primary shelf, never above a primary-scope card. */}

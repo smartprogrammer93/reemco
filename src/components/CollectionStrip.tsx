@@ -324,7 +324,11 @@ export default function CollectionStrip({
   const total = Math.max(0, rawTotal - missedCount);
   const noResponse = Math.max(0, counts.noResponse - missedCount);
   const noOffers = Math.max(0, Math.min(counts.noOffers, total - counts.answered));
-  const partial = !counts.settled && !stopped && !loading;
+  // REEA-1417 — PARTIAL is not only "still collecting": a settled serve that
+  // is missing a must-carry retailer is partial too, and the stamp/phase must
+  // agree with the named miss line above the ledger. The degraded state (zero
+  // responders) keeps its own phase; a settled miss is not "busy".
+  const inFlight = !counts.settled && !stopped && !loading;
   // REEA-1384 / REEA-1478 — a terminal run in which no lane answered is the
   // degraded phase, not "complete": the completion line still renders (mixed
   // form), the PARTIAL stamp does not, and aria-busy is absent because nothing
@@ -333,7 +337,9 @@ export default function CollectionStrip({
   // `collectionProgressFrom` uses for the degraded panel.
   const degraded =
     counts.settled && counts.answered === 0 && noOffers === 0 && counts.noResponse > 0;
-  const busy = loading || partial;
+  const mustCarryMiss = missedCount > 0;
+  const partial = !degraded && (inFlight || mustCarryMiss);
+  const busy = loading || inFlight;
   const clock = kuwaitClock(stopped ? (frozenAt ?? counts.at) : counts.at);
   const barTotal = Math.max(1, total);
   const answeredPct = (counts.answered / barTotal) * 100;
@@ -347,7 +353,7 @@ export default function CollectionStrip({
       fill(t.collectionStores, { total: Math.max(0, laneTotal) })
     : stopped
       ? fill(t.collectionStopped, { time: clock ?? "—" })
-      : partial
+      : inFlight
         ? counts.answered === 0 && noOffers === 0 && noResponse === 0
           ? fill(t.collectionCounting, { answered: 0, total })
           : [
@@ -397,7 +403,7 @@ export default function CollectionStrip({
           : "complete";
   const note = loading
     ? t.checkingStores
-    : partial || stopped
+    : inFlight || stopped
       ? t.collectionNote
       : "\u00A0";
 
