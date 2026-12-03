@@ -78,7 +78,6 @@ import { browserProbe, browserTierStats } from "@/lib/collect/browser-clearance"
 // working hop from this egress, so its health and latency are probed here too.
 // Without this cell the board could see a lane blocked but not WHY.
 import {
-  JINA_TIMEOUT_MS,
   jinaClearedHtml,
   jinaLimits,
   relayBudgetHeadroom,
@@ -589,7 +588,13 @@ export function emptyRelayVerdict(reason: string | null): RelayCellVerdict {
  * route's 30 s maxDuration; and a capped hop is labelled `inconclusive` either
  * way, because the tier's own retry ladder can outlive even this ceiling.
  */
-const RELAY_PROBE_CAP_MS = JINA_TIMEOUT_MS;
+// REEA-1465 — pinned at 20 s rather than derived from `JINA_TIMEOUT_MS`. That
+// constant was raised to 40 s because renders measured at 20.5 s were being cut
+// off, but this route's `maxDuration` is 30 s: deriving the cap from the tier's
+// own deadline would let a single probe outlive the route. A capped hop is
+// labelled `inconclusive`, which is honest, and the tier still gets its full
+// 40 s on the lane path.
+const RELAY_PROBE_CAP_MS = 20_000;
 
 /** The lane's own content markers — the same ones the collectors gate on. */
 const NEXTSTORE_MARKERS: readonly string[] = ["Search results for"];

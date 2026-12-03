@@ -1207,7 +1207,16 @@ const RELAY_TIMEOUT_MS = 12_000;
  * than the markdown render it measures. The probe must not wait longer than a
  * call the tier itself would still be paying for.
  */
-export const JINA_TIMEOUT_MS = 20_000;
+// REEA-1465 — raised 20 s -> 40 s on measured evidence. The cache-busting
+// /api/echo probe on the served head 5d9e0e21c30d reported a SUCCESSFUL Next
+// Store render at `ok: true, ms: 20554` — 20.5 s against a 20 s first-attempt
+// abort. Every such render was being cut off at the deadline, and the abort is
+// not free: the provider still counts the call, so the retry then paid a SECOND
+// slot for the same page against a 20/60 s window. A render measured from
+// another egress took up to 63.7 s, so 20 s was never a real bound on this
+// zone. 40 s covers the observed distribution, and the retry's own 65 s bound
+// still caps the worst case.
+export const JINA_TIMEOUT_MS = 40_000;
 /** Never silence a hop for less than this, nor for longer than two minutes. */
 // REEA-1465 — lowered 20 s -> 5 s on measured evidence. A 429 is now a rare
 // event because the shared budget is a true sliding window, but when one lands
