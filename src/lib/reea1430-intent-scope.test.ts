@@ -73,6 +73,14 @@ describe("REEA-1430 AC-2 — ps5: the console is the hero, the controller is a c
     expect(v.scope).toBe("accessory");
   });
 
+  it("demotes a game whose platform is in parentheses", () => {
+    // REEA-1494 AC-4 — measured live on the demand-head panel: "NBA Bounce
+    // (PS5)" ranked hero above the PS5 console because the parentheses were
+    // not a recognised media separator.
+    const v = verdict("ps5", "NBA Bounce (PS5)");
+    expect(v.scope).toBe("accessory");
+  });
+
   it("keeps a bare console title as the product", () => {
     const v = verdict("ps5", "Sony PlayStation 5");
     expect(v.scope).toBe("hero");

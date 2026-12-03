@@ -314,7 +314,11 @@ const CLASS_HERO_OVERRIDE: Readonly<Record<string, RegExp>> = {
  */
 const CLASS_MEDIA_COMPANIONS: Readonly<Record<string, RegExp>> = {
   "gaming-console":
-    /(?:[-,–/|]\s*|\bfor\s+)(?:ps ?[345]|playstation ?[345]|xbox(?: one| series [xs])?|nintendo switch)\b/i,
+    // REEA-1494 AC-4 — a platform in parentheses ("NBA Bounce (PS5)") is the
+    // same media suffix as "- PS5"; measured live it ranked hero above the
+    // PS5 console on the demand-head panel. `(` and `[` join the separator set
+    // (a console bundle still wins through CLASS_HERO_OVERRIDE).
+    /(?:[-,–/|(\[]\s*|\bfor\s+)(?:ps ?[345]|playstation ?[345]|xbox(?: one| series [xs])?|nintendo switch)\b/i,
 };
 
 /** True when a title is a companion of the queried class, not the class product. */

@@ -105,6 +105,34 @@ describe("REEA-1417 — settled must-carry miss is PARTIAL, not complete", () =>
     expect(miss?.textContent).toContain("Xcite");
   });
 
+  // REEA-1494 AC-5 — measured live on the AR `غسالة` page: the strip read
+  // partial="false" while the named miss line said "لم يستجب Xcite". The
+  // serve's responder summary can omit the lane's NO-RESPONSE entry even when
+  // its live note carries the failure; the stamp must follow the miss line.
+  it("stamps PARTIAL when a live miss note exists even if the responder summary omits it", () => {
+    const staleResponders: LiveSearchResult = {
+      products: [],
+      notes: [
+        { merchant: "Xcite", hits: 0, error: "HTTP 429", errorClass: "http_rate_limit" },
+        { merchant: "Jarir", hits: 5 },
+      ],
+      responders: {
+        queried: ["Xcite", "Jarir"],
+        answered: ["Jarir"],
+        answeredEmpty: [],
+        noResponse: [],
+      },
+      settled: true,
+      collectedAt: COLLECTED,
+    };
+    const { container } = render(
+      <CollectionStrip snapshot={staleResponders} laneTotal={2} locale="en" missedLanes={["Xcite"]} />,
+    );
+    const strip = container.querySelector("[data-collection-strip]");
+    expect(strip?.getAttribute("data-collection-partial")).toBe("true");
+    expect(container.querySelector('[data-must-carry-miss="true"]')?.textContent).toContain("Xcite");
+  });
+
   it("keeps the all-answered control complete with no PARTIAL stamp", () => {
     const { container } = render(
       <CollectionStrip snapshot={answeredSnapshot()} laneTotal={4} locale="en" missedLanes={[]} />,

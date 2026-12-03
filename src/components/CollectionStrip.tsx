@@ -337,7 +337,15 @@ export default function CollectionStrip({
   // `collectionProgressFrom` uses for the degraded panel.
   const degraded =
     counts.settled && counts.answered === 0 && noOffers === 0 && counts.noResponse > 0;
-  const mustCarryMiss = missedCount > 0;
+  // REEA-1494 AC-5 — the PARTIAL contract must match the named miss line on
+  // the panel. The miss line renders whenever `missed` is non-empty, but the
+  // clamp below (`missedCount`) can read 0 when the serve's responder summary
+  // has no NO-RESPONSE entry for that lane while its live note still carries
+  // the failure (measured live on the AR `غسالة` page: partial="false" beside
+  // "لم يستجب Xcite"). The stamp follows the miss line's own population, not
+  // the clamped subtraction, so a settled must-carry miss can never render
+  // "complete" above the line that says the retailer did not answer.
+  const mustCarryMiss = missed.length > 0;
   const partial = !degraded && (inFlight || mustCarryMiss);
   const busy = loading || inFlight;
   const clock = kuwaitClock(stopped ? (frozenAt ?? counts.at) : counts.at);
