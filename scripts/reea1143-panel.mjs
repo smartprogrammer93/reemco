@@ -216,6 +216,9 @@ async function browserPanel() {
         });
         const context = await browser.newContext({ viewport: { width: 1280, height: 900 } });
         await context.addCookies([{ name: "rc_locale", value: locale, url: BASE }]);
+        // REEA-1603 — label the panel traffic the documented way
+        // (lib/probe.ts): a QA panel is a probe serve, never shopper demand.
+        await context.setExtraHTTPHeaders({ "X-Reemco-Probe": "1" });
         page = await context.newPage();
         await page.goto(`${BASE}/results?q=${encodeURIComponent(query)}`, {
           waitUntil: "domcontentloaded",

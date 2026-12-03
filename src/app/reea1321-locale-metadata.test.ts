@@ -151,8 +151,14 @@ describe("REEA-1321 AC4 — PDP and category carry reciprocal alternates", () =>
     });
     // REEA-1335 — the category head now folds the same live shelf stage the
     // page paints, so the canonical-shape pin needs headroom for one fan-out
-    // (the assertion itself is unchanged).
-  }, 15000);
+    // (the assertion itself is unchanged). REEA-1603 — measured on the coder
+    // box 2026-12-03: 13.4 s at the pre-change head and 12.3 s with the two
+    // pharmacy lanes answering through their own search services, i.e. the
+    // live fan-out is the cost and the old 15 s ceiling sat right on it; the
+    // CI runner measured 15.6 s and failed the deploy gate. Headroom is raised
+    // to roughly 2x the slowest measured run instead of trimming a real
+    // assertion.
+  }, 30000);
 });
 
 describe("REEA-1321 — static trust pages are locale-scoped too", () => {
