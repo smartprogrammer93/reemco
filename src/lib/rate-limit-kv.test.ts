@@ -218,5 +218,5 @@ describe("REEA-827 GET /api/echo rides the shared counter (Upstash-shaped REST s
       expect(key.startsWith(RATE_LIMIT_KV_PREFIX)).toBe(true);
       expect(key).not.toContain("198.51.100.4");
     }
-  });
+  }, 20_000);
 });

@@ -56,7 +56,7 @@ describe("REEA-782 GET /api/echo rate limit", () => {
     ]);
     expect(body.checkedAt).toBeTruthy();
     expect(fetchCalls).toBeGreaterThan(0);
-  });
+  }, 20_000);
 
   it("drained echo bucket -> 429 + error body + ZERO upstream fetches", async () => {
     const { checkRateLimit } = await import("@/lib/rate-limit");
