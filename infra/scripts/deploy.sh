@@ -19,6 +19,15 @@
 # A reconcile (`--reconcile`) and a same-tag redeploy do not move the head, so
 # they are never blocked.
 #
+# REEA-1626 — RELEASE-CANDIDATE FREEZE. A commissioned Public-Readiness Gate
+# score pins the served head (qa-window.sh freeze-open) until the report revision
+# is published against that stamp and the CEO release decision is recorded
+# (freeze-close re-attests the same stamp). While a LIVE freeze is open this
+# script refuses to move the head (exit 3), records the refused pickup in the
+# freeze ledger (`freeze-hold`), and shares the pass window's exceptions: a
+# rollback is the safety valve, `--force-cadence "<reason>"` is an announced
+# override, and an expired freeze is STALE. A same-tag reconcile is never held.
+#
 # REEA-1262 — ZERO-DOWNTIME BLUE/GREEN. The defect this fixes: the old
 # single-service deploy stopped the only shopper-facing build before the new one
 # could answer, so every push produced ~50 s of 503 / connection-refused. The
@@ -106,6 +115,63 @@ record_served() {
   fi
 }
 
+# REEA-1626 — freeze_guard <outgoing tag> <incoming tag>
+#
+# The release-candidate freeze is the SAME gate at a different hold state: it is
+# written by qa-window.sh into the same ledger volume and published by the same
+# /api/deploys `deploy_gate`, and it refuses through this same exit-3 path. A
+# Public-Readiness Gate score is only citable if the stamp it measured is still
+# the served head when the CEO decision is recorded, so a commissioned score
+# pins the head until the report revision + decision are recorded and
+# `freeze-close` re-attests the same stamp.
+#
+# Same exceptions as the pass window, for the same reasons: a rollback is the
+# safety valve, an explicit --force-cadence reason is an announced override, and
+# an expired freeze is STALE (a lease must not wedge the deploy queue). A
+# same-artifact reconcile does not move the head and is never held.
+freeze_guard() {
+  local outgoing="$1" incoming="$2" freeze state stale reason ticket stamp status
+  [ -x "$QA_WINDOW" ] || return 0
+  freeze=$("$QA_WINDOW" freeze-status 2>/dev/null || true)
+  [ -n "$freeze" ] || return 0
+  state=$(printf '%s' "$freeze" | jq -r '.state // "closed"' 2>/dev/null || echo "closed")
+  [ "$state" = "open" ] || return 0
+  stale=$(printf '%s' "$freeze" | jq -r '.stale // false' 2>/dev/null || echo "false")
+  reason=$(printf '%s' "$freeze" | jq -r '.stale_reason // empty' 2>/dev/null || true)
+  ticket=$(printf '%s' "$freeze" | jq -r '.current.ticket // "unknown"' 2>/dev/null || echo "unknown")
+  stamp=$(printf '%s' "$freeze" | jq -r '.current.stamp // ""' 2>/dev/null || true)
+
+  if [ "$stale" = "true" ]; then
+    log "freeze: STALE ($reason) on ${stamp:-unknown} for $ticket — closing the stale freeze; deploying ${outgoing:-none} -> $incoming"
+    "$QA_WINDOW" freeze-sweep >>"$LOG" 2>&1 || log "warning: qa-window.sh freeze-sweep failed — freeze will be swept on the next deploy"
+    return 0
+  fi
+
+  if [ "$MODE" = "rollback" ]; then
+    log "freeze: rollback — bypassed (restoring ${outgoing:-previous} -> $incoming; the safety valve is never blocked)"
+    return 0
+  fi
+
+  if [ -n "$FORCE_CADENCE" ]; then
+    log "freeze: OVERRIDE — release freeze on $stamp for $ticket; deploying ${outgoing:-none} -> $incoming anyway: $FORCE_CADENCE"
+    return 0
+  fi
+
+  # Same artifact: a reconcile / same-tag redeploy does not move the head.
+  if [ -n "$incoming" ] && [ -n "$stamp" ] && [ "${stamp:0:12}" = "${incoming:0:12}" ]; then
+    log "freeze: incoming $incoming is the frozen stamp — no head movement, deploying"
+    return 0
+  fi
+
+  status=$(printf '%s' "$freeze" | jq -r '(.current.ticket // "unknown") + " pinned to " + ((.current.stamp // "unrecorded")[0:12]) + " since " + (.current.opened_at // "unknown") + " (lease until " + (.current.expires_at // "unknown") + ")"' 2>/dev/null || echo "unknown")
+  # REEA-1626 AC-2 — the refusal must be in the ledger, not only in prose.
+  "$QA_WINDOW" freeze-hold --incoming "$incoming" --run-id "$DEPLOY_RUN_ID" \
+    --reason "deploy refused by release-candidate freeze: ${outgoing:-none} -> $incoming (no head movement)" >>"$LOG" 2>&1 \
+    || log "warning: could not record the held pickup in the freeze ledger"
+  log "freeze: BLOCKED — release freeze $status; ${outgoing:-none} -> $incoming deferred (no head movement). Release with qa-window.sh freeze-close, or re-run with --force-cadence '<reason>'."
+  exit 3
+}
+
 # REEA-1336 / REEA-1392 — cadence_guard <outgoing tag> <incoming tag>
 #
 # Exit 3 (a distinct code the workflow reports as "deferred", not "failed")
@@ -121,6 +187,10 @@ record_served() {
 cadence_guard() {
   local outgoing="$1" incoming="$2" window state orphaned reason ticket status
   [ -x "$QA_WINDOW" ] || { log "cadence: $QA_WINDOW missing — guard skipped (pre-REEA-1336 sync)"; return 0; }
+
+  # REEA-1626 — a release-candidate freeze is checked first; it is the stricter
+  # hold and shares this guard's exceptions.
+  freeze_guard "$outgoing" "$incoming"
 
   if [ "$MODE" = "rollback" ]; then
     log "cadence: rollback — guard bypassed (restoring ${outgoing:-previous} -> $incoming; the safety valve is never blocked)"

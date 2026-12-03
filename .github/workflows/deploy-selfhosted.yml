@@ -191,6 +191,24 @@ jobs:
               echo "::error::deploy REFUSED — $REASON"
               exit 1
             fi
+            # REEA-1626 — a commissioned Public-Readiness Gate score pins the
+            # served head. A live release-candidate freeze defers IMMEDIATELY
+            # (it is a lease, not a pass in flight: waiting buys nothing) and the
+            # refused pickup is recorded in the ledger by the step below.
+            FREEZE_STATE=$(printf '%s' "$DATA" | jq -r '.release_freeze.state // "closed"')
+            FREEZE_STALE=$(printf '%s' "$DATA" | jq -r '.release_freeze.stale // false')
+            if [ "$FREEZE_STATE" = "open" ] && [ "$FREEZE_STALE" != "true" ]; then
+              FROZEN=$(printf '%s' "$DATA" | jq -r '.release_freeze.current | "ticket=\(.ticket // "unknown") stamp=\((.stamp // "unrecorded")[0:12]) opened=\(.opened_at // "unknown") lease_until=\(.expires_at // "unknown")"')
+              {
+                echo "### Deploy deferred — release-candidate freeze (REEA-1626)"
+                echo "A LIVE release-candidate freeze is open: $FROZEN"
+                echo "The served head must not move until the Public-Readiness Gate report revision is published against that stamp and the CEO release decision is recorded."
+                echo "Release: sudo /opt/reemco/scripts/qa-window.sh freeze-close --stamp <frozen sha> --report-revision <rev> --decision \"<decision>\""
+              } >> "$GITHUB_STEP_SUMMARY"
+              echo "::notice::deploy DEFERRED — release-candidate freeze open ($FROZEN); served head untouched. The next push or manual run after freeze-close lands this commit."
+              echo "deploy=false" >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
             STATE=$(printf '%s' "$DATA" | jq -r '.qa_window.state // "closed"')
             ORPHANED=$(printf '%s' "$DATA" | jq -r '.qa_window.orphaned // false')
             ORPHAN_REASON=$(printf '%s' "$DATA" | jq -r '.qa_window.orphaned_reason // empty')
@@ -230,6 +248,42 @@ jobs:
             echo "QA pass window open ($WINDOW) — holding the deploy, re-checking in 30s (deadline ${WAIT_MIN}m)"
             sleep 30
           done
+
+      # REEA-1626 AC-2 — a freeze-deferred pickup must be LEDGER evidence, not
+      # only a green run: append the refused pickup to the freeze document and
+      # record the deferred attempt, so /api/deploys shows the hold from the
+      # ledger itself. Best-effort: a write failure must not fail the run.
+      - name: Record held pickup in ledger (REEA-1626)
+        if: steps.gate.outputs.deploy == 'false'
+        continue-on-error: true
+        env:
+          BASE: ${{ env.SITE_ADDRESS }}
+        run: |
+          set -uo pipefail
+          DATA=$(curl -fsS -m 20 -H 'accept: application/json' "$BASE/api/deploys" 2>/dev/null || true)
+          FREEZE_STATE=$(printf '%s' "$DATA" | jq -r '.release_freeze.state // "closed"' 2>/dev/null || echo "closed")
+          if [ "$FREEZE_STATE" != "open" ]; then
+            echo "no release freeze open — the deferral was a QA pass window; no freeze hold to record"
+            exit 0
+          fi
+          TARGET="${{ secrets.DEPLOY_USER || 'deploy' }}@${{ secrets.DEPLOY_HOST }}"
+          mkdir -p ~/.ssh && chmod 700 ~/.ssh
+          printf '%s\n' "${{ secrets.DEPLOY_SSH_KEY }}" > ~/.ssh/id_ed25519
+          chmod 600 ~/.ssh/id_ed25519
+          printf '%s\n' "${{ secrets.DEPLOY_KNOWN_HOSTS }}" > ~/.ssh/known_hosts
+          chmod 644 ~/.ssh/known_hosts
+          SSH="ssh -o BatchMode=yes -o ConnectTimeout=15 -o StrictHostKeyChecking=yes -i ~/.ssh/id_ed25519"
+          SCP="scp -o BatchMode=yes -o ConnectTimeout=15 -o StrictHostKeyChecking=yes -i ~/.ssh/id_ed25519"
+          # Ship the writers first: the box may still run a pre-REEa-1626 script.
+          $SCP infra/scripts/qa-window.sh "$TARGET:/tmp/qa-window-reea1626-${{ github.run_id }}.sh" || true
+          $SSH "$TARGET" 'sudo install -m 0755 /tmp/qa-window-reea1626-${{ github.run_id }}.sh /opt/reemco/scripts/qa-window.sh' || true
+          $SCP infra/scripts/deploy-ledger.sh "$TARGET:/tmp/deploy-ledger-reea1626-${{ github.run_id }}.sh" || true
+          $SSH "$TARGET" 'sudo install -m 0755 /tmp/deploy-ledger-reea1626-${{ github.run_id }}.sh /opt/reemco/scripts/deploy-ledger.sh' || true
+          DETAIL=$(printf '%s' "$DATA" | jq -r --arg incoming "${{ github.sha }}" '.release_freeze.current | "release-candidate freeze on \(.ticket // "unknown") pinned to \((.stamp // "unrecorded")[0:12]); pickup \($incoming[0:12]) deferred (no head movement)"' 2>/dev/null || echo "release-candidate freeze open; deploy deferred")
+          $SSH "$TARGET" "sudo /opt/reemco/scripts/qa-window.sh freeze-hold --incoming ${{ github.sha }} --run-id ${{ github.run_id }} --reason $(printf '%q' "$DETAIL")" \
+            || echo "::warning::could not record the held pickup in the freeze ledger"
+          $SSH "$TARGET" "sudo /opt/reemco/scripts/deploy-ledger.sh record-attempt --run-id ${{ github.run_id }} --head-sha ${{ github.sha }} --outcome deferred --failed-step 'Release-candidate freeze (REEA-1626)' --gate 'release-freeze' --detail $(printf '%q' "$DETAIL")" \
+            || echo "::warning::could not record the deferred attempt in the ledger"
 
       # REEA-1392 AC-2 — a refused gate is a failed deploy attempt and must be
       # visible from the ledger, not only from this run. The deploy job never

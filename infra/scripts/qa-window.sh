@@ -60,10 +60,41 @@
 #   qa-window.sh check --from <iso> --to <iso>   # no ledger entry inside the pass?
 #   qa-window.sh show | path
 #
-# Storage: qa-window.json in the same durable `ledger` volume as deploys.json
-# (mounted read-only into the app at /data/ledger, so GET /api/deploys can
-# publish the window without a write on the request path). Written host-side
-# only, tmp+rename, flock-serialised, newest 20 closed windows retained.
+# REEA-1626 — RELEASE-CANDIDATE FREEZE. A QA pass window holds the head for a
+# verification pass; a Public-Readiness Gate SCORE holds the head for a release
+# decision. The defect: report v12 was scored on 88c05ed and superseded before
+# the CEO decision, v13 was scored on f84b3a68 and production moved through four
+# more stamps before the decision could cite it. A score is only citable if the
+# stamp it was measured on is still the served head when the decision is taken.
+#
+# A freeze is NOT a second gate: it is a second HOLD STATE in the same gate
+# script, the same ledger volume, the same `deploy_gate` decision and the same
+# deploy.sh refusal path. It is stricter and longer-lived than a pass window
+# because its release condition is a report revision + a CEO decision, not a QA
+# pass. Trigger: a Public-Readiness Gate score is commissioned on the served
+# head. Release: the score revision is published against the frozen stamp AND
+# the CEO release decision is recorded, then `freeze-close` re-attests the same
+# stamp before it releases the hold. A freeze is still a LEASE (default 12 h,
+# override with --ttl-minutes / RELEASE_FREEZE_TTL_MINUTES): an expired freeze
+# is STALE and never defers a deploy forever.
+#
+#   qa-window.sh freeze-open --ticket <REEA-NNNN> --stamp <sha> [--owner <name>]
+#                     [--ttl-minutes N] [--note <text>] [--attest-url <url>] [--no-attest]
+#                     # attest /__commit.txt + /api/health + /api/deploys and pin the stamp
+#   qa-window.sh freeze-close --stamp <sha> --report-revision <rev> --decision <text>
+#                     [--note <text>] [--attest-url <url>] [--no-attest] [--force]
+#                     # identity + live re-attestation must equal the frozen stamp
+#   qa-window.sh freeze-hold --incoming <sha> [--run-id <id>] [--reason <text>]
+#                     # record a refused/deferred pickup in the freeze ledger
+#   qa-window.sh freeze-status       # current freeze as JSON (state closed when none)
+#   qa-window.sh freeze-is-open      # exit 0 = live open freeze (deploy guard), 1 = closed/stale
+#   qa-window.sh freeze-sweep        # close an expired freeze, print status
+#
+# Storage: qa-window.json and release-freeze.json in the same durable `ledger`
+# volume as deploys.json (mounted read-only into the app at /data/ledger, so
+# GET /api/deploys can publish both holds without a write on the request path).
+# Written host-side only, tmp+rename, flock-serialised, newest 20 closed windows
+# and newest 10 closed freezes retained; a freeze keeps its refused-pickup rows.
 #
 # Least privilege: needs the docker CLI (volume inspect) and jq; writes only
 # inside the ledger volume and /var/lock. Reads no secrets.
@@ -72,12 +103,23 @@ set -euo pipefail
 VOLUME=reemco_ledger
 FILE_NAME=qa-window.json
 DEPLOY_FILE_NAME=deploys.json
+# REEA-1626 — the release-candidate freeze document, beside the window document.
+FREEZE_FILE_NAME=release-freeze.json
 MAX_WINDOWS=20
-LOCK=/var/lock/reemco-qa-window.lock
+MAX_FREEZES=10
+MAX_HOLDS=50
+LOCK=${REEMCO_QA_WINDOW_LOCK:-/var/lock/reemco-qa-window.lock}
 # REEA-1392 — a window is a lease. The default is deliberately longer than any
 # real QA pass and shorter than an afternoon: an orphaned window must cost
 # minutes, not hours. Override per-open with --ttl-minutes.
 DEFAULT_TTL_MINUTES=${QA_WINDOW_TTL_MINUTES:-60}
+# REEA-1626 — a freeze must outlive a scoring pass plus the CEO decision, but it
+# must not wedge a deploy overnight. 12 h is the documented ceiling; an expired
+# freeze is STALE and never defers.
+DEFAULT_FREEZE_TTL_MINUTES=${RELEASE_FREEZE_TTL_MINUTES:-720}
+# REEA-1626 — the live surface the freeze attests. The app has no git checkout,
+# so /__commit.txt + /api/health + /api/deploys are the served-head truth.
+FREEZE_ATTEST_URL=${REEMCO_FREEZE_ATTEST_URL:-https://ns539626.ip-144-217-72.net}
 # Local/test override only (production never sets it): point the writer at an
 # explicit directory instead of resolving the docker volume.
 DIR_OVERRIDE=${REEMCO_DEPLOY_LEDGER_DIR:-}
@@ -97,6 +139,7 @@ ledger_dir() {
 
 window_file() { printf '%s/%s' "$(ledger_dir)" "$FILE_NAME"; }
 deploy_file() { printf '%s/%s' "$(ledger_dir)" "$DEPLOY_FILE_NAME"; }
+freeze_file() { printf '%s/%s' "$(ledger_dir)" "$FREEZE_FILE_NAME"; }
 
 iso_now() { date -u +%FT%TZ; }
 iso_after_minutes() { date -u -d "@$(( $(date -u +%s) + $1 * 60 ))" +%FT%TZ; }
@@ -644,6 +687,365 @@ cmd_check() {
   exit 1
 }
 
+# ===========================================================================
+# REEA-1626 — release-candidate freeze. Same gate, same ledger volume, same
+# deploy.sh refusal path; see the header contract for trigger + release rule.
+# ===========================================================================
+
+read_freeze_doc() {
+  local file
+  file=$(freeze_file)
+  if [ -f "$file" ]; then
+    cat "$file" 2>/dev/null || printf '{"version":1,"current":{"state":"closed"},"freezes":[]}'
+  else
+    printf '{"version":1,"current":{"state":"closed"},"freezes":[]}'
+  fi
+}
+
+valid_freeze_doc() {
+  printf '%s' "$1" | jq -e '(.freezes // []) | type == "array"' >/dev/null 2>&1
+}
+
+write_freeze_doc() {
+  local doc="$1" file tmp
+  file=$(freeze_file)
+  mkdir -p "$(dirname "$file")"
+  tmp=$(mktemp "${file}.XXXXXX")
+  printf '%s' "$doc" | jq -c '.' >"$tmp" || { rm -f "$tmp"; die "could not serialise the freeze document"; }
+  chmod 0644 "$tmp"
+  mv "$tmp" "$file"
+}
+
+freeze_path() { freeze_file; }
+
+# stamp_matches <a> <b> — the artifact identity rule /__commit.txt and
+# /api/health already share: a prefix match in either direction is the same
+# build (short forms are tolerated).
+stamp_matches() {
+  local a b
+  a=$(printf '%s' "$1" | tr 'A-F' 'a-f')
+  b=$(printf '%s' "$2" | tr 'A-F' 'a-f')
+  [ -n "$a" ] && [ -n "$b" ] || return 1
+  case "$a" in "$b"*) return 0 ;; esac
+  case "$b" in "$a"*) return 0 ;; esac
+  return 1
+}
+
+# freeze_attest <url> — the served-head attestation a freeze pins and re-checks:
+# /__commit.txt, /api/health build, /api/deploys current stamp + served_since +
+# agrees_with_ledger. A failed fetch yields nulls; callers decide whether to
+# refuse (freeze-open and freeze-close do refuse by default).
+freeze_attest() {
+  local url="$1" commit health deploys
+  commit=$(curl -fsS -m 10 "$url/__commit.txt" 2>/dev/null | tr -d '[:space:]' || true)
+  health=$(curl -fsS -m 20 "$url/api/health" 2>/dev/null || true)
+  deploys=$(curl -fsS -m 20 "$url/api/deploys" 2>/dev/null || true)
+  jq -n -c --arg commit "$commit" --arg health "$health" --arg deploys "$deploys" --arg at "$(iso_now)" '
+    def j($s): (try ($s | fromjson) catch null);
+    (j($health)) as $h | (j($deploys)) as $d |
+    {
+      attested_at: $at,
+      commit_txt: (if ($commit | test("^[0-9a-fA-F]{7,40}$")) then ($commit | ascii_downcase) else null end),
+      health_build: (if ($h | type) == "object" then ($h.build // null) else null end),
+      health_ok: (if ($h | type) == "object" then ($h.ok // null) else null end),
+      deploys_stamp: (if ($d | type) == "object" then ($d.current.stamp // null) else null end),
+      served_since: (if ($d | type) == "object" then ($d.current.served_since // null) else null end),
+      agrees_with_ledger: (if ($d | type) == "object" then ($d.current.agrees_with_ledger // null) else null end)
+    }'
+}
+
+# freeze_stale_reason <doc> — "expired" | "" for an open freeze. A freeze is a
+# lease too: an expired freeze never defers a deploy forever.
+freeze_stale_reason() {
+  printf '%s' "$1" | jq -r --arg now "$(iso_now)" '
+    if (.current.state // "closed") != "open" then ""
+    elif (.current.expires_at != null and .current.expires_at <= $now) then "expired"
+    else "" end' 2>/dev/null || true
+}
+
+# close_freeze_locked <closed_at> <reason> <report_revision> <decision> <note> <close_att_json> <forced>
+# Caller holds the lock. Archives the current freeze (with its refused pickups)
+# and closes it; the archive is the freeze-close attestation record.
+close_freeze_locked() {
+  local closed_at="$1" reason="$2" report_revision="$3" decision="$4" note="$5"
+  local close_att="$6" forced="$7" doc stamp
+  doc=$(read_freeze_doc)
+  valid_freeze_doc "$doc" || doc='{"version":1,"current":{"state":"closed"},"freezes":[]}'
+  [ "$(printf '%s' "$doc" | jq -r '.current.state // "closed"')" = "open" ] || return 0
+  stamp=$(printf '%s' "$doc" | jq -r '.current.stamp // "unknown"')
+  doc=$(printf '%s' "$doc" | jq -c \
+    --arg at "$closed_at" --arg reason "$reason" --arg rev "$report_revision" \
+    --arg decision "$decision" --arg note "$note" --argjson close_att "$close_att" \
+    --argjson forced "$forced" --argjson max "$MAX_FREEZES" '
+    .version = 1
+    | .updated_at = $at
+    | .current.state = "closed"
+    | .current.closed_at = $at
+    | .current.closed_reason = $reason
+    | .current.report_revision = (if $rev == "" then null else $rev end)
+    | .current.decision = (if $decision == "" then null else $decision end)
+    | .current.close_attestation = $close_att
+    | .current.forced = $forced
+    | (if $note != "" then .current.note = $note else . end)
+    | .freezes = ([.current] + ((.freezes // []) | map(select(.stamp != null and .opened_at != null))))
+    | .freezes = .freezes[0:$max]
+    | .retention_max_freezes = $max' <<<"$doc")
+  write_freeze_doc "$doc"
+  echo "qa-window.sh: closed release freeze on $stamp (reason=$reason) — deploys may move the head"
+}
+
+cmd_freeze_open() {
+  local ticket="" stamp="" owner="${QA_WINDOW_OWNER:-devops}" note=""
+  local ttl_minutes="$DEFAULT_FREEZE_TTL_MINUTES" url="$FREEZE_ATTEST_URL" attest=1
+  while [ $# -gt 0 ]; do
+    case "$1" in
+      --ticket) ticket="${2:-}"; shift 2 ;;
+      --stamp) stamp="${2:-}"; shift 2 ;;
+      --owner) owner="${2:-}"; shift 2 ;;
+      --ttl-minutes) ttl_minutes="${2:-}"; shift 2 ;;
+      --note) note="${2:-}"; shift 2 ;;
+      --attest-url) url="${2:-}"; shift 2 ;;
+      --no-attest) attest=0; shift ;;
+      *) die "freeze-open: unknown argument $1" ;;
+    esac
+  done
+  [ -n "$ticket" ] || die "freeze-open: --ticket is required (the gate-score ticket, e.g. REEA-1630)"
+  printf '%s' "$ticket" | grep -Eq '^[A-Z][A-Z0-9]*-[0-9]+$' || die "freeze-open: --ticket '$ticket' is not an issue identifier"
+  [ -n "$stamp" ] || die "freeze-open: --stamp is required (the served head the score will measure)"
+  stamp=$(printf '%s' "$stamp" | tr 'A-F' 'a-f')
+  valid_sha "$stamp" || die "freeze-open: --stamp '$stamp' is not a commit sha"
+  printf '%s' "$ttl_minutes" | grep -Eq '^[0-9]+$' || die "freeze-open: --ttl-minutes '$ttl_minutes' is not a positive integer"
+  [ "$ttl_minutes" -gt 0 ] || die "freeze-open: --ttl-minutes must be positive"
+
+  local doc state stale_reason current_stamp current_ticket att="" ct="" now expires_at
+  doc=$(read_freeze_doc)
+  valid_freeze_doc "$doc" || doc='{"version":1,"current":{"state":"closed"},"freezes":[]}'
+  state=$(printf '%s' "$doc" | jq -r '.current.state // "closed"')
+  if [ "$state" = "open" ]; then
+    stale_reason=$(freeze_stale_reason "$doc")
+    current_stamp=$(printf '%s' "$doc" | jq -r '.current.stamp // ""')
+    current_ticket=$(printf '%s' "$doc" | jq -r '.current.ticket // ""')
+    if [ -z "$stale_reason" ]; then
+      if [ "$current_ticket" = "$ticket" ] && stamp_matches "$current_stamp" "$stamp"; then
+        echo "qa-window.sh: freeze on $current_stamp for $ticket is already open (no-op)"
+        return 0
+      fi
+      die "a release freeze is already open on $current_stamp for $current_ticket — close it before opening one for $ticket"
+    fi
+    echo "qa-window.sh: replacing STALE freeze on $current_stamp ($stale_reason)"
+    lock
+    close_freeze_locked "$(iso_now)" "expired" "" "" "auto-closed before reopening" "null" "false" >/dev/null
+    doc=$(read_freeze_doc)
+  fi
+
+  if [ "$attest" = "1" ]; then
+    att=$(freeze_attest "$url")
+    ct=$(printf '%s' "$att" | jq -r '.commit_txt // empty')
+    if [ -z "$ct" ]; then
+      die "freeze-open: could not attest $url/__commit.txt — refusing to pin an unattested stamp (use --no-attest only for tests)"
+    fi
+    stamp_matches "$stamp" "$ct" || die "freeze-open: --stamp '$stamp' is not the served head ($ct at $url) — re-read /__commit.txt and pin that"
+  else
+    att=$(printf 'null')
+  fi
+
+  now=$(iso_now)
+  expires_at=$(iso_after_minutes "$ttl_minutes")
+  lock
+  doc=$(read_freeze_doc)
+  valid_freeze_doc "$doc" || doc='{"version":1,"current":{"state":"closed"},"freezes":[]}'
+  if [ "$(printf '%s' "$doc" | jq -r '.current.state // "closed"')" = "open" ] \
+     && [ -z "$(freeze_stale_reason "$doc")" ]; then
+    echo "qa-window.sh: freeze already open on $(printf '%s' "$doc" | jq -r '.current.stamp // "unknown"') (no-op)"
+    return 0
+  fi
+  doc=$(printf '%s' "$doc" | jq -c \
+    --arg ticket "$ticket" --arg stamp "$stamp" --arg owner "$owner" \
+    --arg opened_at "$now" --arg expires_at "$expires_at" --arg note "$note" \
+    --argjson ttl "$ttl_minutes" --argjson att "$att" '
+    .version = 1
+    | .updated_at = $opened_at
+    | .current = {state:"open", ticket:$ticket, stamp:$stamp, owner:$owner,
+                  opened_at:$opened_at, expires_at:$expires_at, ttl_minutes:$ttl,
+                  note:$note, attestation:$att, holds:[],
+                  closed_at:null, closed_reason:null, report_revision:null,
+                  decision:null, close_attestation:null, forced:false}
+    | .freezes = (.freezes // [])' <<<"$doc")
+  write_freeze_doc "$doc"
+  echo "qa-window.sh: OPENED release freeze on $stamp for $ticket at $now (lease until $expires_at) — deploys are blocked until freeze-close"
+}
+
+cmd_freeze_close() {
+  local stamp="" report_revision="" decision="" note="" url="$FREEZE_ATTEST_URL" attest=1 force=0
+  while [ $# -gt 0 ]; do
+    case "$1" in
+      --stamp) stamp="${2:-}"; shift 2 ;;
+      --report-revision) report_revision="${2:-}"; shift 2 ;;
+      --decision) decision="${2:-}"; shift 2 ;;
+      --note) note="${2:-}"; shift 2 ;;
+      --attest-url) url="${2:-}"; shift 2 ;;
+      --no-attest) attest=0; shift ;;
+      --force) force=1; shift ;;
+      *) die "freeze-close: unknown argument $1" ;;
+    esac
+  done
+  [ -n "$report_revision" ] || die "freeze-close: --report-revision is required (the gate report revision published against the frozen stamp)"
+  [ -n "$decision" ] || die "freeze-close: --decision is required (the CEO release decision that closes the freeze)"
+  [ -n "$stamp" ] || die "freeze-close: --stamp is required (must equal the frozen stamp)"
+  stamp=$(printf '%s' "$stamp" | tr 'A-F' 'a-f')
+  valid_sha "$stamp" || die "freeze-close: --stamp '$stamp' is not a commit sha"
+
+  local doc frozen att="" ct="" hb="" forced_json="false" now
+  doc=$(read_freeze_doc)
+  valid_freeze_doc "$doc" || doc='{"version":1,"current":{"state":"closed"},"freezes":[]}'
+  [ "$(printf '%s' "$doc" | jq -r '.current.state // "closed"')" = "open" ] \
+    || die "freeze-close: no release freeze is open (nothing to close)"
+  frozen=$(printf '%s' "$doc" | jq -r '.current.stamp // ""')
+  [ "$frozen" = "$stamp" ] || die "freeze-close: --stamp '$stamp' does not match the frozen stamp '$frozen' — the freeze is pinned to one stamp"
+
+  if [ "$attest" = "1" ]; then
+    att=$(freeze_attest "$url")
+    ct=$(printf '%s' "$att" | jq -r '.commit_txt // empty')
+    hb=$(printf '%s' "$att" | jq -r '.health_build // empty')
+    if [ -z "$ct" ] || ! stamp_matches "$frozen" "$ct"; then
+      if [ "$force" = "1" ]; then
+        echo "qa-window.sh: WARNING: served head '${ct:-unreadable}' != frozen '$frozen' — closing under --force"
+        forced_json="true"
+      else
+        die "freeze-close: the served head has moved ('${ct:-unreadable}' at $url) — the frozen stamp '$frozen' is no longer what is served; the freeze was violated (re-score, or close with --force)"
+      fi
+    fi
+    if [ -n "$hb" ] && ! stamp_matches "$frozen" "$hb"; then
+      if [ "$force" = "1" ]; then
+        echo "qa-window.sh: WARNING: /api/health build '$hb' != frozen '$frozen' — closing under --force"
+        forced_json="true"
+      else
+        die "freeze-close: /api/health build '$hb' != frozen '$frozen' — the served build moved"
+      fi
+    fi
+  else
+    att=$(printf 'null')
+  fi
+
+  now=$(iso_now)
+  lock
+  doc=$(read_freeze_doc)
+  valid_freeze_doc "$doc" || doc='{"version":1,"current":{"state":"closed"},"freezes":[]}'
+  [ "$(printf '%s' "$doc" | jq -r '.current.stamp // ""')" = "$frozen" ] \
+    || die "freeze-close: the frozen stamp changed while closing (was $frozen) — re-read freeze-status"
+  close_freeze_locked "$now" "released" "$report_revision" "$decision" "$note" "$att" "$forced_json"
+}
+
+cmd_freeze_hold() {
+  local incoming="" run_id="manual" reason=""
+  while [ $# -gt 0 ]; do
+    case "$1" in
+      --incoming) incoming="${2:-}"; shift 2 ;;
+      --run-id) run_id="${2:-}"; shift 2 ;;
+      --reason) reason="${2:-}"; shift 2 ;;
+      *) die "freeze-hold: unknown argument $1" ;;
+    esac
+  done
+  [ -n "$incoming" ] || die "freeze-hold: --incoming is required (the stamp whose pickup was refused)"
+  incoming=$(printf '%s' "$incoming" | tr 'A-F' 'a-f')
+  valid_sha "$incoming" || die "freeze-hold: --incoming '$incoming' is not a commit sha"
+
+  local doc now
+  doc=$(read_freeze_doc)
+  valid_freeze_doc "$doc" || doc='{"version":1,"current":{"state":"closed"},"freezes":[]}'
+  [ "$(printf '%s' "$doc" | jq -r '.current.state // "closed"')" = "open" ] || {
+    echo "qa-window.sh: no release freeze is open — hold for $incoming not recorded"
+    return 0
+  }
+  now=$(iso_now)
+  lock
+  doc=$(read_freeze_doc)
+  valid_freeze_doc "$doc" || doc='{"version":1,"current":{"state":"closed"},"freezes":[]}'
+  [ "$(printf '%s' "$doc" | jq -r '.current.state // "closed"')" = "open" ] || {
+    echo "qa-window.sh: release freeze closed while recording — hold for $incoming not recorded"
+    return 0
+  }
+  doc=$(printf '%s' "$doc" | jq -c \
+    --arg incoming "$incoming" --arg run_id "$run_id" --arg reason "$reason" \
+    --arg at "$now" --argjson max "$MAX_HOLDS" '
+    .version = 1
+    | .updated_at = $at
+    | .current.holds = ([{incoming:$incoming, run_id:$run_id,
+                          reason:(if $reason == "" then null else $reason end),
+                          at:$at}]
+                        + ((.current.holds // []) | map(select(.incoming != null and .at != null))))
+    | .current.holds = .current.holds[0:$max]
+    | .retention_max_holds = $max' <<<"$doc")
+  write_freeze_doc "$doc"
+  echo "qa-window.sh: recorded HELD pickup $incoming (run=$run_id) under the open release freeze at $now"
+}
+
+cmd_freeze_status() {
+  local doc stale_reason
+  doc=$(read_freeze_doc)
+  valid_freeze_doc "$doc" || die "freeze document is unreadable"
+  stale_reason=$(freeze_stale_reason "$doc")
+  printf '%s' "$doc" | jq -c --arg reason "$stale_reason" '
+    {
+      state: ((.current.state // "closed") | if . == "open" then "open" else "closed" end),
+      stale: ($reason != ""),
+      stale_reason: (if $reason == "" then null else $reason end),
+      current: (
+        if (.current.state // "closed") == "open" then
+          { ticket: .current.ticket, stamp: .current.stamp, owner: .current.owner,
+            opened_at: .current.opened_at, expires_at: .current.expires_at,
+            ttl_minutes: .current.ttl_minutes, note: .current.note,
+            attestation: (.current.attestation // null),
+            holds: (.current.holds // []) }
+        else null end
+      ),
+      closed: (
+        if (.current.state // "closed") == "closed" and .current.closed_at != null then
+          { ticket: .current.ticket, stamp: .current.stamp,
+            opened_at: .current.opened_at, closed_at: .current.closed_at,
+            closed_reason: .current.closed_reason,
+            report_revision: .current.report_revision,
+            decision: .current.decision,
+            forced: (.current.forced // false),
+            attestation: (.current.attestation // null),
+            close_attestation: (.current.close_attestation // null),
+            holds: (.current.holds // []) }
+        else null end
+      ),
+      history: ((.freezes // []) | map({
+        stamp: .stamp, ticket: .ticket, opened_at: .opened_at,
+        closed_at: .closed_at, closed_reason: .closed_reason,
+        report_revision: (.report_revision // null),
+        decision: (.decision // null),
+        holds_count: ((.holds // []) | length)
+      }))
+    }'
+}
+
+cmd_freeze_is_open() {
+  local doc stale_reason
+  doc=$(read_freeze_doc)
+  valid_freeze_doc "$doc" || return 1
+  [ "$(printf '%s' "$doc" | jq -r '.current.state // "closed"')" = "open" ] || return 1
+  stale_reason=$(freeze_stale_reason "$doc")
+  [ -z "$stale_reason" ] || return 1
+  return 0
+}
+
+cmd_freeze_sweep() {
+  local doc stale_reason stamp
+  doc=$(read_freeze_doc)
+  valid_freeze_doc "$doc" || { cmd_freeze_status; return 0; }
+  [ "$(printf '%s' "$doc" | jq -r '.current.state // "closed"')" = "open" ] || { cmd_freeze_status; return 0; }
+  stale_reason=$(freeze_stale_reason "$doc")
+  [ -n "$stale_reason" ] || { cmd_freeze_status; return 0; }
+  stamp=$(printf '%s' "$doc" | jq -r '.current.stamp // "unknown"')
+  echo "qa-window.sh: release freeze STALE ($stale_reason) on $stamp — closing it; deploys proceed"
+  lock
+  close_freeze_locked "$(iso_now)" "$stale_reason" "" "" "auto-closed: $stale_reason" "null" "false" >/dev/null
+  cmd_freeze_status
+}
+
 cmd="${1:-}"
 [ $# -gt 0 ] && shift || true
 case "$cmd" in
@@ -657,9 +1059,16 @@ case "$cmd" in
   sweep) cmd_sweep "$@" ;;
   check) cmd_check "$@" ;;
   show) cmd_show "$@" ;;
+  freeze-open) cmd_freeze_open "$@" ;;
+  freeze-close) cmd_freeze_close "$@" ;;
+  freeze-hold) cmd_freeze_hold "$@" ;;
+  freeze-status) cmd_freeze_status "$@" ;;
+  freeze-is-open) cmd_freeze_is_open "$@" ;;
+  freeze-sweep) cmd_freeze_sweep "$@" ;;
+  freeze-path) freeze_path ;;
   path) cmd_path ;;
   ""|-h|--help)
-    sed -n '2,60p' "$0"
+    sed -n '2,100p' "$0"
     ;;
-  *) die "unknown command '$cmd' (open|close|state|batch|containment|status|is-open|sweep|check|show|path)" ;;
+  *) die "unknown command '$cmd' (open|close|state|batch|containment|status|is-open|sweep|check|show|path|freeze-open|freeze-close|freeze-hold|freeze-status|freeze-is-open|freeze-sweep|freeze-path)" ;;
 esac

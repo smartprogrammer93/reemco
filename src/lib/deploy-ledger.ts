@@ -43,7 +43,7 @@
  * ledger row the complete outgoing -> incoming pair the cadence rule asks for.
  */
 import { readFileSync } from "node:fs";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { resolveBuildStamp } from "@/lib/build-stamp";
 
 /** Newest N transitions retained. The writer enforces it; the reader does too. */
@@ -61,6 +61,15 @@ export const DEPLOY_LEDGER_FILE_NAME = "deploys.json";
 export const QA_WINDOW_FILE_NAME = "qa-window.json";
 
 /**
+ * REEA-1626 — the release-candidate freeze file. Written host-side by
+ * `infra/scripts/qa-window.sh freeze-open/freeze-hold/freeze-close` in the same
+ * ledger volume (read-only in the app). A commissioned Public-Readiness Gate
+ * score pins one served stamp; /api/deploys publishes the hold and its refused
+ * pickups so a release decision can cite a stamp that has not moved.
+ */
+export const RELEASE_FREEZE_FILE_NAME = "release-freeze.json";
+
+/**
  * REEA-1392 — the last deploy attempt file. Written host-side by
  * `deploy-ledger.sh record-attempt` from the workflow's failure path, so a
  * failed deploy gate is visible from `/api/deploys` instead of only in CI logs.
@@ -74,6 +83,13 @@ export const LAST_ATTEMPT_FILE_NAME = "last-attempt.json";
  * treated as expired.
  */
 export const QA_WINDOW_LEGACY_TTL_MINUTES = 60;
+
+/**
+ * REEA-1626 — a freeze always records `expires_at`; this ceiling covers a
+ * legacy row without one so a freeze can never hold the head forever. Matches
+ * qa-window.sh's default (12 h).
+ */
+export const RELEASE_FREEZE_LEGACY_TTL_MINUTES = 720;
 
 /** Container mount point of the durable ledger volume (compose.prod.yml). */
 export const DEPLOY_LEDGER_DEFAULT_DIR = "/data/ledger";
@@ -170,6 +186,13 @@ export interface DeployProvenance {
    * refuses to move the served head; a pass verdict must quote one stamp.
    */
   qa_window: QaWindowState;
+  /**
+   * REEA-1626 — the release-candidate freeze: one named served stamp pinned
+   * while a Public-Readiness Gate score is commissioned, plus the refused
+   * pickups recorded while it was open. A live freeze defers the deploy gate;
+   * an expired one is STALE and does not.
+   */
+  release_freeze: ReleaseFreezeState;
   /**
    * REEA-1392 — the last deploy attempt, success or failure. This is the
    * sibling defect: a failed gate (page-weight, smoke, verify) used to be
@@ -276,11 +299,77 @@ export interface QaWindowState {
   updated_at: string | null;
 }
 
+/**
+ * REEA-1626 — one refused/deferred pickup recorded while a release freeze was
+ * open. This is the ledger evidence the ticket requires: the hold must be
+ * visible as a row, not only as prose.
+ */
+export interface ReleaseFreezeHold {
+  incoming: string | null;
+  run_id: string | null;
+  reason: string | null;
+  at: string | null;
+}
+
+/**
+ * REEA-1626 — the served-head attestation a freeze pins: `/__commit.txt`,
+ * `/api/health` build, and `/api/deploys.current` (stamp + served_since +
+ * agrees_with_ledger). Freeze-open records it; freeze-close re-reads it and
+ * refuses to release if the served head is no longer the frozen stamp.
+ */
+export interface ReleaseFreezeAttestation {
+  attested_at: string | null;
+  commit_txt: string | null;
+  health_build: string | null;
+  health_ok: boolean | null;
+  deploys_stamp: string | null;
+  served_since: string | null;
+  agrees_with_ledger: boolean | null;
+}
+
+/** REEA-1626 — one release-candidate freeze (open or archived). */
+export interface ReleaseFreezeRecord {
+  state: "open" | "closed";
+  /** The named frozen stamp. One freeze pins one stamp. */
+  stamp: string | null;
+  /** The gate-score ticket the freeze was opened for (e.g. REEA-1630). */
+  ticket: string | null;
+  owner: string | null;
+  opened_at: string | null;
+  /** Lease deadline; an expired freeze is STALE and does not defer. */
+  expires_at: string | null;
+  ttl_minutes: number | null;
+  note: string | null;
+  attestation: ReleaseFreezeAttestation | null;
+  holds: ReleaseFreezeHold[];
+  closed_at: string | null;
+  closed_reason: string | null;
+  /** Report revision published against the frozen stamp (the release condition). */
+  report_revision: string | null;
+  /** CEO release decision recorded (the other half of the release condition). */
+  decision: string | null;
+  close_attestation: ReleaseFreezeAttestation | null;
+  forced: boolean;
+}
+
+export interface ReleaseFreezeState {
+  status: DeployLedgerStatus;
+  path: string;
+  state: "open" | "closed";
+  /** True when an open freeze's lease has expired; it must not defer a deploy. */
+  stale: boolean;
+  stale_reason: "expired" | null;
+  current: ReleaseFreezeRecord | null;
+  /** The most recently released/expired freeze. */
+  last_closed: ReleaseFreezeRecord | null;
+  updated_at: string | null;
+}
+
 /** REEA-1392 — the recorded last deploy attempt (written by the CI failure path). */
 export interface DeployAttempt {
   run_id: string;
   head_sha: string | null;
-  outcome: "success" | "failed" | "cancelled";
+  outcome: "success" | "failed" | "cancelled" | "deferred";
   failed_step: string | null;
   gate: string | null;
   measured: number | null;
@@ -342,6 +431,12 @@ export function qaWindowPath(env: Record<string, string | undefined> = process.e
 export function lastAttemptPath(env: Record<string, string | undefined> = process.env): string {
   const dir = (env[DEPLOY_LEDGER_DIR_ENV] || DEPLOY_LEDGER_DEFAULT_DIR).trim();
   return join(dir, LAST_ATTEMPT_FILE_NAME);
+}
+
+/** REEA-1626 — path of the release-candidate freeze document. */
+export function releaseFreezePath(env: Record<string, string | undefined> = process.env): string {
+  const dir = (env[DEPLOY_LEDGER_DIR_ENV] || DEPLOY_LEDGER_DEFAULT_DIR).trim();
+  return join(dir, RELEASE_FREEZE_FILE_NAME);
 }
 
 function asString(value: unknown): string | null {
@@ -622,7 +717,7 @@ export function readLastAttempt(opts: { path?: string } = {}): DeployAttemptStat
   const outcome = asString(row.outcome);
   const recordedAt = asString(row.recorded_at);
   if (!runId || !recordedAt) return { ...empty, status: "unreadable" };
-  if (outcome !== "success" && outcome !== "failed" && outcome !== "cancelled") {
+  if (outcome !== "success" && outcome !== "failed" && outcome !== "cancelled" && outcome !== "deferred") {
     return { ...empty, status: "unreadable" };
   }
   const headSha = asString(row.head_sha);
@@ -646,6 +741,154 @@ export function readLastAttempt(opts: { path?: string } = {}): DeployAttemptStat
   };
 }
 
+function parseFreezeAttestation(raw: unknown): ReleaseFreezeAttestation | null {
+  if (!raw || typeof raw !== "object") return null;
+  const row = raw as Record<string, unknown>;
+  const at = asString(row.attested_at);
+  const commit = asString(row.commit_txt);
+  const deploysStamp = asString(row.deploys_stamp);
+  return {
+    attested_at: at && ISO_RE.test(at) ? at : null,
+    commit_txt: commit && STAMP_RE.test(commit) ? commit.toLowerCase() : null,
+    health_build: asString(row.health_build),
+    health_ok: typeof row.health_ok === "boolean" ? row.health_ok : null,
+    deploys_stamp: deploysStamp && STAMP_RE.test(deploysStamp) ? deploysStamp.toLowerCase() : null,
+    served_since: asString(row.served_since),
+    agrees_with_ledger: typeof row.agrees_with_ledger === "boolean" ? row.agrees_with_ledger : null,
+  };
+}
+
+function parseFreezeHold(raw: unknown): ReleaseFreezeHold | null {
+  if (!raw || typeof raw !== "object") return null;
+  const row = raw as Record<string, unknown>;
+  const at = asString(row.at);
+  if (!at || !ISO_RE.test(at)) return null;
+  const incoming = asString(row.incoming);
+  return {
+    incoming: incoming && STAMP_RE.test(incoming) ? incoming.toLowerCase() : null,
+    run_id: asString(row.run_id),
+    reason: asString(row.reason),
+    at,
+  };
+}
+
+/**
+ * Validate one stored freeze. A row with no stamp or no opened_at is not a
+ * freeze and is dropped rather than trusted (an unnamed hold would make the
+ * gate unable to name what it is holding).
+ */
+function parseFreezeRecord(raw: unknown): ReleaseFreezeRecord | null {
+  if (!raw || typeof raw !== "object") return null;
+  const row = raw as Record<string, unknown>;
+  const stampRaw = asString(row.stamp);
+  const openedRaw = asString(row.opened_at);
+  if (!stampRaw || !STAMP_RE.test(stampRaw)) return null;
+  if (!openedRaw || !ISO_RE.test(openedRaw) || Number.isNaN(Date.parse(openedRaw))) return null;
+  const expiresRaw = asString(row.expires_at);
+  const closedRaw = asString(row.closed_at);
+  const ttl = typeof row.ttl_minutes === "number" && Number.isFinite(row.ttl_minutes)
+    ? row.ttl_minutes
+    : null;
+  const holdsRaw = Array.isArray(row.holds) ? row.holds : [];
+  const holds = holdsRaw
+    .map(parseFreezeHold)
+    .filter((h): h is ReleaseFreezeHold => h !== null);
+  return {
+    state: asString(row.state) === "open" ? "open" : "closed",
+    stamp: stampRaw.toLowerCase(),
+    ticket: asString(row.ticket),
+    owner: asString(row.owner),
+    opened_at: openedRaw,
+    expires_at: expiresRaw && ISO_RE.test(expiresRaw) ? expiresRaw : null,
+    ttl_minutes: ttl,
+    note: asString(row.note),
+    attestation: parseFreezeAttestation(row.attestation),
+    holds,
+    closed_at: closedRaw && ISO_RE.test(closedRaw) ? closedRaw : null,
+    closed_reason: asString(row.closed_reason),
+    report_revision: asString(row.report_revision),
+    decision: asString(row.decision),
+    close_attestation: parseFreezeAttestation(row.close_attestation),
+    forced: row.forced === true,
+  };
+}
+
+/**
+ * REEA-1626 — read the release-candidate freeze document written by
+ * `infra/scripts/qa-window.sh freeze-*`. Never throws: a missing or unparseable
+ * file is reported as a status and treated as "closed", because the app's job
+ * is to publish the hold, not to enforce it (deploy.sh enforces it host-side).
+ */
+export function readReleaseFreeze(opts: { path?: string; now?: number } = {}): ReleaseFreezeState {
+  const path = opts.path ?? releaseFreezePath();
+  const now = opts.now ?? Date.now();
+  const empty: ReleaseFreezeState = {
+    path,
+    status: "missing",
+    state: "closed",
+    stale: false,
+    stale_reason: null,
+    current: null,
+    last_closed: null,
+    updated_at: null,
+  };
+  let text: string;
+  try {
+    text = readFileSync(path, "utf8");
+  } catch {
+    return empty;
+  }
+  let doc: unknown;
+  try {
+    doc = JSON.parse(text);
+  } catch {
+    return { ...empty, status: "unreadable" };
+  }
+  if (!doc || typeof doc !== "object") return { ...empty, status: "unreadable" };
+  const record = doc as Record<string, unknown>;
+  if (!Array.isArray(record.freezes)) return { ...empty, status: "unreadable" };
+
+  const currentRecord = parseFreezeRecord(record.current);
+  const updatedAt = asString(record.updated_at);
+  const updated = updatedAt && !Number.isNaN(Date.parse(updatedAt)) ? updatedAt : null;
+  const archived = record.freezes
+    .map(parseFreezeRecord)
+    .filter((r): r is ReleaseFreezeRecord => r !== null);
+
+  const state: "open" | "closed" = currentRecord?.state === "open" ? "open" : "closed";
+  let stale = false;
+  let staleReason: "expired" | null = null;
+  if (state === "open" && currentRecord) {
+    const expiresAt = currentRecord.expires_at;
+    const openedAt = currentRecord.opened_at;
+    const legacyDeadline =
+      openedAt === null
+        ? null
+        : Date.parse(openedAt) + RELEASE_FREEZE_LEGACY_TTL_MINUTES * 60_000;
+    const deadline = expiresAt !== null ? Date.parse(expiresAt) : legacyDeadline;
+    if (deadline !== null && Number.isFinite(deadline) && deadline <= now) {
+      stale = true;
+      staleReason = "expired";
+    }
+  }
+
+  const lastClosed =
+    currentRecord && currentRecord.state === "closed" && currentRecord.closed_at !== null
+      ? currentRecord
+      : (archived[0] ?? null);
+
+  return {
+    status: "ok",
+    path,
+    state,
+    stale,
+    stale_reason: staleReason,
+    current: state === "open" ? currentRecord : null,
+    last_closed: lastClosed,
+    updated_at: updated,
+  };
+}
+
 /**
  * REEA-1392/REEA-1410 — build the deploy decision from the window and batch
  * state. The rules are deliberately explicit so the CI cadence job and
@@ -657,7 +900,9 @@ export function readLastAttempt(opts: { path?: string } = {}): DeployAttemptStat
  *   - a named commit with no CI containment verdict is "not verified", which
  *     also refuses: the gate may not infer readiness from anything else;
  *   - an orphaned window is ignored (deploy proceeds);
- *   - a LIVE window defers.
+ *   - a LIVE window defers;
+ *   - REEA-1626 — a LIVE release-candidate freeze defers first and names the
+ *     frozen stamp; an expired freeze is ignored.
  *
  * The app container has no git checkout. `contained`/`head`/`missing_commits`
  * on each entry are the verdict the CI cadence job writes host-side with
@@ -667,6 +912,7 @@ export function readLastAttempt(opts: { path?: string } = {}): DeployAttemptStat
 export function buildDeployGate(
   qaWindow: QaWindowState,
   batch: QaBatchTicket[],
+  releaseFreeze?: ReleaseFreezeState | null,
 ): DeployGate {
   const openBatch = batch
     .filter((t) => t.state !== "done" && t.state !== "cancelled")
@@ -706,6 +952,24 @@ export function buildDeployGate(
       missing_commits: missing,
       containment_head: containmentHead,
       unverified_tickets: unverified,
+      open_batch_tickets: openBatch,
+    };
+  }
+  // REEA-1626 — a live freeze is the stricter hold and defers before the pass
+  // window. It names the pinned stamp so a reader can see the head the score
+  // must be measured on; an expired freeze is stale and does not defer.
+  if (releaseFreeze && releaseFreeze.state === "open" && !releaseFreeze.stale) {
+    const frozen = releaseFreeze.current;
+    return {
+      action: "defer",
+      deploy: false,
+      defer: true,
+      reason: `release-candidate freeze on ${frozen?.ticket ?? "unknown"} pinned to ${(frozen?.stamp ?? "unrecorded").slice(0, 12)} (opened ${frozen?.opened_at ?? "unknown"}, lease until ${frozen?.expires_at ?? "unknown"})`,
+      stale_window: qaWindow.orphaned,
+      batch_incomplete: false,
+      missing_commits: [],
+      containment_head: containmentHead,
+      unverified_tickets: [],
       open_batch_tickets: openBatch,
     };
   }
@@ -807,6 +1071,7 @@ export function buildDeployProvenance(
     path?: string;
     qaWindowPath?: string;
     attemptPath?: string;
+    freezePath?: string;
     servedStamp?: string;
     now?: number;
   } = {},
@@ -817,7 +1082,13 @@ export function buildDeployProvenance(
   const qaWindow = readQaWindow({ path: opts.qaWindowPath, now });
   const batch = readQaBatch(opts.qaWindowPath ?? qaWindowPath());
   const attempt = readLastAttempt({ path: opts.attemptPath });
-  const deployGate = buildDeployGate(qaWindow, batch);
+  const freezePath =
+    opts.freezePath ??
+    (opts.qaWindowPath
+      ? join(dirname(opts.qaWindowPath), RELEASE_FREEZE_FILE_NAME)
+      : releaseFreezePath());
+  const releaseFreeze = readReleaseFreeze({ path: freezePath, now });
+  const deployGate = buildDeployGate(qaWindow, batch, releaseFreeze);
   const blockedReason = deployBlockedReason(attempt.last_attempt);
   const servedStamp = (opts.servedStamp ?? resolveBuildStamp()).trim().toLowerCase();
   const head = ledger.entries[0] ?? null;
@@ -857,6 +1128,7 @@ export function buildDeployProvenance(
     stamps: stampFirstSeen(ledger.entries),
     deploys: ledger.entries,
     qa_window: qaWindow,
+    release_freeze: releaseFreeze,
     last_attempt: attempt.last_attempt,
     deploy_blocked: blockedReason !== null,
     deploy_blocked_reason: blockedReason,
@@ -875,7 +1147,7 @@ export function buildDeployProvenance(
       caching:
         "cache-control: no-store. A provenance read exists to catch a transition at the instant it happens, so neither a browser nor the edge may replay an older ledger. The read itself is one local file read — no per-query or per-user storage, no rate-limit increment.",
       cadence:
-        "REEA-1336/REEA-1392/REEA-1410 deploy cadence: at most one production deploy per LIVE QA pass window. A window is a lease (ticket state + expires_at); an open window whose ticket is done/cancelled or whose lease expired is STALE (`qa_window.orphaned: true`) and does NOT defer — deploy.sh closes it and proceeds, logging `qa_window STALE (ticket=<id> terminal)`. Only a live window defers (exit 3, nothing touched). A rollback bypasses the guard (the safety valve is never blocked) and an unavoidable mid-pass deploy requires an explicit --force-cadence reason; either way the ledger row carries previous_stamp -> stamp + served_at. `deploy_gate.action` is the machine-readable decision (`deploy`/`defer`/`fail`). Readiness is commit containment, not ticket status: a named batch commit that is not an ancestor of origin/main fails the gate and `missing_commits` names it; a non-terminal batch ticket is reported in `open_batch_tickets` as a close-out diagnostic only. The containment verdict is computed by the CI cadence job (`git merge-base --is-ancestor <commit> origin/main`) and written to the batch document via `qa-window.sh containment`; the app container has no git checkout. Success condition: qa-window.sh check --from <pass start> --to <pass end> prints STABLE.",
+        "REEA-1336/REEA-1392/REEA-1410 deploy cadence: at most one production deploy per LIVE QA pass window. A window is a lease (ticket state + expires_at); an open window whose ticket is done/cancelled or whose lease expired is STALE (`qa_window.orphaned: true`) and does NOT defer — deploy.sh closes it and proceeds, logging `qa_window STALE (ticket=<id> terminal)`. Only a live window defers (exit 3, nothing touched). A rollback bypasses the guard (the safety valve is never blocked) and an unavoidable mid-pass deploy requires an explicit --force-cadence reason; either way the ledger row carries previous_stamp -> stamp + served_at. `deploy_gate.action` is the machine-readable decision (`deploy`/`defer`/`fail`). Readiness is commit containment, not ticket status: a named batch commit that is not an ancestor of origin/main fails the gate and `missing_commits` names it; a non-terminal batch ticket is reported in `open_batch_tickets` as a close-out diagnostic only. The containment verdict is computed by the CI cadence job (`git merge-base --is-ancestor <commit> origin/main`) and written to the batch document via `qa-window.sh containment`; the app container has no git checkout. Success condition: qa-window.sh check --from <pass start> --to <pass end> prints STABLE. REEA-1626 release-candidate freeze: a commissioned Public-Readiness Gate score pins one served stamp (`release_freeze`, written by qa-window.sh freeze-open with a /__commit.txt + /api/health + /api/deploys attestation) until the report revision is published against that stamp and the CEO release decision is recorded; `freeze-close` re-attests the same stamp and refuses to release if the head moved. A live freeze defers the gate and every refused pickup is recorded in `release_freeze.current.holds` — the hold is ledger evidence, not prose. A freeze is a lease too: an expired freeze is STALE and does not defer.",
     },
   };
 }

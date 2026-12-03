@@ -17,6 +17,7 @@ import {
   buildDeployProvenance,
   readDeployLedger,
   readQaWindow,
+  readReleaseFreeze,
   stampFirstSeen,
   stampMatches,
 } from "@/lib/deploy-ledger";
@@ -39,6 +40,11 @@ function writeQaWindow(dir: string, doc: unknown): string {
 }
 function writeAttempt(dir: string, doc: unknown): string {
   const path = join(dir, "last-attempt.json");
+  writeFileSync(path, typeof doc === "string" ? doc : JSON.stringify(doc), "utf8");
+  return path;
+}
+function writeFreeze(dir: string, doc: unknown): string {
+  const path = join(dir, "release-freeze.json");
   writeFileSync(path, typeof doc === "string" ? doc : JSON.stringify(doc), "utf8");
   return path;
 }
@@ -731,5 +737,173 @@ describe("REEA-1392 legacy window ceiling", () => {
     expect(payload.qa_window.orphaned).toBe(true);
     expect(payload.qa_window.orphaned_reason).toBe("expired");
     expect(payload.deploy_gate.deploy).toBe(true);
+  });
+});
+
+/**
+ * REEA-1626 — the release-candidate freeze. A commissioned Public-Readiness
+ * Gate score pins one served stamp; the gate must defer while that freeze is
+ * live, publish the refused pickups as ledger evidence, ignore an expired
+ * freeze, and keep the frozen stamp named in the payload.
+ */
+describe("REEA-1626 release-candidate freeze", () => {
+  const FROZEN = "c".repeat(40);
+  const INCOMING = "d".repeat(40);
+  const attestation = {
+    attested_at: "2026-12-03T20:30:00Z",
+    commit_txt: FROZEN,
+    health_build: FROZEN.slice(0, 12),
+    health_ok: true,
+    deploys_stamp: FROZEN.slice(0, 12),
+    served_since: "2026-12-03T20:01:31Z",
+    agrees_with_ledger: true,
+  };
+
+  it("defers the gate on a live freeze and publishes the frozen stamp + holds", () => {
+    const dir = ledgerDir();
+    writeLedger(dir, { version: 1, entries: [entry(FROZEN, "2026-12-03T20:01:31Z")] });
+    writeQaWindow(dir, { version: 2, current: { state: "closed" }, windows: [] });
+    const freezePath = writeFreeze(dir, {
+      version: 1,
+      current: {
+        state: "open",
+        ticket: "REEA-1630",
+        stamp: FROZEN,
+        owner: "devops",
+        opened_at: "2026-12-03T20:30:00Z",
+        expires_at: "2026-12-04T08:30:00Z",
+        ttl_minutes: 720,
+        note: "Public-Readiness Gate v14 commissioned",
+        attestation,
+        holds: [
+          {
+            incoming: INCOMING,
+            run_id: "47199999999",
+            reason: "deploy refused by release-candidate freeze",
+            at: "2026-12-03T20:35:00Z",
+          },
+        ],
+        closed_at: null,
+        closed_reason: null,
+        report_revision: null,
+        decision: null,
+        close_attestation: null,
+        forced: false,
+      },
+      freezes: [],
+    });
+
+    const payload = buildDeployProvenance({
+      path: join(dir, "deploys.json"),
+      qaWindowPath: join(dir, "qa-window.json"),
+      freezePath,
+      servedStamp: FROZEN.slice(0, 12),
+      now: Date.parse("2026-12-03T20:40:00Z"),
+    });
+    expect(payload.release_freeze.state).toBe("open");
+    expect(payload.release_freeze.stale).toBe(false);
+    expect(payload.release_freeze.current?.stamp).toBe(FROZEN);
+    expect(payload.release_freeze.current?.attestation).toMatchObject({
+      commit_txt: FROZEN,
+      agrees_with_ledger: true,
+    });
+    expect(payload.release_freeze.current?.holds).toHaveLength(1);
+    expect(payload.release_freeze.current?.holds[0].incoming).toBe(INCOMING);
+    expect(payload.deploy_gate.action).toBe("defer");
+    expect(payload.deploy_gate.defer).toBe(true);
+    expect(payload.deploy_gate.reason).toContain("release-candidate freeze");
+    expect(payload.deploy_gate.reason).toContain(FROZEN.slice(0, 12));
+  });
+
+  it("treats an expired freeze as stale so it cannot wedge the deploy queue", () => {
+    const dir = ledgerDir();
+    writeLedger(dir, { version: 1, entries: [entry(FROZEN, "2026-12-03T20:01:31Z")] });
+    writeQaWindow(dir, { version: 2, current: { state: "closed" }, windows: [] });
+    const freezePath = writeFreeze(dir, {
+      version: 1,
+      current: {
+        state: "open",
+        ticket: "REEA-1630",
+        stamp: FROZEN,
+        owner: "devops",
+        opened_at: "2026-12-03T20:30:00Z",
+        expires_at: "2026-12-03T21:00:00Z",
+        ttl_minutes: 30,
+        attestation,
+        holds: [],
+      },
+      freezes: [],
+    });
+    const payload = buildDeployProvenance({
+      path: join(dir, "deploys.json"),
+      qaWindowPath: join(dir, "qa-window.json"),
+      freezePath,
+      servedStamp: FROZEN.slice(0, 12),
+      now: Date.parse("2026-12-03T21:30:00Z"),
+    });
+    expect(payload.release_freeze.state).toBe("open");
+    expect(payload.release_freeze.stale).toBe(true);
+    expect(payload.release_freeze.stale_reason).toBe("expired");
+    expect(payload.deploy_gate.action).toBe("deploy");
+  });
+
+  it("publishes a released freeze with its report revision + CEO decision", () => {
+    const dir = ledgerDir();
+    writeLedger(dir, { version: 1, entries: [entry(FROZEN, "2026-12-03T20:01:31Z")] });
+    writeQaWindow(dir, { version: 2, current: { state: "closed" }, windows: [] });
+    const closed = {
+      state: "closed",
+      ticket: "REEA-1630",
+      stamp: FROZEN,
+      owner: "devops",
+      opened_at: "2026-12-03T20:30:00Z",
+      expires_at: "2026-12-04T08:30:00Z",
+      ttl_minutes: 720,
+      attestation,
+      holds: [
+        { incoming: INCOMING, run_id: "47199999999", reason: "held", at: "2026-12-03T20:35:00Z" },
+      ],
+      closed_at: "2026-12-03T21:00:00Z",
+      closed_reason: "released",
+      report_revision: "265dfe45",
+      decision: "CEO approves public release on the frozen stamp",
+      close_attestation: { ...attestation, attested_at: "2026-12-03T21:00:00Z" },
+      forced: false,
+    };
+    const freezePath = writeFreeze(dir, {
+      version: 1,
+      current: closed,
+      freezes: [closed],
+    });
+    const payload = buildDeployProvenance({
+      path: join(dir, "deploys.json"),
+      qaWindowPath: join(dir, "qa-window.json"),
+      freezePath,
+      servedStamp: FROZEN.slice(0, 12),
+      now: Date.parse("2026-12-03T21:05:00Z"),
+    });
+    expect(payload.release_freeze.state).toBe("closed");
+    expect(payload.release_freeze.last_closed?.stamp).toBe(FROZEN);
+    expect(payload.release_freeze.last_closed?.report_revision).toBe("265dfe45");
+    expect(payload.release_freeze.last_closed?.decision).toContain("CEO approves");
+    expect(payload.release_freeze.last_closed?.close_attestation?.commit_txt).toBe(FROZEN);
+    expect(payload.deploy_gate.action).toBe("deploy");
+  });
+
+  it("reports a missing freeze document as closed (fail-open publish, not a 500)", () => {
+    const dir = ledgerDir();
+    writeLedger(dir, { version: 1, entries: [entry(FROZEN, "2026-12-03T20:01:31Z")] });
+    writeQaWindow(dir, { version: 2, current: { state: "closed" }, windows: [] });
+    const freeze = readReleaseFreeze({ path: join(dir, "release-freeze.json") });
+    expect(freeze.status).toBe("missing");
+    expect(freeze.state).toBe("closed");
+    expect(freeze.stale).toBe(false);
+    const payload = buildDeployProvenance({
+      path: join(dir, "deploys.json"),
+      qaWindowPath: join(dir, "qa-window.json"),
+      servedStamp: FROZEN.slice(0, 12),
+      now: Date.parse("2026-12-03T21:05:00Z"),
+    });
+    expect(payload.deploy_gate.action).toBe("deploy");
   });
 });

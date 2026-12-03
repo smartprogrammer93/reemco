@@ -131,7 +131,7 @@ cmd_record_attempt() {
       *) die "record-attempt: unknown argument $1" ;;
     esac
   done
-  case "$outcome" in success|failed|cancelled) : ;; *) die "record-attempt: --outcome '$outcome' must be success|failed|cancelled" ;; esac
+  case "$outcome" in success|failed|cancelled|deferred) : ;; *) die "record-attempt: --outcome '$outcome' must be success|failed|cancelled|deferred" ;; esac
   [ -n "$run_id" ] || die "record-attempt: --run-id is required"
   if [ -n "$head_sha" ]; then
     head_sha=$(printf '%s' "$head_sha" | tr 'A-F' 'a-f')
