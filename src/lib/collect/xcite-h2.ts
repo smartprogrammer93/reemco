@@ -24,9 +24,12 @@
  *    Agent carries none, so a shared h2 session cannot leak one lane's
  *    Origin/Referer/User-Agent to another origin.
  *  - The pool is bounded (`connections`, `h2Options.maxConcurrentStreams`)
- *    and every phase timeout is capped at the lane's own 4 s window
- *    (`LIVE_SEARCH_TIMEOUT_MS`), so multiplexing cannot multiply the
- *    `/results` fan-out or pin a socket past the budget.
+ *    and every request phase timeout is capped at the lane's own attempt
+ *    window (REEA-1633: 6 s, the must-carry budget), so multiplexing cannot
+ *    multiply the `/results` fan-out or pin a socket past the budget. The
+ *    IDLE keep-alive is longer on purpose (see `XCITE_H2_AGENT_OPTIONS`): it
+ *    reuses the h2 session across a paced panel instead of re-paying the
+ *    Imperva handshake on every query.
  *
  * The one Agent instance is a module singleton, so the lane collector and the
  * `/api/echo` diagnosis cell share it instead of opening a second pool
@@ -42,8 +45,21 @@ import type { FetchImpl } from "@/lib/collect/scraper";
 /** The retailer zone this dispatcher serves. */
 const XCITE_HOST = "xcite.com";
 
-/** Every phase of the hop is capped at the lane's own attempt window. */
-export const XCITE_H2_TIMEOUT_MS = 4_000;
+/**
+ * REEA-1633 — the Xcite hop's own attempt window.
+ *
+ * 4 s was the generic lane window, and the measured residual miss on the
+ * demand-head panel was a `window_abort` on this must-carry lane (the
+ * REEA-1407 checkpoint named 2 window aborts on the 12-term panel; the
+ * 2026-12-03 back-to-back 20-term panel aborted 13 lanes together, Xcite
+ * among them). A 6 s window still fits the per-query 16 s budget with room
+ * for ONE bounded retry (6 s + 0.4 s pause + 6 s = 12.4 s), and gives the h2
+ * handshake + cookie-seeding redirect + identity rotation the time the
+ * deployed egress needs under load. The lane's absence voids the comparison,
+ * so it gets the larger budget; every other lane keeps
+ * `LIVE_SEARCH_TIMEOUT_MS`.
+ */
+export const XCITE_H2_TIMEOUT_MS = 6_000;
 
 /**
  * Bounded, verifying HTTP/2 agent options. Kept as a plain exported object so
@@ -61,8 +77,13 @@ export const XCITE_H2_AGENT_OPTIONS = {
   connectTimeout: XCITE_H2_TIMEOUT_MS,
   headersTimeout: XCITE_H2_TIMEOUT_MS,
   bodyTimeout: XCITE_H2_TIMEOUT_MS,
-  keepAliveTimeout: XCITE_H2_TIMEOUT_MS,
-  keepAliveMaxTimeout: 10_000,
+  // REEA-1633 — the keep-alive is an IDLE bound, not a request phase: it does
+  // not extend a hop. Keeping the h2 session for a minute lets a paced panel
+  // (and a shopper's repeat) reuse the TLS/h2 session instead of re-paying the
+  // Imperva handshake on every query. A server-side GOAWAY is handled by
+  // undici's pool and the bounded retry ladder.
+  keepAliveTimeout: 60_000,
+  keepAliveMaxTimeout: 120_000,
   h2Options: { maxConcurrentStreams: 4 },
 };
 

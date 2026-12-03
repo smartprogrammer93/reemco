@@ -32,6 +32,7 @@ import {
 import {
   DEFAULT_RETRY_BACKOFF_MS,
   MUST_CARRY_RETRY_BACKOFF_MS,
+  MUST_CARRY_WINDOW_ABORT_BACKOFF_MS,
   causeChainOf,
   describeLaneError,
   firstCauseCode,
@@ -131,9 +132,19 @@ describe("REEA-1407 diagnosis — the note names the real cause", () => {
     expect(laneRetryDelaysMs("Xcite", "unknown")).toEqual(DEFAULT_RETRY_BACKOFF_MS);
     expect(laneRetryDelaysMs("Blink", "transient_network")).toEqual(DEFAULT_RETRY_BACKOFF_MS);
     expect(laneRetryDelaysMs("Xcite", "blocked")).toEqual([]);
-    expect(laneRetryDelaysMs("Xcite", "window_abort")).toEqual([]);
-    // REEA-1009 §9 — flag OFF reverts to the shipped REEA-290 retry.
+    // REEA-1633 — a must-carry lane's OWN window abort is retried once even
+    // when the bet2 fail-fast flag is on; the collector opens a fresh window
+    // per attempt, so this is not the doomed retry S1a forbids.
+    expect(laneRetryDelaysMs("Xcite", "window_abort")).toEqual(
+      MUST_CARRY_WINDOW_ABORT_BACKOFF_MS,
+    );
     expect(laneRetryDelaysMs("Xcite", "window_abort", { failFast: false })).toEqual(
+      MUST_CARRY_WINDOW_ABORT_BACKOFF_MS,
+    );
+    // Every other lane keeps the shipped posture: terminal with the flag on,
+    // one REEA-290 retry with it off (REEA-1009 §9).
+    expect(laneRetryDelaysMs("Blink", "window_abort")).toEqual([]);
+    expect(laneRetryDelaysMs("Blink", "window_abort", { failFast: false })).toEqual(
       DEFAULT_RETRY_BACKOFF_MS,
     );
   });
@@ -350,6 +361,28 @@ describe("REEA-1407 AC-2 — a transient failure is retried before no-response",
     );
     expect(blockedCalls).toBe(1);
     expect(blocked.error).toMatch(/blocked/i);
+  });
+
+  it("retries a must-carry lane's own window abort once before no-response", async () => {
+    vi.useFakeTimers();
+    let calls = 0;
+    const lane = collector("Xcite", async () => {
+      calls += 1;
+      throw Object.assign(new Error("The operation was aborted due to timeout"), {
+        name: "TimeoutError",
+      });
+    });
+    const pending = collectSettled(lane, "washing machine", noFetch, {
+      deadlineAt: Date.now() + 16_000,
+    });
+    await vi.runAllTimersAsync();
+    const settled = await pending;
+    vi.useRealTimers();
+    // REEA-1633 — 1 first attempt + ONE fresh-window retry. The retry is
+    // bounded (12.4 s with the 6 s Xcite window) and the lane settles honest.
+    expect(calls).toBe(1 + MUST_CARRY_WINDOW_ABORT_BACKOFF_MS.length);
+    expect(settled.hits).toEqual([]);
+    expect(settled.errorClass).toBe("window_abort");
   });
 });
 

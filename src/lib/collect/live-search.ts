@@ -83,7 +83,8 @@ import { readCappedResponse } from "@/lib/collect/read-body";
 // REEA-1475 — the Xcite-only HTTP/2 lane default (host-scoped; every other
 // host keeps the platform fetch). An injected `opts.fetchImpl` still wins, so
 // fixtures are untouched.
-import { laneDefaultFetch } from "@/lib/collect/xcite-h2";
+// REEA-1633 — the hop also takes the lane's own must-carry attempt window.
+import { XCITE_H2_TIMEOUT_MS, laneDefaultFetch } from "@/lib/collect/xcite-h2";
 import { mirrorSharedQuerySnapshot, replaySharedQuerySnapshot } from "@/lib/collect/query-layer";
 import { attachSeenRanges, type SeenRow } from "@/lib/seen-range";
 import { sanitizeExternalUrl } from "@/lib/safe-url";
@@ -2267,7 +2268,13 @@ export const COLLECTORS: RetailerCollector[] = [
             ],
           }),
         },
-        AbortSignal.timeout(LIVE_SEARCH_TIMEOUT_MS),
+        // REEA-1633 — the must-carry hop gets the lane's own 6 s attempt
+        // window, not the generic 4 s one. Measured: the residual demand-head
+        // miss on Xcite is `window_abort`, and the h2 handshake + the edge's
+        // cookie-seeding redirect + identity rotation need the extra time
+        // under panel load. The bounded retry ladder stays inside the 16 s
+        // per-query budget (6 s + 0.4 s + 6 s).
+        AbortSignal.timeout(XCITE_H2_TIMEOUT_MS),
         { identities: XCITE_EDGE_IDENTITIES },
       );
       // REEA-1466 — live coupon hop: the PDP's own `potentialPromotion[]`.

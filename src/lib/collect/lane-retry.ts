@@ -168,6 +168,16 @@ export function isRetryableLaneError(errorClass: LaneErrorClass): boolean {
 
 /** Polite pauses before the must-carry ladder's retries (ms). */
 export const MUST_CARRY_RETRY_BACKOFF_MS: readonly number[] = [400, 1_200, 3_000];
+/**
+ * REEA-1633 — ONE bounded retry for a must-carry lane whose hop hit its own
+ * attempt window. The collector opens a FRESH `AbortSignal` per attempt, so a
+ * window_abort retry gets a genuinely fresh window rather than re-entering a
+ * spent one. With the Xcite hop's 6 s window the retry fits the 16 s
+ * per-query budget (6 s + 0.4 s + 6 s = 12.4 s); a second pause would start an
+ * attempt that can outlive the run's convergence cap, so one retry is the
+ * bound. Non-must-carry lanes keep the shipped window_abort posture.
+ */
+export const MUST_CARRY_WINDOW_ABORT_BACKOFF_MS: readonly number[] = [400];
 /** The shipped REEA-290 single retry every other lane keeps. */
 export const DEFAULT_RETRY_BACKOFF_MS: readonly number[] = [700];
 
@@ -193,9 +203,16 @@ const TRANSIENT_CLASSES: ReadonlySet<LaneErrorClass> = new Set([
  * ladder; every other outcome keeps the shipped single retry, so no lane's
  * behaviour changes without a stated reason.
  *
- * `failFast` carries the bet #2 flag (REEA-1009 S1a): when it is ON an
- * exhausted window is terminal; when it is OFF the shipped REEA-290 retry
- * still runs, so the §9 rollback contract ("flag-off reverts") holds.
+ * REEA-1633 — a must-carry lane also gets ONE retry on its own window abort.
+ * The lane collector opens a fresh signal per attempt, so the retry is not the
+ * "doomed retry" the REEA-1009 S1a rule forbids: it starts a new window. The
+ * lane's absence voids the comparison, so it is worth one polite pause even
+ * when the bet2 fail-fast flag is on.
+ *
+ * `failFast` carries the bet #2 flag (REEA-1009 S1a): when it is ON a
+ * non-must-carry lane's exhausted window is terminal; when it is OFF the
+ * shipped REEA-290 retry still runs, so the §9 rollback contract ("flag-off
+ * reverts") holds.
  */
 export function laneRetryDelaysMs(
   merchant: string,
@@ -203,6 +220,9 @@ export function laneRetryDelaysMs(
   opts: { failFast?: boolean } = {},
 ): readonly number[] {
   if (errorClass === "blocked") return [];
+  if (isMustCarryLane(merchant) && errorClass === "window_abort") {
+    return MUST_CARRY_WINDOW_ABORT_BACKOFF_MS;
+  }
   if (errorClass === "window_abort") return opts.failFast === false ? DEFAULT_RETRY_BACKOFF_MS : [];
   if (isMustCarryLane(merchant) && TRANSIENT_CLASSES.has(errorClass)) {
     return MUST_CARRY_RETRY_BACKOFF_MS;

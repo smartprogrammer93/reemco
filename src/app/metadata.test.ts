@@ -199,6 +199,11 @@ describe("product page canonical + title (REEA-1189)", () => {
     expect(String(meta.description)).toContain("Apple iPhone 17 Pro 256GB");
   });
 
+  // REEA-1633 pre-flight — these two resolve a LIVE product read (the
+  // live-only/merge-slug identities are not in the curated catalog), and the
+  // default 5 s vitest timeout is shorter than one deployed PDP hop. The same
+  // live-network-timeout rule REEA-1465 applied to the echo tests applies
+  // here; the assertion is unchanged.
   it("a live merge slug folds onto the one catalog canonical", async () => {
     const meta = await productMetadata({
       params: Promise.resolve({ productId: "apple-iphone17-pro-256gb" }),
@@ -208,7 +213,7 @@ describe("product page canonical + title (REEA-1189)", () => {
       "https://ns539626.ip-144-217-72.net/product/iphone-17-pro",
     );
     expect(String(meta.title)).toContain("Apple iPhone 17 Pro 256GB");
-  });
+  }, 20_000);
 
   it("a live-only SKU keeps its own canonical and a readable title", async () => {
     const meta = await productMetadata({
@@ -219,5 +224,5 @@ describe("product page canonical + title (REEA-1189)", () => {
       "https://ns539626.ip-144-217-72.net/product/apple-iphone17-pro-512gb",
     );
     expect(String(meta.title)).toContain("Apple iPhone 17 Pro 512GB");
-  });
+  }, 20_000);
 });

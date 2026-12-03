@@ -44,6 +44,7 @@ import {
   xciteDispatcher,
 } from "@/lib/collect/xcite-h2";
 import {
+  LIVE_SEARCH_BUDGET_MS,
   LIVE_SEARCH_TIMEOUT_MS,
   XCITE_ALGOLIA_URL,
   collectSettled,
@@ -149,11 +150,19 @@ describe("REEA-1475 security — the pre-cleared agent posture (REEA-1469 item 5
     expect("useH2c" in XCITE_H2_AGENT_OPTIONS).toBe(false);
   });
 
-  it("caps every phase at the lane's own attempt window", () => {
-    expect(XCITE_H2_TIMEOUT_MS).toBeLessThanOrEqual(LIVE_SEARCH_TIMEOUT_MS);
+  it("gives the must-carry hop a dedicated attempt window inside the run budget", () => {
+    // REEA-1633 — the Xcite window is deliberately larger than the generic
+    // lane window and still leaves room for one bounded retry inside the
+    // per-query budget.
+    expect(XCITE_H2_TIMEOUT_MS).toBeGreaterThan(LIVE_SEARCH_TIMEOUT_MS);
+    expect(XCITE_H2_TIMEOUT_MS).toBeLessThan(LIVE_SEARCH_BUDGET_MS);
+    expect(XCITE_H2_TIMEOUT_MS * 2 + 400).toBeLessThanOrEqual(LIVE_SEARCH_BUDGET_MS);
     expect(XCITE_H2_AGENT_OPTIONS.connectTimeout).toBe(XCITE_H2_TIMEOUT_MS);
     expect(XCITE_H2_AGENT_OPTIONS.headersTimeout).toBe(XCITE_H2_TIMEOUT_MS);
     expect(XCITE_H2_AGENT_OPTIONS.bodyTimeout).toBe(XCITE_H2_TIMEOUT_MS);
+    // The idle keep-alive is longer than the request window on purpose: it
+    // reuses the h2 session across a paced panel instead of re-handshaking.
+    expect(XCITE_H2_AGENT_OPTIONS.keepAliveTimeout).toBeGreaterThan(XCITE_H2_TIMEOUT_MS);
   });
 
   it("bounds the pool and the multiplexed stream fan-out", () => {
