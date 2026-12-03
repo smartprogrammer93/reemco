@@ -83,6 +83,7 @@ import {
   jinaLimits,
   relayBudgetHeadroom,
   relayLastFailure,
+  relayRateLimit,
   relayMarkdown,
   relayTierEnabled,
 } from "@/lib/collect/browser-clearance";
@@ -663,6 +664,11 @@ export async function probeRelay(capMs: number = RELAY_PROBE_CAP_MS): Promise<Re
   return {
     ...budget,
     capMs,
+    // REEA-1465 — the provider's OWN advertised ceiling and remaining budget,
+    // read from the last reader answer. This is the number the board asked us
+    // to read before setting any local gate: `limit` is what the provider
+    // publishes for this egress, `remaining` is what it says is left.
+    rateLimit: relayRateLimit(),
     nextStore: {
       ok: next.ok,
       timedOut: next.timedOut,

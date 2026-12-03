@@ -529,6 +529,26 @@ let lastFailure = "";
  * were the relay's — which hid a spent relay budget behind a dead-browser
  * sentence. */
 let relayFailure = "";
+/**
+ * REEA-1465 — the provider's OWN rate-limit headers, captured from the last
+ * reader answer. The board's first lever is "our gate is ours to set", but it
+ * cannot be set correctly without knowing what the provider actually
+ * advertises and how much of it is left. These ride the /api/echo relay cell
+ * so the ceiling is read from the provider, not guessed from our own counter.
+ */
+export type RelayRateLimit = { limit: string | null; remaining: string | null; reset: string | null; status: number | null };
+let lastRelayRateLimit: RelayRateLimit = { limit: null, remaining: null, reset: null, status: null };
+export function relayRateLimit(): RelayRateLimit {
+  return lastRelayRateLimit;
+}
+function noteRelayRateLimit(res: Response): void {
+  lastRelayRateLimit = {
+    limit: res.headers.get("x-ratelimit-limit"),
+    remaining: res.headers.get("x-ratelimit-remaining"),
+    reset: res.headers.get("x-ratelimit-reset"),
+    status: res.status,
+  };
+}
 /** Which launch arg set answered (-1 until a browser is up). */
 let lastLaunchArgs = -1;
 /** The launched Chromium's own version string, or "" until it answers. */
@@ -1407,12 +1427,28 @@ function sleep(ms: number): Promise<void> {
 }
 
 /**
- * Account a retry that already paid its wait: the slot is consumed (it is a
- * real provider call) but the budget's own wait is skipped, because the retry
- * slept exactly the provider's `retry-after`.
+ * REEA-1465 — spend one slot for a RETRY, against the SHARED counter as well.
+ * This was the accounting bug behind every 429 on this box: retries pushed a
+ * timestamp into the per-process window and never incremented the
+ * deployment-wide counter, so a three-render ladder looked like ONE provider
+ * call per attempt while the provider saw three. Measured on
+ * 88c05ed38b7adc: `/api/echo` reported `headroom 9 / used 11` at the same
+ * moment the lane's notes said `jina relay budget spent deployment-wide`, and
+ * 429s arrived while the local gate believed it had room. Counting the retry
+ * makes the gate match what the provider actually sees.
+ *
+ * Returns false when the shared window is spent, so the caller can replay the
+ * cache instead of paying for a call that will be refused.
  */
-function takePaidRelaySlot(id: string): void {
+async function acquireRetrySlot(id: string, limits: RelayLimits): Promise<boolean> {
+  const now = Date.now();
+  if (now < relayState(id).cooldownUntil) return false;
+  if (limits.limit > 0) {
+    const shared = await spendSharedRelaySlot(id, limits, now);
+    if (shared === false) return false;
+  }
   relayState(id).hits.push(Date.now());
+  return true;
 }
 
 /**
@@ -1584,13 +1620,17 @@ export async function jinaClearedHtml(
         return (await readClearedBody(kv, key, carries)) ?? "";
       }
     } else {
-      takePaidRelaySlot("jina");
+      if (!(await acquireRetrySlot("jina", jinaLimits()))) {
+        await sleep(RELAY_BUDGET_REPLAY_WAIT_MS);
+        return (await readClearedBody(kv, key, carries)) ?? "";
+      }
     }
     try {
       const res = await fetch(`${JINA_ENDPOINT}${url}`, {
         headers: attempt === 0 ? jinaHeaders("html", options?.waitForSelector) : jinaRetryHeaders("html", options?.waitForSelector),
         signal: AbortSignal.timeout(attempt === 0 ? JINA_TIMEOUT_MS : JINA_RETRY_TIMEOUT_MS),
       });
+      noteRelayRateLimit(res);
       if (!res.ok) {
         relayFailure = `reader relay HTTP ${res.status}`;
         if (res.status === 429 || res.status === 503) {
@@ -1676,13 +1716,17 @@ export async function relayMarkdown(url: string, marker: string): Promise<string
         return (await readClearedBody(kv, key, (body) => body.includes(marker))) ?? "";
       }
     } else {
-      takePaidRelaySlot("jina");
+      if (!(await acquireRetrySlot("jina", jinaLimits()))) {
+        await sleep(RELAY_BUDGET_REPLAY_WAIT_MS);
+        return (await readClearedBody(kv, key, (body) => body.includes(marker))) ?? "";
+      }
     }
     try {
       const res = await fetch(`${JINA_ENDPOINT}${url}`, {
         headers: attempt === 0 ? jinaHeaders("markdown") : jinaRetryHeaders("markdown"),
         signal: AbortSignal.timeout(attempt === 0 ? JINA_TIMEOUT_MS : JINA_RETRY_TIMEOUT_MS),
       });
+      noteRelayRateLimit(res);
       if (!res.ok) {
         relayFailure = `markdown relay HTTP ${res.status}`;
         if (res.status === 429 || res.status === 503) {
