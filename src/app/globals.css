@@ -5052,18 +5052,27 @@ input[type="search"] {
    297px count column at 12px, so the timestamp was ellipsised ("22…"). The
    complete/degraded states carry no note text (nbsp), so the line may take a
    second line inside the fixed 64px strip (6px bar + 2×16px lines + padding =
-   42px, above the 16px note row) instead of clipping the time. Partial keeps
-   nowrap: its note sentence is real copy and must not be pushed out. */
+   42px, above the 16px note row) instead of clipping the time.
+   REEA-1624 — the settled PARTIAL state (a must-carry miss) also carries the
+   HH:MM line and a 57×18 stamp that narrows the count column to 240px, so it
+   clipped `19 CHECKED · … · 23:36` to `… NO OFFER…`. The same wrap rule now
+   covers partial: dropping the note row at ≤420px lets the count take its two
+   16px lines inside the fixed 64px strip, with the timestamp on line 2. The
+   settled miss/empty note slot is nbsp; in-flight partial loses its sentence
+   at ≤420px only, exactly as complete/degraded already do. */
 @media (max-width: 420px) {
-  /* The complete/degraded note slot holds only a non-breaking space, so the
-     row can be dropped to give the wrapped count line its 2×16px rows without
-     growing the fixed 64px strip (6px bar + 2×16px lines + padding = 42px). */
+  /* The complete/degraded/partial note slot holds only a non-breaking space
+     in the settled states, so the row can be dropped to give the wrapped count
+     line its 2×16px rows without growing the fixed 64px strip (6px bar +
+     2×16px lines + padding = 42px). */
   .collection-strip[data-collection-phase="complete"] .collection-strip-note,
-  .collection-strip[data-collection-phase="degraded"] .collection-strip-note {
+  .collection-strip[data-collection-phase="degraded"] .collection-strip-note,
+  .collection-strip[data-collection-phase="partial"] .collection-strip-note {
     display: none;
   }
   .collection-strip[data-collection-phase="complete"] .collection-strip-count,
-  .collection-strip[data-collection-phase="degraded"] .collection-strip-count {
+  .collection-strip[data-collection-phase="degraded"] .collection-strip-count,
+  .collection-strip[data-collection-phase="partial"] .collection-strip-count {
     white-space: normal;
     overflow-wrap: normal;
     text-overflow: clip;

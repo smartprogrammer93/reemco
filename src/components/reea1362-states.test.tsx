@@ -623,7 +623,7 @@ describe("REEA-1403 — 375 completion line", () => {
     expect(count?.textContent).toBe("0 / 4 ANSWERED · 2 NO OFFERS · 2 NO RESPONSE · 17:09");
   });
 
-  it("allows the completion/degraded line to wrap at 375 instead of clipping the time", () => {
+  it("allows the completion/degraded/partial line to wrap at 375 instead of clipping the time", () => {
     const css = readFileSync(join(process.cwd(), "src/app/globals.css"), "utf8");
     const block =
       css.match(/@media \(max-width: 420px\) \{[\s\S]*?\n\}/)?.[0] ?? "";
@@ -639,9 +639,15 @@ describe("REEA-1403 — 375 completion line", () => {
     expect(block).toMatch(
       /\.collection-strip\[data-collection-phase="complete"\] \.collection-strip-note[\s\S]*?display:\s*none/,
     );
-    // Partial keeps its nowrap note sentence (the real copy must not be pushed
-    // out of the fixed 64px strip).
-    expect(block).not.toContain('data-collection-phase="partial"');
+    // REEA-1624 — the settled PARTIAL miss carries the same HH:MM line and a
+    // stamp that narrows the count column, so it must wrap and drop the nbsp
+    // note row exactly like complete/degraded.
+    expect(block).toContain(
+      '.collection-strip[data-collection-phase="partial"] .collection-strip-count',
+    );
+    expect(block).toMatch(
+      /\.collection-strip\[data-collection-phase="partial"\] \.collection-strip-note[\s\S]*?display:\s*none/,
+    );
   });
 });
 
