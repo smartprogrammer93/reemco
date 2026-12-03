@@ -63,6 +63,22 @@ const fetchImpl = async (url: string): Promise<Response> => {
       ],
     });
   }
+  // REEA-1603 — Nahdi's own Algolia index (the storefront's per-locale
+  // `prod_*_products` map). It shares the `-dsn.algolia.net` host family with
+  // Eureka, so it is matched before the generic branch; the
+  // `nahdionline.com` HTML branch below stays as the last-resort shell.
+  if (url.includes("H9X4IH7M99-dsn.algolia.net")) {
+    return jsonResponse({
+      hits: [
+        {
+          sku: "103830664",
+          name: "Nescafe Classic Coffee 200g",
+          url: "https://ecombe.nahdionline.com/en/nescafe-classic-coffee-200g",
+          price: { SAR: { default: 2.3, default_original_formated: "2.80 SAR" } },
+        },
+      ],
+    });
+  }
   if (url.includes("-dsn.algolia.net")) {
     return jsonResponse({ hits: [{ itmn: "Nescafe Classic Coffee", objectID: "7001", clprc: 2.1, avaqt: 6 }] });
   }
@@ -108,6 +124,26 @@ const fetchImpl = async (url: string): Promise<Response> => {
       },
     });
     return htmlResponse(`<script type="application/ld+json">${ld}</script>`);
+  }
+  // REEA-1603 — the search service the Aster page itself reads. The hop's
+  // primary answer now comes from here, in the same record shape the SSR
+  // island embeds; the `www.myaster.com` HTML branch below stays as the
+  // last-resort shell.
+  if (url.includes("api.myaster.com")) {
+    return jsonResponse({
+      data: [
+        {
+          sku: "1068110",
+          name: "Nescafe Classic Coffee 200g",
+          brand: "NESCAFE",
+          inStock: true,
+          productUrl: "/p/nescafe-classic-coffee/1068110",
+          currency: "AED",
+          price: 2.9,
+          special_price: 2.15,
+        },
+      ],
+    });
   }
   if (url.includes("myaster.com")) {
     return htmlResponse(

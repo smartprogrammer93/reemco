@@ -21,6 +21,7 @@ const KW_ADAPTER_COUNT = COLLECTORS.filter(
 import { jarirFallbackKey } from "@/lib/collect/search-fallback";
 import type { NormalizedProduct } from "@/types/product";
 import {
+  asterApiHits,
   asterHits,
   astoreHits,
   amazonEgHits,
@@ -39,6 +40,7 @@ import {
   groupHits,
   jarirHits,
   luluHits,
+  nahdiAlgoliaHits,
   nahdiHits,
   LIVE_SEARCH_BUDGET_MS,
   LIVE_SEARCH_HITS_PER_PAGE,
@@ -1171,8 +1173,9 @@ describe("collectLiveResults", () => {
     expect(homeRuns).toBe(2); // one discovery chain total, not one per call
     expect(afterFirst).toBeGreaterThan(homeRuns);
     // Offers stay live: every call re-queries each retailer's search endpoint
-    // (eight across two calls once both algolia-host hops join the set).
-    expect(calls.filter((u) => u.includes("cnstrc.com") || u.includes("algolia.net"))).toHaveLength(8);
+    // (twelve across two calls once the Nahdi index — REEA-1603 — joins the
+    // two algolia-host hops).
+    expect(calls.filter((u) => u.includes("cnstrc.com") || u.includes("algolia.net"))).toHaveLength(12);
   });
 
   it("fails discovery on crafted credentials and never interpolates them into hop URLs (REEA-152)", async () => {
@@ -1419,7 +1422,10 @@ describe("collectLiveResults page width (REEA-156)", () => {
 
     const xciteBody = bodyOf((u) => u.includes("xcite.com"));
     expect(xciteBody?.requests?.[0]?.params?.hitsPerPage).toBe(n);
-    const eurekaBody = bodyOf((u) => u.includes("algolia.net"));
+    // REEA-1603 — Nahdi now shares the `-dsn.algolia.net` host family with
+    // Eureka, so the Eureka hop is matched by its own index path instead of
+    // the bare host.
+    const eurekaBody = bodyOf((u) => u.includes("/indexes/instant_records/"));
     expect(String(eurekaBody?.params)).toContain(`hitsPerPage=${n}`);
     const sultanBody = bodyOf((u) => u.includes("sultan-center.com"));
     expect(sultanBody?.pagesize).toBe(n);
@@ -2750,6 +2756,133 @@ describe("REEA-270 — Kuwait batch two adapters", () => {
       url: "https://ecombe.nahdionline.com/ar/103635949",
     });
     expect(hits[1].wasPrice).toBeUndefined();
+  });
+
+  it("asterApiHits reads the storefront's own search service and drops default-catalogue rows", () => {
+    // REEA-1603 — record shape measured live 2026-12-03 off
+    // `api.myaster.com/uae/ae/search/api/search?text=panadol` (the service the
+    // search page's own getServerSideProps calls): sku/name/brand/inStock/
+    // currency/price/special_price/productUrl, AED prices. The second record
+    // is the unrelated default-catalogue row the rendered `?q=` shell ships
+    // for every term — the query gate must drop it.
+    const payload = {
+      searchText: "panadol",
+      resultSize: 2,
+      data: [
+        {
+          sku: "101234567",
+          name: "Panadol Advance Paracetamol 500mg Tablets, Pack of 24's",
+          brand: "Panadol",
+          inStock: true,
+          productUrl: "/p/panadol-advance-24/101234567",
+          currency: "AED",
+          price: 14,
+          special_price: 12.6,
+        },
+        {
+          sku: "1068171",
+          name: "NeoCell Grassfed Collagen + Vit C & Biotin Tablets, Pack of 180's",
+          brand: "NeoCell",
+          inStock: true,
+          productUrl: "/p/neocell-collagen/1068171",
+          currency: "AED",
+          price: 199,
+          special_price: 79.6,
+        },
+      ],
+    };
+    const hits = asterApiHits(payload, "panadol");
+    expect(hits).toHaveLength(1);
+    expect(hits[0]).toMatchObject({
+      title: "Panadol Advance Paracetamol 500mg Tablets, Pack of 24's",
+      merchant: "Aster Pharmacy",
+      country: "KW",
+      brand: "Panadol",
+      price: 12.6,
+      wasPrice: 14,
+      currency: "AED",
+      url: "https://www.myaster.com/p/panadol-advance-24/101234567",
+      inStock: true,
+    });
+  });
+
+  it("asterApiHits keeps the list price when no promo is running and respects stock", () => {
+    const payload = {
+      data: [
+        {
+          sku: "102345678",
+          name: "Nurofen Cold & Flu Tablets, Pack of 24's",
+          inStock: false,
+          productUrl: "/p/nurofen-cold-flu-24/102345678",
+          currency: "AED",
+          price: 19,
+        },
+      ],
+    };
+    const hits = asterApiHits(payload, "nurofen");
+    expect(hits).toHaveLength(1);
+    expect(hits[0]).toMatchObject({ price: 19, currency: "AED", inStock: false });
+    expect(hits[0].wasPrice).toBeUndefined();
+  });
+
+  it("nahdiAlgoliaHits reads the storefront's own Algolia index and drops non-answers", () => {
+    // REEA-1603 — hit shape measured live 2026-12-03 off Nahdi's own index
+    // (`prod_en_products`): sku/name/url/image_url/manufacturer and the
+    // currency-keyed price block the storefront's client renders. The second
+    // record is the unrelated default-catalogue row the rendered `?q=` shell
+    // ships for every term — the query gate must drop it, which is exactly
+    // what the old SSR hop failed to do (0/7 on the pharmacy panel).
+    const payload = {
+      nbHits: 2,
+      hits: [
+        {
+          sku: "100015980",
+          objectID: "469768",
+          name: "Panadol Extra Tablet 24 pcs",
+          url: "https://ecombe.nahdionline.com/en/panadol-extra-tablet-24-pcs",
+          manufacturer: "Panadol",
+          price: {
+            SAR: {
+              default: 8,
+              default_formated: "8.00 SAR",
+              default_original_formated: "10.00 SAR",
+            },
+          },
+        },
+        {
+          sku: "104311209",
+          objectID: "470001",
+          name: "باقة العناية المتكاملة بالقلب",
+          url: "https://ecombe.nahdionline.com/ar/heart-care-package",
+          price: { SAR: { default: 71.6, default_formated: "71.60 ر س" } },
+        },
+      ],
+    };
+    const hits = nahdiAlgoliaHits(payload, "panadol");
+    expect(hits).toHaveLength(1);
+    expect(hits[0]).toMatchObject({
+      title: "Panadol Extra Tablet 24 pcs",
+      merchant: "Nahdi",
+      country: "KW",
+      price: 8,
+      wasPrice: 10,
+      currency: "SAR",
+      url: "https://ecombe.nahdionline.com/en/panadol-extra-tablet-24-pcs",
+      inStock: true,
+    });
+  });
+
+  it("nahdiAlgoliaHits skips records with no numeric price in the currency block", () => {
+    const payload = {
+      hits: [
+        { sku: "1", name: "Panadol 24 Tablets", price: {} },
+        { sku: "2", name: "Panadol Cold & Flu 24 Caplets", price: { SAR: { default: 16.05 } } },
+      ],
+    };
+    const hits = nahdiAlgoliaHits(payload, "panadol");
+    expect(hits).toHaveLength(1);
+    expect(hits[0]).toMatchObject({ title: "Panadol Cold & Flu 24 Caplets", price: 16.05 });
+    expect(hits[0].wasPrice).toBeUndefined();
   });
 
   it("ounassHits keeps priced island records and skips label records", () => {

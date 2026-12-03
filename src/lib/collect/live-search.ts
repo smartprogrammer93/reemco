@@ -951,14 +951,74 @@ export function zayoomHits(payload: unknown, query: string): SearchHit[] {
 }
 
 /**
- * Aster Pharmacy (REEA-378): hydration records of the SSR search page on the
- * Aster Online storefront (myaster.com). The island embeds each product
- * record inline — `sku`,`name`,`brand`,`inStock`,`currency`,`price`,
- * `special_price`,`productUrl` — so the hop parses the payload text directly,
- * the way the other HTML storefronts scan their cards. `special_price` is the
- * running promo: it carries the effective price and the list price becomes
- * wasPrice (the quadra convention). `currency` is passed through verbatim
- * like the PC Kuwait hop does — the storefront stamps it per record.
+ * Aster Pharmacy (REEA-1603): the storefront's OWN search service, which is
+ * what its search page calls server-side. The rendered
+ * `/online-pharmacy/searchresult` shell does NOT filter on `?q=` — measured
+ * live 2026-12-03, panadol and vitamin c return the same 1,356,528-byte page
+ * with `searchText:""` on its island and the same 52-record default
+ * catalogue, which is why the lane answered 1/7 on the pharmacy panel. The
+ * service the page actually reads (`facetResponse.currentUri` echoes
+ * `/api/search?...`; the client bundle resolves it against
+ * `SEARCH_SERVICE_BASE_URL = https://api.myaster.com/uae/ae/search/`) does
+ * filter: measured live 2026-12-03 with `text=<q>` it answered panadol 18,
+ * nurofen 2, vitamin c 1195, sunscreen 944, toothpaste 234, soap 628, hand
+ * sanitizer 28 real records. Every record carries the same
+ * `sku`,`name`,`brand`,`inStock`,`currency`,`price`,`special_price`,
+ * `productUrl` shape the SSR island embeds, so the mapping is identical to
+ * the HTML parser below: `special_price` is the running promo, the list price
+ * becomes wasPrice, and the currency label passes through verbatim.
+ */
+export function asterApiHits(payload: unknown, query: string): SearchHit[] {
+  const wrap = payload as { data?: unknown } | null;
+  const items = Array.isArray(wrap?.data) ? (wrap.data as Record<string, unknown>[]) : [];
+  const out: SearchHit[] = [];
+  const seen = new Set<string>();
+  for (const item of items) {
+    const title = String(item.name ?? "").trim();
+    if (!title || !queryGatePasses(title, query, MIN_SCORE)) continue;
+    const sku = String(item.sku ?? `${title}|${item.price}`);
+    if (seen.has(sku)) continue;
+    seen.add(sku);
+    const base = Number(item.price);
+    if (!Number.isFinite(base) || base <= 0) continue;
+    const special = Number(item.special_price);
+    const running = Number.isFinite(special) && special > 0 && special < base;
+    const urlPath = typeof item.productUrl === "string" ? item.productUrl : "";
+    const currency =
+      typeof item.currency === "string" && item.currency !== "" ? item.currency : undefined;
+    const inStock = item.inStock !== false;
+    const brand =
+      typeof item.brand === "string" && item.brand.trim() !== "" ? item.brand.trim() : undefined;
+    out.push({
+      title,
+      merchant: "Aster Pharmacy",
+      country: "KW",
+      ...(brand ? { brand } : {}),
+      price: running ? special : base,
+      // The service is the UAE storefront and stamps AED per record; a record
+      // without the label falls back to that same market, never to a guessed
+      // Kuwait price.
+      currency: currency ?? "AED",
+      url: `https://www.myaster.com${urlPath}`,
+      inStock,
+      ...(running ? { wasPrice: base } : {}),
+    });
+  }
+  return out;
+}
+
+/**
+ * Aster Pharmacy (REEA-378, now the last-resort hop): hydration records of the
+ * SSR search page on the Aster Online storefront (myaster.com). The island
+ * embeds each product record inline — `sku`,`name`,`brand`,`inStock`,
+ * `currency`,`price`,`special_price`,`productUrl` — so the hop parses the
+ * payload text directly, the way the other HTML storefronts scan their cards.
+ * `special_price` is the running promo: it carries the effective price and the
+ * list price becomes wasPrice (the quadra convention). `currency` is passed
+ * through verbatim like the PC Kuwait hop does — the storefront stamps it per
+ * record. REEA-1603: this shell is not query-filtered, so it is only tried
+ * when the search service is unreachable; its rows still pass the same query
+ * gate, so a default-catalogue record never masquerades as a match.
  */
 export function asterHits(html: string, query: string): SearchHit[] {
   const out: SearchHit[] = [];
@@ -1000,20 +1060,81 @@ export function asterHits(html: string, query: string): SearchHit[] {
 }
 
 /**
- * Nahdi Online (REEA-378): hydration records of the SSR search page. The
- * flight payload nests one object per product with a `price` object keyed by
- * currency (`default`, optional `default_original_formated` for the strike
- * price), a `sku`, and `name` fields around the price block. Field order is
- * not stable across records — names can sit before the price block and the
- * sku after it, or the other way — so the scanner anchors on the `price`
- * object and reads the rest of the record from a bounded window on BOTH
- * sides, pairing each field with its nearest occurrence so neighbouring
- * records do not bleed across. Titles ship bilingual: the Latin variant is
- * preferred among the nearest candidates (cross-locales match every
- * benchmark query), the Arabic one stays as the fallback for Arabic-first
- * records. Currency passes through verbatim so the served label stays
- * honest; no availability flag rides this payload, so `inStock` keeps the
- * same default the Shopify hops use when their variant omits it.
+ * Nahdi Online (REEA-1603): the storefront's OWN Algolia index, the one its
+ * client search view queries. The client bundle ships the app id, the public
+ * search-only key and the per-locale index names the storefront's own
+ * `algoliaSettings.indexes.SA` publishes (`prod_en_products` /
+ * `prod_ar_products`), so this hop is the storefront's own search contract,
+ * not a scraped shell. The rendered `/ar-sa/search?q=` page does NOT filter on
+ * the query either — measured live 2026-12-03, panadol and vitamin c return the
+ * same 848,999-byte page carrying the same 20 default-catalogue records
+ * (beauty packages and lab bundles), which is why the old hop answered 0/7.
+ * The index does filter: panadol 101 hits, nurofen 88, vitamin c 11152,
+ * sunscreen 1103, toothpaste 592, soap 916, hand sanitizer 94, each record
+ * carrying `sku`,`name`,`url`,`price[<currency>].default` (and
+ * `default_original_formated` for the strike price). Currency passes through
+ * verbatim so the served label stays honest; the payload carries no
+ * availability flag, so `inStock` keeps the same default the Shopify hops use.
+ */
+export function nahdiAlgoliaHits(payload: unknown, query: string): SearchHit[] {
+  const wrap = payload as { hits?: unknown } | null;
+  const items = Array.isArray(wrap?.hits) ? (wrap.hits as Record<string, unknown>[]) : [];
+  const out: SearchHit[] = [];
+  const seen = new Set<string>();
+  for (const item of items) {
+    const title = String(item.name ?? "").trim();
+    if (!title || !queryGatePasses(title, query, MIN_SCORE)) continue;
+    const priceBlock = item.price;
+    const byCurrency =
+      priceBlock && typeof priceBlock === "object"
+        ? (priceBlock as Record<string, Record<string, unknown>>)
+        : null;
+    const currency = byCurrency ? Object.keys(byCurrency)[0] : undefined;
+    const priced = currency ? byCurrency?.[currency] : undefined;
+    const price = Number(priced?.default);
+    if (!Number.isFinite(price) || price <= 0) continue;
+    const key = String(item.sku ?? item.objectID ?? `${title}|${price}`);
+    if (seen.has(key)) continue;
+    seen.add(key);
+    const url =
+      typeof item.url === "string" && item.url !== ""
+        ? item.url
+        : `https://www.nahdionline.com/ar-sa/search?q=${encodeURIComponent(query)}`;
+    // The strike price rides the same currency block, as a formatted label.
+    const orig = priced?.default_original_formated;
+    const wasPrice = typeof orig === "string" ? Number(orig.replace(/[^0-9.]/g, "")) : NaN;
+    out.push({
+      title,
+      merchant: "Nahdi",
+      country: "KW",
+      price,
+      currency: currency ?? "SAR",
+      url,
+      inStock: true,
+      ...(Number.isFinite(wasPrice) && wasPrice > price ? { wasPrice } : {}),
+    });
+  }
+  return out;
+}
+
+/**
+ * Nahdi Online (REEA-378, now the last-resort hop): hydration records of the
+ * SSR search page. The flight payload nests one object per product with a
+ * `price` object keyed by currency (`default`, optional
+ * `default_original_formated` for the strike price), a `sku`, and `name`
+ * fields around the price block. Field order is not stable across records —
+ * names can sit before the price block and the sku after it, or the other way
+ * — so the scanner anchors on the `price` object and reads the rest of the
+ * record from a bounded window on BOTH sides, pairing each field with its
+ * nearest occurrence so neighbouring records do not bleed across. Titles ship
+ * bilingual: the Latin variant is preferred among the nearest candidates
+ * (cross-locales match every benchmark query), the Arabic one stays as the
+ * fallback for Arabic-first records. Currency passes through verbatim so the
+ * served label stays honest; no availability flag rides this payload, so
+ * `inStock` keeps the same default the Shopify hops use when their variant
+ * omits it. REEA-1603: the shell is not query-filtered (its island ships a
+ * default catalogue for every term), so it is only tried when the Algolia
+ * index is unreachable; the same query gate still drops non-answers.
  */
 export function nahdiHits(html: string, query: string): SearchHit[] {
   const out: SearchHit[] = [];
@@ -2046,6 +2167,20 @@ async function attachEurekaCoupons(
   }
 }
 
+/**
+ * REEA-1603 — Nahdi's own Algolia search credentials, taken from the
+ * storefront's client bundle (`algoliasearch(appId, searchKey)` in the
+ * `_next/static/chunks` the page loads) and its published per-locale index
+ * map (`algoliaSettings.indexes.SA`). This is the search-only key the
+ * storefront ships to every browser, not a secret; it identifies the same
+ * index the storefront's search view reads, so the hop stays the retailer's
+ * own contract.
+ */
+export const NAHDI_ALGOLIA_APP_ID = "H9X4IH7M99";
+export const NAHDI_ALGOLIA_SEARCH_KEY = "2bbce1340a1cab2ccebe0307b1310881";
+export const NAHDI_ALGOLIA_INDEX_EN = "prod_en_products";
+export const NAHDI_ALGOLIA_INDEX_AR = "prod_ar_products";
+
 export const COLLECTORS: RetailerCollector[] = [
   {
     merchant: "Xcite",
@@ -2657,12 +2792,34 @@ export const COLLECTORS: RetailerCollector[] = [
     merchant: "Aster Pharmacy",
     country: "KW",
     collect: async (query, fetchImpl) => {
-      // REEA-378 — Aster's shopping hop is the Aster Online storefront
-      // (asterpharmacy.com itself lands on the corporate shell; myaster.com
-      // carries the priced listings). The SSR search page answers scripted
-      // GETs on the first attempt — measured live 2026-09-09: HTTP/~100 KB/
-      // ~0.4 s with the browser-shaped Accept combo — so the hop stays a
-      // plain fetchChecked without the challenge handshake.
+      // REEA-1603 — the storefront's own search service answers the query
+      // (`text=<q>`); the rendered `/searchresult` shell does not, so the
+      // lane used to answer 1/7 on the pharmacy panel. Measured live
+      // 2026-12-03: HTTP 200 in 0.2-0.6 s, JSON records in the same shape the
+      // SSR island embeds. The browser-shaped identity keeps the edge happy
+      // (the page's own server-side call sends the same Accept/language set).
+      try {
+        const res = await fetchChecked(
+          fetchImpl,
+          `https://api.myaster.com/uae/ae/search/api/search?text=${encodeURIComponent(query)}&pageSize=${LIVE_SEARCH_HITS_PER_PAGE}`,
+          {
+            headers: {
+              accept: "application/json",
+              "accept-language": "en",
+              "user-agent": "Mozilla/5.0",
+              "x-country-code": "AE",
+              "x-site-time-zone": "Asia/Dubai",
+              "x-language": "en",
+            },
+          },
+          AbortSignal.timeout(LIVE_SEARCH_TIMEOUT_MS),
+        );
+        return asterApiHits(await res.json(), query);
+      } catch {
+        // Last resort: the SSR shell. It is not query-filtered, but its rows
+        // still pass the query gate, so it can only ever contribute real
+        // matches — never a default-catalogue row dressed as an answer.
+      }
       const res = await fetchChecked(
         fetchImpl,
         `https://www.myaster.com/en/online-pharmacy/searchresult?q=${encodeURIComponent(query)}`,
@@ -2683,14 +2840,36 @@ export const COLLECTORS: RetailerCollector[] = [
     merchant: "Nahdi",
     country: "KW",
     collect: async (query, fetchImpl) => {
-      // REEA-378 — Nahdi's scripted-tolerant hop is the SSR search page on
-      // its working locale route: partial header sets get HTTP 403 from the
-      // edge, so the browser-shaped Accept combo is pinned (measured live
-      // 2026-09-09: HTTP/~200 KB/~2-2.7 s on Latin and Arabic queries alike,
-      // 20 priced records per page). The Arabic-first render carries both
-      // name variants per record, so the parser reads the Latin title when
-      // present and falls back to Arabic; the served currency label is
-      // verified per the acceptance mechanics before the next item stacks.
+      // REEA-1603 — the storefront's own Algolia index answers the query; the
+      // rendered `/ar-sa/search?q=` shell ships the same default catalogue for
+      // every term, so the lane used to answer 0/7 on the pharmacy panel.
+      // Arabic queries take the Arabic index (the storefront's own per-locale
+      // map), Latin queries the English one. Measured live 2026-12-03: HTTP
+      // 200 in 0.2-0.9 s on both locales.
+      const index = /[؀-ۿ]/.test(query) ? NAHDI_ALGOLIA_INDEX_AR : NAHDI_ALGOLIA_INDEX_EN;
+      try {
+        const res = await fetchChecked(
+          fetchImpl,
+          `https://${NAHDI_ALGOLIA_APP_ID}-dsn.algolia.net/1/indexes/${index}/query`,
+          {
+            method: "POST",
+            headers: {
+              "content-type": "application/json",
+              "x-algolia-api-key": NAHDI_ALGOLIA_SEARCH_KEY,
+              "x-algolia-application-id": NAHDI_ALGOLIA_APP_ID,
+            },
+            body: JSON.stringify({ query, hitsPerPage: LIVE_SEARCH_HITS_PER_PAGE }),
+          },
+          AbortSignal.timeout(LIVE_SEARCH_TIMEOUT_MS),
+        );
+        return nahdiAlgoliaHits(await res.json(), query);
+      } catch {
+        // Last resort: the SSR shell (not query-filtered, same gate as above).
+      }
+      // REEA-378 — the scripted-tolerant SSR route: partial header sets get
+      // HTTP 403 from the edge, so the browser-shaped Accept combo is pinned
+      // (measured live 2026-09-09: HTTP/~200 KB/~2-2.7 s on Latin and Arabic
+      // queries alike). It is only a fallback now (REEA-1603).
       const res = await fetchChecked(
         fetchImpl,
         `https://www.nahdionline.com/ar-sa/search?q=${encodeURIComponent(query)}`,
