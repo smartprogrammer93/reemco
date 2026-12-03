@@ -536,8 +536,8 @@ let relayFailure = "";
  * advertises and how much of it is left. These ride the /api/echo relay cell
  * so the ceiling is read from the provider, not guessed from our own counter.
  */
-export type RelayRateLimit = { limit: string | null; remaining: string | null; reset: string | null; status: number | null };
-let lastRelayRateLimit: RelayRateLimit = { limit: null, remaining: null, reset: null, status: null };
+export type RelayRateLimit = { limit: string | null; remaining: string | null; reset: string | null; status: number | null; at: number | null };
+let lastRelayRateLimit: RelayRateLimit = { limit: null, remaining: null, reset: null, status: null, at: null };
 export function relayRateLimit(): RelayRateLimit {
   return lastRelayRateLimit;
 }
@@ -547,6 +547,7 @@ function noteRelayRateLimit(res: Response): void {
     remaining: res.headers.get("x-ratelimit-remaining"),
     reset: res.headers.get("x-ratelimit-reset"),
     status: res.status,
+    at: Date.now(),
   };
 }
 /** Which launch arg set answered (-1 until a browser is up). */
@@ -1395,6 +1396,31 @@ async function spendSharedRelaySlot(
     // that still falls inside the rolling window, and refuses when that estimate
     // is already at the limit — so the deployment never crosses the provider's
     // real count, at the cost of being conservative near a boundary.
+    // REEA-1465 — the provider publishes its own accounting, so USE it. This is
+    // the measurement that proves our estimate was the problem: on the served
+    // head f84b3a684e48, `/api/echo` returned `rateLimit { limit: "20, 20;w=60",
+    // remaining: "9" }` while our gate reported `headroom 0 / used 20` and
+    // refused the Next Store probe with "budget spent" — we were refusing calls
+    // the provider would have served. The rolling estimate below weights the
+    // PREVIOUS window by the share of it still inside the current one, so after
+    // one busy minute it reports the limit as spent for roughly half of the next
+    // minute, halving real throughput. The provider's `remaining` is the truth;
+    // the local estimate is only the fallback for the first call of a process.
+    const provider = lastRelayRateLimit;
+    if (provider.at !== null && provider.remaining !== null && now - provider.at < limits.windowMs) {
+      const left = Number(provider.remaining);
+      if (Number.isFinite(left)) {
+        if (left <= 0) {
+          relayFailure = `${id} relay budget spent deployment-wide (provider reports 0 of ${
+            provider.limit ?? limits.limit
+          } left)`;
+          return false;
+        }
+        lastRelayRateLimit = { ...provider, remaining: String(left - 1), at: now };
+        await kv.incr(relayBudgetKey(id, windowId), ttl).catch(() => null);
+        return true;
+      }
+    }
     const elapsedFraction = (now % limits.windowMs) / limits.windowMs;
     if (kv.get) {
       const [prevRaw, curRaw] = await Promise.all([
