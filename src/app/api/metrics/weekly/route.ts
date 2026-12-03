@@ -248,6 +248,17 @@ import type { FunnelEvent } from "@/lib/events";
 // null, never 0%. The card predicates behind the counters live in
 // lib/coverage-metrics.ts and lib/coupon-rows.ts (the renderer's own chain).
 import { ratioOf } from "@/lib/coverage-metrics";
+// REEA-1623 — the counter-coverage contract (REEA-1621): every counter a
+// release AC may read publishes its ship date, its coverage window and an
+// explicit partial flag + reason on the wire. Pure helper, one clock reading
+// per response, so no two blocks can disagree about "now".
+import {
+  COVERAGE_COUNTERS_SHIPPED_AT,
+  SHOPPER_CTR_BASIS_SHIPPED_AT,
+  SHOPPER_TTV_COUNTER_SHIPPED_AT,
+  ZERO_OFFER_COUNTER_SHIPPED_AT,
+  counterCoverageMetadata,
+} from "@/lib/coverage-window";
 // REEA-1554 — the per-lane query/shelf bases are derived from the SAME daily
 // evidence /api/lane-health publishes, through the SAME pure builder, so the
 // weekly block and the lane-health payload cannot drift apart.
@@ -507,8 +518,18 @@ function w48ReconciliationRow(
   pdpViews: Record<string, number>,
   shares: Record<string, number>,
   stamp: string,
+  nowMs: number,
 ): Record<string, unknown> {
   const week = W48_RECONCILIATION_WEEK;
+  // REEA-1623 — the W48 row is a counter a gate line may read (the CTR
+  // basis), so it publishes the same coverage metadata as a live week. W48 is
+  // pre-ship for both beacons, so `partial` is true with the pre-ship reason.
+  const ctrCoverage = counterCoverageMetadata({
+    week,
+    shippedAt: SHOPPER_CTR_BASIS_SHIPPED_AT,
+    nowMs,
+    counterLabel: "offer-link-ctr-shopper",
+  });
   const pick = (m: Record<string, number>): number | null =>
     Object.prototype.hasOwnProperty.call(m, week) ? nonNegInt(m[week]) : null;
   const clicksN = pick(clicks);
@@ -553,6 +574,8 @@ function w48ReconciliationRow(
       served_stamp: stamp,
       published: false,
       note: W48_BASIS_RECONCILIATION,
+      // REEA-1623 — the counter-coverage contract (REEA-1621).
+      ...ctrCoverage,
     },
     note:
       "reconciliation-only row: the shared weekly-counter store holds no record for this week, so the serve counters (searches, offers_by_retailer, latency bands, …) are ABSENT rather than zero. The CTR basis fields are read from the same 90-day anonymous event store every other week uses; a null basis integer means the store retains no row for that week.",
@@ -886,6 +909,9 @@ export function weeklyResponse(
   // an empty, reason-labelled block rather than a fabricated rate.
   laneEvidence: LaneHealthState | null = null,
 ): Response {
+  // REEA-1623 — one clock reading for the whole response: every counter block
+  // on this payload describes the same coverage instant.
+  const nowMs = Date.now();
   const weeks: Record<string, unknown> = {};
   const keys = Object.keys(read.weeks).sort().slice(-windowWeeks);
   for (const week of keys) {
@@ -952,6 +978,36 @@ export function weeklyResponse(
     const coverageShipNote = coverageComplete
       ? null
       : `partial week: the coverage counters shipped ${new Date(COVERAGE_COUNTERS_SHIPPED_AT_MS).toISOString().slice(0, 10)} and record only serves after that; numerator and denominator share this post-ship population, so read it as a partial-window rate, not a full-week one.`;
+    // REEA-1623 — the explicit coverage metadata for every counter a gate line
+    // may read. The `partial` flag is authoritative: it is true for a week in
+    // progress (even when every recorded day is post-ship) and for any week
+    // that includes a pre-ship day or the ship day itself. `partial_week` on
+    // the pre-existing comparison-depth basis is left untouched (additive
+    // only); `partial` is the new scored-coverage gate.
+    const coverageCountersCoverage = counterCoverageMetadata({
+      week,
+      shippedAt: COVERAGE_COUNTERS_SHIPPED_AT,
+      nowMs,
+      counterLabel: "coverage counters",
+    });
+    const ttvCoverage = counterCoverageMetadata({
+      week,
+      shippedAt: SHOPPER_TTV_COUNTER_SHIPPED_AT,
+      nowMs,
+      counterLabel: "shopper-ttv",
+    });
+    const zeroOfferCoverage = counterCoverageMetadata({
+      week,
+      shippedAt: ZERO_OFFER_COUNTER_SHIPPED_AT,
+      nowMs,
+      counterLabel: "zero-offer-searches",
+    });
+    const ctrCoverage = counterCoverageMetadata({
+      week,
+      shippedAt: SHOPPER_CTR_BASIS_SHIPPED_AT,
+      nowMs,
+      counterLabel: "offer-link-ctr-shopper",
+    });
     const kuwaitNum = nonNegInt(w.kuwait_answer_serves);
     const kuwaitDen = nonNegInt(w.kuwait_answer_denominator);
     const kuwaitRatio = ratioOf(kuwaitNum, kuwaitDen);
@@ -1010,6 +1066,11 @@ export function weeklyResponse(
         note:
           "the Pareto basis above is the term-level shopper dead-end read; `zero_offer_searches` remains the stored serve-level counter and excludes explicit probe serves from this build on.",
         served_stamp: servedStamp(),
+        // REEA-1623 — the counter-coverage contract (REEA-1621): ship date,
+        // coverage window, and the explicit partial flag. The zero-offer
+        // counter predates the retained read window, so every served week is
+        // post-ship; an in-progress week is still partial.
+        ...zeroOfferCoverage,
       },
       offers_by_retailer: w.offers_by_retailer,
       // REEA-871/REEA-1148 — all-serve outcome split, published under honest
@@ -1096,9 +1157,10 @@ export function weeklyResponse(
             "bot/health-check serves are INCLUDED in both terms — this is a shelf-quality metric, not shopper traffic; no locale filter (EN and AR pooled); no viewport filter; possible-mismatch offers are excluded from the merchant count by the sanity gate; duplicate cards are folded by productId and duplicate offer rows by merchant+price+URL.",
           window: week,
           served_stamp: servedStamp(),
-          counter_shipped_at: new Date(COVERAGE_COUNTERS_SHIPPED_AT_MS)
-            .toISOString()
-            .slice(0, 10),
+          // REEA-1623 — ship date, coverage window and the explicit partial
+          // flag. `partial_week` below is the legacy REEA-1485 field, kept
+          // unchanged (additive only); `partial` is the scored-coverage gate.
+          ...coverageCountersCoverage,
           partial_week: !coverageComplete,
           note: coverageShipNote,
         },
@@ -1168,6 +1230,18 @@ export function weeklyResponse(
         p75_ms: ttv.p75_ms,
         p90_ms: ttv.p90_ms,
         samples: ttv.samples,
+        // REEA-1623 — the counter-coverage contract (REEA-1621). The TTV band
+        // counters shipped 2026-11-28, before the retained read window, so a
+        // completed week after that date is a complete read; an in-progress
+        // week (or a week that includes the ship day) is partial. Additive:
+        // the four percentile/sample keys above are unchanged.
+        basis: {
+          week,
+          population:
+            "cold live-collection serves only; a fresh memo hit's first paint is a cache read, and a serve whose document carries no card records no sample",
+          ...ttvCoverage,
+          served_stamp: servedStamp(),
+        },
       },
       // REEA-1307 — one reconciliation line per week. The arithmetic is
       // reproducible from the payload alone; `unexplained` is the non-bot-UA
@@ -1230,6 +1304,12 @@ export function weeklyResponse(
         served_stamp: servedStamp(),
         published: ctrValue !== null,
         note: week === "2026-W48" ? W48_BASIS_RECONCILIATION : null,
+        // REEA-1623 — the counter-coverage contract (REEA-1621). The CTR
+        // basis is complete only after BOTH page-view beacons shipped, so the
+        // counter date is the later one (product_view, 2026-11-29). A week in
+        // progress or one that includes a pre-ship day is partial even when
+        // `published` is true.
+        ...ctrCoverage,
       },
       offer_link_ctr_shopper_null_reason: ctrNullReason,
       // REEA-1237 (PM scope extension, v5 read) — the zero-offer /
@@ -1286,9 +1366,10 @@ export function weeklyResponse(
             "bot/health-check serves (the shared UA predicate, lib/bot-ua.ts) are excluded from BOTH terms; serves that painted zero cards (zero-offer or pending shells) are excluded from both terms; locale is not a filter — EN and AR serves are counted in the same denominators.",
           window: week,
           served_stamp: servedStamp(),
-          counter_shipped_at: new Date(COVERAGE_COUNTERS_SHIPPED_AT_MS)
-            .toISOString()
-            .slice(0, 10),
+          // REEA-1623 — ship date, coverage window and the explicit partial
+          // flag. `partial_week` below is the legacy REEA-1485 field, kept
+          // unchanged (additive only); `partial` is the scored-coverage gate.
+          ...coverageCountersCoverage,
           partial_week: !coverageComplete,
           note: coverageShipNote,
         },
@@ -1314,6 +1395,10 @@ export function weeklyResponse(
             "none beyond the depth definition: bot serves are INCLUDED here, exactly as in comparison_depth, so the share reconciles with the published cards_total; no locale filter.",
           window: week,
           served_stamp: servedStamp(),
+          // REEA-1623 — this share derives from the comparison-depth counters,
+          // so it publishes the same ship date and coverage window as the
+          // depth block. Additive: no existing value changes.
+          ...coverageCountersCoverage,
         },
         null_reason:
           foreignOnlyRatio !== null
@@ -1346,9 +1431,10 @@ export function weeklyResponse(
             "bot serves are INCLUDED (the coupon question is about the shelf, not about who asked); no locale filter — EN and AR serves are counted in the same denominator. Derived was-price entries are excluded from the coupon definition, not from the denominator.",
           window: week,
           served_stamp: servedStamp(),
-          counter_shipped_at: new Date(COVERAGE_COUNTERS_SHIPPED_AT_MS)
-            .toISOString()
-            .slice(0, 10),
+          // REEA-1623 — ship date, coverage window and the explicit partial
+          // flag. `partial_week` below is the legacy REEA-1485 field, kept
+          // unchanged (additive only); `partial` is the scored-coverage gate.
+          ...coverageCountersCoverage,
           partial_week: !coverageComplete,
           note: coverageShipNote,
         },
@@ -1377,6 +1463,7 @@ export function weeklyResponse(
       pdpViews,
       shares,
       servedStamp(),
+      nowMs,
     );
   }
   // Keep the map in ISO-week order for readers: the reconciliation row is
@@ -1502,7 +1589,11 @@ export function weeklyResponse(
         // wire, so a harness author does not have to read the code.
         probe_identification:
           "probe_serves is an aggregate integer of served live searches explicitly labelled by a smoke/QA harness. IDENTIFICATION IS EXPLICIT, NEVER A UA GUESS: the request must carry `X-Reemco-Probe: 1` (the documented header) or the reserved `?probe=1` query parameter. Both the server predicate (lib/probe.ts) and the harnesses under scripts/ plus the scheduled uptime/deploy probes apply the label. A labelled probe is excluded from the demand Pareto and from the zero-offer numerator, is not counted as a shopper page_view, and is counted once in `probe_serves` (unless its UA already matched the bot predicate, in which case bot precedence counts it in `bot_serves`). Legacy pre-label probes used `q=<letter><epoch-ms>-<n>`; those terms are removed from the published Pareto at read time and reported in `top_queries_basis`/`zero_offer_searches_basis` without rewriting the stored map. Aggregate only: no per-serve row, no session id, no query beyond the existing term map.",
-        source: "REEA-1148 bet #2 AC-6c/AC-8; REEA-1009 S1b; REEA-1200 bet 7C AC 7C-3/7C-4; REEA-1237 shopper CTR basis + top-query Pareto (v5 read); REEA-1255 WhatsApp share counter; REEA-1307 shopper-visible TTV + traffic reconciliation + CTR denominator floor; REEA-1334 zero-exact-match recovery-shelf split; REEA-1396 page_view/share reconciliation — product_view denominator + share-click page-view gate + basis-labelled CTR + W48 annotation; REEA-1451 Kuwait-answer rate + foreign-only card share + coupon coverage (additive, basis/null_reason labelled, no existing key redefined); REEA-1463 explicit probe-serve exclusion from the Pareto and zero-offer signal (probe_serves/probe_serves_pct + basis, legacy term filter); REEA-1485 comparison_depth basis/null_reason/methodology labelling (REEA-1482 metric contract §8, additive only); band definitions unchanged (REEA-871/REEA-884)",
+        // REEA-1623 — the counter-coverage contract from REEA-1621, stated on
+        // the wire so no reader has to infer a complete read from silence.
+        counter_coverage:
+          "Every counter a release AC may read publishes `counter_shipped_at` (the UTC date the counter shipped), `coverage_window` ({start, end, days_covered, days_missing} for the named ISO week's seven UTC days), `week_closed`, and an explicit `partial` + `partial_reason`. `partial` is true whenever the week is in progress (the last UTC day has not closed, week_closed false), whenever any of the week's days predates the counter, and whenever the ship day itself falls inside the week (that day carries only post-ship serves). A completed week fully after the ship date is the only complete read. The legacy `partial_week` on comparison_depth is kept unchanged for contract stability; `partial` is the scored-coverage gate. `coverage_window.days_covered` counts days that have begun and are on/after the ship date; the current UTC day counts as begun. The ship dates are one-time build facts and do not move on redeploy: comparison_depth/kuwait_answer_rate/coupon_coverage/foreign_only_card_share 2026-11-30, shopper_ttv 2026-11-28, offer_link_ctr_shopper 2026-11-29 (both page-view beacons), zero_offer_searches 2026-09-12. No metric value is changed by this contract; the fields are additive.",
+        source: "REEA-1148 bet #2 AC-6c/AC-8; REEA-1009 S1b; REEA-1200 bet 7C AC 7C-3/7C-4; REEA-1237 shopper CTR basis + top-query Pareto (v5 read); REEA-1255 WhatsApp share counter; REEA-1307 shopper-visible TTV + traffic reconciliation + CTR denominator floor; REEA-1334 zero-exact-match recovery-shelf split; REEA-1396 page_view/share reconciliation — product_view denominator + share-click page-view gate + basis-labelled CTR + W48 annotation; REEA-1451 Kuwait-answer rate + foreign-only card share + coupon coverage (additive, basis/null_reason labelled, no existing key redefined); REEA-1463 explicit probe-serve exclusion from the Pareto and zero-offer signal (probe_serves/probe_serves_pct + basis, legacy term filter); REEA-1485 comparison_depth basis/null_reason/methodology labelling (REEA-1482 metric contract §8, additive only); REEA-1623 counter coverage metadata (ship date, coverage window, partial + reason) on every gate-read counter, additive only; band definitions unchanged (REEA-871/REEA-884)",
       },
     },
     { headers: { "cache-control": "no-store" } },

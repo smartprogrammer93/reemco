@@ -226,6 +226,16 @@ export async function GET(req?: Request): Promise<Response> {
           exclusions: "none in this block; the population split is published separately",
           note:
             "the bounded retry ladder inside one collector run is ONE attempt, so it does not multiply this denominator",
+          // REEA-1623 — the scored basis carries its own coverage flag
+          // (REEA-1621), so a reader does not have to join the window's
+          // covered/missing days and reset_at by hand to learn that the
+          // attempt rate is partial. Each lane row repeats the verdict on
+          // `lanes[].basis.attempt`.
+          partial: coverage.missingDays.length > 0,
+          partial_reason:
+            coverage.missingDays.length > 0
+              ? `the scored attempt basis covers ${coverage.coveredDays.length}/7 UTC days of the seven-day window; missing ${coverage.missingDays.join(", ")} (oldest retained record ${coverage.resetAt ?? "none"}), so the attempt rate is scored on only the days that carry evidence`
+              : null,
         },
         query: {
           label: LANE_BASIS_QUERY,

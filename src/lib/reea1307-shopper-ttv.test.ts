@@ -240,7 +240,17 @@ describe("REEA-1307 — the weekly payload", () => {
   it("publishes null TTV percentiles and a zero reconciliation for a week with no sample", async () => {
     const body = await payload({ [WEEK]: emptyWeek() }, {}, {});
     const w = body.weeks[WEEK];
-    expect(w.shopper_ttv).toEqual({ p50_ms: null, p75_ms: null, p90_ms: null, samples: 0 });
+    // REEA-1623 — the TTV block now also carries its additive coverage basis;
+    // the four percentile/sample keys keep their exact values.
+    expect(w.shopper_ttv).toMatchObject({
+      p50_ms: null,
+      p75_ms: null,
+      p90_ms: null,
+      samples: 0,
+    });
+    expect(
+      (w.shopper_ttv as { basis: Record<string, unknown> }).basis,
+    ).toMatchObject({ counter_shipped_at: "2026-11-28" });
     expect(w.traffic_reconciliation).toMatchObject({
       searches: 0,
       bot_serves: 0,

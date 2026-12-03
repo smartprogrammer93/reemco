@@ -223,6 +223,15 @@ export interface LaneAttemptBasis {
   /** Runs that returned a usable answer (attempts − failures). */
   answered: number;
   successRate: number;
+  /**
+   * REEA-1623 — the scored basis carries its own coverage flag (REEA-1621):
+   * true when the seven-day scoring window does not cover every day, or when
+   * the block is a one-day in-progress bucket. A reader must not have to
+   * combine `window.covered_days`/`missing_days`/`reset_at` by hand to learn
+   * that the scored rate is partial.
+   */
+  partial: boolean;
+  partial_reason: string | null;
 }
 
 /**
@@ -603,15 +612,57 @@ function storedFillLowerBoundReason(): string {
   return `the joint shelf/answer counter (shelf_answered: a presented serve whose live hop answered) shipped ${LANE_SHELF_ANSWERED_COUNTER_SHIPPED_AT}; a covered day recorded before it has no joint reading, so stored_fill is published as the non-negative lower bound max(0, shelf_presented - answered), not the exact presented-but-unanswered count`;
 }
 
+/** REEA-1623 — the window coverage the scored attempt basis was folded over. */
+export interface LaneAttemptCoverageInput {
+  coveredDays: readonly string[];
+  missingDays: readonly string[];
+  resetAt: string | null;
+}
+
+/**
+ * REEA-1623 — the scored attempt basis carries its own coverage flag
+ * (REEA-1621). A seven-day window with missing evidence, or a one-day
+ * in-progress bucket, is partial; the reason names the exact days so a reader
+ * does not have to combine `window.covered_days`/`missing_days`/`reset_at` by
+ * hand. A full seven-day window with no missing day is the only complete read.
+ */
+function attemptBasisCoverage(
+  days: readonly string[],
+  coverage?: LaneAttemptCoverageInput,
+): { partial: boolean; partial_reason: string | null } {
+  if (coverage && coverage.missingDays.length > 0) {
+    return {
+      partial: true,
+      partial_reason: `the scored attempt basis covers ${coverage.coveredDays.length}/7 UTC days of the seven-day window; missing ${coverage.missingDays.join(", ")} (oldest retained record ${coverage.resetAt ?? "none"}), so the attempt rate is scored on only the days that carry evidence`,
+    };
+  }
+  if (days.length < 7) {
+    return {
+      partial: true,
+      partial_reason:
+        days.length === 1
+          ? `the scored attempt basis covers only ${days[0]}, an in-progress UTC bucket, not the seven complete days quarantine scores`
+          : `the scored attempt basis covers only ${days.length} of 7 UTC days, so the rate is not a complete seven-day read`,
+    };
+  }
+  return { partial: false, partial_reason: null };
+}
+
 /**
  * REEA-1554 — build one lane's three basis blocks plus the population split,
  * from the SAME stored day records. Attempt basis and query basis are derived
  * here together, so a reader can compare them on one payload and neither can
  * be published without the other.
+ *
+ * REEA-1623 — `attemptCoverage` is the state-wide window coverage the caller
+ * already publishes (`window.covered_days`/`missing_days`/`reset_at`); the
+ * attempt block repeats the partial verdict so the scored basis is not the one
+ * block on the payload that omits it.
  */
 export function laneBasisBlocks(
   lane: LaneHealth | undefined,
   days: readonly string[],
+  attemptCoverage?: LaneAttemptCoverageInput,
 ): LaneBasisBlocks {
   const t = laneBasisTotals(lane, days);
   const answered = Math.max(0, t.attempts - t.failures);
@@ -630,6 +681,7 @@ export function laneBasisBlocks(
   // shelf population as the shelf block, so the drop rate cannot describe a
   // different card population than the shelf rate beside it.
   const matchDropPartial = laneMatchDropWindowIsPartial(days);
+  const attemptPartial = attemptBasisCoverage(days, attemptCoverage);
   return {
     attempt: {
       basis: LANE_BASIS_ATTEMPT,
@@ -637,6 +689,10 @@ export function laneBasisBlocks(
       failures: t.failures,
       answered,
       successRate: t.attempts > 0 ? answered / t.attempts : 0,
+      // REEA-1623 — the scored basis states its own coverage, not only the
+      // window block above it.
+      partial: attemptPartial.partial,
+      partial_reason: attemptPartial.partial_reason,
     },
     query: {
       basis: LANE_BASIS_QUERY,
@@ -835,6 +891,9 @@ export function laneHealthTable(
   const quarantine = computeLaneQuarantine(state, now);
   const byName = new Map(quarantine.lanes.map((l) => [l.merchant, l] as const));
   const window = laneQuarantineWindow(now);
+  // REEA-1623 — the same state-wide coverage the route publishes, passed into
+  // the scored attempt basis so that block carries the partial flag itself.
+  const coverage = laneWindowCoverage(state, now);
   const today = utcDayOf(now);
   const rows: LaneHealthRow[] = [];
   for (const [merchant, lane] of Object.entries(state.lanes)) {
@@ -857,7 +916,11 @@ export function laneHealthTable(
       successFloor: floor,
       meetsFloor: successRate >= floor,
       requiredCoverage: isMustCarryLane(merchant),
-      basis: laneBasisBlocks(lane, window.days),
+      basis: laneBasisBlocks(lane, window.days, {
+        coveredDays: coverage.coveredDays,
+        missingDays: coverage.missingDays,
+        resetAt: coverage.resetAt,
+      }),
       today: {
         day: today,
         attempts: todayAttempts,
