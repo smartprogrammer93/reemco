@@ -123,6 +123,18 @@ describe("REEA-1218 — scope gate reads the Arabic query", () => {
     expect(carriesQueryIdentity("سوني", "Sony WH-1000XM6 Headphones")).toBe(true);
   });
 
+  // REEA-1494 AC-6 — the demand-head AR panel includes `بندول`, the colloquial
+  // spelling without the alef. Measured live it was a 0-card dead end while
+  // `بانادول` returned 4 cards; the alias must dispatch and match the same
+  // Panadol family as the canonical spelling.
+  it("resolves the colloquial بندول spelling to the Panadol family", () => {
+    expect(latinBridgeDispatch("بندول")).toBe("panadol");
+    expect(arabicQueryAlias("بندول")?.to).toBe("panadol");
+    expect(carriesFamilyAlias("بندول", "Panadol Advance 48 Tablets")).toBe(true);
+    expect(carriesQueryIdentity("بندول", "Panadol Advance 48 Tablets")).toBe(true);
+    expect(classifyProductScope("بندول", "Panadol Advance 48 Tablets").productScope).not.toBe("related");
+  });
+
   it("does not demote accessories under an Arabic category query", () => {
     expect(classifyProductScope("جوال", "Samsung Galaxy S25 Ultra Phone").productScope).toBe("primary");
     expect(classifyProductScope("جوال", "Samsung Galaxy S25 Ultra Silicone Case").productScope).toBe("accessory");

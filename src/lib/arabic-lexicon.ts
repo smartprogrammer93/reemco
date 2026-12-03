@@ -311,7 +311,11 @@ const ENTRIES: readonly ArabicAliasEntry[] = [
   { kind: "category", arabic: ["فيتامين", "فيتامينات"], latin: "vitamin", forms: ["vitamin", "vitamins", "supplement"] },
   {
     kind: "family",
-    arabic: ["بانادول", "بنادول", "بانادول اكسترا", "بنادول اكسترا"],
+    // REEA-1494 — `بندول` is the colloquial Kuwaiti spelling shoppers type
+    // (measured live: it returned 0 cards while `بانادول` returned 4). The
+    // missing alef is a spelling variant of the same Panadol family, not a
+    // different product, so it rides this curated family.
+    arabic: ["بانادول", "بنادول", "بندول", "بانادول اكسترا", "بنادول اكسترا", "بندول اكسترا"],
     latin: "panadol",
     forms: ["panadol", "panadrex", "paracetamol"],
   },
@@ -324,7 +328,7 @@ const ENTRIES: readonly ArabicAliasEntry[] = [
   { kind: "model", arabic: ["فولد"], latin: "fold", forms: ["fold"] },
   { kind: "model", arabic: ["برو"], latin: "pro", forms: ["pro"] },
   { kind: "model", arabic: ["نوت"], latin: "note", forms: ["note"] },
-  { kind: "model", arabic: ["بنادول", "بانادول"], latin: "panadol", forms: ["panadol"] },
+  { kind: "model", arabic: ["بنادول", "بانادول", "بندول"], latin: "panadol", forms: ["panadol"] },
   { kind: "brand", arabic: ["سامسونج", "سامسونغ", "سامسونق"], latin: "samsung", forms: ["samsung"], brand: "Samsung" },
   { kind: "brand", arabic: ["سوني"], latin: "sony", forms: ["sony"], brand: "Sony" },
   { kind: "brand", arabic: ["ال جي", "إل جي", "جي"], latin: "lg", forms: ["lg"], brand: "LG" },
