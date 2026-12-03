@@ -61,6 +61,7 @@ import {
   browserClearedHtml,
   browserLastError,
   jinaClearedHtml,
+  jinaLastFailure,
   readLaneHits,
   relayLastFailure,
   relayClearedHtml,
@@ -300,6 +301,74 @@ export const LIVE_SEARCH_HITS_PER_PAGE = 24;
 // pause that clears the sibling Shopify edges (REEA-1147) and still fits the
 // lane's two-attempt budget.
 export const AMAZON_RETRY_BACKOFF_MS = 700;
+
+/**
+ * REEA-1612 — the amazon.eg identity ladder. Measured live 2026-12-03 from the
+ * coder container, same URL, same second, `accept-encoding` pinned empty as
+ * REEA-397 requires:
+ *
+ *   bare `user-agent: Mozilla/5.0`   -> HTTP 200, 1,233 KB, 48 cards
+ *   full Chrome/131 + client hints   -> HTTP 200, 1,624 KB, 60 cards, 63 prices
+ *   Googlebot/2.1                    -> HTTP 200,   939 KB, 48 cards, and a
+ *                                       DIFFERENT (cached SEO) document title
+ *
+ * So the crawler identity is real here but REDUCED — the exact trap the ticket
+ * warns about — while the browser identity carries 25% more real offers. The
+ * ladder leads with the browser shape and keeps the verified-crawler shape as
+ * the second attempt, because a zone that answers Googlebot is still answering
+ * with genuine priced cards (48), not with a shell.
+ */
+export const AMAZON_EG_IDENTITIES: readonly Record<string, string>[] = [
+  {
+    accept: "text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,*/*;q=0.8",
+    "accept-language": "en-US,en;q=0.9",
+    "user-agent":
+      "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
+    "sec-ch-ua": '"Chromium";v="131", "Not_A Brand";v="24"',
+    "sec-ch-ua-mobile": "?0",
+    "sec-ch-ua-platform": '"Windows"',
+    "sec-fetch-dest": "document",
+    "sec-fetch-mode": "navigate",
+    "sec-fetch-site": "none",
+    "upgrade-insecure-requests": "1",
+    // REEA-397 — pinned empty on purpose (the Node runtime otherwise injects
+    // `br, gzip, deflate`, which this edge answers with instant 503s).
+    "accept-encoding": "",
+  },
+  {
+    accept: "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
+    "accept-language": "en-US,en;q=0.9",
+    "user-agent": "Mozilla/5.0 (compatible; Googlebot/2.1; +http://www.google.com/bot.html)",
+    "accept-encoding": "",
+  },
+];
+
+/**
+ * REEA-1612 — "a 200 is not a match". amazon.eg answers a throttled request
+ * with HTTP 200 and a search-results shell that carries NO `s-search-result`
+ * cards at all (measured 2026-12-03: after ~6 rapid requests the same URL
+ * degraded 48 cards -> 18 -> 0 while still answering 200 and the same title).
+ * Counting that as an answered no-match is the lie the ticket warns about: the
+ * lane reads healthy while the shelf got nothing.
+ *
+ * A GENUINE no-match page is different — it says so in the document ("No
+ * results for ...", "did not match any products") — so only the silent 200 is
+ * reclassified as a transient failure worth a second identity.
+ */
+export function amazonEgThrottled(html: string): boolean {
+  if (/data-component-type="s-search-result"/.test(html)) return false;
+  if (/No results for|did not match any products|Try checking your spelling/i.test(html)) return false;
+  // Only an amazon.eg search document can be the shell. Require the search
+  // chrome itself (`s-result-info-bar` / `s-search-results` / a price span), so
+  // a generic HTML answer (a probe stub, a JSON error envelope) is left to the
+  // caller's existing empty/error classification instead of being called a
+  // throttle.
+  return (
+    /<html|<!doctype html/i.test(html) &&
+    /data-component-type="s-result-info-bar"|data-component-type="s-search-results"|a-price-whole/i.test(html)
+  );
+}
+
 
 export interface SearchHit {
   title: string;
@@ -2476,27 +2545,25 @@ export const COLLECTORS: RetailerCollector[] = [
             fetchImpl,
             `https://www.amazon.eg/s?k=${encodeURIComponent(query)}`,
             {
-              headers: {
-                accept: "text/html,application/xhtml+xml",
-                "accept-language": "en",
-                "user-agent": "Mozilla/5.0",
-                // REEA-397 — pin accept-encoding to an EMPTY value. When the
-                // header is absent the Node runtime injects
-                // `accept-encoding: br, gzip, deflate`, and amazon.eg's edge
-                // answers that combined shape with instant HTTP 503s often
-                // enough to blank the chain on most queries (measured
-                // 2026-09-09 on the deployed path: 6-7/20 fixed queries
-                // answered; the same request minus the injected value
-                // answered 12/12). An explicit empty header survives the
-                // injection and matches the served-happy shape; the two
-                // bounded attempts + backoff stay as blip insurance.
-                "accept-encoding": "",
-              },
+              // REEA-1612 — identity ladder, measured on the live zone (see
+              // AMAZON_EG_IDENTITIES): browser shape first (60 priced cards vs
+              // 48 for the bare UA this lane used to send), verified-crawler
+              // shape second. `accept-encoding` stays pinned empty on BOTH
+              // (REEA-397) or the edge answers 503s.
+              headers: AMAZON_EG_IDENTITIES[attempt] ?? AMAZON_EG_IDENTITIES[0],
             },
             AbortSignal.timeout(LIVE_SEARCH_TIMEOUT_MS),
           );
-          hits = amazonEgHits(await res.text(), query);
-          lastError = undefined;
+          const html = await res.text();
+          hits = amazonEgHits(html, query);
+          // REEA-1612 — a 200 with no cards and no explicit no-match sentence
+          // is the edge throttle, not an answer. Reclassify it as a failure so
+          // the next identity gets a turn and the lane's rate stops counting a
+          // card-less page as healthy.
+          lastError =
+            hits.length === 0 && amazonEgThrottled(html)
+              ? new Error("amazon.eg answered a 200 search shell with no product cards (edge throttle)")
+              : undefined;
         } catch (err) {
           lastError = err;
         }
@@ -2607,7 +2674,15 @@ export const COLLECTORS: RetailerCollector[] = [
           // this egress (IP reputation), so the browser string alone hid the
           // real reason a lane settled blocked (budget spent / 429 cooldown /
           // a shell from every hop).
-          (relayLastFailure() ? ` [relay: ${relayLastFailure().slice(0, 160)}]` : "") +
+          // REEA-1612 — name the READER's cause first. The meta-relay's budget
+          // sentence used to overwrite the reader's real failure, so a blocked
+          // note read "microlink-html relay cooling down" while the reader was
+          // the hop that actually failed.
+          (jinaLastFailure()
+            ? ` [reader: ${jinaLastFailure().slice(0, 160)}]`
+            : relayLastFailure()
+              ? ` [relay: ${relayLastFailure().slice(0, 160)}]`
+              : "") +
           (browserLastError() ? ` [browser: ${browserLastError().slice(0, 160)}]` : ""),
       );
     },

@@ -530,6 +530,25 @@ let lastFailure = "";
  * sentence. */
 let relayFailure = "";
 /**
+ * REEA-1612 — the READER-relay failure on its own. `relayFailure` is one
+ * process-wide string that every hop writes, so the meta-relay's "budget spent"
+ * sentence overwrote the reader's real cause before the lane's note read it.
+ * Measured on f84b3a68: a blocked Next Store note read
+ *   [relay: microlink-html relay cooling down after a rate-limit answer]
+ * while the reader was the hop that actually failed (a challenge shell, or a
+ * refused slot). The lane's note now names the reader's own cause first.
+ */
+let jinaFailure = "";
+export function jinaLastFailure(): string {
+  return jinaFailure;
+}
+/** Record a reader-relay failure on BOTH accumulators: the shared one the echo
+ *  cell reads, and the reader-specific one the lane's blocked note reads. */
+function noteJinaFailure(message: string): void {
+  relayFailure = message;
+  jinaFailure = message;
+}
+/**
  * REEA-1465 — the provider's OWN rate-limit headers, captured from the last
  * reader answer. The board's first lever is "our gate is ours to set", but it
  * cannot be set correctly without knowing what the provider actually
@@ -1359,7 +1378,13 @@ export async function relayBudgetHeadroom(id: string, limits: RelayLimits): Prom
   try {
     const windowId = Math.floor(Date.now() / limits.windowMs);
     const raw = await kv.get(relayBudgetKey(id, windowId));
-    const used = raw === null ? 0 : Number(raw);
+    // REEA-1612 — a fixed window's INCR counter can climb past the limit: every
+    // concurrent worker increments first and only the first `limit` answers are
+    // admitted. Publishing `limit - 43` (clamped to 0) made /api/echo report
+    // "headroom 0 / used 20" while the provider still advertised `remaining 9`
+    // — the gate looked spent to a reader when it was not. The effective usage
+    // of a window is at most the limit, so publish that.
+    const used = Math.min(limits.limit, raw === null ? 0 : Number(raw));
     if (!Number.isFinite(used)) return limits.limit;
     return Math.max(0, limits.limit - used);
   } catch {
@@ -1369,6 +1394,22 @@ export async function relayBudgetHeadroom(id: string, limits: RelayLimits): Prom
 
 /** Retries are only worth a slot while the shared window has this much left. */
 const RELAY_RETRY_MIN_HEADROOM = 4;
+/**
+ * REEA-1612 — the THIRD markdown render only runs while the provider reports
+ * this much headroom left in its own window.
+ *
+ * Why: the no-key trial has no extra capacity to buy, so the only lever is
+ * demand. The three-render ladder was measured at ~7 attempts/min, i.e. ~21
+ * calls/min against a 20/60 s ceiling — the box spent the window on retries and
+ * the later renders degraded before they could win (that is the REEA-1465
+ * "fourth render made the slice worse" finding, one render earlier). Gating the
+ * third render on real headroom keeps the two-render floor (a measured ~40%
+ * shell rate leaves ~64% success, above the 0.50 floor) for every attempt, and
+ * still spends a third render when the window is quiet. Attempts and failures
+ * stay one-per-collector-run, so the rate change is visible against the same
+ * denominator.
+ */
+const RELAY_THIRD_RENDER_MIN_HEADROOM = 8;
 
 /**
  * REEA-1465 — one atomic INCR on the shared store for the current fixed
@@ -1427,8 +1468,17 @@ async function spendSharedRelaySlot(
         kv.get(relayBudgetKey(id, windowId - 1)),
         kv.get(relayBudgetKey(id, windowId)),
       ]);
-      const prev = prevRaw === null ? 0 : Number(prevRaw);
-      const cur = curRaw === null ? 0 : Number(curRaw);
+      // REEA-1612 — weigh only the calls a window actually ADMITTED. The INCR
+      // counter also counts the increments that were refused, so after a burst
+      // it reads 43 where 20 were served; using the raw value made the next
+      // window's rolling estimate look over the ceiling and refused every call
+      // for up to half of that minute. Measured on f84b3a68: /api/echo reported
+      // `headroom 20 / used 0` in the same second the probe was refused with
+      // "budget spent deployment-wide", because the previous window's refused
+      // increments still weighed. Clamping both terms to the limit is what the
+      // provider actually saw.
+      const prev = Math.min(limits.limit, prevRaw === null ? 0 : Number(prevRaw));
+      const cur = Math.min(limits.limit, curRaw === null ? 0 : Number(curRaw));
       if (Number.isFinite(prev) && Number.isFinite(cur)) {
         const rolling = cur + prev * (1 - elapsedFraction);
         if (rolling >= limits.limit) {
@@ -1642,11 +1692,13 @@ export async function jinaClearedHtml(
   for (let attempt = 0; attempt < 2; attempt++) {
     if (attempt === 0) {
       if (!(await acquireRelaySlot("jina", jinaLimits()))) {
+        jinaFailure = relayFailure;
         await sleep(RELAY_BUDGET_REPLAY_WAIT_MS);
         return (await readClearedBody(kv, key, carries)) ?? "";
       }
     } else {
       if (!(await acquireRetrySlot("jina", jinaLimits()))) {
+        jinaFailure = relayFailure;
         await sleep(RELAY_BUDGET_REPLAY_WAIT_MS);
         return (await readClearedBody(kv, key, carries)) ?? "";
       }
@@ -1658,7 +1710,7 @@ export async function jinaClearedHtml(
       });
       noteRelayRateLimit(res);
       if (!res.ok) {
-        relayFailure = `reader relay HTTP ${res.status}`;
+        noteJinaFailure(`reader relay HTTP ${res.status}`);
         if (res.status === 429 || res.status === 503) {
           const retryAfter = retryAfterSeconds(res);
           applyRelayCooldown("jina", retryAfter, jinaLimits().windowMs);
@@ -1681,7 +1733,7 @@ export async function jinaClearedHtml(
       }
       // The relay rendered the zone's challenge shell from its own egress; one
       // short breath, then one retry.
-      relayFailure = "reader relay answered without the lane's content selector";
+      noteJinaFailure("reader relay answered without the lane's content selector");
       // REEA-1465 — a shell usually answers the same on an immediate retry, so
       // only spend that slot while the shared window has room. Under pressure
       // the ladder moves to the next independent hop instead of re-paying.
@@ -1691,7 +1743,7 @@ export async function jinaClearedHtml(
       }
       return "";
     } catch (err) {
-      relayFailure = err instanceof Error ? err.message : String(err);
+      noteJinaFailure(err instanceof Error ? err.message : String(err));
       if (attempt === 0) {
         await sleep(RELAY_RETRY_SHELL_WAIT_MS);
         continue;
@@ -1735,14 +1787,30 @@ export async function relayMarkdown(url: string, marker: string): Promise<string
   // the window and the later renders degrade before they can win. Three is the
   // measured optimum under this ceiling: it lifted the slice to 51.1% (69
   // answered / 135 attempts on 9f5639b47373).
+  //
+  // REEA-1612 — the third render is now CONDITIONAL on the provider's own
+  // headroom (RELAY_THIRD_RENDER_MIN_HEADROOM). The no-key path cannot buy
+  // capacity, so the ladder has to fit inside 20/60 s: at the measured attempt
+  // rate a flat three renders is ~21 calls/min, which is why the window was
+  // spent and every lane behind it degraded. Under pressure the hop stops at
+  // two renders (measured ~40% shell rate -> ~64% success) and spends the slot
+  // it saved on the next lane; when the window is quiet it still pays for the
+  // third. One collector run is still ONE attempt, so attempts and failures
+  // remain directly comparable to the rate this change is measured on.
   for (let attempt = 0; attempt < 3; attempt++) {
+    // REEA-1612 — do not START a third render the provider cannot carry.
+    if (attempt === 2 && (await relayBudgetHeadroom("jina", jinaLimits())) < RELAY_THIRD_RENDER_MIN_HEADROOM) {
+      break;
+    }
     if (attempt === 0) {
       if (!(await acquireRelaySlot("jina", jinaLimits()))) {
+        jinaFailure = relayFailure;
         await sleep(RELAY_BUDGET_REPLAY_WAIT_MS);
         return (await readClearedBody(kv, key, (body) => body.includes(marker))) ?? "";
       }
     } else {
       if (!(await acquireRetrySlot("jina", jinaLimits()))) {
+        jinaFailure = relayFailure;
         await sleep(RELAY_BUDGET_REPLAY_WAIT_MS);
         return (await readClearedBody(kv, key, (body) => body.includes(marker))) ?? "";
       }
@@ -1754,7 +1822,7 @@ export async function relayMarkdown(url: string, marker: string): Promise<string
       });
       noteRelayRateLimit(res);
       if (!res.ok) {
-        relayFailure = `markdown relay HTTP ${res.status}`;
+        noteJinaFailure(`markdown relay HTTP ${res.status}`);
         if (res.status === 429 || res.status === 503) {
           const retryAfter = retryAfterSeconds(res);
           applyRelayCooldown("jina", retryAfter, jinaLimits().windowMs);
@@ -1773,7 +1841,7 @@ export async function relayMarkdown(url: string, marker: string): Promise<string
         await cacheClearedBody(kv, key, md, MARKDOWN_TTL_S);
         return md;
       }
-      relayFailure = "reader relay markdown carried no product rows";
+      noteJinaFailure("reader relay markdown carried no product rows");
       // REEA-1465 — same headroom gate as the html hop (one provider quota).
       if (attempt < 2 && (await relayBudgetHeadroom("jina", jinaLimits())) >= RELAY_RETRY_MIN_HEADROOM) {
         await sleep(RELAY_RETRY_SHELL_WAIT_MS);
@@ -1781,7 +1849,7 @@ export async function relayMarkdown(url: string, marker: string): Promise<string
       }
       return "";
     } catch (err) {
-      relayFailure = err instanceof Error ? err.message : String(err);
+      noteJinaFailure(err instanceof Error ? err.message : String(err));
       if (attempt < 2) {
         await sleep(RELAY_RETRY_SHELL_WAIT_MS);
         continue;
