@@ -85,6 +85,10 @@ import { readCappedResponse } from "@/lib/collect/read-body";
 // fixtures are untouched.
 // REEA-1633 — the hop also takes the lane's own must-carry attempt window.
 import { XCITE_H2_TIMEOUT_MS, laneDefaultFetch } from "@/lib/collect/xcite-h2";
+// REEA-1679 — the challenge hop's per-origin clearance memory (bounded TTL):
+// a warm Xcite run starts at the identity + cookies that cleared the edge, so
+// it answers in one request instead of re-paying `302 → 403 → 200`.
+import { edgeOriginOf, readEdgeClearance, writeEdgeClearance } from "@/lib/collect/edge-clearance";
 import { mirrorSharedQuerySnapshot, replaySharedQuerySnapshot } from "@/lib/collect/query-layer";
 import { attachSeenRanges, type SeenRow } from "@/lib/seen-range";
 import { sanitizeExternalUrl } from "@/lib/safe-url";
@@ -2095,6 +2099,10 @@ export interface EdgeHopTrace {
   status: number;
   location?: string;
   ms: number;
+  /** REEA-1679 — 0-based identity-ladder step that made this request, so the
+   *  `/api/echo` trace can name WHICH identity the edge rejected or passed
+   *  instead of leaving the ladder's order as an inference. */
+  identity?: number;
 }
 
 /**
@@ -2104,6 +2112,14 @@ export interface EdgeHopTrace {
  * trace (the echo cell publishes the trace; the lane note carries the cause).
  * Throws `redirect loop after N hops (HTTP <status>)` when the budget is spent
  * and `HTTP <status>` for a terminal non-2xx, keeping the existing vocabulary.
+ *
+ * REEA-1679 — `shareClearance` opts this hop into the per-origin clearance
+ * memory (lib/collect/edge-clearance.ts): a fresh clearance seeds the jar and
+ * starts the ladder at the identity that cleared the edge last time, so a warm
+ * run answers in ONE request instead of re-paying the measured
+ * `302 → 403 → 200` chain. The store is bounded and best-effort — a stale
+ * cookie just costs one rejected hop and the ladder re-warms. Callers that do
+ * not opt in keep the shipped per-call jar byte-for-byte.
  */
 export async function fetchFollowingCookies(
   fetchImpl: FetchImpl,
@@ -2119,15 +2135,25 @@ export async function fetchFollowingCookies(
      *  runtime's own TLS/H2 fingerprint). The jar persists across identities so
      *  a cookie seeded by one is replayed on the next. */
     identities?: readonly Record<string, string>[];
+    /** REEA-1679 — replay a fresh per-origin clearance across calls. */
+    shareClearance?: boolean;
   } = {},
 ): Promise<{ res: Response; hops: EdgeHopTrace[] }> {
   const maxRedirects = opts.maxRedirects ?? XCITE_MAX_REDIRECTS;
-  const jar = new Map<string, string>();
+  const clearanceOrigin = opts.shareClearance ? edgeOriginOf(url) : null;
+  const clearance = clearanceOrigin ? readEdgeClearance(clearanceOrigin) : undefined;
+  const jar = new Map<string, string>(clearance?.cookies ?? []);
   const hops: EdgeHopTrace[] = [];
   const identities = opts.identities && opts.identities.length > 0 ? opts.identities : [opts.headers ?? {}];
+  // REEA-1679 — warm start at the ladder step that cleared this origin, then
+  // walk the rest of the ladder in its shipped order (wrapping around), so a
+  // rotated cookie still has the full rotation available.
+  const startIndex = clearance && clearance.identityIndex < identities.length ? clearance.identityIndex : 0;
+  const ladderOrder = identities.map((_, i) => (i + startIndex) % identities.length);
   let lastStatus = 0;
   let redirectLoop = false;
-  for (const identity of identities) {
+  for (const identityIndex of ladderOrder) {
+    const identity = identities[identityIndex] as Record<string, string>;
     if (signal.aborted) break;
     let current = url;
     let method = typeof init.method === "string" ? init.method.toUpperCase() : "GET";
@@ -2141,7 +2167,12 @@ export async function fetchFollowingCookies(
       const started = Date.now();
       const res = await fetchImpl(current, { ...init, method, body, headers, redirect: "manual", cache: "no-store", signal });
       const location = res.headers.get("location") ?? undefined;
-      hops.push({ status: res.status, ...(location ? { location } : {}), ms: Date.now() - started });
+      hops.push({
+        status: res.status,
+        ...(location ? { location } : {}),
+        ms: Date.now() - started,
+        identity: identityIndex,
+      });
       for (const sc of res.headers.getSetCookie?.() ?? []) {
         const kv = sc.split(";")[0];
         const i = kv.indexOf("=");
@@ -2150,7 +2181,13 @@ export async function fetchFollowingCookies(
       const isRedirect = res.status >= 300 && res.status < 400 && Boolean(location);
       if (!isRedirect) {
         lastStatus = res.status;
-        if (res.ok) return { res: await readCappedResponse(res), hops };
+        if (res.ok) {
+          // REEA-1679 — remember which identity + cookies cleared this origin
+          // so the next run starts warm. Best-effort: the body read below is
+          // the answer, the record is only a shortcut.
+          if (clearanceOrigin) writeEdgeClearance(clearanceOrigin, jar, identityIndex);
+          return { res: await readCappedResponse(res), hops };
+        }
         // Not a redirect and not OK: this identity was rejected (403/429/5xx).
         // Try the next identity with whatever cookie the edge just seeded.
         break;
@@ -2284,8 +2321,11 @@ export const COLLECTORS: RetailerCollector[] = [
         // cookie-seeding redirect + identity rotation need the extra time
         // under panel load. The bounded retry ladder stays inside the 16 s
         // per-query budget (6 s + 0.4 s + 6 s).
+        // REEA-1679 — and it rides the per-origin clearance memory, so the
+        // steady-state hop is ONE request (the measured 302→403→200 chain was
+        // what blew this window under load), not three.
         AbortSignal.timeout(XCITE_H2_TIMEOUT_MS),
-        { identities: XCITE_EDGE_IDENTITIES },
+        { identities: XCITE_EDGE_IDENTITIES, shareClearance: true },
       );
       // REEA-1466 — live coupon hop: the PDP's own `potentialPromotion[]`.
       // Bounded to the cheapest answered offers (the rows a card would lead

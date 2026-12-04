@@ -421,12 +421,17 @@ async function probeXcite(fetchImpl: FetchImpl): Promise<Record<string, unknown>
       // The COLLECTOR's hop, cookie-carry included: a probe of the plain
       // undici hop would report the redirect loop the collector no longer
       // takes, so it would not describe what the lane actually does.
+      // REEA-1679 — the probe rides the SAME per-origin clearance memory the
+      // lane does, so its per-attempt hop trace shows the warm start the
+      // collector now gets (one hop) instead of a second opinion from a cold
+      // jar. Each hop also carries its ladder step, so the trace names which
+      // identity the edge rejected or passed.
       const { res, hops } = await fetchFollowingCookies(
         fetchImpl as unknown as Parameters<typeof fetchFollowingCookies>[0],
         XCITE_URL,
         { method: "POST", headers: { "content-type": "application/json" }, body },
         AbortSignal.timeout(XCITE_WINDOW_MS),
-        { identities: XCITE_EDGE_IDENTITIES },
+        { identities: XCITE_EDGE_IDENTITIES, shareClearance: true },
       );
       const text = await res.text();
       let hits: number | null = null;
