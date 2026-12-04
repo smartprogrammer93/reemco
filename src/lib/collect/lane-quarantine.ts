@@ -1232,6 +1232,70 @@ export function requiredLaneBreaches(
   return out;
 }
 
+/** One lane below its success floor on the scored rolling-week basis. */
+export interface LaneFloorBreach {
+  merchant: string;
+  attempts: number;
+  failures: number;
+  successRate: number;
+  successFloor: number;
+  reason: string;
+  recheckAt: string;
+  /** True only for a must-carry lane; a default-floor lane carries false. */
+  requiredCoverage: boolean;
+  floorReason?: string;
+}
+
+/**
+ * REEA-1670 — the missing coverage: EVERY lane below its success floor on the
+ * scored rolling-week basis, must-carry or not.
+ *
+ * Why: `/api/lane-health.breaches` used to name only must-carry lanes, so
+ * Next Store (14.8% vs the 0.50 floor) and Amazon.eg (38.4%) sat in
+ * `quarantined` with no owner ticket for a week. Quarantine is the shopper
+ * consequence; the breach list is the surfacing obligation, and a lane leaves
+ * quarantine only when its rate clears — nothing wakes an owner while it is
+ * below the floor. The two sets are now one derivation: every lane
+ * `computeLaneQuarantine` quarantines is also a breach, with the same
+ * attempts/failures/floor/owner/re-check fields the ticket body needs.
+ *
+ * Basis: the attempt counters over the seven complete days (the scored basis
+ * named in `policy.scored_basis`), the same per-lane daily evidence the serve
+ * tail writes. The sample-size guard is the quarantine guard, so a thin lane
+ * is not surfaced on a handful of probes.
+ *
+ * One entry per merchant (the state is keyed by merchant); ticket-level
+ * dedupe belongs to the monitor and [REEA-1439](/REEA/issues/REEA-1439).
+ */
+export function floorBreaches(
+  state: LaneHealthState,
+  now = Date.now(),
+): LaneFloorBreach[] {
+  const out: LaneFloorBreach[] = [];
+  for (const row of laneHealthTable(state, now)) {
+    if (row.meetsFloor) continue;
+    if (row.attempts < LANE_QUARANTINE_MIN_ATTEMPTS) continue;
+    const required = requiredLaneFloor(row.merchant);
+    out.push({
+      merchant: row.merchant,
+      attempts: row.attempts,
+      failures: row.failures,
+      successRate: row.successRate,
+      successFloor: row.successFloor,
+      reason: required
+        ? required.reason
+        : `Lane ${row.merchant} at ${(row.successRate * 100).toFixed(1)}% weekly success is below its ${(row.successFloor * 100).toFixed(0)}% success floor — every lane below its floor is surfaced to an owner, must-carry or not (REEA-1670).`,
+      recheckAt: row.recheckAt,
+      requiredCoverage: Boolean(required),
+      ...(required ? { floorReason: required.reason } : {}),
+    });
+  }
+  out.sort(
+    (a, b) => a.successRate - b.successRate || a.merchant.localeCompare(b.merchant),
+  );
+  return out;
+}
+
 /**
  * REEA-1329 — sample-size guard for the PARTIAL today bucket. A quiet morning
  * (a handful of probes) must not breach a lane; the same 100-attempt floor the
@@ -1647,7 +1711,7 @@ export interface LaneBreach {
    *  the query/shelf bases ride the lane rows beside it. */
   basis: typeof LANE_BASIS_ATTEMPT;
   /** Attempts over the window named by `window` (trailing 24 h for the
-   *  zero-success rule, the rolling week for the must-carry floor). */
+   *  zero-success rule, the rolling week for the floor rule). */
   attempts: number;
   failures: number;
   successRate: number;
@@ -1656,7 +1720,8 @@ export interface LaneBreach {
   recheckAt: string;
   /** True when this entry was produced by the zero-success rule. */
   zeroSuccess: boolean;
-  /** The lane is must-carry. */
+  /** True only when the lane is must-carry (REEA-1407 floor). REEA-1670 —
+   *  a default-floor lane below 0.50 is a breach with this field false. */
   requiredCoverage: boolean;
   window:
     | { kind: "trailing_24h"; day: string; partial: boolean }
@@ -1689,13 +1754,19 @@ export interface LaneBreach {
 
 /**
  * REEA-1447 AC-1 — the breach list `/api/lane-health` publishes. It merges the
- * existing weekly must-carry floor breaches with the zero-success rule, one
- * entry per merchant. A lane at literal zero today headlines its trailing-24h
- * numbers (the AC asks for those) and carries its weekly detail underneath;
- * a lane that only breaches its weekly floor keeps the weekly framing.
+ * floor breaches with the zero-success rule, one entry per merchant. A lane at
+ * literal zero today headlines its trailing-24h numbers (the AC asks for those)
+ * and carries its weekly detail underneath; a lane that only breaches its
+ * weekly floor keeps the weekly framing.
+ *
+ * REEA-1670 — `weekly` is now `floorBreaches`: EVERY lane below its floor,
+ * must-carry or not (the same set `quarantined` names). The served breach list
+ * is therefore the surfacing obligation, not just the must-carry subset, and
+ * `requiredCoverage: false` marks the default-floor lanes. This is a widening
+ * of the array (new entries, same fields); no field was removed or renamed.
  */
 export function laneBreaches(state: LaneHealthState, now = Date.now()): LaneBreach[] {
-  const weekly = requiredLaneBreaches(state, now);
+  const weekly = floorBreaches(state, now);
   const weeklyByName = new Map(weekly.map((b) => [b.merchant, b] as const));
   const window = laneQuarantineWindow(now);
   const out: LaneBreach[] = [];
@@ -1746,7 +1817,9 @@ export function laneBreaches(state: LaneHealthState, now = Date.now()): LaneBrea
       reason: w.reason,
       recheckAt: w.recheckAt,
       zeroSuccess: false,
-      requiredCoverage: true,
+      // REEA-1670 — false for a default-floor lane; the entry is still a
+      // breach because it is below ITS floor.
+      requiredCoverage: w.requiredCoverage,
       window: { kind: "rolling_7d", start: window.start, end: window.end },
       scoredPopulation: w.scoredPopulation,
       excludedDays: w.excludedDays,

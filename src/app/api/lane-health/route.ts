@@ -36,6 +36,15 @@
  * required). The rule reads the same per-lane daily evidence the serve tail
  * already writes; it adds no store round trip and no per-query write.
  *
+ * REEA-1670 — `breaches` now names EVERY lane below its success floor on the
+ * scored rolling-week basis, must-carry or not: the same set `quarantined`
+ * names. Before this, `breaches` held only must-carry lanes, so Next Store
+ * (14.8% vs 0.50) and Amazon.eg (38.4%) sat in quarantine with no owner
+ * ticket — a lane leaves quarantine only when its rate clears, so nothing woke
+ * an owner while it was below the floor. `policy.surfacing` states the rule
+ * and `requiredCoverage: false` marks a default-floor lane. This widens the
+ * array (new entries, same fields); no field was removed or renamed.
+ *
  * `store_reachable: false` means the shared store could not be read; the
  * payload then answers with an empty table rather than 503, exactly like the
  * serve path fails open (nothing extra is quarantined). A genuinely empty
@@ -234,6 +243,21 @@ export async function GET(req?: Request): Promise<Response> {
           elapsed_fraction: laneTodayElapsedFraction(now),
           note: "R5(b) — max(20, floor(100 × elapsed_fraction)); the seven-complete-day quarantine keeps the fixed full-day guard (R5(d))",
         },
+        // REEA-1670 — the surfacing rule, stated on the wire: the breach list
+        // is the owner-ticket set, and it covers every lane below its floor.
+        surfacing: {
+          rule: "every lane below its success floor on the scored basis produces exactly one open owner ticket, must-carry or not; a lane that clears its floor has its ticket closed or explicitly superseded",
+          ticket_set: "breaches",
+          scored_basis: LANE_BASIS_ATTEMPT,
+          window: { start: window.start, end: window.end, days: window.days },
+          min_attempts: LANE_QUARANTINE_MIN_ATTEMPTS,
+          owner: LANE_QUARANTINE_OWNER,
+          covers: "quarantined + the zero-success rule; the same derivation, so a lane cannot be quarantined and unticketed",
+          required_floor_rule: "a must-carry lane is judged against its required_lanes floor and filed critical",
+          default_floor_rule: "a non-must-carry lane is judged against success_floor and filed high",
+          dedupe_owner: "REEA-1439 — the monitor reuses one open ticket per lane and posts new measurements as comments; this endpoint only publishes the required set",
+          note: "quarantined is the shopper-facing consequence; breaches is the surfacing obligation. A lane leaves quarantine only when its rate clears, so a quarantined lane with no breach entry was the defect this rule removes (Amazon.eg 38.4%, Next Store 14.8% on the 2026-12-04 stamp).",
+        },
         // REEA-1447 — the lanes the served head no longer dispatches. Published
         // so a reader can reconcile the configured lane set with the advertised
         // store count (AC-3) without a second source.
@@ -379,6 +403,9 @@ export async function GET(req?: Request): Promise<Response> {
       // the lane is not quarantined (66% Xcite was the defect this names).
       // REEA-1447 — merged with the zero-success rule (one lane, one entry);
       // a lane at literal zero headlines its trailing-24h attempts/failures.
+      // REEA-1670 — the floor rule now covers EVERY lane below its floor, not
+      // just must-carry ones; this array is the owner-ticket set the monitor
+      // files (policy.surfacing).
       breaches: laneBreaches(state, now),
       lanes,
       // REEA-1329 — today's PARTIAL bucket. The complete-week table above is
