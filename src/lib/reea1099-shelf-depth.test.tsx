@@ -133,7 +133,17 @@ describe("REEA-1099 AC2 comparison-depth increment == rendered shelf cards", () 
     // 3. Pinned equality — zero tolerance on a deterministic fixture.
     expect(painted).toHaveLength(3);
     expect(paintedMulti).toBe(1);
-    expect(depth).toEqual({ cardsTotal: 3, cardsMultiRetailer: 1, cardsCrossMarket: 0 });
+    expect(depth).toEqual({
+      cardsTotal: 3,
+      cardsMultiRetailer: 1,
+      // REEA-1645 — the fixture predates the kwServingRetailers stamp, so the
+      // retailer-lane basis is 0 here; the offer-share terms count the 4 rows
+      // the shelf paints (all KWD, so none cross-border).
+      cardsMultiLaneRetailer: 0,
+      cardsCrossMarket: 0,
+      offersTotal: 4,
+      offersCrossBorder: 0,
+    });
     expect(depth.cardsTotal).toBe(painted.length);
     expect(depth.cardsMultiRetailer).toBe(paintedMulti);
 

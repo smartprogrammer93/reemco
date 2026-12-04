@@ -316,7 +316,16 @@ describe("REEA-807 searchOutcomeFromSnapshot", () => {
       zeroOffers: false,
       offersByRetailer: { Xcite: 4 },
       // REEA-1078 — two empty products: zero multi-retailer cards.
-      comparisonDepth: { cardsTotal: 2, cardsMultiRetailer: 0, cardsCrossMarket: 0 },
+      // REEA-1645 — the retailer-lane and cross-border-share terms are 0 on a
+      // payload with no offers.
+      comparisonDepth: {
+        cardsTotal: 2,
+        cardsMultiRetailer: 0,
+        cardsMultiLaneRetailer: 0,
+        cardsCrossMarket: 0,
+        offersTotal: 0,
+        offersCrossBorder: 0,
+      },
     });
     expect(searchOutcomeFromSnapshot({ products: [], notes: [] }, []).zeroOffers).toBe(true);
   });
@@ -377,6 +386,8 @@ describe("REEA-807 store round-trip", () => {
       "cold_serves_pending",
       "comparison_cards_cross_market",
       "comparison_cards_multi_retailer",
+      // REEA-1645 — retailer-lane depth numerator (aggregate integer only).
+      "comparison_cards_serves_kw_multi",
       "comparison_cards_total",
       // REEA-1451 — coupon coverage + Kuwait-answer counters (aggregate
       // integers only; new keys, no existing counter redefined).
@@ -400,6 +411,9 @@ describe("REEA-807 store round-trip", () => {
       "latency_warm_band_lt_1s",
       "link_smoke",
       "offers_by_retailer",
+      // REEA-1645 — cross-border offer-share terms (aggregate integers only).
+      "offers_cross_border",
+      "offers_total",
       // REEA-1463 — explicitly labelled probe serves (aggregate integer only).
       "probe_serves",
       // REEA-1334 — zero-exact-match population and its recovered subset.
@@ -615,7 +629,16 @@ describe("REEA-1078 comparison depth", () => {
         { offers: [{ merchant: "Eureka" }, { merchant: "Eureka" }] },
         { offers: [] },
       ]),
-    ).toEqual({ cardsTotal: 4, cardsMultiRetailer: 1, cardsCrossMarket: 0 });
+    ).toEqual({
+      cardsTotal: 4,
+      cardsMultiRetailer: 1,
+      cardsMultiLaneRetailer: 0,
+      cardsCrossMarket: 0,
+      // REEA-1645 — deduped rows: 2 + (Xcite/xcite folded) 2 + 1 = 5; no row
+      // carries a currency here, so none is claimed cross-border.
+      offersTotal: 5,
+      offersCrossBorder: 0,
+    });
   });
 
   it("folds the totals per week and never lets multi exceed total", () => {

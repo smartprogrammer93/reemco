@@ -651,16 +651,20 @@ export default async function ResultsPage({
       // recorded from the SAME serve facts as the counters, but only for
       // shopper serves: a QA/smoke probe's term must not dominate the Pareto.
       const botServe = isBotUserAgent(hint.userAgent);
-      // REEA-1178 AC3/AC5 — the depth fold reads the SAME market view the
-      // shelf speaks for (REEA-1177's marketViewScope: null on the "All"
-      // selection), so a foreign accessory row can never become a comparison
-      // lane on a Kuwait card.
+      // REEA-1178 AC3/AC5 — the depth fold reads the offer's PRICE market
+      // (Kuwait = KWD), never the retailer's HQ/lane country, so a
+      // Kuwait-serving retailer that prices in SAR can never become a Kuwait
+      // comparison lane (REEA-1645).
       // REEA-1207 (Bet 7B Addition 2) — the DEFAULT surface is the Kuwait
       // market even when the viewer has not picked one ("All"): a Saudi-only
       // card is a cross-market card, not a comparison lane, and the counter
-      // must record it that way. An explicit market selection still wins.
+      // must record it that way.
+      // REEA-1645 — the metric is Kuwait-price by contract, so the fold is
+      // pinned to HOME_MARKET on every serve (an explicit Saudi/Egypt pill
+      // changes which rows paint, never what the published Kuwait-price depth
+      // measures).
       const snapshotOutcome = pageSnap
-        ? searchOutcomeFromSnapshot(pageSnap, shelfCards, marketViewScope(country) ?? HOME_MARKET)
+        ? searchOutcomeFromSnapshot(pageSnap, shelfCards, HOME_MARKET)
         : { zeroOffers: false, offersByRetailer: {} };
       await recordSearchOutcome({
         ...snapshotOutcome,

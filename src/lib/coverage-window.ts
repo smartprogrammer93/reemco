@@ -211,3 +211,15 @@ export const SHOPPER_CTR_BASIS_SHIPPED_AT = "2026-11-29";
  * counters, so it shares it. One-time build fact.
  */
 export const COVERAGE_COUNTERS_SHIPPED_AT = "2026-11-30";
+
+/**
+ * REEA-1645 — the UTC date the v15 depth-basis counters shipped: the
+ * in-market (retailer-lane) depth numerator `comparison_cards_serves_kw_multi`
+ * and the cross-border offer-share terms `offers_total` /
+ * `offers_cross_border`. The Kuwait-price numerator reuses the existing
+ * `comparison_cards_multi_retailer` counter (shipped 2026-11-30) and keeps its
+ * original coverage window; only the retailer-lane basis and the offer share
+ * are new, so they carry this later ship date and a partial window on any week
+ * that straddles it. One-time build fact: it must not move on redeploy.
+ */
+export const DEPTH_BASIS_COUNTER_SHIPPED_AT = "2026-12-04";

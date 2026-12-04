@@ -80,7 +80,7 @@ import {
 } from "@/lib/collect/completion-clock";
 // REEA-1178 — the ONE offer-row integrity definition: the depth fold reads the
 // same merchant/dedupe/mismatch rules the results card renders.
-import { comparisonMerchantsOf } from "@/lib/offer-integrity";
+import { comparisonMerchantsOf, dedupeOfferRows, isKwdPriceOffer } from "@/lib/offer-integrity";
 import type { CountryCode } from "@/lib/country";
 
 /** Weeks kept in the store (raw counters older than this are pruned on write). */
@@ -344,16 +344,48 @@ export type ServeKind = "cold" | "warm";
 export interface ComparisonDepth {
   /** Results-page shelf cards painted for this serve. */
   cardsTotal: number;
-  /** Cards carrying offers from ≥2 DISTINCT in-market retailers. */
+  /**
+   * REEA-1645 — cards carrying offers from ≥2 DISTINCT retailers whose OWN
+   * PRICE currency is KWD, each with a non-flagged offer. This is the
+   * Kuwait-price depth (the v15 comparison_depth numerator): a card with one
+   * KD-priced retailer and two SAR-priced retailers contributes 0, not 1.
+   * Pre-1645 this field was labelled "in-market retailers" but already keyed
+   * on the price market; the v15 payload now publishes the retailer-lane
+   * basis separately (cardsMultiLaneRetailer) so the two can never be read as
+   * one.
+   */
   cardsMultiRetailer: number;
+  /**
+   * REEA-1645 — cards carrying ≥2 distinct KUWAIT-SERVING lanes (the
+   * retailer's HQ/lane basis: `kwServingRetailers`, REEA-1589). This is the
+   * "in-market retailer depth" number: it counts a retailer that serves
+   * Kuwait even when its row prices in SAR/AED. Published beside the
+   * Kuwait-price depth so the old basis cannot be read by mistake. Absent on
+   * pre-stamp payloads → 0.
+   */
+  cardsMultiLaneRetailer?: number;
   /**
    * REEA-1207 (Bet 7B Addition 2) — cards whose ONLY offers are cross-market
    * (no in-market retailer at all). They are a price list with a foreign
    * storefront, not a comparison: the card states the market and the converted
    * price, and this counter records them separately so they never read as
-   * depth. Zero on a serve with no cross-market-only card.
+   * depth. Zero on a serve with no cross-market-only card. REEA-1645 reads
+   * this on the PRICE market: a card whose every offer is non-KWD priced is
+   * foreign-only for a Kuwait comparison.
    */
   cardsCrossMarket?: number;
+  /**
+   * REEA-1645 — the offer rows the cross-border share divides: the same
+   * shelf-card population as the depth fold, deduped by merchant+price+URL.
+   * Aggregate integer only (no per-offer record).
+   */
+  offersTotal?: number;
+  /**
+   * REEA-1645 — of those rows, the ones whose own price currency is not KWD
+   * (SAR/AED/EGP or any other non-KWD currency). Numerator of
+   * `cross_border_offer_share`.
+   */
+  offersCrossBorder?: number;
 }
 
 /** REEA-871 — how the converged answer stood at after() recording time:
@@ -430,6 +462,28 @@ export interface WeekCounters extends Record<TtvBand, number> {
    */
   kuwait_answer_serves: number;
   kuwait_answer_denominator: number;
+  /**
+   * REEA-1645 — the two depth numerators the v15 gate panel publishes beside
+   * each other. `comparison_cards_multi_retailer` is the KUWAIT-PRICE depth
+   * (≥2 distinct retailers carrying a non-flagged KWD-priced offer).
+   * `comparison_cards_serves_kw_multi` is the IN-MARKET RETAILER depth (≥2
+   * distinct Kuwait-serving lanes, the retailer's HQ basis from the
+   * REEA-1589 `kwServingRetailers` stamp). Both share `comparison_cards_total`
+   * as the denominator and are clamped to it. The lane-basis counter shipped
+   * 2026-12-04, so a week with earlier covered days publishes its own partial
+   * coverage window — it is not comparable to the older price-basis counter
+   * on a straddling week.
+   */
+  comparison_cards_serves_kw_multi: number;
+  /**
+   * REEA-1645 — the cross-border offer share terms over the SAME served
+   * shelf-card population the depth fold reads: offer rows deduped by
+   * merchant+price+URL (`offers_total`), and of those the rows whose own price
+   * currency is not KWD (`offers_cross_border`). Aggregate integers only; no
+   * per-offer record. Both counters shipped 2026-12-04.
+   */
+  offers_total: number;
+  offers_cross_border: number;
   /**
    * REEA-1451 — coupon coverage over served shelf cards: the post-ship card
    * population the coupon counters fold (the matched denominator), cards that
@@ -541,6 +595,11 @@ export function emptyWeek(): WeekCounters {
     comparison_cards_total: 0,
     comparison_cards_cross_market: 0,
     comparison_cards_multi_retailer: 0,
+    // REEA-1645 — the retailer-lane depth numerator and the cross-border
+    // offer-share terms. Weeks stored before this extension backfill 0.
+    comparison_cards_serves_kw_multi: 0,
+    offers_total: 0,
+    offers_cross_border: 0,
     // REEA-1451 — coverage instrumentation. Weeks stored before this
     // extension backfill 0; the payload answers null (with a reason) on a
     // zero denominator instead of presenting 0/0 as 0.
@@ -641,6 +700,11 @@ function backfillWeek(week: WeekCounters): WeekCounters {
     "comparison_cards_total",
     "comparison_cards_cross_market",
     "comparison_cards_multi_retailer",
+    // REEA-1645 — the retailer-lane depth numerator and the cross-border
+    // offer-share terms. Weeks stored before this extension backfill 0.
+    "comparison_cards_serves_kw_multi",
+    "offers_total",
+    "offers_cross_border",
     // REEA-1451 — Kuwait-answer numerator/denominator and coupon coverage.
     // Weeks stored before this extension backfill 0 (the payload then
     // answers null on a zero denominator, never 0%).
@@ -697,6 +761,15 @@ export function normalizeWeek(week: WeekCounters): WeekCounters {
     week.comparison_cards_multi_retailer,
     week.comparison_cards_total,
   );
+  // REEA-1645 — the retailer-lane depth numerator shares the same card
+  // denominator, and the cross-border offer share terms are a subset relation
+  // (cross-border rows ≤ all rows). Clamped on the final read only, so the
+  // per-field increments can never invert either ratio.
+  week.comparison_cards_serves_kw_multi = Math.min(
+    week.comparison_cards_serves_kw_multi,
+    week.comparison_cards_total,
+  );
+  week.offers_cross_border = Math.min(week.offers_cross_border, week.offers_total);
   // REEA-1451 — the coupon basis is the post-ship card population the coupon
   // counters folded, which can never exceed the week's full card population
   // (it is a subset of the same serves). The two coupon buckets are disjoint
@@ -955,6 +1028,19 @@ export function applySearchOutcome(
   const cardsMulti = Math.min(clampCount(outcome.comparisonDepth?.cardsMultiRetailer), cardsTotal);
   w.comparison_cards_total += cardsTotal;
   w.comparison_cards_multi_retailer += cardsMulti;
+  // REEA-1645 — the retailer-lane (in-market retailer) depth numerator on the
+  // SAME card denominator, and the cross-border offer-share terms. Clamped per
+  // serve so no single hostile payload can invert either ratio.
+  w.comparison_cards_serves_kw_multi += Math.min(
+    clampCount(outcome.comparisonDepth?.cardsMultiLaneRetailer),
+    cardsTotal,
+  );
+  const offersTotal = clampCount(outcome.comparisonDepth?.offersTotal);
+  w.offers_total += offersTotal;
+  w.offers_cross_border += Math.min(
+    clampCount(outcome.comparisonDepth?.offersCrossBorder),
+    offersTotal,
+  );
   // REEA-1207 — cross-market-only cards are counted, never folded into depth:
   // they are clamped to the card total like every other sub-count.
   w.comparison_cards_cross_market += Math.min(
@@ -1101,6 +1187,8 @@ export function applyLinkSmoke(
  *     comparability of historical reads. */
 export function comparisonDepthOf(
   products: readonly {
+    /** REEA-1589 stamp: distinct Kuwait-serving lanes on the card. */
+    kwServingRetailers?: number;
     offers?: readonly {
       merchant?: string;
       currency?: string;
@@ -1114,15 +1202,14 @@ export function comparisonDepthOf(
 ): ComparisonDepth {
   let cardsTotal = 0;
   let cardsMultiRetailer = 0;
+  let cardsMultiLaneRetailer = 0;
   let cardsCrossMarket = 0;
+  let offersTotal = 0;
+  let offersCrossBorder = 0;
   for (const p of products ?? []) {
     if (!p || typeof p !== "object") continue;
     cardsTotal += 1;
-    // REEA-1207 — a card with offers but ZERO in-market merchant is a
-    // cross-market card; it never contributes depth.
-    let crossMarketOnly = (p.offers ?? []).length > 0;
-    const merchants = new Set<string>();
-    for (const merchant of comparisonMerchantsOf(
+    const rows = dedupeOfferRows(
       (p.offers ?? []).map((o) => ({
         merchant: typeof o?.merchant === "string" ? sanitizeMerchant(o.merchant) : "",
         price: typeof o?.price === "number" ? o.price : 0,
@@ -1131,8 +1218,24 @@ export function comparisonDepthOf(
         ...(typeof o?.market === "string" ? { market: o.market } : {}),
         ...(o?.sanity ? { sanity: o.sanity } : {}),
       })),
-      scope ?? null,
-    )) {
+    );
+    // REEA-1645 — the cross-border offer share over the SAME deduped rows the
+    // depth fold reads. A row is cross-border when its own price currency is a
+    // known non-KWD currency; an untagged (empty) currency is neither claimed
+    // KWD nor called cross-border, but it stays in the denominator because it
+    // is a rendered row.
+    offersTotal += rows.length;
+    for (const row of rows) {
+      const currency = (row.currency ?? "").trim();
+      if (currency !== "" && !isKwdPriceOffer(row)) offersCrossBorder += 1;
+    }
+    // REEA-1207 — a card with offers but ZERO in-market merchant is a
+    // cross-market card; it never contributes depth. REEA-1645 reads
+    // "in-market" as the offer's PRICE market (KWD for Kuwait), so a card
+    // whose every row prices in SAR/AED is foreign-only.
+    let crossMarketOnly = rows.length > 0;
+    const merchants = new Set<string>();
+    for (const merchant of comparisonMerchantsOf(rows, scope ?? null)) {
       // REEA-787's case-folded merchant identity: "Xcite" and "xcite" are the
       // same retailer spelling, never a second comparison lane. The helper
       // already case-folds and drops blank names.
@@ -1141,8 +1244,20 @@ export function comparisonDepthOf(
     if (merchants.size >= 2) cardsMultiRetailer += 1;
     if (merchants.size > 0) crossMarketOnly = false;
     if (crossMarketOnly) cardsCrossMarket += 1;
+    // REEA-1645 — the retailer-lane (in-market retailer) depth numerator: the
+    // card's server-stamped distinct Kuwait-serving lanes (REEA-1589), which
+    // counts a Kuwait-serving retailer even when its row prices in SAR/AED.
+    // Independent of the price-market fold above, published beside it.
+    if (clampCount(p.kwServingRetailers) >= 2) cardsMultiLaneRetailer += 1;
   }
-  return { cardsTotal, cardsMultiRetailer, cardsCrossMarket };
+  return {
+    cardsTotal,
+    cardsMultiRetailer,
+    cardsMultiLaneRetailer,
+    cardsCrossMarket,
+    offersTotal,
+    offersCrossBorder,
+  };
 }
 
 /** Pure: map a converged LiveSearchResult onto the aggregate outcome.
@@ -1165,6 +1280,8 @@ export function searchOutcomeFromSnapshot(
     notes: { merchant: string; hits: number; error?: string }[];
   },
   cards: readonly {
+    /** REEA-1589 stamp: distinct Kuwait-serving lanes on the card. */
+    kwServingRetailers?: number;
     offers?: readonly {
       merchant?: string;
       currency?: string;
@@ -1526,6 +1643,13 @@ const WEEKLY_SCALAR_FIELDS = [
   // card incremented cards_total but left cross_market_cards at 0 for the
   // whole week. Add it here so the depth payload can see the population.
   "comparison_cards_cross_market",
+  // REEA-1645 — the retailer-lane depth numerator and the cross-border
+  // offer-share terms. They MUST ride this list or the KV writer would never
+  // persist them (the REEA-1261 cross_market_cards class): a field present on
+  // the week record but absent here is silently dropped on the KV path.
+  "comparison_cards_serves_kw_multi",
+  "offers_total",
+  "offers_cross_border",
   // REEA-1114 / REEA-1267 — residual false-empty counter and the
   // filter-hid-matches population (one integer per week each).
   "filtered_empty_searches",

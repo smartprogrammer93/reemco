@@ -254,6 +254,7 @@ import { ratioOf } from "@/lib/coverage-metrics";
 // per response, so no two blocks can disagree about "now".
 import {
   COVERAGE_COUNTERS_SHIPPED_AT,
+  DEPTH_BASIS_COUNTER_SHIPPED_AT,
   SHOPPER_CTR_BASIS_SHIPPED_AT,
   SHOPPER_TTV_COUNTER_SHIPPED_AT,
   ZERO_OFFER_COUNTER_SHIPPED_AT,
@@ -990,6 +991,18 @@ export function weeklyResponse(
       nowMs,
       counterLabel: "coverage counters",
     });
+    // REEA-1645 — the v15 depth-basis counters (retailer-lane depth numerator
+    // and the cross-border offer-share terms) shipped later than the
+    // comparison-depth fold, so they publish their OWN coverage window: a week
+    // that straddles 2026-12-04 is partial for these numbers even where the
+    // Kuwait-price numerator has a full post-2026-11-30 window. Never fold the
+    // two coverage windows into one label.
+    const depthBasisCoverage = counterCoverageMetadata({
+      week,
+      shippedAt: DEPTH_BASIS_COUNTER_SHIPPED_AT,
+      nowMs,
+      counterLabel: "depth-basis counters",
+    });
     const ttvCoverage = counterCoverageMetadata({
       week,
       shippedAt: SHOPPER_TTV_COUNTER_SHIPPED_AT,
@@ -1103,13 +1116,15 @@ export function weeklyResponse(
       // REEA-1078 — comparison depth: one aggregate per week, never per query
       // or per card (Data Minimization). ratio is derived, 0 when no cards.
       comparison_depth: {
-        // REEA-1178 AC5 — the payload states its OWN definition, so a reader
-        // never has to infer the population behind the ratio: distinct
-        // in-market merchants with a non-flagged offer, over the results-page
-        // shelf the shopper's page painted (one card per productId, duplicate
-        // offer rows folded, possible-mismatch offers excluded).
+        // REEA-1645 (v15 basis) — the payload states its OWN definition, and
+        // the definition is now unambiguous: a comparison lane is a retailer
+        // whose offer carries a KWD price, never a retailer that merely serves
+        // Kuwait while pricing in SAR/AED. The retailer-lane (HQ) basis is
+        // published as a SEPARATE number below so the two can never be read as
+        // one (the v15 report read the A07 card's 3 Kuwait-serving retailers as
+        // depth; its Kuwait-price depth is 1).
         definition:
-          "cards_multi_retailer ÷ cards_total over the served results-page shelf: a card counts when it carries ≥2 distinct in-market merchants with a non-flagged offer (sanity status ok and ratioToMedian ≥ 0.1). Cards are deduped by productId and offer rows by merchant+price+URL, so duplicate rows, bundle twins and possible-mismatch accessory offers never inflate the number. cross_market_cards counts cards with no in-market retailer at all (a foreign-only card), recorded separately and never as depth.",
+          "REEA-1645 v15 — comparison_depth is the KUWAIT-PRICE depth: cards_multi_retailer ÷ cards_total over the served results-page shelf. A card counts only when it carries ≥2 distinct in-market merchants with a non-flagged offer (sanity status ok and ratioToMedian ≥ 0.1) whose own price currency is KWD. A retailer that serves Kuwait but prices in SAR/AED (Danube Home, Nahdi, Jarir Saudi rows) is a CROSS-BORDER offer and never a Kuwait-price comparison lane. Cards are deduped by productId and offer rows by merchant+price+URL. cross_market_cards counts cards with no KWD-priced retailer at all (a foreign-only card), recorded separately and never as depth. The retailer-lane basis (≥2 Kuwait-serving lanes, REEA-1589 kwServingRetailers) is published separately as in_market_retailer_depth — it is a DIFFERENT, larger number and must not be read as this one.",
         cards_total: w.comparison_cards_total,
         cards_multi_retailer: w.comparison_cards_multi_retailer,
         // REEA-1207 (Bet 7B Addition 2) — cards whose only offers are
@@ -1142,15 +1157,12 @@ export function weeklyResponse(
               ) / w.comparison_cards_total
             : 1,
         // REEA-1485 — the REEA-1482 `metric` v1.0 basis labelling. The number
-        // above is unchanged; this object only says which week, stamp,
-        // population and partial state it belongs to, so a depth read cannot
-        // be quoted without them (§4 reading rule). Population and fold are
-        // exactly the contract's §1/§2: shelf-quality, bot-inclusive, EN/AR
-        // pooled, Kuwait-only, viewport-unfiltered.
+        // above is unchanged in its arithmetic; REEA-1645 only makes the
+        // market key explicit (price currency) and adds the sibling bases.
         basis: {
           week,
           numerator:
-            "cards_multi_retailer = served results-page shelf cards whose offer set includes ≥2 distinct in-market Kuwait retailers, each counted retailer carrying a non-flagged offer (sanity status ok and ratioToMedian ≥ 0.1). A merchant counts once per card regardless of how many offer rows it holds; cross-market merchants never count toward depth.",
+            "cards_multi_retailer = served results-page shelf cards whose offer set includes ≥2 distinct retailers whose OWN PRICE currency is KWD, each counted retailer carrying a non-flagged offer (sanity status ok and ratioToMedian ≥ 0.1). A merchant counts once per card regardless of how many offer rows it holds; a non-KWD-priced merchant never counts toward this depth.",
           denominator:
             "cards_total = all served results-page shelf cards in the week, deduped by productId. Cross-market-only cards stay in this denominator (they are shelf cards) and never in the numerator.",
           exclusions:
@@ -1163,6 +1175,14 @@ export function weeklyResponse(
           ...coverageCountersCoverage,
           partial_week: !coverageComplete,
           note: coverageShipNote,
+          // REEA-1645 — the stated migration, so a reader who knew the pre-v15
+          // wording cannot mistake the two bases: the numerator was always
+          // folded on the offer's price market in code, but the old wording
+          // ("in-market Kuwait retailers") read as retailer HQ and no
+          // retailer-lane number was published. The v15 payload publishes both
+          // numbers with their own basis and coverage window.
+          migration:
+            "REEA-1645 v15 — comparison_depth keeps its name and its card denominator but is now explicitly the KUWAIT-PRICE depth (offer currency KWD). The pre-v15 ambiguous wording is retired. The retailer-lane basis is published separately as in_market_retailer_depth (counter shipped 2026-12-04, partial on a straddling week). No floor is changed: the Kuwait-price depth is lower than the retailer-lane depth by construction, and that is the intended outcome.",
         },
         // REEA-1485 — a zero denominator is explained on the wire. The ratio
         // above keeps its historical 0-when-empty value (AC-4: not
@@ -1171,6 +1191,79 @@ export function weeklyResponse(
           nonNegInt(w.comparison_cards_total) > 0
             ? null
             : "no results-page shelf card was recorded this week (cards_total 0): 0/0 is not a card share. The historical ratio stays 0 and must not be read as 0% depth.",
+        // REEA-1645 — the two numbers the v15 gate panel publishes side by
+        // side, on the same stamp and the same week, each with its own
+        // numerator/denominator arithmetic. `kuwait_price_depth` is the
+        // honest shopper basis; `in_market_retailer_depth` is the retailer-HQ
+        // basis the old wording invited. `cross_border_offer_share` says how
+        // much of the shelf is priced outside Kuwait.
+        kuwait_price_depth: {
+          numerator: w.comparison_cards_multi_retailer,
+          denominator: w.comparison_cards_total,
+          ratio:
+            w.comparison_cards_total > 0
+              ? w.comparison_cards_multi_retailer / w.comparison_cards_total
+              : null,
+          arithmetic:
+            w.comparison_cards_total > 0
+              ? `cards_multi_retailer ÷ cards_total = ${w.comparison_cards_multi_retailer} ÷ ${w.comparison_cards_total} = ${(w.comparison_cards_multi_retailer / w.comparison_cards_total).toFixed(6)}`
+              : `cards_multi_retailer ÷ cards_total = ${w.comparison_cards_multi_retailer} ÷ ${w.comparison_cards_total} = null (zero denominator)`,
+          definition:
+            "kuwait_price_depth = cards_multi_retailer ÷ cards_total: the share of served results-page shelf cards carrying ≥2 distinct retailers whose own price currency is KWD (Kuwait-price comparison lanes, non-flagged offers only). This is the shopper's honest depth number and the numerator comparison_depth publishes.",
+          basis: {
+            week,
+            served_stamp: servedStamp(),
+            ...coverageCountersCoverage,
+          },
+          null_reason:
+            nonNegInt(w.comparison_cards_total) > 0
+              ? null
+              : "cards_total 0 this week: 0/0 is null, never 0% Kuwait-price depth.",
+        },
+        in_market_retailer_depth: {
+          numerator: w.comparison_cards_serves_kw_multi,
+          denominator: w.comparison_cards_total,
+          ratio:
+            w.comparison_cards_total > 0
+              ? w.comparison_cards_serves_kw_multi / w.comparison_cards_total
+              : null,
+          arithmetic:
+            w.comparison_cards_total > 0
+              ? `cards_multi_lane_retailer ÷ cards_total = ${w.comparison_cards_serves_kw_multi} ÷ ${w.comparison_cards_total} = ${(w.comparison_cards_serves_kw_multi / w.comparison_cards_total).toFixed(6)}`
+              : `cards_multi_lane_retailer ÷ cards_total = ${w.comparison_cards_serves_kw_multi} ÷ ${w.comparison_cards_total} = null (zero denominator)`,
+          definition:
+            "in_market_retailer_depth = cards_multi_lane_retailer ÷ cards_total: the share of served results-page shelf cards carrying ≥2 distinct KUWAIT-SERVING lanes (the retailer's HQ/lane basis, the REEA-1589 `kwServingRetailers` stamp — a lane whose collector country is KW counts even when its rows price in SAR/AED). This is the OLD basis the pre-v15 'in-market Kuwait retailers' wording invited; it is published separately and is larger than kuwait_price_depth by construction. Sanity flags are not considered here (it is the match-floor criterion, REEA-1589), so the two numbers are not an apples-to-apples predicate swap: the lane basis counts answers, the price basis counts comparable Kuwait prices.",
+          basis: {
+            week,
+            served_stamp: servedStamp(),
+            ...depthBasisCoverage,
+          },
+          null_reason:
+            nonNegInt(w.comparison_cards_total) > 0
+              ? null
+              : "cards_total 0 this week: 0/0 is null, never 0% in-market retailer depth.",
+        },
+        cross_border_offer_share: {
+          numerator: w.offers_cross_border,
+          denominator: w.offers_total,
+          ratio:
+            w.offers_total > 0 ? w.offers_cross_border / w.offers_total : null,
+          arithmetic:
+            w.offers_total > 0
+              ? `offers_cross_border ÷ offers_total = ${w.offers_cross_border} ÷ ${w.offers_total} = ${(w.offers_cross_border / w.offers_total).toFixed(6)}`
+              : `offers_cross_border ÷ offers_total = ${w.offers_cross_border} ÷ ${w.offers_total} = null (zero denominator)`,
+          definition:
+            "cross_border_offer_share = offers_cross_border ÷ offers_total over the SAME served results-page shelf cards the depth fold reads: offer rows deduped by merchant+price+URL, and of those the rows whose own price currency is a known non-KWD currency (SAR/AED/EGP/…). A row with no usable currency tag stays in the denominator but is not claimed cross-border. Flags are not filtered here — this describes the shelf the shopper sees. Published beside both depth numbers so a high in-market retailer depth can never hide a mostly cross-border shelf.",
+          basis: {
+            week,
+            served_stamp: servedStamp(),
+            ...depthBasisCoverage,
+          },
+          null_reason:
+            nonNegInt(w.offers_total) > 0
+              ? null
+              : "offers_total 0 this week: 0/0 is null, never 0% cross-border offer share.",
+        },
       },
       // REEA-1114 AC6 / REEA-1267 — false-empty numerator. REEA-1267 corrected
       // it to the lie the shopper saw: the served page presented the no-match
@@ -1578,7 +1671,7 @@ export function weeklyResponse(
           LANE_QUERY_COUNTER_SHIPPED_AT +
           ", so a week with any covered day before that date is partial_week true and its query/shelf rates are null for those days (never 0%). NULL: a zero denominator answers null with a reason (laneQueryNullReason / laneShelfNullReason on the lane-health rows carry the same rule). SOURCE RETENTION: lane-health keeps an 8-day rolling window, so a week older than that has no daily records and the block answers null with a reason. The quarantine floor and the must-carry list are UNCHANGED and still score the attempt basis (AC-4). REEA-1585 adds one aggregate joint counter (shelf_answered, presented AND live-answered) to the same day record so stored_fill can be derived on one population — no per-query row, no identifier: the block is a different window over the same aggregate day records.",
         comparison_depth:
-          "comparison_depth = cards_multi_retailer ÷ cards_total, the in-market depth headline coverage number (REEA-1482 `metric` v1.0 §1). DEFINITION: served results-page shelf cards whose offer set includes ≥2 distinct in-market Kuwait retailers, each counted retailer carrying a non-flagged offer (sanity status ok and ratioToMedian ≥ 0.1), over all served results-page shelf cards in the week, deduped by productId. In-market is market-scoped to Kuwait through the same comparisonMerchantsOf(..., 'KW') predicate the Kuwait-answer counter uses; a merchant counts once per card regardless of how many offer rows it holds; duplicate offer rows are folded by merchant+price+URL; cross-market merchants never count toward depth, and cross-market-only cards stay in the denominator but never in the numerator. Distinct means retailer identity, not offer rows or prices. Unit: card share, not serve share and not card count. BASIS (§2): every served query in the week, no fixed panel or query allowlist (the top_queries Pareto is a separate block); EN and AR pooled, with no per-locale split; the server-rendered results-page shelf card population, not viewport-filtered; bot/health-check serves INCLUDED in both terms because this is a shelf-quality metric, not a shopper-traffic metric (shopper reach is read separately via shopper_serves/shopper_ttv/CTR); Kuwait only. WINDOW: the named ISO week, computed at request time under cache-control no-store — every read must quote generated_at and the served stamp, and two reads minutes apart are not a trend. PARTIAL WEEK: the counters shipped 2026-11-30, so 2026-W49 is marked partial_week true and read as a partial-window rate; 2026-W50 is the first complete week. WHAT THIS DOES NOT MEASURE (§5): a high in-market depth number can still hide cards whose two Kuwait retailers charge the same price (no saving), offers that are listed but out of stock, variant mismatches that pass the ratioToMedian ≥ 0.1 gate, a shelf almost no shopper saw because bot serves dominate, zero coupon coverage, zero click-through, and a majority of shelf cards that are foreign-only and therefore not Kuwait-comparable at all. It is also a card share, not a serve share, so it does not say how many shoppers got a comparison; and pre_change_reference.ratio 0.1713 is the W48 pre-REEA-1178 read on a different fold — read it beside the current number, never as a trend across the change.",
+          "comparison_depth = cards_multi_retailer ÷ cards_total, the KUWAIT-PRICE depth headline coverage number (REEA-1482 `metric` v1.0 §1; REEA-1645 v15 basis). DEFINITION: served results-page shelf cards whose offer set includes ≥2 distinct in-market Kuwait retailers — where in-market is the OFFER'S OWN PRICE MARKET: each counted retailer must carry a non-flagged offer (sanity status ok and ratioToMedian ≥ 0.1) whose price currency is KWD. A retailer that serves Kuwait but prices in SAR/AED (Danube Home, Nahdi, Jarir Saudi rows) is a cross-border offer and never a Kuwait-price comparison lane; the A07 test vector (Yousifi KD 36.9 | Danube Home SAR 599 | Jarir SAR 1359) therefore contributes Kuwait-price depth 1, not 3. The fold runs over all served results-page shelf cards in the week, deduped by productId, through the same comparisonMerchantsOf(..., 'KW') predicate the Kuwait-answer counter uses (price currency, never the retailer's HQ); a merchant counts once per card regardless of how many offer rows it holds; duplicate offer rows are folded by merchant+price+URL; cross-market merchants never count toward depth, and cross-market-only cards stay in the denominator but never in the numerator. Distinct means retailer identity, not offer rows or prices. Unit: card share, not serve share and not card count. BASIS (§2): every served query in the week, no fixed panel or query allowlist (the top_queries Pareto is a separate block); EN and AR pooled, with no per-locale split; the server-rendered results-page shelf card population, not viewport-filtered; bot/health-check serves INCLUDED in both terms because this is a shelf-quality metric, not a shopper-traffic metric (shopper reach is read separately via shopper_serves/shopper_ttv/CTR); Kuwait only. WINDOW: the named ISO week, computed at request time under cache-control no-store — every read must quote generated_at and the served stamp, and two reads minutes apart are not a trend. PARTIAL WEEK: the counters shipped 2026-11-30, so 2026-W49 is marked partial_week true and read as a partial-window rate; 2026-W50 is the first complete week. WHAT THIS DOES NOT MEASURE (§5): a high in-market depth number can still hide cards whose two Kuwait retailers charge the same price (no saving), offers that are listed but out of stock, variant mismatches that pass the ratioToMedian ≥ 0.1 gate, a shelf almost no shopper saw because bot serves dominate, zero coupon coverage, zero click-through, and a majority of shelf cards that are foreign-only and therefore not Kuwait-comparable at all. It is also a card share, not a serve share, so it does not say how many shoppers got a comparison; and pre_change_reference.ratio 0.1713 is the W48 pre-REEA-1178 read on a different fold — read it beside the current number, never as a trend across the change. REEA-1645 v15: the retailer-lane basis the pre-v15 wording invited is published separately as comparison_depth.in_market_retailer_depth (≥2 Kuwait-serving lanes, the REEA-1589 kwServingRetailers stamp; its counter shipped 2026-12-04, so a week straddling that date is partial for it), and the cross-border offer share as comparison_depth.cross_border_offer_share (non-KWD offer rows ÷ all offer rows on the same served shelf). The two depth numbers are NOT the same predicate: the lane basis counts Kuwait-serving answers (sanity flags not filtered, the match-floor criterion), the price basis counts comparable Kuwait prices (flags filtered). No floor is changed — the Kuwait-price depth is lower than the lane depth by construction and that is the intended outcome, not a regression.",
         // REEA-1396 — the written W48 reconciliation rides the payload so the
         // null week is explained on the wire, not only on the ticket.
         ctr_basis_reconciliation: W48_BASIS_RECONCILIATION,
@@ -1592,8 +1685,8 @@ export function weeklyResponse(
         // REEA-1623 — the counter-coverage contract from REEA-1621, stated on
         // the wire so no reader has to infer a complete read from silence.
         counter_coverage:
-          "Every counter a release AC may read publishes `counter_shipped_at` (the UTC date the counter shipped), `coverage_window` ({start, end, days_covered, days_missing} for the named ISO week's seven UTC days), `week_closed`, and an explicit `partial` + `partial_reason`. `partial` is true whenever the week is in progress (the last UTC day has not closed, week_closed false), whenever any of the week's days predates the counter, and whenever the ship day itself falls inside the week (that day carries only post-ship serves). A completed week fully after the ship date is the only complete read. The legacy `partial_week` on comparison_depth is kept unchanged for contract stability; `partial` is the scored-coverage gate. `coverage_window.days_covered` counts days that have begun and are on/after the ship date; the current UTC day counts as begun. The ship dates are one-time build facts and do not move on redeploy: comparison_depth/kuwait_answer_rate/coupon_coverage/foreign_only_card_share 2026-11-30, shopper_ttv 2026-11-28, offer_link_ctr_shopper 2026-11-29 (both page-view beacons), zero_offer_searches 2026-09-12. No metric value is changed by this contract; the fields are additive.",
-        source: "REEA-1148 bet #2 AC-6c/AC-8; REEA-1009 S1b; REEA-1200 bet 7C AC 7C-3/7C-4; REEA-1237 shopper CTR basis + top-query Pareto (v5 read); REEA-1255 WhatsApp share counter; REEA-1307 shopper-visible TTV + traffic reconciliation + CTR denominator floor; REEA-1334 zero-exact-match recovery-shelf split; REEA-1396 page_view/share reconciliation — product_view denominator + share-click page-view gate + basis-labelled CTR + W48 annotation; REEA-1451 Kuwait-answer rate + foreign-only card share + coupon coverage (additive, basis/null_reason labelled, no existing key redefined); REEA-1463 explicit probe-serve exclusion from the Pareto and zero-offer signal (probe_serves/probe_serves_pct + basis, legacy term filter); REEA-1485 comparison_depth basis/null_reason/methodology labelling (REEA-1482 metric contract §8, additive only); band definitions unchanged (REEA-871/REEA-884)",
+          "Every counter a release AC may read publishes `counter_shipped_at` (the UTC date the counter shipped), `coverage_window` ({start, end, days_covered, days_missing} for the named ISO week's seven UTC days), `week_closed`, and an explicit `partial` + `partial_reason`. `partial` is true whenever the week is in progress (the last UTC day has not closed, week_closed false), whenever any of the week's days predates the counter, and whenever the ship day itself falls inside the week (that day carries only post-ship serves). A completed week fully after the ship date is the only complete read. The legacy `partial_week` on comparison_depth is kept unchanged for contract stability; `partial` is the scored-coverage gate. `coverage_window.days_covered` counts days that have begun and are on/after the ship date; the current UTC day counts as begun. The ship dates are one-time build facts and do not move on redeploy: comparison_depth/kuwait_answer_rate/coupon_coverage/foreign_only_card_share 2026-11-30, shopper_ttv 2026-11-28, offer_link_ctr_shopper 2026-11-29 (both page-view beacons), zero_offer_searches 2026-09-12, REEA-1645 depth-basis counters (in_market_retailer_depth, cross_border_offer_share) 2026-12-04. No metric value is changed by this contract; the fields are additive.",
+        source: "REEA-1148 bet #2 AC-6c/AC-8; REEA-1009 S1b; REEA-1200 bet 7C AC 7C-3/7C-4; REEA-1237 shopper CTR basis + top-query Pareto (v5 read); REEA-1255 WhatsApp share counter; REEA-1307 shopper-visible TTV + traffic reconciliation + CTR denominator floor; REEA-1334 zero-exact-match recovery-shelf split; REEA-1396 page_view/share reconciliation — product_view denominator + share-click page-view gate + basis-labelled CTR + W48 annotation; REEA-1451 Kuwait-answer rate + foreign-only card share + coupon coverage (additive, basis/null_reason labelled, no existing key redefined); REEA-1463 explicit probe-serve exclusion from the Pareto and zero-offer signal (probe_serves/probe_serves_pct + basis, legacy term filter); REEA-1485 comparison_depth basis/null_reason/methodology labelling (REEA-1482 metric contract §8, additive only); REEA-1645 v15 depth basis — comparison_depth re-stated as Kuwait-price (offer currency KWD, never retailer HQ) + in_market_retailer_depth + cross_border_offer_share with numerator/denominator arithmetic and their own coverage windows; band definitions unchanged (REEA-871/REEA-884)",
       },
     },
     { headers: { "cache-control": "no-store" } },

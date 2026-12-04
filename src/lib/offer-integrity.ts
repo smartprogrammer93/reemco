@@ -88,9 +88,24 @@ export function dedupeOfferRows<T extends { merchant: string; price: number; url
 }
 
 /**
+ * REEA-1645 — an offer's PRICE market is the market of the currency its own
+ * storefront stamped, never the retailer's HQ / lane country. A Kuwait-serving
+ * lane that prices in SAR (Danube Home, Nahdi, Jarir) is a cross-border offer
+ * for a Kuwait comparison: the shopper cannot buy it at that figure in Kuwait
+ * without a conversion and customs. The `market` tag is only a cache of the
+ * currency derivation (REEA-1142 AC3); reading the currency directly means a
+ * stale or adapter-set tag can never turn a SAR row into a Kuwait comparison
+ * lane.
+ */
+export function isKwdPriceOffer(offer: { currency?: string }): boolean {
+  return (offer.currency ?? "").trim().toUpperCase() === "KWD";
+}
+
+/**
  * AC2/AC3 — the distinct in-market merchants that count as comparison lanes
- * on one card: rows deduped by merchant+price+URL, offers whose market is the
- * card's scope (a Saudi row is not a Kuwait comparison lane, REEA-1147 AC2),
+ * on one card: rows deduped by merchant+price+URL, offers whose PRICE market
+ * is the card's scope (a Saudi-priced row is not a Kuwait comparison lane,
+ * REEA-1147 AC2; REEA-1645 reads the price currency, not the retailer's HQ),
  * and offers that are not a possible mismatch. Case-folded merchant identity
  * (REEA-787): "Xcite" and "xcite" are one retailer.
  *
@@ -106,7 +121,9 @@ export function comparisonMerchantsOf(
   for (const offer of dedupeOfferRows(offers ?? [])) {
     if (isPossibleMismatchOffer(offer)) continue;
     if (scope !== null) {
-      const market = offer.market ? (offer.market as CountryCode) : offerMarket(offer.currency);
+      // REEA-1645 — the offer's own price market (currency), never the
+      // retailer's lane/HQ or a possibly-stale `market` tag.
+      const market = offerMarket(offer.currency);
       if (market !== scope) continue;
     }
     const name = (offer.merchant ?? "").trim();
@@ -146,7 +163,9 @@ export function renderedMerchantCount(
   const merchants = new Set<string>();
   for (const offer of dedupeOfferRows(offers ?? [])) {
     if (scope !== null) {
-      const market = offer.market ? (offer.market as CountryCode) : offerMarket(offer.currency);
+      // REEA-1645 — price market (currency), the same read as
+      // comparisonMerchantsOf; a `market` tag cannot override the price.
+      const market = offerMarket(offer.currency);
       if (market !== scope) continue;
     }
     const name = (offer.merchant ?? "").trim();

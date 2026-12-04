@@ -200,7 +200,10 @@ describe("REEA-807 GET /api/metrics/weekly", () => {
     // REEA-1141 AC-4 — duplicate_cards + dedupe_ratio ride the same block.
     // REEA-1178 AC-5 — the block states its own definition and publishes the
     // pre-change panel reference beside the post-change number.
-    expect(week.comparison_depth).toEqual({
+    // REEA-1645 — the v15 payload adds the sibling bases (kuwait_price_depth,
+    // in_market_retailer_depth, cross_border_offer_share); the pre-existing
+    // keys keep their exact values, so the legacy shape is asserted here.
+    expect(week.comparison_depth).toMatchObject({
       definition: expect.any(String),
       cards_total: 0,
       cards_multi_retailer: 0,
@@ -247,7 +250,10 @@ describe("REEA-807 GET /api/metrics/weekly", () => {
     const week = body.weeks[WEEK_KEY];
     expect(week.latency_warm_band_lt_1s).toBe(1);
     expect(week.latency_band_lt_1s).toBe(0); // warm is not a cold collection
-    expect(week.comparison_depth).toEqual({
+    // REEA-1645 — the v15 sibling bases are additive; the legacy depth keys
+    // keep their exact values (asserted below), so a match-object check pins
+    // the unchanged part without re-listing the new blocks.
+    expect(week.comparison_depth).toMatchObject({
       definition: expect.any(String),
       cards_total: 4,
       cards_multi_retailer: 2,
@@ -272,10 +278,13 @@ describe("REEA-807 GET /api/metrics/weekly", () => {
       "basis",
       "cards_multi_retailer",
       "cards_total",
+      "cross_border_offer_share",
       "cross_market_cards",
       "dedupe_ratio",
       "definition",
       "duplicate_cards",
+      "in_market_retailer_depth",
+      "kuwait_price_depth",
       "null_reason",
       "pre_change_reference",
       "ratio",

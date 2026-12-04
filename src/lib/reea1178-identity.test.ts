@@ -225,7 +225,10 @@ describe("AC3/AC5 — comparison depth excludes artefacts and states its definit
     expect(comparisonDepthOf([card], "KW")).toEqual({
       cardsTotal: 1,
       cardsMultiRetailer: 0,
+      cardsMultiLaneRetailer: 0,
       cardsCrossMarket: 0,
+      offersTotal: 2,
+      offersCrossBorder: 1,
     });
     // Two clean in-market lanes still count.
     const real = {
@@ -239,7 +242,10 @@ describe("AC3/AC5 — comparison depth excludes artefacts and states its definit
     expect(comparisonDepthOf([real], "KW")).toEqual({
       cardsTotal: 1,
       cardsMultiRetailer: 1,
+      cardsMultiLaneRetailer: 0,
       cardsCrossMarket: 0,
+      offersTotal: 3,
+      offersCrossBorder: 0,
     });
   });
 

@@ -19,7 +19,14 @@ describe("REEA-1207 — cross-market-only cards are counted apart from depth", (
       [card([{ merchant: "Danube Home", currency: "SAR", price: 5.8, url: "https://d.example/1" }])],
       "KW",
     );
-    expect(depth).toEqual({ cardsTotal: 1, cardsMultiRetailer: 0, cardsCrossMarket: 1 });
+    expect(depth).toEqual({
+      cardsTotal: 1,
+      cardsMultiRetailer: 0,
+      cardsMultiLaneRetailer: 0,
+      cardsCrossMarket: 1,
+      offersTotal: 1,
+      offersCrossBorder: 1,
+    });
   });
 
   it("does not count a card with an in-market offer as cross-market", () => {
