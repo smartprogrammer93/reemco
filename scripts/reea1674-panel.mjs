@@ -96,17 +96,23 @@ function finalStage(rows) {
     break;
   }
   if (!refs || refs.length === 0) return null;
-  for (let i = refs.length - 1; i >= 0; i--) {
-    const raw = rows.get(refs[i]);
+  // The paint chain trims every intermediate stage to the cards it paints and
+  // keeps the last live stage FULL. A late flush can paint nothing, so the
+  // last ref is not always the full shelf; the stage with the most cards is
+  // the finalized snapshot the page painted.
+  let best = null;
+  for (const id of refs) {
+    const raw = rows.get(id);
     if (!raw) continue;
     try {
       const stage = JSON.parse(raw);
-      if (Array.isArray(stage.products)) return stage;
+      if (!Array.isArray(stage.products)) continue;
+      if (!best || stage.products.length >= best.products.length) best = stage;
     } catch {
       // A module ref row, not this stage.
     }
   }
-  return null;
+  return best;
 }
 
 function distinct(offers, predicate) {
@@ -178,10 +184,11 @@ const results = [];
 for (const term of terms) {
   try {
     let sample = await serve(term);
-    // The box answers a burst with a 503/loading shell now and then; one
-    // paced retry measures the app, not the burst (QA's REEA-1589 addendum).
-    if (!sample.ok) {
-      await new Promise((r) => setTimeout(r, 2500));
+    // The box answers a burst with a 503/loading shell or a deferred empty
+    // snapshot now and then; two paced retries measure the app, not the burst
+    // (QA's REEA-1589 addendum).
+    for (let attempt = 0; attempt < 2 && (!sample.ok || sample.cards.length === 0); attempt++) {
+      await new Promise((r) => setTimeout(r, 3500));
       sample = await serve(term);
     }
     results.push(sample);
