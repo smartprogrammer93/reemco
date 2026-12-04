@@ -79,11 +79,21 @@ let funnel: Funnel = {
   product: PRODUCT_HTML,
 };
 
+// REEA-1665 — the follow-up feed's answer. `null` means "nothing converged"
+// (the pre-1665 tests' default); an object with products is proof the shelf
+// serves even when the streamed shell carries zero cards.
+let followup: unknown = null;
+
 const fetchCalls: string[] = [];
 
 const stubFetch = vi.fn(async (input: RequestInfo | URL): Promise<Response> => {
   const url = String(input);
   fetchCalls.push(url);
+  // Check the follow-up route BEFORE the results hop: its path contains
+  // "/results" too.
+  if (url.includes("/api/results-followup")) {
+    return new Response(JSON.stringify(followup), { status: 200 });
+  }
   if (url.endsWith("/")) return new Response(funnel.home, { status: 200 });
   if (url.includes("/results")) return new Response(funnel.results, { status: 200 });
   if (url.includes("/product/")) return new Response(funnel.product, { status: 200 });
@@ -100,6 +110,7 @@ function healthReq(ip: string): NextRequest {
 beforeEach(() => {
   resetRateLimiter();
   fetchCalls.length = 0;
+  followup = null;
   funnel = { home: HOME_HTML, results: PASS_RESULTS_HTML, product: PRODUCT_HTML };
   vi.restoreAllMocks();
   vi.stubGlobal("fetch", stubFetch);
@@ -122,10 +133,11 @@ describe("REEA-1266 GET /api/health verdict under fan-out load", () => {
     const res = await GET(healthReq("203.0.113.10"));
     expect(res.status).toBe(200);
     expect((await verdictOf(res)).ok).toBe(true);
-    // Home + results only: a pending shell carries no click-out href, so the
-    // product hop must not be attempted.
+    // Home + results + the follow-up proof attempt: a pending shell carries
+    // no click-out href, so the product hop must not be attempted.
     expect(fetchCalls.filter((u) => u.includes("/product/"))).toHaveLength(0);
-    expect(fetchCalls).toHaveLength(2);
+    expect(fetchCalls.filter((u) => u.includes("/api/results-followup"))).toHaveLength(1);
+    expect(fetchCalls).toHaveLength(3);
     // The "still working" decision is logged with the shell's own numbers.
     expect(warn.mock.calls.some(([line]) => String(line).includes("provisional shell"))).toBe(true);
   });
@@ -173,9 +185,56 @@ describe("REEA-1266 GET /api/health verdict under fan-out load", () => {
     expect(warn.mock.calls.some(([line]) => String(line).includes("verdict=unproven"))).toBe(true);
   });
 
-  it("the pending marker matcher reads the exact attribute the renderer stamps", () => {
+  // REEA-1665 — the live-box shape: zero cards in the streamed shell, no
+  // shell-level marker, but the follow-up feed (the route the open page calls)
+  // is serving live cards. That is a healthy shelf, not a 503.
+  it("a provisional shell whose follow-up feed serves live cards answers 200", async () => {
+    funnel.results =
+      '<p class="collection-strip-count" data-collection-pending="true">22 stores</p>';
+    followup = {
+      products: [
+        {
+          productId: "sony-dualsense-controller-ps5",
+          title: "Sony DualSense PS5 Controller",
+          offers: [{ merchant: "Lulu Hypermarket", price: 28.9, currency: "KWD" }],
+        },
+      ],
+    };
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const res = await GET(healthReq("203.0.113.16"));
+    expect(res.status).toBe(200);
+    expect((await verdictOf(res)).ok).toBe(true);
+    expect(fetchCalls.some((u) => u.includes("/api/results-followup"))).toBe(true);
+    expect(fetchCalls.filter((u) => u.includes("/product/"))).toHaveLength(0);
+    expect(warn.mock.calls.some(([line]) => String(line).includes("verdict=followup"))).toBe(true);
+  });
+
+  it("an empty follow-up feed proves nothing (a provisional shell still replays/bounds)", async () => {
+    funnel.results = PENDING_RESULTS_HTML;
+    followup = { products: [] };
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const res = await GET(healthReq("203.0.113.17"));
+    // The follow-up proof was just refreshed by the previous pin, so this
+    // answers from that proof rather than inventing a pass.
+    expect(res.status).toBe(200);
+    expect((await verdictOf(res)).ok).toBe(true);
+    expect(warn.mock.calls.some(([line]) => String(line).includes("verdict=replay"))).toBe(true);
+  });
+
+  it("the pending marker matcher reads the shell and the served fallbacks", () => {
     expect(hasCollectionPendingShell(PENDING_RESULTS_HTML)).toBe(true);
     expect(hasCollectionPendingShell(SETTLED_ZERO_RESULTS_HTML)).toBe(false);
     expect(hasCollectionPendingShell(PASS_RESULTS_HTML)).toBe(false);
+    // REEA-1665 — the shapes the live box actually served while the page was
+    // still collecting: the CollectionStrip loading fallback and the
+    // first-flush grid ghost.
+    expect(
+      hasCollectionPendingShell(
+        '<p class="collection-strip-count" data-collection-pending="true">22 stores</p>',
+      ),
+    ).toBe(true);
+    expect(
+      hasCollectionPendingShell('<div class="rc-first-flush-slot" data-first-flush-slot="true"></div>'),
+    ).toBe(true);
   });
 });

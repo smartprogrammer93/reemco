@@ -56,6 +56,17 @@
  * again cannot read green forever. A SETTLED shell that renders zero cards
  * (or cards without a freshness chip) is a hard 503 too: only evidence of a
  * broken funnel fails the probe.
+ *
+ * REEA-1665 — the live box showed the converse failure: a provisional shell
+ * served zero cards while the same stamp's follow-up feed served live cards,
+ * and the probe answered 503. Two fixes: the pending-marker matcher now also
+ * recognises the CollectionStrip loading fallback / first-flush ghost (the
+ * StageCoverage marker can sit behind a Suspense boundary and never reach the
+ * served bytes), and a provisional shell is PROVEN by asking the follow-up
+ * feed for live cards — the exact route the open page calls. A card there is
+ * evidence the shelf serves, so the probe answers 200 and refreshes the replay
+ * clock; a null/empty feed proves nothing and the existing replay and bounded
+ * "still working" rules apply.
  */
 import { after, type NextRequest } from "next/server";
 import { checkRateLimitShared } from "@/lib/rate-limit-kv";
@@ -166,6 +177,42 @@ function countChips(html: string): number {
 
 function hasChip(html: string): boolean {
   return countChips(html) >= 1;
+}
+
+// REEA-1665 — a provisional shell is not a verdict on its own: the open page's
+// follow-up feed (the SAME route the shopper's page calls, /api/results-
+// followup) is where the shelf's real answer lands. Asking it is how the probe
+// tells "still collecting but serving live cards" apart from "the funnel is
+// producing nothing". Bounded well under the 60 s function ceiling; a null /
+// empty / failed feed proves nothing and falls through to the replay rules.
+const FOLLOWUP_TIMEOUT_MS = 15000;
+
+function countFollowupCards(json: unknown): number {
+  if (!json || typeof json !== "object") return 0;
+  const products = (json as { products?: unknown }).products;
+  if (!Array.isArray(products)) return 0;
+  return products.filter((p) => {
+    if (!p || typeof p !== "object") return false;
+    const offers = (p as { offers?: unknown }).offers;
+    return Array.isArray(offers) && offers.length > 0;
+  }).length;
+}
+
+async function readFollowupCards(origin: string, query: string): Promise<number> {
+  try {
+    const res = await fetch(`${origin}/api/results-followup?q=${encodeURIComponent(query)}`, {
+      redirect: "follow",
+      signal: AbortSignal.timeout(FOLLOWUP_TIMEOUT_MS),
+      headers: { "user-agent": "reemco-health/1.0", accept: "application/json" },
+    });
+    if (res.status !== 200) return 0;
+    const text = await readBodyCapped(res, MAX_RESPONSE_BODY_BYTES);
+    return countFollowupCards(JSON.parse(text));
+  } catch {
+    // A feed hiccup is not evidence of a broken shelf; the caller's replay /
+    // bounded-still-working rules still apply.
+    return 0;
+  }
 }
 
 // REEA-377 build stamp: Vercel injects VERCEL_GIT_COMMIT_SHA at build time
@@ -313,8 +360,18 @@ export async function GET(req: NextRequest): Promise<Response> {
       const now = Date.now();
       const proofAgeMs = lastGoodVerdictAtMs > 0 ? now - lastGoodVerdictAtMs : Number.POSITIVE_INFINITY;
       if (provisionalStreakStartMs === 0) provisionalStreakStartMs = now;
+      // REEA-1665 — before calling this an unproven funnel, ask the feed the
+      // open page itself uses. A live card there means the shelf IS serving;
+      // that is proof, and it refreshes the replay clock instead of letting
+      // the bounded "still working" window turn a healthy shelf into a 503.
+      const followupCards = await readFollowupCards(origin, FIXTURE_QUERY);
+      checks.followupCards = followupCards;
       const streakMs = now - provisionalStreakStartMs;
-      if (proofAgeMs <= HEALTH_VERDICT_REPLAY_MS) {
+      if (followupCards >= 1) {
+        checks.results = "followup";
+        lastGoodVerdictAtMs = now;
+        provisionalStreakStartMs = 0;
+      } else if (proofAgeMs <= HEALTH_VERDICT_REPLAY_MS) {
         checks.results = "replay";
         checks.replayedVerdictAgeS = Math.round(proofAgeMs / 1000);
       } else if (streakMs > HEALTH_VERDICT_REPLAY_MS) {
@@ -333,7 +390,7 @@ export async function GET(req: NextRequest): Promise<Response> {
       checks.shellCards = cards;
       checks.shellFreshnessChips = chips;
       console.warn(
-        `health provisional shell origin=${origin} cards=${cards} chips=${chips} verdict=${checks.results} replayedVerdictAgeS=${checks.replayedVerdictAgeS ?? "none"} provisionalForS=${checks.provisionalForS ?? "none"}`,
+        `health provisional shell origin=${origin} cards=${cards} chips=${chips} followupCards=${followupCards} verdict=${checks.results} replayedVerdictAgeS=${checks.replayedVerdictAgeS ?? "none"} provisionalForS=${checks.provisionalForS ?? "none"}`,
       );
     } else if (cards < 1) {
       // A SETTLED document at zero cards is still a real failure: the funnel

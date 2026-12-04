@@ -223,7 +223,13 @@ function daySlot(hits: SearchHit[], iso: string): SeenDay[] {
 }
 
 /** REEA-1167 — validate a stored identity (older entries have none; a corrupt
- *  one degrades to "unknown", never to a failed read). */
+ *  one degrades to "unknown", never to a failed read).
+ *
+ *  REEA-1665 — the store outlives deploys, so an entry written before the
+ *  REEA-1642 model-number/capacity slots existed has no key for them. Rebuild
+ *  the tuple with those slots normalized to "" (unknown) instead of handing
+ *  `undefined` to the merge predicate, which then threw out of the
+ *  seen-recently fold and rejected the whole results snapshot. */
 function asIdentity(value: unknown): ListingIdentity | undefined {
   if (!value || typeof value !== "object") return undefined;
   const candidate = value as Partial<ListingIdentity>;
@@ -233,7 +239,20 @@ function asIdentity(value: unknown): ListingIdentity | undefined {
   for (const key of ["brand", "modelLine", "platform", "storage", "color", "grade"]) {
     if (typeof f[key] !== "string") return undefined;
   }
-  return { fields: candidate.fields as ListingIdentity["fields"], accessory: candidate.accessory === true };
+  const text = (key: string): string => (typeof f[key] === "string" ? (f[key] as string) : "");
+  return {
+    fields: {
+      brand: f.brand as string,
+      modelLine: f.modelLine as string,
+      platform: f.platform as string,
+      storage: f.storage as string,
+      color: f.color as string,
+      grade: f.grade as string,
+      modelNumber: text("modelNumber"),
+      capacity: text("capacity"),
+    },
+    accessory: candidate.accessory === true,
+  };
 }
 
 /** Pre-REEA-540 entries carry only the single `hits` round — derive its slot. */

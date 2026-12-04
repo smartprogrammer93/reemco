@@ -572,12 +572,26 @@ function capacityOf(title: string): string {
  * least 6 characters is accepted. Two DIFFERENT codes ("RS80F64GDTKW" vs
  * "RS80F64GDTKX", the colour suffix) are not guessed together — they stay
  * separate cards and the decision is logged (AC-6).
+ *
+ * REEA-1665 — a persisted identity written before a slot existed carries no
+ * key for it (the last-seen store outlives deploys), so `a`/`b` can arrive
+ * `undefined` even though the type says string. An absent code is "unknown",
+ * not evidence: it agrees with anything. The old `a.length` read threw
+ * `Cannot read properties of undefined (reading 'length')` out of the
+ * seen-recently fold and rejected the whole results snapshot.
  */
-function modelNumbersAgree(a: string, b: string): boolean {
-  if (a === b) return true;
-  const [short, long] = a.length <= b.length ? [a, b] : [b, a];
+function modelNumbersAgree(a: string | undefined, b: string | undefined): boolean {
+  const left = stringField(a);
+  const right = stringField(b);
+  if (left === "" || right === "" || left === right) return true;
+  const [short, long] = left.length <= right.length ? [left, right] : [right, left];
   if (short.length < 6) return false;
   return long.startsWith(short) || long.endsWith(short);
+}
+
+/** REEA-1665 — a missing identity slot is "" (unknown), never a value. */
+function stringField(value: unknown): string {
+  return typeof value === "string" ? value : "";
 }
 
 function computeCanonicalFields(title: string): CanonicalFields {
@@ -938,15 +952,20 @@ function lineCompatible(a: string, b: string): boolean {
  * one short head spelling over several long retailer tails.
  */
 export function compatibleFields(a: CanonicalFields, b: CanonicalFields): boolean {
+  // REEA-1665 — every slot is read through stringField: a tuple restored from
+  // a store written before a slot existed has no key for it, and `undefined`
+  // must behave like the empty (unknown) field the partial-match rule already
+  // covers. Without this, `undefined !== ""` let an absent model number reach
+  // modelNumbersAgree and throw out of the seen-recently fold.
   const pairs: [string, string][] = [
-    [a.brand, b.brand],
+    [stringField(a.brand), stringField(b.brand)],
     // REEA-1162 — a platform named on BOTH sides must agree ("EA FC 27 PS5" ≠
     // "EA FC 27 PS4"); a spelling that omits it still joins through the
     // partial-match rule, exactly like a missing storage/colour.
-    [a.platform, b.platform],
-    [a.storage, b.storage],
-    [a.color, b.color],
-    [a.grade, b.grade],
+    [stringField(a.platform), stringField(b.platform)],
+    [stringField(a.storage), stringField(b.storage)],
+    [stringField(a.color), stringField(b.color)],
+    [stringField(a.grade), stringField(b.grade)],
   ];
   for (const [x, y] of pairs) {
     if (x !== "" && y !== "" && x !== y) return false;
@@ -956,22 +975,32 @@ export function compatibleFields(a: CanonicalFields, b: CanonicalFields): boolea
   // same model code ("Wansa 5 kg" vs "Wansa 7 kg" already merged today because
   // the bare figure never entered the tuple). Only titles that BOTH state a
   // capacity are compared; a missing field never blocks a merge.
-  if (a.capacity !== "" && b.capacity !== "" && a.capacity !== b.capacity) return false;
+  const aCapacity = stringField(a.capacity);
+  const bCapacity = stringField(b.capacity);
+  if (aCapacity !== "" && bCapacity !== "" && aCapacity !== bCapacity) return false;
   // REEA-1642 — the manufacturer model number is identity evidence and, when
   // both titles print one, it DECIDES the merge: the retailer prose around it
   // ("SBS 650L 23 C.F" vs "Side By Side 650L, 23 CFT") is not identity. Two
   // different codes are never folded together (AC-2/AC-6).
-  if (a.modelNumber !== "" && b.modelNumber !== "") {
-    if (!modelNumbersAgree(a.modelNumber, b.modelNumber)) return false;
+  const aModelNumber = stringField(a.modelNumber);
+  const bModelNumber = stringField(b.modelNumber);
+  if (aModelNumber !== "" && bModelNumber !== "") {
+    if (!modelNumbersAgree(aModelNumber, bModelNumber)) return false;
     return true;
   }
-  if (a.modelLine !== "" && b.modelLine !== "" && !lineCompatible(a.modelLine, b.modelLine)) {
+  const aModelLine = stringField(a.modelLine);
+  const bModelLine = stringField(b.modelLine);
+  const aStorage = stringField(a.storage);
+  const bStorage = stringField(b.storage);
+  if (aModelLine !== "" && bModelLine !== "" && !lineCompatible(aModelLine, bModelLine)) {
     return false;
   }
   // A key with neither model line nor storage is too generic to merge on
   // brand alone: require the rest of the visible fields to speak up.
-  if (a.modelLine === "" && b.modelLine === "" && a.storage === "" && b.storage === "") {
-    return (a.color === "" || b.color === "") || a.color === b.color;
+  if (aModelLine === "" && bModelLine === "" && aStorage === "" && bStorage === "") {
+    const aColor = stringField(a.color);
+    const bColor = stringField(b.color);
+    return aColor === "" || bColor === "" || aColor === bColor;
   }
   return true;
 }
@@ -985,7 +1014,11 @@ export function compatibleFields(a: CanonicalFields, b: CanonicalFields): boolea
  */
 export function mergeCompatible(a: CanonicalFields, b: CanonicalFields): boolean {
   if (!compatibleFields({ ...a, color: "" }, { ...b, color: "" })) return false;
-  if (a.modelLine === "" && b.modelLine === "" && a.storage === "" && b.storage === "") {
+  const aModelLine = stringField(a.modelLine);
+  const bModelLine = stringField(b.modelLine);
+  const aStorage = stringField(a.storage);
+  const bStorage = stringField(b.storage);
+  if (aModelLine === "" && bModelLine === "" && aStorage === "" && bStorage === "") {
     return compatibleFields(a, b);
   }
   return true;
@@ -1000,17 +1033,21 @@ export function mergeCompatible(a: CanonicalFields, b: CanonicalFields): boolean
  * ambiguous one, so it is not reported here.
  */
 export function modelIdentityConflict(a: CanonicalFields, b: CanonicalFields): boolean {
-  if (a.modelNumber === "" || b.modelNumber === "") return false;
-  if (modelNumbersAgree(a.modelNumber, b.modelNumber)) return false;
+  // REEA-1665 — same missing-slot rule as compatibleFields: an absent code is
+  // unknown, so it can never be reported as a conflict.
+  const aModelNumber = stringField(a.modelNumber);
+  const bModelNumber = stringField(b.modelNumber);
+  if (aModelNumber === "" || bModelNumber === "") return false;
+  if (modelNumbersAgree(aModelNumber, bModelNumber)) return false;
   // A field the two titles state DIFFERENTLY is a decided difference, not an
   // ambiguous one: different capacity, storage, platform, brand or grade is
   // already a reason to keep the cards apart.
   const decided: [string, string][] = [
-    [a.brand, b.brand],
-    [a.platform, b.platform],
-    [a.storage, b.storage],
-    [a.grade, b.grade],
-    [a.capacity, b.capacity],
+    [stringField(a.brand), stringField(b.brand)],
+    [stringField(a.platform), stringField(b.platform)],
+    [stringField(a.storage), stringField(b.storage)],
+    [stringField(a.grade), stringField(b.grade)],
+    [stringField(a.capacity), stringField(b.capacity)],
   ];
   for (const [x, y] of decided) {
     if (x !== "" && y !== "" && x !== y) return false;
@@ -1020,17 +1057,18 @@ export function modelIdentityConflict(a: CanonicalFields, b: CanonicalFields): b
   // whose colour-suffixed codes disagree — the undecidable case AC-6 wants
   // logged. Two genuinely different families ("Refrigerator 650L" vs
   // "Side By Side 650L") are decided by their own words and stay quiet.
-  const aLine = stripModelCode(a.modelLine, a.modelNumber);
-  const bLine = stripModelCode(b.modelLine, b.modelNumber);
+  const aLine = stripModelCode(stringField(a.modelLine), aModelNumber);
+  const bLine = stripModelCode(stringField(b.modelLine), bModelNumber);
   if (aLine !== "" && bLine !== "" && !lineCompatible(aLine, bLine)) return false;
   return true;
 }
 
 /** The model line without its own model code, for the AC-6 comparison. */
-function stripModelCode(modelLine: string, modelNumber: string): string {
-  return modelLine
+function stripModelCode(modelLine: string | undefined, modelNumber: string | undefined): string {
+  const code = stringField(modelNumber);
+  return stringField(modelLine)
     .split(" ")
-    .filter((token) => token !== modelNumber)
+    .filter((token) => token !== code)
     .join(" ")
     .trim();
 }

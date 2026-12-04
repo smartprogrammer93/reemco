@@ -22,11 +22,29 @@
  * dependency-light on purpose: ResultsClient imports it, so it must stay
  * safe for the browser bundle.
  *
+ * REEA-1665 — the served document also carries the attribute on the
+ * CollectionStrip loading fallback (`data-collection-pending="true"`, the
+ * first paint while the strip's own snapshot is unresolved) and the
+ * first-flush grid ghost (`data-first-flush-slot="true"`). On the live
+ * self-hosted box the stage snapshots resolve after the streamed shell, so the
+ * StageCoverage `="1"` marker itself can sit behind a Suspense boundary and
+ * never reach the served bytes: `/results?q=sony` served zero cards with only
+ * the loading-strip marker, and the probe read it as a settled zero (503)
+ * while the page's follow-up feed was serving live cards. Both fallback
+ * markers mean exactly what the shell marker means — not settled — so the one
+ * matcher accepts all three shapes.
+ *
  * Absent marker = a settled document: the probe's normal assertions apply and
  * a settled zero remains a real 503.
  */
 export const COLLECTION_PENDING_ATTR = "data-collection-pending";
 export const COLLECTION_PENDING_VALUE = "1";
+/** REEA-1665 — the CollectionStrip loading fallback's spelling of the same
+ *  attribute (the strip is the first paint, not a settled count). */
+export const COLLECTION_PENDING_LOADING_VALUE = "true";
+/** REEA-1665 — the streamed first-flush grid ghost: the card region has not
+ *  settled yet. */
+export const FIRST_FLUSH_SLOT_ATTR = "data-first-flush-slot";
 
 /** The exact attribute string the served shell carries (for docs/tests). */
 export function collectionPendingMarker(): string {
@@ -35,5 +53,9 @@ export function collectionPendingMarker(): string {
 
 /** True when this HTML is a provisional (not-yet-settled) results document. */
 export function hasCollectionPendingShell(html: string): boolean {
-  return html.includes(collectionPendingMarker());
+  return (
+    html.includes(collectionPendingMarker()) ||
+    html.includes(`${COLLECTION_PENDING_ATTR}="${COLLECTION_PENDING_LOADING_VALUE}"`) ||
+    html.includes(`${FIRST_FLUSH_SLOT_ATTR}="true"`)
+  );
 }
