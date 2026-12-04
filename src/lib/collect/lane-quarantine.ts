@@ -42,7 +42,6 @@
  */
 import {
   type LaneDayRecord,
-  type LaneFailureCause,
   type LaneHealth,
   type LaneHealthState,
   LANE_FAILURE_CAUSES,
@@ -178,6 +177,172 @@ export function laneWindowTotals(
     failures += Math.min(Math.max(0, d.failures), Math.max(0, d.attempts));
   }
   return { attempts, failures };
+}
+
+/**
+ * REEA-1676 — the scored population. The 0.50 floor exists to stop a lane
+ * that fails for SHOPPERS from poisoning the comparison population; bot and
+ * labelled-probe serves are not shoppers. Pooling them was the defect measured
+ * on 2026-12-04: Next Store's non-synthetic population answered 92.5% while
+ * the pooled basis read 31.5%, because ~82% of the lane's attempts were
+ * synthetic serves refused a slot in the deployment-wide reader relay window.
+ *
+ * The scored basis is therefore the non-synthetic population (the population
+ * already published as `basis.by_population.non_synthetic`), never the pooled
+ * bot+probe+shopper mix. The query/shelf/match-drop bases keep their own
+ * populations and are published beside it; only the quarantine/breach decision
+ * moves.
+ */
+export const LANE_SCORED_POPULATION = "non_synthetic";
+
+/**
+ * REEA-1676 — the instant the synthetic/non-synthetic population split
+ * shipped (`a8e301b`, 2026-12-01T19:23:13Z). A day bucket whose first
+ * evidence predates this instant has no split from its first serve: the
+ * pre-ship attempts carry no `synthetic*` reading, so treating
+ * `attempts - syntheticAttempts` as "non-synthetic" would silently fold bot
+ * failures into the shopper population — the same defect this ticket fixes,
+ * just moved to the historical days.
+ *
+ * Those days are therefore NOT scored on a population basis. They are named in
+ * `excluded_days` and the scored block is marked partial. A day is covered
+ * when its bucket started at/after the split shipped; a legacy bucket with no
+ * start marker is covered only when the whole day is after the split day.
+ */
+export const LANE_POPULATION_COUNTER_SHIPPED_AT = "2026-12-01";
+const LANE_POPULATION_COUNTER_SHIPPED_MS = Date.parse("2026-12-01T19:23:13.000Z");
+
+/** One window day's scored population reading. */
+export interface LaneScoredDay {
+  day: string;
+  /** True when the day carries the population split from its first evidence. */
+  covered: boolean;
+  attempts: number;
+  failures: number;
+  successRate: number | null;
+}
+
+/**
+ * REEA-1676 — the scored basis for one lane over a window: the non-synthetic
+ * population over the days that carry the split, or a labelled pooled fallback
+ * when the shopper population is too thin to judge on its own.
+ */
+export interface LaneScoredBasis {
+  /** Which population the numbers below were measured on. */
+  population: typeof LANE_SCORED_POPULATION | "pooled";
+  attempts: number;
+  failures: number;
+  /** null when the scored denominator is zero (never a fabricated 0%). */
+  successRate: number | null;
+  /** The days whose population split was complete and scored. */
+  scoredDays: string[];
+  /** Days excluded from the population basis because the split predates them. */
+  excludedDays: string[];
+  /** True when the window is not fully covered by the population split. */
+  partial: boolean;
+  partial_reason: string | null;
+  /** Why the pooled basis was used instead (null when the non-synthetic basis was). */
+  fallback_reason: string | null;
+  population_counter_shipped_at: string;
+  days: LaneScoredDay[];
+}
+
+/** True when this day bucket carries the population split from its first serve. */
+function populationSplitCovered(d: LaneDayRecord): boolean {
+  // A day reconstructed from the pooled weekly counters has no per-population
+  // evidence, so it cannot be scored on a population basis.
+  if (d.derived) return false;
+  if (d.startedAt) {
+    const started = Date.parse(d.startedAt);
+    return Number.isFinite(started) && started >= LANE_POPULATION_COUNTER_SHIPPED_MS;
+  }
+  // No start marker: only a day wholly after the split day is safe to score.
+  return d.day > LANE_POPULATION_COUNTER_SHIPPED_AT;
+}
+
+/**
+ * REEA-1676 — fold one lane's SCORED basis over the window.
+ *
+ * The scored population is non-synthetic: for every covered day, subtract the
+ * synthetic attempts/failures from the pooled counters. A covered day with no
+ * synthetic reading is impossible by construction (the split shipped before
+ * the day began), so the subtraction is the measured shopper population.
+ *
+ * Days that predate the split are excluded (not silently counted as shopper
+ * attempts). When the remaining non-synthetic denominator is below the
+ * sample-size guard, the pooled basis is used instead with a stated reason, so
+ * a lane that only receives bot traffic is still judged rather than declared
+ * healthy on an empty shopper sample.
+ */
+export function laneScoredTotals(
+  lane: LaneHealth | undefined,
+  days: readonly string[],
+): LaneScoredBasis {
+  const wanted = new Set(days);
+  const scoredDays: string[] = [];
+  const excludedDays: string[] = [];
+  const dayRows: LaneScoredDay[] = [];
+  let pooledAttempts = 0;
+  let pooledFailures = 0;
+  let nonSyntheticAttempts = 0;
+  let nonSyntheticFailures = 0;
+  for (const d of lane?.days ?? []) {
+    if (!wanted.has(d.day)) continue;
+    const attempts = Math.max(0, d.attempts ?? 0);
+    if (attempts === 0) continue;
+    const failures = Math.min(Math.max(0, d.failures ?? 0), attempts);
+    pooledAttempts += attempts;
+    pooledFailures += failures;
+    const covered = populationSplitCovered(d);
+    if (!covered) {
+      excludedDays.push(d.day);
+      dayRows.push({ day: d.day, covered: false, attempts, failures, successRate: null });
+      continue;
+    }
+    const syntheticAttempts = Math.min(Math.max(0, d.syntheticAttempts ?? 0), attempts);
+    const syntheticFailures = Math.min(
+      Math.max(0, d.syntheticFailures ?? 0),
+      syntheticAttempts,
+    );
+    const shopperAttempts = Math.max(0, attempts - syntheticAttempts);
+    const shopperFailures = Math.min(
+      Math.max(0, failures - syntheticFailures),
+      shopperAttempts,
+    );
+    nonSyntheticAttempts += shopperAttempts;
+    nonSyntheticFailures += shopperFailures;
+    scoredDays.push(d.day);
+    dayRows.push({
+      day: d.day,
+      covered: true,
+      attempts: shopperAttempts,
+      failures: shopperFailures,
+      successRate: shopperAttempts > 0 ? 1 - shopperFailures / shopperAttempts : null,
+    });
+  }
+  const usePooled = nonSyntheticAttempts < LANE_QUARANTINE_MIN_ATTEMPTS;
+  const attempts = usePooled ? pooledAttempts : nonSyntheticAttempts;
+  const failures = usePooled ? pooledFailures : nonSyntheticFailures;
+  const successRate = attempts > 0 ? 1 - failures / attempts : null;
+  const excludedReason =
+    excludedDays.length > 0
+      ? `the synthetic/non-synthetic population split shipped ${LANE_POPULATION_COUNTER_SHIPPED_AT} (2026-12-01T19:23:13Z); the scored population basis excludes ${excludedDays.join(", ")} because those day buckets predate the split and their non-synthetic population is unknowable`
+      : null;
+  return {
+    population: usePooled ? "pooled" : LANE_SCORED_POPULATION,
+    attempts,
+    failures,
+    successRate,
+    scoredDays,
+    excludedDays,
+    partial: excludedDays.length > 0,
+    partial_reason: excludedReason,
+    fallback_reason: usePooled
+      ? `the non-synthetic population has ${nonSyntheticAttempts} attempt(s) in this window, below the ${LANE_QUARANTINE_MIN_ATTEMPTS}-attempt sample guard, so the pooled attempt basis is used instead`
+      : null,
+    population_counter_shipped_at: LANE_POPULATION_COUNTER_SHIPPED_AT,
+    days: dayRows,
+  };
 }
 
 /**
@@ -790,9 +955,13 @@ export function computeLaneQuarantine(
   const recheckAt = utcDayOf(now + LANE_QUARANTINE_RECHECK_DAYS * DAY_MS);
   const lanes: LaneQuarantineEntry[] = [];
   for (const [merchant, lane] of Object.entries(state.lanes)) {
-    const totals = laneWindowTotals(lane, window.days);
-    if (totals.attempts < LANE_QUARANTINE_MIN_ATTEMPTS) continue;
-    const successRate = 1 - totals.failures / totals.attempts;
+    // REEA-1676 — the decision reads the SCORED population (non-synthetic),
+    // not the pooled bot+probe+shopper mix. A lane that answers shoppers but
+    // is refused a relay slot on bot serves is no longer quarantined on the
+    // relay's behalf.
+    const scored = laneScoredTotals(lane, window.days);
+    if (scored.attempts < LANE_QUARANTINE_MIN_ATTEMPTS) continue;
+    const successRate = scored.successRate ?? 0;
     // REEA-1407 — judge a must-carry lane against its own (stricter) floor so
     // "Xcite at 66%" is no longer classified healthy by the 50% default.
     const floor = laneSuccessFloor(merchant);
@@ -800,12 +969,17 @@ export function computeLaneQuarantine(
     const required = requiredLaneFloor(merchant);
     lanes.push({
       merchant,
-      attempts: totals.attempts,
-      failures: totals.failures,
+      attempts: scored.attempts,
+      failures: scored.failures,
       successRate,
       owner: LANE_QUARANTINE_OWNER,
       recheckAt,
       successFloor: floor,
+      // REEA-1676 — the scored population is stated on the entry so a reader
+      // can never take a non-synthetic rate for the pooled attempt basis.
+      scoredPopulation: scored.population,
+      scoredDays: scored.scoredDays,
+      excludedDays: scored.excludedDays,
       ...(required ? { requiredCoverage: true, floorReason: required.reason } : {}),
     });
   }
@@ -851,6 +1025,13 @@ export function quarantineForNotes(
 /** One lane's measured row, for the ticket's lane-health table / diagnostics. */
 export interface LaneHealthRow {
   merchant: string;
+  /**
+   * REEA-1676 — the SCORED attempts/failures/successRate. These are measured on
+   * `scored.population` (the non-synthetic shopper population), NOT on the
+   * pooled bot+probe+shopper mix; the pooled attempt basis is published on
+   * `basis.attempt` beside it. Quarantine, `meetsFloor` and every breach read
+   * these numbers, so the row can never contradict the decision.
+   */
   attempts: number;
   failures: number;
   successRate: number;
@@ -860,10 +1041,13 @@ export interface LaneHealthRow {
   /** REEA-1407 — the floor this lane is judged against (0.95 for a must-carry
    *  lane, 0.5 for the PM §6.3 default). */
   successFloor: number;
-  /** REEA-1407 — weekly success clears this lane's floor. */
+  /** REEA-1407 — the scored success clears this lane's floor. */
   meetsFloor: boolean;
   /** REEA-1407 — the lane is one whose absence voids the comparison. */
   requiredCoverage: boolean;
+  /** REEA-1676 — which population the scored numbers were measured on, the
+   *  days scored, the days excluded for predating the split, and any fallback. */
+  scored: LaneScoredBasis;
   /** REEA-1407 — today's PARTIAL UTC bucket, so a fix is observable before
    *  the seven COMPLETE days roll over (the weekly window lags by design). */
   today: {
@@ -877,10 +1061,11 @@ export interface LaneHealthRow {
   };
   /**
    * REEA-1554 — the three published bases over THIS window, each labelled and
-   * each with its own denominators. `successRate` above remains the
-   * attempt-basis number it always was (contract stability); `query` and
-   * `shelf` are the query-level and shopper-visible rates published beside
-   * it, so neither can be read as the other.
+   * each with its own denominators. `basis.attempt` is the POOLED attempt
+   * basis (bot+probe+shopper); the row's top-level successRate is the
+   * REEA-1676 scored non-synthetic basis on `scored`. `query` and `shelf` are
+   * the query-level and shopper-visible rates published beside it, so none can
+   * be read as another.
    */
   basis: LaneBasisBlocks;
 }
@@ -904,9 +1089,12 @@ export function laneHealthTable(
   const today = utcDayOf(now);
   const rows: LaneHealthRow[] = [];
   for (const [merchant, lane] of Object.entries(state.lanes)) {
-    const totals = laneWindowTotals(lane, window.days);
-    if (totals.attempts === 0) continue;
-    const successRate = 1 - totals.failures / totals.attempts;
+    // REEA-1676 — the row, `meetsFloor` and the quarantine decision all read
+    // the SAME scored population, so the published table cannot say "0.148
+    // meets the 0.5 floor".
+    const scored = laneScoredTotals(lane, window.days);
+    if (scored.attempts === 0) continue;
+    const successRate = scored.successRate ?? 0;
     const q = byName.get(merchant);
     const floor = laneSuccessFloor(merchant);
     const dayBucket = (lane.days ?? []).find((d) => d.day === today);
@@ -914,8 +1102,8 @@ export function laneHealthTable(
     const todayFailures = Math.min(Math.max(0, dayBucket?.failures ?? 0), todayAttempts);
     rows.push({
       merchant,
-      attempts: totals.attempts,
-      failures: totals.failures,
+      attempts: scored.attempts,
+      failures: scored.failures,
       successRate,
       quarantined: Boolean(q),
       owner: q?.owner ?? LANE_QUARANTINE_OWNER,
@@ -923,6 +1111,7 @@ export function laneHealthTable(
       successFloor: floor,
       meetsFloor: successRate >= floor,
       requiredCoverage: isMustCarryLane(merchant),
+      scored,
       basis: laneBasisBlocks(lane, window.days, {
         coveredDays: coverage.coveredDays,
         missingDays: coverage.missingDays,
@@ -960,6 +1149,9 @@ export function requiredLaneBreaches(
   successFloor: number;
   reason: string;
   recheckAt: string;
+  /** REEA-1676 — the scored population and excluded days behind the numbers. */
+  scoredPopulation: "non_synthetic" | "pooled";
+  excludedDays: string[];
 }> {
   const rows = laneHealthTable(state, now);
   const out: Array<{
@@ -970,6 +1162,8 @@ export function requiredLaneBreaches(
     successFloor: number;
     reason: string;
     recheckAt: string;
+    scoredPopulation: "non_synthetic" | "pooled";
+    excludedDays: string[];
   }> = [];
   for (const row of rows) {
     if (!row.requiredCoverage || row.meetsFloor) continue;
@@ -982,6 +1176,8 @@ export function requiredLaneBreaches(
       successFloor: row.successFloor,
       reason: policy?.reason ?? "must-carry lane below its weekly success floor",
       recheckAt: row.recheckAt,
+      scoredPopulation: row.scored.population,
+      excludedDays: row.scored.excludedDays,
     });
   }
   return out;
@@ -1373,9 +1569,21 @@ export interface LaneBreach {
     successFloor: number;
     reason: string;
     window: { kind: "rolling_7d"; start: string; end: string };
+    /** REEA-1676 — the population the weekly numbers were scored on. */
+    scoredPopulation?: "non_synthetic" | "pooled";
+    excludedDays?: string[];
   };
   /** REEA-1441 R5(b) — the scaled sample guard for a trailing-24h entry. */
   minAttempts?: number;
+  /**
+   * REEA-1676 — present on a rolling-week entry: the population its numbers
+   * were scored on. The weekly must-carry floor reads the non-synthetic
+   * population; the zero-success rule above stays the trailing-24h pooled
+   * literal-zero alarm.
+   */
+  scoredPopulation?: "non_synthetic" | "pooled";
+  /** REEA-1676 — window days excluded from the weekly population basis. */
+  excludedDays?: string[];
 }
 
 /**
@@ -1409,6 +1617,8 @@ export function laneBreaches(state: LaneHealthState, now = Date.now()): LaneBrea
       minAttempts: z.minAttempts,
       ...(w
         ? {
+            scoredPopulation: w.scoredPopulation,
+            excludedDays: w.excludedDays,
             weekly: {
               attempts: w.attempts,
               failures: w.failures,
@@ -1416,6 +1626,8 @@ export function laneBreaches(state: LaneHealthState, now = Date.now()): LaneBrea
               successFloor: w.successFloor,
               reason: w.reason,
               window: { kind: "rolling_7d" as const, start: window.start, end: window.end },
+              scoredPopulation: w.scoredPopulation,
+              excludedDays: w.excludedDays,
             },
           }
         : {}),
@@ -1435,6 +1647,8 @@ export function laneBreaches(state: LaneHealthState, now = Date.now()): LaneBrea
       zeroSuccess: false,
       requiredCoverage: true,
       window: { kind: "rolling_7d", start: window.start, end: window.end },
+      scoredPopulation: w.scoredPopulation,
+      excludedDays: w.excludedDays,
     });
   }
   out.sort(

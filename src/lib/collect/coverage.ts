@@ -302,6 +302,17 @@ export interface LaneQuarantineEntry {
   requiredCoverage?: boolean;
   /** REEA-1407 — why a must-carry lane carries the stricter floor. */
   floorReason?: string;
+  /**
+   * REEA-1676 — the population the attempts/failures/successRate above were
+   * measured on. `non_synthetic` is the shopper-like population the floor is
+   * now scored on; `pooled` is the labelled fallback used only when the
+   * shopper sample is below the sample-size guard. Absent on a legacy entry.
+   */
+  scoredPopulation?: "non_synthetic" | "pooled";
+  /** REEA-1676 — the window days that carried the population split and were scored. */
+  scoredDays?: string[];
+  /** REEA-1676 — window days excluded because the population split predates them. */
+  excludedDays?: string[];
 }
 
 /**

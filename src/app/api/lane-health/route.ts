@@ -66,7 +66,9 @@ import {
   LANE_QUARANTINE_MIN_ATTEMPTS,
   LANE_QUARANTINE_OWNER,
   LANE_QUARANTINE_SUCCESS_FLOOR,
+  LANE_POPULATION_COUNTER_SHIPPED_AT,
   LANE_REQUIRED_FLOORS,
+  LANE_SCORED_POPULATION,
   LANE_SHELF_ANSWERED_COUNTER_SHIPPED_AT,
   LANE_TODAY_MIN_ATTEMPTS,
   LANE_ZERO_SUCCESS_MIN_ATTEMPTS,
@@ -135,6 +137,14 @@ export async function GET(req?: Request): Promise<Response> {
     lanes.length === 0
       ? `no per-lane evidence in the seven complete days ${window.start}..${window.end}: ${coverage.coveredDays.length}/7 days covered, oldest retained record ${coverage.resetAt ?? "none"} — the shared store lost the window (allkeys-lru eviction of the single lane_health:v1 blob), not a healthy empty week`
       : null;
+  // REEA-1676 — the state-wide scored window, so a reader can see exactly
+  // which days carry the population split and which were excluded, without
+  // joining twenty lane rows by hand.
+  const populationScoredDays = [...new Set(lanes.flatMap((r) => r.scored.scoredDays))].sort();
+  const populationExcludedDays = [...new Set(lanes.flatMap((r) => r.scored.excludedDays))].sort();
+  const populationFallbackLanes = lanes
+    .filter((r) => r.scored.population === "pooled")
+    .map((r) => r.merchant);
   return Response.json(
     {
       generated_at: new Date(now).toISOString(),
@@ -152,6 +162,17 @@ export async function GET(req?: Request): Promise<Response> {
         total_attempts: coverage.totalAttempts,
         backfilled_days: backfill.backfilledDays,
         empty_reason: emptyReason,
+        // REEA-1676 — the population-scored window. `scored_days` carry the
+        // split from their first evidence; `excluded_days` predate it and are
+        // not counted as shopper attempts; `fallback_lanes` are judged on the
+        // pooled basis because their shopper sample is below the guard.
+        population_split: {
+          scored_days: populationScoredDays,
+          excluded_days: populationExcludedDays,
+          fallback_lanes: populationFallbackLanes,
+          population_counter_shipped_at: LANE_POPULATION_COUNTER_SHIPPED_AT,
+          note: "the scored population is non-synthetic; a day is covered only when its bucket started at/after the split shipped, so a pre-split day cannot fold bot failures into the shopper population",
+        },
       },
       // REEA-1441 — storage provenance. `source` names the layer(s) that
       // supplied the evidence; `mirror_days` counts the durable-mirror day
@@ -168,12 +189,16 @@ export async function GET(req?: Request): Promise<Response> {
       },
       policy: {
         success_floor: LANE_QUARANTINE_SUCCESS_FLOOR,
-        // REEA-1554 — which basis the floor is scored on, stated on the wire.
-        // The floor and the must-carry list are UNCHANGED (AC-4): quarantine
-        // and every breach still read the attempt basis. The query and shelf
-        // bases are published beside it so the AC owner can name the basis the
-        // >=95% is scored on without guessing at the denominator.
+        // REEA-1676 — which POPULATION the floor is scored on, stated on the
+        // wire. The floor and the must-carry list are unchanged; the decision
+        // now reads the non-synthetic shopper population instead of the pooled
+        // bot+probe+shopper mix, so a lane refused a relay slot on bot serves
+        // is not quarantined on the relay's behalf.
         scored_basis: LANE_BASIS_ATTEMPT,
+        scored_population: LANE_SCORED_POPULATION,
+        population_counter_shipped_at: LANE_POPULATION_COUNTER_SHIPPED_AT,
+        scored_population_note:
+          "quarantine, meetsFloor and every weekly breach read the non-synthetic population (the population published as basis.by_population.non_synthetic) over the window days whose bucket carries the split from its first evidence; days that predate the split are excluded and named on each row's scored.excludedDays. When the non-synthetic denominator is below the min_attempts guard, the pooled attempt basis is used with scored.fallback_reason stated, so a lane that only receives bot traffic is still judged. The pooled attempt basis is still published as basis.attempt for transparency.",
         query_counter_shipped_at: LANE_QUERY_COUNTER_SHIPPED_AT,
         match_drop_counter_shipped_at: LANE_MATCH_DROP_COUNTER_SHIPPED_AT,
         min_attempts: LANE_QUARANTINE_MIN_ATTEMPTS,
@@ -215,6 +240,31 @@ export async function GET(req?: Request): Promise<Response> {
       // publishes. Every rate below carries one of these labels and its own
       // denominators; none is a bare "success rate" a reader has to interpret.
       basis: {
+        // REEA-1676 — the SCORED basis. This is the one the 0.50 floor, the
+        // must-carry floors and every weekly breach are measured on.
+        scored: {
+          label: LANE_SCORED_POPULATION,
+          unit: "collector run (one adapter invocation per lane per serve)",
+          numerator:
+            "non-synthetic answered runs = the non-synthetic attempts minus the non-synthetic failures on the days whose bucket carries the population split from its first evidence",
+          denominator:
+            "non-synthetic attempts = the covered days' attempts minus their syntheticAttempts (bot/health-check UA or the explicit X-Reemco-Probe: 1 / ?probe=1 label, bot precedence)",
+          population:
+            "shopper-like serves only — the non-synthetic population already published as by_population.non_synthetic; bot/health-check and labelled-probe serves are excluded from the scored denominator",
+          exclusions:
+            "days that predate the split (bucket startedAt before " +
+            LANE_POPULATION_COUNTER_SHIPPED_AT +
+            "T19:23:13Z) are excluded and named on each row's scored.excludedDays, because their non-synthetic population is unknowable; a reconstructed/derived day is excluded for the same reason",
+          fallback:
+            "when the non-synthetic denominator is below min_attempts, the pooled attempt basis is used with scored.fallback_reason stated — a lane with only bot traffic is judged on the pooled sample rather than declared healthy on an empty shopper sample",
+          population_counter_shipped_at: LANE_POPULATION_COUNTER_SHIPPED_AT,
+          note:
+            "the floor and the must-carry list are unchanged; only the population the rate is measured on moved. The pooled bot+probe+shopper attempt basis is still published below as basis.attempt, and by_population carries the same split per lane.",
+          partial: lanes.some((r) => r.scored.partial),
+          partial_reason: lanes.some((r) => r.scored.partial)
+            ? "at least one lane's scored window excludes a day that predates the synthetic/non-synthetic split; each lane row's scored.excludedDays names the exact days"
+            : null,
+        },
         attempt: {
           label: LANE_BASIS_ATTEMPT,
           unit: "collector run (one adapter invocation per lane per serve)",
@@ -222,7 +272,7 @@ export async function GET(req?: Request): Promise<Response> {
             "attempts - failures = runs that returned a usable answer; an explicit no-match off a payload the adapter trusts counts as answered",
           denominator: "attempts = collector runs that settled for this lane",
           population:
-            "every served results page that dispatched the lane — bot/health-check, explicitly labelled probe and shopper serves pooled (the per-population split rides by_population on each row)",
+            "every served results page that dispatched the lane — bot/health-check, explicitly labelled probe and shopper serves pooled. REEA-1676: this block is published for transparency; the floor is scored on basis.scored (non-synthetic), not on this pooled rate. The per-population split rides by_population on each row.",
           exclusions: "none in this block; the population split is published separately",
           note:
             "the bounded retry ladder inside one collector run is ONE attempt, so it does not multiply this denominator",
@@ -314,7 +364,7 @@ export async function GET(req?: Request): Promise<Response> {
           LANE_QUERY_COUNTER_SHIPPED_AT +
           " counter ship, where the query denominator is absent.",
         scored_basis:
-          "Quarantine and every breach still score the ATTEMPT basis (policy.scored_basis); the floor and must-carry list are unchanged by this ticket (AC-4). The query and shelf bases are published beside it so the >=95% AC can name the basis it is scored on.",
+          "REEA-1676: quarantine, meetsFloor and every weekly breach score the NON-SYNTHETIC population (policy.scored_population), over the window days whose bucket carries the split from its first evidence. The pooled bot+probe+shopper attempt basis is still published as basis.attempt, and by_population.non_synthetic carries the same split per lane. Days that predate the split are excluded and named (scored.excludedDays), and a below-guard shopper sample falls back to the pooled basis with scored.fallback_reason stated. The floor and must-carry list are unchanged.",
       },
       quarantined: quarantine.lanes,
       // REEA-1407 — a must-carry lane below ITS floor is a breach even while
@@ -355,9 +405,12 @@ export async function GET(req?: Request): Promise<Response> {
           zero_success_min_attempts: laneTodayMinAttempts(now),
           zero_success_full_day_min_attempts: LANE_ZERO_SUCCESS_MIN_ATTEMPTS,
           // REEA-1554 — the same labelled bases over today's partial bucket.
+          // REEA-1676 — today stays the observational pooled bucket; the
+          // scored population lives on the weekly rows' `scored` block.
           scored_basis: LANE_BASIS_ATTEMPT,
+          scored_population: LANE_SCORED_POPULATION,
           query_counter_shipped_at: LANE_QUERY_COUNTER_SHIPPED_AT,
-          note: "today's partial UTC bucket; observational only — the seven complete days still decide quarantine. Each lane row carries the attempt, query and shelf bases with their denominators.",
+          note: "today's partial UTC bucket; observational only — the seven complete days still decide quarantine, and the quarantine decision reads the non-synthetic scored population on lanes[].scored. Each lane row carries the attempt, query and shelf bases with their denominators.",
         },
         lanes: todayRows,
         breaches: laneTodayBreaches(state, now),
