@@ -152,11 +152,15 @@ describe("REEA-1475 security — the pre-cleared agent posture (REEA-1469 item 5
 
   it("gives the must-carry hop a dedicated attempt window inside the run budget", () => {
     // REEA-1633 — the Xcite window is deliberately larger than the generic
-    // lane window and still leaves room for one bounded retry inside the
-    // per-query budget.
+    // lane window and stays inside the per-query budget.
+    // REEA-1686 — the window is the widest value that still fits the shipped
+    // two-attempt contract inside the budget (7.8 + 0.4 + 7.8 = 16.0 s), so the
+    // lane gets a longer first attempt AND keeps its fresh-socket retry. The
+    // equality is the point: a larger window would break the retry contract.
     expect(XCITE_H2_TIMEOUT_MS).toBeGreaterThan(LIVE_SEARCH_TIMEOUT_MS);
     expect(XCITE_H2_TIMEOUT_MS).toBeLessThan(LIVE_SEARCH_BUDGET_MS);
     expect(XCITE_H2_TIMEOUT_MS * 2 + 400).toBeLessThanOrEqual(LIVE_SEARCH_BUDGET_MS);
+    expect(XCITE_H2_TIMEOUT_MS * 2 + 400).toBe(LIVE_SEARCH_BUDGET_MS);
     expect(XCITE_H2_AGENT_OPTIONS.connectTimeout).toBe(XCITE_H2_TIMEOUT_MS);
     expect(XCITE_H2_AGENT_OPTIONS.headersTimeout).toBe(XCITE_H2_TIMEOUT_MS);
     expect(XCITE_H2_AGENT_OPTIONS.bodyTimeout).toBe(XCITE_H2_TIMEOUT_MS);

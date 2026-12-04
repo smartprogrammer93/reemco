@@ -2740,12 +2740,17 @@ export const COLLECTORS: RetailerCollector[] = [
             ],
           }),
         },
-        // REEA-1633 — the must-carry hop gets the lane's own 6 s attempt
-        // window, not the generic 4 s one. Measured: the residual demand-head
-        // miss on Xcite is `window_abort`, and the h2 handshake + the edge's
+        // REEA-1633 — the must-carry hop gets the lane's own attempt window,
+        // not the generic 4 s one. Measured: the residual demand-head miss on
+        // Xcite is `window_abort`, and the h2 handshake + the edge's
         // cookie-seeding redirect + identity rotation need the extra time
-        // under panel load. The bounded retry ladder stays inside the 16 s
-        // per-query budget (6 s + 0.4 s + 6 s).
+        // under panel load.
+        // REEA-1686 — that window is now 7.8 s: the widest value that still
+        // fits the shipped two-attempt contract inside the 16 s per-query budget
+        // (7.8 s + 0.4 s + 7.8 s = 16.0 s). The 6 s edge was where the residual
+        // shopper-population misses were dying, and the fresh-socket retry that
+        // recovers a dead connection is kept rather than traded for a longer
+        // single attempt (a 12 s attempt stretched the live collection tail).
         // REEA-1679 — and it rides the per-origin clearance memory, so the
         // steady-state hop is ONE request (the measured 302→403→200 chain was
         // what blew this window under load), not three.

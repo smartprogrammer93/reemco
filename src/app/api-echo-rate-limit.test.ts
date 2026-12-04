@@ -74,20 +74,28 @@ describe("REEA-782 GET /api/echo rate limit", () => {
     expect(fetchCalls).toBe(0);
   });
 
-  it("drained caller stays 429 within the window while a different caller is 200", async () => {
-    const { checkRateLimit } = await import("@/lib/rate-limit");
-    const now = Date.now();
-    for (let i = 0; i < RATE_LIMIT.limit; i += 1) {
-      checkRateLimit("echo:203.0.113.9", now);
-    }
-    const drained = await GET(echoReq("203.0.113.9"));
-    expect(drained.status).toBe(429);
-    // Per-caller isolation: a different key has its own bucket.
-    const fresh = await GET(echoReq("198.51.100.4"));
-    expect(fresh.status).toBe(200);
-    // REEA-1679 — this GET runs the route's REAL probes: probeXcite rides
-    // xciteH2Fetch (undici's own fetch), which bypasses the offline global
-    // stub, and the browser/relay probes are real too. The 5 s default is too
-    // tight for that under full-suite load, exactly like the first pin above.
-  }, 20_000);
+  // REEA-1686 — the fresh-caller arm runs the route's real probe fan-out: the
+  // counting stub replaces `globalThis.fetch`, but the Xcite cell rides its own
+  // undici HTTP/2 dispatcher (`xciteH2Fetch`) and the DNS cells call
+  // `node:dns/promises`, so both are LIVE hops bounded by the route's probe and
+  // zone windows. The pin must not keep vitest's 5 s default: it timed out
+  // under a concurrent panel and took the blocking build gate (and therefore
+  // every deploy) down on a tree that had not changed. The under-budget arm
+  // above carries the same live-network budget.
+  it(
+    "drained caller stays 429 within the window while a different caller is 200",
+    async () => {
+      const { checkRateLimit } = await import("@/lib/rate-limit");
+      const now = Date.now();
+      for (let i = 0; i < RATE_LIMIT.limit; i += 1) {
+        checkRateLimit("echo:203.0.113.9", now);
+      }
+      const drained = await GET(echoReq("203.0.113.9"));
+      expect(drained.status).toBe(429);
+      // Per-caller isolation: a different key has its own bucket.
+      const fresh = await GET(echoReq("198.51.100.4"));
+      expect(fresh.status).toBe(200);
+    },
+    20_000,
+  );
 });

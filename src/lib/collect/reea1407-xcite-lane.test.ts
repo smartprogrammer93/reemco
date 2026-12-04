@@ -135,6 +135,10 @@ describe("REEA-1407 diagnosis — the note names the real cause", () => {
     // REEA-1633 — a must-carry lane's OWN window abort is retried once even
     // when the bet2 fail-fast flag is on; the collector opens a fresh window
     // per attempt, so this is not the doomed retry S1a forbids.
+    // REEA-1686 — the retry stays and is exactly one attempt: the Xcite window
+    // is sized (7.8 s) so that this retry still fits the 16 s budget
+    // (7.8 + 0.4 + 7.8 = 16.0 s), which is why the window did not grow further.
+    expect(MUST_CARRY_WINDOW_ABORT_BACKOFF_MS).toEqual([400]);
     expect(laneRetryDelaysMs("Xcite", "window_abort")).toEqual(
       MUST_CARRY_WINDOW_ABORT_BACKOFF_MS,
     );

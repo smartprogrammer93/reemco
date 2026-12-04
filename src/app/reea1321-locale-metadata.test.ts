@@ -158,7 +158,15 @@ describe("REEA-1321 AC4 — PDP and category carry reciprocal alternates", () =>
     // CI runner measured 15.6 s and failed the deploy gate. Headroom is raised
     // to roughly 2x the slowest measured run instead of trimming a real
     // assertion.
-  }, 30000);
+    // REEA-1686 — this fan-out includes the must-carry Xcite lane's own
+    // attempt window, which REEA-1686 raised from 6 s to 7.8 s (the widest
+    // that still fits the shipped two-attempt budget). On the coder box the
+    // pin passes standalone in 16.2 s and crossed the old 30 s ceiling only
+    // when the full suite ran its live files in parallel — the ceiling sat on
+    // the tail it was written against. Raised to 45 s (≈2x the measured
+    // standalone run plus the +1.8 s lane window); the canonical-shape
+    // assertion is untouched.
+  }, 45000);
 });
 
 describe("REEA-1321 — static trust pages are locale-scoped too", () => {

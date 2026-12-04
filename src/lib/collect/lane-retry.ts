@@ -172,10 +172,14 @@ export const MUST_CARRY_RETRY_BACKOFF_MS: readonly number[] = [400, 1_200, 3_000
  * REEA-1633 — ONE bounded retry for a must-carry lane whose hop hit its own
  * attempt window. The collector opens a FRESH `AbortSignal` per attempt, so a
  * window_abort retry gets a genuinely fresh window rather than re-entering a
- * spent one. With the Xcite hop's 6 s window the retry fits the 16 s
- * per-query budget (6 s + 0.4 s + 6 s = 12.4 s); a second pause would start an
- * attempt that can outlive the run's convergence cap, so one retry is the
- * bound. Non-must-carry lanes keep the shipped window_abort posture.
+ * spent one.
+ *
+ * REEA-1686 — the retry stays, and it is the reason the Xcite window is 7.8 s
+ * rather than longer: 7.8 s + 0.4 s + 7.8 s = 16.0 s is exactly the per-query
+ * budget, so the lane still gets a second attempt on a fresh socket (the shape
+ * that recovers a dead connection) AND the widest first attempt the budget
+ * allows. Dropping the retry to buy a 12 s first attempt was measured to
+ * stretch the live collection tail without a better lane rate.
  */
 export const MUST_CARRY_WINDOW_ABORT_BACKOFF_MS: readonly number[] = [400];
 /** The shipped REEA-290 single retry every other lane keeps. */

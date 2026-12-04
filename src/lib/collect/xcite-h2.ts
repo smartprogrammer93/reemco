@@ -46,20 +46,36 @@ import type { FetchImpl } from "@/lib/collect/scraper";
 const XCITE_HOST = "xcite.com";
 
 /**
- * REEA-1633 — the Xcite hop's own attempt window.
+ * REEA-1686 — the Xcite hop's own attempt window.
  *
  * 4 s was the generic lane window, and the measured residual miss on the
  * demand-head panel was a `window_abort` on this must-carry lane (the
  * REEA-1407 checkpoint named 2 window aborts on the 12-term panel; the
  * 2026-12-03 back-to-back 20-term panel aborted 13 lanes together, Xcite
- * among them). A 6 s window still fits the per-query 16 s budget with room
- * for ONE bounded retry (6 s + 0.4 s pause + 6 s = 12.4 s), and gives the h2
- * handshake + cookie-seeding redirect + identity rotation the time the
- * deployed egress needs under load. The lane's absence voids the comparison,
- * so it gets the larger budget; every other lane keeps
- * `LIVE_SEARCH_TIMEOUT_MS`.
+ * among them). REEA-1633 raised it to 6 s and kept ONE bounded retry inside
+ * the 16 s per-query budget.
+ *
+ * REEA-1686 raises it to the widest value that still fits the SHIPPED
+ * two-attempt contract inside the run budget: 7.8 s + 0.4 s pause + 7.8 s =
+ * 16.0 s = `LIVE_SEARCH_BUDGET_MS`, so the must-carry ladder still gets a fresh
+ * second attempt and the lane spends the whole budget it is allowed.
+ *
+ * Why raise it at all: measured on the served head 2026-12-04 (REEA-1686), the
+ * same hop answers `/api/echo.xcite` in 473 ms cold (`302 → 403 → 200`) and
+ * 135 ms warm (single request), yet the lane's shopper-population bucket reads
+ * 63.8% (708/256) and every residual settle is `The operation was aborted due
+ * to timeout` — the hop is not wrong, it is still running when the clock
+ * fires. The 6 s edge was the binding constraint, not the catalogue.
+ *
+ * Why not longer: the run budget is 16 s and the shipped contract is one
+ * bounded retry on a fresh socket (`MUST_CARRY_WINDOW_ABORT_BACKOFF_MS`), which
+ * is what recovers a dead connection. A single 12 s attempt would convert
+ * stalls but lose that fresh-socket retry and stretch every collection tail
+ * (the category head folds the same live fan-out, and its pin measured 16.2 s
+ * standalone at 12 s). 7.8 s keeps both properties and still uses the full
+ * budget. Every other lane keeps `LIVE_SEARCH_TIMEOUT_MS`.
  */
-export const XCITE_H2_TIMEOUT_MS = 6_000;
+export const XCITE_H2_TIMEOUT_MS = 7_800;
 
 /**
  * Bounded, verifying HTTP/2 agent options. Kept as a plain exported object so
