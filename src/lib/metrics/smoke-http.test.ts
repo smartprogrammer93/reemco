@@ -193,8 +193,11 @@ describe("REEA-1184 gate wiring", () => {
     // REEA-1224: GitHub runs the step as `bash -e`, so an unguarded `npm run
     // smoke` aborts on exit 2 before `code=$?` — the cooldown branch never ran
     // (run 45847672447 rolled a healthy build back 0.3 s after the 429). Both
-    // invocations must capture the status through `|| code=$?`.
-    expect((smokeStep.match(/npm run smoke \|\| code=\$\?/g) ?? []).length).toBe(2);
+    // invocations must capture the status; REEA-1700 also requires the rerun to
+    // RESET the verdict on success, or a passing cooldown rerun inherits the
+    // first run's exit 2 and rolls a healthy build back (run 47335524170).
+    expect(smokeStep).toContain("npm run smoke || code=$?");
+    expect(smokeStep).toContain("npm run smoke && code=0 || code=$?");
     // The rollback step must still be gated on a successful deploy.
     expect(workflow).toContain("if: failure() && steps.deploy.outcome == 'success'");
   });

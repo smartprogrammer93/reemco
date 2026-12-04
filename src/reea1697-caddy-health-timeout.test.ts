@@ -25,11 +25,17 @@ const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), ".."
 const caddyfile = readFileSync(path.join(repoRoot, "infra", "Caddyfile"), "utf8");
 
 /** The proxy's active health-check directives, as configured. */
-function healthCheck(): { uri?: string; interval?: string; timeout?: string } {
+function healthCheck(): {
+  uri?: string;
+  interval?: string;
+  timeout?: string;
+  fails?: string;
+} {
   const uri = /^\s*health_uri\s+(\S+)\s*$/m.exec(caddyfile)?.[1];
   const interval = /^\s*health_interval\s+(\S+)\s*$/m.exec(caddyfile)?.[1];
   const timeout = /^\s*health_timeout\s+(\S+)\s*$/m.exec(caddyfile)?.[1];
-  return { uri, interval, timeout };
+  const fails = /^\s*health_fails\s+(\S+)\s*$/m.exec(caddyfile)?.[1];
+  return { uri, interval, timeout, fails };
 }
 
 describe("REEA-1697 proxy health check tolerance", () => {
@@ -46,5 +52,14 @@ describe("REEA-1697 proxy health check tolerance", () => {
 
   it("keeps the check interval at 30 s so a real hang is still caught promptly", () => {
     expect(healthCheck().interval).toBe("30s");
+  });
+
+  // REEA-1700: one missed check removed the sole upstream and answered 503 for
+  // every route. Caddy 2.11.9's active-check `health_fails` is the consecutive
+  // failure count (`caddy adapt` -> active.fails), so require at least 2.
+  it("requires consecutive failures before removing the only upstream", () => {
+    const fails = healthCheck().fails ?? "";
+    expect(fails).toMatch(/^\d+$/);
+    expect(Number.parseInt(fails, 10)).toBeGreaterThanOrEqual(2);
   });
 });
