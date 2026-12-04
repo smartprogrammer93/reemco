@@ -144,9 +144,13 @@ describe("buildHomeDiscovery (REEA-1070 AC1)", () => {
     expect(biggest.checkedAtEpochMs).toBe(Date.parse("2026-11-23T12:00:00Z"));
     expect(biggest.href).toBe("/product/apple-iphone-17-pro");
 
-    // REEA-1268 — the browse module is the fixed eight-surface taxonomy; the
-    // count is this load's own live match count, and every entry links to a
-    // `/c/<slug>` surface (never `/results?q=`).
+    // REEA-1268 — the browse module is the fixed eight-surface taxonomy; every
+    // entry links to a `/c/<slug>` surface (never `/results?q=`).
+    // REEA-1323 — the per-category count is gone from the payload entirely:
+    // the home fan-out runs chip queries, not these eight category
+    // collections, so a tally here described a different shelf than the link
+    // opens. The module status still uses the internal match only to choose
+    // live/empty; it is not serialized.
     expect(data.categories.status).toBe("live");
     expect(data.categories.items.map((c) => c.id)).toEqual([
       "laptops",
@@ -158,10 +162,8 @@ describe("buildHomeDiscovery (REEA-1070 AC1)", () => {
       "tv",
       "pharmacy",
     ]);
-    expect(data.categories.items.find((c) => c.id === "phones")?.count).toBe(1);
-    expect(data.categories.items.find((c) => c.id === "headphones")?.count).toBe(1);
-    expect(data.categories.items.find((c) => c.id === "pharmacy")?.count).toBe(0);
     for (const item of data.categories.items) {
+      expect(item).not.toHaveProperty("count");
       expect(item.href.startsWith("/c/")).toBe(true);
       expect(item.href.includes("/results")).toBe(false);
     }

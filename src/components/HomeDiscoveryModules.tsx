@@ -20,7 +20,8 @@ import {
  * (`collectHomeDiscovery` over the same runs the chip pre-warm uses). There
  * is no bundled catalogue: the retailer strip is this load's own responder
  * truth, price-drop rows are offers that carried a real compare-at price,
- * categories are the live-collected counts, and the method band states the
+ * categories are the fixed browse taxonomy (navigation only — REEA-1323
+ * removed the per-category count), and the method band states the
  * live run's own provenance.
  *
  * Every module has an explicit loading / empty / no-response state. A calm
@@ -220,17 +221,15 @@ function Categories({
   // REEA-1268 D-2 — this module is the browse taxonomy, not a merchandise
   // module: the eight `/c/<slug>` links stay available even when the home
   // fan-out could not answer, because each category page runs its own live
-  // collection. Only the count badge is load-specific, and a 0 is hidden
-  // rather than claimed.
+  // collection. REEA-1323 — no count is painted: the home fan-out runs the
+  // chip queries, not these eight category collections, so the tally would
+  // describe a different shelf than the link opens.
   if (module.items.length === 0) return <CalmLine title={copy.emptyCategories} />;
   return (
     <div className="rc-cat-grid">
       {module.items.map((c: HomeCategory) => (
         <LocaleLink className="rc-cat" href={c.href} key={c.id}>
-          <span>
-            {c.label[locale]}
-            {c.count > 0 ? <span className="rc-cat-count">{c.count}</span> : null}
-          </span>
+          <span>{c.label[locale]}</span>
           <svg className="rc-icon-dir" width={16} height={16} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" aria-hidden>
             <path d="M5 12h14M13 6l6 6-6 6" />
           </svg>

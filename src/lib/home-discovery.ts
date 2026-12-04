@@ -86,8 +86,6 @@ export interface HomeCategory {
   label: { en: string; ar: string };
   /** Live category query the entry links to (a fresh per-query collection). */
   query: string;
-  /** Number of live-collected products in this category on this load. */
-  count: number;
   href: string;
 }
 
@@ -136,9 +134,11 @@ export interface HomeDiscoverySnapshot {
 /**
  * REEA-1268 — the homepage "Browse categories" module is now the fixed
  * browse taxonomy, not a list of searches: every entry links to a live
- * `/c/<slug>` surface (see lib/categories.ts). The count is still this
- * load's own live match count; a category the home fan-out did not touch
- * reads 0 rather than a fabricated figure.
+ * `/c/<slug>` surface (see lib/categories.ts). REEA-1323 — the entry carries
+ * NO count: the home fan-out runs the chip queries, not the eight category
+ * collections, so a per-category number here would describe a different
+ * shelf than the one the link opens. A missing number is honest; a partial
+ * one next to the LIVE stamp reads as a live-offer count it cannot back.
  */
 /** Product title → the first browse category it belongs to, or null. */
 export function categoryOfTitle(title: string): string | null {
@@ -324,17 +324,17 @@ function buildCategories(
   // REEA-1268 D-2 — the module is the fixed eight-surface browse taxonomy.
   // Every item is a navigation entry to a live `/c/<slug>` shelf, whether or
   // not this home fan-out happened to touch that category: the category page
-  // runs its own live collection. The count is this load's own matched-product
-  // count, so a 0 is honest rather than a static claim.
+  // runs its own live collection. REEA-1323 — the matched-product tally is
+  // used only to pick the module status; it is not painted and not serialized.
   let productsSeen = 0;
-  const counts = new Map<string, number>();
+  const matchedCategories = new Set<string>();
   for (const { snap } of snapshots) {
     if (!snap) continue;
     for (const product of snap.products) {
       productsSeen += 1;
       for (const def of CATEGORY_SURFACES) {
         if (categoryMatchesTitle(product.title, def)) {
-          counts.set(def.slug, (counts.get(def.slug) ?? 0) + 1);
+          matchedCategories.add(def.slug);
         }
       }
     }
@@ -343,7 +343,6 @@ function buildCategories(
     id: def.slug,
     label: def.label,
     query: def.queries[0],
-    count: counts.get(def.slug) ?? 0,
     href: categoryHref(def.slug),
   }));
   if (snapshots.length === 0 || snapshots.every(({ snap }) => !snap)) {
@@ -352,7 +351,7 @@ function buildCategories(
   if (productsSeen === 0) {
     return { status: "empty", items, reason: "no-live-offers", partial };
   }
-  if (!items.some((item) => item.count > 0)) {
+  if (matchedCategories.size === 0) {
     return { status: "empty", items, reason: "no-categories", partial };
   }
   return { status: "live", items, partial };
