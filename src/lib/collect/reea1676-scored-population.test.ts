@@ -110,11 +110,14 @@ describe("REEA-1676 — the scored basis is the non-synthetic population", () =>
     expect(row.scored.excludedDays).toEqual([]);
   });
 
-  it("excludes a pre-split day instead of folding its bot failures into the shopper population", () => {
+  it("excludes the pre-split day and the ship day itself instead of folding bot failures into the shopper population", () => {
     const state = stateWith("Next Store", [
       // 11-30: recorded before the split shipped (no synthetic reading).
       preSplitDay("2026-11-30", 5000, 5000),
-      // 12-02/03: the split was present from the bucket's first evidence.
+      // 12-01: the split shipped MID-DAY, so this bucket mixes pre-ship and
+      // post-ship serves; its pre-ship attempts carry no synthetic reading.
+      preSplitDay("2026-12-01", 3891, 2933),
+      // 12-02/03: wholly after the split, so every attempt has a reading.
       coveredDay("2026-12-02", 1000, 100, 0, 0),
       coveredDay("2026-12-03", 1000, 100, 0, 0),
     ]);
@@ -123,17 +126,18 @@ describe("REEA-1676 — the scored basis is the non-synthetic population", () =>
     expect(scored.attempts).toBe(2000);
     expect(scored.failures).toBe(200);
     expect(scored.scoredDays).toEqual(["2026-12-02", "2026-12-03"]);
-    expect(scored.excludedDays).toEqual(["2026-11-30"]);
+    expect(scored.excludedDays).toEqual(["2026-11-30", "2026-12-01"]);
     expect(scored.partial).toBe(true);
     expect(scored.partial_reason).toContain("2026-11-30");
+    expect(scored.partial_reason).toContain("2026-12-01");
     expect(scored.partial_reason).toContain(LANE_POPULATION_COUNTER_SHIPPED_AT);
 
-    // The excluded 100%-failure day cannot drag the shopper rate under the floor.
+    // Neither excluded 100%-failure day can drag the shopper rate under the floor.
     expect(computeLaneQuarantine(state, NOW).lanes).toEqual([]);
     const [row] = laneHealthTable(state, NOW);
     expect(row.attempts).toBe(2000);
     expect(row.successRate).toBe(0.9);
-    expect(row.scored.days.find((d) => d.day === "2026-11-30")?.covered).toBe(false);
+    expect(row.scored.days.find((d) => d.day === "2026-12-01")?.covered).toBe(false);
   });
 
   it("falls back to the pooled basis when the shopper sample is below the guard", () => {

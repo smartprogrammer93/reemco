@@ -205,12 +205,11 @@ export const LANE_SCORED_POPULATION = "non_synthetic";
  * just moved to the historical days.
  *
  * Those days are therefore NOT scored on a population basis. They are named in
- * `excluded_days` and the scored block is marked partial. A day is covered
- * when its bucket started at/after the split shipped; a legacy bucket with no
- * start marker is covered only when the whole day is after the split day.
+ * `excluded_days` and the scored block is marked partial. Only days wholly
+ * AFTER the ship day are covered: the ship day itself mixes pre-split and
+ * post-split serves, and the pre-split half carries no synthetic reading.
  */
 export const LANE_POPULATION_COUNTER_SHIPPED_AT = "2026-12-01";
-const LANE_POPULATION_COUNTER_SHIPPED_MS = Date.parse("2026-12-01T19:23:13.000Z");
 
 /** One window day's scored population reading. */
 export interface LaneScoredDay {
@@ -247,16 +246,20 @@ export interface LaneScoredBasis {
   days: LaneScoredDay[];
 }
 
-/** True when this day bucket carries the population split from its first serve. */
+/**
+ * True when this day bucket carries the population split from its first serve.
+ *
+ * The split shipped MID-DAY on 2026-12-01 (19:23:13Z), so a bucket for the
+ * ship day itself mixes pre-split and post-split serves and cannot be split
+ * after the fact — the pre-split attempts carry no synthetic reading and would
+ * be counted as "non-synthetic", folding bot failures into the shopper
+ * population. Only days wholly AFTER the ship day are covered; the ship day
+ * and everything before it are excluded and named. A day reconstructed from
+ * the pooled weekly counters (`derived`) is excluded for the same reason: it
+ * carries no per-population evidence.
+ */
 function populationSplitCovered(d: LaneDayRecord): boolean {
-  // A day reconstructed from the pooled weekly counters has no per-population
-  // evidence, so it cannot be scored on a population basis.
   if (d.derived) return false;
-  if (d.startedAt) {
-    const started = Date.parse(d.startedAt);
-    return Number.isFinite(started) && started >= LANE_POPULATION_COUNTER_SHIPPED_MS;
-  }
-  // No start marker: only a day wholly after the split day is safe to score.
   return d.day > LANE_POPULATION_COUNTER_SHIPPED_AT;
 }
 

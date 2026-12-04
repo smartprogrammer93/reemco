@@ -70,6 +70,9 @@ describe("REEA-1676 GET /api/lane-health scored population", () => {
             days: [
               // Pre-split day: excluded from the population basis.
               { day: "2026-11-30", attempts: 5000, failures: 5000 },
+              // Ship day: the split shipped MID-DAY, so this bucket mixes
+              // pre-ship and post-ship serves and is excluded too.
+              { day: "2026-12-01", attempts: 3891, failures: 2933 },
               // Shopper answers 92%; synthetic serves are relay-refused.
               covered("2026-12-02", 3000, 2448, 2400, 2400),
               covered("2026-12-03", 3000, 2448, 2400, 2400),
@@ -93,7 +96,10 @@ describe("REEA-1676 GET /api/lane-health scored population", () => {
       "2026-12-02",
       "2026-12-03",
     ]);
-    expect(body.window.population_split.excluded_days).toEqual(["2026-11-30"]);
+    expect(body.window.population_split.excluded_days).toEqual([
+      "2026-11-30",
+      "2026-12-01",
+    ]);
     expect(body.window.population_split.fallback_lanes).toEqual([]);
 
     const next = body.lanes.find((l: { merchant: string }) => l.merchant === "Next Store");
@@ -103,9 +109,9 @@ describe("REEA-1676 GET /api/lane-health scored population", () => {
     expect(next.scored.population).toBe("non_synthetic");
     expect(next.scored.attempts).toBe(1200);
     expect(next.scored.successRate).toBeCloseTo(0.92);
-    expect(next.scored.excludedDays).toEqual(["2026-11-30"]);
+    expect(next.scored.excludedDays).toEqual(["2026-11-30", "2026-12-01"]);
     // The pooled attempt basis is still published beside the scored basis.
-    expect(next.basis.attempt.attempts).toBe(11000);
+    expect(next.basis.attempt.attempts).toBe(14891);
     expect(body.quarantined).toEqual([]);
   });
 
