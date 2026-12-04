@@ -82,6 +82,16 @@ async function runAfterTasks(): Promise<void> {
 }
 
 beforeEach(() => {
+  // REEA-1251 fixture clock pin — the FIXTURE events are fixed at
+  // 2026-11-27T10:00/10:05Z, but the report filters them against a ROLLING
+  // 7-day window measured from the real clock. After 2026-12-04T10:05Z both
+  // events fall outside that window, so `searches`/`click_outs` read 0 and
+  // every deploy red-lights at the build gate forever. Pin the clock to the
+  // same BASE_MS the fake-timer pins already use (inside every window here)
+  // so the fixture is deterministic; the rate-limit window, TTL and prune
+  // interval all read the same clock, so their arithmetic is unchanged.
+  vi.useFakeTimers();
+  vi.setSystemTime(BASE_MS);
   resetRateLimiter();
   resetReportCache();
   mocks.afterTasks.length = 0;
