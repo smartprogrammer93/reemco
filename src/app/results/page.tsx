@@ -765,12 +765,12 @@ export default async function ResultsPage({
         // of the zero-offer numerator; the Pareto gate below reads the same
         // fact. No UA guess, no per-serve row, no query text added.
         probeServe,
-        // REEA-1713 — the explicit HUMAN label. A real person: the fold counts
-        // it in the shopper population (the route adds it to `shopper_serves`)
-        // and in the labelled `human_probe` day map, and the explicit label
-        // beats the bot-UA predicate (botServe is already false here). The
-        // served locale rides the same fold for the AR/EN split. Aggregate
-        // integers only — no session id, no cookie.
+        // REEA-1713 — the explicit HUMAN label. A real person: its page-view
+        // beacon carries the label and counts as a shopper session (the same
+        // basis as `shopper_serves`), and this serve fold feeds the labelled
+        // `human_probe` SERVE-level tables (zero-offer, 5xx, locale, timing).
+        // The explicit label beats the bot-UA predicate (botServe is already
+        // false here). Aggregate integers only — no session id, no cookie.
         humanProbe: probeHuman,
         locale,
         // REEA-1451 — coverage instrumentation (see the fold above). The
@@ -935,12 +935,17 @@ export default async function ResultsPage({
           serve counts exactly once and a new render (new query / refresh)
           counts again. The server records `searches` only when a query is
           present, so the beacon mirrors that population. Renders nothing.
-          REEA-1463 — a labelled probe is not a shopper page beacon.
-          REEA-1713 — the HUMAN probe is counted in `shopper_serves` by the
-          server fold instead (a real person, but counted exactly once), so its
-          beacon is suppressed too: probe={synthetic || human}. */}
+          REEA-1463 — a SYNTHETIC labelled probe is not a shopper page beacon.
+          REEA-1713 — the HUMAN probe IS a real person: its beacon fires with
+          the explicit label (and beats the bot-UA gate for that event), so
+          `human_probe.n` counts browser-executed sessions on the same basis as
+          `shopper_serves`. */}
       {query ? (
-        <ResultsPageViewBeacon serveKey={queryId} probe={probeServe || probeHuman} />
+        <ResultsPageViewBeacon
+          serveKey={queryId}
+          probe={probeServe}
+          humanProbe={probeHuman}
+        />
       ) : null}
       {/* REEA-965 — the per-query id rides the committed REEA-964 props seam:
           click events client-side join the same query execution's server-side

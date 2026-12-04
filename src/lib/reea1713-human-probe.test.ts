@@ -5,9 +5,12 @@
  *  - the explicit label is a taxonomy: `human` is disjoint from the synthetic
  *    `1`, and the human label beats the bot-UA predicate while the synthetic
  *    label keeps bot precedence;
- *  - a tagged serve increments `human_probe.n` AND `shopper_serves` (the
- *    route includes the human-probe serves in that term), and a tagged serve
- *    on a bot-ish UA still increments `human_probe.n` (not `bot_serves`);
+ *  - the REEA-1713 amendment: `human_probe.n`/`sessions_by_day` are
+ *    browser-executed `page_view` beacons carrying the label (the same basis
+ *    as `shopper_serves`), so a tagged serve that never rendered counts no
+ *    session, and the serve-level tables name their own population;
+ *  - a labelled serve increments the serve-level counters, and a tagged serve
+ *    on a bot-ish UA is never counted as `bot_serves`;
  *  - the stored state is aggregate integers only — one day/metric map, no
  *    session id, no cookie, no per-serve row;
  *  - `/api/metrics/weekly` publishes the exact AC2 `human_probe` block, with
@@ -46,7 +49,9 @@ import {
   HUMAN_PROBE_WINDOW_END,
   HUMAN_PROBE_WINDOW_START,
   buildHumanProbeWindow,
+  humanProbePageViewsByDay,
 } from "@/lib/human-probe";
+import { validateEvent } from "@/lib/events";
 import { weeklyResponse } from "@/app/api/metrics/weekly/route";
 
 const WEEK_MS = Date.UTC(2026, 11, 4, 12); // Friday 2026-12-04, ISO 2026-W49
@@ -159,7 +164,10 @@ describe("REEA-1713 — a human probe is a shopper serve, never a bot or synthet
     expect(w.probe_serves).toBe(0);
     // A real shopper's zero-offer serve is a real dead end.
     expect(w.zero_offer_searches).toBe(1);
-    expect(w.human_probe_days[`${DAY}:serves`]).toBe(1);
+    // `:serve` is the serve-level labelled population; `n` is the page-view
+    // session count read from the beacon store (not folded here).
+    expect(w.human_probe_days[`${DAY}:serve`]).toBe(1);
+    expect(w.human_probe_days[`${DAY}:serves`]).toBeUndefined();
     expect(w.human_probe_days[`${DAY}:zero`]).toBe(1);
     expect(w.human_probe_days[`${DAY}:loc_ar`]).toBe(1);
     expect(w.human_probe_days[`${DAY}:loc_en`]).toBeUndefined();
@@ -220,10 +228,10 @@ describe("REEA-1713 — the atomic store persists the human-probe day map", () =
       { zeroOffers: false, offersByRetailer: {}, serveOutcome: "full", serveLatencyMs: 900, humanProbe: true, locale: "en" },
       { kv, now: WEEK_MS },
     );
-    const dayKey = `metrics:weekly:v2:${WEEK}:hpd:${DAY}:serves`;
+    const dayKey = `metrics:weekly:v2:${WEEK}:hpd:${DAY}:serve`;
     expect(kv.store.get(dayKey)).toBe(1);
     const read = await readWeeklyCountersDetailed({ kv });
-    expect(read.weeks[WEEK]?.human_probe_days[`${DAY}:serves`]).toBe(1);
+    expect(read.weeks[WEEK]?.human_probe_days[`${DAY}:serve`]).toBe(1);
     expect(read.weeks[WEEK]?.human_probe_days[`${DAY}:loc_en`]).toBe(1);
     expect(humanProbeServesOfWeek(read.weeks[WEEK])).toBe(1);
   });
@@ -246,6 +254,7 @@ describe("REEA-1713 — the human_probe window block publishes the AC2 shape", (
       weeks: {},
       nowMs: WEEK_MS,
       servedStamp: "abc1234",
+      pageViewsByDay: {},
     });
     expect(Object.keys(block).sort()).toEqual([
       "basis",
@@ -352,6 +361,8 @@ describe("REEA-1713 — the human_probe window block publishes the AC2 shape", (
       weeks,
       nowMs: Date.UTC(2026, 11, 6, 12),
       servedStamp: "abc1234",
+      // Browser-executed sessions: the same beacon basis as shopper_serves.
+      pageViewsByDay: { "2026-12-04": 2 },
     });
     expect(block.n).toBe(2);
     expect(block.sessions_by_day["2026-12-04"]).toBe(2);
@@ -362,6 +373,8 @@ describe("REEA-1713 — the human_probe window block publishes the AC2 shape", (
       rate: 0.5,
       null_reason: null,
     });
+    expect(block.basis.population).toContain("page_view");
+    expect(block.basis.population).toContain("serve-level");
     expect(block.locale_split).toEqual({ en: 1, ar: 1 });
     expect(block.by_surface.results.samples).toBe(2);
     expect(block.by_surface.results.first_card_p50_ms).not.toBe(null);
@@ -369,6 +382,68 @@ describe("REEA-1713 — the human_probe window block publishes the AC2 shape", (
     expect(block.by_surface.product.samples).toBe(1);
     expect(block.by_surface.product.first_card_p50_ms).toBe(1000);
     expect(block.basis.coverage_window.days_covered).toBe(3);
+  });
+});
+
+describe("REEA-1713 amendment — sessions are page views, not serves", () => {
+  it("keeps the explicit human label on the page_view row and strips everything else", () => {
+    const human = validateEvent({ type: "page_view", probe: "human" });
+    expect(human.ok).toBe(true);
+    if (human.ok) expect(human.event).toEqual({ type: "page_view", probe: "human" });
+    const plain = validateEvent({ type: "page_view", query: "sony", probe: undefined });
+    expect(plain.ok).toBe(true);
+    if (plain.ok) expect(plain.event).toEqual({ type: "page_view" });
+  });
+
+  it("groups human-labelled page views by UTC day", () => {
+    const events = [
+      { id: "1", ts: "2026-12-04T10:00:00.000Z", type: "page_view", probe: "human" },
+      { id: "2", ts: "2026-12-04T23:30:00.000Z", type: "page_view", probe: "human" },
+      { id: "3", ts: "2026-12-05T01:00:00.000Z", type: "page_view" },
+      { id: "4", ts: "2026-12-05T02:00:00.000Z", type: "page_view", probe: "human" },
+    ] as const;
+    expect(humanProbePageViewsByDay([...events])).toEqual({
+      "2026-12-04": 2,
+      "2026-12-05": 1,
+    });
+  });
+
+  it("counts sessions from page views while the serve tables keep the labelled-serve denominator", () => {
+    const weeks: WeekCountersMap = {};
+    for (let i = 0; i < 3; i += 1) {
+      applySearchOutcome(
+        weeks,
+        WEEK,
+        {
+          zeroOffers: i === 0,
+          offersByRetailer: {},
+          serveOutcome: "full",
+          serveLatencyMs: 900,
+          firstCardFlushMs: 900,
+          humanProbe: true,
+          locale: "en",
+        },
+        Date.UTC(2026, 11, 4, 10 + i),
+      );
+    }
+    // Three labelled serves, but only two browsers executed the page.
+    const block = buildHumanProbeWindow({
+      weeks,
+      nowMs: Date.UTC(2026, 11, 6, 12),
+      servedStamp: "abc1234",
+      pageViewsByDay: { "2026-12-04": 2 },
+    });
+    expect(block.n).toBe(2);
+    expect(block.sessions_by_day["2026-12-04"]).toBe(2);
+    // The serve-level zero-offer table names its own population.
+    expect(block.zero_offer_rate).toEqual({
+      numerator: 1,
+      denominator: 3,
+      rate: 1 / 3,
+      null_reason: null,
+    });
+    expect(block.locale_split).toEqual({ en: 3, ar: 0 });
+    expect(block.by_surface.results.samples).toBe(3);
   });
 });
 
@@ -400,7 +475,9 @@ describe("REEA-1713 — the served payload labels the QA probe and keeps the sub
         },
         {},
         4,
-        { [WEEK]: 1 }, // one non-probe page-view beacon (the human probe's is suppressed)
+        // One shopper page-view beacon; the human-probe session is one of the
+        // SAME page_view events, so shopper_serves includes it.
+        { [WEEK]: 1 },
         {},
         {},
         {},
@@ -408,17 +485,18 @@ describe("REEA-1713 — the served payload labels the QA probe and keeps the sub
         // Deterministic clock: the human-probe day 2026-12-04 is covered and
         // inside the fixed window, so the block is a real read.
         Date.UTC(2026, 11, 6, 12),
+        { "2026-12-04": 1 },
       );
       const body = (await res.json()) as {
         weeks: Record<string, Record<string, unknown>>;
         human_probe: Record<string, unknown>;
       };
       const week = body.weeks[WEEK];
-      // 1 beacon + 1 human-probe serve counted server-side (its beacon is
-      // suppressed, so the same serve is counted exactly once).
-      expect(week.shopper_serves).toBe(2);
+      // One page-view beacon: the human-probe session is a subset of the same
+      // beacon count, never an extra server-side serve.
+      expect(week.shopper_serves).toBe(1);
       const recon = week.traffic_reconciliation as Record<string, number>;
-      expect(recon.shopper_serves).toBe(2);
+      expect(recon.shopper_serves).toBe(1);
       const probeBasis = week.probe_serves_basis as Record<string, unknown>;
       expect(probeBasis.probe_label).toBe("synthetic");
       // The human probe is not the synthetic probe.

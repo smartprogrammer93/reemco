@@ -3,10 +3,16 @@
  *
  * The gate read needs five tables (sessions by day, first-card p50/p75 per
  * surface, zero-offer rate, 503 incidence, AR/EN split) over REAL human
- * sessions tagged `probe=human`. The weekly counters are ISO-week buckets, so
- * this module builds the 14-day window read from the aggregate human-probe
- * day/metric map lib/metrics.ts records — one integer per (UTC day, metric),
- * no per-serve row, no session id, no cookie.
+ * sessions tagged `probe=human`. The tables do NOT share one population and
+ * this module names each basis instead of blending them:
+ *  - `n` / `sessions_by_day` are browser-executed `page_view` beacons carrying
+ *    the explicit human label — the SAME basis as `shopper_serves`, so
+ *    `n ≤ shopper_serves` holds by construction and a tagged serve that never
+ *    rendered counts no session (the REEA-1713 amendment);
+ *  - first-card timing, zero-offer rate, 5xx incidence and the AR/EN split are
+ *    SERVE-level, folded by lib/metrics.ts from labelled `probe=human` serves
+ *    (aggregate integers per UTC day, no per-serve row, no session id, no
+ *    cookie).
  *
  * Honesty rules (the point of the block):
  *  - a UTC day before `counter_shipped_at` publishes null in
@@ -30,6 +36,7 @@ import {
   type TtvBand,
   type WeekCountersMap,
 } from "@/lib/metrics";
+import type { FunnelEvent } from "@/lib/events";
 
 /** The label every field in this block describes. */
 export const HUMAN_PROBE_LABEL = "human" as const;
@@ -81,6 +88,8 @@ export interface HumanProbeBasis {
   coverage_window: HumanProbeCoverageWindow;
   partial: boolean;
   partial_reason: string | null;
+  /** REEA-1713 amendment — each table's own population, stated on the wire. */
+  population: string;
 }
 
 /** The exact AC2 shape: no extra field, no omitted field. */
@@ -119,6 +128,27 @@ function daysBetween(start: string, end: string): string[] {
 
 function clamp(n: unknown): number {
   return typeof n === "number" && Number.isFinite(n) && n > 0 ? Math.floor(n) : 0;
+}
+
+/**
+ * REEA-1713 — group browser-executed `page_view` beacons carrying the explicit
+ * human label by UTC day. These are the SESSIONS the gate read scores: the
+ * same anonymous beacon store and the same population as `shopper_serves`, so
+ * the session count cannot include a prefetch or a serve no browser executed.
+ * A bounded enum label only — no session/user id is read or created.
+ */
+export function humanProbePageViewsByDay(
+  events: FunnelEvent[],
+): Record<string, number> {
+  const out: Record<string, number> = {};
+  for (const event of events) {
+    if (event.type !== "page_view" || event.probe !== "human") continue;
+    const ms = Date.parse(event.ts);
+    if (!Number.isFinite(ms)) continue;
+    const day = utcDayKey(ms);
+    out[day] = (out[day] ?? 0) + 1;
+  }
+  return out;
 }
 
 /** The human-probe day/metric map key: `<YYYY-MM-DD>:<metric>`. */
@@ -198,6 +228,13 @@ export interface HumanProbeWindowInput {
   /** The served build stamp the route quotes everywhere else. */
   servedStamp: string;
   /**
+   * REEA-1713 — browser-executed `page_view` beacons carrying the explicit
+   * human label, grouped by UTC day (derived from the anonymous beacon store
+   * by `humanProbePageViewsByDay`). This is the session population; it is the
+   * same store and basis as `shopper_serves`, never a serve count.
+   */
+  pageViewsByDay?: Record<string, number>;
+  /**
    * Optional override for the one-time ship date. The production route never
    * passes it (the constant is the build fact); tests use it to exercise the
    * pre-ship null rule without moving the fixed measurement window.
@@ -232,14 +269,22 @@ export function buildHumanProbeWindow(
       sessionsByDay[day] = null;
       futureDays.push(day);
     } else {
-      sessionsByDay[day] = clamp(byDay.get(day)?.get("serves"));
+      // The session table is the browser-executed beacon count, never the
+      // serve count: a prefetch that never rendered contributes no session.
+      sessionsByDay[day] = clamp(input.pageViewsByDay?.[day]);
       coveredDays.push(day);
     }
   }
 
-  const n = coveredDays.reduce((total, day) => total + clamp(byDay.get(day)?.get("serves")), 0);
+  const n = coveredDays.reduce(
+    (total, day) => total + clamp(input.pageViewsByDay?.[day]),
+    0,
+  );
+  // The serve-level labelled population is the denominator for the tables
+  // that are folded from serves (zero-offer and 5xx); it is NOT `n`.
+  const labelledServeCount = sumMetric(byDay, coveredDays, "serve");
   const zeroOfferNumerator = sumMetric(byDay, coveredDays, "zero");
-  const zeroOfferDenominator = n;
+  const zeroOfferDenominator = labelledServeCount;
   const zeroOfferRate =
     zeroOfferDenominator > 0 ? zeroOfferNumerator / zeroOfferDenominator : null;
 
@@ -250,7 +295,7 @@ export function buildHumanProbeWindow(
   // the captured error count, so `serves_5xx <= serves_total` holds and the
   // incidence is an honest (slightly conservative) upper bound rather than a
   // ratio that can exceed 100%.
-  const servesTotal = Math.max(n, serves5xx);
+  const servesTotal = Math.max(labelledServeCount, serves5xx);
   const incidence = servesTotal > 0 ? serves5xx / servesTotal : null;
 
   const daysCovered = coveredDays.length;
@@ -291,7 +336,7 @@ export function buildHumanProbeWindow(
       rate: zeroOfferRate,
       null_reason:
         zeroOfferRate === null
-          ? "no human-probe serve was recorded in the covered days of the window (denominator 0): the zero-offer rate is null, never 0%."
+          ? "no labelled human-probe SERVE was recorded in the covered days of the window (serve-level denominator 0): the zero-offer rate is null, never 0%. The session count is a different population (page views)."
           : null,
     },
     http_5xx: {
@@ -300,7 +345,7 @@ export function buildHumanProbeWindow(
       incidence,
       null_reason:
         incidence === null
-          ? "no human-probe serve and no captured 5xx were recorded in the covered days of the window (denominator 0): the 5xx incidence is null, never 0%."
+          ? "no labelled human-probe serve and no captured 5xx were recorded in the covered days of the window (serve-level denominator 0): the 5xx incidence is null, never 0%."
           : null,
     },
     locale_split: {
@@ -318,6 +363,10 @@ export function buildHumanProbeWindow(
       },
       partial,
       partial_reason: partial ? `partial coverage: ${reasons.join("; ")}` : null,
+      // REEA-1713 amendment — the tables are NOT over the identical
+      // population. State each basis so a report cannot blend them.
+      population:
+        "TABLES DO NOT SHARE ONE POPULATION — read each with its own basis. `n`/`sessions_by_day`: browser-executed `page_view` beacons carrying the explicit `probe=human` label, the SAME population as `shopper_serves` (so `n <= shopper_serves` holds by construction; a tagged serve that never rendered fires no beacon and counts no session). `by_surface.results`: the cold-serve first-card flush of labelled `probe=human` results serves (warm memo hits and card-less shells record no sample). `by_surface.product`: labelled `probe=human` PDP serves, request start to the first live per-product card. `zero_offer_rate`: labelled `probe=human` results serves whose served answer carried zero offers, over all labelled results serves (serve-level, not the page-view session count). `http_5xx`: captured 5xx responses on labelled `probe=human` results requests, over the greater of the labelled serve count and the captured error count. `locale_split`: the served chrome locale of labelled `probe=human` results serves (EN and AR), not of the page-view beacons.",
     },
   };
 }

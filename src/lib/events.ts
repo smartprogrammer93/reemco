@@ -107,6 +107,11 @@ export interface FunnelEvent {
   position?: number; // result_click / first_result_click (1-based)
   hasCoupon?: boolean; // offer_rendered
   priceSanityStatus?: string | null; // offer_rendered — R1 flag; null until R1 lands
+  // REEA-1713 — the page-view beacon carries the explicit human-probe label
+  // so the server can count a browser-executed session on the SAME basis as
+  // shopper_serves (and let the label beat the bot-UA gate for that event).
+  // A bounded enum token, not an identifier: no session/user id is added.
+  probe?: "human";
 }
 
 // C0 controls + DEL stripped from client-supplied free text.
@@ -285,7 +290,14 @@ export type RawEvent = z.input<typeof eventSchema>;
  * still stores only `{ type: "page_view" }` — that is the no-PII guarantee
  * (AC-5): the aggregate count is the entire persisted fact.
  */
-const pageViewSchema = z.object({ type: z.literal("page_view") });
+// REEA-1713 — the page-view beacon may carry the explicit human-probe label.
+// It is the ONLY extra field allowed on the row (a bounded enum), so the
+// no-identifier guarantee is unchanged; the label is a request fact the
+// results page already read, not new shopper data.
+const pageViewSchema = z.object({
+  type: z.literal("page_view"),
+  probe: z.enum(["human"]).optional(),
+});
 
 /**
  * REEA-1396 — the product-detail page-view beacon schema: a type and nothing
@@ -345,7 +357,11 @@ export function validateEvent(raw: unknown): EventValidation {
   // stripped so the stored row can never carry a query, id or fingerprint.
   const ctr = pageViewSchema.safeParse(raw);
   if (ctr.success) {
-    return { ok: true, event: { type: "page_view" } };
+    // REEA-1713 — keep the explicit human-probe label on the stored row; every
+    // other property is still stripped.
+    return ctr.data.probe === "human"
+      ? { ok: true, event: { type: "page_view", probe: "human" } }
+      : { ok: true, event: { type: "page_view" } };
   }
   // REEA-1396 — the product-detail page-view beacon, same type-only rule.
   const pdp = productViewSchema.safeParse(raw);

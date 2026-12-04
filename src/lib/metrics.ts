@@ -731,16 +731,16 @@ function bumpHumanProbeDay(w: WeekCounters, key: string, by: number): void {
 }
 
 /**
- * REEA-1713 — the human-probe serves recorded in one ISO-week bucket. It is
- * the sub-population the route adds to `shopper_serves`, so the published
- * `human_probe.n ≤ shopper_serves` invariant holds by construction instead of
- * being asserted. Reads the aggregate day map only; no per-serve row exists.
+ * REEA-1713 — the labelled human-probe SERVES recorded in one ISO-week
+ * bucket: the serve-level population the zero-offer/5xx/timing tables name.
+ * It is NOT `human_probe.n` (that is the browser-executed page-view count read
+ * from the beacon store). Reads the aggregate day map only; no per-serve row.
  */
 export function humanProbeServesOfWeek(w: WeekCounters | undefined): number {
   if (!w || !w.human_probe_days || typeof w.human_probe_days !== "object") return 0;
   let n = 0;
   for (const [key, value] of Object.entries(w.human_probe_days)) {
-    if (key.endsWith(":serves")) n += clampCount(value);
+    if (key.endsWith(":serve")) n += clampCount(value);
   }
   return n;
 }
@@ -1092,13 +1092,14 @@ export interface SearchOutcome extends SearchOutcomeBase {
   /**
    * REEA-1713 — true when the request carried the explicit HUMAN probe label
    * (`X-Reemco-Probe: human` or `?probe=human`). A human probe is a REAL
-   * PERSON, so it is counted in the shopper population (the route adds these
-   * serves to `shopper_serves`), enters the demand Pareto, and is folded into
-   * the `human_probe` day map. It is NOT `bot_serves` even when the UA matches
-   * the bot predicate — the explicit label beats the UA guess — and it is NOT
-   * `probe_serves`, which is the synthetic QA population. One boolean per
-   * serve; aggregate integers only. Absent = false, so every pre-change
-   * caller stays byte-identical.
+   * PERSON: its browser-executed page-view beacon carries the label and counts
+   * in `shopper_serves` on that same basis (so `human_probe.n` is a subset),
+   * and this serve fold feeds the SERVE-level tables (zero-offer, 5xx, locale,
+   * first-card timing) in the `human_probe` day map. It is NOT `bot_serves`
+   * even when the UA matches the bot predicate — the explicit label beats the
+   * UA guess — and it is NOT `probe_serves`, the synthetic QA population. One
+   * boolean per serve; aggregate integers only. Absent = false, so every
+   * pre-change caller stays byte-identical.
    */
   humanProbe?: boolean;
   /**
@@ -1152,14 +1153,18 @@ export function applySearchOutcome(
 ): WeekCountersMap {
   const w = ensureWeek(weeks, week);
   w.searches += 1;
-  // REEA-1713 — the human-probe population is aggregate-only: one integer per
-  // (UTC day, metric). It is a SUB-POPULATION of the shopper serves — the
-  // route adds these serves to `shopper_serves`, and the reconciliation
-  // formula keeps its four terms (human_probe is not a fifth term). No
-  // session id, no cookie, no per-serve row is stored.
+  // REEA-1713 — the human-probe SERVE population is aggregate-only: one
+  // integer per (UTC day, metric). It feeds the serve-level tables (zero,
+  // 5xx, locale, first-card timing); the session count (`n`) comes from the
+  // browser-executed page_view beacons, the same basis as `shopper_serves`,
+  // and the reconciliation formula keeps its four terms (human_probe is not a
+  // fifth term). No session id, no cookie, no per-serve row is stored.
   if (outcome.humanProbe === true) {
     const day = utcDayKey(nowMs);
-    bumpHumanProbeDay(w, `${day}:serves`, 1);
+    // `:serve` is the SERVE-level labelled population (the denominator the
+    // zero-offer/5xx tables name); `n`/`sessions_by_day` are the
+    // browser-executed page-view count derived from the beacon store.
+    bumpHumanProbeDay(w, `${day}:serve`, 1);
     if (outcome.zeroOffers === true) bumpHumanProbeDay(w, `${day}:zero`, 1);
     if (outcome.locale === "ar") bumpHumanProbeDay(w, `${day}:loc_ar`, 1);
     else if (outcome.locale === "en") bumpHumanProbeDay(w, `${day}:loc_en`, 1);

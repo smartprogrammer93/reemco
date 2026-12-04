@@ -230,7 +230,6 @@ import {
   COLD_RECORDING_CAP_MS,
   RETENTION_WEEKS,
   coldBandP90Ms,
-  humanProbeServesOfWeek,
   isoWeekKey,
   linkSmokeRates,
   readWeeklyCountersDetailed,
@@ -240,7 +239,7 @@ import type { WeeklyCountersRead } from "@/lib/metrics";
 // REEA-1713 — the human-probe window read: a 14-day block built from the
 // aggregate human-probe day/metric counters, so the REEA-1708 gate read is a
 // read of real shopper behaviour instead of an inference.
-import { buildHumanProbeWindow } from "@/lib/human-probe";
+import { buildHumanProbeWindow, humanProbePageViewsByDay } from "@/lib/human-probe";
 // REEA-1516 — the published cap text derives from the collection clock, so a
 // future completion-budget change cannot leave the methodology sentence stale.
 import {
@@ -708,6 +707,8 @@ export async function GET(req: Request): Promise<Response> {
     sharesByWeek(events),
     productViewsByWeek(events),
     laneEvidence,
+    undefined,
+    humanProbePageViewsByDay(events),
   );
   for (const [name, value] of Object.entries(gateHeaders)) res.headers.set(name, value);
   return res;
@@ -919,6 +920,11 @@ export function weeklyResponse(
   // instant so the fixed human-probe window and its coverage flags can be
   // asserted without depending on the host date.
   nowOverride?: number,
+  // REEA-1713 — browser-executed `page_view` beacons carrying the explicit
+  // human label, grouped by UTC day from the SAME anonymous beacon store the
+  // shopper basis reads. These are the session counts; the serve-level tables
+  // come from the weekly counters.
+  humanProbePageViews: Record<string, number> = {},
 ): Response {
   // REEA-1623 — one clock reading for the whole response: every counter block
   // on this payload describes the same coverage instant.
@@ -944,20 +950,19 @@ export function weeklyResponse(
     // results serves only), so its shopper term is the results page views, not
     // the combined CTR denominator. REEA-1463 — the explicit probe term is
     // published beside bot/shopper, clamped disjoint by trafficReconciliation.
-    // REEA-1713 — a `probe=human` serve is a REAL PERSON: the server counts it
-    // in the shopper term (the results page suppresses its page-view beacon so
-    // the same serve is never counted twice), and the separate `human_probe`
-    // block publishes the labelled sub-population. `human_probe.n ≤
-    // shopper_serves` therefore holds by construction. The reconciliation
-    // formula keeps its four terms — human_probe is a sub-population of
-    // shopper_serves, never a fifth traffic term.
+    // REEA-1713 — a `probe=human` serve is a REAL PERSON: its browser-executed
+    // `page_view` beacon is a shopper serve (the beacon carries the explicit
+    // label and beats the bot-UA gate for that event), so it is included in
+    // `shopper_serves` on the same basis and the separate `human_probe` block
+    // publishes the labelled subset. `human_probe.n ≤ shopper_serves`
+    // therefore holds by construction (same store, same population). The
+    // reconciliation formula keeps its four terms — human_probe is a
+    // sub-population of shopper_serves, never a fifth traffic term.
     const resultsViews = nonNegInt(views[week] ?? 0);
-    const humanProbeWeekServes = humanProbeServesOfWeek(w);
-    const shopperServes = resultsViews + humanProbeWeekServes;
     const recon = trafficReconciliation(
       w.searches,
       w.bot_serves,
-      shopperServes,
+      resultsViews,
       probeServes,
     );
     // REEA-1463 — the share uses the same clamped probe term the payload
@@ -975,7 +980,7 @@ export function weeklyResponse(
     // REEA-1396 — the shopper CTR basis, computed once from the two published
     // integers so the ratio is reproducible from the payload alone.
     const pdpViewCount = nonNegInt(pdpViews[week] ?? 0);
-    const shopperDenom = shopperServes + pdpViewCount;
+    const shopperDenom = resultsViews + pdpViewCount;
     const basisComplete = ctrBasisCompleteForWeek(week);
     const floorMet = shopperDenom >= SHOPPER_CTR_DENOMINATOR_FLOOR;
     const ctrValue =
@@ -1396,7 +1401,7 @@ export function weeklyResponse(
       // affordance and the offer CTAs fire their click beacons on the
       // product-detail page as well, so the denominator must span both
       // surfaces or the numerator can exceed it (the W48 170-vs-24 defect).
-      shopper_serves: shopperServes,
+      shopper_serves: resultsViews,
       // REEA-1396 — the product-detail half of the shopper basis: shopper
       // `product_view` beacons, one per served product-detail page a browser
       // executed. Aggregate integer only; no query, no session, no user id.
@@ -1629,19 +1634,21 @@ export function weeklyResponse(
       weeks: orderedWeeks,
       // REEA-1713 — the human-probe window read the REEA-1708 day-14 gate
       // scores: sessions by UTC day, first-card p50/p75 per surface, zero-offer
-      // rate, 5xx incidence and the AR/EN split over the fixed 14-day window,
-      // built from the aggregate human-probe day/metric counters. The block
-      // publishes `probe_label: "human"`, its own `counter_shipped_at`, the
-      // coverage window and an explicit `partial` flag: days before the counter
-      // shipped are null (never 0), and a zero denominator is null WITH a
-      // reason (never 0 presented as a rate). `human_probe.n` is a
-      // sub-population of `shopper_serves` (the weekly payload includes the
-      // same serves in that term), so `n ≤ shopper_serves` holds by
-      // construction; it is never a fifth traffic term.
+      // rate, 5xx incidence and the AR/EN split over the fixed 14-day window.
+      // `n`/`sessions_by_day` are browser-executed `page_view` beacons carrying
+      // the explicit human label (the same basis as `shopper_serves`, so
+      // `n <= shopper_serves` holds by construction); the timing/zero-offer/
+      // 5xx/locale tables are serve-level and `basis.population` names each
+      // population. The block publishes `probe_label: "human"`, its own
+      // `counter_shipped_at`, the coverage window and an explicit `partial`
+      // flag: days before the counter shipped are null (never 0), and a zero
+      // denominator is null WITH a reason (never 0 presented as a rate). It is
+      // never a fifth traffic term.
       human_probe: buildHumanProbeWindow({
         weeks: read.weeks,
         nowMs,
         servedStamp: servedStamp(),
+        pageViewsByDay: humanProbePageViews,
       }),
       // REEA-1441 — storage provenance. The shared Valkey is a 384 MB
       // `allkeys-lru` keyspace shared with the 1 MiB page-body cache, so cold
@@ -1685,7 +1692,7 @@ export function weeklyResponse(
         // REEA-1307 — the shopper-basis reconciliation, and why the residual
         // is explained rather than driven to zero.
         traffic_reconciliation:
-          "traffic_reconciliation states the shopper basis on one line: searches = bot_serves + probe_serves + shopper_serves + unexplained, with every term clamped so a hostile blob cannot invert it (bot_serves ≤ searches; probe_serves ≤ searches − bot_serves; shopper_serves ≤ searches − bot_serves − probe_serves; unexplained is the non-negative residual). searches is every served live search counted by the server; bot_serves is the subset whose User-Agent matched the shared bot/health-check predicate (lib/bot-ua.ts); probe_serves is the subset explicitly labelled by a smoke/QA harness with `X-Reemco-Probe: 1` or `?probe=1`, and is DISJOINT from bot_serves (bot precedence: a labelled probe whose UA already matched the bot predicate is counted once in bot_serves). shopper_serves is the client page_view beacon count (non-bot, non-probe browsers that executed the page; the results-page beacon skips a labelled probe) PLUS the explicitly labelled `probe=human` serves, which are real people counted server-side with their beacon suppressed so the same serve is counted exactly once (REEA-1713). unexplained is therefore the non-bot/non-probe serves that never fired a page-view beacon: non-JS fetchers with browser-like UAs (crawlers, link previews, prefetchers, HTTP clients), and any beacon lost in transit. It cannot be driven to 0 from server-side data alone — the server knows the UA and the explicit probe label, not whether the client executed the page. The W48 read (47,784 searches, 14,350 bot_serves, 8 shopper_serves) is dominated by this residual; the funnel's client search_submitted count is evidence that browsers did execute, but it is not bot-gated, so it cannot be subtracted from the server population. No new identifier is introduced. REEA-1396 — this equation is over the RESULTS serve population only (`searches` counts results serves), so its shopper term is the results-surface page views (shopper_serves); the product-detail page views (shopper_pdp_views) are published separately and are not part of this equation — they are the second half of the CTR denominator, not of the results-serve reconciliation. REEA-1463 — for a week recorded before the probe counter shipped, `probe_serves` adds the documented legacy probe terms removed from the Pareto at read time (see `probe_serves_basis`); serves that never entered the term map are not recoverable and stay in `unexplained`. REEA-1713 — the human-probe serves are NOT a fifth term: they are included in `shopper_serves` above (so `human_probe.n ≤ shopper_serves` holds by construction), and the separate `human_probe` block publishes the labelled sub-population with its own window, ship date and coverage flag.",
+          "traffic_reconciliation states the shopper basis on one line: searches = bot_serves + probe_serves + shopper_serves + unexplained, with every term clamped so a hostile blob cannot invert it (bot_serves ≤ searches; probe_serves ≤ searches − bot_serves; shopper_serves ≤ searches − bot_serves − probe_serves; unexplained is the non-negative residual). searches is every served live search counted by the server; bot_serves is the subset whose User-Agent matched the shared bot/health-check predicate (lib/bot-ua.ts); probe_serves is the subset explicitly labelled by a smoke/QA harness with `X-Reemco-Probe: 1` or `?probe=1`, and is DISJOINT from bot_serves (bot precedence: a labelled probe whose UA already matched the bot predicate is counted once in bot_serves). shopper_serves is the client page_view beacon count (browsers that executed the page; the results-page beacon skips a SYNTHETIC probe). REEA-1713 — a `probe=human` serve is a real person, so its beacon fires and carries the explicit label; the label beats the bot-UA gate for that event and the beacon is counted here on the same basis, so `human_probe.n` is a subset of this integer (never a fifth term). unexplained is therefore the non-bot/non-probe serves that never fired a page-view beacon: non-JS fetchers with browser-like UAs (crawlers, link previews, prefetchers, HTTP clients), and any beacon lost in transit. It cannot be driven to 0 from server-side data alone — the server knows the UA and the explicit probe label, not whether the client executed the page. The W48 read (47,784 searches, 14,350 bot_serves, 8 shopper_serves) is dominated by this residual; the funnel's client search_submitted count is evidence that browsers did execute, but it is not bot-gated, so it cannot be subtracted from the server population. No new identifier is introduced. REEA-1396 — this equation is over the RESULTS serve population only (`searches` counts results serves), so its shopper term is the results-surface page views (shopper_serves); the product-detail page views (shopper_pdp_views) are published separately and are not part of this equation — they are the second half of the CTR denominator, not of the results-serve reconciliation. REEA-1463 — for a week recorded before the probe counter shipped, `probe_serves` adds the documented legacy probe terms removed from the Pareto at read time (see `probe_serves_basis`); serves that never entered the term map are not recoverable and stay in `unexplained`. REEA-1713 — the human-probe sessions are NOT a fifth term: they are a subset of `shopper_serves` above (same beacon store and basis, so `human_probe.n <= shopper_serves` holds by construction), and the separate `human_probe` block publishes that labelled sub-population with its own window, ship date, coverage flag and per-table population statement.",
         // REEA-1200 (Bet 7C fold-in) — AC 7C-3: each CTR denominator states
         // its own population on the wire. AC 7C-4: the difference is exactly
         // the named `bot_serves` counter, published beside both so the
@@ -1738,12 +1745,12 @@ export function weeklyResponse(
         // REEA-1713 — the human-probe window read states its own population,
         // window, ship date and null rules on the wire.
         human_probe:
-          "human_probe is the REEA-1713 window read over REAL human sessions explicitly labelled `probe=human` (`X-Reemco-Probe: human` or `?probe=human`). It is a SUB-POPULATION of `shopper_serves`, never a fifth traffic term: a human probe is counted in the shopper term (the results page suppresses that serve's page-view beacon so the serve is counted exactly once) and in the separate aggregate `human_probe` accumulator, and the reconciliation formula keeps its four terms (`bot_serves + probe_serves + shopper_serves + unexplained = searches`). The explicit human label BEATS the bot-UA predicate — the label is a request fact, the UA is a guess — so a real browser whose UA trips the bot gate cannot vanish into `bot_serves`; the synthetic `?probe=1` treatment is unchanged (bot precedence still wins there). POPULATION: `n`, `sessions_by_day`, `zero_offer_rate`, `http_5xx` and `locale_split` are over the RESULTS-surface human-probe serves — the same population `shopper_serves` counts, which is what makes the sub-population invariant hold; `by_surface.product` adds PDP first-card samples beside that population (a person who visits both surfaces contributes one serve to `n` and one sample to each surface), and it never adds to `n`. STORED STATE: aggregate integers only, keyed by UTC day and metric (`serves`, `zero`, `loc_en`, `loc_ar`, `5xx`, `ttv:results:<band>`, `ttv:product:<band>`) — no session id, no cookie, no per-serve row, no new shopper data beyond the aggregate serve count that already exists. WINDOW: the fixed 14 UTC days 2026-12-04..2026-12-17 the REEA-1708 gate read scores, built at request time from the retained weekly counters. SHIP DATE: the counter shipped 2026-12-04; a UTC day before it publishes null in `sessions_by_day` with null_reason \"counter shipped after this UTC day\" (never 0), and a UTC day that has not begun publishes null too. SURFACES: `by_surface.results` clocks the same results first-card flush the pooled `shopper_ttv` bands clock (cold live-collection serves only); `by_surface.product` clocks a human-probe PDP serve from request start to the first live per-product collection stage ready to stream (the PDP's first live card). A surface with no sample publishes null percentiles, never 0 ms. NULL RATES: a zero denominator publishes `rate`/`incidence` as null WITH a `null_reason`, never 0 presented as a rate. `http_5xx.serves_total` is the greater of the recorded serve count and the captured 5xx count (an errored serve whose after() tail also completed can appear in both), so `serves_5xx ≤ serves_total` and the incidence is a conservative upper bound. `locale_split` folds the served chrome locale of the human-probe results serves (EN and AR); a serve with no locale fact is in neither bucket. `basis.partial` is authoritative: it is true while any window day is missing or has not begun, and `counter_shipped_at` is the honest ship date, not a backfill.",
+          "human_probe is the REEA-1713 window read over REAL human sessions explicitly labelled `probe=human` (`X-Reemco-Probe: human` or `?probe=human`). It is a SUB-POPULATION of `shopper_serves`, never a fifth traffic term: a human probe is counted in the shopper term (the results page suppresses that serve's page-view beacon so the serve is counted exactly once) and in the separate aggregate `human_probe` accumulator, and the reconciliation formula keeps its four terms (`bot_serves + probe_serves + shopper_serves + unexplained = searches`). The explicit human label BEATS the bot-UA predicate — the label is a request fact, the UA is a guess — so a real browser whose UA trips the bot gate cannot vanish into `bot_serves`; the synthetic `?probe=1` treatment is unchanged (bot precedence still wins there). POPULATION — THE TABLES DO NOT SHARE ONE BASIS, and `basis.population` says so on the wire: `n`/`sessions_by_day` count browser-executed `page_view` beacons carrying the explicit `probe=human` label — the SAME population as `shopper_serves`, so `n <= shopper_serves` holds by construction and a tagged serve that never rendered counts no session (the REEA-1713 amendment). `by_surface.results`/`by_surface.product`, `zero_offer_rate`, `http_5xx` and `locale_split` are SERVE-level: labelled `probe=human` serves (cold results first-card flush; PDP first live card; the zero-offer counter; captured 5xx responses; the served chrome locale). A person who visits both surfaces contributes one session to `n` and one sample to each surface; the session count and the serve tables are not the identical population. STORED STATE: aggregate integers only, keyed by UTC day and metric (`serve`, `zero`, `loc_en`, `loc_ar`, `5xx`, `ttv:results:<band>`, `ttv:product:<band>`) plus the bounded `probe` label on the existing `page_view` beacon row — no session id, no cookie, no per-serve row, no new shopper data beyond the aggregate serve count that already exists. WINDOW: the fixed 14 UTC days 2026-12-04..2026-12-17 the REEA-1708 gate read scores, built at request time from the retained weekly counters. SHIP DATE: the counter shipped 2026-12-04; a UTC day before it publishes null in `sessions_by_day` with null_reason \"counter shipped after this UTC day\" (never 0), and a UTC day that has not begun publishes null too. SURFACES: `by_surface.results` clocks the same results first-card flush the pooled `shopper_ttv` bands clock (cold live-collection serves only); `by_surface.product` clocks a human-probe PDP serve from request start to the first live per-product collection stage ready to stream (the PDP's first live card). A surface with no sample publishes null percentiles, never 0 ms. NULL RATES: a zero denominator publishes `rate`/`incidence` as null WITH a `null_reason`, never 0 presented as a rate. `http_5xx.serves_total` is the greater of the recorded serve count and the captured 5xx count (an errored serve whose after() tail also completed can appear in both), so `serves_5xx ≤ serves_total` and the incidence is a conservative upper bound. `locale_split` folds the served chrome locale of the human-probe results serves (EN and AR); a serve with no locale fact is in neither bucket. `basis.partial` is authoritative: it is true while any window day is missing or has not begun, and `counter_shipped_at` is the honest ship date, not a backfill.",
         // REEA-1623 — the counter-coverage contract from REEA-1621, stated on
         // the wire so no reader has to infer a complete read from silence.
         counter_coverage:
           "Every counter a release AC may read publishes `counter_shipped_at` (the UTC date the counter shipped), `coverage_window` ({start, end, days_covered, days_missing} for the named ISO week's seven UTC days), `week_closed`, and an explicit `partial` + `partial_reason`. `partial` is true whenever the week is in progress (the last UTC day has not closed, week_closed false), whenever any of the week's days predates the counter, and whenever the ship day itself falls inside the week (that day carries only post-ship serves). A completed week fully after the ship date is the only complete read. The legacy `partial_week` on comparison_depth is kept unchanged for contract stability; `partial` is the scored-coverage gate. `coverage_window.days_covered` counts days that have begun and are on/after the ship date; the current UTC day counts as begun. The ship dates are one-time build facts and do not move on redeploy: comparison_depth/kuwait_answer_rate/coupon_coverage/foreign_only_card_share 2026-11-30, shopper_ttv 2026-11-28, offer_link_ctr_shopper 2026-11-29 (both page-view beacons), zero_offer_searches 2026-09-12, REEA-1645 depth-basis counters (in_market_retailer_depth, cross_border_offer_share) 2026-12-04. No metric value is changed by this contract; the fields are additive.",
-        source: "REEA-1148 bet #2 AC-6c/AC-8; REEA-1009 S1b; REEA-1200 bet 7C AC 7C-3/7C-4; REEA-1237 shopper CTR basis + top-query Pareto (v5 read); REEA-1255 WhatsApp share counter; REEA-1307 shopper-visible TTV + traffic reconciliation + CTR denominator floor; REEA-1334 zero-exact-match recovery-shelf split; REEA-1396 page_view/share reconciliation — product_view denominator + share-click page-view gate + basis-labelled CTR + W48 annotation; REEA-1451 Kuwait-answer rate + foreign-only card share + coupon coverage (additive, basis/null_reason labelled, no existing key redefined); REEA-1463 explicit probe-serve exclusion from the Pareto and zero-offer signal (probe_serves/probe_serves_pct + basis, legacy term filter); REEA-1485 comparison_depth basis/null_reason/methodology labelling (REEA-1482 metric contract §8, additive only); REEA-1645 v15 depth basis — comparison_depth re-stated as Kuwait-price (offer currency KWD, never retailer HQ) + in_market_retailer_depth + cross_border_offer_share with numerator/denominator arithmetic and their own coverage windows; band definitions unchanged (REEA-871/REEA-884); REEA-1713 explicit human-probe population (`probe=human`) — aggregate-only day/metric counters, a 14-day `human_probe` window block (sessions by day, per-surface first-card timing, zero-offer rate, 5xx incidence, AR/EN split, ship-date coverage/null rules), `probe_serves_basis.probe_label: \"synthetic\"`, and the human-probe serves included in `shopper_serves` (never a fifth traffic term)",
+        source: "REEA-1148 bet #2 AC-6c/AC-8; REEA-1009 S1b; REEA-1200 bet 7C AC 7C-3/7C-4; REEA-1237 shopper CTR basis + top-query Pareto (v5 read); REEA-1255 WhatsApp share counter; REEA-1307 shopper-visible TTV + traffic reconciliation + CTR denominator floor; REEA-1334 zero-exact-match recovery-shelf split; REEA-1396 page_view/share reconciliation — product_view denominator + share-click page-view gate + basis-labelled CTR + W48 annotation; REEA-1451 Kuwait-answer rate + foreign-only card share + coupon coverage (additive, basis/null_reason labelled, no existing key redefined); REEA-1463 explicit probe-serve exclusion from the Pareto and zero-offer signal (probe_serves/probe_serves_pct + basis, legacy term filter); REEA-1485 comparison_depth basis/null_reason/methodology labelling (REEA-1482 metric contract §8, additive only); REEA-1645 v15 depth basis — comparison_depth re-stated as Kuwait-price (offer currency KWD, never retailer HQ) + in_market_retailer_depth + cross_border_offer_share with numerator/denominator arithmetic and their own coverage windows; band definitions unchanged (REEA-871/REEA-884); REEA-1713 explicit human-probe population (`probe=human`) — aggregate-only day/metric counters, a 14-day `human_probe` window block (sessions by day, per-surface first-card timing, zero-offer rate, 5xx incidence, AR/EN split, ship-date coverage/null rules), `probe_serves_basis.probe_label: \"synthetic\"`, and the human-probe page-view sessions included in `shopper_serves` (never a fifth traffic term)",
       },
     },
     { headers: { "cache-control": "no-store" } },

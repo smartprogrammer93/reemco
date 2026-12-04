@@ -28,6 +28,16 @@
  * `page_view` (and does not latch the share counter), so `shopper_serves` and
  * the results-serve reconciliation stay disjoint from `probe_serves`.
  *
+ * REEA-1713 — the HUMAN probe (`?probe=human` / `X-Reemco-Probe: human`) is a
+ * real person, so its page-view beacon IS a shopper session: the beacon fires
+ * normally and carries the explicit label, and `trackEvents` lets it through
+ * the bot-UA gate (the label is a request fact; the UA is a guess). The
+ * ingestion endpoint stores the label on the `page_view` row, so
+ * `human_probe.n` / `sessions_by_day` are counted on the SAME
+ * browser-executed basis as `shopper_serves` (a subset, by construction). A
+ * tagged serve that never renders never fires this beacon and never counts as
+ * a session.
+ *
  * Non-visual: renders nothing. Fire-and-forget; a lost beacon degrades the
  * aggregate count, never the page.
  */
@@ -38,9 +48,12 @@ import { trackEvents } from "@/lib/telemetry";
 export default function ResultsPageViewBeacon({
   serveKey,
   probe = false,
+  humanProbe = false,
 }: {
   serveKey: string;
   probe?: boolean;
+  /** REEA-1713 — the serve carried the explicit human-probe label. */
+  humanProbe?: boolean;
 }) {
   // Component-local memory only — no cookie, no localStorage, no session id.
   const firedRef = useRef<string | null>(null);
@@ -50,7 +63,15 @@ export default function ResultsPageViewBeacon({
     // REEA-1396 — latch only when the beacon survived the bot gate, so the
     // share counter (which reads the latch) is on the same basis as this
     // serve count: a dropped view can never license a counted share click.
-    if (trackEvents([{ type: "page_view" }])) markPageViewCounted();
-  }, [serveKey, probe]);
+    if (
+      trackEvents([
+        humanProbe
+          ? { type: "page_view", probe: "human" as const }
+          : { type: "page_view" },
+      ])
+    ) {
+      markPageViewCounted();
+    }
+  }, [serveKey, probe, humanProbe]);
   return null;
 }

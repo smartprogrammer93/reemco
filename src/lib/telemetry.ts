@@ -25,6 +25,11 @@ export type ClientEvent = {
   position?: number;
   hasCoupon?: boolean;
   priceSanityStatus?: string | null;
+  // REEA-1713 — the explicit human-probe label on a page_view beacon. A real
+  // person tagged probe=human; the ingestion endpoint counts it on the same
+  // browser-executed basis as shopper_serves and lets the label beat the
+  // bot-UA gate for that event.
+  probe?: "human";
 };
 
 const ENDPOINT = "/api/events";
@@ -71,7 +76,14 @@ export function trackEvents(events: ClientEvent[]): boolean {
   // product-detail counterpart) rides the same filtered set.
   if (isBotUserAgent(typeof navigator === "undefined" ? null : navigator.userAgent)) {
     const filteredTypes: readonly string[] = [...V1_EVENT_TYPES, ...CTR_EVENT_TYPES];
-    events = events.filter((e) => !filteredTypes.includes(e.type));
+    // REEA-1713 — the explicit human label BEATS the UA predicate for this
+    // event: a real browser whose UA trips the bot gate must still count a
+    // session, so a page_view carrying probe=human is never dropped here.
+    events = events.filter(
+      (e) =>
+        !filteredTypes.includes(e.type) ||
+        (e.type === "page_view" && e.probe === "human"),
+    );
     if (events.length === 0) return false;
   }
   for (const chunk of chunkEvents(events)) {
