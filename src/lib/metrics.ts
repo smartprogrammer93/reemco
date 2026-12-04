@@ -468,13 +468,22 @@ export interface WeekCounters extends Record<TtvBand, number> {
    * (≥2 distinct retailers carrying a non-flagged KWD-priced offer).
    * `comparison_cards_serves_kw_multi` is the IN-MARKET RETAILER depth (≥2
    * distinct Kuwait-serving lanes, the retailer's HQ basis from the
-   * REEA-1589 `kwServingRetailers` stamp). Both share `comparison_cards_total`
-   * as the denominator and are clamped to it. The lane-basis counter shipped
-   * 2026-12-04, so a week with earlier covered days publishes its own partial
-   * coverage window — it is not comparable to the older price-basis counter
-   * on a straddling week.
+   * REEA-1589 `kwServingRetailers` stamp). The lane-basis counter shipped
+   * 2026-12-04, so it carries its OWN denominator
+   * (`comparison_cards_lane_basis_total`: the card population recorded on the
+   * SAME post-ship serves). Dividing a post-ship numerator by the older
+   * `comparison_cards_total` would be a window-fidelity defect on a
+   * straddling week (a 1-day numerator over a 5-day denominator), so the two
+   * counters increment together and are clamped to the full card total.
    */
   comparison_cards_serves_kw_multi: number;
+  /**
+   * REEA-1645 — the lane-basis denominator: cards folded on the serves that
+   * recorded the lane-basis numerator. Incremented in the same fold, so
+   * `comparison_cards_serves_kw_multi ÷ comparison_cards_lane_basis_total` is
+   * one population, never a partial numerator over the full-week cards_total.
+   */
+  comparison_cards_lane_basis_total: number;
   /**
    * REEA-1645 — the cross-border offer share terms over the SAME served
    * shelf-card population the depth fold reads: offer rows deduped by
@@ -595,9 +604,11 @@ export function emptyWeek(): WeekCounters {
     comparison_cards_total: 0,
     comparison_cards_cross_market: 0,
     comparison_cards_multi_retailer: 0,
-    // REEA-1645 — the retailer-lane depth numerator and the cross-border
-    // offer-share terms. Weeks stored before this extension backfill 0.
+    // REEA-1645 — the retailer-lane depth numerator, its matching post-ship
+    // denominator, and the cross-border offer-share terms. Weeks stored
+    // before this extension backfill 0.
     comparison_cards_serves_kw_multi: 0,
+    comparison_cards_lane_basis_total: 0,
     offers_total: 0,
     offers_cross_border: 0,
     // REEA-1451 — coverage instrumentation. Weeks stored before this
@@ -700,9 +711,11 @@ function backfillWeek(week: WeekCounters): WeekCounters {
     "comparison_cards_total",
     "comparison_cards_cross_market",
     "comparison_cards_multi_retailer",
-    // REEA-1645 — the retailer-lane depth numerator and the cross-border
-    // offer-share terms. Weeks stored before this extension backfill 0.
+    // REEA-1645 — the retailer-lane depth numerator, its matching post-ship
+    // denominator, and the cross-border offer-share terms. Weeks stored
+    // before this extension backfill 0.
     "comparison_cards_serves_kw_multi",
+    "comparison_cards_lane_basis_total",
     "offers_total",
     "offers_cross_border",
     // REEA-1451 — Kuwait-answer numerator/denominator and coupon coverage.
@@ -761,12 +774,19 @@ export function normalizeWeek(week: WeekCounters): WeekCounters {
     week.comparison_cards_multi_retailer,
     week.comparison_cards_total,
   );
-  // REEA-1645 — the retailer-lane depth numerator shares the same card
-  // denominator, and the cross-border offer share terms are a subset relation
-  // (cross-border rows ≤ all rows). Clamped on the final read only, so the
-  // per-field increments can never invert either ratio.
+  // REEA-1645 — the retailer-lane depth numerator is clamped to its OWN
+  // post-ship denominator (the cards folded on the same serves), never to the
+  // full-week cards_total: dividing a post-ship numerator by a longer-window
+  // denominator would be a window-fidelity defect. The cross-border offer
+  // share terms are a subset relation (cross-border rows ≤ all rows). Clamped
+  // on the final read only, so the per-field increments can never invert
+  // either ratio.
   week.comparison_cards_serves_kw_multi = Math.min(
     week.comparison_cards_serves_kw_multi,
+    week.comparison_cards_lane_basis_total,
+  );
+  week.comparison_cards_lane_basis_total = Math.min(
+    week.comparison_cards_lane_basis_total,
     week.comparison_cards_total,
   );
   week.offers_cross_border = Math.min(week.offers_cross_border, week.offers_total);
@@ -1028,13 +1048,16 @@ export function applySearchOutcome(
   const cardsMulti = Math.min(clampCount(outcome.comparisonDepth?.cardsMultiRetailer), cardsTotal);
   w.comparison_cards_total += cardsTotal;
   w.comparison_cards_multi_retailer += cardsMulti;
-  // REEA-1645 — the retailer-lane (in-market retailer) depth numerator on the
-  // SAME card denominator, and the cross-border offer-share terms. Clamped per
-  // serve so no single hostile payload can invert either ratio.
+  // REEA-1645 — the retailer-lane (in-market retailer) depth numerator and
+  // its OWN matching post-ship denominator (the cards folded on this same
+  // serve), plus the cross-border offer-share terms. Clamped per serve so no
+  // single hostile payload can invert either ratio, and so the lane ratio is
+  // always one population even on a week that straddles the counter ship day.
   w.comparison_cards_serves_kw_multi += Math.min(
     clampCount(outcome.comparisonDepth?.cardsMultiLaneRetailer),
     cardsTotal,
   );
+  w.comparison_cards_lane_basis_total += cardsTotal;
   const offersTotal = clampCount(outcome.comparisonDepth?.offersTotal);
   w.offers_total += offersTotal;
   w.offers_cross_border += Math.min(
@@ -1643,11 +1666,13 @@ const WEEKLY_SCALAR_FIELDS = [
   // card incremented cards_total but left cross_market_cards at 0 for the
   // whole week. Add it here so the depth payload can see the population.
   "comparison_cards_cross_market",
-  // REEA-1645 — the retailer-lane depth numerator and the cross-border
-  // offer-share terms. They MUST ride this list or the KV writer would never
-  // persist them (the REEA-1261 cross_market_cards class): a field present on
-  // the week record but absent here is silently dropped on the KV path.
+  // REEA-1645 — the retailer-lane depth numerator, its matching post-ship
+  // denominator, and the cross-border offer-share terms. They MUST ride this
+  // list or the KV writer would never persist them (the REEA-1261
+  // cross_market_cards class): a field present on the week record but absent
+  // here is silently dropped on the KV path.
   "comparison_cards_serves_kw_multi",
+  "comparison_cards_lane_basis_total",
   "offers_total",
   "offers_cross_border",
   // REEA-1114 / REEA-1267 — residual false-empty counter and the
