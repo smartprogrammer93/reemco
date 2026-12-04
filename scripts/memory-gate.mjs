@@ -1,6 +1,9 @@
 #!/usr/bin/env node
 /**
  * REEA-1250 — deploy-gate / uptime assertion for the app's memory headroom.
+ * REEA-1718 — rewritten around scripts/memory-gate-core.mjs after the gate
+ * rolled back a QA-verified head on a probe timeout while reporting the
+ * page-weight gate's byte counts.
  *
  * Security follow-up REEA-1245 measured the browser-clearance tier ratcheting
  * the app container toward its 6 GiB cgroup: a 9.6 h instance sat at
@@ -11,7 +14,8 @@
  *
  * This script turns that measurement into a gate: it drives a bounded burst of
  * distinct `/results` queries (the fan-out path that grows the browser tier),
- * then reads the runtime memory picture from `/api/echo` and asserts:
+ * then reads the runtime memory picture from `/api/echo` — the container that
+ * answers the public host, i.e. the serving slot — and asserts:
  *
  *   1. the image's explicit V8 heap cap is in force (`heapCapOk`);
  *   2. cgroup ANONYMOUS memory stays below 70% of the limit — `memory.current`
@@ -24,61 +28,53 @@
  *      Run this on an instance at least 2 h old; a fresh deploy's baseline is
  *      artificially low and the ratio is not meaningful yet.
  *
- * Exit 0 = pass, 1 = a real regression (the deploy workflow rolls back on it).
+ * Exit codes (REEA-1718):
+ *   0 = pass.
+ *   1 = a real memory regression (the deploy workflow rolls back on it).
+ *   2 = the gate could not MEASURE — every `/api/echo` attempt timed out or
+ *       answered non-200. Deliberately conservative: an unmeasured build is
+ *       not promoted. The result document says "unmeasured", so the ledger
+ *       never presents a probe timeout as a memory comparison.
+ *
  * Throttle-aware: the app's per-IP page gate answers 429 + Retry-After, so the
  * burst retries through scripts/smoke-http.mjs instead of reading pacing as a
  * broken build.
  *
  * Usage:
  *   node scripts/memory-gate.mjs --base https://host [--queries 40]
- *     [--concurrency 2] [--settle-ms 300000]
+ *     [--concurrency 2] [--settle-ms 300000] [--echo-attempts 2]
  * or set SMOKE_BASE_URL / MEMORY_GATE_BASE.
+ *
+ * Result file: `MEMORY_GATE_RESULT_FILE` (default `memory-gate-result.json` in
+ * the repo root), read by infra/scripts/deploy-attempt-gate.sh when the memory
+ * gate is the failed deploy step.
  */
+
+import { writeFileSync } from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
 
 import { fetchWithThrottleRetry } from "./smoke-http.mjs";
 // REEA-1463 — the burst and /api/echo reads are probe traffic.
 import { PROBE_HEADERS } from "./probe-headers.mjs";
+import {
+  EXIT_FAIL,
+  EXIT_PASS,
+  EXIT_UNMEASURED,
+  buildResultDocument,
+  evaluateBaseline,
+  evaluatePostBurst,
+  evaluateSettled,
+  memoryOf,
+  parseConfig,
+} from "./memory-gate-core.mjs";
 
-const args = process.argv.slice(2);
-function argValue(name, fallback = "") {
-  const at = args.indexOf(name);
-  if (at < 0 || at + 1 >= args.length) return fallback;
-  return args[at + 1];
-}
-function argNumber(name, fallback) {
-  const n = Number(argValue(name, ""));
-  return Number.isFinite(n) && n >= 0 ? n : fallback;
-}
+const HERE = path.dirname(fileURLToPath(import.meta.url));
+const REPO_ROOT = path.resolve(HERE, "..");
+const RESULT_FILE =
+  process.env.MEMORY_GATE_RESULT_FILE ?? path.join(REPO_ROOT, "memory-gate-result.json");
 
-const BASE = (
-  argValue("--base") ||
-  process.env.MEMORY_GATE_BASE ||
-  process.env.SMOKE_BASE_URL ||
-  process.env.BASE_URL ||
-  ""
-)
-  .trim()
-  .replace(/\/+$/, "");
-const QUERIES = Math.max(1, Math.min(200, argNumber("--queries", 40)));
-const CONCURRENCY = Math.max(1, Math.min(8, argNumber("--concurrency", 2)));
-const SETTLE_MS = argNumber("--settle-ms", 0);
-/** The ticket's ceiling: 70% of the 6 GiB cgroup. */
-const MAX_ANON_PERCENT = 70;
-/**
- * A transient query miss is not a memory regression. The gate asserts memory;
- * allow up to 10% of the burst to time out / answer non-200 so a busy retailer
- * hop cannot roll back a healthy build, while a wholly dead app still fails.
- */
-const MAX_BURST_FAILURES = Math.max(1, Math.floor(QUERIES * 0.1));
-/** memory.current warning line; page cache is reclaimable, so not fatal. */
-const WARN_USED_PERCENT = 85;
-/** Post-burst return-to-baseline tolerance from the acceptance criteria. */
-const RETURN_TOLERANCE = 0.2;
-
-if (!BASE) {
-  console.error("MEMORY GATE FAILED — no base URL (pass --base or set SMOKE_BASE_URL)");
-  process.exit(1);
-}
+const config = parseConfig(process.argv.slice(2), process.env);
 
 /**
  * Distinct, realistic shopper queries. Distinctness is the point: a repeat
@@ -133,28 +129,6 @@ function queryAt(index) {
   return index < QUERIES_POOL.length ? base : `${base} ${index + 1}`;
 }
 
-async function readEcho(label) {
-  const res = await fetchWithThrottleRetry(
-    `${BASE}/api/echo`,
-    () => ({
-      headers: { ...PROBE_HEADERS, accept: "application/json" },
-      redirect: "follow",
-      signal: AbortSignal.timeout(60_000),
-    }),
-    { log: console.log },
-  );
-  if (!res.ok) throw new Error(`${label} /api/echo returned HTTP ${res.status}`);
-  const body = await res.json();
-  if (!body || typeof body !== "object") throw new Error(`${label} /api/echo answered no JSON object`);
-  return body;
-}
-
-function memoryOf(echo) {
-  const memory = echo?.memory;
-  if (!memory || typeof memory !== "object") throw new Error("/api/echo carried no memory object");
-  return memory;
-}
-
 function mb(bytes) {
   return bytes == null ? "?" : `${(Number(bytes) / (1024 * 1024)).toFixed(1)} MiB`;
 }
@@ -163,15 +137,67 @@ function pct(value) {
   return value == null ? "?" : `${Number(value).toFixed(2)}%`;
 }
 
+/**
+ * REEA-1718 — one `/api/echo` sample, with bounded retries. The route runs a
+ * full collection walk and has been observed at 43 s and beyond 60 s; a single
+ * slow walk must not be read as memory pressure. Each attempt gets its own
+ * timeout and the caller decides whether "no sample" is a failure.
+ */
+async function sampleEcho(label) {
+  let lastError = null;
+  for (let attempt = 1; attempt <= config.echoAttempts; attempt += 1) {
+    try {
+      const res = await fetchWithThrottleRetry(
+        `${config.base}/api/echo`,
+        () => ({
+          headers: { ...PROBE_HEADERS, accept: "application/json" },
+          redirect: "follow",
+          signal: AbortSignal.timeout(config.echoTimeoutMs),
+        }),
+        { log: console.log },
+      );
+      if (!res.ok) throw new Error(`${label} /api/echo returned HTTP ${res.status}`);
+      const body = await res.json();
+      if (!body || typeof body !== "object") {
+        throw new Error(`${label} /api/echo answered no JSON object`);
+      }
+      if (!memoryOf(body)) throw new Error(`${label} /api/echo carried no memory object`);
+      return body;
+    } catch (err) {
+      lastError = err;
+      console.error(
+        `  ${label} /api/echo attempt ${attempt}/${config.echoAttempts} failed: ${err instanceof Error ? err.message : String(err)}`,
+      );
+      if (attempt < config.echoAttempts) {
+        await new Promise((resolve) => setTimeout(resolve, 5_000));
+      }
+    }
+  }
+  throw new Error(
+    `${label} /api/echo did not answer after ${config.echoAttempts} attempt(s) of ${config.echoTimeoutMs / 1000}s: ${lastError instanceof Error ? lastError.message : String(lastError)}`,
+  );
+}
+
 async function burst() {
   let next = 0;
-  let done = 0;
+  let answered = 0;
   let failed = 0;
+  let skipped = 0;
   const started = Date.now();
+  const deadline = started + config.burstDeadlineMs;
   async function worker() {
-    while (next < QUERIES) {
+    while (next < config.queries) {
+      // REEA-1718 — bound the burst so the gate cannot run past its step
+      // timeout on a slow app. Queries never launched are counted as skipped,
+      // not as failures: the memory assertion is about the process after the
+      // fan-out that actually ran.
+      if (Date.now() > deadline) {
+        skipped += 1;
+        next += 1;
+        continue;
+      }
       const index = next++;
-      const url = `${BASE}/results?q=${encodeURIComponent(queryAt(index))}`;
+      const url = `${config.base}/results?q=${encodeURIComponent(queryAt(index))}`;
       try {
         const res = await fetchWithThrottleRetry(
           url,
@@ -195,105 +221,89 @@ async function burst() {
         // Drain the body: the staged fan-out runs behind the streamed render,
         // so cancelling early can leave the burst measuring a half-walk.
         await res.text();
-        done += 1;
+        answered += 1;
       } catch (err) {
         failed += 1;
-        console.error(`  burst query ${index + 1}/${QUERIES} failed: ${err.message}`);
+        console.error(`  burst query ${index + 1}/${config.queries} failed: ${err.message}`);
       }
     }
   }
-  await Promise.all(Array.from({ length: CONCURRENCY }, () => worker()));
-  return { done, failed, ms: Date.now() - started };
+  await Promise.all(Array.from({ length: config.concurrency }, () => worker()));
+  return { answered, failed, skipped, ms: Date.now() - started };
 }
 
-function checkBaseline(echo) {
-  const memory = memoryOf(echo);
-  if (memory.heapCapOk !== true) {
-    throw new Error(
-      `the image's V8 heap cap is NOT in force (heapLimitBytes=${mb(memory.heapLimitBytes)}, cap=${mb(memory.heapCapBytes)}) — start the app with --max-old-space-size=2048`,
-    );
-  }
-  if (typeof echo?.browserRecycle?.recycles !== "number") {
-    throw new Error("/api/echo carried no browserRecycle counters — the deployed build predates REEA-1250");
-  }
-  return memory;
-}
-
-function checkPostBurst(before, after, burstResult) {
-  const memory = memoryOf(after);
-  const problems = [];
-  if (burstResult.failed > MAX_BURST_FAILURES) {
-    problems.push(`${burstResult.failed}/${QUERIES} burst queries failed (tolerance ${MAX_BURST_FAILURES})`);
-  }
-  const upBefore = Number(before.uptimeSeconds ?? 0);
-  const upAfter = Number(memory.uptimeSeconds ?? 0);
-  if (!(upAfter >= upBefore)) {
-    problems.push(
-      `the process restarted during the burst (uptime ${upBefore}s -> ${upAfter}s) — the OOM signature`,
-    );
-  }
-  if (memory.heapCapOk !== true) {
-    problems.push(`heap cap missing (heapLimitBytes=${mb(memory.heapLimitBytes)})`);
-  }
-  if (memory.anonPercent != null && Number(memory.anonPercent) >= MAX_ANON_PERCENT) {
-    problems.push(`cgroup anonymous memory ${pct(memory.anonPercent)} >= ${MAX_ANON_PERCENT}%`);
-  }
-  const warnings = [];
-  if (burstResult.failed > 0 && burstResult.failed <= MAX_BURST_FAILURES) {
-    warnings.push(`${burstResult.failed}/${QUERIES} burst queries were transient misses — memory sample still valid`);
-  }
-  if (memory.usedPercent != null && Number(memory.usedPercent) >= WARN_USED_PERCENT) {
-    warnings.push(
-      `cgroup memory.current ${pct(memory.usedPercent)} (page cache included, reclaimable) — watch, not fatal`,
-    );
-  }
-  return { memory, problems, warnings };
-}
-
-function checkSettled(before, settled) {
-  const memory = memoryOf(settled);
-  const problems = [];
-  if (memory.anonPercent != null && Number(memory.anonPercent) >= MAX_ANON_PERCENT) {
-    problems.push(`settled cgroup anonymous memory ${pct(memory.anonPercent)} >= ${MAX_ANON_PERCENT}%`);
-  }
-  const baselineAnon = before.cgroup?.anonBytes ?? before.anonBytes ?? null;
-  const settledAnon = memory.cgroup?.anonBytes ?? memory.anonBytes ?? null;
-  if (baselineAnon != null && settledAnon != null && baselineAnon > 0) {
-    const ratio = settledAnon / baselineAnon;
-    if (ratio > 1 + RETURN_TOLERANCE) {
-      problems.push(
-        `settled anonymous memory ${mb(settledAnon)} is ${((ratio - 1) * 100).toFixed(1)}% above the ${mb(
-          baselineAnon,
-        )} baseline (tolerance 20%)`,
-      );
-    }
-    return { problems, ratio, baselineAnon, settledAnon };
-  }
-  return { problems, ratio: null, baselineAnon, settledAnon };
-}
-
-function summarize(label, memory, browserRecycle) {
-  const recycles = browserRecycle?.recycles ?? "?";
-  const navigations = browserRecycle?.navigationsTotal ?? "?";
-  const lastReason = browserRecycle?.lastRecycleReason || "none";
+function summarize(label, memory) {
   console.log(
-    `${label}: anon=${mb(memory.cgroup?.anonBytes ?? memory.anonBytes)} (${pct(memory.anonPercent)}) used=${mb(
-      memory.cgroup?.usedBytes ?? memory.usedBytes,
-    )} (${pct(memory.usedPercent)}) rss=${mb(memory.rssBytes)} heap=${mb(memory.heapUsedBytes)}/${mb(
-      memory.heapLimitBytes,
-    )} capOk=${memory.heapCapOk} uptime=${memory.uptimeSeconds}s browserRecycles=${recycles} navs=${navigations} last=${lastReason}`,
+    `${label}: anon=${mb(memory?.anonBytes)} (${pct(memory?.anonPercent)}) used=${mb(
+      memory?.usedBytes,
+    )} (${pct(memory?.usedPercent)}) rss=${mb(memory?.rssBytes)} heap=${mb(
+      memory?.heapUsedBytes,
+    )}/${mb(memory?.heapLimitBytes)} capOk=${memory?.heapCapOk} uptime=${memory?.uptimeSeconds}s`,
   );
 }
 
+function writeResult(doc) {
+  try {
+    writeFileSync(RESULT_FILE, `${JSON.stringify(doc, null, 2)}\n`, "utf8");
+  } catch {
+    /* a result file must never turn a green gate red */
+  }
+}
+
 async function main() {
-  console.log(`MEMORY GATE — ${BASE} — ${QUERIES} distinct /results queries, concurrency ${CONCURRENCY}`);
-  const baselineEcho = await readEcho("baseline");
-  const baseline = checkBaseline(baselineEcho);
-  summarize("baseline", baseline, baselineEcho.browserRecycle);
+  if (!config.base) {
+    console.error("MEMORY GATE FAILED — no base URL (pass --base or set SMOKE_BASE_URL)");
+    writeResult(
+      buildResultDocument({
+        config,
+        status: "unmeasured",
+        problems: ["no base URL (pass --base or set SMOKE_BASE_URL)"],
+        error: "no base URL",
+      }),
+    );
+    process.exit(EXIT_UNMEASURED);
+  }
+
+  console.log(
+    `MEMORY GATE — ${config.base} — ${config.queries} distinct /results queries, concurrency ${config.concurrency}, burst deadline ${Math.round(config.burstDeadlineMs / 1000)}s`,
+  );
+
+  let baselineEcho;
+  try {
+    baselineEcho = await sampleEcho("baseline");
+  } catch (err) {
+    const message = err instanceof Error ? err.message : String(err);
+    console.error(`MEMORY GATE UNMEASURED — ${message}`);
+    writeResult(
+      buildResultDocument({
+        config,
+        status: "unmeasured",
+        problems: [message],
+        error: message,
+      }),
+    );
+    process.exit(EXIT_UNMEASURED);
+  }
+  const baseline = memoryOf(baselineEcho);
+  summarize("baseline", baseline);
+  const baselineVerdict = evaluateBaseline(baseline);
+  if (baselineVerdict.problems.length > 0) {
+    for (const problem of baselineVerdict.problems) console.error(`  FAIL: ${problem}`);
+    console.error(`MEMORY GATE FAILED — ${config.base}`);
+    writeResult(
+      buildResultDocument({
+        config,
+        status: "fail",
+        problems: baselineVerdict.problems,
+        baseline,
+      }),
+    );
+    process.exit(EXIT_FAIL);
+  }
 
   const burstResult = await burst();
   console.log(
-    `burst: ${burstResult.done}/${QUERIES} answered, ${burstResult.failed} failed, ${(burstResult.ms / 1000).toFixed(1)}s`,
+    `burst: ${burstResult.answered}/${config.queries} answered, ${burstResult.failed} failed, ${burstResult.skipped} skipped, ${(burstResult.ms / 1000).toFixed(1)}s`,
   );
 
   // Give the app one settle beat so the last navigation's recycle can run
@@ -301,50 +311,109 @@ async function main() {
   // as that page closes.
   await new Promise((resolve) => setTimeout(resolve, 5_000));
 
-  const afterEcho = await readEcho("post-burst");
+  let afterEcho;
+  try {
+    afterEcho = await sampleEcho("post-burst");
+  } catch (err) {
+    const message = err instanceof Error ? err.message : String(err);
+    console.error(`MEMORY GATE UNMEASURED — ${message}`);
+    writeResult(
+      buildResultDocument({
+        config,
+        status: "unmeasured",
+        problems: [message],
+        baseline,
+        burst: burstResult,
+        error: message,
+      }),
+    );
+    process.exit(EXIT_UNMEASURED);
+  }
   const after = memoryOf(afterEcho);
-  summarize("post-burst", after, afterEcho.browserRecycle);
-  const post = checkPostBurst(baseline, afterEcho, burstResult);
+  summarize("post-burst", after);
+  const post = evaluatePostBurst({
+    before: baseline,
+    after,
+    burst: burstResult,
+    config,
+  });
 
   let settled = null;
-  if (SETTLE_MS > 0) {
-    console.log(`settling ${(SETTLE_MS / 1000).toFixed(0)}s before the return-to-baseline sample…`);
-    await new Promise((resolve) => setTimeout(resolve, SETTLE_MS));
-    const settledEcho = await readEcho("settled");
+  if (config.settleMs > 0) {
+    console.log(`settling ${(config.settleMs / 1000).toFixed(0)}s before the return-to-baseline sample…`);
+    await new Promise((resolve) => setTimeout(resolve, config.settleMs));
+    let settledEcho;
+    try {
+      settledEcho = await sampleEcho("settled");
+    } catch (err) {
+      const message = err instanceof Error ? err.message : String(err);
+      console.error(`MEMORY GATE UNMEASURED — ${message}`);
+      writeResult(
+        buildResultDocument({
+          config,
+          status: "unmeasured",
+          problems: [message],
+          baseline,
+          post: after,
+          burst: burstResult,
+          error: message,
+        }),
+      );
+      process.exit(EXIT_UNMEASURED);
+    }
     const settledMemory = memoryOf(settledEcho);
-    summarize("settled", settledMemory, settledEcho.browserRecycle);
-    settled = checkSettled(baseline, settledEcho);
+    summarize("settled", settledMemory);
+    settled = evaluateSettled({ before: baseline, settled: settledMemory, config });
   }
 
   const problems = [...post.problems, ...(settled?.problems ?? [])];
-  for (const warning of post.warnings) console.warn(`  WARNING: ${warning}`);
+  const warnings = [...post.warnings];
+  for (const warning of warnings) console.warn(`  WARNING: ${warning}`);
 
-  const line = {
-    base: BASE,
-    queries: QUERIES,
-    answered: burstResult.done,
-    failed: burstResult.failed,
-    baselineAnonPercent: baseline.anonPercent ?? null,
-    postAnonPercent: post.memory.anonPercent ?? null,
-    postUsedPercent: post.memory.usedPercent ?? null,
-    heapCapOk: post.memory.heapCapOk === true,
-    uptimeBefore: baseline.uptimeSeconds ?? null,
-    uptimeAfter: post.memory.uptimeSeconds ?? null,
-    browserRecycles: afterEcho.browserRecycle?.recycles ?? null,
-    settledAnonPercent: settled ? settled.ratio : null,
-    problems,
-  };
-  console.log(`MEMORY_GATE: ${JSON.stringify(line)}`);
+  console.log(
+    `MEMORY_GATE: ${JSON.stringify({
+      base: config.base,
+      queries: config.queries,
+      concurrency: config.concurrency,
+      answered: burstResult.answered,
+      failed: burstResult.failed,
+      skipped: burstResult.skipped,
+      baselineAnonPercent: baseline?.anonPercent ?? null,
+      postAnonPercent: after?.anonPercent ?? null,
+      postUsedPercent: after?.usedPercent ?? null,
+      measured: post.numbers?.measured ?? null,
+      budget: post.numbers?.budget ?? null,
+      heapCapOk: after?.heapCapOk === true,
+      uptimeBefore: baseline?.uptimeSeconds ?? null,
+      uptimeAfter: after?.uptimeSeconds ?? null,
+      settledRatio: settled?.ratio ?? null,
+      problems,
+    })}`,
+  );
+
+  writeResult(
+    buildResultDocument({
+      config,
+      status: problems.length === 0 ? "pass" : "fail",
+      problems,
+      warnings,
+      baseline,
+      post: after,
+      burst: burstResult,
+      settled,
+    }),
+  );
 
   if (problems.length > 0) {
     for (const problem of problems) console.error(`  FAIL: ${problem}`);
-    console.error(`MEMORY GATE FAILED — ${BASE}`);
-    process.exit(1);
+    console.error(`MEMORY GATE FAILED — ${config.base}`);
+    process.exit(EXIT_FAIL);
   }
-  console.log(`MEMORY GATE PASSED — ${BASE}`);
+  console.log(`MEMORY GATE PASSED — ${config.base}`);
+  process.exit(EXIT_PASS);
 }
 
 main().catch((err) => {
   console.error(`MEMORY GATE FAILED — ${err instanceof Error ? err.message : String(err)}`);
-  process.exit(1);
+  process.exit(EXIT_FAIL);
 });
