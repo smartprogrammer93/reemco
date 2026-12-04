@@ -21,6 +21,7 @@
 const BASE = (process.env.BASE || "https://ns539626.ip-144-217-72.net").replace(/\/$/, "");
 const PASSES = Number(process.env.PASSES || 2);
 const PASS_GAP_MS = Number(process.env.PASS_GAP_MS || 90000);
+const TERM_GAP_MS = Number(process.env.TERM_GAP_MS || 4000);
 const CONCURRENCY = Number(process.env.CONCURRENCY || 4);
 const UA =
   "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36";
@@ -207,6 +208,10 @@ async function runPass(label) {
       } catch (err) {
         results.push({ term, status: 0, cards: [], html: "", error: String(err) });
       }
+      // Pace the fan-out: each serve dispatches ~20 retailer lanes, and a
+      // back-to-back panel can rate-limit them into "checking stores" first
+      // paints. A small gap keeps the box inside its own budget.
+      if (TERM_GAP_MS > 0) await new Promise((r) => setTimeout(r, TERM_GAP_MS));
     }
   }
   await Promise.all(Array.from({ length: Math.min(CONCURRENCY, AR_PANEL.length) }, worker));
