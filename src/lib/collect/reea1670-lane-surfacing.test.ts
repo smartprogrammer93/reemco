@@ -27,8 +27,9 @@ const TODAY = "2026-12-04";
 function servedPayload(): Record<string, unknown> {
   return {
     generated_at: "2026-12-04T04:02:00.000Z",
-    window: { start: "2026-11-27", end: "2026-12-03", days: 7 },
-    policy: { success_floor: 0.5, min_attempts: 100, owner: "Fullstack Coder" },
+    window: { start: "2026-11-27", end: "2026-12-03", days: 7, covered_days: ["2026-11-30", "2026-12-01", "2026-12-02", "2026-12-03"], missing_days: ["2026-11-27", "2026-11-28", "2026-11-29"] },
+    basis: { attempt: { partial: true } },
+    policy: { success_floor: 0.5, min_attempts: 100, owner: "Fullstack Coder", scored_population: "non_synthetic" },
     quarantined: [
       {
         merchant: "Next Store",
@@ -38,6 +39,8 @@ function servedPayload(): Record<string, unknown> {
         owner: "Fullstack Coder",
         recheckAt: "2026-12-11",
         successFloor: 0.5,
+        scoredPopulation: "non_synthetic",
+        excludedDays: ["2026-11-30", "2026-12-01"],
       },
       {
         merchant: "Amazon.eg",
@@ -47,6 +50,8 @@ function servedPayload(): Record<string, unknown> {
         owner: "Fullstack Coder",
         recheckAt: "2026-12-11",
         successFloor: 0.5,
+        scoredPopulation: "non_synthetic",
+        excludedDays: ["2026-11-30", "2026-12-01"],
       },
       {
         merchant: "Xcite",
@@ -95,6 +100,17 @@ describe("REEA-1670 AC-1/AC-2 — the monitor derives one ticket per lane", () =
       requiredCoverage: false,
     });
     expect(amazon.lane.successRate).toBeCloseTo(0.384, 3);
+    // REEA-1676/1677 — the ticket carries the basis it was measured on.
+    const amazonLane = amazon.lane as {
+      scoredPopulation: string;
+      excludedDays: string[];
+      window: { partial: boolean; coveredDays: string[]; missingDays: string[]; partialReason: string };
+    };
+    expect(amazonLane.scoredPopulation).toBe("non_synthetic");
+    expect(amazonLane.excludedDays).toEqual(["2026-11-30", "2026-12-01"]);
+    expect(amazonLane.window).toMatchObject({ partial: true, coveredDays: ["2026-11-30", "2026-12-01", "2026-12-02", "2026-12-03"] });
+    expect(amazonLane.window.missingDays).toEqual(["2026-11-27", "2026-11-28", "2026-11-29"]);
+    expect(amazonLane.window.partialReason).toMatch(/4\/7 UTC days/);
   });
 
   it("keeps a stable title: a rate change re-files nothing", () => {

@@ -132,6 +132,18 @@ export function deriveLaneSurfacing(laneHealth, opts = {}) {
     const failures = Math.min(Math.max(0, Number(q?.failures) || 0), attempts);
     const successRate = attempts > 0 ? 1 - failures / attempts : 0;
     const requiredCoverage = Boolean(q?.requiredCoverage);
+    // REEA-1676/REEA-1677 — the floor is scored on the non-synthetic
+    // population with deferred relay runs excluded, and the scored days are
+    // only the ones that carry evidence. The ticket must carry the same basis
+    // labels as the payload it was read from, or the rate is a claim without a
+    // basis (the defect REEA-1670 exists to prevent).
+    const coveredDays = Array.isArray(laneHealth?.window?.covered_days)
+      ? laneHealth.window.covered_days
+      : [];
+    const missingDays = Array.isArray(laneHealth?.window?.missing_days)
+      ? laneHealth.window.missing_days
+      : [];
+    const partial = laneHealth?.basis?.attempt?.partial === true || missingDays.length > 0;
     const ticket = {
       merchant,
       title: laneTicketTitle(merchant, floor),
@@ -150,7 +162,20 @@ export function deriveLaneSurfacing(laneHealth, opts = {}) {
         requiredCoverage,
         floorReason: String(q?.floorReason || ""),
         basis: LANE_TICKET_BASIS,
-        window: { kind: "rolling_7d", start: laneHealth?.window?.start || null, end: laneHealth?.window?.end || null },
+        scoredPopulation: String(q?.scoredPopulation || laneHealth?.policy?.scored_population || "unknown"),
+        excludedDays: Array.isArray(q?.excludedDays) ? q.excludedDays : [],
+        window: {
+          kind: "rolling_7d",
+          start: laneHealth?.window?.start || null,
+          end: laneHealth?.window?.end || null,
+          coveredDays,
+          missingDays,
+          partial,
+          partialReason:
+            missingDays.length > 0
+              ? `the scored basis covers ${coveredDays.length}/${coveredDays.length + missingDays.length} UTC days; missing ${missingDays.join(", ")}`
+              : null,
+        },
         today: false,
         zeroSuccess: false,
       },

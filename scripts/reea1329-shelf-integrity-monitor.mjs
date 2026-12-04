@@ -579,13 +579,30 @@ function breachBody(b, ctx) {
     lines.push("");
     lines.push(`- Lane: **${b.lane.merchant}**`);
     lines.push(`- ${b.lane.today ? "Today's partial-bucket" : "Weekly"} success: **${(b.lane.successRate * 100).toFixed(1)}%** (${b.lane.failures}/${b.lane.attempts} attempts, ${b.lane.basis || "attempt"} basis)`);
+    // REEA-1676/REEA-1677 — the rate is scored on the non-synthetic population
+    // with deferred relay runs excluded; say so, or the number is a claim.
+    if (!b.lane.today) {
+      lines.push(`- Population: **${b.lane.scoredPopulation || "unknown"}**${Array.isArray(b.lane.excludedDays) && b.lane.excludedDays.length ? `; excluded days: ${b.lane.excludedDays.join(", ")}` : ""} (synthetic/probe serves and deferred relay runs are not scored; see \`policy.scored_population\`)`);
+    }
     if (b.lane.requiredCoverage) {
       lines.push(`- Must-carry floor: **${floorPct}** — the shelf invariant says this retailer must be on the shelf`);
       if (b.lane.floorReason) lines.push(`- Policy reasoning: ${b.lane.floorReason}`);
     } else {
       lines.push(`- Floor: **${floorPct}** — the PM §6.3 default. The lane is NOT must-carry, but every lane below its floor is surfaced to an owner (REEA-1670): a quarantined lane with no ticket was the defect this closes.`);
     }
-    lines.push(`- Window: ${b.lane.week}${b.lane.today ? " (today's bucket is observational; quarantine still reads the seven complete days)" : ""}`);
+    // REEA-1670 window fidelity — the window is a FRAME, not a claim that every
+    // day carries evidence. Print the covered/missing days from the payload.
+    const window = b.lane.window || {};
+    if (window.kind === "rolling_7d") {
+      const covered = Array.isArray(window.coveredDays) ? window.coveredDays.length : null;
+      const missing = Array.isArray(window.missingDays) ? window.missingDays : [];
+      const total = covered === null ? null : covered + missing.length;
+      const partial = window.partial === true || missing.length > 0;
+      lines.push(`- Window: ${window.start}..${window.end} — seven-day frame${covered === null ? "" : `; scored basis covers ${covered}/${total} UTC days`}${missing.length ? `, missing ${missing.join(", ")}` : ""}${partial ? " (PARTIAL)" : ""}${b.lane.today ? "; today's bucket is observational and quarantine still reads the rolling window" : ""}`);
+      if (partial && window.partialReason) lines.push(`- Window note: ${window.partialReason}; the rate is scored only on the days that carry evidence`);
+    } else {
+      lines.push(`- Window: ${b.lane.week}${b.lane.today ? " (today's bucket is observational; quarantine still reads the rolling window)" : ""}`);
+    }
     if (b.lane.stale) {
       lines.push(`- Escalation: below its floor for ${b.lane.staleWeeks} complete weeks (>${QUARANTINE_STALE_DAYS} days). The stale-quarantine flag rides THIS ticket instead of filing a second one for the same lane.`);
     }
