@@ -127,10 +127,14 @@ export const LANE_QUARANTINE_RECHECK_DAYS = 7;
 
 /**
  * Named owner of every quarantined lane. Lane repair is the adapter lane's job
- * (REEA-1221: fix, do not retire), so the Fullstack Coder owns the re-check.
+ * (REEA-1221: fix, do not retire), so the Retailer Adapters Engineer owns the
+ * re-check. REEA-1705 moved the monitor's routing to that owner; this label
+ * was still naming the Fullstack Coder, so every breach comment printed
+ * "Assigned to: Retailer Adapters Engineer" beside a served payload that said
+ * "owner label: Fullstack Coder". The payload now agrees with the routing.
  * A per-lane override can be added here without touching the policy.
  */
-export const LANE_QUARANTINE_OWNER = "Fullstack Coder";
+export const LANE_QUARANTINE_OWNER = "Retailer Adapters Engineer";
 
 /**
  * The request-time quarantine shape lives in coverage.ts because the browser

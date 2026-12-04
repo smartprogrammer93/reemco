@@ -146,7 +146,10 @@ describe("REEA-1670 AC-1 — the served route publishes the surfacing rule", () 
     expect(body.policy.surfacing.dedupe_owner).toMatch(/REEA-1439/);
     expect(body.policy.surfacing.min_attempts).toBe(100);
     expect(body.quarantined.map((q) => q.merchant)).toEqual(["Next Store", "Amazon.eg", "Xcite"]);
-    expect(body.quarantined.every((q) => q.owner === "Fullstack Coder")).toBe(true);
+    // REEA-1705 moved lane-breach routing to the adapter owner; the served
+    // payload label follows it (it used to name the Fullstack Coder).
+    expect(body.quarantined.every((q) => q.owner === "Retailer Adapters Engineer")).toBe(true);
+    expect(body.policy.owner).toBe("Retailer Adapters Engineer");
     const next = body.breaches.find((b) => b.merchant === "Next Store")!;
     expect(next.requiredCoverage).toBe(false);
     expect(next.successFloor).toBe(0.5);
