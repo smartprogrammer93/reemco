@@ -93,12 +93,31 @@ for (const c of cases) {
       row.first = await measure(page);
       await page.screenshot({ path: `${OUT}/reea1706-${tag}-top.png` });
 
+      const scrollAt = Date.now();
       await page.evaluate(() => {
         const h = document.querySelector("[data-results-headline]");
         const y = h ? h.getBoundingClientRect().bottom + window.scrollY + 300 : 1600;
         window.scrollTo(0, Math.max(0, y));
       });
-      await page.waitForTimeout(800);
+      // The sticky twin is a client effect: it arms when ResultsClient hydrates,
+      // and on a live-fetched page hydration waits for the streamed collection
+      // to finish. Measured on the served head: 22 ms–12 s at 1280 and up to
+      // ~4 s at 375, with a cold serve that took 9.7 s to DOMContentLoaded.
+      // Poll for the armed state (bounded) and record the delay instead of
+      // asserting on one 800 ms sample; the in-flow row is a plain HTML form
+      // and is usable before any of this.
+      await page
+        .waitForFunction(
+          () => {
+            const q = document.querySelector("#results-sticky-q");
+            if (!q) return false;
+            const r = q.getBoundingClientRect();
+            return r.width > 0 && r.height > 0 && r.top < window.innerHeight && r.bottom > 0;
+          },
+          { timeout: 60000, polling: 250 },
+        )
+        .catch(() => {});
+      row.stickyActivationMs = Date.now() - scrollAt;
       row.scrolled = await measure(page);
       await page.screenshot({ path: `${OUT}/reea1706-${tag}-scrolled.png` });
 
@@ -131,7 +150,7 @@ for (const c of cases) {
         headerHeight: row.first.header.height,
       };
       if (!ok) report.failures.push({ tag, checks: row.checks });
-      console.log(`${tag}: ${ok ? "PASS" : "FAIL"} ${JSON.stringify(row.checks)} submitted=${row.submitted.url}`);
+      console.log(`${tag}: ${ok ? "PASS" : "FAIL"} ${JSON.stringify(row.checks)} stickyAfterMs=${row.stickyActivationMs} submitted=${row.submitted.url}`);
     } catch (e) {
       row.ok = false;
       row.error = e.message.split("\n")[0];
