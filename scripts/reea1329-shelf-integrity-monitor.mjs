@@ -22,15 +22,30 @@
  *
  * Breach-filing rule (implemented, not described): a breach creates a
  * first-class Paperclip issue assigned to Fullstack Coder, priority critical
- * for a coverage breach / high for a lane breach, parented to [REEA-1312],
- * blocked by this monitor, with the measured line, card count, distinct
- * retailers, lane name + rate, served stamp and the probe command in the body.
- * It is deduplicated by (condition, page/query, locale): an open ticket with
- * the same title is reused instead of spawning a ticket a day.
+ * for a coverage breach or a must-carry lane / high for a default-floor lane,
+ * parented to [REEA-1312], blocked by this monitor, with the measured line,
+ * card count, distinct retailers, lane name + rate, served stamp and the probe
+ * command in the body. It is deduplicated by (condition, page/query, locale):
+ * an open ticket with the same title is reused instead of spawning a ticket a
+ * day.
+ *
+ * REEA-1670 — the lane half no longer re-derives the floor rule: the ticket
+ * set is the SERVED head's own `quarantined` list (every lane below its floor,
+ * must-carry or not) plus its `today.breaches` fast-feedback entries. Before
+ * this, only must-carry lanes were filed, so Next Store (14.8%) and Amazon.eg
+ * (38.4%) sat quarantined with no owner ticket — a lane leaves quarantine only
+ * when its rate clears, so nothing woke an owner while it was below the floor.
+ * Lane titles are STABLE (lane + floor/rule, no rate) so a standing breach
+ * reuses one ticket; the >14-day escalation rides that ticket instead of
+ * filing a second one. After filing, the monitor closes or explicitly
+ * supersedes an open lane ticket whose lane cleared its floor, left the served
+ * window, or whose condition changed (no zombie tickets). Ticket-level dedupe
+ * against manually filed owner tickets stays with [REEA-1439].
  *
  * Run record: one line per run is appended to this monitor's ticket
  * (`REEA-1329`) — stamp, pages checked, breaches filed — so the board can see
- * the cadence without reading CI logs.
+ * the cadence without reading CI logs. It also carries the lane ticket set
+ * with each identifier, and any ticket closed this run.
  *
  * Cadence (Paperclip routine `e9a05c77-56c5-4fd3-aa2f-0b0fa1b08c2e`, "Shelf-
  * integrity weekly monitor"): weekly, Sunday 02:00 Asia/Kuwait (cron
@@ -65,6 +80,15 @@ import { chromium as pw } from "playwright-core";
 import chromium from "@sparticuz/chromium";
 // REEA-1463 — the monitor's page loads are labelled probes, not shopper demand.
 import { PROBE_HEADERS } from "./probe-headers.mjs";
+// REEA-1670 — the lane surfacing half: one owner ticket for EVERY lane below
+// its floor (must-carry or not), stable ticket identity, and the close /
+// supersede lifecycle. Pure functions; the guardrail test pins them.
+import {
+  deriveLaneSurfacing,
+  findOpenLaneTicket,
+  laneTicketMerchant,
+  planTicketLifecycle,
+} from "./lane-surfacing.mjs";
 
 const BASE = (process.env.BASE_URL || "https://ns539626.ip-144-217-72.net").replace(/\/$/, "");
 const OUT = process.env.OUT || "/tmp/reea1329-shelf-integrity.json";
@@ -106,8 +130,19 @@ const ZERO_QUERIES = (
 const API = (process.env.PAPERCLIP_API_URL || "").replace(/\/$/, "");
 const API_KEY = process.env.PAPERCLIP_API_KEY || "";
 const COMPANY_ID = process.env.PAPERCLIP_COMPANY_ID || "cb8a91bb-404f-4c21-8598-eef356b6c457";
-const MONITOR_ISSUE_ID = process.env.PAPERCLIP_TASK_ID || "6c50d7d0-a049-4411-b3cc-980e814f617b";
+// REEA-1670 — a manual replay from another ticket's heartbeat must still file
+// against the monitor's own ticket (the routine's dated home, or REEA-1329);
+// otherwise the new lane tickets would be blocked by the replaying ticket.
+const MONITOR_ISSUE_ID =
+  process.env.REEA1329_MONITOR_ISSUE_ID || process.env.PAPERCLIP_TASK_ID || "6c50d7d0-a049-4411-b3cc-980e814f617b";
 const ASSIGNEE_AGENT_ID = process.env.PAPERCLIP_AGENT_ID || "af5915c4-e15e-4ffa-8dbe-9650025341f0";
+/**
+ * REEA-1670 — lane tickets belong to the LANE's owner, not to whichever agent
+ * happens to run the routine (or a manual replay). The served policy names the
+ * owner; the constant here is the same person, pinned so a manual run from
+ * another lane's heartbeat cannot assign a lane breach to itself.
+ */
+const LANE_OWNER_AGENT_ID = process.env.REEA1670_LANE_OWNER_AGENT_ID || "af5915c4-e15e-4ffa-8dbe-9650025341f0";
 const RUN_ID = process.env.PAPERCLIP_RUN_ID || "";
 /** The owning bet (the ticket's `parentId`), and the Reemco project/goal. */
 const PARENT_ISSUE_ID = process.env.REEA1329_PARENT_ID || "b408c5b1-879b-439f-8faa-5e355f0ba4c0"; // REEA-1312
@@ -305,7 +340,7 @@ async function readLaneHealth() {
  * weekly panel already publishes — no new storage.
  */
 function evaluateLanes({ weekly, laneHealth }) {
-  const out = { week: null, weekBasis: null, weeks: [], lanes: [], quarantined: [], comparisonDepth: null, today: null, breaches: [], void: false, reason: null };
+  const out = { week: null, weekBasis: null, weeks: [], lanes: [], quarantined: [], comparisonDepth: null, today: null, breaches: [], laneTickets: [], laneStates: new Map(), staleQuarantined: [], void: false, reason: null };
   if (!weekly.body || weekly.status !== 200) {
     out.void = true;
     out.reason = `metrics/weekly answered ${weekly.status}`;
@@ -387,8 +422,8 @@ function evaluateLanes({ weekly, laneHealth }) {
   // REEA-1329 — a "week" that is really today's partial data cannot carry the
   // weekly-only gates (quarantine and comparison depth need a complete week).
   const completeWeekBasis = weekBasis === "last complete ISO week";
-  /** Lanes already filed as a must-carry breach this run: one lane, one ticket. */
-  const mustCarryBreached = new Set();
+  /** Lanes below the floor in every one of the three complete weeks. */
+  const staleQuarantined = [];
   for (const [merchant, n] of Object.entries(attempts)) {
     const a = Number(n) || 0;
     if (a < MIN_ATTEMPTS) continue;
@@ -397,6 +432,16 @@ function evaluateLanes({ weekly, laneHealth }) {
     const q = quarantineByName.get(merchant);
     const required = requiredFloors.get(merchant) || null;
     const retired = retiredLanes.has(merchant);
+    // REEA-1670 — the >14-day escalation is a FLAG on the lane, not a second
+    // ticket: one lane, one open ticket. It rides the ticket body below.
+    const stale = Boolean(q) && wanted.every((k) => {
+      const w = weeks[k];
+      if (!w) return false;
+      const wa = Number((w.retailer_adapter_attempts || {})[merchant]) || 0;
+      const wf = Math.min(Number((w.retailer_adapter_failures || {})[merchant]) || 0, wa);
+      return wa >= MIN_ATTEMPTS && 1 - wf / wa < FLOOR;
+    });
+    if (stale) staleQuarantined.push(merchant);
     out.lanes.push({
       merchant,
       attempts: a,
@@ -407,119 +452,49 @@ function evaluateLanes({ weekly, laneHealth }) {
       recheckAt: q?.recheckAt || null,
       requiredCoverage: Boolean(required),
       retired,
+      stale,
       successFloor: required ? required.successFloor : FLOOR,
     });
-    if (retired) continue;
-    // REEA-1407 AC-3 — a must-carry lane below ITS floor is a coverage breach
-    // (critical), filed through this monitor's existing deduped path. This is
-    // the case the 50% rule missed: Xcite at 66.2% was "healthy".
-    //
-    // REEA-1329 — when the basis is NOT a complete week (a store reset leaves
-    // the rolling window blank), the "week" is really today's partial data. The
-    // served `today` block owns that measurement then, so the weekly framing is
-    // used only when the head does not publish one (an older head).
-    const mustCarryFromWeek = completeWeekBasis || !out.today;
-    if (required && mustCarryFromWeek && successRate < required.successFloor) {
-      mustCarryBreached.add(merchant);
-      out.breaches.push({
-        condition: `must-carry lane ${merchant} at ${(successRate * 100).toFixed(1)}% weekly success is below its ${(required.successFloor * 100).toFixed(0)}% floor`,
-        subject: `lane ${merchant}`,
-        locale: null,
-        severity: "critical",
-        lane: {
-          merchant,
-          attempts: a,
-          failures: f,
-          successRate,
-          week: complete,
-          requiredCoverage: true,
-          successFloor: required.successFloor,
-          floorReason: required.reason,
-          owner: q?.owner || "Fullstack Coder",
-          recheckAt: q?.recheckAt || null,
-        },
-      });
-    }
-    // REEA-1329 — one lane, one ticket: the must-carry rule already filed this
-    // lane as critical, so the generic <50% rule must not file it again. And on
-    // a partial basis nothing can be quarantined (the window is empty), so the
-    // "below 50% and not quarantined" gate would fire on every thin lane: it
-    // needs a complete week to mean anything.
-    if (completeWeekBasis && !mustCarryBreached.has(merchant) && successRate < FLOOR && !q) {
-      out.breaches.push({
-        condition: "lane below 50% weekly success and not quarantined",
-        subject: `lane ${merchant}`,
-        locale: null,
-        severity: "high",
-        lane: { merchant, attempts: a, failures: f, successRate, week: complete },
-      });
-    }
-    if (q && wanted.every((k) => {
-      const w = weeks[k];
-      if (!w) return false;
-      const wa = Number((w.retailer_adapter_attempts || {})[merchant]) || 0;
-      const wf = Math.min(Number((w.retailer_adapter_failures || {})[merchant]) || 0, wa);
-      return wa >= MIN_ATTEMPTS && 1 - wf / wa < FLOOR;
-    })) {
-      out.breaches.push({
-        condition: `lane quarantined >${QUARANTINE_STALE_DAYS} days (below floor for ${QUARANTINE_HISTORY_WEEKS} complete weeks)`,
-        subject: `lane ${merchant}`,
-        locale: null,
-        severity: "high",
-        lane: { merchant, attempts: a, failures: f, successRate, week: complete, owner: q.owner, recheckAt: q.recheckAt },
-      });
-    }
   }
-  // REEA-1329 — the must-carry floor must be able to fire on the day a fix
-  // ships, not only when a complete week rolls over. A served `today` breach is
-  // the head's own computation (same policy, same evidence); file it unless a
-  // must-carry breach already named this lane, so one standing breach is one
-  // ticket.
-  // REEA-1447 — the served head also publishes the zero-success rule here: a
-  // lane that failed every attempt in the trailing 24 h is filed with its own
-  // wording, independent of the must-carry floors (and independent of the
-  // retirement decision, which is reversible). A retired lane can still be
-  // named on the day it answered nothing.
-  for (const t of out.today?.breaches ?? []) {
-    const merchant = String(t?.merchant || "").trim();
-    const a = Number(t?.attempts) || 0;
-    if (!merchant || a < MIN_ATTEMPTS) continue;
-    const f = Math.min(Number(t?.failures) || 0, a);
-    const floor = Number(t?.success_floor ?? t?.successFloor);
-    const zeroSuccess = t?.zeroSuccess === true || (a > 0 && f >= a);
-    // The zero-success rule needs no floor: literal zero is a breach on its
-    // own. A floor-bearing today breach still needs a usable floor.
-    if (!zeroSuccess && (!Number.isFinite(floor) || floor <= 0 || floor > 1)) continue;
-    const successRate = 1 - f / a;
-    if (!zeroSuccess && successRate >= floor) continue;
-    if (mustCarryBreached.has(merchant)) continue;
-    mustCarryBreached.add(merchant);
+  // REEA-1670 — the ticket set comes from the SERVED head's own derivation:
+  // every lane in `quarantined` (below its floor, must-carry or not), plus the
+  // zero-success / must-carry-today entries in `today.breaches`. Deriving it
+  // here instead of re-implementing the floor rule is what closes the gap:
+  // Amazon.eg (38.4%) and Next Store (14.8%) were quarantined with no ticket
+  // because the old weekly loop only filed must-carry lanes. `laneStates` is
+  // kept for the close/supersede lifecycle below.
+  const surfacing = deriveLaneSurfacing(laneHealth.body || {}, { minAttempts: MIN_ATTEMPTS });
+  out.laneStates = surfacing.laneStates;
+  out.laneTickets = surfacing.tickets;
+  for (const t of surfacing.tickets) {
+    const measured = out.lanes.find((l) => l.merchant === t.merchant) || null;
+    const stale = Boolean(measured?.stale);
+    const window =
+      t.lane.window?.kind === "rolling_7d"
+        ? `${t.lane.window.start}..${t.lane.window.end} (seven complete UTC days)`
+        : `${t.lane.window?.day || out.today?.day || "today"} (partial UTC day)`;
     out.breaches.push({
-      // Stable wording so a standing today-breach dedupes onto one ticket
-      // instead of filing a fresh one on every run (the ticket's dedupe rule).
-      condition: zeroSuccess
-        ? `lane ${merchant} at 0% success in the trailing 24h (${f}/${a} attempts) — zero-success rule`
-        : `must-carry lane ${merchant} below its ${(floor * 100).toFixed(0)}% floor on today's partial bucket`,
-      subject: `lane ${merchant}`,
+      // A STABLE title (lane + floor / rule, no rate): a standing breach must
+      // dedupe onto the same ticket instead of filing a new one each run.
+      // Ticket-level dedupe belongs to REEA-1439; this only fixes identity.
+      title: t.title,
+      condition: stale
+        ? `${t.condition}; below its floor for ${QUARANTINE_HISTORY_WEEKS} complete weeks (>${QUARANTINE_STALE_DAYS} days)`
+        : t.condition,
+      subject: `lane ${t.merchant}`,
       locale: null,
-      severity: "critical",
+      severity: t.severity,
+      assigneeAgentId: LANE_OWNER_AGENT_ID,
       lane: {
-        merchant,
-        attempts: a,
-        failures: f,
-        successRate,
-        week: `${t.day || new Date().toISOString().slice(0, 10)} (partial)`,
-        requiredCoverage: Boolean(t?.requiredCoverage ?? !zeroSuccess),
-        successFloor: Number.isFinite(floor) && floor > 0 && floor <= 1 ? floor : null,
-        floorReason: String(t?.floorReason || t?.reason || ""),
-        owner: String(t?.owner || "Fullstack Coder"),
-        recheckAt: t?.recheck_at || t?.recheckAt || null,
-        today: true,
-        zeroSuccess,
-        window: t?.window || { kind: "trailing_24h", day: t?.day || null, partial: true },
+        ...t.lane,
+        week: window,
+        stale,
+        staleWeeks: stale ? QUARANTINE_HISTORY_WEEKS : 0,
+        measuredWeek: complete,
       },
     });
   }
+  out.staleQuarantined = staleQuarantined;
   out.lanes.sort((a, b) => a.successRate - b.successRate || a.merchant.localeCompare(b.merchant));
   const depth = last.comparison_depth || null;
   out.comparisonDepth = depth;
@@ -564,6 +539,10 @@ async function api(path, init = {}) {
 }
 
 function breachTitle(b) {
+  // REEA-1670 — a lane ticket carries its own STABLE title (lane + floor/rule,
+  // no rate) so a standing breach dedupes onto one ticket across runs; the
+  // coverage/depth titles are still generated from the measured condition.
+  if (b.title) return b.title;
   const where = b.locale ? `${b.subject} ${b.locale}` : b.subject;
   return `Shelf integrity breach — ${where} — ${b.condition}`;
 }
@@ -593,18 +572,26 @@ function breachBody(b, ctx) {
     lines.push(`- URL: ${b.measure.url}`);
   }
   if (b.lane) {
+    const floor = Number(b.lane.successFloor);
+    const floorPct = Number.isFinite(floor) && floor > 0 ? `${(floor * 100).toFixed(0)}%` : "n/a";
     lines.push("");
     lines.push("## Measured lane");
     lines.push("");
     lines.push(`- Lane: **${b.lane.merchant}**`);
-    lines.push(`- Attempts: **${b.lane.attempts}**, failures: **${b.lane.failures}**, ${b.lane.today ? "today's partial-bucket" : "weekly"} success: **${(b.lane.successRate * 100).toFixed(1)}%**`);
+    lines.push(`- ${b.lane.today ? "Today's partial-bucket" : "Weekly"} success: **${(b.lane.successRate * 100).toFixed(1)}%** (${b.lane.failures}/${b.lane.attempts} attempts, ${b.lane.basis || "attempt"} basis)`);
     if (b.lane.requiredCoverage) {
-      lines.push(`- Must-carry floor: **${(b.lane.successFloor * 100).toFixed(0)}%** — the shelf invariant says this retailer must be on the shelf`);
+      lines.push(`- Must-carry floor: **${floorPct}** — the shelf invariant says this retailer must be on the shelf`);
       if (b.lane.floorReason) lines.push(`- Policy reasoning: ${b.lane.floorReason}`);
+    } else {
+      lines.push(`- Floor: **${floorPct}** — the PM §6.3 default. The lane is NOT must-carry, but every lane below its floor is surfaced to an owner (REEA-1670): a quarantined lane with no ticket was the defect this closes.`);
     }
     lines.push(`- Window: ${b.lane.week}${b.lane.today ? " (today's bucket is observational; quarantine still reads the seven complete days)" : ""}`);
-    lines.push(`- Served measurement: \`curl -s ${BASE}/api/lane-health\` (see \`today.breaches\`)`);
+    if (b.lane.stale) {
+      lines.push(`- Escalation: below its floor for ${b.lane.staleWeeks} complete weeks (>${QUARANTINE_STALE_DAYS} days). The stale-quarantine flag rides THIS ticket instead of filing a second one for the same lane.`);
+    }
+    lines.push(`- Served measurement: \`curl -s ${BASE}/api/lane-health\` (see \`breaches\` and \`quarantined\`)`);
     if (b.lane.owner) lines.push(`- Owner: ${b.lane.owner}; re-check: ${b.lane.recheckAt || "n/a"}`);
+    lines.push(`- Ticket identity: one open ticket per lane (stable title, no rate in it). A lane that clears its floor has this ticket closed or explicitly superseded; ticket-level dedupe belongs to [REEA-1439](/REEA/issues/REEA-1439).`);
   }
   if (b.depth) {
     lines.push("");
@@ -631,17 +618,58 @@ async function findOpenBreach(title) {
   return issues.find((i) => i.title === title) || null;
 }
 
-async function fileBreach(b, ctx) {
+async function fileBreach(b, ctx, openTickets = []) {
   const title = breachTitle(b);
-  const existing = await findOpenBreach(title);
+  const existing = openTickets.find((i) => i.title === title) || (await findOpenBreach(title));
   if (existing) return { deduped: true, identifier: existing.identifier, id: existing.id, title };
+  // REEA-1670 AC-1 — one open ticket per lane. When the lane already carries
+  // an open monitor ticket under an older condition wording (a today-bucket
+  // breach that became a weekly floor breach), REUSE it: post this run's
+  // measurement and rename it to the canonical stable title. This is the
+  // open-ticket lookup the monitor already had, keyed by the lane instead of
+  // the exact title; dedupe against manually filed owner tickets (REEA-1407)
+  // stays with REEA-1439.
+  const merchant = laneTicketMerchant(title);
+  if (merchant) {
+    const sameLane = findOpenLaneTicket(openTickets, merchant);
+    if (sameLane) {
+      await api(`/api/issues/${sameLane.id}/comments`, {
+        method: "POST",
+        body: JSON.stringify({
+          body: `${breachBody(b, ctx)}\n\n---\n\n**Reused for [REEA-1670](/REEA/issues/REEA-1670) — one open ticket per lane.** This lane's standing breach is tracked here; the measurement above is this run's. The title was normalised to the stable per-lane wording so future runs reuse this ticket instead of filing a duplicate.`,
+        }),
+      });
+      let renamed = sameLane.title;
+      if (sameLane.title !== title) {
+        try {
+          const patched = await api(`/api/issues/${sameLane.id}`, {
+            method: "PATCH",
+            body: JSON.stringify({ title }),
+          });
+          if (typeof patched?.title === "string") renamed = patched.title;
+        } catch (e) {
+          // A blocked issue may refuse the rename; the ticket is still the
+          // lane's one open ticket and the lifecycle compares ids, not titles.
+          console.warn(`WARN ${sameLane.identifier}: title normalise refused (${String(e).slice(0, 160)})`);
+        }
+      }
+      return {
+        deduped: true,
+        reused: true,
+        identifier: sameLane.identifier,
+        id: sameLane.id,
+        title: renamed,
+        canonicalTitle: title,
+      };
+    }
+  }
   const created = await api(`/api/companies/${COMPANY_ID}/issues`, {
     method: "POST",
     body: JSON.stringify({
       title,
       description: breachBody(b, ctx),
       priority: b.severity,
-      assigneeAgentId: ASSIGNEE_AGENT_ID,
+      assigneeAgentId: b.assigneeAgentId || ASSIGNEE_AGENT_ID,
       parentId: PARENT_ISSUE_ID,
       projectId: PROJECT_ID,
       goalId: GOAL_ID,
@@ -677,6 +705,104 @@ async function postRunRecord(line) {
     method: "POST",
     body: JSON.stringify({ body: line }),
   });
+}
+
+/**
+ * REEA-1670 — the open lane tickets this monitor filed. The lifecycle planner
+ * compares them with the tickets the served head requires this run; a lane
+ * that cleared, left the window, or changed condition is closed/superseded so
+ * no zombie ticket survives (AC-3).
+ */
+async function openLaneTickets() {
+  const q = encodeURIComponent("Shelf integrity breach");
+  const body = await api(`/api/companies/${COMPANY_ID}/issues?q=${q}&status=todo,in_progress,in_review,blocked`);
+  const issues = Array.isArray(body) ? body : body?.issues || [];
+  return issues
+    .filter((i) => laneTicketMerchant(i.title))
+    .map((i) => ({
+      id: i.id,
+      identifier: i.identifier,
+      title: i.title,
+      // The blocker edges must be cleared before a close: Paperclip refuses to
+      // mark an issue done while an unresolved blocker remains (409).
+      blockedByIds: Array.isArray(i.blockedBy) ? i.blockedBy.map((b) => String(b.id || b)) : [],
+    }));
+}
+
+async function closeTicket(close, ctx) {
+  const label = {
+    cleared: "lane cleared its floor",
+    no_evidence: "no evidence in the served window",
+    thin_sample: "sample under the guard",
+    superseded: "superseded",
+  }[close.reason] || close.reason;
+  const lines = [
+    `**Closed by the shelf-integrity monitor — ${label}.**`,
+    "",
+    `- Ticket: \`${close.identifier}\` — ${close.title}`,
+    `- Lane: **${close.merchant}**`,
+    `- Reason: ${close.detail}`,
+    close.supersededBy
+      ? `- Superseded by: [${close.supersededBy}](/REEA/issues/${close.supersededBy}) — one open ticket per lane.`
+      : null,
+    `- Served stamp: \`${ctx.stamp}\``,
+    `- Health: \`${JSON.stringify(ctx.health)}\``,
+    `- Measured at: ${ctx.generated_at}`,
+    "",
+    "The surfacing rule ([REEA-1670](/REEA/issues/REEA-1670)): every lane below its floor carries exactly one open owner ticket. A lane that clears its floor, leaves the served window, or whose condition changed has its ticket closed or explicitly superseded — no zombie tickets.",
+  ].filter(Boolean).join("\n");
+  // Comment first so the reason is on the ticket even if the close is refused.
+  await api(`/api/issues/${close.id}/comments`, {
+    method: "POST",
+    body: JSON.stringify({ body: lines }),
+  });
+  // A superseded/cleared ticket no longer needs its blocker edge; clear it so
+  // the status PATCH is not refused with 409 "blocked by unresolved blockers".
+  if (Array.isArray(close.blockedByIds) && close.blockedByIds.length > 0) {
+    try {
+      await api(`/api/issues/${close.id}`, {
+        method: "PATCH",
+        body: JSON.stringify({ blockedByIssueIds: [] }),
+      });
+    } catch (e) {
+      console.warn(`WARN ${close.identifier}: blocker edge clear refused (${String(e).slice(0, 160)})`);
+    }
+  }
+  try {
+    const patched = await api(`/api/issues/${close.id}`, {
+      method: "PATCH",
+      body: JSON.stringify({ status: "done" }),
+    });
+    const done = patched?.status === "done" || patched?.displayStatus === "done";
+    if (!done) {
+      console.warn(`WARN ${close.identifier}: close did not read back (status ${patched?.status || "unknown"})`);
+    }
+    return { ...close, closed: done, explicitSupersede: !done };
+  } catch (e) {
+    // The blocker edge clear can read back before the board's follow-up gate
+    // sees it; retry once with the edge cleared again before giving up.
+    if (String(e).includes("unresolved blocker")) {
+      try {
+        await api(`/api/issues/${close.id}`, {
+          method: "PATCH",
+          body: JSON.stringify({ blockedByIssueIds: [] }),
+        });
+        const retried = await api(`/api/issues/${close.id}`, {
+          method: "PATCH",
+          body: JSON.stringify({ status: "done" }),
+        });
+        if (retried?.status === "done" || retried?.displayStatus === "done") {
+          return { ...close, closed: true };
+        }
+      } catch (retryError) {
+        console.warn(`WARN ${close.identifier}: close retry refused (${String(retryError).slice(0, 160)})`);
+      }
+    }
+    // The comment above already states the supersede; report it honestly rather
+    // than failing the run.
+    console.warn(`WARN ${close.identifier}: close refused (${String(e).slice(0, 200)}) — supersede recorded as a comment`);
+    return { ...close, closed: false, explicitSupersede: true };
+  }
 }
 
 /**
@@ -926,11 +1052,40 @@ if (!headStable) {
 const ctx = { stamp: before.stamp, health: before.health, generated_at };
 const filed = [];
 const deduped = [];
+// REEA-1670 — read the open lane tickets once, before filing: a lane that
+// already carries an open monitor ticket is reused (one ticket per lane), not
+// duplicated.
+const openBefore = !DRY_RUN && headStable && !COVERAGE_ONLY ? await openLaneTickets() : [];
 if (!DRY_RUN && headStable) {
   for (const b of breaches) {
-    const r = await fileBreach(b, ctx);
+    const r = await fileBreach(b, ctx, openBefore);
     (r.deduped ? deduped : filed).push(r);
-    console.log(`${r.deduped ? "deduped" : "FILED"} ${r.identifier}: ${r.title}`);
+    console.log(`${r.deduped ? (r.reused ? "reused" : "deduped") : "FILED"} ${r.identifier}: ${r.title}`);
+  }
+}
+
+// REEA-1670 AC-3 — the close/supersede half. After this run's ticket set is
+// filed (or reused), any open lane ticket whose lane cleared its floor, left
+// the served window, or whose condition changed is closed with the reason on
+// the ticket. A ticket whose title equals this run's canonical title for its
+// lane is the reused ticket and is never closed. Dedupe itself is REEA-1439's;
+// this only stops zombie tickets.
+const closed = [];
+if (!DRY_RUN && headStable && !COVERAGE_ONLY) {
+  try {
+    const open = await openLaneTickets();
+    const current = [...filed, ...deduped]
+      .map((f) => ({ ...f, merchant: laneTicketMerchant(f.title) }))
+      .filter((f) => f.merchant);
+    const closes = planTicketLifecycle(open, current, lane.laneStates, { minAttempts: MIN_ATTEMPTS });
+    for (const c of closes) {
+      const r = await closeTicket(c, ctx);
+      closed.push(r);
+      console.log(`CLOSED ${r.identifier} (${r.reason}): ${r.title}`);
+    }
+  } catch (e) {
+    // A lifecycle failure must never hide the filing that already happened.
+    console.error(`WARN lane ticket lifecycle failed: ${String(e).slice(0, 300)}`);
   }
 }
 
@@ -948,8 +1103,10 @@ const summary = {
   pages,
   lane,
   breaches,
+  lane_tickets: lane.laneTickets,
   filed,
   deduped,
+  closed,
   clean,
   probe_command: PROBE_CMD,
 };
@@ -970,6 +1127,24 @@ const runLine = [
   `- Today (partial, ${lane.today?.day || "n/a"}): ${lane.today ? `${lane.today.lanes.length} measured lanes · ${lane.today.breaches.length} today breaches (must-carry floor + zero-success rule)` : "not published by the served head"}`,
   `- Retired lanes (excluded from the weekly gates): ${lane.lanes.filter((l) => l.retired).map((l) => l.merchant).join(", ") || "none"}`,
   `- Breaches: ${breaches.length} measured · ${filed.length} filed · ${deduped.length} deduped${FORCE_BREACH ? " · forced control included" : ""}`,
+  // REEA-1670 — the lane ticket set the served head requires, one line per
+  // lane, with the identifier so the board can read the list without opening
+  // the payload. This is the AC-2 evidence.
+  `- Lane tickets (one open ticket per sub-floor lane, must-carry or not): ${
+    lane.laneTickets.length === 0
+      ? "none required"
+      : lane.laneTickets
+          .map((t) => {
+            const rec = [...filed, ...deduped].find((f) => laneTicketMerchant(f.title) === t.merchant);
+            return `${t.merchant} ${(t.lane.successRate * 100).toFixed(1)}% vs ${(t.lane.successFloor * 100).toFixed(0)}% floor → ${rec ? `[${rec.identifier}](/REEA/issues/${rec.identifier})${rec.deduped ? " (reused)" : ""}` : "not filed (dry run)"}`;
+          })
+          .join("; ")
+  }`,
+  `- Lane tickets closed/superseded this run: ${
+    closed.length === 0
+      ? "none"
+      : closed.map((c) => `[${c.identifier}](/REEA/issues/${c.identifier}) ${c.reason}${c.supersededBy ? ` by ${c.supersededBy}` : ""}`).join("; ")
+  }`,
   FORCE_BREACH ? "- Mode: **negative control** (one synthetic coverage breach injected to exercise the filing path)." : null,
   clean ? "- Result: **clean** — no coverage or lane breach." : `- Result: **breach** — see ${[...filed, ...deduped].map((f) => `[${f.identifier}](/REEA/issues/${f.identifier})`).join(", ") || "dry run"}.`,
   lane.quarantined.length
