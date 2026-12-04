@@ -109,8 +109,10 @@ import {
   canonicalFields,
   canonicalKey,
   capacityLabelOf,
+  consumableFamilyIdentity,
   consumableMergeCompatible,
   familyDisplayTitle,
+  isConsumableTitle,
   listingLabel,
   mergeCompatible,
   // REEA-1642 AC-6 — the undecidable-merge predicate the grouping pass logs.
@@ -3830,7 +3832,18 @@ function mergedProducts(
   // ONE card; the card still carries its variations and colour chips, and the
   // bet accepts "some of them wrong" (no relevance gate).
   const familyMerged = familyMerge ? mergeModelFamilies(groups) : groups;
-  const ranked = rankByRelevance(query, familyMerged);
+  // REEA-1674 — grocery/pharmacy category shelves have no model line for the
+  // device family fold to key on: one retailer's "Dove Shampoo Bond Repair
+  // 350ml" and another's "Dove Shampoo Coconut Repair 400ml" are one brand
+  // family but two canonical tuples, so they forked into single-retailer cards
+  // and the shelf had nothing to compare. Fold the all-single variants of one
+  // brand family + product form into ONE card before ranking; the per-offer
+  // label keeps each listing's variant/size visible (the REEA-1147 family
+  // pattern). Category queries only: an exact-model query is comparing one
+  // model, so the family fold must not widen it.
+  const consumableFolded =
+    modelIdentityTokens(query).length > 0 ? familyMerged : mergeConsumableFamilies(familyMerged);
+  const ranked = rankByRelevance(query, consumableFolded);
   const products = finalizeGroups(ranked, includeAlternatives, query, locale, sanity);
   // AC-7 — one structured summary line per render cohort evaluation.
   if (logSummary) logSanitySummary(sanity.summary);
@@ -3989,6 +4002,17 @@ function comparisonLedShelf(products: NormalizedProduct[]): NormalizedProduct[] 
   // scoping them away and painting a single-retailer row. The in-market
   // comparison band is unaffected: its cards stay market-scoped.
   const crossPairs = kuwaitLanePairs.map((p) => ({ ...p, comparisonAcrossMarkets: true }));
+  // REEA-1674 — grocery/pharmacy shelf-breadth policy. When a consumable
+  // category shelf already carries ≥2 comparison cards, every slot is spent on
+  // comparisons; the single breadth row is reserved for a one-comparison shelf,
+  // where it is the only alternative (and 1/2 still clears the 40% floor). This
+  // is the PM's "a lane's single-merchant cards must not crowd out comparison
+  // cards" lever, scoped to the grocery/pharmacy aisles the ticket names;
+  // electronics shelves keep the shipped one-single tail (AC-6 unchanged).
+  const consumableShelf = products.some((p) => isConsumableTitle(p.title));
+  const comparisonCount = inMarket.length + kuwaitLanePairs.length;
+  const tailSlots =
+    consumableShelf && comparisonCount >= 2 ? 0 : CATEGORY_SHELF_SINGLES;
   // REEA-1589 — the tail is a Kuwait-lane card when one answered; only a
   // shelf with no Kuwait-lane single falls back to a foreign-only card.
   const tail =
@@ -3997,7 +4021,7 @@ function comparisonLedShelf(products: NormalizedProduct[]): NormalizedProduct[] 
   return [
     ...inMarket,
     ...crossPairs,
-    ...(tail ? [tail].slice(0, CATEGORY_SHELF_SINGLES) : []),
+    ...(tailSlots > 0 && tail ? [tail].slice(0, tailSlots) : []),
   ].slice(0, CATEGORY_SHELF_CARDS);
 }
 
@@ -4732,6 +4756,140 @@ function mergeModelFamilies(groups: HitGroup[]): HitGroup[] {
       if (family.brandRaw === "" && g.brandRaw !== "") family.brandRaw = g.brandRaw;
     }
     out.push(family);
+  }
+  return out;
+}
+
+/** REEA-1674 — the card's Kuwait-serving lane count (the AC-3 basis): distinct
+ *  merchants that are lanes serving Kuwait, the same predicate the payload's
+ *  `kwServingRetailers` stamp and the shelf's match floor use. */
+function kuwaitServingLaneCount(offers: readonly { merchant: string }[]): number {
+  const lanes = new Set<string>();
+  for (const o of offers) {
+    if (isKuwaitLaneMerchant(o.merchant)) lanes.add(o.merchant.trim().toLowerCase());
+  }
+  return lanes.size;
+}
+
+/**
+ * REEA-1674 — the grocery/pharmacy brand-family fold.
+ *
+ * The canonical tuple and the REEA-1589 consumable rule both require the
+ * variant words to agree (or contain one another). On the live W49 grocery
+ * panel that still forked same-brand families into single-retailer cards:
+ * "Dove Shampoo Bond Repair 350ml" at Danube Home, "Dove Shampoo Coconut
+ * Repair 400ml" at Danube Home and "Dove Shampoo Assorted Value Pack 2 x
+ * 400ml" at Lulu Hypermarket are one shampoo family, so no card could compare
+ * the two chains that stock it. This pass folds the all-single members of one
+ * brand family + product form into ONE family card (the REEA-1147 family
+ * pattern: the per-offer label keeps each listing's variant/size visible).
+ *
+ * Safety rules, all read from the fetched titles (no bundled alias table):
+ *  - only consumable-class titles with a named product form are folded; a
+ *    form-less pharmacy title (SPF50 vs SPF30) keeps the strict pack rule;
+ *  - a brand family is a shared brand anchor — the first identity token, or a
+ *    token that is one listing's brand and appears in another's title
+ *    ("Sanita Bambi" and "Bambi" are one diaper family);
+ *  - members that ALREADY carry ≥2 Kuwait-serving lanes are never folded
+ *    (folding two comparisons would shrink the comparison card count); only
+ *    the all-single remainder folds;
+ *  - accessories never fold into the family.
+ * Pure query-time aggregation over the fetched set: same input, same cards.
+ */
+function mergeConsumableFamilies(groups: HitGroup[]): HitGroup[] {
+  const out: HitGroup[] = [];
+  const buckets = new Map<string, HitGroup[]>();
+  for (const g of groups) {
+    if (g.accessory) {
+      out.push(g);
+      continue;
+    }
+    const title = [...g.titles][0] ?? "";
+    const identity = title === "" ? null : consumableFamilyIdentity(title);
+    if (!identity) {
+      out.push(g);
+      continue;
+    }
+    const bucket = buckets.get(identity.form);
+    if (bucket) bucket.push(g);
+    else buckets.set(identity.form, [g]);
+  }
+  const cheapestOf = (g: HitGroup): number => Math.min(...g.offers.map((o) => effectiveKeyOf(o)));
+  for (const bucket of buckets.values()) {
+    if (bucket.length < 2) {
+      out.push(...bucket);
+      continue;
+    }
+    const identities = bucket.map((g) => {
+      const title = [...g.titles][0] ?? "";
+      return title === "" ? null : consumableFamilyIdentity(title);
+    });
+    // Union the groups that share a brand-family anchor, then fold each
+    // component's all-single members. Multi-lane members stay their own cards.
+    const parent = bucket.map((_, i) => i);
+    const find = (i: number): number => {
+      while (parent[i] !== i) {
+        parent[i] = parent[parent[i]];
+        i = parent[i];
+      }
+      return i;
+    };
+    const union = (a: number, b: number): void => {
+      const ra = find(a);
+      const rb = find(b);
+      if (ra !== rb) parent[rb] = ra;
+    };
+    for (let i = 0; i < bucket.length; i++) {
+      const a = identities[i];
+      if (!a) continue;
+      for (let j = i + 1; j < bucket.length; j++) {
+        const b = identities[j];
+        if (!b) continue;
+        if (a.brand === b.brand || a.tokens.has(b.brand) || b.tokens.has(a.brand)) {
+          union(i, j);
+        }
+      }
+    }
+    const components = new Map<number, number[]>();
+    for (let i = 0; i < bucket.length; i++) {
+      const root = find(i);
+      const list = components.get(root);
+      if (list) list.push(i);
+      else components.set(root, [i]);
+    }
+    for (const indexes of components.values()) {
+      const members = indexes.map((i) => bucket[i]);
+      const singles = members.filter((g) => kuwaitServingLaneCount(g.offers) < 2);
+      const multi = members.filter((g) => kuwaitServingLaneCount(g.offers) >= 2);
+      out.push(...multi);
+      if (singles.length < 2) {
+        out.push(...singles);
+        continue;
+      }
+      const lead = [...singles].sort((a, b) => cheapestOf(a) - cheapestOf(b))[0];
+      const family: HitGroup = {
+        ...lead,
+        fields: { ...lead.fields },
+        titles: new Set(lead.titles),
+        offers: [...lead.offers],
+        family: true,
+      };
+      for (const g of singles) {
+        if (g === lead) continue;
+        for (const o of g.offers) {
+          if (
+            !family.offers.some(
+              (x) => x.merchant === o.merchant && x.price === o.price && x.url === o.url,
+            )
+          ) {
+            family.offers.push(o);
+          }
+        }
+        for (const t of g.titles) family.titles.add(t);
+        if (family.brandRaw === "" && g.brandRaw !== "") family.brandRaw = g.brandRaw;
+      }
+      out.push(family);
+    }
   }
   return out;
 }

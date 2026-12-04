@@ -1125,6 +1125,9 @@ const FORM_WORDS: ReadonlySet<string> = new Set([
   "sugar", "dates", "honey", "cheese", "yogurt", "butter", "wipes",
   "sanitizer", "deodorant", "tissue", "tablets", "capsules", "caplets",
   "syrup", "drops", "solution",
+  // REEA-1674 — grocery/pharmacy forms the brand-family fold needs. A diaper
+  // or formula pack has no model line at all, so the form is the family key.
+  "diaper", "diapers", "formula", "wash", "cleanser",
   // Arabic forms, folded by foldArabicForMatch (ه/ي finals).
   "شامبو", "بلسم", "صابون", "معجون", "غسول", "كريم", "لوشن", "جل", "بخاخ",
   "سيروم", "زيت", "حليب", "مسحوق", "قهوه", "شاي", "ارز", "دقيق", "سكر",
@@ -1132,20 +1135,106 @@ const FORM_WORDS: ReadonlySet<string> = new Set([
   "شمس", "اقراص", "كبسولات", "حبوب", "شراب", "قطره",
 ]);
 
-/** Size unit → canonical unit. Count units collapse to `ct` so a pack count
- *  spelled "24 tablets", "24's" or "24 ct" agrees. Arabic units are the same
- *  role after foldArabicForMatch (أقراص → اقراص, مل, لتر, جم, كجم). */
-const SIZE_UNIT: Readonly<Record<string, string>> = {
-  ml: "ml", l: "l", litre: "l", liter: "l", litres: "l", liters: "l",
-  g: "g", gm: "g", gram: "g", grams: "g", kg: "kg", mg: "mg", oz: "oz",
-  tablet: "ct", tablets: "ct", tab: "ct", tabs: "ct", caplet: "ct",
-  caplets: "ct", capsule: "ct", capsules: "ct", softgel: "ct",
-  softgels: "ct", sachet: "ct", sachets: "ct", pcs: "ct", pc: "ct",
-  pieces: "ct", piece: "ct", count: "ct", ct: "ct",
-  مل: "ml", لتر: "l", جم: "g", غرام: "g", كجم: "kg", كغ: "kg", مغ: "mg",
-  قرص: "ct", اقراص: "ct", كبسوله: "ct", كبسولات: "ct", حبه: "ct",
-  حبات: "ct", حبوب: "ct",
+/** REEA-1674 — a pack size normalized to one measurable base unit. Volume
+ *  (`ml`), mass (`g`) and a count (`ct`) are the only bases; the comparison
+ *  converts every spelling onto one of them, so "50 ml" / "50ml" / "1.7 oz"
+ *  and "24 tablets" / "24's" can be compared instead of forking one pack. */
+interface ConsumableSize {
+  unit: "ml" | "g" | "ct";
+  value: number;
+}
+
+/** Unit → base-unit conversion(s). `oz` yields BOTH a fluid volume and a
+ *  mass because a retailer's "16 Oz" can mean either; a same-unit pair inside
+ *  tolerance is what confirms the pack, so both spellings meet their twin.
+ *  Arabic units are the same role after foldArabicForMatch (أقراص → اقراص). */
+const SIZE_UNIT_FACTORS: Readonly<
+  Record<string, readonly { unit: ConsumableSize["unit"]; factor: number }[]>
+> = {
+  ml: [{ unit: "ml", factor: 1 }],
+  l: [{ unit: "ml", factor: 1000 }],
+  litre: [{ unit: "ml", factor: 1000 }],
+  liter: [{ unit: "ml", factor: 1000 }],
+  litres: [{ unit: "ml", factor: 1000 }],
+  liters: [{ unit: "ml", factor: 1000 }],
+  g: [{ unit: "g", factor: 1 }],
+  gm: [{ unit: "g", factor: 1 }],
+  gram: [{ unit: "g", factor: 1 }],
+  grams: [{ unit: "g", factor: 1 }],
+  kg: [{ unit: "g", factor: 1000 }],
+  mg: [{ unit: "g", factor: 0.001 }],
+  oz: [{ unit: "ml", factor: 29.5735 }, { unit: "g", factor: 28.3495 }],
+  tablet: [{ unit: "ct", factor: 1 }],
+  tablets: [{ unit: "ct", factor: 1 }],
+  tab: [{ unit: "ct", factor: 1 }],
+  tabs: [{ unit: "ct", factor: 1 }],
+  caplet: [{ unit: "ct", factor: 1 }],
+  caplets: [{ unit: "ct", factor: 1 }],
+  capsule: [{ unit: "ct", factor: 1 }],
+  capsules: [{ unit: "ct", factor: 1 }],
+  softgel: [{ unit: "ct", factor: 1 }],
+  softgels: [{ unit: "ct", factor: 1 }],
+  sachet: [{ unit: "ct", factor: 1 }],
+  sachets: [{ unit: "ct", factor: 1 }],
+  pcs: [{ unit: "ct", factor: 1 }],
+  pc: [{ unit: "ct", factor: 1 }],
+  pieces: [{ unit: "ct", factor: 1 }],
+  piece: [{ unit: "ct", factor: 1 }],
+  count: [{ unit: "ct", factor: 1 }],
+  ct: [{ unit: "ct", factor: 1 }],
+  مل: [{ unit: "ml", factor: 1 }],
+  لتر: [{ unit: "ml", factor: 1000 }],
+  جم: [{ unit: "g", factor: 1 }],
+  غرام: [{ unit: "g", factor: 1 }],
+  كجم: [{ unit: "g", factor: 1000 }],
+  كغ: [{ unit: "g", factor: 1000 }],
+  مغ: [{ unit: "g", factor: 0.001 }],
+  قرص: [{ unit: "ct", factor: 1 }],
+  اقراص: [{ unit: "ct", factor: 1 }],
+  كبسوله: [{ unit: "ct", factor: 1 }],
+  كبسولات: [{ unit: "ct", factor: 1 }],
+  حبه: [{ unit: "ct", factor: 1 }],
+  حبات: [{ unit: "ct", factor: 1 }],
+  حبوب: [{ unit: "ct", factor: 1 }],
 };
+
+/** REEA-1674 — parse every pack-size span in a folded title onto the base
+ *  units. The spans are the same ones the identity scan removes, so a size
+ *  never leaks into the variant words. */
+function parseConsumableSizes(foldedRaw: string): ConsumableSize[] {
+  const out: ConsumableSize[] = [];
+  const add = (raw: string, unitRaw: string): void => {
+    const factors =
+      SIZE_UNIT_FACTORS[unitRaw.toLowerCase()] ?? SIZE_UNIT_FACTORS[unitRaw];
+    if (!factors) return;
+    const n = Number(raw);
+    if (!Number.isFinite(n) || n <= 0) return;
+    for (const f of factors) out.push({ unit: f.unit, value: n * f.factor });
+  };
+  for (const m of foldedRaw.matchAll(SIZE_RE)) add(m[1], m[2]);
+  for (const m of foldedRaw.matchAll(SIZE_AR_RE)) add(m[1], m[2]);
+  for (const m of foldedRaw.matchAll(COUNT_S_RE)) add(m[1], "ct");
+  return out;
+}
+
+/** REEA-1674 — two pack statements agree when a same-unit pair is within a
+ *  small tolerance ("1.7 oz" = 50.27 ml ≈ 50 ml; "1 L" = 1000 ml). A missing
+ *  size on either side never blocks a merge (the partial-match rule). A
+ *  different pack ("24 tablets" ≠ "48 tablets") still refuses. */
+function consumableSizesAgree(
+  a: readonly ConsumableSize[],
+  b: readonly ConsumableSize[],
+): boolean {
+  if (a.length === 0 || b.length === 0) return true;
+  for (const x of a) {
+    for (const y of b) {
+      if (x.unit !== y.unit) continue;
+      const scale = Math.max(Math.abs(x.value), Math.abs(y.value), 1);
+      if (Math.abs(x.value - y.value) <= Math.max(scale * 0.02, 0.5)) return true;
+    }
+  }
+  return false;
+}
 
 const SIZE_RE =
   /(\d+(?:\.\d+)?)\s*(ml|l|litres?|liters?|grams?|gm|kg|mg|oz|tablets?|tabs?|caplets?|capsules?|softgels?|sachets?|pcs|pieces?|count|ct)\b/gi;
@@ -1161,20 +1250,11 @@ const CONSUMABLE_STOP: ReadonlySet<string> = new Set([
   "offer", "price", "imported", "local",
 ]);
 
-function consumableTokens(title: string): { brand: string; size: string; variants: Set<string>; forms: Set<string> } | null {
+function consumableTokens(title: string): { brand: string; sizes: ConsumableSize[]; variants: Set<string>; forms: Set<string> } | null {
   const classes = [...titleProductClasses(title)].filter((id) => CONSUMABLE_CLASS_IDS.has(id));
   if (classes.length === 0) return null;
   const foldedRaw = foldArabicForMatch(normalizedTitle(title));
-  const sizes: string[] = [];
-  for (const m of foldedRaw.matchAll(SIZE_RE)) {
-    const unit = SIZE_UNIT[m[2].toLowerCase()];
-    if (unit) sizes.push(`${Number(m[1])}${unit}`);
-  }
-  for (const m of foldedRaw.matchAll(SIZE_AR_RE)) {
-    const unit = SIZE_UNIT[m[2]];
-    if (unit) sizes.push(`${Number(m[1])}${unit}`);
-  }
-  for (const m of foldedRaw.matchAll(COUNT_S_RE)) sizes.push(`${Number(m[1])}ct`);
+  const sizes = parseConsumableSizes(foldedRaw);
   // Remove the pack-size spans BEFORE tokenising, so "24's", "24tablets" and
   // "24 tablets" all leave no stray "24"/"s"/"24tablets" identity word behind.
   const withoutSizes = foldedRaw
@@ -1209,8 +1289,44 @@ function consumableTokens(title: string): { brand: string; size: string; variant
     variants.add(token);
   }
   if (brand === "") return null;
-  sizes.sort();
-  return { brand, size: sizes.join("+"), variants, forms };
+  return { brand, sizes, variants, forms };
+}
+
+/**
+ * REEA-1674 — the brand-family identity a consumable title names, for the
+ * category shelf's family fold. Two live titles belong to one family when they
+ * name the same product form and a shared brand anchor (a token that is one
+ * listing's brand and appears in another's title — "Sanita Bambi" and "Bambi"
+ * are one diaper family). Only the fetched titles are read; no alias table is
+ * bundled. Returns null when the title names no consumable form, so the fold
+ * never touches devices, accessories or form-less pharmacy titles (where the
+ * strict pack-size rule still decides).
+ */
+export interface ConsumableFamilyIdentity {
+  /** The first identity token (the brand anchor) from the live title. */
+  brand: string;
+  /** The product form the title names (shampoo/soap/diaper/…). */
+  form: string;
+  /** Every non-form identity token, the brand-family alias surface. */
+  tokens: Set<string>;
+}
+
+export function consumableFamilyIdentity(title: string): ConsumableFamilyIdentity | null {
+  const t = consumableTokens(title);
+  if (!t) return null;
+  const form = [...t.forms].sort()[0] ?? "";
+  if (form === "") return null;
+  const tokens = new Set<string>();
+  if (t.brand) tokens.add(t.brand);
+  for (const v of t.variants) tokens.add(v);
+  return { brand: t.brand, form, tokens };
+}
+
+/** REEA-1674 — true when the title belongs to a consumable aisle. Used by the
+ *  shelf-breadth policy so the comparison-only rule is scoped to the grocery/
+ *  pharmacy shelves the ticket names, never to electronics. */
+export function isConsumableTitle(title: string): boolean {
+  return [...titleProductClasses(title)].some((id) => CONSUMABLE_CLASS_IDS.has(id));
 }
 
 /**
@@ -1224,7 +1340,10 @@ export function consumableMergeCompatible(aTitle: string, bTitle: string): boole
   if (!a || !b) return false;
   if (a.brand !== b.brand) return false;
   // A different pack size is a different SKU ("24 tablets" ≠ "48 tablets").
-  if (a.size !== "" && b.size !== "" && a.size !== b.size) return false;
+  // REEA-1674 — the comparison reads pack-form tolerance: "50 ml" / "50ml" /
+  // "1.7 oz" and "24 tablets" / "24's" are one pack, not two spellings that
+  // fork the card.
+  if (!consumableSizesAgree(a.sizes, b.sizes)) return false;
   // A form named on both sides must agree (shampoo ≠ conditioner); a form on
   // one side must be restated on the other, else the identity words decide.
   if (a.forms.size > 0 && b.forms.size > 0) {
