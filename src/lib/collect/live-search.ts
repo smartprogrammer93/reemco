@@ -88,7 +88,12 @@ import { XCITE_H2_TIMEOUT_MS, laneDefaultFetch } from "@/lib/collect/xcite-h2";
 // REEA-1679 — the challenge hop's per-origin clearance memory (bounded TTL):
 // a warm Xcite run starts at the identity + cookies that cleared the edge, so
 // it answers in one request instead of re-paying `302 → 403 → 200`.
-import { edgeOriginOf, readEdgeClearance, writeEdgeClearance } from "@/lib/collect/edge-clearance";
+import {
+  acquireEdgeOriginSlot,
+  edgeOriginOf,
+  readEdgeClearance,
+  writeEdgeClearance,
+} from "@/lib/collect/edge-clearance";
 import { mirrorSharedQuerySnapshot, replaySharedQuerySnapshot } from "@/lib/collect/query-layer";
 import { attachSeenRanges, type SeenRow } from "@/lib/seen-range";
 import { sanitizeExternalUrl } from "@/lib/safe-url";
@@ -3110,41 +3115,60 @@ export const COLLECTORS: RetailerCollector[] = [
     merchant: "Xcite",
     country: "KW",
     collect: async (query, fetchImpl) => {
-      const { res } = await fetchFollowingCookies(
-        fetchImpl,
-        XCITE_ALGOLIA_URL,
-        {
-          method: "POST",
-          headers: { "content-type": "application/json" },
-          body: JSON.stringify({
-            requests: [
-              { indexName: "xcite_prod_kw_en_main", params: { query, hitsPerPage: LIVE_SEARCH_HITS_PER_PAGE } },
-            ],
-          }),
-        },
-        // REEA-1633 — the must-carry hop gets the lane's own attempt window,
-        // not the generic 4 s one. Measured: the residual demand-head miss on
-        // Xcite is `window_abort`, and the h2 handshake + the edge's
-        // cookie-seeding redirect + identity rotation need the extra time
-        // under panel load.
-        // REEA-1686 — that window is now 7.8 s: the widest value that still
-        // fits the shipped two-attempt contract inside the 16 s per-query budget
-        // (7.8 s + 0.4 s + 7.8 s = 16.0 s). The 6 s edge was where the residual
-        // shopper-population misses were dying, and the fresh-socket retry that
-        // recovers a dead connection is kept rather than traded for a longer
-        // single attempt (a 12 s attempt stretched the live collection tail).
-        // REEA-1679 — and it rides the per-origin clearance memory, so the
-        // steady-state hop is ONE request (the measured 302→403→200 chain was
-        // what blew this window under load), not three.
-        AbortSignal.timeout(XCITE_H2_TIMEOUT_MS),
-        { identities: XCITE_EDGE_IDENTITIES, shareClearance: true },
-      );
-      // REEA-1466 — live coupon hop: the PDP's own `potentialPromotion[]`.
-      // Bounded to the cheapest answered offers (the rows a card would lead
-      // with); a blocked/empty read leaves `coupon` absent (honest no-coupon).
-      const hits = xciteHits(await res.json(), query);
-      await attachCoupons(hits, fetchImpl, fetchXciteCoupons);
-      return hits;
+      // REEA-1686 — the must-carry hop takes the origin's ONE bounded admission
+      // slot before it touches the edge. Measured on the served head
+      // 2026-12-04: the same adapter answers 61.7% of shopper-population serves
+      // and 81% of a paced probe burst, while /api/echo.xcite answers in 135 ms
+      // warm — a burst dispatches this hop from every serve at once, so N runs
+      // stack challenge chains on one edge. The slot serialises them; a run
+      // that cannot get it within EDGE_ORIGIN_SLOT_WAIT_MS proceeds anyway
+      // (degraded), so one stalled hop cannot serialise the lane.
+      const signal = AbortSignal.timeout(XCITE_H2_TIMEOUT_MS);
+      const slotOrigin = edgeOriginOf(XCITE_ALGOLIA_URL);
+      const releaseSlot = slotOrigin ? await acquireEdgeOriginSlot(slotOrigin, signal) : null;
+      try {
+        const { res } = await fetchFollowingCookies(
+          fetchImpl,
+          XCITE_ALGOLIA_URL,
+          {
+            method: "POST",
+            headers: { "content-type": "application/json" },
+            body: JSON.stringify({
+              requests: [
+                {
+                  indexName: "xcite_prod_kw_en_main",
+                  params: { query, hitsPerPage: LIVE_SEARCH_HITS_PER_PAGE },
+                },
+              ],
+            }),
+          },
+          // REEA-1633 — the must-carry hop gets the lane's own attempt window,
+          // not the generic 4 s one. Measured: the residual demand-head miss on
+          // Xcite is `window_abort`, and the h2 handshake + the edge's
+          // cookie-seeding redirect + identity rotation need the extra time
+          // under panel load.
+          // REEA-1686 — that window is now 7.8 s: the widest value that still
+          // fits the shipped two-attempt contract inside the 16 s per-query
+          // budget (7.8 s + 0.4 s + 7.8 s = 16.0 s). The 6 s edge was where the
+          // residual shopper-population misses were dying, and the
+          // fresh-socket retry that recovers a dead connection is kept rather
+          // than traded for a longer single attempt (a 12 s attempt stretched
+          // the live collection tail).
+          // REEA-1679 — and it rides the per-origin clearance memory, so the
+          // steady-state hop is ONE request (the measured 302→403→200 chain was
+          // what blew this window under load), not three.
+          signal,
+          { identities: XCITE_EDGE_IDENTITIES, shareClearance: true },
+        );
+        // REEA-1466 — live coupon hop: the PDP's own `potentialPromotion[]`.
+        // Bounded to the cheapest answered offers (the rows a card would lead
+        // with); a blocked/empty read leaves `coupon` absent (honest no-coupon).
+        const hits = xciteHits(await res.json(), query);
+        await attachCoupons(hits, fetchImpl, fetchXciteCoupons);
+        return hits;
+      } finally {
+        releaseSlot?.();
+      }
     },
   },
   {

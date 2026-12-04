@@ -143,4 +143,77 @@ export function writeEdgeClearance(
 /** Test seam: the store is module state, so a fixture must be able to empty it. */
 export function clearEdgeClearanceForTests(): void {
   clearances.clear();
+  slotTails.clear();
+}
+
+/**
+ * REEA-1686 — per-origin admission for the challenge-following hop.
+ *
+ * Why: the served `/api/lane-health` reads the Xcite lane at 61.7% on the
+ * shopper population while the SAME adapter answers a paced probe burst at
+ * 81% (probe-labelled serves, 2026-12-04) and `/api/echo.xcite` answers in
+ * 135 ms warm. The gap is not the catalogue or the parser: it is that a
+ * shopper burst dispatches the must-carry hop from every serve at once, so N
+ * concurrent runs each pay the edge challenge/clearance chain and contend for
+ * the one host-scoped h2 pool. A paced run gets the edge to itself; a burst
+ * does not.
+ *
+ * This is ONE bounded FIFO slot per origin, held across the hop. A run that
+ * gets the slot proceeds immediately (the steady state: a paced shopper or a
+ * single serve). A run that has to queue waits at most
+ * `EDGE_ORIGIN_SLOT_WAIT_MS`; past that it proceeds anyway, degraded, so a
+ * single stalled run can never serialise the whole lane behind it.
+ *
+ * Rate-limit citizenship: the hop count does not change — this only stops
+ * simultaneous runs from stacking challenge chains on one edge. Live-data
+ * fidelity: nothing is cached; every run still fetches the retailer's own
+ * payload live.
+ */
+export const EDGE_ORIGIN_SLOT_WAIT_MS = 1_500;
+
+/** Per-origin FIFO tails. A tail is the promise a queued run awaits. */
+const slotTails = new Map<string, Promise<void>>();
+
+/**
+ * Take the origin's hop slot. Resolves with the release function, which MUST be
+ * called in a `finally` on every path (the FIFO advances on release).
+ *
+ * The wait is bounded by BOTH the caller's own signal and `waitMs`: past either
+ * bound the run proceeds without the slot rather than burning its window in a
+ * queue it cannot see the end of.
+ */
+export async function acquireEdgeOriginSlot(
+  origin: string,
+  signal?: AbortSignal,
+  waitMs: number = EDGE_ORIGIN_SLOT_WAIT_MS,
+): Promise<() => void> {
+  const tail = slotTails.get(origin) ?? Promise.resolve();
+  let releaseMine!: () => void;
+  const mine = new Promise<void>((resolve) => {
+    releaseMine = resolve;
+  });
+  const nextTail = tail.then(() => mine);
+  slotTails.set(origin, nextTail);
+  let released = false;
+  const release = (): void => {
+    if (released) return;
+    released = true;
+    releaseMine();
+    if (slotTails.get(origin) === nextTail) slotTails.delete(origin);
+  };
+  await new Promise<void>((resolve) => {
+    let settled = false;
+    const finish = (): void => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      signal?.removeEventListener("abort", onAbort);
+      resolve();
+    };
+    const onAbort = (): void => finish();
+    const timer = setTimeout(finish, Math.max(0, waitMs));
+    void tail.then(finish);
+    signal?.addEventListener("abort", onAbort, { once: true });
+  });
+  return release;
 }

@@ -28,6 +28,7 @@ import {
   fetchFollowingCookies,
 } from "@/lib/collect/live-search";
 import {
+  acquireEdgeOriginSlot,
   EDGE_CLEARANCE_MAX_COOKIES,
   EDGE_CLEARANCE_MAX_ORIGINS,
   EDGE_CLEARANCE_TTL_MS,
@@ -272,5 +273,78 @@ describe("REEA-1679 — per-origin edge clearance", () => {
     expect(edgeOriginOf("not a url")).toBeNull();
     writeEdgeClearance(ORIGIN, [["incap_ses_1", "abc123"]], 1);
     expect(readEdgeClearance("https://www.jarir.com")).toBeUndefined();
+  });
+});
+
+describe("REEA-1686 — the must-carry hop's per-origin admission slot", () => {
+  it("serialises concurrent runs: the second starts only after the first releases", async () => {
+    clearEdgeClearanceForTests();
+    const events: string[] = [];
+    const first = await acquireEdgeOriginSlot(ORIGIN);
+    events.push("first-acquired");
+    let secondAcquired = false;
+    const second = acquireEdgeOriginSlot(ORIGIN).then((release) => {
+      secondAcquired = true;
+      events.push("second-acquired");
+      return release;
+    });
+    // Give the queued run a tick: it must NOT have started.
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(secondAcquired).toBe(false);
+    first();
+    const releaseSecond = await second;
+    expect(events).toEqual(["first-acquired", "second-acquired"]);
+    releaseSecond();
+  });
+
+  it("bounds the wait: a run that cannot get the slot proceeds degraded instead of queueing forever", async () => {
+    clearEdgeClearanceForTests();
+    const held = await acquireEdgeOriginSlot(ORIGIN);
+    const started = Date.now();
+    const release = await acquireEdgeOriginSlot(ORIGIN, undefined, 60);
+    expect(Date.now() - started).toBeGreaterThanOrEqual(50);
+    // Degraded but admitted: it must be able to run and release.
+    release();
+    held();
+  });
+
+  it("releases the slot when the caller's own window aborts while queued", async () => {
+    clearEdgeClearanceForTests();
+    const held = await acquireEdgeOriginSlot(ORIGIN);
+    const controller = new AbortController();
+    const queued = acquireEdgeOriginSlot(ORIGIN, controller.signal, 10_000);
+    controller.abort();
+    const release = await queued;
+    release();
+    held();
+    // The FIFO is empty again: the next run is admitted immediately.
+    const again = await acquireEdgeOriginSlot(ORIGIN, undefined, 60);
+    again();
+  });
+
+  it("the real Xcite collector takes the slot, so two concurrent collects never interleave their edge calls", async () => {
+    clearEdgeClearanceForTests();
+    let inFlight = 0;
+    let peak = 0;
+    const impl = (async (_url: string, init?: RequestInit) => {
+      inFlight += 1;
+      peak = Math.max(peak, inFlight);
+      await new Promise((resolve) => setTimeout(resolve, 15));
+      inFlight -= 1;
+      const headers = new Headers(init?.headers);
+      if (!headers.get("cookie")?.includes("incap_ses_1=")) {
+        return new Response("", {
+          status: 302,
+          headers: { location: "/api/algolia/proxy?incap=1", "set-cookie": "incap_ses_1=abc123; Path=/" },
+        });
+      }
+      return Response.json(HITS);
+    }) as unknown as typeof fetch;
+
+    const xcite = COLLECTORS.find((c) => c.merchant === "Xcite");
+    if (!xcite) throw new Error("Xcite collector missing");
+    await Promise.all([xcite.collect("washing machine", impl as never), xcite.collect("tv", impl as never)]);
+    // Serialised: at most one edge request in flight at a time.
+    expect(peak).toBe(1);
   });
 });
