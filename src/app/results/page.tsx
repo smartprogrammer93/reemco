@@ -65,6 +65,9 @@ import { sanitizeSearchQuery, sanitizePage } from "@/lib/search-params";
 import { filterProductsByStock, resolveResultsStock } from "@/lib/stock";
 import { appendEvents } from "@/lib/event-store";
 import { isBotUserAgent } from "@/lib/bot-ua";
+// REEA-1703 — yield between the after() tail's synchronous fold and the
+// collection continuations it follows (see lib/collect/event-loop.ts).
+import { yieldToEventLoop } from "@/lib/collect/event-loop";
 // REEA-1463 — explicit probe-serve identification. A smoke/QA harness labels
 // its request (header or reserved `?probe=1`); the predicate never guesses a
 // User-Agent, and the label is folded into the aggregate `probe_serves`
@@ -318,6 +321,12 @@ export default async function ResultsPage({
   // cannot enter shopper demand.
   const probeParam = Array.isArray(params.probe) ? params.probe[0] : params.probe;
   const probeServe = hint.probe || isProbeLabel(probeParam);
+  // REEA-1703 — one bot decision per serve, read BEFORE the fan-out. A crawler
+  // reads the completed document, not a progressive paint, so its run skips
+  // the per-retailer intermediate snapshots (see collapseStages in
+  // lib/collect/live-search). The same fact still rides the metrics fold
+  // below; the UA string itself is never stored.
+  const botServe = isBotUserAgent(hint.userAgent);
   const country = resolveResultsMarket(params.market, params.c, hint.cookie, hint.acceptLanguage);
   // REEA-279 — the same request-time read resolves the chrome locale: the
   // rc_locale cookie wins, then the coarse Accept-Language hint, then the
@@ -416,7 +425,17 @@ export default async function ResultsPage({
   // retailer lanes. A render that cannot be admitted serves an honest pending
   // shell and the same run is deferred behind the response: the follow-up feed
   // (REEA-398) still folds its live answer into the open page.
-  const staged = await collectLiveResultsStagedAdmitted(query, { refresh: hint.refresh, locale, retiredLanes, readmittedLanes });
+  // REEA-1703 — a bot/crawler serve asks for the single final stage: it reads
+  // the completed document, so the per-retailer intermediate merges (up to 23
+  // full-cohort rank passes per serve) are pure event-loop cost there. Shopper
+  // serves keep the progressive stream unchanged.
+  const staged = await collectLiveResultsStagedAdmitted(query, {
+    refresh: hint.refresh,
+    locale,
+    retiredLanes,
+    readmittedLanes,
+    collapseStages: botServe,
+  });
   // REEA-1275 — the seed read is NOT awaited on the shell path any more. It
   // becomes the LEAD flush (resolves as soon as the read does) and is folded
   // into the snapshots that outlive the paint (the final document and the
@@ -517,7 +536,13 @@ export default async function ResultsPage({
     // cold serve can never be banded past the cap its methodology documents
     // (the previous code awaited staged.converged unbounded, which is where
     // the >10 s band came from).
-    const convSnapAtCap = await seededStaged.allSettled;    // REEA-807 — aggregate outcome counters, folded in the same after() tail
+    const convSnapAtCap = await seededStaged.allSettled;
+    // REEA-1703 — the fold below is synchronous over the served shelf. Yield
+    // first so it does not stack directly onto the collection continuations
+    // that just resolved; a burst of serves must not turn the after() tails
+    // into one continuous block of event-loop work.
+    await yieldToEventLoop();
+    // REEA-807 — aggregate outcome counters, folded in the same after() tail
     // REEA-1078/REEA-1148 — warm serves keep the serve-entry clock; a cold
     // serve records the bounded collection clock read right here, clamped to
     // the structural cap so latency_band_gt_10s is unreachable by construction.
@@ -655,7 +680,8 @@ export default async function ResultsPage({
       // REEA-1237 (PM scope extension, v5 read) — the per-term aggregate is
       // recorded from the SAME serve facts as the counters, but only for
       // shopper serves: a QA/smoke probe's term must not dominate the Pareto.
-      const botServe = isBotUserAgent(hint.userAgent);
+      // REEA-1703 — `botServe` is the one decision read before the fan-out, so
+      // the streaming shape and the metrics population cannot disagree.
       // REEA-1178 AC3/AC5 — the depth fold reads the offer's PRICE market
       // (Kuwait = KWD), never the retailer's HQ/lane country, so a
       // Kuwait-serving retailer that prices in SAR can never become a Kuwait
@@ -802,7 +828,7 @@ export default async function ResultsPage({
     // REEA-1463 — a labelled probe emits no server-side render event either:
     // its search_performed / zero_result_shown is synthetic traffic, not a
     // shopper read. The bot-UA gate is unchanged and still applies.
-    if (!query || isBotUserAgent(hint.userAgent) || probeServe) return;
+    if (!query || botServe || probeServe) return;
     try {
       const snap = (await seededStaged.converged.then(
         (s) => s,

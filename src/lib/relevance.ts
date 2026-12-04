@@ -540,6 +540,16 @@ const CURATED_MATCHES = CURATED_BRANDS.map((entry) => ({
   re: curatedWordRe(entry),
 })).sort((a, b) => b.entry.length - a.entry.length);
 
+/**
+ * REEA-1703 — bounded memo for the curated-brand title scan (see
+ * `curatedBrandInTitle`). Titles repeat across the per-retailer staged
+ * flushes of one serve, so this turns dozens of full 78-regex scans per card
+ * into one. FIFO eviction bounds memory per process; the lookup is pure.
+ */
+const CURATED_BRAND_TITLE_CACHE_MAX = 2_048;
+const CURATED_BRAND_NONE = "\u0000none";
+const curatedBrandTitleCache = new Map<string, string>();
+
 /** Case-insensitive whole-word lookup against the curated list, longest entry
  *  first; returns the canonical casing or null.
  *
@@ -551,14 +561,32 @@ const CURATED_MATCHES = CURATED_BRANDS.map((entry) => ({
  *  tail. With no compatibility phrase the whole title is the segment, so
  *  titles carrying the brand after the model code still resolve. */
 export function curatedBrandInTitle(title: string): string | null {
+  const cached = curatedBrandTitleCache.get(title);
+  if (cached !== undefined) return cached === CURATED_BRAND_NONE ? null : cached;
   const lower = normalizedTitle(title).toLowerCase();
-  if (!lower) return null;
-  const lead = lower.split(/\s+[fF]or\s+|لـ|لل/u)[0] ?? lower;
-  const scan = lead.trim() === "" ? lower : lead;
-  for (const { entry, re } of CURATED_MATCHES) {
-    if (re.test(scan)) return entry;
+  let resolved: string | null = null;
+  if (lower) {
+    const lead = lower.split(/\s+[fF]or\s+|لـ|لل/u)[0] ?? lower;
+    const scan = lead.trim() === "" ? lower : lead;
+    for (const { entry, re } of CURATED_MATCHES) {
+      if (re.test(scan)) {
+        resolved = entry;
+        break;
+      }
+    }
   }
-  return null;
+  // REEA-1703 — the scan is 78 word-boundary regexes over the title, and the
+  // staged results path re-ranks the SAME card titles once per retailer
+  // flush (up to one stage per collector). A title therefore paid this scan
+  // dozens of times per serve, synchronously, on the single Node event loop.
+  // The lookup is pure (module constants only, no I/O), so a bounded
+  // per-instance memo is exact: the same title always resolves the same way.
+  curatedBrandTitleCache.set(title, resolved ?? CURATED_BRAND_NONE);
+  if (curatedBrandTitleCache.size > CURATED_BRAND_TITLE_CACHE_MAX) {
+    const oldest = curatedBrandTitleCache.keys().next().value;
+    if (oldest !== undefined) curatedBrandTitleCache.delete(oldest);
+  }
+  return resolved;
 }
 
 /**
@@ -857,6 +885,17 @@ const GENERIC_BRAND_RE = /^(non[-\s]?branded|unbranded|generic|no[-\s]?brand|n\/
  * pricier branded card can outrank a cheaper no-name one).
  */
 export function brandIsNamed(brandField: string | undefined, title: string): boolean {
+  // REEA-1703 — exact short-circuit for the common adapter shape: a populated
+  // brand field that is neither a Rule-1 stop-value nor a generic placeholder
+  // makes `resolveBrand` non-empty and non-generic by construction (it returns
+  // either the title's curated brand or this field), so the expensive
+  // title scan cannot change this predicate's answer. Only stop/generic/empty
+  // fields still need the full resolve.
+  const field = (brandField ?? "").trim();
+  if (field !== "") {
+    const stop = BRAND_STOP_VALUES.some((s) => s.toLowerCase() === field.toLowerCase());
+    if (!stop && !GENERIC_BRAND_RE.test(field)) return true;
+  }
   const brand = resolveBrand(brandField, title);
   if (brand === "") return false;
   return !GENERIC_BRAND_RE.test(brand.trim());

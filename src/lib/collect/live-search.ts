@@ -203,6 +203,9 @@ import {
   RENDER_DEFERRED_WAIT_MS,
   tryAcquireCollectionSlot,
 } from "@/lib/collect/inflight";
+// REEA-1703 — cooperative yield between the synchronous chunks of the
+// staged collection (see ./event-loop.ts).
+import { yieldToEventLoop } from "@/lib/collect/event-loop";
 
 /**
  * Per-attempt fetch ceiling for the search fan-out (parallel per retailer).
@@ -4577,7 +4580,16 @@ function rankByRelevance(query: string, groups: HitGroup[]): HitGroup[] {
     const canonical = canonicalGroupTitle(group);
     const metadata = `${group.brandRaw} ${group.offers.map((o) => o.merchant).join(" ")}`;
     let tier = Infinity;
-    for (const t of group.titles) tier = Math.min(tier, relevanceTier(query, t, metadata));
+    // REEA-1703 — tier 1 is the strongest rung the scorer can return (an
+    // empty query treats every title as tier 1). The ranking only needs the
+    // MINIMUM across member titles, so once one reaches tier 1 the rest of
+    // the set cannot lower it: stop scanning. A card carrying dozens of
+    // merged titles used to pay a relevance pass for every one of them on
+    // every staged flush; this is exact, not a heuristic.
+    for (const t of group.titles) {
+      tier = Math.min(tier, relevanceTier(query, t, metadata));
+      if (tier === 1) break;
+    }
     if (!Number.isFinite(tier)) tier = relevanceTier(query, canonical, metadata);
     const rowClass = intent ? categoryRowClass(intent, canonical) : "neutral";
     return {
@@ -6131,6 +6143,11 @@ export async function collectSettled(
         settleMs: settledMs(),
       };
     }
+    // REEA-1703 — a lane's answer resumes a staged merge on the other side of
+    // this promise. Yield before settling so N adapters answering in the same
+    // burst do not hand their parse continuations straight to N merges in one
+    // uninterrupted microtask drain.
+    await yieldToEventLoop();
     return { merchant: c.merchant, hits, settleMs: settledMs() };
   } catch (err) {
     // REEA-1407 — the note carries the REAL cause, not undici's opaque
@@ -6800,6 +6817,19 @@ export interface StagedCollectOptions {
    * Callers read both halves from one `readLaneRetirement()` snapshot.
    */
   readmittedLanes?: readonly string[];
+  /**
+   * REEA-1703 — serve a SINGLE final stage instead of one intermediate
+   * snapshot per retailer arrival. The per-retailer staged flushes exist for a
+   * shopper's first paint: they stream a card as soon as an adapter answers.
+   * A crawler does not paint progressively — it reads the completed document —
+   * so paying the full merge/rank over the cumulative cohort once per
+   * collector (up to 23 times per serve) is pure event-loop cost. With this
+   * flag the run still dispatches every lane and still serves the SAME live
+   * final/converged answer; it just does not build the intermediate snapshots.
+   * Default false (shopper streaming unchanged). The page sets it for bot
+   * serves only (lib/bot-ua.ts).
+   */
+  collapseStages?: boolean;
 }
 
 /** Always-miss cache used when the caller injects its own fetchImpl: a
@@ -7590,6 +7620,10 @@ export function collectLiveResultsStaged(
         ? boundedStoreRead(fillPoolP, [] as SearchHit[], FINALIZE_STORE_GRACE_MS)
         : Promise.resolve([] as SearchHit[]),
     ]);
+    // REEA-1703 — the finalized snapshot is a full merge/rank over the cohort.
+    // Yield first so the close tick does not stack its CPU on top of the
+    // adapters' parse continuations.
+    await yieldToEventLoop();
     return finalizedSnapshot(
       servedQuery,
       country,
@@ -7612,8 +7646,11 @@ export function collectLiveResultsStaged(
     // after() window): one write per run, behind the finalized response, so
     // the next silent pass for a retailer+query has its labeled fallback.
     .then(() => (snapshotsEnabled ? rememberRound(q, settled) : undefined))
-    .then(async () =>
-      finalSnapshot(
+    .then(async () => {
+      // REEA-1703 — same bound for the converged merge (and its bounded
+      // widened-retry fan-out): yield before the full-cohort rank.
+      await yieldToEventLoop();
+      return finalSnapshot(
         servedQuery,
         country,
         settled,
@@ -7624,7 +7661,8 @@ export function collectLiveResultsStaged(
         await seenRowsP,
         opts.retiredLanes,
         nearMiss ?? undefined,
-      ));
+      );
+    });
 
   // REEA-1068 D4 — the memo should end up holding the COMPLETED answer, not
   // only the budget-finalized one. writeLiveAnswer below stores a truncated
@@ -7658,36 +7696,52 @@ export function collectLiveResultsStaged(
   // already carries its cross-retailer evidence instead of only the lanes that
   // happened to answer first. The lead replay stage stays paint-suppressed
   // (REEA-1141), so this cannot duplicate a card.
-  const stages: Promise<LiveSearchResult>[] = collectors.map(async (_c, k) => {
-    if (k < collectors.length - 1) {
-      return withStored(
-        await Promise.race([
-          untilArrivals(k + 1).then(() =>
-            // REEA-1294 AC5 — an intermediate flush now carries the labeled
-            // ≤24 h rows of the lanes still in flight at this arrival
-            // threshold, so the first card paints complete instead of waiting
-            // for the finalized snapshot. Live rows win their own listing and
-            // the stored rows keep `fromSnapshot`; the fill pool is read once
-            // per run and never awaited here.
-            stagedSnapshot(
-              servedQuery,
-              country,
-              settled.slice(),
-              locale,
-              seenRows,
-              fillForFlush(settled),
-              correction,
-            ),
-          ),
-          finalizeAtDeadline,
-          ...(k === 0 && sharedWarm ? [sharedWarm] : []),
-        ]),
-      );
-    }
+  // REEA-1703 — the final stage is built once so a collapsed (bot) run can
+  // serve it as its ONLY stage without constructing any intermediate
+  // snapshots. It yields first: the fan-out's parse continuations and this
+  // final merge are synchronous chunks, and the static health file needs a
+  // turn of the event loop between them.
+  const finalStage: Promise<LiveSearchResult> = (async () => {
+    await yieldToEventLoop();
     return withStored(
       await Promise.race([converged, finalizeAtDeadline, ...(sharedWarm && collectors.length === 1 ? [sharedWarm] : [])]),
     );
-  });
+  })();
+  const stages: Promise<LiveSearchResult>[] = opts.collapseStages
+    ? [finalStage]
+    : collectors.map(async (_c, k) => {
+        if (k < collectors.length - 1) {
+          return withStored(
+            await Promise.race([
+              untilArrivals(k + 1).then(async () => {
+                // REEA-1703 — one merge per retailer arrival is the hot path
+                // under a burst. Yield before each so the loop services I/O
+                // and timers between merges instead of draining the whole
+                // chain of continuations back-to-back.
+                await yieldToEventLoop();
+                // REEA-1294 AC5 — an intermediate flush now carries the labeled
+                // ≤24 h rows of the lanes still in flight at this arrival
+                // threshold, so the first card paints complete instead of waiting
+                // for the finalized snapshot. Live rows win their own listing and
+                // the stored rows keep `fromSnapshot`; the fill pool is read once
+                // per run and never awaited here.
+                return stagedSnapshot(
+                  servedQuery,
+                  country,
+                  settled.slice(),
+                  locale,
+                  seenRows,
+                  fillForFlush(settled),
+                  correction,
+                );
+              }),
+              finalizeAtDeadline,
+              ...(k === 0 && sharedWarm ? [sharedWarm] : []),
+            ]),
+          );
+        }
+        return finalStage;
+      });
   const final: Promise<LiveSearchResult> = stages[stages.length - 1] ?? Promise.resolve(
     stagedSnapshot(servedQuery, country, settled, locale, seenRows, [], correction),
   ).then(withStored);
