@@ -1619,6 +1619,45 @@ export function yousifiHits(html: string, query: string): SearchHit[] {
 const SHOPIFY_THROTTLE_BACKOFF_MS = 700;
 
 /**
+ * REEA-1691 — the Shopify lane's two clocks, stated separately because the
+ * shipped code ran them as one.
+ *
+ * Measured on the served head 2026-12-04: the six Kuwait Shopify storefronts
+ * (Blink, Quadra, Switch, Wibi, Astore, Zayoom) settle together at ~70-75%
+ * failure, every one of them with the lane's own 8 s window abort and never
+ * with a retailer 429. The served results page carries the same shape: all six
+ * lanes `window_abort` in one serve. They are one failure class, not six.
+ *
+ * The cause is the interaction of two shipped pieces: `collectShopifyKuwait`
+ * opens its 8 s window at DISPATCH, and the REEA-1147 polite gate admits only
+ * `SHOPIFY_GATE_MAX_CONCURRENT` hops at a time. The six lanes are dispatched in
+ * parallel on one query, so three wait in the gate's queue — and that queue
+ * wait is charged against the lane's answer window. When the first batch takes
+ * even a few seconds, the queued lanes are already past their window before
+ * the retailer is ever contacted, so they abort without a request leaving our
+ * egress: the record says "the lane failed" when the truth is "our pace ate
+ * the lane's clock". One stuck batch therefore fails six lanes at once.
+ *
+ * The fix splits the clocks:
+ *  - `SHOPIFY_LANE_BUDGET_MS` bounds the whole lane from dispatch (12 s, inside
+ *    the run's 16 s ceiling), so the gate can never queue a lane past the run.
+ *  - the retailer's answer window (`SHOPIFY_HOP_WINDOW_MS`, the shipped 8 s)
+ *    starts only AFTER the gate admits the hop, i.e. when the retailer is
+ *    actually contacted. A throttle still gets a real window instead of a
+ *    spent one.
+ *  - the gate is a PACE, not a gatekeeper: if it cannot admit the hop inside
+ *    the lane budget, the hop starts anyway with a minimum window rather than
+ *    manufacturing a failure our own queue caused. The cap keeps the burst
+ *    polite; it does not decide the lane's outcome.
+ */
+const SHOPIFY_LANE_BUDGET_MS = LIVE_SEARCH_TIMEOUT_MS * 3;
+/** The retailer's own answer window once the gate admits the hop (the shipped
+ *  8 s doubled hop budget; unchanged, only re-based). */
+const SHOPIFY_HOP_WINDOW_MS = LIVE_SEARCH_TIMEOUT_MS * 2;
+/** Never start a retailer hop with less than this much of its window left. */
+const SHOPIFY_HOP_MIN_WINDOW_MS = 1_000;
+
+/**
  * REEA-1147 — the Shopify JSON hop the Kuwait storefront lanes share.
  *
  * The W48 weekly counter showed Astore, Wibi, Zayoom, Switch and Quadra
@@ -1632,26 +1671,33 @@ const SHOPIFY_THROTTLE_BACKOFF_MS = 700;
  *    dead zone; the current 250 ms settle retry was too short to clear it),
  *  - nothing else is retried here — the shared settle point keeps its own
  *    bounded retry for real blips.
- * The caller still owns the window and the parse.
+ * REEA-1691 — the caller now owns the LANE deadline, not a pre-opened window:
+ * the retailer's window is opened after the shared gate admits this hop, so
+ * queueing can never spend it (see the clock note above).
  */
 async function shopifyJsonHop(
   fetchImpl: FetchImpl,
   url: string,
-  signal: AbortSignal,
+  deadlineAt: number,
 ): Promise<unknown> {
+  const release = await acquireShopifySlot(deadlineAt);
+  const windowOf = (): AbortSignal => {
+    const remaining = deadlineAt - Date.now();
+    const windowMs = Math.max(
+      SHOPIFY_HOP_MIN_WINDOW_MS,
+      Math.min(SHOPIFY_HOP_WINDOW_MS, remaining),
+    );
+    return AbortSignal.timeout(windowMs);
+  };
   const once = async (): Promise<unknown> => {
-    const res = await fetchChecked(fetchImpl, url, { headers: { accept: "application/json" } }, signal);
+    const res = await fetchChecked(
+      fetchImpl,
+      url,
+      { headers: { accept: "application/json" } },
+      windowOf(),
+    );
     return await res.json();
   };
-  // REEA-1147 — one process-wide polite pace across EVERY Shopify hop: the
-  // five Kuwait lanes are dispatched in parallel on one query, so without a
-  // limit they fire 5 simultaneous requests at a per-IP throttled edge and all
-  // five record the same 429 (the W48 37.5% cluster). A small concurrency cap
-  // plus a short spacing keeps the aggregate burst under the throttle while
-  // still landing all five inside the run's 8 s ceiling (serialising all five
-  // pushed the tail lanes past it). The page's first paint is unaffected:
-  // Shopify lanes land in the follow-up fold, not the 1.8 s document.
-  const release = await acquireShopifySlot(signal);
   try {
     try {
       return await once();
@@ -1665,9 +1711,15 @@ async function shopifyJsonHop(
       // share the 8 s ceiling, so an escalating second pause spent the window
       // and turned a clean "HTTP 429" report into "aborted due to timeout",
       // which is a worse record of the same throttle.
-      if (!/HTTP (429|503)/.test(message) || signal.aborted) throw err;
+      // REEA-1691 — the retry only runs when the pause + a real window still
+      // fit inside the lane budget, so a doomed retry cannot outlive the lane.
+      if (
+        !/HTTP (429|503)/.test(message) ||
+        Date.now() + SHOPIFY_THROTTLE_BACKOFF_MS + SHOPIFY_HOP_MIN_WINDOW_MS > deadlineAt
+      ) {
+        throw err;
+      }
       await new Promise((r) => setTimeout(r, SHOPIFY_THROTTLE_BACKOFF_MS));
-      if (signal.aborted) throw err;
       try {
         return await once();
       } catch (retryErr) {
@@ -1688,7 +1740,12 @@ const SHOPIFY_GATE_MAX_CONCURRENT = 3;
 const SHOPIFY_GATE_GAP_MS = 0;
 let shopifyActive = 0;
 let shopifyGateLastAt = 0;
-const shopifyQueue: Array<() => void> = [];
+/** REEA-1691 — waiters carry their own resolver so a lane that gives up on the
+ *  pace leaves the queue instead of consuming a slot it no longer needs. */
+interface ShopifyWaiter {
+  resolve: () => void;
+}
+const shopifyQueue: ShopifyWaiter[] = [];
 
 /**
  * REEA-1691 — the shared Shopify hop's live gate state, for `/api/echo`.
@@ -1705,9 +1762,42 @@ export function shopifyGateState(): { active: number; queued: number; maxConcurr
   return { active: shopifyActive, queued: shopifyQueue.length, maxConcurrent: SHOPIFY_GATE_MAX_CONCURRENT };
 }
 
-async function acquireShopifySlot(signal: AbortSignal): Promise<() => void> {
+/** REEA-1691 — test hook: drop the process-wide gate state between fixtures
+ *  (the same shape as the retired-lanes memo hook). No effect on a live serve. */
+export function resetShopifyGateForTests(): void {
+  shopifyActive = 0;
+  shopifyGateLastAt = 0;
+  shopifyQueue.length = 0;
+}
+
+/** REEA-1691 — wait for a slot, but never past the lane's own deadline. */
+function waitForShopifySlot(timeoutMs: number): Promise<void> {
+  return new Promise<void>((resolve) => {
+    const waiter: ShopifyWaiter = {
+      resolve: () => {
+        clearTimeout(timer);
+        resolve();
+      },
+    };
+    const timer = setTimeout(() => {
+      const index = shopifyQueue.indexOf(waiter);
+      if (index >= 0) shopifyQueue.splice(index, 1);
+      resolve();
+    }, timeoutMs);
+    // A waiting lane must never keep the process alive on its own.
+    (timer as unknown as { unref?: () => void }).unref?.();
+    shopifyQueue.push(waiter);
+  });
+}
+
+async function acquireShopifySlot(deadlineAt: number): Promise<() => void> {
   while (shopifyActive >= SHOPIFY_GATE_MAX_CONCURRENT) {
-    await new Promise<void>((resolve) => shopifyQueue.push(resolve));
+    const remaining = deadlineAt - Date.now();
+    // REEA-1691 — the pace is advisory, not a gatekeeper: when it cannot admit
+    // the hop inside the lane budget the hop starts anyway. A saturated cap
+    // must never be the reason a lane records a failure.
+    if (remaining <= 0) break;
+    await waitForShopifySlot(remaining);
   }
   shopifyActive += 1;
   // Space a concurrent burst only: a lone Shopify lane (a test's single stub
@@ -1716,12 +1806,12 @@ async function acquireShopifySlot(signal: AbortSignal): Promise<() => void> {
   const waitMs = shopifyActive > 1
     ? Math.max(0, shopifyGateLastAt + SHOPIFY_GATE_GAP_MS - Date.now())
     : 0;
-  if (waitMs > 0 && !signal.aborted) await new Promise((r) => setTimeout(r, waitMs));
+  if (waitMs > 0) await new Promise((r) => setTimeout(r, waitMs));
   shopifyGateLastAt = Date.now();
   return () => {
     shopifyActive -= 1;
     const next = shopifyQueue.shift();
-    if (next) next();
+    if (next) next.resolve();
   };
 }
 
@@ -1733,8 +1823,8 @@ async function acquireShopifySlot(signal: AbortSignal): Promise<() => void> {
  * leak into tests and across injected fetches; the request-halving above is
  * the polite win.)
  */
-async function shopifyTopUp(origin: string, fetchImpl: FetchImpl, signal: AbortSignal): Promise<unknown> {
-  return await shopifyJsonHop(fetchImpl, `${origin}/products.json?limit=100`, signal);
+async function shopifyTopUp(origin: string, fetchImpl: FetchImpl, deadlineAt: number): Promise<unknown> {
+  return await shopifyJsonHop(fetchImpl, `${origin}/products.json?limit=100`, deadlineAt);
 }
 
 async function collectShopifyKuwait(
@@ -1743,7 +1833,9 @@ async function collectShopifyKuwait(
   fetchImpl: FetchImpl,
   parse: (payload: unknown, query: string) => SearchHit[],
 ): Promise<SearchHit[]> {
-  const signal = AbortSignal.timeout(LIVE_SEARCH_TIMEOUT_MS * 2);
+  // REEA-1691 — the lane's own deadline from dispatch; the retailer's window
+  // is opened per hop, after the shared gate admits it (see the clock note).
+  const deadlineAt = Date.now() + SHOPIFY_LANE_BUDGET_MS;
   const hits: SearchHit[] = [];
   const seen = new Set<string>();
   const collect = (payload: unknown): void => {
@@ -1764,7 +1856,7 @@ async function collectShopifyKuwait(
     collect(await shopifyJsonHop(
       fetchImpl,
       `${origin}/search/suggest.json?q=${encodeURIComponent(query)}&resources[type]=product&resources[limit]=${LIVE_SEARCH_HITS_PER_PAGE}`,
-      signal,
+      deadlineAt,
     ));
     suggestAnswered = true;
   } catch (err) {
@@ -1772,9 +1864,9 @@ async function collectShopifyKuwait(
   }
   let topUpError: unknown;
   let topUpAnswered = false;
-  if (hits.length === 0 && !signal.aborted) {
+  if (hits.length === 0 && Date.now() < deadlineAt) {
     try {
-      collect(await shopifyTopUp(origin, fetchImpl, signal));
+      collect(await shopifyTopUp(origin, fetchImpl, deadlineAt));
       topUpAnswered = true;
     } catch (err) {
       topUpError = err;
@@ -2524,16 +2616,20 @@ export const COLLECTORS: RetailerCollector[] = [
       // suggest.json is the filter-aware Shopify hop: products.json ignores
       // its title parameter (answers a generic newest-products page), which
       // is what left blink/quadra coverage at 0–5 hits. Same hop for quadra.
-      const window = AbortSignal.timeout(LIVE_SEARCH_TIMEOUT_MS * 2);
+      // REEA-1691 — this lane's whole round (the whole-query hop plus up to
+      // three Latin-form re-searches) is bounded by ONE lane deadline from
+      // dispatch, and each hop's own answer window is opened only after the
+      // shared gate admits it (see the clock note beside collectShopifyKuwait).
+      const deadlineAt = Date.now() + SHOPIFY_LANE_BUDGET_MS;
       const hopJson = async (q: string): Promise<unknown> =>
         shopifyJsonHop(
           fetchImpl,
           `https://blink.com.kw/search/suggest.json?q=${encodeURIComponent(q)}&resources[type]=product&resources[limit]=${LIVE_SEARCH_HITS_PER_PAGE}`,
-          window,
+          deadlineAt,
         );
       const whole = await hopJson(query);
       const products = normalizeShopifyProducts(whole);
-      if (products.length === 0 && !window.aborted) {
+      if (products.length === 0 && Date.now() < deadlineAt) {
         // REEA-416 — empty whole-query answer: one bounded re-search of the
         // curated Latin forms ahead of the raw words, riding the SAME window.
         // This hop answers Latin spellings of Arabic probes (measured live:
@@ -2549,7 +2645,7 @@ export const COLLECTORS: RetailerCollector[] = [
         const seen = new Set<string>();
         const merged = normalizeShopifyProducts([]);
         for (const w of words) {
-          if (window.aborted) break;
+          if (Date.now() >= deadlineAt) break;
           try {
             merged.push(...normalizeShopifyProducts(await hopJson(w)));
           } catch {
