@@ -4831,7 +4831,14 @@ input[type="search"] {
 }
 .rc-sticky-search-form {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 44px auto;
+  /* REEA-1682 — the submit track was a hard 44px, but the shared 600 14px
+     action font paints the EN label "Search" at ~45px. The white glyph then
+     overflowed the 44px blue pill on both sides (scrollWidth 45 >
+     clientWidth 42), so the outer sliver of the final "h" fell off the
+     painted background and read clipped. The track is now a 44px floor that
+     grows to the label's own max-content: the label always sits inside its
+     painted box and the tap target keeps its 44px height/width floor. */
+  grid-template-columns: minmax(0, 1fr) minmax(44px, max-content) auto;
   gap: 6px;
   align-items: center;
   min-inline-size: 0;
@@ -4856,6 +4863,9 @@ input[type="search"] {
   min-block-size: 44px;
   min-inline-size: 44px;
   padding-inline: 8px;
+  /* REEA-1682 — the submit label is one token; it may grow the pill but must
+     never wrap inside it. */
+  white-space: nowrap;
 }
 .rc-sticky-search-filters {
   block-size: 44px;
