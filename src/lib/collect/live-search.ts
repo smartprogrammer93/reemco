@@ -1161,37 +1161,37 @@ export const BINSINA_XHR_HEADERS = {
 };
 
 /**
- * REEA-1712 — first GraphQL attempt cap. The measured coder-egress answer is
+ * REEA-1712 — POST attempt cap. The measured coder-egress answer is
  * 0.75–1.36 s; 3 s catches a HUNG box-side POST with enough of the staged hop
  * ceiling (~7.7 s from the run start: RESULTS_COMPLETION_BUDGET_MS +
- * STAGE_TAIL_HEADROOM_MS) left for the one bounded retry and the HTML
- * fallback. The shipped hop spent the shared 4 s window on a request that
- * never answered, then handed a nearly-expired ceiling to the HTML hop.
+ * STAGE_TAIL_HEADROOM_MS) left for the GET form and the HTML fallback. The
+ * shipped hop spent the shared 4 s window on a request that never answered,
+ * then handed a nearly-expired ceiling to the HTML hop.
  */
-const BINSINA_GRAPHQL_FIRST_MS = 3_000;
-/** REEA-1712 — the single bounded retry's own window. */
-const BINSINA_GRAPHQL_RETRY_MS = 2_500;
-/** REEA-1712 — polite pause between the two attempts. */
-const BINSINA_GRAPHQL_RETRY_PAUSE_MS = 250;
-/** REEA-1712 — total JSON-hop budget, so the retry can never spend the whole
- *  staged hop ceiling and leave the HTML fallback nothing. */
-const BINSINA_GRAPHQL_BUDGET_MS = 6_000;
+const BINSINA_GRAPHQL_POST_MS = 3_000;
+/** REEA-1712 — the GET form's own window. */
+const BINSINA_GRAPHQL_GET_MS = 3_000;
+/** REEA-1712 — total JSON-hop budget (POST + GET), so the method fallback can
+ *  never spend the whole staged hop ceiling and leave the HTML hop nothing. */
+const BINSINA_GRAPHQL_BUDGET_MS = 6_500;
 
 /**
- * REEA-1712 — a hop failure worth one polite re-ask: a hung answer, a
- * connection/edge throttle, or a 200 whose GraphQL body errored/reshaped. A
- * 4xx is the retailer's own reply (a WAF refusal does not clear by re-asking
- * the same identity) and is never retried.
+ * REEA-1712 — the GET form of the storefront's GraphQL search.
+ *
+ * The served f7d2886 measurement showed the box's egress getting **HTTP 405**
+ * on the POST (the lane note named it), while the same POST answers 200 from
+ * the coder egress. Fastly refuses the method from that datacenter IP; the GET
+ * form of the same endpoint is the method the edge already allows (the HTML
+ * hop passes on GET). Magento's GraphQL transport answers queries over GET
+ * with URL-encoded `query`/`variables` — no mutation is ever sent through this
+ * lane, so the GET contract is exactly the one the endpoint documents. The
+ * store view still rides the `Store` header the POST used.
  */
-function binsinaGraphqlRetryable(err: unknown): boolean {
-  const cls = classifyLaneError(err);
-  return (
-    cls === "window_abort" ||
-    cls === "transient_network" ||
-    cls === "http_rate_limit" ||
-    cls === "http_server" ||
-    cls === "unknown"
-  );
+export function binsinaGraphqlGetUrl(query: string): string {
+  const body = binsinaGraphqlSearchBody(query);
+  return `${BINSINA_GRAPHQL_URL}?query=${encodeURIComponent(
+    body.query,
+  )}&variables=${encodeURIComponent(JSON.stringify(body.variables))}`;
 }
 
 /**
@@ -1312,43 +1312,58 @@ export function binsinaGraphqlHits(payload: unknown, query: string): SearchHit[]
 }
 
 /**
- * REEA-1712 — the bounded BinSina JSON hop. One attempt on the storefront's
- * own XHR identity, then at most one polite re-ask while the total stays
- * inside BINSINA_GRAPHQL_BUDGET_MS, so a hung first attempt cannot spend the
- * staged hop ceiling and leave the HTML fallback nothing. A 4xx is not
- * re-asked (the same identity will get the same refusal).
+ * REEA-1712 — the bounded BinSina JSON hop. The POST goes first on the
+ * storefront's own XHR identity; when the edge refuses it (the served f7d2886
+ * measurement named HTTP 405 on the box egress), the same query is re-asked as
+ * the GET form the edge allows, still inside BINSINA_GRAPHQL_BUDGET_MS so a
+ * hung POST cannot spend the staged hop ceiling and leave the HTML hop nothing.
  *
- * The caller catches the thrown reason and carries it into the lane note, so
- * a fallback answer is never mistaken for the JSON hop answering.
+ * Returns the hits plus the POST's failure reason when the GET form answered:
+ * the caller carries that reason into the lane note, so a GET answer is
+ * distinguishable from the POST lead answering (and the HTML fallback answering
+ * is never mistaken for the JSON hop).
  */
 async function binsinaGraphqlHop(
   fetchImpl: FetchImpl,
   query: string,
-): Promise<SearchHit[]> {
+): Promise<{ hits: SearchHit[]; postError?: string }> {
   const store = /[؀-ۿ]/.test(query) ? "ar" : "en";
-  const init = (): RequestInit => ({
-    method: "POST",
-    headers: { ...BINSINA_XHR_HEADERS, store },
-    body: JSON.stringify(binsinaGraphqlSearchBody(query)),
-  });
+  const headers = { ...BINSINA_XHR_HEADERS, store };
   const started = Date.now();
-  const once = async (capMs: number): Promise<SearchHit[]> => {
+  const post = async (capMs: number): Promise<SearchHit[]> => {
     const res = await fetchChecked(
       fetchImpl,
       BINSINA_GRAPHQL_URL,
-      init(),
+      {
+        method: "POST",
+        headers,
+        body: JSON.stringify(binsinaGraphqlSearchBody(query)),
+      },
       AbortSignal.timeout(capMs),
     );
     return binsinaGraphqlHits(await res.json(), query);
   };
+  const get = async (capMs: number): Promise<SearchHit[]> => {
+    const res = await fetchChecked(
+      fetchImpl,
+      binsinaGraphqlGetUrl(query),
+      { method: "GET", headers },
+      AbortSignal.timeout(capMs),
+    );
+    return binsinaGraphqlHits(await res.json(), query);
+  };
+  let postError: string | undefined;
   try {
-    return await once(BINSINA_GRAPHQL_FIRST_MS);
+    return { hits: await post(BINSINA_GRAPHQL_POST_MS) };
   } catch (err) {
-    const remaining =
-      BINSINA_GRAPHQL_BUDGET_MS - BINSINA_GRAPHQL_RETRY_PAUSE_MS - (Date.now() - started);
-    if (!binsinaGraphqlRetryable(err) || remaining < 1_000) throw err;
-    await new Promise((r) => setTimeout(r, BINSINA_GRAPHQL_RETRY_PAUSE_MS));
-    return await once(Math.min(BINSINA_GRAPHQL_RETRY_MS, remaining));
+    postError = describeLaneError(err);
+  }
+  const remaining = BINSINA_GRAPHQL_BUDGET_MS - (Date.now() - started);
+  if (remaining < 1_000) throw new Error(postError);
+  try {
+    return { hits: await get(Math.min(BINSINA_GRAPHQL_GET_MS, remaining)), postError };
+  } catch (err) {
+    throw new Error(`POST ${postError}; GET ${describeLaneError(err)}`);
   }
 }
 
@@ -4133,12 +4148,17 @@ export const COLLECTORS: RetailerCollector[] = [
       // REEA-1712 — the served head showed 39/40-hit HTML answers on the
       // pharmacy subset, which a 24-row GraphQL answer cannot produce: the JSON
       // hop was throwing on every serve and the expensive fallback was carrying
-      // the lane. The hop now presents the storefront's own XHR identity and
-      // gets one bounded retry; its failure reason rides the lane note below.
+      // the lane. The hop now presents the storefront's own XHR identity, then
+      // falls to the GET form when the edge refuses the POST (the served
+      // f7d2886 measurement named HTTP 405 on the box egress); its failure
+      // reason rides the lane note below.
       let hopError: string | undefined;
       try {
-        const hits = await binsinaGraphqlHop(fetchImpl, query);
-        return attachHopReport(hits, { hop: "graphql" });
+        const { hits, postError } = await binsinaGraphqlHop(fetchImpl, query);
+        return attachHopReport(hits, {
+          hop: "graphql",
+          ...(postError ? { hopError: postError } : {}),
+        });
       } catch (err) {
         // GraphQL unreachable, errored or reshaped — fall through to the
         // REEA-557/REEA-1221 HTML hop below, which reads the same index. An

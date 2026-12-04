@@ -174,15 +174,15 @@ describe("REEA-1685 BinSina GraphQL search", () => {
       '<div class="price&#x20;price-cust"> 9.10 </div>';
     const fakeFetch = (async (url: string) => {
       calls.push(url);
-      if (url === BINSINA_GRAPHQL_URL) throw new Error("network down");
+      if (url.startsWith(BINSINA_GRAPHQL_URL)) throw new Error("network down");
       return new Response(grid, { status: 200, headers: { "content-type": "text/html" } });
     }) as never;
     const hits = await lane!.collect("soap", fakeFetch);
     expect(hits).toHaveLength(1);
     expect(hits[0]).toMatchObject({ merchant: "BinSina", price: 9.1, currency: "AED" });
-    // REEA-1712 — the JSON hop gets one bounded re-ask on a transient failure
-    // before the fallback; the fallback is still the hop that answers.
-    expect(calls.filter((u) => u === BINSINA_GRAPHQL_URL)).toHaveLength(2);
+    // REEA-1712 — the JSON hop tries the POST, then the GET form, before the
+    // fallback; the fallback is still the hop that answers.
+    expect(calls.filter((u) => u.startsWith(BINSINA_GRAPHQL_URL))).toHaveLength(2);
     expect(calls.at(-1)).toContain("/en/catalogsearch/result/");
   });
 
@@ -194,14 +194,14 @@ describe("REEA-1685 BinSina GraphQL search", () => {
       '<div class="price&#x20;price-cust"> 12.00 </div>';
     const fakeFetch = (async (url: string) => {
       calls.push(url);
-      if (url === BINSINA_GRAPHQL_URL) return jsonResponse({ message: "upstream" }, 500);
+      if (url.startsWith(BINSINA_GRAPHQL_URL)) return jsonResponse({ message: "upstream" }, 500);
       return new Response(grid, { status: 200, headers: { "content-type": "text/html" } });
     }) as never;
     const hits = await lane!.collect("toothpaste", fakeFetch);
     expect(hits).toHaveLength(1);
-    // REEA-1712 — a 5xx is retried once inside the JSON hop before the HTML
+    // REEA-1712 — a 5xx on the POST falls to the GET form, then the HTML
     // fallback answers.
-    expect(calls.filter((u) => u === BINSINA_GRAPHQL_URL)).toHaveLength(2);
+    expect(calls.filter((u) => u.startsWith(BINSINA_GRAPHQL_URL))).toHaveLength(2);
     expect(calls.at(-1)).toContain("/en/catalogsearch/result/");
   });
 
