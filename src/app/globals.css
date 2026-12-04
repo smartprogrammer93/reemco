@@ -4900,11 +4900,49 @@ input[type="search"] {
   border-block-end: 1px solid var(--rc-ink);
   padding: 6px var(--rc-gutter-mobile, 16px);
 }
+/* REEA-1706 — the search affordance is NOT 375-only. REEA-1359 hid this row
+   at ≥641 on the assumption that desktop had its own field; it did not (the
+   REEA-1357 header deliberately carries no search, and the rail/chip bar carry
+   only filters). The served head therefore painted ZERO query inputs on a
+   1280 /results page — the board complaint "you do one search and then there
+   is no search bar to change the search". Both the in-flow row and its sticky
+   twin now render at every width:
+     - in flow: the same DOM capped at the hero's 620px measure, so the field
+       sits above the headline at first paint (it is part of the server-rendered
+       first flush, never a late client insert — no layout shift);
+     - sticky: docked UNDER the sticky header (57px at 641–1023, 64px at
+       ≥1024 — measured on the served head) and below it in the stacking order,
+       so the REEA-1357 bar keeps its exact 56/64px geometry and stays
+       reachable while the shopper scrolls;
+     - the `Filters (n)` trigger stays a 375 control: desktop reaches the same
+       filters in the chip bar (<1280) or the rail (≥1280), so the desktop bar
+       is just the query field + submit and never opens the bottom sheet. */
 @media (min-width: 641px) {
-  .rc-results-searchrow,
-  .rc-sticky-search,
-  .rc-sticky-search[data-sticky-visible="true"] {
+  .rc-results-searchrow .rc-sticky-search-form,
+  .rc-sticky-search[data-sticky-visible="true"] .rc-sticky-search-form {
+    max-inline-size: 620px;
+  }
+  .rc-sticky-search[data-sticky-visible="true"] .rc-sticky-search-form {
+    margin-inline: auto;
+  }
+  .rc-sticky-search-filters {
     display: none;
+  }
+  .rc-sticky-search[data-sticky-visible="true"] {
+    display: block;
+    position: fixed;
+    inset-block-start: 57px;
+    inset-inline: 0;
+    z-index: 15;
+    block-size: 56px;
+    background: var(--rc-paper);
+    border-block-end: 1px solid var(--rc-ink);
+    padding: 6px var(--rc-gutter);
+  }
+}
+@media (min-width: 1024px) {
+  .rc-sticky-search[data-sticky-visible="true"] {
+    inset-block-start: 64px;
   }
 }
 /* Filter sheet: 48px rows, 20px checkboxes, 48px Apply. */

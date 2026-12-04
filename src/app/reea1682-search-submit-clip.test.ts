@@ -60,7 +60,12 @@ describe("REEA-1682 — search submit pill contains its label", () => {
     expect(input).toContain("min-inline-size: 0");
   });
 
-  it("≥641 keeps the desktop row hidden (the change is mobile-only)", () => {
+  it("≥641 keeps the submit geometry the same as 375 (REEA-1706 shows it there)", () => {
+    // REEA-1682 originally pinned "the desktop row stays hidden"; REEA-1706
+    // found that hiding left desktop with no search field at all, so the row
+    // now renders at every width. This pin now guards the OTHER invariant the
+    // 1682 change relied on: the ≥641 block must not hide the row or the
+    // sticky twin, and the form keeps its own containment rules.
     const bodies: string[] = [];
     const marker = "@media (min-width: 641px)";
     for (let from = 0; ; ) {
@@ -69,9 +74,11 @@ describe("REEA-1682 — search submit pill contains its label", () => {
       bodies.push(blockBody(css, css.indexOf("{", at)));
       from = at + marker.length;
     }
-    const block = bodies.find((b) => b.includes(".rc-results-searchrow")) ?? "";
-    expect(block).toContain(".rc-results-searchrow");
-    expect(block).toContain(".rc-sticky-search");
-    expect(block).toContain("display: none");
+    const hideBlock = bodies.find(
+      (b) => /\.rc-results-searchrow\s*[,{]/.test(b) && /\.rc-results-searchrow[^{]*\{[^}]*display:\s*none/.test(b),
+    );
+    expect(hideBlock).toBeUndefined();
+    const rowBlock = bodies.find((b) => b.includes(".rc-results-searchrow .rc-sticky-search-form")) ?? "";
+    expect(rowBlock).toContain("max-inline-size: 620px");
   });
 });
