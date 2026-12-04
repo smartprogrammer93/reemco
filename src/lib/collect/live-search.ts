@@ -4567,7 +4567,41 @@ function moreCandidatesOf(
     if (ka !== kb) return ka - kb;
     return a.productId.localeCompare(b.productId);
   });
-  return ordered.slice(0, MORE_CANDIDATES_CAP).map((p) => ({ ...p, shelfSlot: "more" }));
+  // REEA-1709 AC2 — deal the candidates across DISTINCT lanes before the
+  // page slice, so page 1 carries at least one card from every lane that kept
+  // a candidate instead of spending the page on one lane's models. Greedy
+  // coverage: take the next card that introduces a lane not yet represented,
+  // then fall back to the stable order once every lane has a card. This is
+  // what makes ">= 80% of similar lanes contribute a rendered card" true on
+  // the served page, not only across an unmeasured page 2.
+  const remaining = [...ordered];
+  const out: NormalizedProduct[] = [];
+  // One card per distinct lane first, in the order the lanes first appear in
+  // the stable candidate order; this is the AC2 coverage guarantee.
+  const merchants: string[] = [];
+  const seenMerchants = new Set<string>();
+  for (const card of ordered) {
+    for (const offer of card.offers ?? []) {
+      const key = offer.merchant?.trim().toLowerCase();
+      if (!key || seenMerchants.has(key)) continue;
+      seenMerchants.add(key);
+      merchants.push(key);
+    }
+  }
+  for (const merchant of merchants) {
+    if (out.length >= MORE_CANDIDATES_CAP) break;
+    const index = remaining.findIndex((card) =>
+      (card.offers ?? []).some(
+        (offer) => offer.merchant?.trim().toLowerCase() === merchant,
+      ),
+    );
+    if (index >= 0) out.push(remaining.splice(index, 1)[0]);
+  }
+  // Then fill the remaining slots in the stable order.
+  while (out.length < MORE_CANDIDATES_CAP && remaining.length > 0) {
+    out.push(remaining.shift() as NormalizedProduct);
+  }
+  return out.map((p) => ({ ...p, shelfSlot: "more" }));
 }
 
 /**
