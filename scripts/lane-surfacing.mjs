@@ -324,3 +324,175 @@ export function planTicketLifecycle(openTickets, currentTickets, laneStates, opt
   }
   return closes;
 }
+
+/* ---------------------------------------------------------------------------
+ * REEA-1705 — lane-breach ROUTING.
+ *
+ * The seven lane breaches REEA-1691..1696/1701 were filed to the hard-coded
+ * Fullstack Coder, so Fullstack measured 7 in_progress against a cap of two
+ * while the lane-reliability owner (Retailer Adapters Engineer) sat at two.
+ * Two of those lanes (Xcite, Amazon.eg) were also being measured by the active
+ * R1 release gate REEA-1686, so the company paid twice for one read.
+ *
+ * The rules implemented here, as pure functions the guardrail test pins:
+ *   1. every lane breach is assigned to ADAPTER_OWNER_AGENT_ID, never Fullstack;
+ *   2. before filing, an open ticket on the same lane is reused (one open
+ *      ticket per lane) and re-assigned if it sits with the wrong owner;
+ *   3. an active R1 gate ticket that already names the lane consumes the read —
+ *      no second ticket is filed for that lane;
+ *   4. a NEW breach ticket is created `backlog`, never in_progress, so a filing
+ *      run cannot push an owner past the two-slot cap;
+ *   5. the dependency is a first-class `blockedByIssueIds` edge set at creation,
+ *      not prose in the body.
+ * ------------------------------------------------------------------------- */
+
+/** Lane reliability belongs to the Retailer Adapters Engineer. */
+export const ADAPTER_OWNER_AGENT_ID = "cb560233-cabe-41a4-8cbf-8e785b6f7586";
+
+/** The former hard-coded owner. A lane breach must never land here. */
+export const FULLSTACK_CODER_AGENT_ID = "af5915c4-e15e-4ffa-8dbe-9650025341f0";
+
+/** A new breach ticket is filed here so it cannot consume a working slot. */
+export const LANE_TICKET_STATUS = "backlog";
+
+/** The statuses that count as an open ticket. `backlog` is included because a
+ *  breach ticket is now filed there; omitting it is how a filing run would
+ *  re-file the same lane every week. */
+export const OPEN_ISSUE_STATUSES = ["backlog", "todo", "in_progress", "in_review", "blocked"];
+
+/** Resolve the lane owner: never Fullstack, even if an env override names it. */
+export function resolveLaneOwnerAgentId(candidate) {
+  const id = String(candidate || "").trim();
+  if (!id || id === FULLSTACK_CODER_AGENT_ID) return ADAPTER_OWNER_AGENT_ID;
+  return id;
+}
+
+/** A terminal ticket is not an open ticket. */
+export function isOpenStatus(status) {
+  return OPEN_ISSUE_STATUSES.includes(String(status || "").trim());
+}
+
+function hasLaneToken(text, merchant) {
+  const haystack = String(text || "").toLowerCase();
+  const needle = String(merchant || "").trim().toLowerCase();
+  if (!haystack || !needle) return false;
+  const isWord = (c) => /[a-z0-9_]/.test(c);
+  let from = 0;
+  while (from <= haystack.length - needle.length) {
+    const i = haystack.indexOf(needle, from);
+    if (i === -1) return false;
+    const before = i > 0 ? haystack[i - 1] : "";
+    const after = i + needle.length < haystack.length ? haystack[i + needle.length] : "";
+    if (!isWord(before) && !isWord(after)) return true;
+    from = i + 1;
+  }
+  return false;
+}
+
+/**
+ * Does this ticket name the lane? Used for the R1-gate consume rule (title and
+ * description) and for the open-ticket dedupe (title only — a body mention is
+ * too weak a claim that a ticket is "on" the lane).
+ */
+export function ticketNamesLane(ticket, merchant, opts = {}) {
+  const includeDescription = opts.includeDescription === true;
+  if (hasLaneToken(ticket?.title, merchant)) return true;
+  if (includeDescription && hasLaneToken(ticket?.description, merchant)) return true;
+  return false;
+}
+
+/**
+ * The open ticket already tracking this lane, if any. Monitor-filed lane
+ * tickets are matched by their stable prefix; any other open ticket is matched
+ * by the lane name in its title (e.g. REEA-1407 "CRITICAL: Xcite lane fails…").
+ * Terminal tickets are ignored.
+ */
+export function findOpenTicketForLane(openTickets, merchant) {
+  const name = String(merchant || "").trim();
+  if (!name) return null;
+  const open = (openTickets || []).filter((t) => isOpenStatus(t?.status));
+  for (const t of open) {
+    if (laneTicketMerchant(t?.title) === name) return t;
+  }
+  for (const t of open) {
+    if (ticketNamesLane(t, name)) return t;
+  }
+  return null;
+}
+
+/** An active R1 gate ticket names this lane. */
+export function gateConsumesLane(gateTicket, merchant) {
+  if (!gateTicket || !isOpenStatus(gateTicket.status)) return false;
+  return ticketNamesLane(gateTicket, merchant, { includeDescription: true });
+}
+
+/**
+ * Plan the filing action for every lane ticket this run requires.
+ *
+ * Returns one entry per lane:
+ *   { merchant, action: "consume" | "reuse" | "file", ticket, ... }
+ *
+ *  - consume: the active R1 gate already measures the lane. Post the
+ *    measurement on the gate and file nothing; a monitor ticket for the lane is
+ *    superseded by the gate in the lifecycle.
+ *  - reuse: an open ticket already tracks the lane. Re-assign it to the owner
+ *    when it sits with someone else (the observed Fullstack mis-route).
+ *  - file: no open ticket. Create it `backlog`, assigned to the owner, with the
+ *    monitor as a first-class blocker.
+ */
+export function planLaneBreachFiling(opts = {}) {
+  const tickets = Array.isArray(opts.tickets) ? opts.tickets : [];
+  const openTickets = Array.isArray(opts.openTickets) ? opts.openTickets : [];
+  const gateTicket = opts.gateTicket || null;
+  const ownerAgentId = resolveLaneOwnerAgentId(opts.ownerAgentId);
+  const monitorIssueId = String(opts.monitorIssueId || "").trim();
+  const plans = [];
+  const seen = new Set();
+  for (const t of tickets) {
+    const merchant = String(t?.merchant || "").trim();
+    if (!merchant || seen.has(merchant)) continue;
+    seen.add(merchant);
+    if (gateConsumesLane(gateTicket, merchant)) {
+      plans.push({
+        merchant,
+        action: "consume",
+        ticket: t,
+        identifier: gateTicket.identifier,
+        id: gateTicket.id,
+        assigneeAgentId: resolveLaneOwnerAgentId(gateTicket.assigneeAgentId),
+        currentAssigneeAgentId: gateTicket.assigneeAgentId || null,
+        reassign: resolveLaneOwnerAgentId(gateTicket.assigneeAgentId) !== gateTicket.assigneeAgentId,
+        status: gateTicket.status,
+        reason: `active R1 gate ${gateTicket.identifier} already measures this lane; the breach consumes that read`,
+      });
+      continue;
+    }
+    const existing = findOpenTicketForLane(openTickets, merchant);
+    if (existing) {
+      plans.push({
+        merchant,
+        action: "reuse",
+        ticket: t,
+        identifier: existing.identifier,
+        id: existing.id,
+        title: existing.title,
+        assigneeAgentId: ownerAgentId,
+        currentAssigneeAgentId: existing.assigneeAgentId || null,
+        reassign: String(existing.assigneeAgentId || "") !== ownerAgentId,
+        status: existing.status,
+        reason: "an open ticket already tracks this lane (one open ticket per lane)",
+      });
+      continue;
+    }
+    plans.push({
+      merchant,
+      action: "file",
+      ticket: t,
+      assigneeAgentId: ownerAgentId,
+      status: LANE_TICKET_STATUS,
+      blockedByIssueIds: monitorIssueId ? [monitorIssueId] : [],
+      reason: "no open ticket tracks this lane; file it backlog under the lane owner",
+    });
+  }
+  return plans;
+}

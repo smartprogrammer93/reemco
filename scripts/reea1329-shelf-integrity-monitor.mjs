@@ -21,13 +21,22 @@
  *     >14 days in quarantine, and `comparison_depth` <20%.
  *
  * Breach-filing rule (implemented, not described): a breach creates a
- * first-class Paperclip issue assigned to Fullstack Coder, priority critical
- * for a coverage breach or a must-carry lane / high for a default-floor lane,
- * parented to [REEA-1312], blocked by this monitor, with the measured line,
- * card count, distinct retailers, lane name + rate, served stamp and the probe
- * command in the body. It is deduplicated by (condition, page/query, locale):
- * an open ticket with the same title is reused instead of spawning a ticket a
- * day.
+ * first-class Paperclip issue, priority critical for a coverage breach or a
+ * must-carry lane / high for a default-floor lane, parented to [REEA-1312],
+ * blocked by this monitor, with the measured line, card count, distinct
+ * retailers, lane name + rate, served stamp and the probe command in the body.
+ * It is deduplicated by (condition, page/query, locale): an open ticket with
+ * the same title is reused instead of spawning a ticket a day.
+ *
+ * REEA-1705 — ROUTING. A lane-health breach belongs to the Retailer Adapters
+ * Engineer (`cb560233-…`), never Fullstack Coder. Before filing, the monitor
+ * looks for an open ticket on the same lane (one open ticket per lane; the
+ * lookup includes `backlog`, the status new breach tickets are filed in). When
+ * an active R1 release-gate ticket ([REEA-1686]) already names the lane, the
+ * breach consumes that read and files nothing. A NEW lane ticket is created
+ * `backlog`, not `in_progress`, so a filing run cannot push an owner past the
+ * two-slot cap; the dependency is a first-class `blockedByIssueIds` edge set at
+ * creation, not prose. Coverage/depth breaches keep their own owner.
  *
  * REEA-1670 — the lane half no longer re-derives the floor rule: the ticket
  * set is the SERVED head's own `quarantined` list (every lane below its floor,
@@ -84,10 +93,15 @@ import { PROBE_HEADERS } from "./probe-headers.mjs";
 // its floor (must-carry or not), stable ticket identity, and the close /
 // supersede lifecycle. Pure functions; the guardrail test pins them.
 import {
+  ADAPTER_OWNER_AGENT_ID,
+  FULLSTACK_CODER_AGENT_ID,
+  LANE_TICKET_STATUS,
+  OPEN_ISSUE_STATUSES,
   deriveLaneSurfacing,
-  findOpenLaneTicket,
   laneTicketMerchant,
+  planLaneBreachFiling,
   planTicketLifecycle,
+  resolveLaneOwnerAgentId,
 } from "./lane-surfacing.mjs";
 
 const BASE = (process.env.BASE_URL || "https://ns539626.ip-144-217-72.net").replace(/\/$/, "");
@@ -135,14 +149,22 @@ const COMPANY_ID = process.env.PAPERCLIP_COMPANY_ID || "cb8a91bb-404f-4c21-8598-
 // otherwise the new lane tickets would be blocked by the replaying ticket.
 const MONITOR_ISSUE_ID =
   process.env.REEA1329_MONITOR_ISSUE_ID || process.env.PAPERCLIP_TASK_ID || "6c50d7d0-a049-4411-b3cc-980e814f617b";
-const ASSIGNEE_AGENT_ID = process.env.PAPERCLIP_AGENT_ID || "af5915c4-e15e-4ffa-8dbe-9650025341f0";
+// Coverage/depth breaches keep the owner they had: the running routine's agent
+// (the monitor's own heartbeat), or Fullstack as the fallback. REEA-1705 only
+// moves LANE breaches.
+const ASSIGNEE_AGENT_ID =
+  process.env.REEA1329_ASSIGNEE_AGENT_ID || process.env.PAPERCLIP_AGENT_ID || FULLSTACK_CODER_AGENT_ID;
 /**
- * REEA-1670 — lane tickets belong to the LANE's owner, not to whichever agent
- * happens to run the routine (or a manual replay). The served policy names the
- * owner; the constant here is the same person, pinned so a manual run from
- * another lane's heartbeat cannot assign a lane breach to itself.
+ * REEA-1705 — lane tickets belong to the LANE's owner: the Retailer Adapters
+ * Engineer. This is pinned (not `PAPERCLIP_AGENT_ID`) so a manual replay from
+ * another lane's heartbeat cannot assign a lane breach to itself, and
+ * `resolveLaneOwnerAgentId` refuses Fullstack even if an env override names it.
  */
-const LANE_OWNER_AGENT_ID = process.env.REEA1670_LANE_OWNER_AGENT_ID || "af5915c4-e15e-4ffa-8dbe-9650025341f0";
+const LANE_OWNER_AGENT_ID = resolveLaneOwnerAgentId(
+  process.env.REEA1670_LANE_OWNER_AGENT_ID || ADAPTER_OWNER_AGENT_ID,
+);
+/** The active R1 release-gate ticket whose lane reads a breach may consume. */
+const R1_GATE_ISSUE = (process.env.REEA1686_R1_GATE_ISSUE || "REEA-1686").trim();
 const RUN_ID = process.env.PAPERCLIP_RUN_ID || "";
 /** The owning bet (the ticket's `parentId`), and the Reemco project/goal. */
 const PARENT_ISSUE_ID = process.env.REEA1329_PARENT_ID || "b408c5b1-879b-439f-8faa-5e355f0ba4c0"; // REEA-1312
@@ -607,7 +629,16 @@ function breachBody(b, ctx) {
       lines.push(`- Escalation: below its floor for ${b.lane.staleWeeks} complete weeks (>${QUARANTINE_STALE_DAYS} days). The stale-quarantine flag rides THIS ticket instead of filing a second one for the same lane.`);
     }
     lines.push(`- Served measurement: \`curl -s ${BASE}/api/lane-health\` (see \`breaches\` and \`quarantined\`)`);
-    if (b.lane.owner) lines.push(`- Owner: ${b.lane.owner}; re-check: ${b.lane.recheckAt || "n/a"}`);
+    // REEA-1705 — the assignee is the lane-reliability owner (Retailer Adapters
+    // Engineer), not the served policy label. Show both so the routing cannot be
+    // misread as the old Fullstack ownership.
+    const assigned =
+      b.assigneeAgentId === ADAPTER_OWNER_AGENT_ID
+        ? "Retailer Adapters Engineer (lane reliability owner)"
+        : b.assigneeAgentId || "unassigned";
+    lines.push(
+      `- Assigned to: ${assigned}; re-check: ${b.lane.recheckAt || "n/a"}${b.lane.owner && b.lane.owner !== "Retailer Adapters Engineer" ? ` — served \`/api/lane-health\` owner label: ${b.lane.owner}` : ""}`,
+    );
     lines.push(`- Ticket identity: one open ticket per lane (stable title, no rate in it). A lane that clears its floor has this ticket closed or explicitly superseded; ticket-level dedupe belongs to [REEA-1439](/REEA/issues/REEA-1439).`);
   }
   if (b.depth) {
@@ -624,97 +655,250 @@ function breachBody(b, ctx) {
   lines.push(b.measure ? PROBE_CMD : LANE_CMD);
   lines.push("```");
   lines.push("");
-  lines.push(`Blocked by the monitor [REEA-1329](/REEA/issues/REEA-1329); parent bet [REEA-1312](/REEA/issues/REEA-1312).`);
+  lines.push(`Monitor: [REEA-1329](/REEA/issues/REEA-1329) · parent bet: [REEA-1312](/REEA/issues/REEA-1312). The monitor dependency is a first-class \`blockedByIssueIds\` edge on the ticket, not this line.`);
   return lines.join("\n");
 }
 
-async function findOpenBreach(title) {
-  const q = encodeURIComponent("Shelf integrity breach");
-  const body = await api(`/api/companies/${COMPANY_ID}/issues?q=${q}&status=todo,in_progress,in_review,blocked`);
+/**
+ * REEA-1705 — every open ticket in the company, not just the ones whose title
+ * starts with the monitor prefix. This is what lets the dedupe see a manually
+ * filed lane ticket (REEA-1407) and, crucially, `backlog`: new breach tickets
+ * are filed there now, and the old lookup omitted `backlog`, so a filing run
+ * would have re-filed every lane every week.
+ */
+async function openIssues() {
+  const status = OPEN_ISSUE_STATUSES.join(",");
+  const body = await api(`/api/companies/${COMPANY_ID}/issues?status=${status}`);
   const issues = Array.isArray(body) ? body : body?.issues || [];
-  return issues.find((i) => i.title === title) || null;
+  return issues.map((i) => ({
+    id: i.id,
+    identifier: i.identifier,
+    title: i.title,
+    description: i.description || "",
+    status: i.status,
+    assigneeAgentId: i.assigneeAgentId || null,
+    blockedByIds: Array.isArray(i.blockedBy) ? i.blockedBy.map((b) => String(b.id || b)) : [],
+  }));
 }
 
-async function fileBreach(b, ctx, openTickets = []) {
-  const title = breachTitle(b);
-  const existing = openTickets.find((i) => i.title === title) || (await findOpenBreach(title));
-  if (existing) return { deduped: true, identifier: existing.identifier, id: existing.id, title };
-  // REEA-1670 AC-1 — one open ticket per lane. When the lane already carries
-  // an open monitor ticket under an older condition wording (a today-bucket
-  // breach that became a weekly floor breach), REUSE it: post this run's
-  // measurement and rename it to the canonical stable title. This is the
-  // open-ticket lookup the monitor already had, keyed by the lane instead of
-  // the exact title; dedupe against manually filed owner tickets (REEA-1407)
-  // stays with REEA-1439.
-  const merchant = laneTicketMerchant(title);
-  if (merchant) {
-    const sameLane = findOpenLaneTicket(openTickets, merchant);
-    if (sameLane) {
-      await api(`/api/issues/${sameLane.id}/comments`, {
-        method: "POST",
-        body: JSON.stringify({
-          body: `${breachBody(b, ctx)}\n\n---\n\n**Reused for [REEA-1670](/REEA/issues/REEA-1670) — one open ticket per lane.** This lane's standing breach is tracked here; the measurement above is this run's. The title was normalised to the stable per-lane wording so future runs reuse this ticket instead of filing a duplicate.`,
-        }),
-      });
-      let renamed = sameLane.title;
-      if (sameLane.title !== title) {
-        try {
-          const patched = await api(`/api/issues/${sameLane.id}`, {
-            method: "PATCH",
-            body: JSON.stringify({ title }),
-          });
-          if (typeof patched?.title === "string") renamed = patched.title;
-        } catch (e) {
-          // A blocked issue may refuse the rename; the ticket is still the
-          // lane's one open ticket and the lifecycle compares ids, not titles.
-          console.warn(`WARN ${sameLane.identifier}: title normalise refused (${String(e).slice(0, 160)})`);
-        }
-      }
-      return {
-        deduped: true,
-        reused: true,
-        identifier: sameLane.identifier,
-        id: sameLane.id,
-        title: renamed,
-        canonicalTitle: title,
-      };
-    }
+/** The active R1 release-gate ticket whose lane reads a breach may consume. */
+async function readR1Gate() {
+  if (!R1_GATE_ISSUE || R1_GATE_ISSUE === "none") return null;
+  try {
+    const issue = await api(`/api/issues/${encodeURIComponent(R1_GATE_ISSUE)}`);
+    if (!issue || issue.identifier !== R1_GATE_ISSUE) return null;
+    return {
+      id: issue.id,
+      identifier: issue.identifier,
+      title: issue.title,
+      description: issue.description || "",
+      status: issue.status,
+      assigneeAgentId: issue.assigneeAgentId || null,
+    };
+  } catch (e) {
+    // A missing gate is not a void run: the lane dedupe simply falls back to
+    // the monitor's own open-ticket lookup.
+    console.warn(`WARN R1 gate ${R1_GATE_ISSUE} not readable: ${String(e).slice(0, 160)}`);
+    return null;
   }
+}
+
+function findOpenBreach(title, openTickets = []) {
+  return openTickets.find((i) => i.title === title) || null;
+}
+
+/** Create a breach ticket and prove the routing fields landed. */
+async function createBreach(b, ctx, opts) {
   const created = await api(`/api/companies/${COMPANY_ID}/issues`, {
     method: "POST",
     body: JSON.stringify({
-      title,
+      title: opts.title,
       description: breachBody(b, ctx),
       priority: b.severity,
-      assigneeAgentId: b.assigneeAgentId || ASSIGNEE_AGENT_ID,
+      assigneeAgentId: opts.assigneeAgentId,
       parentId: PARENT_ISSUE_ID,
       projectId: PROJECT_ID,
       goalId: GOAL_ID,
-      status: "todo",
-      blockedByIssueIds: [MONITOR_ISSUE_ID],
+      status: opts.status,
+      blockedByIssueIds: opts.blockedByIssueIds,
     }),
   });
   const issue = created?.issue || created;
   // The create route parents a new issue to the routine lineage and does not
   // apply blockedByIssueIds, so the two fields the breach rule names are set
-  // explicitly after creation and read back to prove they landed (the same
-  // field-hygiene PATCH the PM asked for on REEA-1329).
-  const patched = await api(`/api/issues/${issue.id}`, {
-    method: "PATCH",
-    body: JSON.stringify({ parentId: PARENT_ISSUE_ID, blockedByIssueIds: [MONITOR_ISSUE_ID] }),
-  });
-  // The blocker edge is serialized as `blockedBy` (identifier/id rows), not as
-  // the write-only `blockedByIssueIds` field. The parentId PATCH is refused on
-  // this project's routine-lineage issues, so the owning bet is named in the
-  // ticket body instead of being silently claimed as parent.
-  const blockedBy = Array.isArray(patched?.blockedBy)
-    ? patched.blockedBy.map((b) => String(b.identifier || b.id || b))
-    : [];
-  const blockedByMonitor = blockedBy.includes("REEA-1329") || blockedBy.includes(MONITOR_ISSUE_ID);
-  if (!blockedByMonitor) {
-    console.warn(`WARN ${issue.identifier}: blocker edge to REEA-1329 did not read back`);
+  // explicitly after creation and read back to prove they landed.
+  let patched;
+  try {
+    patched = await api(`/api/issues/${issue.id}`, {
+      method: "PATCH",
+      body: JSON.stringify({
+        parentId: PARENT_ISSUE_ID,
+        blockedByIssueIds: opts.blockedByIssueIds,
+        assigneeAgentId: opts.assigneeAgentId,
+        status: opts.status,
+      }),
+    });
+  } catch (e) {
+    console.warn(`WARN ${issue.identifier}: field PATCH refused (${String(e).slice(0, 160)}); retrying without parentId`);
+    patched = await api(`/api/issues/${issue.id}`, {
+      method: "PATCH",
+      body: JSON.stringify({
+        blockedByIssueIds: opts.blockedByIssueIds,
+        assigneeAgentId: opts.assigneeAgentId,
+        status: opts.status,
+      }),
+    });
   }
-  return { deduped: false, identifier: issue.identifier, id: issue.id, title, parentOk: patched?.parentId === PARENT_ISSUE_ID, blockedByMonitor };
+  // The blocker edge is serialized as `blockedBy` (identifier/id rows), not as
+  // the write-only `blockedByIssueIds` field.
+  const blockedBy = Array.isArray(patched?.blockedBy)
+    ? patched.blockedBy.map((row) => String(row.identifier || row.id || row))
+    : [];
+  const blockedByMonitor =
+    blockedBy.includes("REEA-1329") || blockedBy.includes(MONITOR_ISSUE_ID) || opts.blockedByIssueIds.length === 0;
+  if (!blockedByMonitor) {
+    console.warn(`WARN ${issue.identifier}: blocker edge to the monitor did not read back`);
+  }
+  const statusOk = String(patched?.status || "") === opts.status;
+  if (!statusOk) {
+    console.warn(`WARN ${issue.identifier}: status did not read back as ${opts.status} (got ${patched?.status || "unknown"})`);
+  }
+  const assigneeOk = String(patched?.assigneeAgentId || "") === String(opts.assigneeAgentId || "");
+  if (!assigneeOk) {
+    console.warn(`WARN ${issue.identifier}: assignee did not read back as ${opts.assigneeAgentId} (got ${patched?.assigneeAgentId || "unassigned"})`);
+  }
+  return {
+    deduped: false,
+    identifier: issue.identifier,
+    id: issue.id,
+    title: opts.title,
+    status: patched?.status || opts.status,
+    assigneeAgentId: patched?.assigneeAgentId || opts.assigneeAgentId,
+    statusOk,
+    assigneeOk,
+    parentOk: patched?.parentId === PARENT_ISSUE_ID,
+    blockedByMonitor,
+  };
+}
+
+/** Re-assign / rename a reused or consumed ticket to the lane owner. */
+async function normaliseLaneTicket(plan, b, ctx, canonicalTitle = null) {
+  const patch = {};
+  if (plan.reassign) patch.assigneeAgentId = LANE_OWNER_AGENT_ID;
+  if (canonicalTitle && plan.title && plan.title !== canonicalTitle) {
+    patch.title = canonicalTitle;
+  }
+  if (Object.keys(patch).length === 0) return { reassigned: false, renamed: false };
+  try {
+    const patched = await api(`/api/issues/${plan.id}`, { method: "PATCH", body: JSON.stringify(patch) });
+    return {
+      reassigned: Boolean(patch.assigneeAgentId) && String(patched?.assigneeAgentId || "") === LANE_OWNER_AGENT_ID,
+      renamed: Boolean(patch.title) && patched?.title === patch.title,
+    };
+  } catch (e) {
+    // A blocked issue may refuse a rename; the ticket is still the lane's one
+    // open ticket and the lifecycle compares ids, not titles.
+    console.warn(`WARN ${plan.identifier}: normalise refused (${String(e).slice(0, 160)})`);
+    return { reassigned: false, renamed: false };
+  }
+}
+
+async function fileBreach(b, ctx, plan = null, openTickets = []) {
+  const title = breachTitle(b);
+  // Coverage/depth breaches: exact-title dedupe across every open status,
+  // including the backlog tickets this rule now files.
+  if (!plan) {
+    const existing = findOpenBreach(title, openTickets);
+    if (existing) return { deduped: true, identifier: existing.identifier, id: existing.id, title };
+    return createBreach(b, ctx, {
+      title,
+      assigneeAgentId: b.assigneeAgentId || ASSIGNEE_AGENT_ID,
+      status: "todo",
+      blockedByIssueIds: MONITOR_ISSUE_ID ? [MONITOR_ISSUE_ID] : [],
+    });
+  }
+
+  // REEA-1705 — an active R1 gate already measures this lane: consume that
+  // read, file nothing, and make sure the gate ticket sits with the lane owner.
+  if (plan.action === "consume") {
+    await api(`/api/issues/${plan.id}/comments`, {
+      method: "POST",
+      body: JSON.stringify({
+        body: `${breachBody(b, ctx)}\n\n---\n\n**Consumed for [REEA-1705](/REEA/issues/REEA-1705) — one open ticket per lane.** The active R1 gate ${plan.identifier} already measures this lane, so this breach did not file a second ticket; the measurement above is this run's read.`,
+      }),
+    });
+    const normalised = await normaliseLaneTicket(plan, b, ctx);
+    return {
+      deduped: true,
+      consumed: true,
+      identifier: plan.identifier,
+      id: plan.id,
+      title: plan.ticket?.title || plan.identifier,
+      merchant: plan.merchant,
+      assigneeAgentId: plan.assigneeAgentId,
+      reassigned: normalised.reassigned,
+      reason: plan.reason,
+    };
+  }
+
+  // REEA-1670 AC-1 — one open ticket per lane. When the lane already carries
+  // an open ticket under an older condition wording, REUSE it: post this run's
+  // measurement, normalise the title, and fix a wrong owner (the observed
+  // Fullstack mis-route on REEA-1694).
+  if (plan.action === "reuse") {
+    const sameLane = { id: plan.id, identifier: plan.identifier, title: plan.title };
+    await api(`/api/issues/${sameLane.id}/comments`, {
+      method: "POST",
+      body: JSON.stringify({
+        body: `${breachBody(b, ctx)}\n\n---\n\n**Reused for [REEA-1705](/REEA/issues/REEA-1705) — one open ticket per lane.** This lane's standing breach is tracked here; the measurement above is this run's. The ticket is re-assigned to the lane-reliability owner (Retailer Adapters Engineer) if it sat with another agent.`,
+      }),
+    });
+    const normalised = await normaliseLaneTicket(plan, b, ctx, breachTitle(b));
+    return {
+      deduped: true,
+      reused: true,
+      identifier: plan.identifier,
+      id: plan.id,
+      title: normalised.renamed ? breachTitle(b) : sameLane.title,
+      merchant: plan.merchant,
+      assigneeAgentId: LANE_OWNER_AGENT_ID,
+      reassigned: normalised.reassigned,
+      canonicalTitle: breachTitle(b),
+    };
+  }
+
+  // No open ticket tracks the lane: file it `backlog` under the lane owner with
+  // a first-class blocker edge, so the filing run cannot push an owner past the
+  // two-slot cap.
+  const created = await createBreach(b, ctx, {
+    title,
+    assigneeAgentId: plan.assigneeAgentId,
+    status: LANE_TICKET_STATUS,
+    blockedByIssueIds: plan.blockedByIssueIds,
+  });
+  return { ...created, merchant: plan.merchant };
+}
+
+/**
+ * REEA-1670 — the open lane tickets this monitor filed. The lifecycle planner
+ * compares them with the tickets the served head requires this run; a lane
+ * that cleared, left the window, or changed condition is closed/superseded so
+ * no zombie ticket survives (AC-3). REEA-1705 adds the duplicate case: a lane
+ * whose read is consumed by the R1 gate has its monitor ticket superseded by
+ * that gate.
+ */
+function openLaneTicketsFrom(issues) {
+  return (issues || [])
+    .filter((i) => laneTicketMerchant(i.title))
+    .map((i) => ({
+      id: i.id,
+      identifier: i.identifier,
+      title: i.title,
+      status: i.status,
+      // The blocker edges must be cleared before a close: Paperclip refuses to
+      // mark an issue done while an unresolved blocker remains (409).
+      blockedByIds: Array.isArray(i.blockedByIds) ? i.blockedByIds : [],
+    }));
 }
 
 async function postRunRecord(line) {
@@ -722,28 +906,6 @@ async function postRunRecord(line) {
     method: "POST",
     body: JSON.stringify({ body: line }),
   });
-}
-
-/**
- * REEA-1670 — the open lane tickets this monitor filed. The lifecycle planner
- * compares them with the tickets the served head requires this run; a lane
- * that cleared, left the window, or changed condition is closed/superseded so
- * no zombie ticket survives (AC-3).
- */
-async function openLaneTickets() {
-  const q = encodeURIComponent("Shelf integrity breach");
-  const body = await api(`/api/companies/${COMPANY_ID}/issues?q=${q}&status=todo,in_progress,in_review,blocked`);
-  const issues = Array.isArray(body) ? body : body?.issues || [];
-  return issues
-    .filter((i) => laneTicketMerchant(i.title))
-    .map((i) => ({
-      id: i.id,
-      identifier: i.identifier,
-      title: i.title,
-      // The blocker edges must be cleared before a close: Paperclip refuses to
-      // mark an issue done while an unresolved blocker remains (409).
-      blockedByIds: Array.isArray(i.blockedBy) ? i.blockedBy.map((b) => String(b.id || b)) : [],
-    }));
 }
 
 async function closeTicket(close, ctx) {
@@ -1069,30 +1231,74 @@ if (!headStable) {
 const ctx = { stamp: before.stamp, health: before.health, generated_at };
 const filed = [];
 const deduped = [];
-// REEA-1670 — read the open lane tickets once, before filing: a lane that
-// already carries an open monitor ticket is reused (one ticket per lane), not
-// duplicated.
-const openBefore = !DRY_RUN && headStable && !COVERAGE_ONLY ? await openLaneTickets() : [];
+// REEA-1705 — read every open ticket once (backlog included) and the active R1
+// gate, then plan the routing before touching the board. A lane whose read the
+// gate already carries is consumed; an open ticket on the lane is reused and
+// re-assigned; anything else is filed backlog under the lane owner.
+let openBefore = [];
+let gateTicket = null;
+if (API && API_KEY) {
+  try {
+    openBefore = await openIssues();
+  } catch (e) {
+    console.warn(`WARN open-ticket lookup failed: ${String(e).slice(0, 200)}`);
+  }
+  if (!COVERAGE_ONLY) gateTicket = await readR1Gate();
+}
+const lanePlans = !COVERAGE_ONLY
+  ? planLaneBreachFiling({
+      tickets: lane.laneTickets,
+      openTickets: openBefore,
+      gateTicket,
+      ownerAgentId: LANE_OWNER_AGENT_ID,
+      monitorIssueId: MONITOR_ISSUE_ID,
+    })
+  : [];
+const lanePlanByMerchant = new Map(lanePlans.map((p) => [p.merchant, p]));
+// The replay evidence the ticket asks for: the lane list with each assignee and
+// the action the run took. Printed before filing so a dry run shows the same
+// routing decision without mutating the board.
+console.log("\nREPLAY lane routing:");
+for (const p of lanePlans) {
+  const t = p.ticket;
+  const action = p.action === "file" ? `file ${p.status}` : `${p.action} ${p.identifier}`;
+  console.log(
+    `  ${p.merchant} ${(t.lane.successRate * 100).toFixed(1)}% vs ${(t.lane.successFloor * 100).toFixed(0)}% floor → ${action} assignee=${p.assigneeAgentId}` +
+      (p.reassign ? ` (reassign from ${p.currentAssigneeAgentId || "wrong owner"})` : "") +
+      (p.action === "consume" ? " (consumed by the R1 gate; no second ticket)" : ""),
+  );
+}
 if (!DRY_RUN && headStable) {
   for (const b of breaches) {
-    const r = await fileBreach(b, ctx, openBefore);
+    const plan = b.lane ? lanePlanByMerchant.get(b.lane.merchant) || null : null;
+    const r = await fileBreach(b, ctx, plan, openBefore);
     (r.deduped ? deduped : filed).push(r);
-    console.log(`${r.deduped ? (r.reused ? "reused" : "deduped") : "FILED"} ${r.identifier}: ${r.title}`);
+    console.log(
+      `${r.deduped ? (r.consumed ? "consumed" : r.reused ? "reused" : "deduped") : "FILED"} ${r.identifier}: ${r.title}${r.assigneeAgentId ? ` assignee=${r.assigneeAgentId}` : ""}`,
+    );
   }
 }
+const laneActions = lanePlans.reduce((acc, p) => {
+  acc[p.action] = (acc[p.action] || 0) + 1;
+  return acc;
+}, {});
+const laneAssignedToFullstack = lanePlans.filter((p) => p.assigneeAgentId === FULLSTACK_CODER_AGENT_ID);
+console.log(
+  `REPLAY summary: lanes=${lanePlans.length} file=${laneActions.file || 0} reuse=${laneActions.reuse || 0} consume=${laneActions.consume || 0} ` +
+    `assigned_to_fullstack=${laneAssignedToFullstack.length} gate=${gateTicket?.identifier || "none"}`,
+);
 
-// REEA-1670 AC-3 — the close/supersede half. After this run's ticket set is
-// filed (or reused), any open lane ticket whose lane cleared its floor, left
-// the served window, or whose condition changed is closed with the reason on
-// the ticket. A ticket whose title equals this run's canonical title for its
-// lane is the reused ticket and is never closed. Dedupe itself is REEA-1439's;
-// this only stops zombie tickets.
+// REEA-1670 AC-3 / REEA-1705 — the close/supersede half. After this run's ticket
+// set is filed (or reused/consumed), any open lane ticket whose lane cleared its
+// floor, left the served window, changed condition, or is a duplicate of the
+// active R1 gate is closed/superseded with the reason on the ticket. A ticket
+// whose id is this run's ticket for its lane is never closed.
 const closed = [];
 if (!DRY_RUN && headStable && !COVERAGE_ONLY) {
   try {
-    const open = await openLaneTickets();
+    const open = openLaneTicketsFrom(openBefore);
     const current = [...filed, ...deduped]
-      .map((f) => ({ ...f, merchant: laneTicketMerchant(f.title) }))
+      .map((f) => ({ ...f, merchant: f.merchant || laneTicketMerchant(f.title) }))
       .filter((f) => f.merchant);
     const closes = planTicketLifecycle(open, current, lane.laneStates, { minAttempts: MIN_ATTEMPTS });
     for (const c of closes) {
@@ -1121,6 +1327,15 @@ const summary = {
   lane,
   breaches,
   lane_tickets: lane.laneTickets,
+  lane_plans: lanePlans.map((p) => ({
+    merchant: p.merchant,
+    action: p.action,
+    identifier: p.identifier || null,
+    assigneeAgentId: p.assigneeAgentId,
+    status: p.status || null,
+    reassign: Boolean(p.reassign),
+  })),
+  r1_gate: gateTicket ? { identifier: gateTicket.identifier, status: gateTicket.status } : null,
   filed,
   deduped,
   closed,
@@ -1144,19 +1359,29 @@ const runLine = [
   `- Today (partial, ${lane.today?.day || "n/a"}): ${lane.today ? `${lane.today.lanes.length} measured lanes · ${lane.today.breaches.length} today breaches (must-carry floor + zero-success rule)` : "not published by the served head"}`,
   `- Retired lanes (excluded from the weekly gates): ${lane.lanes.filter((l) => l.retired).map((l) => l.merchant).join(", ") || "none"}`,
   `- Breaches: ${breaches.length} measured · ${filed.length} filed · ${deduped.length} deduped${FORCE_BREACH ? " · forced control included" : ""}`,
-  // REEA-1670 — the lane ticket set the served head requires, one line per
-  // lane, with the identifier so the board can read the list without opening
-  // the payload. This is the AC-2 evidence.
+  // REEA-1670 / REEA-1705 — the lane ticket set the served head requires, one
+  // line per lane, with the identifier, the routing action and the assignee so
+  // the board can read the list without opening the payload. This is the AC-2 /
+  // REEA-1705 replay evidence.
   `- Lane tickets (one open ticket per sub-floor lane, must-carry or not): ${
-    lane.laneTickets.length === 0
+    lanePlans.length === 0
       ? "none required"
-      : lane.laneTickets
-          .map((t) => {
-            const rec = [...filed, ...deduped].find((f) => laneTicketMerchant(f.title) === t.merchant);
-            return `${t.merchant} ${(t.lane.successRate * 100).toFixed(1)}% vs ${(t.lane.successFloor * 100).toFixed(0)}% floor → ${rec ? `[${rec.identifier}](/REEA/issues/${rec.identifier})${rec.deduped ? " (reused)" : ""}` : "not filed (dry run)"}`;
+      : lanePlans
+          .map((p) => {
+            const rec = [...filed, ...deduped].find(
+              (f) => f.merchant === p.merchant || laneTicketMerchant(f.title) === p.merchant,
+            );
+            const state =
+              p.action === "consume"
+                ? "consumed by the R1 gate"
+                : p.action === "reuse"
+                  ? "reused"
+                  : `filed ${p.status}`;
+            return `${p.merchant} ${(p.ticket.lane.successRate * 100).toFixed(1)}% vs ${(p.ticket.lane.successFloor * 100).toFixed(0)}% floor → ${rec ? `[${rec.identifier}](/REEA/issues/${rec.identifier})` : "(dry run)"} ${state}, assignee=${p.assigneeAgentId}`;
           })
           .join("; ")
   }`,
+  `- Lane routing: ${lanePlans.length} lane breach(es) · ${laneActions.file || 0} filed ${LANE_TICKET_STATUS} · ${laneActions.reuse || 0} reused · ${laneActions.consume || 0} consumed by ${gateTicket?.identifier || "no active R1 gate"} · Fullstack-assigned lane tickets: ${laneAssignedToFullstack.length}`,
   `- Lane tickets closed/superseded this run: ${
     closed.length === 0
       ? "none"
