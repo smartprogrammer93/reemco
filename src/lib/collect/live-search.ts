@@ -2766,9 +2766,25 @@ export const COLLECTORS: RetailerCollector[] = [
       // bursty client, not a parser break. The Bot Manager interstitial is
       // followed to its `bm-verify` token URL — that is the same live search
       // read a browser performs, so the offers stay traceable to a live fetch.
+      //
+      // REEA-1678 — the DEMAND cut is the lever that can actually clear the
+      // floor. `/api/echo.amazon` on the served head de4e4b6 measured BOTH
+      // identities answered HTTP 503 from the production egress while the same
+      // URL answered 200 with 54 priced cards from a trusted egress: the block
+      // is this IP's reputation, so no identity or pause fixes it and the two
+      // available relays answer the same apology. What IS in the code's control
+      // is how often the edge is asked: the box's traffic is dominated by a
+      // small repeated query set, so a parsed-row cache answers a repeat with
+      // NO edge request at all (the same contract Next Store and LuLu already
+      // ship). Rows are stamped with their own `collectedAt` before they are
+      // cached, so a replay still shows its true collection time — these are
+      // live-collected rows being replayed, never a bundled catalogue.
+      const searchUrl = `https://www.amazon.eg/s?k=${encodeURIComponent(query)}`;
+      const cachedHits = await readLaneHits<SearchHit>("Amazon.eg", searchUrl);
+      if (cachedHits) return cachedHits;
       let hits: SearchHit[] = [];
       let lastError: unknown;
-      const searchUrl = `https://www.amazon.eg/s?k=${encodeURIComponent(query)}`;
+      let cacheable = false;
       for (let attempt = 0; attempt < AMAZON_EG_IDENTITIES.length && hits.length === 0; attempt++) {
         if (attempt > 0) await new Promise((r) => setTimeout(r, AMAZON_EG_RETRY_BACKOFF_MS));
         try {
@@ -2787,6 +2803,7 @@ export const COLLECTORS: RetailerCollector[] = [
           if (answered.shape === "cards") {
             hits = amazonEgHits(answered.html, query);
             lastError = undefined;
+            cacheable = true;
             // A parsed answer ends the ladder even when the relevance gate
             // kept none of the cards: the edge DID answer.
             break;
@@ -2796,6 +2813,11 @@ export const COLLECTORS: RetailerCollector[] = [
             // recognisably a search answer at all: an answered empty, exactly
             // as before this change. Only the named transient shapes retry.
             lastError = undefined;
+            // Cache the retailer's own no-match (a repeat then spends no edge
+            // request). An unrecognised document is answered but NOT cached: it
+            // may be a proxy's error envelope, and caching that for two hours
+            // would freeze a transient answer.
+            cacheable = answered.shape === "no-match";
             break;
           }
           // REEA-1612 — a 200 with no cards and no explicit no-match sentence
@@ -2816,6 +2838,15 @@ export const COLLECTORS: RetailerCollector[] = [
         }
       }
       if (hits.length === 0 && lastError) throw lastError;
+      if (cacheable) {
+        // Cache only a TRUSTED answer (real cards or the retailer's own
+        // no-match): a throttled page never enters the cache, so the next serve
+        // still asks the edge instead of replaying an apology. Stamping before
+        // the write is what keeps the replay's freshness honest.
+        const stamped = stampCollected(hits);
+        await writeLaneHits("Amazon.eg", searchUrl, stamped);
+        return stamped;
+      }
       return hits;
     },
   },

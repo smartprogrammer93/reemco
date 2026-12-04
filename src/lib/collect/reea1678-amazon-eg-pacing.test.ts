@@ -17,10 +17,51 @@
  *    several amazon.eg requests at once.
  *
  * These cases pin the classifier, the token follow, the session jar, the
- * single-flight pacing gate and the no-stacking settle rule. The egress is
+ * single-flight pacing gate, the no-stacking settle rule and the parsed-row
+ * cache (the demand cut: `/api/echo.amazon` on the served head measured BOTH
+ * identities answered HTTP 503 from the production egress, so the only lever
+ * left is how often the edge is asked). The egress and the shared store are
  * faked in-process; nothing touches the public internet.
  */
-import { beforeEach, describe, expect, it } from "vitest";
+import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
+
+const PREV_ENV = {
+  REDIS_URL: process.env.REDIS_URL,
+  KV_REST_API_URL: process.env.KV_REST_API_URL,
+  KV_REST_API_TOKEN: process.env.KV_REST_API_TOKEN,
+};
+
+// The lane-hits cache rides the shared store; bind the Upstash-shaped fake
+// below BEFORE live-search resolves `getSharedKv()` (it memoizes on first use).
+process.env.REDIS_URL = "";
+process.env.KV_REST_API_URL = "https://kv.example.test/";
+process.env.KV_REST_API_TOKEN = "test-token";
+
+const KV_ORIGIN = "https://kv.example.test";
+const kvTable = new Map<string, string>();
+const kvWrites: string[] = [];
+
+vi.stubGlobal(
+  "fetch",
+  vi.fn(async (input: string | URL, init?: RequestInit): Promise<Response> => {
+    const url = new URL(String(input));
+    if (url.origin !== KV_ORIGIN) throw new Error(`unexpected fetch ${url}`);
+    const path = url.pathname.replace(/^\/+/, "");
+    if (path.startsWith("get/")) {
+      const key = decodeURIComponent(path.slice(4));
+      const value = kvTable.get(key);
+      return Response.json({ result: value ?? null });
+    }
+    if (path.startsWith("set/")) {
+      const key = decodeURIComponent(path.slice(4));
+      kvWrites.push(key);
+      kvTable.set(key, String(init?.body ?? "").split("\n")[0]);
+      return Response.json({ result: "OK" });
+    }
+    return Response.json({ error: "unsupported" }, { status: 400 });
+  }),
+);
+
 import {
   AMAZON_EG_RETRY_BACKOFF_MS,
   COLLECTORS,
@@ -62,6 +103,8 @@ function amazonCollector(): RetailerCollector {
 function reset(): void {
   resetAmazonEgGate();
   resetAmazonEgJar();
+  kvTable.clear();
+  kvWrites.length = 0;
 }
 
 describe("REEA-1678 amazon.eg answer shapes", () => {
@@ -179,6 +222,62 @@ describe("REEA-1678 amazon.eg hop", () => {
   });
 });
 
+describe("REEA-1678 amazon.eg parsed-row cache (the demand cut)", () => {
+  beforeEach(reset);
+
+  it("answers a repeat from the cached live rows with no edge request", async () => {
+    let edgeCalls = 0;
+    const impl = (async () => {
+      edgeCalls += 1;
+      return new Response(CARDS_PAGE, { status: 200, headers: { "content-type": "text/html" } });
+    }) as unknown as typeof fetch;
+
+    const first = await collectSettled(amazonCollector(), "iphone 17", impl);
+    expect(first.hits.length).toBeGreaterThan(0);
+    expect(edgeCalls).toBe(1);
+    expect(kvWrites.length).toBe(1);
+
+    const replay = await collectSettled(amazonCollector(), "iphone 17", impl);
+    // The repeat spends ZERO edge requests — the throttle cannot touch it.
+    expect(edgeCalls).toBe(1);
+    expect(replay.hits.length).toBe(first.hits.length);
+    // Fidelity: the replay carries the ORIGINAL collection stamp, never a
+    // fresh one, so the shelf's freshness chip keeps telling the truth.
+    expect(replay.hits[0].collectedAt).toBe(first.hits[0].collectedAt);
+    expect(replay.hits[0].collectedAt).toBeTruthy();
+  });
+
+  it("caches the retailer's own no-match so a repeat spends no edge request", async () => {
+    let edgeCalls = 0;
+    const impl = (async () => {
+      edgeCalls += 1;
+      return new Response(NO_MATCH_PAGE, { status: 200, headers: { "content-type": "text/html" } });
+    }) as unknown as typeof fetch;
+
+    const first = await collectSettled(amazonCollector(), "zzzzz", impl);
+    expect(first.error).toBeUndefined();
+    expect(first.hits).toEqual([]);
+    await collectSettled(amazonCollector(), "zzzzz", impl);
+    expect(edgeCalls).toBe(1);
+  });
+
+  it("never caches a throttled answer", async () => {
+    let edgeCalls = 0;
+    const impl = (async () => {
+      edgeCalls += 1;
+      return new Response(APOLOGY_PAGE, { status: 503, headers: { "content-type": "text/html" } });
+    }) as unknown as typeof fetch;
+
+    await collectSettled(amazonCollector(), "iphone 17", impl);
+    const firstCalls = edgeCalls;
+    expect(firstCalls).toBe(2);
+    expect(kvWrites.length).toBe(0);
+    // The next serve must ask the edge again instead of replaying an apology.
+    await collectSettled(amazonCollector(), "iphone 17", impl);
+    expect(edgeCalls).toBe(firstCalls + 2);
+  });
+});
+
 describe("REEA-1678 amazon.eg pacing gate", () => {
   beforeEach(reset);
 
@@ -213,4 +312,10 @@ describe("REEA-1678 amazon.eg pacing gate", () => {
     ).rejects.toThrow("HTTP 503");
     await expect(amazonEgPaced(async () => "ok")).resolves.toBe("ok");
   });
+});
+
+afterAll(() => {
+  process.env.REDIS_URL = PREV_ENV.REDIS_URL;
+  process.env.KV_REST_API_URL = PREV_ENV.KV_REST_API_URL;
+  process.env.KV_REST_API_TOKEN = PREV_ENV.KV_REST_API_TOKEN;
 });
