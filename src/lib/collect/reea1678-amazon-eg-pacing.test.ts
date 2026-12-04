@@ -74,7 +74,7 @@ import {
 } from "@/lib/collect/live-search";
 
 const CARD =
-  '<div data-component-type="s-search-result">' +
+  '<div class="s-result-item s-asin" data-component-type="s-search-result">' +
   '<a href="/dp/B0ABC12345"><h2 aria-label="Apple iPhone 17 256GB">Apple iPhone 17 256GB</h2></a>' +
   '<span class="a-offscreen">EGP 45,900</span></div>';
 const CARDS_PAGE = `<!doctype html><html><body>${CARD}${CARD}</body></html>`;
@@ -205,6 +205,32 @@ describe("REEA-1678 amazon.eg hop", () => {
     expect(calls).toBe(1);
     expect(settled.error).toBe("HTTP 503");
   });
+
+  it("falls back to the box's own Chromium when both plain identities are throttled", async () => {
+    // `/api/echo.amazon` measured BOTH identities answered HTTP 503 from the
+    // production egress; the browser tier is the lane's last hop. Pre-seed the
+    // tier's clearance-body cache so the test exercises the collector's fallback
+    // without launching a real Chromium.
+    process.env.BROWSER_CLEARANCE = "on";
+    kvTable.set(
+      "browser-cleared:https://www.amazon.eg/s?k=iphone",
+      CARDS_PAGE,
+    );
+    let edgeCalls = 0;
+    const impl = (async () => {
+      edgeCalls += 1;
+      return new Response(APOLOGY_PAGE, { status: 503, headers: { "content-type": "text/html" } });
+    }) as unknown as typeof fetch;
+
+    // "iphone" (no trailing digit) keeps the dispatch spelling intact; a
+    // word+digit query folds to "iphone17" and would fork the seeded key.
+    const settled = await collectSettled(amazonCollector(), "iphone", impl);
+    process.env.BROWSER_CLEARANCE = "";
+    expect(settled.error).toBeUndefined();
+    expect(settled.hits.length).toBeGreaterThan(0);
+    // The plain ladder still spent exactly its two bounded hops.
+    expect(edgeCalls).toBe(2);
+  }, 20_000);
 
   it("still gives a lane WITHOUT ownsRetry its shipped single retry", async () => {
     let calls = 0;

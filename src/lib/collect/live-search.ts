@@ -437,6 +437,15 @@ export function amazonEgBotCheckUrl(html: string, base = "https://www.amazon.eg"
 }
 
 /**
+ * REEA-1678 — the amazon.eg marker the browser tier waits for. It is the SAME
+ * attribute the parser keys on (`amazonEgHits`), so the tier only hands back a
+ * body the parser can use, and the tier's clearance-body cache accepts only a
+ * page that carries it (REEA-1242's "only replay a body with the lane's
+ * content" rule).
+ */
+export const AMAZON_EG_BROWSER_SELECTOR = ".s-result-item";
+
+/**
  * REEA-1678 — polite pacing for the amazon.eg hop. Measured 2026-12-04: the
  * production egress answered HTTP 503 (`عذرًا!`) on the majority of individual
  * requests while the same URL answered 200 with 54 priced cards on 8/8 paced
@@ -2835,6 +2844,28 @@ export const COLLECTORS: RetailerCollector[] = [
           );
         } catch (err) {
           lastError = err;
+        }
+      }
+      if (hits.length === 0 && lastError) {
+        // REEA-1678 — LAST RESORT: the box's own Chromium. `/api/echo.amazon`
+        // on the served head measured BOTH plain identities answered HTTP 503
+        // from this egress, and the available reader relays answer the same
+        // `عذرًا!` page — the block is IP reputation, so a plain HTTP hop has
+        // no identity left to try. A real browser is a different client: it
+        // executes the Bot Manager interstitial, carries the cookies the edge
+        // seeds and presents a browser TLS/fingerprint shape. This is the same
+        // live search page a shopper's browser sees, not a bundled snapshot,
+        // and the tier's own per-host cooldown + shared-browser serialization
+        // bound the cost when the zone stays blocked.
+        const painted = await browserClearedHtml(searchUrl, AMAZON_EG_BROWSER_SELECTOR).catch(() => "");
+        const paintedShape = painted ? amazonEgResponseShape(painted) : "other";
+        if (paintedShape === "cards") {
+          hits = amazonEgHits(painted, query);
+          lastError = undefined;
+          cacheable = true;
+        } else if (paintedShape === "no-match") {
+          lastError = undefined;
+          cacheable = true;
         }
       }
       if (hits.length === 0 && lastError) throw lastError;

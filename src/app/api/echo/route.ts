@@ -57,6 +57,7 @@ import {
 } from "@/lib/collect/coupon-lanes";
 import { getSharedKv } from "@/lib/collect/kv";
 import {
+  AMAZON_EG_BROWSER_SELECTOR,
   AMAZON_EG_IDENTITIES,
   AMAZON_EG_MIN_GAP_MS,
   XCITE_ALGOLIA_URL,
@@ -80,7 +81,7 @@ import { lookup } from "node:dns/promises";
 // REEA-1221 — the real-browser clearance tier is the Next Store lane's last
 // hop; this probe reports whether it launches and paints from THIS runtime, so
 // a failed lane is diagnosable from the served payload without another deploy.
-import { browserProbe, browserTierStats } from "@/lib/collect/browser-clearance";
+import { browserClearedHtml, browserProbe, browserTierStats } from "@/lib/collect/browser-clearance";
 // REEA-1465 — the reader-relay tier is the Next Store / LuLu lanes' only
 // working hop from this egress, so its health and latency are probed here too.
 // Without this cell the board could see a lane blocked but not WHY.
@@ -531,7 +532,7 @@ async function probeXciteCouponPdp(): Promise<{
 const AMAZON_EG_PROBE_QUERY = "iphone 17";
 
 interface AmazonEgProbeAttempt {
-  identity: "browser" | "crawler";
+  identity: "browser" | "crawler" | "chromium";
   status: number | 0;
   ms: number;
   bytes?: number;
@@ -569,6 +570,32 @@ async function probeAmazonEg(fetchImpl: FetchImpl): Promise<Record<string, unkno
     } catch (err) {
       attempts.push({
         identity,
+        status: 0,
+        ms: Date.now() - started,
+        error: describeLaneError(err),
+      });
+    }
+  }
+  // REEA-1678 — the lane's LAST hop is the box's own Chromium; the cell reports
+  // it too, so "the plain hops are blocked" and "the browser also is" are two
+  // measured facts instead of one inference.
+  {
+    const started = Date.now();
+    try {
+      const html = await browserClearedHtml(url, AMAZON_EG_BROWSER_SELECTOR);
+      attempts.push({
+        identity: "chromium",
+        status: html ? 200 : 0,
+        ms: Date.now() - started,
+        bytes: html.length,
+        shape: html ? amazonEgResponseShape(html) : "other",
+        cards: (html.match(/data-component-type="s-search-result"/g) ?? []).length,
+        hits: html ? amazonEgHits(html, AMAZON_EG_PROBE_QUERY).length : 0,
+        ...(html ? {} : { error: "browser tier answered no body" }),
+      });
+    } catch (err) {
+      attempts.push({
+        identity: "chromium",
         status: 0,
         ms: Date.now() - started,
         error: describeLaneError(err),
