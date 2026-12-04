@@ -1035,6 +1035,20 @@ const CATEGORY_INTENTS: readonly (CategoryIntent & { query: RegExp })[] = [
     nouns: ["washingmachine", "washer"],
     ar: ["غسالة"],
   },
+  {
+    // REEA-1541 — the addendum's AR homonym: `مكيف` (air conditioner) served
+    // two hair conditioners because the Arabic bridge's Latin form contains
+    // the English "conditioner" and the title-side class table had no
+    // air-conditioner aisle to conflict with. The product noun requires
+    // "air", so a hair conditioner names a different class (personal-care)
+    // and is demoted; an air-conditioner freshener names the class in its own
+    // title and is caught by the complement table.
+    id: "air-conditioner",
+    query: /\bair ?conditioners?\b|\bair conditioning\b/i,
+    product: /\bair ?conditioners?\b/i,
+    nouns: ["airconditioner", "airconditioning"],
+    ar: ["مكيف", "مكيفات", "تكييف", "مكيف هواء"],
+  },
 ];
 
 /* The complement aisle of a category query: goods that complement, extend,
@@ -1049,7 +1063,7 @@ const CATEGORY_COMPLEMENT_RE =
   // that the singular "charger" marker misses. "seasoning"/"mix" catch the
   // seasoning sachet that names the class ("Maggi Airfryer Mix Louisiana
   // Buffalo Seasoning") without being the appliance.
-  /\b(games?|cartridge|backpacks?|bags?|totes?|pouches?|liners?|papers?|parchment|baking|sprays?|popcorn|chicken|snacks?|food|toys?|play ?sets?|carrying case|cookbooks?|recipes?|books?|chips|frozen|potato(?:es)?|charging|seasonings?|mix(?:es)?)\b/i;
+  /\b(games?|cartridge|backpacks?|bags?|totes?|pouches?|liners?|papers?|parchment|baking|sprays?|popcorn|chicken|snacks?|food|toys?|play ?sets?|carrying case|cookbooks?|recipes?|books?|chips|frozen|potato(?:es)?|charging|seasonings?|mix(?:es)?|fresheners?)\b/i;
 /* "X for PlayStation 5" is the media/software shape (games name the platform
  * as a compatibility suffix), and "disc"/"blu-ray" is the physical media
  * format. A hardware row that ALSO names the platform or a disc drive

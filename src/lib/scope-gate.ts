@@ -400,7 +400,16 @@ export function titleProductClasses(title: string): Set<string> {
   const folded = normalizeArabicText(lower);
   const out = new Set<string>();
   for (const id of categoryClassesInTitle(title)) out.add(id);
-  for (const { id, re } of CLASS_PATTERNS) if (re.test(lower)) out.add(id);
+  // REEA-1541 — "Air Conditioner" contains the personal-care noun
+  // "conditioner", so the generic pattern would mark an appliance as
+  // personal-care and demote it to the related band under its own query. The
+  // air-conditioner class wins the homonym; a title that names a hair
+  // conditioner without "air" keeps the personal-care class.
+  const airConditioner = /\bair ?conditioners?\b/i.test(lower);
+  for (const { id, re } of CLASS_PATTERNS) {
+    if (id === "personal-care" && airConditioner) continue;
+    if (re.test(lower)) out.add(id);
+  }
   for (const { id, words } of CLASS_PATTERNS_AR) {
     if (words.some((w) => folded.includes(w))) out.add(id);
   }
