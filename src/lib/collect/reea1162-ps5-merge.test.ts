@@ -22,7 +22,7 @@
  */
 import { describe, expect, it } from "vitest";
 import { canonicalFields, compatibleFields } from "@/lib/collect/canonical-product";
-import { groupHits, type SearchHit } from "@/lib/collect/live-search";
+import { groupHits, groupHitsAll, type SearchHit } from "@/lib/collect/live-search";
 
 function hit(title: string, merchant: string, price: number, url?: string): SearchHit {
   return {
@@ -118,7 +118,10 @@ describe("REEA-1162 — one DualSense card, colourways as swatches", () => {
   });
 
   it("keeps a genuinely different EDITION on its own card", () => {
-    const products = groupHits("ps5", [
+    // REEA-1684 — merge identity: the full merged set (groupHitsAll) must keep
+    // each edition on its own card; the served shelf then spends its slots on
+    // the comparison + one alternative.
+    const products = groupHitsAll("ps5", [
       hit("Sony PS5 DualSense Wireless Controller", "Wibi", 20.9),
       hit("Sony DualSense PS5 Controller Lisa Limited Edition", "Eureka", 30.5),
       hit("Sony DualSense PS5 Controller GTA VI Black", "Eureka", 30.5),

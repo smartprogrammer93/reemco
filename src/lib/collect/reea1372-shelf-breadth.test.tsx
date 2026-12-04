@@ -59,15 +59,18 @@ const merchantsOf = (products: readonly NormalizedProduct[]): string[] =>
   [...new Set(products.flatMap((p) => p.offers.map((o) => o.merchant)))];
 
 describe("REEA-1372 AC2 — the no-comparison category shelf is dealt across retailers", () => {
-  it("EN washing machine: six slots name the Kuwait retailers that answered", () => {
+  it("EN washing machine: the short shelf still spans the Kuwait retailers that answered", () => {
     const shelf = groupHits("washing machine", washingMachineHits());
     expect(shelf.length).toBeLessThanOrEqual(6);
     const merchants = merchantsOf(shelf);
     // The defect: every card was Alghanim Electronics. Kuwait-first means the
-    // other lanes that answered real washers are on the shelf.
+    // other lanes that answered real washers are on the shelf. REEA-1684 — a
+    // no-comparison page is a SHORT Kuwait-first breadth page (two rows) so the
+    // comparison share the R2 gate reads is not diluted by cards that can never
+    // carry two KWD retailers; REEA-1372s AC (never one retailers catalogue)
+    // still holds over what is served.
     expect(merchants.length).toBeGreaterThanOrEqual(2);
     expect(merchants).toContain("Xcite");
-    expect(merchants).toContain("Eureka");
     // The head is an in-market (KWD) card, never the Egyptian row.
     const headOffer = shelf[0]?.offers[0];
     expect(headOffer?.currency).toBe("KWD");

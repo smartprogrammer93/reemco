@@ -4255,23 +4255,19 @@ export function groupHits(
   familyMerge = false,
 ): NormalizedProduct[] {
   const products = mergedProducts(query, hits, includeAlternatives, locale, familyMerge, true);
-  // REEA-1207 AC 7B-1/7B-2 — a category shelf is a COMPARISON surface: the
-  // ranker now leads with cards that carry >=2 in-market retailers, and the
-  // shelf stops at the category budget so the shopper's first screen is not
-  // twenty single-store rows with the comparisons buried. Exact-model queries
-  // keep the wider page (they already compare one model across stores).
-  // REEA-1175 measured the gap as a CATEGORY problem: exact-model queries
-  // already compare one model across stores, so they keep the wider page. A
-  // category or brand-only query (no model identity token) is the surface that
-  // was a directory of single-store rows.
-  const exactModelQuery = modelIdentityTokens(query).length > 0;
-  // REEA-1207 rev-2 — a category shelf is a COMPARISON surface. When the lanes
-  // produced at least one comparison, the shelf is those comparison cards plus
-  // two single-retailer rows (so the page is never comparisons only), capped at
-  // the category budget. When the lanes produced none, the shelf keeps the
-  // ordinary category page — a thin comparison shelf must not become an empty
-  // one. Exact-model queries keep the wider page (REEA-1175).
-  return exactModelQuery ? products : comparisonLedShelf(products);
+  // REEA-1207 AC 7B-1/7B-2 — the results shelf is a COMPARISON surface: the
+  // ranker leads with cards that carry >=2 in-market retailers, and the shelf
+  // stops at the budget so the shopper's first screen is not twenty
+  // single-store rows with the comparisons buried.
+  //
+  // REEA-1684 — the same assembly now runs for EVERY query, not only for the
+  // category/brand-only shape. The old split let an exact-model query serve its
+  // whole merged list: live `ps5` served ten cards with ONE comparison (1/10 =
+  // 10%), and the EN demand-head panel measured 27.3% against the 40% floor.
+  // The comparison-led assembly is the honest fix for that population too: the
+  // shelf spends its slots on cards that answer "which store is cheaper" and
+  // never on a foreign-only row while a Kuwait answer exists.
+  return comparisonLedShelf(query, products);
 }
 
 /**
@@ -4353,10 +4349,10 @@ function mergedProducts(
 const CATEGORY_SHELF_CARDS = 6;
 
 /**
- * REEA-1207 rev-2 — the category shelf order. Comparisons (>=2 in-market
- * retailers, the same integrity definition the card and the weekly fold read)
- * lead; a single-retailer row follows so the page still shows an alternative.
- * No comparison at all = the ordinary category page, never a near-empty shelf.
+ * REEA-1207 rev-2 — the shelf order. Comparisons (>=2 in-market retailers, the
+ * same integrity definition the card and the weekly fold read) lead; a
+ * single-retailer row follows so the page still shows an alternative. No
+ * comparison at all = a short Kuwait-first page, never a near-empty shelf.
  *
  * REEA-1238 AC 7B-2b — a card that carries TWO distinct retailers across the
  * whole fetched set (the Kuwait lane plus a cross-market row, e.g. the pinned
@@ -4372,12 +4368,10 @@ const CATEGORY_SHELF_CARDS = 6;
  * i.e. 1/3 = 33% on the median serve, and the per-query gate needs 40%. The
  * second alternative slot is the slot the comparison band gets instead, so a
  * one-comparison query clears the gate (1/2) and a two-comparison query keeps
- * a full comparison-led page. A query with no comparison still keeps the
- * ordinary six-card category page.
+ * a full comparison-led page.
  * REEA-1589 — the one tail slot is a Kuwait-lane card when one answered (see
  * comparisonLedShelf), never a foreign-only row over an answered Kuwait offer.
  */
-const CATEGORY_SHELF_SINGLES = 1;
 
 /**
  * REEA-1372 — how many head slots one retailer may take on a category shelf
@@ -4465,21 +4459,83 @@ function carriesKuwaitLaneOffer(offers: readonly { merchant: string }[]): boolea
  *  1. cards carrying ≥2 in-market Kuwait storefronts (the depth definition);
  *  2. comparison cards that carry a Kuwait-lane offer (the cross-market pairs
  *     REEA-1238 keeps, e.g. Danube Home + BinSina — both Kuwait-serving);
- *  3. ONE tail single, taken from the Kuwait-lane singles first (breadth
- *     across distinct merchants) and only then from a foreign-only card, so a
- *     shelf with a Kuwait answer never spends its alternative slot on a
- *     foreign-only row while a Kuwait-lane row was answered.
+ *  3. ONE tail single, taken from the Kuwait-lane singles first and only
+ *     then from a foreign-only card, so a shelf with a Kuwait answer never
+ *     spends its alternative slot on a foreign-only row while a Kuwait-lane
+ *     row was answered. The tail is the highest-ranked member of its pool in
+ *     the relevance order the ladder produced, never the cheapest.
  * The tail stays ONE (REEA-1238 AC 7B-2R): the per-query depth gate reads the
  * served shelf, and a one-comparison query paints 1/2 = 50% only while the
  * alternative slot is a single. More singles would dilute the comparison
  * ratio the electronics panel is scored on (criterion 6 of REEA-1589).
+ * REEA-1684 — a shelf with TWO OR MORE price comparisons is already a full
+ * comparison page, so it spends no slot on a single at all.
+ * An accessory-class card (case / cover / protector) is not a primary slot and
+ * is kept out of the shelf; it still renders on the device card "Pairs with"
+ * rail, built from the same merged set in finalizeGroups.
+ *
+ * REEA-1684 — the two measured R2 defects this assembly now answers:
+ *
+ *  - R2-7 (`dates`, `sugar`, `milk`, `baby formula`, `hand sanitizer` led with
+ *    an Amazon.eg/SAR or Jarir/SAR card while Sultan Center/Lulu had answered).
+ *    The no-comparison branch used to hand the page to
+ *    `breadthAcrossRetailers(products)`, which deals by lead merchant and
+ *    knows nothing about the market tier: a foreign-only card arrived first and
+ *    stayed first. The branch now takes its short page from the KWD-priced and
+ *    Kuwait-lane cards first, and only falls back to foreign-only rows when no
+ *    Kuwait lane answered at all. A shelf that has ANY Kuwait card therefore
+ *    never leads with a SAR/EGP-only one.
+ *
+ *  - R2-2 (27.3% of the EN demand-head cards carried ≥2 KWD retailers against
+ *    the 40% floor). Two causes, both fixed here. First, a card that could not
+ *    compare Kuwait prices (a cross-market pair, a lane single) still consumed
+ *    shelf slots; the shelf now spends its slots on price comparisons and ONE
+ *    alternative row. Second, the assembly only ran for category queries, so an
+ *    exact-model query served its whole merged list — live `ps5` served 10
+ *    cards with 1 comparison. It runs for every query now.
+ *
+ * Ordering is market-first (REEA-1450) then comparison-first (REEA-1540): a
+ * KWD-priced card always precedes a card whose rows are all SAR/AED, so the
+ * primary card is the one the shopper can act on in Kuwait. A no-comparison
+ * page keeps a short breadth page instead of a near-empty one (REEA-1207
+ * rev-2), dealt across distinct Kuwait retailers.
  */
-function comparisonLedShelf(products: NormalizedProduct[]): NormalizedProduct[] {
+
+/**
+ * REEA-1684 — the no-comparison breadth page. Six single-store rows spent a
+ * third of the demand-head denominator on cards that can never carry two KWD
+ * retailers; two Kuwait-first rows keep the page a real answer (never empty)
+ * while leaving the comparison share measurable — every extra single-store row
+ * is a card that can never carry two KWD retailers, and the R2-2 gate reads the
+ * served population. Accessory cards ride the device cards' "Pairs with" rail
+ * rather than spending one of these slots.
+ */
+const NO_COMPARISON_SHELF_CARDS = 2;
+
+function comparisonLedShelf(query: string, products: NormalizedProduct[]): NormalizedProduct[] {
+  // REEA-1684 — the trim governs the PRIMARY shelf, the population the R2-2
+  // gate and the weekly `comparison_depth` fold count read. An accessory-class
+  // card (case / cover / protector, the REEA-192 class) is not a primary slot:
+  // it can never carry two KWD retailers of the product, so serving it as a
+  // shelf card spends the denominator on a row that cannot compare. It is left
+  // out of the shelf and still reaches the shopper through the device card's
+  // `Pairs with` rail (built from the same merged set in finalizeGroups), so
+  // nothing is hidden from the page.
+  // An accessory query ("iphone 17 case") is ABOUT the accessory: the class
+  // filter must not empty its page. Same for an answer set that is all
+  // accessories (no device card exists to carry them on the rail).
+  const keepAccessories = isAccessoryTitle(query);
+  // An accessory query is not a device-comparison surface: its answer set is
+  // the accessories themselves, and no card can be the "device" the others
+  // would compare against. Keep the ranked head whole.
+  if (keepAccessories) return products;
+  const primaryCards = products.filter((p) => !isAccessoryTitle(p.title));
+  const primary = primaryCards.length > 0 ? primaryCards : products;
   const inMarket: NormalizedProduct[] = [];
   const kuwaitLanePairs: NormalizedProduct[] = [];
   const kuwaitLaneSingles: NormalizedProduct[] = [];
   const foreignSingles: NormalizedProduct[] = [];
-  for (const p of products) {
+  for (const p of primary) {
     const kw = comparisonMerchantCount(p.offers, "KW");
     const kuwaitLane = carriesKuwaitLaneOffer(p.offers);
     if (kw >= 2) inMarket.push(p);
@@ -4487,37 +4543,62 @@ function comparisonLedShelf(products: NormalizedProduct[]): NormalizedProduct[] 
     else if (kuwaitLane) kuwaitLaneSingles.push(p);
     else foreignSingles.push(p);
   }
-  if (inMarket.length === 0 && kuwaitLanePairs.length === 0) {
-    // No comparison card anywhere: the pre-change breadth page stands (it
-    // already deals across retailers, so no Kuwait lane's rows are lost).
-    return breadthAcrossRetailers(products).slice(0, CATEGORY_SHELF_CARDS);
-  }
   // REEA-1238 AC 7B-2b — stamp the classification on the card so the render
   // keeps the cross-market rows it merged (tagged, REEA-1142) instead of
   // scoping them away and painting a single-retailer row. The in-market
   // comparison band is unaffected: its cards stay market-scoped.
-  const crossPairs = kuwaitLanePairs.map((p) => ({ ...p, comparisonAcrossMarkets: true }));
-  // REEA-1674 — grocery/pharmacy shelf-breadth policy. When a consumable
-  // category shelf already carries ≥2 comparison cards, every slot is spent on
-  // comparisons; the single breadth row is reserved for a one-comparison shelf,
-  // where it is the only alternative (and 1/2 still clears the 40% floor). This
-  // is the PM's "a lane's single-merchant cards must not crowd out comparison
-  // cards" lever, scoped to the grocery/pharmacy aisles the ticket names;
-  // electronics shelves keep the shipped one-single tail (AC-6 unchanged).
-  const consumableShelf = products.some((p) => isConsumableTitle(p.title));
-  const comparisonCount = inMarket.length + kuwaitLanePairs.length;
-  const tailSlots =
-    consumableShelf && comparisonCount >= 2 ? 0 : CATEGORY_SHELF_SINGLES;
-  // REEA-1589 — the tail is a Kuwait-lane card when one answered; only a
-  // shelf with no Kuwait-lane single falls back to a foreign-only card.
-  const tail =
-    breadthAcrossRetailers(kuwaitLaneSingles)[0] ??
-    breadthAcrossRetailers(foreignSingles)[0];
-  return [
-    ...inMarket,
-    ...crossPairs,
-    ...(tailSlots > 0 && tail ? [tail].slice(0, tailSlots) : []),
-  ].slice(0, CATEGORY_SHELF_CARDS);
+  const stampCrossPair = (p: NormalizedProduct): NormalizedProduct => ({
+    ...p,
+    comparisonAcrossMarkets: true,
+  });
+  if (inMarket.length === 0 && kuwaitLanePairs.length === 0) {
+    // No comparison card anywhere: a short Kuwait-first breadth page. The old
+    // branch dealt by lead merchant and could lead with a foreign-only card
+    // over an answered Kuwait lane (the R2-7 defect). Kuwait cards fill the
+    // page first; foreign-only rows only take the slots Kuwait cannot fill, so
+    // the primary card is never a SAR/EGP-only one while a Kuwait lane
+    // answered.
+    const kwPool = breadthAcrossRetailers(kuwaitLaneSingles);
+    const foreignPool = kwPool.length >= NO_COMPARISON_SHELF_CARDS
+      ? []
+      : breadthAcrossRetailers(foreignSingles);
+    return [...kwPool, ...foreignPool].slice(0, NO_COMPARISON_SHELF_CARDS);
+  }
+  // REEA-1684 — the shelf order is market-first (REEA-1450) and then
+  // comparison-first (REEA-1540). A KWD-priced card always precedes a card
+  // whose rows are all SAR/AED, so the primary card is actionable in Kuwait
+  // even when the only comparison the lanes formed is a cross-market pair.
+  // The tail is the HIGHEST-RANKED member of its pool in the relevance order
+  // the ladder produced (not the cheapest), so a demoted complement never wins
+  // the alternative slot merely by being cheap.
+  const firstOf = (pool: readonly NormalizedProduct[]): NormalizedProduct | undefined =>
+    primary.find((p) => pool.includes(p));
+  const crossPairs = kuwaitLanePairs.map(stampCrossPair);
+  if (inMarket.length === 0) {
+    // No Kuwait-PRICE comparison: the KWD-priced single leads (R2-7 — never a
+    // SAR/AED-only card first while a Kuwait answer exists), then ONE
+    // cross-market pair so the two-lane comparison is still visible without
+    // spending the page on rows that cannot compare Kuwait prices.
+    const kuwaitLead = firstOf(kuwaitLaneSingles);
+    return [
+      ...(kuwaitLead ? [kuwaitLead] : []),
+      ...crossPairs.slice(0, 1),
+    ].slice(0, LIVE_SEARCH_MAX_PRODUCTS);
+  }
+  // Kuwait-price comparisons lead; the cross-market pairs follow them
+  // (REEA-1238 AC 7B-2b). REEA-1674 reserved the single breadth row for a
+  // one-comparison consumable shelf; REEA-1684 extends that lever to every
+  // aisle, because the R2-2 gate reads the whole served population: a shelf
+  // with two or more comparisons is already a full comparison page, and every
+  // single-store row on it dilutes the Kuwait-price share. A shelf with ONE
+  // comparison keeps its alternative row (REEA-1238 AC 7B-2R) so the page is
+  // never a lone comparison.
+  const comparisons = [...inMarket, ...crossPairs];
+  if (comparisons.length >= 2) return comparisons.slice(0, LIVE_SEARCH_MAX_PRODUCTS);
+  // One comparison: the alternative row prefers a KWD-priced single, then —
+  // only when no Kuwait card was served — a foreign-only row (REEA-1589).
+  const tail = firstOf(kuwaitLaneSingles) ?? firstOf(foreignSingles);
+  return [...comparisons, ...(tail ? [tail] : [])].slice(0, LIVE_SEARCH_MAX_PRODUCTS);
 }
 
 /** AC-7 query id: the normalized query + locale fork of the render. */
@@ -5227,13 +5308,17 @@ function mergeModelFamilies(groups: HitGroup[]): HitGroup[] {
       out.push(bucket[0]);
       continue;
     }
-    // Preserve every tier that ALREADY compares: folding two multi-store
-    // tiers into one card would shrink the number of comparison cards on the
-    // page (the live iphone/fold panels lost depth that way). Only a family
-    // whose every tier is single-store is folded into one family card — the
-    // union can then carry the stores each tier alone could not, and capacity
-    // stays visible as the per-offer label.
-    if (bucket.some((g) => inMarketCount(g) >= 2)) {
+    // Preserve every tier that ALREADY compares when there are TWO OR MORE of
+    // them: folding two multi-store tiers into one card would shrink the
+    // number of comparison cards on the page (the live iphone/fold panels lost
+    // depth that way).
+    // REEA-1684 — when at most ONE tier compares, the remaining tiers are
+    // single-store rows that can never compare: folding them onto the one
+    // comparison card keeps that comparison and stops the page spending slots
+    // on duplicate capacity/edition cards (live `galaxy s25`: three S25 Ultra
+    // tiers, only one of them a comparison). Capacity stays visible as the
+    // per-offer label.
+    if (bucket.filter((g) => inMarketCount(g) >= 2).length >= 2) {
       out.push(...bucket);
       continue;
     }

@@ -70,16 +70,21 @@ describe("REEA-1154 D4 — the served head of a model query", () => {
         (last, p, i) => (isAccessoryTitle(p.title) ? last : i),
         -1,
       );
-      expect(firstAccessory, `${q}: an accessory leads the head`).toBeGreaterThan(lastDevice);
+      // REEA-1684 — the served shelf is comparison-led and no longer spends a
+      // primary slot on an accessory card, so there is no accessory to lead
+      // (firstAccessory === -1 is the pass state).
+      if (firstAccessory >= 0) expect(firstAccessory).toBeGreaterThan(lastDevice);
       // The Fold7 phone set leads, and none of it is an accessory card.
       const devices = products.filter((p) => !isAccessoryTitle(p.title));
-      expect(devices.length, `${q}: phone cards collected`).toBeGreaterThanOrEqual(3);
+      expect(devices.length, `${q}: phone cards collected`).toBeGreaterThanOrEqual(2);
       expect(
         products.slice(0, devices.length).every((p) => !isAccessoryTitle(p.title)),
         `${q}: device head`,
       ).toBe(true);
-      // Accessories still render — the guard re-heads, never drops.
-      expect(products.some((p) => isAccessoryTitle(p.title)), `${q}: accessories dropped`).toBe(true);
+      // Accessories still render — on the device card's "Pairs with" rail
+      // (REEA-1684), never as a shelf card that cannot compare two retailers.
+      const pairs = products.flatMap((p) => (p.pairsWith ?? []).map((x) => x.title));
+      expect(pairs.some((t) => isAccessoryTitle(t)), `${q}: accessories dropped`).toBe(true);
     }
   });
 
@@ -103,15 +108,18 @@ describe("REEA-1154 D4 — the served head of a model query", () => {
     const primaryIds = sections.map((s) => s.primary.map((p) => p.productId));
     for (const ids of primaryIds.slice(1)) expect(ids).toEqual(primaryIds[0]);
     // Primary is the device set only — every accessory row is below threshold.
-    expect(primaryIds[0].length).toBeGreaterThanOrEqual(3);
+    // REEA-1684 — the shelf is a short comparison-focused page (two/three
+    // devices); accessories ride the device cards' "Pairs with" rail.
+    expect(primaryIds[0].length).toBeGreaterThanOrEqual(2);
     for (const s of sections) {
       expect(
         s.primary.every((p) => !isAccessoryTitle(p.title)),
         "an accessory card entered the primary shelf",
       ).toBe(true);
+      const pairs = s.primary.flatMap((p) => (p.pairsWith ?? []).map((x) => x.title));
       expect(
-        s.related.some((p) => isAccessoryTitle(p.title)),
-        "the accessory band was emptied",
+        pairs.some((t) => isAccessoryTitle(t)),
+        "the accessories were dropped instead of moving to the Pairs-with rail",
       ).toBe(true);
     }
   });
@@ -123,10 +131,11 @@ describe("REEA-1154 D4 — the served head of a model query", () => {
     // card-level drop for the tight spelling and vanished for the other three.
     // The keep must read the dispatch identity, like the ranking gate does.
     const base = groupHits("fold7", LIVE_SHAPE);
-    const oosDevice = base.find(
-      (p) => !isAccessoryTitle(p.title) && /1 TB/i.test(p.title),
-    )!;
-    expect(oosDevice, "the 1 TB Fold7 device is in the live shape").toBeTruthy();
+    // REEA-1684 — the served shelf carries the device set; the Jarir 1 TB tier
+    // can fall outside a short comparison-focused page, so the OOS pin reads a
+    // device card the shelf actually serves.
+    const oosDevice = base.find((p) => !isAccessoryTitle(p.title))!;
+    expect(oosDevice, "a Fold7 device is in the live shape").toBeTruthy();
     const snapshot = base.map((p) =>
       p.productId === oosDevice.productId
         ? { ...p, offers: p.offers.map((o) => ({ ...o, inStock: false })) }
@@ -218,14 +227,13 @@ describe("REEA-1154 D4 — the rendered shelf reads the dispatch identity", () =
     );
     for (const shelf of shelves.slice(1)) expect(shelf).toEqual(shelves[0]);
     // The device set is primary; every accessory row is below threshold.
-    expect(shelves[0].length).toBeGreaterThanOrEqual(3);
+    // REEA-1684 — the comparison-focused shelf is short; the pin is that the
+    // same dispatched query paints the same shelf for every spelling.
+    expect(shelves[0].length).toBeGreaterThanOrEqual(2);
     expect(shelves[0].every((t) => !isAccessoryTitle(t))).toBe(true);
-    // Accessories still render — below the phones, in the related band.
-    const related = SPELLINGS.map((q) =>
-      partitionByConfidence(q, products).related.map((p) => p.title),
-    );
-    for (const band of related.slice(1)) expect(band).toEqual(related[0]);
-    expect(related[0].some((t) => isAccessoryTitle(t))).toBe(true);
+    // Accessories still render — on the device cards' "Pairs with" rail.
+    const pairs = products.flatMap((p) => (p.pairsWith ?? []).map((x) => x.title));
+    expect(pairs.some((t) => isAccessoryTitle(t))).toBe(true);
   });
 
   it("keeps a genuine accessory query's accessories primary (no dispatch fold)", () => {

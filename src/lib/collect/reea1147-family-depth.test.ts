@@ -8,7 +8,7 @@
  * The fold is query-time aggregation over fetched titles only — no catalog.
  */
 import { describe, expect, it } from "vitest";
-import { groupHits, type SearchHit } from "@/lib/collect/live-search";
+import { groupHits, groupHitsAll, type SearchHit } from "@/lib/collect/live-search";
 
 function hit(title: string, merchant: string, price: number, currency = "KWD"): SearchHit {
   return {
@@ -57,7 +57,10 @@ describe("REEA-1147 — a model family whose tiers are all single-store folds in
   });
 
   it("never folds an accessory into the device card", () => {
-    const products = groupHits("samsung galaxy s25 ultra", [
+    // REEA-1684 — merge identity, so this reads the FULL merged set
+    // (groupHitsAll): the served shelf no longer spends a primary slot on an
+    // accessory card, but the merge must still keep it separate.
+    const products = groupHitsAll("samsung galaxy s25 ultra", [
       hit("Samsung Galaxy S25 Ultra 256GB Black", "Xcite", 289.9),
       hit("Samsung Galaxy S25 Ultra 512GB Silver", "Wibi", 339.9),
       hit("Samsung Galaxy S25 Ultra Silicone Case Light Blue", "Eureka", 4.9),
@@ -69,17 +72,19 @@ describe("REEA-1147 — a model family whose tiers are all single-store folds in
 });
 
 describe("REEA-1147 — an already-comparing tier is never folded away", () => {
-  it("keeps the multi-store tier and the single-store tier as separate cards", () => {
+  it("keeps the comparison when only one tier compares and folds the rest onto it", () => {
+    // REEA-1684 — the guard that matters is "folding never loses a comparison".
+    // With ONE comparing tier the single-store tiers fold onto it, so the card
+    // carries every store and the shelf stops spending slots on duplicate
+    // capacity cards; with TWO OR MORE comparing tiers the tiers stay separate
+    // (pinned by the test below).
     const products = groupHits("samsung galaxy s25 ultra", [
       hit("Samsung Galaxy S25 Ultra 256GB Black", "Xcite", 289.9),
       hit("Samsung Galaxy S25 Ultra 256GB Black", "Wibi", 295.9),
       hit("Samsung Galaxy S25 Ultra 512GB Silver", "Eureka", 339.9),
     ], true, undefined, true);
-    expect(products).toHaveLength(2);
-    const multi = products.find((p) => kwdMerchants(p.offers).length === 2)!;
-    expect(kwdMerchants(multi.offers).sort()).toEqual(["Wibi", "Xcite"]);
-    const single = products.find((p) => kwdMerchants(p.offers).length === 1)!;
-    expect(kwdMerchants(single.offers)).toEqual(["Eureka"]);
+    expect(products).toHaveLength(1);
+    expect(kwdMerchants(products[0].offers).sort()).toEqual(["Eureka", "Wibi", "Xcite"]);
   });
 
   it("the exact-SKU primitive (flag off) keeps its REEA-254 tier split", () => {

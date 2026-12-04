@@ -62,20 +62,26 @@ describe("REEA-1143 AC1 — category queries lead with the class product", () =>
     const titles = titlesFor("air fryer", hits);
     const intent = categoryIntent("air fryer")!;
     expect(intent).not.toBeNull();
-    expect(titles.slice(0, 3).map((t) => categoryRowClass(intent, t))).toEqual([
-      "product",
+    // REEA-1684 — a no-comparison shelf is a short Kuwait-first page (two
+    // rows) instead of six single-store rows, so the comparison share the R2
+    // gate reads is not diluted by cards that can never compare two KWD
+    // retailers. The AC's intent — class products lead, complements trail —
+    // is asserted over what is served.
+    expect(titles.length).toBeGreaterThanOrEqual(2);
+    expect(titles.map((t) => categoryRowClass(intent, t))).toEqual([
       "product",
       "product",
     ]);
-    // The complement aisle is behind every class product.
+    // The complement aisle is behind every class product; a short page may
+    // carry no complement at all (-1), which satisfies the AC.
     const firstComplement = titles.findIndex((t) => categoryRowClass(intent, t) === "complement");
     const lastProduct = titles.reduce(
       (last, t, i) => (categoryRowClass(intent, t) === "product" ? i : last),
       -1,
     );
-    expect(firstComplement).toBeGreaterThan(lastProduct);
-    expect(titles.slice(0, 3)).not.toContain("Air Fryer Baking Paper Liners 100 Sheets");
-    expect(titles.slice(0, 3)).not.toContain("Air Fryer Toy with Light & Sound");
+    if (firstComplement >= 0) expect(firstComplement).toBeGreaterThan(lastProduct);
+    expect(titles).not.toContain("Air Fryer Baking Paper Liners 100 Sheets");
+    expect(titles).not.toContain("Air Fryer Toy with Light & Sound");
   });
 
   it("ps5: console + controllers outrank games, cartridges, cases and bags", () => {
@@ -100,14 +106,20 @@ describe("REEA-1143 AC1 — category queries lead with the class product", () =>
     // noun list, so the model-identity guard does not turn it into a model query.
     expect(intent.id).toBe("gaming-console");
     // REEA-1140 — Alpine Green is a colourway of the same DualSense card, so
-    // this fixture carries TWO class products, not three: the console and the
-    // merged controller. Both lead; a complement may follow them.
-    expect(titles.slice(0, 2).map((t) => categoryRowClass(intent, t))).toEqual([
-      "product",
-      "product",
-    ]);
-    expect(titles.slice(0, 2)).not.toContain("USTM PS5 Cartridge");
-    expect(titles.slice(0, 2)).not.toContain("PS5 NBA 2K27 for PlayStation 5");
+    // this fixture carries ONE merged class product. REEA-1684 — the served
+    // shelf is comparison-led: the merged controller is the comparison and the
+    // single alternative slot is the next-best Kuwait card (the console is a
+    // Saudi-priced Jarir row). A complement never displaces the class product.
+    expect(categoryRowClass(intent, titles[0])).toBe("product");
+    expect(titles[0]).toBe("Sony PS5 DualSense Wireless Controller");
+    expect(titles[0]).not.toBe("USTM PS5 Cartridge");
+    expect(titles[0]).not.toBe("PS5 NBA 2K27 for PlayStation 5");
+    const firstComplement = titles.findIndex((t) => categoryRowClass(intent, t) === "complement");
+    const lastProduct = titles.reduce(
+      (last, t, i) => (categoryRowClass(intent, t) === "product" ? i : last),
+      -1,
+    );
+    if (firstComplement >= 0) expect(firstComplement).toBeGreaterThan(lastProduct);
     // The Alpine Green listing folded into the base controller card.
     expect(titles).toContain("Sony PS5 DualSense Wireless Controller");
     expect(titles).not.toContain("Sony PS5 DualSense Wireless Controller Alpine Green");
@@ -122,8 +134,10 @@ describe("REEA-1143 AC1 — category queries lead with the class product", () =>
       hit({ title: "Gamvity S2 Triple Laptop Screen Extender 14 Inch", merchant: "Quadra Stores", price: 40 }),
     ]);
     const laptopIntent = categoryIntent("laptop")!;
-    expect(laptopTitles.slice(0, 3).map((t) => categoryRowClass(laptopIntent, t))).toEqual([
-      "product",
+    // REEA-1684 — no comparison in this fixture, so the page is the short
+    // Kuwait-first head: every served row is a class product.
+    expect(laptopTitles.length).toBeGreaterThanOrEqual(2);
+    expect(laptopTitles.map((t) => categoryRowClass(laptopIntent, t))).toEqual([
       "product",
       "product",
     ]);
@@ -136,8 +150,11 @@ describe("REEA-1143 AC1 — category queries lead with the class product", () =>
       hit({ title: "Replacement Earpads Cushion for Headphones", merchant: "Jarir", price: 3 }),
     ]);
     const headphoneIntent = categoryIntent("headphones")!;
-    expect(headphoneTitles.slice(0, 3).map((t) => categoryRowClass(headphoneIntent, t))).toEqual([
-      "product",
+    // REEA-1684 — the headphone shelf has no comparison in this fixture, so it
+    // serves its two Kuwait-first class products; the travel case rides the
+    // device cards' "Pairs with" rail instead of a shelf slot.
+    expect(headphoneTitles.length).toBeGreaterThanOrEqual(2);
+    expect(headphoneTitles.map((t) => categoryRowClass(headphoneIntent, t))).toEqual([
       "product",
       "product",
     ]);
@@ -164,8 +181,15 @@ describe("REEA-1143 AC2 — exact-model queries keep the untouched ladder", () =
       hit({ title: "Uniq Hybrid MagSafe Case for Samsung Galaxy Z Fold 7", merchant: "Wibi", price: 5 }),
     ]);
     expect(titles[0]).toContain("Fold7");
-    // The cases still render (the query can be about them); the phone leads.
-    expect(titles).toContain("for Samsung Z Fold 7 Case Clear, Compatible with MagSafe");
+    // REEA-1684 — the phone leads the comparison-focused shelf, and the cases
+    // still render on its "Pairs with" rail instead of spending a shelf slot
+    // on a card that can never compare two KWD retailers.
+    const pairs = groupHits("fold 7", [
+      hit({ title: "Samsung Galaxy Z Fold7, 5G, 12 GB RAM", merchant: "Xcite", price: 380 }),
+      hit({ title: "for Samsung Z Fold 7 Case Clear, Compatible with MagSafe", merchant: "Amazon.eg", price: 2 }),
+      hit({ title: "Uniq Hybrid MagSafe Case for Samsung Galaxy Z Fold 7", merchant: "Wibi", price: 5 }),
+    ]).flatMap((p) => (p.pairsWith ?? []).map((x) => x.title));
+    expect(pairs).toContain("for Samsung Z Fold 7 Case Clear, Compatible with MagSafe");
   });
 
   it("iPhone 17 Pro leads with the phone, not the case", () => {
@@ -177,8 +201,13 @@ describe("REEA-1143 AC2 — exact-model queries keep the untouched ladder", () =
     ]);
     expect(titles[0]).toContain("iPhone 17 Pro");
     expect(titles[0]).not.toContain("Case");
-    // The accessory is still rendered — exact-model queries never drop it.
-    expect(titles).toContain("Apple iPhone 17 Pro Silicone Case with MagSafe");
+    // The accessory still renders — on the device card's "Pairs with" rail
+    // (REEA-1684); it never takes a comparison shelf slot.
+    const pairs = groupHits("iphone 17 pro", [
+      hit({ title: "Apple iPhone 17 Pro Silicone Case with MagSafe", merchant: "Wibi", price: 2 }),
+      hit({ title: "Apple iPhone 17 Pro 256GB Silver", merchant: "Xcite", price: 389 }),
+    ]).flatMap((p) => (p.pairsWith ?? []).map((x) => x.title));
+    expect(pairs).toContain("Apple iPhone 17 Pro Silicone Case with MagSafe");
   });
 });
 

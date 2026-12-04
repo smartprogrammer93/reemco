@@ -38,6 +38,7 @@ import {
   STAGE_TAIL_HEADROOM_MS,
   eurekaHits,
   groupHits,
+  groupHitsAll,
   jarirHits,
   luluHits,
   nahdiAlgoliaHits,
@@ -687,7 +688,7 @@ describe("groupHits", () => {
     // Mirrors the live q=fold7 answers: three phone listings across
     // Xcite/Eureka/Jarir plus accessory-class listings that previously folded
     // into the phone card and pushed the SAR 69 case price under the badge.
-    const products = groupHits("fold7", [
+    const products = groupHitsAll("fold7", [
       hit({ title: "Samsung Galaxy Z Fold7 Phone Black", merchant: "Xcite", price: 429.9, url: "https://xcite.example/fold7-black" }),
       hit({ title: "Samsung Galaxy Z Fold7 Phone", merchant: "Eureka", price: 494.9, url: "https://eureka.example/fold7" }),
       hit({ title: "Samsung Galaxy Z Fold7 256GB 12GB Ram 5G Black", merchant: "Jarir", price: 7699, currency: "SAR", url: "https://jarir.example/fold7" }),
@@ -708,7 +709,7 @@ describe("groupHits", () => {
   });
 
   it("REEA-192: Arabic accessory markers classify the same way (كفر / جراب)", () => {
-    const products = groupHits("fold7", [
+    const products = groupHitsAll("fold7", [
       hit({ title: "Samsung Galaxy Z Fold7 Phone Black", merchant: "Xcite", price: 429.9, url: "https://xcite.example/fold7-black" }),
       hit({ title: "جراب سامسونج جلاكسي Z Fold7", merchant: "Jarir", price: 59, currency: "SAR", url: "https://jarir.example/jirab" }),
     ]);
@@ -909,7 +910,7 @@ describe("groupHits", () => {
 
   it("REEA-254: storage tiers still split; a single colour keeps the plain card", () => {
     // No fuzzy merge across capacities: 512GB is its own decision unit.
-    const products = groupHits("iphone 17 pro", [
+    const products = groupHitsAll("iphone 17 pro", [
       hit({ title: 'Apple iPhone 17 Pro 6.3" 256GB - Silver', merchant: "Xcite", price: 429.9, url: "https://xcite.example/256" }),
       hit({ title: "Apple iPhone 17 Pro, 256 GB, Silver, 5G, Apple A19 Pro", merchant: "Jarir", currency: "SAR", price: 1500, url: "https://jarir.example/256" }),
       hit({ title: 'Apple iPhone 17 Pro Max 6.9" 512GB Silver', merchant: "Eureka", price: 520, url: "https://eureka.example/512" }),
@@ -2283,7 +2284,7 @@ describe("brand chain (REEA-189)", () => {
 
 describe("relevance-first ranking (REEA-213 Bet 1, REEA-211 acceptance)", () => {
   it("query `iPhone 17 Pro`: phone cards lead, plain Pro before Pro Max, the cheap case sits below", () => {
-    const products = groupHits("iPhone 17 Pro", [
+    const products = groupHitsAll("iPhone 17 Pro", [
       hit({ title: "Techpick Bundle Pack for Apple iPhone 17 Pro Series", merchant: "Blink", price: 19.9, url: "https://blink.example/pack", brand: "Techpick" }),
       hit({ title: "Apple iPhone 17 Pro Max 512GB Black", merchant: "Jarir", country: "SA", currency: "SAR", price: 470, url: "https://jarir.example/17pm", brand: "Apple" }),
       hit({ title: "Case for iPhone 17 Pro Silicone Cover Black", merchant: "Amazon.eg", country: "EG", currency: "EGP", price: 9.9, url: "https://amazon.example/dp/c1", brand: "RINGKE" }),
@@ -2314,7 +2315,7 @@ describe("relevance-first ranking (REEA-213 Bet 1, REEA-211 acceptance)", () => 
     const washer = hit({ title: "غسالة فريش 10 كجم حوض واحد", merchant: "Xcite", price: 89, url: "https://xcite.example/w1", brand: "Fresh" });
     const toy = hit({ title: "غسالة، لعب الاطفال التظاهر", merchant: "Jarir", country: "SA", currency: "SAR", price: 12, url: "https://jarir.example/toy", brand: "Non Branded" });
     const paint = hit({ title: "Marabu Air Top Color 250ml آمن للغسل في غسالة الاطباق", merchant: "Sultan Center", price: 4, url: "https://sultan.example/p1", brand: "Marabu" });
-    const products = groupHits("غسالة", [paint, toy, washer]);
+    const products = groupHitsAll("غسالة", [paint, toy, washer]);
     expect(products.map((p) => p.title)).toEqual([
       "غسالة فريش 10 كجم حوض واحد",
       "غسالة، لعب الاطفال التظاهر",
@@ -2326,7 +2327,7 @@ describe("relevance-first ranking (REEA-213 Bet 1, REEA-211 acceptance)", () => 
   });
 
   it("query `iPhone 17 Pro Max`: Pro Max phones lead, plain Pro falls below them", () => {
-    const products = groupHits("iPhone 17 Pro Max", [
+    const products = groupHitsAll("iPhone 17 Pro Max", [
       hit({ title: "Clear Case for iPhone 17 Pro Max Silicone", merchant: "Blink", price: 9.9, url: "https://blink.example/c2", brand: "RINGKE" }),
       hit({ title: "Apple iPhone 17 Pro Max, 512 GB Black", merchant: "Jarir", country: "SA", currency: "SAR", price: 470, url: "https://jarir.example/17pm5", brand: "Apple" }),
       hit({ title: "Apple iPhone 17 Pro Max 256GB Black", merchant: "Eureka", price: 429.9, url: "https://eureka.example/17pm", brand: "Apple" }),
@@ -2345,7 +2346,7 @@ describe("relevance-first ranking (REEA-213 Bet 1, REEA-211 acceptance)", () => 
     // Live-shape repro from QA (REEA-222 Q3): the cheap Instax camera
     // answers none of the query tokens; it must not ride the lead bucket on
     // its low price and steal the single badge from the phones.
-    const products = groupHits("iPhone 17 Pro Max", [
+    const products = groupHitsAll("iPhone 17 Pro Max", [
       hit({ title: "Fujifilm Instax Mini 41 Instant Camera, Classic Design", merchant: "Blink", price: 44, url: "https://blink.example/instax", brand: "Fujifilm" }),
       hit({ title: "Apple iPhone 17 Pro Max 256GB Orange", merchant: "Xcite", price: 379.9, url: "https://xcite.example/17pmo", brand: "Apple" }),
       hit({ title: "Apple iPhone 17 Pro Max 512GB Black", merchant: "Jarir", country: "SA", currency: "SAR", price: 429.9, url: "https://jarir.example/17pm5", brand: "Apple" }),
@@ -3098,7 +3099,7 @@ describe("REEA-486 grouped offer cards — one card per product identity", () =>
     // devices plus a case. The Japanese-Version tails fold onto their own
     // line (eSIM / plain), never onto a sibling model and never away from
     // the row they label.
-    const products = groupHits("iPhone 17 Pro", [
+    const products = groupHitsAll("iPhone 17 Pro", [
       hit({ title: "Apple iPhone 17 Pro - Japanese Version (eSIM)", merchant: "Eureka", price: 429.9, url: "https://eureka.example/17p-jp", collectedAt: "2026-09-10T08:00:02.000Z" }),
       hit({ title: "Apple iPhone 17 Pro Silicone Case", merchant: "Blink", price: 12.9, url: "https://blink.example/case" }),
       hit({ title: "Apple iPhone 17 Pro Max - Japanese Version", merchant: "Jarir", country: "SA", currency: "SAR", price: 1900, url: "https://jarir.example/17pm-jp", collectedAt: "2026-09-10T08:00:03.000Z" }),
@@ -3251,11 +3252,11 @@ describe("REEA-592 — category-aware Alternatives ranking (REEA-575 spec R1-R4)
     const cheap: SearchHit[] = [8, 9, 10, 11, 12, 13].map((n) =>
       hit({ title: `Apple iPhone ${n} 128GB`, merchant: "Jarir", price: 90 + n, url: `https://jarir.example/n${n}` }),
     );
-    const products = groupHits("iphone 17 pro", [
+    const products = groupHitsAll("iphone 17 pro", [
       hit({ title: PHONE, merchant: "Xcite", price: 419, url: "https://xcite.example/p1" }),
       ...cheap,
       hit({ title: "Apple Clear Case for iPhone Air", merchant: "Xcite", price: 12, url: "https://xcite.example/c2" }),
-    ]);
+    ], true);
     const phone = products.find((p) => p.title === PHONE)!;
     // Six cheaper devices in-family; the row caps at five, cheapest-first.
     expect(phone.alternatives).toHaveLength(5);
@@ -3271,12 +3272,12 @@ describe("REEA-592 — category-aware Alternatives ranking (REEA-575 spec R1-R4)
 
 describe("REEA-592 — QA handback classes on real queries (REEA-610 handback)", () => {
   it("Philips air fryer: cookbooks and Avent soothers never lead Alternatives", () => {
-    const products = groupHits("philips airfryer", [
+    const products = groupHitsAll("philips airfryer", [
       hit({ title: "Philips Airfryer Essential Line HD9200", merchant: "Xcite", price: 39.9, url: "https://xcite.example/af1" }),
       hit({ title: "Philips Airfryer HD9257 Compact", merchant: "Xcite", price: 32.5, url: "https://xcite.example/af2" }),
       hit({ title: "Philips Avent Natural Soother", merchant: "Jarir", price: 6.9, url: "https://jarir.example/av1" }),
       hit({ title: "Paleo Cooking with Your Air Fryer: 75 Recipes", merchant: "Blink", price: 4.5, url: "https://blink.example/bk1" }),
-    ]);
+    ], true);
     const fryer = products.find((p) => p.title === "Philips Airfryer Essential Line HD9200")!;
     // R1 — the air-fryer comparables lead; the soother (different named job,
     // shared brand notwithstanding) and the recipe book stay out entirely.
@@ -3309,7 +3310,7 @@ describe("REEA-721 — family-led first card, merged twins, bounded head lists",
     // sits right behind the leading brand word), and its KD 2.90 figure used
     // to win the inside-tier price tiebreak — the shopper's first card read
     // as a case. The family row leads its tier; the case follows it.
-    const products = groupHits("iPhone 17 Pro", [
+    const products = groupHitsAll("iPhone 17 Pro", [
       hit({ title: "Apple iPhone 17 Pro Silicone Case", merchant: "Blink", price: 2.9, url: "https://blink.example/case" }),
       hit({ title: "Apple iPhone 17 Pro 256GB", merchant: "Xcite", price: 419.9, url: "https://xcite.example/17p" }),
     ]);

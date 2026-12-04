@@ -138,9 +138,12 @@ describe("REEA-1589 — the shelf keeps Kuwait-lane cards", () => {
     // REEA-1238 AC 7B-2R keeps the tail at ONE: the comparison plus one
     // Kuwait-lane single (1/2 = 50% depth). The pre-change shelf spent that
     // slot on Aster's foreign-only row and dropped every Sultan Center row.
+    // REEA-1684 — market-first order: the KWD-priced Sultan Center row now
+    // LEADS the SAR/AED cross-market pair, so the primary card is the one the
+    // shopper can act on in Kuwait (R2-7).
     expect(products).toHaveLength(2);
-    expect(merchants[0]).toEqual(expect.arrayContaining(["Danube Home", "BinSina"]));
-    expect(merchants[1]).toEqual(["Sultan Center"]);
+    expect(merchants[0]).toEqual(["Sultan Center"]);
+    expect(merchants[1]).toEqual(expect.arrayContaining(["Danube Home", "BinSina"]));
   });
 
   it("keeps the in-market comparison card above the foreign-only tail", () => {

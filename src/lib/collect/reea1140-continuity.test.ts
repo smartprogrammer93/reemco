@@ -21,7 +21,7 @@ import {
   productSlugFor,
   storageFromListingUrl,
 } from "@/lib/collect/canonical-product";
-import { groupHits, type SearchHit } from "@/lib/collect/live-search";
+import { groupHits, groupHitsAll, type SearchHit } from "@/lib/collect/live-search";
 
 function hit(title: string, merchant: string, price: number, url: string): SearchHit {
   return { title, merchant, price, currency: "KWD", url, inStock: true, country: "KW" };
@@ -143,7 +143,13 @@ describe("REEA-1140 — canonical slug comes from the merge identity, not a titl
         "https://blink.com.kw/products/samsung-galaxy-z-fold7-16-gb-ram-1-tb",
       ),
     ]);
-    expect(products.map((p) => p.productId).sort()).toEqual([
+    // REEA-1684 — merge identity reads the FULL merged set (groupHitsAll): the
+    // served shelf no longer spends slots on every capacity tier.
+    expect(groupHitsAll("fold 7", [
+      hit("Samsung Galaxy Z Fold7, 5G, 12 GB RAM", "Xcite", 379.9, "https://www.xcite.com/samsung-galaxy-z-fold7-5g-256gb-phone-silver/p"),
+      hit("Samsung Galaxy Z Fold7  5G 512Phone - Black", "Xcite", 399.9, "https://www.xcite.com/samsung-galaxy-z-fold7-5g-512gb-phone-blue/p"),
+      hit("Samsung Galaxy Z Fold7, 5G, 16 GB RAM, 1 TB", "Blink", 465, "https://blink.com.kw/products/samsung-galaxy-z-fold7-16-gb-ram-1-tb"),
+    ]).map((p) => p.productId).sort()).toEqual([
       "samsung-galaxy-z-fold7-1tb",
       "samsung-galaxy-z-fold7-256gb",
       "samsung-galaxy-z-fold7-512gb",

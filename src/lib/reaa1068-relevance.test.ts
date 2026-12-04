@@ -25,7 +25,7 @@ import {
   relevanceTier,
 } from "@/lib/relevance";
 import { queryGatePasses } from "@/lib/collect/search-fallback";
-import { groupHits, xciteHits, type SearchHit } from "@/lib/collect/live-search";
+import { groupHits, groupHitsAll, xciteHits, type SearchHit } from "@/lib/collect/live-search";
 
 const MIN_SCORE = 0.25;
 
@@ -171,7 +171,9 @@ describe("REEA-1068 — compact model spelling", () => {
       hit({ title: "Samsung Galaxy Z Fold7, 5G, 12 GB RAM", merchant: "Eureka", price: 494.9, url: "https://eureka.example/f7" }),
       hit({ title: cameraGlass, merchant: "Wibi", price: 5.5, url: "https://wibi.example/f7-glass" }),
     ];
-    const products = groupHits("fold7", hits);
+    // REEA-1684 — merge identity reads the full merged set; the served shelf
+    // no longer spends a slot on the accessory card itself.
+    const products = groupHitsAll("fold7", hits);
     const phone = products.find((p) => p.title.includes("Fold7") && !isAccessoryTitle(p.title));
     expect(phone).toBeDefined();
     // The KD 5.50 lens cover is not one of the phone card's offers…

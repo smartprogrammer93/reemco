@@ -167,7 +167,12 @@ describe("REEA-1674 — consumable shelf-breadth policy", () => {
     expect(shelf.every((p) => comparisonMerchantCount(p.offers, null) >= 2)).toBe(true);
   });
 
-  it("keeps the single tail on an electronics shelf", () => {
+  it("spends an electronics shelf's slots on comparisons once two exist", () => {
+    // REEA-1684 — the one-single tail is now reserved for a ONE-comparison
+    // shelf on every aisle (REEA-1238 AC 7B-2R): a shelf that already carries
+    // two comparisons is a full comparison page, and a single-store row on it
+    // only dilutes the Kuwait-price share the R2-2 gate reads. The tail is
+    // still served where it matters — see the one-comparison case below.
     const hits = [
       hit("Dell XPS Plus Laptop 512GB", "Xcite", 300),
       hit("Dell XPS Plus Laptop 512GB", "Eureka", 310),
@@ -176,7 +181,23 @@ describe("REEA-1674 — consumable shelf-breadth policy", () => {
       hit("Samsung Monitor 27 inch", "Jarir", 90, "SAR"),
     ];
     const shelf = groupHits("laptop", hits, false, "en", true);
-    expect(shelf).toHaveLength(3);
-    expect(shelf[2].offers[0].merchant).toBe("Jarir");
+    expect(shelf).toHaveLength(2);
+    expect(shelf.every((p) => comparisonMerchantCount(p.offers, null) >= 2)).toBe(true);
+  });
+
+  it("keeps the single tail on a one-comparison electronics shelf", () => {
+    const hits = [
+      hit("Dell XPS Plus Laptop 512GB", "Xcite", 300),
+      hit("Dell XPS Plus Laptop 512GB", "Eureka", 310),
+      hit("Samsung Monitor 27 inch", "Jarir", 90, "SAR"),
+    ];
+    const shelf = groupHits("laptop", hits, false, "en", true);
+    expect(shelf).toHaveLength(2);
+    expect(shelf[0].offers.map((o) => o.merchant)).toEqual(
+      expect.arrayContaining(["Xcite", "Eureka"]),
+    );
+    // The alternative row prefers a Kuwait card; Jarir (SA) is the only other
+    // lane here, so it takes the slot rather than leaving a lone comparison.
+    expect(shelf[1].offers[0].merchant).toBe("Jarir");
   });
 });
