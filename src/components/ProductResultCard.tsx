@@ -85,6 +85,9 @@ function verifyTitleFor(reason: string | undefined, t: ReturnType<typeof getStri
   switch (reason) {
     case "outlier_high":
     case "outlier_low":
+    // REEA-1646 (R5) — below 0.6× the same-product cross-retailer median and
+    // not yet confirmed by a second read: same "far from typical" sentence.
+    case "below_market_median":
       return t.verifyOutlier;
     case "currency_mis_map":
       return t.verifyCurrency;

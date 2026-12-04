@@ -97,6 +97,10 @@ import {
   logSanitySummary,
   type CohortSanity,
 } from "@/lib/collect/price-sanity";
+// REEA-1646 (R5) — the price-plausibility guardrail: an offer below 0.6× the
+// same-canonical-product cross-retailer median is flagged and never crowned
+// until a later read confirms it. Runs on the served groups below.
+import { applyPricePlausibilityGuard } from "@/lib/collect/price-plausibility";
 import {
   canonicalFields,
   canonicalKey,
@@ -4471,6 +4475,34 @@ function finalizeGroups(
   const groups = mergeSameTitleGroups(selected);
   const scrapedAt = new Date().toISOString(); // real collection completion time
   const scrapedAtEpochMs = Date.parse(scrapedAt);
+
+  // REEA-1646 (R5) — price-plausibility guardrail. The cohort pass above is
+  // query-wide; this pass reads the SAME canonical product's cross-retailer
+  // median inside each served card and flags an offer below 0.6× it. The flag
+  // is applied to the one per-offer verdict map every render component and
+  // rollup reads, so a flagged price stays visible/labelled but never wins the
+  // crown, the "from" figure or a comparison lane. A later read that confirms
+  // the price AND the canonical identity leaves the offer "ok".
+  if (sanity) {
+    const plausibility = applyPricePlausibilityGuard(groups, { now: scrapedAtEpochMs });
+    for (const [hit, ratio] of plausibility.flagged) {
+      // A stronger pre-existing flag (no usable price / currency mis-map /
+      // the 0.1 floor) is never downgraded by this rule.
+      if (sanity.byOffer.get(hit)?.status === "flagged") continue;
+      sanity.byOffer.set(hit, {
+        status: "flagged",
+        reason: "below_market_median",
+        ratioToMedian: ratio,
+      });
+      sanity.summary.flaggedByReason.below_market_median =
+        (sanity.summary.flaggedByReason.below_market_median ?? 0) + 1;
+      const adapter = (sanity.summary.perAdapter[hit.merchant] ??= {
+        offers: 0,
+        flagged: 0,
+      });
+      adapter.flagged += 1;
+    }
+  }
 
   // REEA-1178 AC1 — ONE productId per card, guaranteed. A "+ Wireless Charger"
   // bundle is accessory-classed (the REEA-192 gate sees "charger") so it forms

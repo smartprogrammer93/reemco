@@ -42,6 +42,11 @@ export function isPossibleMismatchOffer(offer: SanityBearing): boolean {
   if (!sanity) return false;
   const ratio = sanity.ratioToMedian;
   if (sanity.reason === "currency_mis_map" || sanity.reason === "price_unavailable") return true;
+  // REEA-1646 (R5) — a price below 0.6× the same-canonical-product
+  // cross-retailer median is implausible until a second read confirms it: it
+  // never crowns, never sets the "from" figure and never counts as a
+  // comparison lane. It stays visible with its own price and warning.
+  if (sanity.reason === "below_market_median") return true;
   if (sanity.reason === "outlier_low") return ratio == null || ratio < POSSIBLE_MISMATCH_RATIO;
   if (sanity.status === "ok") return typeof ratio === "number" && ratio < POSSIBLE_MISMATCH_RATIO;
   return false;

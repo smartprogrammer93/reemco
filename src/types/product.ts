@@ -16,7 +16,14 @@ export type SanityReason =
   | "outlier_low"
   | "currency_mis_map"
   | "unclassified_variant"
-  | "price_unavailable";
+  | "price_unavailable"
+  /**
+   * REEA-1646 (R5) — the offer is below 0.6× the cross-retailer median for the
+   * SAME canonical product and a later read has not confirmed the price yet.
+   * It stays visible, labelled, and is excluded from the crown/rollups until
+   * a second read confirms it (lib/collect/price-plausibility.ts).
+   */
+  | "below_market_median";
 
 export interface OfferSanity {
   status: "ok" | "flagged";
