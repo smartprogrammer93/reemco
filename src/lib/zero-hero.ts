@@ -33,6 +33,10 @@ export interface ZeroHeroDecision {
   kind: ZeroHeroKind;
   /** The closest card title the line names, or null when there is none. */
   closestTitle: string | null;
+  /** REEA-1541 AC-2 — true when the query's product type is known and no
+   *  card names it, so the line says "no same-category match" rather than
+   *  naming a different product. */
+  noSameCategory: boolean;
 }
 
 /**
@@ -46,6 +50,11 @@ export interface ZeroHeroDecision {
  * (`model-accessory`), but the rendered sentence is the single AC-10
  * similar-items line; a category word states that same line (AC-10) whether or
  * not in-category products lead; every other zero-hero shelf states it too.
+ *
+ * REEA-1541 — `noSameCategory` carries the relevance gate's verdict: a query
+ * whose product type is known but absent from every card makes the line state
+ * that plainly instead of naming a product that only shared a token (a book
+ * under a vitamin query, a tin of popcorn under a microwave query).
  */
 export function zeroHeroDecision(input: {
   intent: QueryIntent | null;
@@ -53,8 +62,16 @@ export function zeroHeroDecision(input: {
   accessoryCount: number;
   hasCards: boolean;
   closestTitle?: string | null;
+  noSameCategory?: boolean;
 }): ZeroHeroDecision | null {
-  const { intent, heroCount, accessoryCount, hasCards, closestTitle = null } = input;
+  const {
+    intent,
+    heroCount,
+    accessoryCount,
+    hasCards,
+    closestTitle = null,
+    noSameCategory = false,
+  } = input;
   // A pre-classifier feed makes no claim it cannot support.
   if (intent === null) return null;
   // An accessory query's answer IS its accessories: no hero is claimed, but
@@ -66,11 +83,11 @@ export function zeroHeroDecision(input: {
   // in-category products lead the hero band, the page states that it is
   // showing similar items, so it never implies an exact answer.
   if (intent === "category") {
-    return { kind: "similar", closestTitle };
+    return { kind: "similar", closestTitle, noSameCategory };
   }
   if (heroCount > 0) return null;
   if (intent === "model" && accessoryCount > 0) {
-    return { kind: "model-accessory", closestTitle };
+    return { kind: "model-accessory", closestTitle, noSameCategory };
   }
-  return { kind: "similar", closestTitle };
+  return { kind: "similar", closestTitle, noSameCategory };
 }

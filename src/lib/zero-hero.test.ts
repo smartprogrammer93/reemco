@@ -18,6 +18,7 @@ describe("REEA-1430 AC-2 — a model query with only companions states the acces
     expect(decision).toEqual({
       kind: "model-accessory",
       closestTitle: "Sony PS5 DualSense Wireless Controller",
+      noSameCategory: false,
     });
   });
 
@@ -37,7 +38,11 @@ describe("REEA-1430 AC-10 — a category word always states the similar-items li
       hasCards: true,
       closestTitle: "HP Laptop 15.6 inch",
     });
-    expect(decision).toEqual({ kind: "similar", closestTitle: "HP Laptop 15.6 inch" });
+    expect(decision).toEqual({
+      kind: "similar",
+      closestTitle: "HP Laptop 15.6 inch",
+      noSameCategory: false,
+    });
   });
 
   it("returns the similar kind when the category shelf is all non-primary", () => {

@@ -23,13 +23,19 @@
  *  - it must carry at least one offer in a mapped market, so no invented
  *    price and no unmapped-currency KD claim.
  *
- * Ranking is deterministic from the snapshot alone: in-market rows first
- * (a foreign-only row must never take the head), genuine accessories after
- * similar products (REEA-1201's "accessories never fill a primary slot"
- * rule, carried onto the recovery head), then closer matches, then the
- * REEA-1540 comparison depth (a card two Kuwait retailers carry precedes a
- * single-retailer card of equal relevance), then the effective price the card
- * will print, then productId.
+ * Ranking is deterministic from the snapshot alone, and REEA-1541 puts the
+ * relevance gate first: a card that positively names the query's product TYPE
+ * precedes a known companion (a microwave steriliser), which precedes a card
+ * that merely shares a token (a washing machine under `whirlpool microwave`,
+ * microwave popcorn, a book under a vitamin query). The shipped order ranked
+ * by token count and price, so a tin of popcorn could lead three microwave
+ * ovens. Within one type tier the order stays: in-market rows first (a
+ * foreign-only row never takes the head of its tier), genuine accessories
+ * after similar products (REEA-1201 carried onto the recovery head), then
+ * closer matches, then the REEA-1540 comparison depth (a card two Kuwait
+ * retailers carry precedes a single-retailer card of equal relevance), then
+ * the effective price the card will print, then productId. The gate never
+ * drops a card; an unknown query type keeps the shipped order untouched.
  */
 import { HOME_MARKET, marketViewScope, offerMarket, scopeProductsByMarket } from "@/lib/market";
 // REEA-1540 — comparison-first: the recovery head must not put a single-
@@ -41,11 +47,26 @@ import { exactSkuKeep } from "@/lib/relevance";
 import { filterProductsByStock } from "@/lib/stock";
 import { matchedTermsFor } from "@/lib/zero-recovery";
 import { classifyProductScope } from "@/lib/scope-gate";
+import {
+  recoveryTypeForQuery,
+  recoveryTypeMatchFor,
+  type RecoveryTypeMatch,
+} from "@/lib/recovery-relevance";
 import type { CountryCode } from "@/lib/country";
 import type { MatchReason, NormalizedProduct, ProductScope } from "@/types/product";
 
 /** AC-1: at most eight recovery cards on one page. */
 export const RECOVERY_SHELF_CAP = 8;
+
+/** REEA-1541 — type tier order: the queried product, its known companions,
+ *  then a different product that only shared a token. `unknown` (no curated
+ *  type for the query) ties every card and leaves the shipped order intact. */
+const TYPE_RANK: Readonly<Record<RecoveryTypeMatch, number>> = {
+  same: 0,
+  complement: 1,
+  unknown: 2,
+  different: 3,
+};
 
 export interface RecoveryShelfCard {
   product: NormalizedProduct;
@@ -57,6 +78,8 @@ export interface RecoveryShelfCard {
   /** The payload's own relevance verdict, never re-derived in the UI. */
   matchReason: MatchReason;
   productScope: ProductScope;
+  /** REEA-1541 — the card's own product-type verdict against the query. */
+  typeMatch: RecoveryTypeMatch;
 }
 
 /** The verdict the payload carries; classify only when a feed predates it. */
@@ -108,6 +131,7 @@ export function recoveryShelfCards(
     exactSkuKeep(query),
   );
   const seen = new Set<string>();
+  const type = recoveryTypeForQuery(query);
   const candidates: (RecoveryShelfCard & { accessory: boolean; leadPrice: number })[] = [];
   for (const product of filtered) {
     if (seen.has(product.productId)) continue;
@@ -137,13 +161,22 @@ export function recoveryShelfCards(
       market,
       matchReason: verdict.matchReason,
       productScope: verdict.productScope,
+      // REEA-1541 — the product-type verdict the gate ranks on. A query the
+      // table does not know reads `unknown` and ties every card.
+      typeMatch: type === null ? "unknown" : recoveryTypeMatchFor(type, product.title),
       accessory: isGenuineAccessory(verdict),
       leadPrice: effectiveKwdOfOffer(lead),
     });
   }
   candidates.sort(
     (a, b) =>
-      // In-market first: the head must be a Kuwait price, never a foreign row.
+      // REEA-1541 — the relevance gate: the queried product TYPE first, its
+      // known companions next, a different product that only shared a token
+      // last. This outranks market: a foreign microwave still answers a
+      // microwave query better than an in-market washing machine.
+      TYPE_RANK[a.typeMatch] - TYPE_RANK[b.typeMatch] ||
+      // In-market first within the tier: its head must be a Kuwait price,
+      // never a foreign row.
       (a.market === HOME_MARKET ? 0 : 1) - (b.market === HOME_MARKET ? 0 : 1) ||
       // Similar products before genuine accessories (REEA-1201 carried onto
       // the recovery head).
@@ -165,6 +198,7 @@ export function recoveryShelfCards(
     market: card.market,
     matchReason: card.matchReason,
     productScope: card.productScope,
+    typeMatch: card.typeMatch,
   }));
 }
 

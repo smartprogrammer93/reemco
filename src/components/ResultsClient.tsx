@@ -49,7 +49,7 @@ import {
 } from "@/components/ResultsStateLibrary";
 import { PRODUCTS } from "@/lib/feed";
 import { realCouponsFor } from "@/lib/price-composition";
-import { resultsShelfCards, resultsShelfSections, shelfSectionsFromProducts, RESULTS_PAGE_SIZE, CATEGORY_SHELF_CARDS, freshCardsForFlush, paintedIdsAfter, preferRicherSnapshot, shelfCardBudget, payloadIntentOf, heroCountOf, closestCardOf, paintedShelfFromStagesSync, ledgerMerchantsOf } from "@/lib/results-shelf";
+import { resultsShelfCards, resultsShelfSections, shelfSectionsFromProducts, RESULTS_PAGE_SIZE, CATEGORY_SHELF_CARDS, freshCardsForFlush, paintedIdsAfter, preferRicherSnapshot, shelfCardBudget, payloadIntentOf, heroCountOf, paintedShelfFromStagesSync, ledgerMerchantsOf } from "@/lib/results-shelf";
 // REEA-1430 — the zero-hero honesty decision: the ONE pure rule that says when
 // a shelf must state "no exact match" and which card is the closest one.
 import { zeroHeroDecision, type ZeroHeroDecision } from "@/lib/zero-hero";
@@ -99,6 +99,9 @@ import { nearestMatches } from "@/lib/zero-recovery";
 // REEA-1334 — the zero-exact-match recovery shelf: the SAME live snapshot's
 // non-primary rows, rendered as full cards instead of a dead end.
 import { recoveryShelfCards, type RecoveryShelfCard } from "@/lib/recovery-shelf";
+// REEA-1541 — the recovery relevance gate: the closest-match line names a
+// same-product-type card, or says there is none, never a token-only neighbour.
+import { closestRelevantCardOf } from "@/lib/recovery-relevance";
 // REEA-1266 — the ONE provisional-shell marker pair shared with the
 // /api/health funnel walk, so the probe's "still working" detection can never
 // drift from what this renderer actually stamps.
@@ -880,6 +883,24 @@ function recoveryStampFor(
   return { label: t.notExactMatchStamp, reason, reasonKey: card.matchReason };
 }
 
+/* REEA-1541 — the zero-hero line's closest-card fields, decided by the ONE
+   recovery relevance gate. The shipped line named the first card in the
+   recovery/accessory/related order, so `لابتوب` named a laptop bag above four
+   real laptops and a microwave query could name popcorn. This walks the same
+   ordered list and returns the first card that positively names the query's
+   product type; when the type is known and no card names it, the line states
+   "no same-category match" instead of naming a different product (AC-2). */
+function closestHeroFields(
+  ordered: readonly NormalizedProduct[],
+  query: string,
+): { closestTitle: string | null; noSameCategory: boolean } {
+  const closest = closestRelevantCardOf(ordered, query);
+  return {
+    closestTitle: closest.card?.title ?? null,
+    noSameCategory: !closest.sameCategory,
+  };
+}
+
 function RecoveryShelf({
   cards,
   query,
@@ -1071,6 +1092,13 @@ function ZeroHeroLine({
             {t.zeroHeroClosest.split("{title}")[0]}
             <bdi>{decision.closestTitle}</bdi>
             {t.zeroHeroClosest.split("{title}")[1] ?? ""}
+          </span>
+        </>
+      ) : decision.noSameCategory ? (
+        <>
+          {" "}
+          <span data-zero-hero-no-same-category="true" style={{ color: "var(--rc-muted)" }}>
+            {t.zeroHeroNoSameCategory}
           </span>
         </>
       ) : null}
@@ -2378,13 +2406,15 @@ function StageEmptyState(props: {
               sections.related.length +
               recoveryCards.length >
             0,
-          closestTitle:
-            closestCardOf([
+          ...closestHeroFields(
+            [
               ...recoveryCards.map((card) => card.product),
               ...sections.accessory,
               ...sections.related,
               ...sections.primary,
-            ])?.title ?? null,
+            ],
+            props.query,
+          ),
         });
   return (
     <>
@@ -2475,12 +2505,10 @@ function StageZeroHeroNotice(props: {
     accessoryCount: sections.accessory.length,
     hasCards:
       sections.primary.length + sections.accessory.length + sections.related.length > 0,
-    closestTitle:
-      closestCardOf([
-        ...sections.primary,
-        ...sections.accessory,
-        ...sections.related,
-      ])?.title ?? null,
+    ...closestHeroFields(
+      [...sections.primary, ...sections.accessory, ...sections.related],
+      props.query,
+    ),
   });
   return decision ? <ZeroHeroLine decision={decision} query={props.query} locale={props.locale} /> : null;
 }
@@ -3034,13 +3062,15 @@ function StagedResults(props: {
               finalSections.related.length +
               recoveryCards.length >
             0,
-          closestTitle:
-            closestCardOf([
+          ...closestHeroFields(
+            [
               ...recoveryCards.map((card) => card.product),
               ...finalSections.accessory,
               ...finalSections.related,
               ...finalSections.primary,
-            ])?.title ?? null,
+            ],
+            query,
+          ),
         })
       : null;
   // REEA-1201 — the honest in-scope total is the FULL primary shelf, not the
@@ -3937,13 +3967,15 @@ function ResultsInner(props: {
         plainSections.related.length +
         plainRecoveryCards.length >
       0,
-    closestTitle:
-      closestCardOf([
+    ...closestHeroFields(
+      [
         ...plainRecoveryCards.map((card) => card.product),
         ...plainSections.accessory,
         ...plainSections.related,
         ...plainSections.primary,
-      ])?.title ?? null,
+      ],
+      query,
+    ),
   });
   // REEA-1201 — same honest count/thin-shelf decisions on the fallback path.
   const plainInScopeCount = plainSections.primary.length;

@@ -421,6 +421,10 @@ const en = {
   // sentence owns the no-exact-match statement on every zero-primary shelf.
   zeroHeroSimilarLine: "Showing similar items — no exact match for “{q}”",
   zeroHeroClosest: "Closest match: “{title}”",
+  // REEA-1541 AC-2 — the relevance gate found no card of the queried product
+  // type, so the line states that instead of naming a product that only
+  // shared a token (a tin of popcorn under a microwave query).
+  zeroHeroNoSameCategory: "No same-category match.",
   zeroHeroAria: "No exact match",
   // REEA-1201 AC 7b-3 — thin-shelf honesty: every card has one in-market
   // retailer, so the page says no cross-retailer match was found.
@@ -1008,6 +1012,8 @@ const ar: typeof en = {
   // call site so the sentence keeps its RTL order.
   zeroHeroSimilarLine: "نعرض عناصر مشابهة — لا يوجد مطابق تام لـ«{q}»",
   zeroHeroClosest: "أقرب مطابقة: «{title}»",
+  // REEA-1541 AC-2 — the Arabic side of the relevance gate's no-type verdict.
+  zeroHeroNoSameCategory: "لا توجد مطابقة من نفس الفئة.",
   zeroHeroAria: "لا يوجد مطابق تام",
   thinShelfLine:
     "لم نجد مطابقة عبر أكثر من متجر لـ«{q}» — نعرض عروض متجر واحد.",
