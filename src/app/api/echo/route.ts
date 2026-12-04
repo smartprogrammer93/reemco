@@ -72,6 +72,8 @@ import {
   fetchFollowingCookies,
   jarirHits,
   jsdClearedHtml,
+  // REEA-1691 — the shared Shopify hop's live queue state (see probeShopify).
+  shopifyGateState,
 } from "@/lib/collect/live-search";
 // REEA-1407 — the same cause-aware describer the lane note uses, so the echo
 // cell and the shelf note name one failure class.
@@ -203,6 +205,84 @@ async function withClearanceTier(fetchImpl: typeof fetch, probe: ZoneProbe, url:
     .then((text) => text.length)
     .catch(() => 0);
   return { ...probe, clearedBytes };
+}
+
+/**
+ * REEA-1691 — the Shopify cluster lane probe.
+ *
+ * The six Shopify Kuwait storefronts (Blink, Quadra, Switch, Wibi, Astore,
+ * Zayoom) settle as one failure class: on the served head they fail together
+ * with the lane's own 8 s window abort (`window_abort`), never with a
+ * retailer 429. `/api/lane-health` can only say HOW MANY failed; it cannot say
+ * whether the retailer held the hop, or whether the shared polite gate
+ * (SHOPIFY_GATE_MAX_CONCURRENT) queued the lane past its window. This cell
+ * answers that from the deployed runtime: one suggest.json hop in the lane's
+ * exact shape, with its elapsed ms and answer bytes, plus the gate's live
+ * counters. A hop that answers in <1 s while the lanes abort means the gate's
+ * queue is eating the lane's window (a bug in OUR pacing); a hop that itself
+ * takes ~8 s means the retailer is holding the egress (a lane budget question).
+ * Read-only: one request, no counters, no store write.
+ */
+const SHOPIFY_PROBE_ORIGIN = "https://zayoom.com";
+const SHOPIFY_PROBE_QUERY = "iphone 17";
+/** The lane's own hop window (collectShopifyKuwait: LIVE_SEARCH_TIMEOUT_MS*2). */
+const SHOPIFY_PROBE_WINDOW_MS = 8_000;
+
+interface ShopifyProbe {
+  origin: string;
+  query: string;
+  status: number | 0;
+  ms: number;
+  bytes: number;
+  products: number;
+  error?: string;
+  errorKind?: EchoErrorKind;
+  gate: { active: number; queued: number; maxConcurrent: number };
+}
+
+export async function probeShopify(
+  fetchImpl: typeof fetch,
+  windowMs: number = SHOPIFY_PROBE_WINDOW_MS,
+): Promise<ShopifyProbe> {
+  const url = `${SHOPIFY_PROBE_ORIGIN}/search/suggest.json?q=${encodeURIComponent(SHOPIFY_PROBE_QUERY)}&resources%5Btype%5D=product&resources%5Blimit%5D=10`;
+  const started = Date.now();
+  try {
+    const res = await fetchImpl(url, {
+      headers: { accept: "application/json" },
+      cache: "no-store",
+      signal: AbortSignal.timeout(windowMs),
+    } as RequestInit);
+    const body = await res.text();
+    let products = 0;
+    try {
+      const parsed = JSON.parse(body) as { resources?: { results?: { products?: unknown[] } } };
+      products = parsed.resources?.results?.products?.length ?? 0;
+    } catch {
+      /* a non-JSON body is reported by bytes + status, never guessed at */
+    }
+    return {
+      origin: SHOPIFY_PROBE_ORIGIN,
+      query: SHOPIFY_PROBE_QUERY,
+      status: res.status,
+      ms: Date.now() - started,
+      bytes: body.length,
+      products,
+      gate: shopifyGateState(),
+    };
+  } catch (err) {
+    const error = describeLaneError(err);
+    return {
+      origin: SHOPIFY_PROBE_ORIGIN,
+      query: SHOPIFY_PROBE_QUERY,
+      status: 0,
+      ms: Date.now() - started,
+      bytes: 0,
+      products: 0,
+      error,
+      errorKind: classifyEchoError(error),
+      gate: shopifyGateState(),
+    };
+  }
 }
 
 interface PinnedAttempt {
@@ -894,10 +974,14 @@ export async function GET(req: Request): Promise<Response> {
   // hops (browser identity, then the verified-crawler identity) on the
   // collector's own fetch path, so it overlaps the browser/relay probes
   // instead of stacking behind them.
-  const [browser, relay, amazon] = await Promise.all([
+  // REEA-1691 — the Shopify cluster cell rides this phase too, so the hop's
+  // own elapsed time overlaps the browser/relay probes instead of stacking
+  // behind them (the lane's window is the number this cell exists to report).
+  const [browser, relay, amazon, shopify] = await Promise.all([
     browserProbe(NEXTSTORE_URL, ".product-item-link"),
     probeRelay(),
     probeAmazonEg(fetch),
+    probeShopify(fetch),
   ]);
   // REEA-1250 — sampled AFTER the browser probe, so the recycle counters and
   // the memory picture include the navigation this request just paid for.
@@ -985,6 +1069,11 @@ export async function GET(req: Request): Promise<Response> {
       relay,
       // REEA-1678 — the amazon.eg lane's answer shape from THIS egress.
       amazon,
+      // REEA-1691 — the Shopify cluster lane's own hop from THIS egress: the
+      // six storefronts settle as one failure class, so one suggest.json hop
+      // plus the shared gate's counters separates "the retailer held us" from
+      // "our polite queue spent the lane's window".
+      shopify,
       // REEA-1250 — recycle counters + policy, so the deploy gate and the
       // on-call can see whether the tier is bounded rather than pinned for the
       // process lifetime.

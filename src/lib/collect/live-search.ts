@@ -1690,6 +1690,21 @@ let shopifyActive = 0;
 let shopifyGateLastAt = 0;
 const shopifyQueue: Array<() => void> = [];
 
+/**
+ * REEA-1691 — the shared Shopify hop's live gate state, for `/api/echo`.
+ *
+ * The six Kuwait Shopify storefronts settle as ONE failure class on the served
+ * head (Blink, Quadra, Switch, Wibi, Astore, Zayoom all abort their own 8 s
+ * window together, never with a retailer 429). The lane-health payload can
+ * only say how many failed; this read lets the deployed runtime report whether
+ * the polite shared gate is saturated/queued at the moment of the probe, so a
+ * reader can separate "the retailer held the hop" from "our own queue spent
+ * the lane's window". Read-only: no fetch, no counter, no store write.
+ */
+export function shopifyGateState(): { active: number; queued: number; maxConcurrent: number } {
+  return { active: shopifyActive, queued: shopifyQueue.length, maxConcurrent: SHOPIFY_GATE_MAX_CONCURRENT };
+}
+
 async function acquireShopifySlot(signal: AbortSignal): Promise<() => void> {
   while (shopifyActive >= SHOPIFY_GATE_MAX_CONCURRENT) {
     await new Promise<void>((resolve) => shopifyQueue.push(resolve));
