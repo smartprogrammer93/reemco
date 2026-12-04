@@ -31,7 +31,12 @@ describe("REEA-1691 /api/echo shopify cell", () => {
     expect(probe.ms).toBeGreaterThanOrEqual(0);
     expect(probe.error).toBeUndefined();
     // The gate counters ride every answer, so a reader can see saturation.
-    expect(probe.gate.maxConcurrent).toBe(3);
+    // REEA-1695 — the pace is PER STOREFRONT now (2 concurrent against one
+    // store), not one process-wide queue of 3 across six different stores: the
+    // global queue is what made the tail lane spend its own 8 s hop window
+    // waiting on lanes it never competed with. The cell's shape is unchanged;
+    // only the named cap moved.
+    expect(probe.gate.maxConcurrent).toBe(2);
     expect(typeof probe.gate.active).toBe("number");
     expect(typeof probe.gate.queued).toBe("number");
   });

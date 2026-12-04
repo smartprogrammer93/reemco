@@ -65,7 +65,10 @@ describe("REEA-1691 — the shared Shopify gate must not spend a lane's answer w
 
   it("every Shopify lane answers when all six are dispatched on one query", async () => {
     resetShopifyGateForTests();
-    expect(shopifyGateState().maxConcurrent).toBe(3);
+    // REEA-1695 — the pace is per storefront now (2 concurrent against one
+    // store) instead of one process-wide queue of 3 shared by six DIFFERENT
+    // stores, so these six lanes no longer queue behind each other at all.
+    expect(shopifyGateState().maxConcurrent).toBe(2);
     const settled = await Promise.allSettled(
       SHOPIFY_LANES.map((merchant) => collectorOf(merchant).collect("iphone 17", slowShopifyFetch)),
     );
@@ -78,6 +81,6 @@ describe("REEA-1691 — the shared Shopify gate must not spend a lane's answer w
       rejected.map(({ merchant, result }) => `${merchant}: ${(result as PromiseRejectedResult).reason}`),
     ).toEqual([]);
     // The gate is released cleanly: no slot or waiter leaks into the next serve.
-    expect(shopifyGateState()).toEqual({ active: 0, queued: 0, maxConcurrent: 3 });
+    expect(shopifyGateState()).toEqual({ active: 0, queued: 0, maxConcurrent: 2 });
   }, 40_000);
 });

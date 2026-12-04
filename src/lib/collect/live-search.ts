@@ -1732,7 +1732,11 @@ async function shopifyJsonHop(
   origin: string,
   deadlineAt: number,
 ): Promise<unknown> {
-  const release = await acquireShopifySlot(deadlineAt);
+  // REEA-1695 — the pace is keyed by STOREFRONT (see the gate note below):
+  // the six lanes hit six different Shopify stores, and one store's budget is
+  // not another's, so a single process-wide queue made the tail lane spend its
+  // own hop window waiting on lanes it never competed with.
+  const release = await acquireShopifySlot(url, deadlineAt);
   const windowOf = (capMs: number): AbortSignal => {
     const remaining = deadlineAt - Date.now();
     const windowMs = Math.max(SHOPIFY_HOP_MIN_WINDOW_MS, Math.min(capMs, remaining));
@@ -1785,45 +1789,99 @@ async function shopifyJsonHop(
   }
 }
 
-/** REEA-1147 — process-wide Shopify request pace (see shopifyJsonHop).
- *  A concurrency cap only: a time gap delayed the tight completion-budget
- *  finalize tests and bought nothing the cap does not already buy. */
-const SHOPIFY_GATE_MAX_CONCURRENT = 3;
+/** REEA-1147 / REEA-1695 — the Shopify request pace, PER STOREFRONT.
+ *
+ *  REEA-1147 introduced one process-wide cap because the five Kuwait lanes are
+ *  dispatched in parallel on one query and "without a limit they fire 5
+ *  simultaneous requests at a per-IP throttled edge". REEA-1695 re-measured
+ *  the consequence: the six lanes hit six DIFFERENT storefronts
+ *  (switch.com.kw, wibi.com.kw, astorekw.com, zayoom.com, quadrastores.com,
+ *  blink.com.kw), and Shopify's storefront throttle is per store — a request
+ *  to switch.com.kw does not consume wibi.com.kw's budget. The single global
+ *  slot queue therefore serialised lanes that were never competing, and the
+ *  tail lane spent its own 8 s hop window WAITING FOR OUR PACING instead of
+ *  talking to its retailer: the served head settles these six as `network` /
+ *  window-abort failures, never as a retailer 429 (REEA-1691's echo cell
+ *  measured exactly that split). The gate is keyed by origin now, so the
+ *  politeness that matters — no more than N in flight against ONE store — is
+ *  preserved while six stores stop queueing behind each other.
+ *
+ *  Measured from an independent egress: 12 simultaneous suggest/products
+ *  requests spread across the six stores answered 200 in 0.4–1.7 s each, and
+ *  10 back-to-back requests to a single store answered 200 as well, so two
+ *  concurrent per store is polite.
+ */
+const SHOPIFY_GATE_MAX_CONCURRENT_PER_ORIGIN = 2;
 const SHOPIFY_GATE_GAP_MS = 0;
-let shopifyActive = 0;
-let shopifyGateLastAt = 0;
+
 /** REEA-1691 — waiters carry their own resolver so a lane that gives up on the
  *  pace leaves the queue instead of consuming a slot it no longer needs. */
 interface ShopifyWaiter {
   resolve: () => void;
 }
-const shopifyQueue: ShopifyWaiter[] = [];
+
+interface ShopifyOriginGate {
+  active: number;
+  lastAt: number;
+  queue: ShopifyWaiter[];
+}
+
+const shopifyOriginGates = new Map<string, ShopifyOriginGate>();
+
+function shopifyGateOf(origin: string): ShopifyOriginGate {
+  let gate = shopifyOriginGates.get(origin);
+  if (!gate) {
+    gate = { active: 0, lastAt: 0, queue: [] };
+    shopifyOriginGates.set(origin, gate);
+  }
+  return gate;
+}
+
+/** The storefront origin of one Shopify hop URL ("https://host"). */
+function shopifyOriginOf(url: string): string {
+  try {
+    return new URL(url).origin;
+  } catch {
+    return url;
+  }
+}
 
 /**
- * REEA-1691 — the shared Shopify hop's live gate state, for `/api/echo`.
+ * REEA-1691 — the Shopify hop's live gate state, for `/api/echo`.
  *
  * The six Kuwait Shopify storefronts settle as ONE failure class on the served
  * head (Blink, Quadra, Switch, Wibi, Astore, Zayoom all abort their own 8 s
  * window together, never with a retailer 429). The lane-health payload can
  * only say how many failed; this read lets the deployed runtime report whether
- * the polite shared gate is saturated/queued at the moment of the probe, so a
- * reader can separate "the retailer held the hop" from "our own queue spent
- * the lane's window". Read-only: no fetch, no counter, no store write.
+ * our own pacing is saturated/queued at the moment of the probe, so a reader
+ * can separate "the retailer held the hop" from "our own queue spent the
+ * lane's window". Read-only: no fetch, no counter, no store write.
+ *
+ * REEA-1695 — the gate is per origin now, so this is the AGGREGATE across the
+ * storefronts (active + queued summed, the per-origin cap named once). The
+ * shape is unchanged for the echo cell: a non-zero `queued` after the fix
+ * means one store is genuinely busy, not that six stores are blocking one
+ * another.
  */
 export function shopifyGateState(): { active: number; queued: number; maxConcurrent: number } {
-  return { active: shopifyActive, queued: shopifyQueue.length, maxConcurrent: SHOPIFY_GATE_MAX_CONCURRENT };
+  let active = 0;
+  let queued = 0;
+  for (const gate of shopifyOriginGates.values()) {
+    active += gate.active;
+    queued += gate.queue.length;
+  }
+  return { active, queued, maxConcurrent: SHOPIFY_GATE_MAX_CONCURRENT_PER_ORIGIN };
 }
 
-/** REEA-1691 — test hook: drop the process-wide gate state between fixtures
- *  (the same shape as the retired-lanes memo hook). No effect on a live serve. */
+/** REEA-1691 — test hook: drop the gate state between fixtures (the same shape
+ *  as the retired-lanes memo hook). No effect on a live serve. */
 export function resetShopifyGateForTests(): void {
-  shopifyActive = 0;
-  shopifyGateLastAt = 0;
-  shopifyQueue.length = 0;
+  shopifyOriginGates.clear();
 }
 
-/** REEA-1691 — wait for a slot, but never past the lane's own deadline. */
-function waitForShopifySlot(timeoutMs: number): Promise<void> {
+/** REEA-1691 — wait for a slot on ONE storefront, never past the lane's own
+ *  deadline, and leave the queue when the wait expires. */
+function waitForShopifySlot(gate: ShopifyOriginGate, timeoutMs: number): Promise<void> {
   return new Promise<void>((resolve) => {
     const waiter: ShopifyWaiter = {
       resolve: () => {
@@ -1832,37 +1890,38 @@ function waitForShopifySlot(timeoutMs: number): Promise<void> {
       },
     };
     const timer = setTimeout(() => {
-      const index = shopifyQueue.indexOf(waiter);
-      if (index >= 0) shopifyQueue.splice(index, 1);
+      const index = gate.queue.indexOf(waiter);
+      if (index >= 0) gate.queue.splice(index, 1);
       resolve();
     }, timeoutMs);
     // A waiting lane must never keep the process alive on its own.
     (timer as unknown as { unref?: () => void }).unref?.();
-    shopifyQueue.push(waiter);
+    gate.queue.push(waiter);
   });
 }
 
-async function acquireShopifySlot(deadlineAt: number): Promise<() => void> {
-  while (shopifyActive >= SHOPIFY_GATE_MAX_CONCURRENT) {
+async function acquireShopifySlot(url: string, deadlineAt: number): Promise<() => void> {
+  const gate = shopifyGateOf(shopifyOriginOf(url));
+  while (gate.active >= SHOPIFY_GATE_MAX_CONCURRENT_PER_ORIGIN) {
     const remaining = deadlineAt - Date.now();
     // REEA-1691 — the pace is advisory, not a gatekeeper: when it cannot admit
     // the hop inside the lane budget the hop starts anyway. A saturated cap
     // must never be the reason a lane records a failure.
     if (remaining <= 0) break;
-    await waitForShopifySlot(remaining);
+    await waitForShopifySlot(gate, remaining);
   }
-  shopifyActive += 1;
+  gate.active += 1;
   // Space a concurrent burst only: a lone Shopify lane (a test's single stub
   // hop, or a query whose other lanes already failed) starts immediately, so
   // a tight completion budget never waits behind a pace it does not need.
-  const waitMs = shopifyActive > 1
-    ? Math.max(0, shopifyGateLastAt + SHOPIFY_GATE_GAP_MS - Date.now())
+  const waitMs = gate.active > 1
+    ? Math.max(0, gate.lastAt + SHOPIFY_GATE_GAP_MS - Date.now())
     : 0;
   if (waitMs > 0) await new Promise((r) => setTimeout(r, waitMs));
-  shopifyGateLastAt = Date.now();
+  gate.lastAt = Date.now();
   return () => {
-    shopifyActive -= 1;
-    const next = shopifyQueue.shift();
+    gate.active -= 1;
+    const next = gate.queue.shift();
     if (next) next.resolve();
   };
 }

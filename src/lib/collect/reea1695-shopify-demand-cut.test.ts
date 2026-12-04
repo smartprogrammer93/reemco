@@ -213,3 +213,61 @@ describe("REEA-1695 ownsRetry on the shared Shopify edge", () => {
     }
   });
 });
+
+describe("REEA-1695 the polite gate is per storefront, not process-wide", () => {
+  /** Resolve a promise from outside, so a hop can be held open deliberately. */
+  function hold(): { promise: Promise<void>; release: () => void } {
+    let release = (): void => {};
+    const promise = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    return { promise, release };
+  }
+
+  async function waitFor(predicate: () => boolean, timeoutMs = 2_000): Promise<void> {
+    const started = Date.now();
+    while (!predicate()) {
+      if (Date.now() - started > timeoutMs) throw new Error("waitFor timed out");
+      await new Promise((r) => setTimeout(r, 5));
+    }
+  }
+
+  it("a lane on one store is not queued behind another store's in-flight hops", async () => {
+    const query = "sony wh-1000xm5 headphones";
+    const held = hold();
+    const switchCalls: string[] = [];
+    // Every Switch hop is held open until `held.release()`, so the per-origin
+    // slot cap (2) is saturated for as long as the test needs.
+    const switchFetch = async (url: string): Promise<Response> => {
+      switchCalls.push(url);
+      await held.promise;
+      return json(SUGGEST("Sony WH-1000XM5 Headphones", "sony-wh-1000xm5"));
+    };
+    const switchRuns = [
+      lane("Switch").collect(query, switchFetch),
+      lane("Switch").collect(query, switchFetch),
+      lane("Switch").collect(query, switchFetch),
+    ];
+    // Two Switch hops are in flight; the third waits for a Switch slot.
+    await waitFor(() => switchCalls.length === 2);
+
+    // A DIFFERENT storefront must not wait behind them: Shopify's throttle is
+    // per store, so a global slot queue was spending the tail lane's own 8 s
+    // window on lanes it never competed with (the measured network/window-abort
+    // cluster).
+    const wibiCalls: string[] = [];
+    const wibiHits = await lane("Wibi").collect(query, async (url: string): Promise<Response> => {
+      wibiCalls.push(url);
+      return json(SUGGEST("Sony WH-1000XM5 Headphones", "sony-wh-1000xm5"));
+    });
+    expect(wibiCalls.length).toBeGreaterThan(0);
+    expect(wibiHits).toHaveLength(1);
+    // …while the third Switch hop is still queued behind its own store.
+    expect(switchCalls.length).toBe(2);
+
+    held.release();
+    const switchHits = await Promise.all(switchRuns);
+    for (const hits of switchHits) expect(hits).toHaveLength(1);
+    expect(switchCalls.length).toBe(3);
+  });
+});
