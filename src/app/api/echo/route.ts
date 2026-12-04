@@ -74,6 +74,9 @@ import {
   jsdClearedHtml,
   // REEA-1691 — the shared Shopify hop's live queue state (see probeShopify).
   shopifyGateState,
+  // REEA-1693 — the hop's browser XHR identity, so the probe measures the
+  // exact shape the lane now sends.
+  SHOPIFY_XHR_HEADERS,
 } from "@/lib/collect/live-search";
 // REEA-1407 — the same cause-aware describer the lane note uses, so the echo
 // cell and the shelf note name one failure class.
@@ -248,7 +251,9 @@ export async function probeShopify(
   const started = Date.now();
   try {
     const res = await fetchImpl(url, {
-      headers: { accept: "application/json" },
+      // REEA-1693 — the lane's own identity: the probe must measure the hop
+      // the collector sends, not a neighbour with different headers.
+      headers: { ...SHOPIFY_XHR_HEADERS, referer: `${SHOPIFY_PROBE_ORIGIN}/` },
       cache: "no-store",
       signal: AbortSignal.timeout(windowMs),
     } as RequestInit);

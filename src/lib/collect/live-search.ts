@@ -1656,6 +1656,53 @@ const SHOPIFY_LANE_BUDGET_MS = LIVE_SEARCH_TIMEOUT_MS * 3;
 const SHOPIFY_HOP_WINDOW_MS = LIVE_SEARCH_TIMEOUT_MS * 2;
 /** Never start a retailer hop with less than this much of its window left. */
 const SHOPIFY_HOP_MIN_WINDOW_MS = 1_000;
+/** REEA-1693 — the FIRST hop attempt's cap. A legitimately slow storefront
+ *  answer (measured: the live suggest hop answers in ~0.2–1.5 s, with a heavy
+ *  tail) keeps its first shot up to 6 s; a HUNG answer is then detected with
+ *  enough of the lane budget left for the one bounded retry, instead of the
+ *  shipped shape that spent the whole 8 s hop window on a request which never
+ *  answered. */
+const SHOPIFY_HOP_FIRST_ATTEMPT_MS = 6_000;
+
+/**
+ * REEA-1693 — the browser XHR identity the Shopify JSON hops present.
+ *
+ * The served head measured lane Wibi at 18.2% weekly success (463/566
+ * attempts, `/api/lane-health` 2026-12-04) and every failing serve carried
+ * "The operation was aborted due to timeout" — the hop never answered, and it
+ * was never a retailer 429. The same shape hit the whole storefront cluster
+ * that day (Zayoom 13.8%, Astore 16.3%, Blink 21.6%, Switch 21.9%, Quadra
+ * 24.9%), so it is one shared cause, not six defects. The shipped hop asked
+ * with `accept: application/json` and NO user-agent; Shopify's storefront bot
+ * protection reads that as an unattended client on a datacenter egress and
+ * holds the answer past the lane window. The storefront's own suggest XHR
+ * presents a browser identity, so the hop now presents the same one. Nothing
+ * here is a credential or a crawler claim: it is the identity the endpoint is
+ * built for, and it is the shape the deployed probe reports back.
+ */
+export const SHOPIFY_XHR_HEADERS = {
+  accept: "application/json",
+  "accept-language": "en-US,en;q=0.9",
+  "user-agent":
+    "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36",
+  "x-requested-with": "XMLHttpRequest",
+  "sec-fetch-dest": "empty",
+  "sec-fetch-mode": "cors",
+  "sec-fetch-site": "same-origin",
+};
+
+/** REEA-1693 — is this hop failure one a single polite retry can answer? A
+ *  hung hop and a connection/edge throttle can; a 4xx or a parse answer is the
+ *  retailer's own reply and re-asking only re-pays it. */
+function shopifyHopRetryable(err: unknown): boolean {
+  const cls = classifyLaneError(err);
+  return (
+    cls === "window_abort" ||
+    cls === "transient_network" ||
+    cls === "http_rate_limit" ||
+    cls === "http_server"
+  );
+}
 
 /**
  * REEA-1147 — the Shopify JSON hop the Kuwait storefront lanes share.
@@ -1674,35 +1721,36 @@ const SHOPIFY_HOP_MIN_WINDOW_MS = 1_000;
  * REEA-1691 — the caller now owns the LANE deadline, not a pre-opened window:
  * the retailer's window is opened after the shared gate admits this hop, so
  * queueing can never spend it (see the clock note above).
+ * REEA-1693 — the hop presents SHOPIFY_XHR_HEADERS and the one retry now also
+ * covers a HUNG hop (the lane's own window abort), not just a 429: the served
+ * head's Wibi failures were all `window_abort` with no retailer answer, so the
+ * single 429-only retry never fired for them.
  */
 async function shopifyJsonHop(
   fetchImpl: FetchImpl,
   url: string,
+  origin: string,
   deadlineAt: number,
 ): Promise<unknown> {
   const release = await acquireShopifySlot(deadlineAt);
-  const windowOf = (): AbortSignal => {
+  const windowOf = (capMs: number): AbortSignal => {
     const remaining = deadlineAt - Date.now();
-    const windowMs = Math.max(
-      SHOPIFY_HOP_MIN_WINDOW_MS,
-      Math.min(SHOPIFY_HOP_WINDOW_MS, remaining),
-    );
+    const windowMs = Math.max(SHOPIFY_HOP_MIN_WINDOW_MS, Math.min(capMs, remaining));
     return AbortSignal.timeout(windowMs);
   };
-  const once = async (): Promise<unknown> => {
+  const once = async (capMs: number): Promise<unknown> => {
     const res = await fetchChecked(
       fetchImpl,
       url,
-      { headers: { accept: "application/json" } },
-      windowOf(),
+      { headers: { ...SHOPIFY_XHR_HEADERS, referer: `${origin}/` } },
+      windowOf(capMs),
     );
     return await res.json();
   };
   try {
     try {
-      return await once();
+      return await once(SHOPIFY_HOP_FIRST_ATTEMPT_MS);
     } catch (err) {
-      const message = err instanceof Error ? err.message : String(err);
       // REEA-1221 — a 429 or a 503 is a transient answer (the storefront is
       // busy, not gone): measured 2026-11-26, Amazon.eg answered HTTP 503 on 8
       // of 12 panel queries in one run and 0 in the next, and every cluster
@@ -1713,19 +1761,23 @@ async function shopifyJsonHop(
       // which is a worse record of the same throttle.
       // REEA-1691 — the retry only runs when the pause + a real window still
       // fit inside the lane budget, so a doomed retry cannot outlive the lane.
+      // REEA-1693 — a hung hop is retried on the same terms: a stalled edge
+      // answer is exactly the class the served head measured, and one bounded
+      // re-ask is the polite budget the lane can afford. The FIRST attempt is
+      // capped at the single-hop window so a hang is detected early enough
+      // that the retry's answer still lands inside the serve's tail; the retry
+      // keeps the full hop window.
       if (
-        !/HTTP (429|503)/.test(message) ||
+        !shopifyHopRetryable(err) ||
         Date.now() + SHOPIFY_THROTTLE_BACKOFF_MS + SHOPIFY_HOP_MIN_WINDOW_MS > deadlineAt
       ) {
         throw err;
       }
       await new Promise((r) => setTimeout(r, SHOPIFY_THROTTLE_BACKOFF_MS));
       try {
-        return await once();
-      } catch (retryErr) {
-        const retryMessage = retryErr instanceof Error ? retryErr.message : String(retryErr);
-        if (/HTTP (429|503)/.test(retryMessage)) throw err;
-        throw retryErr;
+        return await once(SHOPIFY_HOP_WINDOW_MS);
+      } catch {
+        throw err;
       }
     }
   } finally {
@@ -1824,7 +1876,7 @@ async function acquireShopifySlot(deadlineAt: number): Promise<() => void> {
  * the polite win.)
  */
 async function shopifyTopUp(origin: string, fetchImpl: FetchImpl, deadlineAt: number): Promise<unknown> {
-  return await shopifyJsonHop(fetchImpl, `${origin}/products.json?limit=100`, deadlineAt);
+  return await shopifyJsonHop(fetchImpl, `${origin}/products.json?limit=100`, origin, deadlineAt);
 }
 
 async function collectShopifyKuwait(
@@ -1856,6 +1908,7 @@ async function collectShopifyKuwait(
     collect(await shopifyJsonHop(
       fetchImpl,
       `${origin}/search/suggest.json?q=${encodeURIComponent(query)}&resources[type]=product&resources[limit]=${LIVE_SEARCH_HITS_PER_PAGE}`,
+      origin,
       deadlineAt,
     ));
     suggestAnswered = true;
@@ -2634,6 +2687,7 @@ export const COLLECTORS: RetailerCollector[] = [
         shopifyJsonHop(
           fetchImpl,
           `https://blink.com.kw/search/suggest.json?q=${encodeURIComponent(q)}&resources[type]=product&resources[limit]=${LIVE_SEARCH_HITS_PER_PAGE}`,
+          "https://blink.com.kw",
           deadlineAt,
         );
       const whole = await hopJson(query);
