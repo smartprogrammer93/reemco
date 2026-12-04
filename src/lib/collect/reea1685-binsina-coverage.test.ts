@@ -180,7 +180,10 @@ describe("REEA-1685 BinSina GraphQL search", () => {
     const hits = await lane!.collect("soap", fakeFetch);
     expect(hits).toHaveLength(1);
     expect(hits[0]).toMatchObject({ merchant: "BinSina", price: 9.1, currency: "AED" });
-    expect(calls[1]).toContain("/en/catalogsearch/result/");
+    // REEA-1712 — the JSON hop gets one bounded re-ask on a transient failure
+    // before the fallback; the fallback is still the hop that answers.
+    expect(calls.filter((u) => u === BINSINA_GRAPHQL_URL)).toHaveLength(2);
+    expect(calls.at(-1)).toContain("/en/catalogsearch/result/");
   });
 
   it("falls back when the JSON search answers an HTTP error", async () => {
@@ -196,7 +199,10 @@ describe("REEA-1685 BinSina GraphQL search", () => {
     }) as never;
     const hits = await lane!.collect("toothpaste", fakeFetch);
     expect(hits).toHaveLength(1);
-    expect(calls).toHaveLength(2);
+    // REEA-1712 — a 5xx is retried once inside the JSON hop before the HTML
+    // fallback answers.
+    expect(calls.filter((u) => u === BINSINA_GRAPHQL_URL)).toHaveLength(2);
+    expect(calls.at(-1)).toContain("/en/catalogsearch/result/");
   });
 
   it("carries the store view and page size the storefront's own client sends", () => {

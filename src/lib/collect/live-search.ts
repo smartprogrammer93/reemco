@@ -1133,6 +1133,68 @@ export function binsinaHits(html: string, query: string): SearchHit[] {
 export const BINSINA_GRAPHQL_URL = "https://www.binsina.ae/graphql";
 
 /**
+ * REEA-1712 — the browser XHR identity the storefront's own search view sends.
+ *
+ * The REEA-1685 hop asked with only `accept`, `content-type` and `store` and
+ * NO user-agent. The HTML hop rides CHALLENGE_HEADERS/VERIFIED_BOT_HEADERS and
+ * passes, so the JSON POST is the odd one out; Fastly's bot rules commonly
+ * hold a UA-less POST, and an OVH datacenter egress reads as an unattended
+ * client. The served head's 39/40-hit HTML answers proved the fallback was
+ * carrying the lane, and the JSON hop was throwing before it could answer.
+ * This is the identity the Luma search XHR is built for — a browser UA, the
+ * storefront's locale, same-origin fetch metadata, the result page as referer
+ * and `XMLHttpRequest` — not a crawler claim. `store` is added per query by
+ * the hop below.
+ */
+export const BINSINA_XHR_HEADERS = {
+  accept: "application/json, text/plain, */*",
+  "accept-language": "en-US,en;q=0.9",
+  "content-type": "application/json",
+  "user-agent":
+    "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36",
+  "x-requested-with": "XMLHttpRequest",
+  "sec-fetch-dest": "empty",
+  "sec-fetch-mode": "cors",
+  "sec-fetch-site": "same-origin",
+  origin: "https://www.binsina.ae",
+  referer: "https://www.binsina.ae/en/",
+};
+
+/**
+ * REEA-1712 — first GraphQL attempt cap. The measured coder-egress answer is
+ * 0.75–1.36 s; 3 s catches a HUNG box-side POST with enough of the staged hop
+ * ceiling (~7.7 s from the run start: RESULTS_COMPLETION_BUDGET_MS +
+ * STAGE_TAIL_HEADROOM_MS) left for the one bounded retry and the HTML
+ * fallback. The shipped hop spent the shared 4 s window on a request that
+ * never answered, then handed a nearly-expired ceiling to the HTML hop.
+ */
+const BINSINA_GRAPHQL_FIRST_MS = 3_000;
+/** REEA-1712 — the single bounded retry's own window. */
+const BINSINA_GRAPHQL_RETRY_MS = 2_500;
+/** REEA-1712 — polite pause between the two attempts. */
+const BINSINA_GRAPHQL_RETRY_PAUSE_MS = 250;
+/** REEA-1712 — total JSON-hop budget, so the retry can never spend the whole
+ *  staged hop ceiling and leave the HTML fallback nothing. */
+const BINSINA_GRAPHQL_BUDGET_MS = 6_000;
+
+/**
+ * REEA-1712 — a hop failure worth one polite re-ask: a hung answer, a
+ * connection/edge throttle, or a 200 whose GraphQL body errored/reshaped. A
+ * 4xx is the retailer's own reply (a WAF refusal does not clear by re-asking
+ * the same identity) and is never retried.
+ */
+function binsinaGraphqlRetryable(err: unknown): boolean {
+  const cls = classifyLaneError(err);
+  return (
+    cls === "window_abort" ||
+    cls === "transient_network" ||
+    cls === "http_rate_limit" ||
+    cls === "http_server" ||
+    cls === "unknown"
+  );
+}
+
+/**
  * REEA-1685 — the storefront's own search query. `products(search:)` is the
  * Magento search contract the Luma view calls, so an empty `items` array is the
  * store saying "no match" for this query, exactly like an empty result grid.
@@ -1193,9 +1255,25 @@ interface BinsinaGraphqlItem {
  * the apex→www redirect REEA-1221 removed from this lane's hops.
  */
 export function binsinaGraphqlHits(payload: unknown, query: string): SearchHit[] {
-  const root = payload as { data?: { products?: { items?: unknown } } } | null;
+  const root = payload as
+    | { data?: { products?: { items?: unknown } }; errors?: { message?: unknown }[] }
+    | null;
   const items = root?.data?.products?.items;
-  if (!Array.isArray(items)) throw new Error("binsina graphql: no products block");
+  if (!Array.isArray(items)) {
+    // REEA-1712 — a 200 carrying `errors` (store-view resolution, a shape
+    // change, an edge stub) is the third failure hypothesis. Name the store's
+    // own message so the lane note can tell it apart from a timeout/WAF hold
+    // instead of the opaque "no products block".
+    const detail =
+      Array.isArray(root?.errors) && typeof root.errors[0]?.message === "string"
+        ? root.errors[0].message
+        : "";
+    throw new Error(
+      detail
+        ? `binsina graphql: no products block (${detail})`
+        : "binsina graphql: no products block",
+    );
+  }
   const out: SearchHit[] = [];
   for (const raw of items) {
     const item = raw as BinsinaGraphqlItem;
@@ -1231,6 +1309,47 @@ export function binsinaGraphqlHits(payload: unknown, query: string): SearchHit[]
     });
   }
   return out;
+}
+
+/**
+ * REEA-1712 — the bounded BinSina JSON hop. One attempt on the storefront's
+ * own XHR identity, then at most one polite re-ask while the total stays
+ * inside BINSINA_GRAPHQL_BUDGET_MS, so a hung first attempt cannot spend the
+ * staged hop ceiling and leave the HTML fallback nothing. A 4xx is not
+ * re-asked (the same identity will get the same refusal).
+ *
+ * The caller catches the thrown reason and carries it into the lane note, so
+ * a fallback answer is never mistaken for the JSON hop answering.
+ */
+async function binsinaGraphqlHop(
+  fetchImpl: FetchImpl,
+  query: string,
+): Promise<SearchHit[]> {
+  const store = /[؀-ۿ]/.test(query) ? "ar" : "en";
+  const init = (): RequestInit => ({
+    method: "POST",
+    headers: { ...BINSINA_XHR_HEADERS, store },
+    body: JSON.stringify(binsinaGraphqlSearchBody(query)),
+  });
+  const started = Date.now();
+  const once = async (capMs: number): Promise<SearchHit[]> => {
+    const res = await fetchChecked(
+      fetchImpl,
+      BINSINA_GRAPHQL_URL,
+      init(),
+      AbortSignal.timeout(capMs),
+    );
+    return binsinaGraphqlHits(await res.json(), query);
+  };
+  try {
+    return await once(BINSINA_GRAPHQL_FIRST_MS);
+  } catch (err) {
+    const remaining =
+      BINSINA_GRAPHQL_BUDGET_MS - BINSINA_GRAPHQL_RETRY_PAUSE_MS - (Date.now() - started);
+    if (!binsinaGraphqlRetryable(err) || remaining < 1_000) throw err;
+    await new Promise((r) => setTimeout(r, BINSINA_GRAPHQL_RETRY_PAUSE_MS));
+    return await once(Math.min(BINSINA_GRAPHQL_RETRY_MS, remaining));
+  }
 }
 
 /**
@@ -4011,28 +4130,22 @@ export const COLLECTORS: RetailerCollector[] = [
       // Arabic-script queries take the Arabic store view (the storefront's own
       // per-locale map, the same split the Nahdi index rides in REEA-1603);
       // Latin queries keep the English one.
+      // REEA-1712 — the served head showed 39/40-hit HTML answers on the
+      // pharmacy subset, which a 24-row GraphQL answer cannot produce: the JSON
+      // hop was throwing on every serve and the expensive fallback was carrying
+      // the lane. The hop now presents the storefront's own XHR identity and
+      // gets one bounded retry; its failure reason rides the lane note below.
+      let hopError: string | undefined;
       try {
-        const store = /[؀-ۿ]/.test(query) ? "ar" : "en";
-        const res = await fetchChecked(
-          fetchImpl,
-          BINSINA_GRAPHQL_URL,
-          {
-            method: "POST",
-            headers: {
-              accept: "application/json",
-              "content-type": "application/json",
-              store,
-            },
-            body: JSON.stringify(binsinaGraphqlSearchBody(query)),
-          },
-          AbortSignal.timeout(LIVE_SEARCH_TIMEOUT_MS),
-        );
-        return binsinaGraphqlHits(await res.json(), query);
-      } catch {
+        const hits = await binsinaGraphqlHop(fetchImpl, query);
+        return attachHopReport(hits, { hop: "graphql" });
+      } catch (err) {
         // GraphQL unreachable, errored or reshaped — fall through to the
         // REEA-557/REEA-1221 HTML hop below, which reads the same index. An
         // empty GraphQL `items` array never lands here: it is the storefront's
-        // own "no match", already returned above.
+        // own "no match", already returned above. Keep the reason for the
+        // served note instead of swallowing it.
+        hopError = describeLaneError(err);
       }
       // REEA-557 — Magento Cloud storefront on Fastly; the locale-prefixed
       // search view carries the results. The zone answers per connection
@@ -4053,8 +4166,22 @@ export const COLLECTORS: RetailerCollector[] = [
         html !== "" &&
         !html.includes("cf-error-details") &&
         (html.includes("application/ld+json") || html.includes("product-item-link"));
-      const html = await challengeHtmlHop(fetchImpl, searchUrl);
-      if (qualifies(html)) return binsinaHits(html, query);
+      // REEA-1712 — if the HTML hop dies too, the thrown error still carries
+      // the lead hop's reason, so the settle note can tell a timeout from a
+      // WAF refusal instead of naming only the last symptom.
+      const html = await challengeHtmlHop(fetchImpl, searchUrl).catch((err) => {
+        attachErrorHopReport(err, {
+          hop: "html",
+          ...(hopError ? { hopError } : {}),
+        });
+        throw err;
+      });
+      if (qualifies(html)) {
+        return attachHopReport(binsinaHits(html, query), {
+          hop: "html",
+          ...(hopError ? { hopError } : {}),
+        });
+      }
       const cleared = await jsdClearedHtml(fetchImpl, searchUrl).catch(() => "");
       // REEA-1221 — the lane now parses a payload it trusts (the Luma grid
       // above), so it no longer rides `silentWhenEmpty`: an empty answer off a
@@ -4063,11 +4190,21 @@ export const COLLECTORS: RetailerCollector[] = [
       // the failure share honest in both directions instead of blaming the
       // store for a query it simply does not stock.
       if (!qualifies(cleared)) {
-        throw new BlockedLaneError(
-          "blocked: no usable payload from any BinSina hop (shell answer, no Luma grid)",
+        const err = new BlockedLaneError(
+          `blocked: no usable payload from any BinSina hop (shell answer, no Luma grid${
+            hopError ? `; graphql: ${hopError}` : ""
+          })`,
         );
+        attachErrorHopReport(err, {
+          hop: "html",
+          ...(hopError ? { hopError } : {}),
+        });
+        throw err;
       }
-      return binsinaHits(cleared, query);
+      return attachHopReport(binsinaHits(cleared, query), {
+        hop: "html",
+        ...(hopError ? { hopError } : {}),
+      });
     },
   },
   {
@@ -6088,12 +6225,33 @@ export interface AdapterTelemetry {
   failureCauses?: Record<string, Record<string, number>>;
 }
 
+/**
+ * REEA-1712 — which hop answered a lane, and why its lead hop did not. This is
+ * the measurement the REEA-1685 handoff lacked: a 40-hit HTML answer and a
+ * 24-hit JSON answer were indistinguishable in the served notes, so the
+ * GraphQL hop could fail on every serve without anyone seeing it. The report
+ * rides the lane note (never the offer rows), so the next measurement can read
+ * `hop`/`hopError` straight from `/api/results-followup`.
+ */
+export interface LaneHopReport {
+  /** "graphql" when the storefront's own JSON search answered; "html" when
+   *  the fallback carried the lane (or was the last hop attempted). */
+  hop: "graphql" | "html";
+  /** The lead hop's failure reason when the fallback answered (or when every
+   *  hop failed). Absent when the lead hop answered. */
+  hopError?: string;
+}
+
 type SettledAdapter = {
   merchant: string;
   hits: SearchHit[];
   error?: string;
   /** REEA-1407 — the failure class the bounded retry ladder settled under. */
   errorClass?: LaneErrorClass;
+  /** REEA-1712 — which hop answered, carried onto the served lane note. */
+  hop?: LaneHopReport["hop"];
+  /** REEA-1712 — why the lead hop did not answer, when a fallback did. */
+  hopError?: string;
   /**
    * REEA-1659 — wall-clock from this collector's dispatch to its settle, in
    * ms. Read only by the telemetry fold (late-answer counters); it never
@@ -6101,6 +6259,47 @@ type SettledAdapter = {
    */
   settleMs?: number;
 };
+
+/**
+ * REEA-1712 — the hop report side-channel. A collector returns the hit array
+ * it always returned; the report is keyed by that exact array and consumed by
+ * the one settle point before the rows are stamped. WeakMap keys mean a
+ * collector that returns no report (every lane but BinSina) is unaffected, and
+ * a failed hop attaches its report to the thrown error instead, so the reason
+ * survives even when both hops die.
+ */
+const HOP_REPORTS = new WeakMap<SearchHit[], LaneHopReport>();
+const ERROR_HOP_REPORTS = new WeakMap<object, LaneHopReport>();
+
+function attachHopReport(hits: SearchHit[], report: LaneHopReport): SearchHit[] {
+  HOP_REPORTS.set(hits, report);
+  return hits;
+}
+
+function takeHopReport(hits: SearchHit[]): LaneHopReport | undefined {
+  const report = HOP_REPORTS.get(hits);
+  if (report) HOP_REPORTS.delete(hits);
+  return report;
+}
+
+function attachErrorHopReport(err: unknown, report: LaneHopReport): void {
+  if (err && typeof err === "object") ERROR_HOP_REPORTS.set(err as object, report);
+}
+
+function errorHopReport(err: unknown): LaneHopReport | undefined {
+  return err && typeof err === "object" ? ERROR_HOP_REPORTS.get(err as object) : undefined;
+}
+
+function hopFields(report: LaneHopReport | undefined): {
+  hop?: LaneHopReport["hop"];
+  hopError?: string;
+} {
+  if (!report) return {};
+  return {
+    hop: report.hop,
+    ...(report.hopError ? { hopError: report.hopError } : {}),
+  };
+}
 
 /**
  * REEA-1099 — a lane that was DISPATCHED but answered with no usable payload
@@ -6235,7 +6434,11 @@ export async function collectSettled(
   // keep their spelling; only a whole word+digit query folds here.
   const dq = compactDispatchQuery(latinBridgeDispatch(q));
   try {
-    const hits = stampCollected(await c.collect(dq, fetchImpl));
+    const raw = await c.collect(dq, fetchImpl);
+    // REEA-1712 — consume the hop report before stamping (stampCollected maps
+    // the rows into a new array, so the report key must be read first).
+    const hop = takeHopReport(raw);
+    const hits = stampCollected(raw);
     // REEA-1207 AC 7B-3 — a lane that cannot prove it answered (its hop
     // swallows a failed/shell fetch and returns []) settles as a BLOCKED
     // failure with a named cause, not as a quiet zero. This is the same
@@ -6251,6 +6454,7 @@ export async function collectSettled(
         merchant: c.merchant,
         hits: [],
         error: `blocked: no usable payload (0 hits, no explicit no-match from ${c.merchant})`,
+        ...hopFields(hop),
         settleMs: settledMs(),
       };
     }
@@ -6259,19 +6463,28 @@ export async function collectSettled(
     // burst do not hand their parse continuations straight to N merges in one
     // uninterrupted microtask drain.
     await yieldToEventLoop();
-    return { merchant: c.merchant, hits, settleMs: settledMs() };
+    return { merchant: c.merchant, hits, ...hopFields(hop), settleMs: settledMs() };
   } catch (err) {
     // REEA-1407 — the note carries the REAL cause, not undici's opaque
     // "fetch failed": the cause chain is walked once here so the shelf note,
     // the follow-up payload and the lane-health diagnostics all name
     // ECONNRESET / TLS / DNS / HTTP status instead of a shrug.
     const firstError = describeLaneError(err);
+    // REEA-1712 — when every hop died, the lead hop's reason still rides the
+    // note so a failed serve is diagnosable without a second deploy.
+    const firstHop = errorHopReport(err);
     // REEA-1099 — a zone-blocked lane (no usable payload from any hop) is a
     // terminal outcome, not a blip: settle it as a failure at once. Retrying
     // only re-pays the challenge handshake and adds latency for an answer
     // that cannot change.
     if (isBlockedLaneError(err)) {
-      return { merchant: c.merchant, hits: [], error: firstError, settleMs: settledMs() };
+      return {
+        merchant: c.merchant,
+        hits: [],
+        error: firstError,
+        ...hopFields(firstHop),
+        settleMs: settledMs(),
+      };
     }
     // REEA-1009 S1a — fail failing lanes fast: while the bet #2 flag is on, a
     // lane whose FIRST attempt died on the joined hop-ceiling abort gets no
@@ -6282,7 +6495,13 @@ export async function collectSettled(
     // ceiling-aborted lane settles AT the window, never after a doomed retry.
     // Flag OFF keeps the REEA-290 second attempt exactly as shipped.
     if (bet2FailFastEnabled() && isWindowAbortError(err)) {
-      return { merchant: c.merchant, hits: [], error: firstError, settleMs: settledMs() };
+      return {
+        merchant: c.merchant,
+        hits: [],
+        error: firstError,
+        ...hopFields(firstHop),
+        settleMs: settledMs(),
+      };
     }
     // REEA-1407 AC-2 — bounded retry with backoff INSIDE the per-query budget.
     // A must-carry lane whose hop died on a transient class (connection reset,
@@ -6301,6 +6520,7 @@ export async function collectSettled(
         hits: [],
         error: firstError,
         ...(errorClass ? { errorClass } : {}),
+        ...hopFields(firstHop),
         settleMs: settledMs(),
       };
     }
@@ -6309,14 +6529,18 @@ export async function collectSettled(
     });
     let lastError = firstError;
     let lastClass = errorClass;
+    let lastHop = firstHop;
     for (const delay of delays) {
       if (Date.now() + delay + LANE_RETRY_MIN_ATTEMPT_MS > deadlineAt) break;
       await new Promise((r) => setTimeout(r, delay));
       if (Date.now() + LANE_RETRY_MIN_ATTEMPT_MS > deadlineAt) break;
       try {
+        const raw = await c.collect(dq, fetchImpl);
+        const hop = takeHopReport(raw);
         return {
           merchant: c.merchant,
-          hits: stampCollected(await c.collect(dq, fetchImpl)),
+          hits: stampCollected(raw),
+          ...hopFields(hop),
           settleMs: settledMs(),
         };
       } catch (retryErr) {
@@ -6324,6 +6548,7 @@ export async function collectSettled(
         // final snapshot actually served, with its real cause.
         lastError = describeLaneError(retryErr) || lastError;
         lastClass = classifyLaneError(retryErr);
+        lastHop = errorHopReport(retryErr) ?? lastHop;
         // A retry that answered terminally (403/404, a blocked shell, an
         // exhausted window) ends the ladder: more attempts cannot change it.
         if (!isRetryableLaneError(lastClass)) break;
@@ -6334,6 +6559,7 @@ export async function collectSettled(
       hits: [],
       error: lastError,
       ...(lastClass ? { errorClass: lastClass } : {}),
+      ...hopFields(lastHop),
       settleMs: settledMs(),
     };
   }
@@ -6397,6 +6623,11 @@ export function filterNotes(
       // REEA-1407 — the failure class rides the note so the diagnostics panel
       // and /api/results-followup name it without re-parsing prose.
       ...(s.errorClass ? { errorClass: s.errorClass } : {}),
+      // REEA-1712 — which hop answered, and why the lead hop did not. A
+      // 40-hit HTML answer and a 24-hit JSON answer were indistinguishable
+      // before this; the note now names the hop on every answer.
+      ...(s.hop ? { hop: s.hop } : {}),
+      ...(s.hopError ? { hopError: s.hopError } : {}),
     });
   }
   return { hits, notes };

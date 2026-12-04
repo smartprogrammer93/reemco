@@ -51,6 +51,13 @@ export interface LiveSearchResult {
     /** REEA-1407 — the failure class the lane settled under, so diagnostics
      *  can tell a connection reset from an HTTP rejection without prose. */
     errorClass?: string;
+    /** REEA-1712 — which hop answered this lane: the storefront's own JSON
+     *  search ("graphql") or the HTML fallback ("html"). Additive diagnostic
+     *  only; the shelf render and ranking never read it. */
+    hop?: string;
+    /** REEA-1712 — why the lead hop did not answer, when the fallback carried
+     *  the lane (e.g. "HTTP 403", a timeout, a GraphQL errors payload). */
+    hopError?: string;
   }[];
   /**
    * REEA-1070 AC2 — structured responder truth for this query, stamped by
