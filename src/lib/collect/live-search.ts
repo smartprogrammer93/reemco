@@ -304,18 +304,16 @@ export const LIVE_SEARCH_MAX_PRODUCTS = 10;
 export const LIVE_SEARCH_HITS_PER_PAGE = 24;
 
 /**
- * REEA-149 — polite pause between the two bounded amazon.eg attempts. A retry
- * issued in the same millisecond as an HTTP 503 tends to hit the same rate
- * limiter; 200 ms is enough for a clean answer on the live host (measured)
- * while keeping attempt+backoff+attempt inside the TIMEOUT×2 hop window.
+ * REEA-149 / REEA-1221 / REEA-1678 — polite pause between the two bounded
+ * amazon.eg attempts. A retry issued in the same millisecond as an HTTP 503
+ * hits the same rate limiter; 200 ms was measured to be too short, then 700 ms
+ * was measured to land inside the same throttle window on the served head
+ * (5 of 10 panel queries answered 503 from the box while a second egress got
+ * 200). 1.2 s is the pause that clears the sibling Shopify edges (REEA-1147)
+ * and still fits the lane's two-attempt budget (2 s hop + 1.2 s + 2 s hop
+ * inside the 7.7 s tail).
  */
-// REEA-1221 — 200 ms does not clear amazon.eg's edge throttle. Measured
-// 2026-11-26 on the served head: the lane answered HTTP 503 on 5 of 10 panel
-// queries from the box while the same request answered HTTP 200 from a second
-// egress, and the 200 ms retry landed inside the same window. 700 ms is the
-// pause that clears the sibling Shopify edges (REEA-1147) and still fits the
-// lane's two-attempt budget.
-export const AMAZON_RETRY_BACKOFF_MS = 700;
+export const AMAZON_EG_RETRY_BACKOFF_MS = 1_200;
 
 /**
  * REEA-1612 — the amazon.eg identity ladder. Measured live 2026-12-03 from the
@@ -371,17 +369,163 @@ export const AMAZON_EG_IDENTITIES: readonly Record<string, string>[] = [
  * reclassified as a transient failure worth a second identity.
  */
 export function amazonEgThrottled(html: string): boolean {
-  if (/data-component-type="s-search-result"/.test(html)) return false;
-  if (/No results for|did not match any products|Try checking your spelling/i.test(html)) return false;
-  // Only an amazon.eg search document can be the shell. Require the search
-  // chrome itself (`s-result-info-bar` / `s-search-results` / a price span), so
-  // a generic HTML answer (a probe stub, a JSON error envelope) is left to the
-  // caller's existing empty/error classification instead of being called a
-  // throttle.
-  return (
+  const shape = amazonEgResponseShape(html);
+  return shape === "shell" || shape === "bot-check" || shape === "apology";
+}
+
+/**
+ * REEA-1678 — the amazon.eg answer SHAPE, named once so the lane and the
+ * `/api/echo` probe classify the same document the same way.
+ *
+ * The measured shapes from an egress amazon.eg does not trust:
+ *  - `cards` — a real search document with `s-search-result` cards (the answer),
+ *  - `no-match` — the retailer's own explicit "No results for ..." sentence
+ *    (an answered empty, never a failure),
+ *  - `bot-check` — a 200 carrying ONLY Amazon Bot Manager's meta-refresh
+ *    interstitial (`content="5; URL='/s?k=…&bm-verify=…'"`). The old classifier
+ *    required search chrome, so this page counted as an answered EMPTY — the
+ *    lane read healthy while the shelf got nothing. A browser follows that
+ *    refresh and lands on the real page; so do we (see `amazonEgBotCheckUrl`).
+ *  - `apology` — Amazon's `عذرًا!` / "Sorry!" 503 page (`cs_503` links, the
+ *    `api-services-support@amazon.com` comment). Usually arrives as a real HTTP
+ *    503, but the body is recognised here too so a 200-carried apology is not
+ *    mistaken for an empty answer.
+ *  - `shell` — the search chrome without any priced card: the measured
+ *    throttle degradation (48 → 18 → 0 cards on the same 200 URL).
+ *  - `other` — anything that is not recognisably an amazon.eg search document
+ *    (a probe stub, a JSON error envelope); the caller keeps its own empty
+ *    classification for it.
+ */
+export type AmazonEgShape = "cards" | "no-match" | "bot-check" | "apology" | "shell" | "other";
+
+export function amazonEgResponseShape(html: string): AmazonEgShape {
+  if (/data-component-type="s-search-result"/.test(html)) return "cards";
+  if (/No results for|did not match any products|Try checking your spelling/i.test(html)) return "no-match";
+  if (amazonEgBotCheckUrl(html)) return "bot-check";
+  if (/عذرًا|cs_503|api-services-support@amazon\.com/i.test(html)) return "apology";
+  if (
     /<html|<!doctype html/i.test(html) &&
     /data-component-type="s-result-info-bar"|data-component-type="s-search-results"|a-price-whole/i.test(html)
+  ) {
+    return "shell";
+  }
+  return "other";
+}
+
+/**
+ * REEA-1678 — Amazon Bot Manager answers a not-yet-verified client with a 200
+ * carrying a meta refresh to the same search URL plus a `bm-verify` token
+ * (`<meta http-equiv="refresh" content="5; URL='/s?k=iphone+17&bm-verify=…'">`).
+ * A browser follows it and the edge then answers the real document; a plain
+ * fetch that ignores it sees "zero cards" and reports a healthy empty. This
+ * returns the absolute token URL to follow, or null when the body is not the
+ * interstitial.
+ */
+export function amazonEgBotCheckUrl(html: string, base = "https://www.amazon.eg"): string | null {
+  // The live shape quotes the target with single quotes inside the attribute:
+  // `content="5; URL='/s?k=iphone+17&bm-verify=…'"`. Match the `url=` key
+  // case-insensitively and take the token to the first quote/space/tag end.
+  const m = html.match(/http-equiv=["']refresh["'][^>]*content=["'][^>]*?url=['"]?([^"'\s>]+)/i);
+  if (!m) return null;
+  const target = m[1].replace(/^["']|["']$/g, "");
+  if (!/bm-verify/i.test(target)) return null;
+  try {
+    return new URL(target, base).toString();
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * REEA-1678 — polite pacing for the amazon.eg hop. Measured 2026-12-04: the
+ * production egress answered HTTP 503 (`عذرًا!`) on the majority of individual
+ * requests while the same URL answered 200 with 54 priced cards on 8/8 paced
+ * requests from a trusted egress. The lane's own two-identity ladder stacked
+ * with the shared settle-point retry, so one throttled serve fired FOUR
+ * back-to-back requests ~700 ms apart — the burst that keeps the edge
+ * throttled (rate-limit citizenship). The gate below keeps ONE amazon.eg
+ * request in flight per process, so several serves landing together no longer
+ * hit the edge concurrently; the lane's own retry pause below is what spaces
+ * the two identity attempts.
+ */
+export const AMAZON_EG_MIN_GAP_MS = 1_200;
+
+/** Serialises amazon.eg hops in this process: one in flight at a time.
+ *  Exported reset keeps tests deterministic. */
+let amazonEgChain: Promise<void> = Promise.resolve();
+
+export function resetAmazonEgGate(): void {
+  amazonEgChain = Promise.resolve();
+}
+
+export async function amazonEgPaced<T>(fn: () => Promise<T>): Promise<T> {
+  const run = amazonEgChain.then(async () => fn());
+  amazonEgChain = run.then(
+    () => undefined,
+    () => undefined,
   );
+  return run;
+}
+
+/**
+ * REEA-1678 — the amazon.eg session jar. A browser always presents the
+ * `session-id` / `ubid-*` cookies the edge seeds; a cookie-less client looks
+ * like a fresh session on every request and is the first thing Bot Manager
+ * throttles. The jar is per process (the edge binds it to this egress), bounded
+ * to the handful of names Amazon sets, and replayed on every hop.
+ */
+const AMAZON_EG_JAR_MAX = 12;
+const amazonEgJar = new Map<string, string>();
+
+export function resetAmazonEgJar(): void {
+  amazonEgJar.clear();
+}
+
+function amazonEgCookieHeader(): string | undefined {
+  if (amazonEgJar.size === 0) return undefined;
+  return [...amazonEgJar].map(([k, v]) => `${k}=${v}`).join("; ");
+}
+
+function absorbAmazonEgCookies(res: Response): void {
+  const setCookies = res.headers.getSetCookie?.() ?? [];
+  for (const raw of setCookies) {
+    const kv = raw.split(";")[0];
+    const i = kv.indexOf("=");
+    if (i <= 0) continue;
+    const name = kv.slice(0, i).trim();
+    const value = kv.slice(i + 1).trim();
+    if (!name) continue;
+    if (amazonEgJar.size >= AMAZON_EG_JAR_MAX && !amazonEgJar.has(name)) {
+      // Drop the oldest entry — the jar only needs the session names.
+      const oldest = amazonEgJar.keys().next().value;
+      if (oldest !== undefined) amazonEgJar.delete(oldest);
+    }
+    amazonEgJar.set(name, value);
+  }
+}
+
+/**
+ * REEA-1678 — ONE amazon.eg hop with the lane's cookie jar and the shared
+ * bounded read. Returns the document text; throws on a non-OK status so the
+ * caller's ladder sees the real HTTP code (the 503 apology is a real 503).
+ */
+export async function amazonEgFetchDocument(
+  fetchImpl: FetchImpl,
+  url: string,
+  identity: Record<string, string>,
+): Promise<{ html: string; status: number }> {
+  const headers: Record<string, string> = { ...identity };
+  const cookie = amazonEgCookieHeader();
+  if (cookie) headers.cookie = cookie;
+  const res = await fetchImpl(url, {
+    headers,
+    cache: "no-store",
+    signal: AbortSignal.timeout(LIVE_SEARCH_TIMEOUT_MS),
+  });
+  absorbAmazonEgCookies(res);
+  if (!res.ok) throw new Error(`HTTP ${res.status}`);
+  const capped = await readCappedResponse(res);
+  return { html: await capped.text(), status: res.status };
 }
 
 
@@ -464,6 +608,18 @@ interface RetailerCollector {
    * counted as answered, never as unreachable (AC 7B-4).
    */
   silentWhenEmpty?: boolean;
+  /**
+   * REEA-1678 — true when the adapter's OWN bounded ladder already covers the
+   * shipped REEA-290 retry, so the shared settle point must not add another
+   * one. Measured: amazon.eg's two-identity ladder plus the settle-point retry
+   * fired four back-to-back requests per throttled serve (~700 ms apart)
+   * against an edge that answers 503 when hammered — the retry was deepening
+   * the throttle it was meant to clear (rate-limit citizenship). A lane that
+   * sets this still gets its own stated number of attempts; it just does not
+   * get a second ladder stacked on top. Every other lane keeps the shipped
+   * single retry.
+   */
+  ownsRetry?: boolean;
 }
 
 /**
@@ -2583,9 +2739,19 @@ export const COLLECTORS: RetailerCollector[] = [
   {
     merchant: "Amazon.eg",
     country: "EG",
+    /**
+     * REEA-1678 — this lane's own ladder IS its bounded retry. It already runs
+     * one browser-identity hop and one verified-crawler hop with a polite
+     * pause; letting `collectSettled` add its REEA-290 retry on top fired FOUR
+     * back-to-back requests per throttled serve (~700 ms apart), which is what
+     * kept amazon.eg's edge throttle hot. The settle point now stops after the
+     * lane's own two hops.
+     */
+    ownsRetry: true,
     collect: async (query, fetchImpl) => {
-      // Amazon.eg answers the edge with two transient shapes: the apology
-      // interstitial (HTTP 200, no cards) and an occasional hard HTTP 503.
+      // Amazon.eg answers the edge with three transient shapes: the apology
+      // interstitial (usually a real HTTP 503, sometimes a 200 body), the Bot
+      // Manager meta-refresh (`bm-verify`) and an occasional hard HTTP 503.
       // The 503 shape used to throw straight out of fetchChecked, skipping
       // the retry loop entirely — one blip dropped Amazon.eg from the whole
       // page. Both shapes now retry once after a short polite pause (REEA-93
@@ -2593,34 +2759,58 @@ export const COLLECTORS: RetailerCollector[] = [
       // same TIMEOUT×2 two-step window the jarir/eureka chains use, so the
       // REEA-156 budget arithmetic is unchanged. When both attempts fail the
       // last error still surfaces, keeping the per-merchant note diagnosable.
+      //
+      // REEA-1678 — the hop is PACED (one request in flight per process, see
+      // `amazonEgPaced`) and carries a per-process session jar, because the
+      // measured production failure was edge throttling of a cookie-less,
+      // bursty client, not a parser break. The Bot Manager interstitial is
+      // followed to its `bm-verify` token URL — that is the same live search
+      // read a browser performs, so the offers stay traceable to a live fetch.
       let hits: SearchHit[] = [];
       let lastError: unknown;
-      for (let attempt = 0; attempt < 2 && hits.length === 0; attempt++) {
-        if (attempt > 0) await new Promise((r) => setTimeout(r, AMAZON_RETRY_BACKOFF_MS));
+      const searchUrl = `https://www.amazon.eg/s?k=${encodeURIComponent(query)}`;
+      for (let attempt = 0; attempt < AMAZON_EG_IDENTITIES.length && hits.length === 0; attempt++) {
+        if (attempt > 0) await new Promise((r) => setTimeout(r, AMAZON_EG_RETRY_BACKOFF_MS));
         try {
-          const res = await fetchChecked(
-            fetchImpl,
-            `https://www.amazon.eg/s?k=${encodeURIComponent(query)}`,
-            {
-              // REEA-1612 — identity ladder, measured on the live zone (see
-              // AMAZON_EG_IDENTITIES): browser shape first (60 priced cards vs
-              // 48 for the bare UA this lane used to send), verified-crawler
-              // shape second. `accept-encoding` stays pinned empty on BOTH
-              // (REEA-397) or the edge answers 503s.
-              headers: AMAZON_EG_IDENTITIES[attempt] ?? AMAZON_EG_IDENTITIES[0],
-            },
-            AbortSignal.timeout(LIVE_SEARCH_TIMEOUT_MS),
-          );
-          const html = await res.text();
-          hits = amazonEgHits(html, query);
+          const answered = await amazonEgPaced(async () => {
+            const identity = AMAZON_EG_IDENTITIES[attempt] ?? AMAZON_EG_IDENTITIES[0];
+            const first = await amazonEgFetchDocument(fetchImpl, searchUrl, identity);
+            const botCheck = amazonEgBotCheckUrl(first.html, "https://www.amazon.eg");
+            if (!botCheck) {
+              return { html: first.html, shape: amazonEgResponseShape(first.html) };
+            }
+            // The interstitial is not an answer: follow the token URL once, with
+            // the jar the first hop just seeded, exactly as a browser does.
+            const verified = await amazonEgFetchDocument(fetchImpl, botCheck, identity);
+            return { html: verified.html, shape: amazonEgResponseShape(verified.html) };
+          });
+          if (answered.shape === "cards") {
+            hits = amazonEgHits(answered.html, query);
+            lastError = undefined;
+            // A parsed answer ends the ladder even when the relevance gate
+            // kept none of the cards: the edge DID answer.
+            break;
+          }
+          if (answered.shape === "no-match" || answered.shape === "other") {
+            // The retailer said so itself (no-match), or the document is not
+            // recognisably a search answer at all: an answered empty, exactly
+            // as before this change. Only the named transient shapes retry.
+            lastError = undefined;
+            break;
+          }
           // REEA-1612 — a 200 with no cards and no explicit no-match sentence
-          // is the edge throttle, not an answer. Reclassify it as a failure so
-          // the next identity gets a turn and the lane's rate stops counting a
-          // card-less page as healthy.
-          lastError =
-            hits.length === 0 && amazonEgThrottled(html)
-              ? new Error("amazon.eg answered a 200 search shell with no product cards (edge throttle)")
-              : undefined;
+          // is the edge throttle, not an answer. REEA-1678 adds the Bot Manager
+          // interstitial, the apology body and an unrecognised document to that
+          // class so a card-less page never reads as a healthy empty.
+          lastError = new Error(
+            answered.shape === "bot-check"
+              ? "amazon.eg answered HTTP 200 with the Bot Manager interstitial (edge throttle)"
+              : answered.shape === "apology"
+                ? "amazon.eg answered HTTP 503 with the apology page (edge throttle)"
+                : answered.shape === "shell"
+                  ? "amazon.eg answered a 200 search shell with no product cards (edge throttle)"
+                  : "amazon.eg answered a document with no search cards and no explicit no-match",
+          );
         } catch (err) {
           lastError = err;
         }
@@ -5286,6 +5476,20 @@ export async function collectSettled(
     // shipped single REEA-290 retry. The ladder stops as soon as the remaining
     // window cannot fit another attempt, so a slow hop never pins the run.
     const errorClass = classifyLaneError(err);
+    // REEA-1678 — a lane that owns its retry has already spent its stated
+    // attempts (amazon.eg: browser identity + crawler identity). Stacking the
+    // settle-point retry on top quadrupled the requests one throttled serve
+    // sent to the same edge, deepening the throttle. Settle here, with the
+    // real cause the lane's last hop named.
+    if (c.ownsRetry) {
+      return {
+        merchant: c.merchant,
+        hits: [],
+        error: firstError,
+        ...(errorClass ? { errorClass } : {}),
+        settleMs: settledMs(),
+      };
+    }
     const delays = laneRetryDelaysMs(c.merchant, errorClass, {
       failFast: bet2FailFastEnabled(),
     });

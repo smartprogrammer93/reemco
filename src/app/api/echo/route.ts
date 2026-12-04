@@ -57,9 +57,16 @@ import {
 } from "@/lib/collect/coupon-lanes";
 import { getSharedKv } from "@/lib/collect/kv";
 import {
+  AMAZON_EG_IDENTITIES,
+  AMAZON_EG_MIN_GAP_MS,
   XCITE_ALGOLIA_URL,
   XCITE_EDGE_IDENTITIES,
+  type AmazonEgShape,
   type EdgeHopTrace,
+  amazonEgBotCheckUrl,
+  amazonEgFetchDocument,
+  amazonEgHits,
+  amazonEgResponseShape,
   classifyLaneError,
   fetchFollowingCookies,
   jarirHits,
@@ -511,6 +518,72 @@ async function probeXciteCouponPdp(): Promise<{
 }
 
 /**
+ * REEA-1678 — amazon.eg lane diagnosis from THIS egress. The lane's measured
+ * failure is an edge throttle (the `عذرًا!` 503, the Bot Manager `bm-verify`
+ * interstitial, or a card-less 200 shell) and lane-health can only say HOW
+ * MANY attempts failed, not which shape the production IP receives. This cell
+ * rides the collector's OWN hop (`amazonEgFetchDocument`, cookie jar included)
+ * for both identities in the lane's ladder, with the same polite gap, and
+ * reports the classified shape, status, bytes and parsed hits. It answers
+ * "is the box throttled, and does the second identity change the shape?"
+ * without another deploy.
+ */
+const AMAZON_EG_PROBE_QUERY = "iphone 17";
+
+interface AmazonEgProbeAttempt {
+  identity: "browser" | "crawler";
+  status: number | 0;
+  ms: number;
+  bytes?: number;
+  shape?: AmazonEgShape;
+  cards?: number;
+  hits?: number;
+  botCheckFollowed?: boolean;
+  error?: string;
+}
+
+async function probeAmazonEg(fetchImpl: FetchImpl): Promise<Record<string, unknown>> {
+  const url = `https://www.amazon.eg/s?k=${encodeURIComponent(AMAZON_EG_PROBE_QUERY)}`;
+  const attempts: AmazonEgProbeAttempt[] = [];
+  for (let i = 0; i < AMAZON_EG_IDENTITIES.length; i += 1) {
+    if (i > 0) await new Promise((r) => setTimeout(r, AMAZON_EG_MIN_GAP_MS));
+    const identity = i === 0 ? "browser" : "crawler";
+    const started = Date.now();
+    try {
+      const first = await amazonEgFetchDocument(fetchImpl, url, AMAZON_EG_IDENTITIES[i]);
+      const tokenUrl = amazonEgBotCheckUrl(first.html, "https://www.amazon.eg");
+      const doc = tokenUrl
+        ? await amazonEgFetchDocument(fetchImpl, tokenUrl, AMAZON_EG_IDENTITIES[i])
+        : first;
+      const html = doc.html;
+      attempts.push({
+        identity,
+        status: doc.status,
+        ms: Date.now() - started,
+        bytes: html.length,
+        shape: amazonEgResponseShape(html),
+        cards: (html.match(/data-component-type="s-search-result"/g) ?? []).length,
+        hits: amazonEgHits(html, AMAZON_EG_PROBE_QUERY).length,
+        ...(tokenUrl ? { botCheckFollowed: true } : {}),
+      });
+    } catch (err) {
+      attempts.push({
+        identity,
+        status: 0,
+        ms: Date.now() - started,
+        error: describeLaneError(err),
+      });
+    }
+  }
+  return {
+    url,
+    query: AMAZON_EG_PROBE_QUERY,
+    answered: attempts.some((a) => (a.hits ?? 0) > 0),
+    attempts,
+  };
+}
+
+/**
  * REEA-1519 — the value the probe's own cap resolves instead of a body. It is
  * a control signal, never a payload: measuring it as one reported `bytes: 8`
  * (the sentinel's length) and counted product rows over the word "timedOut".
@@ -790,7 +863,15 @@ export async function GET(req: Request): Promise<Response> {
   // REEA-1519 — it now runs ALONGSIDE the browser tier instead of after it, so
   // its own 20 s ceiling overlaps the Chromium navigation rather than stacking
   // behind every earlier phase; the answer still lands inside maxDuration.
-  const [browser, relay] = await Promise.all([browserProbe(NEXTSTORE_URL, ".product-item-link"), probeRelay()]);
+  // REEA-1678 — the amazon.eg lane cell rides this phase too: it is two paced
+  // hops (browser identity, then the verified-crawler identity) on the
+  // collector's own fetch path, so it overlaps the browser/relay probes
+  // instead of stacking behind them.
+  const [browser, relay, amazon] = await Promise.all([
+    browserProbe(NEXTSTORE_URL, ".product-item-link"),
+    probeRelay(),
+    probeAmazonEg(fetch),
+  ]);
   // REEA-1250 — sampled AFTER the browser probe, so the recycle counters and
   // the memory picture include the navigation this request just paid for.
   const runtime = readRuntimeMemory();
@@ -875,6 +956,8 @@ export async function GET(req: Request): Promise<Response> {
       browser,
       // REEA-1465 — reader-relay status/latency for the two recovered lanes.
       relay,
+      // REEA-1678 — the amazon.eg lane's answer shape from THIS egress.
+      amazon,
       // REEA-1250 — recycle counters + policy, so the deploy gate and the
       // on-call can see whether the tier is bounded rather than pinned for the
       // process lifetime.
