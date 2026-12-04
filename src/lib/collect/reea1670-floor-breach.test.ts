@@ -73,7 +73,11 @@ describe("REEA-1670 AC-1 — /api/lane-health.breaches covers every sub-floor la
     expect(xcite.requiredCoverage).toBe(true);
     expect(next.successFloor).toBe(0.5);
     expect(next.successRate).toBeCloseTo(0.1479, 3);
-    expect(next.attempts).toBe(22_870 * 7);
+    // REEA-1676 — the breach numbers are scored on the non-synthetic
+    // population over the days that carry the split (after 2026-12-01), so
+    // only 12-02 and 12-03 of this fixture are in the scored basis.
+    expect(next.attempts).toBe(22_870 * 2);
+    expect(next.scoredPopulation).toBe("non_synthetic");
     expect(next.recheckAt).toBe("2026-12-11");
     expect(next.window).toMatchObject({ kind: "rolling_7d", start: "2026-11-27", end: "2026-12-03" });
     expect(next.basis).toBe("attempt");
