@@ -2342,19 +2342,21 @@ async function ounassHop(fetchImpl: FetchImpl, url: string, signal: AbortSignal)
 export const XCITE_ALGOLIA_URL = "https://www.xcite.com/api/algolia/proxy";
 /**
  * Browser-shaped identity ladder for the edge. The hop IS the storefront's own
- * frontend call, so the verified-crawler identity leads (Imperva allow-lists
- * it), the scripted-Chrome set follows with sec-ch-ua/sec-fetch, and the plain
- * runtime fingerprint is last — the same three-step rotation the CF lanes ride
- * (REEA-272/369), with `accept: application/json` because this is the JSON API.
+ * frontend call, so the ladder carries the same three-step rotation the CF
+ * lanes ride (REEA-272/369), with `accept: application/json` because this is
+ * the JSON API.
+ *
+ * REEA-1679 — the scripted-Chrome set leads, and the verified-crawler set is
+ * second. The order is MEASURED, not inherited: the served `/api/echo.xcite`
+ * trace on `8a4ac4d` records the ladder step that cleared the edge, and it is
+ * step 1 (the Chrome set) while step 0 (Googlebot) is answered `302` and then
+ * `403` — Imperva verifies the crawler UA against Google's own DNS, which a
+ * datacenter egress cannot satisfy, so the allow-list never applies here.
+ * Leading with the proven identity cuts a cold start from three requests to
+ * two (`302 → 200`); the crawler identity stays as the second step for any
+ * zone that does allow-list it, and the plain runtime fingerprint stays last.
  */
 export const XCITE_EDGE_IDENTITIES: readonly Record<string, string>[] = [
-  {
-    ...VERIFIED_BOT_HEADERS,
-    accept: "application/json, text/plain, */*",
-    "sec-fetch-dest": "empty",
-    "sec-fetch-mode": "cors",
-    "sec-fetch-site": "same-origin",
-  },
   {
     ...CHALLENGE_HEADERS,
     accept: "application/json, text/plain, */*",
@@ -2363,6 +2365,13 @@ export const XCITE_EDGE_IDENTITIES: readonly Record<string, string>[] = [
     "sec-fetch-site": "same-origin",
     origin: "https://www.xcite.com",
     referer: "https://www.xcite.com/",
+  },
+  {
+    ...VERIFIED_BOT_HEADERS,
+    accept: "application/json, text/plain, */*",
+    "sec-fetch-dest": "empty",
+    "sec-fetch-mode": "cors",
+    "sec-fetch-site": "same-origin",
   },
   { accept: "application/json, text/plain, */*", "accept-language": "en-US,en;q=0.9" },
 ];

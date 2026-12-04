@@ -36,12 +36,23 @@
  * applied to every lane.
  */
 /**
- * How long a cleared jar is replayed. Matches the shipped CF-jar TTL
- * (CHALLENGE_COOKIE_TTL_MS in search-fallback.ts) so the company has ONE
- * clearance lifetime convention. A stale cookie costs one rejected hop and the
- * ladder re-warms; it never fails the lane.
+ * How long a cleared jar is replayed.
+ *
+ * REEA-1679 measured the TTL as the residual after the one-request fix
+ * shipped (`8a4ac4d`, 2026-12-04): the lane's post-fix shopper success stayed
+ * around 60% while a warm hop answered 200 in 128–516 ms and a cold run still
+ * paid the challenge chain. The store is per worker process (`next start`
+ * runs 43), and the lane receives ~8.6 runs/min across them — a ~5 min mean
+ * gap per worker. At the shipped 10-minute clearance TTL that leaves
+ * exp(-10/5) ≈ 13% of runs cold; at 30 minutes it is exp(-30/5) ≈ 0.3%.
+ *
+ * 30 minutes is also the company's existing sticky-jar value
+ * (BET2_NEXTSTORE_JAR_TTL_MS in bet2-flag.ts), so this stays inside the ONE
+ * clearance-lifetime convention instead of inventing a second one. A stale
+ * cookie costs one rejected hop and the ladder re-warms; it never fails the
+ * lane, so the longer lifetime cannot make a serve worse.
  */
-export const EDGE_CLEARANCE_TTL_MS = 10 * 60_000;
+export const EDGE_CLEARANCE_TTL_MS = 30 * 60_000;
 
 /** Bounded origins retained (the challenge hops are per-retailer). */
 export const EDGE_CLEARANCE_MAX_ORIGINS = 8;

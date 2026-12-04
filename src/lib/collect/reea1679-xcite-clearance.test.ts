@@ -21,7 +21,12 @@
  *     second run is one request, not three).
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { COLLECTORS, XCITE_ALGOLIA_URL, fetchFollowingCookies } from "@/lib/collect/live-search";
+import {
+  COLLECTORS,
+  XCITE_ALGOLIA_URL,
+  XCITE_EDGE_IDENTITIES,
+  fetchFollowingCookies,
+} from "@/lib/collect/live-search";
 import {
   EDGE_CLEARANCE_MAX_COOKIES,
   EDGE_CLEARANCE_MAX_ORIGINS,
@@ -218,6 +223,48 @@ describe("REEA-1679 — per-origin edge clearance", () => {
     // REEA-1679 — the collector's second run answers in ONE search hop.
     expect(algoliaCalls().length - before).toBe(1);
     expect(algoliaCalls().at(-1)?.cookie).toContain("incap_ses_1=");
+  });
+
+
+  it("leads the shipped ladder with the identity the served trace proves wins", async () => {
+    // REEA-1679 — the served /api/echo.xcite trace on 8a4ac4d recorded step 1
+    // (the scripted-Chrome set) as the clearance winner while step 0 (Googlebot)
+    // was answered 302 then 403. Leading with the proven identity is what makes
+    // a cold start two requests instead of three.
+    expect(String(XCITE_EDGE_IDENTITIES[0]?.["user-agent"])).toContain("Chrome");
+    expect(String(XCITE_EDGE_IDENTITIES[1]?.["user-agent"])).toContain("Googlebot");
+
+    const calls: Array<{ cookie: string | null; ua: string | null }> = [];
+    const impl = (async (_url: string, init?: RequestInit) => {
+      const headers = new Headers(init?.headers);
+      const cookie = headers.get("cookie");
+      calls.push({ cookie, ua: headers.get("user-agent") });
+      if (!cookie || !cookie.includes("incap_ses_1=")) {
+        return new Response("", {
+          status: 302,
+          headers: { location: "/api/algolia/proxy?incap=1", "set-cookie": "incap_ses_1=abc123; Path=/" },
+        });
+      }
+      return new Response(JSON.stringify(HITS), { status: 200, headers: { "content-type": "application/json" } });
+    }) as unknown as typeof fetch;
+
+    const { hops } = await fetchFollowingCookies(
+      impl as never,
+      XCITE_ALGOLIA_URL,
+      { method: "POST", body: "{}" },
+      AbortSignal.timeout(6_000),
+      { identities: XCITE_EDGE_IDENTITIES, shareClearance: true },
+    );
+    // Cold: seed (302) then answer (200) at the SAME leading identity — two
+    // requests, not the previous three (302 → 403 → 200).
+    expect(hops.map((h) => h.status)).toEqual([302, 200]);
+    expect(hops.map((h) => h.identity)).toEqual([0, 0]);
+    expect(calls.map((c) => c.ua)).toEqual([calls[0]?.ua, calls[0]?.ua]);
+    expect(readEdgeClearance(ORIGIN)?.identityIndex).toBe(0);
+  });
+
+  it("keeps the clearance for the 30-minute sticky-jar convention", () => {
+    expect(EDGE_CLEARANCE_TTL_MS).toBe(30 * 60_000);
   });
 
   it("keys the clearance by origin, so a sibling host never replays it", () => {
