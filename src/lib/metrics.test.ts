@@ -403,6 +403,8 @@ describe("REEA-807 store round-trip", () => {
       "duplicate_cards",
       "filter_hidden_searches",
       "filtered_empty_searches",
+      // REEA-1713 — the human-probe day/metric integer map (aggregate only).
+      "human_probe_days",
       "kuwait_answer_denominator",
       "kuwait_answer_serves",
       "latency_band_1_3s",

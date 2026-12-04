@@ -72,7 +72,7 @@ import { yieldToEventLoop } from "@/lib/collect/event-loop";
 // its request (header or reserved `?probe=1`); the predicate never guesses a
 // User-Agent, and the label is folded into the aggregate `probe_serves`
 // counter instead of being recorded as shopper demand.
-import { PROBE_HEADER, isProbeLabel } from "@/lib/probe";
+import { PROBE_HEADER, isProbeLabel, probeLabelOf } from "@/lib/probe";
 // REEA-1714 — the URL-borne probe tag this serve carries, threaded to every
 // internal link and search form so results → PDP → next search stays tagged.
 import { carriedProbe } from "@/lib/probe-carry";
@@ -210,6 +210,9 @@ async function readPreferenceHint(): Promise<{
   userAgent: string | null;
   /** REEA-1463 — the explicit probe label (never a UA guess). */
   probe: boolean;
+  /** REEA-1713 — the raw documented probe header value, so the page can tell
+   *  the synthetic label (`1`) from the human label (`human`). */
+  probeHeader: string | null;
   /** REEA-1321 — the locale the URL states (/ar...), which wins over cookies. */
   urlLocale: "en" | "ar" | undefined;
 }> {
@@ -228,15 +231,17 @@ async function readPreferenceHint(): Promise<{
       userAgent: headersList.get("user-agent"),
       // REEA-1463 — the explicit probe label, read from the documented header
       // only. A probe is a known caller; the UA string is not consulted for
-      // this decision.
+      // this decision. REEA-1713 — the raw value rides too, because `human`
+      // is a different population from the synthetic `1`.
       probe: isProbeLabel(headersList.get(PROBE_HEADER)),
+      probeHeader: headersList.get(PROBE_HEADER),
       // REEA-1321 — the URL prefix is the source of truth (the proxy sets
       // x-locale only for /ar...), so a prefixed request renders AR even when
       // rc_locale says EN (AC3), and a bare request keeps the cookie chain.
       urlLocale: urlLocaleOf(headersList),
     };
   } catch {
-    return { cookie: undefined, localeCookie: undefined, acceptLanguage: null, refresh: false, userAgent: null, probe: false, urlLocale: undefined };
+    return { cookie: undefined, localeCookie: undefined, acceptLanguage: null, refresh: false, userAgent: null, probe: false, probeHeader: null, urlLocale: undefined };
   }
 }
 
@@ -324,19 +329,30 @@ export default async function ResultsPage({
   // UA predicate is a separate, unchanged signal (bot_serves); a probe label
   // wins over it for the Pareto/zero-offer exclusion, so a browser-UA probe
   // cannot enter shopper demand.
+  // REEA-1713 — the explicit label is now a TAXONOMY, not a boolean:
+  // `synthetic` (`1`/`true`/`yes`) keeps the REEA-1463 treatment unchanged,
+  // while `human` is a REAL PERSON — counted in the shopper population and in
+  // the labelled `human_probe` accumulator, and never in `probe_serves`.
   const probeParam = Array.isArray(params.probe) ? params.probe[0] : params.probe;
-  const probeServe = hint.probe || isProbeLabel(probeParam);
+  const probeLabel = probeLabelOf(hint.probeHeader, probeParam);
+  const probeHuman = probeLabel === "human";
+  const probeServe = probeLabel === "synthetic";
   // REEA-1714 — carry the raw tag (not the probe PREDICATE) through the flow.
   // The predicate above stays owned by REEA-1463/REEA-1713; this value is only
-  // the URL token, so `probe=human` is preserved even before the counter label
-  // ships. Absent → null, so an untagged visit never gains one (AC3).
+  // the URL token, so `probe=human` is preserved on every internal link.
+  // Absent → null, so an untagged visit never gains one (AC3).
   const probe = carriedProbe(probeParam);
   // REEA-1703 — one bot decision per serve, read BEFORE the fan-out. A crawler
   // reads the completed document, not a progressive paint, so its run skips
   // the per-retailer intermediate snapshots (see collapseStages in
   // lib/collect/live-search). The same fact still rides the metrics fold
   // below; the UA string itself is never stored.
-  const botServe = isBotUserAgent(hint.userAgent);
+  // REEA-1713 — the explicit HUMAN label BEATS the bot-UA predicate. A real
+  // browser whose UA trips the bot gate must not vanish from the probe
+  // population; the label is a request fact, the UA is a guess. Bot precedence
+  // still wins for the synthetic label (a curl-driven `?probe=1` is a bot
+  // serve today — unchanged).
+  const botServe = isBotUserAgent(hint.userAgent) && !probeHuman;
   const country = resolveResultsMarket(params.market, params.c, hint.cookie, hint.acceptLanguage);
   // REEA-279 — the same request-time read resolves the chrome locale: the
   // rc_locale cookie wins, then the coarse Accept-Language hint, then the
@@ -749,6 +765,14 @@ export default async function ResultsPage({
         // of the zero-offer numerator; the Pareto gate below reads the same
         // fact. No UA guess, no per-serve row, no query text added.
         probeServe,
+        // REEA-1713 — the explicit HUMAN label. A real person: the fold counts
+        // it in the shopper population (the route adds it to `shopper_serves`)
+        // and in the labelled `human_probe` day map, and the explicit label
+        // beats the bot-UA predicate (botServe is already false here). The
+        // served locale rides the same fold for the AR/EN split. Aggregate
+        // integers only — no session id, no cookie.
+        humanProbe: probeHuman,
+        locale,
         // REEA-1451 — coverage instrumentation (see the fold above). The
         // Kuwait-answer terms are folded only for non-bot serves with ≥1
         // card, so bot/QA probes cannot move the coverage rate; the coupon
@@ -910,8 +934,14 @@ export default async function ResultsPage({
           served results page, keyed on this render's per-query random id so a
           serve counts exactly once and a new render (new query / refresh)
           counts again. The server records `searches` only when a query is
-          present, so the beacon mirrors that population. Renders nothing. */}
-      {query ? <ResultsPageViewBeacon serveKey={queryId} probe={probeServe} /> : null}
+          present, so the beacon mirrors that population. Renders nothing.
+          REEA-1463 — a labelled probe is not a shopper page beacon.
+          REEA-1713 — the HUMAN probe is counted in `shopper_serves` by the
+          server fold instead (a real person, but counted exactly once), so its
+          beacon is suppressed too: probe={synthetic || human}. */}
+      {query ? (
+        <ResultsPageViewBeacon serveKey={queryId} probe={probeServe || probeHuman} />
+      ) : null}
       {/* REEA-965 — the per-query id rides the committed REEA-964 props seam:
           click events client-side join the same query execution's server-side
           search_performed through this value (FR-3.1). */}

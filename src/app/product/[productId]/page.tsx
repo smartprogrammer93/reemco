@@ -22,6 +22,12 @@ import { resolveResultsMarket } from "@/lib/country";
 import { countryLabel } from "@/lib/results-meta";
 import { fill, getStrings } from "@/lib/i18n";
 import { resolveRequestLocale } from "@/lib/i18n-server";
+// REEA-1713 — the explicit human-probe label on the product surface: a
+// `probe=human` PDP serve contributes a first-card timing sample to
+// `human_probe.by_surface.product`. The label is a request fact (header or the
+// reserved `?probe=` parameter), never a UA guess.
+import { readProbeLabelFromRequest } from "@/lib/probe-server";
+import { recordHumanProbePdpSample } from "@/lib/metrics";
 import { sanitizeSearchQuery } from "@/lib/search-params";
 import { buildShareCard, shareCardMetadata } from "@/lib/social-card";
 import { siteOrigin } from "@/lib/site-origin";
@@ -137,9 +143,10 @@ export default async function ProductPage({
   // REEA-170: the country selection rides the link from the results list, so
   // the detail view derives its prices/alternatives from the same filtered
   // offer set. No param → unchanged behavior.
+  // REEA-1713 — `probe` is read for the human-probe product-surface sample;
+  // REEA-1714 — the URL-borne tag rides the hero's navigation (never the
+  // canonical/JSON-LD).
   const { c, market, q, o, probe: probeParam } = await searchParams;
-  // REEA-1714 — the URL-borne probe tag this PDP was reached with. It never
-  // enters the canonical/JSON-LD (AC4); it only rides the hero's navigation.
   const probe = carriedProbe(probeParam);
   // REEA-1177 AC 6d-2 — the PDP carries the same addressable market state as
   // the shelf it was reached from; a direct visit defaults to Kuwait.
@@ -188,6 +195,38 @@ export default async function ProductPage({
         () => undefined,
       ),
     );
+  }
+
+  // REEA-1713 — the product-surface half of the human-probe window read. A
+  // `probe=human` PDP serve clocks request start → the first live
+  // per-product collection stage that carries ≥1 offer (the PDP's first live
+  // card). The timestamp is captured here (the promise resolves on the paint
+  // chain) and recorded in the after() tail, so the fold can never delay the
+  // response. Aggregate-only: one band integer per serve, no per-offer row.
+  const humanProbe = (await readProbeLabelFromRequest(probeParam)) === "human";
+  const pdpFirstCardAt: { atMs: number | null } = { atMs: null };
+  if (humanProbe && firstStage) {
+    firstStage.then(
+      (stage) => {
+        if (stage && (stage.offers?.length ?? 0) > 0 && pdpFirstCardAt.atMs === null) {
+          // eslint-disable-next-line react-hooks/purity -- the .then callback runs on the paint chain, after render, not during it
+          pdpFirstCardAt.atMs = Date.now();
+        }
+      },
+      () => undefined,
+    );
+    after(async () => {
+      try {
+        await firstStage.catch(() => null);
+        if (pdpFirstCardAt.atMs !== null) {
+          await recordHumanProbePdpSample(
+            Math.max(0, pdpFirstCardAt.atMs - renderStartMs),
+          );
+        }
+      } catch {
+        // instrumentation must never fail the shopper path
+      }
+    });
   }
 
   // REEA-1360 §3.6 — the coupon surface must be able to appear on a catalog

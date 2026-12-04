@@ -571,6 +571,20 @@ export interface WeekCounters extends Record<TtvBand, number> {
    * per-serve row.
    */
   probe_serves: number;
+  /**
+   * REEA-1713 — the aggregate-only human-probe day map. A `probe=human`
+   * serve is a REAL PERSON, so it is counted in the shopper population (the
+   * route adds these serves to `shopper_serves`) and here in a separate
+   * labelled accumulator. The only stored state is integer counters keyed by
+   * UTC day and metric: `<YYYY-MM-DD>:serves`, `:zero`, `:loc_en`,
+   * `:loc_ar`, `:5xx`, `:ttv:results:<band>`, `:ttv:product:<band>`. No
+   * session id, no cookie, no per-serve row — the day key is the only new
+   * dimension, and it exists because the REEA-1708 gate read needs a per-day
+   * breakdown the ISO-week buckets cannot produce. Weeks stored before this
+   * extension backfill an empty map (0 everywhere, and the route publishes
+   * the pre-ship days as null, never 0).
+   */
+  human_probe_days: Record<string, number>;
   link_smoke: LinkSmokeCounters;
 }
 
@@ -643,6 +657,9 @@ export function emptyWeek(): WeekCounters {
     // Weeks stored before this extension backfill 0; the read path adds any
     // legacy probe terms excluded from the Pareto on the same week.
     probe_serves: 0,
+    // REEA-1713 — the human-probe day/metric map. Weeks stored before this
+    // extension backfill an empty map (no day entry = no serve recorded).
+    human_probe_days: {},
     link_smoke: emptyLinkSmoke(),
   };
 }
@@ -658,6 +675,18 @@ export function isoWeekKey(ms: number): string {
   const week1Mon = Date.UTC(year, 0, 4 - ((week1Thu.getUTCDay() + 6) % 7));
   const week = 1 + Math.round((thursday - week1Mon) / (7 * 24 * 60 * 60 * 1000));
   return `${year}-W${String(week).padStart(2, "0")}`;
+}
+
+/**
+ * REEA-1713 — the UTC day key ("YYYY-MM-DD") for a serve clock reading. The
+ * human-probe accumulator is the only counter with a day dimension, because
+ * the REEA-1708 gate read needs a per-day breakdown the ISO-week buckets
+ * cannot produce. An invalid clock reading falls back to the current instant
+ * rather than throwing on the serve path.
+ */
+export function utcDayKey(ms: number): string {
+  const at = typeof ms === "number" && Number.isFinite(ms) ? ms : Date.now();
+  return new Date(at).toISOString().slice(0, 10);
 }
 
 /** Keep only the trailing RETENTION_WEEKS buckets (ISO keys sort correctly). */
@@ -687,6 +716,57 @@ function bumpRetailer(map: Record<string, number>, merchant: string, by: number)
   map[key] = clampCount(map[key]) + by;
 }
 
+/**
+ * REEA-1713 — bump one human-probe day/metric integer. The map key carries
+ * both the UTC day and the metric (`<YYYY-MM-DD>:serves`, `:zero`, `:loc_en`,
+ * `:loc_ar`, `:5xx`, `:ttv:<surface>:<band>`) so the day-14 window read can
+ * sum exactly the days it covers without a second per-day record type.
+ * Aggregate integer only — no per-serve row, no identifier.
+ */
+function bumpHumanProbeDay(w: WeekCounters, key: string, by: number): void {
+  if (!w.human_probe_days || typeof w.human_probe_days !== "object") {
+    w.human_probe_days = {};
+  }
+  w.human_probe_days[key] = clampCount(w.human_probe_days[key]) + clampCount(by);
+}
+
+/**
+ * REEA-1713 — the human-probe serves recorded in one ISO-week bucket. It is
+ * the sub-population the route adds to `shopper_serves`, so the published
+ * `human_probe.n ≤ shopper_serves` invariant holds by construction instead of
+ * being asserted. Reads the aggregate day map only; no per-serve row exists.
+ */
+export function humanProbeServesOfWeek(w: WeekCounters | undefined): number {
+  if (!w || !w.human_probe_days || typeof w.human_probe_days !== "object") return 0;
+  let n = 0;
+  for (const [key, value] of Object.entries(w.human_probe_days)) {
+    if (key.endsWith(":serves")) n += clampCount(value);
+  }
+  return n;
+}
+
+/**
+ * REEA-1713 — pure: fold one human-probe PRODUCT-surface first-card sample
+ * into the week's day map. The PDP's first live card is the product-surface
+ * analogue of the results first-card flush; it is recorded only for a
+ * `probe=human` PDP serve, so the surface split the gate read asks for is a
+ * fold of served pages, never an inference. One band integer per serve.
+ */
+export function applyHumanProbePdpSample(
+  weeks: WeekCountersMap,
+  week: string,
+  firstCardFlushMs: number,
+  nowMs: number = Date.now(),
+): WeekCountersMap {
+  const w = ensureWeek(weeks, week);
+  if (typeof firstCardFlushMs !== "number" || !Number.isFinite(firstCardFlushMs)) {
+    return weeks;
+  }
+  const day = utcDayKey(nowMs);
+  bumpHumanProbeDay(w, `${day}:ttv:product:${ttvBandOf(firstCardFlushMs)}`, 1);
+  return weeks;
+}
+
 function ensureWeek(weeks: WeekCountersMap, week: string): WeekCounters {
   if (!weeks[week] || typeof weeks[week] !== "object") weeks[week] = emptyWeek();
   const w = weeks[week];
@@ -695,6 +775,8 @@ function ensureWeek(weeks: WeekCountersMap, week: string): WeekCounters {
   if (!w.link_smoke.by_retailer || typeof w.link_smoke.by_retailer !== "object") {
     w.link_smoke.by_retailer = {};
   }
+  // REEA-1713 — the human-probe day/metric map rides the same record.
+  if (!w.human_probe_days || typeof w.human_probe_days !== "object") w.human_probe_days = {};
   // REEA-1078 — backfill only. The depth clamp must NOT run here: increments
   // arrive one key at a time, so clamping multi against a still-zero total
   // would zero a legitimate value (multi key applied before total key). The
@@ -765,6 +847,15 @@ function backfillWeek(week: WeekCounters): WeekCounters {
   }
   for (const key of ["retailer_adapter_attempts", "retailer_adapter_failures"] as const) {
     if (!week[key] || typeof week[key] !== "object") week[key] = {};
+  }
+  // REEA-1713 — the human-probe day map is an aggregate integer map; a
+  // hostile/partial blob can never carry a non-integer or negative value.
+  if (!week.human_probe_days || typeof week.human_probe_days !== "object") {
+    week.human_probe_days = {};
+  } else {
+    for (const [key, value] of Object.entries(week.human_probe_days)) {
+      week.human_probe_days[key] = clampCount(value);
+    }
   }
   return week;
 }
@@ -999,6 +1090,25 @@ export interface SearchOutcome extends SearchOutcomeBase {
    */
   probeServe?: boolean;
   /**
+   * REEA-1713 — true when the request carried the explicit HUMAN probe label
+   * (`X-Reemco-Probe: human` or `?probe=human`). A human probe is a REAL
+   * PERSON, so it is counted in the shopper population (the route adds these
+   * serves to `shopper_serves`), enters the demand Pareto, and is folded into
+   * the `human_probe` day map. It is NOT `bot_serves` even when the UA matches
+   * the bot predicate — the explicit label beats the UA guess — and it is NOT
+   * `probe_serves`, which is the synthetic QA population. One boolean per
+   * serve; aggregate integers only. Absent = false, so every pre-change
+   * caller stays byte-identical.
+   */
+  humanProbe?: boolean;
+  /**
+   * REEA-1713 — the served chrome locale for a human-probe serve, so the
+   * `human_probe.locale_split` block (AR/EN) is a fold of the served pages
+   * rather than an inference from the query text. Only read when
+   * `humanProbe === true`. Absent = not counted in the split.
+   */
+  locale?: "en" | "ar";
+  /**
    * REEA-1451 — true when this serve's TOP-3 results-page shelf cards contain
    * ≥1 card carrying an in-market Kuwait merchant (lib/coverage-metrics.ts,
    * the same card predicate the depth fold uses). Folded only for non-bot
@@ -1026,17 +1136,54 @@ export interface SearchOutcome extends SearchOutcomeBase {
   couponExpectedNoRender?: number;
 }
 
-/** Pure: fold one search outcome into the weekly buckets. */
+/** Pure: fold one search outcome into the weekly buckets.
+ *
+ *  REEA-1713 — `nowMs` is the serve's own clock reading (the same one the
+ *  caller uses for the ISO-week key). It is required for the human-probe day
+ *  map, whose keys are UTC dates: a serve must land on the UTC day it was
+ *  served, never on the day the read happens. Existing callers that omit it
+ *  keep their exact behaviour (the day is only written for a human probe).
+ */
 export function applySearchOutcome(
   weeks: WeekCountersMap,
   week: string,
   outcome: SearchOutcome,
+  nowMs: number = Date.now(),
 ): WeekCountersMap {
   const w = ensureWeek(weeks, week);
   w.searches += 1;
+  // REEA-1713 — the human-probe population is aggregate-only: one integer per
+  // (UTC day, metric). It is a SUB-POPULATION of the shopper serves — the
+  // route adds these serves to `shopper_serves`, and the reconciliation
+  // formula keeps its four terms (human_probe is not a fifth term). No
+  // session id, no cookie, no per-serve row is stored.
+  if (outcome.humanProbe === true) {
+    const day = utcDayKey(nowMs);
+    bumpHumanProbeDay(w, `${day}:serves`, 1);
+    if (outcome.zeroOffers === true) bumpHumanProbeDay(w, `${day}:zero`, 1);
+    if (outcome.locale === "ar") bumpHumanProbeDay(w, `${day}:loc_ar`, 1);
+    else if (outcome.locale === "en") bumpHumanProbeDay(w, `${day}:loc_en`, 1);
+    // First-card timing per surface: the results surface clocks the same
+    // first-card flush the pooled shopper_ttv bands clock, partitioned to the
+    // human-probe population. A warm serve records no sample (its first paint
+    // is a memo read), and a serve with no served card records none either.
+    if (
+      outcome.serveKind !== "warm" &&
+      typeof outcome.firstCardFlushMs === "number" &&
+      Number.isFinite(outcome.firstCardFlushMs)
+    ) {
+      bumpHumanProbeDay(
+        w,
+        `${day}:ttv:results:${ttvBandOf(outcome.firstCardFlushMs)}`,
+        1,
+      );
+    }
+  }
   // REEA-1463 — a labelled probe's zero-offer result is synthetic: it is not
   // a shopper dead end. The bot-UA gate is unchanged; this is the explicit
-  // probe label only (see lib/probe.ts).
+  // probe label only (see lib/probe.ts). REEA-1713 — a HUMAN probe is a real
+  // shopper, so its zero-offer result IS a shopper dead end and counts here
+  // (its `probeServe` flag is false by construction).
   if (outcome.zeroOffers && outcome.probeServe !== true) w.zero_offer_searches += 1;
   // REEA-871 — cold-serve outcome: exactly one bucket per serve, so
   // cold_serves_full + cold_serves_pending == searches holds by construction.
@@ -1144,8 +1291,16 @@ export function applySearchOutcome(
   // counted here, not in `probe_serves`, so
   // `bot_serves + probe_serves + shopper_serves + unexplained == searches`
   // cannot double count.
-  if (outcome.botServe === true) w.bot_serves += 1;
-  else if (outcome.probeServe === true) w.probe_serves += 1;
+  // REEA-1713 — the explicit HUMAN label beats the bot-UA predicate: a real
+  // person whose UA trips the bot gate must not vanish into `bot_serves`.
+  // Such a serve lands in neither bot_serves nor probe_serves; it is a
+  // shopper serve (folded into `human_probe_days` above and into the route's
+  // `shopper_serves` term). Bot precedence still wins for the SYNTHETIC label
+  // (a curl-driven `?probe=1` is a bot serve — unchanged).
+  if (outcome.humanProbe !== true) {
+    if (outcome.botServe === true) w.bot_serves += 1;
+    else if (outcome.probeServe === true) w.probe_serves += 1;
+  }
   for (const [merchant, hits] of Object.entries(outcome.offersByRetailer ?? {})) {
     const by = clampCount(hits);
     if (by > 0) bumpRetailer(w.offers_by_retailer, merchant, by);
@@ -1659,7 +1814,10 @@ type WeeklyDeltaTarget =
       m: "offers_by_retailer" | "retailer_adapter_attempts" | "retailer_adapter_failures";
       name: string;
     }
-  | { t: "lsbr"; f: "checked" | "dead" | "challenge"; name: string };
+  | { t: "lsbr"; f: "checked" | "dead" | "challenge"; name: string }
+  // REEA-1713 — one human-probe day/metric integer. `key` is the composite
+  // `<YYYY-MM-DD>:<metric>` map key, persisted as one atomic counter.
+  | { t: "day"; key: string };
 
 type WeeklyDelta = WeeklyDeltaTarget & { week: string; by: number };
 
@@ -1748,6 +1906,10 @@ function weeklyV2Key(d: WeeklyDelta): string {
       return `${base}:${d.m === "offers_by_retailer" ? "offer" : d.m === "retailer_adapter_attempts" ? "att" : "fail"}:${d.name}`;
     case "lsbr":
       return `${base}:lsbr_${d.f}:${d.name}`;
+    // REEA-1713 — `hpd` = human-probe day; the composite key is the whole
+    // suffix, so the day and metric survive the round trip.
+    case "day":
+      return `${base}:hpd:${d.key}`;
   }
 }
 
@@ -1770,6 +1932,10 @@ function applyWeeklyDelta(weeks: WeekCountersMap, d: WeeklyDelta): void {
       w.link_smoke.by_retailer[d.name] = b;
       break;
     }
+    // REEA-1713 — one human-probe day/metric integer.
+    case "day":
+      bumpHumanProbeDay(w, d.key, d.by);
+      break;
   }
 }
 
@@ -1806,6 +1972,14 @@ function weeklyDeltasFromOverlay(overlay: WeekCountersMap): WeeklyDelta[] {
         const by = clampCount(r?.[f]);
         if (by > 0) incrs.push({ week, t: "lsbr", f, name, by });
       }
+    }
+    // REEA-1713 — every human-probe day/metric integer rides its own atomic
+    // counter; without this loop the day map would exist on the overlay and
+    // never be persisted (the REEA-1261 "field present but never written"
+    // class).
+    for (const [key, by] of Object.entries(w.human_probe_days ?? {})) {
+      const n = clampCount(by);
+      if (n > 0) incrs.push({ week, t: "day", key, by: n });
     }
   }
   return incrs;
@@ -1855,6 +2029,11 @@ function parseWeeklyV2Key(
       return { week, target: { t: "lsbr", f: kind.slice(5) as "checked" | "dead" | "challenge", name } };
     case "ls_note":
       return { week, note: true };
+    // REEA-1713 — one human-probe day/metric counter. `name` is the composite
+    // `<YYYY-MM-DD>:<metric>` key, joined back from every remaining segment.
+    case "hpd":
+      if (!name) return null;
+      return { week, target: { t: "day", key: name } };
     default:
       return null; // unknown shape — ignore, forward compatible
   }
@@ -1880,6 +2059,12 @@ function addWeekInto(dst: WeekCountersMap, week: string, src: WeekCounters): voi
   }
   if (src.link_smoke.checkerContaminated !== undefined) w.link_smoke.checkerContaminated = src.link_smoke.checkerContaminated;
   if (src.link_smoke.methodologyNote !== undefined) w.link_smoke.methodologyNote = src.link_smoke.methodologyNote;
+  // REEA-1713 — merge the human-probe day/metric integers. Additive only, so
+  // the v2 keys and the local/degraded layer cannot double count.
+  for (const [key, by] of Object.entries(src.human_probe_days ?? {})) {
+    const n = clampCount(by);
+    if (n > 0) bumpHumanProbeDay(w, key, n);
+  }
 }
 
 /**
@@ -2078,7 +2263,46 @@ export async function recordSearchOutcome(
   outcome: SearchOutcome,
   opts: { now?: number; dir?: string; kv?: SharedKv | null } = {},
 ): Promise<void> {
-  await updateWeeklyCounters((weeks, week) => applySearchOutcome(weeks, week, outcome), opts);
+  const now = opts.now ?? Date.now();
+  await updateWeeklyCounters(
+    (weeks, week) => applySearchOutcome(weeks, week, outcome, now),
+    { ...opts, now },
+  );
+}
+
+/**
+ * REEA-1713 — record one human-probe PRODUCT-surface first-card sample
+ * (server-side; call from the PDP's after() tail). Aggregate-only: one band
+ * integer in the human-probe day map. A non-finite sample records nothing.
+ */
+export async function recordHumanProbePdpSample(
+  firstCardFlushMs: number,
+  opts: { now?: number; dir?: string; kv?: SharedKv | null } = {},
+): Promise<void> {
+  const now = opts.now ?? Date.now();
+  await updateWeeklyCounters(
+    (weeks, week) => applyHumanProbePdpSample(weeks, week, firstCardFlushMs, now),
+    { ...opts, now },
+  );
+}
+
+/**
+ * REEA-1713 — record one captured 5xx on a human-probe results request
+ * (server-side; called from instrumentation.ts onRequestError). The counter
+ * is a day/metric integer like every other human-probe fact: no error text,
+ * no path, no identifier is stored.
+ */
+export async function recordHumanProbe5xx(
+  opts: { now?: number; dir?: string; kv?: SharedKv | null } = {},
+): Promise<void> {
+  const now = opts.now ?? Date.now();
+  await updateWeeklyCounters(
+    (weeks, week) => {
+      const w = ensureWeek(weeks, week);
+      bumpHumanProbeDay(w, `${utcDayKey(now)}:5xx`, 1);
+    },
+    { ...opts, now },
+  );
 }
 
 /** Record one dead-link smoke run (server-side; call from the ingest route). */
