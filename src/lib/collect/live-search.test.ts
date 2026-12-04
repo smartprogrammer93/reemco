@@ -2471,9 +2471,15 @@ describe("REA-290 — retry once with backoff + per-query coverage line", () => 
       return new Response("{}");
     };
     const { products, notes } = await collectLiveResults("airpods pro", { fetchImpl, country: "KW" });
-    // Attempt + the one bounded retry (the REEA-149 deepen round answers the
-    // enriched query too — title equals the query here, so it stays out).
-    expect(blinkCalls).toBe(2);
+    // REEA-1695 — Blink rides the shared Shopify edge and now owns its retry
+    // (`ownsRetry`): its hop answers the transient 429/503 class with one
+    // polite pause and a single retry, and the settle point must not stack a
+    // second full round on top of it — that second round is what kept the
+    // shared per-IP throttle hot for all six lanes. A 403 is a terminal block,
+    // so ONE attempt is the honest request count (the REEA-149 deepen round
+    // answers the enriched query too — title equals the query here, so it
+    // stays out).
+    expect(blinkCalls).toBe(1);
     expect(notes.find((n) => n.merchant === "Blink")).toMatchObject({ error: "HTTP 403", hits: 0 });
     // Graceful degradation: the failing retailer never blanks the others.
     expect(products.some((p) => p.offers.some((o) => o.merchant === "Xcite"))).toBe(true);

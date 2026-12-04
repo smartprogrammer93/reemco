@@ -1879,7 +1879,31 @@ async function shopifyTopUp(origin: string, fetchImpl: FetchImpl, deadlineAt: nu
   return await shopifyJsonHop(fetchImpl, `${origin}/products.json?limit=100`, origin, deadlineAt);
 }
 
+/**
+ * REEA-1695 — the DEMAND CUT that can actually clear the shared Shopify
+ * floor. The shelf-integrity monitor measured Switch 21.9% (442/566),
+ * Zayoom 13.8%, Astore 16.3%, Wibi 18.2% and Quadra 24.9% in the same
+ * window — five lanes failing an almost identical share, one shared edge.
+ * The box's traffic is dominated by a small repeated query set (the weekly
+ * Pareto is ~72% labelled probe tokens), and until this change every serve
+ * re-asked Shopify for the SAME query: two hops per lane, times five lanes,
+ * times the settle-point retry, all against one per-IP throttle. That is how
+ * the throttle stayed hot. A parsed-row cache answers a repeat with NO edge
+ * request at all — the same contract Next Store, LuLu and Amazon.eg already
+ * ship (REEA-1465 / REEA-1678). Rows are stamped with their own
+ * `collectedAt` BEFORE they are cached, so a replay still shows its true
+ * collection time in the freshness chip: these are live-collected rows being
+ * replayed, never a bundled catalogue (live-data fidelity).
+ *
+ * Trust rule (the reason a throttle never enters the cache): cache a real
+ * card answer, or an EMPTY answer only when BOTH hops answered. A hop that
+ * failed may be a throttle masking a real answer — Quadra's full-phrase
+ * suggest answers a bare empty array while products.json holds rows, so
+ * caching that empty would freeze a false no-match for the cache's whole
+ * TTL.
+ */
 async function collectShopifyKuwait(
+  merchant: string,
   origin: string,
   query: string,
   fetchImpl: FetchImpl,
@@ -1888,6 +1912,12 @@ async function collectShopifyKuwait(
   // REEA-1691 — the lane's own deadline from dispatch; the retailer's window
   // is opened per hop, after the shared gate admits it (see the clock note).
   const deadlineAt = Date.now() + SHOPIFY_LANE_BUDGET_MS;
+  // REEA-1695 — the DEMAND CUT: a repeat query answers from the parsed-row
+  // cache with no edge request at all (see the function header). It is read
+  // BEFORE any hop, so a replayed lane never even opens a window.
+  const suggestUrl = `${origin}/search/suggest.json?q=${encodeURIComponent(query)}&resources[type]=product&resources[limit]=${LIVE_SEARCH_HITS_PER_PAGE}`;
+  const cachedHits = await readLaneHits<SearchHit>(merchant, suggestUrl);
+  if (cachedHits) return cachedHits;
   const hits: SearchHit[] = [];
   const seen = new Set<string>();
   const collect = (payload: unknown): void => {
@@ -1905,12 +1935,7 @@ async function collectShopifyKuwait(
   let suggestError: unknown;
   let suggestAnswered = false;
   try {
-    collect(await shopifyJsonHop(
-      fetchImpl,
-      `${origin}/search/suggest.json?q=${encodeURIComponent(query)}&resources[type]=product&resources[limit]=${LIVE_SEARCH_HITS_PER_PAGE}`,
-      origin,
-      deadlineAt,
-    ));
+    collect(await shopifyJsonHop(fetchImpl, suggestUrl, origin, deadlineAt));
     suggestAnswered = true;
   } catch (err) {
     suggestError = err;
@@ -1930,6 +1955,11 @@ async function collectShopifyKuwait(
   // the previous two-hop loop enforced).
   if (hits.length === 0 && !suggestAnswered && !topUpAnswered) {
     throw topUpError ?? suggestError ?? new Error("shopify: no hop answered");
+  }
+  if (hits.length > 0 || (suggestAnswered && topUpAnswered)) {
+    const stamped = stampCollected(hits);
+    await writeLaneHits(merchant, suggestUrl, stamped);
+    return stamped;
   }
   return hits;
 }
@@ -2674,6 +2704,14 @@ export const COLLECTORS: RetailerCollector[] = [
   {
     merchant: "Blink",
     country: "KW",
+    /**
+     * REEA-1695 — Blink rides the same Shopify suggest edge as the five Kuwait
+     * stores above and measured the same breach (21.6% weekly). It gets the
+     * same contract: the lane's own hop owns the transient-class retry, so the
+     * settle point must not stack a second one, and a repeat query answers
+     * from the parsed-row cache instead of re-asking a throttled edge.
+     */
+    ownsRetry: true,
     collect: async (query, fetchImpl) => {
       // suggest.json is the filter-aware Shopify hop: products.json ignores
       // its title parameter (answers a generic newest-products page), which
@@ -2683,6 +2721,13 @@ export const COLLECTORS: RetailerCollector[] = [
       // dispatch, and each hop's own answer window is opened only after the
       // shared gate admits it (see the clock note beside collectShopifyKuwait).
       const deadlineAt = Date.now() + SHOPIFY_LANE_BUDGET_MS;
+      const suggestUrl = `https://blink.com.kw/search/suggest.json?q=${encodeURIComponent(query)}&resources[type]=product&resources[limit]=${LIVE_SEARCH_HITS_PER_PAGE}`;
+      // REEA-1695 — replay a repeat query with NO edge request (see
+      // collectShopifyKuwait's header for the measured demand cut and the
+      // trust rule). Rows keep their own `collectedAt`, so the freshness chip
+      // still shows the true age.
+      const cachedHits = await readLaneHits<SearchHit>("Blink", suggestUrl);
+      if (cachedHits) return cachedHits;
       const hopJson = async (q: string): Promise<unknown> =>
         shopifyJsonHop(
           fetchImpl,
@@ -2707,12 +2752,17 @@ export const COLLECTORS: RetailerCollector[] = [
         ).slice(0, 3);
         const seen = new Set<string>();
         const merged = normalizeShopifyProducts([]);
+        // REEA-1695 — an empty answer may only be cached when EVERY bridge hop
+        // also answered: a throttled bridge hop could be masking the rows that
+        // prove this query is NOT a no-match.
+        let bridgeAllAnswered = true;
         for (const w of words) {
           if (Date.now() >= deadlineAt) break;
           try {
             merged.push(...normalizeShopifyProducts(await hopJson(w)));
           } catch {
             // Window spent mid-merge — keep what arrived so far.
+            bridgeAllAnswered = false;
           }
         }
         const deduped = merged.filter((p) => {
@@ -2723,9 +2773,22 @@ export const COLLECTORS: RetailerCollector[] = [
         });
         // Legacy envelope on purpose: blinkHits re-normalizes through the same
         // helper, whose legacy branch takes a {products:[…]} shape directly.
-        return blinkHits({ products: deduped }, query);
+        const hits = blinkHits({ products: deduped }, query);
+        // REEA-1695 — the empty may only be replayed when every bridge hop
+        // answered AND the lane deadline did not cut the round short.
+        if (hits.length > 0 || (bridgeAllAnswered && Date.now() < deadlineAt)) {
+          const stamped = stampCollected(hits);
+          await writeLaneHits("Blink", suggestUrl, stamped);
+          return stamped;
+        }
+        return hits;
       }
-      return blinkHits(whole, query);
+      const hits = blinkHits(whole, query);
+      // The whole-query hop answered with products (a trusted answer even when
+      // the relevance gate keeps none of them), so it is safe to replay.
+      const stamped = stampCollected(hits);
+      await writeLaneHits("Blink", suggestUrl, stamped);
+      return stamped;
     },
   },
   {
@@ -3060,6 +3123,16 @@ export const COLLECTORS: RetailerCollector[] = [
   {
     merchant: "Quadra Stores",
     country: "KW",
+    /**
+     * REEA-1695 — `ownsRetry` for every lane on the shared Shopify edge. The
+     * hop already answers its own transient class with ONE polite, Retry-After-
+     * aware pause and a single retry (shopifyJsonHop); letting the settle point
+     * stack its REEA-290 retry on top turned one throttled serve into FOUR
+     * back-to-back requests per lane, five lanes at once, against the same
+     * per-IP throttle — the retry was deepening the throttle it was meant to
+     * clear (rate-limit citizenship; same finding as amazon.eg in REEA-1678).
+     */
+    ownsRetry: true,
     collect: (query, fetchImpl) =>
       // REEA-526 — ride the shared Shopify pair shape (suggest + newest-page
       // top-up inside ONE doubled window) that Switch/Wibi/Astore/Zayoom
@@ -3072,7 +3145,7 @@ export const COLLECTORS: RetailerCollector[] = [
       // and the shared gate still scores every merged row against the
       // ORIGINAL query — same shape the baseline stamp served when this
       // column measured passing with seven hits.
-      collectShopifyKuwait("https://quadrastores.com", query, fetchImpl, quadraHits),
+      collectShopifyKuwait("Quadra Stores", "https://quadrastores.com", query, fetchImpl, quadraHits),
   },
   {
     merchant: "Next Store",
@@ -3316,26 +3389,32 @@ export const COLLECTORS: RetailerCollector[] = [
   {
     merchant: "Switch",
     country: "KW",
+    // REEA-1695 — ownsRetry + parsed-row cache live in collectShopifyKuwait
+    // (see its header); the six lanes on this edge share one contract.
+    ownsRetry: true,
     collect: (query, fetchImpl) =>
-      collectShopifyKuwait("https://switch.com.kw", query, fetchImpl, switchHits),
+      collectShopifyKuwait("Switch", "https://switch.com.kw", query, fetchImpl, switchHits),
   },
   {
     merchant: "Wibi",
     country: "KW",
+    ownsRetry: true,
     collect: (query, fetchImpl) =>
-      collectShopifyKuwait("https://wibi.com.kw", query, fetchImpl, wibiHits),
+      collectShopifyKuwait("Wibi", "https://wibi.com.kw", query, fetchImpl, wibiHits),
   },
   {
     merchant: "Astore",
     country: "KW",
+    ownsRetry: true,
     collect: (query, fetchImpl) =>
-      collectShopifyKuwait("https://astorekw.com", query, fetchImpl, astoreHits),
+      collectShopifyKuwait("Astore", "https://astorekw.com", query, fetchImpl, astoreHits),
   },
   {
     merchant: "Zayoom",
     country: "KW",
+    ownsRetry: true,
     collect: (query, fetchImpl) =>
-      collectShopifyKuwait("https://zayoom.com", query, fetchImpl, zayoomHits),
+      collectShopifyKuwait("Zayoom", "https://zayoom.com", query, fetchImpl, zayoomHits),
   },
   {
     merchant: "Yousifi",
