@@ -109,6 +109,9 @@ describe("REEA-1666 — تلفزيون: the television aisle, not a shampoo that
     for (const title of [
       "Samsung Crystal UHD 4K TV 65 Inch",
       "LG Smart TV 55 Inch 4K OLED",
+      // Measured live on the deployed head: a TV that lists "Game Mode" as a
+      // feature was demoted to the accessory band by the game complement.
+      "TCL 32S5K Television 32 Inch Smart TV QLED HDR 10 Google TV, Dolby Audio, Game Mode, Multiple Eye Care",
     ]) {
       expect(verdict("تلفزيون", title).scope, title).toBe("hero");
     }
@@ -166,6 +169,8 @@ describe("REEA-1666 — حليب: the milk aisle, not a frother / slime toy / ma
       "Krups Milk Frother",
       "Smeg Milk Frother,0.17 L,Black",
       "Dexon Milk Frother 500W 300ml DMF1003BK",
+      // The deployed shelf's misspelled "Frothre" still names the frother.
+      "HiBREW Milk Frothre M2A",
     ]) {
       expect(verdict("حليب", title).productScope, title).toBe("consumable");
     }

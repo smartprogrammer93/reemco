@@ -1104,7 +1104,7 @@ const CATEGORY_COMPLEMENT_RE =
   // that the singular "charger" marker misses. "seasoning"/"mix" catch the
   // seasoning sachet that names the class ("Maggi Airfryer Mix Louisiana
   // Buffalo Seasoning") without being the appliance.
-  /\b(games?|cartridge|backpacks?|bags?|totes?|pouches?|liners?|papers?|parchment|baking|sprays?|popcorn|chicken|snacks?|food|toys?|play ?sets?|carrying case|cookbooks?|recipes?|books?|chips|frozen|potato(?:es)?|charging|seasonings?|mix(?:es)?|fresheners?|frothers?)\b/i;
+  /\b(games?|cartridge|backpacks?|bags?|totes?|pouches?|liners?|papers?|parchment|baking|sprays?|popcorn|chicken|snacks?|food|toys?|play ?sets?|carrying case|cookbooks?|recipes?|books?|chips|frozen|potato(?:es)?|charging|seasonings?|mix(?:es)?|fresheners?|froth(?:er|re)s?)\b/i;
 /* "X for PlayStation 5" is the media/software shape (games name the platform
  * as a compatibility suffix), and "disc"/"blu-ray" is the physical media
  * format. A hardware row that ALSO names the platform or a disc drive
@@ -1196,7 +1196,12 @@ export function isCategoryComplementTitle(title: string): boolean {
  *  sunscreen cream as a complement of the sunscreen query; the rest of the
  *  complement table (media, food, toys, bags, liners) still applies. */
 export function isCategoryComplementTitleIgnoringAccessoryMarker(title: string): boolean {
-  const lower = normalizedTitle(title).toLowerCase();
+  // REEA-1666 — "Game Mode" is a feature a television/monitor names, not the
+  // game aisle. Measured live on the deployed head, a TCL Smart TV row with
+  // "Game Mode" in its title was demoted to the accessory band under `تلفزيون`.
+  // The phrase is removed before the complement table runs; a real game keeps
+  // its class through the media/platform tables below.
+  const lower = normalizedTitle(title).toLowerCase().replace(/\bgam(?:e|ing) modes?\b/g, " ");
   if (CATEGORY_COMPLEMENT_RE.test(lower)) return true;
   if (CATEGORY_MEDIA_RE.test(lower) && !CATEGORY_HARDWARE_RE.test(lower)) return true;
   if (

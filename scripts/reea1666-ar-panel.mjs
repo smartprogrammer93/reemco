@@ -20,6 +20,7 @@
 
 const BASE = (process.env.BASE || "https://ns539626.ip-144-217-72.net").replace(/\/$/, "");
 const PASSES = Number(process.env.PASSES || 2);
+const PASS_GAP_MS = Number(process.env.PASS_GAP_MS || 90000);
 const CONCURRENCY = Number(process.env.CONCURRENCY || 4);
 const UA =
   "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36";
@@ -132,9 +133,13 @@ async function fetchTerm(term) {
       const html = await res.text();
       const cards = parseCards(html);
       if (cards.length > 0) return { term, status: 200, cards, html };
-      // A 200 with no cards is a legitimate empty shelf; only retry when the
-      // page is the "temporarily unavailable" shell.
-      if (!html.includes("temporarily unavailable")) return { term, status: 200, cards, html };
+      // A 200 with no cards can be the streaming "checking stores" first paint
+      // (the collection did not settle inside the serve budget) or a genuine
+      // empty shelf. Retry the pending shape once after a pause so the shared
+      // cache can answer; a real empty shelf answers empty again.
+      if (!html.includes("temporarily unavailable") && attempt > 0) {
+        return { term, status: 200, cards, html };
+      }
     }
     await new Promise((r) => setTimeout(r, 2000 + attempt * 2000));
   }
@@ -152,6 +157,8 @@ function summarizeTerm(result) {
     top3: top3.length,
     kwTop3: kwTop3.length,
     multiTop3: multiTop3.length,
+    poolKw: result.cards.filter((c) => c.kwMerchants.length > 0 || c.inMarketRetailersKw > 0).length,
+    poolMulti: result.cards.filter((c) => c.kwMerchants.length >= 2 || c.inMarketRetailersKw >= 2).length,
     hasKwTop3: kwTop3.length > 0,
     firstTitle: result.cards[0]?.title ?? "",
     firstIntent: result.cards[0]?.intent ?? "",
@@ -214,12 +221,13 @@ async function main() {
   console.log(`REEA-1666 AR panel — base=${BASE} stamp=${head.trim()} health=${JSON.stringify(health)}`);
   const passes = [];
   for (let p = 0; p < PASSES; p++) {
+    if (p > 0 && PASS_GAP_MS > 0) await new Promise((r) => setTimeout(r, PASS_GAP_MS));
     const pass = await runPass(`pass ${String.fromCharCode(65 + p)}`);
     passes.push(pass);
     console.log(`\n=== ${pass.label} ===`);
     for (const r of pass.rows) {
       console.log(
-        `${r.term}\t${r.status}\tcards=${r.cards}\ttop3=${r.top3}\tkw=${r.kwTop3}\tmulti=${r.multiTop3}\tintent=${r.firstIntent}\tscope=${r.firstScope}\ttier=${r.firstTier}\tfirst=${JSON.stringify(r.firstTitle)}`,
+        `${r.term}\t${r.status}\tcards=${r.cards}\tpoolKw=${r.poolKw}\tpoolMulti=${r.poolMulti}\ttop3=${r.top3}\tkw=${r.kwTop3}\tmulti=${r.multiTop3}\tintent=${r.firstIntent}\tscope=${r.firstScope}\ttier=${r.firstTier}\tfirst=${JSON.stringify(r.firstTitle)}`,
       );
     }
     const a = pass.aggregate;
