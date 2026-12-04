@@ -134,6 +134,16 @@ describe("REEA-1666 — جوال: the phone, not its car mount", () => {
   it("keeps the phone in the hero band", () => {
     expect(verdict("جوال", "Samsung Galaxy S25 Ultra 256GB Phone").scope).toBe("hero");
   });
+
+  it("demotes a smartphone gimbal (measured at the served head's rank 1)", () => {
+    expect(verdict("جوال", "DJI Osmo Mobile 8 Smartphone Gimbal gray").productScope).toBe("accessory");
+  });
+
+  it("demotes the tripod/selfie stick measured at the served head's rank 1", () => {
+    const title = "HYPHEN Mini Tripod and Selfie Stick Smartphone Camera, HVR-TTS4619 - Black";
+    expect(verdict("جوال", title).productScope).toBe("accessory");
+    expect(verdict("جوال", title).scope).toBe("accessory");
+  });
 });
 
 describe("REEA-1666 — لابتوب: the laptop, not its memory module", () => {

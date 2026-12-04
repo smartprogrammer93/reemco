@@ -337,7 +337,7 @@ const CLASS_COMPANIONS: Readonly<Record<string, RegExp>> = {
   // Cradleless AC Vent Magnetic Smartphone Mount": the title names the class
   // ("Smartphone") but the product is a car mount. A whole-word mount/grip/
   // bracket is the companion class for a phone/tablet query.
-  "phones-tablets": /\b(mount|grip|bracket|cradle)\b/i,
+  "phones-tablets": /\b(mount|grip|bracket|cradle|tripod|selfie ?stick|gimbal)\b/i,
   // REEA-1666 — `لابتوب` served "Lexar … Laptop Memory": the title names the
   // class ("Laptop") but the product is a component. "memory" only (a bare
   // "RAM"/"SSD" would demote every laptop that lists its own specs).
