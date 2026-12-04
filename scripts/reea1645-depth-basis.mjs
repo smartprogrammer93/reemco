@@ -37,6 +37,21 @@ async function get(path) {
   return res.text();
 }
 
+/**
+ * The health probe is recorded, never fatal. `/api/health` answers 503 while a
+ * must-carry lane is below floor (the live site does this intermittently), and
+ * a degraded health read must not throw away a clean page measurement — the
+ * stamp is the identity that matters. Record the HTTP status and the body as
+ * served, and label the read.
+ */
+async function getHealth() {
+  const res = await fetch(`${BASE}/api/health`, {
+    headers: { "user-agent": "reemco-depth-basis-probe/1.0 (metrics; REEA-1645)" },
+  });
+  const body = await res.text();
+  return { http: res.status, body: body.slice(0, 400) };
+}
+
 /** Decode the streamed RSC payload strings into one searchable string. */
 function rscPayload(html) {
   let out = "";
@@ -121,7 +136,9 @@ function measureCard(offers) {
 
 async function measure(query) {
   const stamp = (await get("/__commit.txt")).trim();
-  const health = (await get("/api/health")).trim();
+  // Recorded, never fatal: a 503 health read is a degraded canary, not a
+  // reason to discard the page measurement (see getHealth).
+  const health = await getHealth();
   const html = await get(`/results?q=${encodeURIComponent(query)}&probe=1`);
   const payload = rscPayload(html);
   const byId = new Map();
@@ -204,7 +221,9 @@ for (const r of results) {
     console.log(`${r.query}: ERROR ${r.error}`);
     continue;
   }
-  console.log(`\n=== ${r.query} | stamp ${r.stamp} | health ${r.health}`);
+  console.log(
+    `\n=== ${r.query} | stamp ${r.stamp} | health HTTP ${r.health.http} ${r.health.body}`,
+  );
   for (const c of r.cards) {
     console.log(
       `  ${c.productId} [${c.scope}] tier=${c.tier} priceMarketMerchants=${c.kwdMerchants} laneCount=${c.printedLaneCount} crossBorder=${c.offersCrossBorder}/${c.offersTotal}`,
