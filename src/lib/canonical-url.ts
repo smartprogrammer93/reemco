@@ -157,6 +157,10 @@ export function resultsSearchFromState(state: ResultsUrlState): string {
  * `sort`/`verified`/`coupons` are accepted (so a caller can pass the whole
  * request) and deliberately ignored: they are reserved, not implemented, and
  * an unknown value can never enter the canonical or break the render.
+ *
+ * REEA-1714 AC4 — `probe` is the URL-borne measurement tag. It is accepted so
+ * a caller can pass the whole request, and deliberately omitted: a tagged
+ * visit and an untagged one are ONE document URL, never a duplicate-URL class.
  */
 export function canonicalResultsSearch(params: {
   q?: unknown;
@@ -168,6 +172,7 @@ export function canonicalResultsSearch(params: {
   sort?: unknown;
   verified?: unknown;
   coupons?: unknown;
+  probe?: unknown;
 }): string {
   return resultsSearchFromState(resultsUrlStateFromParams(params));
 }
@@ -177,10 +182,13 @@ export function canonicalResultsSearch(params: {
  * canonical keeps `q` out (it is provenance for the collection, not identity)
  * and carries only a non-default market when one is explicitly declared.
  * `o=` (clicked-card seed) and `rc_refresh`/`_r` are transient and never enter.
+ * REEA-1714 AC4 — `probe` is the URL-borne measurement tag and never enters
+ * the PDP canonical either.
  */
 export function canonicalPdpSearch(params: {
   market?: unknown;
   c?: unknown;
+  probe?: unknown;
 }): string {
   const explicitMarket = sanitizeMarket(firstParam(params.market));
   const legacyMarket = sanitizeMarket(firstParam(params.c));

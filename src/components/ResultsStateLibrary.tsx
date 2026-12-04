@@ -22,8 +22,11 @@
 import type { CSSProperties, ReactNode } from "react";
 import CollectionStrip from "@/components/CollectionStrip";
 import LocaleLink from "@/components/LocaleLink";
+import { useProbeTag } from "@/components/ProbeProvider";
 import { fill, getStrings, type Locale } from "@/lib/i18n";
 import { buildResultsHref } from "@/lib/country";
+// REEA-1714 — the empty-state suggestion pills are search links in the flow.
+import { withProbe } from "@/lib/probe-carry";
 import { collectedClock } from "@/lib/relative-time";
 import type { CountryCode } from "@/lib/country";
 import { summarizeResponders, type LiveSearchResult } from "@/lib/collect/coverage";
@@ -235,6 +238,8 @@ export function EmptySearchPanel({
 }) {
   const l = locale ?? "en";
   const t = getStrings(l);
+  // REEA-1714 — a tagged results serve keeps the tag on its retry suggestions.
+  const probe = useProbeTag();
   const suggestions = [t.emptyExample1, t.emptyExample2, t.emptyExample3];
   return (
     <section
@@ -252,7 +257,11 @@ export function EmptySearchPanel({
       <p className="rc-empty-copy">{t.emptyBody}</p>
       <div className="rc-empty-chips" data-empty-suggestions="true">
         {suggestions.map((q) => (
-          <LocaleLink key={q} href={buildResultsHref(q, 1, country)} className="query-pill query-pill-on-light">
+          <LocaleLink
+            key={q}
+            href={withProbe(buildResultsHref(q, 1, country), probe)}
+            className="query-pill query-pill-on-light"
+          >
             <bdi>{q}</bdi>
           </LocaleLink>
         ))}

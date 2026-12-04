@@ -18,8 +18,11 @@
  */
 import { useEffect, useRef, useState } from "react";
 import { clientLocale, fill, getStrings, type Locale } from "@/lib/i18n";
+import { useProbeTag } from "@/components/ProbeProvider";
 import { localeHref } from "@/lib/locale-url";
 import type { CountryCode } from "@/lib/country";
+// REEA-1714 — the URL-borne probe tag must survive the results-page search.
+import { PROBE_QUERY_PARAM, carriedProbe } from "@/lib/probe-carry";
 
 export default function ResultsStickySearch({
   query,
@@ -29,6 +32,7 @@ export default function ResultsStickySearch({
   onSelectCountry,
   onToggleStock,
   onRefresh,
+  probe,
 }: {
   query: string;
   locale?: Locale;
@@ -37,9 +41,13 @@ export default function ResultsStickySearch({
   onSelectCountry: (code: CountryCode | null) => void;
   onToggleStock: (next: boolean) => void;
   onRefresh: () => void;
+  /** REEA-1714 — the URL-borne probe label this results serve carries. */
+  probe?: string | null;
 }) {
   const l = locale ?? clientLocale();
   const t = getStrings(l);
+  const documentProbe = useProbeTag();
+  const probeTag = carriedProbe(probe ?? documentProbe);
   const [visible, setVisible] = useState(false);
   const [sheetOpen, setSheetOpen] = useState(false);
   const dialogRef = useRef<HTMLDialogElement>(null);
@@ -103,9 +111,39 @@ export default function ResultsStickySearch({
       method="get"
       role="search"
       className="rc-sticky-search-form"
+      onSubmit={(e) => {
+        // REEA-1714 — read the tag from THIS tab's live address at submit, so
+        // a tagged results serve keeps it and an untagged one never gains a
+        // `probe=` field (AC3). No cookie/session read (AC5).
+        const form = e.currentTarget;
+        const liveProbe = carriedProbe(
+          new URLSearchParams(window.location.search).get(PROBE_QUERY_PARAM),
+        );
+        const probeField = form.elements.namedItem(PROBE_QUERY_PARAM) as HTMLInputElement | null;
+        if (liveProbe) {
+          if (probeField) {
+            probeField.value = liveProbe;
+          } else {
+            const input = document.createElement("input");
+            input.type = "hidden";
+            input.name = PROBE_QUERY_PARAM;
+            input.value = liveProbe;
+            form.appendChild(input);
+          }
+        } else if (probeField) {
+          probeField.remove();
+        }
+      }}
     >
-      <input type="hidden" name="c" defaultValue={country ?? ""} />
-      <input type="hidden" name="oos" defaultValue={showOutOfStock ? "1" : ""} />
+      {/* REEA-1714 AC1 — disabled when the default/empty value applies, so a
+          search submits only the params it actually states. */}
+      <input type="hidden" name="c" defaultValue={country ?? ""} disabled={country == null} />
+      <input
+        type="hidden"
+        name="oos"
+        defaultValue={showOutOfStock ? "1" : ""}
+        disabled={!showOutOfStock}
+      />
       <label className="sr-only" htmlFor={inputId}>
         {t.searchLabel}
       </label>
@@ -118,6 +156,8 @@ export default function ResultsStickySearch({
         autoComplete="off"
         className="rc-sticky-search-input"
       />
+      {/* REEA-1714 — only a tagged serve submits the tag; no empty param. */}
+      {probeTag ? <input type="hidden" name={PROBE_QUERY_PARAM} defaultValue={probeTag} /> : null}
       <button type="submit" className="btn-primary rc-sticky-search-submit">
         {t.searchButton}
       </button>

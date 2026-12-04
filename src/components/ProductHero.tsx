@@ -49,7 +49,10 @@ import OfferStatusToken, { StatusLegend, statusCopy } from "@/components/OfferSt
 // REEA-1255 / REEA-1361 — the SAME share menu the results surface uses
 // (no parallel PDP implementation): the PDP is the other comparison surface.
 import ShareMenu from "@/components/ShareMenu";
+import { useProbeTag } from "@/components/ProbeProvider";
 import { buildResultsHref } from "@/lib/country";
+// REEA-1714 — the PDP's comparison links and offer CTAs keep the probe tag.
+import { withProbe } from "@/lib/probe-carry";
 import { cleanDisplayTitle, displayTitleChanged } from "@/lib/display-title";
 import { isProxiedImageSrc, proxiedImageSrc } from "@/lib/image-proxy";
 import ProxyRetryImage from "@/components/ProxyRetryImage";
@@ -258,6 +261,8 @@ function HeroOfferRow({
   priceDelta?: number;
 }) {
   const t = getStrings(locale ?? clientLocale());
+  // REEA-1714 — the hero row's outbound CTA carries this visit's probe tag.
+  const probe = useProbeTag();
   const status = offerStatusForLiveOffer(offer, nowMs);
   const age = ageSeconds(offer.collectedAt, nowMs);
   // AC1 — a cross-market row keeps its own currency and carries the ≈KD
@@ -327,7 +332,7 @@ function HeroOfferRow({
         </span>
         {offer.inStock ? (
           <TrackedOutboundLink
-            href={offer.url}
+            href={withProbe(offer.url, probe)}
             query=""
             rank={0}
             itemId={offer.merchant}
@@ -655,6 +660,9 @@ function ProductHeroBody({
   fallbackCoupons?: Coupon[];
 }) {
   const t = getStrings(locale ?? clientLocale());
+  // REEA-1714 — the PDP document's probe tag: its "all offers" comparison link,
+  // alternatives links and best-price CTAs keep a tagged visit tagged.
+  const probe = useProbeTag();
   const snap = firstStage ? use(firstStage) : null;
   // REEA-1140 — a client restart (or 404 recovery) carries the results query
   // and market, so the server resolves the same merged group the page did.
@@ -1017,7 +1025,7 @@ function ProductHeroBody({
       <nav className="rc-results-meta" aria-label={t.allOffersLead}>
         {/* REEA-1140 — the back link returns to the query the shopper came
             from when it is carried; a shared-link visit keeps the title. */}
-        <LocaleLink href={buildResultsHref(query || product.title, 1, viewCountry)}>{t.allOffersLead}</LocaleLink>
+        <LocaleLink href={buildResultsHref(query || product.title, 1, viewCountry, false, probe)}>{t.allOffersLead}</LocaleLink>
       </nav>
       <div className="rc-product-layout">
         <div className="rc-product-head">
@@ -1157,7 +1165,7 @@ function ProductHeroBody({
               )}
               {best.inStock ? (
                 <TrackedOutboundLink
-                  href={best.url}
+                  href={withProbe(best.url, probe)}
                   query=""
                   rank={0}
                   itemId={best.merchant}
@@ -1359,7 +1367,7 @@ function ProductHeroBody({
                     const altImage = a.image ? proxiedImageSrc(a.image) : undefined;
                     return (
                       <li key={a.productId} className={`rc-alt ${cheaperClaim ? "rc-alt-row" : "rc-pair-row"}`}>
-                        <LocaleLink href={buildResultsHref(a.title, 1, viewCountry)} className="rc-alt-link">
+                        <LocaleLink href={buildResultsHref(a.title, 1, viewCountry, false, probe)} className="rc-alt-link">
                           {/* REEA-1360 reopen (REEA-1343) — a real 64px retailer
                               image when the served alternative carries one, through
                               the existing /api/image proxy; otherwise the monogram
@@ -1461,7 +1469,7 @@ function ProductHeroBody({
             <bdi>{heroPrice.primary}</bdi>
           </p>
           <TrackedOutboundLink
-            href={best.url}
+            href={withProbe(best.url, probe)}
             query=""
             rank={0}
             itemId={best.merchant}

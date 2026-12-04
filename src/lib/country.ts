@@ -33,6 +33,8 @@
  */
 import type { NormalizedProduct } from "@/types/product";
 import { alternativeFromPriceOf } from "@/lib/alternatives";
+// REEA-1714 — internal navigation builders carry the URL-borne probe tag.
+import { withProbe } from "@/lib/probe-carry";
 
 export const COUNTRY_OPTIONS = [
   { code: "KW", label: "Kuwait", currency: "KWD" },
@@ -239,6 +241,8 @@ export function buildResultsHref(
   page: number,
   country: CountryCode | null,
   showOutOfStock = false,
+  /** REEA-1714 — the URL-borne probe tag, when this visit carries one. */
+  probe?: string | null,
 ): string {
   const params = new URLSearchParams();
   if (query) params.set("q", query);
@@ -253,7 +257,7 @@ export function buildResultsHref(
   else if (country !== "KW") params.set("market", country.toLowerCase());
   if (showOutOfStock) params.set("stock", "all");
   const qs = params.toString();
-  return qs ? `/results?${qs}` : "/results";
+  return withProbe(qs ? `/results?${qs}` : "/results", probe);
 }
 
 /**
@@ -272,6 +276,8 @@ export function buildProductHref(
    *  detail view seeds its first paint from it, so the click shows the shelf's
    *  price even when the shelf's query memo has not finalized yet. */
   seed?: string | null,
+  /** REEA-1714 — the URL-borne probe tag, when this visit carries one. */
+  probe?: string | null,
 ): string {
   const params = new URLSearchParams();
   if (query) params.set("q", query);
@@ -284,7 +290,7 @@ export function buildProductHref(
   else if (country !== "KW") params.set("market", country.toLowerCase());
   if (seed) params.set("o", seed);
   const qs = params.toString();
-  return `/product/${encodeURIComponent(productId)}${qs ? `?${qs}` : ""}`;
+  return withProbe(`/product/${encodeURIComponent(productId)}${qs ? `?${qs}` : ""}`, probe);
 }
 
 /* ---- Remembered selection: same-tab slot + the one preference cookie. ---- */

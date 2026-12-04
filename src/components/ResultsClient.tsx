@@ -86,6 +86,9 @@ import { marketTierSummary, partitionByMarketTier, foreignOnlyCardsAreSaudiOnly 
 import SearchForm from "@/components/SearchForm";
 import CollectionStrip, { collectionCountsOf, type CollectionCounts } from "@/components/CollectionStrip";
 import ResultsStickySearch from "@/components/ResultsStickySearch";
+// REEA-1714 — the URL-borne probe tag for every internal link on this document.
+import { ProbeProvider, useProbeTag } from "@/components/ProbeProvider";
+import { withProbe } from "@/lib/probe-carry";
 import { coverageParts, type LaneQuarantine, type LiveSearchResult } from "@/lib/collect/coverage";
 import { markLiveRefresh, withRefreshBypass } from "@/lib/query-cache";
 import { collectedAgeLabel, clientLocale, fill, getStrings, type Locale } from "@/lib/i18n";
@@ -438,6 +441,8 @@ function RelatedBand({
   queryId?: string;
 }) {
   const t = getStrings(locale ?? clientLocale());
+  // REEA-1714 — a related-band product link is still part of the tagged flow.
+  const probe = useProbeTag();
   if (items.length === 0) return null;
   return (
     <section
@@ -463,7 +468,7 @@ function RelatedBand({
             <li key={p.productId} className="related-item" data-related-item="true">
               <span className="related-chip">{t.relatedChip}</span>
               <LocaleLink
-                href={`/product/${encodeURIComponent(p.productId)}`}
+                href={withProbe(`/product/${encodeURIComponent(p.productId)}`, probe)}
                 className="related-item-link focusable"
                 aria-label={
                   priceText
@@ -512,6 +517,8 @@ function AccessoryBand({
   queryId?: string;
 }) {
   const t = getStrings(locale ?? clientLocale());
+  // REEA-1714 — an accessory-band product link keeps the tag too.
+  const probe = useProbeTag();
   if (items.length === 0) return null;
   return (
     <section
@@ -549,7 +556,7 @@ function AccessoryBand({
             >
               <span className="related-chip">{t.accessoryChip}</span>
               <LocaleLink
-                href={`/product/${encodeURIComponent(p.productId)}`}
+                href={withProbe(`/product/${encodeURIComponent(p.productId)}`, probe)}
                 className="related-item-link focusable"
                 aria-label={
                   priceText
@@ -734,6 +741,8 @@ function ZeroRecovery({
 }) {
   const l = locale ?? clientLocale();
   const t = getStrings(l);
+  // REEA-1714 — the zero-offer recovery rows are product links in the flow.
+  const probe = useProbeTag();
   const { inMarket, foreign } = nearestMatches(query, products);
   if (inMarket.length === 0 && foreign.length === 0) return null;
   return (
@@ -763,7 +772,7 @@ function ZeroRecovery({
               >
                 <span className="related-chip">{chip}</span>
                 <LocaleLink
-                  href={`/product/${encodeURIComponent(item.product.productId)}`}
+                  href={withProbe(`/product/${encodeURIComponent(item.product.productId)}`, probe)}
                   className="related-item-link focusable"
                   aria-label={`${chip}: ${item.product.title} ${priceText}`}
                   onClick={() => {
@@ -824,7 +833,7 @@ function ZeroRecovery({
               >
                 <span className="related-chip">{chip}</span>
                 <LocaleLink
-                  href={`/product/${encodeURIComponent(item.product.productId)}`}
+                  href={withProbe(`/product/${encodeURIComponent(item.product.productId)}`, probe)}
                   className="related-item-link focusable"
                   aria-label={`${chip}: ${item.product.title} ${priceText}`}
                   onClick={() => {
@@ -1287,11 +1296,18 @@ export default function ResultsClient(props: {
   /** REEA-1447 — lanes measured at literal 0% success in today's bucket (the
    *  served lane-health evidence, passed from the server render). */
   zeroSuccessLanes?: readonly string[];
+  /** REEA-1714 — the URL-borne probe tag this results serve carries. */
+  probe?: string | null;
 }) {
   return (
-    <Suspense fallback={<LoadingFallback locale={props.locale} />}>
-      <ResultsInner {...props} />
-    </Suspense>
+    // REEA-1714 — one document-scoped tag for the forms, cards, offer CTAs and
+    // related-band links below. Null for an untagged serve, so nothing gains a
+    // `probe=` (AC3).
+    <ProbeProvider probe={props.probe ?? null}>
+      <Suspense fallback={<LoadingFallback locale={props.locale} />}>
+        <ResultsInner {...props} />
+      </Suspense>
+    </ProbeProvider>
   );
 }
 
@@ -3779,6 +3795,9 @@ function ResultsInner(props: {
   zeroSuccessLanes?: readonly string[];
 }) {
   const searchParams = useSearchParams();
+  // REEA-1714 — the document's probe tag, used for the address-bar echo the
+  // filter chips write (so a filter change does not silently drop the tag).
+  const probe = useProbeTag();
   // REEA-279: one resolution per view — prop first (server-resolved), then
   // the client chain (cookie → browser hint → "en"); every child receives
   // this value explicitly, so SSR markup and hydration always agree.
@@ -3855,7 +3874,7 @@ function ResultsInner(props: {
   // pathname, so an /ar/results page stays Arabic instead of silently
   // switching to the bare EN address.
   const selectionHref = (nextCountry: CountryCode | null, nextOos: boolean): string => {
-    const href = buildResultsHref(query, 1, nextCountry, nextOos);
+    const href = buildResultsHref(query, 1, nextCountry, nextOos, probe);
     const queryIndex = href.indexOf("?");
     const search = queryIndex >= 0 ? href.slice(queryIndex) : "";
     const pathname =

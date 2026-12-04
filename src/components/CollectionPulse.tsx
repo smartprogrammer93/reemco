@@ -8,6 +8,8 @@ import {
 import { effectivePrice, effectivePriceKwd, formatPrimaryPrice } from "@/lib/format";
 import type { Coupon } from "@/types/product";
 import OfferCard from "@/components/OfferCard";
+import { useProbeTag } from "@/components/ProbeProvider";
+import { withProbe } from "@/lib/probe-carry";
 import { clientLocale, fill, getStrings, type Locale } from "@/lib/i18n";
 import type { CountryCode } from "@/lib/country";
 // REEA-1246 AC3 — one chip per RETAILER, not per listing: the runner fans out
@@ -97,6 +99,8 @@ export function PulseOfferCascade({
    *  with the hydration pass. */
   renderStartMs?: number;
 }) {
+  // REEA-1714 — the PDP's live offer cards keep the URL-borne probe tag.
+  const probe = useProbeTag();
   // REEA-604 — ONE normalized effective-price key (KWD-based, coupon/was-price
   // evidence folded) decides the best card and the savings gap across mixed
   // KWD/SAR offers: the badge lands on the cheapest-after-conversion listing,
@@ -188,7 +192,7 @@ export function PulseOfferCascade({
               }
               coupon={offer.coupon}
               inStock={offer.inStock}
-              url={offer.url}
+              url={withProbe(offer.url, probe)}
               collectedAt={offer.collectedAt}
               method={offer.method}
               isBest={i === bestIndex && !cross}

@@ -17,6 +17,8 @@ import { localeAlternates } from "@/lib/locale-url";
 import { HOME_MARKET } from "@/lib/market";
 import { buildShareCard, shareCardMetadata } from "@/lib/social-card";
 import { siteOrigin } from "@/lib/site-origin";
+// REEA-1714 — carry the URL-borne probe tag from the landing page into search.
+import { carriedProbe, withProbe } from "@/lib/probe-carry";
 import "./surfaces.css";
 // REEA-1395 — the app sheet is a hashed external asset referenced by one
 // <link>; imported AFTER surfaces.css so the emitted link order keeps the
@@ -112,7 +114,17 @@ export async function generateMetadata(): Promise<Metadata> {
   };
 }
 
-export default async function Home() {
+export default async function Home({
+  searchParams,
+}: {
+  searchParams: Promise<{ [key: string]: string | string[] | undefined }>;
+}) {
+  // REEA-1714 — the probe tag is read from THIS request's URL only; it is
+  // handed to the hero form and the suggestion links so a tagged landing page
+  // stays tagged through the search flow. It never reaches the canonical /
+  // hreflang / share card built above (AC4).
+  const params = await searchParams;
+  const probe = carriedProbe(params.probe);
   // REEA-279 — hero chrome from the static table; EXAMPLES stay the real
   // query strings shoppers type, so they are content, not chrome.
   const locale = await resolveRequestLocale();
@@ -153,11 +165,15 @@ export default async function Home() {
           {/* REEA-1358 H-04 — label 10px mono + 6px gap above the 52px field. */}
           <div className="rc-hero-search-card">
             <span className="rc-search-label">{t.searchMarketLabel}</span>
-            <SearchForm variant="hero" locale={locale} />
+            <SearchForm variant="hero" locale={locale} probe={probe} />
           </div>
           <div className="rc-suggestions">
             {chips.map((c) => (
-              <LocaleLink key={c.query} href={`/results?q=${encodeURIComponent(c.query)}`} className="rc-suggestion">
+              <LocaleLink
+                key={c.query}
+                href={withProbe(`/results?q=${encodeURIComponent(c.query)}`, probe)}
+                className="rc-suggestion"
+              >
                 <bdi>{c.label}</bdi>
               </LocaleLink>
             ))}

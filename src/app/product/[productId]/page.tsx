@@ -6,6 +6,9 @@ import { randomUUID } from "node:crypto";
 import ProductHero from "@/components/ProductHero";
 import ProductPageViewBeacon from "@/components/ProductPageViewBeacon";
 import ProductStructuredData from "@/components/ProductStructuredData";
+// REEA-1714 — the PDP keeps a tagged visit tagged on its comparison links.
+import { ProbeProvider } from "@/components/ProbeProvider";
+import { carriedProbe } from "@/lib/probe-carry";
 import { PRODUCTS } from "@/lib/feed";
 import { loadPdpPageData } from "@/lib/pdp-page-data";
 import { seedCatalogPageWithLastObservation } from "@/lib/collect/last-observation";
@@ -53,7 +56,7 @@ export async function generateMetadata({
   searchParams: Promise<{ [key: string]: string | string[] | undefined }>;
 }): Promise<Metadata> {
   const { productId } = await params;
-  const { c, market, q, o } = await searchParams;
+  const { c, market, q, o, probe } = await searchParams;
   const locale = await resolveRequestLocale();
   const country = resolveResultsMarket(market, c, undefined, undefined);
   const canonicalId = canonicalProductIdForSlug(productId);
@@ -70,7 +73,9 @@ export async function generateMetadata({
   // the collection, not identity, and the `o=` seed is a transient internal
   // optimisation. Both stay out of the canonical, so a shared link and the
   // address-bar copy resolve to the same one document URL.
-  const canonicalSearch = canonicalPdpSearch({ market, c });
+  // REEA-1714 AC4 — `probe` is accepted and ignored; the tag never enters the
+  // PDP canonical or its hreflang pair.
+  const canonicalSearch = canonicalPdpSearch({ market, c, probe });
   const alternates = localeAlternates({
     locale,
     origin: siteOrigin(),
@@ -132,7 +137,10 @@ export default async function ProductPage({
   // REEA-170: the country selection rides the link from the results list, so
   // the detail view derives its prices/alternatives from the same filtered
   // offer set. No param → unchanged behavior.
-  const { c, market, q, o } = await searchParams;
+  const { c, market, q, o, probe: probeParam } = await searchParams;
+  // REEA-1714 — the URL-borne probe tag this PDP was reached with. It never
+  // enters the canonical/JSON-LD (AC4); it only rides the hero's navigation.
+  const probe = carriedProbe(probeParam);
   // REEA-1177 AC 6d-2 — the PDP carries the same addressable market state as
   // the shelf it was reached from; a direct visit defaults to Kuwait.
   const country = resolveResultsMarket(market, c, undefined, undefined);
@@ -226,16 +234,18 @@ export default async function ProductPage({
           Next's metadata API rejects, so it is emitted here and React hoists
           it into the document head (server-rendered; no client JS needed). */}
       <meta property="og:type" content="product" />
-      <ProductHero
-        product={paintedWithAlternatives}
-        country={country}
-        locale={locale}
-        query={carriedQuery ?? ""}
-        firstStage={firstStage}
-        renderStartMs={renderStartMs}
-        shareOrigin={siteOrigin()}
-        fallbackCoupons={fallbackCoupons}
-      />
+      <ProbeProvider probe={probe}>
+        <ProductHero
+          product={paintedWithAlternatives}
+          country={country}
+          locale={locale}
+          query={carriedQuery ?? ""}
+          firstStage={firstStage}
+          renderStartMs={renderStartMs}
+          shareOrigin={siteOrigin()}
+          fallbackCoupons={fallbackCoupons}
+        />
+      </ProbeProvider>
       {finalStage ? (
         <Suspense fallback={null}>
           <ProductStructuredData

@@ -73,6 +73,9 @@ import { yieldToEventLoop } from "@/lib/collect/event-loop";
 // User-Agent, and the label is folded into the aggregate `probe_serves`
 // counter instead of being recorded as shopper demand.
 import { PROBE_HEADER, isProbeLabel } from "@/lib/probe";
+// REEA-1714 — the URL-borne probe tag this serve carries, threaded to every
+// internal link and search form so results → PDP → next search stays tagged.
+import { carriedProbe } from "@/lib/probe-carry";
 import { buildRenderEvents } from "@/lib/metrics-events";
 // REEA-1395 — the results document gets the app sheet as a hashed external
 // asset (one <link>, no stylesheet body). /results deliberately keeps globals
@@ -131,6 +134,8 @@ export async function generateMetadata({
     c: params.c,
     stock: params.stock,
     oos: params.oos,
+    // REEA-1714 AC4 — accepted and ignored; the tag never enters the canonical.
+    probe: params.probe,
   });
   // REEA-1321 — self-referencing canonical per locale plus the reciprocal
   // en/ar/x-default set: AR canonicalises to /ar/results..., never to the EN
@@ -321,6 +326,11 @@ export default async function ResultsPage({
   // cannot enter shopper demand.
   const probeParam = Array.isArray(params.probe) ? params.probe[0] : params.probe;
   const probeServe = hint.probe || isProbeLabel(probeParam);
+  // REEA-1714 — carry the raw tag (not the probe PREDICATE) through the flow.
+  // The predicate above stays owned by REEA-1463/REEA-1713; this value is only
+  // the URL token, so `probe=human` is preserved even before the counter label
+  // ships. Absent → null, so an untagged visit never gains one (AC3).
+  const probe = carriedProbe(probeParam);
   // REEA-1703 — one bot decision per serve, read BEFORE the fan-out. A crawler
   // reads the completed document, not a progressive paint, so its run skips
   // the per-retailer intermediate snapshots (see collapseStages in
@@ -923,6 +933,7 @@ export default async function ResultsPage({
         queriedTotal={queriedLanes.length}
         mustCarryLanes={mustCarryLanes}
         zeroSuccessLanes={zeroSuccessLanes}
+        probe={probe}
       />
     </div>
   );

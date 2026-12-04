@@ -1,7 +1,10 @@
 import LocaleLink, { useDocumentLocale } from "@/components/LocaleLink";
+import { useProbeTag } from "@/components/ProbeProvider";
 import Image from "next/image";
 import type { NormalizedProduct, PriceOffer, ProductAlternative } from "@/types/product";
 import { buildProductHref, buildResultsHref, type CountryCode } from "@/lib/country";
+// REEA-1714 — offer CTAs and product links keep the URL-borne probe tag.
+import { withProbe } from "@/lib/probe-carry";
 import { formatCountryPrice, formatKWD } from "@/lib/format";
 // REEA-1236 — the ONE rail "from" figure contract: KWD-space numeric with its
 // source currency, so a cross-market entry prints "≈KD X" (or its own
@@ -457,7 +460,9 @@ function ShelfOfferRow({
   offerIndex: number;
 }) {
   const t = getStrings(locale ?? clientLocale());
-  const href = resolveOfferUrl(offer, product.title);
+  // REEA-1714 — the row's outbound offer CTA carries this visit's probe tag.
+  const probe = useProbeTag();
+  const href = withProbe(resolveOfferUrl(offer, product.title), probe);
   // REEA-1142 AC1 — a cross-market row keeps its own currency on the row and
   // carries the ≈KD reference behind it (native-first), so the shopper sees
   // "SAR 5.80 · ≈KD 0.47" and never a bare Kuwait price for a Saudi listing.
@@ -726,6 +731,9 @@ export default function ProductResultCard({
   // the document is Arabic. The layout provider carries the server locale.
   const documentLocale = useDocumentLocale();
   const uiLocale = locale ?? documentLocale;
+  // REEA-1714 — this document's URL-borne probe tag, threaded to the card's
+  // product links, alternatives links and outbound offer CTAs.
+  const probe = useProbeTag();
   const displayTitle = cleanDisplayTitle(product.title);
   const titleChanged = displayTitleChanged(product.title, displayTitle);
   // REEA-1177 AC 6d-1/6d-2 — the card speaks for the selected market; the
@@ -800,7 +808,8 @@ export default function ProductResultCard({
     altRows.length > 0 ||
     pairRows.length > 0;
 
-  const bestHref = best != null ? resolveOfferUrl(best, product.title) : null;
+  const bestHref =
+    best != null ? withProbe(resolveOfferUrl(best, product.title), probe) : null;
   const showLeadCta =
     !detail && isBest && best != null && best.inStock && !!bestHref && !offerFlagged(best);
   // REEA-1177 AC 6a-4 — the lead CTA prints the same effective figure the card
@@ -1060,7 +1069,7 @@ export default function ProductResultCard({
                       className="flex min-h-12 flex-wrap items-center justify-between gap-x-2 gap-y-0.5 rounded-none px-1 py-1 hover:bg-[var(--rc-canvas)]"
                     >
                       <a
-                        href={localeHref(uiLocale, buildResultsHref(a.title, 1, viewCountry, showOutOfStock))}
+                        href={localeHref(uiLocale, buildResultsHref(a.title, 1, viewCountry, showOutOfStock, probe))}
                         className="min-w-0 hover:underline"
                         style={{ font: "var(--rc-text-body)", fontWeight: 500, color: "var(--rc-ink)" }}
                         title={displayTitleChanged(a.title, cleanDisplayTitle(a.title)) ? a.title : undefined}
@@ -1172,7 +1181,7 @@ export default function ProductResultCard({
         // in the ledger so there is exactly one share affordance.
         <div className="rc-card-title-row">
           <h2 className="rc-card-title" title={titleChanged ? product.title : undefined}>
-            <LocaleLink href={buildProductHref(product.productId, query, viewCountry, clickSeed)} className="hover:underline">
+            <LocaleLink href={buildProductHref(product.productId, query, viewCountry, clickSeed, probe)} className="hover:underline">
               <bdi>{displayTitle}</bdi>
             </LocaleLink>
           </h2>
@@ -1189,7 +1198,7 @@ export default function ProductResultCard({
         </div>
       ) : (
         <h2 className="rc-card-title" title={titleChanged ? product.title : undefined}>
-          <LocaleLink href={buildProductHref(product.productId, query, viewCountry, clickSeed)} className="hover:underline">
+          <LocaleLink href={buildProductHref(product.productId, query, viewCountry, clickSeed, probe)} className="hover:underline">
             <bdi>{displayTitle}</bdi>
           </LocaleLink>
         </h2>
@@ -1404,7 +1413,7 @@ export default function ProductResultCard({
             ))}
           </ol>
           {offers.length > SHELF_VISIBLE_OFFER_ROWS && (
-            <LocaleLink href={buildProductHref(product.productId, query, viewCountry, clickSeed)} className="rc-view-all">
+            <LocaleLink href={buildProductHref(product.productId, query, viewCountry, clickSeed, probe)} className="rc-view-all">
               {fill(t.viewAllOffers, { n: offers.length })}
             </LocaleLink>
           )}
@@ -1505,7 +1514,7 @@ export default function ProductResultCard({
                         className="flex min-h-12 flex-wrap items-center justify-between gap-x-2 gap-y-0.5 rounded-none px-1 py-1 hover:bg-[var(--rc-canvas)]"
                       >
                         <a
-                          href={localeHref(uiLocale, buildResultsHref(a.title, 1, viewCountry, showOutOfStock))}
+                          href={localeHref(uiLocale, buildResultsHref(a.title, 1, viewCountry, showOutOfStock, probe))}
                           className="min-w-0 hover:underline"
                           style={{ font: "var(--rc-text-body)", fontWeight: 500, color: "var(--rc-ink)" }}
                           title={displayTitleChanged(a.title, cleanDisplayTitle(a.title)) ? a.title : undefined}
