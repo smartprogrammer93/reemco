@@ -55,6 +55,27 @@ export interface CanonicalFields {
   color: string;
   /** Always present: absent grade means `new` (spec §1 step 2). */
   grade: string;
+  /**
+   * REEA-1642 — the manufacturer model number a retailer prints in its own
+   * title ("RS80F64GDTKW", "WH1000XM5", "UA75U8000FUXZN"). Every adapter in
+   * the live feed returns titles only (offer-schema carries no GTIN/EAN), so
+   * this is the ticket's "normalized model number extracted from the retailer
+   * title" path. It is IDENTITY evidence: two spellings that agree on it are
+   * one SKU even when the surrounding prose differs ("SBS 650L 23 C.F" vs
+   * "Side By Side 650L, 23 CFT"). Empty when the title names no code.
+   * Deliberately NOT part of `canonicalKey`: adding it there would re-mint
+   * every slug and break live PDP links, so the slot feeds the merge gate only.
+   */
+  modelNumber: string;
+  /**
+   * REEA-1642 — the capacity/volume a title states for an appliance or pack
+   * ("650l", "23cft", "5kg", "1.5ton"), normalized to one unit spelling. It
+   * is the appliance analogue of `storage`: a model number alone cannot tell
+   * a 5 kg washing machine from its 7 kg sibling, so when two titles both
+   * state a capacity the model-number merge requires them to agree. Empty
+   * when the title states none (a missing field never blocks a merge).
+   */
+  capacity: string;
 }
 
 /* Matching vocabularies — roles for tokens, not catalog rows. */
@@ -474,6 +495,91 @@ const MODEL_IDENTITY_SUFFIX = new Set([
   "prime", "edge", "xl", "xs", "fold", "flip", "note", "tab", "detect", "open",
 ]);
 
+/* ---------------------------------------------------------------------------
+ * REEA-1642 — cross-retailer identity on the model number.
+ *
+ * The tuple above has no slot for the manufacturer model number, so a retailer
+ * that spells the same fridge as "SBS 650L 23 C.F RS80F64GDTKW Inox" and
+ * another that spells it "Side By Side 650L, 23 CFT, Inox - RS80F64GDTKW"
+ * forks at the first non-matching model-line token (`sbs` vs `side`) and the
+ * comparison is lost even though BOTH lanes answered. The two slots below are
+ * read from the fetched titles only — no GTIN/EAN exists in the live offer
+ * schema and nothing is bundled.
+ * ------------------------------------------------------------------------- */
+
+/** A model number is a code, not a family spelling: at least two SEPARATE
+ *  digit runs ("rs80f64gdtkw", "wh1000xm5", "ua75u8000fuxzn"). A single run is
+ *  a generation suffix ("iphone17", "fold7", "sbs650") — a family name that
+ *  must not decide identity, or iPhone 17 Pro would fold into Pro Max. */
+function digitRunCount(token: string): number {
+  return (token.match(/\d+/g) ?? []).length;
+}
+
+function isModelNumberToken(token: string): boolean {
+  if (token.length < 6) return false;
+  if (!/^[a-z0-9]+$/.test(token)) return false;
+  if (!/[a-z]/.test(token) || !/\d/.test(token)) return false;
+  if (digitRunCount(token) < 2) return false;
+  // Capacity/quantity tokens are attributes, already carried by their own
+  // slots; they are never the model code.
+  if (STORAGE_RE.test(token) || RAM_QUANTITY_RE.test(token)) return false;
+  if (noised(token) || COLORS.has(token)) return false;
+  return true;
+}
+
+/**
+ * The model number a title prints, normalized. The LONGEST code-shaped token
+ * wins (a title can carry a shelf prefix like "SBS650" beside the real code);
+ * ties break on the later position, because retailers print the SKU last.
+ * Deterministic on the fetched title, like every other field here.
+ */
+function modelNumberOf(title: string): string {
+  const tokens = canonicalTokens(title);
+  let best = "";
+  for (const token of tokens) {
+    if (!isModelNumberToken(token)) continue;
+    if (token.length >= best.length) best = token;
+  }
+  return best;
+}
+
+/** Capacity unit → one canonical spelling, so "650 L", "650l" and "650 litre"
+ *  agree while 5 kg and 7 kg never do. Only appliance/pack capacities are
+ *  read here; GB/TB storage already has its own slot. */
+const CAPACITY_RE =
+  /(\d+(?:\.\d+)?)\s*(c\.?\s*f\.?\s*t?\.?|cu\.?\s*ft\.?|litres?|liters?|ltrs?|l|kgs?|ml|btu|tons?|ton)(?![a-z])/g;
+
+function capacityOf(title: string): string {
+  const found = new Set<string>();
+  for (const match of title.toLowerCase().matchAll(CAPACITY_RE)) {
+    const rawUnit = match[2].replace(/[.\s]/g, "");
+    const unit =
+      rawUnit.startsWith("c") && rawUnit.includes("f") ? "cft"
+      : rawUnit.startsWith("l") ? "l"
+      : rawUnit.startsWith("kg") ? "kg"
+      : rawUnit;
+    found.add(`${match[1]}${unit}`);
+  }
+  // Sorted join: the merge compares one normalized spelling, never the order
+  // the retailer happened to print its figures in.
+  return [...found].sort().join(",");
+}
+
+/**
+ * REEA-1642 — do two extracted model numbers name the same SKU? Identical
+ * codes always do; a retailer that drops the vendor prefix ("WH1000XM5" vs
+ * "1000XM5") still names the same code, so a prefix/suffix containment of at
+ * least 6 characters is accepted. Two DIFFERENT codes ("RS80F64GDTKW" vs
+ * "RS80F64GDTKX", the colour suffix) are not guessed together — they stay
+ * separate cards and the decision is logged (AC-6).
+ */
+function modelNumbersAgree(a: string, b: string): boolean {
+  if (a === b) return true;
+  const [short, long] = a.length <= b.length ? [a, b] : [b, a];
+  if (short.length < 6) return false;
+  return long.startsWith(short) || long.endsWith(short);
+}
+
 function computeCanonicalFields(title: string): CanonicalFields {
   // REEA-1162 — the platform role is read off the RAW token stream, before the
   // head-position shelf-code skip can drop a leading `ps5`, and its tokens are
@@ -719,6 +825,9 @@ function computeCanonicalFields(title: string): CanonicalFields {
     storage,
     color: color || pendingColorWord,
     grade: gradeParts.join("-") || "new",
+    // REEA-1642 — read off the same fetched title, never from a catalog row.
+    modelNumber: modelNumberOf(title),
+    capacity: capacityOf(title),
   };
 }
 
@@ -842,6 +951,20 @@ export function compatibleFields(a: CanonicalFields, b: CanonicalFields): boolea
   for (const [x, y] of pairs) {
     if (x !== "" && y !== "" && x !== y) return false;
   }
+  // REEA-1642 — a stated capacity is identity, exactly like storage: a 5 kg
+  // washing machine is not its 7 kg sibling even when both titles print the
+  // same model code ("Wansa 5 kg" vs "Wansa 7 kg" already merged today because
+  // the bare figure never entered the tuple). Only titles that BOTH state a
+  // capacity are compared; a missing field never blocks a merge.
+  if (a.capacity !== "" && b.capacity !== "" && a.capacity !== b.capacity) return false;
+  // REEA-1642 — the manufacturer model number is identity evidence and, when
+  // both titles print one, it DECIDES the merge: the retailer prose around it
+  // ("SBS 650L 23 C.F" vs "Side By Side 650L, 23 CFT") is not identity. Two
+  // different codes are never folded together (AC-2/AC-6).
+  if (a.modelNumber !== "" && b.modelNumber !== "") {
+    if (!modelNumbersAgree(a.modelNumber, b.modelNumber)) return false;
+    return true;
+  }
   if (a.modelLine !== "" && b.modelLine !== "" && !lineCompatible(a.modelLine, b.modelLine)) {
     return false;
   }
@@ -866,6 +989,50 @@ export function mergeCompatible(a: CanonicalFields, b: CanonicalFields): boolean
     return compatibleFields(a, b);
   }
   return true;
+}
+
+/**
+ * REEA-1642 AC-6 — the "cannot be decided" case: the REST of the tuple would
+ * fold the two titles, but they print different model numbers. The merge gate
+ * keeps them as separate cards, and the grouping pass logs this predicate's
+ * hits so an ambiguous identity is never guessed silently. A capacity the
+ * titles state differently is a DECIDED difference (5 kg ≠ 7 kg), not an
+ * ambiguous one, so it is not reported here.
+ */
+export function modelIdentityConflict(a: CanonicalFields, b: CanonicalFields): boolean {
+  if (a.modelNumber === "" || b.modelNumber === "") return false;
+  if (modelNumbersAgree(a.modelNumber, b.modelNumber)) return false;
+  // A field the two titles state DIFFERENTLY is a decided difference, not an
+  // ambiguous one: different capacity, storage, platform, brand or grade is
+  // already a reason to keep the cards apart.
+  const decided: [string, string][] = [
+    [a.brand, b.brand],
+    [a.platform, b.platform],
+    [a.storage, b.storage],
+    [a.grade, b.grade],
+    [a.capacity, b.capacity],
+  ];
+  for (const [x, y] of decided) {
+    if (x !== "" && y !== "" && x !== y) return false;
+  }
+  // Compare the rest of the model line with the code removed: "Refrigerator
+  // 650L RS80F64GDTKW" vs "Refrigerator 650L RS80F64GDTKX" is one product
+  // whose colour-suffixed codes disagree — the undecidable case AC-6 wants
+  // logged. Two genuinely different families ("Refrigerator 650L" vs
+  // "Side By Side 650L") are decided by their own words and stay quiet.
+  const aLine = stripModelCode(a.modelLine, a.modelNumber);
+  const bLine = stripModelCode(b.modelLine, b.modelNumber);
+  if (aLine !== "" && bLine !== "" && !lineCompatible(aLine, bLine)) return false;
+  return true;
+}
+
+/** The model line without its own model code, for the AC-6 comparison. */
+function stripModelCode(modelLine: string, modelNumber: string): string {
+  return modelLine
+    .split(" ")
+    .filter((token) => token !== modelNumber)
+    .join(" ")
+    .trim();
 }
 
 /* ---------------------------------------------------------------------------

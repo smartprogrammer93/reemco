@@ -196,6 +196,10 @@ describe("REEA-1269 — sitemap inventory fold", () => {
                     storage: "",
                     color: "",
                     grade: "",
+                    // REEA-1642 — the stored identity carries the same slots
+                    // the live tuple does; this fixture names no code/capacity.
+                    modelNumber: "",
+                    capacity: "",
                   },
                   accessory: false,
                 },

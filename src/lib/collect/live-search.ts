@@ -105,6 +105,8 @@ import {
   familyDisplayTitle,
   listingLabel,
   mergeCompatible,
+  // REEA-1642 AC-6 — the undecidable-merge predicate the grouping pass logs.
+  modelIdentityConflict,
   productSlugFor,
   storageFromListingUrl,
   uniqueGroupSlugs,
@@ -3983,6 +3985,11 @@ function orderByAdapter(hits: SearchHit[]): SearchHit[] {
     .map((x) => x.h);
 }
 
+/** REEA-1642 AC-6 — how many undecidable-merge decisions one grouping pass
+ *  writes to the server log. The cards themselves always stay separate; the
+ *  cap only keeps one noisy shelf from flooding the log. */
+const AMBIGUOUS_MERGE_LOG_CAP = 3;
+
 function buildGroups(query: string, hits: SearchHit[]): HitGroup[] {
   const groups: HitGroup[] = [];
   // REEA-254 item B + REEA-604 — every cheapest comparison runs on the ONE
@@ -4046,6 +4053,23 @@ function buildGroups(query: string, hits: SearchHit[]): HitGroup[] {
       }
     }
     if (!chosen) {
+      // REEA-1642 AC-6 — before this title opens its own card, report every
+      // existing card the rest of the tuple would fold but the model numbers
+      // refuse. The decision stays "separate cards", but it is logged, never
+      // guessed silently. Bounded per pass so one noisy shelf cannot flood the
+      // server log; the titles are the fetched evidence, not a bundled list.
+      let logged = 0;
+      for (const g of groups) {
+        if (logged >= AMBIGUOUS_MERGE_LOG_CAP) break;
+        if (g.accessory !== accessory) continue;
+        if (!modelIdentityConflict(g.fields, fields)) continue;
+        logged += 1;
+        console.warn(
+          `[REEA-1642] ambiguous model identity — separate cards: ` +
+            `${g.fields.modelNumber} ≠ ${fields.modelNumber} | ` +
+            `"${[...g.titles][0] ?? ""}" / "${title}"`,
+        );
+      }
       // The tuple comes from a shared cache — copy before the group seeds it.
       chosen = { fields: { ...fields }, accessory, titleScore: 0, titles: new Set<string>(), offers: [], brandRaw: hit.brand ?? "" };
       groups.push(chosen);
@@ -4063,6 +4087,10 @@ function buildGroups(query: string, hits: SearchHit[]): HitGroup[] {
       if (f.platform === "") f.platform = fields.platform;
       if (f.storage === "") f.storage = fields.storage;
       if (f.color === "") f.color = fields.color;
+      // REEA-1642 — the same first-non-empty rule for the model-number slot so
+      // a merged card carries the code its member titles agreed on.
+      if (f.modelNumber === "") f.modelNumber = fields.modelNumber;
+      if (f.capacity === "") f.capacity = fields.capacity;
       // REEA-189: same seed rule for the retailer brand field — first non-empty
       // wins so a retailer that ships brands fills the card chip even when the
       // cheapest-hit retailer's payload carries none.
@@ -4153,6 +4181,11 @@ function canonicalGroupIdentity(group: HitGroup): CanonicalFields {
   let storage = "";
   let color = "";
   let grade = "new";
+  // REEA-1642 — the merged group's own model number/capacity evidence. They
+  // feed the merge gate and the AC-6 log, not the slug (canonicalKey keeps its
+  // shipped shape so live PDP links do not re-mint).
+  let modelNumber = "";
+  let capacity = "";
   const lineTokens = (line: string): number => line.split(" ").filter(Boolean).length;
   for (const title of group.titles) {
     const f = canonicalFields(title);
@@ -4175,6 +4208,8 @@ function canonicalGroupIdentity(group: HitGroup): CanonicalFields {
     if (!storage && f.storage) storage = f.storage;
     if (grade === "new" && f.grade !== "new") grade = f.grade;
     if (!color && f.color) color = f.color;
+    if (!modelNumber && f.modelNumber) modelNumber = f.modelNumber;
+    if (!capacity && f.capacity) capacity = f.capacity;
   }
   if (!storage) {
     for (const offer of group.offers) {
@@ -4185,7 +4220,7 @@ function canonicalGroupIdentity(group: HitGroup): CanonicalFields {
       }
     }
   }
-  return { brand, modelLine, platform, storage, color, grade };
+  return { brand, modelLine, platform, storage, color, grade, modelNumber, capacity };
 }
 
 /** REEA-1140 — the ONE slug per merged SKU. Shared by the results card's
