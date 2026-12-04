@@ -1114,6 +1114,123 @@ export function binsinaHits(html: string, query: string): SearchHit[] {
 }
 
 /**
+ * REEA-1685 — BinSina's own Magento 2 GraphQL search endpoint. It is the same
+ * catalogue and the same query filter behind `/en/catalogsearch/result?q=`,
+ * served as JSON instead of a ~1.2–1.5 MB challenge-fronted HTML page.
+ *
+ * Measured live 2026-12-04 (from the coder egress, the same identity the lane
+ * rides): every pharmacy-subset term answers HTTP 200 in 0.9–1.2 s with priced
+ * AED records — panadol 19, nurofen 2, vitamin c 20, sunscreen 20, shampoo 20,
+ * toothpaste 20, soap 20. The HTML hop measured `window_abort` on six of those
+ * seven terms on the served head (REEA-1668 §6.2: BinSina 1/7), because it
+ * spends the collection budget on the cache-first replay, the identity
+ * handshake and then the JSD clearance tier before it can even parse. The
+ * catalogue was never the cap; the hop was.
+ */
+export const BINSINA_GRAPHQL_URL = "https://www.binsina.ae/graphql";
+
+/**
+ * REEA-1685 — the storefront's own search query. `products(search:)` is the
+ * Magento search contract the Luma view calls, so an empty `items` array is the
+ * store saying "no match" for this query, exactly like an empty result grid.
+ * `regular_price` carries the strike price when the row is on promotion;
+ * `stock_status` carries availability. Both stay verbatim.
+ */
+export function binsinaGraphqlSearchBody(query: string): {
+  query: string;
+  variables: { q: string; n: number };
+} {
+  return {
+    query: `query Search($q: String!, $n: Int!) {
+  products(search: $q, pageSize: $n) {
+    items {
+      name
+      url_key
+      canonical_url
+      stock_status
+      price_range { minimum_price { final_price { value currency } regular_price { value currency } } }
+    }
+  }
+}`,
+    variables: { q: query, n: LIVE_SEARCH_HITS_PER_PAGE },
+  };
+}
+
+interface BinsinaGraphqlMoney {
+  value?: unknown;
+  currency?: unknown;
+}
+
+interface BinsinaGraphqlItem {
+  name?: unknown;
+  url_key?: unknown;
+  canonical_url?: unknown;
+  stock_status?: unknown;
+  price_range?: {
+    minimum_price?: {
+      final_price?: BinsinaGraphqlMoney;
+      regular_price?: BinsinaGraphqlMoney;
+    };
+  };
+}
+
+/**
+ * REEA-1685 — read the Magento GraphQL `products.items` answer into the same
+ * SearchHit rows the HTML scanners produce, so the merge, the currency stamp
+ * and the shelf provenance are unchanged (AED passes through as served, the
+ * country tag keeps the batch convention the other GCC storefronts ride).
+ *
+ * A payload without a `data.products` block is NOT an empty answer — it is a
+ * failed read (GraphQL errors, an edge stub, a shape change), so it throws and
+ * the lane falls through to the HTML hop. An `items: []` answer is returned as
+ * an empty hit list: the storefront's own search said no match.
+ *
+ * Links take the record's `canonical_url` (the storefront's own path, already
+ * carrying the `.html` suffix) under the www/en host, so the card does not pay
+ * the apex→www redirect REEA-1221 removed from this lane's hops.
+ */
+export function binsinaGraphqlHits(payload: unknown, query: string): SearchHit[] {
+  const root = payload as { data?: { products?: { items?: unknown } } } | null;
+  const items = root?.data?.products?.items;
+  if (!Array.isArray(items)) throw new Error("binsina graphql: no products block");
+  const out: SearchHit[] = [];
+  for (const raw of items) {
+    const item = raw as BinsinaGraphqlItem;
+    const title =
+      typeof item.name === "string" ? item.name.replace(/\s+/g, " ").trim() : "";
+    if (title === "") continue;
+    const priced = item.price_range?.minimum_price;
+    const final = priced?.final_price;
+    const price = Number(final?.value);
+    if (!Number.isFinite(price) || price <= 0) continue;
+    if (!queryGatePasses(title, query, MIN_SCORE)) continue;
+    const currency =
+      typeof final?.currency === "string" && final.currency !== "" ? final.currency : "AED";
+    const path =
+      typeof item.canonical_url === "string" && item.canonical_url !== ""
+        ? item.canonical_url
+        : typeof item.url_key === "string" && item.url_key !== ""
+          ? `${item.url_key}.html`
+          : "";
+    const regular = Number(priced?.regular_price?.value);
+    const wasPrice = Number.isFinite(regular) && regular > price ? regular : undefined;
+    out.push({
+      title,
+      merchant: "BinSina",
+      country: "KW",
+      price,
+      currency,
+      url: path
+        ? `https://www.binsina.ae/en/${path.replace(/^\//, "")}`
+        : `https://www.binsina.ae/en/catalogsearch/result/?q=${encodeURIComponent(query)}`,
+      inStock: item.stock_status !== "OUT_OF_STOCK",
+      ...(wasPrice != null ? { wasPrice } : {}),
+    });
+  }
+  return out;
+}
+
+/**
  * REEA-557 — Alghanim Electronics (alghanim-store.com): WooCommerce archive
  * cards off the SSR search view, read through the theme-specific card
  * scanner (nested `sar-currency-symbol` price box — see scanAlghanimStoreCards
@@ -3856,6 +3973,38 @@ export const COLLECTORS: RetailerCollector[] = [
     merchant: "BinSina",
     country: "KW",
     collect: async (query, fetchImpl) => {
+      // REEA-1685 — lead with the storefront's own GraphQL search (see
+      // binsinaGraphqlHits): the same index and query filter as the Luma view,
+      // ~1 s of JSON instead of a 1.2–1.5 MB challenge-fronted page. The served
+      // head measured BinSina at 1/7 on the pharmacy subset with `window_abort`
+      // on six terms (REEA-1668 §6.2/§6.4) — the catalogue answered all seven
+      // upstream, so the cap was this hop's cost, not coverage.
+      // Arabic-script queries take the Arabic store view (the storefront's own
+      // per-locale map, the same split the Nahdi index rides in REEA-1603);
+      // Latin queries keep the English one.
+      try {
+        const store = /[؀-ۿ]/.test(query) ? "ar" : "en";
+        const res = await fetchChecked(
+          fetchImpl,
+          BINSINA_GRAPHQL_URL,
+          {
+            method: "POST",
+            headers: {
+              accept: "application/json",
+              "content-type": "application/json",
+              store,
+            },
+            body: JSON.stringify(binsinaGraphqlSearchBody(query)),
+          },
+          AbortSignal.timeout(LIVE_SEARCH_TIMEOUT_MS),
+        );
+        return binsinaGraphqlHits(await res.json(), query);
+      } catch {
+        // GraphQL unreachable, errored or reshaped — fall through to the
+        // REEA-557/REEA-1221 HTML hop below, which reads the same index. An
+        // empty GraphQL `items` array never lands here: it is the storefront's
+        // own "no match", already returned above.
+      }
       // REEA-557 — Magento Cloud storefront on Fastly; the locale-prefixed
       // search view carries the results. The zone answers per connection
       // behind the cache-first replay + identity handshake (the REEA-369
