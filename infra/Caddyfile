@@ -117,9 +117,19 @@
 			header -Via
 			copy_response
 		}
+		# REEA-1697 — an ALIVE but BUSY upstream must not be ejected. The active
+		# check reads the static /__commit.txt, but the app is one Node process:
+		# a burst of concurrent /results walks blocks the event loop, so even a
+		# static file can answer later than 5 s. Measured 2026-12-04 on this box:
+		# the checker timed out at 14:23:01 and 14:30:23, Caddy served its own
+		# 503 page for ~5-27 s, and a shopper-surface probe recorded 503s. A 5 s
+		# timeout turned "slow" into "down" for both the incoming slot (deploy
+		# auto-reverted twice) and the serving slot (real shopper 503s).
+		# 30 s tolerates the worst observed burst (22.8 s) while still ejecting a
+		# genuinely hung process within one check interval.
 		health_uri /__commit.txt
 		health_interval 30s
-		health_timeout 5s
+		health_timeout 30s
 	}
 
 	# REEA-1638 — Caddy's OWN errors (no healthy upstream: connection refused /
