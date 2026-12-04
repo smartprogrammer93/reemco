@@ -125,6 +125,9 @@ let sawKwBasis = false;
 function measureRendered(html) {
   const tagRe = /<article\b[^>]*>/g;
   const cards = new Map();
+  // REEA-1645 — the retailer-lane basis per card, reported beside the
+  // price-market count (never folded into the AC gate).
+  const laneCards = new Map();
   let skipped = 0;
   let m;
   while ((m = tagRe.exec(html))) {
@@ -154,9 +157,16 @@ function measureRendered(html) {
     if (kw !== undefined) sawKwBasis = true;
     const multi = comparison || retailers >= 2 ? 1 : 0;
     cards.set(id, Math.max(cards.get(id) ?? 0, multi));
+    // REEA-1645 — the SAME card also prints its Kuwait-SERVING lane count
+    // (`data-in-market-retailers-serves-kw`, the retailer-HQ basis). Report it
+    // beside the price-market count so a reader can see the two numbers on
+    // one panel; the AC gates above keep reading the Kuwait-price basis.
+    const lanes = Number(/data-in-market-retailers-serves-kw="(\d+)"/.exec(tag)?.[1] ?? "0");
+    laneCards.set(id, Math.max(laneCards.get(id) ?? 0, lanes >= 2 ? 1 : 0));
   }
   const total = cards.size;
   const multi = [...cards.values()].filter((v) => v === 1).length;
+  const multiLane = [...laneCards.values()].filter((v) => v === 1).length;
   return {
     source: sawKwBasis
       ? "rendered-card-attributes (in-market Kuwait basis, rev-2)"
@@ -165,7 +175,13 @@ function measureRendered(html) {
     cards: total,
     multi,
     ratio: total === 0 ? 0 : multi / total,
-    detail: [...cards.entries()].map(([sku, v]) => ({ sku, multi: v === 1 })),
+    multiLane,
+    ratioLane: total === 0 ? 0 : multiLane / total,
+    detail: [...cards.entries()].map(([sku, v]) => ({
+      sku,
+      multi: v === 1,
+      laneMulti: (laneCards.get(sku) ?? 0) === 1,
+    })),
   };
 }
 
@@ -244,6 +260,9 @@ async function main() {
     const perQuery = [];
     let totalCards = 0;
     let totalMulti = 0;
+    // REEA-1645 — the retailer-lane basis total, reported beside the
+    // Kuwait-price total; the AC gates still read totalMulti.
+    let totalMultiLane = 0;
 
     for (const query of PANEL) {
       const byLocale = {};
@@ -285,32 +304,54 @@ async function main() {
       // union that would let one locale inflate the other's denominator.
       const cards = LOCALES.reduce((n, l) => n + (byLocale[l]?.cards ?? 0), 0);
       const multi = LOCALES.reduce((n, l) => n + (byLocale[l]?.multi ?? 0), 0);
+      const multiLane = LOCALES.reduce((n, l) => n + (byLocale[l]?.multiLane ?? 0), 0);
       const ratio = cards === 0 ? 0 : multi / cards;
+      const ratioLane = cards === 0 ? 0 : multiLane / cards;
       totalCards += cards;
       totalMulti += multi;
+      totalMultiLane += multiLane;
       const sources = LOCALES.map((l) => byLocale[l]?.source).filter(Boolean);
       perQuery.push({
         query,
         cards,
         multi,
         ratio,
+        // REEA-1645 — the retailer-lane (HQ) basis beside the Kuwait-price one.
+        multiLane,
+        ratioLane,
         en: byLocale.en ? { cards: byLocale.en.cards, multi: byLocale.en.multi } : null,
         ar: byLocale.ar ? { cards: byLocale.ar.cards, multi: byLocale.ar.multi } : null,
         source: sources.length ? [...new Set(sources)].join("+") : "none",
       });
       console.log(
-        `  ${query}: cards ${cards} · multi-retailer ${multi} · ${pct(ratio)}` +
+        `  ${query}: cards ${cards} · kuwait-price multi ${multi} (${pct(ratio)}) · ` +
+          `in-market-lane multi ${multiLane} (${pct(ratioLane)})` +
           ` [${perQuery[perQuery.length - 1].source}]` +
           (cards > 0 && ratio >= CARD_GATE ? "  [≥40%]" : ""),
       );
     }
 
     const panelRatio = totalCards === 0 ? 0 : totalMulti / totalCards;
+    // REEA-1645 — the same panel on the retailer-lane basis, published beside
+    // the Kuwait-price ratio; it is NOT a gate input.
+    const panelRatioLane = totalCards === 0 ? 0 : totalMultiLane / totalCards;
     const queriesAtGate = perQuery.filter((q) => q.cards > 0 && q.ratio >= CARD_GATE).length;
     console.log(
-      `  PANEL run ${run}: ${totalMulti}/${totalCards} = ${pct(panelRatio)} · queries ≥40%: ${queriesAtGate}/11`,
+      `  PANEL run ${run}: kuwait-price ${totalMulti}/${totalCards} = ${pct(panelRatio)} · ` +
+        `in-market-lane ${totalMultiLane}/${totalCards} = ${pct(panelRatioLane)} · ` +
+        `queries ≥40%: ${queriesAtGate}/11`,
     );
-    runs.push({ run, stamp, perQuery, panelRatio, totalCards, totalMulti, queriesAtGate });
+    runs.push({
+      run,
+      stamp,
+      perQuery,
+      panelRatio,
+      panelRatioLane,
+      totalCards,
+      totalMulti,
+      totalMultiLane,
+      queriesAtGate,
+    });
   }
 
   const panelRatios = runs.map((r) => r.panelRatio);
@@ -329,6 +370,14 @@ async function main() {
   console.log(`stamps: ${runs.map((r) => r.stamp.commit).join(" | ")}`);
   console.log(`panel ratios per run: ${panelRatios.map(pct).join(" | ")}`);
   console.log(`MEDIAN panel multi-retailer ratio: ${pct(medianRatio)}  (AC 7B-1R gate ≥${pct(PANEL_GATE)})`);
+  // REEA-1645 — the same panel on the retailer-lane (HQ) basis. It is reported
+  // beside the Kuwait-price gate number, never substituted for it: the two
+  // numbers differ exactly where a Kuwait-serving retailer prices abroad.
+  console.log(
+    `MEDIAN panel in-market-retailer (lane) ratio: ${pct(
+      runs.reduce((n, r) => n + r.panelRatioLane, 0) / Math.max(1, runs.length),
+    )}  (reported, not a gate)`,
+  );
   console.log(
     `queries at ≥40% on median run: ${queriesAtGateMedian}/11  (AC 7B-2R gate ≥${QUERY_GATE_COUNT}/11)`,
   );
@@ -347,6 +396,9 @@ async function main() {
     panel: PANEL,
     locales: LOCALES,
     viewportBasis: "375 (server-rendered card population is viewport-independent)",
+    // REEA-1645 — two bases are recorded per run: kuwaitPrice (the AC gate) and
+    // inMarketLane (the retailer-HQ basis, reported only). See perQuery[].ratio
+    // vs perQuery[].ratioLane.
     runs,
     median: {
       panelRatio: medianRatio,
