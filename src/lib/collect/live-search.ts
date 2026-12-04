@@ -2059,6 +2059,17 @@ async function shopifyTopUp(origin: string, fetchImpl: FetchImpl, deadlineAt: nu
 }
 
 /**
+ * REEA-1694 — do two hop candidates address the same suggest query? Case and
+ * runs of whitespace are folded, because the storefront's title filter is
+ * case-insensitive and whitespace-normalised: " Sony  WH-1000XM5" and
+ * "sony wh-1000xm5" are one request, not two.
+ */
+function sameHopSpelling(a: string, b: string): boolean {
+  const norm = (s: string): string => s.trim().toLowerCase().replace(/\s+/g, " ");
+  return norm(a) === norm(b);
+}
+
+/**
  * REEA-1695 — the DEMAND CUT that can actually clear the shared Shopify
  * floor. The shelf-integrity monitor measured Switch 21.9% (442/566),
  * Zayoom 13.8%, Astore 16.3%, Wibi 18.2% and Quadra 24.9% in the same
@@ -2931,9 +2942,24 @@ export const COLLECTORS: RetailerCollector[] = [
         // The shared gate scores the merged rows against the ORIGINAL query,
         // so fuzzy near-misses drop exactly as before. Failed hops inside a
         // squeezed window just contribute nothing.
-        const words = Array.from(
+        // REEA-1694 — the bridge may only ask a spelling the whole-query hop
+        // did NOT already ask. `latinQueryForms` answers [] for a purely-Latin
+        // query, so a single-word Latin probe used to re-request the IDENTICAL
+        // suggest URL: same store, same filter, milliseconds later, guaranteed
+        // to answer the same empty. That duplicate is not free on
+        // blink.com.kw — the storefront 429s a burst (measured 2026-12-04:
+        // 30 simultaneous suggest hops → 30/30 HTTP 429, clearing in ~0.4 s),
+        // and this lane's failure mix is dominated by that throttle (608
+        // classified `relay_429` failures against ~100 on each sibling on the
+        // same served day). Dropping the identical re-ask halves the lane's
+        // requests on the empty answers the grocery/pharmacy panel produces —
+        // exactly the traffic that keeps the edge hot.
+        const bridged = Array.from(
           new Set([...latinQueryForms(query), ...query.split(/\s+/).filter((w) => w.length > 1)]),
-        ).slice(0, 3);
+        );
+        const words = bridged
+          .filter((w) => !sameHopSpelling(w, query))
+          .slice(0, 3);
         const seen = new Set<string>();
         const merged = normalizeShopifyProducts([]);
         // REEA-1695 — an empty answer may only be cached when EVERY bridge hop
