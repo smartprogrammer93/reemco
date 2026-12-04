@@ -36,7 +36,10 @@ import {
 
 const PANEL: Array<{ ar: string; en: string; title: string }> = [
   { ar: "غسالة", en: "washing machine", title: "LG Washing Machine 8kg Front Load" },
-  { ar: "ثلاجة", en: "fridge", title: "Samsung Refrigerator 500L Silver" },
+  // REEA-1666 — the dispatch spelling is the form the Kuwait lanes answer
+  // (`refrigerator`, not `fridge`), so the panel row and the alias pin move
+  // together. "fridge" stays a matching form (see the lexicon entry).
+  { ar: "ثلاجة", en: "refrigerator", title: "Samsung Refrigerator 500L Silver" },
   { ar: "مكيف", en: "air conditioner", title: "Air Conditioner Split 1.5 Ton" },
   { ar: "جوال", en: "smartphone", title: "Samsung Galaxy S25 Ultra 256GB Phone" },
   { ar: "لابتوب", en: "laptop", title: "Acer Aspire 3 Laptop 15.6-inch" },
@@ -62,7 +65,7 @@ describe("REEA-1218 — Arabic normalization", () => {
   it("resolves the definite article and the common misspellings to the same alias", () => {
     expect(latinBridgeDispatch("الغسالة")).toBe("washing machine");
     expect(latinBridgeDispatch("غسّالة")).toBe("washing machine");
-    expect(latinBridgeDispatch("ثلاجه")).toBe("fridge");
+    expect(latinBridgeDispatch("ثلاجه")).toBe("refrigerator");
     expect(latinBridgeDispatch("ال جي")).toBe("lg");
     expect(latinBridgeDispatch("نيكون")).toBe("nikon");
   });

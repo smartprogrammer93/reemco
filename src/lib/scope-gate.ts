@@ -44,6 +44,7 @@ import {
   foldArabicForMatch,
   isAccessoryTitle,
   isCategoryComplementTitle,
+  isCategoryComplementTitleIgnoringAccessoryMarker,
   isModelAliasShape,
   latinBridgeDispatch,
   matchesModelIdentity,
@@ -150,7 +151,7 @@ const CLASS_PATTERNS: readonly { id: string; re: RegExp }[] = [
   },
   {
     id: "personal-care",
-    re: /\b(soaps?|deodorants?|antiperspirants?|shampoos?|conditioners?|body ?wash|lotion|creams?|toothpaste|mouthwash|shav\w*|razors?|tissues?|wipes|cleansers?|serum|perfume|cologne|sunscreen)\b/i,
+    re: /\b(soaps?|deodorants?|antiperspirants?|shampoos?|conditioners?|body ?wash|lotion|creams?|toothpaste|mouthwash|shav\w*|razors?|tissues?|wipes|cleansers?|serum|perfume|cologne|sunscreen|diapers?|makeup|cosmetics?|lipsticks?|mascara|foundation|blush|eyeliners?)\b/i,
   },
   {
     id: "household",
@@ -200,7 +201,7 @@ const CLASS_PATTERNS_AR: readonly { id: string; words: readonly string[] }[] = [
   },
   {
     id: "personal-care",
-    words: ["صابون", "مزيل", "شامبو", "بلسم", "لوشن", "كريم", "معجون", "غسول", "عطر", "مناديل", "واقي شمس", "سيروم"],
+    words: ["صابون", "مزيل", "شامبو", "بلسم", "لوشن", "كريم", "معجون", "غسول", "عطر", "مناديل", "واقي شمس", "سيروم", "حفاضات", "حفاض", "مكياج", "مستحضرات"],
   },
   {
     id: "household",
@@ -228,6 +229,32 @@ const CLASS_PATTERNS_AR: readonly { id: string; words: readonly string[] }[] = [
   },
 ];
 
+/** REEA-1666 — the consumable aisles are ALSO query classes.
+ *
+ *  The class tables above were title-side only: a shopper asking for "milk",
+ *  "sunscreen" or "olive oil" named an aisle the gate could not see on the
+ *  query side, so `queryIntentOf` returned `generic` and every title that
+ *  merely carried the token was crowned hero — measured live on the AR panel:
+ *  `حليب` led with "Krups Milk Frother" and served a slime toy, and
+ *  `واقي شمس` served an exercise notebook. Reading the same table on the
+ *  query side makes the aisle conflict symmetric: a milk row stays primary,
+ *  a toy/slime row under `حليب` is a class conflict and demotes.
+ *
+ *  Matching is on the bridged Latin dispatch (the spelling the fan-out sent)
+ *  and on the folded Arabic form, so the query and the title share one fold.
+ *  Pure and deterministic. */
+function queryConsumableClass(query: string): string | null {
+  const bridged = normalizedTitle(latinBridgeDispatch(query)).toLowerCase();
+  const folded = foldArabicForMatch(normalizedTitle(query)).toLowerCase();
+  for (const { id, re } of CLASS_PATTERNS) {
+    if (re.test(bridged) || re.test(folded)) return id;
+  }
+  for (const { id, words } of CLASS_PATTERNS_AR) {
+    if (words.some((w) => folded.includes(w))) return id;
+  }
+  return null;
+}
+
 /** The queried product class, or null when the query names no known class
  *  (an exact-model query such as `samsung galaxy s25 ultra`, or an unknown
  *  brand/word such as `panadol`). Pure and deterministic. */
@@ -238,7 +265,9 @@ export function queryProductClass(query: string): string | null {
   const words = folded.split(/\s+/).filter(Boolean);
   if (words.some((w) => PRODUCE_NOUNS.has(w))) return "produce";
   if (PRODUCE_AR.some((w) => folded.includes(w))) return "produce";
-  return null;
+  // REEA-1666 — an appliance aisle the curated table does not carry (or a
+  // grocery/pharmacy aisle) is still a class the query names.
+  return queryConsumableClass(query);
 }
 
 /* ---------------------------------------------------------------------------
@@ -258,7 +287,16 @@ export function queryIntentOf(query: string): QueryIntentVerdict {
   // An accessory query ("iphone 17 pro case", "screen protector") is about the
   // companion, so its rows are the answer — not accessories of an absent
   // device (REEA-1430 AC-5).
-  if (isAccessoryTitle(query)) return { intent: "accessory", classId: null };
+  //
+  // REEA-1666 — a curated Arabic PHRASE outranks the marker. `واقي شمس`
+  // contains the accessory marker "واقي" (protector), so the AR panel's
+  // sunscreen query was an accessory query and every accessory-marked row was
+  // "the answer"; measured live it served an exercise notebook. A curated
+  // phrase names a product aisle, not a protector OF something. `واقي شاشة`
+  // (a screen protector) is not a curated phrase and stays an accessory query.
+  if (isAccessoryTitle(query) && arabicPhraseAliasForQuery(query) === null) {
+    return { intent: "accessory", classId: null };
+  }
   const category = categoryIntent(query);
   if (category) {
     // REEA-1430 — a platform/model token that IS the class noun ("ps5",
@@ -295,6 +333,18 @@ const CLASS_COMPANIONS: Readonly<Record<string, RegExp>> = {
   // "remote" stays OUT: a TV listing routinely bundles one ("… with Remote"),
   // and demoting the television for its own remote is over-suppression.
   tv: /\b(box|backlight|mount|bracket|antenna)\b/i,
+  // REEA-1666 — the AR panel's `جوال` head card was "Promate MagGrip
+  // Cradleless AC Vent Magnetic Smartphone Mount": the title names the class
+  // ("Smartphone") but the product is a car mount. A whole-word mount/grip/
+  // bracket is the companion class for a phone/tablet query.
+  "phones-tablets": /\b(mount|grip|bracket|cradle)\b/i,
+  // REEA-1666 — `لابتوب` served "Lexar … Laptop Memory": the title names the
+  // class ("Laptop") but the product is a component. "memory" only (a bare
+  // "RAM"/"SSD" would demote every laptop that lists its own specs).
+  laptop: /\bmemory\b/i,
+  // REEA-1666 — `ثلاجة` served "Fridge Art: Pretty 'n' Pink". A magnet/art
+  // print/sticker names the class noun "fridge" yet is decor, not a fridge.
+  refrigerator: /\b(art|print|magnet|sticker|decal)\b/i,
 };
 
 /** The class product's own hero noun(s) when the class regex is wider than the
@@ -376,8 +426,15 @@ function cardScopeOf(
   // keeps the wrong aisles out).
   if (intent === "category") {
     const category = categoryIntent(query);
-    if (category === null) return "hero";
-    return categoryRowClass(category, title) === "product" ? "hero" : "in_scope";
+    if (category !== null) {
+      return categoryRowClass(category, title) === "product" ? "hero" : "in_scope";
+    }
+    // REEA-1666 — a produce/consumable aisle query has no curated title-noun
+    // table of its own, so the hero still requires the query's own identity.
+    // Without this, a class-matched neighbour (a "Nescafe Coffee" under
+    // `حليب`, both beverage) would be crowned over the milk rows that actually
+    // carry the token.
+    return carriesQueryIdentity(query, title) ? "hero" : "in_scope";
   }
   if (intent === "model") {
     if (exactModelHero(query, title)) return "hero";
@@ -406,11 +463,30 @@ export function titleProductClasses(title: string): Set<string> {
   // air-conditioner class wins the homonym; a title that names a hair
   // conditioner without "air" keeps the personal-care class.
   const airConditioner = /\bair ?conditioners?\b/i.test(lower);
+  // REEA-1666 — "Coffee Maker" contains the beverage noun "coffee", so the
+  // generic pattern marked the appliance as a beverage and demoted it to the
+  // related band under its own `ماكينة قهوة` query (measured live: the Wansa
+  // coffee maker was the panel's only multi-retailer row and it was demoted).
+  // The coffee-machine class wins the homonym; a plain coffee bag keeps the
+  // beverage class.
+  const coffeeMachine = /\bcoffee ?(?:machines?|makers?)\b|\bespresso ?machines?\b/i.test(lower);
+  const coffeeMachineAr = folded.includes("ماكينة قهوة") || folded.includes("ماكينه قهوه") || folded.includes("اله قهوه") || folded.includes("الة قهوة");
+  // REEA-1666 — "Vacuum Cleaner" contains the household noun "cleaner", so
+  // the appliance was marked household and demoted under its own
+  // `مكنسة كهربائية` query (measured live: the Panasonic vacuum cleaner row
+  // was demoted to the related band). The vacuum-cleaner class wins the
+  // homonym; a bottle of surface cleaner keeps the household class.
+  const vacuumCleaner = /\bvacuum ?cleaners?\b|\bhoovers?\b/i.test(lower);
+  const vacuumCleanerAr = folded.includes("مكنسه كهربائيه") || folded.includes("مكنسة كهربائية");
   for (const { id, re } of CLASS_PATTERNS) {
     if (id === "personal-care" && airConditioner) continue;
+    if (id === "beverage" && (coffeeMachine || coffeeMachineAr)) continue;
+    if (id === "household" && (vacuumCleaner || vacuumCleanerAr)) continue;
     if (re.test(lower)) out.add(id);
   }
   for (const { id, words } of CLASS_PATTERNS_AR) {
+    if (id === "beverage" && (coffeeMachine || coffeeMachineAr)) continue;
+    if (id === "household" && (vacuumCleaner || vacuumCleanerAr)) continue;
     if (words.some((w) => folded.includes(w))) out.add(id);
   }
   const words = folded.split(/\s+/).filter(Boolean);
@@ -592,7 +668,14 @@ export function classifyProductScope(query: string, title: string): ScopeVerdict
   //    companion product, never a peer. An accessory query ("iphone 17 pro
   //    case") keeps its accessories in scope — the marker is then the product
   //    itself (its `scope` still reads accessory, AC-5).
-  if (isAccessoryTitle(title) && intent !== "accessory") {
+  //
+  //    REEA-1666 — a curated Arabic PHRASE whose own title carries the
+  //    marker keeps its primary slot: `واقي شمس` (sunscreen) is the product,
+  //    and its rows legitimately say "واقي" (protector). The exemption needs
+  //    the title to carry the query's identity, so an unrelated
+  //    "واقي شاشة" row is still demoted.
+  const curatedPhraseQuery = arabicPhraseAliasForQuery(query) !== null;
+  if (isAccessoryTitle(title) && intent !== "accessory" && !(curatedPhraseQuery && carries)) {
     return verdict(carries ? "query_token" : "related", "accessory");
   }
 
@@ -613,7 +696,15 @@ export function classifyProductScope(query: string, title: string): ScopeVerdict
     // laptop sleeve/bag) can name the class in its own title; the curated
     // complement table is the ONE definition the category ranking already
     // uses, so the shelf and the ranking agree.
-    if (isCategoryComplementTitle(title)) {
+    //
+    // REEA-1666 — for a curated Arabic phrase whose product row carries the
+    // marker (`واقي شمس` → a sunscreen cream that says "واقي"), the accessory
+    // leg of the complement test must not fire; the other complement classes
+    // still do.
+    const complement = curatedPhraseQuery && carries
+      ? isCategoryComplementTitleIgnoringAccessoryMarker(title)
+      : isCategoryComplementTitle(title);
+    if (complement) {
       const consumable = [...titleClasses].some((c) => CONSUMABLE_CLASSES.has(c));
       return verdict(carries ? "query_token" : "related", consumable ? "consumable" : "accessory");
     }

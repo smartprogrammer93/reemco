@@ -109,8 +109,32 @@ const ENTRIES: readonly ArabicAliasEntry[] = [
   {
     kind: "category",
     arabic: ["ثلاجة", "ثلاجه", "براد", "ثلاجة تبريد"],
-    latin: "fridge",
-    forms: ["fridge", "refrigerator", "refrigerators", "fridges"],
+    // REEA-1666 — the fan-out dispatches the FIRST form. Measured live on the
+    // AR demand-head panel, `ثلاجة` dispatched "fridge" and every Kuwait
+    // electronics lane answered zero (Jarir/Eureka/Yousifi index
+    // "refrigerator"), so the shelf painted six foreign fridge magnets. The
+    // Kuwait-answered spelling is the dispatch form; "fridge" stays a matching
+    // form so a title that says fridge still carries the query identity.
+    latin: "refrigerator",
+    forms: ["refrigerator", "fridge", "refrigerators", "fridges", "freezer"],
+  },
+  {
+    kind: "category",
+    arabic: ["خلاط", "خلاطات", "خلاط كهربائي"],
+    latin: "blender",
+    forms: ["blender", "blenders"],
+  },
+  {
+    kind: "category",
+    arabic: ["ماكينة قهوة", "ماكينة القهوة", "آلة قهوة", "الة قهوة"],
+    latin: "coffee machine",
+    forms: ["coffee machine", "coffee maker", "espresso machine", "coffee machines"],
+  },
+  {
+    kind: "category",
+    arabic: ["مقلاة هوائية", "مقلاة هوائيه", "قلاية هوائية", "قلاية"],
+    latin: "air fryer",
+    forms: ["air fryer", "airfryer", "air fryers"],
   },
   {
     kind: "category",
@@ -201,8 +225,12 @@ const ENTRIES: readonly ArabicAliasEntry[] = [
   {
     kind: "category",
     arabic: ["تلفاز", "تلفزيون", "تلفزيونات", "شاشة تلفزيون"],
-    latin: "television",
-    forms: ["television", "tv", "smart tv"],
+    // REEA-1666 — "tv" is the spelling the Kuwait lanes answer for the
+    // television aisle (measured live: `tv` painted Samsung/KW TV rows while
+    // "television" painted one foreign shampoo). "television" stays a matching
+    // form, so a title that spells it out still carries the query identity.
+    latin: "tv",
+    forms: ["tv", "television", "smart tv", "televisions"],
   },
   {
     kind: "category",
@@ -276,6 +304,17 @@ const ENTRIES: readonly ArabicAliasEntry[] = [
   { kind: "category", arabic: ["سكر"], latin: "sugar", forms: ["sugar"] },
   { kind: "category", arabic: ["دقيق", "طحين"], latin: "flour", forms: ["flour"] },
   { kind: "category", arabic: ["زيت", "زيت طبخ"], latin: "cooking oil", forms: ["cooking oil", "oil"] },
+  // REEA-1666 — the AR demand-head panel's grocery/pharmacy terms. Before
+  // this, `زيت زيتون` dispatched the mixed phrase "زيت زيتون" (only "زيت" had
+  // an entry), `واقي شمس` dispatched Arabic because the phrase had no entry at
+  // all, and `فيتامين سي` / `حفاضات` / `مناديل` had none either — so only
+  // Arabic-titled foreign rows answered. The phrase entries are matched before
+  // the per-token walk, so the longer curated phrase wins.
+  { kind: "category", arabic: ["زيت زيتون", "زيت الزيتون"], latin: "olive oil", forms: ["olive oil", "extra virgin olive oil"] },
+  { kind: "category", arabic: ["واقي شمس", "واقي الشمس", "كريم حماية من الشمس"], latin: "sunscreen", forms: ["sunscreen", "sun screen", "spf", "sunblock"] },
+  { kind: "category", arabic: ["فيتامين سي", "فيتامين ج"], latin: "vitamin c", forms: ["vitamin c", "vitamins"] },
+  { kind: "category", arabic: ["حفاضات", "حفاض", "حفاظات", "حفاظ"], latin: "diapers", forms: ["diapers", "diaper", "nappies"] },
+  { kind: "category", arabic: ["مناديل", "مناديل ورقية"], latin: "tissues", forms: ["tissues", "tissue", "facial tissues"] },
   { kind: "category", arabic: ["تمر", "تمور"], latin: "dates", forms: ["dates", "date"] },
   { kind: "category", arabic: ["عسل"], latin: "honey", forms: ["honey"] },
   { kind: "category", arabic: ["جبن", "جبنة", "جبنه"], latin: "cheese", forms: ["cheese"] },

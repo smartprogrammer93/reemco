@@ -119,8 +119,14 @@ const ACCESSORY_MARKERS: readonly string[] = [
  *  Fan" and "Standard". `\bstands?\b` matches the noun only. Measured live on
  *  `a62b750e910e`, the refrigerators shelf carried a "Hadab Fridge Magnet";
  *  stands/magnets/mats are the accessory classes a category noun cannot catch
- *  on its own. */
-const ACCESSORY_WORD_RE = /\bcords?\b|\bstands?\b/;
+ *  on its own.
+ *
+ *  REEA-1666 — the AR demand-head panel measured "Fridge Art: Pretty 'n' Pink"
+ *  leading `ثلاجة`, followed by five "Hadab Fridge Magnet" rows. Both carry the
+ *  class noun "fridge", so the class-conflict gate cannot catch them; a magnet
+ *  or art print is exactly the accessory class this comment already names.
+ *  Whole-word markers only, so "magnet" never fires inside a brand word. */
+const ACCESSORY_WORD_RE = /\bcords?\b|\bstands?\b|\bmagnets?\b|\bmats?\b/;
 
 /** Model-number shape (spec Rule 2): letters immediately followed by digits
  *  ("WH-1000XM6", "SM-R530"). The separator class is widened to a short
@@ -988,7 +994,7 @@ const CATEGORY_INTENTS: readonly (CategoryIntent & { query: RegExp })[] = [
     query: /\bair ?fryers?\b|\bairfryers?\b/i,
     product: /\bair ?fryers?\b|\bairfryers?\b/i,
     nouns: ["airfryer"],
-    ar: ["قلاية"],
+    ar: ["قلاية", "مقلاة هوائية", "مقلاة هوائيه", "قلاية هوائية"],
   },
   {
     id: "laptop",
@@ -1049,6 +1055,41 @@ const CATEGORY_INTENTS: readonly (CategoryIntent & { query: RegExp })[] = [
     nouns: ["airconditioner", "airconditioning"],
     ar: ["مكيف", "مكيفات", "تكييف", "مكيف هواء"],
   },
+  /* ---- REEA-1666 — the AR demand-head panel's appliance aisles. These were
+   * the queries that fell to `generic` intent, where any title carrying the
+   * bridged token was crowned hero: `ثلاجة` (bridged "fridge") served fridge
+   * magnets and an art print, and `خلاط` / `ماكينة قهوة` served only
+   * foreign-titled rows because the Arabic phrase never reached a Latin
+   * dispatch the Kuwait lanes index. Each class carries the title-side noun
+   * too, so a conflict with another aisle is demoted by the same table. ---- */
+  {
+    id: "refrigerator",
+    query: /\brefrigerators?\b|\bfridges?\b|\bfreezers?\b/i,
+    product: /\brefrigerators?\b|\bfridges?\b|\bfreezers?\b/i,
+    nouns: ["refrigerator", "fridge", "freezer"],
+    ar: ["ثلاجة", "ثلاجه", "براد", "فريزر", "مجمد"],
+  },
+  {
+    id: "vacuum-cleaner",
+    query: /\bvacuum ?cleaners?\b|\bhoovers?\b/i,
+    product: /\bvacuum ?cleaners?\b|\bhoovers?\b/i,
+    nouns: ["vacuumcleaner", "vacuum", "hoover"],
+    ar: ["مكنسة", "مكنسه", "مكانس", "مكنسة كهربائية"],
+  },
+  {
+    id: "blender",
+    query: /\bblenders?\b/i,
+    product: /\bblenders?\b/i,
+    nouns: ["blender"],
+    ar: ["خلاط", "خلاطات", "خلاط كهربائي"],
+  },
+  {
+    id: "coffee-machine",
+    query: /\bcoffee ?machines?\b|\bespresso ?machines?\b|\bcoffee ?makers?\b/i,
+    product: /\bcoffee ?machines?\b|\bespresso ?machines?\b|\bcoffee ?makers?\b/i,
+    nouns: ["coffeemachine", "espressomachine", "coffeemaker"],
+    ar: ["ماكينة قهوة", "ماكينة القهوة", "آلة قهوة", "الة قهوة"],
+  },
 ];
 
 /* The complement aisle of a category query: goods that complement, extend,
@@ -1063,7 +1104,7 @@ const CATEGORY_COMPLEMENT_RE =
   // that the singular "charger" marker misses. "seasoning"/"mix" catch the
   // seasoning sachet that names the class ("Maggi Airfryer Mix Louisiana
   // Buffalo Seasoning") without being the appliance.
-  /\b(games?|cartridge|backpacks?|bags?|totes?|pouches?|liners?|papers?|parchment|baking|sprays?|popcorn|chicken|snacks?|food|toys?|play ?sets?|carrying case|cookbooks?|recipes?|books?|chips|frozen|potato(?:es)?|charging|seasonings?|mix(?:es)?|fresheners?)\b/i;
+  /\b(games?|cartridge|backpacks?|bags?|totes?|pouches?|liners?|papers?|parchment|baking|sprays?|popcorn|chicken|snacks?|food|toys?|play ?sets?|carrying case|cookbooks?|recipes?|books?|chips|frozen|potato(?:es)?|charging|seasonings?|mix(?:es)?|fresheners?|frothers?)\b/i;
 /* "X for PlayStation 5" is the media/software shape (games name the platform
  * as a compatibility suffix), and "disc"/"blu-ray" is the physical media
  * format. A hardware row that ALSO names the platform or a disc drive
@@ -1120,16 +1161,42 @@ export function categoryIntent(query: string): CategoryIntent | null {
  */
 export function categoryClassesInTitle(title: string): string[] {
   const lower = normalizedTitle(title).toLowerCase();
-  return CATEGORY_INTENTS.filter(
+  const classes = CATEGORY_INTENTS.filter(
     (c) => c.product.test(lower) || c.ar.some((w) => lower.includes(w)),
   ).map((c) => c.id);
+  // REEA-1666 — "tablets" is a DOSAGE FORM in a medicine/pharmacy title and a
+  // DEVICE in a phone/tablet title. Measured live on the AR panel, a vitamin C
+  // row ("Now Vitamin C 1000mg Tablets") named phones-tablets through the bare
+  // "Tablets" word, conflicted with the `medicine` query class and was demoted
+  // to the accessory band. A title whose only phones-tablets evidence is the
+  // plural "tablets" does not name the device class; a real device keeps it
+  // through its own noun (iPad, iPhone, phone, Galaxy Tab, Android tablet).
+  if (
+    classes.includes("phones-tablets") &&
+    /\btablets?\b/.test(lower) &&
+    !/\b(ipads?|iphones?|smartphones?|phones?|galaxy tab|tablet pc|android tablet)\b/.test(lower)
+  ) {
+    return classes.filter((c) => c !== "phones-tablets");
+  }
+  return classes;
 }
 
 /** True when a title names a complement of the queried class (accessory
  *  markers, media/software, food, toys, bags, paper/liners). */
 export function isCategoryComplementTitle(title: string): boolean {
-  const lower = normalizedTitle(title).toLowerCase();
   if (isAccessoryTitle(title)) return true;
+  return isCategoryComplementTitleIgnoringAccessoryMarker(title);
+}
+
+/** REEA-1666 — the complement table WITHOUT the accessory-marker leg.
+ *
+ *  A curated Arabic product phrase can itself contain an accessory marker:
+ *  `واقي شمس` (sunscreen) literally reads "sun protector", so the product's
+ *  own rows carry the marker "واقي". The scope gate must not read the
+ *  sunscreen cream as a complement of the sunscreen query; the rest of the
+ *  complement table (media, food, toys, bags, liners) still applies. */
+export function isCategoryComplementTitleIgnoringAccessoryMarker(title: string): boolean {
+  const lower = normalizedTitle(title).toLowerCase();
   if (CATEGORY_COMPLEMENT_RE.test(lower)) return true;
   if (CATEGORY_MEDIA_RE.test(lower) && !CATEGORY_HARDWARE_RE.test(lower)) return true;
   if (
