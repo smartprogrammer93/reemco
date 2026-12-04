@@ -5014,6 +5014,15 @@ input[type="search"] {
   overflow: hidden;
   text-overflow: ellipsis;
 }
+/* REEA-1657 — a count segment and its trailing `·` separator are one
+   non-breaking unit, so the ≤420px wrap (partial/complete/degraded) can only
+   fall BETWEEN segments: no rendered line begins with `·`, no label pair
+   (`NO RESPONSE`, `NO OFFERS`, `MISSING`, Arabic equivalents) splits, and the
+   HH:MM stays bound to the last segment. The span boundary — a plain space
+   text node — is the only break opportunity. */
+.collection-strip-count .collection-strip-seg {
+  white-space: nowrap;
+}
 .collection-strip-stamp {
   grid-column: 2;
   grid-row: 2;
@@ -5076,6 +5085,17 @@ input[type="search"] {
     white-space: normal;
     overflow-wrap: normal;
     text-overflow: clip;
+  }
+  /* REEA-1657 — with the segment/separator binding a 5-segment PARTIAL line
+     (`19 CHECKED · 3 ANSWERED · 4 NO OFFERS · 12 NO RESPONSE · 1 MISSING ·
+     06:49`) measures 243.2px against the 239.9px count column the 58px PARTIAL
+     stamp leaves at 375, so it would need a third 16px row and clip the HH:MM
+     inside the fixed 64px strip. A −0.015em tracking on the LTR count (≈0.18px
+     per cell at 12px, below perceptual threshold) brings that line to 236.2px:
+     two lines, HH:MM visible, separator spacing and type size unchanged.
+     Arabic keeps its required `letter-spacing: 0` (connected script). */
+  [dir="ltr"] .collection-strip-count .collection-strip-seg {
+    letter-spacing: -0.015em;
   }
 }
 

@@ -43,7 +43,7 @@
  * The count announcements ride ONE hidden polite region throttled to 2s, so a
  * burst of retailer arrivals never floods a screen reader.
  */
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { summarizeResponders, type LiveSearchResult } from "@/lib/collect/coverage";
 import { clientLocale, fill, getStrings, type Locale } from "@/lib/i18n";
 import { ledgerMerchantsOf, ledgerMerchantsOfCards, paintedShelfFromStagesSync } from "@/lib/results-shelf";
@@ -169,6 +169,50 @@ export function MustCarryMissLine({
       {after}
     </p>
   );
+}
+
+/**
+ * REEA-1657 — the count line's wrap points are part of the craft contract: a
+ * line may break only BETWEEN count segments. Each segment and its trailing
+ * `·` separator is one non-breaking span (`.collection-strip-seg`), and the
+ * only break opportunity is the plain space text node between spans, so no
+ * rendered line can begin with `·` and no label pair (`NO RESPONSE`, `NO
+ * OFFERS`, `MISSING`, Arabic equivalents) is split. The trailing HH:MM is bound
+ * to the segment before it (`1 MISSING · 04:47`) so the clock cannot be
+ * stranded on its own line behind a dangling separator.
+ *
+ * The rendered text content is unchanged (plain spaces, no U+00A0), so the
+ * server document, the hydrated document and the screen-reader announcement
+ * still read exactly the line the formatter produced. `white-space: nowrap` on
+ * the span does the binding; the span boundary stays a break opportunity.
+ */
+export function countSegments(line: string): ReactNode[] {
+  const segs = line.split(" · ");
+  if (segs.length < 2) {
+    return [
+      <span key="seg-0" className="collection-strip-seg">
+        {line}
+      </span>,
+    ];
+  }
+  const head = segs.slice(0, -2);
+  const tail = `${segs[segs.length - 2]} · ${segs[segs.length - 1]}`;
+  const nodes: ReactNode[] = [];
+  head.forEach((seg, i) => {
+    if (i > 0) nodes.push(" ");
+    nodes.push(
+      <span key={`seg-${i}`} className="collection-strip-seg">
+        {`${seg} ·`}
+      </span>,
+    );
+  });
+  if (nodes.length > 0) nodes.push(" ");
+  nodes.push(
+    <span key="seg-tail" className="collection-strip-seg">
+      {tail}
+    </span>,
+  );
+  return nodes;
 }
 
 export default function CollectionStrip({
@@ -473,11 +517,11 @@ export default function CollectionStrip({
               counter, so a raw-document read finds exactly one. */}
           {loading ? (
             <p className="collection-strip-count" data-collection-pending="true">
-              {countLine}
+              {countSegments(countLine)}
             </p>
           ) : (
             <p className="collection-strip-count" data-collection-count="true">
-              {countLine}
+              {countSegments(countLine)}
             </p>
           )}
           {loading ? (
