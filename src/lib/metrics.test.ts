@@ -385,9 +385,11 @@ describe("REEA-807 store round-trip", () => {
       "cold_serves_full",
       "cold_serves_pending",
       "comparison_cards_cross_market",
-      // REEA-1645 — the lane-basis numerator and its matching post-ship
-      // denominator (aggregate integers only).
+      // REEA-1645 — the paired lane-basis numerator/denominator, the pre-pair
+      // numerator, and the cross-border offer-share terms (aggregate integers
+      // only).
       "comparison_cards_lane_basis_total",
+      "comparison_cards_lane_multi_basis",
       "comparison_cards_multi_retailer",
       "comparison_cards_serves_kw_multi",
       "comparison_cards_total",

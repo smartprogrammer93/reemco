@@ -466,22 +466,29 @@ export interface WeekCounters extends Record<TtvBand, number> {
    * REEA-1645 — the two depth numerators the v15 gate panel publishes beside
    * each other. `comparison_cards_multi_retailer` is the KUWAIT-PRICE depth
    * (≥2 distinct retailers carrying a non-flagged KWD-priced offer).
-   * `comparison_cards_serves_kw_multi` is the IN-MARKET RETAILER depth (≥2
+   * `comparison_cards_lane_multi_basis` is the IN-MARKET RETAILER depth (≥2
    * distinct Kuwait-serving lanes, the retailer's HQ basis from the
-   * REEA-1589 `kwServingRetailers` stamp). The lane-basis counter shipped
-   * 2026-12-04, so it carries its OWN denominator
-   * (`comparison_cards_lane_basis_total`: the card population recorded on the
-   * SAME post-ship serves). Dividing a post-ship numerator by the older
-   * `comparison_cards_total` would be a window-fidelity defect on a
-   * straddling week (a 1-day numerator over a 5-day denominator), so the two
-   * counters increment together and are clamped to the full card total.
+   * REEA-1589 `kwServingRetailers` stamp). It is PAIRED with
+   * `comparison_cards_lane_basis_total`: both increment in the same fold on
+   * the same serves, so the published lane rate is one population. A
+   * post-ship numerator over the older full-week `comparison_cards_total`
+   * would be a window-fidelity defect (a 1-day numerator over a 5-day
+   * denominator), and a numerator that predates its denominator would be the
+   * same defect in reverse — which is why the pair starts together.
+   */
+  comparison_cards_lane_multi_basis: number;
+  /**
+   * REEA-1645 — the pre-pair lane numerator (shipped 27ddcbf, before the
+   * matching denominator existed). Kept as an aggregate for history and
+   * published as `legacy_numerator`; it is NEVER used as the rate numerator,
+   * because it accumulated serves that the paired denominator never saw.
    */
   comparison_cards_serves_kw_multi: number;
   /**
    * REEA-1645 — the lane-basis denominator: cards folded on the serves that
-   * recorded the lane-basis numerator. Incremented in the same fold, so
-   * `comparison_cards_serves_kw_multi ÷ comparison_cards_lane_basis_total` is
-   * one population, never a partial numerator over the full-week cards_total.
+   * recorded `comparison_cards_lane_multi_basis`. Incremented in the same
+   * fold, so the published rate is one population, never a partial numerator
+   * over the full-week cards_total.
    */
   comparison_cards_lane_basis_total: number;
   /**
@@ -604,9 +611,11 @@ export function emptyWeek(): WeekCounters {
     comparison_cards_total: 0,
     comparison_cards_cross_market: 0,
     comparison_cards_multi_retailer: 0,
-    // REEA-1645 — the retailer-lane depth numerator, its matching post-ship
-    // denominator, and the cross-border offer-share terms. Weeks stored
-    // before this extension backfill 0.
+    // REEA-1645 — the paired lane-basis numerator/denominator (both start
+    // together), the pre-pair lane numerator kept for history, and the
+    // cross-border offer-share terms. Weeks stored before this extension
+    // backfill 0.
+    comparison_cards_lane_multi_basis: 0,
     comparison_cards_serves_kw_multi: 0,
     comparison_cards_lane_basis_total: 0,
     offers_total: 0,
@@ -711,9 +720,11 @@ function backfillWeek(week: WeekCounters): WeekCounters {
     "comparison_cards_total",
     "comparison_cards_cross_market",
     "comparison_cards_multi_retailer",
-    // REEA-1645 — the retailer-lane depth numerator, its matching post-ship
-    // denominator, and the cross-border offer-share terms. Weeks stored
-    // before this extension backfill 0.
+    // REEA-1645 — the paired lane-basis numerator/denominator (both start
+    // together), the pre-pair lane numerator kept for history, and the
+    // cross-border offer-share terms. Weeks stored before this extension
+    // backfill 0.
+    "comparison_cards_lane_multi_basis",
     "comparison_cards_serves_kw_multi",
     "comparison_cards_lane_basis_total",
     "offers_total",
@@ -774,16 +785,22 @@ export function normalizeWeek(week: WeekCounters): WeekCounters {
     week.comparison_cards_multi_retailer,
     week.comparison_cards_total,
   );
-  // REEA-1645 — the retailer-lane depth numerator is clamped to its OWN
+  // REEA-1645 — the PAIRED lane-basis numerator is clamped to its own
   // post-ship denominator (the cards folded on the same serves), never to the
   // full-week cards_total: dividing a post-ship numerator by a longer-window
-  // denominator would be a window-fidelity defect. The cross-border offer
-  // share terms are a subset relation (cross-border rows ≤ all rows). Clamped
-  // on the final read only, so the per-field increments can never invert
-  // either ratio.
+  // denominator would be a window-fidelity defect. The pre-pair numerator
+  // (`comparison_cards_serves_kw_multi`) is a subset of all serves since its
+  // own earlier ship date, so it is clamped to cards_total and never used as
+  // the rate numerator. The cross-border offer share terms are a subset
+  // relation (cross-border rows ≤ all rows). Clamped on the final read only,
+  // so the per-field increments can never invert either ratio.
+  week.comparison_cards_lane_multi_basis = Math.min(
+    week.comparison_cards_lane_multi_basis,
+    week.comparison_cards_lane_basis_total,
+  );
   week.comparison_cards_serves_kw_multi = Math.min(
     week.comparison_cards_serves_kw_multi,
-    week.comparison_cards_lane_basis_total,
+    week.comparison_cards_total,
   );
   week.comparison_cards_lane_basis_total = Math.min(
     week.comparison_cards_lane_basis_total,
@@ -1048,15 +1065,19 @@ export function applySearchOutcome(
   const cardsMulti = Math.min(clampCount(outcome.comparisonDepth?.cardsMultiRetailer), cardsTotal);
   w.comparison_cards_total += cardsTotal;
   w.comparison_cards_multi_retailer += cardsMulti;
-  // REEA-1645 — the retailer-lane (in-market retailer) depth numerator and
-  // its OWN matching post-ship denominator (the cards folded on this same
-  // serve), plus the cross-border offer-share terms. Clamped per serve so no
-  // single hostile payload can invert either ratio, and so the lane ratio is
-  // always one population even on a week that straddles the counter ship day.
-  w.comparison_cards_serves_kw_multi += Math.min(
+  // REEA-1645 — the PAIRED lane-basis numerator and its matching post-ship
+  // denominator (the cards folded on this same serve) increment together, so
+  // the published lane rate is always one population even on a week that
+  // straddles the counter ship day. The pre-pair numerator is kept for history
+  // but never used as the rate numerator. Clamped per serve so no single
+  // hostile payload can invert either ratio; the cross-border offer-share
+  // terms follow.
+  const laneMulti = Math.min(
     clampCount(outcome.comparisonDepth?.cardsMultiLaneRetailer),
     cardsTotal,
   );
+  w.comparison_cards_lane_multi_basis += laneMulti;
+  w.comparison_cards_serves_kw_multi += laneMulti;
   w.comparison_cards_lane_basis_total += cardsTotal;
   const offersTotal = clampCount(outcome.comparisonDepth?.offersTotal);
   w.offers_total += offersTotal;
@@ -1666,11 +1687,12 @@ const WEEKLY_SCALAR_FIELDS = [
   // card incremented cards_total but left cross_market_cards at 0 for the
   // whole week. Add it here so the depth payload can see the population.
   "comparison_cards_cross_market",
-  // REEA-1645 — the retailer-lane depth numerator, its matching post-ship
-  // denominator, and the cross-border offer-share terms. They MUST ride this
+  // REEA-1645 — the paired lane-basis numerator/denominator, the pre-pair
+  // numerator, and the cross-border offer-share terms. They MUST ride this
   // list or the KV writer would never persist them (the REEA-1261
   // cross_market_cards class): a field present on the week record but absent
   // here is silently dropped on the KV path.
+  "comparison_cards_lane_multi_basis",
   "comparison_cards_serves_kw_multi",
   "comparison_cards_lane_basis_total",
   "offers_total",

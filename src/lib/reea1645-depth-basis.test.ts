@@ -55,6 +55,7 @@ interface DepthBlock {
   };
   in_market_retailer_depth: {
     numerator: number;
+    legacy_numerator: number;
     denominator: number;
     full_window_cards_total: number;
     ratio: number | null;
@@ -215,9 +216,11 @@ describe("REEA-1645 AC-2/AC-3 — the payload publishes both depths and the cros
     w.searches = 100;
     w.comparison_cards_total = 10;
     w.comparison_cards_multi_retailer = 3; // Kuwait-price depth
-    w.comparison_cards_serves_kw_multi = 6; // retailer-lane depth
-    // The lane-basis denominator is the card population recorded on the SAME
-    // post-ship serves as the lane numerator (REEA-1645 window fidelity).
+    // The PAIRED lane-basis numerator/denominator, incremented on the same
+    // serves (REEA-1645 window fidelity). The pre-pair numerator is a larger,
+    // earlier-window count and must never be used as the rate numerator.
+    w.comparison_cards_lane_multi_basis = 6;
+    w.comparison_cards_serves_kw_multi = 338; // pre-pair legacy numerator
     w.comparison_cards_lane_basis_total = 10;
     w.comparison_cards_cross_market = 2;
     w.offers_total = 20;
@@ -243,6 +246,8 @@ describe("REEA-1645 AC-2/AC-3 — the payload publishes both depths and the cros
     const body = await payload(seeded());
     const block = body.weeks[WEEK].comparison_depth.in_market_retailer_depth;
     expect(block.numerator).toBe(6);
+    // The pre-pair numerator (338) is published for history but never used.
+    expect(block.legacy_numerator).toBe(338);
     expect(block.denominator).toBe(10);
     expect(block.full_window_cards_total).toBe(10);
     expect(block.ratio).toBeCloseTo(0.6, 10);
@@ -260,20 +265,40 @@ describe("REEA-1645 AC-2/AC-3 — the payload publishes both depths and the cros
 
   it("never divides a post-ship lane numerator by the longer-window cards_total", async () => {
     // The exact straddling-week defect: 5 days of cards_total (100) but the
-    // lane-basis counters only exist for today (10 cards, 6 lane-multi). The
-    // ratio must be 6/10 = 0.6 over ONE population, not 6/100 = 0.06.
+    // paired lane-basis counters only exist for today (10 cards, 6 lane-multi).
+    // The ratio must be 6/10 = 0.6 over ONE population, not 6/100 = 0.06.
     const weeks: WeekCountersMap = { [WEEK]: emptyWeek() };
     weeks[WEEK].comparison_cards_total = 100;
-    weeks[WEEK].comparison_cards_serves_kw_multi = 6;
+    weeks[WEEK].comparison_cards_lane_multi_basis = 6;
+    weeks[WEEK].comparison_cards_serves_kw_multi = 338;
     weeks[WEEK].comparison_cards_lane_basis_total = 10;
     const body = await payload(weeks);
     const block = body.weeks[WEEK].comparison_depth.in_market_retailer_depth;
     expect(block.numerator).toBe(6);
+    expect(block.legacy_numerator).toBe(338);
     expect(block.denominator).toBe(10);
     expect(block.full_window_cards_total).toBe(100);
     expect(block.ratio).toBeCloseTo(0.6, 10);
     expect(block.arithmetic).toContain("6 ÷ 10");
     expect(block.arithmetic).not.toContain("6 ÷ 100");
+    expect(block.arithmetic).not.toContain("338");
+  });
+
+  it("never lets a numerator that predates its denominator define the rate", async () => {
+    // The live W49 defect in reverse: the pre-pair numerator counted 338 cards
+    // before the paired denominator existed (14). The paired numerator must be
+    // the rate numerator, so the rate is 6/10, not 338/10 (clamped 1.0) or
+    // 338/14.
+    const weeks: WeekCountersMap = { [WEEK]: emptyWeek() };
+    weeks[WEEK].comparison_cards_total = 141286;
+    weeks[WEEK].comparison_cards_lane_multi_basis = 6;
+    weeks[WEEK].comparison_cards_serves_kw_multi = 338;
+    weeks[WEEK].comparison_cards_lane_basis_total = 10;
+    const body = await payload(weeks);
+    const block = body.weeks[WEEK].comparison_depth.in_market_retailer_depth;
+    expect(block.ratio).toBeCloseTo(0.6, 10);
+    expect(block.numerator).toBe(6);
+    expect(block.denominator).toBe(10);
   });
 
   it("publishes the cross-border offer share beside them", async () => {
@@ -344,9 +369,10 @@ describe("REEA-1645 — counter fold and clamps", () => {
     const w = weeks[WEEK];
     expect(w.comparison_cards_total).toBe(4);
     expect(w.comparison_cards_multi_retailer).toBe(1);
+    // The paired numerator and denominator increment together on the same
+    // serve, so the published lane rate is one population.
+    expect(w.comparison_cards_lane_multi_basis).toBe(2);
     expect(w.comparison_cards_serves_kw_multi).toBe(2);
-    // The lane numerator's matching post-ship denominator increments on the
-    // same serve, so the published lane rate is one population.
     expect(w.comparison_cards_lane_basis_total).toBe(4);
     expect(w.offers_total).toBe(12);
     expect(w.offers_cross_border).toBe(5);
@@ -369,6 +395,7 @@ describe("REEA-1645 — counter fold and clamps", () => {
     });
     const w = normalizeWeek(weeks[WEEK]);
     expect(w.comparison_cards_multi_retailer).toBe(2);
+    expect(w.comparison_cards_lane_multi_basis).toBe(2);
     expect(w.comparison_cards_serves_kw_multi).toBe(2);
     expect(w.comparison_cards_lane_basis_total).toBe(2);
     expect(w.offers_cross_border).toBe(3);
@@ -376,11 +403,13 @@ describe("REEA-1645 — counter fold and clamps", () => {
 
   it("backfills the new counters to 0 on a week stored by an earlier schema", () => {
     const week = emptyWeek();
+    delete (week as unknown as Record<string, unknown>).comparison_cards_lane_multi_basis;
     delete (week as unknown as Record<string, unknown>).comparison_cards_serves_kw_multi;
     delete (week as unknown as Record<string, unknown>).comparison_cards_lane_basis_total;
     delete (week as unknown as Record<string, unknown>).offers_total;
     delete (week as unknown as Record<string, unknown>).offers_cross_border;
     const normalized = normalizeWeek(week);
+    expect(normalized.comparison_cards_lane_multi_basis).toBe(0);
     expect(normalized.comparison_cards_serves_kw_multi).toBe(0);
     expect(normalized.comparison_cards_lane_basis_total).toBe(0);
     expect(normalized.offers_total).toBe(0);
@@ -392,7 +421,8 @@ describe("REEA-1645 — window fidelity", () => {
   it("the lane-basis and offer-share coverage windows are the same week, not one blended label", async () => {
     const weeks: WeekCountersMap = { [WEEK]: emptyWeek() };
     weeks[WEEK].comparison_cards_total = 5;
-    weeks[WEEK].comparison_cards_serves_kw_multi = 1;
+    weeks[WEEK].comparison_cards_lane_multi_basis = 1;
+    weeks[WEEK].comparison_cards_serves_kw_multi = 3; // pre-pair legacy
     weeks[WEEK].comparison_cards_lane_basis_total = 2;
     weeks[WEEK].offers_total = 4;
     weeks[WEEK].offers_cross_border = 2;
@@ -400,6 +430,8 @@ describe("REEA-1645 — window fidelity", () => {
     const depth = body.weeks[WEEK].comparison_depth;
     expect(depth.basis.week ?? WEEK).toBeTruthy();
     expect(depth.in_market_retailer_depth.basis.counter_shipped_at).toBe("2026-12-04");
+    expect(depth.in_market_retailer_depth.numerator).toBe(1);
+    expect(depth.in_market_retailer_depth.legacy_numerator).toBe(3);
     expect(depth.in_market_retailer_depth.denominator).toBe(2);
     expect(depth.in_market_retailer_depth.full_window_cards_total).toBe(5);
     expect(depth.cross_border_offer_share.basis.counter_shipped_at).toBe("2026-12-04");

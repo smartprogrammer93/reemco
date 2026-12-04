@@ -20,11 +20,14 @@ window:
    ≥2 distinct **Kuwait-serving lanes** carry an offer (the REEA-1589
    `kwServingRetailers` stamp), even when those rows price in SAR/AED. This is
    the retailer-HQ basis the old wording invited; it is larger than the
-   Kuwait-price number by construction. Its numerator and denominator increment
-   together on the same serves, so a week straddling the 2026-12-04 ship day is
-   a partial-window rate over that post-ship population — never a 1-day
-   numerator over the full-week `cards_total`. The full-window card total is
-   published beside it as `full_window_cards_total` for context only.
+   Kuwait-price number by construction. Its numerator and denominator are a
+   **paired** counter (`cards_multi_lane_retailer` / `lane_basis_cards_total`)
+   that increments together on the same serves, so a week straddling the
+   2026-12-04 ship day is a partial-window rate over that post-ship population
+   — never a 1-day numerator over the full-week `cards_total`, and never a
+   numerator that predates its denominator. The earlier lane counter is
+   published as `legacy_numerator` only; the full-window card total is
+   `full_window_cards_total` for context only.
 3. **Cross-border offer share** — `comparison_depth.cross_border_offer_share`
    (`offers_cross_border ÷ offers_total`) over the same served shelf cards:
    deduped offer rows whose own price currency is a known non-KWD currency.
