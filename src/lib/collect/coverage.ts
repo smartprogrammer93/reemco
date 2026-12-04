@@ -75,6 +75,15 @@ export interface LiveSearchResult {
   /** Empty-match suggestion set (REEA-114); every snapshot carries its own. */
   suggestions?: NormalizedProduct[];
   /**
+   * REEA-1709 — the candidate cards the lanes returned that the comparison-led
+   * shelf assembly did not spend a primary slot on, stamped
+   * `shelfSlot: "more"`. They are NOT discarded: the results page renders them
+   * in the labelled "more/similar" rail (paginated, page 1 fills to the page
+   * size) and the coverage funnel counts them as `kept_in_scope`. Absent on
+   * feeds that predate the field (the page then renders only the primary shelf).
+   */
+  moreCandidates?: NormalizedProduct[];
+  /**
    * REEA-437 — the query forms the converged run actually issued (whole query
    * first, then the trimmed-token widening), present once the widened retry
    * ran. The empty state names them so a zero answer says what was tried
@@ -489,9 +498,12 @@ function coverageAggregateText(
             ? `تم فحص ${checked} متاجر`
             : `تم فحص ${checked} متجرًا`;
     const target = exact ? "هذا الطراز بالتحديد" : "هذا";
+    const renderedSomethingAr = renderedProvided && !zeroShelf && seen.size > 0;
     const carries =
       carriesCount === 0
-        ? `لا أحد يوفّر ${target}`
+        ? renderedSomethingAr
+          ? `لا أحد يوفّر ${target} في الكويت`
+          : `لا أحد يوفّر ${target}`
         : carriesCount === 1
           ? `متجر واحد يوفّر ${target}`
           : carriesCount === 2
@@ -544,9 +556,16 @@ function coverageAggregateText(
   }
   const head = checked === 1 ? "1 store checked" : `${checked} stores checked`;
   const carryBase = exact ? "this exact model" : "this";
+  // REEA-1709 AC4 — the bare "none carry this" is a zero-rendered claim. When
+  // the page DOES render cards but none of them is an in-market carrier, the
+  // sentence names the market ("none carry this in Kuwait") and the
+  // "ships from abroad" clause below accounts for the rendered foreign rows.
+  const renderedSomething = renderedProvided && !zeroShelf && seen.size > 0;
   const carries =
     carriesCount === 0
-      ? `none carry ${carryBase}`
+      ? renderedSomething
+        ? `none carry ${carryBase} in Kuwait`
+        : `none carry ${carryBase}`
       : carriesCount === 1
         ? `1 carries ${carryBase}`
         : `${carriesCount} carry ${carryBase}`;

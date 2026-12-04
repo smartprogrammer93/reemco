@@ -82,6 +82,13 @@ export interface ShelfSections {
   primary: NormalizedProduct[];
   related: NormalizedProduct[];
   accessory: NormalizedProduct[];
+  /**
+   * REEA-1709 — the candidates the serve-time shelf trim kept as `more`
+   * (`shelfSlot: "more"`): products the lanes DID return, rendered in the
+   * labelled more/similar rail below the primary shelf instead of being
+   * discarded before render. Empty on feeds that predate the field.
+   */
+  more: NormalizedProduct[];
 }
 
 /**
@@ -116,9 +123,15 @@ export function shelfSectionsFromProducts(
     showOutOfStock,
     exactSkuKeep(query),
   );
-  const sections = hasPayloadScope(filtered)
-    ? scopeSections(filtered, query)
-    : confidenceSections(filtered, query);
+  // REEA-1709 — the `more` candidates are NOT primary slots: they were kept
+  // out of the comparison-led shelf by the serve-time trim and render in the
+  // labelled rail. Splitting them before the scope partition keeps the
+  // primary shelf population byte-for-byte (the R2-2/R2-7 basis).
+  const more = filtered.filter((p) => p.shelfSlot === "more");
+  const shelfProducts = filtered.filter((p) => p.shelfSlot !== "more");
+  const sections = hasPayloadScope(shelfProducts)
+    ? scopeSections(shelfProducts, query)
+    : confidenceSections(shelfProducts, query);
   // REEA-1177 AC 6a-4 — the primary shelf ranks by the SAME effective price
   // the card headline prints (lowest in-market effective first).
   // REEA-1261 AC-1 — on a brand+model query the exact model leads (see
@@ -149,6 +162,9 @@ export function shelfSectionsFromProducts(
     // REEA-1430 — a stable band order: market tier, price, then productId, so
     // the same candidate set always paints the same `data-band-rank` sequence.
     accessory: uniqueCardsByProductId(rankAccessoryByEffective(ranked.accessory)),
+    // REEA-1709 — the rail's own stable order: in-scope first, then market
+    // tier, then price, then productId (the same keys the shelf uses).
+    more: uniqueCardsByProductId(rankSimilarCandidates(more)),
   };
 }
 
@@ -172,7 +188,7 @@ function confidenceSections(
   query: string,
 ): ShelfSections {
   const sections = partitionByConfidence(query, products);
-  return { primary: sections.primary, related: sections.related, accessory: [] };
+  return { primary: sections.primary, related: sections.related, accessory: [], more: [] };
 }
 
 function scopeSections(
@@ -217,7 +233,7 @@ function scopeSections(
     if (score >= CONFIDENCE_THRESHOLD) primary.push(p);
     else if (score > 0 && related.length < RELATED_CAP) related.push(p);
   }
-  return { primary, related, accessory };
+  return { primary, related, accessory, more: [] };
 }
 
 /**
@@ -487,7 +503,7 @@ export function ledgerMerchantsOfCards(
  * Pure and client-safe: no fetch, no store, no bundled catalogue.
  */
 export function ledgerMerchantsOf(
-  snap: { products: readonly NormalizedProduct[] },
+  snap: { products: readonly NormalizedProduct[]; moreCandidates?: readonly NormalizedProduct[] },
   query: string,
   page: number,
   country: CountryCode | null | undefined,
@@ -513,7 +529,19 @@ export function ledgerMerchantsOf(
       : painted
         ? paintedShelfFromProducts(snap.products, query, safePage, view, showOutOfStock)
         : converged;
-  return ledgerMerchantsOfCards(paintedCards, view);
+  // REEA-1709 — the served document also renders the labelled more/similar
+  // rail from the same snapshot; a lane whose offer paints there DID answer.
+  // Folding it here is what makes the strip, the rail and the coverage line
+  // publish one ANSWERED number instead of three splits of the same lanes.
+  const rail = similarRailPage(
+    snap,
+    query,
+    safePage,
+    view,
+    showOutOfStock,
+    paintedCards.length,
+  );
+  return ledgerMerchantsOfCards([...paintedCards, ...rail.cards], view);
 }
 
 /* ---------------------------------------------------------------------------
@@ -1083,10 +1111,16 @@ export function trimStagesToPaintedDiff(
     const isLast = index === stages.length - 1;
     const trimmed = gate.then(() => stage).then(
       (snap) => {
+        // REEA-1709 — the last stage keeps the FULL candidate set (up to
+        // MORE_CANDIDATES_CAP): the rail's heading states the total the serve
+        // carries, and page 2 is a cold load that must reproduce the next
+        // slice. Intermediate flushes drop it entirely (see below).
         if (isLast) return stripServedOnlyPayload(snap);
         // A replay paints nothing; its products are superseded by the live
         // stages, so the payload carries none of them.
-        if (snap.replay === true) return stripServedOnlyPayload({ ...snap, products: [], notes: [] });
+        if (snap.replay === true) {
+          return stripServedOnlyPayload({ ...snap, products: [], notes: [], moreCandidates: [] });
+        }
         const earlierPainted = paintedIds;
         const fresh = freshCardsForFlush(
           resultsShelfCards(snap, query, page, country, showOutOfStock),
@@ -1139,6 +1173,10 @@ export function trimStagesToPaintedDiff(
             (p) => revealable.has(p.productId) && !earlierPainted.has(p.productId),
           ),
           notes: [],
+          // REEA-1709 — an intermediate flush paints the primary cards only;
+          // the rail lands with the final stage (no repeated candidate payload
+          // on every adapter flush).
+          moreCandidates: [],
         });
       },
       () => stage.then(stripServedOnlyPayload, () => stage),
@@ -1149,4 +1187,146 @@ export function trimStagesToPaintedDiff(
     );
     return trimmed;
   });
+}
+
+/* ---------------------------------------------------------------------------
+ * REEA-1709 — the labelled more/similar rail.
+ *
+ * The board's complaint is a keep-step defect, not a card budget: the lanes
+ * returned the products, the shelf trim discarded them before render, and the
+ * coverage ledger then called those lanes "similar items, none matched" above a
+ * two-card page. The served snapshot now carries those candidates as
+ * `moreCandidates`; this section is the ONE definition of how the page turns
+ * them into rendered cards:
+ *  - page 1 fills the page size AFTER the primary shelf the document painted
+ *    (`paintedCount`), so AC1's "renders >= min(20, candidates_returned)" is
+ *    measurable from the served document;
+ *  - page N > 1 is the next 20 of the same ordered candidate list, so
+ *    `?page=2` is a cold-loadable, back-button-safe view (the page is a real
+ *    address, never an infinite scroll);
+ *  - the plan carries the total, the store count and whether the set is
+ *    in-scope, so the rail can name the category it matched on and say
+ *    "similar — not an exact match" only when the exact-match gate rejected
+ *    those candidates.
+ * Pure and client-safe: no React, no I/O, no store.
+ * ------------------------------------------------------------------------- */
+
+/** REEA-1709 — the rail's stable order: in-scope products first, then market
+ *  tier, then the card's own effective price, then productId. */
+export function rankSimilarCandidates(
+  products: readonly NormalizedProduct[],
+): NormalizedProduct[] {
+  const inScope = (p: NormalizedProduct): number => {
+    if (p.productScope === "primary" || p.productScope === "variant") {
+      return p.matchReason === "related" ? 1 : 0;
+    }
+    return 1;
+  };
+  const tier = (p: NormalizedProduct): number =>
+    (p.marketTier ?? marketTierOf(p)) === "in_market" ? 0 : 1;
+  const key = (p: NormalizedProduct): number | null => {
+    const offers = p.offers ?? [];
+    if (offers.length === 0) return null;
+    return Math.min(...offers.map((o) => effectiveKwdOfOffer(o)));
+  };
+  return [...products].sort((a, b) => {
+    const sa = inScope(a);
+    const sb = inScope(b);
+    if (sa !== sb) return sa - sb;
+    const ta = tier(a);
+    const tb = tier(b);
+    if (ta !== tb) return ta - tb;
+    const ka = key(a);
+    const kb = key(b);
+    if (ka == null && kb == null) return a.productId.localeCompare(b.productId);
+    if (ka == null) return 1;
+    if (kb == null) return -1;
+    if (ka !== kb) return ka - kb;
+    return a.productId.localeCompare(b.productId);
+  });
+}
+
+/** REEA-1709 — one page of the labelled more/similar rail. */
+export interface SimilarRailPlan {
+  /** The candidate cards this page renders below the primary shelf. */
+  cards: NormalizedProduct[];
+  /** The whole candidate set this serve carries (not just this page). */
+  total: number;
+  /** How many candidates remain after this page. */
+  remaining: number;
+  /** True when another page of candidates exists. */
+  hasMore: boolean;
+  /** Distinct stores whose offers the candidate set carries. */
+  stores: number;
+  /** True when every card on this page is an in-scope product. */
+  allInScope: boolean;
+  /** True when at least one card on this page is an in-scope product: the
+   *  rail is then "More <category>" (the exact-match gate kept them), and only
+   *  an all-off-scope set is labelled "Similar — not an exact match". */
+  anyInScope: boolean;
+  /** The category label the rail names, resolved by the caller. */
+  basis: string;
+}
+
+/** The rail's basis label (one definition, printed on the surface). */
+export const SIMILAR_RAIL_BASIS =
+  "live fan-out · merged candidate cards kept out of the primary shelf · page slice";
+
+/**
+ * REEA-1709 — the candidate rail for one served page.
+ *
+ * `paintedCount` is the number of primary shelf cards this document already
+ * painted on page 1; the rail fills the page size after them. On page 2+ the
+ * rail is the next full page of the combined (primary + candidate) order, so a
+ * cold `?page=2` renders the next 20 products and back/forward returns the
+ * page-1 shelf unchanged.
+ */
+export function similarRailPage(
+  snap: { products: readonly NormalizedProduct[]; moreCandidates?: readonly NormalizedProduct[] },
+  query: string,
+  page: number,
+  country: CountryCode | null,
+  showOutOfStock: boolean,
+  paintedCount = 0,
+): SimilarRailPlan {
+  const safePage = Math.max(1, Math.floor(page) || 1);
+  const sections = shelfSectionsFromProducts(
+    [...snap.products, ...(snap.moreCandidates ?? [])],
+    query,
+    country,
+    showOutOfStock,
+  );
+  const candidates = sections.more;
+  const combined = [...sections.primary, ...candidates];
+  const start =
+    safePage === 1
+      ? Math.max(0, Math.floor(paintedCount) || 0)
+      : (safePage - 1) * RESULTS_PAGE_SIZE;
+  const end = safePage === 1 ? RESULTS_PAGE_SIZE : safePage * RESULTS_PAGE_SIZE;
+  const cards = combined.slice(start, end);
+  const stores = new Set<string>();
+  for (const card of candidates) {
+    for (const offer of card.offers ?? []) {
+      const name = offer.merchant?.trim();
+      if (name) stores.add(name);
+    }
+  }
+  const inScope = (p: NormalizedProduct): boolean => {
+    if (p.productScope === "primary" || p.productScope === "variant") {
+      return p.matchReason !== "related";
+    }
+    return false;
+  };
+  const allInScope = cards.every(inScope);
+  const anyInScope = cards.some(inScope);
+  return {
+    cards,
+    total: candidates.length,
+    remaining: Math.max(0, combined.length - end),
+    hasMore: combined.length > end,
+    stores: stores.size,
+    allInScope,
+    anyInScope,
+    basis: SIMILAR_RAIL_BASIS,
+  };
 }

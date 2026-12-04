@@ -154,10 +154,10 @@ import {
 } from "@/lib/relevance";
 // REEA-1200 AC 7a-1 — the deterministic scope gate stamps `matchReason` /
 // `productScope` on every served card at the snapshot boundary.
-import { stampScopeFields } from "@/lib/scope-gate";
+import { classifyProductScope, stampScopeFields } from "@/lib/scope-gate";
 // REEA-1450 — the Kuwait-first market tier rides the same boundary, so every
 // served card carries the verdict the shelf floor ranks it by.
-import { stampMarketTiers } from "@/lib/market-tier";
+import { marketTierOf, stampMarketTiers } from "@/lib/market-tier";
 // REEA-1270 (Bet 3) — bounded, deterministic near-miss correction for
 // misspelled Latin brand/model tokens, applied on the one bounded retry.
 import { nearMissCorrection, type NearMissCorrection } from "@/lib/near-miss";
@@ -4391,20 +4391,41 @@ export function groupHits(
   locale?: "en" | "ar",
   familyMerge = false,
 ): NormalizedProduct[] {
-  const products = mergedProducts(query, hits, includeAlternatives, locale, familyMerge, true);
-  // REEA-1207 AC 7B-1/7B-2 — the results shelf is a COMPARISON surface: the
-  // ranker leads with cards that carry >=2 in-market retailers, and the shelf
-  // stops at the budget so the shopper's first screen is not twenty
-  // single-store rows with the comparisons buried.
-  //
-  // REEA-1684 — the same assembly now runs for EVERY query, not only for the
-  // category/brand-only shape. The old split let an exact-model query serve its
-  // whole merged list: live `ps5` served ten cards with ONE comparison (1/10 =
-  // 10%), and the EN demand-head panel measured 27.3% against the 40% floor.
-  // The comparison-led assembly is the honest fix for that population too: the
-  // shelf spends its slots on cards that answer "which store is cheaper" and
-  // never on a foreign-only row while a Kuwait answer exists.
-  return comparisonLedShelf(query, products);
+  return mergedProducts(query, hits, includeAlternatives, locale, familyMerge, true).products;
+}
+
+/**
+ * REEA-1709 — the served shelf AND the candidate set the shelf assembly did
+ * not spend a primary slot on, in one pipeline pass.
+ *
+ * The board's complaint (`washing machine` rendered 2 cards while 9 lanes
+ * returned washers) is not a card budget: it is the match/keep step discarding
+ * candidates before render. `groupHits` keeps its REEA-1684 comparison-led
+ * shelf byte-for-byte (the R2-2/R2-7 population); this entry point additionally
+ * returns the merged cards the shelf trim left out, stamped
+ * `shelfSlot: "more"`, so the results page can render them in the labelled
+ * more/similar rail and the funnel can count them. Live-data fidelity is
+ * unchanged: every candidate here is a card merged from this run's own hits.
+ */
+export function groupHitsCandidates(
+  query: string,
+  hits: SearchHit[],
+  includeAlternatives = true,
+  locale?: "en" | "ar",
+  familyMerge = false,
+): { products: NormalizedProduct[]; candidates: NormalizedProduct[] } {
+  // REEA-1709 — the merge builds enough cards for the primary shelf AND two
+  // rail pages; the shelf assembly still slices the primary shelf at the
+  // shipped budget, so only the discarded-candidate population grows.
+  return mergedProducts(
+    query,
+    hits,
+    includeAlternatives,
+    locale,
+    familyMerge,
+    true,
+    LIVE_SEARCH_MAX_PRODUCTS + MORE_CANDIDATES_CAP,
+  );
 }
 
 /**
@@ -4426,7 +4447,7 @@ export function groupHitsAll(
   locale?: "en" | "ar",
   familyMerge = false,
 ): NormalizedProduct[] {
-  return mergedProducts(query, hits, includeAlternatives, locale, familyMerge, false);
+  return mergedProducts(query, hits, includeAlternatives, locale, familyMerge, false).full;
 }
 
 function mergedProducts(
@@ -4436,7 +4457,8 @@ function mergedProducts(
   locale: "en" | "ar" | undefined,
   familyMerge: boolean,
   logSummary: boolean,
-): NormalizedProduct[] {
+  maxProducts: number = LIVE_SEARCH_MAX_PRODUCTS,
+): { products: NormalizedProduct[]; candidates: NormalizedProduct[]; full: NormalizedProduct[] } {
   // REEA-963 R1 — the cohort pass runs FIRST, over every offer the adapters
   // returned for this query execution: one (retailer, SKU) survivor per
   // listing (freshest fetch wins, E5), the query-cohort median and the
@@ -4471,11 +4493,81 @@ function mergedProducts(
   // model, so the family fold must not widen it.
   const consumableFolded =
     modelIdentityTokens(query).length > 0 ? familyMerged : mergeConsumableFamilies(familyMerged);
-  const ranked = rankByRelevance(query, consumableFolded);
-  const products = finalizeGroups(ranked, includeAlternatives, query, locale, sanity);
+  const ranked = rankByRelevance(query, consumableFolded, maxProducts);
+  const products = finalizeGroups(ranked, includeAlternatives, query, locale, sanity, maxProducts);
   // AC-7 — one structured summary line per render cohort evaluation.
   if (logSummary) logSanitySummary(sanity.summary);
-  return products;
+  // REEA-1207 AC 7B-1/7B-2 — the results shelf is a COMPARISON surface: the
+  // ranker leads with cards that carry >=2 in-market retailers, and the shelf
+  // stops at the budget so the shopper's first screen is not twenty
+  // single-store rows with the comparisons buried.
+  //
+  // REEA-1684 — the same assembly now runs for EVERY query, not only for the
+  // category/brand-only shape. The old split let an exact-model query serve its
+  // whole merged list: live `ps5` served ten cards with ONE comparison (1/10 =
+  // 10%), and the EN demand-head panel measured 27.3% against the 40% floor.
+  // The comparison-led assembly is the honest fix for that population too: the
+  // shelf spends its slots on cards that answer "which store is cheaper" and
+  // never on a foreign-only row while a Kuwait answer exists.
+  const shelf = comparisonLedShelf(query, products);
+  // REEA-1709 — the shelf trim is a keep decision, not a delete. The cards it
+  // left out are the candidates the board's complaint is about; stamp them
+  // `more` so the rail and the funnel can render/count them instead of the
+  // ledger calling those lanes "similar items, none matched" above a page that
+  // shows only two of their products.
+  const candidates = moreCandidatesOf(query, products, shelf);
+  return { products: shelf, candidates, full: products };
+}
+
+/**
+ * REEA-1709 — the candidates the shelf assembly left out, ordered for the
+ * labelled rail: in-scope products first (the class/product rows a shopper can
+ * actually buy), then the related/accessory rows; inside each band the
+ * Kuwait-first market tier, then comparison depth, then the same effective
+ * price key the cards print, then productId (deterministic).
+ *
+ * Pure and capped at `MORE_CANDIDATES_CAP` so a broad lane set cannot
+ * serialize an unbounded payload: the page renders 20 per page and the ticket
+ * only needs page 2 beyond page 1, so two pages of candidates is the ceiling.
+ */
+const MORE_CANDIDATES_CAP = 40;
+
+function moreCandidatesOf(
+  query: string,
+  full: readonly NormalizedProduct[],
+  shelf: readonly NormalizedProduct[],
+): NormalizedProduct[] {
+  const onShelf = new Set(shelf.map((p) => p.productId));
+  const rows = full.filter(
+    (p) => !onShelf.has(p.productId) && (p.offers?.length ?? 0) > 0,
+  );
+  const inScope = (p: NormalizedProduct): boolean => {
+    const verdict = classifyProductScope(query, p.title);
+    return (
+      (verdict.productScope === "primary" || verdict.productScope === "variant") &&
+      verdict.matchReason !== "related"
+    );
+  };
+  const key = (p: NormalizedProduct): number => {
+    const offers = p.offers ?? [];
+    if (offers.length === 0) return Number.POSITIVE_INFINITY;
+    return Math.min(...offers.map((o) => effectiveKeyOf(o)));
+  };
+  const tier = (p: NormalizedProduct): number =>
+    marketTierOf(p) === "foreign_only" ? 1 : 0;
+  const ordered = [...rows].sort((a, b) => {
+    const sa = inScope(a) ? 0 : 1;
+    const sb = inScope(b) ? 0 : 1;
+    if (sa !== sb) return sa - sb;
+    const ta = tier(a);
+    const tb = tier(b);
+    if (ta !== tb) return ta - tb;
+    const ka = key(a);
+    const kb = key(b);
+    if (ka !== kb) return ka - kb;
+    return a.productId.localeCompare(b.productId);
+  });
+  return ordered.slice(0, MORE_CANDIDATES_CAP).map((p) => ({ ...p, shelfSlot: "more" }));
 }
 
 /**
@@ -4770,7 +4862,17 @@ function effectiveKeyOf(o: { price: number; currency: string; wasPrice?: number 
  * both preserve relative order of their input, so blocks stay contiguous
  * through the selection and the tier ladder holds.
  */
-function rankByRelevance(query: string, groups: HitGroup[]): HitGroup[] {
+function rankByRelevance(
+  query: string,
+  groups: HitGroup[],
+  /**
+   * REEA-1709 — the selection budget. The shipped shelf keeps the 10-card
+   * budget; the candidate pipeline raises it so the cards the shelf trim drops
+   * are still built. The shelf assembly below still slices the PRIMARY shelf
+   * at the shipped budget.
+   */
+  maxProducts: number = LIVE_SEARCH_MAX_PRODUCTS,
+): HitGroup[] {
   // REEA-721 follow-up (QA grade item 2) — exact-SKU intent: when the query
   // carries a part-number-shaped token (skuCodeTokens), the page is about
   // THAT item. Rows carrying the code lead; unrelated filler never outranks
@@ -4939,7 +5041,7 @@ function rankByRelevance(query: string, groups: HitGroup[]): HitGroup[] {
       // Empty blocks are holes — skip them, the later blocks still contribute
       // while the slice budget lasts.
       if (!bucket || bucket.length === 0) continue;
-      if (out.length >= LIVE_SEARCH_MAX_PRODUCTS) break;
+      if (out.length >= maxProducts) break;
       bucket.sort(insideTier);
       const block = bucket.map((r) => r.group);
       // REEA-1154 / D4 — device-first head INSIDE this tier. The cross-retailer
@@ -4959,7 +5061,7 @@ function rankByRelevance(query: string, groups: HitGroup[]): HitGroup[] {
         query,
         selectAcrossRetailers(
           leadWithBrandMatch(block, query),
-          LIVE_SEARCH_MAX_PRODUCTS - out.length,
+          maxProducts - out.length,
         ),
         (g) => !g.accessory,
       );
@@ -4967,7 +5069,7 @@ function rankByRelevance(query: string, groups: HitGroup[]): HitGroup[] {
       // relevance slots; later rows wait behind every other retailer's ladder
       // and only fill budget nothing else used.
       for (const group of picked) {
-        if (out.length >= LIVE_SEARCH_MAX_PRODUCTS) break;
+        if (out.length >= maxProducts) break;
         const leadMerchant = group.offers[0]?.merchant ?? "";
         const taken = merchantCards.get(leadMerchant) ?? 0;
         if (taken >= headCapPerMerchant) {
@@ -4981,7 +5083,7 @@ function rankByRelevance(query: string, groups: HitGroup[]): HitGroup[] {
     // REEA-1372 — a thin category (or a single-retailer category) still fills
     // its budget: the deferred rows keep their own relevance order.
     for (const group of deferred) {
-      if (out.length >= LIVE_SEARCH_MAX_PRODUCTS) break;
+      if (out.length >= maxProducts) break;
       out.push(group);
     }
     return out;
@@ -5626,6 +5728,15 @@ function finalizeGroups(
   query: string,
   locale?: "en" | "ar",
   sanity?: CohortSanity<SearchHit>,
+  /**
+   * REEA-1709 — the merge budget. The shipped shelf keeps the 10-card budget
+   * (`LIVE_SEARCH_MAX_PRODUCTS`); the candidate pipeline (`groupHitsCandidates`)
+   * raises it so the cards the shelf trim drops are still built and can render
+   * in the more/similar rail. The shelf assembly below still slices the
+   * PRIMARY shelf at the shipped budget, so the R2-2/R2-7 population is
+   * unchanged.
+   */
+  maxProducts: number = LIVE_SEARCH_MAX_PRODUCTS,
 ): NormalizedProduct[] {
   // REEA-963 FR-1.4 — the rollup price of a group ("from KD X") comes ONLY
   // from non-flagged offers; null when every member offer is flagged (E2) —
@@ -6703,6 +6814,14 @@ function stagedSnapshot(
   fill: SearchHit[] = [],
   /** REEA-1270 — the near-miss correction this run dispatched under. */
   correction?: LiveSearchResult["correction"],
+  /**
+   * REEA-1709 — build the candidate rail for this snapshot. False on an
+   * INTERMEDIATE streamed flush: the served trim drops the candidate payload
+   * from those stages, so building the wider merge there is pure CPU on the
+   * first-card path. The finalized/converged snapshot (the one the document
+   * paints last) keeps the candidates.
+   */
+  withCandidates = true,
 ): LiveSearchResult {
   const { hits, notes } = filterNotes(country, settledSoFar);
   // REEA-1294 — a labeled last-seen row that joins the merge is a lane that
@@ -6740,7 +6859,13 @@ function stagedSnapshot(
   // in flight at flush time contributes its labeled ≤24 h rows (fromSnapshot)
   // instead of a blank column, and a lane that answered live keeps its live
   // rows (the caller filters the pool to silent merchants per flush).
-  const products = groupHits(q, fill.length > 0 ? [...hits, ...fill] : hits, true, locale, true);
+  const merged = withCandidates
+    ? groupHitsCandidates(q, fill.length > 0 ? [...hits, ...fill] : hits, true, locale, true)
+    : {
+        products: groupHits(q, fill.length > 0 ? [...hits, ...fill] : hits, true, locale, true),
+        candidates: [] as NormalizedProduct[],
+      };
+  const { products, candidates } = merged;
   // REEA-540 Bet A — confidence-line roll-up over the STORED observations
   // (window/dedup/threshold in lib/seen-range.ts). Purely additive: the
   // best-price badge and cheapest-first sort above are untouched. An empty
@@ -6754,7 +6879,17 @@ function stagedSnapshot(
   // first paint can read the Kuwait-pending state straight off its snapshot.
   // REEA-1270 — every flush names the correction this dispatch applied, so a
   // corrected query is never silently substituted at any paint stage.
-  return withHonestyFlags(q, { products, notes, suggestions, ...(correction ? { correction } : {}) });
+  // REEA-1709 — the intermediate flush carries the candidate rail too, so the
+  // first paint can already show the labelled "more" cards the shelf trim left
+  // out (the last stage stays the authoritative payload; the trim drops this
+  // field from intermediate stages it cannot paint).
+  return withHonestyFlags(q, {
+    products,
+    notes,
+    suggestions,
+    ...(candidates.length > 0 ? { moreCandidates: candidates } : {}),
+    ...(correction ? { correction } : {}),
+  });
 }
 
 /**
@@ -6927,7 +7062,9 @@ async function finalSnapshot(
   nearMiss?: NearMissCorrection,
 ): Promise<LiveSearchResult> {
   const { hits, notes } = filterNotes(country, settled);
-  let products = groupHits(q, hits, true, locale, true);
+  let merged = groupHitsCandidates(q, hits, true, locale, true);
+  let products = merged.products;
+  let moreCandidates = merged.candidates;
   let servedNotes = notes;
   let attemptedQueries: string[] | undefined;
   let retrySuggestions: NormalizedProduct[] | undefined;
@@ -6984,6 +7121,9 @@ async function finalSnapshot(
     retrySuggestions = retry.suggestions?.length ? retry.suggestions : retry.products.slice(0, 3);
     if (retry.products.length > 0) {
       products = retry.products;
+      // REEA-1709 — the widened round's own candidate rail, so the served
+      // snapshot and its "more" band describe one run.
+      moreCandidates = retry.moreCandidates ?? [];
       widenedWithAnswers = true;
       // The served rows came from the TYPED spelling, so the correction line
       // must not claim them: the shelf is the shopper's own query answered.
@@ -7032,7 +7172,9 @@ async function finalSnapshot(
     });
     if (fill.length > 0) {
       nearPool = [...hits, ...fill];
-      products = groupHits(q, nearPool, true, locale, true);
+      merged = groupHitsCandidates(q, nearPool, true, locale, true);
+      products = merged.products;
+      moreCandidates = merged.candidates;
     }
   }
   // REEA-468 G4 — the converged zero answer still carries ≥1 near-match pill:
@@ -7057,6 +7199,7 @@ async function finalSnapshot(
     products,
     notes: servedNotes,
     suggestions,
+    ...(moreCandidates.length > 0 ? { moreCandidates } : {}),
     attemptedQueries,
     ...(nearMiss && !answeredByTyped
       ? { correction: { from: nearMiss.from, to: nearMiss.to, tokens: nearMiss.tokens } }
@@ -7267,9 +7410,24 @@ function withHonestyFlags(q: string, snap: LiveSearchResult): LiveSearchResult {
     return { ...p, kwServingRetailers: kwServing.size };
   });
   const suggestions = snap.suggestions ? stampScopeFields(q, snap.suggestions) : undefined;
+  // REEA-1709 — the candidate rail is a served card set too: stamp the same
+  // scope/market-tier verdicts and the Kuwait-serving lane count, so the rail
+  // label ("similar … not an exact match") and the funnel's `kept_in_scope`
+  // read the payload's own decision instead of a client-side guess. Idempotent
+  // like the primary stamp above.
+  const moreCandidates = snap.moreCandidates
+    ? stampMarketTiers(stampScopeFields(q, snap.moreCandidates)).map((p) => {
+        const kwServing = new Set<string>();
+        for (const offer of p.offers ?? []) {
+          if (isKuwaitLaneMerchant(offer.merchant)) kwServing.add(offer.merchant.toLowerCase());
+        }
+        return { ...p, shelfSlot: "more" as const, kwServingRetailers: kwServing.size };
+      })
+    : undefined;
   return {
     ...snap,
     products,
+    ...(moreCandidates && moreCandidates.length > 0 ? { moreCandidates } : {}),
     ...(suggestions ? { suggestions } : {}),
     ...(flags.deviceLeadPending ? { deviceLeadPending: true } : {}),
     ...(flags.kuwaitPendingStatus ? { kuwaitPendingStatus: true } : {}),
@@ -8075,6 +8233,9 @@ export function collectLiveResultsStaged(
                   seenRows,
                   fillForFlush(settled),
                   correction,
+                  // REEA-1709 — an intermediate flush carries no candidate
+                  // rail (the served trim drops it), so skip the wider merge.
+                  false,
                 );
               }),
               finalizeAtDeadline,

@@ -313,6 +313,16 @@ export interface NormalizedProduct {
    * line read this field; the UI never re-derives it.
    */
   scope?: CardScope;
+  /**
+   * REEA-1709 — the shelf slot this candidate was kept in by the serve-time
+   * match/keep step. `primary` (or absent, on feeds that predate the field) is
+   * the comparison-led shelf; `more` is a candidate the shelf assembly could
+   * not spend a slot on but the run DID return — it renders in the labelled
+   * "more/similar" rail instead of being discarded before render. Stamped
+   * SERVER-side so the rail, the funnel fold and the counters read one
+   * decision; never derived client-side.
+   */
+  shelfSlot?: "primary" | "more";
 }
 
 /**
