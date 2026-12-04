@@ -2055,6 +2055,31 @@ describe("completion-budget finalize (REEA-398)", () => {
     expect(memo!.stale).toBe(false);
     expect(memo!.value.products[0].offers).toHaveLength(4);
   });
+
+  it("records a usable answer that lands after the finalize deadline as an answered attempt", async () => {
+    // REEA-1659 — the clock hypothesis said the page records attempts only
+    // inside the finalize + tail window, so a Next Store answer at 7-21 s was
+    // "lost". This pins the opposite at the settle point: a hop that answers
+    // AFTER the deadline is still one answered attempt in the telemetry (the
+    // recording reads the run's own settle, not the closed document), and it
+    // is flagged as a late answer so the payload can report it.
+    resetDiscoveryCache();
+    const staged = collectLiveResultsStaged("samsung", {
+      fetchImpl: lateTailFetch(),
+      country: "KW",
+      deadlineMs: 40,
+    });
+    await staged.allSettled;
+    const telemetry = await staged.adapterTelemetry;
+    expect(telemetry.attempts.Eureka).toBe(1);
+    expect(telemetry.failures.Eureka ?? 0).toBe(0);
+    expect(telemetry.answeredAfterFinalize?.Eureka).toBe(1);
+    // The scored basis keeps the same answered attempt; the late counter is a
+    // subset, never an extra attempt.
+    expect(telemetry.attempts.Eureka).toBeGreaterThanOrEqual(
+      telemetry.answeredAfterFinalize?.Eureka ?? 0,
+    );
+  });
 });
 
 describe("query memo window (REEA-291 AC5)", () => {

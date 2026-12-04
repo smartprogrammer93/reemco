@@ -558,6 +558,11 @@ export default async function ResultsPage({
           attempts: {} as Record<string, number>,
           failures: {} as Record<string, number>,
           answeredOffers: {} as Record<string, string[]>,
+          // REEA-1659 — a rejected telemetry chain carries no late-answer or
+          // cause evidence; the attempt counters keep their shipped shape.
+          answeredAfterFinalize: {} as Record<string, number>,
+          answeredAfterTail: {} as Record<string, number>,
+          failureCauses: {} as Record<string, Record<string, number>>,
         })),
       ]);
       // REEA-1148 — the outcome/offer counters keep the REEA-921 definition
@@ -767,6 +772,13 @@ export default async function ResultsPage({
         shelfPainted: paintedCards.length > 0,
         offersAnswered,
         offersDropped,
+        // REEA-1659 — the run's own late-answer and failure-cause facts, folded
+        // on the SAME telemetry the attempt counters ride. Both are subsets of
+        // the attempts above, so the scored basis is unchanged; they make
+        // "did a usable answer land after the finalize clock" measurable.
+        answeredAfterFinalize: adapterTelemetry.answeredAfterFinalize,
+        answeredAfterTail: adapterTelemetry.answeredAfterTail,
+        failureCauses: adapterTelemetry.failureCauses,
         synthetic: botServe || probeServe,
       });
     }

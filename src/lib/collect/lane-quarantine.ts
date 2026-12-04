@@ -42,10 +42,17 @@
  */
 import {
   type LaneDayRecord,
+  type LaneFailureCause,
   type LaneHealth,
   type LaneHealthState,
+  LANE_FAILURE_CAUSES,
+  LANE_TIMING_COUNTER_SHIPPED_AT,
   utcDayOf,
 } from "@/lib/collect/lane-health";
+// REEA-1659 — the clock constants the late-answer counters are measured
+// against live in the leaf module (REEA-1516), so the payload publishes the
+// exact deadlines the serve path uses instead of a second copy of the numbers.
+import { RESULTS_COMPLETION_BUDGET_MS, STAGE_TAIL_HEADROOM_MS } from "@/lib/collect/completion-clock";
 
 /**
  * A lane below this weekly success rate is quarantined. PM policy §6.3:
@@ -1054,6 +1061,93 @@ export function laneWindowCoverage(
   };
 }
 
+/**
+ * REEA-1659 — the recorded late-answer picture for one lane/day. Both counts
+ * are SUBSETS of the same day's answered attempts (the scored basis beside
+ * them), so publishing them can never move the rate: they answer "how many
+ * usable answers landed after the finalize clock" with a measured count
+ * instead of an estimate. A null means the bucket predates the counter.
+ */
+export interface LaneLateAnswersBlock {
+  basis: "late_answers";
+  /** Usable answers (incl. an explicit no-match) that landed after the finalize deadline. */
+  answered_after_finalize: number | null;
+  /** The subset that landed after the deadline plus the behind-response headroom. */
+  answered_after_tail: number | null;
+  /** The same two counts over synthetic (bot/probe) serves. */
+  synthetic_answered_after_finalize: number | null;
+  synthetic_answered_after_tail: number | null;
+  finalize_ms: number;
+  tail_ms: number;
+  counter_shipped_at: string | null;
+  null_reason: string | null;
+  note: string;
+}
+
+/**
+ * REEA-1659 — WHY this lane's failed attempts failed, as attempt counts per
+ * coarse cause. The map's sum never exceeds `failures`; synthetic serves keep
+ * their own map so probe traffic cannot stand in for shopper traffic.
+ */
+export interface LaneFailureCausesBlock {
+  basis: "failure_causes";
+  all: Record<string, number> | null;
+  synthetic: Record<string, number> | null;
+  counter_shipped_at: string | null;
+  null_reason: string | null;
+}
+
+const LANE_TIMING_NULL_REASON =
+  "this bucket was written before the REEA-1659 late-answer counter shipped (2026-12-04); its recorded answers carry no settle-latency evidence";
+const LANE_CAUSE_NULL_REASON =
+  "this bucket was written before the REEA-1659 failure-cause counter shipped (2026-12-04); its recorded failures carry no cause evidence";
+
+function lateAnswersOf(bucket: LaneDayRecord | undefined): LaneLateAnswersBlock {
+  const finalizeMs = RESULTS_COMPLETION_BUDGET_MS;
+  const tailMs = RESULTS_COMPLETION_BUDGET_MS + STAGE_TAIL_HEADROOM_MS;
+  const present = typeof bucket?.answeredAfterFinalize === "number";
+  return {
+    basis: "late_answers",
+    answered_after_finalize: present ? Math.max(0, bucket.answeredAfterFinalize ?? 0) : null,
+    answered_after_tail: present ? Math.max(0, bucket.answeredAfterTail ?? 0) : null,
+    synthetic_answered_after_finalize:
+      typeof bucket?.syntheticAnsweredAfterFinalize === "number"
+        ? Math.max(0, bucket.syntheticAnsweredAfterFinalize)
+        : null,
+    synthetic_answered_after_tail:
+      typeof bucket?.syntheticAnsweredAfterTail === "number"
+        ? Math.max(0, bucket.syntheticAnsweredAfterTail)
+        : null,
+    finalize_ms: finalizeMs,
+    tail_ms: tailMs,
+    counter_shipped_at: present ? LANE_TIMING_COUNTER_SHIPPED_AT : null,
+    null_reason: present ? null : LANE_TIMING_NULL_REASON,
+    note:
+      "a late answer is still a recorded answer: these counts are subsets of the day's answered attempts and never add to the scored basis; they measure how many usable answers arrived after the document-close clock",
+  };
+}
+
+function failureCausesOf(bucket: LaneDayRecord | undefined): LaneFailureCausesBlock {
+  const clean = (raw: Record<string, number> | undefined): Record<string, number> | null => {
+    if (!raw) return null;
+    const out: Record<string, number> = {};
+    for (const cause of LANE_FAILURE_CAUSES) {
+      const n = Math.max(0, Math.floor(raw[cause] ?? 0));
+      if (n > 0) out[cause] = n;
+    }
+    return Object.keys(out).length > 0 ? out : null;
+  };
+  const all = clean(bucket?.failureCauses);
+  const synthetic = clean(bucket?.syntheticFailureCauses);
+  return {
+    basis: "failure_causes",
+    all,
+    synthetic,
+    counter_shipped_at: all || synthetic ? LANE_TIMING_COUNTER_SHIPPED_AT : null,
+    null_reason: all || synthetic ? null : LANE_CAUSE_NULL_REASON,
+  };
+}
+
 /** One lane's today PARTIAL bucket, for `/api/lane-health.today` and the
  *  monitor's fast-feedback lane check. Observational only: quarantine stays a
  *  seven-complete-day decision, so a quiet morning cannot hide a lane. */
@@ -1070,6 +1164,10 @@ export interface LaneTodayRow {
   /** REEA-1554 — the same labelled attempt/query/shelf bases as the weekly
    *  table, over today's PARTIAL bucket only. */
   basis: LaneBasisBlocks;
+  /** REEA-1659 — recorded late answers (subsets of the answered attempts). */
+  late_answers: LaneLateAnswersBlock;
+  /** REEA-1659 — failed attempts by coarse cause. */
+  failure_causes: LaneFailureCausesBlock;
 }
 
 /**
@@ -1103,6 +1201,11 @@ export function laneTodayTable(
       meetsFloor: successRate >= floor,
       requiredCoverage: isMustCarryLane(merchant),
       basis: laneBasisBlocks(lane, [day]),
+      // REEA-1659 — the recorded late-answer and failure-cause evidence for
+      // the same bucket, published beside the scored basis (never folded into
+      // it) so the clock question is answerable from the payload.
+      late_answers: lateAnswersOf(bucket),
+      failure_causes: failureCausesOf(bucket),
     });
   }
   rows.sort((a, b) => a.successRate - b.successRate || a.merchant.localeCompare(b.merchant));

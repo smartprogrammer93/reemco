@@ -184,7 +184,11 @@ import type { ServeKind } from "@/lib/metrics";
 // REEA-1078 S2 — dead-lane retirement: the static retired set always applies,
 // and the caller may add the dynamically retired lanes read from the shared
 // lane-health state (see ./lane-health.ts).
-import { DEFAULT_RETIRED_LANES, LANE_CANARY_QUERY } from "@/lib/collect/lane-health";
+import {
+  DEFAULT_RETIRED_LANES,
+  LANE_CANARY_QUERY,
+  laneFailureCause,
+} from "@/lib/collect/lane-health";
 // REEA-1133 — the page-path fan-out shares the REEA-1063 admission counter
 // with the product runner, but takes the bounded FAIL-CLOSED variant: a render
 // that cannot be admitted serves a pending shell instead of fanning out.
@@ -5026,6 +5030,23 @@ export interface AdapterTelemetry {
    * only: listing identities, no card ids, no query text; never stored.
    */
   answeredOffers?: Record<string, string[]>;
+  /**
+   * REEA-1659 — the run's own settle-latency fact, per lane: answered runs
+   * that landed only after the results completion deadline, and the subset
+   * that landed after the deadline + behind-response headroom. Both are
+   * subsets of the same run's answered attempts (they never add an attempt),
+   * so the scored basis is unchanged; they exist to answer "how many usable
+   * answers arrive after the finalize clock" with a recorded count. The fold
+   * is pure read of `settled`; no hop is started, retried or reordered.
+   */
+  answeredAfterFinalize?: Record<string, number>;
+  answeredAfterTail?: Record<string, number>;
+  /**
+   * REEA-1659 — failed runs of this fan-out, per lane, keyed by the coarse
+   * `LaneFailureCause` the settle note names. The sum never exceeds the lane's
+   * `failures`; aggregate integers only.
+   */
+  failureCauses?: Record<string, Record<string, number>>;
 }
 
 type SettledAdapter = {
@@ -5034,6 +5055,12 @@ type SettledAdapter = {
   error?: string;
   /** REEA-1407 — the failure class the bounded retry ladder settled under. */
   errorClass?: LaneErrorClass;
+  /**
+   * REEA-1659 — wall-clock from this collector's dispatch to its settle, in
+   * ms. Read only by the telemetry fold (late-answer counters); it never
+   * touches the hops or the rendered snapshots.
+   */
+  settleMs?: number;
 };
 
 /**
@@ -5147,6 +5174,12 @@ export async function collectSettled(
   },
 ): Promise<SettledAdapter> {
   const deadlineAt = options?.deadlineAt ?? Date.now() + LIVE_SEARCH_BUDGET_MS;
+  // REEA-1659 — the settle clock: dispatch -> this collector's own answer (or
+  // terminal failure). Read only by the telemetry fold's late-answer counters,
+  // so a hop that answers behind the completion deadline is MEASURED instead
+  // of inferred from a note.
+  const startedAt = Date.now();
+  const settledMs = (): number => Math.max(0, Date.now() - startedAt);
   // REEA-635 C3 — dispatch-level LatinBridge: Arabic-script shopper queries
   // reach every adapter hop in their curated Latin spelling, the one the
   // JSON catalogs actually carry (REEA-550's measured shape: `دوف صابون` →
@@ -5179,9 +5212,10 @@ export async function collectSettled(
         merchant: c.merchant,
         hits: [],
         error: `blocked: no usable payload (0 hits, no explicit no-match from ${c.merchant})`,
+        settleMs: settledMs(),
       };
     }
-    return { merchant: c.merchant, hits };
+    return { merchant: c.merchant, hits, settleMs: settledMs() };
   } catch (err) {
     // REEA-1407 — the note carries the REAL cause, not undici's opaque
     // "fetch failed": the cause chain is walked once here so the shelf note,
@@ -5193,7 +5227,7 @@ export async function collectSettled(
     // only re-pays the challenge handshake and adds latency for an answer
     // that cannot change.
     if (isBlockedLaneError(err)) {
-      return { merchant: c.merchant, hits: [], error: firstError };
+      return { merchant: c.merchant, hits: [], error: firstError, settleMs: settledMs() };
     }
     // REEA-1009 S1a — fail failing lanes fast: while the bet #2 flag is on, a
     // lane whose FIRST attempt died on the joined hop-ceiling abort gets no
@@ -5204,7 +5238,7 @@ export async function collectSettled(
     // ceiling-aborted lane settles AT the window, never after a doomed retry.
     // Flag OFF keeps the REEA-290 second attempt exactly as shipped.
     if (bet2FailFastEnabled() && isWindowAbortError(err)) {
-      return { merchant: c.merchant, hits: [], error: firstError };
+      return { merchant: c.merchant, hits: [], error: firstError, settleMs: settledMs() };
     }
     // REEA-1407 AC-2 — bounded retry with backoff INSIDE the per-query budget.
     // A must-carry lane whose hop died on a transient class (connection reset,
@@ -5222,7 +5256,11 @@ export async function collectSettled(
       await new Promise((r) => setTimeout(r, delay));
       if (Date.now() + LANE_RETRY_MIN_ATTEMPT_MS > deadlineAt) break;
       try {
-        return { merchant: c.merchant, hits: stampCollected(await c.collect(dq, fetchImpl)) };
+        return {
+          merchant: c.merchant,
+          hits: stampCollected(await c.collect(dq, fetchImpl)),
+          settleMs: settledMs(),
+        };
       } catch (retryErr) {
         // Both attempts down: report the LAST error — it is the state the
         // final snapshot actually served, with its real cause.
@@ -5238,6 +5276,7 @@ export async function collectSettled(
       hits: [],
       error: lastError,
       ...(lastClass ? { errorClass: lastClass } : {}),
+      settleMs: settledMs(),
     };
   }
 }
@@ -6543,6 +6582,15 @@ export function collectLiveResultsStaged(
   const adapterTelemetry: Promise<AdapterTelemetry> = Promise.all(runs).then(() => {
     const attempts: Record<string, number> = {};
     const failures: Record<string, number> = {};
+    // REEA-1659 — the late-answer and failure-cause facts of the SAME settle
+    // point. Both are pure reads of `settled` (no hop started, retried or
+    // reordered): an answered run that landed after the document-close
+    // deadline is counted here, so "the clock hid the answer" becomes a
+    // measured count instead of an inference; a failed run contributes its
+    // coarse cause so the lane payload can say what ate the gap.
+    const answeredAfterFinalize: Record<string, number> = {};
+    const answeredAfterTail: Record<string, number> = {};
+    const failureCauses: Record<string, Record<string, number>> = {};
     // REEA-1589 — the answered-offer population: the listing identity of every
     // offer each lane returned and kept, deduped per lane across this serve's
     // runs. The after() tail folds it against the served shelf to publish
@@ -6551,7 +6599,24 @@ export function collectLiveResultsStaged(
     const seenOffers = new Map<string, Set<string>>();
     for (const s of settled) {
       attempts[s.merchant] = (attempts[s.merchant] ?? 0) + 1;
-      if (s.error) failures[s.merchant] = (failures[s.merchant] ?? 0) + 1;
+      if (s.error) {
+        failures[s.merchant] = (failures[s.merchant] ?? 0) + 1;
+        const cause = laneFailureCause(s.error);
+        if (cause) {
+          const byCause = (failureCauses[s.merchant] ??= {});
+          byCause[cause] = (byCause[cause] ?? 0) + 1;
+        }
+      } else if (typeof s.settleMs === "number") {
+        // The run's OWN deadline is the comparison (the page path uses
+        // RESULTS_COMPLETION_BUDGET_MS; an injected diagnostic run may pass a
+        // shorter one), so "late" means late for the clock this run closed on.
+        if (s.settleMs > deadlineMs) {
+          answeredAfterFinalize[s.merchant] = (answeredAfterFinalize[s.merchant] ?? 0) + 1;
+        }
+        if (s.settleMs > deadlineMs + STAGE_TAIL_HEADROOM_MS) {
+          answeredAfterTail[s.merchant] = (answeredAfterTail[s.merchant] ?? 0) + 1;
+        }
+      }
       for (const hit of s.hits ?? []) {
         const key = `${hit.merchant.toLowerCase()}|${normalizedListingUrlOf(hit.url)}`;
         let lane = seenOffers.get(s.merchant);
@@ -6565,7 +6630,14 @@ export function collectLiveResultsStaged(
         answeredOffers[s.merchant].push(key);
       }
     }
-    return { attempts, failures, answeredOffers };
+    return {
+      attempts,
+      failures,
+      answeredOffers,
+      answeredAfterFinalize,
+      answeredAfterTail,
+      failureCauses,
+    };
   });
 
   // REEA-398 finalize clock: every stage ALSO resolves on this timer, so the

@@ -122,6 +122,69 @@ export const LANE_CANARY_QUERY = "iphone 17";
 /** In-process memo lifetime for the retired-lane read on the serve path. */
 const RETIRED_LANES_MEMO_MS = 60_000;
 
+/**
+ * REEA-1659 — the coarse CAUSE a settled lane failure names. The lane-health
+ * payload already publishes attempts/failures, but not WHY a lane failed, so
+ * the Next Store clock question ("is the answer lost, or refused?") could only
+ * be answered from prose notes. This classifier reads the SAME error note
+ * `collectSettled` already stores, so it adds no fetch, no per-query row and
+ * no new storage namespace — only aggregate integers on the existing daily
+ * bucket. The order matters: a blocked Next Store settle carries both
+ * "no usable payload" and its reader/browser cause, so the budget and
+ * rate-limit classes are tested before the generic challenge class, and the
+ * explicit presence-gate note before it too.
+ */
+export type LaneFailureCause =
+  | "relay_budget"
+  | "relay_429"
+  | "provider_challenge"
+  | "presence_gate"
+  | "parse"
+  | "http"
+  | "network"
+  | "unknown";
+
+export const LANE_FAILURE_CAUSES: readonly LaneFailureCause[] = [
+  "relay_budget",
+  "relay_429",
+  "provider_challenge",
+  "presence_gate",
+  "parse",
+  "http",
+  "network",
+  "unknown",
+];
+
+export function laneFailureCause(error: string | undefined): LaneFailureCause | null {
+  if (!error) return null;
+  if (/relay budget spent|cooling down|no relay slot|budget spent/i.test(error)) {
+    return "relay_budget";
+  }
+  if (/HTTP\s+(429|503)|rate[- ]limit/i.test(error)) return "relay_429";
+  if (/0 hits, no explicit no-match/i.test(error)) return "presence_gate";
+  if (
+    /challenge shell|Just a moment|WAF block|cf-error|Attention Required|Enable JavaScript and cookies|no usable payload/i.test(
+      error,
+    )
+  ) {
+    return "provider_challenge";
+  }
+  if (/no product rows|parse/i.test(error)) return "parse";
+  if (/HTTP\s+\d{3}/.test(error)) return "http";
+  if (/fetch failed|socket hang up|other side closed|terminated|aborted|timed?\s*out|network/i.test(error)) {
+    return "network";
+  }
+  return "unknown";
+}
+
+/**
+ * REEA-1659 — when the late-answer timing + failure-cause counters shipped. A
+ * day recorded before this build carries no field and the payload answers null
+ * with this date, exactly like the query/shelf/match-drop counters, instead of
+ * reading an absent field as a measured zero.
+ */
+export const LANE_TIMING_COUNTER_SHIPPED_AT = "2026-12-04";
+
 export interface LaneDayRecord {
   /** UTC day, "YYYY-MM-DD". */
   day: string;
@@ -213,6 +276,39 @@ export interface LaneDayRecord {
   syntheticOffersAnswered?: number;
   syntheticOffersDropped?: number;
   /**
+   * REEA-1659 — LATE-ANSWER counters, recorded on the same serve fold as the
+   * attempt counters. `answeredAfterFinalize` counts runs that returned a
+   * usable answer (including an explicit no-match) only AFTER the results
+   * completion deadline (`RESULTS_COMPLETION_BUDGET_MS`, 1.5 s), and
+   * `answeredAfterTail` the subset that landed after the deadline plus the
+   * behind-the-response headroom (`STAGE_TAIL_HEADROOM_MS`, 6.2 s).
+   *
+   * Why this exists: the clock hypothesis said the page records attempts only
+   * inside 1.5 s + 6.2 s, so a Next Store answer at 7-21 s was "lost". These
+   * counters make that measurable instead of argued: both are SUBSETS of the
+   * answered attempts already in `attempts - failures` (never an extra
+   * attempt), and the payload publishes them beside the scored basis so a
+   * reader can see how many recorded answers arrived late. ABSENT means the
+   * day predates this counter; the payload then answers null with
+   * `LANE_TIMING_COUNTER_SHIPPED_AT`.
+   */
+  answeredAfterFinalize?: number;
+  answeredAfterTail?: number;
+  /** The same late-answer counters over synthetic (bot/probe) serves. */
+  syntheticAnsweredAfterFinalize?: number;
+  syntheticAnsweredAfterTail?: number;
+  /**
+   * REEA-1659 — FAILURE-CAUSE counts for the failed attempts folded into this
+   * bucket, keyed by `LaneFailureCause` (relay_budget / relay_429 /
+   * provider_challenge / presence_gate / parse / http / network / unknown).
+   * The sum never exceeds `failures`; it answers "what actually eats the gap"
+   * with attempt counts instead of a hypothesis. ABSENT means the day predates
+   * the counter. Synthetic serves keep their own map so probe traffic cannot
+   * stand in for shopper traffic.
+   */
+  failureCauses?: Record<string, number>;
+  syntheticFailureCauses?: Record<string, number>;
+  /**
    * REEA-1441 — set when this day was reconstructed from the same-basis weekly
    * counters because the original per-day record was evicted from the shared
    * store. A derived day is real measured evidence (weekly total minus the
@@ -302,6 +398,21 @@ export interface LaneServeTelemetry {
    */
   offersAnswered?: Record<string, number>;
   offersDropped?: Record<string, number>;
+  /**
+   * REEA-1659 — the run's own settle-latency fact, per lane: answered runs
+   * that landed only AFTER the completion deadline / after the tail headroom.
+   * Both are subsets of the same serve's answered attempts, so the attempt
+   * basis is unchanged; they exist to answer "how many usable answers arrive
+   * after the finalize clock" with a recorded count instead of an estimate.
+   */
+  answeredAfterFinalize?: Record<string, number>;
+  answeredAfterTail?: Record<string, number>;
+  /**
+   * REEA-1659 — the failed attempts of this serve, per lane, keyed by the
+   * coarse `LaneFailureCause` the settle note names. The sum never exceeds the
+   * lane's `failures` for this serve.
+   */
+  failureCauses?: Record<string, Record<string, number>>;
   /** True for a bot-UA or explicitly labelled probe serve. */
   synthetic?: boolean;
 }
@@ -330,6 +441,23 @@ function cleanIso(raw: unknown): string | undefined {
   if (typeof raw !== "string") return undefined;
   const t = Date.parse(raw);
   return Number.isFinite(t) ? new Date(t).toISOString() : undefined;
+}
+
+/**
+ * REEA-1659 — clamp a stored failure-cause map to known causes and to the
+ * bucket's own failure count. Returns undefined for an absent map (a day that
+ * predates the counter keeps its pre-change shape; the payload answers null).
+ */
+function normalizeCauseMap(raw: unknown, cap: number): Record<string, number> | undefined {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return undefined;
+  const out: Record<string, number> = {};
+  for (const [causeRaw, n] of Object.entries(raw as Record<string, unknown>)) {
+    const cause = cleanName(causeRaw);
+    if (!LANE_FAILURE_CAUSES.includes(cause as LaneFailureCause)) continue;
+    const count = Math.min(clampCount(n), Math.max(0, cap));
+    if (count > 0) out[cause] = count;
+  }
+  return Object.keys(out).length > 0 ? out : undefined;
 }
 
 /** Normalize a stored blob defensively (a hand-edited or legacy value must
@@ -447,6 +575,65 @@ export function normalizeLaneHealthState(raw: unknown): LaneHealthState {
                   : {}),
               }
             : {}),
+          // REEA-1659 — late-answer counters are SUBSETS of the bucket's
+          // answered attempts, so each is clamped to `attempts - failures` (a
+          // hand-edited blob cannot claim more late answers than answers).
+          // ABSENT stays absent: a pre-ship day must not read as a measured 0.
+          ...(typeof (d as LaneDayRecord).answeredAfterFinalize === "number"
+            ? {
+                answeredAfterFinalize: Math.min(
+                  clampCount((d as LaneDayRecord).answeredAfterFinalize),
+                  Math.max(0, attempts - failures),
+                ),
+                answeredAfterTail: Math.min(
+                  clampCount((d as LaneDayRecord).answeredAfterTail),
+                  Math.min(
+                    clampCount((d as LaneDayRecord).answeredAfterFinalize),
+                    Math.max(0, attempts - failures),
+                  ),
+                ),
+                ...(typeof (d as LaneDayRecord).syntheticAnsweredAfterFinalize === "number"
+                  ? {
+                      syntheticAnsweredAfterFinalize: Math.min(
+                        clampCount((d as LaneDayRecord).syntheticAnsweredAfterFinalize),
+                        Math.min(
+                          clampCount((d as LaneDayRecord).syntheticAttempts),
+                          Math.max(
+                            0,
+                            clampCount((d as LaneDayRecord).syntheticAttempts) -
+                              clampCount((d as LaneDayRecord).syntheticFailures),
+                          ),
+                        ),
+                      ),
+                      syntheticAnsweredAfterTail: Math.min(
+                        clampCount((d as LaneDayRecord).syntheticAnsweredAfterTail),
+                        Math.min(
+                          clampCount((d as LaneDayRecord).syntheticAnsweredAfterFinalize),
+                          Math.max(
+                            0,
+                            clampCount((d as LaneDayRecord).syntheticAttempts) -
+                              clampCount((d as LaneDayRecord).syntheticFailures),
+                          ),
+                        ),
+                      ),
+                    }
+                  : {}),
+              }
+            : {}),
+          // REEA-1659 — failure-cause counts are capped by the bucket's own
+          // failures and keep only the known causes; the map is written only
+          // when the day carries one, so a pre-ship day keeps its old shape.
+          ...(() => {
+            const causes = normalizeCauseMap((d as LaneDayRecord).failureCauses, failures);
+            const syntheticCauses = normalizeCauseMap(
+              (d as LaneDayRecord).syntheticFailureCauses,
+              Math.min(clampCount((d as LaneDayRecord).syntheticFailures), failures),
+            );
+            return {
+              ...(causes ? { failureCauses: causes } : {}),
+              ...(syntheticCauses ? { syntheticFailureCauses: syntheticCauses } : {}),
+            };
+          })(),
           // REEA-1441 — preserve the provenance of a reconstructed day.
           derived: typeof derivedRaw === "string" ? derivedRaw.slice(0, 80) : undefined,
           startedAt: cleanIso((d as LaneDayRecord).startedAt),
@@ -523,6 +710,40 @@ export function applyLaneAttempts(
     const answered = offersAnsweredByLane.get(merchant) ?? 0;
     offersDroppedByLane.set(merchant, Math.min(clampCount(n), answered));
   }
+  // REEA-1659 — the late-answer and failure-cause facts of the SAME serve.
+  // Both are per-lane integers, clamped so a late-answer count can never claim
+  // more answers than the lane produced and a cause map can never exceed its
+  // failures.
+  const answeredAfterFinalizeByLane = new Map<string, number>();
+  for (const [merchantRaw, n] of Object.entries(telemetry.answeredAfterFinalize ?? {})) {
+    const merchant = cleanName(merchantRaw);
+    if (!merchant) continue;
+    const count = clampCount(n);
+    if (count > 0) answeredAfterFinalizeByLane.set(merchant, count);
+  }
+  const answeredAfterTailByLane = new Map<string, number>();
+  for (const [merchantRaw, n] of Object.entries(telemetry.answeredAfterTail ?? {})) {
+    const merchant = cleanName(merchantRaw);
+    if (!merchant) continue;
+    const count = Math.min(
+      clampCount(n),
+      answeredAfterFinalizeByLane.get(merchant) ?? clampCount(n),
+    );
+    if (count > 0) answeredAfterTailByLane.set(merchant, count);
+  }
+  const failureCausesByLane = new Map<string, Map<string, number>>();
+  for (const [merchantRaw, causesRaw] of Object.entries(telemetry.failureCauses ?? {})) {
+    const merchant = cleanName(merchantRaw);
+    if (!merchant || !causesRaw || typeof causesRaw !== "object") continue;
+    const causes = new Map<string, number>();
+    for (const [causeRaw, n] of Object.entries(causesRaw)) {
+      const cause = cleanName(causeRaw);
+      if (!LANE_FAILURE_CAUSES.includes(cause as LaneFailureCause)) continue;
+      const count = clampCount(n);
+      if (count > 0) causes.set(cause, count);
+    }
+    if (causes.size > 0) failureCausesByLane.set(merchant, causes);
+  }
   const blankBucket = (): LaneDayRecord => ({
     day,
     attempts: 0,
@@ -542,6 +763,13 @@ export function applyLaneAttempts(
     syntheticQueryAnswered: 0,
     syntheticShelfServed: 0,
     syntheticShelfPresented: 0,
+    // REEA-1659 — a bucket this build creates carries the late-answer counters
+    // from its first evidence, so a 0 is a measured "no late answers", not an
+    // absent field.
+    answeredAfterFinalize: 0,
+    answeredAfterTail: 0,
+    syntheticAnsweredAfterFinalize: 0,
+    syntheticAnsweredAfterTail: 0,
     // REEA-1441 R5(a)/(c) — the bucket's first evidence timestamp.
     startedAt: iso,
   });
@@ -617,6 +845,36 @@ export function applyLaneAttempts(
       if (synthetic) {
         bucket.syntheticOffersAnswered = (bucket.syntheticOffersAnswered ?? 0) + answeredOffers;
         bucket.syntheticOffersDropped = (bucket.syntheticOffersDropped ?? 0) + droppedOffers;
+      }
+    }
+    // REEA-1659 — fold the serve's late-answer and failure-cause facts. The
+    // late-answer counters are clamped to this serve's own answered attempts
+    // (attempts - failures) so they stay subsets of the scored basis, and the
+    // cause map is clamped to the serve's failures.
+    const answeredThisServe = Math.max(0, attempts - failures);
+    if (answeredThisServe > 0) {
+      const lateFinalize = Math.min(
+        answeredAfterFinalizeByLane.get(merchant) ?? 0,
+        answeredThisServe,
+      );
+      const lateTail = Math.min(answeredAfterTailByLane.get(merchant) ?? 0, lateFinalize);
+      bucket.answeredAfterFinalize = (bucket.answeredAfterFinalize ?? 0) + lateFinalize;
+      bucket.answeredAfterTail = (bucket.answeredAfterTail ?? 0) + lateTail;
+      if (synthetic) {
+        bucket.syntheticAnsweredAfterFinalize =
+          (bucket.syntheticAnsweredAfterFinalize ?? 0) + lateFinalize;
+        bucket.syntheticAnsweredAfterTail =
+          (bucket.syntheticAnsweredAfterTail ?? 0) + lateTail;
+      }
+    }
+    const causes = failureCausesByLane.get(merchant);
+    if (causes) {
+      const all = (bucket.failureCauses ??= {});
+      const synth = synthetic ? (bucket.syntheticFailureCauses ??= {}) : null;
+      for (const [cause, countRaw] of causes) {
+        const count = Math.min(countRaw, failures);
+        all[cause] = (all[cause] ?? 0) + count;
+        if (synth) synth[cause] = (synth[cause] ?? 0) + count;
       }
     }
     if (failures >= attempts) {
