@@ -1195,12 +1195,36 @@ function mergeDayRecords(a: LaneDayRecord, b: LaneDayRecord): LaneDayRecord {
     "offersDropped",
     "syntheticOffersAnswered",
     "syntheticOffersDropped",
+    // REEA-1677 — the deferred counters union like every other bucket field.
+    "deferred",
+    "syntheticDeferred",
   ] as const;
   for (const f of fields) {
     // REEA-1589 — never invent a field a legacy day never carried: a merged
     // bucket keeps the pre-change shape when neither side recorded it.
     if (a[f] === undefined && b[f] === undefined) continue;
     out[f] = Math.max(a[f] ?? 0, b[f] ?? 0);
+  }
+  // REEA-1677 — the deferred cause map unions per cause, capped by the merged
+  // deferred total so a merge cannot claim more refusals than it recorded.
+  if (a.deferredCauses || b.deferredCauses) {
+    const merged: Record<string, number> = {};
+    const cap = Math.max(0, out.deferred ?? 0);
+    for (const source of [a.deferredCauses, b.deferredCauses]) {
+      for (const [cause, n] of Object.entries(source ?? {})) {
+        merged[cause] = Math.max(merged[cause] ?? 0, Math.max(0, Math.floor(n)));
+      }
+    }
+    let remaining = cap;
+    const clamped: Record<string, number> = {};
+    for (const cause of Object.keys(merged)) {
+      const n = Math.min(merged[cause], remaining);
+      if (n > 0) {
+        clamped[cause] = n;
+        remaining -= n;
+      }
+    }
+    out.deferredCauses = Object.keys(clamped).length > 0 ? clamped : undefined;
   }
   // REEA-1585 — the joint shelf/answer counter is merged like its siblings, but
   // its PRESENCE is part of the evidence: a snapshot that predates the counter
