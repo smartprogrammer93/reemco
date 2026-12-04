@@ -17,7 +17,7 @@ import HeaderMenu from "@/components/HeaderMenu";
 afterEach(cleanup);
 
 describe("HeaderMenu (REEA-1357)", () => {
-  it("opens a modal dialog listing all seven destinations", () => {
+  it("opens a modal dialog listing all eight destinations", () => {
     render(<HeaderMenu locale="en" switchHref="/ar" />);
     const trigger = screen.getByRole("button", { name: "Menu" });
     expect(trigger.getAttribute("aria-haspopup")).toBe("dialog");
@@ -35,12 +35,13 @@ describe("HeaderMenu (REEA-1357)", () => {
 
     const hrefs = [...dialog.querySelectorAll("a")].map((a) => a.getAttribute("href"));
     expect(hrefs).toContain("/results"); // Compare
+    expect(hrefs).toContain("/price-drops"); // All price drops (REEA-1647)
     expect(hrefs).toContain("/#categories"); // Categories
     expect(hrefs.filter((h) => h === "/about")).toHaveLength(2); // How we compare + About
     expect(hrefs).toContain("/privacy");
     expect(hrefs).toContain("/contact");
     expect(hrefs).toContain("/ar"); // language switch
-    expect(hrefs).toHaveLength(7);
+    expect(hrefs).toHaveLength(8);
   });
 
   it("closes on Escape and restores focus to the trigger", () => {

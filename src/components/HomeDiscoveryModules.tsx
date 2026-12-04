@@ -454,7 +454,7 @@ export default async function HomeDiscoveryModules({
               </>
             }
             action={
-              <LocaleLink href="/results?q=price%20drop" className="rc-live-note">
+              <LocaleLink href="/price-drops" className="rc-live-note">
                 {t.homeAllDrops}
               </LocaleLink>
             }

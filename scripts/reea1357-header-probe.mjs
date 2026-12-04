@@ -8,7 +8,7 @@
  *   - wordmark 22/24px, inline nav 12px/500, centred 10px-mono dateline,
  *     40x40 language/theme/menu controls, 1px --rc-ink bottom rule;
  *   - the menu dialog: role=dialog + aria-modal, scrim (::backdrop), Tab trap,
- *     Escape close, focus restore and all seven destinations.
+ *     Escape close, focus restore and all eight destinations (REEA-1647 added /price-drops).
  *
  * Usage:
  *   BASE=https://ns539626.ip-144-217-72.net OUT=/tmp/reea1357 node scripts/reea1357-header-probe.mjs

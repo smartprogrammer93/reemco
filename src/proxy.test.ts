@@ -280,6 +280,9 @@ describe("REEA-1133 per-IP page budget on live fan-out addresses", () => {
     expect(CATEGORY_PATH_PREFIX).toBe("/c/");
     expect(isLiveFanoutPage("/c/laptops")).toBe(true);
     expect(isLiveFanoutPage("/c/tv")).toBe(true);
+    // REEA-1647 — /price-drops is a live fan-out listing too, both locales.
+    expect(isLiveFanoutPage("/price-drops")).toBe(true);
+    expect(isLiveFanoutPage("/ar/price-drops")).toBe(true);
     // Fix the class: every approved category in the registry is budgeted, so a
     // new slug is covered without a per-slug allowlist in the gate.
     for (const slug of CATEGORY_SLUGS) {

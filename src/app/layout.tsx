@@ -212,7 +212,7 @@ export default async function RootLayout({ children }: LayoutProps<"/">) {
               <nav aria-label={t.colophonCompare}>
                 <h2>{t.colophonCompare}</h2>
                 <LocaleLink href="/results">{t.navCompare}</LocaleLink>
-                <LocaleLink href="/results?q=price%20drop">{t.homeAllDrops}</LocaleLink>
+                <LocaleLink href="/price-drops">{t.homeAllDrops}</LocaleLink>
                 <LocaleLink href="/#categories">{t.navCategories}</LocaleLink>
               </nav>
               <nav aria-label={t.colophonCompany}>

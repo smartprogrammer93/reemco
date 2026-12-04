@@ -110,6 +110,9 @@ export default function HeaderMenu({ locale, switchHref }: HeaderMenuProps) {
 
   const links = [
     { href: "/results", label: t.navCompare },
+    // REEA-1647 — the price-drop listing is a header navigation destination,
+    // not a query-shaped alias; the old menu had no path to it.
+    { href: "/price-drops", label: t.homeAllDrops },
     { href: "/#categories", label: t.navCategories },
     { href: "/about", label: t.menuHowCompare },
     { href: "/about", label: t.footerAbout },

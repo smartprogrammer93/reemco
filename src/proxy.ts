@@ -118,6 +118,10 @@ export function resetPageRateLimiter(): void {
  */
 export const CATEGORY_PATH_PREFIX = "/c/";
 
+/** REEA-1647 — the live markdown listing runs the same staged fan-out as
+ *  /results and /c/<slug>, so it belongs in the page-level fan-out budget. */
+export const PRICE_DROPS_PATH = "/price-drops";
+
 /** True for the page addresses whose render runs the live retailer fan-out.
  *  REEA-1321 — the Arabic addresses (`/ar/results`, `/ar/product/…`) render
  *  the same fan-out through the rewrite below, so the predicate strips the
@@ -128,6 +132,7 @@ export function isLiveFanoutPage(pathname: string): boolean {
     (RESULTS_PATHS as readonly string[]).includes(bare) ||
     bare === "/product" ||
     bare.startsWith("/product/") ||
+    bare === PRICE_DROPS_PATH ||
     bare.startsWith(CATEGORY_PATH_PREFIX)
   );
 }

@@ -187,6 +187,9 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     { url: `${origin}/about`, lastModified: now, changeFrequency: "monthly", priority: 0.6, ...withLocaleAlternates(`${origin}/about`) },
     { url: `${origin}/privacy`, lastModified: now, changeFrequency: "monthly", priority: 0.5, ...withLocaleAlternates(`${origin}/privacy`) },
     { url: `${origin}/contact`, lastModified: now, changeFrequency: "monthly", priority: 0.5, ...withLocaleAlternates(`${origin}/contact`) },
+    // REEA-1647 — the live markdown listing is an indexable destination, not
+    // a search alias: it carries its own canonical and locale alternates.
+    { url: `${origin}/price-drops`, lastModified: now, changeFrequency: "hourly", priority: 0.8, ...withLocaleAlternates(`${origin}/price-drops`) },
   ];
 
   // REEA-1296 AC3 — the eight `/c/<slug>` browse surfaces are the acquisition

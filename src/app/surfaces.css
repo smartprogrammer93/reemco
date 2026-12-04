@@ -3646,3 +3646,206 @@ body:has(.rc-dateline-strip) .site-header .rc-dateline {
   letter-spacing: 0;
   text-transform: none;
 }
+
+/* =====================================================================
+   REEA-1647 — /price-drops live markdown ledger
+   The listing is server-rendered from this load's retailer answers. It is a
+   ledger of marked-down offers, not a card wall: rank, 72px thumb, title,
+   current price, the retailer's own struck baseline and the saving. At 1280
+   the ledger runs two columns; at 375 it is one column and the thumb drops at
+   reflow width so the price/baseline/saving line never clips.
+   ===================================================================== */
+.rc-pd-list {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0;
+  margin-block-start: 16px;
+  border-block-start: 1px solid var(--rc-line);
+}
+.rc-pd-row {
+  position: relative;
+  display: grid;
+  grid-template-columns: 24px 72px minmax(0, 1fr);
+  column-gap: 8px;
+  align-items: center;
+  min-block-size: 88px;
+  padding-block: 8px;
+  border-block-end: 1px solid var(--rc-line);
+  container-type: inline-size;
+}
+.rc-pd-link {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+}
+.rc-pd-rank {
+  font: 600 12px/14px var(--rc-font-mono);
+  letter-spacing: 0.12em;
+  color: var(--rc-muted);
+}
+.rc-pd-thumb {
+  display: grid;
+  place-items: center;
+  inline-size: 72px;
+  block-size: 72px;
+  border: 1px solid var(--rc-line);
+  border-radius: var(--rc-radius-image);
+  background: var(--rc-surface);
+  overflow: hidden;
+}
+.rc-pd-thumb img {
+  inline-size: 100%;
+  block-size: 100%;
+  object-fit: contain;
+}
+.rc-pd-monogram {
+  font: 600 18px/1 var(--rc-font-display);
+  letter-spacing: 0.02em;
+  color: var(--rc-muted);
+}
+.rc-pd-main {
+  display: grid;
+  gap: 3px;
+  min-inline-size: 0;
+}
+.rc-pd-headline {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-inline-size: 0;
+}
+.rc-pd-title {
+  flex: 1 1 auto;
+  min-inline-size: 0;
+  font: 600 14px/18px var(--rc-font-body);
+  color: var(--rc-ink);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.rc-pd-figures {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.rc-pd-price {
+  font: 700 26px/30px var(--rc-font-display);
+  letter-spacing: -0.02em;
+  color: var(--rc-ink);
+  white-space: nowrap;
+}
+.rc-pd-was {
+  font: 500 12px/16px var(--rc-font-mono);
+  color: var(--rc-muted);
+  text-decoration: line-through;
+  white-space: nowrap;
+}
+.rc-pd-save {
+  font: 600 12px/16px var(--rc-font-mono);
+  color: var(--rc-savings);
+  white-space: nowrap;
+}
+.rc-pd-meta {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-inline-size: 0;
+  font: 600 12px/16px var(--rc-font-mono);
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--rc-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+[dir="rtl"] .rc-pd-meta {
+  letter-spacing: 0;
+  text-transform: none;
+}
+.rc-pd-cross {
+  padding-inline: 4px;
+  border: 1px solid var(--rc-line);
+  color: var(--rc-body-text);
+}
+.rc-pd-status {
+  margin-block-start: 8px;
+}
+.rc-pd-count {
+  font: 600 18px/24px var(--rc-font-display);
+  color: var(--rc-ink);
+  margin: 0;
+}
+.rc-pd-method,
+.rc-pd-terms,
+.rc-pd-note,
+.rc-pd-more {
+  margin-block-start: 4px;
+  font: 400 12px/18px var(--rc-font-body);
+  color: var(--rc-body-text);
+}
+.rc-pd-note {
+  color: var(--rc-muted);
+}
+.rc-pd-more {
+  margin-block-start: 12px;
+  font: 600 12px/16px var(--rc-font-mono);
+  color: var(--rc-muted);
+}
+.rc-pd-empty {
+  margin-block-start: 16px;
+  padding: 24px 16px;
+  border: 1px solid var(--rc-line);
+  background: var(--rc-surface-sunken);
+}
+.rc-pd-empty h2 {
+  margin: 0 0 8px;
+  font: 600 22px/28px var(--rc-font-display);
+  color: var(--rc-ink);
+}
+.rc-pd-empty p {
+  margin: 0 0 16px;
+  font: 400 14px/20px var(--rc-font-body);
+  color: var(--rc-body-text);
+}
+.rc-pd-actions {
+  display: flex;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.rc-pd-actions a {
+  display: inline-flex;
+  align-items: center;
+  min-block-size: 44px;
+  padding-inline: 12px;
+  border: 1px solid var(--rc-ink);
+  background: var(--rc-surface);
+  color: var(--rc-ink);
+  font: 600 12px/16px var(--rc-font-mono);
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  text-decoration: none;
+}
+[dir="rtl"] .rc-pd-actions a {
+  letter-spacing: 0;
+  text-transform: none;
+}
+@media (min-width: 1024px) {
+  .rc-pd-list {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    column-gap: 24px;
+  }
+}
+@container (max-width: 280px) {
+  .rc-pd-row {
+    grid-template-columns: 24px minmax(0, 1fr);
+  }
+  .rc-pd-thumb {
+    display: none;
+  }
+  .rc-pd-price {
+    font: 700 22px/26px var(--rc-font-display);
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+}
