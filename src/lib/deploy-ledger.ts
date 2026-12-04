@@ -77,6 +77,33 @@ export const RELEASE_FREEZE_FILE_NAME = "release-freeze.json";
 export const LAST_ATTEMPT_FILE_NAME = "last-attempt.json";
 
 /**
+ * REEA-1690 — the gate-read pin file. Written host-side by
+ * `infra/scripts/qa-window.sh pin-open/pin-hold/pin-close` in the same ledger
+ * volume (read-only in the app). A report/QA gate read pinned to one stamp is a
+ * hold state: the head must not move while the read is pinned. On 2026-12-04 it
+ * did — twice — so /api/deploys now publishes the pin beside the other holds.
+ */
+export const GATE_READ_PIN_FILE_NAME = "gate-read-pin.json";
+
+/**
+ * REEA-1690 — the serve-flip probe file. Written host-side by
+ * `infra/scripts/serve-probe.sh` in the same ledger volume (read-only in the
+ * app) for every flip: a 10-request shopper-surface probe in the 60 s before
+ * and after the switch. /api/deploys publishes the last probe result so a gate
+ * read can see whether the flip produced non-200 shopper responses.
+ */
+export const SERVE_PROBE_FILE_NAME = "serve-probe.json";
+
+/**
+ * REEA-1690 — the serve-event cap (AC-3): at most two head flips in a trailing
+ * hour unless a rollback is required. Mirrors deploy.sh's serve_rate_guard.
+ */
+export const SERVE_EVENTS_PER_HOUR_MAX = 2;
+
+/** REEA-1690 — the trailing window the serve-event count is measured over. */
+export const SERVE_CHURN_WINDOW_MINUTES = 60;
+
+/**
  * REEA-1392 — the legacy-window ceiling. Windows opened before this change have
  * no `expires_at`; without a fallback they could freeze the head forever. An
  * open window with no lease that started more than this many minutes ago is
@@ -193,6 +220,17 @@ export interface DeployProvenance {
    * an expired one is STALE and does not.
    */
   release_freeze: ReleaseFreezeState;
+  /**
+   * REEA-1690 — the gate-read pin: one served stamp held while a report/QA gate
+   * read is pinned to it, plus the refused pickups recorded while it was open.
+   * A live pin defers the deploy gate; an expired one is STALE and does not.
+   */
+  gate_read_pin: GateReadPinState;
+  /**
+   * REEA-1690 — serve churn (AC-3): head flips in the trailing hour against the
+   * cap, and the last 10-request shopper-surface probe result for the flip.
+   */
+  serve_churn: ServeChurn;
   /**
    * REEA-1392 — the last deploy attempt, success or failure. This is the
    * sibling defect: a failed gate (page-weight, smoke, verify) used to be
@@ -365,6 +403,103 @@ export interface ReleaseFreezeState {
   updated_at: string | null;
 }
 
+/**
+ * REEA-1690 — one refused/deferred pickup recorded while a gate-read pin was
+ * open. The hold must be ledger evidence, not prose.
+ */
+export interface GateReadPinHold {
+  incoming: string | null;
+  run_id: string | null;
+  reason: string | null;
+  at: string | null;
+}
+
+/** REEA-1690 — one gate-read pin (open or archived). */
+export interface GateReadPinRecord {
+  state: "open" | "closed";
+  /** The one stamp the read is pinned to. */
+  stamp: string | null;
+  /** The ticket whose gate read is pinned (e.g. REEA-1675). */
+  ticket: string | null;
+  owner: string | null;
+  opened_at: string | null;
+  /** Lease deadline; an expired pin is STALE and does not defer. */
+  expires_at: string | null;
+  ttl_minutes: number | null;
+  note: string | null;
+  attestation: ReleaseFreezeAttestation | null;
+  holds: GateReadPinHold[];
+  closed_at: string | null;
+  closed_reason: string | null;
+  close_attestation: ReleaseFreezeAttestation | null;
+  forced: boolean;
+  /** True when the served head moved while the pin was open (AC-1 breach). */
+  violated: boolean;
+}
+
+export interface GateReadPinState {
+  status: DeployLedgerStatus;
+  path: string;
+  state: "open" | "closed";
+  /** True when an open pin's lease has expired; it must not defer a deploy. */
+  stale: boolean;
+  stale_reason: "expired" | null;
+  current: GateReadPinRecord | null;
+  /** The most recently released/expired pin (with its violated flag). */
+  last_closed: GateReadPinRecord | null;
+  updated_at: string | null;
+}
+
+/** REEA-1690 — one shopper-surface request the probe made. */
+export interface ServeProbeRequest {
+  path: string | null;
+  code: number | null;
+}
+
+/** REEA-1690 — one serve-flip probe result (written by serve-probe.sh). */
+export interface ServeProbeRecord {
+  /** `pre` (incoming slot before the flip) or `post` (public surface after). */
+  phase: "pre" | "post" | null;
+  /** The incoming stamp the flip was probing. */
+  stamp: string | null;
+  ran_at: string | null;
+  base: string | null;
+  requests: number | null;
+  window_seconds: number | null;
+  /** Non-200 shopper-surface responses observed (0 = pass). */
+  non_200: number | null;
+  /** The acceptance threshold: always 0 (AC-2). */
+  threshold: number | null;
+  /** True only when every request answered 200. */
+  pass: boolean | null;
+  results: ServeProbeRequest[];
+}
+
+export interface ServeProbeState {
+  status: DeployLedgerStatus;
+  path: string;
+  /** The most recent probe, or null when none has run. */
+  last_probe: ServeProbeRecord | null;
+  updated_at: string | null;
+}
+
+/**
+ * REEA-1690 — the published churn read (AC-3): how many head flips happened in
+ * the trailing hour, against the cap, plus the last serve-flip probe result.
+ */
+export interface ServeChurn {
+  window_minutes: number;
+  /** Head-moving ledger rows (`served`/`reverted`) inside the trailing window. */
+  serve_events: number;
+  cap: number;
+  /** True when `serve_events >= cap`: a further deploy is a third flip. */
+  cap_exceeded: boolean;
+  /** The newest head-flip timestamp inside the window, or null. */
+  last_serve_at: string | null;
+  last_probe: ServeProbeRecord | null;
+  probe_status: DeployLedgerStatus;
+}
+
 /** REEA-1392 — the recorded last deploy attempt (written by the CI failure path). */
 export interface DeployAttempt {
   run_id: string;
@@ -437,6 +572,18 @@ export function lastAttemptPath(env: Record<string, string | undefined> = proces
 export function releaseFreezePath(env: Record<string, string | undefined> = process.env): string {
   const dir = (env[DEPLOY_LEDGER_DIR_ENV] || DEPLOY_LEDGER_DEFAULT_DIR).trim();
   return join(dir, RELEASE_FREEZE_FILE_NAME);
+}
+
+/** REEA-1690 — path of the gate-read pin document. */
+export function gateReadPinPath(env: Record<string, string | undefined> = process.env): string {
+  const dir = (env[DEPLOY_LEDGER_DIR_ENV] || DEPLOY_LEDGER_DEFAULT_DIR).trim();
+  return join(dir, GATE_READ_PIN_FILE_NAME);
+}
+
+/** REEA-1690 — path of the serve-flip probe document. */
+export function serveProbePath(env: Record<string, string | undefined> = process.env): string {
+  const dir = (env[DEPLOY_LEDGER_DIR_ENV] || DEPLOY_LEDGER_DEFAULT_DIR).trim();
+  return join(dir, SERVE_PROBE_FILE_NAME);
 }
 
 function asString(value: unknown): string | null {
@@ -890,6 +1037,219 @@ export function readReleaseFreeze(opts: { path?: string; now?: number } = {}): R
 }
 
 /**
+ * REEA-1690 — read the gate-read pin document written by
+ * `infra/scripts/qa-window.sh pin-*`. Never throws: a missing/unparseable file
+ * is reported as a status and treated as "closed", because the app publishes
+ * the hold; deploy.sh enforces it host-side.
+ */
+export function readGateReadPin(opts: { path?: string; now?: number } = {}): GateReadPinState {
+  const path = opts.path ?? gateReadPinPath();
+  const now = opts.now ?? Date.now();
+  const empty: GateReadPinState = {
+    path,
+    status: "missing",
+    state: "closed",
+    stale: false,
+    stale_reason: null,
+    current: null,
+    last_closed: null,
+    updated_at: null,
+  };
+  let text: string;
+  try {
+    text = readFileSync(path, "utf8");
+  } catch {
+    return empty;
+  }
+  let doc: unknown;
+  try {
+    doc = JSON.parse(text);
+  } catch {
+    return { ...empty, status: "unreadable" };
+  }
+  if (!doc || typeof doc !== "object") return { ...empty, status: "unreadable" };
+  const record = doc as Record<string, unknown>;
+  if (!Array.isArray(record.pins)) return { ...empty, status: "unreadable" };
+
+  const parsePin = (raw: unknown): GateReadPinRecord | null => {
+    if (!raw || typeof raw !== "object") return null;
+    const row = raw as Record<string, unknown>;
+    const stampRaw = asString(row.stamp);
+    const openedRaw = asString(row.opened_at);
+    if (!stampRaw || !STAMP_RE.test(stampRaw)) return null;
+    if (!openedRaw || !ISO_RE.test(openedRaw) || Number.isNaN(Date.parse(openedRaw))) return null;
+    const expiresRaw = asString(row.expires_at);
+    const closedRaw = asString(row.closed_at);
+    const ttl = typeof row.ttl_minutes === "number" && Number.isFinite(row.ttl_minutes)
+      ? row.ttl_minutes
+      : null;
+    const holdsRaw = Array.isArray(row.holds) ? row.holds : [];
+    const holds: GateReadPinHold[] = [];
+    for (const item of holdsRaw) {
+      if (!item || typeof item !== "object") continue;
+      const h = item as Record<string, unknown>;
+      const at = asString(h.at);
+      if (!at || !ISO_RE.test(at)) continue;
+      const incoming = asString(h.incoming);
+      holds.push({
+        incoming: incoming && STAMP_RE.test(incoming) ? incoming.toLowerCase() : null,
+        run_id: asString(h.run_id),
+        reason: asString(h.reason),
+        at,
+      });
+    }
+    return {
+      state: asString(row.state) === "open" ? "open" : "closed",
+      stamp: stampRaw.toLowerCase(),
+      ticket: asString(row.ticket),
+      owner: asString(row.owner),
+      opened_at: openedRaw,
+      expires_at: expiresRaw && ISO_RE.test(expiresRaw) ? expiresRaw : null,
+      ttl_minutes: ttl,
+      note: asString(row.note),
+      attestation: parseFreezeAttestation(row.attestation),
+      holds,
+      closed_at: closedRaw && ISO_RE.test(closedRaw) ? closedRaw : null,
+      closed_reason: asString(row.closed_reason),
+      close_attestation: parseFreezeAttestation(row.close_attestation),
+      forced: row.forced === true,
+      violated: row.violated === true,
+    };
+  };
+
+  const currentRecord = parsePin(record.current);
+  const updatedAt = asString(record.updated_at);
+  const updated = updatedAt && !Number.isNaN(Date.parse(updatedAt)) ? updatedAt : null;
+  const archived = record.pins
+    .map(parsePin)
+    .filter((r): r is GateReadPinRecord => r !== null);
+
+  const state: "open" | "closed" = currentRecord?.state === "open" ? "open" : "closed";
+  let stale = false;
+  let staleReason: "expired" | null = null;
+  if (state === "open" && currentRecord) {
+    const expiresAt = currentRecord.expires_at;
+    const openedAt = currentRecord.opened_at;
+    // A legacy pin without a lease uses qa-window.sh's default (2 h) so it can
+    // never hold the head forever.
+    const deadline =
+      expiresAt !== null
+        ? Date.parse(expiresAt)
+        : openedAt === null
+          ? null
+          : Date.parse(openedAt) + 120 * 60_000;
+    if (deadline !== null && Number.isFinite(deadline) && deadline <= now) {
+      stale = true;
+      staleReason = "expired";
+    }
+  }
+
+  const lastClosed =
+    currentRecord && currentRecord.state === "closed" && currentRecord.closed_at !== null
+      ? currentRecord
+      : (archived[0] ?? null);
+
+  return {
+    status: "ok",
+    path,
+    state,
+    stale,
+    stale_reason: staleReason,
+    current: state === "open" ? currentRecord : null,
+    last_closed: lastClosed,
+    updated_at: updated,
+  };
+}
+
+/**
+ * REEA-1690 — read the serve-flip probe document written by
+ * `infra/scripts/serve-probe.sh`. Never throws: a missing/unparseable file is a
+ * status, so /api/deploys can say "no probe yet" instead of a 500.
+ */
+export function readServeProbe(opts: { path?: string } = {}): ServeProbeState {
+  const path = opts.path ?? serveProbePath();
+  const empty: ServeProbeState = {
+    path,
+    status: "missing",
+    last_probe: null,
+    updated_at: null,
+  };
+  let text: string;
+  try {
+    text = readFileSync(path, "utf8");
+  } catch {
+    return empty;
+  }
+  let doc: unknown;
+  try {
+    doc = JSON.parse(text);
+  } catch {
+    return { ...empty, status: "unreadable" };
+  }
+  if (!doc || typeof doc !== "object") return { ...empty, status: "unreadable" };
+  const record = doc as Record<string, unknown>;
+  const raw = record.last;
+  if (!raw || typeof raw !== "object") return { ...empty, status: "unreadable" };
+  const row = raw as Record<string, unknown>;
+  const ranAt = asString(row.ran_at);
+  const stampRaw = asString(row.stamp);
+  const phase = asString(row.phase);
+  if (!ranAt || !ISO_RE.test(ranAt)) return { ...empty, status: "unreadable" };
+  if (!stampRaw || !STAMP_RE.test(stampRaw)) return { ...empty, status: "unreadable" };
+  const intOrNull = (v: unknown): number | null =>
+    typeof v === "number" && Number.isFinite(v) && v >= 0 ? Math.floor(v) : null;
+  const resultsRaw = Array.isArray(row.results) ? row.results : [];
+  const results: ServeProbeRequest[] = resultsRaw.map((item) => {
+    if (!item || typeof item !== "object") return { path: null, code: null };
+    const r = item as Record<string, unknown>;
+    return { path: asString(r.path), code: intOrNull(r.code) };
+  });
+  return {
+    status: "ok",
+    path,
+    updated_at: asString(record.updated_at),
+    last_probe: {
+      phase: phase === "pre" || phase === "post" ? phase : null,
+      stamp: stampRaw.toLowerCase(),
+      ran_at: ranAt,
+      base: asString(row.base),
+      requests: intOrNull(row.requests),
+      window_seconds: intOrNull(row.window_seconds),
+      non_200: intOrNull(row.non_200),
+      threshold: intOrNull(row.threshold),
+      pass: typeof row.pass === "boolean" ? row.pass : null,
+      results,
+    },
+  };
+}
+
+/**
+ * REEA-1690 — build the published churn read (AC-3). Head flips are the ledger
+ * rows with `event: served|reverted` (a `reconciled`/`observed` row does not move
+ * the head), counted inside the trailing window. The probe is the newest
+ * serve-flip probe. Pure function of the two documents; no writes.
+ */
+export function buildServeChurn(
+  entries: DeployLedgerEntry[],
+  probe: ServeProbeState,
+  now: number,
+): ServeChurn {
+  const since = now - SERVE_CHURN_WINDOW_MINUTES * 60_000;
+  const flips = entries
+    .filter((e) => (e.event === "served" || e.event === "reverted") && Date.parse(e.served_at) > since)
+    .sort((a, b) => Date.parse(b.served_at) - Date.parse(a.served_at));
+  return {
+    window_minutes: SERVE_CHURN_WINDOW_MINUTES,
+    serve_events: flips.length,
+    cap: SERVE_EVENTS_PER_HOUR_MAX,
+    cap_exceeded: flips.length >= SERVE_EVENTS_PER_HOUR_MAX,
+    last_serve_at: flips[0]?.served_at ?? null,
+    last_probe: probe.last_probe,
+    probe_status: probe.status,
+  };
+}
+
+/**
  * REEA-1392/REEA-1410 — build the deploy decision from the window and batch
  * state. The rules are deliberately explicit so the CI cadence job and
  * deploy.sh cannot drift from the published ledger:
@@ -902,7 +1262,10 @@ export function readReleaseFreeze(opts: { path?: string; now?: number } = {}): R
  *   - an orphaned window is ignored (deploy proceeds);
  *   - a LIVE window defers;
  *   - REEA-1626 — a LIVE release-candidate freeze defers first and names the
- *     frozen stamp; an expired freeze is ignored.
+ *     frozen stamp; an expired freeze is ignored;
+ *   - REEA-1690 — a LIVE gate-read pin defers and names the pinned stamp (a
+ *     read pinned to a moving head is worthless), and a third head flip in the
+ *     trailing hour defers (AC-3); an expired pin and a rollback never do.
  *
  * The app container has no git checkout. `contained`/`head`/`missing_commits`
  * on each entry are the verdict the CI cadence job writes host-side with
@@ -913,6 +1276,8 @@ export function buildDeployGate(
   qaWindow: QaWindowState,
   batch: QaBatchTicket[],
   releaseFreeze?: ReleaseFreezeState | null,
+  gateReadPin?: GateReadPinState | null,
+  serveChurn?: ServeChurn | null,
 ): DeployGate {
   const openBatch = batch
     .filter((t) => t.state !== "done" && t.state !== "cancelled")
@@ -965,6 +1330,40 @@ export function buildDeployGate(
       deploy: false,
       defer: true,
       reason: `release-candidate freeze on ${frozen?.ticket ?? "unknown"} pinned to ${(frozen?.stamp ?? "unrecorded").slice(0, 12)} (opened ${frozen?.opened_at ?? "unknown"}, lease until ${frozen?.expires_at ?? "unknown"})`,
+      stale_window: qaWindow.orphaned,
+      batch_incomplete: false,
+      missing_commits: [],
+      containment_head: containmentHead,
+      unverified_tickets: [],
+      open_batch_tickets: openBatch,
+    };
+  }
+  // REEA-1690 — a report/QA gate read pinned to one stamp is a hold: the head
+  // must not move while the read is pinned. An expired pin is stale.
+  if (gateReadPin && gateReadPin.state === "open" && !gateReadPin.stale) {
+    const pinned = gateReadPin.current;
+    return {
+      action: "defer",
+      deploy: false,
+      defer: true,
+      reason: `gate-read pin on ${pinned?.ticket ?? "unknown"} pinned to ${(pinned?.stamp ?? "unrecorded").slice(0, 12)} (opened ${pinned?.opened_at ?? "unknown"}, lease until ${pinned?.expires_at ?? "unknown"})`,
+      stale_window: qaWindow.orphaned,
+      batch_incomplete: false,
+      missing_commits: [],
+      containment_head: containmentHead,
+      unverified_tickets: [],
+      open_batch_tickets: openBatch,
+    };
+  }
+  // REEA-1690 AC-3 — a third head flip in the trailing hour is churn; defer it.
+  // A rollback is the safety valve and never waits (deploy.sh enforces the same
+  // rule host-side, where it can also see the mode).
+  if (serveChurn && serveChurn.cap_exceeded) {
+    return {
+      action: "defer",
+      deploy: false,
+      defer: true,
+      reason: `${serveChurn.serve_events} serve event(s) in the trailing ${serveChurn.window_minutes} min (cap ${serveChurn.cap}) — a further flip is deferred; last flip ${serveChurn.last_serve_at ?? "unknown"}`,
       stale_window: qaWindow.orphaned,
       batch_incomplete: false,
       missing_commits: [],
@@ -1072,6 +1471,8 @@ export function buildDeployProvenance(
     qaWindowPath?: string;
     attemptPath?: string;
     freezePath?: string;
+    pinPath?: string;
+    probePath?: string;
     servedStamp?: string;
     now?: number;
   } = {},
@@ -1082,13 +1483,21 @@ export function buildDeployProvenance(
   const qaWindow = readQaWindow({ path: opts.qaWindowPath, now });
   const batch = readQaBatch(opts.qaWindowPath ?? qaWindowPath());
   const attempt = readLastAttempt({ path: opts.attemptPath });
+  const ledgerDir = opts.qaWindowPath ? dirname(opts.qaWindowPath) : null;
   const freezePath =
     opts.freezePath ??
-    (opts.qaWindowPath
-      ? join(dirname(opts.qaWindowPath), RELEASE_FREEZE_FILE_NAME)
-      : releaseFreezePath());
+    (ledgerDir ? join(ledgerDir, RELEASE_FREEZE_FILE_NAME) : releaseFreezePath());
   const releaseFreeze = readReleaseFreeze({ path: freezePath, now });
-  const deployGate = buildDeployGate(qaWindow, batch, releaseFreeze);
+  // REEA-1690 — the gate-read pin and the serve-flip probe are siblings of the
+  // freeze in the same ledger volume; both are pure reads.
+  const pinPath =
+    opts.pinPath ?? (ledgerDir ? join(ledgerDir, GATE_READ_PIN_FILE_NAME) : gateReadPinPath());
+  const gateReadPin = readGateReadPin({ path: pinPath, now });
+  const probePath =
+    opts.probePath ?? (ledgerDir ? join(ledgerDir, SERVE_PROBE_FILE_NAME) : serveProbePath());
+  const probe = readServeProbe({ path: probePath });
+  const serveChurn = buildServeChurn(ledger.entries, probe, now);
+  const deployGate = buildDeployGate(qaWindow, batch, releaseFreeze, gateReadPin, serveChurn);
   const blockedReason = deployBlockedReason(attempt.last_attempt);
   const servedStamp = (opts.servedStamp ?? resolveBuildStamp()).trim().toLowerCase();
   const head = ledger.entries[0] ?? null;
@@ -1129,6 +1538,8 @@ export function buildDeployProvenance(
     deploys: ledger.entries,
     qa_window: qaWindow,
     release_freeze: releaseFreeze,
+    gate_read_pin: gateReadPin,
+    serve_churn: serveChurn,
     last_attempt: attempt.last_attempt,
     deploy_blocked: blockedReason !== null,
     deploy_blocked_reason: blockedReason,
@@ -1147,7 +1558,7 @@ export function buildDeployProvenance(
       caching:
         "cache-control: no-store. A provenance read exists to catch a transition at the instant it happens, so neither a browser nor the edge may replay an older ledger. The read itself is one local file read — no per-query or per-user storage, no rate-limit increment.",
       cadence:
-        "REEA-1336/REEA-1392/REEA-1410 deploy cadence: at most one production deploy per LIVE QA pass window. A window is a lease (ticket state + expires_at); an open window whose ticket is done/cancelled or whose lease expired is STALE (`qa_window.orphaned: true`) and does NOT defer — deploy.sh closes it and proceeds, logging `qa_window STALE (ticket=<id> terminal)`. Only a live window defers (exit 3, nothing touched). A rollback bypasses the guard (the safety valve is never blocked) and an unavoidable mid-pass deploy requires an explicit --force-cadence reason; either way the ledger row carries previous_stamp -> stamp + served_at. `deploy_gate.action` is the machine-readable decision (`deploy`/`defer`/`fail`). Readiness is commit containment, not ticket status: a named batch commit that is not an ancestor of origin/main fails the gate and `missing_commits` names it; a non-terminal batch ticket is reported in `open_batch_tickets` as a close-out diagnostic only. The containment verdict is computed by the CI cadence job (`git merge-base --is-ancestor <commit> origin/main`) and written to the batch document via `qa-window.sh containment`; the app container has no git checkout. Success condition: qa-window.sh check --from <pass start> --to <pass end> prints STABLE. REEA-1626 release-candidate freeze: a commissioned Public-Readiness Gate score pins one served stamp (`release_freeze`, written by qa-window.sh freeze-open with a /__commit.txt + /api/health + /api/deploys attestation) until the report revision is published against that stamp and the CEO release decision is recorded; `freeze-close` re-attests the same stamp and refuses to release if the head moved. A live freeze defers the gate and every refused pickup is recorded in `release_freeze.current.holds` — the hold is ledger evidence, not prose. A freeze is a lease too: an expired freeze is STALE and does not defer.",
+        "REEA-1336/REEA-1392/REEA-1410 deploy cadence: at most one production deploy per LIVE QA pass window. A window is a lease (ticket state + expires_at); an open window whose ticket is done/cancelled or whose lease expired is STALE (`qa_window.orphaned: true`) and does NOT defer — deploy.sh closes it and proceeds, logging `qa_window STALE (ticket=<id> terminal)`. Only a live window defers (exit 3, nothing touched). A rollback bypasses the guard (the safety valve is never blocked) and an unavoidable mid-pass deploy requires an explicit --force-cadence reason; either way the ledger row carries previous_stamp -> stamp + served_at. `deploy_gate.action` is the machine-readable decision (`deploy`/`defer`/`fail`). Readiness is commit containment, not ticket status: a named batch commit that is not an ancestor of origin/main fails the gate and `missing_commits` names it; a non-terminal batch ticket is reported in `open_batch_tickets` as a close-out diagnostic only. The containment verdict is computed by the CI cadence job (`git merge-base --is-ancestor <commit> origin/main`) and written to the batch document via `qa-window.sh containment`; the app container has no git checkout. Success condition: qa-window.sh check --from <pass start> --to <pass end> prints STABLE. REEA-1626 release-candidate freeze: a commissioned Public-Readiness Gate score pins one served stamp (`release_freeze`, written by qa-window.sh freeze-open with a /__commit.txt + /api/health + /api/deploys attestation) until the report revision is published against that stamp and the CEO release decision is recorded; `freeze-close` re-attests the same stamp and refuses to release if the head moved. A live freeze defers the gate and every refused pickup is recorded in `release_freeze.current.holds` — the hold is ledger evidence, not prose. A freeze is a lease too: an expired freeze is STALE and does not defer. REEA-1690 serve-window hygiene: a report/QA gate READ pinned to one stamp is a third hold (`gate_read_pin`, written by qa-window.sh pin-open with the same attestation; `pin-close` re-attests and records `violated: true` if the head moved). A live pin defers the gate and refused pickups are recorded in `gate_read_pin.current.holds`; an expired pin is STALE. `serve_churn` publishes the AC-3 read: head flips (`served`/`reverted`) in the trailing 60 min against a cap of 2, and the last serve-flip probe (`serve_churn.last_probe`: a 10-request shopper-surface probe in the 60 s before and after each flip, written by serve-probe.sh). A third flip in the hour defers the gate; a non-200 pre-flip probe blocks the flip and a non-200 post-flip probe forces an immediate rollback (deploy.sh). A rollback is never rate-limited.",
     },
   };
 }

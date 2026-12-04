@@ -49,6 +49,10 @@ on:
         description: "Override the public address to verify (defaults to vars.PROD_BASE_URL)."
         required: false
         default: ""
+      force_cadence:
+        description: "REEA-1690 — reason to override a gate-read pin / the 2-serve-per-hour cap. Empty = no override."
+        required: false
+        default: ""
 
 permissions:
   contents: read
@@ -155,6 +159,7 @@ jobs:
           BASE: ${{ env.SITE_ADDRESS }}
           WAIT_MIN: ${{ vars.CADENCE_WAIT_MINUTES || '12' }}
           ROLLBACK_SHA: ${{ inputs.rollback_sha }}
+          FORCE_CADENCE: ${{ inputs.force_cadence }}
         run: |
           set -uo pipefail
           if [ -n "$ROLLBACK_SHA" ]; then
@@ -206,6 +211,51 @@ jobs:
                 echo "Release: sudo /opt/reemco/scripts/qa-window.sh freeze-close --stamp <frozen sha> --report-revision <rev> --decision \"<decision>\""
               } >> "$GITHUB_STEP_SUMMARY"
               echo "::notice::deploy DEFERRED — release-candidate freeze open ($FROZEN); served head untouched. The next push or manual run after freeze-close lands this commit."
+              echo "deploy=false" >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
+            # REEA-1690 — an explicit --force-cadence reason overrides the pin
+            # and the serve-rate cap (the batch-containment FAIL above is never
+            # overridden). deploy.sh enforces the same override host-side.
+            if [ -n "$FORCE_CADENCE" ]; then
+              echo "::notice::cadence override: $FORCE_CADENCE — deploying"
+              echo "deploy=true" >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
+            # REEA-1690 — a report/QA gate READ pinned to one stamp is a hold:
+            # the head must not move under the read. Like the freeze it is a
+            # lease, so waiting buys nothing; defer immediately.
+            PIN_STATE=$(printf '%s' "$DATA" | jq -r '.gate_read_pin.state // "closed"')
+            PIN_STALE=$(printf '%s' "$DATA" | jq -r '.gate_read_pin.stale // false')
+            if [ "$PIN_STATE" = "open" ] && [ "$PIN_STALE" != "true" ]; then
+              PINNED=$(printf '%s' "$DATA" | jq -r '.gate_read_pin.current | "ticket=\(.ticket // "unknown") stamp=\((.stamp // "unrecorded")[0:12]) opened=\(.opened_at // "unknown") lease_until=\(.expires_at // "unknown")"')
+              {
+                echo "### Deploy deferred — gate-read pin (REEA-1690)"
+                echo "A LIVE gate-read pin is open: $PINNED"
+                echo "The served head must not move until the pinned gate read is published against that stamp."
+                echo "Release: sudo /opt/reemco/scripts/qa-window.sh pin-close"
+              } >> "$GITHUB_STEP_SUMMARY"
+              echo "::notice::deploy DEFERRED — gate-read pin open ($PINNED); served head untouched."
+              echo "deploy=false" >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
+            # REEA-1690 AC-3 — no more than two head flips per trailing hour.
+            # Computed from the published ledger rows here as well as in the app
+            # so the very run that ships the cap cannot reach a host exit 3 on a
+            # pre-1690 payload. A rollback run returned above.
+            SERVES=$(printf '%s' "$DATA" | jq -r --argjson since "$(($(date -u +%s) - 3600))" '
+              [ (.deploys // [])[]
+                | select(.served_at != null)
+                | select((.event // "") == "served" or (.event // "") == "reverted")
+                | select((.served_at | fromdateiso8601) > $since) ] | length')
+            if [ "${SERVES:-0}" -ge 2 ] 2>/dev/null; then
+              {
+                echo "### Deploy deferred — serve-rate cap (REEA-1690)"
+                echo "$SERVES head flip(s) in the trailing 60 min (cap 2). The next flip would be churn."
+                echo "The next push, or a manual run after the hour rolls over, lands this commit."
+                echo "Override: run with force_cadence set to a reason."
+              } >> "$GITHUB_STEP_SUMMARY"
+              echo "::notice::deploy DEFERRED — $SERVES serve events in the trailing hour (cap 2); served head untouched."
               echo "deploy=false" >> "$GITHUB_OUTPUT"
               exit 0
             fi
@@ -262,8 +312,9 @@ jobs:
           set -uo pipefail
           DATA=$(curl -fsS -m 20 -H 'accept: application/json' "$BASE/api/deploys" 2>/dev/null || true)
           FREEZE_STATE=$(printf '%s' "$DATA" | jq -r '.release_freeze.state // "closed"' 2>/dev/null || echo "closed")
-          if [ "$FREEZE_STATE" != "open" ]; then
-            echo "no release freeze open — the deferral was a QA pass window; no freeze hold to record"
+          PIN_STATE=$(printf '%s' "$DATA" | jq -r '.gate_read_pin.state // "closed"' 2>/dev/null || echo "closed")
+          if [ "$FREEZE_STATE" != "open" ] && [ "$PIN_STATE" != "open" ]; then
+            echo "no release freeze / gate-read pin open — the deferral was a QA pass window or the serve-rate cap; no hold to record"
             exit 0
           fi
           TARGET="${{ secrets.DEPLOY_USER || 'deploy' }}@${{ secrets.DEPLOY_HOST }}"
@@ -279,11 +330,19 @@ jobs:
           $SSH "$TARGET" 'sudo install -m 0755 /tmp/qa-window-reea1626-${{ github.run_id }}.sh /opt/reemco/scripts/qa-window.sh' || true
           $SCP infra/scripts/deploy-ledger.sh "$TARGET:/tmp/deploy-ledger-reea1626-${{ github.run_id }}.sh" || true
           $SSH "$TARGET" 'sudo install -m 0755 /tmp/deploy-ledger-reea1626-${{ github.run_id }}.sh /opt/reemco/scripts/deploy-ledger.sh' || true
-          DETAIL=$(printf '%s' "$DATA" | jq -r --arg incoming "${{ github.sha }}" '.release_freeze.current | "release-candidate freeze on \(.ticket // "unknown") pinned to \((.stamp // "unrecorded")[0:12]); pickup \($incoming[0:12]) deferred (no head movement)"' 2>/dev/null || echo "release-candidate freeze open; deploy deferred")
-          $SSH "$TARGET" "sudo /opt/reemco/scripts/qa-window.sh freeze-hold --incoming ${{ github.sha }} --run-id ${{ github.run_id }} --reason $(printf '%q' "$DETAIL")" \
-            || echo "::warning::could not record the held pickup in the freeze ledger"
-          $SSH "$TARGET" "sudo /opt/reemco/scripts/deploy-ledger.sh record-attempt --run-id ${{ github.run_id }} --head-sha ${{ github.sha }} --outcome deferred --failed-step 'Release-candidate freeze (REEA-1626)' --gate 'release-freeze' --detail $(printf '%q' "$DETAIL")" \
-            || echo "::warning::could not record the deferred attempt in the ledger"
+          if [ "$FREEZE_STATE" = "open" ]; then
+            DETAIL=$(printf '%s' "$DATA" | jq -r --arg incoming "${{ github.sha }}" '.release_freeze.current | "release-candidate freeze on \(.ticket // "unknown") pinned to \((.stamp // "unrecorded")[0:12]); pickup \($incoming[0:12]) deferred (no head movement)"' 2>/dev/null || echo "release-candidate freeze open; deploy deferred")
+            $SSH "$TARGET" "sudo /opt/reemco/scripts/qa-window.sh freeze-hold --incoming ${{ github.sha }} --run-id ${{ github.run_id }} --reason $(printf '%q' "$DETAIL")" \
+              || echo "::warning::could not record the held pickup in the freeze ledger"
+            $SSH "$TARGET" "sudo /opt/reemco/scripts/deploy-ledger.sh record-attempt --run-id ${{ github.run_id }} --head-sha ${{ github.sha }} --outcome deferred --failed-step 'Release-candidate freeze (REEA-1626)' --gate 'release-freeze' --detail $(printf '%q' "$DETAIL")" \
+              || echo "::warning::could not record the deferred attempt in the ledger"
+          else
+            DETAIL=$(printf '%s' "$DATA" | jq -r --arg incoming "${{ github.sha }}" '.gate_read_pin.current | "gate-read pin on \(.ticket // "unknown") pinned to \((.stamp // "unrecorded")[0:12]); pickup \($incoming[0:12]) deferred (no head movement)"' 2>/dev/null || echo "gate-read pin open; deploy deferred")
+            $SSH "$TARGET" "sudo /opt/reemco/scripts/qa-window.sh pin-hold --incoming ${{ github.sha }} --run-id ${{ github.run_id }} --reason $(printf '%q' "$DETAIL")" \
+              || echo "::warning::could not record the held pickup in the pin ledger"
+            $SSH "$TARGET" "sudo /opt/reemco/scripts/deploy-ledger.sh record-attempt --run-id ${{ github.run_id }} --head-sha ${{ github.sha }} --outcome deferred --failed-step 'Gate-read pin (REEA-1690)' --gate 'gate-read-pin' --detail $(printf '%q' "$DETAIL")" \
+              || echo "::warning::could not record the deferred attempt in the ledger"
+          fi
 
       # REEA-1392 AC-2 — a refused gate is a failed deploy attempt and must be
       # visible from the ledger, not only from this run. The deploy job never
@@ -474,6 +533,7 @@ jobs:
             infra/compose.prod.yml infra/Caddyfile "$TARGET:/opt/reemco/"
           scp -o BatchMode=yes -o ConnectTimeout=15 -o StrictHostKeyChecking=yes -i ~/.ssh/id_ed25519 \
             infra/scripts/deploy.sh infra/scripts/deploy-ledger.sh infra/scripts/qa-window.sh \
+            infra/scripts/serve-probe.sh \
             infra/scripts/rollback.sh \
             infra/scripts/verify.sh infra/scripts/backup.sh \
             infra/scripts/secrets-hygiene.sh \
@@ -518,14 +578,33 @@ jobs:
         run: |
           set -euo pipefail
           TARGET="${{ secrets.DEPLOY_USER || 'deploy' }}@${{ secrets.DEPLOY_HOST }}"
+          FORCE=""
+          if [ -n "${{ inputs.force_cadence }}" ]; then
+            FORCE="--force-cadence $(printf '%q' "${{ inputs.force_cadence }}")"
+          fi
+          # REEA-1690 — deploy.sh exits 3 when an on-box hold (pin / freeze / QA
+          # window) or the serve-rate cap defers the switch. That is a green
+          # deferral, not a failed deploy: the served head was never touched.
+          RC=0
           ssh -o BatchMode=yes -o ConnectTimeout=15 -o StrictHostKeyChecking=yes -i ~/.ssh/id_ed25519 "$TARGET" \
-            "sudo /opt/reemco/scripts/deploy.sh --tag ${{ steps.tag.outputs.sha }} --run-id ${{ github.run_id }}"
+            "sudo /opt/reemco/scripts/deploy.sh --tag ${{ steps.tag.outputs.sha }} --run-id ${{ github.run_id }} $FORCE" || RC=$?
+          if [ "$RC" = "3" ]; then
+            echo "::notice::deploy DEFERRED by the on-box guard (exit 3) — served head untouched"
+            echo "deferred=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          if [ "$RC" != "0" ]; then
+            echo "::error::deploy.sh exited $RC"
+            exit "$RC"
+          fi
+          echo "deferred=false" >> "$GITHUB_OUTPUT"
 
       # Verification from OUTSIDE the box: the gate must prove the public
       # surface, not loopback. Same checks as the retired Vercel pipeline
       # (stamp, four security headers, health) plus the funnel smoke suite.
       - name: Verify public surface (stamp + headers)
         id: verify
+        if: steps.deploy.outputs.deferred != 'true'
         run: |
           set -euo pipefail
           BASE="$SITE_ADDRESS"
@@ -596,6 +675,7 @@ jobs:
       # recorded in README > Deploy gate.
       - name: Funnel smoke check against the new host (blocking)
         id: smoke
+        if: success() && steps.deploy.outputs.deferred != 'true'
         timeout-minutes: 15
         env:
           SMOKE_BASE_URL: ${{ env.SITE_ADDRESS }}
@@ -643,7 +723,9 @@ jobs:
         # that predates the heap cap, and a failed gate would invoke
         # rollback.sh again — which flips image-tag.prev and undoes the very
         # rollback that was asked for.
-        if: ${{ inputs.rollback_sha == '' }}
+        # REEA-1690 — also skip when the deploy deferred: the head did not move,
+        # so this run is not grading a new artifact.
+        if: ${{ inputs.rollback_sha == '' && steps.deploy.outputs.deferred != 'true' }}
         timeout-minutes: 12
         env:
           SMOKE_BASE_URL: ${{ env.SITE_ADDRESS }}
@@ -666,7 +748,7 @@ jobs:
       # i.e. before SSH) still ran rollback.sh and reverted PRODUCTION to the
       # previous tag for a failure that never touched the box.
       - name: Roll back on external verification failure
-        if: failure() && steps.deploy.outcome == 'success'
+        if: failure() && steps.deploy.outcome == 'success' && steps.deploy.outputs.deferred != 'true'
         run: |
           set -uo pipefail
           TARGET="${{ secrets.DEPLOY_USER || 'deploy' }}@${{ secrets.DEPLOY_HOST }}"

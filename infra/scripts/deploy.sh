@@ -28,6 +28,23 @@
 # rollback is the safety valve, `--force-cadence "<reason>"` is an announced
 # override, and an expired freeze is STALE. A same-tag reconcile is never held.
 #
+# REEA-1690 — SERVE-WINDOW HYGIENE. Three defects from 2026-12-04 (17 serves /
+# 5 rollbacks in 3 h 45 m, each with a shopper-surface 503 window):
+#   1. GATE-READ PIN — a report/QA gate read pinned to one stamp was not a hold,
+#      so the head moved twice under the read (de574603/a61c7f67). `pin_guard`
+#      now refuses a head move while a LIVE pin is open (exit 3, recorded as
+#      `pin-hold`), same exceptions as the freeze. A pin is a lease (default
+#      2 h); an expired pin is STALE and does not defer.
+#   2. SERVE RATE CAP — more than two head flips in a trailing hour is churn.
+#      `serve_rate_guard` defers a third deploy (exit 3) unless it is a rollback
+#      or an explicit `--force-cadence` reason. Counted from the provenance
+#      ledger's served/reverted rows, never from prose.
+#   3. PROBE-GATED FLIP — a 10-request shopper-surface probe (serve-probe.sh) in
+#      the 60 s before and after the switch. A non-200 pre-flip blocks the flip
+#      (the old head keeps serving); a non-200 post-flip triggers an immediate
+#      rollback. The probe result is written to the ledger volume so
+#      GET /api/deploys publishes `serve_churn.last_probe`.
+#
 # REEA-1262 — ZERO-DOWNTIME BLUE/GREEN. The defect this fixes: the old
 # single-service deploy stopped the only shopper-facing build before the new one
 # could answer, so every push produced ~50 s of 503 / connection-refused. The
@@ -70,6 +87,12 @@ LEDGER=/opt/reemco/scripts/deploy-ledger.sh
 # REEA-1336 — the QA pass window (open/close/check). deploy.sh reads it before
 # it switches the served head; the app reads the same file for /api/deploys.
 QA_WINDOW=/opt/reemco/scripts/qa-window.sh
+# REEA-1690 — the serve-flip probe gate: 10 shopper-surface requests before and
+# after the switch; a non-200 blocks the flip or forces an immediate rollback.
+SERVE_PROBE=/opt/reemco/scripts/serve-probe.sh
+# REEA-1690 — the per-hour serve-event cap (AC-3). Override only with
+# --force-cadence or a rollback.
+SERVE_EVENTS_PER_HOUR_MAX=${SERVE_EVENTS_PER_HOUR_MAX:-2}
 
 TAG=""
 DRY_RUN=0
@@ -172,6 +195,111 @@ freeze_guard() {
   exit 3
 }
 
+# REEA-1690 — pin_guard <outgoing tag> <incoming tag>
+#
+# A report/QA gate READ pinned to one stamp is a third hold state in the same
+# gate (qa-window.sh pin-open writes it into the same ledger volume and
+# /api/deploys publishes it). While a LIVE pin is open this script refuses to
+# move the head (exit 3), records the refused pickup (`pin-hold`), and shares
+# the freeze's exceptions: a rollback is the safety valve, an explicit
+# --force-cadence reason is an announced override, and an expired pin is STALE.
+# A same-artifact reconcile does not move the head and is never held.
+pin_guard() {
+  local outgoing="$1" incoming="$2" pin state stale reason ticket stamp status
+  [ -x "$QA_WINDOW" ] || return 0
+  pin=$("$QA_WINDOW" pin-status 2>/dev/null || true)
+  [ -n "$pin" ] || return 0
+  state=$(printf '%s' "$pin" | jq -r '.state // "closed"' 2>/dev/null || echo "closed")
+  [ "$state" = "open" ] || return 0
+  stale=$(printf '%s' "$pin" | jq -r '.stale // false' 2>/dev/null || echo "false")
+  reason=$(printf '%s' "$pin" | jq -r '.stale_reason // empty' 2>/dev/null || true)
+  ticket=$(printf '%s' "$pin" | jq -r '.current.ticket // "unknown"' 2>/dev/null || echo "unknown")
+  stamp=$(printf '%s' "$pin" | jq -r '.current.stamp // ""' 2>/dev/null || true)
+
+  if [ "$stale" = "true" ]; then
+    log "pin: STALE ($reason) on ${stamp:-unknown} for $ticket — closing the stale pin; deploying ${outgoing:-none} -> $incoming"
+    "$QA_WINDOW" pin-sweep >>"$LOG" 2>&1 || log "warning: qa-window.sh pin-sweep failed — pin will be swept on the next deploy"
+    return 0
+  fi
+
+  if [ "$MODE" = "rollback" ]; then
+    log "pin: rollback — bypassed (restoring ${outgoing:-previous} -> $incoming; the safety valve is never blocked)"
+    return 0
+  fi
+
+  if [ -n "$FORCE_CADENCE" ]; then
+    log "pin: OVERRIDE — gate-read pin on $stamp for $ticket; deploying ${outgoing:-none} -> $incoming anyway: $FORCE_CADENCE"
+    return 0
+  fi
+
+  if [ -n "$incoming" ] && [ -n "$stamp" ] && [ "${stamp:0:12}" = "${incoming:0:12}" ]; then
+    log "pin: incoming $incoming is the pinned stamp — no head movement, deploying"
+    return 0
+  fi
+
+  status=$(printf '%s' "$pin" | jq -r '(.current.ticket // "unknown") + " pinned to " + ((.current.stamp // "unrecorded")[0:12]) + " since " + (.current.opened_at // "unknown") + " (lease until " + (.current.expires_at // "unknown") + ")"' 2>/dev/null || echo "unknown")
+  "$QA_WINDOW" pin-hold --incoming "$incoming" --run-id "$DEPLOY_RUN_ID" \
+    --reason "deploy refused by gate-read pin: ${outgoing:-none} -> $incoming (no head movement)" >>"$LOG" 2>&1 \
+    || log "warning: could not record the held pickup in the pin ledger"
+  log "pin: BLOCKED — gate-read pin $status; ${outgoing:-none} -> $incoming deferred (no head movement). Release with qa-window.sh pin-close, or re-run with --force-cadence '<reason>'."
+  exit 3
+}
+
+# REEA-1690 — serve_rate_guard <outgoing tag> <incoming tag>
+#
+# AC-3: at most two serve events per trailing hour unless a rollback is
+# required. Counted from the provenance ledger's served/reverted rows (the only
+# head-moving events), so the count is evidence, not a guess. A third deploy is
+# deferred (exit 3, nothing touched); the next hour's window lets it land. An
+# explicit --force-cadence reason overrides.
+serve_rate_guard() {
+  local outgoing="$1" incoming="$2" since hits
+  [ -x "$LEDGER" ] || { log "serve-rate: $LEDGER missing — guard skipped"; return 0; }
+  if [ "$MODE" = "rollback" ]; then
+    log "serve-rate: rollback — cap bypassed (the safety valve is never blocked)"
+    return 0
+  fi
+  if [ -n "$FORCE_CADENCE" ]; then
+    log "serve-rate: OVERRIDE — cap ignored for ${outgoing:-none} -> $incoming: $FORCE_CADENCE"
+    return 0
+  fi
+  since=$(( $(date -u +%s) - 3600 ))
+  hits=$("$LEDGER" show 2>/dev/null | jq --argjson since "$since" '
+    [ (.entries // [])[]
+      | select(.served_at != null)
+      | select((.event // "") == "served" or (.event // "") == "reverted")
+      | select((.served_at | fromdateiso8601) > $since) ]
+    | length' 2>/dev/null || echo 0)
+  case "$hits" in ''|*[!0-9]*) hits=0 ;; esac
+  if [ "$hits" -ge "$SERVE_EVENTS_PER_HOUR_MAX" ]; then
+    log "serve-rate: BLOCKED — $hits serve event(s) in the trailing 60 min (cap $SERVE_EVENTS_PER_HOUR_MAX); ${outgoing:-none} -> $incoming deferred (no head movement). Re-run later or pass --force-cadence '<reason>'."
+    exit 3
+  fi
+  log "serve-rate: $hits serve event(s) in the trailing 60 min (cap $SERVE_EVENTS_PER_HOUR_MAX) — deploying ${outgoing:-none} -> $incoming"
+  return 0
+}
+
+# REEA-1690 — serve_probe <pre|post> <tag> <base>
+#
+# AC-2: a 10-request shopper-surface probe in the 60 s before and after each
+# flip. `pre` measures the incoming slot on its loopback port (a non-200 blocks
+# the flip); `post` measures the public shopper surface (a non-200 triggers an
+# immediate rollback). The result row is written to the ledger volume by
+# serve-probe.sh and published by GET /api/deploys. Best-effort if the script
+# is missing (pre-REEA-1690 host sync): the stamp/health gate still runs.
+serve_probe() {
+  local phase="$1" tag="$2" base="$3"
+  [ -x "$SERVE_PROBE" ] || { log "probe: $SERVE_PROBE missing — probe gate skipped (pre-REEA-1690 sync)"; return 0; }
+  if "$SERVE_PROBE" run --tag "$tag" --phase "$phase" --base "$base" \
+      --requests "${SERVE_PROBE_REQUESTS:-10}" \
+      --window-seconds "${SERVE_PROBE_WINDOW_SECONDS:-60}" >>"$LOG" 2>&1; then
+    log "probe: $phase PASS — 10/10 shopper-surface 200 on $base for $tag"
+    return 0
+  fi
+  log "probe: $phase FAIL — at least one non-200 shopper-surface response on $base for $tag"
+  return 1
+}
+
 # REEA-1336 / REEA-1392 — cadence_guard <outgoing tag> <incoming tag>
 #
 # Exit 3 (a distinct code the workflow reports as "deferred", not "failed")
@@ -188,9 +316,16 @@ cadence_guard() {
   local outgoing="$1" incoming="$2" window state orphaned reason ticket status
   [ -x "$QA_WINDOW" ] || { log "cadence: $QA_WINDOW missing — guard skipped (pre-REEA-1336 sync)"; return 0; }
 
-  # REEA-1626 — a release-candidate freeze is checked first; it is the stricter
+  # REEA-1690 — a pinned gate read is checked first: it is the hold the
+  # 2026-12-04 incident violated. Then the freeze, then the serve-rate cap.
+  pin_guard "$outgoing" "$incoming"
+
+  # REEA-1626 — a release-candidate freeze is checked next; it is the stricter
   # hold and shares this guard's exceptions.
   freeze_guard "$outgoing" "$incoming"
+
+  # REEA-1690 — no more than two head flips per trailing hour.
+  serve_rate_guard "$outgoing" "$incoming"
 
   if [ "$MODE" = "rollback" ]; then
     log "cadence: rollback — guard bypassed (restoring ${outgoing:-previous} -> $incoming; the safety valve is never blocked)"
@@ -255,6 +390,15 @@ reconcile_ledger() {
 
 REPO=$(sed -n 's/^REEMCO_IMAGE_REPO=//p' "$RELEASE_ENV" | tail -1)
 REPO=${REPO:-ghcr.io/smartprogrammer93/reemco}
+# REEA-1690 — the public shopper surface the post-flip probe measures. Non-secret
+# site config; a bare host gets TLS, matching verify.sh.
+SITE=$(sed -n 's/^REEMCO_SITE_ADDRESS=//p' "$RELEASE_ENV" | tail -1)
+case "$SITE" in
+  http://*|https://*) : ;;
+  "") : ;;
+  *) SITE="https://$SITE" ;;
+esac
+SITE="${SITE%/}"
 PROFILES=$(sed -n 's/^REEMCO_COMPOSE_PROFILES=//p' "$RELEASE_ENV" | tail -1)
 PROFILE_ARGS=()
 for p in $PROFILES; do PROFILE_ARGS+=(--profile "$p"); done
@@ -475,7 +619,7 @@ fi
 cadence_guard "$ACTIVE_TAG" "$TAG"
 
 if [ "$DRY_RUN" = "1" ]; then
-  log "dry run: would start $TARGET with $TAG alongside $ACTIVE, switch the proxy only after health+search 200, then stop $ACTIVE"
+  log "dry run: would start $TARGET with $TAG alongside $ACTIVE, probe the slot 10x, switch the proxy only after health+search 200 and the pre-flip probe, probe the public surface 10x, then stop $ACTIVE"
   exit 0
 fi
 
@@ -509,6 +653,16 @@ if ! wait_ready "$TARGET" "$TAG"; then
   exit 1
 fi
 
+# REEA-1690 AC-2 — the 60 s BEFORE probe on the incoming slot's own port. Ten
+# shopper-surface requests must all be 200; any non-200 blocks the flip and the
+# old head keeps serving. Nothing has been switched yet, so this is reversible
+# by construction.
+if ! serve_probe pre "$TAG" "http://127.0.0.1:$(slot_port "$TARGET")"; then
+  log "pre-flip probe FAILED on $TARGET:$TAG — blocking the flip; $ACTIVE keeps serving ${ACTIVE_TAG:-nothing}"
+  compose stop "$TARGET" >>"$LOG" 2>&1 || true
+  exit 1
+fi
+
 if ! switch_upstream "$TARGET"; then
   log "caddy reload failed — proxy kept ${ACTIVE}:3000; stopping $TARGET (AC-3)"
   compose stop "$TARGET" >>"$LOG" 2>&1 || true
@@ -523,6 +677,21 @@ write_state "$NEW_BLUE" "$NEW_GREEN" "$TARGET"
 # served (and the revert below records the way back). REEA-1336 — the outgoing
 # stamp is recorded with it, so one row carries both sides of the transition.
 record_served "$TAG" "$TARGET" "served" "$ACTIVE_TAG"
+
+# REEA-1690 AC-2 — the 60 s AFTER probe on the public shopper surface. A
+# non-200 is an immediate rollback: the flip itself must not leave shoppers on
+# 503 for the verify gate's duration.
+if ! serve_probe post "$TAG" "$SITE"; then
+  log "post-flip probe FAILED for $TAG — switching the proxy back to $ACTIVE immediately"
+  if ! switch_upstream "$ACTIVE"; then
+    log "ROLLBACK SWITCH FAILED — page the on-call (proxy may still point at $TARGET)"
+  else
+    record_served "$ACTIVE_TAG" "$ACTIVE" "reverted" "$TAG"
+  fi
+  write_state "$NEW_BLUE" "$NEW_GREEN" "$ACTIVE"
+  compose stop "$TARGET" >>"$LOG" 2>&1 || true
+  exit 1
+fi
 
 if /opt/reemco/scripts/verify.sh --tag "$TAG"; then
   log "deploy verified: $TAG on $TARGET"
