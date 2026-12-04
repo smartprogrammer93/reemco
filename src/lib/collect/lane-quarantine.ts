@@ -1244,6 +1244,9 @@ export interface LaneFloorBreach {
   /** True only for a must-carry lane; a default-floor lane carries false. */
   requiredCoverage: boolean;
   floorReason?: string;
+  /** REEA-1676 — the scored population and excluded days behind the numbers. */
+  scoredPopulation: "non_synthetic" | "pooled";
+  excludedDays: string[];
 }
 
 /**
@@ -1288,6 +1291,8 @@ export function floorBreaches(
       recheckAt: row.recheckAt,
       requiredCoverage: Boolean(required),
       ...(required ? { floorReason: required.reason } : {}),
+      scoredPopulation: row.scored.population,
+      excludedDays: row.scored.excludedDays,
     });
   }
   out.sort(
