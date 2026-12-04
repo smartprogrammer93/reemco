@@ -140,6 +140,10 @@ describe("applyLaneAttempts — daily evidence from the serve telemetry", () => 
         answeredAfterTail: 0,
         syntheticAnsweredAfterFinalize: 0,
         syntheticAnsweredAfterTail: 0,
+        // REEA-1677 — a bucket this build creates carries the deferred
+        // counter from its first evidence (a measured 0, not an absent field).
+        deferred: 0,
+        syntheticDeferred: 0,
         // REEA-1441 R5(a)/(c) — the bucket's first evidence timestamp.
         startedAt: "2026-11-23T10:00:00.000Z",
       },
@@ -197,6 +201,10 @@ describe("applyLaneAttempts — daily evidence from the serve telemetry", () => 
       answeredAfterTail: 0,
       syntheticAnsweredAfterFinalize: 0,
       syntheticAnsweredAfterTail: 0,
+      // REEA-1677 — the deferred counter rides the same fold; nothing was
+      // refused a shared-reader slot on this serve, so it stays a measured 0.
+      deferred: 0,
+      syntheticDeferred: 0,
       // REEA-1441 R5(c) — the earliest bucket start is preserved.
       startedAt: "2026-11-23T10:00:00.000Z",
     });

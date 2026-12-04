@@ -63,6 +63,7 @@ import {
   LANE_BASIS_MATCH_DROP,
   LANE_QUERY_COUNTER_SHIPPED_AT,
   LANE_MATCH_DROP_COUNTER_SHIPPED_AT,
+  LANE_DEFERRED_COUNTER_SHIPPED_AT,
   LANE_QUARANTINE_MIN_ATTEMPTS,
   LANE_QUARANTINE_OWNER,
   LANE_QUARANTINE_SUCCESS_FLOOR,
@@ -199,6 +200,10 @@ export async function GET(req?: Request): Promise<Response> {
         population_counter_shipped_at: LANE_POPULATION_COUNTER_SHIPPED_AT,
         scored_population_note:
           "quarantine, meetsFloor and every weekly breach read the non-synthetic population (the population published as basis.by_population.non_synthetic) over the window days whose bucket carries the split from its first evidence; days that predate the split are excluded and named on each row's scored.excludedDays. When the non-synthetic denominator is below the min_attempts guard, the pooled attempt basis is used with scored.fallback_reason stated, so a lane that only receives bot traffic is still judged. The pooled attempt basis is still published as basis.attempt for transparency.",
+        // REEA-1677 — the scored basis excludes capacity deferrals, and the
+        // policy block says so beside the floor it applies to.
+        deferred_excluded: true,
+        deferred_counter_shipped_at: LANE_DEFERRED_COUNTER_SHIPPED_AT,
         query_counter_shipped_at: LANE_QUERY_COUNTER_SHIPPED_AT,
         match_drop_counter_shipped_at: LANE_MATCH_DROP_COUNTER_SHIPPED_AT,
         min_attempts: LANE_QUARANTINE_MIN_ATTEMPTS,
@@ -270,12 +275,15 @@ export async function GET(req?: Request): Promise<Response> {
           unit: "collector run (one adapter invocation per lane per serve)",
           numerator:
             "attempts - failures = runs that returned a usable answer; an explicit no-match off a payload the adapter trusts counts as answered",
-          denominator: "attempts = collector runs that settled for this lane",
+          denominator:
+            "attempts = collector runs that settled for this lane WITH a hop slot; a run the shared reader window deferred is published as deferred and is not in this denominator",
           population:
             "every served results page that dispatched the lane — bot/health-check, explicitly labelled probe and shopper serves pooled. REEA-1676: this block is published for transparency; the floor is scored on basis.scored (non-synthetic), not on this pooled rate. The per-population split rides by_population on each row.",
-          exclusions: "none in this block; the population split is published separately",
+          exclusions:
+            "REEA-1677 — a relay-dependent lane run whose shared-reader failure cause is relay_budget (the deployment-wide 20/60 s window spent) or relay_429 (the provider throttling it) never reached the retailer; it is published as deferred (lanes[].deferred / basis.deferred) and excluded from this denominator, the query denominator and the failure counts. The shelf basis still counts the serve, so a lane's shopper-visible absence stays visible",
           note:
             "the bounded retry ladder inside one collector run is ONE attempt, so it does not multiply this denominator",
+          deferred_counter_shipped_at: LANE_DEFERRED_COUNTER_SHIPPED_AT,
           // REEA-1623 — the scored basis carries its own coverage flag
           // (REEA-1621), so a reader does not have to join the window's
           // covered/missing days and reset_at by hand to learn that the

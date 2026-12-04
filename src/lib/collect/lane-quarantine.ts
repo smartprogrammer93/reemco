@@ -527,6 +527,8 @@ export interface LaneBasisBlocks {
   shelf: LaneShelfBasis;
   /** REEA-1589 — the match-drop basis, published beside the shelf basis. */
   match_drop: LaneMatchDropBasis;
+  /** REEA-1677 — runs deferred by the shared reader window (not in attempt/query). */
+  deferred: LaneDeferredBlock;
   by_population: {
     all: LanePopulationBasis;
     synthetic: LanePopulationBasis;
@@ -579,6 +581,15 @@ export function laneBasisTotals(
   queryCounterPresent: boolean;
   /** False when no recorded day carries a match-drop denominator at all. */
   matchDropCounterPresent: boolean;
+  /**
+   * REEA-1677 — relay-dependent runs the shared reader window DEFERRED (no
+   * slot: `relay_budget` / `relay_429`). Disjoint from `attempts`/`failures`:
+   * the retailer was never contacted, so these are published beside the scored
+   * basis instead of inside it.
+   */
+  deferred: number;
+  syntheticDeferred: number;
+  deferredCauses: Record<string, number>;
 } {
   const wanted = new Set(days);
   let attempts = 0;
@@ -602,12 +613,25 @@ export function laneBasisTotals(
   let syntheticOffersDropped = 0;
   let queryCounterPresent = false;
   let matchDropCounterPresent = false;
+  let deferred = 0;
+  let syntheticDeferred = 0;
+  const deferredCauses: Record<string, number> = {};
   for (const d of lane?.days ?? []) {
     if (!wanted.has(d.day)) continue;
     const dayAttempts = Math.max(0, d.attempts ?? 0);
     const dayFailures = Math.min(Math.max(0, d.failures ?? 0), dayAttempts);
     attempts += dayAttempts;
     failures += dayFailures;
+    // REEA-1677 — deferred runs are their own population, never folded into
+    // the attempt/query denominators. The cause map is clamped to the day's
+    // deferred total so a hand-edited blob cannot claim more than it recorded.
+    const dayDeferred = Math.max(0, d.deferred ?? 0);
+    deferred += dayDeferred;
+    syntheticDeferred += Math.min(Math.max(0, d.syntheticDeferred ?? 0), dayDeferred);
+    for (const [cause, countRaw] of Object.entries(d.deferredCauses ?? {})) {
+      const count = Math.min(Math.max(0, countRaw), dayDeferred);
+      if (count > 0) deferredCauses[cause] = (deferredCauses[cause] ?? 0) + count;
+    }
     const dayQueries = Math.min(Math.max(0, d.queries ?? 0), dayAttempts);
     const dayShelfServed = Math.max(0, d.shelfServed ?? 0);
     const dayShelfPresented = Math.min(Math.max(0, d.shelfPresented ?? 0), dayShelfServed);
@@ -684,6 +708,9 @@ export function laneBasisTotals(
     syntheticOffersDropped,
     queryCounterPresent,
     matchDropCounterPresent,
+    deferred,
+    syntheticDeferred,
+    deferredCauses,
   };
 }
 
@@ -899,6 +926,10 @@ export function laneBasisBlocks(
       partial: matchDropPartial,
       partial_reason: matchDropPartial ? LANE_MATCH_DROP_PARTIAL_REASON : null,
     },
+    // REEA-1677 — the deferred population beside the scored bases: a reader
+    // can see how many relay-dependent runs the shared window refused instead
+    // of reading that absence as a lane failure.
+    deferred: deferredBlockOf(t),
     by_population: {
       all: populationBasis(
         t.attempts,
@@ -1048,6 +1079,13 @@ export interface LaneHealthRow {
   /** REEA-1676 — which population the scored numbers were measured on, the
    *  days scored, the days excluded for predating the split, and any fallback. */
   scored: LaneScoredBasis;
+  /**
+   * REEA-1677 — relay-dependent runs the shared reader window deferred over
+   * this window. Excluded from `attempts`/`failures`/`successRate` (the
+   * retailer was never contacted) and published here so the population change
+   * is visible on the row itself.
+   */
+  deferred: number;
   /** REEA-1407 — today's PARTIAL UTC bucket, so a fix is observable before
    *  the seven COMPLETE days roll over (the weekly window lags by design). */
   today: {
@@ -1055,6 +1093,8 @@ export interface LaneHealthRow {
     attempts: number;
     failures: number;
     successRate: number | null;
+    /** REEA-1677 — today's deferred runs (same exclusion as the weekly row). */
+    deferred: number;
     /** REEA-1554 — the same three labelled bases over today's PARTIAL
      *  bucket. */
     basis: LaneBasisBlocks;
@@ -1100,6 +1140,12 @@ export function laneHealthTable(
     const dayBucket = (lane.days ?? []).find((d) => d.day === today);
     const todayAttempts = Math.max(0, dayBucket?.attempts ?? 0);
     const todayFailures = Math.min(Math.max(0, dayBucket?.failures ?? 0), todayAttempts);
+    const basis = laneBasisBlocks(lane, window.days, {
+      coveredDays: coverage.coveredDays,
+      missingDays: coverage.missingDays,
+      resetAt: coverage.resetAt,
+    });
+    const todayBasis = laneBasisBlocks(lane, [today]);
     rows.push({
       merchant,
       attempts: scored.attempts,
@@ -1112,19 +1158,19 @@ export function laneHealthTable(
       meetsFloor: successRate >= floor,
       requiredCoverage: isMustCarryLane(merchant),
       scored,
-      basis: laneBasisBlocks(lane, window.days, {
-        coveredDays: coverage.coveredDays,
-        missingDays: coverage.missingDays,
-        resetAt: coverage.resetAt,
-      }),
+      // REEA-1677 — the deferred population this row's scored basis excludes.
+      deferred: basis.deferred.runs,
+      basis,
       today: {
         day: today,
         attempts: todayAttempts,
         failures: todayFailures,
         successRate: todayAttempts > 0 ? 1 - todayFailures / todayAttempts : null,
+        // REEA-1677 — today's deferred runs beside today's scored basis.
+        deferred: todayBasis.deferred.runs,
         // REEA-1554 — today carries the same three labelled bases, over the
         // PARTIAL day bucket, so a fix is observable on the day it ships.
-        basis: laneBasisBlocks(lane, [today]),
+        basis: todayBasis,
       },
     });
   }
@@ -1293,6 +1339,52 @@ export interface LaneFailureCausesBlock {
   null_reason: string | null;
 }
 
+/**
+ * REEA-1677 — relay-dependent runs the shared reader window deferred. These
+ * are DISJOINT from the scored attempt/query denominators: the retailer was
+ * never contacted (the 20/60 s window was spent, or the provider throttled
+ * it), so counting them as lane failures measured the shared quota instead of
+ * the lane. Published beside the scored basis so the excluded population is
+ * visible, with the refusal cause that produced it.
+ */
+export interface LaneDeferredBlock {
+  basis: "deferred";
+  /** Runs deferred over the same days as the scored basis. */
+  runs: number;
+  /** The synthetic (bot/probe) subset. */
+  synthetic: number;
+  /** Which capacity refusal produced them (`relay_budget` / `relay_429`). */
+  causes: Record<string, number> | null;
+  counter_shipped_at: string | null;
+  null_reason: string | null;
+  note: string;
+}
+
+/** REEA-1677 — when the deferred counter shipped (same day as the cause counter). */
+export const LANE_DEFERRED_COUNTER_SHIPPED_AT = "2026-12-04";
+
+const LANE_DEFERRED_NULL_REASON =
+  "this bucket was written before the REEA-1677 deferred counter shipped (2026-12-04); its runs carry no capacity-refusal evidence";
+
+function deferredBlockOf(t: {
+  deferred: number;
+  syntheticDeferred: number;
+  deferredCauses: Record<string, number>;
+}): LaneDeferredBlock {
+  const runs = Math.max(0, t.deferred);
+  const causes = Object.keys(t.deferredCauses).length > 0 ? t.deferredCauses : null;
+  return {
+    basis: "deferred",
+    runs,
+    synthetic: Math.min(Math.max(0, t.syntheticDeferred), runs),
+    causes,
+    counter_shipped_at: runs > 0 ? LANE_DEFERRED_COUNTER_SHIPPED_AT : null,
+    null_reason: runs > 0 ? null : LANE_DEFERRED_NULL_REASON,
+    note:
+      "a deferred run was never contacted: the deployment-wide reader window had no slot (relay_budget) or the provider throttled it (relay_429). It is excluded from the attempt and query bases and published here instead, so a lane is not failed for a shared quota it never got; the shelf basis still counts the serve, so the shopper-visible absence stays visible",
+  };
+}
+
 const LANE_TIMING_NULL_REASON =
   "this bucket was written before the REEA-1659 late-answer counter shipped (2026-12-04); its recorded answers carry no settle-latency evidence";
 const LANE_CAUSE_NULL_REASON =
@@ -1360,6 +1452,9 @@ export interface LaneTodayRow {
   /** REEA-1554 — the same labelled attempt/query/shelf bases as the weekly
    *  table, over today's PARTIAL bucket only. */
   basis: LaneBasisBlocks;
+  /** REEA-1677 — runs the shared reader window deferred today (excluded from
+   *  the scored attempt/query bases above). */
+  deferred: number;
   /** REEA-1659 — recorded late answers (subsets of the answered attempts). */
   late_answers: LaneLateAnswersBlock;
   /** REEA-1659 — failed attempts by coarse cause. */
@@ -1387,6 +1482,7 @@ export function laneTodayTable(
     const failures = Math.min(Math.max(0, bucket?.failures ?? 0), attempts);
     const successRate = 1 - failures / attempts;
     const floor = laneSuccessFloor(merchant);
+    const basis = laneBasisBlocks(lane, [day]);
     rows.push({
       merchant,
       day,
@@ -1396,7 +1492,9 @@ export function laneTodayTable(
       successFloor: floor,
       meetsFloor: successRate >= floor,
       requiredCoverage: isMustCarryLane(merchant),
-      basis: laneBasisBlocks(lane, [day]),
+      basis,
+      // REEA-1677 — today's deferred runs, disjoint from the scored basis.
+      deferred: basis.deferred.runs,
       // REEA-1659 — the recorded late-answer and failure-cause evidence for
       // the same bucket, published beside the scored basis (never folded into
       // it) so the clock question is answerable from the payload.

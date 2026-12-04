@@ -155,6 +155,64 @@ export const LANE_FAILURE_CAUSES: readonly LaneFailureCause[] = [
   "unknown",
 ];
 
+/**
+ * REEA-1677 — the lanes whose only working hop is the SHARED reader relay
+ * (Next Store's Cloudflare-challenged Magento search, Lulu's blocked list
+ * route). Their plain fetch answers a challenge shell and the browser tier is
+ * dead on the deployed egress, so every usable answer is one provider call
+ * against the deployment-wide 20/60 s reader window.
+ */
+export const RELAY_DEPENDENT_LANES: readonly string[] = ["Next Store", "Lulu Hypermarket"];
+
+/** True for a lane that can only answer through the shared reader relay. */
+export function isRelayDependentLane(merchant: string): boolean {
+  return RELAY_DEPENDENT_LANES.includes(merchant);
+}
+
+/**
+ * REEA-1677 — the failure causes that mean "the shared reader window never
+ * gave this lane a slot", not "the retailer refused this lane". `relay_budget`
+ * is the fixed window already spent (no request left our egress);
+ * `relay_429` is the provider throttling that same window. Either way the
+ * retailer was never contacted, so the run is a capacity DEFERRAL.
+ */
+export const LANE_DEFERRED_CAUSES: readonly LaneFailureCause[] = ["relay_budget", "relay_429"];
+
+/**
+ * REEA-1677 — classify one serve's lane failure as a deferral. A relay-
+ * dependent lane whose failure cause is entirely a shared-reader capacity
+ * refusal is deferred: it is published as `deferred` and kept OUT of the
+ * scored attempt/query basis, because it never reached the retailer. A lane
+ * with any other cause (a challenge shell, a parse miss, a network error) is
+ * a real lane failure and stays in the basis.
+ *
+ * Measured on the served head 2026-12-04: of the classified Next Store
+ * failures in the first hour after the cause counter shipped, 402/464 (87%)
+ * were `relay_budget` — the 20/60 s window spent deployment-wide — while the
+ * same adapter answered the /api/echo probe cleanly whenever a slot was free.
+ * Scoring those as lane failures made the lane's rate a measurement of the
+ * shared quota, not of the lane.
+ */
+export function laneDeferredCause(
+  merchant: string,
+  causes: ReadonlyMap<string, number> | undefined,
+  failures: number,
+  attempts: number,
+): LaneFailureCause | null {
+  if (!isRelayDependentLane(merchant)) return null;
+  if (!causes || failures <= 0) return null;
+  // A deferral means NOTHING answered: if any run in the serve returned, the
+  // lane was given at least one slot and the serve is scored normally.
+  if (failures < attempts) return null;
+  let deferred = 0;
+  for (const [cause, count] of causes) {
+    if (!LANE_DEFERRED_CAUSES.includes(cause as LaneFailureCause)) return null;
+    deferred += Math.max(0, Math.floor(count));
+  }
+  if (deferred <= 0) return null;
+  return causes.get("relay_budget") ? "relay_budget" : "relay_429";
+}
+
 export function laneFailureCause(error: string | undefined): LaneFailureCause | null {
   if (!error) return null;
   if (/relay budget spent|cooling down|no relay slot|budget spent/i.test(error)) {
@@ -309,6 +367,17 @@ export interface LaneDayRecord {
   failureCauses?: Record<string, number>;
   syntheticFailureCauses?: Record<string, number>;
   /**
+   * REEA-1677 — DEFERRED runs: relay-dependent lane runs the shared reader
+   * window never gave a slot (cause `relay_budget` / `relay_429`). They never
+   * reached the retailer, so they are NOT in `attempts`/`failures`/`queries`;
+   * they are published here so the population change is visible instead of
+   * silent. `deferredCauses` names which refusal produced them. ABSENT means
+   * the day predates the counter.
+   */
+  deferred?: number;
+  syntheticDeferred?: number;
+  deferredCauses?: Record<string, number>;
+  /**
    * REEA-1441 — set when this day was reconstructed from the same-basis weekly
    * counters because the original per-day record was evicted from the shared
    * store. A derived day is real measured evidence (weekly total minus the
@@ -456,6 +525,27 @@ function normalizeCauseMap(raw: unknown, cap: number): Record<string, number> | 
     if (!LANE_FAILURE_CAUSES.includes(cause as LaneFailureCause)) continue;
     const count = Math.min(clampCount(n), Math.max(0, cap));
     if (count > 0) out[cause] = count;
+  }
+  return Object.keys(out).length > 0 ? out : undefined;
+}
+
+/**
+ * REEA-1677 — clamp a stored DEFERRED-cause map to the two capacity causes and
+ * to the bucket's own deferred count. ABSENT stays absent (a pre-ship day keeps
+ * its shape); a hostile value cannot claim more deferrals than the bucket
+ * recorded.
+ */
+function normalizeDeferredCauseMap(raw: unknown, cap: number): Record<string, number> | undefined {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return undefined;
+  const out: Record<string, number> = {};
+  let remaining = Math.max(0, cap);
+  for (const cause of LANE_DEFERRED_CAUSES) {
+    const n = Math.min(clampCount((raw as Record<string, unknown>)[cause]), remaining);
+    if (n > 0) {
+      out[cause] = n;
+      remaining -= n;
+    }
+    if (remaining === 0) break;
   }
   return Object.keys(out).length > 0 ? out : undefined;
 }
@@ -634,6 +724,26 @@ export function normalizeLaneHealthState(raw: unknown): LaneHealthState {
               ...(syntheticCauses ? { syntheticFailureCauses: syntheticCauses } : {}),
             };
           })(),
+          // REEA-1677 — deferred counters are disjoint from the scored basis,
+          // so they clamp only to their own totals. The cause map is written
+          // only when the day carries one, keeping a pre-ship day's shape.
+          ...(() => {
+            const deferred = clampCount((d as LaneDayRecord).deferred);
+            const syntheticDeferred = Math.min(
+              clampCount((d as LaneDayRecord).syntheticDeferred),
+              deferred,
+            );
+            const deferredCauses = normalizeDeferredCauseMap(
+              (d as LaneDayRecord).deferredCauses,
+              deferred,
+            );
+            if (deferred === 0) return {};
+            return {
+              deferred,
+              ...(syntheticDeferred > 0 ? { syntheticDeferred } : {}),
+              ...(deferredCauses ? { deferredCauses } : {}),
+            };
+          })(),
           // REEA-1441 — preserve the provenance of a reconstructed day.
           derived: typeof derivedRaw === "string" ? derivedRaw.slice(0, 80) : undefined,
           startedAt: cleanIso((d as LaneDayRecord).startedAt),
@@ -770,6 +880,10 @@ export function applyLaneAttempts(
     answeredAfterTail: 0,
     syntheticAnsweredAfterFinalize: 0,
     syntheticAnsweredAfterTail: 0,
+    // REEA-1677 — a bucket this build creates carries the deferred counter
+    // from its first evidence, so a 0 is a measured "nothing was deferred".
+    deferred: 0,
+    syntheticDeferred: 0,
     // REEA-1441 R5(a)/(c) — the bucket's first evidence timestamp.
     startedAt: iso,
   });
@@ -803,22 +917,38 @@ export function applyLaneAttempts(
       bucket.startedAt = iso;
     }
     ensureShelfAnswered(bucket);
-    bucket.attempts += attempts;
-    bucket.failures += failures;
-    // REEA-1554 — one serve is one query-basis attempt for this lane, however
-    // many collector runs the retry ladder spent inside it. `?? 0` keeps a
-    // state built before this counter shipped (or by a test) from producing
-    // NaN: an absent query field is an honest zero, not a broken rate.
-    bucket.queries = (bucket.queries ?? 0) + 1;
+    // REEA-1677 — a relay-dependent lane the shared reader window refused was
+    // never contacted: record it as DEFERRED and keep it out of the scored
+    // attempt/query basis. It still contributes its shelf evidence below (the
+    // serve painted; the lane simply had no slot), so the shopper-visible
+    // shelf basis is untouched by this classification.
+    const causes = failureCausesByLane.get(merchant);
+    const deferredCause = laneDeferredCause(merchant, causes, failures, attempts);
+    const scored = deferredCause === null;
     // The query-basis numerator shares this serve population: one answered
-    // serve per serve whose lane returned a usable answer.
-    const answered = failures < attempts ? 1 : 0;
-    bucket.queryAnswered = (bucket.queryAnswered ?? 0) + answered;
-    if (synthetic) {
-      bucket.syntheticQueries = (bucket.syntheticQueries ?? 0) + 1;
-      bucket.syntheticAttempts = (bucket.syntheticAttempts ?? 0) + attempts;
-      bucket.syntheticFailures = (bucket.syntheticFailures ?? 0) + failures;
-      bucket.syntheticQueryAnswered = (bucket.syntheticQueryAnswered ?? 0) + answered;
+    // serve per serve whose lane returned a usable answer. A deferred run
+    // answered nothing and is excluded from the denominator below.
+    const answered = scored && failures < attempts ? 1 : 0;
+    if (deferredCause) {
+      bucket.deferred = (bucket.deferred ?? 0) + attempts;
+      if (synthetic) bucket.syntheticDeferred = (bucket.syntheticDeferred ?? 0) + attempts;
+      const deferredCauses = (bucket.deferredCauses ??= {});
+      deferredCauses[deferredCause] = (deferredCauses[deferredCause] ?? 0) + attempts;
+    } else {
+      bucket.attempts += attempts;
+      bucket.failures += failures;
+      // REEA-1554 — one serve is one query-basis attempt for this lane, however
+      // many collector runs the retry ladder spent inside it. `?? 0` keeps a
+      // state built before this counter shipped (or by a test) from producing
+      // NaN: an absent query field is an honest zero, not a broken rate.
+      bucket.queries = (bucket.queries ?? 0) + 1;
+      bucket.queryAnswered = (bucket.queryAnswered ?? 0) + answered;
+      if (synthetic) {
+        bucket.syntheticQueries = (bucket.syntheticQueries ?? 0) + 1;
+        bucket.syntheticAttempts = (bucket.syntheticAttempts ?? 0) + attempts;
+        bucket.syntheticFailures = (bucket.syntheticFailures ?? 0) + failures;
+        bucket.syntheticQueryAnswered = (bucket.syntheticQueryAnswered ?? 0) + answered;
+      }
     }
     bucket.shelfServed = (bucket.shelfServed ?? 0) + shelfPainted;
     bucket.syntheticShelfServed = (bucket.syntheticShelfServed ?? 0) + syntheticShelfPainted;
@@ -850,34 +980,40 @@ export function applyLaneAttempts(
     // REEA-1659 — fold the serve's late-answer and failure-cause facts. The
     // late-answer counters are clamped to this serve's own answered attempts
     // (attempts - failures) so they stay subsets of the scored basis, and the
-    // cause map is clamped to the serve's failures.
-    const answeredThisServe = Math.max(0, attempts - failures);
-    if (answeredThisServe > 0) {
-      const lateFinalize = Math.min(
-        answeredAfterFinalizeByLane.get(merchant) ?? 0,
-        answeredThisServe,
-      );
-      const lateTail = Math.min(answeredAfterTailByLane.get(merchant) ?? 0, lateFinalize);
-      bucket.answeredAfterFinalize = (bucket.answeredAfterFinalize ?? 0) + lateFinalize;
-      bucket.answeredAfterTail = (bucket.answeredAfterTail ?? 0) + lateTail;
-      if (synthetic) {
-        bucket.syntheticAnsweredAfterFinalize =
-          (bucket.syntheticAnsweredAfterFinalize ?? 0) + lateFinalize;
-        bucket.syntheticAnsweredAfterTail =
-          (bucket.syntheticAnsweredAfterTail ?? 0) + lateTail;
+    // cause map is clamped to the serve's failures. A deferred run has no
+    // scored answer and no scored failure, so neither is folded for it.
+    if (scored) {
+      const answeredThisServe = Math.max(0, attempts - failures);
+      if (answeredThisServe > 0) {
+        const lateFinalize = Math.min(
+          answeredAfterFinalizeByLane.get(merchant) ?? 0,
+          answeredThisServe,
+        );
+        const lateTail = Math.min(answeredAfterTailByLane.get(merchant) ?? 0, lateFinalize);
+        bucket.answeredAfterFinalize = (bucket.answeredAfterFinalize ?? 0) + lateFinalize;
+        bucket.answeredAfterTail = (bucket.answeredAfterTail ?? 0) + lateTail;
+        if (synthetic) {
+          bucket.syntheticAnsweredAfterFinalize =
+            (bucket.syntheticAnsweredAfterFinalize ?? 0) + lateFinalize;
+          bucket.syntheticAnsweredAfterTail =
+            (bucket.syntheticAnsweredAfterTail ?? 0) + lateTail;
+        }
+      }
+      if (causes) {
+        const all = (bucket.failureCauses ??= {});
+        const synth = synthetic ? (bucket.syntheticFailureCauses ??= {}) : null;
+        for (const [cause, countRaw] of causes) {
+          const count = Math.min(countRaw, failures);
+          all[cause] = (all[cause] ?? 0) + count;
+          if (synth) synth[cause] = (synth[cause] ?? 0) + count;
+        }
       }
     }
-    const causes = failureCausesByLane.get(merchant);
-    if (causes) {
-      const all = (bucket.failureCauses ??= {});
-      const synth = synthetic ? (bucket.syntheticFailureCauses ??= {}) : null;
-      for (const [cause, countRaw] of causes) {
-        const count = Math.min(countRaw, failures);
-        all[cause] = (all[cause] ?? 0) + count;
-        if (synth) synth[cause] = (synth[cause] ?? 0) + count;
-      }
-    }
-    if (failures >= attempts) {
+    if (!scored) {
+      // REEA-1677 — a deferred run is not a lane failure, so it must neither
+      // start nor extend the all-failure streak. Only real lane outcomes move
+      // `failingSince`.
+    } else if (failures >= attempts) {
       // Every attempt failed: start or extend the streak.
       lane.failingSince ??= iso;
     } else {
