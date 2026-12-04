@@ -49,7 +49,10 @@ import {
 } from "@/components/ResultsStateLibrary";
 import { PRODUCTS } from "@/lib/feed";
 import { realCouponsFor } from "@/lib/price-composition";
-import { resultsShelfCards, resultsShelfSections, shelfSectionsFromProducts, RESULTS_PAGE_SIZE, CATEGORY_SHELF_CARDS, freshCardsForFlush, paintedIdsAfter, preferRicherSnapshot, shelfCardBudget, payloadIntentOf, heroCountOf, paintedShelfFromStagesSync, ledgerMerchantsOf } from "@/lib/results-shelf";
+import { resultsShelfCards, resultsShelfSections, shelfSectionsFromProducts, RESULTS_PAGE_SIZE, CATEGORY_SHELF_CARDS, freshCardsForFlush, paintedIdsAfter, preferRicherSnapshot, shelfCardBudget, payloadIntentOf, heroCountOf, paintedShelfFromStagesSync, ledgerMerchantsOf, similarRailPage, type SimilarRailPlan } from "@/lib/results-shelf";
+// REEA-1709 — the ONE per-lane coverage funnel (candidates_returned /
+// kept_in_scope / rendered) the strip, rail and coverage box all publish.
+import { funnelBasisOf, type LaneFunnel } from "@/lib/lane-funnel";
 // REEA-1430 — the zero-hero honesty decision: the ONE pure rule that says when
 // a shelf must state "no exact match" and which card is the closest one.
 import { zeroHeroDecision, type ZeroHeroDecision } from "@/lib/zero-hero";
@@ -987,6 +990,177 @@ function RecoveryShelf({
   );
 }
 
+/* REEA-1709 — the labelled more/similar rail. The shelf trim keeps the
+   comparison-led primary page; the candidates it could not spend a slot on are
+   NOT discarded: they render here as real cards (retailer, price, market,
+   stock) with a heading that names the category it matched on. When every card
+   on the rail is an in-scope product the heading says "More <q>"; when the
+   exact-match gate rejected the set it says "Similar <q> — not an exact match"
+   and each card carries the visible not-exact stamp. The "Show more" control
+   is a real locale-preserving link to ?page=N+1 (cold-loadable, back/forward
+   safe), never an infinite scroll. The aggregate funnel and the per-lane rows
+   ride the section's data attributes and its disclosure, so the strip, this
+   rail and the coverage line publish ONE definition and one number. */
+function SimilarRail({
+  plan,
+  funnelShelf,
+  query,
+  page,
+  country,
+  showOutOfStock,
+  locale,
+  queryId,
+  renderStartMs,
+  shareOrigin,
+}: {
+  plan: SimilarRailPlan;
+  /** REEA-1709 — the ONE served funnel promise the strip and the rail share. */
+  funnelShelf?: Promise<{ painted: boolean; answered: number; funnel?: LaneFunnel }>;
+  query: string;
+  page: number;
+  country: CountryCode | null;
+  showOutOfStock: boolean;
+  locale?: Locale;
+  queryId?: string;
+  renderStartMs?: number;
+  shareOrigin?: string;
+}) {
+  const probe = useProbeTag();
+  const l = locale ?? clientLocale();
+  const t = getStrings(l);
+  const ledger = use(funnelShelf ?? EMPTY_LEDGER);
+  const funnel = ledger.funnel ?? null;
+  if (plan.cards.length === 0) return null;
+  const title = plan.anyInScope
+    ? fill(t.similarRailMoreTitle, { q: query, n: plan.total, m: plan.stores })
+    : fill(t.similarRailNotExactTitle, { q: query, n: plan.total, m: plan.stores });
+  const nextHref = plan.hasMore
+    ? buildResultsHref(query, page + 1, country, showOutOfStock, probe)
+    : null;
+  const funnelJson = funnel
+    ? JSON.stringify({
+        basis: funnel.basis,
+        totals: {
+          candidates_returned: funnel.totals.candidatesReturned,
+          listings_returned: funnel.totals.listingsReturned,
+          kept_in_scope: funnel.totals.keptInScope,
+          rendered: funnel.totals.rendered,
+          rendered_in_market: funnel.totals.renderedInMarket,
+        },
+        answered: funnel.answered,
+        carriesInMarket: funnel.carriesInMarket,
+        shipsFromAbroad: funnel.shipsFromAbroad,
+        similarOnly: funnel.similarOnly,
+        failed: funnel.failed,
+        lanes: funnel.rows.map((row) => ({
+          merchant: row.merchant,
+          candidates_returned: row.candidatesReturned,
+          kept_in_scope: row.keptInScope,
+          rendered: row.rendered,
+        })),
+      })
+    : undefined;
+  return (
+    <section
+      className="rc-similar-rail"
+      aria-label={t.similarRailAria}
+      data-similar-rail="true"
+      data-similar-rail-kind={plan.anyInScope ? "more" : "similar"}
+      data-similar-rail-count={plan.cards.length}
+      data-similar-rail-total={plan.total}
+      data-similar-rail-stores={plan.stores}
+      data-similar-rail-basis={plan.basis}
+      data-similar-rail-has-more={plan.hasMore ? "1" : "0"}
+      data-funnel-candidates={funnel ? String(funnel.totals.candidatesReturned) : undefined}
+      data-funnel-kept={funnel ? String(funnel.totals.keptInScope) : undefined}
+      data-funnel-rendered={funnel ? String(funnel.totals.rendered) : undefined}
+      data-funnel-answered={funnel ? String(funnel.answered) : undefined}
+      data-funnel={funnelJson}
+      style={{ marginTop: "var(--rc-space-8)" }}
+    >
+      <h2
+        className="rc-similar-rail-title"
+        data-similar-rail-title="true"
+        style={{ font: "var(--rc-text-body)", color: "var(--rc-ink)", marginBottom: "var(--rc-space-2)" }}
+      >
+        {title}
+      </h2>
+      <ol className="rc-shelf rc-similar-shelf">
+        {plan.cards.map((p, i) => (
+          <li key={p.productId} className="rc-similar-item">
+            <ProductResultCard
+              product={p}
+              query={query}
+              rank={(page - 1) * PAGE_SIZE + i}
+              country={country}
+              showOutOfStock={showOutOfStock}
+              locale={locale}
+              renderStartMs={renderStartMs}
+              queryId={queryId}
+              shareOrigin={shareOrigin}
+              compact
+              {...(() => {
+                const inScope =
+                  (p.productScope === "primary" || p.productScope === "variant") &&
+                  p.matchReason !== "related";
+                return inScope
+                  ? {}
+                  : {
+                      matchStamp: {
+                        label: t.notExactMatchStamp,
+                        reason: t.matchStampRelated,
+                        reasonKey: "related",
+                      },
+                    };
+              })()}
+            />
+          </li>
+        ))}
+      </ol>
+      {nextHref ? (
+        <LocaleLink
+          className="rc-show-more focusable"
+          href={nextHref}
+          data-show-more="true"
+          aria-label={fill(t.showMoreResultsAria, { n: Math.min(RESULTS_PAGE_SIZE, plan.remaining) })}
+        >
+          {t.showMoreResults}
+        </LocaleLink>
+      ) : null}
+      {funnel ? (
+        <div className="rc-funnel" data-funnel-basis={funnel.basis}>
+          <p className="rc-funnel-line" data-funnel-line="true">
+            {fill(t.funnelLine, {
+              candidates: funnel.totals.candidatesReturned,
+              kept: funnel.totals.keptInScope,
+              rendered: funnel.totals.rendered,
+            })}
+          </p>
+          <p className="rc-funnel-basis" data-funnel-basis-label="true">
+            {fill(t.funnelBasisLabel, { page })}
+          </p>
+          <details className="rc-funnel-lanes">
+            <summary>{fill(t.funnelLine, {
+              candidates: funnel.totals.candidatesReturned,
+              kept: funnel.totals.keptInScope,
+              rendered: funnel.totals.rendered,
+            })}</summary>
+            <ul>
+              {funnel.rows.map((row) => (
+                <li key={row.merchant} data-funnel-lane={row.merchant}>
+                  <bdi className="lat">{row.merchant}</bdi>
+                  {" — "}
+                  {row.candidatesReturned} returned · {row.keptInScope} kept · {row.rendered} rendered
+                </li>
+              ))}
+            </ul>
+          </details>
+        </div>
+      ) : null}
+    </section>
+  );
+}
+
 /* REEA-1201 AC 7b-1 — the honest in-scope count line. `count` is the number of
    primary-scope cards the shelf actually renders (the payload's own scope
    decision, see results-shelf.ts), never the padded slot count. The query is
@@ -1254,7 +1428,7 @@ export default function ResultsClient(props: {
   stages?: Promise<LiveSearchResult>[];
   /** REEA-1478 — the exact ledger the served document paints, folded to the
    *  two numbers the counter needs (never the full product payload). */
-  ledgerShelf?: Promise<{ painted: boolean; answered: number }>;
+  ledgerShelf?: Promise<{ painted: boolean; answered: number; funnel?: LaneFunnel }>;
   /** REEA-283 server-render clock. Serialized into the streamed props so
    *  hydration reuses the SAME value the SSR freshness digit was computed
    *  from — no Date.now() recompute on either pass, no mismatch. */
@@ -1597,12 +1771,12 @@ const EMPTY_PAINTED_IDS: ReadonlySet<string> = new Set<string>();
  * this page (`ledgerMerchantsOf`), so the served counter equals the retailers
  * with a rendered offer row instead of every responder.
  */
-const EMPTY_LEDGER: Promise<{ painted: boolean; answered: number }> = Promise.resolve({ painted: false, answered: 0 });
+const EMPTY_LEDGER: Promise<{ painted: boolean; answered: number; funnel?: LaneFunnel }> = Promise.resolve({ painted: false, answered: 0 });
 
 function StageCollectionStrip(props: {
   stages: Promise<LiveSearchResult>[];
   /** REEA-1478 - the exact ledger fold from the page render. */
-  ledgerShelf?: Promise<{ painted: boolean; answered: number }>;
+  ledgerShelf?: Promise<{ painted: boolean; answered: number; funnel?: LaneFunnel }>;
   laneTotal: number;
   locale?: Locale;
   stopped?: boolean;
@@ -1663,7 +1837,7 @@ function StageCollectionStrip(props: {
 function StageRail(props: {
   stages: Promise<LiveSearchResult>[];
   /** REEA-1478 - the served document ledger fold, for the rail counter. */
-  ledgerShelf?: Promise<{ painted: boolean; answered: number }>;
+  ledgerShelf?: Promise<{ painted: boolean; answered: number; funnel?: LaneFunnel }>;
   query: string;
   page: number;
   locale?: Locale;
@@ -1708,6 +1882,9 @@ function StageAppend(props: {
   shareOrigin?: string;
   /** REEA-1141 — productIds painted by every earlier flush in this chain. */
   paintedIds?: ReadonlySet<string>;
+  /** REEA-1709 — the served funnel promise (the ONE definition the strip, the
+   *  rail and the coverage line cite). */
+  ledgerShelf?: Promise<{ painted: boolean; answered: number; funnel?: LaneFunnel }>;
 }) {
   const { stages, index, page, country, showOutOfStock } = props;
   const snap = use(stages[index]);
@@ -1803,6 +1980,28 @@ function StageAppend(props: {
     isFinalFlush && props.query.length > 0
       ? stagedSections(snap, props.query, props.country, props.showOutOfStock)
       : null;
+  // REEA-1709 — the labelled more/similar rail: the candidates the shelf trim
+  // kept as `more` render as real cards below the primary shelf instead of
+  // being discarded. It lands with the final flush (the stage that carries the
+  // candidate payload) and pages the combined order 20 at a time, so page 2 is
+  // the next 20 products on a cold load.
+  const railPainted = paintedIds.size + fresh.length;
+  // A page > 1 paints no primary shelf slice (the primary set is smaller than
+  // one page), so the rail is the whole page body there: do not gate it on
+  // `railPainted`.
+  const railPlan =
+    isFinalFlush &&
+    props.query.length > 0 &&
+    (railPainted > 0 || page > 1 || (snap.moreCandidates?.length ?? 0) > 0)
+      ? similarRailPage(
+          snap,
+          props.query,
+          page,
+          props.country,
+          props.showOutOfStock,
+          page === 1 ? railPainted : 0,
+        )
+      : null;
   const next = index + 1 < stages.length ? (
     <Suspense fallback={shelfStillEmpty ? <StagedGridGhost /> : null}>
       <StageAppend {...props} index={index + 1} paintedIds={nextPaintedIds} />
@@ -1826,6 +2025,20 @@ function StageAppend(props: {
           items={finalSections.accessory}
           locale={props.locale}
           queryId={props.queryId}
+        />
+      ) : null}
+      {railPlan && railPlan.cards.length > 0 ? (
+        <SimilarRail
+          plan={railPlan}
+          funnelShelf={props.ledgerShelf}
+          query={props.query}
+          page={page}
+          country={props.country}
+          showOutOfStock={props.showOutOfStock}
+          locale={props.locale}
+          queryId={props.queryId}
+          renderStartMs={props.renderStartMs}
+          shareOrigin={props.shareOrigin}
         />
       ) : null}
       {next}
@@ -2178,6 +2391,16 @@ function CoverageLine({
     <p
       className={`meta-stamp coverage-line${pendingStatus ? " has-status" : ""}${className ? " " + className : ""}`}
       style={{ color: "var(--rc-muted)", minHeight: `${coverageLhTier(locale)}lh` }}
+      /* REEA-1709 — the coverage surface cites the SAME ledger basis and the
+         same ANSWERED number the strip and the rail publish (the rendered
+         card population, all markets; "carry this" below is its in-market
+         subset, and "ships from abroad" the remainder). */
+      data-ledger-answered={String(
+        new Set(
+          products.flatMap((p) => (p.offers ?? []).map((o) => o.merchant).filter(Boolean)),
+        ).size,
+      )}
+      data-ledger-basis={funnelBasisOf(1)}
     >
       {parts.length > 0 ? (
         <span className="rc-partial">
@@ -2693,14 +2916,17 @@ export function renderedShelfAcrossStages(
   return Promise.all(
     stages.map((stage) =>
       Promise.resolve(stage).then((snap) => {
-        if (snap.replay === true) return [];
+        if (snap.replay === true) return { rows: [] as NormalizedProduct[], snap };
         try {
-          return stagedSections(snap, query, country, showOutOfStock).primary.slice(
-            (page - 1) * PAGE_SIZE,
-            page * PAGE_SIZE,
-          );
+          return {
+            rows: stagedSections(snap, query, country, showOutOfStock).primary.slice(
+              (page - 1) * PAGE_SIZE,
+              page * PAGE_SIZE,
+            ),
+            snap,
+          };
         } catch {
-          return [];
+          return { rows: [] as NormalizedProduct[], snap };
         }
       }),
     ),
@@ -2708,8 +2934,28 @@ export function renderedShelfAcrossStages(
     const seenIds = new Set<string>();
     const rows: NormalizedProduct[] = [];
     for (const view of views) {
-      if (!Array.isArray(view)) continue;
-      for (const p of view) {
+      for (const p of view.rows) {
+        if (seenIds.has(p.productId)) continue;
+        seenIds.add(p.productId);
+        rows.push(p);
+      }
+    }
+    // REEA-1709 — the served document also paints the labelled more/similar
+    // rail. Those cards carry offer rows, so a lane whose offer renders there
+    // answered on this page; the coverage sentence must read the SAME rendered
+    // population or it would keep calling those lanes "similar, none matched"
+    // above their own cards. The rail slice is the final stage's page plan.
+    const last = views.length > 0 ? views[views.length - 1] : null;
+    if (last && last.snap) {
+      const rail = similarRailPage(
+        last.snap,
+        query,
+        page,
+        country,
+        showOutOfStock,
+        rows.length,
+      );
+      for (const p of rail.cards) {
         if (seenIds.has(p.productId)) continue;
         seenIds.add(p.productId);
         rows.push(p);
@@ -2755,12 +3001,34 @@ function StageCoverage(props: {
   const snap = use(props.stages[props.stages.length - 1]);
   // REEA-1247 — the shelf truth is separate from the painted union: the union
   // includes related-band rows, which are suggestions, not results.
-  const shelfRows = use(
-    useMemo(
-      () => renderedShelfAcrossStages(props.stages, props.query, props.page, props.country, props.showOutOfStock),
-      [props.stages, props.query, props.page, props.country, props.showOutOfStock],
-    ),
-  );
+  // REEA-1709 — and it is the SAME painted population the strip and the rail
+  // publish: the budgeted paint chain over this run's own stages PLUS the
+  // labelled more/similar rail cards the document renders. Folding the page
+  // slice here instead would count a card the budget never painted, which is
+  // exactly the three-surfaces-disagree defect this ticket fixes.
+  const allSnapsPromise = useMemo(() => Promise.all(props.stages), [props.stages]);
+  const allSnaps = use(allSnapsPromise);
+  const shelfRows = useMemo(() => {
+    const painted = paintedShelfFromStagesSync(
+      allSnaps,
+      props.query,
+      props.page,
+      props.country,
+      props.showOutOfStock,
+    );
+    const lastSnap = allSnaps.length > 0 ? allSnaps[allSnaps.length - 1] : null;
+    const rail = lastSnap
+      ? similarRailPage(
+          lastSnap,
+          props.query,
+          props.page,
+          props.country,
+          props.showOutOfStock,
+          painted.length,
+        )
+      : { cards: [] as NormalizedProduct[] };
+    return [...painted, ...rail.cards];
+  }, [allSnaps, props.query, props.page, props.country, props.showOutOfStock]);
   // REEA-574 R1 + REEA-601 — contributor names are recomputed at paint time
   // from the rows the streamed blocks actually render (country / out-of-stock
   // selections included), so a name in the sentence always has ≥1 visible
@@ -2855,7 +3123,7 @@ function missedLanesOf(
 function StagedResults(props: {
   stages: Promise<LiveSearchResult>[];
   /** REEA-1478 - the exact ledger fold this document paints. */
-  ledgerShelf?: Promise<{ painted: boolean; answered: number }>;
+  ledgerShelf?: Promise<{ painted: boolean; answered: number; funnel?: LaneFunnel }>;
   query: string;
   page: number;
   country: CountryCode | null;
@@ -3061,6 +3329,24 @@ function StagedResults(props: {
   const products = finalSections
     ? finalSections.primary.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE)
     : null;
+  // REEA-1709 — the coverage sentence speaks for the SAME rendered population
+  // the shelf and the labelled rail paint: the primary page slice PLUS the
+  // rail cards this document renders. Without the rail here, a lane whose
+  // offers paint in the rail was still called "similar items, none matched"
+  // above its own card — the three-surfaces-disagree defect.
+  const coverageProducts = finalSnap
+    ? [
+        ...(products ?? []),
+        ...similarRailPage(
+          finalSnap,
+          query,
+          page,
+          country,
+          showOutOfStock,
+          (products ?? []).length,
+        ).cards,
+      ]
+    : [];
   // REEA-1430 — the zero-hero decision for the converged view, from the SAME
   // snapshot the shelf reads. It is computed here so both the empty branch and
   // the card branch state it in one place.
@@ -3422,7 +3708,7 @@ function StagedResults(props: {
               />
             ) : (
               <>
-            <CoverageLine notes={finalSnap.notes} products={products} query={query} locale={locale} unreachableLanes={props.unreachableLanes} exactModelCards={exactModelCardCount(products, query)} quarantine={props.quarantine} market={country ?? undefined} />
+            <CoverageLine notes={finalSnap.notes} products={coverageProducts} query={query} locale={locale} unreachableLanes={props.unreachableLanes} exactModelCards={exactModelCardCount(products ?? [], query)} quarantine={props.quarantine} market={country ?? undefined} />
             {/* REEA-964 — the honest empty state rides the primary position;
                 the related band renders BELOW it, clearly not a result.
                 REEA-1114 — case (b) names the filter that hid the rows and
@@ -3488,7 +3774,7 @@ function StagedResults(props: {
             {hiddenByStock > 0 ? (
               <HiddenMatchesLine count={hiddenByStock} filter="stock" country={country} locale={locale} onReveal={props.onRevealOutOfStock} />
             ) : null}
-            <CoverageLine notes={finalSnap.notes} products={products} query={query} locale={locale} pendingStatus={finalSnap.kuwaitPendingStatus} onRefresh={onRefresh} unreachableLanes={props.unreachableLanes} exactModelCards={exactModelCardCount(products, query)} quarantine={props.quarantine} market={country ?? undefined} missed={missedLanes} className="rc-coverage-top" />
+            <CoverageLine notes={finalSnap.notes} products={coverageProducts} query={query} locale={locale} pendingStatus={finalSnap.kuwaitPendingStatus} onRefresh={onRefresh} unreachableLanes={props.unreachableLanes} exactModelCards={exactModelCardCount(products ?? [], query)} quarantine={props.quarantine} market={country ?? undefined} missed={missedLanes} className="rc-coverage-top" />
             {/* REEA-1430 — a shelf whose rendered cards are all in-scope (no
                 hero) still says so above the first card. */}
             {finalZeroHero ? <ZeroHeroLine decision={finalZeroHero} query={query} locale={locale} /> : null}
@@ -3517,6 +3803,31 @@ function StagedResults(props: {
                 primary shelf, never above a primary-scope card. */}
             <AccessoryBand items={finalSections.accessory} locale={locale} queryId={props.queryId} />
             <RelatedBand items={finalSections.related} locale={locale} queryId={props.queryId} />
+            {/* REEA-1709 — the labelled more/similar rail on the converged
+                view: the candidates the shelf trim kept as `more` render as
+                real cards (retailer/price/market/stock), with the page's
+                "Show more" link when another page exists. */}
+            <Suspense fallback={null}>
+              <SimilarRail
+                plan={similarRailPage(
+                  finalSnap,
+                  query,
+                  page,
+                  country,
+                  showOutOfStock,
+                  page === 1 ? products.length : 0,
+                )}
+                funnelShelf={props.ledgerShelf}
+                query={query}
+                page={page}
+                country={country}
+                showOutOfStock={showOutOfStock}
+                locale={locale}
+                queryId={props.queryId}
+                renderStartMs={props.renderStartMs}
+                shareOrigin={props.shareOrigin}
+              />
+            </Suspense>
           </>
         )}
       </ResultsLayout>
@@ -3730,6 +4041,7 @@ function StagedResults(props: {
             renderStartMs={props.renderStartMs}
             queryId={props.queryId}
             shareOrigin={props.shareOrigin}
+            ledgerShelf={props.ledgerShelf}
           />
         </Suspense>
       </div>
@@ -3773,7 +4085,7 @@ function ResultsInner(props: {
   showOutOfStock?: boolean;
   stages?: Promise<LiveSearchResult>[];
   /** REEA-1478 - the served document ledger fold, for the strip counter. */
-  ledgerShelf?: Promise<{ painted: boolean; answered: number }>;
+  ledgerShelf?: Promise<{ painted: boolean; answered: number; funnel?: LaneFunnel }>;
   renderStartMs?: number;
   locale?: Locale;
   queryId?: string;
@@ -4206,6 +4518,28 @@ function ResultsInner(props: {
           />
           <AccessoryBand items={plainSections.accessory} locale={locale} queryId={props.queryId} />
           <RelatedBand items={plainSections.related} locale={locale} queryId={props.queryId} />
+          {/* REEA-1709 — the same labelled rail on the blocking/static
+              fallback, from the same payload's candidate set. */}
+          <Suspense fallback={null}>
+            <SimilarRail
+              plan={similarRailPage(
+                { products: allProducts },
+                query,
+                page,
+                country,
+                showOutOfStock,
+                page === 1 ? products.length : 0,
+              )}
+              query={query}
+              page={page}
+              country={country}
+              showOutOfStock={showOutOfStock}
+              locale={locale}
+              queryId={props.queryId}
+              renderStartMs={props.renderStartMs}
+              shareOrigin={props.shareOrigin}
+            />
+          </Suspense>
         </>
       )}
       </ResultsLayout>

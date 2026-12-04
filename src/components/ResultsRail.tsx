@@ -4,6 +4,8 @@ import { useEffect, useState } from "react";
 import { rememberCountry, type CountryCode } from "@/lib/country";
 import { rememberShowOutOfStock } from "@/lib/stock";
 import { clientLocale, fill, getStrings, type Locale } from "@/lib/i18n";
+// REEA-1709 — the ONE funnel basis label every ledger surface cites.
+import { funnelBasisOf } from "@/lib/lane-funnel";
 import type { LiveSearchResult } from "@/lib/collect/live-search";
 import type { NormalizedProduct } from "@/types/product";
 
@@ -175,11 +177,14 @@ function RailLiveCollection({
   c,
   locale,
   mustCarryMiss = false,
+  page = 1,
 }: {
   c: ReturnType<typeof countsOf>;
   locale?: Locale;
   /** REEA-1417 — a must-carry retailer is missing on this serve. */
   mustCarryMiss?: boolean;
+  /** REEA-1709 — the served page the funnel basis cites. */
+  page?: number;
 }) {
   const t = getStrings(locale ?? clientLocale());
   // REEA-1372 — no dispatched lanes known yet (the server fallback, before the
@@ -197,7 +202,7 @@ function RailLiveCollection({
         {c.empty > 0 ? ` · ${fill(t.railEmptyAnswer, { n: c.empty })}` : ""}
       </span>
       {c.partial || mustCarryMiss ? <span className="rc-rail-stamp">{t.railPartial}</span> : null}
-      <span className="rc-rail-note">{t.railNote}</span>
+      <span className="rc-rail-note" data-ledger-basis={funnelBasisOf(page)}>{t.railNote}</span>
     </div>
   );
 }
@@ -227,6 +232,7 @@ function RailBody({
   counts,
   ledgerAnswered,
   mustCarryMiss = false,
+  page = 1,
 }: {
   snap: RailSnapshot | null;
   country: CountryCode | null;
@@ -242,6 +248,8 @@ function RailBody({
   ledgerAnswered?: number;
   /** REEA-1417 — a must-carry retailer is missing on this serve. */
   mustCarryMiss?: boolean;
+  /** REEA-1709 — the served page the funnel basis cites. */
+  page?: number;
 }) {
   const c = countsOf(snap, ledgerAnswered);
   return (
@@ -257,7 +265,7 @@ function RailBody({
         hiddenByCountry={hiddenByCountry}
         counts={counts}
       />
-      <RailLiveCollection c={c} locale={locale} mustCarryMiss={mustCarryMiss} />
+      <RailLiveCollection c={c} locale={locale} mustCarryMiss={mustCarryMiss} page={page} />
       <RailDisclosure locale={locale} />
     </>
   );

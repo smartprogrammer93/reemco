@@ -385,6 +385,20 @@ const en = {
   matchStampSameBrand: "same brand",
   matchStampSimilarModel: "similar model",
   matchStampRelated: "similar product",
+  // REEA-1709 — the labelled more/similar rail below the primary shelf. It
+  // names the category it matched on ("More \u201c{q}\u201d" / "Similar
+  // \u201c{q}\u201d \u2014 not an exact match"), carries the count and the store
+  // count, and is the rendered home for the candidates the shelf trim used to
+  // discard. The basis line is the ONE funnel basis the strip and the rail
+  // cite, so the three surfaces publish one definition.
+  similarRailMoreTitle: "More \u201c{q}\u201d \u2014 {n} products from {m} stores",
+  similarRailNotExactTitle:
+    "Similar \u201c{q}\u201d \u2014 not an exact match \u00b7 {n} products from {m} stores",
+  similarRailAria: "More products for this search",
+  showMoreResults: "Show more",
+  showMoreResultsAria: "Show the next {n} results",
+  funnelLine: "{candidates} returned \u00b7 {kept} kept in scope \u00b7 {rendered} rendered",
+  funnelBasisLabel: "basis: live fan-out notes \u00b7 served page {page}",
   // REEA-1201 (Bet 7A-2) — the honest in-scope count line. The number is the
   // payload's primary-scope card count (never the padded shelf), so the line
   // says "in-scope" and names the query. Arabic carries its own dual/few/other
@@ -989,6 +1003,17 @@ const ar: typeof en = {
   matchStampSameBrand: "العلامة التجارية نفسها",
   matchStampSimilarModel: "طراز مشابه",
   matchStampRelated: "منتج مشابه",
+  // REEA-1709 — the AR side of the labelled more/similar rail. It names the
+  // category it matched on and states the "not an exact match" honesty only
+  // when the exact-match gate rejected the candidates.
+  similarRailMoreTitle: "المزيد من \u00ab{q}\u00bb \u2014 {n} منتجات من {m} متاجر",
+  similarRailNotExactTitle:
+    "منتجات مشابهة ل\u0640\u00ab{q}\u00bb \u2014 ليست مطابقة تامة \u00b7 {n} منتجات من {m} متاجر",
+  similarRailAria: "المزيد من المنتجات لهذا البحث",
+  showMoreResults: "عرض المزيد",
+  showMoreResultsAria: "عرض الـ{n} نتيجة التالية",
+  funnelLine: "{candidates} مُرجَعة \u00b7 {kept} محتفظ بها ضمن النطاق \u00b7 {rendered} معروضة",
+  funnelBasisLabel: "الأساس: ملاحظات الجلب الحي \u00b7 الصفحة {page}",
   // REEA-1201 (Bet 7A-2) — Arabic plural ladder for the honest count line.
   inScopeCountOne: "منتج واحد ضمن نطاق البحث عن «{q}»",
   inScopeCountDual: "منتجان ضمن نطاق البحث عن «{q}»",

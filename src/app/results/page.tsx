@@ -26,7 +26,10 @@ import { recoveryShelfCards } from "@/lib/recovery-shelf";
 // REEA-1141 AC-4 — the served streamed shelf's paint chain and its duplicate
 // fold: the SAME helpers the StageAppend boundaries run, so the counter can
 // never describe a different population than the page painted.
-import { paintedShelfCardsAcrossStages, duplicateCardsOf, ledgerMerchantsOfCards } from "@/lib/results-shelf";
+import { paintedShelfCardsAcrossStages, duplicateCardsOf, ledgerMerchantsOfCards, similarRailPage } from "@/lib/results-shelf";
+// REEA-1709 — the ONE per-lane coverage funnel (candidates_returned /
+// kept_in_scope / rendered) the strip, rail and coverage box all publish.
+import { laneFunnelOf } from "@/lib/lane-funnel";
 // REEA-1589 — the ONE listing identity the match-drop fold compares the
 // answered offers against the served cards on.
 import { normalizedListingUrlOf } from "@/lib/collect/types";
@@ -900,16 +903,36 @@ export default async function ResultsPage({
   // in render) so the server and the hydrated client suspend on the same
   // instance, and it resolves to two numbers — never the full product payload
   // or the merchant list, which would re-serialize the shelf into the document.
+  // REEA-1709 — the served ledger now also folds the labelled more/similar
+  // rail this document paints (the candidates the shelf trim kept as `more`),
+  // and publishes the ONE per-lane funnel every surface cites: the strip, the
+  // rail and the coverage box read this same promise, so they cannot publish
+  // three different answered-counts for one run. The rail page is the same
+  // helper the renderer uses, so the counter equals the document by
+  // construction.
   const ledgerShelf = paintedShelfCardsAcrossStages(
     servedStaged.stages,
     query,
     page,
     country,
     showOutOfStock,
-  ).then((cards) => ({
-    painted: cards.length > 0,
-    answered: ledgerMerchantsOfCards(cards, country).length,
-  }));
+  ).then(async (cards) => {
+    const last = await servedStaged.stages[servedStaged.stages.length - 1].catch(() => null);
+    const rail = last
+      ? similarRailPage(last, query, page, country, showOutOfStock, cards.length)
+      : { cards: [] as NormalizedProduct[] };
+    const funnel = last
+      ? laneFunnelOf(last, query, country, [...cards, ...rail.cards], page)
+      : undefined;
+    const answered = funnel
+      ? funnel.answered
+      : ledgerMerchantsOfCards(cards, country).length;
+    return {
+      painted: cards.length > 0 || rail.cards.length > 0,
+      answered,
+      funnel,
+    };
+  });
 
   return (
     <div className="results-viewport-reserve rc-page w-full py-6">

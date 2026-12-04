@@ -47,6 +47,8 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import { summarizeResponders, type LiveSearchResult } from "@/lib/collect/coverage";
 import { clientLocale, fill, getStrings, type Locale } from "@/lib/i18n";
 import { ledgerMerchantsOf, ledgerMerchantsOfCards, paintedShelfFromStagesSync } from "@/lib/results-shelf";
+// REEA-1709 — the ONE funnel basis label every ledger surface cites.
+import { funnelBasisOf } from "@/lib/lane-funnel";
 import type { CountryCode } from "@/lib/country";
 
 export interface CollectionCounts {
@@ -489,6 +491,7 @@ export default function CollectionStrip({
           data-collection-strip="true"
           data-collection-partial={partial ? "true" : "false"}
           data-collection-phase={phase}
+          data-ledger-basis={funnelBasisOf(page ?? 1)}
           aria-label={t.liveCollectionAria}
           aria-busy={busy ? "true" : undefined}
         >
