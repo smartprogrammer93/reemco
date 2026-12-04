@@ -85,6 +85,20 @@ describe("REEA-1430 AC-2 — ps5: the console is the hero, the controller is a c
     const v = verdict("ps5", "Sony PlayStation 5");
     expect(v.scope).toBe("hero");
   });
+
+  it("demotes a game that names the platform without a separator", () => {
+    // REEA-1541 — measured live on b9b1b6b: "Sony Demon's Souls PS5" led the
+    // ps5 shelf as the only hero while the eight DualSense controllers sat in
+    // recovery. The platform+game-word shape is media even without "- PS5".
+    for (const title of [
+      "Sony Demon's Souls PS5",
+      "PS5 Resident Evil Requiem Standard Edition PlayStation 5",
+    ]) {
+      const v = verdict("ps5", title);
+      expect(v.scope).toBe("accessory");
+    }
+  });
+
 });
 
 describe("REEA-1430 AC-3 — air fryer: the liner is not the appliance", () => {

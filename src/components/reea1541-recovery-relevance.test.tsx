@@ -15,7 +15,6 @@
  * closest match above real laptops.
  */
 import { cleanup, render } from "@testing-library/react";
-import { act } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const searchParams = new URLSearchParams();
@@ -116,7 +115,6 @@ function renderPlain(products: NormalizedProduct[], query: string, locale: "en" 
 
 const recoveryItems = () =>
   Array.from(document.querySelectorAll('[data-recovery-shelf="true"] [data-recovery-item="true"]'));
-const text = () => document.body.textContent ?? "";
 
 describe("AC-1/AC-3 — a microwave query leads with microwave ovens, not popcorn", () => {
   it("puts the microwave ovens above the popcorn, cookbook and washing machine", () => {
@@ -184,6 +182,25 @@ describe("AC-2 — the closest-match line follows the product type", () => {
     expect(closest).not.toBeNull();
     expect(closest?.textContent ?? "").toMatch(/HP Laptop/);
     expect(closest?.textContent ?? "").not.toMatch(/Laptop Bag/);
+  });
+});
+
+describe("ps5 — a game is not the console", () => {
+  it("puts the controller above a platform-suffix game on the recovery shelf", () => {
+    renderPlain(
+      [
+        product("game", "Sony Demon's Souls PS5", "Yousifi", 19.9),
+        product("controller", "Sony PS5 DualSense Wireless Controller", "Xcite", 20),
+      ],
+      "ps5",
+    );
+    expect(
+      document.querySelectorAll('[data-primary-section="true"] article.rc-card').length,
+    ).toBe(0);
+    const items = recoveryItems();
+    expect(items.length).toBeGreaterThan(0);
+    expect(items[0].textContent ?? "").toMatch(/DualSense|Controller/);
+    expect(items[0].textContent ?? "").not.toMatch(/Demon's Souls/);
   });
 });
 

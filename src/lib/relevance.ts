@@ -1072,6 +1072,18 @@ const CATEGORY_COMPLEMENT_RE =
 const CATEGORY_MEDIA_RE =
   /\b(discs?|blu-?ray|for (?:playstation|ps ?[345]|xbox|nintendo|switch))\b/i;
 const CATEGORY_HARDWARE_RE = /\b(console|controller|dualsense|gamepad|handheld)\b/i;
+/* REEA-1541 — the platform+game-title shape without the separator the media
+ * regex requires: "Sony Demon's Souls PS5" (suffix) and "PS5 Resident Evil
+ * Requiem Standard Edition PlayStation 5" (prefix) both led `ps5` as hero
+ * because the platform token alone counted as the class product. A title that
+ * names BOTH a gaming platform and a known game word, and names no hardware
+ * noun, is media. A console bundle that also says "Console" keeps its hero
+ * slot through CATEGORY_HARDWARE_RE. Kept beside the separator table so the
+ * media shape has one definition. */
+const CATEGORY_PLATFORM_RE =
+  /\b(ps ?[345]|playstation ?[345]|xbox(?: one| series [xs])?|nintendo switch)\b/i;
+const CATEGORY_GAME_WORD_RE =
+  /\b(souls|resident evil|ghost of tsushima|requiem|bounce|fifa|call of duty|assassin'?s creed|spider-?man|god of war|horizon|gran turismo|mortal kombat|tekken|street fighter|zelda|mario|pokemon|halo|forza|grand theft auto|gta|nba|madden|ea sports|ubisoft|capcom|square enix|bandai namco|activision|sega|game)\b/i;
 const CATEGORY_COMPLEMENT_AR = [
   "لعبة", "ألعاب", "لعبه", "حقيبة", "شنطة", "شنط", "ورق", "أكياس", "اكياس",
   "طعام", "وجبة", "وجبات", "كتاب", "بطاطس", "مجمد", "رقائق",
@@ -1120,6 +1132,13 @@ export function isCategoryComplementTitle(title: string): boolean {
   if (isAccessoryTitle(title)) return true;
   if (CATEGORY_COMPLEMENT_RE.test(lower)) return true;
   if (CATEGORY_MEDIA_RE.test(lower) && !CATEGORY_HARDWARE_RE.test(lower)) return true;
+  if (
+    CATEGORY_PLATFORM_RE.test(lower) &&
+    CATEGORY_GAME_WORD_RE.test(lower) &&
+    !CATEGORY_HARDWARE_RE.test(lower)
+  ) {
+    return true;
+  }
   return CATEGORY_COMPLEMENT_AR.some((w) => lower.includes(w));
 }
 

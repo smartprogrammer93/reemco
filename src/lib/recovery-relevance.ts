@@ -74,13 +74,14 @@ const RECOVERY_TYPES: readonly RecoveryProductType[] = [
     query: /\blaptops?\b|\bnotebooks?\b|\bmacbooks?\b/i,
     product: /\blaptops?\b|\bnotebooks?\b|\bmacbooks?\b|لابتوب|حاسوب|كمبيوتر/i,
     complements:
-      /\b(bags?|backpacks?|sleeves?|cases?|trolleys?|chargers?|stands?|docking|mouse|mice|keyboards?|monitors?|webcams?)\b|حقيبة|شنطة|حامل|شاحن/i,
+      /\b(bags?|backpacks?|sleeves?|cases?|trolleys?|chargers?|stands?|docking|mouse|mice|keyboards?|monitors?|webcams?|laptop (?:memory|ram|ssd|hdd)|memory (?:module|stick|kit)|ram (?:module|stick|kit))\b|حقيبة|شنطة|حامل|شاحن/i,
   },
   {
     id: "gaming-console",
     query: /\bps ?5\b|\bps5\b|\bplaystation ?5\b/i,
     product: /\b(console|controller|dualsense|gamepad|handheld|playstation ?5|ps ?5)\b|بلايستيشن|يد تحكم/i,
-    complements: /\b(games?|disc|blu-?ray|headset|charging|case|cover|media)\b|لعبة|ألعاب/i,
+    complements:
+      /\b(games?|disc|blu-?ray|headset|charging|case|cover|media|souls|resident evil|ghost of tsushima|requiem|bounce|fifa|call of duty|assassin'?s creed|spider-?man|god of war|horizon|gran turismo|mortal kombat|tekken|street fighter|zelda|mario|pokemon|halo|forza|grand theft auto|gta|nba|madden|ea sports)\b|لعبة|ألعاب/i,
   },
   {
     id: "air-conditioner",

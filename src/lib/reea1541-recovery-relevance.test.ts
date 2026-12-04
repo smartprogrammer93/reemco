@@ -244,9 +244,12 @@ describe("the measured defects, row by row", () => {
     expect(recoveryTypeMatchOf("فيتامين سي", "Vitamin C 1000mg Tablets")).toBe("same");
   });
 
-  it("laptop: a foldable table and a laptop bag are not laptops", () => {
+  it("laptop: a foldable table, a laptop bag and laptop memory are not laptops", () => {
     expect(recoveryTypeMatchOf("laptop", "Blow Molding Round Foldable Table")).toBe("different");
     expect(recoveryTypeMatchOf("laptop", "Wagon R Vibes Laptop Bag 5001 15.6 inches")).toBe("complement");
+    // Measured live on b9b1b6b: "Lexar 16GB DDR5 ... Laptop Memory" was named
+    // as the closest match above five real laptops.
+    expect(recoveryTypeMatchOf("laptop", "Lexar 16GB DDR5 5600MHz CL46 Laptop Memory")).toBe("complement");
     expect(recoveryTypeMatchOf("laptop", "HP Laptop 15.6 inch 512GB")).toBe("same");
   });
 });
