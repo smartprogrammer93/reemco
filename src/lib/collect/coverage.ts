@@ -160,6 +160,24 @@ export interface LiveSearchResult {
    * lead as soon as one exists.
    */
   seedLead?: boolean;
+  /**
+   * REEA-1689 — this snapshot is the LAST-GOOD STORED SHELF, served because
+   * the collection could not answer inside its window (the admission cap or a
+   * failed fan-out). It is never bundled data: the rows were written by a
+   * previous live fan-out of this deployment, and the stamp states its own
+   * collection moment and the missing lanes, so the shopper sees an honestly
+   * aged PARTIAL shelf instead of a bare error page. Absent = a live answer.
+   */
+  lastGoodShelf?: {
+    /** ISO collection moment of the stored shelf (not the serve clock). */
+    at: string;
+    /** Age of the shelf at serve time, in milliseconds. */
+    ageMs: number;
+    /** Lanes whose stored run carried an error note (or the failed live run). */
+    missingLanes: string[];
+    /** Why the shelf was served instead of a fresh collection. */
+    reason: "admission" | "collection";
+  };
 }
 
 /* Fixed presentation order for the coverage sentence — mirrors the COLLECTORS

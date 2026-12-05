@@ -603,6 +603,14 @@ const en = {
   collectionPartial: "PARTIAL",
   collectionAllAnswered: "ALL {total} ANSWERED · {time}",
   collectionNote: "Rows arrive as retailers answer. No price is guessed.",
+  /* REEA-1689 — the last-good shelf stamp: the collection could not answer in
+     this window, so the page shows the last stored shelf, PARTIAL, with its
+     own collection time and age and the lanes that did not answer. {time} is
+     Kuwait HH:MM, {age} a duration ("3h ago"), {names} retailer names. */
+  partialShelfTitle: "PARTIAL",
+  partialShelfBody: "Showing the last prices we collected at {time} ({age}). This window could not refresh them.",
+  partialShelfMissing: "Didn't answer: {names}.",
+  partialShelfCheckAgain: "Check again",
   /* REEA-1447 / REEA-1417 — the named-miss line above the ledger: a
      must-carry or zero-success retailer that answered nothing on this serve.
      At most two names are printed, then "and N more". */
@@ -1178,6 +1186,11 @@ const ar: typeof en = {
   collectionPartial: "جزئي",
   collectionAllAnswered: "كل {total} مجاب · {time}",
   collectionNote: "تصل الصفوف مع رد المتاجر. لا يُخمَّن أي سعر.",
+  /* REEA-1689 — AR counterpart of the last-good shelf stamp. */
+  partialShelfTitle: "جزئي",
+  partialShelfBody: "نعرض آخر الأسعار التي جمعناها في {time} ({age}). تعذّر تحديثها في هذه النافذة.",
+  partialShelfMissing: "لم يستجب: {names}.",
+  partialShelfCheckAgain: "تحقّق مرة أخرى",
   mustCarryMissOne: "لم يستجب {x} — قد تكون أسعاره غير مضمّنة",
   mustCarryMissMany: "لم يستجب {names} — قد تكون أسعارهم غير مضمّنة",
   mustCarryMissMore: "{n} أخرى",

@@ -95,6 +95,15 @@ import {
   writeEdgeClearance,
 } from "@/lib/collect/edge-clearance";
 import { mirrorSharedQuerySnapshot, replaySharedQuerySnapshot } from "@/lib/collect/query-layer";
+// REEA-1689 — the last-good shelf a bad collection window degrades to, with an
+// explicit PARTIAL stamp (shelf time, age, missing lanes) instead of a bare page.
+import {
+  LAST_GOOD_READ_BUDGET_MS,
+  readLastGoodShelf,
+  stampLastGoodShelf,
+  writeLastGoodShelf,
+} from "@/lib/collect/last-good-shelf";
+import type { SharedKv } from "@/lib/collect/kv";
 import { attachSeenRanges, type SeenRow } from "@/lib/seen-range";
 import { sanitizeExternalUrl } from "@/lib/safe-url";
 import { normalizedListingUrlOf } from "@/lib/collect/types";
@@ -7513,6 +7522,12 @@ export interface StagedCollectOptions {
    * serves only (lib/bot-ua.ts).
    */
   collapseStages?: boolean;
+  /**
+   * REEA-1689 — shared-store handle for the last-good shelf. Production leaves
+   * it unset (the shared KV binding is resolved internally); tests inject a
+   * fake so the degrade path can be proven without a live store.
+   */
+  lastGoodKv?: SharedKv | null;
 }
 
 /** Always-miss cache used when the caller injects its own fetchImpl: a
@@ -7860,13 +7875,29 @@ export function readLiveQueryMemo(
  * heading in its pending state; the deferred run behind the response folds the
  * real answer in through the follow-up feed (see the admitted entry below).
  * Nothing bundled: every number here is still a live-fetch product.
+ *
+ * REEA-1689 — when a last-good shelf exists (this instance's memo or the
+ * shared last-good entry), that shelf is painted instead of the empty shell,
+ * stamped PARTIAL with its own collection time, age and missing lanes. The
+ * deferred run still deepens the open page, so this is a degrade, not a
+ * replacement of the live path.
  */
-function renderBusySnapshot(probe: StagedRunProbe): LiveSearchResult {
-  // REEA-1516 AC-2 — a stale replay is a labelled live answer already on hand:
-  // a render that cannot get a slot serves it instead of an empty shell, and
-  // the deferred run deepens the open page through the follow-up feed. Only a
-  // truly cold query gets the honest empty pending shell.
-  if (probe.cached) return replaySnap(probe.q, probe.cached.value);
+function renderBusySnapshot(
+  probe: StagedRunProbe,
+  storedShelf: LiveSearchResult | null,
+  nowMs: number,
+): LiveSearchResult {
+  // REEA-1516 AC-2 — a stale memo answer is a labelled live answer already on
+  // hand: a render that cannot get a slot serves it instead of an empty shell.
+  // REEA-1689 — stamp it as the last-good shelf so the page paints it with an
+  // explicit PARTIAL stamp (the paint chain has nothing behind it here, so a
+  // paint-suppressed replay would leave the shopper with no shelf at all).
+  if (probe.cached) {
+    const stamped = stampLastGoodShelf(probe.cached.value, nowMs, "admission");
+    if (stamped) return stamped;
+    return replaySnap(probe.q, probe.cached.value);
+  }
+  if (storedShelf) return storedShelf;
   const snap = stagedSnapshot(probe.q, probe.country, [], probe.locale, []);
   for (const c of probe.collectors) {
     snap.notes.push({
@@ -7977,8 +8008,19 @@ export async function collectLiveResultsStagedAdmitted(
   // is never blocked behind this run.
   if (crawlerServe) return collectLiveResultsStaged(query, opts);
 
-  // Fail-closed for this render: serve the pending shell now.
-  const busy = renderBusySnapshot(probe);
+  // Fail-closed for this render: serve the last-good shelf (or the honest
+  // pending shell) now. REEA-1689 — the shared last-good entry is read on this
+  // path only, bounded, so a cold instance degrades to the stored shelf a
+  // sibling run wrote instead of dropping the query's shelf entirely.
+  const busyNowMs = Date.now();
+  const storedShelf = probe.cached
+    ? null
+    : await readLastGoodShelf(probe.cacheKey, busyNowMs, {
+        kv: opts.lastGoodKv,
+        reason: "admission",
+        budgetMs: LAST_GOOD_READ_BUDGET_MS,
+      });
+  const busy = renderBusySnapshot(probe, storedShelf, busyNowMs);
   let resolveConverged!: (snap: LiveSearchResult) => void;
   const queuedConverged = new Promise<LiveSearchResult>((resolve) => {
     resolveConverged = resolve;
@@ -8412,6 +8454,12 @@ export function collectLiveResultsStaged(
       if (current && !current.stale && !opts.refresh) return;
       cache.write(cacheKey, snap);
       if (snapshotsEnabled) void mirrorSharedQuerySnapshot(cacheKey, snap);
+      // REEA-1689 — keep the last NON-EMPTY shelf in its own longer-lived slot
+      // so a later empty answer cannot erase the shelf a bad window degrades
+      // to. Fire-and-forget behind the response; best-effort like the mirror.
+      if (snapshotsEnabled && snap.products.length > 0) {
+        void writeLastGoodShelf(cacheKey, snap, opts.lastGoodKv);
+      }
     },
     () => {},
   );
@@ -8524,6 +8572,11 @@ export function collectLiveResultsStaged(
     // next recycled instance replays instead of re-paying the fan-out. Same
     // single writer per run, behind the response, TTL = memo ceiling.
     if (snapshotsEnabled) void mirrorSharedQuerySnapshot(cacheKey, snap);
+    // REEA-1689 — same last-good slot as the converged write above, so the
+    // shelf survives an empty final answer (and every later empty run).
+    if (snapshotsEnabled && snap.products.length > 0) {
+      void writeLastGoodShelf(cacheKey, snap, opts.lastGoodKv);
+    }
   };
   void final.then(writeLiveAnswer, () => {});
   registerFollowUp(cacheKey, converged);
@@ -8575,7 +8628,34 @@ export function collectLiveResultsStaged(
       serveKind: "warm",
     };
   }
-  return { stages, final, allSettled, converged, adapterTelemetry, serveKind };
+  // REEA-1689 — a run that answered NOTHING while lanes failed is a collection
+  // that could not answer inside its window: degrade its painted answer to the
+  // query's last-good stored shelf (PARTIAL, with the failed run's missing
+  // lanes named), never to a bare empty page. A genuine empty (lanes answered,
+  // no errors) is left exactly as it was. The live chain behind the response is
+  // untouched, so the follow-up feed still folds the real answer in.
+  const withShelfFallback = (p: Promise<LiveSearchResult>): Promise<LiveSearchResult> =>
+    p.then(async (snap) => {
+      if (snap.products.length > 0) return snap;
+      const missing = snap.notes.filter((note) => Boolean(note.error)).map((note) => note.merchant);
+      if (missing.length === 0) return snap;
+      const shelf = await readLastGoodShelf(cacheKey, Date.now(), {
+        kv: opts.lastGoodKv,
+        reason: "collection",
+        missingLanes: missing,
+      });
+      return shelf ?? snap;
+    });
+  return {
+    stages: stages.map((stage, index) =>
+      index === stages.length - 1 ? withShelfFallback(stage) : stage,
+    ),
+    final: withShelfFallback(final),
+    allSettled,
+    converged,
+    adapterTelemetry,
+    serveKind,
+  };
 }
 
 /**
