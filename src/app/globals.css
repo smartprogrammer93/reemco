@@ -7471,3 +7471,51 @@ html[lang="ar"] *{
     margin-block-start: 0;
   }
 }
+
+/* ==========================================================================
+   REEA-1747 A — AR results fold at 1280×900. The AR h1 keeps its designed
+   type step and 1.7 leading, but the desktop head's 20px bottom padding +
+   24px margin made the AR pre-card chrome 24px taller than EN (the measured
+   AR/EN delta), pushing the first offer row to y=917 (>900). Tighten only the
+   AR head spacing at desktop by 24px (padding 20→12, margin 24→8); the price,
+   the h1 type step and the EN chrome are untouched.
+   ========================================================================== */
+@media (min-width: 1024px) {
+  [dir="rtl"] .rc-results-head {
+    padding-block-end: 12px;
+    margin-block-end: 8px;
+  }
+}
+
+/* ==========================================================================
+   REEA-1747 C — 375 results ledger: an unverified row's status label
+   ("Needs verification", scrollWidth 97) was clipped by the 110px status
+   column's 96px text box (text-overflow: ellipsis → "Needs verificati…").
+   Widen the status column by 8px (110 → 118) and let the label take a second
+   line whenever a narrower/reflowed column cannot hold it, so no
+   `.rc-offer-status-text` ever ellipsises. The legend wording is unchanged.
+   ========================================================================== */
+@media (max-width: 640px) {
+  .rc-ledger .rc-offer-row {
+    grid-template-columns: minmax(0, 1fr) 118px;
+  }
+  .rc-ledger .rc-offer-status {
+    white-space: normal;
+  }
+  .rc-ledger .rc-offer-status-text {
+    white-space: normal;
+    overflow-wrap: anywhere;
+    text-overflow: clip;
+  }
+}
+@container (max-width: 240px) {
+  .rc-ledger .rc-offer-row {
+    grid-template-columns: minmax(0, 1fr) 118px;
+  }
+  .rc-ledger .rc-offer-status-text {
+    white-space: normal;
+    overflow-wrap: anywhere;
+    text-overflow: clip;
+  }
+}
+

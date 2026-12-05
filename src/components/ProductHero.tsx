@@ -58,7 +58,7 @@ import { isProxiedImageSrc, proxiedImageSrc } from "@/lib/image-proxy";
 import ProxyRetryImage from "@/components/ProxyRetryImage";
 import { cheapestListedKwd, foldAlternativeRows } from "@/components/ProductResultCard";
 import { absoluteStamp, ageSeconds, localizedAgeFor, localizedAgeFromStamp } from "@/lib/relative-time";
-import { checkedAgeLabel, clientLocale, fill, getStrings, type Locale } from "@/lib/i18n";
+import { checkedAgeBareLabel, checkedAgeLabel, clientLocale, fill, getStrings, type Locale } from "@/lib/i18n";
 import { isStaleCoupon } from "@/lib/coupon-validity";
 import { offerStatusForLiveOffer } from "@/lib/offer-status";
 // REEA-1162 — one row per distinct retailer offer and a distinct-retailer
@@ -336,7 +336,11 @@ function HeroOfferRow({
         <OfferStatusToken status={status} locale={locale} />
       </div>
       <div className="rc-offer-cell is-checked">
-        <span className="rc-checked">{age == null ? t.dateUnknown : checkedAgeLabel(locale ?? clientLocale(), age)}</span>
+        {/* REEA-1747 B — the CHECKED header names the field, so the cell carries
+            the bare age. The full "Checked …" sentence clipped at the 80–92px
+            track (EN 96/92 at 1280, 96/89 at 768); the bare token fits without
+            widening the column, keeping the 16px gutter to the price cell. */}
+        <span className="rc-checked">{age == null ? t.dateUnknown : checkedAgeBareLabel(locale ?? clientLocale(), age)}</span>
       </div>
       <div className="rc-offer-cell is-cta">
         {/* REEA-1719 item 5 AC2 — every offer CTA names its retailer. Only the

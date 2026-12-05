@@ -4200,3 +4200,16 @@ body:has(.rc-dateline-strip) .site-header .rc-dateline {
   grid-column: auto;
 }
 
+/* ==========================================================================
+   REEA-1747 D — home drop card AR 1280. The AR meta line's inline box is 17px
+   against the shipped 16px leading, so `.rc-drop-checked` overflowed its 16px
+   row by 1px and the card reported scrollHeight 73 > clientHeight 72. Give the
+   AR meta line its real 17px leading so the row grows to its content; the card
+   is already `block-size:auto` (REEA-1719 item 4), so it grows with it and
+   scrollHeight = clientHeight. EN keeps 72 = 72.
+   ========================================================================== */
+[dir="rtl"] .rc-drop-card .rc-drop-checked {
+  line-height: 17px;
+}
+
+

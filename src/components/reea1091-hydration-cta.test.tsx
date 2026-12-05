@@ -22,7 +22,7 @@ import OfferCard from "@/components/OfferCard";
 import ProductHero from "@/components/ProductHero";
 import { PulseOfferCascade } from "@/components/CollectionPulse";
 import { resetSessionCacheForTests } from "@/lib/collect/useCollection";
-import { checkedAgeLabel } from "@/lib/i18n";
+import { checkedAgeBareLabel } from "@/lib/i18n";
 import type { CollectJob } from "@/lib/collect/types";
 import type { NormalizedProduct } from "@/types/product";
 
@@ -220,8 +220,9 @@ describe("REEA-1091 — ProductHero derives every age from the baked clock", () 
   it("renders the offer-row age from renderStartMs, not render time", async () => {
     const baked = await renderHero(COLLECTED_MS + 120_000);
     expect(baked.checked.length).toBeGreaterThan(0);
-    // 120s baked → "Checked 2m ago" (the REEA-1096 checkedAgeLabel ladder).
-    expect(baked.checked[0]).toBe(checkedAgeLabel("en", 120));
+    // 120s baked → "2m ago" (REEA-1747 B: the PDP CHECKED cell carries the
+    // bare age; the column header names the field).
+    expect(baked.checked[0]).toBe(checkedAgeBareLabel("en", 120));
     expect(baked.note.join(" ")).toContain("2 min ago");
   });
 
@@ -229,8 +230,8 @@ describe("REEA-1091 — ProductHero derives every age from the baked clock", () 
     // The mount clock is today, months after COLLECTED — proving the baked
     // path above did not silently read Date.now().
     const live = await renderHero(undefined);
-    expect(live.checked[0]).not.toBe(checkedAgeLabel("en", 120));
-    expect(live.checked[0]).toMatch(/Checked \d+[dh] ago|Checked \d+m ago/);
+    expect(live.checked[0]).not.toBe(checkedAgeBareLabel("en", 120));
+    expect(live.checked[0]).toMatch(/^(just now|\d+[smhd] ago)$/);
   });
 });
 

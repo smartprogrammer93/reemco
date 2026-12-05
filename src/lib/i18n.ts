@@ -1382,6 +1382,26 @@ export function checkedAgeLabel(locale: Locale, seconds: number): string {
 }
 
 /**
+ * REEA-1747 B — the PDP ledger's CHECKED column already names the field, so its
+ * cell carries the bare age ("1m ago" / "قبل دقيقتين") instead of repeating the
+ * verb. The full sentence ("Checked 1m ago") measured scrollWidth 96 against a
+ * 92px (1280) / 89px (768) track and ellipsised to "Checked 1m a…"; the bare
+ * token fits the same 80px minimum track, so the column and the 16px gutter to
+ * `.rc-price-sm` stay exactly as designed. Same relative age field in both
+ * locales, never "0s ago".
+ */
+export function checkedAgeBareLabel(locale: Locale, seconds: number): string {
+  const t = getStrings(locale);
+  const s = Math.max(0, Math.floor(seconds));
+  if (locale === "en") {
+    if (s < 60) return t.justNow;
+    return localizedAge("en", s);
+  }
+  if (s <= 5) return t.justNow;
+  return arabicAgePhrase(s);
+}
+
+/**
  * REEA-1096 D8 — the bare age phrase for the results meta line. The meta
  * line already says "collected live" / `جُمعت مباشرة`; concatenating the full
  * checked sentence produced `جُمعت مباشرة حُدِّث 4 دقائق`. This returns just

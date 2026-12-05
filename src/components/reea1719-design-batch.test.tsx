@@ -225,7 +225,9 @@ describe("REEA-1719 item 2 — PDP All offers grid", () => {
     const row = container.querySelector(".rc-offers-table .rc-offer-row") as HTMLElement;
     expect(row.querySelector(".rc-offer-cta")?.textContent).toBe("Go to Xcite");
     expect(row.querySelector(".rc-price-sm")?.textContent).toContain("KD");
-    expect(row.querySelector(".rc-checked")?.textContent).toContain("Checked");
+    // REEA-1747 B — the CHECKED column header names the field; the cell carries
+    // the bare relative age so it fits the 80–92px track without clipping.
+    expect(row.querySelector(".rc-checked")?.textContent).toMatch(/^(just now|\d+[mhd] ago)$/);
   });
 });
 
