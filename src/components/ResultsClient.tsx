@@ -96,7 +96,7 @@ import { collectedAgeLabel, clientLocale, fill, getStrings, type Locale } from "
 // REEA-1218 (Bet 8) — the static AR↔EN lexicon is browser-safe (no I/O); the
 // results surface reads it only for the substitution line and the Arabic
 // empty-state suggestions, so the lexicon ships as one static asset (AC-7).
-import { arabicQueryAlias } from "@/lib/arabic-lexicon";
+import { arabicQueryAlias, type ResolvedQuery } from "@/lib/arabic-lexicon";
 // REEA-1247 — nearest in-market recovery for the zero-offer page: pure, live
 // from the run's own snapshot products, and never a fabricated offer.
 import { nearestMatches } from "@/lib/zero-recovery";
@@ -341,8 +341,19 @@ function EmptyState({
  * substituting. The copy is Arabic by AC-3 even on an English-chrome view,
  * because the line is about the shopper's Arabic query.
  */
-function AliasSubstitutionLine({ query }: { query: string }) {
-  const alias = arabicQueryAlias(query);
+function AliasSubstitutionLine({
+  query,
+  resolvedQuery,
+}: {
+  query: string;
+  resolvedQuery?: ResolvedQuery;
+}) {
+  // REEA-1411 AC-3 — the server render's resolved-query record wins when it
+  // rides the payload; the client-side fold is the static-host fallback so the
+  // line and the payload can never name two different aliases.
+  const alias = resolvedQuery
+    ? { from: resolvedQuery.requested, to: resolvedQuery.resolved }
+    : arabicQueryAlias(query);
   if (!alias) return null;
   const t = getStrings("ar");
   return (
@@ -350,6 +361,8 @@ function AliasSubstitutionLine({ query }: { query: string }) {
       data-alias-substitution="true"
       data-alias-from={alias.from}
       data-alias-to={alias.to}
+      data-resolved-query={alias.to}
+      data-resolved-query-source={resolvedQuery?.source ?? "arabic_lexicon"}
       className="mt-2"
       style={{ font: "var(--rc-text-small)", color: "var(--rc-muted)" }}
     >
@@ -1386,6 +1399,10 @@ export default function ResultsClient(props: {
   /** Server-collected live set (REEA-114). Absent props fall back to the
    *  client-side feed read so tests and the static-export host still work. */
   query?: string;
+  /** REEA-1411 AC-3 — the server render's resolved-query record for the
+   *  served payload (requested spelling → curated alias). Absent = the query
+   *  was dispatched as typed. */
+  resolvedQuery?: ResolvedQuery;
   page?: number;
   products?: NormalizedProduct[];
   suggestions?: NormalizedProduct[];
@@ -3120,6 +3137,8 @@ function StagedResults(props: {
   /** REEA-1478 - the exact ledger fold this document paints. */
   ledgerShelf?: Promise<{ painted: boolean; answered: number; funnel?: LaneFunnel }>;
   query: string;
+  /** REEA-1411 AC-3 — the server render's resolved-query record. */
+  resolvedQuery?: ResolvedQuery;
   page: number;
   country: CountryCode | null;
   showOutOfStock: boolean;
@@ -3541,7 +3560,7 @@ function StagedResults(props: {
           {/* REEA-1218 AC-3 — the alias disclosure survives the provisional
               zero view too, so a still-converging Arabic query never looks
               like it silently swapped the shopper's language. */}
-          <AliasSubstitutionLine query={query} />
+          <AliasSubstitutionLine query={query} resolvedQuery={props.resolvedQuery} />
           {/* REEA-1270 AC R-2 — the near-miss correction survives this view
               too: a corrected query is named on the provisional zero page as
               well, never silently substituted. */}
@@ -3669,7 +3688,7 @@ function StagedResults(props: {
         {/* REEA-1218 AC-3 — the Arabic substitution line sits above the count
             line, so the shopper sees which Latin spelling answered their
             Arabic query before reading the true offer count. */}
-        <AliasSubstitutionLine query={query} />
+        <AliasSubstitutionLine query={query} resolvedQuery={props.resolvedQuery} />
         {/* REEA-1270 AC R-2 — the corrected Latin spelling this run actually
             dispatched, named above the count line. */}
         <NearMissCorrectionLine correction={finalSnap.correction} locale={locale} />
@@ -3946,7 +3965,7 @@ function StagedResults(props: {
       {/* REEA-1218 AC-3 — render the alias disclosure in the INITIAL streamed
           shell too, not only after convergence, so the served document already
           carries it for QA and the shopper sees it before the shelf lands. */}
-      <AliasSubstitutionLine query={query} />
+      <AliasSubstitutionLine query={query} resolvedQuery={props.resolvedQuery} />
       {/* REEA-1362 — the count/legend/coverage lines are suppressed in the
           degraded state: the degraded panel is the one story on screen (no
           "0 results" wording, no "none carry this" contradiction).
@@ -4092,6 +4111,8 @@ function StagedResults(props: {
 
 function ResultsInner(props: {
   query?: string;
+  /** REEA-1411 AC-3 — the server render's resolved-query record. */
+  resolvedQuery?: ResolvedQuery;
   page?: number;
   products?: NormalizedProduct[];
   suggestions?: NormalizedProduct[];
@@ -4397,6 +4418,7 @@ function ResultsInner(props: {
         stages={staged}
         ledgerShelf={props.ledgerShelf}
         query={query}
+        resolvedQuery={props.resolvedQuery}
         page={page}
         country={country}
         showOutOfStock={showOutOfStock} locale={locale}
@@ -4454,7 +4476,7 @@ function ResultsInner(props: {
       />
       {/* REEA-1218 AC-3 — the same Arabic substitution disclosure on the
           static-host / blocking fallback path. */}
-      <AliasSubstitutionLine query={query} />
+      <AliasSubstitutionLine query={query} resolvedQuery={props.resolvedQuery} />
       {/* REEA-1270 AC R-2 — the near-miss correction disclosure on the
           fallback path too. */}
       <NearMissCorrectionLine correction={props.correction} locale={locale} />

@@ -83,6 +83,27 @@ describe("REEA-1218 — Arabic substitution line", () => {
     );
     expect(container.querySelector("[data-alias-substitution]")).toBeNull();
   });
+
+  // REEA-1411 AC-3 — the server render's resolved-query record rides the
+  // served payload; the line must carry it verbatim, never a second fold.
+  it("carries the server resolved-query record into the payload attributes", () => {
+    const { container } = render(
+      <ResultsClient
+        query="بندول"
+        resolvedQuery={{ requested: "بندول", resolved: "panadol", source: "arabic_lexicon" }}
+        products={[washer]}
+        country="KW"
+        showOutOfStock={false}
+        locale="ar"
+      />,
+    );
+    const line = container.querySelector("[data-alias-substitution]");
+    expect(line).not.toBeNull();
+    expect(line?.getAttribute("data-resolved-query")).toBe("panadol");
+    expect(line?.getAttribute("data-resolved-query-source")).toBe("arabic_lexicon");
+    expect(line?.getAttribute("data-alias-from")).toBe("بندول");
+    expect(line?.getAttribute("data-alias-to")).toBe("panadol");
+  });
 });
 
 describe("REEA-1218 — Arabic empty state", () => {

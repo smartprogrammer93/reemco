@@ -65,6 +65,9 @@ import { localeAlternates } from "@/lib/locale-url";
 // REEA-1322 — the ONE canonical/search contract for a filtered results view.
 import { canonicalResultsSearch } from "@/lib/canonical-url";
 import { sanitizeSearchQuery, sanitizePage } from "@/lib/search-params";
+// REEA-1411 AC-3 — the query-level alias record rides the served payload so a
+// probe can name the alias hit instead of inferring it from the render.
+import { resolvedQueryOf } from "@/lib/arabic-lexicon";
 import { filterProductsByStock, resolveResultsStock } from "@/lib/stock";
 import { appendEvents } from "@/lib/event-store";
 import { isBotUserAgent } from "@/lib/bot-ua";
@@ -1062,6 +1065,9 @@ export default async function ResultsPage({
           search_performed through this value (FR-3.1). */}
       <ResultsClient
         query={query}
+        // REEA-1411 AC-3 — serialized into the served payload (RSC props), so
+        // `resolvedQuery` names the curated alias hit for QA.
+        resolvedQuery={resolvedQueryOf(query) ?? undefined}
         page={page}
         country={country}
         showOutOfStock={showOutOfStock}

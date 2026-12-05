@@ -21,6 +21,7 @@ import {
   arabicQueryAlias,
   foldArabicForMatch,
   normalizeArabicText,
+  resolvedQueryOf,
 } from "@/lib/arabic-lexicon";
 import {
   carriesQueryIdentity,
@@ -136,6 +137,23 @@ describe("REEA-1218 — scope gate reads the Arabic query", () => {
     expect(carriesFamilyAlias("بندول", "Panadol Advance 48 Tablets")).toBe(true);
     expect(carriesQueryIdentity("بندول", "Panadol Advance 48 Tablets")).toBe(true);
     expect(classifyProductScope("بندول", "Panadol Advance 48 Tablets").productScope).not.toBe("related");
+  });
+
+  // REEA-1411 AC-3 — the payload record names the alias hit (requested →
+  // resolved + source), so QA can tell a curated alias from a lucky token
+  // match. A Latin query stays absent (dispatched as typed).
+  it("names the alias hit in the payload record", () => {
+    expect(resolvedQueryOf("بندول")).toEqual({
+      requested: "بندول",
+      resolved: "panadol",
+      source: "arabic_lexicon",
+    });
+    expect(resolvedQueryOf("بانادول")).toEqual({
+      requested: "بانادول",
+      resolved: "panadol",
+      source: "arabic_lexicon",
+    });
+    expect(resolvedQueryOf("iphone 17 pro")).toBeNull();
   });
 
   it("does not demote accessories under an Arabic category query", () => {

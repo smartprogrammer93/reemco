@@ -539,6 +539,26 @@ export interface ArabicQueryAlias {
 }
 
 /**
+ * REEA-1411 AC-3 — the query-level traceability record the served results
+ * payload carries. It names the shopper's requested spelling, the spelling the
+ * live fan-out actually dispatched, and the table that resolved it, so a
+ * probe can tell a curated alias hit from a lucky token match instead of
+ * inferring it from the render. Null when the query was dispatched as typed.
+ */
+export interface ResolvedQuery {
+  requested: string;
+  resolved: string;
+  source: "arabic_lexicon";
+}
+
+/** The payload record for a query the curated Arabic alias table resolved. */
+export function resolvedQueryOf(query: string): ResolvedQuery | null {
+  const alias = arabicQueryAlias(query);
+  if (!alias) return null;
+  return { requested: alias.from, resolved: alias.to, source: "arabic_lexicon" };
+}
+
+/**
  * REEA-1218 — the ONE alias fold for a shopper query. Walks the query
  * left-to-right, preferring the longest curated phrase (قدر ضغط → pressure
  * cooker) and then a curated token (غسالة → washing machine). Unknown tokens
