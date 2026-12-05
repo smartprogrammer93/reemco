@@ -127,11 +127,22 @@ beforeEach(() => {
   vi.stubGlobal("fetch", stubFetch);
 });
 
-/** Body shape stays the REEA-377 minimum: verdict + build stamp only. */
-async function verdictOf(res: Response): Promise<{ ok: boolean; build: string }> {
+/**
+ * Body shape stays the REEA-377 minimum on a pass: verdict + build stamp only.
+ * REEA-1689 AC4 — a FAILED verdict must name the reason instead of being a
+ * bare `{ok:false}`; the reason is the failed step's safe summary (status
+ * codes/paths/counts, never query text).
+ */
+async function verdictOf(res: Response): Promise<{ ok: boolean; build: string; reason?: string }> {
   const body = (await res.json()) as Record<string, unknown>;
-  expect(Object.keys(body).sort()).toEqual(["build", "ok"]);
-  return body as { ok: boolean; build: string };
+  if (body.ok === true) {
+    expect(Object.keys(body).sort()).toEqual(["build", "ok"]);
+  } else {
+    expect(Object.keys(body).sort()).toEqual(["build", "ok", "reason"]);
+    expect(typeof body.reason).toBe("string");
+    expect(String(body.reason).length).toBeGreaterThan(0);
+  }
+  return body as { ok: boolean; build: string; reason?: string };
 }
 
 describe("REEA-1266 GET /api/health verdict under fan-out load", () => {

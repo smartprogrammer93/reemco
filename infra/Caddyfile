@@ -78,6 +78,18 @@
 	# (incl. /results and /search, streaming/RSC) gate that handle_response did
 	# not change proxied behaviour.
 	reverse_proxy {$REEMCO_APP_UPSTREAM:app:3000} {
+		# REEA-1689 — a BUSY app is not a dead app. The app is one Node process,
+		# so during a collection burst it may not accept a new connection for a
+		# few seconds; without a retry window Caddy answered its own 503 page
+		# immediately (measured 5/25 and 6/25 shopper queries, and even
+		# /__commit.txt, on 2026-12-05). Retry the same upstream for up to 30 s
+		# (inside the REEA-1697 health tolerance) before failing: a window that
+		# clears serves the shelf, and the app's own degrade path (last-good
+		# shelf + PARTIAL stamp) gets the request instead of a bare page.
+		# A genuinely dead slot still fails after 30 s, and the health check
+		# ejects it on its own schedule.
+		lb_try_duration 30s
+		lb_try_interval 500ms
 		# REEA-1262 — a 5xx FROM THE APP must not reach a shopper as an empty
 		# body either (AC-4). Match on the upstream status and replace the body
 		# with a readable page plus Retry-After; keep the upstream status code
@@ -121,6 +133,16 @@
 					header Content-Type "application/json"
 					respond "{\"ok\":false,\"status\":{rp.status_code},\"retry_after_s\":5}" {rp.status_code}
 				}
+			}
+			# REEA-1689 — the attestation stamp must never reach a verifier as
+			# the HTML maintenance page (AC4 allows a JSON 503 naming the
+			# reason). With the lb_try_duration window above a transient busy
+			# window normally returns the real stamp; this is the last resort
+			# when the upstream is genuinely down.
+			@stamp5xx path /__commit.txt
+			handle @stamp5xx {
+				header Content-Type "application/json"
+				respond "{\"ok\":false,\"status\":{rp.status_code},\"reason\":\"upstream unavailable\",\"retry_after_s\":5}" {rp.status_code}
 			}
 			handle {
 				header Content-Type "text/html; charset=utf-8"
@@ -181,6 +203,13 @@
 			handle @api5xx {
 				header Content-Type "application/json"
 				respond "{\"ok\":false,\"status\":{err.status_code},\"retry_after_s\":5}" {err.status_code}
+			}
+			# REEA-1689 — same attestation contract on the Caddy-origin error
+			# path: the stamp answers JSON naming the reason, never the HTML page.
+			@stamp5xx path /__commit.txt
+			handle @stamp5xx {
+				header Content-Type "application/json"
+				respond "{\"ok\":false,\"status\":{err.status_code},\"reason\":\"upstream unavailable\",\"retry_after_s\":5}" {err.status_code}
 			}
 			handle {
 				header Content-Type "text/html; charset=utf-8"

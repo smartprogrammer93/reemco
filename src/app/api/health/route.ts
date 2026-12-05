@@ -255,7 +255,7 @@ const BUILD_SHA = resolveBuildStamp();
 
 // Last funnel verdict, memory-only — same lifecycle as the rate-limit buckets
 // in lib/rate-limit.ts; a new instance simply re-runs the funnel once.
-let lastVerdict: { ok: boolean } | null = null;
+let lastVerdict: { ok: boolean; reason?: string } | null = null;
 
 // REEA-1266 — when the last FULL walk proved the results hop (real cards + a
 // freshness chip), and when. A capacity-deferred shell replays that proof
@@ -288,11 +288,15 @@ function clientKey(req: NextRequest): string {
   return (fwd ? fwd.split(",")[0].trim() : "") || req.headers.get("x-real-ip") || "unknown";
 }
 
-function verdictResponse(ok: boolean): Response {
+function verdictResponse(ok: boolean, reason?: string | null): Response {
   // REEA-1547 — the 200 and the 503 are both live-read answers. The body stays
   // the REEA-377 minimum; only the no-store contract is added here.
+  // REEA-1689 AC4 — a 503 must NAME the reason instead of being a bare
+  // verdict, so a verifier can tell a broken funnel from a proxy window. The
+  // reason is the failed step's own safe summary (status codes/paths/counts,
+  // never query text or identifiers).
   return Response.json(
-    { ok, build: BUILD_SHA },
+    ok ? { ok, build: BUILD_SHA } : { ok, build: BUILD_SHA, reason: reason ?? "funnel check failed" },
     { status: ok ? 200 : 503, headers: withNoStore() },
   );
 }
@@ -337,7 +341,7 @@ async function walk(req: NextRequest): Promise<Response> {
   // the funnel runs (and caches its verdict); past it the cached verdict is
   // replayed so repeated hits do not each re-walk home → results → product.
   const gate = await checkRateLimitShared(clientKey(req), Date.now());
-  if (!gate.allowed && lastVerdict) return verdictResponse(lastVerdict.ok);
+  if (!gate.allowed && lastVerdict) return verdictResponse(lastVerdict.ok, lastVerdict.reason);
 
   // REEA-1044: the scheduled probe runs on the self-hosted box behind Caddy.
   // Deriving the origin from req.url makes the probe depend on the public
@@ -518,6 +522,6 @@ async function walk(req: NextRequest): Promise<Response> {
   const detail = `origin=${origin} fixture=${FIXTURE_QUERY} checks=${JSON.stringify(checks)} failedAt=${JSON.stringify(failed)} checkedAt=${checkedAt}`;
   if (ok) console.log(`health pass ${detail}`);
   else console.error(`health FAIL ${detail}`);
-  lastVerdict = { ok };
-  return verdictResponse(ok);
+  lastVerdict = { ok, reason: ok ? undefined : failed[0] };
+  return verdictResponse(ok, failed[0]);
 }
