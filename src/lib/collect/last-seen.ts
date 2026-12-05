@@ -29,7 +29,7 @@
  * Server-only module (node:fs through the same paths store.ts uses); never
  * import it from client code.
  */
-import { mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { randomUUID } from "node:crypto";
 import { join } from "node:path";
 import type { CountryCode } from "@/lib/country";
@@ -107,10 +107,38 @@ function diskFile(dir = COLLECT_CACHE_DIR): string {
   return join(dir, "last-seen.json");
 }
 
+/**
+ * REEA-1722 — process memo for the degraded disk table.
+ *
+ * Every per-merchant read above falls through to this table when the shared
+ * store answers nothing (a COLD query has no `seen:*` key at all, so every
+ * silent lane in a cold fan-out lands here), and the table is one whole-file
+ * JSON parse: 973 KB / 227 entries on a served box, ~7 ms each. A 20-query
+ * crawler burst therefore parsed it ~250 times — ~1.7 s of synchronous
+ * event-loop blocking, which is exactly the chunk the REEA-1703 static probe
+ * measures (QA's `/__commit.txt` p75 0.571 s against the 0.5 s budget).
+ *
+ * The memo is validated by the file's own mtime+size, so any write (this
+ * process or another worker) is seen on the next read; `writeTable` clears it
+ * explicitly for same-tick writes. Semantics are unchanged — the same table
+ * bytes answer every lookup — only the repeated parse is removed. The KV path
+ * is untouched: a shared-store hit never reaches this layer.
+ */
+let diskTableMemo: { file: string; stamp: string; table: LastSeenTable } | null = null;
+
 function readTable(dir?: string): LastSeenTable {
+  const file = diskFile(dir);
   try {
-    return JSON.parse(readFileSync(diskFile(dir), "utf8")) as LastSeenTable;
+    const stat = statSync(file);
+    const stamp = `${stat.mtimeMs}:${stat.size}`;
+    if (diskTableMemo && diskTableMemo.file === file && diskTableMemo.stamp === stamp) {
+      return diskTableMemo.table;
+    }
+    const table = JSON.parse(readFileSync(file, "utf8")) as LastSeenTable;
+    diskTableMemo = { file, stamp, table };
+    return table;
   } catch {
+    diskTableMemo = null;
     return {};
   }
 }
@@ -121,6 +149,9 @@ function writeTable(table: LastSeenTable, dir?: string): void {
   const tmp = `${file}.${randomUUID()}.tmp`;
   writeFileSync(tmp, JSON.stringify(table));
   renameSync(tmp, file);
+  // REEA-1722 — a same-millisecond rename may not move mtime+size; the writer
+  // knows the table it just wrote, so drop the memo instead of guessing.
+  diskTableMemo = null;
 }
 
 /**
