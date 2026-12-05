@@ -3324,24 +3324,34 @@ function StagedResults(props: {
   const products = finalSections
     ? finalSections.primary.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE)
     : null;
+  // REEA-1735 — the shelf body for page N is the COMBINED-order slice the
+  // streamed renderer paints (primary shelf + the serve's more/similar
+  // candidates), not the primary partition alone. The measured
+  // washing-machine serve carries 4 primary cards and 40 candidates, so
+  // slicing `primary` for `?page=2` returned an empty array while the served
+  // document (JS off) painted a full 20-card candidate page. `similarRailPage`
+  // is the ONE page-slice definition (REEA-1709), so both render paths read it
+  // and cannot disagree.
+  const railPlan = finalSnap
+    ? similarRailPage(
+        finalSnap,
+        query,
+        page,
+        country,
+        showOutOfStock,
+        page === 1 ? (products ?? []).length : 0,
+      )
+    : null;
+  // REEA-1735 — the page is painted when EITHER the primary slice or the
+  // combined-order page slice carries cards. A page 2 with an empty primary
+  // slice is a full candidate shelf, never a zero-result page.
+  const pageHasCards = (products ?? []).length > 0 || (railPlan?.cards.length ?? 0) > 0;
   // REEA-1709 — the coverage sentence speaks for the SAME rendered population
   // the shelf and the labelled rail paint: the primary page slice PLUS the
   // rail cards this document renders. Without the rail here, a lane whose
   // offers paint in the rail was still called "similar items, none matched"
   // above its own card — the three-surfaces-disagree defect.
-  const coverageProducts = finalSnap
-    ? [
-        ...(products ?? []),
-        ...similarRailPage(
-          finalSnap,
-          query,
-          page,
-          country,
-          showOutOfStock,
-          (products ?? []).length,
-        ).cards,
-      ]
-    : [];
+  const coverageProducts = finalSnap ? [...(products ?? []), ...(railPlan?.cards ?? [])] : [];
   // REEA-1430 — the zero-hero decision for the converged view, from the SAME
   // snapshot the shelf reads. It is computed here so both the empty branch and
   // the card branch state it in one place.
@@ -3460,8 +3470,11 @@ function StagedResults(props: {
     // NOT still pending, so the degraded view must not sit behind this gate.
     // `settled=false` keeps its provisional meaning only for the genuinely
     // pending case.
+    // REEA-1735 — a page that paints the combined-order slice (page 2+) is not
+    // a zero page even when its primary slice is empty, so it must not be
+    // parked in the provisional-zero shell (which has no rail).
     const provisionalZero =
-      products.length === 0 && finalSnap.settled === false && !feedDone && !finalDegraded;
+      !pageHasCards && finalSnap.settled === false && !feedDone && !finalDegraded;
     if (provisionalZero) {
       // REEA-1156 D11 — a finalized-at-budget zero must NOT unmount the
       // designed empty panel while the follow-up feed is still pending: that
@@ -3682,7 +3695,7 @@ function StagedResults(props: {
             {finalSnap.deviceLeadPending ? <DeviceLeadPendingRow locale={locale} /> : null}
           </>
         )}
-        {products.length === 0 && query.length > 0 ? (
+        {!pageHasCards && query.length > 0 ? (
           <>
             {/* REEA-1156 D11 — the partial-response banner sits ABOVE the
                 designed empty panel on a zero-row page, so the explanation
@@ -3775,27 +3788,29 @@ function StagedResults(props: {
             {/* REEA-1430 — a shelf whose rendered cards are all in-scope (no
                 hero) still says so above the first card. */}
             {finalZeroHero ? <ZeroHeroLine decision={finalZeroHero} query={query} locale={locale} /> : null}
-            <ResultsGrid
-              products={products}
-              query={query}
-              page={page}
-              country={country}
-              showOutOfStock={showOutOfStock} locale={locale}
-              renderStartMs={props.renderStartMs}
-              queryId={props.queryId}
-              shareOrigin={props.shareOrigin}
-              /* REEA-835/847 — batch-pending only while the Kuwait batch may
-                  still land: a finalized-at-budget snapshot clears when the
-                  follow-up feed has answered (the REEA-437 one-shot grammar);
-                  a converged snapshot was never pending. The card decides the
-                  withhold on its own flagged offer (zero Kuwait-primary
-                  rendered, or the lead is non-KWD — REEA-847). */
-              kuwaitBatchPending={finalSnap.settled === false && !feedDone}
-              kuwaitPendingStatus={finalSnap.kuwaitPendingStatus === true}
-              /* REEA-1417 — the qualified best-price label is a shelf fact:
-                  every card on this serve knows a must-carry lane is missing. */
-              mustCarryMiss={missedLanes.length > 0}
-            />
+            {products.length > 0 ? (
+              <ResultsGrid
+                products={products}
+                query={query}
+                page={page}
+                country={country}
+                showOutOfStock={showOutOfStock} locale={locale}
+                renderStartMs={props.renderStartMs}
+                queryId={props.queryId}
+                shareOrigin={props.shareOrigin}
+                /* REEA-835/847 — batch-pending only while the Kuwait batch may
+                    still land: a finalized-at-budget snapshot clears when the
+                    follow-up feed has answered (the REEA-437 one-shot grammar);
+                    a converged snapshot was never pending. The card decides the
+                    withhold on its own flagged offer (zero Kuwait-primary
+                    rendered, or the lead is non-KWD — REEA-847). */
+                kuwaitBatchPending={finalSnap.settled === false && !feedDone}
+                kuwaitPendingStatus={finalSnap.kuwaitPendingStatus === true}
+                /* REEA-1417 — the qualified best-price label is a shelf fact:
+                    every card on this serve knows a must-carry lane is missing. */
+                mustCarryMiss={missedLanes.length > 0}
+              />
+            ) : null}
             {/* REEA-1201 AC 7b-2 — the labelled accessory band sits BELOW the
                 primary shelf, never above a primary-scope card. */}
             <AccessoryBand items={finalSections.accessory} locale={locale} queryId={props.queryId} />
@@ -3803,10 +3818,13 @@ function StagedResults(props: {
             {/* REEA-1709 — the labelled more/similar rail on the converged
                 view: the candidates the shelf trim kept as `more` render as
                 real cards (retailer/price/market/stock), with the page's
-                "Show more" link when another page exists. */}
+                "Show more" link when another page exists.
+                REEA-1735 — on page 2+ this rail IS the page body (the primary
+                slice is smaller than one page), so it reads the SAME
+                combined-order plan the branch decision above used. */}
             <Suspense fallback={null}>
               <SimilarRail
-                plan={similarRailPage(
+                plan={railPlan ?? similarRailPage(
                   finalSnap,
                   query,
                   page,

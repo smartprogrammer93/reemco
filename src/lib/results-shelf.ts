@@ -523,8 +523,14 @@ export function ledgerMerchantsOf(
   // first paint the served document carries only the budgeted flush set; the
   // hydrated converged view carries the primary page slice. The counter must
   // describe the document it sits in, so `painted` selects the budgeted chain.
+  // REEA-1735 — "zero-primary" means the PRIMARY shelf is empty, not that this
+  // PAGE's primary slice is empty: on `?page=2` the primary set is smaller
+  // than one page, so the old `converged.length === 0` test pulled recovery
+  // (accessory/related) rows into the counter even though page 2 paints the
+  // candidate rail. The rail below is that page's painted body, and it is the
+  // only population the counter may fold there.
   const paintedCards: NormalizedProduct[] =
-    converged.length === 0
+    sections.primary.length === 0
       ? // A zero-primary page renders the recovery shelf instead; those cards
         // are <article> cards with their own offer rows, so they answer too.
         recoveryShelfCards(snap.products, query, view, showOutOfStock).map(
