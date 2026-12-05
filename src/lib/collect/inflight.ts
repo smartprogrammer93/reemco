@@ -73,8 +73,16 @@ export const RENDER_DEFERRED_WAIT_MS = readWait("REEMCO_RENDER_DEFERRED_WAIT_MS"
  * live grid late beats serving an empty shell on time. Shopper renders keep
  * the fail-closed RENDER_ADMISSION_WAIT_MS path (they CAN repair the page
  * through the follow-up feed).
+ *
+ * REEA-1703 — 2 s was a fixed latency tax on every cold crawler serve: QA's
+ * 20-concurrent fresh-query matrix on `cf78f1e` measured a tight 7.6–7.8 s
+ * p75 (slot wait + completion clock + crawler tail), over the ~5 s signal.
+ * The wait only exists to be polite to the collection cap; a crawler that
+ * fans out after 500 ms still holds its slot at the final stage and the queue
+ * drains the same way, so the politeness budget is now short enough for the
+ * whole serve to land inside the signal.
  */
-export const CRAWLER_ADMISSION_WAIT_MS = readWait("REEMCO_CRAWLER_ADMISSION_WAIT_MS", 2_000);
+export const CRAWLER_ADMISSION_WAIT_MS = readWait("REEMCO_CRAWLER_ADMISSION_WAIT_MS", 500);
 
 function readCap(): number {
   const raw = Number(process.env.REEMCO_MAX_INFLIGHT_COLLECTIONS);

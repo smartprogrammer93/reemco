@@ -281,9 +281,27 @@ const SEED_READ_BUDGET_MS = 400;
  * SERVED document plus whatever telemetry landed inside this short budget, and
  * a late hop that misses it still lands in the memo/follow-up for the next
  * serve. Shopper serves keep the full bounded tail unchanged.
+ *
+ * REEA-1703 — the 2.5 s bound was still a fixed latency tax: QA's cold
+ * crawler matrix measured a tight 7.6–7.8 s p75, because the served document
+ * closes on the 1.5 s completion clock and the tail then added its own wait
+ * on top. A crawler document is final and its counters fold from the served
+ * snapshot, so the tail only needs a short grace for a hop that was already
+ * landing; 500 ms keeps that grace without putting the serve past the signal.
  */
-const CRAWLER_TAIL_BUDGET_MS = 2_500;
-const CRAWLER_TELEMETRY_BUDGET_MS = 2_500;
+const CRAWLER_TAIL_BUDGET_MS = 500;
+const CRAWLER_TELEMETRY_BUDGET_MS = 500;
+/**
+ * REEA-1703 — the crawler document's completion clock.
+ *
+ * A crawler reads the finished document, so the shelf must actually be on it:
+ * the shipped 1.5 s completion budget closed the document before the slower
+ * retailer lanes could answer under a 20-concurrent burst (measured cold
+ * 5/20 documents with a grid). A crawler gets a longer settle window than a
+ * shopper stream, still bounded so the whole serve stays inside the ~5 s
+ * signal with the short admission wait and tail above.
+ */
+const CRAWLER_COMPLETION_BUDGET_MS = 2_500;
 
 /** REEA-1722 — the telemetry shape a crawler tail falls back to when its
  *  bounded wait misses: no attempts, no failures, no late-answer or cause
@@ -492,6 +510,10 @@ export default async function ResultsPage({
     retiredLanes,
     readmittedLanes,
     collapseStages: botServe,
+    // REEA-1703 — a crawler's document must carry the grid: give its single
+    // final stage the longer settle window defined above. Shopper serves keep
+    // the shipped stream clock.
+    ...(botServe ? { deadlineMs: CRAWLER_COMPLETION_BUDGET_MS } : {}),
   });
   // REEA-1275 — the seed read is NOT awaited on the shell path any more. It
   // becomes the LEAD flush (resolves as soon as the read does) and is folded
