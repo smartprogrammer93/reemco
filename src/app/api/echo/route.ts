@@ -34,6 +34,7 @@
  * bounded window so the answer always lands inside one request.
  */
 import {
+  CHALLENGE_HEADERS,
   VERIFIED_BOT_HEADERS,
   discoverJarirIndexKey,
   extractJarirIndexKey,
@@ -77,6 +78,12 @@ import {
   // REEA-1693 — the hop's browser XHR identity, so the probe measures the
   // exact shape the lane now sends.
   SHOPIFY_XHR_HEADERS,
+  // REEA-1712 — the BinSina JSON hop's identity, URL form and body, so the
+  // probe can report every shape the lane sends from this egress.
+  BINSINA_GRAPHQL_URL,
+  BINSINA_XHR_HEADERS,
+  binsinaGraphqlGetUrl,
+  binsinaGraphqlSearchBody,
 } from "@/lib/collect/live-search";
 // REEA-1407 — the same cause-aware describer the lane note uses, so the echo
 // cell and the shelf note name one failure class.
@@ -288,6 +295,144 @@ export async function probeShopify(
       gate: shopifyGateState(),
     };
   }
+}
+
+interface BinsinaVariantReport {
+  variant: string;
+  url: string;
+  status: number | 0;
+  ms: number;
+  bytes: number;
+  contentType: string | null;
+  server: string | null;
+  allow: string | null;
+  servedBy: string | null;
+  cache: string | null;
+  location: string | null;
+  items: number | null;
+  errors: string | null;
+  bodyHead: string;
+  error?: string;
+  errorKind?: EchoErrorKind;
+}
+
+/**
+ * REEA-1712 — the BinSina JSON hop from THIS egress. The served d74a90e
+ * measurement named `POST HTTP 405; GET HTTP 405` on the box, while the same
+ * shapes answer 200 from the coder egress. The lane note only carries the
+ * status, so this cell runs the shape matrix in parallel and reports the
+ * status, the method/URL, the edge headers (`server`, `allow`, `x-served-by`,
+ * `x-cache`, `location`) and the body head for each, so the next fix is chosen
+ * from what the box actually sees rather than guessed at.
+ *
+ * `redirect: "manual"` is deliberate: a 301/302 is reported with its location
+ * instead of being followed, because a redirect that turns a POST into a GET
+ * is one of the ways an edge can answer 405 on this endpoint.
+ */
+export async function probeBinsina(
+  fetchImpl: typeof fetch,
+  windowMs: number = 8_000,
+): Promise<{ url: string; query: string; variants: BinsinaVariantReport[] }> {
+  const query = "panadol";
+  const body = JSON.stringify(binsinaGraphqlSearchBody(query));
+  const getUrl = binsinaGraphqlGetUrl(query);
+  const xhr = { ...BINSINA_XHR_HEADERS, store: "en" };
+  const minimal = { accept: "application/json", store: "en" };
+  const challenge = { ...CHALLENGE_HEADERS, store: "en" };
+  const bare = { accept: "application/json", "content-type": "application/json", store: "en" };
+  const htmlUrl = `https://www.binsina.ae/en/catalogsearch/result/?q=${encodeURIComponent(query)}`;
+  // Magento's public product-search REST path: a different route, so a WAF
+  // rule scoped to `/graphql` would not apply. Reported as a candidate, not
+  // assumed to work.
+  const restUrl =
+    "https://www.binsina.ae/rest/en/V1/products" +
+    "?searchCriteria%5Bfilter_groups%5D%5B0%5D%5Bfilters%5D%5B0%5D%5Bfield%5D=name" +
+    "&searchCriteria%5Bfilter_groups%5D%5B0%5D%5Bfilters%5D%5B0%5D%5Bvalue%5D=%25panadol%25" +
+    "&searchCriteria%5Bfilter_groups%5D%5B0%5D%5Bfilters%5D%5B0%5D%5Bcondition_type%5D=like" +
+    "&searchCriteria%5BpageSize%5D=24";
+  const specs: { variant: string; url: string; init: RequestInit }[] = [
+    {
+      variant: "post-xhr",
+      url: BINSINA_GRAPHQL_URL,
+      init: { method: "POST", headers: xhr, body },
+    },
+    { variant: "get-xhr", url: getUrl, init: { method: "GET", headers: xhr } },
+    { variant: "get-minimal", url: getUrl, init: { method: "GET", headers: minimal } },
+    { variant: "get-challenge", url: getUrl, init: { method: "GET", headers: challenge } },
+    {
+      variant: "post-bare",
+      url: BINSINA_GRAPHQL_URL,
+      init: { method: "POST", headers: bare, body },
+    },
+    { variant: "rest", url: restUrl, init: { method: "GET", headers: minimal } },
+    { variant: "html", url: htmlUrl, init: { method: "GET", headers: challenge } },
+  ];
+  const variants = await Promise.all(
+    specs.map(async (spec): Promise<BinsinaVariantReport> => {
+      const started = Date.now();
+      try {
+        const res = await fetchImpl(spec.url, {
+          ...spec.init,
+          cache: "no-store",
+          redirect: "manual",
+          signal: AbortSignal.timeout(windowMs),
+        } as RequestInit);
+        const text = await res.text();
+        let items: number | null = null;
+        let errors: string | null = null;
+        try {
+          const parsed = JSON.parse(text) as {
+            data?: { products?: { items?: unknown[] } };
+            items?: unknown[];
+            errors?: { message?: string }[];
+          };
+          const graphql = parsed.data?.products?.items;
+          const rest = parsed.items;
+          items = Array.isArray(graphql) ? graphql.length : Array.isArray(rest) ? rest.length : null;
+          errors = parsed.errors?.[0]?.message ?? null;
+        } catch {
+          /* an HTML/edge body is reported by bytes + status, never guessed at */
+        }
+        return {
+          variant: spec.variant,
+          url: spec.url,
+          status: res.status,
+          ms: Date.now() - started,
+          bytes: text.length,
+          contentType: res.headers.get("content-type"),
+          server: res.headers.get("server"),
+          allow: res.headers.get("allow"),
+          servedBy: res.headers.get("x-served-by"),
+          cache: res.headers.get("x-cache"),
+          location: res.headers.get("location"),
+          items,
+          errors,
+          bodyHead: text.slice(0, 200),
+        };
+      } catch (err) {
+        const error = describeLaneError(err);
+        return {
+          variant: spec.variant,
+          url: spec.url,
+          status: 0,
+          ms: Date.now() - started,
+          bytes: 0,
+          contentType: null,
+          server: null,
+          allow: null,
+          servedBy: null,
+          cache: null,
+          location: null,
+          items: null,
+          errors: null,
+          bodyHead: "",
+          error,
+          errorKind: classifyEchoError(error),
+        };
+      }
+    }),
+  );
+  return { url: BINSINA_GRAPHQL_URL, query, variants };
 }
 
 interface PinnedAttempt {
@@ -982,11 +1127,13 @@ export async function GET(req: Request): Promise<Response> {
   // REEA-1691 — the Shopify cluster cell rides this phase too, so the hop's
   // own elapsed time overlaps the browser/relay probes instead of stacking
   // behind them (the lane's window is the number this cell exists to report).
-  const [browser, relay, amazon, shopify] = await Promise.all([
+  const [browser, relay, amazon, shopify, binsina] = await Promise.all([
     browserProbe(NEXTSTORE_URL, ".product-item-link"),
     probeRelay(),
     probeAmazonEg(fetch),
     probeShopify(fetch),
+    // REEA-1712 — the BinSina JSON hop's shape matrix from this egress.
+    probeBinsina(fetch),
   ]);
   // REEA-1250 — sampled AFTER the browser probe, so the recycle counters and
   // the memory picture include the navigation this request just paid for.
@@ -1079,6 +1226,11 @@ export async function GET(req: Request): Promise<Response> {
       // plus the shared gate's counters separates "the retailer held us" from
       // "our polite queue spent the lane's window".
       shopify,
+      // REEA-1712 — the BinSina JSON hop's shape matrix from THIS egress: the
+      // POST and GET forms both measured 405 on the box, so this cell reports
+      // status/headers/body per method and identity to choose the next fix
+      // from evidence.
+      binsina,
       // REEA-1250 — recycle counters + policy, so the deploy gate and the
       // on-call can see whether the tier is bounded rather than pinned for the
       // process lifetime.
