@@ -75,6 +75,7 @@ function readingOf(notes) {
   const n = notes[0];
   if (n.error) return `none (${n.errorClass || n.error})`;
   if (n.hop === "graphql") return "graphql";
+  if (n.hop === "rest") return n.hits > 24 ? "rest (>24)" : "rest";
   if (n.hop === "html") return n.hits > 24 ? "html (>24)" : "html";
   // Before the REEA-1712 stamp the note has no hop: >24 is still proof.
   return n.hits > 24 ? "html (>24)" : n.hits > 0 ? "<=24 (hop unknown)" : "none";

@@ -1179,18 +1179,20 @@ export const BINSINA_VERIFIED_HEADERS = {
 
 /**
  * REEA-1712 — POST attempt cap. The verified-crawler POST measured 200 / 19
- * items in 1.67 s from the deployed egress; 3 s covers that with headroom for
- * the 40-lane fan-out and still leaves the REST fallback and the HTML hop room
- * inside the staged ceiling (~7.7 s from the run start:
- * RESULTS_COMPLETION_BUDGET_MS + STAGE_TAIL_HEADROOM_MS).
+ * items in 0.83 s (echo) and 1.67 s (first matrix) from the deployed egress;
+ * the three-term probe then saw the same POST hang past 3 s on a loaded box, so
+ * the window is widened to 4 s — the proven hop gets the bulk of the JSON
+ * budget and the staged ceiling (~7.7 s from the run start:
+ * RESULTS_COMPLETION_BUDGET_MS + STAGE_TAIL_HEADROOM_MS) still leaves the REST
+ * fallback and the HTML hop room.
  */
-const BINSINA_GRAPHQL_POST_MS = 3_000;
+const BINSINA_GRAPHQL_POST_MS = 4_000;
 /** REEA-1712 — the REST product-search fallback's window (measured 200 / 18
- *  items in 2.38 s; its answer is ~100 KB). */
-const BINSINA_REST_MS = 2_500;
+ *  items in 2.29 s; its answer is ~100 KB). */
+const BINSINA_REST_MS = 2_000;
 /** REEA-1712 — total JSON-hop budget (POST + REST), so the fallbacks can never
  *  spend the whole staged hop ceiling and leave the HTML hop nothing. */
-const BINSINA_JSON_BUDGET_MS = 5_500;
+const BINSINA_JSON_BUDGET_MS = 6_000;
 
 /**
  * REEA-1712 — the GET form of the storefront's GraphQL search.
