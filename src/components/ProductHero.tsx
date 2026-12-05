@@ -271,8 +271,21 @@ function HeroOfferRow({
   const market = offerMarket(offer.currency);
   const price = formatCountryPrice(offer.price + priceDelta, offer.currency, null, locale);
   return (
-    <div className={`rc-offer-row${offer.inStock ? "" : " is-out"}`}>
-      <div className="rc-offer-line line-a">
+    /* REEA-1719 item 2 — the PDP offer row is a real 5-column ledger
+       (Retailer · Price · Stock · Status · Checked) plus its CTA. Each cell is
+       a grid item in a shared track template that the header above uses too,
+       so header x = row x; the price, checked stamp and CTA can no longer
+       intersect. RTL mirrors the whole grid (the document direction flips
+       auto-placement), never an individual child reorder.
+       Item 3 — the checked cell is the row's ONE freshness token (relative
+       age); the status cell states verification state only, with no absolute
+       clock, so EN and AR render the same field. */
+    <div
+      className={`rc-offer-row${offer.inStock ? "" : " is-out"}`}
+      data-offer-status={status}
+      data-offer-collected-at={offer.collectedAt}
+    >
+      <div className="rc-offer-cell is-retailer">
         <span className="rc-retailer-name">
           <bdi className="logo lat">{offer.merchant}</bdi>
         </span>
@@ -280,56 +293,44 @@ function HeroOfferRow({
           // REEA-1161 — full market qualifier on the hero row too, with the
           // same title fallback the shelf card uses.
           <span
-            className="label-token rc-market-badge rounded-none px-2 py-0.5"
+            className="label-token rc-market-badge"
             title={marketPriceLabel(market, locale)}
-            style={{ background: "var(--rc-canvas)", color: "var(--rc-body-text)", border: "1px solid var(--rc-line)" }}
           >
             <bdi>{marketPriceLabel(market, locale)}</bdi>
           </span>
         ) : null}
+        {cross && market ? (
+          <span className="label-token rc-market-badge" title={marketStockLabel(market, locale)}>
+            <bdi>{marketStockLabel(market, locale)}</bdi>
+          </span>
+        ) : null}
+      </div>
+      <div className="rc-offer-cell is-price">
+        <span className="price-cur rc-price-sm tabular">
+          <bdi>{price.primary}</bdi>
+        </span>
+        {price.alt && (
+          <span className="price-alt">
+            <span className="price-alt-sep" aria-hidden>· </span>
+            <bdi>{price.alt}</bdi>
+          </span>
+        )}
+      </div>
+      <div className="rc-offer-cell is-stock">
         <span className={`rc-stock${offer.inStock ? "" : " is-out"}`}>
           <span className="dot" aria-hidden />
           {offer.inStock ? t.inStock : t.outOfStock}
         </span>
-        {cross && market ? (
-          <span
-            className="label-token rc-market-badge rounded-none px-2 py-0.5"
-            title={marketStockLabel(market, locale)}
-            style={{ background: "var(--rc-canvas)", color: "var(--rc-body-text)", border: "1px solid var(--rc-line)" }}
-          >
-            <bdi>{marketStockLabel(market, locale)}</bdi>
-          </span>
-        ) : null}
-        {/* REEA-963 — a flagged/cached cross-market row keeps its one
-            verification token; only the unqualified "Verified" is replaced by
-            the market badge above. */}
-        {!cross || status !== "verified" ? (
-          <OfferStatusToken status={status} locale={locale} />
-        ) : null}
       </div>
-      <div className="rc-offer-line line-b">
-        {/* REEA-1096 D10 — the conversion stays inside the price block, and at
-            375 the price + conversion + checked stamp share the card's proven
-            two-line geometry, so a foreign-currency row is 93px like every
-            other row (and 64px in the ≥641 single-line table). */}
-        <span className="rc-price-block">
-          {/* REEA-1156 D10 — the font shorthand stays on .rc-price-sm so the
-              >=641px single-row rule can set the 20px/20px line; only the
-              weight/ink override is inline (it used to carry a font shorthand
-              that out-ranked the responsive line-height). */}
-          <span className="price-cur rc-price-sm tabular" style={{ fontWeight: 600, color: "var(--rc-ink)" }}>
-            <bdi>{price.primary}</bdi>
-          </span>
-          <span className="rc-price-meta">
-            {price.alt && (
-              <span className="price-alt">
-                <span className="price-alt-sep" aria-hidden>· </span>
-                <bdi>{price.alt}</bdi>
-              </span>
-            )}
-            <span className="rc-checked">{age == null ? t.dateUnknown : checkedAgeLabel(locale ?? clientLocale(), age)}</span>
-          </span>
-        </span>
+      <div className="rc-offer-cell is-status">
+        <OfferStatusToken status={status} locale={locale} />
+      </div>
+      <div className="rc-offer-cell is-checked">
+        <span className="rc-checked">{age == null ? t.dateUnknown : checkedAgeLabel(locale ?? clientLocale(), age)}</span>
+      </div>
+      <div className="rc-offer-cell is-cta">
+        {/* REEA-1719 item 5 AC2 — every offer CTA names its retailer. Only the
+            rank-01 offer is a filled primary; every other row is outlined. */}
         {offer.inStock ? (
           <TrackedOutboundLink
             href={withProbe(offer.url, probe)}
@@ -337,13 +338,13 @@ function HeroOfferRow({
             rank={0}
             itemId={offer.merchant}
             retailer={offer.merchant}
-            className={`${primary ? "btn-primary" : "btn-secondary"} focusable min-h-9 shrink-0 px-3 rc-offer-cta`}
+            className={`${primary ? "btn-primary" : "btn-secondary"} focusable rc-offer-cta`}
           >
-            {primary ? fill(t.offerGoTo, { x: offer.merchant }) : t.offerGo}
+            {fill(t.offerGoTo, { x: offer.merchant })}
           </TrackedOutboundLink>
         ) : (
           <button type="button" className="btn-secondary rc-offer-cta" disabled>
-            {t.offerGo}
+            {fill(t.offerGoTo, { x: offer.merchant })}
           </button>
         )}
       </div>
@@ -366,17 +367,22 @@ function OfferTable({
   return (
     <div className="rc-offers-table">
       <h2>{fill(t.offersTableTitle, { n: distinctRetailerCount(offers) })}</h2>
-      {/* Spec §3: the status legend appears once on the product page too. It
-          sits with the offers table (below the hero) so it never pushes the
-          first offer past the AC8 y=600 ceiling at 375. */}
-      <StatusLegend locale={locale} />
+      {/* REEA-1719 item 3 AC3 — the legend is a definition, not a claim about
+          this run, so it sits in a disclosure instead of painting "Verified"
+          above rows that may still be provisional. */}
+      <details className="rc-legend-disclosure">
+        <summary className="rc-legend-summary">{t.legendSummary}</summary>
+        <StatusLegend locale={locale} />
+      </details>
+      {/* REEA-1719 item 2 AC1/AC4 — five real header cells that share the row
+          grid (Retailer · Price · Stock · Status · Checked); the empty sixth
+          header cell is gone (the CTA column has no label). */}
       <div className="rc-table-head" aria-hidden>
         <span>{t.tableRetailer}</span>
         <span>{t.tablePrice}</span>
         <span>{t.tableStock}</span>
         <span>{t.tableStatus}</span>
         <span>{t.tableChecked}</span>
-        <span />
       </div>
       {offers.map((offer, i) => (
         <HeroOfferRow
@@ -605,8 +611,13 @@ function CollectionLog({
       >
         {t.collectAgain}
       </button>
+      {/* REEA-1719 item 3 AC3 — the auto-check cadence is a promise about a
+          run that is STILL collecting; once every lane answered it must not
+          sit next to a "Verified" row. A settled run states its answer count
+          only. */}
       <p className="rc-auto-check">
-        {t.autoCheckIn30s} · {fill(t.answeredOf, { n: answered, m: total })}
+        {busy ? `${t.autoCheckIn30s} · ` : null}
+        {fill(t.answeredOf, { n: answered, m: total })}
       </p>
     </section>
   );
@@ -1176,7 +1187,7 @@ function ProductHeroBody({
                 </TrackedOutboundLink>
               ) : (
                 <button type="button" className="rc-best-cta btn-secondary" disabled>
-                  {t.offerGo}
+                  {fill(t.offerGoTo, { x: best.merchant })}
                 </button>
               )}
               <p className="rc-best-fine">{t.bestFinePrint}</p>

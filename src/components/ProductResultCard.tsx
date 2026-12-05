@@ -51,6 +51,7 @@ import ProxyRetryImage from "@/components/ProxyRetryImage";
 import { clientLocale, fill, getStrings, type Locale } from "@/lib/i18n";
 import { localeHref } from "@/lib/locale-url";
 import FreshnessBadge from "@/components/FreshnessBadge";
+import { StatusLegend } from "@/components/OfferStatus";
 import { offerStatusForOffer } from "@/lib/offer-status";
 // REEA-1178 — the ONE offer-row integrity definition (merchant count, mismatch
 // marker), shared with the weekly comparison-depth fold.
@@ -500,6 +501,13 @@ function ShelfOfferRow({
   // "حُدِّث الآن", never a raw "0s ago"; invalid stamps keep the localized
   // unknown copy instead of inventing a moment.
   const ageLabel = localizedAgeFromStamp(locale ?? clientLocale(), offer.collectedAt, renderStartMs);
+  // REEA-1719 item 3 AC1/AC4 — ONE freshness token per row from ONE timestamp
+  // field. The relative age is that token in both locales; the status cell
+  // carries verification state only (no second absolute "Live HH:MM" clock),
+  // so EN and AR render the same field and a row can never contradict itself.
+  // A snapshot replay carries no live stamp, so its ONE token is the absolute
+  // collection clock ("collected HH:MM"); a live row's ONE token is the
+  // relative age. Either way the row never shows two freshness facts.
   const clock = collectedClock(offer.collectedAt);
   const checked =
     offer.fromSnapshot && clock != null
@@ -517,7 +525,7 @@ function ShelfOfferRow({
   // can intersect (the old free-form line-b put the action under the price).
   const statusLabel =
     status === "verified"
-      ? `${t.statusLive}${clock ? ` ${clock}` : ""}`
+      ? t.statusVerified
       : status === "unverified"
         ? t.statusUnverified
         : t.statusStale;
@@ -534,6 +542,10 @@ function ShelfOfferRow({
          DOM the shopper sees (an AED row on a Kuwait search is a foreign
          listing even though the badge rule only tags mapped markets). */
       data-offer-currency={offer.currency}
+      /* REEA-1719 item 3 AC2 — the row's own timestamp field, machine-readable
+         so the strip clock can be checked against the newest row stamp from the
+         same DOM (one field, one freshness token). */
+      data-offer-collected-at={offer.collectedAt}
     >
       <span className="rc-offer-rank" aria-hidden="true">
         {offerIndex}
@@ -627,9 +639,13 @@ function ShelfOfferRow({
           </span>
         </span>
         <div className="rc-offer-action">
+          {/* REEA-1719 item 5 AC2 — every offer action names its destination
+              ("Go to {Retailer}"); the compact two-letter "Go" is retired.
+              The rank-01 row is the card's ONE filled primary; every other
+              row is an outlined .btn-secondary alternative. */}
           {!offer.inStock || !href ? (
             <button type="button" className="btn-secondary rc-offer-cta" disabled>
-              {t.offerGo}
+              {fill(t.offerGoTo, { x: offer.merchant })}
             </button>
           ) : (
             <TrackedOutboundLink
@@ -639,9 +655,9 @@ function ShelfOfferRow({
               itemId={product.productId}
               queryId={queryId}
               retailer={offer.merchant}
-              className="btn-primary focusable min-h-9 shrink-0 px-3 rc-offer-cta"
+              className={`${lead ? "btn-primary" : "btn-secondary"} focusable min-h-9 shrink-0 px-3 rc-offer-cta`}
             >
-              {t.offerGo}
+              {fill(t.offerGoTo, { x: offer.merchant })}
             </TrackedOutboundLink>
           )}
         </div>
@@ -1120,13 +1136,15 @@ export default function ProductResultCard({
         <span className="flex min-w-0 flex-wrap items-center justify-end gap-2">
           <FreshnessBadge scrapedAt={product.scrapedAt} renderStartMs={renderStartMs} locale={locale} />
           <span className="rc-card-basis">
-            {bestEffectiveClaim
-              ? t.bestEffectiveLabel
-              : basisRetailers === 1
-                ? `${basisRetailers} ${t.retailersOne}`
-                : crossMarketBest && best && offerMarket(best.currency)
-                  ? marketPriceLabel(offerMarket(best.currency) as CountryCode, locale)
-                  : `${basisRetailers} ${t.retailersMany}`}
+            {/* REEA-1719 item 5 AC1 — the card carries exactly ONE "best"
+                token (the price flag below). The basis slot states the
+                retailer population, never a second "best effective price"
+                claim. */}
+            {basisRetailers === 1
+              ? `${basisRetailers} ${t.retailersOne}`
+              : crossMarketBest && best && offerMarket(best.currency)
+                ? marketPriceLabel(offerMarket(best.currency) as CountryCode, locale)
+                : `${basisRetailers} ${t.retailersMany}`}
           </span>
         </span>
       </div>
@@ -1247,8 +1265,11 @@ export default function ProductResultCard({
               behind the claim (REEA-1177: a single-retailer card must never
               claim a "best effective price").
               REEA-1417 — while a must-carry retailer is missing the label is
-              qualified to the responding population. */}
-          {bestEffectiveClaim ? (
+              qualified to the responding population.
+              REEA-1719 item 5 AC1 — when the price flag below is painted it is
+              the card's ONE "best" token; the label is rendered only when no
+              flag exists, so the card never states "best" twice. */}
+          {bestEffectiveClaim && !isBest ? (
             <p
               className="rc-price-label"
               data-best-price-label="true"
@@ -1331,24 +1352,11 @@ export default function ProductResultCard({
               </span>
             ) : null}
           </div>
-          {ledger && priceDeltaLabel && !oos ? (
-            <p className="rc-price-delta" data-price-delta="true">
-              <bdi>{fill(t.priceDeltaBelowNext, { x: priceDeltaLabel })}</bdi>
-            </p>
-          ) : null}
-          {bestComposition && bestDiscount > 0 && !heroUnavailable && (
-            // REEA-1177 AC 6a-2/6a-6 — ONE reconciling statement, visible
-            // without expanding the disclosure: listed − applied = effective.
-            <PriceCompositionLine
-              composition={bestComposition}
-              merchant={best.merchant}
-              currency={best.currency}
-              country={hasLocalOffer ? viewCountry : null}
-              locale={locale}
-              comparison={comparison && bestKnown}
-              couponText={primaryCoupon?.discount}
-            />
-          )}
+          {/* REEA-1719 item 5 AC1 — the arithmetic (next-best delta and the
+              listed − applied = effective reconciliation) moves out of the
+              card body into the existing "Coupons, accessories & details"
+              disclosure, so the body states at most its own price + was-price
+              and the ledger keeps one price per offer. */}
         </>
       )}
 
@@ -1386,7 +1394,9 @@ export default function ProductResultCard({
 
       {offers.length > 0 && (
         <section aria-label={t.pricesSectionAria}>
-          <h3 className="label-token" style={{ color: "var(--rc-body-text)", marginBottom: 4 }}>
+          {/* REEA-1719 item 5 AC4 — a plain section label, not a bordered
+              pill: it names the list, it is not a tappable control. */}
+          <h3 className="rc-prices-label" style={{ color: "var(--rc-body-text)", marginBottom: 4 }}>
             {t.pricesHeading}
           </h3>
           {/* REEA-1359 / Mizan §3.4 — the offer rows are an ORDERED list: rank
@@ -1429,6 +1439,27 @@ export default function ProductResultCard({
       <details className="rc-card-more">
         <summary className="rc-card-more-summary">{t.cardMoreDetails}</summary>
         <div className="rc-card-more-body">
+          {ledger && priceDeltaLabel && !oos ? (
+            <p className="rc-price-delta" data-price-delta="true">
+              <bdi>{fill(t.priceDeltaBelowNext, { x: priceDeltaLabel })}</bdi>
+            </p>
+          ) : null}
+          {best && bestComposition && bestDiscount > 0 && !heroUnavailable && (
+            // REEA-1177 AC 6a-2/6a-6 — ONE reconciling statement, now inside
+            // the disclosure (REEA-1719 item 5 AC1): listed − applied = effective.
+            <PriceCompositionLine
+              composition={bestComposition}
+              merchant={best.merchant}
+              currency={best.currency}
+              country={hasLocalOffer ? viewCountry : null}
+              locale={locale}
+              comparison={comparison && bestKnown}
+              couponText={primaryCoupon?.discount}
+            />
+          )}
+          {/* REEA-1719 item 1 AC3 — the status legend lives inside this
+              disclosure, so no status pills sit above the shelf. */}
+          <StatusLegend locale={locale} />
           {showLeadCta && bestHref && leadEffLabel != null && (
             <LeadOfferCta
               merchant={best.merchant}

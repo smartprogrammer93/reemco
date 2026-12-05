@@ -3841,3 +3841,338 @@ body:has(.rc-dateline-strip) .site-header .rc-dateline {
     overflow-wrap: anywhere;
   }
 }
+
+/* ==========================================================================
+   REEA-1719 item 2 — PDP "All offers": real 5-column ledger + CTA.
+   One shared track template for the header and every row so header x = row x
+   (±0), and the CTA owns its own track so it cannot cover the price. The
+   template is logical: under [dir="rtl"] the document direction mirrors the
+   whole grid as a unit (first DOM child at the inline start), with no child
+   reordering. Row ≥72px, CTA ≥44px, ≥16px gutter between checked and price.
+   ========================================================================== */
+.rc-offers-table,
+.rc-product-main .rc-offers-table {
+  container-type: inline-size;
+}
+.rc-offers-table .rc-table-head,
+.rc-offers-table .rc-offer-row,
+.rc-product-main .rc-offers-table .rc-table-head,
+.rc-product-main .rc-offers-table .rc-offer-row {
+  display: grid;
+  grid-template-columns:
+    minmax(96px, 1.5fr)   /* Retailer */
+    minmax(112px, 1fr)    /* Price */
+    minmax(64px, 0.72fr)  /* Stock */
+    minmax(88px, 1fr)     /* Status */
+    minmax(80px, 0.92fr)  /* Checked */
+    minmax(84px, 0.95fr); /* CTA (no header label) */
+  column-gap: 16px;
+  row-gap: 0;
+  grid-template-rows: auto;
+  align-items: center;
+  inline-size: 100%;
+  min-block-size: 72px;
+  block-size: auto;
+  max-block-size: none;
+  padding-block: 0;
+  padding-inline: 0;
+  overflow: visible;
+  border-block-start: 0;
+  border-block-end: 1px solid var(--rc-line);
+}
+.rc-offers-table .rc-table-head,
+.rc-product-main .rc-offers-table .rc-table-head {
+  min-block-size: 40px;
+  border-block-end: 1px solid var(--rc-line-strong);
+}
+.rc-offers-table .rc-table-head > span,
+.rc-product-main .rc-offers-table .rc-table-head > span {
+  display: block;
+  min-inline-size: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font: 600 12px/16px var(--rc-font-mono);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--rc-muted);
+}
+[dir="rtl"] .rc-offers-table .rc-table-head > span,
+[dir="rtl"] .rc-product-main .rc-offers-table .rc-table-head > span {
+  letter-spacing: 0;
+  text-transform: none;
+}
+/* REEA-1719 — the old ≥1280 rank pseudo-element and 4-track override are
+   retired: the row is the same 6-track ledger at every width ≥641. */
+.rc-product-main .rc-offers-table .rc-offer-row::before {
+  content: none;
+}
+.rc-offers-table .rc-offer-row .rc-offer-cell,
+.rc-product-main .rc-offers-table .rc-offer-row .rc-offer-cell {
+  min-inline-size: 0;
+  overflow: hidden;
+}
+.rc-offers-table .rc-offer-row .rc-offer-cell.is-retailer,
+.rc-product-main .rc-offers-table .rc-offer-row .rc-offer-cell.is-retailer {
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: 6px;
+}
+.rc-offers-table .rc-offer-row .rc-offer-cell.is-retailer .rc-retailer-name,
+.rc-product-main .rc-offers-table .rc-offer-row .rc-offer-cell.is-retailer .rc-retailer-name {
+  min-inline-size: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.rc-offers-table .rc-offer-row .rc-offer-cell.is-retailer .label-token,
+.rc-product-main .rc-offers-table .rc-offer-row .rc-offer-cell.is-retailer .label-token {
+  flex: 0 1 auto;
+  min-inline-size: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.rc-offers-table .rc-offer-row .rc-offer-cell.is-price,
+.rc-product-main .rc-offers-table .rc-offer-row .rc-offer-cell.is-price {
+  display: grid;
+  justify-items: start;
+  gap: 0;
+  white-space: nowrap;
+}
+.rc-offers-table .rc-offer-row .rc-offer-cell.is-price .rc-price-sm,
+.rc-product-main .rc-offers-table .rc-offer-row .rc-offer-cell.is-price .rc-price-sm {
+  display: block;
+  max-inline-size: 100%;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: clip;
+  font: 700 18px/1.2 var(--rc-font-display);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.01em;
+  color: var(--rc-ink);
+}
+.rc-offers-table .rc-offer-row .rc-offer-cell.is-price .price-alt,
+.rc-product-main .rc-offers-table .rc-offer-row .rc-offer-cell.is-price .price-alt {
+  display: block;
+  font: 400 12px/1.4 var(--rc-font-body);
+  color: var(--rc-muted);
+  white-space: nowrap;
+}
+.rc-offers-table .rc-offer-row .rc-offer-cell.is-stock,
+.rc-offers-table .rc-offer-row .rc-offer-cell.is-status,
+.rc-offers-table .rc-offer-row .rc-offer-cell.is-checked,
+.rc-product-main .rc-offers-table .rc-offer-row .rc-offer-cell.is-stock,
+.rc-product-main .rc-offers-table .rc-offer-row .rc-offer-cell.is-status,
+.rc-product-main .rc-offers-table .rc-offer-row .rc-offer-cell.is-checked {
+  display: flex;
+  align-items: center;
+  min-block-size: 44px;
+}
+.rc-offers-table .rc-offer-row .rc-offer-cell.is-stock .rc-stock,
+.rc-product-main .rc-offers-table .rc-offer-row .rc-offer-cell.is-stock .rc-stock {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.rc-offers-table .rc-offer-row .rc-offer-cell.is-status .rc-status,
+.rc-product-main .rc-offers-table .rc-offer-row .rc-offer-cell.is-status .rc-status {
+  max-inline-size: 100%;
+  overflow: hidden;
+}
+.rc-offers-table .rc-offer-row .rc-offer-cell.is-status .rc-status .label,
+.rc-product-main .rc-offers-table .rc-offer-row .rc-offer-cell.is-status .rc-status .label {
+  min-inline-size: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.rc-offers-table .rc-offer-row .rc-offer-cell.is-checked .rc-checked,
+.rc-product-main .rc-offers-table .rc-offer-row .rc-offer-cell.is-checked .rc-checked {
+  display: block;
+  min-inline-size: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font: 400 12px/1.4 var(--rc-font-body);
+  color: var(--rc-muted);
+}
+.rc-offers-table .rc-offer-row .rc-offer-cell.is-cta,
+.rc-product-main .rc-offers-table .rc-offer-row .rc-offer-cell.is-cta {
+  display: flex;
+  justify-content: flex-end;
+  align-items: center;
+}
+.rc-offers-table .rc-offer-row .rc-offer-cta,
+.rc-offers-table .rc-offer-row .rc-offer-cta.btn-primary,
+.rc-offers-table .rc-offer-row .rc-offer-cta.btn-secondary,
+.rc-product-main .rc-offers-table .rc-offer-row .rc-offer-cta,
+.rc-product-main .rc-offers-table .rc-offer-row .rc-offer-cta.btn-primary,
+.rc-product-main .rc-offers-table .rc-offer-row .rc-offer-cta.btn-secondary {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  block-size: 44px;
+  min-block-size: 44px;
+  min-inline-size: 84px;
+  max-inline-size: 100%;
+  padding-inline: 8px;
+  white-space: nowrap;
+  font: 600 12px/1 var(--rc-font-body);
+}
+/* REEA-1719 item 3 — the legend disclosure keeps the status definitions
+   available without painting "Verified" above a still-provisional run. */
+.rc-legend-disclosure {
+  margin-block: 0 8px;
+}
+.rc-legend-summary {
+  display: inline-flex;
+  align-items: center;
+  min-block-size: 44px;
+  cursor: pointer;
+  font: 600 12px/16px var(--rc-font-mono);
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--rc-muted);
+}
+[dir="rtl"] .rc-legend-summary {
+  letter-spacing: 0;
+  text-transform: none;
+}
+/* ---- <641: the same 5 fields stack into a two-row block, CTA on its own
+   row, so nothing can intersect at 375 either. ---- */
+@media (max-width: 640px) {
+  .rc-offers-table .rc-table-head,
+  .rc-product-main .rc-offers-table .rc-table-head {
+    display: none;
+  }
+  .rc-offers-table .rc-offer-row,
+  .rc-product-main .rc-offers-table .rc-offer-row {
+    grid-template-columns: minmax(0, 1fr) 120px;
+    grid-template-rows: auto auto auto 44px;
+    row-gap: 6px;
+    column-gap: 8px;
+    min-block-size: 0;
+    padding-block: 10px;
+    overflow: visible;
+  }
+  .rc-offers-table .rc-offer-row .rc-offer-cell.is-retailer,
+  .rc-product-main .rc-offers-table .rc-offer-row .rc-offer-cell.is-retailer {
+    grid-column: 1;
+    grid-row: 1;
+  }
+  .rc-offers-table .rc-offer-row .rc-offer-cell.is-status,
+  .rc-product-main .rc-offers-table .rc-offer-row .rc-offer-cell.is-status {
+    grid-column: 2;
+    grid-row: 1;
+  }
+  .rc-offers-table .rc-offer-row .rc-offer-cell.is-price,
+  .rc-product-main .rc-offers-table .rc-offer-row .rc-offer-cell.is-price {
+    grid-column: 1;
+    grid-row: 2;
+  }
+  .rc-offers-table .rc-offer-row .rc-offer-cell.is-stock,
+  .rc-product-main .rc-offers-table .rc-offer-row .rc-offer-cell.is-stock {
+    grid-column: 1;
+    grid-row: 3;
+  }
+  .rc-offers-table .rc-offer-row .rc-offer-cell.is-checked,
+  .rc-product-main .rc-offers-table .rc-offer-row .rc-offer-cell.is-checked {
+    grid-column: 2;
+    grid-row: 3;
+  }
+  .rc-offers-table .rc-offer-row .rc-offer-cell.is-cta,
+  .rc-product-main .rc-offers-table .rc-offer-row .rc-offer-cell.is-cta {
+    grid-column: 1 / -1;
+    grid-row: 4;
+    justify-content: flex-end;
+  }
+}
+
+/* ==========================================================================
+   REEA-1719 item 4 — home price-drop card.
+   The measured 30px nowrap+ellipsis price clipped 45% of its string
+   (scrollWidth 392 vs clientWidth 215) and the fixed 72px card hid 6px of
+   content (scrollHeight 78 > clientHeight 72). The price no longer
+   ellipsizes, the row grows to its content, and the primary figure is KWD
+   only with a foreign original on the meta line.
+   ========================================================================== */
+.rc-drop-card,
+.rc-drop-card[class] {
+  block-size: auto;
+  min-block-size: 72px;
+  max-block-size: none;
+  overflow: visible;
+  align-items: start;
+}
+.rc-drop-main {
+  block-size: auto;
+  grid-template-rows: auto auto auto;
+  align-content: start;
+  row-gap: 4px;
+}
+.rc-drop-main .price,
+.rc-drop-card .price {
+  font: 700 30px/32px var(--rc-font-display);
+  letter-spacing: -0.02em;
+  color: var(--rc-ink);
+  white-space: normal;
+  overflow: visible;
+  text-overflow: clip;
+  overflow-wrap: anywhere;
+}
+.rc-drop-main .price bdi,
+.rc-drop-card .price bdi {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.rc-drop-card .rc-drop-checked {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px;
+  min-inline-size: 0;
+  white-space: normal;
+  overflow: visible;
+  text-overflow: clip;
+}
+/* REEA-1719 item 4 AC4 — explicit market chip on a cross-market row. */
+.rc-drop-market {
+  display: inline-flex;
+  align-items: center;
+  padding-inline: 6px;
+  min-block-size: 18px;
+  border: 1px solid var(--rc-line-strong);
+  border-radius: var(--rc-radius-chip, 4px);
+  background: var(--rc-surface);
+  color: var(--rc-body-text);
+  font: 600 12px/16px var(--rc-font-mono);
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+[dir="rtl"] .rc-drop-market {
+  letter-spacing: 0;
+  text-transform: none;
+}
+
+/* REEA-1719 item 4 follow-up — `.rc-drop-foot` was a fixed 16px track, so the
+   wrapped meta line overflowed the 72px card by 6px (scrollHeight 78/82 vs
+   clientHeight 72/78). The row grows to its content instead. */
+.rc-drop-foot {
+  block-size: auto;
+  min-block-size: 16px;
+  flex-wrap: wrap;
+  align-items: flex-start;
+}
+/* ==========================================================================
+   REEA-1719 item 2 follow-up — the retired ≥1280 PDP header rules still hid
+   header cells 3–5 and pinned cells 1–2 into the wrong tracks. Re-assert the
+   five real header cells at full specificity so header x = row x ±0.
+   ========================================================================== */
+.rc-product-main .rc-offers-table .rc-table-head > span:nth-child(n) {
+  display: block;
+  grid-column: auto;
+}
+

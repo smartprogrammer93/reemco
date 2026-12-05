@@ -103,7 +103,8 @@ describe("REEA-947 AC1 — a stamp collected during the render still anchors the
       li.textContent?.includes("Blink"),
     ) as HTMLElement | undefined;
     expect(row?.textContent).toContain("Checked");
-    expect(row?.querySelector("a.btn-primary")?.textContent).toBe("Go");
+    // REEA-1719 item 5 AC2 — the row action names its retailer.
+    expect(row?.querySelector("a.rc-offer-cta")?.textContent).toBe("Go to Blink");
   });
 
   it("the lead CTA carries the freshness line too", () => {

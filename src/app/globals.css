@@ -6388,16 +6388,32 @@ input[type="search"] {
    ========================================================================== */
 
 /* §6 — surface: warm card, radius 12, elev-1 + hairline, paper page; the
-   2px ink rules are retired. */
+   2px ink rules are retired.
+   REEA-1719 item 5 AC3 — the card boundary is a UI component boundary and
+   must clear WCAG 1.4.11's 3:1 against the canvas in BOTH themes. The
+   existing strong line token (light #7C8578 on #FBF7F0 = 3.7:1, dark
+   #5A6675 on #14110C = 3.2:1) is the boundary; no new token is added. */
 .rc-ledger .rc-card {
-  border: 1px solid var(--rc-line);
-  border-block-start: 1px solid var(--rc-line);
+  border: 1px solid var(--rc-line-strong);
+  border-block-start: 1px solid var(--rc-line-strong);
   border-radius: var(--rc-radius-card);
   background: var(--rc-surface);
   box-shadow: var(--rc-elev-1);
   padding: 16px;
   padding-inline-start: 16px;
   gap: 12px;
+}
+/* REEA-1719 item 5 AC4 — "Prices at retailers · excl. delivery" is a plain
+   list label: no border, no background, no pill geometry. */
+.rc-prices-label {
+  font: 600 12px/16px var(--rc-font-mono);
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--rc-body-text);
+  border: 0;
+  background: transparent;
+  padding: 0;
+  border-radius: 0;
 }
 .rc-ledger > li + li {
   margin-block-start: 16px;
@@ -7259,4 +7275,199 @@ html[lang="ar"] *{
    44px floor (G-10 / checklist item 2). */
 .rc-card-title-disclosure summary.label-token{
   min-block-size:var(--rc-tap);
+}
+
+/* ==========================================================================
+   REEA-1719 item 1 — results chrome above the shelf.
+   AC2: below 640px the six filter chips collapse into the existing
+   `Filters (n)` sheet trigger (the count stays on the trigger); AC5: the
+   coverage block is one plain line + a "Details" disclosure, and the warning
+   fill is reserved for a FAILED run, not for "some lanes empty".
+   ========================================================================== */
+@media (max-width: 640px) {
+  .rc-results-main > .rc-filter-bar,
+  .rc-results-main .rc-filter-bar {
+    display: none;
+  }
+  /* the sort line is meta, not chrome the shopper needs before the price. */
+  .rc-results-searchrow .rc-results-sort,
+  .rc-results-layout .rc-results-sort {
+    display: none;
+  }
+  /* the in-flow Filters (n) trigger is the only chip entry point at 375. */
+  .rc-results-searchrow .rc-sticky-search-filters {
+    display: inline-flex;
+    align-items: center;
+  }
+}
+.rc-coverage-details {
+  margin-block-start: 8px;
+  max-inline-size: 100%;
+}
+.rc-coverage-summary {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-block-size: 44px;
+  cursor: pointer;
+  list-style: none;
+  font: 600 12px/16px var(--rc-font-mono);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--rc-body-text);
+  border-block-start: 1px solid var(--rc-line);
+  padding-block-start: 8px;
+}
+.rc-coverage-summary::-webkit-details-marker {
+  display: none;
+}
+[dir="rtl"] .rc-coverage-summary {
+  letter-spacing: 0;
+  text-transform: none;
+}
+.rc-coverage-more {
+  margin-inline-start: auto;
+  color: var(--rc-primary);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  white-space: nowrap;
+}
+/* neutral by default: a settled run with empty lanes is not a failure. */
+.rc-coverage-details .rc-partial {
+  background: transparent;
+  border: 0;
+  padding: 0;
+  color: var(--rc-body-text);
+}
+.rc-coverage-details .rc-partial svg {
+  color: var(--rc-muted);
+}
+/* warning styling ONLY for a run with a failed lane. */
+.rc-coverage-details.is-failed .rc-partial,
+.rc-coverage-top.is-failed .rc-partial {
+  background: var(--rc-warn-bg);
+  border: 1px solid var(--rc-warn);
+  padding: 8px 12px;
+  color: var(--rc-warn);
+}
+.rc-coverage-details.is-failed .rc-partial svg {
+  color: var(--rc-warn);
+}
+.rc-coverage-details.is-failed .rc-coverage-more {
+  color: var(--rc-warn);
+}
+
+/* ==========================================================================
+   REEA-1719 item 1 follow-up — 375 chrome budget. The measured stack after
+   the structural collapse still put the first price at y≈810 (target ≤780)
+   and left the pre-card chrome at ~500px (target ≤320). This block compacts
+   the remaining honest lines to one 12px row each and tightens the vertical
+   rhythm; no element is removed, no IA or type family changes.
+   ========================================================================== */
+/* base type for the two honesty lines (their inline font was retired so the
+   375 compact rule can win). */
+.zero-hero-line {
+  font: var(--rc-text-body);
+}
+.thin-shelf-line {
+  font: var(--rc-text-small);
+}
+@media (max-width: 640px) {
+  .rc-results-searchrow {
+    margin-block: 4px 8px;
+  }
+  .rc-results-main .collection-strip {
+    margin-block: 4px 8px;
+  }
+  .rc-results-head {
+    padding-block-end: 8px;
+    margin-block-end: 8px;
+  }
+  .rc-results-head h1 {
+    font: 700 26px/30px var(--rc-font-display);
+    letter-spacing: -0.02em;
+  }
+  [dir="rtl"] .rc-results-head h1 {
+    font: 600 26px/36px var(--rc-font-arabic);
+    letter-spacing: 0;
+  }
+  .rc-results-meta {
+    margin-block-start: 2px;
+    font: 400 12px/16px var(--rc-font-body);
+  }
+  .thin-shelf-line {
+    margin-block-start: 4px;
+    font: 400 12px/16px var(--rc-font-body);
+  }
+  .zero-hero-line {
+    margin-block-start: 4px;
+    font: 400 12px/16px var(--rc-font-body);
+  }
+  .rc-coverage-details {
+    margin-block-start: 4px;
+  }
+  .rc-coverage-summary {
+    min-block-size: 28px;
+    padding-block-start: 4px;
+  }
+}
+
+/* REEA-1719 item 1 — second compaction pass after the local 375 measurement
+   (card y463 / price y714 / chrome 406). The zero-primary honesty sentence is
+   clamped to two lines with its full text still in the aria-label, the strip
+   and summary lose their vertical slack, and the h1 steps down one scale
+   step at 375. No element is removed. */
+@media (max-width: 640px) {
+  .rc-results-main .collection-strip {
+    block-size: 48px;
+    min-block-size: 48px;
+    max-block-size: 48px;
+    padding: 4px 8px;
+    grid-template-rows: 4px auto;
+    row-gap: 2px;
+    margin-block: 2px 4px;
+  }
+  .rc-results-searchrow {
+    margin-block: 2px 4px;
+  }
+  .rc-results-head {
+    padding-block-end: 4px;
+    margin-block-end: 4px;
+  }
+  .rc-results-head h1 {
+    font: 700 24px/28px var(--rc-font-display);
+  }
+  [dir="rtl"] .rc-results-head h1 {
+    font: 600 24px/34px var(--rc-font-arabic);
+  }
+  .rc-results-meta {
+    margin-block-start: 0;
+  }
+  .zero-hero-line {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    overflow: hidden;
+    margin-block-start: 4px !important;
+    font: 400 12px/16px var(--rc-font-body);
+  }
+  .rc-coverage-details {
+    margin-block-start: 2px;
+  }
+  .rc-coverage-summary {
+    min-block-size: 24px;
+    padding-block-start: 2px;
+  }
+}
+
+/* REEA-1719 item 1 — the results page box's 24px top pad is the last 375
+   chrome the shopper pays before the first price. 8px keeps the paper margin
+   without the dead band. */
+@media (max-width: 640px) {
+  .results-viewport-reserve.rc-page {
+    padding-block-start: 8px;
+  }
+  .rc-results-searchrow {
+    margin-block-start: 0;
+  }
 }

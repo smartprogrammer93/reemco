@@ -238,8 +238,9 @@ describe("partial response (ST-02)", () => {
     });
     const strip = document.querySelector('[data-collection-strip="true"]');
     expect(strip?.getAttribute("data-collection-phase")).toBe("complete");
-    // kuwaitClock is UTC+3: 14:09Z reads 17:09 on the strip.
-    expect(strip?.textContent).toContain("ALL 2 ANSWERED · 17:09");
+    // REEA-1719 item 3 AC2 — the strip clock is the NEWEST offer row's own
+    // timestamp, not the serve clock (offers: 00:00Z → 03:00 Kuwait).
+    expect(strip?.textContent).toContain("ALL 2 ANSWERED · 03:00");
     expect(strip?.querySelector('[data-state-stamp="verified"]')).not.toBeNull();
     expect(document.querySelector('[data-waiting-rows="true"]')).toBeNull();
   });
@@ -438,9 +439,12 @@ describe("degraded / no answer (ST-03)", () => {
     // instead of the class name.
     expect(html).not.toContain("min-height:2lh");
     expect(html).toContain('data-collection-pending="1"');
-    const legendBoundary = html.match(/<template id="B:(\d+)"><\/template><div class="rc-legend"/);
-    expect(legendBoundary).not.toBeNull();
-    expect(html).toContain(`<div hidden id="S:${legendBoundary?.[1]}"></div>`);
+    // REEA-1719 item 1 AC3 — the status legend is no longer painted above the
+    // shelf (it lives inside each card's details disclosure), so the boundary
+    // that must exist here is the meta-line reserve, not a legend.
+    const metaBoundary = html.match(/<template id="B:(\d+)"><\/template><div class="meta-ghost"/);
+    expect(metaBoundary).not.toBeNull();
+    expect(html).toContain(`<div hidden id="S:${metaBoundary?.[1]}"></div>`);
   });
 });
 

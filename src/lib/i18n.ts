@@ -565,6 +565,11 @@ const en = {
   retailerOffersWord: "retailer offers",
   legendSummary: "What the status labels mean",
   statusLegendAria: "Status legend",
+  /* REEA-1719 item 1 AC5 — the coverage block is one plain line + a Details
+     disclosure; the warning styling is reserved for a FAILED run. */
+  coverageDetails: "Details",
+  coverageSummary: "{answered} of {total} stores answered",
+  coverageSummaryFailed: "{failed} of {total} stores failed",
   offerStatusAria: "Verification status",
   statusVerified: "Verified",
   // REEA-1359 (Mizan Warm §3.4) — the offer-row status cell: green dot + 12px
@@ -1147,6 +1152,9 @@ const ar: typeof en = {
   retailerOffersWord: "عروض المتاجر",
   legendSummary: "ماذا تعني حالات التحقق",
   statusLegendAria: "دليل حالات التحقق",
+  coverageDetails: "التفاصيل",
+  coverageSummary: "استجاب {answered} من {total} متجر",
+  coverageSummaryFailed: "تعذّر الوصول إلى {failed} من {total} متجر",
   offerStatusAria: "حالة التحقق",
   statusVerified: "موثّق",
   statusLive: "مباشر",

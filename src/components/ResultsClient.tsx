@@ -5,7 +5,6 @@ import { useRouter, useSearchParams } from "next/navigation";
 import LocaleLink from "@/components/LocaleLink";
 import FilterBar from "@/components/FilterBar";
 import ResultsRail, { type RailFilterCounts, type RailSnapshot } from "@/components/ResultsRail";
-import { StatusLegend } from "@/components/OfferStatus";
 import ProductResultCard from "@/components/ProductResultCard";
 import { searchProducts } from "@/lib/search";
 import { sanitizePage, sanitizeSearchQuery } from "@/lib/search-params";
@@ -66,7 +65,6 @@ import {
   exactModelCardsOf,
   exactModelCountTemplate,
   exactModelOnlyOutsideMarket,
-  inScopeCountTemplate,
   isExactModelQuery,
   isThinShelf,
 } from "@/lib/shelf-honesty";
@@ -1161,39 +1159,6 @@ function SimilarRail({
   );
 }
 
-/* REEA-1201 AC 7b-1 — the honest in-scope count line. `count` is the number of
-   primary-scope cards the shelf actually renders (the payload's own scope
-   decision, see results-shelf.ts), never the padded slot count. The query is
-   bidi-isolated so the Arabic sentence keeps its order. */
-function InScopeCountLine({
-  count,
-  query,
-  locale,
-}: {
-  count: number;
-  query: string;
-  locale?: Locale;
-}) {
-  const l = locale ?? clientLocale();
-  const t = getStrings(l);
-  const template = inScopeCountTemplate(l, count);
-  const [before, after] = template.split("{q}");
-  return (
-    <p
-      className="in-scope-count"
-      data-in-scope-count="true"
-      data-in-scope-total={count}
-      aria-live="polite"
-      aria-atomic="true"
-      style={{ font: "var(--rc-text-body)", color: "var(--rc-ink)", marginTop: "var(--rc-space-3)" }}
-    >
-      {fill(before, { n: count })}
-      <bdi>{query}</bdi>
-      {fill(after ?? "", { n: count })}
-    </p>
-  );
-}
-
 /* REEA-1261 AC-2 — the exact-model count line. On a brand+model query the
    shopper named ONE product, so the page counts the exact-model cards the
    shelf actually renders (never the neighbours that share a token) and says
@@ -1221,7 +1186,9 @@ function ExactModelCountLine({
       data-exact-model-none-in-market={noneInMarket ? "true" : "false"}
       aria-live="polite"
       aria-atomic="true"
-      style={{ font: "var(--rc-text-body)", color: "var(--rc-ink)", marginTop: "var(--rc-space-3)" }}
+      /* REEA-1719 item 1 — the type lives in the stylesheet so the 375
+         compact rhythm can override it (inline font shorthand won). */
+      style={{ color: "var(--rc-ink)", marginTop: "var(--rc-space-3)" }}
     >
       {fill(template, { n: count, market })}
     </p>
@@ -1260,7 +1227,8 @@ function ZeroHeroLine({
       data-zero-hero-kind={decision.kind}
       role="note"
       aria-label={t.zeroHeroAria}
-      style={{ font: "var(--rc-text-body)", color: "var(--rc-ink)", marginTop: "var(--rc-space-3)" }}
+      /* REEA-1719 item 1 — class-owned type so the 375 compact rule applies. */
+      style={{ color: "var(--rc-ink)", marginTop: "var(--rc-space-3)" }}
     >
       {parts.map((part, index) => (
         <Fragment key={index}>
@@ -1301,7 +1269,8 @@ function ThinShelfLine({ query, locale }: { query: string; locale?: Locale }) {
       className="thin-shelf-line"
       data-thin-shelf="true"
       role="note"
-      style={{ font: "var(--rc-text-small)", color: "var(--rc-muted)", marginTop: "var(--rc-space-2)" }}
+      /* REEA-1719 item 1 — class-owned type so the 375 compact rule applies. */
+      style={{ color: "var(--rc-muted)", marginTop: "var(--rc-space-2)" }}
     >
       {before}
       <bdi>{query}</bdi>
@@ -2156,11 +2125,16 @@ function ResultsMeta({
   query,
   renderStartMs,
   locale,
+  inScopeCount,
 }: {
   products: NormalizedProduct[];
   query: string;
   renderStartMs?: number;
   locale?: Locale;
+  /** REEA-1719 item 1 AC4 — the ONE count line also carries the honest
+   *  in-scope total, so the duplicate "N in-scope products for …" sentence
+   *  above the shelf is retired without losing the measured figure. */
+  inScopeCount?: number;
 }) {
   const t = getStrings(locale ?? clientLocale());
   const offers = products.reduce((n, p) => n + p.offers.length, 0);
@@ -2179,7 +2153,11 @@ function ResultsMeta({
   };
   const [before, after] = t.resultsSubline.split("{q}");
   return (
-    <p className="rc-results-meta">
+    <p
+      className="rc-results-meta"
+      data-in-scope-count={inScopeCount != null ? "true" : undefined}
+      data-in-scope-total={inScopeCount != null ? inScopeCount : undefined}
+    >
       {fill(before, values)}
       {locale === "ar" ? <bdi>{query || t.allProducts}</bdi> : query || t.allProducts}
       {fill(after ?? "", values)}
@@ -2187,7 +2165,7 @@ function ResultsMeta({
   );
 }
 
-/* REEA-1403 — the streamed shell's legend + count/offers/age meta line. It
+/* REEA-1403 — the streamed shell's count/offers/age meta line. It
    suspends on the SAME final snapshot that paints the degraded panel and
    applies the same degraded decision (`degradedRunOf`), so a degraded run never
    paints `0 results for "…"` or the status legend above the panel: the panel is
@@ -2251,12 +2229,15 @@ function StageMeta({
   const thinShelf = isThinShelf(visible, marketViewScope(country));
   return (
     <>
-      <StatusLegend locale={locale} />
+      {/* REEA-1719 item 1 AC3/AC4 — no status pills above the shelf (the
+          legend moved into each card's details disclosure) and ONE count line
+          (the in-scope total rides the meta line's data attributes). */}
       <ResultsMeta
         products={visible}
         query={query}
         renderStartMs={renderStartMs}
         locale={locale}
+        inScopeCount={sections.primary.length > 0 ? sections.primary.length : undefined}
       />
       {exactModelLine ? (
         <ExactModelCountLine
@@ -2265,8 +2246,6 @@ function StageMeta({
           noneInMarket={exactModelLine.noneInMarket}
           locale={locale}
         />
-      ) : sections.primary.length > 0 ? (
-        <InScopeCountLine count={sections.primary.length} query={query} locale={locale} />
       ) : null}
       {thinShelf ? <ThinShelfLine query={query} locale={locale} /> : null}
     </>
@@ -2387,50 +2366,66 @@ function CoverageLine({
   // ONE real button — the sole interactive token in the line — and the
   // combined textContent reads byte-equal "…still loading — Refresh".
   const l = locale ?? clientLocale();
+  const t = getStrings(l);
+  // REEA-1719 item 1 AC5 — one plain sentence + a "Details" disclosure. The
+  // warning box is reserved for a FAILED run (a lane that errored); a settled
+  // run with some empty lanes reads as a neutral line, not as a failure notice.
+  const failedCount = notes.filter((n) => Boolean(n.error)).length;
+  const storeCount = notes.length;
+  const failedRun = failedCount > 0;
+  const summaryText = failedRun
+    ? fill(t.coverageSummaryFailed, { failed: failedCount, total: storeCount })
+    : fill(t.coverageSummary, { answered: Math.max(0, storeCount - failedCount), total: storeCount });
   return (
-    <p
-      className={`meta-stamp coverage-line${pendingStatus ? " has-status" : ""}${className ? " " + className : ""}`}
-      style={{ color: "var(--rc-muted)", minHeight: `${coverageLhTier(locale)}lh` }}
-      /* REEA-1709 — the coverage surface cites the SAME ledger basis and the
-         same ANSWERED number the strip and the rail publish (the rendered
-         card population, all markets; "carry this" below is its in-market
-         subset, and "ships from abroad" the remainder). */
-      data-ledger-answered={String(
-        new Set(
-          products.flatMap((p) => (p.offers ?? []).map((o) => o.merchant).filter(Boolean)),
-        ).size,
-      )}
-      data-ledger-basis={funnelBasisOf(1)}
-    >
-      {parts.length > 0 ? (
-        <span className="rc-partial">
-          <svg width={16} height={16} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.8} strokeLinecap="round" aria-hidden>
-            <circle cx="12" cy="12" r="9" />
-            <path d="M12 11v5M12 7.8h.01" />
-          </svg>
-          <span>
-            {/* REEA-1096 D7 — every Latin retailer name is a bdi.lat isolate,
-                so Arabic never glues "XciteوBlinkوEureka" into one token. */}
-            {parts.map((p, i) =>
-              p.kind === "text" ? (
-                <span key={i}>{p.value}</span>
-              ) : (
-                <CoverageNames key={i} names={p.names} ar={p.ar} />
-              ),
-            )}
+    <details
+      className={`rc-coverage-details${failedRun ? " is-failed" : ""}${className ? " " + className : ""}`}
+      data-coverage-details="true"    >
+      <summary className="rc-coverage-summary" data-coverage-summary="true">
+        <span>{summaryText}</span>{" "}
+        <span className="rc-coverage-more">{t.coverageDetails}</span>
+      </summary>
+      <p
+        className={`meta-stamp coverage-line${pendingStatus ? " has-status" : ""}${className ? " " + className : ""}`}
+        style={{ color: "var(--rc-muted)", minHeight: `${coverageLhTier(locale)}lh` }}
+        /* REEA-1709 — the coverage surface cites the SAME ledger basis and the
+           same ANSWERED number the strip and the rail publish. */
+        data-ledger-answered={String(
+          new Set(
+            products.flatMap((p) => (p.offers ?? []).map((o) => o.merchant).filter(Boolean)),
+          ).size,
+        )}
+        data-ledger-basis={funnelBasisOf(1)}
+      >
+        {parts.length > 0 ? (
+          <span className="rc-partial">
+            <svg width={16} height={16} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.8} strokeLinecap="round" aria-hidden>
+              <circle cx="12" cy="12" r="9" />
+              <path d="M12 11v5M12 7.8h.01" />
+            </svg>
+            <span>
+              {/* REEA-1096 D7 — every Latin retailer name is a bdi.lat isolate,
+                  so Arabic never glues "XciteوBlinkوEureka" into one token. */}
+              {parts.map((p, i) =>
+                p.kind === "text" ? (
+                  <span key={i}>{p.value}</span>
+                ) : (
+                  <CoverageNames key={i} names={p.names} ar={p.ar} />
+                ),
+              )}
+            </span>
           </span>
-        </span>
-      ) : null}
-      {pendingStatus ? (
-        <span className="cached-chip coverage-status-chip">
-          {KUWAIT_PENDING_TEXT[l]}
-          {" — "}
-          <button type="button" className="coverage-refresh focusable" onClick={onRefresh}>
-            {REFRESH_TOKEN[l]}
-          </button>
-        </span>
-      ) : null}
-    </p>
+        ) : null}
+        {pendingStatus ? (
+          <span className="cached-chip coverage-status-chip">
+            {KUWAIT_PENDING_TEXT[l]}
+            {" — "}
+            <button type="button" className="coverage-refresh focusable" onClick={onRefresh}>
+              {REFRESH_TOKEN[l]}
+            </button>
+          </span>
+        ) : null}
+      </p>
+    </details>
   );
 }
 
@@ -3525,7 +3520,6 @@ function StagedResults(props: {
           </ResultsHead>
           {finalDegraded ? null : (
             <>
-              <StatusLegend locale={locale} />
               <Suspense fallback={<StampGhost locale={locale} />}>
                 <ResultsSubline stage={finalPromise} query={query} page={page} country={country} showOutOfStock={showOutOfStock} renderStartMs={props.renderStartMs} locale={locale} />
               </Suspense>
@@ -3650,8 +3644,13 @@ function StagedResults(props: {
         </ResultsHead>
         {finalDegraded ? null : (
           <>
-            <StatusLegend locale={locale} />
-            <ResultsMeta products={products} query={query} renderStartMs={props.renderStartMs} locale={locale} />
+            <ResultsMeta
+              products={products}
+              query={query}
+              renderStartMs={props.renderStartMs}
+              locale={locale}
+              inScopeCount={inScopeCount > 0 ? inScopeCount : undefined}
+            />
           </>
         )}
         {/* REEA-1218 AC-3 — the Arabic substitution line sits above the count
@@ -3676,8 +3675,6 @@ function StagedResults(props: {
                 noneInMarket={exactModelLine.noneInMarket}
                 locale={locale}
               />
-            ) : inScopeCount > 0 ? (
-              <InScopeCountLine count={inScopeCount} query={query} locale={locale} />
             ) : null}
             {thinShelf ? <ThinShelfLine query={query} locale={locale} /> : null}
             {/* REEA-793 B1 — the pending row sits DIRECTLY UNDER the count line
@@ -3945,7 +3942,6 @@ function StagedResults(props: {
         <Suspense
           fallback={
             <>
-              <StatusLegend locale={locale} />
               {/* REEA-1472 — the meta block's own reserve, so its late lines
                   do not push the already painted shelf. */}
               <MetaGhost />
@@ -4431,8 +4427,13 @@ function ResultsInner(props: {
       <CollectionStrip snapshot={null} laneTotal={laneTotal} locale={locale} seedCounts={plainLedgerCounts} query={query} page={page} country={country} showOutOfStock={showOutOfStock} />
       <ResultsHead query={query} country={country} locale={locale}>
       </ResultsHead>
-      <StatusLegend locale={locale} />
-      <ResultsMeta products={products} query={query} renderStartMs={props.renderStartMs} locale={locale} />
+      <ResultsMeta
+        products={products}
+        query={query}
+        renderStartMs={props.renderStartMs}
+        locale={locale}
+        inScopeCount={plainInScopeCount > 0 ? plainInScopeCount : undefined}
+      />
       {/* REEA-1218 AC-3 — the same Arabic substitution disclosure on the
           static-host / blocking fallback path. */}
       <AliasSubstitutionLine query={query} />
@@ -4450,8 +4451,6 @@ function ResultsInner(props: {
           noneInMarket={plainExactModelLine.noneInMarket}
           locale={locale}
         />
-      ) : plainInScopeCount > 0 ? (
-        <InScopeCountLine count={plainInScopeCount} query={query} locale={locale} />
       ) : null}
       {plainThinShelf ? <ThinShelfLine query={query} locale={locale} /> : null}
       {zero ? (

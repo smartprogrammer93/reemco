@@ -840,6 +840,8 @@ describe("REEA-1094 — 375 offer-row containment anatomy (AC5/AC6/AC13)", () =>
     const rowText = (row.textContent ?? "").replace(/\u00A0/g, " ");
     expect(rowText).toContain("EGP 4,330.00");
     expect(row.querySelector(".price-alt")?.textContent).toMatch(/≈KD/);
+    // REEA-1719 item 3 AC1 — a snapshot row's ONE freshness token is the
+    // absolute collection clock; no second relative token beside it.
     expect(row.querySelector(".rc-checked")?.textContent).toContain("collected 06:47");
     expect(row.querySelector(".rc-stock")?.textContent).toContain("In stock");
     expect(row.querySelector(".rc-offer-cta")).toBeTruthy();

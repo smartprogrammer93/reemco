@@ -138,9 +138,9 @@ describe("v1 result_click instrumentation (REEA-965)", () => {
         renderStartMs={Date.parse("2026-09-14T00:00:00.000Z")}
       />,
     );
-    // Direction A: the row names its merchant on line A and the outbound
-    // action is the compact "Go"; select the action by its destination href.
-    const row = Array.from(document.body.querySelectorAll<HTMLAnchorElement>("a.btn-primary")).find(
+    // REEA-1719 item 5 AC2 — the row action names its retailer; select it by
+    // its destination href.
+    const row = Array.from(document.body.querySelectorAll<HTMLAnchorElement>("a.rc-offer-cta")).find(
       (a) => a.getAttribute("href")?.includes("jarir"),
     );
     expect(row).toBeTruthy();

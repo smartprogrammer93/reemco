@@ -152,8 +152,10 @@ describe("REEA-1261 AC-2 — the count line is the exact-model count", () => {
     expect(line.textContent).toBe("1 retailer carries this model · none in Kuwait");
     expect(line.getAttribute("data-exact-model-total")).toBe("1");
     expect(line.getAttribute("data-exact-model-none-in-market")).toBe("true");
-    // The old in-scope sentence is replaced, not stacked.
-    expect(container.querySelector("[data-in-scope-count]")).toBeNull();
+    // REEA-1719 item 1 AC4 — the duplicate "in-scope products" sentence is
+    // retired; the single results count line carries the total instead.
+    expect(container.querySelectorAll(".in-scope-count:not(.exact-model-count)").length).toBe(0);
+    expect(container.querySelector("[data-in-scope-count]")).not.toBeNull();
   });
 
   it("states the same disclosure in AR", () => {

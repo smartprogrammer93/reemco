@@ -70,8 +70,11 @@ describe("REEA-1218 — Arabic substitution line", () => {
     expect(line?.getAttribute("data-alias-from")).toBe("غسالة");
     expect(line?.getAttribute("data-alias-to")).toBe("washing machine");
     expect(getByText(/بحثنا عن washing machine بدلًا من/)).toBeTruthy();
-    // The true in-scope count line still renders beside the disclosure.
-    expect(getByText(/ضمن نطاق البحث عن/)).toBeTruthy();
+    // REEA-1719 item 1 AC4 — the true in-scope total still renders, on the
+    // ONE results count line (the duplicate sentence is retired).
+    const meta = container.querySelector("[data-in-scope-count]");
+    expect(meta).not.toBeNull();
+    expect(meta?.getAttribute("data-in-scope-total")).toBe("1");
   });
 
   it("does not show a substitution line for a purely-Latin query", () => {

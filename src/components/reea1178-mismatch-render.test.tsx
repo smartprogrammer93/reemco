@@ -103,7 +103,7 @@ describe("REEA-1178 AC3 — a possible mismatch is visible but not a comparison 
     expect(queryByText("Possible mismatch")).toBeNull();
     // Two clean in-market lanes keep the comparison claim (REEA-1177's basis
     // line reads "best effective price" once the claim is earned).
-    expect(container.textContent).toContain("best effective price");
+    expect(container.textContent).toContain("Best effective price");
   });
 });
 

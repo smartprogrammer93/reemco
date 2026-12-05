@@ -99,7 +99,11 @@ describe("REEA-1147 AC2 — a single in-market retailer is not a comparison (AR)
 describe("REEA-1147 AC2 — two in-market retailers keep the comparison claim", () => {
   it("renders the best-effective-price basis and the savings chip", () => {
     const { container } = render(<ProductResultCard product={product(twoInMarket)} query="samsung galaxy s25 ultra" rank={0} locale="en" />);
-    expect(container.querySelector(".rc-card-basis")!.textContent).toBe("best effective price");
+    // REEA-1719 item 5 AC1 — the basis slot states the population; the ONE
+    // "best" token is the price flag.
+    expect(container.querySelector(".rc-card-basis")!.textContent).toBe("2 retailers");
+    expect(container.querySelector('[data-best-price-label="true"]')?.textContent).toBe("Best effective price");
+    expect(container.querySelectorAll('[data-best-label]').length).toBe(0);
     expect(container.querySelector(".rc-savings")).not.toBeNull();
   });
 });

@@ -1,6 +1,7 @@
 import Image from "next/image";
 import LocaleLink from "@/components/LocaleLink";
-import { formatPrimaryPrice } from "@/lib/format";
+import { formatKwdLabel, formatPrice, toKwdNumeric } from "@/lib/format";
+import { HOME_MARKET, marketName, offerMarket } from "@/lib/market";
 import { isProxiedImageSrc, proxiedImageSrc } from "@/lib/image-proxy";
 import ProxyRetryImage from "@/components/ProxyRetryImage";
 import { localizedAgeFor } from "@/lib/relative-time";
@@ -124,6 +125,15 @@ function PriceDrops({
       />
     );
   }
+  // REEA-1719 item 4 AC4 — Kuwait-market drops lead. The home fan-out returns
+  // every market it reached; a Kuwait-first partition keeps the module on the
+  // site's own market whenever this load found a local markdown, and any
+  // cross-market row that still paints carries its real market chip. No label
+  // is invented: the market comes from the offer's own currency.
+  const orderedDrops = [
+    ...module.items.filter((d) => offerMarket(d.currency) === HOME_MARKET),
+    ...module.items.filter((d) => offerMarket(d.currency) !== HOME_MARKET),
+  ];
   // H-06 — exactly three 72px ledger rows. The row is a whole-row link with
   // a 72px product thumb, and the visible text sits on three separate tracks:
   // headline (title + LIVE stamp), price, then status + savings delta. Each
@@ -132,10 +142,17 @@ function PriceDrops({
   // 5px/4px text-box overlaps in the previous four-track stack).
   return (
     <div className="rc-drop-grid">
-      {module.items.slice(0, 3).map((d: HomePriceDrop, i) => {
-        const price = formatPrimaryPrice(d.currentPrice, d.currency, locale).label;
-        const priceLead = locale === "ar" ? `${t.fromWord} ` : "";
-        const saved = formatPrimaryPrice(d.savings.amount, d.savings.currency, locale).label;
+      {orderedDrops.slice(0, 3).map((d: HomePriceDrop, i) => {
+        // REEA-1719 item 4 AC2 — the primary line is KWD only. A foreign
+        // storefront's own figure moves to the meta line with its merchant and
+        // age ("SAR 4,999.00 · Nahdi · 1 min ago"), so the KWD site never
+        // leads with SAR and nothing is silently rewritten.
+        const market = offerMarket(d.currency);
+        const foreign = market != null && market !== HOME_MARKET;
+        const kwd = toKwdNumeric(d.currentPrice, d.currency);
+        const price = formatKwdLabel(kwd, locale);
+        const original = foreign ? formatPrice(d.currentPrice, d.currency, locale) : null;
+        const saved = formatKwdLabel(toKwdNumeric(d.savings.amount, d.savings.currency), locale);
         const checked =
           d.checkedAtEpochMs != null ? localizedAgeFor(locale, d.checkedAtEpochMs, nowMs) : null;
         // REEA-1128 — the drop thumb follows the same proxied-source policy as
@@ -187,13 +204,23 @@ function PriceDrops({
                   <span className="rc-status-sq" aria-hidden />
                   {copy.liveLabel}
                 </span>
+                {/* REEA-1719 item 4 AC4 — an explicit market chip on any
+                    cross-market row (real currency-derived label). */}
+                {foreign && market ? (
+                  <span className="rc-drop-market">
+                    <bdi>
+                      {market === "SA" ? t.filterSaudi : market === "EG" ? t.countryEG : marketName(market, locale)}
+                    </bdi>
+                  </span>
+                ) : null}
               </div>
-              <div className="price tabular">
-                {priceLead ? <span className="price-from">{priceLead}</span> : null}
+              <div className="price tabular" data-drop-price="kwd">
                 <bdi>{price}</bdi>
               </div>
               <div className="rc-drop-foot">
                 <span className="rc-drop-checked">
+                  {original ? <bdi className="lat">{original}</bdi> : null}
+                  {original ? " · " : null}
                   <bdi className="lat">{d.merchant}</bdi>
                   {" · "}
                   <span>{checked ?? t.dateUnknown}</span>

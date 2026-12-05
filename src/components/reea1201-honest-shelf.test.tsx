@@ -111,12 +111,16 @@ describe("REEA-1201 AC 7b-1 — the count line is the payload count (EN)", () =>
     expect(container.querySelectorAll("[data-primary-section] article.rc-card").length).toBe(2);
   });
 
-  it("keeps the in-scope count line on a query that names no brand+model", () => {
+  it("carries the in-scope total on the ONE results count line (REEA-1719 AC4)", () => {
     const { container } = renderResults(THIN_SHELF, "en", "panadol");
     const line = container.querySelector("[data-in-scope-count]") as HTMLElement;
     expect(line).not.toBeNull();
-    expect(line.textContent).toContain("2 in-scope products");
+    // The duplicate "2 in-scope products for …" sentence is retired; the
+    // single count line is the results meta line and carries the same total.
+    expect(line.classList.contains("rc-results-meta")).toBe(true);
+    expect(line.textContent).toContain("2 results");
     expect(line.getAttribute("data-in-scope-total")).toBe("2");
+    expect(container.querySelector(".in-scope-count")).toBeNull();
     expect(container.querySelector("[data-exact-model-count]")).toBeNull();
   });
 });
@@ -130,11 +134,12 @@ describe("REEA-1201 AC 7b-1 — AR count line", () => {
     expect(line.getAttribute("data-exact-model-total")).toBe("2");
   });
 
-  it("keeps the Arabic in-scope ladder on a non-exact query", () => {
+  it("keeps the Arabic count line and its in-scope total on a non-exact query", () => {
     const { container } = renderResults(THIN_SHELF, "ar", "panadol");
     const line = container.querySelector("[data-in-scope-count]") as HTMLElement;
     expect(line).not.toBeNull();
-    expect(line.textContent).toContain("منتجان ضمن نطاق البحث");
+    expect(line.textContent).toContain("نتائج");
+    expect(line.getAttribute("data-in-scope-total")).toBe("2");
   });
 });
 

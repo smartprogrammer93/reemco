@@ -100,25 +100,26 @@ describe("REEA-930 AC1 — freshness-anchored offer CTAs", () => {
     // (design §3); the age is still derived from the baked render clock.
     expect(row?.textContent).toContain("Checked just now");
     expect(row?.textContent).toContain("Eureka");
-    expect(row?.querySelector("a.btn-primary")?.textContent).toBe("Go");
+    // REEA-1719 item 5 AC2 — every offer action names its retailer.
+    expect(row?.querySelector("a.rc-offer-cta")?.textContent).toBe("Go to Eureka");
   });
 
   it("falls back to the plain label when the offer carries no stamp", () => {
     const offers = product().offers.map((o, i) => (i === 1 ? { ...o, collectedAt: undefined } : o));
     const { container } = lead({ offers });
-    const rowCta = Array.from(container.querySelectorAll("a.btn-primary")).find(
-      (a) => a.textContent === "Go",
+    const rowCta = Array.from(container.querySelectorAll("a.rc-offer-cta")).find(
+      (a) => a.getAttribute("href")?.includes("eureka"),
     );
-    expect(rowCta?.textContent).toBe("Go");
+    expect(rowCta?.textContent).toBe("Go to Eureka");
   });
 
   it("falls back to the plain label on an invalid stamp", () => {
     const offers = product().offers.map((o, i) => (i === 1 ? { ...o, collectedAt: "not-a-date" } : o));
     const { container } = lead({ offers });
-    const rowCta = Array.from(container.querySelectorAll("a.btn-primary")).find(
-      (a) => a.textContent === "Go",
+    const rowCta = Array.from(container.querySelectorAll("a.rc-offer-cta")).find(
+      (a) => a.getAttribute("href")?.includes("eureka"),
     );
-    expect(rowCta?.textContent).toBe("Go");
+    expect(rowCta?.textContent).toBe("Go to Eureka");
   });
 
   it("the OfferCard (detail view) CTA carries the age too, with plain fallback", () => {
@@ -191,7 +192,14 @@ describe("REEA-930 AC2 — lead primary CTA states effective price + retailer", 
     // The row still carries its own freshness column and outbound action.
     const row = container.querySelector("li.offer-row") as HTMLElement;
     expect(row?.textContent).toContain("Checked");
-    expect(row?.querySelector("a.btn-primary")?.textContent).toBe("Go");
+    const rowCta = row?.querySelector("a.rc-offer-cta");
+    expect(rowCta?.textContent).toBe("Go to Xcite");
+    // REEA-1719 item 5 AC2 — the rank-01 row is the card's ONE filled primary;
+    // every other offer row is an outlined alternative.
+    expect(rowCta?.classList.contains("btn-primary")).toBe(true);
+    expect(container.querySelectorAll("a.btn-primary").length).toBe(1);
+    const other = container.querySelectorAll("li.offer-row")[1]?.querySelector("a.rc-offer-cta");
+    expect(other?.classList.contains("btn-secondary")).toBe(true);
   });
 
   it("best offer out of stock → the CTA rides the best AVAILABLE (in-stock) offer", () => {

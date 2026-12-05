@@ -126,6 +126,30 @@ export function kuwaitClock(iso: string | undefined): string | null {
 }
 
 /**
+ * REEA-1719 item 3 AC2 — the strip clock must equal the NEWEST offer-row
+ * timestamp in the same document (±60s), not the serve's own `collectedAt`
+ * (the measured page clock differed from every row by ≥60 min). The newest
+ * row stamp is folded from the same snapshot that paints the ledger, so the
+ * two figures come from one timestamp field. Deterministic: ISO parse only.
+ */
+export function newestOfferStamp(snap: LiveSearchResult | null | undefined): string | undefined {
+  let best = Number.NEGATIVE_INFINITY;
+  let iso: string | undefined;
+  for (const product of snap?.products ?? []) {
+    for (const offer of product.offers ?? []) {
+      const stamp = offer.collectedAt;
+      if (!stamp) continue;
+      const ms = Date.parse(stamp);
+      if (Number.isFinite(ms) && ms > best) {
+        best = ms;
+        iso = stamp;
+      }
+    }
+  }
+  return iso;
+}
+
+/**
  * REEA-1447 AC-2 / REEA-1417 — the named-miss line that sits directly under the
  * collection strip and above the ledger. One line, at most two names, then
  * "and N more"; every Latin name is bdi-isolated so Arabic does not glue it.
@@ -394,7 +418,10 @@ export default function CollectionStrip({
   const mustCarryMiss = missed.length > 0;
   const partial = !degraded && (inFlight || mustCarryMiss);
   const busy = loading || inFlight;
-  const clock = kuwaitClock(stopped ? (frozenAt ?? counts.at) : counts.at);
+  // REEA-1719 item 3 AC2 — the stamp is the newest offer row's own timestamp
+  // (the one field the rows render their age from), not the serve clock.
+  const rowStamp = newestOfferStamp(snapshot);
+  const clock = kuwaitClock(rowStamp ?? (stopped ? (frozenAt ?? counts.at) : counts.at));
   const barTotal = Math.max(1, total);
   const answeredPct = (counts.answered / barTotal) * 100;
   const noOffersPct = noOffers > 0 ? (noOffers / barTotal) * 100 : 0;

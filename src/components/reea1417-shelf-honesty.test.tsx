@@ -150,19 +150,20 @@ describe("REEA-1417 — qualified best-price label", () => {
     const { container } = render(
       <ProductResultCard product={product()} locale="en" isBest mustCarryMiss />,
     );
-    const label = container.querySelector('[data-best-price-label="true"]');
-    expect(label?.textContent).toBe("BEST PRICE AMONG RESPONDING RETAILERS");
-    expect(label?.getAttribute("data-best-price-qualified")).toBe("true");
+    // REEA-1719 item 5 AC1 — one "best" token per card: when the price flag
+    // renders, the separate label is retired; the flag carries the qualified
+    // wording and its machine-readable qualifier.
+    expect(container.querySelector('[data-best-price-label="true"]')).toBeNull();
     const flag = container.querySelector('[data-best-label="best-among-responding"]');
     expect(flag?.textContent).toBe("BEST PRICE AMONG RESPONDING RETAILERS");
   });
 
   it("keeps the unqualified effective-price label on an all-answered serve", () => {
     const { container } = render(<ProductResultCard product={product()} locale="en" isBest />);
-    const label = container.querySelector('[data-best-price-label="true"]');
-    expect(label?.textContent).toBe("Best effective price");
-    expect(label?.getAttribute("data-best-price-qualified")).toBeNull();
-    expect(container.querySelector('[data-best-label="best"]')).toBeTruthy();
+    expect(container.querySelector('[data-best-price-label="true"]')).toBeNull();
+    const flag = container.querySelector('[data-best-label="best"]');
+    expect(flag?.textContent).toBe("Best price");
+    expect(container.querySelectorAll('[data-best-label]').length).toBe(1);
   });
 });
 
