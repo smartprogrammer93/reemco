@@ -5,6 +5,8 @@ import {
   COLLECTORS,
   binsinaGraphqlGetUrl,
   binsinaGraphqlHits,
+  binsinaRestHits,
+  binsinaRestUrl,
   collectSettled,
   filterNotes,
 } from "@/lib/collect/live-search";
@@ -96,7 +98,10 @@ describe("REEA-1712 BinSina JSON hop identity, method fallback and provenance", 
     expect(headers["x-requested-with"]).toBe("XMLHttpRequest");
     expect(headers.origin).toBe("https://www.binsina.ae");
     expect(headers.referer).toBe("https://www.binsina.ae/en/");
-    expect(headers.store).toBe("en");
+    // REEA-1712 — the deployed echo matrix 405'd every shape carrying the
+    // `Store` header; Latin queries ride the default (English) store view with
+    // no header at all.
+    expect(headers.store).toBeUndefined();
     expect(BINSINA_XHR_HEADERS["sec-fetch-mode"]).toBe("cors");
   });
 
@@ -126,7 +131,7 @@ describe("REEA-1712 BinSina JSON hop identity, method fallback and provenance", 
     const headers = gets[0].init.headers as Record<string, string>;
     expect(headers["user-agent"]).toContain("Mozilla/5.0");
     expect(headers["x-requested-with"]).toBe("XMLHttpRequest");
-    expect(headers.store).toBe("en");
+    expect(headers.store).toBeUndefined();
     // The HTML hop was never paid.
     expect(calls.filter((c) => !isGraphql(c.url))).toHaveLength(0);
   });
@@ -194,5 +199,99 @@ describe("REEA-1712 BinSina JSON hop identity, method fallback and provenance", 
     expect(hits).toHaveLength(2);
     expect(calls.filter((c) => c.startsWith("POST "))).toHaveLength(1);
     expect(calls.filter((c) => c.startsWith("GET "))).toHaveLength(1);
+  });
+
+  it("parses the public product-repository answer into the same offer rows", () => {
+    const hits = binsinaRestHits(
+      {
+        items: [
+          {
+            name: "Panadol Joint Tablets 24's",
+            price: 32,
+            custom_attributes: [
+              { attribute_code: "url_key", value: "buy-panadol-joint-tablets-24-s" },
+              { attribute_code: "image", value: "https://www.binsina.ae/media/catalog/product/m/73093_1.jpg" },
+            ],
+          },
+          {
+            name: "Panadol Extra Optizorb Tablets 24's",
+            price: "17.5",
+            custom_attributes: [
+              { attribute_code: "url_key", value: "buy-panadol-extra-optizorb-tablets-24-s" },
+            ],
+          },
+        ],
+      },
+      "panadol",
+    );
+    expect(hits).toHaveLength(2);
+    expect(hits[0]).toMatchObject({
+      merchant: "BinSina",
+      country: "KW",
+      price: 32,
+      currency: "AED",
+      url: "https://www.binsina.ae/en/buy-panadol-joint-tablets-24-s.html",
+      inStock: true,
+      image: "https://www.binsina.ae/media/catalog/product/m/73093_1.jpg",
+    });
+    expect(hits[1]).toMatchObject({ price: 17.5, currency: "AED" });
+    expect(hits[1].image).toBeUndefined();
+  });
+
+  it("throws on a repository answer without an items block so the HTML fallback can run", () => {
+    expect(() => binsinaRestHits({ message: "upstream" }, "soap")).toThrow(/no items block/);
+  });
+
+  it("builds the REST URL with the storefront's like filter and page size", () => {
+    const params = new URL(binsinaRestUrl("vitamin c")).searchParams;
+    expect(
+      params.get("searchCriteria[filter_groups][0][filters][0][field]"),
+    ).toBe("name");
+    expect(
+      params.get("searchCriteria[filter_groups][0][filters][0][value]"),
+    ).toBe("%vitamin c%");
+    expect(
+      params.get("searchCriteria[filter_groups][0][filters][0][condition_type]"),
+    ).toBe("like");
+    expect(params.get("searchCriteria[pageSize]")).toBe("24");
+    // The store view rides the path, so the egress that refuses the `Store`
+    // header still gets the right catalogue.
+    expect(new URL(binsinaRestUrl("panadol", "en")).pathname).toBe("/rest/en/V1/products");
+    expect(new URL(binsinaRestUrl("بانادول", "ar")).pathname).toBe("/rest/ar/V1/products");
+  });
+
+  it("falls to the REST repository when the edge refuses /graphql, and names both refusals", async () => {
+    const calls: string[] = [];
+    const fakeFetch = (async (url: string) => {
+      calls.push(url);
+      if (isGraphql(url)) return new Response("method not allowed", { status: 405 });
+      if (url.startsWith("https://www.binsina.ae/rest/")) {
+        return jsonResponse({
+          items: [
+            {
+              name: "Panadol Joint Tablets 24's",
+              price: 32,
+              custom_attributes: [
+                { attribute_code: "url_key", value: "buy-panadol-joint-tablets-24-s" },
+              ],
+            },
+          ],
+        });
+      }
+      return htmlResponse();
+    }) as never;
+
+    const settled = await collectSettled(lane!, "panadol", fakeFetch, {
+      deadlineAt: Date.now() + 10_000,
+    });
+    expect(settled.hits).toHaveLength(1);
+    expect(settled.hop).toBe("rest");
+    expect(settled.hopError).toContain("POST HTTP 405");
+    expect(settled.hopError).toContain("GET HTTP 405");
+    expect(calls.some((u) => u.startsWith("https://www.binsina.ae/rest/"))).toBe(true);
+    // The HTML hop was never paid: the repository answered.
+    expect(calls.filter((u) => u.includes("/catalogsearch/result/"))).toHaveLength(0);
+    const { notes } = filterNotes("KW", [settled]);
+    expect(notes[0]).toMatchObject({ merchant: "BinSina", hits: 1, hop: "rest" });
   });
 });

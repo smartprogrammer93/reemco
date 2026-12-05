@@ -1162,19 +1162,20 @@ export const BINSINA_XHR_HEADERS = {
 };
 
 /**
- * REEA-1712 — POST attempt cap. The measured coder-egress answer is
- * 0.75–1.36 s; 3 s catches a HUNG box-side POST with enough of the staged hop
- * ceiling (~7.7 s from the run start: RESULTS_COMPLETION_BUDGET_MS +
- * STAGE_TAIL_HEADROOM_MS) left for the GET form and the HTML fallback. The
- * shipped hop spent the shared 4 s window on a request that never answered,
- * then handed a nearly-expired ceiling to the HTML hop.
+ * REEA-1712 — POST attempt cap. The 405s are fast; 2 s catches a HUNG box-side
+ * POST with enough of the staged hop ceiling (~7.7 s from the run start:
+ * RESULTS_COMPLETION_BUDGET_MS + STAGE_TAIL_HEADROOM_MS) left for the GET form,
+ * the REST fallback and the HTML hop.
  */
-const BINSINA_GRAPHQL_POST_MS = 3_000;
+const BINSINA_GRAPHQL_POST_MS = 2_000;
 /** REEA-1712 — the GET form's own window. */
-const BINSINA_GRAPHQL_GET_MS = 3_000;
-/** REEA-1712 — total JSON-hop budget (POST + GET), so the method fallback can
+const BINSINA_GRAPHQL_GET_MS = 2_000;
+/** REEA-1712 — the REST product-search fallback's window (its answer is
+ *  ~100 KB, so it needs more room than a 405 does). */
+const BINSINA_REST_MS = 3_000;
+/** REEA-1712 — total JSON-hop budget (POST + GET + REST), so the fallbacks can
  *  never spend the whole staged hop ceiling and leave the HTML hop nothing. */
-const BINSINA_GRAPHQL_BUDGET_MS = 6_500;
+const BINSINA_JSON_BUDGET_MS = 7_000;
 
 /**
  * REEA-1712 — the GET form of the storefront's GraphQL search.
@@ -1193,6 +1194,87 @@ export function binsinaGraphqlGetUrl(query: string): string {
   return `${BINSINA_GRAPHQL_URL}?query=${encodeURIComponent(
     body.query,
   )}&variables=${encodeURIComponent(JSON.stringify(body.variables))}`;
+}
+
+/**
+ * REEA-1712 — the storefront's public product-search REST path.
+ *
+ * The served d74a90e measurement showed the box's edge refusing BOTH methods on
+ * `/graphql` with HTTP 405, while the same requests answer 200 from the coder
+ * egress. The echo matrix on the deployed head showed the 405 is a Fastly YUL
+ * synthetic page ("405 Not allowed") on **every** shape that carried the
+ * `Store` header — including the HTML control — while the lane's HTML hop (no
+ * `Store` header) passes. So the store view must ride the URL path, not the
+ * header, on this egress. Magento's public product repository carries the store
+ * code in the path (`/rest/en/...` or `/rest/ar/...`) and returns the same
+ * catalogue records (name, price, `url_key`, image) as JSON: a ~100 KB answer,
+ * smaller than the 1.2–1.5 MB HTML grid, with no challenge handshake.
+ *
+ * `searchCriteria[...]` keys are URL-encoded once, exactly the guest contract
+ * Magento documents; the value is the storefront's own `like %query%` match.
+ */
+export function binsinaRestUrl(query: string, store: "en" | "ar" = "en"): string {
+  const criteria = [
+    "searchCriteria%5Bfilter_groups%5D%5B0%5D%5Bfilters%5D%5B0%5D%5Bfield%5D=name",
+    `searchCriteria%5Bfilter_groups%5D%5B0%5D%5Bfilters%5D%5B0%5D%5Bvalue%5D=${encodeURIComponent(
+      `%${query}%`,
+    )}`,
+    "searchCriteria%5Bfilter_groups%5D%5B0%5D%5Bfilters%5D%5B0%5D%5Bcondition_type%5D=like",
+    `searchCriteria%5BpageSize%5D=${LIVE_SEARCH_HITS_PER_PAGE}`,
+  ].join("&");
+  return `https://www.binsina.ae/rest/${store}/V1/products?${criteria}`;
+}
+
+interface BinsinaRestItem {
+  name?: unknown;
+  price?: unknown;
+  custom_attributes?: { attribute_code?: unknown; value?: unknown }[];
+}
+
+/**
+ * REEA-1712 — read the public product-repository answer into the same
+ * SearchHit rows the GraphQL/HTML scanners produce. `price` is the store
+ * currency's final price (AED, the storefront stamp); `url_key` and `image`
+ * ride `custom_attributes`; the repository does not carry `stock_status`, and
+ * it only lists enabled/visible rows, so the row is served as available
+ * rather than inventing an unavailable flag.
+ */
+export function binsinaRestHits(payload: unknown, query: string): SearchHit[] {
+  const root = payload as { items?: unknown } | null;
+  const items = root?.items;
+  if (!Array.isArray(items)) throw new Error("binsina rest: no items block");
+  const out: SearchHit[] = [];
+  for (const raw of items) {
+    const item = raw as BinsinaRestItem;
+    const title = typeof item.name === "string" ? item.name.replace(/\s+/g, " ").trim() : "";
+    if (title === "") continue;
+    const price = Number(item.price);
+    if (!Number.isFinite(price) || price <= 0) continue;
+    if (!queryGatePasses(title, query, MIN_SCORE)) continue;
+    const attrs = new Map<string, string>();
+    if (Array.isArray(item.custom_attributes)) {
+      for (const attr of item.custom_attributes) {
+        if (typeof attr.attribute_code === "string" && typeof attr.value === "string") {
+          attrs.set(attr.attribute_code, attr.value);
+        }
+      }
+    }
+    const urlKey = attrs.get("url_key") ?? "";
+    const image = attrs.get("image") ?? "";
+    out.push({
+      title,
+      merchant: "BinSina",
+      country: "KW",
+      price,
+      currency: "AED",
+      url: urlKey
+        ? `https://www.binsina.ae/en/${urlKey.replace(/^\//, "")}.html`
+        : `https://www.binsina.ae/en/catalogsearch/result/?q=${encodeURIComponent(query)}`,
+      inStock: true,
+      ...(image ? { image } : {}),
+    });
+  }
+  return out;
 }
 
 /**
@@ -1316,21 +1398,31 @@ export function binsinaGraphqlHits(payload: unknown, query: string): SearchHit[]
  * REEA-1712 — the bounded BinSina JSON hop. The POST goes first on the
  * storefront's own XHR identity; when the edge refuses it (the served f7d2886
  * measurement named HTTP 405 on the box egress), the same query is re-asked as
- * the GET form the edge allows, still inside BINSINA_GRAPHQL_BUDGET_MS so a
- * hung POST cannot spend the staged hop ceiling and leave the HTML hop nothing.
+ * the GET form; when that is refused too (the served d74a90e measurement), the
+ * public product-search REST route answers the same catalogue without the
+ * `/graphql` path rule. Every attempt is bounded by BINSINA_JSON_BUDGET_MS so a
+ * hung hop cannot spend the staged hop ceiling and leave the HTML hop nothing.
  *
- * Returns the hits plus the POST's failure reason when the GET form answered:
- * the caller carries that reason into the lane note, so a GET answer is
- * distinguishable from the POST lead answering (and the HTML fallback answering
- * is never mistaken for the JSON hop).
+ * Returns the hits, the hop that answered (`graphql` for either method,
+ * `rest` for the repository route) and the lead failure(s) when a later hop
+ * answered. The caller carries that into the lane note, so a fallback answer is
+ * never mistaken for the POST lead answering.
  */
-async function binsinaGraphqlHop(
+async function binsinaJsonHop(
   fetchImpl: FetchImpl,
   query: string,
-): Promise<{ hits: SearchHit[]; postError?: string }> {
-  const store = /[؀-ۿ]/.test(query) ? "ar" : "en";
-  const headers = { ...BINSINA_XHR_HEADERS, store };
+): Promise<{ hits: SearchHit[]; hop: "graphql" | "rest"; leadError?: string }> {
+  const store: "en" | "ar" = /[؀-ۿ]/.test(query) ? "ar" : "en";
+  // REEA-1712 — the deployed echo matrix showed every shape carrying the
+  // `Store` header getting Fastly's 426-byte "405 Not allowed" page from the
+  // YUL POP (the HTML control included), while the lane's HTML hop — which
+  // sends no `Store` header — passes. Latin queries therefore use the
+  // storefront's default store view (which serves the English titles) with NO
+  // header; the header is kept only where the store view genuinely differs
+  // (Arabic GraphQL, whose titles the default store does not carry).
+  const headers = store === "ar" ? { ...BINSINA_XHR_HEADERS, store } : { ...BINSINA_XHR_HEADERS };
   const started = Date.now();
+  const remainingOf = (): number => BINSINA_JSON_BUDGET_MS - (Date.now() - started);
   const post = async (capMs: number): Promise<SearchHit[]> => {
     const res = await fetchChecked(
       fetchImpl,
@@ -1353,18 +1445,47 @@ async function binsinaGraphqlHop(
     );
     return binsinaGraphqlHits(await res.json(), query);
   };
+  const rest = async (capMs: number): Promise<SearchHit[]> => {
+    // The REST path carries the store code (`/rest/en/...`), so it needs no
+    // `Store` header at all — including on the egress that refuses the header.
+    const res = await fetchChecked(
+      fetchImpl,
+      binsinaRestUrl(query, store),
+      { method: "GET", headers: BINSINA_XHR_HEADERS },
+      AbortSignal.timeout(capMs),
+    );
+    return binsinaRestHits(await res.json(), query);
+  };
   let postError: string | undefined;
   try {
-    return { hits: await post(BINSINA_GRAPHQL_POST_MS) };
+    return { hits: await post(BINSINA_GRAPHQL_POST_MS), hop: "graphql" };
   } catch (err) {
     postError = describeLaneError(err);
   }
-  const remaining = BINSINA_GRAPHQL_BUDGET_MS - (Date.now() - started);
-  if (remaining < 1_000) throw new Error(postError);
+  const afterPost = remainingOf();
+  if (afterPost < 1_000) throw new Error(postError);
+  let getError: string | undefined;
   try {
-    return { hits: await get(Math.min(BINSINA_GRAPHQL_GET_MS, remaining)), postError };
+    return {
+      hits: await get(Math.min(BINSINA_GRAPHQL_GET_MS, afterPost)),
+      hop: "graphql",
+      leadError: postError,
+    };
   } catch (err) {
-    throw new Error(`POST ${postError}; GET ${describeLaneError(err)}`);
+    getError = describeLaneError(err);
+  }
+  const afterGet = remainingOf();
+  if (afterGet < 1_000) throw new Error(`POST ${postError}; GET ${getError}`);
+  try {
+    return {
+      hits: await rest(Math.min(BINSINA_REST_MS, afterGet)),
+      hop: "rest",
+      leadError: `POST ${postError}; GET ${getError}`,
+    };
+  } catch (err) {
+    throw new Error(
+      `POST ${postError}; GET ${getError}; REST ${describeLaneError(err)}`,
+    );
   }
 }
 
@@ -4151,14 +4272,16 @@ export const COLLECTORS: RetailerCollector[] = [
       // hop was throwing on every serve and the expensive fallback was carrying
       // the lane. The hop now presents the storefront's own XHR identity, then
       // falls to the GET form when the edge refuses the POST (the served
-      // f7d2886 measurement named HTTP 405 on the box egress); its failure
-      // reason rides the lane note below.
+      // f7d2886 measurement named HTTP 405 on the box egress), then to the
+      // public product-search REST route when the edge refuses `/graphql`
+      // outright (the served d74a90e measurement named 405 on both methods);
+      // its failure reason rides the lane note below.
       let hopError: string | undefined;
       try {
-        const { hits, postError } = await binsinaGraphqlHop(fetchImpl, query);
+        const { hits, hop, leadError } = await binsinaJsonHop(fetchImpl, query);
         return attachHopReport(hits, {
-          hop: "graphql",
-          ...(postError ? { hopError: postError } : {}),
+          hop,
+          ...(leadError ? { hopError: leadError } : {}),
         });
       } catch (err) {
         // GraphQL unreachable, errored or reshaped — fall through to the
@@ -4213,7 +4336,7 @@ export const COLLECTORS: RetailerCollector[] = [
       if (!qualifies(cleared)) {
         const err = new BlockedLaneError(
           `blocked: no usable payload from any BinSina hop (shell answer, no Luma grid${
-            hopError ? `; graphql: ${hopError}` : ""
+            hopError ? `; json: ${hopError}` : ""
           })`,
         );
         attachErrorHopReport(err, {
@@ -6400,9 +6523,10 @@ export interface AdapterTelemetry {
  * `hop`/`hopError` straight from `/api/results-followup`.
  */
 export interface LaneHopReport {
-  /** "graphql" when the storefront's own JSON search answered; "html" when
-   *  the fallback carried the lane (or was the last hop attempted). */
-  hop: "graphql" | "html";
+  /** "graphql" when the storefront's own GraphQL search answered (POST or
+   *  GET), "rest" when its public product repository answered, "html" when
+   *  the Luma fallback carried the lane (or was the last hop attempted). */
+  hop: "graphql" | "rest" | "html";
   /** The lead hop's failure reason when the fallback answered (or when every
    *  hop failed). Absent when the lead hop answered. */
   hopError?: string;

@@ -138,7 +138,10 @@ describe("REEA-1685 BinSina GraphQL search", () => {
     expect(calls[0].init.method).toBe("POST");
     const body = JSON.parse(String(calls[0].init.body));
     expect(body.variables).toEqual({ q: "panadol", n: 24 });
-    expect((calls[0].init.headers as Record<string, string>).store).toBe("en");
+    // REEA-1712 — Latin queries use the default (English) store view with no
+    // `Store` header: the deployed echo matrix showed that header getting a
+    // Fastly 405 on this egress.
+    expect((calls[0].init.headers as Record<string, string>).store).toBeUndefined();
   });
 
   it("asks the Arabic store view for an Arabic-script query", async () => {

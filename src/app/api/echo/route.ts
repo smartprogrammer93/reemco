@@ -83,6 +83,7 @@ import {
   BINSINA_GRAPHQL_URL,
   BINSINA_XHR_HEADERS,
   binsinaGraphqlGetUrl,
+  binsinaRestUrl,
   binsinaGraphqlSearchBody,
 } from "@/lib/collect/live-search";
 // REEA-1407 — the same cause-aware describer the lane note uses, so the echo
@@ -336,36 +337,52 @@ export async function probeBinsina(
   const query = "panadol";
   const body = JSON.stringify(binsinaGraphqlSearchBody(query));
   const getUrl = binsinaGraphqlGetUrl(query);
-  const xhr = { ...BINSINA_XHR_HEADERS, store: "en" };
-  const minimal = { accept: "application/json", store: "en" };
-  const challenge = { ...CHALLENGE_HEADERS, store: "en" };
-  const bare = { accept: "application/json", "content-type": "application/json", store: "en" };
+  // REEA-1712 — the matrix deliberately splits every shape into a `Store`-
+  // header and a no-`Store` twin: the first run 405'd on all shapes that
+  // carried the header (including the HTML control), so the next run must
+  // prove whether dropping it is what clears the Fastly YUL page.
+  const xhrStore = { ...BINSINA_XHR_HEADERS, store: "en" };
+  const xhrNoStore = { ...BINSINA_XHR_HEADERS };
+  const bareStore = { accept: "application/json", "content-type": "application/json", store: "en" };
+  const bareNoStore = { accept: "application/json", "content-type": "application/json" };
+  const minimalStore = { accept: "application/json", store: "en" };
+  const minimalNoStore = { accept: "application/json" };
+  const challengeStore = { ...CHALLENGE_HEADERS, store: "en" };
+  const challengeNoStore = { ...CHALLENGE_HEADERS };
   const htmlUrl = `https://www.binsina.ae/en/catalogsearch/result/?q=${encodeURIComponent(query)}`;
-  // Magento's public product-search REST path: a different route, so a WAF
-  // rule scoped to `/graphql` would not apply. Reported as a candidate, not
-  // assumed to work.
-  const restUrl =
-    "https://www.binsina.ae/rest/en/V1/products" +
-    "?searchCriteria%5Bfilter_groups%5D%5B0%5D%5Bfilters%5D%5B0%5D%5Bfield%5D=name" +
-    "&searchCriteria%5Bfilter_groups%5D%5B0%5D%5Bfilters%5D%5B0%5D%5Bvalue%5D=%25panadol%25" +
-    "&searchCriteria%5Bfilter_groups%5D%5B0%5D%5Bfilters%5D%5B0%5D%5Bcondition_type%5D=like" +
-    "&searchCriteria%5BpageSize%5D=24";
+  // Magento's public product-search REST path: the store code rides the path,
+  // so it needs no `Store` header. Same URL the lane's REST fallback sends.
+  const restUrl = binsinaRestUrl(query, "en");
   const specs: { variant: string; url: string; init: RequestInit }[] = [
     {
-      variant: "post-xhr",
+      variant: "post-store",
       url: BINSINA_GRAPHQL_URL,
-      init: { method: "POST", headers: xhr, body },
+      init: { method: "POST", headers: xhrStore, body },
     },
-    { variant: "get-xhr", url: getUrl, init: { method: "GET", headers: xhr } },
-    { variant: "get-minimal", url: getUrl, init: { method: "GET", headers: minimal } },
-    { variant: "get-challenge", url: getUrl, init: { method: "GET", headers: challenge } },
     {
-      variant: "post-bare",
+      variant: "post-nostore",
       url: BINSINA_GRAPHQL_URL,
-      init: { method: "POST", headers: bare, body },
+      init: { method: "POST", headers: xhrNoStore, body },
     },
-    { variant: "rest", url: restUrl, init: { method: "GET", headers: minimal } },
-    { variant: "html", url: htmlUrl, init: { method: "GET", headers: challenge } },
+    { variant: "get-store", url: getUrl, init: { method: "GET", headers: xhrStore } },
+    { variant: "get-nostore", url: getUrl, init: { method: "GET", headers: xhrNoStore } },
+    { variant: "get-bare-store", url: getUrl, init: { method: "GET", headers: minimalStore } },
+    { variant: "get-bare-nostore", url: getUrl, init: { method: "GET", headers: minimalNoStore } },
+    { variant: "get-challenge-store", url: getUrl, init: { method: "GET", headers: challengeStore } },
+    { variant: "get-challenge-nostore", url: getUrl, init: { method: "GET", headers: challengeNoStore } },
+    {
+      variant: "post-bare-store",
+      url: BINSINA_GRAPHQL_URL,
+      init: { method: "POST", headers: bareStore, body },
+    },
+    {
+      variant: "post-bare-nostore",
+      url: BINSINA_GRAPHQL_URL,
+      init: { method: "POST", headers: bareNoStore, body },
+    },
+    { variant: "rest", url: restUrl, init: { method: "GET", headers: minimalNoStore } },
+    { variant: "html-store", url: htmlUrl, init: { method: "GET", headers: challengeStore } },
+    { variant: "html-nostore", url: htmlUrl, init: { method: "GET", headers: challengeNoStore } },
   ];
   const variants = await Promise.all(
     specs.map(async (spec): Promise<BinsinaVariantReport> => {
