@@ -107,7 +107,9 @@ describe("REEA-1638 both Caddy 5xx handlers serve the public header set", () => 
     });
 
     it(`${name} answers JSON on /api/* instead of the HTML page`, () => {
-      expect(block).toMatch(/^\s*@api5xx path \/api\/\*\s*$/m);
+      // REEA-1591 — /__commit.txt is an attestation surface and must never
+      // receive the maintenance page either; it rides the same JSON branch.
+      expect(block).toMatch(/^\s*@api5xx path \/api\/\* \/__commit\.txt\s*$/m);
       expect(block).toContain('header Content-Type "application/json"');
       // The Caddyfile string form escapes the JSON quotes (`\"ok\":false`).
       expect(block).toContain('\\"ok\\":false');
@@ -146,5 +148,53 @@ describe("REEA-1638 both Caddy 5xx handlers serve the public header set", () => 
     }
     expect(body).toContain("application/json");
     expect(body).toContain("no-store");
+  });
+});
+
+/**
+ * REEA-1591 — attestation honesty. The REEA-1638 JSON branch answered a
+ * generic `{ok:false,status,...}` body, which threw away the app's own 503
+ * payload (its `build` stamp). The handler now preserves an upstream response
+ * that is already JSON and only replaces a non-JSON 5xx (the HTML boundary).
+ * The `/__commit.txt` attestation surface rides the same branch, so an
+ * upstream outage answers JSON instead of the maintenance page.
+ *
+ * This is a source-level pin, matching the rest of this file: the live proof
+ * (fault injection on the served stamp + a dead-upstream scratch proxy) is in
+ * the ticket's verification comment.
+ */
+describe("REEA-1591 both 5xx handlers protect the attestation surfaces", () => {
+  const caddy = read("infra/Caddyfile");
+  const appBlock = extractBlock(caddy, /^[ \t]*handle_response @app5xx\s*\{/m);
+  const caddyBlock = extractBlock(caddy, /^[ \t]*handle_errors\s*\{/m);
+
+  it("the app-5xx handler preserves an upstream JSON body (build stamp) instead of replacing it", () => {
+    // Only a real upstream response can carry the app's JSON; match on it.
+    expect(appBlock).toContain(
+      '@upstreamJson expression {rp.header.Content-Type} == "application/json"',
+    );
+    // The preserved path must copy the upstream response, then strip the Via
+    // line copy_response re-adds (verify.sh gates the no-Via contract).
+    const preserve = /handle @upstreamJson \{([\s\S]*?)\n\s*\}/.exec(appBlock);
+    expect(preserve, "no @upstreamJson branch in handle_response @app5xx").not.toBeNull();
+    expect(preserve?.[1]).toMatch(/^\s*copy_response\s*$/m);
+    expect(preserve?.[1]).toMatch(/^\s*header -Via\s*$/m);
+  });
+
+  it("the non-JSON branch still answers the generic JSON error body", () => {
+    // A non-JSON upstream 5xx (the HTML boundary) must fall through to JSON.
+    expect(appBlock).toMatch(/\\"ok\\":false/);
+    expect(appBlock).toMatch(/\\"status\\":\{rp\.status_code\}/);
+  });
+
+  it("both handlers list /__commit.txt in the JSON path matcher", () => {
+    for (const [name, block] of [
+      ["handle_response @app5xx", appBlock],
+      ["handle_errors @caddy5xx", caddyBlock],
+    ] as const) {
+      expect(block, `${name} must JSON-answer /__commit.txt on 5xx`).toMatch(
+        /^\s*@api5xx path \/api\/\* \/__commit\.txt\s*$/m,
+      );
+    }
   });
 });

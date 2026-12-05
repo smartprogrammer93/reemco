@@ -84,6 +84,31 @@ append-only or tmp+rename, so the overlap cannot corrupt a file.
 image tag matches the recorded state. `health-probe.sh` and `uptime-probe.sh`
 follow the active slot's port instead of a hardcoded 3000.
 
+### Reading attestation during a restart (REEA-1591)
+
+`GET /api/health` and `GET /__commit.txt` answer JSON on every 5xx path (both
+Caddy handlers: `handle_response @app5xx` and `handle_errors`), and an app that
+already answered JSON keeps its body, so a 503 health read still names
+`ok:false` and the build stamp. **When `/api/health` (or `/__commit.txt`)
+returns the HTML maintenance page ("Reemco — temporarily unavailable"), treat it
+as "box restarting": retry once after 15 s and record the retry in the
+verification comment.** A second HTML answer means an old build or a stale proxy
+config, not a verdict on the served stamp.
+
+Fault injection for that contract on a served stamp (no outage needed):
+
+```sh
+BASE=https://ns539626.ip-144-217-72.net
+curl -s -o /dev/null -w '%{http_code} %{content_type}\n' "$BASE/api/health?fault=1"   # 503 application/json
+curl -s -o /dev/null -w '%{http_code} %{content_type}\n' "$BASE/api/health?fault=throw" # 503 application/json
+curl -s "$BASE/api/health?fault=1" | jq '{ok,build,error}'                            # ok:false + build
+```
+
+A dead-upstream proxy check proves the `/__commit.txt` branch without touching
+the live slot: copy the Caddyfile, point `REEMCO_APP_UPSTREAM` at a closed port,
+run it on a scratch port, and `curl /__commit.txt` — it must answer
+`503 application/json`, never `text/html`.
+
 ### Deploy provenance ledger (REEA-1291)
 
 `GET /api/deploys` answers **when** each served stamp went live, so a QA verdict

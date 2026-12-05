@@ -103,10 +103,24 @@
 			# error path: answer JSON with the same status and Retry-After so a
 			# monitoring probe that parses /api/health keeps working while the
 			# site is unhealthy. scripts/smoke-check.mjs step 10 asserts both.
-			@api5xx path /api/*
+			# REEA-1591 — /__commit.txt is an attestation surface too: a reader
+			# must never get the maintenance page when the upstream errors, or a
+			# stamp read is indistinguishable from "the box is restarting".
+			@api5xx path /api/* /__commit.txt
 			handle @api5xx {
-				header Content-Type "application/json"
-				respond "{\"ok\":false,\"status\":{rp.status_code},\"retry_after_s\":5}" {rp.status_code}
+				# REEA-1591 — an app that already answered JSON keeps its body, so
+				# /api/health's own 503 still names ok:false AND the build stamp.
+				# Only a non-JSON 5xx (the HTML boundary) is replaced below.
+				@upstreamJson expression {rp.header.Content-Type} == "application/json"
+				handle @upstreamJson {
+					copy_response
+					# copy_response re-adds the proxy's Via line; strip it after.
+					header -Via
+				}
+				handle {
+					header Content-Type "application/json"
+					respond "{\"ok\":false,\"status\":{rp.status_code},\"retry_after_s\":5}" {rp.status_code}
+				}
 			}
 			handle {
 				header Content-Type "text/html; charset=utf-8"
@@ -160,7 +174,10 @@
 			header Cache-Control "no-store"
 			header Content-Security-Policy "default-src 'none'; style-src 'unsafe-inline'; img-src 'self' data:; base-uri 'none'; form-action 'self'"
 			# REEA-1638 — same API contract on the Caddy-origin error path.
-			@api5xx path /api/*
+			# REEA-1591 — /__commit.txt rides the JSON branch too: when no
+			# upstream is healthy the stamp surface answers JSON, never the
+			# HTML maintenance page.
+			@api5xx path /api/* /__commit.txt
 			handle @api5xx {
 				header Content-Type "application/json"
 				respond "{\"ok\":false,\"status\":{err.status_code},\"retry_after_s\":5}" {err.status_code}
