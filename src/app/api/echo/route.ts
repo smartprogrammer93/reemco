@@ -82,6 +82,7 @@ import {
   // probe can report every shape the lane sends from this egress.
   BINSINA_GRAPHQL_URL,
   BINSINA_XHR_HEADERS,
+  BINSINA_VERIFIED_HEADERS,
   binsinaGraphqlGetUrl,
   binsinaRestUrl,
   binsinaGraphqlSearchBody,
@@ -337,10 +338,13 @@ export async function probeBinsina(
   const query = "panadol";
   const body = JSON.stringify(binsinaGraphqlSearchBody(query));
   const getUrl = binsinaGraphqlGetUrl(query);
-  // REEA-1712 — the matrix deliberately splits every shape into a `Store`-
-  // header and a no-`Store` twin: the first run 405'd on all shapes that
-  // carried the header (including the HTML control), so the next run must
-  // prove whether dropping it is what clears the Fastly YUL page.
+  // REEA-1712 — the matrix splits every shape into a `Store`-header and a
+  // no-`Store` twin, and now also probes the verified-crawler identity the
+  // HTML hop leads with. The first run 405'd every header shape (including the
+  // HTML control); the second run 405'd every no-header twin too, so the
+  // header was not the cause. The lane's HTML hop (verified-crawler lead) is
+  // the shape that answers, so the verified identity is the candidate the
+  // `*-verified` rows test.
   const xhrStore = { ...BINSINA_XHR_HEADERS, store: "en" };
   const xhrNoStore = { ...BINSINA_XHR_HEADERS };
   const bareStore = { accept: "application/json", "content-type": "application/json", store: "en" };
@@ -349,6 +353,7 @@ export async function probeBinsina(
   const minimalNoStore = { accept: "application/json" };
   const challengeStore = { ...CHALLENGE_HEADERS, store: "en" };
   const challengeNoStore = { ...CHALLENGE_HEADERS };
+  const verified = { ...BINSINA_VERIFIED_HEADERS };
   const htmlUrl = `https://www.binsina.ae/en/catalogsearch/result/?q=${encodeURIComponent(query)}`;
   // Magento's public product-search REST path: the store code rides the path,
   // so it needs no `Store` header. Same URL the lane's REST fallback sends.
@@ -364,12 +369,18 @@ export async function probeBinsina(
       url: BINSINA_GRAPHQL_URL,
       init: { method: "POST", headers: xhrNoStore, body },
     },
+    {
+      variant: "post-verified",
+      url: BINSINA_GRAPHQL_URL,
+      init: { method: "POST", headers: verified, body },
+    },
     { variant: "get-store", url: getUrl, init: { method: "GET", headers: xhrStore } },
     { variant: "get-nostore", url: getUrl, init: { method: "GET", headers: xhrNoStore } },
     { variant: "get-bare-store", url: getUrl, init: { method: "GET", headers: minimalStore } },
     { variant: "get-bare-nostore", url: getUrl, init: { method: "GET", headers: minimalNoStore } },
     { variant: "get-challenge-store", url: getUrl, init: { method: "GET", headers: challengeStore } },
     { variant: "get-challenge-nostore", url: getUrl, init: { method: "GET", headers: challengeNoStore } },
+    { variant: "get-verified", url: getUrl, init: { method: "GET", headers: verified } },
     {
       variant: "post-bare-store",
       url: BINSINA_GRAPHQL_URL,
@@ -381,6 +392,7 @@ export async function probeBinsina(
       init: { method: "POST", headers: bareNoStore, body },
     },
     { variant: "rest", url: restUrl, init: { method: "GET", headers: minimalNoStore } },
+    { variant: "rest-verified", url: restUrl, init: { method: "GET", headers: verified } },
     { variant: "html-store", url: htmlUrl, init: { method: "GET", headers: challengeStore } },
     { variant: "html-nostore", url: htmlUrl, init: { method: "GET", headers: challengeNoStore } },
   ];

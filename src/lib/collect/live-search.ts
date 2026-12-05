@@ -1162,20 +1162,34 @@ export const BINSINA_XHR_HEADERS = {
 };
 
 /**
- * REEA-1712 — POST attempt cap. The 405s are fast; 2 s catches a HUNG box-side
- * POST with enough of the staged hop ceiling (~7.7 s from the run start:
- * RESULTS_COMPLETION_BUDGET_MS + STAGE_TAIL_HEADROOM_MS) left for the GET form,
- * the REST fallback and the HTML hop.
+ * REEA-1712 — the verified-crawler identity the lane's HTML hop already leads
+ * with (`challengeHtmlHop` -> VERIFIED_BOT_HEADERS). The served f4ee4b1
+ * measurement left one candidate standing: the echo's XHR/Chrome/plain shapes
+ * all got Fastly's 405, while the lane's HTML hop — whose lead identity is the
+ * Googlebot UA — answered. That identity is not a new claim: it is the same
+ * allow-listed crawler set the shared handshake has used since REEA-272, and
+ * the JSON endpoints accept it with `accept: application/json`. The `Store`
+ * header stays off the Latin path (the default store view serves English).
  */
-const BINSINA_GRAPHQL_POST_MS = 2_000;
-/** REEA-1712 — the GET form's own window. */
-const BINSINA_GRAPHQL_GET_MS = 2_000;
+export const BINSINA_VERIFIED_HEADERS = {
+  ...VERIFIED_BOT_HEADERS,
+  accept: "application/json",
+  "content-type": "application/json",
+};
+
+/**
+ * REEA-1712 — POST attempt cap. The 405s are fast; 1 s catches a HUNG box-side
+ * POST with the rest of the staged hop ceiling (~7.7 s from the run start:
+ * RESULTS_COMPLETION_BUDGET_MS + STAGE_TAIL_HEADROOM_MS) left for the REST
+ * fallback and the HTML hop.
+ */
+const BINSINA_GRAPHQL_POST_MS = 1_000;
 /** REEA-1712 — the REST product-search fallback's window (its answer is
  *  ~100 KB, so it needs more room than a 405 does). */
-const BINSINA_REST_MS = 3_000;
-/** REEA-1712 — total JSON-hop budget (POST + GET + REST), so the fallbacks can
- *  never spend the whole staged hop ceiling and leave the HTML hop nothing. */
-const BINSINA_JSON_BUDGET_MS = 7_000;
+const BINSINA_REST_MS = 3_500;
+/** REEA-1712 — total JSON-hop budget (POST + REST), so the fallbacks can never
+ *  spend the whole staged hop ceiling and leave the HTML hop nothing. */
+const BINSINA_JSON_BUDGET_MS = 4_500;
 
 /**
  * REEA-1712 — the GET form of the storefront's GraphQL search.
@@ -1395,32 +1409,31 @@ export function binsinaGraphqlHits(payload: unknown, query: string): SearchHit[]
 }
 
 /**
- * REEA-1712 — the bounded BinSina JSON hop. The POST goes first on the
- * storefront's own XHR identity; when the edge refuses it (the served f7d2886
- * measurement named HTTP 405 on the box egress), the same query is re-asked as
- * the GET form; when that is refused too (the served d74a90e measurement), the
- * public product-search REST route answers the same catalogue without the
- * `/graphql` path rule. Every attempt is bounded by BINSINA_JSON_BUDGET_MS so a
- * hung hop cannot spend the staged hop ceiling and leave the HTML hop nothing.
+ * REEA-1712 — the bounded BinSina JSON hop. The storefront's own XHR POST goes
+ * first; when the edge refuses it (the served f7d2886 measurement named HTTP
+ * 405 on the box egress), the public product-search REST route is asked on the
+ * **verified-crawler identity** the lane's HTML hop already leads with — the
+ * only identity the served f4ee4b1 matrix left standing (the XHR/Chrome/plain
+ * shapes all got the Fastly 405 page, while the HTML hop, whose lead identity
+ * is the Googlebot UA, answered). The REST path carries the store code, so no
+ * `Store` header is sent. Every attempt is bounded by BINSINA_JSON_BUDGET_MS so
+ * a hung hop cannot spend the staged hop ceiling and leave the HTML hop
+ * nothing.
  *
- * Returns the hits, the hop that answered (`graphql` for either method,
- * `rest` for the repository route) and the lead failure(s) when a later hop
- * answered. The caller carries that into the lane note, so a fallback answer is
- * never mistaken for the POST lead answering.
+ * Returns the hits, the hop that answered (`graphql` for the POST, `rest` for
+ * the repository route) and the lead failure when the REST hop answered. The
+ * caller carries that into the lane note, so a fallback answer is never mistaken
+ * for the POST lead answering.
  */
 async function binsinaJsonHop(
   fetchImpl: FetchImpl,
   query: string,
 ): Promise<{ hits: SearchHit[]; hop: "graphql" | "rest"; leadError?: string }> {
   const store: "en" | "ar" = /[؀-ۿ]/.test(query) ? "ar" : "en";
-  // REEA-1712 — the deployed echo matrix showed every shape carrying the
-  // `Store` header getting Fastly's 426-byte "405 Not allowed" page from the
-  // YUL POP (the HTML control included), while the lane's HTML hop — which
-  // sends no `Store` header — passes. Latin queries therefore use the
-  // storefront's default store view (which serves the English titles) with NO
-  // header; the header is kept only where the store view genuinely differs
-  // (Arabic GraphQL, whose titles the default store does not carry).
-  const headers = store === "ar" ? { ...BINSINA_XHR_HEADERS, store } : { ...BINSINA_XHR_HEADERS };
+  const xhrHeaders =
+    store === "ar" ? { ...BINSINA_XHR_HEADERS, store } : { ...BINSINA_XHR_HEADERS };
+  const verifiedHeaders =
+    store === "ar" ? { ...BINSINA_VERIFIED_HEADERS, store } : { ...BINSINA_VERIFIED_HEADERS };
   const started = Date.now();
   const remainingOf = (): number => BINSINA_JSON_BUDGET_MS - (Date.now() - started);
   const post = async (capMs: number): Promise<SearchHit[]> => {
@@ -1429,29 +1442,21 @@ async function binsinaJsonHop(
       BINSINA_GRAPHQL_URL,
       {
         method: "POST",
-        headers,
+        headers: xhrHeaders,
         body: JSON.stringify(binsinaGraphqlSearchBody(query)),
       },
       AbortSignal.timeout(capMs),
     );
     return binsinaGraphqlHits(await res.json(), query);
   };
-  const get = async (capMs: number): Promise<SearchHit[]> => {
-    const res = await fetchChecked(
-      fetchImpl,
-      binsinaGraphqlGetUrl(query),
-      { method: "GET", headers },
-      AbortSignal.timeout(capMs),
-    );
-    return binsinaGraphqlHits(await res.json(), query);
-  };
   const rest = async (capMs: number): Promise<SearchHit[]> => {
     // The REST path carries the store code (`/rest/en/...`), so it needs no
-    // `Store` header at all — including on the egress that refuses the header.
+    // `Store` header; the verified-crawler UA is the identity the HTML hop
+    // proves on this egress.
     const res = await fetchChecked(
       fetchImpl,
       binsinaRestUrl(query, store),
-      { method: "GET", headers: BINSINA_XHR_HEADERS },
+      { method: "GET", headers: verifiedHeaders },
       AbortSignal.timeout(capMs),
     );
     return binsinaRestHits(await res.json(), query);
@@ -1464,28 +1469,14 @@ async function binsinaJsonHop(
   }
   const afterPost = remainingOf();
   if (afterPost < 1_000) throw new Error(postError);
-  let getError: string | undefined;
   try {
     return {
-      hits: await get(Math.min(BINSINA_GRAPHQL_GET_MS, afterPost)),
-      hop: "graphql",
+      hits: await rest(Math.min(BINSINA_REST_MS, afterPost)),
+      hop: "rest",
       leadError: postError,
     };
   } catch (err) {
-    getError = describeLaneError(err);
-  }
-  const afterGet = remainingOf();
-  if (afterGet < 1_000) throw new Error(`POST ${postError}; GET ${getError}`);
-  try {
-    return {
-      hits: await rest(Math.min(BINSINA_REST_MS, afterGet)),
-      hop: "rest",
-      leadError: `POST ${postError}; GET ${getError}`,
-    };
-  } catch (err) {
-    throw new Error(
-      `POST ${postError}; GET ${getError}; REST ${describeLaneError(err)}`,
-    );
+    throw new Error(`POST ${postError}; REST ${describeLaneError(err)}`);
   }
 }
 

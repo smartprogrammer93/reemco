@@ -183,9 +183,9 @@ describe("REEA-1685 BinSina GraphQL search", () => {
     const hits = await lane!.collect("soap", fakeFetch);
     expect(hits).toHaveLength(1);
     expect(hits[0]).toMatchObject({ merchant: "BinSina", price: 9.1, currency: "AED" });
-    // REEA-1712 — the JSON hop tries the POST, then the GET form, before the
-    // fallback; the fallback is still the hop that answers.
-    expect(calls.filter((u) => u.startsWith(BINSINA_GRAPHQL_URL))).toHaveLength(2);
+    // REEA-1712 — the JSON hop tries the POST, then the REST repository, before
+    // the fallback; the fallback is still the hop that answers.
+    expect(calls.filter((u) => u.startsWith(BINSINA_GRAPHQL_URL))).toHaveLength(1);
     expect(calls.at(-1)).toContain("/en/catalogsearch/result/");
   });
 
@@ -202,9 +202,9 @@ describe("REEA-1685 BinSina GraphQL search", () => {
     }) as never;
     const hits = await lane!.collect("toothpaste", fakeFetch);
     expect(hits).toHaveLength(1);
-    // REEA-1712 — a 5xx on the POST falls to the GET form, then the HTML
-    // fallback answers.
-    expect(calls.filter((u) => u.startsWith(BINSINA_GRAPHQL_URL))).toHaveLength(2);
+    // REEA-1712 — a 5xx on the POST falls to the REST repository, then the
+    // HTML fallback answers.
+    expect(calls.filter((u) => u.startsWith(BINSINA_GRAPHQL_URL))).toHaveLength(1);
     expect(calls.at(-1)).toContain("/en/catalogsearch/result/");
   });
 
