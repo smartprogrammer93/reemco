@@ -80,7 +80,7 @@ describe("REEA-1591 GET /api/health failure path is JSON, never HTML", () => {
     expect(res.status).toBe(503);
     const body = await bodyOf(res);
     expect(body.ok).toBe(false);
-    expect(body.error).toBe("fault-injection");
+    expect(body.reason).toBe("fault-injection");
     expect(typeof body.build).toBe("string");
     expect(String(body.build).length).toBeGreaterThan(0);
     // The fault path must not pay the funnel walk.
@@ -93,7 +93,7 @@ describe("REEA-1591 GET /api/health failure path is JSON, never HTML", () => {
     expect(res.status).toBe(503);
     const body = await bodyOf(res);
     expect(body.ok).toBe(false);
-    expect(String(body.error)).toMatch(/REEA-1591 fault injection/);
+    expect(String(body.reason)).toMatch(/REEA-1591 fault injection/);
     expect(err).toHaveBeenCalled();
   });
 
@@ -102,7 +102,7 @@ describe("REEA-1591 GET /api/health failure path is JSON, never HTML", () => {
     expect(res.status).toBe(503);
     const body = await bodyOf(res);
     expect(body.ok).toBe(false);
-    expect(body.error).toBe("fault-injection");
+    expect(body.reason).toBe("fault-injection");
   });
 
   it("the healthy path is unchanged: 200 {ok:true,build}", async () => {

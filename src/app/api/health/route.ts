@@ -306,10 +306,12 @@ function verdictResponse(ok: boolean, reason?: string | null): Response {
 // escape to Next's error handling (which can answer an HTML boundary), and a
 // deterministic fault-injection switch lets a served stamp prove that contract
 // on demand (`?fault=1` = honest 503 JSON; `?fault=throw` = a real throw that
-// the guard below converts to the same JSON shape).
-function errorResponse(message: string): Response {
+// the guard below converts to the same JSON shape). The failure body uses the
+// same `reason` field the REEA-1689 funnel 503 publishes, so a verifier parses
+// one shape whichever failure answered.
+function failureResponse(reason: string): Response {
   return Response.json(
-    { ok: false, build: BUILD_SHA, error: message },
+    { ok: false, build: BUILD_SHA, reason },
     { status: 503, headers: withNoStore() },
   );
 }
@@ -322,12 +324,12 @@ export async function GET(req: NextRequest): Promise<Response> {
     // the catch block instead of returning directly.
     const fault = new URL(req.url).searchParams.get("fault");
     if (fault === "throw") throw new Error("REEA-1591 fault injection (throw)");
-    if (fault !== null) return errorResponse("fault-injection");
+    if (fault !== null) return failureResponse("fault-injection");
     return await walk(req);
   } catch (e) {
     const message = e instanceof Error ? e.message : String(e);
-    console.error(`health ERROR build=${BUILD_SHA} error=${message}`);
-    return errorResponse(message);
+    console.error(`health ERROR build=${BUILD_SHA} reason=${message}`);
+    return failureResponse(message);
   }
 }
 

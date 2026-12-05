@@ -101,7 +101,7 @@ Fault injection for that contract on a served stamp (no outage needed):
 BASE=https://ns539626.ip-144-217-72.net
 curl -s -o /dev/null -w '%{http_code} %{content_type}\n' "$BASE/api/health?fault=1"   # 503 application/json
 curl -s -o /dev/null -w '%{http_code} %{content_type}\n' "$BASE/api/health?fault=throw" # 503 application/json
-curl -s "$BASE/api/health?fault=1" | jq '{ok,build,error}'                            # ok:false + build
+curl -s "$BASE/api/health?fault=1" | jq '{ok,build,reason}'                           # ok:false + build
 ```
 
 A dead-upstream proxy check proves the `/__commit.txt` branch without touching
