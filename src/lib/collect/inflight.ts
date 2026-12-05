@@ -57,6 +57,24 @@ export const RENDER_ADMISSION_WAIT_MS = readWait("REEMCO_RENDER_ADMISSION_WAIT_M
  * this window means the run is dropped and the next request retries live).
  */
 export const RENDER_DEFERRED_WAIT_MS = readWait("REEMCO_RENDER_DEFERRED_WAIT_MS", 20_000);
+/**
+ * REEA-1722 — crawler/collapsed serves get a bounded wait and then FAIL OPEN.
+ *
+ * A crawler reads the finished document once and never runs the follow-up
+ * feed, so the REEA-1133 fail-closed pending shell is a dead document to it:
+ * QA's 20-concurrent GPTBot burst on `55fd3610` measured 17/20 cold documents
+ * with no result grid. A collapsed run is also cheap to recycle (its document
+ * stage resolves on the completion clock), so the slot it holds is released at
+ * the final stage instead of the 8.2 s allSettled tail — the queue behind a
+ * burst drains in time for the later documents to still paint a grid.
+ *
+ * Past this wait the crawler render fans out anyway: its own hop ceiling still
+ * bounds how long the run may keep retailer requests open, and serving a real
+ * live grid late beats serving an empty shell on time. Shopper renders keep
+ * the fail-closed RENDER_ADMISSION_WAIT_MS path (they CAN repair the page
+ * through the follow-up feed).
+ */
+export const CRAWLER_ADMISSION_WAIT_MS = readWait("REEMCO_CRAWLER_ADMISSION_WAIT_MS", 2_000);
 
 function readCap(): number {
   const raw = Number(process.env.REEMCO_MAX_INFLIGHT_COLLECTIONS);

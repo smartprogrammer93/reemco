@@ -199,6 +199,7 @@ import {
 // with the product runner, but takes the bounded FAIL-CLOSED variant: a render
 // that cannot be admitted serves a pending shell instead of fanning out.
 import {
+  CRAWLER_ADMISSION_WAIT_MS,
   RENDER_ADMISSION_WAIT_MS,
   RENDER_DEFERRED_WAIT_MS,
   tryAcquireCollectionSlot,
@@ -7767,6 +7768,15 @@ function renderBusySnapshot(probe: StagedRunProbe): LiveSearchResult {
  *    the open page's feed finds the queued run instead of starting a second
  *    unadmitted fan-out; its converged answer also feeds the page's after()
  *    metrics, so the counters stay honest about what was actually delivered.
+ *  - crawler serve (REEA-1722, `collapseStages` — the page's one bot decision):
+ *    the two fail-closed branches above do not apply. It waits only
+ *    CRAWLER_ADMISSION_WAIT_MS for capacity and then fans out regardless, and a
+ *    granted slot is released on its final stage instead of the allSettled
+ *    tail. A crawler reads the finished document and never runs the follow-up
+ *    feed, so a pending shell is a dead document to it, and holding its slot
+ *    for 8.2 s starves the rest of a burst. Its run keeps the same live lanes,
+ *    the same hop ceiling and the same memo write-through — only the capacity
+ *    recycling and the no-blank-document guarantee differ.
  *
  * Live-at-query-time policy untouched: every snapshot is a live fan-out answer
  * (or a memo of one); the pending shell invents no merchandise.
@@ -7779,13 +7789,23 @@ export async function collectLiveResultsStagedAdmitted(
   // Fresh memo hit — no fan-out, no slot (the REEA-291 repeat path).
   if (probe.cached && !probe.cached.stale) return collectLiveResultsStaged(query, opts);
 
+  // REEA-1722 — a collapsed (crawler) serve is identified by the SAME option
+  // the page already sets from its one bot decision (`collapseStages`). It
+  // never runs the follow-up feed, so it takes the non-fail-closed contract
+  // below instead of the shopper render's pending-shell degradation.
+  const crawlerServe = opts.collapseStages === true;
+
   // REEA-1516 AC-2 — only a COLD render may wait on the collection cap. A
   // stale repeat already holds a labelled live answer, so it is served NOW:
   // a free slot lets the deepening run behind the response, and a busy cap
   // serves the same replay and defers the deepening to the follow-up feed.
   // Before this, a repeat paid up to RENDER_ADMISSION_WAIT_MS before its first
   // byte, which put the repeat tail on the cold-serve clock.
-  const release = await tryAcquireCollectionSlot(probe.cached ? 0 : RENDER_ADMISSION_WAIT_MS);
+  // REEA-1722 — a crawler serve waits only CRAWLER_ADMISSION_WAIT_MS and then
+  // fans out regardless (fail open); see the no-slot branch below.
+  const release = await tryAcquireCollectionSlot(
+    probe.cached ? 0 : crawlerServe ? CRAWLER_ADMISSION_WAIT_MS : RENDER_ADMISSION_WAIT_MS,
+  );
   if (release) {
     let staged: LiveSearchStages;
     try {
@@ -7797,9 +7817,22 @@ export async function collectLiveResultsStagedAdmitted(
     // Hold the slot for the whole fan-out tail. allSettled is capped at the
     // run's own hop ceiling + margin, after which every hop fetch has been
     // aborted, so a release here cannot leave retailer requests running.
-    void staged.allSettled.then(release, release);
+    // REEA-1722 — a crawler serve releases on its FINAL stage instead: its
+    // document closes there, nothing in the crawler path reads the converged
+    // tail, and holding the slot to the 8.2 s allSettled tail is what left the
+    // queue behind a burst without capacity in time to paint a grid. The run's
+    // remaining hops stay bounded by the same hop ceiling, so this recycles
+    // capacity without letting a run hold retailer requests open indefinitely.
+    void (crawlerServe ? staged.final : staged.allSettled).then(release, release);
     return staged;
   }
+
+  // REEA-1722 — no slot inside the crawler's bounded wait: fan out anyway.
+  // A crawler cannot repair the page through the follow-up feed, so an honest
+  // pending shell is a dead document to it; a live grid that lands inside the
+  // completion clock is the better answer. No slot is held, so a shopper render
+  // is never blocked behind this run.
+  if (crawlerServe) return collectLiveResultsStaged(query, opts);
 
   // Fail-closed for this render: serve the pending shell now.
   const busy = renderBusySnapshot(probe);

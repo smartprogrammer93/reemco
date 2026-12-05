@@ -3,7 +3,7 @@ import ResultsPageViewBeacon from "@/components/ResultsPageViewBeacon";
 import ResultsStructuredData from "@/components/ResultsStructuredData";
 import { Suspense } from "react";
 import { collectLiveResultsStagedAdmitted } from "@/lib/collect/live-search";
-import type { LiveSearchResult, LiveSearchStages } from "@/lib/collect/live-search";
+import type { AdapterTelemetry, LiveSearchResult, LiveSearchStages } from "@/lib/collect/live-search";
 // REEA-1261 AC-1/AC-2 — the exact-model card folded into every served
 // snapshot: the same stored last observation the PDP seeds with, and the
 // idempotent merge that never overrides a fresher live row.
@@ -268,6 +268,34 @@ async function readPreferenceHint(): Promise<{
  */
 const LANE_READ_BUDGET_MS = 120;
 const SEED_READ_BUDGET_MS = 400;
+/**
+ * REEA-1722 — the crawler serve's after() tail budget.
+ *
+ * A crawler reads the finished document and never runs the follow-up feed, so
+ * nothing in its path can use the converged answer or the late-hop telemetry
+ * that the tail normally waits for. Holding the invocation to the 8.2 s
+ * allSettled cap under a burst kept that tail's synchronous folds (the shelf
+ * chain, the duplicate/coverage folds and the store writes) competing with the
+ * renders of the requests behind it — the same event-loop pressure the ticket
+ * measures on the static probe. A crawler serve therefore records from the
+ * SERVED document plus whatever telemetry landed inside this short budget, and
+ * a late hop that misses it still lands in the memo/follow-up for the next
+ * serve. Shopper serves keep the full bounded tail unchanged.
+ */
+const CRAWLER_TAIL_BUDGET_MS = 2_500;
+const CRAWLER_TELEMETRY_BUDGET_MS = 2_500;
+
+/** REEA-1722 — the telemetry shape a crawler tail falls back to when its
+ *  bounded wait misses: no attempts, no failures, no late-answer or cause
+ *  evidence. The shipped shape is unchanged (REEA-1659). */
+const EMPTY_ADAPTER_TELEMETRY: AdapterTelemetry = {
+  attempts: {},
+  failures: {},
+  answeredOffers: {},
+  answeredAfterFinalize: {},
+  answeredAfterTail: {},
+  failureCauses: {},
+};
 
 async function boundedRead<T>(read: Promise<T>, fallback: T, budgetMs: number): Promise<T> {
   let timer: ReturnType<typeof setTimeout> | undefined;
@@ -510,10 +538,41 @@ export default async function ResultsPage({
   // the LAST live stage is folded: the lead already paints the seed for the
   // intermediate flushes, and the last stage is the one the converged view and
   // the structured-data fallback read.
+  // REEA-1722 — a crawler document is FINAL at its completion clock.
+  //
+  // `settled: false` means "this serve closed on the completion budget while
+  // hops were still in flight" — for a shopper page that is honest, because
+  // the follow-up feed keeps folding late answers into the open document. A
+  // crawler never runs that feed: the document it reads IS the answer. Leaving
+  // the flag set made a complete live answer (with its honest coverage line)
+  // present as a pending shell — QA's burst counted 17/20 documents as pending
+  // on the served head, and `/api/health`'s funnel walk reads the same marker.
+  //
+  // Only the RENDERER's stage chain is stamped; the metrics fold keeps reading
+  // `seededStaged.final`/`allSettled` (below), so the serve-outcome/pending
+  // counters keep their REEA-921 definition and a truncated crawler serve is
+  // still recorded as truncated.
+  const asFinalCrawlerDocument = (snap: LiveSearchResult): LiveSearchResult =>
+    botServe
+      ? {
+          ...snap,
+          settled: snap.settled === false ? true : snap.settled,
+          // REEA-1722 — a stale memo replay is paint-SUPPRESSED for a shopper
+          // because the live deepening stages that follow it paint the newest
+          // version of the same cards (REEA-1141). A crawler's document has no
+          // such follow-up: the labelled replay IS its answer (the crawl-shelf
+          // policy: bounded staleness, "checked Xm ago"), so it must paint.
+          replay: false,
+        }
+      : snap;
   const servedStages = [
     seedLeadStage,
     ...liveStages.map((stage, index) =>
-      index === liveStages.length - 1 ? stage.then((snap) => withExactModel(snap)) : stage,
+      index === liveStages.length - 1
+        ? stage
+            .then((snap) => withExactModel(snap))
+            .then((snap) => asFinalCrawlerDocument(snap))
+        : stage,
     ),
   ];
   // REEA-1275 — trim every intermediate stage to the cards it actually paints
@@ -565,7 +624,12 @@ export default async function ResultsPage({
     // cold serve can never be banded past the cap its methodology documents
     // (the previous code awaited staged.converged unbounded, which is where
     // the >10 s band came from).
-    const convSnapAtCap = await seededStaged.allSettled;
+    // REEA-1722 — a crawler serve bounds the wait far below the structural cap:
+    // its document is already closed and nothing in the crawler path reads the
+    // converged tail, so waiting 8.2 s only keeps the event loop busy.
+    const convSnapAtCap = botServe
+      ? await boundedRead(seededStaged.allSettled, null, CRAWLER_TAIL_BUDGET_MS)
+      : await seededStaged.allSettled;
     // REEA-1703 — the fold below is synchronous over the served shelf. Yield
     // first so it does not stack directly onto the collection continuations
     // that just resolved; a burst of serves must not turn the after() tails
@@ -608,16 +672,14 @@ export default async function ResultsPage({
           (s) => s,
           () => null,
         ),
-        seededStaged.adapterTelemetry.catch(() => ({
-          attempts: {} as Record<string, number>,
-          failures: {} as Record<string, number>,
-          answeredOffers: {} as Record<string, string[]>,
-          // REEA-1659 — a rejected telemetry chain carries no late-answer or
-          // cause evidence; the attempt counters keep their shipped shape.
-          answeredAfterFinalize: {} as Record<string, number>,
-          answeredAfterTail: {} as Record<string, number>,
-          failureCauses: {} as Record<string, Record<string, number>>,
-        })),
+        // REEA-1722 — crawler serves bound the telemetry wait: the counters
+        // this tail folds (cards, coverage, the bot population) come from the
+        // SERVED document, which is already final. A lane-evidence fold that
+        // misses the budget simply contributes no attempts for that serve
+        // (the weekly lane-health basis still carries every shopper serve).
+        botServe
+          ? boundedRead(seededStaged.adapterTelemetry, EMPTY_ADAPTER_TELEMETRY, CRAWLER_TELEMETRY_BUDGET_MS)
+          : seededStaged.adapterTelemetry.catch(() => EMPTY_ADAPTER_TELEMETRY),
       ]);
       // REEA-1148 — the outcome/offer counters keep the REEA-921 definition
       // (did the registered follow-up deliver the converged answer?), which
@@ -625,7 +687,10 @@ export default async function ResultsPage({
       // cap won the bounded wait, await the converged chain for this
       // classification only — the recorded clock was already taken at the
       // cap, so a long convergence can never re-open the >10 s band.
-      const convSnap = convSnapAtCap ?? (await seededStaged.converged.then((s) => s, () => null));
+      // REEA-1722 — a crawler serve does not await it at all: it has no
+      // follow-up feed to deliver to, so the served document is the honest
+      // classification.
+      const convSnap = convSnapAtCap ?? (botServe ? null : await seededStaged.converged.then((s) => s, () => null));
       const pageSnap = convSnap ?? served;
       // REEA-1099 — comparison depth is folded over the SAME shelf the page
       // paints (the primary slice of the filtered, confidence-partitioned
