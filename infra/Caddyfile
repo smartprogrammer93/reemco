@@ -126,8 +126,21 @@
 				@upstreamJson expression {rp.header.Content-Type} == "application/json"
 				handle @upstreamJson {
 					copy_response
-					# copy_response re-adds the proxy's Via line; strip it after.
+					# copy_response re-adds the upstream headers and the proxy's Via
+					# line. Re-assert the single public set afterwards so the served
+					# response carries ONE value per header (the app's middleware
+					# also sets CSP/XCTO/Referrer-Policy/XFO/no-store on its 503, so
+					# without this the response would carry duplicate, conflicting
+					# CSP policies). The JSON body is untouched.
+					header -Server
 					header -Via
+					header Retry-After "5"
+					header Strict-Transport-Security "max-age=63072000; includeSubDomains; preload"
+					header X-Content-Type-Options "nosniff"
+					header Referrer-Policy "strict-origin-when-cross-origin"
+					header X-Frame-Options "DENY"
+					header Cache-Control "no-store"
+					header Content-Security-Policy "default-src 'none'; style-src 'unsafe-inline'; img-src 'self' data:; base-uri 'none'; form-action 'self'"
 				}
 				handle {
 					header Content-Type "application/json"

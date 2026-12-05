@@ -174,11 +174,17 @@ describe("REEA-1591 both 5xx handlers protect the attestation surfaces", () => {
       '@upstreamJson expression {rp.header.Content-Type} == "application/json"',
     );
     // The preserved path must copy the upstream response, then strip the Via
-    // line copy_response re-adds (verify.sh gates the no-Via contract).
+    // line copy_response re-adds (verify.sh gates the no-Via contract) and
+    // re-assert the single public header set — the app's own 503 carries
+    // CSP/XCTO/Referrer-Policy/XFO/no-store too, so without this the response
+    // would serve two conflicting CSP policies.
     const preserve = /handle @upstreamJson \{([\s\S]*?)\n\s*\}/.exec(appBlock);
     expect(preserve, "no @upstreamJson branch in handle_response @app5xx").not.toBeNull();
     expect(preserve?.[1]).toMatch(/^\s*copy_response\s*$/m);
     expect(preserve?.[1]).toMatch(/^\s*header -Via\s*$/m);
+    expect(preserve?.[1]).toMatch(/^\s*header Cache-Control "no-store"\s*$/m);
+    expect(preserve?.[1]).toMatch(/^\s*header X-Content-Type-Options "nosniff"\s*$/m);
+    expect(preserve?.[1]).toMatch(/^\s*header Content-Security-Policy "/m);
   });
 
   it("the non-JSON branch still answers the generic JSON error body", () => {
