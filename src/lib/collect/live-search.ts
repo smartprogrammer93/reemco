@@ -275,14 +275,19 @@ export const LIVE_SEARCH_BUDGET_MS = 16_000;
  */
 export const FOLLOW_UP_WAIT_MS = LIVE_SEARCH_BUDGET_MS;
 export {
+  CRAWLER_COMPLETION_BUDGET_MS,
   RESULTS_COMPLETION_BUDGET_MS,
   STAGE_TAIL_HEADROOM_MS,
 } from "./completion-clock";
 // Local bindings for this module's own use (a re-export does not create them).
 import {
+  CRAWLER_COMPLETION_BUDGET_MS,
   RESULTS_COMPLETION_BUDGET_MS,
   STAGE_TAIL_HEADROOM_MS,
 } from "./completion-clock";
+// REEA-1746 — the crawler serve lane budget (which lanes a bot serve does
+// not ask, and why). Policy, not catalogue: see ./crawler-lane-budget.ts.
+import { isCrawlerSkippedLane } from "./crawler-lane-budget";
 /**
  * REEA-1516 AC-2 — grace the finalized document gets for the shared-store reads
  * that ride the fan-out (the ≤24 h fill pool and the observation roll-up).
@@ -7808,7 +7813,14 @@ function probeStagedRun(query: string, opts: StagedCollectOptions): StagedRunPro
   const collectors = (country
     ? COLLECTORS.filter((c) => c.country === country)
     : COLLECTORS
-  ).filter((c) => !retired.has(c.merchant));
+  )
+    .filter((c) => !retired.has(c.merchant))
+    // REEA-1746 — a crawler serve does not ask the lanes whose own hop
+    // chain cannot answer inside the crawler document clock (see
+    // ./crawler-lane-budget.ts for the measured list and why). A skipped lane
+    // is simply absent from the run notes, so the coverage line never claims
+    // it was checked; shopper serves keep the full fan-out.
+    .filter((c) => !(opts.collapseStages === true && isCrawlerSkippedLane(c.merchant)));
   const cache = opts.cache ?? (opts.fetchImpl ? NO_CACHE : defaultQueryCache);
   // REEA-510 — same injected-fetch isolation as NO_CACHE above: stubbed runs
   // observe only their own hops; production runs share the last-seen store.
@@ -8119,6 +8131,30 @@ export function collectLiveResultsStaged(
   const hopCeiling = opts.signal ?? AbortSignal.timeout(deadlineMs + STAGE_TAIL_HEADROOM_MS);
   const fetchImpl: FetchImpl = (u, init) =>
     baseFetch(u, { ...init, signal: joinSignals(hopCeiling, init?.signal ?? undefined) });
+  // REEA-1746 — a crawler serve's DEEPEN round is bounded by the crawler
+  // document clock, not by the 8.2 s behind-the-response headroom.
+  //
+  // The deepen round (below) only starts once every first-attempt lane has
+  // settled, i.e. at or after the document close, and it re-dispatches every
+  // silent lane with an enriched spelling. On the served head those retries
+  // answer at 4-7 s — after the crawler document is final, so their rows can
+  // never paint. They were still parsing retailer payloads on the single JS
+  // thread while the next serves in the burst were trying to close their own
+  // documents, which is what QA's 20-concurrent matrix measured as a 7.36 s
+  // p75. Bounding the round to the document clock keeps every row that landed
+  // before the close (the deepen mutates the same settled cohort the close
+  // tick reads) and drops the retries that could not.
+  //
+  // Lane health is untouched: the adapter telemetry the after() tail folds is
+  // read from the FIRST-attempt runs, so an aborted retry never becomes a lane
+  // failure. Shopper serves keep the full headroom — their follow-up feed can
+  // still paint a deep answer into the open page.
+  const crawlerClockSignal: AbortSignal | null =
+    opts.collapseStages === true ? AbortSignal.timeout(deadlineMs) : null;
+  const deepenFetch: FetchImpl = crawlerClockSignal
+    ? (u, init) =>
+        baseFetch(u, { ...init, signal: joinSignals(crawlerClockSignal, init?.signal ?? undefined) })
+    : fetchImpl;
   // REEA-1133 — the run's identity, lane set and memo probe live in ONE helper
   // so the page-path admission gate (collectLiveResultsStagedAdmitted below)
   // recognises a warm serve with exactly the same inputs the run would use.
@@ -8412,7 +8448,7 @@ export function collectLiveResultsStaged(
     );
   });
   const converged: Promise<LiveSearchResult> = Promise.all(runs)
-    .then(() => deepenSilent(servedQuery, settled, fetchImpl))
+    .then(() => deepenSilent(servedQuery, settled, deepenFetch))
     // REEA-510 — publish this round's live answers as last-seen snapshots on
     // the SAME converged tail the response cache write-through rides (the
     // after() window): one write per run, behind the finalized response, so

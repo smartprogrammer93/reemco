@@ -51,6 +51,12 @@ import { computeLaneQuarantine, LANE_REQUIRED_FLOORS, zeroSuccessBreaches } from
 // REEA-1078 AC9 — lane reachability from the same zone status /api/echo reports.
 import { readUnreachableLanes } from "@/lib/collect/zone-status";
 import { COVERAGE_ORDER } from "@/lib/collect/coverage";
+// REEA-1746 — the crawler serve's lane budget and the clock it is judged
+// against live in leaf modules so the page path, the dispatch and the policy
+// cite ONE definition (see lib/collect/completion-clock.ts and
+// lib/collect/crawler-lane-budget.ts for the measured rationale).
+import { CRAWLER_COMPLETION_BUDGET_MS as CRAWLER_CLOCK_MS } from "@/lib/collect/completion-clock";
+import { crawlerServeLaneSkips } from "@/lib/collect/crawler-lane-budget";
 import { MARKET_COOKIE, resolveResultsMarket } from "@/lib/country";
 import {
   countCrossMarketOffers,
@@ -297,17 +303,11 @@ const SEED_READ_BUDGET_MS = 400;
  */
 const CRAWLER_TAIL_BUDGET_MS = 500;
 const CRAWLER_TELEMETRY_BUDGET_MS = 500;
-/**
- * REEA-1703 — the crawler document's completion clock.
- *
- * A crawler reads the finished document, so the shelf must actually be on it:
- * the shipped 1.5 s completion budget closed the document before the slower
- * retailer lanes could answer under a 20-concurrent burst (measured cold
- * 5/20 documents with a grid). A crawler gets a longer settle window than a
- * shopper stream, still bounded so the whole serve stays inside the ~5 s
- * signal with the short admission wait and tail above.
- */
-const CRAWLER_COMPLETION_BUDGET_MS = 2_500;
+// REEA-1746 — the crawler document's completion clock (2.5 s) and the lane
+// budget judged against it live in leaf modules so the page path, the dispatch
+// and the lane policy cite ONE definition: the rationale is recorded in
+// lib/collect/completion-clock.ts and lib/collect/crawler-lane-budget.ts.
+const CRAWLER_COMPLETION_BUDGET_MS = CRAWLER_CLOCK_MS;
 
 /** REEA-1722 — the telemetry shape a crawler tail falls back to when its
  *  bounded wait misses: no attempts, no failures, no late-answer or cause
@@ -466,7 +466,15 @@ export default async function ResultsPage({
     ...DEFAULT_RETIRED_LANES.filter((lane) => !readmittedLanes.includes(lane)),
     ...retiredLanes,
   ]);
-  const queriedLanes = COVERAGE_ORDER.filter((lane) => !dispatchRetired.has(lane));
+  // REEA-1746 — a crawler serve does not ask the lanes whose own hop chain
+  // cannot answer inside the crawler document clock (lib/collect/
+  // crawler-lane-budget.ts), so the strip's dispatched population must be the
+  // SAME set the fan-out used: otherwise a crawler document would reserve
+  // capacity for a lane that was never contacted. Shopper serves are unchanged.
+  const crawlerSkip = new Set(botServe ? crawlerServeLaneSkips() : []);
+  const queriedLanes = COVERAGE_ORDER.filter(
+    (lane) => !dispatchRetired.has(lane) && !crawlerSkip.has(lane),
+  );
   // REEA-1312 — the lane-health quarantine (PM §6.3: a lane below 50% weekly
   // success is named, excluded from the comparison population, and given an
   // owner + re-check date). It is derived from the SAME per-lane daily evidence

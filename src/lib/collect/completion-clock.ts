@@ -78,3 +78,19 @@ export const RESULTS_COMPLETION_BUDGET_MS = 1_500;
  * the document-close clock moves earlier with it.
  */
 export const STAGE_TAIL_HEADROOM_MS = 6_200;
+
+/**
+ * REEA-1703 / REEA-1746 — the crawler document's completion clock.
+ *
+ * A crawler reads the finished document, so the shelf must actually be on it:
+ * the shopper stream's 1.5 s budget closed the document before the slower
+ * retailer lanes could answer under a 20-concurrent burst (measured cold 5/20
+ * documents with a grid). A crawler gets a longer settle window than a shopper
+ * stream, still bounded so the whole serve stays inside the ~5 s signal with
+ * the short admission wait and the after() tail (see the results page).
+ *
+ * REEA-1746 — the number lives here, beside the other two serve clocks, so the
+ * page path, the crawler lane budget (lib/collect/crawler-lane-budget.ts) and
+ * any reader cite ONE definition instead of three copies that can drift.
+ */
+export const CRAWLER_COMPLETION_BUDGET_MS = 2_500;
