@@ -162,9 +162,13 @@ export function shelfSectionsFromProducts(
     // REEA-1430 — a stable band order: market tier, price, then productId, so
     // the same candidate set always paints the same `data-band-rank` sequence.
     accessory: uniqueCardsByProductId(rankAccessoryByEffective(ranked.accessory)),
-    // REEA-1709 — the rail's own stable order: in-scope first, then market
-    // tier, then price, then productId (the same keys the shelf uses).
-    more: uniqueCardsByProductId(rankSimilarCandidates(more)),
+    // REEA-1709 — keep the SERVER's candidate order (moreCandidatesOf deals
+    // one card per lane first, so page 1 covers every lane that kept a
+    // candidate). Re-sorting here by market tier/price would undo that
+    // coverage and push a foreign lane's only card past the page slice;
+    // measured on the served head, Amazon.eg's 11 kept candidates all fell to
+    // page 2 that way. Dedupe only.
+    more: uniqueCardsByProductId(more),
   };
 }
 
@@ -1210,41 +1214,6 @@ export function trimStagesToPaintedDiff(
  *    those candidates.
  * Pure and client-safe: no React, no I/O, no store.
  * ------------------------------------------------------------------------- */
-
-/** REEA-1709 — the rail's stable order: in-scope products first, then market
- *  tier, then the card's own effective price, then productId. */
-export function rankSimilarCandidates(
-  products: readonly NormalizedProduct[],
-): NormalizedProduct[] {
-  const inScope = (p: NormalizedProduct): number => {
-    if (p.productScope === "primary" || p.productScope === "variant") {
-      return p.matchReason === "related" ? 1 : 0;
-    }
-    return 1;
-  };
-  const tier = (p: NormalizedProduct): number =>
-    (p.marketTier ?? marketTierOf(p)) === "in_market" ? 0 : 1;
-  const key = (p: NormalizedProduct): number | null => {
-    const offers = p.offers ?? [];
-    if (offers.length === 0) return null;
-    return Math.min(...offers.map((o) => effectiveKwdOfOffer(o)));
-  };
-  return [...products].sort((a, b) => {
-    const sa = inScope(a);
-    const sb = inScope(b);
-    if (sa !== sb) return sa - sb;
-    const ta = tier(a);
-    const tb = tier(b);
-    if (ta !== tb) return ta - tb;
-    const ka = key(a);
-    const kb = key(b);
-    if (ka == null && kb == null) return a.productId.localeCompare(b.productId);
-    if (ka == null) return 1;
-    if (kb == null) return -1;
-    if (ka !== kb) return ka - kb;
-    return a.productId.localeCompare(b.productId);
-  });
-}
 
 /** REEA-1709 — one page of the labelled more/similar rail. */
 export interface SimilarRailPlan {
