@@ -26,6 +26,11 @@
 #         written, systemd unit goes red).
 set -uo pipefail
 
+# REEA-1731 — captured BEFORE any slot resolution or HTTP read, so the ledger
+# drift guard below can tell a deploy-path transition written during this run
+# (the deploy switch is exact and owns the head) from a change made outside it.
+run_started_at=$(date -u +%FT%TZ)
+
 RECORD=${UPTIME_RECORD:-/var/log/reemco/uptime.jsonl}
 ALERTS=${UPTIME_ALERTS:-/var/log/reemco/uptime-alerts.log}
 # REEA-1262/REEA-1291 — the app runs as a blue/green pair and a hardcoded
@@ -117,13 +122,33 @@ jq -nc \
 # restore, a container restarted on an older tag), the ledger would keep naming
 # the previous stamp and QA's "stable since" read would be wrong. Ten minutes is
 # the reconciliation granularity — the deploy path itself is exact.
-LEDGER=/opt/reemco/scripts/deploy-ledger.sh
+#
+# REEA-1731 — the guard used to append an `observed` row for the stamp it had
+# probed whenever the ledger head differed, without asking WHEN the head row was
+# written. A deploy switch that landed inside this run (the probe resolves the
+# slot from image-tag.env, which deploy.sh only rewrites after verify) therefore
+# appended the PRE-switch stamp on top of the deploy's exact `served` row; the
+# next verify.sh check 6 read that observed row as the head and auto-reverted a
+# healthy deploy. The deploy path is exact, so an `observed` row is only correct
+# for a head whose served_at is not newer than this run's start: a row written
+# after run_started_at is the deploy's transition, not an out-of-band change.
+# A missing/malformed served_at stays conservative (append) so a manual change
+# is never silently dropped.
+LEDGER=${UPTIME_DEPLOY_LEDGER:-/opt/reemco/scripts/deploy-ledger.sh}
 if [ "$commit_ok" = "true" ] && [ -x "$LEDGER" ]; then
   ledger_head=$("$LEDGER" head-stamp 2>/dev/null || true)
   if [ "$ledger_head" != "$sha" ]; then
-    "$LEDGER" record --stamp "$sha" --slot "$ACTIVE" --mode observed --event observed \
-      --run-id "uptime-probe" >/dev/null 2>&1 \
-      || printf '%s WARN deploy ledger could not record observed head %s\n' "$ts" "$sha" >&2
+    ledger_served_at=$("$LEDGER" show 2>/dev/null \
+      | jq -r '(.entries // [])[0].served_at // empty' 2>/dev/null || true)
+    if [[ "$ledger_served_at" =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$ ]] \
+       && [[ "$ledger_served_at" > "$run_started_at" ]]; then
+      printf '%s ledger head %s served_at=%s is newer than probe start %s; deploy path owns the transition, skipping observed row for %s\n' \
+        "$ts" "$ledger_head" "$ledger_served_at" "$run_started_at" "$sha" >&2
+    else
+      "$LEDGER" record --stamp "$sha" --slot "$ACTIVE" --mode observed --event observed \
+        --run-id "uptime-probe" >/dev/null 2>&1 \
+        || printf '%s WARN deploy ledger could not record observed head %s\n' "$ts" "$sha" >&2
+    fi
   fi
 fi
 
