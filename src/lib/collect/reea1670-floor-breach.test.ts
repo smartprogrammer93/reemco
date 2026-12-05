@@ -128,6 +128,7 @@ describe("REEA-1670 AC-1 — the served route publishes the surfacing rule", () 
     const res = await GET();
     const body = (await res.json()) as {
       policy: {
+        owner: string;
         surfacing: { rule: string; ticket_set: string; dedupe_owner: string; min_attempts: number };
       };
       breaches: Array<{
