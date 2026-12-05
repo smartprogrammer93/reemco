@@ -1178,18 +1178,19 @@ export const BINSINA_VERIFIED_HEADERS = {
 };
 
 /**
- * REEA-1712 — POST attempt cap. The 405s are fast; 1 s catches a HUNG box-side
- * POST with the rest of the staged hop ceiling (~7.7 s from the run start:
- * RESULTS_COMPLETION_BUDGET_MS + STAGE_TAIL_HEADROOM_MS) left for the REST
- * fallback and the HTML hop.
+ * REEA-1712 — POST attempt cap. The verified-crawler POST measured 200 / 19
+ * items in 1.67 s from the deployed egress; 3 s covers that with headroom for
+ * the 40-lane fan-out and still leaves the REST fallback and the HTML hop room
+ * inside the staged ceiling (~7.7 s from the run start:
+ * RESULTS_COMPLETION_BUDGET_MS + STAGE_TAIL_HEADROOM_MS).
  */
-const BINSINA_GRAPHQL_POST_MS = 1_000;
-/** REEA-1712 — the REST product-search fallback's window (its answer is
- *  ~100 KB, so it needs more room than a 405 does). */
-const BINSINA_REST_MS = 3_500;
+const BINSINA_GRAPHQL_POST_MS = 3_000;
+/** REEA-1712 — the REST product-search fallback's window (measured 200 / 18
+ *  items in 2.38 s; its answer is ~100 KB). */
+const BINSINA_REST_MS = 2_500;
 /** REEA-1712 — total JSON-hop budget (POST + REST), so the fallbacks can never
  *  spend the whole staged hop ceiling and leave the HTML hop nothing. */
-const BINSINA_JSON_BUDGET_MS = 4_500;
+const BINSINA_JSON_BUDGET_MS = 5_500;
 
 /**
  * REEA-1712 — the GET form of the storefront's GraphQL search.
@@ -1430,19 +1431,20 @@ async function binsinaJsonHop(
   query: string,
 ): Promise<{ hits: SearchHit[]; hop: "graphql" | "rest"; leadError?: string }> {
   const store: "en" | "ar" = /[؀-ۿ]/.test(query) ? "ar" : "en";
-  const xhrHeaders =
-    store === "ar" ? { ...BINSINA_XHR_HEADERS, store } : { ...BINSINA_XHR_HEADERS };
   const verifiedHeaders =
     store === "ar" ? { ...BINSINA_VERIFIED_HEADERS, store } : { ...BINSINA_VERIFIED_HEADERS };
   const started = Date.now();
   const remainingOf = (): number => BINSINA_JSON_BUDGET_MS - (Date.now() - started);
   const post = async (capMs: number): Promise<SearchHit[]> => {
+    // REEA-1712 — the deployed echo matrix proved the verified-crawler POST
+    // answers 200 / 19 items while the XHR POST gets the Fastly 405 page, so
+    // the verified identity is the lane's POST lead now.
     const res = await fetchChecked(
       fetchImpl,
       BINSINA_GRAPHQL_URL,
       {
         method: "POST",
-        headers: xhrHeaders,
+        headers: verifiedHeaders,
         body: JSON.stringify(binsinaGraphqlSearchBody(query)),
       },
       AbortSignal.timeout(capMs),

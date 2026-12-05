@@ -37,6 +37,10 @@ function headersFor() {
     "Accept-Language": "en-KW",
     "user-agent": "Mozilla/5.0 (X11; Linux x86_64) reemco-reea1712-probe/1.0",
     "x-forwarded-for": `10.12.${Math.floor(seq / 250)}.${seq % 250}`,
+    // REEA-1712 — force a live fan-out on the stamp under test instead of a
+    // fresh-window memo left by the previous build (the notes would otherwise
+    // carry the old hop shape).
+    cookie: "rc_refresh=1",
   };
 }
 

@@ -100,7 +100,7 @@ function timeoutError(): Error {
 }
 
 describe("REEA-1712 BinSina JSON hop identity, REST fallback and provenance", () => {
-  it("presents the storefront's own XHR identity on the POST, not a UA-less POST", async () => {
+  it("leads the POST with the verified-crawler identity the HTML hop proves", async () => {
     const calls: { url: string; init: RequestInit }[] = [];
     const fakeFetch = (async (url: string, init: RequestInit) => {
       calls.push({ url, init });
@@ -113,15 +113,16 @@ describe("REEA-1712 BinSina JSON hop identity, REST fallback and provenance", ()
     expect(calls[0].url).toBe(BINSINA_GRAPHQL_URL);
     expect(calls[0].init.method).toBe("POST");
     const headers = calls[0].init.headers as Record<string, string>;
-    expect(headers["user-agent"]).toContain("Mozilla/5.0");
-    expect(headers["accept-language"]).toBe("en-US,en;q=0.9");
-    expect(headers["x-requested-with"]).toBe("XMLHttpRequest");
-    expect(headers.origin).toBe("https://www.binsina.ae");
-    expect(headers.referer).toBe("https://www.binsina.ae/en/");
+    // REEA-1712 — the deployed matrix measured the verified-crawler POST at
+    // 200 / 19 items while the XHR/Chrome/plain shapes all got Fastly's 405,
+    // so the verified identity is the lane's POST lead.
+    expect(headers["user-agent"]).toContain("Googlebot");
+    expect(headers.accept).toBe("application/json");
+    expect(headers["content-type"]).toBe("application/json");
     // The Latin path uses the default (English) store view with no `Store`
-    // header — the deployed matrix 405'd every header twin, so the header is
-    // not what clears this edge.
+    // header — every header twin 405'd on this egress.
     expect(headers.store).toBeUndefined();
+    expect(BINSINA_VERIFIED_HEADERS["user-agent"]).toContain("Googlebot");
     expect(BINSINA_XHR_HEADERS["sec-fetch-mode"]).toBe("cors");
   });
 
