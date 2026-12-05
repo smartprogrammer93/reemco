@@ -71,6 +71,14 @@ import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { randomUUID } from "node:crypto";
 import { getSharedKv, type SharedKv } from "@/lib/collect/kv";
+// REEA-1725 — the durable write-ahead ledger for the human-probe day/metric
+// counters, so an allkeys-lru eviction or a container swap cannot lower a
+// recorded serve-level value.
+import {
+  appendHumanProbeDeltas,
+  mergeHumanProbeLedger,
+  type HumanProbeLedgerMap,
+} from "@/lib/human-probe-ledger";
 // REEA-1516 — the recording cap derives from the collection clock, so it cannot
 // drift from the served stream-close budget. The constants live in a leaf module
 // (no adapters) so this server-only metrics module does not pull the fan-out in.
@@ -1709,10 +1717,81 @@ let lastWeeklyMirrorAt = 0;
 const WEEKLY_MIRROR_MIN_INTERVAL_MS = 60_000;
 
 /**
+ * REEA-1725 — raise every counter in `dst` to at least the durable mirror's
+ * value for the same week. The weekly counters are monotonic (they only ever
+ * increase inside a week) and the mirror is a snapshot of an earlier read, so
+ * a per-field `max` is the only safe merge: it restores a metric the
+ * allkeys-lru keyspace evicted from inside a week that otherwise survived
+ * (the measured defect: `searches` survived while every `hpd:*` key was
+ * dropped, and the old week-granular merge treated that week as complete),
+ * without ever double counting a live increment. Returns true when a
+ * human-probe day/metric value was raised.
+ */
+function mergeWeekMonotonic(dst: WeekCounters, src: WeekCounters): boolean {
+  for (const f of WEEKLY_SCALAR_FIELDS) {
+    dst[f] = Math.max(clampCount(dst[f]), clampCount(src[f]));
+  }
+  for (const f of WEEKLY_LS_SCALARS) {
+    dst.link_smoke[f] = Math.max(
+      clampCount(dst.link_smoke[f]),
+      clampCount(src.link_smoke[f]),
+    );
+  }
+  for (const m of [
+    "offers_by_retailer",
+    "retailer_adapter_attempts",
+    "retailer_adapter_failures",
+  ] as const) {
+    for (const [name, by] of Object.entries(src[m] ?? {})) {
+      const n = clampCount(by);
+      if (n > 0) dst[m][name] = Math.max(clampCount(dst[m][name]), n);
+    }
+  }
+  for (const [name, r] of Object.entries(src.link_smoke.by_retailer ?? {})) {
+    const b = dst.link_smoke.by_retailer[name] ?? {
+      checked: 0,
+      dead: 0,
+      challenge: 0,
+    };
+    b.checked = Math.max(b.checked, clampCount(r?.checked));
+    b.dead = Math.max(b.dead, clampCount(r?.dead));
+    b.challenge = Math.max(b.challenge, clampCount(r?.challenge));
+    dst.link_smoke.by_retailer[name] = b;
+  }
+  // The annotation is a current fact, not a counter: keep the live store's
+  // value when it has one and only fall back to the mirror's snapshot.
+  if (
+    dst.link_smoke.checkerContaminated === undefined &&
+    src.link_smoke.checkerContaminated !== undefined
+  ) {
+    dst.link_smoke.checkerContaminated = src.link_smoke.checkerContaminated;
+  }
+  if (
+    dst.link_smoke.methodologyNote === undefined &&
+    src.link_smoke.methodologyNote !== undefined
+  ) {
+    dst.link_smoke.methodologyNote = src.link_smoke.methodologyNote;
+  }
+  let raised = false;
+  for (const [key, by] of Object.entries(src.human_probe_days ?? {})) {
+    const n = clampCount(by);
+    if (n <= 0) continue;
+    if (n > clampCount(dst.human_probe_days[key])) {
+      dst.human_probe_days[key] = n;
+      raised = true;
+    }
+  }
+  return raised;
+}
+
+/**
  * Fill weeks the shared keyspace has lost from the durable mirror, then
- * refresh the mirror with the merged map (throttled). KV wins for any week it
- * still holds, so this can never double-count; the mirror only supplies weeks
- * that are absent from the store.
+ * refresh the mirror with the merged map (throttled). KV wins for any value
+ * it still holds ABOVE the mirror, so this can never double-count; the mirror
+ * only supplies values the store has lost — whole weeks and, since REEA-1725,
+ * individual metrics inside a week that survived. The refresh always writes
+ * the merged (never-lower) map, so a partial store read can no longer erase
+ * a recorded value from the mirror.
  */
 function mergeWeeklyMirror(
   weeks: WeekCountersMap,
@@ -1723,9 +1802,13 @@ function mergeWeeklyMirror(
   const mirror = readWeeklyMirror(dir);
   let mirrorWeeks = 0;
   for (const [week, w] of Object.entries(mirror)) {
-    if (weeks[week]) continue;
-    weeks[week] = normalizeWeek(w);
-    mirrorWeeks++;
+    const src = normalizeWeek(w);
+    if (!weeks[week]) {
+      weeks[week] = src;
+      mirrorWeeks++;
+      continue;
+    }
+    mergeWeekMonotonic(weeks[week], src);
   }
   const now = Date.now();
   if (now - lastWeeklyMirrorAt >= WEEKLY_MIRROR_MIN_INTERVAL_MS) {
@@ -1738,6 +1821,55 @@ function mergeWeeklyMirror(
 /** Test hook: drop the mirror write throttle. */
 export function resetWeeklyMirrorState(): void {
   lastWeeklyMirrorAt = 0;
+}
+
+/** REEA-1725 — the durable human-probe ledger is enabled on the same
+ *  persistent volume as the weekly mirror (production METRICS_DIR / tests). */
+function humanProbeLedgerEnabled(opts: { dir?: string }): boolean {
+  return Boolean(process.env.METRICS_DIR || opts.dir);
+}
+
+/** Extract the week → `<day>:<metric>` map from a counter map. */
+function humanProbeDayMapOf(weeks: WeekCountersMap): HumanProbeLedgerMap {
+  const out: HumanProbeLedgerMap = {};
+  for (const [week, w] of Object.entries(weeks)) {
+    const hpd = w?.human_probe_days;
+    if (!hpd || typeof hpd !== "object" || Object.keys(hpd).length === 0) continue;
+    out[week] = { ...hpd };
+  }
+  return out;
+}
+
+/**
+ * REEA-1725 — raise every week's human-probe day map to the durable ledger's
+ * high-water mark. The shared store is an allkeys-lru keyspace shared with the
+ * 1 MiB page-body cache, so a rare human-probe counter key is exactly what an
+ * eviction sweep drops; the session beacons live in a different (event) store,
+ * which is why they survived while the serve-level tables read zero. This
+ * merge is a `max`, never an add: the ledger is written BEFORE the shared
+ * increment, so a value that landed in both is counted once, a value the
+ * keyspace lost is restored, and a value that only reached the ledger is
+ * raised in. It can never lower a recorded value.
+ */
+async function mergeHumanProbeLedgerInto(
+  weeks: WeekCountersMap,
+  opts: { dir?: string },
+): Promise<void> {
+  if (!humanProbeLedgerEnabled(opts)) return;
+  const dir = opts.dir ?? METRICS_DIR;
+  const merged = await mergeHumanProbeLedger(dir, humanProbeDayMapOf(weeks));
+  for (const [week, bucket] of Object.entries(merged)) {
+    const w = ensureWeek(weeks, week);
+    w.human_probe_days = { ...bucket };
+  }
+}
+
+async function finalizeWeeklyRead(
+  read: WeeklyCountersRead,
+  opts: { dir?: string },
+): Promise<WeeklyCountersRead> {
+  await mergeHumanProbeLedgerInto(read.weeks, opts);
+  return read;
 }
 
 /** readWeeklyCounters with the storage-fact classification (REEA-996). */
@@ -1765,7 +1897,7 @@ export async function readWeeklyCountersDetailed(
       for (const [week, w] of Object.entries(v2)) addWeekInto(weeks, week, w);
       // REEA-1441 — fill weeks the keyspace has lost from the durable mirror.
       const mirrored = mergeWeeklyMirror(pruneWeeks(normalizeAll(weeks)), opts);
-      return {
+      return finalizeWeeklyRead({
         weeks: mirrored.weeks,
         source: mirrored.mirrorWeeks > 0 ? "kv+mirror" : "kv",
         // REEA-996 semantics preserved: a failed blob read is never
@@ -1775,34 +1907,34 @@ export async function readWeeklyCountersDetailed(
         kvReadFailed: blob.state === "failed",
         mirrorWeeks: mirrored.mirrorWeeks,
         mirrorEnabled: mirrorEnabled(opts),
-      };
+      }, opts);
     }
     const blob = await readKvBlob(kv);
     if (blob.state === "value") {
       const mirrored = mergeWeeklyMirror(pruneWeeks(normalizeAll(blob.weeks)), opts);
-      return {
+      return finalizeWeeklyRead({
         weeks: mirrored.weeks,
         source: mirrored.mirrorWeeks > 0 ? "kv+mirror" : "kv",
         kvReadFailed: false,
         mirrorWeeks: mirrored.mirrorWeeks,
         mirrorEnabled: mirrorEnabled(opts),
-      };
+      }, opts);
     }
-    return {
+    return finalizeWeeklyRead({
       weeks: readLocalNormalized(),
       source: "local",
       kvReadFailed: blob.state === "failed",
       mirrorWeeks: 0,
       mirrorEnabled: mirrorEnabled(opts),
-    };
+    }, opts);
   }
-  return {
+  return finalizeWeeklyRead({
     weeks: readLocalNormalized(),
     source: "local",
     kvReadFailed: false,
     mirrorWeeks: 0,
     mirrorEnabled: mirrorEnabled(opts),
-  };
+  }, opts);
 }
 
 /**
@@ -2174,6 +2306,21 @@ async function updateWeeklyCountersIncr(
   const overlay: WeekCountersMap = {};
   apply(overlay, isoWeekKey(now));
   const incrs = weeklyDeltasFromOverlay(overlay);
+  // REEA-1725 — write the human-probe day/metric increments to the durable
+  // ledger BEFORE the shared allkeys-lru increments. A rare probe key is the
+  // first thing an eviction sweep drops; with the ledger written first it
+  // always holds a value at least as high as the shared store, so the
+  // read-side raise cannot double count a landed increment, and a value the
+  // keyspace loses (or a container swap drops) is restored on the next read.
+  const humanProbeDeltas = incrs.filter(
+    (d): d is Extract<WeeklyDelta, { t: "day" }> => d.t === "day",
+  );
+  if (humanProbeDeltas.length > 0 && humanProbeLedgerEnabled(opts)) {
+    await appendHumanProbeDeltas(
+      opts.dir ?? METRICS_DIR,
+      humanProbeDeltas.map((d) => ({ week: d.week, key: d.key, by: d.by })),
+    );
+  }
   // Fire every increment independently (concurrently, bounded by
   // MAX_RETAILERS_PER_WEEK per record). One increment = one atomic
   // server-side op: it lands whenever the store accepts ANY write, no read

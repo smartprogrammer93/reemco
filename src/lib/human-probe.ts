@@ -88,6 +88,14 @@ export interface HumanProbeBasis {
   coverage_window: HumanProbeCoverageWindow;
   partial: boolean;
   partial_reason: string | null;
+  /**
+   * REEA-1725 — `null` when no serve-level loss has been detected; otherwise
+   * the UTC start of the earliest COMPLETED window day whose recorded
+   * labelled-serve count is below the browser-executed page-view session
+   * count for that day. A reader can then tell "no serves" (reset_at null,
+   * denominator 0) from "we lost the serves" (reset_at names the day).
+   */
+  reset_at: string | null;
   /** REEA-1713 amendment — each table's own population, stated on the wire. */
   population: string;
 }
@@ -298,9 +306,33 @@ export function buildHumanProbeWindow(
   const servesTotal = Math.max(labelledServeCount, serves5xx);
   const incidence = servesTotal > 0 ? serves5xx / servesTotal : null;
 
+  // REEA-1725 — the loss detector. It cannot rely on the store that lost the
+  // data, so it uses the independent beacon basis: every browser-executed
+  // `probe=human` results page view implies exactly one labelled results
+  // serve (the beacon is mounted only on a served results page carrying a
+  // query, and the server folds the same serve in its after() tail). A
+  // COMPLETED UTC day that recorded more page-view sessions than labelled
+  // serves has lost serve-level rows — publish `reset_at` instead of a silent
+  // 0. The current UTC day is excluded (a beacon can land before its serve's
+  // after() tail completes) and a one-row tolerance covers a beacon/serve
+  // pair straddling midnight.
+  const serveByDay = new Map<string, number>();
+  for (const day of coveredDays) {
+    serveByDay.set(day, clamp(byDay.get(day)?.get("serve")));
+  }
+  const lossDays = coveredDays.filter(
+    (day) =>
+      day < today &&
+      clamp(input.pageViewsByDay?.[day]) - (serveByDay.get(day) ?? 0) > 1,
+  );
+
   const daysCovered = coveredDays.length;
   const daysMissing = windowDays.length - daysCovered;
-  const partial = preShipDays.length > 0 || futureDays.length > 0 || daysMissing > 0;
+  const partial =
+    preShipDays.length > 0 ||
+    futureDays.length > 0 ||
+    daysMissing > 0 ||
+    lossDays.length > 0;
 
   const reasons: string[] = [];
   if (preShipDays.length > 0) {
@@ -319,6 +351,11 @@ export function buildHumanProbeWindow(
   }
   if (preShipDays.length === 0 && futureDays.length === 0 && daysMissing > 0) {
     reasons.push(`${daysMissing} UTC day(s) of the window carry no counter coverage`);
+  }
+  if (lossDays.length > 0) {
+    reasons.push(
+      `SERVE-LEVEL DATA LOST: ${lossDays.length} completed UTC day(s) recorded more browser-executed page-view sessions than labelled human-probe serves (${lossDays.join(", ")}), so the serve-level tables for those days are incomplete; the shared allkeys-lru keyspace evicted those day counters before the durable ledger existed and the evicted values cannot be reconstructed — reset_at names the earliest affected UTC day`,
+    );
   }
 
   return {
@@ -363,6 +400,12 @@ export function buildHumanProbeWindow(
       },
       partial,
       partial_reason: partial ? `partial coverage: ${reasons.join("; ")}` : null,
+      // REEA-1725 — null means "no serve-level loss detected"; a timestamp
+      // means the serve counters for that day are incomplete (see the loss
+      // detector above), so a 0 in the serve tables is "we lost it", never
+      // "nobody served".
+      reset_at:
+        lossDays.length > 0 ? `${lossDays[0]}T00:00:00.000Z` : null,
       // REEA-1713 amendment — the tables are NOT over the identical
       // population. State each basis so a report cannot blend them.
       population:
