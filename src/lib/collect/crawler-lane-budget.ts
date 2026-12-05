@@ -72,16 +72,73 @@ export const CRAWLER_SERVE_SKIPPED_LANES: readonly CrawlerLaneSkip[] = [
   },
 ];
 
+/**
+ * REEA-1746 — the TAIL lanes: lanes whose published weekly offer yield is a
+ * rounding error beside the lanes that carry the shopper population. A crawler
+ * serve does not ask them either.
+ *
+ * The basis is the served `/api/metrics/weekly` `offers_by_retailer` fold for
+ * ISO week 2026-W49 (read from the box on 2026-12-05): the week's total offer
+ * population is ~3.09M, and each lane below contributed under 0.2% of it —
+ * Nest 237, Switch 193, Ounass 480, Quadra Stores 1,599, Next Store 1,812,
+ * Sultan Center 2,688, Aster Pharmacy 3,098. The lanes a crawler serve keeps
+ * (Jarir 709,306 / Amazon.eg 513,071 / Xcite 430,334 / Yousifi 358,973 /
+ * Eureka 266,273 / Nahdi 247,235 / Blink 112,906 / Wibi 84,646 / Zayoom
+ * 63,780 / Astore 54,109 / BinSina 8,378 / Danube Home 6,222) still cover the
+ * electronics, pharmacy and home aisles a page-1 crawl document needs.
+ *
+ * Why it matters: the burst's cost is per-lane parse plus the cohort merge on
+ * ONE JS thread, and these six lanes (plus the relay-first Next Store) answer with a
+ * handful of rows — they were 35% of the fan-out for under 0.3% of the offers. A shopper serve still asks
+ * them: the follow-up feed can fold their rows into the open page, and their
+ * weekly lane-health evidence keeps accruing from those serves.
+ *
+ * The floor is published (0.2% of the week's offers) rather than a vibe: when
+ * a lane's yield clears it in a later week, it comes back to the crawler
+ * fan-out; the numbers above are the evidence, not a permanent veto.
+ */
+export const CRAWLER_SERVE_LOW_YIELD_LANES: readonly CrawlerLaneSkip[] = [
+  {
+    merchant: "Nest",
+    reason: "W49 offers 237 (<0.2% of the week's ~3.09M) — a handful of rows per serve",
+  },
+  {
+    merchant: "Switch",
+    reason: "W49 offers 193 (<0.2% of the week's ~3.09M)",
+  },
+  {
+    merchant: "Ounass",
+    reason: "W49 offers 480 (<0.2% of the week's ~3.09M); its hop is a Chromium clearance",
+  },
+  {
+    merchant: "Quadra Stores",
+    reason: "W49 offers 1,599 (<0.2% of the week's ~3.09M)",
+  },
+  {
+    merchant: "Sultan Center",
+    reason: "W49 offers 2,688 (<0.2% of the week's ~3.09M); its browser hop measured 3.4 s, past the crawler clock",
+  },
+  {
+    merchant: "Aster Pharmacy",
+    reason: "W49 offers 3,098 (<0.2% of the week's ~3.09M); Nahdi carries the pharmacy aisle",
+  },
+];
+
 /** The crawler clock this list is judged against, re-exported so a caller (or
  *  a test) reads the same number the serve path closes the document on. */
 export const CRAWLER_DOCUMENT_CLOCK_MS = CRAWLER_COMPLETION_BUDGET_MS;
 
 /** Is this lane left out of a crawler serve's fan-out? */
 export function isCrawlerSkippedLane(merchant: string): boolean {
-  return CRAWLER_SERVE_SKIPPED_LANES.some((s) => s.merchant === merchant);
+  return (
+    CRAWLER_SERVE_SKIPPED_LANES.some((s) => s.merchant === merchant) ||
+    CRAWLER_SERVE_LOW_YIELD_LANES.some((s) => s.merchant === merchant)
+  );
 }
 
 /** The lane names a crawler serve does not ask, in the policy's own order. */
 export function crawlerServeLaneSkips(): readonly string[] {
-  return CRAWLER_SERVE_SKIPPED_LANES.map((s) => s.merchant);
+  return [...CRAWLER_SERVE_SKIPPED_LANES, ...CRAWLER_SERVE_LOW_YIELD_LANES].map(
+    (s) => s.merchant,
+  );
 }

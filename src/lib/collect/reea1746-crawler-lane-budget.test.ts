@@ -17,6 +17,7 @@ import "./test-cache-dir";
 import { describe, expect, it } from "vitest";
 import { COLLECTORS, collectLiveResultsStaged, resetDiscoveryCache } from "@/lib/collect/live-search";
 import {
+  CRAWLER_SERVE_LOW_YIELD_LANES,
   CRAWLER_SERVE_SKIPPED_LANES,
   crawlerServeLaneSkips,
   isCrawlerSkippedLane,
@@ -67,14 +68,22 @@ describe("REEA-1746 — crawler lane budget policy", () => {
   it("names only declared collectors, each with a measured reason", () => {
     const declared = new Set(COLLECTORS.map((c) => c.merchant));
     expect(CRAWLER_SERVE_SKIPPED_LANES.length).toBeGreaterThan(0);
-    for (const skip of CRAWLER_SERVE_SKIPPED_LANES) {
+    expect(CRAWLER_SERVE_LOW_YIELD_LANES.length).toBeGreaterThan(0);
+    for (const skip of [...CRAWLER_SERVE_SKIPPED_LANES, ...CRAWLER_SERVE_LOW_YIELD_LANES]) {
       expect(declared.has(skip.merchant)).toBe(true);
       expect(skip.reason.length).toBeGreaterThan(20);
     }
-    expect(crawlerServeLaneSkips()).toEqual(CRAWLER_SERVE_SKIPPED_LANES.map((s) => s.merchant));
+    // One list, no duplicates: a lane named twice would read as two policies.
+    const names = crawlerServeLaneSkips();
+    expect(new Set(names).size).toBe(names.length);
     expect(isCrawlerSkippedLane("Lulu Hypermarket")).toBe(true);
     expect(isCrawlerSkippedLane("Next Store")).toBe(true);
-    expect(isCrawlerSkippedLane("Xcite")).toBe(false);
+    expect(isCrawlerSkippedLane("Sultan Center")).toBe(true);
+    expect(isCrawlerSkippedLane("Nest")).toBe(true);
+    // The lanes that carry the shopper population stay in the crawler fan-out.
+    for (const keep of ["Xcite", "Jarir", "Amazon.eg", "Eureka", "Nahdi", "BinSina", "Danube Home"]) {
+      expect(isCrawlerSkippedLane(keep)).toBe(false);
+    }
   });
 
   it("judges the list against the crawler document clock, not the shopper clock", () => {

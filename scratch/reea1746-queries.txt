@@ -1,0 +1,7 @@
+# REEA-1746 — three 20-query cold sets for the 20-concurrent GPTBot burst.
+# Set 1 — phones
+iphone 16|galaxy a55|redmi note 14|honor x9|oppo reno 12|vivo y28|realme 12|poco x6|oneplus 12|nothing phone 2|huawei nova 12|tecno spark 20|infinix note 40|moto g84|nokia g42|itel a70|meizu 21|sharp aquos|zte blade|tcl 50
+# Set 2 — laptops
+lenovo thinkpad x1|hp pavilion 15|dell inspiron 14|acer aspire 5|msi katana 15|razer blade 14|macbook pro 14|surface laptop 7|chromebook plus|samsung book 4|lg gram 16|asus vivobook 16|gigabyte aorus 15|alienware m16|framework laptop 13|huawei matebook d16|honor magicbook x16|xiaomi notebook pro|vaio laptop|panasonic toughbook
+# Set 3 — appliances
+air conditioner|washing machine|refrigerator|vacuum cleaner|blender|coffee machine|microwave oven|electric kettle|toaster|steam iron|dishwasher|clothes dryer|ceiling fan|room heater|water dispenser|rice cooker|air purifier|humidifier|juicer|food processor
