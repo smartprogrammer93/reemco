@@ -215,11 +215,21 @@ function ProductMedia({
     <div className="rc-product-media-wrap">
       <div className="rc-product-media">
         {src ? (
-          isProxiedImageSrc(src) ? (
-            <ProxyRetryImage src={src} alt={alt} width={320} height={320} />
-          ) : (
-            <Image src={src} alt={alt} width={320} height={320} unoptimized referrerPolicy="no-referrer" />
-          )
+          <>
+            {/* REEA-1592 — the hero photo is in the server HTML but its bytes
+                arrive after first paint, so the frame used to paint an empty
+                white ~320px box. A deliberate loading fill now sits inside the
+                SAME frame box (absolute inset 0) behind the image: no layout
+                change, and the real photo covers it when it decodes. Neutral
+                fill only, no text — the honesty copy already lives in the
+                streamed shell (`Checking … 0/4 stores`, COLLECTION LOG). */}
+            <span className="rc-media-skeleton" aria-hidden />
+            {isProxiedImageSrc(src) ? (
+              <ProxyRetryImage src={src} alt={alt} width={320} height={320} />
+            ) : (
+              <Image src={src} alt={alt} width={320} height={320} unoptimized referrerPolicy="no-referrer" />
+            )}
+          </>
         ) : (
           /* Mizan §2.6 — no fetched image: a monogram tile, never a stock photo. */
           <span className="rc-media-monogram" aria-hidden>

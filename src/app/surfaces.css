@@ -2276,6 +2276,30 @@ body:has(.rc-dateline-strip) .site-header .rc-dateline {
   background: #FFFFFF;
   overflow: hidden;
 }
+/* REEA-1592 — PDP media first-paint loading state. The hero frame reserves its
+   final box (the wrap's width + the frame's 1/1 aspect-ratio); before the
+   retailer photo decodes that box used to paint the frame's #FFFFFF ground, an
+   empty white rectangle. This fill occupies the exact same box (inset 0) so
+   the skeleton IS the final image box: the photo paints over it with no shift.
+   Reuses the shipped warm neutral fill token (--rc-sunken, #F2EBDD) — the
+   designer's suggested #F3EDE4 is not a token and this is the closest shipped
+   neutral, so no token diff; the token swaps in dark mode. The sheen is the
+   same shipped skeleton motif as .skeleton-block. No text: the honesty copy
+   already rides the streamed shell. */
+.rc-media-skeleton {
+  position: absolute;
+  inset: 0;
+  background: var(--rc-sunken);
+  animation: rc-sheen 1.2s ease-in-out infinite;
+}
+.rc-product-media > img {
+  z-index: 1;
+}
+@media (prefers-reduced-motion: reduce) {
+  .rc-media-skeleton {
+    animation: none;
+  }
+}
 .rc-media-monogram {
   position: absolute;
   inset: 0;
