@@ -1838,6 +1838,7 @@ function StageCollectionStrip(props: {
       quarantine: (props.quarantine?.lanes ?? []).map((lane) => lane.merchant),
       market: props.country ?? undefined,
       shelfEmpty: painted.length === 0 && rail.cards.length === 0,
+      storedShelf: Boolean(final.lastGoodShelf),
     });
   return (
     <CollectionStrip
@@ -3131,6 +3132,7 @@ function StageCoverage(props: {
       quarantine: (props.quarantine?.lanes ?? []).map((lane) => lane.merchant),
       market: props.country ?? undefined,
       shelfEmpty: shelfRows.length === 0,
+      storedShelf: Boolean(snap.lastGoodShelf),
     });
   return (
     <>
@@ -3571,6 +3573,7 @@ function StagedResults(props: {
       quarantine: (props.quarantine?.lanes ?? []).map((lane) => lane.merchant),
       market: country ?? undefined,
       shelfEmpty: coverageProducts.length === 0,
+      storedShelf: Boolean(finalSnap.lastGoodShelf),
     });
     // Converged view: full count + empty state, identical to the blocking path.
     // REEA-332 item 2: the count heading rides BOTH branches, so the zero case

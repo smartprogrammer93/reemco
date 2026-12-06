@@ -1045,6 +1045,7 @@ export default async function ResultsPage({
           quarantine: laneQuarantine.lanes.map((lane) => lane.merchant),
           market: country ?? undefined,
           shelfEmpty: cards.length === 0 && rail.cards.length === 0,
+          storedShelf: Boolean(last.lastGoodShelf),
         })
       : undefined;
     const answered = ledger

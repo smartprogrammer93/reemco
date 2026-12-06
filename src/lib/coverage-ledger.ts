@@ -118,6 +118,13 @@ export interface CoverageLedgerInput {
   market?: CountryCode | null;
   /** True when the primary shelf paints no card (recovery/related only). */
   shelfEmpty?: boolean;
+  /**
+   * REEA-1689 — the snapshot IS the last-good stored shelf (the collection
+   * could not answer inside its window). Its rendered rows are stored, not
+   * live answers, so they are UNAVAILABLE and never counted ANSWERED
+   * (REEA-1749 AC4). Absent = a live answer.
+   */
+  storedShelf?: boolean;
 }
 
 function orderRank(merchant: string): number {
@@ -139,6 +146,7 @@ function norm(name: string): string {
 export function renderedCoverageOf(
   cards: readonly NormalizedProduct[],
   country: CountryCode | null | undefined,
+  storedShelf = false,
 ): {
   live: string[];
   storedOnly: string[];
@@ -159,7 +167,9 @@ export function renderedCoverageOf(
       const name = (row.merchant ?? "").trim() || card.productId;
       if (!name) continue;
       const key = norm(name);
-      if (row.fromSnapshot) stored.add(key);
+      // REEA-1689 — a last-good stored SHELF stamps every row stored even when
+      // the row itself carries no `fromSnapshot`; it is not a live answer.
+      if (storedShelf || row.fromSnapshot) stored.add(key);
       else live.add(key);
       const currency = typeof row.currency === "string" ? row.currency.trim().toUpperCase() : "";
       if (scopeCurrency === null || currency === "" || currency === scopeCurrency) {
@@ -180,7 +190,7 @@ export function renderedCoverageOf(
  * exactly one bucket.
  */
 export function buildCoverageLedger(input: CoverageLedgerInput): CoverageLedger {
-  const rendered = input.renderedCards ? renderedCoverageOf(input.renderedCards, input.market) : { live: [], storedOnly: [], inMarket: [] };
+  const rendered = input.renderedCards ? renderedCoverageOf(input.renderedCards, input.market, input.storedShelf === true) : { live: [], storedOnly: [], inMarket: [] };
   const liveSet = new Set(rendered.live.map(norm));
   const storedSet = new Set(rendered.storedOnly.map(norm));
   const inMarketSet = new Set(rendered.inMarket.map(norm));

@@ -264,4 +264,21 @@ describe("REEA-1749 — the rendered population split (live / stored / in-market
     expect(rendered.storedOnly).toEqual(["jarir"]);
     expect(rendered.inMarket).toEqual(["xcite"]);
   });
+
+  it("a last-good stored SHELF is UNAVAILABLE, never ANSWERED (REEA-1689)", () => {
+    // The rows carry no per-row fromSnapshot flag; the snapshot itself is the
+    // stored shelf, so the ledger must not count them as live answers.
+    const ledger = buildCoverageLedger({
+      notes: [{ merchant: "Xcite", hits: 2 }],
+      renderedCards: [card("stored-shelf", [offer("Xcite", "KWD")])],
+      roster: ["Xcite", "Jarir"],
+      market: "KW",
+      storedShelf: true,
+    });
+    expect(ledger.answered).toBe(0);
+    expect(ledger.unavailable).toBe(1);
+    expect(ledger.reconciles).toBe(true);
+    expect(ledgerLine(ledger, "en")).not.toContain("Prices from Xcite");
+    expect(ledgerLine(ledger, "en")).toContain("Temporarily unavailable: Xcite");
+  });
 });
