@@ -1,0 +1,88 @@
+/**
+ * Matcher v2 — review queue (Recovery Plan §3.3 item 6).
+ *
+ * A join the matcher cannot prove, an offer far below the card median, a
+ * conflicting identity and a newly seen brand land here with the evidence that
+ * produced them. The queue is a table in the catalog (0002_matcher.sql), read
+ * by `/admin/match`; nothing is decided silently.
+ */
+import type { CatalogDb } from "@/lib/catalog/db";
+
+export type ReviewKind = "join" | "variant" | "price_outlier" | "conflict" | "new_brand";
+
+export interface ReviewEntry {
+  kind: ReviewKind;
+  productId: string;
+  candidateProductId?: string | null;
+  retailerId?: string | null;
+  runId?: string | null;
+  title: string;
+  candidateTitle?: string | null;
+  confidence?: number | null;
+  reason: string;
+  evidence?: Record<string, unknown>;
+}
+
+/** Queue one decision for a human. Returns the row id (or null when the same
+ *  pending row already exists, so repeated runs do not flood the queue). */
+export async function enqueueReview(db: CatalogDb, entry: ReviewEntry): Promise<string | null> {
+  const existing = await db.query<{ id: string }>(
+    `select id from review_queue
+      where status = 'pending' and kind = $1 and title = $2
+        and coalesce(candidate_product_id, '00000000-0000-0000-0000-000000000000'::uuid)
+          = coalesce($3::uuid, '00000000-0000-0000-0000-000000000000'::uuid)
+      limit 1`,
+    [entry.kind, entry.title, entry.candidateProductId ?? null],
+  );
+  if (existing.rows.length > 0) return existing.rows[0].id;
+  const inserted = await db.query<{ id: string }>(
+    `insert into review_queue
+       (kind, product_id, candidate_product_id, retailer_id, run_id, title,
+        candidate_title, confidence, reason, evidence)
+     values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10::jsonb)
+     returning id`,
+    [
+      entry.kind,
+      entry.productId,
+      entry.candidateProductId ?? null,
+      entry.retailerId ?? null,
+      entry.runId ?? null,
+      entry.title,
+      entry.candidateTitle ?? null,
+      entry.confidence ?? null,
+      entry.reason,
+      JSON.stringify(entry.evidence ?? {}),
+    ],
+  );
+  return inserted.rows[0]?.id ?? null;
+}
+
+export interface ReviewRow {
+  id: string;
+  kind: ReviewKind;
+  title: string;
+  candidate_title: string | null;
+  reason: string;
+  confidence: string | null;
+  created_at: string;
+}
+
+/** Pending review rows, newest first. Read-only; used by `/admin/match`. */
+export async function pendingReviews(db: CatalogDb, limit = 50): Promise<ReviewRow[]> {
+  const { rows } = await db.query<ReviewRow>(
+    `select id, kind, title, candidate_title, reason, confidence::text, created_at
+       from review_queue
+      where status = 'pending'
+      order by created_at desc
+      limit $1`,
+    [Math.min(Math.max(limit, 1), 200)],
+  );
+  return rows;
+}
+
+export async function pendingReviewCount(db: CatalogDb): Promise<number> {
+  const { rows } = await db.query<{ count: number }>(
+    "select count(*)::int as count from review_queue where status = 'pending'",
+  );
+  return rows[0]?.count ?? 0;
+}

@@ -81,7 +81,10 @@ describe("current merge gate against the answer key", () => {
   it("stays at or above the committed precision floor", () => {
     // The floor is the guardrail, not the target: raising it is a matcher
     // improvement, dropping below it is a regression the ticket exists to catch.
-    expect(score.family_precision!).toBeGreaterThanOrEqual(0.85);
+    // Matcher v2's acceptance is family precision >= 95%; the golden set now
+    // scores 100% family precision and 0 false merges, so 95% is the floor
+    // that keeps the Maggi/air-fryer class out.
+    expect(score.family_precision!).toBeGreaterThanOrEqual(0.95);
     expect(score.strict_precision!).toBeGreaterThanOrEqual(0.55);
     expect(score.same_recall!).toBeGreaterThanOrEqual(0.5);
   });
@@ -143,9 +146,9 @@ describe("REEA-1771 — the Maggi/air-fryer class stays on separate cards", () =
   it("scores the answer key's known-bad pair g0001 as separate", () => {
     const score = scoreGolden(readPairs());
     expect(score.outcomes.find((o) => o.id === "g0001")?.decision).toBe("separate");
-    // The guard class raised family precision from 92.1% to 97.8% and cut
-    // false merges from 16 to 4; this floor catches a regression, not the
-    // exact number (an improvement may lower it further).
-    expect(score.false_merges).toBeLessThanOrEqual(4);
+    // Matcher v2's guards took family precision to 100% and false merges to 0
+    // (from 92.1% / 16 at the baseline); this floor catches a regression, not
+    // the exact number.
+    expect(score.false_merges).toBeLessThanOrEqual(1);
   });
 });

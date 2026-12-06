@@ -137,7 +137,7 @@ describe("catalog ingest", () => {
     expect((await db.query("select 1 from offers")).rows).toHaveLength(2);
   });
 
-  it("never joins two retailers on a retailer-scoped SKU", async () => {
+  it("keeps a retailer-scoped SKU inside its retailer, not as a cross-store join key", async () => {
     await storeRawProduct(
       db,
       { retailerId: blinkId, runId },
@@ -147,6 +147,35 @@ describe("catalog ingest", () => {
       db,
       { retailerId: quadraId, runId: await startRun(db, quadraId, "full") },
       raw({
+        externalId: "quadra-same-sku:1",
+        sourceUrl: "https://quadrastores.com/products/quadra-same-sku",
+        identities: [{ kind: "sku", value: "BLINK-ONLY-1", scope: "retailer" }],
+      }),
+    );
+    // The two listings carry the same title, so Matcher v2 folds them on
+    // attributes — but never because of the retailer-scoped SKU: each retailer
+    // keeps its own SKU row.
+    expect(other.productCreated).toBe(false);
+    expect(other.productMatched).toBe(true);
+    expect(other.resolvedVia).not.toBe("identity");
+    expect((await db.query("select 1 from products")).rows).toHaveLength(1);
+    expect((await db.query("select 1 from product_identities where kind = 'sku'")).rows).toHaveLength(2);
+  });
+
+  it("never joins two retailers on a retailer-scoped SKU when the titles differ", async () => {
+    await storeRawProduct(
+      db,
+      { retailerId: blinkId, runId },
+      raw({
+        title: "Honor Magic 9 Pro Max 5G Gaming Mobile, 512 GB",
+        identities: [{ kind: "sku", value: "BLINK-ONLY-1", scope: "retailer" }],
+      }),
+    );
+    const other = await storeRawProduct(
+      db,
+      { retailerId: quadraId, runId: await startRun(db, quadraId, "full") },
+      raw({
+        title: "Samsung Galaxy S26 Ultra 256 GB",
         externalId: "quadra-same-sku:1",
         sourceUrl: "https://quadrastores.com/products/quadra-same-sku",
         identities: [{ kind: "sku", value: "BLINK-ONLY-1", scope: "retailer" }],

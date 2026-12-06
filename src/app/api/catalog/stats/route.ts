@@ -46,7 +46,18 @@ export async function GET() {
              and exists (select 1 from images i
                           where i.product_id = p.id and i.status = 'stored')) as products_with_stored_image,
          (select count(*)::int from price_history) as price_history,
-         (select min(price_kwd)::text from offers where in_stock and fetched_at > now() - interval '48 hours') as lowest_price_kwd`,
+         (select min(price_kwd)::text from offers where in_stock and fetched_at > now() - interval '48 hours') as lowest_price_kwd,
+         -- Matcher v2 evidence: products carrying offers from two or more
+         -- retailers (the comparison cards), variants linked to a family, and
+         -- decisions waiting for a human.
+         (select count(*)::int from (
+            select o.product_id from offers o
+             join products p on p.id = o.product_id and p.status = 'active'
+             group by o.product_id
+            having count(distinct o.retailer_id) >= 2
+          ) matched) as matched_products,
+         (select count(*)::int from products where family_id is not null) as variant_products,
+         (select count(*)::int from review_queue where status = 'pending') as review_pending`,
     );
     const runs = await db.query(
       `select r.slug as retailer, run.kind, run.status, run.started_at, run.finished_at,

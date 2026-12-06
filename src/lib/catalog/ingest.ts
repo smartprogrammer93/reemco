@@ -1,26 +1,30 @@
 /**
- * Catalog writes for one ingested item: product identity resolution, offer
- * upsert, price-history append and image provenance.
+ * Catalog writes for one ingested item: product resolution, offer upsert,
+ * price-history append and image provenance.
  *
- * Matching is identity-first and deliberately conservative: an item joins an
- * existing product only through a global identity (GTIN, MPN, part number,
- * model). Title similarity never joins here — that is the matcher's job, and a
- * wrong match is worse than a missing one.
+ * Resolution is Matcher v2 (`src/lib/match/resolve.ts`): stored identities
+ * first, then normalized attributes through the category and price guards,
+ * LLM adjudication for ambiguous pairs and a review queue for the joins it
+ * cannot prove. A wrong match is worse than a missing one.
  */
-import { createHash } from "node:crypto";
 import type { CatalogDb } from "@/lib/catalog/db";
-import { slugify } from "@/lib/catalog/slug";
+import type { Adjudicator } from "@/lib/match/adjudicate";
+import { resolveCatalogProduct, type ResolveVia } from "@/lib/match/resolve";
 import {
   kwd3,
-  type IdentityKind,
-  type ProductIdentity,
   type RawProduct,
   type WarrantyType,
 } from "@/lib/retailers/types";
 
+export { normalizeIdentity } from "@/lib/match/identity";
+export { productSlug } from "@/lib/catalog/slug";
+
 export interface StoreOptions {
   retailerId: string;
   runId: string;
+  /** Injectable for tests; the worker leaves it unset so the env-configured
+   *  local model is used when one is available. */
+  adjudicator?: Adjudicator | null;
 }
 
 export interface StoreOutcome {
@@ -32,172 +36,9 @@ export interface StoreOutcome {
   priceChanged: boolean;
   stockChanged: boolean;
   imagesSeen: number;
-}
-
-const GLOBAL_PRIORITY: IdentityKind[] = ["gtin", "mpn", "part_number", "model"];
-
-/** Normalize an upstream identity; returns null when the value cannot be trusted. */
-export function normalizeIdentity(kind: IdentityKind, value: string): string | null {
-  const trimmed = value.trim();
-  if (!trimmed) return null;
-  if (kind === "gtin") {
-    const digits = trimmed.replace(/[^0-9]/g, "");
-    return [8, 12, 13, 14].includes(digits.length) ? digits : null;
-  }
-  const normalized = trimmed.toUpperCase().replace(/\s+/g, " ");
-  return normalized.length > 0 && normalized.length <= 64 ? normalized : null;
-}
-
-/** Stable catalog slug: readable title plus a short hash so two same-titled products never collide. */
-export function productSlug(title: string, identityKey: string): string {
-  const base = slugify(title) || "product";
-  const hash = createHash("sha1").update(identityKey).digest("hex").slice(0, 8);
-  return `${base}-${hash}`;
-}
-
-interface NormalizedIdentity {
-  kind: IdentityKind;
-  value: string;
-  normalized: string;
-  scope: "global" | "retailer";
-}
-
-function normalizeIdentities(identities: ProductIdentity[]): NormalizedIdentity[] {
-  const seen = new Set<string>();
-  const out: NormalizedIdentity[] = [];
-  for (const identity of identities) {
-    const normalized = normalizeIdentity(identity.kind, identity.value);
-    if (!normalized) continue;
-    const key = `${identity.scope}:${identity.kind}:${normalized}`;
-    if (seen.has(key)) continue;
-    seen.add(key);
-    out.push({ kind: identity.kind, value: identity.value.trim(), normalized, scope: identity.scope });
-  }
-  return out;
-}
-
-async function resolveCategory(db: CatalogDb, slug: string | undefined): Promise<string | null> {
-  if (!slug) return null;
-  const { rows } = await db.query<{ id: string }>("select id from categories where slug = $1", [slug]);
-  return rows[0]?.id ?? null;
-}
-
-/** Find an existing product that owns one of these global identities, strongest kind first. */
-async function findProductByIdentity(db: CatalogDb, identities: NormalizedIdentity[]): Promise<string | null> {
-  const globals = identities.filter((identity) => identity.scope === "global");
-  if (globals.length === 0) return null;
-  const kinds = globals.map((identity) => identity.kind);
-  const values = globals.map((identity) => identity.normalized);
-  const { rows } = await db.query<{ kind: string; normalized: string; product_id: string }>(
-    `select pi.kind, pi.normalized, pi.product_id
-       from product_identities pi
-       join unnest($1::text[], $2::text[]) as v(kind, normalized)
-         on pi.kind = v.kind and pi.normalized = v.normalized
-      where pi.retailer_id is null`,
-    [kinds, values],
-  );
-  if (rows.length === 0) return null;
-  const byKind = new Map(rows.map((row) => [`${row.kind}:${row.normalized}`, row.product_id]));
-  for (const kind of GLOBAL_PRIORITY) {
-    for (const identity of globals) {
-      if (identity.kind !== kind) continue;
-      const productId = byKind.get(`${kind}:${identity.normalized}`);
-      if (productId) return productId;
-    }
-  }
-  return rows[0]?.product_id ?? null;
-}
-
-/**
- * Resolve (or create) the catalog product for this item, then attach every
- * identity. Returns the product id and whether this run created it.
- */
-async function resolveProduct(
-  db: CatalogDb,
-  retailerId: string,
-  raw: RawProduct,
-): Promise<{ productId: string; created: boolean; matched: boolean }> {
-  const identities = normalizeIdentities(raw.identities);
-  const existing = await findProductByIdentity(db, identities);
-  if (existing) {
-    const owner = await attachIdentities(db, existing, retailerId, identities);
-    return { productId: owner, created: false, matched: true };
-  }
-
-  const identityKey =
-    identities.find((identity) => identity.scope === "global" && identity.kind === "gtin")?.normalized ??
-    identities.find((identity) => identity.scope === "global")?.normalized ??
-    raw.externalId;
-  const slug = productSlug(raw.title, `${retailerId}:${identityKey}`);
-  const categoryId = await resolveCategory(db, raw.categorySlug);
-  const { rows } = await db.query<{ id: string }>(
-    `insert into products (slug, title_en, brand, category_id, attributes)
-     values ($1, $2, $3, $4, $5::jsonb)
-     on conflict (slug) do nothing
-     returning id`,
-    [slug, raw.title, raw.brand ?? null, categoryId, JSON.stringify(raw.attributes ?? {})],
-  );
-  let productId = rows[0]?.id;
-  let created = true;
-  if (!productId) {
-    // The slug already existed (another retailer created it first): use it.
-    const found = await db.query<{ id: string }>("select id from products where slug = $1", [slug]);
-    productId = found.rows[0]?.id;
-    created = false;
-  }
-  if (!productId) throw new Error(`could not create product for ${raw.externalId}`);
-
-  const attached = await attachIdentities(db, productId, retailerId, identities);
-  if (attached !== productId) {
-    // A concurrent ingest claimed one of these identities: it owns the SKU, so drop our empty product.
-    await db.query("delete from products where id = $1", [productId]);
-    await attachIdentities(db, attached, retailerId, identities);
-    return { productId: attached, created: false, matched: true };
-  }
-  return { productId, created, matched: false };
-}
-
-/**
- * Attach identities, adopting the owner when a global identity is already
- * claimed (a concurrent ingest got there first). Returns the product that now
- * owns the item, which may differ from the input on adoption.
- */
-async function attachIdentities(
-  db: CatalogDb,
-  productId: string,
-  retailerId: string,
-  identities: NormalizedIdentity[],
-): Promise<string> {
-  for (const identity of identities) {
-    if (identity.scope === "global") {
-      const inserted = await db.query<{ product_id: string }>(
-        `insert into product_identities (product_id, kind, value, normalized)
-         values ($1, $2, $3, $4)
-         on conflict (kind, normalized) where retailer_id is null do nothing
-         returning product_id`,
-        [productId, identity.kind, identity.value, identity.normalized],
-      );
-      if (inserted.rows.length === 0) {
-        const owner = await db.query<{ product_id: string }>(
-          "select product_id from product_identities where retailer_id is null and kind = $1 and normalized = $2",
-          [identity.kind, identity.normalized],
-        );
-        const ownerId = owner.rows[0]?.product_id;
-        if (ownerId && ownerId !== productId) {
-          // Identity-first: the other product owns this SKU, so this item belongs to it.
-          productId = ownerId;
-        }
-      }
-    } else {
-      await db.query(
-        `insert into product_identities (product_id, retailer_id, kind, value, normalized)
-         values ($1, $2, $3, $4, $5)
-         on conflict (retailer_id, kind, normalized) where retailer_id is not null do nothing`,
-        [productId, retailerId, identity.kind, identity.value, identity.normalized],
-      );
-    }
-  }
-  return productId;
+  /** How the product was resolved; recorded by the worker for the run log. */
+  resolvedVia?: ResolveVia;
+  reviewQueued?: boolean;
 }
 
 function paymentMethods(values: string[] | undefined): string[] {
@@ -227,7 +68,14 @@ export async function storeRawProduct(
   const observedAt = raw.fetchedAt.toISOString();
 
   return db.transaction(async (tx) => {
-    const { productId, created, matched } = await resolveProduct(tx, options.retailerId, raw);
+    const resolved = await resolveCatalogProduct(
+      tx,
+      { retailerId: options.retailerId, runId: options.runId, adjudicator: options.adjudicator },
+      raw,
+    );
+    const productId = resolved.productId;
+    const created = resolved.created;
+    const matched = resolved.matched;
 
     const existing = await tx.query<{
       id: string;
@@ -332,6 +180,8 @@ export async function storeRawProduct(
       priceChanged: !offerCreated && priceChanged,
       stockChanged: !offerCreated && stockChanged,
       imagesSeen: raw.imageUrls.length,
+      resolvedVia: resolved.via,
+      reviewQueued: resolved.reviewQueued,
     };
   });
 }

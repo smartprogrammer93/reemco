@@ -3,9 +3,13 @@
  *
  * The key is an ordered tuple brand | model_line | storage | color |
  * condition_grade, computed AT QUERY TIME from the live retailer titles the
- * adapters return — no bundled catalog, no shipped alias table (company data
- * policy). Vocabularies below are matching rules (which token plays which
- * role), not product data: every field value comes from the fetched title.
+ * adapters return. The old "no bundled catalog, no stored identities, no
+ * alias table" policy is retired (Recovery Plan §3.3): the catalog stores
+ * GTIN/MPN/model/part-number identities and decided aliases, and the matcher
+ * (`src/lib/match/`) resolves them identity-first. This module stays the pure
+ * title-side reader the query path needs; the vocabularies below are matching
+ * rules (which token plays which role), not product rows, and every field
+ * value comes from the fetched title.
  *
  * Rules implemented, in spec order:
  *  1. lowercase / trim / collapse whitespace; commas, hyphens, en/em-dashes
@@ -93,7 +97,34 @@ const BRANDS = new Set([
   // `maggi-air-fryer-hot-buffalo-mix` and carried the Sultan Center seasoning
   // offer at KD 0.450.
   "blackdecker",
+  // REEA-1784 — appliance/grocery brands the live Kuwait shelf carries. An
+  // unrecognized brand word stays inside the model line, so the same SKU at
+  // two retailers forked on the brand spelling, and an unbranded title could
+  // merge with any other empty-identity title (golden g0078/g0100/g0104/g0114).
+  "toshiba", "zte", "midea", "wansa", "kenwood", "panasonic",
+  "govee", "eufy", "daewoo", "hitachi", "delonghi", "braun", "tefal",
+  "electrolux", "canon", "epson", "beurer", "waterpik", "orca",
 ]);
+
+/**
+ * REEA-1784 — is a source-provided brand in the matching vocabulary? Used by
+ * the matcher's review queue: an unknown device brand is a decision a human
+ * should see, because a wrong brand line is a wrong product. Grocery/pharmacy
+ * brands stay out of the vocabulary on purpose (there are hundreds of them and
+ * the consumable rule keys on the first identity token, not on this list), so
+ * callers ask this only for device titles.
+ */
+export function isKnownBrand(name: string): boolean {
+  const normalized = name
+    .toLowerCase()
+    .replace(/&/g, " ")
+    .replace(/[^a-z0-9]+/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+  if (normalized === "") return false;
+  if (BRANDS.has(normalized.replace(/\s+/g, ""))) return true;
+  return normalized.split(" ").some((word) => BRANDS.has(word));
+}
 
 /** Spec §1 color vocabulary — exact words, casing/space noise already gone.
  *  REEA-280 extends the set with the official names retailers spell after the
@@ -304,6 +335,15 @@ const NOISE = new Set([
   // model code before them still discriminates (V8 Absolute ≠ V8 Origin).
   "hair", "dryer", "vacuum", "cleaner", "cordless",
   "mm", "connector", "line", "on", "ear",
+  // REEA-1784 — the golden set's model-line tails. A retailer appends the
+  // chip/OS/storage restatement ("M5 Chip", "256GB Storage", "16GB RAM,
+  // 512GB SSD", "iPadOS 26") or a pack count ("1 pc") after the head model
+  // line; the other retailer omits it. These are attribute restatements, not
+  // identity, so the short spelling must cover the tail (golden g0152/g0162/
+  // g0206/g0211). "life" is the Anker sub-brand marker ("Soundcore Life Q30"
+  // vs "Soundcore Q30" — one SKU, g0193).
+  "chip", "storage", "ssd", "hdd", "pc", "pcs", "html", "htm", "php",
+  "ipados", "glass", "standard", "life",
 ]);
 
 /** Qualifier words that fold out of the identity tuple yet stay visible as
@@ -363,6 +403,27 @@ const AR_UNITS = new Map([
 /** RAM/memory restatements in either script — same role as the NOISE words. */
 const RAM_WORDS = new Set(["ram", "memory", "mem", "رام", "ذاكرة"]);
 
+/** REEA-1784 — appliance/pack capacity units. The tokenizer joins them onto
+ *  their quantity exactly like storage units, so "20 L", "20l" and
+ *  "20 litre" reach the same capacity slot instead of leaving a stray "l" or
+ *  "litres" token in the model line (golden g0171/g0227: the same oil and the
+ *  same microwave forked on the unit spelling). */
+const CAPACITY_UNITS = new Map([
+  ["l", "l"], ["litre", "l"], ["litres", "l"], ["liter", "l"], ["liters", "l"],
+  ["ltr", "l"], ["ltrs", "l"], ["ml", "ml"], ["kg", "kg"], ["kgs", "kg"],
+  ["cft", "cft"], ["btu", "btu"], ["ton", "ton"], ["tons", "ton"],
+]);
+
+/** A joined capacity token, carried by the capacity slot and never identity. */
+const CAPACITY_TOKEN_RE = /^\d+(?:\.\d+)?(?:l|ml|kg|cft|btu|ton)$/;
+
+/** Numeric size of a storage token, so the largest stated figure wins. */
+function storageAmount(token: string): number {
+  const match = /^(\d+(?:\.\d+)?)(gb|tb)$/.exec(token);
+  if (!match) return 0;
+  return Number(match[1]) * (match[2] === "tb" ? 1024 : 1);
+}
+
 /**
  * Normalise + tokenize: casing/whitespace collapsed, commas/hyphens/dashes
  * and quote marks become spaces, then a small join pass reassembles split
@@ -372,6 +433,10 @@ const RAM_WORDS = new Set(["ram", "memory", "mem", "رام", "ذاكرة"]);
 export function canonicalTokens(title: string): string[] {
   const raw = title
     .toLowerCase()
+    // REEA-1784 — a listing title copied from a product URL carries its file
+    // extension ("… soundbar black.html"). Left as text it becomes a model-line
+    // token and forks the same SKU (golden g0163).
+    .replace(/\.(?:html?|php|aspx?)\b/g, " ")
     .replace(/open[\s-]+box/g, "open-box")
     // REEA-310: annotation parentheses drop WITH contents — switch/layout
     // notes ("(ROG RX Red Switch)", "(Arabic Layout)") are listing chrome,
@@ -415,7 +480,11 @@ export function canonicalTokens(title: string): string[] {
    *  by the preceding word ("ماكس 256 جيجابايت" keeps storage visible). */
   const qualifierAt = (j: number): boolean => {
     const w = base[j];
-    return w === "gb" || w === "tb" || (w !== undefined && (AR_UNITS.has(w) || RAM_WORDS.has(w)));
+    return (
+      w === "gb" ||
+      w === "tb" ||
+      (w !== undefined && (AR_UNITS.has(w) || RAM_WORDS.has(w) || CAPACITY_UNITS.has(w)))
+    );
   };
   for (let i = 0; i < base.length; i++) {
     let t = base[i];
@@ -423,7 +492,7 @@ export function canonicalTokens(title: string): string[] {
     // numeric + unit → single token; "ram"-qualified quantities stay marked.
     if (/^\d+(?:\.\d+)?$/.test(t)) {
       const n = next();
-      const unit = n === "gb" || n === "tb" ? n : AR_UNITS.get(n ?? "");
+      const unit = n === "gb" || n === "tb" ? n : (AR_UNITS.get(n ?? "") ?? CAPACITY_UNITS.get(n ?? ""));
       if (unit) {
         const third = base[i + 2];
         const rammed = third !== undefined && RAM_WORDS.has(third);
@@ -544,9 +613,18 @@ function isModelNumberToken(token: string): boolean {
   // empty, so two Black+Decker air fryers could only be told apart by prose.
   // A generation suffix ("iphone17", "fold7") stays out: its figure is short
   // and its prefix is a word, not a shelf prefix.
+  // REEA-1784 — two more single-run shapes are codes, not family spellings:
+  //  - letters + digits + trailing letters ("DVB4425GL" — a router model the
+  //    golden set pairs on, g0219);
+  //  - an Apple-style part number ("MDWL4AB", "MW1H3AB") — letters, a short
+  //    figure, letters.
+  // A family+year suffix ("air2025") or a family+capacity ("sbs650") keeps a
+  // 3+ letter word prefix and no trailing letters, so it stays out and cannot
+  // decide identity against the other retailer's real code (g0206).
   const singleRunCode =
     digitRunCount(token) === 1 &&
-    /^[a-z]{1,3}\d{3,}$/.test(token);
+    (/^[a-z]{1,2}\d{3,}$/.test(token) ||
+      /^[a-z]{2,5}\d{1,4}[a-z]{1,3}$/.test(token));
   if (digitRunCount(token) < 2 && !singleRunCode) return false;
   // Capacity/quantity tokens are attributes, already carried by their own
   // slots; they are never the model code.
@@ -694,8 +772,9 @@ function computeCanonicalFields(title: string): CanonicalFields {
     // the glued form onto the storage slot it names.
     const gluedStorage = /^(\d{2,4})phone$/.exec(t);
     if (gluedStorage) {
-      if (!storage) {
-        storage = `${gluedStorage[1]}gb`;
+      const candidate = `${gluedStorage[1]}gb`;
+      if (!storage || storageAmount(candidate) > storageAmount(storage)) {
+        storage = candidate;
         stopped = true;
         stoppedAfterStorage = true;
       }
@@ -708,13 +787,20 @@ function computeCanonicalFields(title: string): CanonicalFields {
       // separate tokens) is a RAM restatement, not storage (§1 step 2).
       const nx = tokens[i + 1];
       if (nx !== undefined && RAM_WORDS.has(nx)) continue;
-      if (!storage) {
+      // REEA-1784 — when several figures are stated, the LARGEST is the
+      // storage and the smaller ones are RAM ("iPad Pro 8GB 256GB" → 256gb,
+      // not the 8gb the retailer happened to print first; golden g0152).
+      if (!storage || storageAmount(t) > storageAmount(storage)) {
         storage = t;
         stopped = true;
         stoppedAfterStorage = true;
       }
       continue;
     }
+
+    // A capacity is an attribute, never model-line identity: "20 L" / "650 ml"
+    // ride the capacity slot the merge already compares.
+    if (CAPACITY_TOKEN_RE.test(t)) continue;
 
     if (COLORS.has(t)) {
       color = t;
@@ -943,7 +1029,16 @@ function isCodeShape(token: string): boolean {
 
 /** A lone chrome word may ride after the shared head of the shorter line. */
 function isChromeWord(token: string): boolean {
-  return noised(token) || COLORS.has(token) || COLOR_PREFIXES.has(token) || /^[a-z]$/.test(token);
+  return (
+    noised(token) ||
+    COLORS.has(token) ||
+    COLOR_PREFIXES.has(token) ||
+    // REEA-1784 — a cable/length figure ("3m", "1.5m", "70in") is the
+    // listing's variant, not the model: the same Govee light strip is listed
+    // with and without its length (golden g0168).
+    /^\d+(?:\.\d+)?(?:m|cm|mm|ft|in|inch)$/.test(token) ||
+    /^[a-z]$/.test(token)
+  );
 }
 
 /** Two shelf codes of one family agree when the SHORTER one's digit run and
@@ -1030,12 +1125,22 @@ export function compatibleFields(a: CanonicalFields, b: CanonicalFields): boolea
   if (aModelLine !== "" && bModelLine !== "" && !lineCompatible(aModelLine, bModelLine)) {
     return false;
   }
-  // A key with neither model line nor storage is too generic to merge on
-  // brand alone: require the rest of the visible fields to speak up.
-  if (aModelLine === "" && bModelLine === "" && aStorage === "" && bStorage === "") {
-    const aColor = stringField(a.color);
-    const bColor = stringField(b.color);
-    return aColor === "" || bColor === "" || aColor === bColor;
+  // REEA-1784 — a title that carries NO model line has almost no identity, so
+  // it may only join a product that states the SAME brand, storage, capacity
+  // or platform. Before this guard, one empty model line was enough to fold a
+  // seasoning bowl into a water dispenser (golden g0100), a water bag into a
+  // phone (g0104) and PlayStation VR2 into a Galaxy Fold (g0114): the partial
+  // match rule treated a missing model line like a missing colour. A stated
+  // identity field is the evidence a partial key needs.
+  if (aModelLine === "" || bModelLine === "") {
+    const evidence: [string, string][] = [
+      [stringField(a.brand), stringField(b.brand)],
+      [aStorage, bStorage],
+      [aCapacity, bCapacity],
+      [stringField(a.platform), stringField(b.platform)],
+    ];
+    const shared = evidence.some(([x, y]) => x !== "" && y !== "" && x === y);
+    if (!shared) return false;
   }
   return true;
 }
