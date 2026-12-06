@@ -300,13 +300,13 @@ for (const lang of ["en", "ar"]) {
 /* ------------------------------------------------------------ rasterise */
 const browser = await chromium.launch({ args: ["--no-sandbox", "--font-render-hinting=none"] });
 
-async function raster(svg, size, out, transparent = false) {
+async function raster(svg, size, out) {
   const page = await browser.newPage({ viewport: { width: size, height: size }, deviceScaleFactor: 1 });
   await page.setContent(
     `<style>html,body{margin:0;padding:0;background:transparent}svg{display:block;width:${size}px;height:${size}px}</style>` +
       svg.replace("<svg", `<svg width="${size}" height="${size}"`),
   );
-  await page.screenshot({ path: path.join(repo, out), omitBackground: transparent });
+  await page.screenshot({ path: path.join(repo, out), omitBackground: true });
   await page.close();
   return path.join(repo, out);
 }
