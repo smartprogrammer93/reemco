@@ -196,25 +196,42 @@ export async function renderAndWrite(
   const sha = createHash("sha256").update(bytes).digest("hex").slice(0, 32);
   await mkdir(dir, { recursive: true });
   const renditions: Record<string, number> = {};
+  const missing = IMAGE_WIDTHS.filter((width) => !existsSync(path.join(dir, renditionFileName(sha, width))));
   for (const width of IMAGE_WIDTHS) {
     const target = path.join(dir, renditionFileName(sha, width));
     // The same photo republished (or a second product using it) already has
     // its files; reuse them instead of paying the encode again.
-    if (existsSync(target)) {
+    if (!missing.includes(width)) {
       renditions[String(width)] = statSync(target).size;
-      continue;
     }
-    const output = await sharp(bytes, { failOn: "error" })
+  }
+
+  if (missing.length > 0) {
+    // One decode of the source, not one per width: the sweep is 48k photos on
+    // a box that also serves and ingests, so decoding a 2000 px source three
+    // times was the dominant cost. Render the largest rendition once, then
+    // derive the smaller ones from it (a 320/160 thumbnail loses nothing at
+    // that scale), and write every file atomically.
+    const largest = Math.max(...missing);
+    const master = await sharp(bytes, { failOn: "error" })
       .rotate()
-      .resize({ width, withoutEnlargement: true, fit: "inside" })
-      // effort 2 keeps the sweep affordable on a box that also serves and
-      // ingests: 267k sources x 3 widths at effort 4 was ~67 CPU-hours.
+      .resize({ width: largest, withoutEnlargement: true, fit: "inside" })
       .webp({ quality: 80, effort: 2 })
       .toBuffer();
-    const tmp = `${target}.${randomUUID()}.tmp`;
-    await writeFile(tmp, output);
-    await rename(tmp, target);
-    renditions[String(width)] = output.byteLength;
+    for (const width of missing) {
+      const output =
+        width === largest
+          ? master
+          : await sharp(master)
+              .resize({ width, withoutEnlargement: true, fit: "inside" })
+              .webp({ quality: 80, effort: 2 })
+              .toBuffer();
+      const target = path.join(dir, renditionFileName(sha, width));
+      const tmp = `${target}.${randomUUID()}.tmp`;
+      await writeFile(tmp, output);
+      await rename(tmp, target);
+      renditions[String(width)] = output.byteLength;
+    }
   }
   return { sha, renditions, width: metadata.width, height: metadata.height, contentType };
 }
@@ -318,14 +335,13 @@ export async function claimPendingImages(
       where id in (
         select id from images
          where status = 'pending'
-           and attempts < $2
-           and (claimed_at is null or claimed_at < now() - ($3 || ' minutes')::interval)
+           and (claimed_at is null or claimed_at < now() - ($2 || ' minutes')::interval)
          order by position asc, created_at asc
          limit $1
          for update skip locked
       )
       returning id, product_id, retailer_id, source_url, position, attempts`,
-    [batchSize, IMAGE_MAX_ATTEMPTS, String(IMAGE_CLAIM_LEASE_MINUTES)],
+    [batchSize, String(IMAGE_CLAIM_LEASE_MINUTES)],
   );
   return rows;
 }

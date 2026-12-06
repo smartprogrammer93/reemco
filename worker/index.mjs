@@ -76,9 +76,6 @@ const [
 const IMAGE_BATCH = 200;
 /** Downloads in flight. A retailer CDN is a static file server; 6 is polite. */
 const IMAGE_CONCURRENCY = 6;
-/** Batches per tick, so a large pending set cannot starve the ingest queue. */
-const IMAGE_BATCHES_PER_TICK = 5;
-
 async function drainImages(db, batches) {
   const totals = { batches: 0, stored: 0, retry: 0, failed: 0, pending: 0, bytes: 0 };
   for (let i = 0; i < batches; i++) {
@@ -159,6 +156,30 @@ async function main() {
   // straight through the retailer's rate limit.
   const fetchers = new Map();
 
+  // P1.6 — the image job runs CONCURRENTLY with the ingest queue, not after
+  // it. A full sweep (Xcite/Eureka/Best sitemaps, Next Store headless) can hold
+  // runDueJobs for tens of minutes, and a sequential drain left the image
+  // queue frozen for that whole time (measured: stored count flat for 40 min
+  // while a full sweep ran). Each iteration stores one bounded batch; an empty
+  // queue sleeps instead of spinning.
+  const imageState = { stored: 0, pending: 0, failed: 0 };
+  const imageTask = (async () => {
+    while (!stopping) {
+      try {
+        const result = await drainImages(db, 1);
+        imageState.stored = result.stored;
+        imageState.pending = result.pending;
+        imageState.failed = result.failed;
+        if (result.claimed === 0) {
+          await new Promise((resolve) => setTimeout(resolve, IDLE_POLL_MS));
+        }
+      } catch (err) {
+        log("images-error", { error: String((err && err.stack) || err) });
+        await new Promise((resolve) => setTimeout(resolve, IDLE_POLL_MS));
+      }
+    }
+  })();
+
   let lastSchedule = 0;
   while (!stopping) {
     if (Date.now() - lastSchedule >= SCHEDULE_EVERY_MS) {
@@ -182,22 +203,18 @@ async function main() {
         errors: outcome.errors,
       });
     }
-    // P1.6 — the image job runs in this process, next to the ingest queue and
-    // never in a shopper request. It is bounded per tick and continues without
-    // the idle sleep while it is still storing, so a large pending set drains
-    // instead of trickling one batch per 15 s.
-    const images = await drainImages(db, IMAGE_BATCHES_PER_TICK);
     heartbeat({
-      state: images.stored > 0 ? "storing-images" : "idle",
+      state: imageState.stored > 0 ? "storing-images" : "idle",
       lastJobs: outcomes.length,
-      imagesStored: images.stored,
-      imagesPending: images.pending,
+      imagesStored: imageState.stored,
+      imagesPending: imageState.pending,
     });
-    if (outcomes.length === 0 && images.stored === 0) {
+    if (outcomes.length === 0) {
       await new Promise((resolve) => setTimeout(resolve, IDLE_POLL_MS));
     }
   }
 
+  await imageTask;
   await db.close();
 }
 
