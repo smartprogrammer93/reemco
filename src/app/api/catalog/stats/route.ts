@@ -110,7 +110,6 @@ export async function GET() {
         ...row,
         last_run: ingest?.lastRun ?? null,
         products_with_offers: ingest?.productsWithOffers ?? 0,
-        products_with_image_url: ingest?.productsWithImageUrl ?? 0,
         stored_images: ingest?.storedImages ?? 0,
         match_rate: matchRate(ingest?.lastRun ?? null),
         image_coverage: coverage,

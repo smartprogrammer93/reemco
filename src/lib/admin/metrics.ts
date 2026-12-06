@@ -42,8 +42,8 @@ export interface RetailerIngestRow {
   lastFetchedAt: string | null;
   /** Distinct products this retailer has an offer on. */
   productsWithOffers: number;
-  /** Products with at least one image URL from this retailer. */
-  productsWithImageUrl: number;
+  /** Offers whose product has at least one image URL from this retailer. */
+  offersWithImage: number;
   /** Images the pipeline has stored (WebP renditions ready). */
   storedImages: number;
 }
@@ -89,7 +89,7 @@ interface RetailerRow {
   fresh_offers: number;
   last_fetched_at: string | null;
   products_with_offers: number;
-  products_with_image_url: number;
+  offers_with_image: number;
   stored_images: number;
 }
 
@@ -112,10 +112,10 @@ export function matchRate(lastRun: LastRun | null): number | null {
   return lastRun.productsMatched / lastRun.itemsSeen;
 }
 
-/** Share of this retailer's products that carry at least one image URL. */
+/** Share of this retailer's offers whose product carries an image URL. */
 export function imageCoverage(row: RetailerIngestRow): number | null {
-  if (row.productsWithOffers <= 0) return null;
-  return row.productsWithImageUrl / row.productsWithOffers;
+  if (row.offers <= 0) return null;
+  return row.offersWithImage / row.offers;
 }
 
 function int(value: number | null | undefined): number {
@@ -155,7 +155,7 @@ export async function loadIngestSnapshot(db: CatalogDb): Promise<IngestSnapshot>
             coalesce(o.fresh_offers, 0)::int as fresh_offers,
             o.last_fetched_at,
             coalesce(o.products_with_offers, 0)::int as products_with_offers,
-            coalesce(img.products_with_image_url, 0)::int as products_with_image_url,
+            coalesce(img.offers_with_image, 0)::int as offers_with_image,
             coalesce(img.stored_images, 0)::int as stored_images
        from retailers r
        left join lateral (
@@ -169,9 +169,15 @@ export async function loadIngestSnapshot(db: CatalogDb): Promise<IngestSnapshot>
            from offers where retailer_id = r.id
        ) o on true
        left join lateral (
-         select count(distinct product_id) as products_with_image_url,
-                count(*) filter (where status = 'stored') as stored_images
-           from images where retailer_id = r.id
+         select count(*) filter (
+                  where exists (
+                    select 1 from images i
+                     where i.retailer_id = r.id and i.product_id = o.product_id
+                  )
+                ) as offers_with_image,
+                (select count(*) from images i
+                  where i.retailer_id = r.id and i.status = 'stored') as stored_images
+           from offers o where o.retailer_id = r.id
        ) img on true
       order by r.slug`,
   );
@@ -203,7 +209,7 @@ export async function loadIngestSnapshot(db: CatalogDb): Promise<IngestSnapshot>
       freshOffers: int(row.fresh_offers),
       lastFetchedAt: iso(row.last_fetched_at),
       productsWithOffers: int(row.products_with_offers),
-      productsWithImageUrl: int(row.products_with_image_url),
+      offersWithImage: int(row.offers_with_image),
       storedImages: int(row.stored_images),
     };
   });

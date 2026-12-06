@@ -126,8 +126,8 @@ export default async function IngestPage() {
                   <td className="py-2 pr-3">
                     <div className="tabular-nums">{percent(coverage)}</div>
                     <div className="text-xs text-neutral-500 tabular-nums">
-                      {count(retailer.productsWithImageUrl)} / {count(retailer.productsWithOffers)}{" "}
-                      products · {count(retailer.storedImages)} stored
+                      {count(retailer.offersWithImage)} / {count(retailer.offers)} offers ·{" "}
+                      {count(retailer.storedImages)} stored
                     </div>
                   </td>
                   <td className="py-2 pr-3">
@@ -155,8 +155,8 @@ export default async function IngestPage() {
           offers fetched within {snapshot.freshWindowHours} h (the best-price cutoff).
         </p>
         <p>
-          Image coverage = products with at least one image URL from that retailer ÷ products with an
-          offer from that retailer. It measures what the ingester emitted, not what the image
+          Image coverage = offers whose product carries at least one image URL from that retailer ÷
+          offers from that retailer. It measures what the ingester emitted, not what the image
           pipeline has stored; stored renditions are the separate count.
         </p>
       </div>

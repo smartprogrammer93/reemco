@@ -135,7 +135,7 @@ describe("admin ingest metrics", () => {
     expect(blink!.freshOffers).toBe(1);
     expect(blink!.offers).toBe(2);
     expect(blink!.productsWithOffers).toBe(1);
-    expect(blink!.productsWithImageUrl).toBe(1);
+    expect(blink!.offersWithImage).toBe(2);
     expect(blink!.storedImages).toBe(1);
     expect(matchRate(blink!.lastRun)).toBeCloseTo(0.6);
     expect(imageCoverage(blink!)).toBe(1);
