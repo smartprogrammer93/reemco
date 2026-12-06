@@ -1,0 +1,74 @@
+name: Weekly scoreboard
+
+# Recovery Plan §1/§9 — one automated scoreboard read per week.
+#
+# Runs the same production measurement the manual routine used
+# (scripts/scoreboard-baseline.mjs: top-100 demand-balanced queries, one at a
+# time, 110-request ceiling) and folds it with the build's own
+# /api/metrics/weekly counters into docs/scoreboard.md. The generated section is
+# replaced in place; the hand-measured baseline and the sampler rows stay put.
+#
+# The push uses the workflow's own GITHUB_TOKEN, so it does not re-trigger the
+# deploy workflow (GitHub suppresses push events from GITHUB_TOKEN).
+on:
+  schedule:
+    # Sunday 04:00 UTC = 07:00 Asia/Kuwait, before the board's weekly report and
+    # outside the nightly ingest window.
+    - cron: "0 4 * * 0"
+  workflow_dispatch:
+
+permissions:
+  contents: write # commit docs/scoreboard.md back to main
+
+concurrency:
+  group: scoreboard-weekly
+  cancel-in-progress: false
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          ref: main
+
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 22
+
+      - name: Measure production §1 surfaces
+        env:
+          SCOREBOARD_BASE: ${{ vars.PROD_BASE_URL || 'https://ns539626.ip-144-217-72.net' }}
+        run: |
+          WEEK=$(date -u +%G-W%V)
+          node scripts/scoreboard-baseline.mjs \
+            --base "$SCOREBOARD_BASE" \
+            --limit 100 --max-requests 110 --images-total 4 --floor 1 \
+            --out "docs/scoreboard-$WEEK.json"
+
+      - name: Write docs/scoreboard.md
+        env:
+          SCOREBOARD_BASE: ${{ vars.PROD_BASE_URL || 'https://ns539626.ip-144-217-72.net' }}
+        run: |
+          WEEK=$(date -u +%G-W%V)
+          node scripts/scoreboard-weekly.mjs \
+            --json "docs/scoreboard-$WEEK.json" \
+            --base "$SCOREBOARD_BASE" \
+            --out docs/scoreboard.md
+
+      - name: Commit and push if the read changed
+        run: |
+          WEEK=$(date -u +%G-W%V)
+          git config user.name smartprogrammer93
+          git config user.email smartprogrammer@windowslive.com
+          git add docs/scoreboard.md "docs/scoreboard-$WEEK.json"
+          if git diff --cached --quiet; then
+            echo "scoreboard unchanged — nothing to commit"
+            exit 0
+          fi
+          git commit -m "Weekly scoreboard — $WEEK (automated)" \
+            -m "Measured on production with scripts/scoreboard-baseline.mjs and folded with the build's own /api/metrics/weekly counters by scripts/scoreboard-weekly.mjs. Generated section only; baseline and sampler rows untouched." \
+            -m "Co-Authored-By: Paperclip <noreply@paperclip.ing>"
+          git pull --rebase origin main
+          git push origin HEAD:main
