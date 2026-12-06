@@ -169,12 +169,17 @@ describe("REEA-1808 — every shopper offer CTA resolves through /go/", () => {
     const expected = new Set<string>(Object.values(RETAILER_URLS));
     const seen = new Set<string>();
 
+    // The board's three surfaces: best, every offer row, and the sticky bar.
+    expect(container.querySelectorAll(".rc-best-cta")).toHaveLength(1);
+    expect(container.querySelectorAll(".rc-offer-cta")).toHaveLength(3);
+    expect(container.querySelectorAll(".rc-sticky-cta")).toHaveLength(1);
+
     const anchors = [
       ...container.querySelectorAll<HTMLAnchorElement>(
         ".rc-best-cta, .rc-offer-cta, .rc-sticky-cta",
       ),
     ];
-    expect(anchors.length).toBeGreaterThanOrEqual(5); // best + 3 rows + sticky
+    expect(anchors).toHaveLength(5);
 
     for (const anchor of anchors) {
       const href = anchor.getAttribute("href") ?? "";
@@ -215,12 +220,15 @@ describe("REEA-1808 — every shopper offer CTA resolves through /go/", () => {
     };
 
     const container = await renderHero(product, job);
+    expect(container.querySelectorAll(".rc-best-cta")).toHaveLength(1);
+    expect(container.querySelectorAll(".rc-offer-cta")).toHaveLength(1);
+    expect(container.querySelectorAll(".rc-sticky-cta")).toHaveLength(1);
     const anchors = [
       ...container.querySelectorAll<HTMLAnchorElement>(
         ".rc-best-cta, .rc-offer-cta, .rc-sticky-cta",
       ),
     ];
-    expect(anchors.length).toBeGreaterThan(0);
+    expect(anchors).toHaveLength(3);
     for (const anchor of anchors) {
       const href = anchor.getAttribute("href") ?? "";
       expect(href).not.toMatch(/^\/go\//);
