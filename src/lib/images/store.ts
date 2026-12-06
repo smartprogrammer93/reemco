@@ -26,6 +26,7 @@ import { existsSync, statSync } from "node:fs";
 import { mkdir, rename, writeFile } from "node:fs/promises";
 import path from "node:path";
 import sharp from "sharp";
+import type { Metadata } from "sharp";
 import type { CatalogDb } from "@/lib/catalog/db";
 import { IMAGE_WIDTHS, renditionFileName } from "@/lib/images/paths";
 import { assertPublicImageUrl, ImageUrlError, type AddressResolver } from "@/lib/images/url";
@@ -182,7 +183,7 @@ export async function renderAndWrite(
   contentType: string,
   dir = imageDir(),
 ): Promise<Renditions> {
-  let metadata: sharp.Metadata;
+  let metadata: Metadata;
   try {
     metadata = await sharp(bytes, { failOn: "error" }).metadata();
   } catch {
