@@ -163,6 +163,29 @@ rollback is never blocked. The provenance ledger (`deploy-ledger.sh`) still
 records each served/reverted transition, and `/api/deploys` publishes it, but
 it is no longer consulted to decide whether a deploy may proceed.
 
+### Rate limiting and crawler load
+
+Per-IP budgets live in `src/proxy.ts`, the one process that already owns them:
+
+| Surface | Budget | Response |
+| --- | --- | --- |
+| `/results`, `/search`, `/product/*`, `/price-drops`, `/c/*` (EN+AR) | 60/min per IP | 429 + Retry-After |
+| `/api/*` except `/api/health` | 30/min per IP | 429 JSON + Retry-After |
+| `/api/og` | 120/min per IP (own bucket) | 429 + Retry-After |
+
+`/api/health` is exempt: the uptime probe and the deploy gate read it, and a
+rate-limited health check would look like an outage. `/robots.txt` disallows
+`/results`, `/ar/results`, `/search` and `/api/` for AI crawlers (GPTBot,
+Reflectionbot, CCBot, ClaudeBot, PerplexityBot, Google-Extended) while keeping
+product and category pages crawlable.
+
+**Why app-level, not Caddy:** the pinned official Caddy image
+(`caddy@sha256:003a9780…`) has no `rate_limit` module (`caddy list-modules`
+returns none). Adding the plugin needs a custom xcaddy image build, which would
+add a build step to every deploy. The app already enforces the page budgets in
+the same place, so the API budget joins them; no TLS, auth or secret handling is
+weakened.
+
 ## Rollback
 
 Run the same workflow with `rollback_sha` = the previous known-good commit
