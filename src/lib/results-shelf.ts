@@ -112,6 +112,10 @@ export function shelfSectionsFromProducts(
   query: string,
   country: CountryCode | null,
   showOutOfStock: boolean,
+  /** Catalog search supplies its own relevance order (offers/popularity for a
+   *  generic shelf, model identity for a brand query); the live path keeps
+   *  the shipped price-first ranking. */
+  preserveOrder = false,
 ): ShelfSections {
   // REEA-1142 AC1/AC3 — the market selection no longer DROPS other-market
   // offers (that emptied the only lane on panadol/cucumber/air fryer). Every
@@ -139,11 +143,13 @@ export function shelfSectionsFromProducts(
   // buried under cheaper neighbours of another brand.
   const ranked = {
     ...sections,
-    primary: rankPrimaryByEffective(
-      sections.primary,
-      marketViewScope(country),
-      query,
-    ),
+    primary: preserveOrder
+      ? sections.primary
+      : rankPrimaryByEffective(
+          sections.primary,
+          marketViewScope(country),
+          query,
+        ),
   };
   // REEA-1178 AC1 — the page-level invariant: no two shelf cards share a
   // productId. The collector resolves group collisions (a "+ Wireless
@@ -440,8 +446,9 @@ export function resultsShelfSections(
   query: string,
   country: CountryCode | null,
   showOutOfStock: boolean,
+  preserveOrder = false,
 ): ShelfSections {
-  return shelfSectionsFromProducts(snap.products, query, country, showOutOfStock);
+  return shelfSectionsFromProducts(snap.products, query, country, showOutOfStock, preserveOrder);
 }
 
 /**

@@ -1,0 +1,108 @@
+/**
+ * Catalog search → the results screen's data shape.
+ *
+ * The catalog search returns canonical products with Kuwait offers; the
+ * results screen consumes the same `LiveSearchResult` the live fan-out used to
+ * produce, so the view builder and the renderer do not move. This module is the
+ * one mapping between the two, and it stamps every card with the scope,
+ * market tier and intent the catalog decided — the UI never re-derives them.
+ */
+import type { LiveSearchResult } from "@/lib/collect/coverage";
+import type { CardScope, NormalizedProduct, PriceOffer, QueryIntent } from "@/types/product";
+import type { CatalogSearchProduct, CatalogSearchResult } from "./catalog-search";
+
+function newestOfferAt(product: CatalogSearchProduct): string | null {
+  let newest: string | null = null;
+  for (const offer of product.offers) {
+    if (newest === null || offer.fetchedAt > newest) newest = offer.fetchedAt;
+  }
+  return newest;
+}
+
+function offerOf(product: CatalogSearchProduct, offer: CatalogSearchProduct["offers"][number]): PriceOffer {
+  return {
+    merchant: offer.retailerName,
+    price: Number(offer.priceKwd),
+    currency: "KWD",
+    url: offer.sourceUrl,
+    inStock: offer.inStock,
+    ...(offer.wasPriceKwd ? { wasPrice: Number(offer.wasPriceKwd) } : {}),
+    collectedAt: offer.fetchedAt,
+    collectedAtEpochMs: Date.parse(offer.fetchedAt),
+    ...(product.imageUrl ? { image: product.imageUrl } : {}),
+  };
+}
+
+function scopeOf(product: CatalogSearchProduct): CardScope {
+  if (product.isAccessory) return "accessory";
+  return product.exactModel || product.brandMatch ? "hero" : "in_scope";
+}
+
+function normalizedOf(product: CatalogSearchProduct): NormalizedProduct {
+  const offers = product.offers.map((offer) => offerOf(product, offer));
+  const newest = newestOfferAt(product);
+  return {
+    productId: product.id,
+    title: product.titleEn,
+    brand: product.brand ?? "",
+    ...(product.imageUrl ? { image: product.imageUrl } : {}),
+    offers,
+    coupons: [],
+    variations: [],
+    alternatives: [],
+    ...(newest ? { scrapedAt: newest, scrapedAtEpochMs: Date.parse(newest) } : {}),
+    productScope: product.scope,
+    matchReason: product.matchReason,
+    scope: scopeOf(product),
+    // Every row came from a Kuwait retailer with a fresh in-stock offer.
+    marketTier: "in_market",
+    kwServingRetailers: product.storeCount,
+  };
+}
+
+function intentOf(result: CatalogSearchResult): QueryIntent {
+  if (result.accessoryQuery) return "accessory";
+  if (result.intent === "brand") return "brand";
+  if (result.intent === "model") return "model";
+  if (result.intent === "category") return "category";
+  return "generic";
+}
+
+/** The catalog answer as the results screen's snapshot. */
+export function catalogSnapshot(result: CatalogSearchResult): LiveSearchResult {
+  const products = result.products.map((product) => ({
+    ...normalizedOf(product),
+    intent: intentOf(result),
+  }));
+  let newestMs: number | undefined;
+  for (const product of result.products) {
+    for (const offer of product.offers) {
+      const ms = Date.parse(offer.fetchedAt);
+      if (Number.isFinite(ms) && (newestMs === undefined || ms > newestMs)) newestMs = ms;
+    }
+  }
+  return {
+    products,
+    notes: [],
+    catalog: true,
+    ...(newestMs !== undefined
+      ? { collectedAt: new Date(newestMs).toISOString(), collectedAtEpochMs: newestMs }
+      : {}),
+    suggestions: [],
+    attemptedQueries: [result.query],
+    settled: true,
+  };
+}
+
+/** An honest empty catalog answer when the catalog read fails. */
+export function catalogUnavailableSnapshot(query: string, error: unknown): LiveSearchResult {
+  const message = error instanceof Error ? error.message : String(error ?? "catalog unavailable");
+  return {
+    products: [],
+    notes: [{ merchant: "catalog", hits: 0, error: message }],
+    catalog: true,
+    suggestions: [],
+    attemptedQueries: [query],
+    settled: true,
+  };
+}

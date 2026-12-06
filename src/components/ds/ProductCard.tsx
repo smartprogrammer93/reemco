@@ -13,12 +13,14 @@ const copy = {
     outOfStock: "Out of stock",
     official: "Official agent",
     deliveryToday: "Delivery today",
+    accessory: "Accessory",
   },
   ar: {
     from: "ابتداءً من",
     outOfStock: "غير متوفر",
     official: "وكيل رسمي",
     deliveryToday: "توصيل اليوم",
+    accessory: "إكسسوار",
   },
 } as const;
 
@@ -48,6 +50,7 @@ export function ProductCard({
   outOfStock = false,
   official = false,
   deliveryToday = false,
+  accessory = false,
 }: {
   locale: Locale;
   href: string;
@@ -68,6 +71,9 @@ export function ProductCard({
   outOfStock?: boolean;
   official?: boolean;
   deliveryToday?: boolean;
+  /** An accessory of the queried device, not the device itself: the card says
+   *  so, and the catalog ranks it below the device shelf. */
+  accessory?: boolean;
 }) {
   const t = copy[locale];
   const [imgSrc, setImgSrc] = useState(imageSrc ?? fallbackSrc);
@@ -119,6 +125,11 @@ export function ProductCard({
           <span className="text-[11.5px] text-ink-muted">{storesLabel}</span>
           <div className="mt-auto flex flex-col gap-1.5 pt-1">
             <span className="inline-flex flex-wrap gap-1">
+              {accessory && (
+                <span className="rounded-xs bg-sand-100 px-1.5 py-0.5 text-[10.5px] font-semibold text-ink-muted dark:bg-surface-sunken">
+                  {t.accessory}
+                </span>
+              )}
               {outOfStock ? (
                 <span className="rounded-xs bg-sand-100 px-1.5 py-0.5 text-[10.5px] font-semibold text-ink-muted dark:bg-surface-sunken">
                   {t.outOfStock}

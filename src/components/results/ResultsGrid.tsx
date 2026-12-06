@@ -39,6 +39,7 @@ export function ResultsGrid({ view }: { view: ResultsView }) {
               outOfStock={card.outOfStock}
               official={card.official}
               deliveryToday={card.deliveryToday}
+              accessory={card.accessory}
             />
           </li>
         ))}

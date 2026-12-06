@@ -74,6 +74,10 @@ export type ResultCard = {
   storage?: string;
   color?: string;
   inStock: boolean;
+  /** True when this card is an accessory of the queried device (a PS5
+   *  controller under "ps5"): the card is labelled and ranked below the
+   *  device on a catalog answer. */
+  accessory?: boolean;
   /** Lowest observed price for sort "biggest drop". */
   dropPercent: number;
   /** Deterministic relevance key from the shelf chain (lower is better). */
@@ -370,6 +374,7 @@ function toCard(
   locale: Locale,
   query: string,
   probe: string | null,
+  catalog = false,
 ): ResultCard {
   const sorted = [...group.members].sort((a, b) => a.price - b.price);
   const lead = sorted[0];
@@ -433,6 +438,7 @@ function toCard(
     imageAlt: title,
     fallbackSrc: categoryArtOf(product.title),
     price: lead.price,
+    ...(catalog && claimedWas !== undefined ? { was: claimedWas } : {}),
     stores,
     storeCount: stores.length,
     variantCount: storage.size + colors.size > 1 ? Math.max(storage.size, colors.size) : undefined,
@@ -445,6 +451,7 @@ function toCard(
     storage: fields.storage || undefined,
     color: fields.color || undefined,
     inStock: !anyOutOfStock,
+    ...(catalog && product.productScope === "accessory" ? { accessory: true } : {}),
     dropPercent: pct,
     relevance,
   };
@@ -659,7 +666,7 @@ function sortCards(cards: ResultCard[], sort: ResultSort): ResultCard[] {
  * ------------------------------------------------------------------------- */
 
 export function buildResultsView(
-  snapshot: { products: readonly NormalizedProduct[] },
+  snapshot: { products: readonly NormalizedProduct[]; catalog?: boolean },
   params: ResultsParams,
   locale: Locale,
   nowMs: number,
@@ -667,8 +674,13 @@ export function buildResultsView(
   probe: string | null = null,
 ): ResultsView {
   const query = params.query;
-  const sections = resultsShelfSections(snapshot, query, country, params.showOutOfStock);
-  let shelf = sections.primary;
+  const catalog = snapshot.catalog === true;
+  const sections = resultsShelfSections(snapshot, query, country, params.showOutOfStock, catalog);
+  // A catalog answer carries its own relevance order (generic shelves rank by
+  // offers/popularity, brand queries by model identity) and its accessory band
+  // is rendered below the device shelf, labelled — the board's "ps5" case.
+  // The live path keeps its shipped price-first primary shelf unchanged.
+  let shelf = catalog ? [...sections.primary, ...sections.accessory] : sections.primary;
   // Generic query / zero-exact shelf: the closest category listing, never an
   // apology. `recoveryShelfCards` is the same population the old page called
   // the recovery shelf.
@@ -686,7 +698,7 @@ export function buildResultsView(
   const allCards = families.map((group, index) => {
     const best = Math.min(...group.members.map((member) => member.price));
     const lead = group.members.find((member) => member.price === best) ?? group.members[0];
-    return toCard(group, relevanceOf.get(lead.product.productId) ?? index, locale, query, probe);
+    return toCard(group, relevanceOf.get(lead.product.productId) ?? index, locale, query, probe, catalog);
   });
 
   const filtered = applyFilters(allCards, params.filters);

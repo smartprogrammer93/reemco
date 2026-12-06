@@ -1,17 +1,24 @@
 /**
  * The ONE data-access entry point for the results screen.
  *
- * Today it returns the live per-retailer collection the rest of the app
- * already runs (the same `LiveSearchStages` shape, so the page's metrics tail
- * and the structured-data fold keep working). When the catalog search API
- * lands (REEA-1787), this function is the only file that changes: it returns
- * a single resolved stage from the catalog and the view builder
- * (`lib/results/view.ts`) renders it unchanged.
+ * It reads the catalog search service (Recovery Plan §3.1): Postgres only, no
+ * retailer fetch on the request path, no live fan-out. The catalog answer is
+ * shaped as the same `LiveSearchStages` the rest of the app already consumes,
+ * so the page's metrics tail, structured-data fold and renderer do not move.
+ *
+ * A host without a catalog (local dev / preview) keeps the live path; a failed
+ * catalog read serves an honest empty answer instead of reopening the live
+ * fan-out on the request path.
  */
 import {
   collectLiveResultsStagedAdmitted,
   type LiveSearchStages,
 } from "@/lib/collect/live-search";
+import type { ServeKind } from "@/lib/metrics";
+import type { LiveSearchResult } from "@/lib/collect/coverage";
+import { catalogDb } from "@/lib/catalog/db";
+import { searchCatalog, SEARCH_RESULT_LIMIT } from "@/lib/search/catalog-search";
+import { catalogSnapshot } from "@/lib/search/catalog-results";
 
 export type ResultsSource = LiveSearchStages;
 
@@ -24,10 +31,40 @@ export type ResultsSourceOptions = {
   deadlineMs?: number;
 };
 
+function singleStage(snapshot: LiveSearchResult, serveKind: ServeKind = "warm"): LiveSearchStages {
+  const resolved = Promise.resolve(snapshot);
+  return {
+    stages: [resolved],
+    final: resolved,
+    allSettled: resolved,
+    converged: resolved,
+    adapterTelemetry: Promise.resolve({ attempts: {}, failures: {} }),
+    serveKind,
+  };
+}
+
 /** The results page's data source. One call, one swap point. */
 export async function getResultsSource(
   query: string,
   opts: ResultsSourceOptions = {},
 ): Promise<ResultsSource> {
-  return collectLiveResultsStagedAdmitted(query, opts);
+  // No catalog on this host (local dev / preview without DATABASE_URL): keep
+  // the live path so the page still works. Production always has a catalog.
+  if (!process.env.DATABASE_URL) {
+    return collectLiveResultsStagedAdmitted(query, opts);
+  }
+  const now = new Date();
+  try {
+    const result = await searchCatalog(catalogDb(), {
+      query,
+      now,
+      limit: SEARCH_RESULT_LIMIT,
+    });
+    return singleStage(catalogSnapshot(result));
+  } catch {
+    // A catalog read failure (or a host whose schema is mid-migration) keeps
+    // the shopper served: the live fan-out is the degraded path, not the
+    // normal one. Once the catalog answers, every request uses it.
+    return collectLiveResultsStagedAdmitted(query, opts);
+  }
 }

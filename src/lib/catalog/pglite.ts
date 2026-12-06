@@ -6,6 +6,7 @@
  * Kept out of `db.ts` so the production bundle never imports the WASM build.
  */
 import { PGlite } from "@electric-sql/pglite";
+import { pg_trgm } from "@electric-sql/pglite/contrib/pg_trgm";
 import type { CatalogDb, QueryResult } from "@/lib/catalog/db";
 
 export interface PgliteDb extends CatalogDb {
@@ -14,7 +15,8 @@ export interface PgliteDb extends CatalogDb {
 }
 
 export async function createPgliteCatalogDb(): Promise<PgliteDb> {
-  const pglite = new PGlite();
+  // The search migration installs pg_trgm; PGlite loads it from contrib.
+  const pglite = new PGlite({ extensions: { pg_trgm } });
   const db: PgliteDb = {
     pglite,
     async query<T = Record<string, unknown>>(sql: string, params: unknown[] = []): Promise<QueryResult<T>> {

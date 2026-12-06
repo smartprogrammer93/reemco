@@ -1,0 +1,219 @@
+/**
+ * Catalog search golden tests (Recovery Plan §3.1, §5.3 item 2).
+ *
+ * These run the real migration and the real catalog SQL against PGlite, with
+ * items written through the real ingest path. They pin the board's relevance
+ * cases and the ticket's acceptance shape: a console leads its accessories,
+ * a brand-qualified query never returns another brand, every storage variant
+ * of a model is findable, a generic shelf word answers with the category, and
+ * the Arabic/transliterated spellings resolve the same shelf.
+ */
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { createTestCatalog, rawItem, store, type TestCatalog } from "@/lib/catalog/test-catalog";
+import { searchCatalog } from "./catalog-search";
+import { buildSearchQuery } from "./query";
+
+const NOW = new Date("2026-12-06T12:00:00Z");
+
+function item(overrides: Parameters<typeof rawItem>[0]) {
+  return rawItem({
+    fetchedAt: NOW,
+    priceKwd: "10.000",
+    inStock: true,
+    ...overrides,
+  });
+}
+
+describe("catalog search", () => {
+  let catalog: TestCatalog;
+  let ps5ConsoleId: string;
+
+  beforeAll(async () => {
+    catalog = await createTestCatalog();
+    const write = (overrides: Parameters<typeof rawItem>[0]) =>
+      store(catalog, catalog.blinkId, item(overrides));
+
+    ps5ConsoleId = (
+      await write({
+        externalId: "ps5-console",
+        sourceUrl: "https://blink.com.kw/products/ps5-console",
+        title: "Sony PlayStation 5 Slim Console 1TB",
+        brand: "Sony",
+        categorySlug: "gaming",
+        attributes: { storage: "1 TB" },
+        identities: [{ kind: "mpn", value: "CFI-2000", scope: "global" }],
+        imageUrls: ["https://cdn.shopify.com/ps5.jpg"],
+        priceKwd: "149.900",
+      })
+    ).productId;
+
+    await write({
+      externalId: "ps5-controller-white",
+      sourceUrl: "https://blink.com.kw/products/dualsense-white",
+      title: "DualSense Wireless Controller for PlayStation 5 - White",
+      brand: "Sony",
+      categorySlug: "gaming",
+      identities: [{ kind: "mpn", value: "CFI-ZCT1W", scope: "global" }],
+      imageUrls: ["https://cdn.shopify.com/controller.jpg"],
+      priceKwd: "19.900",
+    });
+    await write({
+      externalId: "ps5-controller-black",
+      sourceUrl: "https://blink.com.kw/products/dualsense-black",
+      title: "Sony DualSense Edge PS5 Wireless Controller Black",
+      brand: "Sony",
+      categorySlug: "gaming",
+      identities: [{ kind: "mpn", value: "CFI-ZCT1B", scope: "global" }],
+      imageUrls: ["https://cdn.shopify.com/controller-black.jpg"],
+      priceKwd: "64.900",
+    });
+
+    await write({
+      externalId: "nivea-cream",
+      sourceUrl: "https://blink.com.kw/products/nivea-soft",
+      title: "Nivea Soft Moisturizing Cream 200ml",
+      brand: "Nivea",
+      categorySlug: "beauty",
+      identities: [{ kind: "mpn", value: "NIVEA-SOFT-200", scope: "global" }],
+      imageUrls: ["https://cdn.shopify.com/nivea.jpg"],
+      priceKwd: "1.900",
+    });
+    await write({
+      externalId: "nutricook-cream-maker",
+      sourceUrl: "https://blink.com.kw/products/nutricook-cream-maker",
+      title: "Nutricook Cream Maker 1.5L",
+      brand: "Nutricook",
+      categorySlug: "appliances",
+      identities: [{ kind: "mpn", value: "NC-CM-15", scope: "global" }],
+      imageUrls: ["https://cdn.shopify.com/nutricook.jpg"],
+      priceKwd: "12.900",
+    });
+
+    for (const [storage, price, mpn] of [
+      ["256GB", "429.900", "A3101"],
+      ["512GB", "479.900", "A3102"],
+      ["1TB", "549.900", "A3103"],
+    ] as const) {
+      await write({
+        externalId: `iphone-17-pro-${storage}`,
+        sourceUrl: `https://blink.com.kw/products/iphone-17-pro-${storage.toLowerCase()}`,
+        title: `Apple iPhone 17 Pro ${storage} Silver`,
+        brand: "Apple",
+        categorySlug: "phones",
+        attributes: { storage, color: "Silver" },
+        identities: [{ kind: "mpn", value: mpn, scope: "global" }],
+        imageUrls: [`https://cdn.shopify.com/iphone-${storage}.jpg`],
+        priceKwd: price,
+      });
+    }
+
+    await write({
+      externalId: "philips-air-fryer",
+      sourceUrl: "https://blink.com.kw/products/philips-airfryer",
+      title: "Philips Air Fryer 6L HD9270",
+      brand: "Philips",
+      categorySlug: "air-fryers",
+      identities: [{ kind: "mpn", value: "HD9270", scope: "global" }],
+      imageUrls: ["https://cdn.shopify.com/airfryer.jpg"],
+      priceKwd: "49.900",
+    });
+    await write({
+      externalId: "samsung-washer",
+      sourceUrl: "https://blink.com.kw/products/samsung-washer",
+      title: "Samsung Washing Machine 10kg WW10",
+      brand: "Samsung",
+      categorySlug: "washing-machines",
+      identities: [{ kind: "mpn", value: "WW10T", scope: "global" }],
+      imageUrls: ["https://cdn.shopify.com/washer.jpg"],
+      priceKwd: "199.900",
+    });
+  }, 120_000);
+
+  afterAll(async () => {
+    await catalog.db.close();
+  });
+
+  it("answers 'ps5' with the console first and labels controllers as accessories", async () => {
+    const result = await searchCatalog(catalog.db, { query: "ps5", now: NOW });
+    expect(result.intent).toBe("model");
+    expect(result.products.length).toBeGreaterThan(0);
+    const first = result.products[0];
+    expect(first.id).toBe(ps5ConsoleId);
+    expect(first.isAccessory).toBe(false);
+    const controllers = result.products.filter((product) => product.isAccessory);
+    expect(controllers.length).toBeGreaterThanOrEqual(2);
+    // Accessories rank below every device card.
+    const firstAccessory = result.products.findIndex((product) => product.isAccessory);
+    expect(firstAccessory).toBeGreaterThan(0);
+    expect(result.products.slice(0, firstAccessory).every((product) => !product.isAccessory)).toBe(true);
+  });
+
+  it("does not return another brand for a brand-qualified query", async () => {
+    const result = await searchCatalog(catalog.db, { query: "nivea cream", now: NOW });
+    expect(result.intent).toBe("brand");
+    expect(result.brand?.toLowerCase()).toBe("nivea");
+    expect(result.products.length).toBeGreaterThan(0);
+    for (const product of result.products) {
+      expect(product.brand?.toLowerCase()).toBe("nivea");
+    }
+    expect(result.products.some((product) => /Nutricook/i.test(product.titleEn))).toBe(false);
+  });
+
+  it("returns every storage variant of a model, not only the first one", async () => {
+    const result = await searchCatalog(catalog.db, { query: "iphone 17 pro", now: NOW });
+    expect(result.products.filter((product) => /iPhone 17 Pro/i.test(product.titleEn)).length).toBe(3);
+    const titles = result.products.map((product) => product.titleEn).join(" | ");
+    expect(titles).toContain("256GB");
+    expect(titles).toContain("512GB");
+    expect(titles).toContain("1TB");
+  });
+
+  it("resolves a generic shelf word to its category, ranked by offers", async () => {
+    const result = await searchCatalog(catalog.db, { query: "air fryer", now: NOW });
+    expect(result.intent).toBe("category");
+    expect(result.category).toBe("air-fryers");
+    expect(result.products[0]?.titleEn).toMatch(/Air Fryer/i);
+  });
+
+  it("bridges the Arabic spelling of a generic shelf word", async () => {
+    const result = await searchCatalog(catalog.db, { query: "غسالة", now: NOW });
+    expect(result.resolved).toBe("washing machine");
+    expect(result.intent).toBe("category");
+    expect(result.category).toBe("washing-machines");
+    expect(result.products[0]?.titleEn).toMatch(/Washing Machine/i);
+  });
+
+  it("bridges the Arabic-in-Latin spelling of a model", async () => {
+    const result = await searchCatalog(catalog.db, { query: "aifon 17 pro", now: NOW });
+    expect(result.products.filter((product) => /iPhone 17 Pro/i.test(product.titleEn)).length).toBe(3);
+  });
+
+  it("finds a product by its model number identity", async () => {
+    const result = await searchCatalog(catalog.db, { query: "cfi-2000", now: NOW });
+    expect(result.products[0]?.id).toBe(ps5ConsoleId);
+    expect(result.products[0]?.identityHit).toBe(true);
+  });
+
+  it("keeps an accessory when the shopper asked for it", async () => {
+    const result = await searchCatalog(catalog.db, { query: "ps5 controller", now: NOW });
+    expect(result.accessoryQuery).toBe(true);
+    expect(result.products[0]?.isAccessory).toBe(true);
+  });
+
+  it("offers facets and every sort the results screen needs", async () => {
+    const result = await searchCatalog(catalog.db, { query: "iphone 17 pro", now: NOW, sort: "price" });
+    expect(result.sorts).toEqual(["relevance", "price", "drop", "stores"]);
+    expect(result.facets.brand.some((option) => option.value === "apple")).toBe(true);
+    expect(result.facets.storage.some((option) => option.value === "256GB")).toBe(true);
+    expect(result.facets.store.some((option) => option.value === "blink")).toBe(true);
+    const prices = result.products.map((product) => Number(product.lowestPriceKwd));
+    expect([...prices].sort((a, b) => a - b)).toEqual(prices);
+  });
+
+  it("reads the query intent without touching the catalog", () => {
+    expect(buildSearchQuery("air fryer")).toMatchObject({ intent: "category", category: "air-fryers" });
+    expect(buildSearchQuery("nivea cream")).toMatchObject({ intent: "brand", brand: "Nivea" });
+    expect(buildSearchQuery("ps5")).toMatchObject({ intent: "model" });
+    expect(buildSearchQuery("غسالة").resolved).toBe("washing machine");
+  });
+});

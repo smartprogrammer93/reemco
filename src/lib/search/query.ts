@@ -1,0 +1,237 @@
+/**
+ * Query normalization and intent for catalog search (Recovery Plan §3.1,
+ * §5.3 item 2).
+ *
+ * One query becomes one `SearchQuery`: the Arabic-folded tokens, the curated
+ * EN/AR/transliteration expansions, the brand/category/model intent, and the
+ * Postgres tsquery the catalog reads. Pure and browser-safe: no I/O, no store.
+ *
+ * The Arabic fold is shared with `lib/arabic-lexicon.ts` (alef/ya/ta-marbuta,
+ * Arabic-Indic digits); the transliteration and category table is
+ * `lib/search/synonyms.ts`. A wrong expansion is worse than no expansion, so
+ * only curated terms are expanded.
+ */
+import { arabicQueryAlias } from "@/lib/arabic-lexicon";
+import { normalizeSearchText, tokenizeSearchText } from "./normalize";
+import { expansionFor, isAccessoryQuery } from "./synonyms";
+
+export { normalizeSearchText as normalizeQueryText };
+
+export function tokenizeQuery(text: string): string[] {
+  return tokenizeSearchText(text);
+}
+
+/** Words that describe the shopping task, not the product: requiring them
+ *  would zero a valid shelf ("iphone price kuwait", "عروض بقالة"). */
+const STOPWORDS: ReadonlySet<string> = new Set([
+  "price", "prices", "cheap", "cheapest", "best", "offer", "offers", "deal",
+  "deals", "kuwait", "kw", "ksa", "buy", "online", "shop",
+  "سعر", "اسعار", "رخيص", "ارخص", "افضل", "عروض", "عرض", "كويت", "الكويت",
+  "مقارنه", "مقارنة", "و", "في", "من", "على", "الى", "مع",
+]);
+
+/** One AND group: alternatives of token sequences, any of which may answer. */
+interface TermGroup {
+  alternatives: string[][];
+}
+
+export type SearchIntent = "brand" | "model" | "category" | "generic";
+
+export interface SearchQuery {
+  /** The shopper's query, trimmed. */
+  raw: string;
+  /** The folded query the index is compared against. */
+  normalized: string;
+  tokens: string[];
+  /** Curated Latin spelling when an Arabic alias resolved the query. */
+  resolved: string | null;
+  intent: SearchIntent;
+  /** Exact brand filter (canonical spelling), or null. */
+  brand: string | null;
+  /** Brand a model family belongs to (ranking signal only), or null. */
+  modelBrand: string | null;
+  /** Curated category slug for a generic shelf query, or null. */
+  category: string | null;
+  /** Uppercase identity tokens for `product_identities.normalized`. */
+  modelTokens: string[];
+  /** True when the shopper asked for an accessory (so it is not demoted). */
+  accessoryQuery: boolean;
+  /** A valid `to_tsquery('simple', …)` string; empty when no tokens. */
+  tsquery: string;
+  /** Every curated expansion this query used, for traceability. */
+  expansions: string[];
+}
+
+function lexeme(token: string): string {
+  const clean = token.replace(/[^\p{L}\p{N}]+/gu, "");
+  if (clean === "") return "";
+  // Numeric tokens are exact ("17" must not match "170"); word tokens are
+  // prefixes so a partially typed or plural form still answers.
+  return /^[0-9]+$/.test(clean) ? clean : `${clean}:*`;
+}
+
+function groupOf(alternatives: string[][]): TermGroup | null {
+  const cleaned = alternatives
+    .map((tokens) => tokens.map(lexeme).filter(Boolean))
+    .filter((tokens) => tokens.length > 0);
+  if (cleaned.length === 0) return null;
+  return { alternatives: cleaned };
+}
+
+function tsqueryOf(groups: readonly TermGroup[]): string {
+  return groups
+    .map((group) => {
+      const alternatives = group.alternatives.map((tokens) => tokens.join(" & "));
+      return alternatives.length > 1 ? `(${alternatives.join(" | ")})` : alternatives[0];
+    })
+    .filter(Boolean)
+    .join(" & ");
+}
+
+/**
+ * Model-number identities in the raw query. Kept before tokenization so a
+ * hyphenated or spaced code ("CFI-2000", "SM-R530", "10 KG") survives as one
+ * identity token; `product_identities.normalized` stores the uppercase form.
+ */
+export function modelIdentityTokens(raw: string): string[] {
+  const out = new Set<string>();
+  const patterns = [
+    /\b[a-z]{1,8}[- ]?\d{2,}[a-z0-9-]*\b/gi,
+    /\b\d{2,}[a-z]{1,8}\b/gi,
+    /\b[a-z]{1,6}\d{1,8}\b/gi,
+  ];
+  for (const pattern of patterns) {
+    for (const match of raw.matchAll(pattern)) {
+      const token = match[0].trim().replace(/\s+/g, " ").toUpperCase();
+      if (token.length >= 3 && token.length <= 64) out.add(token);
+    }
+  }
+  return [...out];
+}
+
+/** The curated entry whose longest phrase matches at `index`, if any. */
+function matchPhrase(tokens: readonly string[], index: number): { entry: ReturnType<typeof expansionFor>; length: number } | null {
+  for (let length = Math.min(3, tokens.length - index); length >= 1; length -= 1) {
+    const phrase = tokens.slice(index, index + length).join(" ");
+    const entry = expansionFor(phrase);
+    if (entry) return { entry, length };
+  }
+  return null;
+}
+
+interface Analysis {
+  groups: TermGroup[];
+  expansions: string[];
+  brand: string | null;
+  modelBrand: string | null;
+  category: string | null;
+  modelIntent: boolean;
+}
+
+function analyzeText(text: string): Analysis {
+  const tokens = tokenizeQuery(text);
+  const groups: TermGroup[] = [];
+  const expansions: string[] = [];
+  let brand: string | null = null;
+  let modelBrand: string | null = null;
+  let category: string | null = null;
+  let modelIntent = false;
+
+  for (let index = 0; index < tokens.length; ) {
+    const match = matchPhrase(tokens, index);
+    if (match?.entry) {
+      const entry = match.entry;
+      const typed = tokens.slice(index, index + match.length);
+      const alternatives: string[][] = entry.forms.map((form) => tokenizeQuery(form));
+      if (entry.keepTyped) alternatives.push(typed);
+      const group = groupOf(alternatives);
+      if (group) groups.push(group);
+      expansions.push(typed.join(" "));
+      if (entry.brand) brand = entry.brand;
+      if (entry.modelBrand && !brand) modelBrand = entry.modelBrand;
+      if (entry.category && !category) category = entry.category;
+      for (const token of typed) {
+        if (/^[a-z]+\d+[a-z0-9]*$/i.test(token) || /^\d+[a-z]+$/i.test(token)) modelIntent = true;
+      }
+      index += match.length;
+      continue;
+    }
+    const token = tokens[index];
+    if (!STOPWORDS.has(token)) {
+      const group = groupOf([[token]]);
+      if (group) groups.push(group);
+    }
+    if (/^[a-z]+\d+[a-z0-9]*$/i.test(token) || /^\d+[a-z]+$/i.test(token)) modelIntent = true;
+    index += 1;
+  }
+  // A query made only of task words still needs an answer: fall back to the
+  // typed tokens rather than an empty tsquery.
+  if (groups.length === 0) {
+    for (const token of tokens.slice(0, 4)) {
+      const group = groupOf([[token]]);
+      if (group) groups.push(group);
+    }
+  }
+  return { groups, expansions, brand, modelBrand, category, modelIntent };
+}
+
+const COMPARISON_SPLIT = /\s+(?:vs\.?|versus)\s+|\s+مقارنة\s+|\s+مقارنه\s+/i;
+
+/**
+ * Build the search intent for one shopper query. The caller passes the raw
+ * text; this function never reads the catalog (brand detection from the
+ * catalog's own brand rows happens in the search module).
+ */
+export function buildSearchQuery(raw: string): SearchQuery {
+  const trimmed = raw.trim();
+  const alias = arabicQueryAlias(trimmed);
+  const base = alias ? alias.to : trimmed;
+  const tokens = tokenizeQuery(base);
+  const analysis = analyzeText(base);
+
+  // A comparison query ("oled vs qled", "iphone 17 pro vs 17 pro max") asks
+  // for both sides. Requiring every token in one title would zero it; each
+  // side is its own AND group and the sides are OR alternatives.
+  const sides = base.split(COMPARISON_SPLIT).map((side) => side.trim()).filter(Boolean);
+  let tsquery = tsqueryOf(analysis.groups.slice(0, 8));
+  if (sides.length >= 2) {
+    const sideQueries = sides
+      .map((side) => tsqueryOf(analyzeText(side).groups.slice(0, 6)))
+      .filter(Boolean);
+    if (sideQueries.length >= 2) tsquery = sideQueries.join(" | ");
+  }
+
+  const modelTokens = [...new Set([
+    ...modelIdentityTokens(trimmed),
+    ...modelIdentityTokens(base),
+    ...tokens.filter((token) => /^[a-z]+\d+[a-z0-9]*$/i.test(token) || /^\d+[a-z]+$/i.test(token)),
+  ])].map((token) => token.toUpperCase());
+
+  const intent: SearchIntent = analysis.brand
+    ? "brand"
+    : analysis.modelIntent
+      ? "model"
+      : analysis.category
+        ? "category"
+        : "generic";
+
+  // A brand filter is the hard guard: a brand-qualified query must not return
+  // another brand. The model family brand is a ranking signal only.
+  const effectiveBrand = analysis.brand ?? null;
+  const effectiveCategory = !analysis.brand && !analysis.modelIntent ? analysis.category : null;
+
+  return {
+    raw: trimmed,
+    normalized: normalizeSearchText(base),
+    tokens,
+    resolved: alias ? alias.to : null,
+    intent,
+    brand: effectiveBrand,
+    modelBrand: analysis.modelBrand,
+    category: effectiveCategory,
+    modelTokens,
+    accessoryQuery: isAccessoryQuery(base),
+    tsquery,
+    expansions: analysis.expansions,
+  };
+}

@@ -1,0 +1,418 @@
+/**
+ * The curated EN/AR synonym table for catalog search (Recovery Plan §3.1,
+ * §5.3 item 2).
+ *
+ * Kuwait shoppers type three spellings of the same intent: English ("air
+ * fryer"), Arabic script ("قلاية هوائية"), and Arabic in Latin letters
+ * ("ghassala", "aifon", "tilfazyoun"). The catalog's titles are mostly Latin,
+ * so the query is expanded before it reaches Postgres FTS. This table is
+ * hand-curated, not generated from titles at request time, and ships with the
+ * code: no per-query storage and no write on the request path.
+ *
+ * Arabic script is bridged first by `lib/arabic-lexicon.ts` (the panel's
+ * curated lexicon); the entries here cover the spellings and spec units that
+ * lexicon does not carry, plus the category/model intent the catalog search
+ * needs. A wrong expansion is worse than no expansion, so every row is
+ * reviewed and narrow.
+ */
+import { normalizeSearchText } from "./normalize";
+
+/** One query spelling and the forms that answer it. */
+export interface TermExpansion {
+  /** Spellings exactly as a shopper types them (already case-folded). */
+  terms: readonly string[];
+  /**
+   * Latin forms that answer the same intent. A multi-word form is one AND
+   * group; several forms are OR alternatives.
+   */
+  forms: readonly string[];
+  /** Curated category slug, when the term names a shelf. */
+  category?: string;
+  /** Canonical brand, when the term is an explicit brand name (hard filter). */
+  brand?: string;
+  /** Brand the model family belongs to (ranking/exact-model boost only). */
+  modelBrand?: string;
+  /** True when the typed spelling itself should stay an OR alternative. */
+  keepTyped?: boolean;
+}
+
+export const TERM_EXPANSIONS: readonly TermExpansion[] = [
+  /* ---- Category shelves. Each row is one intent: its forms are the
+   *      spellings that answer THAT term, never the whole category. ---- */
+  {
+    terms: ["air fryer", "airfryer", "air fryers", "قلاية", "قلايه", "قلاية هوائية", "مقلاة هوائية"],
+    forms: ["air fryer", "airfryer"],
+    category: "air-fryers",
+  },
+  {
+    terms: ["washing machine", "washing machines", "washer", "غسالة", "غساله", "غسالة ملابس", "غساله ملابس"],
+    forms: ["washing machine", "washer"],
+    category: "washing-machines",
+  },
+  {
+    terms: ["refrigerator", "fridge", "freezer", "ثلاجة", "ثلاجه", "براد"],
+    forms: ["refrigerator", "fridge", "freezer"],
+    category: "refrigerators",
+  },
+  {
+    terms: ["tv", "television", "smart tv", "تلفزيون", "تلفاز", "شاشة"],
+    forms: ["tv", "television"],
+    category: "tv",
+  },
+  {
+    terms: ["laptop", "laptops", "notebook", "لابتوب", "حاسوب"],
+    forms: ["laptop", "notebook"],
+    category: "laptops",
+  },
+  {
+    terms: ["smartphone", "phone", "mobile", "جوال", "هاتف"],
+    forms: ["smartphone", "phone", "mobile"],
+    category: "phones",
+  },
+  {
+    terms: ["headphones", "headphone", "earbuds", "earbud", "airpods", "headset", "سماعات", "سماعة"],
+    forms: ["headphone", "earbud", "airpod", "headset"],
+    category: "headphones",
+  },
+  {
+    terms: ["speaker", "speakers", "soundbar", "audio", "مكبر", "صوتيات"],
+    forms: ["speaker", "soundbar", "audio"],
+    category: "audio",
+  },
+  {
+    terms: ["gaming pc", "gaming", "العاب", "قيمنق"],
+    forms: ["gaming", "console", "controller", "playstation", "xbox"],
+    category: "gaming",
+  },
+  {
+    terms: ["console", "consoles"],
+    forms: ["console", "playstation", "xbox", "nintendo"],
+    category: "gaming",
+  },
+  {
+    terms: ["appliance", "appliances", "home appliance", "أجهزة منزلية", "اجهزة منزلية", "اجهزه منزليه"],
+    forms: ["appliance", "washer", "refrigerator", "air fryer", "microwave", "oven", "vacuum", "blender", "kettle"],
+    category: "appliances",
+  },
+  {
+    terms: ["beauty", "skincare", "skin care", "تجميل", "جمال", "عناية"],
+    forms: ["beauty", "skincare", "cream", "serum", "perfume", "sunscreen", "shampoo", "lotion"],
+    category: "beauty",
+  },
+  {
+    terms: ["cream", "creams", "كريم", "كريمه", "krem", "creme"],
+    forms: ["cream"],
+    category: "beauty",
+  },
+  {
+    terms: ["serum", "serums", "سيروم"],
+    forms: ["serum"],
+    category: "beauty",
+  },
+  {
+    terms: ["perfume", "perfumes", "عطر", "عطور", "3etr", "etr", "itr"],
+    forms: ["perfume"],
+    category: "beauty",
+  },
+  {
+    terms: ["sunscreen", "sun screen", "spf", "واقي شمس", "waqi shams", "waqishams"],
+    forms: ["sunscreen", "sun screen", "spf"],
+    category: "beauty",
+  },
+  {
+    terms: ["furniture", "منزل", "أثاث", "اثاث", "هوم سنتر"],
+    forms: ["furniture", "sofa", "mattress", "table", "chair", "bed", "curtain", "carpet"],
+    category: "home",
+  },
+  {
+    terms: ["sofa", "sofas", "كنبة", "كنبه", "kanaba", "kanabah", "kanba"],
+    forms: ["sofa"],
+    category: "home",
+  },
+  {
+    terms: ["bed", "beds", "سرير"],
+    forms: ["bed"],
+    category: "home",
+  },
+  {
+    terms: ["mattress", "mattresses", "مرتبة", "مرتبه", "martaba", "martabah"],
+    forms: ["mattress"],
+    category: "home",
+  },
+  {
+    terms: ["table", "tables", "طاولة", "طاوله"],
+    forms: ["table"],
+    category: "home",
+  },
+  {
+    terms: ["chair", "chairs", "كرسي"],
+    forms: ["chair"],
+    category: "home",
+  },
+  {
+    terms: ["grocery", "groceries", "بقالة", "بقاله", "لولو", "lulu", "سلطان سنتر", "sultan center"],
+    forms: ["grocery", "rice", "oil", "milk", "water", "flour", "sugar", "tea", "coffee", "dates"],
+    category: "grocery",
+  },
+  {
+    terms: ["rice", "رز", "أرز", "ارز", "ruz", "rozz"],
+    forms: ["rice"],
+    category: "grocery",
+  },
+  {
+    terms: ["oil", "زيت"],
+    forms: ["oil"],
+    category: "grocery",
+  },
+  {
+    terms: ["milk", "حليب"],
+    forms: ["milk"],
+    category: "grocery",
+  },
+  {
+    terms: ["water", "ماء", "مياه"],
+    forms: ["water"],
+    category: "grocery",
+  },
+  {
+    terms: ["flour", "طحين", "دقيق"],
+    forms: ["flour"],
+    category: "grocery",
+  },
+  {
+    terms: ["sugar", "سكر"],
+    forms: ["sugar"],
+    category: "grocery",
+  },
+  {
+    terms: ["tea", "شاي"],
+    forms: ["tea"],
+    category: "grocery",
+  },
+  {
+    terms: ["coffee", "قهوة", "قهوه"],
+    forms: ["coffee"],
+    category: "grocery",
+  },
+  {
+    terms: ["dates", "تمر", "تمور"],
+    forms: ["dates"],
+    category: "grocery",
+  },
+  {
+    terms: ["watch", "watches", "smart watch", "smartwatch", "ساعة", "ساعات"],
+    forms: ["watch", "smartwatch"],
+    category: "watches",
+  },
+
+  /* ---- Model families (ranking / exact-model identity) ---- */
+  {
+    terms: ["iphone", "ايفون", "آيفون", "أيفون", "aifon", "aifone", "ayfon"],
+    forms: ["iphone"],
+    category: "phones",
+    modelBrand: "Apple",
+  },
+  {
+    terms: ["ipad", "ايباد", "آيباد"],
+    forms: ["ipad"],
+    category: "phones",
+    modelBrand: "Apple",
+  },
+  {
+    terms: ["macbook", "mac book", "mak book", "makbook"],
+    forms: ["macbook"],
+    category: "laptops",
+    modelBrand: "Apple",
+  },
+  {
+    terms: ["galaxy", "جالاكسي", "جالكسي"],
+    forms: ["galaxy"],
+    category: "phones",
+    modelBrand: "Samsung",
+  },
+  {
+    terms: ["playstation", "blaysteishan", "bleystishan", "بلايستيشن"],
+    forms: ["playstation"],
+    category: "gaming",
+    modelBrand: "Sony",
+  },
+  {
+    terms: ["ps5", "ps 5"],
+    forms: ["playstation 5", "ps5"],
+    category: "gaming",
+    modelBrand: "Sony",
+    keepTyped: true,
+  },
+  {
+    terms: ["ps4", "ps 4"],
+    forms: ["playstation 4", "ps4"],
+    category: "gaming",
+    modelBrand: "Sony",
+    keepTyped: true,
+  },
+  {
+    terms: ["xbox", "اكس بوكس"],
+    forms: ["xbox"],
+    category: "gaming",
+    modelBrand: "Microsoft",
+  },
+  {
+    terms: ["dualsense", "dual sense"],
+    forms: ["dualsense"],
+    category: "gaming",
+    modelBrand: "Sony",
+  },
+  {
+    terms: ["surface"],
+    forms: ["surface"],
+    category: "laptops",
+    modelBrand: "Microsoft",
+  },
+  {
+    terms: ["pixel"],
+    forms: ["pixel"],
+    category: "phones",
+    modelBrand: "Google",
+  },
+
+  /* ---- Explicit brands (hard filter) ---- */
+  { terms: ["apple", "ابل"], forms: ["apple"], brand: "Apple" },
+  { terms: ["samsung", "samsunj", "samsong", "سامسونج", "سامسونغ"], forms: ["samsung"], brand: "Samsung" },
+  { terms: ["sony", "سوني"], forms: ["sony"], brand: "Sony" },
+  { terms: ["lg", "ال جي", "إل جي"], forms: ["lg"], brand: "LG" },
+  { terms: ["dyson", "دايسون"], forms: ["dyson"], brand: "Dyson" },
+  { terms: ["nivea", "نيفيا"], forms: ["nivea"], brand: "Nivea" },
+  { terms: ["philips", "فيليبس"], forms: ["philips"], brand: "Philips" },
+  { terms: ["xiaomi", "شاومي"], forms: ["xiaomi"], brand: "Xiaomi" },
+  { terms: ["honor", "هونر"], forms: ["honor"], brand: "Honor" },
+  { terms: ["huawei", "هواوي"], forms: ["huawei"], brand: "Huawei" },
+  { terms: ["oppo", "اوبو"], forms: ["oppo"], brand: "Oppo" },
+  { terms: ["vivo", "فيفو"], forms: ["vivo"], brand: "Vivo" },
+  { terms: ["realme", "ريلمي"], forms: ["realme"], brand: "Realme" },
+  { terms: ["oneplus"], forms: ["oneplus"], brand: "OnePlus" },
+  { terms: ["google", "جوجل"], forms: ["google"], brand: "Google" },
+  { terms: ["dell", "ديل"], forms: ["dell"], brand: "Dell" },
+  { terms: ["lenovo", "لينوفو"], forms: ["lenovo"], brand: "Lenovo" },
+  { terms: ["hp", "اتش بي"], forms: ["hp"], brand: "HP" },
+  { terms: ["asus", "اسوس"], forms: ["asus"], brand: "Asus" },
+  { terms: ["acer", "ايسر"], forms: ["acer"], brand: "Acer" },
+  { terms: ["msi"], forms: ["msi"], brand: "MSI" },
+  { terms: ["toshiba", "توشيبا"], forms: ["toshiba"], brand: "Toshiba" },
+  { terms: ["hisense", "هايسنس"], forms: ["hisense"], brand: "Hisense" },
+  { terms: ["tcl", "تي سي ال"], forms: ["tcl"], brand: "TCL" },
+  { terms: ["sharp", "شارب"], forms: ["sharp"], brand: "Sharp" },
+  { terms: ["panasonic", "باناسونيك"], forms: ["panasonic"], brand: "Panasonic" },
+  { terms: ["bosch"], forms: ["bosch"], brand: "Bosch" },
+  { terms: ["tefal", "تيفال"], forms: ["tefal"], brand: "Tefal" },
+  { terms: ["braun", "براون"], forms: ["braun"], brand: "Braun" },
+  { terms: ["delonghi", "ديلونجي"], forms: ["delonghi"], brand: "DeLonghi" },
+  { terms: ["kenwood", "كينوود"], forms: ["kenwood"], brand: "Kenwood" },
+  { terms: ["nespresso", "نسبرسو"], forms: ["nespresso"], brand: "Nespresso" },
+  { terms: ["jbl"], forms: ["jbl"], brand: "JBL" },
+  { terms: ["bose", "بوز"], forms: ["bose"], brand: "Bose" },
+  { terms: ["anker", "انكر"], forms: ["anker"], brand: "Anker" },
+  { terms: ["razer", "ريزر"], forms: ["razer"], brand: "Razer" },
+  { terms: ["logitech", "لوجيتك"], forms: ["logitech"], brand: "Logitech" },
+  { terms: ["corsair", "كورسير"], forms: ["corsair"], brand: "Corsair" },
+  { terms: ["steelseries"], forms: ["steelseries"], brand: "SteelSeries" },
+  { terms: ["nintendo", "نينتندو"], forms: ["nintendo"], brand: "Nintendo" },
+  { terms: ["microsoft", "مايكروسوفت"], forms: ["microsoft"], brand: "Microsoft" },
+
+  /* ---- Arabic spellings of the common shelves/accessories ---- */
+  { terms: ["ماك بوك", "ماك بوك اير", "macbook air"], forms: ["macbook air"], category: "laptops", modelBrand: "Apple" },
+  { terms: ["اير", "air"], forms: ["air"], category: "laptops" },
+  { terms: ["ام", "m"], forms: ["m"] },
+  { terms: ["اوليد", "oled"], forms: ["oled"], category: "tv" },
+  { terms: ["كيو ال اي دي", "qled"], forms: ["qled"], category: "tv" },
+  { terms: ["سيراف", "cerave"], forms: ["cerave"], category: "beauty" },
+  { terms: ["سيتافيل", "cetaphil"], forms: ["cetaphil"], category: "beauty" },
+  { terms: ["مرطب", "moisturizer", "moisturiser"], forms: ["moisturizer", "moisturiser", "cream"], category: "beauty" },
+  { terms: ["بلسم", "conditioner"], forms: ["conditioner"], category: "beauty" },
+  { terms: ["غسول وجه", "غسول", "face wash", "facewash"], forms: ["face wash", "cleanser", "wash"], category: "beauty" },
+  { terms: ["بروجكتر", "projector"], forms: ["projector"], category: "tv" },
+  { terms: ["نشافة", "dryer", "clothes dryer"], forms: ["dryer"], category: "appliances" },
+  { terms: ["فريزر", "freezer"], forms: ["freezer"], category: "refrigerators" },
+  { terms: ["هارد خارجي", "external hard drive", "hard drive"], forms: ["hard drive", "hdd", "ssd"], category: "laptops" },
+  { terms: ["باور بانك", "power bank", "powerbank"], forms: ["power bank", "powerbank"], category: "phones" },
+  { terms: ["شاحن سريع", "شاحن", "fast charger", "charger"], forms: ["charger", "charging"], category: "phones" },
+  { terms: ["ساوند بار", "soundbar", "sound bar"], forms: ["soundbar", "sound bar"], category: "audio" },
+  { terms: ["هيدست", "headset"], forms: ["headset"], category: "headphones" },
+  { terms: ["ستيم ديك", "steam deck"], forms: ["steam deck"], category: "gaming" },
+  { terms: ["لمبة", "bulb", "light bulb"], forms: ["bulb", "lamp"], category: "home" },
+  { terms: ["ستائر", "curtains", "curtain"], forms: ["curtain", "curtains"], category: "home" },
+  { terms: ["سجاد", "موكيت", "carpet", "rug"], forms: ["carpet", "rug"], category: "home" },
+  { terms: ["خزانة", "خزانه", "wardrobe", "closet"], forms: ["wardrobe", "closet", "cabinet"], category: "home" },
+  { terms: ["شريط ليد", "led strip", "led light"], forms: ["led", "strip"], category: "home" },
+
+  /* ---- Spec units and Kuwaiti transliterations ---- */
+  { terms: ["kilo", "kilos", "كيلو"], forms: ["kg"] },
+  { terms: ["boosa", "boosah", "بوصة"], forms: ["inch"] },
+  { terms: ["جيجا"], forms: ["gb"] },
+  { terms: ["تيرا"], forms: ["tb"] },
+  { terms: ["هرتز"], forms: ["hz"] },
+  { terms: ["رام"], forms: ["ram"] },
+  { terms: ["jawaal", "jawal"], forms: ["phone"], category: "phones" },
+  { terms: ["tilfazyoun", "telfazyoun"], forms: ["tv"], category: "tv" },
+  { terms: ["shasha", "shashah", "shashat"], forms: ["tv"], category: "tv" },
+  { terms: ["yad tahakom", "yadtahakom"], forms: ["controller"], category: "gaming" },
+];
+
+/** Normalize a spelling for lookup in this table. The fold is the same one
+ *  the query and the stored product document use, so an Arabic spelling with
+ *  a different alef/taa form still matches its curated row. */
+export function synonymKey(value: string): string {
+  return normalizeSearchText(value);
+}
+
+const BY_TERM = new Map<string, TermExpansion>();
+for (const entry of TERM_EXPANSIONS) {
+  for (const term of entry.terms) BY_TERM.set(synonymKey(term), entry);
+}
+
+/** The curated expansion for one normalized term, or null. */
+export function expansionFor(term: string): TermExpansion | null {
+  return BY_TERM.get(synonymKey(term)) ?? null;
+}
+
+/** Words that make the query itself an accessory query: the accessory guard
+ *  must not demote the very thing the shopper asked for. */
+export const ACCESSORY_QUERY_TERMS: readonly string[] = [
+  "controller",
+  "controllers",
+  "case",
+  "cover",
+  "cable",
+  "charger",
+  "adapter",
+  "stand",
+  "mount",
+  "band",
+  "strap",
+  "screen protector",
+  "keyboard",
+  "mouse",
+  "headset",
+  "dock",
+  "hub",
+  "bag",
+  "sleeve",
+  "remote",
+  "battery",
+  "lens",
+  "filter",
+  "liner",
+  "mat",
+  "box",
+  "يد تحكم",
+  "شاحن",
+  "كفر",
+  "حافظة",
+];
+
+const ACCESSORY_QUERY_SET = new Set(ACCESSORY_QUERY_TERMS.map(synonymKey));
+
+/** True when the query names an accessory rather than a device. */
+export function isAccessoryQuery(query: string): boolean {
+  const tokens = query.toLowerCase().split(/\s+/).filter(Boolean);
+  return tokens.some((token) => ACCESSORY_QUERY_SET.has(token));
+}

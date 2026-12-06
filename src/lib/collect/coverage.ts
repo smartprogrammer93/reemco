@@ -39,6 +39,14 @@ export interface ResponderSummary {
 
 export interface LiveSearchResult {
   products: NormalizedProduct[];
+  /**
+   * True when this snapshot came from the catalog search API instead of a
+   * live per-retailer fan-out. The view builder reads it to preserve the
+   * catalog's own relevance order (generic shelves rank by offers/popularity,
+   * not price) and to render the accessory band below the primary shelf.
+   * Additive: every existing live snapshot leaves it unset.
+   */
+  catalog?: boolean;
   /** Per-retailer notes for the diagnostics panel; failures included.
    *  REEA-488 item 2: `coupons` counts that merchant's kept offers carrying
    *  coupon info among `hits` — coupon coverage per stage, so under-delivery

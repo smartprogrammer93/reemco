@@ -193,7 +193,8 @@ The acceptance check for the deals rule is: every `wasPriceKwd` returned has a
 
 ## Not in these APIs
 
-- Search, facets and sorts belong to the catalog search API (REEA-1787).
+- Search, facets and sorts live in the catalog search API
+  (`GET /api/catalog/search?q=…`, see `docs/search.md`).
 - WebP renditions are produced by the image worker (REEA-1783); until it lands,
   `gallery.url`/`imageUrl` carry the retailer's source URL and `stored` is
   `false`.
