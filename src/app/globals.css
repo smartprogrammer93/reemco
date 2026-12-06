@@ -195,8 +195,8 @@
   --rc-dark-ink: #E8EDF2;
   --rc-dark-body-text: #C6D0DB;
   --rc-dark-muted: #9BA6B4;
-  --rc-dark-primary: #8FA2FF;
-  --rc-dark-primary-deep: #8FA2FF;
+  --rc-dark-primary: #45C7B4;
+  --rc-dark-primary-deep: #5CD8C6;
   --rc-dark-savings: #6EE7A8;
   --rc-dark-savings-bg: #12281D;
   --rc-dark-fresh: #F5C56B;
@@ -212,7 +212,7 @@
   /* REEA-1363 — dark fills for the §7 aliases and status tokens. The light
      lavender primary tint (#E8EAFF) made AR dark selected-variant prices
      read 1.01:1; the dark tint is the ink-blue #1B2340 instead. */
-  --rc-dark-primary-tint: #1B2340;
+  --rc-dark-primary-tint: #10241A;
   --rc-dark-verified-bg: #12281D;
   --rc-dark-warn-bg: #3A2A12;
   --rc-dark-stale-bg: #1E252D;
@@ -224,8 +224,8 @@
      (#C2410C, #FFFFFF 5.18:1) and the deep hover (#9A3412, #FFFFFF 7.31:1),
      both AA for normal text. Proposed token-diff addition for the design
      pack (Graphic Designer sign-off requested on REEA-1095). */
-  --rc-dark-action: #3D4EFF;
-  --rc-dark-action-hover: #6E82FF;
+  --rc-dark-action: #45C7B4;
+  --rc-dark-action-hover: #5CD8C6;
 }
 /* REEA-1159 — theme resolution. Three states over ONE palette (no new hex):
    1. no explicit choice: follow the OS (the guarded media query below), which
@@ -5924,6 +5924,7 @@ input[type="search"] {
   --rc-primary-tint:#DCEFEA;
   --rc-on-primary:#FFFFFF;
   --rc-hero:#FBFAF7;
+  --rc-accent:#F59E0B;
   --rc-save-ink:#0B6B3A;
   --rc-save-bg:#E7F4EC;
   --rc-save-line:#BFD8B0;
@@ -6040,6 +6041,7 @@ input[type="search"] {
   --rc-primary-tint:#10241A;
   --rc-on-primary:#06231F;
   --rc-hero:#121110;
+  --rc-accent:#F2A64B;
   --rc-save-ink:#6EE7B7;
   --rc-save-bg:#10241A;
   --rc-save-line:#2F5B3E;
@@ -6099,6 +6101,7 @@ input[type="search"] {
   --rc-primary-tint:#10241A;
   --rc-on-primary:#06231F;
   --rc-hero:#121110;
+  --rc-accent:#F2A64B;
   --rc-save-ink:#6EE7B7;
   --rc-save-bg:#10241A;
   --rc-save-line:#2F5B3E;
@@ -6881,12 +6884,12 @@ input[type="search"] {
 }
 @media (prefers-color-scheme: dark){
 :root:not([data-theme="light"]){
-  --rc-focus:#8FA2FF;
+  --rc-focus:#45C7B4;
   --rc-focus-ring:0 0 0 3px var(--rc-focus);
   }
 }
 :root[data-theme="dark"]{
-  --rc-focus:#8FA2FF;
+  --rc-focus:#45C7B4;
   --rc-focus-ring:0 0 0 3px var(--rc-focus);
 }
 :focus-visible{
@@ -7046,7 +7049,7 @@ input[type="search"] {
 :root:not([data-theme="light"]) .rc-sticky-search-submit{
   background:var(--rc-dark-action);
   border-color:var(--rc-dark-action);
-  color:#FFFFFF;
+  color:var(--rc-on-primary);
   }
 }
 :root[data-theme="dark"] .btn-primary,
@@ -7055,7 +7058,7 @@ input[type="search"] {
 :root[data-theme="dark"] .rc-sticky-search-submit{
   background:var(--rc-dark-action);
   border-color:var(--rc-dark-action);
-  color:#FFFFFF;
+  color:var(--rc-on-primary);
 }
 
 /* REEA-1363 — the REEA-1359 lead CTA rule (0,4,0) paints primary #5B6CFF
@@ -7064,13 +7067,13 @@ input[type="search"] {
 :root:not([data-theme="light"]) .rc-ledger .rc-offer-row[data-offer-lead="true"] .rc-offer-cta{
   background:var(--rc-dark-action);
   border-color:var(--rc-dark-action);
-  color:#FFFFFF;
+  color:var(--rc-on-primary);
   }
 }
 :root[data-theme="dark"] .rc-ledger .rc-offer-row[data-offer-lead="true"] .rc-offer-cta{
   background:var(--rc-dark-action);
   border-color:var(--rc-dark-action);
-  color:#FFFFFF;
+  color:var(--rc-on-primary);
 }
 
 /* REEA-1363 — selected 1280 rail filter row: ink on the tint, not cobalt. */
@@ -7153,7 +7156,7 @@ input[type="search"] {
 :root:not([data-theme="light"]) .cta-lead.r2-btn{
   background:var(--rc-dark-action);
   border-color:var(--rc-dark-action);
-  color:#FFFFFF;
+  color:var(--rc-on-primary);
   }
 :root:not([data-theme="light"]) .rc-filter-sheet-refresh{
   color:var(--rc-focus);
@@ -7163,7 +7166,7 @@ input[type="search"] {
 :root[data-theme="dark"] .cta-lead.r2-btn{
   background:var(--rc-dark-action);
   border-color:var(--rc-dark-action);
-  color:#FFFFFF;
+  color:var(--rc-on-primary);
 }
 :root[data-theme="dark"] .rc-filter-sheet-refresh{
   color:var(--rc-focus);
