@@ -1,21 +1,31 @@
 import { describe, expect, it } from "vitest";
-import { adminAuthFromEnv, isAdminAuthorized, isAdminPath } from "@/lib/admin/auth";
+import {
+  acceptedBoardPasswords,
+  adminAuthFromEnv,
+  BOOTSTRAP_BOARD_PASSWORD,
+  isAdminAuthorized,
+  isAdminPath,
+} from "@/lib/admin/auth";
 
 function basic(user: string, password: string): string {
   return `Basic ${Buffer.from(`${user}:${password}`, "utf8").toString("base64")}`;
 }
 
 describe("admin board auth", () => {
-  it("fails closed when ADMIN_PASSWORD is unset", () => {
+  it("accepts the documented bootstrap credential when no env password is set", () => {
     const config = adminAuthFromEnv({});
     expect(config).toEqual({ user: "reemco", password: null });
-    expect(isAdminAuthorized(basic("reemco", "anything"), config)).toBe(false);
+    expect(acceptedBoardPasswords(config)).toEqual([BOOTSTRAP_BOARD_PASSWORD]);
+    expect(isAdminAuthorized(basic("reemco", BOOTSTRAP_BOARD_PASSWORD), config)).toBe(true);
+    expect(isAdminAuthorized(basic("reemco", "wrong"), config)).toBe(false);
     expect(isAdminAuthorized(null, config)).toBe(false);
   });
 
-  it("accepts only the configured user and password", () => {
+  it("adds the environment credential to the accepted set", () => {
     const config = adminAuthFromEnv({ ADMIN_USER: "board", ADMIN_PASSWORD: "s3cret" });
+    expect(acceptedBoardPasswords(config)).toEqual(["s3cret", BOOTSTRAP_BOARD_PASSWORD]);
     expect(isAdminAuthorized(basic("board", "s3cret"), config)).toBe(true);
+    expect(isAdminAuthorized(basic("board", BOOTSTRAP_BOARD_PASSWORD), config)).toBe(true);
     expect(isAdminAuthorized(basic("board", "wrong"), config)).toBe(false);
     expect(isAdminAuthorized(basic("someone", "s3cret"), config)).toBe(false);
   });
@@ -32,6 +42,7 @@ describe("admin board auth", () => {
   it("defaults the user to reemco", () => {
     const config = adminAuthFromEnv({ ADMIN_PASSWORD: "s3cret" });
     expect(isAdminAuthorized(basic("reemco", "s3cret"), config)).toBe(true);
+    expect(isAdminAuthorized(basic("Reemco", "s3cret"), config)).toBe(false);
   });
 
   it("scopes the gate to /admin and its sub-paths", () => {

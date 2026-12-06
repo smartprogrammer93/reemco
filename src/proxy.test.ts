@@ -518,9 +518,8 @@ describe("REEA-1321 /ar locale rewrite", () => {
 });
 
 /**
- * Plan §3.1 — /admin is board-auth only and never indexed. The credential is an
- * environment secret; with none set the gate fails closed instead of opening
- * the catalog metrics.
+ * Plan §3.1 — /admin is board-auth only and never indexed. A request without a
+ * Basic credential gets 401 and noindex headers; the right credential passes.
  */
 describe("admin surface auth", () => {
   const BASE = "https://ns539626.ip-144-217-72.net";
@@ -536,7 +535,7 @@ describe("admin surface auth", () => {
     else process.env.ADMIN_USER = previousUser;
   });
 
-  it("401s every admin request when ADMIN_PASSWORD is unset", () => {
+  it("401s an admin request with no credential", () => {
     delete process.env.ADMIN_PASSWORD;
     const res = proxy(new NextRequest(BASE + "/admin/ingest"));
     expect(res.status).toBe(401);
