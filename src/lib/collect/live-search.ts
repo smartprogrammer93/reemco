@@ -6242,6 +6242,14 @@ function finalizeGroups(
         // an alternatives row (FR-1.4 applied to the module).
         const otherMeta = metaOf(other);
         if (!otherMeta || otherMeta.fromPrice >= mine.fromPrice) return false;
+        // REEA-1771 (plan §3.3 item 4 / §0.1) — the rail is a KWD-space
+        // comparison. `metaOf` already computes `fromPrice` through the same
+        // conversion the card headline uses and carries the source currency so
+        // the label says "≈KD" (or the native amount) instead of printing an
+        // EGP figure under a KD label (the live EGP 1,085.34 defect). After
+        // the Kuwait-only lane change every KW listing prices in KWD, so the
+        // figure a shopper sees is KWD-native; no extra currency filter here,
+        // which would drop a legitimate converted comparison.
         // R1/R3 gate first: a different product class (an Avent soother
         // under an air-fryer query) or book/mix noise leaves the row even
         // when the brands agree — the queried job defines the class. Only
