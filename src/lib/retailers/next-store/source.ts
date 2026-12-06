@@ -1,0 +1,101 @@
+/**
+ * Next Store (nextstore.com.kw) — headless Chromium over the Magento category
+ * tree and product pages.
+ *
+ * The storefront answers plain clients with Cloudflare's block page and has no
+ * sitemap, so the ingester reads its own category navigation, walks each
+ * category's listing pages (12 products per page) and parses the product cards.
+ * Product pages carry a schema.org Product record, which the hourly refresh
+ * reads. Requests are serialized by the headless client and spaced by the
+ * declared politeness; robots.txt is read through the worker's polite fetcher.
+ */
+import type { IngestContext, OfferRef, ProductRef, RawProduct, RetailerSource } from "@/lib/retailers/types";
+import { HEADLESS_POLITENESS, resolvePoliteness } from "@/lib/retailers/politeness";
+import { parseRobots, robotsAllows, type RobotsRules } from "@/lib/retailers/polite-fetch";
+import { headlessHtml, isBlockedPage } from "@/lib/retailers/headless";
+import {
+  extractNextStoreCategoryLinks,
+  nextStoreCategorySlug,
+  parseNextStoreCategoryPage,
+  parseNextStoreProductPage,
+} from "./parse";
+
+const BASE_URL = "https://www.nextstore.com.kw";
+const MAX_PAGES_PER_CATEGORY = 100;
+
+const POLITENESS = resolvePoliteness({ ...HEADLESS_POLITENESS, requestsPerMinute: 10, minGapMs: 6000 });
+
+async function robotsFor(ctx: IngestContext, origin: string): Promise<RobotsRules | null> {
+  try {
+    const response = await ctx.fetch(`${origin}/robots.txt`);
+    if (!response.ok) return null;
+    return parseRobots(await response.text());
+  } catch {
+    return null;
+  }
+}
+
+async function readPage(ctx: IngestContext, url: string): Promise<string> {
+  const parsed = new URL(url);
+  const rules = await robotsFor(ctx, parsed.origin);
+  if (!robotsAllows(rules, parsed.pathname + parsed.search)) {
+    throw new Error(`robots.txt disallows ${parsed.pathname}`);
+  }
+  const page = await headlessHtml(url, POLITENESS);
+  if (isBlockedPage(page.html)) {
+    throw new Error(`Next Store ${url} answered the Cloudflare block page (HTTP ${page.status})`);
+  }
+  return page.html;
+}
+
+export const nextStoreSource: RetailerSource = {
+  slug: "next-store",
+  name: "Next Store",
+  country: "KW",
+  currency: "KWD",
+  baseUrl: BASE_URL,
+  sourceKind: "headless",
+  politeness: POLITENESS,
+
+  async *listProducts(ctx: IngestContext): AsyncIterable<RawProduct> {
+    const home = await readPage(ctx, `${BASE_URL}/`);
+    const categories = extractNextStoreCategoryLinks(home, BASE_URL);
+    ctx.log("next-store: category nav parsed", { categories: categories.length });
+    for (const categoryUrl of categories) {
+      const categorySlug = nextStoreCategorySlug(categoryUrl);
+      let yielded = 0;
+      for (let page = 1; page <= MAX_PAGES_PER_CATEGORY; page += 1) {
+        const url = page === 1 ? categoryUrl : `${categoryUrl}?p=${page}`;
+        const items = parseNextStoreCategoryPage(await readPage(ctx, url), {
+          fetchedAt: ctx.now(),
+          baseUrl: BASE_URL,
+          categorySlug,
+        });
+        if (items.length === 0) break;
+        yielded += items.length;
+        for (const item of items) yield item;
+      }
+      ctx.log("next-store: category parsed", { category: categorySlug, items: yielded });
+    }
+  },
+
+  async getProduct(ref: ProductRef, ctx: IngestContext): Promise<RawProduct | null> {
+    const items = parseNextStoreProductPage(await readPage(ctx, ref.sourceUrl), {
+      fetchedAt: ctx.now(),
+      baseUrl: BASE_URL,
+      externalId: ref.externalId,
+      sourceUrl: ref.sourceUrl,
+    });
+    return items.find((item) => item.externalId === ref.externalId) ?? items[0] ?? null;
+  },
+
+  async refreshOffer(ref: OfferRef, ctx: IngestContext): Promise<RawProduct | null> {
+    const items = parseNextStoreProductPage(await readPage(ctx, ref.sourceUrl), {
+      fetchedAt: ctx.now(),
+      baseUrl: BASE_URL,
+      externalId: ref.externalId,
+      sourceUrl: ref.sourceUrl,
+    });
+    return items.find((item) => item.externalId === ref.externalId) ?? null;
+  },
+};

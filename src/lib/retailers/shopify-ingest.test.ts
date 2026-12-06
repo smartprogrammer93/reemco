@@ -60,7 +60,7 @@ function shopifyFetch() {
 }
 
 /** This test sweeps the Shopify sources only; the electronics ingesters have their own. */
-const shopifySources = () => registeredSources().filter((source) => source.sourceKind === "shopify_json");
+const shopifySources = () => registeredSources().filter((source) => SLUGS.includes(source.slug));
 
 describe("Shopify sweep into Postgres", () => {
   it("ingests all six stores with images and 3-decimal KWD prices", async () => {

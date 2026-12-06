@@ -1,0 +1,83 @@
+{
+  "menu": {
+    "categories": [
+      {
+        "id": "5019",
+        "name": "Fresh Food",
+        "children": [
+          {
+            "label": 2,
+            "id": "3376",
+            "name": "Fruits & Vegetables",
+            "category_path": "sultan/fresh-food/fruits-vegetables",
+            "category_slug": "fruits-vegetables",
+            "thumbnail": "https://media.sultan-center.com/media/category/3376/CI1ob2ABbO69SU3vvLL8Xnz9mb7hZkcJAjzZUbfI.png",
+            "category_img": "https://media.sultan-center.com/media/category/3376/CI1ob2ABbO69SU3vvLL8Xnz9mb7hZkcJAjzZUbfI.png",
+            "menu": "1",
+            "ageConsent": "0",
+            "children": [
+              {
+                "label": 3,
+                "id": "3381",
+                "name": "Fruits",
+                "category_path": "sultan/fresh-foods/fruits-vegetables/fruits",
+                "category_slug": "fruits",
+                "thumbnail": "https://media.sultan-center.com/media/category/3381/9huZTrieXOi1Ez6CCak0WX1y6GZFl5kesY1yIHG8.png",
+                "category_img": "https://media.sultan-center.com/media/category/3381/9huZTrieXOi1Ez6CCak0WX1y6GZFl5kesY1yIHG8.png",
+                "menu": "1",
+                "ageConsent": "0",
+                "children": [],
+                "store_specific": 0,
+                "stores": null
+              },
+              {
+                "label": 3,
+                "id": "3382",
+                "name": "Vegetables",
+                "category_path": "sultan/fresh-foods/fruits-vegetables/vegetables",
+                "category_slug": "vegetables",
+                "thumbnail": "https://media.sultan-center.com/media/category/3382/zHDxcK8rwXneXtJdLLYuOiY2UGeIRslDjvVE1FFP.jpg",
+                "category_img": "https://media.sultan-center.com/media/category/3382/zHDxcK8rwXneXtJdLLYuOiY2UGeIRslDjvVE1FFP.jpg",
+                "menu": "1",
+                "ageConsent": "0",
+                "children": [],
+                "store_specific": 0,
+                "stores": null
+              },
+              {
+                "label": 3,
+                "id": "4096",
+                "name": "Herbs & Leafy Greens",
+                "category_path": "sultan/fresh-food/fruits-vegetables/herbs",
+                "category_slug": "herbs",
+                "thumbnail": "https://media.sultan-center.com/media/category/4096/d4Q9MqznG35MTEHalS8kj06tYwV6p7xMvaGO2WEx.png",
+                "category_img": "https://media.sultan-center.com/media/category/4096/d4Q9MqznG35MTEHalS8kj06tYwV6p7xMvaGO2WEx.png",
+                "menu": "1",
+                "ageConsent": "0",
+                "children": [],
+                "store_specific": 0,
+                "stores": null
+              },
+              {
+                "label": 3,
+                "id": "5030",
+                "name": "Dates",
+                "category_path": "sultan/fresh-food/fruits-vegetables/dates",
+                "category_slug": "dates",
+                "thumbnail": "https://media.sultan-center.com/media/category/5030/TsoDyB07HjsUqhsgS2X9kL0XHJYTtMa7WWN4Pt2B.png",
+                "category_img": "https://media.sultan-center.com/media/category/5030/TsoDyB07HjsUqhsgS2X9kL0XHJYTtMa7WWN4Pt2B.png",
+                "menu": "1",
+                "ageConsent": "0",
+                "children": [],
+                "store_specific": 0,
+                "stores": null
+              }
+            ],
+            "store_specific": 0,
+            "stores": null
+          }
+        ]
+      }
+    ]
+  }
+}

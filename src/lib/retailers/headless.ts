@@ -1,0 +1,178 @@
+/**
+ * Headless Chromium for the two storefronts whose HTML answers plain clients
+ * with Cloudflare's block page (Lulu Kuwait and Next Store).
+ *
+ * The plan's source order puts a browser last, so only ingesters that declare
+ * `sourceKind: "headless"` use this module. Requests are serialized and spaced
+ * by the ingester's declared politeness; robots.txt is read through the
+ * worker's polite fetcher before the first page. The browser is launched once
+ * per process and reused.
+ */
+import { existsSync } from "node:fs";
+import { createRequire } from "node:module";
+import { dirname, join } from "node:path";
+import { tmpdir } from "node:os";
+import type { PolitenessConfig } from "@/lib/retailers/types";
+
+const BROWSER_UA =
+  "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36";
+const BROWSER_HINTS = {
+  "accept-language": "en-US,en;q=0.9",
+  "sec-ch-ua": '"Chromium";v="131", "Not_A Brand";v="24", "Google Chrome";v="131"',
+  "sec-ch-ua-mobile": "?0",
+  "sec-ch-ua-platform": '"Windows"',
+};
+const BLOCK_MARKERS = /Just a moment|Attention Required|Sorry, you have been blocked|cf-error-details|Enable JavaScript and cookies/i;
+
+export interface HeadlessPage {
+  status: number;
+  html: string;
+  finalUrl: string;
+}
+
+type BrowserLike = {
+  newContext(options: Record<string, unknown>): Promise<ContextLike>;
+  close(): Promise<void>;
+  on?(event: string, handler: () => void): void;
+};
+
+type ContextLike = {
+  newPage(): Promise<PageLike>;
+  addInitScript(script: () => void): Promise<void>;
+  close(): Promise<void>;
+};
+
+type PageLike = {
+  goto(url: string, options: Record<string, unknown>): Promise<{ status(): number } | null>;
+  title(): Promise<string>;
+  content(): Promise<string>;
+  url(): string;
+  close(): Promise<void>;
+};
+
+let launch: Promise<{ browser: BrowserLike; context: ContextLike } | null> | null = null;
+let lastStart = 0;
+let queue: Promise<unknown> = Promise.resolve();
+
+function sleep(ms: number): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+/** Launch the shared browser with the box's Chromium package, once. */
+async function getSharedBrowser(): Promise<{ browser: BrowserLike; context: ContextLike } | null> {
+  if (!launch) {
+    launch = (async () => {
+      try {
+        const { chromium } = await import("playwright-core");
+        const sparticuzMod = (await import("@sparticuz/chromium")) as unknown as {
+          default: { executablePath(): Promise<string>; args: string[] };
+          inflate(filePath: string): Promise<string>;
+          setupLambdaEnvironment(baseLibPath: string): void;
+        };
+        const sparticuz = sparticuzMod.default;
+        // The self-hosted image is Debian, not AL2023: extract the package's
+        // bundled shared libraries before launching (same repair the legacy
+        // browser tier uses).
+        const libDir = join(tmpdir(), "al2023", "lib");
+        if (!existsSync(libDir)) {
+          const candidates = [
+            join(process.cwd(), "node_modules", "@sparticuz", "chromium", "bin", "al2023.tar.br"),
+            join(process.cwd(), "..", "node_modules", "@sparticuz", "chromium", "bin", "al2023.tar.br"),
+          ];
+          try {
+            const entry = createRequire(import.meta.url).resolve("@sparticuz/chromium");
+            if (entry.startsWith("/")) candidates.push(join(dirname(entry), "..", "bin", "al2023.tar.br"));
+          } catch {
+            // Bundler-resolved path; the cwd candidates still apply.
+          }
+          const archive = candidates.find((candidate) => existsSync(candidate));
+          if (archive) await sparticuzMod.inflate(archive);
+        }
+        if (existsSync(libDir)) sparticuzMod.setupLambdaEnvironment(libDir);
+        const executablePath = await sparticuz.executablePath();
+        const args = sparticuz.args.filter((arg) => !/single-process|no-zygote/.test(arg));
+        const browser = (await chromium.launch({
+          executablePath,
+          args,
+          headless: true,
+          env: process.env,
+        })) as unknown as BrowserLike;
+        browser.on?.("disconnected", () => {
+          launch = null;
+        });
+        const context = await browser.newContext({
+          userAgent: BROWSER_UA,
+          locale: "en-KW",
+          viewport: { width: 1366, height: 900 },
+          extraHTTPHeaders: BROWSER_HINTS,
+        });
+        await context.addInitScript(() => {
+          Object.defineProperty(navigator, "webdriver", { get: () => undefined });
+        });
+        return { browser, context };
+      } catch {
+        return null;
+      }
+    })();
+  }
+  return launch;
+}
+
+async function fetchWithBrowser(url: string, timeoutMs: number): Promise<HeadlessPage> {
+  const shared = await getSharedBrowser();
+  if (!shared) throw new Error("headless browser is unavailable");
+  const page = await shared.context.newPage();
+  try {
+    const response = await page.goto(url, { waitUntil: "domcontentloaded", timeout: timeoutMs });
+    // Cloudflare's JS challenge paints "Just a moment..." first; wait for the
+    // real document title before reading the body. A WAF block ("Attention
+    // Required") never changes, so the bounded wait ends on it.
+    for (let tick = 0; tick < 20; tick += 1) {
+      await sleep(1000);
+      const title = await page.title().catch(() => "");
+      if (title && !BLOCK_MARKERS.test(title)) break;
+      if (!title && tick >= 2) break;
+    }
+    const html = await page.content();
+    return {
+      status: response?.status() ?? 0,
+      html,
+      finalUrl: page.url(),
+    };
+  } finally {
+    await page.close().catch(() => {});
+  }
+}
+
+/**
+ * Read one page through the shared browser. Calls are serialized and spaced by
+ * the ingester's declared minimum gap, so a headless source cannot burst.
+ */
+export async function headlessHtml(url: string, politeness: PolitenessConfig): Promise<HeadlessPage> {
+  const run = queue.then(async () => {
+    const wait = politeness.minGapMs - (Date.now() - lastStart);
+    if (wait > 0) await sleep(wait);
+    lastStart = Date.now();
+    return fetchWithBrowser(url, 45_000);
+  });
+  queue = run.then(
+    () => undefined,
+    () => undefined,
+  );
+  return run;
+}
+
+/** Close the shared browser (worker shutdown / tests). */
+export async function closeHeadless(): Promise<void> {
+  const shared = await launch;
+  launch = null;
+  if (shared) {
+    await shared.context.close().catch(() => {});
+    await shared.browser.close().catch(() => {});
+  }
+}
+
+/** True when the body is Cloudflare's block/challenge shell, not a page. */
+export function isBlockedPage(html: string): boolean {
+  return html === "" || BLOCK_MARKERS.test(html);
+}

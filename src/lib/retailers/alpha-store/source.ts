@@ -1,0 +1,65 @@
+/**
+ * Alpha Store ingester — WooCommerce Store API.
+ *
+ * `listProducts()` walks `/wp-json/wc/store/v1/products` in id order, 100 per
+ * page, one request at a time. `getProduct()` and `refreshOffer()` read the
+ * single-product document. Every request goes through the worker's
+ * `IngestContext.fetch`, so the declared politeness is enforced in one place.
+ */
+import type { IngestContext, OfferRef, ProductRef, RawProduct, RetailerSource } from "@/lib/retailers/types";
+import { API_POLITENESS, resolvePoliteness } from "@/lib/retailers/politeness";
+import { parseWooProduct, parseWooProducts } from "./parse";
+
+const BASE_URL = "https://www.alphastore.com.kw";
+const PER_PAGE = 100;
+const MAX_PAGES = 80;
+
+export const alphaStoreSource: RetailerSource = {
+  slug: "alpha-store",
+  name: "Alpha Store",
+  country: "KW",
+  currency: "KWD",
+  baseUrl: BASE_URL,
+  sourceKind: "platform_api",
+  politeness: resolvePoliteness({ ...API_POLITENESS, requestsPerMinute: 20, minGapMs: 2500 }),
+
+  async *listProducts(ctx: IngestContext): AsyncIterable<RawProduct> {
+    for (let page = 1; page <= MAX_PAGES; page += 1) {
+      // `orderby` is in the storefront's robots.txt disallow list and answers
+      // HTTP 403 on the live host; the default order is stable enough for a
+      // full sweep, and `per_page`/`page` are allowed.
+      const url = `${BASE_URL}/wp-json/wc/store/v1/products?per_page=${PER_PAGE}&page=${page}`;
+      const response = await ctx.fetch(url, { headers: { accept: "application/json" } });
+      if (!response.ok) throw new Error(`Alpha Store ${url} answered HTTP ${response.status}`);
+      const payload = await response.json();
+      if (!Array.isArray(payload) || payload.length === 0) break;
+      const items = parseWooProducts(payload, { fetchedAt: ctx.now(), baseUrl: BASE_URL });
+      ctx.log("alpha-store: page parsed", { page, records: payload.length, items: items.length });
+      for (const item of items) yield item;
+      if (payload.length < PER_PAGE) break;
+    }
+  },
+
+  async getProduct(ref: ProductRef, ctx: IngestContext): Promise<RawProduct | null> {
+    const id = ref.externalId;
+    if (!id) return null;
+    const response = await ctx.fetch(`${BASE_URL}/wp-json/wc/store/v1/products/${encodeURIComponent(id)}`, {
+      headers: { accept: "application/json" },
+    });
+    if (response.status === 404) return null;
+    if (!response.ok) throw new Error(`Alpha Store product ${id} answered HTTP ${response.status}`);
+    return parseWooProduct(await response.json(), { fetchedAt: ctx.now(), baseUrl: BASE_URL });
+  },
+
+  async refreshOffer(ref: OfferRef, ctx: IngestContext): Promise<RawProduct | null> {
+    const id = ref.externalId;
+    if (!id) return null;
+    const response = await ctx.fetch(`${BASE_URL}/wp-json/wc/store/v1/products/${encodeURIComponent(id)}`, {
+      headers: { accept: "application/json" },
+    });
+    if (response.status === 404) return null;
+    if (!response.ok) throw new Error(`Alpha Store offer ${id} answered HTTP ${response.status}`);
+    const item = parseWooProduct(await response.json(), { fetchedAt: ctx.now(), baseUrl: BASE_URL });
+    return item && item.externalId === id ? item : null;
+  },
+};

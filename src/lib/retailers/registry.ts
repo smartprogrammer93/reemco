@@ -3,27 +3,40 @@
  * `RetailerSource` here and a row in the catalog (the worker upserts it from
  * the source on first run).
  *
- * The six Kuwait Shopify storefronts share one parser and one source factory;
- * only the store identity and politeness differ. Xcite, Eureka and Best
- * Al-Yousifi are the Wave-1 electronics and appliance catalogs.
+ * Wave 1: the six Kuwait Shopify storefronts share one parser and one source
+ * factory; Alpha Store, Jarir Kuwait, Sultan Center, Lulu, Next Store and Nest
+ * are the structured sources; Xcite, Eureka and Best Al-Yousifi are the
+ * electronics and appliance catalogs.
  */
 import type { RetailerSource } from "@/lib/retailers/types";
+import { alphaStoreSource } from "@/lib/retailers/alpha-store/source";
 import { astoreSource } from "@/lib/retailers/astore/source";
 import { bestSource } from "@/lib/retailers/best/source";
 import { blinkSource } from "@/lib/retailers/blink/source";
 import { eurekaSource } from "@/lib/retailers/eureka/source";
+import { jarirKuwaitSource } from "@/lib/retailers/jarir-kw/source";
+import { luluSource } from "@/lib/retailers/lulu/source";
+import { nestSource } from "@/lib/retailers/nest/source";
+import { nextStoreSource } from "@/lib/retailers/next-store/source";
 import { quadraSource } from "@/lib/retailers/quadra/source";
+import { sultanCenterSource } from "@/lib/retailers/sultan-center/source";
 import { switchSource } from "@/lib/retailers/switch/source";
 import { wibiSource } from "@/lib/retailers/wibi/source";
 import { xciteSource } from "@/lib/retailers/xcite/source";
 import { zayoomSource } from "@/lib/retailers/zayoom/source";
 
 export const RETAILER_SOURCES: Record<string, RetailerSource> = {
+  [alphaStoreSource.slug]: alphaStoreSource,
   [astoreSource.slug]: astoreSource,
   [bestSource.slug]: bestSource,
   [blinkSource.slug]: blinkSource,
   [eurekaSource.slug]: eurekaSource,
+  [jarirKuwaitSource.slug]: jarirKuwaitSource,
+  [luluSource.slug]: luluSource,
+  [nestSource.slug]: nestSource,
+  [nextStoreSource.slug]: nextStoreSource,
   [quadraSource.slug]: quadraSource,
+  [sultanCenterSource.slug]: sultanCenterSource,
   [switchSource.slug]: switchSource,
   [wibiSource.slug]: wibiSource,
   [xciteSource.slug]: xciteSource,

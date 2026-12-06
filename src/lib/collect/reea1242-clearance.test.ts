@@ -1,10 +1,5 @@
 import { afterEach, describe, expect, it } from "vitest";
-import {
-  classifyClearanceBody,
-  jinaHeaders,
-  jinaLimits,
-  relayWaitMs,
-} from "@/lib/collect/browser-clearance";
+import { classifyClearanceBody } from "@/lib/collect/browser-clearance";
 
 /**
  * REEA-1242 — clearance-path guardrails. Each case pins one measured cause the
@@ -65,40 +60,4 @@ describe("REEA-1242 clearance path", () => {
     ).toBe("");
   });
 
-  it("paces a relay at its published window instead of bursting into a 429", () => {
-    const limits = { limit: 20, windowMs: 60_000 };
-    const now = 1_000_000;
-    // A full window of calls: the next one waits until the oldest ages out
-    // (oldest is 59 s old, so 1 s remains before a slot frees).
-    const hits = Array.from({ length: 20 }, (_, i) => now - 59_000 + i * 100);
-    expect(relayWaitMs(hits, now, limits)).toBe(1_000);
-    // Under the limit answers immediately.
-    expect(relayWaitMs(hits.slice(0, 19), now, limits)).toBe(0);
-    // Calls older than the window do not count.
-    expect(relayWaitMs(hits.map((t) => t - 120_000), now, limits)).toBe(0);
-    // An unlimited budget never waits.
-    expect(relayWaitMs(hits, now, { limit: 0, windowMs: 60_000 })).toBe(0);
-  });
-
-  it("lifts the reader tier's ceiling when a paid key is configured", () => {
-    delete process.env.JINA_API_KEY;
-    delete process.env.JINA_RPM;
-    expect(jinaLimits()).toEqual({ limit: 20, windowMs: 60_000 });
-    process.env.JINA_API_KEY = "test-key";
-    expect(jinaLimits()).toEqual({ limit: 200, windowMs: 60_000 });
-    process.env.JINA_RPM = "500";
-    expect(jinaLimits()).toEqual({ limit: 500, windowMs: 60_000 });
-  });
-
-  it("sends the key as an Authorization header and never as a query string", () => {
-    delete process.env.JINA_API_KEY;
-    const anon = jinaHeaders("html");
-    expect(anon.authorization).toBeUndefined();
-    expect(anon["x-respond-with"]).toBe("html");
-    process.env.JINA_API_KEY = "secret-value";
-    expect(jinaHeaders("markdown")).toMatchObject({
-      authorization: "Bearer secret-value",
-      "x-respond-with": "markdown",
-    });
-  });
 });

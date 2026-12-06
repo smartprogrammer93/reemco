@@ -179,3 +179,41 @@ export function deliveryEtaFromText(text: string | undefined): string | undefine
   if (/same[- ]day|نفس\s*اليوم/i.test(haystack)) return "same day";
   return undefined;
 }
+
+const NAMED_ENTITIES: Record<string, string> = {
+  amp: "&",
+  quot: '"',
+  apos: "'",
+  lt: "<",
+  gt: ">",
+  nbsp: " ",
+  ndash: "–",
+  mdash: "—",
+  hellip: "…",
+  rsquo: "’",
+  lsquo: "‘",
+  rdquo: "”",
+  ldquo: "“",
+};
+
+/** Decode the entities retailers actually publish in titles and descriptions. */
+export function decodeHtmlEntities(input: string): string {
+  return input
+    .replace(/&#(\d+);/g, (_, code) => String.fromCodePoint(Number(code)))
+    .replace(/&#x([0-9a-f]+);/gi, (_, code) => String.fromCodePoint(Number.parseInt(code, 16)))
+    .replace(/&([a-z]+);/gi, (match, name) => NAMED_ENTITIES[name.toLowerCase()] ?? match)
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+/** A 3-decimal KWD amount from an integer published in minor units (×1000). */
+export function kwdFromMinor(minor: string | number, exponent = 3): string {
+  const raw = typeof minor === "number" ? Math.trunc(minor).toString() : minor.trim();
+  if (!/^\d+$/.test(raw)) throw new Error(`not a minor-unit amount: ${JSON.stringify(minor)}`);
+  const scale = BigInt(10) ** BigInt(exponent);
+  const value = BigInt(raw);
+  const whole = value / scale;
+  const fraction = (value % scale).toString().padStart(exponent, "0");
+  return `${whole}.${fraction}`;
+}
+

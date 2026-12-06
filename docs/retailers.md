@@ -113,6 +113,63 @@ catalog search path serves results (REEA-1787), so shoppers do not lose those
 stores in the gap; then the lane dispatch is removed. The ingesters already
 stop the per-query pressure: one sweep is tens of requests per store, paced.
 
+## Wave 1 — structured Kuwait sources (REEA-1782)
+
+Six more Kuwait retailers, each on its own structured source. Captured from the
+live endpoints on 2026-12-06. The two Cloudflare-fronted storefronts are read
+through the box's headless Chromium (the plan's source order 3); the rest use a
+platform or retailer API, sitemap or schema.org JSON.
+
+| Retailer | Domain | Source | Method | Rate limit | robots.txt | Catalog probe |
+|---|---|---|---|---|---|---|
+| Alpha Store | alphastore.com.kw | `/wp-json/wc/store/v1/products` | Woo Store API JSON | 1 request / 2.5 s, 20/min, concurrency 1 | `/wp-json/` allowed; the `?per_page=` rule does not match the API path | 2,952 products (`x-wp-total`); first 100 rows 100% image, 100% SKU, 100% priced; `orderby=` answers 403, so the sweep uses the default order |
+| Jarir Kuwait | jarir.com/kw-en | Constructor `browse/group_id/all` | Structured JSON (the storefront's own search provider) | 1 request / 2 s, 20/min, concurrency 1 | Constructor host is outside the storefront zone | 10,000 items on the browse feed, 100% image, 100% MPN/GTIN on the captured page |
+| Sultan Center | sultan-center.com | `mobile/api/menu` + `mobile/api/products` | App API JSON, category-scoped | 1 request / 2.5 s, 20/min, concurrency 1 | `Disallow:` empty | 146 leaf categories; 13,833 catalog rows (the app's own total); category sample 100 rows, 99% image, 100% SKU |
+| Lulu Kuwait | gcc.luluhypermarket.com | `/en-kw/sitemap.xml` + listing/product pages | Headless Chromium | 1 request / 8 s, 6/min, concurrency 1 | `User-agent: *` allows the storefront; the WAF blocks some datacenter egresses | sitemap → listing cards; the captured listing page carries a photo and a 3-decimal KWD price per card |
+| Next Store | nextstore.com.kw | category nav + listing pages + product JSON-LD | Headless Chromium | 1 request / 6 s, 10/min, concurrency 1 | Magento `Disallow` list only | no sitemap (404); 12 priced cards per listing page, 100% image on the captured page; PDP JSON-LD carries name, image, KWD price, availability and MPN |
+| Nest | neststores.com | `/products.json?limit=250&page=N` | Shopify JSON | 1 request / 2.5 s, 20/min, concurrency 1 | Shopify `Allow: /` for public product/collection pages | 297 items on the first page, 100% image, 100% SKU |
+
+Source notes:
+
+- **Alpha Store:** the Store API publishes `prices.price` in minor units
+  (`currency_minor_unit: 3`), so `6900` is stored as `6.900` KWD. Apple part
+  numbers (e.g. `AP2MW2Q3`) become global MPNs; other SKUs stay retailer-scoped.
+- **Jarir Kuwait:** `GTM_final_price` is the running price when it is lower than
+  `data.price`; `bar_code1`/`bar_code2` are stored only when the GTIN check
+  digit validates; `metadata.mpn` and `metadata.model` become global identities.
+  The www storefront answered HTTP 403 (Akamai maintenance) from the run
+  egress, so the Constructor feed is the source; product URLs still point at
+  `jarir.com/kw-en/...`.
+- **Sultan Center:** the reference delivery area is `Salmiya`; the app's
+  `mobile/api/products` is category-scoped (`categoryid`), and the menu gives
+  the 146 leaf categories. `spclprice` is used only when it is lower than
+  `price`.
+- **Lulu Kuwait:** the sitemap is read through the browser; when it is an index
+  the ingester reads up to 10 child sitemaps; listing pages are parsed for the
+  priced cards and product pages for schema.org `Product`. The run container's
+  egress is WAF-blocked by Lulu, so the fixture comes from a live page captured
+  through the storefront's own render; the box's Chromium is the runtime.
+- **Next Store:** no sitemap; the storefront's own category navigation is the
+  enumeration, and the listing page's toolbar distinguishes a category from a
+  product page. The product page's JSON-LD supplies the identifier and
+  availability; the listing card has no stock marker, so the refresh is what
+  corrects it.
+- **Nest:** a Shopify storefront; the platform's `/products.json` is the
+  structured source the plan prefers over a sitemap walk.
+
+The registry now carries 12 Kuwait catalog ingesters (the six Shopify stores
+from REEA-1780 and these six). The remaining Wave-1 retailers (Xcite, Eureka,
+Best Al-Yousifi) are their own tickets.
+
+### Relays removed
+
+The Jina reader (`r.jina.ai`) and microlink (`api.microlink.io`) hops are gone
+from the collector: the Next Store, Lulu, Ounass and Nest lanes now answer
+through the challenge handshake and the local Chromium tier only, and the
+`/api/echo` relay cell was removed with the tier. The Lulu and Next Store
+ingesters never used a relay — they read the storefront directly through the
+browser.
+
 ### Not built
 
 - **Carrefour Kuwait** — MAF closed all stores and the site on 16 Sep 2025.

@@ -3,18 +3,20 @@
  * `RETAILER_SOURCES` is never enqueued, so this is the proof that the daily
  * sweep and hourly refresh reach every registered Kuwait ingester.
  *
- * Wave 1 covers the six Shopify storefronts plus Xcite, Eureka and Best
- * Al-Yousifi.
+ * Wave 1 covers the six Shopify storefronts, the six structured sources
+ * (Alpha Store, Jarir Kuwait, Sultan Center, Lulu, Next Store, Nest) and the
+ * three electronics catalogs (Xcite, Eureka, Best Al-Yousifi).
  */
 import { describe, expect, it } from "vitest";
 import { RETAILER_SOURCES, registeredSources, sourceFor } from "./registry";
 
 const SHOPIFY = ["astore", "blink", "quadra", "switch", "wibi", "zayoom"];
 const ELECTRONICS = ["best", "eureka", "xcite"];
-const SLUGS = [...SHOPIFY, ...ELECTRONICS].sort();
+const STRUCTURED = ["alpha-store", "jarir-kw", "lulu", "nest", "next-store", "sultan-center"];
+const SLUGS = [...SHOPIFY, ...ELECTRONICS, ...STRUCTURED].sort();
 
 describe("Kuwait retailer registry", () => {
-  it("registers the Wave-1 Kuwait retailers", () => {
+  it("registers the 15 Wave-1 Kuwait retailers", () => {
     expect(Object.keys(RETAILER_SOURCES).sort()).toEqual(SLUGS);
     expect(registeredSources()).toHaveLength(SLUGS.length);
   });
@@ -35,11 +37,20 @@ describe("Kuwait retailer registry", () => {
     }
   });
 
-  it("reads the three electronics catalogs from their structured sources", () => {
+  it("reads the electronics catalogs from their structured sources", () => {
     expect(sourceFor("xcite")?.sourceKind).toBe("search_api");
     expect(sourceFor("eureka")?.sourceKind).toBe("search_api");
     expect(sourceFor("best")?.sourceKind).toBe("platform_api");
     for (const slug of SHOPIFY) expect(sourceFor(slug)?.sourceKind).toBe("shopify_json");
+  });
+
+  it("declares the structured Wave-1 sources with the expected source kinds", () => {
+    expect(sourceFor("jarir-kw")?.sourceKind).toBe("search_api");
+    expect(sourceFor("sultan-center")?.sourceKind).toBe("platform_api");
+    expect(sourceFor("alpha-store")?.sourceKind).toBe("platform_api");
+    expect(sourceFor("nest")?.sourceKind).toBe("shopify_json");
+    expect(sourceFor("lulu")?.sourceKind).toBe("headless");
+    expect(sourceFor("next-store")?.sourceKind).toBe("headless");
   });
 
   it("returns null for a store that is not registered", () => {
