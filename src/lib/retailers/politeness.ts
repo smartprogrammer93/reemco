@@ -90,13 +90,17 @@ export const XCITE_POLITENESS: PolitenessConfig = {
 
 /**
  * Eureka: the item service is a small JSON document (~5 KB) on a plain
- * ASP.NET host with no crawl-delay in robots.txt. One request per second keeps
- * a ~4.9k-item catalog inside a nightly sweep without bursting.
+ * ASP.NET host with no crawl-delay in robots.txt. A ~4.9k-item sweep reads
+ * twenty items at a time with a request start every 50 ms, so the catalog lands
+ * inside one nightly window; the steady 20/s is still far below what the storefront
+ * itself serves.
  */
 export const EUREKA_POLITENESS: PolitenessConfig = {
   ...DEFAULT_POLITENESS,
-  requestsPerMinute: 60,
-  minGapMs: 1000,
+  concurrency: 20,
+  requestsPerMinute: 1200,
+  minGapMs: 50,
+  maxAttempts: 3,
 };
 
 /** Best Al-Yousifi: the public OCC API, 100 products per page. */

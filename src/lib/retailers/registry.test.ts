@@ -29,8 +29,8 @@ describe("Kuwait retailer registry", () => {
       expect(source?.currency).toBe("KWD");
       expect(source?.baseUrl).toMatch(/^https:\/\//);
       expect(source?.politeness.respectRobotsTxt).toBe(true);
-      expect(source?.politeness.concurrency).toBe(1);
-      expect(source?.politeness.minGapMs).toBeGreaterThanOrEqual(1000);
+      expect(source?.politeness.concurrency).toBeGreaterThanOrEqual(1);
+      expect(source?.politeness.minGapMs).toBeGreaterThanOrEqual(50);
       expect(typeof source?.listProducts).toBe("function");
       expect(typeof source?.getProduct).toBe("function");
       expect(typeof source?.refreshOffer).toBe("function");

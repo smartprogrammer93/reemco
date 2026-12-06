@@ -29,6 +29,9 @@ import {
 
 const PAGE_SIZE = 1000;
 const MAX_PAGES = 20;
+/** Item reads in flight; the politeness gate still spaces every request start. */
+const DETAIL_CONCURRENCY = 20;
+const REQUEST_TIMEOUT_MS = 30_000;
 const APP_ID_PATTERN = /^[A-Z0-9]{10}$/;
 const SEARCH_KEY_PATTERN = /^[a-z0-9]{32}$/;
 
@@ -45,7 +48,7 @@ interface AlgoliaPage {
  */
 async function algoliaCredentials(ctx: IngestContext): Promise<{ appId: string; searchKey: string }> {
   try {
-    const response = await ctx.fetch(`${BASE_URL}/`);
+    const response = await ctx.fetch(`${BASE_URL}/`, { signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS) });
     if (response.ok) {
       const html = await response.text();
       const appId = /id="cky"[^>]*value="([^"]+)"/.exec(html)?.[1];
@@ -72,13 +75,16 @@ async function readIndexPage(
     method: "POST",
     headers: { "content-type": "application/json", accept: "application/json" },
     body: JSON.stringify({ params: `query=&hitsPerPage=${PAGE_SIZE}&page=${page}` }),
+    signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
   });
   if (!response.ok) throw new Error(`Eureka Algolia answered HTTP ${response.status}`);
   return (await response.json()) as AlgoliaPage;
 }
 
 async function readItem(id: string, ctx: IngestContext): Promise<RawProduct | null> {
-  const response = await ctx.fetch(`${ITEM_API_URL}?id=${encodeURIComponent(id)}`);
+  const response = await ctx.fetch(`${ITEM_API_URL}?id=${encodeURIComponent(id)}`, {
+    signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+  });
   if (response.status === 404) return null;
   if (!response.ok) throw new Error(`Eureka item ${id} answered HTTP ${response.status}`);
   const payload = await response.json();
@@ -121,23 +127,33 @@ export const eurekaSource: RetailerSource = {
 
     let seen = 0;
     let degraded = 0;
-    for (const [id, hit] of hits) {
-      let item: RawProduct | null = null;
-      try {
-        item = await readItem(id, ctx);
-      } catch (error) {
-        // One item read failing does not fail the sweep; the index record still
-        // carries the price, stock and image.
-        degraded += 1;
-        ctx.log("eureka: item read failed", {
-          id,
-          error: error instanceof Error ? error.message : String(error),
-        });
+    const entries = [...hits.entries()];
+    for (let start = 0; start < entries.length; start += DETAIL_CONCURRENCY) {
+      const chunk = entries.slice(start, start + DETAIL_CONCURRENCY);
+      // The item service is a ~5 KB JSON document; a handful of concurrent
+      // reads keep a ~4.9k-item sweep inside one nightly window while the
+      // politeness gate still spaces every request start.
+      const items = await Promise.all(
+        chunk.map(async ([id, hit]) => {
+          try {
+            return (await readItem(id, ctx)) ?? parseAlgoliaHits({ hits: [hit] }, ctx.now())[0] ?? null;
+          } catch (error) {
+            // One item read failing does not fail the sweep; the index record
+            // still carries the price, stock and image.
+            degraded += 1;
+            ctx.log("eureka: item read failed", {
+              id,
+              error: error instanceof Error ? error.message : String(error),
+            });
+            return parseAlgoliaHits({ hits: [hit] }, ctx.now())[0] ?? null;
+          }
+        }),
+      );
+      for (const item of items) {
+        if (!item) continue;
+        seen += 1;
+        yield item;
       }
-      if (!item) item = parseAlgoliaHits({ hits: [hit] }, ctx.now())[0] ?? null;
-      if (!item) continue;
-      seen += 1;
-      yield item;
     }
     ctx.log("eureka: sweep complete", { items: seen, indexed: hits.size, degraded });
   },
