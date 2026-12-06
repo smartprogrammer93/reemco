@@ -1153,7 +1153,7 @@ html[lang="ar"] .coverage-line.has-status {
 }
 /* REEA-822 — the results route fills the first viewport from first paint so
    the footer never renders INSIDE the loading/provisional shell. Measured on
-   stamp 0d2e1eb at 375x812 (Fast-3G, scripts/reea822-cls-probe.mjs): the
+   stamp 0d2e1eb at 375x812 (Fast-3G, browser CLS probe): the
    load shell is ~538px tall, the footer paints at y=651 inside the viewport,
    and the first streamed flush lands as the append-only union of the per-
    stage views (up to stages x PAGE_SIZE cards) — the footer is pushed out of

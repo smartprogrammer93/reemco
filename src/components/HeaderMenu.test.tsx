@@ -8,7 +8,7 @@
  * trigger's aria-expanded/aria-controls pair, Escape closing, and focus
  * returning to the trigger. Tab trapping is browser-native for a modal
  * <dialog> and is measured on the served head by
- * scripts/reea1357-header-probe.mjs.
+ * on the served head.
  */
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";

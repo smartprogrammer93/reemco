@@ -2,7 +2,7 @@
 /**
  * REEA-1161 — 375px cross-market label clipping, render-side pins.
  *
- * The layout proof is the browser probe (scripts/reea1161-probe.mjs) against
+ * The layout proof is the browser probe against
  * the served page: zero clipped `.label-token`, no horizontal overflow. These
  * pins hold the markup contract that fix depends on:
  *  - a cross-market offer row carries `has-market`, so the ≤640 CSS can let

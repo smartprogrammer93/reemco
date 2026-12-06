@@ -1,8 +1,7 @@
 /**
  * REEA-1674 — the fixed 20-term grocery/pharmacy panel, measured on the LOCAL
  * live pipeline (one real fan-out per term). This is the pre-push estimate of
- * the AC-3 share; the authoritative read is the served page measured by
- * `scripts/reea1674-panel.mjs` on the deployed stamp.
+ * the AC-3 share; the authoritative read is the served page measured on the deployed stamp.
  *
  * Skipped by default (network + ~1 minute); run with:
  *   LIVE_PANEL=1 npx vitest run src/lib/reea1674-live-panel.test.ts

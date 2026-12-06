@@ -790,7 +790,7 @@ describe("REEA-1094 — 375 offer-row containment anatomy (AC5/AC6/AC13)", () =>
   // Foreign-currency row with the worst measured content: a 4-digit EGP lead
   // price, its ≈KD conversion, a snapshot collection stamp and a flagged
   // sanity verdict. Geometry (scrollWidth 375, row heights, CTA containment)
-  // is browser QA per scripts/reea1094-probe.mjs; these pins keep the served
+  // is browser QA on the served head; these pins keep the served
   // anatomy that makes that geometry possible.
   const RENDER_MS = Date.parse("2026-09-14T06:50:00.000Z");
   const foreign = (): NormalizedProduct => ({

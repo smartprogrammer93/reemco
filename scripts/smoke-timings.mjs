@@ -132,7 +132,7 @@ async function probeQuery(base, query) {
   }
 }
 
-/** Nearest-rank percentile, same method as scripts/qa-verify.mjs RT AC-6. */
+/** Nearest-rank percentile, same method as the QA harness (RT AC-6). */
 function percentile(sorted, q) {
   if (!sorted.length) return null;
   return sorted[Math.min(sorted.length - 1, Math.ceil(q * sorted.length) - 1)];

@@ -274,15 +274,10 @@ If a 503 is ever unavoidable, the Caddyfile serves a readable page with
 `Retry-After: 5` — for both Caddy's own no-upstream error (`handle_errors`) and
 an app-generated 5xx (`handle_response`). It is never an empty body.
 
-Evidence for AC-1..AC-5 is the committed probe
-`scripts/reea1262-probe.mjs`: a 1 s-interval external probe of `/`,
+Evidence for AC-1..AC-5 was collected by a 1 s-interval external probe of `/`,
 `/results?q=iphone+17+pro`, `/api/health` and `/product/iphone-17-pro` that
-appends JSONL and exits non-zero on any non-200.
-
-```sh
-node scripts/reea1262-probe.mjs --base https://ns539626.ip-144-217-72.net \
-  --duration 1800 --out /var/log/reemco/reea1262-probe.jsonl
-```
+appended JSONL and exited non-zero on any non-200. The same shape is available
+from `scripts/smoke-http.mjs` and the deploy workflow's verify step.
 
 ## Rollback
 

@@ -1,7 +1,7 @@
 /**
  * REEA-1357 — static guard for the header geometry contract.
  *
- * The live geometry is measured by scripts/reea1357-header-probe.mjs on the
+ * The live geometry is measured on the
  * served head; this cheap check keeps the stylesheet from regressing to the
  * rejected 109/117px stacked bar between probe runs, and keeps the header
  * search (the row that made the bar grow) out of the layout.

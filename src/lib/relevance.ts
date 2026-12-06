@@ -912,7 +912,7 @@ export function brandIsNamed(brandField: string | undefined, title: string): boo
  * widen decision. `answered` counts retailers that contributed hits > 0; a
  * merchant answering with an empty shelf did not COVER the query even though
  * it answered, so it stays on the silent side of the gate. Pure, so the
- * staged collector and the counts probe (scripts/reaa408-counts.mjs) read the
+ * staged collector and the counts probe read the
  * gate off the same numbers.
  */
 export function queryGatePasses(answered: number, totalRetailers: number): boolean {

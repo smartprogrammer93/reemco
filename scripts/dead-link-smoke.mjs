@@ -169,8 +169,8 @@ export function planSample(perRetailer, maxChecks) {
 // identity mirrors the LEAD request identity the matching live adapter
 // actually sends — the smoke must measure the links the way our own traffic
 // reaches them, never invent a new checker shape. NO SILENT SWAPS: any
-// change here re-baselines the weekly dead-link number (run
-// scripts/reea922-link-classify-probe.mjs before/after) and says so in the
+// change here re-baselines the weekly dead-link number (run the
+// link-classify probe before/after) and says so in the
 // change's commit message.
 //
 // - amazon.eg "amazon-eg-adapter-lead": `user-agent: Mozilla/5.0` with

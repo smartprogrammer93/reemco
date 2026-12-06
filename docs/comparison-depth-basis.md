@@ -36,7 +36,7 @@ The two depth numbers are **not** the same predicate: the lane basis counts
 Kuwait-serving answers (sanity flags not filtered, the match-floor criterion);
 the price basis counts comparable Kuwait prices (flags filtered).
 
-## Test vectors (served stamp measured by `scripts/reea1645-depth-basis.mjs`)
+## Test vectors (served stamp measured by the retired depth-basis probe)
 
 - **Samsung Galaxy A07** — Yousifi KD 36.9 | Danube Home SAR 599 | Jarir SAR
   1359. In-market retailer depth for this card: **3 lanes**. Kuwait-price depth:

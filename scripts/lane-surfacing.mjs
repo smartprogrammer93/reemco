@@ -3,7 +3,7 @@
  * happens to a ticket when its lane clears.
  *
  * The defect this closes: the weekly shelf-integrity monitor
- * (`scripts/reea1329-shelf-integrity-monitor.mjs`) filed only must-carry
+ * filed only must-carry
  * breaches. A non-must-carry lane below the 0.50 floor stayed in
  * `/api/lane-health.quarantined` with no owner ticket — Next Store (14.8%) and
  * Amazon.eg (38.4%) sat there for a week, and Next Store only got a ticket

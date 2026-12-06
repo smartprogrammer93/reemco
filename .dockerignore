@@ -10,12 +10,6 @@ coverage
 *.log
 *.tmp
 *.tmp.mjs
-sultan.js.tmp
-ui.js.tmp
-audit-reea245.json
-lint.log
-test.log
-smoke-local.log
 .events
 .events-test-*
 .collect-cache

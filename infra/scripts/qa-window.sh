@@ -186,8 +186,11 @@ valid_ticket_state() {
 }
 
 # REEA-1410 — a commit sha in the same 7..40 hex form the app and ledger accept.
+# A bash regex, not `printf | grep -q`: grep -q exits at the first match and
+# closes the pipe, so under load the writer takes SIGPIPE (exit 141) and
+# `set -o pipefail` turns a valid sha into a failed command.
 valid_sha() {
-  printf '%s' "$1" | grep -Eq '^[0-9a-fA-F]{7,40}$'
+  [[ "$1" =~ ^[0-9a-fA-F]{7,40}$ ]]
 }
 
 # parse_commits <csv> — a comma-separated commit list as a JSON array. Fails the

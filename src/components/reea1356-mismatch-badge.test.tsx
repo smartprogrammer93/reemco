@@ -3,7 +3,7 @@
  * REEA-1356 — 375px "Possible mismatch" integrity chip clipping, render pins.
  *
  * The layout proof is the browser probe
- * (scripts/reea1356-mismatch-badge-probe.mjs) against the served page: zero
+ * against the served page: zero
  * clipped `.rc-mismatch-badge`, no horizontal overflow, 375 and 1280, EN and
  * AR, primary and recovery shelf. These pins hold the markup + stylesheet
  * contract that fix depends on:

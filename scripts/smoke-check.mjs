@@ -107,7 +107,7 @@ if (existsSync(LIB_DIR)) {
     : LIB_DIR;
 }
 
-// Container bootstrap proven by scripts/qa-verify.mjs: HOME + FONTCONFIG_PATH
+// Container bootstrap proven in container QA runs: HOME + FONTCONFIG_PATH
 // + the vendored NSS/sqlite dirs on LD_LIBRARY_PATH, and `--headless=new`
 // appended (plain --headless dies instantly on first https navigation with
 // "Target page ... closed"). Keep one blank keeper page so the browser —
