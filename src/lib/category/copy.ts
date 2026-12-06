@@ -27,6 +27,9 @@ export interface CategoryCopy {
   breadcrumb: string;
   /** "Compare {count} {category} from {stores} Kuwait stores". */
   heroTemplate: string;
+  /** Used when the category has no in-stock Kuwait offer. */
+  heroEmptyTemplate: string;
+  badgeDeliveryEmpty: string;
   badgeWarranty: string;
   /** "Delivery from {stores} stores". */
   badgeDelivery: string;
@@ -57,6 +60,8 @@ const en: CategoryCopy = {
   breadcrumbHome: "Home",
   breadcrumb: "Categories",
   heroTemplate: "Compare prices for {category} from {stores}.",
+  heroEmptyTemplate: "Compare prices for {category} in Kuwait.",
+  badgeDeliveryEmpty: "Prices updated hourly",
   badgeWarranty: "Official agent warranty available",
   badgeDelivery: "Delivery from {stores}",
   filters: "Filters",
@@ -116,6 +121,8 @@ const ar: CategoryCopy = {
   breadcrumbHome: "الرئيسية",
   breadcrumb: "الفئات",
   heroTemplate: "قارن أسعار {category} من {stores}.",
+  heroEmptyTemplate: "قارن أسعار {category} في الكويت.",
+  badgeDeliveryEmpty: "الأسعار تُحدَّث كل ساعة",
   badgeWarranty: "ضمان الوكيل الرسمي متاح",
   badgeDelivery: "توصيل من {stores}",
   filters: "الفلاتر",

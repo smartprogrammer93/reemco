@@ -75,13 +75,21 @@ export async function generateMetadata({
   const countLabel = productCountLabel(read.total, locale);
   const storeLabel = storeCountLabel(storeTotal, locale);
   const title =
-    locale === "ar"
-      ? `${name} في الكويت — أسعار من ${storeLabel} | ريمكو`
-      : `${name} prices in Kuwait — ${countLabel} from ${storeLabel} | Reemco`;
+    read.total === 0
+      ? locale === "ar"
+        ? `${name} في الكويت | ريمكو`
+        : `${name} prices in Kuwait | Reemco`
+      : locale === "ar"
+        ? `${name} في الكويت — أسعار من ${storeLabel} | ريمكو`
+        : `${name} prices in Kuwait — ${countLabel} from ${storeLabel} | Reemco`;
   const description =
-    locale === "ar"
-      ? `قارن أسعار ${name} من ${kuwaitStorePhrase(storeTotal, locale)} — التوصيل والضمان والتوفر في مكان واحد.`
-      : `Compare ${name.toLowerCase()} prices from ${storeLabel} in Kuwait — delivery, warranty and stock in one place.`;
+    read.total === 0
+      ? locale === "ar"
+        ? `قارن أسعار ${name} من متاجر الكويت — التوصيل والضمان والتوفر في مكان واحد.`
+        : `Compare ${name.toLowerCase()} prices from Kuwait stores — delivery, warranty and stock in one place.`
+      : locale === "ar"
+        ? `قارن أسعار ${name} من ${kuwaitStorePhrase(storeTotal, locale)} — التوصيل والضمان والتوفر في مكان واحد.`
+        : `Compare ${name.toLowerCase()} prices from ${storeLabel} in Kuwait — delivery, warranty and stock in one place.`;
   return {
     title,
     description,

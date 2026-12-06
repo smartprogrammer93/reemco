@@ -473,13 +473,19 @@ export function buildCategoryView(
     facets,
     activeFilters: params.filters,
     sort: params.sort,
-    heroSentence: fillCategoryCopy(copy.heroTemplate, {
-      category: name,
-      stores: kuwaitStorePhrase(stores.size, locale),
-    }),
-    deliveryBadge: fillCategoryCopy(copy.badgeDelivery, {
-      stores: storeCountLabel(stores.size, locale),
-    }),
+    heroSentence:
+      stores.size === 0
+        ? fillCategoryCopy(copy.heroEmptyTemplate, { category: name })
+        : fillCategoryCopy(copy.heroTemplate, {
+            category: name,
+            stores: kuwaitStorePhrase(stores.size, locale),
+          }),
+    deliveryBadge:
+      stores.size === 0
+        ? copy.badgeDeliveryEmpty
+        : fillCategoryCopy(copy.badgeDelivery, {
+            stores: storeCountLabel(stores.size, locale),
+          }),
     countLine: fillCategoryCopy(copy.countLine, {
       products: productCountLabel(filtered.length, locale),
       stores: storeCountLabel(stores.size, locale),
