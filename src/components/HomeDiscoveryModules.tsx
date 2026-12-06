@@ -1,9 +1,9 @@
-import Image from "next/image";
 import LocaleLink from "@/components/LocaleLink";
 import { formatKwdLabel, formatPrice, toKwdNumeric } from "@/lib/format";
 import { HOME_MARKET, marketName, offerMarket } from "@/lib/market";
-import { isProxiedImageSrc, proxiedImageSrc } from "@/lib/image-proxy";
-import ProxyRetryImage from "@/components/ProxyRetryImage";
+import { proxiedImageSrc } from "@/lib/image-proxy";
+import SafeProductImage from "@/components/SafeProductImage";
+import StoresLine from "@/components/StoresLine";
 import { localizedAgeFor } from "@/lib/relative-time";
 import { fill, getStrings, type Locale } from "@/lib/i18n";
 import {
@@ -71,34 +71,11 @@ function RetailerStrip({
       {shown.map((r: HomeRetailer) => (
         <div className="rc-retailer" key={r.merchant}>
           <bdi className="logo lat">{r.merchant}</bdi>
-          <span className={`rc-retailer-status${r.state === "live" ? " is-live" : ""}`}>
-            <span className="rc-retailer-icon" aria-hidden>
-              <svg viewBox="0 0 12 12" width={10} height={10} fill="none" stroke="currentColor" strokeWidth={1.6} strokeLinecap="round" strokeLinejoin="round">
-                {r.state === "live" ? (
-                  <path d="m1.5 6.2 3 3L10.5 3" />
-                ) : (
-                  <>
-                    <circle cx="6" cy="6" r="4.6" />
-                    <path d="M6 3.6v3.2M6 8.6h.01" />
-                  </>
-                )}
-              </svg>
-            </span>
-            <span>{r.state === "live" ? copy.liveLabel : copy.noResponseLabel}</span>
-          </span>
         </div>
       ))}
       {rest > 0 ? (
         <div className="rc-retailer rc-retailer-more">
           <span className="logo">{t.retailersMoreShort.replace("{n}", String(rest))}</span>
-          <span className="rc-retailer-status">
-            <span className="rc-retailer-icon" aria-hidden>
-              <svg viewBox="0 0 12 12" width={10} height={10} fill="none" stroke="currentColor" strokeWidth={1.6} strokeLinecap="round" strokeLinejoin="round">
-                <path d="m1.5 6.2 3 3L10.5 3" />
-              </svg>
-            </span>
-            <span>{t.homeChecked}</span>
-          </span>
         </div>
       ) : null}
     </div>
@@ -158,14 +135,6 @@ function PriceDrops({
         // REEA-1128 — the drop thumb follows the same proxied-source policy as
         // the results card (Shopify photos go through our origin).
         const thumb = proxiedImageSrc(d.image);
-        // §2.5 — no fetched image means a monogram tile, never a stock photo.
-        const monogram = d.title
-          .split(/\s+/)
-          .filter(Boolean)
-          .slice(0, 2)
-          .map((w) => w[0])
-          .join("")
-          .toUpperCase();
         // §4 item 1 — descriptive, locale-aware alt on every drop thumb.
         const imageAlt = fill(t.productImageAlt, { x: d.title });
         return (
@@ -177,32 +146,12 @@ function PriceDrops({
               {String(i + 1).padStart(2, "0")}
             </span>
             <span className="rc-drop-thumb">
-              {thumb ? (
-                isProxiedImageSrc(thumb) ? (
-                  <ProxyRetryImage src={thumb} alt={imageAlt} width={72} height={72} />
-                ) : (
-                  <Image
-                    src={thumb}
-                    alt={imageAlt}
-                    width={72}
-                    height={72}
-                    sizes="72px"
-                    unoptimized
-                    referrerPolicy="no-referrer"
-                  />
-                )
-              ) : (
-                <span className="rc-drop-monogram" role="img" aria-label={imageAlt}>{monogram}</span>
-              )}
+              <SafeProductImage src={thumb} alt={imageAlt} title={d.title} width={72} height={72} sizes="72px" />
             </span>
             <div className="rc-drop-main">
               <div className="rc-drop-headline">
                 <span className="name" title={d.title}>
                   <bdi>{d.title}</bdi>
-                </span>
-                <span className="rc-drop-live">
-                  <span className="rc-status-sq" aria-hidden />
-                  {copy.liveLabel}
                 </span>
                 {/* REEA-1719 item 4 AC4 — an explicit market chip on any
                     cross-market row (real currency-derived label). */}
@@ -305,21 +254,11 @@ function MethodBand({ discovery, locale }: { discovery: HomeDiscovery; locale: L
   const t = getStrings(locale);
   const band = discovery.methodBand;
   if (band.status === "no-response") return <CalmLine title={copy.noResponseModule} />;
-  const provenance =
-    band.provenance.collectedAtEpochMs != null
-      ? localizedAgeFor(locale, band.provenance.collectedAtEpochMs)
-      : band.provenance.collectedAt;
   return (
     <div className="rc-method-band">
       <div>
         <h3>{t.homeMethodTitle}</h3>
         <p>{copy.disclosure}</p>
-        {provenance ? (
-          <p className="rc-method-provenance">
-            {copy.methodProvenance}
-            {provenance !== "just now" && provenance !== "الآن" ? ` · ${provenance}` : ""}
-          </p>
-        ) : null}
       </div>
       <ul className="rc-trust-list">
         <CoveragePoint count={band.offers}>
@@ -331,9 +270,6 @@ function MethodBand({ discovery, locale }: { discovery: HomeDiscovery; locale: L
           data-coupon-count={band.coupons}
         >
           <span>{`${band.coupons} ${copy.methodCoupons}`}</span>
-        </CoveragePoint>
-        <CoveragePoint count={band.retailersAnswered}>
-          <span>{`${band.retailersAnswered}/${band.retailersQueried} ${copy.methodRetailers}`}</span>
         </CoveragePoint>
         <li>
           <svg className="tick" width={15} height={15} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2.2} strokeLinecap="round" strokeLinejoin="round" aria-hidden>
@@ -419,52 +355,22 @@ export default async function HomeDiscoveryModules({
   // One baked render clock for every humanised timestamp on this page.
   // eslint-disable-next-line react-hooks/purity -- server component render clock.
   const nowMs = Date.now();
-  const liveNote =
-    data.collectedAtEpochMs != null ? localizedAgeFor(locale, data.collectedAtEpochMs, nowMs) : null;
-  const answered = [...new Set(data.queries.flatMap((q) => q.responders.answered))];
-  const noResponse = [...new Set(data.queries.flatMap((q) => q.responders.noResponse))];
-  // H-05 — the checked-but-not-shown count is the sixth pulse cell, so the
-  // module note carries only the run's live age.
+  // REEA-1773 — the one quiet provenance line: real answering retailers from
+  // this load, and its own collection moment. No pulse, no LIVE ticker, no
+  // answering/silent lane roll-call.
+  const stores = [...new Set(data.queries.flatMap((q) => q.responders.answered))].length;
   return (
     <div aria-busy={data.partial ? true : undefined}>
-      <p className="rc-home-live">
-        <span className="rc-pulse" aria-hidden />
-        {`${copy.liveNote}${liveNote ? ` · ${liveNote}` : ""}`}
-      </p>
-      {data.partial ? (
-        <p className="rc-partial rc-home-partial" role="status">
-          <svg width={16} height={16} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.8} strokeLinecap="round" aria-hidden>
-            <circle cx="12" cy="12" r="9" />
-            <path d="M12 11v5M12 7.8h.01" />
-          </svg>
-          <span>
-            {t.homePartialNote}
-            {answered.length > 0 ? (
-              <>
-                {" "}
-                <bdi className="lat">{answered.slice(0, 4).join(" · ")}</bdi>
-                {answered.length > 4 ? " +" + (answered.length - 4) : ""}
-              </>
-            ) : null}
-            {noResponse.length > 0 ? (
-              <>
-                {" — "}
-                <bdi className="lat">{noResponse.slice(0, 4).join(" · ")}</bdi>
-                {noResponse.length > 4 ? " +" + (noResponse.length - 4) : ""}
-              </>
-            ) : null}
-          </span>
-        </p>
-      ) : null}
-      <ModuleSection
-        title={copy.retailerStripTitle}
-        note={
-          <>
-            <span className="rc-pulse" aria-hidden />
-            {liveNote ?? copy.liveLabel}
-          </>
+      <StoresLine
+        stores={stores}
+        collectedAt={
+          data.collectedAtEpochMs != null ? new Date(data.collectedAtEpochMs).toISOString() : undefined
         }
-      >
+        nowMs={nowMs}
+        locale={locale}
+        className="rc-home-stores-line"
+      />
+      <ModuleSection title={copy.retailerStripTitle}>
         <RetailerStrip module={data.retailerStrip} locale={locale} />
       </ModuleSection>
       {/* H-11 — at 1280 the price drops (left, 1.4fr) and the category index
@@ -473,12 +379,6 @@ export default async function HomeDiscoveryModules({
         <div className="rc-split-col">
           <ModuleBlock
             title={copy.priceDropsTitle}
-            note={
-              <>
-                <span className="rc-pulse" aria-hidden />
-                {t.homeDropsNote}
-              </>
-            }
             action={
               <LocaleLink href="/price-drops" className="rc-live-note">
                 {t.homeAllDrops}
@@ -506,10 +406,6 @@ export function HomeDiscoverySkeleton({ locale }: { locale: Locale }) {
   const copy = HOME_DISCOVERY_COPY[locale];
   return (
     <div aria-busy="true">
-      <p className="rc-home-live">
-        <span className="rc-pulse" aria-hidden />
-        {`${copy.liveNote} · …`}
-      </p>
       {[copy.retailerStripTitle, copy.priceDropsTitle, copy.categoriesTitle].map((title) => (
         <section className="rc-module" key={title}>
           <div className="rc-module-head">

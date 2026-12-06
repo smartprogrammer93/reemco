@@ -99,11 +99,16 @@ describe("REEA-1706 — the form keeps the query and the locale", () => {
       />,
     );
 
-  it("the in-flow and sticky forms post to the locale-scoped results address", () => {
+  it("the one in-flow form posts to the locale-scoped results address", () => {
     const en = render("en", "washing machine");
     expect(en).toContain('action="/results"');
     expect(en).toContain('id="results-flow-q"');
-    expect(en).toContain('id="results-sticky-q"');
+    // REEA-1773 — the sticky bar is a status row, not a duplicate form: it
+    // shows the query as text and keeps only the Filters trigger.
+    expect(en).not.toContain('id="results-sticky-q"');
+    expect(en).toContain('data-sticky-search="true"');
+    expect(en).toContain("<bdi>washing machine</bdi>");
+    expect(en.match(/<form/g)).toHaveLength(1);
 
     const ar = render("ar", "غسالة");
     expect(ar).toContain('action="/ar/results"');

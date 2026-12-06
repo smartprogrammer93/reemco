@@ -102,23 +102,27 @@ describe("REEA-1478 — the answered counter is the painted ledger", () => {
         showOutOfStock={false}
       />,
     );
-    expect(html).toContain("3/20 ANSWERED");
-    expect(html).toContain("2 NO OFFERS");
-    expect(html).toContain("1 NO RESPONSE");
-    expect(html).not.toContain("0 / 20 ANSWERED");
-    expect(html).not.toContain("5/20 ANSWERED");
+    // REEA-1773 — the ledger's answered figure is the store count in the one
+    // quiet provenance line; the ANSWERED / NO OFFERS / NO RESPONSE counters
+    // are retired.
+    expect(html).toContain("Prices from 3 Kuwait stores");
+    expect(html).not.toContain("ANSWERED");
+    expect(html).not.toContain("NO OFFERS");
+    expect(html).not.toContain("NO RESPONSE");
   });
 
-  it("the pending first paint states stores, never a 0-answered claim", () => {
+  it("the pending first paint states the check, never a 0-answered claim", () => {
     const html = renderToStaticMarkup(<CollectionStrip laneTotal={20} locale="en" loading />);
-    expect(html).toContain("20 STORES");
+    // REEA-1773 — no dispatched-denominator counter in the flash; it states
+    // the one honest status it knows.
+    expect(html).toContain("Checking live stores…");
     expect(html).toContain('data-collection-pending="true"');
-    expect(html).not.toContain('data-collection-count="true"');
+    expect(html).not.toContain("20 STORES");
     expect(html).not.toContain("0 / 20 ANSWERED");
     expect(html).not.toContain("COLLECTING");
   });
 
-  it("a settled serve with no carrier states a terminal count, not COLLECTING", () => {
+  it("a settled serve with no carrier renders no store claim at all", () => {
     const snap: LiveSearchResult = {
       products: [],
       notes: [
@@ -148,10 +152,8 @@ describe("REEA-1478 — the answered counter is the painted ledger", () => {
         showOutOfStock={false}
       />,
     );
-    expect(html).toContain("0 / 6 ANSWERED");
-    expect(html).toContain("17:09");
-    expect(html).not.toContain("COLLECTING");
-    expect(html).toContain('data-collection-phase="complete"');
+    // No store carries an offer, so there is no "Prices from" claim to make.
+    expect(html).toBe("");
   });
 
   it("a zero-primary page folds the recovery shelf's retailers, not 0", () => {

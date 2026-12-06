@@ -102,9 +102,9 @@ async function renderHero() {
       </Suspense>,
     );
   });
-  // Wait for the collection to settle (the freshness note's retry control is
-  // the same settled-state hook ProductHero's own tests use).
-  await screen.findByRole("button", { name: "Collect again" });
+  // Wait for the collection to settle (the provenance line's Refresh control
+  // is the same settled-state hook ProductHero's own tests use).
+  await screen.findByRole("button", { name: "Refresh" });
 }
 
 function shareMessage(): string {

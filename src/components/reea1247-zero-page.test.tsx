@@ -158,17 +158,16 @@ describe("REEA-1247 AC1/AC2/AC3 — the xyzzy zero page is internally consistent
     const text = (document.body.textContent ?? "").replace(/\s+/g, " ");
     expect(text).toContain("Nothing matched");
     expect(text).toContain("0 results for");
-    // REEA-1749 AC2 — the details block now prints the five reconciled
-    // labels. On a zero shelf no carrier is promised, so the "carry this"
-    // clause is suppressed entirely (never "12 carry this" above 0 offers).
+    // REEA-1773 — the kicker is the plain no-match statement; the retired
+    // CHECKED / ANSWERED / NO OFFER / FAILED counters are gone.
+    expect(text).toContain("NO MATCH");
+    expect(text).not.toContain("RETAILERS CHECKED LIVE");
+    expect(text).not.toContain("CHECKED");
+    expect(text).not.toContain("ANSWERED");
+    expect(text).not.toContain("No response from");
+    // On a zero shelf no carrier is promised, so "carry this" is suppressed
+    // entirely (never "12 carry this" above 0 offers).
     expect(text).not.toContain("carry this");
-    expect(text).toContain("6 CHECKED");
-    expect(text).toContain("0 ANSWERED");
-    expect(text).toContain("4 NO OFFER");
-    expect(text).toContain("1 FAILED");
-    expect(text).toContain("0 UNAVAILABLE");
-    expect(text).toContain("1 EMPTY");
-    expect(text).toContain("No response from Amazon.eg");
     // AC2 — no phantom merchant list above a zero shelf.
     expect(text).not.toContain("Prices from");
     // AC3 — no "Accessories for this product" band on a page with no product.
@@ -184,15 +183,13 @@ describe("REEA-1247 AC1/AC2/AC3 — the xyzzy zero page is internally consistent
     });
     const text = (document.body.textContent ?? "").replace(/\s+/g, " ");
     expect(text).toContain("لا شيء يطابق");
-    // REEA-1749 AC2 — the AR details block prints the same five reconciled
-    // labels; the carry clause is suppressed on a zero shelf.
+    expect(text).toContain("لا مطابقة");
+    // REEA-1773 — the reconciled Arabic counters are retired with the rest.
+    expect(text).not.toContain("تم التحقق");
+    expect(text).not.toContain("استجاب");
+    expect(text).not.toContain("بلا عرض");
+    // The carry clause is suppressed on a zero shelf.
     expect(text).not.toContain("يوفّر");
-    expect(text).toContain("6 تم التحقق");
-    expect(text).toContain("0 استجاب");
-    expect(text).toContain("4 بلا عرض");
-    expect(text).toContain("1 تعذّر");
-    expect(text).toContain("0 غير متاح");
-    expect(text).toContain("1 بلا مطابقة");
     expect(text).not.toContain("الأسعار من");
     expect(document.querySelector('[data-accessory-band="true"]')).toBeNull();
   });

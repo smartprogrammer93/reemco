@@ -83,9 +83,9 @@ describe("REEA-1542 proof strip hides zero coverage counters", () => {
     const lis = Array.from(container.querySelectorAll(".rc-trust-list li"));
     expect(lis.length).toBeGreaterThan(0);
     for (const li of lis) expect(text(li).length).toBeGreaterThan(0);
-    // The other two proof points are untouched.
+    // The offer proof point is untouched; REEA-1773 retired the answered counter.
     expect(container.textContent).toContain("78 live offers compared");
-    expect(container.textContent).toContain("12/20 retailers answered");
+    expect(container.textContent).not.toContain("retailers answered");
   });
 
   it("AR: a zero coupon count renders no coupon line at all", async () => {
@@ -93,7 +93,7 @@ describe("REEA-1542 proof strip hides zero coverage counters", () => {
     expect(container.querySelector('[data-coupon-basis="sitewide"]')).toBeNull();
     expect(container.textContent).not.toContain("كوبونات مجمّعة من المتاجر");
     expect(container.textContent).toContain("78 عروض مباشرة تمت مقارنتها");
-    expect(container.textContent).toContain("12/20 متاجر أجابت");
+    expect(container.textContent).not.toContain("متاجر أجابت");
   });
 
   it("AC-2: a non-zero coupon count renders the real number with its basis marker", async () => {
@@ -108,14 +108,15 @@ describe("REEA-1542 proof strip hides zero coverage counters", () => {
     expect(text(line)).toBe("3 coupons collected across retailers");
   });
 
-  it("AC-3: the rule is generic — offers and retailers answered also hide at zero", async () => {
+  it("AC-3: the rule is generic — a zero offer count still hides its line", async () => {
     const zeroOffers: HomeDiscovery = {
       ...discovery,
       methodBand: { ...discovery.methodBand, offers: 0 },
     };
     const a = await renderModules(zeroOffers, "en");
     expect(a.container.textContent).not.toContain("live offers compared");
-    expect(a.container.textContent).toContain("12/20 retailers answered");
+    // REEA-1773 — the answered counter is gone entirely, zero or not.
+    expect(a.container.textContent).not.toContain("retailers answered");
     cleanup();
 
     const zeroRetailers: HomeDiscovery = {

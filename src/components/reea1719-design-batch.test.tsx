@@ -265,9 +265,12 @@ describe("REEA-1719 item 3 — freshness/verification", () => {
 
   it("AC3: the auto-check cadence is absent once the run is settled", async () => {
     const container = await renderHero("en");
-    const log = container.querySelector(".rc-auto-check");
-    expect(log?.textContent).toContain("answered");
-    expect(log?.textContent).not.toContain("Auto-check");
+    // REEA-1773 — the collection log (and its auto-check cadence line) is
+    // gone; the settled surface states one quiet provenance line instead.
+    expect(container.querySelector(".rc-auto-check")).toBeNull();
+    const line = container.querySelector(".rc-stores-line");
+    expect(line?.textContent).toContain("Prices from");
+    expect(line?.textContent).not.toContain("Auto-check");
     // the legend is a disclosure, not a painted "Verified" claim.
     const legend = container.querySelector(".rc-legend-disclosure .rc-legend");
     expect(legend).not.toBeNull();

@@ -118,7 +118,9 @@ describe("REEA-1714 AC1/AC3 — the search form carries only this visit's tag", 
         />
       </ProbeProvider>,
     );
-    expect(tagged.match(/name="probe"/g)).toHaveLength(2);
+    // REEA-1773 — there is one search form now; the sticky twin is a status
+    // row, so only the in-flow form carries the probe field.
+    expect(tagged.match(/name="probe"/g)).toHaveLength(1);
     expect(tagged).toContain('value="human"');
 
     const untagged = renderToStaticMarkup(

@@ -89,28 +89,30 @@ async function noteText(locale: "en" | "ar", collectedAt: string): Promise<strin
       </Suspense>,
     );
   });
-  const button = await screen.findByRole("button", {
-    name: locale === "ar" ? "اجمع من جديد" : "Collect again",
+  // REEA-1773 — the PDP carries the same one quiet provenance line as the
+  // rest of the shopper surfaces; the action is the plain Refresh control.
+  await screen.findByRole("button", {
+    name: locale === "ar" ? "تحديث" : "Refresh",
   });
-  return button.closest("p")?.textContent ?? "";
+  return document.querySelector(".rc-stores-line")?.textContent ?? "";
 }
 
 describe("REEA-1095 AC10/AC11 — product freshness note", () => {
   it("renders just now / الآن for a sub-minute stamp, never 0s ago or 1s ago", async () => {
     const fresh = new Date(Date.now() - 5_000).toISOString();
     const en = await noteText("en", fresh);
-    expect(en).toContain("Live results · collected just now · Collect again");
+    expect(en).toContain("Prices from 1 Kuwait store · updated just now");
     expect(en).not.toMatch(/\d+s ago/);
 
     const ar = await noteText("ar", fresh);
-    expect(ar).toContain("نتائج مباشرة · جُمعت الآن · اجمع من جديد");
+    expect(ar).toContain("الأسعار من متجر واحد في الكويت · حُدِّثت الآن");
     expect(ar).not.toMatch(/s ago/);
     expect(ar).not.toContain("0s");
   });
 
   it("localises a minute age instead of splicing an English suffix onto AR", async () => {
     const fourMin = new Date(Date.now() - 4 * 60_000).toISOString();
-    expect(await noteText("en", fourMin)).toContain("collected 4 min ago");
-    expect(await noteText("ar", fourMin)).toContain("جُمعت قبل 4 دقائق");
+    expect(await noteText("en", fourMin)).toContain("updated 4 min ago");
+    expect(await noteText("ar", fourMin)).toContain("حُدِّثت قبل 4 دقائق");
   });
 });

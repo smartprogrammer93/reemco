@@ -58,32 +58,28 @@ function listing(merchants: string[]): PriceDropListing {
   };
 }
 
-describe("REEA-1749 AC4 — /price-drops unreachable names agree with the rows", () => {
-  it("a lane with a rendered row is not named not-reached", () => {
+describe("REEA-1773 — /price-drops states one quiet provenance line", () => {
+  it("renders the store count and drops the unreachable-lane banner", () => {
     const { container } = render(
       <PriceDropListingView
         listing={listing(["Lulu Hypermarket"])}
         locale="en"
         nowMs={Date.parse("2026-12-05T21:20:00.000Z")}
-        unreachableLanes={["Lulu Hypermarket", "Next Store"]}
       />,
     );
-    const notes = [...container.querySelectorAll(".rc-pd-note")].map((node) => node.textContent ?? "");
-    const unreachableNote = notes.find((text) => text.includes("Not reached"));
-    expect(unreachableNote).toBeTruthy();
-    expect(unreachableNote).toContain("Next Store");
-    expect(unreachableNote).not.toContain("Lulu Hypermarket");
+    expect(container.textContent).toContain("Prices from 1 Kuwait store");
+    expect(container.textContent).not.toContain("Not reached");
+    expect(container.textContent).not.toContain("PARTIAL");
   });
 
-  it("when every named lane rendered a row the note disappears", () => {
+  it("counts every distinct retailer that renders a row", () => {
     const { container } = render(
       <PriceDropListingView
         listing={listing(["Lulu Hypermarket", "Next Store"])}
         locale="en"
         nowMs={Date.parse("2026-12-05T21:20:00.000Z")}
-        unreachableLanes={["Lulu Hypermarket", "Next Store"]}
       />,
     );
-    expect(container.textContent).not.toContain("Not reached");
+    expect(container.textContent).toContain("Prices from 2 Kuwait stores");
   });
 });

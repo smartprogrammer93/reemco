@@ -22,7 +22,6 @@
 
 import { Suspense, useEffect, useRef, useState, use } from "react";
 import LocaleLink from "@/components/LocaleLink";
-import Image from "next/image";
 import { useCollection, type CollectionPhase } from "@/lib/collect/useCollection";
 import type { CollectJob, LiveOffer } from "@/lib/collect/types";
 import type { CountryCode } from "@/lib/country";
@@ -54,8 +53,10 @@ import { buildResultsHref } from "@/lib/country";
 // REEA-1714 — the PDP's comparison links and offer CTAs keep the probe tag.
 import { withProbe } from "@/lib/probe-carry";
 import { cleanDisplayTitle, displayTitleChanged } from "@/lib/display-title";
-import { isProxiedImageSrc, proxiedImageSrc } from "@/lib/image-proxy";
-import ProxyRetryImage from "@/components/ProxyRetryImage";
+import { proxiedImageSrc } from "@/lib/image-proxy";
+import StoresLine from "@/components/StoresLine";
+import SafeProductImage from "@/components/SafeProductImage";
+import ProductImageFallback from "@/components/ProductImageFallback";
 import { cheapestListedKwd, foldAlternativeRows } from "@/components/ProductResultCard";
 import { absoluteStamp, ageSeconds, localizedAgeFor, localizedAgeFromStamp } from "@/lib/relative-time";
 import { checkedAgeBareLabel, checkedAgeLabel, clientLocale, fill, getStrings, type Locale } from "@/lib/i18n";
@@ -218,23 +219,16 @@ function ProductMedia({
           <>
             {/* REEA-1592 — the hero photo is in the server HTML but its bytes
                 arrive after first paint, so the frame used to paint an empty
-                white ~320px box. A deliberate loading fill now sits inside the
-                SAME frame box (absolute inset 0) behind the image: no layout
-                change, and the real photo covers it when it decodes. Neutral
-                fill only, no text — the honesty copy already lives in the
-                streamed shell (`Checking … 0/4 stores`, COLLECTION LOG). */}
+                white ~320px box. A deliberate loading fill sits behind the
+                image; REEA-1773 — SafeProductImage swaps to the neutral
+                category illustration if the photo never decodes. */}
             <span className="rc-media-skeleton" aria-hidden />
-            {isProxiedImageSrc(src) ? (
-              <ProxyRetryImage src={src} alt={alt} width={320} height={320} />
-            ) : (
-              <Image src={src} alt={alt} width={320} height={320} unoptimized referrerPolicy="no-referrer" />
-            )}
+            <SafeProductImage src={src} alt={alt} title={product.title} width={320} height={320} />
           </>
         ) : (
-          /* Mizan §2.6 — no fetched image: a monogram tile, never a stock photo. */
-          <span className="rc-media-monogram" aria-hidden>
-            {initialsOf(product.title)}
-          </span>
+          /* REEA-1773 — no fetched image: a neutral category illustration,
+             never a stock photo and never a blank frame. */
+          <ProductImageFallback title={product.title} size={320} />
         )}
       </div>
       <p className="rc-image-caption">
@@ -242,13 +236,6 @@ function ProductMedia({
       </p>
     </div>
   );
-}
-
-function initialsOf(title: string): string {
-  const words = cleanDisplayTitle(title).split(/\s+/).filter(Boolean);
-  const first = words[0]?.charAt(0) ?? "";
-  const second = words[1]?.charAt(0) ?? "";
-  return `${first}${second}`.toUpperCase();
 }
 
 function HeroOfferRow({
@@ -579,64 +566,6 @@ function CouponSurface({
   );
 }
 
-/** Mizan §4.3 — the 1280 collection log: real per-retailer lane states, the
- *  same `Collect again` action and the auto-check cadence line. It is the
- *  desktop equivalent of the mobile sticky bar's provenance, never decoration
- *  and never a fabricated count. */
-function CollectionLog({
-  rows,
-  answered,
-  total,
-  locale,
-  busy,
-  onCollectAgain,
-}: {
-  rows: LaneChip[];
-  answered: number;
-  total: number;
-  locale?: Locale;
-  busy: boolean;
-  onCollectAgain: () => void;
-}) {
-  const t = getStrings(locale ?? clientLocale());
-  return (
-    <section className="rc-collection-log" aria-label={t.collectionLog}>
-      <h2 className="rc-log-title">{t.collectionLog}</h2>
-      <ul className="rc-log-rows">
-        {rows.map((row) => {
-          const failed = row.status === "failed" || row.status === "timeout";
-          const label = row.status === "done" ? t.logAnswered : failed ? t.logNoAnswer : t.logCollecting;
-          return (
-            <li key={row.retailer} className={`rc-log-row is-${failed ? "no-answer" : row.status}`}>
-              <span className="rc-log-retailer">
-                <bdi className="lat">{row.retailer}</bdi>
-              </span>
-              <span className="rc-log-state">{label}</span>
-            </li>
-          );
-        })}
-      </ul>
-      <button
-        type="button"
-        className="rc-log-collect focusable"
-        onClick={onCollectAgain}
-        disabled={busy}
-        aria-label={`${t.collectAgain} — ${t.collectionLog}`}
-      >
-        {t.collectAgain}
-      </button>
-      {/* REEA-1719 item 3 AC3 — the auto-check cadence is a promise about a
-          run that is STILL collecting; once every lane answered it must not
-          sit next to a "Verified" row. A settled run states its answer count
-          only. */}
-      <p className="rc-auto-check">
-        {busy ? `${t.autoCheckIn30s} · ` : null}
-        {fill(t.answeredOf, { n: answered, m: total })}
-      </p>
-    </section>
-  );
-}
-
 export default function ProductHero(props: {
   product: NormalizedProduct;
   country?: CountryCode | null;
@@ -865,13 +794,6 @@ function ProductHeroBody({
   // REEA-1192 — only a retailer with NO rendered row is "missing"; a lane that
   // failed but whose inherited row still renders is already represented.
   const renderedMerchants = new Set(offers.map((o) => o.merchant.trim().toLowerCase()));
-  const failedRetailers = job
-    ? [...new Set(
-        job.subtasks
-          .filter((s) => s.status === "failed" || s.status === "timeout")
-          .map((s) => s.retailer),
-      )].filter((merchant) => !renderedMerchants.has(merchant.trim().toLowerCase()))
-    : [];
   // REEA-1177 AC 6a-1/6a-5 — compose the PDP hero from the SAME served
   // figures: listed − appliedDiscount = effective. Derived was-price coupon
   // entries are not coupons; a real coupon is applied to its own merchant's
@@ -1238,48 +1160,30 @@ function ProductHeroBody({
                   style={{ inlineSize: `${logTotal > 0 ? Math.round((logAnswered / logTotal) * 100) : 0}%` }}
                 />
               </div>
-              <p className="rc-best-answered">
-                {fill(t.answeredOf, { n: logAnswered, m: logTotal })}
-              </p>
               <button type="button" className="rc-best-cta btn-secondary" disabled>
                 {t.collectingCta}
               </button>
             </section>
           )}
-          <CollectionLog
-            rows={logRows}
-            answered={logAnswered}
-            total={logTotal}
-            locale={locale}
-            busy={phase.kind === "starting" || phase.kind === "polling"}
-            onCollectAgain={() => void start({ force: true })}
-          />
+          <section className="rc-product-provenance" aria-label={t.productProvenanceAria}>
+            <StoresLine
+              stores={distinctRetailerCount(offers)}
+              collectedAt={best?.collectedAt}
+              nowMs={now}
+              locale={locale ?? "en"}
+            />
+            <button
+              type="button"
+              className="rc-inline-action hover:underline"
+              onClick={() => void start({ force: true })}
+              disabled={phase.kind === "starting" || phase.kind === "polling"}
+            >
+              {t.refresh}
+            </button>
+          </section>
         </aside>
 
         <div className="rc-product-main">
-          {failedRetailers.length > 0 && offers.length > 0 ? (
-            <div className="rc-partial" role="status">
-              <svg width={16} height={16} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.8} strokeLinecap="round" aria-hidden>
-                <circle cx="12" cy="12" r="9" />
-                <path d="M12 11v5M12 7.8h.01" />
-              </svg>
-              <p>
-                {fill(t.productRetailersAnswered, { n: answered })}
-                {/* REEA-1156 — a separator before the retailer list, so the line
-                    reads "5 retailers answered · Eureka" / "استجاب 5 متاجر:
-                    Eureka" instead of a run-on verb phrase. The Latin name stays
-                    an isolated bdi (dir=ltr via .lat). */}
-                {locale === "ar" ? ": " : " · "}
-                {failedRetailers.map((name, i) => (
-                  <span key={name}>
-                    <bdi className="lat">{name}</bdi>
-                    {i < failedRetailers.length - 1 ? "، " : ""}
-                  </span>
-                ))}
-              </p>
-            </div>
-          ) : null}
-
           {job && job.status === "collecting" && (
             <CollectionPulse
               job={job}
@@ -1398,27 +1302,13 @@ function ProductHeroBody({
                               the existing /api/image proxy; otherwise the monogram
                               tile (never a stock photo). */}
                           <span className="rc-alt-thumb" aria-hidden={altImage ? undefined : true}>
-                            {altImage ? (
-                              isProxiedImageSrc(altImage) ? (
-                                <ProxyRetryImage
-                                  src={altImage}
-                                  alt={cleanDisplayTitle(a.title)}
-                                  width={64}
-                                  height={64}
-                                />
-                              ) : (
-                                <Image
-                                  src={altImage}
-                                  alt={cleanDisplayTitle(a.title)}
-                                  width={64}
-                                  height={64}
-                                  unoptimized
-                                  referrerPolicy="no-referrer"
-                                />
-                              )
-                            ) : (
-                              initialsOf(a.title)
-                            )}
+                            <SafeProductImage
+                              src={altImage}
+                              alt={cleanDisplayTitle(a.title)}
+                              title={a.title}
+                              width={64}
+                              height={64}
+                            />
                           </span>
                           {/* REEA-1360 reopen (REEA-1343) — the price is its own
                               line at the row's inline-end, so the name keeps the
@@ -1445,37 +1335,6 @@ function ProductHeroBody({
             ),
           )}
 
-          <p className="rc-product-meta">
-            {best
-              ? fill(answered === 1 ? t.productCollectedOne : t.productCollected, {
-                  age:
-                    best.collectedAtEpochMs != null
-                      ? localizedAgeFor(locale ?? "en", best.collectedAtEpochMs, now)
-                      : (() => {
-                          const secs = ageSeconds(best.collectedAt, now);
-                          return secs == null ? t.dateUnknown : checkedAgeLabel(locale ?? "en", secs);
-                        })(),
-                  n: answered,
-                })
-              : t.dateUnknown}
-          </p>
-
-          {job && job.status === "complete" && !cachedNoticeAt && (
-            <p className="rc-live-note-row">
-              {t.liveResultsLead}{" "}
-              {localizedAgeFromStamp(locale ?? "en", job.finishedAt ?? job.startedAt, now) ?? t.dateUnknown} ·{" "}
-              <button type="button" onClick={() => void start({ force: true })} className="rc-inline-action hover:underline">
-                {t.collectAgain}
-              </button>
-            </p>
-          )}
-          {cachedNoticeAt && (
-            <p className="rc-live-note-row">
-              <span className="cached-chip">
-                {t.cachedLead} {localizedAgeFromStamp(locale ?? "en", cachedNoticeAt, now) ?? t.dateUnknown}
-              </span>
-            </p>
-          )}
         </div>
       </div>
 

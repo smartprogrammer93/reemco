@@ -104,10 +104,12 @@ async function renderHero(): Promise<HTMLElement> {
 }
 
 describe("REEA-1162 — product page retailer count and rows", () => {
-  it("says 2 retailers for five Eureka listings plus Zayoom, and paints 2 rows", async () => {
+  it("paints 2 distinct rows for five Eureka listings plus Zayoom", async () => {
     const container = await renderHero();
     const heading = container.querySelector(".rc-offers-table h2");
-    expect(heading?.textContent).toBe("All offers · 2 retailers");
+    // REEA-1773 — the heading is plain shopping language; the retailer count
+    // lives in the rows and the one quiet provenance line.
+    expect(heading?.textContent).toBe("All offers");
     // One row per distinct retailer offer: no duplicate Eureka rows.
     const tableRows = container.querySelectorAll(".rc-offers-table .rc-offer-row");
     expect(tableRows).toHaveLength(2);
@@ -115,8 +117,9 @@ describe("REEA-1162 — product page retailer count and rows", () => {
       (r) => r.querySelector(".rc-retailer-name")?.textContent?.trim() ?? "",
     );
     expect(retailers).toEqual(["Eureka", "Zayoom"]);
-    // The "N retailers answered" line is a retailer count too, not a listing
-    // count (six subtasks, two retailers).
-    expect(container.textContent).toContain("2 retailers answered");
+    // The provenance line counts the retailers with a rendered row (2), never
+    // the six subtask listings.
+    expect(container.querySelector(".rc-stores-line")?.textContent).toContain("2 Kuwait stores");
+    expect(container.textContent).not.toContain("retailers answered");
   });
 });

@@ -34,8 +34,8 @@ describe("REEA-1096 D8 — Arabic timestamps carry قبل", () => {
   });
 
   it("the results subline takes the bare duration, never the checked sentence", () => {
-    // "collected live" / جُمعت مباشرة is already in the template; concatenating
-    // the full checked label produced "جُمعت مباشرة حُدِّث 4 دقائق".
+    // REEA-1773 — the subline is the result count only; the "collected live"
+    // clause moved to the separate quiet provenance line.
     expect(collectedAgeLabel("ar", 240)).toBe("قبل 4 دقائق");
     expect(collectedAgeLabel("en", 240)).toBe("4m ago");
     const ar = fill(getStrings("ar").resultsSubline, {
@@ -45,7 +45,7 @@ describe("REEA-1096 D8 — Arabic timestamps carry قبل", () => {
       offers: 31,
       age: collectedAgeLabel("ar", 240),
     });
-    expect(ar).toContain("جُمعت مباشرة قبل 4 دقائق");
+    expect(ar).toBe("7 نتائج لـ«iPhone 17 Pro»");
     expect(ar).not.toContain("حُدِّث");
   });
 });

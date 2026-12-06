@@ -60,12 +60,14 @@ describe("REEA-1493 — first-flush reserves on the streamed results shell", () 
     expect(html).toContain('data-meta-ghost="true"');
   });
 
-  it("makes the coverage ghost ride the settled line's own class and box", () => {
+  it("no longer reserves a coverage-line box (the coverage sentence is gone)", () => {
     const html = renderToStaticMarkup(
       <ResultsClient query="laptop" page={1} country={null} stages={[PENDING]} laneTotal={20} locale="ar" />,
     );
-    expect(html).toContain('class="meta-stamp coverage-line rc-coverage-top"');
-    expect(html).toContain('data-coverage-ghost="true"');
+    // REEA-1773 — the coverage sentence was removed, so a hidden coverage
+    // ghost would reserve space that the settled page never fills.
+    expect(html).not.toContain("data-coverage-ghost");
+    expect(html).toContain('data-meta-ghost="true"');
   });
 
   it("reserves the zero-hero honesty slot for a category word", () => {

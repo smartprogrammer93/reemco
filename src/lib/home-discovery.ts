@@ -462,7 +462,7 @@ export interface HomeDiscoveryCopy {
 
 export const HOME_DISCOVERY_COPY: Record<"en" | "ar", HomeDiscoveryCopy> = {
   en: {
-    retailerStripTitle: "Retailers checked live",
+    retailerStripTitle: "Kuwait retailers",
     priceDropsTitle: "Price drops right now",
     categoriesTitle: "Browse categories",
     methodTitle: "How we compare",
@@ -483,7 +483,7 @@ export const HOME_DISCOVERY_COPY: Record<"en" | "ar", HomeDiscoveryCopy> = {
     liveNote: "live",
   },
   ar: {
-    retailerStripTitle: "متاجر تم فحصها مباشرة",
+    retailerStripTitle: "متاجر كويتية",
     priceDropsTitle: "انخفاضات الأسعار الآن",
     categoriesTitle: "تصفح الفئات",
     methodTitle: "كيف نقارن",

@@ -19,7 +19,9 @@ const stripComments = (css: string) => css.replace(/\/\*[\s\S]*?\*\//g, "");
 describe("REEA-1592 — PDP media loading fill", () => {
   it("renders one empty aria-hidden fill before the hero image", () => {
     const fillAt = hero.indexOf('<span className="rc-media-skeleton" aria-hidden />');
-    const imageAt = hero.indexOf("<ProxyRetryImage src={src}", fillAt);
+    // REEA-1773 — the photo now goes through SafeProductImage so a failed
+    // decode swaps to the category glyph instead of leaving an empty box.
+    const imageAt = hero.indexOf("<SafeProductImage src={src}", fillAt);
     expect(fillAt).toBeGreaterThan(-1);
     expect(imageAt).toBeGreaterThan(fillAt);
     // The fill carries no copy: the honesty sentence already rides the shell.

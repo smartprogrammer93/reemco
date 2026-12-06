@@ -213,23 +213,15 @@ export function DegradedPanel({
 /** Empty search: exact spec strings, the three suggestion chips and the
  *  left-aligned ledger grid. The pre-filled retry field stays (REEA-964
  *  FR-1.2) directly under the chips. */
-/** Arabic counted-noun form for a retailer count (EN keeps the "{n} RETAILERS"
- *  mono grammar). Presentation only — the number is the run's own. */
-function retailerCountLabel(t: ReturnType<typeof getStrings>, n: number): string {
-  if (n === 1) return t.retailerCountOne;
-  if (n === 2) return t.retailerCountTwo;
-  if (n >= 3 && n <= 10) return fill(t.retailerCountFew, { n });
-  return fill(t.retailerCountMany, { n });
-}
-
 export function EmptySearchPanel({
   query,
-  checked,
   country,
   locale,
   children,
 }: {
   query: string;
+  /** The dispatched lane total; kept for callers, no longer printed
+   *  (REEA-1773 retired the "N RETAILERS CHECKED LIVE" counter). */
   checked: number;
   country: CountryCode | null;
   locale?: Locale;
@@ -249,7 +241,7 @@ export function EmptySearchPanel({
       aria-labelledby="rc-empty-title"
     >
       <p className="rc-empty-kicker" data-empty-kicker="true">
-        {fill(t.emptyKicker, { n: checked, retailers: retailerCountLabel(t, checked) })}
+        {t.emptyKicker}
       </p>
       <h2 id="rc-empty-title" className="rc-empty-title" data-empty-title="true">
         {fill(t.emptyTitle, { q: query })}

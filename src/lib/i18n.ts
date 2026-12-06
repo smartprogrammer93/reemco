@@ -256,9 +256,10 @@ const en = {
   // an 8px mono kicker names the live check, the heading echoes the query, and
   // the copy says plainly that nothing was invented to fill the page. This
   // supersedes the REEA-964 FR-1.1 "No match found" copy on the makeover.
-  emptyKicker: "NO MATCH · {n} RETAILERS CHECKED LIVE",
-  // Arabic counted-noun forms for the kicker/announcer (1 متجر واحد, 2 متجرين,
-  // 3–10 متاجر, 11+ متجرًا) — never "1 متجرًا".
+  // REEA-1773 — the zero page keeps the plain "no match" statement; the
+  // "N RETAILERS CHECKED LIVE" counter was the run's own plumbing.
+  emptyKicker: "NO MATCH",
+  // Arabic counted-noun forms retained for the store-count phrase.
   retailerCountOne: "1 retailer",
   retailerCountTwo: "2 retailers",
   retailerCountMany: "{n} retailers",
@@ -557,10 +558,17 @@ const en = {
   railDisclosure: "How coverage is counted",
   railDisclosureBody: "A retailer counts as answered only when its adapter returned at least one kept offer during this live run. No response means it errored, timed out or missed the completion budget.",
   collectionLogHeading: "Collection log",
+  /* REEA-1773 — accessible name for the PDP's one quiet provenance line. */
+  productProvenanceAria: "Prices and stores",
   collectionAutoCheck: "Auto-check in 30s · {n} of {total} answered",
   resultsHeading: "{q} prices in {country}",
   resultsHeadingAll: "All products prices in {country}",
-  resultsSubline: "{n} {unit} for “{q}” · {offers} retailer offers · collected live {age}",
+  /* REEA-1773 — ONE quiet provenance line for every shopper surface, replacing
+     the counters, PARTIAL stamps and coverage explanations. {stores} is a
+     pluralised store phrase from storesNoun(), {age} a humanised duration
+     ("2 h ago"). */
+  storesLine: "Prices from {stores} · updated {age}",
+  resultsSubline: "{n} {unit} for “{q}”",
   productsWord: "products",
   retailerOffersWord: "retailer offers",
   legendSummary: "What the status labels mean",
@@ -588,7 +596,7 @@ const en = {
   /* REEA-1417 — the qualified label while a must-carry retailer is missing:
      a market-wide "best" claim is unverifiable when Xcite/Jarir/Eureka/Sultan
      Center did not answer, so the card names the responding population. */
-  bestPriceAmongResponding: "BEST PRICE AMONG RESPONDING RETAILERS",
+  bestPriceAmongResponding: "Best price",
   /* REEA-1359 / Mizan §3.3 item 4 — the delta between this entry's best
      effective price and its next-cheapest offer, 9px mono. */
   priceDeltaBelowNext: "↓ {x} below next best",
@@ -642,7 +650,7 @@ const en = {
   checkedJustNow: "Checked just now",
   offerGo: "Go",
   offerGoTo: "Go to {x}",
-  offersTableTitle: "All offers · {n} retailers",
+  offersTableTitle: "All offers",
   /* REEA-1192 — the pending skeleton has no count yet, so it must not print
      the `{n}` placeholder as an ellipsis ("All offers · … retailers"). */
   offersTableTitlePending: "All offers",
@@ -927,7 +935,7 @@ const ar: typeof en = {
   // REEA-1362 — AR side of the empty-search state (Mizan §3.13), authored not
   // translated word-for-word: the kicker names the live check, the heading
   // echoes the shopper's query, and the copy promises no invented results.
-  emptyKicker: "لا مطابقة · {retailers} تم التحقق منها مباشرةً",
+  emptyKicker: "لا مطابقة",
   retailerCountOne: "متجر واحد",
   retailerCountTwo: "متجرين",
   retailerCountMany: "{n} متجرًا",
@@ -1152,10 +1160,14 @@ const ar: typeof en = {
   railDisclosure: "كيف تُحسب التغطية",
   railDisclosureBody: "يُحتسب المتجر مستجيبًا فقط عندما يعيد محوّله عرضًا واحدًا محتفظًا به على الأقل خلال هذا التشغيل المباشر. دون رد يعني خطأ أو مهلة أو تجاوز ميزانية الإكمال.",
   collectionLogHeading: "سجل الجمع",
+  productProvenanceAria: "الأسعار والمتاجر",
   collectionAutoCheck: "فحص تلقائي بعد 30 ثانية · {n} من {total} استجاب",
   resultsHeading: "أسعار {q} في {country}",
   resultsHeadingAll: "أسعار كل المنتجات في {country}",
-  resultsSubline: "{n} {unit} لـ«{q}» · {offers} عرضًا من المتاجر · جُمعت مباشرة {age}",
+  /* REEA-1773 — {stores} comes from storesNoun(), which owns the Arabic
+     plural (1 / 2 / 3–10 / 11+) and the "Kuwait" qualifier. */
+  storesLine: "الأسعار من {stores} · حُدِّثت {age}",
+  resultsSubline: "{n} {unit} لـ«{q}»",
   productsWord: "منتجات",
   retailerOffersWord: "عروض المتاجر",
   legendSummary: "ماذا تعني حالات التحقق",
@@ -1176,7 +1188,7 @@ const ar: typeof en = {
   /* REEA-1359 / Mizan §3.3 — the Arabic ledger labels (no uppercase in AR). */
   bestEffectivePriceLabel: "أفضل سعر فعلي",
   /* REEA-1417 — the Arabic equivalent of the qualified label. */
-  bestPriceAmongResponding: "أفضل سعر بين المتاجر المستجيبة",
+  bestPriceAmongResponding: "أفضل سعر",
   priceDeltaBelowNext: "↓ {x} أقل من العرض التالي",
   searchResultsAria: "نتائج البحث",
   offersForAria: "عروض {x}",
@@ -1213,7 +1225,7 @@ const ar: typeof en = {
   checkedJustNow: "حُدِّث الآن",
   offerGo: "اذهب",
   offerGoTo: "اذهب إلى {x}",
-  offersTableTitle: "كل العروض · {n} متاجر",
+  offersTableTitle: "كل العروض",
   offersTableTitlePending: "كل العروض",
   viewAllOffers: "عرض كل {n} عروض",
   cardMoreDetails: "الكوبونات والإكسسوارات والتفاصيل",
@@ -1327,6 +1339,38 @@ export function localeDir(locale: Locale): "rtl" | "ltr" {
 export function fill(tpl: string, values: Record<string, string | number>): string {
   return tpl.replace(/\{(\w+)\}/g, (_, key: string) => String(values[key] ?? ""));
 }
+
+/**
+ * REEA-1773 — the store phrase for the one quiet provenance line. Arabic needs
+ * its own counted-noun forms (متجر واحد / متجرين / 3–10 متاجر / 11+ متجرًا), so
+ * the phrase is built here rather than translated word-for-word. Pure in
+ * (locale, n): no clock, no locale object, so SSR and hydration agree.
+ */
+export function storesNoun(locale: Locale, n: number): string {
+  const count = Math.max(0, Math.floor(n));
+  if (locale === "en") {
+    return count === 1 ? "1 Kuwait store" : `${count} Kuwait stores`;
+  }
+  if (count === 1) return "متجر واحد في الكويت";
+  if (count === 2) return "متجرين في الكويت";
+  if (count >= 3 && count <= 10) return `${count} متاجر في الكويت`;
+  return `${count} متجرًا في الكويت`;
+}
+
+/**
+ * REEA-1773 — the one quiet line: "Prices from N Kuwait stores · updated
+ * 2 h ago". `age` must come from a baked server clock (see relative-time.ts),
+ * never from Date.now() inside a client render.
+ */
+export function storesLineText(locale: Locale, n: number, age: string | null): string {
+  const t = getStrings(locale);
+  if (n <= 0) return "";
+  return fill(t.storesLine, {
+    stores: storesNoun(locale, n),
+    age: age ?? t.dateUnknown,
+  });
+}
+
 
 /**
  * REEA-930 scope 1 — localized short age for offer-CTA freshness lines, the

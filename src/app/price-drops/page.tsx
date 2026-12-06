@@ -6,7 +6,6 @@ import { collectLiveResultsStagedAdmitted, type LiveSearchStages } from "@/lib/c
 import { readLaneRetirement } from "@/lib/collect/lane-health";
 import { readUnreachableLanes } from "@/lib/collect/zone-status";
 import { CATEGORY_SURFACES, categoryHref } from "@/lib/categories";
-import { fill } from "@/lib/i18n";
 import { resolveRequestLocale } from "@/lib/i18n-server";
 import { localeAlternates } from "@/lib/locale-url";
 import { siteOrigin } from "@/lib/site-origin";
@@ -63,10 +62,7 @@ export default async function PriceDrops() {
   const renderStartMs = bakedNowMs();
 
   // The same dead-lane and reachability reads every live serve path applies.
-  const [retirement, unreachableLanes] = await Promise.all([
-    readLaneRetirement(),
-    readUnreachableLanes(),
-  ]);
+  const [retirement] = await Promise.all([readLaneRetirement(), readUnreachableLanes()]);
 
   const runs: PriceDropRun[] = await Promise.all(
     PRICE_DROP_QUERIES.map(async (term) => {
@@ -134,17 +130,12 @@ export default async function PriceDrops() {
         </p>
         <h1>{copy.title}</h1>
         <p className="rc-cat-blurb">{copy.blurb}</p>
-        <p className="rc-cat-live-note">{copy.method}</p>
-        <p className="rc-cat-terms">
-          {fill(copy.liveNote, { terms: PRICE_DROP_QUERIES.join(" · ") })}
-        </p>
       </header>
 
       <PriceDropListingView
         listing={listing}
         locale={locale}
         nowMs={renderStartMs}
-        unreachableLanes={unreachableLanes}
       />
 
       <nav aria-label={copy.browseCategories} className="rc-cat-other">

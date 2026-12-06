@@ -20,7 +20,7 @@
  * flash fills the first viewport and the footer never paints inside it.
  */
 import { resolveRequestLocale } from "@/lib/i18n-server";
-import { HeadingGhost, StampGhost } from "@/components/SkeletonSlots";
+import { HeadingGhost, MetaGhost } from "@/components/SkeletonSlots";
 import { CollectionLoadingPanel } from "@/components/ResultsStateLibrary";
 // REEA-1395 — the loading boundary renders inside the layout, so its segment
 // graph names the external app sheet too (deduped with the page import).
@@ -41,7 +41,10 @@ export default async function ResultsLoading() {
     >
       <CollectionLoadingPanel locale={locale} />
       <HeadingGhost />
-      <StampGhost locale={locale} />
+      {/* REEA-1773 — the coverage sentence is gone, so the flash reserves the
+          count line's own box instead of a coverage-line ghost that would
+          collapse after the stream. */}
+      <MetaGhost />
     </div>
   );
 }

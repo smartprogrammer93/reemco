@@ -11,11 +11,11 @@
  * paints, never from the payload it could have painted. A zero shelf says so
  * in words and offers category/search paths out instead of a dead end.
  */
-import Image from "next/image";
 import LocaleLink from "@/components/LocaleLink";
-import ProxyRetryImage from "@/components/ProxyRetryImage";
+import SafeProductImage from "@/components/SafeProductImage";
+import StoresLine from "@/components/StoresLine";
 import { fill, getStrings, type Locale } from "@/lib/i18n";
-import { isProxiedImageSrc, proxiedImageSrc } from "@/lib/image-proxy";
+import { proxiedImageSrc } from "@/lib/image-proxy";
 import { localizedAgeFor } from "@/lib/relative-time";
 import {
   priceDropCopy,
@@ -31,7 +31,6 @@ export interface PriceDropListingViewProps {
   /** The one server clock this render was baked with. */
   nowMs: number;
   /** Lanes the reachability record says this egress cannot reach. */
-  unreachableLanes?: readonly string[];
 }
 
 function EmptyState({
@@ -73,13 +72,6 @@ function DropRow({
   const checked =
     item.checkedAtEpochMs != null ? localizedAgeFor(locale, item.checkedAtEpochMs, nowMs) : null;
   const thumb = proxiedImageSrc(item.image);
-  const monogram = item.title
-    .split(/\s+/)
-    .filter(Boolean)
-    .slice(0, 2)
-    .map((word) => word[0])
-    .join("")
-    .toUpperCase();
   const imageAlt = fill(t.productImageAlt, { x: item.title });
 
   return (
@@ -89,34 +81,12 @@ function DropRow({
         {String(index + 1).padStart(2, "0")}
       </span>
       <span className="rc-pd-thumb">
-        {thumb ? (
-          isProxiedImageSrc(thumb) ? (
-            <ProxyRetryImage src={thumb} alt={imageAlt} width={72} height={72} />
-          ) : (
-            <Image
-              src={thumb}
-              alt={imageAlt}
-              width={72}
-              height={72}
-              sizes="72px"
-              unoptimized
-              referrerPolicy="no-referrer"
-            />
-          )
-        ) : (
-          <span className="rc-pd-monogram" role="img" aria-label={imageAlt}>
-            {monogram}
-          </span>
-        )}
+        <SafeProductImage src={thumb} alt={imageAlt} title={item.title} width={72} height={72} sizes="72px" />
       </span>
       <div className="rc-pd-main">
         <div className="rc-pd-headline">
           <span className="rc-pd-title" title={item.title}>
             <bdi>{item.title}</bdi>
-          </span>
-          <span className="rc-drop-live">
-            <span className="rc-status-sq" aria-hidden />
-            {copy.liveLabel}
           </span>
         </div>
         <div className="rc-pd-figures">
@@ -145,7 +115,6 @@ export default function PriceDropListingView({
   listing,
   locale,
   nowMs,
-  unreachableLanes,
 }: PriceDropListingViewProps) {
   const copy = priceDropCopy(locale);
 
@@ -163,34 +132,27 @@ export default function PriceDropListingView({
     listing.items.length === 1
       ? fill(copy.countOne, { m: retailers })
       : fill(copy.countLine, { n: listing.items.length, m: retailers });
-  const terms = listing.queries.join(" · ");
-  // REEA-1749 AC4 — a lane named "not reached" may not have an offer row on
-  // the same page. The reachability record is a probe of PLAIN hops; a lane
-  // that still painted a stored/last-good row DID reach this page, so live
-  // evidence wins over the stale record. Filter by the rows actually rendered
-  // here, never by a second bundled list.
-  const renderedMerchants = new Set(
-    listing.items.map((item) => item.merchant.trim().toLowerCase()).filter(Boolean),
-  );
-  const unreachable = (unreachableLanes ?? []).filter((name) => {
-    const key = name.trim().toLowerCase();
-    return key.length > 0 && !renderedMerchants.has(key);
-  });
-
+  // REEA-1773 — the seed terms are plumbing; the page states one quiet
+  // provenance line instead: how many Kuwait stores these rows come from and
+  // when the newest of them was checked.
+  const newestCheck = listing.items.reduce((max, item) => {
+    const ms = item.checkedAtEpochMs ?? NaN;
+    return Number.isFinite(ms) && ms > max ? ms : max;
+  }, 0);
   return (
     <section className="rc-pd-section" aria-labelledby="price-drops-heading">
       <div className="rc-pd-status">
         <p className="rc-pd-count" id="price-drops-heading" role="status">
           {countLine}
         </p>
-        <p className="rc-pd-method">{copy.method}</p>
-        <p className="rc-pd-terms">{fill(copy.liveNote, { terms })}</p>
-        {listing.partial ? <p className="rc-pd-note">{copy.partialNote}</p> : null}
+        <StoresLine
+          stores={retailers}
+          collectedAt={newestCheck > 0 ? new Date(newestCheck).toISOString() : undefined}
+          nowMs={nowMs}
+          locale={locale}
+        />
         {listing.crossMarketFallback ? (
           <p className="rc-pd-note">{copy.crossMarketNote}</p>
-        ) : null}
-        {unreachable.length > 0 ? (
-          <p className="rc-pd-note">{fill(copy.unreachableNote, { names: unreachable.join(", ") })}</p>
         ) : null}
       </div>
       <div className="rc-pd-list">

@@ -178,17 +178,21 @@ describe("REEA-1359 — 64px collection strip", () => {
     expect(counts.settled).toBe(true);
   });
 
-  it("renders the strip with a segmented bar and the PARTIAL stamp", () => {
-    const { container } = render(<CollectionStrip laneTotal={21} locale="en" />);
+  it("renders the one quiet provenance line instead of the counters and stamp", () => {
+    const notes = Array.from({ length: 11 }, (_, i) => ({ merchant: `M${i}`, hits: 2 }));
+    const snap: LiveSearchResult = { products: [], notes, settled: true, collectedAt: COLLECTED };
+    const { container } = render(
+      <CollectionStrip snapshot={snap} laneTotal={11} locale="en" nowMs={RENDER_MS} />,
+    );
     const strip = container.querySelector("[data-collection-strip]");
     expect(strip).toBeTruthy();
-    expect(strip?.getAttribute("data-collection-partial")).toBe("true");
-    expect(container.querySelector("[data-collection-segmented]")).toBeTruthy();
-    expect(container.querySelector("[data-collection-partial-stamp]")?.textContent).toBe("PARTIAL");
-    // REEA-1362 — the first paint now states the spec §4.2 compact line
-    // ("0 / 21 ANSWERED · COLLECTING") instead of the three-part partial
-    // line; the segmented bar still encodes the 21 collecting lanes.
-    expect(strip?.textContent).toMatch(/0 ?\/ ?21 ANSWERED · COLLECTING/);
+    expect(strip?.getAttribute("data-collection-phase")).toBe("complete");
+    expect(strip?.textContent).toContain("Prices from 11 Kuwait stores · updated 1 min ago");
+    // REEA-1773 — no segmented bar, PARTIAL stamp or ANSWERED counter.
+    expect(container.querySelector("[data-collection-segmented]")).toBeNull();
+    expect(container.querySelector("[data-collection-partial-stamp]")).toBeNull();
+    expect(strip?.textContent).not.toContain("ANSWERED");
+    expect(strip?.textContent).not.toContain("PARTIAL");
   });
 
   it("derives a deterministic Kuwait clock from the ISO stamp", () => {

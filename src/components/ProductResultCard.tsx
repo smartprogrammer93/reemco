@@ -1,6 +1,5 @@
 import LocaleLink, { useDocumentLocale } from "@/components/LocaleLink";
 import { useProbeTag } from "@/components/ProbeProvider";
-import Image from "next/image";
 import type { NormalizedProduct, PriceOffer, ProductAlternative } from "@/types/product";
 import { buildProductHref, buildResultsHref, type CountryCode } from "@/lib/country";
 // REEA-1714 — offer CTAs and product links keep the URL-borne probe tag.
@@ -46,8 +45,9 @@ import { LiveAge } from "@/components/OfferCtaLabel";
 import { resolveOfferUrl } from "@/lib/links";
 import { formatSeenRangeLabel } from "@/lib/seen-range";
 import { cleanDisplayTitle, displayTitleChanged } from "@/lib/display-title";
-import { isProxiedImageSrc, proxiedImageSrc } from "@/lib/image-proxy";
-import ProxyRetryImage from "@/components/ProxyRetryImage";
+import { proxiedImageSrc } from "@/lib/image-proxy";
+import SafeProductImage from "@/components/SafeProductImage";
+import ProductImageFallback from "@/components/ProductImageFallback";
 import { clientLocale, fill, getStrings, type Locale } from "@/lib/i18n";
 import { localeHref } from "@/lib/locale-url";
 import FreshnessBadge from "@/components/FreshnessBadge";
@@ -144,15 +144,6 @@ function RetailerChip({ children }: { children: React.ReactNode }) {
   );
 }
 
-function CategoryGlyph() {
-  return (
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.4} width={44} height={44} aria-hidden>
-      <path d="M3 9.5 5.5 4h13L21 9.5V20H3V9.5Z" />
-      <path d="M3 9.5h18M8.5 13.5h7" />
-    </svg>
-  );
-}
-
 /** Card media: the retailer's real product image at recognition scale. The
  *  frame reserves its geometry and shows the category glyph when no image
  *  exists — never a broken icon, never an invented placeholder product.
@@ -191,9 +182,7 @@ function CardMedia({
   if (!src) {
     return (
       <div className="rc-card-media">
-        <span className="rc-media-glyph" aria-hidden>
-          <CategoryGlyph />
-        </span>
+        <ProductImageFallback title={product.title} size={96} />
         <div className="rc-card-share">
           <ShareMenu
             product={product}
@@ -211,19 +200,14 @@ function CardMedia({
   }
   return (
     <div className="rc-card-media">
-      {isProxiedImageSrc(src) ? (
-        <ProxyRetryImage src={src} alt={alt} width={160} height={160} />
-      ) : (
-        <Image
-          src={src}
-          alt={alt}
-          width={160}
-          height={160}
-          sizes="(max-width: 640px) 100px, 160px"
-          unoptimized
-          referrerPolicy="no-referrer"
-        />
-      )}
+      <SafeProductImage
+        src={src}
+        alt={alt}
+        title={product.title}
+        width={160}
+        height={160}
+        sizes="(max-width: 640px) 100px, 160px"
+      />
       <div className="rc-card-share">
         <ShareMenu
           product={product}
@@ -256,32 +240,19 @@ function ThumbRow({ product }: { product: NormalizedProduct }) {
   if (urls.length === 0) return null;
   return (
     <div className="flex shrink-0 items-center gap-2">
-      {urls.map((src) =>
-        isProxiedImageSrc(src) ? (
-          <ProxyRetryImage
-            key={src}
-            src={src}
-            alt=""
-            width={64}
-            height={64}
-            className="h-16 w-16 rounded-none object-contain"
-            style={{ background: "var(--rc-canvas)" }}
-          />
-        ) : (
-          <Image
-            key={src}
-            src={src}
-            alt=""
-            width={64}
-            height={64}
-            sizes="64px"
-            unoptimized
-            referrerPolicy="no-referrer"
-            className="h-16 w-16 rounded-none object-contain"
-            style={{ background: "var(--rc-canvas)" }}
-          />
-        ),
-      )}
+      {urls.map((src) => (
+        <SafeProductImage
+          key={src}
+          src={src}
+          alt=""
+          title={product.title}
+          width={64}
+          height={64}
+          sizes="64px"
+          className="h-16 w-16 rounded-none object-contain"
+          style={{ background: "var(--rc-canvas)" }}
+        />
+      ))}
     </div>
   );
 }

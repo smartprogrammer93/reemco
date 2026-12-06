@@ -84,16 +84,6 @@ export default async function RootLayout({ children }: LayoutProps<"/">) {
   // means no attribute: the shipped @media (prefers-color-scheme: dark) rules
   // keep following the OS, exactly as before this change.
   const theme = await resolveRequestTheme();
-  // REEA-1292 — one baked dateline for the whole document. This is a server
-  // component, so the reading is taken once per request and never recomputed
-  // on hydration; the label is localized chrome, the digits stay Latin.
-  // eslint-disable-next-line react-hooks/purity -- server render clock.
-  const datelineTime = new Intl.DateTimeFormat("en-GB", {
-    hour: "2-digit",
-    minute: "2-digit",
-    timeZone: "Asia/Kuwait",
-    hour12: false,
-  }).format(new Date());
   const dir = localeDir(locale);
   const t = getStrings(locale);
   // REEA-1321 — the language switch target is built on the SERVER from the
@@ -185,9 +175,6 @@ export default async function RootLayout({ children }: LayoutProps<"/">) {
               <LocaleLink href="/#categories">{t.navCategories}</LocaleLink>
               <LocaleLink href="/about">{t.menuHowCompare}</LocaleLink>
             </nav>
-            <span className="rc-dateline" aria-hidden="true">
-              KUWAIT · KWD · {t.datelineLive} {datelineTime}
-            </span>
             <div className="rc-header-actions">
               <LocaleToggle locale={locale} switchHref={switchHref} />
               <ThemeToggle locale={locale} initialTheme={theme} />
@@ -229,9 +216,7 @@ export default async function RootLayout({ children }: LayoutProps<"/">) {
                 <LocaleLink href="/contact">{t.footerContact}</LocaleLink>
               </nav>
             </div>
-            <p className="rc-footer-legal">
-              {t.legalLine} · {t.datelineLive} {datelineTime}
-            </p>
+            <p className="rc-footer-legal">{t.legalLine}</p>
           </div>
         </footer>
         </LocaleProvider>

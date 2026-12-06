@@ -176,26 +176,29 @@ describe("REEA-1372 AC3 — a zero-Kuwait page states it plainly", () => {
 });
 
 describe("REEA-1372 AC4 — the served strip counts match the painted shelf", () => {
-  it("renders the server-folded counts beside the first card flush, not 0/total", () => {
+  it("renders the server-folded store count beside the first card flush", () => {
     const html = renderToStaticMarkup(
       <CollectionStrip
         laneTotal={21}
         seedCounts={{ answered: 9, noOffers: 0, collecting: 12, noResponse: 0, total: 21, settled: false }}
       />,
     );
-    expect(html).toContain("9/21 ANSWERED");
-    expect(html).toContain("12 COLLECTING");
-    expect(html).not.toContain("0 / 21 ANSWERED");
+    // REEA-1773 — the quiet line carries the ledger's real answered figure;
+    // the ANSWERED / COLLECTING counters are retired.
+    expect(html).toContain("Prices from 9 Kuwait stores");
+    expect(html).not.toContain("ANSWERED");
+    expect(html).not.toContain("COLLECTING");
   });
 
-  it("REEA-1478 — a pending first paint states the store count, not a false 0 answered", () => {
+  it("REEA-1478 — a pending first paint states the check, not a false 0 answered", () => {
     const html = renderToStaticMarkup(<CollectionStrip laneTotal={21} loading />);
-    expect(html).toContain("21 STORES");
+    expect(html).toContain("Checking live stores…");
+    expect(html).not.toContain("21 STORES");
     expect(html).not.toContain("0 / 21 ANSWERED");
     expect(html).not.toContain("COLLECTING");
   });
 
-  it("the 1280 rail claims no count before a snapshot lands, then prints the real one", () => {
+  it("the 1280 rail is filters only, with no live-collection counter", () => {
     const base = {
       country: null,
       showOutOfStock: false,
@@ -203,14 +206,15 @@ describe("REEA-1372 AC4 — the served strip counts match the painted shelf", ()
       onToggleStock: () => {},
       onRefresh: () => {},
     } as const;
-    // Static fallback: no dispatched lanes known yet → no false "0/0 answered".
     const empty = renderToStaticMarkup(<ResultsRail {...base} />);
-    expect(empty).not.toContain("0/0 answered");
-    // Server-folded seed: the served document carries the run's real count.
+    expect(empty).toContain("Filters");
+    expect(empty).not.toContain("answered");
+    // The server-folded seed no longer changes the rail's copy.
     const snap = { notes: [{ merchant: "Xcite", hits: 1 }], products: [], settled: true };
     const seeded = renderToStaticMarkup(
       <ResultsRail {...base} stages={[Promise.resolve(snap)]} seedSnap={snap} />,
     );
-    expect(seeded).toContain("1/1 answered");
+    expect(seeded).toContain("Filters");
+    expect(seeded).not.toContain("answered");
   });
 });

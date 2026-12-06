@@ -182,14 +182,27 @@ export default function ResultsStickySearch({
         <p className="rc-results-sort">{t.sortBestEffective}</p>
       </div>
 
-      {/* Sticky twin — only after the headline scrolls out. It is display:none
-          until then, so the duplicate field never adds a hidden focus stop. */}
+      {/* REEA-1773 — the sticky bar is a status row, not a second search box:
+          the query is shown as text and only the Filters sheet stays reachable
+          once the in-flow row has scrolled away. */}
       <div
         className="rc-sticky-search"
         data-sticky-search="true"
         data-sticky-visible={visible ? "true" : "false"}
       >
-        {renderForm("results-sticky-q")}
+        <p className="rc-sticky-query">
+          <bdi>{query}</bdi>
+        </p>
+        <button
+          type="button"
+          className="btn-secondary rc-sticky-search-filters"
+          data-filters-sheet-trigger="true"
+          aria-haspopup="dialog"
+          aria-expanded={sheetOpen}
+          onClick={openSheet}
+        >
+          {fill(t.filtersTrigger, { n: activeFilters })}
+        </button>
       </div>
 
       <dialog

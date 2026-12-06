@@ -212,7 +212,7 @@ async function renderHero(renderStartMs?: number) {
   });
   return {
     checked: Array.from(document.querySelectorAll(".rc-checked")).map((e) => e.textContent),
-    note: Array.from(document.querySelectorAll(".rc-product-meta")).map((e) => e.textContent),
+    note: Array.from(document.querySelectorAll(".rc-stores-line")).map((e) => e.textContent),
   };
 }
 

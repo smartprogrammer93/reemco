@@ -3,7 +3,6 @@ import ResultsPageViewBeacon from "@/components/ResultsPageViewBeacon";
 import ResultsStructuredData from "@/components/ResultsStructuredData";
 // REEA-1689 — the explicit PARTIAL stamp a degraded serve paints above the
 // last-good shelf (shelf time, age, missing lanes, same-query re-check).
-import PartialShelfStamp from "@/components/PartialShelfStamp";
 import { Suspense } from "react";
 import { collectLiveResultsStagedAdmitted } from "@/lib/collect/live-search";
 import type { AdapterTelemetry, LiveSearchResult, LiveSearchStages } from "@/lib/collect/live-search";
@@ -1061,14 +1060,6 @@ export default async function ResultsPage({
 
   return (
     <div className="results-viewport-reserve rc-page w-full py-6">
-      {/* REEA-1689 — the degrade path's honesty surface. It reads the SAME
-          final snapshot the shelf paints, so it renders ONLY when that
-          snapshot is the stored last-good shelf (a collection window or a
-          failed fan-out), never on a normal live serve. Suspense keeps it off
-          the first-flush path: the shelf/query bar still flushes first. */}
-      <Suspense fallback={null}>
-        <PartialShelfStamp stage={seededStaged.final} locale={locale} />
-      </Suspense>
       {/* REEA-1168 / REEA-1212 — Product/Offer JSON-LD for the offers this run
           actually painted. It folds the SAME staged promises ResultsClient
           paints through the renderer's own paint chain (no second fan-out, no

@@ -7519,3 +7519,43 @@ html[lang="ar"] *{
   }
 }
 
+
+/* REEA-1773 — the one quiet provenance line ("Prices from 7 Kuwait stores ·
+   updated 2 hr ago") and the neutral image fallback it pairs with. */
+.rc-stores-line {
+  font: var(--rc-text-small);
+  color: var(--rc-muted);
+  margin-block: 6px 10px;
+}
+.rc-media-glyph {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--rc-muted);
+  background: var(--rc-canvas);
+  border: 1px solid var(--rc-line);
+}
+.rc-card-media .rc-media-glyph {
+  position: absolute;
+  inset: 0;
+  border: 0;
+}
+.rc-product-provenance {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 12px;
+  margin-block-start: 12px;
+}
+.rc-product-provenance .rc-stores-line {
+  margin: 0;
+}
+.rc-sticky-query {
+  font: var(--rc-text-small);
+  color: var(--rc-ink);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  min-inline-size: 0;
+  flex: 1 1 auto;
+}

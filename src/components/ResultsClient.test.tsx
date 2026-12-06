@@ -1064,16 +1064,12 @@ describe("coverage line (REEA-290)", () => {
       );
     });
     const text = document.body.textContent ?? "";
-    // REEA-1096 D7: names are bdi.lat isolates, so assert the readable text
-    // (tags/comment seams no longer sit inside the sentence).
-    // REEA-1770 — no foreign-market suffix any more: every dispatched lane is
-    // a Kuwait storefront, so the coverage sentence names the store only.
-    expect(text).toContain("No response from Jarir.");
-    // …while the responding retailer's live offer still renders beside it.
-    expect(text).toContain("Prices from Xcite.");
+    // REEA-1773 — the named-miss banner is gone; the one quiet line counts the
+    // retailer whose offer actually renders.
+    expect(text).not.toContain("No response from");
+    expect(text).toContain("Prices from 1 Kuwait store");
     expect(text).toContain("Sony WH-1000XM6");
-    // Every named retailer is a bdi.lat isolate (no bidi gluing in AR).
-    expect(document.querySelectorAll(".rc-partial bdi.lat").length).toBeGreaterThanOrEqual(2);
+    expect(document.querySelector(".rc-stores-line")).not.toBeNull();
   });
 
   it("keeps the coverage line out of an all-answered plain snapshot only when notes are empty", async () => {
@@ -1157,13 +1153,13 @@ describe("coverage line (REEA-290)", () => {
       if (done) break;
       html += decoder.decode(value, { stream: true });
     }
-    // Union of painted rows, fixed adapter order: Xcite (block one), Blink and
-    // Jarir (later blocks) — every named merchant has ≥1 row in this markup.
-    // REEA-1096 D7 wraps each name in bdi.lat, so read the stripped text.
+    // The store count follows the painted ledger this render can fold (the
+    // final snapshot's 2 merchants); the served page passes its server-built
+    // ledger so the union's third retailer is counted there. Either way it is
+    // never the responder set's phantom count.
     const text = html.replace(/<!--.*?-->/g, "").replace(/<[^>]+>/g, "");
-    expect(text).toContain("Prices from Xcite, Blink and Jarir.");
-    // A merchant answered-but-displaced must not survive into the stamp…
-    expect(text).not.toContain("Prices from Jarir, Blink.");
+    expect(text).toContain("Prices from 2 Kuwait stores");
+    expect(text).not.toContain("Prices from 3 Kuwait stores");
     // …and A's painted row keeps its name beside it.
     expect(html).toContain("a sony title");
   });
@@ -1261,12 +1257,9 @@ describe("cold-start zero handling (REEA-437)", () => {
     expect(document.querySelector("h1")?.textContent).toContain("wh-1000xm6");
     expect(document.body.textContent).toContain("0 results for");
     expect(document.body.textContent).not.toContain("No matches — try a shorter phrase.");
-    // REEA-574 rev 1 (R1) hides the CONTRIBUTOR half when nothing rendered;
-    // REEA-1068 D1 supersedes its blanket hide for the failure half: a lane
-    // that missed the budget is named, because that is the explanation for
-    // the zero. FINALIZED_EMPTY carries Xcite's timeout, so its name shows —
-    // never a phantom "Prices from …" with no rows behind it.
-    expect(document.body.textContent).toContain("No response from Xcite.");
+    // REEA-1773 — the named-miss banner is retired; a zero shelf makes no
+    // store-count claim (never a phantom "Prices from …" with no rows).
+    expect(document.body.textContent).not.toContain("No response from");
     expect(document.body.textContent).not.toContain("Prices from");
     // The follow-up feed lands the converged live answer — heading + cards.
     const late: LiveSearchResult = { products: SAMPLE_PRODUCTS, notes: [], suggestions: SAMPLE_PRODUCTS };
@@ -1319,7 +1312,9 @@ describe("collecting busy state on the collection strip (REEA-447 R1 / REEA-1362
     const html = renderToStaticMarkup(<LoadingFallback locale="en" />);
     expect(html).toContain('data-collection-strip="true"');
     expect(html).toContain('aria-busy="true"');
-    expect(html).toContain("20 STORES");
+    // REEA-1773 — the flash states the check, not the dispatched denominator.
+    expect(html).toContain("Checking live stores…");
+    expect(html).not.toContain("20 STORES");
     expect(html).not.toContain("0 / 20 ANSWERED");
     expect(html).toContain("WAITING…");
     expect(html.match(/class="rc-state-row"/g)?.length ?? 0).toBe(3);
@@ -1385,25 +1380,27 @@ describe("REEA-721 QA item5 — honest empty in the SERVED streamed document", (
 describe("first-flush reserves (REEA-778)", () => {
   const PENDING: Promise<LiveSearchResult> = new Promise(() => {});
 
-  it("inlines heading-slot + coverage-line reserves into the streamed shell", () => {
+  it("inlines heading-slot + meta reserves into the streamed shell", () => {
     const html = renderToStaticMarkup(
       <ResultsClient query="iPhone 17 Pro" page={1} country={null} stages={[PENDING]} laneTotal={21} locale="en" />,
     );
     // REEA-1069 — the Direction A h1 renders immediately (no heading-slot
-    // ghost is needed); the count subline keeps its stamp reserve.
+    // ghost is needed); the count subline keeps its own reserve. REEA-1773 —
+    // the coverage sentence is gone, so no coverage-line ghost remains.
     expect(html).toContain("<h1>");
     expect(html).toContain("iPhone 17 Pro");
-    // REEA-1493 — the ghost carries the settled line's `rc-coverage-top`
-    // class so the reserve and the settled box share typography.
-    expect(html).toContain('class="meta-stamp coverage-line rc-coverage-top"');
+    expect(html).toContain('data-meta-ghost="true"');
+    expect(html).not.toContain("data-coverage-ghost");
   });
 
-  it("sizes the coverage-line reserve on the locale lh tier (EN 1lh, AR 2lh)", () => {
+  it("reserves the count line's box in both locales, with no coverage ghost", () => {
     const en = renderToStaticMarkup(<LoadingFallback locale="en" />);
     const ar = renderToStaticMarkup(<LoadingFallback locale="ar" />);
-    expect(en).toContain('class="meta-stamp coverage-line rc-coverage-top"');
-    expect(en).toContain("min-height:1lh");
-    expect(ar).toContain("min-height:2lh");
+    for (const html of [en, ar]) {
+      expect(html).toContain('data-meta-ghost="true"');
+      expect(html).toContain('class="rc-results-meta"');
+      expect(html).not.toContain("data-coverage-ghost");
+    }
   });
 });
 
@@ -1498,9 +1495,11 @@ describe("first-flush named-slot ghost (REEA-970)", () => {
     expect(html.match(/class="rc-state-row"/g)?.length ?? 0).toBe(3);
     expect(html).toContain("WAITING…");
     expect(html).not.toContain('class="skeleton-card"');
-    // REEA-1478 — the pending first paint carries the dispatched denominator,
-    // not a "0 answered" claim that would contradict streamed priced rows.
-    expect(html).toContain("21 STORES");
+    // REEA-1773 — the pending first paint states the check, never a
+    // dispatched-denominator or "0 answered" claim that would contradict
+    // streamed priced rows.
+    expect(html).toContain("Checking live stores…");
+    expect(html).not.toContain("21 STORES");
     expect(html).not.toContain("0 / 21 ANSWERED");
   });
 
@@ -1798,20 +1797,13 @@ describe("REEA-1749 — the served surfaces publish ONE coverage ledger", () => 
       );
     });
     const text = (document.body.textContent ?? "").replace(/\s+/g, " ");
-    // AC3 — the summary is the strip's ANSWERED, never a store count minus
-    // failures ("3 of 4 stores answered" would be wrong: Wibi answered empty).
-    expect(text).toContain("2 of 4 stores answered");
-    expect(text).not.toContain("3 of 4 stores answered");
-    // AC2 — the details block prints the five reconciled labels.
-    expect(text).toContain("4 CHECKED");
-    expect(text).toContain("2 ANSWERED");
-    expect(text).toContain("0 NO OFFER");
-    expect(text).toContain("1 FAILED");
-    expect(text).toContain("0 UNAVAILABLE");
-    expect(text).toContain("1 EMPTY");
-    // AC6 — the failed lane is named as no-response, never as answered.
-    expect(text).toContain("No response from Jarir");
-    expect(text).toContain("Prices from Xcite and Eureka");
+    // REEA-1773 — the one quiet line carries the ledger's answered figure (2:
+    // Xcite + Eureka), never a store count minus failures (3 would be wrong:
+    // Wibi answered empty). The five-label details block is retired.
+    expect(text).toContain("Prices from 2 Kuwait stores");
+    expect(text).not.toContain("Prices from 3 Kuwait stores");
+    expect(text).not.toContain("CHECKED");
+    expect(text).not.toContain("No response from");
     expect(text).not.toContain("Prices from Xcite, Eureka and Wibi");
   });
 });

@@ -86,19 +86,20 @@ describe("REEA-1749 AC1/AC2/AC3 — strip and summary share one ledger", () => {
     const html = renderToStaticMarkup(
       <CollectionStrip laneTotal={20} locale="en" ledger={ledger} />,
     );
-    // 13 answered + 4 no-offers (3 no-offer + 1 empty) + 2 no-response + 1 missing = 20.
-    expect(html).toContain("20 CHECKED · 13 ANSWERED · 4 NO OFFERS · 2 NO RESPONSE · 1 MISSING");
-    expect(html).toContain("13 ANSWERED");
-    // AC3 — the summary's answered is the strip's ANSWERED.
+    // REEA-1773 — the strip now states the ledger's answered figure as the
+    // one quiet store-count line; the five-label counter is retired.
+    expect(html).toContain("Prices from 13 Kuwait stores");
+    expect(html).not.toContain("CHECKED");
+    // AC3 — the summary's answered is the same ledger number the strip folds.
     expect(ledgerSummaryText(ledger, "en")).toBe("13 of 20 stores answered");
   });
 
-  it("the AR strip prints the same reconciled arithmetic", () => {
+  it("the AR strip states the same reconciled store count", () => {
     const ledger = fixture();
     const html = renderToStaticMarkup(
       <CollectionStrip laneTotal={20} locale="ar" ledger={ledger} />,
     );
-    expect(html).toContain("20 تم التحقق · 13 استجاب · 4 بلا عروض · 2 بلا رد · 1 لم يرد");
+    expect(html).toContain("الأسعار من 13 متجرًا في الكويت");
     expect(ledgerSummaryText(ledger, "ar")).toBe("استجاب 13 من 20 متجر");
   });
 
@@ -118,7 +119,7 @@ describe("REEA-1749 AC1/AC2/AC3 — strip and summary share one ledger", () => {
     const html = renderToStaticMarkup(
       <CollectionStrip laneTotal={20} locale="en" ledger={ledger} />,
     );
-    expect(html).toContain("9 ANSWERED");
-    expect(html).not.toContain("20 ANSWERED");
+    expect(html).toContain("Prices from 9 Kuwait stores");
+    expect(html).not.toContain("Prices from 20 Kuwait stores");
   });
 });

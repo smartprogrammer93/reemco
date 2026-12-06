@@ -3,9 +3,7 @@
 import { useEffect, useState } from "react";
 import { type CountryCode } from "@/lib/country";
 import { rememberShowOutOfStock } from "@/lib/stock";
-import { clientLocale, fill, getStrings, type Locale } from "@/lib/i18n";
-// REEA-1709 — the ONE funnel basis label every ledger surface cites.
-import { funnelBasisOf } from "@/lib/lane-funnel";
+import { clientLocale, getStrings, type Locale } from "@/lib/i18n";
 import type { LiveSearchResult } from "@/lib/collect/live-search";
 import type { NormalizedProduct } from "@/types/product";
 
@@ -32,69 +30,6 @@ export interface RailFilterCounts {
   SA: number;
   EG: number;
   inStock: number;
-}
-
-function countsOf(
-  snap: RailSnapshot | null,
-  ledgerAnswered?: number,
-): {
-  queried: number;
-  answered: number;
-  empty: number;
-  noResponse: number;
-  collecting: number;
-  partial: boolean;
-} {
-  if (!snap) return { queried: 0, answered: 0, empty: 0, noResponse: 0, collecting: 0, partial: false };
-  const responders = snap.responders;
-  const responded = responders
-    ? responders.answered.length + responders.answeredEmpty.length
-    : snap.notes.filter((n) => !n.error).length;
-  // REEA-1478 - the rail's answered figure is the SAME ledger fold the
-  // collection strip prints: retailers whose offer rows render. A lane that
-  // answered with no kept offer is "answered, no offers", never ANSWERED.
-  const answered =
-    ledgerAnswered ??
-    (responders
-      ? responders.answered.length
-      : snap.notes.filter((n) => !n.error && n.hits > 0).length);
-  const empty =
-    ledgerAnswered != null
-      ? Math.max(0, responded - answered)
-      : responders
-        ? responders.answeredEmpty.length
-        : snap.notes.filter((n) => !n.error && n.hits === 0).length;
-  const noResponse = responders
-    ? responders.noResponse.length
-    : snap.notes.filter((n) => Boolean(n.error)).length;
-  const queried = responders ? responders.queried.length : snap.notes.length;
-  const collecting = Math.max(0, queried - answered - empty - noResponse);
-  return {
-    queried,
-    answered,
-    empty,
-    noResponse,
-    collecting,
-    // REEA-1417 — the rail stamp uses the SAME predicate as the collection
-    // strip: PARTIAL only while lanes are still collecting or a must-carry
-    // lane is missing (the caller supplies that fact). A non-must-carry
-    // no-response must not print PARTIAL over a strip that says complete.
-    partial: collecting > 0,
-  };
-}
-
-function SegBar({ c }: { c: ReturnType<typeof countsOf> }) {
-  const total = Math.max(1, c.queried || c.answered + c.empty + c.noResponse + c.collecting);
-  const seg = (n: number, cls: string) =>
-    n > 0 ? <span key={cls} className={`rc-rail-seg ${cls}`} style={{ inlineSize: `${(n / total) * 100}%` }} /> : null;
-  return (
-    <div className="rc-rail-segbar" aria-hidden>
-      {seg(c.answered, "is-answered")}
-      {seg(c.empty, "is-empty")}
-      {seg(c.collecting, "is-collecting")}
-      {seg(c.noResponse, "is-noresponse")}
-    </div>
-  );
 }
 
 function RailFilters({
@@ -147,52 +82,6 @@ function RailFilters({
   );
 }
 
-function RailLiveCollection({
-  c,
-  locale,
-  mustCarryMiss = false,
-  page = 1,
-}: {
-  c: ReturnType<typeof countsOf>;
-  locale?: Locale;
-  /** REEA-1417 — a must-carry retailer is missing on this serve. */
-  mustCarryMiss?: boolean;
-  /** REEA-1709 — the served page the funnel basis cites. */
-  page?: number;
-}) {
-  const t = getStrings(locale ?? clientLocale());
-  // REEA-1372 — no dispatched lanes known yet (the server fallback, before the
-  // first snapshot lands): print no count rather than a false "0/0 answered"
-  // above a shelf that may already carry priced cards.
-  if (c.queried === 0) return null;
-  return (
-    <div className="rc-rail-section">
-      <span className="rc-rail-heading">{t.railLiveCollection}</span>
-      <SegBar c={c} />
-      <span className="rc-rail-count">
-        {fill(t.railAnswered, { n: c.answered, total: c.queried })}
-        {c.collecting > 0 ? ` · ${fill(t.railCollecting, { n: c.collecting })}` : ""}
-        {c.noResponse > 0 ? ` · ${fill(t.railNoResponse, { n: c.noResponse })}` : ""}
-        {c.empty > 0 ? ` · ${fill(t.railEmptyAnswer, { n: c.empty })}` : ""}
-      </span>
-      {c.partial || mustCarryMiss ? <span className="rc-rail-stamp">{t.railPartial}</span> : null}
-      <span className="rc-rail-note" data-ledger-basis={funnelBasisOf(page)}>{t.railNote}</span>
-    </div>
-  );
-}
-
-function RailDisclosure({ locale }: { locale?: Locale }) {
-  const t = getStrings(locale ?? clientLocale());
-  return (
-    <div className="rc-rail-section">
-      <details className="rc-rail-disclosure">
-        <summary>{t.railDisclosure}</summary>
-        <p>{t.railDisclosureBody}</p>
-      </details>
-    </div>
-  );
-}
-
 function RailBody({
   snap,
   country,
@@ -225,7 +114,6 @@ function RailBody({
   /** REEA-1709 — the served page the funnel basis cites. */
   page?: number;
 }) {
-  const c = countsOf(snap, ledgerAnswered);
   return (
     <>
       <RailFilters
@@ -239,8 +127,6 @@ function RailBody({
         hiddenByCountry={hiddenByCountry}
         counts={counts}
       />
-      <RailLiveCollection c={c} locale={locale} mustCarryMiss={mustCarryMiss} page={page} />
-      <RailDisclosure locale={locale} />
     </>
   );
 }

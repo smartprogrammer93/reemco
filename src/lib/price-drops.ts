@@ -246,8 +246,8 @@ const enCopy: PriceDropCopy = {
   blurb:
     "Every row is a retailer listing that carried a struck price above its current price in this load. The current price, the was price and the saving are shown together.",
   liveNote: "Checked live just now across {terms}. No cached catalogue.",
-  countLine: "{n} live markdowns from {m} retailers",
-  countOne: "1 live markdown from {m} retailers",
+  countLine: "{n} price drops from {m} Kuwait stores",
+  countOne: "1 price drop from {m} Kuwait stores",
   moreDrops: "+{n} more markdowns",
   method: "Built from live retailer offers at query time — no bundled catalogue.",
   partialNote: "Some retailer lanes didn't answer this load; this listing shows the markdowns that did.",
@@ -276,8 +276,8 @@ const arCopy: PriceDropCopy = {
   blurb:
     "كل صف هو عرض متجر يحمل سعرًا مشطوبًا أعلى من سعره الحالي في هذه الجولة. يظهر السعر الحالي وسعر ما قبل التخفيض ومقدار التوفير معًا.",
   liveNote: "فُحصت مباشرة الآن عبر {terms}. لا توجد قائمة مخزَّنة.",
-  countLine: "{n} انخفاضًا مباشرًا من {m} متاجر",
-  countOne: "انخفاض مباشر واحد من {m} متاجر",
+  countLine: "{n} انخفاض سعر من {m} متجر في الكويت",
+  countOne: "انخفاض سعر واحد من {m} متجر في الكويت",
   moreDrops: "+{n} انخفاضًا آخر",
   method: "مبني من عروض المتاجر المباشرة لحظة الطلب — بلا قائمة مجمّدة.",
   partialNote: "لم تجب بعض مسارات المتاجر في هذه الجولة؛ يعرض هذا التصنيف الانخفاضات التي وصلت.",

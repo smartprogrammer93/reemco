@@ -21,7 +21,7 @@
 import "./test-cache-dir";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
-import CollectionStrip, { MustCarryMissLine } from "@/components/CollectionStrip";
+import CollectionStrip from "@/components/CollectionStrip";
 import { DEFAULT_LANE_TOTAL } from "@/components/ResultsStateLibrary";
 import { COLLECTORS } from "@/lib/collect/live-search";
 import { COVERAGE_ORDER, coverageLine, type LiveSearchResult } from "@/lib/collect/coverage";
@@ -223,37 +223,25 @@ describe("REEA-1447 AC-2 — the shelf names the miss and drops it from the coun
     } as LiveSearchResult;
   }
 
-  it("renders the EN miss line above the ledger and excludes the lane from CHECKED", () => {
+  it("states the answering store count and never names a silent lane", () => {
+    // REEA-1773 — the run's per-lane accounting is gone from the shopper
+    // surface; what remains is the one quiet line.
     const html = renderToStaticMarkup(
-      <CollectionStrip snapshot={snapshot()} laneTotal={20} missedLanes={["Xcite"]} locale="en" />,
+      <CollectionStrip snapshot={snapshot()} laneTotal={20} locale="en" />,
     );
-    expect(html).toContain('data-must-carry-miss="true"');
-    expect(html).toContain("Xcite");
-    expect(html).toContain("didn&#x27;t answer");
-    expect(html).toContain("19 CHECKED");
-    expect(html).not.toContain("20 CHECKED");
-    expect(html).toContain("1 MISSING");
+    expect(html).toContain("Prices from 19 Kuwait stores");
+    expect(html).not.toContain("CHECKED");
+    expect(html).not.toContain("ANSWERED");
+    expect(html).not.toContain("PARTIAL");
+    expect(html).not.toContain("didn&#x27;t answer");
   });
 
-  it("renders the AR miss line with the same exclusion", () => {
+  it("states the same count in Arabic without a miss banner", () => {
     const html = renderToStaticMarkup(
-      <CollectionStrip snapshot={snapshot()} laneTotal={20} missedLanes={["Xcite"]} locale="ar" />,
+      <CollectionStrip snapshot={snapshot()} laneTotal={20} locale="ar" />,
     );
-    expect(html).toContain('data-must-carry-miss="true"');
-    expect(html).toContain("Xcite");
-    expect(html).toContain("لم يستجب");
-    expect(html).toContain("19 تم التحقق");
-    expect(html).toContain("1 لم يرد");
-  });
-
-  it("names at most two lanes and folds the rest into 'N more'", () => {
-    const html = renderToStaticMarkup(
-      <MustCarryMissLine names={["Xcite", "Jarir", "Eureka"]} locale="en" />,
-    );
-    expect(html).toContain("Xcite");
-    expect(html).toContain("Jarir");
-    expect(html).not.toContain("Eureka");
-    expect(html).toContain("1 more");
+    expect(html).toContain("الأسعار من 19 متجرًا في الكويت");
+    expect(html).not.toContain("لم يستجب");
   });
 
   it("excludes the missed lane from the coverage sentence's store count", () => {

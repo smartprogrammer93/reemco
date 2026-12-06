@@ -129,7 +129,7 @@ describe("REEA-1192 — PDP inherits the shelf offer set", () => {
       job([offer("Wibi", 314.9, "https://wibi.com.kw/apple-iphone-17-pro-256gb")]),
     );
     const heading = container.querySelector(".rc-offers-table h2");
-    expect(heading?.textContent).toBe("All offers · 4 retailers");
+    expect(heading?.textContent).toBe("All offers");
     const rows = container.querySelectorAll(".rc-offers-table .rc-offer-row");
     expect(rows).toHaveLength(4);
     const retailers = [...rows].map(
@@ -138,10 +138,9 @@ describe("REEA-1192 — PDP inherits the shelf offer set", () => {
     expect(retailers).toEqual(["Wibi", "Xcite", "Eureka", "Blink"]);
     // Δ = 0 with the clicked card: the hero leads on the card's best price.
     expect(container.querySelector(".rc-product-price")?.textContent).toContain("314.90");
-    // The two count lines cannot disagree.
-    expect(container.textContent).toContain("4 retailers answered");
-    // A lane that failed but still renders is not reported as missing.
-    expect(container.textContent).not.toContain("Xcite،");
+    // REEA-1773 — the quiet provenance line counts the four rendered rows.
+    expect(container.querySelector(".rc-stores-line")?.textContent).toContain("4 Kuwait stores");
+    expect(container.textContent).not.toContain("retailers answered");
   });
 
   it("never prints the `{n}` placeholder while the live run is still starting", async () => {

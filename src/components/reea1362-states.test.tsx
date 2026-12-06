@@ -97,9 +97,9 @@ describe("loading state (ST-01)", () => {
   it("reserves 64px rows, carries aria-busy and the pending strip from first paint", () => {
     const html = renderToStaticMarkup(<LoadingFallback locale="en" />);
     expect(html).toContain('aria-busy="true"');
-    // REEA-1478 — the pending paint states the dispatched store count and
-    // makes no answered claim (priced rows may already be in the document).
-    expect(html).toContain("20 STORES");
+    // REEA-1773 — the pending paint states only what it honestly knows: the
+    // check is running. The dispatched-denominator counter is retired.
+    expect(html).not.toContain("20 STORES");
     expect(html).not.toContain("0 / 20 ANSWERED");
     expect(html).toContain('data-collection-pending="true"');
     // CSS uppercases the label; the raw text keeps the shipped sentence.
@@ -124,13 +124,14 @@ describe("loading state (ST-01)", () => {
     // the four code-level retirements (Bomai / Hobby Center / YasO / Alghanim).
     expect(DEFAULT_LANE_TOTAL).toBe(20);
     const html = renderToStaticMarkup(<CollectionLoadingPanel locale="en" />);
-    expect(html).toContain("20 STORES");
+    expect(html).not.toContain("20 STORES");
+    expect(html).toContain("Checking live stores…");
     expect(html).not.toContain("0 / 20 ANSWERED");
   });
 });
 
 describe("partial response (ST-02)", () => {
-  it("renders the warn banner, counts, PARTIAL stamp, note, dashed rows and Stop waiting", async () => {
+  it("renders the quiet provenance line, dashed rows and Stop waiting", async () => {
     searchParams.set("q", "dyson vacuum");
     const snap: LiveSearchResult = {
       products: [card("dyson", [offer("Xcite", 79.9)])],
@@ -158,10 +159,15 @@ describe("partial response (ST-02)", () => {
     expect(strip).not.toBeNull();
     expect(strip?.getAttribute("data-collection-phase")).toBe("partial");
     expect(strip?.getAttribute("aria-busy")).toBe("true");
-    expect(strip?.textContent).toContain("1/4 ANSWERED · 1 NO OFFERS · 2 COLLECTING · 0 NO RESPONSE");
-    expect(strip?.textContent).toContain("PARTIAL");
-    expect(strip?.textContent).toContain("Rows arrive as retailers answer. No price is guessed.");
-    // The warn banner is the spec's 1px warn strip (the CSS tokens now exist).
+    // REEA-1773 — one quiet store line; no ANSWERED / NO OFFERS / PARTIAL /
+    // "rows arrive as retailers answer" plumbing copy.
+    expect(strip?.textContent).toContain("Prices from 1 Kuwait store");
+    for (const banned of ["ANSWERED", "NO OFFERS", "PARTIAL", "Rows arrive"]) {
+      expect(strip?.textContent).not.toContain(banned);
+    }
+    expect(document.querySelector("[data-collection-segmented]")).toBeNull();
+    expect(document.querySelector("[data-collection-partial-stamp]")).toBeNull();
+    // The warn border token still exists for the degraded panel.
     const css = readFileSync(join(process.cwd(), "src/app/globals.css"), "utf8");
     expect(css).toMatch(/\.collection-strip\[data-collection-partial="true"\][\s\S]*?border-color:\s*var\(--rc-warn\)/);
     // Dashed waiting rows: named retailer + COLLECTING + em-dash price + the
@@ -174,7 +180,7 @@ describe("partial response (ST-02)", () => {
     expect(waiting?.querySelector('[data-stop-waiting="true"]')).not.toBeNull();
   });
 
-  it("Stop waiting freezes the set and changes the banner to SHOWING WHAT ARRIVED", async () => {
+  it("Stop waiting freezes the set and leaves the quiet store line", async () => {
     searchParams.set("q", "dyson vacuum");
     const snap: LiveSearchResult = {
       products: [card("dyson", [offer("Xcite", 79.9)])],
@@ -202,15 +208,16 @@ describe("partial response (ST-02)", () => {
     });
     const strip = document.querySelector('[data-collection-strip="true"]');
     expect(strip?.getAttribute("data-collection-phase")).toBe("stopped");
-    expect(strip?.textContent).toContain("SHOWING WHAT ARRIVED");
+    expect(strip?.textContent).toContain("Prices from 1 Kuwait store");
+    expect(strip?.textContent).not.toContain("SHOWING WHAT ARRIVED");
     expect(document.querySelector('[data-waiting-rows="true"]')).toBeNull();
   });
 
-  it("completion becomes ALL N ANSWERED · HH:MM with a verified stamp", async () => {
+  it("completion states the settled store count, not the answered/stamp line", async () => {
     searchParams.set("q", "dyson vacuum");
     const snap: LiveSearchResult = {
       // REEA-1478 — every dispatched lane must carry a rendered offer row for
-      // the ALL form: the counter is the ledger, not the responder set.
+      // the settled count: the line is the ledger, not the responder set.
       products: [
         card("dyson", [offer("Xcite", 79.9)]),
         card("dyson vacuum", [offer("Blink", 89.9)]),
@@ -238,10 +245,9 @@ describe("partial response (ST-02)", () => {
     });
     const strip = document.querySelector('[data-collection-strip="true"]');
     expect(strip?.getAttribute("data-collection-phase")).toBe("complete");
-    // REEA-1719 item 3 AC2 — the strip clock is the NEWEST offer row's own
-    // timestamp, not the serve clock (offers: 00:00Z → 03:00 Kuwait).
-    expect(strip?.textContent).toContain("ALL 2 ANSWERED · 03:00");
-    expect(strip?.querySelector('[data-state-stamp="verified"]')).not.toBeNull();
+    expect(strip?.textContent).toContain("Prices from 2 Kuwait stores");
+    expect(strip?.textContent).not.toContain("ALL 2 ANSWERED");
+    expect(strip?.querySelector('[data-state-stamp="verified"]')).toBeNull();
     expect(document.querySelector('[data-waiting-rows="true"]')).toBeNull();
   });
 });
@@ -294,7 +300,7 @@ describe("degraded / no answer (ST-03)", () => {
   // terminal error note, but the serve closed at the completion budget, so
   // `settled` is false. Terminality (not the settled flag) decides both the
   // degraded panel and the strip's terminal state.
-  it("all-error lanes with settled:false render the degraded panel and a terminal strip", async () => {
+  it("all-error lanes with settled:false render the degraded panel and no store claim", async () => {
     searchParams.set("q", "playstation 5");
     const snap: LiveSearchResult = {
       products: [],
@@ -331,15 +337,11 @@ describe("degraded / no answer (ST-03)", () => {
     expect(panel?.textContent).toContain("Eureka · timeout");
     expect(panel?.querySelector('[data-retry-live-check="true"]')).not.toBeNull();
     expect(panel?.textContent).toContain("See how we compare");
-    // The strip must be terminal — every dispatched lane carries a note — with
-    // no PARTIAL claim and no busy state.
-    const strip = document.querySelector('[data-collection-strip="true"]');
-    expect(strip).not.toBeNull();
-    expect(strip?.getAttribute("data-collection-phase")).toBe("degraded");
-    expect(strip?.getAttribute("data-collection-partial")).toBe("false");
-    expect(strip?.getAttribute("aria-busy")).toBeNull();
-    expect(strip?.querySelector('[data-collection-partial-stamp="true"]')).toBeNull();
-    expect(strip?.textContent).toContain("0 / 3 ANSWERED · 0 NO OFFERS · 3 NO RESPONSE · 17:09");
+    // REEA-1773 — no store carries an offer, so there is no "Prices from"
+    // claim; the degraded panel alone explains the outage. The hidden
+    // provisional marker still keeps its /api/health meaning.
+    expect(document.querySelector('[data-collection-strip="true"]')).toBeNull();
+    expect(document.querySelector('[data-collection-pending="1"]')).not.toBeNull();
     // No empty-state wording, no hidden-match line, no card frames.
     expect(document.body.textContent).not.toContain("0 results");
     expect(document.body.textContent).not.toContain("Nothing matched");
@@ -477,7 +479,7 @@ describe("empty search (ST-04)", () => {
     expect(panel).not.toBeNull();
     expect(panel?.getAttribute("data-empty-case")).toBe("a");
     expect(panel?.querySelector('[data-empty-kicker="true"]')?.textContent).toBe(
-      "NO MATCH · 2 RETAILERS CHECKED LIVE",
+      "NO MATCH",
     );
     expect(panel?.querySelector('[data-empty-title="true"]')?.textContent).toBe(
       "Nothing matched “zzzzqqq”.",
@@ -518,7 +520,7 @@ describe("empty search (ST-04)", () => {
     });
     const panel = document.querySelector('[data-empty-state="true"]');
     expect(panel?.querySelector('[data-empty-kicker="true"]')?.textContent).toContain(
-      "لا مطابقة · متجر واحد تم التحقق منها مباشرةً",
+      "لا مطابقة",
     );
     expect(panel?.querySelector('[data-empty-title="true"]')?.textContent).toBe(
       "لا شيء يطابق «zzzzqqq».",
@@ -618,13 +620,11 @@ describe("REEA-1403 — 375 completion line", () => {
         />,
       );
     });
-    const count = document.querySelector('[data-collection-count="true"]');
-    // kuwaitClock is UTC+3: 14:09Z reads 17:09. The copy is untouched; the
-    // 375 fix is layout-only so the timestamp can never be ellipsised away.
-    // REEA-1478 — a settled serve with no carrier states a terminal count in
-    // the fraction grammar (never COLLECTING) and names the answered-empty
-    // lanes separately.
-    expect(count?.textContent).toBe("0 / 4 ANSWERED · 2 NO OFFERS · 2 NO RESPONSE · 17:09");
+    // REEA-1773 — a settled serve with no carrier has no "Prices from" claim,
+    // so the old counter box is gone; the zero page states the result count.
+    expect(document.querySelector('[data-collection-count="true"]')).toBeNull();
+    expect(document.querySelector('[data-collection-strip="true"]')).toBeNull();
+    expect(document.body.textContent).toContain("0 results for");
   });
 
   it("allows the completion/degraded/partial line to wrap at 375 instead of clipping the time", () => {

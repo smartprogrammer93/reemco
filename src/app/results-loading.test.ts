@@ -61,26 +61,20 @@ describe("ResultsLoading flash locale (REA-437 / REEA-448 G2)", () => {
     expect(await stamp(html)).toBe("Checking live stores…");
     expect(html).toContain("data-state-rows");
     expect(html).toContain("data-collection-strip");
-    // REEA-778 check 2 — the reserves ride the flash markup itself: heading
-    // slot + locale-tiered coverage-line box, painted before any boundary
-    // swaps so heading/stamp land in-slot with zero pushdown. EN tier: 1lh.
-    // REEA-1493 — the ghost now carries the settled line's own
-    // `rc-coverage-top` class so the reserve and the settled box share their
-    // typography (the ghost previously inherited the AR 14px/21px override
-    // while the settled line paints at 12px/18px).
+    // REEA-778 check 2 — the reserves ride the flash markup itself so the
+    // heading and count line land in-slot with zero pushdown. REEA-1773 —
+    // the coverage sentence is gone, so the flash reserves the meta block's
+    // own box instead of a coverage-line ghost.
     expect(html).toContain("heading-slot skeleton-block");
-    expect(html).toContain('class="meta-stamp coverage-line rc-coverage-top"');
-    expect(html).toContain("min-height:1lh");
+    expect(html).toContain('data-meta-ghost="true"');
+    expect(html).not.toContain("data-coverage-ghost");
   });
 
   it("takes the Arabic flash stamp from the next-url query hint", async () => {
     nextUrlValue = "/results?q=%D8%A2%D9%8A%D9%81%D9%88%D9%86";
     const html = await renderFlash();
     expect(await stamp(html)).toBe("جارٍ التحقق من المتاجر…");
-    // REEA-778 — the AR coverage sentence wraps to ~two lines: the shared
-    // lh-tier box reserves BOTH lines, so the settled line never stretches
-    // the box it lands in.
-    expect(html).toContain("min-height:2lh");
+    expect(html).toContain('data-meta-ghost="true"');
   });
 
   it("takes the Arabic flash stamp from the proxy-forwarded query text on a cold GET", async () => {

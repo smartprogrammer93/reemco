@@ -131,13 +131,6 @@ export default async function Home({
   const t = getStrings(locale);
   const origin = siteOrigin();
   const { chips, runs, discovery } = await loadHomeData(locale);
-  // REEA-1292 — one baked dateline for the masthead; server render only.
-  const datelineTime = new Intl.DateTimeFormat("en-GB", {
-    hour: "2-digit",
-    minute: "2-digit",
-    timeZone: "Asia/Kuwait",
-    hour12: false,
-  }).format(new Date());
   after(async () => {
     await Promise.all(runs.map((r) => r.stages.allSettled));
   });
@@ -145,16 +138,9 @@ export default async function Home({
     <>
       {/* REEA-1335 AC-7 — Organization + WebSite/SearchAction, server-rendered. */}
       <HomeStructuredData origin={origin} />
-      {/* REEA-1358 H-02 — the dateline is provenance, so it gets its own
-          24px strip under the header at 375 (the header carries it at 1280,
-          spec §3.2). One baked server clock, never a client-side Date. */}
-      <div className="rc-dateline-strip">
-        KUWAIT · KWD · {t.datelineLive} {datelineTime}
-      </div>
       <section className="rc-hero">
         <div className="rc-hero-inner">
           <div className="rc-masthead-top">
-            <span className="rc-kicker">{t.kicker}</span>
             <ShareHomeButton locale={locale} origin={origin} />
           </div>
           <h1>
@@ -181,7 +167,9 @@ export default async function Home({
         </div>
       </section>
       <div className="rc-page w-full">
-        <p className="rc-home-caption">{t.heroCaption}</p>
+        {/* REEA-1773 — the "live collection starts as soon as…" caption was
+            the run's own plumbing; the discovery modules open with the one
+            quiet store/provenance line instead. */}
         {/* REEA-1070 AC1 — the live discovery modules stream in behind the
             hero. The fallback is the loading state; the resolved data carries
             live / empty / no-response per module so the UI never invents

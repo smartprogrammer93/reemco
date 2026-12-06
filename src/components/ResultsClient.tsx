@@ -1,6 +1,6 @@
 "use client";
 
-import { Component, Fragment, Suspense, useEffect, useMemo, useRef, useState, use, type ComponentProps, type ReactNode } from "react";
+import { Component, Fragment, Suspense, useEffect, useMemo, useRef, useState, use, type ReactNode } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import LocaleLink from "@/components/LocaleLink";
 import FilterBar from "@/components/FilterBar";
@@ -31,7 +31,7 @@ import {
   priceSanityStatusOf,
   type RenderedOffer,
 } from "@/lib/metrics-events";
-import { HeadingGhost, MetaGhost, StampGhost, coverageLhTier } from "@/components/SkeletonSlots";
+import { HeadingGhost, MetaGhost } from "@/components/SkeletonSlots";
 // REEA-1362 — the state library (loading / partial / degraded / empty / stale)
 // lives in ONE module so the route flash and the streamed shell share the same
 // reserved geometry and the same honesty copy.
@@ -51,7 +51,7 @@ import { realCouponsFor } from "@/lib/price-composition";
 import { resultsShelfCards, resultsShelfSections, shelfSectionsFromProducts, RESULTS_PAGE_SIZE, CATEGORY_SHELF_CARDS, freshCardsForFlush, paintedIdsAfter, preferRicherSnapshot, shelfCardBudget, payloadIntentOf, heroCountOf, paintedShelfFromStagesSync, ledgerMerchantsOf, similarRailPage, type SimilarRailPlan } from "@/lib/results-shelf";
 // REEA-1709 — the ONE per-lane coverage funnel (candidates_returned /
 // kept_in_scope / rendered) the strip, rail and coverage box all publish.
-import { funnelBasisOf, type LaneFunnel } from "@/lib/lane-funnel";
+import type { LaneFunnel } from "@/lib/lane-funnel";
 // REEA-1430 — the zero-hero honesty decision: the ONE pure rule that says when
 // a shelf must state "no exact match" and which card is the closest one.
 import { zeroHeroDecision, type ZeroHeroDecision } from "@/lib/zero-hero";
@@ -83,20 +83,14 @@ import {
 // partition and the document-level zero-in-market fact. The renderer only
 // reads them; it never invents a second definition.
 import { marketTierSummary, partitionByMarketTier, foreignOnlyCardsAreSaudiOnly } from "@/lib/market-tier";
-import SearchForm from "@/components/SearchForm";
 import CollectionStrip, { collectionCountsOf, type CollectionCounts } from "@/components/CollectionStrip";
 import ResultsStickySearch from "@/components/ResultsStickySearch";
 // REEA-1714 — the URL-borne probe tag for every internal link on this document.
 import { ProbeProvider, useProbeTag } from "@/components/ProbeProvider";
 import { withProbe } from "@/lib/probe-carry";
-import { coverageParts, type LaneQuarantine, type LiveSearchResult } from "@/lib/collect/coverage";
+import type { LaneQuarantine, LiveSearchResult } from "@/lib/collect/coverage";
 // REEA-1749 — the ONE coverage ledger every surface renders.
-import {
-  buildCoverageLedger,
-  ledgerParts,
-  ledgerSummaryText,
-  type CoverageLedger,
-} from "@/lib/coverage-ledger";
+import { buildCoverageLedger, type CoverageLedger } from "@/lib/coverage-ledger";
 import { markLiveRefresh, withRefreshBypass } from "@/lib/query-cache";
 import { collectedAgeLabel, clientLocale, fill, getStrings, type Locale } from "@/lib/i18n";
 // REEA-1218 (Bet 8) — the static AR↔EN lexicon is browser-safe (no I/O); the
@@ -190,14 +184,16 @@ export function LoadingFallback({ locale }: { locale?: Locale }) {
   // 64px collection strip from the first paint (REEA-1478: the dispatched
   // store count, not a false "0 answered"; CHECKING LIVE STORES…,
   // aria-busy="true") plus three reserved 64px rows (rank, 8px sunken bar +
-  // 38% brand overlay, WAITING… 8px amber). The heading and coverage-line
-  // reserves stay so the settled h1 and meta land in their own boxes
-  // (REEA-224 identical-markup rule with results/loading.tsx).
+  // 38% brand overlay, WAITING… 8px amber). The heading and meta reserves
+  // stay so the settled h1 and count line land in their own boxes
+  // (REEA-224 identical-markup rule with results/loading.tsx). REEA-1773 —
+  // the coverage-line reserve is gone with the coverage sentence; the meta
+  // ghost is the box the settled count line actually fills.
   return (
     <div className="space-y-4">
       <CollectionLoadingPanel locale={locale} />
       <HeadingGhost />
-      <StampGhost locale={locale} />
+      <MetaGhost />
     </div>
   );
 }
@@ -333,9 +329,6 @@ function EmptyState({
           {fill(t.triedForms, { tries: tries.join("”, “") })}
         </p>
       ) : null}
-      <div className="mt-2">
-        <SearchForm defaultValue={query} country={country} locale={locale} />
-      </div>
     </EmptySearchPanel>
   );
 }
@@ -1777,6 +1770,8 @@ function StageCollectionStrip(props: {
   page: number;
   country: CountryCode | null;
   showOutOfStock: boolean;
+  /** REEA-1773 — the baked server clock the store-count age is derived from. */
+  nowMs?: number;
   /** REEA-1447 — the server-published must-carry / zero-success lane sets, so
    *  the served document names the miss and excludes it from the count even
    *  without JS. */
@@ -1793,13 +1788,31 @@ function StageCollectionStrip(props: {
   // do not pass the promise (unit tests) fold the budgeted chain from the
   // final snapshot instead.
   const ledgerShelf = use(props.ledgerShelf ?? EMPTY_LEDGER);
+  const painted = paintedShelfFromStagesSync(
+    [final],
+    props.query,
+    props.page,
+    props.country,
+    props.showOutOfStock,
+  );
   // A zero-primary page paints no shelf card at all: its ledger is the
   // recovery shelf, which the converged fold handles. Fall back to it instead
-  // of claiming "0 answered" above recovery cards.
-  const seedAnswered =
-    props.ledgerShelf && ledgerShelf.painted
-      ? ledgerShelf.answered
-      : ledgerMerchantsOf(final, props.query, props.page, props.country, props.showOutOfStock, false).length;
+  // of claiming "0 answered" above recovery cards. REEA-1773 — on a page that
+  // DOES paint primary cards, the quiet store line counts stores whose offers
+  // render, including a stored/last-good shelf (the ledger's live `answered`
+  // can be 0 while priced rows paint), so the served HTML and the hydrated
+  // line agree instead of the line appearing only after hydration. A
+  // zero-primary page keeps the old "no Prices from" rule.
+  const renderedStores = ledgerMerchantsOf(
+    final,
+    props.query,
+    props.page,
+    props.country,
+    props.showOutOfStock,
+    false,
+  ).length;
+  const liveAnswered = props.ledgerShelf && ledgerShelf.painted ? ledgerShelf.answered : 0;
+  const seedAnswered = painted.length > 0 ? Math.max(liveAnswered, renderedStores) : liveAnswered;
   const seedCounts = collectionCountsOf(final, props.laneTotal, undefined, seedAnswered);
   // REEA-1447 AC-2 — the no-JS / curl view must carry the same miss line and
   // store-count exclusion the hydrated view derives.
@@ -1809,13 +1822,6 @@ function StageCollectionStrip(props: {
   // the same object from the same snapshot and painted cards, so the strip
   // and the details block cannot disagree on either path.
   const serverLedger = ledgerShelf.ledger;
-  const painted = paintedShelfFromStagesSync(
-    [final],
-    props.query,
-    props.page,
-    props.country,
-    props.showOutOfStock,
-  );
   const rail = similarRailPage(
     final,
     props.query,
@@ -1838,21 +1844,27 @@ function StageCollectionStrip(props: {
       storedShelf: Boolean(final.lastGoodShelf),
     });
   return (
-    <CollectionStrip
-      stages={props.stages}
-      snapshot={null}
-      laneTotal={props.laneTotal}
-      locale={props.locale}
-      stopped={props.stopped}
-      frozenAt={props.frozenAt}
-      seedCounts={seedCounts}
-      missedLanes={missedLanes}
-      query={props.query}
-      page={props.page}
-      country={props.country}
-      showOutOfStock={props.showOutOfStock}
-      ledger={ledger}
-    />
+    <>
+      {/* REEA-1266 — the served document's machine-readable provisional marker
+          rides the streamed shell too (it is a /api/health signal, not copy). */}
+      <CollectionPendingFlag pending={final.settled === false} />
+      <CollectionStrip
+        stages={props.stages}
+        snapshot={null}
+        laneTotal={props.laneTotal}
+        locale={props.locale}
+        stopped={props.stopped}
+        frozenAt={props.frozenAt}
+        seedCounts={seedCounts}
+        nowMs={props.nowMs}
+        query={props.query}
+        page={props.page}
+        country={props.country}
+        showOutOfStock={props.showOutOfStock}
+        zeroPrimary={painted.length === 0}
+        ledger={ledger}
+      />
+    </>
   );
 }
 
@@ -2321,186 +2333,6 @@ function StageMeta({
    where every in-scope retailer has settled), so the sentence describes the
    whole collection while earlier retailers' offers are already painted — a
    late or failed retailer only deepens the line, it never blanks the grid. */
-/**
- * REEA-1096 D7 — render one coverage name group with each Latin retailer name
- * in `<bdi class="lat">` (unicode-bidi:isolate + dir=ltr from the .lat token).
- * The separators/summary text reproduce `summarizeNames` byte-for-byte, so the
- * sentence reads identically while bidi can no longer glue names together.
- */
-function CoverageNames({ names, ar }: { names: string[]; ar: boolean }) {
-  const max = 3;
-  const shown = names.length > max ? names.slice(0, max) : names;
-  const rest = names.length - shown.length;
-  const out: ReactNode[] = [];
-  shown.forEach((name, i) => {
-    if (i > 0) {
-      out.push(
-        <span key={`sep-${i}`}>{ar ? " و" : i === shown.length - 1 && rest === 0 ? " and " : ", "}</span>,
-      );
-    }
-    // REEA-1770 — no foreign-market suffix any more: every dispatched lane is
-    // a Kuwait storefront (the four lanes the suffix named are disabled), so
-    // the coverage sentence names Kuwait stores only.
-    out.push(
-      <bdi key={`name-${i}`} className="lat">
-        {name}
-      </bdi>,
-    );
-  });
-  if (rest > 0) {
-    out.push(<span key="rest">{ar ? ` و${rest} أخرى` : ` and ${rest} more`}</span>);
-  }
-  return <>{out}</>;
-}
-
-function CoverageLine({
-  notes,
-  products,
-  query,
-  locale,
-  pendingStatus,
-  onRefresh,
-  unreachableLanes,
-  shelfEmpty,
-  exactModelCards,
-  quarantine,
-  market,
-  missed,
-  ledger,
-  className,
-}: {
-  notes: LiveSearchResult["notes"];
-  products: NormalizedProduct[];
-  /** REEA-1143 — query shape only ("carries this exact model" wording); the
-   *  sentence itself is counts + retailer names, never the query text. */
-  query?: string;
-  locale?: Locale;
-  pendingStatus?: boolean;
-  onRefresh?: () => void;
-  /** REEA-1078 AC9 — merchants the reachability record names as blocked. */
-  unreachableLanes?: readonly string[];
-  /** REEA-1247 AC1/AC2 — the primary shelf renders zero offers, so the
-   *  painted `products` set may still hold related-band rows that must not be
-   *  named under "Prices from" or counted as "carry this". */
-  shelfEmpty?: boolean;
-  /** REEA-1261 AC-2 — the exact-model cards this shelf renders, so the
-   *  "N carry this exact model" number can never exceed the cards that answer
-   *  the shopper's product. Absent = the pre-change lane-based count. */
-  exactModelCards?: number;
-  /** REEA-1312 — the request-time lane quarantine: lanes below the 50% weekly
-   *  success floor that also failed this run leave the comparison population
-   *  and are named as temporarily unavailable with their re-check date. */
-  quarantine?: LaneQuarantine;
-  /** REEA-1329 — the market this page speaks for. "N carry this" counts only
-   *  distinct carriers in that market; cross-market rows are reported in their
-   *  own "ship from abroad" clause. Absent = Kuwait (the served default). */
-  market?: CountryCode | null;
-  /** REEA-1447 AC-2 — must-carry / zero-success lanes that answered nothing on
-   *  this serve: excluded from "N stores checked" and "N failed", counted in
-   *  the honest "temporarily unavailable" bucket. */
-  missed?: readonly string[];
-  /**
-   * REEA-1749 — the ONE server-side coverage ledger for this serve. When
-   * present the summary and the details block are rendered from it, so they
-   * cannot publish a different ANSWERED / CHECKED count than the strip.
-   */
-  ledger?: CoverageLedger;
-  className?: string;
-}) {
-  const parts = ledger
-    ? ledgerParts(ledger, locale, {
-        exactModel: isExactModelQuery(query ?? ""),
-        shelfEmpty: shelfEmpty === true,
-      })
-    : coverageParts(
-        notes,
-        locale,
-        products,
-        unreachableLanes,
-        query,
-        shelfEmpty,
-        exactModelCards,
-        quarantine,
-        market,
-        missed,
-      );
-  if (parts.length === 0 && !pendingStatus) return null;
-  // REEA-778 — the settled sentence rides the SAME lh-tier box as its
-  // StampGhost reserve (one shared deterministic box per locale tier): the
-  // swap changes no height, so nothing below moves when the line lands.
-  // REEA-793 B2 — has-status mode: the amber cached-chip pill rides the SAME
-  // box, and the lh tier grows one step ONLY in this mode (CSS single-owner
-  // tiers), so the normal pass stays byte-for-byte. The trailing token is
-  // ONE real button — the sole interactive token in the line — and the
-  // combined textContent reads byte-equal "…still loading — Refresh".
-  const l = locale ?? clientLocale();
-  const t = getStrings(l);
-  // REEA-1749 AC3 — the summary line is the SAME answered/checked pair the
-  // strip prints. It is never "20 of 20 stores answered" above "7 ANSWERED":
-  // both read the one ledger.
-  const failedCount = ledger ? ledger.failed : notes.filter((n) => Boolean(n.error)).length;
-  const storeCount = ledger ? ledger.checked : notes.length;
-  const failedRun = failedCount > 0;
-  const summaryText = ledger
-    ? ledgerSummaryText(ledger, l === "ar" ? "ar" : "en")
-    : failedRun
-      ? fill(t.coverageSummaryFailed, { failed: failedCount, total: storeCount })
-      : fill(t.coverageSummary, { answered: Math.max(0, storeCount - failedCount), total: storeCount });
-  return (
-    <details
-      className={`rc-coverage-details${failedRun ? " is-failed" : ""}${className ? " " + className : ""}`}
-      data-coverage-details="true"    >
-      <summary className="rc-coverage-summary" data-coverage-summary="true">
-        <span>{summaryText}</span>{" "}
-        <span className="rc-coverage-more">{t.coverageDetails}</span>
-      </summary>
-      <p
-        className={`meta-stamp coverage-line${pendingStatus ? " has-status" : ""}${className ? " " + className : ""}`}
-        style={{ color: "var(--rc-muted)", minHeight: `${coverageLhTier(locale)}lh` }}
-        /* REEA-1709 — the coverage surface cites the SAME ledger basis and the
-           same ANSWERED number the strip and the rail publish. */
-        data-ledger-answered={String(
-          ledger
-            ? ledger.answered
-            : new Set(
-                products.flatMap((p) => (p.offers ?? []).map((o) => o.merchant).filter(Boolean)),
-              ).size,
-        )}
-        data-ledger-basis={funnelBasisOf(1)}
-      >
-        {parts.length > 0 ? (
-          <span className="rc-partial">
-            <svg width={16} height={16} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.8} strokeLinecap="round" aria-hidden>
-              <circle cx="12" cy="12" r="9" />
-              <path d="M12 11v5M12 7.8h.01" />
-            </svg>
-            <span>
-              {/* REEA-1096 D7 — every Latin retailer name is a bdi.lat isolate,
-                  so Arabic never glues "XciteوBlinkوEureka" into one token. */}
-              {parts.map((p, i) =>
-                p.kind === "text" ? (
-                  <span key={i}>{p.value}</span>
-                ) : (
-                  <CoverageNames key={i} names={p.names} ar={p.ar} />
-                ),
-              )}
-            </span>
-          </span>
-        ) : null}
-        {pendingStatus ? (
-          <span className="cached-chip coverage-status-chip">
-            {KUWAIT_PENDING_TEXT[l]}
-            {" — "}
-            <button type="button" className="coverage-refresh focusable" onClick={onRefresh}>
-              {REFRESH_TOKEN[l]}
-            </button>
-          </span>
-        ) : null}
-      </p>
-    </details>
-  );
-}
-
 /* REEA-793 B1 — the pending row: a fixed box DIRECTLY UNDER the count line,
    carrying the shipped skeleton pulse-bar motif and the exact honest label.
    No competing price — the Best-price slot stays empty until a real device
@@ -2511,11 +2343,6 @@ const PENDING_LABEL: Record<Locale, string> = {
   en: "Best device price still loading…",
   ar: "أفضل سعر للجهاز قيد التحميل…",
 };
-const KUWAIT_PENDING_TEXT: Record<Locale, string> = {
-  en: "Kuwait offers still loading",
-  ar: "عروض الكويت لا تزال قيد التحميل",
-};
-const REFRESH_TOKEN: Record<Locale, string> = { en: "Refresh", ar: "تحديث" };
 
 function DeviceLeadPendingRow({ locale }: { locale?: Locale }) {
   const l = locale ?? clientLocale();
@@ -3048,146 +2875,6 @@ function CollectionPendingFlag({ pending }: { pending: boolean }) {
   return <span hidden {...{ [COLLECTION_PENDING_ATTR]: COLLECTION_PENDING_VALUE }} />;
 }
 
-function StageCoverage(props: {
-  stages: readonly Promise<LiveSearchResult>[];
-  query: string;
-  page: number;
-  country: CountryCode | null;
-  showOutOfStock: boolean;
-  locale?: Locale;
-  onRefresh?: () => void;
-  /** REEA-1078 AC9 — merchants the reachability record names as blocked. */
-  unreachableLanes?: readonly string[];
-  /** REEA-1312 — the request-time lane quarantine (coverage population gate). */
-  quarantine?: LaneQuarantine;
-  /** REEA-1447 — the server-published must-carry / zero-success lane sets. */
-  mustCarryLanes?: readonly string[];
-  zeroSuccessLanes?: readonly string[];
-  /** REEA-1749 — the server-built ONE coverage ledger. */
-  ledgerShelf?: Promise<{ painted: boolean; answered: number; funnel?: LaneFunnel; ledger?: CoverageLedger }>;
-  /** REEA-1749 — the dispatched roster this serve published. */
-  queriedLanes?: readonly string[];
-  className?: string;
-}) {
-  const snap = use(props.stages[props.stages.length - 1]);
-  const ledgerShelf = use(props.ledgerShelf ?? EMPTY_LEDGER);
-  // REEA-1247 — the shelf truth is separate from the painted union: the union
-  // includes related-band rows, which are suggestions, not results.
-  // REEA-1709 — and it is the SAME painted population the strip and the rail
-  // publish: the budgeted paint chain over this run's own stages PLUS the
-  // labelled more/similar rail cards the document renders. Folding the page
-  // slice here instead would count a card the budget never painted, which is
-  // exactly the three-surfaces-disagree defect this ticket fixes.
-  const allSnapsPromise = useMemo(() => Promise.all(props.stages), [props.stages]);
-  const allSnaps = use(allSnapsPromise);
-  const shelfRows = useMemo(() => {
-    const painted = paintedShelfFromStagesSync(
-      allSnaps,
-      props.query,
-      props.page,
-      props.country,
-      props.showOutOfStock,
-    );
-    const lastSnap = allSnaps.length > 0 ? allSnaps[allSnaps.length - 1] : null;
-    const rail = lastSnap
-      ? similarRailPage(
-          lastSnap,
-          props.query,
-          props.page,
-          props.country,
-          props.showOutOfStock,
-          painted.length,
-        )
-      : { cards: [] as NormalizedProduct[] };
-    return [...painted, ...rail.cards];
-  }, [allSnaps, props.query, props.page, props.country, props.showOutOfStock]);
-  // REEA-574 R1 + REEA-601 — contributor names are recomputed at paint time
-  // from the rows the streamed blocks actually render (country / out-of-stock
-  // selections included), so a name in the sentence always has ≥1 visible
-  // offer row beside it. Notes ride the final stage — the only snapshot where
-  // every hop has settled.
-  // REEA-1294 AC1/AC2 — the coverage line speaks for the SHELF, not the
-  // related band (REEA-964 suggestions are not results). Passing the shelf
-  // union here makes "N carry this" count exactly the merchants whose offer
-  // rows paint as cards, so the line can never promise a retailer the shelf
-  // does not show. The related band keeps its own labelled heading.
-  // REEA-1749 — the served document's coverage block reads the ONE
-  // server-built ledger (the same object the strip prints). The fallback
-  // build keeps unit-test callers (no promise) on the same definition.
-  const missedLanes = missedLanesOf(snap, props.mustCarryLanes, props.zeroSuccessLanes);
-  const ledger =
-    ledgerShelf.ledger ??
-    buildCoverageLedger({
-      notes: snap.notes,
-      renderedCards: shelfRows,
-      roster: props.queriedLanes,
-      unreachable: props.unreachableLanes,
-      missed: missedLanes,
-      quarantine: (props.quarantine?.lanes ?? []).map((lane) => lane.merchant),
-      market: props.country ?? undefined,
-      shelfEmpty: shelfRows.length === 0,
-      storedShelf: Boolean(snap.lastGoodShelf),
-    });
-  return (
-    <>
-      {/* REEA-1266 — the served shell's own honesty flag for the health probe. */}
-      <CollectionPendingFlag pending={snap.settled === false} />
-      <CoverageLine
-        notes={snap.notes}
-        products={shelfRows}
-        query={props.query}
-        locale={props.locale}
-        pendingStatus={snap.kuwaitPendingStatus}
-        onRefresh={props.onRefresh}
-        unreachableLanes={props.unreachableLanes}
-        shelfEmpty={shelfRows.length === 0}
-        exactModelCards={exactModelCardCount(shelfRows, props.query)}
-        quarantine={props.quarantine}
-        market={props.country ?? undefined}
-        missed={missedLanes}
-        ledger={ledger}
-        className={props.className}
-      />
-    </>
-  );
-}
-
-/**
- * REEA-1403 — the coverage sentence is the other line the degraded shell must
- * not carry. The converged degraded branch replaces it with the panel, and
- * "none carry this" above a panel that says no retailer answered is the same
- * contradiction the legend/meta suppression exists to avoid. Gating here
- * (rather than inside StageCoverage) lets the decision land on the final
- * snapshot alone, without waiting on the all-stages shelf union.
- */
-function StageCoverageGate({
-  queriedTotal,
-  queriedLanes,
-  ...coverage
-}: ComponentProps<typeof StageCoverage> & {
-  queriedTotal?: number;
-  queriedLanes?: readonly string[];
-}) {
-  const snap = use(coverage.stages[coverage.stages.length - 1]);
-  const degraded = degradedRunOf(
-    snap,
-    coverage.query,
-    coverage.page,
-    coverage.country,
-    coverage.showOutOfStock,
-    queriedTotal ?? DEFAULT_LANE_TOTAL,
-    queriedLanes ?? [],
-  );
-  if (degraded) {
-    // The visible coverage sentence is replaced by the panel; the hidden
-    // provisional marker keeps its pre-existing meaning for /api/health (a
-    // degraded run finalized at the budget is still settled=false in the
-    // served shell), so the funnel walk behaves exactly as before.
-    return <CollectionPendingFlag pending={snap.settled === false} />;
-  }
-  return <StageCoverage {...coverage} queriedLanes={queriedLanes} />;
-}
-
 /**
  * REEA-1447 AC-2 — the dispatched lanes that answered NOTHING on this serve.
  * A lane counts only when (a) its own live note carries an error and (b) the
@@ -3633,19 +3320,17 @@ function StagedResults(props: {
                   headline: the provenance block the old coverage sentence put
                   below the shelf at 375 (R-03). REEA-1362 adds the Stop waiting
                   freeze and the dashed collecting rows beneath it. */}
-              <CollectionStrip snapshot={finalSnap} laneTotal={laneTotal} locale={locale} stopped={stopped} frozenAt={stopped ? collection.at : undefined} missedLanes={missedLanes} query={query} page={page} country={country} showOutOfStock={showOutOfStock} ledger={coverageLedger} />
+              <CollectionStrip snapshot={finalSnap} laneTotal={laneTotal} locale={locale} stopped={stopped} frozenAt={stopped ? collection.at : undefined} nowMs={props.renderStartMs} query={query} page={page} country={country} showOutOfStock={showOutOfStock} zeroPrimary={finalSections.primary.length === 0} ledger={coverageLedger} />
               {collection.phase === "partial" && !stopped ? (
                 <WaitingRows lanes={collection.pendingLanes} locale={locale} onStopWaiting={stopWaiting} />
               ) : null}
             </>
           )}
           <ResultsHead query={query} country={country} locale={locale}>
-            <Suspense fallback={null}>
-            </Suspense>
           </ResultsHead>
           {finalDegraded ? null : (
             <>
-              <Suspense fallback={<StampGhost locale={locale} />}>
+              <Suspense fallback={<MetaGhost />}>
                 <ResultsSubline stage={finalPromise} query={query} page={page} country={country} showOutOfStock={showOutOfStock} renderStartMs={props.renderStartMs} locale={locale} />
               </Suspense>
             </>
@@ -3676,8 +3361,6 @@ function StagedResults(props: {
               />
             ) : (
             <>
-              {/* Partial-response banner above the designed panel. */}
-              <CoverageLine notes={finalSnap.notes} products={products} query={query} locale={locale} unreachableLanes={props.unreachableLanes} exactModelCards={exactModelCardCount(products, query)} quarantine={props.quarantine} market={country ?? undefined} missed={missedLanes} ledger={coverageLedger} />
               <EmptyState
                 query={query}
                 checked={finalChecked}
@@ -3752,16 +3435,16 @@ function StagedResults(props: {
         {/* REEA-1266 — the served snapshot is still flagged provisional
             (finalized-at-budget), so the document keeps the machine-readable
             marker even after the follow-up feed answered without a richer
-            snapshot. REEA-1384 — a terminal all-lane-failure run is not still
-            working, so the marker is not claimed for the degraded view. */}
-        <CollectionPendingFlag pending={finalSnap.settled === false && !finalDegraded} />
+            snapshot. REEA-1773 — the marker follows the serve's own
+            settled flag for every view (it is a health signal, not copy). */}
+        <CollectionPendingFlag pending={finalSnap.settled === false} />
         <ResultsStickySearch query={query} locale={locale} country={country} showOutOfStock={showOutOfStock} onSelectCountry={onSelectCountry} onToggleStock={onToggleStock} onRefresh={onRefresh} />
         <SelectionRow country={country} showOutOfStock={showOutOfStock} locale={locale} onSelectCountry={onSelectCountry} onToggleStock={onToggleStock} onRefresh={onRefresh} hiddenByStock={hiddenByStock} hiddenByCountry={hiddenByCountry} counts={filterCountsOf(finalSnap.products)} />
         {/* REEA-1384 — the strip stays above the degraded panel too: once every
             dispatched lane is terminal it must state the completion line
             (phase degraded), not disappear while the panel explains the
             outage. */}
-        <CollectionStrip snapshot={finalSnap} laneTotal={laneTotal} locale={locale} stopped={stopped} frozenAt={stopped ? collection.at : undefined} missedLanes={missedLanes} query={query} page={page} country={country} showOutOfStock={showOutOfStock} ledger={coverageLedger} />
+        <CollectionStrip snapshot={finalSnap} laneTotal={laneTotal} locale={locale} stopped={stopped} frozenAt={stopped ? collection.at : undefined} nowMs={props.renderStartMs} query={query} page={page} country={country} showOutOfStock={showOutOfStock} zeroPrimary={finalSections.primary.length === 0} ledger={coverageLedger} />
         {collection.phase === "partial" && !stopped ? (
           <WaitingRows lanes={collection.pendingLanes} locale={locale} onStopWaiting={stopWaiting} />
         ) : null}
@@ -3830,7 +3513,6 @@ function StagedResults(props: {
               />
             ) : (
               <>
-            <CoverageLine notes={finalSnap.notes} products={coverageProducts} query={query} locale={locale} unreachableLanes={props.unreachableLanes} exactModelCards={exactModelCardCount(products ?? [], query)} quarantine={props.quarantine} market={country ?? undefined} ledger={coverageLedger} />
             {/* REEA-964 — the honest empty state rides the primary position;
                 the related band renders BELOW it, clearly not a result.
                 REEA-1114 — case (b) names the filter that hid the rows and
@@ -3896,7 +3578,6 @@ function StagedResults(props: {
             {hiddenByStock > 0 ? (
               <HiddenMatchesLine count={hiddenByStock} filter="stock" country={country} locale={locale} onReveal={props.onRevealOutOfStock} />
             ) : null}
-            <CoverageLine notes={finalSnap.notes} products={coverageProducts} query={query} locale={locale} pendingStatus={finalSnap.kuwaitPendingStatus} onRefresh={onRefresh} unreachableLanes={props.unreachableLanes} exactModelCards={exactModelCardCount(products ?? [], query)} quarantine={props.quarantine} market={country ?? undefined} missed={missedLanes} className="rc-coverage-top" ledger={coverageLedger} />
             {/* REEA-1430 — a shelf whose rendered cards are all in-scope (no
                 hero) still says so above the first card. */}
             {finalZeroHero ? <ZeroHeroLine decision={finalZeroHero} query={query} locale={locale} /> : null}
@@ -4032,6 +3713,7 @@ function StagedResults(props: {
           stages={stages}
           laneTotal={laneTotal}
           locale={locale}
+          nowMs={props.renderStartMs}
           stopped={stopped}
           frozenAt={stopped ? collection.at : undefined}
           ledgerShelf={props.ledgerShelf}
@@ -4112,29 +3794,6 @@ function StagedResults(props: {
           locale={locale}
           onRevealOutOfStock={props.onRevealOutOfStock}
           onRevealAllCountries={props.onRevealAllCountries}
-        />
-      </Suspense>
-      <Suspense fallback={<StampGhost locale={locale} />}>
-        {/* REEA-1403 — the coverage sentence is suppressed in the degraded
-            shell too (the panel already lists the per-retailer reasons), from
-            the same final snapshot, so no "none carry this" line sits above
-            the panel. */}
-        <StageCoverageGate
-          stages={stages}
-          query={query}
-          page={page}
-          country={country}
-          showOutOfStock={showOutOfStock}
-          locale={locale}
-          onRefresh={onRefresh}
-          unreachableLanes={props.unreachableLanes}
-          quarantine={props.quarantine}
-          className="rc-coverage-top"
-          queriedTotal={queriedTotal}
-          queriedLanes={queriedLanes}
-          mustCarryLanes={props.mustCarryLanes}
-          zeroSuccessLanes={props.zeroSuccessLanes}
-          ledgerShelf={props.ledgerShelf}
         />
       </Suspense>
         </>
@@ -4561,7 +4220,7 @@ function ResultsInner(props: {
       >
       <ResultsStickySearch query={query} locale={locale} country={country} showOutOfStock={showOutOfStock} onSelectCountry={onSelectCountry} onToggleStock={onToggleStock} onRefresh={onRefresh} />
       <SelectionRow country={country} showOutOfStock={showOutOfStock} locale={locale} onSelectCountry={onSelectCountry} onToggleStock={onToggleStock} onRefresh={onRefresh} hiddenByStock={plainHidden.stock} hiddenByCountry={plainHidden.country} counts={products ? filterCountsOf(products) : null} />
-      <CollectionStrip snapshot={null} laneTotal={laneTotal} locale={locale} seedCounts={plainLedgerCounts} query={query} page={page} country={country} showOutOfStock={showOutOfStock} />
+      <CollectionStrip snapshot={null} laneTotal={laneTotal} locale={locale} seedCounts={plainLedgerCounts} nowMs={props.renderStartMs} query={query} page={page} country={country} showOutOfStock={showOutOfStock} />
       <ResultsHead query={query} country={country} locale={locale}>
       </ResultsHead>
       <ResultsMeta

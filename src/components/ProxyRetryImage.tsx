@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState, type CSSProperties, type SyntheticEvent } from "react";
+import { useCallback, useEffect, useRef, useState, type CSSProperties, type ReactNode, type SyntheticEvent } from "react";
 
 /**
  * REEA-1128 — a proxied retailer photo that heals itself after a refusal wave.
@@ -38,10 +38,21 @@ type Props = {
   height: number;
   className?: string;
   style?: CSSProperties;
+  /**
+   * REEA-1773 — what to render when every retry has been spent and the frame
+   * still holds no photo. The route's 1x1 miss glyph reads as an empty white
+   * box, which is the defect this ticket removes: the caller passes a neutral
+   * category illustration instead. Absent = the old glyph-only behaviour.
+   */
+  fallback?: ReactNode;
 };
 
-export default function ProxyRetryImage({ src, alt, width, height, className, style }: Props) {
+export default function ProxyRetryImage({ src, alt, width, height, className, style, fallback }: Props) {
   const [attempt, setAttempt] = useState(0);
+  // REEA-1773 — true only after the retry budget is spent AND the last frame
+  // carried no photo. Starts false, so the served HTML and the hydration pass
+  // render the same <img>.
+  const [exhausted, setExhausted] = useState(false);
   const timerRef = useRef<number | null>(null);
 
   // A pending retry must not fire after unmount (the results grid re-renders
@@ -67,13 +78,22 @@ export default function ProxyRetryImage({ src, alt, width, height, className, st
       const img = event.currentTarget;
       // A decoded product photo is wider than the proxy's 1x1 miss glyph. An
       // error (route 5xx, dropped connection) also lands here with width 0.
-      if (img.complete && img.naturalWidth > 1) return;
+      if (img.complete && img.naturalWidth > 1) {
+        setExhausted(false);
+        return;
+      }
+      if (attempt >= RETRY_DELAYS_MS.length) {
+        setExhausted(true);
+        return;
+      }
       scheduleRetry();
     },
     [scheduleRetry],
   );
 
   const currentSrc = attempt === 0 ? src : `${src}${src.includes("?") ? "&" : "?"}r=${attempt}`;
+
+  if (exhausted && fallback) return <>{fallback}</>;
 
   return (
     // eslint-disable-next-line @next/next/no-img-element

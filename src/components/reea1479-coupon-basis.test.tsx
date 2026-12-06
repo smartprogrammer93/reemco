@@ -96,8 +96,9 @@ describe("REEA-1479 home coupon claim basis", () => {
     const line = container.querySelector('[data-coupon-basis="sitewide"]');
     expect(line).toBeNull();
     expect(container.textContent).not.toContain("0 coupons collected across retailers");
-    // The other two proof points still render their real numbers.
+    // The offer proof point still renders its real number; REEA-1773 retired
+    // the "N/M retailers answered" counter from the band.
     expect(container.textContent).toContain("78 live offers compared");
-    expect(container.textContent).toContain("12/20 retailers answered");
+    expect(container.textContent).not.toContain("retailers answered");
   });
 });
