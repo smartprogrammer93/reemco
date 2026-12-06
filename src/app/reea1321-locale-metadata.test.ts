@@ -163,10 +163,12 @@ describe("REEA-1321 AC4 — PDP and category carry reciprocal alternates", () =>
     // that still fits the shipped two-attempt budget). On the coder box the
     // pin passes standalone in 16.2 s and crossed the old 30 s ceiling only
     // when the full suite ran its live files in parallel — the ceiling sat on
-    // the tail it was written against. Raised to 45 s (≈2x the measured
-    // standalone run plus the +1.8 s lane window); the canonical-shape
-    // assertion is untouched.
-  }, 45000);
+    // the tail it was written against. Raised to 90 s: the 45 s ceiling was
+    // still crossed when several live-network files ran concurrently (a
+    // measured 45 s+ timeout on the full suite while the same pin passed in
+    // 13 s standalone), so the headroom must cover the parallel-load tail, not
+    // the standalone run. The canonical-shape assertion is untouched.
+  }, 90000);
 });
 
 describe("REEA-1321 — static trust pages are locale-scoped too", () => {
