@@ -1,0 +1,501 @@
+rank,query,language,category,intent
+1,iphone 17 pro,en,phones,brand-model
+2,ايفون 17 برو,ar,phones,brand-model
+3,aifon 17 pro,ar-latin,phones,brand-model
+4,macbook air m4,en,laptops,brand-model
+5,ماك بوك اير,ar,laptops,brand-model
+6,mak book air,ar-latin,laptops,brand-model
+7,samsung 65 inch tv,en,tvs,brand-model
+8,تلفزيون سامسونج,ar,tvs,brand-model
+9,samsunj tv,ar-latin,tvs,brand-model
+10,playstation 5,en,gaming,brand-model
+11,بلايستيشن 5,ar,gaming,brand-model
+12,blaysteishan 5,ar-latin,gaming,brand-model
+13,samsung washing machine 10kg,en,appliances,brand-model
+14,غسالة سامسونج 10 كيلو,ar,appliances,brand-model
+15,nivea cream,en,beauty,brand-model
+16,كريم نيفيا,ar,beauty,brand-model
+17,krem nivea,ar-latin,beauty,brand-model
+18,lulu rice,en,grocery,brand-model
+19,عروض لولو,ar,grocery,brand-model
+20,ikea sofa,en,home,brand-model
+21,كنبة ايكيا,ar,home,brand-model
+22,smartphone,en,phones,category
+23,جوال,ar,phones,category
+24,jawaal,ar-latin,phones,category
+25,laptop,en,laptops,category
+26,لابتوب,ar,laptops,category
+27,labtob,ar-latin,laptops,category
+28,tv,en,tvs,category
+29,تلفزيون,ar,tvs,category
+30,tilfazyoun,ar-latin,tvs,category
+31,gaming pc,en,gaming,category
+32,كمبيوتر العاب,ar,gaming,category
+33,yad tahakom,ar-latin,gaming,category
+34,washing machine,en,appliances,category
+35,غسالة,ar,appliances,category
+36,ghassala,ar-latin,appliances,category
+37,skincare,en,beauty,category
+38,كريم,ar,beauty,category
+39,krem,ar-latin,beauty,category
+40,basmati rice,en,grocery,category
+41,رز,ar,grocery,category
+42,ruz,ar-latin,grocery,category
+43,sofa,en,home,category
+44,كنبة,ar,home,category
+45,kanaba,ar-latin,home,category
+46,iphone 17 pro 256gb,en,phones,spec
+47,جوال 12 جيجا رام,ar,phones,spec
+48,laptop i7 16gb,en,laptops,spec
+49,لابتوب i7,ar,laptops,spec
+50,labtob i7,ar-latin,laptops,spec
+51,tv 65 inch qled,en,tvs,spec
+52,تلفزيون 55 بوصة,ar,tvs,spec
+53,shasha 65 boosa,ar-latin,tvs,spec
+54,gaming monitor 165hz,en,gaming,spec
+55,شاشة 165 هرتز,ar,gaming,spec
+56,shasha 165hz,ar-latin,gaming,spec
+57,washing machine 10kg,en,appliances,spec
+58,مكيف 1.5 طن,ar,appliances,spec
+59,ghassala 10 kilo,ar-latin,appliances,spec
+60,vitamin c serum,en,beauty,spec
+61,واقي شمس 50,ar,beauty,spec
+62,waqi shams spf 50,ar-latin,beauty,spec
+63,rice 10kg,en,grocery,spec
+64,رز بسمتي 10 كيلو,ar,grocery,spec
+65,ruz 10 kilo,ar-latin,grocery,spec
+66,mattress 180x200,en,home,spec
+67,مرتبة 180x200,ar,home,spec
+68,martaba 180x200,ar-latin,home,spec
+69,iphone 17 pro vs 17 pro max,en,phones,comparison
+70,macbook air m4 vs macbook pro m4,en,laptops,comparison
+71,مقارنة ماك بوك اير و برو,ar,laptops,comparison
+72,oled vs qled,en,tvs,comparison
+73,مقارنة اوليد و كيو ال اي دي,ar,tvs,comparison
+74,ps5 vs xbox series x,en,gaming,comparison
+75,مقارنة بلايستيشن و اكس بوكس,ar,gaming,comparison
+76,washing machine vs dryer,en,appliances,comparison
+77,مقارنة قلاية هوائية و فرن,ar,appliances,comparison
+78,cerave vs cetaphil,en,beauty,comparison
+79,مقارنة سيراف و سيتافيل,ar,beauty,comparison
+80,rice vs pasta,en,grocery,comparison
+81,مقارنة رز و معكرونة,ar,grocery,comparison
+82,sofa vs sectional,en,home,comparison
+83,مقارنة مرتبة سوست و فوم,ar,home,comparison
+84,iphone price kuwait,en,phones,deal
+85,سعر ايفون 17 برو,ar,phones,deal
+86,aifon price kuwait,ar-latin,phones,deal
+87,cheap laptop kuwait,en,laptops,deal
+88,ارخص لابتوب,ar,laptops,deal
+89,labtob price kuwait,ar-latin,laptops,deal
+90,tv price kuwait,en,tvs,deal
+91,تلفزيون رخيص,ar,tvs,deal
+92,tilfazyoun price kuwait,ar-latin,tvs,deal
+93,ps5 price kuwait,en,gaming,deal
+94,سعر بلايستيشن 5,ar,gaming,deal
+95,blaysteishan price kuwait,ar-latin,gaming,deal
+96,washing machine price kuwait,en,appliances,deal
+97,سعر غسالة,ar,appliances,deal
+98,ghassala price kuwait,ar-latin,appliances,deal
+99,perfume price kuwait,en,beauty,deal
+100,سعر عطر,ar,beauty,deal
+101,3etr price kuwait,ar-latin,beauty,deal
+102,rice price kuwait,en,grocery,deal
+103,سعر الرز,ar,grocery,deal
+104,ruz price kuwait,ar-latin,grocery,deal
+105,mattress price kuwait,en,home,deal
+106,سعر مرتبة,ar,home,deal
+107,martaba price kuwait,ar-latin,home,deal
+108,iphone 17 pro max,en,phones,brand-model
+109,ايفون 17 برو ماكس,ar,phones,brand-model
+110,aifon 17,ar-latin,phones,brand-model
+111,macbook air m3,en,laptops,brand-model
+112,ماك بوك برو,ar,laptops,brand-model
+113,mak book pro,ar-latin,laptops,brand-model
+114,samsung neo qled 75,en,tvs,brand-model
+115,شاشة سامسونج 65 بوصة,ar,tvs,brand-model
+116,lg tv,ar-latin,tvs,brand-model
+117,ps5 pro,en,gaming,brand-model
+118,بلايستيشن 5 برو,ar,gaming,brand-model
+119,blaysteishan 5 pro,ar-latin,gaming,brand-model
+120,lg washing machine 9kg,en,appliances,brand-model
+121,غسالة ال جي,ar,appliances,brand-model
+122,la roche posay sunscreen,en,beauty,brand-model
+123,واقي شمس لاروش بوزيه,ar,beauty,brand-model
+124,sultan center offers,en,grocery,brand-model
+125,عروض سلطان سنتر,ar,grocery,brand-model
+126,ikea bed,en,home,brand-model
+127,سرير ايكيا,ar,home,brand-model
+128,mobile phone,en,phones,category
+129,موبايل,ar,phones,category
+130,kafr jawaal,ar-latin,phones,category
+131,gaming laptop,en,laptops,category
+132,لابتوب للالعاب,ar,laptops,category
+133,labtob lel derasa,ar-latin,laptops,category
+134,smart tv,en,tvs,category
+135,شاشة,ar,tvs,category
+136,shasha,ar-latin,tvs,category
+137,gaming monitor,en,gaming,category
+138,شاشة قيمنق,ar,gaming,category
+139,shasha gaming,ar-latin,gaming,category
+140,front load washing machine,en,appliances,category
+141,غسالة اتوماتيك,ar,appliances,category
+142,thallaja,ar-latin,appliances,category
+143,sunscreen,en,beauty,category
+144,واقي شمس,ar,beauty,category
+145,waqi shams,ar-latin,beauty,category
+146,cooking oil,en,grocery,category
+147,رز بسمتي,ar,grocery,category
+148,ruz basmati,ar-latin,grocery,category
+149,bed,en,home,category
+150,سرير,ar,home,category
+151,sarir,ar-latin,home,category
+152,iphone 17 pro max 512gb,en,phones,spec
+153,جوال بطارية 6000,ar,phones,spec
+154,laptop ryzen 7,en,laptops,spec
+155,لابتوب رام 16,ar,laptops,spec
+156,labtob ram 16,ar-latin,laptops,spec
+157,tv 75 inch 4k,en,tvs,spec
+158,تلفزيون 65 بوصة,ar,tvs,spec
+159,shasha 55 boosa,ar-latin,tvs,spec
+160,gaming monitor 27 inch,en,gaming,spec
+161,شاشة قيمنق 27 بوصة,ar,gaming,spec
+162,blaysteishan 1 tera,ar-latin,gaming,spec
+163,ac 1.5 ton,en,appliances,spec
+164,ثلاجة 500 لتر,ar,appliances,spec
+165,mikayef 1.5 ton,ar-latin,appliances,spec
+166,sunscreen spf 50,en,beauty,spec
+167,سيروم هيالورونيك,ar,beauty,spec
+168,basmati rice 10kg,en,grocery,spec
+169,زيت زيتون 1 لتر,ar,grocery,spec
+170,halib 1 liter,ar-latin,grocery,spec
+171,sofa 3 seater,en,home,spec
+172,كنبة 3 مقاعد,ar,home,spec
+173,kanaba 3 maqa3id,ar-latin,home,spec
+174,s26 ultra vs iphone 17 pro max,en,phones,comparison
+175,legion 5 vs rog strix,en,laptops,comparison
+176,sony bravia vs lg oled,en,tvs,comparison
+177,افضل تلفزيون للالعاب,ar,tvs,comparison
+178,switch 2 vs steam deck,en,gaming,comparison
+179,air fryer vs oven,en,appliances,comparison
+180,nivea vs nivea soft,en,beauty,comparison
+181,افضل واقي شمس,ar,beauty,comparison
+182,bottled water vs tap,en,grocery,comparison
+183,spring vs foam mattress,en,home,comparison
+184,cheapest iphone 17,en,phones,deal
+185,ارخص ايفون,ar,phones,deal
+186,laptop price kuwait,en,laptops,deal
+187,سعر لابتوب,ar,laptops,deal
+188,cheap tv kuwait,en,tvs,deal
+189,سعر تلفزيون,ar,tvs,deal
+190,cheapest ps5,en,gaming,deal
+191,ارخص بلايستيشن,ar,gaming,deal
+192,cheap ac kuwait,en,appliances,deal
+193,عروض اجهزة منزلية,ar,appliances,deal
+194,cheap perfume kuwait,en,beauty,deal
+195,عروض تجميل,ar,beauty,deal
+196,grocery offers kuwait,en,grocery,deal
+197,عروض بقالة,ar,grocery,deal
+198,cheap sofa kuwait,en,home,deal
+199,عروض منزل,ar,home,deal
+200,iphone 17,en,phones,brand-model
+201,ايفون 17,ar,phones,brand-model
+202,aifon 16,ar-latin,phones,brand-model
+203,macbook pro m4,en,laptops,brand-model
+204,ماك بوك اير ام 4,ar,laptops,brand-model
+205,lenovo,ar-latin,laptops,brand-model
+206,samsung 55 inch tv,en,tvs,brand-model
+207,تلفزيون ال جي,ar,tvs,brand-model
+208,sony tv,ar-latin,tvs,brand-model
+209,ps5 slim,en,gaming,brand-model
+210,بلايستيشن 5 سليم,ar,gaming,brand-model
+211,xbox,ar-latin,gaming,brand-model
+212,beko washing machine,en,appliances,brand-model
+213,ثلاجة سامسونج,ar,appliances,brand-model
+214,cerave moisturizing cream,en,beauty,brand-model
+215,سيروم فيتامين سي,ar,beauty,brand-model
+216,nestle water,en,grocery,brand-model
+217,ماء نستله,ar,grocery,brand-model
+218,home centre sofa,en,home,brand-model
+219,كنبة هوم سنتر,ar,home,brand-model
+220,5g phone,en,phones,category
+221,كفر جوال,ar,phones,category
+222,sha7en saree3,ar-latin,phones,category
+223,student laptop,en,laptops,category
+224,لابتوب للدراسة,ar,laptops,category
+225,labtob lel al3ab,ar-latin,laptops,category
+226,4k tv,en,tvs,category
+227,تلفزيون ذكي,ar,tvs,category
+228,tilfazyoun zaki,ar-latin,tvs,category
+229,gaming chair,en,gaming,category
+230,كرسي قيمنق,ar,gaming,category
+231,korsi gaming,ar-latin,gaming,category
+232,top load washing machine,en,appliances,category
+233,غسالة فوق اتوماتيك,ar,appliances,category
+234,mikayef,ar-latin,appliances,category
+235,moisturizer,en,beauty,category
+236,مرطب,ar,beauty,category
+237,muratib,ar-latin,beauty,category
+238,olive oil,en,grocery,category
+239,زيت,ar,grocery,category
+240,zayt,ar-latin,grocery,category
+241,mattress,en,home,category
+242,مرتبة,ar,home,category
+243,martaba,ar-latin,home,category
+244,samsung s26 ultra 1tb,en,phones,spec
+245,ايفون 17 برو 256 جيجا,ar,phones,spec
+246,laptop 1tb ssd,en,laptops,spec
+247,لابتوب 1 تيرا,ar,laptops,spec
+248,tv 85 inch,en,tvs,spec
+249,تلفزيون 75 بوصة,ar,tvs,spec
+250,shasha 4k,ar-latin,tvs,spec
+251,gaming pc rtx 5070,en,gaming,spec
+252,كمبيوتر العاب rtx,ar,gaming,spec
+253,fridge 500 litre,en,appliances,spec
+254,قلاية هوائية 6 لتر,ar,appliances,spec
+255,hyaluronic acid serum,en,beauty,spec
+256,كريم ريتينول,ar,beauty,spec
+257,olive oil 1l,en,grocery,spec
+258,حليب 1 لتر,ar,grocery,spec
+259,dining table 6 seater,en,home,spec
+260,طاولة طعام 6 اشخاص,ar,home,spec
+261,iphone 16 vs iphone 17,en,phones,comparison
+262,laptop for university,en,laptops,comparison
+263,best tv for gaming,en,tvs,comparison
+264,ps5 pro vs ps5,en,gaming,comparison
+265,inverter ac vs normal ac,en,appliances,comparison
+266,best sunscreen for oily skin,en,beauty,comparison
+267,coffee beans vs instant,en,grocery,comparison
+268,samsung phone offers,en,phones,deal
+269,عروض جوالات,ar,phones,deal
+270,laptop offers,en,laptops,deal
+271,عروض لابتوب,ar,laptops,deal
+272,tv offers kuwait,en,tvs,deal
+273,عروض تلفزيونات,ar,tvs,deal
+274,gaming deals kuwait,en,gaming,deal
+275,عروض قيمنق,ar,gaming,deal
+276,appliance offers kuwait,en,appliances,deal
+277,beauty offers kuwait,en,beauty,deal
+278,cheapest water pack,en,grocery,deal
+279,ارخص ماء,ar,grocery,deal
+280,home offers kuwait,en,home,deal
+281,iphone 17 air,en,phones,brand-model
+282,ايفون 16,ar,phones,brand-model
+283,galaxi s26 ultra,ar-latin,phones,brand-model
+284,macbook pro 14 inch,en,laptops,brand-model
+285,لينوفو,ar,laptops,brand-model
+286,dell,ar-latin,laptops,brand-model
+287,lg oled c4,en,tvs,brand-model
+288,شاشة ال جي اوليد,ar,tvs,brand-model
+289,tcl tv,ar-latin,tvs,brand-model
+290,xbox series x,en,gaming,brand-model
+291,اكس بوكس,ar,gaming,brand-model
+292,nintendo switch,ar-latin,gaming,brand-model
+293,daewoo washing machine,en,appliances,brand-model
+294,مكيف هايسنس,ar,appliances,brand-model
+295,cetaphil cleanser,en,beauty,brand-model
+296,عطر ديور,ar,beauty,brand-model
+297,al marai milk,en,grocery,brand-model
+298,حليب المراعي,ar,grocery,brand-model
+299,home centre curtains,en,home,brand-model
+300,ستائر هوم سنتر,ar,home,brand-model
+301,budget phone,en,phones,category
+302,شاشة حماية,ar,phones,category
+303,power bank,ar-latin,phones,category
+304,business laptop,en,laptops,category
+305,شنطة لابتوب,ar,laptops,category
+306,hared khareji,ar-latin,laptops,category
+307,8k tv,en,tvs,category
+308,بروجكتر,ar,tvs,category
+309,brojektor,ar-latin,tvs,category
+310,gaming headset,en,gaming,category
+311,هيدست قيمنق,ar,gaming,category
+312,headset gaming,ar-latin,gaming,category
+313,dryer,en,appliances,category
+314,نشافة,ar,appliances,category
+315,mikrowave,ar-latin,appliances,category
+316,cleanser,en,beauty,category
+317,غسول وجه,ar,beauty,category
+318,ghasoul,ar-latin,beauty,category
+319,milk,en,grocery,category
+320,زيت زيتون,ar,grocery,category
+321,zayt zaytoun,ar-latin,grocery,category
+322,dining table,en,home,category
+323,طاولة طعام,ar,home,category
+324,tawla ta3am,ar-latin,home,category
+325,phone 12gb ram,en,phones,spec
+326,laptop 16gb ram,en,laptops,spec
+327,لابتوب ريزن,ar,laptops,spec
+328,tv 120hz,en,tvs,spec
+329,شاشة 4k,ar,tvs,spec
+330,ps5 1tb,en,gaming,spec
+331,بلايستيشن 1 تيرا,ar,gaming,spec
+332,air fryer 6l,en,appliances,spec
+333,مكنسة روبوت ذاتية,ar,appliances,spec
+334,retinol cream,en,beauty,spec
+335,كريم ضد التجاعيد,ar,beauty,spec
+336,milk 1l,en,grocery,spec
+337,ماء 500 مل,ar,grocery,spec
+338,wardrobe 3 door,en,home,spec
+339,خزانة 3 ابواب,ar,home,spec
+340,iphone 16,en,phones,brand-model
+341,ايفون 16 برو ماكس,ar,phones,brand-model
+342,galaxi s25,ar-latin,phones,brand-model
+343,dell xps 14,en,laptops,brand-model
+344,ديل,ar,laptops,brand-model
+345,hp,ar-latin,laptops,brand-model
+346,lg oled g4 65,en,tvs,brand-model
+347,تلفزيون سوني,ar,tvs,brand-model
+348,hisense,ar-latin,tvs,brand-model
+349,xbox series s,en,gaming,brand-model
+350,اكس بوكس سيريس اكس,ar,gaming,brand-model
+351,samsung fridge 500l,en,appliances,brand-model
+352,the ordinary serum,en,beauty,brand-model
+353,عطر شانيل,ar,beauty,brand-model
+354,phone case,en,phones,category
+355,شاحن سريع,ar,phones,category
+356,laptop bag,en,laptops,category
+357,هارد خارجي,ar,laptops,category
+358,shanta labtob,ar-latin,laptops,category
+359,projector,en,tvs,category
+360,ساوند بار,ar,tvs,category
+361,sound bar,ar-latin,tvs,category
+362,gaming keyboard,en,gaming,category
+363,كيبورد قيمنق,ar,gaming,category
+364,keyboard gaming,ar-latin,gaming,category
+365,refrigerator,en,appliances,category
+366,ثلاجة,ar,appliances,category
+367,farran,ar-latin,appliances,category
+368,shampoo,en,beauty,category
+369,شامبو,ar,beauty,category
+370,shampoo,ar-latin,beauty,category
+371,eggs,en,grocery,category
+372,حليب,ar,grocery,category
+373,halib,ar-latin,grocery,category
+374,wardrobe,en,home,category
+375,خزانة,ar,home,category
+376,khizana,ar-latin,home,category
+377,phone 6000mah battery,en,phones,spec
+378,laptop rtx 5070,en,laptops,spec
+379,لابتوب rtx,ar,laptops,spec
+380,tv 55 inch under 200,en,tvs,spec
+381,شاشة 8k,ar,tvs,spec
+382,gaming chair ergonomic,en,gaming,spec
+383,كرسي قيمنق مريح,ar,gaming,spec
+384,robot vacuum self empty,en,appliances,spec
+385,مكيف انفرتر,ar,appliances,spec
+386,anti aging cream,en,beauty,spec
+387,water 500ml pack,en,grocery,spec
+388,منظف 3 كيلو,ar,grocery,spec
+389,carpet 200x300,en,home,spec
+390,سجاد 200x300,ar,home,spec
+391,iphone 16 pro max,en,phones,brand-model
+392,جوال سامسونج,ar,phones,brand-model
+393,samsunj,ar-latin,phones,brand-model
+394,dell inspiron 15,en,laptops,brand-model
+395,اتش بي,ar,laptops,brand-model
+396,asus,ar-latin,laptops,brand-model
+397,lg 55 inch tv,en,tvs,brand-model
+398,تلفزيون تي سي ال,ar,tvs,brand-model
+399,nintendo switch 2,en,gaming,brand-model
+400,نينتندو سويتش 2,ar,gaming,brand-model
+401,lg fridge,en,appliances,brand-model
+402,maybelline mascara,en,beauty,brand-model
+403,screen protector,en,phones,category
+404,باور بانك,ar,phones,category
+405,laptop stand,en,laptops,category
+406,لابتوب ايباد,ar,laptops,category
+407,soundbar,en,tvs,category
+408,حامل تلفزيون,ar,tvs,category
+409,hamel tilfazyoun,ar-latin,tvs,category
+410,gaming mouse,en,gaming,category
+411,ماوس قيمنق,ar,gaming,category
+412,mouse gaming,ar-latin,gaming,category
+413,side by side fridge,en,appliances,category
+414,فريزر,ar,appliances,category
+415,qalaya hawayiya,ar-latin,appliances,category
+416,conditioner,en,beauty,category
+417,بلسم,ar,beauty,category
+418,balm,ar-latin,beauty,category
+419,bread,en,grocery,category
+420,بيض,ar,grocery,category
+421,bayd,ar-latin,grocery,category
+422,curtains,en,home,category
+423,ستائر,ar,home,category
+424,stayer,ar-latin,home,category
+425,dual sim phone,en,phones,spec
+426,laptop 14 inch,en,laptops,spec
+427,لابتوب 14 بوصة,ar,laptops,spec
+428,tv 43 inch,en,tvs,spec
+429,شاشة 120 هرتز,ar,tvs,spec
+430,gaming headset 7.1,en,gaming,spec
+431,هيدست 7.1,ar,gaming,spec
+432,coffee machine espresso,en,appliances,spec
+433,shampoo for hair loss,en,beauty,spec
+434,detergent 3kg,en,grocery,spec
+435,حفاضات مقاس 4,ar,grocery,spec
+436,lamp floor,en,home,spec
+437,لمبة ارضية,ar,home,spec
+438,samsung galaxy s26 ultra,en,phones,brand-model
+439,سامسونج جالكسي اس 26 الترا,ar,phones,brand-model
+440,xiaomi,ar-latin,phones,brand-model
+441,hp pavilion 15,en,laptops,brand-model
+442,اسوس,ar,laptops,brand-model
+443,acer,ar-latin,laptops,brand-model
+444,sony bravia 65,en,tvs,brand-model
+445,steam deck oled,en,gaming,brand-model
+446,ستيم ديك,ar,gaming,brand-model
+447,hisense ac 1.5 ton,en,appliances,brand-model
+448,loreal foundation,en,beauty,brand-model
+449,fast charger,en,phones,category
+450,شاحن لاسلكي,ar,phones,category
+451,ps plus,en,gaming,category
+452,بلايستيشن بلس,ar,gaming,category
+453,freezer,en,appliances,category
+454,مكيف,ar,appliances,category
+455,miknasa,ar-latin,appliances,category
+456,hair oil,en,beauty,category
+457,زيت شعر,ar,beauty,category
+458,zayt sha3er,ar-latin,beauty,category
+459,water bottles,en,grocery,category
+460,خبز,ar,grocery,category
+461,khubz,ar-latin,grocery,category
+462,carpet,en,home,category
+463,سجاد,ar,home,category
+464,sijad,ar-latin,home,category
+465,diapers size 4,en,grocery,spec
+466,curtains blackout,en,home,spec
+467,ستائر معتمة,ar,home,spec
+468,samsung galaxy s25 ultra,en,phones,brand-model
+469,جالكسي اس 25,ar,phones,brand-model
+470,honor,ar-latin,phones,brand-model
+471,gree ac,en,appliances,brand-model
+472,mac lipstick,en,beauty,brand-model
+473,power bank,en,phones,category
+474,جوال رخيص,ar,phones,category
+475,split air conditioner,en,appliances,category
+476,مكيف سبليت,ar,appliances,category
+477,ghassalet sahoon,ar-latin,appliances,category
+478,perfume,en,beauty,category
+479,عطر,ar,beauty,category
+480,3etr,ar-latin,beauty,category
+481,pepsi,en,grocery,category
+482,ماء,ar,grocery,category
+483,may,ar-latin,grocery,category
+484,rug,en,home,category
+485,موكيت,ar,home,category
+486,mokit,ar-latin,home,category
+487,huda beauty palette,en,beauty,brand-model
+488,window ac,en,appliances,category
+489,مكيف شباك,ar,appliances,category
+490,khallat,ar-latin,appliances,category
+491,makeup,en,beauty,category
+492,coca cola,en,grocery,category
+493,بيبسي,ar,grocery,category
+494,pepsi,ar-latin,grocery,category
+495,lamp,en,home,category
+496,لمبة,ar,home,category
+497,lamba,ar-latin,home,category
+498,dates,en,grocery,category
+499,led strip,en,home,category
+500,شريط ليد,ar,home,category
