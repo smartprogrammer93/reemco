@@ -405,6 +405,8 @@ describe("REEA-1035 stored schema + route byte-shape", () => {
       "recovery_shelf_searches",
       "retailer_adapter_attempts",
       "retailer_adapter_failures",
+      // Recovery Plan §5.4 — server-logged click-outs per retailer lane.
+      "retailer_ctr",
       "searches",
       "serves_full",
       "serves_pending",
