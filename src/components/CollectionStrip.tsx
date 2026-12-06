@@ -45,6 +45,7 @@
  */
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { summarizeResponders, type LiveSearchResult } from "@/lib/collect/coverage";
+import type { CoverageLedger } from "@/lib/coverage-ledger";
 import { clientLocale, fill, getStrings, type Locale } from "@/lib/i18n";
 import { ledgerMerchantsOf, ledgerMerchantsOfCards, paintedShelfFromStagesSync } from "@/lib/results-shelf";
 // REEA-1709 — the ONE funnel basis label every ledger surface cites.
@@ -257,6 +258,7 @@ export default function CollectionStrip({
   page,
   country,
   showOutOfStock,
+  ledger,
 }: {
   /** Streamed per-adapter stages — subscribed to for counts. */
   stages?: readonly Promise<LiveSearchResult>[];
@@ -302,6 +304,12 @@ export default function CollectionStrip({
   page?: number;
   country?: CountryCode | null;
   showOutOfStock?: boolean;
+  /**
+   * REEA-1749 — the ONE coverage ledger for this serve. When present the
+   * strip prints CHECKED / ANSWERED / NO OFFERS / NO RESPONSE / MISSING from
+   * that ledger, so it can never publish a second count for the same run.
+   */
+  ledger?: CoverageLedger;
 }) {
   const l = locale ?? clientLocale();
   const t = getStrings(l);
@@ -376,24 +384,51 @@ export default function CollectionStrip({
   // A converged snapshot is authoritative and derived during render; otherwise
   // the strip follows the streamed counts. A loading flash and a stopped set
   // override both with their own deterministic view.
-  const counts = stopped
+  // REEA-1749 — when the serve carries the ONE ledger, every figure below is
+  // read from it. The ledger is the same object the summary/details block
+  // renders, so CHECKED, ANSWERED, NO OFFERS, NO RESPONSE and MISSING can
+  // never disagree with the details block for the same run.
+  const ledgerCounts: CollectionCounts | null = ledger
+    ? {
+        answered: ledger.answered,
+        noOffers: ledger.noOffer + ledger.empty,
+        collecting: ledger.collecting,
+        noResponse: ledger.failed,
+        total: ledger.rosterCount,
+        settled: ledger.settled,
+        // The served document's strip has no client snapshot; keep the
+        // server-folded collection stamp so the clock does not regress to "—".
+        at: snapshot?.collectedAt ?? seedCounts?.at,
+      }
+    : null;
+  const counts = ledgerCounts ?? (stopped
     ? (frozenCounts ?? streamedCounts)
     : loading
       ? initialCollectionCounts(laneTotal)
       : snapshot
         ? collectionCountsOf(snapshot, laneTotal, ledgerOf(snapshot, false))
-        : streamedCounts;
+        : streamedCounts);
   // REEA-1447 AC-2 — a lane that answered NOTHING on this serve leaves the
   // store-count claim. The caller derives the set from the serve's own live
   // notes (a must-carry or zero-success lane whose note is a failure), so a
   // failed lane can never be advertised as one of the "N CHECKED" stores. The
   // same lane is named on the miss line below.
-  const missed = [...new Set((missedLanes ?? []).filter(Boolean))];
-  const missedCount = Math.min(missed.length, counts.noResponse);
+  const missed = ledger
+    ? ledger.unavailableMerchants
+    : [...new Set((missedLanes ?? []).filter(Boolean))];
+  const missedCount = ledger
+    ? ledger.unavailable
+    : Math.min(missed.length, counts.noResponse);
   const rawTotal = counts.total;
-  const total = Math.max(0, rawTotal - missedCount);
-  const noResponse = Math.max(0, counts.noResponse - missedCount);
-  const noOffers = Math.max(0, Math.min(counts.noOffers, total - counts.answered));
+  // REEA-1749 AC2 — CHECKED is the sum of the settled buckets, never the
+  // roster minus a separately printed miss. The roster remains the fraction
+  // denominator and the bar total.
+  const total = ledger ? ledger.checked : Math.max(0, rawTotal - missedCount);
+  const denominator = ledger ? ledger.rosterCount : total;
+  const noResponse = ledger ? ledger.failed : Math.max(0, counts.noResponse - missedCount);
+  const noOffers = ledger
+    ? ledger.noOffer + ledger.empty
+    : Math.max(0, Math.min(counts.noOffers, total - counts.answered));
   // REEA-1417 — PARTIAL is not only "still collecting": a settled serve that
   // is missing a must-carry retailer is partial too, and the stamp/phase must
   // agree with the named miss line above the ledger. The degraded state (zero
@@ -415,14 +450,16 @@ export default function CollectionStrip({
   // "لم يستجب Xcite"). The stamp follows the miss line's own population, not
   // the clamped subtraction, so a settled must-carry miss can never render
   // "complete" above the line that says the retailer did not answer.
-  const mustCarryMiss = missed.length > 0;
+  const mustCarryMiss = ledger ? ledger.unavailable > 0 : missed.length > 0;
   const partial = !degraded && (inFlight || mustCarryMiss);
   const busy = loading || inFlight;
   // REEA-1719 item 3 AC2 — the stamp is the newest offer row's own timestamp
   // (the one field the rows render their age from), not the serve clock.
   const rowStamp = newestOfferStamp(snapshot);
   const clock = kuwaitClock(rowStamp ?? (stopped ? (frozenAt ?? counts.at) : counts.at));
-  const barTotal = Math.max(1, total);
+  // REEA-1749 — the bar is the dispatched roster (so COLLECTING has its own
+  // segment); the count line's settled CHECKED is the five-bucket sum.
+  const barTotal = Math.max(1, denominator);
   const answeredPct = (counts.answered / barTotal) * 100;
   const noOffersPct = noOffers > 0 ? (noOffers / barTotal) * 100 : 0;
   const collectingPct = counts.collecting > 0 ? (counts.collecting / barTotal) * 100 : 0;
@@ -436,33 +473,33 @@ export default function CollectionStrip({
       ? fill(t.collectionStopped, { time: clock ?? "—" })
       : inFlight
         ? counts.answered === 0 && noOffers === 0 && noResponse === 0
-          ? fill(t.collectionCounting, { answered: 0, total })
+          ? fill(t.collectionCounting, { answered: 0, total: denominator })
           : [
-              fill(t.collectionAnswered, { n: counts.answered, total }),
+              fill(t.collectionAnswered, { n: counts.answered, total: denominator }),
               ...(noOffers > 0 ? [fill(t.collectionNoOffers, { n: noOffers })] : []),
               fill(t.collectionCollecting, { n: counts.collecting }),
               fill(t.collectionNoResponse, { n: noResponse }),
             ].join(" · ")
-        : counts.answered === 0
-          ? fill(t.collectionCompleteZero, {
-              answered: 0,
-              total,
-              noOffers,
-              noResponse,
-              time: clock ?? "—",
-            })
-          : missedCount > 0
-            ? fill(
-                noOffers > 0 ? t.collectionCompleteMissedOffers : t.collectionCompleteMissed,
-                {
-                  total,
-                  answered: counts.answered,
-                  noOffers,
-                  noResponse,
-                  missed: missedCount,
-                  time: clock ?? "—",
-                },
-              )
+        : missedCount > 0
+          ? fill(
+              noOffers > 0 ? t.collectionCompleteMissedOffers : t.collectionCompleteMissed,
+              {
+                total,
+                answered: counts.answered,
+                noOffers,
+                noResponse,
+                missed: missedCount,
+                time: clock ?? "—",
+              },
+            )
+          : counts.answered === 0
+            ? fill(t.collectionCompleteZero, {
+                answered: 0,
+                total,
+                noOffers,
+                noResponse,
+                time: clock ?? "—",
+              })
             : noResponse > 0 || noOffers > 0
               ? fill(noOffers > 0 ? t.collectionCompleteMixedOffers : t.collectionCompleteMixed, {
                   total,

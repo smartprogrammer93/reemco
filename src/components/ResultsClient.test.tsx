@@ -1791,3 +1791,68 @@ describe("R2: honest empty state + relevance hierarchy (REEA-964)", () => {
     expect(document.body.textContent ?? "").not.toContain("temporarily unavailable");
   });
 });
+
+describe("REEA-1749 — the served surfaces publish ONE coverage ledger", () => {
+  it("strip ANSWERED, summary answered and details ANSWERED are one number", async () => {
+    searchParams.set("q", "sony");
+    searchParams.delete("oos");
+    searchParams.delete("c");
+    const mk = (id: string, title: string, merchant: string): NormalizedProduct => ({
+      productId: id,
+      title,
+      brand: "Sony",
+      offers: [
+        { merchant, price: 74, currency: "KWD", url: `https://${merchant}.example/p`, inStock: true },
+      ],
+      coupons: [],
+      variations: [],
+      alternatives: [],
+      scrapedAt: "2026-12-05T21:14:00.000Z",
+    });
+    const snap: LiveSearchResult = {
+      products: [
+        mk("sony-wh-1000xm6", "Sony WH-1000XM6", "Xcite"),
+        mk("sony-wh-1000xm5", "Sony WH-1000XM5", "Eureka"),
+      ],
+      notes: [
+        { merchant: "Xcite", hits: 2 },
+        { merchant: "Eureka", hits: 2 },
+        { merchant: "Jarir", hits: 0, error: "HTTP 403" },
+        { merchant: "Wibi", hits: 0 },
+      ],
+      suggestions: [],
+      settled: true,
+      collectedAt: "2026-12-05T21:14:00.000Z",
+    };
+    await act(async () => {
+      render(
+        <ResultsClient
+          query="sony"
+          page={1}
+          country="KW"
+          locale="en"
+          stages={[Promise.resolve(snap), Promise.resolve(snap)]}
+          queriedLanes={["Xcite", "Eureka", "Jarir", "Wibi"]}
+          queriedTotal={4}
+          laneTotal={4}
+        />,
+      );
+    });
+    const text = (document.body.textContent ?? "").replace(/\s+/g, " ");
+    // AC3 — the summary is the strip's ANSWERED, never a store count minus
+    // failures ("3 of 4 stores answered" would be wrong: Wibi answered empty).
+    expect(text).toContain("2 of 4 stores answered");
+    expect(text).not.toContain("3 of 4 stores answered");
+    // AC2 — the details block prints the five reconciled labels.
+    expect(text).toContain("4 CHECKED");
+    expect(text).toContain("2 ANSWERED");
+    expect(text).toContain("0 NO OFFER");
+    expect(text).toContain("1 FAILED");
+    expect(text).toContain("0 UNAVAILABLE");
+    expect(text).toContain("1 EMPTY");
+    // AC6 — the failed lane is named as no-response, never as answered.
+    expect(text).toContain("No response from Jarir");
+    expect(text).toContain("Prices from Xcite and Eureka");
+    expect(text).not.toContain("Prices from Xcite, Eureka and Wibi");
+  });
+});

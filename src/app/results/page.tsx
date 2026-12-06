@@ -33,6 +33,8 @@ import { paintedShelfCardsAcrossStages, duplicateCardsOf, ledgerMerchantsOfCards
 // REEA-1709 — the ONE per-lane coverage funnel (candidates_returned /
 // kept_in_scope / rendered) the strip, rail and coverage box all publish.
 import { laneFunnelOf } from "@/lib/lane-funnel";
+// REEA-1749 — the ONE server-side coverage ledger every shopper surface reads.
+import { buildCoverageLedger } from "@/lib/coverage-ledger";
 // REEA-1589 — the ONE listing identity the match-drop fold compares the
 // answered offers against the served cards on.
 import { normalizedListingUrlOf } from "@/lib/collect/types";
@@ -1025,13 +1027,36 @@ export default async function ResultsPage({
     const funnel = last
       ? laneFunnelOf(last, query, country, [...cards, ...rail.cards], page)
       : undefined;
-    const answered = funnel
-      ? funnel.answered
-      : ledgerMerchantsOfCards(cards, country).length;
+    // REEA-1749 — the ONE server-side coverage ledger for this served
+    // document. It is built from the same notes and painted cards the strip,
+    // the rail and the details block render, so those surfaces cannot publish
+    // different CHECKED / ANSWERED counts for the same run.
+    const policy = new Set([...mustCarryLanes, ...zeroSuccessLanes]);
+    const missed = last
+      ? [...new Set(last.notes.filter((note) => note.error && policy.has(note.merchant)).map((note) => note.merchant))]
+      : [];
+    const ledger = last
+      ? buildCoverageLedger({
+          notes: last.notes,
+          renderedCards: [...cards, ...rail.cards],
+          roster: queriedLanes,
+          unreachable: unreachableLanes,
+          missed,
+          quarantine: laneQuarantine.lanes.map((lane) => lane.merchant),
+          market: country ?? undefined,
+          shelfEmpty: cards.length === 0 && rail.cards.length === 0,
+        })
+      : undefined;
+    const answered = ledger
+      ? ledger.answered
+      : funnel
+        ? funnel.answered
+        : ledgerMerchantsOfCards(cards, country).length;
     return {
       painted: cards.length > 0 || rail.cards.length > 0,
       answered,
       funnel,
+      ledger,
     };
   });
 
