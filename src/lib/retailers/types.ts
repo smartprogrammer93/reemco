@@ -1,0 +1,141 @@
+/**
+ * The `RetailerSource` interface: the single contract between a retailer's
+ * public source and the Reemco catalog.
+ *
+ * An ingester is a small module per retailer (parse + fetch) that implements
+ * this interface. It never runs from a page request: the scheduler runs a
+ * daily full sweep and an hourly refresh of the top SKUs, and the catalog
+ * stores what the ingester returns. Nothing here may invent an offer — every
+ * item carries the public source URL and the time it was fetched.
+ *
+ * Money is a 3-decimal KWD string, never a float. Kuwait only.
+ */
+
+/** How an item is identified. Global kinds join the same catalog product across retailers; retailer-scoped kinds never do. */
+export type IdentityKind = "gtin" | "mpn" | "model" | "part_number" | "sku";
+
+export interface ProductIdentity {
+  kind: IdentityKind;
+  /** Normalized upstream value (digits for GTIN, upper-case trimmed MPN/model). */
+  value: string;
+  /**
+   * `global` identities (GTIN, MPN, model, part number) may join a product in
+   * another store. `retailer` identities are the retailer's own SKU and are
+   * recorded but only match inside that retailer.
+   */
+  scope: "global" | "retailer";
+}
+
+/** Warranty provenance a shopper can understand: official agent, international, grey import, or unknown. */
+export type WarrantyType = "official" | "international" | "grey_import" | "unknown";
+
+/**
+ * One sellable item as its source publishes it. A Shopify product with three
+ * variants yields three of these: each variant is a distinct SKU and offer.
+ */
+export interface RawProduct {
+  /** Stable retailer-side id for this sellable item (e.g. `handle:variantId`). */
+  externalId: string;
+  /** Public product URL — every offer must trace to one. */
+  sourceUrl: string;
+  title: string;
+  brand?: string;
+  /** Catalog category slug when the source states one; the matcher may refine it later. */
+  categorySlug?: string;
+  description?: string;
+  /** Structured attributes the source publishes (storage, color, size, condition, ...). */
+  attributes?: Record<string, string>;
+  identities: ProductIdentity[];
+  /** Every image URL the source publishes for this item. */
+  imageUrls: string[];
+  /** Current price in KWD with 3 decimals, e.g. `"12.900"`. */
+  priceKwd: string;
+  /** The source's strikethrough price, when it is higher than the current price. */
+  wasPriceKwd?: string;
+  inStock: boolean;
+  deliveryFeeKwd?: string;
+  deliveryEta?: string;
+  /** Payment methods the source publishes (KNET, Apple Pay, Tabby, COD, ...). */
+  paymentMethods?: string[];
+  warrantyType?: WarrantyType;
+  /** When the source data was fetched. Required: the catalog never guesses freshness. */
+  fetchedAt: Date;
+}
+
+/** What a refresh needs to re-read one offer. */
+export interface OfferRef {
+  externalId: string;
+  productExternalId: string;
+  sourceUrl: string;
+}
+
+/** What a detail read needs. */
+export interface ProductRef {
+  externalId: string;
+  sourceUrl: string;
+}
+
+/** Counters and logging handed to an ingester. The worker owns persistence. */
+export interface IngestContext {
+  /**
+   * Rate-limited, robots-aware, retrying fetch. Ingesters must use this and
+   * never `fetch` directly, so per-retailer politeness is enforced in one place.
+   */
+  fetch(url: string, init?: RequestInit): Promise<Response>;
+  now(): Date;
+  log(message: string, data?: Record<string, unknown>): void;
+  signal?: AbortSignal;
+}
+
+/**
+ * Per-retailer politeness. The worker enforces it; the ingester only declares it.
+ * See `src/lib/retailers/polite-fetch.ts`.
+ */
+export interface PolitenessConfig {
+  /** Maximum simultaneous requests to this retailer. */
+  concurrency: number;
+  /** Token-bucket refill rate. */
+  requestsPerMinute: number;
+  /** Minimum spacing between request starts, in ms. */
+  minGapMs: number;
+  /** Retries after a 429/5xx or network error before the request fails. */
+  maxAttempts: number;
+  /** First retry delay; doubles per attempt, capped by `backoffMaxMs`. */
+  backoffBaseMs: number;
+  backoffMaxMs: number;
+  /** Honor robots.txt for this origin (disallow rules and crawl-delay). */
+  respectRobotsTxt: boolean;
+  /** Honest User-Agent identifying Reemco with a contact URL. */
+  userAgent: string;
+}
+
+/**
+ * A retailer ingester. `listProducts` streams the full catalog (the daily
+ * sweep), `getProduct` reads one item in detail, and `refreshOffer` re-reads
+ * price and stock for one offer (the hourly top-SKU refresh).
+ */
+export interface RetailerSource {
+  /** Stable catalog slug (`blink`), used as the retailer key. */
+  slug: string;
+  /** Display name shown to shoppers. */
+  name: string;
+  country: "KW";
+  currency: "KWD";
+  baseUrl: string;
+  politeness: PolitenessConfig;
+  /** Full catalog sweep, streamed so a large catalog never has to fit in memory. */
+  listProducts(ctx: IngestContext): AsyncIterable<RawProduct>;
+  getProduct(ref: ProductRef, ctx: IngestContext): Promise<RawProduct | null>;
+  refreshOffer(ref: OfferRef, ctx: IngestContext): Promise<RawProduct | null>;
+}
+
+/** Validate a raw KWD amount string and return it with exactly 3 decimals. */
+export function kwd3(value: string | number): string {
+  const raw = typeof value === "number" ? String(value) : value.trim();
+  if (!/^\d+(\.\d{1,3})?$/.test(raw)) {
+    throw new Error(`not a KWD amount: ${JSON.stringify(value)}`);
+  }
+  const [whole, fraction = ""] = raw.split(".");
+  const padded = (fraction + "000").slice(0, 3);
+  return `${BigInt(whole)}.${padded}`;
+}
