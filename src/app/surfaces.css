@@ -4188,7 +4188,7 @@ body:has(.rc-dateline-strip) .site-header .rc-dateline {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font: 600 11px/14px var(--rc-font-body);
+  font: 600 12px/15px var(--rc-font-body);
   color: var(--rc-accent);
   text-decoration: underline;
   text-underline-offset: 2px;
