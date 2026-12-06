@@ -18,6 +18,7 @@ for (const p of (process.env.NODE_PATH || "").split(path.delimiter).filter(Boole
 const { chromium } = pw || require("playwright-core");
 
 const here = path.dirname(fileURLToPath(import.meta.url));
+const root = path.resolve(here, "..");
 const args = process.argv.slice(2);
 const pick = (flag, fallback) => {
   const i = args.indexOf(flag);
@@ -34,8 +35,8 @@ const types = { ".html": "text/html", ".js": "text/javascript", ".css": "text/cs
 const server = createServer(async (req, res) => {
   try {
     const rel = decodeURIComponent(req.url.split("?")[0]);
-    const file = path.join(here, rel === "/" ? "index.html" : rel);
-    if (!file.startsWith(here)) throw new Error("escape");
+    const file = path.join(root, rel === "/" ? "/mockups/index.html" : rel);
+    if (!file.startsWith(root)) throw new Error("escape");
     const buf = await readFile(file);
     res.writeHead(200, { "content-type": types[path.extname(file)] || "application/octet-stream" });
     res.end(buf);
@@ -63,7 +64,7 @@ for (const screen of screens) {
           locale: lang === "ar" ? "ar-KW" : "en-KW",
         });
         page.on("pageerror", (e) => console.error(`[${screen}-${width}-${lang}] ${e.message}`));
-        await page.goto(`http://127.0.0.1:${port}/index.html?screen=${screen}&lang=${lang}&theme=${theme}`, { waitUntil: "load" });
+        await page.goto(`http://127.0.0.1:${port}/mockups/index.html?screen=${screen}&lang=${lang}&theme=${theme}`, { waitUntil: "load" });
         await page.waitForFunction(() => window.__ready === true, null, { timeout: 30000 });
         await page.waitForTimeout(250);
         const file = theme === "dark" ? `${screen}-${width}-${lang}-dark.png` : `${screen}-${width}-${lang}.png`;

@@ -10,7 +10,7 @@ import {
 
 const page = (lang, t, body, extraClass = "") => `
 <div class="page ${extraClass}" dir="${lang === "ar" ? "rtl" : "ltr"}">
-${header(lang, t)}${freshness(t)}${body}${footer(t)}
+${header(lang, t)}${freshness(t)}${body}${footer(t, lang)}
 </div>`;
 
 /* ------------------------------------------------------------------- HOME */

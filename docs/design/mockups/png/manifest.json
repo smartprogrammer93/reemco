@@ -5,7 +5,7 @@
     "width": 375,
     "theme": "light",
     "file": "home-375-en.png",
-    "height": 3938,
+    "height": 3791,
     "scrollWidth": 375
   },
   {
@@ -14,7 +14,7 @@
     "width": 1440,
     "theme": "light",
     "file": "home-1440-en.png",
-    "height": 2666,
+    "height": 2709,
     "scrollWidth": 1440
   },
   {
@@ -23,7 +23,7 @@
     "width": 1440,
     "theme": "dark",
     "file": "home-1440-en-dark.png",
-    "height": 2666,
+    "height": 2709,
     "scrollWidth": 1440
   },
   {
@@ -32,7 +32,7 @@
     "width": 375,
     "theme": "light",
     "file": "home-375-ar.png",
-    "height": 3936,
+    "height": 3653,
     "scrollWidth": 375
   },
   {
@@ -41,7 +41,7 @@
     "width": 1440,
     "theme": "light",
     "file": "home-1440-ar.png",
-    "height": 2666,
+    "height": 2684,
     "scrollWidth": 1440
   },
   {
@@ -50,7 +50,7 @@
     "width": 1440,
     "theme": "dark",
     "file": "home-1440-ar-dark.png",
-    "height": 2666,
+    "height": 2684,
     "scrollWidth": 1440
   },
   {
@@ -59,7 +59,7 @@
     "width": 375,
     "theme": "light",
     "file": "results-375-en.png",
-    "height": 2728,
+    "height": 2580,
     "scrollWidth": 375
   },
   {
@@ -68,7 +68,7 @@
     "width": 1440,
     "theme": "light",
     "file": "results-1440-en.png",
-    "height": 1688,
+    "height": 1714,
     "scrollWidth": 1440
   },
   {
@@ -77,7 +77,7 @@
     "width": 375,
     "theme": "light",
     "file": "results-375-ar.png",
-    "height": 2745,
+    "height": 2560,
     "scrollWidth": 375
   },
   {
@@ -86,7 +86,7 @@
     "width": 1440,
     "theme": "light",
     "file": "results-1440-ar.png",
-    "height": 1688,
+    "height": 1706,
     "scrollWidth": 1440
   },
   {
@@ -95,7 +95,7 @@
     "width": 375,
     "theme": "light",
     "file": "product-375-en.png",
-    "height": 3898,
+    "height": 3749,
     "scrollWidth": 375
   },
   {
@@ -104,7 +104,7 @@
     "width": 1440,
     "theme": "light",
     "file": "product-1440-en.png",
-    "height": 2095,
+    "height": 2120,
     "scrollWidth": 1440
   },
   {
@@ -113,7 +113,7 @@
     "width": 375,
     "theme": "light",
     "file": "product-375-ar.png",
-    "height": 3964,
+    "height": 3730,
     "scrollWidth": 375
   },
   {
@@ -122,7 +122,7 @@
     "width": 1440,
     "theme": "light",
     "file": "product-1440-ar.png",
-    "height": 2095,
+    "height": 2113,
     "scrollWidth": 1440
   },
   {
@@ -131,7 +131,7 @@
     "width": 375,
     "theme": "light",
     "file": "category-375-en.png",
-    "height": 3648,
+    "height": 3500,
     "scrollWidth": 375
   },
   {
@@ -140,7 +140,7 @@
     "width": 1440,
     "theme": "light",
     "file": "category-1440-en.png",
-    "height": 2347,
+    "height": 2372,
     "scrollWidth": 1440
   },
   {
@@ -149,7 +149,7 @@
     "width": 375,
     "theme": "light",
     "file": "category-375-ar.png",
-    "height": 3666,
+    "height": 3401,
     "scrollWidth": 375
   },
   {
@@ -158,7 +158,7 @@
     "width": 1440,
     "theme": "light",
     "file": "category-1440-ar.png",
-    "height": 2347,
+    "height": 2365,
     "scrollWidth": 1440
   },
   {
@@ -167,7 +167,7 @@
     "width": 375,
     "theme": "light",
     "file": "deals-375-en.png",
-    "height": 2105,
+    "height": 1957,
     "scrollWidth": 375
   },
   {
@@ -176,7 +176,7 @@
     "width": 1440,
     "theme": "light",
     "file": "deals-1440-en.png",
-    "height": 1787,
+    "height": 1813,
     "scrollWidth": 1440
   },
   {
@@ -185,7 +185,7 @@
     "width": 375,
     "theme": "light",
     "file": "deals-375-ar.png",
-    "height": 2085,
+    "height": 1900,
     "scrollWidth": 375
   },
   {
@@ -194,7 +194,7 @@
     "width": 1440,
     "theme": "light",
     "file": "deals-1440-ar.png",
-    "height": 1787,
+    "height": 1805,
     "scrollWidth": 1440
   },
   {
@@ -203,7 +203,7 @@
     "width": 1440,
     "theme": "light",
     "file": "components-1440-en.png",
-    "height": 3024,
+    "height": 3050,
     "scrollWidth": 1440
   },
   {
@@ -212,7 +212,7 @@
     "width": 1440,
     "theme": "light",
     "file": "components-1440-ar.png",
-    "height": 3024,
+    "height": 2989,
     "scrollWidth": 1440
   }
 ]

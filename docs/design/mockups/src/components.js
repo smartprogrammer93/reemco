@@ -10,16 +10,14 @@ const markSvg = `<svg viewBox="0 0 48 48" width="32" height="32" aria-hidden="tr
 
 export function header(lang, t) {
   return `<header class="topbar"><div class="wrap topbar-in">
-    <a class="brand" href="#" aria-label="Reemco">${markSvg}<span class="word">reemco<small>${t.tagline}</small></span></a>
+    <a class="brand" href="#" aria-label="Reemco">${markSvg}<span class="word">${lang === "ar" ? "ريمكو" : "reemco"}</span></a>
     <nav class="topnav" aria-label="Main">
-      <a href="#">${t.nav.cats}</a><a href="#">${t.nav.deals}</a><a href="#">${t.nav.brands}</a>
+      <a href="#">${t.nav.cats}</a><a class="deals" href="#">${t.nav.deals}</a>
     </nav>
     <div class="topsearch" role="search">${icon("search", 18)}<span>${t.searchPlaceholder}</span></div>
     <div class="top-actions">
-      <span class="langpill">${icon("globe", 15)} ${t.langLabel}</span>
-      <button class="iconbtn" aria-label="Search">${icon("search", 22)}</button>
-      <button class="iconbtn" aria-label="Account">${icon("user", 22)}</button>
-      <button class="iconbtn" aria-label="Menu">${icon("menu", 22)}</button>
+      <a class="langpill" href="#" lang="${lang === "ar" ? "en" : "ar"}">${t.langLabel}</a>
+      <button class="iconbtn menu-only" aria-label="${t.nav.menu}">${icon("menu", 22)}</button>
     </div>
   </div></header>`;
 }
@@ -28,13 +26,14 @@ export function freshness(t) {
   return `<div class="wrap"><div class="freshness"><span class="dot">●</span> ${t.freshness}</div></div>`;
 }
 
-export function footer(t) {
+export function footer(t, lang) {
   const f = t.footer;
   const col = (title, links) => `<div><h4>${title}</h4>${links.map((l) => `<a href="#">${l}</a>`).join("")}</div>`;
   return `<footer class="footer"><div class="wrap">
     <div class="cols">
-      <div><div class="brand" style="color:var(--sand-100)">${markSvg}<span class="word" style="color:var(--sand-100)">reemco</span></div>
-        <p class="brandline">${f.blurb}</p></div>
+      <div><div class="brand">${markSvg}<span class="word">${lang === "ar" ? "ريمكو" : "reemco"}</span></div>
+        <p class="brandline">${f.blurb}</p>
+        <div class="settings"><a href="#" lang="${lang === "ar" ? "en" : "ar"}">${t.langLabel}</a><span>◐ ${t.footer.theme}</span></div></div>
       ${col(f.shop, f.shopLinks)}${col(f.company, f.companyLinks)}${col(f.help, f.helpLinks)}
     </div>
     <div class="legal"><span>${f.legal}</span><span>${f.note}</span></div>

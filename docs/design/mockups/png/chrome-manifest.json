@@ -1,0 +1,164 @@
+[
+  {
+    "screen": "header",
+    "lang": "en",
+    "width": 375,
+    "theme": "light",
+    "url": "/mockups/header-en.html",
+    "file": "header-en-375-light.png",
+    "height": 926
+  },
+  {
+    "screen": "header",
+    "lang": "en",
+    "width": 375,
+    "theme": "dark",
+    "url": "/mockups/header-en.html",
+    "file": "header-en-375-dark.png",
+    "height": 926
+  },
+  {
+    "screen": "header",
+    "lang": "en",
+    "width": 1440,
+    "theme": "light",
+    "url": "/mockups/header-en.html",
+    "file": "header-en-1440-light.png",
+    "height": 900
+  },
+  {
+    "screen": "header",
+    "lang": "en",
+    "width": 1440,
+    "theme": "dark",
+    "url": "/mockups/header-en.html",
+    "file": "header-en-1440-dark.png",
+    "height": 900
+  },
+  {
+    "screen": "header",
+    "lang": "ar",
+    "width": 375,
+    "theme": "light",
+    "url": "/mockups/header-ar.html",
+    "file": "header-ar-375-light.png",
+    "height": 926
+  },
+  {
+    "screen": "header",
+    "lang": "ar",
+    "width": 375,
+    "theme": "dark",
+    "url": "/mockups/header-ar.html",
+    "file": "header-ar-375-dark.png",
+    "height": 926
+  },
+  {
+    "screen": "header",
+    "lang": "ar",
+    "width": 1440,
+    "theme": "light",
+    "url": "/mockups/header-ar.html",
+    "file": "header-ar-1440-light.png",
+    "height": 900
+  },
+  {
+    "screen": "header",
+    "lang": "ar",
+    "width": 1440,
+    "theme": "dark",
+    "url": "/mockups/header-ar.html",
+    "file": "header-ar-1440-dark.png",
+    "height": 900
+  },
+  {
+    "screen": "footer",
+    "lang": "en",
+    "width": 375,
+    "theme": "light",
+    "url": "/mockups/footer-en.html",
+    "file": "footer-en-375-light.png",
+    "height": 1160
+  },
+  {
+    "screen": "footer",
+    "lang": "en",
+    "width": 375,
+    "theme": "dark",
+    "url": "/mockups/footer-en.html",
+    "file": "footer-en-375-dark.png",
+    "height": 1160
+  },
+  {
+    "screen": "footer",
+    "lang": "en",
+    "width": 1440,
+    "theme": "light",
+    "url": "/mockups/footer-en.html",
+    "file": "footer-en-1440-light.png",
+    "height": 900
+  },
+  {
+    "screen": "footer",
+    "lang": "en",
+    "width": 1440,
+    "theme": "dark",
+    "url": "/mockups/footer-en.html",
+    "file": "footer-en-1440-dark.png",
+    "height": 900
+  },
+  {
+    "screen": "footer",
+    "lang": "ar",
+    "width": 375,
+    "theme": "light",
+    "url": "/mockups/footer-ar.html",
+    "file": "footer-ar-375-light.png",
+    "height": 1076
+  },
+  {
+    "screen": "footer",
+    "lang": "ar",
+    "width": 375,
+    "theme": "dark",
+    "url": "/mockups/footer-ar.html",
+    "file": "footer-ar-375-dark.png",
+    "height": 1076
+  },
+  {
+    "screen": "footer",
+    "lang": "ar",
+    "width": 1440,
+    "theme": "light",
+    "url": "/mockups/footer-ar.html",
+    "file": "footer-ar-1440-light.png",
+    "height": 900
+  },
+  {
+    "screen": "footer",
+    "lang": "ar",
+    "width": 1440,
+    "theme": "dark",
+    "url": "/mockups/footer-ar.html",
+    "file": "footer-ar-1440-dark.png",
+    "height": 900
+  },
+  {
+    "screen": "icons",
+    "lang": "en",
+    "width": 1440,
+    "theme": "light",
+    "url": "/mockups/icons-en.html",
+    "file": "icons-en-1440-light.png",
+    "height": 900
+  },
+  {
+    "screen": "icons",
+    "lang": "ar",
+    "width": 1440,
+    "theme": "light",
+    "url": "/mockups/icons-ar.html",
+    "file": "icons-ar-1440-light.png",
+    "height": 900
+  }
+]

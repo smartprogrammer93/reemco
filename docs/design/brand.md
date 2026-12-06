@@ -1,257 +1,214 @@
-# Reemco brand refresh v1
+# Reemco brand v2
 
-**Owner:** Graphic Designer · **Issue:** [REEA-1789](/REEA/issues/REEA-1789) · **Plan:** [REEA-1769 plan](/REEA/issues/REEA-1769#document-plan) §5.2
-**Status:** design system v1, ready for implementation in REEA-1790.
+**Owner:** Graphic Designer · **Issue:** [REEA-1825](/REEA/issues/REEA-1825) · **Plan:** [REEA-1769 plan](/REEA/issues/REEA-1769#document-plan) §5.2
+**Status:** brand and chrome v2. Assets and tokens are committed; the Frontend
+Engineer implements them sitewide in [REEA-1826](/REEA/issues/REEA-1826).
 
-This replaces the "MIZAN · THE CALIBRATED MARKET" instrument look: all-caps
-monospace, neon-on-black, plumbing copy. The target is a **modern, warm,
-trustworthy shopping UI for Kuwait**, in English and Arabic, mobile-first at
-375 px.
+This replaces brand v1 (Dune Teal + saffron + sand, which passed review but was
+not what production shipped) and the "Mizan" beam glyph that production still
+served. The board's findings on the live build are answered one by one below.
 
 ---
 
-## 1. Brand idea
+## 1. What changed and why
 
-**Reemco is the friend who already checked every store in Kuwait.**
-
-- **Warm, not clinical.** Sand neutrals and a saffron accent carry the "souk"
-  warmth; the deep teal primary carries trust and calm. No neon, no black
-  terminal surfaces.
-- **Local, not generic.** Kuwait is in the wordmark lockup line, prices are
-  `KD 13.900` / `13.900 د.ك`, and the only store names on a shopper surface are
-  Kuwaiti stores.
-- **Confident, not shouty.** One primary action per screen. Deal flags are
-  saffron + green, used at card scale, never as full-width banners.
-
-### Personality sliders (for any future asset)
-
-| Axis | Value |
+| Board finding (live build `4c11ae0`) | v2 answer |
 |---|---|
-| Warm ↔ Clinical | 80 % warm |
-| Premium ↔ Value | 55 % premium (trustworthy, not luxury) |
-| Playful ↔ Serious | 40 % playful (illustration), 100 % serious for prices |
-| Local ↔ Global | Kuwait-first, bilingual parity |
+| `/favicon.ico` was still the Vercel triangle; `icon.png` was a periwinkle "T" | The Vercel files are deleted. The icon set is generated from the new mark (§2.4): `favicon.ico` 16/32/48, `icon.svg`, `apple-icon.png` 180, PWA 192/512 + maskable, `manifest.ts`. |
+| The logo was the same blue "T" with a blue dot, off-palette, no presence | New original mark: a price tag with a punched-out R, in brand teal (§2). The wordmark is set in the brand face, not a coloured dot. |
+| Five unrelated colours (cream, dark teal, orange, periwinkle, near-black footer) | Two colours only: one brand (Souk Teal) and one accent (Saffron), plus a warm neutral scale (§3). Periwinkle is gone; the footer is a light brand tint (§3.5). |
+| Product photos have white backgrounds, so every image showed as a white patch on the cream page | The page canvas is near-white and the photo plate is pure white (§3.4). A retailer photo now sits on the same white as the card. |
+| Header not on the grid, tiny nav, three boxed icon buttons, globe for language, heavy black rule, debug strip | One-row header on the content grid, 16 px/600 nav, text language switch, theme toggle out of the header, hairline instead of a black rule, no debug strip (§5, [chrome.md](chrome.md)). |
+| Footer near-black, unaligned, duplicate "Contact", "Coverage" column, mono letter-spaced caps, affiliate claim, 1,000 px on mobile | Light brand-tinted footer, aligned, four real groups, one legal line in proportional type, no affiliate claim, two columns on mobile (§5, [chrome.md](chrome.md)). |
 
 ---
 
-## 2. Logo system
+## 2. Logo and mark
 
 ### 2.1 The mark
 
-A **price tag with a punched hole and a saffron spark**. The tag silhouette is
-the category signal (comparison / price); the spark is the "found a better
-price" moment. It is drawn on a 48 × 48 grid with a 12 px corner radius.
+A **price tag with a punched-out "R"**: the tag silhouette carries the category
+(comparison, price) and the R carries the name. It is one flat shape, drawn on a
+48-unit grid, with a 45° cut corner. It is legible at **16 px** because the glyph
+is solid white on a solid brand tile, and it never depends on a gradient, shadow
+or thin stroke.
 
-- The tag is **white** on the brand-700 squircle in the primary lockup.
-- The hole and spark are **saffron (#D97706)**.
-- The mark never rotates, never gets a gradient, never gets a drop shadow at
-  sizes below 32 px.
-- Clear space: 0.5 × mark height on every side. Minimum size: 24 px (digital),
-  8 mm (print).
+Geometry (committed in `docs/design/mockups/chrome/mark.mjs`, the single source
+for every raster in this repo):
 
-### 2.2 Lockups
+- tile: rounded 48 × 48 tag, corner radius 11, bottom-right corner cut 12/12;
+- R: solid white glyph, placed at 85 % scale inside the tag;
+- no rotation, no gradient, no drop shadow at any size;
+- clear space: 0.5 × mark height on every side; minimum digital size 16 px.
 
-| File | Use | Size |
+### 2.2 Files
+
+| File | Use |
+|---|---|
+| [`public/brand/reemco-mark.svg`](../../public/brand/reemco-mark.svg) | light surfaces, header, favicon source |
+| [`public/brand/reemco-mark-dark.svg`](../../public/brand/reemco-mark-dark.svg) | dark surfaces (light teal tile, dark R) |
+| [`public/brand/reemco-mark-mono.svg`](../../public/brand/reemco-mark-mono.svg) | one-colour print/embossing, `currentColor`, R is a hole |
+| [`public/brand/reemco-wordmark-en-light.svg`](../../public/brand/reemco-wordmark-en-light.svg) / `-dark.svg` | "reemco" wordmark |
+| [`public/brand/reemco-wordmark-ar-light.svg`](../../public/brand/reemco-wordmark-ar-light.svg) / `-dark.svg` | "ريمكو" wordmark |
+| [`public/brand/reemco-lockup-en-*.svg`](../../public/brand/) / `ar-*.svg` | horizontal lockups, 320 × 64, mark left (EN) or right (AR) |
+
+**Arabic wordmark:** `ريمكو`, a phonetic transliteration, set in IBM Plex Sans
+Arabic SemiBold with no letter-spacing. Do not stretch it.
+
+The lockup SVGs set the wordmark in `<text>` with the named family, matching the
+existing retailer tiles in this repo. In the app the header composes the mark SVG
+with live HTML text, so the self-hosted face always applies.
+
+### 2.3 Don'ts
+
+- Do not recolour the mark outside brand-700 / brand-500 / white / one-colour.
+- Do not put it on a photo without a solid plate.
+- Do not add a dot, glow or outline; the tag cut is the only detail.
+- Do not set the wordmark in all caps or letter-space the Arabic.
+
+### 2.4 The icon set (generated, not hand-exported)
+
+`node docs/design/mockups/chrome/build.mjs` regenerates every file below from
+the same geometry, so the favicon cannot drift from the header mark:
+
+| File | Sizes | Notes |
 |---|---|---|
-| [`assets/logo/reemco-lockup-en.svg`](assets/logo/reemco-lockup-en.svg) | EN horizontal lockup + tagline | 320 × 96, clear space 16 px |
-| [`assets/logo/reemco-lockup-ar.svg`](assets/logo/reemco-lockup-ar.svg) | AR horizontal lockup, mark on the right (RTL) | 320 × 96 |
-| [`assets/logo/reemco-lockup-stacked.svg`](assets/logo/reemco-lockup-stacked.svg) | square/social avatar lockup | 512 × 512 |
-| [`assets/logo/reemco-mark.svg`](assets/logo/reemco-mark.svg) | app icon, favicon source | 48 × 48 |
-| [`assets/logo/reemco-mark-mono.svg`](assets/logo/reemco-mark-mono.svg) | one-colour print/embossing (`currentColor`) | 48 × 48 |
-| [`assets/logo/reemco-lockup-mono.svg`](assets/logo/reemco-lockup-mono.svg) | one-colour horizontal | 320 × 96 |
+| `src/app/favicon.ico` | 16, 32, 48 (PNG entries) | the mark, tag tile, on light |
+| `src/app/icon.svg` | any | the mark |
+| `src/app/apple-icon.png` | 180 | full-bleed teal, white R; iOS masks it |
+| `public/icons/icon-192.png`, `icon-512.png` | 192, 512 | "any": the tag tile |
+| `public/icons/icon-maskable-192.png`, `icon-maskable-512.png` | 192, 512 | full-bleed, glyph inside the 80 % safe zone |
+| `src/app/manifest.ts` | — | name, colours, icons, `standalone` |
 
-**Arabic wordmark:** `ريمكو` — a phonetic transliteration, not a translation.
-It is set in IBM Plex Sans Arabic SemiBold, baseline-aligned to the Latin
-wordmark. Do not stretch or letter-space Arabic; it is a connected script.
-
-**Tagline:** EN "Kuwait prices, side by side." / AR "أسعار الكويت، جنبًا إلى جنب."
-Tagline is optional; it is omitted below 200 px lockup width.
-
-### 2.3 Logo don'ts
-
-- Do not place the mark on a photo without a solid sand-50 plate.
-- Do not recolour the mark outside brand-700 / sand-900 / white / one-colour.
-- Do not outline the wordmark; do not set it in all caps.
-- Do not combine the tagline with a second claim in the same lockup.
+The old `src/app/icon.png` (the pale periwinkle "T") is deleted. Rendered proof,
+light and dark browser tabs: [`mockups/png/icons-1440-en-light.png`](mockups/png/icons-1440-en-light.png)
+and [`icons-1440-ar-light.png`](mockups/png/icons-1440-ar-light.png).
 
 ---
 
-## 3. Colour
+## 3. Colour v2
 
-All values below are measured with the WCAG 2.1 relative-luminance formula.
-**Body text pairs are ≥ 4.5:1; large text and UI boundaries are ≥ 3:1.**
-Anything below 4.5:1 is marked *large/decorative only*.
+**One brand colour, one accent, one neutral scale.** The accent is for deals and
+the single CTA only — never body text, never a second filled button in the same
+viewport.
 
-### 3.1 Primary — Dune Teal
+### 3.1 Brand — Souk Teal
 
 | Token | Hex | Contrast on white | Use |
 |---|---|---|---|
-| `brand-950` | `#042622` | 15.5:1 | dark-mode deep surface |
-| `brand-900` | `#073B36` | 12.4:1 | wordmark ink on light |
-| `brand-800` | `#0A4B44` | 9.8:1 | pressed primary |
-| `brand-700` | `#0E5C55` | **7.83:1** | **primary buttons, links, mark** |
-| `brand-600` | `#147A6F` | **5.19:1** | hover, secondary chart line |
-| `brand-500` | `#1E9C8A` | 3.40:1 | *large text / icon fill only* |
-| `brand-200` | `#BFE5DA` | 1.45:1 | tinted chips, borders |
-| `brand-100` | `#DFF2ED` | 1.15:1 | selected rows, category tile bg |
-| `brand-50` | `#F0F9F6` | 1.05:1 | wash |
+| `brand-950` | `#062A26` | 15.9:1 | dark-mode deep surface |
+| `brand-900` | `#0A3F39` | 12.1:1 | wordmark ink, pressed |
+| `brand-800` | `#0C4E47` | 9.9:1 | hover |
+| `brand-700` | `#0F5F56` | **7.52:1** | **mark tile, primary buttons, links** |
+| `brand-600` | `#157A6E` | 5.1:1 | secondary actions |
+| `brand-500` | `#1F9A8A` | 3.2:1 | *large text / icon fill only* |
+| `brand-200` | `#B7DFD6` | 1.5:1 | tinted borders |
+| `brand-100` | `#DCEFEA` | 1.2:1 | selected rows, chips |
+| `brand-50` | `#EFF7F5` | 1.1:1 | wash |
 
-### 3.2 Warm accent — Saffron
+### 3.2 Accent — Saffron
 
 | Token | Hex | Contrast | Use |
 |---|---|---|---|
-| `accent-700` | `#96470A` | 6.4:1 on white | accent text on light |
-| `accent-600` | `#B45309` | **5.02:1** | warning text, deal label text |
-| `accent-500` | `#D97706` | 3.19:1 on white; **4.84:1 with `#3B1D00` ink** | deal flag fill, focus ring |
-| `accent-100` | `#FDEBD3` | — | deal flag background |
-| `accent-50` | `#FEF7EC` | — | wash |
+| `accent-ink` | `#B45309` | **5.02:1** on white | accent text, deal labels |
+| `accent-700` | `#8A4308` | 6.5:1 | warning text |
+| `accent` | `#F59E0B` | fill; **8.07:1** with `on-accent #2B1503` | deal flag, one CTA |
+| `accent-100` | `#FDF1DC` | — | deal wash |
 
-Saffron is the only warm accent. **One saffron-filled element per viewport
-maximum** (deal flag or alert CTA, not both).
+### 3.3 Neutrals — warm near-white, not cream
 
-### 3.3 Neutrals — warm sand
+`#FFFFFF` (surface, photo plate) · `sand-50 #FBFAF7` (page canvas) ·
+`sand-100 #F5F2EC` · `sand-200 #E7E3DB` · `sand-300 #D3CDC2` ·
+`sand-400 #A39B8E` · `sand-500 #7A7266` (**4.55:1**) · `sand-600 #5C554B`
+(**7.04:1**) · `sand-700 #433D35` · `sand-800 #2A2621` · `sand-900 #1A1714`
+(**17.10:1**, ink) · `sand-950 #100E0C`.
 
-`#FFFFFF` · `sand-50 #FBF7F2` · `sand-100 #F5EFE7` · `sand-200 #E9DFD2` ·
-`sand-300 #D6C7B4` · `sand-400 #A89680` (decorative) · `sand-500 #7C6B57`
-(**5.12:1**, muted text) · `sand-600 #5E5040` (**7.79:1**, secondary text) ·
-`sand-700 #43392E` (**11.27:1**) · `sand-800 #2A2320` · `sand-900 #1B1614`
-(**17.93:1**, primary ink) · `sand-950 #120F0D`.
+`line-strong #948B7C` is the input/chip boundary: **3.36:1** on white and
+**3.22:1** on the canvas, so a form control is identifiable without a heavy box
+(WCAG 1.4.11).
 
-### 3.4 Status
+### 3.4 Product imagery surfaces
 
-| Role | Text | Background | Measured |
-|---|---|---|---|
-| Price drop / deal | `#0B6B3A` (6.61:1 on white) | `#E7F4EC` | 5.84:1 |
-| Warning / "prices may be old" | `#9A4E06` | `#FDF1E1` | 5.36:1 |
-| Error | `#B42318` (6.57:1 on white) | `#FDECEA` | 5.75:1 |
+- `--color-photo: #FFFFFF` in light. The card surface is also white, so a
+  retailer photo with a white background blends into the card instead of
+  showing as a patch.
+- `--color-photo: #F2EEE7` in dark. It is a deliberate warm photo plate, not the
+  page colour, so images read as images on a dark card.
+- The plate is 4:3 with 8 % inner padding; the fallback is the category
+  illustration, never an empty box.
 
-Deal green is **only** for an observed, validated drop. Warning amber is
-**only** for freshness ("Updated 2 days ago") — never for decoration.
+### 3.5 Footer
 
-### 3.5 Dark theme
+`--color-footer: #EAF3F0` (light brand tint) · `--color-footer-line: #CFE3DD` ·
+`--color-footer-muted: #4F5754` (**6.58:1**). Dark: `#16211E`, `#25342F`,
+`#BFB3A4` (**8.03:1**). Never near-black.
 
-Warm charcoal, not black: canvas `#14100D`, surface `#1D1713`, raised
-`#271F1A`, line `#3A2F27`, ink `#F6EFE6` (16.6:1), muted `#C3B4A2` (9.35:1).
-Primary flips to `#3FBFB8`-family: `#3FBFA9` with ink `#06231F` (6.08:1) so
-buttons stay AA. Accent flips to `#F0A64B` (9.25:1 on canvas). Status colours
-keep hue, lift lightness (`deal #6EE7B7`, `warning #F5B56A`, `danger #FCA5A0`).
+### 3.6 Dark theme
 
-**Dark mode is not a filter.** Every screen is designed twice; images sit on
-`surface-sunken`, never on pure white.
+Warm charcoal, not black: canvas `#121110`, surface `#1A1815`, raised `#241F1B`,
+line `#38332C`, ink `#F4EFE7` (**16.48:1**), muted `#C2B8AA` (**9.64:1**).
+Primary flips to `#45C7B4` with `on-primary #06231F` (**7.95:1**); accent flips
+to `#F2A64B` with `on-accent #2A1603` (**8.51:1**); status colours keep hue and
+lift lightness.
 
-### 3.6 Colour don'ts
+### 3.7 Measured AA audit
 
-- No pure `#000` or `#FFF` surfaces except image plates.
-- No gradient behind text.
-- No colour as the only carrier of meaning (deal badges also say "−18 %").
-- No more than three saturated colours in one component.
+Every pair below is measured, not estimated, by
+[`mockups/chrome/contrast.mjs`](mockups/chrome/contrast.mjs), which parses
+`theme.css` and fails on a miss. The current run: **32/32 pairs pass**
+(16 light, 16 dark). Highlights:
 
----
+| Pair | Light | Dark |
+|---|---|---|
+| body text / page | 17.10:1 | 16.48:1 |
+| secondary text / page | 7.04:1 | 9.64:1 |
+| primary link / surface | 7.52:1 | 8.50:1 |
+| primary button label | 7.52:1 | 7.95:1 |
+| accent text / surface | 5.02:1 | 8.72:1 |
+| deal CTA label | 8.07:1 | 8.51:1 |
+| deal text / deal tint | 5.84:1 | 10.69:1 |
+| footer link / footer | 6.58:1 | 8.03:1 |
+| input boundary / surface | 3.36:1 | 4.56:1 |
 
-## 4. Typography
+### 3.8 Colour don'ts
 
-### 4.1 Pair
-
-- **Latin:** IBM Plex Sans (variable, 400–700).
-- **Arabic:** IBM Plex Sans Arabic (variable, 400–700).
-
-This is a matched superfamily: the Arabic cut shares the Latin skeleton,
-x-height and stroke contrast, so an EN/AR page has the same rhythm without a
-second visual language. Both are proportional. **No monospace anywhere in
-shopper UI**; the only monospace-adjacent treatment permitted is
-`font-variant-numeric: tabular-nums` on price and comparison columns.
-
-Font files used by the mockups are in [`fonts/`](fonts/) (SIL OFL 1.1, subset
-Latin + Arabic). Production loads them via `next/font/local` with
-`display: swap`; no third-party font CDN at runtime.
-
-### 4.2 Type scale
-
-| Token | px / line-height | Weight | Use |
-|---|---|---|---|
-| `2xs` | 12 / 16 | 500 | badge labels, legal |
-| `xs` | 13 / 18 | 400–500 | helper text, store meta |
-| `sm` | 14 / 20 | 400–500 | offer rows, card meta |
-| `base` | 16 / 25 | 400 | body, form labels |
-| `lg` | 18 / 26 | 500 | card title, lead paragraph |
-| `xl` | 20 / 28 | 600 | section heading (mobile) |
-| `2xl` | 24 / 31 | 600 | section heading (desktop) |
-| `3xl` | 30 / 36 | 600 | page title (mobile) |
-| `4xl` | 36 / 41 | 600 | page title (desktop), hero |
-| `5xl` | 44 / 47 | 600 | home hero only |
-
-Weights allowed: 400, 500, 600, 700. No 300 (too light on sand), no 800/900.
-
-### 4.3 Arabic rules
-
-- Arabic is set at the **same optical size** as Latin: bump `line-height` by
-  0.1 (e.g. 25 → 27 for base) and never letter-space.
-- Arabic headings use weight 600, not 700 — Plex Arabic 700 clogs at 30 px+.
-- Do **not** mirror numerals or the `KD` token. Price is rendered as one
-  bidi-isolated run: EN `KD 13.900`, AR `13.900 د.ك`; the digits stay Western
-  Arabic numerals (the Kuwait retail convention), LTR-isolated inside RTL text
-  with `dir="ltr"` + `unicode-bidi: isolate`.
-- Arabic UI strings must be written by a native reviewer, not machine-mirrored;
-  the mockups use reviewed strings and are the reference.
-
-### 4.4 Numerals
-
-Prices: 3 decimals, always (`KD 13.900`, `13.900 د.ك`). Tabular numerals for
-price columns, offer tables and charts only. Percentages: `−18 %` with a
-non-breaking thin space; use the true minus sign U+2212.
+- No third hue. Periwinkle, navy, purple and pure black are out.
+- No accent body text; no accent as a background for anything but a deal flag
+  or the one CTA.
+- No gradient behind text; no colour as the only carrier of meaning.
 
 ---
 
-## 5. Layout, grid and spacing
+## 4. Typography (unchanged from v1, restated)
 
-- **375 px canvas:** 4-column fluid grid, 16 px gutters, 16 px side margins,
-  8 px baseline. Product grid = 2 columns, 12 px gap.
-- **1440 px canvas:** 12-column grid, 1200 px content max, 32 px gutters.
-  Product grid = 4 columns (5 only on Deals at ≥ 1536 px), 20 px gap.
-- **Spacing scale:** 4 px base, layout rhythm 8 px. Section spacing 48 px
-  mobile / 72 px desktop; card padding 16 px; inline icon gap 8 px.
-- **Tap targets:** ≥ 44 × 44 px, ≥ 8 px separation. Primary CTA full-width on
-  mobile, max 320 px on desktop.
-- **Sticky elements:** mobile search bar sticks at top (56 px); offer summary
-  sticks at 24 px offset on PDP desktop. No sticky bottom bars except the PDP
-  "View offers" CTA on mobile (72 px + safe area).
-- **Radius/elevation:** see [theme.css](theme.css). Cards use `radius-lg` +
-  `shadow-e1`; sheets `radius-xl` + `shadow-e4`; no card gets `shadow-e3+`.
+- **Latin:** IBM Plex Sans (400–700). **Arabic:** IBM Plex Sans Arabic (400–700).
+  Matched superfamily, proportional, no monospace anywhere in shopper UI.
+- Scale: 12/13/14/16/18/20/24/30/36/44; weights 400/500/600/700 only.
+- Arabic: no letter-spacing (the joining breaks), line-height +0.1, headings at
+  weight 600.
+- Prices: `KD 13.900` / `13.900 د.ك`, 3 decimals, tabular numerals in price and
+  comparison columns only, rendered as one `dir="ltr"` bidi-isolated run so the
+  currency and digits never reorder.
 
 ---
 
-## 6. Imagery
+## 5. Header and footer
 
-- **Product photography** is the retailer's real image (image pipeline §3.4),
-  on a `sand-50` plate, 4:3, `object-fit: contain`, 8 % inner padding.
-- **Category illustrations** (10, in [`assets/categories/`](assets/categories/))
-  are the fallback when no product image exists — never an empty white box.
-  They are also the category-tile artwork.
-- **Retailer marks** in [`assets/stores/`](assets/stores/) are the StoreBadge
-  assets: 132 × 36 wordmark tiles and a 24 × 24 avatar crop. They are neutral
-  ink tiles, sized on one grid; official brand SVGs drop into the same box
-  without a layout change.
-- No stock-photo people, no gradient meshes, no drop-shadowed 3D renders.
+Full spec, anatomy, states, spacing and RTL notes: [chrome.md](chrome.md).
+Screens at 375/1440, EN/AR, light and dark: `mockups/png/header-*` and
+`mockups/png/footer-*`.
 
 ---
 
-## 7. Voice (visual copy rules that affect layout)
+## 6. Acceptance for this brand layer
 
-- Sentence case everywhere. No ALL CAPS.
-- Prices and store names are the only things allowed to be visually loud.
-- One quiet freshness line: "Prices from 23 Kuwait stores · updated 1 h ago"
-  (AR: "أسعار من 23 متجرًا كويتيًا · محدّثة قبل ساعة"). No counters, no
-  "responding", no "checked/answered".
-- Empty states explain the next action in one sentence and offer one button.
-
----
-
-## 8. Acceptance for this brand layer
-
-- [x] Logo lockups (EN, AR, stacked, mono) as SVG.
-- [x] Primary + warm accent + sand neutral scale, light and dark, every text
-  pair measured against WCAG AA.
-- [x] Matched Latin + Arabic proportional pair; no all-caps monospace.
-- [x] Tokens expressed as a Tailwind v4 `@theme` snippet ([theme.css](theme.css)).
-- [x] Colour/type/spacing/radius/elevation rules an engineer can implement
-  without asking a question.
+- [x] Original mark that is legible at 16 px; SVG wordmark and mark in light,
+      dark and one-colour under `public/brand/`.
+- [x] Full icon set from the mark: `favicon.ico` 16/32/48, `icon.svg`,
+      `apple-icon.png` 180, PWA 192/512 + maskable, `manifest.ts`; the Vercel
+      triangle and the periwinkle `icon.png` are deleted.
+- [x] Palette v2: one brand colour, one accent, warm neutrals, a white photo
+      plate, light and dark; 32/32 AA pairs measured and passing.
+- [x] Tokens updated in `docs/design/theme.css` and `src/app/theme.css`.
+- [x] Header and footer designs at 375 and 1440 in EN and AR, light and dark,
+      plus the icon set on light and dark browser tabs.

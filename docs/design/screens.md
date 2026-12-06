@@ -25,15 +25,15 @@ checked/answered counters, and no all-caps labels.
 
 1. **Top bar** 64 px: 32 px mark + 22 px wordmark; search, account, menu 44 px
    targets. Language pill is hidden at 375; the menu carries it.
-2. **Freshness line** 12.5 px `#7C6B57`, one line.
-3. **Hero** full-bleed `#0E5C55`, padding 28/32: eyebrow 12.5 px, H1 30/1.14
-   600 white, sub 15 px `#DFF2ED`, search field 44 px white + saffron 44 px
+2. **Freshness line** 12.5 px `#7A7266`, one line.
+3. **Hero** full-bleed `#0F5F56`, padding 28/32: eyebrow 12.5 px, H1 30/1.14
+   600 white, sub 15 px `#DCEFEA`, search field 44 px white + saffron 44 px
    button, four query chips 12.5 px. Total height ≈ 330 px.
 4. **Category grid** 2 columns × 5 rows, 12 px gap, 165.5 px tiles with 88 px
    illustrations.
 5. **Price drops** horizontal rail, 82 % card width, 12 px gap, 4 DealCards.
 6. **Trending** 5 rows 72 px with rank, 52 px art, title, price.
-7. **Retailer panel** `#F0F9F6`, 23-store line, six logos visible.
+7. **Retailer panel** `#EFF7F5`, 23-store line, six logos visible.
 8. **How Reemco works** 3 stacked steps.
 9. **Footer** sand-900, 4 columns stacked.
 
@@ -192,7 +192,7 @@ Similar products 4-up.
 
 ### Layout
 
-Category hero `#F0F9F6` with the committed category illustration (96 px mobile,
+Category hero `#EFF7F5` with the committed category illustration (96 px mobile,
 160 px desktop), H1 26/40, one sentence of scope, and two trust badges. Facet
 controls, top-products grid (same ProductCard), buying guide 3 cards, FAQ
 accordion. Breadcrumb and `/c/<slug>` canonical are implementation details.
@@ -272,8 +272,8 @@ Run at **375 × 812** and **1440 × 900**, EN and AR, against one fixed
 4. Category: hero art, guide, FAQ, no horizontal scroll.
 5. Deals: validated was-prices, relative timestamps.
 6. Empty/loading/error states: same care, no spinner, no layout shift.
-7. Contrast spot-check: `#7C6B57` on `#FBF7F2` (5.0:1), `#0E5C55` on white
-   (7.83:1), saffron flags with `#3B1D00` ink (4.84:1), deal green on
+7. Contrast spot-check: `#7A7266` on `#FBFAF7` (5.0:1), `#0F5F56` on white
+   (7.83:1), saffron flags with `#2B1503` ink (4.84:1), deal green on
    `#E7F4EC` (5.84:1).
 
 Report any deviation from the specified px values as a visual defect with the

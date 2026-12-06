@@ -1,8 +1,8 @@
 /*
- * Reemco design tokens v1 — Tailwind CSS v4 theme (REEA-1790).
+ * Reemco design tokens v2 — Tailwind CSS v4 theme.
  *
- * Source of truth: docs/design/theme.css (REEA-1789, commit a5f808a).
- * Adaptations for this app, stated explicitly:
+ * Source of truth: docs/design/theme.css. This app copy carries the same token
+ * values and the adaptations the runtime needs, stated explicitly:
  *  - imported after `@import "tailwindcss"` in globals.css, so it carries no
  *    second Tailwind import;
  *  - the dark remap also matches the app's served `data-theme="dark"`
@@ -22,45 +22,44 @@
 @custom-variant dark (&:where(.dark, .dark *, [data-theme="dark"], [data-theme="dark"] *));
 
 @theme {
-  /* Brand — "Dune Teal" primary: deep, calm, trustworthy. */
-  --color-brand-50: #f0f9f6;
-  --color-brand-100: #dff2ed;
-  --color-brand-200: #bfe5da;
-  --color-brand-300: #8fd0bf;
-  --color-brand-400: #55b39e;
-  --color-brand-500: #1e9c8a;
-  --color-brand-600: #147a6f;
-  --color-brand-700: #0e5c55;
-  --color-brand-800: #0a4b44;
-  --color-brand-900: #073b36;
-  --color-brand-950: #042622;
+  /* Brand — "Souk Teal". One colour, deep and calm. */
+  --color-brand-50: #eff7f5;
+  --color-brand-100: #dcefea;
+  --color-brand-200: #b7dfd6;
+  --color-brand-300: #8bccc0;
+  --color-brand-400: #45b7a5;
+  --color-brand-500: #1f9a8a;
+  --color-brand-600: #157a6e;
+  --color-brand-700: #0f5f56;
+  --color-brand-800: #0c4e47;
+  --color-brand-900: #0a3f39;
+  --color-brand-950: #062a26;
 
-  /* Warm accent — "Saffron". Deal flags, focus rings, at most one filled CTA
-   * per viewport. Never body text on white. */
-  --color-accent-50: #fef7ec;
-  --color-accent-100: #fdebd3;
-  --color-accent-200: #fad3a3;
-  --color-accent-300: #f5b56a;
-  --color-accent-400: #ed9a3d;
-  --color-accent-500: #d97706;
+  /* Accent — "Saffron". Deals and the one CTA per viewport. Never body text. */
+  --color-accent-50: #fef6e9;
+  --color-accent-100: #fdf1dc;
+  --color-accent-200: #fadfae;
+  --color-accent-300: #f9c26a;
+  --color-accent-400: #f59e0b;
+  --color-accent-500: #f59e0b;
   --color-accent-600: #b45309;
-  --color-accent-700: #96470a;
-  --color-accent-800: #7a3a0b;
-  --color-accent-900: #5f2f0c;
+  --color-accent-700: #8a4308;
+  --color-accent-800: #6f3708;
+  --color-accent-900: #5a2d09;
 
-  /* Warm sand neutrals. 0 = white, 950 = warm near-black. */
+  /* Warm neutral scale. 0 = white, 950 = warm near-black. */
   --color-sand-0: #ffffff;
-  --color-sand-50: #fbf7f2;
-  --color-sand-100: #f5efe7;
-  --color-sand-200: #e9dfd2;
-  --color-sand-300: #d6c7b4;
-  --color-sand-400: #a89680;
-  --color-sand-500: #7c6b57;
-  --color-sand-600: #5e5040;
-  --color-sand-700: #43392e;
-  --color-sand-800: #2a2320;
-  --color-sand-900: #1b1614;
-  --color-sand-950: #120f0d;
+  --color-sand-50: #fbfaf7;
+  --color-sand-100: #f5f2ec;
+  --color-sand-200: #e7e3db;
+  --color-sand-300: #d3cdc2;
+  --color-sand-400: #a39b8e;
+  --color-sand-500: #7a7266;
+  --color-sand-600: #5c554b;
+  --color-sand-700: #433d35;
+  --color-sand-800: #2a2621;
+  --color-sand-900: #1a1714;
+  --color-sand-950: #100e0c;
 
   /* Semantic status. Text variants pass AA on their own tinted backgrounds. */
   --color-deal-50: #e7f4ec;
@@ -70,28 +69,35 @@
   --color-deal-700: #08562f;
   --color-warning-50: #fdf1e1;
   --color-warning-100: #fbe3c6;
-  --color-warning-600: #9a4e06;
-  --color-warning-700: #7f4005;
+  --color-warning-600: #8a4308;
+  --color-warning-700: #6f3606;
   --color-danger-50: #fdecea;
   --color-danger-100: #fad7d2;
   --color-danger-600: #b42318;
   --color-danger-700: #921d14;
 
   /* Semantic surfaces — remapped under .dark / [data-theme="dark"]. */
-  --color-canvas: #fbf7f2;
+  --color-canvas: #fbfaf7;
   --color-surface: #ffffff;
   --color-surface-raised: #ffffff;
-  --color-surface-sunken: #f5efe7;
-  --color-ink: #1b1614;
-  --color-ink-muted: #5e5040;
-  --color-ink-subtle: #7c6b57;
-  --color-line: #e9dfd2;
-  --color-line-strong: #d6c7b4;
-  --color-primary: #0e5c55;
-  --color-primary-hover: #0a4b44;
+  --color-surface-sunken: #f3f1ec;
+  /* The plate under every product photo: white in light, warm off-white in
+   * dark, so a white-background retailer photo never reads as a stray patch. */
+  --color-photo: #ffffff;
+  --color-ink: #1a1714;
+  --color-ink-muted: #5c554b;
+  --color-ink-subtle: #7a7266;
+  --color-line: #e7e3db;
+  --color-line-strong: #948b7c;
+  --color-primary: #0f5f56;
+  --color-primary-hover: #0a4a43;
   --color-on-primary: #ffffff;
-  --color-accent: #d97706;
-  --color-on-accent: #3b1d00;
+  --color-accent: #f59e0b;
+  --color-on-accent: #2b1503;
+  --color-accent-ink: #b45309;
+  --color-footer: #eaf3f0;
+  --color-footer-line: #cfe3dd;
+  --color-footer-muted: #4f5754;
 
   /* Type — matched Latin + Arabic superfamily (IBM Plex Sans / Plex Sans
    * Arabic), self-hosted by the root layout. No monospace in shopper UI. */
@@ -147,11 +153,11 @@
   --radius-pill: 999px;
 
   /* Elevation — warm-tinted shadows (never pure black), four steps only. */
-  --shadow-e1: 0 1px 2px rgb(27 22 20 / 0.06), 0 1px 1px rgb(27 22 20 / 0.04);
-  --shadow-e2: 0 2px 6px rgb(27 22 20 / 0.07), 0 1px 2px rgb(27 22 20 / 0.05);
-  --shadow-e3: 0 8px 20px rgb(27 22 20 / 0.09), 0 2px 6px rgb(27 22 20 / 0.05);
-  --shadow-e4: 0 20px 44px rgb(27 22 20 / 0.14), 0 6px 14px rgb(27 22 20 / 0.07);
-  --shadow-focus: 0 0 0 3px rgb(217 119 6 / 0.35);
+  --shadow-e1: 0 1px 2px rgb(26 23 20 / 0.06), 0 1px 1px rgb(26 23 20 / 0.04);
+  --shadow-e2: 0 2px 6px rgb(26 23 20 / 0.07), 0 1px 2px rgb(26 23 20 / 0.05);
+  --shadow-e3: 0 8px 20px rgb(26 23 20 / 0.09), 0 2px 6px rgb(26 23 20 / 0.05);
+  --shadow-e4: 0 20px 44px rgb(26 23 20 / 0.14), 0 6px 14px rgb(26 23 20 / 0.07);
+  --shadow-focus: 0 0 0 3px rgb(15 95 86 / 0.28);
 
   /* Motion — short, purposeful; removed under prefers-reduced-motion. */
   --ease-standard: cubic-bezier(0.2, 0.7, 0.2, 1);
@@ -160,7 +166,8 @@
   --duration-base: 180ms;
   --duration-slow: 240ms;
 
-  /* Layout — the two canvases the design is drawn on. */
+  /* Layout — the two canvases the design is drawn on. The gutter is outside
+   * the 1200 px content box, so content starts at 120 px on a 1440 px canvas. */
   --container-content: 1200px;
   --container-wide: 1440px;
   --gutter-mobile: 16px;
@@ -177,20 +184,25 @@
  * class form working for previews and tests. */
 .dark,
 [data-theme="dark"] {
-  --color-canvas: #14100d;
-  --color-surface: #1d1713;
-  --color-surface-raised: #271f1a;
-  --color-surface-sunken: #120f0d;
-  --color-ink: #f6efe6;
-  --color-ink-muted: #c3b4a2;
-  --color-ink-subtle: #a89680;
-  --color-line: #3a2f27;
-  --color-line-strong: #4d4034;
-  --color-primary: #3fbfa9;
-  --color-primary-hover: #55cfb9;
+  --color-canvas: #121110;
+  --color-surface: #1a1815;
+  --color-surface-raised: #241f1b;
+  --color-surface-sunken: #0e0d0c;
+  --color-photo: #f2eee7;
+  --color-ink: #f4efe7;
+  --color-ink-muted: #c2b8aa;
+  --color-ink-subtle: #a2968a;
+  --color-line: #38332c;
+  --color-line-strong: #8a8072;
+  --color-primary: #45c7b4;
+  --color-primary-hover: #5cd8c6;
   --color-on-primary: #06231f;
-  --color-accent: #f0a64b;
-  --color-on-accent: #2b1503;
+  --color-accent: #f2a64b;
+  --color-on-accent: #2a1603;
+  --color-accent-ink: #f2a64b;
+  --color-footer: #16211e;
+  --color-footer-line: #25342f;
+  --color-footer-muted: #bfb3a4;
   --color-deal-50: #10241a;
   --color-deal-600: #6ee7b7;
   --color-warning-50: #2a1d0d;
@@ -201,6 +213,7 @@
   --shadow-e2: 0 2px 8px rgb(0 0 0 / 0.45);
   --shadow-e3: 0 10px 24px rgb(0 0 0 / 0.5);
   --shadow-e4: 0 24px 48px rgb(0 0 0 / 0.55);
+  --shadow-focus: 0 0 0 3px rgb(69 199 180 / 0.32);
   color-scheme: dark;
 }
 
@@ -226,8 +239,13 @@ html[lang="ar"] {
   letter-spacing: 0.01em;
 }
 
+/* Arabic is a connected script: letter-spacing breaks the joins. */
+html[lang="ar"] * {
+  letter-spacing: normal;
+}
+
 :focus-visible {
-  outline: 2px solid var(--color-accent);
+  outline: 2px solid var(--color-primary);
   outline-offset: 2px;
   box-shadow: var(--shadow-focus);
 }

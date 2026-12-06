@@ -7,7 +7,7 @@ export const T = {
     freshness: "Prices from 23 Kuwait stores · updated 1 h ago",
     searchPlaceholder: "Search iPhone, washing machine, TV…",
     searchBtn: "Search",
-    nav: { cats: "Categories", deals: "Deals", brands: "Brands" },
+    nav: { menu: "Menu", cats: "Categories", deals: "Deals", brands: "Brands" },
     langLabel: "العربية",
     footer: {
       blurb: "Reemco compares real prices from Kuwait stores — delivery, warranty and stock included.",
@@ -15,6 +15,7 @@ export const T = {
       shopLinks: ["Categories", "Price drops", "Brands", "Warranty guide"],
       companyLinks: ["About", "How we compare", "For retailers"],
       helpLinks: ["Contact", "Price alerts", "Privacy"],
+      theme: "Dark mode",
       legal: "© 2026 Reemco · Kuwait only · All prices in KWD",
       note: "Prices are updated hourly from retailer sources. A price older than 48 hours is never shown as best.",
     },
@@ -192,7 +193,7 @@ export const T = {
     freshness: "أسعار من 23 متجرًا كويتيًا · محدّثة قبل ساعة",
     searchPlaceholder: "ابحث عن آيفون، غسالة، تلفزيون…",
     searchBtn: "ابحث",
-    nav: { cats: "الفئات", deals: "العروض", brands: "الماركات" },
+    nav: { menu: "القائمة", cats: "الفئات", deals: "العروض", brands: "الماركات" },
     langLabel: "English",
     footer: {
       blurb: "يقارن ريمكو أسعارًا حقيقية من متاجر الكويت — شاملة التوصيل والضمان والتوفر.",
@@ -200,6 +201,7 @@ export const T = {
       shopLinks: ["الفئات", "انخفاضات الأسعار", "الماركات", "دليل الضمان"],
       companyLinks: ["عن ريمكو", "كيف نقارن", "للمتاجر"],
       helpLinks: ["اتصل بنا", "تنبيهات الأسعار", "الخصوصية"],
+      theme: "الوضع الداكن",
       legal: "© 2026 ريمكو · الكويت فقط · جميع الأسعار بالدينار الكويتي",
       note: "تُحدَّث الأسعار كل ساعة من مصادر المتاجر. لا يظهر سعر أقدم من 48 ساعة كأفضل سعر.",
     },
