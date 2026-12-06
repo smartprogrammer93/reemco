@@ -11,6 +11,9 @@ import { ProbeProvider } from "@/components/ProbeProvider";
 import { carriedProbe } from "@/lib/probe-carry";
 import { PRODUCTS } from "@/lib/feed";
 import { loadPdpPageData } from "@/lib/pdp-page-data";
+import { catalogDb } from "@/lib/catalog/db";
+import { readPromotions } from "@/lib/promotions/read";
+import type { Promotion } from "@/lib/promotions/apply";
 import { seedCatalogPageWithLastObservation } from "@/lib/collect/last-observation";
 import {
   canonicalProductIdForSlug,
@@ -130,6 +133,21 @@ export const dynamic = "force-dynamic";
 // on the health funnel measured this walk past the old 20 s ceiling too.
 export const maxDuration = 45;
 
+/**
+ * Plan §5.4 — the bank-card offers and validated coupons the catalog holds for
+ * the stores on this page. Read-only and tiny (a handful of rows); the PDP is
+ * dynamic, so this is one indexed query, not a retailer fetch. A catalog that
+ * is not configured on this host yields no rows rather than failing the page.
+ */
+async function loadCatalogPromotions(): Promise<Promotion[]> {
+  if (!process.env.DATABASE_URL) return [];
+  try {
+    return await readPromotions(catalogDb(), { now: new Date() });
+  } catch {
+    return [];
+  }
+}
+
 /* Static export: pre-render one page per catalog product. */
 export function generateStaticParams() {
   return PRODUCTS.map((p) => ({ productId: p.productId }));
@@ -163,12 +181,10 @@ export default async function ProductPage({
   // observation. REEA-1335 — the SAME resolver feeds generateMetadata above,
   // so the head and the hero describe one offer set and one baked clock.
   const seedToken = typeof o === "string" ? o : "";
-  const data = await loadPdpPageData(
-    productId,
-    country,
-    carriedQuery ?? "",
-    seedToken,
-  );
+  const [data, promotions] = await Promise.all([
+    loadPdpPageData(productId, country, carriedQuery ?? "", seedToken),
+    loadCatalogPromotions(),
+  ]);
   if (!data) notFound();
   const {
     product: painted,
@@ -283,6 +299,7 @@ export default async function ProductPage({
           renderStartMs={renderStartMs}
           shareOrigin={siteOrigin()}
           fallbackCoupons={fallbackCoupons}
+          promotions={promotions}
         />
       </ProbeProvider>
       {finalStage ? (

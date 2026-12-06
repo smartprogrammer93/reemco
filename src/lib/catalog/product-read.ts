@@ -15,6 +15,13 @@ import {
   validatedDrops,
   type ValidatedDrop,
 } from "@/lib/catalog/validated-price";
+import {
+  applicablePromotions,
+  promotionLine,
+  promotionTerms,
+  type Promotion,
+} from "@/lib/promotions/apply";
+import { readPromotions } from "@/lib/promotions/read";
 
 /** An offer older than this never sets the best price (plan §3.1). */
 export const OFFER_MAX_AGE_HOURS = 48;
@@ -74,6 +81,29 @@ export interface CatalogOffer {
   wasPriceKwd: string | null;
   wasObservedAt: string | null;
   dropPercent: number | null;
+  /**
+   * Bank-card and coupon savings that apply to THIS offer right now (plan
+   * §5.4), best first. A promotion is a published term, never a price: it is
+   * shown beside the offer and never changes `priceKwd`/`totalKwd`.
+   */
+  promotions: CatalogOfferPromotion[];
+}
+
+export interface CatalogOfferPromotion {
+  id: string;
+  kind: "bank_card" | "coupon";
+  /** "NBK card · 5% (−KD 5.000)" in English; the UI localizes for AR. */
+  line: string;
+  /** The exact amount this offer saves, KWD 3 decimals; null for "up to X". */
+  savingKwd: string | null;
+  minSpendKwd: string | null;
+  termsEn: string | null;
+  /** The public page the term was read from. */
+  sourceUrl: string;
+  /** When that page was read. */
+  fetchedAt: string;
+  /** True when the record was last read more than 24 h ago. */
+  stale: boolean;
 }
 
 export interface CatalogHistorySummary {
@@ -235,6 +265,12 @@ export async function readProduct(
     [product.id],
   );
 
+  const retailerSlugs = [...new Set(offers.rows.map((offer) => offer.retailer_slug))];
+  const promotions: Promotion[] =
+    retailerSlugs.length > 0
+      ? await readPromotions(db, { now: options.now, retailerSlugs })
+      : [];
+
   const dropByOffer = new Map<string, ValidatedDrop>();
   if (offers.rows.length > 0) {
     const drops = await validatedDrops(db, {
@@ -265,6 +301,21 @@ export async function readProduct(
       wasPriceKwd: drop?.wasPriceKwd ?? null,
       wasObservedAt: drop?.wasObservedAt ?? null,
       dropPercent: drop ? dropPercentOf(drop.currentPriceKwd, drop.wasPriceKwd) : null,
+      promotions: applicablePromotions(
+        { retailer: offer.retailer_slug, priceKwd: offer.price_kwd },
+        promotions,
+        options.now.getTime(),
+      ).all.map((applied) => ({
+        id: applied.promotion.id,
+        kind: applied.promotion.kind,
+        line: promotionLine(applied.promotion, applied.savingKwd, "en"),
+        savingKwd: applied.savingKwd,
+        minSpendKwd: applied.promotion.minSpendKwd,
+        termsEn: promotionTerms(applied.promotion, "en"),
+        sourceUrl: applied.promotion.sourceUrl,
+        fetchedAt: applied.promotion.fetchedAt,
+        stale: applied.stale,
+      })),
     };
   });
 

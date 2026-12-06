@@ -179,6 +179,67 @@ select id, price_kwd, observed_at from price_history
   never a hand-picked list. `total` counts products with a fresh in-stock
   offer.
 
+## Bank-card offers and retailer coupons
+
+Plan §5.4. A promotion is a **published term**, not a price. It never creates an
+offer and never moves `priceKwd`/`totalKwd`; it is shown beside the offers of
+the store it names, while it applies.
+
+Schema (`db/migrations/0007_promotions.sql`):
+
+- `bank_card_offers`: `bank` (nbk, kfh, boubyan, gulf_bank, other), the
+  eligible `card_label`, optional `card_network`, the `retailer_id` it applies
+  at, `discount_kind` (percent/fixed), `discount_value`, `up_to`,
+  `min_spend_kwd`, `max_discount_kwd`, EN/AR terms, the validity window,
+  `source_url`, `fetched_at`, `validated_at`, `status`.
+- `retailer_coupons`: the same rule columns plus the `code` (null for an
+  auto-applied promotion) and EN/AR description. A coupon enters the catalog
+  only after we read it from the retailer's own page; `validated_at` is that
+  read.
+
+Rules enforced in `src/lib/promotions/apply.ts`, shared by the API and the PDP:
+
+- A record applies only while `status = 'active'` and inside its stated window.
+- The minimum spend is checked against **this offer's price**.
+- A percentage with a stated cap yields the exact saving in fils (rounded
+  down); a fixed amount never exceeds the price.
+- `up_to` without a cap yields no figure — the row states the ceiling ("up to
+  15%") instead of inventing an amount.
+- A bank campaign stays applicable until its stated end date and carries its
+  read time as a "checked" stamp. A coupon has to have been read within 24 h to
+  claim a saving.
+- A promotion matches its store by catalog slug or the store name the offer row
+  carries; a near-miss name never borrows another store's term.
+- Writes go through `src/lib/promotions/write.ts` (`upsertBankCardOffer`,
+  `upsertCoupon`), which rejects a non-KWD amount, a percent outside 0–100, a
+  relative `source_url` or an unknown retailer.
+
+The product read carries the applicable rows on each offer:
+
+```json
+"promotions": [{
+  "id": "…", "kind": "bank_card",
+  "line": "NBK card · 5% (−KD 50.000)",
+  "savingKwd": "50.000", "minSpendKwd": "1000.000",
+  "termsEn": "5% off Xcite purchases from KD 1,000 to KD 10,000 under the NBK Al Manzel Program.",
+  "sourceUrl": "https://www.nbk.com/kuwait/nbk-rewards/search-offers.html",
+  "fetchedAt": "2026-12-06T20:00:00.000Z", "stale": false
+}]
+```
+
+The PDP (`src/app/product/[productId]/page.tsx`) reads the same rows and renders
+the applicable bank-card/coupon line under the store wordmark on each offer row,
+linked to `sourceUrl` with the terms as its title. A row shows at most one
+bank-card offer and one coupon (the best applicable of each).
+
+Seeded on the deploy that adds the tables, from the banks' own public pages:
+NBK × Xcite (Al Manzel Program: 5% KD 1,000–10,000, 10% above KD 10,000), KFH ×
+Alpha Store (up to 15%, to 31 Dec 2026), Gulf Bank × LuLu (LuLu Prepaid Cashback
+Card, up to 5%), and Boubyan × JYSK (5%, lands when JYSK is ingested). The
+promotions loader refreshes them with `fetched_at`/`validated_at`; the seed SQL
+selects each retailer by slug, so a fresh catalog that has not ingested a store
+gets no dangling row.
+
 ## Evidence on production
 
 ```sh

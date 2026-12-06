@@ -4174,3 +4174,26 @@ body:has(.rc-dateline-strip) .site-header .rc-dateline {
 }
 
 
+
+/* ==========================================================================
+   Plan §5.4 — the bank-card / coupon term that applies to an offer row. It
+   sits under the retailer wordmark inside the row's 63px retailer cell, and
+   links to the page the term was read from. A promotion never moves a price,
+   so it is a note, not a figure.
+   ========================================================================== */
+.rc-offer-promo {
+  display: block;
+  margin-block-start: 2px;
+  max-inline-size: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font: 600 11px/14px var(--rc-font-body);
+  color: var(--rc-accent);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+.rc-offer-promo:hover,
+.rc-offer-promo:focus-visible {
+  color: var(--rc-ink);
+}

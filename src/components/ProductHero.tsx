@@ -61,6 +61,12 @@ import { cheapestListedKwd, foldAlternativeRows } from "@/components/ProductResu
 import { absoluteStamp, ageSeconds, localizedAgeFor, localizedAgeFromStamp } from "@/lib/relative-time";
 import { checkedAgeBareLabel, checkedAgeLabel, clientLocale, fill, getStrings, type Locale } from "@/lib/i18n";
 import { isStaleCoupon } from "@/lib/coupon-validity";
+import {
+  applicablePromotions,
+  promotionLine,
+  promotionTerms,
+  type Promotion,
+} from "@/lib/promotions/apply";
 import { offerStatusForLiveOffer } from "@/lib/offer-status";
 // REEA-1162 — one row per distinct retailer offer and a distinct-retailer
 // count line: the collect run scrapes one listing per merged-card row, so a
@@ -248,6 +254,7 @@ function HeroOfferRow({
   primary,
   scope,
   priceDelta = 0,
+  promotions = [],
 }: {
   offer: LiveOffer;
   locale?: Locale;
@@ -255,6 +262,10 @@ function HeroOfferRow({
   primary: boolean;
   /** REEA-1142 — the market this surface speaks for. */
   scope: CountryCode | null;
+  /** Plan §5.4 — bank-card offers and retailer coupons from the catalog. A
+   *  promotion is a published term shown beside the offer; it never changes
+   *  the price on the row. */
+  promotions?: Promotion[];
   /** REEA-1350 §3.7 — the selected variant's KWD delta, so the hero row's
    *  figure moves with the variant the shopper picked and never disagrees
    *  with the price above it. 0 for the cheapest (default) selection. */
@@ -268,6 +279,19 @@ function HeroOfferRow({
   const cross = isCrossMarketOffer(offer, scope);
   const market = offerMarket(offer.currency);
   const price = formatCountryPrice(offer.price + priceDelta, offer.currency, null, locale);
+  // Plan §5.4 — what applies to THIS row right now. Kuwait/KWD rows only: a
+  // foreign listing never borrows a Kuwait card campaign.
+  const applied =
+    offer.currency === "KWD"
+      ? applicablePromotions(
+          {
+            retailer: offer.merchant,
+            priceKwd: (Math.round((offer.price + priceDelta) * 1000) / 1000).toFixed(3),
+          },
+          promotions,
+          nowMs,
+        )
+      : { bankCard: null, coupon: null, all: [] };
   return (
     /* REEA-1719 item 2 — the PDP offer row is a real 5-column ledger
        (Retailer · Price · Stock · Status · Checked) plus its CTA. Each cell is
@@ -302,6 +326,20 @@ function HeroOfferRow({
             <bdi>{marketStockLabel(market, locale)}</bdi>
           </span>
         ) : null}
+        {[applied.bankCard, applied.coupon].map((entry) =>
+          entry ? (
+            <a
+              key={entry.promotion.id}
+              className="rc-offer-promo"
+              href={entry.promotion.sourceUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              title={promotionTerms(entry.promotion, locale ?? "en") ?? undefined}
+            >
+              <bdi>{promotionLine(entry.promotion, entry.savingKwd, locale ?? "en")}</bdi>
+            </a>
+          ) : null,
+        )}
       </div>
       <div className="rc-offer-cell is-price">
         <span className="price-cur rc-price-sm tabular">
@@ -359,11 +397,13 @@ function OfferTable({
   locale,
   nowMs,
   scope,
+  promotions = [],
 }: {
   offers: LiveOffer[];
   locale?: Locale;
   nowMs: number;
   scope: CountryCode | null;
+  promotions?: Promotion[];
 }) {
   const t = getStrings(locale ?? clientLocale());
   // REEA-1817 (Recovery Plan §3.3 item 4) — the main offers table is the
@@ -407,6 +447,7 @@ function OfferTable({
           nowMs={nowMs}
           primary={i === 0}
           scope={scope}
+          promotions={promotions}
         />
       ))}
       {mismatch.length > 0 && (
@@ -422,6 +463,7 @@ function OfferTable({
               nowMs={nowMs}
               primary={false}
               scope={scope}
+              promotions={promotions}
             />
           ))}
         </details>
@@ -617,6 +659,10 @@ export default function ProductHero(props: {
    *  served coupon always wins; this only fills an empty array, never invents
    *  a live price. */
   fallbackCoupons?: Coupon[];
+  /** Plan §5.4 — the catalog's bank-card offers and validated coupons, read
+   *  server-side. A row shows the ones that apply to it; the price is never
+   *  moved by a promotion. */
+  promotions?: Promotion[];
 }) {
   return (
     <Suspense fallback={<PanelFallback locale={props.locale} />}>
@@ -634,6 +680,7 @@ function ProductHeroBody({
   renderStartMs,
   shareOrigin,
   fallbackCoupons,
+  promotions = [],
 }: {
   product: NormalizedProduct;
   country?: CountryCode | null;
@@ -643,6 +690,7 @@ function ProductHeroBody({
   renderStartMs?: number;
   shareOrigin?: string;
   fallbackCoupons?: Coupon[];
+  promotions?: Promotion[];
 }) {
   const t = getStrings(locale ?? clientLocale());
   // REEA-1714 — the PDP document's probe tag: its "all offers" comparison link,
@@ -1285,7 +1333,7 @@ function ProductHeroBody({
               best-price panel is now the only place the headline offer appears
               twice (its CTA), and the ledger is the single comparison list. */}
           {offers.length > 0 ? (
-            <OfferTable offers={offers} locale={locale} nowMs={now} scope={scope} />
+            <OfferTable offers={offers} locale={locale} nowMs={now} scope={scope} promotions={promotions} />
           ) : phase.kind === "polling" || phase.kind === "starting" || phase.kind === "idle" ? (
             <TableSkeleton locale={locale} />
           ) : job?.status === "failed" && staleFallback && staleFallback.offers.length > 0 ? (
@@ -1296,7 +1344,7 @@ function ProductHeroBody({
                   t.dateUnknown}{" "}
                 {t.staleNote}
               </p>
-              <OfferTable offers={dedupeRetailerOfferRows(sortLiveOffers(scopeProductsByMarket([{ ...product, offers: staleFallback.offers as unknown as NormalizedProduct["offers"] }], scope)[0].offers as unknown as LiveOffer[], scope))} locale={locale} nowMs={now} scope={scope} />
+              <OfferTable offers={dedupeRetailerOfferRows(sortLiveOffers(scopeProductsByMarket([{ ...product, offers: staleFallback.offers as unknown as NormalizedProduct["offers"] }], scope)[0].offers as unknown as LiveOffer[], scope))} locale={locale} nowMs={now} scope={scope} promotions={promotions} />
             </div>
           ) : null}
 
