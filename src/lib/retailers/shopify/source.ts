@@ -107,6 +107,13 @@ async function readProduct(
 
 export function createShopifySource(config: ShopifySourceConfig): RetailerSource {
   const baseUrl = config.baseUrl.replace(/\/+$/, "");
+  /**
+   * handle -> `/products.json` page, learned during a full sweep. The per-SKU
+   * refresh re-reads that cached page instead of `/products/<handle>.js`:
+   * Shopify rate-limits the dynamic product document hard (`local_rate_limited`,
+   * Retry-After 60 s), while the catalog pages are CDN-cached and cheap.
+   */
+  const handlePages = new Map<string, number>();
 
   return {
     slug: config.slug,
@@ -129,6 +136,10 @@ export function createShopifySource(config: ShopifySourceConfig): RetailerSource
           break;
         }
         const items = parseShopifyPayload(payload, { fetchedAt: ctx.now(), baseUrl });
+        for (const item of items) {
+          const handle = handleFromUrl(item.sourceUrl);
+          if (handle) handlePages.set(handle, page);
+        }
         ctx.log(`${config.slug}: page parsed`, { page, products: productsOnPage, items: items.length });
         for (const item of items) yield item;
         if (productsOnPage < PAGE_LIMIT) break;
@@ -145,9 +156,27 @@ export function createShopifySource(config: ShopifySourceConfig): RetailerSource
     async refreshOffer(ref: OfferRef, ctx: IngestContext): Promise<RawProduct | null> {
       const handle = handleFor(ref);
       if (!handle) return null;
+
+      const page = handlePages.get(handle);
+      if (page != null) {
+        const url = `${baseUrl}/products.json?limit=${PAGE_LIMIT}&page=${page}`;
+        const response = await ctx.fetch(url);
+        if (response.ok) {
+          const items = parseShopifyPayload(await response.json(), { fetchedAt: ctx.now(), baseUrl });
+          const handlesOnPage = new Set(
+            items.map((item) => handleFromUrl(item.sourceUrl)).filter((value): value is string => value != null),
+          );
+          if (handlesOnPage.has(handle)) {
+            // The handle is still on this page, so a missing variant means the
+            // retailer dropped it; the caller lets the last observation age out.
+            return items.find((item) => item.externalId === ref.externalId) ?? null;
+          }
+        }
+      }
+
+      // The catalog shifted, or this is a fresh worker process: read the single
+      // product document. A missing variant still means the retailer dropped it.
       const items = await readProduct(baseUrl, handle, { fetchedAt: ctx.now(), baseUrl }, ctx);
-      // A variant missing from the product document means the retailer dropped
-      // it; the caller leaves the last observation in place and lets it age out.
       return items.find((item) => item.externalId === ref.externalId) ?? null;
     },
   };

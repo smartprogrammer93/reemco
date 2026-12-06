@@ -10,7 +10,7 @@ import { storeRawProduct } from "@/lib/catalog/ingest";
 import { upsertRetailer } from "@/lib/catalog/retailers";
 import { emptyCounters, finishRun, recordRunError, startRun, type RunCounters } from "@/lib/catalog/runs";
 import { claimJob, finishJob, requeueJob, type IngestJob } from "@/lib/catalog/scheduler";
-import { createIngestContext, createPoliteFetcher } from "@/lib/retailers/polite-fetch";
+import { createIngestContext, createPoliteFetcher, type PoliteFetcher } from "@/lib/retailers/polite-fetch";
 import type { RetailerSource } from "@/lib/retailers/types";
 
 export interface WorkerOptions {
@@ -25,6 +25,12 @@ export interface WorkerOptions {
   sleep?: (ms: number, signal?: AbortSignal) => Promise<void>;
   log?: (message: string, data?: Record<string, unknown>) => void;
   signal?: AbortSignal;
+  /**
+   * One polite fetcher per retailer, shared across jobs and ticks. The worker
+   * process owns this map so a queue of refresh jobs cannot burst: the rate
+   * budget and minimum gap survive from one claimed job to the next.
+   */
+  fetchers?: Map<string, PoliteFetcher>;
 }
 
 export interface JobOutcome {
@@ -60,13 +66,8 @@ async function runFullSweep(
   counters: RunCounters,
   options: WorkerOptions,
   errors: string[],
+  fetcher: PoliteFetcher,
 ): Promise<void> {
-  const fetcher = createPoliteFetcher({
-    politeness: source.politeness,
-    fetchImpl: options.fetchImpl,
-    sleep: options.sleep,
-    now: options.politenessNow,
-  });
   const ctx = createIngestContext(fetcher, { log: options.log, signal: options.signal, now: options.now });
 
   for await (const raw of source.listProducts(ctx)) {
@@ -84,10 +85,6 @@ async function runFullSweep(
       if (errors.length <= 50) await recordRunError(db, runId, `${raw.externalId}: ${message}`);
     }
   }
-
-  counters.httpRequests = fetcher.stats.requests;
-  counters.http429 = fetcher.stats.http429;
-  counters.http5xx = fetcher.stats.http5xx;
 }
 
 async function runRefresh(
@@ -99,13 +96,8 @@ async function runRefresh(
   counters: RunCounters,
   options: WorkerOptions,
   errors: string[],
+  fetcher: PoliteFetcher,
 ): Promise<void> {
-  const fetcher = createPoliteFetcher({
-    politeness: source.politeness,
-    fetchImpl: options.fetchImpl,
-    sleep: options.sleep,
-    now: options.politenessNow,
-  });
   const ctx = createIngestContext(fetcher, { log: options.log, signal: options.signal, now: options.now });
 
   const { rows } = await db.query<{ external_id: string; source_url: string }>(
@@ -135,10 +127,28 @@ async function runRefresh(
       if (errors.length <= 50) await recordRunError(db, runId, `${offer.external_id}: ${message}`);
     }
   }
+}
 
-  counters.httpRequests = fetcher.stats.requests;
-  counters.http429 = fetcher.stats.http429;
-  counters.http5xx = fetcher.stats.http5xx;
+/**
+ * The fetcher a job must use. It is keyed by retailer and lives as long as the
+ * worker process (or the caller's map), so every job draws from one rate budget.
+ */
+function fetcherFor(
+  source: RetailerSource,
+  options: WorkerOptions,
+  fetchers: Map<string, PoliteFetcher>,
+): PoliteFetcher {
+  let fetcher = fetchers.get(source.slug);
+  if (!fetcher) {
+    fetcher = createPoliteFetcher({
+      politeness: source.politeness,
+      fetchImpl: options.fetchImpl,
+      sleep: options.sleep,
+      now: options.politenessNow,
+    });
+    fetchers.set(source.slug, fetcher);
+  }
+  return fetcher;
 }
 
 /** Run one claimed job. Returns the outcome; never throws for a source failure. */
@@ -152,14 +162,17 @@ export async function runIngestJob(
   const runId = await startRun(db, retailer.id, job.kind);
   const counters = emptyCounters();
   const errors: string[] = [];
+  const fetchers = options.fetchers ?? new Map<string, PoliteFetcher>();
+  const fetcher = fetcherFor(source, options, fetchers);
+  const baseline = { ...fetcher.stats };
 
   let status: JobOutcome["status"] = "ok";
   try {
     if (job.kind === "full") {
-      await runFullSweep(db, source, retailer.id, runId, counters, options, errors);
+      await runFullSweep(db, source, retailer.id, runId, counters, options, errors, fetcher);
     } else {
       if (!job.product_id) throw new Error("refresh job has no product_id");
-      await runRefresh(db, source, retailer.id, job.product_id, runId, counters, options, errors);
+      await runRefresh(db, source, retailer.id, job.product_id, runId, counters, options, errors, fetcher);
     }
     status = errors.length > 0 ? "partial" : "ok";
   } catch (error) {
@@ -168,6 +181,11 @@ export async function runIngestJob(
     await recordRunError(db, runId, message);
     status = "failed";
   }
+
+  // Counters belong to this run, not to the retailer's lifetime budget.
+  counters.httpRequests = fetcher.stats.requests - baseline.requests;
+  counters.http429 = fetcher.stats.http429 - baseline.http429;
+  counters.http5xx = fetcher.stats.http5xx - baseline.http5xx;
 
   await finishRun(db, runId, status, counters, errors.length > 0 ? `${errors.length} item error(s)` : undefined);
   return { jobId: job.id, retailer: source.slug, kind: job.kind, status, counters, errors: errors.length };
@@ -186,6 +204,7 @@ export async function runDueJobs(
   const maxJobs = options.maxJobs ?? 1;
   const maxJobAttempts = options.maxJobAttempts ?? 3;
   const bySlug = new Map(sources.map((source) => [source.slug, source]));
+  const fetchers = options.fetchers ?? new Map<string, PoliteFetcher>();
   const outcomes: JobOutcome[] = [];
 
   for (let index = 0; index < maxJobs; index += 1) {
@@ -197,7 +216,7 @@ export async function runDueJobs(
       continue;
     }
     try {
-      const outcome = await runIngestJob(db, source, job, options);
+      const outcome = await runIngestJob(db, source, job, { ...options, fetchers });
       outcomes.push(outcome);
       if (outcome.status === "failed" && job.attempts < maxJobAttempts) {
         await requeueJob(db, job.id, Math.min(30 * 60 * 1000, 60_000 * 2 ** job.attempts));

@@ -51,7 +51,10 @@ function blinkFetch(options: { honorPrice?: string; failPages?: boolean } = {}) 
     }
     if (url.includes("/products.json")) {
       const page = new URL(url).searchParams.get("page");
-      const payload = page === "1" ? fixture("products-page-1.json") : fixture("products-page-2.json");
+      const payload =
+        page === "1"
+          ? withHonorPrice(fixture("products-page-1.json"), options.honorPrice)
+          : fixture("products-page-2.json");
       return new Response(JSON.stringify(payload), { status: 200 });
     }
     if (url.includes("/products/")) {
@@ -62,6 +65,20 @@ function blinkFetch(options: { honorPrice?: string; failPages?: boolean } = {}) 
     throw new Error(`unexpected Blink URL ${url}`);
   };
   return { fetchImpl, calls };
+}
+
+/** The live catalog page reflects a price change the same way the detail does. */
+function withHonorPrice(payload: unknown, price?: string): unknown {
+  if (!price) return payload;
+  const copy = JSON.parse(JSON.stringify(payload)) as {
+    products: { handle: string; variants: { price: string }[] }[];
+  };
+  for (const product of copy.products) {
+    if (product.handle.startsWith("honor-magic-9-pro-max")) {
+      for (const variant of product.variants) variant.price = price;
+    }
+  }
+  return copy;
 }
 
 describe("ingest worker", () => {
@@ -163,6 +180,10 @@ describe("ingest worker", () => {
     expect(outcomes[0].kind).toBe("refresh");
     expect(outcomes[0].status).toBe("ok");
     expect(outcomes[0].counters.priceChanges).toBeGreaterThan(0);
+    // The refresh re-reads the cached catalog page, not the throttled
+    // /products/<handle>.js document.
+    expect(refresh.calls.some((url) => url.includes("/products.json"))).toBe(true);
+    expect(refresh.calls.some((url) => url.includes("/products/") && url.endsWith(".js"))).toBe(false);
 
     const offer = await db.query<{ price_kwd: string }>(
       "select price_kwd::text from offers where product_id = $1",
@@ -181,6 +202,45 @@ describe("ingest worker", () => {
     );
     expect(runs.rows.map((row) => row.kind)).toEqual(["full", "refresh"]);
     expect(runs.rows.every((row) => row.status === "ok")).toBe(true);
+  });
+
+  it("paces refresh jobs through one shared retailer budget instead of bursting", async () => {
+    let sweepClock = 0;
+    await enqueueDueJobs(db, { now: new Date("2026-12-06T09:00:00Z") });
+    await runDueJobs(db, [blinkSource], {
+      maxJobs: 1,
+      fetchImpl: blinkFetch().fetchImpl,
+      sleep: async (ms) => {
+        sweepClock += ms;
+      },
+      politenessNow: () => sweepClock,
+    });
+
+    await db.exec("truncate ingest_jobs");
+    const retailer = await db.query<{ id: string }>("select id from retailers where slug = 'blink'");
+    const products = await db.query<{ id: string }>(
+      "select distinct p.id from products p join offers o on o.product_id = p.id where o.in_stock order by p.id limit 2",
+    );
+    for (const product of products.rows) {
+      await db.query(
+        "insert into ingest_jobs (retailer_id, kind, product_id, run_after) values ($1, 'refresh', $2, $3)",
+        [retailer.rows[0].id, product.id, "2026-12-07T09:00:00Z"],
+      );
+    }
+
+    let clock = 0;
+    const outcomes = await runDueJobs(db, [blinkSource], {
+      maxJobs: 2,
+      fetchImpl: blinkFetch({ honorPrice: "399.000" }).fetchImpl,
+      sleep: async (ms) => {
+        clock += ms;
+      },
+      politenessNow: () => clock,
+      now: () => new Date("2026-12-07T09:00:00Z"),
+    });
+    expect(outcomes).toHaveLength(2);
+    // Two jobs, one retailer: the second request waited the 2.5 s minimum gap.
+    expect(clock).toBeGreaterThanOrEqual(blinkSource.politeness.minGapMs);
   });
 
   it("marks a run failed when the source cannot be read, and retries the job", async () => {

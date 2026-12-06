@@ -21,16 +21,27 @@ Captured from the live storefronts on 2026-12-06.
 | Switch | switch.com.kw | `/products.json?limit=250&page=N` | Structured JSON | 1 request / 2.5 s, concurrency 1 | `/products.json` allowed | 282 products, 100% image, 100% SKU, 0 barcodes, 0 429s |
 | Quadra Stores | quadrastores.com | `/products.json?limit=250&page=N` | Structured JSON | 1 request / 2.5 s, concurrency 1 | `/products.json` allowed | 3,198 products, 99.7% image, 100% SKU, 0 barcodes, 0 429s |
 
-Single-product reads use the public `/products/<handle>.js` endpoint for the
-matching variant. That endpoint publishes money in cents (price × 100); every
-observed KWD price in the set has a zero third decimal, so the conversion is
-exact and the stored amount is normalized to 3 decimals.
+Single-product reads re-read the cached `/products.json` page the product was
+swept from (the ingester records `handle → page` during the full sweep). That
+avoids `/products/<handle>.js`, which Shopify rate-limits hard
+(`local_rate_limited`, `Retry-After: 60 s`) and which made every refresh run
+burn its four attempts. The `.js` document remains only as a fallback for a
+fresh worker process or a product that moved pages. `.js` publishes money in
+cents (price × 100); every observed KWD price in the set has a zero third
+decimal, so the conversion is exact and the stored amount is normalized to 3
+decimals.
 
 Every request carries the worker's honest User-Agent (from the REEA-1779
 politeness preset, `ReemcoBot/1.0 (+https://ns539626.ip-144-217-72.net; catalog
 crawler)`). `robots.txt` is evaluated before the first catalog request. A
 429/5xx answer gets a bounded retry with `Retry-After` and exponential backoff;
 other 4xx answers are surfaced without retrying.
+
+The production worker keeps one polite fetcher per retailer for the life of the
+process, so the rate budget and 2.5 s minimum gap carry across jobs and ticks.
+The scheduler runs the Shopify full sweep hourly (Recovery Plan §3.2) and caps
+the per-SKU refresh queue at 300 jobs an hour so the queue drains inside the
+hour instead of bursting through the retailer's limit.
 
 ### What the parser emits
 

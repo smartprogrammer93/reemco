@@ -29,6 +29,12 @@ const DATABASE_URL = process.env.DATABASE_URL || "";
 const SCHEDULE_EVERY_MS = 10 * 60 * 1000;
 const IDLE_POLL_MS = 15 * 1000;
 const MAX_JOBS_PER_TICK = 25;
+/**
+ * The Shopify wave's cadence (Recovery Plan §3.2): a full `/products.json`
+ * sweep hourly, one request every 2-3 s. The per-SKU refresh stays bounded so
+ * the queue drains inside the hour instead of bursting.
+ */
+const SCHEDULE_OPTIONS = { fullIntervalHours: 1, maxRefreshJobs: 300 };
 
 const now = () => new Date().toISOString();
 const log = (msg, extra = {}) =>
@@ -86,13 +92,13 @@ async function main() {
   }
 
   if (mode === "--schedule") {
-    log("scheduled", await enqueueDueJobs(db));
+    log("scheduled", await enqueueDueJobs(db, SCHEDULE_OPTIONS));
     await db.close();
     return;
   }
 
   if (mode === "--once") {
-    await enqueueDueJobs(db);
+    await enqueueDueJobs(db, SCHEDULE_OPTIONS);
     const outcomes = await runDueJobs(db, sources, { maxJobs: 1 });
     log("jobs-done", { outcomes });
     await db.close();
@@ -110,14 +116,19 @@ async function main() {
   process.on("SIGTERM", () => stop("SIGTERM"));
   process.on("SIGINT", () => stop("SIGINT"));
 
+  // One polite fetcher per retailer for the life of the process. Without this,
+  // every claimed job started a fresh budget and a queue of refresh jobs burst
+  // straight through the retailer's rate limit.
+  const fetchers = new Map();
+
   let lastSchedule = 0;
   while (!stopping) {
     if (Date.now() - lastSchedule >= SCHEDULE_EVERY_MS) {
-      log("scheduled", await enqueueDueJobs(db));
+      log("scheduled", await enqueueDueJobs(db, SCHEDULE_OPTIONS));
       lastSchedule = Date.now();
     }
     heartbeat({ state: "working" });
-    const outcomes = await runDueJobs(db, sources, { maxJobs: MAX_JOBS_PER_TICK });
+    const outcomes = await runDueJobs(db, sources, { maxJobs: MAX_JOBS_PER_TICK, fetchers });
     for (const outcome of outcomes) {
       log("job-done", {
         retailer: outcome.retailer,
