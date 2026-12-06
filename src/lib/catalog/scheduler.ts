@@ -100,6 +100,11 @@ export interface IngestJob {
 /**
  * Claim one due job for a worker. Reclaims jobs whose lock expired (a killed
  * worker) first, then takes the oldest due job without blocking another worker.
+ *
+ * A daily full sweep is claimed before any queued hourly refresh: the refresh
+ * queue refills faster than one worker drains it, so a sweep ordered purely by
+ * run_after could sit behind thousands of price refreshes and never run. Sweeps
+ * are rare and bounded; the hourly refreshes resume right after.
  */
 export async function claimJob(db: CatalogDb, workerId: string, now = new Date()): Promise<IngestJob | null> {
   const lockUntil = new Date(now.getTime() + 30 * 60 * 1000);
@@ -121,7 +126,7 @@ export async function claimJob(db: CatalogDb, workerId: string, now = new Date()
         and j.id = (
           select id from ingest_jobs
            where status = 'queued' and run_after <= $3::timestamptz
-           order by run_after
+           order by (kind = 'full') desc, run_after
            limit 1
            for update skip locked
         )

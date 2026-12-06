@@ -141,4 +141,21 @@ describe("ingest scheduler", () => {
     expect(new Date(row.rows[0].run_after).getTime()).toBeGreaterThan(Date.parse("2026-12-06T09:00:00Z"));
     expect(await claimJob(db, "w2", new Date("2026-12-06T09:01:00Z"))).toBeNull();
   });
+
+  it("claims a queued full sweep before an older hourly refresh", async () => {
+    // The refresh queue refills faster than one worker drains it; a daily
+    // sweep must not wait behind thousands of price refreshes.
+    await seedCatalog(1);
+    const product = await db.query<{ id: string }>("select id from products limit 1");
+    await db.query(
+      `insert into ingest_jobs (retailer_id, kind, product_id, run_after)
+       values ($1, 'refresh', $2, $3), ($1, 'full', null, $4)`,
+      [blinkId, product.rows[0].id, "2026-12-06T09:00:00Z", "2026-12-06T09:30:00Z"],
+    );
+    const job = await claimJob(db, "w1", new Date("2026-12-06T10:00:00Z"));
+    expect(job?.kind).toBe("full");
+    await finishJob(db, job!.id, "done");
+    const next = await claimJob(db, "w1", new Date("2026-12-06T10:00:00Z"));
+    expect(next?.kind).toBe("refresh");
+  });
 });
