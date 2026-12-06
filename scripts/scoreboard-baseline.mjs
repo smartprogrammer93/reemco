@@ -11,6 +11,13 @@
  *   node scripts/scoreboard-baseline.mjs                       # top-100 of docs/queries/top500.csv
  *   node scripts/scoreboard-baseline.mjs --limit 20 --out /tmp/b.json
  *   node scripts/scoreboard-baseline.mjs --base https://ns539626.ip-144-217-72.net
+ *   node scripts/scoreboard-baseline.mjs --max-requests 100   # budget-fit sample
+ *
+ * Production is one shared box and every /results request fans out to every
+ * live retailer. The board's rule (2026-12-06) is at most 2 concurrent requests
+ * and ~100 requests per ticket, so the run counts every request it makes, caps
+ * itself at --max-requests (default 110), and records the spend in the output.
+ * Reuse a recorded run with --reuse when only a surface parser changed.
  *
  * Every number it prints is derived from HTML the production build served, so
  * a reader can re-run it and get the same definitions. The method for each
@@ -49,20 +56,43 @@ const BASE = opt("base", "https://ns539626.ip-144-217-72.net").replace(/\/+$/, "
 const LIMIT = Number(opt("limit", "100"));
 /**
  * Page concurrency defaults to 1 on purpose. Every /results request fans out to
- * ~20 retailer lanes; at concurrency 3 this box finalizes pages empty because
- * the lanes do not answer inside the completion budget, and the zero-result
- * rate reads ~70% instead of the single-shopper truth. One shopper at a time is
- * the read the scoreboard wants, and it keeps the run polite to the retailers.
+ * every live lane; at concurrency 3 this box finalizes pages empty because the
+ * lanes do not answer inside the completion budget, and the zero-result rate
+ * reads ~70% instead of the single-shopper truth. One shopper at a time is the
+ * read the scoreboard wants, and it keeps the run polite to the retailers.
+ * Production rule (board, 2026-12-06): never more than 2 concurrent requests.
  */
-const CONCURRENCY = Number(opt("concurrency", "1"));
-const IMAGES_TOTAL = Number(opt("images-total", "120"));
+const CONCURRENCY = Math.min(2, Math.max(1, Number(opt("concurrency", "1"))));
+const IMAGES_TOTAL = Number(opt("images-total", "4"));
+const FLOOR_SAMPLES = Number(opt("floor", "1"));
 const OUT = opt("out", "docs/scoreboard-baseline.json");
 const REUSE = opt("reuse", "");
 const RETRY_ZERO = args.includes("--retry-zero");
+/**
+ * Hard ceiling on production requests for this run. Production is one shared
+ * box and every /results request fans out to every live retailer; the board's
+ * rule (2026-12-06) is ~100 requests per ticket and at most 2 concurrent. The
+ * run plans its sample so it cannot exceed this, and records what it spent.
+ */
+const MAX_REQUESTS = Number(opt("max-requests", "110"));
 /** Politeness gap between page requests. One page fans out to every Kuwait
  *  lane; the box rate-limits callers that arrive faster than this. */
 const DELAY_MS = Number(opt("delay", "300"));
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+/** Every production request goes through take() so the run can state exactly
+ *  what it cost, and so no phase can push the run past MAX_REQUESTS. */
+let requestsUsed = 0;
+const requestsByPhase = { floor: 0, stamp: 0, surfaces: 0, queries: 0, images: 0, retries: 0 };
+function take(phase) {
+  if (requestsUsed >= MAX_REQUESTS) return false;
+  requestsUsed++;
+  requestsByPhase[phase] = (requestsByPhase[phase] || 0) + 1;
+  return true;
+}
+function remaining() {
+  return Math.max(0, MAX_REQUESTS - requestsUsed);
+}
 
 /** Retailers that serve Kuwait but price in a foreign currency. §1 says a
  *  non-KWD price must never appear on a shopper surface, so these are the
@@ -88,11 +118,27 @@ const SIMILAR_MARKERS = {
 };
 
 /**
+ * A zero-card page is one of two very different things, and the served HTML
+ * says which without a second request:
+ *  - the page decided nothing matched ("Nothing matched" / "لا شيء يطابق"), or
+ *  - the page finalized while the lanes were still collecting, and painted the
+ *    WAITING skeleton ("Checking live stores…" / "WAITING…").
+ * Retrying every zero page used to cost ~20 extra production requests; reading
+ * the final state of the same response costs none and cannot flake.
+ */
+const ZERO_MATCHED_MARKERS = {
+  en: [/Nothing matched/i, /0 results for/i],
+  ar: [/لا شيء يطابق/],
+};
+const WAITING_MARKERS = [/Checking live stores/i, /WAITING/];
+
+/**
  * Home / price-drops / deals render a different card (`rc-drop-card`) that
- * carries no shelf seed. It names the market the offer belongs to
- * (`rc-drop-market`) and the retailer and source currency in its footer
- * (`SAR 6,398.55 · Nahdi`). That is the surface where §1's "no foreign store on
- * a shopper surface" claim is actually testable, so parse it separately.
+ * carries no shelf seed. It names the offer's currency on the price element
+ * (`data-drop-price="kwd"`, the design-system v1 marker that replaced the old
+ * `rc-drop-market` label) and the retailer in its footer (`Eureka · just now`).
+ * That is the surface where §1's "no foreign store on a shopper surface" claim
+ * is actually testable, so parse it separately.
  */
 function parseSurfaceCards(html) {
   const out = [];
@@ -106,6 +152,8 @@ function parseSurfaceCards(html) {
     const pdMeta = a.match(/rc-pd-meta[^>]*>([\s\S]*?)<\/div>/);
     const pdText = pdMeta ? pdMeta[1].replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim() : null;
     const pdPrice = a.match(/rc-pd-price[^>]*>\s*<bdi>([^<]*)<\/bdi>/);
+    const dropPrice = a.match(/data-drop-price="([^"]*)"/);
+    const dropBdi = a.match(/data-drop-price="[^"]*"[^>]*>\s*<bdi>([^<]*)<\/bdi>/);
     const seed = a.match(/(?:&amp;|\?)o=([A-Za-z0-9_-]+)/);
     let offers = [];
     if (seed) {
@@ -117,12 +165,14 @@ function parseSurfaceCards(html) {
       }
     }
     const text = footerText || pdText || null;
+    const footerCurrency = text ? (text.match(/\b(SAR|AED|EGP|KWD)\b/) || [])[1] || null : null;
+    const sourceCurrency = dropPrice ? dropPrice[1].toUpperCase() : footerCurrency;
     out.push({
       card: a.slice(0, 40).includes("rc-pd-row") ? "price-drop-row" : "drop-card",
       market: market ? market[1].trim() : null,
       footer: text,
-      displayedPrice: pdPrice ? pdPrice[1].trim() : null,
-      sourceCurrency: text ? (text.match(/\b(SAR|AED|EGP)\b/) || [])[1] || null : null,
+      displayedPrice: pdPrice ? pdPrice[1].trim() : dropBdi ? dropBdi[1].trim() : null,
+      sourceCurrency,
       retailer: text
         ? (text
             .split("·")
@@ -261,12 +311,14 @@ async function mapLimited(items, limit, fn) {
 /**
  * Re-ask every zero-card query once, so the scoreboard can separate "genuinely
  * absent from the live lanes" from "finalized empty because the fan-out was
- * still running". The primary card/offer/image metrics stay on the first-pass
- * population; the retry only classifies the zero.
+ * still running". Optional: the first-pass HTML already says which of the two
+ * it is (see zeroKind), so the recorded run does not spend the requests. The
+ * retry pass stops when the run budget is spent.
  */
 async function classifyZeros(perQuery) {
   for (const q of perQuery) {
     if (q.cards !== 0) continue;
+    if (!take("retries")) break;
     const locale = q.language === "ar" ? "ar" : "en";
     try {
       const doc = await fetchDoc(`${BASE}/results?q=${encodeURIComponent(q.query)}`, locale === "ar" ? "ar" : "en-US,en;q=0.9");
@@ -285,13 +337,22 @@ async function classifyZeros(perQuery) {
   }
 }
 
+/** Classify a zero-card page from the response that produced it: did the page
+ *  decide nothing matched, or finalize before the lanes answered? */
+function zeroKind(body, locale) {
+  if (ZERO_MATCHED_MARKERS[locale].some((re) => re.test(body))) return "nothing_matched";
+  if (WAITING_MARKERS.some((re) => re.test(body))) return "finalized_before_answer";
+  return "empty_unexplained";
+}
+
 async function main() {
   const queries = parseCsv(fs.readFileSync(CSV, "utf8")).slice(0, LIMIT);
 
   // Network floor: a tiny static document, so the reader can subtract the
   // agent container → box round trip from the measured page times.
   const floor = [];
-  for (let i = 0; i < 5; i++) {
+  for (let i = 0; i < FLOOR_SAMPLES; i++) {
+    if (!take("floor")) break;
     const t0 = Date.now();
     try {
       await fetch(`${BASE}/__commit.txt`, { headers: { "User-Agent": UA }, signal: AbortSignal.timeout(20_000) });
@@ -301,6 +362,7 @@ async function main() {
     }
   }
 
+  if (!take("stamp")) throw new Error("request budget spent before the first stamp read");
   const stamp = await fetch(`${BASE}/__commit.txt`, { headers: { "User-Agent": UA } }).then((r) => r.text()).catch(() => null);
 
   // Surface scan for the other shopper pages named by §1 ("foreign-market
@@ -310,6 +372,7 @@ async function main() {
   const surfaces = ["/", "/price-drops", "/deals"];
   const surfaceScan = [];
   for (const p of surfaces) {
+    if (!take("surfaces")) break;
     try {
       const doc = await fetchDoc(`${BASE}${p}`, "en-US,en;q=0.9");
       const cards = parseSurfaceCards(doc.body);
@@ -340,70 +403,98 @@ async function main() {
     }
   }
 
+  // Plan the query sample so the run cannot exceed MAX_REQUESTS: reserve the
+  // stamps, the floor, the surfaces and the image sample up front, and measure
+  // only as many pages as the rest of the budget allows.
+  const reserved = 2 + FLOOR_SAMPLES + surfaces.length + IMAGES_TOTAL;
+  const queryBudget = Math.max(0, MAX_REQUESTS - reserved);
+  const plannedLimit = Math.min(queries.length, queryBudget);
+  if (plannedLimit < queries.length) {
+    console.log(
+      `budget: ${MAX_REQUESTS} requests/run → measuring ${plannedLimit} of ${queries.length} queries ` +
+        `(${reserved} reserved for stamps/floor/surfaces/images)`,
+    );
+  }
+
   // --reuse: keep the recorded query + image evidence from a previous run and
   // redo only the surface scan and the aggregation. Used when a parser for one
   // surface is fixed; it avoids re-fanning 100 queries out to the retailers.
   let perQuery;
   let imageChecks;
   let queryPassStamp = null;
+  let reusedFrom = null;
   if (REUSE && fs.existsSync(REUSE)) {
     const prev = JSON.parse(fs.readFileSync(REUSE, "utf8"));
     perQuery = prev.per_query;
     imageChecks = prev.image_checks || [];
     queryPassStamp = prev.query_pass_stamp || prev.served_stamp || null;
+    // Keep the recorded run's spend visible: this invocation only re-read the
+    // surfaces and the stamps, so say which run supplied the query evidence.
+    reusedFrom = {
+      generated_at: prev.generated_at || null,
+      served_stamp: prev.served_stamp || null,
+      queries_measured: (prev.per_query || []).length,
+      requests: prev.requests || null,
+    };
     if (!imageChecks.length) {
       const targets = [];
       for (const q of perQuery) {
         const first = (q.cardDetail || []).map((c) => c.imageUrl).find((u) => u && u.includes("/api/image?u="));
         if (first) targets.push({ rank: q.rank, query: q.query, url: first.startsWith("http") ? first : BASE + first });
       }
-      imageChecks = await mapLimited(targets.slice(0, IMAGES_TOTAL), 3, async (t) => ({ ...t, ...(await classifyImage(t.url)) }));
+      imageChecks = await mapLimited(targets.slice(0, IMAGES_TOTAL), CONCURRENCY, async (t) => {
+        if (!take("images")) return { ...t, verdict: "skipped_budget" };
+        return { ...t, ...(await classifyImage(t.url)) };
+      });
     }
     // --retry-zero: the live fan-out is flaky, so a page can finalize empty on
     // one run and paint cards on the next. Re-ask every zero-card query once so
     // the scoreboard can separate "genuinely absent" from "empty under load".
     if (RETRY_ZERO) await classifyZeros(perQuery);
-  } else {    perQuery = await mapLimited(queries, CONCURRENCY, async (q) => {
-    const locale = q.language === "ar" ? "ar" : "en";
-    const url = `${BASE}/results?q=${encodeURIComponent(q.query)}`;
-    let doc;
-    try {
-      doc = await fetchDoc(url, locale === "ar" ? "ar" : "en-US,en;q=0.9");
-      // One polite retry on the shared per-caller limiter. A 429 is the box
-      // telling us we arrived too fast, not a shopper-visible result.
-      if (doc.status === 429) {
-        await sleep(2500);
+  } else {
+    perQuery = await mapLimited(queries.slice(0, plannedLimit), CONCURRENCY, async (q) => {
+      const locale = q.language === "ar" ? "ar" : "en";
+      const url = `${BASE}/results?q=${encodeURIComponent(q.query)}`;
+      if (!take("queries")) return { ...q, locale, url, status: null, cards: 0, skipped_budget: true };
+      let doc;
+      try {
         doc = await fetchDoc(url, locale === "ar" ? "ar" : "en-US,en;q=0.9");
+        // One polite retry on the shared per-caller limiter. A 429 is the box
+        // telling us we arrived too fast, not a shopper-visible result.
+        if (doc.status === 429 && take("queries")) {
+          await sleep(2500);
+          doc = await fetchDoc(url, locale === "ar" ? "ar" : "en-US,en;q=0.9");
+        }
+      } catch (e) {
+        return { ...q, locale, url, error: String(e && e.message), status: null, cards: 0 };
       }
-    } catch (e) {
-      return { ...q, locale, url, error: String(e && e.message), status: null, cards: 0 };
-    }
-    if (DELAY_MS) await sleep(DELAY_MS);
-    const cards = parseCards(doc.body);
-    const similar = SIMILAR_MARKERS[locale].some((re) => re.test(doc.body));
-    return {
-      ...q,
-      locale,
-      url,
-      status: doc.status,
-      ttfb: doc.ttfb,
-      total: doc.total,
-      bytes: doc.body.length,
-      cards: cards.length,
-      cardsWithImage: cards.filter((c) => c.imageUrl).length,
-      cardsWithProxiedImage: cards.filter((c) => c.imageUrl && c.imageUrl.includes("/api/image?u=")).length,
-      similar,
-      cardDetail: cards.map((c) => ({
-        slug: c.slug,
-        scope: c.scope,
-        intent: c.intent,
-        kwRetailers: c.kwRetailers ? Number(c.kwRetailers) : null,
-        kwMerchants: c.kwMerchants,
-        hasImage: Boolean(c.imageUrl),
-        imageUrl: c.imageUrl,
-        offers: c.offers.map((o) => ({ r: o.retailer, p: o.price, c: o.currency, s: o.inStock, f: o.fetchedAt })),
-      })),
-    };
+      if (DELAY_MS) await sleep(DELAY_MS);
+      const cards = parseCards(doc.body);
+      const similar = SIMILAR_MARKERS[locale].some((re) => re.test(doc.body));
+      return {
+        ...q,
+        locale,
+        url,
+        status: doc.status,
+        ttfb: doc.ttfb,
+        total: doc.total,
+        bytes: doc.body.length,
+        cards: cards.length,
+        zero_kind: cards.length === 0 ? zeroKind(doc.body, locale) : null,
+        cardsWithImage: cards.filter((c) => c.imageUrl).length,
+        cardsWithProxiedImage: cards.filter((c) => c.imageUrl && c.imageUrl.includes("/api/image?u=")).length,
+        similar,
+        cardDetail: cards.map((c) => ({
+          slug: c.slug,
+          scope: c.scope,
+          intent: c.intent,
+          kwRetailers: c.kwRetailers ? Number(c.kwRetailers) : null,
+          kwMerchants: c.kwMerchants,
+          hasImage: Boolean(c.imageUrl),
+          imageUrl: c.imageUrl,
+          offers: c.offers.map((o) => ({ r: o.retailer, p: o.price, c: o.currency, s: o.inStock, f: o.fetchedAt })),
+        })),
+      };
     });
 
     // Image pass — separate from the page pass so the image proxy is never hit
@@ -415,7 +506,10 @@ async function main() {
       if (first) imageTargets.push({ rank: q.rank, query: q.query, url: first.startsWith("http") ? first : BASE + first });
     }
     const imageSample = imageTargets.slice(0, IMAGES_TOTAL);
-    imageChecks = await mapLimited(imageSample, 3, async (t) => ({ ...t, ...(await classifyImage(t.url)) }));
+    imageChecks = await mapLimited(imageSample, CONCURRENCY, async (t) => {
+      if (!take("images")) return { ...t, verdict: "skipped_budget" };
+      return { ...t, ...(await classifyImage(t.url)) };
+    });
     queryPassStamp = stamp ? stamp.trim() : null;
     if (RETRY_ZERO) await classifyZeros(perQuery);
   }
@@ -430,10 +524,17 @@ async function main() {
   const ages = allOffers.filter((o) => o.f).map((o) => (now - Date.parse(o.f)) / 1000);
   const served = perQuery.filter((q) => q.status === 200);
   const withCards = served.filter((q) => q.cards > 0);
+  const emptyPages = served.filter((q) => q.cards === 0);
+  const zeroByKind = emptyPages.reduce((a, q) => ((a[q.zero_kind || "unclassified"] = (a[q.zero_kind || "unclassified"] || 0) + 1), a), {});
 
   // The served head moves on every push. A run that spans a deploy measures two
   // builds, so read the stamp again at the end and say so in the artifact.
-  const stampEnd = await fetch(`${BASE}/__commit.txt`, { headers: { "User-Agent": UA } }).then((r) => r.text()).catch(() => null);
+  let stampEnd = null;
+  if (take("stamp")) {
+    stampEnd = await fetch(`${BASE}/__commit.txt`, { headers: { "User-Agent": UA } })
+      .then((r) => r.text())
+      .catch(() => null);
+  }
   const headMoved = Boolean(stamp && stampEnd && stamp.trim() !== stampEnd.trim());
 
   const summary = {
@@ -445,6 +546,15 @@ async function main() {
     base: BASE,
     query_file: CSV,
     queries_measured: perQuery.length,
+    /** What this run cost the shared production box, and its ceiling. */
+    requests: {
+      used: requestsUsed,
+      max: MAX_REQUESTS,
+      concurrency: CONCURRENCY,
+      by_phase: requestsByPhase,
+      planned_query_limit: REUSE ? perQuery.length : plannedLimit,
+    },
+    reused_from: reusedFrom,
     network_floor_ms: { median: percentile(floor, 50), samples: floor.length },
     search_time_ms: {
       ttfb_p50: percentile(served.map((q) => q.ttfb), 50),
@@ -456,18 +566,22 @@ async function main() {
       samples: served.length,
     },
     zero_result: {
-      queries_with_no_cards: served.filter((q) => q.cards === 0).length,
-      rate_pct: pct(served.filter((q) => q.cards === 0).length, served.length),
+      queries_with_no_cards: emptyPages.length,
+      rate_pct: pct(emptyPages.length, served.length),
+      by_kind: zeroByKind,
+      nothing_matched: emptyPages.filter((q) => q.zero_kind === "nothing_matched").length,
+      finalized_before_answer: emptyPages.filter((q) => q.zero_kind === "finalized_before_answer").length,
+      empty_unexplained: emptyPages.filter((q) => q.zero_kind === "empty_unexplained").length,
       retried: served.filter((q) => typeof q.retry_cards === "number").length,
       still_zero_after_retry: served.filter((q) => q.cards === 0 && q.retry_cards === 0).length,
       empty_only_under_load: served.filter((q) => q.cards === 0 && q.retry_cards > 0).length,
-      still_zero_rate_pct: pct(served.filter((q) => q.cards === 0 && q.retry_cards === 0).length, served.length),
+      still_zero_rate_pct: served.length ? pct(served.filter((q) => q.cards === 0 && q.retry_cards === 0).length, served.length) : null,
       genuine_zero_queries: served
-        .filter((q) => q.cards === 0 && q.retry_cards === 0)
+        .filter((q) => q.cards === 0 && q.zero_kind === "nothing_matched")
         .map((q) => `${q.rank}:${q.query}`),
-      flaky_empty_queries: served
-        .filter((q) => q.cards === 0 && q.retry_cards > 0)
-        .map((q) => `${q.rank}:${q.query}→${q.retry_cards}`),
+      finalized_empty_queries: served
+        .filter((q) => q.cards === 0 && q.zero_kind === "finalized_before_answer")
+        .map((q) => `${q.rank}:${q.query}`),
     },
     similar_items: {
       queries_with_disclaimer: served.filter((q) => q.similar).length,
@@ -518,10 +632,11 @@ async function main() {
 
   const md = [
     `served stamp: ${summary.served_stamp}${headMoved ? ` → ${summary.served_stamp_end} (HEAD MOVED DURING RUN — re-run)` : ""}`,
+    `production requests: ${requestsUsed}/${MAX_REQUESTS} (concurrency ${CONCURRENCY}) — ${JSON.stringify(requestsByPhase)}`,
     `queries: ${summary.queries_measured} | network floor (median): ${summary.network_floor_ms.median} ms`,
     `search TTFB ms p50/p75/p95: ${summary.search_time_ms.ttfb_p50}/${summary.search_time_ms.ttfb_p75}/${summary.search_time_ms.ttfb_p95}`,
     `search total ms p50/p75/p95: ${summary.search_time_ms.total_p50}/${summary.search_time_ms.total_p75}/${summary.search_time_ms.total_p95}`,
-    `zero-result rate (first pass): ${summary.zero_result.rate_pct}% | still zero after one retry: ${summary.zero_result.still_zero_rate_pct}% (${summary.zero_result.still_zero_after_retry}/${summary.queries_measured}) | flaky-empty: ${summary.zero_result.empty_only_under_load}`,
+    `zero-result rate: ${summary.zero_result.rate_pct}% (${summary.zero_result.queries_with_no_cards}/${summary.queries_measured}) | nothing matched: ${summary.zero_result.nothing_matched} | finalized before lanes answered: ${summary.zero_result.finalized_before_answer} | unexplained: ${summary.zero_result.empty_unexplained}`,
     `similar-items disclaimer: ${summary.similar_items.rate_pct}% | zero-or-similar: ${summary.similar_items.zero_or_similar_rate_pct}%`,
     `cards: ${summary.cards.total} | with image url: ${summary.cards.with_image_url} (${summary.cards.with_image_url_rate_pct}%) | distinct products: ${summary.cards.distinct_products}`,
     `image render: real ${summary.image_render.real}/${summary.image_render.checked} (${summary.image_render.real_rate_pct}%) placeholder ${summary.image_render.placeholder}`,

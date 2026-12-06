@@ -77,8 +77,16 @@ traffic volume; this file is the source for surface quality.
 
 ## How it is measured
 
-`node scripts/scoreboard-baseline.mjs --limit 100` fetches
+`node scripts/scoreboard-baseline.mjs --limit 100 --max-requests 110` fetches
 `/results?q=<query>` for ranks 1–100 on the production host, in the served
 locale, and reads the rendered cards, the shelf seeds and the image proxy. It
 writes `docs/scoreboard-baseline.json`. Nothing about the measurement is stored
 server-side: it is a repeatable read of the same public pages a shopper gets.
+
+Production is one shared box and every `/results` request fans out to every live
+retailer, so the run counts every request it makes, never exceeds its
+`--max-requests` ceiling (110), never runs more than 2 concurrent requests, and
+records the spend in the output (`requests.used`, `requests.by_phase`). Reuse a
+recorded run with `--reuse docs/scoreboard-baseline.json` when only a surface
+parser changed.
+
