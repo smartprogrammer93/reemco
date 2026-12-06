@@ -14,6 +14,9 @@
 /** How an item is identified. Global kinds join the same catalog product across retailers; retailer-scoped kinds never do. */
 export type IdentityKind = "gtin" | "mpn" | "model" | "part_number" | "sku";
 
+/** How a retailer source is read. */
+export type RetailerSourceKind = "shopify_json" | "platform_api" | "sitemap" | "search_api" | "headless";
+
 export interface ProductIdentity {
   kind: IdentityKind;
   /** Normalized upstream value (digits for GTIN, upper-case trimmed MPN/model). */
@@ -65,7 +68,6 @@ export interface RawProduct {
 /** What a refresh needs to re-read one offer. */
 export interface OfferRef {
   externalId: string;
-  productExternalId: string;
   sourceUrl: string;
 }
 
@@ -122,6 +124,8 @@ export interface RetailerSource {
   country: "KW";
   currency: "KWD";
   baseUrl: string;
+  /** How the source is read; recorded on the retailer row for admin/run logs. */
+  sourceKind: RetailerSourceKind;
   politeness: PolitenessConfig;
   /** Full catalog sweep, streamed so a large catalog never has to fit in memory. */
   listProducts(ctx: IngestContext): AsyncIterable<RawProduct>;

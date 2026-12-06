@@ -1,0 +1,90 @@
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { applyMigrations } from "@/lib/catalog/migrate";
+import { createPgliteCatalogDb, type PgliteDb } from "@/lib/catalog/pglite";
+
+let db: PgliteDb;
+
+beforeAll(async () => {
+  db = await createPgliteCatalogDb();
+  await applyMigrations(db);
+});
+
+afterAll(async () => {
+  await db.close();
+});
+
+describe("catalog migrations", () => {
+  it("creates the catalog tables", async () => {
+    const { rows } = await db.query<{ table_name: string }>(
+      "select table_name from information_schema.tables where table_schema = 'public'",
+    );
+    const tables = rows.map((row) => row.table_name);
+    expect(tables).toEqual(
+      expect.arrayContaining([
+        "retailers",
+        "raw_offers",
+        "products",
+        "product_identities",
+        "offers",
+        "price_history",
+        "images",
+        "categories",
+        "aliases",
+        "ingest_runs",
+        "ingest_jobs",
+      ]),
+    );
+  });
+
+  it("is idempotent: a second run skips every file", async () => {
+    const applied = await applyMigrations(db);
+    expect(applied.length).toBeGreaterThan(0);
+    expect(applied.every((entry) => entry.skipped)).toBe(true);
+  });
+
+  it("stores KWD with 3 decimals and rejects a non-positive price", async () => {
+    const retailer = await db.query<{ id: string }>(
+      "insert into retailers (slug, name, base_url, source_kind, politeness) values ('t','Test','https://example.kw','shopify_json','{}') returning id",
+    );
+    const product = await db.query<{ id: string }>(
+      "insert into products (slug, title_en) values ('t-product','Test product') returning id",
+    );
+    const offer = await db.query<{ price_kwd: string }>(
+      `insert into offers (retailer_id, product_id, external_id, source_url, price_kwd, fetched_at)
+       values ($1, $2, 'x', 'https://example.kw/p/x', 12.9, now()) returning price_kwd`,
+      [retailer.rows[0].id, product.rows[0].id],
+    );
+    expect(offer.rows[0].price_kwd).toBe("12.900");
+    await expect(
+      db.query(
+        `insert into offers (retailer_id, product_id, external_id, source_url, price_kwd, fetched_at)
+         values ($1, $2, 'y', 'https://example.kw/p/y', 0, now())`,
+        [retailer.rows[0].id, product.rows[0].id],
+      ),
+    ).rejects.toThrow(/price_kwd/);
+  });
+
+  it("keeps Kuwait-only retailers at the schema level", async () => {
+    await expect(
+      db.query(
+        "insert into retailers (slug, name, country, base_url, source_kind, politeness) values ('sa','Saudi','SA','https://example.sa','shopify_json','{}')",
+      ),
+    ).rejects.toThrow(/country/);
+  });
+
+  it("allows one global identity per value and one scoped identity per retailer", async () => {
+    const product = await db.query<{ id: string }>(
+      "insert into products (slug, title_en) values ('identity-test','Identity test') returning id",
+    );
+    await db.query(
+      "insert into product_identities (product_id, kind, normalized, value) values ($1, 'gtin', '6291041500213', '6291041500213')",
+      [product.rows[0].id],
+    );
+    await expect(
+      db.query(
+        "insert into product_identities (product_id, kind, normalized, value) values ($1, 'gtin', '6291041500213', '6291041500213')",
+        [product.rows[0].id],
+      ),
+    ).rejects.toThrow(/duplicate key|unique/i);
+  });
+});

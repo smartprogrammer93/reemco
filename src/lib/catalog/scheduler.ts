@@ -1,0 +1,160 @@
+/**
+ * Ingestion scheduler.
+ *
+ * The plan's cadence: a daily full catalog sweep per enabled retailer, and an
+ * hourly refresh of the top SKUs (top 20% by popularity, which view/alert
+ * tracking fills; zero until then, so the fallback is recently updated items).
+ *
+ * The scheduler only enqueues work into `ingest_jobs`. It never fetches. The
+ * worker claims jobs with `FOR UPDATE SKIP LOCKED`, so several workers can run
+ * without stepping on each other.
+ */
+import type { CatalogDb } from "@/lib/catalog/db";
+
+export interface SchedulerOptions {
+  now?: Date;
+  /** A retailer gets a full sweep at most this often. */
+  fullIntervalHours?: number;
+  /** A top SKU is refreshed at most this often per retailer. */
+  refreshIntervalHours?: number;
+  /** Share of the catalog treated as top SKUs. */
+  topPercent?: number;
+  /** Hard cap on refresh jobs enqueued in one tick. */
+  maxRefreshJobs?: number;
+}
+
+export interface ScheduleResult {
+  full: number;
+  refresh: number;
+}
+
+export async function enqueueDueJobs(db: CatalogDb, options: SchedulerOptions = {}): Promise<ScheduleResult> {
+  const now = options.now ?? new Date();
+  const fullIntervalHours = options.fullIntervalHours ?? 24;
+  const refreshIntervalHours = options.refreshIntervalHours ?? 1;
+  const topPercent = options.topPercent ?? 20;
+  const maxRefreshJobs = options.maxRefreshJobs ?? 5_000;
+
+  const full = await db.query<{ id: string }>(
+    `insert into ingest_jobs (retailer_id, kind, run_after)
+     select r.id, 'full', $1::timestamptz
+       from retailers r
+      where r.enabled
+        and not exists (
+          select 1 from ingest_jobs j
+           where j.retailer_id = r.id and j.kind = 'full' and j.status in ('queued', 'running')
+        )
+        and not exists (
+          select 1 from ingest_runs ir
+           where ir.retailer_id = r.id and ir.kind = 'full'
+             and ir.status in ('ok', 'partial')
+             and ir.started_at > $1::timestamptz - ($2::int * interval '1 hour')
+        )
+     returning id`,
+    [now.toISOString(), fullIntervalHours],
+  );
+
+  const refresh = await db.query<{ id: string }>(
+    `with active as (
+       select count(*)::numeric as total from products where status = 'active'
+     ),
+     top as (
+       select p.id
+         from products p
+        where p.status = 'active'
+        order by p.popularity desc, p.updated_at desc
+        limit greatest(1, ceil((select total from active) * $3::numeric / 100))
+     )
+     insert into ingest_jobs (retailer_id, kind, product_id, run_after)
+     select o.retailer_id, 'refresh', t.id, $1::timestamptz
+       from (select distinct retailer_id, product_id from offers where in_stock) o
+       join top t on t.id = o.product_id
+      where not exists (
+              select 1 from ingest_jobs j
+               where j.retailer_id = o.retailer_id and j.kind = 'refresh'
+                 and j.product_id = t.id and j.status in ('queued', 'running')
+            )
+        and not exists (
+              select 1 from ingest_jobs j2
+               where j2.retailer_id = o.retailer_id and j2.kind = 'refresh'
+                 and j2.product_id = t.id and j2.status = 'done'
+                 and j2.updated_at > $1::timestamptz - ($2::int * interval '1 hour')
+            )
+      limit $4
+     returning id`,
+    [now.toISOString(), refreshIntervalHours, topPercent, maxRefreshJobs],
+  );
+
+  return { full: full.rows.length, refresh: refresh.rows.length };
+}
+
+export interface IngestJob {
+  id: string;
+  retailer_id: string;
+  retailer_slug: string;
+  kind: "full" | "refresh";
+  product_id: string | null;
+  attempts: number;
+}
+
+/**
+ * Claim one due job for a worker. Reclaims jobs whose lock expired (a killed
+ * worker) first, then takes the oldest due job without blocking another worker.
+ */
+export async function claimJob(db: CatalogDb, workerId: string, now = new Date()): Promise<IngestJob | null> {
+  const lockUntil = new Date(now.getTime() + 30 * 60 * 1000);
+  await db.query(
+    `update ingest_jobs
+        set status = 'queued', locked_by = null, locked_until = null, updated_at = $1::timestamptz
+      where status = 'running' and locked_until < $1::timestamptz`,
+    [now.toISOString()],
+  );
+  const { rows } = await db.query<IngestJob>(
+    `update ingest_jobs j
+        set status = 'running',
+            attempts = j.attempts + 1,
+            locked_by = $1,
+            locked_until = $2::timestamptz,
+            updated_at = $3::timestamptz
+       from retailers r
+      where j.retailer_id = r.id
+        and j.id = (
+          select id from ingest_jobs
+           where status = 'queued' and run_after <= $3::timestamptz
+           order by run_after
+           limit 1
+           for update skip locked
+        )
+     returning j.id, j.retailer_id, r.slug as retailer_slug, j.kind, j.product_id, j.attempts`,
+    [workerId, lockUntil.toISOString(), now.toISOString()],
+  );
+  return rows[0] ?? null;
+}
+
+export async function finishJob(
+  db: CatalogDb,
+  jobId: string,
+  status: "done" | "failed",
+  error?: string,
+): Promise<void> {
+  await db.query(
+    `update ingest_jobs
+        set status = $2, last_error = $3, locked_by = null, locked_until = null, updated_at = now()
+      where id = $1`,
+    [jobId, status, error?.slice(0, 500) ?? null],
+  );
+}
+
+/** Put a failed job back in the queue with a delay (bounded attempts). */
+export async function requeueJob(db: CatalogDb, jobId: string, delayMs: number): Promise<void> {
+  await db.query(
+    `update ingest_jobs
+        set status = 'queued',
+            run_after = now() + ($2::int * interval '1 millisecond'),
+            locked_by = null,
+            locked_until = null,
+            updated_at = now()
+      where id = $1`,
+    [jobId, Math.max(0, delayMs)],
+  );
+}

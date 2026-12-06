@@ -1,0 +1,89 @@
+{
+ "product": {
+  "id": 15666078417109,
+  "title": "Honor Magic 9 Pro Max 5G Gaming Mobile, 512 GB, 12 GB, 6.8\", 120 Hz (Global)",
+  "handle": "honor-magic-9-pro-max-5g-512gb-12gb-6-8-120hz-green-global",
+  "vendor": "Honor",
+  "product_type": "Gaming Mobile",
+  "tags": [
+   "hide_cod",
+   "MS1:Mobiles & Tablets",
+   "MS2:Smart Phones",
+   "MS3:Other Smart Phones"
+  ],
+  "published_at": "2026-12-03T17:14:51+03:00",
+  "body_html": "<table border=\"0\" cellpadding=\"1\" cellspacing=\"1\" class=\"cke_show_border\">\n<tbody>\n<tr>\n<td dir=\"ltr\">\n<p><strong><span>Honor Magic 9 Pro Max 5G</span></strong></p>\n</td>\n</tr>\n<tr>\n<td dir=\"ltr\">\n<p><strong>Chipset</strong><br></p>\n<p><strong></strong>Qualcomm SM8975 Snapdragon 8 Elite Extreme Gen 6 (2 nm). NFC Supported.<br></p>\n<p><strong>Protection</strong><br></p>\n<p><strong></strong>IP68/IP6",
+  "options": [
+   {
+    "name": "Color",
+    "position": 1,
+    "values": [
+     "Glacier Silver",
+     "Shadow Black",
+     "Moss Green"
+    ]
+   }
+  ],
+  "images": [
+   {
+    "id": 56523680514261,
+    "position": 1,
+    "src": "https://cdn.shopify.com/s/files/1/0677/2470/6005/files/3_403d3d8b-c240-4f7f-9c9e-f56383ed283d.jpg?v=1796305561",
+    "width": 800,
+    "height": 800
+   },
+   {
+    "id": 56523680547029,
+    "position": 2,
+    "src": "https://cdn.shopify.com/s/files/1/0677/2470/6005/files/1_6c9f2891-b9b7-42a5-a014-82635a7615a7.jpg?v=1796305561",
+    "width": 800,
+    "height": 800
+   },
+   {
+    "id": 56523680579797,
+    "position": 3,
+    "src": "https://cdn.shopify.com/s/files/1/0677/2470/6005/files/2_dae92504-f4e0-42db-ab7b-05ae09de4ee9.jpg?v=1796305561",
+    "width": 800,
+    "height": 800
+   }
+  ],
+  "variants": [
+   {
+    "id": 68923963375829,
+    "title": "Glacier Silver",
+    "sku": "WKL-N59-512-SLV",
+    "price": "429.000",
+    "compare_at_price": null,
+    "available": true,
+    "option1": "Glacier Silver",
+    "option2": null,
+    "option3": null,
+    "grams": 0
+   },
+   {
+    "id": 68923963343061,
+    "title": "Shadow Black",
+    "sku": "WKL-N59-512-BLK",
+    "price": "429.000",
+    "compare_at_price": null,
+    "available": true,
+    "option1": "Shadow Black",
+    "option2": null,
+    "option3": null,
+    "grams": 0
+   },
+   {
+    "id": 68923963310293,
+    "title": "Moss Green",
+    "sku": "WKL-N59-512-GRN",
+    "price": "429.000",
+    "compare_at_price": null,
+    "available": true,
+    "option1": "Moss Green",
+    "option2": null,
+    "option3": null,
+    "grams": 0
+   }
+  ]
+ }
+}

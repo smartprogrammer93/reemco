@@ -1,0 +1,144 @@
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { applyMigrations } from "@/lib/catalog/migrate";
+import { createPgliteCatalogDb, type PgliteDb } from "@/lib/catalog/pglite";
+import { upsertRetailer } from "@/lib/catalog/retailers";
+import { startRun } from "@/lib/catalog/runs";
+import { storeRawProduct } from "@/lib/catalog/ingest";
+import { claimJob, enqueueDueJobs, finishJob, requeueJob } from "@/lib/catalog/scheduler";
+import { SHOPIFY_POLITENESS } from "@/lib/retailers/politeness";
+import type { RawProduct } from "@/lib/retailers/types";
+
+let db: PgliteDb;
+let blinkId: string;
+
+beforeAll(async () => {
+  db = await createPgliteCatalogDb();
+  await applyMigrations(db);
+});
+
+afterAll(async () => {
+  await db.close();
+});
+
+beforeEach(async () => {
+  await db.exec(
+    "truncate retailers, products, product_identities, offers, price_history, images, raw_offers, ingest_runs, ingest_jobs restart identity cascade",
+  );
+  blinkId = (
+    await upsertRetailer(db, {
+      slug: "blink",
+      name: "Blink",
+      baseUrl: "https://blink.com.kw",
+      sourceKind: "shopify_json",
+      politeness: SHOPIFY_POLITENESS,
+    })
+  ).id;
+});
+
+function item(index: number): RawProduct {
+  return {
+    externalId: `sku-${index}`,
+    sourceUrl: `https://blink.com.kw/products/sku-${index}`,
+    title: `Test product ${index}`,
+    identities: [{ kind: "mpn", value: `MPN-${index}`, scope: "global" }],
+    imageUrls: [],
+    priceKwd: "10.000",
+    inStock: true,
+    fetchedAt: new Date("2026-12-06T09:00:00Z"),
+  };
+}
+
+async function seedCatalog(count: number) {
+  const runId = await startRun(db, blinkId, "full");
+  for (let index = 0; index < count; index += 1) {
+    await storeRawProduct(db, { retailerId: blinkId, runId }, item(index));
+  }
+}
+
+describe("ingest scheduler", () => {
+  it("enqueues one daily full sweep per enabled retailer", async () => {
+    const first = await enqueueDueJobs(db, { now: new Date("2026-12-06T09:00:00Z") });
+    expect(first.full).toBe(1);
+    const second = await enqueueDueJobs(db, { now: new Date("2026-12-06T09:05:00Z") });
+    expect(second.full).toBe(0);
+    const jobs = await db.query<{ kind: string; status: string }>("select kind, status from ingest_jobs");
+    expect(jobs.rows).toEqual([{ kind: "full", status: "queued" }]);
+  });
+
+  it("does not enqueue a full sweep when a successful one ran inside the interval", async () => {
+    const runId = await startRun(db, blinkId, "full");
+    await db.query("update ingest_runs set status = 'ok', started_at = $2 where id = $1", [
+      runId,
+      "2026-12-06T08:00:00Z",
+    ]);
+    const result = await enqueueDueJobs(db, { now: new Date("2026-12-06T09:00:00Z") });
+    expect(result.full).toBe(0);
+  });
+
+  it("enqueues hourly refresh jobs only for the top share of SKUs with live offers", async () => {
+    await seedCatalog(10);
+    const result = await enqueueDueJobs(db, {
+      now: new Date("2026-12-06T09:00:00Z"),
+      topPercent: 20,
+      maxRefreshJobs: 100,
+    });
+    expect(result.refresh).toBe(2);
+    const jobs = await db.query<{ kind: string; product_id: string | null }>(
+      "select kind, product_id from ingest_jobs where kind = 'refresh'",
+    );
+    expect(jobs.rows).toHaveLength(2);
+    for (const job of jobs.rows) expect(job.product_id).not.toBeNull();
+  });
+
+  it("skips a refresh pair that was refreshed inside the interval", async () => {
+    await seedCatalog(2);
+    await enqueueDueJobs(db, { now: new Date("2026-12-06T09:00:00Z"), topPercent: 100 });
+    const full = await claimJob(db, "w1", new Date("2026-12-06T09:00:00Z"));
+    expect(full?.kind).toBe("full");
+    await finishJob(db, full!.id, "done");
+    const refresh = await claimJob(db, "w1", new Date("2026-12-06T09:00:00Z"));
+    expect(refresh?.kind).toBe("refresh");
+    await finishJob(db, refresh!.id, "done");
+    const again = await enqueueDueJobs(db, {
+      now: new Date("2026-12-06T09:20:00Z"),
+      topPercent: 100,
+      refreshIntervalHours: 1,
+    });
+    // One of the two pairs is still queued from the first tick, the other was just refreshed.
+    expect(again.refresh).toBe(0);
+  });
+
+  it("claims a due job once and never hands it to a second worker", async () => {
+    await enqueueDueJobs(db, { now: new Date("2026-12-06T09:00:00Z") });
+    const first = await claimJob(db, "w1", new Date("2026-12-06T09:00:00Z"));
+    const second = await claimJob(db, "w2", new Date("2026-12-06T09:00:00Z"));
+    expect(first?.kind).toBe("full");
+    expect(first?.attempts).toBe(1);
+    expect(second).toBeNull();
+  });
+
+  it("reclaims a job whose worker lock expired", async () => {
+    await enqueueDueJobs(db, { now: new Date("2026-12-06T09:00:00Z") });
+    const claimed = await claimJob(db, "dead-worker", new Date("2026-12-06T09:00:00Z"));
+    await db.query("update ingest_jobs set locked_until = $2 where id = $1", [
+      claimed!.id,
+      "2026-12-06T09:01:00Z",
+    ]);
+    const reclaimed = await claimJob(db, "w2", new Date("2026-12-06T10:00:00Z"));
+    expect(reclaimed?.id).toBe(claimed!.id);
+    expect(reclaimed?.attempts).toBe(2);
+  });
+
+  it("requeues a failed job with a delay", async () => {
+    await enqueueDueJobs(db, { now: new Date("2026-12-06T09:00:00Z") });
+    const claimed = await claimJob(db, "w1", new Date("2026-12-06T09:00:00Z"));
+    await requeueJob(db, claimed!.id, 120_000);
+    const row = await db.query<{ status: string; run_after: string }>(
+      "select status, run_after from ingest_jobs where id = $1",
+      [claimed!.id],
+    );
+    expect(row.rows[0].status).toBe("queued");
+    expect(new Date(row.rows[0].run_after).getTime()).toBeGreaterThan(Date.parse("2026-12-06T09:00:00Z"));
+    expect(await claimJob(db, "w2", new Date("2026-12-06T09:01:00Z"))).toBeNull();
+  });
+});

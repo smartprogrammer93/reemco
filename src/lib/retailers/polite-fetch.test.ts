@@ -1,0 +1,167 @@
+import { describe, expect, it } from "vitest";
+import {
+  createPoliteFetcher,
+  parseRobots,
+  robotsAllows,
+  type PoliteFetchError,
+} from "@/lib/retailers/polite-fetch";
+import { resolvePoliteness, SHOPIFY_POLITENESS } from "@/lib/retailers/politeness";
+
+function response(body: string, status = 200, headers: Record<string, string> = {}): Response {
+  return new Response(body, { status, headers });
+}
+
+describe("parseRobots / robotsAllows", () => {
+  it("reads disallow and crawl-delay for our agent", () => {
+    const rules = parseRobots(
+      ["User-agent: *", "Disallow: /cart", "Crawl-delay: 2", "", "User-agent: ReemcoBot", "Disallow: /search"].join("\n"),
+    );
+    expect(robotsAllows(rules, "/products.json")).toBe(true);
+    expect(robotsAllows(rules, "/cart")).toBe(false);
+    expect(robotsAllows(rules, "/search?q=x")).toBe(false);
+    expect(rules.crawlDelayMs).toBe(2000);
+  });
+
+  it("lets an allow rule win on the same path", () => {
+    const rules = parseRobots(["User-agent: *", "Disallow: /private", "Allow: /private/public"].join("\n"));
+    expect(robotsAllows(rules, "/private/x")).toBe(false);
+    expect(robotsAllows(rules, "/private/public/x")).toBe(true);
+  });
+
+  it("handles wildcard rules", () => {
+    const rules = parseRobots(["User-agent: *", "Disallow: /*.json$"].join("\n"));
+    expect(robotsAllows(rules, "/products.json")).toBe(false);
+    expect(robotsAllows(rules, "/products")).toBe(true);
+  });
+});
+
+describe("createPoliteFetcher", () => {
+  it("retries a 429 after the Retry-After delay and records it", async () => {
+    const sleeps: number[] = [];
+    const calls: string[] = [];
+    let clock = 0;
+    let attempt = 0;
+    const fetcher = createPoliteFetcher({
+      politeness: resolvePoliteness({ ...SHOPIFY_POLITENESS, maxAttempts: 3 }),
+      fetchImpl: async (url) => {
+        if (url.endsWith("/robots.txt")) return response("");
+        calls.push(url);
+        attempt += 1;
+        if (attempt === 1) return response("local_rate_limited", 429, { "retry-after": "60" });
+        return response("{\"products\":[]}");
+      },
+      sleep: async (ms) => {
+        sleeps.push(ms);
+        clock += ms;
+      },
+      now: () => clock,
+      random: () => 0,
+    });
+
+    const res = await fetcher.fetch("https://blink.com.kw/products.json");
+    expect(res.status).toBe(200);
+    expect(calls).toHaveLength(2);
+    expect(sleeps).toContain(60_000);
+    expect(fetcher.stats.http429).toBe(1);
+    expect(fetcher.stats.requests).toBe(2);
+  });
+
+  it("gives up after maxAttempts with the HTTP status", async () => {
+    let clock = 0;
+    const fetcher = createPoliteFetcher({
+      politeness: resolvePoliteness({ ...SHOPIFY_POLITENESS, maxAttempts: 2 }),
+      fetchImpl: async () => response("boom", 503),
+      sleep: async (ms) => {
+        clock += ms;
+      },
+      now: () => clock,
+      random: () => 0,
+    });
+    await expect(fetcher.fetch("https://example.kw/x")).rejects.toMatchObject({ status: 503, attempts: 2 });
+    expect(fetcher.stats.http5xx).toBe(2);
+  });
+
+  it("sends the honest User-Agent", async () => {
+    let seen: HeadersInit | undefined;
+    const fetcher = createPoliteFetcher({
+      politeness: resolvePoliteness({ respectRobotsTxt: false }),
+      fetchImpl: async (_url, init) => {
+        seen = init?.headers;
+        return response("ok");
+      },
+      sleep: async () => {},
+      now: () => 0,
+    });
+    await fetcher.fetch("https://example.kw/x");
+    expect((seen as Record<string, string>)["user-agent"]).toContain("ReemcoBot");
+  });
+
+  it("refuses a path robots.txt disallows, without requesting it", async () => {
+    const requested: string[] = [];
+    const fetcher = createPoliteFetcher({
+      politeness: resolvePoliteness({ respectRobotsTxt: true }),
+      fetchImpl: async (url) => {
+        requested.push(url);
+        if (url.endsWith("/robots.txt")) {
+          return response("User-agent: *\nDisallow: /products.json");
+        }
+        return response("{}");
+      },
+      sleep: async () => {},
+      now: () => 0,
+    });
+    await expect(fetcher.fetch("https://blink.com.kw/products.json?page=1")).rejects.toMatchObject({
+      url: "https://blink.com.kw/products.json?page=1",
+    });
+    expect(requested).toEqual(["https://blink.com.kw/robots.txt"]);
+    expect(fetcher.stats.robotsBlocked).toBe(1);
+  });
+
+  it("waits the minimum gap between two requests", async () => {
+    const sleeps: number[] = [];
+    let clock = 0;
+    const fetcher = createPoliteFetcher({
+      politeness: resolvePoliteness({ minGapMs: 2500, requestsPerMinute: 20, respectRobotsTxt: false }),
+      fetchImpl: async () => response("ok"),
+      sleep: async (ms) => {
+        sleeps.push(ms);
+        clock += ms;
+      },
+      now: () => clock,
+    });
+    await fetcher.fetch("https://example.kw/a");
+    await fetcher.fetch("https://example.kw/b");
+    expect(sleeps).toEqual([2500]);
+  });
+
+  it("stays inside the requests-per-minute budget", async () => {
+    const sleeps: number[] = [];
+    let clock = 0;
+    const fetcher = createPoliteFetcher({
+      politeness: resolvePoliteness({ minGapMs: 0, requestsPerMinute: 2, respectRobotsTxt: false }),
+      fetchImpl: async () => response("ok"),
+      sleep: async (ms) => {
+        sleeps.push(ms);
+        clock += ms;
+      },
+      now: () => clock,
+    });
+    await fetcher.fetch("https://example.kw/1");
+    await fetcher.fetch("https://example.kw/2");
+    await fetcher.fetch("https://example.kw/3");
+    expect(sleeps.length).toBeGreaterThan(0);
+    expect(sleeps[0]).toBeGreaterThan(0);
+  });
+
+  it("marks the error as a PoliteFetchError", async () => {
+    const fetcher = createPoliteFetcher({
+      politeness: resolvePoliteness({ maxAttempts: 1 }),
+      fetchImpl: async () => response("nope", 429),
+      sleep: async () => {},
+      now: () => 0,
+    });
+    const error = (await fetcher.fetch("https://example.kw/x").catch((e) => e)) as PoliteFetchError;
+    expect(error.url).toBe("https://example.kw/x");
+    expect(error.status).toBe(429);
+  });
+});

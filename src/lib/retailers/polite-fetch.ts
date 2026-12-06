@@ -1,0 +1,317 @@
+/**
+ * The one polite HTTP client every ingester uses.
+ *
+ * Enforces the retailer's declared politeness: concurrency, requests/minute,
+ * minimum gap, robots.txt (disallow rules and crawl-delay), an honest
+ * User-Agent, and exponential backoff with Retry-After on 429/5xx.
+ *
+ * Ingesters never call the global `fetch` directly, so there is exactly one
+ * place where a retailer's rate limit lives.
+ */
+import type { IngestContext, PolitenessConfig } from "@/lib/retailers/types";
+
+export interface PoliteFetchStats {
+  requests: number;
+  retries: number;
+  http429: number;
+  http5xx: number;
+  robotsBlocked: number;
+}
+
+export interface PoliteFetchError extends Error {
+  status?: number;
+  url: string;
+  attempts: number;
+}
+
+export interface RobotsRules {
+  allow: string[];
+  disallow: string[];
+  crawlDelayMs?: number;
+}
+
+export interface PoliteFetchOptions {
+  politeness: PolitenessConfig;
+  /** Injected for tests; defaults to global fetch. */
+  fetchImpl?: (url: string, init?: RequestInit) => Promise<Response>;
+  /** Injected for tests; defaults to a real timer. */
+  sleep?: (ms: number, signal?: AbortSignal) => Promise<void>;
+  /** Injected for tests; defaults to Date.now. */
+  now?: () => number;
+  /** Injected for tests; defaults to Math.random (backoff jitter). */
+  random?: () => number;
+}
+
+export interface PoliteFetcher {
+  fetch(url: string, init?: RequestInit): Promise<Response>;
+  stats: PoliteFetchStats;
+  robotsFor(origin: string): Promise<RobotsRules | null>;
+}
+
+function abortError(): Error {
+  const error = new Error("aborted");
+  error.name = "AbortError";
+  return error;
+}
+
+async function defaultSleep(ms: number, signal?: AbortSignal): Promise<void> {
+  if (signal?.aborted) throw abortError();
+  await new Promise<void>((resolve, reject) => {
+    const timer = setTimeout(() => {
+      signal?.removeEventListener("abort", onAbort);
+      resolve();
+    }, ms);
+    const onAbort = () => {
+      clearTimeout(timer);
+      reject(abortError());
+    };
+    signal?.addEventListener("abort", onAbort, { once: true });
+  });
+}
+
+/** Parse a robots.txt body for our agent (or `*`). Longest match wins; allow beats disallow on a tie. */
+export function parseRobots(body: string, userAgentToken = "reemcobot"): RobotsRules {
+  const groups: { agents: string[]; allow: string[]; disallow: string[]; crawlDelayMs?: number }[] = [];
+  let current: (typeof groups)[number] | null = null;
+  let expectingAgents = false;
+
+  for (const rawLine of body.split(/\r?\n/)) {
+    const line = rawLine.replace(/#.*$/, "").trim();
+    if (!line) continue;
+    const separator = line.indexOf(":");
+    if (separator < 0) continue;
+    const field = line.slice(0, separator).trim().toLowerCase();
+    const value = line.slice(separator + 1).trim();
+
+    if (field === "user-agent") {
+      if (!current || !expectingAgents) {
+        current = { agents: [], allow: [], disallow: [] };
+        groups.push(current);
+        expectingAgents = true;
+      }
+      current.agents.push(value.toLowerCase());
+      continue;
+    }
+    if (!current) continue;
+    expectingAgents = false;
+    if (field === "allow") current.allow.push(value);
+    else if (field === "disallow") {
+      if (value) current.disallow.push(value);
+    } else if (field === "crawl-delay") {
+      const seconds = Number(value);
+      if (Number.isFinite(seconds) && seconds >= 0) current.crawlDelayMs = seconds * 1000;
+    }
+  }
+
+  const matching = groups.filter((group) =>
+    group.agents.some((agent) => agent === "*" || agent.includes(userAgentToken)),
+  );
+  const rules: RobotsRules = { allow: [], disallow: [] };
+  for (const group of matching) {
+    rules.allow.push(...group.allow);
+    rules.disallow.push(...group.disallow);
+    if (group.crawlDelayMs != null) {
+      rules.crawlDelayMs = Math.max(rules.crawlDelayMs ?? 0, group.crawlDelayMs);
+    }
+  }
+  return rules;
+}
+
+/** Does a robots rule path match this URL path? `*` is a suffix wildcard; everything else is a prefix. */
+function matchesRule(rule: string, path: string): boolean {
+  const normalized = rule.replace(/\$$/, "");
+  if (normalized.includes("*")) {
+    const [head, tail] = normalized.split("*");
+    return path.startsWith(head) && path.endsWith(tail);
+  }
+  return path.startsWith(normalized);
+}
+
+export function robotsAllows(rules: RobotsRules | null, path: string): boolean {
+  if (!rules) return true;
+  let best: { allow: boolean; length: number } | null = null;
+  for (const rule of rules.disallow) {
+    if (!matchesRule(rule, path)) continue;
+    if (!best || rule.length > best.length) best = { allow: false, length: rule.length };
+  }
+  for (const rule of rules.allow) {
+    if (!matchesRule(rule, path)) continue;
+    if (!best || rule.length >= best.length) best = { allow: true, length: rule.length };
+  }
+  return best?.allow ?? true;
+}
+
+function retryAfterMs(response: Response, nowMs: number): number | null {
+  const header = response.headers.get("retry-after");
+  if (!header) return null;
+  const seconds = Number(header);
+  if (Number.isFinite(seconds) && seconds >= 0) return seconds * 1000;
+  const date = Date.parse(header);
+  if (Number.isFinite(date)) return Math.max(0, date - nowMs);
+  return null;
+}
+
+/**
+ * Build a polite fetcher for one retailer. The same instance must be reused for
+ * a whole ingest run so the rate budget and robots cache are shared.
+ */
+export function createPoliteFetcher(options: PoliteFetchOptions): PoliteFetcher {
+  const config = options.politeness;
+  const fetchImpl = options.fetchImpl ?? ((url, init) => fetch(url, init));
+  const sleep = options.sleep ?? defaultSleep;
+  const now = options.now ?? (() => Date.now());
+  const random = options.random ?? Math.random;
+
+  const stats: PoliteFetchStats = { requests: 0, retries: 0, http429: 0, http5xx: 0, robotsBlocked: 0 };
+  const robotsCache = new Map<string, Promise<RobotsRules | null>>();
+  const starts: number[] = [];
+  let active = 0;
+  let lastStartAt: number | null = null;
+  const waiters: Array<() => void> = [];
+
+  async function acquire(signal?: AbortSignal): Promise<void> {
+    if (active >= config.concurrency) {
+      await new Promise<void>((resolve) => waiters.push(resolve));
+    }
+    active += 1;
+    try {
+      // Token bucket over a trailing minute plus the minimum gap.
+      for (;;) {
+        if (signal?.aborted) throw abortError();
+        const t = now();
+        while (starts.length > 0 && t - starts[0] >= 60_000) starts.shift();
+        let waitMs = 0;
+        if (starts.length >= config.requestsPerMinute) {
+          waitMs = Math.max(waitMs, 60_000 - (t - starts[0]) + 5);
+        }
+        if (lastStartAt != null && t - lastStartAt < config.minGapMs) {
+          waitMs = Math.max(waitMs, config.minGapMs - (t - lastStartAt));
+        }
+        if (waitMs <= 0) break;
+        await sleep(waitMs, signal);
+      }
+      lastStartAt = now();
+      starts.push(lastStartAt);
+    } catch (error) {
+      active -= 1;
+      waiters.shift()?.();
+      throw error;
+    }
+  }
+
+  function release(): void {
+    active -= 1;
+    waiters.shift()?.();
+  }
+
+  async function robotsFor(origin: string): Promise<RobotsRules | null> {
+    if (!config.respectRobotsTxt) return null;
+    let pending = robotsCache.get(origin);
+    if (!pending) {
+      pending = (async () => {
+        const response = await fetchImpl(`${origin}/robots.txt`, {
+          headers: { "user-agent": config.userAgent },
+        });
+        // A missing or broken robots.txt means "no rules", the standard reading.
+        if (!response.ok) return null;
+        return parseRobots(await response.text());
+      })().catch(() => null);
+      robotsCache.set(origin, pending);
+    }
+    return pending;
+  }
+
+  async function fetchPolite(url: string, init?: RequestInit): Promise<Response> {
+    const parsed = new URL(url);
+    const method = (init?.method ?? "GET").toUpperCase();
+    if (method === "GET" || method === "HEAD") {
+      const rules = await robotsFor(parsed.origin);
+      if (!robotsAllows(rules, parsed.pathname + parsed.search)) {
+        stats.robotsBlocked += 1;
+        const error = new Error(`robots.txt disallows ${parsed.pathname}`) as PoliteFetchError;
+        error.url = url;
+        error.attempts = 0;
+        throw error;
+      }
+      if (rules?.crawlDelayMs && rules.crawlDelayMs > config.minGapMs) {
+        // Respect the site's crawl-delay by pausing before the request.
+        await sleep(rules.crawlDelayMs - config.minGapMs, init?.signal ?? undefined);
+      }
+    }
+
+    const headers: Record<string, string> = {
+      "user-agent": config.userAgent,
+      accept: "application/json, text/html;q=0.9, */*;q=0.8",
+      ...(init?.headers as Record<string, string> | undefined),
+    };
+
+    for (let attempt = 1; attempt <= config.maxAttempts; attempt += 1) {
+      await acquire(init?.signal ?? undefined);
+      try {
+        stats.requests += 1;
+        const response = await fetchImpl(url, { ...init, headers });
+        if (response.status === 429) {
+          stats.http429 += 1;
+          stats.retries += 1;
+          if (attempt === config.maxAttempts) throw politeError(url, response.status, attempt);
+          await sleep(backoffMs(attempt, retryAfterMs(response, now())), init?.signal ?? undefined);
+          continue;
+        }
+        if (response.status >= 500) {
+          stats.http5xx += 1;
+          stats.retries += 1;
+          if (attempt === config.maxAttempts) throw politeError(url, response.status, attempt);
+          await sleep(backoffMs(attempt, null), init?.signal ?? undefined);
+          continue;
+        }
+        return response;
+      } catch (error) {
+        if ((error as Error).name === "AbortError") throw error;
+        if (isPoliteFetchError(error)) throw error;
+        // Network failure: retry with backoff, then fail.
+        stats.retries += 1;
+        if (attempt === config.maxAttempts) throw politeError(url, undefined, attempt);
+        await sleep(backoffMs(attempt, null), init?.signal ?? undefined);
+      } finally {
+        release();
+      }
+    }
+    throw politeError(url, undefined, config.maxAttempts);
+  }
+
+  function backoffMs(attempt: number, retryAfter: number | null): number {
+    const exponential = Math.min(config.backoffMaxMs, config.backoffBaseMs * 2 ** (attempt - 1));
+    const jitter = Math.floor(random() * Math.min(1000, config.backoffBaseMs));
+    const target = retryAfter ?? exponential + jitter;
+    return Math.min(config.backoffMaxMs, target);
+  }
+
+  return { fetch: fetchPolite, stats, robotsFor };
+}
+
+function politeError(url: string, status: number | undefined, attempts: number): PoliteFetchError {
+  const error = new Error(
+    `fetch failed after ${attempts} attempt(s): ${url}${status ? ` (HTTP ${status})` : ""}`,
+  ) as PoliteFetchError;
+  error.url = url;
+  error.attempts = attempts;
+  if (status != null) error.status = status;
+  return error;
+}
+
+function isPoliteFetchError(error: unknown): error is PoliteFetchError {
+  return error instanceof Error && typeof (error as PoliteFetchError).url === "string";
+}
+
+/** Build the context an ingester receives: polite fetch, clock, logger, abort. */
+export function createIngestContext(
+  fetcher: PoliteFetcher,
+  options: { log?: (message: string, data?: Record<string, unknown>) => void; signal?: AbortSignal; now?: () => Date } = {},
+): IngestContext {
+  return {
+    fetch: (url, init) => fetcher.fetch(url, init),
+    now: options.now ?? (() => new Date()),
+    log: options.log ?? (() => {}),
+    signal: options.signal,
+  };
+}

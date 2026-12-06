@@ -61,6 +61,49 @@ path. Heavy ingest is scheduled for Kuwait night (00:00–06:00 AST) because the
 box's CPU is shared with serving. Every ingester respects robots.txt, uses an
 honest Reemco `User-Agent`, and applies per-retailer concurrency and backoff.
 
+### Catalog ingestion (landed)
+
+The catalog schema and the ingestion framework from §3.1/§3.5 are in the repo:
+
+- **Schema and migrations:** `db/migrations/0001_catalog.sql` creates
+  `retailers`, `raw_offers`, `products`, `product_identities`, `offers`,
+  `price_history`, `images`, `categories`, `aliases`, plus `ingest_runs` and
+  `ingest_jobs`. `npm run migrate` (needs `DATABASE_URL`) applies pending files
+  once and records them in `schema_migrations`; the deploy pipeline runs it
+  before the worker starts. The schema enforces Kuwait-only retailers, KWD
+  `numeric(12,3)` prices, a source URL and fetched-at on every offer, and one
+  global identity per GTIN/MPN so the same SKU cannot belong to two products.
+- **Retailer interface:** `src/lib/retailers/types.ts` defines
+  `RetailerSource` (`listProducts()`, `getProduct()`, `refreshOffer()`) with
+  identity-first `RawProduct`/`RawOffer` shapes. A new ingester implements it in
+  `src/lib/retailers/<slug>/` and registers in
+  `src/lib/retailers/registry.ts`.
+- **Politeness:** `src/lib/retailers/polite-fetch.ts` is the only HTTP client an
+  ingester may use. It enforces per-retailer concurrency, requests/minute and
+  minimum gap, reads and honors robots.txt (disallow and crawl-delay), sends an
+  honest `ReemcoBot/1.0` User-Agent, and backs off exponentially with
+  `Retry-After` on 429/5xx. Presets live in
+  `src/lib/retailers/politeness.ts`.
+- **Scheduler and worker:** `src/lib/catalog/scheduler.ts` enqueues a daily full
+  sweep per enabled retailer and an hourly refresh of the top SKUs (top 20% by
+  `products.popularity`, filled by view/alert tracking; 0 until then) into
+  `ingest_jobs`. `src/lib/retailers/worker.ts` claims jobs with
+  `FOR UPDATE SKIP LOCKED`, runs the source, and writes the catalog.
+  `scripts/ingest-worker.mjs` is the `reemco-ingest` entry point
+  (`--schedule`, `--max N`, `--loop --every S`; `DATABASE_URL=pglite://memory`
+  for a local proof).
+- **Run logging:** every attempt writes an `ingest_runs` row with status,
+  counters (items, products created/matched, offers upserted, price changes,
+  images, HTTP 429/5xx) and up to 50 errors. `/admin/ingest` reads these.
+- **Reference implementation:** `src/lib/retailers/blink/` reads Blink's Shopify
+  `products.json` catalog (250 products per page, one request every 2.5-3 s),
+  emits images, KWD 3dp prices, MPNs from manufacturer-style SKUs, and is
+  covered by fixture tests and a full-sweep/refresh test on an in-process
+  Postgres (`@electric-sql/pglite`).
+- **Tests:** `src/lib/catalog/*.test.ts` and `src/lib/retailers/*.test.ts` run
+  the real migrations and SQL against PGlite. `REEMCO_LIVE_INGEST=1` also runs
+  the real Blink sweep and a refresh.
+
 ## Run it locally
 
 Requires Node.js 22 and npm.
@@ -138,22 +181,36 @@ on-box operations, backups and restore drill.
 1. **Pick the source.** Prefer a structured public endpoint (Shopify
    `products.json`, SAP OCC, Woo Store API, Magento GraphQL), then the retailer's
    own sitemaps/JSON-LD, and only then a low-rate headless Chromium fetch.
-2. **Write the ingester, not a request-path lane.** Under the target layout it
-   lives in `src/lib/retailers/<retailer>/{ingest.ts, parse.ts, fixtures/,
-   parse.test.ts}` behind the shared `RetailerSource` interface
-   (`listProducts()`, `getProduct()`, `refreshOffer()`). Until that split lands,
-   add the parser next to the existing collectors in `src/lib/collect/` and keep
-   the fetch out of the shopper request path.
-3. **Emit images.** `image_urls[]` is mandatory: an adapter contract test fails
-   if a fixture product has no image. Never ship a card with an empty image box.
-4. **Fixture-test the parser.** Commit a trimmed real response under `fixtures/`
-   and assert title, price (KWD 3dp), stock, URL and image. No live network in
-   the test.
-5. **Configure politeness.** Per-retailer concurrency, requests/minute, backoff
-   on 429/5xx, an honest `User-Agent`, robots.txt. Record the source, method and
-   rate limit in `docs/retailers.md`.
-6. **Kuwait only.** Reject non-KWD prices and non-Kuwait storefronts before they
-   reach a shopper surface.
+   Kuwait only: if the storefront prices in another currency, it does not ship
+   to the catalog yet.
+2. **Write the ingester, never a request-path lane.** Create
+   `src/lib/retailers/<slug>/{source.ts, parse.ts, fixtures/, parse.test.ts}`.
+   `source.ts` exports a `RetailerSource` (`listProducts()`, `getProduct()`,
+   `refreshOffer()`) built on `src/lib/retailers/types.ts`. `listProducts()` is
+   an async iterable that streams the catalog; `refreshOffer()` re-reads one
+   offer for the hourly refresh. Register it in
+   `src/lib/retailers/registry.ts`.
+3. **Use the polite fetcher.** Every request goes through the `ctx.fetch`
+   handed to the source (which enforces the retailer's politeness config); never
+   call global `fetch`. Declare the retailer's preset in
+   `src/lib/retailers/politeness.ts` (or tune it in `source.ts`) and record the
+   source, method and rate limit in `docs/retailers.md`.
+4. **Emit images and identities.** `imageUrls[]` is mandatory: an adapter
+   contract test fails if a fixture product has no image. Emit GTIN/MPN/model
+   identities when the source publishes them; a retailer's own SKU goes in with
+   `scope: "retailer"` so it never joins across stores. Price is a 3-decimal KWD
+   string, never a float.
+5. **Fixture-test the parser.** Commit a trimmed real response under
+   `fixtures/` and assert title, price (KWD 3dp), stock, source URL, identities
+   and image. No live network in the default test run.
+6. **Prove it end to end.** Add the source to the worker test and run it
+   against PGlite (`src/lib/retailers/worker.test.ts` pattern): a full sweep
+   writes products/offers/images, and a refresh appends `price_history`.
+   `REEMCO_LIVE_INGEST=1` runs the real Blink sweep.
+7. **Run it.** `npm run migrate` creates the schema; `npm run ingest` (or
+   `node scripts/ingest-worker.mjs --loop`) drains `ingest_jobs`. The scheduler
+   picks up an enabled retailer automatically; disable one with
+   `update retailers set enabled = false where slug = '<slug>'`.
 
 ## Repository layout
 

@@ -12,7 +12,9 @@
     "smoke": "node scripts/smoke-check.mjs",
     "memory-gate": "node scripts/memory-gate.mjs",
     "page-weight": "node scripts/page-weight-gate.mjs",
-    "report": "node --experimental-strip-types scripts/weekly-report.ts"
+    "report": "node --experimental-strip-types scripts/weekly-report.ts",
+    "migrate": "node scripts/migrate.mjs",
+    "ingest": "node scripts/ingest-worker.mjs"
   },
   "dependencies": {
     "@sparticuz/chromium": "^149.0.0",
@@ -23,7 +25,8 @@
     "react": "19.2.8",
     "react-dom": "19.2.8",
     "undici": "8.13.1",
-    "zod": "^4.6.7"
+    "zod": "^4.6.7",
+    "pg": "^8.23.1"
   },
   "devDependencies": {
     "@tailwindcss/postcss": "^4",
@@ -36,6 +39,8 @@
     "eslint-config-next": "16.4.6",
     "tailwindcss": "^4",
     "typescript": "^6",
-    "vitest": "^5.0.0"
+    "vitest": "^5.0.0",
+    "@electric-sql/pglite": "^0.6.1",
+    "@types/pg": "^8.23.1"
   }
 }
