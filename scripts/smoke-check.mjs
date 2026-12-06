@@ -632,4 +632,85 @@ await step(10, "forced 5xx carries the public header set; /api/* answers JSON (R
   return `forced ${html.resp.status} carries CSP/HSTS/XCTO/Referrer-Policy/XFO/no-store/Retry-After; /api/__5xx answers JSON (status ${api.resp.status}, retry_after_s 5)`;
 });
 
-console.log(`SMOKE PASSED — ${BASE} funnel (home → search → click-out → freshness → link-health → adapter parity → served cache window → CSP nonce → forced-5xx headers) is healthy.`);
+// REEA-1757 — the app-JSON 5xx path is a PUBLIC surface, and its two contracts
+// are measurable on a healthy box: (1) the app's own 503 body survives the
+// proxy (`ok:false` + the build stamp + the named reason, so a verifier is not
+// handed the proxy's anonymous generic body), and (2) the copied response
+// carries exactly ONE value per public header. `copy_response` re-adds the
+// app's middleware CSP/XFO/XCTO/Referrer-Policy/Cache-Control, so a plain
+// re-assert leaves two values (the REEA-1752 D1 finding); the Caddyfile must
+// replace them at write time with the deferred (`>`) form. Node's fetch joins
+// duplicate header lines with ", ", so an exact-value comparison — not a
+// regex — is what catches a duplicate.
+await step(11, "app JSON 503 keeps build+reason and ONE value per public header (REEA-1757)", async () => {
+  const EXPECTED = {
+    "content-security-policy": "default-src 'none'; style-src 'unsafe-inline'; img-src 'self' data:; base-uri 'none'; form-action 'self'",
+    "strict-transport-security": "max-age=63072000; includeSubDomains; preload",
+    "x-content-type-options": "nosniff",
+    "referrer-policy": "strict-origin-when-cross-origin",
+    "x-frame-options": "DENY",
+    "cache-control": "no-store",
+    "retry-after": "5",
+  };
+  const response = await fetch(`${BASE}/api/health?fault=1`, {
+    headers: { ...PROBE_HEADERS, accept: "application/json" },
+    redirect: "follow",
+    signal: AbortSignal.timeout(15000),
+  });
+  if (response.status !== 503) {
+    throw new Error(`GET /api/health?fault=1 returned HTTP ${response.status}, expected the app's 503`);
+  }
+  const problems = [];
+  const contentType = response.headers.get("content-type") ?? "";
+  if (!/application\/json/i.test(contentType)) {
+    problems.push(`content-type "${contentType || "(missing)"}" is not application/json`);
+  }
+  for (const [name, expected] of Object.entries(EXPECTED)) {
+    const value = response.headers.get(name);
+    if (value !== expected) {
+      problems.push(`${name} ${JSON.stringify(value)} != exactly ${JSON.stringify(expected)} (duplicate values are comma-joined)`);
+    }
+  }
+  const server = response.headers.get("server");
+  if (server) problems.push(`Server leaked ("${server}")`);
+  const text = await response.text();
+  let parsed = null;
+  try {
+    parsed = JSON.parse(text);
+  } catch {
+    problems.push(`body is not JSON: ${text.slice(0, 80)}`);
+  }
+  if (parsed) {
+    if (parsed.ok !== false) problems.push(`JSON ok=${JSON.stringify(parsed.ok)} is not false`);
+    if (typeof parsed.build !== "string" || !/^[0-9a-f]{12}$/.test(parsed.build)) {
+      problems.push(`JSON build=${JSON.stringify(parsed.build)} is not the 12-hex served stamp (the proxy replaced the app body)`);
+    }
+    if (typeof parsed.reason !== "string" || parsed.reason.length === 0) {
+      problems.push(`JSON reason=${JSON.stringify(parsed.reason)} is empty (the 503 does not name the failure)`);
+    }
+  }
+  // Attestation parity when the stamp surface itself is healthy: the build in
+  // the app's failure body must be the stamp /__commit.txt attests.
+  if (parsed?.build) {
+    try {
+      const stamp = await fetch(`${BASE}/__commit.txt`, {
+        headers: { ...PROBE_HEADERS, accept: "text/plain" },
+        redirect: "follow",
+        signal: AbortSignal.timeout(15000),
+      });
+      if (stamp.ok) {
+        const served = (await stamp.text()).trim();
+        if (!served.startsWith(parsed.build)) {
+          problems.push(`JSON build ${parsed.build} is not the prefix of /__commit.txt ${served}`);
+        }
+      }
+    } catch {
+      // The stamp surface is asserted by step 10 and verify.sh; a transient
+      // stamp read must not fail this body/header contract.
+    }
+  }
+  if (problems.length) throw new Error(problems.join(" | "));
+  return `503 JSON ok:false build ${parsed.build} reason "${parsed.reason}"; exactly one value per public header`;
+});
+
+console.log(`SMOKE PASSED — ${BASE} funnel (home → search → click-out → freshness → link-health → adapter parity → served cache window → CSP nonce → forced-5xx headers → app-JSON 5xx body/headers) is healthy.`);

@@ -119,10 +119,39 @@
 			# /__commit.txt via the REEA-1689 @stamp5xx branch below) answer JSON
 			# on every 5xx path, so an HTML maintenance page is a reliable
 			# "box restarting" signal rather than an ambiguous stamp read.
+			# REEA-1757 (D6) — an app that ALREADY answered JSON keeps its body:
+			# /api/health's own 503 carries ok:false AND the build stamp AND the
+			# reason (REEA-1591/REEA-1689 AC4), and replacing it with the generic
+			# proxy body loses the build a verifier came for. Only a non-JSON 5xx
+			# (the HTML boundary) is replaced by the generic JSON branch below.
 			@api5xx path /api/*
 			handle @api5xx {
-				header Content-Type "application/json"
-				respond "{\"ok\":false,\"status\":{rp.status_code},\"retry_after_s\":5}" {rp.status_code}
+				@upstreamJson expression {rp.header.Content-Type} == "application/json"
+				handle @upstreamJson {
+					copy_response
+					header -Server
+					header -Via
+					# REEA-1757 (D1) — copy_response copies the app's own
+					# CSP/XCTO/Referrer-Policy/XFO/Cache-Control beside the static
+					# set above, so a plain re-assert here would still run BEFORE the
+					# copy and leave TWO values per header. The `>` prefix defers
+					# each set until the response is written, i.e. AFTER the copy,
+					# so it REPLACES the copied value instead of preceding it: ONE
+					# value per header, exactly as the REEA-1547 Vary line does.
+					# src/reea1757-caddy-app-json-5xx.test.ts pins the deferred form
+					# and scripts/smoke-check.mjs step 11 measures it on the wire.
+					header >Retry-After "5"
+					header >Strict-Transport-Security "max-age=63072000; includeSubDomains; preload"
+					header >X-Content-Type-Options "nosniff"
+					header >Referrer-Policy "strict-origin-when-cross-origin"
+					header >X-Frame-Options "DENY"
+					header >Cache-Control "no-store"
+					header >Content-Security-Policy "default-src 'none'; style-src 'unsafe-inline'; img-src 'self' data:; base-uri 'none'; form-action 'self'"
+				}
+				handle {
+					header Content-Type "application/json"
+					respond "{\"ok\":false,\"status\":{rp.status_code},\"retry_after_s\":5}" {rp.status_code}
+				}
 			}
 			# REEA-1689 — the attestation stamp must never reach a verifier as
 			# the HTML maintenance page (AC4 allows a JSON 503 naming the

@@ -16,7 +16,7 @@ does not exist on the host.
 | `ansible/playbook.yml` | Idempotent host convergence: pinned Docker, `/opt/reemco` config, timers, firewall |
 | `ansible/inventory.example.yml` | Copy to `inventory.yml`, set `ansible_host` |
 | `compose.prod.yml` | blue/green app slots + local Valkey (native RESP KV) + Caddy |
-| `Caddyfile` | TLS + HSTS; active-slot upstream (REEA-1262); readable 5xx with `Retry-After`; app owns CSP/CTO/Referrer-Policy (do not duplicate them); strips `Via` (REEA-1085) |
+| `Caddyfile` | TLS + HSTS; active-slot upstream (REEA-1262); readable 5xx with `Retry-After`; on proxied responses the app owns CSP/CTO/Referrer-Policy, and the 5xx path re-asserts one static set exactly once and preserves an app JSON body (REEA-1757); strips `Via` (REEA-1085) |
 | `Dockerfile` | Production image, tag = commit sha, standalone Next output |
 | `scripts/deploy.sh` | Zero-downtime blue/green deploy of a pinned tag (REEA-1262), auto-rollback on failed verify |
 | `scripts/rollback.sh` | Switch back to the recorded previous tag/slot through the same engine |
@@ -101,17 +101,21 @@ Fault injection for that contract on a served stamp (no outage needed):
 BASE=https://ns539626.ip-144-217-72.net
 curl -s -o /dev/null -w '%{http_code} %{content_type}\n' "$BASE/api/health?fault=1"   # 503 application/json
 curl -s -o /dev/null -w '%{http_code} %{content_type}\n' "$BASE/api/health?fault=throw" # 503 application/json
-curl -s "$BASE/api/health?fault=1" | jq '{ok,build,reason}'                           # ok:false + build
+curl -s "$BASE/api/health?fault=1" | jq '{ok,build,reason}'                           # ok:false + build + reason
 ```
 
-(`?fault=1` answers the route's own 503 JSON; on the public surface the
-`@api5xx` branch may replace the body with its generic JSON error body — either
-way it is `application/json`, non-200, `ok:false`, never `text/html`.)
+(REEA-1757 — `?fault=1` answers the route's own 503 JSON and the proxy PRESERVES
+it: the served body carries `ok:false`, the build stamp and the named reason. The
+edge re-asserts the static public header set with Caddy's deferred (`>`) form, so
+the copied response carries exactly ONE value per header — not the duplicate CSP/
+XFO/XCTO/Referrer-Policy/Cache-Control that a plain re-assert left on 5d87ee4.
+`scripts/smoke-check.mjs` step 11 forces this path on every deploy gate; a
+non-JSON app 5xx (the HTML boundary) still falls back to the proxy's generic JSON.)
 
 A dead-upstream proxy check proves the `/__commit.txt` branch without touching
 the live slot: copy the Caddyfile, point `REEMCO_APP_UPSTREAM` at a closed port,
 run it on a scratch port, and `curl /__commit.txt` — it must answer
-`503 application/json`, never `text/html`.
+`503 application/json` naming the reason, never `text/html`.
 
 ### Deploy provenance ledger (REEA-1291)
 
