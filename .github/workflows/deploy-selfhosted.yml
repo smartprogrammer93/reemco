@@ -62,7 +62,7 @@ jobs:
           - name: lint
             run: npm run lint
           - name: typecheck
-            run: npx tsc --noEmit
+            run: npx next typegen && npx tsc --noEmit
           - name: test
             run: NODE_ENV=test KV_REST_API_URL= KV_REST_API_TOKEN= npm run test
           - name: page-weight
