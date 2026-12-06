@@ -60,7 +60,7 @@ const nextConfig: NextConfig = {
   // and infra/scripts/verify.sh can gate both (`Server` is already suppressed at
   // the edge). Pinned by src/next-config.test.ts.
   poweredByHeader: false,
-  serverExternalPackages: ["jsdom", "playwright-core", "@sparticuz/chromium"],
+  serverExternalPackages: ["jsdom", "playwright-core", "@sparticuz/chromium", "pg"],
   // REEA-1221 — the browser clearance tier (collect/browser-clearance.ts) runs
   // a real Chromium from `@sparticuz/chromium`, whose executable is extracted
   // from `bin/*.br` at run time. Next's tracer follows the JS imports but not

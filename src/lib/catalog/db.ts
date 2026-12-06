@@ -68,3 +68,14 @@ export function createPgCatalogDb(connectionString = process.env.DATABASE_URL): 
   const pool = new Pool({ connectionString, max: 10 });
   return new PgDb(pool);
 }
+
+let singleton: CatalogDb | null = null;
+
+/**
+ * Process-wide catalog connection for server routes. Route handlers reuse one
+ * pool instead of opening a connection per request.
+ */
+export function catalogDb(): CatalogDb {
+  if (!singleton) singleton = createPgCatalogDb();
+  return singleton;
+}
