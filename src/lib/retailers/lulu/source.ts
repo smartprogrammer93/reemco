@@ -62,14 +62,12 @@ async function readSitemap(ctx: IngestContext): Promise<string[]> {
   return urls;
 }
 
-/** Category listing pages from the sitemap, else the storefront's own nav. */
-async function categoryPages(ctx: IngestContext, sitemapUrls: string[]): Promise<string[]> {
-  const fromSitemap = sitemapUrls.filter((url) => !isLuluProductUrl(url) && /\/en-kw\//.test(url));
-  if (fromSitemap.length > 0) return fromSitemap.slice(0, MAX_LISTING_PAGES);
+/** Category listing pages from the storefront's own nav. */
+async function homeCategoryPages(ctx: IngestContext): Promise<string[]> {
   const home = await readPage(ctx, `${BASE_URL}/en-kw/`);
   const links = [...home.matchAll(/href="(\/en-kw\/[^"?#]+)"/g)]
     .map((match) => new URL(match[1], BASE_URL).toString())
-    .filter((url) => !isLuluProductUrl(url) && !/sitemap|aboutus|contact-us|faq|news|terms|privacy|return|service/i.test(url));
+    .filter((url) => !isLuluProductUrl(url) && !/sitemap|aboutus|contact-us|faq|news|terms|privacy|return|service|coupon/i.test(url));
   return [...new Set(links)].slice(0, MAX_LISTING_PAGES);
 }
 
@@ -83,9 +81,11 @@ export const luluSource: RetailerSource = {
   politeness: POLITENESS,
 
   async *listProducts(ctx: IngestContext): AsyncIterable<RawProduct> {
-    const sitemapUrls = await readSitemap(ctx);
-    const categories = await categoryPages(ctx, sitemapUrls);
-    ctx.log("lulu: sitemap parsed", { urls: sitemapUrls.length, categories: categories.length });
+    // The storefront's own nav is one page and carries the category routes;
+    // the sitemap walk costs a dozen browser navigations before the first
+    // listing. Read the nav first, then walk the listings.
+    const categories = await homeCategoryPages(ctx);
+    ctx.log("lulu: nav parsed", { categories: categories.length });
     if (categories.length > 0) {
       for (const url of categories) {
         const slug = luluCategorySlug(url);
@@ -99,7 +99,8 @@ export const luluSource: RetailerSource = {
       }
       return;
     }
-    // A product-only sitemap: read the product pages' schema.org records.
+    // No nav categories: fall back to the sitemap's product pages.
+    const sitemapUrls = await readSitemap(ctx);
     for (const url of sitemapUrls.filter(isLuluProductUrl)) {
       const items = parseLuluProductPage(await readPage(ctx, url), {
         fetchedAt: ctx.now(),
