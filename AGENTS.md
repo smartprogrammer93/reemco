@@ -27,22 +27,63 @@ This block is written and re-added by `next dev` — verify at `node_modules/nex
 - A heartbeat that only narrates ("Now I'll insert the helper…") has not moved the ticket. The handoff bar is a commit on `origin/main` plus the attested served stamp and the measured numbers, posted in the same run. Narration is allowed but is not evidence.
 - When several tickets need the same merge-map / canonical-identity change, land it once under the highest-priority ticket and link the siblings.
 
-## Coder push path (REEA-1108)
+## Deploy path split (REEA-1504) — the committing engineer pushes; DevOps keeps the gate
 
-The coder lanes push with one command — no bundle and no pickup task:
+This is decided, not a proposal. Every lane that commits pushes its **own** commit
+through the one push path:
 
     scripts/push-main.sh
 
-`git push` on its own cannot work here: the remote is https, there is no credential helper, and git never reads `$DEV_GITHUB_PAT` by itself, so it asks for a username and dies in a non-interactive shell with `fatal: could not read Username for 'https://github.com'`. `scripts/push-main.sh` resolves the token at run time (the `DEV_GITHUB_PAT` env binding when the lane has one, otherwise the run-scoped Paperclip secret API for that agent), and passes it to git through one shared one-shot credential helper used by fetch, ls-remote and push alike (REEA-1135): the token is never part of a URL argument, so it is absent from `ps`; it is never written to `.git/config` and never echoed into the logs. It refuses non-fast-forward pushes, is a no-op when `origin/main` already equals HEAD, reads `origin/main` back to prove the push landed, and exits non-zero when it did not. `--dry-run` checks auth and fast-forward without pushing.
+- **The committing engineer pushes** with its own lane credential (`DEV_GITHUB_PAT`
+  env binding, else the run-scoped Paperclip secret API for that agent). A push no
+  longer needs a DevOps **pickup ticket**; the per-commit pickup tax was the
+  constraint that starved QA.
+- **DevOps keeps the gate, the deploy lease, the freeze window, the QA window
+  pinning, the deploy ledger and monitoring.** The split changes who runs
+  `push-main.sh`, not who decides what serves production. `deploy.sh` remains the
+  enforcement point for head movement.
+- **The push gate is enforced by the path, not by memory.** `scripts/push-main.sh`
+  reads the public `/api/deploys` ledger and **refuses the push (exit 3, nothing
+  pushed)** while a LIVE hold is open — a QA pass window (REEA-1336), a
+  release-candidate freeze (REEA-1626), or a gate-read pin (REEA-1690). A STALE
+  hold (expired lease, terminal ticket, orphaned window) never refuses, and an
+  unreadable ledger fails open with a warning. `--gate-check` prints the verdict
+  without pushing; `--allow-held` lands the commit anyway when main must advance
+  (the deploy will still defer; the served head stays protected).
+- **Why refuse rather than let the deploy defer it:** a push that lands during a
+  live hold leaves `origin/main` ahead of the served `/__commit.txt` and trips the
+  15-minute stamp-parity tripwire for no gain. Refusing keeps origin/main level
+  with the served head until the lease releases.
+- A rollback is never blocked: rollbacks go through `rollback.sh` on the box, not
+  this script.
 
-Handoff rule: a commit is handed off only when it is on `origin/main`. If the push cannot happen (no binding, rejected, no network), the script writes a git bundle, attaches it to the current Paperclip issue, and prints the pickup request — a bundle attached to the issue IS the handoff. Never end a task with a commit that is neither pushed nor attached. DevOps applies a bundle with:
+`git push` on its own cannot work here: the remote is https, there is no credential
+helper, and git never reads `$DEV_GITHUB_PAT` by itself, so it asks for a username
+and dies in a non-interactive shell with `fatal: could not read Username for
+'https://github.com'`. `scripts/push-main.sh` resolves the token at run time and
+passes it to git through one shared one-shot credential helper used by fetch,
+ls-remote and push alike (REEA-1135): the token is never part of a URL argument, so
+it is absent from `ps`; it is never written to `.git/config` and never echoed into
+the logs. It refuses non-fast-forward pushes, is a no-op when `origin/main` already
+equals HEAD, reads `origin/main` back to prove the push landed, and exits non-zero
+when it did not. `--dry-run` checks the gate, auth and fast-forward without pushing.
+
+Handoff rule: a commit is handed off only when it is on `origin/main`. If the push
+cannot happen (no binding, rejected, no network), the script writes a git bundle,
+attaches it to the current Paperclip issue, and prints the pickup request — a bundle
+attached to the issue IS the handoff, and that is the ONLY remaining reason for a
+DevOps pickup. Never end a task with a commit that is neither pushed nor attached.
+DevOps applies a bundle with:
 
     git fetch /tmp/<bundle> <sha>:refs/heads/main && scripts/push-main.sh --ref <sha>
 
-## Pickup checklist (DevOps lane, added by REEA-991)
+## Pre-merge gate (every lane that pushes, coder or DevOps)
 
-Pre-merge gate — run this BEFORE pushing anything to main (the last lint/type check before the production build gate runs in the lane that pushes, coder or DevOps; since REEA-1054 the push to main deploys the self-hosted box, not Vercel):
+Run this BEFORE pushing anything to main (the last lint/type check before the
+production build gate runs in the lane that pushes; since REEA-1054 the push to
+main deploys the self-hosted box, not Vercel):
 
 - [ ] `npm run lint`, `npx tsc --noEmit` and `NODE_ENV=test KV_REST_API_URL= KV_REST_API_TOKEN= npm run test` green on the exact tree being picked up (this is the cheap pre-flight of the blocking build gate `deploy-selfhosted.yml` runs on every push — REEA-1067; a TS/lint/test error is caught here instead of minutes later as a failed self-hosted deploy or, worse, a red gate on the production push — the REEA-985 failure class).
-- [ ] Confirm the served stamp before pickup verification: read `/__commit.txt` first (QA parity rule above).
+- [ ] `scripts/push-main.sh --gate-check` reports CLEAR (exit 0). If it reports HELD (exit 3), a QA window / freeze / gate-read pin is live: do not force it — retry after the lease releases, or use `--allow-held` only when main must advance for another lane.
+- [ ] Confirm the served stamp before verification: read `/__commit.txt` first (QA parity rule above).
 - [ ] After the push, confirm `$PROD_BASE_URL/__commit.txt` matches the pushed head (the **Deploy self-hosted** workflow does this itself and rolls back on mismatch). The enforceable invariant (REEA-1233): **maximum acceptable lag between `origin/main` and the served `/__commit.txt` is 15 minutes**; beyond that, or when the deploy run for the head failed/cancelled, the scheduled **Stamp parity tripwire** workflow (`.github/workflows/stamp-parity.yml`, cron */15) opens a deduped `stamp-parity-alert` issue with the failing deploy run id and first build error. Read the state yourself with `npm run parity` (canonical `PARITY:` line; exit 1 = behind beyond the window); you can also force a check via Actions > Run workflow on that file.

@@ -302,6 +302,21 @@ written down; a change to it is a reviewed diff to
 Never edit the gate by hand on the box — every deploy overwrites `/opt/reemco`
 from git.
 
+**Push-side gate (REEA-1504) — every lane pushes its own commit; the gate is in the path.**
+The committing engineer runs `scripts/push-main.sh` with its own lane credential and no
+DevOps pickup ticket; DevOps keeps the gate, the deploy lease, the freeze window, the QA
+window pinning, the ledger and monitoring. A push does not move the served head, but a
+push that lands during a live hold leaves `origin/main` ahead of the served
+`/__commit.txt` and trips the stamp-parity tripwire for no gain, so the script reads the
+public `/api/deploys` ledger and refuses (exit 3, nothing pushed) while a LIVE QA pass
+window (REEA-1336), release-candidate freeze (REEA-1626) or gate-read pin (REEA-1690) is
+open. A STALE hold (expired lease, terminal ticket, orphaned window) never refuses, and
+an unreadable ledger fails open with a warning because `deploy.sh` is the enforcement
+point for head movement. `--gate-check` prints the verdict without pushing;
+`--allow-held` lands the commit anyway when main must advance. The bundle fallback is now
+only for a lane with no credential or a failed push. Pinned by
+`src/push-main-gate.test.ts`.
+
 **Blocking — a failure fails the deploy and takes the rollback path:**
 
 1. Build gate — `npm run lint` and
