@@ -20,6 +20,8 @@ import { BASE_URL, OCC_BASE, SEARCH_FIELDS, parseOccProduct, parseOccSearch, sea
 const PAGE_SIZE = 100;
 const MAX_PAGES = 400;
 const REQUEST_TIMEOUT_MS = 60_000;
+/** Search pages read in flight; the politeness gate still spaces every request start. */
+const PAGE_CONCURRENCY = 5;
 
 function searchUrl(page: number): string {
   const params = new URLSearchParams({
@@ -61,18 +63,33 @@ export const bestSource: RetailerSource = {
     const fetchedAt = ctx.now();
     let seen = 0;
     let pages = 1;
-    for (let page = 0; page < Math.min(pages, MAX_PAGES); page += 1) {
-      const response = await ctx.fetch(searchUrl(page), { signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS) });
-      if (!response.ok) throw new Error(`Best OCC search answered HTTP ${response.status}`);
-      const payload = await response.json();
-      if (page === 0) pages = searchPageCount(payload) || 1;
-      const items = parseOccSearch(payload, fetchedAt);
-      for (const item of items) {
-        if (ctx.hasRecentOffer?.(item.externalId)) continue;
-        seen += 1;
-        yield item;
+    for (let start = 0; start < Math.min(pages, MAX_PAGES); start += PAGE_CONCURRENCY) {
+      // The OCC search answer is a large page and the storefront's own client
+      // reads it in parallel; a handful of pages in flight keeps the sweep
+      // inside one deploy window, and the politeness gate still spaces starts.
+      const batch = Array.from(
+        { length: Math.min(PAGE_CONCURRENCY, Math.min(pages, MAX_PAGES) - start) },
+        (_, offset) => start + offset,
+      );
+      const payloads = await Promise.all(
+        batch.map(async (page) => {
+          const response = await ctx.fetch(searchUrl(page), {
+            signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+          });
+          if (!response.ok) throw new Error(`Best OCC search answered HTTP ${response.status}`);
+          return response.json();
+        }),
+      );
+      if (start === 0) pages = searchPageCount(payloads[0]) || 1;
+      for (const [offset, payload] of payloads.entries()) {
+        const items = parseOccSearch(payload, fetchedAt);
+        for (const item of items) {
+          if (ctx.hasRecentOffer?.(item.externalId)) continue;
+          seen += 1;
+          yield item;
+        }
+        ctx.log("best: search page", { page: batch[offset], pages, items: items.length, seen });
       }
-      ctx.log("best: search page", { page, pages, items: items.length, seen });
     }
     ctx.log("best: sweep complete", { items: seen });
   },

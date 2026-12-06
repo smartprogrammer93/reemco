@@ -103,9 +103,14 @@ export const EUREKA_POLITENESS: PolitenessConfig = {
   maxAttempts: 3,
 };
 
-/** Best Al-Yousifi: the public OCC API, 100 products per page. */
+/**
+ * Best Al-Yousifi: the public OCC API, 100 products per page. Five pages are
+ * read at a time with a request start every 300 ms — the storefront's own
+ * Angular client reads the same endpoint in parallel.
+ */
 export const BEST_POLITENESS: PolitenessConfig = {
   ...DEFAULT_POLITENESS,
-  requestsPerMinute: 30,
-  minGapMs: 1500,
+  concurrency: 5,
+  requestsPerMinute: 120,
+  minGapMs: 300,
 };

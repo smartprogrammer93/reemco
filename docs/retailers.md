@@ -73,7 +73,7 @@ browser. Captured from the live endpoints on 2026-12-06.
 |---|---|---|---|---|---|---|
 | Xcite | xcite.com | storefront Algolia index `xcite_prod_kw_en_main` via `/api/algolia/proxy` for the sweep; product page `__NEXT_DATA__` (`meta.product`) for detail | Structured JSON | 1 request / 2.5 s, concurrency 1 | `/api/algolia/proxy` allowed (robots disallows cart/profile and `addToCart`/inventory only) | 27,961 items, 100% image, 99.7% model number, 0 bad prices, 47 requests |
 | Eureka | eureka.com.kw | storefront Algolia index `instant_records` for inventory (price-partitioned: the index paginates only its first 3,000 records); `/list/getsngitmdet?id=…` (its product page's own call) for each item | Structured JSON | 20 item reads in flight, one request start every 50 ms (~11 items/s) | `Allow: /`, no crawl-delay | 4,883 live items (the sitemap lists 7,944 URLs, many stale), 100% image, model + item number from the spec table |
-| Best Al-Yousifi | best.com.kw | SAP Commerce OCC `/occ/v2/best/products/search` and `/products/{code}` | Structured JSON | 1 request / 1.5 s, concurrency 1 | `/en/search` disallowed; the ingester reads OCC, not the storefront search | 11,356 items, 100% image, 89% model code, 0 bad prices, 114 requests |
+| Best Al-Yousifi | best.com.kw | SAP Commerce OCC `/occ/v2/best/products/search` and `/products/{code}` | Structured JSON | 5 search pages in flight, one request start every 300 ms | `/en/search` disallowed; the ingester reads OCC, not the storefront search | 11,356 items, 100% image, 89% model code, 0 bad prices, 114 requests |
 
 **Why the product pages are not the sweep.** Xcite's sitemap lists ~61k
 language URLs (~30k products) at one page each: at a polite rate that is more

@@ -101,7 +101,7 @@ describe("Best RetailerSource surface", () => {
     expect(typeof bestSource.getProduct).toBe("function");
     expect(typeof bestSource.refreshOffer).toBe("function");
     expect(bestSource.politeness.respectRobotsTxt).toBe(true);
-    expect(bestSource.politeness.concurrency).toBe(1);
-    expect(bestSource.politeness.minGapMs).toBeGreaterThanOrEqual(1500);
+    expect(bestSource.politeness.concurrency).toBe(5);
+    expect(bestSource.politeness.minGapMs).toBeGreaterThanOrEqual(300);
   });
 });
