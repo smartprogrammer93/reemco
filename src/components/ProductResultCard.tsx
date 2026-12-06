@@ -919,7 +919,12 @@ export default function ProductResultCard({
   // gate below keeps reading the lane count, so a mismatch row still never
   // earns "best effective price" — only the count line stops contradicting
   // the card's own list.
-  const renderedRetailers = renderedMerchantCount(offers, scope);
+  // REEA-1749 AC5 — when a card carries NO in-market row but DOES paint
+  // cross-market rows, the fallback must count those rendered retailers too.
+  // Live `panadol`: a card printing "0 retailers" above three rendered rows
+  // (Aster ×2, Nahdi, both Saudi-priced). The all-market render count is the
+  // distinct retailers the card actually paints, never a scoped zero.
+  const renderedRetailers = renderedMerchantCount(offers, null);
   const basisRetailers =
     inMarketRetailers > 0 ? inMarketRetailers : renderedRetailers;
   const comparison = inMarketRetailers >= 2;

@@ -164,7 +164,18 @@ export default function PriceDropListingView({
       ? fill(copy.countOne, { m: retailers })
       : fill(copy.countLine, { n: listing.items.length, m: retailers });
   const terms = listing.queries.join(" · ");
-  const unreachable = (unreachableLanes ?? []).filter(Boolean);
+  // REEA-1749 AC4 — a lane named "not reached" may not have an offer row on
+  // the same page. The reachability record is a probe of PLAIN hops; a lane
+  // that still painted a stored/last-good row DID reach this page, so live
+  // evidence wins over the stale record. Filter by the rows actually rendered
+  // here, never by a second bundled list.
+  const renderedMerchants = new Set(
+    listing.items.map((item) => item.merchant.trim().toLowerCase()).filter(Boolean),
+  );
+  const unreachable = (unreachableLanes ?? []).filter((name) => {
+    const key = name.trim().toLowerCase();
+    return key.length > 0 && !renderedMerchants.has(key);
+  });
 
   return (
     <section className="rc-pd-section" aria-labelledby="price-drops-heading">
