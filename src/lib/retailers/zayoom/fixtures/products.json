@@ -1,0 +1,139 @@
+{
+ "products": [
+  {
+   "id": 8903216103620,
+   "title": "Panasonic 43 Inch QLED FHD Google TV - TN-43S55CGU",
+   "handle": "panasonic-43-inch-qled-fhd-google-tv-tn-43s55cgu",
+   "body_html": "<ul data-oe-version=\"1.2\">\n<li><p><strong>Brand:</strong> Panasonic</p></li>\n<li><p><strong>Model:</strong> Panasonic QLED FHD Google TV</p></li>\n<li><p><strong>Size:</strong> 43\"</p></li>\n<li><p><strong>Resolution:</strong> FHD (1920 x 1080)</p></li>\n<li><p><strong>Display Type:</strong> QLED FHD</p></li>\n<li><p><strong>Type of Backlight:</strong> DLED (OD35)</p></li>\n<li><p><strong>Brightness:</strong> 250 nits</p></li>\n<li><p><strong>Color Gamut:</strong> 90% DCI-P3</p></li>\n<li><p><strong>Refresh Rate:</strong> 60Hz</p></li>\n<li><p><strong>Response Time:</strong> 9.5ms</p></li>\n<li><p><str",
+   "published_at": "2026-12-06T14:09:54+03:00",
+   "created_at": "2026-11-16T11:36:28+03:00",
+   "updated_at": "2026-12-06T14:18:00+03:00",
+   "vendor": "Best Al yousifi",
+   "product_type": "TVs (new)",
+   "tags": [
+    "No COD",
+    "No VISA",
+    "panasonic",
+    "TVs",
+    "TVs & Home Entertainment",
+    "Zyoom_Market"
+   ],
+   "variants": [
+    {
+     "id": 47285553234116,
+     "title": "Default Title",
+     "option1": "Default Title",
+     "option2": null,
+     "option3": null,
+     "sku": "TN-43S55CGU",
+     "requires_shipping": true,
+     "taxable": true,
+     "featured_image": null,
+     "available": true,
+     "price": "79.900",
+     "grams": 0,
+     "compare_at_price": "129.900",
+     "position": 1,
+     "product_id": 8903216103620,
+     "created_at": "2026-11-16T11:36:28+03:00",
+     "updated_at": "2026-12-06T14:18:00+03:00"
+    }
+   ],
+   "images": [
+    {
+     "id": 52414298390724,
+     "created_at": "2026-11-16T11:43:47+03:00",
+     "position": 1,
+     "updated_at": "2026-11-16T11:43:49+03:00",
+     "product_id": 8903216103620,
+     "variant_ids": [],
+     "src": "https://cdn.shopify.com/s/files/1/0656/2601/3892/files/Panasonic43-inchQLEDFHDGoogleTV-TN-43S55CGU.png?v=1794818629",
+     "width": 2048,
+     "height": 2048
+    }
+   ],
+   "options": [
+    {
+     "name": "Title",
+     "position": 1,
+     "values": [
+      "Default Title"
+     ]
+    }
+   ]
+  },
+  {
+   "id": 8903222952132,
+   "title": "Orca 50 Inch QLED UHD-4K Android Smart TV - OR-50QX545S",
+   "handle": "orca-50-inch-qled-uhd-4k-android-smart-tv-or-50qx545s",
+   "body_html": "<ul data-oe-version=\"1.2\">\n<li><p><strong>Brand:</strong> Orca</p></li>\n<li><p><strong>Screen Size:</strong> 50 Inches</p></li>\n<li><p><strong>Resolution:</strong> 3840 × 2160 (4K UHD)</p></li>\n<li><p><strong>Product Type:</strong> QLED Google TV</p></li>\n<li><p><strong>Operating System:</strong> Google TV</p></li>\n<li><p><strong>Chassis Platform:</strong> MT9603</p></li>\n<li><p><strong>CPU:</strong> CA55 × 4 @ 1.5GHz</p></li>\n<li><p><strong>GPU:</strong> G52 MC1 @ 550MHz</p></li>\n<li><p><strong>RAM:</strong> 2GB</p></li>\n<li><p><strong>Storage:</strong> 16GB</p></li>\n<li><p><strong>Bluetooth:",
+   "published_at": "2026-12-06T14:09:51+03:00",
+   "created_at": "2026-11-16T11:58:26+03:00",
+   "updated_at": "2026-12-06T14:18:00+03:00",
+   "vendor": "Best Al yousifi",
+   "product_type": "TVs (new)",
+   "tags": [
+    "No COD",
+    "No VISA",
+    "Orca",
+    "TVs",
+    "TVs & Home Entertainment",
+    "Zyoom_Market"
+   ],
+   "variants": [
+    {
+     "id": 47285580398788,
+     "title": "Default Title",
+     "option1": "Default Title",
+     "option2": null,
+     "option3": null,
+     "sku": "OR-50QX545S",
+     "requires_shipping": true,
+     "taxable": true,
+     "featured_image": null,
+     "available": true,
+     "price": "79.900",
+     "grams": 0,
+     "compare_at_price": "109.900",
+     "position": 1,
+     "product_id": 8903222952132,
+     "created_at": "2026-11-16T11:58:27+03:00",
+     "updated_at": "2026-12-06T14:18:00+03:00"
+    }
+   ],
+   "images": [
+    {
+     "id": 52414423859396,
+     "created_at": "2026-11-16T12:00:50+03:00",
+     "position": 1,
+     "updated_at": "2026-11-16T12:00:52+03:00",
+     "product_id": 8903222952132,
+     "variant_ids": [],
+     "src": "https://cdn.shopify.com/s/files/1/0656/2601/3892/files/Orca50InchQLEDUHD-4KAndroidSmartTV-OR-50QX545S.png?v=1794819652",
+     "width": 2048,
+     "height": 2048
+    },
+    {
+     "id": 52414423826628,
+     "created_at": "2026-11-16T12:00:50+03:00",
+     "position": 2,
+     "updated_at": "2026-11-16T12:00:51+03:00",
+     "product_id": 8903222952132,
+     "variant_ids": [],
+     "src": "https://cdn.shopify.com/s/files/1/0656/2601/3892/files/Orca50InchQLEDUHD-4KAndroidSmartTV-OR-50QX545S1.png?v=1794819651",
+     "width": 2048,
+     "height": 2048
+    }
+   ],
+   "options": [
+    {
+     "name": "Title",
+     "position": 1,
+     "values": [
+      "Default Title"
+     ]
+    }
+   ]
+  }
+ ]
+}

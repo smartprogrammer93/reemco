@@ -1,0 +1,182 @@
+{
+ "products": [
+  {
+   "id": 8111285370931,
+   "title": "SteelSeries Sensei 310 RGB Mouse",
+   "handle": "steelseries-sensei-310-rgb-mouse",
+   "body_html": "<p><strong>Key Features:</strong></p>\n<ul class=\"prose-p:my-0 prose-headings:my-0\">\n<li>\n<p>The world's first true 1 to 1 esports sensor</p>\n</li>\n<li>\n<p>Exclusive split-trigger mouse button design</p>\n</li>\n<li>\n<p>Omron 50-million click mechanical switches</p>\n</li>\n<li>\n<p>Ambidextrous design with pure silicone side grips</p>\n</li>\n</ul>\n<p><strong>SteelSeries Sensei 310</strong></p>\n<p>The SteelSeries Sensei 310 pairs a TrueMove3 optical sensor with an ambidextrous shape and eight programmable buttons. Explore this model at AX Store in Kuwait.</p>\n<p><strong>TrueMove3 optical tracking</st",
+   "published_at": "2026-12-03T13:26:09+03:00",
+   "created_at": "2026-12-02T18:24:13+03:00",
+   "updated_at": "2026-12-06T14:18:35+03:00",
+   "vendor": "Quadra Stores",
+   "product_type": "MOUSE",
+   "tags": [],
+   "variants": [
+    {
+     "id": 45555092389939,
+     "title": "STEEL SERIES",
+     "option1": "STEEL SERIES",
+     "option2": null,
+     "option3": null,
+     "sku": "SS-62432",
+     "requires_shipping": true,
+     "taxable": true,
+     "featured_image": null,
+     "available": true,
+     "price": "22.000",
+     "grams": 0,
+     "compare_at_price": "24.750",
+     "position": 1,
+     "product_id": 8111285370931,
+     "created_at": "2026-12-02T18:24:13+03:00",
+     "updated_at": "2026-12-06T14:18:35+03:00"
+    }
+   ],
+   "images": [
+    {
+     "id": 38920959426611,
+     "created_at": "2026-12-03T10:44:30+03:00",
+     "position": 1,
+     "updated_at": "2026-12-03T10:44:31+03:00",
+     "product_id": 8111285370931,
+     "variant_ids": [],
+     "src": "https://cdn.shopify.com/s/files/1/0641/1740/7795/files/SS-62432_2.png?v=1796283871",
+     "width": 1000,
+     "height": 1000
+    },
+    {
+     "id": 38920959492147,
+     "created_at": "2026-12-03T10:44:30+03:00",
+     "position": 2,
+     "updated_at": "2026-12-03T10:44:31+03:00",
+     "product_id": 8111285370931,
+     "variant_ids": [],
+     "src": "https://cdn.shopify.com/s/files/1/0641/1740/7795/files/SS-62432_4.png?v=1796283871",
+     "width": 1000,
+     "height": 1000
+    },
+    {
+     "id": 38920959393843,
+     "created_at": "2026-12-03T10:44:30+03:00",
+     "position": 3,
+     "updated_at": "2026-12-03T10:44:31+03:00",
+     "product_id": 8111285370931,
+     "variant_ids": [],
+     "src": "https://cdn.shopify.com/s/files/1/0641/1740/7795/files/SS-62432_1.png?v=1796283871",
+     "width": 1000,
+     "height": 1000
+    },
+    {
+     "id": 38920959524915,
+     "created_at": "2026-12-03T10:44:30+03:00",
+     "position": 4,
+     "updated_at": "2026-12-03T10:44:31+03:00",
+     "product_id": 8111285370931,
+     "variant_ids": [],
+     "src": "https://cdn.shopify.com/s/files/1/0641/1740/7795/files/SS-62432_5.png?v=1796283871",
+     "width": 1000,
+     "height": 1000
+    }
+   ],
+   "options": [
+    {
+     "name": "Manufacturer",
+     "position": 1,
+     "values": [
+      "STEEL SERIES"
+     ]
+    }
+   ]
+  },
+  {
+   "id": 7640412225587,
+   "title": "ASUS Nvidia GeForce RTX 3060 Dual OC Edition 12GB V2 GDDR6 Graphics Card",
+   "handle": "asus-geforce-rtx-3060-dual-oc-edition-12gb-v2-gddr6-graphics-card",
+   "body_html": "<p><strong>Key Features:</strong></p>\n<ul>\n<li>NVIDIA Ampere Streaming Multiprocessors: The building blocks for the world’s fastest, most efficient GPUs, the all-new Ampere SM brings 2X the FP32 throughput and improved power efficiency.</li>\n<li>2nd Generation RT Cores: Experience 2X the throughput of 1st gen RT Cores, plus concurrent RT and shading for a whole new level of ray tracing performance.</li>\n<li>3rd Generation Tensor Cores: Get up to 2X the throughput with structural sparsity and advanced AI algorithms such as DLSS. These cores deliver a massive boost in game performance and all-ne",
+   "published_at": "2026-12-01T19:16:07+03:00",
+   "created_at": "2025-07-22T10:00:00+03:00",
+   "updated_at": "2026-12-06T14:18:35+03:00",
+   "vendor": "Quadra Stores",
+   "product_type": "VGA CARDS",
+   "tags": [
+    "with-images"
+   ],
+   "variants": [
+    {
+     "id": 43680707182643,
+     "title": "ASUS",
+     "option1": "ASUS",
+     "option2": null,
+     "option3": null,
+     "sku": "90YV0GB2-M0NA10",
+     "requires_shipping": true,
+     "taxable": true,
+     "featured_image": null,
+     "available": true,
+     "price": "171.900",
+     "grams": 0,
+     "compare_at_price": null,
+     "position": 1,
+     "product_id": 7640412225587,
+     "created_at": "2025-10-14T12:11:43+03:00",
+     "updated_at": "2026-12-06T14:18:35+03:00"
+    }
+   ],
+   "images": [
+    {
+     "id": 35501061406771,
+     "created_at": "2025-07-22T10:00:03+03:00",
+     "position": 1,
+     "updated_at": "2025-07-22T10:00:03+03:00",
+     "product_id": 7640412225587,
+     "variant_ids": [],
+     "src": "https://cdn.shopify.com/s/files/1/0641/1740/7795/files/5136a1169253a902cf4918e9efec82a5.png?v=1753167603",
+     "width": 1000,
+     "height": 1000
+    },
+    {
+     "id": 36052593541171,
+     "created_at": "2025-10-14T12:12:46+03:00",
+     "position": 2,
+     "updated_at": "2025-10-14T12:12:48+03:00",
+     "product_id": 7640412225587,
+     "variant_ids": [],
+     "src": "https://cdn.shopify.com/s/files/1/0641/1740/7795/files/90YV0GB2-M0NA10_2.png?v=1760433168",
+     "width": 1000,
+     "height": 1000
+    },
+    {
+     "id": 36052593573939,
+     "created_at": "2025-10-14T12:12:46+03:00",
+     "position": 3,
+     "updated_at": "2025-10-14T12:12:48+03:00",
+     "product_id": 7640412225587,
+     "variant_ids": [],
+     "src": "https://cdn.shopify.com/s/files/1/0641/1740/7795/files/90YV0GB2-M0NA10_3.png?v=1760433168",
+     "width": 1000,
+     "height": 1000
+    },
+    {
+     "id": 36052593606707,
+     "created_at": "2025-10-14T12:12:46+03:00",
+     "position": 4,
+     "updated_at": "2025-10-14T12:12:48+03:00",
+     "product_id": 7640412225587,
+     "variant_ids": [],
+     "src": "https://cdn.shopify.com/s/files/1/0641/1740/7795/files/90YV0GB2-M0NA10_4.png?v=1760433168",
+     "width": 1000,
+     "height": 1000
+    }
+   ],
+   "options": [
+    {
+     "name": "MANUFACTURER",
+     "position": 1,
+     "values": [
+      "ASUS"
+     ]
+    }
+   ]
+  }
+ ]
+}

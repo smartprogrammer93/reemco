@@ -1,0 +1,228 @@
+{
+ "products": [
+  {
+   "id": 8883718815950,
+   "title": "Lenovo LOQ - 15.6\" FHD / RTX 5050 8GB VGA / i7-13645HX / 16GB / 512GB (NVMe M.2 SSD) / Eng/Arb / Luna Grey",
+   "handle": "lenovo-loq-15-6-fhd-rtx-5050-8gb-vga-i7-13645hx-16gb-512gb-nvme-m-2-ssd-eng-arb-luna-grey",
+   "body_html": "<table style=\"height: 780.418px;\" width=\"618\">\n<tbody>\n<tr style=\"height: 19.6023px;\">\n<td width=\"310\" style=\"width: 266.391px; height: 19.6023px;\">Brand</td>\n<td width=\"308\" style=\"width: 267.609px; height: 19.6023px;\">Lenovo</td>\n</tr>\n<tr style=\"height: 19.6023px;\">\n<td style=\"width: 266.391px; height: 19.6023px;\">Model</td>\n<td style=\"width: 267.609px; height: 19.6023px;\">Lenovo LOQ Gen 10 AI Gaming PC</td>\n</tr>\n<tr style=\"height: 19.6023px;\">\n<td style=\"width: 266.391px; height: 19.6023px;\">AI PC Category</td>\n<td class=\"alignleft\" style=\"width: 267.609px; height: 19.6023px;\">\n<div class",
+   "published_at": "2026-12-06T13:47:45+03:00",
+   "created_at": "2026-12-06T13:37:18+03:00",
+   "updated_at": "2026-12-06T14:17:48+03:00",
+   "vendor": "Lenovo",
+   "product_type": "Laptops > Gaming Zone",
+   "tags": [
+    "Category: All Laptops",
+    "Category: Gaming Laptops",
+    "Category: Gaming Zone",
+    "Category: High-End Laptops",
+    "CATSPEC_ABS",
+    "CATSPEC_MOLA",
+    "Delivery Availability: Two to Three Days",
+    "ETA: Hide",
+    "Graphics Card: NVIDIA RTX 5050 8GB GDDR7",
+    "Halftime Gaming",
+    "Laptop Models: Lenovo LOQ Gen 10",
+    "Lenovo Gaming Series",
+    "lenovo_gaming_laptop",
+    "Memory: 16GB",
+    "Processors: Core i7",
+    "Promo Tags: New Arrivals",
+    "Screen Size: 15.6-inch",
+    "Software Types: Windows 11 Home",
+    "Storage Capacity: 512GB SSD",
+    "Tabby_Enabled",
+    "Tap_Enabled",
+    "Vendor_20220370",
+    "Warranty: One Year"
+   ],
+   "variants": [
+    {
+     "id": 48643561816270,
+     "title": "Default Title",
+     "option1": "Default Title",
+     "option2": null,
+     "option3": null,
+     "sku": "83JE01AKAX",
+     "requires_shipping": true,
+     "taxable": true,
+     "featured_image": null,
+     "available": true,
+     "price": "519.900",
+     "grams": 2400,
+     "compare_at_price": "559.900",
+     "position": 1,
+     "product_id": 8883718815950,
+     "created_at": "2026-12-06T13:37:18+03:00",
+     "updated_at": "2026-12-06T14:17:48+03:00"
+    }
+   ],
+   "images": [
+    {
+     "id": 40844145918158,
+     "created_at": "2026-11-05T10:52:33+03:00",
+     "position": 1,
+     "updated_at": "2026-11-05T10:52:34+03:00",
+     "product_id": 8883718815950,
+     "variant_ids": [],
+     "src": "https://cdn.shopify.com/s/files/1/0577/7371/9758/files/a_4dd58872-180a-4985-ac4c-02500c44624a.jpg?v=1793865154",
+     "width": 800,
+     "height": 800
+    },
+    {
+     "id": 40844145885390,
+     "created_at": "2026-11-05T10:52:33+03:00",
+     "position": 2,
+     "updated_at": "2026-11-05T10:52:34+03:00",
+     "product_id": 8883718815950,
+     "variant_ids": [],
+     "src": "https://cdn.shopify.com/s/files/1/0577/7371/9758/files/a_1_ad6d8131-70d0-4d37-978d-54093c78b2a4.jpg?v=1793865154",
+     "width": 800,
+     "height": 800
+    },
+    {
+     "id": 40844145852622,
+     "created_at": "2026-11-05T10:52:33+03:00",
+     "position": 3,
+     "updated_at": "2026-11-05T10:52:34+03:00",
+     "product_id": 8883718815950,
+     "variant_ids": [],
+     "src": "https://cdn.shopify.com/s/files/1/0577/7371/9758/files/a_2_6ce23c9a-f9f6-49af-9616-fe8ed774a6a2.jpg?v=1793865154",
+     "width": 800,
+     "height": 800
+    },
+    {
+     "id": 40844145819854,
+     "created_at": "2026-11-05T10:52:33+03:00",
+     "position": 4,
+     "updated_at": "2026-11-05T10:52:34+03:00",
+     "product_id": 8883718815950,
+     "variant_ids": [],
+     "src": "https://cdn.shopify.com/s/files/1/0577/7371/9758/files/a_3_52c9d31f-cc4f-4701-a189-e83aa5d6ef7d.jpg?v=1793865154",
+     "width": 800,
+     "height": 800
+    }
+   ],
+   "options": [
+    {
+     "name": "Title",
+     "position": 1,
+     "values": [
+      "Default Title"
+     ]
+    }
+   ]
+  },
+  {
+   "id": 8883673399502,
+   "title": "Lenovo LOQ - 15.3\" WUXGA / RTX 5050 8GB VGA / Ryzen 7 250 / 16GB / 512GB (NVMe M.2 SSD) / Luna Grey",
+   "handle": "lenovo-loq-15-3-wuxga-rtx-5050-8gb-vga-ryzen-7-250-16gb-512gb-nvme-m-2-ssd-luna-grey",
+   "body_html": "<table style=\"height: 726.449px;\" width=\"618\">\n<tbody>\n<tr style=\"height: 19.6023px;\">\n<td width=\"310\" style=\"width: 337.06px; height: 19.6023px;\">Brand</td>\n<td width=\"308\" style=\"width: 338.622px; height: 19.6023px;\">Lenovo</td>\n</tr>\n<tr style=\"height: 19.6023px;\">\n<td style=\"width: 337.06px; height: 19.6023px;\">Model</td>\n<td style=\"width: 338.622px; height: 19.6023px;\">Lenovo LOQ Gen 11 AI Gaming PC</td>\n</tr>\n<tr style=\"height: 19.6023px;\">\n<td style=\"width: 337.06px; height: 19.6023px;\">AI PC Category</td>\n<td class=\"alignleft\" style=\"width: 338.622px; height: 19.6023px;\">\n<div class=\"r",
+   "published_at": "2026-12-06T13:31:17+03:00",
+   "created_at": "2026-12-06T13:14:03+03:00",
+   "updated_at": "2026-12-06T14:17:48+03:00",
+   "vendor": "Lenovo",
+   "product_type": "Laptops > Gaming Zone",
+   "tags": [
+    "Category: All Laptops",
+    "Category: Gaming Laptops",
+    "Category: Gaming Zone",
+    "Category: High-End Laptops",
+    "CATSPEC_ABS",
+    "CATSPEC_MOLA",
+    "Delivery Availability: Two to Three Days",
+    "ETA: Hide",
+    "Graphics Card: NVIDIA RTX 5050 8GB GDDR7",
+    "Halftime Gaming",
+    "Laptop Models: Lenovo LOQ Gen 11",
+    "Lenovo Gaming Series",
+    "lenovo_gaming_laptop",
+    "Memory: 16GB",
+    "Processors: AMD Ryzen 7",
+    "Promo Tags: New Arrivals",
+    "Screen Size: 15.3-inch",
+    "Software Types: Windows 11 Home",
+    "Storage Capacity: 512GB SSD",
+    "Tabby_Enabled",
+    "Tap_Enabled",
+    "Vendor_20220370",
+    "Warranty: One Year"
+   ],
+   "variants": [
+    {
+     "id": 48642960654542,
+     "title": "Default Title",
+     "option1": "Default Title",
+     "option2": null,
+     "option3": null,
+     "sku": "83TN0019AX",
+     "requires_shipping": true,
+     "taxable": true,
+     "featured_image": null,
+     "available": true,
+     "price": "534.900",
+     "grams": 2400,
+     "compare_at_price": "589.900",
+     "position": 1,
+     "product_id": 8883673399502,
+     "created_at": "2026-12-06T13:14:04+03:00",
+     "updated_at": "2026-12-06T14:17:48+03:00"
+    }
+   ],
+   "images": [
+    {
+     "id": 41047485251790,
+     "created_at": "2026-12-06T13:30:39+03:00",
+     "position": 1,
+     "updated_at": "2026-12-06T13:30:40+03:00",
+     "product_id": 8883673399502,
+     "variant_ids": [],
+     "src": "https://cdn.shopify.com/s/files/1/0577/7371/9758/files/a_1_9a596dc7-98db-4544-ade9-0fc3ce0b7be0.jpg?v=1796553040",
+     "width": 800,
+     "height": 800
+    },
+    {
+     "id": 41047485284558,
+     "created_at": "2026-12-06T13:30:39+03:00",
+     "position": 2,
+     "updated_at": "2026-12-06T13:30:40+03:00",
+     "product_id": 8883673399502,
+     "variant_ids": [],
+     "src": "https://cdn.shopify.com/s/files/1/0577/7371/9758/files/a_2_3eaee015-1b2a-41b5-b621-d4f5c733e5e9.jpg?v=1796553040",
+     "width": 800,
+     "height": 800
+    },
+    {
+     "id": 41047485350094,
+     "created_at": "2026-12-06T13:30:39+03:00",
+     "position": 3,
+     "updated_at": "2026-12-06T13:30:40+03:00",
+     "product_id": 8883673399502,
+     "variant_ids": [],
+     "src": "https://cdn.shopify.com/s/files/1/0577/7371/9758/files/a_4_7416e27a-5079-4533-8d07-91ed05f6545d.jpg?v=1796553040",
+     "width": 800,
+     "height": 800
+    },
+    {
+     "id": 41047485317326,
+     "created_at": "2026-12-06T13:30:39+03:00",
+     "position": 4,
+     "updated_at": "2026-12-06T13:30:40+03:00",
+     "product_id": 8883673399502,
+     "variant_ids": [],
+     "src": "https://cdn.shopify.com/s/files/1/0577/7371/9758/files/a_3_8f40defe-8828-476c-a965-07a3f1f5b6cb.jpg?v=1796553040",
+     "width": 800,
+     "height": 800
+    }
+   ],
+   "options": [
+    {
+     "name": "Title",
+     "position": 1,
+     "values": [
+      "Default Title"
+     ]
+    }
+   ]
+  }
+ ]
+}

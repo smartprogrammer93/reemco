@@ -1,0 +1,287 @@
+{
+ "products": [
+  {
+   "id": 10712804884767,
+   "title": "Soundcore Clip-On Earbuds C50i",
+   "handle": "soundcore-clip-on-earbuds-c50i",
+   "body_html": "<ul>\n<li>\n<span><b>Open-Ear Earbuds, Breathable Comfort: </b></span><span>Open-ear design relieves pressure and stuffiness compared with in-ear earbuds, ensuring lasting comfort during long listening sessions while keeping you aware of your surroundings.</span>\n</li>\n<li><span><b>FlexiClip Design, Adaptive Fit: </b>Signature FlexiClip crafted with memory titanium and a skin-friendly coating forms a soft yet resilient C-bridge, Regardless of your ear shape, it provides extended comfort and stability—even during intense activity.</span></li>\n<li><span><b>Powerful Bass, Louder Audio:</b> 12 mm cu",
+   "published_at": "2026-11-26T15:04:02+03:00",
+   "created_at": "2026-11-26T14:13:28+03:00",
+   "updated_at": "2026-12-06T14:18:23+03:00",
+   "vendor": "soundcore",
+   "product_type": "Earbuds",
+   "tags": [
+    "Audio",
+    "Buds",
+    "Clip-On Earbuds",
+    "Soundcore"
+   ],
+   "variants": [
+    {
+     "id": 53337566413087,
+     "title": "Black",
+     "option1": "Black",
+     "option2": null,
+     "option3": null,
+     "sku": "BTSSOUHPC50I110525",
+     "requires_shipping": true,
+     "taxable": true,
+     "featured_image": {
+      "id": 67875984867615,
+      "product_id": 10712804884767,
+      "position": 1,
+      "created_at": "2026-11-26T14:57:20+03:00",
+      "updated_at": "2026-11-26T14:57:21+03:00",
+      "alt": null,
+      "width": 3838,
+      "height": 3838,
+      "src": "https://cdn.shopify.com/s/files/1/0878/9540/8927/files/D1101Z11-DTC_3838x_ecec01b4-7933-4519-be6c-98dfa7ccca0c.webp?v=1795694241",
+      "variant_ids": [
+       53337566413087
+      ]
+     },
+     "available": true,
+     "price": "19.990",
+     "grams": 0,
+     "compare_at_price": null,
+     "position": 1,
+     "product_id": 10712804884767,
+     "created_at": "2026-11-26T14:13:29+03:00",
+     "updated_at": "2026-12-06T14:18:23+03:00"
+    },
+    {
+     "id": 53337566445855,
+     "title": "White",
+     "option1": "White",
+     "option2": null,
+     "option3": null,
+     "sku": "BTSSOUHPC50I110526",
+     "requires_shipping": true,
+     "taxable": true,
+     "featured_image": {
+      "id": 67875998662943,
+      "product_id": 10712804884767,
+      "position": 8,
+      "created_at": "2026-11-26T14:59:17+03:00",
+      "updated_at": "2026-11-26T14:59:18+03:00",
+      "alt": null,
+      "width": 3838,
+      "height": 3838,
+      "src": "https://cdn.shopify.com/s/files/1/0878/9540/8927/files/D1101Z21_Product_image_05_No_Copy_V1_1_3838x_4c5f20cb-b1e0-4189-9aab-c922215e8065.webp?v=1795694358",
+      "variant_ids": [
+       53337566445855
+      ]
+     },
+     "available": true,
+     "price": "19.990",
+     "grams": 0,
+     "compare_at_price": null,
+     "position": 2,
+     "product_id": 10712804884767,
+     "created_at": "2026-11-26T14:13:29+03:00",
+     "updated_at": "2026-12-06T14:18:23+03:00"
+    }
+   ],
+   "images": [
+    {
+     "id": 67875984867615,
+     "created_at": "2026-11-26T14:57:20+03:00",
+     "position": 1,
+     "updated_at": "2026-11-26T14:57:21+03:00",
+     "product_id": 10712804884767,
+     "variant_ids": [
+      53337566413087
+     ],
+     "src": "https://cdn.shopify.com/s/files/1/0878/9540/8927/files/D1101Z11-DTC_3838x_ecec01b4-7933-4519-be6c-98dfa7ccca0c.webp?v=1795694241",
+     "width": 3838,
+     "height": 3838
+    },
+    {
+     "id": 67875984834847,
+     "created_at": "2026-11-26T14:57:20+03:00",
+     "position": 2,
+     "updated_at": "2026-11-26T14:57:20+03:00",
+     "product_id": 10712804884767,
+     "variant_ids": [],
+     "src": "https://cdn.shopify.com/s/files/1/0878/9540/8927/files/20261112-165319_3838x_a7294ee2-0540-4d3a-b5c0-20362d4a97f8.webp?v=1795694240",
+     "width": 2000,
+     "height": 2000
+    },
+    {
+     "id": 67875984802079,
+     "created_at": "2026-11-26T14:57:20+03:00",
+     "position": 3,
+     "updated_at": "2026-11-26T14:57:20+03:00",
+     "product_id": 10712804884767,
+     "variant_ids": [],
+     "src": "https://cdn.shopify.com/s/files/1/0878/9540/8927/files/D1101Z11_Richimage_TD02_US_V1_3838x_e06f4747-b484-4658-868b-8c05e16256f2.webp?v=1795694240",
+     "width": 2400,
+     "height": 2400
+    },
+    {
+     "id": 67875984769311,
+     "created_at": "2026-11-26T14:57:20+03:00",
+     "position": 4,
+     "updated_at": "2026-11-26T14:57:20+03:00",
+     "product_id": 10712804884767,
+     "variant_ids": [],
+     "src": "https://cdn.shopify.com/s/files/1/0878/9540/8927/files/D1101Z11_Richimage_TD03_US_V1_3838x_08e5077a-cf09-4de4-8273-9a235d4ef3af.webp?v=1795694240",
+     "width": 2400,
+     "height": 2400
+    }
+   ],
+   "options": [
+    {
+     "name": "Color",
+     "position": 1,
+     "values": [
+      "Black",
+      "White"
+     ]
+    }
+   ]
+  },
+  {
+   "id": 10711977689375,
+   "title": "Soundcore Headphone Space 2",
+   "handle": "soundcore-headphone-space-2",
+   "body_html": "<p><strong>Enhanced Noise Cancelling for Your Journey: </strong>The 4-stage low-frequency noise cancelling system targets and blocks out a wider range of noises—from jet engines to environmental rumble. Enjoy personal space wherever you go with Space 2 noise cancelling headphones.<br><strong>All-Day Comfort:</strong> Enjoy a pressure-relieving fit with an ergonomic headband and upgraded protein leather ear cushions featuring slow-rebound memory foam for fatigue-free listening on long-haul flights.<br><strong>Hear Every Detail: </strong>The 40mm double-layer diaphragm drivers produce sound with",
+   "published_at": "2026-11-26T12:09:32+03:00",
+   "created_at": "2026-11-26T09:23:46+03:00",
+   "updated_at": "2026-12-06T14:18:23+03:00",
+   "vendor": "soundcore",
+   "product_type": "Headphone",
+   "tags": [
+    "Audio",
+    "Headphone",
+    "one pro",
+    "Soundcore",
+    "Space series"
+   ],
+   "variants": [
+    {
+     "id": 53332332085535,
+     "title": "Black",
+     "option1": "Black",
+     "option2": null,
+     "option3": null,
+     "sku": "BTSSOUHPSPCE110714",
+     "requires_shipping": true,
+     "taxable": true,
+     "featured_image": {
+      "id": 67872977584415,
+      "product_id": 10711977689375,
+      "position": 1,
+      "created_at": "2026-11-26T11:30:33+03:00",
+      "updated_at": "2026-11-26T11:30:34+03:00",
+      "alt": null,
+      "width": 1600,
+      "height": 1600,
+      "src": "https://cdn.shopify.com/s/files/1/0878/9540/8927/files/D1402Z11_Rich_image_TD01_DTC_US_V1_3838x_46277de1-59e7-49b7-879f-7638e62a22ab.webp?v=1795681834",
+      "variant_ids": [
+       53332332085535
+      ]
+     },
+     "available": true,
+     "price": "39.900",
+     "grams": 0,
+     "compare_at_price": null,
+     "position": 1,
+     "product_id": 10711977689375,
+     "created_at": "2026-11-26T09:23:46+03:00",
+     "updated_at": "2026-12-06T14:18:23+03:00"
+    },
+    {
+     "id": 53332678770975,
+     "title": "Green",
+     "option1": "Green",
+     "option2": null,
+     "option3": null,
+     "sku": "BTSSOUHPSPCE110715",
+     "requires_shipping": true,
+     "taxable": true,
+     "featured_image": {
+      "id": 67873429127455,
+      "product_id": 10711977689375,
+      "position": 9,
+      "created_at": "2026-11-26T12:04:59+03:00",
+      "updated_at": "2026-11-26T12:05:00+03:00",
+      "alt": null,
+      "width": 1600,
+      "height": 1600,
+      "src": "https://cdn.shopify.com/s/files/1/0878/9540/8927/files/D1402Z61_Rich_image_TD01_DTC_US_V1_3838x_097ea99e-452c-4abb-901d-62bbd9234d64.webp?v=1795683900",
+      "variant_ids": [
+       53332678770975
+      ]
+     },
+     "available": true,
+     "price": "39.900",
+     "grams": 0,
+     "compare_at_price": null,
+     "position": 2,
+     "product_id": 10711977689375,
+     "created_at": "2026-11-26T10:00:44+03:00",
+     "updated_at": "2026-12-06T14:18:23+03:00"
+    }
+   ],
+   "images": [
+    {
+     "id": 67872977584415,
+     "created_at": "2026-11-26T11:30:33+03:00",
+     "position": 1,
+     "updated_at": "2026-11-26T11:30:34+03:00",
+     "product_id": 10711977689375,
+     "variant_ids": [
+      53332332085535
+     ],
+     "src": "https://cdn.shopify.com/s/files/1/0878/9540/8927/files/D1402Z11_Rich_image_TD01_DTC_US_V1_3838x_46277de1-59e7-49b7-879f-7638e62a22ab.webp?v=1795681834",
+     "width": 1600,
+     "height": 1600
+    },
+    {
+     "id": 67872977551647,
+     "created_at": "2026-11-26T11:30:33+03:00",
+     "position": 2,
+     "updated_at": "2026-11-26T11:30:34+03:00",
+     "product_id": 10711977689375,
+     "variant_ids": [],
+     "src": "https://cdn.shopify.com/s/files/1/0878/9540/8927/files/Frame_2147226575_3_3838x_536a5ca8-5506-448f-9006-1c3287612fd2.webp?v=1795681834",
+     "width": 2000,
+     "height": 2000
+    },
+    {
+     "id": 67872977518879,
+     "created_at": "2026-11-26T11:30:33+03:00",
+     "position": 3,
+     "updated_at": "2026-11-26T11:30:34+03:00",
+     "product_id": 10711977689375,
+     "variant_ids": [],
+     "src": "https://cdn.shopify.com/s/files/1/0878/9540/8927/files/D1402Z11_Rich_image_TD02_DTC_US_V1_3838x_e07448d6-9fa5-491a-86be-5c0916af3051.webp?v=1795681834",
+     "width": 3838,
+     "height": 3838
+    },
+    {
+     "id": 67872977486111,
+     "created_at": "2026-11-26T11:30:33+03:00",
+     "position": 4,
+     "updated_at": "2026-11-26T11:30:34+03:00",
+     "product_id": 10711977689375,
+     "variant_ids": [],
+     "src": "https://cdn.shopify.com/s/files/1/0878/9540/8927/files/D1402Z11_Rich_image_TD03_DTC_US_V1_3838x_a0b90160-e827-4058-baba-4d72cc00648f.webp?v=1795681834",
+     "width": 3838,
+     "height": 3838
+    }
+   ],
+   "options": [
+    {
+     "name": "Color",
+     "position": 1,
+     "values": [
+      "Black",
+      "Green"
+     ]
+    }
+   ]
+  }
+ ]
+}

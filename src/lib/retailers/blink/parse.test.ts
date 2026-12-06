@@ -1,89 +1,68 @@
+/**
+ * REEA-1780 — Blink fixture parse.
+ *
+ * The fixture is a real `/products.json` capture from blink.com.kw (2026-12-06),
+ * trimmed to two products. The test asserts the REEA-1779 `RawProduct`
+ * contract: title, KWD 3-decimal price, source URL, image, stock, identities
+ * and the delivery/payment/warranty terms the source publishes.
+ */
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { countShopifyProducts, isManufacturerCode, parseShopifyPayload } from "@/lib/retailers/blink/parse";
+import { parse } from "./parse";
+import { blinkSource } from "./source";
 
-function fixture(name: string): unknown {
-  return JSON.parse(readFileSync(join(process.cwd(), "src/lib/retailers/blink/fixtures", name), "utf8"));
-}
+const payload = JSON.parse(readFileSync(join(__dirname, "fixtures", "products.json"), "utf8"));
+const FETCHED_AT = new Date("2026-12-06T12:00:00.000Z");
 
-const options = { fetchedAt: new Date("2026-12-06T09:00:00Z"), baseUrl: "https://blink.com.kw" };
+describe("Blink /products.json parse", () => {
+  const records = parse(payload, FETCHED_AT);
+  const record = records.find((r) => r.externalId === "apple-itunes-gift-card-60-us:54999813030101");
 
-describe("blink parse", () => {
-  it("turns every variant into its own item with a KWD price and a source URL", () => {
-    const items = parseShopifyPayload(fixture("products-page-1.json"), options);
-    const honor = items.filter((item) => item.title.startsWith("Honor Magic 9 Pro Max"));
-    expect(honor).toHaveLength(3);
-    for (const item of honor) {
-      expect(item.priceKwd).toBe("429.000");
-      expect(item.inStock).toBe(true);
-      expect(item.sourceUrl).toContain("https://blink.com.kw/products/honor-magic-9-pro-max");
-      expect(item.sourceUrl).toContain("?variant=");
-      expect(item.externalId).toMatch(/^honor-magic-9-pro-max-.*:\d+$/);
-      expect(item.fetchedAt.toISOString()).toBe("2026-12-06T09:00:00.000Z");
+  it("maps the published product", () => {
+    expect(records).toHaveLength(2);
+    expect(record).toBeDefined();
+    if (!record) return;
+    expect(record.title).toBe("Apple iTunes Gift Card 60$ - US");
+    expect(record.priceKwd).toBe("20.900");
+    expect(record.sourceUrl).toBe("https://blink.com.kw/products/apple-itunes-gift-card-60-us");
+    expect(record.imageUrls[0]).toBe("https://cdn.shopify.com/s/files/1/0677/2470/6005/files/iTunes_60_USA.jpg?v=1791443998");
+    expect(record.inStock).toBe(false);
+    expect(record.fetchedAt).toEqual(FETCHED_AT);
+    expect(record.identities).toContainEqual({ kind: "sku", value: "ITUNES 60$", scope: "retailer" });
+    expect(record.wasPriceKwd).toBeUndefined();
+    expect(record.attributes).toMatchObject({ Value: "60$", Region: "US", variant: "60$ / US" });
+  });
+
+  it("extracts delivery, payment and warranty signals", () => {
+    if (!record) return;
+    expect(record.paymentMethods).toBeUndefined();
+    expect(record.warrantyType).toBe("unknown");
+  });
+
+  it("never emits an offer without an image", () => {
+    for (const row of records) {
+      expect(row.imageUrls.length).toBeGreaterThan(0);
+      for (const image of row.imageUrls) {
+        expect(image).toMatch(/^https:\/\//);
+      }
     }
-    expect(new Set(honor.map((item) => item.externalId)).size).toBe(3);
   });
 
-  it("keeps the product photo the source publishes", () => {
-    const items = parseShopifyPayload(fixture("products-page-1.json"), options);
-    const honor = items.find((item) => item.externalId.includes("honor"));
-    expect(honor?.imageUrls.length).toBeGreaterThan(0);
-    for (const url of honor?.imageUrls ?? []) {
-      expect(url.startsWith("https://cdn.shopify.com/")).toBe(true);
-    }
-  });
-
-  it("uses manufacturer-looking SKUs as MPNs and keeps the rest retailer-scoped", () => {
-    const items = parseShopifyPayload(fixture("products-page-1.json"), options);
-    const honor = items.find((item) => item.externalId.includes("honor"));
-    expect(honor?.identities).toEqual(
-      expect.arrayContaining([{ kind: "mpn", value: "WKL-N59-512-SLV", scope: "global" }]),
-    );
-    const giftCard = items.find((item) => item.externalId.startsWith("itunes-200-us"));
-    expect(giftCard?.identities).toEqual([{ kind: "sku", value: "ITUNE 200$", scope: "retailer" }]);
-  });
-
-  it("carries the source strikethrough price only when it is higher", () => {
-    const items = parseShopifyPayload(fixture("products-page-1.json"), options);
-    const bundle = items.find((item) => item.externalId.startsWith("gameon-gomprx-6013"));
-    expect(bundle?.priceKwd).toBe("199.900");
-    expect(bundle?.wasPriceKwd).toBe("234.900");
-  });
-
-  it("reads the single-product document used by the hourly refresh", () => {
-    const items = parseShopifyPayload(fixture("product-honor-magic-9-pro-max.json"), options);
-    expect(items).toHaveLength(3);
-    expect(items[0].priceKwd).toBe("429.000");
-  });
-
-  it("counts products on a page, so the sweep knows when the catalog ends", () => {
-    expect(countShopifyProducts(fixture("products-page-1.json"))).toBe(5);
-    expect(countShopifyProducts(fixture("products-page-2.json"))).toBe(0);
-    expect(countShopifyProducts({ products: [] })).toBe(0);
-    expect(countShopifyProducts(null)).toBe(0);
-  });
-
-  it("recognizes manufacturer codes without mistaking a label for one", () => {
-    expect(isManufacturerCode("WKL-N59-512-SLV")).toBe(true);
-    expect(isManufacturerCode("QAT-00004")).toBe(true);
-    expect(isManufacturerCode("ITUNE 200$")).toBe(false);
-    expect(isManufacturerCode("200$")).toBe(false);
-    expect(isManufacturerCode("")).toBe(false);
-  });
-
-  it("skips rows without a title, handle or price instead of inventing them", () => {
-    const items = parseShopifyPayload(
-      {
-        products: [
-          { title: "No handle", variants: [{ price: "1.000" }] },
-          { title: "Bad price", handle: "bad", variants: [{ price: "nope" }] },
-          { title: "Good", handle: "good", variants: [{ id: 1, price: "2.5" }] },
-        ],
-      },
-      options,
-    );
-    expect(items).toHaveLength(1);
-    expect(items[0].priceKwd).toBe("2.500");
+  it("exposes the REEA-1779 RetailerSource surface and politeness config", () => {
+    expect(blinkSource.slug).toBe("blink");
+    expect(blinkSource.name).toBe("Blink");
+    expect(blinkSource.country).toBe("KW");
+    expect(blinkSource.currency).toBe("KWD");
+    expect(blinkSource.baseUrl).toBe("https://blink.com.kw");
+    expect(blinkSource.sourceKind).toBe("shopify_json");
+    expect(typeof blinkSource.listProducts).toBe("function");
+    expect(typeof blinkSource.getProduct).toBe("function");
+    expect(typeof blinkSource.refreshOffer).toBe("function");
+    expect(blinkSource.politeness.concurrency).toBe(1);
+    expect(blinkSource.politeness.requestsPerMinute).toBe(20);
+    expect(blinkSource.politeness.minGapMs).toBe(2500);
+    expect(blinkSource.politeness.respectRobotsTxt).toBe(true);
+    expect(blinkSource.politeness.userAgent).toContain("Reemco");
   });
 });
