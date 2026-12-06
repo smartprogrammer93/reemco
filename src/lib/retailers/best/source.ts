@@ -67,6 +67,7 @@ export const bestSource: RetailerSource = {
       if (page === 0) pages = searchPageCount(payload) || 1;
       const items = parseOccSearch(payload, fetchedAt);
       for (const item of items) {
+        if (ctx.hasRecentOffer?.(item.externalId)) continue;
         seen += 1;
         yield item;
       }

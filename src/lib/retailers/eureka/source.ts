@@ -129,7 +129,9 @@ export const eurekaSource: RetailerSource = {
     let degraded = 0;
     const entries = [...hits.entries()];
     for (let start = 0; start < entries.length; start += DETAIL_CONCURRENCY) {
-      const chunk = entries.slice(start, start + DETAIL_CONCURRENCY);
+      const chunk = entries
+        .slice(start, start + DETAIL_CONCURRENCY)
+        .filter(([id]) => !ctx.hasRecentOffer?.(id));
       // The item service is a ~5 KB JSON document; a handful of concurrent
       // reads keep a ~4.9k-item sweep inside one nightly window while the
       // politeness gate still spaces every request start.

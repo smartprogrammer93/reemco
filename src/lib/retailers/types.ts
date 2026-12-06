@@ -89,6 +89,14 @@ export interface IngestContext {
   now(): Date;
   log(message: string, data?: Record<string, unknown>): void;
   signal?: AbortSignal;
+  /**
+   * Whether this retailer already holds a fresh offer for `externalId`
+   * (fetched inside the sweep window). A full sweep that was interrupted
+   * resumes where it stopped instead of re-reading the catalog from the top:
+   * the ingester skips that item and the stored offer keeps its last
+   * observation. Undefined outside a sweep (e.g. on an hourly refresh).
+   */
+  hasRecentOffer?(externalId: string): boolean;
 }
 
 /**

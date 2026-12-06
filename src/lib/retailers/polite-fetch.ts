@@ -306,12 +306,20 @@ function isPoliteFetchError(error: unknown): error is PoliteFetchError {
 /** Build the context an ingester receives: polite fetch, clock, logger, abort. */
 export function createIngestContext(
   fetcher: PoliteFetcher,
-  options: { log?: (message: string, data?: Record<string, unknown>) => void; signal?: AbortSignal; now?: () => Date } = {},
+  options: {
+    log?: (message: string, data?: Record<string, unknown>) => void;
+    signal?: AbortSignal;
+    now?: () => Date;
+    /** External ids already stored inside the sweep window, so a resumed sweep skips them. */
+    recentExternalIds?: ReadonlySet<string>;
+  } = {},
 ): IngestContext {
+  const recent = options.recentExternalIds;
   return {
     fetch: (url, init) => fetcher.fetch(url, init),
     now: options.now ?? (() => new Date()),
     log: options.log ?? (() => {}),
     signal: options.signal,
+    ...(recent ? { hasRecentOffer: (externalId: string) => recent.has(externalId) } : {}),
   };
 }

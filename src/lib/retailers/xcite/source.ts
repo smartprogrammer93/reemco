@@ -180,6 +180,7 @@ export const xciteSource: RetailerSource = {
           const hits = (result as { hits?: unknown[] } | null)?.hits;
           if (!Array.isArray(hits)) continue;
           for (const item of parseHits(hits, fetchedAt)) {
+            if (ctx.hasRecentOffer?.(item.externalId)) continue;
             seen += 1;
             yield item;
           }

@@ -14,6 +14,8 @@ import { applyMigrations } from "@/lib/catalog/migrate";
 import { createPgliteCatalogDb, type PgliteDb } from "@/lib/catalog/pglite";
 import { enqueueDueJobs } from "@/lib/catalog/scheduler";
 import { registeredSources } from "@/lib/retailers/registry";
+import { createIngestContext, createPoliteFetcher } from "@/lib/retailers/polite-fetch";
+import { xciteSource } from "@/lib/retailers/xcite/source";
 import { registerSources, runDueJobs } from "@/lib/retailers/worker";
 
 const SLUGS = ["best", "eureka", "xcite"];
@@ -168,5 +170,20 @@ describe("Wave-1 electronics sweep into Postgres", () => {
 
     const prices = await db.query<{ price_kwd: string }>("select price_kwd::text as price_kwd from offers");
     for (const row of prices.rows) expect(row.price_kwd).toMatch(/^\d+\.\d{3}$/);
+  });
+
+  it("resumes an interrupted sweep instead of re-reading stored offers", async () => {
+    const fetcher = createPoliteFetcher({
+      politeness: { ...xciteSource.politeness, respectRobotsTxt: false },
+      fetchImpl: electronicsFetch(),
+      sleep: async () => undefined,
+    });
+    const ctx = createIngestContext(fetcher, {
+      now: () => new Date("2026-12-06T12:00:00.000Z"),
+      recentExternalIds: new Set(["551146", "651678", "659657"]),
+    });
+    let items = 0;
+    for await (const _item of xciteSource.listProducts(ctx)) items += 1;
+    expect(items).toBe(0);
   });
 });

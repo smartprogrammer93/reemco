@@ -68,7 +68,20 @@ async function runFullSweep(
   errors: string[],
   fetcher: PoliteFetcher,
 ): Promise<void> {
-  const ctx = createIngestContext(fetcher, { log: options.log, signal: options.signal, now: options.now });
+  // A full sweep that a deploy interrupted resumes where it stopped: offers
+  // already stored inside the sweep window are skipped by the ingester, so the
+  // next attempt reads only what is still missing instead of restarting the
+  // whole catalog.
+  const recent = await db.query<{ external_id: string }>(
+    "select external_id from offers where retailer_id = $1 and fetched_at > now() - interval '24 hours'",
+    [retailerId],
+  );
+  const ctx = createIngestContext(fetcher, {
+    log: options.log,
+    signal: options.signal,
+    now: options.now,
+    recentExternalIds: new Set(recent.rows.map((row) => row.external_id)),
+  });
 
   for await (const raw of source.listProducts(ctx)) {
     counters.itemsSeen += 1;
