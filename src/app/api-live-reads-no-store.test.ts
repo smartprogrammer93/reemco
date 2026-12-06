@@ -64,7 +64,7 @@ const { GET: followupGet, FOLLOWUP_RATE_LIMIT } = await import(
 );
 const { resetRateLimiter, checkRateLimit } = await import("@/lib/rate-limit");
 
-const HOME_HTML = '<header class="site-header">Reemco</header>';
+const HOME_HTML = '<header class="sc-header">Reemco</header>';
 const PRODUCT_HTML = "<main>product page</main>";
 const PASS_RESULTS_HTML =
   '<article class="result-card"><span class="freshness-chip">Updated just now</span>' +

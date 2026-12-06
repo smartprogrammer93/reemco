@@ -41,7 +41,7 @@ for (const shot of shots) {
   await page.goto(`${BASE}${shot.url}`, { waitUntil: "networkidle" });
   // Sticky chrome would otherwise be painted at the final scroll position in a
   // full-page capture; static keeps the evidence honest about the layout.
-  await page.addStyleTag({ content: ".site-header{position:static !important}" });
+  await page.addStyleTag({ content: ".sc-header{position:static !important}" });
   await page.evaluate(() => document.fonts.ready);
   const target = page.locator(`section[lang="${shot.lang}"]`);
   // Put the VariantPicker in its selected state so both the light and dark

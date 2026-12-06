@@ -387,10 +387,13 @@ async function walk(req: NextRequest): Promise<Response> {
   const checks: Record<string, string | number | boolean> = {};
 
   // step 1 — home renders the app shell (header nav is part of the shell).
+  // Chrome v2 ships the shell as `sc-header`; the v1 `site-header` spelling is
+  // still accepted so a rollback target passes the same probe.
+  const hasShell = (html: string) => html.includes("sc-header") || html.includes("site-header");
   try {
-    const home = await readHop(origin, "/", HOME_TIMEOUT_MS, (h) => h.includes("site-header"));
-    if (home.status !== 200 || !home.html.includes("site-header")) {
-      failed.push(`home status=${home.status} shell=${home.html.includes("site-header")}`);
+    const home = await readHop(origin, "/", HOME_TIMEOUT_MS, hasShell);
+    if (home.status !== 200 || !hasShell(home.html)) {
+      failed.push(`home status=${home.status} shell=${hasShell(home.html)}`);
     } else {
       checks.home = "pass";
     }

@@ -64,7 +64,7 @@ const {
   hasCollectionPendingShell,
 } = await import("@/lib/collect/shell-markers");
 
-const HOME_HTML = '<header class="site-header">Reemco</header>';
+const HOME_HTML = '<header class="sc-header">Reemco</header>';
 const PRODUCT_HTML = "<main>product page</main>";
 // A real card: result-card class + a freshness chip + the click-out href the
 // probe's until-chain waits for.

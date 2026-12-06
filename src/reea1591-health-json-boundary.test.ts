@@ -37,7 +37,7 @@ process.env.REEMCO_COMMIT = "1591faultbeef";
 const { GET } = await import("@/app/api/health/route");
 const { resetRateLimiter } = await import("@/lib/rate-limit");
 
-const HOME_HTML = '<header class="site-header">Reemco</header>';
+const HOME_HTML = '<header class="sc-header">Reemco</header>';
 const PASS_RESULTS_HTML =
   '<article class="result-card"><span class="freshness-chip">Updated just now</span>' +
   '<a href="/product/sony-wh-1000xm5">Sony WH-1000XM5</a></article>';
