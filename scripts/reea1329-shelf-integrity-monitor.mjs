@@ -79,8 +79,8 @@
  * Environment overrides: LOCALES, WIDTHS, PANEL_PAGES (comma list of
  * `home`, `cat:<slug>`), QUERIES, ZERO_QUERIES.
  *
- * Exit code: 0 clean, 2 breaches found (filed or deduped), 1 void run
- * (unknown/mixed head) or a hard failure.
+ * Exit code: 0 clean, 2 breaches found (filed or deduped) or a degraded panel
+ * (some targets never loaded), 1 void run (unknown/mixed head) or a hard failure.
  */
 import { existsSync, mkdirSync, writeFileSync, readFileSync, appendFileSync } from "node:fs";
 import { brotliDecompressSync } from "node:zlib";
@@ -377,8 +377,13 @@ function evaluateLanes({ weekly, laneHealth }) {
   // not a week to judge: fall back to the newest populated week and SAY so on
   // the run record, so the basis is never silently changed.
   const currentWeek = isoWeekKey(new Date());
-  const populated = (w) =>
-    Boolean(w) && (Number(w.searches) > 0 || Object.keys(w.retailer_adapter_attempts || {}).length >= 5);
+  // REEA-1754 — a week is a LANE sample only when it carries per-lane attempts.
+  // The store reset leaves W48 with shopper counters but `counters_recorded:
+  // false` and an empty attempts map; the old `searches > 0` test accepted it,
+  // so two runs on the same head reported "week W48 · 0 measured lanes" (and
+  // applied the depth gate to a 0-day-covered ratio) while the previous run
+  // correctly fell back to W49. Judge the week by the evidence the gates need.
+  const populated = (w) => Boolean(w) && Object.keys(w.retailer_adapter_attempts || {}).length >= 5;
   let complete = keys.filter((k) => k < currentWeek && populated(weeks[k])).pop();
   let weekBasis = "last complete ISO week";
   if (!complete) {
@@ -524,8 +529,14 @@ function evaluateLanes({ weekly, laneHealth }) {
   // reset, or the first hours of a week) it is a fraction of a day and must
   // not file. The run record says the gate was not applied so the reading is
   // never silently dropped.
-  out.depthGateApplied = completeWeekBasis;
-  if (completeWeekBasis && depth && typeof depth.ratio === "number" && depth.ratio < DEPTH_FLOOR) {
+  // REEA-1754 — "complete week" alone is not enough: W48 is closed but its
+  // coverage window covers 0 days (the counters shipped after it ended), so its
+  // 57.7% ratio is a 0-day reading. Require a closed week that actually covers
+  // days before scoring the depth floor.
+  const depthCoveredDays = Number(depth?.basis?.coverage_window?.days_covered) || 0;
+  const depthWeekClosed = depth?.basis?.week_closed === true;
+  out.depthGateApplied = completeWeekBasis && depthWeekClosed && depthCoveredDays > 0;
+  if (out.depthGateApplied && depth && typeof depth.ratio === "number" && depth.ratio < DEPTH_FLOOR) {
     out.breaches.push({
       condition: `comparison_depth ${(depth.ratio * 100).toFixed(1)}% below 20%`,
       subject: `comparison_depth ${complete}`,
@@ -562,11 +573,19 @@ async function api(path, init = {}) {
 
 function breachTitle(b) {
   // REEA-1670 — a lane ticket carries its own STABLE title (lane + floor/rule,
-  // no rate) so a standing breach dedupes onto one ticket across runs; the
-  // coverage/depth titles are still generated from the measured condition.
+  // no rate) so a standing breach dedupes onto one ticket across runs.
   if (b.title) return b.title;
   const where = b.locale ? `${b.subject} ${b.locale}` : b.subject;
-  return `Shelf integrity breach — ${where} — ${b.condition}`;
+  // REEA-1754 — coverage/depth titles are the CONDITION CLASS, not the measured
+  // numbers. "7 carry this above 2 rendered" and "10 carry this above 1" are the
+  // same breach on the same page/locale; the ticket's dedupe key is (condition,
+  // page/query, locale), and a rate in the title re-files it on every live
+  // re-read. The measured line, card count and retailers stay in the body.
+  const raw = String(b.condition || "");
+  const conditionClass = raw.startsWith("comparison_depth")
+    ? "comparison_depth below 20%"
+    : raw.split(" — ")[0].trim();
+  return `Shelf integrity breach — ${where} — ${conditionClass}`;
 }
 
 function breachBody(b, ctx) {
@@ -750,33 +769,49 @@ async function createBreach(b, ctx, opts) {
     });
   }
   // The blocker edge is serialized as `blockedBy` (identifier/id rows), not as
-  // the write-only `blockedByIssueIds` field.
-  const blockedBy = Array.isArray(patched?.blockedBy)
-    ? patched.blockedBy.map((row) => String(row.identifier || row.id || row))
+  // the write-only `blockedByIssueIds` field. REEA-1754 — the PATCH RESPONSE is
+  // not a trustworthy read-back here: right after the write it serialized an
+  // empty `blockedBy` for both tickets this run filed, while a GET on the same
+  // issue showed the edge landed. Verify with a GET, never with the write echo.
+  let verified = patched;
+  try {
+    verified = await api(`/api/issues/${issue.id}`);
+  } catch (e) {
+    console.warn(`WARN ${issue.identifier}: post-write read-back failed (${String(e).slice(0, 160)})`);
+  }
+  const blockedBy = Array.isArray(verified?.blockedBy)
+    ? verified.blockedBy.map((row) => String(row.identifier || row.id || row))
     : [];
   const blockedByMonitor =
     blockedBy.includes("REEA-1329") || blockedBy.includes(MONITOR_ISSUE_ID) || opts.blockedByIssueIds.length === 0;
   if (!blockedByMonitor) {
     console.warn(`WARN ${issue.identifier}: blocker edge to the monitor did not read back`);
   }
-  const statusOk = String(patched?.status || "") === opts.status;
+  const statusOk = String(verified?.status || "") === opts.status;
   if (!statusOk) {
-    console.warn(`WARN ${issue.identifier}: status did not read back as ${opts.status} (got ${patched?.status || "unknown"})`);
+    console.warn(`WARN ${issue.identifier}: status did not read back as ${opts.status} (got ${verified?.status || "unknown"})`);
   }
-  const assigneeOk = String(patched?.assigneeAgentId || "") === String(opts.assigneeAgentId || "");
+  const assigneeOk = String(verified?.assigneeAgentId || "") === String(opts.assigneeAgentId || "");
   if (!assigneeOk) {
-    console.warn(`WARN ${issue.identifier}: assignee did not read back as ${opts.assigneeAgentId} (got ${patched?.assigneeAgentId || "unassigned"})`);
+    console.warn(`WARN ${issue.identifier}: assignee did not read back as ${opts.assigneeAgentId} (got ${verified?.assigneeAgentId || "unassigned"})`);
+  }
+  const parentOk = verified?.parentId === PARENT_ISSUE_ID;
+  if (!parentOk) {
+    // Not a failure: the platform parents a routine-lineage ticket under its
+    // lineage root and ignores a parentId PATCH when the requested parent is
+    // terminal (REEA-1312 is done). Say so instead of claiming the parent.
+    console.warn(`WARN ${issue.identifier}: parent reads ${verified?.parentId || "unknown"}, not the requested ${PARENT_ISSUE_ID} (platform lineage parent)`);
   }
   return {
     deduped: false,
     identifier: issue.identifier,
     id: issue.id,
     title: opts.title,
-    status: patched?.status || opts.status,
-    assigneeAgentId: patched?.assigneeAgentId || opts.assigneeAgentId,
+    status: verified?.status || opts.status,
+    assigneeAgentId: verified?.assigneeAgentId || opts.assigneeAgentId,
     statusOk,
     assigneeOk,
-    parentOk: patched?.parentId === PARENT_ISSUE_ID,
+    parentOk,
     blockedByMonitor,
   };
 }
@@ -810,12 +845,18 @@ async function fileBreach(b, ctx, plan = null, openTickets = []) {
   if (!plan) {
     const existing = findOpenBreach(title, openTickets);
     if (existing) return { deduped: true, identifier: existing.identifier, id: existing.id, title };
-    return createBreach(b, ctx, {
+    const created = await createBreach(b, ctx, {
       title,
       assigneeAgentId: b.assigneeAgentId || ASSIGNEE_AGENT_ID,
       status: "todo",
       blockedByIssueIds: MONITOR_ISSUE_ID ? [MONITOR_ISSUE_ID] : [],
     });
+    // REEA-1754 — the open-ticket list was read BEFORE this run filed anything,
+    // so two widths that measure the same (condition class, page, locale) would
+    // each "file" the same title. Add the ticket we just filed so the second
+    // identical breach dedupes onto it inside this run.
+    openTickets.push({ id: created.id, identifier: created.identifier, title, status: created.status });
+    return created;
   }
 
   // REEA-1705 — an active R1 gate already measures this lane: consume that
@@ -1313,7 +1354,14 @@ if (!DRY_RUN && headStable && !COVERAGE_ONLY) {
 }
 
 const pagesChecked = pages.length;
-const clean = breaches.length === 0 && !lane.void && headStable;
+const erroredPages = pages.filter((p) => p.error);
+const erroredCount = erroredPages.length;
+const evaluatedCount = pagesChecked - erroredCount;
+// REEA-1754 — a page that never loaded is not a page that passed. A run is
+// clean only when every panel target settled AND no breach was measured; a
+// panel that lost loads to timeouts/502s is DEGRADED and says so, instead of
+// reporting "pages 80" while only 55 loads were actually read.
+const clean = breaches.length === 0 && !lane.void && headStable && erroredCount === 0;
 const summary = {
   generated_at,
   stamp: before.stamp,
@@ -1322,6 +1370,8 @@ const summary = {
   health_after: after.health,
   head_stable: headStable,
   pages_checked: pagesChecked,
+  pages_evaluated: evaluatedCount,
+  pages_errored: erroredCount,
   panel: { pages: PANEL_PAGES, queries: QUERIES, zero_queries: ZERO_QUERIES, locales: LOCALES, widths: WIDTHS },
   pages,
   lane,
@@ -1340,20 +1390,24 @@ const summary = {
   deduped,
   closed,
   clean,
+  degraded: erroredCount > 0,
   probe_command: PROBE_CMD,
 };
 writeFileSync(OUT, JSON.stringify(summary, null, 2));
 
 // AC3 — the one-line run record the board reads without CI logs:
 //   RUN <stamp> · <generated_at> · pages <n> · breaches <n> filed
-const runHeadline = `RUN ${before.stamp} · ${generated_at} · pages ${pagesChecked} · breaches ${filed.length} filed${FORCE_BREACH ? " · control" : ""} · ${clean ? "clean" : "breach"}`;
+// `pages` counts the loads that were actually read (evaluated), not the targets
+// that were attempted; a degraded panel names its failed loads on the next line.
+const runHeadline = `RUN ${before.stamp} · ${generated_at} · pages ${evaluatedCount} · breaches ${filed.length} filed${FORCE_BREACH ? " · control" : ""} · ${clean ? "clean" : erroredCount > 0 ? "degraded" : "breach"}`;
 const runLine = [
   `**Shelf-integrity monitor run — ${generated_at}**`,
   "",
   `\`${runHeadline}\``,
   "",
   `- Stamp: \`${before.stamp}\` · health \`${JSON.stringify(before.health)}\` · head ${headStable ? "stable" : "MOVED (void)"}`,
-  `- Panel: ${pagesChecked} page loads (${PANEL_PAGES.length} pages + ${QUERIES.length + ZERO_QUERIES.length} queries × ${LOCALES.length} locales × ${WIDTHS.length} widths)`,
+  `- Panel: ${pagesChecked} targets (${PANEL_PAGES.length} pages + ${QUERIES.length + ZERO_QUERIES.length} queries × ${LOCALES.length} locales × ${WIDTHS.length} widths); ${evaluatedCount} evaluated, ${erroredCount} failed to load`,
+  `- Failed loads (not evaluated): ${erroredCount}${erroredCount ? ` — ${erroredPages.map((p) => `${p.kind}:${p.subject} ${p.width}/${p.locale}`).join("; ")}` : ""}`,
   `- Unstable reads (not evaluated): ${pages.filter((p) => p.stable === false).length}`,
   `- Lane health: week ${lane.week ?? "n/a"}${lane.weekBasis && lane.weekBasis !== "last complete ISO week" ? ` (basis: ${lane.weekBasis}; the 50% quarantine and 20% depth gates need a complete week and were not applied)` : ""} · ${lane.lanes.length} measured lanes · ${lane.quarantined.length} quarantined · comparison_depth ${lane.comparisonDepth ? (lane.comparisonDepth.ratio * 100).toFixed(1) + "%" : "n/a"}${lane.depthGateApplied === false ? " (gate not applied — partial basis)" : ""}`,
   `- Today (partial, ${lane.today?.day || "n/a"}): ${lane.today ? `${lane.today.lanes.length} measured lanes · ${lane.today.breaches.length} today breaches (must-carry floor + zero-success rule)` : "not published by the served head"}`,
@@ -1388,7 +1442,13 @@ const runLine = [
       : closed.map((c) => `[${c.identifier}](/REEA/issues/${c.identifier}) ${c.reason}${c.supersededBy ? ` by ${c.supersededBy}` : ""}`).join("; ")
   }`,
   FORCE_BREACH ? "- Mode: **negative control** (one synthetic coverage breach injected to exercise the filing path)." : null,
-  clean ? "- Result: **clean** — no coverage or lane breach." : `- Result: **breach** — see ${[...filed, ...deduped].map((f) => `[${f.identifier}](/REEA/issues/${f.identifier})`).join(", ") || "dry run"}.`,
+  !headStable
+    ? "- Result: **VOID** — the served head moved mid-run; nothing was filed and no run record was posted."
+    : clean
+      ? "- Result: **clean** — no coverage or lane breach."
+      : erroredCount > 0 && breaches.length === 0
+        ? `- Result: **degraded** — ${erroredCount}/${pagesChecked} panel loads failed; no breach was measured on the ${evaluatedCount} loads that settled, so this run does not claim a clean panel.`
+        : `- Result: **breach** — see ${[...filed, ...deduped].map((f) => `[${f.identifier}](/REEA/issues/${f.identifier})`).join(", ") || "dry run"}.`,
   lane.quarantined.length
     ? `- Quarantined: ${lane.quarantined.map((q) => `${q.merchant} ${(q.successRate * 100).toFixed(1)}% (owner ${q.owner}, re-check ${q.recheckAt})`).join("; ")}`
     : "- Quarantined: none.",
