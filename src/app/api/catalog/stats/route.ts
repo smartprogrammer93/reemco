@@ -60,7 +60,14 @@ export async function GET() {
             having count(distinct o.retailer_id) >= 2
           ) matched) as matched_products,
          (select count(*)::int from products where family_id is not null) as variant_products,
-         (select count(*)::int from review_queue where status = 'pending') as review_pending`,
+         (select count(*)::int from review_queue where status = 'pending') as review_pending,
+         -- Matcher v2 review queue by decision kind, so the board can read
+         -- which guard is asking for a human (variant links, price outliers,
+         -- identity conflicts, new brands, low-confidence joins).
+         (select coalesce(jsonb_object_agg(kind, n), '{}'::jsonb) from (
+            select kind, count(*)::int as n from review_queue
+             where status = 'pending' group by kind
+          ) by_kind) as review_pending_by_kind`,
     );
     const runs = await db.query(
       `select r.slug as retailer, run.kind, run.status, run.started_at, run.finished_at,
