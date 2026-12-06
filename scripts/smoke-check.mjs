@@ -436,7 +436,15 @@ await step(7, "deployed results notes carry every registered adapter (REEA-238/2
   // failures in W47, 365/365 in W48 — see DEFAULT_RETIRED_LANES in
   // src/lib/collect/lane-health.ts). It stays REGISTERED and tested, and the
   // canary path re-admits it; when that happens, put it back here.
-  const required = ["Xcite", "Blink", "Eureka", "Sultan Center", "Jarir", "Amazon.eg", "Quadra Stores", "Lulu Hypermarket"];
+  //
+  // REEA-1770: "Jarir" and "Amazon.eg" left the dispatch set with the Kuwait-
+  // only scope rule (Recovery Plan §2.5 — see DISABLED_LANES in
+  // src/lib/collect/lane-health.ts). They are still REGISTERED and tested, and
+  // they come back as NEW Kuwait-scoped lanes (Jarir KW, Amazon.ae), at which
+  // point those new names belong here. Leaving them in this list makes step 7
+  // fail deterministically on a healthy Kuwait-only build — the same lying-gate
+  // defect this comment block documents.
+  const required = ["Xcite", "Blink", "Eureka", "Sultan Center", "Quadra Stores", "Lulu Hypermarket"];
   // REEA-1221 — the served document carries the flushes that landed inside the
   // stream window, so a lane that settles after the last flush is absent from
   // its notes even though the build dispatched it (measured 2026-11-26: the
