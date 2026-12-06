@@ -39,7 +39,7 @@ describe("REEA-1802 mobile LCP and catalog cache gates", () => {
     expect(lcp).toContain("1.6 * 1024 * 1024");
     expect(lcp).toContain("750 * 1024");
     expect(lcp).toContain("latency: 150");
-    expect(lcp).toContain("CPU_THROTTLE = 4");
+    expect(lcp).toMatch(/LCP_CPU_THROTTLE \?\? 4/);
     expect(lcp).toContain("width: 375");
     expect(lcp).toContain("height: 812");
     expect(lcp).toContain("largest-contentful-paint");

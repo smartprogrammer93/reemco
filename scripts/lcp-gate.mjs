@@ -67,7 +67,7 @@ const RUNS_ARG = Number(argValue("--runs") || RUNS);
 
 const VIEWPORT = { width: 375, height: 812 };
 const FAST_4G = { offline: false, latency: 150, downloadThroughput: (1.6 * 1024 * 1024) / 8, uploadThroughput: (750 * 1024) / 8 };
-const CPU_THROTTLE = 4;
+const CPU_THROTTLE = Number(process.env.LCP_CPU_THROTTLE ?? 4);
 const SETTLE_MS = 2500;
 
 function log(line) {
