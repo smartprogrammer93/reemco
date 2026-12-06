@@ -85,7 +85,8 @@ function electronicsFetch() {
     }
 
     if (host.endsWith("algolia.net")) {
-      return json(eurekaAlgolia);
+      // The fake index holds the three fixture hits in every price bucket.
+      return json({ ...eurekaAlgolia, nbHits: 3, nbPages: 1 });
     }
 
     if (host === "www.eureka.com.kw" && parsed.pathname === "/list/getsngitmdet") {

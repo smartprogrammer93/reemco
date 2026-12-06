@@ -1,11 +1,11 @@
 /**
  * Eureka (eureka.com.kw) ingester.
  *
- * `listProducts()` reads the storefront's live Algolia index to enumerate the
- * catalog (4,883 items, a handful of paced requests), then reads each item
- * from the retailer's own item service — the same call its product page makes
- * — so every catalog item carries the price, stock, gallery, description and
- * the published Model / Item No identifiers.
+ * `listProducts()` enumerates the storefront's live Algolia inventory — price-
+ * partitioned because the index paginates only its first 3,000 records — then
+ * reads each item from the retailer's own item service (the same call its
+ * product page makes) so every catalog item carries the price, stock, gallery,
+ * description and the published Model / Item No identifiers.
  *
  * `getProduct()` and `refreshOffer()` read one item from the same service.
  */
@@ -27,11 +27,14 @@ import {
   parseItem,
 } from "./parse";
 
+/** The index answers 1,000 records per page but paginates only the first 3,000. */
 const PAGE_SIZE = 1000;
-const MAX_PAGES = 20;
+const MAX_HITS_PER_QUERY = 3000;
 /** Item reads in flight; the politeness gate still spaces every request start. */
 const DETAIL_CONCURRENCY = 20;
 const REQUEST_TIMEOUT_MS = 30_000;
+const COUNT_BATCH = 12;
+const MAX_SPLIT_DEPTH = 12;
 const APP_ID_PATTERN = /^[A-Z0-9]{10}$/;
 const SEARCH_KEY_PATTERN = /^[a-z0-9]{32}$/;
 
@@ -39,6 +42,42 @@ interface AlgoliaPage {
   hits?: unknown[];
   nbHits?: unknown;
   nbPages?: unknown;
+}
+
+interface Bucket {
+  lo: number;
+  hi: number | null;
+  depth: number;
+}
+
+const INITIAL_BANDS: Bucket[] = [
+  { lo: 0, hi: 1, depth: 0 },
+  { lo: 1, hi: 5, depth: 0 },
+  { lo: 5, hi: 10, depth: 0 },
+  { lo: 10, hi: 25, depth: 0 },
+  { lo: 25, hi: 50, depth: 0 },
+  { lo: 50, hi: 100, depth: 0 },
+  { lo: 100, hi: 200, depth: 0 },
+  { lo: 200, hi: 500, depth: 0 },
+  { lo: 500, hi: 1000, depth: 0 },
+  { lo: 1000, hi: 2000, depth: 0 },
+  { lo: 2000, hi: 5000, depth: 0 },
+  { lo: 5000, hi: null, depth: 0 },
+];
+
+function numericFiltersOf(bucket: Bucket): string[] {
+  return bucket.hi === null ? [`clprc>=${bucket.lo}`] : [`clprc>=${bucket.lo}`, `clprc<${bucket.hi}`];
+}
+
+function splitOf(bucket: Bucket): Bucket[] | null {
+  if (bucket.depth >= MAX_SPLIT_DEPTH) return null;
+  const hi = bucket.hi ?? Math.max(bucket.lo * 2, bucket.lo + 1);
+  const mid = Math.round(((bucket.lo + hi) / 2) * 1000) / 1000;
+  if (mid <= bucket.lo || mid >= hi) return null;
+  return [
+    { lo: bucket.lo, hi: mid, depth: bucket.depth + 1 },
+    { lo: mid, hi: bucket.hi === null ? null : hi, depth: bucket.depth + 1 },
+  ];
 }
 
 /**
@@ -63,22 +102,61 @@ async function algoliaCredentials(ctx: IngestContext): Promise<{ appId: string; 
   return { appId: EUREKA_ALGOLIA_APP_ID, searchKey: EUREKA_ALGOLIA_SEARCH_KEY };
 }
 
-async function readIndexPage(
+async function queryIndex(
   ctx: IngestContext,
   credentials: { appId: string; searchKey: string },
-  page: number,
+  params: Record<string, string | number>,
 ): Promise<AlgoliaPage> {
   const url =
     `https://${credentials.appId}-dsn.algolia.net/1/indexes/${ALGOLIA_INDEX}/query` +
     `?x-algolia-application-id=${credentials.appId}&x-algolia-api-key=${credentials.searchKey}`;
+  const query = Object.entries(params)
+    .map(([key, value]) => `${key}=${encodeURIComponent(String(value))}`)
+    .join("&");
   const response = await ctx.fetch(url, {
     method: "POST",
     headers: { "content-type": "application/json", accept: "application/json" },
-    body: JSON.stringify({ params: `query=&hitsPerPage=${PAGE_SIZE}&page=${page}` }),
+    body: JSON.stringify({ params: query }),
     signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
   });
   if (!response.ok) throw new Error(`Eureka Algolia answered HTTP ${response.status}`);
   return (await response.json()) as AlgoliaPage;
+}
+
+/** Partition the price range into buckets the index can page through completely. */
+async function* buckets(
+  ctx: IngestContext,
+  credentials: { appId: string; searchKey: string },
+): AsyncGenerator<{ bucket: Bucket; count: number }> {
+  const queue = [...INITIAL_BANDS];
+  while (queue.length > 0) {
+    const batch = queue.splice(0, COUNT_BATCH);
+    const results = await Promise.all(
+      batch.map((bucket) =>
+        queryIndex(ctx, credentials, {
+          query: "",
+          hitsPerPage: 0,
+          numericFilters: JSON.stringify(numericFiltersOf(bucket)),
+        }),
+      ),
+    );
+    for (const [index, bucket] of batch.entries()) {
+      const nbHits = (results[index] as { nbHits?: unknown })?.nbHits;
+      const count = typeof nbHits === "number" && nbHits > 0 ? nbHits : 0;
+      if (count === 0) continue;
+      if (count <= MAX_HITS_PER_QUERY) {
+        yield { bucket, count };
+        continue;
+      }
+      const split = splitOf(bucket);
+      if (!split) {
+        ctx.log("eureka: bucket unsplittable", { lo: bucket.lo, hi: bucket.hi, count });
+        yield { bucket, count };
+        continue;
+      }
+      queue.push(...split);
+    }
+  }
 }
 
 async function readItem(id: string, ctx: IngestContext): Promise<RawProduct | null> {
@@ -113,16 +191,26 @@ export const eurekaSource: RetailerSource = {
   async *listProducts(ctx: IngestContext): AsyncIterable<RawProduct> {
     const credentials = await algoliaCredentials(ctx);
     const hits = new Map<string, unknown>();
-    for (let page = 0; page < MAX_PAGES; page += 1) {
-      const result = await readIndexPage(ctx, credentials, page);
-      const pageHits = Array.isArray(result.hits) ? result.hits : [];
-      for (const hit of pageHits) {
-        const id = (hit as { objectID?: unknown }).objectID;
-        if (id != null && String(id).trim()) hits.set(String(id).trim(), hit);
+    for await (const { bucket, count } of buckets(ctx, credentials)) {
+      const pages = Math.min(Math.ceil(count / PAGE_SIZE), MAX_HITS_PER_QUERY / PAGE_SIZE);
+      const results = await Promise.all(
+        Array.from({ length: pages }, (_, page) =>
+          queryIndex(ctx, credentials, {
+            query: "",
+            hitsPerPage: PAGE_SIZE,
+            page,
+            numericFilters: JSON.stringify(numericFiltersOf(bucket)),
+          }),
+        ),
+      );
+      for (const result of results) {
+        const pageHits = Array.isArray(result.hits) ? result.hits : [];
+        for (const hit of pageHits) {
+          const id = (hit as { objectID?: unknown }).objectID;
+          if (id != null && String(id).trim()) hits.set(String(id).trim(), hit);
+        }
       }
-      const nbPages = typeof result.nbPages === "number" ? result.nbPages : 0;
-      ctx.log("eureka: index page", { page, hits: pageHits.length, nbPages });
-      if (pageHits.length === 0 || page + 1 >= nbPages) break;
+      ctx.log("eureka: bucket swept", { lo: bucket.lo, hi: bucket.hi, count, indexed: hits.size });
     }
 
     let seen = 0;
