@@ -109,6 +109,21 @@ export async function loadReviewQueue(db: CatalogDb, limit = REVIEW_LIMIT): Prom
   }));
 }
 
+/** Pending counts per review kind, so the page can state what is actually queued. */
+export async function reviewKindCounts(db: CatalogDb): Promise<Record<string, number>> {
+  const { rows } = await db.query<{ kind: string; count: number }>(
+    "select kind, count(*)::int as count from review_queue where status = 'pending' group by kind order by count desc",
+  );
+  const counts: Record<string, number> = {};
+  for (const row of rows) counts[row.kind] = row.count;
+  return counts;
+}
+
+export async function aliasCount(db: CatalogDb): Promise<number> {
+  const { rows } = await db.query<{ count: number }>("select count(*)::int as count from aliases");
+  return rows[0]?.count ?? 0;
+}
+
 export async function pendingReviewCount(db: CatalogDb): Promise<number> {
   const { rows } = await db.query<{ count: number }>(
     "select count(*)::int as count from review_queue where status = 'pending'",

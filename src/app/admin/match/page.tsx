@@ -1,7 +1,13 @@
 import Link from "next/link";
 import { catalogDb } from "@/lib/catalog/db";
-import { ago, stamp } from "@/lib/admin/format";
-import { listAliases, loadReviewQueue } from "@/lib/admin/review";
+import { ago, count, stamp } from "@/lib/admin/format";
+import {
+  aliasCount,
+  listAliases,
+  loadReviewQueue,
+  pendingReviewCount,
+  reviewKindCounts,
+} from "@/lib/admin/review";
 import {
   acceptReview,
   createAlias,
@@ -63,10 +69,16 @@ export default async function MatchPage({ searchParams }: Props) {
 
   let queue;
   let aliases;
+  let pendingTotal;
+  let kindCounts;
+  let aliasTotal;
   try {
     const db = catalogDb();
     queue = await loadReviewQueue(db);
     aliases = await listAliases(db);
+    pendingTotal = await pendingReviewCount(db);
+    kindCounts = await reviewKindCounts(db);
+    aliasTotal = await aliasCount(db);
   } catch (cause) {
     return (
       <section>
@@ -98,13 +110,16 @@ export default async function MatchPage({ searchParams }: Props) {
       ) : null}
 
       <div>
-        <h2 className="text-lg font-semibold">Review queue ({queue.length})</h2>
+        <h2 className="text-lg font-semibold">Review queue ({count(pendingTotal)} pending)</h2>
         <p className="mb-2 text-xs text-neutral-600">
-          Basis: <code>review_queue.status = &apos;pending&apos;</code>. Kinds are the matcher&apos;s
-          own: <code>join</code> (applied but unproven), <code>conflict</code> (two products kept
-          apart), <code>variant</code>, <code>price_outlier</code> (offer far below the card median)
-          and <code>new_brand</code>. Accepting a conflict merges the products; rejecting a join
-          splits the listing back off.
+          Basis: <code>review_queue.status = &apos;pending&apos;</code> at the read time above
+          {Object.keys(kindCounts).length > 0
+            ? `: ${Object.entries(kindCounts)
+                .map(([kind, n]) => `${kind} ${count(n)}`)
+                .join(" · ")}`
+            : ""}
+          . The newest {queue.length} are shown. Accepting a conflict merges the two products;
+          rejecting a join splits the listing back off; every decision is cached as a title alias.
         </p>
         {queue.length === 0 ? (
           <p className="text-sm text-neutral-500">Nothing waiting.</p>
@@ -183,11 +198,11 @@ export default async function MatchPage({ searchParams }: Props) {
       </div>
 
       <div>
-        <h2 className="text-lg font-semibold">Aliases ({aliases.length})</h2>
+        <h2 className="text-lg font-semibold">Aliases ({count(aliasTotal)} cached)</h2>
         <p className="mb-2 text-xs text-neutral-600">
           Spellings the matcher has cached (title, brand, model or LLM decision). Normalized form is
           trimmed, upper-cased and whitespace-collapsed. Editing one reassigns the spelling to a
-          product slug.
+          product slug. The newest {aliases.length} are shown.
         </p>
         {aliases.length === 0 ? (
           <p className="mb-3 text-sm text-neutral-500">No aliases cached yet.</p>

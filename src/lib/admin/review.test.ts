@@ -11,6 +11,7 @@ import {
   listAliases,
   loadReviewQueue,
   mergeProducts,
+  reviewKindCounts,
   normalizeAlias,
   pendingReviewCount,
   updateAlias,
@@ -111,6 +112,7 @@ describe("match review queue", () => {
       candidateSlug: "bd-air-fryer",
     });
     expect(await pendingReviewCount(db)).toBe(1);
+    expect(await reviewKindCounts(db)).toEqual({ conflict: 1 });
   });
 
   it("accepting a conflict merges the two products and caches the alias", async () => {
