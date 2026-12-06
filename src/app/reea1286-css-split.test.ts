@@ -70,7 +70,6 @@ function selectorsOf(css: string): string[] {
  */
 const RESULTS_SELECTORS = [
   ".rc-card",
-  ".rc-shelf",
   ".rc-offer-row",
   ".rc-offer-line",
   ".rc-price-block",
@@ -102,7 +101,6 @@ const SURFACE_ROUTES = [
   "src/app/about/page.tsx",
   "src/app/privacy/page.tsx",
   "src/app/contact/page.tsx",
-  "src/app/c/[slug]/page.tsx",
   "src/app/product/[productId]/page.tsx",
   "src/app/product/loading.tsx",
 ];

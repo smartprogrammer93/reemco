@@ -8,6 +8,7 @@
  * not an invented listing.
  */
 import type { CatalogDb } from "@/lib/catalog/db";
+import { validatedDrops } from "@/lib/catalog/validated-price";
 
 export interface CatalogCategory {
   slug: string;
@@ -30,6 +31,16 @@ export interface CategoryProduct {
   offerCount: number;
   lowestTotalKwd: string;
   imageUrl: string | null;
+  /** The category this row belongs to (the page's own slug). */
+  categorySlug: string;
+  /** Distinct Kuwait store names with a fresh in-stock offer. */
+  stores: string[];
+  /** At least one fresh in-stock offer carries the official-agent warranty. */
+  official: boolean;
+  /** At least one fresh in-stock offer states a same-day ETA. */
+  deliveryToday: boolean;
+  /** The validated was-price, when our own price_history observed one. */
+  wasPriceKwd: string | null;
 }
 
 export interface CategoryRead {
@@ -37,6 +48,8 @@ export interface CategoryRead {
   products: CategoryProduct[];
   /** Products in this category with at least one fresh in-stock offer. */
   total: number;
+  /** Newest fresh offer timestamp behind this category (ISO), if any. */
+  catalogUpdatedAt: string | null;
 }
 
 export interface CategoriesOptions {
@@ -189,19 +202,95 @@ export async function readCategory(
     [now, slug, limit],
   );
 
+  const productIds = products.rows.map((row) => row.id);
+  const facts = productIds.length
+    ? await db.query<{
+        product_id: string;
+        stores: string[];
+        official: boolean;
+        delivery_today: boolean;
+      }>(
+        `select o.product_id,
+                array_agg(distinct r.name) as stores,
+                bool_or(o.warranty_type = 'official') as official,
+                bool_or(coalesce(o.delivery_eta, '') ~* '(today|same[ -]?day|اليوم)') as delivery_today
+           from offers o
+           join retailers r on r.id = o.retailer_id
+          where o.product_id = any($2::uuid[])
+            and ${KUWAIT_RETAILER} and ${FRESH_OFFERS}
+          group by o.product_id`,
+        [now, productIds],
+      )
+    : { rows: [] as { product_id: string; stores: string[]; official: boolean; delivery_today: boolean }[] };
+  const factsByProduct = new Map(facts.rows.map((row) => [row.product_id, row]));
+
+  // The offer that carries each product's "from" price: the cheapest total
+  // among fresh in-stock KW offers. Its validated drop, if any, is the card's
+  // was-price — a drop on a non-cheapest offer is not the card's drop.
+  const bestOffers = productIds.length
+    ? await db.query<{ product_id: string; best_offer_id: string }>(
+        `select distinct on (o.product_id)
+                o.product_id, o.id as best_offer_id
+           from offers o
+           join retailers r on r.id = o.retailer_id
+          where o.product_id = any($2::uuid[])
+            and ${KUWAIT_RETAILER} and ${FRESH_OFFERS}
+          order by o.product_id,
+                   (o.price_kwd + coalesce(o.delivery_fee_kwd, 0)) asc,
+                   o.fetched_at desc`,
+        [now, productIds],
+      )
+    : { rows: [] as { product_id: string; best_offer_id: string }[] };
+
+  const bestOfferIds = bestOffers.rows.map((row) => row.best_offer_id);
+  const drops = bestOfferIds.length
+    ? await validatedDrops(db, {
+        now: options.now,
+        offerIds: bestOfferIds,
+        minDropPercent: 0,
+      })
+    : [];
+  const wasByProduct = new Map<string, string>();
+  for (const drop of drops) wasByProduct.set(drop.productId, drop.wasPriceKwd);
+
+  const freshness = await db.query<{ updated_at: Date | string | null }>(
+    `select max(o.fetched_at) as updated_at
+       from offers o
+       join retailers r on r.id = o.retailer_id
+       join products p on p.id = o.product_id
+      where p.category_id = (select id from categories where slug = $2)
+        and p.status = 'active'
+        and ${KUWAIT_RETAILER} and ${FRESH_OFFERS}`,
+    [now, slug],
+  );
+  const updatedAt = freshness.rows[0]?.updated_at ?? null;
+
   return {
     category: categoryOf(category),
-    products: products.rows.map((row) => ({
-      id: row.id,
-      slug: row.slug,
-      titleEn: row.title_en,
-      titleAr: row.title_ar,
-      brand: row.brand,
-      storeCount: row.store_count,
-      offerCount: row.offer_count,
-      lowestTotalKwd: row.lowest_total_kwd,
-      imageUrl: row.image_url,
-    })),
+    products: products.rows.map((row) => {
+      const fact = factsByProduct.get(row.id);
+      return {
+        id: row.id,
+        slug: row.slug,
+        titleEn: row.title_en,
+        titleAr: row.title_ar,
+        brand: row.brand,
+        storeCount: row.store_count,
+        offerCount: row.offer_count,
+        lowestTotalKwd: row.lowest_total_kwd,
+        imageUrl: row.image_url,
+        categorySlug: category.slug,
+        stores: fact?.stores ?? [],
+        official: fact?.official === true,
+        deliveryToday: fact?.delivery_today === true,
+        wasPriceKwd: wasByProduct.get(row.id) ?? null,
+      };
+    }),
     total: totalRow.rows[0]?.total ?? 0,
+    catalogUpdatedAt: updatedAt
+      ? updatedAt instanceof Date
+        ? updatedAt.toISOString()
+        : new Date(updatedAt).toISOString()
+      : null,
   };
 }

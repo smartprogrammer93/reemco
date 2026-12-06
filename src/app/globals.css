@@ -1468,33 +1468,9 @@ html[lang="ar"] .coverage-line.has-status {
   background: var(--rc-surface);
   border-block-end: 1px solid var(--rc-line);
 }
-.rc-header-inner {
 
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--rc-space-4);
-  inline-size: 100%;
-  max-inline-size: var(--rc-layout-max-w);
-  margin-inline: auto;
-  padding-inline: var(--rc-gutter);
-  padding-block: var(--rc-space-2);
-}
-.rc-brand {
 
-  display: inline-flex;
-  align-items: center;
-  min-block-size: var(--rc-tap);
-  flex: 0 0 auto;
-}
-.rc-wordmark {
 
-  font: 700 22px/1 var(--rc-font-display);
-  letter-spacing: -0.03em;
-  color: var(--rc-ink);
-  text-decoration: none;
-  white-space: nowrap;
-}
 .rc-wordmark .dot {
 
   color: var(--rc-primary);
@@ -1537,13 +1513,7 @@ html[lang="ar"] .coverage-line.has-status {
   color: var(--rc-muted);
   pointer-events: none;
 }
-.rc-header-actions {
 
-  display: flex;
-  align-items: center;
-  gap: var(--rc-space-1);
-  margin-inline-start: auto;
-}
 .rc-icon-btn,
 .rc-lang-btn {
 
@@ -1589,16 +1559,9 @@ html[lang="ar"] .coverage-line.has-status {
   color: var(--rc-primary);
 }
 /* Menu panel: a real navigation surface, never a decorative icon. */
-.rc-menu {
 
-  position: relative;
-}
 @media (max-width: 640px){
-.rc-header-inner {
 
-    row-gap: 4px;
-    padding-block: 4px;
-  }
 .rc-header-search {
 
     flex-basis: 100%;
@@ -1871,20 +1834,9 @@ html[lang="ar"] .coverage-line.has-status {
   color: var(--rc-status-unverified);
 }
 /* ---------- Shelf + comparison card ---------- */
-.rc-shelf {
 
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: var(--rc-space-4);
-  padding-block: var(--rc-space-4) var(--rc-section-pad);
-  align-items: stretch;
-}
 @media (min-width: 1280px){
-.rc-shelf {
 
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: var(--rc-space-5);
-  }
 }
 .rc-card {
 
@@ -2949,44 +2901,16 @@ html[lang="ar"] .rc-share-row-live {
 /* REEA-1276 — separator + action as ONE non-breaking unit. The old markup made
    them sibling flex items, so at 375 EN the row wrapped between them and line 1
    ended on a dangling "—". A wrap now moves the whole "— Show all" tail. */
-.rc-hidden-escape-tail {
 
-  display: inline-flex;
-  flex-wrap: nowrap;
-  align-items: center;
-  flex: none;
-  max-inline-size: 100%;
-}
-.rc-hidden-escape-sep {
 
-  white-space: pre;
-}
-.rc-hidden-escape-action {
 
-  min-block-size: 44px;
-  min-inline-size: 44px;
-  /* REEA-1276 — tightened from space-2 so the tail fits the 375 EN case-b
-     column; the 44px min tap target is unchanged. */
-  padding-inline: var(--rc-space-1);
-  border: 0;
-  background: none;
-  color: var(--rc-primary-deep);
-  font: inherit;
-  font-weight: 700;
-  text-decoration: underline;
-  cursor: pointer;
-  flex: none;
-}
 @media (prefers-color-scheme: dark){
 :root:not([data-theme="light"]) .rc-hidden-escape {
 
     background: var(--rc-dark-surface-sunken);
     border-color: var(--rc-dark-line);
   }
-:root:not([data-theme="light"]) .rc-hidden-escape-action {
 
-    color: var(--rc-dark-primary);
-  }
 }
 .rc-empty,
 .rc-error-state {
@@ -3141,10 +3065,7 @@ html[lang="ar"] .rc-share-row-live {
   }
 /* First price above y=620 at 375: tighten the shelf entry rhythm without
      shrinking the 100px recognition image or the 44px tap targets. */
-.rc-shelf {
 
-    padding-block-start: 4px;
-  }
 .rc-card {
 
     gap: 12px;
@@ -3423,10 +3344,7 @@ html[lang="ar"] .rc-share-row-live {
   background: var(--rc-dark-surface-sunken);
   border-color: var(--rc-dark-line);
 }
-:root[data-theme="dark"] .rc-hidden-escape-action {
 
-  color: var(--rc-dark-primary);
-}
 :root[data-theme="dark"] .rc-chip[aria-pressed="true"],
 :root[data-theme="dark"] .rc-chip.is-selected {
 
@@ -3497,11 +3415,7 @@ html[lang="ar"] .rc-share-row-live {
 }
 /* ---------- §2.3 — shelf: two columns from 768, 20px gap ---------- */
 @media (min-width: 768px){
-.rc-shelf {
 
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: var(--rc-space-5); /* 20px */
-  }
 }
 /* ---------- §5.2–5.4 — shelf card offer row at ≥641 ---------- */
 @media (min-width: 641px){
@@ -3672,38 +3586,18 @@ h4 {
   letter-spacing: -0.03em;
   line-height: 1.1;
 }
-[dir="rtl"] h1,
-[dir="rtl"] h2,
-[dir="rtl"] h3,
-[dir="rtl"] h4,
-[dir="rtl"] .rc-dateline {
 
-  letter-spacing: 0;
-  text-transform: none;
-}
 @media (min-width: 1024px){
 :root {
  --rc-gutter: 64px; }
 }
 /* ---- 2.6 — wordmark + beam ----------------------------------------- */
-.rc-brand {
- display: inline-flex; align-items: center; text-decoration: none; }
-.rc-wordmark {
 
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  font: 700 22px/1 var(--rc-font-display);
-  letter-spacing: -0.03em;
-  text-transform: lowercase;
-  color: var(--rc-ink);
-}
-.rc-wordmark .rc-beam {
- inline-size: 20px; block-size: 20px; color: var(--rc-primary); flex: none; }
+
+
 .rc-wordmark .dot {
  color: var(--rc-primary); }
-.rc-wordmark-text {
- display: inline-block; }
+
 /* ---- 3.2 — header / navigation / dateline -------------------------- */
 .site-header {
 
@@ -3714,44 +3608,14 @@ h4 {
   border-block-end: 1px solid var(--rc-ink);
   box-shadow: none;
 }
-.rc-header-inner {
 
-  display: flex;
-  align-items: center;
-  gap: var(--rc-space-3);
-  min-block-size: 56px;
-  max-inline-size: var(--rc-layout-max-w);
-  margin-inline: auto;
-  padding-inline: var(--rc-gutter);
-}
-.rc-primary-nav {
- display: none; align-items: center; gap: var(--rc-space-4); }
-.rc-primary-nav a {
 
-  display: inline-flex;
-  align-items: center;
-  min-block-size: 44px;
-  font: 500 12px/1.2 var(--rc-font-body);
-  color: var(--rc-ink);
-  text-decoration: none;
-}
-.rc-primary-nav a:hover,
-.rc-primary-nav a:focus-visible {
- text-decoration: underline; text-underline-offset: 3px; }
-.rc-dateline {
 
-  display: none;
-  margin-inline: auto;
-  font: 600 12px/16px var(--rc-font-mono);
-  letter-spacing: 0.12em;
-  text-transform: uppercase;
-  color: var(--rc-muted);
-  white-space: nowrap;
-}
+
+
 .rc-header-search {
  flex: 1 1 auto; min-inline-size: 0; }
-.rc-header-actions {
- display: flex; align-items: center; gap: var(--rc-space-2); }
+
 .rc-icon-btn,
 .rc-lang-btn {
 
@@ -3770,14 +3634,10 @@ h4 {
 .rc-theme-btn[aria-pressed="true"] {
  background: var(--rc-primary-tint); border-color: var(--rc-primary); color: var(--rc-primary-deep); }
 @media (min-width: 1024px){
-.rc-header-inner {
- min-block-size: 64px; }
-.rc-primary-nav {
- display: flex; }
-.rc-dateline {
- display: inline-block; }
-.rc-wordmark {
- font-size: 24px; }
+
+
+
+
 }
 /* ---- 3.1 / 3.14 — search + controls -------------------------------- */
 .rc-search-field input,
@@ -3878,13 +3738,7 @@ input[type="search"] {
  background: var(--rc-fresh-bg); border-color: var(--rc-fresh); color: var(--rc-fresh); }
 .price-warn {
  background: var(--rc-warn-bg); border: 1px solid var(--rc-warn); color: var(--rc-warn); font: 600 12px/16px var(--rc-font-mono); padding-inline: 6px; text-transform: uppercase; }
-.rc-dateline {
 
-  font: 600 12px/16px var(--rc-font-mono);
-  letter-spacing: 0.12em;
-  text-transform: uppercase;
-  color: var(--rc-muted);
-}
 .rc-hero-search {
 
   display: grid;
@@ -3949,10 +3803,8 @@ input[type="search"] {
  background: var(--rc-line); block-size: 6px; border-radius: 0; }
 .pulse-bar-fill {
  background: var(--rc-primary); border-radius: 0; }
-.rc-shelf {
- display: grid; grid-template-columns: minmax(0, 1fr); gap: 0; padding-block: 8px 48px; }
-.rc-results-grid {
- gap: 0; }
+
+
 .results-viewport-reserve {
  min-block-size: 100svh; }
 @media (min-width: 1024px){
@@ -4134,31 +3986,23 @@ input[type="search"] {
  color: var(--rc-brand-soft); }
 .rc-footer .rc-wordmark .rc-beam {
  color: var(--rc-brand-soft); }
-.rc-colophon-grid {
- display: grid; grid-template-columns: minmax(0, 1fr); gap: 24px; }
+
 .rc-colophon-brand .rc-disclosure {
  color: var(--rc-footer-muted); max-inline-size: 56ch; font: 400 12px/1.6 var(--rc-font-body); }
-.rc-colophon-method {
- font: 600 12px/16px var(--rc-font-mono); letter-spacing: 0.08em; text-transform: uppercase; color: var(--rc-footer-muted); margin-block-start: 12px; }
-.rc-colophon-grid h2 {
- font: 600 12px/16px var(--rc-font-mono); letter-spacing: 0.12em; text-transform: uppercase; color: var(--rc-footer-muted); margin-block-end: 8px; }
-.rc-colophon-grid nav {
- display: flex; flex-direction: column; }
+
+
+
 .rc-colophon-grid nav a,
 .rc-colophon-grid nav .rc-footer-links a {
  display: inline-flex; align-items: center; min-block-size: 44px; font: 500 12px/1.4 var(--rc-font-body); color: var(--rc-footer-ink); text-decoration: none; }
-.rc-colophon-grid nav a:hover,
-.rc-colophon-grid nav a:focus-visible {
- color: var(--rc-brand-soft); text-decoration: underline; text-underline-offset: 3px; }
+
 .rc-colophon-grid .rc-footer-links {
  flex-direction: column; gap: 0; }
 .rc-colophon-grid .rc-lang-btn {
  border-color: var(--rc-footer-muted); color: var(--rc-footer-ink); }
-.rc-footer-legal {
- border-block-start: 1px solid var(--rc-footer-muted); margin-block-start: 24px; padding-block-start: 12px; font: 600 12px/16px var(--rc-font-mono); letter-spacing: 0.08em; text-transform: uppercase; color: var(--rc-footer-muted); }
+
 @media (min-width: 768px){
-.rc-colophon-grid {
- grid-template-columns: minmax(0, 1.6fr) repeat(4, minmax(0, 1fr)); gap: 32px; }
+
 }
 @media (min-width: 1024px){
 .rc-footer {
@@ -4413,68 +4257,15 @@ input[type="search"] {
   border-block-end: 1px solid var(--rc-ink);
   box-shadow: none;
 }
-.rc-header-inner {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--rc-space-3);
-  inline-size: 100%;
-  block-size: auto;
-  /* The Mizan layer set a 56/64px min-block-size here; the bar already owns
-     that height, so the inner row must fill the CONTENT box (55/63px) instead
-     of overflowing the 1px rule by half a pixel on each side. */
-  min-block-size: 56px;
-  max-block-size: none;
-  max-inline-size: var(--rc-layout-max-w);
-  margin-inline: auto;
-  padding-inline: var(--rc-gutter);
-  padding-block: 0;
-  position: relative;
-}
-.rc-brand {
-  flex: 0 0 auto;
-}
-.rc-wordmark {
-  font: 700 22px/1 var(--rc-font-display);
-  letter-spacing: -0.03em;
-}
-.rc-primary-nav {
-  display: none;
-  flex: 0 0 auto;
-  align-items: center;
-  gap: var(--rc-space-4);
-}
-.rc-primary-nav a {
-  display: inline-flex;
-  align-items: center;
-  min-block-size: 40px;
-  font: 500 12px/1.2 var(--rc-font-body);
-  color: var(--rc-ink);
-  text-decoration: none;
-}
+
+
+
+
+
 /* Centred dateline: physical centring is direction-neutral, so AR mirrors the
    surrounding row without shifting the stamp off-centre. */
-.rc-dateline {
-  display: none;
-  position: absolute;
-  left: 50%;
-  top: 50%;
-  transform: translate(-50%, -50%);
-  margin: 0;
-  font: 600 12px/16px var(--rc-font-mono);
-  letter-spacing: 0.12em;
-  text-transform: uppercase;
-  color: var(--rc-muted);
-  white-space: nowrap;
-  pointer-events: none;
-}
-.rc-header-actions {
-  display: flex;
-  flex: 0 0 auto;
-  align-items: center;
-  gap: var(--rc-space-2);
-  margin-inline-start: auto;
-}
+
+
 .rc-header-actions .rc-icon-btn,
 .rc-header-actions .rc-lang-btn {
   box-sizing: border-box;
@@ -4510,28 +4301,16 @@ input[type="search"] {
     min-block-size: 64px;
     max-block-size: 64px;
   }
-  .rc-wordmark {
-    font-size: 24px;
-  }
-  .rc-primary-nav {
-    display: flex;
-  }
-  .rc-dateline {
-    display: inline-block;
-  }
+  
+  
+  
 }
 @media (max-width: 1023px) {
-  .rc-primary-nav,
-  .rc-dateline {
-    display: none;
-  }
+  
 }
 
 /* ---------- REEA-1357 — full-height navigation dialog + scrim ---------- */
-.rc-menu {
-  display: inline-flex;
-  align-items: center;
-}
+
 .rc-menu-dialog {
   box-sizing: border-box;
   position: fixed;
@@ -4563,54 +4342,18 @@ input[type="search"] {
 .rc-menu-dialog::backdrop {
   background: rgb(13 17 23 / 0.6);
 }
-.rc-menu-dialog-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--rc-space-3);
-  padding-block-end: var(--rc-space-3);
-  border-block-end: 1px solid var(--rc-line-strong);
-}
+
 .rc-menu-dialog-title {
   font: 600 12px/16px var(--rc-font-mono);
   letter-spacing: 0.12em;
   text-transform: uppercase;
   color: var(--rc-muted);
 }
-.rc-menu-dialog-nav {
-  display: flex;
-  flex: 1 1 auto;
-  flex-direction: column;
-  gap: 0;
-}
-.rc-menu-dialog-nav a {
-  display: flex;
-  align-items: center;
-  min-block-size: 48px;
-  padding-inline: var(--rc-space-2);
-  border-block-end: 1px solid var(--rc-line);
-  font: 500 16px/1.4 var(--rc-font-body);
-  color: var(--rc-ink);
-  text-decoration: none;
-}
-.rc-menu-dialog-nav a:hover,
-.rc-menu-dialog-nav a:focus-visible {
-  background: var(--rc-primary-tint);
-}
-.rc-menu-dialog-lang {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--rc-space-3);
-  padding-block-start: var(--rc-space-3);
-  border-block-start: 1px solid var(--rc-line-strong);
-}
-.rc-menu-dialog-lang-label {
-  font: 600 12px/16px var(--rc-font-mono);
-  letter-spacing: 0.12em;
-  text-transform: uppercase;
-  color: var(--rc-muted);
-}
+
+
+
+
+
 /* =====================================================================
    REEA-1359 — RESULTS LEDGER TO MIZAN SPEC (§3.3 / §3.4 / §4.2, 375).
    This layer owns the ledger list, its entry anatomy, the 64px collection
@@ -5169,44 +4912,15 @@ input[type="search"] {
    ===================================================================== */
 
 /* Shared page box: 64px gutter at 1280, 1200px content max at >=1328. */
-.rc-page {
-  inline-size: 100%;
-  max-inline-size: calc(var(--rc-layout-max-w) + 2 * var(--rc-gutter));
-  margin-inline: auto;
-  padding-inline: var(--rc-gutter);
-}
+
 
 /* ---- R-08 — 240px sticky results rail + 1fr ledger ------------------ */
-.rc-results-rail {
-  display: none;
-}
-.rc-results-layout {
-  display: block;
-}
+
+
 @media (min-width: 1280px) {
-  .rc-results-layout {
-    display: grid;
-    grid-template-columns: 240px minmax(0, 1fr);
-    gap: 56px;
-    align-items: start;
-  }
-  .rc-results-main {
-    grid-column: 2;
-    grid-row: 1;
-    min-inline-size: 0;
-  }
-  .rc-results-rail {
-    grid-column: 1;
-    grid-row: 1;
-    display: block;
-    position: sticky;
-    top: 16px;
-    align-self: start;
-    min-inline-size: 0;
-    border-block-start: 2px solid var(--rc-ink);
-    background: var(--rc-surface);
-    padding-block: 12px 16px;
-  }
+  
+  
+  
   /* R-09 — the logical grid mirrors automatically: in RTL column 1 is the
      inline-start (right), so the rail lands on the right and the ledger on
      the left with identical geometry. */
@@ -5299,16 +5013,8 @@ input[type="search"] {
   color: var(--rc-muted);
   margin-inline-start: auto;
 }
-.rc-rail-segbar {
-  display: flex;
-  inline-size: 100%;
-  block-size: 6px;
-  margin-block: 8px;
-  background: var(--rc-line);
-}
-.rc-rail-seg {
-  block-size: 6px;
-}
+
+
 .rc-rail-seg.is-answered {
   background: var(--rc-savings);
 }
@@ -5321,57 +5027,14 @@ input[type="search"] {
 .rc-rail-seg.is-collecting {
   background: var(--rc-primary);
 }
-.rc-rail-count {
-  display: block;
-  font: 600 12px/16px var(--rc-font-mono);
-  letter-spacing: 0.04em;
-  color: var(--rc-body-text);
-  overflow-wrap: anywhere;
-}
-[dir="rtl"] .rc-rail-count {
-  letter-spacing: 0;
-}
-.rc-rail-stamp {
-  display: inline-flex;
-  align-items: center;
-  min-block-size: 18px;
-  padding-inline: 6px;
-  margin-block-start: 6px;
-  border: 1px solid var(--rc-warn);
-  background: var(--rc-warn-bg);
-  color: var(--rc-warn);
-  font: 600 12px/16px var(--rc-font-mono);
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-}
-[dir="rtl"] .rc-rail-stamp {
-  letter-spacing: 0;
-  text-transform: none;
-}
-.rc-rail-note {
-  display: block;
-  margin-block-start: 6px;
-  font: 400 12px/16px var(--rc-font-mono);
-  color: var(--rc-muted);
-}
-.rc-rail-disclosure {
-  font: 400 12px/18px var(--rc-font-body);
-  color: var(--rc-muted);
-}
-.rc-rail-disclosure summary {
-  cursor: pointer;
-  font: 600 12px/16px var(--rc-font-mono);
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  color: var(--rc-body-text);
-  min-block-size: 32px;
-  display: flex;
-  align-items: center;
-}
-[dir="rtl"] .rc-rail-disclosure summary {
-  letter-spacing: 0;
-  text-transform: none;
-}
+
+
+
+
+
+
+
+
 
 /* ==========================================================================
    REEA-1362 — state library (loading / partial / degraded / empty / stale).
@@ -5381,58 +5044,14 @@ input[type="search"] {
    disabled under prefers-reduced-motion.
    ========================================================================== */
 
-.rc-collection-strip {
-  box-sizing: border-box;
-  display: grid;
-  gap: 8px;
-  min-block-size: 64px;
-  margin-block: 0 16px;
-  padding: 12px;
-  border: 1px dashed var(--rc-line-strong);
-  background: var(--rc-surface);
-  color: var(--rc-ink);
-}
-.rc-collection-strip[data-phase="partial"],
-.rc-collection-strip[data-phase="stopped"] {
-  border: 1px solid var(--rc-warn);
-  background: var(--rc-warn-bg);
-  padding: 8px;
-}
-.rc-collection-strip[data-phase="complete"] {
-  border: 1px solid var(--rc-line-strong);
-  background: var(--rc-surface);
-}
-.rc-collection-strip-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  flex-wrap: wrap;
-}
-.rc-collection-heading {
-  font: 600 14px/20px var(--rc-font-body);
-  color: var(--rc-ink);
-  min-inline-size: 0;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-.rc-collection-strip[data-phase="partial"] .rc-collection-heading,
-.rc-collection-strip[data-phase="stopped"] .rc-collection-heading {
-  color: var(--rc-warn);
-}
-.rc-collection-bar {
-  display: flex;
-  block-size: 6px;
-  inline-size: 100%;
-  overflow: hidden;
-  background: var(--rc-line);
-  border-radius: 0;
-}
-.rc-collection-bar > i {
-  display: block;
-  block-size: 6px;
-}
+
+
+
+
+
+
+
+
 .rc-collection-bar > .is-answered {
   background: var(--rc-live);
   border-inline-end: 1px solid var(--rc-ink);
@@ -5444,28 +5063,10 @@ input[type="search"] {
 .rc-collection-bar > .is-noresponse {
   background: var(--rc-line-strong);
 }
-.rc-collection-count {
-  font: 600 12px/16px var(--rc-font-mono);
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  color: var(--rc-ink-2, var(--rc-body-text));
-  font-variant-numeric: tabular-nums;
-}
-.rc-collection-strip[data-phase="partial"] .rc-collection-count,
-.rc-collection-strip[data-phase="stopped"] .rc-collection-count {
-  color: var(--rc-warn);
-}
-.rc-collection-note {
-  font: 400 12px/16px var(--rc-font-mono);
-  letter-spacing: 0.04em;
-  color: var(--rc-muted);
-}
-.rc-collection-label {
-  font: 600 12px/16px var(--rc-font-mono);
-  letter-spacing: 0.12em;
-  text-transform: uppercase;
-  color: var(--rc-muted);
-}
+
+
+
+
 
 /* State stamps: 20px high, square icon slot, 9px mono 600 uppercase. */
 .rc-state-stamp .sq {
@@ -6366,9 +5967,7 @@ input[type="search"] {
 .rc-results-head {
   border-block-end: 1px solid var(--rc-line);
 }
-.rc-results-rail {
-  border-block-start: 1px solid var(--rc-line);
-}
+
 .rc-filter-sheet {
   border-block-start: 1px solid var(--rc-line);
 }
@@ -6806,9 +6405,7 @@ input[type="search"] {
   block-size: 44px;
   min-block-size: 44px;
 }
-.rc-results-rail .rc-rail-disclosure summary {
-  min-block-size: 44px;
-}
+
 .rc-share-row-action {
   min-block-size: 44px;
 }
@@ -6922,10 +6519,7 @@ input[type="search"] {
 }
 
 /* REEA-1363 — 44px target floor for the remaining results/header links. */
-.rc-primary-nav a{
-  min-inline-size:44px;
-  justify-content:center;
-}
+
 .rc-filter-bar .rc-chip[class]{
   min-block-size:44px;
 }
@@ -7234,10 +6828,7 @@ html[lang="ar"] *{
     align-items: center;
   }
 }
-.rc-coverage-details {
-  margin-block-start: 8px;
-  max-inline-size: 100%;
-}
+
 /* neutral by default: a settled run with empty lanes is not a failure. */
 .rc-coverage-details .rc-partial {
   background: transparent;
@@ -7309,9 +6900,7 @@ html[lang="ar"] *{
     margin-block-start: 4px;
     font: 400 12px/16px var(--rc-font-body);
   }
-  .rc-coverage-details {
-    margin-block-start: 4px;
-  }
+  
 }
 
 /* REEA-1719 item 1 — second compaction pass after the local 375 measurement
@@ -7353,9 +6942,7 @@ html[lang="ar"] *{
     margin-block-start: 4px !important;
     font: 400 12px/16px var(--rc-font-body);
   }
-  .rc-coverage-details {
-    margin-block-start: 2px;
-  }
+  
 }
 
 /* REEA-1719 item 1 — the results page box's 24px top pad is the last 375

@@ -1,0 +1,131 @@
+import { describe, expect, it } from "vitest";
+import type { DealsRead } from "@/lib/catalog/deals-read";
+import { buildDealsView, parseDealsParams } from "@/lib/deals/view";
+
+const NOW = new Date("2026-12-06T22:00:00.000Z");
+const NOW_MS = NOW.getTime();
+
+function read(): DealsRead {
+  return {
+    generatedAt: NOW.toISOString(),
+    catalogUpdatedAt: "2026-12-06T21:00:00.000Z",
+    total: 2,
+    categories: [
+      { slug: "phones", nameEn: "Phones", nameAr: "الهواتف", count: 1 },
+      { slug: "laptops", nameEn: "Laptops", nameAr: "اللابتوب", count: 1 },
+    ],
+    drops: [
+      {
+        product: {
+          id: "11111111-1111-4111-8111-111111111111",
+          slug: "iphone-17-pro",
+          titleEn: "iPhone 17 Pro 256GB",
+          titleAr: null,
+          brand: "Apple",
+          category: { slug: "phones", nameEn: "Phones", nameAr: "الهواتف" },
+        },
+        offer: {
+          id: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+          retailer: { slug: "xcite", name: "Xcite" },
+          sourceUrl: "https://xcite.example/iphone",
+          fetchedAt: "2026-12-06T21:30:00.000Z",
+          priceKwd: "429.900",
+          deliveryFeeKwd: null,
+          totalKwd: "429.900",
+          warrantyType: "official",
+        },
+        imageUrl: "https://cdn.example/iphone.jpg",
+        wasPriceKwd: "469.900",
+        wasObservedAt: "2026-12-05T10:00:00.000Z",
+        wasObservationId: "1",
+        dropObservedAt: "2026-12-06T19:00:00.000Z",
+        dropObservationId: "2",
+        dropPercent: 9,
+      },
+      {
+        product: {
+          id: "22222222-2222-4222-8222-222222222222",
+          slug: "lg-oled",
+          titleEn: "LG OLED evo 55",
+          titleAr: null,
+          brand: "LG",
+          category: { slug: "tv", nameEn: "TVs", nameAr: "التلفزيونات" },
+        },
+        offer: {
+          id: "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
+          retailer: { slug: "eureka", name: "eureka" },
+          sourceUrl: "https://eureka.example/lg",
+          fetchedAt: "2026-12-06T20:00:00.000Z",
+          priceKwd: "329.900",
+          deliveryFeeKwd: null,
+          totalKwd: "329.900",
+          warrantyType: "unknown",
+        },
+        imageUrl: null,
+        wasPriceKwd: "399.900",
+        wasObservedAt: "2026-12-01T10:00:00.000Z",
+        wasObservationId: "3",
+        dropObservedAt: "2026-12-06T16:00:00.000Z",
+        dropObservationId: "4",
+        dropPercent: 18,
+      },
+    ],
+  };
+}
+
+describe("deals view", () => {
+  it("computes the −% badge from now/was, not from the payload", () => {
+    const view = buildDealsView(read(), parseDealsParams({}), "en", NOW_MS, "/deals");
+    expect(view.rows[0].badge).toBe("−9\u2009%");
+    expect(view.rows[1].badge).toBe("−18\u2009%");
+    for (const row of view.rows) {
+      expect(row.badge).toBe(`−${Math.round((1 - row.now / row.was) * 100)}\u2009%`);
+    }
+  });
+
+  it("derives the relative timestamp from the server clock", () => {
+    const view = buildDealsView(read(), parseDealsParams({}), "en", NOW_MS, "/deals");
+    expect(view.rows[0].dropLabel).toBe("Drop seen 3 hr ago");
+    expect(view.rows[1].dropLabel).toBe("Drop seen 6 hr ago");
+    const ar = buildDealsView(read(), parseDealsParams({}), "ar", NOW_MS, "/ar/deals");
+    expect(ar.rows[0].dropLabel).toBe("انخفض السعر قبل 3 ساعات");
+  });
+
+  it("states the real catalog age in the freshness line", () => {
+    const view = buildDealsView(read(), parseDealsParams({}), "en", NOW_MS, "/deals");
+    expect(view.freshnessLabel).toBe("updated 1 hr ago");
+  });
+
+  it("filters by category and keeps the unfiltered total for View all", () => {
+    const filtered = buildDealsView(
+      { ...read(), drops: read().drops.filter((drop) => drop.product.category?.slug === "phones") },
+      parseDealsParams({ category: "phones" }),
+      "en",
+      NOW_MS,
+      "/deals",
+    );
+    expect(filtered.rows).toHaveLength(1);
+    expect(filtered.total).toBe(2);
+    expect(filtered.viewAllLabel).toBe("View all 2 drops");
+    expect(filtered.chips.find((chip) => chip.slug === "phones")?.active).toBe(true);
+  });
+
+  it("renders the specified empty state copy", () => {
+    const view = buildDealsView(
+      { ...read(), drops: [], total: 0, categories: [] },
+      parseDealsParams({}),
+      "en",
+      NOW_MS,
+      "/deals",
+    );
+    expect(view.empty).toBe(true);
+    expect(view.emptyTitle).toBe("No verified drops today — check back after 6 pm");
+  });
+
+  it("builds the same rows for /deals and /price-drops", () => {
+    const a = buildDealsView(read(), parseDealsParams({}), "en", NOW_MS, "/deals");
+    const b = buildDealsView(read(), parseDealsParams({}), "en", NOW_MS, "/price-drops");
+    expect(a.rows.map((row) => row.productId)).toEqual(b.rows.map((row) => row.productId));
+    expect(a.rows.map((row) => row.badge)).toEqual(b.rows.map((row) => row.badge));
+  });
+});

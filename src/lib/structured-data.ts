@@ -389,7 +389,7 @@ export interface BuildCategoryItemListArgs {
   /** The surface's visible label (the page's own H1 copy), never a rewrite. */
   name: string;
   /** The painted shelf cards, in the order the document paints them. */
-  cards: readonly NormalizedProduct[];
+  cards: readonly { productId: string; title?: string }[];
   /** Absolute serving origin (lib/site-origin.ts). */
   origin: string;
 }

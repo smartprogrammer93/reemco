@@ -239,129 +239,25 @@
   color: var(--rc-ink);
   font-weight: 600;
 }
-.rc-legend-body {
 
-  display: grid;
-  gap: 10px;
-  margin-block-start: var(--rc-space-2);
-  padding: var(--rc-space-3);
-  background: var(--rc-status-bg);
-  border: 1px solid var(--rc-status-border);
-  border-radius: var(--rc-radius-row);
-}
-.rc-legend-row {
 
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr);
-  gap: 10px;
-  align-items: start;
-}
-.rc-legend-row p {
 
-  font: var(--rc-text-small);
-  color: var(--rc-body-text);
-}
-.category-viewport-reserve {
 
-  min-height: 100svh;
-}
-.rc-cat-crumb {
 
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--rc-space-2);
-  font: var(--rc-text-small);
-  color: var(--rc-muted);
-  min-width: 0;
-}
-.rc-cat-crumb a {
 
-  color: var(--rc-body-text);
-  text-decoration: underline;
-  text-underline-offset: 2px;
-}
-.rc-cat-crumb bdi {
 
-  color: var(--rc-ink);
-}
-.rc-cat-hero {
 
-  display: flex;
-  flex-direction: column;
-  gap: var(--rc-space-2);
-  padding-block: var(--rc-space-3) var(--rc-space-4);
-  min-width: 0;
-}
-.rc-cat-kicker {
 
-  display: inline-flex;
-  align-items: center;
-  gap: var(--rc-space-2);
-  font: var(--rc-text-small);
-  color: var(--rc-muted);
-}
-.rc-cat-hero h1 {
 
-  font: var(--rc-text-h1);
-  color: var(--rc-ink);
-  letter-spacing: -0.02em;
-  overflow-wrap: anywhere;
-}
-.rc-cat-blurb {
 
-  font: var(--rc-text-body);
-  color: var(--rc-body-text);
-  max-width: 62ch;
-  overflow-wrap: anywhere;
-}
-.rc-cat-live-note,
-.rc-cat-terms {
 
-  font: var(--rc-text-small);
-  color: var(--rc-muted);
-  max-width: 72ch;
-  overflow-wrap: anywhere;
-}
-.rc-shelf.rc-cat-shelf {
-
-  padding-block: var(--rc-space-3) 0;
-}
 /* REEA-1516 AC-1 — the page-level collection age sits ABOVE the shelf, so it
    must not push the first card: it reserves no fixed height and paints in its
    own boundary. Same type ramp as the settled count line, muted. */
-.rc-cat-age {
 
-  font: var(--rc-text-small);
-  color: var(--rc-muted);
-  margin-block: 0 var(--rc-space-2);
-  overflow-wrap: anywhere;
-}
-.rc-cat-summary {
 
-  display: flex;
-  flex-direction: column;
-  gap: var(--rc-space-2);
-  margin-top: var(--rc-space-5);
-  padding-top: var(--rc-space-3);
-  border-top: 1px solid var(--rc-line);
-  min-width: 0;
-}
-.rc-cat-count-line,
-.rc-cat-thin,
-.rc-cat-partial,
-.rc-cat-coverage {
 
-  font: var(--rc-text-small);
-  color: var(--rc-body-text);
-  overflow-wrap: anywhere;
-}
-.rc-cat-thin,
-.rc-cat-partial,
-.rc-cat-coverage {
 
-  color: var(--rc-muted);
-}
 .rc-cat-other {
 
   margin-top: var(--rc-space-8);
@@ -586,24 +482,9 @@
   color: var(--rc-ink);
   letter-spacing: -0.02em;
 }
-.rc-product-basis {
 
-  font: var(--rc-text-small);
-  color: var(--rc-body-text);
-  margin-block-start: 4px;
-}
-.rc-product-coupon {
 
-  font: var(--rc-text-small);
-  color: var(--rc-body-text);
-  margin-block-start: 4px;
-}
-.rc-product-meta {
 
-  font: var(--rc-text-meta);
-  color: var(--rc-muted);
-  margin-block-start: var(--rc-space-3);
-}
 .rc-hero-offer {
 
   margin-block-start: var(--rc-space-3);
@@ -642,24 +523,12 @@
     padding: var(--rc-space-3);
   }
 }
-.rc-alt-grid {
 
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: var(--rc-space-3);
-  padding-block: var(--rc-space-5);
-}
 @media (max-width: 900px){
-.rc-alt-grid {
 
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
 }
 @media (max-width: 640px){
-.rc-alt-grid {
 
-    grid-template-columns: minmax(0, 1fr);
-  }
 }
 .rc-alt {
 
@@ -697,13 +566,7 @@
   color: var(--rc-dark-ink);
   padding-block: clamp(28px, 4vw, 56px);
 }
-.rc-hero-inner {
 
-  inline-size: 100%;
-  max-inline-size: var(--rc-layout-max-w);
-  margin-inline: auto;
-  padding-inline: var(--rc-gutter);
-}
 .rc-hero h1 {
 
   color: var(--rc-dark-ink);
@@ -737,14 +600,8 @@
 
     display: none;
   }
-.rc-suggestion {
 
-    flex: none;
-  }
-.rc-home-caption {
 
-    margin-block-start: var(--rc-space-2);
-  }
 }
 .rc-suggestions {
 
@@ -753,50 +610,16 @@
   gap: var(--rc-space-2);
   margin-block-start: var(--rc-space-3);
 }
-.rc-suggestion {
 
-  display: inline-flex;
-  align-items: center;
-  min-block-size: var(--rc-tap);
-  padding-inline: 14px;
-  border: 1px solid var(--rc-dark-line-strong);
-  border-radius: var(--rc-radius-pill);
-  color: var(--rc-dark-ink);
-  font: var(--rc-text-small);
-  background: transparent;
-  text-decoration: none;
-}
-.rc-suggestion:hover {
 
-  background: var(--rc-dark-surface-sunken);
-}
 .rc-module {
 
   padding-block: clamp(32px, 4vw, 56px);
   border-block-start: 1px solid var(--rc-line);
 }
-.rc-module-head {
 
-  display: flex;
-  align-items: flex-end;
-  justify-content: space-between;
-  gap: var(--rc-space-4);
-  margin-block-end: var(--rc-space-5);
-  flex-wrap: wrap;
-}
-.rc-module-head h2 {
 
-  font: var(--rc-text-h2);
-  color: var(--rc-ink);
-}
-.rc-live-note {
 
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  font: var(--rc-text-meta);
-  color: var(--rc-muted);
-}
 .rc-pulse {
 
   inline-size: 7px;
@@ -805,25 +628,8 @@
   background: var(--rc-savings);
   flex: none;
 }
-.rc-retailer-strip {
 
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--rc-space-2);
-}
-.rc-retailer {
 
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  block-size: 48px;
-  padding-inline: 14px;
-  background: var(--rc-surface);
-  border: 1px solid var(--rc-line);
-  border-radius: var(--rc-radius-row);
-  font: var(--rc-text-label);
-  color: var(--rc-ink);
-}
 .rc-retailer .logo {
 
   font: 700 16px/1 var(--rc-font-display);
@@ -843,34 +649,15 @@
   background: var(--rc-muted);
 }
 @media (max-width: 640px){
-.rc-retailer {
 
-    flex: 1 1 calc(50% - var(--rc-space-2));
-    justify-content: center;
-    white-space: nowrap;
-  }
-.rc-retailer .rc-retailer-note {
 
-    display: none;
-  }
 }
-.rc-drop-grid {
 
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: var(--rc-space-4);
-}
 @media (max-width: 900px){
-.rc-drop-grid {
 
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
 }
 @media (max-width: 640px){
-.rc-drop-grid {
 
-    grid-template-columns: minmax(0, 1fr);
-  }
 }
 .rc-drop-card {
 
@@ -884,16 +671,7 @@
   align-items: start;
   min-inline-size: 0;
 }
-.rc-drop-thumb {
 
-  position: relative;
-  inline-size: 96px;
-  block-size: 96px;
-  border-radius: var(--rc-image-radius);
-  background: var(--rc-surface);
-  border: 1px solid var(--rc-line);
-  overflow: hidden;
-}
 .rc-drop-card .name {
 
   font: var(--rc-text-title);
@@ -921,52 +699,18 @@
 
     grid-template-columns: 96px minmax(0, 1fr);
   }
-.rc-drop-thumb {
 
-    inline-size: 96px;
-    block-size: 96px;
-  }
 }
-.rc-cat-grid {
 
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: var(--rc-space-3);
-}
 @media (max-width: 900px){
-.rc-cat-grid {
 
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
 }
 @media (max-width: 640px){
-.rc-cat-grid {
 
-    grid-template-columns: minmax(0, 1fr);
-  }
 }
-.rc-cat {
 
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  min-block-size: 56px;
-  padding-inline: 16px;
-  background: var(--rc-surface);
-  border: 1px solid var(--rc-line);
-  border-radius: var(--rc-radius-row);
-  font: var(--rc-text-title);
-  color: var(--rc-ink);
-  text-decoration: none;
-}
-.rc-cat:hover {
 
-  border-color: var(--rc-line-strong);
-}
-.rc-cat .rc-icon-dir {
 
-  color: var(--rc-muted);
-}
 .rc-method-band {
 
   background: var(--rc-surface-sunken);
@@ -1014,15 +758,7 @@
   color: var(--rc-savings);
   flex: none;
 }
-.rc-module-empty {
 
-  background: var(--rc-surface-sunken);
-  border: 1px solid var(--rc-line);
-  border-radius: var(--rc-radius-card);
-  padding: var(--rc-space-5);
-  display: grid;
-  gap: var(--rc-space-2);
-}
 .rc-module-empty .title {
 
   font: var(--rc-text-label);
@@ -1033,28 +769,14 @@
   font: var(--rc-text-small);
   color: var(--rc-body-text);
 }
-.rc-skeleton {
 
-  background: var(--rc-surface);
-  border: 1px solid var(--rc-line);
-  border-radius: var(--rc-radius-card);
-  padding: var(--rc-space-4);
-  display: grid;
-  gap: var(--rc-space-3);
-}
 .rc-sk {
 
   background: var(--rc-skeleton-bg);
   border-radius: var(--rc-radius-control);
 }
-.rc-sk-fill {
 
-  background: var(--rc-skeleton-fill);
-}
-.rc-sk-media {
 
-  block-size: var(--rc-image-card);
-}
 .rc-sk-line {
 
   block-size: 14px;
@@ -1063,54 +785,24 @@
 
   inline-size: 55%;
 }
-.rc-sk-price {
 
-  block-size: 34px;
-  inline-size: 45%;
-}
 @media (prefers-reduced-motion: no-preference){
-.rc-skeleton {
 
-    animation: rc-breathe 1.6s ease-in-out infinite;
-  }
 }
 @media (max-width: 640px){
-.rc-sk-media {
 
-    block-size: var(--rc-image-card-mobile);
-  }
 }
 .rc-empty .rc-suggestions {
 
   justify-content: center;
 }
-.rc-empty .rc-suggestion {
 
-  border-color: var(--rc-line-strong);
-  color: var(--rc-ink);
-}
-.rc-footer-grid {
 
-  display: grid;
-  grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr);
-  gap: var(--rc-space-6);
-}
 @media (max-width: 900px){
-.rc-footer-grid {
 
-    grid-template-columns: minmax(0, 1fr);
-  }
 }
-.rc-market-line {
 
-  font: var(--rc-text-meta);
-  color: var(--rc-muted);
-  margin-block-start: var(--rc-space-3);
-}
-[dir="rtl"] .rc-icon-dir {
 
-  transform: scaleX(-1);
-}
 @media (max-width: 375px){
 .selection-row {
 
@@ -1118,47 +810,16 @@
     flex-wrap: wrap;
   }
 }
-.rc-home-caption {
 
-  margin-block-start: var(--rc-space-4);
-  font: var(--rc-text-small);
-  color: var(--rc-muted);
-}
-.rc-home-live {
 
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  margin-block-start: var(--rc-space-4);
-  font: var(--rc-text-meta);
-  color: var(--rc-muted);
-}
-.rc-home-partial {
 
-  margin-block-start: var(--rc-space-2);
-}
-.rc-drop-baseline {
 
-  margin-block-start: 4px;
-  font: var(--rc-text-small);
-  color: var(--rc-muted);
-}
-.rc-drop-baseline s {
 
-  text-decoration: line-through;
-}
 .rc-drop-checked {
 
   margin-block-start: 6px;
 }
-.rc-method-provenance {
 
-  margin-block-start: var(--rc-space-2);
-  font: var(--rc-text-meta);
-  /* --rc-muted on --rc-surface-sunken measures 4.21:1 (token-diff §5
-     caution); body text carries the 12px line at 9.13:1. */
-  color: var(--rc-body-text);
-}
 @media (max-width: 640px){
 .rc-offers-table .rc-offer-row .rc-price-block,
 .rc-product-hero .rc-offer-row .rc-price-block {
@@ -1207,12 +868,7 @@
     min-block-size: var(--rc-tap);
   }
 }
-.rc-retailer-more {
 
-  color: var(--rc-muted);
-  font: var(--rc-text-meta);
-  justify-content: center;
-}
 @media (max-width: 640px){
 .rc-suggestions {
 
@@ -1224,10 +880,7 @@
 
     display: none;
   }
-.rc-suggestion {
 
-    flex: none;
-  }
 }
 @media (max-width: 640px){
 .rc-alt .name {
@@ -1246,13 +899,7 @@
     align-items: center;
     min-block-size: var(--rc-tap);
   }
-.rc-footer-grid nav a {
 
-    display: inline-flex;
-    align-items: center;
-    min-block-size: var(--rc-tap);
-    min-inline-size: var(--rc-tap);
-  }
 }
 @media (max-width: 640px){
 .rc-product-hero {
@@ -1261,12 +908,7 @@
   }
 }
 @media (max-width: 640px){
-a.rc-live-note {
 
-    display: inline-flex;
-    align-items: center;
-    min-block-size: var(--rc-tap);
-  }
 }
 @media (max-width: 640px){
 .rc-product-hero {
@@ -1277,11 +919,7 @@ a.rc-live-note {
 
     margin-block-start: 8px;
   }
-.rc-product-basis,
-.rc-product-coupon {
 
-    margin-block-start: 2px;
-  }
 .rc-hero-offer {
 
     margin-block-start: 8px;
@@ -1301,11 +939,7 @@ a.rc-live-note {
 
     margin-block-start: 0;
   }
-.rc-product-basis,
-.rc-product-coupon {
 
-    margin-block-start: 0;
-  }
 .rc-hero-offer {
 
     margin-block-start: 0;
@@ -1500,36 +1134,10 @@ a.rc-live-note {
   border-block-end: 2px solid var(--rc-ink);
   padding-block: 24px 40px;
 }
-.rc-hero-inner {
 
-  max-inline-size: var(--rc-layout-max-w);
-  margin-inline: auto;
-  padding-inline: var(--rc-gutter);
-}
-.rc-masthead-top {
 
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: var(--rc-space-3);
-  border-block-end: 1px solid var(--rc-ink);
-  padding-block-end: 12px;
-  margin-block-end: 20px;
-}
-.rc-kicker,
-.rc-home-caption,
-.rc-home-live,
-.rc-live-note,
-.rc-module-head .rc-live-note {
 
-  font: 600 12px/16px var(--rc-font-mono);
-  letter-spacing: 0.12em;
-  text-transform: uppercase;
-  color: var(--rc-muted);
-}
-.rc-kicker {
- color: var(--rc-ink); }
+
 .rc-hero h1 {
 
   font: var(--rc-text-h1);
@@ -1547,28 +1155,10 @@ a.rc-live-note {
 }
 .rc-suggestions {
  display: flex; flex-wrap: wrap; gap: 6px; margin-block-start: 12px; }
-.rc-suggestion {
 
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  min-block-size: var(--rc-tap);
-  padding-inline: 10px;
-  border: 1px solid var(--rc-line-strong);
-  border-radius: var(--rc-radius-chip);
-  background: var(--rc-surface);
-  color: var(--rc-ink);
-  font: 600 12px/16px var(--rc-font-mono);
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-  text-decoration: none;
-}
-.rc-suggestion:hover {
- border-color: var(--rc-primary); color: var(--rc-primary-deep); background: var(--rc-primary-tint); }
-.rc-home-caption {
- margin-block: 20px 0; }
-.rc-home-live {
- margin-block: 24px 8px; display: flex; align-items: center; gap: 6px; }
+
+
+
 .rc-pulse {
  inline-size: 6px; block-size: 6px; background: var(--rc-live); border: 1px solid var(--rc-ink); display: inline-block; }
 @media (min-width: 1024px){
@@ -1578,10 +1168,8 @@ a.rc-live-note {
  font: var(--rc-text-display); max-inline-size: 15ch; }
 .rc-hero .lead {
  font: 400 18px/28px var(--rc-font-body); }
-.rc-hero-inner {
- display: grid; grid-template-columns: minmax(0, 1fr) 380px; gap: 56px; align-items: start; }
-.rc-masthead-top {
- grid-column: 1 / -1; }
+
+
 .rc-hero h1,
 .rc-hero .lead {
  grid-column: 1; }
@@ -1590,32 +1178,23 @@ a.rc-live-note {
 }
 .rc-module {
  border-block-start: 2px solid var(--rc-ink); margin-block-start: 32px; padding-block-start: 16px; }
-.rc-module-head {
- display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: var(--rc-space-3); }
-.rc-module-head h2 {
- font: 700 20px/26px var(--rc-font-display); }
-.rc-module-head .rc-live-note {
- display: inline-flex; align-items: center; gap: 6px; }
-.rc-module-empty {
- border: 1px dashed var(--rc-line-strong); padding: 16px; color: var(--rc-muted); font: var(--rc-text-small); }
+
+
+
+
 .rc-module-empty .title {
  display: block; color: var(--rc-ink); font-weight: 600; }
-.rc-retailer-strip {
- display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); border: 1px solid var(--rc-line); margin-block-start: 12px; }
-.rc-retailer {
- display: grid; grid-template-columns: 1fr auto; gap: 4px; min-block-size: 56px; padding: 8px 10px; border-block-end: 1px solid var(--rc-line); border-inline-end: 1px solid var(--rc-line); }
+
+
 .rc-retailer .logo {
  font: 600 12px/1.3 var(--rc-font-body); color: var(--rc-ink); }
-.rc-retailer-note {
- grid-column: 1 / -1; font: 600 12px/16px var(--rc-font-mono); letter-spacing: 0.08em; text-transform: uppercase; color: var(--rc-muted); }
-.rc-drop-grid {
- display: grid; grid-template-columns: minmax(0, 1fr); gap: 0; margin-block-start: 12px; }
+
+
 .rc-drop-card {
  display: grid; grid-template-columns: 72px minmax(0, 1fr); gap: 12px; padding-block: 12px; border-block-start: 1px solid var(--rc-line); border-radius: 0; background: transparent; box-shadow: none; }
 .rc-drop-card > div {
  min-inline-size: 0; }
-.rc-drop-thumb {
- inline-size: 72px; block-size: 72px; border: 1px solid var(--rc-line); background: var(--rc-surface); }
+
 .rc-drop-card .name {
  font: 600 14px/1.35 var(--rc-font-body); color: var(--rc-ink); text-decoration: none; }
 .rc-drop-card .price {
@@ -1630,14 +1209,10 @@ a.rc-live-note {
 .rc-drop-baseline,
 .rc-drop-checked {
  font: 500 12px/16px var(--rc-font-body); color: var(--rc-muted); overflow-wrap: anywhere; }
-.rc-cat-grid {
- display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); border: 1px solid var(--rc-line); margin-block-start: 12px; }
-.rc-cat {
- display: flex; align-items: center; justify-content: space-between; gap: 8px; min-block-size: var(--rc-tap); padding-inline: 10px; border-block-end: 1px solid var(--rc-line); border-inline-end: 1px solid var(--rc-line); color: var(--rc-ink); text-decoration: none; font: 500 12px/1.3 var(--rc-font-body); }
-.rc-cat:hover {
- background: var(--rc-primary-tint); }
-.rc-icon-dir {
- color: var(--rc-muted); }
+
+
+
+
 .rc-method-band {
  display: grid; gap: 16px; border-block-start: 1px solid var(--rc-line); padding-block-start: 12px; }
 .rc-method-band h3 {
@@ -1651,29 +1226,22 @@ a.rc-live-note {
 .rc-trust-list .tick {
  color: var(--rc-savings); flex: none; }
 @media (min-width: 768px){
-.rc-retailer-strip {
- grid-template-columns: repeat(4, minmax(0, 1fr)); }
-.rc-cat-grid {
- grid-template-columns: repeat(4, minmax(0, 1fr)); }
+
+
 .rc-method-band {
  grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 40px; }
 }
 @media (min-width: 1024px){
-.rc-retailer-strip {
- grid-template-columns: repeat(6, minmax(0, 1fr)); }
-.rc-drop-grid {
- grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 24px; }
+
+
 .rc-drop-card {
  grid-template-columns: 96px minmax(0, 1fr); }
-.rc-drop-thumb {
- inline-size: 96px; block-size: 96px; }
-.rc-module-head h2 {
- font: var(--rc-text-h2); }
+
+
 }
 .rc-results-head .rc-live-note {
  margin-block-start: 8px; }
-.rc-shelf.rc-cat-shelf {
- grid-template-columns: minmax(0, 1fr); }
+
 .rc-product-wrap {
  padding-block: 16px 48px; }
 .rc-product-hero {
@@ -1713,17 +1281,14 @@ a.rc-live-note {
  font: var(--rc-text-h3); }
 .rc-table-head {
  font: 600 12px/16px var(--rc-font-mono); letter-spacing: 0.12em; text-transform: uppercase; color: var(--rc-muted); border-block-end: 1px solid var(--rc-line); padding-block-end: 6px; }
-.rc-alt-grid {
- display: grid; gap: 0; border-block-start: 1px solid var(--rc-line); }
+
 .rc-alt {
  border-block-start: 1px solid var(--rc-line); padding-block: 10px; }
-.rc-skeleton {
- border: 1px dashed var(--rc-line-strong); background: var(--rc-sunken); padding: 12px; }
+
 .rc-sk-line,
 .rc-sk-fill {
  background: var(--rc-line); }
-.rc-sk-fill {
- background: var(--rc-sunken); }
+
 @media (min-width: 1024px){
 .rc-product-hero {
  grid-template-columns: 280px minmax(0, 1fr); gap: 32px; }
@@ -1734,16 +1299,8 @@ a.rc-live-note {
 .rc-price-ruler svg {
  block-size: 72px; }
 }
-.rc-live-note {
- display: inline-flex; align-items: center; gap: 6px; }
-.rc-share-summary {
 
-  border: 1px solid var(--rc-line-strong);
-  border-radius: var(--rc-radius-control);
-  background: var(--rc-surface);
-  color: var(--rc-ink);
-  min-block-size: 40px;
-}
+
 @media (prefers-color-scheme: dark){
 :root:not([data-theme="light"]) .rc-product-media,
 :root:not([data-theme="light"]) .rc-drop-thumb {
@@ -1876,41 +1433,21 @@ body:has(.rc-dateline-strip) .site-header .rc-dateline {
 /* ---- H-04 — hero search card: label 10px mono + 6px gap ------------
    The card wrapper takes the hero's right column at 1280 (spec §4.1:
    380px search card) instead of the bare form doing it. */
-.rc-hero-search-card {
-  margin-block-start: 20px;
-}
-.rc-search-label {
-  display: block;
-  margin-block-end: 6px;
-  font: 600 12px/16px var(--rc-font-mono);
-  letter-spacing: 0.12em;
-  text-transform: uppercase;
-  color: var(--rc-ink-2);
-}
-[dir="rtl"] .rc-search-label {
-  letter-spacing: 0;
-  text-transform: none;
-}
+
+
+
 .rc-hero-search-card .rc-hero-search {
   margin-block-start: 0;
 }
 @media (min-width: 1024px) {
-  .rc-hero-search-card {
-    grid-column: 2;
-    grid-row: 2 / span 2;
-    margin-block-start: 0;
-  }
+  
   .rc-hero-search-card .rc-hero-search {
     max-inline-size: none;
   }
 }
 
 /* ---- H-04 — hint chips are 32px with the 1px strong rule ----------- */
-.rc-suggestion {
-  block-size: 32px;
-  min-block-size: 32px;
-  padding-inline: 10px;
-}
+
 
 /* ---- H-03/H-11 — hero lede 15/23 at 375, 17/27 at 1280 -------------
    Arabic keeps its designed 1.8 leading (§2.3) instead of the EN 23px. */
@@ -1946,26 +1483,8 @@ body:has(.rc-dateline-strip) .site-header .rc-dateline {
    across at 1280. Status is an icon + text stamp (§3.5), never a
    colour-only dot, and the checked-but-not-shown count rides the module
    note so the grid stays six cells. */
-.rc-retailer-strip {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 1px;
-  background: var(--rc-line);
-  border: 1px solid var(--rc-line);
-  margin-block-start: 12px;
-}
-.rc-retailer {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  align-content: center;
-  gap: 4px;
-  block-size: 56px;
-  min-block-size: 56px;
-  padding: 6px 8px;
-  background: var(--rc-surface);
-  border: 0;
-  min-inline-size: 0;
-}
+
+
 .rc-retailer .logo {
   font: 600 12px/1.3 var(--rc-font-body);
   color: var(--rc-ink);
@@ -1973,44 +1492,19 @@ body:has(.rc-dateline-strip) .site-header .rc-dateline {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.rc-retailer-status {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  max-inline-size: 100%;
-  min-block-size: 16px;
-  padding-inline: 4px;
-  border: 1px solid var(--rc-line-strong);
-  background: transparent;
-  color: var(--rc-muted);
-  font: 600 12px/16px var(--rc-font-mono);
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  white-space: nowrap;
-  overflow: hidden;
-}
+
 .rc-retailer-status.is-live {
   background: var(--rc-live);
   border-color: var(--rc-ink);
   color: var(--rc-live-ink);
 }
-.rc-retailer-icon {
-  display: inline-flex;
-  flex: none;
-}
-[dir="rtl"] .rc-retailer-status {
-  letter-spacing: 0;
-  text-transform: none;
-}
+
+
 @media (min-width: 768px) and (max-width: 1023px) {
-  .rc-retailer-strip {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-  }
+  
 }
 @media (min-width: 1024px) {
-  .rc-retailer-strip {
-    grid-template-columns: repeat(6, minmax(0, 1fr));
-  }
+  
 }
 
 /* ---- H-06 — price drops: three 72px ledger rows --------------------
@@ -2022,19 +1516,9 @@ body:has(.rc-dateline-strip) .site-header .rc-dateline {
    line, not a card. */
 /* H-05 — the Warm v1 375 margin leaves a 107px pulse cell; trim the cell
    padding and status tracking so the 12px labels do not clip. */
-.rc-retailer {
-  padding: 6px 4px;
-}
-.rc-retailer-status {
-  letter-spacing: 0.02em;
-}
-.rc-drop-grid {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: 0;
-  margin-block-start: 12px;
-  border-block-start: 1px solid var(--rc-line);
-}
+
+
+
 .rc-drop-card {
   display: grid;
   grid-template-columns: 24px minmax(0, 1fr) auto;
@@ -2052,17 +1536,8 @@ body:has(.rc-dateline-strip) .site-header .rc-dateline {
   box-shadow: none;
   overflow: hidden;
 }
-.rc-drop-rank {
-  font: 600 12px/16px var(--rc-font-mono);
-  letter-spacing: 0.12em;
-  color: var(--rc-muted);
-}
-.rc-drop-main {
-  display: grid;
-  gap: 2px;
-  align-content: center;
-  min-inline-size: 0;
-}
+
+
 .rc-drop-card .name {
   display: -webkit-box;
   -webkit-box-orient: vertical;
@@ -2089,29 +1564,9 @@ body:has(.rc-dateline-strip) .site-header .rc-dateline {
   letter-spacing: 0;
   text-transform: none;
 }
-.rc-drop-live {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  padding-inline: 4px;
-  min-block-size: 14px;
-  border: 1px solid var(--rc-ink);
-  background: var(--rc-live);
-  color: var(--rc-live-ink);
-  font: 600 12px/16px var(--rc-font-mono);
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  white-space: nowrap;
-}
-[dir="rtl"] .rc-drop-live {
-  letter-spacing: 0;
-  text-transform: none;
-}
-.rc-drop-figures {
-  display: grid;
-  gap: 2px;
-  justify-items: end;
-}
+
+
+
 .rc-drop-card .price {
   font: 700 40px/40px var(--rc-font-display);
   letter-spacing: -0.02em;
@@ -2133,46 +1588,18 @@ body:has(.rc-dateline-strip) .site-header .rc-dateline {
   letter-spacing: 0;
   text-transform: none;
 }
-.rc-drop-struck {
-  display: block;
-  margin-block-start: 0;
-  font: 500 12px/16px var(--rc-font-mono);
-  letter-spacing: 0.04em;
-  color: var(--rc-muted);
-  text-decoration: line-through;
-  text-align: end;
-}
-[dir="rtl"] .rc-drop-struck {
-  letter-spacing: 0;
-}
+
+
 
 /* ---- H-11 — 1280 drops (1.4fr) + category index (1fr), 56px gap ----
    One section, two columns; below 1024 the two blocks stack with a rule
    between them. The index keeps two columns so it holds the 1fr rail. */
-.rc-home-split {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: 0;
-}
-.rc-home-split > .rc-split-col + .rc-split-col {
-  margin-block-start: 24px;
-  padding-block-start: 24px;
-  border-block-start: 1px solid var(--rc-line);
-}
-.rc-home-split .rc-cat-grid {
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-}
+
+
+
 @media (min-width: 1024px) {
-  .rc-home-split {
-    grid-template-columns: 1.4fr 1fr;
-    gap: 56px;
-    align-items: start;
-  }
-  .rc-home-split > .rc-split-col + .rc-split-col {
-    margin-block-start: 0;
-    padding-block-start: 0;
-    border-block-start: 0;
-  }
+  
+  
 }
 
 /* =====================================================================
@@ -2279,16 +1706,7 @@ body:has(.rc-dateline-strip) .site-header .rc-dateline {
     animation: none;
   }
 }
-.rc-media-monogram {
-  position: absolute;
-  inset: 0;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  font: 600 clamp(24px, 20%, 56px)/1 var(--rc-font-display);
-  color: var(--rc-muted);
-  letter-spacing: 0.04em;
-}
+
 .rc-image-caption {
   margin-block-start: 6px;
   font: 500 12px/16px var(--rc-font-body);
@@ -2444,13 +1862,7 @@ body:has(.rc-dateline-strip) .site-header .rc-dateline {
   inset-inline-start: 0;
   background: var(--rc-primary);
 }
-.rc-best-answered {
-  margin: 6px 0 0;
-  font: 600 12px/16px var(--rc-font-mono);
-  letter-spacing: 0.1em;
-  text-transform: uppercase;
-  color: var(--rc-muted);
-}
+
 
 /* ---- P-04 ruler: 64px at 375 / 72px at 1280, an aria-hidden SVG and a real
    sr-only carrier table (retailer/price/status). ---- */
@@ -2668,57 +2080,17 @@ body:has(.rc-dateline-strip) .site-header .rc-dateline {
 
 /* ---- P-10 collection log: desktop-only provenance surface, real lane rows,
    40px Collect again, 8px auto-check cadence line. ---- */
-.rc-collection-log {
-  display: none;
-}
+
 @media (min-width: 1024px) {
-  .rc-collection-log {
-    display: block;
-    margin-block-start: 24px;
-    border: 1px solid var(--rc-line);
-    padding: 12px;
-    background: var(--rc-surface);
-  }
+  
 }
-.rc-log-title {
-  margin: 0 0 8px;
-  font: 600 12px/16px var(--rc-font-mono);
-  letter-spacing: 0.12em;
-  text-transform: uppercase;
-  color: var(--rc-ink);
-}
-[dir="rtl"] .rc-log-title {
-  letter-spacing: 0;
-  text-transform: none;
-}
-.rc-log-rows {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-}
-.rc-log-row {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  min-block-size: 36px;
-  border-block-end: 1px solid var(--rc-line);
-  font: 500 12px/18px var(--rc-font-body);
-  color: var(--rc-ink);
-}
-.rc-log-row:last-child {
-  border-block-end: 0;
-}
-.rc-log-state {
-  font: 600 12px/16px var(--rc-font-mono);
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  color: var(--rc-muted);
-}
-[dir="rtl"] .rc-log-state {
-  letter-spacing: 0;
-  text-transform: none;
-}
+
+
+
+
+
+
+
 .rc-log-row.is-done .rc-log-state {
   color: var(--rc-savings);
 }
@@ -2729,29 +2101,9 @@ body:has(.rc-dateline-strip) .site-header .rc-dateline {
 .rc-log-row.is-no-answer .rc-log-state {
   color: var(--rc-error);
 }
-.rc-log-collect {
-  inline-size: 100%;
-  block-size: 40px;
-  min-block-size: 40px;
-  margin-block-start: 12px;
-  border: 1px solid var(--rc-ink);
-  border-radius: 0;
-  background: var(--rc-surface);
-  color: var(--rc-ink);
-  font: 600 12px/18px var(--rc-font-body);
-  cursor: pointer;
-}
-.rc-auto-check {
-  margin: 8px 0 0;
-  font: 600 12px/16px var(--rc-font-mono);
-  letter-spacing: 0.1em;
-  text-transform: uppercase;
-  color: var(--rc-muted);
-}
-[dir="rtl"] .rc-auto-check {
-  letter-spacing: 0;
-  text-transform: none;
-}
+
+
+
 
 /* ---- P-09 sticky bar (375 only): 64px + safe area, 2px ink top border,
    8px mono label, 22px price, 44px CTA. Hidden until the panel scrolls out
@@ -2816,22 +2168,9 @@ body:has(.rc-dateline-strip) .site-header .rc-dateline {
 .rc-variations-section .rc-variants {
   margin-block-start: 8px;
 }
-.rc-product-meta {
-  margin-block-start: 16px;
-  font: 600 12px/16px var(--rc-font-mono);
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-  color: var(--rc-muted);
-}
-[dir="rtl"] .rc-product-meta {
-  letter-spacing: 0;
-  text-transform: none;
-}
-.rc-live-note-row {
-  margin-block-start: 8px;
-  font: 500 12px/18px var(--rc-font-body);
-  color: var(--rc-muted);
-}
+
+
+
 .rc-live-note-row .rc-inline-action {
   color: var(--rc-primary);
 }
@@ -2859,16 +2198,10 @@ body:has(.rc-dateline-strip) .site-header .rc-dateline {
     font: 600 52px/72px var(--rc-font-arabic);
     max-inline-size: 620px;
   }
-  .rc-hero-search-card {
-    position: sticky;
-    top: 16px;
-    align-self: start;
-  }
+  
   /* The home hero shares the page box: 64px margins + a 1200px content max
      (G-09). At 1280 the content measure is 1152px. */
-  .rc-hero-inner {
-    max-inline-size: calc(var(--rc-layout-max-w) + 2 * var(--rc-gutter));
-  }
+  
 }
 
 /* ---- P-10 — four-column offer ledger: rank 32px / retailer 1fr /
@@ -2999,14 +2332,8 @@ body:has(.rc-dateline-strip) .site-header .rc-dateline {
 /* REEA-1363 — the 2x3 retailer pulse strip cannot hold two name+status cells
    at 187.5px; at reflow width it becomes one column and the status wraps. */
 @container (max-width: 240px){
-.rc-retailer-strip {
 
-    grid-template-columns: minmax(0, 1fr);
-  }
-.rc-retailer {
 
-    grid-template-columns: minmax(0, 1fr) auto;
-  }
 .rc-retailer .logo,
 .rc-retailer-status,
 .rc-retailer-note {
@@ -3021,21 +2348,9 @@ body:has(.rc-dateline-strip) .site-header .rc-dateline {
    arrow at 187.5px; at reflow width it becomes one column and the label
    wraps instead of pushing the icon past the viewport. */
 @container (max-width: 240px){
-.rc-cat-grid {
 
-    grid-template-columns: minmax(0, 1fr);
-  }
-.rc-cat {
 
-    min-inline-size: 0;
-    gap: 4px;
-  }
-.rc-cat > span,
-.rc-cat .rc-cat-label {
 
-    min-inline-size: 0;
-    overflow-wrap: anywhere;
-  }
 }
 
 /* REEA-1363 — Mizan Warm product reflow (product-only selectors live in the surfaces sheet). */
@@ -3062,21 +2377,8 @@ body:has(.rc-dateline-strip) .site-header .rc-dateline {
 .rc-drop-card{
   grid-template-columns:24px 72px minmax(0,1fr) auto;
 }
-.rc-drop-thumb{
-  inline-size:72px;
-  block-size:72px;
-  border:1px solid var(--rc-line);
-  border-radius:var(--rc-radius-image);
-  background:var(--rc-surface);
-  overflow:hidden;
-  display:grid;
-  place-items:center;
-}
-.rc-drop-thumb img{
-  inline-size:100%;
-  block-size:100%;
-  object-fit:contain;
-}
+
+
 @media (max-width:640px){
   .rc-product-hero{
     grid-template-columns:minmax(0,1fr);
@@ -3113,20 +2415,8 @@ body:has(.rc-dateline-strip) .site-header .rc-dateline {
     row-gap:6px;
     align-items:start;
   }
-  .rc-drop-main{
-    grid-column:3;
-    grid-row:1;
-    min-inline-size:0;
-  }
-  .rc-drop-figures{
-    grid-column:2 / -1;
-    grid-row:2;
-    display:flex;
-    flex-wrap:wrap;
-    align-items:baseline;
-    gap:8px;
-    justify-items:start;
-  }
+  
+  
   .rc-drop-card .price{
     font:var(--rc-text-price-card);
     white-space:normal;
@@ -3156,11 +2446,7 @@ body:has(.rc-dateline-strip) .site-header .rc-dateline {
 
 /* REEA-1363 — 44px target floor for the home/product links and the
    visually-hidden variant radio (the label is the visual target). */
-.rc-live-note{
-  min-block-size:44px;
-  display:inline-flex;
-  align-items:center;
-}
+
 .rc-variant-input{
   position:absolute;
   inset:0;
@@ -3311,13 +2597,7 @@ body:has(.rc-dateline-strip) .site-header .rc-dateline {
    folded into the delta copy because a 12px struck line cannot fit beside
    the 30px price in the 375 content column.
    ===================================================================== */
-.rc-drop-grid {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: 0;
-  margin-block-start: 12px;
-  border-block-start: 1px solid var(--rc-line);
-}
+
 .rc-drop-card {
   display: grid;
   grid-template-columns: 24px 72px minmax(0, 1fr);
@@ -3335,38 +2615,11 @@ body:has(.rc-dateline-strip) .site-header .rc-dateline {
   overflow: hidden;
   container-type: inline-size;
 }
-.rc-drop-rank {
-  font: 600 12px/14px var(--rc-font-mono);
-  letter-spacing: 0.12em;
-  color: var(--rc-muted);
-}
-.rc-drop-thumb {
-  display: grid;
-  place-items: center;
-  inline-size: 72px;
-  block-size: 72px;
-  border: 1px solid var(--rc-line);
-  background: var(--rc-surface);
-  overflow: hidden;
-}
-.rc-drop-thumb img {
-  inline-size: 100%;
-  block-size: 100%;
-  object-fit: contain;
-}
-.rc-drop-monogram {
-  font: 600 18px/1 var(--rc-font-display);
-  letter-spacing: 0.02em;
-  color: var(--rc-muted);
-}
-.rc-drop-main {
-  display: grid;
-  grid-template-rows: 16px 12px 30px 12px;
-  align-content: center;
-  gap: 0;
-  block-size: 72px;
-  min-inline-size: 0;
-}
+
+
+
+
+
 .rc-drop-card .name {
   display: block;
   font: 600 14px/16px var(--rc-font-body);
@@ -3393,26 +2646,8 @@ body:has(.rc-dateline-strip) .site-header .rc-dateline {
   letter-spacing: 0;
   text-transform: none;
 }
-.rc-drop-live {
-  display: inline-flex;
-  align-items: center;
-  gap: 3px;
-  box-sizing: border-box;
-  padding-inline: 3px;
-  block-size: 12px;
-  min-block-size: 12px;
-  border: 1px solid var(--rc-ink);
-  background: var(--rc-live);
-  color: var(--rc-live-ink);
-  font: 600 12px/12px var(--rc-font-mono);
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  white-space: nowrap;
-}
-[dir="rtl"] .rc-drop-live {
-  letter-spacing: 0;
-  text-transform: none;
-}
+
+
 .rc-drop-main .price {
   margin: 0;
   font: 700 30px/30px var(--rc-font-display);
@@ -3457,15 +2692,8 @@ body:has(.rc-dateline-strip) .site-header .rc-dateline {
     padding-block: 8px;
     row-gap: 4px;
   }
-  .rc-drop-rank,
-  .rc-drop-thumb {
-    display: none;
-  }
-  .rc-drop-main {
-    block-size: auto;
-    grid-template-rows: auto auto auto auto;
-    row-gap: 2px;
-  }
+  
+  
   .rc-drop-card .name,
   .rc-drop-checked,
   .rc-drop-main .price,
@@ -3557,18 +2785,8 @@ body:has(.rc-dateline-strip) .site-header .rc-dateline {
 .rc-drop-card {
   position: relative;
 }
-.rc-drop-link {
-  position: absolute;
-  inset: 0;
-  z-index: 2;
-}
-.rc-drop-headline {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  block-size: 16px;
-  min-inline-size: 0;
-}
+
+
 .rc-drop-card .name {
   flex: 1 1 auto;
   min-inline-size: 0;
@@ -3580,9 +2798,7 @@ body:has(.rc-dateline-strip) .site-header .rc-dateline {
   overflow: hidden;
   text-overflow: ellipsis;
 }
-.rc-drop-main {
-  grid-template-rows: 16px 39px 16px;
-}
+
 .rc-drop-main .price {
   margin: 0;
   font: 700 30px/39px var(--rc-font-display);
@@ -3592,14 +2808,7 @@ body:has(.rc-dateline-strip) .site-header .rc-dateline {
   overflow: hidden;
   text-overflow: ellipsis;
 }
-.rc-drop-foot {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 4px;
-  block-size: 16px;
-  min-inline-size: 0;
-}
+
 .rc-drop-checked {
   flex: 0 1 auto;
   min-inline-size: 0;
@@ -3638,199 +2847,41 @@ body:has(.rc-dateline-strip) .site-header .rc-dateline {
    the ledger runs two columns; at 375 it is one column and the thumb drops at
    reflow width so the price/baseline/saving line never clips.
    ===================================================================== */
-.rc-pd-list {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: 0;
-  margin-block-start: 16px;
-  border-block-start: 1px solid var(--rc-line);
-}
-.rc-pd-row {
-  position: relative;
-  display: grid;
-  grid-template-columns: 24px 72px minmax(0, 1fr);
-  column-gap: 8px;
-  align-items: center;
-  min-block-size: 88px;
-  padding-block: 8px;
-  border-block-end: 1px solid var(--rc-line);
-  container-type: inline-size;
-}
-.rc-pd-link {
-  position: absolute;
-  inset: 0;
-  z-index: 2;
-}
-.rc-pd-rank {
-  font: 600 12px/14px var(--rc-font-mono);
-  letter-spacing: 0.12em;
-  color: var(--rc-muted);
-}
-.rc-pd-thumb {
-  display: grid;
-  place-items: center;
-  inline-size: 72px;
-  block-size: 72px;
-  border: 1px solid var(--rc-line);
-  border-radius: var(--rc-radius-image);
-  background: var(--rc-surface);
-  overflow: hidden;
-}
-.rc-pd-thumb img {
-  inline-size: 100%;
-  block-size: 100%;
-  object-fit: contain;
-}
-.rc-pd-monogram {
-  font: 600 18px/1 var(--rc-font-display);
-  letter-spacing: 0.02em;
-  color: var(--rc-muted);
-}
-.rc-pd-main {
-  display: grid;
-  gap: 3px;
-  min-inline-size: 0;
-}
-.rc-pd-headline {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  min-inline-size: 0;
-}
-.rc-pd-title {
-  flex: 1 1 auto;
-  min-inline-size: 0;
-  font: 600 14px/18px var(--rc-font-body);
-  color: var(--rc-ink);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-.rc-pd-figures {
-  display: flex;
-  align-items: baseline;
-  gap: 8px;
-  flex-wrap: wrap;
-}
-.rc-pd-price {
-  font: 700 26px/30px var(--rc-font-display);
-  letter-spacing: -0.02em;
-  color: var(--rc-ink);
-  white-space: nowrap;
-}
-.rc-pd-was {
-  font: 500 12px/16px var(--rc-font-mono);
-  color: var(--rc-muted);
-  text-decoration: line-through;
-  white-space: nowrap;
-}
-.rc-pd-save {
-  font: 600 12px/16px var(--rc-font-mono);
-  color: var(--rc-savings);
-  white-space: nowrap;
-}
-.rc-pd-meta {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-  min-inline-size: 0;
-  font: 600 12px/16px var(--rc-font-mono);
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
-  color: var(--rc-muted);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-[dir="rtl"] .rc-pd-meta {
-  letter-spacing: 0;
-  text-transform: none;
-}
-.rc-pd-cross {
-  padding-inline: 4px;
-  border: 1px solid var(--rc-line);
-  color: var(--rc-body-text);
-}
-.rc-pd-status {
-  margin-block-start: 8px;
-}
-.rc-pd-count {
-  font: 600 18px/24px var(--rc-font-display);
-  color: var(--rc-ink);
-  margin: 0;
-}
-.rc-pd-method,
-.rc-pd-terms,
-.rc-pd-note,
-.rc-pd-more {
-  margin-block-start: 4px;
-  font: 400 12px/18px var(--rc-font-body);
-  color: var(--rc-body-text);
-}
-.rc-pd-note {
-  color: var(--rc-muted);
-}
-.rc-pd-more {
-  margin-block-start: 12px;
-  font: 600 12px/16px var(--rc-font-mono);
-  color: var(--rc-muted);
-}
-.rc-pd-empty {
-  margin-block-start: 16px;
-  padding: 24px 16px;
-  border: 1px solid var(--rc-line);
-  background: var(--rc-surface-sunken);
-}
-.rc-pd-empty h2 {
-  margin: 0 0 8px;
-  font: 600 22px/28px var(--rc-font-display);
-  color: var(--rc-ink);
-}
-.rc-pd-empty p {
-  margin: 0 0 16px;
-  font: 400 14px/20px var(--rc-font-body);
-  color: var(--rc-body-text);
-}
-.rc-pd-actions {
-  display: flex;
-  gap: 12px;
-  flex-wrap: wrap;
-}
-.rc-pd-actions a {
-  display: inline-flex;
-  align-items: center;
-  min-block-size: 44px;
-  padding-inline: 12px;
-  border: 1px solid var(--rc-ink);
-  background: var(--rc-surface);
-  color: var(--rc-ink);
-  font: 600 12px/16px var(--rc-font-mono);
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
-  text-decoration: none;
-}
-[dir="rtl"] .rc-pd-actions a {
-  letter-spacing: 0;
-  text-transform: none;
-}
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 @media (min-width: 1024px) {
-  .rc-pd-list {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    column-gap: 24px;
-  }
+  
 }
 @container (max-width: 280px) {
-  .rc-pd-row {
-    grid-template-columns: 24px minmax(0, 1fr);
-  }
-  .rc-pd-thumb {
-    display: none;
-  }
-  .rc-pd-price {
-    font: 700 22px/26px var(--rc-font-display);
-    white-space: normal;
-    overflow-wrap: anywhere;
-  }
+  
+  
+  
 }
 
 /* ==========================================================================
@@ -4091,12 +3142,7 @@ body:has(.rc-dateline-strip) .site-header .rc-dateline {
   overflow: visible;
   align-items: start;
 }
-.rc-drop-main {
-  block-size: auto;
-  grid-template-rows: auto auto auto;
-  align-content: start;
-  row-gap: 4px;
-}
+
 .rc-drop-main .price,
 .rc-drop-card .price {
   font: 700 30px/32px var(--rc-font-display);
@@ -4123,34 +3169,13 @@ body:has(.rc-dateline-strip) .site-header .rc-dateline {
   text-overflow: clip;
 }
 /* REEA-1719 item 4 AC4 — explicit market chip on a cross-market row. */
-.rc-drop-market {
-  display: inline-flex;
-  align-items: center;
-  padding-inline: 6px;
-  min-block-size: 18px;
-  border: 1px solid var(--rc-line-strong);
-  border-radius: var(--rc-radius-chip, 4px);
-  background: var(--rc-surface);
-  color: var(--rc-body-text);
-  font: 600 12px/16px var(--rc-font-mono);
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
-  white-space: nowrap;
-}
-[dir="rtl"] .rc-drop-market {
-  letter-spacing: 0;
-  text-transform: none;
-}
+
+
 
 /* REEA-1719 item 4 follow-up — `.rc-drop-foot` was a fixed 16px track, so the
    wrapped meta line overflowed the 72px card by 6px (scrollHeight 78/82 vs
    clientHeight 72/78). The row grows to its content instead. */
-.rc-drop-foot {
-  block-size: auto;
-  min-block-size: 16px;
-  flex-wrap: wrap;
-  align-items: flex-start;
-}
+
 /* ==========================================================================
    REEA-1719 item 2 follow-up — the retired ≥1280 PDP header rules still hid
    header cells 3–5 and pinned cells 1–2 into the wrong tracks. Re-assert the
