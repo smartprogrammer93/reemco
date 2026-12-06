@@ -523,3 +523,19 @@ export function liveCardsLabel(locale: Locale, n: number): string {
   if (count <= 10) return `${count} بطاقات مباشرة`;
   return `${count} بطاقة مباشرة`;
 }
+
+/**
+ * The committed category a product title belongs to, or null. Used when the
+ * catalog row has no category link yet (the matcher has not run on it): the
+ * deals page still needs chips and a truthful fallback illustration. The same
+ * membership guards the browse shelves use, so a derived slug cannot invent a
+ * category the surface would reject.
+ */
+export function categorySlugForTitle(title: string): string | null {
+  for (const surface of CATEGORY_SURFACES) {
+    if (!surface.match) continue;
+    if (surface.exclude && surface.exclude.test(title)) continue;
+    if (surface.match(title)) return surface.slug;
+  }
+  return null;
+}

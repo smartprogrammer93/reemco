@@ -185,9 +185,11 @@ export async function readCategory(
        join offers o on o.product_id = p.id
        join retailers r on r.id = o.retailer_id
        left join lateral (
-         select case when i.stored_path is null then i.source_url
-                     when i.stored_path like '/%' then i.stored_path
-                     else '/img/' || i.stored_path end as url
+         select case
+                  when i.sha is not null and (i.renditions->>'320') is not null
+                    then '/img/' || i.sha || '-320.webp'
+                  else i.source_url
+                end as url
            from images i
           where i.product_id = p.id
           order by i.position asc, i.created_at asc

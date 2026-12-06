@@ -6,7 +6,7 @@
  * Every was-price comes from `readDeals`, which only returns rows whose
  * higher price is an observation in our own `price_history` within 30 days.
  * A retailer's compare-at strikethrough is never imported. Kuwait only, KWD
- * only, one row per product (its biggest validated drop).
+ * only.
  *
  * Pure: the caller passes the one server clock read (`nowMs`) and every
  * relative label is derived from it here, on the server. No client render
@@ -14,12 +14,14 @@
  */
 import { cleanDisplayTitle } from "@/lib/display-title";
 import { proxiedImageSrc } from "@/lib/image-proxy";
+import { categoryArtSrc } from "@/lib/category/view";
+import { categoryBySlug, categorySlugForTitle } from "@/lib/categories";
 import { categoryArtOf, retailerMarkSrc } from "@/lib/results/view";
 import { localizedAgeFor, localizedUpdatedFor } from "@/lib/relative-time";
 import { discountPercent } from "@/components/ds/format";
 import { dealsCopy, dropCountLabel, fillDealsCopy } from "@/lib/deals/copy";
 import type { Locale } from "@/lib/i18n";
-import type { DealCategoryChip, DealRow, DealsRead } from "@/lib/catalog/deals-read";
+import type { DealRow, DealsRead } from "@/lib/catalog/deals-read";
 
 export interface DealsRowView {
   productId: string;
@@ -35,6 +37,8 @@ export interface DealsRowView {
   imageSrc?: string;
   imageAlt: string;
   fallbackSrc: string;
+  /** The derived category the row belongs to (chip filter). */
+  categorySlug: string | null;
 }
 
 export interface DealsChip {
@@ -53,7 +57,7 @@ export interface DealsView {
   rows: DealsRowView[];
   chips: DealsChip[];
   activeCategory: string | null;
-  /** The whole validated set, before any category filter (D-12). */
+  /** The whole deduped validated set, before any category filter (D-12). */
   total: number;
   freshnessLabel: string;
   viewAllHref: string;
@@ -96,8 +100,13 @@ export function dealsHref(
   return `${route}${qs ? `?${qs}` : ""}`;
 }
 
-function chipLabel(chip: DealCategoryChip, locale: Locale): string {
-  return locale === "ar" ? (chip.nameAr ?? chip.nameEn) : chip.nameEn;
+function normalizeTitleKey(title: string): string {
+  return title.toLowerCase().replace(/\s+/g, " ").trim();
+}
+
+function fallbackArt(title: string, categorySlug: string | null): string {
+  if (categorySlug) return categoryArtSrc(categorySlug);
+  return categoryArtOf(title);
 }
 
 function toRow(row: DealRow, locale: Locale, nowMs: number): DealsRowView | null {
@@ -112,6 +121,10 @@ function toRow(row: DealRow, locale: Locale, nowMs: number): DealsRowView | null
   if (!Number.isFinite(dropMs)) return null;
   const copy = dealsCopy(locale);
   const storeName = row.offer.retailer.name.trim();
+  // The catalog may not have linked a category yet; derive it from the title
+  // with the same committed membership guards the browse shelves use, so the
+  // chips and the fallback illustration stay truthful.
+  const categorySlug = row.product.category?.slug ?? categorySlugForTitle(row.product.titleEn);
   return {
     productId: row.product.id,
     title,
@@ -126,8 +139,30 @@ function toRow(row: DealRow, locale: Locale, nowMs: number): DealsRowView | null
     }),
     imageSrc: proxiedImageSrc(row.imageUrl),
     imageAlt: title,
-    fallbackSrc: categoryArtOf(title),
+    fallbackSrc: fallbackArt(title, categorySlug),
+    categorySlug,
   };
+}
+
+/** One row per product title: the catalog can hold the same product under two
+ *  ids, and four identical Xiaomi rows are not four deals. `readDeals` is
+ *  ordered biggest drop first, so the first row per title is the best one. */
+function dedupeByTitle(rows: DealsRowView[]): DealsRowView[] {
+  const seen = new Set<string>();
+  const out: DealsRowView[] = [];
+  for (const row of rows) {
+    const key = normalizeTitleKey(row.title);
+    if (seen.has(key)) continue;
+    seen.add(key);
+    out.push(row);
+  }
+  return out;
+}
+
+function chipLabel(slug: string, locale: Locale): string {
+  const surface = categoryBySlug(slug);
+  if (surface) return locale === "ar" ? surface.label.ar : surface.label.en;
+  return locale === "ar" ? "منتجات أخرى" : "Other products";
 }
 
 export function buildDealsView(
@@ -138,18 +173,31 @@ export function buildDealsView(
   route: string,
 ): DealsView {
   const copy = dealsCopy(locale);
-  const rows = read.drops
-    .map((row) => toRow(row, locale, nowMs))
-    .filter((row): row is DealsRowView => row !== null);
+  const allRows = dedupeByTitle(
+    read.drops.map((row) => toRow(row, locale, nowMs)).filter((row): row is DealsRowView => row !== null),
+  );
 
-  const activeCategory = params.category;
-  const chips: DealsChip[] = read.categories.map((chip) => ({
-    slug: chip.slug,
-    label: chipLabel(chip, locale),
-    count: chip.count,
-    href: dealsHref(route, { category: chip.slug }),
-    active: chip.slug === activeCategory,
-  }));
+  // Chips come from the same validated set, so a chip never points at an empty
+  // category (D-12). A chip with zero drops is simply absent.
+  const counts = new Map<string, number>();
+  for (const row of allRows) {
+    if (!row.categorySlug) continue;
+    counts.set(row.categorySlug, (counts.get(row.categorySlug) ?? 0) + 1);
+  }
+  const chips: DealsChip[] = [...counts.entries()]
+    .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
+    .map(([slug, count]) => ({
+      slug,
+      label: chipLabel(slug, locale),
+      count,
+      href: dealsHref(route, { category: slug }),
+      active: slug === params.category,
+    }));
+
+  const filtered = params.category
+    ? allRows.filter((row) => row.categorySlug === params.category)
+    : allRows;
+  const display = params.all ? filtered : filtered.slice(0, DEALS_PAGE_SIZE);
 
   const updatedMs = read.catalogUpdatedAt ? Date.parse(read.catalogUpdatedAt) : NaN;
   const freshnessLabel = Number.isFinite(updatedMs)
@@ -161,19 +209,19 @@ export function buildDealsView(
     route,
     h1: copy.h1,
     line: copy.line,
-    rows,
+    rows: display,
     chips,
-    activeCategory,
-    total: read.total,
+    activeCategory: params.category,
+    total: allRows.length,
     freshnessLabel,
     viewAllHref: dealsHref(route, { all: true }),
-    viewAllLabel: fillDealsCopy(copy.viewAll, { count: dropCountLabel(read.total, locale) }),
+    viewAllLabel: fillDealsCopy(copy.viewAll, { count: dropCountLabel(allRows.length, locale) }),
     validationTitle: copy.validationTitle,
     validationBody: copy.validationBody,
     emptyTitle: copy.emptyTitle,
     emptyBody: copy.emptyBody,
     emptyAction: copy.emptyAction,
     browseCategories: copy.browseCategories,
-    empty: rows.length === 0,
+    empty: filtered.length === 0,
   };
 }

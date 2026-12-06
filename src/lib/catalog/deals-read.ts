@@ -176,19 +176,41 @@ export async function readDeals(db: CatalogDb, options: DealsOptions): Promise<D
 
   const chosenProductIds = chosen.map((drop) => drop.productId);
   const images = chosenProductIds.length
-    ? await db.query<{ product_id: string; source_url: string; stored_path: string | null }>(
-        `select distinct on (i.product_id) i.product_id, i.source_url, i.stored_path
+    ? await db.query<{
+        product_id: string;
+        source_url: string;
+        sha: string | null;
+        renditions: Record<string, number> | string | null;
+      }>(
+        `select distinct on (i.product_id) i.product_id, i.source_url, i.sha, i.renditions
            from images i
           where i.product_id = any($1::uuid[])
           order by i.product_id, i.position asc, i.created_at asc`,
         [chosenProductIds],
       )
-    : { rows: [] as { product_id: string; source_url: string; stored_path: string | null }[] };
+    : {
+        rows: [] as {
+          product_id: string;
+          source_url: string;
+          sha: string | null;
+          renditions: Record<string, number> | string | null;
+        }[],
+      };
   const imageByProduct = new Map(
-    images.rows.map((row) => [
-      row.product_id,
-      row.stored_path ? (row.stored_path.startsWith("/") ? row.stored_path : `/img/${row.stored_path}`) : row.source_url,
-    ]),
+    images.rows.map((row) => {
+      const renditions =
+        typeof row.renditions === "string"
+          ? (JSON.parse(row.renditions) as Record<string, number>)
+          : row.renditions;
+      // The image worker stores `/img/<sha>-<w>.webp`; a stored_path-only row
+      // from the legacy pipeline may not have a rendition, so it falls back to
+      // the retailer's own source URL (never a 404 path).
+      const stored =
+        row.sha && renditions && renditions["320"] != null
+          ? `/img/${row.sha}-320.webp`
+          : null;
+      return [row.product_id, stored ?? row.source_url];
+    }),
   );
 
   const freshness = await db.query<{ updated_at: Date | string | null }>(

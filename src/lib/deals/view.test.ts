@@ -98,7 +98,7 @@ describe("deals view", () => {
 
   it("filters by category and keeps the unfiltered total for View all", () => {
     const filtered = buildDealsView(
-      { ...read(), drops: read().drops.filter((drop) => drop.product.category?.slug === "phones") },
+      read(),
       parseDealsParams({ category: "phones" }),
       "en",
       NOW_MS,
@@ -127,5 +127,34 @@ describe("deals view", () => {
     const b = buildDealsView(read(), parseDealsParams({}), "en", NOW_MS, "/price-drops");
     expect(a.rows.map((row) => row.productId)).toEqual(b.rows.map((row) => row.productId));
     expect(a.rows.map((row) => row.badge)).toEqual(b.rows.map((row) => row.badge));
+  });
+});
+
+describe("deals view — catalog duplicates and unlinked categories", () => {
+  it("shows one row per title and derives the chip when the catalog has no category", () => {
+    const base = read().drops[0];
+    const duplicate = {
+      ...base,
+      product: {
+        ...base.product,
+        id: "33333333-3333-4333-8333-333333333333",
+        slug: "iphone-17-pro-2",
+        category: null,
+      },
+      offer: { ...base.offer, id: "cccccccc-cccc-4ccc-8ccc-cccccccccccc" },
+      dropPercent: 7,
+      wasPriceKwd: "459.900",
+    };
+    const view = buildDealsView(
+      { ...read(), drops: [base, duplicate], total: 2, categories: [] },
+      parseDealsParams({}),
+      "en",
+      NOW_MS,
+      "/deals",
+    );
+    expect(view.rows).toHaveLength(1);
+    expect(view.total).toBe(1);
+    expect(view.chips.find((chip) => chip.slug === "phones")?.count).toBe(1);
+    expect(view.rows[0].fallbackSrc).toBe("/design/categories/phones.svg");
   });
 });

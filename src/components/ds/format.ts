@@ -39,9 +39,16 @@ export function discountLabel(now: number, was: number): string | null {
   return pct === null ? null : `−${pct}\u2009%`;
 }
 
-/** "at 7 stores" / "في 7 متاجر" — counts are catalog facts, passed in. */
+/** "at 7 stores" / "في 7 متاجر" — counts are catalog facts, passed in.
+ *  Singular/dual forms matter: "at 1 stores" was the visible defect on a
+ *  one-retailer card. */
 export function storeCountLabel(count: number, locale: Locale): string {
-  return locale === "ar" ? `في ${count} متاجر` : `at ${count} stores`;
+  const n = Number.isFinite(count) && count > 0 ? Math.trunc(count) : 0;
+  if (locale === "en") return n === 1 ? "at 1 store" : `at ${n} stores`;
+  if (n === 1) return "في متجر واحد";
+  if (n === 2) return "في متجرين";
+  if (n >= 3 && n <= 10) return `في ${n} متاجر`;
+  return `في ${n} متجرًا`;
 }
 
 /** "6 colours" / "6 ألوان". */

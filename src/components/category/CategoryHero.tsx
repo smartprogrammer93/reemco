@@ -1,5 +1,5 @@
 import LocaleLink from "@/components/LocaleLink";
-import { categoryCopy, fillCategoryCopy } from "@/lib/category/copy";
+import { categoryCopy } from "@/lib/category/copy";
 import type { CategoryView } from "@/lib/category/view";
 
 /**
@@ -58,7 +58,7 @@ export function CategoryHero({ view }: { view: CategoryView }) {
                 <circle cx="4" cy="12" r="1.4" />
                 <circle cx="12" cy="12" r="1.4" />
               </svg>
-              <bdi>{fillCategoryCopy(copy.badgeDelivery, { stores: view.storeCount })}</bdi>
+              <bdi>{view.deliveryBadge}</bdi>
             </span>
           </div>
         </div>
