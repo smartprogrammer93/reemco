@@ -41,7 +41,7 @@ export async function ResultsBody({
   return (
     <div className="flex flex-col gap-4 lg:flex-row lg:items-start lg:gap-6">
       {!view.empty && (
-        <div className="hidden lg:sticky lg:top-4 lg:block lg:w-[230px] lg:shrink-0">
+        <div className="hidden lg:sticky lg:top-[88px] lg:block lg:w-[230px] lg:shrink-0">
           <ResultsFacetRail view={view} />
         </div>
       )}

@@ -37,12 +37,12 @@ describe("REEA-1363 — Mizan Warm v1 palette and §7 aliases", () => {
   });
 
   it("ships the warm paper and dark brand/tint/fill values", () => {
-    expect(css).toMatch(/--rc-bg:\s*#FBF7F0/);
+    expect(css).toMatch(/--rc-bg:\s*#FBFAF7/);
     expect(css).toMatch(/--rc-canvas:\s*var\(--rc-bg\)/);
-    expect(css).toMatch(/--rc-brand:\s*#5B6CFF/);
-    expect(css).toMatch(/--rc-brand-tint:\s*#23284F/);
-    expect(css).toMatch(/--rc-brand-fill:\s*#5B6CFF/);
-    expect(css).toMatch(/--rc-primary-tint:\s*#23284F/);
+    expect(css).toMatch(/--rc-brand:\s*#0F5F56/);
+    expect(css).toMatch(/--rc-brand-tint:\s*#DCEFEA/);
+    expect(css).toMatch(/--rc-brand-fill:\s*#0F5F56/);
+    expect(css).toMatch(/--rc-primary-tint:\s*#DCEFEA/);
   });
 });
 

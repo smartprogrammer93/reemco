@@ -45,27 +45,6 @@ export function ResultsHeader({ query, locale }: { query: string; locale: Locale
       <h1 className="text-[26px] font-bold leading-[1.15] tracking-[-0.4px] text-ink md:text-[34px]">
         {heading}
       </h1>
-      <form action={localeHref(locale, "/results")} method="get" role="search" className="mt-3 flex items-center gap-2">
-        <label htmlFor="results-q" className="sr-only">
-          {t.searchLabel}
-        </label>
-        <input
-          id="results-q"
-          name="q"
-          type="search"
-          dir="auto"
-          autoComplete="off"
-          defaultValue={query}
-          placeholder={t.searchPlaceholder}
-          className="h-11 min-w-0 flex-1 rounded-md border border-line-strong bg-surface px-3 text-[14px] text-ink placeholder:text-ink-subtle"
-        />
-        <button
-          type="submit"
-          className="inline-flex h-11 shrink-0 items-center justify-center rounded-md bg-primary px-4 text-[13px] font-semibold text-on-primary hover:bg-primary-hover"
-        >
-          {t.searchButton}
-        </button>
-      </form>
     </header>
   );
 }

@@ -34,9 +34,9 @@ describe("HeaderMenu (REEA-1357)", () => {
     expect(trigger.getAttribute("aria-expanded")).toBe("true");
 
     const hrefs = [...dialog.querySelectorAll("a")].map((a) => a.getAttribute("href"));
-    expect(hrefs).toContain("/results"); // Compare
-    expect(hrefs).toContain("/price-drops"); // All price drops (REEA-1647)
     expect(hrefs).toContain("/#categories"); // Categories
+    expect(hrefs).toContain("/deals"); // Deals
+    expect(hrefs).toContain("/price-drops"); // Price drops
     expect(hrefs.filter((h) => h === "/about")).toHaveLength(2); // How we compare + About
     expect(hrefs).toContain("/privacy");
     expect(hrefs).toContain("/contact");

@@ -27,7 +27,7 @@ export async function FreshnessLine({ locale }: { locale: Locale }) {
   if (data.storeCount === 0) return <FreshnessFallback />;
   return (
     <div className="mx-auto w-full max-w-[1200px] px-4 md:px-8">
-      <p className="py-1.5 text-[12.5px] leading-[1.4] text-ink-subtle">
+      <p className="py-1.5 text-[13px] leading-[1.4] text-ink-muted">
         {fillHomeCopy(copy.freshness, {
           count: groupDigits(data.storeCount),
           age: data.updatedLabel ?? "",
@@ -62,7 +62,7 @@ function PriceDropsRail({ locale, data }: { locale: Locale; data: HomePageData }
         </div>
         <LocaleLink
           href="/price-drops"
-          className="inline-flex min-h-11 items-center text-[13px] font-semibold text-brand-700 hover:underline"
+          className="inline-flex min-h-11 items-center text-[13px] font-semibold text-brand-700 hover:underline dark:text-brand-300"
         >
           {copy.seeAllDrops}
         </LocaleLink>
@@ -168,7 +168,7 @@ function RetailerPanel({ locale, data }: { locale: Locale; data: HomePageData })
   const copy = homeCopy(locale);
   if (data.retailers.length === 0) return null;
   return (
-    <aside className="min-w-0 rounded-xl bg-brand-50 p-5 md:p-6">
+    <aside className="min-w-0 rounded-xl bg-brand-50 p-5 dark:bg-brand-950 md:p-6">
       <h2 className="text-[17px] font-semibold leading-[1.3] text-ink">
         {fillHomeCopy(copy.retailersTitle, { count: groupDigits(data.storeCount) })}
       </h2>

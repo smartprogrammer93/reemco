@@ -1,0 +1,462 @@
+/*
+ * Reemco brand and chrome v2 — the shared site header and footer.
+ *
+ * Implements docs/design/chrome.md on the v2 tokens (docs/design/theme.css).
+ * Logical properties only: the header and footer mirror from the document
+ * `dir`, so Arabic is a real RTL layout rather than a flipped screenshot.
+ *
+ * No monospace, no letter-spacing and no caps in this chrome; Arabic never
+ * receives letter-spacing (a connected script breaks when tracked) and never
+ * falls back to a monospace face.
+ */
+
+html[lang="ar"] * {
+  letter-spacing: normal !important;
+}
+
+/* Arabic text can also appear inside an English document (the language
+ * switch names the other locale). It must still use the Arabic face and
+ * never receive tracking. */
+[lang="ar"] {
+  font-family: var(--font-arabic);
+  letter-spacing: normal !important;
+}
+
+/* The legacy meta/label faces stay available, but Arabic is never set in
+ * them: Plex Sans Arabic is proportional and is the only AR face. */
+html[lang="ar"] {
+  --rc-font-mono: var(--rc-font-arabic);
+}
+
+/* ------------------------------------------------------------------ header */
+.sc-header {
+  position: sticky;
+  inset-block-start: 0;
+  z-index: 40;
+  background: var(--color-canvas);
+  border-block-end: 1px solid var(--color-line);
+}
+.sc-header-inner {
+  box-sizing: border-box;
+  max-inline-size: calc(var(--container-content) + 2 * var(--gutter-desktop));
+  margin-inline: auto;
+  padding-inline: var(--gutter-desktop);
+  display: flex;
+  align-items: center;
+  gap: 28px;
+  min-block-size: 72px;
+}
+.sc-brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  flex: none;
+  text-decoration: none;
+  color: var(--color-ink);
+}
+.sc-mark {
+  inline-size: 36px;
+  block-size: 36px;
+  display: block;
+}
+.sc-mark-dark {
+  display: none;
+}
+.sc-brand--footer .sc-mark {
+  inline-size: 30px;
+  block-size: 30px;
+}
+.sc-wordmark {
+  font-family: var(--font-sans);
+  font-size: 26px;
+  font-weight: 600;
+  letter-spacing: -0.03em;
+  line-height: 1;
+  color: var(--color-ink);
+}
+html[lang="ar"] .sc-wordmark {
+  font-family: var(--font-arabic);
+  letter-spacing: normal;
+}
+.sc-brand--footer .sc-wordmark {
+  font-size: 20px;
+}
+.sc-nav {
+  display: flex;
+  align-items: center;
+  gap: 26px;
+  margin-inline-start: 40px;
+}
+.sc-nav a {
+  font-size: 16px;
+  font-weight: 600;
+  color: var(--color-ink);
+  padding-block: 10px;
+  text-decoration: none;
+}
+.sc-nav a:hover {
+  color: var(--color-primary);
+}
+.sc-deals {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+}
+.sc-deals::after {
+  content: "";
+  inline-size: 6px;
+  block-size: 6px;
+  border-radius: var(--radius-pill);
+  background: var(--color-accent);
+}
+.sc-search {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex: 1 1 420px;
+  max-inline-size: 460px;
+  min-inline-size: 260px;
+  margin-inline-start: auto;
+  block-size: 44px;
+  padding-inline: 14px;
+  background: var(--color-surface);
+  border: 1px solid var(--color-line-strong);
+  border-radius: var(--radius-md);
+}
+.sc-search:focus-within {
+  border-color: var(--color-primary);
+  box-shadow: 0 0 0 3px rgb(15 95 86 / 0.16);
+}
+.sc-search svg {
+  inline-size: 18px;
+  block-size: 18px;
+  flex: none;
+  color: var(--color-ink-subtle);
+}
+.sc-search input,
+.sc-search input[type="search"] {
+  flex: 1;
+  min-inline-size: 0;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  font-family: inherit;
+  font-size: 15px;
+  line-height: 1.4;
+  color: var(--color-ink);
+  padding: 0;
+  outline: none;
+  box-shadow: none;
+}
+.sc-search input[type="search"]:focus-visible {
+  border: 0;
+  outline: none;
+  box-shadow: none;
+}
+.sc-search input::placeholder {
+  color: var(--color-ink-muted);
+  opacity: 1;
+}
+.sc-utils {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: none;
+}
+.sc-lang {
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--color-primary);
+  padding: 10px 8px;
+  border-radius: var(--radius-sm);
+  text-decoration: none;
+}
+.sc-lang:hover {
+  background: var(--color-brand-50);
+}
+.sc-footer .sc-lang,
+.sc-menu-dialog .sc-lang {
+  display: inline-flex;
+}
+.sc-menu {
+  display: inline-flex;
+  align-items: center;
+}
+.sc-menu-btn {
+  display: none;
+  inline-size: 44px;
+  block-size: 44px;
+  place-items: center;
+  border: 0;
+  background: none;
+  color: var(--color-ink);
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+}
+.sc-menu-btn:hover {
+  background: var(--color-surface-sunken);
+}
+
+/* ------------------------------------------------------------------ footer */
+.sc-footer {
+  background: var(--color-footer);
+  border-block-start: 1px solid var(--color-footer-line);
+  margin-block-start: 40px;
+  color: var(--color-ink);
+}
+.sc-footer-inner {
+  box-sizing: border-box;
+  max-inline-size: calc(var(--container-content) + 2 * var(--gutter-desktop));
+  margin-inline: auto;
+  padding: 40px var(--gutter-desktop) 24px;
+}
+.sc-footer-grid {
+  display: grid;
+  grid-template-columns: 1.2fr 3fr;
+  gap: 40px;
+}
+.sc-footer-brand {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.sc-footer-tagline {
+  font-size: 13px;
+  color: var(--color-footer-muted);
+  margin: 0;
+}
+.sc-footer-settings {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 18px;
+  font-size: 13px;
+}
+.sc-footer-lang,
+.sc-theme {
+  font-family: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--color-primary);
+  background: none;
+  border: 0;
+  padding: 4px 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  cursor: pointer;
+  text-decoration: none;
+}
+.sc-theme svg {
+  inline-size: 15px;
+  block-size: 15px;
+}
+.sc-footer-links {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 40px;
+}
+.sc-footer-links h2 {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--color-ink);
+  margin: 0 0 10px;
+  letter-spacing: normal;
+  text-transform: none;
+}
+.sc-footer-links ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.sc-footer-links a {
+  font-size: 14px;
+  color: var(--color-footer-muted);
+  text-decoration: none;
+}
+.sc-footer-links a:hover {
+  color: var(--color-primary);
+}
+.sc-footer-legal {
+  border-block-start: 1px solid var(--color-footer-line);
+  margin-block-start: 28px;
+  padding-block-start: 16px;
+  font-size: 13px;
+  color: var(--color-footer-muted);
+  letter-spacing: normal;
+  text-transform: none;
+}
+
+/* ------------------------------------------------------------ mobile menu */
+.sc-menu-dialog {
+  box-sizing: border-box;
+  position: fixed;
+  inset-block: 0;
+  inset-inline-end: 0;
+  inset-inline-start: auto;
+  margin: 0;
+  inline-size: min(360px, 100%);
+  max-inline-size: 100%;
+  block-size: 100dvh;
+  max-block-size: 100dvh;
+  border: 0;
+  border-inline-start: 1px solid var(--color-line);
+  background: var(--color-surface);
+  color: var(--color-ink);
+  box-shadow: var(--shadow-e3);
+  padding: 16px;
+  overflow-y: auto;
+}
+.sc-menu-dialog[open] {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+.sc-menu-dialog::backdrop {
+  background: rgb(18 17 16 / 0.55);
+}
+.sc-menu-dialog-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding-block-end: 12px;
+  border-block-end: 1px solid var(--color-line);
+}
+.sc-menu-dialog-title {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--color-ink-muted);
+  letter-spacing: normal;
+  text-transform: none;
+}
+.sc-menu-dialog .sc-menu-btn {
+  display: grid;
+}
+.sc-menu-dialog-nav {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+}
+.sc-menu-dialog-nav a {
+  display: flex;
+  align-items: center;
+  min-block-size: 48px;
+  padding-inline: 8px;
+  border-block-end: 1px solid var(--color-line);
+  font-size: 16px;
+  font-weight: 500;
+  color: var(--color-ink);
+  text-decoration: none;
+}
+.sc-menu-dialog-nav a:hover,
+.sc-menu-dialog-nav a:focus-visible {
+  background: var(--color-brand-50);
+}
+.sc-menu-dialog-settings {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding-block-start: 12px;
+  border-block-start: 1px solid var(--color-line);
+}
+.sc-menu-dialog-setting {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.sc-menu-dialog-label {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--color-ink-muted);
+  letter-spacing: normal;
+  text-transform: none;
+}
+
+/* --------------------------------------------------------------- responsive */
+@media (max-width: 1023px) {
+  .sc-header-inner {
+    display: grid;
+    grid-template-columns: 1fr auto;
+    grid-template-areas: "brand utils" "search search";
+    gap: 10px 12px;
+    min-block-size: 0;
+    max-inline-size: none;
+    padding: 8px var(--gutter-mobile) 10px;
+  }
+  .sc-header[data-search="false"] .sc-header-inner {
+    grid-template-areas: "brand utils";
+  }
+  .sc-brand {
+    grid-area: brand;
+  }
+  .sc-mark {
+    inline-size: 28px;
+    block-size: 28px;
+  }
+  .sc-wordmark {
+    font-size: 19px;
+  }
+  .sc-nav {
+    display: none;
+  }
+  .sc-search {
+    grid-area: search;
+    max-inline-size: none;
+    min-inline-size: 0;
+    margin-inline-start: 0;
+    flex: none;
+  }
+  .sc-utils {
+    grid-area: utils;
+  }
+  .sc-menu-btn {
+    display: grid;
+  }
+  .sc-lang {
+    display: none;
+  }
+  .sc-footer-inner {
+    max-inline-size: none;
+    padding: 28px var(--gutter-mobile) 20px;
+  }
+  .sc-footer-grid {
+    grid-template-columns: 1fr;
+    gap: 28px;
+  }
+  .sc-footer-links {
+    grid-template-columns: 1fr 1fr;
+    gap: 24px;
+  }
+  .sc-footer-legal {
+    margin-block-start: 20px;
+  }
+}
+
+@media (min-width: 1024px) {
+  .sc-nav {
+    display: flex;
+  }
+}
+
+/* ------------------------------------------------------------------ dark */
+.dark .sc-mark-light,
+[data-theme="dark"] .sc-mark-light {
+  display: none;
+}
+.dark .sc-mark-dark,
+[data-theme="dark"] .sc-mark-dark {
+  display: block;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .sc-mark-light {
+    display: none;
+  }
+  :root:not([data-theme="light"]) .sc-mark-dark {
+    display: block;
+  }
+}

@@ -478,8 +478,7 @@ export const HOME_DISCOVERY_COPY: Record<"en" | "ar", HomeDiscoveryCopy> = {
     methodCoupons: "coupons collected across retailers",
     methodRetailers: "retailers answered",
     methodProvenance: "Collected live just now",
-    disclosure:
-      "Reemco earns affiliate commissions from some retailer links. This never affects the ranking you see — best effective price always wins.",
+    disclosure: "Prices come from Kuwait stores and are refreshed on a schedule.",
     liveNote: "live",
   },
   ar: {
@@ -499,8 +498,7 @@ export const HOME_DISCOVERY_COPY: Record<"en" | "ar", HomeDiscoveryCopy> = {
     methodCoupons: "كوبونات مجمّعة من المتاجر",
     methodRetailers: "متاجر أجابت",
     methodProvenance: "جُمعت مباشرة الآن",
-    disclosure:
-      "تحصل ريمكو على عمولات تابعة من بعض روابط المتاجر. هذا لا يؤثر أبدًا على الترتيب الذي تراه — أفضل سعر فعلي يفوز دائمًا.",
+    disclosure: "الأسعار من متاجر كويتية وتُحدَّث وفق جدول منتظم.",
     liveNote: "مباشر",
   },
 };

@@ -1,47 +1,46 @@
 /**
- * REEA-1357 — static guard for the header geometry contract.
+ * Static guard for the brand and chrome v2 header geometry (docs/design/chrome.md).
  *
- * The live geometry is measured on the
- * served head; this cheap check keeps the stylesheet from regressing to the
- * rejected 109/117px stacked bar between probe runs, and keeps the header
- * search (the row that made the bar grow) out of the layout.
+ * The live measurements are the acceptance gate; this cheap check keeps the
+ * stylesheet from drifting back to the rejected v1 bar (inset, boxed icon
+ * buttons, a black rule and a desktop hamburger) between live probes.
  */
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 
 const read = (rel: string) => readFileSync(path.join(process.cwd(), rel), "utf8");
-const globals = read("src/app/globals.css");
+const chrome = read("src/app/chrome.css");
 const layout = read("src/app/layout.tsx");
-const headerBlock = globals.slice(globals.indexOf("REEA-1357 — HEADER GEOMETRY"));
+const header = read("src/components/chrome/SiteHeader.tsx");
 
-describe("REEA-1357 header geometry", () => {
-  it("pins the bar to exactly 56px at 375 and 64px at >=1024", () => {
-    expect(headerBlock).toContain("height: 56px");
-    expect(headerBlock).toContain("block-size: 56px");
-    expect(headerBlock).toContain("height: 64px");
-    expect(headerBlock).toContain("block-size: 64px");
-    expect(headerBlock).toContain("box-sizing: border-box");
+describe("chrome v2 header geometry", () => {
+  it("pins one 72px desktop row on the 1200px content grid", () => {
+    expect(chrome).toMatch(/\.sc-header-inner \{[\s\S]*?min-block-size: 72px;/);
+    expect(chrome).toMatch(/--container-content/);
+    expect(chrome).toMatch(/--gutter-desktop/);
   });
 
-  it("uses the ink hairline and 40x40 header controls", () => {
-    expect(headerBlock).toContain("border-block-end: 1px solid var(--rc-ink)");
-    expect(headerBlock).toMatch(
-      /\.rc-header-actions \.rc-icon-btn,\s*\.rc-header-actions \.rc-lang-btn \{[\s\S]*?inline-size: 40px;[\s\S]*?block-size: 40px;/,
-    );
+  it("uses the hairline separator, not a black rule", () => {
+    expect(chrome).toMatch(/\.sc-header \{[\s\S]*?border-block-end: 1px solid var\(--color-line\);/);
   });
 
-  it("hides the nav and dateline below 1024 and keeps no header search", () => {
+  it("stacks brand + 44px search on mobile and hides the nav there", () => {
+    expect(chrome).toMatch(/@media \(max-width: 1023px\) \{[\s\S]*?grid-template-areas: "brand utils" "search search";/);
+    expect(chrome).toMatch(/@media \(max-width: 1023px\) \{[\s\S]*?\.sc-nav \{\s*display: none;/);
+    expect(chrome).toMatch(/\.sc-search \{[\s\S]*?block-size: 44px;/);
+  });
+
+  it("shows the hamburger only below 1024 and has no desktop hamburger", () => {
+    expect(chrome).toMatch(/\.sc-menu-btn \{\s*display: none;/);
+    expect(chrome).toMatch(/@media \(max-width: 1023px\) \{[\s\S]*?\.sc-menu-btn \{\s*display: grid;/);
+  });
+
+  it("keeps the header search out of Home and on every other page", () => {
+    expect(layout).toContain("SiteHeader");
     expect(layout).not.toContain("HeaderSearch");
-    expect(layout).not.toMatch(/<header[\s\S]*?<form/);
-    expect(headerBlock).toMatch(
-      /@media \(max-width: 1023px\) \{\s*\.rc-primary-nav,\s*\.rc-dateline \{\s*display: none;/,
-    );
-  });
-
-  it("centres the dateline instead of letting flex place it", () => {
-    expect(headerBlock).toMatch(
-      /\.rc-dateline \{[\s\S]*?position: absolute;[\s\S]*?left: 50%;[\s\S]*?transform: translate\(-50%, -50%\);/,
-    );
+    expect(header).toContain('data-search={isHome ? "false" : "true"}');
+    expect(header).toMatch(/\{!isHome \? \(/);
+    expect(header).toContain('role="search"');
   });
 });

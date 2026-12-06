@@ -15,6 +15,9 @@ import { localeSwitchHref, localeSwitchCookieValue } from "@/lib/locale-url";
  * language, and recomputes the target from the live address first — a
  * client-side navigation can leave the server-rendered href stale.
  *
+ * Chrome v2 uses the text variant in the header and footer (no globe icon,
+ * no box), which is the design's language switch.
+ *
  * Security (REEA-1321 §8): the target is always a same-origin path produced
  * by localeSwitchHref (whitelisted `en|ar` + a normalized path), never a
  * reflected origin — no open redirect.
@@ -22,20 +25,28 @@ import { localeSwitchHref, localeSwitchCookieValue } from "@/lib/locale-url";
 export default function LocaleToggle({
   locale,
   switchHref,
+  variant = "icon",
+  className,
 }: {
   locale: Locale;
   /** Server-built target for the other locale; "/" fallback outside a request. */
   switchHref?: string;
+  variant?: "icon" | "text";
+  className?: string;
 }) {
   const t = getStrings(locale);
   const next = localeSwitchCookieValue(locale);
   const href = switchHref ?? localeSwitchHref(locale, "/");
+  const label = fill(t.toggleAriaTo, { lang: t.toggleLabel });
+  const classes = [variant === "icon" ? "rc-lang-btn" : "sc-lang", className]
+    .filter(Boolean)
+    .join(" ");
   return (
     <a
       href={href}
       hrefLang={next}
-      aria-label={fill(t.toggleAriaTo, { lang: t.toggleLabel })}
-      className="rc-lang-btn focusable"
+      aria-label={label}
+      className={classes}
       data-locale-cookie={LOCALE_COOKIE}
       data-locale-target={next}
       onClick={(e) => {
@@ -52,11 +63,13 @@ export default function LocaleToggle({
         }
       }}
     >
-      <svg width={16} height={16} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.7} aria-hidden>
-        <circle cx="12" cy="12" r="9" />
-        <path d="M3 12h18M12 3c2.5 3 2.5 15 0 18M12 3c-2.5 3-2.5 15 0 18" />
-      </svg>
-      <span>{t.toggleLabel}</span>
+      {variant === "icon" ? (
+        <svg width={16} height={16} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.7} aria-hidden>
+          <circle cx="12" cy="12" r="9" />
+          <path d="M3 12h18M12 3c2.5 3 2.5 15 0 18M12 3c-2.5 3-2.5 15 0 18" />
+        </svg>
+      ) : null}
+      <span lang={next}>{t.toggleLabel}</span>
     </a>
   );
 }

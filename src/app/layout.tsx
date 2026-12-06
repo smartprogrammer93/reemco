@@ -9,11 +9,9 @@ import { headers } from "next/headers";
 // link order keeps the pre-1395 cascade (surfaces before globals). The root
 // layout deliberately does NOT import it: a layout import would emit globals
 // first and let three surfaces/globals selectors resolve differently.
-import LocaleLink, { LocaleProvider } from "@/components/LocaleLink";
-import HeaderMenu from "@/components/HeaderMenu";
-import FooterNav from "@/components/FooterNav";
-import LocaleToggle from "@/components/LocaleToggle";
-import ThemeToggle from "@/components/ThemeToggle";
+import { LocaleProvider } from "@/components/LocaleLink";
+import SiteHeader from "@/components/chrome/SiteHeader";
+import SiteFooter from "@/components/chrome/SiteFooter";
 import { getStrings, localeDir } from "@/lib/i18n";
 import { resolveRequestLocale } from "@/lib/i18n-server";
 import { localeSwitchHref, normalizeRequestPath } from "@/lib/locale-url";
@@ -51,25 +49,6 @@ export const metadata: Metadata = {
   other: { referrer: "strict-origin-when-cross-origin" },
 };
 
-/**
- * REEA-1357 — the header wordmark's size is a breakpoint token owned by the
- * stylesheet (22px at 375, 24px at 1280). A `size` prop still lets callers
- * outside the header (the footer colophon) pin an explicit value; when it is
- * omitted the inline style is omitted too, so the CSS media query is not
- * overridden by a constant inline font-size.
- */
-export function Wordmark({ size }: { size?: number }) {
-  return (
-    <span className="rc-wordmark lat" style={size ? { fontSize: size } : undefined}>
-      {/* Mizan §2.6 — symmetric balance-beam glyph; never mirrored in RTL. */}
-      <svg className="rc-beam" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.8} strokeLinecap="round" aria-hidden>
-        <path d="M3 6h18M12 6v12M8 18h8M3 6v2M21 6v2" />
-      </svg>
-      <span className="rc-wordmark-text">reemco<span className="dot">.</span></span>
-    </span>
-  );
-}
-
 export default async function RootLayout({ children }: LayoutProps<"/">) {
   // REEA-279: locale comes from the request itself — rc_locale cookie first,
   // then the coarse Accept-Language hint, then the Arabic-script query text
@@ -81,8 +60,7 @@ export default async function RootLayout({ children }: LayoutProps<"/">) {
   // and is resolved HERE, on the server, so the first paint already carries
   // data-theme="light|dark" on <html> — no flash of the wrong theme and no
   // inline bootstrap script to nonce under the REEA-1088 CSP path. No cookie
-  // means no attribute: the shipped @media (prefers-color-scheme: dark) rules
-  // keep following the OS, exactly as before this change.
+  // means no attribute: the shipped dark rules keep following the OS.
   const theme = await resolveRequestTheme();
   const dir = localeDir(locale);
   const t = getStrings(locale);
@@ -118,12 +96,7 @@ export default async function RootLayout({ children }: LayoutProps<"/">) {
             <hash>.css">` in the head: the CSS still arrives before first paint
             (no FOUC) but the ~137 KB body no longer rides every HTML response,
             and a repeat navigation reuses the `immutable` cached asset instead
-            of re-downloading it inside the document. Before this, REEA-1290
-            read the emitted chunk and copied it into a plain <style> to dodge
-            the `inlineCss` triplication; that triplication is gone now that
-            the sheet is a link (a link is not a React `precedence` style
-            resource), so the document carries no stylesheet body at all.
-            REEA-1395 measured this against the REEA-1303 budget. */}
+            of re-downloading it inside the document. */}
         {/* REEA-1361 — one no-JS rule for the whole document: with scripting
             off the share trigger (which needs JS to open its dialog) is hidden
             and the plain WhatsApp/X anchor list in each ShareMenu's
@@ -152,73 +125,21 @@ export default async function RootLayout({ children }: LayoutProps<"/">) {
             content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https:; font-src 'self' data:; connect-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'; object-src 'none'; upgrade-insecure-requests"
           />
         )}
-        {/* REEA-1357 (Mizan §3.2, REEA-1287) — the header is ONE fixed-height
-            bar: exactly 56px at 375 and 64px at ≥1024, in EN and AR alike
-            (mirrored layout only, never a taller AR bar). The bar carries the
-            wordmark (22/24px, inline start), the inline nav at ≥1024, the
-            centred KUWAIT · KWD · LIVE dateline at ≥1024, and the three 40px
-            controls (language / theme / menu). There is NO search field here:
-            the hero owns search on the home page and the results shelf owns
-            its own form, so the bar cannot grow with a stacked input. All
-            menu destinations live in the full-height dialog HeaderMenu opens. */}
-        <header className="site-header" role="banner">
-          <div className="rc-header-inner">
-            {/* REEA-1363 G-22/A-01 — the accessible name must contain the
-                visible wordmark ("reemco."), or axe's label-content-name-
-                mismatch fires in AR dark. Prefixing the visible text keeps
-                the link's home meaning without hiding the brand glyph. */}
-            <LocaleLink href="/" className="rc-brand focusable" aria-label={`reemco. ${t.brandHomeAria}`}>
-              <Wordmark />
-            </LocaleLink>
-            <nav className="rc-primary-nav" aria-label={t.primaryNav}>
-              <LocaleLink href="/results">{t.navCompare}</LocaleLink>
-              <LocaleLink href="/#categories">{t.navCategories}</LocaleLink>
-              <LocaleLink href="/about">{t.menuHowCompare}</LocaleLink>
-            </nav>
-            <div className="rc-header-actions">
-              <LocaleToggle locale={locale} switchHref={switchHref} />
-              <ThemeToggle locale={locale} initialTheme={theme} />
-              <HeaderMenu locale={locale} switchHref={switchHref} />
-            </div>
-          </div>
-        </header>
+        {/* Brand and chrome v2 (docs/design/chrome.md): one 72px header row on
+            the content grid, the search field on every page except Home, the
+            text language switch, no desktop hamburger and no freshness strip.
+            The Home and Results screens keep their own bodies; this ticket
+            replaces only the shared layout under them. */}
+        <SiteHeader
+          locale={locale}
+          theme={theme}
+          switchHref={switchHref}
+          requestPath={requestPath}
+        />
         <main id="main" tabIndex={-1} className="flex-1">{children}</main>
-        {/* Direction A footer / trust band: affiliate disclosure EN/AR, method
-            link, contact, market/currency line, 44px link targets at 375. */}
-        <footer className="rc-footer" role="contentinfo">
-          <div
-            className="mx-auto w-full"
-            style={{ maxWidth: "var(--rc-layout-max-w)", paddingInline: "var(--rc-gutter)" }}
-          >
-            <div className="rc-colophon-grid">
-              <div className="rc-colophon-brand">
-                <Wordmark size={24} />
-                <p className="rc-disclosure">{t.footerDisclosure}</p>
-                <p className="rc-colophon-method">{t.marketLine}</p>
-              </div>
-              <nav aria-label={t.colophonShop}>
-                <h2>{t.colophonShop}</h2>
-                <LocaleLink href="/results">{t.navCompare}</LocaleLink>
-                <LocaleLink href="/price-drops">{t.homeAllDrops}</LocaleLink>
-                <LocaleLink href="/#categories">{t.navCategories}</LocaleLink>
-              </nav>
-              <nav aria-label={t.colophonCompany}>
-                <h2>{t.colophonCompany}</h2>
-                <FooterNav locale={locale} />
-              </nav>
-              <div>
-                <h2>{t.colophonLanguage}</h2>
-                <LocaleToggle locale={locale} switchHref={switchHref} />
-              </div>
-              <nav aria-label={t.colophonCoverage}>
-                <h2>{t.colophonCoverage}</h2>
-                <LocaleLink href="/about">{t.menuHowCompare}</LocaleLink>
-                <LocaleLink href="/contact">{t.footerContact}</LocaleLink>
-              </nav>
-            </div>
-            <p className="rc-footer-legal">{t.legalLine}</p>
-          </div>
-        </footer>
+        {/* Chrome v2 footer: light brand-tinted band, four real groups, the
+            language and theme settings, one proportional legal line. */}
+        <SiteFooter locale={locale} theme={theme} switchHref={switchHref} />
         </LocaleProvider>
       </body>
     </html>

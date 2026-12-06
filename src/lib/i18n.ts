@@ -54,8 +54,12 @@ const en = {
   footerPrivacy: "Privacy",
   footerContact: "Contact",
   footerNav: "Footer",
-  footerDisclosure:
-    "Reemco earns affiliate commissions from some retailer links. This never affects the ranking you see — best effective price always wins.",
+  footerTagline: "Kuwait prices, side by side.",
+  footerLegal: "© 2026 Reemco · Prices in Kuwaiti dinar (KWD), 3 decimals.",
+  footerPriceDrops: "Price drops",
+  // Affiliate programmes are deferred until after launch, so the chrome makes
+  // no commission claim: the line states only where the prices come from.
+  footerDisclosure: "Prices come from Kuwait stores and are refreshed on a schedule.",
   filterCountryAria: "Filter offers by country",
   filterAll: "All",
   countryKW: "Kuwait",
@@ -522,7 +526,9 @@ const en = {
     "Compare live prices, stock and retailer offers for {title} in {country}. Offers are collected the moment the page loads.",
   // REEA-1069 — Direction A "Shelf" chrome (design pack REEA-1055).
   brandHomeAria: "Reemco home",
+  wordmark: "reemco",
   navCompare: "Compare",
+  navDeals: "Deals",
   priceSpread: "Price range",
   primaryNav: "Primary",
   navCategories: "Categories",
@@ -531,6 +537,7 @@ const en = {
   colophonCompare: "Compare",
   colophonShop: "Shop",
   colophonCompany: "Company",
+  colophonHelp: "Help",
   colophonLanguage: "Language",
   colophonCoverage: "Coverage",
   legalLine: "© 2026 REEMCO · PRICES IN KWD",
@@ -543,6 +550,7 @@ const en = {
   // toggle button, pressed / not pressed" instead of a label that flips under
   // the user. The action hint rides `title` for sighted hover.
   themeLabel: "Dark mode",
+  themeLightLabel: "Light mode",
   themeToggleTo: "Switch to {theme} theme",
   themeLight: "light",
   themeDark: "dark",
@@ -677,7 +685,7 @@ const en = {
      §3.11/§4.3). Every string is a literal, resolved server-side and passed
      down, so EN/AR never diverge at render time. */
   bestEffectivePrice: "Best effective price",
-  bestFinePrint: "Prices collected live at query time · some retailer links earn Reemco a commission.",
+  bestFinePrint: "Prices collected live at query time.",
   belowNextBest: "below next best",
   imageVia: "Photo from {x}",
   noImageFromRetailer: "No image from retailer",
@@ -784,8 +792,10 @@ const ar: typeof en = {
   footerPrivacy: "الخصوصية",
   footerContact: "اتصل بنا",
   footerNav: "تذييل الصفحة",
-  footerDisclosure:
-    "تحصل ريمكو على عمولات إحالة من بعض روابط المتاجر، ولا يؤثر ذلك أبدًا في ترتيب النتائج — أفضل سعر فعلي يفوز دائمًا.",
+  footerTagline: "أسعار الكويت، جنبًا إلى جنب.",
+  footerLegal: "© 2026 ريمكو · الأسعار بالدينار الكويتي بثلاث خانات عشرية.",
+  footerPriceDrops: "انخفاضات الأسعار",
+  footerDisclosure: "الأسعار من متاجر كويتية وتُحدَّث وفق جدول منتظم.",
   filterCountryAria: "تصفية العروض حسب البلد",
   filterAll: "الكل",
   countryKW: "الكويت",
@@ -1130,7 +1140,9 @@ const ar: typeof en = {
   // mirrored afterthought): price order, timestamps, status labels and CTAs
   // follow the signed REEA-1055 RTL checklist.
   brandHomeAria: "ريمكو — الرئيسية",
+  wordmark: "ريمكو",
   navCompare: "قارن",
+  navDeals: "العروض",
   priceSpread: "مدى الأسعار",
   primaryNav: "التنقل الرئيسي",
   navCategories: "الفئات",
@@ -1139,6 +1151,7 @@ const ar: typeof en = {
   colophonCompare: "قارن",
   colophonShop: "تسوّق",
   colophonCompany: "الشركة",
+  colophonHelp: "المساعدة",
   colophonLanguage: "اللغة",
   colophonCoverage: "التغطية",
   legalLine: "© 2026 ريمكو · الأسعار بالدينار الكويتي",
@@ -1149,6 +1162,7 @@ const ar: typeof en = {
   // REEA-1159 — AR theme chrome, written in Arabic (not a mirrored fallback):
   // named by its state, with the same aria-pressed pair as EN.
   themeLabel: "الوضع الداكن",
+  themeLightLabel: "الوضع الفاتح",
   themeToggleTo: "التبديل إلى الوضع {theme}",
   themeLight: "الفاتح",
   themeDark: "الداكن",
@@ -1247,7 +1261,7 @@ const ar: typeof en = {
   productCollectedOne: "جُمع مباشرةً {age} · استجاب متجر واحد",
   productRetailersAnswered: "استجاب {n} متاجر",
   bestEffectivePrice: "أفضل سعر فعلي",
-  bestFinePrint: "الأسعار مجموعة مباشرةً وقت البحث · بعض روابط المتاجر تمنح Reemco عمولة.",
+  bestFinePrint: "الأسعار مجموعة مباشرةً وقت البحث.",
   belowNextBest: "أقل من العرض التالي",
   imageVia: "الصورة من {x}",
   noImageFromRetailer: "لا صورة من المتجر",

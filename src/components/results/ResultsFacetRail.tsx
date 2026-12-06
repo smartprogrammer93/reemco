@@ -41,7 +41,7 @@ export function ResultsFacetRail({
         {activeCount > 0 && (
           <a
             href={resultsHref({ locale: view.locale, query: view.query, sort: view.sort, probe: view.probe })}
-            className="text-[12px] font-semibold text-brand-700 hover:underline"
+            className="text-[12px] font-semibold text-brand-700 hover:underline dark:text-brand-300"
           >
             {t.clear}
           </a>
@@ -78,7 +78,7 @@ function FacetGroup({ facet, view }: { facet: ResultFacet; view: ResultsView }) 
                 href={href}
                 aria-current={active ? "true" : undefined}
                 className={`flex min-h-9 items-center justify-between gap-2 rounded-sm px-2 py-1 text-[13px] ${
-                  active ? "bg-brand-50 font-semibold text-brand-800" : "text-ink hover:bg-canvas"
+                  active ? "bg-brand-50 font-semibold text-brand-800 dark:bg-brand-950 dark:text-brand-200" : "text-ink hover:bg-canvas"
                 }`}
               >
                 <span className="truncate">{option.label}</span>

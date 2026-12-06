@@ -22,7 +22,7 @@ export function HowItWorks({ locale }: { locale: Locale }) {
             key={step.title}
             className="rounded-lg border border-line bg-surface p-4 shadow-e1 md:p-5"
           >
-            <span className="numeric inline-flex h-8 w-8 items-center justify-center rounded-pill bg-brand-50 text-[13px] font-bold text-brand-700">
+            <span className="numeric inline-flex h-8 w-8 items-center justify-center rounded-pill bg-brand-50 text-[13px] font-bold text-brand-700 dark:bg-brand-950 dark:text-brand-200">
               {index + 1}
             </span>
             <h3 className="mt-3 text-[15px] font-semibold leading-[1.3] text-ink">{step.title}</h3>

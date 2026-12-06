@@ -19,7 +19,20 @@
  * Light and dark are first-class; dark is warm charcoal, never #000.
  */
 
-@custom-variant dark (&:where(.dark, .dark *, [data-theme="dark"], [data-theme="dark"] *));
+/* Dark is the stored choice (`.dark` / data-theme) OR the OS preference when
+ * no explicit light choice is stored — the same rule the legacy sheet uses.
+ * Without the media branch a dark-OS shopper would get dark tokens but light
+ * `dark:` utilities, which is exactly the "white panel in dark" defect. */
+@custom-variant dark {
+  &:where(.dark, .dark *, [data-theme="dark"], [data-theme="dark"] *) {
+    @slot;
+  }
+  @media (prefers-color-scheme: dark) {
+    &:where(:root:not([data-theme="light"]), :root:not([data-theme="light"]) *) {
+      @slot;
+    }
+  }
+}
 
 @theme {
   /* Brand — "Souk Teal". One colour, deep and calm. */
@@ -215,6 +228,41 @@
   --shadow-e4: 0 24px 48px rgb(0 0 0 / 0.55);
   --shadow-focus: 0 0 0 3px rgb(69 199 180 / 0.32);
   color-scheme: dark;
+}
+
+/* The shopper's stored choice is an explicit data-theme attribute. With no
+ * stored choice the site follows the OS (the legacy sheet already does), so
+ * the v2 token layer must follow it too: an explicit light choice still wins
+ * on a dark-OS device. */
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --color-canvas: #121110;
+    --color-surface: #1a1815;
+    --color-surface-raised: #241f1b;
+    --color-surface-sunken: #0e0d0c;
+    --color-photo: #f2eee7;
+    --color-ink: #f4efe7;
+    --color-ink-muted: #c2b8aa;
+    --color-ink-subtle: #a2968a;
+    --color-line: #38332c;
+    --color-line-strong: #8a8072;
+    --color-primary: #45c7b4;
+    --color-primary-hover: #5cd8c6;
+    --color-on-primary: #06231f;
+    --color-accent: #f2a64b;
+    --color-on-accent: #2a1603;
+    --color-accent-ink: #f2a64b;
+    --color-footer: #16211e;
+    --color-footer-line: #25342f;
+    --color-footer-muted: #bfb3a4;
+    --color-deal-50: #10241a;
+    --color-deal-600: #6ee7b7;
+    --color-warning-50: #2a1d0d;
+    --color-warning-600: #f5b56a;
+    --color-danger-50: #2a1512;
+    --color-danger-600: #fca5a0;
+    color-scheme: dark;
+  }
 }
 
 @keyframes rc-shimmer {

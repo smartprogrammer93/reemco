@@ -14,11 +14,11 @@ const read = (rel: string) => readFileSync(path.join(process.cwd(), rel), "utf8"
 
 describe("REEA-1647 price-drop navigation", () => {
   it("points the footer and home-module controls at the live listing", () => {
-    const layout = read("src/app/layout.tsx");
+    const footer = read("src/components/chrome/SiteFooter.tsx");
     const home = read("src/components/HomeDiscoveryModules.tsx");
-    expect(layout).toContain('href="/price-drops"');
+    expect(footer).toContain('href: "/price-drops"');
     expect(home).toContain('href="/price-drops"');
-    expect(layout).not.toContain("results?q=price%20drop");
+    expect(footer).not.toContain("results?q=price%20drop");
     expect(home).not.toContain("results?q=price%20drop");
   });
 
