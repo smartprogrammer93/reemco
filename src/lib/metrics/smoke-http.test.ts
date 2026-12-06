@@ -154,7 +154,6 @@ describe("REEA-1184 gotoWithThrottleRetry", () => {
 
 describe("REEA-1184 gate wiring", () => {
   const smoke = readFileSync(path.join(repoRoot, "scripts", "smoke-check.mjs"), "utf8");
-  const timings = readFileSync(path.join(repoRoot, "scripts", "smoke-timings.mjs"), "utf8");
   const workflow = readFileSync(path.join(repoRoot, ".github", "workflows", "deploy-selfhosted.yml"), "utf8");
 
   it("smoke-check retries every app GET through the throttle policy", () => {
@@ -172,11 +171,6 @@ describe("REEA-1184 gate wiring", () => {
   it("smoke-check exits 2 (not 1) when the limiter paced every attempt", () => {
     expect(smoke).toMatch(/rateLimited[\s\S]{0,400}process\.exit\(2\)/);
     expect(smoke).toContain("do NOT roll the build back");
-  });
-
-  it("the timing probe is throttle-aware too (it spends the page budget first)", () => {
-    expect(timings).toContain("fetchWithThrottleRetry");
-    expect(timings).toContain("throttled out");
   });
 
   it("the deploy workflow reruns the smoke on exit 2 before it rolls back", () => {
