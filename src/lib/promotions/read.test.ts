@@ -1,4 +1,6 @@
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
+import { readFile } from "node:fs/promises";
+import { resolve } from "node:path";
 import { readProduct } from "@/lib/catalog/product-read";
 import { createTestCatalog, rawItem, store, type TestCatalog } from "@/lib/catalog/test-catalog";
 import { applicablePromotions } from "@/lib/promotions/apply";
@@ -138,6 +140,27 @@ describe("promotion catalog writes", () => {
         fetchedAt: new Date(NOW),
       }),
     ).rejects.toThrow(/KWD amount/);
+  });
+});
+
+describe("seeded campaigns", () => {
+  it("lands a seed row only for a retailer the catalog has ingested", async () => {
+    // The migration runs before any retailer exists in a test catalog, so the
+    // seed is a no-op there; re-running it with Lulu ingested proves the
+    // insert-select shape lands a real row and skips the absent stores.
+    const sql = await readFile(resolve(process.cwd(), "db/migrations/0007_promotions.sql"), "utf8");
+    await catalog.db.exec(sql);
+    const promotions = await readPromotions(catalog.db, { now: NOW });
+    const lulu = promotions.filter((promotion) => promotion.retailerSlug === "lulu");
+    expect(lulu).toHaveLength(1);
+    expect(lulu[0]).toMatchObject({
+      bank: "gulf_bank",
+      discountValue: "5",
+      upTo: true,
+      sourceUrl:
+        "https://www.e-gulfbank.com/en/personal/cards/prepaidcards/lulu-prepaid-cashback-card/",
+    });
+    expect(promotions.some((promotion) => promotion.retailerSlug === "xcite")).toBe(false);
   });
 });
 
