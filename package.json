@@ -12,6 +12,7 @@
     "smoke": "node scripts/smoke-check.mjs",
     "memory-gate": "node scripts/memory-gate.mjs",
     "page-weight": "node scripts/page-weight-gate.mjs",
+    "lcp": "node scripts/lcp-gate.mjs",
     "report": "node --experimental-strip-types scripts/weekly-report.ts",
     "migrate": "node scripts/migrate.mjs",
     "ingest": "node scripts/ingest-worker.mjs"

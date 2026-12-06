@@ -135,18 +135,38 @@ There is exactly one deploy path: push to `main` and let
 1. installs dependencies and runs the blocking build gate (`npm run lint` and
    the full test suite) on the GitHub runner — a red gate never touches the box;
 2. runs the blocking page-weight budget gate (`npm run page-weight`). The
-   published budget is **640,000 bytes** for the served
-   `/results?q=iphone+17+pro` document at 375 px. The gate builds the app,
-   starts a real server with the committed shelf fixture, turns the live tiers
-   off and measures the document — it is **deterministic and offline**, and it
-   fails on a duplicate or missing stylesheet as well as on excess bytes;
-3. asserts the compose hardening invariants, syncs `infra/` to `/opt/reemco`,
+   published budgets are **120,000 bytes** for `/` (home), **135,000 bytes** for
+   the `/results?q=iphone+17+pro` grid and **75,000 bytes** for
+   `/product/iphone-17-pro-256gb` at 375 px — the new UI surfaces from the
+   Recovery Plan §5.1, each measured against the deterministic fixture that
+   produced 110,196 / 122,956 / 67,496 bytes on 2026-12-06. The gate builds the
+   app, starts a real server with the committed shelf fixture, turns the live
+   tiers off and measures each document — it is **deterministic and offline**,
+   and it fails on a duplicate or missing stylesheet as well as on excess bytes;
+3. runs the blocking mobile LCP gate (`npm run lcp`). It loads the same three
+   surfaces in Chromium at 375×812 with Fast 4G emulation (1.6 Mbps down /
+   750 kbps up / 150 ms RTT) and 4× CPU throttle, five fresh-context runs per
+   surface, and fails when the p75 largest-contentful-paint exceeds
+   **2,500 ms**. The local build measures the checked-out tree as a regression
+   tripwire; the live p75 is measured on the box with
+   `node scripts/lcp-gate.mjs --base https://<host> --runs 5` and posted on the
+   performance ticket. `npm run page-weight` and `npm run lcp` are the two
+   numbers the plan §1 scoreboard row 7 asks for;
+4. asserts the compose hardening invariants, syncs `infra/` to `/opt/reemco`,
    builds the image on the box from the exact pushed tree and deploys the
    pinned commit tag;
-4. verifies the public surface from outside the box: the `/__commit.txt` stamp
+5. verifies the public surface from outside the box: the `/__commit.txt` stamp
    must equal the deployed commit, all four security headers must be present,
    `X-Powered-By` must be absent, `/api/health` must be healthy, the funnel
    smoke suite must pass and the memory-headroom gate must hold.
+
+Cache headers on the catalog surfaces are the plan §5.1 stale-while-revalidate
+policy: `public, max-age=0, s-maxage=60, stale-while-revalidate=60` with the
+locale cookie/Accept-Language Vary, served through Caddy's `encode zstd gzip`.
+Catalog images are stored once and served from `/img/<sha>.webp` with
+`Cache-Control: public, max-age=31536000, immutable`; the same-origin
+`/api/image` fallback answers a hit with the same one-year immutable policy and
+only a miss with a short 30 s window.
 
 Static assets are served with content-hashed filenames and
 `Cache-Control: public, max-age=31536000, immutable`, so a redeploy never

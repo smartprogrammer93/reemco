@@ -34,18 +34,28 @@ describe("REEA-1303 page-weight budget gate", () => {
     expect(workflow).toContain("if: github.event_name == 'push' || inputs.rollback_sha == ''");
   });
 
-  it("publishes the budget number and the check command in README", () => {
+  it("publishes the per-surface budgets and the check command in README", () => {
     expect(readme).toContain("npm run page-weight");
-    expect(readme).toContain("640,000 bytes");
+    // REEA-1802 — the new grid carries its own budgets, not the retired
+    // 640,000 B ceiling of the 800 px shelf.
+    expect(readme).toContain("120,000 bytes");
+    expect(readme).toContain("135,000 bytes");
+    expect(readme).toContain("75,000 bytes");
     expect(readme).toContain("deterministic and offline");
   });
 
-  it("keeps the script defaults in sync with the published budget", () => {
-    expect(script).toMatch(/PAGE_WEIGHT_BUDGET_BYTES \?\? 640_000/);
+  it("keeps the script defaults in sync with the published budgets", () => {
+    expect(script).toMatch(/PAGE_WEIGHT_HOME_BYTES \?\? 120_000/);
+    expect(script).toMatch(/PAGE_WEIGHT_RESULTS_BYTES \?\? 135_000/);
+    expect(script).toMatch(/PAGE_WEIGHT_PRODUCT_BYTES \?\? 75_000/);
     expect(script).toMatch(/PAGE_WEIGHT_MAX_COPIES \?\? 3/);
     // The gate must be able to prove itself red (the negative control).
     expect(script).toContain("--simulate-dup");
     expect(script).toContain("PAGE_WEIGHT:");
+    // The three new-UI surfaces are measured, not one legacy route.
+    expect(script).toContain('name: "home", path: "/"');
+    expect(script).toContain('name: "results"');
+    expect(script).toContain('name: "product"');
   });
 
   // REEA-1395 — the sheet is a hashed external <link> now. The gate must accept

@@ -9,19 +9,19 @@
  * the build stopping it. This gate stops it BEFORE a push reaches the box.
  *
  * What it measures (deterministic, offline):
- *   Render `/results?q=iphone+17+pro` (EN, 375 viewport — viewport is a client
- *   property; the document bytes are the same) from a real production build in
+ *   Render the three shopper surfaces (home, `/results?q=iphone+17+pro`, the
+ *   iPhone 17 Pro product page; EN, 375 viewport — viewport is a client
+ *   property, the document bytes are the same) from a real production build in
  *   a real `next start` process, then read the served HTML. The retailer fan-out
  *   is replaced by a committed Shopify-shaped fixture
  *   (scripts/page-weight-fixture.cjs) loaded with `node --require`, and the
  *   browser-clearance / relay tiers are explicitly off, so no live retailer hop
  *   happens and the offer data cannot drift the number. This measures the
  *   shell/document (stylesheet copies, layout, card markup), not live p75 —
- *   live latency belongs to QA and REEA-1302.
+ *   live latency belongs to QA and the LCP gate (scripts/lcp-gate.mjs).
  *
  * Fails (exit 1) when either:
- *   1. the served document exceeds BUDGET_BYTES (640,000 B); derivation and the
- *      published number are in README > Deploy gate — page-weight budget; or
+ *   1. a served document exceeds its surface budget; or
  *   2. the stylesheet delivery regresses: no stylesheet is referenced at all
  *      (unstyled serve), the same inline `<style>` body appears more than once,
  *      the same stylesheet href is referenced by more than one `<link>`, or an
@@ -41,9 +41,10 @@
  *   node scripts/page-weight-gate.mjs --base http://127.0.0.1:3000  # audit a server
  *   node scripts/page-weight-gate.mjs --simulate-dup   # negative control (self-test)
  *
- * Output: a canonical `PAGE_WEIGHT:` line on stdout (machine-readable) plus the
- * reason on failure. Exit 0 = pass, 1 = budget/duplicate regression, 2 = the
- * gate could not measure (build/start failure — treat as red, never green).
+ * Output: one canonical `PAGE_WEIGHT:` line per surface on stdout
+ * (machine-readable) plus the reason on failure. Exit 0 = pass, 1 =
+ * budget/duplicate regression, 2 = the gate could not measure (build/start
+ * failure — treat as red, never green).
  */
 import { spawn } from "node:child_process";
 import { createHash } from "node:crypto";
@@ -61,7 +62,8 @@ const RESULTS_PATH = "/results?q=iphone+17+pro";
 const RESULT_FILE = process.env.PAGE_WEIGHT_RESULT_FILE ?? path.join(REPO_ROOT, "page-weight-result.json");
 
 /**
- * Published ceiling. Keep in sync with README > Deploy gate — page-weight budget.
+ * Published budgets. Keep in sync with README > Deploy gate — page-weight
+ * budget.
  *
  * REEA-1303 published 640,000 B against a 603,798 B deterministic fixture.
  * REEA-1370/RREA-1393 raised it to 700,000 B as a recorded, time-boxed
@@ -69,13 +71,26 @@ const RESULT_FILE = process.env.PAGE_WEIGHT_RESULT_FILE ?? path.join(REPO_ROOT, 
  * grew the app stylesheet to ~137 KB and the inline delivery tripled it in the
  * document (670,290 B). REEA-1395 paid that back: the sheet is a content-hashed
  * static asset referenced by one <link>, so the deterministic fixture document
- * measured 213,529 B on the change. The published ceiling returns to 640,000 B
- * — the exception is removed, not lowered.
- * This gate measures the deterministic fixture route `/results?q=iphone+17+pro`,
- * NOT the live shopper document; state both when reporting a pass so the route
- * is never implied to be the live page.
+ * measured 213,529 B on the change. The published ceiling returned to 640,000 B
+ * — the exception was removed, not lowered.
+ *
+ * REEA-1802 — the old 640,000 B ceiling belonged to the 800 px card shelf. The
+ * new grid measured 110,196 B (home), 122,956 B (results) and 67,496 B
+ * (product) against the deterministic fixture on 2026-12-06. Each surface now
+ * carries its own budget with ~10 % headroom over that measurement, so a
+ * regression fails the build instead of riding a stale ceiling.
+ *
+ * This gate measures deterministic fixture routes, NOT the live shopper
+ * document; state the route when reporting a pass so it is never implied to be
+ * the live page.
  */
-export const BUDGET_BYTES = Number(process.env.PAGE_WEIGHT_BUDGET_BYTES ?? 640_000);
+export const SURFACES = [
+  { name: "home", path: "/", budgetBytes: Number(process.env.PAGE_WEIGHT_HOME_BYTES ?? 120_000) },
+  { name: "results", path: RESULTS_PATH, budgetBytes: Number(process.env.PAGE_WEIGHT_RESULTS_BYTES ?? 135_000) },
+  { name: "product", path: "/product/iphone-17-pro-256gb", budgetBytes: Number(process.env.PAGE_WEIGHT_PRODUCT_BYTES ?? 75_000) },
+];
+/** The surface used by --document/--simulate-dup audits and the legacy env. */
+const DEFAULT_SURFACE = SURFACES.find((surface) => surface.name === "results");
 /**
  * Legacy inline-delivery ceiling: document copy + the two RSC copies the
  * streaming architecture emitted (REEA-1290). REEA-1395 moved the sheet to an
@@ -215,13 +230,13 @@ async function startServer(port, cacheDir) {
   return { child, base };
 }
 
-async function fetchDocument(base) {
-  const res = await fetch(`${base}${RESULTS_PATH}`, {
+async function fetchDocument(base, pathname = RESULTS_PATH) {
+  const res = await fetch(`${base}${pathname}`, {
     headers: REQUEST_HEADERS,
     signal: AbortSignal.timeout(90_000),
     redirect: "follow",
   });
-  if (!res.ok) throw new Error(`GET ${RESULTS_PATH} answered ${res.status}`);
+  if (!res.ok) throw new Error(`GET ${pathname} answered ${res.status}`);
   return await res.text();
 }
 
@@ -291,7 +306,7 @@ function analyse(html, { simulateDup = false } = {}) {
   const fingerprint = appCss ? fingerprintOf(appCss) : "";
   const appCopies = fingerprint ? document.split(fingerprint).length - 1 : 0;
   const delivery = inlineApp.length > 0 ? "inline" : links.length > 0 ? "external" : "none";
-  const cards = (document.match(/<article[^>]*\bresult-card\b/g) ?? []).length;
+  const cards = (document.match(/<article\b/gi) ?? []).length;
 
   return {
     bytes,
@@ -307,11 +322,11 @@ function analyse(html, { simulateDup = false } = {}) {
   };
 }
 
-function verdict(result) {
+function verdict(result, budgetBytes = DEFAULT_SURFACE.budgetBytes) {
   const problems = [];
-  if (result.bytes > BUDGET_BYTES) {
+  if (result.bytes > budgetBytes) {
     problems.push(
-      `served document ${result.bytes} B exceeds the ${BUDGET_BYTES} B budget by ${result.bytes - BUDGET_BYTES} B`,
+      `served document ${result.bytes} B exceeds the ${budgetBytes} B budget by ${result.bytes - budgetBytes} B`,
     );
   }
   if (result.delivery === "none") {
@@ -333,14 +348,15 @@ function verdict(result) {
   return problems;
 }
 
-function record(result, problems, source) {
+function record(result, problems, source, surface = DEFAULT_SURFACE) {
   log(
-    `PAGE_WEIGHT: bytes=${result.bytes} budget=${BUDGET_BYTES} style_tags=${result.styleTags} ` +
+    `PAGE_WEIGHT: surface=${surface.name} path=${surface.path} bytes=${result.bytes} budget=${surface.budgetBytes} ` +
+      `style_tags=${result.styleTags} ` +
       `app_sheet_bytes=${result.inlineSheetBytes} app_copies=${result.appCopies} delivery=${result.delivery} ` +
       `sheet_links=${result.sheetLinks} cards=${result.cards} ` +
       `source=${source} status=${problems.length === 0 ? "PASS" : "FAIL"}`,
   );
-  for (const p of problems) fail(p);
+  for (const p of problems) fail(`${surface.name}: ${p}`);
   // A machine-readable result beside the human line, so the workflow run log
   // carries the gate + measured-vs-budget numbers instead of leaving the reason
   // in CI logs only.
@@ -349,10 +365,12 @@ function record(result, problems, source) {
       RESULT_FILE,
       JSON.stringify(
         {
-          gate: "Page-weight budget gate (REEA-1303)",
+          gate: "Page-weight budget gate (REEA-1303, REEA-1802 surfaces)",
           status: problems.length === 0 ? "PASS" : "FAIL",
+          surface: surface.name,
+          path: surface.path,
           bytes: result.bytes,
-          budget: BUDGET_BYTES,
+          budget: surface.budgetBytes,
           delivery: result.delivery,
           sheet_links: result.sheetLinks,
           inline_sheet_bytes: result.inlineSheetBytes,
@@ -371,6 +389,15 @@ function record(result, problems, source) {
   return problems.length === 0 ? 0 : 1;
 }
 
+/** Measure one surface; returns the per-surface verdict and line. */
+async function auditSurface(base, surface, simulateDup) {
+  const html = await fetchDocument(base, surface.path);
+  const result = analyse(html, { simulateDup });
+  const problems = verdict(result, surface.budgetBytes);
+  record(result, problems, base, surface);
+  return { surface: surface.name, problems };
+}
+
 async function main() {
   if (DOCUMENT_FILE) {
     const html = readFileSync(DOCUMENT_FILE, "utf8");
@@ -379,9 +406,13 @@ async function main() {
   }
 
   if (BASE_ARG) {
-    const html = await fetchDocument(BASE_ARG.replace(/\/$/, ""));
-    const result = analyse(html, { simulateDup: SIMULATE_DUP });
-    return record(result, verdict(result), BASE_ARG);
+    const base = BASE_ARG.replace(/\/$/, "");
+    let code = 0;
+    for (const surface of SURFACES) {
+      const audited = await auditSurface(base, surface, SIMULATE_DUP);
+      if (audited.problems.length > 0) code = 1;
+    }
+    return code;
   }
 
   await buildArtifact();
@@ -391,9 +422,12 @@ async function main() {
     const port = await freePort();
     ({ child } = await startServer(port, cacheDir));
     const base = `http://127.0.0.1:${port}`;
-    const html = await fetchDocument(base);
-    const result = analyse(html, { simulateDup: SIMULATE_DUP });
-    return record(result, verdict(result), base);
+    let code = 0;
+    for (const surface of SURFACES) {
+      const audited = await auditSurface(base, surface, SIMULATE_DUP);
+      if (audited.problems.length > 0) code = 1;
+    }
+    return code;
   } finally {
     if (child) child.kill("SIGTERM");
     rmSync(cacheDir, { recursive: true, force: true });

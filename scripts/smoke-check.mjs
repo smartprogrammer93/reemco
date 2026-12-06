@@ -9,6 +9,9 @@
  *   step 4: a product page from those results loads
  *   step 5: /api/health answers 200 JSON
  *   step 6: /img/test.webp is served with the immutable image cache policy
+ *   step 7: the catalog surfaces carry the plan §5.1 bounded-staleness cache
+ *           policy and the locale Vary (reuses the step 1/2/4 responses, so it
+ *           costs no extra shopper request)
  *
  * Usage: SMOKE_BASE_URL=https://<deploy> node scripts/smoke-check.mjs
  * Exit 0 = SMOKE PASSED, exit 1 = SMOKE FAILED (names the failed step).
@@ -28,6 +31,12 @@ const BASE = (process.env.SMOKE_BASE_URL || "https://ns539626.ip-144-217-72.net"
 const FIXTURE_QUERY = process.env.SMOKE_FIXTURE_QUERY || "sony";
 const PRODUCT_HREF = /href="(\/(?:ar\/)?product\/[^"?#]+)(?:[?#][^"]*)?"/;
 const RESULT_LINK = /href="\/(?:ar\/)?product\/[^"?#]+(?:[?#][^"]*)?"/;
+
+// REEA-1802 — headers of the step 1/2/4 shopper responses, checked by step 7
+// without paying for another fan-out.
+let homeHeaders = null;
+let resultsHeaders = null;
+let productHeaders = null;
 
 function fail(step, name, message) {
   console.error(`SMOKE FAILED at step ${step} (${name}): ${message}`);
@@ -79,6 +88,7 @@ async function check(step, name, fn) {
 
 await check(1, "home page", async () => {
   const res = await get("/", "text/html");
+  homeHeaders = res.headers;
   if (res.status !== 200) throw new Error(`home returned HTTP ${res.status}`);
   const html = await htmlOf(res);
   if (!/<html[\s>]/i.test(html)) throw new Error("home body is not an HTML document");
@@ -91,6 +101,7 @@ let enHtml = "";
 await Promise.all([
   check(2, "results EN", async () => {
     const res = await get(`/results?q=${encodeURIComponent(FIXTURE_QUERY)}`, "text/html");
+    resultsHeaders = res.headers;
     if (res.status !== 200) throw new Error(`EN results returned HTTP ${res.status}`);
     enHtml = await htmlOf(res);
     const links = enHtml.match(RESULT_LINK) || [];
@@ -116,6 +127,7 @@ if (!productHref) fail(4, "product page", "no product href in the EN results doc
 
 await check(4, "product page", async () => {
   const res = await get(productHref, "text/html", 45000);
+  productHeaders = res.headers;
   if (res.status !== 200) throw new Error(`${productHref} returned HTTP ${res.status}`);
   const html = await htmlOf(res);
   if (!/<title>[^<]+<\/title>/i.test(html)) throw new Error("product page has no <title>");
@@ -202,4 +214,36 @@ await check(6, "catalog image route", async () => {
   return `HTTP 200 ${type}, ${cache}`;
 });
 
-console.log(`SMOKE PASSED — ${BASE} funnel (home → results EN → results AR → product → health → /img) is healthy.`);
+// REEA-1802 — the plan §5.1 cache policy on the catalog surfaces. A shared
+// cache in front of Caddy (or the DNS cutover CDN) is only useful if the
+// document carries a bounded window and the locale identity; a page that
+// silently drops back to `private, no-store` pays a cold render for every
+// crawler hit. This reuses the step 1/2/4 responses, so it adds no fan-out.
+await check(7, "catalog cache headers", async () => {
+  const problems = [];
+  const surfaces = [
+    ["home", homeHeaders],
+    ["results EN", resultsHeaders],
+    ["product", productHeaders],
+  ];
+  for (const [name, headers] of surfaces) {
+    if (!headers) {
+      problems.push(`${name}: no response captured`);
+      continue;
+    }
+    const cache = headers.get("cache-control") || "";
+    if (!/public/.test(cache)) problems.push(`${name}: cache-control "${cache || "(missing)"}" is not public`);
+    if (!/s-maxage=60/.test(cache)) problems.push(`${name}: cache-control "${cache || "(missing)"}" drops s-maxage=60`);
+    if (!/stale-while-revalidate=60/.test(cache)) {
+      problems.push(`${name}: cache-control "${cache || "(missing)"}" drops stale-while-revalidate=60`);
+    }
+    const vary = headers.get("vary") || "";
+    if (!/cookie/i.test(vary) || !/accept-language/i.test(vary)) {
+      problems.push(`${name}: Vary "${vary || "(missing)"}" drops Cookie or Accept-Language`);
+    }
+  }
+  if (problems.length) throw new Error(problems.join(" | "));
+  return "home/results/product carry public, s-maxage=60, stale-while-revalidate=60 with the locale Vary";
+});
+
+console.log(`SMOKE PASSED — ${BASE} funnel (home → results EN → results AR → product → health → /img → cache headers) is healthy.`);

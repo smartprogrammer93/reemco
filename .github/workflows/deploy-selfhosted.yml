@@ -4,11 +4,11 @@ name: Deploy self-hosted (primary)
 # path (Vercel was decommissioned in REEA-1076).
 #
 # Push-to-live target: under 8 minutes, median of five deploys. The gates that
-# catch real breakage (lint, tsc, tests, page-weight, dependency audit, compose
-# hardening, stamp + headers, funnel smoke) run in parallel before SSH; the
-# retired process gates (deploy-attempt ledger, batch containment, deploy
-# parity, memory headroom) are gone. The memory headroom gate moved to
-# `.github/workflows/nightly-memory-gate.yml`.
+# catch real breakage (lint, tsc, tests, page-weight, mobile LCP, dependency
+# audit, compose hardening, stamp + headers, funnel smoke) run in parallel
+# before SSH; the retired process gates (deploy-attempt ledger, batch
+# containment, deploy parity, memory headroom) are gone. The memory headroom
+# gate moved to `.github/workflows/nightly-memory-gate.yml`.
 #
 # Rollback: Actions > Deploy self-hosted > Run workflow with `rollback_sha` set
 # to the previous known-good commit. A cached image is redeployed without a
@@ -67,6 +67,11 @@ jobs:
             run: NODE_ENV=test KV_REST_API_URL= KV_REST_API_TOKEN= npm run test
           - name: page-weight
             run: npm run page-weight
+          # REEA-1802 — the paint number, not just the document bytes. The gate
+          # builds the app, serves it with the committed offline fixture and
+          # loads the three new-UI surfaces at 375x812 under Fast 4G + 4x CPU.
+          - name: lcp
+            run: npm run lcp
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0

@@ -64,3 +64,6 @@ next-env.d.ts
 
 # REEA-1392 deploy failure ledger input (written by scripts/page-weight-gate.mjs)
 /page-weight-result.json
+
+# REEA-1802 mobile LCP gate result (written by scripts/lcp-gate.mjs)
+/lcp-result.json
