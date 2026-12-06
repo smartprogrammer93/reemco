@@ -1867,27 +1867,6 @@ a.rc-live-note {
    the same provenance twice: the strip is the page line and the header
    copy yields to it (visibility, not display, so the accepted header
    geometry does not shift). */
-.rc-dateline-strip {
-  display: flex;
-  align-items: center;
-  /* REEA-1363 — auto height + normal wrapping: one line at 375, a wrapped
-     line at 200% zoom instead of a horizontal scrollbar. */
-  block-size: auto;
-  min-block-size: 24px;
-  padding-inline: 16px;
-  border-block-end: 1px solid var(--rc-line);
-  background: var(--rc-paper);
-  font: 600 12px/16px var(--rc-font-mono);
-  letter-spacing: 0.12em;
-  text-transform: uppercase;
-  color: var(--rc-muted);
-  white-space: normal;
-  overflow-wrap: anywhere;
-}
-[dir="rtl"] .rc-dateline-strip {
-  letter-spacing: 0;
-  text-transform: none;
-}
 /* Home is the only surface that renders the strip; hide the header's
    duplicate dateline there while keeping its box (header layout intact). */
 body:has(.rc-dateline-strip) .site-header .rc-dateline {

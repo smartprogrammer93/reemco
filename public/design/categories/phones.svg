@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="480" height="480" viewBox="0 0 480 480" role="img" aria-label="Reemco phones category illustration">
+  <rect width="480" height="480" rx="96" fill="#F0F9F6"/>
+  <rect x="168" y="96" width="144" height="288" rx="30" fill="none" stroke="#0E5C55" stroke-width="14" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="186" y="118" width="108" height="232" rx="18" fill="none" stroke="#0E5C55" stroke-width="14" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="196" y="132" width="52" height="46" rx="12" fill="none" stroke="#D97706" stroke-width="14" stroke-linecap="round" stroke-linejoin="round"/>
+<circle cx="266" cy="150" r="9" fill="#D97706"/>
+<path d="M228 366h24" fill="none" stroke="#D97706" stroke-width="14" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>

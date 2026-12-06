@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="480" height="480" viewBox="0 0 480 480" role="img" aria-label="Reemco grocery category illustration">
+  <rect width="480" height="480" rx="96" fill="#F0F9F6"/>
+  <path d="M112 210h256l-30 158H142z" fill="none" stroke="#0E5C55" stroke-width="14" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M150 210c0-42 28-70 62-70M250 210c0-42 28-70 62-70" fill="none" stroke="#D97706" stroke-width="14" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="180" y="240" width="44" height="84" rx="10" fill="none" stroke="#D97706" stroke-width="14" stroke-linecap="round" stroke-linejoin="round"/>
+<circle cx="286" cy="286" r="34" fill="none" stroke="#D97706" stroke-width="14" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M286 252v-16" fill="none" stroke="#D97706" stroke-width="14" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>

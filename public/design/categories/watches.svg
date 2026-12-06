@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="480" height="480" viewBox="0 0 480 480" role="img" aria-label="Reemco watches category illustration">
+  <rect width="480" height="480" rx="96" fill="#F0F9F6"/>
+  <rect x="168" y="152" width="144" height="176" rx="40" fill="none" stroke="#0E5C55" stroke-width="14" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M192 152l12-64h72l12 64M192 328l12 64h72l12-64" fill="none" stroke="#D97706" stroke-width="14" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M240 210v42l28 18" fill="none" stroke="#D97706" stroke-width="14" stroke-linecap="round" stroke-linejoin="round"/>
+<circle cx="240" cy="240" r="54" fill="none" stroke="#0E5C55" stroke-width="14" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>

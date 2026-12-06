@@ -1,4 +1,7 @@
 @import "tailwindcss";
+/* REEA-1790 — design-system v1 tokens (docs/design/theme.css, REEA-1789).
+ * Must follow the Tailwind import so the @theme block is registered. */
+@import "./theme.css";
 
 /*
  * Reemco Design v4 — "Warm Signal" (Design Brief v4, plan rev 4c7474c1).
@@ -1586,36 +1589,6 @@ html[lang="ar"] .coverage-line.has-status {
 
   position: relative;
 }
-.rc-menu-panel {
-
-  position: absolute;
-  inset-block-start: calc(100% + 6px);
-  inset-inline-end: 0;
-  min-inline-size: 220px;
-  background: var(--rc-surface);
-  border: 1px solid var(--rc-line);
-  border-radius: var(--rc-radius-card);
-  box-shadow: var(--rc-elev-2);
-  padding: var(--rc-space-2);
-  display: grid;
-  gap: 2px;
-  z-index: 40;
-}
-.rc-menu-panel a {
-
-  display: flex;
-  align-items: center;
-  min-block-size: var(--rc-tap);
-  padding-inline: var(--rc-space-3);
-  border-radius: var(--rc-radius-control);
-  font: var(--rc-text-label);
-  color: var(--rc-ink);
-  text-decoration: none;
-}
-.rc-menu-panel a:hover {
-
-  background: var(--rc-surface-sunken);
-}
 @media (max-width: 640px){
 .rc-header-inner {
 
@@ -1814,14 +1787,6 @@ html[lang="ar"] .coverage-line.has-status {
 .rc-share-wa.is-copied {
 
   color: var(--rc-savings);
-}
-@media (min-width: 641px){
-.rc-share-wa--pdp {
-
-    inline-size: auto;
-    padding-inline: 14px;
-    border-radius: var(--rc-radius-pill);
-  }
 }
 @media (hover: none){
 .rc-share-wa:hover {
@@ -3800,18 +3765,6 @@ h4 {
  padding-inline: 8px; gap: 6px; font: 600 12px/1 var(--rc-font-body); }
 .rc-theme-btn[aria-pressed="true"] {
  background: var(--rc-primary-tint); border-color: var(--rc-primary); color: var(--rc-primary-deep); }
-.rc-menu-panel {
-
-  border: 1px solid var(--rc-ink);
-  border-radius: var(--rc-radius-control);
-  background: var(--rc-surface);
-  box-shadow: var(--rc-elev-2);
-  z-index: 30;
-}
-.rc-menu-panel a {
- min-block-size: 44px; font: 500 14px/1.4 var(--rc-font-body); color: var(--rc-ink); }
-.rc-menu-panel a:hover {
- background: var(--rc-primary-tint); }
 @media (min-width: 1024px){
 .rc-header-inner {
  min-block-size: 64px; }
@@ -5511,18 +5464,6 @@ input[type="search"] {
 }
 
 /* State stamps: 20px high, square icon slot, 9px mono 600 uppercase. */
-.rc-state-stamp {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  min-block-size: 20px;
-  padding-inline: 5px;
-  border: 1px solid currentColor;
-  font: 600 12px/16px var(--rc-font-mono);
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-  white-space: nowrap;
-}
 .rc-state-stamp .sq {
   inline-size: 4px;
   block-size: 4px;
@@ -6336,7 +6277,6 @@ input[type="search"] {
 .rc-status,
 .rc-status .label,
 .rc-dateline,
-.rc-dateline-strip,
 .rc-coverage-top,
 .coverage-line,
 .rc-results-meta,
@@ -6355,13 +6295,11 @@ input[type="search"] {
 .rc-rail-disclosure summary,
 .rc-price-label,
 .rc-price-delta,
-.rc-state-stamp,
 .rc-collection-count,
 .rc-collection-note,
 .rc-collection-label,
 .rc-degraded-reasons,
 .rc-empty-kicker,
-.rc-waiting,
 .rc-waiting-status{
   letter-spacing:0;
   text-transform:none;
@@ -6971,14 +6909,9 @@ input[type="search"] {
 .rc-chip,
 .rc-filter-bar .rc-chip,
 .rc-share-trigger,
-.rc-related-item-link,
 .rc-card-title a,
 .rc-share-row-action{
   min-block-size:44px;
-}
-.rc-related-item-link{
-  display:flex;
-  align-items:center;
 }
 
 /* REEA-1363 — 44px target floor for the remaining results/header links. */
@@ -6993,11 +6926,6 @@ input[type="search"] {
   min-block-size:44px;
   min-inline-size:44px;
 }
-.rc-related-item-link a{
-  min-block-size:44px;
-  display:flex;
-  align-items:center;
-}
 .rc-results-meta a{
   min-block-size:44px;
   display:inline-flex;
@@ -7006,8 +6934,7 @@ input[type="search"] {
 
 /* REEA-1363 — related/accessory links and the share trigger at 44px. */
 .related-band a,
-.accessory-band a,
-.rc-related-item-link{
+.accessory-band a{
   min-block-size:44px;
   display:flex;
   align-items:center;
@@ -7304,34 +7231,6 @@ html[lang="ar"] *{
   margin-block-start: 8px;
   max-inline-size: 100%;
 }
-.rc-coverage-summary {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  min-block-size: 44px;
-  cursor: pointer;
-  list-style: none;
-  font: 600 12px/16px var(--rc-font-mono);
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-  color: var(--rc-body-text);
-  border-block-start: 1px solid var(--rc-line);
-  padding-block-start: 8px;
-}
-.rc-coverage-summary::-webkit-details-marker {
-  display: none;
-}
-[dir="rtl"] .rc-coverage-summary {
-  letter-spacing: 0;
-  text-transform: none;
-}
-.rc-coverage-more {
-  margin-inline-start: auto;
-  color: var(--rc-primary);
-  text-decoration: underline;
-  text-underline-offset: 2px;
-  white-space: nowrap;
-}
 /* neutral by default: a settled run with empty lanes is not a failure. */
 .rc-coverage-details .rc-partial {
   background: transparent;
@@ -7406,10 +7305,6 @@ html[lang="ar"] *{
   .rc-coverage-details {
     margin-block-start: 4px;
   }
-  .rc-coverage-summary {
-    min-block-size: 28px;
-    padding-block-start: 4px;
-  }
 }
 
 /* REEA-1719 item 1 — second compaction pass after the local 375 measurement
@@ -7453,10 +7348,6 @@ html[lang="ar"] *{
   }
   .rc-coverage-details {
     margin-block-start: 2px;
-  }
-  .rc-coverage-summary {
-    min-block-size: 24px;
-    padding-block-start: 2px;
   }
 }
 

@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="480" height="480" viewBox="0 0 480 480" role="img" aria-label="Reemco gaming category illustration">
+  <rect width="480" height="480" rx="96" fill="#F0F9F6"/>
+  <path d="M132 236c-16-48 8-84 56-84h104c48 0 72 36 56 84l-14 44c-8 24-32 34-52 20l-22-16h-80l-22 16c-20 14-44 4-52-20z" fill="none" stroke="#0E5C55" stroke-width="14" stroke-linecap="round" stroke-linejoin="round"/>
+<circle cx="188" cy="238" r="16" fill="none" stroke="#D97706" stroke-width="14" stroke-linecap="round" stroke-linejoin="round"/><circle cx="292" cy="238" r="16" fill="none" stroke="#D97706" stroke-width="14" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M166 238h44M188 216v44M270 232l16 12M286 232l-16 12" fill="none" stroke="#D97706" stroke-width="14" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>
