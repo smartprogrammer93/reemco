@@ -67,7 +67,9 @@ export function DealCard({
           <p className="line-clamp-2 min-h-[38px] text-[14px] font-semibold leading-[1.35] text-ink">
             {title}
           </p>
-          <PriceTag amount={now} was={was} locale={locale} size="deal" />
+          {/* The saffron flag already carries the discount: a second badge
+              beside the was-price would repeat it (docs/design/components.md §10). */}
+          <PriceTag amount={now} was={was} locale={locale} size="deal" showDiscount={false} />
           <StoreBadge name={store.name} markSrc={store.markSrc} locale={locale} size="compact" />
           <span className="inline-flex items-center gap-1 text-[11.5px] font-semibold text-deal-600">
             <svg viewBox="0 0 16 16" width="11" height="11" aria-hidden fill="none" stroke="currentColor" strokeWidth="2">
@@ -82,11 +84,15 @@ export function DealCard({
         aria-pressed={saved}
         aria-label={saved ? t.saved : t.save}
         onClick={() => setSaved((v) => !v)}
-        className="absolute end-2 top-2 flex h-9 w-9 items-center justify-center rounded-pill bg-surface/90 text-ink-subtle shadow-e1"
+        className="absolute end-1 top-1 flex h-11 w-11 items-center justify-center"
       >
-        <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden fill={saved ? "currentColor" : "none"} stroke="currentColor" strokeWidth="1.8">
-          <path d="M12 20.5s-7.5-4.6-7.5-10A4.3 4.3 0 0 1 12 7.4a4.3 4.3 0 0 1 7.5 3.1c0 5.4-7.5 10-7.5 10Z" className={saved ? "text-accent-500" : ""} />
-        </svg>
+        {/* 44 px hit area, 36 px visual: the design's heart size without a
+            sub-44 px target (docs/specs/home.md H-20). */}
+        <span className="flex h-9 w-9 items-center justify-center rounded-pill bg-surface/90 text-ink-subtle shadow-e1">
+          <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden fill={saved ? "currentColor" : "none"} stroke="currentColor" strokeWidth="1.8">
+            <path d="M12 20.5s-7.5-4.6-7.5-10A4.3 4.3 0 0 1 12 7.4a4.3 4.3 0 0 1 7.5 3.1c0 5.4-7.5 10-7.5 10Z" className={saved ? "text-accent-500" : ""} />
+          </svg>
+        </span>
       </button>
     </article>
   );
