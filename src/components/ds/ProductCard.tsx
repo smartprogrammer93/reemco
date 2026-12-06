@@ -44,6 +44,7 @@ export function ProductCard({
   fallbackSrc,
   variantCount,
   variantLabel,
+  priority = false,
   outOfStock = false,
   official = false,
   deliveryToday = false,
@@ -60,6 +61,9 @@ export function ProductCard({
   fallbackSrc: string;
   variantCount?: number;
   variantLabel?: string;
+  /** Above-the-fold grid cards load eagerly so the first paint is not held
+   *  behind lazy image scheduling. */
+  priority?: boolean;
   outOfStock?: boolean;
   official?: boolean;
   deliveryToday?: boolean;
@@ -86,7 +90,8 @@ export function ProductCard({
           <img
             src={imgSrc}
             alt={imageAlt}
-            loading="lazy"
+            loading={priority ? "eager" : "lazy"}
+            fetchPriority={priority ? "high" : "auto"}
             onError={() => setImgSrc(fallbackSrc)}
             className={`absolute inset-0 h-full w-full object-contain p-[11%] ${
               outOfStock ? "opacity-60" : ""

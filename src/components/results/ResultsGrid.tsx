@@ -18,7 +18,7 @@ export function ResultsGrid({ view }: { view: ResultsView }) {
   return (
     <section aria-label={t.grid} className="flex flex-col gap-5">
       <ul className="grid grid-cols-2 gap-3 lg:grid-cols-4 lg:gap-5">
-        {view.cards.map((card) => (
+        {view.cards.map((card, index) => (
           <li key={card.id} className="min-w-0">
             <ProductCard
               locale={view.locale}
@@ -32,6 +32,7 @@ export function ResultsGrid({ view }: { view: ResultsView }) {
               fallbackSrc={card.fallbackSrc}
               variantCount={card.variantCount}
               variantLabel={card.variantLabel}
+              priority={index < 4}
               outOfStock={card.outOfStock}
               official={card.official}
               deliveryToday={card.deliveryToday}
