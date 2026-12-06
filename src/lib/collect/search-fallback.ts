@@ -46,6 +46,9 @@ import { foldArabicForMatch } from "@/lib/arabic-lexicon";
 import type { FetchImpl } from "@/lib/collect/scraper";
 import { getSharedKv } from "@/lib/collect/kv";
 import { readCappedResponse } from "@/lib/collect/read-body";
+// REEA-1772 — resolve retailer-relative image paths against the storefront
+// origin instead of dropping them.
+import { resolveExternalUrl } from "@/lib/safe-url";
 // REEA-1009 — bet #2 flag + S1a/S2 constants (see bet2-flag.ts; flag OFF is
 // the pre-bet behavior, which is the §9 rollback contract).
 import {
@@ -125,6 +128,8 @@ export interface FoundOffer {
   url: string;
   inStock: boolean;
   wasPrice?: number;
+  /** REEA-1772 — the listing photo, absolute and allowlisted. */
+  image?: string;
 }
 
 /**
@@ -152,6 +157,15 @@ export function parseXciteSearch(payload: unknown, productTitle: string): FoundO
   const hit = best?.hit;
   if (!hit) return null;
   const unmodified = typeof hit.unmodifiedPrice === "number" ? hit.unmodifiedPrice : undefined;
+  // REEA-1772 — Xcite's hit photo is protocol-relative; resolve it against
+  // the storefront origin.
+  const imageRaw =
+    typeof hit.image_url === "string"
+      ? hit.image_url
+      : typeof hit.thumbnail_url === "string"
+        ? hit.thumbnail_url
+        : undefined;
+  const image = imageRaw ? resolveExternalUrl(imageRaw, "https://www.xcite.com") : undefined;
   return {
     price: hit.price as number,
     currency: typeof hit.currency === "string" ? hit.currency : "KWD",
@@ -160,6 +174,7 @@ export function parseXciteSearch(payload: unknown, productTitle: string): FoundO
     ...(typeof unmodified === "number" && unmodified > (hit.price as number)
       ? { wasPrice: unmodified }
       : {}),
+    ...(image ? { image } : {}),
   };
 }
 
@@ -618,6 +633,7 @@ interface SultanCenterItem {
   spclprice?: string;
   is_in_stock?: string;
   currencysymbol?: string;
+  image_url?: string;
 }
 
 /** Parse a sultan-center.com mobile/api/search response (product_list). */
@@ -637,6 +653,9 @@ export function parseSultanCenterSearch(payload: unknown, productTitle: string):
   const regular = Number(item.price);
   const special = item.spclprice ? Number(item.spclprice) : NaN;
   const promo = Number.isFinite(special) && special > 0 && special < regular;
+  const image = item.image_url
+    ? resolveExternalUrl(item.image_url, "https://www.sultan-center.com")
+    : undefined;
   return {
     price: promo ? special : regular,
     // Grocery prices on this storefront are quoted in KD (= KWD).
@@ -645,6 +664,7 @@ export function parseSultanCenterSearch(payload: unknown, productTitle: string):
     // Listed-with-price implies purchasable (same rule as extractInStock).
     inStock: item.is_in_stock === undefined ? true : Number(item.is_in_stock) > 0,
     ...(promo ? { wasPrice: regular } : {}),
+    ...(image ? { image } : {}),
   };
 }
 
@@ -666,6 +686,55 @@ function priceNumber(raw: string | undefined): number {
   return Number.parseFloat(raw.replace(/,/g, "").trim());
 }
 
+/**
+ * REEA-1772 — the card photo is the product image a shopper needs, not the
+ * theme's logo/flag/icon sprite. Filter those UI assets out before resolving a
+ * relative src against the storefront origin.
+ */
+const UI_IMAGE_SRC = /\/(?:static|assets|media\/logo)\/|logo|\.svg(?:$|\?)/i;
+
+interface HtmlImageRef {
+  src: string;
+  index: number;
+}
+
+function htmlImageRefs(html: string): HtmlImageRef[] {
+  const out: HtmlImageRef[] = [];
+  for (const m of html.matchAll(/<img\b[^>]*>/g)) {
+    const tag = m[0];
+    const src = tag.match(/\bsrc="([^"]+)"/)?.[1] ?? tag.match(/\bdata-src="([^"]+)"/)?.[1];
+    if (typeof src !== "string") continue;
+    out.push({ src: decodeEntities(src), index: m.index ?? 0 });
+  }
+  return out;
+}
+
+/** The last non-UI image that sits before a card link, inside one card window. */
+function nearestImageBefore(
+  images: HtmlImageRef[],
+  position: number,
+  maxLookback: number,
+  origin: string,
+): string | undefined {
+  for (let i = images.length - 1; i >= 0; i -= 1) {
+    const image = images[i];
+    if (image.index >= position) continue;
+    if (position - image.index > maxLookback) break;
+    if (UI_IMAGE_SRC.test(image.src)) continue;
+    const src = resolveExternalUrl(image.src, origin);
+    if (src) return src;
+  }
+  return undefined;
+}
+
+function originOf(url: string): string {
+  try {
+    return new URL(url).origin;
+  } catch {
+    return "";
+  }
+}
+
 export interface NextStoreCard {
   title: string;
   url: string;
@@ -674,6 +743,8 @@ export interface NextStoreCard {
   currency: string;
   wasPrice?: number;
   inStock: boolean;
+  /** REEA-1772 — the card photo, resolved to an absolute URL. */
+  image?: string;
 }
 
 /**
@@ -686,8 +757,13 @@ export interface NextStoreCard {
  */
 export function scanNextStoreCards(html: string): NextStoreCard[] {
   const out: NextStoreCard[] = [];
-  const segments = html.split('class="product-item-link"').slice(1);
-  for (const seg of segments) {
+  const marker = 'class="product-item-link"';
+  const images = htmlImageRefs(html);
+  let cursor = 0;
+  for (const seg of html.split(marker).slice(1)) {
+    const start = html.indexOf(marker, cursor);
+    if (start < 0) continue;
+    cursor = start + marker.length;
     // REEA-1221 — the anchor's OWN `title` attribute only counts when it sits
     // on the link tag itself. The served grids also stamp `title="Add to Bag"`
     // on the cart button further down the card, and the old "first title=
@@ -716,6 +792,10 @@ export function scanNextStoreCards(html: string): NextStoreCard[] {
       if (!Number.isFinite(price) || price <= 0) continue;
     }
     const brand = decodeEntities(seg.match(/class="product-item-brand"[^>]*>([^<]+)</)?.[1] ?? "");
+    // REEA-1772 — Magento renders the product photo in the card BEFORE the
+    // name anchor, so it is not inside `seg`. Look back one card window and
+    // resolve the storefront-relative src.
+    const image = nearestImageBefore(images, start, 3_000, "https://www.nextstore.com.kw");
     out.push({
       title,
       url,
@@ -725,6 +805,7 @@ export function scanNextStoreCards(html: string): NextStoreCard[] {
       ...(wasPrice != null && wasPrice > price ? { wasPrice } : {}),
       // Listed-with-price implies purchasable unless the card says otherwise.
       inStock: !/out of stock/i.test(seg),
+      ...(image ? { image } : {}),
     });
   }
   return out;
@@ -737,6 +818,8 @@ export interface WooCard {
   currency: string;
   wasPrice?: number;
   inStock: boolean;
+  /** REEA-1772 — the card photo, resolved to an absolute URL. */
+  image?: string;
 }
 
 /**
@@ -747,9 +830,10 @@ export interface WooCard {
  * KD is the local spelling of KWD. Shared by the live collector and the
  * per-product fallback below.
  */
-export function scanWooCards(html: string): WooCard[] {
+export function scanWooCards(html: string, origin = ""): WooCard[] {
   const out: WooCard[] = [];
   const titleRe = /class="woocommerce-loop-product__title"[^>]*>([\s\S]{0,400}?)<\/h2>/g;
+  const images = htmlImageRefs(html);
   for (const m of html.matchAll(titleRe)) {
     const title = decodeEntities(m[1].replace(/<[^>]+>/g, " "));
     if (!title) continue;
@@ -770,6 +854,13 @@ export function scanWooCards(html: string): WooCard[] {
     const symbol = ins?.match(amountRe)?.[1] ?? windowHtml.match(amountRe)?.[1] ?? "";
     const trimmed = symbol.trim();
     const currency = trimmed === "" || trimmed.toUpperCase() === "KD" ? "KWD" : trimmed.toUpperCase();
+    // REEA-1772 — WooCommerce renders the loop photo before the title anchor.
+    const image = nearestImageBefore(
+      images,
+      m.index ?? 0,
+      1_500,
+      origin || originOf(url),
+    );
     out.push({
       title,
       url,
@@ -777,6 +868,7 @@ export function scanWooCards(html: string): WooCard[] {
       currency,
       ...(Number.isFinite(was) && was > current ? { wasPrice: was } : {}),
       inStock: !/out of stock/i.test(windowHtml),
+      ...(image ? { image } : {}),
     });
   }
   return out;
@@ -844,8 +936,9 @@ export function scanOunassCards(html: string): OunassCard[] {
   return out;
 }
 
-export function scanAlghanimStoreCards(html: string): WooCard[] {
+export function scanAlghanimStoreCards(html: string, origin = ""): WooCard[] {
   const out: WooCard[] = [];
+  const images = htmlImageRefs(html);
   const needle = 'class="woocommerce-loop-product__title"';
   let from = 0;
   for (;;) {
@@ -913,6 +1006,8 @@ export function scanAlghanimStoreCards(html: string): WooCard[] {
         : label.toUpperCase() === "KD"
           ? "KWD"
           : label.toUpperCase();
+    // REEA-1772 — the Electro-theme loop photo sits before the title block.
+    const image = nearestImageBefore(images, idx, 1_500, origin || originOf(url));
     out.push({
       title,
       url,
@@ -921,6 +1016,7 @@ export function scanAlghanimStoreCards(html: string): WooCard[] {
       ...(Number.isFinite(was) && was > current ? { wasPrice: was } : {}),
       // Listed-with-price implies purchasable (same rule as extractInStock).
       inStock: !/out of stock/i.test(windowHtml),
+      ...(image ? { image } : {}),
     });
   }
   return out;
@@ -972,7 +1068,14 @@ export function scanNextStoreMarkdown(markdown: string): NextStoreCard[] {
     if (!title || !url || !Number.isFinite(price) || price <= 0) continue;
     if (seen.has(url)) continue;
     seen.add(url);
-    out.push({ title, url, price, currency: "KWD", inStock: true });
+    // REEA-1772 — the relay's markdown row carries the product photo as an
+    // `![Image …](https://www.nextstore.com.kw/media/…)` link immediately
+    // before the bold title. Take the nearest one inside this card's window.
+    const start = m.index ?? 0;
+    const before = markdown.slice(Math.max(0, start - 2_500), start);
+    const imageLink = [...before.matchAll(/!\[Image[^\]]*\]\((https:\/\/www\.nextstore\.com\.kw\/[^)\s]+)\)/g)].pop();
+    const image = imageLink ? resolveExternalUrl(imageLink[1], "https://www.nextstore.com.kw") : undefined;
+    out.push({ title, url, price, currency: "KWD", inStock: true, ...(image ? { image } : {}) });
   }
   return out;
 }
@@ -1049,7 +1152,8 @@ function scanLuluAppCards(html: string): NextStoreCard[] {
     const href = seg.match(/href="(\/en-kw\/[^"]+?\/p\/\d+\/)"/)?.[1] ?? "";
     // The card's hover image carries the same alt with a " hover image"
     // suffix (measured live), so the title is trimmed of that marker.
-    const title = decodeEntities(seg.match(/<img[^>]*alt="([^"]{3,200})"/)?.[1] ?? "").replace(
+    const imgTag = seg.match(/<img\b[^>]*>/)?.[0] ?? "";
+    const title = decodeEntities(imgTag.match(/alt="([^"]{3,200})"/)?.[1] ?? "").replace(
       /\s*hover image\s*$/i,
       "",
     );
@@ -1062,6 +1166,10 @@ function scanLuluAppCards(html: string): NextStoreCard[] {
     const price = prices.find((p) => Number.isFinite(p) && p > 0);
     if (price === undefined) continue;
     const wasPrice = prices.slice(1).find((p) => Number.isFinite(p) && p > price);
+    // REEA-1772 — the app-card media anchor carries the product photo as its
+    // own `<img src="https://…akinoncloudcdn.com/…">`; keep it on the card.
+    const imageRaw = imgTag.match(/\bsrc="([^"]+)"/)?.[1] ?? imgTag.match(/\bdata-src="([^"]+)"/)?.[1];
+    const image = imageRaw ? resolveExternalUrl(imageRaw, "https://gcc.luluhypermarket.com") : undefined;
     seen.add(url);
     out.push({
       title,
@@ -1070,6 +1178,7 @@ function scanLuluAppCards(html: string): NextStoreCard[] {
       currency: "KWD",
       inStock: !/out of stock|غير متوفر/i.test(seg),
       ...(wasPrice !== undefined ? { wasPrice } : {}),
+      ...(image ? { image } : {}),
     });
   }
   return out;
@@ -1097,6 +1206,7 @@ const LULU_CARD_WINDOW_CHARS = 4_000;
 function scanLuluAnchorCards(html: string): NextStoreCard[] {
   const out: NextStoreCard[] = [];
   const seen = new Set<string>();
+  const images = htmlImageRefs(html);
   const anchorRe = /<a\b[^>]*href="(\/en-kw\/[^"?#]+?\/p\/\d+\/)"[^>]*>([\s\S]{0,300}?)<\/a>/g;
   for (const m of html.matchAll(anchorRe)) {
     const href = m[1];
@@ -1111,6 +1221,9 @@ function scanLuluAnchorCards(html: string): NextStoreCard[] {
     const price = prices[0];
     if (price === undefined) continue;
     const wasPrice = prices.slice(1).find((p) => p > price);
+    // REEA-1772 — this render puts the product photo in the card's media
+    // block, before the title anchor; resolve it against the LuLu origin.
+    const image = nearestImageBefore(images, start, 2_500, "https://gcc.luluhypermarket.com");
     seen.add(href);
     out.push({
       title,
@@ -1119,6 +1232,7 @@ function scanLuluAnchorCards(html: string): NextStoreCard[] {
       currency: "KWD",
       inStock: !/out of stock|غير متوفر/i.test(windowHtml),
       ...(wasPrice !== undefined ? { wasPrice } : {}),
+      ...(image ? { image } : {}),
     });
   }
   return out;

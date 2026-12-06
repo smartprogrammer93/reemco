@@ -105,7 +105,7 @@ import {
 } from "@/lib/collect/last-good-shelf";
 import type { SharedKv } from "@/lib/collect/kv";
 import { attachSeenRanges, type SeenRow } from "@/lib/seen-range";
-import { sanitizeExternalUrl } from "@/lib/safe-url";
+import { resolveExternalUrl } from "@/lib/safe-url";
 import { normalizedListingUrlOf } from "@/lib/collect/types";
 import { effectivePriceKwd, formatPrice } from "@/lib/format";
 import { savingsFor } from "@/lib/savings";
@@ -751,13 +751,25 @@ function pickBrand(hit: Record<string, unknown>): string | undefined {
  * pickBrand: every JSON adapter reads its listing photo through this shared
  * helper (contract key names differ per retailer; the chain covers them all).
  * Shopify-style payloads carry the photo as an object (`url`/`src` field);
- * plain-string variants pass through. Validated through the same render-time
- * allowlist as every other scraped URL (REEA-13). Absent keys stay absent —
- * the card renders its text-only fallback rather than invent a placeholder.
+ * plain-string variants pass through. REEA-1772 resolves protocol-relative and
+ * relative paths against the retailer's own origin before the shared allowlist
+ * runs, so `//cdn…/x.jpg` and `/media/x.jpg` no longer become an empty card.
+ * Absent keys stay absent — the card renders its text-only fallback rather
+ * than invent a placeholder.
  */
-function pickImage(hit: object): string | undefined {
+function pickImage(hit: object, origin: string): string | undefined {
   const rec = hit as Record<string, unknown>;
-  for (const key of ["image", "imageUrl", "image_url", "image_path", "imagepath", "featured_image", "thumbnail", "picture"]) {
+  for (const key of [
+    "image",
+    "imageUrl",
+    "image_url",
+    "image_path",
+    "imagepath",
+    "featured_image",
+    "thumbnail",
+    "thumbnail_url",
+    "picture",
+  ]) {
     const v = rec[key];
     const raw =
       typeof v === "string"
@@ -767,7 +779,45 @@ function pickImage(hit: object): string | undefined {
             (v as { url?: unknown; src?: unknown }).src)
           : undefined;
     if (typeof raw !== "string") continue;
-    const src = sanitizeExternalUrl(raw.trim());
+    const src = resolveExternalUrl(raw, origin);
+    if (src) return src;
+  }
+  return undefined;
+}
+
+/** Eureka's Algolia record names the listing photo `ipic` (a bare file name
+ *  plus its cache-busting `?v=` suffix). The storefront serves it from its own
+ *  image CDN under `productimages/largeimages/`; the PDP's og:image confirms
+ *  the same path. REEA-1772 — this is the short field name the old chain
+ *  missed. */
+export const EUREKA_IMAGE_ORIGIN = "https://cdnimage.eureka.com.kw";
+export const EUREKA_IMAGE_BASE = `${EUREKA_IMAGE_ORIGIN}/productimages/largeimages/`;
+
+function eurekaImage(hit: Record<string, unknown>): string | undefined {
+  const ipic = typeof hit.ipic === "string" ? hit.ipic.trim() : "";
+  if (!ipic) return undefined;
+  const raw = /^(https?:)?\/\//i.test(ipic) ? ipic : `${EUREKA_IMAGE_BASE}${ipic.replace(/^\/+/, "")}`;
+  return resolveExternalUrl(raw, "https://www.eureka.com.kw") ?? undefined;
+}
+
+/** Best Al-Yousifi's SAP OCC image entries: `images[].url` is a store-relative
+ *  `/medias/…` path served by the OCC API host (the storefront host 404s it).
+ *  Prefer the full-size `product` format over the thumbnail. */
+export const YOUSIFI_OCC_ORIGIN =
+  "https://api.ctxzq48eta-easahussa1-p1-public.model-t.cc.commerce.ondemand.com";
+
+function yousifiImage(item: Record<string, unknown>): string | undefined {
+  const images = item.images;
+  if (!Array.isArray(images)) return undefined;
+  const ordered = [...images].sort((a, b) => {
+    const fa = (a as { format?: unknown })?.format;
+    const fb = (b as { format?: unknown })?.format;
+    return (fa === "product" ? 0 : 1) - (fb === "product" ? 0 : 1);
+  });
+  for (const entry of ordered) {
+    const url = (entry as { url?: unknown })?.url;
+    if (typeof url !== "string") continue;
+    const src = resolveExternalUrl(url, YOUSIFI_OCC_ORIGIN);
     if (src) return src;
   }
   return undefined;
@@ -785,7 +835,9 @@ export function xciteHits(payload: unknown, query: string): SearchHit[] {
     if (!queryGatePasses(title, query, MIN_SCORE)) continue;
     const unmodified = typeof hit.unmodifiedPrice === "number" ? hit.unmodifiedPrice : undefined;
     const brand = pickBrand(hit);
-    const img = pickImage(hit);
+    // REEA-1772 — Xcite's hit carries `image_url`/`thumbnail_url` as a
+    // protocol-relative Amplience CDN path (`//cdn.media.amplience.net/…`).
+    const img = pickImage(hit, "https://www.xcite.com");
     out.push({
       title,
       merchant: "Xcite",
@@ -813,7 +865,7 @@ export function blinkHits(payload: unknown, query: string): SearchHit[] {
     if (!p.title || !p.handle || !Number.isFinite(price) || price <= 0) continue;
     if (!queryGatePasses(p.title, query, MIN_SCORE)) continue;
     const brand = pickBrand(p as unknown as Record<string, unknown>);
-    const img = pickImage(p);
+    const img = pickImage(p, "https://blink.com.kw");
     out.push({
       title: p.title,
       merchant: "Blink",
@@ -838,7 +890,10 @@ export function eurekaHits(payload: unknown, query: string): SearchHit[] {
     if (!hit.itmn || !hit.objectID || typeof hit.clprc !== "number" || hit.clprc <= 0) continue;
     if (!queryGatePasses(hit.itmn, query, MIN_SCORE)) continue;
     const brand = pickBrand(hit as unknown as Record<string, unknown>);
-    const img = pickImage(hit as unknown as Record<string, unknown>);
+    // REEA-1772 — Eureka's Algolia record ships the photo as `ipic`; the old
+    // candidate chain did not know that short field name, so every Eureka
+    // card rendered without a photo.
+    const img = eurekaImage(hit as unknown as Record<string, unknown>);
     out.push({
       title: hit.itmn,
       merchant: "Eureka",
@@ -875,7 +930,9 @@ export function sultanCenterHits(payload: unknown, query: string): SearchHit[] {
     if (!Number.isFinite(price) || price <= 0) continue;
     if (!queryGatePasses(title, query, MIN_SCORE)) continue;
     const brand = pickBrand(item as unknown as Record<string, unknown>);
-    const img = pickImage(item as unknown as Record<string, unknown>);
+    // REEA-1772 — the mobile API row carries `image_url` (absolute on the
+    // retailer's media host); read it through the shared chain.
+    const img = pickImage(item as unknown as Record<string, unknown>, "https://www.sultan-center.com");
     out.push({
       title,
       merchant: "Sultan Center",
@@ -915,7 +972,7 @@ export function jarirHits(payload: unknown, query: string): SearchHit[] {
     // Arabic index ships it populated ("Apple") — the Arabic path must not
     // lose the brand line just because the field sits in metadata.
     const brand = pickBrand((data?.metadata ?? {}) as Record<string, unknown>);
-    const img = pickImage((data?.metadata ?? {}) as Record<string, unknown>);
+    const img = pickImage((data?.metadata ?? {}) as Record<string, unknown>, "https://www.jarir.com");
     out.push({
       title,
       merchant: "Jarir",
@@ -985,7 +1042,7 @@ export function quadraHits(payload: unknown, query: string): SearchHit[] {
     if (!p.title || !p.handle || !Number.isFinite(price) || price <= 0) continue;
     if (!queryGatePasses(p.title, query, MIN_SCORE)) continue;
     const brand = variant?.option1?.trim() || pickBrand(p as unknown as Record<string, unknown>);
-    const img = pickImage(p);
+    const img = pickImage(p, "https://quadrastores.com");
     const compare = variant?.compare_at_price != null ? Number(variant.compare_at_price) : NaN;
     out.push({
       title: p.title,
@@ -1018,6 +1075,7 @@ export function nextStoreHits(html: string, query: string): SearchHit[] {
       url: card.url,
       inStock: card.inStock,
       ...(card.wasPrice != null ? { wasPrice: card.wasPrice } : {}),
+      ...(card.image ? { image: card.image } : {}),
     });
   }
   return out;
@@ -1042,6 +1100,7 @@ export function luluListHits(html: string, query: string): SearchHit[] {
       url: card.url,
       inStock: card.inStock,
       ...(card.wasPrice != null ? { wasPrice: card.wasPrice } : {}),
+      ...(card.image ? { image: card.image } : {}),
     });
   }
   return out;
@@ -1064,6 +1123,7 @@ export function nextStoreMarkdownHits(markdown: string, query: string): SearchHi
       currency: card.currency,
       url: card.url,
       inStock: card.inStock,
+      ...(card.image ? { image: card.image } : {}),
     });
   }
   return out;
@@ -1076,7 +1136,8 @@ export function luluHits(html: string, query: string): SearchHit[] {
     if (!queryGatePasses(item.title, query, MIN_SCORE)) continue;
     // The JSON-LD photo already rides `image` (normalized in the extractor);
     // it still passes the shared URL allowlist here like every scraped src.
-    const img = pickImage(item);
+    // REEA-1772 — resolve a relative photo against the LuLu storefront.
+    const img = pickImage(item, "https://www.luluhypermarket.com");
     out.push({
       title: item.title,
       merchant: "Lulu Hypermarket",
@@ -1106,7 +1167,7 @@ export function binsinaHits(html: string, query: string): SearchHit[] {
   const ld = extractJsonLdProducts(html);
   for (const item of ld) {
     if (!queryGatePasses(item.title, query, MIN_SCORE)) continue;
-    const img = pickImage(item);
+    const img = pickImage(item, "https://binsina.ae");
     out.push({
       title: item.title,
       merchant: "BinSina",
@@ -1513,7 +1574,7 @@ async function binsinaJsonHop(
  */
 export function alghanimHits(html: string, query: string): SearchHit[] {
   const out: SearchHit[] = [];
-  for (const card of scanAlghanimStoreCards(html)) {
+  for (const card of scanAlghanimStoreCards(html, "https://alghanim-store.com")) {
     if (!queryGatePasses(card.title, query, MIN_SCORE)) continue;
     out.push({
       title: card.title,
@@ -1524,6 +1585,7 @@ export function alghanimHits(html: string, query: string): SearchHit[] {
       url: card.url,
       inStock: card.inStock,
       ...(card.wasPrice != null ? { wasPrice: card.wasPrice } : {}),
+      ...(card.image ? { image: card.image } : {}),
     });
   }
   return out;
@@ -1553,7 +1615,7 @@ function shopifyStoreHits(
     if (!p.title || !p.handle || !Number.isFinite(price) || price <= 0) continue;
     if (!queryGatePasses(p.title, query, MIN_SCORE)) continue;
     const brand = pickBrand(p as unknown as Record<string, unknown>);
-    const img = pickImage(p);
+    const img = pickImage(p, origin);
     const compare = variant?.compare_at_price != null ? Number(variant.compare_at_price) : NaN;
     out.push({
       title: p.title,
@@ -1957,6 +2019,10 @@ export function yousifiOccHits(payload: unknown, query: string): SearchHit[] {
     if (seen.has(url)) continue;
     seen.add(url);
     const stock = item.stock as { stockLevelStatus?: unknown } | undefined;
+    // REEA-1772 — the OCC product record carries `images[]`; the call now asks
+    // for them and this maps the full-size entry to an absolute URL on the OCC
+    // host that actually serves `/medias/…`.
+    const img = yousifiImage(item);
     out.push({
       title,
       merchant: "Yousifi",
@@ -1965,6 +2031,7 @@ export function yousifiOccHits(payload: unknown, query: string): SearchHit[] {
       currency: typeof price?.currencyIso === "string" ? price.currencyIso : "KWD",
       url,
       inStock: String(stock?.stockLevelStatus ?? "inStock") !== "outOfStock",
+      ...(img ? { image: img } : {}),
     });
   }
   return out;
@@ -1973,7 +2040,7 @@ export function yousifiOccHits(payload: unknown, query: string): SearchHit[] {
 /** Yousifi Kuwait (www.yousifi.com.kw): WooCommerce archive cards. */
 export function yousifiHits(html: string, query: string): SearchHit[] {
   const out: SearchHit[] = [];
-  for (const card of scanWooCards(html)) {
+  for (const card of scanWooCards(html, "https://www.yousifi.com.kw")) {
     if (!queryGatePasses(card.title, query, MIN_SCORE)) continue;
     out.push({
       title: card.title,
@@ -1984,6 +2051,7 @@ export function yousifiHits(html: string, query: string): SearchHit[] {
       url: card.url,
       inStock: card.inStock,
       ...(card.wasPrice != null ? { wasPrice: card.wasPrice } : {}),
+      ...(card.image ? { image: card.image } : {}),
     });
   }
   return out;
@@ -2681,6 +2749,13 @@ export function nestHits(html: string, query: string): SearchHit[] {
     if (prices.length === 0) return;
     const price = prices[0];
     const wasPrice = prices.length > 1 && prices[prices.length - 1] > price ? prices[prices.length - 1] : undefined;
+    // REEA-1772 — the theme paints the product photo right after the card
+    // anchor as a protocol-relative Shopify CDN `<img src="//www.neststores…">`.
+    // Resolve it against the storefront origin so the card carries a photo.
+    const imgTag = segment.match(/<img\b[^>]*>/)?.[0] ?? "";
+    const imageRaw = (imgTag.match(/\bsrc="([^"]+)"/)?.[1] ?? imgTag.match(/\bdata-src="([^"]+)"/)?.[1])
+      ?.replace(/&amp;/g, "&");
+    const image = imageRaw ? resolveExternalUrl(imageRaw, "https://www.neststores.com") : undefined;
     out.push({
       title,
       merchant: "Nest",
@@ -2692,6 +2767,7 @@ export function nestHits(html: string, query: string): SearchHit[] {
       // listing is purchasable (same reading as the ld+json availability gate).
       inStock: true,
       ...(wasPrice != null ? { wasPrice } : {}),
+      ...(image ? { image } : {}),
     });
   });
   return out;
@@ -3925,7 +4001,10 @@ export const COLLECTORS: RetailerCollector[] = [
       // Measured live 2026-11-26: real KWD-priced rows for `iphone 17 pro`
       // (KWD 444.9), `dyson`, `washing machine`; an empty `products` array for
       // a non-electronics query such as `panadol` is an explicit no-match.
-      const url = `https://api.ctxzq48eta-easahussa1-p1-public.model-t.cc.commerce.ondemand.com/occ/v2/best/products/search?query=${encodeURIComponent(query)}&pageSize=${LIVE_SEARCH_HITS_PER_PAGE}&fields=products(name,code,url,price(FULL),stock(FULL))`;
+      // REEA-1772 — ask for the product image fields in the SAP OCC call; the
+      // old `fields` projection omitted `images`, so the parser could never
+      // see a photo even though the record carries one.
+      const url = `https://api.ctxzq48eta-easahussa1-p1-public.model-t.cc.commerce.ondemand.com/occ/v2/best/products/search?query=${encodeURIComponent(query)}&pageSize=${LIVE_SEARCH_HITS_PER_PAGE}&fields=products(name,code,url,price(FULL),stock(FULL),images(FULL))`;
       const res = await fetchChecked(
         fetchImpl,
         url,

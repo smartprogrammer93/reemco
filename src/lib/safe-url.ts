@@ -77,6 +77,33 @@ export function sanitizeExternalUrl(raw: unknown): string | null {
 }
 
 /**
+ * REEA-1772 — resolve a scraped asset URL against the retailer's own origin,
+ * then run the same allowlist. Retailer payloads legitimately carry
+ * protocol-relative (`//cdn.example/…`), root-relative (`/media/…`) and bare
+ * relative (`file.jpg`) image paths. The absolute-only sanitizer dropped all
+ * three, which is why shopper cards had no photo for Eureka/Xcite and friends.
+ * A relative path is resolved against `base`; anything else is validated as-is.
+ */
+export function resolveExternalUrl(raw: unknown, base: string): string | null {
+  if (typeof raw !== "string") return null;
+  const trimmed = raw.trim();
+  if (!trimmed) return null;
+  let candidate: string;
+  if (trimmed.startsWith("//")) {
+    candidate = `https:${trimmed}`;
+  } else if (/^[a-zA-Z][a-zA-Z0-9+.-]*:/.test(trimmed)) {
+    candidate = trimmed;
+  } else {
+    try {
+      candidate = new URL(trimmed, base).toString();
+    } catch {
+      return null;
+    }
+  }
+  return sanitizeExternalUrl(candidate);
+}
+
+/**
  * Render-time defense-in-depth: use for every `<a href>` built from scraped
  * data. Returns a safe string or null (render the link only when non-null).
  * Shares the same allowlist as ingestion so a bypass of one layer fails
