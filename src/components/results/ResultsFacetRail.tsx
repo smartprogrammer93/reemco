@@ -7,13 +7,11 @@ const copy = {
   en: {
     filters: "Filters",
     clear: "Clear all",
-    results: "results",
     facetLabel: "Filter results",
   },
   ar: {
     filters: "الفلاتر",
     clear: "إزالة الكل",
-    results: "نتيجة",
     facetLabel: "تصفية النتائج",
   },
 } as const;
@@ -52,9 +50,6 @@ export function ResultsFacetRail({
       {view.facets.map((facet) => (
         <FacetGroup key={facet.id} facet={facet} view={view} />
       ))}
-      <p className="text-[12px] text-ink-subtle">
-        {view.total} {t.results}
-      </p>
     </aside>
   );
 }

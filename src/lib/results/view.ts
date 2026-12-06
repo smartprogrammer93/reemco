@@ -134,8 +134,31 @@ const STORE_MARKS: Record<string, string> = {
   "alpha store": "/design/stores/store-alpha-store.svg",
 };
 
+function merchantKey(merchant: string): string {
+  return merchant
+    .trim()
+    .toLowerCase()
+    .replace(/[^a-z0-9 ]+/g, " ")
+    .replace(/\b(hypermarket|supermarket|bookstore|store|company|co|wll)\b/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+/**
+ * The committed mark for a Kuwaiti retailer, matched on the merchant name the
+ * lane reports ("Lulu Hypermarket" is the same mark as "Lulu"; "Yousif" is
+ * Best Al-Yousifi). A store with no committed mark returns undefined and the
+ * card renders its monogram tile — the design system's documented fallback.
+ */
 export function retailerMarkSrc(merchant: string): string | undefined {
-  return STORE_MARKS[merchant.trim().toLowerCase()];
+  const key = merchantKey(merchant);
+  if (!key) return undefined;
+  if (STORE_MARKS[key]) return STORE_MARKS[key];
+  if (key.length < 3) return undefined;
+  for (const [name, src] of Object.entries(STORE_MARKS)) {
+    if (key.includes(name) || name.includes(key)) return src;
+  }
+  return undefined;
 }
 
 const CATEGORY_ART: Record<string, string> = {
@@ -189,12 +212,15 @@ const FACET_COPY = {
   },
 } as const;
 
+// Half-open buckets: [min, max). A card belongs to exactly one, so a bucket's
+// count is the number the grid shows when that bucket is applied — never a
+// running total of everything cheaper than its ceiling.
 const PRICE_BUCKETS = [
-  { value: "0-50", max: 50, en: "Under KD 50", ar: "أقل من 50 د.ك" },
-  { value: "50-100", max: 100, en: "KD 50 – 100", ar: "50 – 100 د.ك" },
-  { value: "100-250", max: 250, en: "KD 100 – 250", ar: "100 – 250 د.ك" },
-  { value: "250-500", max: 500, en: "KD 250 – 500", ar: "250 – 500 د.ك" },
-  { value: "500-99999", max: Infinity, en: "Over KD 500", ar: "أكثر من 500 د.ك" },
+  { value: "0-50", min: 0, max: 50, en: "Under KD 50", ar: "أقل من 50 د.ك" },
+  { value: "50-100", min: 50, max: 100, en: "KD 50 – 100", ar: "50 – 100 د.ك" },
+  { value: "100-250", min: 100, max: 250, en: "KD 100 – 250", ar: "100 – 250 د.ك" },
+  { value: "250-500", min: 250, max: 500, en: "KD 250 – 500", ar: "250 – 500 د.ك" },
+  { value: "500-99999", min: 500, max: Infinity, en: "Over KD 500", ar: "أكثر من 500 د.ك" },
 ] as const;
 
 /* ---------------------------------------------------------------------------
@@ -373,7 +399,13 @@ function toCard(
   const stores: ResultStore[] = [...merchants.values()]
     .sort((a, b) => effectiveKwdOfOffer(a) - effectiveKwdOfOffer(b))
     .map((offer) => ({ name: offer.merchant.trim(), markSrc: retailerMarkSrc(offer.merchant) }));
-  const was =
+  // The live-search payload carries the retailer's compare-at price, which the
+  // design system forbids showing ("never show a retailer-claimed was-price;
+  // the deal flag only appears when the drop is in our own price history").
+  // So the card shows no was-price and no discount flag until this view is fed
+  // by the validated-drop read (lib/catalog/validated-price.ts); the claim is
+  // still what ranks the "biggest drop" sort.
+  const claimedWas =
     best?.wasPrice !== undefined && best.wasPrice > best.price ? best.wasPrice : undefined;
   const image =
     product.image ??
@@ -385,7 +417,8 @@ function toCard(
   const familyOffers = group.members.flatMap((member) => member.offers);
   const hasOfficial = familyOffers.some((offer) => isOfficialWarranty(warrantyOf(offer)));
   const hasDeliveryToday = familyOffers.some((offer) => isDeliveryToday(deliveryOf(offer)));
-  const pct = was !== undefined && best !== null ? discountPercent(best.price, was) ?? 0 : 0;
+  const pct =
+    claimedWas !== undefined && best !== null ? discountPercent(best.price, claimedWas) ?? 0 : 0;
 
   return {
     id: product.productId,
@@ -400,7 +433,6 @@ function toCard(
     imageAlt: title,
     fallbackSrc: categoryArtOf(product.title),
     price: lead.price,
-    was,
     stores,
     storeCount: stores.length,
     variantCount: storage.size + colors.size > 1 ? Math.max(storage.size, colors.size) : undefined,
@@ -451,7 +483,7 @@ function matchesFacet(card: ResultCard, id: string, value: string): boolean {
     case "price": {
       const bucket = PRICE_BUCKETS.find((b) => b.value === value);
       if (!bucket) return true;
-      return card.price < bucket.max;
+      return card.price >= bucket.min && card.price < bucket.max;
     }
     default:
       return true;

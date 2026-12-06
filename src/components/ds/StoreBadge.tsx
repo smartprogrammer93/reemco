@@ -88,7 +88,15 @@ export function StoreMarkStrip({
           title={store.name}
         >
           {store.markSrc ? (
-            <img src={store.markSrc} alt="" className="h-5 w-5 object-cover object-left dark:invert" />
+            // The committed marks are 132x36 wordmarks: the glyph sits in the
+            // first ~30 units and the retailer name starts after it. A 17 px
+            // window (of the 20 px tile) crops to the glyph only, so the
+            // mark renders at ~15 px with no sliver of the wordmark trailing.
+            <img
+              src={store.markSrc}
+              alt=""
+              className="h-5 w-[17px] max-w-none object-cover object-left dark:invert"
+            />
           ) : (
             monogram(store.name)
           )}

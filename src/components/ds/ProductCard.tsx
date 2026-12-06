@@ -10,16 +10,12 @@ export type CardStore = { name: string; markSrc?: string };
 const copy = {
   en: {
     from: "from",
-    save: "Save",
-    saved: "Saved",
     outOfStock: "Out of stock",
     official: "Official agent",
     deliveryToday: "Delivery today",
   },
   ar: {
     from: "ابتداءً من",
-    save: "حفظ",
-    saved: "تم الحفظ",
     outOfStock: "غير متوفر",
     official: "وكيل رسمي",
     deliveryToday: "توصيل اليوم",
@@ -28,9 +24,13 @@ const copy = {
 
 /**
  * ProductCard — results grid, category grid, similar-products rail.
- * One link with an accessible name; the save control is a separate button.
- * The image plate reserves 1:1 space and always falls back to category art,
- * so a missing photo never renders an empty box and never shifts layout.
+ * One link with an accessible name. The image plate reserves 1:1 space and
+ * always falls back to category art, so a missing photo never renders an empty
+ * box and never shifts layout. The well is white because the retailer photos
+ * are shot on white; a cream well paints them as white patches.
+ *
+ * No save control yet: the wishlist lands in P3.2, and a heart that only flips
+ * its own colour on one card would be a promise the site does not keep.
  */
 export function ProductCard({
   locale,
@@ -48,12 +48,13 @@ export function ProductCard({
   outOfStock = false,
   official = false,
   deliveryToday = false,
-  initiallySaved = false,
 }: {
   locale: Locale;
   href: string;
   title: string;
   price: number;
+  /** Only a drop validated against our own price history; never a retailer
+   *  compare-at price (design system §1). */
   was?: number;
   stores: CardStore[];
   imageSrc?: string;
@@ -67,10 +68,8 @@ export function ProductCard({
   outOfStock?: boolean;
   official?: boolean;
   deliveryToday?: boolean;
-  initiallySaved?: boolean;
 }) {
   const t = copy[locale];
-  const [saved, setSaved] = useState(initiallySaved);
   const [imgSrc, setImgSrc] = useState(imageSrc ?? fallbackSrc);
   const pct = was !== undefined ? discountPercent(price, was) : null;
   const storesLabel = storeCountLabel(stores.length, locale);
@@ -84,9 +83,9 @@ export function ProductCard({
     .join(", ");
 
   return (
-    <article className="group relative flex h-full flex-col overflow-hidden rounded-lg border border-line bg-surface shadow-e1 transition-[border-color,box-shadow] duration-[120ms] hover:border-line-strong hover:shadow-e2">
+    <article className="flex h-full flex-col overflow-hidden rounded-lg border border-line bg-surface shadow-e1 transition-[border-color,box-shadow] duration-[120ms] hover:border-line-strong hover:shadow-e2">
       <a href={href} aria-label={label} className="flex min-h-0 flex-1 flex-col">
-        <div className="relative aspect-square w-full overflow-hidden bg-canvas">
+        <div className="relative aspect-square w-full overflow-hidden bg-white">
           <img
             src={imgSrc}
             alt={imageAlt}
@@ -110,7 +109,9 @@ export function ProductCard({
           )}
         </div>
         <div className="flex flex-1 flex-col gap-1 px-2.5 pb-3">
-          <p className="line-clamp-2 min-h-[36px] text-[13.5px] font-semibold leading-[1.32] text-ink">
+          {/* dir="auto" keeps a Latin product name left-to-right inside the
+              Arabic page, so a 2-line clamp ends its ellipsis on the right. */}
+          <p dir="auto" className="line-clamp-2 min-h-[36px] text-[13.5px] font-semibold leading-[1.32] text-ink">
             {title}
           </p>
           <span className="text-[11px] font-medium text-ink-subtle">{t.from}</span>
@@ -141,17 +142,6 @@ export function ProductCard({
           </div>
         </div>
       </a>
-      <button
-        type="button"
-        aria-pressed={saved}
-        aria-label={saved ? t.saved : t.save}
-        onClick={() => setSaved((v) => !v)}
-        className="absolute end-1.5 top-1.5 flex h-8 w-8 items-center justify-center rounded-pill bg-surface/90 text-ink-subtle shadow-e1"
-      >
-        <svg viewBox="0 0 24 24" width="17" height="17" aria-hidden fill={saved ? "currentColor" : "none"} stroke="currentColor" strokeWidth="1.8">
-          <path d="M12 20.5s-7.5-4.6-7.5-10A4.3 4.3 0 0 1 12 7.4a4.3 4.3 0 0 1 7.5 3.1c0 5.4-7.5 10-7.5 10Z" className={saved ? "text-accent-500" : ""} />
-        </svg>
-      </button>
     </article>
   );
 }

@@ -136,6 +136,23 @@ describe("buildResultsView", () => {
     expect(view.total).toBe(0);
     expect(view.cards).toHaveLength(0);
   });
+
+  it("counts each price bucket on its own range and hides empty buckets", () => {
+    // Every card here costs KD 299–400, so only the 250–500 bucket exists and
+    // it holds both cards. A bucket is never a running total of cheaper cards.
+    const view = buildResultsView(snapshot, params, "en", NOW);
+    const price = view.facets.find((facet) => facet.id === "price");
+    expect(price?.options).toHaveLength(1);
+    expect(price?.options[0]).toMatchObject({ value: "250-500", count: 2 });
+    // Applying the bucket returns exactly the cards it advertises.
+    const filtered = buildResultsView(
+      snapshot,
+      { ...params, filters: { price: ["250-500"] } },
+      "en",
+      NOW,
+    );
+    expect(filtered.cards).toHaveLength(2);
+  });
 });
 
 describe("results URL contract", () => {
