@@ -32,7 +32,10 @@ const HEARTBEAT =
 const DATABASE_URL = process.env.DATABASE_URL || "";
 const SCHEDULE_EVERY_MS = 10 * 60 * 1000;
 const IDLE_POLL_MS = 15 * 1000;
-const MAX_JOBS_PER_TICK = 25;
+// A 25-job batch kept the loop inside `runDueJobs` for hours, so a retailer
+// whose sweep had failed was not re-enqueued until every queued job drained.
+// A small batch returns to the scheduler often enough to retry it.
+const MAX_JOBS_PER_TICK = 4;
 /**
  * The Shopify wave's cadence (Recovery Plan §3.2): a full `/products.json`
  * sweep hourly, one request every 2-3 s. The per-SKU refresh stays bounded so
@@ -278,7 +281,11 @@ async function main() {
       lastSchedule = Date.now();
     }
     heartbeat({ state: "working" });
-    const outcomes = await runDueJobs(db, sources, { maxJobs: MAX_JOBS_PER_TICK, fetchers });
+    const outcomes = await runDueJobs(db, sources, {
+      maxJobs: MAX_JOBS_PER_TICK,
+      maxJobAttempts: 6,
+      fetchers,
+    });
     for (const outcome of outcomes) {
       log("job-done", {
         retailer: outcome.retailer,
