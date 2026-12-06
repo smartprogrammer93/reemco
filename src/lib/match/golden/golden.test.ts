@@ -126,3 +126,26 @@ describe("decideMerge", () => {
     expect(decideMerge("Apple iPhone 18 Pro 256GB", "iPhone 18 Pro Silicone Case")).toBe("separate");
   });
 });
+
+describe("REEA-1771 — the Maggi/air-fryer class stays on separate cards", () => {
+  it("separates the Black+Decker AF3500 air fryer from the Maggi seasoning sachet", () => {
+    expect(
+      decideMerge("Black+Decker AF3500 Air Fryer", "Maggi Air Fryer Hot Buffalo Mix 65 g"),
+    ).toBe("separate");
+  });
+
+  it("keeps two Black+Decker models apart instead of folding them onto one 'black' key", () => {
+    expect(
+      decideMerge("Black+Decker AF3500 Air Fryer", "Black+Decker AF7010 Air Fryer"),
+    ).toBe("separate");
+  });
+
+  it("scores the answer key's known-bad pair g0001 as separate", () => {
+    const score = scoreGolden(readPairs());
+    expect(score.outcomes.find((o) => o.id === "g0001")?.decision).toBe("separate");
+    // The guard class raised family precision from 92.1% to 97.8% and cut
+    // false merges from 16 to 4; this floor catches a regression, not the
+    // exact number (an improvement may lower it further).
+    expect(score.false_merges).toBeLessThanOrEqual(4);
+  });
+});
