@@ -317,8 +317,13 @@ services:
     read_only: true
     tmpfs:
       - /tmp
+    # Chromium needs shared memory larger than the Docker default 64 MiB;
+    # 256 MiB matches the app container where the browser tier is proven.
+    shm_size: 256m
     pids_limit: 1024
-    mem_limit: 2g
+    # Headless Chromium is a full browser process; 2g left it OOM-killed
+    # mid-navigation. The host has ~25 GiB free, so the worker gets 4g.
+    mem_limit: 4g
     cpus: 3.0
     restart: unless-stopped
     logging:

@@ -135,7 +135,14 @@ async function getSharedBrowser(): Promise<{ browser: BrowserLike; context: Cont
         }
         if (existsSync(libDir)) sparticuzMod.setupLambdaEnvironment(libDir);
         const executablePath = await sparticuz.executablePath();
-        const args = sparticuz.args.filter((arg) => !/single-process|no-zygote/.test(arg));
+        // `--disable-dev-shm-usage`: the ingest container's /dev/shm is the
+        // Docker default 64 MiB, and Chromium dies mid-navigation ("Target
+        // page, context or browser has been closed") when it fills it. The
+        // flag puts shared memory on the scratch tmpfs instead.
+        const args = [
+          ...sparticuz.args.filter((arg) => !/single-process|no-zygote/.test(arg)),
+          "--disable-dev-shm-usage",
+        ];
         const browser = (await chromium.launch({
           executablePath,
           args,
