@@ -17,7 +17,15 @@ production results payload at `https://ns539626.ip-144-217-72.net`:
   listing URL slug (e.g. `xcite.com/samsung-s26-ultra-5g-phone-6-3-12gb-512gb-white/p`).
 
 `merchant`, `query`, `product_id` and `lang` are provenance, not identity
-evidence. `lang` is the language of the title text (`en` or `ar`), not the query.
+evidence. In `corpus.json`, `lang` is the query locale the card was served
+under (`en` or `ar`); a pair side's `lang` is derived from its own title text,
+so it is the title's language, not the query's.
+
+The capture is English-dominated: of the 914 captured titles only 6 contain
+Arabic characters, and all 6 appear in the set (5 pairs: Arabic-Arabic,
+Arabic-English and cross-category). The set can only be as bilingual as the
+payload it was drawn from; more Arabic pairs need a wider Arabic capture, not a
+relabelled pair.
 
 The set is the fixed answer key for the weekly precision sample. It must not be
 edited to make the matcher look better — a pair is relabelled only when the
