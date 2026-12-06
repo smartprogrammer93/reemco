@@ -1,0 +1,172 @@
+import { afterAll, beforeEach, describe, expect, it } from "vitest";
+import { readProduct } from "@/lib/catalog/product-read";
+import { createTestCatalog, rawItem, store, type TestCatalog } from "@/lib/catalog/test-catalog";
+import type { ProductIdentity } from "@/lib/retailers/types";
+
+let catalog: TestCatalog;
+
+beforeEach(async () => {
+  catalog = await createTestCatalog();
+});
+
+afterAll(async () => {
+  await catalog?.db.close();
+});
+
+const NOW = new Date("2026-12-20T12:00:00Z");
+const HOUR = 60 * 60 * 1000;
+
+function ago(hours: number): Date {
+  return new Date(NOW.getTime() - hours * HOUR);
+}
+
+const MPN: ProductIdentity[] = [{ kind: "mpn", value: "WKL-N59-512-SLV", scope: "global" }];
+
+/** A product sold by three stores, with a stale sibling offer and a disabled store. */
+async function seedProduct(): Promise<{ blinkOfferId: string; slug: string }> {
+  await store(
+    catalog,
+    catalog.blinkId,
+    rawItem({ priceKwd: "349.000", deliveryFeeKwd: "5.000", fetchedAt: ago(48) }),
+  );
+  const blink = await store(
+    catalog,
+    catalog.blinkId,
+    rawItem({ priceKwd: "100.000", deliveryFeeKwd: "5.000", fetchedAt: ago(2) }),
+  );
+  await store(
+    catalog,
+    catalog.quadraId,
+    rawItem({
+      externalId: "quadra-honor",
+      sourceUrl: "https://quadrastores.com/products/honor-magic-9",
+      identities: MPN,
+      priceKwd: "90.000",
+      deliveryFeeKwd: "20.000",
+      deliveryEta: "1-2 days",
+      paymentMethods: ["knet", "tabby"],
+      warrantyType: "official",
+      fetchedAt: ago(1),
+    }),
+  );
+  await store(
+    catalog,
+    catalog.luluId,
+    rawItem({
+      externalId: "lulu-honor",
+      sourceUrl: "https://lulukuwait.com/product/honor-magic-9",
+      identities: MPN,
+      priceKwd: "80.000",
+      inStock: false,
+      fetchedAt: ago(1),
+    }),
+  );
+  await store(
+    catalog,
+    catalog.quadraId,
+    rawItem({
+      externalId: "quadra-legacy",
+      sourceUrl: "https://quadrastores.com/products/honor-magic-9-legacy",
+      identities: MPN,
+      priceKwd: "50.000",
+      fetchedAt: ago(72),
+    }),
+  );
+
+  const disabled = await catalog.db.query<{ id: string }>(
+    "insert into retailers (slug, name, base_url, source_kind, politeness, enabled) values ('gone', 'Gone', 'https://gone.kw', 'shopify_json', '{}'::jsonb, false) returning id",
+  );
+  await store(
+    catalog,
+    disabled.rows[0].id,
+    rawItem({
+      externalId: "gone-honor",
+      sourceUrl: "https://gone.kw/products/honor-magic-9",
+      identities: MPN,
+      priceKwd: "1.000",
+      imageUrls: ["https://gone.kw/images/honor.jpg"],
+      fetchedAt: ago(1),
+    }),
+  );
+
+  const product = await catalog.db.query<{ slug: string }>("select slug from products");
+  return { blinkOfferId: blink.offerId, slug: product.rows[0].slug };
+}
+
+describe("product detail read", () => {
+  it("sorts offers by total including delivery and never lets a stale offer win", async () => {
+    const { blinkOfferId } = await seedProduct();
+    const slug = (await catalog.db.query<{ slug: string }>("select slug from products")).rows[0].slug;
+    const product = await readProduct(catalog.db, slug, { now: NOW });
+    expect(product).not.toBeNull();
+
+    expect(product!.offers.map((offer) => offer.retailer.slug)).toEqual(["blink", "quadra", "quadra", "lulu"]);
+    expect(product!.offers.map((offer) => offer.totalKwd)).toEqual(["105.000", "110.000", "50.000", "80.000"]);
+    expect(product!.offers.map((offer) => offer.stale)).toEqual([false, false, true, false]);
+    expect(product!.offers[0].deliveryFeeKwd).toBe("5.000");
+    expect(product!.offers[0].priceKwd).toBe("100.000");
+    expect(product!.bestOfferId).toBe(blinkOfferId);
+    expect(product!.bestTotalKwd).toBe("105.000");
+    expect(product!.inStockOfferCount).toBe(3);
+    expect(product!.storeCount).toBe(2);
+  });
+
+  it("returns the gallery, specs, warranty, payment and the validated was-price", async () => {
+    await seedProduct();
+    const id = (await catalog.db.query<{ id: string }>("select id from products")).rows[0].id;
+    const product = await readProduct(catalog.db, id, { now: NOW });
+
+    expect(product!.gallery.length).toBeGreaterThan(0);
+    expect(product!.gallery[0].sourceUrl).toBe("https://cdn.shopify.com/s/files/honor.jpg");
+    expect(product!.gallery[0].stored).toBe(false);
+    expect(product!.product.specs).toMatchObject({ storage: "512 GB", color: "Silver" });
+    expect(product!.product.category?.slug).toBe("phones");
+
+    const quadra = product!.offers.find((offer) => offer.retailer.slug === "quadra" && !offer.stale)!;
+    expect(quadra.warrantyType).toBe("official");
+    expect(quadra.paymentMethods).toEqual(["knet", "tabby"]);
+    expect(quadra.deliveryEta).toBe("1-2 days");
+
+    const blink = product!.offers.find((offer) => offer.id === product!.bestOfferId)!;
+    expect(blink.wasPriceKwd).toBe("349.000");
+    expect(blink.wasObservedAt).toBe("2026-12-18T12:00:00.000Z");
+    expect(blink.dropPercent).toBe(71);
+  });
+
+  it("keeps an out-of-stock offer visible but out of the best price", async () => {
+    await seedProduct();
+    const id = (await catalog.db.query<{ id: string }>("select id from products")).rows[0].id;
+    const product = await readProduct(catalog.db, id, { now: NOW });
+    const lulu = product!.offers.find((offer) => offer.retailer.slug === "lulu")!;
+    expect(lulu.inStock).toBe(false);
+    expect(lulu.priceKwd).toBe("80.000");
+    expect(product!.bestTotalKwd).toBe("105.000");
+  });
+
+  it("never shows a retailer was-price we did not observe", async () => {
+    await store(
+      catalog,
+      catalog.blinkId,
+      rawItem({ priceKwd: "299.000", wasPriceKwd: "399.000", fetchedAt: ago(1) }),
+    );
+    const id = (await catalog.db.query<{ id: string }>("select id from products")).rows[0].id;
+    const product = await readProduct(catalog.db, id, { now: NOW });
+    expect(product!.offers[0].wasPriceKwd).toBeNull();
+    expect(product!.offers[0].dropPercent).toBeNull();
+  });
+
+  it("reports that history is still being collected for a new product", async () => {
+    await store(catalog, catalog.blinkId, rawItem({ fetchedAt: ago(2) }));
+    const id = (await catalog.db.query<{ id: string }>("select id from products")).rows[0].id;
+    const product = await readProduct(catalog.db, id, { now: NOW });
+    expect(product!.history.collecting).toBe(true);
+    expect(product!.history.days).toBe(0);
+    expect(product!.history.observationCount).toBe(1);
+  });
+
+  it("returns null for an id or slug that is not in the catalog", async () => {
+    await seedProduct();
+    expect(await readProduct(catalog.db, "00000000-0000-0000-0000-000000000000", { now: NOW })).toBeNull();
+    expect(await readProduct(catalog.db, "not-a-product", { now: NOW })).toBeNull();
+  });
+});

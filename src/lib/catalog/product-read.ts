@@ -1,0 +1,334 @@
+/**
+ * Product detail read for the shopper PDP (plan §5.3 item 3).
+ *
+ * One product, its gallery, its key specs and every Kuwait offer, sorted by
+ * what the shopper actually pays: listed price plus delivery. Only fresh
+ * (<48 h) in-stock offers can set the best price; stale offers are returned
+ * with their real age so the page can show it instead of pretending.
+ *
+ * The "was" price comes from `validated-price.ts` — our own observation, never
+ * the retailer's compare-at field. Read-only: this never fetches a retailer.
+ */
+import type { CatalogDb } from "@/lib/catalog/db";
+import { dropPercentOf, kwd3ToFils } from "@/lib/catalog/kwd";
+import {
+  validatedDrops,
+  type ValidatedDrop,
+} from "@/lib/catalog/validated-price";
+
+/** An offer older than this never sets the best price (plan §3.1). */
+export const OFFER_MAX_AGE_HOURS = 48;
+
+/** Below this much history the page says it is still collecting prices. */
+export const HISTORY_COLLECTING_DAYS = 14;
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+export interface CatalogCategoryRef {
+  slug: string;
+  nameEn: string;
+  nameAr: string | null;
+}
+
+export interface CatalogProductSummary {
+  id: string;
+  slug: string;
+  titleEn: string;
+  titleAr: string | null;
+  brand: string | null;
+  status: string;
+  category: CatalogCategoryRef | null;
+  /** Structured attributes the source published (storage, colour, ...). */
+  specs: Record<string, string>;
+}
+
+export interface CatalogGalleryImage {
+  id: string;
+  /** Stored WebP path when the image worker has one, else the source URL. */
+  url: string;
+  stored: boolean;
+  sourceUrl: string;
+  retailerSlug: string;
+  position: number;
+}
+
+export interface CatalogOffer {
+  id: string;
+  retailer: { slug: string; name: string };
+  sourceUrl: string;
+  fetchedAt: string;
+  /** Listed price, KWD 3 decimals. */
+  priceKwd: string;
+  /** Delivery fee when the store states one; null means "not stated". */
+  deliveryFeeKwd: string | null;
+  deliveryKnown: boolean;
+  deliveryEta: string | null;
+  /** Price + delivery, KWD 3 decimals (delivery unknown counts as 0). */
+  totalKwd: string;
+  inStock: boolean;
+  /** Older than 48 h: returned, but never used for the best price. */
+  stale: boolean;
+  warrantyType: "official" | "international" | "grey_import" | "unknown";
+  paymentMethods: string[];
+  /** A was-price only when we observed it ourselves. */
+  wasPriceKwd: string | null;
+  wasObservedAt: string | null;
+  dropPercent: number | null;
+}
+
+export interface CatalogHistorySummary {
+  firstObservedAt: string | null;
+  lastObservedAt: string | null;
+  observationCount: number;
+  /** Days covered by our observations; null when there are none. */
+  days: number | null;
+  /** True when there is not yet enough history for a trend line. */
+  collecting: boolean;
+}
+
+export interface CatalogProductDetail {
+  product: CatalogProductSummary;
+  gallery: CatalogGalleryImage[];
+  offers: CatalogOffer[];
+  /** Lowest total among fresh, in-stock offers; null when none qualifies. */
+  bestOfferId: string | null;
+  bestTotalKwd: string | null;
+  offerCount: number;
+  inStockOfferCount: number;
+  storeCount: number;
+  freshness: {
+    latestOfferAt: string | null;
+    freshOffers: number;
+    staleOffers: number;
+  };
+  history: CatalogHistorySummary;
+}
+
+interface ProductRow {
+  id: string;
+  slug: string;
+  title_en: string;
+  title_ar: string | null;
+  brand: string | null;
+  status: string;
+  attributes: Record<string, string> | null;
+  category_slug: string | null;
+  category_name_en: string | null;
+  category_name_ar: string | null;
+}
+
+interface ImageRow {
+  id: string;
+  source_url: string;
+  stored_path: string | null;
+  position: number;
+  retailer_slug: string;
+}
+
+interface OfferRow {
+  id: string;
+  retailer_slug: string;
+  retailer_name: string;
+  source_url: string;
+  fetched_at: Date | string;
+  price_kwd: string;
+  delivery_fee_kwd: string | null;
+  total_kwd: string;
+  delivery_eta: string | null;
+  payment_methods: string[] | null;
+  warranty_type: CatalogOffer["warrantyType"];
+  in_stock: boolean;
+}
+
+function isoOf(value: Date | string): string {
+  return value instanceof Date ? value.toISOString() : new Date(value).toISOString();
+}
+
+function ageHours(observedAt: string, now: Date): number {
+  return (now.getTime() - new Date(observedAt).getTime()) / (60 * 60 * 1000);
+}
+
+/** `stored_path` is a site-relative path served by the image service. */
+function imageUrl(sourceUrl: string, storedPath: string | null): string {
+  if (!storedPath) return sourceUrl;
+  return storedPath.startsWith("/") ? storedPath : `/img/${storedPath}`;
+}
+
+async function loadProduct(db: CatalogDb, idOrSlug: string): Promise<ProductRow | null> {
+  const byId = UUID.test(idOrSlug);
+  const { rows } = await db.query<ProductRow>(
+    `select p.id, p.slug, p.title_en, p.title_ar, p.brand, p.status, p.attributes,
+            c.slug as category_slug, c.name_en as category_name_en, c.name_ar as category_name_ar
+       from products p
+       left join categories c on c.id = p.category_id
+      where p.status <> 'archived'
+        and ${byId ? "p.id = $1::uuid" : "p.slug = $1"}
+      limit 1`,
+    [idOrSlug],
+  );
+  return rows[0] ?? null;
+}
+
+async function loadHistorySummary(
+  db: CatalogDb,
+  productId: string,
+  now: Date,
+): Promise<CatalogHistorySummary> {
+  const { rows } = await db.query<{
+    first_observed_at: Date | string | null;
+    last_observed_at: Date | string | null;
+    observation_count: number;
+  }>(
+    `select min(ph.observed_at) as first_observed_at,
+            max(ph.observed_at) as last_observed_at,
+            count(*)::int as observation_count
+       from price_history ph
+       join retailers r on r.id = ph.retailer_id
+        and r.enabled and r.country = 'KW' and r.currency = 'KWD'
+      where ph.product_id = $1`,
+    [productId],
+  );
+  const row = rows[0];
+  const first = row?.first_observed_at ? isoOf(row.first_observed_at) : null;
+  const days = first == null ? null : Math.floor(ageHours(first, now) / 24);
+  return {
+    firstObservedAt: first,
+    lastObservedAt: row?.last_observed_at ? isoOf(row.last_observed_at) : null,
+    observationCount: row?.observation_count ?? 0,
+    days,
+    collecting: days == null || days < HISTORY_COLLECTING_DAYS,
+  };
+}
+
+/**
+ * Read one product with its gallery and every Kuwait offer. `null` when the
+ * id/slug is not in the catalog.
+ */
+export async function readProduct(
+  db: CatalogDb,
+  idOrSlug: string,
+  options: { now: Date },
+): Promise<CatalogProductDetail | null> {
+  const product = await loadProduct(db, idOrSlug);
+  if (!product) return null;
+
+  const images = await db.query<ImageRow>(
+    `select i.id, i.source_url, i.stored_path, i.position, r.slug as retailer_slug
+       from images i
+       join retailers r on r.id = i.retailer_id
+      where i.product_id = $1
+      order by i.position asc, i.created_at asc`,
+    [product.id],
+  );
+
+  const offers = await db.query<OfferRow>(
+    `select o.id, r.slug as retailer_slug, r.name as retailer_name, o.source_url,
+            o.fetched_at, o.price_kwd::text as price_kwd,
+            o.delivery_fee_kwd::text as delivery_fee_kwd,
+            (o.price_kwd + coalesce(o.delivery_fee_kwd, 0))::numeric(12,3)::text as total_kwd,
+            o.delivery_eta, o.payment_methods, o.warranty_type, o.in_stock
+       from offers o
+       join retailers r on r.id = o.retailer_id
+        and r.enabled and r.country = 'KW' and r.currency = 'KWD'
+      where o.product_id = $1
+      order by o.fetched_at desc`,
+    [product.id],
+  );
+
+  const dropByOffer = new Map<string, ValidatedDrop>();
+  if (offers.rows.length > 0) {
+    const drops = await validatedDrops(db, {
+      now: options.now,
+      offerIds: offers.rows.map((offer) => offer.id),
+      minDropPercent: 0,
+    });
+    for (const drop of drops) dropByOffer.set(drop.offerId, drop);
+  }
+
+  const catalogOffers: CatalogOffer[] = offers.rows.map((offer) => {
+    const fetchedAt = isoOf(offer.fetched_at);
+    const drop = dropByOffer.get(offer.id);
+    return {
+      id: offer.id,
+      retailer: { slug: offer.retailer_slug, name: offer.retailer_name },
+      sourceUrl: offer.source_url,
+      fetchedAt,
+      priceKwd: offer.price_kwd,
+      deliveryFeeKwd: offer.delivery_fee_kwd,
+      deliveryKnown: offer.delivery_fee_kwd != null,
+      deliveryEta: offer.delivery_eta,
+      totalKwd: offer.total_kwd,
+      inStock: offer.in_stock,
+      stale: ageHours(fetchedAt, options.now) > OFFER_MAX_AGE_HOURS,
+      warrantyType: offer.warranty_type,
+      paymentMethods: offer.payment_methods ?? [],
+      wasPriceKwd: drop?.wasPriceKwd ?? null,
+      wasObservedAt: drop?.wasObservedAt ?? null,
+      dropPercent: drop ? dropPercentOf(drop.currentPriceKwd, drop.wasPriceKwd) : null,
+    };
+  });
+
+  // Cheapest total first among what the shopper can actually buy now; stale
+  // in-stock offers follow (they still show, but never set the best price);
+  // out-of-stock offers last so the page can show the price with a badge.
+  catalogOffers.sort((left, right) => {
+    const leftTier = left.inStock ? (left.stale ? 1 : 0) : 2;
+    const rightTier = right.inStock ? (right.stale ? 1 : 0) : 2;
+    if (leftTier !== rightTier) return leftTier - rightTier;
+    const total = kwd3ToFils(left.totalKwd) - kwd3ToFils(right.totalKwd);
+    return total !== 0 ? total : left.retailer.name.localeCompare(right.retailer.name);
+  });
+
+  const best = catalogOffers.find((offer) => offer.inStock && !offer.stale) ?? null;
+  const freshOffers = catalogOffers.filter((offer) => !offer.stale).length;
+  const latestOfferAt = catalogOffers.reduce<string | null>(
+    (latest, offer) => (latest == null || offer.fetchedAt > latest ? offer.fetchedAt : latest),
+    null,
+  );
+  const stores = new Set(catalogOffers.filter((offer) => offer.inStock).map((offer) => offer.retailer.slug));
+
+  return {
+    product: {
+      id: product.id,
+      slug: product.slug,
+      titleEn: product.title_en,
+      titleAr: product.title_ar,
+      brand: product.brand,
+      status: product.status,
+      category: product.category_slug
+        ? {
+            slug: product.category_slug,
+            nameEn: product.category_name_en ?? product.category_slug,
+            nameAr: product.category_name_ar,
+          }
+        : null,
+      specs: product.attributes ?? {},
+    },
+    gallery: images.rows.map((image) => ({
+      id: image.id,
+      url: imageUrl(image.source_url, image.stored_path),
+      stored: image.stored_path != null,
+      sourceUrl: image.source_url,
+      retailerSlug: image.retailer_slug,
+      position: image.position,
+    })),
+    offers: catalogOffers,
+    bestOfferId: best?.id ?? null,
+    bestTotalKwd: best?.totalKwd ?? null,
+    offerCount: catalogOffers.length,
+    inStockOfferCount: catalogOffers.filter((offer) => offer.inStock).length,
+    storeCount: stores.size,
+    freshness: {
+      latestOfferAt,
+      freshOffers,
+      staleOffers: catalogOffers.length - freshOffers,
+    },
+    history: await loadHistorySummary(db, product.id, options.now),
+  };
+}
+
+/** Resolve a product id from a catalog id or slug, or null when unknown. */
+export async function catalogProductId(db: CatalogDb, idOrSlug: string): Promise<string | null> {
+  const product = await loadProduct(db, idOrSlug);
+  return product?.id ?? null;
+}

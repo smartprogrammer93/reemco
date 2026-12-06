@@ -1,0 +1,207 @@
+/**
+ * Category read for the category pages (plan §5.3 item 5) and the category
+ * chips the deals page filters by.
+ *
+ * Categories are the curated rows in `categories`; counts and prices are
+ * derived from the catalog's fresh (<48 h) in-stock Kuwait offers only. An
+ * empty category stays visible with a zero count — it is a navigation entry,
+ * not an invented listing.
+ */
+import type { CatalogDb } from "@/lib/catalog/db";
+
+export interface CatalogCategory {
+  slug: string;
+  nameEn: string;
+  nameAr: string | null;
+  parentSlug: string | null;
+  productCount: number;
+  offerCount: number;
+  minPriceKwd: string | null;
+}
+
+export interface CategoryProduct {
+  id: string;
+  slug: string;
+  titleEn: string;
+  titleAr: string | null;
+  brand: string | null;
+  /** Kuwait stores with a fresh in-stock offer for this product. */
+  storeCount: number;
+  offerCount: number;
+  lowestTotalKwd: string;
+  imageUrl: string | null;
+}
+
+export interface CategoryRead {
+  category: CatalogCategory;
+  products: CategoryProduct[];
+  /** Products in this category with at least one fresh in-stock offer. */
+  total: number;
+}
+
+export interface CategoriesOptions {
+  now: Date;
+}
+
+export interface CategoryOptions extends CategoriesOptions {
+  limit?: number;
+}
+
+interface CategoryRow {
+  slug: string;
+  name_en: string;
+  name_ar: string | null;
+  parent_slug: string | null;
+  product_count: number;
+  offer_count: number;
+  min_price_kwd: string | null;
+}
+
+function categoryOf(row: CategoryRow): CatalogCategory {
+  return {
+    slug: row.slug,
+    nameEn: row.name_en,
+    nameAr: row.name_ar,
+    parentSlug: row.parent_slug,
+    productCount: row.product_count,
+    offerCount: row.offer_count,
+    minPriceKwd: row.min_price_kwd,
+  };
+}
+
+const FRESH_OFFERS = `o.in_stock and o.fetched_at > $1::timestamptz - make_interval(hours => 48)`;
+const KUWAIT_RETAILER = `r.enabled and r.country = 'KW' and r.currency = 'KWD'`;
+
+/** Every curated category with its current catalog counts. */
+export async function readCategories(
+  db: CatalogDb,
+  options: CategoriesOptions,
+): Promise<CatalogCategory[]> {
+  const { rows } = await db.query<CategoryRow>(
+    `select c.slug, c.name_en, c.name_ar, parent.slug as parent_slug,
+            (select count(*)::int
+               from products p
+              where p.category_id = c.id and p.status = 'active') as product_count,
+            (select count(*)::int
+               from products p
+               join offers o on o.product_id = p.id
+               join retailers r on r.id = o.retailer_id
+              where p.category_id = c.id and p.status = 'active'
+                and ${KUWAIT_RETAILER} and ${FRESH_OFFERS}) as offer_count,
+            (select min(o.price_kwd)::text
+               from products p
+               join offers o on o.product_id = p.id
+               join retailers r on r.id = o.retailer_id
+              where p.category_id = c.id and p.status = 'active'
+                and ${KUWAIT_RETAILER} and ${FRESH_OFFERS}) as min_price_kwd
+       from categories c
+       left join categories parent on parent.id = c.parent_id
+      order by c.name_en asc`,
+    [options.now.toISOString()],
+  );
+  return rows.map(categoryOf);
+}
+
+/**
+ * One category with its top products. Ranking is by comparison usefulness:
+ * most Kuwait stores first, then catalog popularity, then title — never a
+ * hand-picked list.
+ */
+export async function readCategory(
+  db: CatalogDb,
+  slug: string,
+  options: CategoryOptions,
+): Promise<CategoryRead | null> {
+  const limit = Math.max(1, Math.min(options.limit ?? 24, 100));
+  const now = options.now.toISOString();
+
+  const categoryRow = await db.query<CategoryRow>(
+    `select c.slug, c.name_en, c.name_ar, parent.slug as parent_slug,
+            (select count(*)::int
+               from products p
+              where p.category_id = c.id and p.status = 'active') as product_count,
+            (select count(*)::int
+               from products p
+               join offers o on o.product_id = p.id
+               join retailers r on r.id = o.retailer_id
+              where p.category_id = c.id and p.status = 'active'
+                and ${KUWAIT_RETAILER} and ${FRESH_OFFERS}) as offer_count,
+            (select min(o.price_kwd)::text
+               from products p
+               join offers o on o.product_id = p.id
+               join retailers r on r.id = o.retailer_id
+              where p.category_id = c.id and p.status = 'active'
+                and ${KUWAIT_RETAILER} and ${FRESH_OFFERS}) as min_price_kwd
+       from categories c
+       left join categories parent on parent.id = c.parent_id
+      where c.slug = $2
+      limit 1`,
+    [now, slug],
+  );
+  const category = categoryRow.rows[0];
+  if (!category) return null;
+
+  const totalRow = await db.query<{ total: number }>(
+    `select count(distinct p.id)::int as total
+       from products p
+       join offers o on o.product_id = p.id
+       join retailers r on r.id = o.retailer_id
+      where p.category_id = (select id from categories where slug = $2)
+        and p.status = 'active'
+        and ${KUWAIT_RETAILER} and ${FRESH_OFFERS}`,
+    [now, slug],
+  );
+
+  const products = await db.query<{
+    id: string;
+    slug: string;
+    title_en: string;
+    title_ar: string | null;
+    brand: string | null;
+    store_count: number;
+    offer_count: number;
+    lowest_total_kwd: string;
+    image_url: string | null;
+  }>(
+    `select p.id, p.slug, p.title_en, p.title_ar, p.brand,
+            count(distinct o.retailer_id)::int as store_count,
+            count(o.id)::int as offer_count,
+            min((o.price_kwd + coalesce(o.delivery_fee_kwd, 0)))::numeric(12,3)::text as lowest_total_kwd,
+            image.url as image_url
+       from products p
+       join offers o on o.product_id = p.id
+       join retailers r on r.id = o.retailer_id
+       left join lateral (
+         select case when i.stored_path is null then i.source_url
+                     when i.stored_path like '/%' then i.stored_path
+                     else '/img/' || i.stored_path end as url
+           from images i
+          where i.product_id = p.id
+          order by i.position asc, i.created_at asc
+          limit 1
+       ) image on true
+      where p.category_id = (select id from categories where slug = $2)
+        and p.status = 'active'
+        and ${KUWAIT_RETAILER} and ${FRESH_OFFERS}
+      group by p.id, p.popularity, image.url
+      order by store_count desc, p.popularity desc, p.title_en asc
+      limit $3::int`,
+    [now, slug, limit],
+  );
+
+  return {
+    category: categoryOf(category),
+    products: products.rows.map((row) => ({
+      id: row.id,
+      slug: row.slug,
+      titleEn: row.title_en,
+      titleAr: row.title_ar,
+      brand: row.brand,
+      storeCount: row.store_count,
+      offerCount: row.offer_count,
+      lowestTotalKwd: row.lowest_total_kwd,
+      imageUrl: row.image_url,
+    })),
+    total: totalRow.rows[0]?.total ?? 0,
+  };
+}
