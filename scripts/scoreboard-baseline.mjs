@@ -210,7 +210,68 @@ function decodeSeed(b64) {
   return JSON.parse(Buffer.from(s, "base64").toString("utf8"));
 }
 
+/** The served page states when its prices were fetched ("updated 2 min ago"). */
+function pageFetchedAt(html, nowMs) {
+  const m = html.match(/updated\s+(just now|\d+\s*(?:min|minute|minutes|h|hour|hours|d|day|days)\s+ago)/i);
+  if (!m) return null;
+  if (/just now/i.test(m[1])) return new Date(nowMs).toISOString();
+  const n = Number((m[1].match(/\d+/) || [])[0]);
+  if (!Number.isFinite(n)) return null;
+  const unit = m[1].replace(/\d+/g, "").trim().toLowerCase();
+  const step = unit.startsWith("min") ? 60_000 : unit.startsWith("h") ? 3_600_000 : 86_400_000;
+  return new Date(nowMs - n * step).toISOString();
+}
+
+/**
+ * The P2 results page states its own cards as schema.org Product JSON-LD
+ * (`offers` with price, currency, availability and seller). That is the page's
+ * own statement of what it showed, so the scoreboard reads it directly. The
+ * page does not expose a per-offer fetched-at; its "updated N min ago" line is
+ * applied to every offer on the page and the basis says so.
+ */
+function parseCardsJsonLd(html, nowMs) {
+  const fetchedAt = pageFetchedAt(html, nowMs);
+  const out = [];
+  for (const m of html.matchAll(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/g)) {
+    let parsed;
+    try {
+      parsed = JSON.parse(m[1]);
+    } catch {
+      continue;
+    }
+    for (const item of Array.isArray(parsed) ? parsed : [parsed]) {
+      if (!item || item["@type"] !== "Product") continue;
+      const rawOffers = Array.isArray(item.offers) ? item.offers : item.offers ? [item.offers] : [];
+      const offers = rawOffers
+        .map((o) => ({
+          retailer: o && o.seller && o.seller.name ? String(o.seller.name) : null,
+          price: o && typeof o.price === "number" ? o.price : null,
+          currency: o && o.priceCurrency ? String(o.priceCurrency) : null,
+          inStock: Boolean(o && typeof o.availability === "string" && /InStock/i.test(o.availability)),
+          fetchedAt,
+          sourceUrl: o && o.url ? String(o.url) : null,
+        }))
+        .filter((o) => o.retailer);
+      if (!offers.length) continue;
+      const kw = [...new Set(offers.filter((o) => o.currency === "KWD").map((o) => o.retailer))];
+      out.push({
+        slug: item.sku || null,
+        scope: null,
+        intent: null,
+        kwRetailers: String(kw.length),
+        kwMerchants: kw.join(","),
+        imageUrl: Array.isArray(item.image) ? item.image[0] || null : item.image || null,
+        offers,
+      });
+    }
+  }
+  return out;
+}
+
 function parseCards(html) {
+  // P2 results page: schema.org Product JSON-LD, no shelf seed.
+  const jsonLd = parseCardsJsonLd(html, Date.now());
+  if (jsonLd.length) return jsonLd;
   const cards = [];
   for (const m of html.matchAll(/<article\b[\s\S]*?<\/article>/g)) {
     const a = m[0];

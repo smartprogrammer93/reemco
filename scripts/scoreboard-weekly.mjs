@@ -67,9 +67,11 @@ function lastMatchRow(md) {
 
 /** The last recorded LCP cell in §1 row 7 (a browser read this job cannot do). */
 function lastLcpCell(md) {
-  const row = md.split("\n").find((l) => /^\|\s*7\s*\|\s*Mobile LCP/.test(l));
-  if (!row) return null;
-  const cells = row.split("|").map((c) => c.trim());
+  const rows = md
+    .split("\n")
+    .filter((l) => /^\|\s*7\s*\|\s*Mobile LCP/.test(l) && !l.includes("this job does not measure LCP"));
+  if (!rows.length) return null;
+  const cells = rows[rows.length - 1].split("|").map((c) => c.trim());
   // | # | Metric | Baseline | This week | W3 | W6 | W10 | How | What it does not measure |
   return cells[4] || null;
 }
@@ -111,11 +113,15 @@ function renderBlock(measurement, weekly, existing) {
   lines.push("| # | Metric | This week | Target W3 | Basis |");
   lines.push("|---|---|---|---|---|");
   lines.push(
-    `| 1 | Kuwait retailers with fresh data (<24 h) | **${offers.kwd_retailers_fresh_24h?.length ?? 0}**${
-      offers.kwd_retailers_fresh_24h?.length ? `: ${cell(offers.kwd_retailers_fresh_24h.join(", "))}` : ""
-    } | 15 | Distinct retailers on KWD-priced offer rows whose \`fetchedAt\` is <24 h, across ${num(
+    `| 1 | Kuwait retailers with fresh data (<24 h) | ${
+      offers.kwd_retailers_fresh_24h == null
+        ? "— (not measured)"
+        : `**${offers.kwd_retailers_fresh_24h.length}**${
+            offers.kwd_retailers_fresh_24h.length ? `: ${cell(offers.kwd_retailers_fresh_24h.join(", "))}` : ""
+          }`
+    } | 15 | Distinct retailers on KWD-priced offers whose fetched-at is <24 h, across ${num(
       measurement.queries_measured,
-    )} demand-balanced queries (\`offers.kwd_retailers_fresh_24h\`). Not a count of integrated retailers. |`,
+    )} demand-balanced queries (\`offers.kwd_retailers_fresh_24h\`). On the P2 results page the page's own "updated N min ago" line is applied to every offer (the card no longer carries a per-offer fetched-at), so this is a page-level freshness proxy. Not a count of integrated retailers. |`,
   );
   lines.push(
     `| 2 | Products in catalog (Kuwait offers) | **0** — no catalog in the served build; live proxy: ${num(
@@ -125,11 +131,11 @@ function renderBlock(measurement, weekly, existing) {
     )} queries surfaced that day, not a catalog size. |`,
   );
   lines.push(
-    `| 3 | Result cards with a real product image | **${pct(
-      (cards.with_image_url_rate_pct ?? 0) / 100,
-    )}** carry an image URL (${num(cards.with_image_url)}/${num(cards.total)}); ` +
-      `**${pct((image.real_rate_pct ?? 0) / 100)}** of ${num(image.checked)} checked proxied images returned a raster type | 90% | ` +
-      `Read \`<img src>\` on every rendered card, then HEAD sampled \`/api/image\` URLs and classify by content-type (SVG = placeholder). ` +
+    `| 3 | Result cards with a real product image | ${
+      cards.with_image_url_rate_pct == null ? "—" : `**${pct(cards.with_image_url_rate_pct / 100)}**`
+    } carry an image URL (${num(cards.with_image_url)}/${num(cards.total)}); ` +
+      `**${image.real_rate_pct == null ? "—" : pct(image.real_rate_pct / 100)}** of ${num(image.checked)} checked proxied images returned a raster type | 90% | ` +
+      `Read the card's image from the served HTML (shelf seed or Product JSON-LD), then HEAD sampled \`/api/image\` URLs and classify by content-type (SVG = placeholder). ` +
       `Coverage only: it does not prove the photo is the right product. |`,
   );
   lines.push(
@@ -159,9 +165,14 @@ function renderBlock(measurement, weekly, existing) {
   lines.push(
     `| 8 | Foreign-market offers on shopper surfaces | **${num(offers.non_kwd_rate_pct)}%** of offer rows are non-KWD (${num(
       offers.non_kwd,
-    )}/${num(offers.total)}); ${surfaces
-      .map((s) => `${s.path} ${num(s.foreign_market_cards)}/${num(s.cards)} foreign`)
-      .join("; ")} | 0 | Offer rows in each card's seed whose own currency is not KWD, plus the home/price-drops/deals cards. |`,
+    )}/${num(offers.total)}); ${
+      surfaces.filter((s) => (s.cards || 0) > 0).length
+        ? surfaces
+            .filter((s) => (s.cards || 0) > 0)
+            .map((s) => `${s.path === "/" ? "home" : s.path} ${num(s.foreign_market_cards)}/${num(s.cards)} foreign`)
+            .join("; ")
+        : "home/price-drops/deals cards carry no offer rows on this build"
+    } | 0 | Offer rows the page itself states (shelf seed or Product JSON-LD) whose own currency is not KWD, plus the home/price-drops/deals cards where they expose a currency marker. |`,
   );
   const ctrClicks = ctr?.basis?.sample?.clicks;
   const ctrOffers = ctr?.basis?.sample?.offers;
@@ -169,7 +180,7 @@ function renderBlock(measurement, weekly, existing) {
     `| 9 | Shopper CTR to retailer | page-view basis **${pct(w?.offer_link_ctr_shopper ?? null)}** (${num(
       w?.offer_link_clicks,
     )} clicks / ${num(w?.ctr_denominator_shopper)} shopper views); click-out basis ${
-      ctrOffers ? `**${pct(ctrOffers ? ctrClicks / ctrOffers : null, 4)}** (${num(ctrClicks)} click-outs / ${num(ctrOffers)} offers)` : "—"
+      ctrOffers ? `**${pct(ctrOffers ? ctrClicks / ctrOffers : null, 6)}** (${num(ctrClicks)} click-outs / ${num(ctrOffers)} offers)` : "—"
     } | +30% | Page-view basis is the client beacon; click-out basis is the server \`/go/\` log ÷ offers served that week. Two different denominators — read each with its own basis. |`,
   );
   lines.push("");

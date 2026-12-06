@@ -45,7 +45,7 @@ jobs:
           node scripts/scoreboard-baseline.mjs \
             --base "$SCOREBOARD_BASE" \
             --limit 100 --max-requests 110 --images-total 4 --floor 1 \
-            --out "docs/scoreboard-$WEEK.json"
+            --out "docs/scoreboard-$WEEK-auto.json"
 
       - name: Write docs/scoreboard.md
         env:
@@ -53,7 +53,7 @@ jobs:
         run: |
           WEEK=$(date -u +%G-W%V)
           node scripts/scoreboard-weekly.mjs \
-            --json "docs/scoreboard-$WEEK.json" \
+            --json "docs/scoreboard-$WEEK-auto.json" \
             --base "$SCOREBOARD_BASE" \
             --out docs/scoreboard.md
 
@@ -62,7 +62,7 @@ jobs:
           WEEK=$(date -u +%G-W%V)
           git config user.name smartprogrammer93
           git config user.email smartprogrammer@windowslive.com
-          git add docs/scoreboard.md "docs/scoreboard-$WEEK.json"
+          git add docs/scoreboard.md "docs/scoreboard-$WEEK-auto.json"
           if git diff --cached --quiet; then
             echo "scoreboard unchanged — nothing to commit"
             exit 0

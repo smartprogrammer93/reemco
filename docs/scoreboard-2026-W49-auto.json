@@ -1,0 +1,4289 @@
+{
+ "generated_at": "2026-12-06T14:31:37.511Z",
+ "served_stamp": "50656d66376b0ed8f3684b0ec5a429e4d535de32",
+ "served_stamp_end": "50656d66376b0ed8f3684b0ec5a429e4d535de32",
+ "head_moved_during_run": false,
+ "query_pass_stamp": "50656d66376b0ed8f3684b0ec5a429e4d535de32",
+ "base": "https://ns539626.ip-144-217-72.net",
+ "query_file": "docs/queries/top500.csv",
+ "queries_measured": 100,
+ "requests": {
+  "used": 110,
+  "max": 110,
+  "concurrency": 1,
+  "by_phase": {
+   "floor": 1,
+   "stamp": 2,
+   "surfaces": 3,
+   "queries": 100,
+   "images": 4,
+   "retries": 0
+  },
+  "planned_query_limit": 100
+ },
+ "reused_from": null,
+ "network_floor_ms": {
+  "median": 755,
+  "samples": 1
+ },
+ "search_time_ms": {
+  "ttfb_p50": 438,
+  "ttfb_p75": 1190,
+  "ttfb_p95": 2428,
+  "total_p50": 2543,
+  "total_p75": 3201,
+  "total_p95": 4683,
+  "samples": 99
+ },
+ "zero_result": {
+  "queries_with_no_cards": 57,
+  "rate_pct": 57.58,
+  "by_kind": {
+   "finalized_before_answer": 34,
+   "empty_unexplained": 23
+  },
+  "nothing_matched": 0,
+  "finalized_before_answer": 34,
+  "empty_unexplained": 23,
+  "retried": 0,
+  "still_zero_after_retry": 0,
+  "empty_only_under_load": 0,
+  "still_zero_rate_pct": 0,
+  "genuine_zero_queries": [],
+  "finalized_empty_queries": [
+   "3:aifon 17 pro",
+   "6:mak book air",
+   "12:blaysteishan 5",
+   "17:krem nivea",
+   "24:jawaal",
+   "27:labtob",
+   "30:tilfazyoun",
+   "33:yad tahakom",
+   "36:ghassala",
+   "37:skincare",
+   "40:basmati rice",
+   "42:ruz",
+   "45:kanaba",
+   "53:shasha 65 boosa",
+   "56:shasha 165hz",
+   "59:ghassala 10 kilo",
+   "62:waqi shams spf 50",
+   "65:ruz 10 kilo",
+   "66:mattress 180x200",
+   "68:martaba 180x200",
+   "70:macbook air m4 vs macbook pro m4",
+   "72:oled vs qled",
+   "74:ps5 vs xbox series x",
+   "80:rice vs pasta",
+   "82:sofa vs sectional",
+   "86:aifon price kuwait",
+   "87:cheap laptop kuwait",
+   "89:labtob price kuwait",
+   "92:tilfazyoun price kuwait",
+   "93:ps5 price kuwait",
+   "95:blaysteishan price kuwait",
+   "96:washing machine price kuwait",
+   "98:ghassala price kuwait",
+   "99:perfume price kuwait"
+  ]
+ },
+ "similar_items": {
+  "queries_with_disclaimer": 0,
+  "rate_pct": 0,
+  "zero_or_similar": 57,
+  "zero_or_similar_rate_pct": 57.58
+ },
+ "cards": {
+  "total": 100,
+  "queries_with_cards": 42,
+  "with_image_url": 100,
+  "with_image_url_rate_pct": 100,
+  "distinct_products": 58
+ },
+ "image_render": {
+  "checked": 4,
+  "real": 4,
+  "placeholder": 0,
+  "other": 0,
+  "real_rate_pct": 100,
+  "verdicts": {
+   "real": 4
+  }
+ },
+ "offers": {
+  "total": 136,
+  "kwd": 136,
+  "non_kwd": 0,
+  "non_kwd_rate_pct": 0,
+  "non_kwd_by_currency": {},
+  "retailers": [
+   "Astore",
+   "Blink",
+   "Eureka",
+   "Quadra Stores",
+   "Sultan Center",
+   "Wibi",
+   "Xcite",
+   "Yousifi",
+   "Zayoom"
+  ],
+  "kwd_retailers": [
+   "Astore",
+   "Blink",
+   "Eureka",
+   "Quadra Stores",
+   "Sultan Center",
+   "Wibi",
+   "Xcite",
+   "Yousifi",
+   "Zayoom"
+  ],
+  "non_kwd_retailers": [],
+  "kwd_retailers_fresh_24h": [
+   "Astore",
+   "Blink",
+   "Eureka",
+   "Quadra Stores",
+   "Sultan Center",
+   "Wibi",
+   "Xcite",
+   "Yousifi",
+   "Zayoom"
+  ],
+  "age_seconds_p50": 305.437,
+  "age_seconds_p95": 384.121
+ },
+ "cards_multi_retailer": {
+  "total": 100,
+  "with_two_plus_kwd_retailers": 38,
+  "rate_pct": 38
+ },
+ "surfaces": [
+  {
+   "path": "/",
+   "status": 200,
+   "ttfb": 272,
+   "total": 468,
+   "cards": 4,
+   "markets": {
+    "none": 4
+   },
+   "foreign_market_cards": 0,
+   "foreign_market_share_pct": 0,
+   "non_kwd_source_cards": 0,
+   "cards_with_image": 0,
+   "cards_with_monogram_only": 0,
+   "retailers": [],
+   "sample": [
+    {
+     "market": null,
+     "footer": null
+    },
+    {
+     "market": null,
+     "footer": null
+    },
+    {
+     "market": null,
+     "footer": null
+    },
+    {
+     "market": null,
+     "footer": null
+    }
+   ]
+  },
+  {
+   "path": "/price-drops",
+   "status": 200,
+   "ttfb": 428,
+   "total": 448,
+   "cards": 24,
+   "markets": {
+    "none": 24
+   },
+   "foreign_market_cards": 0,
+   "foreign_market_share_pct": 0,
+   "non_kwd_source_cards": 0,
+   "cards_with_image": 15,
+   "cards_with_monogram_only": 0,
+   "retailers": [
+    "Eureka",
+    "Switch",
+    "Wibi",
+    "Xcite",
+    "Zayoom"
+   ],
+   "sample": [
+    {
+     "market": null,
+     "footer": "Eureka · 1 min ago"
+    },
+    {
+     "market": null,
+     "footer": "Eureka · 1 min ago"
+    },
+    {
+     "market": null,
+     "footer": "Xcite · 1 min ago"
+    },
+    {
+     "market": null,
+     "footer": "Xcite · 1 min ago"
+    },
+    {
+     "market": null,
+     "footer": "Eureka · 1 min ago"
+    },
+    {
+     "market": null,
+     "footer": "Eureka · 1 min ago"
+    }
+   ]
+  },
+  {
+   "path": "/deals",
+   "status": 200,
+   "ttfb": 539,
+   "total": 743,
+   "cards": 24,
+   "markets": {
+    "none": 24
+   },
+   "foreign_market_cards": 0,
+   "foreign_market_share_pct": 0,
+   "non_kwd_source_cards": 0,
+   "cards_with_image": 15,
+   "cards_with_monogram_only": 0,
+   "retailers": [
+    "Eureka",
+    "Switch",
+    "Wibi",
+    "Xcite",
+    "Zayoom"
+   ],
+   "sample": [
+    {
+     "market": null,
+     "footer": "Eureka · 1 min ago"
+    },
+    {
+     "market": null,
+     "footer": "Eureka · 1 min ago"
+    },
+    {
+     "market": null,
+     "footer": "Xcite · 1 min ago"
+    },
+    {
+     "market": null,
+     "footer": "Xcite · 1 min ago"
+    },
+    {
+     "market": null,
+     "footer": "Eureka · 1 min ago"
+    },
+    {
+     "market": null,
+     "footer": "Eureka · 1 min ago"
+    }
+   ]
+  }
+ ],
+ "image_checks": [
+  {
+   "rank": 1,
+   "query": "iphone 17 pro",
+   "url": "https://ns539626.ip-144-217-72.net/api/image?u=https%3A%2F%2Fcdn.shopify.com%2Fs%2Ffiles%2F1%2F0677%2F2470%2F6005%2Ffiles%2FApple_iPhone_17_Pro_Max_-_Silver.jpg%3Fv%3D1760006639",
+   "verdict": "real",
+   "contentType": "image/webp"
+  },
+  {
+   "rank": 2,
+   "query": "ايفون 17 برو",
+   "url": "https://ns539626.ip-144-217-72.net/api/image?u=https%3A%2F%2Fcdn.shopify.com%2Fs%2Ffiles%2F1%2F0677%2F2470%2F6005%2Ffiles%2FApple_iPhone_17_Pro_Max_-_Silver.jpg%3Fv%3D1760006639",
+   "verdict": "real",
+   "contentType": "image/webp"
+  },
+  {
+   "rank": 7,
+   "query": "samsung 65 inch tv",
+   "url": "https://ns539626.ip-144-217-72.net/api/image?u=https%3A%2F%2Fcdn.shopify.com%2Fs%2Ffiles%2F1%2F0577%2F7371%2F9758%2Ffiles%2FNewProject_35_9d7af565-6023-4526-a5d6-e63524b87e7a.jpg%3Fv%3D1786541471",
+   "verdict": "real",
+   "contentType": "image/avif"
+  },
+  {
+   "rank": 13,
+   "query": "samsung washing machine 10kg",
+   "url": "https://ns539626.ip-144-217-72.net/api/image?u=https%3A%2F%2Fcdn.shopify.com%2Fs%2Ffiles%2F1%2F0656%2F2601%2F3892%2Ffiles%2FSamsungFrontLoadWasher21kgWashingCapacity-11kgDryingCapacityWD90F21BCSGK_DarkSteel.png%3Fv%3D1770102980",
+   "verdict": "real",
+   "contentType": "image/avif"
+  }
+ ],
+ "per_query": [
+  {
+   "rank": 1,
+   "query": "iphone 17 pro",
+   "language": "en",
+   "category": "phones",
+   "intent": "brand-model",
+   "locale": "en",
+   "url": "https://ns539626.ip-144-217-72.net/results?q=iphone%2017%20pro",
+   "status": 200,
+   "ttfb": 265,
+   "total": 445,
+   "bytes": 117883,
+   "cards": 7,
+   "zero_kind": null,
+   "cardsWithImage": 7,
+   "cardsWithProxiedImage": 6,
+   "similar": false,
+   "cardDetail": [
+    {
+     "slug": "apple-iphone17-pro-256gb",
+     "scope": null,
+     "intent": null,
+     "kwRetailers": 3,
+     "kwMerchants": "Yousifi,Xcite,Eureka",
+     "hasImage": true,
+     "imageUrl": "https://api.ctxzq48eta-easahussa1-p1-public.model-t.cc.commerce.ondemand.com/medias/300Wx300H-IPH-17P-256-ORG-ES.jpg?context=bWFzdGVyfGltYWdlc3wxMTgwM3xpbWFnZS9qcGVnfGFESTRMMmd4Wmk4eU9USTFNVFExT1RNNE16TXlOaTh6TURCWGVETXdNRWhmU1ZCSUxURTNVQzB5TlRZdFQxSkhMVVZUTG1wd1p3fDM5NGZlNzg0N2Y1ZDFlOTY1ODZkMGYzNjBiNjViNzZkYzQ4MGMzNGExYjk0YWQyNDJmOWRhYjFmNjYyYTM0MDY",
+     "offers": [
+      {
+       "r": "Yousifi",
+       "p": 317.9,
+       "c": "KWD",
+       "s": true,
+       "f": "2026-12-06T14:25:12.803Z"
+      },
+      {
+       "r": "Xcite",
+       "p": 319.9,
+       "c": "KWD",
+       "s": true,
+       "f": "2026-12-06T14:25:12.803Z"
+      },
+      {
+       "r": "Eureka",
+       "p": 319.9,
+       "c": "KWD",
+       "s": true,
+       "f": "2026-12-06T14:25:12.803Z"
+      }
+     ]
+    },
+    {
+     "slug": "apple-iphone17-pro-max-256gb",
+     "scope": null,
+     "intent": null,
+     "kwRetailers": 3,
+     "kwMerchants": "Blink,Wibi,Zayoom",
+     "hasImage": true,
+     "imageUrl": "https://ns539626.ip-144-217-72.net/api/image?u=https%3A%2F%2Fcdn.shopify.com%2Fs%2Ffiles%2F1%2F0677%2F2470%2F6005%2Ffiles%2FApple_iPhone_17_Pro_Max_-_Silver.jpg%3Fv%3D1760006639",
+     "offers": [
+      {
+       "r": "Blink",
+       "p": 339,
+       "c": "KWD",
+       "s": true,
+       "f": "2026-12-06T14:25:12.803Z"
+      },
+      {
+       "r": "Wibi",
+       "p": 339,
+       "c": "KWD",
+       "s": true,
+       "f": "2026-12-06T14:25:12.803Z"
+      },
+      {
+       "r": "Zayoom",
+       "p": 344.9,
+       "c": "KWD",
+       "s": true,
+       "f": "2026-12-06T14:25:12.803Z"
+      }
+     ]
+    },
+    {
+     "slug": "apple-iphone17-pro-max-512gb",
+     "scope": null,
+     "intent": null,
+     "kwRetailers": 3,
+     "kwMerchants": "Wibi,Zayoom,Eureka",
+     "hasImage": true,
+     "imageUrl": "https://ns539626.ip-144-217-72.net/api/image?u=https%3A%2F%2Fcdn.shopify.com%2Fs%2Ffiles%2F1%2F0577%2F7371%2F9758%2Ffiles%2FPMOG_4d30b13f-392a-4b86-bf94-433b23706747.jpg%3Fv%3D1765444040",
+     "offers": [
+      {
+       "r": "Wibi",
+       "p": 374.9,
+       "c": "KWD",
+       "s": true,
+       "f": "2026-12-06T14:25:12.803Z"
+      },
+      {
+       "r": "Zayoom",
+       "p": 394.9,
+       "c": "KWD",
+       "s": true,
+       "f": "2026-12-06T14:25:12.803Z"
+      },
+      {
+       "r": "Eureka",
+       "p": 399.9,
+       "c": "KWD",
+       "s": true,
+       "f": "2026-12-06T14:25:12.803Z"
+      }
+     ]
+    },
+    {
+     "slug": "apple-iphone17-pro-512gb",
+     "scope": null,
+     "intent": null,
+     "kwRetailers": 3,
+     "kwMerchants": "Wibi,Eureka,Xcite",
+     "hasImage": true,
+     "imageUrl": "https://ns539626.ip-144-217-72.net/api/image?u=https%3A%2F%2Fcdn.shopify.com%2Fs%2Ffiles%2F1%2F0577%2F7371%2F9758%2Ffiles%2FPRBB_7f4925b6-ea64-4af8-adb8-24163f587c3d.jpg%3Fv%3D1765443886",
+     "offers": [
+      {
+       "r": "Wibi",
+       "p": 379.9,
+       "c": "KWD",
+       "s": true,
+       "f": "2026-12-06T14:25:12.803Z"
+      },
+      {
+       "r": "Eureka",
+       "p": 389.9,
+       "c": "KWD",
+       "s": true,
+       "f": "2026-12-06T14:25:12.803Z"
+      },
+      {
+       "r": "Xcite",
+       "p": 399.9,
+       "c": "KWD",
+       "s": true,
+       "f": "2026-12-06T14:25:12.803Z"
+      }
+     ]
+    },
+    {
+     "slug": "apple-iphone17-pro-1tb",
+     "scope": null,
+     "intent": null,
+     "kwRetailers": 2,
+     "kwMerchants": "Wibi,Eureka",
+     "hasImage": true,
+     "imageUrl": "https://ns539626.ip-144-217-72.net/api/image?u=https%3A%2F%2Fcdn.shopify.com%2Fs%2Ffiles%2F1%2F0577%2F7371%2F9758%2Ffiles%2FPROG_4cb73b79-667d-469b-9697-6d0cd1adc2c6.jpg%3Fv%3D1765443932",
+     "offers": [
+      {
+       "r": "Wibi",
+       "p": 384.9,
+       "c": "KWD",
+       "s": true,
+       "f": "2026-12-06T14:25:12.803Z"
+      },
+      {
+       "r": "Eureka",
+       "p": 489.9,
+       "c": "KWD",
+       "s": true,
+       "f": "2026-12-06T14:25:12.803Z"
+      },
+      {
+       "r": "Eureka",
+       "p": 489.9,
+       "c": "KWD",
+       "s": true,
+       "f": "2026-12-06T14:25:12.803Z"
+      }
+     ]
+    },
+    {
+     "slug": "apple-iphone17-pro-max-1tb",
+     "scope": null,
+     "intent": null,
+     "kwRetailers": 3,
+     "kwMerchants": "Wibi,Zayoom,Eureka",
+     "hasImage": true,
+     "imageUrl": "https://ns539626.ip-144-217-72.net/api/image?u=https%3A%2F%2Fcdn.shopify.com%2Fs%2Ffiles%2F1%2F0577%2F7371%2F9758%2Ffiles%2FPMBB_0254843e-63d6-4cbb-a50e-8ab1ef39484c.jpg%3Fv%3D1765444128",
+     "offers": [
+      {
+       "r": "Wibi",
+       "p": 434.9,
+       "c": "KWD",
+       "s": true,
+       "f": "2026-12-06T14:25:12.803Z"
+      },
+      {
+       "r": "Zayoom",
+       "p": 439.9,
+       "c": "KWD",
+       "s": true,
+       "f": "2026-12-06T14:25:12.803Z"
+      },
+      {
+       "r": "Eureka",
+       "p": 454.9,
+       "c": "KWD",
+       "s": true,
+       "f": "2026-12-06T14:25:12.803Z"
+      }
+     ]
+    },
+    {
+     "slug": "apple-iphone17-pro-max-2tb",
+     "scope": null,
+     "intent": null,
+     "kwRetailers": 3,
+     "kwMerchants": "Wibi,Eureka,Xcite",
+     "hasImage": true,
+     "imageUrl": "https://ns539626.ip-144-217-72.net/api/image?u=https%3A%2F%2Fcdn.shopify.com%2Fs%2Ffiles%2F1%2F0577%2F7371%2F9758%2Ffiles%2FPMBB_00890a38-881e-4154-8773-cce5bf3e1a0a.jpg%3Fv%3D1765444151",
+     "offers": [
+      {
+       "r": "Wibi",
+       "p": 484.9,
+       "c": "KWD",
+       "s": true,
+       "f": "2026-12-06T14:25:12.803Z"
+      },
+      {
+       "r": "Eureka",
+       "p": 519.9,
+       "c": "KWD",
+       "s": true,
+       "f": "2026-12-06T14:25:12.803Z"
+      },
+      {
+       "r": "Xcite",
+       "p": 599,
+       "c": "KWD",
+       "s": true,
+       "f": "2026-12-06T14:25:12.803Z"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "rank": 2,
+   "query": "ايفون 17 برو",
+   "language": "ar",
+   "category": "phones",
+   "intent": "brand-model",
+   "locale": "ar",
+   "url": "https://ns539626.ip-144-217-72.net/results?q=%D8%A7%D9%8A%D9%81%D9%88%D9%86%2017%20%D8%A8%D8%B1%D9%88",
+   "status": 200,
+   "ttfb": 1299,
+   "total": 1494,
+   "bytes": 119856,
+   "cards": 7,
+   "zero_kind": null,
+   "cardsWithImage": 7,
+   "cardsWithProxiedImage": 6,
+   "similar": false,
+   "cardDetail": [
+    {
+     "slug": "apple-iphone17-pro-256gb",
+     "scope": null,
+     "intent": null,
+     "kwRetailers": 3,
+     "kwMerchants": "Yousifi,Xcite,Eureka",
+     "hasImage": true,
+     "imageUrl": "https://api.ctxzq48eta-easahussa1-p1-public.model-t.cc.commerce.ondemand.com/medias/300Wx300H-IPH-17P-256-ORG-ES.jpg?context=bWFzdGVyfGltYWdlc3wxMTgwM3xpbWFnZS9qcGVnfGFESTRMMmd4Wmk4eU9USTFNVFExT1RNNE16TXlOaTh6TURCWGVETXdNRWhmU1ZCSUxURTNVQzB5TlRZdFQxSkhMVVZUTG1wd1p3fDM5NGZlNzg0N2Y1ZDFlOTY1ODZkMGYzNjBiNjViNzZkYzQ4MGMzNGExYjk0YWQyNDJmOWRhYjFmNjYyYTM0MDY",
+     "offers": [
+      {
+       "r": "Yousifi",
+       "p": 317.9,
+       "c": "KWD",
+       "s": true,
+       "f": null
+      },
+      {
+       "r": "Xcite",
+       "p": 319.9,
+       "c": "KWD",
+       "s": true,
+       "f": null
+      },
+      {
+       "r": "Eureka",
+       "p": 319.9,
+       "c": "KWD",
+       "s": true,
+       "f": null
+      }
+     ]
+    },
+    {
+     "slug": "apple-iphone17-pro-max-256gb",
+     "scope": null,
+     "intent": null,
+     "kwRetailers": 3,
+     "kwMerchants": "Blink,Wibi,Zayoom",
+     "hasImage": true,
+     "imageUrl": "https://ns539626.ip-144-217-72.net/api/image?u=https%3A%2F%2Fcdn.shopify.com%2Fs%2Ffiles%2F1%2F0677%2F2470%2F6005%2Ffiles%2FApple_iPhone_17_Pro_Max_-_Silver.jpg%3Fv%3D1760006639",
+     "offers": [
+      {
+       "r": "Blink",
+       "p": 339,
+       "c": "KWD",
+       "s": true,
+       "f": null
+      },
+      {
+       "r": "Wibi",
+       "p": 339,
+       "c": "KWD",
+       "s": true,
+       "f": null
+      },
+      {
+       "r": "Zayoom",
+       "p": 344.9,
+       "c": "KWD",
+       "s": true,
+       "f": null
+      }
+     ]
+    },
+    {
+     "slug": "apple-iphone17-pro-max-512gb",
+     "scope": null,
+     "intent": null,
+     "kwRetailers": 3,
+     "kwMerchants": "Wibi,Zayoom,Eureka",
+     "hasImage": true,
+     "imageUrl": "https://ns539626.ip-144-217-72.net/api/image?u=https%3A%2F%2Fcdn.shopify.com%2Fs%2Ffiles%2F1%2F0577%2F7371%2F9758%2Ffiles%2FPMOG_4d30b13f-392a-4b86-bf94-433b23706747.jpg%3Fv%3D1765444040",
+     "offers": [
+      {
+       "r": "Wibi",
+       "p": 374.9,
+       "c": "KWD",
+       "s": true,
+       "f": null
+      },
+      {
+       "r": "Zayoom",
+       "p": 394.9,
+       "c": "KWD",
+       "s": true,
+       "f": null
+      },
+      {
+       "r": "Eureka",
+       "p": 399.9,
+       "c": "KWD",
+       "s": true,
+       "f": null
+      }
+     ]
+    },
+    {
+     "slug": "apple-iphone17-pro-512gb",
+     "scope": null,
+     "intent": null,
+     "kwRetailers": 3,
+     "kwMerchants": "Wibi,Eureka,Xcite",
+     "hasImage": true,
+     "imageUrl": "https://ns539626.ip-144-217-72.net/api/image?u=https%3A%2F%2Fcdn.shopify.com%2Fs%2Ffiles%2F1%2F0577%2F7371%2F9758%2Ffiles%2FPRBB_7f4925b6-ea64-4af8-adb8-24163f587c3d.jpg%3Fv%3D1765443886",
+     "offers": [
+      {
+       "r": "Wibi",
+       "p": 379.9,
+       "c": "KWD",
+       "s": true,
+       "f": null
+      },
+      {
+       "r": "Eureka",
+       "p": 389.9,
+       "c": "KWD",
+       "s": true,
+       "f": null
+      },
+      {
+       "r": "Xcite",
+       "p": 399.9,
+       "c": "KWD",
+       "s": true,
+       "f": null
+      }
+     ]
+    },
+    {
+     "slug": "apple-iphone17-pro-1tb",
+     "scope": null,
+     "intent": null,
+     "kwRetailers": 2,
+     "kwMerchants": "Wibi,Eureka",
+     "hasImage": true,
+     "imageUrl": "https://ns539626.ip-144-217-72.net/api/image?u=https%3A%2F%2Fcdn.shopify.com%2Fs%2Ffiles%2F1%2F0577%2F7371%2F9758%2Ffiles%2FPROG_4cb73b79-667d-469b-9697-6d0cd1adc2c6.jpg%3Fv%3D1765443932",
+     "offers": [
+      {
+       "r": "Wibi",
+       "p": 384.9,
+       "c": "KWD",
+       "s": true,
+       "f": null
+      },
+      {
+       "r": "Eureka",
+       "p": 489.9,
+       "c": "KWD",
+       "s": true,
+       "f": null
+      },
+      {
+       "r": "Eureka",
+       "p": 489.9,
+       "c": "KWD",
+       "s": true,
+       "f": null
+      }
+     ]
+    },
+    {
+     "slug": "apple-iphone17-pro-max-1tb",
+     "scope": null,
+     "intent": null,
+     "kwRetailers": 3,
+     "kwMerchants": "Wibi,Zayoom,Eureka",
+     "hasImage": true,
+     "imageUrl": "https://ns539626.ip-144-217-72.net/api/image?u=https%3A%2F%2Fcdn.shopify.com%2Fs%2Ffiles%2F1%2F0577%2F7371%2F9758%2Ffiles%2FPMBB_0254843e-63d6-4cbb-a50e-8ab1ef39484c.jpg%3Fv%3D1765444128",
+     "offers": [
+      {
+       "r": "Wibi",
+       "p": 434.9,
+       "c": "KWD",
+       "s": true,
+       "f": null
+      },
+      {
+       "r": "Zayoom",
+       "p": 439.9,
+       "c": "KWD",
+       "s": true,
+       "f": null
+      },
+      {
+       "r": "Eureka",
+       "p": 454.9,
+       "c": "KWD",
+       "s": true,
+       "f": null
+      }
+     ]
+    },
+    {
+     "slug": "apple-iphone17-pro-max-2tb",
+     "scope": null,
+     "intent": null,
+     "kwRetailers": 3,
+     "kwMerchants": "Wibi,Eureka,Xcite",
+     "hasImage": true,
+     "imageUrl": "https://ns539626.ip-144-217-72.net/api/image?u=https%3A%2F%2Fcdn.shopify.com%2Fs%2Ffiles%2F1%2F0577%2F7371%2F9758%2Ffiles%2FPMBB_00890a38-881e-4154-8773-cce5bf3e1a0a.jpg%3Fv%3D1765444151",
+     "offers": [
+      {
+       "r": "Wibi",
+       "p": 484.9,
+       "c": "KWD",
+       "s": true,
+       "f": null
+      },
+      {
+       "r": "Eureka",
+       "p": 519.9,
+       "c": "KWD",
+       "s": true,
+       "f": null
+      },
+      {
+       "r": "Xcite",
+       "p": 599,
+       "c": "KWD",
+       "s": true,
+       "f": null
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "rank": 3,
+   "query": "aifon 17 pro",
+   "language": "ar-latin",
+   "category": "phones",
+   "intent": "brand-model",
+   "locale": "en",
+   "url": "https://ns539626.ip-144-217-72.net/results?q=aifon%2017%20pro",
+   "status": 200,
+   "ttfb": 1719,
+   "total": 1904,
+   "bytes": 74393,
+   "cards": 0,
+   "zero_kind": "finalized_before_answer",
+   "cardsWithImage": 0,
+   "cardsWithProxiedImage": 0,
+   "similar": false,
+   "cardDetail": []
+  },
+  {
+   "rank": 4,
+   "query": "macbook air m4",
+   "language": "en",
+   "category": "laptops",
+   "intent": "brand-model",
+   "locale": "en",
+   "url": "https://ns539626.ip-144-217-72.net/results?q=macbook%20air%20m4",
+   "status": 200,
+   "ttfb": 1198,
+   "total": 2754,
+   "bytes": 89596,
+   "cards": 2,
+   "zero_kind": null,
+   "cardsWithImage": 2,
+   "cardsWithProxiedImage": 0,
+   "similar": false,
+   "cardDetail": [
+    {
+     "slug": "apple-macbook-air-m4-512gb",
+     "scope": null,
+     "intent": null,
+     "kwRetailers": 1,
+     "kwMerchants": "Eureka",
+     "hasImage": true,
+     "imageUrl": "https://cdnimage.eureka.com.kw/productimages/largeimages/apple-air-13-m4-24-512-srl-ogfep.jpg?v=2916",
+     "offers": [
+      {
+       "r": "Eureka",
+       "p": 389.9,
+       "c": "KWD",
+       "s": true,
+       "f": "2026-12-06T14:26:19.855Z"
+      }
+     ]
+    },
+    {
+     "slug": "apple-macbook-air-m4-256gb",
+     "scope": null,
+     "intent": null,
+     "kwRetailers": 1,
+     "kwMerchants": "Eureka",
+     "hasImage": true,
+     "imageUrl": "https://api.ctxzq48eta-easahussa1-p1-public.model-t.cc.commerce.ondemand.com/medias/300Wx300H-MW0Y3AB-A.jpg?context=bWFzdGVyfGltYWdlc3wxOTgzOXxpbWFnZS9qcGVnfGFEaGtMMmc1T0M4eU5qZzVOalEwTlRFM056ZzROaTh6TURCWGVETXdNRWhmVFZjd1dUTkJRaTFCTG1wd1p3fDk0NmE5Mzg2NzQwMGQ1N2IyYzM5NjIyZGRkZDg2MTFlZGQ2ZDk4YzFkZmRkOGQzODI3OGIzNjg5YjQ1N2NkZGU",
+     "offers": [
+      {
+       "r": "Eureka",
+       "p": 389.9,
+       "c": "KWD",
+       "s": true,
+       "f": "2026-12-06T14:26:19.855Z"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "rank": 5,
+   "query": "ماك بوك اير",
+   "language": "ar",
+   "category": "laptops",
+   "intent": "brand-model",
+   "locale": "ar",
+   "url": "https://ns539626.ip-144-217-72.net/results?q=%D9%85%D8%A7%D9%83%20%D8%A8%D9%88%D9%83%20%D8%A7%D9%8A%D8%B1",
+   "status": 200,
+   "ttfb": 287,
+   "total": 1810,
+   "bytes": 75353,
+   "cards": 0,
+   "zero_kind": "empty_unexplained",
+   "cardsWithImage": 0,
+   "cardsWithProxiedImage": 0,
+   "similar": false,
+   "cardDetail": []
+  },
+  {
+   "rank": 6,
+   "query": "mak book air",
+   "language": "ar-latin",
+   "category": "laptops",
+   "intent": "brand-model",
+   "locale": "en",
+   "url": "https://ns539626.ip-144-217-72.net/results?q=mak%20book%20air",
+   "status": 200,
+   "ttfb": 244,
+   "total": 1813,
+   "bytes": 74609,
+   "cards": 0,
+   "zero_kind": "finalized_before_answer",
+   "cardsWithImage": 0,
+   "cardsWithProxiedImage": 0,
+   "similar": false,
+   "cardDetail": []
+  },
+  {
+   "rank": 7,
+   "query": "samsung 65 inch tv",
+   "language": "en",
+   "category": "tvs",
+   "intent": "brand-model",
+   "locale": "en",
+   "url": "https://ns539626.ip-144-217-72.net/results?q=samsung%2065%20inch%20tv",
+   "status": 200,
+   "ttfb": 320,
+   "total": 1813,
+   "bytes": 117510,
+   "cards": 7,
+   "zero_kind": null,
+   "cardsWithImage": 7,
+   "cardsWithProxiedImage": 2,
+   "similar": false,
+   "cardDetail": [
+    {
+     "slug": "samsung-mini-led-4k-ua65m70hauxzn",
+     "scope": null,
+     "intent": null,
+     "kwRetailers": 1,
+     "kwMerchants": "Eureka",
+     "hasImage": true,
+     "imageUrl": "https://cdnimage.eureka.com.kw/productimages/largeimages/samsung-ua65m70haux-zn-led-tv-snnve.jpg?v=1802",
+     "offers": [
+      {
+       "r": "Eureka",
+       "p": 229.9,
+       "c": "KWD",
+       "s": true,
+       "f": "2026-12-06T14:26:26.193Z"
+      }
+     ]
+    },
+    {
+     "slug": "samsung-mini-ledm70h-4k-mini-led50hz-hdmi-ethernet",
+     "scope": null,
+     "intent": null,
+     "kwRetailers": 1,
+     "kwMerchants": "Wibi",
+     "hasImage": true,
+     "imageUrl": "https://ns539626.ip-144-217-72.net/api/image?u=https%3A%2F%2Fcdn.shopify.com%2Fs%2Ffiles%2F1%2F0577%2F7371%2F9758%2Ffiles%2FNewProject_35_9d7af565-6023-4526-a5d6-e63524b87e7a.jpg%3Fv%3D1786541471",
+     "offers": [
+      {
+       "r": "Wibi",
+       "p": 229.9,
+       "c": "KWD",
+       "s": true,
+       "f": "2026-12-06T14:26:26.193Z"
+      }
+     ]
+    },
+    {
+     "slug": "samsung-odyssey-g5-g55c-165hz-qhd-hdmi-1ms",
+     "scope": null,
+     "intent": null,
+     "kwRetailers": 1,
+     "kwMerchants": "Quadra Stores",
+     "hasImage": true,
+     "imageUrl": "https://ns539626.ip-144-217-72.net/api/image?u=https%3A%2F%2Fcdn.shopify.com%2Fs%2Ffiles%2F1%2F0641%2F1740%2F7795%2Ffiles%2FLS27CG552EMXUE_2.png%3Fv%3D1763194128",
+     "offers": [
+      {
+       "r": "Quadra Stores",
+       "p": 69,
+       "c": "KWD",
+       "s": true,
+       "f": "2026-12-06T14:26:26.193Z"
+      }
+     ]
+    },
+    {
+     "slug": "samsung-neo-qled-4k-qa65qn70hau",
+     "scope": null,
+     "intent": null,
+     "kwRetailers": 2,
+     "kwMerchants": "Eureka,Zayoom",
+     "hasImage": true,
+     "imageUrl": "https://cdnimage.eureka.com.kw/productimages/largeimages/samsung-qa65qn70ha-uxzn-led-tv-743fs.jpg?v=2579",
+     "offers": [
+      {
+       "r": "Eureka",
+       "p": 339.9,
+       "c": "KWD",
+       "s": true,
+       "f": "2026-12-06T14:26:26.193Z"
+      },
+      {
+       "r": "Zayoom",
+       "p": 339.9,
+       "c": "KWD",
+       "s": true,
+       "f": "2026-12-06T14:26:26.193Z"
+      }
+     ]
+    },
+    {
+     "slug": "samsung-oled-s85h-4k-qa65s85haexz",
+     "scope": null,
+     "intent": null,
+     "kwRetailers": 2,
+     "kwMerchants": "Eureka,Yousifi",
+     "hasImage": true,
+     "imageUrl": "https://cdnimage.eureka.com.kw/productimages/largeimages/samsung-65-inch-oled-s85h-4k-vision-ai-smart-tv-qa65s85haexz-740yx.webp?v=2761",
+     "offers": [
+      {
+       "r": "Eureka",
+       "p": 599.9,
+       "c": "KWD",
+       "s": true,
+       "f": "2026-12-06T14:26:26.193Z"
+      },
+      {
+       "r": "Yousifi",
+       "p": 599.9,
+       "c": "KWD",
+       "s": true,
+       "f": "2026-12-06T14:26:26.193Z"
+      }
+     ]
+    },
+    {
+     "slug": "samsung-mini-ledua65m70hauxzn",
+     "scope": null,
+     "intent": null,
+     "kwRetailers": 3,
+     "kwMerchants": "Xcite,Eureka,Zayoom",
+     "hasImage": true,
+     "imageUrl": "https://cdn.media.amplience.net/s/xcite/675414-SET?img404=default&w=640&qlt=75&fmt=auto",
+     "offers": [
+      {
+       "r": "Xcite",
+       "p": 229.9,
+       "c": "KWD",
+       "s": true,
+       "f": "2026-12-06T14:26:26.193Z"
+      },
+      {
+       "r": "Eureka",
+       "p": 229.9,
+       "c": "KWD",
+       "s": true,
+       "f": "2026-12-06T14:26:26.193Z"
+      },
+      {
+       "r": "Zayoom",
+       "p": 249.9,
+       "c": "KWD",
+       "s": true,
+       "f": "2026-12-06T14:26:26.193Z"
+      }
+     ]
+    },
+    {
+     "slug": "samsung-mini-ledua65m80hauxzn",
+     "scope": null,
+     "intent": null,
+     "kwRetailers": 1,
+     "kwMerchants": "Eureka",
+     "hasImage": true,
+     "imageUrl": "https://cdnimage.eureka.com.kw/productimages/largeimages/samsung-ua65m80hauxz-n-led-tv-axnqy.jpg?v=1281",
+     "offers": [
+      {
+       "r": "Eureka",
+       "p": 259.9,
+       "c": "KWD",
+       "s": true,
+       "f": "2026-12-06T14:26:26.193Z"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "rank": 8,
+   "query": "تلفزيون سامسونج",
+   "language": "ar",
+   "category": "tvs",
+   "intent": "brand-model",
+   "locale": "ar",
+   "url": "https://ns539626.ip-144-217-72.net/results?q=%D8%AA%D9%84%D9%81%D8%B2%D9%8A%D9%88%D9%86%20%D8%B3%D8%A7%D9%85%D8%B3%D9%88%D9%86%D8%AC",
+   "status": 200,
+   "ttfb": 269,
+   "total": 2184,
+   "bytes": 136407,
+   "cards": 6,
+   "zero_kind": null,
+   "cardsWithImage": 6,
+   "cardsWithProxiedImage": 0,
+   "similar": false,
+   "cardDetail": [
+    {
+     "slug": "samsung-crystal-uhd-4k-ua55u8000hu",
+     "scope": null,
+     "intent": null,
+     "kwRetailers": 2,
+     "kwMerchants": "Eureka,Zayoom",
+     "hasImage": true,
+     "imageUrl": "https://cdnimage.eureka.com.kw/productimages/largeimages/samsung-ua55u8000hu-xzn-led-tv-2ppjp.jpg?v=2966",
+     "offers": [
+      {
+       "r": "Eureka",
+       "p": 139.9,
+       "c": "KWD",
+       "s": true,
+       "f": null
+      },
+      {
+       "r": "Zayoom",
+       "p": 169.9,
+       "c": "KWD",
+       "s": true,
+       "f": null
+      }
+     ]
+    },
+    {
+     "slug": "samsung-mini-led-4k-ua55m70hauxzn",
+     "scope": null,
+     "intent": null,
+     "kwRetailers": 2,
+     "kwMerchants": "Eureka,Zayoom",
+     "hasImage": true,
+     "imageUrl": "https://cdnimage.eureka.com.kw/productimages/largeimages/samsung-ua55m70haux-zn-led-tv-uxwj1.jpg?v=728",
+     "offers": [
+      {
+       "r": "Eureka",
+       "p": 154.9,
+       "c": "KWD",
+       "s": true,
+       "f": null
+      },
+      {
+       "r": "Zayoom",
+       "p": 179.9,
+       "c": "KWD",
+       "s": true,
+       "f": null
+      }
+     ]
+    },
+    {
+     "slug": "samsung-crystal-uhd-4k-ua58u8000huxzn",
+     "scope": null,
+     "intent": null,
+     "kwRetailers": 2,
+     "kwMerchants": "Eureka,Zayoom",
+     "hasImage": true,
+     "imageUrl": "https://cdnimage.eureka.com.kw/productimages/largeimages/samsung-ua58u8000hux-zn-led-tv-tvo8m.jpg?v=33",
+     "offers": [
+      {
+       "r": "Eureka",
+       "p": 159.9,
+       "c": "KWD",
+       "s": true,
+       "f": null
+      },
+      {
+       "r": "Zayoom",
+       "p": 189.9,
+       "c": "KWD",
+       "s": true,
+       "f": null
+      }
+     ]
+    },
+    {
+     "slug": "samsung-mini-led-4k-ua65m70hauxzn",
+     "scope": null,
+     "intent": null,
+     "kwRetailers": 2,
+     "kwMerchants": "Eureka,Zayoom",
+     "hasImage": true,
+     "imageUrl": "https://cdnimage.eureka.com.kw/productimages/largeimages/samsung-ua65m70haux-zn-led-tv-snnve.jpg?v=1802",
+     "offers": [
+      {
+       "r": "Eureka",
+       "p": 229.9,
+       "c": "KWD",
+       "s": true,
+       "f": null
+      },
+      {
+       "r": "Zayoom",
+       "p": 249.9,
+       "c": "KWD",
+       "s": true,
+       "f": null
+      }
+     ]
+    },
+    {
+     "slug": "samsung-uhd-4k-ua55u8000huxzn",
+     "scope": null,
+     "intent": null,
+     "kwRetailers": 3,
+     "kwMerchants": "Xcite,Eureka,Zayoom",
+     "hasImage": true,
+     "imageUrl": "https://cdn.media.amplience.net/s/xcite/675422-SET?img404=default&w=640&qlt=75&fmt=auto",
+     "offers": [
+      {
+       "r": "Xcite",
+       "p": 139.9,
+       "c": "KWD",
+       "s": true,
+       "f": null
+      },
+      {
+       "r": "Eureka",
+       "p": 139.9,
+       "c": "KWD",
+       "s": true,
+       "f": null
+      },
+      {
+       "r": "Zayoom",
+       "p": 169.9,
+       "c": "KWD",
+       "s": true,
+       "f": null
+      }
+     ]
+    },
+    {
+     "slug": "samsung-mini-ledua55m70hauxzn",
+     "scope": null,
+     "intent": null,
+     "kwRetailers": 3,
+     "kwMerchants": "Xcite,Eureka,Zayoom",
+     "hasImage": true,
+     "imageUrl": "https://cdn.media.amplience.net/s/xcite/675413-SET?img404=default&w=640&qlt=75&fmt=auto",
+     "offers": [
+      {
+       "r": "Xcite",
+       "p": 154.9,
+       "c": "KWD",
+       "s": true,
+       "f": null
+      },
+      {
+       "r": "Eureka",
+       "p": 154.9,
+       "c": "KWD",
+       "s": true,
+       "f": null
+      },
+      {
+       "r": "Zayoom",
+       "p": 179.9,
+       "c": "KWD",
+       "s": true,
+       "f": null
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "rank": 9,
+   "query": "samsunj tv",
+   "language": "ar-latin",
+   "category": "tvs",
+   "intent": "brand-model",
+   "locale": "en",
+   "url": "https://ns539626.ip-144-217-72.net/results?q=samsunj%20tv",
+   "status": 200,
+   "ttfb": 217,
+   "total": 2512,
+   "bytes": 131529,
+   "cards": 6,
+   "zero_kind": null,
+   "cardsWithImage": 6,
+   "cardsWithProxiedImage": 0,
+   "similar": false,
+   "cardDetail": [
+    {
+     "slug": "samsung-mini-led-4k-ua85m70hauxzn",
+     "scope": null,
+     "intent": null,
+     "kwRetailers": 2,
+     "kwMerchants": "Eureka,Zayoom",
+     "hasImage": true,
+     "imageUrl": "https://cdnimage.eureka.com.kw/productimages/largeimages/samsung-ua85m70haux-zn-led-tv-mipei.jpg?v=417",
+     "offers": [
+      {
+       "r": "Eureka",
+       "p": 449.9,
+       "c": "KWD",
+       "s": true,
+       "f": "2026-12-06T14:26:31.487Z"
+      },
+      {
+       "r": "Zayoom",
+       "p": 499.9,
+       "c": "KWD",
+       "s": true,
+       "f": "2026-12-06T14:26:31.487Z"
+      }
+     ]
+    },
+    {
+     "slug": "samsung-neo-qled-4k-qa55qn70hau",
+     "scope": null,
+     "intent": null,
+     "kwRetailers": 2,
+     "kwMerchants": "Eureka,Yousifi",
+     "hasImage": true,
+     "imageUrl": "https://cdnimage.eureka.com.kw/productimages/largeimages/samsung-qa55qn70hau-xzn-led-tv-4r0o2.jpg?v=2689",
+     "offers": [
+      {
+       "r": "Eureka",
+       "p": 229.9,
+       "c": "KWD",
+       "s": true,
+       "f": "2026-12-06T14:26:31.487Z"
+      },
+      {
+       "r": "Yousifi",
+       "p": 229.9,
+       "c": "KWD",
+       "s": true,
+       "f": "2026-12-06T14:26:31.487Z"
+      }
+     ]
+    },
+    {
+     "slug": "samsung-neo-qled-4k-qa65qn70hau",
+     "scope": null,
+     "intent": null,
+     "kwRetailers": 2,
+     "kwMerchants": "Eureka,Yousifi",
+     "hasImage": true,
+     "imageUrl": "https://cdnimage.eureka.com.kw/productimages/largeimages/samsung-qa65qn70ha-uxzn-led-tv-743fs.jpg?v=2579",
+     "offers": [
+      {
+       "r": "Eureka",
+       "p": 339.9,
+       "c": "KWD",
+       "s": true,
+       "f": "2026-12-06T14:26:31.487Z"
+      },
+      {
+       "r": "Yousifi",
+       "p": 339.9,
+       "c": "KWD",
+       "s": true,
+       "f": "2026-12-06T14:26:31.487Z"
+      }
+     ]
+    },
+    {
+     "slug": "samsung-neo-qled-4k-qa75qn70hau",
+     "scope": null,
+     "intent": null,
+     "kwRetailers": 2,
+     "kwMerchants": "Eureka,Yousifi",
+     "hasImage": true,
+     "imageUrl": "https://cdnimage.eureka.com.kw/productimages/largeimages/samsung-qa75qn70ha-uxzn-led-tv-0kolg.jpg?v=2355",
+     "offers": [
+      {
+       "r": "Eureka",
+       "p": 469.9,
+       "c": "KWD",
+       "s": true,
+       "f": "2026-12-06T14:26:31.487Z"
+      },
+      {
+       "r": "Yousifi",
+       "p": 469.9,
+       "c": "KWD",
+       "s": true,
+       "f": "2026-12-06T14:26:31.487Z"
+      }
+     ]
+    },
+    {
+     "slug": "samsung-neo-qled-4k-qa85qn70hau",
+     "scope": null,
+     "intent": null,
+     "kwRetailers": 2,
+     "kwMerchants": "Eureka,Yousifi",
+     "hasImage": true,
+     "imageUrl": "https://cdnimage.eureka.com.kw/productimages/largeimages/samsung-qa85qn70ha-uxzn-led-tv-hrdlv.jpg?v=1575",
+     "offers": [
+      {
+       "r": "Eureka",
+       "p": 649.9,
+       "c": "KWD",
+       "s": true,
+       "f": "2026-12-06T14:26:31.487Z"
+      },
+      {
+       "r": "Yousifi",
+       "p": 649.9,
+       "c": "KWD",
+       "s": true,
+       "f": "2026-12-06T14:26:31.487Z"
+      }
+     ]
+    },
+    {
+     "slug": "samsung-mini-ledua55m70hauxzn",
+     "scope": null,
+     "intent": null,
+     "kwRetailers": 2,
+     "kwMerchants": "Xcite,Eureka",
+     "hasImage": true,
+     "imageUrl": "https://cdn.media.amplience.net/s/xcite/675413-SET?img404=default&w=640&qlt=75&fmt=auto",
+     "offers": [
+      {
+       "r": "Xcite",
+       "p": 154.9,
+       "c": "KWD",
+       "s": true,
+       "f": "2026-12-06T14:26:31.487Z"
+      },
+      {
+       "r": "Eureka",
+       "p": 154.9,
+       "c": "KWD",
+       "s": true,
+       "f": "2026-12-06T14:26:31.487Z"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "rank": 10,
+   "query": "playstation 5",
+   "language": "en",
+   "category": "gaming",
+   "intent": "brand-model",
+   "locale": "en",
+   "url": "https://ns539626.ip-144-217-72.net/results?q=playstation%205",
+   "status": 200,
+   "ttfb": 271,
+   "total": 460,
+   "bytes": 88530,
+   "cards": 1,
+   "zero_kind": null,
+   "cardsWithImage": 1,
+   "cardsWithProxiedImage": 0,
+   "similar": false,
+   "cardDetail": [
+    {
+     "slug": "hori-fighting-stick-alpha-fstick-alpha-tk8-ps5",
+     "scope": null,
+     "intent": null,
+     "kwRetailers": 1,
+     "kwMerchants": "Xcite",
+     "hasImage": true,
+     "imageUrl": "https://cdn.media.amplience.net/s/xcite/547065-SET?img404=default&w=640&qlt=75&fmt=auto",
+     "offers": [
+      {
+       "r": "Xcite",
+       "p": 55.9,
+       "c": "KWD",
+       "s": true,
+       "f": "2026-12-06T14:24:32.246Z"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "rank": 11,
+   "query": "بلايستيشن 5",
+   "language": "ar",
+   "category": "gaming",
+   "intent": "brand-model",
+   "locale": "ar",
+   "url": "https://ns539626.ip-144-217-72.net/results?q=%D8%A8%D9%84%D8%A7%D9%8A%D8%B3%D8%AA%D9%8A%D8%B4%D9%86%205",
+   "status": 200,
+   "ttfb": 378,
+   "total": 1348,
+   "bytes": 90155,
+   "cards": 1,
+   "zero_kind": null,
+   "cardsWithImage": 1,
+   "cardsWithProxiedImage": 0,
+   "similar": false,
+   "cardDetail": [
+    {
+     "slug": "hori-fighting-stick-alpha-fstick-alpha-tk8-ps5",
+     "scope": null,
+     "intent": null,
+     "kwRetailers": 1,
+     "kwMerchants": "Xcite",
+     "hasImage": true,
+     "imageUrl": "https://cdn.media.amplience.net/s/xcite/547065-SET?img404=default&w=640&qlt=75&fmt=auto",
+     "offers": [
+      {
+       "r": "Xcite",
+       "p": 55.9,
+       "c": "KWD",
+       "s": true,
+       "f": null
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "rank": 12,
+   "query": "blaysteishan 5",
+   "language": "ar-latin",
+   "category": "gaming",
+   "intent": "brand-model",
+   "locale": "en",
+   "url": "https://ns539626.ip-144-217-72.net/results?q=blaysteishan%205",
+   "status": 200,
+   "ttfb": 1399,
+   "total": 1895,
+   "bytes": 74677,
+   "cards": 0,
+   "zero_kind": "finalized_before_answer",
+   "cardsWithImage": 0,
+   "cardsWithProxiedImage": 0,
+   "similar": false,
+   "cardDetail": []
+  },
+  {
+   "rank": 13,
+   "query": "samsung washing machine 10kg",
+   "language": "en",
+   "category": "appliances",
+   "intent": "brand-model",
+   "locale": "en",
+   "url": "https://ns539626.ip-144-217-72.net/results?q=samsung%20washing%20machine%2010kg",
+   "status": 200,
+   "ttfb": 216,
+   "total": 2172,
+   "bytes": 100664,
+   "cards": 2,
+   "zero_kind": null,
+   "cardsWithImage": 2,
+   "cardsWithProxiedImage": 1,
+   "similar": false,
+   "cardDetail": [
+    {
+     "slug": "samsung-wansa-top-load-washing-machine-10kg-256gb",
+     "scope": null,
+     "intent": null,
+     "kwRetailers": 2,
+     "kwMerchants": "Yousifi,Wibi",
+     "hasImage": true,
+     "imageUrl": "https://api.ctxzq48eta-easahussa1-p1-public.model-t.cc.commerce.ondemand.com/medias/300Wx300H-SM-A276BZBIMEA-SG.jpg?context=bWFzdGVyfGltYWdlc3w4NzQ2fGltYWdlL2pwZWd8YUdZMEwyZzBZeTh6TWpZMk9EVXpNamMyT0RjNU9DOHpNREJYZURNd01FaGZVMDB0UVRJM05rSmFRa2xOUlVFdFUwY3VhbkJufGQ4ZjIwOGNlZWI2MDUxZTdmZWIzZGEwN2RhZDU1MzUwOGU2YzYzZGVhYjljMjBjYzcxN2NiMTI0ZTE4ODk0NWE",
+     "offers": [
+      {
+       "r": "Yousifi",
+       "p": 97.9,
+       "c": "KWD",
+       "s": true,
+       "f": "2026-12-06T14:26:38.562Z"
+      },
+      {
+       "r": "Wibi",
+       "p": 99.9,
+       "c": "KWD",
+       "s": true,
+       "f": "2026-12-06T14:26:38.562Z"
+      }
+     ]
+    },
+    {
+     "slug": "samsung-bespoke-kg11-kg-washer-wash-auto-dispense-and7-lcd-dark-steel-wd90f21bcsgk",
+     "scope": null,
+     "intent": null,
+     "kwRetailers": 1,
+     "kwMerchants": "Zayoom",
+     "hasImage": true,
+     "imageUrl": "https://ns539626.ip-144-217-72.net/api/image?u=https%3A%2F%2Fcdn.shopify.com%2Fs%2Ffiles%2F1%2F0656%2F2601%2F3892%2Ffiles%2FSamsungFrontLoadWasher21kgWashingCapacity-11kgDryingCapacityWD90F21BCSGK_DarkSteel.png%3Fv%3D1770102980",
+     "offers": [
+      {
+       "r": "Zayoom",
+       "p": 649,
+       "c": "KWD",
+       "s": true,
+       "f": "2026-12-06T14:26:38.562Z"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "rank": 14,
+   "query": "غسالة سامسونج 10 كيلو",
+   "language": "ar",
+   "category": "appliances",
+   "intent": "brand-model",
+   "locale": "ar",
+   "url": "https://ns539626.ip-144-217-72.net/results?q=%D8%BA%D8%B3%D8%A7%D9%84%D8%A9%20%D8%B3%D8%A7%D9%85%D8%B3%D9%88%D9%86%D8%AC%2010%20%D9%83%D9%8A%D9%84%D9%88",
+   "status": 200,
+   "ttfb": 1190,
+   "total": 3469,
+   "bytes": 77171,
+   "cards": 0,
+   "zero_kind": "empty_unexplained",
+   "cardsWithImage": 0,
+   "cardsWithProxiedImage": 0,
+   "similar": false,
+   "cardDetail": []
+  },
+  {
+   "rank": 15,
+   "query": "nivea cream",
+   "language": "en",
+   "category": "beauty",
+   "intent": "brand-model",
+   "locale": "en",
+   "url": "https://ns539626.ip-144-217-72.net/results?q=nivea%20cream",
+   "status": 200,
+   "ttfb": 932,
+   "total": 2543,
+   "bytes": 99525,
+   "cards": 2,
+   "zero_kind": null,
+   "cardsWithImage": 2,
+   "cardsWithProxiedImage": 0,
+   "similar": false,
+   "cardDetail": [
+    {
+     "slug": "nutricook-frost-cream-maker-slushie-sorbet-milkshake-maker-ncfrs330bg",
+     "scope": null,
+     "intent": null,
+     "kwRetailers": 2,
+     "kwMerchants": "Xcite,Wibi",
+     "hasImage": true,
+     "imageUrl": "https://cdn.media.amplience.net/s/xcite/556857-SET?img404=default&w=640&qlt=75&fmt=auto",
+     "offers": [
+      {
+       "r": "Xcite",
+       "p": 89.9,
+       "c": "KWD",
+       "s": true,
+       "f": "2026-12-06T14:26:45.177Z"
+      },
+      {
+       "r": "Wibi",
+       "p": 96.9,
+       "c": "KWD",
+       "s": true,
+       "f": "2026-12-06T14:26:45.177Z"
+      }
+     ]
+    },
+    {
+     "slug": "nutricook-ice-maker-150w-1-8l",
+     "scope": null,
+     "intent": null,
+     "kwRetailers": 2,
+     "kwMerchants": "Xcite,Wibi",
+     "hasImage": true,
+     "imageUrl": "https://cdn.media.amplience.net/s/xcite/556858-SET?img404=default&w=640&qlt=75&fmt=auto",
+     "offers": [
+      {
+       "r": "Xcite",
+       "p": 89.9,
+       "c": "KWD",
+       "s": true,
+       "f": "2026-12-06T14:26:45.177Z"
+      },
+      {
+       "r": "Wibi",
+       "p": 94.5,
+       "c": "KWD",
+       "s": true,
+       "f": "2026-12-06T14:26:45.177Z"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "rank": 16,
+   "query": "كريم نيفيا",
+   "language": "ar",
+   "category": "beauty",
+   "intent": "brand-model",
+   "locale": "ar",
+   "url": "https://ns539626.ip-144-217-72.net/results?q=%D9%83%D8%B1%D9%8A%D9%85%20%D9%86%D9%8A%D9%81%D9%8A%D8%A7",
+   "status": 200,
+   "ttfb": 275,
+   "total": 1792,
+   "bytes": 75370,
+   "cards": 0,
+   "zero_kind": "empty_unexplained",
+   "cardsWithImage": 0,
+   "cardsWithProxiedImage": 0,
+   "similar": false,
+   "cardDetail": []
+  },
+  {
+   "rank": 17,
+   "query": "krem nivea",
+   "language": "ar-latin",
+   "category": "beauty",
+   "intent": "brand-model",
+   "locale": "en",
+   "url": "https://ns539626.ip-144-217-72.net/results?q=krem%20nivea",
+   "status": 200,
+   "ttfb": 263,
+   "total": 1732,
+   "bytes": 74581,
+   "cards": 0,
+   "zero_kind": "finalized_before_answer",
+   "cardsWithImage": 0,
+   "cardsWithProxiedImage": 0,
+   "similar": false,
+   "cardDetail": []
+  },
+  {
+   "rank": 18,
+   "query": "lulu rice",
+   "language": "en",
+   "category": "grocery",
+   "intent": "brand-model",
+   "locale": "en",
+   "url": "https://ns539626.ip-144-217-72.net/results?q=lulu%20rice",
+   "status": 200,
+   "ttfb": 741,
+   "total": 2043,
+   "bytes": 85656,
+   "cards": 1,
+   "zero_kind": null,
+   "cardsWithImage": 1,
+   "cardsWithProxiedImage": 0,
+   "similar": false,
+   "cardDetail": [
+    {
+     "slug": null,
+     "scope": null,
+     "intent": null,
+     "kwRetailers": null,
+     "kwMerchants": null,
+     "hasImage": true,
+     "imageUrl": "https://media.sultan-center.com/media/catalog/product_cache/Thumbnail//1/0/100515036a.jpg",
+     "offers": []
+    }
+   ]
+  },
+  {
+   "rank": 19,
+   "query": "عروض لولو",
+   "language": "ar",
+   "category": "grocery",
+   "intent": "brand-model",
+   "locale": "ar",
+   "url": "https://ns539626.ip-144-217-72.net/results?q=%D8%B9%D8%B1%D9%88%D8%B6%20%D9%84%D9%88%D9%84%D9%88",
+   "status": 200,
+   "ttfb": 293,
+   "total": 2739,
+   "bytes": 75131,
+   "cards": 0,
+   "zero_kind": "empty_unexplained",
+   "cardsWithImage": 0,
+   "cardsWithProxiedImage": 0,
+   "similar": false,
+   "cardDetail": []
+  },
+  {
+   "rank": 20,
+   "query": "ikea sofa",
+   "language": "en",
+   "category": "home",
+   "intent": "brand-model",
+   "locale": "en",
+   "url": "https://ns539626.ip-144-217-72.net/results?q=ikea%20sofa",
+   "status": 200,
+   "ttfb": 293,
+   "total": 1814,
+   "bytes": 87073,
+   "cards": 1,
+   "zero_kind": null,
+   "cardsWithImage": 1,
+   "cardsWithProxiedImage": 1,
+   "similar": false,
+   "cardDetail": [
+    {
+     "slug": null,
+     "scope": null,
+     "intent": null,
+     "kwRetailers": null,
+     "kwMerchants": null,
+     "hasImage": true,
+     "imageUrl": "/api/image?u=https%3A%2F%2Fcdn.shopify.com%2Fs%2Ffiles%2F1%2F0577%2F7371%2F9758%2Ffiles%2FNewProject-2026-01-28T170023.769.jpg%3Fv%3D1769600278",
+     "offers": []
+    }
+   ]
+  },
+  {
+   "rank": 21,
+   "query": "كنبة ايكيا",
+   "language": "ar",
+   "category": "home",
+   "intent": "brand-model",
+   "locale": "ar",
+   "url": "https://ns539626.ip-144-217-72.net/results?q=%D9%83%D9%86%D8%A8%D8%A9%20%D8%A7%D9%8A%D9%83%D9%8A%D8%A7",
+   "status": 200,
+   "ttfb": 354,
+   "total": 2163,
+   "bytes": 75862,
+   "cards": 0,
+   "zero_kind": "empty_unexplained",
+   "cardsWithImage": 0,
+   "cardsWithProxiedImage": 0,
+   "similar": false,
+   "cardDetail": []
+  },
+  {
+   "rank": 22,
+   "query": "smartphone",
+   "language": "en",
+   "category": "phones",
+   "intent": "category",
+   "locale": "en",
+   "url": "https://ns539626.ip-144-217-72.net/results?q=smartphone",
+   "status": 200,
+   "ttfb": 326,
+   "total": 2566,
+   "bytes": 88562,
+   "cards": 1,
+   "zero_kind": null,
+   "cardsWithImage": 1,
+   "cardsWithProxiedImage": 1,
+   "similar": false,
+   "cardDetail": [
+    {
+     "slug": "sony-flip-cam-256gb",
+     "scope": null,
+     "intent": null,
+     "kwRetailers": 1,
+     "kwMerchants": "Blink",
+     "hasImage": true,
+     "imageUrl": "https://ns539626.ip-144-217-72.net/api/image?u=https%3A%2F%2Fcdn.shopify.com%2Fs%2Ffiles%2F1%2F0677%2F2470%2F6005%2Ffiles%2F17_e634ad27-3dee-4b41-ad82-4ea548cd0b84.jpg%3Fv%3D1770731853",
+     "offers": [
+      {
+       "r": "Blink",
+       "p": 179,
+       "c": "KWD",
+       "s": true,
+       "f": "2026-12-06T13:45:02.128Z"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "rank": 23,
+   "query": "جوال",
+   "language": "ar",
+   "category": "phones",
+   "intent": "category",
+   "locale": "ar",
+   "url": "https://ns539626.ip-144-217-72.net/results?q=%D8%AC%D9%88%D8%A7%D9%84",
+   "status": 200,
+   "ttfb": 1363,
+   "total": 2560,
+   "bytes": 86234,
+   "cards": 1,
+   "zero_kind": null,
+   "cardsWithImage": 1,
+   "cardsWithProxiedImage": 1,
+   "similar": false,
+   "cardDetail": [
+    {
+     "slug": null,
+     "scope": null,
+     "intent": null,
+     "kwRetailers": null,
+     "kwMerchants": null,
+     "hasImage": true,
+     "imageUrl": "/api/image?u=https%3A%2F%2Fcdn.shopify.com%2Fs%2Ffiles%2F1%2F0677%2F2470%2F6005%2Ffiles%2F17_e634ad27-3dee-4b41-ad82-4ea548cd0b84.jpg%3Fv%3D1770731853",
+     "offers": []
+    }
+   ]
+  },
+  {
+   "rank": 24,
+   "query": "jawaal",
+   "language": "ar-latin",
+   "category": "phones",
+   "intent": "category",
+   "locale": "en",
+   "url": "https://ns539626.ip-144-217-72.net/results?q=jawaal",
+   "status": 200,
+   "ttfb": 812,
+   "total": 3100,
+   "bytes": 74295,
+   "cards": 0,
+   "zero_kind": "finalized_before_answer",
+   "cardsWithImage": 0,
+   "cardsWithProxiedImage": 0,
+   "similar": false,
+   "cardDetail": []
+  },
+  {
+   "rank": 25,
+   "query": "laptop",
+   "language": "en",
+   "category": "laptops",
+   "intent": "category",
+   "locale": "en",
+   "url": "https://ns539626.ip-144-217-72.net/results?q=laptop",
+   "status": 200,
+   "ttfb": 333,
+   "total": 3439,
+   "bytes": 96487,
+   "cards": 2,
+   "zero_kind": null,
+   "cardsWithImage": 2,
+   "cardsWithProxiedImage": 1,
+   "similar": false,
+   "cardDetail": [
+    {
+     "slug": null,
+     "scope": null,
+     "intent": null,
+     "kwRetailers": null,
+     "kwMerchants": null,
+     "hasImage": true,
+     "imageUrl": "/api/image?u=https%3A%2F%2Fcdn.shopify.com%2Fs%2Ffiles%2F1%2F0641%2F1740%2F7795%2Ffiles%2F0111_cdc611fc-38e6-4857-a7ca-8d7e06eeed4a.png%3Fv%3D1791621459",
+     "offers": []
+    },
+    {
+     "slug": null,
+     "scope": null,
+     "intent": null,
+     "kwRetailers": null,
+     "kwMerchants": null,
+     "hasImage": true,
+     "imageUrl": "https://cdn.media.amplience.net/s/xcite/561034-SET?img404=default&amp;w=640&amp;qlt=75&amp;fmt=auto",
+     "offers": []
+    }
+   ]
+  },
+  {
+   "rank": 26,
+   "query": "لابتوب",
+   "language": "ar",
+   "category": "laptops",
+   "intent": "category",
+   "locale": "ar",
+   "url": "https://ns539626.ip-144-217-72.net/results?q=%D9%84%D8%A7%D8%A8%D8%AA%D9%88%D8%A8",
+   "status": 200,
+   "ttfb": 1850,
+   "total": 3742,
+   "bytes": 94182,
+   "cards": 2,
+   "zero_kind": null,
+   "cardsWithImage": 2,
+   "cardsWithProxiedImage": 2,
+   "similar": false,
+   "cardDetail": [
+    {
+     "slug": null,
+     "scope": null,
+     "intent": null,
+     "kwRetailers": null,
+     "kwMerchants": null,
+     "hasImage": true,
+     "imageUrl": "/api/image?u=https%3A%2F%2Fcdn.shopify.com%2Fs%2Ffiles%2F1%2F0641%2F1740%2F7795%2Ffiles%2F0111_cdc611fc-38e6-4857-a7ca-8d7e06eeed4a.png%3Fv%3D1791621459",
+     "offers": []
+    },
+    {
+     "slug": null,
+     "scope": null,
+     "intent": null,
+     "kwRetailers": null,
+     "kwMerchants": null,
+     "hasImage": true,
+     "imageUrl": "/api/image?u=https%3A%2F%2Fcdn.shopify.com%2Fs%2Ffiles%2F1%2F0677%2F2470%2F6005%2Ffiles%2FHP_ProBook_4_G1i_14_WUXGA_AI_PC_Ultra_7_255U_Laptop_16_GB_DDR5_512_GB_NVMe_SSD_Integrated_Intel_Graphics_DOS_1_Year_Warranty_-_Pike_Silver.jpg%3Fv%3D1784531605",
+     "offers": []
+    }
+   ]
+  },
+  {
+   "rank": 27,
+   "query": "labtob",
+   "language": "ar-latin",
+   "category": "laptops",
+   "intent": "category",
+   "locale": "en",
+   "url": "https://ns539626.ip-144-217-72.net/results?q=labtob",
+   "status": 200,
+   "ttfb": 2145,
+   "total": 3515,
+   "bytes": 74787,
+   "cards": 0,
+   "zero_kind": "finalized_before_answer",
+   "cardsWithImage": 0,
+   "cardsWithProxiedImage": 0,
+   "similar": false,
+   "cardDetail": []
+  },
+  {
+   "rank": 28,
+   "query": "tv",
+   "language": "en",
+   "category": "tvs",
+   "intent": "category",
+   "locale": "en",
+   "url": "https://ns539626.ip-144-217-72.net/results?q=tv",
+   "status": 200,
+   "ttfb": 471,
+   "total": 3073,
+   "bytes": 98907,
+   "cards": 3,
+   "zero_kind": null,
+   "cardsWithImage": 3,
+   "cardsWithProxiedImage": 1,
+   "similar": false,
+   "cardDetail": [
+    {
+     "slug": null,
+     "scope": null,
+     "intent": null,
+     "kwRetailers": null,
+     "kwMerchants": null,
+     "hasImage": true,
+     "imageUrl": "/api/image?u=https%3A%2F%2Fcdn.shopify.com%2Fs%2Ffiles%2F1%2F0641%2F1740%2F7795%2Ffiles%2F0111_12ec2fd2-8083-496f-a1de-0b924a2986b5.png%3Fv%3D1764247303",
+     "offers": []
+    },
+    {
+     "slug": null,
+     "scope": null,
+     "intent": null,
+     "kwRetailers": null,
+     "kwMerchants": null,
+     "hasImage": true,
+     "imageUrl": "https://api.ctxzq48eta-easahussa1-p1-public.model-t.cc.commerce.ondemand.com/medias/300Wx300H-LED-43Q5600H.jpg?context=bWFzdGVyfGltYWdlc3wzMDIwMXxpbWFnZS9qcGVnfGFEZzVMMmhqTWk4ek1URTFPVGN5TXpRMU9EVTVNQzh6TURCWGVETXdNRWhmVEVWRUxUUXpVVFUyTURCSUxtcHdad3w2YWVmNTAwODUzY2EwYzA1ZDE0N2NkMGQ0N2U0ZGFkZTg3M2NlNmJjNDA2YmQxMGJjYzA4NTI4YjI3OTU2NzA3",
+     "offers": []
+    },
+    {
+     "slug": null,
+     "scope": null,
+     "intent": null,
+     "kwRetailers": null,
+     "kwMerchants": null,
+     "hasImage": true,
+     "imageUrl": "https://cdnimage.eureka.com.kw/productimages/largeimages/samsung-ua85m70haux-zn-led-tv-mipei.jpg?v=417",
+     "offers": []
+    }
+   ]
+  },
+  {
+   "rank": 29,
+   "query": "تلفزيون",
+   "language": "ar",
+   "category": "tvs",
+   "intent": "category",
+   "locale": "ar",
+   "url": "https://ns539626.ip-144-217-72.net/results?q=%D8%AA%D9%84%D9%81%D8%B2%D9%8A%D9%88%D9%86",
+   "status": 200,
+   "ttfb": 412,
+   "total": 3162,
+   "bytes": 94671,
+   "cards": 2,
+   "zero_kind": null,
+   "cardsWithImage": 2,
+   "cardsWithProxiedImage": 2,
+   "similar": false,
+   "cardDetail": [
+    {
+     "slug": null,
+     "scope": null,
+     "intent": null,
+     "kwRetailers": null,
+     "kwMerchants": null,
+     "hasImage": true,
+     "imageUrl": "/api/image?u=https%3A%2F%2Fcdn.shopify.com%2Fs%2Ffiles%2F1%2F0641%2F1740%2F7795%2Ffiles%2F0111_12ec2fd2-8083-496f-a1de-0b924a2986b5.png%3Fv%3D1764247303",
+     "offers": []
+    },
+    {
+     "slug": null,
+     "scope": null,
+     "intent": null,
+     "kwRetailers": null,
+     "kwMerchants": null,
+     "hasImage": true,
+     "imageUrl": "/api/image?u=https%3A%2F%2Fcdn.shopify.com%2Fs%2Ffiles%2F1%2F0656%2F2601%2F3892%2Ffiles%2FSkyworth32-inchQLEDHDAndroidSmartTV111.png%3Fv%3D1780320073",
+     "offers": []
+    }
+   ]
+  },
+  {
+   "rank": 30,
+   "query": "tilfazyoun",
+   "language": "ar-latin",
+   "category": "tvs",
+   "intent": "category",
+   "locale": "en",
+   "url": "https://ns539626.ip-144-217-72.net/results?q=tilfazyoun",
+   "status": 200,
+   "ttfb": 2780,
+   "total": 3233,
+   "bytes": 74967,
+   "cards": 0,
+   "zero_kind": "finalized_before_answer",
+   "cardsWithImage": 0,
+   "cardsWithProxiedImage": 0,
+   "similar": false,
+   "cardDetail": []
+  },
+  {
+   "rank": 31,
+   "query": "gaming pc",
+   "language": "en",
+   "category": "gaming",
+   "intent": "category",
+   "locale": "en",
+   "url": "https://ns539626.ip-144-217-72.net/results?q=gaming%20pc",
+   "status": 200,
+   "ttfb": 242,
+   "total": 2447,
+   "bytes": 85942,
+   "cards": 1,
+   "zero_kind": null,
+   "cardsWithImage": 1,
+   "cardsWithProxiedImage": 0,
+   "similar": false,
+   "cardDetail": [
+    {
+     "slug": "steam-valve-machine-512gb",
+     "scope": null,
+     "intent": null,
+     "kwRetailers": 1,
+     "kwMerchants": "Eureka",
+     "hasImage": true,
+     "imageUrl": "https://cdnimage.eureka.com.kw/productimages/largeimages/steam-valve-machine--512-gb-66yhy.jpg?v=2395",
+     "offers": [
+      {
+       "r": "Eureka",
+       "p": 424.9,
+       "c": "KWD",
+       "s": true,
+       "f": "2026-12-06T14:27:33.104Z"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "rank": 32,
+   "query": "كمبيوتر العاب",
+   "language": "ar",
+   "category": "gaming",
+   "intent": "category",
+   "locale": "ar",
+   "url": "https://ns539626.ip-144-217-72.net/results?q=%D9%83%D9%85%D8%A8%D9%8A%D9%88%D8%AA%D8%B1%20%D8%A7%D9%84%D8%B9%D8%A7%D8%A8",
+   "status": 200,
+   "ttfb": 804,
+   "total": 2103,
+   "bytes": 88990,
+   "cards": 1,
+   "zero_kind": null,
+   "cardsWithImage": 1,
+   "cardsWithProxiedImage": 0,
+   "similar": false,
+   "cardDetail": [
+    {
+     "slug": "hp-omen-1tb",
+     "scope": null,
+     "intent": null,
+     "kwRetailers": 1,
+     "kwMerchants": "Yousifi",
+     "hasImage": true,
+     "imageUrl": "https://api.ctxzq48eta-easahussa1-p1-public.model-t.cc.commerce.ondemand.com/medias/300Wx300H-16-AM0029NE-3.jpg?context=bWFzdGVyfGltYWdlc3wxNzIzNHxpbWFnZS9qcGVnfGFHRXlMMmd3WVM4ek16WTVNemc0T0RFeE9EZ3hOQzh6TURCWGVETXdNRWhmTVRZdFFVMHdNREk1VGtVdE15NXFjR2N8NjJmZWVlNjI3MWYzYzkwN2E1N2M5ZDA3NGE2ZDM4YjFlNWJlOWI3ZDNkNzcwNWRmZjE5NTU3ZTFiMTdhMTI5Nw",
+     "offers": [
+      {
+       "r": "Yousifi",
+       "p": 599.9,
+       "c": "KWD",
+       "s": true,
+       "f": null
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "rank": 33,
+   "query": "yad tahakom",
+   "language": "ar-latin",
+   "category": "gaming",
+   "intent": "category",
+   "locale": "en",
+   "url": "https://ns539626.ip-144-217-72.net/results?q=yad%20tahakom",
+   "status": 200,
+   "ttfb": 380,
+   "total": 3476,
+   "bytes": 74542,
+   "cards": 0,
+   "zero_kind": "finalized_before_answer",
+   "cardsWithImage": 0,
+   "cardsWithProxiedImage": 0,
+   "similar": false,
+   "cardDetail": []
+  },
+  {
+   "rank": 34,
+   "query": "washing machine",
+   "language": "en",
+   "category": "appliances",
+   "intent": "category",
+   "locale": "en",
+   "url": "https://ns539626.ip-144-217-72.net/results?q=washing%20machine",
+   "status": 200,
+   "ttfb": 755,
+   "total": 4880,
+   "bytes": 103151,
+   "cards": 4,
+   "zero_kind": null,
+   "cardsWithImage": 4,
+   "cardsWithProxiedImage": 1,
+   "similar": false,
+   "cardDetail": [
+    {
+     "slug": null,
+     "scope": null,
+     "intent": null,
+     "kwRetailers": null,
+     "kwMerchants": null,
+     "hasImage": true,
+     "imageUrl": "/api/image?u=https%3A%2F%2Fcdn.shopify.com%2Fs%2Ffiles%2F1%2F0577%2F7371%2F9758%2Ffiles%2F553347-01.jpg%3Fv%3D1785928442",
+     "offers": []
+    },
+    {
+     "slug": null,
+     "scope": null,
+     "intent": null,
+     "kwRetailers": null,
+     "kwMerchants": null,
+     "hasImage": true,
+     "imageUrl": "https://cdnimage.eureka.com.kw/productimages/largeimages/samsung-wa80f13b6bgk--washer-top-load13kg-peu85.webp?v=2911",
+     "offers": []
+    },
+    {
+     "slug": null,
+     "scope": null,
+     "intent": null,
+     "kwRetailers": null,
+     "kwMerchants": null,
+     "hasImage": true,
+     "imageUrl": "https://cdnimage.eureka.com.kw/productimages/largeimages/samsung-ww90cgc04dab--washer-front-9-kg-m8f71.jpg?v=2348",
+     "offers": []
+    },
+    {
+     "slug": null,
+     "scope": null,
+     "intent": null,
+     "kwRetailers": null,
+     "kwMerchants": null,
+     "hasImage": true,
+     "imageUrl": "https://cdnimage.eureka.com.kw/productimages/largeimages/samsung-ww11bb944dgb--washer-front-11kg-9qk73.jpg?v=1401",
+     "offers": []
+    }
+   ]
+  },
+  {
+   "rank": 35,
+   "query": "غسالة",
+   "language": "ar",
+   "category": "appliances",
+   "intent": "category",
+   "locale": "ar",
+   "url": "https://ns539626.ip-144-217-72.net/results?q=%D8%BA%D8%B3%D8%A7%D9%84%D8%A9",
+   "status": 200,
+   "ttfb": 635,
+   "total": 2289,
+   "bytes": 93746,
+   "cards": 2,
+   "zero_kind": null,
+   "cardsWithImage": 2,
+   "cardsWithProxiedImage": 2,
+   "similar": false,
+   "cardDetail": [
+    {
+     "slug": null,
+     "scope": null,
+     "intent": null,
+     "kwRetailers": null,
+     "kwMerchants": null,
+     "hasImage": true,
+     "imageUrl": "/api/image?u=https%3A%2F%2Fcdn.shopify.com%2Fs%2Ffiles%2F1%2F0577%2F7371%2F9758%2Ffiles%2F1200Wx1200H-MTA50-P1002S-1.jpg%3Fv%3D1788773438",
+     "offers": []
+    },
+    {
+     "slug": null,
+     "scope": null,
+     "intent": null,
+     "kwRetailers": null,
+     "kwMerchants": null,
+     "hasImage": true,
+     "imageUrl": "/api/image?u=https%3A%2F%2Fcdn.shopify.com%2Fs%2Ffiles%2F1%2F0656%2F2601%2F3892%2Ffiles%2FPanasonicFrontLoad7KgWashingMachine-White.png%3Fv%3D1741088452",
+     "offers": []
+    }
+   ]
+  },
+  {
+   "rank": 36,
+   "query": "ghassala",
+   "language": "ar-latin",
+   "category": "appliances",
+   "intent": "category",
+   "locale": "en",
+   "url": "https://ns539626.ip-144-217-72.net/results?q=ghassala",
+   "status": 200,
+   "ttfb": 1650,
+   "total": 2150,
+   "bytes": 74385,
+   "cards": 0,
+   "zero_kind": "finalized_before_answer",
+   "cardsWithImage": 0,
+   "cardsWithProxiedImage": 0,
+   "similar": false,
+   "cardDetail": []
+  },
+  {
+   "rank": 37,
+   "query": "skincare",
+   "language": "en",
+   "category": "beauty",
+   "intent": "category",
+   "locale": "en",
+   "url": "https://ns539626.ip-144-217-72.net/results?q=skincare",
+   "status": 200,
+   "ttfb": 390,
+   "total": 3585,
+   "bytes": 74877,
+   "cards": 0,
+   "zero_kind": "finalized_before_answer",
+   "cardsWithImage": 0,
+   "cardsWithProxiedImage": 0,
+   "similar": false,
+   "cardDetail": []
+  },
+  {
+   "rank": 38,
+   "query": "كريم",
+   "language": "ar",
+   "category": "beauty",
+   "intent": "category",
+   "locale": "ar",
+   "url": "https://ns539626.ip-144-217-72.net/results?q=%D9%83%D8%B1%D9%8A%D9%85",
+   "status": 200,
+   "ttfb": 365,
+   "total": 2001,
+   "bytes": 74444,
+   "cards": 0,
+   "zero_kind": "empty_unexplained",
+   "cardsWithImage": 0,
+   "cardsWithProxiedImage": 0,
+   "similar": false,
+   "cardDetail": []
+  },
+  {
+   "rank": 39,
+   "query": "krem",
+   "language": "ar-latin",
+   "category": "beauty",
+   "intent": "category",
+   "locale": "en",
+   "url": "https://ns539626.ip-144-217-72.net/results?q=krem",
+   "status": 200,
+   "ttfb": 781,
+   "total": 2597,
+   "bytes": 88173,
+   "cards": 1,
+   "zero_kind": null,
+   "cardsWithImage": 1,
+   "cardsWithProxiedImage": 0,
+   "similar": false,
+   "cardDetail": [
+    {
+     "slug": "krem-krap-body-and-scrubbing-exfoliating-cream",
+     "scope": null,
+     "intent": null,
+     "kwRetailers": 1,
+     "kwMerchants": "Sultan Center",
+     "hasImage": true,
+     "imageUrl": "https://media.sultan-center.com/media/catalog/product_cache/Thumbnail//3/0/302970871.jpg",
+     "offers": [
+      {
+       "r": "Sultan Center",
+       "p": 1.5,
+       "c": "KWD",
+       "s": true,
+       "f": "2026-12-06T14:27:58.587Z"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "rank": 40,
+   "query": "basmati rice",
+   "language": "en",
+   "category": "grocery",
+   "intent": "category",
+   "locale": "en",
+   "url": "https://ns539626.ip-144-217-72.net/results?q=basmati%20rice",
+   "status": 200,
+   "ttfb": 3348,
+   "total": 4144,
+   "bytes": 74587,
+   "cards": 0,
+   "zero_kind": "finalized_before_answer",
+   "cardsWithImage": 0,
+   "cardsWithProxiedImage": 0,
+   "similar": false,
+   "cardDetail": []
+  },
+  {
+   "rank": 41,
+   "query": "رز",
+   "language": "ar",
+   "category": "grocery",
+   "intent": "category",
+   "locale": "ar",
+   "url": "https://ns539626.ip-144-217-72.net/results?q=%D8%B1%D8%B2",
+   "status": 200,
+   "ttfb": 488,
+   "total": 2706,
+   "bytes": 74626,
+   "cards": 0,
+   "zero_kind": "empty_unexplained",
+   "cardsWithImage": 0,
+   "cardsWithProxiedImage": 0,
+   "similar": false,
+   "cardDetail": []
+  },
+  {
+   "rank": 42,
+   "query": "ruz",
+   "language": "ar-latin",
+   "category": "grocery",
+   "intent": "category",
+   "locale": "en",
+   "url": "https://ns539626.ip-144-217-72.net/results?q=ruz",
+   "status": 200,
+   "ttfb": 438,
+   "total": 2701,
+   "bytes": 74652,
+   "cards": 0,
+   "zero_kind": "finalized_before_answer",
+   "cardsWithImage": 0,
+   "cardsWithProxiedImage": 0,
+   "similar": false,
+   "cardDetail": []
+  },
+  {
+   "rank": 43,
+   "query": "sofa",
+   "language": "en",
+   "category": "home",
+   "intent": "category",
+   "locale": "en",
+   "url": "https://ns539626.ip-144-217-72.net/results?q=sofa",
+   "error": "terminated",
+   "status": null,
+   "cards": 0
+  },
+  {
+   "rank": 44,
+   "query": "كنبة",
+   "language": "ar",
+   "category": "home",
+   "intent": "category",
+   "locale": "ar",
+   "url": "https://ns539626.ip-144-217-72.net/results?q=%D9%83%D9%86%D8%A8%D8%A9",
+   "status": 200,
+   "ttfb": 2006,
+   "total": 3462,
+   "bytes": 74444,
+   "cards": 0,
+   "zero_kind": "empty_unexplained",
+   "cardsWithImage": 0,
+   "cardsWithProxiedImage": 0,
+   "similar": false,
+   "cardDetail": []
+  },
+  {
+   "rank": 45,
+   "query": "kanaba",
+   "language": "ar-latin",
+   "category": "home",
+   "intent": "category",
+   "locale": "en",
+   "url": "https://ns539626.ip-144-217-72.net/results?q=kanaba",
+   "status": 200,
+   "ttfb": 593,
+   "total": 2008,
+   "bytes": 74379,
+   "cards": 0,
+   "zero_kind": "finalized_before_answer",
+   "cardsWithImage": 0,
+   "cardsWithProxiedImage": 0,
+   "similar": false,
+   "cardDetail": []
+  },
+  {
+   "rank": 46,
+   "query": "iphone 17 pro 256gb",
+   "language": "en",
+   "category": "phones",
+   "intent": "spec",
+   "locale": "en",
+   "url": "https://ns539626.ip-144-217-72.net/results?q=iphone%2017%20pro%20256gb",
+   "status": 200,
+   "ttfb": 525,
+   "total": 2014,
+   "bytes": 111649,
+   "cards": 5,
+   "zero_kind": null,
+   "cardsWithImage": 5,
+   "cardsWithProxiedImage": 3,
+   "similar": false,
+   "cardDetail": [
+    {
+     "slug": "apple-iphone17-pro-256gb",
+     "scope": null,
+     "intent": null,
+     "kwRetailers": 1,
+     "kwMerchants": "Eureka",
+     "hasImage": true,
+     "imageUrl": "https://cdnimage.eureka.com.kw/productimages/largeimages/iphone--iph-17p--256-org-us-rpkqx.jpg?v=830",
+     "offers": [
+      {
+       "r": "Eureka",
+       "p": 319.9,
+       "c": "KWD",
+       "s": true,
+       "f": "2026-12-06T14:28:43.688Z"
+      },
+      {
+       "r": "Eureka",
+       "p": 319.9,
+       "c": "KWD",
+       "s": true,
+       "f": "2026-12-06T14:28:43.688Z"
+      }
+     ]
+    },
+    {
+     "slug": "apple-iphone17-pro-max-256gb",
+     "scope": null,
+     "intent": null,
+     "kwRetailers": 2,
+     "kwMerchants": "Eureka,Astore",
+     "hasImage": true,
+     "imageUrl": "https://cdnimage.eureka.com.kw/productimages/largeimages/iphone-iph-17-pm-256--blu-jp-2qhoj.jpg?v=1924",
+     "offers": [
+      {
+       "r": "Eureka",
+       "p": 354.9,
+       "c": "KWD",
+       "s": true,
+       "f": "2026-12-06T14:28:43.688Z"
+      },
+      {
+       "r": "Astore",
+       "p": 380,
+       "c": "KWD",
+       "s": true,
+       "f": "2026-12-06T14:28:43.688Z"
+      },
+      {
+       "r": "Astore",
+       "p": 432,
+       "c": "KWD",
+       "s": true,
+       "f": "2026-12-06T14:28:43.688Z"
+      }
+     ]
+    },
+    {
+     "slug": "apple-iphone17-pro-max-512gb",
+     "scope": null,
+     "intent": null,
+     "kwRetailers": 2,
+     "kwMerchants": "Zayoom,Astore",
+     "hasImage": true,
+     "imageUrl": "https://ns539626.ip-144-217-72.net/api/image?u=https%3A%2F%2Fcdn.shopify.com%2Fs%2Ffiles%2F1%2F0656%2F2601%2F3892%2Ffiles%2Fiphone-17-blaGRdEENd_62f2a9a7-a029-4c3e-b418-36762224d16d.jpg%3Fv%3D1758024707",
+     "offers": [
+      {
+       "r": "Zayoom",
+       "p": 394.9,
+       "c": "KWD",
+       "s": true,
+       "f": "2026-12-06T14:28:43.688Z"
+      },
+      {
+       "r": "Astore",
+       "p": 432,
+       "c": "KWD",
+       "s": true,
+       "f": "2026-12-06T14:28:43.688Z"
+      }
+     ]
+    },
+    {
+     "slug": "apple-iphone17-256gb",
+     "scope": null,
+     "intent": null,
+     "kwRetailers": 2,
+     "kwMerchants": "Wibi,Yousifi",
+     "hasImage": true,
+     "imageUrl": "https://ns539626.ip-144-217-72.net/api/image?u=https%3A%2F%2Fcdn.shopify.com%2Fs%2Ffiles%2F1%2F0577%2F7371%2F9758%2Ffiles%2F17W_94c0e075-33ce-4309-a4b5-bfdf16f7202e.jpg%3Fv%3D1765445389",
+     "offers": [
+      {
+       "r": "Wibi",
+       "p": 264.9,
+       "c": "KWD",
+       "s": true,
+       "f": "2026-12-06T14:28:43.688Z"
+      },
+      {
+       "r": "Yousifi",
+       "p": 294.9,
+       "c": "KWD",
+       "s": true,
+       "f": "2026-12-06T14:28:43.688Z"
+      }
+     ]
+    },
+    {
+     "slug": "apple-iphone17-pro-max-1tb",
+     "scope": null,
+     "intent": null,
+     "kwRetailers": 2,
+     "kwMerchants": "Wibi,Zayoom",
+     "hasImage": true,
+     "imageUrl": "https://ns539626.ip-144-217-72.net/api/image?u=https%3A%2F%2Fcdn.shopify.com%2Fs%2Ffiles%2F1%2F0577%2F7371%2F9758%2Ffiles%2FPMBB_0254843e-63d6-4cbb-a50e-8ab1ef39484c.jpg%3Fv%3D1765444128",
+     "offers": [
+      {
+       "r": "Wibi",
+       "p": 434.9,
+       "c": "KWD",
+       "s": true,
+       "f": "2026-12-06T14:28:43.688Z"
+      },
+      {
+       "r": "Zayoom",
+       "p": 439.9,
+       "c": "KWD",
+       "s": true,
+       "f": "2026-12-06T14:28:43.688Z"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "rank": 47,
+   "query": "جوال 12 جيجا رام",
+   "language": "ar",
+   "category": "phones",
+   "intent": "spec",
+   "locale": "ar",
+   "url": "https://ns539626.ip-144-217-72.net/results?q=%D8%AC%D9%88%D8%A7%D9%84%2012%20%D8%AC%D9%8A%D8%AC%D8%A7%20%D8%B1%D8%A7%D9%85",
+   "status": 200,
+   "ttfb": 311,
+   "total": 1835,
+   "bytes": 75904,
+   "cards": 0,
+   "zero_kind": "empty_unexplained",
+   "cardsWithImage": 0,
+   "cardsWithProxiedImage": 0,
+   "similar": false,
+   "cardDetail": []
+  },
+  {
+   "rank": 48,
+   "query": "laptop i7 16gb",
+   "language": "en",
+   "category": "laptops",
+   "intent": "spec",
+   "locale": "en",
+   "url": "https://ns539626.ip-144-217-72.net/results?q=laptop%20i7%2016gb",
+   "status": 200,
+   "ttfb": 288,
+   "total": 1934,
+   "bytes": 106121,
+   "cards": 6,
+   "zero_kind": null,
+   "cardsWithImage": 6,
+   "cardsWithProxiedImage": 2,
+   "similar": false,
+   "cardDetail": [
+    {
+     "slug": "msicyborg15-b2rwekg-16gb",
+     "scope": null,
+     "intent": null,
+     "kwRetailers": 1,
+     "kwMerchants": "Quadra Stores",
+     "hasImage": true,
+     "imageUrl": "https://ns539626.ip-144-217-72.net/api/image?u=https%3A%2F%2Fcdn.shopify.com%2Fs%2Ffiles%2F1%2F0641%2F1740%2F7795%2Ffiles%2F0555_a3e26d20-3091-4a41-80f3-4b4c8dd9f9e2.png%3Fv%3D1769245645",
+     "offers": [
+      {
+       "r": "Quadra Stores",
+       "p": 384.9,
+       "c": "KWD",
+       "s": true,
+       "f": "2026-12-06T14:28:48.058Z"
+      }
+     ]
+    },
+    {
+     "slug": "hp-omnibook5-flip14-i7-512gb",
+     "scope": null,
+     "intent": null,
+     "kwRetailers": 1,
+     "kwMerchants": "Eureka",
+     "hasImage": true,
+     "imageUrl": "https://cdnimage.eureka.com.kw/productimages/largeimages/hp-notebook--jie5h.webp?v=1436",
+     "offers": [
+      {
+       "r": "Eureka",
+       "p": 299.9,
+       "c": "KWD",
+       "s": true,
+       "f": "2026-12-06T14:28:48.058Z"
+      }
+     ]
+    },
+    {
+     "slug": "hp-zbook-15v-g5-i7-512gb",
+     "scope": null,
+     "intent": null,
+     "kwRetailers": 1,
+     "kwMerchants": "Wibi",
+     "hasImage": true,
+     "imageUrl": "https://ns539626.ip-144-217-72.net/api/image?u=https%3A%2F%2Fcdn.shopify.com%2Fs%2Ffiles%2F1%2F0577%2F7371%2F9758%2Ffiles%2F15V.jpg%3Fv%3D1788266618",
+     "offers": [
+      {
+       "r": "Wibi",
+       "p": 120,
+       "c": "KWD",
+       "s": true,
+       "f": "2026-12-06T14:28:48.058Z"
+      }
+     ]
+    },
+    {
+     "slug": "lenovo-ideapad5-i7-1tb",
+     "scope": null,
+     "intent": null,
+     "kwRetailers": 1,
+     "kwMerchants": "Eureka",
+     "hasImage": true,
+     "imageUrl": "https://cdnimage.eureka.com.kw/productimages/largeimages/lenovo-83kx003yax-ip-514ti7-13161t-q5f9b.jpg?v=2609",
+     "offers": [
+      {
+       "r": "Eureka",
+       "p": 349.9,
+       "c": "KWD",
+       "s": true,
+       "f": "2026-12-06T14:28:48.058Z"
+      },
+      {
+       "r": "Eureka",
+       "p": 459.9,
+       "c": "KWD",
+       "s": true,
+       "f": "2026-12-06T14:28:48.058Z"
+      }
+     ]
+    },
+    {
+     "slug": "lenovo-loq-i7-512gb-accessory",
+     "scope": null,
+     "intent": null,
+     "kwRetailers": 2,
+     "kwMerchants": "Xcite,Eureka",
+     "hasImage": true,
+     "imageUrl": "https://cdn.media.amplience.net/s/xcite/559121-SET?img404=default&w=640&qlt=75&fmt=auto",
+     "offers": [
+      {
+       "r": "Xcite",
+       "p": 419.9,
+       "c": "KWD",
+       "s": true,
+       "f": "2026-12-06T14:28:48.058Z"
+      },
+      {
+       "r": "Eureka",
+       "p": 489.9,
+       "c": "KWD",
+       "s": true,
+       "f": "2026-12-06T14:28:48.058Z"
+      }
+     ]
+    },
+    {
+     "slug": "lenovo-loq-i7-512gb-accessory-2",
+     "scope": null,
+     "intent": null,
+     "kwRetailers": 1,
+     "kwMerchants": "Eureka",
+     "hasImage": true,
+     "imageUrl": "https://cdn.media.amplience.net/s/xcite/668775-SET?img404=default&w=640&qlt=75&fmt=auto",
+     "offers": [
+      {
+       "r": "Eureka",
+       "p": 429.9,
+       "c": "KWD",
+       "s": true,
+       "f": "2026-12-06T14:28:48.058Z"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "rank": 49,
+   "query": "لابتوب i7",
+   "language": "ar",
+   "category": "laptops",
+   "intent": "spec",
+   "locale": "ar",
+   "url": "https://ns539626.ip-144-217-72.net/results?q=%D9%84%D8%A7%D8%A8%D8%AA%D9%88%D8%A8%20i7",
+   "status": 200,
+   "ttfb": 235,
+   "total": 1789,
+   "bytes": 100455,
+   "cards": 3,
+   "zero_kind": null,
+   "cardsWithImage": 3,
+   "cardsWithProxiedImage": 0,
+   "similar": false,
+   "cardDetail": [
+    {
+     "slug": "lenovo-legion5-i7-1tb",
+     "scope": null,
+     "intent": null,
+     "kwRetailers": 1,
+     "kwMerchants": "Eureka",
+     "hasImage": true,
+     "imageUrl": "https://cdnimage.eureka.com.kw/productimages/largeimages/lenovo-83ly00n0ax--lg5i73215060-8-hjjy3.jpg?v=2505",
+     "offers": [
+      {
+       "r": "Eureka",
+       "p": 549.9,
+       "c": "KWD",
+       "s": true,
+       "f": null
+      }
+     ]
+    },
+    {
+     "slug": "lenovo-legion5-1tb",
+     "scope": null,
+     "intent": null,
+     "kwRetailers": 2,
+     "kwMerchants": "Eureka,Yousifi",
+     "hasImage": true,
+     "imageUrl": "https://cdnimage.eureka.com.kw/productimages/largeimages/lenovo-83ly00n0ax--lg5i73215060-8-hjjy3.jpg?v=2505",
+     "offers": [
+      {
+       "r": "Eureka",
+       "p": 549.9,
+       "c": "KWD",
+       "s": true,
+       "f": null
+      },
+      {
+       "r": "Yousifi",
+       "p": 549.9,
+       "c": "KWD",
+       "s": true,
+       "f": null
+      }
+     ]
+    },
+    {
+     "slug": "lenovo-ideapad-slim-5i-intel-i7-512gb",
+     "scope": null,
+     "intent": null,
+     "kwRetailers": 1,
+     "kwMerchants": "Yousifi",
+     "hasImage": true,
+     "imageUrl": "https://api.ctxzq48eta-easahussa1-p1-public.model-t.cc.commerce.ondemand.com/medias/300Wx300H-Untitled-design-3-.jpg?context=bWFzdGVyfGltYWdlc3w3NTQ0fGltYWdlL2pwZWd8YURKaUwyaG1aaTh5T0RjME1EVTJNelUyTmpZeU1pOHpNREJYZURNd01FaGZWVzUwYVhSc1pXUWdaR1Z6YVdkdUlDZ3pLUzVxY0djfDYzZTIyYmQyMzI1OTRhNjFlMTkxMjNkZWJmMDZlYThhOTYzYmYwODJmYjAzZDg3ZDQ4NTQ3ZjYwMTU2ZWMwMjQ",
+     "offers": [
+      {
+       "r": "Yousifi",
+       "p": 539.9,
+       "c": "KWD",
+       "s": true,
+       "f": null
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "rank": 50,
+   "query": "labtob i7",
+   "language": "ar-latin",
+   "category": "laptops",
+   "intent": "spec",
+   "locale": "en",
+   "url": "https://ns539626.ip-144-217-72.net/results?q=labtob%20i7",
+   "status": 200,
+   "ttfb": 286,
+   "total": 1773,
+   "bytes": 96495,
+   "cards": 2,
+   "zero_kind": null,
+   "cardsWithImage": 2,
+   "cardsWithProxiedImage": 0,
+   "similar": false,
+   "cardDetail": [
+    {
+     "slug": "lenovo-ideapad-5i-1tb",
+     "scope": null,
+     "intent": null,
+     "kwRetailers": 1,
+     "kwMerchants": "Yousifi",
+     "hasImage": true,
+     "imageUrl": "https://api.ctxzq48eta-easahussa1-p1-public.model-t.cc.commerce.ondemand.com/medias/300Wx300H-83KX003YAX.jpg?context=bWFzdGVyfGltYWdlc3wxMjg2NHxpbWFnZS9qcGVnfGFEaGpMMmd3TXk4ek16QTVPRFl5TXpRNE16a3pOQzh6TURCWGVETXdNRWhmT0ROTFdEQXdNMWxCV0M1cWNHY3xiY2RmYTNlY2U2ZmIyNGIyNzE4MDZhNDUzMWY1YTViNzY5NTg3NDhlOTE5NzA2MTYzM2QyODRkYTI4ZjQwMjQ3",
+     "offers": [
+      {
+       "r": "Yousifi",
+       "p": 369.9,
+       "c": "KWD",
+       "s": true,
+       "f": "2026-12-06T14:28:52.222Z"
+      }
+     ]
+    },
+    {
+     "slug": "lenovo-asus-tuff16-512gb",
+     "scope": null,
+     "intent": null,
+     "kwRetailers": 1,
+     "kwMerchants": "Yousifi",
+     "hasImage": true,
+     "imageUrl": "https://api.ctxzq48eta-easahussa1-p1-public.model-t.cc.commerce.ondemand.com/medias/300Wx300H-FX608JHI-TU657W.jpg?context=bWFzdGVyfGltYWdlc3wxMzc0M3xpbWFnZS9qcGVnfGFESm1MMmc1TWk4ek1qYzVOemswTURnd09UYzFPQzh6TURCWGVETXdNRWhmUmxnMk1EaEtTRWt0VkZVMk5UZFhMbXB3Wnd8ZTNkYmQ2ODUxMWI3ZTg4MjMwOTYwMDUyNDJlYmM3ZjFiNjA5NzE4ODM1N2E5MjU3NjE5YWM4Yjc4OTllMDQxYQ",
+     "offers": [
+      {
+       "r": "Yousifi",
+       "p": 539.9,
+       "c": "KWD",
+       "s": true,
+       "f": "2026-12-06T14:28:52.222Z"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "rank": 51,
+   "query": "tv 65 inch qled",
+   "language": "en",
+   "category": "tvs",
+   "intent": "spec",
+   "locale": "en",
+   "url": "https://ns539626.ip-144-217-72.net/results?q=tv%2065%20inch%20qled",
+   "status": 200,
+   "ttfb": 279,
+   "total": 2278,
+   "bytes": 93137,
+   "cards": 2,
+   "zero_kind": null,
+   "cardsWithImage": 2,
+   "cardsWithProxiedImage": 0,
+   "similar": false,
+   "cardDetail": [
+    {
+     "slug": "google-dl65qgka",
+     "scope": null,
+     "intent": null,
+     "kwRetailers": 1,
+     "kwMerchants": "Eureka",
+     "hasImage": true,
+     "imageUrl": "https://cdnimage.eureka.com.kw/productimages/largeimages/dexon-dl65qgka-65-u-hd-qled-tv-gp61k.jpg?v=1608",
+     "offers": [
+      {
+       "r": "Eureka",
+       "p": 129.95,
+       "c": "KWD",
+       "s": true,
+       "f": "2026-12-06T14:28:54.800Z"
+      }
+     ]
+    },
+    {
+     "slug": "google-60hz-u65qm10s-pro",
+     "scope": null,
+     "intent": null,
+     "kwRetailers": 1,
+     "kwMerchants": "Eureka",
+     "hasImage": true,
+     "imageUrl": "https://cdnimage.eureka.com.kw/productimages/largeimages/chiq-65-inch-qled-google-tv-60hz-u65qm10s-pro-6ukfx.jpg?v=541",
+     "offers": [
+      {
+       "r": "Eureka",
+       "p": 169.95,
+       "c": "KWD",
+       "s": true,
+       "f": "2026-12-06T14:28:54.800Z"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "rank": 52,
+   "query": "تلفزيون 55 بوصة",
+   "language": "ar",
+   "category": "tvs",
+   "intent": "spec",
+   "locale": "ar",
+   "url": "https://ns539626.ip-144-217-72.net/results?q=%D8%AA%D9%84%D9%81%D8%B2%D9%8A%D9%88%D9%86%2055%20%D8%A8%D9%88%D8%B5%D8%A9",
+   "status": 200,
+   "ttfb": 590,
+   "total": 3192,
+   "bytes": 76245,
+   "cards": 0,
+   "zero_kind": "empty_unexplained",
+   "cardsWithImage": 0,
+   "cardsWithProxiedImage": 0,
+   "similar": false,
+   "cardDetail": []
+  },
+  {
+   "rank": 53,
+   "query": "shasha 65 boosa",
+   "language": "ar-latin",
+   "category": "tvs",
+   "intent": "spec",
+   "locale": "en",
+   "url": "https://ns539626.ip-144-217-72.net/results?q=shasha%2065%20boosa",
+   "status": 200,
+   "ttfb": 279,
+   "total": 1760,
+   "bytes": 74744,
+   "cards": 0,
+   "zero_kind": "finalized_before_answer",
+   "cardsWithImage": 0,
+   "cardsWithProxiedImage": 0,
+   "similar": false,
+   "cardDetail": []
+  },
+  {
+   "rank": 54,
+   "query": "gaming monitor 165hz",
+   "language": "en",
+   "category": "gaming",
+   "intent": "spec",
+   "locale": "en",
+   "url": "https://ns539626.ip-144-217-72.net/results?q=gaming%20monitor%20165hz",
+   "status": 200,
+   "ttfb": 247,
+   "total": 2459,
+   "bytes": 86737,
+   "cards": 1,
+   "zero_kind": null,
+   "cardsWithImage": 1,
+   "cardsWithProxiedImage": 0,
+   "similar": false,
+   "cardDetail": [
+    {
+     "slug": null,
+     "scope": null,
+     "intent": null,
+     "kwRetailers": null,
+     "kwMerchants": null,
+     "hasImage": true,
+     "imageUrl": "https://cdnimage.eureka.com.kw/productimages/largeimages/rampage-vy27r165c--27-165hz-pc-curved-ybe0m.jpg?v=352",
+     "offers": []
+    }
+   ]
+  },
+  {
+   "rank": 55,
+   "query": "شاشة 165 هرتز",
+   "language": "ar",
+   "category": "gaming",
+   "intent": "spec",
+   "locale": "ar",
+   "url": "https://ns539626.ip-144-217-72.net/results?q=%D8%B4%D8%A7%D8%B4%D8%A9%20165%20%D9%87%D8%B1%D8%AA%D8%B2",
+   "status": 200,
+   "ttfb": 2554,
+   "total": 3037,
+   "bytes": 75825,
+   "cards": 0,
+   "zero_kind": "empty_unexplained",
+   "cardsWithImage": 0,
+   "cardsWithProxiedImage": 0,
+   "similar": false,
+   "cardDetail": []
+  },
+  {
+   "rank": 56,
+   "query": "shasha 165hz",
+   "language": "ar-latin",
+   "category": "gaming",
+   "intent": "spec",
+   "locale": "en",
+   "url": "https://ns539626.ip-144-217-72.net/results?q=shasha%20165hz",
+   "status": 200,
+   "ttfb": 287,
+   "total": 3501,
+   "bytes": 74587,
+   "cards": 0,
+   "zero_kind": "finalized_before_answer",
+   "cardsWithImage": 0,
+   "cardsWithProxiedImage": 0,
+   "similar": false,
+   "cardDetail": []
+  },
+  {
+   "rank": 57,
+   "query": "washing machine 10kg",
+   "language": "en",
+   "category": "appliances",
+   "intent": "spec",
+   "locale": "en",
+   "url": "https://ns539626.ip-144-217-72.net/results?q=washing%20machine%2010kg",
+   "status": 200,
+   "ttfb": 343,
+   "total": 2541,
+   "bytes": 88773,
+   "cards": 1,
+   "zero_kind": null,
+   "cardsWithImage": 1,
+   "cardsWithProxiedImage": 0,
+   "similar": false,
+   "cardDetail": [
+    {
+     "slug": "ferre-front-load-washing-machine-10kg-twf100-g14306ba-g-slv",
+     "scope": null,
+     "intent": null,
+     "kwRetailers": 1,
+     "kwMerchants": "Eureka",
+     "hasImage": true,
+     "imageUrl": "https://cdnimage.eureka.com.kw/productimages/largeimages/ferre-front-load-washing-machine-10kg-twf100-g14306ba-g-slv-j4zle.jpg?v=733",
+     "offers": [
+      {
+       "r": "Eureka",
+       "p": 89.9,
+       "c": "KWD",
+       "s": true,
+       "f": "2026-12-06T14:29:13.092Z"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "rank": 58,
+   "query": "مكيف 1.5 طن",
+   "language": "ar",
+   "category": "appliances",
+   "intent": "spec",
+   "locale": "ar",
+   "url": "https://ns539626.ip-144-217-72.net/results?q=%D9%85%D9%83%D9%8A%D9%81%201.5%20%D8%B7%D9%86",
+   "status": 200,
+   "ttfb": 240,
+   "total": 2259,
+   "bytes": 75023,
+   "cards": 0,
+   "zero_kind": "empty_unexplained",
+   "cardsWithImage": 0,
+   "cardsWithProxiedImage": 0,
+   "similar": false,
+   "cardDetail": []
+  },
+  {
+   "rank": 59,
+   "query": "ghassala 10 kilo",
+   "language": "ar-latin",
+   "category": "appliances",
+   "intent": "spec",
+   "locale": "en",
+   "url": "https://ns539626.ip-144-217-72.net/results?q=ghassala%2010%20kilo",
+   "status": 200,
+   "ttfb": 895,
+   "total": 2625,
+   "bytes": 75281,
+   "cards": 0,
+   "zero_kind": "finalized_before_answer",
+   "cardsWithImage": 0,
+   "cardsWithProxiedImage": 0,
+   "similar": false,
+   "cardDetail": []
+  },
+  {
+   "rank": 60,
+   "query": "vitamin c serum",
+   "language": "en",
+   "category": "beauty",
+   "intent": "spec",
+   "locale": "en",
+   "url": "https://ns539626.ip-144-217-72.net/results?q=vitamin%20c%20serum",
+   "status": 200,
+   "ttfb": 277,
+   "total": 2772,
+   "bytes": 89240,
+   "cards": 2,
+   "zero_kind": null,
+   "cardsWithImage": 2,
+   "cardsWithProxiedImage": 0,
+   "similar": false,
+   "cardDetail": [
+    {
+     "slug": null,
+     "scope": null,
+     "intent": null,
+     "kwRetailers": null,
+     "kwMerchants": null,
+     "hasImage": true,
+     "imageUrl": "https://media.sultan-center.com/media/catalog/product_cache/Thumbnail//3/0/304946170.jpg",
+     "offers": []
+    },
+    {
+     "slug": null,
+     "scope": null,
+     "intent": null,
+     "kwRetailers": null,
+     "kwMerchants": null,
+     "hasImage": true,
+     "imageUrl": "https://media.sultan-center.com/media/catalog/product_cache/Thumbnail//3/0/304848051.jpg",
+     "offers": []
+    }
+   ]
+  },
+  {
+   "rank": 61,
+   "query": "واقي شمس 50",
+   "language": "ar",
+   "category": "beauty",
+   "intent": "spec",
+   "locale": "ar",
+   "url": "https://ns539626.ip-144-217-72.net/results?q=%D9%88%D8%A7%D9%82%D9%8A%20%D8%B4%D9%85%D8%B3%2050",
+   "status": 200,
+   "ttfb": 329,
+   "total": 2280,
+   "bytes": 75133,
+   "cards": 0,
+   "zero_kind": "empty_unexplained",
+   "cardsWithImage": 0,
+   "cardsWithProxiedImage": 0,
+   "similar": false,
+   "cardDetail": []
+  },
+  {
+   "rank": 62,
+   "query": "waqi shams spf 50",
+   "language": "ar-latin",
+   "category": "beauty",
+   "intent": "spec",
+   "locale": "en",
+   "url": "https://ns539626.ip-144-217-72.net/results?q=waqi%20shams%20spf%2050",
+   "status": 200,
+   "ttfb": 828,
+   "total": 2899,
+   "bytes": 74856,
+   "cards": 0,
+   "zero_kind": "finalized_before_answer",
+   "cardsWithImage": 0,
+   "cardsWithProxiedImage": 0,
+   "similar": false,
+   "cardDetail": []
+  },
+  {
+   "rank": 63,
+   "query": "rice 10kg",
+   "language": "en",
+   "category": "grocery",
+   "intent": "spec",
+   "locale": "en",
+   "url": "https://ns539626.ip-144-217-72.net/results?q=rice%2010kg",
+   "status": 200,
+   "ttfb": 370,
+   "total": 1904,
+   "bytes": 89200,
+   "cards": 1,
+   "zero_kind": null,
+   "cardsWithImage": 1,
+   "cardsWithProxiedImage": 0,
+   "similar": false,
+   "cardDetail": [
+    {
+     "slug": "sharp-front-load-heat-pump-10kg",
+     "scope": null,
+     "intent": null,
+     "kwRetailers": 1,
+     "kwMerchants": "Yousifi",
+     "hasImage": true,
+     "imageUrl": "https://api.ctxzq48eta-easahussa1-p1-public.model-t.cc.commerce.ondemand.com/medias/300Wx300H-KD-FHP1010DS-S-K.jpg?context=bWFzdGVyfGltYWdlc3wxMzQwMXxpbWFnZS9qcGVnfGFHWTFMMmhsWVM4eU9USXhNelkwTURReU5UVXdNaTh6TURCWGVETXdNRWhmUzBRdFJraFFNVEF4TUVSVExWTXRTeTVxY0djfDUwMGFhYmUyNDdjZTg2ZjZlNjEwY2M1NjM2OTM4MTgzNzEyYTU0MGU1NGRlNmJmM2YzMjU2N2Q1OTJjYjBjZjE",
+     "offers": [
+      {
+       "r": "Yousifi",
+       "p": 169,
+       "c": "KWD",
+       "s": true,
+       "f": "2026-12-06T14:29:29.633Z"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "rank": 64,
+   "query": "رز بسمتي 10 كيلو",
+   "language": "ar",
+   "category": "grocery",
+   "intent": "spec",
+   "locale": "ar",
+   "url": "https://ns539626.ip-144-217-72.net/results?q=%D8%B1%D8%B2%20%D8%A8%D8%B3%D9%85%D8%AA%D9%8A%2010%20%D9%83%D9%8A%D9%84%D9%88",
+   "status": 200,
+   "ttfb": 264,
+   "total": 2845,
+   "bytes": 75820,
+   "cards": 0,
+   "zero_kind": "empty_unexplained",
+   "cardsWithImage": 0,
+   "cardsWithProxiedImage": 0,
+   "similar": false,
+   "cardDetail": []
+  },
+  {
+   "rank": 65,
+   "query": "ruz 10 kilo",
+   "language": "ar-latin",
+   "category": "grocery",
+   "intent": "spec",
+   "locale": "en",
+   "url": "https://ns539626.ip-144-217-72.net/results?q=ruz%2010%20kilo",
+   "status": 200,
+   "ttfb": 424,
+   "total": 1923,
+   "bytes": 75056,
+   "cards": 0,
+   "zero_kind": "finalized_before_answer",
+   "cardsWithImage": 0,
+   "cardsWithProxiedImage": 0,
+   "similar": false,
+   "cardDetail": []
+  },
+  {
+   "rank": 66,
+   "query": "mattress 180x200",
+   "language": "en",
+   "category": "home",
+   "intent": "spec",
+   "locale": "en",
+   "url": "https://ns539626.ip-144-217-72.net/results?q=mattress%20180x200",
+   "status": 200,
+   "ttfb": 1574,
+   "total": 1882,
+   "bytes": 74767,
+   "cards": 0,
+   "zero_kind": "finalized_before_answer",
+   "cardsWithImage": 0,
+   "cardsWithProxiedImage": 0,
+   "similar": false,
+   "cardDetail": []
+  },
+  {
+   "rank": 67,
+   "query": "مرتبة 180x200",
+   "language": "ar",
+   "category": "home",
+   "intent": "spec",
+   "locale": "ar",
+   "url": "https://ns539626.ip-144-217-72.net/results?q=%D9%85%D8%B1%D8%AA%D8%A8%D8%A9%20180x200",
+   "status": 200,
+   "ttfb": 250,
+   "total": 1737,
+   "bytes": 75065,
+   "cards": 0,
+   "zero_kind": "empty_unexplained",
+   "cardsWithImage": 0,
+   "cardsWithProxiedImage": 0,
+   "similar": false,
+   "cardDetail": []
+  },
+  {
+   "rank": 68,
+   "query": "martaba 180x200",
+   "language": "ar-latin",
+   "category": "home",
+   "intent": "spec",
+   "locale": "en",
+   "url": "https://ns539626.ip-144-217-72.net/results?q=martaba%20180x200",
+   "status": 200,
+   "ttfb": 364,
+   "total": 3023,
+   "bytes": 74722,
+   "cards": 0,
+   "zero_kind": "finalized_before_answer",
+   "cardsWithImage": 0,
+   "cardsWithProxiedImage": 0,
+   "similar": false,
+   "cardDetail": []
+  },
+  {
+   "rank": 69,
+   "query": "iphone 17 pro vs 17 pro max",
+   "language": "en",
+   "category": "phones",
+   "intent": "comparison",
+   "locale": "en",
+   "url": "https://ns539626.ip-144-217-72.net/results?q=iphone%2017%20pro%20vs%2017%20pro%20max",
+   "status": 200,
+   "ttfb": 636,
+   "total": 3201,
+   "bytes": 89954,
+   "cards": 1,
+   "zero_kind": null,
+   "cardsWithImage": 1,
+   "cardsWithProxiedImage": 0,
+   "similar": false,
+   "cardDetail": [
+    {
+     "slug": "apple-iphone17-pro-max-256gb",
+     "scope": null,
+     "intent": null,
+     "kwRetailers": 1,
+     "kwMerchants": "Yousifi",
+     "hasImage": true,
+     "imageUrl": "https://api.ctxzq48eta-easahussa1-p1-public.model-t.cc.commerce.ondemand.com/medias/300Wx300H-IPH-17PM-256-SL-ES-3.jpg?context=bWFzdGVyfGltYWdlc3wxMDA5MHxpbWFnZS9qcGVnfGFESmxMMmcxTmk4eU9USTJNemsyTkRVek5qZzJNaTh6TURCWGVETXdNRWhmU1ZCSUxURTNVRTB0TWpVMkxWTk1MVVZUTFRNdWFuQm58ZmIxNjRjYzNhYTNlNzNlYzcwZDExMWMyNzA2ZDY5ZTdjNDQ0OGI5YmE1NDMxNWUzYTJiMWEwZDE3MDZiODk1NA",
+     "offers": [
+      {
+       "r": "Yousifi",
+       "p": 369.9,
+       "c": "KWD",
+       "s": true,
+       "f": "2026-12-06T14:29:46.049Z"
+      },
+      {
+       "r": "Yousifi",
+       "p": 409.9,
+       "c": "KWD",
+       "s": true,
+       "f": "2026-12-06T14:29:46.049Z"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "rank": 70,
+   "query": "macbook air m4 vs macbook pro m4",
+   "language": "en",
+   "category": "laptops",
+   "intent": "comparison",
+   "locale": "en",
+   "url": "https://ns539626.ip-144-217-72.net/results?q=macbook%20air%20m4%20vs%20macbook%20pro%20m4",
+   "status": 200,
+   "ttfb": 245,
+   "total": 3238,
+   "bytes": 75597,
+   "cards": 0,
+   "zero_kind": "finalized_before_answer",
+   "cardsWithImage": 0,
+   "cardsWithProxiedImage": 0,
+   "similar": false,
+   "cardDetail": []
+  },
+  {
+   "rank": 71,
+   "query": "مقارنة ماك بوك اير و برو",
+   "language": "ar",
+   "category": "laptops",
+   "intent": "comparison",
+   "locale": "ar",
+   "url": "https://ns539626.ip-144-217-72.net/results?q=%D9%85%D9%82%D8%A7%D8%B1%D9%86%D8%A9%20%D9%85%D8%A7%D9%83%20%D8%A8%D9%88%D9%83%20%D8%A7%D9%8A%D8%B1%20%D9%88%20%D8%A8%D8%B1%D9%88",
+   "status": 200,
+   "ttfb": 263,
+   "total": 2976,
+   "bytes": 77596,
+   "cards": 0,
+   "zero_kind": "empty_unexplained",
+   "cardsWithImage": 0,
+   "cardsWithProxiedImage": 0,
+   "similar": false,
+   "cardDetail": []
+  },
+  {
+   "rank": 72,
+   "query": "oled vs qled",
+   "language": "en",
+   "category": "tvs",
+   "intent": "comparison",
+   "locale": "en",
+   "url": "https://ns539626.ip-144-217-72.net/results?q=oled%20vs%20qled",
+   "status": 200,
+   "ttfb": 376,
+   "total": 2113,
+   "bytes": 75101,
+   "cards": 0,
+   "zero_kind": "finalized_before_answer",
+   "cardsWithImage": 0,
+   "cardsWithProxiedImage": 0,
+   "similar": false,
+   "cardDetail": []
+  },
+  {
+   "rank": 73,
+   "query": "مقارنة اوليد و كيو ال اي دي",
+   "language": "ar",
+   "category": "tvs",
+   "intent": "comparison",
+   "locale": "ar",
+   "url": "https://ns539626.ip-144-217-72.net/results?q=%D9%85%D9%82%D8%A7%D8%B1%D9%86%D8%A9%20%D8%A7%D9%88%D9%84%D9%8A%D8%AF%20%D9%88%20%D9%83%D9%8A%D9%88%20%D8%A7%D9%84%20%D8%A7%D9%8A%20%D8%AF%D9%8A",
+   "status": 200,
+   "ttfb": 394,
+   "total": 3324,
+   "bytes": 77507,
+   "cards": 0,
+   "zero_kind": "empty_unexplained",
+   "cardsWithImage": 0,
+   "cardsWithProxiedImage": 0,
+   "similar": false,
+   "cardDetail": []
+  },
+  {
+   "rank": 74,
+   "query": "ps5 vs xbox series x",
+   "language": "en",
+   "category": "gaming",
+   "intent": "comparison",
+   "locale": "en",
+   "url": "https://ns539626.ip-144-217-72.net/results?q=ps5%20vs%20xbox%20series%20x",
+   "status": 200,
+   "ttfb": 255,
+   "total": 2315,
+   "bytes": 75505,
+   "cards": 0,
+   "zero_kind": "finalized_before_answer",
+   "cardsWithImage": 0,
+   "cardsWithProxiedImage": 0,
+   "similar": false,
+   "cardDetail": []
+  },
+  {
+   "rank": 75,
+   "query": "مقارنة بلايستيشن و اكس بوكس",
+   "language": "ar",
+   "category": "gaming",
+   "intent": "comparison",
+   "locale": "ar",
+   "url": "https://ns539626.ip-144-217-72.net/results?q=%D9%85%D9%82%D8%A7%D8%B1%D9%86%D8%A9%20%D8%A8%D9%84%D8%A7%D9%8A%D8%B3%D8%AA%D9%8A%D8%B4%D9%86%20%D9%88%20%D8%A7%D9%83%D8%B3%20%D8%A8%D9%88%D9%83%D8%B3",
+   "status": 200,
+   "ttfb": 1664,
+   "total": 2125,
+   "bytes": 78188,
+   "cards": 0,
+   "zero_kind": "empty_unexplained",
+   "cardsWithImage": 0,
+   "cardsWithProxiedImage": 0,
+   "similar": false,
+   "cardDetail": []
+  },
+  {
+   "rank": 76,
+   "query": "washing machine vs dryer",
+   "language": "en",
+   "category": "appliances",
+   "intent": "comparison",
+   "locale": "en",
+   "url": "https://ns539626.ip-144-217-72.net/results?q=washing%20machine%20vs%20dryer",
+   "status": 200,
+   "ttfb": 1756,
+   "total": 3414,
+   "bytes": 88567,
+   "cards": 1,
+   "zero_kind": null,
+   "cardsWithImage": 1,
+   "cardsWithProxiedImage": 0,
+   "similar": false,
+   "cardDetail": [
+    {
+     "slug": "midea-front-load-washer-15kg-9kg",
+     "scope": null,
+     "intent": null,
+     "kwRetailers": 1,
+     "kwMerchants": "Yousifi",
+     "hasImage": true,
+     "imageUrl": "https://api.ctxzq48eta-easahussa1-p1-public.model-t.cc.commerce.ondemand.com/medias/300Wx300H-MF210D150WB.jpg?context=bWFzdGVyfGltYWdlc3wxMDY3OHxpbWFnZS9qcGVnfGFHVTVMMmd5TXk4ek1qYzBNalEyTnpJM01qY3pOQzh6TURCWGVETXdNRWhmVFVZeU1UQkVNVFV3VjBJdWFuQm58YTRkMzFiMWM1NWMxMmM2OWEyNzA4MGM5MDk2YWM3NzRjODYwNTBlNzcxNTYxMzYyM2U0MjczYWYwYTdiZTVlMg",
+     "offers": [
+      {
+       "r": "Yousifi",
+       "p": 249,
+       "c": "KWD",
+       "s": true,
+       "f": "2026-12-06T14:30:07.659Z"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "rank": 77,
+   "query": "مقارنة قلاية هوائية و فرن",
+   "language": "ar",
+   "category": "appliances",
+   "intent": "comparison",
+   "locale": "ar",
+   "url": "https://ns539626.ip-144-217-72.net/results?q=%D9%85%D9%82%D8%A7%D8%B1%D9%86%D8%A9%20%D9%82%D9%84%D8%A7%D9%8A%D8%A9%20%D9%87%D9%88%D8%A7%D8%A6%D9%8A%D8%A9%20%D9%88%20%D9%81%D8%B1%D9%86",
+   "status": 200,
+   "ttfb": 700,
+   "total": 3679,
+   "bytes": 77852,
+   "cards": 0,
+   "zero_kind": "empty_unexplained",
+   "cardsWithImage": 0,
+   "cardsWithProxiedImage": 0,
+   "similar": false,
+   "cardDetail": []
+  },
+  {
+   "rank": 78,
+   "query": "cerave vs cetaphil",
+   "language": "en",
+   "category": "beauty",
+   "intent": "comparison",
+   "locale": "en",
+   "url": "https://ns539626.ip-144-217-72.net/results?q=cerave%20vs%20cetaphil",
+   "status": 200,
+   "ttfb": 598,
+   "total": 5959,
+   "bytes": 91915,
+   "cards": 2,
+   "zero_kind": null,
+   "cardsWithImage": 2,
+   "cardsWithProxiedImage": 0,
+   "similar": false,
+   "cardDetail": [
+    {
+     "slug": null,
+     "scope": null,
+     "intent": null,
+     "kwRetailers": null,
+     "kwMerchants": null,
+     "hasImage": true,
+     "imageUrl": "https://api.ctxzq48eta-easahussa1-p1-public.model-t.cc.commerce.ondemand.com/medias/300Wx300H-OR-VS-ROLL22X5.jpg?context=bWFzdGVyfGltYWdlc3wzMTc0OHxpbWFnZS9qcGVnfGFEWmpMMmhoWkM4eU9EY3lOemd5TkRVME56ZzNNQzh6TURCWGVETXdNRWhmVDFJdFZsTXRVazlNVERJeVdEVXVhbkJufDcwOGM1YjNkN2MyN2VhN2QxMzkyYzcyMzNjY2RjOWVkZDU1ZDA1NWZiZGNhMTBjZDUyNzAyMmMwZmJlMDY5Y2Y",
+     "offers": []
+    },
+    {
+     "slug": null,
+     "scope": null,
+     "intent": null,
+     "kwRetailers": null,
+     "kwMerchants": null,
+     "hasImage": true,
+     "imageUrl": "https://api.ctxzq48eta-easahussa1-p1-public.model-t.cc.commerce.ondemand.com/medias/300Wx300H-558875-T.jpg?context=bWFzdGVyfGltYWdlc3wxMzMzN3xpbWFnZS9qcGVnfGFHUmpMMmcyWlM4eU56TTFNemM0TURFeU5UY3lOaTh6TURCWGVETXdNRWhmTlRVNE9EYzFMVlF1YW5CbnxjNWQ5ZTEyNjc4M2MyZjk4ZTE4MjJiOTBlYTJlZjI3YjgxOWVjMDQyZDJlMTc5MzM3ZjYzOWQ0MzA5ZDE0NGU1",
+     "offers": []
+    }
+   ]
+  },
+  {
+   "rank": 79,
+   "query": "مقارنة سيراف و سيتافيل",
+   "language": "ar",
+   "category": "beauty",
+   "intent": "comparison",
+   "locale": "ar",
+   "url": "https://ns539626.ip-144-217-72.net/results?q=%D9%85%D9%82%D8%A7%D8%B1%D9%86%D8%A9%20%D8%B3%D9%8A%D8%B1%D8%A7%D9%81%20%D9%88%20%D8%B3%D9%8A%D8%AA%D8%A7%D9%81%D9%8A%D9%84",
+   "status": 200,
+   "ttfb": 389,
+   "total": 2838,
+   "bytes": 76970,
+   "cards": 0,
+   "zero_kind": "empty_unexplained",
+   "cardsWithImage": 0,
+   "cardsWithProxiedImage": 0,
+   "similar": false,
+   "cardDetail": []
+  },
+  {
+   "rank": 80,
+   "query": "rice vs pasta",
+   "language": "en",
+   "category": "grocery",
+   "intent": "comparison",
+   "locale": "en",
+   "url": "https://ns539626.ip-144-217-72.net/results?q=rice%20vs%20pasta",
+   "status": 200,
+   "ttfb": 416,
+   "total": 2296,
+   "bytes": 75146,
+   "cards": 0,
+   "zero_kind": "finalized_before_answer",
+   "cardsWithImage": 0,
+   "cardsWithProxiedImage": 0,
+   "similar": false,
+   "cardDetail": []
+  },
+  {
+   "rank": 81,
+   "query": "مقارنة رز و معكرونة",
+   "language": "ar",
+   "category": "grocery",
+   "intent": "comparison",
+   "locale": "ar",
+   "url": "https://ns539626.ip-144-217-72.net/results?q=%D9%85%D9%82%D8%A7%D8%B1%D9%86%D8%A9%20%D8%B1%D8%B2%20%D9%88%20%D9%85%D8%B9%D9%83%D8%B1%D9%88%D9%86%D8%A9",
+   "status": 200,
+   "ttfb": 2028,
+   "total": 3222,
+   "bytes": 76505,
+   "cards": 0,
+   "zero_kind": "empty_unexplained",
+   "cardsWithImage": 0,
+   "cardsWithProxiedImage": 0,
+   "similar": false,
+   "cardDetail": []
+  },
+  {
+   "rank": 82,
+   "query": "sofa vs sectional",
+   "language": "en",
+   "category": "home",
+   "intent": "comparison",
+   "locale": "en",
+   "url": "https://ns539626.ip-144-217-72.net/results?q=sofa%20vs%20sectional",
+   "status": 200,
+   "ttfb": 3186,
+   "total": 4591,
+   "bytes": 74834,
+   "cards": 0,
+   "zero_kind": "finalized_before_answer",
+   "cardsWithImage": 0,
+   "cardsWithProxiedImage": 0,
+   "similar": false,
+   "cardDetail": []
+  },
+  {
+   "rank": 83,
+   "query": "مقارنة مرتبة سوست و فوم",
+   "language": "ar",
+   "category": "home",
+   "intent": "comparison",
+   "locale": "ar",
+   "url": "https://ns539626.ip-144-217-72.net/results?q=%D9%85%D9%82%D8%A7%D8%B1%D9%86%D8%A9%20%D9%85%D8%B1%D8%AA%D8%A8%D8%A9%20%D8%B3%D9%88%D8%B3%D8%AA%20%D9%88%20%D9%81%D9%88%D9%85",
+   "status": 200,
+   "ttfb": 719,
+   "total": 5117,
+   "bytes": 77037,
+   "cards": 0,
+   "zero_kind": "empty_unexplained",
+   "cardsWithImage": 0,
+   "cardsWithProxiedImage": 0,
+   "similar": false,
+   "cardDetail": []
+  },
+  {
+   "rank": 84,
+   "query": "iphone price kuwait",
+   "language": "en",
+   "category": "phones",
+   "intent": "deal",
+   "locale": "en",
+   "url": "https://ns539626.ip-144-217-72.net/results?q=iphone%20price%20kuwait",
+   "status": 200,
+   "ttfb": 980,
+   "total": 3057,
+   "bytes": 95305,
+   "cards": 2,
+   "zero_kind": null,
+   "cardsWithImage": 2,
+   "cardsWithProxiedImage": 0,
+   "similar": false,
+   "cardDetail": [
+    {
+     "slug": "apple-iphone15-128gb",
+     "scope": null,
+     "intent": null,
+     "kwRetailers": 1,
+     "kwMerchants": "Yousifi",
+     "hasImage": true,
+     "imageUrl": "https://api.ctxzq48eta-easahussa1-p1-public.model-t.cc.commerce.ondemand.com/medias/300Wx300H-null?context=bWFzdGVyfGltYWdlc3wxNDQyNnxpbWFnZS9qcGVnfGFHVTBMMmc1WWk4eE16UXhNekF6TnpRM016Z3lNaTh6TURCWGVETXdNRWhmYm5Wc2JBfGFjZTkwZmQ0MzgxNjdhZjU5ZTkxNmExMGU0M2NjMzAzMWM4NzQ0ZDVlZmM3MDdjOTAxZjFiYzkzY2Y3NmVjZDM",
+     "offers": [
+      {
+       "r": "Yousifi",
+       "p": 205.9,
+       "c": "KWD",
+       "s": true,
+       "f": "2026-12-06T14:30:40.822Z"
+      }
+     ]
+    },
+    {
+     "slug": "apple-iphone-17e-256gb",
+     "scope": null,
+     "intent": null,
+     "kwRetailers": 1,
+     "kwMerchants": "Yousifi",
+     "hasImage": true,
+     "imageUrl": "https://api.ctxzq48eta-easahussa1-p1-public.model-t.cc.commerce.ondemand.com/medias/300Wx300H-IPH-17E-256-WHT.jpg?context=bWFzdGVyfGltYWdlc3w4MjE0fGltYWdlL2pwZWd8YURZeEwyZzNZUzh6TVRNek1qTTVOamMyTVRFeE9DOHpNREJYZURNd01FaGZTVkJJTFRFM1JTMHlOVFl0VjBoVUxtcHdad3xkN2ZkZjkwNjc0ZmViZWI1YTY5NDMxZWRkM2FlZDVhZmM1NWQzY2ZhYmE3ZTczNjMxNWU2ZmU2YTc5ZjIyZThj",
+     "offers": [
+      {
+       "r": "Yousifi",
+       "p": 289.9,
+       "c": "KWD",
+       "s": true,
+       "f": "2026-12-06T14:30:40.822Z"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "rank": 85,
+   "query": "سعر ايفون 17 برو",
+   "language": "ar",
+   "category": "phones",
+   "intent": "deal",
+   "locale": "ar",
+   "url": "https://ns539626.ip-144-217-72.net/results?q=%D8%B3%D8%B9%D8%B1%20%D8%A7%D9%8A%D9%81%D9%88%D9%86%2017%20%D8%A8%D8%B1%D9%88",
+   "status": 200,
+   "ttfb": 1491,
+   "total": 3259,
+   "bytes": 90517,
+   "cards": 1,
+   "zero_kind": null,
+   "cardsWithImage": 1,
+   "cardsWithProxiedImage": 0,
+   "similar": false,
+   "cardDetail": [
+    {
+     "slug": "apple-iphone17-256gb",
+     "scope": null,
+     "intent": null,
+     "kwRetailers": 1,
+     "kwMerchants": "Yousifi",
+     "hasImage": true,
+     "imageUrl": "https://api.ctxzq48eta-easahussa1-p1-public.model-t.cc.commerce.ondemand.com/medias/300Wx300H-IPH-17-256-BK-ES.jpg?context=bWFzdGVyfGltYWdlc3w5MTE1fGltYWdlL2pwZWd8YURjeEwyZzRZaTh5T1RJME9UTTBOelUxTVRJMk1pOHpNREJYZURNd01FaGZTVkJJTFRFM0xUSTFOaTFDU3kxRlV5NXFjR2N8NzQzNjAyOTZlMTYwOGEyODYxZGUzZTE0MzdhMGE1MWJhYzYwNDcyN2IzZjZlZmFkZGIzMzBhMjQzMGEyYThlNA",
+     "offers": [
+      {
+       "r": "Yousifi",
+       "p": 294.9,
+       "c": "KWD",
+       "s": true,
+       "f": null
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "rank": 86,
+   "query": "aifon price kuwait",
+   "language": "ar-latin",
+   "category": "phones",
+   "intent": "deal",
+   "locale": "en",
+   "url": "https://ns539626.ip-144-217-72.net/results?q=aifon%20price%20kuwait",
+   "status": 200,
+   "ttfb": 1041,
+   "total": 2366,
+   "bytes": 74879,
+   "cards": 0,
+   "zero_kind": "finalized_before_answer",
+   "cardsWithImage": 0,
+   "cardsWithProxiedImage": 0,
+   "similar": false,
+   "cardDetail": []
+  },
+  {
+   "rank": 87,
+   "query": "cheap laptop kuwait",
+   "language": "en",
+   "category": "laptops",
+   "intent": "deal",
+   "locale": "en",
+   "url": "https://ns539626.ip-144-217-72.net/results?q=cheap%20laptop%20kuwait",
+   "status": 200,
+   "ttfb": 2428,
+   "total": 3058,
+   "bytes": 74924,
+   "cards": 0,
+   "zero_kind": "finalized_before_answer",
+   "cardsWithImage": 0,
+   "cardsWithProxiedImage": 0,
+   "similar": false,
+   "cardDetail": []
+  },
+  {
+   "rank": 88,
+   "query": "ارخص لابتوب",
+   "language": "ar",
+   "category": "laptops",
+   "intent": "deal",
+   "locale": "ar",
+   "url": "https://ns539626.ip-144-217-72.net/results?q=%D8%A7%D8%B1%D8%AE%D8%B5%20%D9%84%D8%A7%D8%A8%D8%AA%D9%88%D8%A8",
+   "status": 200,
+   "ttfb": 636,
+   "total": 4683,
+   "bytes": 88527,
+   "cards": 1,
+   "zero_kind": null,
+   "cardsWithImage": 1,
+   "cardsWithProxiedImage": 0,
+   "similar": false,
+   "cardDetail": [
+    {
+     "slug": "hp-omen-1tb",
+     "scope": null,
+     "intent": null,
+     "kwRetailers": 1,
+     "kwMerchants": "Yousifi",
+     "hasImage": true,
+     "imageUrl": "https://api.ctxzq48eta-easahussa1-p1-public.model-t.cc.commerce.ondemand.com/medias/300Wx300H-16-AM0029NE-3.jpg?context=bWFzdGVyfGltYWdlc3wxNzIzNHxpbWFnZS9qcGVnfGFHRXlMMmd3WVM4ek16WTVNemc0T0RFeE9EZ3hOQzh6TURCWGVETXdNRWhmTVRZdFFVMHdNREk1VGtVdE15NXFjR2N8NjJmZWVlNjI3MWYzYzkwN2E1N2M5ZDA3NGE2ZDM4YjFlNWJlOWI3ZDNkNzcwNWRmZjE5NTU3ZTFiMTdhMTI5Nw",
+     "offers": [
+      {
+       "r": "Yousifi",
+       "p": 599.9,
+       "c": "KWD",
+       "s": true,
+       "f": null
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "rank": 89,
+   "query": "labtob price kuwait",
+   "language": "ar-latin",
+   "category": "laptops",
+   "intent": "deal",
+   "locale": "en",
+   "url": "https://ns539626.ip-144-217-72.net/results?q=labtob%20price%20kuwait",
+   "status": 200,
+   "ttfb": 250,
+   "total": 2699,
+   "bytes": 75416,
+   "cards": 0,
+   "zero_kind": "finalized_before_answer",
+   "cardsWithImage": 0,
+   "cardsWithProxiedImage": 0,
+   "similar": false,
+   "cardDetail": []
+  },
+  {
+   "rank": 90,
+   "query": "tv price kuwait",
+   "language": "en",
+   "category": "tvs",
+   "intent": "deal",
+   "locale": "en",
+   "url": "https://ns539626.ip-144-217-72.net/results?q=tv%20price%20kuwait",
+   "status": 200,
+   "ttfb": 1685,
+   "total": 5624,
+   "bytes": 96836,
+   "cards": 2,
+   "zero_kind": null,
+   "cardsWithImage": 2,
+   "cardsWithProxiedImage": 0,
+   "similar": false,
+   "cardDetail": [
+    {
+     "slug": "sharp-led-fhd-android",
+     "scope": null,
+     "intent": null,
+     "kwRetailers": 1,
+     "kwMerchants": "Yousifi",
+     "hasImage": true,
+     "imageUrl": "https://api.ctxzq48eta-easahussa1-p1-public.model-t.cc.commerce.ondemand.com/medias/300Wx300H-2T-C43GH3000NX.jpg?context=bWFzdGVyfGltYWdlc3wyMTc1MnxpbWFnZS9qcGVnfGFHRmhMMmhrTXk4eU9UWTNNamMzTWpVek5ETXdNaTh6TURCWGVETXdNRWhmTWxRdFF6UXpSMGd6TURBd1RsZ3VhbkJufDA4NTc4NDZmNTk1ZjVlZGNiMWIyNmNiYTk2YWZkZWVkYTM3MTQ3YWJkM2U0MTk3OGE5ODMyYjMyZDcxOWUzOTM",
+     "offers": [
+      {
+       "r": "Yousifi",
+       "p": 69.9,
+       "c": "KWD",
+       "s": true,
+       "f": "2026-12-06T14:31:04.312Z"
+      }
+     ]
+    },
+    {
+     "slug": "google-tn43s55cgu",
+     "scope": null,
+     "intent": null,
+     "kwRetailers": 1,
+     "kwMerchants": "Yousifi",
+     "hasImage": true,
+     "imageUrl": "https://api.ctxzq48eta-easahussa1-p1-public.model-t.cc.commerce.ondemand.com/medias/300Wx300H-TN-43S55CGU.jpg?context=bWFzdGVyfGltYWdlc3wzMTk2N3xpbWFnZS9qcGVnfGFEZzVMMmd4T0M4ek16Z3dNREEyTlRZeE16ZzFOQzh6TURCWGVETXdNRWhmVkU0dE5ETlROVFZEUjFVdWFuQm58OGQyMDA0MjRjZDViYWUwYzg4ZGIxMTM1ZWZjZjY2MTNmYzMxYzc5NDhhNDMzZTljYWI5N2Q1MjAyODE5MzdlMw",
+     "offers": [
+      {
+       "r": "Yousifi",
+       "p": 79.9,
+       "c": "KWD",
+       "s": true,
+       "f": "2026-12-06T14:31:04.312Z"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "rank": 91,
+   "query": "تلفزيون رخيص",
+   "language": "ar",
+   "category": "tvs",
+   "intent": "deal",
+   "locale": "ar",
+   "url": "https://ns539626.ip-144-217-72.net/results?q=%D8%AA%D9%84%D9%81%D8%B2%D9%8A%D9%88%D9%86%20%D8%B1%D8%AE%D9%8A%D8%B5",
+   "status": 200,
+   "ttfb": 254,
+   "total": 2113,
+   "bytes": 98899,
+   "cards": 2,
+   "zero_kind": null,
+   "cardsWithImage": 2,
+   "cardsWithProxiedImage": 0,
+   "similar": false,
+   "cardDetail": [
+    {
+     "slug": "sharp-led-fhd-android",
+     "scope": null,
+     "intent": null,
+     "kwRetailers": 1,
+     "kwMerchants": "Yousifi",
+     "hasImage": true,
+     "imageUrl": "https://api.ctxzq48eta-easahussa1-p1-public.model-t.cc.commerce.ondemand.com/medias/300Wx300H-2T-C43GH3000NX.jpg?context=bWFzdGVyfGltYWdlc3wyMTc1MnxpbWFnZS9qcGVnfGFHRmhMMmhrTXk4eU9UWTNNamMzTWpVek5ETXdNaTh6TURCWGVETXdNRWhmTWxRdFF6UXpSMGd6TURBd1RsZ3VhbkJufDA4NTc4NDZmNTk1ZjVlZGNiMWIyNmNiYTk2YWZkZWVkYTM3MTQ3YWJkM2U0MTk3OGE5ODMyYjMyZDcxOWUzOTM",
+     "offers": [
+      {
+       "r": "Yousifi",
+       "p": 69.9,
+       "c": "KWD",
+       "s": true,
+       "f": null
+      }
+     ]
+    },
+    {
+     "slug": "google-skyworth55",
+     "scope": null,
+     "intent": null,
+     "kwRetailers": 1,
+     "kwMerchants": "Yousifi",
+     "hasImage": true,
+     "imageUrl": "https://api.ctxzq48eta-easahussa1-p1-public.model-t.cc.commerce.ondemand.com/medias/300Wx300H-LED-55Q7700G.jpg?context=bWFzdGVyfGltYWdlc3wyOTI2MHxpbWFnZS9qcGVnfGFHTTBMMmhpTkM4eE5qY3hPREF5T1RNNE9UZzFOQzh6TURCWGVETXdNRWhmVEVWRUxUVTFVVGMzTURCSExtcHdad3wyYzY0ZmMwN2M3M2U0ZmJmYmQyNTA5MzNlN2RkYWEyMTlkOTE4MGU3ZTQ4YjNhZjM1NGU3NzQ2YmM3OTNmZGQ3",
+     "offers": [
+      {
+       "r": "Yousifi",
+       "p": 139.9,
+       "c": "KWD",
+       "s": true,
+       "f": null
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "rank": 92,
+   "query": "tilfazyoun price kuwait",
+   "language": "ar-latin",
+   "category": "tvs",
+   "intent": "deal",
+   "locale": "en",
+   "url": "https://ns539626.ip-144-217-72.net/results?q=tilfazyoun%20price%20kuwait",
+   "status": 200,
+   "ttfb": 1627,
+   "total": 2408,
+   "bytes": 75596,
+   "cards": 0,
+   "zero_kind": "finalized_before_answer",
+   "cardsWithImage": 0,
+   "cardsWithProxiedImage": 0,
+   "similar": false,
+   "cardDetail": []
+  },
+  {
+   "rank": 93,
+   "query": "ps5 price kuwait",
+   "language": "en",
+   "category": "gaming",
+   "intent": "deal",
+   "locale": "en",
+   "url": "https://ns539626.ip-144-217-72.net/results?q=ps5%20price%20kuwait",
+   "status": 200,
+   "ttfb": 518,
+   "total": 2498,
+   "bytes": 75281,
+   "cards": 0,
+   "zero_kind": "finalized_before_answer",
+   "cardsWithImage": 0,
+   "cardsWithProxiedImage": 0,
+   "similar": false,
+   "cardDetail": []
+  },
+  {
+   "rank": 94,
+   "query": "سعر بلايستيشن 5",
+   "language": "ar",
+   "category": "gaming",
+   "intent": "deal",
+   "locale": "ar",
+   "url": "https://ns539626.ip-144-217-72.net/results?q=%D8%B3%D8%B9%D8%B1%20%D8%A8%D9%84%D8%A7%D9%8A%D8%B3%D8%AA%D9%8A%D8%B4%D9%86%205",
+   "status": 200,
+   "ttfb": 571,
+   "total": 2150,
+   "bytes": 91011,
+   "cards": 1,
+   "zero_kind": null,
+   "cardsWithImage": 1,
+   "cardsWithProxiedImage": 0,
+   "similar": false,
+   "cardDetail": [
+    {
+     "slug": "hori-fighting-stick-alpha-fstick-alpha-tk8-ps5",
+     "scope": null,
+     "intent": null,
+     "kwRetailers": 1,
+     "kwMerchants": "Xcite",
+     "hasImage": true,
+     "imageUrl": "https://cdn.media.amplience.net/s/xcite/547065-SET?img404=default&w=640&qlt=75&fmt=auto",
+     "offers": [
+      {
+       "r": "Xcite",
+       "p": 55.9,
+       "c": "KWD",
+       "s": true,
+       "f": null
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "rank": 95,
+   "query": "blaysteishan price kuwait",
+   "language": "ar-latin",
+   "category": "gaming",
+   "intent": "deal",
+   "locale": "en",
+   "url": "https://ns539626.ip-144-217-72.net/results?q=blaysteishan%20price%20kuwait",
+   "status": 200,
+   "ttfb": 1372,
+   "total": 3596,
+   "bytes": 75686,
+   "cards": 0,
+   "zero_kind": "finalized_before_answer",
+   "cardsWithImage": 0,
+   "cardsWithProxiedImage": 0,
+   "similar": false,
+   "cardDetail": []
+  },
+  {
+   "rank": 96,
+   "query": "washing machine price kuwait",
+   "language": "en",
+   "category": "appliances",
+   "intent": "deal",
+   "locale": "en",
+   "url": "https://ns539626.ip-144-217-72.net/results?q=washing%20machine%20price%20kuwait",
+   "status": 200,
+   "ttfb": 1212,
+   "total": 2365,
+   "bytes": 75351,
+   "cards": 0,
+   "zero_kind": "finalized_before_answer",
+   "cardsWithImage": 0,
+   "cardsWithProxiedImage": 0,
+   "similar": false,
+   "cardDetail": []
+  },
+  {
+   "rank": 97,
+   "query": "سعر غسالة",
+   "language": "ar",
+   "category": "appliances",
+   "intent": "deal",
+   "locale": "ar",
+   "url": "https://ns539626.ip-144-217-72.net/results?q=%D8%B3%D8%B9%D8%B1%20%D8%BA%D8%B3%D8%A7%D9%84%D8%A9",
+   "status": 200,
+   "ttfb": 1161,
+   "total": 3116,
+   "bytes": 90919,
+   "cards": 1,
+   "zero_kind": null,
+   "cardsWithImage": 1,
+   "cardsWithProxiedImage": 0,
+   "similar": false,
+   "cardDetail": [
+    {
+     "slug": "admiral-twin-tub-washing-machine-6kg",
+     "scope": null,
+     "intent": null,
+     "kwRetailers": 1,
+     "kwMerchants": "Yousifi",
+     "hasImage": true,
+     "imageUrl": "https://api.ctxzq48eta-easahussa1-p1-public.model-t.cc.commerce.ondemand.com/medias/300Wx300H-ADTT06KUWCP1-3.jpg?context=bWFzdGVyfGltYWdlc3wxMTAwNnxpbWFnZS9qcGVnfGFEZzVMMmczTXk4ek1UTXlNRE00TXpRNE9EQXpNQzh6TURCWGVETXdNRWhmUVVSVVZEQTJTMVZYUTFBeExUTXVhbkJufDJhODI3MmM3ODY3NWZkZDcyZGZlYjZlMjk4NmQ3ZDYzZDQxZWZjZjNjNDM5N2RhMWVmM2E2NTFjMjYyNDlmYzk",
+     "offers": [
+      {
+       "r": "Yousifi",
+       "p": 42.9,
+       "c": "KWD",
+       "s": true,
+       "f": null
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "rank": 98,
+   "query": "ghassala price kuwait",
+   "language": "ar-latin",
+   "category": "appliances",
+   "intent": "deal",
+   "locale": "en",
+   "url": "https://ns539626.ip-144-217-72.net/results?q=ghassala%20price%20kuwait",
+   "status": 200,
+   "ttfb": 1669,
+   "total": 3858,
+   "bytes": 75590,
+   "cards": 0,
+   "zero_kind": "finalized_before_answer",
+   "cardsWithImage": 0,
+   "cardsWithProxiedImage": 0,
+   "similar": false,
+   "cardDetail": []
+  },
+  {
+   "rank": 99,
+   "query": "perfume price kuwait",
+   "language": "en",
+   "category": "beauty",
+   "intent": "deal",
+   "locale": "en",
+   "url": "https://ns539626.ip-144-217-72.net/results?q=perfume%20price%20kuwait",
+   "status": 200,
+   "ttfb": 256,
+   "total": 2716,
+   "bytes": 75461,
+   "cards": 0,
+   "zero_kind": "finalized_before_answer",
+   "cardsWithImage": 0,
+   "cardsWithProxiedImage": 0,
+   "similar": false,
+   "cardDetail": []
+  },
+  {
+   "rank": 100,
+   "query": "سعر عطر",
+   "language": "ar",
+   "category": "beauty",
+   "intent": "deal",
+   "locale": "ar",
+   "url": "https://ns539626.ip-144-217-72.net/results?q=%D8%B3%D8%B9%D8%B1%20%D8%B9%D8%B7%D8%B1",
+   "status": 200,
+   "ttfb": 259,
+   "total": 1788,
+   "bytes": 75313,
+   "cards": 0,
+   "zero_kind": "empty_unexplained",
+   "cardsWithImage": 0,
+   "cardsWithProxiedImage": 0,
+   "similar": false,
+   "cardDetail": []
+  }
+ ]
+}
