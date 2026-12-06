@@ -55,6 +55,14 @@ export interface TrendingChipOptions {
   /** Remaining slots after the curated anchor; defaults to curated.length - 1. */
   slots?: number;
   minEligible?: number;
+  /** REEA-1818 — on the Arabic home the pills must read Arabic, so the
+   *  trending tail keeps only queries typed in Arabic script. */
+  script?: "any" | "arabic";
+}
+
+/** REEA-1818 — Arabic-script test for the AR chip row. */
+export function hasArabicScript(query: string): boolean {
+  return /[\u0600-\u06FF]/.test(query);
 }
 
 function truncate(query: string): string {
@@ -110,6 +118,7 @@ export function selectTrendingChips(
   for (const entry of report.top_queries) {
     const chip = toChip(entry.query);
     if (!chip.query) continue;
+    if (opts.script === "arabic" && !hasArabicScript(chip.query)) continue;
     const key = chip.query.toLowerCase();
     if (seen.has(key)) continue;
     seen.add(key);
@@ -123,20 +132,24 @@ export function selectTrendingChips(
   return [...lead, ...eligible.slice(0, slots)];
 }
 
-/** One baked row per instance/hour — memory-only, same contract as the
- *  health verdict and the rate-limit buckets: a new instance simply re-bakes. */
-let chipCache: { bakedAt: number; chips: TrendingChip[] } | null = null;
+/** One baked row per instance/hour/locale — memory-only, same contract as
+ *  the health verdict and the rate-limit buckets: a new instance simply
+ *  re-bakes. REEA-1818: EN and AR are separate rows. */
+const chipCache = new Map<string, { bakedAt: number; chips: TrendingChip[] }>();
 
-/** Drop the baked row so the next render re-reads the feed. Called by the
+/** Drop the baked rows so the next render re-reads the feed. Called by the
  *  hourly /api/health cron tick (AC2's invalidation hook). */
 export function invalidateTrendingChips(): void {
-  chipCache = null;
+  chipCache.clear();
 }
 
 export interface TrendingChipsLoaderOptions {
   now?: number;
   dir?: string;
   kv?: SharedKv | null;
+  /** REEA-1818 — EN and AR bake separate rows (their curated anchors and
+   *  eligible scripts differ), so the hourly memo is keyed by locale. */
+  locale?: "en" | "ar";
 }
 
 /**
@@ -149,16 +162,21 @@ export async function getTrendingChips(
   opts: TrendingChipsLoaderOptions = {},
 ): Promise<TrendingChip[]> {
   const now = opts.now ?? Date.now();
-  if (chipCache && now - chipCache.bakedAt < CHIP_CACHE_TTL_MS) {
-    return chipCache.chips;
+  const locale = opts.locale ?? "en";
+  const cached = chipCache.get(locale);
+  if (cached && now - cached.bakedAt < CHIP_CACHE_TTL_MS) {
+    return cached.chips;
   }
   let chips: TrendingChip[];
   try {
     const events = await readEvents({ dir: opts.dir, kv: opts.kv });
-    chips = selectTrendingChips(events, curated, { now });
+    chips = selectTrendingChips(events, curated, {
+      now,
+      script: locale === "ar" ? "arabic" : "any",
+    });
   } catch {
     chips = curated.map(toChip).filter((c) => c.query);
   }
-  chipCache = { bakedAt: now, chips };
+  chipCache.set(locale, { bakedAt: now, chips });
   return chips;
 }

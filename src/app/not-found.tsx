@@ -4,11 +4,12 @@
 // names the sheet explicitly; the layout link is what every document carries.
 import "./globals.css";
 import LocaleLink from "@/components/LocaleLink";
-import { getStrings } from "@/lib/i18n";
+import { getStrings, type Locale } from "@/lib/i18n";
+import { EXAMPLE_QUERIES } from "@/lib/example-queries";
 import { resolveRequestLocale } from "@/lib/i18n-server";
 
-/* Theme v1 §3.5: not-found gets the same care as the happy path. */
-const EXAMPLES = ["iPhone 17 Pro", "WH-1000XM6", "Scope II keyboard"];
+/* Theme v1 §3.5: not-found gets the same care as the happy path. REEA-1818 —
+   the example pills follow the page language, like the home hero. */
 
 export default async function NotFound() {
   const locale = await resolveRequestLocale();
@@ -22,7 +23,7 @@ export default async function NotFound() {
         {t.notFoundBody}
       </p>
       <div className="flex flex-wrap justify-center gap-4" style={{ marginTop: "var(--rc-space-4)" }}>
-        {EXAMPLES.map((q) => (
+        {(EXAMPLE_QUERIES[locale as Locale] ?? EXAMPLE_QUERIES.en).map((q) => (
           <LocaleLink
             key={q}
             href={`/results?q=${encodeURIComponent(q)}`}

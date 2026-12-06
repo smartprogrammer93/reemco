@@ -11,7 +11,8 @@ import { collectHomeDiscovery } from "@/lib/collect/home-discovery";
 // REEA-1078 S2 — dead-lane retirement for the chip pre-warm fan-outs.
 import { readRetiredLanes } from "@/lib/collect/lane-health";
 import { getTrendingChips } from "@/lib/trending-chips";
-import { getStrings } from "@/lib/i18n";
+import { getStrings, type Locale } from "@/lib/i18n";
+import { EXAMPLE_QUERIES } from "@/lib/example-queries";
 import { resolveRequestLocale } from "@/lib/i18n-server";
 import { localeAlternates } from "@/lib/locale-url";
 import { HOME_MARKET } from "@/lib/market";
@@ -29,7 +30,6 @@ import "./globals.css";
    search, then live discovery modules. Every module is populated from the
    same per-query live fan-out the results page runs — no bundled catalogue
    presented as live data. */
-const EXAMPLES = ["iPhone 17 Pro", "WH-1000XM6", "Scope II keyboard"];
 
 /**
  * REEA-1335 — one request-scoped home fan-out. `generateMetadata` needs the
@@ -40,7 +40,9 @@ const EXAMPLES = ["iPhone 17 Pro", "WH-1000XM6", "Scope II keyboard"];
 const loadHomeData = cache(async (locale: string) => {
   // REEA-542 Bet C — chip row: position 1 stays curated (the deterministic QA
   // anchor); the remaining slots come from the last-24h top queries.
-  const chips = await getTrendingChips(EXAMPLES);
+  const chips = await getTrendingChips(EXAMPLE_QUERIES[locale as Locale] ?? EXAMPLE_QUERIES.en, {
+    locale: locale === "ar" ? "ar" : "en",
+  });
   // REEA-437 — pre-resolve every rendered chip behind the homepage response:
   // each query gets the SAME live per-query fan-out the results page runs.
   // REEA-1078 S2 — the pre-warm runs obey the same dead-lane retirement set.
@@ -125,8 +127,8 @@ export default async function Home({
   // hreflang / share card built above (AC4).
   const params = await searchParams;
   const probe = carriedProbe(params.probe);
-  // REEA-279 — hero chrome from the static table; EXAMPLES stay the real
-  // query strings shoppers type, so they are content, not chrome.
+  // REEA-279 — hero chrome from the static table; the example queries stay
+  // the real strings shoppers type, so they are content, not chrome.
   const locale = await resolveRequestLocale();
   const t = getStrings(locale);
   const origin = siteOrigin();

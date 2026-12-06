@@ -1702,7 +1702,7 @@ a.rc-live-note {
 .rc-price-ruler {
  border: 1px solid var(--rc-line-strong); padding: 10px 12px; margin-block-start: 12px; color: var(--rc-primary); background: var(--rc-surface); }
 .rc-price-ruler figcaption {
- display: flex; align-items: baseline; justify-content: space-between; font: 600 12px/16px var(--rc-font-mono); letter-spacing: 0.12em; text-transform: uppercase; color: var(--rc-muted); }
+ display: flex; align-items: baseline; justify-content: space-between; font: 500 12px/16px var(--rc-font-body); color: var(--rc-muted); }
 .rc-price-ruler svg {
  inline-size: 100%; block-size: 64px; display: block; }
 .rc-price-ruler-legend {
@@ -2291,15 +2291,9 @@ body:has(.rc-dateline-strip) .site-header .rc-dateline {
 }
 .rc-image-caption {
   margin-block-start: 6px;
-  font: 600 12px/16px var(--rc-font-mono);
-  letter-spacing: 0.1em;
-  text-transform: uppercase;
+  font: 500 12px/16px var(--rc-font-body);
   color: var(--rc-muted);
   overflow-wrap: anywhere;
-}
-[dir="rtl"] .rc-image-caption {
-  letter-spacing: 0;
-  text-transform: none;
 }
 .rc-product-title-row {
   display: flex;
@@ -2527,14 +2521,8 @@ body:has(.rc-dateline-strip) .site-header .rc-dateline {
   flex: 1 1 auto;
 }
 .rc-alt-label {
-  font: 600 12px/16px var(--rc-font-mono);
-  letter-spacing: 0.1em;
-  text-transform: uppercase;
+  font: 500 12px/16px var(--rc-font-body);
   color: var(--rc-muted);
-}
-[dir="rtl"] .rc-alt-label {
-  letter-spacing: 0;
-  text-transform: none;
 }
 .rc-alt-name {
   font: 500 12px/16px var(--rc-font-body);
@@ -3291,7 +3279,7 @@ body:has(.rc-dateline-strip) .site-header .rc-dateline {
   flex: 1 1 auto;
 }
 .rc-alt-label {
-  font: 600 12px/14px var(--rc-font-mono);
+  font: 500 12px/14px var(--rc-font-body);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: clip;
@@ -4034,14 +4022,8 @@ body:has(.rc-dateline-strip) .site-header .rc-dateline {
   align-items: center;
   min-block-size: 44px;
   cursor: pointer;
-  font: 600 12px/16px var(--rc-font-mono);
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
+  font: 500 12px/16px var(--rc-font-body);
   color: var(--rc-muted);
-}
-[dir="rtl"] .rc-legend-summary {
-  letter-spacing: 0;
-  text-transform: none;
 }
 /* ---- <641: the same 5 fields stack into a two-row block, CTA on its own
    row, so nothing can intersect at 375 either. ---- */

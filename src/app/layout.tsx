@@ -196,8 +196,8 @@ export default async function RootLayout({ children }: LayoutProps<"/">) {
                 <p className="rc-disclosure">{t.footerDisclosure}</p>
                 <p className="rc-colophon-method">{t.marketLine}</p>
               </div>
-              <nav aria-label={t.colophonCompare}>
-                <h2>{t.colophonCompare}</h2>
+              <nav aria-label={t.colophonShop}>
+                <h2>{t.colophonShop}</h2>
                 <LocaleLink href="/results">{t.navCompare}</LocaleLink>
                 <LocaleLink href="/price-drops">{t.homeAllDrops}</LocaleLink>
                 <LocaleLink href="/#categories">{t.navCategories}</LocaleLink>

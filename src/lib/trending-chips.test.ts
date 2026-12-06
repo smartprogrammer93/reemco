@@ -222,3 +222,37 @@ describe("getTrendingChips — hourly bake + health-tick hook (AC2)", () => {
     cleanDir(dir);
   });
 });
+
+describe("REEA-1818 — the Arabic home keeps an Arabic chip row", () => {
+  const AR_CURATED = ["آيفون 17 برو", "غسالة", "لابتوب"];
+
+  it("selects only Arabic-script trending queries for the AR row", () => {
+    const now = Date.UTC(2026, 8, 10, 12, 0, 0);
+    const t = now - HOUR;
+    const events = [
+      ...searches("washing machine", 9, t),
+      ...searches("sony", 8, t),
+      ...searches("غسالة", 4, t),
+      ...searches("لابتوب", 3, t),
+      ...searches("ثلاجة", 2, t),
+    ];
+    const chips = selectTrendingChips(events, AR_CURATED, { now, script: "arabic" });
+    expect(chips.map((c) => c.query)).toEqual(["آيفون 17 برو", "غسالة", "لابتوب"]);
+    expect(chips.every((c) => /[\u0600-\u06FF]/.test(c.query))).toBe(true);
+  });
+
+  it("falls back to the Arabic curated set when the feed is English-only", async () => {
+    invalidateTrendingChips();
+    const dir = tmpDir();
+    const now = Date.UTC(2026, 8, 10, 12, 0, 0);
+    await appendEvents(
+      [...searches("washing machine", 5, now), ...searches("sony", 4, now)].map(
+        ({ query, type, result_count }) => ({ type, query, result_count }),
+      ),
+      { dir, kv: null, now },
+    );
+    const chips = await getTrendingChips(AR_CURATED, { now, dir, kv: null, locale: "ar" });
+    expect(chips.map((c) => c.query)).toEqual(AR_CURATED);
+    cleanDir(dir);
+  });
+});
