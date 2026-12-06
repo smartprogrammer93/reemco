@@ -854,3 +854,36 @@ jobs:
           $SSH "$TARGET" "sudo /opt/reemco/scripts/deploy-ledger.sh record-attempt $ARGS" \
             || echo "::warning::could not record the deploy attempt in the ledger (deploy outcome unchanged)"
           echo "recorded attempt: outcome=$OUTCOME failed_step=$FAILED_STEP gate=${GATE:-none} measured=${MEASURED:-n/a} budget=${BUDGET:-n/a}"
+
+      # Disk hygiene. Every deploy builds its image on the box, and nothing ever
+      # removed old ones: by 2026-12-06 there were 443 app images plus ~320 GB of
+      # build cache (371 GB of a 467 GB disk). Keep what serving and rollback need
+      # (the running image, every tag named in /etc/reemco/image-tag.env, and the
+      # newest 5 app images), drop older app images and dangling layers, and keep
+      # 48 h of build cache so the next build stays fast. A rollback to an older
+      # commit rebuilds it from that exact commit (see "Build image on host").
+      # Never fails the deploy.
+      - name: Prune old images and build cache on host
+        if: always()
+        continue-on-error: true
+        run: |
+          TARGET="${{ secrets.DEPLOY_USER || 'deploy' }}@${{ secrets.DEPLOY_HOST }}"
+          ssh -o BatchMode=yes -o ConnectTimeout=15 -o StrictHostKeyChecking=yes -i ~/.ssh/id_ed25519 "$TARGET" 'bash -s' <<'PRUNE'
+          set -uo pipefail
+          KEEP_NEWEST=5
+          echo "before: $(df -h / | tail -1)"
+          keep=$( {
+            docker ps --format '{{.Image}}' | grep '^reemco/app:'
+            grep -hoE '[0-9a-f]{40}' /etc/reemco/image-tag.env 2>/dev/null | sed 's#^#reemco/app:#'
+            docker images reemco/app --format '{{.CreatedAt}}|{{.Repository}}:{{.Tag}}' | sort -r | head -n "$KEEP_NEWEST" | cut -d'|' -f2
+          } | sort -u )
+          removed=0
+          for img in $(docker images reemco/app --format '{{.Repository}}:{{.Tag}}' | grep -v ':<none>$'); do
+            grep -qxF "$img" <<<"$keep" && continue
+            docker rmi "$img" >/dev/null 2>&1 && removed=$((removed + 1))
+          done
+          docker image prune -f >/dev/null 2>&1 || true
+          docker builder prune -f --filter until=48h >/dev/null 2>&1 || true
+          echo "removed $removed old app images; kept: $(tr '\n' ' ' <<<"$keep")"
+          echo "after:  $(df -h / | tail -1)"
+          PRUNE
