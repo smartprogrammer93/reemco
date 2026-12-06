@@ -59,6 +59,9 @@ let lastStart = 0;
 let queue: Promise<unknown> = Promise.resolve();
 let lastLaunchError = "";
 let resolvedTempDir = "";
+/** Chromium is recycled after this many navigations, before it leaks or dies. */
+let navigationsSinceRecycle = 0;
+const MAX_NAVIGATIONS = 40;
 
 function sleep(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));
@@ -172,6 +175,10 @@ async function getSharedBrowser(): Promise<{ browser: BrowserLike; context: Cont
 }
 
 async function fetchWithBrowser(url: string, timeoutMs: number): Promise<HeadlessPage> {
+  if (navigationsSinceRecycle >= MAX_NAVIGATIONS) {
+    await closeHeadless();
+    navigationsSinceRecycle = 0;
+  }
   const shared = await getSharedBrowser();
   if (!shared) {
     throw new Error(
@@ -181,6 +188,7 @@ async function fetchWithBrowser(url: string, timeoutMs: number): Promise<Headles
   const page = await shared.context.newPage();
   try {
     const response = await page.goto(url, { waitUntil: "domcontentloaded", timeout: timeoutMs });
+    navigationsSinceRecycle += 1;
     // Cloudflare's JS challenge paints "Just a moment..." first; wait for the
     // real document title before reading the body. A WAF block ("Attention
     // Required") never changes, so the bounded wait ends on it.
@@ -210,7 +218,21 @@ export async function headlessHtml(url: string, politeness: PolitenessConfig): P
     const wait = politeness.minGapMs - (Date.now() - lastStart);
     if (wait > 0) await sleep(wait);
     lastStart = Date.now();
-    return fetchWithBrowser(url, 45_000);
+    try {
+      return await fetchWithBrowser(url, 45_000);
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      // A crashed or timed-out browser is relaunched once for the same page;
+      // the ingest sweep should not lose a whole retailer to one Chromium
+      // renderer death.
+      if (/closed|timed out|timeout/i.test(message)) {
+        lastLaunchError = message;
+        await closeHeadless();
+        await sleep(1500);
+        return fetchWithBrowser(url, 45_000);
+      }
+      throw error;
+    }
   });
   queue = run.then(
     () => undefined,
