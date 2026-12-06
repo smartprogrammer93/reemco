@@ -15,7 +15,7 @@
 import {
   canonicalFields,
   consumableMergeCompatible,
-  mergeCompatible,
+  sameSkuCompatible,
 } from "@/lib/collect/canonical-product";
 import { isAccessoryTitle } from "@/lib/relevance";
 import { titleProductClasses } from "@/lib/scope-gate";
@@ -43,17 +43,19 @@ export interface GoldenPair {
 }
 
 /**
- * The merge gate the results page actually applies to two offers
- * (`buildGroups` in live-search.ts): same accessory class, then the canonical
- * tuple, then the narrow consumable rule. Category and price guards are
- * separate steps in the served pipeline; the title-only question this set
- * scores is "would these two offers land on one card".
+ * The CATALOG SKU gate Matcher v2 applies to two listings: same accessory
+ * class, then the canonical tuple INCLUDING colour and pack/capacity, then the
+ * narrow consumable rule. Colour-different and pack-different pairs are
+ * `variant_of`, not one product row: the golden set labels them `variant`, and
+ * the results shelf folds them into one family card with a selector. Category
+ * and price guards are separate steps in the served pipeline; the title-only
+ * question this set scores is "would these two listings be one product row".
  */
 export function decideMerge(aTitle: string, bTitle: string): MergeDecision {
   if (isAccessoryTitle(aTitle) !== isAccessoryTitle(bTitle)) return "separate";
   const a = canonicalFields(aTitle);
   const b = canonicalFields(bTitle);
-  if (mergeCompatible(a, b)) return "merge";
+  if (sameSkuCompatible(a, b)) return "merge";
   if (consumableMergeCompatible(aTitle, bTitle)) return "merge";
   return "separate";
 }

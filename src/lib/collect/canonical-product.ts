@@ -655,9 +655,21 @@ function modelNumberOf(title: string): string {
 const CAPACITY_RE =
   /(\d+(?:\.\d+)?)\s*(c\.?\s*f\.?\s*t?\.?|cu\.?\s*ft\.?|litres?|liters?|ltrs?|l|kgs?|ml|btu|tons?|ton)(?![a-z])/g;
 
+/** REEA-1784 — a pack multiplier in front of a size ("2 x 200 ml", "3x500g",
+ *  "Pack of 2 200ml"). Pack count is identity: a 200 ml jar and a 2 × 200 ml
+ *  pack are two variants, never one product (board case: Nivea Soft Cream). */
+const PACK_RE =
+  /(?:pack\s+of\s+)?(\d{1,2})\s*[x×]\s*(\d+(?:\.\d+)?)\s*(ml|l|g|kg|cl)(?![a-z])/g;
+
 function capacityOf(title: string): string {
+  const lower = title.toLowerCase();
+  // Retailers spell a decimal capacity with a space where the dot belongs
+  // ("3 28 CFT", "1 5 litres"). Fold that pair before matching, so the same
+  // fridge does not read as 3.28 CFT on one lane and 28 CFT on another
+  // (golden g0296/g0327).
+  const normalized = lower.replace(/(\d+)\s+(\d{1,2})\s*(cft|l|kg|ml|btu|ton)\b/g, "$1.$2 $3");
   const found = new Set<string>();
-  for (const match of title.toLowerCase().matchAll(CAPACITY_RE)) {
+  for (const match of normalized.matchAll(CAPACITY_RE)) {
     const rawUnit = match[2].replace(/[.\s]/g, "");
     const unit =
       rawUnit.startsWith("c") && rawUnit.includes("f") ? "cft"
@@ -665,6 +677,11 @@ function capacityOf(title: string): string {
       : rawUnit.startsWith("kg") ? "kg"
       : rawUnit;
     found.add(`${match[1]}${unit}`);
+  }
+  // The pack figure is added as its own capacity spelling; two identical packs
+  // agree, and a single 200 ml jar never equals a 2 × 200 ml pack.
+  for (const match of lower.matchAll(PACK_RE)) {
+    found.add(`${match[1]}x${match[2]}${match[3]}`);
   }
   // Sorted join: the merge compares one normalized spelling, never the order
   // the retailer happened to print its figures in.
@@ -1146,11 +1163,13 @@ export function compatibleFields(a: CanonicalFields, b: CanonicalFields): boolea
 }
 
 /**
- * REEA-1167 — the group-membership rule the results merge uses, lifted here
- * so every consumer of "the same product" (the grouping pass and the
- * seen-recently roll-up) reads ONE identity. Colours merge (REEA-254: colour
- * is not identity), the rest of the tuple must agree under the partial-match
- * rule above.
+ * REEA-1167 — the group-membership rule the live results merge uses, lifted
+ * here so every consumer of "the same card" (the grouping pass and the
+ * seen-recently roll-up) reads ONE identity. Colours merge into one FAMILY
+ * card (REEA-254: colour is not a product identity); the rest of the tuple must
+ * agree under the partial-match rule above. The catalog keeps colour as a
+ * VARIANT axis instead (`sameSkuCompatible` below), so each colourway is its
+ * own product row inside the family.
  */
 export function mergeCompatible(a: CanonicalFields, b: CanonicalFields): boolean {
   if (!compatibleFields({ ...a, color: "" }, { ...b, color: "" })) return false;
@@ -1162,6 +1181,20 @@ export function mergeCompatible(a: CanonicalFields, b: CanonicalFields): boolean
     return compatibleFields(a, b);
   }
   return true;
+}
+
+/**
+ * REEA-1784 (Recovery Plan §3.3 items 2/8) — the CATALOG SKU rule. A product
+ * row is one sellable variant: brand + model family + storage + colour +
+ * region/condition. Colour is a variant axis, not a free-for-all merge: a
+ * Silver and a Cosmic Orange iPhone, or five DualSense colourways, are five
+ * product rows linked to one family (`family_id`), so the card can offer a
+ * selector and prices are compared only inside a variant. `compatibleFields`
+ * already compares every stated attribute (colour and pack/capacity included);
+ * this name is the catalog's one call site for that rule.
+ */
+export function sameSkuCompatible(a: CanonicalFields, b: CanonicalFields): boolean {
+  return compatibleFields(a, b);
 }
 
 /**

@@ -277,3 +277,45 @@ describe("REEA-1269 — sitemap inventory fold", () => {
     expect(products.map((p) => p.canonicalId)).toContain("sony-wh-1000xm6");
   });
 });
+
+describe("REEA-1784 — a slug is never a product title", () => {
+  it("uses the retailer's real title for a day-slot identity", async () => {
+    const { listingIdentity } = await import("@/lib/collect/canonical-product");
+    const title = "Samsung Crystal UHD U8000F 4K 55 Inch";
+    const url = "https://www.xcite.com/samsung-crystal-uhd-u8000f/p";
+    mocks.readSnapshots.mockResolvedValue([
+      snapshot("samsung tv 55", "Xcite", [hit({ title, url })], {
+        days: [
+          {
+            observedAt: iso(3 * 60 * 60 * 1000),
+            offers: [{ price: 100, currency: "KWD", country: "KW", identity: listingIdentity(title, url) }],
+          },
+        ],
+      }),
+    ]);
+    const products = await foldStoredRounds(["samsung tv 55"], NOW);
+    expect(products.length).toBeGreaterThan(0);
+    expect(products[0].title).toBe(title);
+    expect(products[0].title).not.toContain("-");
+  });
+
+  it("falls back to the slug phrase only when the round has no matching title", async () => {
+    const { listingIdentity } = await import("@/lib/collect/canonical-product");
+    const title = "Samsung Crystal UHD U8000F 4K 55 Inch";
+    const url = "https://www.xcite.com/samsung-crystal-uhd-u8000f/p";
+    mocks.readSnapshots.mockResolvedValue([
+      snapshot("samsung tv 55", "Xcite", [], {
+        days: [
+          {
+            observedAt: iso(3 * 60 * 60 * 1000),
+            offers: [{ price: 100, currency: "KWD", country: "KW", identity: listingIdentity(title, url) }],
+          },
+        ],
+      }),
+    ]);
+    const products = await foldStoredRounds(["samsung tv 55"], NOW);
+    expect(products.length).toBeGreaterThan(0);
+    // No title evidence in this round: the slug phrase is the only honest name.
+    expect(products[0].title).toBe("samsung crystal uhdu8000f 4k");
+  });
+});

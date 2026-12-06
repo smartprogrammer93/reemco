@@ -5568,13 +5568,25 @@ function canonicalGroupIdentity(group: HitGroup): CanonicalFields {
 
 /** REEA-1140 — the ONE slug per merged SKU. Shared by the results card's
  *  product link and the PDP's exact-match resolution, so the same merge map
- *  produces both surfaces. */
+ *  produces both surfaces.
+ *
+ *  REEA-1784 — a model code the CARD TITLE prints wins over the fuzzy group
+ *  model line. Live defect: the card titled `UA55M80HAUXZN` linked to
+ *  `/product/samsung-mini-ledm70h-4k`, and `UA55M70HAUXZN` linked to `…m80h…`,
+ *  because the group's model line came from the shortest member title while the
+ *  card title came from another. The slug must name the code the card shows, so
+ *  a PDP click cannot land on a sibling model. */
 function slugOfGroup(group: HitGroup, fallbackTitle: string): string {
-  return productSlugFor(
-    canonicalGroupIdentity(group),
-    group.offers.map((o) => o.url),
-    fallbackTitle,
-  );
+  const fields = canonicalGroupIdentity(group);
+  const titleFields = canonicalFields(fallbackTitle);
+  if (titleFields.modelNumber) {
+    const code = titleFields.modelNumber;
+    if (fields.modelLine !== code && !fields.modelLine.split(" ").includes(code)) {
+      fields.modelLine = titleFields.modelLine || code;
+    }
+    if (!fields.brand && titleFields.brand) fields.brand = titleFields.brand;
+  }
+  return productSlugFor(fields, group.offers.map((o) => o.url), fallbackTitle);
 }
 
 /** REEA-254 color swatches — when a merged card's offers carry more than one

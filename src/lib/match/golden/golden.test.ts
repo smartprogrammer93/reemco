@@ -1,15 +1,16 @@
 /**
  * REEA-1785 — guardrails for the matcher golden set.
  *
- * These tests pin the answer key's integrity (500 real labelled pairs, the
- * known bad case present, Arabic coverage) and a floor on the precision the
- * current merge gate scores against it. They do NOT pin the exact score: a
- * matcher improvement must be allowed to raise it, a regression below the
- * floor must fail CI.
+ * These tests pin the answer key's integrity (504 labelled pairs, the known
+ * bad case present, Arabic coverage, the board's 2026-12-06 live-data cases)
+ * and a floor on the precision the current catalog gate scores against it.
+ * They do NOT pin the exact score: a matcher improvement must be allowed to
+ * raise it, a regression below the floor must fail CI.
  */
 import fs from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
+import { isVariantOf, matchAttributes } from "@/lib/match/attributes";
 import { decideMerge, judgeCard, scoreGolden, scoreSample, type GoldenPair, type SampledCard } from "./score";
 
 const GOLDEN = path.join(__dirname, "pairs.jsonl");
@@ -25,15 +26,15 @@ function readPairs(): GoldenPair[] {
 describe("golden set integrity", () => {
   const pairs = readPairs();
 
-  it("holds exactly 500 pairs with unique ids", () => {
-    expect(pairs).toHaveLength(500);
-    expect(new Set(pairs.map((p) => p.id)).size).toBe(500);
+  it("holds the committed pair count with unique ids", () => {
+    expect(pairs).toHaveLength(504);
+    expect(new Set(pairs.map((p) => p.id)).size).toBe(504);
   });
 
   it("has the committed label distribution", () => {
     const counts = { same: 0, variant: 0, different: 0 };
     for (const p of pairs) counts[p.label] += 1;
-    expect(counts).toEqual({ same: 200, variant: 150, different: 150 });
+    expect(counts).toEqual({ same: 181, variant: 172, different: 151 });
   });
 
   it("every pair is two real titled listings with provenance", () => {
@@ -71,7 +72,7 @@ describe("current merge gate against the answer key", () => {
   const score = scoreGolden(readPairs());
 
   it("publishes a basis with every rate", () => {
-    expect(score.total).toBe(500);
+    expect(score.total).toBe(504);
     expect(score.merges).toBeGreaterThan(0);
     expect(score.strict_precision).not.toBeNull();
     expect(score.family_precision).not.toBeNull();
@@ -150,5 +151,52 @@ describe("REEA-1771 — the Maggi/air-fryer class stays on separate cards", () =
     // (from 92.1% / 16 at the baseline); this floor catches a regression, not
     // the exact number.
     expect(score.false_merges).toBeLessThanOrEqual(1);
+  });
+});
+
+describe("board live-data cases (2026-12-06)", () => {
+  it("treats a Silver and a Cosmic Orange iPhone 17 Pro as two variants, not one SKU", () => {
+    const a = "apple iphone 17 pro 256gb silver";
+    const b = "apple iphone 17 pro 256gb cosmic orange";
+    expect(decideMerge(a, b)).toBe("separate");
+    expect(isVariantOf(matchAttributes(a), matchAttributes(b))).toBe(true);
+  });
+
+  it("treats the DualSense colourways as variants of one family", () => {
+    const a = "sony ps5 dualsense wireless controller galactic purple";
+    const b = "sony ps5 dualsense wireless controller volcanic red";
+    expect(decideMerge(a, b)).toBe("separate");
+    expect(isVariantOf(matchAttributes(a), matchAttributes(b))).toBe(true);
+  });
+
+  it("keeps two model codes apart even when one title omits its code", () => {
+    expect(
+      decideMerge(
+        "Samsung 55 Inch Mini LED 4K Vision AI TV 2026 UA55M70HAUXZN",
+        "Samsung 55 Inch Mini LED 4K Vision AI TV 2026 UA55M80HAUXZN",
+      ),
+    ).toBe("separate");
+    // A bare model code vs the other model: two models, no family fold.
+    expect(decideMerge("UA55M70HAUXZN", "Samsung Mini Led M80H 4K")).toBe("separate");
+  });
+
+  it("never merges a single jar across a pack multiplier", () => {
+    expect(decideMerge("nivea soft moisturising cream jar 200 ml", "nivea soft cream 2 x 200 ml")).toBe("separate");
+    expect(decideMerge("nivea soft cream 2 x 200 ml", "nivea soft cream 3 x 200 ml")).toBe("separate");
+  });
+
+  it("resolves the old slug phrase to the retailer's real title as one product", () => {
+    expect(decideMerge("Samsung Crystal Uhdu8000f 4k", "samsung crystal uhd u8000f 4k 55 inch")).toBe("merge");
+  });
+
+  it("keeps the board cases in the answer key with the right labels", () => {
+    const byId = new Map(readPairs().map((p) => [p.id, p]));
+    expect(byId.get("g0501")?.label).toBe("variant");
+    expect(byId.get("g0502")?.label).toBe("variant");
+    expect(byId.get("g0503")?.label).toBe("different");
+    expect(byId.get("g0504")?.label).toBe("same");
+    for (const id of ["g0166", "g0182", "g0310", "g0340", "g0348", "g0189", "g0226"]) {
+      expect(byId.get(id)?.label, id).toBe("variant");
+    }
   });
 });

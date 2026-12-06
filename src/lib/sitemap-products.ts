@@ -39,7 +39,7 @@ import {
   groupHitsAll,
   type SearchHit,
 } from "@/lib/collect/live-search";
-import { productSlugFor } from "@/lib/collect/canonical-product";
+import { listingIdentity, productSlugFor } from "@/lib/collect/canonical-product";
 import {
   diskCollectedQueries,
   readLatestSeenSnapshots,
@@ -266,10 +266,17 @@ export async function foldStoredRounds(
   // Tier 2 — the day history keeps ≤14 slots of per-offer merge identities.
   // When the latest rounds alone are thin (a quiet query), those identities
   // still name real SKUs the retailers served inside the window; minting their
-  // canonical slug keeps the long tail indexable. Identities carry no title, so
-  // the slug is the identity and the day slot is the observation stamp.
+  // canonical slug keeps the long tail indexable. The slot carries no title, so
+  // the title is read from the snapshot's own real hits when they name the same
+  // identity; the slug phrase is only the last resort. A slug is never a
+  // retailer title (board case: "Samsung Crystal Uhdu8000f 4k").
   if (byCanonical.size < SITEMAP_PRODUCT_TARGET) {
     for (const snapshot of snapshots) {
+      const titleBySlug = new Map<string, string>();
+      for (const hit of snapshot.hits) {
+        const slug = productSlugFor(listingIdentity(hit.title, hit.url).fields);
+        if (slug && hit.title.trim()) titleBySlug.set(slug, hit.title);
+      }
       for (const slot of snapshot.days) {
         const t = Date.parse(slot.observedAt);
         if (!Number.isFinite(t) || nowMs - t > SITEMAP_PRODUCT_OBSERVATION_WINDOW_MS) continue;
@@ -280,7 +287,7 @@ export async function foldStoredRounds(
           consider({
             canonicalId: canonicalProductIdForSlug(slug),
             productId: slug,
-            title: slug.replace(/-/g, " "),
+            title: titleBySlug.get(slug) ?? slug.replace(/-/g, " "),
             observedAtMs: t,
             offerCount: 1,
             sourceQuery: snapshot.query,

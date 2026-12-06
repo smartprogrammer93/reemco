@@ -3621,3 +3621,27 @@ describe("REEA-921 deepenSilent error exclusion (dead lanes off the convergence 
     expect(calls.filter((u) => u.includes("luluhypermarket.com")).length).toBeGreaterThan(0);
   });
 });
+
+describe("REEA-1784 — a model code in the card title wins over a fuzzy slug", () => {
+  it("does not swap the M70H/M80H slugs across two TV cards", () => {
+    const products = groupHits("samsung tv 55", [
+      hit({
+        title: "Samsung 55 Inch Mini LED 4K Vision AI TV 2026 UA55M80HAUXZN",
+        merchant: "Eureka",
+        price: 179.9,
+        url: "https://eureka.example/m80h",
+      }),
+      hit({
+        title: "Samsung 55 Mini LED M70H 4K Samsung Vision AI Smart TV 2026",
+        merchant: "Blink",
+        price: 179.9,
+        url: "https://blink.example/m70h",
+      }),
+    ]);
+    expect(products).toHaveLength(1);
+    // The representative title prints UA55M80HAUXZN; the slug must name that
+    // code, not the M70H model line the shortest member title contributed.
+    expect(products[0].title).toContain("UA55M80HAUXZN");
+    expect(products[0].productId).toContain("ua55m80hauxzn");
+  });
+});

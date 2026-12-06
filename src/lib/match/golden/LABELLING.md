@@ -1,6 +1,6 @@
 # Matcher golden set — labelling guide
 
-`pairs.jsonl` holds 500 labelled offer pairs used to score the product matcher
+`pairs.jsonl` holds 504 labelled offer pairs used to score the product matcher
 (match precision is the scoreboard number this set protects). Every pair is two
 **real Kuwait retailer titles** captured from production on 2026-12-06, plus the
 retailer and the shopper query it was found under. Nothing here is invented: if
@@ -140,15 +140,18 @@ ranking; family precision is the metric that tolerates that fold, which is why
 it is the published number. Do not compare strict precision to a served card
 count without saying so.
 
-## Baseline and known defects (2026-12-06, current matcher)
+## Baseline (Matcher v2, 2026-12-06)
 
-`--golden` on this set reports family precision 92.1% (186/202 merges), strict
-SKU precision 64.9% (131/202), same-pair recall 65.5% (131/200), and 16 false
-merges on `different` pairs. The false merges are dominated by one matcher
-defect: `canonicalFields()` returns an empty brand and empty model line for every
-`Black+Decker` / `Black and Decker` title, so every Black+Decker product merges
-with every other empty-identity title (Maggi seasoning, Sultan microwave
-container, Ferrari soccer ball, Waterpik flosser, …). A second defect makes
-`8GB RAM` parse as the storage of an iPad Pro that also states `256GB`, splitting
-same-SKU pairs. Both are recorded here as findings, not fixed in this ticket —
-the golden set exists to keep them visible.
+`--golden` on this set reports family precision 100% (162/162 merges), strict
+SKU precision 88.3% (143/162), same-pair recall 79.0% (143/181), and 0 false
+merges on 151 `different` pairs.
+
+The set was revised with the board's 2026-12-06 live-data findings: 20 pairs
+that stated a different colour or pack multiplier were relabelled `variant`
+(colour and pack are variant axes, never one SKU — the Nivea 200 ml jar vs the
+2 × 200 ml pack, the DualSense colourways, the iPhone Silver vs Cosmic Orange),
+and four board-case pairs were added (`g0501` Silver × Orange iPhone, `g0502`
+Galactic Purple × Volcanic Red DualSense, `g0503` M70H × M80H TV `different`,
+`g0504` the old slug phrase vs the retailer's real title `same`). The earlier
+92.1% / 16-false-merge baseline described the pre-v2 gate and is kept here as
+the comparison point.

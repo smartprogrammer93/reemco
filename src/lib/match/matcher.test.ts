@@ -288,7 +288,7 @@ describe("resolve — ambiguous pairs and review queue", () => {
     return raw({
       externalId: "quadra-s26-green:1",
       sourceUrl: "https://quadrastores.com/products/s26-green",
-      title: "Samsung Galaxy S26 Ultra 256GB Green 5G",
+      title: "Samsung Galaxy S26 Ultra 256GB Black 5G",
       identities: [],
       ...overrides,
     });
@@ -346,5 +346,126 @@ describe("attribute tuple", () => {
     expect(attrs.fields.modelLine).toContain("galaxy s26 ultra");
     expect(attrs.familyKey).toContain("galaxy s26 ultra");
     expect(attrs.variantKey).toContain("256gb");
+  });
+});
+
+describe("resolve — colour and pack variants (board 2026-12-06)", () => {
+  it("keeps two colourways as separate products linked to one family", async () => {
+    const black = await storeRawProduct(db, { retailerId: blinkId, runId }, raw());
+    const otherRun = await startRun(db, quadraId, "full");
+    const silver = await storeRawProduct(
+      db,
+      { retailerId: quadraId, runId: otherRun },
+      raw({
+        externalId: "quadra-s26-silver:1",
+        sourceUrl: "https://quadrastores.com/products/s26-silver",
+        title: "Samsung Galaxy S26 Ultra 256GB Silver",
+      }),
+    );
+    expect(silver.productId).not.toBe(black.productId);
+    const rows = await db.query<{ family_id: string | null }>(
+      "select family_id from products where id = $1",
+      [silver.productId],
+    );
+    expect(rows.rows[0]?.family_id).toBe(black.productId);
+    const reviews = await pendingReviews(db);
+    expect(reviews.some((row) => row.kind === "variant")).toBe(true);
+  });
+
+  it("never merges a single pack across a pack multiplier", async () => {
+    const single = await storeRawProduct(
+      db,
+      { retailerId: blinkId, runId },
+      raw({
+        externalId: "nivea-soft-200:1",
+        sourceUrl: "https://blink.com.kw/products/nivea-soft-200",
+        title: "Nivea Soft Moisturising Cream 200 ml",
+        brand: undefined,
+        identities: [],
+        priceKwd: "1.200",
+      }),
+    );
+    const otherRun = await startRun(db, quadraId, "full");
+    const pack = await storeRawProduct(
+      db,
+      { retailerId: quadraId, runId: otherRun },
+      raw({
+        externalId: "nivea-soft-2x200:1",
+        sourceUrl: "https://quadrastores.com/products/nivea-soft-2x200",
+        title: "Nivea Soft Cream 2 x 200 ml",
+        brand: undefined,
+        identities: [],
+        priceKwd: "2.400",
+      }),
+    );
+    expect(pack.productId).not.toBe(single.productId);
+    expect(pack.productCreated).toBe(true);
+    const titles = await db.query<{ title_en: string }>(
+      "select title_en from products where id = any($1::uuid[]) order by title_en",
+      [[single.productId, pack.productId]],
+    );
+    expect(titles.rows.map((row) => row.title_en)).toEqual([
+      "Nivea Soft Cream 2 x 200 ml",
+      "Nivea Soft Moisturising Cream 200 ml",
+    ]);
+  });
+});
+
+describe("resolve — re-ingesting an old merged card splits its variants", () => {
+  it("splits a colourway off a product whose stored model identity it shares, and converges on re-ingest", async () => {
+    const black = await storeRawProduct(
+      db,
+      { retailerId: blinkId, runId },
+      raw({
+        externalId: "tv-m80h-black:1",
+        sourceUrl: "https://blink.com.kw/products/tv-m80h-black",
+        title: "Samsung 55 Inch Mini LED 4K Vision AI TV 2026 UA55M80HAUXZN Black",
+        brand: "Samsung",
+        categorySlug: "tv",
+        attributes: {},
+        identities: [],
+        priceKwd: "179.900",
+      }),
+    );
+    const otherRun = await startRun(db, quadraId, "full");
+    const silver = await storeRawProduct(
+      db,
+      { retailerId: quadraId, runId: otherRun },
+      raw({
+        externalId: "tv-m80h-silver:1",
+        sourceUrl: "https://quadrastores.com/products/tv-m80h-silver",
+        title: "Samsung 55 Inch Mini LED 4K Vision AI TV 2026 UA55M80HAUXZN Silver",
+        brand: "Samsung",
+        categorySlug: "tv",
+        attributes: {},
+        identities: [],
+        priceKwd: "189.900",
+      }),
+    );
+    expect(silver.productId).not.toBe(black.productId);
+    const family = await db.query<{ family_id: string | null }>(
+      "select family_id from products where id = $1",
+      [silver.productId],
+    );
+    expect(family.rows[0]?.family_id).toBe(black.productId);
+
+    // Re-ingest the same silverway: the alias now points at the variant, so no
+    // third product is minted.
+    const again = await storeRawProduct(
+      db,
+      { retailerId: quadraId, runId: await startRun(db, quadraId, "full") },
+      raw({
+        externalId: "tv-m80h-silver:1",
+        sourceUrl: "https://quadrastores.com/products/tv-m80h-silver",
+        title: "Samsung 55 Inch Mini LED 4K Vision AI TV 2026 UA55M80HAUXZN Silver",
+        brand: "Samsung",
+        categorySlug: "tv",
+        attributes: {},
+        identities: [],
+        priceKwd: "189.900",
+      }),
+    );
+    expect(again.productId).toBe(silver.productId);
+    expect((await db.query("select 1 from products")).rows).toHaveLength(2);
   });
 });
