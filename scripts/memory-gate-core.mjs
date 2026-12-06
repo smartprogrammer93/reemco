@@ -9,7 +9,7 @@
  * the gate therefore drove ONE /results query, not the documented forty, and
  * the only thing it really measured was whether a single `/api/echo` read
  * answered within 60 s. On run 47398621381 that read timed out, the deploy
- * rolled back a head QA had already verified, and the ledger row that
+ * rolled back a head QA had already verified, and the recorded row that
  * explained it carried the PAGE-WEIGHT numbers (263910 B vs 640000 B) because
  * the attempt mapper copies them beside any failure. 263910 < 640000 is the
  * page-weight gate PASSING; it was never a memory comparison.
@@ -25,7 +25,7 @@
  * anonBytes/limitBytes, `usedPercent` includes reclaimable page cache.
  */
 
-/** The deploy workflow's step label and the ledger gate label. */
+/** The gate's step label. */
 export const GATE_LABEL = "Memory headroom gate (REEA-1250)";
 
 /** Documented burst: distinct /results queries that exercise the fan-out. */
@@ -248,7 +248,7 @@ export function evaluateSettled({ before, settled, config = {} }) {
 }
 
 /**
- * Machine-readable gate result for the deploy-attempt ledger. The mapper reads
+ * Machine-readable gate result for the workflow run log.
  * `measured`/`budget`/`problems` from here when the memory gate is the failed
  * step, so the published comparison is the memory one and never page weight.
  */

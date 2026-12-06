@@ -33,7 +33,7 @@
  *   1 = a real memory regression (the deploy workflow rolls back on it).
  *   2 = the gate could not MEASURE — every `/api/echo` attempt timed out or
  *       answered non-200. Deliberately conservative: an unmeasured build is
- *       not promoted. The result document says "unmeasured", so the ledger
+ *       not promoted. The result document says "unmeasured", so the run log
  *       never presents a probe timeout as a memory comparison.
  *
  * Throttle-aware: the app's per-IP page gate answers 429 + Retry-After, so the

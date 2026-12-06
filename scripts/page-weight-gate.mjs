@@ -57,7 +57,7 @@ const HERE = path.dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT = path.resolve(HERE, "..");
 const FIXTURE = path.join(HERE, "page-weight-fixture.cjs");
 const RESULTS_PATH = "/results?q=iphone+17+pro";
-/** REEA-1392 — machine-readable gate result for the deploy failure ledger. */
+/** Machine-readable gate result for the workflow run log. */
 const RESULT_FILE = process.env.PAGE_WEIGHT_RESULT_FILE ?? path.join(REPO_ROOT, "page-weight-result.json");
 
 /**
@@ -341,10 +341,9 @@ function record(result, problems, source) {
       `source=${source} status=${problems.length === 0 ? "PASS" : "FAIL"}`,
   );
   for (const p of problems) fail(p);
-  // REEA-1392 — a machine-readable result beside the human line, so the deploy
-  // workflow's failure path can record the gate + measured-vs-budget numbers in
-  // the ledger (`deploy-ledger.sh record-attempt`) instead of leaving the
-  // reason in CI logs only.
+  // A machine-readable result beside the human line, so the workflow run log
+  // carries the gate + measured-vs-budget numbers instead of leaving the reason
+  // in CI logs only.
   try {
     writeFileSync(
       RESULT_FILE,
