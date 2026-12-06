@@ -60,28 +60,28 @@ const SAMPLE_QUERIES: [string, "en" | "ar"][] = [
   ["لابتوب", "ar"], ["تلفزيون", "ar"], ["غسالة", "ar"], ["ثلاجة", "ar"],
   ["مكيف", "ar"], ["خلاط", "ar"], ["مكنسة", "ar"], ["حليب", "ar"],
   ["تمر", "ar"], ["قهوة", "ar"], ["طابعة", "ar"], ["راوتر", "ar"],
-  // brand + department queries widen the matched-card population; the shelf
-  // leads with comparisons, so a brand query is the cheapest way to find cards
-  // that carry two Kuwait retailers.
+  // Brand/department queries widen the matched-card population; the shelf leads
+  // with comparisons, so a brand query is the cheapest way to find cards that
+  // carry two Kuwait retailers. The list is capped at 100 fixed queries: the
+  // sampler makes one sequential request per query, and Working Rules B5 caps
+  // production traffic at ~100 requests per ticket. A fixed list keeps the
+  // weekly population comparable.
   ["iphone", "en"], ["samsung galaxy", "en"], ["apple watch", "en"], ["lenovo", "en"],
-  ["dell", "en"], ["asus", "en"], ["nike", "en"], ["adidas", "en"], ["pampers", "en"],
-  ["huggies", "en"], ["dettol", "en"], ["clorox", "en"], ["nestle", "en"], ["kdd", "en"],
-  ["nadec", "en"], ["americana", "en"], ["sunbulah", "en"], ["lurpak", "en"],
-  ["nescafe", "en"], ["red bull", "en"], ["pepsi", "en"], ["coca cola", "en"],
-  ["lays", "en"], ["kitkat", "en"], ["cadbury", "en"], ["oreo", "en"], ["vaseline", "en"],
-  ["gillette", "en"], ["oral b", "en"], ["sensodyne", "en"], ["loreal paris", "en"],
-  ["maybelline", "en"], ["cerave", "en"], ["la roche posay", "en"], ["bioderma", "en"],
-  ["eucerin", "en"], ["baby", "en"], ["chocolate", "en"], ["snacks", "en"],
-  ["water bottle", "en"], ["towel", "en"], ["bedding", "en"], ["cookware", "en"],
-  ["cutlery", "en"], ["storage", "en"], ["cleaning", "en"], ["laundry", "en"],
-  ["hair dryer", "en"], ["straightener", "en"], ["trimmer", "en"], ["massage", "en"],
-  ["treadmill", "en"], ["dumbbell", "en"], ["yoga mat", "en"], ["bicycle", "en"],
-  ["car seat", "en"], ["stroller", "en"], ["toys", "en"], ["lego", "en"],
-  ["backpack", "en"], ["wallet", "en"], ["sunglasses", "en"], ["watch", "en"],
-  ["jewelry", "en"], ["gold", "en"], ["abaya", "en"], ["shoes", "en"],
-  ["perfume men", "en"], ["oud", "en"], ["bakhoor", "en"], ["سلة", "ar"],
-  ["مناديل", "ar"], ["مياه", "ar"], ["شوكولاتة", "ar"], ["حفاضات", "ar"],
+  ["dell", "en"], ["asus", "en"], ["nike", "en"], ["adidas", "en"], ["shoes", "en"],
+  ["pampers", "en"], ["huggies", "en"], ["baby", "en"], ["toys", "en"], ["lego", "en"],
+  ["dettol", "en"], ["clorox", "en"], ["cleaning", "en"], ["laundry", "en"],
+  ["towel", "en"], ["bedding", "en"], ["cookware", "en"], ["water bottle", "en"],
+  ["nestle", "en"], ["kdd", "en"], ["nadec", "en"], ["lurpak", "en"],
+  ["nescafe", "en"], ["lays", "en"], ["kitkat", "en"], ["cadbury", "en"],
 ];
+
+// The production budget is ~100 requests per ticket (Working Rules B5), and the
+// sampler spends one request per query. Fail loudly rather than silently blow it.
+if (SAMPLE_QUERIES.length > 100) {
+  throw new Error(
+    `SAMPLE_QUERIES has ${SAMPLE_QUERIES.length} entries; the production budget is ~100 requests per ticket`,
+  );
+}
 
 function arg(name: string): string | null {
   const i = process.argv.indexOf(`--${name}`);
@@ -296,6 +296,7 @@ async function runSample(): Promise<void> {
   const week = arg("week") ?? isoWeek(new Date());
   const limit = Number(arg("limit") ?? "200");
   const cards: SampledCard[] = [];
+  console.log(`Sampling ${SAMPLE_QUERIES.length} queries sequentially (1 request at a time)`);
   for (const [query, lang] of SAMPLE_QUERIES) {
     const got = await fetchCards(query, lang);
     console.log(`  ${query} (${lang}): ${got.length} cards`);
