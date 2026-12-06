@@ -36,7 +36,10 @@ export async function GET() {
          (select count(*)::int from images where status = 'stored') as images_stored,
          (select count(*)::int from images where status = 'pending') as images_pending,
          (select count(*)::int from images where status = 'failed') as images_failed,
-         (select coalesce(sum(bytes), 0)::bigint::int from images where status = 'stored') as stored_bytes,
+         -- The stored renditions' total weight. bigint: the catalog crossed
+         -- 2 GiB, and an ::int cast made the whole endpoint answer 500
+         -- ("integer out of range") instead of a number.
+         (select coalesce(sum(bytes), 0)::bigint::double precision from images where status = 'stored') as stored_bytes,
          -- Recovery Plan §3.4 acceptance: the share of catalog products that
          -- resolve to a stored photo. A product with any stored image counts;
          -- the fallback chain (own photo -> another retailer's photo of the
