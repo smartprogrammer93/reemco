@@ -4176,17 +4176,34 @@ body:has(.rc-dateline-strip) .site-header .rc-dateline {
 
 
 /* ==========================================================================
-   Plan §5.4 — the bank-card / coupon term that applies to an offer row. It
-   sits under the retailer wordmark inside the row's 63px retailer cell, and
-   links to the page the term was read from. A promotion never moves a price,
-   so it is a note, not a figure.
+   Plan §5.4 — the bank-card / coupon term that applies to an offer row. The
+   term is its own line inside the retailer cell: the store wordmark keeps its
+   full width and the row grows to fit, so neither the name nor the value is
+   clipped. The line links to the page the term was read from. A promotion
+   never moves a price, so it is a note, not a figure.
    ========================================================================== */
+.rc-offers-table .rc-offer-row .rc-offer-cell.is-retailer,
+.rc-product-main .rc-offers-table .rc-offer-row .rc-offer-cell.is-retailer {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: center;
+  gap: 2px;
+  overflow: visible;
+}
+.rc-offers-table .rc-offer-row .rc-offer-cell.is-retailer .rc-retailer-name,
+.rc-offers-table .rc-offer-row .rc-offer-cell.is-retailer .rc-retailer-name .logo,
+.rc-product-main .rc-offers-table .rc-offer-row .rc-offer-cell.is-retailer .rc-retailer-name,
+.rc-product-main .rc-offers-table .rc-offer-row .rc-offer-cell.is-retailer .rc-retailer-name .logo {
+  max-inline-size: 100%;
+  overflow: visible;
+  text-overflow: clip;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
 .rc-offer-promo {
   display: block;
-  margin-block-start: 2px;
   max-inline-size: 100%;
-  /* The term is the point: let it wrap inside the retailer cell instead of
-     ellipsising "Gulf Bank car…" and hiding the value. */
   overflow-wrap: anywhere;
   font: 600 12px/15px var(--rc-font-body);
   color: var(--rc-accent);

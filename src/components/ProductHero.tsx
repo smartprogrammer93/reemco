@@ -378,13 +378,19 @@ function HeroOfferRow({
             rank={0}
             itemId={offer.merchant}
             retailer={offer.merchant}
+            aria-label={fill(t.offerGoTo, { x: offer.merchant })}
             className={`${primary ? "btn-primary" : "btn-secondary"} focusable rc-offer-cta`}
           >
-            {fill(t.offerGoTo, { x: offer.merchant })}
+            {t.goToStore}
           </TrackedOutboundLink>
         ) : (
-          <button type="button" className="btn-secondary rc-offer-cta" disabled>
-            {fill(t.offerGoTo, { x: offer.merchant })}
+          <button
+            type="button"
+            className="btn-secondary rc-offer-cta"
+            aria-label={fill(t.offerGoTo, { x: offer.merchant })}
+            disabled
+          >
+            {t.goToStore}
           </button>
         )}
       </div>
