@@ -127,6 +127,16 @@ describe("catalog search", () => {
       imageUrls: ["https://cdn.shopify.com/washer.jpg"],
       priceKwd: "199.900",
     });
+    await write({
+      externalId: "iphone-wallet",
+      sourceUrl: "https://blink.com.kw/products/iphone-wallet",
+      title: "Apple iPhone 17 Pro FineWoven Wallet with MagSafe - Black",
+      brand: "Apple",
+      categorySlug: "phones",
+      identities: [{ kind: "mpn", value: "MW4W3", scope: "global" }],
+      imageUrls: ["https://cdn.shopify.com/wallet.jpg"],
+      priceKwd: "29.900",
+    });
   }, 120_000);
 
   afterAll(async () => {
@@ -159,13 +169,18 @@ describe("catalog search", () => {
     expect(result.products.some((product) => /Nutricook/i.test(product.titleEn))).toBe(false);
   });
 
-  it("returns every storage variant of a model, not only the first one", async () => {
+  it("returns every storage variant of a model and leads with the device, not its accessories", async () => {
     const result = await searchCatalog(catalog.db, { query: "iphone 17 pro", now: NOW });
-    expect(result.products.filter((product) => /iPhone 17 Pro/i.test(product.titleEn)).length).toBe(3);
+    expect(result.intent).toBe("model");
+    const phones = result.products.filter((product) => !product.isAccessory && /iPhone 17 Pro/i.test(product.titleEn));
+    expect(phones.length).toBe(3);
     const titles = result.products.map((product) => product.titleEn).join(" | ");
     expect(titles).toContain("256GB");
     expect(titles).toContain("512GB");
     expect(titles).toContain("1TB");
+    expect(result.products[0]?.isAccessory).toBe(false);
+    const wallet = result.products.find((product) => /Wallet/i.test(product.titleEn));
+    expect(wallet?.isAccessory).toBe(true);
   });
 
   it("resolves a generic shelf word to its category, ranked by offers", async () => {
@@ -185,7 +200,8 @@ describe("catalog search", () => {
 
   it("bridges the Arabic-in-Latin spelling of a model", async () => {
     const result = await searchCatalog(catalog.db, { query: "aifon 17 pro", now: NOW });
-    expect(result.products.filter((product) => /iPhone 17 Pro/i.test(product.titleEn)).length).toBe(3);
+    const phones = result.products.filter((product) => !product.isAccessory && /iPhone 17 Pro/i.test(product.titleEn));
+    expect(phones.length).toBe(3);
   });
 
   it("finds a product by its model number identity", async () => {

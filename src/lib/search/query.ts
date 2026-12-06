@@ -207,9 +207,16 @@ export function buildSearchQuery(raw: string): SearchQuery {
     ...tokens.filter((token) => /^[a-z]+\d+[a-z0-9]*$/i.test(token) || /^\d+[a-z]+$/i.test(token)),
   ])].map((token) => token.toUpperCase());
 
+  // A model-family token plus a generation/spec number is a model query, even
+  // when the number is bare ("iphone 17 pro", "galaxy s24", "macbook air m4").
+  // That turns on the accessory guard, so an iPhone wallet cannot lead the
+  // phone shelf.
+  const modelIntent =
+    analysis.modelIntent || (analysis.modelBrand !== null && tokens.some((token) => /\d/.test(token)));
+
   const intent: SearchIntent = analysis.brand
     ? "brand"
-    : analysis.modelIntent
+    : modelIntent
       ? "model"
       : analysis.category
         ? "category"
@@ -218,7 +225,7 @@ export function buildSearchQuery(raw: string): SearchQuery {
   // A brand filter is the hard guard: a brand-qualified query must not return
   // another brand. The model family brand is a ranking signal only.
   const effectiveBrand = analysis.brand ?? null;
-  const effectiveCategory = !analysis.brand && !analysis.modelIntent ? analysis.category : null;
+  const effectiveCategory = !analysis.brand && !modelIntent ? analysis.category : null;
 
   return {
     raw: trimmed,

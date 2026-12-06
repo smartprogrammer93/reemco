@@ -45,7 +45,7 @@ export const TERM_EXPANSIONS: readonly TermExpansion[] = [
     category: "air-fryers",
   },
   {
-    terms: ["washing machine", "washing machines", "washer", "غسالة", "غساله", "غسالة ملابس", "غساله ملابس"],
+    terms: ["washing machine", "washing machines", "washer", "ghassala", "ghasala", "ghassaleh", "غسالة", "غساله", "غسالة ملابس", "غساله ملابس"],
     forms: ["washing machine", "washer"],
     category: "washing-machines",
   },
@@ -60,7 +60,7 @@ export const TERM_EXPANSIONS: readonly TermExpansion[] = [
     category: "tv",
   },
   {
-    terms: ["laptop", "laptops", "notebook", "لابتوب", "حاسوب"],
+    terms: ["laptop", "laptops", "notebook", "labtob", "laptob", "labtop", "لابتوب", "حاسوب"],
     forms: ["laptop", "notebook"],
     category: "laptops",
   },

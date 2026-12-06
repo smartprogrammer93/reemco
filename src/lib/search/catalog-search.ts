@@ -40,7 +40,7 @@ export const SEARCH_RESULT_LIMIT = 200;
  *  and wheels are the console class the board measured, so they are named
  *  here rather than widening the shared matcher guard. */
 const SEARCH_ACCESSORY_RE =
-  /\b(controllers?|gamepads?|joysticks?|racing wheel|steering wheel|charging (?:station|dock)|headset|earbuds?|disc drive|blu-?ray|gift card|network card|psn card|subscription)\b/i;
+  /\b(controllers?|gamepads?|joysticks?|racing wheel|steering wheel|charging (?:station|dock)|headset|earbuds?|disc drive|blu-?ray|gift card|network card|psn card|subscription|wallet|pouch|sleeve|strap|band)\b/i;
 
 const SEARCH_GAME_RE = /\b(game|games)\b/i;
 
