@@ -40,21 +40,21 @@ export function CategoryTile({
       href={href}
       className={`flex flex-col items-center justify-center rounded-lg border border-line bg-surface text-center shadow-e1 transition-[border-color,box-shadow] duration-[120ms] hover:border-line-strong hover:shadow-e2 ${
         compact
-          ? "min-h-[96px] gap-1 px-2 pb-2 pt-2 md:min-h-[220px] md:gap-2 md:px-3.5 md:pb-3 md:pt-3.5"
+          ? "min-h-[88px] gap-1 px-2 pb-1.5 pt-1.5 md:min-h-[220px] md:gap-2 md:px-3.5 md:pb-3 md:pt-3.5"
           : "min-h-[176px] gap-2 px-2.5 pb-3 pt-3.5 md:min-h-[220px] md:px-3.5"
       }`}
     >
       <span
         className={`flex items-center justify-center bg-brand-50 ${
           compact
-            ? "h-12 w-12 rounded-[16px] md:h-[120px] md:w-[120px] md:rounded-[30px]"
+            ? "h-10 w-10 rounded-[16px] md:h-[120px] md:w-[120px] md:rounded-[30px]"
             : "h-[88px] w-[88px] rounded-[22px] md:h-[120px] md:w-[120px] md:rounded-[30px]"
         }`}
       >
         <img
           src={illustrationSrc}
           alt=""
-          className={`object-contain ${compact ? "h-8 w-8 md:h-[88px] md:w-[88px]" : "h-[64px] w-[64px] md:h-[88px] md:w-[88px]"}`}
+          className={`object-contain ${compact ? "h-7 w-7 md:h-[88px] md:w-[88px]" : "h-[64px] w-[64px] md:h-[88px] md:w-[88px]"}`}
         />
       </span>
       <span

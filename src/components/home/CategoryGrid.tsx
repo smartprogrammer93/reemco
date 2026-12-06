@@ -20,7 +20,7 @@ export function CategoryGrid({ locale }: { locale: Locale }) {
   const copy = homeCopy(locale);
   const tiles = homeCategoryTiles(locale);
   return (
-    <section id="categories" aria-labelledby="home-categories-title" className="mt-6 md:mt-12">
+    <section id="categories" aria-labelledby="home-categories-title" className="mt-4 md:mt-12">
       <div className="flex flex-wrap items-end justify-between gap-2">
         <div>
           <h2

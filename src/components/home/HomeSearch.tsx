@@ -171,7 +171,7 @@ export function HomeSearch({
             aria-autocomplete="list"
             aria-activedescendant={open ? activeId : undefined}
             aria-describedby={failed ? `${listId}-error` : undefined}
-            className="h-11 w-full rounded-md border border-line bg-surface pe-11 ps-3 text-[15px] text-ink shadow-e1 placeholder:text-ink-subtle focus-visible:border-brand-600"
+            className="h-11 w-full rounded-md border border-line bg-surface pe-11 ps-3 text-[15px] text-ink text-ellipsis shadow-e1 placeholder:text-ink-subtle focus-visible:border-brand-600"
           />
           <span
             aria-hidden

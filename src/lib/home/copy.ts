@@ -59,7 +59,7 @@ const en: HomeCopy = {
   h1: "Compare before you buy.",
   sub: "Real prices from Kuwait stores — delivery, warranty and stock, side by side.",
   chips: ["iPhone 17 Pro", "Air fryer", "PlayStation 5", "Washing machine"],
-  searchPlaceholder: "Search iPhone, washing machine, TV…",
+  searchPlaceholder: "Search iPhone, TV, groceries…",
   searchLabel: "Search for a product",
   searchButton: "Search",
   searchError: "Search is unavailable right now — press Enter to search.",

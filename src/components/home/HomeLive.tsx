@@ -49,7 +49,7 @@ export function FreshnessFallback() {
 function PriceDropsRail({ locale, data }: { locale: Locale; data: HomePageData }) {
   const copy = homeCopy(locale);
   return (
-    <section aria-labelledby="home-drops-title" className="mt-6 md:mt-12">
+    <section aria-labelledby="home-drops-title" className="mt-4 md:mt-12">
       <div className="flex flex-wrap items-end justify-between gap-2">
         <div>
           <h2
@@ -177,13 +177,13 @@ function RetailerPanel({ locale, data }: { locale: Locale; data: HomePageData })
         {data.retailers.map((retailer) => (
           <li
             key={retailer.name}
-            className="flex h-11 min-w-[96px] items-center justify-center rounded-md border border-line bg-surface px-2"
+            className="flex h-11 w-[96px] items-center justify-center rounded-md border border-line bg-surface px-2"
           >
             {retailer.markSrc ? (
               <img
                 src={retailer.markSrc}
                 alt={retailer.name}
-                className="h-6 max-w-[88px] object-contain dark:invert"
+                className="h-6 max-w-[80px] object-contain dark:invert"
               />
             ) : (
               <span className="truncate text-[11.5px] font-semibold text-ink-muted">{retailer.name}</span>
@@ -242,7 +242,7 @@ const bar =
 export function HomeLiveSkeleton({ locale }: { locale: Locale }) {
   const message = locale === "ar" ? "جارٍ تحميل العروض…" : "Loading offers…";
   return (
-    <div aria-busy="true" aria-live="polite" className="mt-6 md:mt-12">
+    <div aria-busy="true" aria-live="polite" className="mt-4 md:mt-12">
       <span className="sr-only">{message}</span>
       <div className="flex gap-3 overflow-hidden md:grid md:grid-cols-4 md:gap-5">
         {Array.from({ length: 4 }).map((_, index) => (
