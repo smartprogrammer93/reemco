@@ -1,41 +1,22 @@
 name: Deploy self-hosted (primary)
 
-# REEA-1054 — PRIMARY production deploy path for the self-hosted box.
+# Every push to main deploys to the box at /opt/reemco. This is the ONLY deploy
+# path (Vercel was decommissioned in REEA-1076).
 #
-# Every push to main deploys to the box at /opt/reemco. Since REEA-1076 this is
-# the ONLY deploy path: the Vercel rollback plumbing (deploy.yml, pickup.yml,
-# vercel.json, VERCEL_TOKEN/VERCEL_TEAM_ID) was removed once the board confirmed
-# the box's hostname as production and `reemco.vercel.app` started returning
-# 402 DEPLOYMENT_DISABLED.
-#
-# Artifact decision (REE-1054): the box builds from /opt/reemco/src; GHCR gets
-# NO credentials on the box. Rationale and tradeoff are recorded in the
-# REEA-1054 report document and README > Deploy. In short: the deploy user has
-# no standing registry credential (Least Privilege), the build context is the
-# exact pushed tree, and rollback is a local image swap that does not depend on
-# a registry being reachable. Blast radius: a build consumes box CPU and the
-# npm registry, but it happens BEFORE the running container is touched and a
-# failed build leaves the old tag serving.
+# Push-to-live target: under 8 minutes, median of five deploys. The gates that
+# catch real breakage (lint, tsc, tests, page-weight, dependency audit, compose
+# hardening, stamp + headers, funnel smoke) run in parallel before SSH; the
+# retired process gates (deploy-attempt ledger, batch containment, deploy
+# parity, memory headroom) are gone. The memory headroom gate moved to
+# `.github/workflows/nightly-memory-gate.yml`.
 #
 # Rollback: Actions > Deploy self-hosted > Run workflow with `rollback_sha` set
-# to the previous known-good commit. If that image is still cached on the box
-# it is redeployed without a rebuild (fast, reproducible); if the cache was
-# pruned it is rebuilt from that exact commit. Either way it passes the same
-# verification gate a deploy runs. On-box rollback.sh is also wired into the
-# failure path below.
+# to the previous known-good commit. A cached image is redeployed without a
+# rebuild. On-box rollback.sh is wired into the failure path below; a failed
+# health check still auto-rolls-back (deploy.sh switches the upstream back).
 #
-# Required repo secrets (Settings > Secrets > Actions, env injection only):
-#   DEPLOY_SSH_KEY      private key for the scoped `deploy` user (no passphrase)
-#   DEPLOY_HOST         hostname or IP of the box
-#   DEPLOY_USER         deploy user (default deploy; scoped sudo, no root shell)
-#   DEPLOY_KNOWN_HOSTS  ssh-keyscan output for the host (pins the host key)
-#
-# Repo variable PROD_BASE_URL is the single place the public address is set;
-# flipping it to the production domain is the DNS-cutover action. The default
-# below is the box's current hostname.
-#
-# The host key is pinned rather than trust-on-first-use: an unpinned key means
-# a MITM can receive the deploy.
+# Required repo secrets: DEPLOY_SSH_KEY, DEPLOY_HOST, DEPLOY_USER,
+# DEPLOY_KNOWN_HOSTS. Repo variable PROD_BASE_URL is the public address.
 on:
   push:
     branches: [main]
@@ -49,452 +30,64 @@ on:
         description: "Override the public address to verify (defaults to vars.PROD_BASE_URL)."
         required: false
         default: ""
-      force_cadence:
-        description: "REEA-1690 — reason to override a gate-read pin / the 2-serve-per-hour cap. Empty = no override."
-        required: false
-        default: ""
 
 permissions:
   contents: read
   issues: write # failure alert
 
+# Only the newest pending deploy runs; a running deploy is never cancelled
+# mid-rollout (a half-applied deploy is worse than a queued one).
 concurrency:
   group: deploy-selfhosted
-  cancel-in-progress: false # never cancel mid-rollout; a half-applied deploy is worse than a queued one
+  cancel-in-progress: false
 
 env:
   SITE_ADDRESS: ${{ inputs.site_address || vars.PROD_BASE_URL || 'https://ns539626.ip-144-217-72.net' }}
   IMAGE_REPO: reemco/app
 
 jobs:
-  # REEA-1336 — DEPLOY CADENCE GATE. QA verification is the company bottleneck
-  # and a served head that moves mid-pass invalidates the verdict (the same
-  # first-card p75 gate was re-filed five times). A pass window is announced on
-  # the QA verify ticket and recorded host-side with
-  # `/opt/reemco/scripts/qa-window.sh open`, which `deploy.sh` enforces (exit 3,
-  # no head movement). This job is the CI half: while a window is open it does
-  # not deploy, so a push that lands mid-pass is deferred instead of breaking
-  # the pass. It waits up to CADENCE_WAIT_MINUTES (default 12, deliberately
-  # under the 15-minute stamp-parity invariant so a wait never trips that
-  # alert) and then skips the deploy job green — the next push or a manual
-  # workflow_dispatch after the pass ends lands the batched head.
-  #
-  # Rollback runs bypass the gate: an emergency rollback restores a known-good
-  # head and must never wait behind a verification pass. The gate itself is a
-  # read of the public /api/deploys route (the same payload QA reads); SSH is
-  # used only for the REEA-1410 containment verdict, which needs git.
-  cadence:
+  # Parallel gates with an npm cache. A red gate never mutates the box, so a
+  # failure here is a red main, not a production incident. A rollback run
+  # skips them: it redeploys an artifact that was already verified.
+  checks:
+    # Run on a push, and on a manual deploy with no rollback_sha. A rollback
+    # redeploys an already-verified artifact and skips the gates.
+    if: github.event_name == 'push' || inputs.rollback_sha == ''
     runs-on: ubuntu-latest
     timeout-minutes: 20
-    outputs:
-      deploy: ${{ steps.gate.outputs.deploy }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: lint
+            run: npm run lint
+          - name: typecheck
+            run: npx tsc --noEmit
+          - name: test
+            run: NODE_ENV=test KV_REST_API_URL= KV_REST_API_TOKEN= npm run test
+          - name: page-weight
+            run: npm run page-weight
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
-          fetch-depth: 0
-
-      # REEA-1410 — readiness is commit containment, not ticket status. The app
-      # container has no git checkout, so this job computes the graph verdict
-      # (`git merge-base --is-ancestor <commit> origin/main`) and writes it into
-      # the announced batch document on the box. The app publishes it; the gate
-      # refuses only when a named commit is missing or unverified. A ticket
-      # being non-terminal is a close-out diagnostic and never a refusal.
-      # Continue-on-error: a write failure must not wedge the run — the gate
-      # step below reports "unverified" loudly instead of inferring readiness.
-      - name: Batch commit containment verdict (REEA-1410)
-        if: inputs.rollback_sha == ''
-        continue-on-error: true
-        env:
-          TARGET: ${{ secrets.DEPLOY_USER || 'deploy' }}@${{ secrets.DEPLOY_HOST }}
-        run: |
-          set -uo pipefail
-          mkdir -p ~/.ssh && chmod 700 ~/.ssh
-          printf '%s\n' "${{ secrets.DEPLOY_SSH_KEY }}" > ~/.ssh/id_ed25519
-          chmod 600 ~/.ssh/id_ed25519
-          printf '%s\n' "${{ secrets.DEPLOY_KNOWN_HOSTS }}" > ~/.ssh/known_hosts
-          chmod 644 ~/.ssh/known_hosts
-          SSH="ssh -o BatchMode=yes -o ConnectTimeout=15 -o StrictHostKeyChecking=yes -i ~/.ssh/id_ed25519"
-          SCP="scp -o BatchMode=yes -o ConnectTimeout=15 -o StrictHostKeyChecking=yes -i ~/.ssh/id_ed25519"
-          # Ship the writer first: the box may still run the pre-REEa-1410 script,
-          # which has no `containment` command. The path carries the run id so a
-          # file left by another user in /tmp cannot block the upload.
-          $SCP infra/scripts/qa-window.sh "$TARGET:/tmp/qa-window-reea1410-${{ github.run_id }}.sh" \
-            || { echo "::warning::could not ship qa-window.sh — containment verdict not written"; exit 0; }
-          $SSH "$TARGET" 'sudo install -m 0755 /tmp/qa-window-reea1410-${{ github.run_id }}.sh /opt/reemco/scripts/qa-window.sh' \
-            || { echo "::warning::could not install qa-window.sh — containment verdict not written"; exit 0; }
-          BATCH=$($SSH "$TARGET" 'sudo /opt/reemco/scripts/qa-window.sh show' 2>/dev/null || true)
-          if [ -z "$BATCH" ] || ! printf '%s' "$BATCH" | jq -e . >/dev/null 2>&1; then
-            echo "::warning::could not read the batch document on the host — containment verdict not written"
-            exit 0
-          fi
-          HEAD=$(git rev-parse HEAD)
-          git update-ref refs/remotes/origin/main "$HEAD"
-          VERDICTS='{}'
-          while IFS=$'\t' read -r TICKET COMMITS; do
-            [ -n "$TICKET" ] || continue
-            MISSING='[]'
-            CONTAINED=true
-            for SHA in $(printf '%s' "$COMMITS" | tr ',' ' '); do
-              if git merge-base --is-ancestor "$SHA" origin/main 2>/dev/null; then
-                :
-              else
-                CONTAINED=false
-                MISSING=$(printf '%s' "$MISSING" | jq -c --arg s "$SHA" '. + [$s]')
-              fi
-            done
-            VERDICTS=$(printf '%s' "$VERDICTS" | jq -c --arg t "$TICKET" --argjson c "$CONTAINED" --argjson m "$MISSING" '.[$t] = {contained: $c, missing: $m}')
-          done < <(printf '%s' "$BATCH" | jq -r '(.batch // [])[] | select(((.commits // []) | length) > 0) | [.ticket, ((.commits // []) | join(","))] | @tsv')
-          COUNT=$(printf '%s' "$VERDICTS" | jq 'length')
-          if [ "$COUNT" = "0" ]; then
-            echo "no announced batch ticket names commits — containment is not a gate input (ticket state is never one)"
-            exit 0
-          fi
-          printf '{"verdicts":%s}\n' "$VERDICTS" | $SSH "$TARGET" "sudo /opt/reemco/scripts/qa-window.sh containment --head $HEAD" \
-            || { echo "::warning::could not write the containment verdict"; exit 0; }
-          echo "wrote containment verdict for $COUNT ticket(s) against origin/main $HEAD"
-
-      - name: QA pass window gate
-        id: gate
-        env:
-          BASE: ${{ env.SITE_ADDRESS }}
-          WAIT_MIN: ${{ vars.CADENCE_WAIT_MINUTES || '12' }}
-          ROLLBACK_SHA: ${{ inputs.rollback_sha }}
-          FORCE_CADENCE: ${{ inputs.force_cadence }}
-        run: |
-          set -uo pipefail
-          if [ -n "$ROLLBACK_SHA" ]; then
-            echo "::notice::rollback run — cadence gate bypassed (the safety valve is never blocked)"
-            echo "deploy=true" >> "$GITHUB_OUTPUT"
-            exit 0
-          fi
-          deadline=$(( $(date -u +%s) + WAIT_MIN * 60 ))
-          while :; do
-            # A ledger read that fails (app down, edge interstitial) must not
-            # wedge deploys: fail open with a warning, because availability is
-            # uptime.yml's lane and a frozen deploy queue is its own outage.
-            DATA=$(curl -fsS -m 20 -H 'accept: application/json' "$BASE/api/deploys" 2>/dev/null || true)
-            if [ -z "$DATA" ] || ! printf '%s' "$DATA" | jq -e . >/dev/null 2>&1; then
-              echo "::warning::could not read $BASE/api/deploys — proceeding with the deploy (availability is uptime.yml's lane)"
-              echo "deploy=true" >> "$GITHUB_OUTPUT"
-              exit 0
-            fi
-            # REEA-1410 — the app publishes the decision from the commit graph.
-            # A named batch commit missing from origin/main (or one whose
-            # containment was never verified) is a loud FAILURE, never a silent
-            # defer: shipping a commit that is not on main invalidates the
-            # verdicts that follow. Ticket status is not consulted.
-            ACTION=$(printf '%s' "$DATA" | jq -r '.deploy_gate.action // empty')
-            if [ "$ACTION" = "fail" ]; then
-              REASON=$(printf '%s' "$DATA" | jq -r '.deploy_gate.reason // "batch commit containment failed"')
-              MISSING=$(printf '%s' "$DATA" | jq -r '(.deploy_gate.missing_commits // []) | join(", ")')
-              {
-                echo "### Deploy REFUSED — batch commit containment (REEA-1410)"
-                echo "$REASON"
-                if [ -n "$MISSING" ]; then echo "Missing commits: $MISSING"; fi
-                echo "The gate reads the commit graph, not ticket status; pushing the missing commit (or re-running so CI writes a fresh containment verdict) arms the deploy."
-              } >> "$GITHUB_STEP_SUMMARY"
-              echo "::error::deploy REFUSED — $REASON"
-              exit 1
-            fi
-            # REEA-1626 — a commissioned Public-Readiness Gate score pins the
-            # served head. A live release-candidate freeze defers IMMEDIATELY
-            # (it is a lease, not a pass in flight: waiting buys nothing) and the
-            # refused pickup is recorded in the ledger by the step below.
-            FREEZE_STATE=$(printf '%s' "$DATA" | jq -r '.release_freeze.state // "closed"')
-            FREEZE_STALE=$(printf '%s' "$DATA" | jq -r '.release_freeze.stale // false')
-            if [ "$FREEZE_STATE" = "open" ] && [ "$FREEZE_STALE" != "true" ]; then
-              FROZEN=$(printf '%s' "$DATA" | jq -r '.release_freeze.current | "ticket=\(.ticket // "unknown") stamp=\((.stamp // "unrecorded")[0:12]) opened=\(.opened_at // "unknown") lease_until=\(.expires_at // "unknown")"')
-              {
-                echo "### Deploy deferred — release-candidate freeze (REEA-1626)"
-                echo "A LIVE release-candidate freeze is open: $FROZEN"
-                echo "The served head must not move until the Public-Readiness Gate report revision is published against that stamp and the CEO release decision is recorded."
-                echo "Release: sudo /opt/reemco/scripts/qa-window.sh freeze-close --stamp <frozen sha> --report-revision <rev> --decision \"<decision>\""
-              } >> "$GITHUB_STEP_SUMMARY"
-              echo "::notice::deploy DEFERRED — release-candidate freeze open ($FROZEN); served head untouched. The next push or manual run after freeze-close lands this commit."
-              echo "deploy=false" >> "$GITHUB_OUTPUT"
-              exit 0
-            fi
-            # REEA-1690 — an explicit --force-cadence reason overrides the pin
-            # and the serve-rate cap (the batch-containment FAIL above is never
-            # overridden). deploy.sh enforces the same override host-side.
-            if [ -n "$FORCE_CADENCE" ]; then
-              echo "::notice::cadence override: $FORCE_CADENCE — deploying"
-              echo "deploy=true" >> "$GITHUB_OUTPUT"
-              exit 0
-            fi
-            # REEA-1690 — a report/QA gate READ pinned to one stamp is a hold:
-            # the head must not move under the read. Like the freeze it is a
-            # lease, so waiting buys nothing; defer immediately.
-            PIN_STATE=$(printf '%s' "$DATA" | jq -r '.gate_read_pin.state // "closed"')
-            PIN_STALE=$(printf '%s' "$DATA" | jq -r '.gate_read_pin.stale // false')
-            if [ "$PIN_STATE" = "open" ] && [ "$PIN_STALE" != "true" ]; then
-              PINNED=$(printf '%s' "$DATA" | jq -r '.gate_read_pin.current | "ticket=\(.ticket // "unknown") stamp=\((.stamp // "unrecorded")[0:12]) opened=\(.opened_at // "unknown") lease_until=\(.expires_at // "unknown")"')
-              {
-                echo "### Deploy deferred — gate-read pin (REEA-1690)"
-                echo "A LIVE gate-read pin is open: $PINNED"
-                echo "The served head must not move until the pinned gate read is published against that stamp."
-                echo "Release: sudo /opt/reemco/scripts/qa-window.sh pin-close"
-              } >> "$GITHUB_STEP_SUMMARY"
-              echo "::notice::deploy DEFERRED — gate-read pin open ($PINNED); served head untouched."
-              echo "deploy=false" >> "$GITHUB_OUTPUT"
-              exit 0
-            fi
-            # REEA-1690 AC-3 — no more than two head flips per trailing hour.
-            # Computed from the published ledger rows here as well as in the app
-            # so the very run that ships the cap cannot reach a host exit 3 on a
-            # pre-1690 payload. A rollback run returned above.
-            SERVES=$(printf '%s' "$DATA" | jq -r --argjson since "$(($(date -u +%s) - 3600))" '
-              [ (.deploys // [])[]
-                | select(.served_at != null)
-                | select((.event // "") == "served" or (.event // "") == "reverted")
-                | select((.served_at | fromdateiso8601) > $since) ] | length')
-            if [ "${SERVES:-0}" -ge 2 ] 2>/dev/null; then
-              {
-                echo "### Deploy deferred — serve-rate cap (REEA-1690)"
-                echo "$SERVES head flip(s) in the trailing 60 min (cap 2). The next flip would be churn."
-                echo "The next push, or a manual run after the hour rolls over, lands this commit."
-                echo "Override: run with force_cadence set to a reason."
-              } >> "$GITHUB_STEP_SUMMARY"
-              echo "::notice::deploy DEFERRED — $SERVES serve events in the trailing hour (cap 2); served head untouched."
-              echo "deploy=false" >> "$GITHUB_OUTPUT"
-              exit 0
-            fi
-            STATE=$(printf '%s' "$DATA" | jq -r '.qa_window.state // "closed"')
-            ORPHANED=$(printf '%s' "$DATA" | jq -r '.qa_window.orphaned // false')
-            ORPHAN_REASON=$(printf '%s' "$DATA" | jq -r '.qa_window.orphaned_reason // empty')
-            TICKET=$(printf '%s' "$DATA" | jq -r '.qa_window.current.ticket // "unknown"')
-            # A pre-REEA-1392 app has no deploy_gate; fail open (deploy) rather
-            # than infer a live window from a field that cannot call it stale.
-            if [ "$ACTION" = "deploy" ] || [ -z "$ACTION" ]; then
-              if [ "$STATE" = "open" ] && [ "$ORPHANED" = "true" ]; then
-                # REEA-1392 AC-1: a stale window must NEVER defer. Log it loudly
-                # and deploy; deploy.sh closes the stale window on the host.
-                echo "::warning::qa_window STALE (ticket=$TICKET $ORPHAN_REASON) — window ignored, deploy proceeds"
-                {
-                  echo "### qa_window STALE — deploying (REEA-1392)"
-                  echo "The open window names ticket $TICKET, which is $ORPHAN_REASON."
-                  echo "An orphaned window must not freeze the head; deploy.sh closes it on this run."
-                } >> "$GITHUB_STEP_SUMMARY"
-              else
-                echo "deploy gate says deploy (state=$STATE orphaned=$ORPHANED)"
-              fi
-              echo "deploy=true" >> "$GITHUB_OUTPUT"
-              exit 0
-            fi
-            # ACTION=defer: a LIVE window. Hold up to the deadline, then defer
-            # green (the head stays put; the next push lands the batch).
-            WINDOW=$(printf '%s' "$DATA" | jq -r '.qa_window.current | "ticket=\(.ticket // "unknown") started_at=\(.started_at // "unknown") lease_until=\(.expires_at // "unknown") stamp=\((.stamp // "unrecorded")[0:12])"')
-            if [ "$(date -u +%s)" -ge "$deadline" ]; then
-              {
-                echo "### Deploy deferred (REEA-1336 deploy cadence)"
-                echo "A LIVE QA pass window is still open after ${WAIT_MIN}m: $WINDOW"
-                echo "The served head did not move. The next push, or a manual"
-                echo "'Deploy self-hosted' run after the pass closes, lands this commit."
-              } >> "$GITHUB_STEP_SUMMARY"
-              echo "::notice::deploy DEFERRED — LIVE QA pass window still open ($WINDOW); served head untouched. Re-run this workflow after the pass ends."
-              echo "deploy=false" >> "$GITHUB_OUTPUT"
-              exit 0
-            fi
-            echo "QA pass window open ($WINDOW) — holding the deploy, re-checking in 30s (deadline ${WAIT_MIN}m)"
-            sleep 30
-          done
-
-      # REEA-1626 AC-2 — a freeze-deferred pickup must be LEDGER evidence, not
-      # only a green run: append the refused pickup to the freeze document and
-      # record the deferred attempt, so /api/deploys shows the hold from the
-      # ledger itself. Best-effort: a write failure must not fail the run.
-      - name: Record held pickup in ledger (REEA-1626)
-        if: steps.gate.outputs.deploy == 'false'
-        continue-on-error: true
-        env:
-          BASE: ${{ env.SITE_ADDRESS }}
-        run: |
-          set -uo pipefail
-          DATA=$(curl -fsS -m 20 -H 'accept: application/json' "$BASE/api/deploys" 2>/dev/null || true)
-          FREEZE_STATE=$(printf '%s' "$DATA" | jq -r '.release_freeze.state // "closed"' 2>/dev/null || echo "closed")
-          PIN_STATE=$(printf '%s' "$DATA" | jq -r '.gate_read_pin.state // "closed"' 2>/dev/null || echo "closed")
-          if [ "$FREEZE_STATE" != "open" ] && [ "$PIN_STATE" != "open" ]; then
-            echo "no release freeze / gate-read pin open — the deferral was a QA pass window or the serve-rate cap; no hold to record"
-            exit 0
-          fi
-          TARGET="${{ secrets.DEPLOY_USER || 'deploy' }}@${{ secrets.DEPLOY_HOST }}"
-          mkdir -p ~/.ssh && chmod 700 ~/.ssh
-          printf '%s\n' "${{ secrets.DEPLOY_SSH_KEY }}" > ~/.ssh/id_ed25519
-          chmod 600 ~/.ssh/id_ed25519
-          printf '%s\n' "${{ secrets.DEPLOY_KNOWN_HOSTS }}" > ~/.ssh/known_hosts
-          chmod 644 ~/.ssh/known_hosts
-          SSH="ssh -o BatchMode=yes -o ConnectTimeout=15 -o StrictHostKeyChecking=yes -i ~/.ssh/id_ed25519"
-          SCP="scp -o BatchMode=yes -o ConnectTimeout=15 -o StrictHostKeyChecking=yes -i ~/.ssh/id_ed25519"
-          # Ship the writers first: the box may still run a pre-REEa-1626 script.
-          $SCP infra/scripts/qa-window.sh "$TARGET:/tmp/qa-window-reea1626-${{ github.run_id }}.sh" || true
-          $SSH "$TARGET" 'sudo install -m 0755 /tmp/qa-window-reea1626-${{ github.run_id }}.sh /opt/reemco/scripts/qa-window.sh' || true
-          $SCP infra/scripts/deploy-ledger.sh "$TARGET:/tmp/deploy-ledger-reea1626-${{ github.run_id }}.sh" || true
-          $SSH "$TARGET" 'sudo install -m 0755 /tmp/deploy-ledger-reea1626-${{ github.run_id }}.sh /opt/reemco/scripts/deploy-ledger.sh' || true
-          if [ "$FREEZE_STATE" = "open" ]; then
-            DETAIL=$(printf '%s' "$DATA" | jq -r --arg incoming "${{ github.sha }}" '.release_freeze.current | "release-candidate freeze on \(.ticket // "unknown") pinned to \((.stamp // "unrecorded")[0:12]); pickup \($incoming[0:12]) deferred (no head movement)"' 2>/dev/null || echo "release-candidate freeze open; deploy deferred")
-            $SSH "$TARGET" "sudo /opt/reemco/scripts/qa-window.sh freeze-hold --incoming ${{ github.sha }} --run-id ${{ github.run_id }} --reason $(printf '%q' "$DETAIL")" \
-              || echo "::warning::could not record the held pickup in the freeze ledger"
-            $SSH "$TARGET" "sudo /opt/reemco/scripts/deploy-ledger.sh record-attempt --run-id ${{ github.run_id }} --head-sha ${{ github.sha }} --outcome deferred --failed-step 'Release-candidate freeze (REEA-1626)' --gate 'release-freeze' --detail $(printf '%q' "$DETAIL")" \
-              || echo "::warning::could not record the deferred attempt in the ledger"
-          else
-            DETAIL=$(printf '%s' "$DATA" | jq -r --arg incoming "${{ github.sha }}" '.gate_read_pin.current | "gate-read pin on \(.ticket // "unknown") pinned to \((.stamp // "unrecorded")[0:12]); pickup \($incoming[0:12]) deferred (no head movement)"' 2>/dev/null || echo "gate-read pin open; deploy deferred")
-            $SSH "$TARGET" "sudo /opt/reemco/scripts/qa-window.sh pin-hold --incoming ${{ github.sha }} --run-id ${{ github.run_id }} --reason $(printf '%q' "$DETAIL")" \
-              || echo "::warning::could not record the held pickup in the pin ledger"
-            $SSH "$TARGET" "sudo /opt/reemco/scripts/deploy-ledger.sh record-attempt --run-id ${{ github.run_id }} --head-sha ${{ github.sha }} --outcome deferred --failed-step 'Gate-read pin (REEA-1690)' --gate 'gate-read-pin' --detail $(printf '%q' "$DETAIL")" \
-              || echo "::warning::could not record the deferred attempt in the ledger"
-          fi
-
-      # REEA-1392 AC-2 — a refused gate is a failed deploy attempt and must be
-      # visible from the ledger, not only from this run. The deploy job never
-      # starts on a refusal, so record it here (batch incomplete or an
-      # unreadable ledger that somehow failed the gate).
-      - name: Record refused attempt in ledger (REEA-1392)
-        if: failure()
-        continue-on-error: true
-        env:
-          BASE: ${{ env.SITE_ADDRESS }}
-        run: |
-          set -uo pipefail
-          TARGET="${{ secrets.DEPLOY_USER || 'deploy' }}@${{ secrets.DEPLOY_HOST }}"
-          mkdir -p ~/.ssh && chmod 700 ~/.ssh
-          printf '%s\n' "${{ secrets.DEPLOY_SSH_KEY }}" > ~/.ssh/id_ed25519
-          chmod 600 ~/.ssh/id_ed25519
-          printf '%s\n' "${{ secrets.DEPLOY_KNOWN_HOSTS }}" > ~/.ssh/known_hosts
-          chmod 644 ~/.ssh/known_hosts
-          SSH="ssh -o BatchMode=yes -o ConnectTimeout=15 -o StrictHostKeyChecking=yes -i ~/.ssh/id_ed25519"
-          SCP="scp -o BatchMode=yes -o ConnectTimeout=15 -o StrictHostKeyChecking=yes -i ~/.ssh/id_ed25519"
-          $SCP infra/scripts/deploy-ledger.sh "$TARGET:/tmp/deploy-ledger-reea1392.sh" || true
-          $SSH "$TARGET" 'sudo install -m 0755 /tmp/deploy-ledger-reea1392.sh /opt/reemco/scripts/deploy-ledger.sh' || true
-          DETAIL=$(curl -fsS -m 20 -H 'accept: application/json' "$BASE/api/deploys" 2>/dev/null \
-            | jq -r '.deploy_gate.reason // "cadence gate refused the deploy"' 2>/dev/null || echo "cadence gate refused the deploy")
-          $SSH "$TARGET" "sudo /opt/reemco/scripts/deploy-ledger.sh record-attempt --run-id ${{ github.run_id }} --head-sha ${{ github.sha }} --outcome failed --failed-step 'Cadence / batch gate' --gate 'deploy_gate' --detail $(printf '%q' "$DETAIL")" \
-            || echo "::warning::could not record the refused attempt in the ledger"
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: ${{ matrix.name }}
+        run: ${{ matrix.run }}
 
   deploy:
-    needs: cadence
-    if: needs.cadence.outputs.deploy == 'true'
+    needs: checks
+    # Run after a green gate, or on an explicit rollback (checks skipped).
+    if: always() && (inputs.rollback_sha != '' || needs.checks.result == 'success')
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           ref: ${{ inputs.rollback_sha || github.sha }}
           fetch-depth: 0
-
-      # REEA-1392/REEA-1410 — the gate must know what it is shipping. The
-      # announced batch lives in the ledger (qa-window.sh batch); if a named
-      # batch commit is not contained in origin/main (or its containment was
-      # never verified) the deploy FAILS loudly here, before any SSH or host
-      # build. Ticket state is a close-out diagnostic, not a refusal: the 29 Nov
-      # stall was the old `state !== "done"` test freezing a fully-contained
-      # batch. The cadence job above wrote the containment verdict this reads.
-      - name: Batch commit containment gate (REEA-1410)
-        id: batchgate
-        if: inputs.rollback_sha == ''
-        env:
-          BASE: ${{ env.SITE_ADDRESS }}
-        run: |
-          set -uo pipefail
-          DATA=$(curl -fsS -m 20 -H 'accept: application/json' "$BASE/api/deploys" 2>/dev/null || true)
-          if [ -z "$DATA" ] || ! printf '%s' "$DATA" | jq -e . >/dev/null 2>&1; then
-            echo "::warning::could not read $BASE/api/deploys — batch gate skipped (availability is uptime.yml's lane)"
-            exit 0
-          fi
-          ACTION=$(printf '%s' "$DATA" | jq -r '.deploy_gate.action // empty')
-          if [ "$ACTION" = "fail" ]; then
-            REASON=$(printf '%s' "$DATA" | jq -r '.deploy_gate.reason // "batch commit containment failed"')
-            MISSING=$(printf '%s' "$DATA" | jq -r '(.deploy_gate.missing_commits // []) | join(", ")')
-            OPEN=$(printf '%s' "$DATA" | jq -r '(.deploy_gate.open_batch_tickets // []) | join(", ")')
-            {
-              echo "### Deploy REFUSED — batch commit containment (REEA-1410)"
-              echo "$REASON"
-              if [ -n "$MISSING" ]; then echo "Missing commits: $MISSING"; fi
-              if [ -n "$OPEN" ]; then echo "Open batch tickets (close-out only, not the refusal): $OPEN"; fi
-            } >> "$GITHUB_STEP_SUMMARY"
-            echo "::error::batch commit containment failed — $REASON"
-            exit 1
-          fi
-          echo "batch commits contained (or none announced) — deploy may proceed"
-
-      # REEA-1060 — production dependency audit gate. The committed lockfile is
-      # what the box builds from, so a high/critical production advisory must
-      # fail the deploy BEFORE the host builds anything. `npm audit` reads
-      # package-lock.json directly (no node_modules needed) and its
-      # --audit-level=high exit code is the gate; the step is a no-op only for
-      # an explicit rollback, which deliberately redeploys a previously verified
-      # commit and must not be blocked by an advisory published since.
-      - name: Production dependency audit gate (0 high/critical)
-        id: audit
-        if: github.event_name == 'push' || inputs.rollback_sha == ''
-        run: |
-          set -euo pipefail
-          npm audit --omit=dev --audit-level=high
-
-      # REEA-1067 — BUILD GATE (lint + full test suite) before the artifact is
-      # built. The retired Vercel `buildCommand` ran `npm run lint` and the
-      # 1004-test suite before `next build`; after the REEA-1054 cutover the
-      # box build ran `next build` alone, so a push to main could reach
-      # production with no test gate (Blast Radius).
-      #
-      # This is the push-triggered CI gate, and it runs on the GitHub runner
-      # BEFORE any SSH or host build: a red gate never mutates the box, so
-      # there is nothing to roll back. The Dockerfile deliberately stays
-      # build-only instead of running the suite in-image:
-      #  - the box's CPU is production capacity; tests belong on the runner
-      #    (Cost-per-Environment), and the box already builds the artifact;
-      #  - `.dockerignore` excludes `.github`, but `src/ci-secrets.test.ts`
-      #    reads `.github/workflows/deploy-selfhosted.yml`, so an in-image
-      #    `npm run test` would need a widened build context to be meaningful.
-      #
-      # Rollback Path: unchanged (`deploy.sh`/`rollback.sh`, auto-rollback on
-      # a failed verify). A `workflow_dispatch` rollback run SKIPS lint/tests:
-      # it redeploys a previously verified artifact, and an emergency rollback
-      # must not be blocked by a gate that is red on main. The install stays
-      # unconditional because the funnel smoke step later needs node_modules.
-      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
-        with:
-          node-version: 22
-          cache: npm
-      - name: Install dependencies (gate + smoke)
-        run: npm ci
-
-      - name: Build gate — lint + full test suite (blocking)
-        id: buildgate
-        if: github.event_name == 'push' || inputs.rollback_sha == ''
-        run: |
-          set -euo pipefail
-          npm run lint
-          NODE_ENV=test KV_REST_API_URL= KV_REST_API_TOKEN= npm run test
-
-      # REEA-1303 — served-document weight budget gate. The first-card p75
-      # budget was chased across REEA-1275 → 1280 → 1284 → 1286 → 1299 and each
-      # ticket handed the next a still-too-heavy document, because nothing in
-      # the build stopped a regression from shipping. This step renders the
-      # results surface (/results?q=iphone+17+pro, EN, 375) from a real
-      # production build in a real `next start` process and fails when the
-      # served document exceeds the published 640,000 B budget or carries a
-      # duplicated stylesheet (inline body or repeated href). The retailer
-      # fan-out is replaced by a committed fixture (scripts/page-weight-fixture.cjs)
-      # with the browser/relay tiers explicitly off: deterministic, offline, and
-      # it measures bytes, not live p75 (QA and REEA-1302 own latency).
-      #
-      # Blast Radius: a red gate fails on the GitHub runner BEFORE any SSH or
-      # on-box build, so production is never touched and there is nothing to
-      # roll back. Cost-per-Environment: one runner `next build` in addition to
-      # the on-box build — the runner build also proves the tree builds before
-      # the box spends CPU on it. Rollback Path: revert the commit that added
-      # this step (or the offending frontend commit); the on-host
-      # deploy.sh/rollback.sh path is unchanged. A rollback run skips the gate
-      # for the same reason it skips lint/tests: it redeploys an artifact that
-      # was already verified, and an emergency rollback must not be blocked by
-      # a gate that is red on main.
-      - name: Page-weight budget gate (REEA-1303)
-        id: pageweight
-        if: github.event_name == 'push' || inputs.rollback_sha == ''
-        timeout-minutes: 20
-        run: |
-          set -euo pipefail
-          npm run page-weight
 
       - name: Resolve the tag to deploy
         id: tag
@@ -505,9 +98,16 @@ jobs:
           echo "sha=$SHA" >> "$GITHUB_OUTPUT"
           if [ -n "${{ inputs.rollback_sha }}" ]; then echo "Deploying $SHA as a ROLLBACK"; else echo "Deploying $SHA as a fresh build"; fi
 
-      # REEA-1061 — refuse to ship a stack whose hardening invariants regressed:
-      # every service cap_drop ALL / non-root, infra images digest-pinned,
-      # proxy and redis on separate networks. Cheap, runs before SSH.
+      # Production dependency audit. The committed lockfile is what the box
+      # builds from, so a high/critical production advisory fails the deploy
+      # before any SSH. Skipped for an explicit rollback (already verified).
+      - name: Production dependency audit gate (0 high/critical)
+        if: github.event_name == 'push' || inputs.rollback_sha == ''
+        run: |
+          set -euo pipefail
+          npm audit --omit=dev --audit-level=high
+
+      # REEA-1061 — refuse to ship a stack whose hardening invariants regressed.
       - name: Assert compose hardening invariants
         run: bash infra/scripts/assert-compose-hardening.sh infra/compose.prod.yml
 
@@ -532,13 +132,13 @@ jobs:
           scp -o BatchMode=yes -o ConnectTimeout=15 -o StrictHostKeyChecking=yes -i ~/.ssh/id_ed25519 \
             infra/compose.prod.yml infra/Caddyfile "$TARGET:/opt/reemco/"
           scp -o BatchMode=yes -o ConnectTimeout=15 -o StrictHostKeyChecking=yes -i ~/.ssh/id_ed25519 \
-            infra/scripts/deploy.sh infra/scripts/deploy-ledger.sh infra/scripts/qa-window.sh \
-            infra/scripts/serve-probe.sh \
+            infra/scripts/deploy.sh infra/scripts/deploy-ledger.sh \
             infra/scripts/rollback.sh \
             infra/scripts/verify.sh infra/scripts/backup.sh \
             infra/scripts/secrets-hygiene.sh \
             infra/scripts/assert-containers.sh infra/scripts/docker-user-firewall.sh \
-            infra/scripts/uptime-probe.sh infra/scripts/link-smoke.sh infra/scripts/health-probe.sh \
+            infra/scripts/uptime-probe.sh infra/scripts/health-probe.sh \
+            infra/scripts/link-smoke.sh \
             "$TARGET:/opt/reemco/scripts/"
           $SSH "$TARGET" 'chmod +x /opt/reemco/scripts/*.sh'
 
@@ -560,11 +160,6 @@ jobs:
             --exclude '.git' --exclude 'node_modules' --exclude '.next' --exclude '.events' --exclude '.events-tests' \
             -e "ssh -o BatchMode=yes -o ConnectTimeout=15 -o StrictHostKeyChecking=yes -i $HOME/.ssh/id_ed25519" \
             ./ "$TARGET:/opt/reemco/src/"
-          # REEA-1252 — the old `docker build ... | tail -60` pipeline reported
-          # TAIL's exit status on the remote shell, so a failed build looked
-          # green and the deploy step then failed with a confusing "no local
-          # image". Capture the real exit code, keep the full log on the host,
-          # and fail THIS step so the failure is attributed where it happened.
           BUILD_LOG="/tmp/reemco-build-$TAG.log"
           if ! $SSH "$TARGET" "cd /opt/reemco/src && docker build -f infra/Dockerfile --build-arg REEMCO_COMMIT=$TAG -t $IMAGE_REPO:$TAG . > $BUILD_LOG 2>&1"; then
             echo "::error::on-host build failed for $TAG — last 60 lines of $BUILD_LOG:"
@@ -578,33 +173,14 @@ jobs:
         run: |
           set -euo pipefail
           TARGET="${{ secrets.DEPLOY_USER || 'deploy' }}@${{ secrets.DEPLOY_HOST }}"
-          FORCE=""
-          if [ -n "${{ inputs.force_cadence }}" ]; then
-            FORCE="--force-cadence $(printf '%q' "${{ inputs.force_cadence }}")"
-          fi
-          # REEA-1690 — deploy.sh exits 3 when an on-box hold (pin / freeze / QA
-          # window) or the serve-rate cap defers the switch. That is a green
-          # deferral, not a failed deploy: the served head was never touched.
-          RC=0
           ssh -o BatchMode=yes -o ConnectTimeout=15 -o StrictHostKeyChecking=yes -i ~/.ssh/id_ed25519 "$TARGET" \
-            "sudo /opt/reemco/scripts/deploy.sh --tag ${{ steps.tag.outputs.sha }} --run-id ${{ github.run_id }} $FORCE" || RC=$?
-          if [ "$RC" = "3" ]; then
-            echo "::notice::deploy DEFERRED by the on-box guard (exit 3) — served head untouched"
-            echo "deferred=true" >> "$GITHUB_OUTPUT"
-            exit 0
-          fi
-          if [ "$RC" != "0" ]; then
-            echo "::error::deploy.sh exited $RC"
-            exit "$RC"
-          fi
-          echo "deferred=false" >> "$GITHUB_OUTPUT"
+            "sudo /opt/reemco/scripts/deploy.sh --tag ${{ steps.tag.outputs.sha }} --run-id ${{ github.run_id }}"
 
       # Verification from OUTSIDE the box: the gate must prove the public
-      # surface, not loopback. Same checks as the retired Vercel pipeline
-      # (stamp, four security headers, health) plus the funnel smoke suite.
+      # surface, not loopback. A failed health check on the box already
+      # auto-rolls-back inside deploy.sh; this covers the external surface.
       - name: Verify public surface (stamp + headers)
         id: verify
-        if: steps.deploy.outputs.deferred != 'true'
         run: |
           set -euo pipefail
           BASE="$SITE_ADDRESS"
@@ -620,93 +196,28 @@ jobs:
           for H in content-security-policy x-content-type-options referrer-policy strict-transport-security; do
             printf '%s\n' "$HEADERS" | grep -iq "^$H:" || { echo "::error::missing header $H on $BASE"; exit 1; }
           done
-          # REEA-1084 (F7a) — same assertion the on-box verify.sh makes: the
-          # app must not fingerprint its framework. Mirrored here because the
-          # external gate is what grades the public surface on a push deploy.
           if printf '%s\n' "$HEADERS" | grep -iq "^x-powered-by:"; then
             echo "::error::X-Powered-By leaked on $BASE"; exit 1
           fi
           echo "stamp + 4/4 security headers verified, X-Powered-By absent"
 
-      # REEA-1233 — deploy parity invariant, readable by QA and every lane.
-      # The invariant: /__commit.txt must match origin/main; the acceptable lag
-      # is 15 minutes (one stamp-parity detection window). This step prints the
-      # canonical PARITY line into the job summary so the deploy record carries
-      # the state. It is ADVISORY here, not a rollback trigger: a lane may push
-      # while this run is in flight, which makes origin/main legitimately newer
-      # than the artifact we just shipped. The scheduled stamp-parity tripwire
-      # owns the enforced check once the lag exceeds 15 minutes.
-      - name: Deploy parity invariant (served vs origin/main)
-        if: success()
-        env:
-          GH_TOKEN: ${{ github.token }}
-          GITHUB_REPOSITORY: ${{ github.repository }}
-          PARITY_BASE_URL: ${{ env.SITE_ADDRESS }}
-          PARITY_MAX_LAG_MIN: "15"
-        run: |
-          set -uo pipefail
-          EXPECTED_SHA=$(gh api "repos/${{ github.repository }}/commits/main" --jq .sha)
-          export EXPECTED_SHA
-          code=0
-          OUT=$(npm run parity 2>&1) || code=$?
-          printf '%s\n' "$OUT"
-          {
-            echo "### Deploy parity (REEA-1233)"
-            echo '```'
-            printf '%s\n' "$OUT"
-            echo '```'
-          } >> "$GITHUB_STEP_SUMMARY"
-          if [ "$code" -ne 0 ]; then
-            echo "::warning::parity check exited $code — the served artifact may be behind origin/main; the stamp-parity tripwire owns the 15-minute alert"
-          fi
-
-      # node_modules was installed by the build gate above (unconditionally,
-      # so a rollback run that skips lint/tests still has it for the smoke).
-
-      # REEA-1059: the funnel smoke suite is BLOCKING again. It was advisory
-      # only while REEA-75's 375px assertion failed deterministically on the
-      # healthy `/results` layout (REEA-1054/REEA-1056). Both causes are gone:
-      # step 5 now proves reachability inside the deliberately scrollable
-      # coverage row (REEA-1056 fix, verified green against the box) and step 7
-      # no longer requires the retired PC Kuwait lane (REEA-901). A smoke
-      # failure now fails the deploy and takes the same rollback path as a
-      # stamp/header mismatch. Advisory is not a resting state: any future
-      # exception must carry an open issue + a named flip-back owner, and be
-      # recorded in README > Deploy gate.
+      # The funnel smoke is BLOCKING and only checks what a shopper needs:
+      # home, results EN, results AR, a product page, health. It is a plain
+      # HTTP check (no headless browser), so it stays well under 60 s. Exit 2
+      # means the per-IP page gate paced us — cool down and rerun once before
+      # treating it as a broken build.
       - name: Funnel smoke check against the new host (blocking)
         id: smoke
-        if: success() && steps.deploy.outputs.deferred != 'true'
-        timeout-minutes: 15
+        timeout-minutes: 5
         env:
           SMOKE_BASE_URL: ${{ env.SITE_ADDRESS }}
         run: |
           set -uo pipefail
-          # REEA-1224: GitHub runs `run:` blocks as `bash -e`, and `set -uo
-          # pipefail` does not turn that off. A bare `npm run smoke` therefore
-          # aborted the step the moment the smoke exited 2, so `code=$?` never
-          # ran and the cooldown/rerun branch below was dead — run 45847672447
-          # exited 2 on step 5 and rolled a healthy build back 0.3 s later.
-          # Capture the exit through `|| code=$?` so the branch actually runs.
-          # REEA-1184: the app gates /results and /product with a per-IP budget
-          # (src/proxy.ts PAGE_RATE_LIMIT, 60 requests/minute) and answers a
-          # burst with 429 + Retry-After. The smoke retries those with the
-          # served cooldown (scripts/smoke-http.mjs) and exits 2 only when every
-          # attempt was paced. Exit 2 means the gate was throttled, NOT that the
-          # build is broken — cool down past the limiter window and rerun the
-          # smoke once before any rollback. Exit 1 is a real failure and rolls
-          # back immediately. Before this, three healthy deploys of 641c2b7 were
-          # rolled back by a burst 429 in step 7 (run 45728235136).
-          # REEA-1700: the cooldown rerun must publish ITS OWN result. `npm run
-          # smoke || code=$?` leaves `code` at the FIRST run's exit 2 when the
-          # rerun succeeds (the `||` branch never runs), so run 47335524170
-          # passed all 10 steps after the cooldown and still exited 2, rolling a
-          # healthy b2fb956 back and burning a serve event. `&& code=0` resets
-          # the verdict on success and still captures the real exit on failure.
           code=0
           npm run smoke || code=$?
           if [ "$code" -eq 2 ]; then
-            echo "::warning::funnel smoke throttled out by the per-IP page gate — cooling down 75s and rerunning before rollback"
-            sleep 75
+            echo "::warning::funnel smoke throttled out by the per-IP page gate — cooling down 30s and rerunning before rollback"
+            sleep 30
             npm run smoke && code=0 || code=$?
           fi
           if [ "$code" -ne 0 ]; then
@@ -714,59 +225,10 @@ jobs:
             exit "$code"
           fi
 
-      # REEA-1250 — memory headroom gate. The browser-clearance tier grows the
-      # app's Chromium/Node high-water mark under fan-out traffic, and the app
-      # cgroup is 6 GiB: an unbounded tier can ratchet into an OOM kill and a
-      # container restart (brief 502s for every shopper). This step drives a
-      # bounded burst of 40 distinct /results queries and asserts the runtime's
-      # anonymous memory stays under 70% of the cgroup, the image's explicit V8
-      # heap cap is in force, and the process did not restart. It runs after the
-      # funnel smoke so it measures the same deployed artifact, and a failure
-      # takes the ordinary rollback path below.
-      #
-      # REEA-1718 — the gate now really runs its documented 40-query burst (the
-      # old argument parser collapsed every default to 1), retries the
-      # `/api/echo` memory sample instead of failing on one slow walk, and
-      # writes memory-gate-result.json so the attempt ledger publishes the
-      # memory comparison (anonBytes vs 70% of the cgroup), never page-weight
-      # bytes. Exit 2 means the gate could not MEASURE; it is still red.
-      - name: Memory headroom gate (REEA-1250)
-        id: memory
-        # Skip on a rollback run: a rollback legitimately lands an older image
-        # that predates the heap cap, and a failed gate would invoke
-        # rollback.sh again — which flips image-tag.prev and undoes the very
-        # rollback that was asked for.
-        # REEA-1690 — also skip when the deploy deferred: the head did not move,
-        # so this run is not grading a new artifact.
-        if: ${{ inputs.rollback_sha == '' && steps.deploy.outputs.deferred != 'true' }}
-        timeout-minutes: 20
-        env:
-          SMOKE_BASE_URL: ${{ env.SITE_ADDRESS }}
-          MEMORY_GATE_RESULT_FILE: memory-gate-result.json
-        run: |
-          set -uo pipefail
-          code=0
-          npm run memory-gate || code=$?
-          if [ "$code" -eq 2 ]; then
-            echo "::error::memory headroom gate could not measure the served build (exit 2) — conservative red"
-            exit "$code"
-          fi
-          if [ "$code" -ne 0 ]; then
-            echo "::error::memory headroom gate failed (exit $code)"
-            exit "$code"
-          fi
-
-      # Rollback path when verification fails: the host's deploy.sh already
-      # rolls back automatically on a failed on-box verify; this covers the
-      # external checks only the runner can see (stamp/headers, and since
-      # REEA-1059 the funnel smoke suite).
-      #
-      # REEA-1059: only roll back when a deploy actually happened. Before this
-      # guard, a CI-only failure (audit gate / compose-hardening assertion,
-      # i.e. before SSH) still ran rollback.sh and reverted PRODUCTION to the
-      # previous tag for a failure that never touched the box.
+      # Roll back only when a deploy actually happened. A CI-only failure
+      # (audit / compose assertion) never touched the box.
       - name: Roll back on external verification failure
-        if: failure() && steps.deploy.outcome == 'success' && steps.deploy.outputs.deferred != 'true'
+        if: failure() && steps.deploy.outcome == 'success'
         run: |
           set -uo pipefail
           TARGET="${{ secrets.DEPLOY_USER || 'deploy' }}@${{ secrets.DEPLOY_HOST }}"
@@ -790,70 +252,6 @@ jobs:
           else
             gh issue create --title "DEPLOY ALERT: self-hosted deploy failed" --label deploy-alert --body "$BODY"
           fi
-
-      # REEA-1392 AC-2 — a failed deploy attempt writes its record into the
-      # ledger AT THE POINT OF FAILURE, so `/api/deploys.last_attempt` answers
-      # "why did the last deploy not land?" without reading CI logs. The sibling
-      # defect (2026-11-29) was two page-weight failures that were invisible from
-      # the ledger and cost five hours.
-      #
-      # `job.status` at this point is the job outcome; the failed step is derived
-      # from the step outcomes. `continue-on-error` keeps a ledger-write problem
-      # from changing the deploy outcome. The script is shipped here as well as
-      # in "Sync infra to host", so an early failure (before that sync) is still
-      # recorded.
-      - name: Record deploy attempt in ledger (REEA-1392)
-        if: always()
-        continue-on-error: true
-        env:
-          JOB_OUTCOME: ${{ job.status }}
-          FAILED_STEP: ${{ steps.audit.outcome == 'failure' && 'Production dependency audit gate' || steps.buildgate.outcome == 'failure' && 'Build gate (lint + tests)' || steps.pageweight.outcome == 'failure' && 'Page-weight budget gate (REEA-1303)' || steps.batchgate.outcome == 'failure' && 'Batch completeness gate' || steps.verify.outcome == 'failure' && 'Verify public surface' || steps.smoke.outcome == 'failure' && 'Funnel smoke check' || steps.memory.outcome == 'failure' && 'Memory headroom gate' || steps.deploy.outcome == 'failure' && 'Deploy pinned tag' || 'unknown' }}
-          HEAD_SHA: ${{ steps.tag.outputs.sha || github.sha }}
-        run: |
-          set -uo pipefail
-          TARGET="${{ secrets.DEPLOY_USER || 'deploy' }}@${{ secrets.DEPLOY_HOST }}"
-          # SSH may not have been prepared yet if an early gate failed.
-          mkdir -p ~/.ssh && chmod 700 ~/.ssh
-          [ -s ~/.ssh/id_ed25519 ] || { printf '%s\n' "${{ secrets.DEPLOY_SSH_KEY }}" > ~/.ssh/id_ed25519; chmod 600 ~/.ssh/id_ed25519; }
-          [ -s ~/.ssh/known_hosts ] || { printf '%s\n' "${{ secrets.DEPLOY_KNOWN_HOSTS }}" > ~/.ssh/known_hosts; chmod 644 ~/.ssh/known_hosts; }
-          SSH="ssh -o BatchMode=yes -o ConnectTimeout=15 -o StrictHostKeyChecking=yes -i ~/.ssh/id_ed25519"
-          SCP="scp -o BatchMode=yes -o ConnectTimeout=15 -o StrictHostKeyChecking=yes -i ~/.ssh/id_ed25519"
-          # Ship the writer even if the earlier "Sync infra to host" never ran.
-          $SCP infra/scripts/deploy-ledger.sh "$TARGET:/tmp/deploy-ledger-reea1392.sh" || true
-          $SSH "$TARGET" 'sudo install -m 0755 /tmp/deploy-ledger-reea1392.sh /opt/reemco/scripts/deploy-ledger.sh' || true
-
-          OUTCOME="failed"
-          case "$JOB_OUTCOME" in
-            success) OUTCOME="success" ;;
-            cancelled) OUTCOME="cancelled" ;;
-          esac
-          # REEA-1718 — a green run has no failed step. The FAILED_STEP
-          # expression above falls through to "unknown" when no step failed, and
-          # the ledger published `failed_step: "unknown"` on every successful
-          # deploy (e.g. run 47403038659). A success row must read null.
-          if [ "$OUTCOME" != "failed" ]; then
-            FAILED_STEP=""
-          fi
-          # REEA-1551 — the gate label names the step that actually failed; the
-          # result files only supply measured/budget/detail. It used to
-          # overwrite the gate whenever the file existed, which mislabelled a
-          # host-verify failure as the page-weight gate. The mapping lives in
-          # one tested script so it cannot drift again.
-          # REEA-1718 — when the memory gate failed, the numbers come from its
-          # own result file (anonBytes vs 70% of the cgroup), not page weight.
-          MAPPING=$(bash infra/scripts/deploy-attempt-gate.sh --outcome "$OUTCOME" --failed-step "$FAILED_STEP" --page-weight-result page-weight-result.json --memory-gate-result memory-gate-result.json 2>/dev/null || echo '{}')
-          GATE=$(printf '%s' "$MAPPING" | jq -r '.gate // empty')
-          MEASURED=$(printf '%s' "$MAPPING" | jq -r '.measured // empty')
-          BUDGET=$(printf '%s' "$MAPPING" | jq -r '.budget // empty')
-          DETAIL=$(printf '%s' "$MAPPING" | jq -r '.detail // empty')
-          ARGS="--run-id ${{ github.run_id }} --head-sha $(printf '%q' "$HEAD_SHA") --outcome $(printf '%q' "$OUTCOME")"
-          ARGS="$ARGS --failed-step $(printf '%q' "$FAILED_STEP") --gate $(printf '%q' "$GATE")"
-          [ -n "$MEASURED" ] && ARGS="$ARGS --measured $MEASURED"
-          [ -n "$BUDGET" ] && ARGS="$ARGS --budget $BUDGET"
-          [ -n "$DETAIL" ] && ARGS="$ARGS --detail $(printf '%q' "$DETAIL")"
-          $SSH "$TARGET" "sudo /opt/reemco/scripts/deploy-ledger.sh record-attempt $ARGS" \
-            || echo "::warning::could not record the deploy attempt in the ledger (deploy outcome unchanged)"
-          echo "recorded attempt: outcome=$OUTCOME failed_step=$FAILED_STEP gate=${GATE:-none} measured=${MEASURED:-n/a} budget=${BUDGET:-n/a}"
 
       # Disk hygiene. Every deploy builds its image on the box, and nothing ever
       # removed old ones: by 2026-12-06 there were 443 app images plus ~320 GB of

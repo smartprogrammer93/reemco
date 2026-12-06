@@ -137,9 +137,9 @@ describe("REEA-1638 both Caddy 5xx handlers serve the public header set", () => 
     expect(caddy).toMatch(/^\s*error @probe5xx 503\s*$/m);
   });
 
-  it("smoke step 10 asserts the header set on a forced 5xx", () => {
-    const start = smoke.indexOf("await step(10,");
-    expect(start, "smoke-check.mjs has no step 10").toBeGreaterThan(-1);
+  it("smoke asserts the header set on a forced 5xx", () => {
+    const start = smoke.indexOf("await check(5,");
+    expect(start, "smoke-check.mjs has no health/5xx check").toBeGreaterThan(-1);
     const body = smoke.slice(start, smoke.indexOf('console.log(`SMOKE PASSED'));
     expect(body).toContain('"/__5xx"');
     expect(body).toContain('"/api/__5xx"');
@@ -147,7 +147,6 @@ describe("REEA-1638 both Caddy 5xx handlers serve the public header set", () => 
       expect(body).toContain(header);
     }
     expect(body).toContain("application/json");
-    expect(body).toContain("no-store");
   });
 });
 

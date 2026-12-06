@@ -1,26 +1,42 @@
 import type { MetadataRoute } from "next";
 import { siteOrigin } from "@/lib/site-origin";
 
-// REEA-1051 — see sitemap.ts: robots handlers are cached at build by default,
-// so force a per-request render to read the runtime serving origin.
+// See sitemap.ts: robots handlers are cached at build by default, so force a
+// per-request render to read the runtime serving origin.
 export const dynamic = "force-dynamic";
 
 /**
- * REEA-278 — /robots.txt served as plain text instead of falling through to
- * the HTML app shell. The file names the sitemap so crawlers get one entry
- * point for the indexed set; everything is crawlable (no private areas on a
- * price-comparison funnel site).
- *
- * REEA-1051 — the sitemap URL follows the serving host (REEMCO_SITE_ORIGIN)
- * instead of the hard-coded Vercel alias, so a crawler that finds the box does
- * not get pointed at the retired rollback host.
+ * AI crawlers (GPTBot, Reflectionbot, CCBot, Google-Extended, ClaudeBot,
+ * PerplexityBot) made ~16% of requests, mostly the live `/results` fan-out.
+ * They are useful for discovery but must not pay the fan-out cost on every
+ * query URL: disallow the search surfaces and the API for them, while keeping
+ * product and category pages crawlable. Every other crawler (Googlebot, Bing,
+ * shoppers) keeps the full site.
  */
+export const AI_CRAWLERS = [
+  "GPTBot",
+  "ChatGPT-User",
+  "OAI-SearchBot",
+  "Google-Extended",
+  "CCBot",
+  "ClaudeBot",
+  "anthropic-ai",
+  "PerplexityBot",
+  "Reflectionbot",
+] as const;
+
+export const AI_DISALLOW = ["/results", "/ar/results", "/search", "/api/"] as const;
+
 export default function robots(): MetadataRoute.Robots {
   return {
-    rules: {
-      userAgent: "*",
-      allow: "/",
-    },
+    rules: [
+      { userAgent: "*", allow: "/" },
+      ...AI_CRAWLERS.map((userAgent) => ({
+        userAgent,
+        allow: "/",
+        disallow: [...AI_DISALLOW],
+      })),
+    ],
     sitemap: `${siteOrigin()}/sitemap.xml`,
   };
 }

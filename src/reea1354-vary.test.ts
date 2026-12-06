@@ -83,11 +83,10 @@ describe("REEA-1354/1499 edge Vary covers every crawl-shelf address", () => {
     expect(caddy).not.toMatch(/^\s*header\s+\/\S+\s+\/\S+/m);
   });
 
-  it("smoke step 8 asserts the Arabic results addresses on the wire", () => {
-    const step8 = smoke.slice(smoke.indexOf("await step(8,"));
-    const body = step8.slice(0, step8.indexOf("await step(9,"));
-    expect(body).toContain('"/ar/results"');
-    expect(body).toContain('"/ar/search"');
+  it("smoke asserts the Arabic results Vary on the wire", () => {
+    const step3 = smoke.slice(smoke.indexOf("check(3,"));
+    const body = step3.slice(0, step3.indexOf("await check(4,"));
+    expect(body).toContain("/ar/results");
     expect(body).toMatch(/accept-language/i);
     // REEA-1547 — the deploy gate must catch a served Vary that drops Cookie.
     expect(body).toMatch(/cookie/i);

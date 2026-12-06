@@ -27,7 +27,7 @@ describe("REEA-375 / REEA-1076 CI secrets hygiene", () => {
   });
 
   it("has no Vercel credential left in any workflow", () => {
-    for (const file of ["deploy-selfhosted.yml", "smoke-scheduled.yml", "stamp-parity.yml", "timing-probe.yml", "uptime.yml"]) {
+    for (const file of ["deploy-selfhosted.yml", "smoke-scheduled.yml", "nightly-memory-gate.yml", "uptime.yml"]) {
       const workflow = readFileSync(path.join(workflowsDir, file), "utf8");
       expect(workflow, `${file} still injects secrets.VERCEL_TOKEN`).not.toContain("secrets.VERCEL_TOKEN");
       expect(workflow, `${file} still injects secrets.VERCEL_TEAM_ID`).not.toContain("secrets.VERCEL_TEAM_ID");

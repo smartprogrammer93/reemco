@@ -1,6 +1,3 @@
-import { readFileSync } from "node:fs";
-import path from "node:path";
-import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 
 import { FRESH_CHIP_ALT_RE, FRESH_CHIP_RE } from "./freshness-chip";
@@ -39,11 +36,6 @@ describe("REEA-1092 freshness-chip matcher", () => {
     expect(new RegExp(FRESH_CHIP_ALT_RE, "i").test(en.freshUnknown)).toBe(true);
   });
 
-  it("keeps scripts/smoke-check.mjs step 4 in sync with the probe", () => {
-    const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..");
-    const smoke = readFileSync(path.join(repoRoot, "scripts", "smoke-check.mjs"), "utf8");
-    const match = smoke.match(/const chip = ("(?:[^"\\]|\\.)*");/);
-    expect(match, "smoke-check.mjs step 4 chip literal not found").not.toBeNull();
-    expect(JSON.parse(match![1])).toBe(FRESH_CHIP_RE);
-  });
+  // The deploy smoke no longer renders the freshness chip (it is a plain HTTP
+  // check); /api/health owns the chip matcher on the wire.
 });

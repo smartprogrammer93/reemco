@@ -41,7 +41,12 @@ vi.mock("@/lib/collect/scraper", () => ({
 describe("robots route handler (/robots.txt)", () => {
   it("opens the site to all crawlers and references the sitemap", () => {
     const out = robots();
-    expect(out.rules).toMatchObject({ userAgent: "*", allow: "/" });
+    const rules = Array.isArray(out.rules) ? out.rules : [out.rules];
+    expect(rules[0]).toMatchObject({ userAgent: "*", allow: "/" });
+    // AI crawlers are disallowed the live search/API surfaces only.
+    const ai = rules.find((r) => r.userAgent === "GPTBot");
+    expect(ai).toBeDefined();
+    expect(ai!.disallow).toEqual(["/results", "/ar/results", "/search", "/api/"]);
     expect(out.sitemap).toBe("https://ns539626.ip-144-217-72.net/sitemap.xml");
   });
 });

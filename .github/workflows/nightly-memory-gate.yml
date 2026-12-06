@@ -1,0 +1,46 @@
+name: Nightly memory headroom gate
+
+# The memory headroom gate drives a 40-query burst against production and
+# asserts the app's anonymous memory stays under 70% of its 6 GiB cgroup. It is
+# a capacity signal, not a per-push regression gate, so it moved off the deploy
+# path (it cost 226 s on every deploy) and runs nightly in Kuwait night.
+on:
+  schedule:
+    # 02:00 UTC = 05:00 AST, inside the 00:00-06:00 Kuwait night window.
+    - cron: "0 2 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: nightly-memory-gate
+  cancel-in-progress: false
+
+jobs:
+  memory-gate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Memory headroom gate (REEA-1250)
+        env:
+          SMOKE_BASE_URL: ${{ vars.PROD_BASE_URL || 'https://ns539626.ip-144-217-72.net' }}
+          MEMORY_GATE_RESULT_FILE: memory-gate-result.json
+        run: |
+          set -uo pipefail
+          code=0
+          npm run memory-gate || code=$?
+          if [ "$code" -eq 2 ]; then
+            echo "::error::memory headroom gate could not measure the served build (exit 2) — conservative red"
+            exit "$code"
+          fi
+          if [ "$code" -ne 0 ]; then
+            echo "::error::memory headroom gate failed (exit $code)"
+            exit "$code"
+          fi

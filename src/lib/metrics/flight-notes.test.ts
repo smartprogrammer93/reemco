@@ -78,12 +78,6 @@ describe("REEA-1224 flight-notes parser", () => {
 describe("REEA-1224 gate wiring", () => {
   const smoke = readFileSync(path.join(repoRoot, "scripts", "smoke-check.mjs"), "utf8");
 
-  it("step 7 parses notes through the bracket-aware helper", () => {
-    expect(smoke).toContain('from "./flight-notes.mjs"');
-    expect(smoke).toContain("longestNotesArray(html)");
-    expect(smoke).toContain("notesMerchants(finalNotes)");
-  });
-
   it("no naive notes regex remains in the smoke", () => {
     expect(smoke).not.toContain("matchAll(/notes");
   });

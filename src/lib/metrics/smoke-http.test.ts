@@ -160,7 +160,6 @@ describe("REEA-1184 gate wiring", () => {
   it("smoke-check retries every app GET through the throttle policy", () => {
     expect(smoke).toContain('from "./smoke-http.mjs"');
     expect(smoke).toContain("fetchWithThrottleRetry");
-    expect(smoke).toContain("gotoWithThrottleRetry");
     // The three fatal non-200 sites REEA-1184 named (steps 2, 7, 8) must no
     // longer read a bare fetch/response status as the gate's verdict.
     expect(smoke).not.toMatch(/const resp = await fetch\(/);
@@ -186,7 +185,7 @@ describe("REEA-1184 gate wiring", () => {
     const smokeStep = start === -1 ? "" : workflow.slice(start, end);
     expect(smokeStep).toContain("npm run smoke");
     expect(smokeStep).toContain('if [ "$code" -eq 2 ]');
-    expect(smokeStep).toContain("sleep 75");
+    expect(smokeStep).toContain("sleep 30");
     // A second run, then a real non-zero exit still rolls back.
     expect((smokeStep.match(/npm run smoke/g) ?? []).length).toBeGreaterThanOrEqual(2);
     expect(smokeStep).toContain('exit "$code"');

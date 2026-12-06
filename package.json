@@ -12,8 +12,7 @@
     "smoke": "node scripts/smoke-check.mjs",
     "memory-gate": "node scripts/memory-gate.mjs",
     "page-weight": "node scripts/page-weight-gate.mjs",
-    "report": "node --experimental-strip-types scripts/weekly-report.ts",
-    "parity": "node scripts/parity-check.mjs"
+    "report": "node --experimental-strip-types scripts/weekly-report.ts"
   },
   "dependencies": {
     "@sparticuz/chromium": "^149.0.0",

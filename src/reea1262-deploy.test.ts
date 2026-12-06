@@ -44,19 +44,21 @@ describe("REEA-1262 zero-downtime deploy", () => {
     expect(caddy).toContain("<!doctype html>");
   });
 
-  it("waits for health AND a real search on the new slot before switching", () => {
+  it("waits for the stamp and the home page on the new slot before switching", () => {
     // AC-2: no request may be served by a build that cannot answer.
     const readyAt = deploy.indexOf("wait_ready \"$TARGET\" \"$TAG\"");
     const switchAt = deploy.indexOf("if ! switch_upstream \"$TARGET\"");
     expect(readyAt).toBeGreaterThan(-1);
     expect(switchAt).toBeGreaterThan(-1);
     expect(readyAt).toBeLessThan(switchAt);
-    // The readiness probe must assert the commit stamp, /api/health and a
-    // search on the slot's own port.
+    // The readiness probe asserts the commit stamp and the home page on the
+    // slot's own port; the health walk runs in verify.sh after the switch and
+    // still auto-rolls-back on failure.
     expect(deploy).toContain("/__commit.txt");
-    expect(deploy).toContain("/api/health");
-    expect(deploy).toContain("/results?q=iphone+17+pro");
+    expect(deploy).toContain("home=200");
     expect(deploy).toMatch(/slot_port\(\)/);
+    const verify = readFileSync(path.join(repoRoot, "infra", "scripts", "verify.sh"), "utf8");
+    expect(verify).toContain("/api/health");
   });
 
   it("leaves the old slot serving when the new one never becomes ready", () => {

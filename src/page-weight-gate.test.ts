@@ -17,18 +17,21 @@ describe("REEA-1303 page-weight budget gate", () => {
   const script = readFileSync(path.join(repoRoot, "scripts", "page-weight-gate.mjs"), "utf8");
 
   it("runs a blocking page-weight gate before the on-box build", () => {
-    const gateStart = workflow.indexOf("name: Page-weight budget gate (REEA-1303)");
-    const resolveStart = workflow.indexOf("name: Resolve the tag to deploy", gateStart);
+    // The gate is one leg of the parallel checks matrix; the deploy job needs
+    // the whole matrix green, so it still runs before any SSH or on-box build.
+    const checksAt = workflow.indexOf("  checks:");
+    const deployAt = workflow.indexOf("  deploy:");
     const dockerBuild = workflow.indexOf("docker build -f infra/Dockerfile");
-    expect(gateStart).toBeGreaterThan(-1);
-    expect(dockerBuild).toBeGreaterThan(-1);
-    expect(gateStart).toBeLessThan(dockerBuild);
-    const gate = workflow.slice(gateStart, resolveStart);
-    expect(gate).toContain("npm run page-weight");
-    expect(gate).toContain("set -euo pipefail");
+    expect(checksAt).toBeGreaterThan(-1);
+    expect(deployAt).toBeGreaterThan(checksAt);
+    expect(dockerBuild).toBeGreaterThan(deployAt);
+    const gate = workflow.slice(checksAt, deployAt);
+    expect(gate).toContain("- name: page-weight");
+    expect(gate).toContain("run: npm run page-weight");
+    expect(gate).toContain("cache: npm");
     // Skipped only for an explicit rollback, which redeploys an already
-    // verified artifact (same posture as the lint/test gate).
-    expect(gate).toContain("if: github.event_name == 'push' || inputs.rollback_sha == ''");
+    // verified artifact (same posture as the lint/test gates).
+    expect(workflow).toContain("if: github.event_name == 'push' || inputs.rollback_sha == ''");
   });
 
   it("publishes the budget number and the check command in README", () => {

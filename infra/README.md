@@ -66,9 +66,10 @@ switch, not a stop-then-start:
 2. Start the **inactive** slot (`app` on loopback 3000, `app_green` on loopback
    3001) with the new tag **alongside** the running slot. Nothing is stopped.
 3. Refuse to touch the proxy until that slot answers 200 on `/__commit.txt`
-   (the exact tag), `/api/health` **and** a real search on its own port
-   (`READY_TIMEOUT`, default 360 s; `/api/health` walks the live funnel and
-   legitimately 503s once). A slot that cannot answer never receives traffic.
+   (the exact tag) **and** on the home page on its own port
+   (`READY_TIMEOUT`, default 180 s). A slot that cannot answer never receives
+   traffic. The full health walk runs in step 5 (verify.sh) and still
+   auto-rolls-back on failure.
 4. Switch Caddy with `docker exec -e REEMCO_APP_UPSTREAM=<slot>:3000 … caddy
    reload`. The Caddyfile reads that placeholder; Caddy validates and keeps the
    running config on error, so a failed reload leaves the old slot serving.
@@ -109,7 +110,7 @@ it: the served body carries `ok:false`, the build stamp and the named reason. Th
 edge re-asserts the static public header set with Caddy's deferred (`>`) form, so
 the copied response carries exactly ONE value per header — not the duplicate CSP/
 XFO/XCTO/Referrer-Policy/Cache-Control that a plain re-assert left on 5d87ee4.
-`scripts/smoke-check.mjs` step 11 forces this path on every deploy gate; a
+`scripts/smoke-check.mjs` step 5 forces this path on every deploy gate; a
 non-JSON app 5xx (the HTML boundary) still falls back to the proxy's generic JSON.)
 
 A dead-upstream proxy check proves the `/__commit.txt` branch without touching
@@ -153,131 +154,14 @@ deploy (REEA-1272 PASSed on `7c42e831`, then REEA-1280 served `a62b750`).
   stamp and is `no-store`. A rollback to a pre-REEA-1291 artifact (route 404) is
   attested by the host ledger instead of failing the rollback.
 
-### Deploy attempt ledger — `last_attempt.gate` mapping (REEA-1392 / REEA-1551)
+### No deploy holds
 
-`GET /api/deploys.last_attempt` is the record of the last deploy attempt (run id,
-head, outcome, failed step, gate, measured-vs-budget, detail), written by the
-workflow step **Record deploy attempt in ledger (REEA-1392)** through
-`deploy-ledger.sh record-attempt`. `last_attempt.gate` must name the step that
-actually failed; a green run is not a gate outcome.
-
-The mapping is a single tested script, `infra/scripts/deploy-attempt-gate.sh`,
-invoked by that workflow step and pinned by
-`src/reea1551-deploy-ledger-gate.test.ts`:
-
-| outcome | `FAILED_STEP` | `gate` |
-| --- | --- | --- |
-| `success` / `cancelled` | any | `null` |
-| `failed` | `unknown` or empty | `null` |
-| `failed` | any named failing step | that step verbatim (e.g. `Verify public surface`, `Deploy pinned tag`, `Page-weight budget gate (REEA-1303)`) |
-
-`measured`/`budget`/`detail` are populated from `page-weight-result.json`
-whenever that file exists and parses, **regardless of which gate failed** — they
-prove the page-weight gate was green when a different step failed. The app-side
-`deploy_blocked_reason` compares bytes only when the gate is the page-weight
-gate; the numbers stay in the payload either way.
-
-**Why (REEA-1551).** Run `46689306390` (head `5f49f66`, 2026-12-01 16:23Z) failed
-the post-switch host verify (`VERIFY FAILED: stale env backups present in
-/etc/reemco`) while the page-weight gate PASSED. The old workflow overwrote
-`gate` with `Page-weight budget gate (REEA-1303)` whenever
-`page-weight-result.json` existed, so triage spent its first pass on a green
-gate. The override is removed; the mapping now only derives from `FAILED_STEP`.
-
-**Rollback Path.** Revert the REEA-1551 commit: the workflow goes back to the
-inline mapping, and the host-side writer is unchanged (`record-attempt` already
-accepts `--gate`, and an empty `--gate` is stored as `null`), so no box change or
-redeploy of infra scripts is needed. This is ledger content only — no production
-serving behaviour changes.
-
-### Deploy cadence — one deploy per QA pass window (REEA-1336)
-
-QA verification is the company bottleneck, and a served head that moves during a
-verification pass invalidates the verdict. Four deploys landed on 2026-11-28 while
-passes were in flight (`bf44986` → `f2e234f` → `ba3afb8` → `54cc0bd2`); that is
-why the same first-card p75 gate was re-filed five times (REEA-1275 → 1280 → 1284
-→ 1286 → 1319) and why REEA-1316 had to be re-scoped to a moving stamp.
-
-The rule, enforced in code rather than by memory:
-
-1. **At most one production deploy per QA pass window.** QA announces start/end
-   on the verify ticket; deploys land outside that window.
-2. **Announce the stamp.** Every deploy records the outgoing and incoming stamps
-   with their timestamps in the REEA-1291 ledger (`deploy-ledger.sh --from`
-   writes `previous_stamp` beside `stamp`/`served_at`) and the incoming stamp is
-   posted on the verify ticket that is in flight.
-3. **Unavoidable mid-pass deploys** are announced on the verify ticket with both
-   stamps, so the verdict is scoped rather than invalidated.
-
-**Mechanism — `scripts/qa-window.sh`** (host, same `reemco_ledger` volume as the
-deploy ledger, written host-side only; the app mounts the volume read-only):
-
-```sh
-sudo /opt/reemco/scripts/qa-window.sh open --ticket REEA-1300 --stamp <served sha> --ttl-minutes 60
-sudo /opt/reemco/scripts/qa-window.sh status      # {"state":"open","orphaned":false,...}
-sudo /opt/reemco/scripts/qa-window.sh state --ticket REEA-1300 --state done   # closes its window
-sudo /opt/reemco/scripts/qa-window.sh close
-sudo /opt/reemco/scripts/qa-window.sh check --from <pass start> --to <pass end>
-```
-
-**REEA-1392 — a window is a lease, never a forever-freeze.** The 2026-11-29
-incident: a window opened on REEA-1376 at 12:15Z, REEA-1376 went `done` at 14:23Z,
-and nothing validated the window against ticket state, so it deferred every deploy
-for 3.5 hours. `open` now records the ticket state and an `expires_at` lease
-(default 60 min); only `todo`/`in_progress` may open; `state` records a ticket
-going terminal and closes its window; `is-open`/`sweep` treat a terminal or
-expired window as STALE, log `qa_window STALE (ticket=<id> terminal|expired)`,
-close it, and let the deploy proceed. `/api/deploys` publishes
-`qa_window.orphaned`/`orphaned_reason` and `deploy_gate.action`
-(`deploy`/`defer`/`fail`), so the CI job never has to infer staleness.
-
-`qa-window.sh batch --tickets REEA-1358,REEA-1360 --state in_progress` records
-the announced batch. **REEA-1410 — readiness is commit containment, not ticket
-status.** Name the commits per ticket (`batch --set "REEA-1358=<sha>[,<sha>]"` or
-`--commits ...`); the CI cadence job computes
-`git merge-base --is-ancestor <commit> origin/main` and writes the verdict with
-`qa-window.sh containment --head <origin/main sha>`. `/api/deploys` publishes
-`batch[].{ticket,commits,contained,head,missing_commits}` and
-`deploy_gate.{missing_commits,containment_head,unverified_tickets}`;
-`deploy_gate.action=fail` + `batch_incomplete` now mean a named commit is
-missing from origin/main or was never verified. A non-terminal ticket appears in
-`deploy_gate.open_batch_tickets` as a close-out flag and never refuses the
-deploy — the 29 Nov stall was the old ticket-state test. `qa_window.note`
-carries the batch commit list.
-
-`deploy.sh` calls `qa-window.sh status` **before any mutation**: a LIVE window
-makes a switch exit **3** with nothing touched (the CI job reports the deploy as
-deferred and green, not failed). Two deliberate exceptions, both logged:
-
-- `rollback.sh` (`--mode rollback`) bypasses the guard — the safety valve is never
-  blocked; restoring a known-good head beats waiting.
-- `--force-cadence "<reason>"` overrides it for an unavoidable mid-pass deploy.
-  The reason goes to `/var/log/reemco/deploy.log` and the ledger still records
-  both stamps.
-
-A reconcile (`--reconcile`) and a same-tag redeploy do not move the head, so they
-are never blocked. `GET /api/deploys` publishes the window as `qa_window`
-(`state`, `current`, `last_closed`) so a verdict can quote it, and the CI deploy
-job holds a push for up to `CADENCE_WAIT_MINUTES` (repo variable, default 12 —
-deliberately under the 15-minute parity window) before deferring it. The
-stamp-parity tripwire stays quiet while a window is open: the divergence is the
-cadence rule working, not an incident.
-
-**Success condition for this rule:** a QA pass completes on one stamp with zero
-mid-pass head movement and `qa-window.sh check --from <start> --to <end>` prints
-`STABLE` (no `/api/deploys` entry inside the pass). Rollback of this change:
-delete the `cadence` job + `needs:`/`if:` on the deploy job, drop the
-`cadence_guard` call in `deploy.sh` and the `qa_window` block from the route; the
-ledger's extra `previous_stamp` field is additive and can stay.
-
-If a 503 is ever unavoidable, the Caddyfile serves a readable page with
-`Retry-After: 5` — for both Caddy's own no-upstream error (`handle_errors`) and
-an app-generated 5xx (`handle_response`). It is never an empty body.
-
-Evidence for AC-1..AC-5 was collected by a 1 s-interval external probe of `/`,
-`/results?q=iphone+17+pro`, `/api/health` and `/product/iphone-17-pro` that
-appended JSONL and exited non-zero on any non-200. The same shape is available
-from `scripts/smoke-http.mjs` and the deploy workflow's verify step.
+There are no QA windows, release freezes, gate-read pins or per-hour serve caps.
+A push always advances `origin/main` and the deploy follows; the GitHub
+concurrency group serialises deploys so only the newest pending one runs. A
+rollback is never blocked. The provenance ledger (`deploy-ledger.sh`) still
+records each served/reverted transition, and `/api/deploys` publishes it, but
+it is no longer consulted to decide whether a deploy may proceed.
 
 ## Rollback
 
@@ -293,7 +177,7 @@ backup/restore drill, not a DNS flip.
 
 **No rollback path, no deploy.**
 
-## Deploy gate — what blocks, what is advisory, who changes it
+## Deploy gate — what blocks and who changes it
 
 Owner: **DevOps Engineer**. This section is the single place the gate's split is
 written down; a change to it is a reviewed diff to
@@ -301,153 +185,49 @@ written down; a change to it is a reviewed diff to
 Never edit the gate by hand on the box — every deploy overwrites `/opt/reemco`
 from git.
 
-**Push-side gate (REEA-1504) — every lane pushes its own commit; the gate is in the path.**
-The committing engineer runs `scripts/push-main.sh` with its own lane credential and no
-DevOps pickup ticket; DevOps keeps the gate, the deploy lease, the freeze window, the QA
-window pinning, the ledger and monitoring. A push does not move the served head, but a
-push that lands during a live hold leaves `origin/main` ahead of the served
-`/__commit.txt` and trips the stamp-parity tripwire for no gain, so the script reads the
-public `/api/deploys` ledger and refuses (exit 3, nothing pushed) while a LIVE QA pass
-window (REEA-1336), release-candidate freeze (REEA-1626) or gate-read pin (REEA-1690) is
-open. A STALE hold (expired lease, terminal ticket, orphaned window) never refuses, and
-an unreadable ledger fails open with a warning because `deploy.sh` is the enforcement
-point for head movement. `--gate-check` prints the verdict without pushing;
-`--allow-held` lands the commit anyway when main must advance. The bundle fallback is now
-only for a lane with no credential or a failed push. Pinned by
-`src/push-main-gate.test.ts`.
+**Push path.** Every lane pushes its own commit with `scripts/push-main.sh` and
+its own lane credential. There is no push-side hold: the script resolves the
+token through a one-shot credential helper, refuses non-fast-forwards, verifies
+the push landed, and attaches a git bundle to the Paperclip issue when it cannot
+push. The GitHub concurrency group in the deploy workflow is the only queueing.
 
-**Blocking — a failure fails the deploy and takes the rollback path:**
+**Blocking — a failure fails the deploy; production is never touched before SSH:**
 
-1. Build gate — `npm run lint` and
-   `NODE_ENV=test KV_REST_API_URL= KV_REST_API_TOKEN= npm run test` on the pushed
-   tree (REEA-1067). Runs on the GitHub runner **before** any SSH or host build, so
-   a red gate never mutates the box; skipped only for an explicit `rollback_sha`
-   (redeploys an already-verified artifact, and an emergency rollback must not be
-   blocked by a gate that is red on `main`). Pinned by `src/deploy-gate.test.ts`.
-2. Production dependency audit gate — `npm audit --omit=dev --audit-level=high` on
-   the committed lockfile (skipped only for an explicit `rollback_sha`, which
-   redeploys an already-verified commit).
-3. Compose hardening invariants — `infra/scripts/assert-compose-hardening.sh`
-   (cap_drop ALL / non-root, digest-pinned infra images, segmented networks).
+1. Parallel gates on the GitHub runner with an npm cache: `npm run lint`,
+   `npx tsc --noEmit`, `NODE_ENV=test KV_REST_API_URL= KV_REST_API_TOKEN= npm run test`
+   and the page-weight budget gate (`npm run page-weight`). They run as separate
+   matrix jobs so a red gate never mutates the box.
+2. Production dependency audit — `npm audit --omit=dev --audit-level=high` on the
+   committed lockfile.
+3. Compose hardening invariants — `infra/scripts/assert-compose-hardening.sh`.
 4. On-host build of the pinned commit tag.
-5. Deploy of the pinned tag — `deploy.sh` auto-rolls-back if its on-box verify fails.
-6. Public-surface verification — served `/__commit.txt` must equal the intended SHA,
-   all four security headers (CSP, X-Content-Type-Options, Referrer-Policy, HSTS)
-   must be present, and `X-Powered-By` must be absent (REE-1084 F7a: suppressed at
-   the source via `poweredByHeader: false`, asserted on the wire by both gates).
-   Since REEA-1088 the CSP check is stricter than presence: the served `script-src`
-   must carry a per-request nonce plus `'strict-dynamic'` and no `'unsafe-inline'`
-   (a bare `'self' 'unsafe-inline'` policy is the pre-F10 regression).
-7. Funnel smoke suite (`npm run smoke`: home → results → click-out, freshness, 375px
-   mobile pass, offer link-health, adapter-registration parity, cache headers, served
-   CSP nonce freshness).
-   Restored to blocking in REEA-1059 after the two deterministic failures that had made
-   it advisory were fixed: step 5 now proves reachability inside the deliberately
-   scrollable coverage row instead of failing on it (REEA-1056), and step 7 no longer
-   requires the retired PC Kuwait lane (REEA-901).
-   Since REEA-1184 every app GET in the suite is throttle-aware
-   (`scripts/smoke-http.mjs`): it retries HTTP 429/503 up to 4 attempts, honouring the
-   served `Retry-After` (capped at 30s) and falling back to bounded exponential backoff.
-   The app gates `/results` and `/product` with a per-IP budget of 60 requests/minute
-   (`src/proxy.ts` PAGE_RATE_LIMIT, REEA-1133), and the smoke's 19 timing queries plus the
-   headless browser's link prefetches spend that budget from one runner IP. A 429 there is
-   the limiter pacing a machine client, not a broken build — before REEA-1184 it failed
-   step 7 and rolled back three healthy deploys of `641c2b7` (run `45728235136`). If every
-   attempt is still throttled the smoke exits **2** (not 1); the workflow then cools down
-   75s and reruns the smoke once before any rollback, and only a real failure (exit 1) or
-   a second throttled run rolls the build back. Pinned in
-   `src/lib/metrics/smoke-http.test.ts`.
-   **Step 6 (offer link-health) is ADVISORY since REEA-1233.** An outbound retailer URL
-   is a third-party dependency; four deploys had been rolled back by its flake, not by
-   the build (REEA-1166 CF 403, REEA-1184 burst 429, REEA-1224 funnel-smoke false
-   positive). The step still classifies a bot-wall answer as bot-blocked/reachable
-   (REEA-1166; the REEA-935 `scripts/dead-link-smoke.mjs` classifier, pinned in
-   `src/lib/metrics/link-smoke-checker.test.ts`), retries with bounded exponential
-   backoff (2s/4s/8s over four paced attempts) and prints unresolved URLs as a
-   `::warning::` annotation. It does not fail the deploy; the weekly link-smoke metric
-   owns the dead-link trend. Set `LINK_HEALTH_BLOCKING=1` to restore the hard gate
-   deliberately. The timing probe before the functional steps is report-only too.
-8. Secrets hygiene — `verify.sh` fails when `/etc/reemco/release.env` still carries a
-   `REEMCO_KV_TOKEN=` line (dead: no consumer, the KV REST surface was replaced by
-   RESP to Valkey) or when a hand-made **ENV** backup matching
-   `/etc/reemco/*.env.bak-*` remains (`app.env`, `release.env`, `backup.env`,
-   `image-tag.env` copies — REEA-1086 F8). Both are host-side checks; the deploy gate
-   runs them on the box. The glob is env-only on purpose (REEA-1550): a non-env backup
-   such as `NOTES.md.bak-*` is reported as an advisory and never fails a deploy —
-   REEA-1542 was rolled back for exactly that false positive. **NOTES.md backups belong
-   in `/var/backups/reemco/`**, never in `/etc/reemco/`; `src/secrets-hygiene.test.ts`
-   pins both sides (a `NOTES.md.bak-*` is ignored, an `app.env.bak-*` still fails).
-9. Deploy provenance (REEA-1291) — `verify.sh` fails unless the host ledger head is
-   the deployed tag, and, when the artifact serves `GET /api/deploys`, unless the
-   route reports `current.agrees_with_ledger: true` with a non-empty `served_since`
-   and `cache-control: no-store`. A rollback to a pre-REEA-1291 artifact (route 404)
-   is attested by the host ledger head instead, so the rollback path stays usable.
+5. Deploy of the pinned tag — `deploy.sh` auto-rolls-back if its on-box verify
+   fails. Readiness is the exact `/__commit.txt` stamp plus the home page; the
+   full health walk is part of verify.sh.
+6. Public-surface verification — served `/__commit.txt` must equal the intended
+   SHA, all four security headers must be present, and `X-Powered-By` must be
+   absent. The CSP must carry a per-request nonce plus `'strict-dynamic'` and no
+   `'unsafe-inline'`.
+7. Funnel smoke (`npm run smoke`): home, results EN, results AR, a product page,
+   health, plus the forced-5xx header contract. Plain HTTP, no headless browser,
+   under 60 s. A 429/503 burst exits 2; the workflow cools down 30 s and reruns
+   once before any rollback.
+8. Secrets hygiene — `verify.sh` fails on a dead `REEMCO_KV_TOKEN=` line or a
+   hand-made ENV backup (`/etc/reemco/*.env.bak-*`). `NOTES.md.bak-*` backups
+   belong in `/var/backups/reemco/` and are ignored.
+9. Deploy provenance — `verify.sh` fails unless the host ledger head is the
+   deployed tag and `/api/deploys` agrees with the served stamp (`no-store`).
 
-The build gate is CI-side rather than in `infra/Dockerfile`: the box's CPU is
-production capacity, and `.dockerignore` excludes `.github` while
-`src/ci-secrets.test.ts` reads `.github/workflows/deploy.yml`, so an in-image suite
-would need a widened build context to mean anything. The manual on-box build
-fallback therefore bypasses CI — treat it as emergency-only and run the gate
-commands by hand first.
+**Nightly, not per push:** the memory headroom gate
+(`.github/workflows/nightly-memory-gate.yml`, 02:00 UTC = 05:00 AST) drives its
+40-query burst and asserts anonymous memory under 70% of the cgroup. The daily
+live-site smoke is `smoke-scheduled.yml` (03:17 UTC); `uptime.yml` keeps the
+availability and latency alerts. `stamp-parity`, `lane-canary`, `timing-probe`
+and `link-smoke-monitor` were retired.
 
-10. Deploy cadence (REEA-1336 / REEA-1392 / REEA-1410) — the `cadence` job in
-   `.github/workflows/deploy-selfhosted.yml` reads `GET /api/deploys` and holds a
-   push for up to `CADENCE_WAIT_MINUTES` (repo variable, default 12) only while a
-   **LIVE** window is open; an orphaned window (`qa_window.orphaned`, ticket
-   terminal or lease expired) is ignored and the deploy proceeds. Readiness is
-   **commit containment**: the job computes `git merge-base --is-ancestor
-   <commit> origin/main` for every named batch commit and writes the verdict with
-   `qa-window.sh containment`, so the app can publish `contained`/`head`/
-   `missing_commits` without a git checkout. A missing or unverified commit
-   (`deploy_gate.action=fail`, `batch_incomplete`) **fails** the run loudly,
-   never defers. Ticket status is a close-out diagnostic
-   (`open_batch_tickets`) and is not a gate input. After the deadline a
-   live-window hold skips the deploy job green and the head stays put. On the
-   box, `deploy.sh` independently refuses the switch (exit 3) only while the
-   window is live, and closes a stale window before deploying. Bypasses:
-   `rollback_sha` runs (and `--mode rollback`) always deploy, and
-   `--force-cadence "<reason>"` is the explicit mid-pass override. A failed
-   deploy attempt is recorded to the ledger and surfaced as
-   `last_attempt`/`deploy_blocked_reason`. See *Deploy cadence* above; rollback of
-   this gate is described there too.
-
-**Advisory — runs and alerts, but does not fail the deploy:**
-
-- Funnel-smoke step 6 (offer link-health) — third-party retailer reachability only,
-  retried with bounded backoff and reported as a `::warning::` (REEA-1233). The rest
-  of the smoke (steps 1-5, 7, 8) remains blocking. Tracking: REEA-1233 owns the
-  invariant; the weekly link-smoke metric (`scripts/dead-link-smoke.mjs`) owns the
-  dead-link trend. Flip-back is a one-line `LINK_HEALTH_BLOCKING=1` if the metric
-  shows a real regression class.
-
-**Deploy parity invariant (REEA-1233) — checked, not discovered by hand:**
-
-- Maximum acceptable lag between `origin/main` and the served `/__commit.txt` is
-  **15 minutes** (one stamp-parity detection window). Exceeding it, or a
-  failed/cancelled deploy run for the head (the lag is then final, not in flight),
-  makes `.github/workflows/stamp-parity.yml` open/append the deduped
-  `stamp-parity-alert` issue naming the failing run. Production keeps serving the
-  last good artifact until a green deploy catches up; a rollback is not a resting
-  state.
-- QA and every lane can read the same state with `npm run parity`
-  (`scripts/parity-check.mjs`): it prints `PARITY: served=… origin/main=… lag_min=…
-  status=…` and exits 1 when behind beyond the window. The deploy workflow also
-  writes that line into its job summary; it is advisory there because a push may
-  land while the run is in flight (a queued deploy, not a stale artifact).
-- Rollback Path: the tripwire is read-only and deploys nothing; rollback of the
-  invariant change is reverting the REEA-1233 commit. Rollback of a bad deploy
-  remains `rollback.sh --tag <previous>` / the workflow `rollback_sha` input.
-
-An advisory exception is **not a resting state**: it must carry an open tracking issue
-and a named owner who flips it back, and it is recorded in this section in the same
-commit that adds it. If a flip-back does not happen, the exception has been forgotten —
-treat the gate as wrong, not the check. The one just closed (smoke, advisory under
-REEA-1054 while REEA-1056 was open) is the cautionary example: REEA-1056's fix landed
-inside another commit and the gate would have stayed advisory by silence.
-
-The workflow only invokes the rollback path when a deploy actually reached the box
-(`steps.deploy.outcome == 'success'`), so a CI-only failure (audit gate, hardening
-assertion) no longer reverts production for a failure that never touched it.
+**Rollback path.** A failed external verification invokes `rollback.sh`; a
+rollback is never blocked by a gate. The manual rollback is the workflow
+`rollback_sha` input or `sudo /opt/reemco/scripts/rollback.sh`.
 
 ### True-negative proof (REEA-1194, 2026-11-26)
 

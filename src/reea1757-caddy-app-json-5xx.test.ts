@@ -184,11 +184,11 @@ describe("REEA-1757 D2: the stamp surface stays on its reason-bearing branch", (
   });
 });
 
-describe("REEA-1757 smoke step 11 measures the restored contract", () => {
+describe("REEA-1757 smoke measures the restored contract", () => {
   const smoke = read("scripts/smoke-check.mjs");
   const step11 = (() => {
-    const start = smoke.indexOf("await step(11,");
-    expect(start, "smoke-check.mjs has no step 11").toBeGreaterThan(-1);
+    const start = smoke.indexOf("await check(5,");
+    expect(start, "smoke-check.mjs has no health/5xx check").toBeGreaterThan(-1);
     return smoke.slice(start, smoke.indexOf("console.log(`SMOKE PASSED"));
   })();
 
@@ -215,11 +215,8 @@ describe("REEA-1757 smoke step 11 measures the restored contract", () => {
     expect(step11).toMatch(/headers\.get\(name\)/);
   });
 
-  it("keeps step 10 on the forced 5xx header set", () => {
-    const start = smoke.indexOf("await step(10,");
-    expect(start).toBeGreaterThan(-1);
-    const body = smoke.slice(start, smoke.indexOf("await step(11,"));
-    expect(body).toContain('"/__5xx"');
-    expect(body).toContain('"/api/__5xx"');
+  it("keeps the forced 5xx header set in the same check", () => {
+    expect(step11).toContain('"/__5xx"');
+    expect(step11).toContain('"/api/__5xx"');
   });
 });

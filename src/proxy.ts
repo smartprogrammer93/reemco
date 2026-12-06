@@ -235,6 +235,44 @@ export function checkOgRateLimit(
 }
 
 /**
+ * AI-crawler / API budget. GPTBot and Reflectionbot made ~16% of requests,
+ * mostly `/results` and `/api/*`. `/results` already carries the 60/min page
+ * gate; `/api/*` had none, so a crawler could drive unbounded health/metrics
+ * reads. This is a separate 30/min per-IP bucket for every `/api/` path except
+ * the health check (the uptime probe and the deploy gate read it, and a
+ * rate-limited health check would look like an outage).
+ *
+ * Implemented here rather than in Caddy because the pinned official Caddy image
+ * has no `rate_limit` module; the app is the one process that already owns the
+ * per-IP budgets (PAGE_RATE_LIMIT, OG_RATE_LIMIT), so this keeps one policy in
+ * one place. Per PROCESS, exactly like the sibling budgets.
+ */
+export const API_RATE_LIMIT = { limit: 30, windowMs: 60_000 } as const;
+
+const apiBuckets = new Map<string, number[]>();
+
+/** Test helper: clear the api bucket store. */
+export function resetApiRateLimiter(): void {
+  apiBuckets.clear();
+}
+
+/** True for `/api/*` except the health check (locale prefix stripped first). */
+export function isApiRateLimitedPath(pathname: string): boolean {
+  const bare = stripLocalePrefix(pathname);
+  // /api/og has its own, larger bucket (OG_RATE_LIMIT).
+  return bare.startsWith("/api/") && bare !== "/api/health" && bare !== "/api/og";
+}
+
+export function checkApiRateLimit(
+  key: string,
+  now: number,
+  opts: { limit: number; windowMs: number } = API_RATE_LIMIT,
+  store: Map<string, number[]> = apiBuckets,
+): { allowed: boolean; remaining: number; retryAfterMs?: number } {
+  return checkPageRateLimit(`api:${key}`, now, opts, store);
+}
+
+/**
  * REEA-1269 — /sitemap.xml is a crawler artifact, not a shopper page: the
  * folded catalogue changes on the scale of minutes and the render is
  * `force-dynamic` (REEA-1051), so Next's default `max-age=0, must-revalidate`
@@ -333,6 +371,27 @@ export function proxy(request: NextRequest) {
       return limited;
     }
     ogBudget = { limit: OG_RATE_LIMIT.limit, remaining: gate.remaining };
+  }
+
+  // API budget: every `/api/` path except the health check. A crawler looping
+  // JSON endpoints gets a bounded 429 instead of unbounded app work.
+  if (isApiRateLimitedPath(path)) {
+    const gate = checkApiRateLimit(clientAddressOf(request), Date.now());
+    if (!gate.allowed) {
+      const limited = new NextResponse(JSON.stringify({ ok: false, status: 429, retry_after_s: Math.max(1, Math.ceil((gate.retryAfterMs ?? API_RATE_LIMIT.windowMs) / 1000)) }), {
+        status: 429,
+        headers: {
+          "Content-Type": "application/json",
+          "Cache-Control": "no-store",
+          "Retry-After": String(Math.max(1, Math.ceil((gate.retryAfterMs ?? API_RATE_LIMIT.windowMs) / 1000))),
+          "X-RateLimit-Limit": String(API_RATE_LIMIT.limit),
+          "X-RateLimit-Remaining": "0",
+          ...hardeningHeaders(),
+        },
+      });
+      limited.headers.set(cspHeader, csp);
+      return limited;
+    }
   }
 
   const requestHeaders = new Headers(request.headers);

@@ -46,8 +46,7 @@
  * or set SMOKE_BASE_URL / MEMORY_GATE_BASE.
  *
  * Result file: `MEMORY_GATE_RESULT_FILE` (default `memory-gate-result.json` in
- * the repo root), read by infra/scripts/deploy-attempt-gate.sh when the memory
- * gate is the failed deploy step.
+ * the repo root) for the nightly workflow run log.
  */
 
 import { writeFileSync } from "node:fs";

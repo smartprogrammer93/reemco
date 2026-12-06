@@ -20,31 +20,16 @@
  *   - the workflow wiring: the result file, the conservative exit 2, and
  *     `failed_step: null` on a successful attempt.
  */
-import { spawnSync } from "node:child_process";
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { readFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { afterAll, describe, expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 const core: any = await import("../scripts/memory-gate-core.mjs");
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
-const mapper = path.join(repoRoot, "infra", "scripts", "deploy-attempt-gate.sh");
-const dirs: string[] = [];
-
 const LIMIT_BYTES = 6 * 1024 ** 3; // the app's 6 GiB cgroup
-
-function fixtureDir(): string {
-  const dir = mkdtempSync(path.join(tmpdir(), "reemco-memory-gate-"));
-  dirs.push(dir);
-  return dir;
-}
-
-afterAll(() => {
-  for (const dir of dirs) rmSync(dir, { recursive: true, force: true });
-});
 
 /** A plausible `/api/echo` memory sample at a chosen anonymous percentage. */
 function sample(anonPercent: number, overrides: Record<string, unknown> = {}) {
@@ -219,162 +204,5 @@ describe("REEA-1718 — the gate really runs its documented burst", () => {
     expect(doc.budget).toBe(Math.round(LIMIT_BYTES * 0.7));
     expect(doc.measured).not.toBe(263910);
     expect(doc.measured).not.toBe(640000);
-  });
-});
-
-describe("REEA-1718 — the ledger publishes the memory gate's own numbers", () => {
-  function runMapper(args: string[]): { status: number | null; json: Record<string, unknown> } {
-    const res = spawnSync("bash", [mapper, ...args], { encoding: "utf8" });
-    let json: Record<string, unknown> = {};
-    try {
-      json = JSON.parse(res.stdout) as Record<string, unknown>;
-    } catch {
-      json = {};
-    }
-    return { status: res.status, json };
-  }
-
-  it("a memory-gate failure publishes anonBytes vs the cgroup budget", () => {
-    const dir = fixtureDir();
-    const pw = path.join(dir, "page-weight-result.json");
-    writeFileSync(
-      pw,
-      JSON.stringify({ status: "PASS", bytes: 263910, budget: 640000, problems: [] }),
-      "utf8",
-    );
-    const memory = path.join(dir, "memory-gate-result.json");
-    writeFileSync(
-      memory,
-      JSON.stringify({
-        gate: "Memory headroom gate (REEA-1250)",
-        status: "fail",
-        measured: 4523302912,
-        budget: 4509715661,
-        problems: ["cgroup anonymous memory 70.21% >= 70%"],
-      }),
-      "utf8",
-    );
-    const { status, json } = runMapper([
-      "--outcome",
-      "failed",
-      "--failed-step",
-      "Memory headroom gate",
-      "--page-weight-result",
-      pw,
-      "--memory-gate-result",
-      memory,
-    ]);
-    expect(status).toBe(0);
-    expect(json).toMatchObject({
-      gate: "Memory headroom gate",
-      measured: 4523302912,
-      budget: 4509715661,
-    });
-    expect(json.detail as string).toContain("70.21% >= 70%");
-    // The old behaviour published the page-weight numbers here; it must not.
-    expect(json.measured).not.toBe(263910);
-  });
-
-  it("a memory gate that could not measure publishes null numbers and the reason", () => {
-    const dir = fixtureDir();
-    const memory = path.join(dir, "memory-gate-result.json");
-    writeFileSync(
-      memory,
-      JSON.stringify({
-        gate: "Memory headroom gate (REEA-1250)",
-        status: "unmeasured",
-        measured: null,
-        budget: null,
-        problems: ["post-burst /api/echo did not answer after 2 attempt(s)"],
-        error: "The operation was aborted due to timeout",
-      }),
-      "utf8",
-    );
-    const { json } = runMapper([
-      "--outcome",
-      "failed",
-      "--failed-step",
-      "Memory headroom gate",
-      "--memory-gate-result",
-      memory,
-    ]);
-    expect(json).toMatchObject({ gate: "Memory headroom gate", measured: null, budget: null });
-    expect(json.detail as string).toContain("/api/echo did not answer");
-    expect(json.detail as string).toContain("aborted due to timeout");
-  });
-
-  it("a non-memory failure still carries the page-weight numbers (REEA-1551 AC-3)", () => {
-    const dir = fixtureDir();
-    const pw = path.join(dir, "page-weight-result.json");
-    writeFileSync(
-      pw,
-      JSON.stringify({ status: "PASS", bytes: 263910, budget: 640000, problems: [] }),
-      "utf8",
-    );
-    const memory = path.join(dir, "memory-gate-result.json");
-    writeFileSync(memory, JSON.stringify({ measured: 1, budget: 2 }), "utf8");
-    const { json } = runMapper([
-      "--outcome",
-      "failed",
-      "--failed-step",
-      "Verify public surface",
-      "--page-weight-result",
-      pw,
-      "--memory-gate-result",
-      memory,
-    ]);
-    expect(json).toMatchObject({
-      gate: "Verify public surface",
-      measured: 263910,
-      budget: 640000,
-    });
-  });
-
-  it("an empty failed step (a successful attempt) maps to a null gate", () => {
-    const dir = fixtureDir();
-    const pw = path.join(dir, "page-weight-result.json");
-    writeFileSync(
-      pw,
-      JSON.stringify({ status: "PASS", bytes: 263910, budget: 640000, problems: [] }),
-      "utf8",
-    );
-    const { json } = runMapper([
-      "--outcome",
-      "success",
-      "--failed-step",
-      "",
-      "--page-weight-result",
-      pw,
-    ]);
-    expect(json).toMatchObject({ gate: null, measured: 263910, budget: 640000 });
-  });
-});
-
-describe("REEA-1718 — workflow wiring", () => {
-  const workflow = readFileSync(
-    path.join(repoRoot, ".github", "workflows", "deploy-selfhosted.yml"),
-    "utf8",
-  );
-
-  it("writes the memory result file and passes it to the attempt mapper", () => {
-    const memoryStart = workflow.indexOf("name: Memory headroom gate (REEA-1250)");
-    expect(memoryStart).toBeGreaterThan(-1);
-    const memoryStep = workflow.slice(memoryStart, memoryStart + 3_000);
-    expect(memoryStep).toContain("MEMORY_GATE_RESULT_FILE: memory-gate-result.json");
-    expect(memoryStep).toContain('if [ "$code" -eq 2 ]');
-
-    const ledgerStart = workflow.indexOf("name: Record deploy attempt in ledger (REEA-1392)");
-    expect(ledgerStart).toBeGreaterThan(-1);
-    const ledgerStep = workflow.slice(ledgerStart, ledgerStart + 4_000);
-    expect(ledgerStep).toContain("--memory-gate-result memory-gate-result.json");
-    // A green run must record a null failed_step, not "unknown".
-    expect(ledgerStep).toContain('if [ "$OUTCOME" != "failed" ]');
-    expect(ledgerStep).toContain('FAILED_STEP=""');
-  });
-
-  it("the gate step has room for a real 40-query burst plus retried samples", () => {
-    const memoryStart = workflow.indexOf("name: Memory headroom gate (REEA-1250)");
-    const memoryStep = workflow.slice(memoryStart, memoryStart + 1_500);
-    expect(memoryStep).toMatch(/timeout-minutes:\s*20/);
   });
 });

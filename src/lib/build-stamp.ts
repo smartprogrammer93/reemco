@@ -8,7 +8,7 @@
  * runtime stage deliberately does not carry it, so /api/health answered
  * `{"ok":true,"build":""}` on the box while /__commit.txt served the real sha
  * (measured live 2026-11-22). Anything that falls back to the health body for
- * parity (the stamp-parity tripwire does exactly that when the stamp route is
+ * parity (the deploy workflow does exactly that when the stamp route is
  * challenged) then had nothing to compare.
  *
  * Resolution order:

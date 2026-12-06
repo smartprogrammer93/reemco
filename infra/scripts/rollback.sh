@@ -7,8 +7,8 @@
 # BEFORE every slot switch. That file now records both the previous tag and the
 # slot that was serving it. A rollback is the same blue/green procedure as a
 # deploy: start the previous build in the inactive slot, wait until it answers
-# 200 on /api/health + a search, switch Caddy's upstream to it, verify, and only
-# then stop the failed slot. There is never a window in which neither build
+# 200 on /__commit.txt + the home page, switch Caddy upstream to it, verify, and
+# only then stop the failed slot. There is never a window in which neither build
 # answers (AC-3), and a rollback is a start + switch — not a rebuild.
 #
 # rollback.sh deliberately delegates to deploy.sh so there is exactly one

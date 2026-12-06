@@ -126,12 +126,12 @@ Actions secrets; the public address lives in the `PROD_BASE_URL` repo variable.
 Secrets are injected as environment only — never baked into the image, never
 committed, never echoed into logs.
 
-### Deploy parity
+### Deploy verification
 
-`/__commit.txt` must match `origin/main`. The acceptable lag is 15 minutes;
-`npm run parity` prints the canonical `PARITY:` line and exits non-zero when
-behind. The scheduled stamp-parity workflow alerts on a breach. `infra/README.md`
-documents the on-box operations, backups and restore drill.
+A deploy is done only when the served `/__commit.txt` equals the pushed commit,
+the security headers are present and the funnel smoke passes. The workflow rolls
+back automatically on a failed health check. `infra/README.md` documents the
+on-box operations, backups and restore drill.
 
 ## Add a retailer
 

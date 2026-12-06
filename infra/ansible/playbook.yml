@@ -151,10 +151,9 @@
         content: |
           # REEA-1054 — scoped sudo for the CI deploy path. deploy has no root
           # shell; only these binaries run as root. Everything else is
-          # docker-group only. REEA-1410 adds qa-window.sh (the containment
-          # verdict writer): it writes only the ledger volume + /var/lock and
-          # needs root to read the 0700 docker volume mountpoint.
-          Cmnd_Alias REEMCO_OPS = /usr/bin/mkdir, /usr/bin/chown, /usr/bin/chmod, /usr/bin/install, /opt/reemco/scripts/deploy.sh, /opt/reemco/scripts/rollback.sh, /opt/reemco/scripts/verify.sh, /opt/reemco/scripts/backup.sh, /opt/reemco/scripts/restore-drill.sh, /opt/reemco/scripts/assert-containers.sh, /opt/reemco/scripts/deploy-ledger.sh, /opt/reemco/scripts/qa-window.sh
+          # docker-group only. deploy-ledger.sh writes only the ledger volume
+          # + /var/lock and needs root to read the 0700 docker volume mountpoint.
+          Cmnd_Alias REEMCO_OPS = /usr/bin/mkdir, /usr/bin/chown, /usr/bin/chmod, /usr/bin/install, /opt/reemco/scripts/deploy.sh, /opt/reemco/scripts/rollback.sh, /opt/reemco/scripts/verify.sh, /opt/reemco/scripts/backup.sh, /opt/reemco/scripts/restore-drill.sh, /opt/reemco/scripts/assert-containers.sh, /opt/reemco/scripts/deploy-ledger.sh
           deploy ALL=(root) NOPASSWD: REEMCO_OPS
 
     # REEA-1062 — SSH/fail2ban hardening was declared ONLY in cloud-init.yaml,

@@ -102,6 +102,10 @@ services:
     security_opt:
       - "no-new-privileges:true"
     restart: unless-stopped
+    # Reap zombie processes: headless Chromium lanes leave ~19 defunct children
+    # in the app container. tini (docker init) reaps them until the lanes leave
+    # the request path in P0.1/P1.5.
+    init: true
     healthcheck:
       # Cheap liveness probe: the commit stamp is a static file, so this does
       # not re-run the /api/health funnel walk every 30 s.

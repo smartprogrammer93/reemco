@@ -1,46 +1,19 @@
 name: Scheduled live-site smoke check
 
-# REEA-58: functional smoke check of the LIVE site on a schedule, so regressions
-# are caught between deploys (the post-deploy smoke in deploy.yml only runs when
-# something is deployed).
-#
-# Reuses scripts/smoke-check.mjs from REEA-44 (home → search results → click-out),
-# which is deterministic: the fixture query hits the seeded catalog shipped in the
-# bundle, never fresh scraping data.
-#
-# Resilience: one in-run retry before failing (transient network blips should not
-# page anyone). A real failure opens a deduped `smoke-alert` GitHub issue naming
-# the failed step + run URL — surfaces via repo notifications/email.
-#
-# Alerting path: GitHub issue labeled `smoke-alert` (deduped) + failed run in
-# Actions. Ops lenses: Observability-before-Launch, MTTR (deduped issue = one
-# signal, not one per cron tick), Idempotency (same script as post-deploy check),
-# Cost-per-Environment (single job, ~2 min runner, hourly).
-#
-# REEA-71: GitHub-hosted cron was observed silently skipping ticks in this repo
-# (uptime.yml on a */5 cron had multi-hour gaps; the smoke check's 13:17Z and
-# 14:17Z ticks produced no run). Mitigation: fire on several cron lines per hour
-# and dedupe with a guard step that no-ops unless the last completed run is
-# older than 150 minutes. Missed ticks self-heal on the next one (Idempotency);
-# runner cost stays ~every-3h because of the guard (REEA-337 cadence cut).
+# One daily functional smoke of the LIVE site, so a regression is caught between
+# deploys. Reuses scripts/smoke-check.mjs (the same 5 shopper checks the deploy
+# gate runs). A real failure (two attempts) opens a deduped `smoke-alert` issue
+# naming the failed step + run URL.
 on:
   schedule:
-    # REEA-337 cadence cut (CEO directive): hourly -> every 3h to fit the Hobby
-    # ~2,000 min/month Actions allowance. Two anchors per window keep the
-    # missed-tick self-heal; the guard dedupes to one full tick per window.
-    - cron: "17 */3 * * *" # primary anchor, off the :00 spike
-    - cron: "47 */3 * * *" # second chance when the primary tick is skipped
+    # Daily at 03:17 UTC = 06:17 AST (outside Kuwait night ingest, and away from
+    # the :00 runner spike).
+    - cron: "17 3 * * *"
   workflow_dispatch:
 
-# REEA-360: explicit least-privilege grants (the pattern every other workflow
-# here already follows). Specifying workflow-level permissions revokes the
-# defaults, so list exactly what the job uses: checkout/npm ci read the repo,
-# the alert step opens the deduped smoke-alert issue, the parity self-heal
-# POSTs a deploy dispatch.
 permissions:
-  contents: read # checkout@v4 + npm ci
-  issues: write # deduped smoke-alert issue + comment
-  actions: write # parity self-heal dispatch of Deploy site
+  contents: read # checkout + npm ci
+  issues: write # deduped smoke-alert issue
 
 concurrency:
   group: smoke-scheduled
@@ -48,93 +21,24 @@ concurrency:
 
 jobs:
   smoke:
-    # REEA-314: intentionally kept on GitHub-hosted runners — cheap (guard-only
-    # ticks cost seconds) and monitoring must keep working even when the
-    # self-hosted runner that hosts deploy.yml/ci.yml is offline. Guard runs as
-    # the FIRST step (before checkout) so skipped ticks bill only the API call
-    # instead of a full checkout + node setup. Timeout bounds a stuck run.
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
-      # REEA-71 dedupe guard: with multiple cron lines, most ticks are redundant.
-      # Only run the smoke check if the last completed run is >= 150 min old
-      # (3h cadence minus slack). Manual dispatches always run.
-      - name: Guard — skip if last completed run is under 150 min old
-        id: guard
-        if: github.event_name == 'schedule'
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          LAST=$(gh api "repos/${{ github.repository }}/actions/workflows/smoke-scheduled.yml/runs?status=completed&per_page=1" \
-            --jq '.workflow_runs[0].created_at // empty')
-          if [ -z "$LAST" ]; then
-            echo "No previous completed run — due."
-            echo "due=true" >> "$GITHUB_OUTPUT"
-          elif [ $(( $(date -u +%s) - $(date -u -d "$LAST" +%s) )) -lt 9000 ]; then
-            echo "Last completed run $LAST is <150min old — not due; skipping tick."
-            echo "due=false" >> "$GITHUB_OUTPUT"
-          else
-            echo "Last completed run $LAST is stale — due (missed-tick self-heal)."
-            echo "due=true" >> "$GITHUB_OUTPUT"
-          fi
-
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
-        if: steps.guard.outputs.due != 'false'
-
-      # REEA-337 deploy parity self-heal: compare the served artifact stamp with
-      # this run's main HEAD. On mismatch, dispatch the PRIMARY self-hosted
-      # deploy workflow (REEA-1054; its own concurrency + post-deploy stamp check
-      # make repeated dispatches safe/idempotent), then poll the stamp briefly
-      # and report before/after. The Vercel alias is no longer the primary path.
-      # Runs inside the existing hourly tick — zero extra scheduled jobs, so the
-      # ~2,000 min/month REEA-314 budget is unaffected. curl+gh only: no node.
-      - name: Deploy parity self-heal (REEA-337)
-        if: steps.guard.outputs.due != 'false'
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          set -u
-          BASE="${{ vars.PROD_BASE_URL || 'https://ns539626.ip-144-217-72.net' }}"
-          SERVED=$(curl -fsS --max-time 15 "$BASE/__commit.txt?parity=$RANDOM$RANDOM" | tr -d '[:space:]' || echo empty)
-          HEAD="${{ github.sha }}"
-          echo "parity before: served=$SERVED intended=$HEAD"
-          if [ "$SERVED" = "$HEAD" ]; then
-            echo "parity green - no dispatch needed"
-            exit 0
-          fi
-          echo "parity lag detected - dispatching Deploy self-hosted for $HEAD"
-          echo '{"ref":"${{ github.ref_name }}"}' > /tmp/dispatch.json
-          gh api --method POST \
-            "repos/${{ github.repository }}/actions/workflows/deploy-selfhosted.yml/dispatches" \
-            --input /tmp/dispatch.json && echo "dispatch accepted" || echo "dispatch call failed"
-          AFTER=""
-          for i in $(seq 1 12); do
-            sleep 15
-            AFTER=$(curl -fsS --max-time 15 "$BASE/__commit.txt?after=$i$RANDOM" | tr -d '[:space:]' || echo empty)
-            echo "poll $i: served=$AFTER"
-            [ "$AFTER" = "$HEAD" ] && break
-          done
-          echo "parity after: served=$AFTER intended=$HEAD $([ "$AFTER" = "$HEAD" ] && echo MATCH || echo MISMATCH)"
-          [ "$AFTER" = "$HEAD" ] || echo "::warning::parity still lagging after self-heal dispatch - check the Deploy self-hosted run"
-
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
-        if: steps.guard.outputs.due != 'false'
         with:
           node-version: 22
           cache: npm
-
       - run: npm ci
-        if: steps.guard.outputs.due != 'false'
 
-      - name: Smoke check live site (home → search → click-out)
+      - name: Smoke check live site (home → results EN → results AR → product → health)
         id: smoke
-        if: steps.guard.outputs.due != 'false'
         env:
           SMOKE_BASE_URL: ${{ vars.PROD_BASE_URL || 'https://ns539626.ip-144-217-72.net' }}
         run: npm run smoke
 
-      # One retry to absorb transient network blips (false-positive alerting
-      # burns error budget on noise). A second failure is a real regression.
+      # One retry to absorb transient network blips (a false-positive alert burns
+      # error budget on noise). A second failure is a real regression.
       - name: Retry once on failure
         id: retry
         if: failure()
