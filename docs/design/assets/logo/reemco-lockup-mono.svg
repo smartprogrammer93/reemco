@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="320" height="96" viewBox="0 0 320 96" role="img" aria-label="Reemco">
+  <g fill="currentColor">
+    <g transform="translate(8 24)">
+      <path d="M12 0h24a12 12 0 0 1 12 12v24a12 12 0 0 1-12 12H20L8 36V12A12 12 0 0 1 12 0zm12 10.4a2.6 2.6 0 1 0 0 5.2 2.6 2.6 0 0 0 0-5.2z" fill-rule="evenodd"/>
+      <path d="M37.5 8.5l1.1 2.6 2.6 1.1-2.6 1.1-1.1 2.6-1.1-2.6-2.6-1.1 2.6-1.1z"/>
+    </g>
+    <text x="68" y="55" font-family="'IBM Plex Sans', sans-serif" font-size="34" font-weight="600" letter-spacing="-1.2">reemco</text>
+    <text x="68" y="76" font-family="'IBM Plex Sans', sans-serif" font-size="11" font-weight="500">Kuwait prices, side by side.</text>
+  </g>
+</svg>

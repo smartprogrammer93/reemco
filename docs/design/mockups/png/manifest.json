@@ -1,0 +1,218 @@
+[
+  {
+    "screen": "home",
+    "lang": "en",
+    "width": 375,
+    "theme": "light",
+    "file": "home-375-en.png",
+    "height": 3938,
+    "scrollWidth": 375
+  },
+  {
+    "screen": "home",
+    "lang": "en",
+    "width": 1440,
+    "theme": "light",
+    "file": "home-1440-en.png",
+    "height": 2666,
+    "scrollWidth": 1440
+  },
+  {
+    "screen": "home",
+    "lang": "en",
+    "width": 1440,
+    "theme": "dark",
+    "file": "home-1440-en-dark.png",
+    "height": 2666,
+    "scrollWidth": 1440
+  },
+  {
+    "screen": "home",
+    "lang": "ar",
+    "width": 375,
+    "theme": "light",
+    "file": "home-375-ar.png",
+    "height": 3936,
+    "scrollWidth": 375
+  },
+  {
+    "screen": "home",
+    "lang": "ar",
+    "width": 1440,
+    "theme": "light",
+    "file": "home-1440-ar.png",
+    "height": 2666,
+    "scrollWidth": 1440
+  },
+  {
+    "screen": "home",
+    "lang": "ar",
+    "width": 1440,
+    "theme": "dark",
+    "file": "home-1440-ar-dark.png",
+    "height": 2666,
+    "scrollWidth": 1440
+  },
+  {
+    "screen": "results",
+    "lang": "en",
+    "width": 375,
+    "theme": "light",
+    "file": "results-375-en.png",
+    "height": 2728,
+    "scrollWidth": 375
+  },
+  {
+    "screen": "results",
+    "lang": "en",
+    "width": 1440,
+    "theme": "light",
+    "file": "results-1440-en.png",
+    "height": 1688,
+    "scrollWidth": 1440
+  },
+  {
+    "screen": "results",
+    "lang": "ar",
+    "width": 375,
+    "theme": "light",
+    "file": "results-375-ar.png",
+    "height": 2745,
+    "scrollWidth": 375
+  },
+  {
+    "screen": "results",
+    "lang": "ar",
+    "width": 1440,
+    "theme": "light",
+    "file": "results-1440-ar.png",
+    "height": 1688,
+    "scrollWidth": 1440
+  },
+  {
+    "screen": "product",
+    "lang": "en",
+    "width": 375,
+    "theme": "light",
+    "file": "product-375-en.png",
+    "height": 3898,
+    "scrollWidth": 375
+  },
+  {
+    "screen": "product",
+    "lang": "en",
+    "width": 1440,
+    "theme": "light",
+    "file": "product-1440-en.png",
+    "height": 2095,
+    "scrollWidth": 1440
+  },
+  {
+    "screen": "product",
+    "lang": "ar",
+    "width": 375,
+    "theme": "light",
+    "file": "product-375-ar.png",
+    "height": 3964,
+    "scrollWidth": 375
+  },
+  {
+    "screen": "product",
+    "lang": "ar",
+    "width": 1440,
+    "theme": "light",
+    "file": "product-1440-ar.png",
+    "height": 2095,
+    "scrollWidth": 1440
+  },
+  {
+    "screen": "category",
+    "lang": "en",
+    "width": 375,
+    "theme": "light",
+    "file": "category-375-en.png",
+    "height": 3648,
+    "scrollWidth": 375
+  },
+  {
+    "screen": "category",
+    "lang": "en",
+    "width": 1440,
+    "theme": "light",
+    "file": "category-1440-en.png",
+    "height": 2347,
+    "scrollWidth": 1440
+  },
+  {
+    "screen": "category",
+    "lang": "ar",
+    "width": 375,
+    "theme": "light",
+    "file": "category-375-ar.png",
+    "height": 3666,
+    "scrollWidth": 375
+  },
+  {
+    "screen": "category",
+    "lang": "ar",
+    "width": 1440,
+    "theme": "light",
+    "file": "category-1440-ar.png",
+    "height": 2347,
+    "scrollWidth": 1440
+  },
+  {
+    "screen": "deals",
+    "lang": "en",
+    "width": 375,
+    "theme": "light",
+    "file": "deals-375-en.png",
+    "height": 2105,
+    "scrollWidth": 375
+  },
+  {
+    "screen": "deals",
+    "lang": "en",
+    "width": 1440,
+    "theme": "light",
+    "file": "deals-1440-en.png",
+    "height": 1787,
+    "scrollWidth": 1440
+  },
+  {
+    "screen": "deals",
+    "lang": "ar",
+    "width": 375,
+    "theme": "light",
+    "file": "deals-375-ar.png",
+    "height": 2085,
+    "scrollWidth": 375
+  },
+  {
+    "screen": "deals",
+    "lang": "ar",
+    "width": 1440,
+    "theme": "light",
+    "file": "deals-1440-ar.png",
+    "height": 1787,
+    "scrollWidth": 1440
+  },
+  {
+    "screen": "components",
+    "lang": "en",
+    "width": 1440,
+    "theme": "light",
+    "file": "components-1440-en.png",
+    "height": 3024,
+    "scrollWidth": 1440
+  },
+  {
+    "screen": "components",
+    "lang": "ar",
+    "width": 1440,
+    "theme": "light",
+    "file": "components-1440-ar.png",
+    "height": 3024,
+    "scrollWidth": 1440
+  }
+]

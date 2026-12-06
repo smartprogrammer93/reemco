@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="480" height="480" viewBox="0 0 480 480" role="img" aria-label="Reemco home category illustration">
+  <rect width="480" height="480" rx="96" fill="#F0F9F6"/>
+  <path d="M96 292v-88c0-26 20-44 46-44h20v132" fill="none" stroke="#0E5C55" stroke-width="14" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M162 292v-72h132v72" fill="none" stroke="#0E5C55" stroke-width="14" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M294 292v-100c0-26 20-44 46-44h20v144" fill="none" stroke="#0E5C55" stroke-width="14" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M76 292h328v40H76z" fill="none" stroke="#0E5C55" stroke-width="14" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M206 220h44M120 320v44M300 320v44" fill="none" stroke="#D97706" stroke-width="14" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>
