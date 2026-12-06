@@ -13,7 +13,7 @@ import sharp from "sharp";
 import { applyMigrations } from "@/lib/catalog/migrate";
 import { createPgliteCatalogDb, type PgliteDb } from "@/lib/catalog/pglite";
 import { renditionFileName, renditionUrl } from "@/lib/images/paths";
-import { claimPendingImages, processPendingImages } from "@/lib/images/store";
+import { claimPendingImages, processPendingImages, requeueTransientImageFailures } from "@/lib/images/store";
 import type { AddressResolver } from "@/lib/images/url";
 
 let db: PgliteDb;
@@ -217,6 +217,46 @@ describe("P1.6 — a broken source fails loudly and is retried a bounded number 
     );
     expect(row.rows[0].status).toBe("pending");
     expect(row.rows[0].last_error).toBe("too-small");
+  });
+});
+
+describe("P1.6 — a transient upstream failure gets another try, a structural one does not", () => {
+  it("re-queues a 502/timeout failure and leaves a 404 and a non-image body failed", async () => {
+    const transient = await addImage("https://cdn.shopify.com/s/files/1/2/flaky.jpg");
+    const missing = await addImage("https://cdn.shopify.com/s/files/1/2/missing.jpg");
+    const html = await addImage("https://cdn.shopify.com/s/files/1/2/html.jpg");
+    await db.query(
+      `update images set status = 'failed', attempts = 3, last_error = $2 where id = $1`,
+      [transient, "http-502"],
+    );
+    await db.query(
+      `update images set status = 'failed', attempts = 3, last_error = $2 where id = $1`,
+      [missing, "http-404"],
+    );
+    await db.query(
+      `update images set status = 'failed', attempts = 3, last_error = $2 where id = $1`,
+      [html, "not-an-image"],
+    );
+
+    const requeued = await requeueTransientImageFailures(db, { minAgeMinutes: 0 });
+    expect(requeued).toBe(1);
+    const rows = await db.query<{ id: string; status: string; attempts: number }>(
+      "select id, status, attempts from images order by id",
+    );
+    const byId = new Map(rows.rows.map((row) => [row.id, row]));
+    expect(byId.get(transient)?.status).toBe("pending");
+    expect(byId.get(transient)?.attempts).toBe(0);
+    expect(byId.get(missing)?.status).toBe("failed");
+    expect(byId.get(html)?.status).toBe("failed");
+
+    // And the retried row is stored once the source recovers.
+    const result = await processPendingImages(db, {
+      batchSize: 5,
+      dir,
+      fetchImpl: async () => response(await photo()),
+      resolve: publicResolver,
+    });
+    expect(result.stored).toBe(1);
   });
 });
 

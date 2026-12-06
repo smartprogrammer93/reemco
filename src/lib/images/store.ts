@@ -310,6 +310,39 @@ export async function storeImageRow(
   }
 }
 
+/**
+ * Re-queue failures that a source can recover from. A retailer CDN that
+ * answers 502/429/timeout for a few minutes must not leave its products
+ * imageless forever; structural failures (a 404, a non-image body, a spacer
+ * pixel, a non-public URL) are left failed so the queue cannot churn on them.
+ *
+ * Bounded and rate-limited: at most `max` rows per call, and a row is retried
+ * at most once per `minAgeMinutes`, tracked in `requeued_at`.
+ */
+export async function requeueTransientImageFailures(
+  db: CatalogDb,
+  options: { max?: number; minAgeMinutes?: number } = {},
+): Promise<number> {
+  const max = options.max ?? 2000;
+  const minAgeMinutes = options.minAgeMinutes ?? 60;
+  const { rows } = await db.query<{ id: string }>(
+    `update images
+        set status = 'pending', attempts = 0, claimed_at = null, requeued_at = now()
+      where id in (
+        select id from images
+         where status = 'failed'
+           and (requeued_at is null or requeued_at < now() - ($2 || ' minutes')::interval)
+           and last_error ~ '^(http-(403|408|425|429|5[0-9][0-9])|timeout|network|empty-body)$'
+         order by requeued_at asc nulls first
+         limit $1
+         for update skip locked
+      )
+      returning id`,
+    [max, String(minAgeMinutes)],
+  );
+  return rows.length;
+}
+
 export interface ImageBatchOptions extends ImageStoreOptions {
   batchSize?: number;
   concurrency?: number;
@@ -392,7 +425,7 @@ export async function processPendingImages(
   result.pending = counts[0]?.pending ?? 0;
   if (result.stored > 0) {
     const { rows: weight } = await db.query<{ bytes: number }>(
-      "select coalesce(sum(bytes), 0)::int as bytes from images where status = 'stored'",
+      "select coalesce(sum(bytes), 0)::double precision as bytes from images where status = 'stored'",
     );
     result.bytes = weight[0]?.bytes ?? 0;
   }

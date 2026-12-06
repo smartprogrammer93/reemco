@@ -66,7 +66,7 @@ const [
   { enqueueDueJobs },
   { runDueJobs, registerSources },
   { registeredSources },
-  { processPendingImages },
+  { processPendingImages, requeueTransientImageFailures },
   { dispatchPriceAlerts },
   { sendWeeklyDigest },
   { smtpMailer },
@@ -130,6 +130,8 @@ async function runAlerts(db, sender) {
 const IMAGE_BATCH = 200;
 /** Downloads in flight. A retailer CDN is a static file server; 6 is polite. */
 const IMAGE_CONCURRENCY = 6;
+/** How often a transient image failure (502/429/timeout) gets another try. */
+const IMAGE_REQUEUE_EVERY_MS = 30 * 60 * 1000;
 async function drainImages(db, batches) {
   const totals = { batches: 0, stored: 0, retry: 0, failed: 0, pending: 0, bytes: 0 };
   for (let i = 0; i < batches; i++) {
@@ -244,10 +246,17 @@ async function main() {
   // queue frozen for that whole time (measured: stored count flat for 40 min
   // while a full sweep ran). Each iteration stores one bounded batch; an empty
   // queue sleeps instead of spinning.
-  const imageState = { stored: 0, pending: 0, failed: 0 };
+  const imageState = { stored: 0, pending: 0, failed: 0, requeued: 0 };
+  let lastRequeue = 0;
   const imageTask = (async () => {
     while (!stopping) {
       try {
+        if (Date.now() - lastRequeue >= IMAGE_REQUEUE_EVERY_MS) {
+          lastRequeue = Date.now();
+          const requeued = await requeueTransientImageFailures(db, { max: 2000 });
+          imageState.requeued += requeued;
+          log("images-requeued", { requeued });
+        }
         const result = await drainImages(db, 1);
         imageState.stored = result.stored;
         imageState.pending = result.pending;
