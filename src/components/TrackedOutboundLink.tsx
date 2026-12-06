@@ -3,6 +3,9 @@
 import type { ReactNode } from "react";
 import { trackEvents, trackEvent } from "@/lib/telemetry";
 import { buildFirstResultClick, buildResultClick } from "@/lib/metrics-events";
+import { goHrefForOffer } from "@/lib/go";
+import { useProbeTag } from "@/components/ProbeProvider";
+import { withProbe } from "@/lib/probe-carry";
 
 /**
  * REEA-37 — outbound merchant link that fires an anonymous item_clicked
@@ -19,6 +22,14 @@ import { buildFirstResultClick, buildResultClick } from "@/lib/metrics-events";
  * the card's 1-based primary position (rank + 1) — one card, several offer
  * rows, each row click attributes to the card it renders on. No PII: the
  * only identifier in any payload is the per-query random queryId (AC-8).
+ *
+ * Recovery Plan §5.4 — a known retailer offer navigates through
+ * `/go/<offer>` (server-logged click-out, 302 to the retailer). The beacon
+ * above still carries the REAL retailer URL (`outbound_url`), so the
+ * page-view-basis CTR is unchanged and the two channels cross-check. An offer
+ * whose merchant/host is not in the click-out allowlist keeps its direct
+ * link, so adding a retailer can never break a CTA. The URL-borne probe tag
+ * rides the `/go/` navigation so the redirect can exclude synthetic traffic.
  */
 export default function TrackedOutboundLink({
   href,
@@ -43,9 +54,15 @@ export default function TrackedOutboundLink({
   className?: string;
   style?: React.CSSProperties;
 }) {
+  const probe = useProbeTag();
+  const clickOut = retailer ? goHrefForOffer(retailer, href) : null;
+  // The probe tag belongs to OUR navigation: on a click-out it rides the
+  // /go/ path (and is stripped before the retailer redirect), on a direct
+  // retailer link it is appended to that URL as before.
+  const navHref = withProbe(clickOut ?? href, probe);
   return (
     <a
-      href={href}
+      href={navHref}
       target="_blank"
       /* REEA-1359 / Mizan §3.4 — every outbound retailer CTA is a sponsored
          (affiliate) link and must say so: rel="sponsored noopener". This is the

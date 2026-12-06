@@ -8,6 +8,7 @@
 import { cleanup, render } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
 import OfferCard from "@/components/OfferCard";
+import { decodeGoToken } from "@/lib/go";
 
 afterEach(cleanup);
 
@@ -26,9 +27,15 @@ describe("OfferCard outbound href (REEA-224 F2)", () => {
     const { container } = render(
       <OfferCard {...baseProps} url="https://www.xcite.com/airpods-pro-2/p" />,
     );
-    expect(container.querySelector("a")?.getAttribute("href")).toBe(
-      "https://www.xcite.com/airpods-pro-2/p",
-    );
+    // Recovery Plan §5.4 — a known retailer CTA now navigates through the
+    // server-logged /go/<offer> click-out; the token must decode to the very
+    // same sanitized retailer URL.
+    const href = container.querySelector("a")?.getAttribute("href") ?? "";
+    expect(href).toMatch(/^\/go\/[A-Za-z0-9_-]+$/);
+    expect(decodeGoToken(href.slice("/go/".length))).toEqual({
+      retailer: "Xcite",
+      url: "https://www.xcite.com/airpods-pro-2/p",
+    });
   });
 
   it("sanitizes a crafted scheme to an empty href", () => {

@@ -261,8 +261,6 @@ function HeroOfferRow({
   priceDelta?: number;
 }) {
   const t = getStrings(locale ?? clientLocale());
-  // REEA-1714 — the hero row's outbound CTA carries this visit's probe tag.
-  const probe = useProbeTag();
   const status = offerStatusForLiveOffer(offer, nowMs);
   const age = ageSeconds(offer.collectedAt, nowMs);
   // AC1 — a cross-market row keeps its own currency and carries the ≈KD
@@ -337,7 +335,7 @@ function HeroOfferRow({
             rank-01 offer is a filled primary; every other row is outlined. */}
         {offer.inStock ? (
           <TrackedOutboundLink
-            href={withProbe(offer.url, probe)}
+            href={offer.url}
             query=""
             rank={0}
             itemId={offer.merchant}
@@ -1145,7 +1143,7 @@ function ProductHeroBody({
               )}
               {best.inStock ? (
                 <TrackedOutboundLink
-                  href={withProbe(best.url, probe)}
+                  href={best.url}
                   query=""
                   rank={0}
                   itemId={best.merchant}
@@ -1386,7 +1384,7 @@ function ProductHeroBody({
             <bdi>{heroPrice.primary}</bdi>
           </p>
           <TrackedOutboundLink
-            href={withProbe(best.url, probe)}
+            href={best.url}
             query=""
             rank={0}
             itemId={best.merchant}

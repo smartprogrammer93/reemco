@@ -78,6 +78,7 @@ function OfferRow({ offer, best, locale, now }: { offer: LiveOffer; best: boolea
         query=""
         rank={0}
         itemId={offer.merchant}
+        retailer={offer.merchant}
         className="hover:underline"
         style={{ font: "var(--rc-text-small)", color: "var(--rc-primary)" }}
       >

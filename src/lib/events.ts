@@ -84,7 +84,22 @@ export const V1_SCHEMA_VERSION = 1;
  */
 export const CTR_EVENT_TYPES = ["page_view", "product_view"] as const;
 
-export const EVENT_TYPES = [...FUNNEL_EVENT_TYPES, ...V1_EVENT_TYPES, ...CTR_EVENT_TYPES] as const;
+/**
+ * Recovery Plan §5.4 — `offer_click` is the SERVER-logged click-out. The
+ * `/go/<offer>` redirect appends one row per counted navigation (retailer
+ * only; no query, session or user id). It is deliberately a separate type
+ * from the client `item_clicked` beacon: the two channels cross-check the
+ * same shopper action, and folding them into one numerator would count a
+ * click twice when both fire.
+ */
+export const CLICK_OUT_EVENT_TYPES = ["offer_click"] as const;
+
+export const EVENT_TYPES = [
+  ...FUNNEL_EVENT_TYPES,
+  ...V1_EVENT_TYPES,
+  ...CTR_EVENT_TYPES,
+  ...CLICK_OUT_EVENT_TYPES,
+] as const;
 export type EventType = (typeof EVENT_TYPES)[number];
 export type V1EventType = (typeof V1_EVENT_TYPES)[number];
 
@@ -307,6 +322,17 @@ const pageViewSchema = z.object({
  */
 const productViewSchema = z.object({ type: z.literal("product_view") });
 
+/**
+ * Recovery Plan §5.4 — the server-logged click-out row. The only property is
+ * the retailer the shopper left for; the URL, query, position and any id stay
+ * out of the stored row (data minimization: a click-out is a count per
+ * retailer, not a profile).
+ */
+const clickOutSchema = z.object({
+  type: z.literal("offer_click"),
+  retailer: retailerShape,
+});
+
 export type EventValidation =
   | { ok: true; event: Omit<FunnelEvent, "id" | "ts"> }
   | { ok: false; error: string };
@@ -368,11 +394,17 @@ export function validateEvent(raw: unknown): EventValidation {
   if (pdp.success) {
     return { ok: true, event: { type: "product_view" } };
   }
+  // Recovery Plan §5.4 — the server-logged click-out: retailer only.
+  const clickOut = clickOutSchema.safeParse(raw);
+  if (clickOut.success) {
+    return { ok: true, event: { type: "offer_click", retailer: clickOut.data.retailer } };
+  }
   const errors = [
     ...funnel.error.issues,
     ...v1.error.issues,
     ...ctr.error.issues,
     ...pdp.error.issues,
+    ...clickOut.error.issues,
   ];
   return { ok: false, error: errors.map((i) => i.message).join("; ") };
 }

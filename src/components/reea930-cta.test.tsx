@@ -108,7 +108,7 @@ describe("REEA-930 AC1 — freshness-anchored offer CTAs", () => {
     const offers = product().offers.map((o, i) => (i === 1 ? { ...o, collectedAt: undefined } : o));
     const { container } = lead({ offers });
     const rowCta = Array.from(container.querySelectorAll("a.rc-offer-cta")).find(
-      (a) => a.getAttribute("href")?.includes("eureka"),
+      (a) => a.textContent === "Go to Eureka",
     );
     expect(rowCta?.textContent).toBe("Go to Eureka");
   });
@@ -117,7 +117,7 @@ describe("REEA-930 AC1 — freshness-anchored offer CTAs", () => {
     const offers = product().offers.map((o, i) => (i === 1 ? { ...o, collectedAt: "not-a-date" } : o));
     const { container } = lead({ offers });
     const rowCta = Array.from(container.querySelectorAll("a.rc-offer-cta")).find(
-      (a) => a.getAttribute("href")?.includes("eureka"),
+      (a) => a.textContent === "Go to Eureka",
     );
     expect(rowCta?.textContent).toBe("Go to Eureka");
   });

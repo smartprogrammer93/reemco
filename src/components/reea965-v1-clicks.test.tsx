@@ -139,9 +139,9 @@ describe("v1 result_click instrumentation (REEA-965)", () => {
       />,
     );
     // REEA-1719 item 5 AC2 — the row action names its retailer; select it by
-    // its destination href.
+    // its label (the href is the /go/ click-out token, not the retailer URL).
     const row = Array.from(document.body.querySelectorAll<HTMLAnchorElement>("a.rc-offer-cta")).find(
-      (a) => a.getAttribute("href")?.includes("jarir"),
+      (a) => a.textContent?.includes("Jarir"),
     );
     expect(row).toBeTruthy();
     fireEvent.click(row as HTMLAnchorElement);

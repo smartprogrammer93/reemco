@@ -2,8 +2,6 @@ import LocaleLink, { useDocumentLocale } from "@/components/LocaleLink";
 import { useProbeTag } from "@/components/ProbeProvider";
 import type { NormalizedProduct, PriceOffer, ProductAlternative } from "@/types/product";
 import { buildProductHref, buildResultsHref, type CountryCode } from "@/lib/country";
-// REEA-1714 — offer CTAs and product links keep the URL-borne probe tag.
-import { withProbe } from "@/lib/probe-carry";
 import { formatCountryPrice, formatKWD } from "@/lib/format";
 // REEA-1236 — the ONE rail "from" figure contract: KWD-space numeric with its
 // source currency, so a cross-market entry prints "≈KD X" (or its own
@@ -432,9 +430,9 @@ function ShelfOfferRow({
   offerIndex: number;
 }) {
   const t = getStrings(locale ?? clientLocale());
-  // REEA-1714 — the row's outbound offer CTA carries this visit's probe tag.
-  const probe = useProbeTag();
-  const href = withProbe(resolveOfferUrl(offer, product.title), probe);
+  // Recovery Plan §5.4 — the primitive wraps a known retailer offer in the
+  // /go/<offer> click-out; it also carries this visit's probe tag.
+  const href = resolveOfferUrl(offer, product.title);
   // REEA-1142 AC1 — a cross-market row keeps its own currency on the row and
   // carries the ≈KD reference behind it (native-first), so the shopper sees
   // "SAR 5.80 · ≈KD 0.47" and never a bare Kuwait price for a Saudi listing.
@@ -796,8 +794,7 @@ export default function ProductResultCard({
     altRows.length > 0 ||
     pairRows.length > 0;
 
-  const bestHref =
-    best != null ? withProbe(resolveOfferUrl(best, product.title), probe) : null;
+  const bestHref = best != null ? resolveOfferUrl(best, product.title) : null;
   const showLeadCta =
     !detail && isBest && best != null && best.inStock && !!bestHref && !offerFlagged(best);
   // REEA-1177 AC 6a-4 — the lead CTA prints the same effective figure the card

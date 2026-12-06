@@ -284,6 +284,7 @@ export default function OfferCard({
         query=""
         rank={0}
         itemId={merchant}
+        retailer={merchant}
         className={`${isBest ? "r2-btn" : "btn-outline focusable"} mt-3 min-h-11 w-full px-4 py-2`}
       >
         {/* REEA-930 scope 1 — freshness-anchored CTA: the collection age comes

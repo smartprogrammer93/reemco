@@ -248,6 +248,10 @@ import {
 } from "@/lib/collect/completion-clock";
 import { readEvents } from "@/lib/event-store";
 import type { FunnelEvent } from "@/lib/events";
+// Recovery Plan §5.4 — CTR per retailer from the server-logged `/go/<offer>`
+// click-outs. Additive block: the shopper page-view-basis CTR below is
+// unchanged; this one states its own numerator/denominator/exclusions.
+import { goClicksByWeek, retailerCtrBlock } from "@/lib/go-ctr";
 // REEA-1451 — the coverage ratios share ONE null rule: a zero denominator is
 // null, never 0%. The card predicates behind the counters live in
 // lib/coverage-metrics.ts and lib/coupon-rows.ts (the renderer's own chain).
@@ -709,6 +713,7 @@ export async function GET(req: Request): Promise<Response> {
     laneEvidence,
     undefined,
     humanProbePageViewsByDay(events),
+    goClicksByWeek(events),
   );
   for (const [name, value] of Object.entries(gateHeaders)) res.headers.set(name, value);
   return res;
@@ -925,6 +930,10 @@ export function weeklyResponse(
   // shopper basis reads. These are the session counts; the serve-level tables
   // come from the weekly counters.
   humanProbePageViews: Record<string, number> = {},
+  // Recovery Plan §5.4 — `offer_click` counts per week and retailer from the
+  // server-logged `/go/<offer>` redirect (lib/go-ctr.ts). Defaults to {} so a
+  // caller that omits it publishes a reason-labelled empty block.
+  goClicks: Record<string, Record<string, number>> = {},
 ): Response {
   // REEA-1623 — one clock reading for the whole response: every counter block
   // on this payload describes the same coverage instant.
@@ -1110,6 +1119,17 @@ export function weeklyResponse(
         ...zeroOfferCoverage,
       },
       offers_by_retailer: w.offers_by_retailer,
+      // Recovery Plan §5.4 — CTR per retailer: server-logged click-outs ÷
+      // offers the retailer's lane returned that week. Its own basis object
+      // states both populations and the exclusions; the shopper CTR above is
+      // a different (page-view) basis and is not redefined here.
+      retailer_ctr: retailerCtrBlock(
+        week,
+        w.offers_by_retailer,
+        goClicks[week] ?? {},
+        servedStamp(),
+        nowMs,
+      ),
       // REEA-871/REEA-1148 — all-serve outcome split, published under honest
       // names (AC-2 choice: RENAMED). The stored counter has always folded
       // cold AND warm serves; `cold_serves_*` implied cold-only and made the
