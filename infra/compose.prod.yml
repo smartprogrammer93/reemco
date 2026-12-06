@@ -286,6 +286,12 @@ services:
     # zero default keeps `compose config` renderable before the first deploy;
     # deploy.sh only starts this service when the image for the tag exists.
     image: ${REEMCO_INGEST_IMAGE:-reemco/ingest}:${REEMCO_INGEST_TAG:-0000000000000000000000000000000000000000}
+    # P3.1 — the worker sends the price-drop alerts and the weekly digest, so it
+    # reads the same app.env as the app (SMTP_URL / SMTP_* / REEMCO_ALERT_FROM,
+    # REEMCO_ALERT_TOKEN_SECRET). Without them the sweep is skipped and ingest
+    # still runs.
+    env_file:
+      - /etc/reemco/app.env
     environment:
       NODE_ENV: production
       DATABASE_URL: postgres://reemco:${REEMCO_DB_PASSWORD:?set REEMCO_DB_PASSWORD in /etc/reemco/db.env}@postgres:5432/reemco
@@ -294,6 +300,8 @@ services:
       # running and when it last completed a job.
       REEMCO_INGEST_HEARTBEAT: /data/ingest/heartbeat.json
       REEMCO_IMAGE_DIR: /data/images
+      # Absolute links in alert emails, same derivation as the app service.
+      REEMCO_SITE_ORIGIN: https://${REEMCO_SITE_ADDRESS:-ns539626.ip-144-217-72.net}
     volumes:
       - ingest:/data/ingest
       - images:/data/images

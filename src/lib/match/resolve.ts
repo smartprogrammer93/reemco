@@ -349,11 +349,19 @@ async function createProduct(
   const identityKey = raw.externalId;
   const slug = productSlug(raw.title, `${retailerId}:${identityKey}`);
   const { rows } = await db.query<{ id: string }>(
-    `insert into products (slug, title_en, brand, category_id, attributes, family_id)
-     values ($1, $2, $3, $4, $5::jsonb, $6)
+    `insert into products (slug, title_en, title_ar, brand, category_id, attributes, family_id)
+     values ($1, $2, $3, $4, $5, $6::jsonb, $7)
      on conflict (slug) do nothing
      returning id`,
-    [slug, raw.title, raw.brand ?? null, categoryId, JSON.stringify(raw.attributes ?? {}), familyId],
+    [
+      slug,
+      raw.title,
+      raw.titleAr?.trim() || null,
+      raw.brand ?? null,
+      categoryId,
+      JSON.stringify(raw.attributes ?? {}),
+      familyId,
+    ],
   );
   let productId = rows[0]?.id;
   if (!productId) {

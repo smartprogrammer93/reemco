@@ -42,6 +42,8 @@ export interface RawProduct {
   /** Public product URL — every offer must trace to one. */
   sourceUrl: string;
   title: string;
+  /** The source's Arabic title, when it publishes one. Never machine-translated. */
+  titleAr?: string;
   brand?: string;
   /** Catalog category slug when the source states one; the matcher may refine it later. */
   categorySlug?: string;

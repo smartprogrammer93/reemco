@@ -14,9 +14,13 @@
 //   node worker/index.mjs --check         # connect + migrate, exit
 //   node worker/index.mjs --schedule      # enqueue due work, exit
 //   node worker/index.mjs --once          # enqueue, run one job, exit
+//   node worker/index.mjs --alerts        # email observed price drops, exit
+//   node worker/index.mjs --digest        # send this week's digest, exit
 //
 // Env: DATABASE_URL (required), REEMCO_INGEST_HEARTBEAT (default
-// /data/ingest/heartbeat.json).
+// /data/ingest/heartbeat.json). Alerts additionally need REEMCO_ALERT_FROM and
+// SMTP_URL (or SMTP_HOST/PORT/SECURE/USER/PASS) plus REEMCO_ALERT_TOKEN_SECRET;
+// without them ingest still runs and the alert sweep is skipped.
 import { register } from "node:module";
 import fs from "node:fs";
 import path from "node:path";
@@ -63,6 +67,11 @@ const [
   { runDueJobs, registerSources },
   { registeredSources },
   { processPendingImages },
+  { dispatchPriceAlerts },
+  { sendWeeklyDigest },
+  { smtpMailer },
+  { alertTokenSecret },
+  { siteOrigin },
 ] = await Promise.all([
   import("../src/lib/catalog/db.ts"),
   import("../src/lib/catalog/migrate.ts"),
@@ -70,7 +79,52 @@ const [
   import("../src/lib/retailers/worker.ts"),
   import("../src/lib/retailers/registry.ts"),
   import("../src/lib/images/store.ts"),
+  import("../src/lib/alerts/dispatch.ts"),
+  import("../src/lib/alerts/digest.ts"),
+  import("../src/lib/alerts/mailer.ts"),
+  import("../src/lib/alerts/tokens.ts"),
+  import("../src/lib/site-origin.ts"),
 ]);
+
+/**
+ * Price alerts and the weekly digest run here, next to the ingest queue and
+ * never in a shopper request (plan §5.4). Both are skipped — not failed — when
+ * the box has no SMTP provider or no signing secret: ingest and reads still
+ * work without email.
+ */
+const ALERT_ORIGIN = siteOrigin();
+function alertSender() {
+  const mailer = smtpMailer();
+  const secret = alertTokenSecret();
+  if (!mailer || !secret) {
+    log("alerts-disabled", {
+      smtp: Boolean(mailer),
+      tokenSecret: Boolean(secret),
+    });
+    return null;
+  }
+  return { mailer, secret };
+}
+
+async function runAlerts(db, sender) {
+  if (!sender) return null;
+  const alerts = await dispatchPriceAlerts(db, {
+    now: new Date(),
+    mailer: sender.mailer,
+    secret: sender.secret,
+    origin: ALERT_ORIGIN,
+    log,
+  });
+  const digest = await sendWeeklyDigest(db, {
+    now: new Date(),
+    mailer: sender.mailer,
+    secret: sender.secret,
+    origin: ALERT_ORIGIN,
+    log,
+  });
+  log("alerts", { alerts, digest });
+  return { alerts, digest };
+}
 
 /** One image job's size. Bounded so the queue, not a burst, owns the CDN. */
 const IMAGE_BATCH = 200;
@@ -128,6 +182,33 @@ async function main() {
     const outcomes = await runDueJobs(db, sources, { maxJobs: 1 });
     log("jobs-done", { outcomes });
     log("images-done", await drainImages(db, 1));
+    await runAlerts(db, alertSender());
+    await db.close();
+    return;
+  }
+
+  // The alert sweep on its own: email drops observed since the last sweep.
+  if (mode === "--alerts") {
+    log("alerts-done", await runAlerts(db, alertSender()));
+    await db.close();
+    return;
+  }
+
+  // This week's digest on its own (a repeated run in the same week is a no-op).
+  if (mode === "--digest") {
+    const sender = alertSender();
+    log(
+      "digest-done",
+      sender
+        ? await sendWeeklyDigest(db, {
+            now: new Date(),
+            mailer: sender.mailer,
+            secret: sender.secret,
+            origin: ALERT_ORIGIN,
+            log,
+          })
+        : null,
+    );
     await db.close();
     return;
   }
@@ -141,6 +222,7 @@ async function main() {
   }
 
   log("worker-started", { sources: sources.length });
+  const sender = alertSender();
   heartbeat({ state: "idle" });
 
   let stopping = false;
@@ -203,11 +285,24 @@ async function main() {
         errors: outcome.errors,
       });
     }
+    // Price alerts and the weekly digest follow the ingest, so an email only
+    // ever describes a price that is already in the catalog.
+    let alerts = null;
+    if (outcomes.length > 0) {
+      try {
+        alerts = await runAlerts(db, sender);
+      } catch (err) {
+        // A mail failure must never stop ingestion.
+        log("alerts-failed", { error: String(err) });
+      }
+    }
     heartbeat({
       state: imageState.stored > 0 ? "storing-images" : "idle",
       lastJobs: outcomes.length,
       imagesStored: imageState.stored,
       imagesPending: imageState.pending,
+      alertsSent: alerts?.alerts.sent ?? 0,
+      digestSent: alerts?.digest.sent ?? 0,
     });
     if (outcomes.length === 0) {
       await new Promise((resolve) => setTimeout(resolve, IDLE_POLL_MS));
