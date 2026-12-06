@@ -253,10 +253,11 @@ describe("REEA-1212 — JSON-LD describes the card's visible offer set", () => {
     expect(nodes[0].description).toContain("starting at 5.8 SAR");
   });
 
-  it("keeps the emitted set within the painted rows and includes a headline beyond the row cap", () => {
-    // Three visible rows are low outliers (not comparable evidence), so the
-    // card's headline is the fourth offer. The JSON-LD must still carry the
-    // headline price, and every other Offer is a painted row.
+  it("emits only the main rows and never a hidden possible-mismatch offer", () => {
+    // Three offers are low outliers (not comparable evidence). REEA-1817
+    // moves them out of the main offer list into the hidden bucket, so the
+    // JSON-LD describes the one main row and never advertises a KD 10
+    // accessory as this card's price.
     const p = product({
       offers: [
         offer({ merchant: "Blink", price: 10, url: "https://blink.example/a", collectedAt: FRESH, sanity: { status: "flagged", reason: "outlier_low", ratioToMedian: 0.05 } }),
@@ -268,10 +269,11 @@ describe("REEA-1212 — JSON-LD describes the card's visible offer set", () => {
     const nodes = build([p], { country: "KW" });
     expect(nodes).toHaveLength(1);
     const visible = visibleShelfOffers(p, "KW");
-    expect(visible.rows).toHaveLength(3);
+    expect(visible.rows).toHaveLength(1);
+    expect(visible.mismatch).toHaveLength(3);
     expect(visible.best?.merchant).toBe("Xcite");
-    // The headline offer is present even though its row is behind "view all".
-    expect(nodes[0].offers.some((o) => o.seller.name === "Xcite" && o.price === 100)).toBe(true);
+    expect(nodes[0].offers).toHaveLength(1);
+    expect(nodes[0].offers[0].seller.name).toBe("Xcite");
     expect(nodes[0].description).toContain("starting at 100 KWD");
     // Every emitted Offer is either a painted row or that visible headline.
     const visibleUrls = new Set([

@@ -92,6 +92,10 @@ const en = {
   // is not comparable evidence for this card (flagged, or below a tenth of the
   // cohort median). Short chip text, reason sentence in the title attribute.
   mismatchBadge: "Possible mismatch",
+  // REEA-1817 — the hidden bucket an offer >60% below the card median goes to
+  // instead of the main offer list. The count is the bucket's own row count.
+  mismatchBucket: "Possible mismatch ({n})",
+  mismatchBucketAria: "Possible mismatch offers for {x}",
   priceUnavailable: "Price unavailable",
   verifyOutlier:
     "This figure is far from the typical price for this search, so it may not be comparable.",
@@ -808,6 +812,8 @@ const ar: typeof en = {
   priceVerifyBadge: "السعر يحتاج إلى تحقق",
   // REEA-1178 AC3 — AR side of the possible-mismatch marker.
   mismatchBadge: "احتمال عدم تطابق",
+  mismatchBucket: "احتمال عدم تطابق ({n})",
+  mismatchBucketAria: "عروض احتمال عدم التطابق لـ {x}",
   priceUnavailable: "السعر غير متوفر",
   verifyOutlier: "هذا الرقم بعيد عن السعر المعتاد لهذا البحث، لذا قد لا يكون قابلًا للمقارنة.",
   verifyCurrency: "لم نتمكن من التحقق من عملة هذا العرض، لذا قد يكون الرقم غير دقيق.",

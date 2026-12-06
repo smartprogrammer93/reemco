@@ -29,6 +29,8 @@ import {
   realCouponsFor,
   withCouponComposition,
 } from "@/lib/price-composition";
+// REEA-1817 — the ONE possible-mismatch predicate the hidden bucket reads.
+import { isPossibleMismatchOffer } from "@/lib/sanity-verdict";
 import type { Coupon, NormalizedProduct, PriceOffer } from "@/types/product";
 
 /**
@@ -82,8 +84,16 @@ export interface VisibleShelfOffers {
    * because structured data may describe the row behind "view all".
    */
   cardRows: PriceOffer[];
-  /** The full folded/sorted set behind the "view all N offers" disclosure. */
+  /** The main offer set behind the "view all N offers" disclosure. */
   all: PriceOffer[];
+  /**
+   * REEA-1817 — the offers that are NOT like-for-like evidence for this card
+   * (flagged by the cohort pass or more than 60% below the card's own median).
+   * They never paint in the main offer list; the card carries them behind the
+   * hidden "possible mismatch" disclosure. Excluded from `rows`, `cardRows`,
+   * `all` and `best` so no price claim can describe them.
+   */
+  mismatch: PriceOffer[];
   /** Cheapest in-stock, unflagged offer of the selected market (headline). */
   localBest: PriceOffer | null;
   /** Cheapest in-stock, unflagged cross-market offer (disclosed fallback). */
@@ -114,10 +124,23 @@ export function visibleShelfOffers(
   // only real coupons are applied to the composition and rendered as badges.
   const realCoupons = realCouponsFor(product.coupons, scopedOffers);
   const composedOffers = withCouponComposition(scopedOffers, realCoupons);
-  const all = foldRetailerRows(sortOffersByMarket(composedOffers, null, scope), null);
-  const localBest = headlineOfferFor(all, scope);
-  const crossBest = cheapestCrossMarketOffer(all, scope);
-  const best = localBest ?? crossBest ?? all[0] ?? null;
+  const folded = foldRetailerRows(sortOffersByMarket(composedOffers, null, scope), null);
+  // REEA-1817 (Recovery Plan §3.3 item 4) — an offer more than 60% below the
+  // card's own median (or flagged `currency_mis_map` / `price_unavailable` /
+  // `outlier_low`) is not like-for-like evidence. It leaves the MAIN offer
+  // list entirely and rides the hidden "possible mismatch" disclosure. The
+  // live defect: the Black+Decker AF3500 card listed Sultan Center's Maggi
+  // seasoning at KD 0.450 in its main rows, badged but still read as a price.
+  const main = folded.filter((o) => !isPossibleMismatchOffer(o));
+  const mismatch = folded.filter((o) => isPossibleMismatchOffer(o));
+  const all = main;
+  // Headline eligibility still reads the FULL folded set: a card whose only
+  // offers are mismatches must show its own price (with the warning) rather
+  // than blank; `headlineOfferFor` already prefers unflagged offers and falls
+  // back to the local pool only when there is nothing else.
+  const localBest = headlineOfferFor(folded, scope);
+  const crossBest = cheapestCrossMarketOffer(folded, scope);
+  const best = localBest ?? crossBest ?? all[0] ?? mismatch[0] ?? null;
   const rows = all.slice(0, SHELF_VISIBLE_OFFER_ROWS);
   // REEA-1217 — the card's own list must carry the merchant it headlines.
   // REEA-1238 AC 7B-2b — a comparison card must also VISIBLY carry both
@@ -136,7 +159,10 @@ export function visibleShelfOffers(
       picked.push(o);
       merchants.add(o.merchant.trim().toLowerCase());
     };
-    if (best != null) take(best);
+    // REEA-1817 — pin the headline only when it is a main-list row. A card
+    // whose every offer is a mismatch headlines its cheapest mismatch while
+    // the main list stays empty (the bucket still carries the rows).
+    if (best != null && all.includes(best)) take(best);
     for (const o of all) {
       if (picked.length >= cap) break;
       if (merchants.has(o.merchant.trim().toLowerCase())) continue;
@@ -152,6 +178,7 @@ export function visibleShelfOffers(
     rows,
     cardRows,
     all,
+    mismatch,
     localBest,
     crossBest,
     best,

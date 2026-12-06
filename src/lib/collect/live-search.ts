@@ -136,6 +136,13 @@ import {
   uniqueGroupSlugs,
   type CanonicalFields,
 } from "@/lib/collect/canonical-product";
+// REEA-1817 — the category guard: two listings share a card only inside one
+// product category (air fryer ≠ seasoning packet, watch ≠ phone). The guard
+// can only refuse a merge; identity still decides whether one happens.
+import {
+  categoryGuardAllows,
+  deviceCategoryOf,
+} from "@/lib/collect/category-guard";
 // REEA-1178 — the ONE offer-row integrity definition, shared with the results
 // card's retailer count and the weekly comparison-depth fold.
 import {
@@ -5456,12 +5463,22 @@ function buildGroups(query: string, hits: SearchHit[]): HitGroup[] {
     // groups and reach their own tier through partitionForQuery (REEA-180
     // Rule 2 tiering, shipped by REEA-189).
     const accessory = isAccessoryTitle(title);
+    // REEA-1817 — a card is one product category. The guard reads every
+    // member title of the candidate card, so a group seeded by a class-less
+    // spelling can never absorb a title from another aisle later.
+    const categoryAllows = (g: HitGroup, incoming: string): boolean => {
+      for (const memberTitle of g.titles) {
+        if (!categoryGuardAllows(memberTitle, incoming)) return false;
+      }
+      return true;
+    };
     // Partial-match rule: every candidate group whose non-empty fields agree
     // is eligible; join the one holding the lowest-priced offer so the best
     // effective price always wins the merge. Same-class groups only.
     let chosen: HitGroup | undefined;
     for (const g of groups) {
       if (g.accessory !== accessory) continue;
+      if (!categoryAllows(g, title)) continue;
       if (!mergeCompatible(g.fields, fields)) continue;
       if (!chosen || cheapestOf(g) < cheapestOf(chosen)) chosen = g;
     }
@@ -5477,6 +5494,8 @@ function buildGroups(query: string, hits: SearchHit[]): HitGroup[] {
     if (!chosen) {
       for (const g of groups) {
         if (g.accessory !== accessory) continue;
+        // REEA-1817 — the consumable rule folds one aisle, never across two.
+        if (!categoryAllows(g, title)) continue;
         let compatible = false;
         for (const memberTitle of g.titles) {
           if (consumableMergeCompatible(memberTitle, title)) {
@@ -5921,6 +5940,15 @@ function mergeConsumableFamilies(groups: HitGroup[]): HitGroup[] {
       continue;
     }
     const title = [...g.titles][0] ?? "";
+    // REEA-1817 — the family fold is a GROCERY/PHARMACY rule. A title that
+    // names a device category never enters it: the watch card reached this
+    // fold because "Cream" is both a colour and a personal-care form, and
+    // folded the Samsung Z Flip/Fold phone groups onto it. Device cards keep
+    // their own identity cards; only class-less consumable titles fold.
+    if (title !== "" && deviceCategoryOf(title) !== null) {
+      out.push(g);
+      continue;
+    }
     const identity = title === "" ? null : consumableFamilyIdentity(title);
     if (!identity) {
       out.push(g);
@@ -5958,9 +5986,15 @@ function mergeConsumableFamilies(groups: HitGroup[]): HitGroup[] {
     for (let i = 0; i < bucket.length; i++) {
       const a = identities[i];
       if (!a) continue;
+      const aTitle = [...bucket[i].titles][0] ?? "";
       for (let j = i + 1; j < bucket.length; j++) {
         const b = identities[j];
         if (!b) continue;
+        // REEA-1817 — a shared brand anchor is not enough across aisles: a
+        // food brand and a personal-care brand of the same name are still two
+        // categories, so the category guard gates the union too.
+        const bTitle = [...bucket[j].titles][0] ?? "";
+        if (!categoryGuardAllows(aTitle, bTitle)) continue;
         if (a.brand === b.brand || a.tokens.has(b.brand) || b.tokens.has(a.brand)) {
           union(i, j);
         }

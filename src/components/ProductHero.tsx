@@ -66,6 +66,9 @@ import { offerStatusForLiveOffer } from "@/lib/offer-status";
 // count line: the collect run scrapes one listing per merged-card row, so a
 // retailer's same-price colourway listings arrived as duplicate rows.
 import { dedupeRetailerOfferRows, distinctRetailerCount, mergeInheritedOfferRows } from "@/lib/offer-rows";
+// REEA-1817 — an offer more than 60% below the card median leaves the main
+// offers table and rides the hidden "possible mismatch" disclosure.
+import { isPossibleMismatchOffer } from "@/lib/sanity-verdict";
 // REEA-1246 — the ONE headline claim (in-stock wins; OOS is a price reference).
 import { pdpHeadlineClaim } from "@/lib/pdp-click-seed";
 // REEA-1246 AC3 — one row per RETAILER in the collection log, exactly the
@@ -365,9 +368,22 @@ function OfferTable({
   scope: CountryCode | null;
 }) {
   const t = getStrings(locale ?? clientLocale());
+  // REEA-1817 (Recovery Plan §3.3 item 4) — the main offers table is the
+  // like-for-like set. A flagged offer more than 60% below the card median is
+  // not comparable evidence, so it leaves the table and rides the hidden
+  // "possible mismatch" disclosure below it (same rule as the results card).
+  // LiveOffer does not declare the query-time `sanity` slot at the type level,
+  // but the inherited catalog rows carry it (PriceOffer is a superset), so the
+  // predicate reads the runtime field through the same shape it already owns.
+  const sanityOf = (offer: LiveOffer) =>
+    isPossibleMismatchOffer(
+      offer as unknown as { sanity?: { status?: string; reason?: string; ratioToMedian?: number } },
+    );
+  const visible = offers.filter((offer) => !sanityOf(offer));
+  const mismatch = offers.filter((offer) => sanityOf(offer));
   return (
     <div className="rc-offers-table">
-      <h2>{fill(t.offersTableTitle, { n: distinctRetailerCount(offers) })}</h2>
+      <h2>{fill(t.offersTableTitle, { n: distinctRetailerCount(visible) })}</h2>
       {/* REEA-1719 item 3 AC3 — the legend is a definition, not a claim about
           this run, so it sits in a disclosure instead of painting "Verified"
           above rows that may still be provisional. */}
@@ -385,7 +401,7 @@ function OfferTable({
         <span>{t.tableStatus}</span>
         <span>{t.tableChecked}</span>
       </div>
-      {offers.map((offer, i) => (
+      {visible.map((offer, i) => (
         <HeroOfferRow
           key={`${offer.merchant}-${offer.url}`}
           offer={offer}
@@ -395,6 +411,23 @@ function OfferTable({
           scope={scope}
         />
       ))}
+      {mismatch.length > 0 && (
+        <details className="rc-card-more rc-mismatch-bucket" data-mismatch-bucket="true">
+          <summary className="rc-card-more-summary">
+            {fill(t.mismatchBucket, { n: mismatch.length })}
+          </summary>
+          {mismatch.map((offer) => (
+            <HeroOfferRow
+              key={`${offer.merchant}-${offer.url}`}
+              offer={offer}
+              locale={locale}
+              nowMs={nowMs}
+              primary={false}
+              scope={scope}
+            />
+          ))}
+        </details>
+      )}
     </div>
   );
 }

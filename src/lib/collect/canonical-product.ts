@@ -85,6 +85,14 @@ const BRANDS = new Set([
   "oneplus", "nothing", "sony", "bose", "lg", "asus", "lenovo", "dell", "hp",
   "microsoft", "keychron", "anker", "jbl", "beats", "nokia", "motorola",
   "realme", "tecno", "infinix", "philips", "hisense", "tcl", "sharp",
+  // REEA-1817 — the two-word lockup "Black+Decker" / "Black & Decker" is ONE
+  // brand token (joined by the tokenizer), not the colour "black" followed by
+  // a model word. Without it the field scan stopped at the colour and left
+  // brand/modelLine empty, so the AF3500 air fryer merged with any title that
+  // carried an empty tuple — live `/results?q=air fryer`: the card resolved to
+  // `maggi-air-fryer-hot-buffalo-mix` and carried the Sultan Center seasoning
+  // offer at KD 0.450.
+  "blackdecker",
 ]);
 
 /** Spec §1 color vocabulary — exact words, casing/space noise already gone.
@@ -380,7 +388,9 @@ export function canonicalTokens(title: string): string[] {
     // (`iphone17 pro (256` ≠ `iphone17 pro`) and one SKU forks into several
     // cards. As spaces they normalize exactly like the retailer's own
     // short spelling.
-    .replace(/[,;:()|/+\-‒–—]/g, " ")
+    // REEA-1817 — "&" is a separator like the other lockup punctuation, so
+    // "Black & Decker" reaches the brand join pass below.
+    .replace(/[,;:()|/+\-‒–—&]/g, " ")
     // REEA-205: quote-family marks fold to separators too — the inch sign
     // arrives as `"`/″/” depending on the retailer's feed encoding, and a
     // trailing quote after a size figure must tokenize exactly like the
@@ -389,6 +399,15 @@ export function canonicalTokens(title: string): string[] {
     .replace(/\s+/g, " ")
     .trim();
   const base = raw.split(" ").filter(Boolean);
+  // REEA-1817 — re-join the multi-word brand lockup the separator pass just
+  // split ("black + decker" / "black & decker" → one brand token). The join
+  // must happen BEFORE the field scan: "black" alone is a colour, so the old
+  // scan stopped there and dropped "decker AF3500 Air Fryer" from the tuple.
+  for (let i = 0; i + 1 < base.length; i += 1) {
+    if (base[i] === "black" && base[i + 1] === "decker") {
+      base.splice(i, 2, "blackdecker");
+    }
+  }
 
   const out: string[] = [];
   /** True when the token at j is a storage/RAM qualifier — a quantity that
@@ -519,7 +538,16 @@ function isModelNumberToken(token: string): boolean {
   if (token.length < 6) return false;
   if (!/^[a-z0-9]+$/.test(token)) return false;
   if (!/[a-z]/.test(token) || !/\d/.test(token)) return false;
-  if (digitRunCount(token) < 2) return false;
+  // REEA-1817 — a real manufacturer code can carry ONE digit run when it is a
+  // short letter prefix plus a long figure ("AF3500", "BHR8434EU" already has
+  // two). The old two-run rule left the Black+Decker AF3500 model number
+  // empty, so two Black+Decker air fryers could only be told apart by prose.
+  // A generation suffix ("iphone17", "fold7") stays out: its figure is short
+  // and its prefix is a word, not a shelf prefix.
+  const singleRunCode =
+    digitRunCount(token) === 1 &&
+    /^[a-z]{1,3}\d{3,}$/.test(token);
+  if (digitRunCount(token) < 2 && !singleRunCode) return false;
   // Capacity/quantity tokens are attributes, already carried by their own
   // slots; they are never the model code.
   if (STORAGE_RE.test(token) || RAM_QUANTITY_RE.test(token)) return false;
@@ -815,9 +843,16 @@ function computeCanonicalFields(title: string): CanonicalFields {
     // ..."). A short product-class tail ("Wireless Headphones") names what the
     // thing IS and stays in the line, so a sibling model still shares that
     // token with the card it belongs beside.
+    // REEA-1817 — a two-word tail led by a long descriptive word is still
+    // prose ("canceling alexa" after the noise words were removed): without
+    // this, the "&" separator pass shortened the tail below the old
+    // three-token threshold and the model line kept "canceling alexa".
     const proseTail =
       (tail.length >= 3 && tail.some((t) => t.length >= 6)) ||
-      (tail.length === 1 && tail[0].length >= 4);
+      (tail.length === 1 && tail[0].length >= 4) ||
+      (tail.length >= 2 &&
+        tail[0].length >= 8 &&
+        !MODEL_IDENTITY_SUFFIX.has(tail[0]));
     if (accessoryTitle) {
       // keep the whole line
     } else if (lastIdentity >= 0) {

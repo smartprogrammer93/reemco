@@ -735,6 +735,7 @@ export default function ProductResultCard({
   // offer set the shopper sees, and the structured data derives from it.
   const {
     all: offers,
+    mismatch: mismatchOffers,
     best,
     localBest,
     realCoupons,
@@ -895,7 +896,14 @@ export default function ProductResultCard({
   // Live `panadol`: a card printing "0 retailers" above three rendered rows
   // (Aster ×2, Nahdi, both Saudi-priced). The all-market render count is the
   // distinct retailers the card actually paints, never a scoped zero.
-  const renderedRetailers = renderedMerchantCount(offers, null);
+  // REEA-1817 — the bucket rows are painted too (behind one disclosure), so
+  // the render count must include them: a card whose only offer is a
+  // possible mismatch still reads "1 retailer" over its own row, never
+  // "0 retailers" (the REEA-1217 rule).
+  const renderedRetailers = renderedMerchantCount(
+    [...offers, ...mismatchOffers],
+    null,
+  );
   const basisRetailers =
     inMarketRetailers > 0 ? inMarketRetailers : renderedRetailers;
   const comparison = inMarketRetailers >= 2;
@@ -1368,7 +1376,7 @@ export default function ProductResultCard({
         </section>
       )}
 
-      {offers.length > 0 && (
+      {(offers.length > 0 || mismatchOffers.length > 0) && (
         <section aria-label={t.pricesSectionAria}>
           {/* REEA-1719 item 5 AC4 — a plain section label, not a bordered
               pill: it names the list, it is not a tappable control. */}
@@ -1398,6 +1406,38 @@ export default function ProductResultCard({
               />
             ))}
           </ol>
+          {/* REEA-1817 (Recovery Plan §3.3 item 4) — an offer more than 60%
+              below this card's median is NOT in the main offer list. It stays
+              reachable behind one quiet disclosure, so a KD 0.450 seasoning
+              packet can never read as the air fryer's price. */}
+          {mismatchOffers.length > 0 && (
+            <details className="rc-card-more rc-mismatch-bucket" data-mismatch-bucket="true">
+              <summary className="rc-card-more-summary">
+                {fill(t.mismatchBucket, { n: mismatchOffers.length })}
+              </summary>
+              <ol
+                className="rc-offer-list"
+                aria-label={fill(t.mismatchBucketAria, { x: displayTitle })}
+              >
+                {mismatchOffers.map((o, i) => (
+                  <ShelfOfferRow
+                    key={`${o.merchant}-${o.url}`}
+                    offer={o}
+                    product={product}
+                    query={query}
+                    rank={rank}
+                    country={viewCountry}
+                    scope={scope}
+                    renderStartMs={renderStartMs}
+                    locale={locale}
+                    queryId={queryId}
+                    lead={false}
+                    offerIndex={i + 1}
+                  />
+                ))}
+              </ol>
+            </details>
+          )}
           {offers.length > SHELF_VISIBLE_OFFER_ROWS && (
             <LocaleLink href={buildProductHref(product.productId, query, viewCountry, clickSeed, probe)} className="rc-view-all">
               {fill(t.viewAllOffers, { n: offers.length })}
