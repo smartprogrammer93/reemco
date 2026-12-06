@@ -1,5 +1,10 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import "../surfaces.css";
+// REEA-1395 — the app sheet is a route-entry import, after surfaces.css so the
+// cascade matches the shopper pages. The admin subtree has no page-level sheet
+// of its own, so the layout is the entry module here.
+import "../globals.css";
 
 /**
  * Internal admin shell. The pages are board-auth only (proxy.ts), English-only
