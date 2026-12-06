@@ -68,7 +68,7 @@ export function PriceHistoryChart({
               aria-pressed={s.days === active}
               onClick={() => setActive(s.days)}
               className={`numeric rounded-xs px-1.5 py-0.5 text-[11.5px] ${
-                s.days === active ? "bg-sand-100 font-semibold text-ink" : "text-ink-subtle"
+                s.days === active ? "bg-surface-sunken font-semibold text-ink" : "text-ink-subtle"
               }`}
             >
               {s.days} {t.days}

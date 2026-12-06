@@ -116,7 +116,7 @@ export function FilterSheet({
           <button
             type="button"
             onClick={() => setChecked({})}
-            className="text-[13px] font-semibold text-brand-700"
+            className="text-[13px] font-semibold text-primary"
           >
             {t.reset}
           </button>
@@ -152,7 +152,7 @@ export function FilterSheet({
           <button
             type="button"
             onClick={() => setOpen(false)}
-            className="h-11 w-full rounded-md bg-brand-700 text-[14px] font-semibold text-on-primary hover:bg-brand-800"
+            className="h-11 w-full rounded-md bg-primary text-[14px] font-semibold text-on-primary hover:bg-primary-hover"
           >
             {t.apply(resultCount)}
           </button>

@@ -73,7 +73,7 @@ export function AlertButton({
         <button
           type="button"
           onClick={() => setState("default")}
-          className="min-h-11 px-1 text-[13px] font-semibold text-brand-700 underline-offset-4 hover:underline"
+          className="min-h-11 px-1 text-[13px] font-semibold text-primary underline-offset-4 hover:underline"
         >
           {t.edit}
         </button>

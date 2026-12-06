@@ -25,7 +25,7 @@ export function EmptyState({
       <p className="max-w-[34ch] text-[13px] leading-[1.55] text-ink-subtle">{body}</p>
       <a
         href={href}
-        className="mt-1 inline-flex h-11 items-center justify-center rounded-md bg-brand-700 px-5 text-[13px] font-semibold text-on-primary hover:bg-brand-800"
+        className="mt-1 inline-flex h-11 items-center justify-center rounded-md bg-primary px-5 text-[13px] font-semibold text-on-primary hover:bg-primary-hover"
       >
         {actionLabel}
       </a>

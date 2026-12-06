@@ -71,7 +71,7 @@ export function VariantPicker({
                         } ${disabled ? "opacity-45" : ""}`
                       : `relative inline-flex min-h-11 items-center rounded-sm border px-3.5 text-[13px] ${
                           active
-                            ? "border-brand-700 bg-brand-50 font-semibold text-brand-800 ring-1 ring-inset ring-brand-700"
+                            ? "border-brand-700 bg-brand-50 font-semibold text-brand-800 ring-1 ring-inset ring-brand-700 dark:border-brand-300 dark:bg-brand-950 dark:text-brand-200 dark:ring-brand-300"
                             : "border-line-strong bg-surface font-medium text-ink"
                         } ${disabled ? "opacity-45" : ""}`
                   }

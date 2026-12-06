@@ -75,7 +75,7 @@ export function OfferRow({
           <span className={`rounded-xs px-1.5 py-0.5 text-[10.5px] font-semibold ${w.cls}`}>
             {locale === "ar" ? w.ar : w.en}
           </span>
-          <span className="rounded-xs bg-sand-100 px-1.5 py-0.5 text-[10.5px] font-semibold text-ink-muted">
+          <span className="rounded-xs bg-surface-sunken px-1.5 py-0.5 text-[10.5px] font-semibold text-ink-muted">
             {stockCopy}
           </span>
         </div>
@@ -97,14 +97,14 @@ export function OfferRow({
             </span>
           ))}
         </span>
-        <span className="hidden w-fit rounded-xs bg-sand-100 px-1.5 py-0.5 text-[10.5px] font-semibold text-ink-muted md:inline">
+        <span className="hidden w-fit rounded-xs bg-surface-sunken px-1.5 py-0.5 text-[10.5px] font-semibold text-ink-muted md:inline">
           {stockCopy}
         </span>
       </div>
 
       <a
         href={href}
-        className="flex h-9 min-h-11 items-center justify-center rounded-md bg-brand-700 px-4 text-[13px] font-semibold text-on-primary hover:bg-brand-800"
+        className="flex h-9 min-h-11 items-center justify-center rounded-md bg-primary px-4 text-[13px] font-semibold text-on-primary hover:bg-primary-hover"
         aria-label={`${store.name} — ${formatKwd(total, locale)}`}
       >
         {cta}

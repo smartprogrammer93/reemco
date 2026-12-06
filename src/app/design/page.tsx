@@ -292,7 +292,7 @@ function LocaleBlock({ locale, dark }: { locale: Locale; dark: boolean }) {
         </Specimen>
 
         <Specimen label={t.names.filterSheet}>
-          <div className="relative h-[560px] w-full max-w-[375px] overflow-hidden rounded-lg border border-line bg-surface-sunken">
+          <div className="relative h-[760px] w-full max-w-[375px] overflow-hidden rounded-lg border border-line bg-surface-sunken">
             <FilterSheet locale={locale} facets={t.facets} resultCount={128} contained />
           </div>
         </Specimen>
@@ -365,7 +365,7 @@ export default async function DesignPage({ searchParams }: DesignPageProps) {
       <div className="mx-auto max-w-[1200px]">
         <div className="mb-8 flex flex-wrap items-end justify-between gap-4">
           <div>
-            <div className="mb-1 text-[12px] font-semibold text-brand-700">{copy.en.kicker}</div>
+            <div className="mb-1 text-[12px] font-semibold text-primary">{copy.en.kicker}</div>
             <div role="heading" aria-level={1} className="text-[30px] font-semibold leading-tight text-ink">
               {copy.en.title}
             </div>
