@@ -1,26 +1,34 @@
 #!/usr/bin/env node
-// Reemco catalog ingest worker — the pg-boss consumer for the catalog Postgres.
-//
-// Runs as the `ingest` service in infra/compose.prod.yml, built from the
-// `ingest` target of infra/Dockerfile at the same commit as the app image.
+// Reemco catalog ingest worker — the scheduler/consumer for the catalog
+// Postgres. Runs as the `ingest` service in infra/compose.prod.yml, built from
+// the `ingest` target of infra/Dockerfile at the same commit as the app image.
 // Retailer fetches happen here and only here, never in a shopper request
-// (Recovery Plan §3.1). The per-retailer ingesters land in P1.2; until then
-// every job is acknowledged after it is logged.
+// (Recovery Plan §3.1).
 //
-//   node index.mjs                 # consume the queue (container default)
-//   node index.mjs --check         # connect + migrate the queue schema, exit
-//   node index.mjs --enqueue test  # enqueue one job of a given type, exit
+// The queue is the catalog's own `ingest_jobs` table: the scheduler enqueues a
+// daily full sweep and an hourly refresh of the top SKUs, and this worker
+// claims jobs with FOR UPDATE SKIP LOCKED. pg-boss from P1.1 is not needed for
+// the catalog path (one queue, one owner).
 //
-// Env: DATABASE_URL (required), REEMCO_INGEST_QUEUE (default `ingest`),
-// REEMCO_INGEST_HEARTBEAT (default /data/ingest/heartbeat.json).
+//   node worker/index.mjs                 # migrate, then schedule + drain
+//   node worker/index.mjs --check         # connect + migrate, exit
+//   node worker/index.mjs --schedule      # enqueue due work, exit
+//   node worker/index.mjs --once          # enqueue, run one job, exit
+//
+// Env: DATABASE_URL (required), REEMCO_INGEST_HEARTBEAT (default
+// /data/ingest/heartbeat.json).
+import { register } from "node:module";
 import fs from "node:fs";
 import path from "node:path";
-import { PgBoss } from "pg-boss";
 
-const QUEUE = process.env.REEMCO_INGEST_QUEUE || "ingest";
+register("../scripts/ts-path-loader.mjs", import.meta.url);
+
 const HEARTBEAT =
   process.env.REEMCO_INGEST_HEARTBEAT || "/data/ingest/heartbeat.json";
 const DATABASE_URL = process.env.DATABASE_URL || "";
+const SCHEDULE_EVERY_MS = 10 * 60 * 1000;
+const IDLE_POLL_MS = 15 * 1000;
+const MAX_JOBS_PER_TICK = 25;
 
 const now = () => new Date().toISOString();
 const log = (msg, extra = {}) =>
@@ -34,13 +42,27 @@ function heartbeat(extra = {}) {
     const tmp = `${HEARTBEAT}.${process.pid}.tmp`;
     fs.writeFileSync(
       tmp,
-      JSON.stringify({ pid: process.pid, queue: QUEUE, ts: now(), ...extra }),
+      JSON.stringify({ pid: process.pid, ts: now(), ...extra }),
     );
     fs.renameSync(tmp, HEARTBEAT);
   } catch (err) {
     log("heartbeat-write-failed", { error: String(err) });
   }
 }
+
+const [
+  { createPgCatalogDb },
+  { applyMigrations },
+  { enqueueDueJobs },
+  { runDueJobs, registerSources },
+  { registeredSources },
+] = await Promise.all([
+  import("../src/lib/catalog/db.ts"),
+  import("../src/lib/catalog/migrate.ts"),
+  import("../src/lib/catalog/scheduler.ts"),
+  import("../src/lib/retailers/worker.ts"),
+  import("../src/lib/retailers/registry.ts"),
+]);
 
 async function main() {
   if (!DATABASE_URL) {
@@ -49,51 +71,75 @@ async function main() {
   }
 
   const mode = process.argv[2] || "";
-  const boss = new PgBoss({
-    connectionString: DATABASE_URL,
-    application_name: "reemco-ingest",
-  });
-  boss.on("error", (err) => log("queue-error", { error: String(err) }));
-
-  await boss.start();
-  await boss.createQueue(QUEUE);
+  const db = createPgCatalogDb(DATABASE_URL);
+  // The schema is applied before the queue runs; a failed migration exits and
+  // the container restarts, so the worker never drains an unmigrated catalog.
+  await applyMigrations(db);
+  const sources = registeredSources();
+  await registerSources(db, sources);
+  log("sources-registered", { sources: sources.map((source) => source.slug) });
 
   if (mode === "--check") {
-    log("db-ok", { queue: QUEUE });
-    await boss.stop({ graceful: false });
+    log("db-ok", { sources: sources.length });
+    await db.close();
     return;
   }
 
-  if (mode === "--enqueue") {
-    const data = { type: process.argv[3] || "test", at: now(), source: "cli" };
-    const id = await boss.send(QUEUE, data);
-    log("enqueued", { id, queue: QUEUE, data });
-    await boss.stop({ graceful: false });
+  if (mode === "--schedule") {
+    log("scheduled", await enqueueDueJobs(db));
+    await db.close();
     return;
   }
 
-  log("worker-started", { queue: QUEUE });
+  if (mode === "--once") {
+    await enqueueDueJobs(db);
+    const outcomes = await runDueJobs(db, sources, { maxJobs: 1 });
+    log("jobs-done", { outcomes });
+    await db.close();
+    return;
+  }
+
+  log("worker-started", { sources: sources.length });
   heartbeat({ state: "idle" });
 
-  await boss.work(
-    QUEUE,
-    { batchSize: 1, pollingIntervalSeconds: 2 },
-    async ([job]) => {
-      const started = Date.now();
-      log("job-consumed", { id: job.id, name: job.name, data: job.data });
-      heartbeat({ state: "working", lastJobId: job.id, lastJobAt: now() });
-      log("job-done", { id: job.id, ms: Date.now() - started });
-      heartbeat({ state: "idle", lastJobId: job.id, lastJobAt: now() });
-    },
-  );
-
-  const stop = async (signal) => {
+  let stopping = false;
+  const stop = (signal) => {
     log("worker-stopping", { signal });
-    await boss.stop({ graceful: true, timeout: 30000 });
-    process.exit(0);
+    stopping = true;
   };
   process.on("SIGTERM", () => stop("SIGTERM"));
   process.on("SIGINT", () => stop("SIGINT"));
+
+  let lastSchedule = 0;
+  while (!stopping) {
+    if (Date.now() - lastSchedule >= SCHEDULE_EVERY_MS) {
+      log("scheduled", await enqueueDueJobs(db));
+      lastSchedule = Date.now();
+    }
+    heartbeat({ state: "working" });
+    const outcomes = await runDueJobs(db, sources, { maxJobs: MAX_JOBS_PER_TICK });
+    for (const outcome of outcomes) {
+      log("job-done", {
+        retailer: outcome.retailer,
+        kind: outcome.kind,
+        status: outcome.status,
+        items: outcome.counters.itemsSeen,
+        offers: outcome.counters.offersUpserted,
+        priceChanges: outcome.counters.priceChanges,
+        images: outcome.counters.imagesSeen,
+        http: outcome.counters.httpRequests,
+        http429: outcome.counters.http429,
+        http5xx: outcome.counters.http5xx,
+        errors: outcome.errors,
+      });
+    }
+    heartbeat({ state: "idle", lastJobs: outcomes.length });
+    if (outcomes.length === 0) {
+      await new Promise((resolve) => setTimeout(resolve, IDLE_POLL_MS));
+    }
+  }
+
+  await db.close();
 }
 
 main().catch((err) => {

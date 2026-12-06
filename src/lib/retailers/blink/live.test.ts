@@ -11,6 +11,7 @@ import { createPgliteCatalogDb, type PgliteDb } from "@/lib/catalog/pglite";
 import { enqueueDueJobs } from "@/lib/catalog/scheduler";
 import { blinkSource } from "@/lib/retailers/blink/source";
 import { registerSources, runDueJobs } from "@/lib/retailers/worker";
+import type { RetailerSource } from "@/lib/retailers/types";
 
 const LIVE = process.env.REEMCO_LIVE_INGEST === "1";
 
@@ -27,9 +28,15 @@ afterAll(async () => {
 
 describe.skipIf(!LIVE)("blink live ingest", () => {
   it("sweeps the real Blink catalog into Postgres, then refreshes an offer", async () => {
-    await registerSources(db, [blinkSource]);
+    // The shared egress IP can sit in a Shopify 429 cooldown, so the live proof
+    // tolerates more retries than production needs. Production keeps the preset.
+    const liveSource: RetailerSource = {
+      ...blinkSource,
+      politeness: { ...blinkSource.politeness, maxAttempts: 8, backoffMaxMs: 10 * 60 * 1000 },
+    };
+    await registerSources(db, [liveSource]);
     await enqueueDueJobs(db, { now: new Date() });
-    const sweep = await runDueJobs(db, [blinkSource], { maxJobs: 1, log: () => {} });
+    const sweep = await runDueJobs(db, [liveSource], { maxJobs: 1, log: () => {} });
     expect(sweep).toHaveLength(1);
     const runErrors = await db.query<{ errors: { message: string }[]; status: string }>(
       "select errors, status from ingest_runs",

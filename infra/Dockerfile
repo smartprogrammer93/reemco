@@ -100,6 +100,11 @@ COPY package.json package-lock.json ./
 RUN npm ci --omit=dev --no-audit --no-fund
 
 COPY --chown=reemco:reemco worker/ ./worker/
+# P1.2 — the ingester modules, the catalog migrations and the TS path loader
+# run inside this image; the worker applies the schema and drains ingest_jobs.
+COPY --chown=reemco:reemco src/ ./src/
+COPY --chown=reemco:reemco db/ ./db/
+COPY --chown=reemco:reemco scripts/ ./scripts/
 
 RUN groupadd --system --gid 1001 reemco \
  && useradd --system --uid 1001 --gid reemco --home-dir /app --shell /usr/sbin/nologin reemco \
@@ -107,4 +112,4 @@ RUN groupadd --system --gid 1001 reemco \
  && chown -R reemco:reemco /data /app/.local
 
 USER reemco
-CMD ["node", "worker/index.mjs"]
+CMD ["node", "--experimental-strip-types", "worker/index.mjs"]
