@@ -192,17 +192,17 @@ function asNumber(value: number | string | null | undefined): number {
 }
 
 /** The brand spelling the catalog actually carries, so the hard guard matches
- *  the stored rows instead of a curated spelling. */
+ *  the stored rows instead of a curated spelling. The curated brand wins over
+ *  an incidental token match: "samsung neo qled 75" must filter Samsung, not a
+ *  catalog brand called "NEO". */
 async function resolveBrandFilter(db: CatalogDb, query: SearchQuery): Promise<string | null> {
   if (!query.brand) return null;
-  const tokens = [...new Set(query.tokens.filter((token) => /^[a-z]+$/.test(token)))];
-  if (tokens.length === 0) return query.brand;
   try {
     const { rows } = await db.query<{ brand: string }>(
       `select brand from products
-        where status = 'active' and lower(brand) = any($1::text[])
+        where status = 'active' and lower(brand) = lower($1)
         limit 1`,
-      [tokens],
+      [query.brand],
     );
     return rows[0]?.brand ?? query.brand;
   } catch {
@@ -379,6 +379,9 @@ async function imageRows(db: CatalogDb, ids: readonly string[]): Promise<Map<str
 /** The curated category membership guard for a generic shelf query. */
 function inCategoryIntent(query: SearchQuery, title: string): boolean {
   if (!query.category) return true;
+  // The shopper asked for an accessory ("phone case", "laptop stand"): the
+  // category membership guard would reject the accessory itself.
+  if (query.accessoryQuery) return true;
   const surface = CATEGORY_SURFACES.find((c) => c.slug === query.category);
   if (!surface) return true;
   return categoryMatchesTitle(title, surface);

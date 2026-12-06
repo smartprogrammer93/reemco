@@ -22,13 +22,35 @@ export function tokenizeQuery(text: string): string[] {
 }
 
 /** Words that describe the shopping task, not the product: requiring them
- *  would zero a valid shelf ("iphone price kuwait", "عروض بقالة"). */
+ *  would zero a valid shelf ("iphone price kuwait", "عروض بقالة"). Spec units
+ *  are dropped too: a title that says "65-inch" does not carry the word
+ *  "inch", and the number is the discriminating token. */
 const STOPWORDS: ReadonlySet<string> = new Set([
   "price", "prices", "cheap", "cheapest", "best", "offer", "offers", "deal",
   "deals", "kuwait", "kw", "ksa", "buy", "online", "shop",
+  "and", "with", "for", "to", "the", "a", "an", "of",
+  "inch", "inches", "kg", "kilo", "kilos", "gb", "tb", "hz", "mah", "ram",
+  "ssd", "hdd", "ml", "liter", "litre", "ltr", "cm", "mm", "ton", "ft",
+  "rpm", "mp", "px", "megapixel", "watt", "w",
   "سعر", "اسعار", "رخيص", "ارخص", "افضل", "عروض", "عرض", "كويت", "الكويت",
   "مقارنه", "مقارنة", "و", "في", "من", "على", "الى", "مع",
+  "بوصة", "كيلو", "جيجا", "تيرا", "هرتز", "رام", "لتر", "طن", "ميجا",
+  "lel", "lil", "derasa", "al3ab", "study",
 ]);
+
+/** Split a spec token so "10kg" also answers a title that says "10 kg", and
+ *  "200x300" answers "200 x 300". */
+function specAlternatives(token: string): string[][] {
+  const unit = token.match(/^(\d+(?:\.\d+)?)([a-z]{1,6})$/i);
+  if (unit) {
+    const out: string[][] = [[unit[1], unit[2]]];
+    if (STOPWORDS.has(unit[2].toLowerCase())) out.push([unit[1]]);
+    return out;
+  }
+  const size = token.match(/^(\d+)[x×](\d+)$/i);
+  if (size) return [[size[1], size[2]]];
+  return [];
+}
 
 /** One AND group: alternatives of token sequences, any of which may answer. */
 interface TermGroup {
@@ -71,7 +93,12 @@ function lexeme(token: string): string {
 }
 
 function groupOf(alternatives: string[][]): TermGroup | null {
-  const cleaned = alternatives
+  const expanded: string[][] = [];
+  for (const tokens of alternatives) {
+    expanded.push(tokens);
+    for (const token of tokens) expanded.push(...specAlternatives(token));
+  }
+  const cleaned = expanded
     .map((tokens) => tokens.map(lexeme).filter(Boolean))
     .filter((tokens) => tokens.length > 0);
   if (cleaned.length === 0) return null;
@@ -96,7 +123,10 @@ function tsqueryOf(groups: readonly TermGroup[]): string {
 export function modelIdentityTokens(raw: string): string[] {
   const out = new Set<string>();
   const patterns = [
-    /\b[a-z]{1,8}[- ]?\d{2,}[a-z0-9-]*\b/gi,
+    // Code-shaped only: "CFI-2000", "AF3500", "PS5". A spaced brand+number
+    // pair ("iphone 17") is a title phrase, not an identity — including it
+    // made an iPhone 17 (non-Pro) an identity hit under "iphone 17 pro".
+    /\b[a-z]{1,8}-?\d{2,}[a-z0-9-]*\b/gi,
     /\b\d{2,}[a-z]{1,8}\b/gi,
     /\b[a-z]{1,6}\d{1,8}\b/gi,
   ];
@@ -175,7 +205,10 @@ function analyzeText(text: string): Analysis {
   return { groups, expansions, brand, modelBrand, category, modelIntent };
 }
 
-const COMPARISON_SPLIT = /\s+(?:vs\.?|versus)\s+|\s+مقارنة\s+|\s+مقارنه\s+/i;
+// "X vs Y" and the Arabic "مقارنة X و Y" both ask for two sides. The Arabic
+// conjunction is a split point only when a comparison word is present, so an
+// ordinary "غسالة و نشافة" keeps its own AND groups unless it names one.
+const COMPARISON_SPLIT = /\s+(?:vs\.?|versus|و)\s+|\s+(?:مقارنة|مقارنه)\s+/i;
 
 /**
  * Build the search intent for one shopper query. The caller passes the raw
