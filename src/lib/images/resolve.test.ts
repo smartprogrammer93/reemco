@@ -11,6 +11,7 @@ import { applyMigrations } from "@/lib/catalog/migrate";
 import { createPgliteCatalogDb, type PgliteDb } from "@/lib/catalog/pglite";
 import {
   productImageRendition,
+  storedImageOf,
   storedRenditionsBySource,
   withStoredImages,
 } from "@/lib/images/resolve";
@@ -163,5 +164,24 @@ describe("P1.6 — results cards use /img/ URLs and the page reports its image w
     const before = view([card({ imageSrc: "https://cdn.example.com/a.jpg", imageSourceUrl: "https://cdn.example.com/a.jpg" })]);
     expect(await withStoredImages(before, { db: null })).toBe(before);
     expect(await withStoredImages(before, { db })).toBe(before);
+  });
+});
+
+describe("P1.6 — the catalog search path reports its image weight too", () => {
+  it("sums the weight of a card that already carries a /img/ rendition URL", async () => {
+    const sha = "e".repeat(32);
+    await storedImage(blinkId, "https://cdn.shopify.com/s/files/1/2/catalog.jpg", sha);
+    const before = view([card({ imageSrc: `/img/${sha}-320.webp` })]);
+    const after = await withStoredImages(before, { db });
+    expect(after.cards[0].imageSrc).toBe(`/img/${sha}-320.webp`);
+    expect(after.cards[0].storedImage).toBe(true);
+    expect(after.imageWeightBytes).toBe(2400);
+  });
+
+  it("recognises only the /img/<sha>-<w>.webp shape", async () => {
+    expect(storedImageOf(`/img/${"a".repeat(32)}-640.webp`)).toEqual({ sha: "a".repeat(32), width: 640 });
+    expect(storedImageOf("/api/image?u=x")).toBeNull();
+    expect(storedImageOf("https://cdn.example.com/a.jpg")).toBeNull();
+    expect(storedImageOf(undefined)).toBeNull();
   });
 });

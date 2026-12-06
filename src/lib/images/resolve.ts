@@ -64,6 +64,46 @@ export async function storedRenditionsBySource(
   return map;
 }
 
+/** `/img/<sha>-<w>.webp` -> [sha, width]. */
+const STORED_IMAGE_PATH = /^\/img\/([a-f0-9]{32})-(\d+)\.webp$/;
+
+export function storedImageOf(url: string | null | undefined): { sha: string; width: number } | null {
+  if (typeof url !== "string") return null;
+  const match = STORED_IMAGE_PATH.exec(url);
+  if (!match) return null;
+  return { sha: match[1], width: Number(match[2]) };
+}
+
+/**
+ * Map stored renditions by content hash. The catalog search path already hands
+ * the page a `/img/<sha>-<w>.webp` URL (lib/search/catalog-search.ts), so its
+ * weight comes from the hash, not from a retailer source URL.
+ */
+export async function storedRenditionsBySha(
+  db: CatalogDb,
+  shas: readonly string[],
+): Promise<Map<string, StoredRendition>> {
+  const unique = [...new Set(shas)];
+  const map = new Map<string, StoredRendition>();
+  if (unique.length === 0) return map;
+  const { rows } = await db.query<{
+    sha: string;
+    renditions: Record<string, number> | string;
+  }>(
+    `select distinct on (sha) sha, renditions
+       from images
+      where status = 'stored' and sha = any($1::text[])
+      order by sha`,
+    [unique],
+  );
+  for (const row of rows) {
+    const renditions =
+      typeof row.renditions === "string" ? (JSON.parse(row.renditions) as Record<string, number>) : row.renditions;
+    map.set(row.sha, { sha: row.sha, renditions });
+  }
+  return map;
+}
+
 export interface ProductImageResolution {
   url: string;
   width: ImageWidth;
@@ -125,7 +165,10 @@ export async function withStoredImages(
   const sourceUrls = view.cards
     .map((card) => card.imageSourceUrl)
     .filter((url): url is string => typeof url === "string" && url.trim().length > 0);
-  if (sourceUrls.length === 0) return view;
+  const shas = view.cards
+    .map((card) => storedImageOf(card.imageSrc)?.sha)
+    .filter((sha): sha is string => typeof sha === "string");
+  if (sourceUrls.length === 0 && shas.length === 0) return view;
 
   let db: CatalogDb | null;
   try {
@@ -135,22 +178,36 @@ export async function withStoredImages(
   }
   if (!db) return view;
 
-  let stored: Map<string, StoredRendition>;
+  let bySource: Map<string, StoredRendition>;
+  let bySha: Map<string, StoredRendition>;
   try {
-    stored = await storedRenditionsBySource(db, sourceUrls);
+    const empty: Map<string, StoredRendition> = new Map();
+    [bySource, bySha] = await Promise.all([
+      sourceUrls.length > 0 ? storedRenditionsBySource(db, sourceUrls) : Promise.resolve(empty),
+      shas.length > 0 ? storedRenditionsBySha(db, shas) : Promise.resolve(empty),
+    ]);
   } catch {
     // The catalog is an accelerator, not a dependency: a read failure keeps
     // the live image URLs rather than failing the results page.
     return view;
   }
-  if (stored.size === 0) return view;
+  if (bySource.size === 0 && bySha.size === 0) return view;
 
   let weight = 0;
   const cards = view.cards.map((card) => {
-    const hit = card.imageSourceUrl ? stored.get(card.imageSourceUrl) : undefined;
+    // The catalog search path already renders a stored /img/ URL: its weight
+    // comes from the content hash.
+    const rendered = storedImageOf(card.imageSrc);
+    if (rendered) {
+      const hit = bySha.get(rendered.sha);
+      const bytes = Number(hit?.renditions[String(rendered.width)] ?? 0);
+      if (Number.isFinite(bytes) && bytes > 0) weight += bytes;
+      return hit ? { ...card, storedImage: true } : card;
+    }
+    const hit = card.imageSourceUrl ? bySource.get(card.imageSourceUrl) : undefined;
     if (!hit) return card;
-    const bytes = hit.renditions[String(width)];
-    if (typeof bytes === "number" && bytes > 0) weight += bytes;
+    const bytes = Number(hit.renditions[String(width)] ?? 0);
+    if (Number.isFinite(bytes) && bytes > 0) weight += bytes;
     return { ...card, imageSrc: renditionUrl(hit.sha, width), storedImage: true };
   });
   return { ...view, cards, imageWeightBytes: weight };
