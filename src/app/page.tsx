@@ -17,10 +17,10 @@ import { HOME_MARKET } from "@/lib/market";
 import { carriedProbe } from "@/lib/probe-carry";
 import { buildShareCard, shareCardMetadata } from "@/lib/social-card";
 import { siteOrigin } from "@/lib/site-origin";
-// The legacy surface sheet still styles the shared header/footer shell; the
-// page body itself is pure design-system utilities. Deleting the rest of this
-// sheet is the Phase-2 CSS cleanup, not this ticket.
-import "./surfaces.css";
+// The home body is pure design-system utilities, so this route ships only the
+// app sheet. Every shared header/footer class lives in globals.css; the legacy
+// surface sheet (71 KB render-blocking) belongs to the older screens and is
+// not needed here. Dropping it is the first bite of the Phase-2 CSS deletion.
 import "./globals.css";
 
 /**

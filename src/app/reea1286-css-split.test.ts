@@ -97,7 +97,8 @@ const RESULTS_SELECTORS = [
 
 /** Surfaces that render the moved rules; each must import surfaces.css. */
 const SURFACE_ROUTES = [
-  "src/app/page.tsx",
+  // src/app/page.tsx is deliberately absent: the rebuilt home is
+  // design-system-only and ships globals.css alone (REEA-1796).
   "src/app/about/page.tsx",
   "src/app/privacy/page.tsx",
   "src/app/contact/page.tsx",
@@ -229,5 +230,11 @@ describe("REEA-1286 — route import wiring", () => {
       const src = readFileSync(join(ROOT, page), "utf8");
       expect(importAt(src, "surfaces.css"), `${page} must import surfaces.css`).toBeGreaterThan(-1);
     }
+  });
+
+  it("the rebuilt home ships the app sheet only", () => {
+    const home = readFileSync(join(ROOT, "src/app/page.tsx"), "utf8");
+    expect(importAt(home, "globals.css")).toBeGreaterThan(-1);
+    expect(importAt(home, "surfaces.css")).toBe(-1);
   });
 });

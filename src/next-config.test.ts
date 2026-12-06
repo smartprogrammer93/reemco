@@ -107,7 +107,8 @@ describe("REEA-1395 external stylesheet delivery", () => {
     // The emitted link order follows the import order; globals must stay last so
     // the cascade matches the pre-1395 document (surfaces < globals).
     const surfaceRoutes = [
-      "src/app/page.tsx",
+      // The rebuilt home ships globals.css only (REEA-1796); its assertion
+      // lives in reea1286-css-split.test.ts.
       "src/app/product/[productId]/page.tsx",
       "src/app/product/loading.tsx",
       "src/app/c/[slug]/page.tsx",
