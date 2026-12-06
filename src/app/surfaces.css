@@ -4185,9 +4185,9 @@ body:has(.rc-dateline-strip) .site-header .rc-dateline {
   display: block;
   margin-block-start: 2px;
   max-inline-size: 100%;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  /* The term is the point: let it wrap inside the retailer cell instead of
+     ellipsising "Gulf Bank car…" and hiding the value. */
+  overflow-wrap: anywhere;
   font: 600 12px/15px var(--rc-font-body);
   color: var(--rc-accent);
   text-decoration: underline;
