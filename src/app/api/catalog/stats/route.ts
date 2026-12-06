@@ -8,7 +8,9 @@
  *
  * Per-store rows carry the admin snapshot's last-run, image-coverage and
  * match-rate fields next to the offer proof, so the served page and this
- * endpoint cannot disagree about a retailer.
+ * endpoint cannot disagree about a retailer. They also carry the share of a
+ * retailer's offers whose product has a global identifier (GTIN / MPN / model
+ * / part number) — the other catalog acceptance number.
  */
 import { NextResponse } from "next/server";
 import { catalogDb } from "@/lib/catalog/db";
@@ -55,9 +57,19 @@ export async function GET() {
         order by run.started_at desc
         limit 10`,
     );
-    // Per-store proof: how much each retailer has in the catalog and whether
-    // every offer still has an image. The acceptance numbers come from here.
-    const perRetailer = await db.query<{ slug: string }>(
+    // Per-store proof: how much each retailer has in the catalog, whether
+    // every offer still has an image, and how many offers carry an identity.
+    // The acceptance numbers come from here.
+    const perRetailer = await db.query<{
+      slug: string;
+      name: string;
+      offers: number;
+      offers_with_image: number;
+      offers_with_identifier: number;
+      fresh_offers: number;
+      last_fetched: string | null;
+      http_429_24h: number;
+    }>(
       `select r.slug, r.name,
               (select count(*)::int from offers o where o.retailer_id = r.id) as offers,
               (select count(*)::int from offers o
@@ -71,6 +83,11 @@ export async function GET() {
                 where o.retailer_id = r.id
                   and exists (select 1 from images i
                                where i.product_id = o.product_id and i.status = 'stored')) as offers_with_stored_image,
+              (select count(*)::int from offers o
+                where o.retailer_id = r.id
+                  and exists (select 1 from product_identities pi
+                               where pi.product_id = o.product_id
+                                 and pi.kind in ('gtin', 'mpn', 'model', 'part_number'))) as offers_with_identifier,
               (select count(*)::int from offers o
                 where o.retailer_id = r.id
                   and o.fetched_at > now() - interval '48 hours') as fresh_offers,
@@ -87,6 +104,8 @@ export async function GET() {
     const retailers = perRetailer.rows.map((row) => {
       const ingest = ingestBySlug.get(row.slug);
       const coverage = ingest ? imageCoverage(ingest) : null;
+      const offers = Number(row.offers ?? 0);
+      const identified = Number(row.offers_with_identifier ?? 0);
       return {
         ...row,
         last_run: ingest?.lastRun ?? null,
@@ -96,6 +115,7 @@ export async function GET() {
         match_rate: matchRate(ingest?.lastRun ?? null),
         image_coverage: coverage,
         image_coverage_label: percent(coverage),
+        identifier_coverage_pct: offers > 0 ? Math.round((identified / offers) * 1000) / 10 : 0,
       };
     });
     // Recovery Plan §3.4 acceptance: the share of catalog products that

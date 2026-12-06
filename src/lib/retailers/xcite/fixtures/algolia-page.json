@@ -1,0 +1,118 @@
+{
+  "results": [
+    {
+      "nbHits": 182,
+      "nbPages": 46,
+      "page": 0,
+      "hitsPerPage": 4,
+      "hits": [
+        {
+          "name": "Xgimi Aura 2 4K UST Laser Projector with 100” Screen – Moonlight Sand",
+          "slug": "xgimi-aura-2-4k-ust-laser-projector-with-100-screen-moonlight-sand",
+          "unmodifiedPrice": 1374.9,
+          "price": 1099,
+          "currency": "KWD",
+          "categoryNames": [
+            "Home Theater System",
+            "TVs, Home Theaters & Projectors",
+            "Home Cinema"
+          ],
+          "categories": {
+            "lvl2": [
+              "TVs, Home Theaters & Projectors > Home Theater System > Home Cinema"
+            ],
+            "lvl0": [
+              "TVs, Home Theaters & Projectors"
+            ],
+            "lvl1": [
+              "TVs, Home Theaters & Projectors > Home Theater System"
+            ]
+          },
+          "inStock": true,
+          "thumbnail_url": "//cdn.media.amplience.net/s/xcite/551146-SET?img404=default&w=640&qlt=75&fmt=auto",
+          "image_url": "//cdn.media.amplience.net/s/xcite/551146-SET?img404=default&w=640&qlt=75&fmt=auto",
+          "clickAndCollectAvailable": false,
+          "magentoProductId": "403810",
+          "creditPurchase": true,
+          "monthlyInstallmentAmount": "37.000",
+          "modelNumber": "AURA 2 BUNDLE SCRE",
+          "brand": "XGIMI",
+          "status_key": "InStock",
+          "objectID": "551146"
+        },
+        {
+          "name": "NIKON Z9 BK Mirrorless Camera (Body Only) - Black ",
+          "slug": "nikon-z9-bk-mirrorless-camera-body-only-black",
+          "unmodifiedPrice": 1699.9,
+          "price": 1399.8,
+          "currency": "KWD",
+          "categoryNames": [
+            "Mirrorless Cameras",
+            "Cameras",
+            "Cameras & Drones"
+          ],
+          "categories": {
+            "lvl2": [
+              "Cameras & Drones > Cameras > Mirrorless Cameras"
+            ],
+            "lvl0": [
+              "Cameras & Drones"
+            ],
+            "lvl1": [
+              "Cameras & Drones > Cameras"
+            ]
+          },
+          "inStock": true,
+          "thumbnail_url": "//cdn.media.amplience.net/s/xcite/651678-SET?img404=default&w=640&qlt=75&fmt=auto",
+          "image_url": "//cdn.media.amplience.net/s/xcite/651678-SET?img404=default&w=640&qlt=75&fmt=auto",
+          "clickAndCollectAvailable": false,
+          "magentoProductId": "327707",
+          "creditPurchase": true,
+          "monthlyInstallmentAmount": "47.000",
+          "modelNumber": "Z9 BK",
+          "brand": "NIKON",
+          "status_key": "InStock",
+          "objectID": "651678"
+        },
+        {
+          "name": "Epson 4K Laser Projector, EH-LS800W – Silver",
+          "slug": "epson-4k-laser-projector-eh-ls800w-silver",
+          "unmodifiedPrice": 1249.9,
+          "price": 1109.9,
+          "currency": "KWD",
+          "categoryNames": [
+            "Home Theater System",
+            "TVs, Home Theaters & Projectors",
+            "Home Cinema",
+            "Projectors"
+          ],
+          "categories": {
+            "lvl2": [
+              "TVs, Home Theaters & Projectors > Home Theater System > Home Cinema",
+              "Computers & Tablets > Projectors & Accessories > Projectors"
+            ],
+            "lvl0": [
+              "TVs, Home Theaters & Projectors",
+              "Computers & Tablets"
+            ],
+            "lvl1": [
+              "TVs, Home Theaters & Projectors > Home Theater System",
+              "Computers & Tablets > Projectors & Accessories"
+            ]
+          },
+          "inStock": true,
+          "thumbnail_url": "//cdn.media.amplience.net/s/xcite/659657-SET?img404=default&w=640&qlt=75&fmt=auto",
+          "image_url": "//cdn.media.amplience.net/s/xcite/659657-SET?img404=default&w=640&qlt=75&fmt=auto",
+          "clickAndCollectAvailable": false,
+          "magentoProductId": "369342",
+          "creditPurchase": true,
+          "monthlyInstallmentAmount": "37.000",
+          "modelNumber": "EH-LS800W",
+          "brand": "EPSON",
+          "status_key": "InStock",
+          "objectID": "659657"
+        }
+      ]
+    }
+  ]
+}

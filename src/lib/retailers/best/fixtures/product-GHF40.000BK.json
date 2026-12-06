@@ -1,0 +1,216 @@
+{
+  "availableForPickup": true,
+  "averageRating": 0,
+  "baseOptions": [],
+  "brand": "kenwood",
+  "categories": [
+    {
+      "code": "allCategories",
+      "name": "All Categories"
+    },
+    {
+      "code": "kenwood",
+      "name": "KENWOOD"
+    },
+    {
+      "code": "air-fryers-nn",
+      "name": "Air Fryers"
+    }
+  ],
+  "classifications": [
+    {
+      "code": "SA-1300_ClassificationClass",
+      "features": [
+        {
+          "code": "BestClassification/1.0/SA-1300_ClassificationClass.brand_v2",
+          "comparable": true,
+          "featureValues": [
+            {
+              "value": "Kenwood"
+            }
+          ],
+          "name": "Brand",
+          "range": false
+        },
+        {
+          "code": "BestClassification/1.0/SA-1300_ClassificationClass.type_v2",
+          "comparable": true,
+          "featureValues": [
+            {
+              "value": "Air Fryer"
+            }
+          ],
+          "name": "Type",
+          "range": false
+        },
+        {
+          "code": "BestClassification/1.0/SA-1300_ClassificationClass.power_(watt)_v2",
+          "comparable": true,
+          "featureValues": [
+            {
+              "value": "1700W"
+            }
+          ],
+          "name": "Power (Watt)",
+          "range": false
+        },
+        {
+          "code": "BestClassification/1.0/SA-1300_ClassificationClass.color_v2",
+          "comparable": true,
+          "featureValues": [
+            {
+              "value": ""
+            }
+          ],
+          "name": "Color",
+          "range": false
+        }
+      ]
+    }
+  ],
+  "code": "GHF40.000BK",
+  "configurable": false,
+  "deliveryDate": "2026-12-07T15:58:24+0000",
+  "description": "<p><strong>Specification</strong></p>\n<p>-Powerful 1700W<br />\n-Large 8 L Basket Capacity<br />\n-4 Grill Levels<br />\n-LCD Touch Screen Display<br />\n-8 Cooking Programs<br />\n-Adjustable Temperature Up to 230<br />\n-Dehydrate Function<br />\n- Product (Length x Height x Width) in cm: 48 cm x 32.5 cm x 48 cm</p>",
+  "discountPercentage": "35",
+  "discountValue": "KD 27.000",
+  "giftWrapPrice": "KD 1.000",
+  "groupRating": [
+    {
+      "key": 1,
+      "value": 0
+    },
+    {
+      "key": 2,
+      "value": 0
+    },
+    {
+      "key": 3,
+      "value": 0
+    },
+    {
+      "key": 4,
+      "value": 0
+    },
+    {
+      "key": 5,
+      "value": 0
+    }
+  ],
+  "images": [
+    {
+      "altText": "Kenwood Air Fryer Grill GCC - Black",
+      "format": "product",
+      "imageType": "PRIMARY",
+      "url": "/medias/300Wx300H-CTQ-N14X-256-3-2-.jpg?context=bWFzdGVyfGltYWdlc3wxMjAzMXxpbWFnZS9qcGVnfGFEUXlMMmhqTkM4eU9EZ3hNVE0wTmpReE1UVTFNQzh6TURCWGVETXdNRWhmUTFSUkxVNHhORmd0TWpVMkxUTWdLRElwTG1wd1p3fDc1OTQ4OTNlNGM4M2E4M2VjYjA0NzljZWMxZDU1ZmE5NzBmMWQxYzlhOTY1NWYxNWY5NTkwYWIxMGU3NzMzOWU"
+    },
+    {
+      "altText": "Kenwood Air Fryer Grill GCC - Black",
+      "format": "product",
+      "galleryIndex": 0,
+      "imageType": "GALLERY",
+      "url": "/medias/300Wx300H-CTQ-N14X-256-3-2-.jpg?context=bWFzdGVyfGltYWdlc3wxMjAzMXxpbWFnZS9qcGVnfGFEUXlMMmhqTkM4eU9EZ3hNVE0wTmpReE1UVTFNQzh6TURCWGVETXdNRWhmUTFSUkxVNHhORmd0TWpVMkxUTWdLRElwTG1wd1p3fDc1OTQ4OTNlNGM4M2E4M2VjYjA0NzljZWMxZDU1ZmE5NzBmMWQxYzlhOTY1NWYxNWY5NTkwYWIxMGU3NzMzOWU"
+    }
+  ],
+  "installmentPrice": "KWD 2.5",
+  "isAddedToWishlist": false,
+  "isAvailableForPickUp": true,
+  "isAvailableOnCredit": true,
+  "isBurganBankPriceExist": false,
+  "isCallToActionEnabled": true,
+  "isCompareEnabled": true,
+  "isExpressDelivery": true,
+  "isGiftCart": false,
+  "isGiftWrap": false,
+  "isPreOrderOnly": false,
+  "isPurchasedByCurrentCustomer": false,
+  "isTimeBasedPromotionActive": false,
+  "manufacturer": "KENWOOD",
+  "maxQuantity": 5,
+  "merchandiseCategories": {
+    "entry": [
+      {
+        "key": "SAL1",
+        "value": "SMALL APPLIANCES"
+      },
+      {
+        "key": "SAL2_FRYERS",
+        "value": "FRYERS"
+      },
+      {
+        "key": "SA-DPFRYR",
+        "value": "DEEP FRYERS"
+      }
+    ]
+  },
+  "minQuantity": 1,
+  "mobileImages": [
+    {
+      "altText": "Kenwood Air Fryer Grill GCC - Black",
+      "format": "zoom",
+      "galleryIndex": 0,
+      "imageType": "GALLERY",
+      "url": "/medias/CTQ-N14X-256-3-2-.jpg?context=bWFzdGVyfGltYWdlc3wxMDM2ODN8aW1hZ2UvanBlZ3xhR1k0TDJnMllpOHlPRGd4TVRNME5UazFNamM1T0M5RFZGRXRUakUwV0MweU5UWXRNeUFvTWlrdWFuQm58Y2IyMWUwMzEwNmMyNmY0YjkxYTA3NzlkYzE3YTcyZDc3MWZmZTM5MDU3NGViNmM5MGEwZmQ1Zjg4MTE0MjczMQ"
+    }
+  ],
+  "name": "Kenwood Air Fryer Grill GCC - Black",
+  "nameEn": "Kenwood Air Fryer Grill GCC - Black",
+  "numberOfReviews": 0,
+  "price": {
+    "currencyIso": "KWD",
+    "formattedValue": "KD 49.900",
+    "priceType": "BUY",
+    "value": 49.9
+  },
+  "priceWithoutBurganBank": "KD 49.900",
+  "productBadges": [],
+  "purchasable": true,
+  "soldIndividually": true,
+  "stock": {
+    "isValueRounded": false,
+    "stockLevel": 263,
+    "stockLevelStatus": "inStock"
+  },
+  "summary": "KENWOOD Grill AirFryer 2-in-1 (Air Fryer + Grill) with XXXL 8L Basket, 4 Grill Levels, 8 Preset Functions - Grill, Air Crisp, Roast, Bake, Pizza, Reheat, Dehydrate & Manual Function",
+  "supportedDeliveryModes": [
+    {
+      "code": "pickup-in-store",
+      "description": "Pick up from Store up to 48 hrs",
+      "isDisabled": false,
+      "name": "Click & Collect"
+    },
+    {
+      "code": "standard-free",
+      "description": "3-5 business days",
+      "isDisabled": false,
+      "name": "Standard Delivery"
+    }
+  ],
+  "url": "/All-Categories/Kenwood-Air-Fryer-Grill-GCC---Black/p/GHF40.000BK",
+  "videos": [],
+  "warranties": [
+    {
+      "code": "AAA-ACC-Warranty-ZAF1",
+      "name": "AAA Accidental Warranty +1 yr",
+      "price": {
+        "currencyIso": "KWD",
+        "formattedValue": "KD 8.982",
+        "priceType": "FROM",
+        "value": 8.982
+      },
+      "pricePercent": 18
+    },
+    {
+      "code": "EHYA-Warranty-ZEW1",
+      "name": "EHYA 1 Year",
+      "price": {
+        "currencyIso": "KWD",
+        "formattedValue": "KD 4.990",
+        "priceType": "FROM",
+        "value": 4.99
+      },
+      "pricePercent": 10
+    }
+  ],
+  "wasPrice": "KD 76.900"
+}

@@ -59,11 +59,14 @@ function shopifyFetch() {
   };
 }
 
-describe("REEA-1780 Shopify sweep into Postgres", () => {
+/** This test sweeps the Shopify sources only; the electronics ingesters have their own. */
+const shopifySources = () => registeredSources().filter((source) => source.sourceKind === "shopify_json");
+
+describe("Shopify sweep into Postgres", () => {
   it("ingests all six stores with images and 3-decimal KWD prices", async () => {
-    await registerSources(db, registeredSources());
+    await registerSources(db, shopifySources());
     await enqueueDueJobs(db, { now: new Date() });
-    const outcomes = await runDueJobs(db, registeredSources(), {
+    const outcomes = await runDueJobs(db, shopifySources(), {
       maxJobs: SLUGS.length,
       log: () => undefined,
       fetchImpl: shopifyFetch(),

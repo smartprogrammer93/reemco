@@ -63,13 +63,55 @@ One `RawProduct` per sellable variant, per the REEA-1779 catalog contract:
   `Warranty: One Year`, `Tabby_Enabled`, `hide_cod`, `No COD`, `International
   Buy`). `unknown` is recorded when the retailer says nothing — never invented.
 
+## Wave 1 — electronics and appliance catalogs
+
+Xcite, Eureka and Best Al-Yousifi are the electronics and appliance catalogs.
+All three publish a structured source, so none needs HTML scraping or a
+browser. Captured from the live endpoints on 2026-12-06.
+
+| Retailer | Domain | Source | Method | Rate limit | robots.txt | Catalog probe |
+|---|---|---|---|---|---|---|
+| Xcite | xcite.com | storefront Algolia index `xcite_prod_kw_en_main` via `/api/algolia/proxy` for the sweep; product page `__NEXT_DATA__` (`meta.product`) for detail | Structured JSON | 1 request / 2.5 s, concurrency 1 | `/api/algolia/proxy` allowed (robots disallows cart/profile and `addToCart`/inventory only) | 27,961 items, 100% image, 99.7% model number, 0 bad prices, 47 requests |
+| Eureka | eureka.com.kw | storefront Algolia index `instant_records` for inventory; `/list/getsngitmdet?id=…` (its product page's own call) for each item | Structured JSON | 1 request / 1 s, concurrency 1 | `Allow: /`, no crawl-delay | 4,883 live items (the sitemap lists 7,944 URLs, many stale), 100% image, model + item number from the spec table |
+| Best Al-Yousifi | best.com.kw | SAP Commerce OCC `/occ/v2/best/products/search` and `/products/{code}` | Structured JSON | 1 request / 1.5 s, concurrency 1 | `/en/search` disallowed; the ingester reads OCC, not the storefront search | 11,356 items, 100% image, 89% model code, 0 bad prices, 114 requests |
+
+**Why the product pages are not the sweep.** Xcite's sitemap lists ~61k
+language URLs (~30k products) at one page each: at a polite rate that is more
+than a day per sweep. The storefront's own index answers the same catalog in
+~47 paced POSTs. Eureka's product pages are Angular and carry the title but not
+the price, so the item service (the call the page itself makes) is the only
+structured detail source. Best's OCC search is the platform endpoint the plan
+prefers.
+
+**What each ingester emits**
+
+- **Xcite:** one item per index record (`objectID` is the item SKU), KWD
+  3-decimal price, strike-through only when higher, stock from the index
+  status, image from the Amplience CDN, brand, model number and category. The
+  product-page read adds the GTIN (`eanNumber`), gallery, specification table,
+  delivery methods (free standard delivery fee and ETA) and payment/warranty
+  terms when the page states them.
+- **Eureka:** one item per item-service record, KWD price, strike-through,
+  stock quantity, gallery from `productimages/largeimages/`, description and
+  the specification table. `Model` and `Item No` become identities; a spec
+  `EAN`/`GTIN`/`Barcode` becomes a GTIN only when its check digit validates.
+  Warranty type and ETA are read from the published text and stay `unknown`
+  when the source does not say.
+- **Best Al-Yousifi:** one item per OCC product record, KWD price,
+  strike-through, stock status, images served from the OCC host, manufacturer,
+  category and classification features. The OCC product code is the retailer
+  SKU and, when it is a manufacturer-style code, a global model; a `Model`,
+  `EAN` or `GTIN` classification feature wins when present. Delivery modes
+  give the fee (free mode) and ETA; warranty stays `unknown` because the OCC
+  record publishes only optional paid plans.
+
 ### Old per-query search lanes
 
-The six per-query Shopify search hops are superseded by these catalog
-ingesters. They stay in `COLLECTORS` (and stay tested) until the catalog search
-path serves results (REEA-1787), so shoppers do not lose those stores in the
-gap; then the lane dispatch is removed. The ingesters already stop the
-per-query 429 pressure: one sweep is tens of requests per store, paced.
+The per-query Shopify, Xcite, Eureka and Yousifi search hops are superseded by
+these catalog ingesters. They stay in `COLLECTORS` (and stay tested) until the
+catalog search path serves results (REEA-1787), so shoppers do not lose those
+stores in the gap; then the lane dispatch is removed. The ingesters already
+stop the per-query pressure: one sweep is tens of requests per store, paced.
 
 ### Not built
 

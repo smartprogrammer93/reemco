@@ -1,32 +1,45 @@
 /**
- * REEA-1780 — the six Shopify storefronts are registered with the worker.
+ * The retailer registry is what the scheduler reads: a retailer that is not in
+ * `RETAILER_SOURCES` is never enqueued, so this is the proof that the daily
+ * sweep and hourly refresh reach every registered Kuwait ingester.
  *
- * A retailer that is not in `RETAILER_SOURCES` is never enqueued, so this is
- * the proof that the daily sweep and hourly refresh actually reach all six.
+ * Wave 1 covers the six Shopify storefronts plus Xcite, Eureka and Best
+ * Al-Yousifi.
  */
 import { describe, expect, it } from "vitest";
 import { RETAILER_SOURCES, registeredSources, sourceFor } from "./registry";
 
-const SLUGS = ["astore", "blink", "quadra", "switch", "wibi", "zayoom"];
+const SHOPIFY = ["astore", "blink", "quadra", "switch", "wibi", "zayoom"];
+const ELECTRONICS = ["best", "eureka", "xcite"];
+const SLUGS = [...SHOPIFY, ...ELECTRONICS].sort();
 
-describe("Shopify retailer registry", () => {
-  it("registers all six Kuwait Shopify stores", () => {
+describe("Kuwait retailer registry", () => {
+  it("registers the Wave-1 Kuwait retailers", () => {
     expect(Object.keys(RETAILER_SOURCES).sort()).toEqual(SLUGS);
     expect(registeredSources()).toHaveLength(SLUGS.length);
   });
 
-  it("declares each store as a KWD Shopify source with the shared contract", () => {
+  it("declares each retailer as a KWD Kuwait source with the shared contract", () => {
     for (const slug of SLUGS) {
       const source = sourceFor(slug);
       expect(source, `${slug} is registered`).not.toBeNull();
-      expect(source?.sourceKind).toBe("shopify_json");
       expect(source?.country).toBe("KW");
       expect(source?.currency).toBe("KWD");
       expect(source?.baseUrl).toMatch(/^https:\/\//);
       expect(source?.politeness.respectRobotsTxt).toBe(true);
       expect(source?.politeness.concurrency).toBe(1);
-      expect(source?.politeness.minGapMs).toBeGreaterThanOrEqual(2500);
+      expect(source?.politeness.minGapMs).toBeGreaterThanOrEqual(1000);
+      expect(typeof source?.listProducts).toBe("function");
+      expect(typeof source?.getProduct).toBe("function");
+      expect(typeof source?.refreshOffer).toBe("function");
     }
+  });
+
+  it("reads the three electronics catalogs from their structured sources", () => {
+    expect(sourceFor("xcite")?.sourceKind).toBe("search_api");
+    expect(sourceFor("eureka")?.sourceKind).toBe("search_api");
+    expect(sourceFor("best")?.sourceKind).toBe("platform_api");
+    for (const slug of SHOPIFY) expect(sourceFor(slug)?.sourceKind).toBe("shopify_json");
   });
 
   it("returns null for a store that is not registered", () => {

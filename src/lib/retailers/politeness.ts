@@ -76,3 +76,32 @@ export function resolvePoliteness(overrides: Partial<PolitenessConfig> = {}): Po
   if (!config.userAgent.trim()) throw new Error("politeness.userAgent is required");
   return config;
 }
+
+/**
+ * Xcite: the Algolia proxy answers a batched POST with up to 1000 hits, and a
+ * product page is a ~250 KB Next.js document. One request every 2.5 s is the
+ * measured polite rate behind the storefront's Imperva edge.
+ */
+export const XCITE_POLITENESS: PolitenessConfig = {
+  ...DEFAULT_POLITENESS,
+  requestsPerMinute: 20,
+  minGapMs: 2500,
+};
+
+/**
+ * Eureka: the item service is a small JSON document (~5 KB) on a plain
+ * ASP.NET host with no crawl-delay in robots.txt. One request per second keeps
+ * a ~4.9k-item catalog inside a nightly sweep without bursting.
+ */
+export const EUREKA_POLITENESS: PolitenessConfig = {
+  ...DEFAULT_POLITENESS,
+  requestsPerMinute: 60,
+  minGapMs: 1000,
+};
+
+/** Best Al-Yousifi: the public OCC API, 100 products per page. */
+export const BEST_POLITENESS: PolitenessConfig = {
+  ...DEFAULT_POLITENESS,
+  requestsPerMinute: 30,
+  minGapMs: 1500,
+};

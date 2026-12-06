@@ -1,0 +1,244 @@
+{
+  "props": {
+    "pageProps": {
+      "meta": {
+        "title": "Apple iPhone 17 Pro Max 256GB – Deep Blue | Xcite Alghanim",
+        "product": {
+          "productType": "product-type-phones-final",
+          "name": "Apple iPhone 17 Pro Max 6.9\" 256GB - Deep Blue",
+          "brand": "APPLE",
+          "modelNumber": "MFYA4AHA",
+          "eanNumber": "195950637267,195950638318",
+          "media": [
+            {
+              "type": "img",
+              "src": "https://cdn.media.amplience.net/i/xcite/666780-01",
+              "alt": "Apple iPhone 17 Pro Max 6.9\" 256GB - Deep Blue"
+            },
+            {
+              "type": "img",
+              "src": "https://cdn.media.amplience.net/i/xcite/666780-02",
+              "alt": "Apple iPhone 17 Pro Max 6.9\" 256GB - Deep Blue"
+            },
+            {
+              "type": "img",
+              "src": "https://cdn.media.amplience.net/i/xcite/666780-03",
+              "alt": "Apple iPhone 17 Pro Max 6.9\" 256GB - Deep Blue"
+            }
+          ],
+          "labels": [
+            "Best Seller"
+          ],
+          "price": {
+            "currency": "KWD",
+            "value": 349.9,
+            "valueUnmodified": 444.9,
+            "formattedPrice": "349.900 KD",
+            "formattedCredit": "349.900 KD",
+            "formattedPriceUnmodified": "444.900 KD"
+          },
+          "sections": {
+            "quickOverview": {
+              "id": "overview",
+              "content": {
+                "details": {
+                  "id": "overview-details",
+                  "content": "* Display: 6.9\" LTPO Super Retina XDR OLED, 120Hz, HDR10, 3000 units (peak), 1320 x 2868 pixels\n* Processor: A19 Pro\n* Camera: 48MP (f/1.6) + 48MP (f/2.8) + 48MP (f/2.2)\n* Secondary: 18MP (f/1.9)\n* CPU: Hexa-core\n* OS: iOS 26\n* Battery: Li-Ion 5088 mAh\n* Sensors: Face ID, accelerometer, gyro, proximity, compass, barometer, Ultra Wideband (UWB) support (gen2 chip), Emergency SOS, Messages, and Find My via satellite\n"
+                },
+                "easyReturn": {
+                  "id": "overview-easy-return",
+                  "content": "(tbd easy return content)"
+                },
+                "paymentOptions": {
+                  "id": "overview-payment-options",
+                  "content": "(tbd payment options content)"
+                },
+                "shipping": {
+                  "id": "overview-shipping",
+                  "deliveryMethods": [
+                    {
+                      "name": "3-Hours-Express-dni",
+                      "countryCode": "kw",
+                      "surcharge": {
+                        "currency": "KWD",
+                        "value": 1,
+                        "valueUnmodified": 0,
+                        "formattedPrice": "1.000 KD",
+                        "formattedCredit": "1.000 KD",
+                        "formattedPriceUnmodified": ""
+                      },
+                      "iconUrl": "https://cdn.media.amplience.net/i/xcite/DeliveryExpressIcon",
+                      "translationKey": "deliveryMethod_threeHoursExpress",
+                      "tooltip": {
+                        "heading": "shipping_express_delivery_3hrs_heading",
+                        "description": "pdp_product_shipping_express_delivery_2hrs_content",
+                        "disabledHeading": "shipping_express_delivery_3hrs_dni_heading",
+                        "disabledDescription": [
+                          "pdp_express_3hrs_dni_reason1",
+                          "pdp_express_3hrs_dni_reason2",
+                          "pdp_express_3hrs_dni_reason3",
+                          "pdp_express_3hrs_dni_reason4"
+                        ]
+                      }
+                    },
+                    {
+                      "name": "FreeDelivery",
+                      "countryCode": "kw",
+                      "surcharge": null,
+                      "iconUrl": "https://cdn.media.amplience.net/i/xcite/DeliveryRegularIcon",
+                      "translationKey": "deliveryMethod_oneTwoDays",
+                      "tooltip": null
+                    },
+                    {
+                      "name": "ScheduledDelivery",
+                      "countryCode": "kw",
+                      "surcharge": null,
+                      "iconUrl": "https://cdn.media.amplience.net/i/xcite/DeliveryRegularIcon",
+                      "translationKey": "deliveryMethod_scheduledDelivery",
+                      "tooltip": null
+                    },
+                    {
+                      "name": "1-Hour-Express",
+                      "countryCode": "kw",
+                      "surcharge": {
+                        "currency": "KWD",
+                        "value": 2,
+                        "valueUnmodified": 0,
+                        "formattedPrice": "2.000 KD",
+                        "formattedCredit": "2.000 KD",
+                        "formattedPriceUnmodified": ""
+                      },
+                      "iconUrl": "https://cdn.media.amplience.net/i/xcite/DeliverySuperExpressIcon",
+                      "translationKey": "deliveryMethod_oneHourExpress",
+                      "tooltip": {
+                        "heading": "shipping_express_delivery_1hrs_heading",
+                        "description": "pdp_product_shipping_express_delivery_1hrs_content",
+                        "disabledHeading": "shipping_express_delivery_1hrs_heading",
+                        "disabledDescription": [
+                          "currently_unavailable"
+                        ]
+                      }
+                    },
+                    {
+                      "name": "3-Hours-Express",
+                      "countryCode": "kw",
+                      "surcharge": {
+                        "currency": "KWD",
+                        "value": 1.5,
+                        "valueUnmodified": 0,
+                        "formattedPrice": "1.500 KD",
+                        "formattedCredit": "1.500 KD",
+                        "formattedPriceUnmodified": ""
+                      },
+                      "iconUrl": "https://cdn.media.amplience.net/i/xcite/DeliveryExpressIcon",
+                      "translationKey": "deliveryMethod_threeHoursExpress",
+                      "tooltip": {
+                        "heading": "shipping_express_delivery_3hrs_heading",
+                        "description": "pdp_product_shipping_express_delivery_2hrs_content",
+                        "disabledHeading": "shipping_express_delivery_3hrs_heading",
+                        "disabledDescription": [
+                          "currently_unavailable"
+                        ]
+                      }
+                    },
+                    {
+                      "name": "ClickAndCollect",
+                      "countryCode": "kw",
+                      "surcharge": null,
+                      "iconUrl": "https://cdn.media.amplience.net/i/xcite/ClickAndCollectIcon",
+                      "translationKey": "deliveryMethod_clickAndCollect",
+                      "tooltip": null
+                    }
+                  ],
+                  "wideDelivery": "CashAndCarry"
+                },
+                "warranty": {
+                  "id": "overview-warranty",
+                  "content": "(tbd warranty content)"
+                }
+              }
+            },
+            "specifications": {
+              "attributes": [
+                {
+                  "label": "Article Number",
+                  "value": "666780"
+                },
+                {
+                  "label": "Model Number",
+                  "value": "MFYA4AHA"
+                },
+                {
+                  "label": "Brand",
+                  "value": "APPLE"
+                },
+                {
+                  "label": "Device Type",
+                  "value": "iPhone 17 Pro Max"
+                },
+                {
+                  "label": "Total Number of Slots",
+                  "value": "1"
+                },
+                {
+                  "label": "Slot Details",
+                  "value": "eSIM"
+                },
+                {
+                  "label": "Colour",
+                  "value": "Blue"
+                },
+                {
+                  "label": "Ai Enabled",
+                  "value": "Yes"
+                }
+              ]
+            },
+            "description": {
+              "id": "description",
+              "descriptionContent": [
+                {
+                  "html": "<style>\n    .ContentMargin {\n        margin-left: auto;\n        margin-right: auto;\n    }\n\n    .ContentContainer {\n        max-width: 1250px;\n    }\n\n    .ContentBG {\n        background-color: #191919;\n    }\n</style>\n\n<section class=\"ContentContainer ContentMargin ContentBG\">\n    <img src=\"https://cdn.media.amplience.net/i/xcite/iPhone_17_Pro_Max_Deep_Blue_PDP_Image_Position_6__en-ME\" class=\"ContentMargin\" alt=\"\">\n    <img src=\"https://cdn.media.amplience.net/i/xcite/iPhone_17_Pro_Max_Deep_Blue_PDP_Image_Position_7__en-ME\" class=\"ContentMargin\" alt=\"\">\n    <img src=\"https://cdn.media.amplience.net/i/xcite/iPhone_17_Pro_Max_Deep_Blue_PDP_Image_Position_8__en-ME\" class=\"ContentMargin\" alt=\"\"></section>",
+                  "type": "htmlComponent"
+                }
+              ]
+            }
+          },
+          "magentoProductId": "424180",
+          "paymentType": [],
+          "sku": "666780",
+          "paymentWidget": [],
+          "status": "InStock",
+          "dimensions": [],
+          "selfCanonical": "",
+          "customCanonicalUrl": "",
+          "metaRobots": "index, follow",
+          "productPromotions": [],
+          "ctId": "a7b39998-08d2-4365-b11b-a7966edab88c",
+          "ctName": "Phones & Accessories Best Sellers",
+          "clickAndCollectAvailable": false,
+          "isDigitalCard": false,
+          "excludeFromXpay": false,
+          "xpayInstallmentAmount": null,
+          "eligibleForClickAndCollect": true
+        },
+        "productCategory": {
+          "id": "cd6b18ab-c46b-4d90-b9b3-736bd9af29a6",
+          "name": "Mobile Phones"
+        },
+        "potentialPromotion": [
+          {
+            "discountId": "c98ac993-37e0-483a-a88f-1ea5848ace8c",
+            "discountName": "IPHONE_17_EQ_50OFF_APR13",
+            "mode": "relative",
+            "messageEn": "Add the EQ iPhone 17 Pro Max Screen Protector & get it for 50% OFF! Discount applied in cart",
+            "messageAr": "أضف شاشة حماية لهاتف ايفون17 برو ماكس من إي كيو الى عربتك و احصل عليها مقابل خصم 50%. الخصم يطبق في العربة",
+            "targetInclusionIdentifier": "sku",
+            "targetExclusionIdentifier": "sku",
+            "slug": "eq-iphone-17-pro-max-screen-protector-clear/p"
+          }
+        ]
+      }
+    }
+  }
+}

@@ -1,0 +1,158 @@
+{
+  "type": "productCategorySearchPageWsDTO",
+  "maximumValue": "881",
+  "pagination": {
+    "currentPage": 0,
+    "pageSize": 3,
+    "sort": "relevance",
+    "totalPages": 195,
+    "totalResults": 585
+  },
+  "products": [
+    {
+      "code": "GHF40.000BK",
+      "discountPercentage": "35",
+      "images": [
+        {
+          "format": "product",
+          "imageType": "PRIMARY",
+          "url": "/medias/300Wx300H-CTQ-N14X-256-3-2-.jpg?context=bWFzdGVyfGltYWdlc3wxMjAzMXxpbWFnZS9qcGVnfGFEUXlMMmhqTkM4eU9EZ3hNVE0wTmpReE1UVTFNQzh6TURCWGVETXdNRWhmUTFSUkxVNHhORmd0TWpVMkxUTWdLRElwTG1wd1p3fDc1OTQ4OTNlNGM4M2E4M2VjYjA0NzljZWMxZDU1ZmE5NzBmMWQxYzlhOTY1NWYxNWY5NTkwYWIxMGU3NzMzOWU"
+        },
+        {
+          "format": "thumbnail",
+          "imageType": "PRIMARY",
+          "url": "/medias/96Wx96H-CTQ-N14X-256-3-2-.jpg?context=bWFzdGVyfGltYWdlc3wyNTE0fGltYWdlL2pwZWd8YURjeEwyaGlaQzh5T0RneE1UTTBOakl4TkRrME1pODVObGQ0T1RaSVgwTlVVUzFPTVRSWUxUSTFOaTB6SUNneUtTNXFjR2N8ZTg1MDcwOTU5Njg2MTEyODUyZTEwYmE2YjA0NzBjNjNlOGJmYWZkMjdlN2E5NjdiOTM0Zjc0MDkyN2VkYWIxMQ"
+        }
+      ],
+      "isAvailableOnCredit": true,
+      "manufacturer": "KENWOOD",
+      "merchandiseCategories": {
+        "entry": [
+          {
+            "key": "SAL1",
+            "value": "SMALL APPLIANCES"
+          },
+          {
+            "key": "SAL2_FRYERS",
+            "value": "FRYERS"
+          },
+          {
+            "key": "SA-DPFRYR",
+            "value": "DEEP FRYERS"
+          }
+        ]
+      },
+      "name": "Kenwood Air Fryer Grill GCC - Black",
+      "price": {
+        "currencyIso": "KWD",
+        "formattedValue": "KD 49.900",
+        "priceType": "BUY",
+        "value": 49.900000000000006
+      },
+      "stock": {
+        "isValueRounded": false,
+        "stockLevelStatus": "inStock"
+      },
+      "summary": "KENWOOD Grill AirFryer 2-in-1 (Air Fryer + Grill) with XXXL 8L Basket, 4 Grill Levels, 8 Preset Functions - Grill, Air Crisp, Roast, Bake, Pizza, Reheat, Dehydrate & Manual Function",
+      "url": "/All-Categories/Kenwood-Air-Fryer-Grill-GCC---Black/p/GHF40.000BK",
+      "wasPrice": "KD 76.900"
+    },
+    {
+      "code": "BHR4857HK",
+      "images": [
+        {
+          "format": "product",
+          "imageType": "PRIMARY",
+          "url": "/medias/BHR4857HK-300Wx300H?context=bWFzdGVyfGltYWdlc3w5ODQyfGltYWdlL2pwZWd8YURJeEwyZ3dNUzg0TnprM016QTJOVGcxTVRFNEwwSklValE0TlRkSVMxOHpNREJYZURNd01FZ3wxYTIzNzI4ZjJmZDRmMjJmNDBhODQwMzc4OGNmY2E0ODg0NDM1MDQyZTJjMWU2MGFjZTdmYWQ5M2IxMTJjNjQ0"
+        },
+        {
+          "format": "thumbnail",
+          "imageType": "PRIMARY",
+          "url": "/medias/BHR4857HK-96Wx96H?context=bWFzdGVyfGltYWdlc3wxODM3fGltYWdlL2pwZWd8YURZd0wyZ3dNQzg0TnprM016QTJOVEU1TlRneUwwSklValE0TlRkSVMxODVObGQ0T1RaSXw0NDI5NjAyMTZkMjNlOTY4MjM1YzhhNDM5YjhiMzU1MDE3NDVmN2ViNTk3MGU5Y2Q5ZTMyYzU5MWI4MDlmZWEy"
+        }
+      ],
+      "isAvailableOnCredit": true,
+      "manufacturer": "XIAOMI",
+      "merchandiseCategories": {
+        "entry": [
+          {
+            "key": "8",
+            "value": "IT"
+          },
+          {
+            "key": "814",
+            "value": "IT ACCESSORIES"
+          },
+          {
+            "key": "81402",
+            "value": "NETWORKING"
+          }
+        ]
+      },
+      "name": "Xiaomi Air Fryer 3.5L 1500W - BHR4857HK",
+      "price": {
+        "currencyIso": "KWD",
+        "formattedValue": "KD 39.900",
+        "priceType": "BUY",
+        "value": 39.9
+      },
+      "stock": {
+        "isValueRounded": false,
+        "stockLevel": 0,
+        "stockLevelStatus": "outOfStock"
+      },
+      "summary": "Power: 1500W: Capacity: 3.5L: Smart control: 8 pre-set modes, Defrosting function",
+      "url": "/All-Categories/Small-Home-Appliances/Cookers-%26-Makers/Air-Fryers/Xiaomi-Air-Fryer-3-5L-1500W---BHR4857HK/p/BHR4857HK"
+    },
+    {
+      "code": "HFP30.000WH",
+      "images": [
+        {
+          "format": "product",
+          "imageType": "PRIMARY",
+          "url": "/medias/300Wx300H-HFP30.000WH-1.jpg?context=bWFzdGVyfGltYWdlc3w5MzQ3fGltYWdlL2pwZWd8YURkakwyZzVOeTh6TURjMU9UVTVNRFkxT0RBM09DOHpNREJYZURNd01FaGZTRVpRTXpBdU1EQXdWMGd0TVM1cWNHY3xjNzBkOWY5YmNjZWZiMThjYWVmMGY1YTRhZmEwOWE2YjRlZTRhMWE4MTViZDJlNDhkZTVhOTE3MTJjMmU5NDhi"
+        },
+        {
+          "format": "thumbnail",
+          "imageType": "PRIMARY",
+          "url": "/medias/96Wx96H-HFP30.000WH-1.jpg?context=bWFzdGVyfGltYWdlc3wyMTE0fGltYWdlL2pwZWd8YURNNUwyZzVaUzh6TURjMU9UVTVNRFEyTVRRM01DODVObGQ0T1RaSVgwaEdVRE13TGpBd01GZElMVEV1YW5CbnxkM2UxNmUxMjhhZDAzOWE4M2EyNjEyYzZkZjNkNTAzMDBiZDNiMTBlYWNiZWVkMWQyYmMzZmE3ZWUxMTEzOTY4"
+        }
+      ],
+      "isAvailableOnCredit": true,
+      "manufacturer": "KENWOOD",
+      "merchandiseCategories": {
+        "entry": [
+          {
+            "key": "10",
+            "value": "SMALL APPLIANCES"
+          },
+          {
+            "key": "1017",
+            "value": "KITCHEN APPLIANCES"
+          },
+          {
+            "key": "101701",
+            "value": "ELECTRICAL COOKING"
+          },
+          {
+            "key": "10170105",
+            "value": "FRYERS"
+          }
+        ]
+      },
+      "name": "Kenwood Air Fryer 1500 Watts, 3.8 Liters",
+      "price": {
+        "currencyIso": "KWD",
+        "formattedValue": "KD 39.900",
+        "priceType": "BUY",
+        "value": 39.9
+      },
+      "stock": {
+        "isValueRounded": false,
+        "stockLevelStatus": "inStock"
+      },
+      "summary": "1500 Watts, 3.8 Liters, 1.7 Kg, Touch Screen Display",
+      "url": "/All-Categories/Small-Home-Appliances/Cookers-%26-Makers/Air-Fryers/Kenwood-Air-Fryer-1500-Watts%2C-3-8-Liters/p/HFP30.000WH"
+    }
+  ]
+}

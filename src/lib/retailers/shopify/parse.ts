@@ -11,8 +11,18 @@
  * read from the retailer's own tags and description when it states them; they
  * stay `unknown` rather than guessed.
  */
-import { kwd3, type ProductIdentity, type RawProduct, type WarrantyType } from "@/lib/retailers/types";
+import { kwd3, type ProductIdentity, type RawProduct } from "@/lib/retailers/types";
 import { slugify } from "@/lib/catalog/slug";
+import {
+  absoluteUrl,
+  extractModel,
+  isManufacturerCode,
+  isValidGtin,
+  stripHtml,
+  warrantyFromText,
+} from "@/lib/retailers/text";
+
+export { extractModel, isManufacturerCode, isValidGtin };
 
 export interface ShopifyParseOptions {
   fetchedAt: Date;
@@ -51,48 +61,6 @@ interface ShopifyProduct {
   variants?: ShopifyVariant[];
 }
 
-/** A Shopify SKU that is a manufacturer code (no spaces, letters and digits). */
-export function isManufacturerCode(sku: string): boolean {
-  const trimmed = sku.trim();
-  if (trimmed.length < 4 || trimmed.length > 40) return false;
-  if (!/^[A-Za-z0-9][A-Za-z0-9._/-]*$/.test(trimmed)) return false;
-  return /[0-9]/.test(trimmed) && /[A-Za-z]/.test(trimmed);
-}
-
-/** GTIN-8/12/13/14 check digit; an unvalidated barcode is not a global identity. */
-export function isValidGtin(raw: string): boolean {
-  if (!/^\d{8}$|^\d{12,14}$/.test(raw)) return false;
-  const digits = raw.split("").map(Number);
-  const check = digits.pop() as number;
-  let sum = 0;
-  for (let i = digits.length - 1, weight = 3; i >= 0; i--, weight = weight === 3 ? 1 : 3) {
-    sum += digits[i] * weight;
-  }
-  return (10 - (sum % 10)) % 10 === check;
-}
-
-function absoluteImage(src: string | undefined, baseUrl: string): string | null {
-  if (!src) return null;
-  try {
-    const url = new URL(src, baseUrl);
-    return url.protocol === "http:" || url.protocol === "https:" ? url.toString() : null;
-  } catch {
-    return null;
-  }
-}
-
-function stripHtml(html: string | undefined): string | undefined {
-  if (!html) return undefined;
-  const text = html
-    .replace(/<[^>]+>/g, " ")
-    .replace(/&nbsp;/g, " ")
-    .replace(/&amp;/g, "&")
-    .replace(/&quot;/g, '"')
-    .replace(/\s+/g, " ")
-    .trim();
-  return text ? text.slice(0, 600) : undefined;
-}
-
 function tagList(tags: ShopifyProduct["tags"]): string[] {
   if (Array.isArray(tags)) return tags.filter((tag): tag is string => typeof tag === "string" && tag.trim() !== "");
   if (typeof tags === "string") return tags.split(",").map((tag) => tag.trim()).filter(Boolean);
@@ -122,24 +90,6 @@ function toNumber(token: string): number | null {
   if (WORD_NUMBERS[lower] !== undefined) return WORD_NUMBERS[lower];
   const n = Number.parseInt(token, 10);
   return Number.isFinite(n) ? n : null;
-}
-
-/**
- * The model the retailer publishes. Two real shapes exist in the set: a spec
- * table (`<td>Model</td><td>…</td>`) and a bullet list (`Model: …`), plus a
- * trailing `- MODEL` in titles (Panasonic TN-43S55CGU).
- */
-export function extractModel(html: string | undefined, title: string): string | undefined {
-  const table = /<td[^>]*>\s*(?:Model(?:\s*(?:Number|No\.?))?|الموديل)\s*<\/td>\s*<td[^>]*>\s*([^<]{2,120}?)\s*<\/td>/i.exec(html ?? "");
-  if (table) return table[1].replace(/\s+/g, " ").trim().slice(0, 80) || undefined;
-
-  const text = stripHtml(html) ?? "";
-  const labelled = /(?:^|\s)(?:Model(?:\s*(?:Number|No\.?))?|الموديل)\s*:\s*([^:]{2,80})(?=\s+[A-Z][A-Za-z0-9 /&.-]{1,30}:|$)/i.exec(text);
-  if (labelled) return labelled[1].replace(/\s+/g, " ").trim().slice(0, 80) || undefined;
-
-  const trailing = /\s[-–]\s([A-Za-z0-9][A-Za-z0-9._/-]{2,24})\s*$/.exec(title.trim());
-  if (trailing && /\d/.test(trailing[1]) && /[A-Za-z]/.test(trailing[1])) return trailing[1];
-  return undefined;
 }
 
 const PAYMENT_PATTERNS: [string, RegExp][] = [
@@ -213,26 +163,6 @@ function deliveryOf(text: string, tags: string[]): { feeKwd?: string; eta?: stri
   };
 }
 
-function warrantyOf(text: string, tags: string[]): { type: WarrantyType; months?: number } {
-  const haystack = `${text} ${tags.join(" ")}`;
-  let type: WarrantyType = "unknown";
-  if (/grey\s*import|parallel\s*import|موازي/i.test(haystack)) type = "grey_import";
-  else if (/international(?:\s+warranty)?|ضمان\s*دولي/i.test(haystack)) type = "international";
-  else if (/official(?:\s+(?:agent|dealer|warranty))?|ضمان\s*الوكيل|وكيل/i.test(haystack)) type = "official";
-
-  let months: number | undefined;
-  const years = /(\d+|one|two|three|four|five)\s*(?:years?|سنة|سنوات)/i.exec(haystack);
-  const monthMatch = /(\d+|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve)\s*(?:months?|شهر|أشهر)/i.exec(haystack);
-  if (years) {
-    const n = toNumber(years[1]);
-    if (n !== null) months = n * 12;
-  } else if (monthMatch) {
-    const n = toNumber(monthMatch[1]);
-    if (n !== null) months = n;
-  }
-  return { type, ...(months !== undefined ? { months } : {}) };
-}
-
 function productList(payload: unknown): ShopifyProduct[] {
   const root = payload as { products?: ShopifyProduct[]; product?: ShopifyProduct } | null;
   if (Array.isArray(root?.products)) return root.products;
@@ -261,11 +191,11 @@ export function parseShopifyPayload(payload: unknown, options: ShopifyParseOptio
     const optionNames = (product.options ?? []).map((option) => option.name ?? "");
     const gallery: string[] = [];
     for (const image of product.images ?? []) {
-      const resolved = absoluteImage(image.src, options.baseUrl);
+      const resolved = absoluteUrl(image.src, options.baseUrl);
       if (resolved) gallery.push(resolved);
     }
     for (const variant of variants) {
-      const resolved = absoluteImage(variant.featured_image?.src, options.baseUrl);
+      const resolved = absoluteUrl(variant.featured_image?.src, options.baseUrl);
       if (resolved) gallery.push(resolved);
     }
     const images = [...new Set(gallery)].slice(0, 12);
@@ -275,7 +205,7 @@ export function parseShopifyPayload(payload: unknown, options: ShopifyParseOptio
     const description = stripHtml(product.body_html);
     const text = `${title} ${description ?? ""} ${tags.join(" ")}`;
     const delivery = deliveryOf(text, tags);
-    const warranty = warrantyOf(text, tags);
+    const warranty = warrantyFromText(`${text} ${tags.join(" ")}`);
     const paymentMethods = paymentMethodsOf(text, tags);
     const model = extractModel(product.body_html, title);
 
