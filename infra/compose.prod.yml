@@ -321,9 +321,9 @@ services:
     # 256 MiB matches the app container where the browser tier is proven.
     shm_size: 256m
     pids_limit: 1024
-    # Headless Chromium is a full browser process; 2g left it OOM-killed
-    # mid-navigation. The host has ~25 GiB free, so the worker gets 4g.
-    mem_limit: 4g
+    # Headless Chromium is a full browser process; match the app container,
+    # where the browser tier is proven. The host has ~25 GiB free.
+    mem_limit: 6g
     cpus: 3.0
     restart: unless-stopped
     logging:

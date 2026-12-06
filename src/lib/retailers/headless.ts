@@ -138,13 +138,27 @@ async function getSharedBrowser(): Promise<{ browser: BrowserLike; context: Cont
         }
         if (existsSync(libDir)) sparticuzMod.setupLambdaEnvironment(libDir);
         const executablePath = await sparticuz.executablePath();
-        // `--disable-dev-shm-usage`: the ingest container's /dev/shm is the
-        // Docker default 64 MiB, and Chromium dies mid-navigation ("Target
-        // page, context or browser has been closed") when it fills it. The
-        // flag puts shared memory on the scratch tmpfs instead.
+        // The app container's proven stable shape on this box (the legacy
+        // browser tier's arg set 1): drop the serverless single-process/zygote
+        // pair, the GPU/SwiftShader path and the in-process GPU, and keep a
+        // lean renderer. The full GPU set is what died mid-navigation on the
+        // Lulu grocery page. `--disable-dev-shm-usage` keeps shared memory off
+        // the Docker default 64 MiB /dev/shm.
+        const base = sparticuz.args;
+        const noSingle = base.filter(
+          (arg) => arg !== "--single-process" && arg !== "--no-zygote" && arg !== "--in-process-gpu",
+        );
+        const noSwiftshader = noSingle.filter(
+          (arg) => !arg.startsWith("--use-gl") && !arg.startsWith("--use-angle") && arg !== "--ignore-gpu-blocklist",
+        );
         const args = [
-          ...sparticuz.args.filter((arg) => !/single-process|no-zygote/.test(arg)),
+          ...noSwiftshader,
+          "--disable-gpu",
           "--disable-dev-shm-usage",
+          "--blink-settings=imagesEnabled=false",
+          "--renderer-process-limit=1",
+          "--js-flags=--max-old-space-size=192",
+          "--window-size=1024,768",
         ];
         const browser = (await chromium.launch({
           executablePath,
