@@ -468,9 +468,16 @@ describe("REEA-1407 AC-3 — the raised must-carry floor is the policy", () => {
 
 describe("REEA-1407 — /api/lane-health publishes the raised policy", () => {
   beforeEach(() => {
+    // REEA-1754 — the route derives its rolling window from the wall clock, so
+    // this fixture (anchored at NOW) stopped falling inside that window once the
+    // real date moved past it: the same test went red with `breaches: []` on
+    // 2026-12-06. Pin the clock to the fixture's NOW instead of letting the
+    // calendar decide whether the test is meaningful.
+    vi.useFakeTimers({ now: NOW, toFake: ["Date"] });
     vi.resetModules();
   });
   afterEach(() => {
+    vi.useRealTimers();
     vi.doUnmock("@/lib/collect/lane-health");
     vi.restoreAllMocks();
   });
