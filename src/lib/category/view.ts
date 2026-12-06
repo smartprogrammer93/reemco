@@ -487,7 +487,14 @@ export function buildCategoryView(
             stores: storeCountLabel(stores.size, locale),
           }),
     countLine: fillCategoryCopy(copy.countLine, {
-      products: productCountLabel(filtered.length, locale),
+      // Unfiltered, the line states the category's real catalog total; a filter
+      // narrows it to what the loaded rows can actually show.
+      products: productCountLabel(
+        Object.values(params.filters).some((values) => values.length > 0)
+          ? filtered.length
+          : total,
+        locale,
+      ),
       stores: storeCountLabel(stores.size, locale),
       freshness: freshnessLabel ?? (locale === "ar" ? "الآن" : "just now"),
     }),
