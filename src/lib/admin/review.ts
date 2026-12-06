@@ -1,68 +1,39 @@
 /**
  * The match review queue behind `/admin/match` (plan §3.3 items 4 and 6).
  *
- * The queue is derived from catalog state on read, never from a stored queue
- * table that can go stale:
+ * The queue is the matcher's own `review_queue` table (db/migrations/
+ * 0002_matcher.sql): joins the matcher could not prove, conflicting identities,
+ * offers far below the card median, variants that share no identity and newly
+ * seen brands all land there with the evidence that produced them. This module
+ * only reads pending rows and records the human decision; it never invents
+ * catalog data.
  *
- *  - low-confidence joins: products the matcher left in `status = 'review'`;
- *  - price outliers: an offer priced more than 60% below its product's median
- *    (the §3.3.4 price-sanity guard), in stock and fetched within 48 hours;
- *  - newly seen brands: brands whose first product appeared in the last 14 days.
- *
- * `match_review_decisions` records a human decision once so an item is never
- * asked twice. Approving or rejecting a flagged product also moves its status,
- * which is what the shopper surfaces read.
+ * Accepting a `conflict` applies the join the matcher refused (the two products
+ * become one). Rejecting a `join` splits the incoming listing back off. Every
+ * decision also writes a title alias with confidence 1, so the matcher resolves
+ * the same pair the same way on the next run instead of queuing it again.
  */
 import type { CatalogDb } from "@/lib/catalog/db";
 import { productSlug } from "@/lib/catalog/ingest";
 
-export const OUTLIER_RATIO = 0.4;
-export const NEW_BRAND_WINDOW_DAYS = 14;
 export const REVIEW_LIMIT = 50;
 
-export type ReviewKind = "low_confidence" | "price_outlier" | "new_brand";
-export type ReviewDecision = "approved" | "rejected";
+export type ReviewDecision = "accepted" | "rejected";
 
-export interface LowConfidenceItem {
-  productId: string;
-  slug: string;
+export interface ReviewItem {
+  id: string;
+  kind: string;
   title: string;
-  brand: string | null;
-  status: string;
+  candidateTitle: string | null;
+  retailer: string | null;
+  productId: string | null;
+  candidateProductId: string | null;
+  productSlug: string | null;
+  candidateSlug: string | null;
+  confidence: number | null;
+  reason: string;
+  evidence: Record<string, unknown> | null;
   createdAt: string;
-  offerCount: number;
-  retailerCount: number;
-  minPriceKwd: string | null;
-  maxPriceKwd: string | null;
-  identityCount: number;
-}
-
-export interface OutlierItem {
-  offerId: string;
-  productId: string;
-  productSlug: string;
-  productTitle: string;
-  retailer: string;
-  retailerSlug: string;
-  priceKwd: string;
-  medianKwd: string;
-  ratio: number;
-  sourceUrl: string;
-  fetchedAt: string;
-  productOfferCount: number;
-}
-
-export interface NewBrandItem {
-  brand: string;
-  firstSeen: string;
-  products: number;
-  retailers: number;
-}
-
-export interface ReviewQueue {
-  lowConfidence: LowConfidenceItem[];
-  outliers: OutlierItem[];
-  newBrands: NewBrandItem[];
 }
 
 export interface AliasRow {
@@ -77,40 +48,20 @@ export interface AliasRow {
   productTitle: string;
 }
 
-interface LowConfidenceRow {
-  product_id: string;
-  slug: string;
-  title_en: string;
-  brand: string | null;
-  status: string;
+interface ReviewRow {
+  id: string;
+  kind: string;
+  title: string;
+  candidate_title: string | null;
+  retailer: string | null;
+  product_id: string | null;
+  candidate_product_id: string | null;
+  product_slug: string | null;
+  candidate_slug: string | null;
+  confidence: string | null;
+  reason: string;
+  evidence: Record<string, unknown> | null;
   created_at: string;
-  offer_count: number;
-  retailer_count: number;
-  min_price: string | null;
-  max_price: string | null;
-  identity_count: number;
-}
-
-interface OutlierRow {
-  offer_id: string;
-  product_id: string;
-  slug: string;
-  title_en: string;
-  retailer: string;
-  retailer_slug: string;
-  price_kwd: string;
-  median_kwd: string;
-  ratio: string;
-  source_url: string;
-  fetched_at: string;
-  product_offer_count: number;
-}
-
-interface NewBrandRow {
-  brand: string;
-  first_seen: string;
-  products: number;
-  retailers: number;
 }
 
 interface AliasDbRow {
@@ -125,194 +76,216 @@ interface AliasDbRow {
   product_title: string;
 }
 
-export function newBrandSubject(brand: string): string {
-  return `brand:${brand.trim().toLowerCase()}`;
-}
-
-export function outlierSubject(offerId: string): string {
-  return offerId;
-}
-
-/** Low-confidence joins: products the matcher flagged, not yet decided. */
-export async function loadLowConfidence(db: CatalogDb): Promise<LowConfidenceItem[]> {
-  const { rows } = await db.query<LowConfidenceRow>(
-    `select p.id as product_id, p.slug, p.title_en, p.brand, p.status, p.created_at,
-            (select count(*)::int from offers o where o.product_id = p.id) as offer_count,
-            (select count(distinct o.retailer_id)::int from offers o where o.product_id = p.id) as retailer_count,
-            (select min(o.price_kwd)::text from offers o where o.product_id = p.id and o.in_stock) as min_price,
-            (select max(o.price_kwd)::text from offers o where o.product_id = p.id and o.in_stock) as max_price,
-            (select count(*)::int from product_identities pi where pi.product_id = p.id) as identity_count
-       from products p
-      where p.status = 'review'
-        and not exists (
-          select 1 from match_review_decisions d
-           where d.kind = 'low_confidence' and d.subject = p.id::text
-        )
-      order by p.created_at desc
-      limit ${REVIEW_LIMIT}`,
+/** Pending review items, newest first, with the products they concern. */
+export async function loadReviewQueue(db: CatalogDb, limit = REVIEW_LIMIT): Promise<ReviewItem[]> {
+  const { rows } = await db.query<ReviewRow>(
+    `select q.id, q.kind, q.title, q.candidate_title, r.name as retailer,
+            q.product_id, q.candidate_product_id,
+            p.slug as product_slug, c.slug as candidate_slug,
+            q.confidence::text, q.reason, q.evidence, q.created_at
+       from review_queue q
+       left join retailers r on r.id = q.retailer_id
+       left join products p on p.id = q.product_id
+       left join products c on c.id = q.candidate_product_id
+      where q.status = 'pending'
+      order by q.created_at desc
+      limit $1`,
+    [Math.min(Math.max(limit, 1), 200)],
   );
   return rows.map((row) => ({
-    productId: row.product_id,
-    slug: row.slug,
-    title: row.title_en,
-    brand: row.brand,
-    status: row.status,
-    createdAt: row.created_at,
-    offerCount: row.offer_count,
-    retailerCount: row.retailer_count,
-    minPriceKwd: row.min_price,
-    maxPriceKwd: row.max_price,
-    identityCount: row.identity_count,
-  }));
-}
-
-/**
- * Price outliers: an in-stock offer fetched within 48 h priced below
- * OUTLIER_RATIO × its product's median, on a product with at least two live
- * offers (one offer cannot have an outlier).
- */
-export async function loadOutliers(db: CatalogDb): Promise<OutlierItem[]> {
-  const { rows } = await db.query<OutlierRow>(
-    `with live as (
-       select o.product_id,
-              percentile_cont(0.5) within group (order by o.price_kwd) as median,
-              count(*) as offer_count
-         from offers o
-        where o.in_stock and o.fetched_at > now() - interval '48 hours'
-        group by o.product_id
-       having count(*) >= 2
-     )
-     select o.id as offer_id, o.product_id, p.slug, p.title_en,
-            r.name as retailer, r.slug as retailer_slug,
-            o.price_kwd::text, round(live.median::numeric, 3)::text as median_kwd,
-            round((o.price_kwd / live.median)::numeric, 4)::text as ratio,
-            o.source_url, o.fetched_at, live.offer_count::int as product_offer_count
-       from offers o
-       join live on live.product_id = o.product_id
-       join retailers r on r.id = o.retailer_id
-       join products p on p.id = o.product_id
-      where o.in_stock
-        and o.fetched_at > now() - interval '48 hours'
-        and o.price_kwd < live.median * ${OUTLIER_RATIO}
-        and not exists (
-          select 1 from match_review_decisions d
-           where d.kind = 'price_outlier' and d.subject = o.id::text
-        )
-      order by o.price_kwd / live.median asc
-      limit ${REVIEW_LIMIT}`,
-  );
-  return rows.map((row) => ({
-    offerId: row.offer_id,
-    productId: row.product_id,
-    productSlug: row.slug,
-    productTitle: row.title_en,
+    id: row.id,
+    kind: row.kind,
+    title: row.title,
+    candidateTitle: row.candidate_title,
     retailer: row.retailer,
-    retailerSlug: row.retailer_slug,
-    priceKwd: row.price_kwd,
-    medianKwd: row.median_kwd,
-    ratio: Number(row.ratio),
-    sourceUrl: row.source_url,
-    fetchedAt: row.fetched_at,
-    productOfferCount: row.product_offer_count,
+    productId: row.product_id,
+    candidateProductId: row.candidate_product_id,
+    productSlug: row.product_slug,
+    candidateSlug: row.candidate_slug,
+    confidence: row.confidence === null ? null : Number(row.confidence),
+    reason: row.reason,
+    evidence: row.evidence,
+    createdAt: row.created_at,
   }));
 }
 
-/** Brands whose first product in the catalog appeared within the window. */
-export async function loadNewBrands(db: CatalogDb): Promise<NewBrandItem[]> {
-  const { rows } = await db.query<NewBrandRow>(
-    `select p.brand, min(p.created_at) as first_seen,
-            count(distinct p.id)::int as products,
-            count(distinct o.retailer_id)::int as retailers
-       from products p
-       left join offers o on o.product_id = p.id
-      where p.brand is not null and p.status = 'active'
-      group by p.brand
-     having min(p.created_at) > now() - interval '${NEW_BRAND_WINDOW_DAYS} days'
-        and not exists (
-          select 1 from match_review_decisions d
-           where d.kind = 'new_brand' and d.subject = 'brand:' || lower(btrim(p.brand))
-        )
-      order by first_seen desc
-      limit ${REVIEW_LIMIT}`,
+export async function pendingReviewCount(db: CatalogDb): Promise<number> {
+  const { rows } = await db.query<{ count: number }>(
+    "select count(*)::int as count from review_queue where status = 'pending'",
   );
-  return rows.map((row) => ({
-    brand: row.brand,
-    firstSeen: row.first_seen,
-    products: row.products,
-    retailers: row.retailers,
-  }));
-}
-
-export async function loadReviewQueue(db: CatalogDb): Promise<ReviewQueue> {
-  const [lowConfidence, outliers, newBrands] = await Promise.all([
-    loadLowConfidence(db),
-    loadOutliers(db),
-    loadNewBrands(db),
-  ]);
-  return { lowConfidence, outliers, newBrands };
-}
-
-/** Record a human decision once per (kind, subject). */
-export async function recordDecision(
-  db: CatalogDb,
-  input: { kind: ReviewKind; subject: string; decision: ReviewDecision; decidedBy?: string },
-): Promise<void> {
-  await db.query(
-    `insert into match_review_decisions (kind, subject, decision, decided_by)
-     values ($1, $2, $3, $4)
-     on conflict (kind, subject) do update
-       set decision = excluded.decision,
-           decided_by = excluded.decided_by,
-           decided_at = now()`,
-    [input.kind, input.subject, input.decision, input.decidedBy ?? "admin"],
-  );
-}
-
-export async function setProductStatus(
-  db: CatalogDb,
-  productId: string,
-  status: "active" | "review" | "archived",
-): Promise<void> {
-  await db.query("update products set status = $2, updated_at = now() where id = $1", [productId, status]);
+  return rows[0]?.count ?? 0;
 }
 
 /**
- * Detach an offer from the product it was joined to: create a product of its
- * own from the source payload and move the offer there. The new product starts
- * in review so it is not shown to shoppers until a person approves it.
+ * Move every catalog reference from `source` onto `target`, then delete the
+ * empty source product. Rows that would collide on a unique key stay with the
+ * source and are dropped with it; the target already has that value.
  */
-export async function detachOffer(db: CatalogDb, offerId: string): Promise<string> {
-  const source = await db.query<{
-    title: string;
-    brand: string | null;
-    external_id: string;
-  }>(
-    `select coalesce(ro.payload->>'title', p.title_en) as title,
-            coalesce(ro.payload->>'brand', p.brand) as brand,
-            o.external_id
+export async function mergeProducts(db: CatalogDb, sourceId: string, targetId: string): Promise<void> {
+  if (sourceId === targetId) return;
+  await db.transaction(async (tx) => {
+    await tx.query("update offers set product_id = $2, updated_at = now() where product_id = $1", [
+      sourceId,
+      targetId,
+    ]);
+    await tx.query("update product_identities set product_id = $2 where product_id = $1", [sourceId, targetId]);
+    await tx.query(
+      `insert into images (product_id, retailer_id, source_url, position, status, stored_path, content_type,
+                           width, height, fetched_at)
+       select $2, retailer_id, source_url, position, status, stored_path, content_type, width, height, fetched_at
+         from images where product_id = $1
+       on conflict (product_id, source_url) do nothing`,
+      [sourceId, targetId],
+    );
+    await tx.query("delete from images where product_id = $1", [sourceId]);
+    await tx.query(
+      `insert into aliases (kind, alias, normalized, product_id, confidence, decided_by)
+       select kind, alias, normalized, $2, confidence, decided_by
+         from aliases where product_id = $1
+       on conflict (kind, normalized) do nothing`,
+      [sourceId, targetId],
+    );
+    await tx.query("delete from aliases where product_id = $1", [sourceId]);
+    await tx.query("update price_history set product_id = $2 where product_id = $1", [sourceId, targetId]);
+    await tx.query("update review_queue set product_id = $2 where product_id = $1", [sourceId, targetId]);
+    await tx.query("update review_queue set candidate_product_id = $2 where candidate_product_id = $1", [
+      sourceId,
+      targetId,
+    ]);
+    await tx.query("update products set family_id = $2 where family_id = $1", [sourceId, targetId]);
+    await tx.query("delete from products where id = $1", [sourceId]);
+  });
+}
+
+/**
+ * Split the offers whose source payload title matches `title` off `productId`
+ * into one new review product. Returns the new product id, or null when no
+ * offer matched.
+ */
+export async function detachOffersByTitle(
+  db: CatalogDb,
+  input: { productId: string; retailerId: string; title: string },
+): Promise<string | null> {
+  const { rows } = await db.query<{ id: string; title: string | null; brand: string | null }>(
+    `select o.id,
+            (select ro.payload->>'title' from raw_offers ro
+              where ro.retailer_id = o.retailer_id and ro.external_id = o.external_id
+              order by ro.fetched_at desc limit 1) as title,
+            (select ro.payload->>'brand' from raw_offers ro
+              where ro.retailer_id = o.retailer_id and ro.external_id = o.external_id
+              order by ro.fetched_at desc limit 1) as brand
        from offers o
-       join products p on p.id = o.product_id
-       left join lateral (
-         select payload from raw_offers
-          where retailer_id = o.retailer_id and external_id = o.external_id
-          order by fetched_at desc limit 1
-       ) ro on true
-      where o.id = $1`,
-    [offerId],
+      where o.product_id = $1 and o.retailer_id = $2
+        and exists (
+          select 1 from raw_offers ro
+           where ro.retailer_id = o.retailer_id and ro.external_id = o.external_id
+             and ro.payload->>'title' = $3
+        )`,
+    [input.productId, input.retailerId, input.title],
   );
-  const row = source.rows[0];
-  if (!row) throw new Error(`offer ${offerId} not found`);
-  const slug = productSlug(row.title, `detached:${offerId}`);
+  if (rows.length === 0) return null;
+  const title = rows[0].title ?? input.title;
+  const slug = productSlug(title, `review:${input.title}:${input.retailerId}`);
   const inserted = await db.query<{ id: string }>(
     `insert into products (slug, title_en, brand, status)
      values ($1, $2, $3, 'review')
      on conflict (slug) do update set updated_at = now()
      returning id`,
-    [slug, row.title, row.brand],
+    [slug, title, rows[0].brand],
   );
-  const productId = inserted.rows[0].id;
-  await db.query("update offers set product_id = $2, updated_at = now() where id = $1", [offerId, productId]);
-  return productId;
+  const newProductId = inserted.rows[0].id;
+  await db.query("update offers set product_id = $2, updated_at = now() where id = any($1::uuid[])", [
+    rows.map((row) => row.id),
+    newProductId,
+  ]);
+  return newProductId;
+}
+
+/** Write the decision alias so the matcher resolves this pair the same way next run. */
+async function writeDecisionAlias(
+  db: CatalogDb,
+  title: string,
+  productId: string,
+  decidedBy = "manual",
+): Promise<void> {
+  const normalized = title.trim().toUpperCase().replace(/\s+/g, " ");
+  await db.query(
+    `insert into aliases (kind, alias, normalized, product_id, confidence, decided_by)
+     values ('title', $1, $2, $3, 1, $4)
+     on conflict (kind, normalized) do update
+       set product_id = excluded.product_id,
+           confidence = excluded.confidence,
+           decided_by = excluded.decided_by`,
+    [title.trim().slice(0, 900), normalized.slice(0, 900), productId, decidedBy],
+  );
+}
+
+export interface DecisionOutcome {
+  kind: string;
+  decision: ReviewDecision;
+  mergedInto: string | null;
+  detached: string | null;
+}
+
+/**
+ * Record a human decision on a pending review item and apply its catalog
+ * effect. Throws when the item is missing or already decided.
+ */
+export async function decideReview(
+  db: CatalogDb,
+  input: { id: string; decision: ReviewDecision; decidedBy?: string },
+): Promise<DecisionOutcome> {
+  const { rows } = await db.query<{
+    kind: string;
+    title: string;
+    product_id: string | null;
+    candidate_product_id: string | null;
+    retailer_id: string | null;
+    status: string;
+  }>(
+    `select kind, title, product_id, candidate_product_id, retailer_id, status
+       from review_queue where id = $1`,
+    [input.id],
+  );
+  const row = rows[0];
+  if (!row) throw new Error(`review item ${input.id} not found`);
+  if (row.status !== "pending") throw new Error(`review item ${input.id} is already ${row.status}`);
+
+  let mergedInto: string | null = null;
+  let detached: string | null = null;
+
+  if (input.decision === "accepted" && row.kind === "conflict" && row.product_id && row.candidate_product_id) {
+    await mergeProducts(db, row.product_id, row.candidate_product_id);
+    mergedInto = row.candidate_product_id;
+    await writeDecisionAlias(db, row.title, row.candidate_product_id);
+  } else if (input.decision === "accepted" && row.product_id) {
+    // The join already stands (join/variant/price/new brand): confirm it so the
+    // same title resolves without a queue row next run.
+    await writeDecisionAlias(db, row.title, row.product_id);
+  } else if (input.decision === "rejected" && row.kind === "join" && row.product_id && row.retailer_id) {
+    // The join was applied: split the listing back off into its own product.
+    const productId = await detachOffersByTitle(db, {
+      productId: row.product_id,
+      retailerId: row.retailer_id,
+      title: row.title,
+    });
+    if (productId) {
+      detached = productId;
+      await writeDecisionAlias(db, row.title, productId);
+    }
+  } else if (input.decision === "rejected" && row.kind === "conflict" && row.product_id) {
+    // Keep the two products apart: the incoming title stays on its own product.
+    await writeDecisionAlias(db, row.title, row.product_id);
+  }
+
+  await db.query(
+    `update review_queue
+        set status = $2, decided_by = $3, decided_at = now()
+      where id = $1`,
+    [input.id, input.decision, input.decidedBy ?? "admin"],
+  );
+
+  return { kind: row.kind, decision: input.decision, mergedInto, detached };
 }
 
 /** Aliases the matcher has cached, newest first. */
@@ -341,7 +314,7 @@ export async function listAliases(db: CatalogDb, limit = 100): Promise<AliasRow[
 
 /**
  * Normalized form of an alias. Identity normalization in the catalog upper-cases
- * and collapses whitespace; Arabic folding belongs to Matcher v2, so this stays
+ * and collapses whitespace; Arabic folding belongs to the matcher, so this stays
  * deliberately simple.
  */
 export function normalizeAlias(alias: string): string {

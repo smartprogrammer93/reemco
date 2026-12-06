@@ -42,7 +42,7 @@ export default async function IngestPage() {
       <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
         {[
           ["Retailers", `${count(totals.enabledRetailers)} enabled / ${count(totals.retailers)}`],
-          ["Products", `${count(totals.products)} · ${count(totals.productsInReview)} in review`],
+          ["Products", `${count(totals.products)} · ${count(totals.pendingReviews)} pending review`],
           ["Offers", `${count(totals.offers)} · ${count(totals.freshOffers)} fresh`],
           ["Images", `${count(totals.storedImages)} stored / ${count(totals.imageRows)} URLs`],
           ["Price history rows", count(totals.priceHistoryRows)],

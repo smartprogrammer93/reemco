@@ -52,7 +52,7 @@ export interface IngestTotals {
   retailers: number;
   enabledRetailers: number;
   products: number;
-  productsInReview: number;
+  pendingReviews: number;
   offers: number;
   freshOffers: number;
   storedImages: number;
@@ -97,7 +97,7 @@ interface TotalsRow {
   retailers: number;
   enabled_retailers: number;
   products: number;
-  products_in_review: number;
+  pending_reviews: number;
   offers: number;
   fresh_offers: number;
   stored_images: number;
@@ -134,7 +134,7 @@ export async function loadIngestSnapshot(db: CatalogDb): Promise<IngestSnapshot>
        (select count(*)::int from retailers) as retailers,
        (select count(*)::int from retailers where enabled) as enabled_retailers,
        (select count(*)::int from products) as products,
-       (select count(*)::int from products where status = 'review') as products_in_review,
+       (select count(*)::int from review_queue where status = 'pending') as pending_reviews,
        (select count(*)::int from offers) as offers,
        (select count(*)::int from offers where fetched_at > now() - interval '48 hours') as fresh_offers,
        (select count(*)::int from images where status = 'stored') as stored_images,
@@ -221,7 +221,7 @@ export async function loadIngestSnapshot(db: CatalogDb): Promise<IngestSnapshot>
       retailers: int(totals?.retailers),
       enabledRetailers: int(totals?.enabled_retailers),
       products: int(totals?.products),
-      productsInReview: int(totals?.products_in_review),
+      pendingReviews: int(totals?.pending_reviews),
       offers: int(totals?.offers),
       freshOffers: int(totals?.fresh_offers),
       storedImages: int(totals?.stored_images),

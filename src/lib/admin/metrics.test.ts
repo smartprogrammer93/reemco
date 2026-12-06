@@ -21,7 +21,7 @@ afterAll(async () => {
 
 beforeEach(async () => {
   await db.exec(
-    "truncate retailers, products, product_identities, offers, price_history, images, raw_offers, ingest_runs, match_review_decisions restart identity cascade",
+    "truncate retailers, products, product_identities, offers, price_history, images, raw_offers, ingest_runs, review_queue, aliases restart identity cascade",
   );
   blinkId = (
     await upsertRetailer(db, {

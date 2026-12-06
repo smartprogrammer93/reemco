@@ -5,17 +5,14 @@ import { upsertRetailer } from "@/lib/catalog/retailers";
 import { SHOPIFY_POLITENESS } from "@/lib/retailers/politeness";
 import {
   addAlias,
+  decideReview,
   deleteAlias,
-  detachOffer,
+  detachOffersByTitle,
   listAliases,
-  loadNewBrands,
-  loadOutliers,
-  loadLowConfidence,
   loadReviewQueue,
-  newBrandSubject,
+  mergeProducts,
   normalizeAlias,
-  recordDecision,
-  setProductStatus,
+  pendingReviewCount,
   updateAlias,
 } from "@/lib/admin/review";
 
@@ -33,7 +30,7 @@ afterAll(async () => {
 
 beforeEach(async () => {
   await db.exec(
-    "truncate retailers, products, product_identities, offers, price_history, images, raw_offers, ingest_runs, match_review_decisions restart identity cascade",
+    "truncate retailers, products, product_identities, offers, price_history, images, raw_offers, ingest_runs, review_queue, aliases restart identity cascade",
   );
   blinkId = (
     await upsertRetailer(db, {
@@ -46,165 +43,198 @@ beforeEach(async () => {
   ).id;
 });
 
-async function product(input: {
-  slug: string;
-  title: string;
-  brand?: string | null;
-  status?: string;
-  createdAt?: string;
-}): Promise<string> {
+async function product(input: { slug: string; title: string; brand?: string | null }): Promise<string> {
   const { rows } = await db.query<{ id: string }>(
-    `insert into products (slug, title_en, brand, status, created_at)
-     values ($1, $2, $3, $4, ${input.createdAt ?? "now()"}) returning id`,
-    [input.slug, input.title, input.brand ?? null, input.status ?? "active"],
+    `insert into products (slug, title_en, brand) values ($1, $2, $3) returning id`,
+    [input.slug, input.title, input.brand ?? null],
   );
   return rows[0].id;
 }
 
-async function offer(input: {
-  productId: string;
-  externalId: string;
-  price: string;
-  fetchedAt?: string;
-  inStock?: boolean;
-}): Promise<string> {
+async function offer(input: { productId: string; externalId: string; price: string }): Promise<string> {
   const { rows } = await db.query<{ id: string }>(
     `insert into offers (retailer_id, product_id, external_id, source_url, price_kwd, in_stock, fetched_at)
-     values ($1, $2, $3, $4, $5, $6, ${input.fetchedAt ?? "now()"}) returning id`,
+     values ($1, $2, $3, $4, $5, true, now()) returning id`,
+    [blinkId, input.productId, input.externalId, `https://blink.com.kw/products/${input.externalId}`, input.price],
+  );
+  return rows[0].id;
+}
+
+async function review(input: {
+  kind: string;
+  productId?: string | null;
+  candidateProductId?: string | null;
+  title: string;
+  candidateTitle?: string | null;
+  retailerId?: string | null;
+  reason?: string;
+}): Promise<string> {
+  const { rows } = await db.query<{ id: string }>(
+    `insert into review_queue (kind, product_id, candidate_product_id, retailer_id, title, candidate_title, reason)
+     values ($1, $2, $3, $4, $5, $6, $7) returning id`,
     [
-      blinkId,
-      input.productId,
-      input.externalId,
-      `https://blink.com.kw/products/${input.externalId}`,
-      input.price,
-      input.inStock ?? true,
+      input.kind,
+      input.productId ?? null,
+      input.candidateProductId ?? null,
+      input.retailerId ?? null,
+      input.title,
+      input.candidateTitle ?? null,
+      input.reason ?? "test reason",
     ],
   );
   return rows[0].id;
 }
 
 describe("match review queue", () => {
-  it("lists flagged products, then hides a decided item", async () => {
-    const flagged = await product({
-      slug: "air-fryer-af3500",
-      title: "Black+Decker Air Fryer AF3500",
-      status: "review",
+  it("reads pending items only, with the products they concern", async () => {
+    const joined = await product({ slug: "bd-air-fryer", title: "Black+Decker Air Fryer AF3500" });
+    const incoming = await product({ slug: "maggi-air-fryer", title: "Maggi Air Fryer Mix 65 g" });
+    await review({
+      kind: "conflict",
+      productId: incoming,
+      candidateProductId: joined,
+      title: "Maggi Air Fryer Mix 65 g",
+      candidateTitle: "Black+Decker Air Fryer AF3500",
+      retailerId: blinkId,
     });
-    const active = await product({ slug: "toaster", title: "Toaster", status: "active" });
-    await offer({ productId: flagged, externalId: "a", price: "13.450" });
-    await offer({ productId: active, externalId: "b", price: "9.900" });
+    const decided = await review({ kind: "new_brand", productId: incoming, title: "Old item" });
+    await db.query("update review_queue set status = 'accepted' where id = $1", [decided]);
 
-    const before = await loadLowConfidence(db);
-    expect(before.map((item) => item.slug)).toEqual(["air-fryer-af3500"]);
-    expect(before[0].offerCount).toBe(1);
-
-    await recordDecision(db, {
-      kind: "low_confidence",
-      subject: flagged,
-      decision: "approved",
+    const queue = await loadReviewQueue(db);
+    expect(queue).toHaveLength(1);
+    expect(queue[0]).toMatchObject({
+      kind: "conflict",
+      title: "Maggi Air Fryer Mix 65 g",
+      candidateTitle: "Black+Decker Air Fryer AF3500",
+      retailer: "Blink",
+      productSlug: "maggi-air-fryer",
+      candidateSlug: "bd-air-fryer",
     });
-    expect(await loadLowConfidence(db)).toEqual([]);
+    expect(await pendingReviewCount(db)).toBe(1);
   });
 
-  it("moves a product's status on approve/reject", async () => {
-    const id = await product({ slug: "p1", title: "Product", status: "review" });
-    await setProductStatus(db, id, "active");
-    const active = await db.query<{ status: string }>("select status from products where id = $1", [id]);
-    expect(active.rows[0].status).toBe("active");
-    await setProductStatus(db, id, "archived");
-    const archived = await db.query<{ status: string }>("select status from products where id = $1", [id]);
-    expect(archived.rows[0].status).toBe("archived");
-  });
-
-  it("flags a price more than 60% below the product median", async () => {
-    const id = await product({ slug: "kettle", title: "Travel kettle" });
-    await offer({ productId: id, externalId: "cheap", price: "3.900" });
-    await offer({ productId: id, externalId: "full", price: "100.000" });
-
-    const outliers = await loadOutliers(db);
-    expect(outliers).toHaveLength(1);
-    expect(outliers[0].priceKwd).toBe("3.900");
-    expect(outliers[0].medianKwd).toBe("51.950");
-    expect(outliers[0].ratio).toBeCloseTo(3.9 / 51.95, 4);
-    expect(outliers[0].productOfferCount).toBe(2);
-
-    await recordDecision(db, {
-      kind: "price_outlier",
-      subject: outliers[0].offerId,
-      decision: "approved",
-    });
-    expect(await loadOutliers(db)).toEqual([]);
-  });
-
-  it("needs at least two live offers and a fresh in-stock price", async () => {
-    const single = await product({ slug: "single", title: "Single offer" });
-    await offer({ productId: single, externalId: "only", price: "1.000" });
-
-    const stale = await product({ slug: "stale", title: "Stale pair" });
-    await offer({ productId: stale, externalId: "old-cheap", price: "1.000", fetchedAt: "now() - interval '72 hours'" });
-    await offer({ productId: stale, externalId: "old-full", price: "100.000", fetchedAt: "now() - interval '72 hours'" });
-
-    expect(await loadOutliers(db)).toEqual([]);
-  });
-
-  it("lists brands first seen inside the 14-day window only", async () => {
-    await product({
-      slug: "new-brand",
-      title: "Newco blender",
-      brand: "Newco",
-      createdAt: "now() - interval '2 days'",
-    });
-    await product({
-      slug: "old-brand",
-      title: "Oldco blender",
-      brand: "Oldco",
-      createdAt: "now() - interval '30 days'",
+  it("accepting a conflict merges the two products and caches the alias", async () => {
+    const candidate = await product({ slug: "bd-af3500", title: "Black+Decker Air Fryer AF3500" });
+    const incoming = await product({ slug: "bd-af3500-alt", title: "Black and Decker AF3500 Air Fryer" });
+    const offerId = await offer({ productId: incoming, externalId: "af3500", price: "13.450" });
+    const id = await review({
+      kind: "conflict",
+      productId: incoming,
+      candidateProductId: candidate,
+      title: "Black and Decker AF3500 Air Fryer",
+      candidateTitle: "Black+Decker Air Fryer AF3500",
+      retailerId: blinkId,
     });
 
-    const brands = await loadNewBrands(db);
-    expect(brands.map((item) => item.brand)).toEqual(["Newco"]);
+    const outcome = await decideReview(db, { id, decision: "accepted" });
+    expect(outcome).toMatchObject({ kind: "conflict", mergedInto: candidate });
 
-    await recordDecision(db, {
-      kind: "new_brand",
-      subject: newBrandSubject("Newco"),
-      decision: "approved",
-    });
-    expect(await loadNewBrands(db)).toEqual([]);
-    expect(newBrandSubject("  NewCo ")).toBe("brand:newco");
+    const moved = await db.query<{ product_id: string }>("select product_id from offers where id = $1", [offerId]);
+    expect(moved.rows[0].product_id).toBe(candidate);
+    const remaining = await db.query<{ count: number }>("select count(*)::int as count from products");
+    expect(remaining.rows[0].count).toBe(1);
+    const queue = await db.query<{ status: string; decided_by: string }>(
+      "select status, decided_by from review_queue where id = $1",
+      [id],
+    );
+    expect(queue.rows[0]).toEqual({ status: "accepted", decided_by: "admin" });
+    const aliases = await listAliases(db);
+    expect(aliases[0]).toMatchObject({ alias: "Black and Decker AF3500 Air Fryer", productId: candidate });
+    expect(aliases[0].decidedBy).toBe("manual");
   });
 
-  it("detaches an outlier offer into its own review product", async () => {
-    const id = await product({ slug: "rice-cooker", title: "Black+Decker rice cooker" });
-    const cheap = await offer({ productId: id, externalId: "wansa-rc", price: "9.500" });
-    await offer({ productId: id, externalId: "bd-rc", price: "15.000" });
+  it("rejecting a join splits the matching listing back off into its own product", async () => {
+    const joined = await product({ slug: "quest-3s", title: "Oculus Meta Quest 3S 128GB" });
+    const offerId = await offer({ productId: joined, externalId: "screen-guard", price: "2.900" });
+    await offer({ productId: joined, externalId: "quest", price: "129.000" });
     await db.query(
       `insert into raw_offers (retailer_id, external_id, source_url, payload, fetched_at)
-       values ($1, 'wansa-rc', 'https://blink.com.kw/products/wansa-rc',
-               '{"title":"Wansa Rice Cooker 900W","brand":"Wansa"}'::jsonb, now())`,
+       values ($1, 'screen-guard', 'https://blink.com.kw/products/screen-guard',
+               '{"title":"Monkey King Tempered Glass Screen Protector","brand":"Monkey King"}'::jsonb, now())`,
       [blinkId],
     );
+    const id = await review({
+      kind: "join",
+      productId: joined,
+      title: "Monkey King Tempered Glass Screen Protector",
+      retailerId: blinkId,
+    });
 
-    const detached = await detachOffer(db, cheap);
-    const productRow = await db.query<{ title_en: string; brand: string; status: string }>(
-      "select title_en, brand, status from products where id = $1",
-      [detached],
+    const outcome = await decideReview(db, { id, decision: "rejected" });
+    expect(outcome.detached).toBeTruthy();
+
+    const moved = await db.query<{ product_id: string; title_en: string; status: string }>(
+      `select o.product_id, p.title_en, p.status
+         from offers o join products p on p.id = o.product_id
+        where o.id = $1`,
+      [offerId],
     );
-    expect(productRow.rows[0]).toEqual({
-      title_en: "Wansa Rice Cooker 900W",
-      brand: "Wansa",
+    expect(moved.rows[0]).toMatchObject({
+      product_id: outcome.detached,
+      title_en: "Monkey King Tempered Glass Screen Protector",
       status: "review",
     });
-    const moved = await db.query<{ product_id: string }>("select product_id from offers where id = $1", [cheap]);
-    expect(moved.rows[0].product_id).toBe(detached);
+    const aliases = await listAliases(db);
+    expect(aliases.some((alias) => alias.productId === outcome.detached)).toBe(true);
   });
 
-  it("loads all three queues together", async () => {
-    const flagged = await product({ slug: "flagged", title: "Flagged", status: "review" });
-    await offer({ productId: flagged, externalId: "f", price: "10.000" });
-    const queue = await loadReviewQueue(db);
-    expect(queue.lowConfidence).toHaveLength(1);
-    expect(queue.outliers).toEqual([]);
-    expect(queue.newBrands).toEqual([]);
+  it("accepting a join keeps the product and caches the title", async () => {
+    const joined = await product({ slug: "kettle", title: "Travel kettle" });
+    const id = await review({ kind: "join", productId: joined, title: "Wansa Travel Kettle", retailerId: blinkId });
+    const outcome = await decideReview(db, { id, decision: "accepted" });
+    expect(outcome.mergedInto).toBeNull();
+    expect(outcome.detached).toBeNull();
+    const aliases = await listAliases(db);
+    expect(aliases[0].productId).toBe(joined);
+    const status = await db.query<{ status: string }>("select status from review_queue where id = $1", [id]);
+    expect(status.rows[0].status).toBe("accepted");
+  });
+
+  it("rejecting a conflict keeps the products apart", async () => {
+    const candidate = await product({ slug: "candidate", title: "Candidate" });
+    const incoming = await product({ slug: "incoming", title: "Incoming" });
+    const id = await review({
+      kind: "conflict",
+      productId: incoming,
+      candidateProductId: candidate,
+      title: "Incoming",
+      retailerId: blinkId,
+    });
+    await decideReview(db, { id, decision: "rejected" });
+    const remaining = await db.query<{ count: number }>("select count(*)::int as count from products");
+    expect(remaining.rows[0].count).toBe(2);
+    const aliases = await listAliases(db);
+    expect(aliases[0].productId).toBe(incoming);
+  });
+
+  it("refuses to decide the same item twice", async () => {
+    const id = await review({ kind: "new_brand", title: "Newco" });
+    await decideReview(db, { id, decision: "accepted" });
+    await expect(decideReview(db, { id, decision: "rejected" })).rejects.toThrow(/already accepted/);
+  });
+
+  it("merges without leaving unique-key collisions behind", async () => {
+    const target = await product({ slug: "target", title: "Target" });
+    const source = await product({ slug: "source", title: "Source" });
+    await db.query(
+      "insert into images (product_id, retailer_id, source_url, status) values ($1, $2, 'https://cdn/same.jpg', 'pending')",
+      [target, blinkId],
+    );
+    await db.query(
+      "insert into images (product_id, retailer_id, source_url, status) values ($1, $2, 'https://cdn/same.jpg', 'pending')",
+      [source, blinkId],
+    );
+    await mergeProducts(db, source, target);
+    const images = await db.query<{ count: number }>("select count(*)::int as count from images");
+    expect(images.rows[0].count).toBe(1);
+    const products = await db.query<{ count: number }>("select count(*)::int as count from products");
+    expect(products.rows[0].count).toBe(1);
+  });
+
+  it("detaches nothing when the listing title does not match", async () => {
+    const joined = await product({ slug: "p", title: "Product" });
+    await offer({ productId: joined, externalId: "x", price: "10.000" });
+    expect(await detachOffersByTitle(db, { productId: joined, retailerId: blinkId, title: "Other" })).toBeNull();
   });
 });
 

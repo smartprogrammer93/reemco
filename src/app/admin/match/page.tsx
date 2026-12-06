@@ -1,36 +1,32 @@
 import Link from "next/link";
 import { catalogDb } from "@/lib/catalog/db";
-import { ago, count, kwd, stamp } from "@/lib/admin/format";
-import { loadReviewQueue, listAliases } from "@/lib/admin/review";
+import { ago, stamp } from "@/lib/admin/format";
+import { listAliases, loadReviewQueue } from "@/lib/admin/review";
 import {
-  approveJoin,
-  approveOutlier,
+  acceptReview,
   createAlias,
-  dismissNewBrand,
-  rejectJoin,
-  rejectOutlier,
+  rejectReview,
   removeAlias,
   saveAlias,
 } from "@/app/admin/actions";
 
 /**
- * Plan §3.3 item 6 — `/admin/match`: the review queue for joins the matcher is
- * not sure about (flagged products), price outliers past the §3.3.4 guard and
- * newly seen brands, plus the alias table. Board-auth only (proxy.ts).
+ * Plan §3.3 item 6 — `/admin/match`: the matcher's pending review queue
+ * (unproven joins, conflicting identities, price outliers, variants and newly
+ * seen brands) with an accept/reject decision per item, plus the alias table.
+ * Board-auth only (proxy.ts).
  *
- * The queue is derived from catalog state on read; a decision is recorded once
- * in `match_review_decisions` so an item never comes back.
+ * A decision is applied to the catalog (a conflict is merged, a rejected join
+ * is split back off) and cached as a title alias, so the matcher resolves the
+ * same pair without asking again.
  */
 export const dynamic = "force-dynamic";
 
 type Props = { searchParams: Promise<{ error?: string; done?: string }> };
 
 const DONE_LABEL: Record<string, string> = {
-  "join-approved": "Join approved — the product is live.",
-  "join-rejected": "Join rejected — the product is archived.",
-  "price-approved": "Price confirmed — the outlier stays on the product.",
-  "offer-detached": "Offer detached into its own product, pending review.",
-  "brand-confirmed": "Brand confirmed.",
+  accepted: "Accepted — the decision is recorded and cached for the matcher.",
+  rejected: "Rejected — the decision is recorded and cached for the matcher.",
   "alias-saved": "Alias saved.",
   "alias-deleted": "Alias deleted.",
   "alias-added": "Alias added.",
@@ -49,6 +45,15 @@ function ActionButton({ label, tone }: { label: string; tone: "primary" | "muted
       {label}
     </button>
   );
+}
+
+function evidenceLine(evidence: Record<string, unknown> | null): string {
+  if (!evidence) return "";
+  try {
+    return JSON.stringify(evidence).slice(0, 220);
+  } catch {
+    return "";
+  }
 }
 
 export default async function MatchPage({ searchParams }: Props) {
@@ -79,8 +84,9 @@ export default async function MatchPage({ searchParams }: Props) {
       <div>
         <h1 className="text-xl font-semibold">Match review</h1>
         <p className="mt-1 text-xs text-neutral-600">
-          Derived from the catalog database at {stamp(new Date().toISOString())}. Approving or
-          rejecting a join writes the product status; every decision is recorded once.
+          The matcher&apos;s pending queue, read from the catalog database at{" "}
+          {stamp(new Date().toISOString())}. Every item carries the evidence that produced it; a
+          decision is applied and cached so the pair is never asked again.
         </p>
       </div>
 
@@ -92,166 +98,81 @@ export default async function MatchPage({ searchParams }: Props) {
       ) : null}
 
       <div>
-        <h2 className="text-lg font-semibold">Low-confidence joins ({queue.lowConfidence.length})</h2>
+        <h2 className="text-lg font-semibold">Review queue ({queue.length})</h2>
         <p className="mb-2 text-xs text-neutral-600">
-          Products the matcher left in review status. Basis:{" "}
-          <code>products.status = &apos;review&apos;</code> with no recorded decision.
+          Basis: <code>review_queue.status = &apos;pending&apos;</code>. Kinds are the matcher&apos;s
+          own: <code>join</code> (applied but unproven), <code>conflict</code> (two products kept
+          apart), <code>variant</code>, <code>price_outlier</code> (offer far below the card median)
+          and <code>new_brand</code>. Accepting a conflict merges the products; rejecting a join
+          splits the listing back off.
         </p>
-        {queue.lowConfidence.length === 0 ? (
+        {queue.length === 0 ? (
           <p className="text-sm text-neutral-500">Nothing waiting.</p>
         ) : (
           <div className="overflow-x-auto">
             <table className="w-full min-w-[880px] border-collapse text-sm">
               <thead>
                 <tr className="border-b border-neutral-400 text-left text-xs uppercase tracking-wide text-neutral-600">
-                  <th className="py-2 pr-3">Product</th>
-                  <th className="py-2 pr-3">Stores / offers</th>
-                  <th className="py-2 pr-3">Price range</th>
-                  <th className="py-2 pr-3">Identities</th>
-                  <th className="py-2 pr-3">Created</th>
-                  <th className="py-2 pr-3">Decision</th>
-                </tr>
-              </thead>
-              <tbody>
-                {queue.lowConfidence.map((item) => (
-                  <tr key={item.productId} className="border-b border-neutral-200 align-top">
-                    <td className="py-2 pr-3">
-                      <Link className="font-medium underline" href={`/product/${item.slug}`}>
-                        {item.title}
-                      </Link>
-                      <div className="text-xs text-neutral-500">
-                        {item.slug}
-                        {item.brand ? ` · ${item.brand}` : ""}
-                      </div>
-                    </td>
-                    <td className="py-2 pr-3 tabular-nums">
-                      {count(item.retailerCount)} stores · {count(item.offerCount)} offers
-                    </td>
-                    <td className="py-2 pr-3 tabular-nums">
-                      {kwd(item.minPriceKwd)} – {kwd(item.maxPriceKwd)}
-                    </td>
-                    <td className="py-2 pr-3 tabular-nums">{count(item.identityCount)}</td>
-                    <td className="py-2 pr-3">{stamp(item.createdAt)}</td>
-                    <td className="py-2 pr-3">
-                      <div className="flex gap-2">
-                        <form action={approveJoin}>
-                          <input type="hidden" name="productId" value={item.productId} />
-                          <ActionButton label="Approve join" tone="primary" />
-                        </form>
-                        <form action={rejectJoin}>
-                          <input type="hidden" name="productId" value={item.productId} />
-                          <ActionButton label="Reject join" tone="muted" />
-                        </form>
-                      </div>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        )}
-      </div>
-
-      <div>
-        <h2 className="text-lg font-semibold">Price outliers ({queue.outliers.length})</h2>
-        <p className="mb-2 text-xs text-neutral-600">
-          In-stock offers fetched within 48 h priced below 40% of their product&apos;s median across
-          at least two live offers (the §3.3.4 price-sanity guard). A wrong join is detached, never
-          shown as the best price.
-        </p>
-        {queue.outliers.length === 0 ? (
-          <p className="text-sm text-neutral-500">Nothing waiting.</p>
-        ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full min-w-[880px] border-collapse text-sm">
-              <thead>
-                <tr className="border-b border-neutral-400 text-left text-xs uppercase tracking-wide text-neutral-600">
-                  <th className="py-2 pr-3">Product</th>
+                  <th className="py-2 pr-3">Kind</th>
+                  <th className="py-2 pr-3">Incoming listing</th>
+                  <th className="py-2 pr-3">Against</th>
                   <th className="py-2 pr-3">Retailer</th>
-                  <th className="py-2 pr-3">Price vs median</th>
-                  <th className="py-2 pr-3">Fetched</th>
-                  <th className="py-2 pr-3">Source</th>
+                  <th className="py-2 pr-3">Confidence</th>
+                  <th className="py-2 pr-3">Why</th>
+                  <th className="py-2 pr-3">Queued</th>
                   <th className="py-2 pr-3">Decision</th>
                 </tr>
               </thead>
               <tbody>
-                {queue.outliers.map((item) => (
-                  <tr key={item.offerId} className="border-b border-neutral-200 align-top">
+                {queue.map((item) => (
+                  <tr key={item.id} className="border-b border-neutral-200 align-top">
+                    <td className="py-2 pr-3 font-medium">{item.kind}</td>
                     <td className="py-2 pr-3">
-                      <Link className="font-medium underline" href={`/product/${item.productSlug}`}>
-                        {item.productTitle}
-                      </Link>
-                      <div className="text-xs text-neutral-500">
-                        {count(item.productOfferCount)} live offers on this product
-                      </div>
+                      <div className="font-medium">{item.title}</div>
+                      {item.productSlug ? (
+                        <Link className="text-xs underline" href={`/product/${item.productSlug}`}>
+                          {item.productSlug}
+                        </Link>
+                      ) : null}
                     </td>
-                    <td className="py-2 pr-3">{item.retailer}</td>
+                    <td className="py-2 pr-3">
+                      {item.candidateTitle ? (
+                        <>
+                          <div>{item.candidateTitle}</div>
+                          {item.candidateSlug ? (
+                            <Link className="text-xs underline" href={`/product/${item.candidateSlug}`}>
+                              {item.candidateSlug}
+                            </Link>
+                          ) : null}
+                        </>
+                      ) : (
+                        <span className="text-neutral-500">—</span>
+                      )}
+                    </td>
+                    <td className="py-2 pr-3">{item.retailer ?? "—"}</td>
                     <td className="py-2 pr-3 tabular-nums">
-                      {kwd(item.priceKwd)} vs {kwd(item.medianKwd)} median ({(item.ratio * 100).toFixed(1)}%)
+                      {item.confidence === null ? "guard" : item.confidence.toFixed(3)}
                     </td>
-                    <td className="py-2 pr-3">{ago(item.fetchedAt)}</td>
                     <td className="py-2 pr-3">
-                      <a
-                        className="text-xs underline"
-                        href={item.sourceUrl}
-                        target="_blank"
-                        rel="noreferrer noopener"
-                      >
-                        open listing
-                      </a>
+                      <div>{item.reason}</div>
+                      {item.evidence ? (
+                        <div className="max-w-[320px] break-words text-xs text-neutral-500">
+                          {evidenceLine(item.evidence)}
+                        </div>
+                      ) : null}
                     </td>
+                    <td className="py-2 pr-3">{ago(item.createdAt)}</td>
                     <td className="py-2 pr-3">
                       <div className="flex gap-2">
-                        <form action={approveOutlier}>
-                          <input type="hidden" name="offerId" value={item.offerId} />
-                          <ActionButton label="Price is right" tone="primary" />
+                        <form action={acceptReview}>
+                          <input type="hidden" name="id" value={item.id} />
+                          <ActionButton label="Accept" tone="primary" />
                         </form>
-                        <form action={rejectOutlier}>
-                          <input type="hidden" name="offerId" value={item.offerId} />
-                          <ActionButton label="Detach offer" tone="muted" />
+                        <form action={rejectReview}>
+                          <input type="hidden" name="id" value={item.id} />
+                          <ActionButton label="Reject" tone="muted" />
                         </form>
                       </div>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        )}
-      </div>
-
-      <div>
-        <h2 className="text-lg font-semibold">Newly seen brands ({queue.newBrands.length})</h2>
-        <p className="mb-2 text-xs text-neutral-600">
-          Brands whose first product appeared in the last 14 days. Confirm the brand mapping once;
-          the item then stays out of the queue.
-        </p>
-        {queue.newBrands.length === 0 ? (
-          <p className="text-sm text-neutral-500">Nothing waiting.</p>
-        ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full min-w-[880px] border-collapse text-sm">
-              <thead>
-                <tr className="border-b border-neutral-400 text-left text-xs uppercase tracking-wide text-neutral-600">
-                  <th className="py-2 pr-3">Brand</th>
-                  <th className="py-2 pr-3">First seen</th>
-                  <th className="py-2 pr-3">Products</th>
-                  <th className="py-2 pr-3">Stores</th>
-                  <th className="py-2 pr-3">Decision</th>
-                </tr>
-              </thead>
-              <tbody>
-                {queue.newBrands.map((item) => (
-                  <tr key={item.brand} className="border-b border-neutral-200 align-top">
-                    <td className="py-2 pr-3 font-medium">{item.brand}</td>
-                    <td className="py-2 pr-3">{stamp(item.firstSeen)}</td>
-                    <td className="py-2 pr-3 tabular-nums">{count(item.products)}</td>
-                    <td className="py-2 pr-3 tabular-nums">{count(item.retailers)}</td>
-                    <td className="py-2 pr-3">
-                      <form action={dismissNewBrand}>
-                        <input type="hidden" name="brand" value={item.brand} />
-                        <ActionButton label="Looks right" tone="primary" />
-                      </form>
                     </td>
                   </tr>
                 ))}
@@ -265,7 +186,8 @@ export default async function MatchPage({ searchParams }: Props) {
         <h2 className="text-lg font-semibold">Aliases ({aliases.length})</h2>
         <p className="mb-2 text-xs text-neutral-600">
           Spellings the matcher has cached (title, brand, model or LLM decision). Normalized form is
-          trimmed, upper-cased and whitespace-collapsed.
+          trimmed, upper-cased and whitespace-collapsed. Editing one reassigns the spelling to a
+          product slug.
         </p>
         {aliases.length === 0 ? (
           <p className="mb-3 text-sm text-neutral-500">No aliases cached yet.</p>
