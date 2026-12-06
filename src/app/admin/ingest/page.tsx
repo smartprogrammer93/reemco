@@ -56,7 +56,7 @@ export default async function IngestPage() {
       </div>
 
       <div className="overflow-x-auto">
-        <table className="w-full border-collapse text-sm">
+        <table className="w-full min-w-[880px] border-collapse text-sm">
           <thead>
             <tr className="border-b border-neutral-400 text-left text-xs uppercase tracking-wide text-neutral-600">
               <th className="py-2 pr-3">Retailer</th>

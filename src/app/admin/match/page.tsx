@@ -101,7 +101,7 @@ export default async function MatchPage({ searchParams }: Props) {
           <p className="text-sm text-neutral-500">Nothing waiting.</p>
         ) : (
           <div className="overflow-x-auto">
-            <table className="w-full border-collapse text-sm">
+            <table className="w-full min-w-[880px] border-collapse text-sm">
               <thead>
                 <tr className="border-b border-neutral-400 text-left text-xs uppercase tracking-wide text-neutral-600">
                   <th className="py-2 pr-3">Product</th>
@@ -163,7 +163,7 @@ export default async function MatchPage({ searchParams }: Props) {
           <p className="text-sm text-neutral-500">Nothing waiting.</p>
         ) : (
           <div className="overflow-x-auto">
-            <table className="w-full border-collapse text-sm">
+            <table className="w-full min-w-[880px] border-collapse text-sm">
               <thead>
                 <tr className="border-b border-neutral-400 text-left text-xs uppercase tracking-wide text-neutral-600">
                   <th className="py-2 pr-3">Product</th>
@@ -230,7 +230,7 @@ export default async function MatchPage({ searchParams }: Props) {
           <p className="text-sm text-neutral-500">Nothing waiting.</p>
         ) : (
           <div className="overflow-x-auto">
-            <table className="w-full border-collapse text-sm">
+            <table className="w-full min-w-[880px] border-collapse text-sm">
               <thead>
                 <tr className="border-b border-neutral-400 text-left text-xs uppercase tracking-wide text-neutral-600">
                   <th className="py-2 pr-3">Brand</th>
@@ -271,7 +271,7 @@ export default async function MatchPage({ searchParams }: Props) {
           <p className="mb-3 text-sm text-neutral-500">No aliases cached yet.</p>
         ) : (
           <div className="overflow-x-auto">
-            <table className="w-full border-collapse text-sm">
+            <table className="w-full min-w-[880px] border-collapse text-sm">
               <thead>
                 <tr className="border-b border-neutral-400 text-left text-xs uppercase tracking-wide text-neutral-600">
                   <th className="py-2 pr-3">Alias</th>
