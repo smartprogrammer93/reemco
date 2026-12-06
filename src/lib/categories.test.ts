@@ -21,7 +21,7 @@ import {
   liveCardsLabel,
 } from "@/lib/categories";
 
-describe("REEA-1268 D-1 — the eight approved category surfaces", () => {
+describe("REEA-1268 D-1 — the approved category surfaces", () => {
   it("ships exactly the approved slugs in browse order", () => {
     expect(CATEGORY_SLUGS).toEqual([
       "laptops",
@@ -32,8 +32,16 @@ describe("REEA-1268 D-1 — the eight approved category surfaces", () => {
       "refrigerators",
       "tv",
       "pharmacy",
+      // REEA-1796 — the seven Phase-2 browse surfaces the home grid links to.
+      "gaming",
+      "appliances",
+      "beauty",
+      "home",
+      "grocery",
+      "audio",
+      "watches",
     ]);
-    expect(CATEGORY_SURFACES).toHaveLength(8);
+    expect(CATEGORY_SURFACES).toHaveLength(15);
   });
 
   it("gives every surface a live seed-term list and EN/AR labels", () => {

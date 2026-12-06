@@ -1,0 +1,61 @@
+/**
+ * Pins the home autocomplete contract (H-03): ≤8 rows, at least two
+ * characters, EN and AR matching, and coverage of products, brands and
+ * categories for a short prefix.
+ */
+import { describe, expect, it } from "vitest";
+import { foldForSuggest, suggest } from "@/lib/search/suggest";
+
+describe("home autocomplete — H-03", () => {
+  it("returns nothing below two characters", () => {
+    expect(suggest("i", "en")).toEqual([]);
+    expect(suggest("", "en")).toEqual([]);
+  });
+
+  it("caps the list at eight rows", () => {
+    expect(suggest("a", "en")).toEqual([]);
+    expect(suggest("sa", "en").length).toBeLessThanOrEqual(8);
+    expect(suggest("iphone", "en").length).toBeLessThanOrEqual(8);
+  });
+
+  it("covers products, brands and categories for a short prefix", () => {
+    const kinds = new Set(suggest("ip", "en").map((row) => row.kind));
+    expect(kinds.has("product")).toBe(true);
+    expect(kinds.has("brand")).toBe(true);
+    expect(kinds.has("category")).toBe(true);
+  });
+
+  it("matches Arabic script, folded alef and Arabic-Indic digits", () => {
+    const ar = suggest("ايفون", "ar");
+    expect(ar.length).toBeGreaterThan(0);
+    expect(ar[0].label).toContain("آيفون");
+    expect(suggest("آيفون", "ar").length).toBeGreaterThan(0);
+  });
+
+  it("matches a transliterated Arabic query", () => {
+    const rows = suggest("ghassala", "en");
+    expect(rows.some((row) => row.query === "Washing machine")).toBe(true);
+  });
+
+  it("routes a category suggestion to its browse page", () => {
+    const rows = suggest("tv", "en");
+    const category = rows.find((row) => row.kind === "category");
+    expect(category?.href).toMatch(/^\/c\//);
+  });
+
+  it("routes a product or brand suggestion to a search", () => {
+    const rows = suggest("iphone", "en");
+    const product = rows.find((row) => row.kind === "product");
+    expect(product?.href).toMatch(/^\/results\?q=/);
+  });
+
+  it("localises the row label for the page locale", () => {
+    const en = suggest("iphone", "en")[0];
+    const ar = suggest("iphone", "ar")[0];
+    expect(en.label).not.toBe(ar.label);
+  });
+
+  it("folds Arabic-Indic digits into the comparison form", () => {
+    expect(foldForSuggest("آيفون ١٧ برو")).toContain("17");
+  });
+});

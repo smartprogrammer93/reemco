@@ -112,8 +112,9 @@ const TV_ACCESSORY_RE =
   /\b(?:backlights?|sound\s?bars?|remotes?|brackets?|mount(?:s|ing)?|antennas?|tv\s?box(?:es)?|streaming\s+box(?:es)?|set[-\s]?top\s+box(?:es)?|media\s+(?:box|player)s?|apple\s+tv|chromecast|fire\s+tv\s+sticks?|tv\s+sticks?|led\s+strips?|light\s?strips?)\b/i;
 
 /**
- * The eight approved surfaces (REEA-1268 D-1). Order is the browse order the
- * homepage module renders; every surface is live at query time.
+ * The fifteen approved surfaces (REEA-1268 D-1 + the seven Phase-2 browse
+ * surfaces added for REEA-1796). Order is the browse order; every surface is
+ * live at query time.
  *
  * Membership lines, one per slug (the ticket asks for this map in a comment):
  *   laptops             -> laptop, macbook
@@ -124,6 +125,13 @@ const TV_ACCESSORY_RE =
  *   refrigerators       -> refrigerator, fridge, freezer
  *   tv                  -> television, tv, smart tv
  *   pharmacy            -> vitamin c, antiseptic, sunscreen
+ *   gaming              -> gaming pc, playstation 5, gaming monitor
+ *   appliances          -> washing machine, refrigerator, air fryer
+ *   beauty              -> skincare, nivea cream, sunscreen
+ *   home                -> sofa, bed, dining table
+ *   grocery             -> basmati rice, olive oil, lulu rice
+ *   audio               -> headphones, airpods, speaker
+ *   watches             -> smart watch, apple watch, casio watch
  *
  * REEA-1296 — the pharmacy seed terms were "pharmacy" and "medicine", which
  * are SUBJECT words: the only lane that answered them was Jarir (a bookstore),
@@ -240,6 +248,106 @@ export const CATEGORY_SURFACES: readonly CategorySurface[] = [
     blurb: {
       en: "Everyday pharmacy packs from the pharmacy lanes, collected live.",
       ar: "منتجات الصيدلية اليومية من متاجر الصيدلية، تُجمع مباشرة.",
+    },
+  },
+  /*
+   * The seven Phase-2 browse surfaces the home page links to (REEA-1796 H-05,
+   * docs/specs/home.md §1 item 4). Seeds are the category-intent rows of the
+   * PM's top-500 list (`docs/queries/top500.csv`), so the shelf opens on a
+   * query Kuwaiti shoppers actually type instead of an invented term.
+   *
+   * A tile is navigation; the merchandise stays live. No count is claimed on
+   * the tile until the catalog can supply one (spec §2: no invented numbers).
+   */
+  {
+    slug: "gaming",
+    label: { en: "Gaming", ar: "الألعاب" },
+    queries: ["gaming pc", "playstation 5", "gaming monitor"],
+    match: has(
+      /gaming|playstation|\bps5\b|\bxbox\b|nintendo|\bconsole\b|\bcontroller\b|\bgpu\b|كمبيوتر العاب|بلايستيشن|قيمنق|يد تحكم/i,
+    ),
+    // A game disc is software, not the console shelf; a chair is furniture.
+    exclude: /\b(game|games|gaming chair|gaming desk|mouse ?pad)\b/i,
+    blurb: {
+      en: "Consoles, gaming PCs and monitors from Kuwait retailers.",
+      ar: "أجهزة ألعاب وحواسيب وشاشات قيمنق من متاجر الكويت.",
+    },
+  },
+  {
+    slug: "appliances",
+    label: { en: "Home appliances", ar: "أجهزة منزلية" },
+    queries: ["washing machine", "refrigerator", "air fryer"],
+    match: has(
+      /washing|washer|refrigerat|fridge|freezer|air\s?fryer|airfryer|microwave|\boven\b|dishwasher|vacuum|blender|kettle|toaster|غسالة|ثلاجة|قلاية|فرن|ميكروويف|مكنسة|خلاط/i,
+    ),
+    // Printed matter and grocery bags ride appliance queries; neither is an
+    // appliance. A fridge magnet is not a fridge either.
+    exclude: /\b(books?|edition|guide|handbook|stickers?|bags?|zipper|magnet|mat|liner)\b/i,
+    blurb: {
+      en: "Large and small appliances compared live across Kuwait stores.",
+      ar: "أجهزة منزلية كبيرة وصغيرة مقارنة مباشرة عبر متاجر الكويت.",
+    },
+  },
+  {
+    slug: "beauty",
+    label: { en: "Beauty", ar: "الجمال" },
+    queries: ["skincare", "nivea cream", "sunscreen"],
+    match: has(
+      /skin|cream|serum|lipstick|makeup|mascara|perfume|shampoo|lotion|sunscreen|nivea|moisturi|cleanser|كريم|مكياج|عطر|شامبو|واقي|مرطب/i,
+    ),
+    exclude: PRINTED_MATTER_RE,
+    blurb: {
+      en: "Skincare, haircare and fragrance from the Kuwait pharmacy lanes.",
+      ar: "العناية بالبشرة والشعر والعطور من متاجر الصيدلية في الكويت.",
+    },
+  },
+  {
+    slug: "home",
+    label: { en: "Home & furniture", ar: "المنزل والأثاث" },
+    queries: ["sofa", "bed", "dining table"],
+    match: has(
+      /sofa|sofa set|\bbed\b|mattress|\btables?\b|\bchairs?\b|curtain|\brug\b|carpet|wardrobe|\bshelf\b|كنبة|سرير|طاولة|كرسي|سجاد|ستائر|خزانة/i,
+    ),
+    exclude: PRINTED_MATTER_RE,
+    blurb: {
+      en: "Furniture and home essentials priced across Kuwait retailers.",
+      ar: "أثاث ومستلزمات المنزل بأسعار من متاجر الكويت.",
+    },
+  },
+  {
+    slug: "grocery",
+    label: { en: "Grocery", ar: "البقالة" },
+    queries: ["basmati rice", "olive oil", "lulu rice"],
+    match: has(
+      /\brice\b|\boil\b|\bmilk\b|\bwater\b|\bflour\b|\bsugar\b|\btea\b|coffee|\bdates\b|رز|أرز|زيت|حليب|ماء|طحين|سكر|شاي|قهوة|تمر/i,
+    ),
+    exclude: PRINTED_MATTER_RE,
+    blurb: {
+      en: "Everyday grocery staples from Kuwait supermarkets.",
+      ar: "مواد البقالة اليومية من جمعيات ومتاجر الكويت.",
+    },
+  },
+  {
+    slug: "audio",
+    label: { en: "Audio", ar: "الصوتيات" },
+    queries: ["headphones", "airpods", "speaker"],
+    match: has(/headphone|earbud|airpod|\bspeaker\b|sound\s?bar|audio|سماع|مكبر|صوتيات/i),
+    exclude: PRINTED_MATTER_RE,
+    blurb: {
+      en: "Headphones, earbuds and speakers compared live in Kuwait.",
+      ar: "سماعات وأذنيات ومكبرات صوت مقارنة مباشرة في الكويت.",
+    },
+  },
+  {
+    slug: "watches",
+    label: { en: "Watches", ar: "الساعات" },
+    queries: ["smart watch", "apple watch", "casio watch"],
+    match: has(/\bwatch\b|smartwatch|ساعة|ساعات/i),
+    // A strap, band, charger or case says "watch" but is not the watch.
+    exclude: /\b(watch\s+(?:band|strap|charger|case|cover)|band|strap)\b/i,
+    blurb: {
+      en: "Smart watches and classic watches from Kuwait retailers.",
+      ar: "ساعات ذكية وساعات كلاسيكية من متاجر الكويت.",
     },
   },
 ];

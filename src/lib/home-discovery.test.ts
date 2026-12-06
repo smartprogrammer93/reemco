@@ -161,6 +161,13 @@ describe("buildHomeDiscovery (REEA-1070 AC1)", () => {
       "refrigerators",
       "tv",
       "pharmacy",
+      "gaming",
+      "appliances",
+      "beauty",
+      "home",
+      "grocery",
+      "audio",
+      "watches",
     ]);
     for (const item of data.categories.items) {
       expect(item).not.toHaveProperty("count");
@@ -242,9 +249,9 @@ describe("categoryOfTitle (REEA-1070 AC1 / REEA-1268)", () => {
     // Pharmacy accepts its seed terms' own scoped shelf on the category page,
     // so a title-only classifier does not claim an arbitrary product for it.
     expect(categoryOfTitle("Panadol Extra 24 Tablets")).toBeNull();
-    // The eight-surface browse taxonomy replaced the old six-rule classifier:
-    // a console is not one of the approved browse surfaces.
-    expect(categoryOfTitle("PlayStation 5 Console")).toBeNull();
-    expect(categoryOfTitle("Country XL Organic Basmati Rice")).toBeNull();
+    // The browse taxonomy is a navigation map: a console belongs to Gaming and
+    // a rice bag to Grocery once those surfaces exist (REEA-1796).
+    expect(categoryOfTitle("PlayStation 5 Console")).toBe("gaming");
+    expect(categoryOfTitle("Country XL Organic Basmati Rice")).toBe("grocery");
   });
 });

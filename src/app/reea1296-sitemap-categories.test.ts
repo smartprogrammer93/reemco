@@ -67,7 +67,7 @@ describe("REEA-1296 AC3 — sitemap lists the category landing pages", () => {
       expect(parsed.origin).toBe(DEFAULT_SITE_ORIGIN);
     }
     // One canonical URL per surface — no duplicate /c/ entries.
-    expect(new Set(categoryPaths).size).toBe(8);
+    expect(new Set(categoryPaths).size).toBe(CATEGORY_SURFACES.length);
   });
 
   it("still lists the core pages and the query/product surfaces", async () => {

@@ -77,10 +77,10 @@ async function renderModules(locale: "en" | "ar") {
 
 describe("REEA-1323 home category index carries no count", () => {
   for (const locale of ["en", "ar"] as const) {
-    it(`${locale.toUpperCase()}: eight links, no numeric token, arrow intact`, async () => {
+    it(`${locale.toUpperCase()}: every surface linked, no numeric token, arrow intact`, async () => {
       const { container } = await renderModules(locale);
       const links = [...container.querySelectorAll("a.rc-cat")];
-      expect(links).toHaveLength(8);
+      expect(links).toHaveLength(CATEGORY_SURFACES.length);
       const prefix = locale === "ar" ? "/ar" : "";
       expect(links.map((a) => a.getAttribute("href"))).toEqual(
         CATEGORY_SURFACES.map((def) => `${prefix}/c/${def.slug}`),

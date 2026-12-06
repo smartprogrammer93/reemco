@@ -15,10 +15,20 @@ export function CategoryTile({
   locale: Locale;
   href: string;
   label: string;
-  count: number;
+  /**
+   * Products in this category. Omitted until the catalog can supply a real
+   * number: the tile then renders no count line rather than inventing one
+   * (docs/specs/home.md §2).
+   */
+  count?: number;
   illustrationSrc: string;
 }) {
-  const countLabel = locale === "ar" ? `${count} منتجًا` : `${formatInt(count)} products`;
+  const countLabel =
+    count === undefined
+      ? null
+      : locale === "ar"
+        ? `${count} منتجًا`
+        : `${formatInt(count)} products`;
   return (
     <a
       href={href}
@@ -28,7 +38,9 @@ export function CategoryTile({
         <img src={illustrationSrc} alt="" className="h-[64px] w-[64px] object-contain md:h-[88px] md:w-[88px]" />
       </span>
       <span className="text-[13.5px] font-semibold leading-tight text-ink md:text-[15px]">{label}</span>
-      <span className="numeric text-[11.5px] text-ink-subtle">{countLabel}</span>
+      {count !== undefined ? (
+        <span className="numeric text-[11.5px] text-ink-subtle">{countLabel}</span>
+      ) : null}
       <svg
         viewBox="0 0 16 16"
         width="14"
