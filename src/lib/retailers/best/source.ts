@@ -19,6 +19,7 @@ import { BASE_URL, OCC_BASE, SEARCH_FIELDS, parseOccProduct, parseOccSearch, sea
 
 const PAGE_SIZE = 100;
 const MAX_PAGES = 400;
+const REQUEST_TIMEOUT_MS = 60_000;
 
 function searchUrl(page: number): string {
   const params = new URLSearchParams({
@@ -61,7 +62,7 @@ export const bestSource: RetailerSource = {
     let seen = 0;
     let pages = 1;
     for (let page = 0; page < Math.min(pages, MAX_PAGES); page += 1) {
-      const response = await ctx.fetch(searchUrl(page));
+      const response = await ctx.fetch(searchUrl(page), { signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS) });
       if (!response.ok) throw new Error(`Best OCC search answered HTTP ${response.status}`);
       const payload = await response.json();
       if (page === 0) pages = searchPageCount(payload) || 1;
@@ -79,7 +80,7 @@ export const bestSource: RetailerSource = {
   async getProduct(ref: ProductRef, ctx: IngestContext): Promise<RawProduct | null> {
     const code = codeFromRef(ref);
     if (!code) return null;
-    const response = await ctx.fetch(productUrl(code));
+    const response = await ctx.fetch(productUrl(code), { signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS) });
     if (response.status === 404) return null;
     if (!response.ok) throw new Error(`Best OCC product ${code} answered HTTP ${response.status}`);
     return parseOccProduct(await response.json(), ctx.now());
@@ -88,7 +89,7 @@ export const bestSource: RetailerSource = {
   async refreshOffer(ref: OfferRef, ctx: IngestContext): Promise<RawProduct | null> {
     const code = codeFromRef(ref);
     if (!code) return null;
-    const response = await ctx.fetch(productUrl(code));
+    const response = await ctx.fetch(productUrl(code), { signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS) });
     if (response.status === 404) return null;
     if (!response.ok) throw new Error(`Best OCC product ${code} answered HTTP ${response.status}`);
     return parseOccProduct(await response.json(), ctx.now());

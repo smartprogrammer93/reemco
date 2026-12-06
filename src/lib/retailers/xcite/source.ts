@@ -35,6 +35,7 @@ const MAX_HITS_PER_QUERY = PAGE_SIZE * 10;
 const COUNT_BATCH = 40;
 const PAGE_BATCH = 20;
 const MAX_SPLIT_DEPTH = 12;
+const REQUEST_TIMEOUT_MS = 60_000;
 
 interface Bucket {
   lo: number;
@@ -81,6 +82,7 @@ function splitOf(bucket: Bucket): Bucket[] | null {
 async function postQueries(ctx: IngestContext, queries: AlgoliaQuery[]): Promise<unknown[]> {
   const response = await ctx.fetch(ALGOLIA_PROXY_URL, {
     method: "POST",
+    signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
     headers: { "content-type": "application/json", accept: "application/json" },
     body: JSON.stringify({ requests: queries }),
   });
@@ -134,7 +136,9 @@ async function readProductPage(
   ctx: IngestContext,
   sourceUrl: string,
 ): Promise<RawProduct | null> {
-  const response = await ctx.fetch(`${baseUrl}/${encodeURIComponent(slug)}/p`);
+  const response = await ctx.fetch(`${baseUrl}/${encodeURIComponent(slug)}/p`, {
+    signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+  });
   if (response.status === 404) return null;
   if (!response.ok) throw new Error(`Xcite ${sourceUrl} answered HTTP ${response.status}`);
   const html = await response.text();
