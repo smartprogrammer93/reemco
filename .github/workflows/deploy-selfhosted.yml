@@ -128,7 +128,7 @@ jobs:
           set -euo pipefail
           TARGET="${{ secrets.DEPLOY_USER || 'deploy' }}@${{ secrets.DEPLOY_HOST }}"
           SSH="ssh -o BatchMode=yes -o ConnectTimeout=15 -o StrictHostKeyChecking=yes -i ~/.ssh/id_ed25519"
-          $SSH "$TARGET" 'sudo mkdir -p /opt/reemco/scripts /opt/reemco/src && sudo chown -R $(id -u):$(id -g) /opt/reemco'
+          $SSH "$TARGET" 'sudo mkdir -p /opt/reemco/scripts /opt/reemco/src /opt/reemco/systemd && sudo chown -R $(id -u):$(id -g) /opt/reemco'
           scp -o BatchMode=yes -o ConnectTimeout=15 -o StrictHostKeyChecking=yes -i ~/.ssh/id_ed25519 \
             infra/compose.prod.yml infra/Caddyfile "$TARGET:/opt/reemco/"
           scp -o BatchMode=yes -o ConnectTimeout=15 -o StrictHostKeyChecking=yes -i ~/.ssh/id_ed25519 \
@@ -141,24 +141,13 @@ jobs:
             infra/scripts/link-smoke.sh \
             infra/scripts/pg-backup.sh \
             "$TARGET:/opt/reemco/scripts/"
-          $SSH "$TARGET" 'chmod +x /opt/reemco/scripts/*.sh'
-
-      # P1.1 — the nightly catalog pg_dump timer. The unit files are versioned
-      # here and installed idempotently on every deploy, so the schedule exists
-      # on any box this pipeline has ever touched (a fresh box gets it from
-      # ansible's timer list, not from a hand edit).
-      - name: Install the catalog pg_dump timer
-        run: |
-          set -euo pipefail
-          TARGET="${{ secrets.DEPLOY_USER || 'deploy' }}@${{ secrets.DEPLOY_HOST }}"
-          SSH="ssh -o BatchMode=yes -o ConnectTimeout=15 -o StrictHostKeyChecking=yes -i ~/.ssh/id_ed25519"
+          # P1.1 — the versioned systemd units. deploy.sh installs the catalog
+          # backup timer from here while it is already running as root (its sudo
+          # allow-list carries deploy.sh, not systemctl), so the deploy user
+          # gains no general unit control.
           scp -o BatchMode=yes -o ConnectTimeout=15 -o StrictHostKeyChecking=yes -i ~/.ssh/id_ed25519 \
-            infra/systemd/reemco-pg-backup.service infra/systemd/reemco-pg-backup.timer \
-            "$TARGET:/tmp/"
-          $SSH "$TARGET" 'sudo install -m 0644 /tmp/reemco-pg-backup.service /tmp/reemco-pg-backup.timer /etc/systemd/system/ \
-            && sudo systemctl daemon-reload \
-            && sudo systemctl enable --now reemco-pg-backup.timer \
-            && systemctl list-timers reemco-pg-backup.timer --no-pager'
+            infra/systemd/* "$TARGET:/opt/reemco/systemd/"
+          $SSH "$TARGET" 'chmod +x /opt/reemco/scripts/*.sh'
 
       # Build the artifact ON THE BOX from the exact pushed tree (no registry
       # credentials there). A rollback whose image is still cached skips the

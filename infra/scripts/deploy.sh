@@ -143,6 +143,25 @@ if [ ! -f "$DB_ENV" ]; then
   log "created $DB_ENV with a new catalog database credential"
 fi
 
+# P1.1 — install and enable the versioned catalog-backup timer. deploy.sh runs
+# as root (the deploy user's sudo allow-list carries this script, not systemctl),
+# so the units shipped to /opt/reemco/systemd are installed here; a fresh box
+# gets the same units from the ansible playbook. A failure is a warning, not a
+# deploy failure: the timer is not in the shopper path.
+install_backup_timer() {
+  local src=/opt/reemco/systemd dest=/etc/systemd/system
+  [ -f "$src/reemco-pg-backup.service" ] || return 0
+  install -m 0644 "$src/reemco-pg-backup.service" "$dest/reemco-pg-backup.service" || return 1
+  install -m 0644 "$src/reemco-pg-backup.timer" "$dest/reemco-pg-backup.timer" || return 1
+  systemctl daemon-reload || return 1
+  systemctl enable --now reemco-pg-backup.timer || return 1
+}
+if install_backup_timer; then
+  log "catalog backup timer installed and enabled"
+else
+  log "warning: could not install/enable the catalog backup timer"
+fi
+
 # One deploy at a time. A half-applied slot switch is worse than a queued run.
 mkdir -p "$(dirname "$LOCK")"
 exec 9>"$LOCK"
