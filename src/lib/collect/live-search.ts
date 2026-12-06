@@ -206,6 +206,7 @@ import type { ServeKind } from "@/lib/metrics";
 // lane-health state (see ./lane-health.ts).
 import {
   DEFAULT_RETIRED_LANES,
+  disabledLaneNames,
   LANE_CANARY_QUERY,
   laneFailureCause,
 } from "@/lib/collect/lane-health";
@@ -285,9 +286,6 @@ import {
   RESULTS_COMPLETION_BUDGET_MS,
   STAGE_TAIL_HEADROOM_MS,
 } from "./completion-clock";
-// REEA-1746 — the crawler serve lane budget (which lanes a bot serve does
-// not ask, and why). Policy, not catalogue: see ./crawler-lane-budget.ts.
-import { isCrawlerSkippedLane } from "./crawler-lane-budget";
 /**
  * REEA-1516 AC-2 — grace the finalized document gets for the shared-store reads
  * that ride the fan-out (the ≤24 h fill pool and the observation roll-up).
@@ -7889,17 +7887,19 @@ function probeStagedRun(query: string, opts: StagedCollectOptions): StagedRunPro
     ...DEFAULT_RETIRED_LANES.filter((m) => !readmitted.has(m)),
     ...(opts.retiredLanes ?? []),
   ]);
+  // REEA-1770 — the Kuwait-only scope rule is applied FIRST and is absolute:
+  // a disabled lane is never contacted on any surface (home, results, PDP,
+  // deals, price-drops), so no SAR/EGP/AED offer can reach a shopper page.
+  // Neither the canary nor a stored retirement record can re-admit one.
+  // REEA-1746's crawler lane budget is gone (plan §2.5): bots now see the same
+  // Kuwait stores as shoppers, because there is no per-serve-kind skip left.
+  const disabled = new Set<string>(disabledLaneNames());
   const collectors = (country
     ? COLLECTORS.filter((c) => c.country === country)
     : COLLECTORS
   )
-    .filter((c) => !retired.has(c.merchant))
-    // REEA-1746 — a crawler serve does not ask the lanes whose own hop
-    // chain cannot answer inside the crawler document clock (see
-    // ./crawler-lane-budget.ts for the measured list and why). A skipped lane
-    // is simply absent from the run notes, so the coverage line never claims
-    // it was checked; shopper serves keep the full fan-out.
-    .filter((c) => !(opts.collapseStages === true && isCrawlerSkippedLane(c.merchant)));
+    .filter((c) => !disabled.has(c.merchant))
+    .filter((c) => !retired.has(c.merchant));
   const cache = opts.cache ?? (opts.fetchImpl ? NO_CACHE : defaultQueryCache);
   // REEA-510 — same injected-fetch isolation as NO_CACHE above: stubbed runs
   // observe only their own hops; production runs share the last-seen store.

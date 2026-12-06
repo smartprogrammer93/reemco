@@ -18,7 +18,9 @@ import {
 // REEA-1078 S2 — statically retired lanes are deliberately absent from the
 // default fan-out; the dispatch guard excludes them (they stay declared and
 // tested in COLLECTORS; re-admission is the canary path).
-import { DEFAULT_RETIRED_LANES } from "@/lib/collect/lane-health";
+// REEA-1770 — the six DISABLED lanes (Recovery Plan §2.5) are never
+// dispatched either, so they are absent from the converged notes too.
+import { DEFAULT_RETIRED_LANES, isDisabledLane } from "@/lib/collect/lane-health";
 
 function jsonResponse(body: unknown): Response {
   return new Response(JSON.stringify(body), { headers: { "content-type": "application/json" } });
@@ -220,7 +222,7 @@ describe("REEA-262 staged adapter dispatch", () => {
     // REEA-378 batch three and the REEA-557 batch five first wave included)
     // must appear in the converged notes.
     const expected = COLLECTORS.map((c) => c.merchant).filter(
-      (m) => !DEFAULT_RETIRED_LANES.includes(m),
+      (m) => !DEFAULT_RETIRED_LANES.includes(m) && !isDisabledLane(m),
     );
     expect(new Set(snap.notes.map((n) => n.merchant))).toEqual(new Set(expected));
 
@@ -228,13 +230,12 @@ describe("REEA-262 staged adapter dispatch", () => {
     // one must also have answered with parsed hits and no error note.
     // REEA-1447 — Alghanim Electronics is retired this cycle (CEO D2 on
     // REEA-1446), so it is not dispatched and contributes no note.
+    // REEA-1770 — Aster Pharmacy, Nahdi, Danube Home and BinSina are DISABLED
+    // lanes (Recovery Plan §2.5), so the served tail adapters asserted here are
+    // the Kuwait lanes that remain in the fan-out.
     for (const merchant of [
       "Quadra Stores",
       "Lulu Hypermarket",
-      "Aster Pharmacy",
-      "Nahdi",
-      "Danube Home",
-      "BinSina",
     ]) {
       const note = snap.notes.find((n) => n.merchant === merchant);
       expect(note?.hits, `${merchant} must contribute hits`).toBeGreaterThan(0);

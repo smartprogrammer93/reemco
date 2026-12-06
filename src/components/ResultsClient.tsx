@@ -79,7 +79,6 @@ import {
   offerMarket,
   sortOffersByMarket,
 } from "@/lib/market";
-import { merchantMarketCode } from "@/lib/collect/coverage";
 // REEA-1450 — the Kuwait-first market floor: the payload's own tier, the stable
 // partition and the document-level zero-in-market fact. The renderer only
 // reads them; it never invents a second definition.
@@ -1501,20 +1500,18 @@ function SelectionRow({
   /** REEA-1359 / Mizan §4.2 — per-filter counts on every chip. */
   counts?: FilterCounts | null;
 }) {
-  // REEA-1069 — the Direction A filter/market bar: six controls, two rows at
-  // 375, selected state with a check glyph + aria-pressed. The controls filter
-  // the already-loaded live payload IN PLACE (REEA-291 AC4); Refresh is the
-  // one explicit action that re-runs the collection.
+  // REEA-1069 — the Direction A filter bar. REEA-1770 — the market chips are
+  // gone (Kuwait is the only served market); what is left is the In stock
+  // filter and Refresh. The controls filter the already-loaded live payload IN
+  // PLACE (REEA-291 AC4); Refresh is the one explicit action that re-runs the
+  // collection.
   return (
     <FilterBar
-      country={country}
       showOutOfStock={showOutOfStock}
-      onSelectCountry={onSelectCountry}
       onToggleStock={onToggleStock}
       onRefresh={onRefresh}
       locale={locale}
       hiddenByStock={hiddenByStock}
-      hiddenByCountry={hiddenByCountry}
       counts={counts}
     />
   );
@@ -2341,15 +2338,12 @@ function CoverageNames({ names, ar }: { names: string[]; ar: boolean }) {
         <span key={`sep-${i}`}>{ar ? " و" : i === shown.length - 1 && rest === 0 ? " and " : ", "}</span>,
       );
     }
-    // REEA-1142 AC4 — a lane that answers from another market says so in the
-    // coverage sentence ("Danube Home · Saudi Arabia"), so its rows are never
-    // read as Kuwait coverage.
-    const market = merchantMarketCode(name);
-    const marketSuffix = market && market !== "KW" ? ` · ${marketName(market, ar ? "ar" : "en")}` : "";
+    // REEA-1770 — no foreign-market suffix any more: every dispatched lane is
+    // a Kuwait storefront (the four lanes the suffix named are disabled), so
+    // the coverage sentence names Kuwait stores only.
     out.push(
       <bdi key={`name-${i}`} className="lat">
         {name}
-        {marketSuffix ? <span className="rc-market-coverage">{marketSuffix}</span> : null}
       </bdi>,
     );
   });

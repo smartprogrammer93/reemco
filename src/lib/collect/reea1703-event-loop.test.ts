@@ -18,12 +18,15 @@ import {
   collectLiveResultsStaged,
   resetDiscoveryCache,
 } from "@/lib/collect/live-search";
-import { DEFAULT_RETIRED_LANES } from "@/lib/collect/lane-health";
+import { DEFAULT_RETIRED_LANES, isDisabledLane } from "@/lib/collect/lane-health";
 import { yieldToEventLoop } from "@/lib/collect/event-loop";
 import { brandIsNamed, resolveBrand } from "@/lib/relevance";
 
 const KW_ADAPTER_COUNT = COLLECTORS.filter(
-  (c) => c.country === "KW" && !DEFAULT_RETIRED_LANES.includes(c.merchant),
+  (c) =>
+    c.country === "KW" &&
+    !DEFAULT_RETIRED_LANES.includes(c.merchant) &&
+    !isDisabledLane(c.merchant),
 ).length;
 
 function jsonResponse(body: unknown): Response {

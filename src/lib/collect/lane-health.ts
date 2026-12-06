@@ -87,6 +87,67 @@ export const DEFAULT_RETIRED_LANES: readonly string[] = [
 ];
 
 /**
+ * REEA-1770 — the Recovery Plan's Kuwait-only rule (plan §0.2 / §2.5): these
+ * lanes are NOT part of the served fan-out at all, on any surface.
+ *
+ * Why a separate list from `DEFAULT_RETIRED_LANES`: retirement is a health
+ * verdict and the daily canary re-admits a lane the day its storefront answers
+ * a priced card. These six are off the shelf for a SCOPE reason, not a health
+ * one, so no canary may bring them back. When a lane returns — Jarir as
+ * `jarir.com/kw-en`, Amazon as Amazon.ae — it comes back as a NEW collector
+ * with its own Kuwait-scoped adapter, and this entry goes away with it.
+ *
+ *  - Jarir (jarir.com, SA) — Saudi storefront, SAR prices. Plan §2.5.
+ *  - Amazon.eg — Egyptian storefront, EGP prices. Plan §2.5 (Amazon.ae ships
+ *    to Kuwait later, Wave 2, and is a different lane).
+ *  - Nahdi — Saudi pharmacy (nahdi.sa), SAR prices. Plan §2.5.
+ *  - Danube Home — danube.sa, SAR prices (the `country: "KW"` tag on the
+ *    adapter was a currency-derived guess; the storefront renders ر.س).
+ *  - Aster Pharmacy / BinSina — Kuwait storefronts, but the pharmacy aisles
+ *    are out of the launch shelf's scope (plan §2.5 names them explicitly).
+ *
+ * Dispatch skips them before the retirement/readmission sets are applied, so
+ * neither the canary nor a stored retirement record can put them back. The
+ * adapter, parser and fixture tests stay declared in COLLECTORS.
+ */
+export const DISABLED_LANES: readonly { merchant: string; reason: string }[] = [
+  {
+    merchant: "Jarir",
+    reason: "Saudi storefront (jarir.com), SAR prices — not Kuwait (plan §2.5)",
+  },
+  {
+    merchant: "Amazon.eg",
+    reason: "Egyptian storefront, EGP prices — not Kuwait (plan §2.5)",
+  },
+  {
+    merchant: "Nahdi",
+    reason: "Saudi pharmacy (nahdi.sa), SAR prices — not Kuwait (plan §2.5)",
+  },
+  {
+    merchant: "Danube Home",
+    reason: "Saudi storefront (danube.sa), SAR prices — not Kuwait (plan §2.5)",
+  },
+  {
+    merchant: "Aster Pharmacy",
+    reason: "Kuwait storefront, pharmacy aisle out of launch scope (plan §2.5)",
+  },
+  {
+    merchant: "BinSina",
+    reason: "Kuwait storefront, pharmacy aisle out of launch scope (plan §2.5)",
+  },
+];
+
+/** The lane names the served fan-out never contacts, in declaration order. */
+export function disabledLaneNames(): readonly string[] {
+  return DISABLED_LANES.map((l) => l.merchant);
+}
+
+/** Is this lane off the shelf by scope policy? Never re-admitted by a canary. */
+export function isDisabledLane(merchant: string): boolean {
+  return DISABLED_LANES.some((l) => l.merchant === merchant);
+}
+
+/**
  * REEA-1221 — the reason string a code-level retirement carries. It is policy,
  * not evidence, so a persisted record with this reason must not outlive the
  * policy: when a lane leaves DEFAULT_RETIRED_LANES the stale record is ignored

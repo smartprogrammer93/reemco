@@ -55,11 +55,11 @@ export default function ResultsStickySearch({
   const [pendingCountry, setPendingCountry] = useState<CountryCode | null>(country ?? null);
   const [pendingStock, setPendingStock] = useState(!showOutOfStock);
 
-  // REEA-1359 — the applied-filter count the sticky trigger names. A results
-  // page carries three view filters: the market selection, the stock selection
-  // and the query itself; the sheet edits the first two and Apply commits them.
-  const activeFilters =
-    (country !== null ? 1 : 0) + (showOutOfStock ? 0 : 1) + (query.length > 0 ? 1 : 0);
+  // REEA-1359 — the applied-filter count the sticky trigger names. REEA-1770 —
+  // the market selection is no longer a filter (Kuwait is the only served
+  // market), so the page carries the stock filter and the query itself; the
+  // sheet edits the stock filter and Apply commits it.
+  const activeFilters = (showOutOfStock ? 0 : 1) + (query.length > 0 ? 1 : 0);
 
   useEffect(() => {
     // REEA-1359 — a scroll/resize check, not an IntersectionObserver on one
@@ -205,22 +205,10 @@ export default function ResultsStickySearch({
       >
         <h2 className="rc-filter-sheet-title">{t.filtersSheetTitle}</h2>
         <div className="rc-filter-sheet-rows">
-          {[
-            { code: null as CountryCode | null, label: t.filterAll },
-            { code: "KW" as CountryCode, label: t.countryKW },
-            { code: "SA" as CountryCode, label: t.filterSaudi },
-            { code: "EG" as CountryCode, label: t.countryEG },
-          ].map((row) => (
-            <label key={row.code ?? "all"} className="rc-filter-sheet-row">
-              <input
-                type="checkbox"
-                className="rc-filter-sheet-check"
-                checked={pendingCountry === row.code}
-                onChange={() => setPendingCountry(row.code)}
-              />
-              <span>{row.label}</span>
-            </label>
-          ))}
+          {/* REEA-1770 — the All / Kuwait / Saudi / Egypt market rows are gone
+              (Recovery Plan §2.5: Kuwait is the only served market, so there is
+              nothing to choose between). The sheet keeps the stock filter and
+              Refresh. */}
           <label className="rc-filter-sheet-row">
             <input
               type="checkbox"

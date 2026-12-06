@@ -227,22 +227,15 @@ export const COVERAGE_ORDER = [
 ] as const;
 
 /**
- * REEA-1142 AC4 — the storefront market of the lanes that are NOT Kuwait-
- * primary. The coverage sentence appends the market for these names, so a
- * Saudi lane's rows never read as Kuwait coverage. Kuwait-primary lanes need
- * no entry (home market); the map is presentation metadata over the adapter
- * country tags in live-search.ts, never a second catalog.
+ * REEA-1142 AC4 — the storefront market of a lane that is NOT Kuwait-primary.
+ *
+ * REEA-1770 — the four entries this map carried (Jarir, Nahdi, Danube Home,
+ * Amazon.eg) are all DISABLED lanes now (Recovery Plan §2.5), so every lane a
+ * shopper serve dispatches is a Kuwait storefront and the coverage sentence has
+ * no foreign market to name. The map and its lookup are gone with them: a lane
+ * that answers from another market would have to be re-introduced as a new
+ * collector, and the sentence would name its market again.
  */
-const MERCHANT_MARKET: Readonly<Record<string, "KW" | "SA" | "EG">> = {
-  Jarir: "SA",
-  Nahdi: "SA",
-  "Danube Home": "SA",
-  "Amazon.eg": "EG",
-};
-
-export function merchantMarketCode(name: string): "KW" | "SA" | "EG" | null {
-  return MERCHANT_MARKET[name] ?? null;
-}
 
 function coverageRank(merchant: string): number {
   const i = COVERAGE_ORDER.indexOf(merchant as (typeof COVERAGE_ORDER)[number]);
@@ -1049,13 +1042,17 @@ export function aggregateAlternativesFill(
    (ResultsClient.tsx); same dependency-light contract as the rest of this
    module (relevance.ts is pure string logic, browser-safe). */
 
-/** The four Kuwait-primary retailers the coverage status speaks for
- *  (REEA-793 B2). Fixed list, mirrors the COVERAGE_ORDER head — a plain name
- *  list, no registry, so a merchant is counted only when its OWN live offers
- *  actually rendered. */
+/** The Kuwait-primary retailers the coverage status speaks for (REEA-793 B2).
+ *  Fixed list, mirrors the COVERAGE_ORDER head — a plain name list, no
+ *  registry, so a merchant is counted only when its OWN live offers actually
+ *  rendered.
+ *
+ *  REEA-1770 — Jarir left the list with its Saudi storefront (Recovery Plan
+ *  §2.5). It is a DISABLED lane, so it can never answer a serve; keeping it
+ *  here would let a served page read "no Kuwait answer yet" while three
+ *  Kuwait-primary lanes had in fact answered. */
 export const KUWAIT_PRIMARY_MERCHANTS: readonly string[] = [
   "Xcite",
-  "Jarir",
   "Eureka",
   "Sultan Center",
 ];

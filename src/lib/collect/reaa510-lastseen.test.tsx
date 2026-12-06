@@ -229,7 +229,8 @@ describe("REEA-510 five-run coverage over the fixed query set", () => {
         // expensive (KD 325) — the flag leads the ladder, price orders inside
         // each tier (the other stubbed live listings rank cheapest-first).
         const card = snap.products.find((p) => p.offers.some((o) => o.merchant === "Xcite"));
-        expect(card?.offers.map((o) => o.merchant.slice(0, 3))).toEqual(["Jar", "Eur", "Sul", "Xci"]);
+        // REEA-1770 — Jarir is a DISABLED lane, so its snapshot row is gone.
+        expect(card?.offers.map((o) => o.merchant.slice(0, 3))).toEqual(["Eur", "Sul", "Xci"]);
       }
       if (run === 3) {
         // A fresh live answer replaces the fallback automatically…

@@ -80,7 +80,7 @@ describe("REEA-793 honesty flags", () => {
     expect(deviceLeadFlags("coffee machine", [row("Delonghi coffee machine", ["Sultan Center"])]).kuwaitPendingStatus).toBe(false);
   });
 
-  it("Kuwait-primary merchant list is the fixed four", () => {
-    expect([...KUWAIT_PRIMARY_MERCHANTS]).toEqual(["Xcite", "Jarir", "Eureka", "Sultan Center"]);
+  it("Kuwait-primary merchant list is the fixed Kuwait lanes (REEA-1770: Jarir-SA is disabled)", () => {
+    expect([...KUWAIT_PRIMARY_MERCHANTS]).toEqual(["Xcite", "Eureka", "Sultan Center"]);
   });
 });

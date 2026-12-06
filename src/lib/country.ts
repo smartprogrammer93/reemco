@@ -145,30 +145,30 @@ export function resolveCountrySelection(
 }
 
 /**
- * REEA-1177 AC 6d-1/6d-2 — the results page's market resolution. Unlike the
- * legacy helper, the no-selection default is Kuwait (the company's home
- * market), and `?market=ALL` is an explicit addressable ALL view. Order:
- * explicit `?market=` → legacy `?c=` → persisted cookie → Accept-Language
- * region hint → Kuwait. A copied URL reproduces the view because the chip
- * writes the same `market` param.
+ * REEA-1770 — Kuwait is the ONLY served market (Recovery Plan §2.5: "remove all
+ * non-Kuwait retailers from shopper surfaces… delete the Saudi/Egypt filters").
+ *
+ * The legacy resolution chain below still parses `?market=`, the legacy `?c=`,
+ * the persisted `rc_market` cookie and the Accept-Language region hint, so an
+ * old copied URL or a returning shopper's stale cookie cannot change what the
+ * site serves. Whatever it resolves to is clamped to Kuwait:
+ *
+ *  - `market=sa` / `market=eg` / `market=ALL` from a pre-1770 link → Kuwait;
+ *  - a persisted `rc_market=SA` cookie → Kuwait (nothing rewrites it, and
+ *    nothing has to: the served view no longer depends on it);
+ *  - `ar-SA` / `en-EG` Accept-Language hints → Kuwait.
+ *
+ * Returning a concrete "KW" (never null) is deliberate: the fan-out and the
+ * render both filter on it, so an offer whose storefront stamped SAR/EGP/AED
+ * is dropped from every surface (see `matchesCountry`).
  */
 export function resolveResultsMarket(
-  rawMarket: unknown,
-  rawLegacyC: unknown,
-  cookieRaw: unknown,
-  acceptLanguage: string | null | undefined,
+  _rawMarket: unknown,
+  _rawLegacyC: unknown,
+  _cookieRaw: unknown,
+  _acceptLanguage: string | null | undefined,
 ): CountryCode | null {
-  const readParam = (raw: unknown) => {
-    const param = Array.isArray(raw) ? raw[0] : raw;
-    return typeof param === "string" && param.trim() !== "" ? sanitizeMarket(param) : null;
-  };
-  const explicit = readParam(rawMarket) ?? readParam(rawLegacyC);
-  if (explicit === "ALL") return null;
-  if (explicit !== null) return explicit;
-  const cookie = normalizeMarketCookie(cookieRaw);
-  if (cookie === "ALL") return null;
-  if (cookie) return cookie;
-  return countryFromAcceptLanguage(acceptLanguage) ?? "KW";
+  return "KW";
 }
 
 /**

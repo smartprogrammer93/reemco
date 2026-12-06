@@ -53,12 +53,11 @@ import { computeLaneQuarantine, LANE_REQUIRED_FLOORS, zeroSuccessBreaches } from
 // REEA-1078 AC9 — lane reachability from the same zone status /api/echo reports.
 import { readUnreachableLanes } from "@/lib/collect/zone-status";
 import { COVERAGE_ORDER } from "@/lib/collect/coverage";
-// REEA-1746 — the crawler serve's lane budget and the clock it is judged
-// against live in leaf modules so the page path, the dispatch and the policy
-// cite ONE definition (see lib/collect/completion-clock.ts and
-// lib/collect/crawler-lane-budget.ts for the measured rationale).
+import { disabledLaneNames } from "@/lib/collect/lane-health";
+// REEA-1722 — the crawler document clock. REEA-1746's per-lane crawler budget
+// is gone (Recovery Plan §2.5): a bot serve now dispatches the same Kuwait
+// lanes as a shopper serve, so this page has one lane population, not two.
 import { CRAWLER_COMPLETION_BUDGET_MS as CRAWLER_CLOCK_MS } from "@/lib/collect/completion-clock";
-import { crawlerServeLaneSkips } from "@/lib/collect/crawler-lane-budget";
 import { MARKET_COOKIE, resolveResultsMarket } from "@/lib/country";
 import {
   countCrossMarketOffers,
@@ -468,14 +467,13 @@ export default async function ResultsPage({
     ...DEFAULT_RETIRED_LANES.filter((lane) => !readmittedLanes.includes(lane)),
     ...retiredLanes,
   ]);
-  // REEA-1746 — a crawler serve does not ask the lanes whose own hop chain
-  // cannot answer inside the crawler document clock (lib/collect/
-  // crawler-lane-budget.ts), so the strip's dispatched population must be the
-  // SAME set the fan-out used: otherwise a crawler document would reserve
-  // capacity for a lane that was never contacted. Shopper serves are unchanged.
-  const crawlerSkip = new Set(botServe ? crawlerServeLaneSkips() : []);
+  // REEA-1770 — the strip's population must be the SAME set the fan-out
+  // contacts: the disabled (non-Kuwait / out-of-scope) lanes are never asked,
+  // so they never reserve a slot or count as checked. This is the only lane
+  // subtraction left for a bot serve too (REEA-1746's crawler budget is gone).
+  const disabled = new Set<string>(disabledLaneNames());
   const queriedLanes = COVERAGE_ORDER.filter(
-    (lane) => !dispatchRetired.has(lane) && !crawlerSkip.has(lane),
+    (lane) => !disabled.has(lane) && !dispatchRetired.has(lane),
   );
   // REEA-1312 — the lane-health quarantine (PM §6.3: a lane below 50% weekly
   // success is named, excluded from the comparison population, and given an

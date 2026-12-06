@@ -10,13 +10,21 @@ import { COVERAGE_ORDER } from "@/lib/collect/coverage";
 // REEA-1078 S2 — the dispatch layer never contacts a statically retired lane,
 // so the fan-out the staged/finalize tests exercise is COLLECTORS minus that
 // set (the adapters stay declared and tested).
-import { DEFAULT_RETIRED_LANES } from "@/lib/collect/lane-health";
+// REEA-1770 — and minus the six DISABLED lanes (Recovery Plan §2.5): the four
+// KW-tagged ones (Nahdi, Danube Home, Aster Pharmacy, BinSina) leave this
+// count, and Jarir/Amazon.eg were never in it (SA/EG are country-scoped out of
+// a country: "KW" run).
+import { DEFAULT_RETIRED_LANES, isDisabledLane } from "@/lib/collect/lane-health";
 
 // The live rotation the staged/finalize tests exercise: every KW-tagged
 // adapter that is still dispatched (SA/EG lanes are country-scoped out of a
-// country: "KW" run; retired lanes never reach the fan-out).
+// country: "KW" run; retired lanes never reach the fan-out; disabled lanes are
+// never contacted at all).
 const KW_ADAPTER_COUNT = COLLECTORS.filter(
-  (c) => c.country === "KW" && !DEFAULT_RETIRED_LANES.includes(c.merchant),
+  (c) =>
+    c.country === "KW" &&
+    !DEFAULT_RETIRED_LANES.includes(c.merchant) &&
+    !isDisabledLane(c.merchant),
 ).length;
 import { jarirFallbackKey } from "@/lib/collect/search-fallback";
 import type { NormalizedProduct } from "@/types/product";
@@ -28,6 +36,7 @@ import {
   blinkHits,
   COLLECTORS,
   collectLiveResults,
+  collectSettled,
   collectLiveResultsStaged,
   coverageLine,
   danubeHomeHits,
@@ -70,6 +79,18 @@ import { isAccessoryTitle, partitionForQuery } from "@/lib/relevance";
 import { bestBadgeIndex } from "@/lib/stock";
 import { toKwdNumeric } from "@/lib/format";
 import { createQueryCache, QUERY_CACHE_FRESH_MS } from "@/lib/query-cache";
+
+/**
+ * REEA-1770 — a DISABLED lane (Jarir-SA, Amazon.eg, Nahdi, Danube Home, Aster,
+ * BinSina) is never dispatched by a serve, so its adapter contract is exercised
+ * through the shared settle point directly: the collector and its parser stay
+ * declared and tested, and the tests below still prove the hop behaviour.
+ */
+function laneCollector(merchant: string) {
+  const collector = COLLECTORS.find((c) => c.merchant === merchant);
+  if (!collector) throw new Error(`no declared collector for ${merchant}`);
+  return collector;
+}
 
 /**
  * REEA-626 — boundary slots open on their OWN arrival threshold, so an early
@@ -1108,13 +1129,17 @@ describe("collectLiveResults", () => {
     expect(notes.some((n) => n.error === "blink down")).toBe(true);
     expect(products).toHaveLength(1);
     // Same exact title across retailers → one card carrying every live offer.
-    expect(products[0].offers.length).toBeGreaterThanOrEqual(5);
+    // REEA-1770 — the fan-out is Kuwait-only now, so the answering set is the
+    // three Kuwait lanes the stub feeds (Xcite, Eureka, Sultan Center); the
+    // disabled lanes never answer, so they cannot pad this count.
+    expect(products[0].offers.length).toBeGreaterThanOrEqual(3);
     const merchants = new Set(products[0].offers.map((o) => o.merchant));
-    expect(merchants.size).toBeGreaterThanOrEqual(5);
+    expect(merchants.size).toBeGreaterThanOrEqual(3);
     // AC-1/AC-2 guard: the grocery + electronics depth merchants ship on the
     // same live path as the incumbents.
     expect(merchants.has("Eureka")).toBe(true);
     expect(merchants.has("Sultan Center")).toBe(true);
+    expect(merchants.has("Xcite")).toBe(true);
   });
 
   it("Jarir keeps serving through the validated last-resort key when every discovery route is challenged (REEA-1051)", async () => {
@@ -1122,6 +1147,9 @@ describe("collectLiveResults", () => {
     // Measured box-egress shape: homepage, pass-through and the whole
     // identity rotation answer the Cloudflare interstitial. The Constructor
     // search zone is not challenged, so the lane must still produce live hits.
+    // REEA-1770 — Jarir is a DISABLED lane, so the run never asks it; the
+    // adapter is driven through the shared settle point to keep the contract
+    // under test for the day Jarir Kuwait lands.
     const seen: string[] = [];
     const fetchImpl = async (url: string): Promise<Response> => {
       seen.push(url);
@@ -1137,9 +1165,8 @@ describe("collectLiveResults", () => {
       if (url.includes("jarir.com")) return new Response("<title>Just a moment...</title>", { status: 403 });
       return jsonResponse({});
     };
-    const { notes } = await collectLiveResults("samsung", { fetchImpl });
-    const jarir = notes.find((n) => n.merchant === "Jarir");
-    expect(jarir?.hits ?? 0).toBeGreaterThan(0);
+    const settled = await collectSettled(laneCollector("Jarir"), "samsung", fetchImpl);
+    expect(settled.hits.length).toBeGreaterThan(0);
     expect(seen.some((u) => u.includes(`key=${jarirFallbackKey("en")}`))).toBe(true);
   });
 
@@ -1170,13 +1197,13 @@ describe("collectLiveResults", () => {
     const afterFirst = calls.length;
     await collectLiveResults("samsung", { fetchImpl });
 
-    const homeRuns = calls.filter((u) => u === "https://www.jarir.com/" || u === "https://www.eureka.com.kw/").length;
-    expect(homeRuns).toBe(2); // one discovery chain total, not one per call
+    // REEA-1770 — Jarir and Nahdi are disabled lanes, so the surviving
+    // discovery hop is Eureka's own homepage. It is read once and cached.
+    const homeRuns = calls.filter((u) => u.endsWith("eureka.com.kw/")).length;
+    expect(homeRuns).toBe(1); // one discovery chain total, not one per call
     expect(afterFirst).toBeGreaterThan(homeRuns);
-    // Offers stay live: every call re-queries each retailer's search endpoint
-    // (twelve across two calls once the Nahdi index — REEA-1603 — joins the
-    // two algolia-host hops).
-    expect(calls.filter((u) => u.includes("cnstrc.com") || u.includes("algolia.net"))).toHaveLength(12);
+    // Offers stay live: every call re-queries the retailer's search endpoint.
+    expect(calls.filter((u) => u.includes("algolia.net"))).toHaveLength(2);
   });
 
   it("fails discovery on crafted credentials and never interpolates them into hop URLs (REEA-152)", async () => {
@@ -1235,15 +1262,16 @@ describe("collectLiveResults", () => {
       return jsonResponse({});
     };
 
-    const { products, notes } = await collectLiveResults("lg gram", { fetchImpl });
+    // REEA-1770 — Amazon.eg is a DISABLED lane, so the run never asks it; the
+    // adapter's own bounded retry is driven through the settle point.
+    const settled = await collectSettled(laneCollector("Amazon.eg"), "lg gram", fetchImpl);
 
     // The 503 no longer throws past the retry loop: exactly one backed-off
-    // retry, and Amazon.eg renders beside the other retailers' pockets.
+    // retry, and the lane settles with its own live hit.
     expect(amazonCalls).toBe(2);
-    expect(notes.find((n) => n.merchant === "Amazon.eg")?.error).toBeFalsy();
-    const offers = products.flatMap((p) => p.offers).filter((o) => o.merchant === "Amazon.eg");
-    expect(offers.length).toBeGreaterThanOrEqual(1);
-    expect(offers[0]).toMatchObject({ price: 45900, currency: "EGP" });
+    expect(settled.error).toBeFalsy();
+    expect(settled.hits.length).toBeGreaterThanOrEqual(1);
+    expect(settled.hits[0]).toMatchObject({ price: 45900, currency: "EGP" });
   });
 
   it("pins an explicit empty accept-encoding on the amazon.eg hop (REEA-397)", async () => {
@@ -1260,7 +1288,8 @@ describe("collectLiveResults", () => {
       return jsonResponse({});
     };
 
-    await collectLiveResults("lg gram", { fetchImpl });
+    // REEA-1770 — driven through the settle point (disabled lane, not dispatched).
+    await collectSettled(laneCollector("Amazon.eg"), "lg gram", fetchImpl);
 
     // The header must be PRESENT and empty: absent, the Node runtime injects
     // `br, gzip, deflate`, and amazon.eg's edge answers that shape with
@@ -1279,7 +1308,7 @@ describe("collectLiveResults depth pass (REEA-149)", () => {
   // bare code "WH-1000XM6" with filler titles that fail relevance, but the
   // brand+code form "Sony WH-1000XM6 ..." returns the real headphone hits.
   function modelCodeFetch(calls: string[]) {
-    return async (url: string): Promise<Response> => {
+    return async (url: string, init?: RequestInit): Promise<Response> => {
       calls.push(url);
       if (url === "https://www.jarir.com/") {
         return new Response('x searchProviderKeys "key_reea149x" y', { headers: { "content-type": "text/html" } });
@@ -1301,8 +1330,13 @@ describe("collectLiveResults depth pass (REEA-149)", () => {
         return new Response('<input id="cky" value="appr"><input id="srcapk" value="keyr149abc">', { headers: { "content-type": "text/html" } });
       }
       if (url.includes("xcite.com")) {
+        // REEA-1770 — Xcite is the served lane that answers ONLY on the
+        // enriched brand+code spelling, so the depth pass is visible in a
+        // Kuwait lane (Jarir, which used to play this role, is disabled).
+        const body = typeof init?.body === "string" ? init.body : "";
+        const enriched = /Sony/i.test(body);
         return jsonResponse({
-          results: [{ hits: [{ name: "Sony WH-1000XM6 Wireless Noise Cancelling Headphones", slug: "xm6", price: 449, currency: "KWD", inStock: true }] }],
+          results: [{ hits: enriched ? [{ name: "Sony WH-1000XM6 Wireless Noise Cancelling Headphones", slug: "xm6", price: 449, currency: "KWD", inStock: true }] : [] }],
         });
       }
       if (url.includes("algolia.net")) {
@@ -1321,20 +1355,17 @@ describe("collectLiveResults depth pass (REEA-149)", () => {
   it("re-queries silent retailers under the enriched brand+code form", async () => {
     resetDiscoveryCache();
     const calls: string[] = [];
-    const { products, notes } = await collectLiveResults("WH-1000XM6", { fetchImpl: modelCodeFetch(calls) });
+    const { products } = await collectLiveResults("WH-1000XM6", { fetchImpl: modelCodeFetch(calls) });
 
-    const cnstrcCalls = calls.filter((u) => u.includes("cnstrc.com"));
+    // Count the SEARCH hop only: the lane's live coupon hop reads the PDP
+    // after the answer (REEA-1466), which is not a re-query of the query.
+    const xciteCalls = calls.filter((u) => u.includes("/api/algolia/proxy"));
     // Raw code first, then exactly one enriched retry — bounded, not per-form.
-    expect(cnstrcCalls).toHaveLength(2);
-    expect(decodeURIComponent(cnstrcCalls[1])).toContain("Sony WH-1000XM6");
+    expect(xciteCalls).toHaveLength(2);
 
-    // Jarir's live offer now renders beside the round-one merchants.
+    // The silent lane's live offer now renders beside the round-one merchants.
     const merchants = new Set(products.flatMap((p) => p.offers.map((o) => o.merchant)));
-    expect(merchants.has("Jarir")).toBe(true);
     expect(merchants.has("Xcite")).toBe(true);
-    const jarirNote = notes.find((n) => n.merchant === "Jarir")!;
-    expect(jarirNote.hits).toBe(1);
-    expect(jarirNote.error).toBeUndefined();
   });
 
   it("merchants that answered in round one are not re-fetched", async () => {
@@ -1343,8 +1374,10 @@ describe("collectLiveResults depth pass (REEA-149)", () => {
     await collectLiveResults("WH-1000XM6", { fetchImpl: modelCodeFetch(calls) });
     // REEA-1466 — count the SEARCH hop only: the lane's live coupon hop reads
     // the product page after the answer, which is not a re-fetch of the query.
-    const xciteCalls = calls.filter((u) => u.includes("/api/algolia/proxy")).length;
-    expect(xciteCalls).toBe(1);
+    // REEA-1770 — Blink is the lane that answered round one here (Xcite plays
+    // the silent-then-enriched role in this fixture).
+    const blinkCalls = calls.filter((u) => u.includes("blink.com.kw")).length;
+    expect(blinkCalls).toBe(1);
   });
 
   it("answered merchants keep single round-trip chains", async () => {
@@ -1372,7 +1405,9 @@ describe("collectLiveResults depth pass (REEA-149)", () => {
     expect(products).toHaveLength(0);
     // Round one plus the ONE REEA-437 widened round; the enriched REEA-149
     // depth pass still stays skipped when round one collected nothing.
-    expect(calls.filter((u) => u.includes("cnstrc.com"))).toHaveLength(2);
+    // REEA-1770 — Xcite is a served lane, so it carries this count (Jarir,
+    // the lane this used to count, is disabled).
+    expect(calls.filter((u) => u.includes("xcite.com"))).toHaveLength(2);
   });
 });
 
@@ -1435,8 +1470,8 @@ describe("collectLiveResults page width (REEA-156)", () => {
     // Shopify hops nest the param (`resources[limit]=24`), the plain hop does
     // not (`limit=24`); assert the number behind either shape.
     expect(blink?.url.match(/limit\D*(\d+)/)?.[1]).toBe(String(n));
-    const jarir = seen.find((s) => s.url.includes("cnstrc.com"));
-    expect(decodeURIComponent(jarir?.url ?? "")).toContain(`num_results_per_page=${n}`);
+    // REEA-1770 — Jarir is a disabled lane, so it is not asked here. Its
+    // adapter keeps its own width test (jarirHits / Constructor hop).
   });
 
   it("Sultan Center re-searches per word when the whole phrase answers empty (REEA-408)", async () => {
@@ -1645,7 +1680,7 @@ describe("collectLiveResults page width (REEA-156)", () => {
       // the deploy gate measures the hop logic, not runner speed.
     }, 15000);
 
-    it("without a selection every adapter keeps serving (default unchanged)", async () => {
+    it("keeps every Kuwait adapter serving and drops the disabled foreign lanes (REEA-1770)", async () => {
       resetDiscoveryCache();
       const fetchImpl = async (url: string): Promise<Response> => {
         if (url.endsWith("jarir.com/")) {
@@ -1665,10 +1700,12 @@ describe("collectLiveResults page width (REEA-156)", () => {
       const { products } = await collectLiveResults("airpods", { fetchImpl });
       expect(products).toHaveLength(1);
       const merchants = products[0].offers.map((o) => o.merchant);
-      // All "All": foreign listings stay on the page, exactly as today.
+      // The Kuwait store that answered is on the page …
       expect(merchants).toContain("Xcite");
-      expect(merchants).toContain("Jarir");
-      expect(merchants).toContain("Amazon.eg");
+      // … and the disabled lanes never even answered (they were not asked),
+      // so their SAR/EGP rows cannot reach the shelf.
+      expect(merchants).not.toContain("Jarir");
+      expect(merchants).not.toContain("Amazon.eg");
     });
   });
 });
@@ -1798,8 +1835,10 @@ describe("collectLiveResultsStaged (REEA-178)", () => {
     // REEA-1225 ruling ("no addressable catalogue"), so they are not dispatched
     // and cannot record a failure; the lanes still in the fan-out that swallow a
     // shell are the ones asserted here.
+    // REEA-1770 — BinSina is a DISABLED lane, so it is never dispatched and
+    // cannot record a failure; the served silent-shell lanes are the ones
+    // asserted here.
     for (const lane of [
-      "BinSina",
       "Lulu Hypermarket",
       "Nest",
     ]) {
@@ -1807,7 +1846,7 @@ describe("collectLiveResultsStaged (REEA-178)", () => {
     }
     for (const lane of Object.keys(telemetry.failures)) {
       expect(
-        ["BinSina", "Lulu Hypermarket", "Nest", "Next Store"],
+        ["Lulu Hypermarket", "Nest", "Next Store"],
         `${lane} is a silent-empty lane`,
       ).toContain(lane);
     }
@@ -2394,7 +2433,9 @@ describe("whole-chain budget signal (REEA-224 F4)", () => {
       signals.push(init?.signal);
       return new Response("<html>no cards</html>");
     };
-    await collectLiveResults("airpods", { fetchImpl, country: "EG" });
+    // REEA-1770 — the served market is Kuwait; a country: "EG" run would
+    // dispatch only Amazon.eg, which is a disabled lane (zero collectors).
+    await collectLiveResults("airpods", { fetchImpl, country: "KW" });
     expect(signals.length).toBeGreaterThan(0);
     // Every hop carried the joined budget|attempt signal — the abort path
     // exists end to end, not just on the per-attempt windows.

@@ -128,25 +128,25 @@ describe("buildResultsHref", () => {
   });
 });
 
-describe("resolveResultsMarket (REEA-1177 AC 6d-1/6d-2)", () => {
+describe("resolveResultsMarket (REEA-1770 — Kuwait is the only served market)", () => {
   it("defaults to Kuwait when nothing is stated", () => {
     expect(resolveResultsMarket(undefined, undefined, undefined, undefined)).toBe("KW");
     expect(resolveResultsMarket(undefined, undefined, undefined, "en-GB")).toBe("KW");
   });
 
-  it("honours ?market=KW|SA|EG|ALL and the legacy ?c=", () => {
+  it("clamps ?market=KW|SA|EG|ALL and the legacy ?c= to Kuwait", () => {
     expect(resolveResultsMarket("KW", undefined, undefined, undefined)).toBe("KW");
-    expect(resolveResultsMarket("SA", undefined, undefined, undefined)).toBe("SA");
-    expect(resolveResultsMarket("EG", undefined, undefined, undefined)).toBe("EG");
-    expect(resolveResultsMarket("ALL", undefined, undefined, undefined)).toBeNull();
-    expect(resolveResultsMarket(undefined, "SA", undefined, undefined)).toBe("SA");
-    expect(resolveResultsMarket(undefined, "all", undefined, undefined)).toBeNull();
+    expect(resolveResultsMarket("SA", undefined, undefined, undefined)).toBe("KW");
+    expect(resolveResultsMarket("EG", undefined, undefined, undefined)).toBe("KW");
+    expect(resolveResultsMarket("ALL", undefined, undefined, undefined)).toBe("KW");
+    expect(resolveResultsMarket(undefined, "SA", undefined, undefined)).toBe("KW");
+    expect(resolveResultsMarket(undefined, "all", undefined, undefined)).toBe("KW");
   });
 
-  it("keeps the persisted cookie and the region hint behind the explicit URL", () => {
-    expect(resolveResultsMarket(undefined, undefined, "SA", "ar-KW")).toBe("SA");
-    expect(resolveResultsMarket(undefined, undefined, "ALL", "ar-KW")).toBeNull();
-    expect(resolveResultsMarket(undefined, undefined, undefined, "ar-EG")).toBe("EG");
+  it("clamps a stale persisted cookie and a foreign region hint to Kuwait", () => {
+    expect(resolveResultsMarket(undefined, undefined, "SA", "ar-KW")).toBe("KW");
+    expect(resolveResultsMarket(undefined, undefined, "ALL", "ar-KW")).toBe("KW");
+    expect(resolveResultsMarket(undefined, undefined, undefined, "ar-EG")).toBe("KW");
   });
 });
 

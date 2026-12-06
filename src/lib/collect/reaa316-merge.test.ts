@@ -110,7 +110,7 @@ describe("REEA-316 merged Scope II X card through the live pipeline", () => {
       "Xcite:37.9",
       "Quadra Stores:37.9",
       "Blink:39.5",
-      "Jarir:519",
+      // REEA-1770 — Jarir is a DISABLED lane, so it contributes no row.
     ]);
     // Was-price survives the merge on the Xcite row (savings pill feed).
     expect(card.offers[1].wasPrice).toBe(40.9);

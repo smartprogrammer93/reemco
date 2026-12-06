@@ -140,65 +140,42 @@ describe("country filter UI (REEA-170)", () => {
     },
   ];
 
-  it("renders the pills and keeps a market-scoped shelf to that market (Bet 6d)", async () => {
+  it("keeps a Kuwait-only shelf and renders no market chips (REEA-1770)", async () => {
     searchParams.set("q", "airpods");
     await act(async () => {
       render(
         <ResultsClient query="airpods" page={1} products={MIXED} suggestions={MIXED} country="KW" />,
       );
     });
-    const pills = Array.from(
+    const controls = Array.from(
       document.querySelectorAll('[role="group"][aria-label="Filters and market"] button'),
     );
-    // REEA-1069 — the Direction A six-control filter/market bar (AC3):
-    // All / Kuwait / Saudi / Egypt / In stock / Refresh.
-    // REEA-1359 / Mizan §4.2 — every filter chip now carries its live count,
-    // so the label is the chip text with the trailing count removed.
-    expect(pills.map((b) => (b.textContent ?? "").replace(/\s*\d+\s*$/,""))).toEqual([
-      "All",
-      "Kuwait",
-      "Saudi",
-      "Egypt",
+    // REEA-1770 — the All / Kuwait / Saudi / Egypt market chips are gone
+    // (Recovery Plan §2.5: Kuwait is the only served market). The bar keeps
+    // the In stock filter and Refresh; the trailing live count is stripped.
+    expect(controls.map((b) => (b.textContent ?? "").replace(/\s*\d+\s*$/,""))).toEqual([
       "In stock",
       "Refresh",
     ]);
-    // REEA-291 AC4: the controls are in-place — the active one carries
+    // REEA-291 AC4: the controls stay in-place — the active one carries
     // aria-pressed (REEA-1069 AC3), no link navigation involved.
-    expect(pills[1].getAttribute("aria-pressed")).toBe("true");
+    expect(controls[0].getAttribute("aria-pressed")).toBe("true");
     const html = document.body.innerHTML;
-    // REEA-1177 AC 6d-3 — on the default Kuwait shelf a product with a local
-    // offer is KWD-only; the Saudi row is not rendered beside it.
+    // REEA-1177 AC 6d-3 — on the Kuwait shelf a product with a local offer is
+    // KWD-only; the SAR row is not rendered beside it, and no market label or
+    // market chip exists to switch away.
     expect(html).toContain("Xcite");
     expect(html).not.toContain("Jarir");
     expect(html).not.toContain("Saudi price");
+    expect(html).not.toContain("Saudi");
+    expect(html).not.toContain("Egypt");
     expect(html).toContain("Best price");
-    await act(async () => {
-      fireEvent.click(pills[2]); // Saudi Arabia (SAR)
-    });
-    // Same-document filtering: the view renders in place, the pill moves its
-    // marker, and the URL echo follows without navigation. The Saudi shelf
-    // now carries the Saudi offer only.
-    expect(document.body.innerHTML).toContain("Jarir");
-    expect(document.body.innerHTML).not.toContain("Xcite");
-    const pillsAfter = Array.from(
-      document.querySelectorAll('[role="group"][aria-label="Filters and market"] button'),
-    );
-    expect(pillsAfter[2].getAttribute("aria-pressed")).toBe("true");
-    expect(window.location.search).toContain("market=sa");
-    await act(async () => {
-      fireEvent.click(pillsAfter[0]); // All
-    });
-    expect(document.body.innerHTML).toContain("Xcite");
-    expect(document.body.innerHTML).toContain("Jarir");
-    expect(window.location.search).toContain("market=ALL");
   });
 
-  it("REEA-1616 — Forward restores the address-declared filter state, not the previous entry's", async () => {
-    // QA repro on served 88c05ed3: start on the explicit SA+all view, click
-    // Kuwait (URL becomes the default KW view), then Back (SA) and Forward
-    // (KW). Forward used to change only the URL while the Saudi chip stayed
-    // pressed; the popstate re-resolution must read the address + the
-    // persisted preference exactly like the server does.
+  it("REEA-1770 — a `market=sa` address still renders the Kuwait shelf", async () => {
+    // A pre-1770 copied link or a stale history entry can carry `market=sa`.
+    // The popstate re-resolution runs the SAME clamp the server does, so the
+    // address can no longer move the shelf off Kuwait: the SAR row stays out.
     searchParams.set("q", "airpods");
     window.history.replaceState(null, "", "/results?q=airpods&market=sa&stock=all");
     await act(async () => {
@@ -208,45 +185,25 @@ describe("country filter UI (REEA-170)", () => {
           page={1}
           products={MIXED}
           suggestions={MIXED}
-          country="SA"
+          country="KW"
           showOutOfStock
         />,
       );
     });
-    const pills = Array.from(
-      document.querySelectorAll('[role="group"][aria-label="Filters and market"] button'),
-    );
-    expect(pills[2].getAttribute("aria-pressed")).toBe("true"); // Saudi (initial)
-    await act(async () => {
-      fireEvent.click(pills[1]); // Kuwait: writes a real history entry
-    });
-    expect(window.location.search).toContain("q=airpods");
-    expect(window.location.search).not.toContain("market=");
-    expect(window.location.search).toContain("stock=all");
-    // Back to the explicit SA entry: the listener restores Saudi.
     await act(async () => {
       window.history.replaceState(null, "", "/results?q=airpods&market=sa&stock=all");
       window.dispatchEvent(new PopStateEvent("popstate"));
     });
-    let after = Array.from(
-      document.querySelectorAll('[role="group"][aria-label="Filters and market"] button'),
-    );
-    expect(after[2].getAttribute("aria-pressed")).toBe("true");
-    expect(document.body.innerHTML).toContain("Jarir");
-    // Forward to the KW-default entry: the address omits `market`, so the
-    // listener resolves the persisted preference (KW, set by the click) —
-    // the chip and shelf must follow the address, not stay on Saudi.
-    await act(async () => {
-      window.history.replaceState(null, "", "/results?q=airpods&stock=all");
-      window.dispatchEvent(new PopStateEvent("popstate"));
-    });
-    after = Array.from(
-      document.querySelectorAll('[role="group"][aria-label="Filters and market"] button'),
-    );
-    expect(after[1].getAttribute("aria-pressed")).toBe("true"); // Kuwait
-    expect(after[2].getAttribute("aria-pressed")).toBe("false"); // Saudi
     expect(document.body.innerHTML).toContain("Xcite");
     expect(document.body.innerHTML).not.toContain("Jarir");
+    // No chip claims "Saudi" is pressed — there is no market chip at all.
+    const controls = Array.from(
+      document.querySelectorAll('[role="group"][aria-label="Filters and market"] button'),
+    );
+    expect(controls.map((b) => (b.textContent ?? "").replace(/\s*\d+\s*$/,""))).toEqual([
+      "In stock",
+      "Refresh",
+    ]);
   });
 
   it("the header search carries the active selection into the next query", async () => {
@@ -1109,7 +1066,9 @@ describe("coverage line (REEA-290)", () => {
     const text = document.body.textContent ?? "";
     // REEA-1096 D7: names are bdi.lat isolates, so assert the readable text
     // (tags/comment seams no longer sit inside the sentence).
-    expect(text).toContain("No response from Jarir · Saudi Arabia.");
+    // REEA-1770 — no foreign-market suffix any more: every dispatched lane is
+    // a Kuwait storefront, so the coverage sentence names the store only.
+    expect(text).toContain("No response from Jarir.");
     // …while the responding retailer's live offer still renders beside it.
     expect(text).toContain("Prices from Xcite.");
     expect(text).toContain("Sony WH-1000XM6");
@@ -1202,7 +1161,7 @@ describe("coverage line (REEA-290)", () => {
     // Jarir (later blocks) — every named merchant has ≥1 row in this markup.
     // REEA-1096 D7 wraps each name in bdi.lat, so read the stripped text.
     const text = html.replace(/<!--.*?-->/g, "").replace(/<[^>]+>/g, "");
-    expect(text).toContain("Prices from Xcite, Blink and Jarir · Saudi Arabia.");
+    expect(text).toContain("Prices from Xcite, Blink and Jarir.");
     // A merchant answered-but-displaced must not survive into the stamp…
     expect(text).not.toContain("Prices from Jarir, Blink.");
     // …and A's painted row keeps its name beside it.

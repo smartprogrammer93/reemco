@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { rememberCountry, type CountryCode } from "@/lib/country";
+import { type CountryCode } from "@/lib/country";
 import { rememberShowOutOfStock } from "@/lib/stock";
 import { clientLocale, fill, getStrings, type Locale } from "@/lib/i18n";
 // REEA-1709 — the ONE funnel basis label every ledger surface cites.
@@ -98,14 +98,11 @@ function SegBar({ c }: { c: ReturnType<typeof countsOf> }) {
 }
 
 function RailFilters({
-  country,
   showOutOfStock,
-  onSelectCountry,
   onToggleStock,
   onRefresh,
   locale,
   hiddenByStock,
-  hiddenByCountry,
   counts,
 }: {
   country: CountryCode | null;
@@ -119,36 +116,13 @@ function RailFilters({
   counts?: RailFilterCounts | null;
 }) {
   const t = getStrings(locale ?? clientLocale());
-  const countries: { code: CountryCode | null; label: string; count?: number }[] = [
-    { code: null, label: t.filterAll, count: counts?.all },
-    { code: "KW", label: t.countryKW, count: counts?.KW },
-    { code: "SA", label: t.filterSaudi, count: counts?.SA },
-    { code: "EG", label: t.countryEG, count: counts?.EG },
-  ];
   const inStockPressed = !showOutOfStock;
   return (
     <div className="rc-rail-section">
       <span className="rc-rail-heading">{t.railFilters}</span>
-      {countries.map(({ code, label, count }) => {
-        const selected = code === country;
-        const hidden = selected ? Math.max(0, hiddenByCountry) : 0;
-        const shown = hidden > 0 ? hidden : count;
-        return (
-          <button
-            key={code ?? "all"}
-            type="button"
-            aria-pressed={selected}
-            className="rc-rail-filter-row"
-            onClick={() => {
-              rememberCountry(code);
-              onSelectCountry(code);
-            }}
-          >
-            <span>{label}</span>
-            {shown != null ? <span className="rc-rail-filter-count">{shown}</span> : null}
-          </button>
-        );
-      })}
+      {/* REEA-1770 — the All / Kuwait / Saudi / Egypt rows are gone. Kuwait is
+          the only served market (Recovery Plan §2.5); the rail keeps the In
+          stock filter and Refresh, the same two controls the <1280 bar has. */}
       <button
         type="button"
         aria-pressed={inStockPressed}

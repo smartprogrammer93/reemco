@@ -59,7 +59,9 @@ describe("REEA-1207 AC 7B-3 — a silent zero is a failure, not an answer", () =
     // "no addressable catalogue", so they are no longer dispatched; the lanes
     // asserted here are the ones still in the fan-out that cannot prove an
     // answer from an empty shell.
-    for (const lane of ["Nest", "BinSina", "Lulu Hypermarket"]) {
+    // REEA-1770 — BinSina is a DISABLED lane (never dispatched), so the
+    // served silent-shell lanes asserted here are Nest and Lulu.
+    for (const lane of ["Nest", "Lulu Hypermarket"]) {
       expect(telemetry.attempts[lane], `${lane} attempted`).toBeGreaterThan(0);
       expect(telemetry.failures[lane], `${lane} counted as a failure`).toBeGreaterThan(0);
     }
