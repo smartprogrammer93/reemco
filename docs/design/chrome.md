@@ -203,8 +203,8 @@ node docs/design/mockups/chrome/render.mjs    # PNG evidence
 node docs/design/mockups/chrome/contrast.mjs  # AA audit
 ```
 
-Rendered evidence: `mockups/png/header-{en,ar}-{375,1440}-{light,dark}.png`,
-`footer-*`, `icons-*-1440-light.png`.
+Rendered evidence: `mockups/png/header-{375,1440}-{en,ar}-{light,dark}.png`,
+`footer-*`, `icons-1440-*-light.png`.
 
 ---
 
