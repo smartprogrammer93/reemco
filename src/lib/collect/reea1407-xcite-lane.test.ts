@@ -476,6 +476,11 @@ describe("REEA-1407 — /api/lane-health publishes the raised policy", () => {
   });
 
   it("answers policy.required_lanes, breaches and per-lane floors", async () => {
+    // The fixture's window is pinned to NOW; the route reads Date.now() for its
+    // own window, so freeze the clock to the fixture's day. Without this the
+    // test silently passes only while the wall clock is inside NOW's window and
+    // goes red once it moves past it.
+    vi.spyOn(Date, "now").mockReturnValue(NOW);
     const window = laneQuarantineWindow(NOW);
     const fixture: LaneHealthState = state({
       Xcite: windowLane(38_249, 12_938),
