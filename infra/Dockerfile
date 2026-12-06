@@ -79,3 +79,32 @@ EXPOSE 3000
 # do not change this value without updating NODE_HEAP_CAP_BYTES in
 # src/lib/runtime-memory.ts.
 CMD ["node", "--max-old-space-size=2048", "server.js"]
+
+# P1.1 — the ingest worker image (`reemco/ingest:<sha>`), built from the same
+# commit as the app with `--target ingest`. It runs worker/index.mjs, the
+# pg-boss consumer for the catalog Postgres, and carries the repo's production
+# dependencies so the Wave-1 ingesters can use playwright-core,
+# @sparticuz/chromium, undici and zod without a second dependency tree.
+# The app image stays standalone-only and never runs the worker.
+FROM node:22-bookworm-slim@sha256:e9f565d32859f0cbfb52125eafe8be39390f24dac302dc3cdf566e8ba3ab21ee AS ingest
+WORKDIR /app
+ENV NODE_ENV=production \
+    NEXT_TELEMETRY_DISABLED=1
+
+# REEA-1226 parity: Chromium's NSS store needs libsqlite3 on bookworm-slim.
+RUN apt-get update \
+ && apt-get install -y --no-install-recommends libsqlite3-0 \
+ && rm -rf /var/lib/apt/lists/*
+
+COPY package.json package-lock.json ./
+RUN npm ci --omit=dev --no-audit --no-fund
+
+COPY --chown=reemco:reemco worker/ ./worker/
+
+RUN groupadd --system --gid 1001 reemco \
+ && useradd --system --uid 1001 --gid reemco --home-dir /app --shell /usr/sbin/nologin reemco \
+ && mkdir -p /data/ingest /data/images /app/.local/share \
+ && chown -R reemco:reemco /data /app/.local
+
+USER reemco
+CMD ["node", "worker/index.mjs"]

@@ -63,10 +63,21 @@ services:
       # Non-secret, so it lives here rather than in app.env.
       # REEA-1061: resolves on the `data` network only; the proxy is not on it.
       REDIS_URL: redis://redis:6379/0
+      # P1.1 — the catalog Postgres. The password is not in git: deploy.sh
+      # creates /etc/reemco/db.env (0600 root:deploy) once and passes it to
+      # compose as an env file. Nothing reads this URL yet — the catalog schema
+      # and queries land in P1.2 — but the credential is wired now so a deploy
+      # cannot ship the app without it.
+      DATABASE_URL: postgres://reemco:${REEMCO_DB_PASSWORD:?set REEMCO_DB_PASSWORD in /etc/reemco/db.env}@postgres:5432/reemco
+      # P1.1 — catalog images. The ingest worker writes them here; Caddy serves
+      # the same volume at /img/<sha>.webp. The app may write too (image
+      # service), so the mount is read-write for the app user.
+      REEMCO_IMAGE_DIR: /data/images
     volumes:
       - events:/data/events
       - metrics:/data/metrics
       - collect:/data/collect
+      - images:/data/images
       # REEA-1291 — the deploy provenance ledger, read-only in the app. Both
       # slots mount the same volume: after a switch the new slot reads the same
       # history, and the file is appended on the host at the switch instant.
@@ -201,6 +212,116 @@ services:
     networks:
       - data
 
+  # P1.1 — the catalog database (plan §3.1). Postgres runs on the box; Valkey
+  # stays a cache only. No published port: the only clients are the app and the
+  # ingest worker, both on the private `data` network.
+  #
+  # The password is not in git: deploy.sh creates /etc/reemco/db.env
+  # (0600 root:deploy) once and passes it to compose as an env file. It must not
+  # change after the first start — POSTGRES_PASSWORD is only read by initdb.
+  #
+  # Digest-pinned like the other infra images: postgres 17-alpine
+  # (postgres@sha256:f9cf3e1f0066f0eb0c48707d864f0ac5941e9ff454a072077d97a4d278d07d73).
+  # Bump deliberately and record the new digest in the deploy comment.
+  postgres:
+    image: postgres@sha256:f9cf3e1f0066f0eb0c48707d864f0ac5941e9ff454a072077d97a4d278d07d73
+    environment:
+      POSTGRES_DB: reemco
+      POSTGRES_USER: reemco
+      POSTGRES_PASSWORD: ${REEMCO_DB_PASSWORD:?set REEMCO_DB_PASSWORD in /etc/reemco/db.env}
+      # A subdirectory of the volume, so a stray file at the volume root cannot
+      # make initdb refuse to start.
+      PGDATA: /var/lib/postgresql/data/pgdata
+    # The official image's entrypoint runs as root, chowns PGDATA and drops to
+    # `postgres` with gosu — that needs CAP_CHOWN/CAP_SETUID/CAP_SETGID, which
+    # cap_drop ALL removes. Running AS postgres instead (the same pattern as
+    # redis) keeps the capability set empty; deploy.sh chowns the volume to
+    # postgres before `up`.
+    user: postgres
+    cap_drop:
+      - ALL
+    security_opt:
+      - "no-new-privileges:true"
+    # Postgres writes only PGDATA (the volume), its socket in /var/run/postgresql
+    # and scratch in /tmp; both tmpfs paths are mounted here so the rootfs can
+    # stay read-only. mode=1777 lets the unprivileged postgres user create its
+    # socket.
+    read_only: true
+    tmpfs:
+      - /tmp
+      - /var/run/postgresql:mode=1777
+    # Parallel workers need shared memory beyond Docker's 64 MB default.
+    shm_size: 256m
+    pids_limit: 256
+    mem_limit: 2g
+    cpus: 2.0
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "reemco", "-d", "reemco"]
+      interval: 30s
+      timeout: 5s
+      retries: 5
+      start_period: 60s
+    restart: unless-stopped
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+    networks:
+      - data
+
+  # P1.1 — the ingest worker (plan §3.1). It consumes the pg-boss queue on the
+  # catalog Postgres and runs the per-retailer ingesters; no retailer fetch ever
+  # happens in the shopper request path. Built from the `ingest` target of
+  # infra/Dockerfile at the same commit as the app image, so the worker ships the
+  # same repo tree without the app's standalone-only runtime.
+  #
+  # It is on `edge` for egress to the retailers and on `data` for Postgres and
+  # the image volume. No published port. Heavy ingest is scheduled for Kuwait
+  # night (00:00-06:00 AST) through the queue, not by a timer here.
+  ingest:
+    # The tag is written by deploy.sh as the tag the ACTIVE slot serves. The
+    # zero default keeps `compose config` renderable before the first deploy;
+    # deploy.sh only starts this service when the image for the tag exists.
+    image: ${REEMCO_INGEST_IMAGE:-reemco/ingest}:${REEMCO_INGEST_TAG:-0000000000000000000000000000000000000000}
+    environment:
+      NODE_ENV: production
+      DATABASE_URL: postgres://reemco:${REEMCO_DB_PASSWORD:?set REEMCO_DB_PASSWORD in /etc/reemco/db.env}@postgres:5432/reemco
+      REEMCO_INGEST_QUEUE: ingest
+      # Durable liveness marker read by the box/board: the queue consumer is
+      # running and when it last completed a job.
+      REEMCO_INGEST_HEARTBEAT: /data/ingest/heartbeat.json
+      REEMCO_IMAGE_DIR: /data/images
+    volumes:
+      - ingest:/data/ingest
+      - images:/data/images
+    depends_on:
+      postgres:
+        condition: service_healthy
+    # uid 1001 is the image's `reemco` service user (same as the app).
+    user: "1001:1001"
+    cap_drop:
+      - ALL
+    security_opt:
+      - "no-new-privileges:true"
+    read_only: true
+    tmpfs:
+      - /tmp
+    pids_limit: 1024
+    mem_limit: 2g
+    cpus: 3.0
+    restart: unless-stopped
+    logging:
+      driver: json-file
+      options:
+        max-size: "20m"
+        max-file: "5"
+    networks:
+      - edge
+      - data
+
   proxy:
     # REEA-1061: digest-pinned. Current digest at the time of the change:
     # caddy@sha256:003a97808e781aa9f7e75cc2f43d34d461099031faf5e20faefb9f61126836f0
@@ -242,6 +363,9 @@ services:
       - /opt/reemco/Caddyfile:/etc/caddy/Caddyfile:ro
       - caddy-data:/data
       - caddy-config:/config
+      # P1.1 — catalog images, served at /img/<sha>.webp by the Caddyfile's
+      # file_server route. Read-only at the edge: the ingest worker owns writes.
+      - images:/srv/img:ro
     mem_limit: 256m
     restart: unless-stopped
     # REEA-1262 — no depends_on: the upstream is whichever slot is active, and
@@ -269,9 +393,20 @@ volumes:
   redis:
   caddy-data:
   caddy-config:
+  # P1.1 — catalog Postgres data. pg_dump backups live on the host
+  # (/var/backups/reemco/postgres) and are picked up by restic; this volume is
+  # the live copy, never the backup.
+  pgdata:
+  # P1.1 — the WebP image store served at /img/. Written by the ingest worker,
+  # read by Caddy; included in backup.sh's path set.
+  images:
+  # P1.1 — the ingest worker's durable state (queue heartbeat).
+  ingest:
 
 networks:
-  # Public edge: proxy -> app only. Caddy needs egress here for ACME/OCSP.
+  # Public edge: proxy -> app, plus the ingest worker's egress to the retailers
+  # (the `data` plane is internal, so the worker needs a gateway here). Caddy
+  # needs egress too for ACME/OCSP.
   edge:
   # Private data plane: app <-> redis only, no gateway to the outside world.
   data:

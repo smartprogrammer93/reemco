@@ -25,6 +25,13 @@ VOL_ROOT=/var/lib/docker/volumes
 # drill brings back "when did this head go live", not just the data it served.
 DEFAULT_PATHS="$VOL_ROOT/reemco_metrics/_data $VOL_ROOT/reemco_events/_data $VOL_ROOT/reemco_collect/_data $VOL_ROOT/reemco_redis/_data $VOL_ROOT/reemco_ledger/_data"
 PATHS=${BACKUP_PATHS:-$DEFAULT_PATHS}
+# P1.1 — the catalog Postgres live volume and tonight's pg_dump. The dump is the
+# consistent restore point (pg-backup.sh takes it at 22:30 UTC, before this run);
+# the live volume is included so a restore can also be taken from the data dir.
+# The dump directory is created here so a first run on a fresh box cannot fail
+# on a missing path before the timer has fired.
+install -d -m 0750 /var/backups/reemco/postgres
+PATHS="$PATHS $VOL_ROOT/reemco_pgdata/_data $VOL_ROOT/reemco_images/_data /var/backups/reemco/postgres"
 # Include the deployable config so a rebuild does not depend on remembering it.
 PATHS="$PATHS /opt/reemco /etc/reemco"
 

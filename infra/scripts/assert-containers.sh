@@ -56,6 +56,9 @@ fi
 COMPOSE_ARGS=(-f "$COMPOSE")
 [ -f "$RELEASE_ENV" ] && COMPOSE_ARGS+=(--env-file "$RELEASE_ENV")
 [ -f "$TAG_FILE" ] && COMPOSE_ARGS+=(--env-file "$TAG_FILE")
+# P1.1 — the catalog Postgres credential, without which `compose config` cannot
+# render the app/ingest/postgres services.
+[ -f /etc/reemco/db.env ] && COMPOSE_ARGS+=(--env-file /etc/reemco/db.env)
 
 if ! CFG=$(docker compose "${COMPOSE_ARGS[@]}" config --format json 2>&1); then
   echo "FAIL: docker compose config rejected $COMPOSE:" >&2

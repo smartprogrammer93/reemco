@@ -240,6 +240,8 @@
         - { src: "scripts/link-smoke.sh", dest: "/opt/reemco/scripts/link-smoke.sh", mode: "0755" }
         # REEA-1262 — slot-aware scheduled health probe (blue/green).
         - { src: "scripts/health-probe.sh", dest: "/opt/reemco/scripts/health-probe.sh", mode: "0755" }
+        # P1.1 — nightly catalog pg_dump (7-day retention).
+        - { src: "scripts/pg-backup.sh", dest: "/opt/reemco/scripts/pg-backup.sh", mode: "0755" }
       notify: reconcile stack
 
     # Secrets are injected by the operator (or a secrets manager) into
@@ -289,6 +291,9 @@
         # REEA-1252 — daily dead-link smoke (link-rot guardrail schedule).
         - reemco-link-smoke.service
         - reemco-link-smoke.timer
+        # P1.1 — nightly catalog pg_dump (7-day retention, off-peak 22:30 UTC).
+        - reemco-pg-backup.service
+        - reemco-pg-backup.timer
       notify: reload systemd
 
     - name: Enable timers and the DOCKER-USER firewall unit
@@ -304,6 +309,9 @@
         - reemco-uptime.timer
         # REEA-1252 — the daily link-rot guardrail.
         - reemco-link-smoke.timer
+        # P1.1 — the nightly catalog pg_dump (no-ops until deploy.sh has
+        # created /etc/reemco/db.env).
+        - reemco-pg-backup.timer
         # REEA-1087 (F9) — applies the DOCKER-USER allow-list now and re-applies
         # it on every docker restart (PartOf=docker.service).
         - reemco-docker-user-firewall.service

@@ -1,0 +1,11 @@
+[Unit]
+Description=Reemco catalog Postgres nightly pg_dump schedule (22:30 UTC = 01:30 AST)
+
+[Timer]
+OnCalendar=*-*-* 22:30:00 UTC
+RandomizedDelaySec=120
+Persistent=true
+Unit=reemco-pg-backup.service
+
+[Install]
+WantedBy=timers.target

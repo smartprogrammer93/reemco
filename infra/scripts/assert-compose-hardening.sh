@@ -28,6 +28,11 @@ export REEMCO_IMAGE_TAG="${REEMCO_IMAGE_TAG:-0123456789abcdef0123456789abcdef012
 # REEA-1262 — the second (standby) app slot needs its own tag placeholder too.
 export REEMCO_IMAGE_TAG_GREEN="${REEMCO_IMAGE_TAG_GREEN:-89abcdef0123456789abcdef0123456789abcdef}"
 export REEMCO_SITE_ADDRESS="${REEMCO_SITE_ADDRESS:-example.com}"
+# P1.1 — the catalog Postgres credential and the ingest worker's tag. Both are
+# supplied on the box (/etc/reemco/db.env, /etc/reemco/image-tag.env); the
+# placeholder only has to render.
+export REEMCO_DB_PASSWORD="${REEMCO_DB_PASSWORD:-0123456789abcdef0123456789abcdef0123456789abcdef}"
+export REEMCO_INGEST_TAG="${REEMCO_INGEST_TAG:-0123456789abcdef0123456789abcdef01234567}"
 
 if [ ! -f "$COMPOSE" ]; then
   echo "FAIL: compose file not found: $COMPOSE" >&2
@@ -103,15 +108,22 @@ for svc in $SERVICES; do
   printf '%s' "$secopt" | tr ',' '\n' | grep -qx 'no-new-privileges:true' \
     || fail "$svc: missing security_opt no-new-privileges:true"
 
-  # The two infrastructure containers must be immutable + resource-capped.
+  # The infrastructure containers must be immutable + resource-capped.
+  # P1.1 — postgres is digest-pinned and read-only like redis/proxy. The ingest
+  # worker is a locally built image (tag = commit, not a digest), but it is
+  # read-only with a pids cap and an empty capability set.
   case "$svc" in
-    redis|proxy)
+    redis|proxy|postgres)
       printf '%s' "$image" | grep -Eq '@sha256:[0-9a-f]{64}$' \
         || fail "$svc: image is not digest-pinned: $image"
       [ "$ro" = "true" ] || fail "$svc: read_only is not true"
       [ "${pids:-0}" -gt 0 ] 2>/dev/null || fail "$svc: pids_limit is unset"
       q '[.services[$s].tmpfs[]?] | length' | grep -qx '[1-9][0-9]*' \
         || fail "$svc: no tmpfs scratch path despite read_only rootfs"
+      ;;
+    ingest)
+      [ "$ro" = "true" ] || fail "$svc: read_only is not true"
+      [ "${pids:-0}" -gt 0 ] 2>/dev/null || fail "$svc: pids_limit is unset"
       ;;
   esac
 done

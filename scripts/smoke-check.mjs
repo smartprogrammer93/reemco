@@ -8,6 +8,7 @@
  *   step 3: results AR returns real product links
  *   step 4: a product page from those results loads
  *   step 5: /api/health answers 200 JSON
+ *   step 6: /img/test.webp is served with the immutable image cache policy
  *
  * Usage: SMOKE_BASE_URL=https://<deploy> node scripts/smoke-check.mjs
  * Exit 0 = SMOKE PASSED, exit 1 = SMOKE FAILED (names the failed step).
@@ -182,4 +183,23 @@ await check(5, "health and 5xx surfaces", async () => {
   return `HTTP 200 JSON ok:true build ${body.build || "(none)"}; app 503 keeps build+reason with single header values; forced /__5xx HTML and /api/__5xx JSON`;
 });
 
-console.log(`SMOKE PASSED — ${BASE} funnel (home → results EN → results AR → product → health) is healthy.`);
+// P1.1 — catalog images. The ingest worker writes WebP files into the images
+// volume and Caddy serves them from /img/ with a one-year immutable cache;
+// deploy.sh seeds this probe file. A shopper card with no image is a real
+// failure, so the route a card image actually takes is gated here.
+await check(6, "catalog image route", async () => {
+  const res = await get("/img/test.webp", "image/webp");
+  if (res.status !== 200) throw new Error(`/img/test.webp returned HTTP ${res.status}`);
+  const type = res.headers.get("content-type") || "";
+  if (!/image\/webp/i.test(type)) throw new Error(`content-type "${type || "(missing)"}" is not image/webp`);
+  const cache = res.headers.get("cache-control") || "";
+  if (!/immutable/.test(cache) || !/max-age=31536000/.test(cache)) {
+    throw new Error(`cache-control "${cache || "(missing)"}" is not a one-year immutable policy`);
+  }
+  if ((res.headers.get("x-content-type-options") || "").toLowerCase() !== "nosniff") {
+    throw new Error("missing X-Content-Type-Options: nosniff");
+  }
+  return `HTTP 200 ${type}, ${cache}`;
+});
+
+console.log(`SMOKE PASSED — ${BASE} funnel (home → results EN → results AR → product → health → /img) is healthy.`);

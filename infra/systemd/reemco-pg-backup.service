@@ -1,0 +1,16 @@
+[Unit]
+# P1.1 — on-box pg_dump of the catalog database. ConditionPathExists keeps a
+# box that has not been deployed yet (no /etc/reemco/db.env) from failing red.
+Description=Reemco catalog Postgres nightly pg_dump (7-day retention)
+After=network-online.target docker.service
+Wants=network-online.target
+ConditionPathExists=/etc/reemco/db.env
+
+[Service]
+Type=oneshot
+User=root
+ExecStart=/opt/reemco/scripts/pg-backup.sh
+TimeoutStartSec=30min
+Nice=10
+IOSchedulingClass=best-effort
+IOSchedulingPriority=7

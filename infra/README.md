@@ -15,9 +15,10 @@ does not exist on the host.
 | `cloud-init.yaml` | First boot: users, SSH posture, UFW, chrony, fail2ban, unattended upgrades, 26.04 delta checks |
 | `ansible/playbook.yml` | Idempotent host convergence: pinned Docker, `/opt/reemco` config, timers, firewall |
 | `ansible/inventory.example.yml` | Copy to `inventory.yml`, set `ansible_host` |
-| `compose.prod.yml` | blue/green app slots + local Valkey (native RESP KV) + Caddy |
-| `Caddyfile` | TLS + HSTS; active-slot upstream (REEA-1262); readable 5xx with `Retry-After`; on proxied responses the app owns CSP/CTO/Referrer-Policy, and the 5xx path re-asserts one static set exactly once and preserves an app JSON body (REEA-1757); strips `Via` (REEA-1085) |
-| `Dockerfile` | Production image, tag = commit sha, standalone Next output |
+| `compose.prod.yml` | blue/green app slots + local Valkey (native RESP KV) + catalog Postgres + ingest worker + Caddy |
+| `Caddyfile` | TLS + HSTS; active-slot upstream (REEA-1262); readable 5xx with `Retry-After`; on proxied responses the app owns CSP/CTO/Referrer-Policy, and the 5xx path re-asserts one static set exactly once and preserves an app JSON body (REEA-1757); strips `Via` (REEA-1085); serves `/img/` from the catalog image volume with an immutable cache |
+| `Dockerfile` | Production image, tag = commit sha, standalone Next output; the `ingest` target is the worker image from the same commit |
+| `../worker/index.mjs` | Catalog ingest worker: the pg-boss queue consumer (no retailer fetch in the request path) |
 | `scripts/deploy.sh` | Zero-downtime blue/green deploy of a pinned tag (REEA-1262), auto-rollback on failed verify |
 | `scripts/rollback.sh` | Switch back to the recorded previous tag/slot through the same engine |
 | `scripts/health-probe.sh` | Scheduled loopback health probe against the ACTIVE slot's port |
@@ -25,9 +26,10 @@ does not exist on the host.
 | `scripts/assert-compose-hardening.sh` | CI gate: renders the compose file and asserts the hardening invariants |
 | `scripts/assert-containers.sh` | Post-deploy `docker inspect` assertions on the running stack (called by `verify.sh`) |
 | `scripts/secrets-hygiene.sh` | `/etc/reemco` hygiene: no dead KV token, no stale `*.env.bak-*` env copies; non-env backups ignored (called by `verify.sh`) |
-| `scripts/backup.sh` | Restic backup of the durable state (docker volumes + `/opt/reemco` + `/etc/reemco`) |
+| `scripts/backup.sh` | Restic backup of the durable state (docker volumes + `/opt/reemco` + `/etc/reemco`), including the catalog dump |
+| `scripts/pg-backup.sh` | Nightly `pg_dump` of the catalog database, 7-day retention, off-peak 22:30 UTC |
 | `scripts/restore-drill.sh` | Restore latest snapshot to a scratch dir and verify the sample against live volumes |
-| `systemd/` | `/api/health` probe timers (the scheduled health cadence) + daily backup |
+| `systemd/` | `/api/health` probe timers (the scheduled health cadence) + daily backup + nightly catalog dump |
 | `app.env.example` | Runtime **secrets** → `/etc/reemco/app.env` (0640) |
 | `release.env.example` | Non-secret site config → `/etc/reemco/release.env` (0640) |
 | `backup.env.example` | Backup target config → `/etc/reemco/backup.env` (0640); password file 0600, never committed |
@@ -54,6 +56,33 @@ tree, syncs `infra/` to the host, runs `deploy.sh --tag <sha>`, and verifies sta
 + headers + smoke from outside the box.
 
 Manual equivalent on the host: `sudo /opt/reemco/scripts/deploy.sh --tag <sha>`.
+
+### Catalog infrastructure (P1.1)
+
+`compose.prod.yml` runs the catalog stack next to the shopper app:
+
+| Service | What it is |
+|---|---|
+| `postgres` | Postgres 17-alpine (digest-pinned), `pgdata` volume, private `data` network only, no published port. The app and the worker get `DATABASE_URL`; the password lives in `/etc/reemco/db.env` (0600 root:deploy), created once by `deploy.sh` and never rewritten — Postgres reads it only on the first initdb. |
+| `ingest` | `reemco/ingest:<sha>` from the `ingest` target of `infra/Dockerfile`, same commit as the app image. It consumes the pg-boss queue on the catalog Postgres; the deploy workflow builds it and `deploy.sh` restarts it only after a deploy is verified. |
+| `images` | WebP store written by the worker, served read-only by Caddy at `/img/<sha>.webp` with `Cache-Control: public, max-age=31536000, immutable`. |
+
+Backups: `reemco-pg-backup.timer` runs `pg-backup.sh` at 22:30 UTC (01:30 AST,
+inside the plan's off-peak window) and keeps 7 daily dumps in
+`/var/backups/reemco/postgres`; `backup.sh` includes that directory and the
+`pgdata`/`images` volumes in the restic set, so the same night's off-box backup
+carries the dump. A failed or truncated dump is never rotated in.
+
+Check the stack from the host:
+
+```sh
+sudo docker exec reemco-postgres-1 psql -U reemco -d reemco -c 'select 1'
+sudo docker exec reemco-ingest-1 node worker/index.mjs --enqueue test
+sudo docker logs --tail 20 reemco-ingest-1          # job-consumed / job-done
+sudo cat /var/lib/docker/volumes/reemco_ingest/_data/heartbeat.json
+ls -1t /var/backups/reemco/postgres | head
+curl -sI https://<site>/img/test.webp | grep -i cache-control
+```
 
 ### Zero-downtime deploy (REEA-1262)
 

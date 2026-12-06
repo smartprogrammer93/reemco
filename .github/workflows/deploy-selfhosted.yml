@@ -139,8 +139,26 @@ jobs:
             infra/scripts/assert-containers.sh infra/scripts/docker-user-firewall.sh \
             infra/scripts/uptime-probe.sh infra/scripts/health-probe.sh \
             infra/scripts/link-smoke.sh \
+            infra/scripts/pg-backup.sh \
             "$TARGET:/opt/reemco/scripts/"
           $SSH "$TARGET" 'chmod +x /opt/reemco/scripts/*.sh'
+
+      # P1.1 — the nightly catalog pg_dump timer. The unit files are versioned
+      # here and installed idempotently on every deploy, so the schedule exists
+      # on any box this pipeline has ever touched (a fresh box gets it from
+      # ansible's timer list, not from a hand edit).
+      - name: Install the catalog pg_dump timer
+        run: |
+          set -euo pipefail
+          TARGET="${{ secrets.DEPLOY_USER || 'deploy' }}@${{ secrets.DEPLOY_HOST }}"
+          SSH="ssh -o BatchMode=yes -o ConnectTimeout=15 -o StrictHostKeyChecking=yes -i ~/.ssh/id_ed25519"
+          scp -o BatchMode=yes -o ConnectTimeout=15 -o StrictHostKeyChecking=yes -i ~/.ssh/id_ed25519 \
+            infra/systemd/reemco-pg-backup.service infra/systemd/reemco-pg-backup.timer \
+            "$TARGET:/tmp/"
+          $SSH "$TARGET" 'sudo install -m 0644 /tmp/reemco-pg-backup.service /tmp/reemco-pg-backup.timer /etc/systemd/system/ \
+            && sudo systemctl daemon-reload \
+            && sudo systemctl enable --now reemco-pg-backup.timer \
+            && systemctl list-timers reemco-pg-backup.timer --no-pager'
 
       # Build the artifact ON THE BOX from the exact pushed tree (no registry
       # credentials there). A rollback whose image is still cached skips the
@@ -167,6 +185,27 @@ jobs:
             exit 1
           fi
           $SSH "$TARGET" "tail -20 $BUILD_LOG" || true
+
+      # P1.1 — the ingest worker image, built from the same checked-out commit
+      # with `--target ingest`. The deps layer is shared with the app build, so
+      # this is a copy + small npm ci layer, not a second full build. A rollback
+      # skips it: the worker keeps the newest verified commit, and deploy.sh only
+      # restarts it when the image for the serving tag exists.
+      - name: Build ingest worker image on host
+        if: inputs.rollback_sha == ''
+        run: |
+          set -euo pipefail
+          TAG="${{ steps.tag.outputs.sha }}"
+          TARGET="${{ secrets.DEPLOY_USER || 'deploy' }}@${{ secrets.DEPLOY_HOST }}"
+          SSH="ssh -o BatchMode=yes -o ConnectTimeout=15 -o StrictHostKeyChecking=yes -i ~/.ssh/id_ed25519"
+          INGEST_LOG="/tmp/reemco-ingest-build-$TAG.log"
+          echo "building reemco/ingest:$TAG from the checked-out tree"
+          if ! $SSH "$TARGET" "cd /opt/reemco/src && docker build -f infra/Dockerfile --target ingest -t reemco/ingest:$TAG . > $INGEST_LOG 2>&1"; then
+            echo "::error::on-host ingest build failed for $TAG — last 60 lines of $INGEST_LOG:"
+            $SSH "$TARGET" "tail -60 $INGEST_LOG" || true
+            exit 1
+          fi
+          $SSH "$TARGET" "tail -10 $INGEST_LOG" || true
 
       - name: Deploy pinned tag
         id: deploy
@@ -256,11 +295,11 @@ jobs:
       # Disk hygiene. Every deploy builds its image on the box, and nothing ever
       # removed old ones: by 2026-12-06 there were 443 app images plus ~320 GB of
       # build cache (371 GB of a 467 GB disk). Keep what serving and rollback need
-      # (the running image, every tag named in /etc/reemco/image-tag.env, and the
-      # newest 5 app images), drop older app images and dangling layers, and keep
-      # 48 h of build cache so the next build stays fast. A rollback to an older
-      # commit rebuilds it from that exact commit (see "Build image on host").
-      # Never fails the deploy.
+      # (the running images, every tag named in /etc/reemco/image-tag.env, and the
+      # newest 5 app and ingest images), drop older ones and dangling layers, and
+      # keep 48 h of build cache so the next build stays fast. A rollback to an
+      # older commit rebuilds it from that exact commit (see "Build image on
+      # host"). Never fails the deploy.
       - name: Prune old images and build cache on host
         if: always()
         continue-on-error: true
@@ -271,17 +310,19 @@ jobs:
           KEEP_NEWEST=5
           echo "before: $(df -h / | tail -1)"
           keep=$( {
-            docker ps --format '{{.Image}}' | grep '^reemco/app:'
+            docker ps --format '{{.Image}}' | grep -E '^reemco/(app|ingest):'
             grep -hoE '[0-9a-f]{40}' /etc/reemco/image-tag.env 2>/dev/null | sed 's#^#reemco/app:#'
+            grep -hoE '[0-9a-f]{40}' /etc/reemco/image-tag.env 2>/dev/null | sed 's#^#reemco/ingest:#'
             docker images reemco/app --format '{{.CreatedAt}}|{{.Repository}}:{{.Tag}}' | sort -r | head -n "$KEEP_NEWEST" | cut -d'|' -f2
+            docker images reemco/ingest --format '{{.CreatedAt}}|{{.Repository}}:{{.Tag}}' | sort -r | head -n "$KEEP_NEWEST" | cut -d'|' -f2
           } | sort -u )
           removed=0
-          for img in $(docker images reemco/app --format '{{.Repository}}:{{.Tag}}' | grep -v ':<none>$'); do
+          for img in $(docker images --format '{{.Repository}}:{{.Tag}}' | grep -E '^reemco/(app|ingest):' | grep -v ':<none>$'); do
             grep -qxF "$img" <<<"$keep" && continue
             docker rmi "$img" >/dev/null 2>&1 && removed=$((removed + 1))
           done
           docker image prune -f >/dev/null 2>&1 || true
           docker builder prune -f --filter until=48h >/dev/null 2>&1 || true
-          echo "removed $removed old app images; kept: $(tr '\n' ' ' <<<"$keep")"
+          echo "removed $removed old app/ingest images; kept: $(tr '\n' ' ' <<<"$keep")"
           echo "after:  $(df -h / | tail -1)"
           PRUNE

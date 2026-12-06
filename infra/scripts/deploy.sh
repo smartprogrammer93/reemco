@@ -40,6 +40,10 @@ TAG_FILE="$ETC/image-tag.env"
 PREV_FILE="$ETC/image-tag.prev.env"
 RELEASE_ENV="$ETC/release.env"
 APP_ENV="$ETC/app.env"
+# P1.1 — the catalog Postgres credential. Created here on first use and never
+# rewritten: POSTGRES_PASSWORD is only read on the first initdb, so a new value
+# would not reach an existing database.
+DB_ENV="$ETC/db.env"
 LOG=/var/log/reemco/deploy.log
 LOCK=/var/lock/reemco-deploy.lock
 # The provenance ledger is written ONLY here (and on a revert), so
@@ -119,6 +123,25 @@ SITE="${SITE%/}"
 PROFILES=$(sed -n 's/^REEMCO_COMPOSE_PROFILES=//p' "$RELEASE_ENV" | tail -1)
 PROFILE_ARGS=()
 for p in $PROFILES; do PROFILE_ARGS+=(--profile "$p"); done
+INGEST_REPO=$(sed -n 's/^REEMCO_INGEST_IMAGE=//p' "$RELEASE_ENV" | tail -1)
+INGEST_REPO=${INGEST_REPO:-reemco/ingest}
+
+# P1.1 — the catalog database credential exists before any compose call, so a
+# deploy can never render a stack with an unset DATABASE_URL. 0600 root:deploy,
+# generated once; the value never appears in git, a log line or a comment.
+if [ ! -f "$DB_ENV" ]; then
+  tmp=$(mktemp "$ETC/db.env.XXXXXX")
+  {
+    echo "# Written by deploy.sh. Do not hand-edit."
+    echo "# Postgres reads POSTGRES_PASSWORD only on the first initdb, so this"
+    echo "# value must not change once the database exists."
+    echo "REEMCO_DB_PASSWORD=$(openssl rand -hex 24)"
+  } >"$tmp"
+  chmod 0600 "$tmp"
+  chown root:deploy "$tmp" 2>/dev/null || true
+  mv "$tmp" "$DB_ENV"
+  log "created $DB_ENV with a new catalog database credential"
+fi
 
 # One deploy at a time. A half-applied slot switch is worse than a queued run.
 mkdir -p "$(dirname "$LOCK")"
@@ -148,8 +171,12 @@ read_state() {
 # write_state <blue_tag> <green_tag> <active_slot>
 # Atomic (tmp + rename) so an interrupted deploy cannot leave a half-written
 # state file, and it keeps the 0640 root:deploy posture of /etc/reemco.
+# P1.1 — REEMCO_INGEST_TAG always names the tag the ACTIVE slot runs, so the
+# worker only ever restarts onto a commit that is actually serving.
 write_state() {
-  local blue="$1" green="$2" active="$3" tmp
+  local blue="$1" green="$2" active="$3" ingest tmp
+  ingest="$blue"
+  [ "$active" = "app_green" ] && ingest="$green"
   tmp=$(mktemp "$ETC/image-tag.env.XXXXXX")
   {
     echo "# Written by deploy.sh/rollback.sh. Do not hand-edit."
@@ -157,6 +184,7 @@ write_state() {
     echo "REEMCO_IMAGE_TAG_GREEN=$green"
     echo "REEMCO_ACTIVE_SLOT=$active"
     echo "REEMCO_APP_UPSTREAM=$active:3000"
+    echo "REEMCO_INGEST_TAG=$ingest"
   } >"$tmp"
   chmod 0640 "$tmp"
   chown root:deploy "$tmp" 2>/dev/null || true
@@ -195,23 +223,32 @@ other_slot() {
 
 compose() {
   docker compose -f "$COMPOSE" "${PROFILE_ARGS[@]}" \
-    --env-file "$RELEASE_ENV" --env-file "$TAG_FILE" "$@"
+    --env-file "$RELEASE_ENV" --env-file "$TAG_FILE" --env-file "$DB_ENV" "$@"
 }
 
-# redis and the proxy run as non-root users, but a named volume is created
-# root-owned on first use. Chown the volumes idempotently before `up` using the
-# same digest-pinned images (no extra image, no mutable tag).
+# redis, the proxy and the catalog Postgres run as non-root users, but a named
+# volume is created root-owned on first use. Chown the volumes idempotently
+# before `up` using the same digest-pinned images (no extra image, no mutable
+# tag). P1.1 adds pgdata (postgres), images (the app user 1001 writes WebP, the
+# proxy reads them) and ingest (the worker's heartbeat) — created here so a
+# first `up` cannot start a container whose volume it cannot write.
 ensure_volume_ownership() {
-  local cfg redis_img proxy_img redis_vol caddy_data caddy_config
+  local cfg redis_img proxy_img postgres_img app_img
+  local redis_vol caddy_data caddy_config pgdata images ingest
   cfg=$(compose config --format json 2>/dev/null) || {
     log "warning: compose config failed; skipping volume ownership fix"
     return 0
   }
   redis_img=$(jq -r '.services.redis.image // empty' <<<"$cfg")
   proxy_img=$(jq -r '.services.proxy.image // empty' <<<"$cfg")
+  postgres_img=$(jq -r '.services.postgres.image // empty' <<<"$cfg")
+  app_img=$(jq -r '.services.app.image // empty' <<<"$cfg")
   redis_vol=$(jq -r '.volumes.redis.name // "reemco_redis"' <<<"$cfg")
   caddy_data=$(jq -r '.volumes["caddy-data"].name // "reemco_caddy-data"' <<<"$cfg")
   caddy_config=$(jq -r '.volumes["caddy-config"].name // "reemco_caddy-config"' <<<"$cfg")
+  pgdata=$(jq -r '.volumes.pgdata.name // "reemco_pgdata"' <<<"$cfg")
+  images=$(jq -r '.volumes.images.name // "reemco_images"' <<<"$cfg")
+  ingest=$(jq -r '.volumes.ingest.name // "reemco_ingest"' <<<"$cfg")
 
   if [ -n "$redis_img" ] && docker volume inspect "$redis_vol" >/dev/null 2>&1; then
     docker run --rm -v "$redis_vol:/data" --entrypoint sh "$redis_img" \
@@ -222,6 +259,29 @@ ensure_volume_ownership() {
     docker run --rm -v "$caddy_data:/data" -v "$caddy_config:/config" --entrypoint sh "$proxy_img" \
       -c 'chown -R 1000:1000 /data /config' >/dev/null 2>&1 \
       || log "warning: could not chown $caddy_data/$caddy_config to 1000:1000"
+  fi
+
+  # P1.1 — create the catalog volumes if absent, then fix only the root entry
+  # (non-recursive: postgres/the worker create their own subdirectories, and a
+  # recursive chown over a growing image store would slow every deploy).
+  local v
+  for v in "$pgdata" "$images" "$ingest"; do
+    docker volume inspect "$v" >/dev/null 2>&1 || docker volume create "$v" >/dev/null 2>&1 \
+      || log "warning: could not create volume $v"
+  done
+  if [ -n "$postgres_img" ]; then
+    docker run --rm -v "$pgdata:/pgdata" --entrypoint sh "$postgres_img" \
+      -c 'chown postgres:postgres /pgdata && chmod 0700 /pgdata' >/dev/null 2>&1 \
+      || log "warning: could not chown $pgdata to postgres"
+  fi
+  if [ -n "$app_img" ]; then
+    # -u 0: the app image's USER is reemco (1001), and chown needs root. Also
+    # seed the image-store probe file the deploy smoke asserts (P1.1): written
+    # once, never overwritten, and a real image never carries this name.
+    docker run --rm -u 0 -v "$images:/images" -v "$ingest:/ingest" --entrypoint sh "$app_img" \
+      -c 'chown 1001:1001 /images /ingest; if [ ! -s /images/test.webp ]; then printf %s UklGRiIAAABXRUJQVlA4IBYAAAAwAQCdASoBAAEADsD+JaQAA3AAAAAA | base64 -d > /images/test.webp && chmod 0644 /images/test.webp; fi' \
+      >/dev/null 2>&1 \
+      || log "warning: could not prepare $images/$ingest (chown or /img probe file)"
   fi
 }
 
@@ -271,9 +331,46 @@ wait_ready() {
 reconcile_stack() {
   local slot="$1"
   ensure_volume_ownership
-  compose up -d --remove-orphans redis proxy "$slot" >>"$LOG" 2>&1 \
+  compose up -d --remove-orphans redis proxy postgres "$slot" >>"$LOG" 2>&1 \
     || log "warning: compose reconcile failed; verifying the running stack as-is"
   switch_upstream "$slot" || log "warning: caddy reload failed — proxy keeps its previous upstream"
+  reconcile_ingest "$(slot_tag "$slot")"
+}
+
+# ensure_proxy_mounts — P1.1: a `caddy reload` cannot add a mount, so the proxy
+# must be recreated ONCE to attach the catalog image volume. Check the running
+# container's mounts rather than the rendered compose config: the upstream env
+# legitimately changes on every switch, and a full `compose up` would therefore
+# restart the edge on every deploy (a real serving gap).
+ensure_proxy_mounts() {
+  local proxy_cid dests
+  proxy_cid=$(compose ps -q proxy 2>/dev/null | head -1)
+  [ -n "$proxy_cid" ] || proxy_cid=$(docker ps -q --filter "label=com.docker.compose.service=proxy" | head -1)
+  [ -n "$proxy_cid" ] || return 0
+  dests=$(docker inspect --format '{{range .Mounts}}{{.Destination}} {{end}}' "$proxy_cid" 2>/dev/null || true)
+  case " $dests " in
+    *" /srv/img "*) return 0 ;;
+  esac
+  log "proxy has no /srv/img mount — recreating it to attach the catalog image volume"
+  compose up -d --no-deps proxy >>"$LOG" 2>&1 || log "warning: proxy did not converge"
+}
+
+# reconcile_ingest <tag> — run the ingest worker on the tag that is actually
+# serving. Best-effort: the worker is not in the shopper path, so a missing
+# image or a failed `up` logs and leaves the current worker running.
+reconcile_ingest() {
+  local tag="$1"
+  [ -n "$tag" ] || return 0
+  case "$tag" in 0000000000000000000000000000000000000000) return 0 ;; esac
+  if ! docker image inspect "${INGEST_REPO}:${tag}" >/dev/null 2>&1; then
+    log "warning: ${INGEST_REPO}:${tag} is not on this host — the ingest worker keeps its current tag"
+    return 0
+  fi
+  if compose up -d --no-deps ingest >>"$LOG" 2>&1; then
+    log "ingest worker reconciled on ${INGEST_REPO}:${tag}"
+  else
+    log "warning: could not reconcile the ingest worker on ${INGEST_REPO}:${tag}"
+  fi
 }
 
 # ---------------------------------------------------------------------------
@@ -341,6 +438,15 @@ write_state "$NEW_BLUE" "$NEW_GREEN" "$ACTIVE"
 
 log "starting $TARGET with $TAG alongside $ACTIVE (${ACTIVE_TAG:-none})"
 ensure_volume_ownership
+# P1.1 — the proxy gains the catalog image volume; a mount needs a container
+# recreate, not a reload, so converge it before the slot switch. Caddy is back in
+# about a second, and the switch below still waits for the new slot to answer.
+ensure_proxy_mounts
+# P1.1 — the catalog database and image store converge before the app slot, so
+# an app that starts using DATABASE_URL never finds an empty address. Both are
+# idempotent and not shopper-facing: a failure logs instead of failing the
+# deploy (the app slot is the shopper surface and is gated below).
+compose up -d --no-deps postgres >>"$LOG" 2>&1 || log "warning: postgres did not converge"
 if ! compose up -d --no-deps --force-recreate "$TARGET" >>"$LOG" 2>&1; then
   log "compose up failed for $TARGET — $ACTIVE is still serving; no switch happened"
   compose stop "$TARGET" >>"$LOG" 2>&1 || true
@@ -366,6 +472,10 @@ record_served "$TAG" "$TARGET" "served" "$ACTIVE_TAG"
 
 if /opt/reemco/scripts/verify.sh --tag "$TAG"; then
   log "deploy verified: $TAG on $TARGET"
+  # P1.1 — only now move the ingest worker onto the verified commit: the worker
+  # restarts on a tag that is proven serving, and a failed deploy leaves it on
+  # the last good one.
+  reconcile_ingest "$TAG"
 else
   log "post-switch verify FAILED for $TAG — switching the proxy back to $ACTIVE"
   if ! switch_upstream "$ACTIVE"; then
