@@ -571,6 +571,21 @@ async function api(path, init = {}) {
   return body;
 }
 
+/**
+ * REEA-1754 — a measurement/annotation write that must NOT kill the run. The
+ * heartbeat has a per-run cross-issue write budget (20 comments/PATCHes on
+ * OTHER issues); a dedupe/reuse note that hits that backstop is a missing
+ * annotation, not a failed measurement. Keep the run, record the failure.
+ */
+async function softApi(path, init = {}, label = "") {
+  try {
+    return await api(path, init);
+  } catch (e) {
+    console.warn(`WARN ${label || path}: ${String(e).slice(0, 240)}`);
+    return null;
+  }
+}
+
 function breachTitle(b) {
   // REEA-1670 — a lane ticket carries its own STABLE title (lane + floor/rule,
   // no rate) so a standing breach dedupes onto one ticket across runs.
@@ -862,7 +877,7 @@ async function fileBreach(b, ctx, plan = null, openTickets = []) {
   // REEA-1705 — an active R1 gate already measures this lane: consume that
   // read, file nothing, and make sure the gate ticket sits with the lane owner.
   if (plan.action === "consume") {
-    await api(`/api/issues/${plan.id}/comments`, {
+    await softApi(`/api/issues/${plan.id}/comments`, {
       method: "POST",
       body: JSON.stringify({
         body: `${breachBody(b, ctx)}\n\n---\n\n**Consumed for [REEA-1705](/REEA/issues/REEA-1705) — one open ticket per lane.** The active R1 gate ${plan.identifier} already measures this lane, so this breach did not file a second ticket; the measurement above is this run's read.`,
@@ -888,7 +903,7 @@ async function fileBreach(b, ctx, plan = null, openTickets = []) {
   // Fullstack mis-route on REEA-1694).
   if (plan.action === "reuse") {
     const sameLane = { id: plan.id, identifier: plan.identifier, title: plan.title };
-    await api(`/api/issues/${sameLane.id}/comments`, {
+    await softApi(`/api/issues/${sameLane.id}/comments`, {
       method: "POST",
       body: JSON.stringify({
         body: `${breachBody(b, ctx)}\n\n---\n\n**Reused for [REEA-1705](/REEA/issues/REEA-1705) — one open ticket per lane.** This lane's standing breach is tracked here; the measurement above is this run's. The ticket is re-assigned to the lane-reliability owner (Retailer Adapters Engineer) if it sat with another agent.`,
@@ -972,7 +987,7 @@ async function closeTicket(close, ctx) {
     "The surfacing rule ([REEA-1670](/REEA/issues/REEA-1670)): every lane below its floor carries exactly one open owner ticket. A lane that clears its floor, leaves the served window, or whose condition changed has its ticket closed or explicitly superseded — no zombie tickets.",
   ].filter(Boolean).join("\n");
   // Comment first so the reason is on the ticket even if the close is refused.
-  await api(`/api/issues/${close.id}/comments`, {
+  await softApi(`/api/issues/${close.id}/comments`, {
     method: "POST",
     body: JSON.stringify({ body: lines }),
   });
@@ -1309,10 +1324,21 @@ for (const p of lanePlans) {
       (p.action === "consume" ? " (consumed by the R1 gate; no second ticket)" : ""),
   );
 }
+const filingErrors = [];
 if (!DRY_RUN && headStable) {
   for (const b of breaches) {
     const plan = b.lane ? lanePlanByMerchant.get(b.lane.merchant) || null : null;
-    const r = await fileBreach(b, ctx, plan, openBefore);
+    let r;
+    try {
+      r = await fileBreach(b, ctx, plan, openBefore);
+    } catch (e) {
+      // REEA-1754 — the per-run cross-issue write budget (20) is a rate
+      // backstop; a breach that cannot be filed this run must not erase the
+      // measurement, the OUT JSON or the run record. Record it and move on.
+      console.error(`WARN filing ${b.subject} (${b.condition}): ${String(e).slice(0, 240)}`);
+      filingErrors.push({ subject: b.subject, locale: b.locale || null, condition: b.condition, error: String(e).slice(0, 240) });
+      continue;
+    }
     (r.deduped ? deduped : filed).push(r);
     console.log(
       `${r.deduped ? (r.consumed ? "consumed" : r.reused ? "reused" : "deduped") : "FILED"} ${r.identifier}: ${r.title}${r.assigneeAgentId ? ` assignee=${r.assigneeAgentId}` : ""}`,
@@ -1388,6 +1414,7 @@ const summary = {
   r1_gate: gateTicket ? { identifier: gateTicket.identifier, status: gateTicket.status } : null,
   filed,
   deduped,
+  filing_errors: filingErrors,
   closed,
   clean,
   degraded: erroredCount > 0,
@@ -1413,6 +1440,7 @@ const runLine = [
   `- Today (partial, ${lane.today?.day || "n/a"}): ${lane.today ? `${lane.today.lanes.length} measured lanes · ${lane.today.breaches.length} today breaches (must-carry floor + zero-success rule)` : "not published by the served head"}`,
   `- Retired lanes (excluded from the weekly gates): ${lane.lanes.filter((l) => l.retired).map((l) => l.merchant).join(", ") || "none"}`,
   `- Breaches: ${breaches.length} measured · ${filed.length} filed · ${deduped.length} deduped${FORCE_BREACH ? " · forced control included" : ""}`,
+  `- Filing errors (measurement kept, ticket not filed this run): ${filingErrors.length}${filingErrors.length ? ` — ${filingErrors.map((f) => `${f.subject}${f.locale ? ` ${f.locale}` : ""}: ${f.error.split(":")[0]}`).join("; ")}` : ""}`,
   // REEA-1670 / REEA-1705 — the lane ticket set the served head requires, one
   // line per lane, with the identifier, the routing action and the assignee so
   // the board can read the list without opening the payload. This is the AC-2 /
