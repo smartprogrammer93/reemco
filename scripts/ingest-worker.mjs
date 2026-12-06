@@ -31,15 +31,23 @@ if (!databaseUrl) {
   process.exit(1);
 }
 
-const [{ createPgCatalogDb }, { createPgliteCatalogDb }, { applyMigrations }, { enqueueDueJobs }, { runDueJobs, registerSources }, { registeredSources }] =
-  await Promise.all([
-    import("../src/lib/catalog/db.ts"),
-    import("../src/lib/catalog/pglite.ts"),
-    import("../src/lib/catalog/migrate.ts"),
-    import("../src/lib/catalog/scheduler.ts"),
-    import("../src/lib/retailers/worker.ts"),
-    import("../src/lib/retailers/registry.ts"),
-  ]);
+const [
+  { createPgCatalogDb },
+  { createPgliteCatalogDb },
+  { applyMigrations },
+  { enqueueDueJobs },
+  { runDueJobs, registerSources },
+  { registeredSources },
+  { processPendingImages },
+] = await Promise.all([
+  import("../src/lib/catalog/db.ts"),
+  import("../src/lib/catalog/pglite.ts"),
+  import("../src/lib/catalog/migrate.ts"),
+  import("../src/lib/catalog/scheduler.ts"),
+  import("../src/lib/retailers/worker.ts"),
+  import("../src/lib/retailers/registry.ts"),
+  import("../src/lib/images/store.ts"),
+]);
 
 const db = databaseUrl.startsWith("pglite:")
   ? await createPgliteCatalogDb()
@@ -63,6 +71,9 @@ async function tick() {
         `http=${outcome.counters.httpRequests} (429=${outcome.counters.http429}, 5xx=${outcome.counters.http5xx}) errors=${outcome.errors}`,
     );
   }
+  // P1.6 — the image job: store the URLs the ingesters just recorded.
+  const images = await processPendingImages(db, { batchSize: 50, concurrency: 4, log: (m, d) => console.log("ingest-worker: " + m + " " + JSON.stringify(d ?? {})) });
+  console.log("ingest-worker: images " + JSON.stringify(images));
   const stats = await db.query(
     `select (select count(*) from products) as products,
             (select count(*) from offers) as offers,

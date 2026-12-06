@@ -62,13 +62,42 @@ const [
   { enqueueDueJobs },
   { runDueJobs, registerSources },
   { registeredSources },
+  { processPendingImages },
 ] = await Promise.all([
   import("../src/lib/catalog/db.ts"),
   import("../src/lib/catalog/migrate.ts"),
   import("../src/lib/catalog/scheduler.ts"),
   import("../src/lib/retailers/worker.ts"),
   import("../src/lib/retailers/registry.ts"),
+  import("../src/lib/images/store.ts"),
 ]);
+
+/** One image job's size. Bounded so the queue, not a burst, owns the CDN. */
+const IMAGE_BATCH = 200;
+/** Downloads in flight. A retailer CDN is a static file server; 6 is polite. */
+const IMAGE_CONCURRENCY = 6;
+/** Batches per tick, so a large pending set cannot starve the ingest queue. */
+const IMAGE_BATCHES_PER_TICK = 5;
+
+async function drainImages(db, batches) {
+  const totals = { batches: 0, stored: 0, retry: 0, failed: 0, pending: 0, bytes: 0 };
+  for (let i = 0; i < batches; i++) {
+    const result = await processPendingImages(db, {
+      batchSize: IMAGE_BATCH,
+      concurrency: IMAGE_CONCURRENCY,
+      log,
+    });
+    totals.batches += 1;
+    totals.stored += result.stored;
+    totals.retry += result.retry;
+    totals.failed += result.failed;
+    totals.pending = result.pending;
+    totals.bytes = result.bytes;
+    log("images", result);
+    if (result.claimed === 0 || result.pending === 0) break;
+  }
+  return totals;
+}
 
 async function main() {
   if (!DATABASE_URL) {
@@ -101,6 +130,15 @@ async function main() {
     await enqueueDueJobs(db, SCHEDULE_OPTIONS);
     const outcomes = await runDueJobs(db, sources, { maxJobs: 1 });
     log("jobs-done", { outcomes });
+    log("images-done", await drainImages(db, 1));
+    await db.close();
+    return;
+  }
+
+  // The image job on its own: download and store every pending image URL.
+  if (mode === "--images") {
+    const result = await drainImages(db, Number(process.env.REEMCO_IMAGE_BATCHES || 1000));
+    log("images-done", result);
     await db.close();
     return;
   }
@@ -144,8 +182,18 @@ async function main() {
         errors: outcome.errors,
       });
     }
-    heartbeat({ state: "idle", lastJobs: outcomes.length });
-    if (outcomes.length === 0) {
+    // P1.6 — the image job runs in this process, next to the ingest queue and
+    // never in a shopper request. It is bounded per tick and continues without
+    // the idle sleep while it is still storing, so a large pending set drains
+    // instead of trickling one batch per 15 s.
+    const images = await drainImages(db, IMAGE_BATCHES_PER_TICK);
+    heartbeat({
+      state: images.stored > 0 ? "storing-images" : "idle",
+      lastJobs: outcomes.length,
+      imagesStored: images.stored,
+      imagesPending: images.pending,
+    });
+    if (outcomes.length === 0 && images.stored === 0) {
       await new Promise((resolve) => setTimeout(resolve, IDLE_POLL_MS));
     }
   }

@@ -12,13 +12,22 @@
  * src/lib/image-proxy.ts; this route is the server half.
  *
  * Contract (the REEA-1118 guardrail — "no console errors on the results page"):
- *  - ALWAYS answers 200. A shopper never sees a broken-image icon, and Chrome
+ *  - A MISS answers 200. A shopper never sees a broken-image icon, and Chrome
  *    never logs a failed resource. When the upstream refuses, the body is a
  *    neutral category glyph in the design's own visual language instead of a
  *    transparent hole; the glyph is a 1x1-intrinsic SVG so the client
  *    component (ProxyRetryImage) can detect the miss and re-request the URL
  *    after a backoff, which is what turns a refusal WAVE (the measured
  *    behaviour on the live box) back into the real product photo.
+ *  - A BAD REQUEST answers 400 with the same glyph body. No `u`, or a `u` that
+ *    is not a public https URL, is a caller bug rather than a shopper event,
+ *    and it is logged as such instead of disappearing behind a silent 200.
+ *  - Every miss is logged with its reason, de-duplicated per URL per minute,
+ *    so image failures are visible in the box's log (Recovery Plan §3.4:
+ *    "real error codes and logged failures"). The stored-image pipeline
+ *    (src/lib/images/) is now the primary delivery path; this route is the
+ *    fallback for sources the image worker has not stored yet, and it becomes
+ *    removable once the catalog serves every card from /img/.
  *  - Success bodies are cached in-process (bounded LRU) with single-flight
  *    de-duplication, so one cold miss warms the URL for every following
  *    shopper on this instance and a burst of cards cannot fan out a burst of
@@ -71,11 +80,41 @@ const PLACEHOLDER_MAX_AGE_S = 30;
 /** Successful image freshness: a product image URL carries the retailer's own
  *  version stamp (`?v=…`), so a changed photo is a changed URL. */
 const IMAGE_MAX_AGE_S = 31_536_000;
+/** Miss logging: one line per URL per minute, bounded memory. The grid
+ *  re-renders the same cards, so an un-deduped log would be a flood. */
+const MISS_LOG_WINDOW_MS = 60_000;
+const MISS_LOG_MAX_ENTRIES = 512;
 
 type CachedImage = { body: Buffer; type: string; at: number };
+type UpstreamHit = { body: Buffer; type: string };
+type UpstreamMiss = { miss: string };
+type UpstreamResult = UpstreamHit | UpstreamMiss;
 
 const cache = new Map<string, CachedImage>();
+const missLog = new Map<string, number>();
 let cacheBytes = 0;
+
+function logLine(message: string, data: Record<string, unknown>): void {
+  console.log(JSON.stringify({ ts: new Date().toISOString(), msg: message, ...data }));
+}
+
+/** Log one miss per URL per minute so a repeated card cannot flood the log. */
+function logMiss(url: string, reason: string): void {
+  const now = Date.now();
+  const last = missLog.get(url);
+  if (last !== undefined && now - last < MISS_LOG_WINDOW_MS) return;
+  missLog.set(url, now);
+  if (missLog.size > MISS_LOG_MAX_ENTRIES) {
+    for (const [key, at] of missLog) {
+      if (now - at >= MISS_LOG_WINDOW_MS) missLog.delete(key);
+    }
+    if (missLog.size > MISS_LOG_MAX_ENTRIES) {
+      const oldest = missLog.keys().next().value;
+      if (oldest !== undefined) missLog.delete(oldest);
+    }
+  }
+  logLine("image-miss", { url, reason });
+}
 
 function cacheGet(key: string): CachedImage | undefined {
   const hit = cache.get(key);
@@ -103,16 +142,13 @@ function cachePut(key: string, value: Omit<CachedImage, "at">): void {
 
 /** One in-flight upstream fetch per URL: a page with several cards sharing a
  *  photo (or a shopper double-rendering the grid) issues ONE upstream hop. */
-const inFlight = new Map<string, Promise<{ body: Buffer; type: string } | null>>();
+const inFlight = new Map<string, Promise<UpstreamResult>>();
 
 function sleep(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
-async function fetchUpstreamOnce(
-  url: string,
-  timeoutMs: number,
-): Promise<{ body: Buffer; type: string } | null> {
+async function fetchUpstreamOnce(url: string, timeoutMs: number): Promise<UpstreamResult> {
   const res = await fetch(url, {
     headers: {
       accept: "image/avif,image/webp,image/apng,image/svg+xml,image/*,*/*;q=0.8",
@@ -126,15 +162,16 @@ async function fetchUpstreamOnce(
   if (res.status !== 200) {
     // Drain the connection so the socket is released.
     await res.body?.cancel().catch(() => {});
-    return null;
+    return { miss: `http-${res.status}` };
   }
   const type = (res.headers.get("content-type") ?? "").split(";")[0].trim().toLowerCase();
   if (!type.startsWith("image/")) {
     await res.body?.cancel().catch(() => {});
-    return null;
+    return { miss: "not-an-image" };
   }
   const body = Buffer.from(await res.arrayBuffer());
-  if (body.length === 0 || body.length > MAX_IMAGE_BYTES) return null;
+  if (body.length === 0) return { miss: "empty-body" };
+  if (body.length > MAX_IMAGE_BYTES) return { miss: "too-large" };
   return { body, type };
 }
 
@@ -145,34 +182,37 @@ async function fetchUpstreamOnce(
  * the shopper's frame past UPSTREAM_BUDGET_MS — the request degrades to the
  * glyph and the short placeholder TTL retries on the next page load.
  */
-async function fetchUpstream(url: string): Promise<{ body: Buffer; type: string } | null> {
+async function fetchUpstream(url: string): Promise<UpstreamResult> {
   const deadline = Date.now() + UPSTREAM_BUDGET_MS;
+  let lastMiss = "unknown";
   for (let attempt = 0; attempt <= RETRY_DELAYS_MS.length; attempt++) {
     const remaining = deadline - Date.now();
     if (remaining <= 0) break;
     try {
       const hit = await fetchUpstreamOnce(url, Math.min(UPSTREAM_TIMEOUT_MS, remaining));
-      if (hit) return hit;
+      if ("body" in hit) return hit;
+      lastMiss = hit.miss;
     } catch {
       // Timeout / network reset: fall through to the retry schedule.
+      lastMiss = "network";
     }
     const delay = RETRY_DELAYS_MS[attempt];
     if (delay !== undefined && Date.now() + delay < deadline) await sleep(delay);
   }
-  return null;
+  return { miss: lastMiss };
 }
 
-function loadImage(url: string): Promise<{ body: Buffer; type: string } | null> {
+function loadImage(url: string): Promise<UpstreamResult> {
   const cached = cacheGet(url);
   if (cached) return Promise.resolve({ body: cached.body, type: cached.type });
   const pending = inFlight.get(url);
   if (pending) return pending;
   const started = fetchUpstream(url)
     .then((hit) => {
-      if (hit) cachePut(url, hit);
+      if ("body" in hit) cachePut(url, hit);
       return hit;
     })
-    .catch(() => null)
+    .catch((): UpstreamMiss => ({ miss: "network" }))
     .finally(() => {
       inFlight.delete(url);
     });
@@ -204,9 +244,9 @@ const PLACEHOLDER_SVG = `<svg xmlns="http://www.w3.org/2000/svg" width="1" heigh
 </g>
 </svg>`;
 
-function placeholderResponse(): Response {
+function placeholderResponse(status = 200): Response {
   return new Response(PLACEHOLDER_SVG, {
-    status: 200,
+    status,
     headers: {
       "content-type": "image/svg+xml; charset=utf-8",
       "cache-control": `public, max-age=${PLACEHOLDER_MAX_AGE_S}`,
@@ -220,12 +260,19 @@ function placeholderResponse(): Response {
 
 export async function GET(req: NextRequest): Promise<Response> {
   const raw = req.nextUrl.searchParams.get("u") ?? "";
-  // An absent/invalid `u` is a programming error, but it still must not log a
-  // console error on the shopper's page: answer the neutral glyph.
-  if (!raw || !isFetchableImageUrl(raw)) return placeholderResponse();
+  // A caller bug, not a shopper event: answer the glyph body with a real 400
+  // and log it. Nothing we render produces an empty `u` — proxiedImageSrc
+  // returns undefined for a blank source, so no <img> is rendered for it.
+  if (!raw || !isFetchableImageUrl(raw)) {
+    logLine("image-bad-request", { url: raw });
+    return placeholderResponse(400);
+  }
 
   const hit = await loadImage(raw);
-  if (!hit) return placeholderResponse();
+  if ("miss" in hit) {
+    logMiss(raw, hit.miss);
+    return placeholderResponse();
+  }
 
   return new Response(new Uint8Array(hit.body), {
     status: 200,

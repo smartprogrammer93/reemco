@@ -2,6 +2,7 @@ import type { LiveSearchResult } from "@/lib/collect/live-search";
 import type { Locale } from "@/components/ds/format";
 import type { ResultsParams } from "@/lib/results/view";
 import { buildResultsView, resultsCountLine } from "@/lib/results/view";
+import { withStoredImages } from "@/lib/images/resolve";
 import { ResultsControls } from "./ResultsControls";
 import { ResultsEmpty } from "./ResultsEmpty";
 import { ResultsFacetRail } from "./ResultsFacetRail";
@@ -29,7 +30,13 @@ export async function ResultsBody({
   const snapshot = await final.catch(
     () => ({ products: [] }) as unknown as LiveSearchResult,
   );
-  const view = buildResultsView(snapshot, params, locale, nowMs, undefined, probe);
+  // The catalog's stored photos are the delivery path (Recovery Plan §3.4):
+  // swap each card's retailer URL for its /img/<sha>-<w>.webp rendition when
+  // the image worker has stored one. Sources it has not reached yet keep
+  // their existing delivery, so this is an accelerator, never a dependency.
+  const view = await withStoredImages(
+    buildResultsView(snapshot, params, locale, nowMs, undefined, probe),
+  );
 
   return (
     <div className="flex flex-col gap-4 lg:flex-row lg:items-start lg:gap-6">

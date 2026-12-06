@@ -51,7 +51,13 @@ export type ResultCard = {
   familyId: string;
   href: string;
   title: string;
+  /** The media URL the card renders: a stored /img/ rendition when the
+   *  catalog has one, else the retailer URL (or its /api/image proxy). */
   imageSrc?: string;
+  /** The retailer's own image URL, used to resolve a stored rendition. */
+  imageSourceUrl?: string;
+  /** True when imageSrc is a stored /img/<sha>-<w>.webp rendition. */
+  storedImage?: boolean;
   imageAlt: string;
   fallbackSrc: string;
   price: number;
@@ -96,6 +102,9 @@ export type ResultsView = {
   /** The category a generic query resolved to, for the empty-state action. */
   category: { slug: string; label: string } | null;
   empty: boolean;
+  /** Bytes of the stored renditions this page renders (0 when none are stored
+   *  yet). Reported on the served document so image weight is measurable. */
+  imageWeightBytes?: number;
 };
 
 export type ResultsParams = {
@@ -387,6 +396,7 @@ function toCard(
     ),
     title,
     imageSrc: proxiedImageSrc(image),
+    imageSourceUrl: image,
     imageAlt: title,
     fallbackSrc: categoryArtOf(product.title),
     price: lead.price,

@@ -17,7 +17,10 @@ export function ResultsGrid({ view }: { view: ResultsView }) {
   const t = copy[view.locale];
   return (
     <section aria-label={t.grid} className="flex flex-col gap-5">
-      <ul className="grid grid-cols-2 gap-3 lg:grid-cols-4 lg:gap-5">
+      <ul
+        className="grid grid-cols-2 gap-3 lg:grid-cols-4 lg:gap-5"
+        data-image-weight-bytes={view.imageWeightBytes ?? 0}
+      >
         {view.cards.map((card, index) => (
           <li key={card.id} className="min-w-0">
             <ProductCard

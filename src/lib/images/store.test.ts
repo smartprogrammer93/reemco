@@ -1,0 +1,232 @@
+/**
+ * P1.6 — the image worker stores a real photo once and records its provenance.
+ *
+ * Runs the real migration and the real SQL against PGlite, with a fake CDN and
+ * a temp image volume, so the proof covers the whole job: fetch -> validate ->
+ * WebP renditions on disk -> `images` row -> `/img/<sha>-<w>.webp`.
+ */
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import sharp from "sharp";
+import { applyMigrations } from "@/lib/catalog/migrate";
+import { createPgliteCatalogDb, type PgliteDb } from "@/lib/catalog/pglite";
+import { renditionFileName, renditionUrl } from "@/lib/images/paths";
+import { claimPendingImages, processPendingImages } from "@/lib/images/store";
+import type { AddressResolver } from "@/lib/images/url";
+
+let db: PgliteDb;
+let dir: string;
+let retailerId: string;
+let productId: string;
+
+const publicResolver: AddressResolver = async () => ["151.101.1.91"];
+const privateResolver: AddressResolver = async () => ["10.0.0.5"];
+
+beforeAll(async () => {
+  db = await createPgliteCatalogDb();
+  await applyMigrations(db);
+  dir = mkdtempSync(path.join(tmpdir(), "reemco-images-"));
+});
+
+afterAll(async () => {
+  await db.close();
+  rmSync(dir, { recursive: true, force: true });
+});
+
+beforeEach(async () => {
+  await db.exec("truncate retailers, products, images restart identity cascade");
+  const retailer = await db.query<{ id: string }>(
+    `insert into retailers (slug, name, base_url, source_kind, politeness)
+     values ('blink', 'Blink', 'https://blink.com.kw', 'shopify_json', '{}'::jsonb)
+     returning id`,
+  );
+  retailerId = retailer.rows[0].id;
+  const product = await db.query<{ id: string }>(
+    `insert into products (slug, title_en, status) values ('air-fryer-x', 'Air Fryer X', 'active') returning id`,
+  );
+  productId = product.rows[0].id;
+});
+
+/** A real decodable PNG, so sharp's validation runs for real. */
+async function photo(): Promise<Buffer> {
+  return sharp({ create: { width: 200, height: 200, channels: 3, background: { r: 200, g: 120, b: 60 } } })
+    .png()
+    .toBuffer();
+}
+
+function response(body: Buffer, type = "image/png", status = 200): Response {
+  return new Response(new Uint8Array(body), { status, headers: { "content-type": type } });
+}
+
+async function addImage(sourceUrl: string): Promise<string> {
+  const { rows } = await db.query<{ id: string }>(
+    `insert into images (product_id, retailer_id, source_url, position)
+     values ($1, $2, $3, 0) returning id`,
+    [productId, retailerId, sourceUrl],
+  );
+  return rows[0].id;
+}
+
+describe("P1.6 — fetch once, store WebP, record provenance", () => {
+  it("downloads a source photo, writes 160/320/640 WebP renditions and marks the row stored", async () => {
+    const imageId = await addImage("https://cdn.shopify.com/s/files/1/2/air-fryer.png?v=7");
+    const fetchMock = vi.fn(async () => response(await photo()));
+
+    const result = await processPendingImages(db, {
+      batchSize: 5,
+      concurrency: 2,
+      dir,
+      fetchImpl: fetchMock,
+      resolve: publicResolver,
+    });
+    expect(result.stored).toBe(1);
+    expect(result.failed).toBe(0);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+
+    const row = await db.query<{
+      status: string;
+      sha: string;
+      stored_path: string;
+      content_type: string;
+      width: number;
+      height: number;
+      renditions: Record<string, number>;
+      bytes: number;
+      fetched_at: string | null;
+      last_error: string | null;
+    }>("select status, sha, stored_path, content_type, width, height, renditions, bytes, fetched_at, last_error from images where id = $1", [
+      imageId,
+    ]);
+    const stored = row.rows[0];
+    expect(stored.status).toBe("stored");
+    expect(stored.sha).toHaveLength(32);
+    expect(stored.stored_path).toBe(stored.sha);
+    expect(stored.content_type).toBe("image/png");
+    expect(stored.width).toBe(200);
+    expect(stored.height).toBe(200);
+    expect(stored.fetched_at).not.toBeNull();
+    expect(stored.last_error).toBeNull();
+    // Every rendition exists on disk and its recorded weight is its real size.
+    for (const width of [160, 320, 640]) {
+      const file = path.join(dir, renditionFileName(stored.sha, width));
+      const bytes = readFileSync(file);
+      expect(bytes.subarray(0, 4).toString("ascii")).toBe("RIFF");
+      expect(bytes.subarray(8, 12).toString("ascii")).toBe("WEBP");
+      expect(stored.renditions[String(width)]).toBe(bytes.byteLength);
+    }
+    expect(stored.bytes).toBeGreaterThan(0);
+    // The public path the card renders.
+    expect(renditionUrl(stored.sha, 320)).toBe(`/img/${stored.sha}-320.webp`);
+  });
+
+  it("stores the same photo once: identical bytes share one content hash", async () => {
+    const first = await addImage("https://cdn.shopify.com/s/files/1/2/same.png");
+    await db.query(
+      `insert into images (product_id, retailer_id, source_url, position)
+       values ($1, $2, 'https://cdn.shopify.com/s/files/1/3/same.png', 0)`,
+      [productId, retailerId],
+    );
+    const bytes = await photo();
+    const fetchMock = vi.fn(async () => response(bytes));
+    await processPendingImages(db, { batchSize: 5, dir, fetchImpl: fetchMock, resolve: publicResolver });
+    const rows = await db.query<{ sha: string }>("select sha from images where status = 'stored'");
+    expect(rows.rows).toHaveLength(2);
+    expect(rows.rows[0].sha).toBe(rows.rows[1].sha);
+    const stillPending = await db.query<{ count: number }>(
+      "select count(*)::int as count from images where id = $1 and status = 'pending'",
+      [first],
+    );
+    expect(stillPending.rows[0].count).toBe(0);
+  });
+});
+
+describe("P1.6 — a broken source fails loudly and is retried a bounded number of times", () => {
+  it("records the reason and retries a non-image answer, then marks it failed", async () => {
+    const imageId = await addImage("https://cdn.shopify.com/s/files/1/2/blocked.jpg");
+    const fetchMock = vi.fn(async () => response(Buffer.from("<html>blocked</html>"), "text/html"));
+    const options = { batchSize: 5, dir, fetchImpl: fetchMock, resolve: publicResolver };
+
+    await processPendingImages(db, options);
+    const afterFirst = await db.query<{ status: string; last_error: string; attempts: number }>(
+      "select status, last_error, attempts from images where id = $1",
+      [imageId],
+    );
+    expect(afterFirst.rows[0].status).toBe("pending");
+    expect(afterFirst.rows[0].last_error).toBe("not-an-image");
+    expect(afterFirst.rows[0].attempts).toBe(1);
+
+    await processPendingImages(db, options);
+    await processPendingImages(db, options);
+    const afterThird = await db.query<{ status: string; last_error: string }>(
+      "select status, last_error from images where id = $1",
+      [imageId],
+    );
+    expect(afterThird.rows[0].status).toBe("failed");
+    expect(afterThird.rows[0].last_error).toBe("not-an-image");
+  });
+
+  it("refuses a source whose hostname resolves to a private address without fetching it", async () => {
+    const imageId = await addImage("https://images.example.com/photo.png");
+    const fetchMock = vi.fn();
+    await processPendingImages(db, {
+      batchSize: 5,
+      dir,
+      fetchImpl: fetchMock,
+      resolve: privateResolver,
+    });
+    expect(fetchMock).not.toHaveBeenCalled();
+    const row = await db.query<{ status: string; last_error: string }>(
+      "select status, last_error from images where id = $1",
+      [imageId],
+    );
+    expect(row.rows[0].status).toBe("pending");
+    expect(row.rows[0].last_error).toBe("private-address");
+  });
+
+  it("re-validates a redirect hop and refuses one that lands on a private address", async () => {
+    const imageId = await addImage("https://cdn.shopify.com/s/files/1/2/redirect.png");
+    const fetchMock = vi.fn(
+      async () => new Response(null, { status: 302, headers: { location: "https://10.0.0.9/photo.png" } }),
+    );
+    await processPendingImages(db, { batchSize: 5, dir, fetchImpl: fetchMock, resolve: publicResolver });
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    const row = await db.query<{ status: string; last_error: string }>(
+      "select status, last_error from images where id = $1",
+      [imageId],
+    );
+    expect(row.rows[0].status).toBe("pending");
+    expect(row.rows[0].last_error).toBe("not-a-public-https-url");
+  });
+
+  it("a too-small spacer pixel is not stored as a product photo", async () => {
+    const imageId = await addImage("https://cdn.shopify.com/s/files/1/2/pixel.png");
+    const pixel = await sharp({ create: { width: 8, height: 8, channels: 3, background: { r: 0, g: 0, b: 0 } } })
+      .png()
+      .toBuffer();
+    await processPendingImages(db, {
+      batchSize: 5,
+      dir,
+      fetchImpl: async () => response(pixel),
+      resolve: publicResolver,
+    });
+    const row = await db.query<{ status: string; last_error: string }>(
+      "select status, last_error from images where id = $1",
+      [imageId],
+    );
+    expect(row.rows[0].status).toBe("pending");
+    expect(row.rows[0].last_error).toBe("too-small");
+  });
+});
+
+describe("P1.6 — the claim is a lease, so a row is never downloaded twice at once", () => {
+  it("a claimed row is not handed to a second claim until the lease expires", async () => {
+    await addImage("https://cdn.shopify.com/s/files/1/2/lease.png");
+    const first = await claimPendingImages(db, 10);
+    expect(first).toHaveLength(1);
+    expect(first[0].attempts).toBe(1);
+    const second = await claimPendingImages(db, 10);
+    expect(second).toHaveLength(0);
+  });
+});

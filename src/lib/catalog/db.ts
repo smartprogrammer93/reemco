@@ -65,7 +65,10 @@ class PgDb implements CatalogDb {
 /** Postgres connection for the worker/ingest process and admin routes. */
 export function createPgCatalogDb(connectionString = process.env.DATABASE_URL): CatalogDb {
   if (!connectionString) throw new Error("DATABASE_URL is not set");
-  const pool = new Pool({ connectionString, max: 10 });
+  // The app reads the catalog on the request path (image resolution on the
+  // results page), so acquiring a connection must be bounded: an unreachable
+  // Postgres degrades to the live image URLs instead of stalling the page.
+  const pool = new Pool({ connectionString, max: 10, connectionTimeoutMillis: 2000 });
   return new PgDb(pool);
 }
 

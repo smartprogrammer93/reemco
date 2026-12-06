@@ -31,6 +31,18 @@ export async function GET() {
          (select count(*)::int from offers where in_stock) as in_stock_offers,
          (select count(*)::int from offers where fetched_at > now() - interval '48 hours') as fresh_offers,
          (select count(*)::int from images) as images,
+         (select count(*)::int from images where status = 'stored') as images_stored,
+         (select count(*)::int from images where status = 'pending') as images_pending,
+         (select count(*)::int from images where status = 'failed') as images_failed,
+         (select coalesce(sum(bytes), 0)::bigint::int from images where status = 'stored') as stored_bytes,
+         -- Recovery Plan §3.4 acceptance: the share of catalog products that
+         -- resolve to a stored photo. A product with any stored image counts;
+         -- the fallback chain (own photo -> another retailer's photo of the
+         -- same product) is what makes that number a shopper-facing one.
+         (select count(*)::int from products p
+           where p.status = 'active'
+             and exists (select 1 from images i
+                          where i.product_id = p.id and i.status = 'stored')) as products_with_stored_image,
          (select count(*)::int from price_history) as price_history,
          (select min(price_kwd)::text from offers where in_stock and fetched_at > now() - interval '48 hours') as lowest_price_kwd`,
     );
@@ -52,6 +64,13 @@ export async function GET() {
                 where o.retailer_id = r.id
                   and exists (select 1 from images i
                                where i.retailer_id = r.id and i.product_id = o.product_id)) as offers_with_image,
+              -- The stored-photo half of the same population: an offer whose
+              -- product has a stored rendition (any retailer's), i.e. what a
+              -- card can actually paint from /img/.
+              (select count(*)::int from offers o
+                where o.retailer_id = r.id
+                  and exists (select 1 from images i
+                               where i.product_id = o.product_id and i.status = 'stored')) as offers_with_stored_image,
               (select count(*)::int from offers o
                 where o.retailer_id = r.id
                   and o.fetched_at > now() - interval '48 hours') as fresh_offers,
@@ -79,10 +98,18 @@ export async function GET() {
         image_coverage_label: percent(coverage),
       };
     });
+    // Recovery Plan §3.4 acceptance: the share of catalog products that
+    // RESOLVE TO A STORED photo (the image worker's output), not the share
+    // whose ingester merely emitted a URL. This is the number the ticket is
+    // graded on; the per-retailer rows above carry the stored half too.
+    const catalogRow = catalog.rows[0] as Record<string, number>;
+    const products = catalogRow.products || 0;
+    const withStoredImage = catalogRow.products_with_stored_image || 0;
+    const storedImageCoverage = products > 0 ? withStoredImage / products : 0;
     return NextResponse.json(
       {
         ok: true,
-        catalog: catalog.rows[0],
+        catalog: { ...catalogRow, image_coverage: Number(storedImageCoverage.toFixed(4)) },
         retailers,
         recent_runs: runs.rows,
         generated_at: snapshot.generatedAt,

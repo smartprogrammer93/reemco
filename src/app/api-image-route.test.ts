@@ -108,21 +108,21 @@ describe("REEA-1128 — the measured cold-miss 403 is retried, then degrades to 
   });
 });
 
-describe("REEA-1128 — bad input never reaches the shopper as a console error", () => {
-  it("a missing `u` answers the glyph without fetching", async () => {
+describe("REEA-1128 — bad input is a real 400, never a silent 200", () => {
+  it("a missing `u` answers 400 with the glyph body, without fetching", async () => {
     const fetchMock = vi.fn();
     vi.stubGlobal("fetch", fetchMock);
     const res = await GET(request());
-    expect(res.status).toBe(200);
+    expect(res.status).toBe(400);
     expect(res.headers.get("content-type")).toContain("image/svg+xml");
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
-  it("a private-host `u` is refused without fetching (SSRF guard)", async () => {
+  it("a private-host `u` is refused with 400, without fetching (SSRF guard)", async () => {
     const fetchMock = vi.fn();
     vi.stubGlobal("fetch", fetchMock);
     const res = await GET(request("https://127.0.0.1/secret.png"));
-    expect(res.status).toBe(200);
+    expect(res.status).toBe(400);
     expect(fetchMock).not.toHaveBeenCalled();
   });
 

@@ -1,0 +1,383 @@
+/**
+ * P1.6 — the image worker (Recovery Plan §3.4): fetch each new image URL once,
+ * validate it, store WebP renditions, and record provenance.
+ *
+ * The ingesters write `images` rows with the URL a source published; this job
+ * is the only thing that downloads them. It runs in the ingest worker, never
+ * in a shopper request, and it writes:
+ *   /data/images/<sha>-160.webp, -320.webp, -640.webp
+ * where <sha> is the content hash, so the same photo published by two stores
+ * is stored once. Caddy serves those files at /img/<sha>-<w>.webp.
+ *
+ * Validation is deliberately strict — a stored rendition is what a shopper
+ * sees, so a broken or huge or non-image upstream must fail loudly:
+ *   * https only, public addresses only, redirects re-validated per hop;
+ *   * an image/* content-type and a decodable payload;
+ *   * a hard byte cap on the source and a bounded attempt count.
+ * The original bytes are not kept: the three renditions are the only files
+ * anything serves, and keeping 267k originals would cost tens of GB.
+ *
+ * `sharp` is imported here and nowhere else on the app side, so the standalone
+ * app image never needs the native binary; the ingest image (which runs this)
+ * installs it as a production dependency.
+ */
+import { createHash, randomUUID } from "node:crypto";
+import { existsSync, statSync } from "node:fs";
+import { mkdir, rename, writeFile } from "node:fs/promises";
+import path from "node:path";
+import sharp from "sharp";
+import type { CatalogDb } from "@/lib/catalog/db";
+import { IMAGE_WIDTHS, renditionFileName } from "@/lib/images/paths";
+import { assertPublicImageUrl, ImageUrlError, type AddressResolver } from "@/lib/images/url";
+
+/** A source image above this is a broken upstream answer, not a product photo. */
+export const IMAGE_MAX_SOURCE_BYTES = 12 * 1024 * 1024;
+/** Hop budget for a redirect chain; every hop is re-validated. */
+export const IMAGE_MAX_REDIRECTS = 3;
+/** One download's budget. A hanging CDN must not hold the queue. */
+export const IMAGE_FETCH_TIMEOUT_MS = 20_000;
+/** Attempts before a row is marked failed (transient CDN errors are retried). */
+export const IMAGE_MAX_ATTEMPTS = 3;
+/** The worker's lease on a row it is downloading. */
+export const IMAGE_CLAIM_LEASE_MINUTES = 15;
+
+const USER_AGENT =
+  "Mozilla/5.0 (compatible; ReemcoBot/1.0; +https://ns539626.ip-144-217-72.net/about)";
+
+/** Where the ingest worker writes renditions. Compose mounts the images volume here. */
+export function imageDir(): string {
+  const configured = process.env.REEMCO_IMAGE_DIR?.trim();
+  return configured && configured.length > 0
+    ? configured
+    : path.join(process.cwd(), ".data", "images");
+}
+
+export interface ImageFetchOptions {
+  fetchImpl?: (url: string, init?: RequestInit) => Promise<Response>;
+  resolve?: AddressResolver;
+  timeoutMs?: number;
+  maxBytes?: number;
+}
+
+export class ImageStoreError extends Error {
+  readonly reason: string;
+  constructor(reason: string) {
+    super(reason);
+    this.name = "ImageStoreError";
+    this.reason = reason;
+  }
+}
+
+function contentLengthOf(response: Response): number | null {
+  const raw = response.headers.get("content-length");
+  if (!raw) return null;
+  const value = Number(raw);
+  return Number.isFinite(value) && value >= 0 ? value : null;
+}
+
+async function readCapped(response: Response, cap: number): Promise<Buffer> {
+  const declared = contentLengthOf(response);
+  if (declared !== null && declared > cap) {
+    await response.body?.cancel().catch(() => {});
+    throw new ImageStoreError("too-large");
+  }
+  const reader = response.body?.getReader();
+  if (!reader) throw new ImageStoreError("empty-body");
+  const chunks: Uint8Array[] = [];
+  let total = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    if (!value) continue;
+    total += value.byteLength;
+    if (total > cap) {
+      await reader.cancel().catch(() => {});
+      throw new ImageStoreError("too-large");
+    }
+    chunks.push(value);
+  }
+  if (total === 0) throw new ImageStoreError("empty-body");
+  return Buffer.concat(chunks);
+}
+
+/**
+ * Download one image. Redirects are followed by hand so every hop passes the
+ * public-address guard; the body is capped while it streams, so a lying
+ * content-length cannot blow the worker's memory.
+ */
+export async function fetchImageBytes(
+  rawUrl: string,
+  options: ImageFetchOptions = {},
+): Promise<{ bytes: Buffer; contentType: string }> {
+  const fetchImpl = options.fetchImpl ?? fetch;
+  const resolve = options.resolve;
+  const timeoutMs = options.timeoutMs ?? IMAGE_FETCH_TIMEOUT_MS;
+  const maxBytes = options.maxBytes ?? IMAGE_MAX_SOURCE_BYTES;
+
+  let url = await assertPublicImageUrl(rawUrl, resolve);
+  for (let hop = 0; hop <= IMAGE_MAX_REDIRECTS; hop++) {
+    let response: Response;
+    try {
+      response = await fetchImpl(url.toString(), {
+        headers: {
+          accept: "image/avif,image/webp,image/apng,image/*,*/*;q=0.8",
+          "accept-language": "en-US,en;q=0.9",
+          "user-agent": USER_AGENT,
+        },
+        redirect: "manual",
+        cache: "no-store",
+        signal: AbortSignal.timeout(Math.max(1, timeoutMs)),
+      });
+    } catch (error) {
+      const reason = error instanceof Error && error.name === "TimeoutError" ? "timeout" : "network";
+      throw new ImageStoreError(reason);
+    }
+
+    if (response.status >= 300 && response.status < 400) {
+      const location = response.headers.get("location");
+      await response.body?.cancel().catch(() => {});
+      if (!location) throw new ImageStoreError("redirect-without-location");
+      let next: URL;
+      try {
+        next = new URL(location, url);
+      } catch {
+        throw new ImageStoreError("bad-redirect");
+      }
+      url = await assertPublicImageUrl(next.toString(), resolve);
+      continue;
+    }
+    if (response.status !== 200) {
+      await response.body?.cancel().catch(() => {});
+      throw new ImageStoreError(`http-${response.status}`);
+    }
+    const contentType = (response.headers.get("content-type") ?? "").split(";")[0].trim().toLowerCase();
+    if (!contentType.startsWith("image/")) {
+      await response.body?.cancel().catch(() => {});
+      throw new ImageStoreError("not-an-image");
+    }
+    const bytes = await readCapped(response, maxBytes);
+    return { bytes, contentType };
+  }
+  throw new ImageStoreError("too-many-redirects");
+}
+
+export interface Renditions {
+  /** Content hash naming the files (`/img/<sha>-<w>.webp`). */
+  sha: string;
+  /** width -> bytes of the stored WebP rendition. */
+  renditions: Record<string, number>;
+  width: number;
+  height: number;
+  /** Source content-type, kept as provenance. */
+  contentType: string;
+}
+
+/**
+ * Decode the source once, produce the three WebP renditions and write them
+ * atomically (tmp + rename) into the image volume. Returns the content hash
+ * that names the files and the byte weight of each width.
+ */
+export async function renderAndWrite(
+  bytes: Buffer,
+  contentType: string,
+  dir = imageDir(),
+): Promise<Renditions> {
+  let metadata: sharp.Metadata;
+  try {
+    metadata = await sharp(bytes, { failOn: "error" }).metadata();
+  } catch {
+    throw new ImageStoreError("undecodable");
+  }
+  if (!metadata.width || !metadata.height) throw new ImageStoreError("no-dimensions");
+  // A tiny spacer/tracking pixel is not a product photo.
+  if (metadata.width < 32 || metadata.height < 32) throw new ImageStoreError("too-small");
+
+  const sha = createHash("sha256").update(bytes).digest("hex").slice(0, 32);
+  await mkdir(dir, { recursive: true });
+  const renditions: Record<string, number> = {};
+  for (const width of IMAGE_WIDTHS) {
+    const target = path.join(dir, renditionFileName(sha, width));
+    // The same photo republished (or a second product using it) already has
+    // its files; reuse them instead of paying the encode again.
+    if (existsSync(target)) {
+      renditions[String(width)] = statSync(target).size;
+      continue;
+    }
+    const output = await sharp(bytes, { failOn: "error" })
+      .rotate()
+      .resize({ width, withoutEnlargement: true, fit: "inside" })
+      // effort 2 keeps the sweep affordable on a box that also serves and
+      // ingests: 267k sources x 3 widths at effort 4 was ~67 CPU-hours.
+      .webp({ quality: 80, effort: 2 })
+      .toBuffer();
+    const tmp = `${target}.${randomUUID()}.tmp`;
+    await writeFile(tmp, output);
+    await rename(tmp, target);
+    renditions[String(width)] = output.byteLength;
+  }
+  return { sha, renditions, width: metadata.width, height: metadata.height, contentType };
+}
+
+export interface PendingImageRow {
+  id: string;
+  product_id: string;
+  retailer_id: string;
+  source_url: string;
+  position: number;
+  attempts: number;
+}
+
+export interface ImageStoreOptions extends ImageFetchOptions {
+  dir?: string;
+  now?: () => Date;
+  log?: (message: string, data?: Record<string, unknown>) => void;
+}
+
+/**
+ * Store one image row. Returns `stored` when the files and the row are
+ * written, `retry` when a transient failure leaves the row pending, and
+ * `failed` when the attempt budget is spent.
+ */
+export async function storeImageRow(
+  db: CatalogDb,
+  row: PendingImageRow,
+  options: ImageStoreOptions = {},
+): Promise<"stored" | "retry" | "failed"> {
+  const log = options.log;
+  try {
+    const { bytes, contentType } = await fetchImageBytes(row.source_url, options);
+    const rendered = await renderAndWrite(bytes, contentType, options.dir ?? imageDir());
+    const renditions = rendered.renditions;
+    const total = Object.values(renditions).reduce((sum, value) => sum + value, 0);
+    await db.query(
+      `update images
+          set status = 'stored', stored_path = $2, sha = $2, content_type = $3,
+              width = $4, height = $5, renditions = $6::jsonb, bytes = $7,
+              fetched_at = $8, claimed_at = null, last_error = null
+        where id = $1`,
+      [
+        row.id,
+        rendered.sha,
+        contentType,
+        rendered.width,
+        rendered.height,
+        JSON.stringify(renditions),
+        total,
+        (options.now?.() ?? new Date()).toISOString(),
+      ],
+    );
+    return "stored";
+  } catch (error) {
+    const reason =
+      error instanceof ImageStoreError || error instanceof ImageUrlError
+        ? error.reason
+        : error instanceof Error
+          ? error.message.slice(0, 200)
+          : "unknown";
+    const exhausted = row.attempts >= IMAGE_MAX_ATTEMPTS;
+    await db.query(
+      `update images
+          set status = $2, claimed_at = null, last_error = $3
+        where id = $1`,
+      [row.id, exhausted ? "failed" : "pending", reason],
+    );
+    log?.(exhausted ? "image-failed" : "image-retry", {
+      image: row.id,
+      retailer: row.retailer_id,
+      url: row.source_url,
+      attempts: row.attempts,
+      reason,
+    });
+    return exhausted ? "failed" : "retry";
+  }
+}
+
+export interface ImageBatchOptions extends ImageStoreOptions {
+  batchSize?: number;
+  concurrency?: number;
+  signal?: AbortSignal;
+}
+
+export interface ImageBatchResult {
+  claimed: number;
+  stored: number;
+  retry: number;
+  failed: number;
+  bytes: number;
+  pending: number;
+}
+
+/** Claim up to `batchSize` pending rows for this worker. */
+export async function claimPendingImages(
+  db: CatalogDb,
+  batchSize: number,
+): Promise<PendingImageRow[]> {
+  const { rows } = await db.query<PendingImageRow>(
+    `update images set claimed_at = now(), attempts = attempts + 1
+      where id in (
+        select id from images
+         where status = 'pending'
+           and attempts < $2
+           and (claimed_at is null or claimed_at < now() - ($3 || ' minutes')::interval)
+         order by position asc, created_at asc
+         limit $1
+         for update skip locked
+      )
+      returning id, product_id, retailer_id, source_url, position, attempts`,
+    [batchSize, IMAGE_MAX_ATTEMPTS, String(IMAGE_CLAIM_LEASE_MINUTES)],
+  );
+  return rows;
+}
+
+/**
+ * One image job: claim a bounded batch and store it with a small pool. The
+ * pool is per-host-friendly (a CDN is a static file server, not an API), so a
+ * burst of cards cannot fan out into a burst of upstream requests.
+ */
+export async function processPendingImages(
+  db: CatalogDb,
+  options: ImageBatchOptions = {},
+): Promise<ImageBatchResult> {
+  const batchSize = options.batchSize ?? 200;
+  const concurrency = Math.max(1, Math.min(options.concurrency ?? 6, batchSize));
+  const rows = await claimPendingImages(db, batchSize);
+  const result: ImageBatchResult = {
+    claimed: rows.length,
+    stored: 0,
+    retry: 0,
+    failed: 0,
+    bytes: 0,
+    pending: 0,
+  };
+
+  let cursor = 0;
+  const worker = async (): Promise<void> => {
+    for (;;) {
+      if (options.signal?.aborted) return;
+      const index = cursor++;
+      const row = rows[index];
+      if (!row) return;
+      const outcome = await storeImageRow(db, row, options);
+      if (outcome === "stored") {
+        result.stored += 1;
+      } else if (outcome === "retry") {
+        result.retry += 1;
+      } else {
+        result.failed += 1;
+      }
+    }
+  };
+  await Promise.all(Array.from({ length: concurrency }, () => worker()));
+
+  const { rows: counts } = await db.query<{ pending: number }>(
+    "select count(*)::int as pending from images where status = 'pending'",
+  );
+  result.pending = counts[0]?.pending ?? 0;
+  if (result.stored > 0) {
+    const { rows: weight } = await db.query<{ bytes: number }>(
+      "select coalesce(sum(bytes), 0)::int as bytes from images where status = 'stored'",
+    );
+    result.bytes = weight[0]?.bytes ?? 0;
+  }
+  return result;
+}
