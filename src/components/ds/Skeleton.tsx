@@ -12,10 +12,15 @@ export function Skeleton({
   locale,
   variant = "card",
   count = 2,
+  plateSrc,
 }: {
   locale: Locale;
   variant?: "card" | "row";
   count?: number;
+  /** Committed category art for the reserved media frame. A real image paints
+   *  the frame immediately (so the largest paint is not a late product photo)
+   *  and the loaded card replaces it at the same size, so CLS stays 0. */
+  plateSrc?: string;
 }) {
   const message = locale === "ar" ? "جارٍ تحميل العروض…" : "Loading offers…";
   return (
@@ -25,7 +30,11 @@ export function Skeleton({
         {Array.from({ length: count }).map((_, i) =>
           variant === "card" ? (
             <div key={i} className="flex flex-col overflow-hidden rounded-lg border border-line bg-surface shadow-e1" aria-hidden>
-              <div className={`aspect-square w-full ${bar}`} />
+              <div className={`relative aspect-square w-full ${bar}`}>
+                {plateSrc && (
+                  <img src={plateSrc} alt="" className="absolute inset-0 h-full w-full object-contain p-[11%] opacity-70" />
+                )}
+              </div>
               <div className="flex flex-col gap-2 px-2.5 pb-3 pt-2.5">
                 <span className={`h-3 w-[88%] ${bar}`} />
                 <span className={`h-3 w-[62%] ${bar}`} />

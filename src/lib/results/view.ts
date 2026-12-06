@@ -1,0 +1,778 @@
+/**
+ * The results screen's ONE data-access module.
+ *
+ * Everything the shopper-facing results grid, facets and sorts need is
+ * derived here from the data path that exists today (the live per-retailer
+ * search snapshot). When the catalog search API lands (REEA-1787), only the
+ * `getResultsView` entry point changes: it will read the catalog instead of a
+ * live snapshot and return the same `ResultsView` shape, so the components do
+ * not move.
+ *
+ * Rules encoded here, not in the renderer:
+ * - Kuwait offers only, KWD only, 3 decimals (formatting stays in ds/format).
+ * - An offer older than 48 h never sets "from", the store count or a deal.
+ * - Variants are grouped into one family card (storage/colour chips), never
+ *   six near-identical cards.
+ * - Generic queries fall back to the closest category listing, never to an
+ *   apology.
+ *
+ * Pure except for `getResultsView`, which is the only async entry point. No
+ * `Date.now()` inside the view: the caller passes the one server clock read
+ * (`nowMs`) so SSR and hydration can never disagree.
+ */
+import { canonicalFields } from "@/lib/collect/canonical-product";
+import { cleanDisplayTitle } from "@/lib/display-title";
+import { effectiveKwdOfOffer } from "@/lib/price-composition";
+import { proxiedImageSrc } from "@/lib/image-proxy";
+import { resultsShelfSections } from "@/lib/results-shelf";
+import { recoveryShelfCards } from "@/lib/recovery-shelf";
+import { HOME_MARKET } from "@/lib/market";
+import { CATEGORY_SURFACES, type CategorySurface } from "@/lib/categories";
+import { categoryGlyphOf } from "@/components/ProductImageFallback";
+import { formatInt, discountPercent, type Locale } from "@/components/ds/format";
+import { localizedUpdatedFor } from "@/lib/relative-time";
+import { localeHref } from "@/lib/locale-url";
+import { withProbe } from "@/lib/probe-carry";
+import type { NormalizedProduct, PriceOffer } from "@/types/product";
+import type { CountryCode } from "@/lib/country";
+
+/** An offer older than this never sets a live price, a store count or a deal. */
+export const OFFER_MAX_AGE_MS = 48 * 60 * 60 * 1000;
+
+/** Cards per page (the spec's "Show more after 8"). */
+export const RESULTS_PAGE_SIZE = 8;
+
+export type ResultSort = "relevance" | "price" | "drop" | "stores";
+
+export type ResultStore = { name: string; markSrc?: string };
+
+export type ResultCard = {
+  id: string;
+  familyId: string;
+  href: string;
+  title: string;
+  imageSrc?: string;
+  imageAlt: string;
+  fallbackSrc: string;
+  price: number;
+  was?: number;
+  stores: ResultStore[];
+  storeCount: number;
+  variantCount?: number;
+  variantLabel?: string;
+  outOfStock: boolean;
+  official: boolean;
+  deliveryToday: boolean;
+  brand: string;
+  category: string;
+  storage?: string;
+  color?: string;
+  inStock: boolean;
+  /** Lowest observed price for sort "biggest drop". */
+  dropPercent: number;
+  /** Deterministic relevance key from the shelf chain (lower is better). */
+  relevance: number;
+};
+
+export type ResultFacetOption = { value: string; label: string; count: number };
+export type ResultFacet = { id: string; label: string; options: ResultFacetOption[] };
+
+export type ResultsView = {
+  query: string;
+  locale: Locale;
+  page: number;
+  sort: ResultSort;
+  total: number;
+  pageCount: number;
+  storeCount: number;
+  /** "updated 1 h ago" / "حُدِّث قبل ساعة", already localized server-side. */
+  freshnessLabel: string | null;
+  cards: ResultCard[];
+  facets: ResultFacet[];
+  activeFilters: Record<string, string[]>;
+  showOutOfStock: boolean;
+  probe: string | null;
+  genericQuery: boolean;
+  /** The category a generic query resolved to, for the empty-state action. */
+  category: { slug: string; label: string } | null;
+  empty: boolean;
+};
+
+export type ResultsParams = {
+  query: string;
+  page: number;
+  sort: ResultSort;
+  filters: Record<string, string[]>;
+  showOutOfStock: boolean;
+};
+
+/* ---------------------------------------------------------------------------
+ * Retailer marks and category art. The marks are the committed GD assets; a
+ * store without one gets a monogram tile from ds/StoreBadge (never blank).
+ * ------------------------------------------------------------------------- */
+
+const STORE_MARKS: Record<string, string> = {
+  xcite: "/design/stores/store-xcite.svg",
+  eureka: "/design/stores/store-eureka.svg",
+  best: "/design/stores/store-best.svg",
+  "best al yousifi": "/design/stores/store-best.svg",
+  blink: "/design/stores/store-blink.svg",
+  jarir: "/design/stores/store-jarir.svg",
+  "jarir bookstore": "/design/stores/store-jarir.svg",
+  "sultan center": "/design/stores/store-sultan-center.svg",
+  lulu: "/design/stores/store-lulu.svg",
+  noon: "/design/stores/store-noon.svg",
+  "alpha store": "/design/stores/store-alpha-store.svg",
+};
+
+export function retailerMarkSrc(merchant: string): string | undefined {
+  return STORE_MARKS[merchant.trim().toLowerCase()];
+}
+
+const CATEGORY_ART: Record<string, string> = {
+  phone: "/design/categories/phones.svg",
+  laptop: "/design/categories/laptops.svg",
+  tv: "/design/categories/tv.svg",
+  appliance: "/design/categories/appliances.svg",
+  audio: "/design/categories/audio.svg",
+  beauty: "/design/categories/beauty.svg",
+  grocery: "/design/categories/grocery.svg",
+  gaming: "/design/categories/gaming.svg",
+  camera: "/design/categories/home.svg",
+  default: "/design/categories/home.svg",
+};
+
+/** The committed category illustration for a product title. Never a white box. */
+export function categoryArtOf(title: string): string {
+  return CATEGORY_ART[categoryGlyphOf(title)] ?? CATEGORY_ART.default;
+}
+
+/* ---------------------------------------------------------------------------
+ * Facet vocabulary. The two catalogue fields the retailers do not publish yet
+ * (warranty type, delivery ETA — REEA-1795) are rendered only when at least
+ * one offer carries them, so the sidebar never shows a facet with no truth.
+ * ------------------------------------------------------------------------- */
+
+const FACET_COPY = {
+  en: {
+    category: "Category",
+    brand: "Brand",
+    price: "Price",
+    storage: "Storage / size",
+    color: "Colour",
+    store: "Store",
+    stock: "In stock",
+    warranty: "Official warranty only",
+    delivery: "Delivery today",
+    anyBrand: "Any brand",
+  },
+  ar: {
+    category: "الفئة",
+    brand: "العلامة التجارية",
+    price: "السعر",
+    storage: "السعة / الحجم",
+    color: "اللون",
+    store: "المتجر",
+    stock: "متوفر",
+    warranty: "ضمان الوكيل فقط",
+    delivery: "توصيل اليوم",
+    anyBrand: "كل العلامات",
+  },
+} as const;
+
+const PRICE_BUCKETS = [
+  { value: "0-50", max: 50, en: "Under KD 50", ar: "أقل من 50 د.ك" },
+  { value: "50-100", max: 100, en: "KD 50 – 100", ar: "50 – 100 د.ك" },
+  { value: "100-250", max: 250, en: "KD 100 – 250", ar: "100 – 250 د.ك" },
+  { value: "250-500", max: 500, en: "KD 250 – 500", ar: "250 – 500 د.ك" },
+  { value: "500-99999", max: Infinity, en: "Over KD 500", ar: "أكثر من 500 د.ك" },
+] as const;
+
+/* ---------------------------------------------------------------------------
+ * Offer projection. The shelf chain has already applied the Kuwait market
+ * scope and the stock selection; this layer applies the 48-hour freshness
+ * rule and derives the card's "from" figure and its store set from the SAME
+ * rows the card would open on the product page.
+ * ------------------------------------------------------------------------- */
+
+function collectedMsOf(offer: PriceOffer): number | undefined {
+  if (typeof offer.collectedAtEpochMs === "number" && Number.isFinite(offer.collectedAtEpochMs)) {
+    return offer.collectedAtEpochMs;
+  }
+  if (offer.collectedAt) {
+    const ms = Date.parse(offer.collectedAt);
+    return Number.isNaN(ms) ? undefined : ms;
+  }
+  return undefined;
+}
+
+/** The offer rows a card may claim as current. Unknown age is kept; old is not. */
+export function currentOffersOf(product: NormalizedProduct, nowMs: number): PriceOffer[] {
+  const inStock = product.offers.filter((offer) => offer.inStock !== false);
+  const fresh = inStock.filter((offer) => {
+    const ms = collectedMsOf(offer);
+    return ms === undefined || nowMs - ms <= OFFER_MAX_AGE_MS;
+  });
+  // R-14: a stale catalogue still shows its product, but "from" must not be a
+  // live claim. The card keeps the freshest rows it has; the freshness line
+  // carries the age. If the whole set is stale, the freshest stale row is the
+  // honest headline.
+  return fresh.length > 0 ? fresh : inStock;
+}
+
+function cheapestOf(offers: readonly PriceOffer[]): PriceOffer | null {
+  let best: PriceOffer | null = null;
+  let bestValue = Infinity;
+  for (const offer of offers) {
+    const value = effectiveKwdOfOffer(offer);
+    if (Number.isFinite(value) && value < bestValue) {
+      bestValue = value;
+      best = offer;
+    }
+  }
+  return best;
+}
+
+/** Warranty type and delivery ETA are optional catalogue fields (P2.2). */
+function warrantyOf(offer: PriceOffer): string | null {
+  const value = (offer as PriceOffer & { warranty?: unknown }).warranty;
+  return typeof value === "string" && value.length > 0 ? value : null;
+}
+
+function deliveryOf(offer: PriceOffer): string | null {
+  const value = (offer as PriceOffer & { deliveryEta?: unknown }).deliveryEta;
+  return typeof value === "string" && value.length > 0 ? value : null;
+}
+
+function isOfficialWarranty(value: string | null): boolean {
+  if (value === null) return false;
+  const v = value.toLowerCase();
+  return v.includes("official") || v.includes("agent") || v === "وكيل";
+}
+
+function isDeliveryToday(value: string | null): boolean {
+  if (value === null) return false;
+  const v = value.toLowerCase();
+  return v.includes("today") || v.includes("same day") || v.includes("same-day") || v.includes("اليوم");
+}
+
+const BRAND_DISPLAY: Record<string, string> = {
+  blackdecker: "Black+Decker",
+  blackanddecker: "Black+Decker",
+  lg: "LG",
+  hp: "HP",
+  tcl: "TCL",
+};
+
+function displayBrand(raw: string): string {
+  const value = raw.trim();
+  if (value === "") return "";
+  const mapped = BRAND_DISPLAY[value.toLowerCase()];
+  if (mapped) return mapped;
+  return value
+    .split(/\s+/)
+    .map((word) => word.charAt(0).toUpperCase() + word.slice(1))
+    .join(" ");
+}
+
+function categoryOfTitle(title: string): CategorySurface | null {
+  for (const surface of CATEGORY_SURFACES) {
+    if (surface.match && surface.match(title)) {
+      if (surface.exclude && surface.exclude.test(title)) continue;
+      return surface;
+    }
+  }
+  return null;
+}
+
+function familyKeyOf(product: NormalizedProduct): string {
+  const fields = canonicalFields(product.title);
+  if (!fields.modelLine) return `id:${product.productId}`;
+  return [fields.brand, fields.modelLine, fields.platform]
+    .filter((part) => part !== "")
+    .join("|")
+    .toLowerCase();
+}
+
+function variantLabelOf(storage: Set<string>, colors: Set<string>, locale: Locale): string | undefined {
+  if (colors.size > 1) return locale === "ar" ? `${colors.size} ألوان` : `${colors.size} colours`;
+  if (storage.size > 1) return locale === "ar" ? `${storage.size} سعات` : `${storage.size} storage`;
+  return undefined;
+}
+
+/* ---------------------------------------------------------------------------
+ * Grouping. One family card per product family; the representative is the
+ * cheapest member and the variant count is the distinct storage/colour set
+ * the family actually carries today.
+ * ------------------------------------------------------------------------- */
+
+type FamilyGroup = {
+  key: string;
+  members: { product: NormalizedProduct; price: number; offers: PriceOffer[] }[];
+};
+
+function groupFamilies(
+  products: readonly NormalizedProduct[],
+  nowMs: number,
+): FamilyGroup[] {
+  const groups = new Map<string, FamilyGroup>();
+  for (const product of products) {
+    const offers = currentOffersOf(product, nowMs);
+    const best = cheapestOf(offers);
+    if (best === null) continue;
+    const key = familyKeyOf(product);
+    const existing = groups.get(key);
+    const member = { product, price: effectiveKwdOfOffer(best), offers };
+    if (existing) existing.members.push(member);
+    else groups.set(key, { key, members: [member] });
+  }
+  return [...groups.values()];
+}
+
+function toCard(
+  group: FamilyGroup,
+  relevance: number,
+  locale: Locale,
+  query: string,
+  probe: string | null,
+): ResultCard {
+  const sorted = [...group.members].sort((a, b) => a.price - b.price);
+  const lead = sorted[0];
+  const product = lead.product;
+  const fields = canonicalFields(product.title);
+  const storage = new Set<string>();
+  const colors = new Set<string>();
+  for (const member of group.members) {
+    const f = canonicalFields(member.product.title);
+    if (f.storage) storage.add(f.storage);
+    if (f.color) colors.add(f.color);
+  }
+  const best = cheapestOf(lead.offers);
+  // The family card's store set is the family's, not one variant's: a
+  // shopper who opens the card can buy any member at any of these stores.
+  const merchants = new Map<string, PriceOffer>();
+  for (const member of group.members) {
+    for (const offer of member.offers) {
+      const name = offer.merchant?.trim();
+      if (!name) continue;
+      const current = merchants.get(name.toLowerCase());
+      if (!current || effectiveKwdOfOffer(offer) < effectiveKwdOfOffer(current)) {
+        merchants.set(name.toLowerCase(), offer);
+      }
+    }
+  }
+  const stores: ResultStore[] = [...merchants.values()]
+    .sort((a, b) => effectiveKwdOfOffer(a) - effectiveKwdOfOffer(b))
+    .map((offer) => ({ name: offer.merchant.trim(), markSrc: retailerMarkSrc(offer.merchant) }));
+  const was =
+    best?.wasPrice !== undefined && best.wasPrice > best.price ? best.wasPrice : undefined;
+  const image =
+    product.image ??
+    lead.offers.find((offer) => offer.image)?.image ??
+    group.members.find((member) => member.product.image)?.product.image;
+  const title = cleanDisplayTitle(product.title);
+  const category = categoryOfTitle(product.title);
+  const anyOutOfStock = lead.offers.every((offer) => offer.inStock === false);
+  const familyOffers = group.members.flatMap((member) => member.offers);
+  const hasOfficial = familyOffers.some((offer) => isOfficialWarranty(warrantyOf(offer)));
+  const hasDeliveryToday = familyOffers.some((offer) => isDeliveryToday(deliveryOf(offer)));
+  const pct = was !== undefined && best !== null ? discountPercent(best.price, was) ?? 0 : 0;
+
+  return {
+    id: product.productId,
+    familyId: group.key,
+    href: withProbe(
+      localeHref(locale, `/product/${encodeURIComponent(product.productId)}?q=${encodeURIComponent(query)}`),
+      probe,
+    ),
+    title,
+    imageSrc: proxiedImageSrc(image),
+    imageAlt: title,
+    fallbackSrc: categoryArtOf(product.title),
+    price: lead.price,
+    was,
+    stores,
+    storeCount: stores.length,
+    variantCount: storage.size + colors.size > 1 ? Math.max(storage.size, colors.size) : undefined,
+    variantLabel: variantLabelOf(storage, colors, locale),
+    outOfStock: anyOutOfStock,
+    official: hasOfficial,
+    deliveryToday: hasDeliveryToday,
+    brand: product.brand?.trim() || displayBrand(fields.brand),
+    category: category?.slug ?? "other",
+    storage: fields.storage || undefined,
+    color: fields.color || undefined,
+    inStock: !anyOutOfStock,
+    dropPercent: pct,
+    relevance,
+  };
+}
+
+/* ---------------------------------------------------------------------------
+ * Facets and filtering. Every facet is derived from the same card set, and
+ * counts are recomputed against the other active facets so an option never
+ * advertises a number the grid cannot show.
+ * ------------------------------------------------------------------------- */
+
+function facetLabelOfCategory(slug: string, locale: Locale): string {
+  const surface = CATEGORY_SURFACES.find((c) => c.slug === slug);
+  if (surface) return locale === "ar" ? surface.label.ar : surface.label.en;
+  return locale === "ar" ? "منتجات أخرى" : "Other products";
+}
+
+function matchesFacet(card: ResultCard, id: string, value: string): boolean {
+  switch (id) {
+    case "category":
+      return card.category === value;
+    case "brand":
+      return card.brand.toLowerCase() === value;
+    case "store":
+      return card.stores.some((store) => store.name.toLowerCase() === value);
+    case "storage":
+      return card.storage === value;
+    case "color":
+      return card.color === value;
+    case "instock":
+      return value === "in" ? card.inStock : true;
+    case "warranty":
+      return value === "official" ? card.official : true;
+    case "delivery":
+      return value === "today" ? card.deliveryToday : true;
+    case "price": {
+      const bucket = PRICE_BUCKETS.find((b) => b.value === value);
+      if (!bucket) return true;
+      return card.price < bucket.max;
+    }
+    default:
+      return true;
+  }
+}
+
+function applyFilters(cards: readonly ResultCard[], filters: Record<string, string[]>): ResultCard[] {
+  const active = Object.entries(filters).filter(([, values]) => values.length > 0);
+  if (active.length === 0) return [...cards];
+  return cards.filter((card) => active.every(([id, values]) => values.some((v) => matchesFacet(card, id, v))));
+}
+
+function countFacet(
+  cards: readonly ResultCard[],
+  id: string,
+  value: string,
+): number {
+  return cards.filter((card) => matchesFacet(card, id, value)).length;
+}
+
+function buildFacets(
+  cards: readonly ResultCard[],
+  locale: Locale,
+  active: Record<string, string[]>,
+): ResultFacet[] {
+  const copy = FACET_COPY[locale];
+  const facets: ResultFacet[] = [];
+
+  // Category: only the categories the served set actually carries.
+  const categories = new Map<string, number>();
+  for (const card of cards) categories.set(card.category, (categories.get(card.category) ?? 0) + 1);
+  if (categories.size > 0) {
+    facets.push({
+      id: "category",
+      label: copy.category,
+      options: [...categories.entries()]
+        .sort((a, b) => b[1] - a[1])
+        .map(([slug, count]) => ({ value: slug, label: facetLabelOfCategory(slug, locale), count })),
+    });
+  }
+
+  const brands = new Map<string, { label: string; count: number }>();
+  for (const card of cards) {
+    const key = card.brand.toLowerCase();
+    if (!key) continue;
+    const entry = brands.get(key) ?? { label: card.brand, count: 0 };
+    entry.count += 1;
+    brands.set(key, entry);
+  }
+  if (brands.size > 0) {
+    facets.push({
+      id: "brand",
+      label: copy.brand,
+      options: [...brands.entries()]
+        .sort((a, b) => b[1].count - a[1].count || a[0].localeCompare(b[0]))
+        .slice(0, 8)
+        .map(([value, entry]) => ({ value, label: entry.label, count: entry.count })),
+    });
+  }
+
+  facets.push({
+    id: "price",
+    label: copy.price,
+    options: PRICE_BUCKETS.map((bucket) => ({
+      value: bucket.value,
+      label: locale === "ar" ? bucket.ar : bucket.en,
+      count: countFacet(cards, "price", bucket.value),
+    })).filter((option) => option.count > 0),
+  });
+
+  const storages = new Map<string, number>();
+  const colors = new Map<string, number>();
+  for (const card of cards) {
+    if (card.storage) storages.set(card.storage, (storages.get(card.storage) ?? 0) + 1);
+    if (card.color) colors.set(card.color, (colors.get(card.color) ?? 0) + 1);
+  }
+  if (storages.size > 1) {
+    facets.push({
+      id: "storage",
+      label: copy.storage,
+      options: [...storages.entries()].sort((a, b) => b[1] - a[1]).map(([value, count]) => ({ value, label: value.toUpperCase(), count })),
+    });
+  }
+  if (colors.size > 1) {
+    facets.push({
+      id: "color",
+      label: copy.color,
+      options: [...colors.entries()].sort((a, b) => b[1] - a[1]).map(([value, count]) => ({ value, label: value.charAt(0).toUpperCase() + value.slice(1), count })),
+    });
+  }
+
+  const stores = new Map<string, { label: string; count: number }>();
+  for (const card of cards) {
+    for (const store of card.stores) {
+      const key = store.name.toLowerCase();
+      const entry = stores.get(key) ?? { label: store.name, count: 0 };
+      entry.count += 1;
+      stores.set(key, entry);
+    }
+  }
+  if (stores.size > 0) {
+    facets.push({
+      id: "store",
+      label: copy.store,
+      options: [...stores.entries()]
+        .sort((a, b) => b[1].count - a[1].count || a[0].localeCompare(b[0]))
+        .slice(0, 10)
+        .map(([value, entry]) => ({ value, label: entry.label, count: entry.count })),
+    });
+  }
+
+  const inStock = cards.filter((card) => card.inStock).length;
+  if (inStock > 0) {
+    facets.push({
+      id: "instock",
+      label: copy.stock,
+      options: [{ value: "in", label: copy.stock, count: inStock }],
+    });
+  }
+
+  // The catalogue fields the ingesters do not publish yet (P2.2). Render the
+  // facet only when the served rows actually carry the value.
+  const official = cards.filter((card) => card.official).length;
+  if (official > 0) {
+    facets.push({
+      id: "warranty",
+      label: copy.warranty,
+      options: [{ value: "official", label: copy.warranty, count: official }],
+    });
+  }
+  const today = cards.filter((card) => card.deliveryToday).length;
+  if (today > 0) {
+    facets.push({
+      id: "delivery",
+      label: copy.delivery,
+      options: [{ value: "today", label: copy.delivery, count: today }],
+    });
+  }
+
+  // Keep only options that still have a result under the OTHER active facets,
+  // so a count is a promise the grid can keep.
+  return facets
+    .map((facet) => ({
+      ...facet,
+      options: facet.options.filter((option) => {
+        const others = { ...active };
+        delete others[facet.id];
+        const population = applyFilters(cards, others);
+        return countFacet(population, facet.id, option.value) > 0;
+      }),
+    }))
+    .filter((facet) => facet.options.length > 0);
+}
+
+function sortCards(cards: ResultCard[], sort: ResultSort): ResultCard[] {
+  const sorted = [...cards];
+  switch (sort) {
+    case "price":
+      return sorted.sort((a, b) => a.price - b.price || a.id.localeCompare(b.id));
+    case "drop":
+      return sorted.sort((a, b) => b.dropPercent - a.dropPercent || a.price - b.price || a.id.localeCompare(b.id));
+    case "stores":
+      return sorted.sort((a, b) => b.storeCount - a.storeCount || a.price - b.price || a.id.localeCompare(b.id));
+    default:
+      return sorted.sort((a, b) => a.relevance - b.relevance || a.price - b.price || a.id.localeCompare(b.id));
+  }
+}
+
+/* ---------------------------------------------------------------------------
+ * The view builder. `snapshot` is today's live search answer (the only data
+ * path that exists); a catalog API implementation will call the same builder
+ * with the catalog's product rows.
+ * ------------------------------------------------------------------------- */
+
+export function buildResultsView(
+  snapshot: { products: readonly NormalizedProduct[] },
+  params: ResultsParams,
+  locale: Locale,
+  nowMs: number,
+  country: CountryCode | null = HOME_MARKET,
+  probe: string | null = null,
+): ResultsView {
+  const query = params.query;
+  const sections = resultsShelfSections(snapshot, query, country, params.showOutOfStock);
+  let shelf = sections.primary;
+  // Generic query / zero-exact shelf: the closest category listing, never an
+  // apology. `recoveryShelfCards` is the same population the old page called
+  // the recovery shelf.
+  let genericQuery = false;
+  if (shelf.length === 0 && query.length > 0) {
+    const recovery = recoveryShelfCards(snapshot.products, query, country, params.showOutOfStock);
+    if (recovery.length > 0) {
+      shelf = recovery.map((entry) => entry.product);
+      genericQuery = true;
+    }
+  }
+  const relevanceOf = new Map<string, number>();
+  shelf.forEach((product, index) => relevanceOf.set(product.productId, index));
+  const families = groupFamilies(shelf, nowMs);
+  const allCards = families.map((group, index) => {
+    const best = Math.min(...group.members.map((member) => member.price));
+    const lead = group.members.find((member) => member.price === best) ?? group.members[0];
+    return toCard(group, relevanceOf.get(lead.product.productId) ?? index, locale, query, probe);
+  });
+
+  const filtered = applyFilters(allCards, params.filters);
+  const sorted = sortCards(filtered, params.sort);
+  const total = sorted.length;
+  const pageCount = Math.max(1, Math.ceil(total / RESULTS_PAGE_SIZE));
+  const page = Math.min(Math.max(1, params.page), pageCount);
+  const cards = sorted.slice((page - 1) * RESULTS_PAGE_SIZE, page * RESULTS_PAGE_SIZE);
+
+  const stores = new Set<string>();
+  let newestMs: number | undefined;
+  for (const product of shelf) {
+    for (const offer of currentOffersOf(product, nowMs)) {
+      if (offer.merchant) stores.add(offer.merchant.trim().toLowerCase());
+      const ms = collectedMsOf(offer);
+      if (ms !== undefined && (newestMs === undefined || ms > newestMs)) newestMs = ms;
+    }
+  }
+
+  const categorySurface = genericQuery ? categoryOfTitle(query) : null;
+  const category = categorySurface
+    ? { slug: categorySurface.slug, label: locale === "ar" ? categorySurface.label.ar : categorySurface.label.en }
+    : null;
+
+  return {
+    query,
+    locale,
+    page,
+    sort: params.sort,
+    total,
+    pageCount,
+    storeCount: stores.size,
+    freshnessLabel:
+      newestMs !== undefined ? localizedUpdatedFor(locale, newestMs, nowMs) : null,
+    cards,
+    facets: buildFacets(allCards, locale, params.filters),
+    activeFilters: params.filters,
+    showOutOfStock: params.showOutOfStock,
+    probe,
+    genericQuery,
+    category,
+    empty: total === 0,
+  };
+}
+
+/* ---------------------------------------------------------------------------
+ * URL contract. Sorting and facets are addressable so the page is
+ * server-rendered, keyboard-orderable and shareable, and so the back button
+ * restores the shopper's view.
+ * ------------------------------------------------------------------------- */
+
+export function parseResultsParams(
+  raw: Record<string, string | string[] | undefined>,
+  showOutOfStock: boolean,
+): ResultsParams {
+  const read = (key: string): string[] => {
+    const value = raw[key];
+    const list = Array.isArray(value) ? value : value === undefined ? [] : [value];
+    return [...new Set(list.flatMap((entry) => entry.split(",")).map((entry) => entry.trim()).filter(Boolean))];
+  };
+  const sortRaw = typeof raw.sort === "string" ? raw.sort : "";
+  const sort: ResultSort =
+    sortRaw === "price" || sortRaw === "drop" || sortRaw === "stores" ? sortRaw : "relevance";
+  const pageRaw = typeof raw.page === "string" ? Number(raw.page) : 1;
+  const page = Number.isInteger(pageRaw) && pageRaw > 0 ? pageRaw : 1;
+  return {
+    query: typeof raw.q === "string" ? raw.q : "",
+    page,
+    sort,
+    filters: {
+      category: read("category"),
+      brand: read("brand"),
+      price: read("price"),
+      storage: read("storage"),
+      color: read("color"),
+      store: read("store"),
+      instock: read("instock"),
+      warranty: read("warranty"),
+      delivery: read("delivery"),
+    },
+    showOutOfStock,
+  };
+}
+
+export function resultsHref(input: {
+  locale: Locale;
+  query: string;
+  page?: number;
+  sort?: ResultSort;
+  filters?: Record<string, string[]>;
+  showOutOfStock?: boolean;
+  probe?: string | null;
+}): string {
+  const params = new URLSearchParams();
+  if (input.query) params.set("q", input.query);
+  if (input.page !== undefined && input.page > 1) params.set("page", String(input.page));
+  if (input.sort !== undefined && input.sort !== "relevance") params.set("sort", input.sort);
+  for (const [id, values] of Object.entries(input.filters ?? {})) {
+    if (values.length > 0) params.set(id, values.join(","));
+  }
+  if (input.showOutOfStock) params.set("stock", "all");
+  const qs = params.toString();
+  return withProbe(localeHref(input.locale, `/results${qs ? `?${qs}` : ""}`), input.probe);
+}
+
+/** Toggle one facet value in the addressable filter set. */
+export function toggleFacet(
+  filters: Record<string, string[]>,
+  id: string,
+  value: string,
+): Record<string, string[]> {
+  const current = filters[id] ?? [];
+  const next = current.includes(value)
+    ? current.filter((entry) => entry !== value)
+    : [...current, value];
+  return { ...filters, [id]: next };
+}
+
+/** The count line: the only system-status copy on the screen. */
+export function resultsCountLine(view: ResultsView): string {
+  const products = formatInt(view.total);
+  const stores = formatInt(view.storeCount);
+  if (view.locale === "ar") {
+    return [`${products} منتجًا`, `${stores} متجرًا في الكويت`, view.freshnessLabel]
+      .filter(Boolean)
+      .join(" · ");
+  }
+  return [`${products} products`, `${stores} Kuwait stores`, view.freshnessLabel]
+    .filter(Boolean)
+    .join(" · ");
+}

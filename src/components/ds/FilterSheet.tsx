@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import type { Locale } from "./format";
 
 export type FilterFacet = {
@@ -22,6 +22,10 @@ export function FilterSheet({
   title,
   defaultOpen = true,
   contained = false,
+  open: controlledOpen,
+  onOpenChange,
+  onApply,
+  showTrigger = true,
 }: {
   locale: Locale;
   facets: FilterFacet[];
@@ -29,8 +33,23 @@ export function FilterSheet({
   title?: string;
   defaultOpen?: boolean;
   contained?: boolean;
+  /** Controlled mode: the owner owns the open state (mobile results pill). */
+  open?: boolean;
+  onOpenChange?: (open: boolean) => void;
+  /** Called with the selected `facet:value` keys when the shopper applies. */
+  onApply?: (checked: Record<string, boolean>) => void;
+  /** In controlled mode the owner draws its own trigger; hide the built-in. */
+  showTrigger?: boolean;
 }) {
-  const [open, setOpen] = useState(defaultOpen);
+  const [internalOpen, setInternalOpen] = useState(defaultOpen);
+  const open = controlledOpen ?? internalOpen;
+  const setOpen = useCallback(
+    (next: boolean) => {
+      if (controlledOpen === undefined) setInternalOpen(next);
+      onOpenChange?.(next);
+    },
+    [controlledOpen, onOpenChange],
+  );
   const [checked, setChecked] = useState<Record<string, boolean>>(() => {
     const seed: Record<string, boolean> = {};
     for (const facet of facets) {
@@ -50,7 +69,7 @@ export function FilterSheet({
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [open]);
+  }, [open, setOpen]);
 
   const t =
     locale === "ar"
@@ -70,6 +89,7 @@ export function FilterSheet({
         };
 
   if (!open) {
+    if (controlledOpen !== undefined || !showTrigger) return null;
     return (
       <button
         type="button"
@@ -151,7 +171,10 @@ export function FilterSheet({
         <div className="p-4 pt-2">
           <button
             type="button"
-            onClick={() => setOpen(false)}
+            onClick={() => {
+              onApply?.(checked);
+              setOpen(false);
+            }}
             className="h-11 w-full rounded-md bg-primary text-[14px] font-semibold text-on-primary hover:bg-primary-hover"
           >
             {t.apply(resultCount)}

@@ -1,10 +1,13 @@
-import ResultsClient from "@/components/ResultsClient";
+import { ResultsHeader } from "@/components/results/ResultsHeader";
+import { ResultsBody } from "@/components/results/ResultsBody";
+import { ResultsSkeleton } from "@/components/results/ResultsSkeleton";
+import { parseResultsParams, type ResultsParams } from "@/lib/results/view";
 import ResultsPageViewBeacon from "@/components/ResultsPageViewBeacon";
 import ResultsStructuredData from "@/components/ResultsStructuredData";
 // REEA-1689 — the explicit PARTIAL stamp a degraded serve paints above the
 // last-good shelf (shelf time, age, missing lanes, same-query re-check).
 import { Suspense } from "react";
-import { collectLiveResultsStagedAdmitted } from "@/lib/collect/live-search";
+import { getResultsSource } from "@/lib/results/data";
 import type { AdapterTelemetry, LiveSearchResult, LiveSearchStages } from "@/lib/collect/live-search";
 // REEA-1261 AC-1/AC-2 — the exact-model card folded into every served
 // snapshot: the same stored last observation the PDP seeds with, and the
@@ -28,12 +31,10 @@ import { recoveryShelfCards } from "@/lib/recovery-shelf";
 // REEA-1141 AC-4 — the served streamed shelf's paint chain and its duplicate
 // fold: the SAME helpers the StageAppend boundaries run, so the counter can
 // never describe a different population than the page painted.
-import { paintedShelfCardsAcrossStages, duplicateCardsOf, ledgerMerchantsOfCards, similarRailPage } from "@/lib/results-shelf";
+import { paintedShelfCardsAcrossStages, duplicateCardsOf, ledgerMerchantsOfCards } from "@/lib/results-shelf";
 // REEA-1709 — the ONE per-lane coverage funnel (candidates_returned /
 // kept_in_scope / rendered) the strip, rail and coverage box all publish.
-import { laneFunnelOf } from "@/lib/lane-funnel";
 // REEA-1749 — the ONE server-side coverage ledger every shopper surface reads.
-import { buildCoverageLedger } from "@/lib/coverage-ledger";
 // REEA-1589 — the ONE listing identity the match-drop fold compares the
 // answered offers against the served cards on.
 import { normalizedListingUrlOf } from "@/lib/collect/types";
@@ -45,14 +46,10 @@ import { trimStagesToPaintedDiff } from "@/lib/results-shelf";
 import { hiddenShelfMatches } from "@/lib/hidden-matches";
 // REEA-1078 S2 — the serve path applies the persisted dead-lane retirement set
 // on top of the static retirement (see lib/collect/lane-health.ts).
-import { DEFAULT_RETIRED_LANES, readLaneRetirement, recordLaneAttempts } from "@/lib/collect/lane-health";
+import { readLaneRetirement, recordLaneAttempts } from "@/lib/collect/lane-health";
 // REEA-1312 — lane health SLO + quarantine: derived from the same per-lane
 // daily evidence the retirement read already loads (no new store read/write).
-import { computeLaneQuarantine, LANE_REQUIRED_FLOORS, zeroSuccessBreaches } from "@/lib/collect/lane-quarantine";
 // REEA-1078 AC9 — lane reachability from the same zone status /api/echo reports.
-import { readUnreachableLanes } from "@/lib/collect/zone-status";
-import { COVERAGE_ORDER } from "@/lib/collect/coverage";
-import { disabledLaneNames } from "@/lib/collect/lane-health";
 // REEA-1722 — the crawler document clock. REEA-1746's per-lane crawler budget
 // is gone (Recovery Plan §2.5): a bot serve now dispatches the same Kuwait
 // lanes as a shopper serve, so this page has one lane population, not two.
@@ -76,7 +73,6 @@ import { canonicalResultsSearch } from "@/lib/canonical-url";
 import { sanitizeSearchQuery, sanitizePage } from "@/lib/search-params";
 // REEA-1411 AC-3 — the query-level alias record rides the served payload so a
 // probe can name the alias hit instead of inferring it from the render.
-import { resolvedQueryOf } from "@/lib/arabic-lexicon";
 import { filterProductsByStock, resolveResultsStock } from "@/lib/stock";
 import { appendEvents } from "@/lib/event-store";
 import { isBotUserAgent } from "@/lib/bot-ua";
@@ -448,32 +444,12 @@ export default async function ResultsPage({
   // REEA-1275 — and they are BOUNDED: a slow store used to delay both the
   // shell and the fan-out by its whole latency, which is exactly the
   // first-card budget this ticket spends. Fail-open as before.
-  const [retirement, unreachableLanes] = await Promise.all([
-    boundedRead(
-      readLaneRetirement(),
-      { retired: [], readmitted: [], evidence: {} },
-      LANE_READ_BUDGET_MS,
-    ),
-    boundedRead(readUnreachableLanes(), [] as string[], LANE_READ_BUDGET_MS),
-  ]);
-  const { retired: retiredLanes, readmitted: readmittedLanes } = retirement;
-  // REEA-1362 — the dispatched lane population for the state library's strip:
-  // the fixed adapter presentation order minus the lanes this serve retires.
-  // Presentation only (the run's own notes remain the source of truth for who
-  // answered); it lets the collecting strip name the retailer it waits on and
-  // reserve the 0 / N count from the first paint.
-  const dispatchRetired = new Set<string>([
-    ...DEFAULT_RETIRED_LANES.filter((lane) => !readmittedLanes.includes(lane)),
-    ...retiredLanes,
-  ]);
-  // REEA-1770 — the strip's population must be the SAME set the fan-out
-  // contacts: the disabled (non-Kuwait / out-of-scope) lanes are never asked,
-  // so they never reserve a slot or count as checked. This is the only lane
-  // subtraction left for a bot serve too (REEA-1746's crawler budget is gone).
-  const disabled = new Set<string>(disabledLaneNames());
-  const queriedLanes = COVERAGE_ORDER.filter(
-    (lane) => !disabled.has(lane) && !dispatchRetired.has(lane),
+  const retirement = await boundedRead(
+    readLaneRetirement(),
+    { retired: [], readmitted: [], evidence: {} },
+    LANE_READ_BUDGET_MS,
   );
+  const { retired: retiredLanes, readmitted: readmittedLanes } = retirement;
   // REEA-1312 — the lane-health quarantine (PM §6.3: a lane below 50% weekly
   // success is named, excluded from the comparison population, and given an
   // owner + re-check date). It is derived from the SAME per-lane daily evidence
@@ -482,20 +458,11 @@ export default async function ResultsPage({
   // per-query write. The live-adapter overlay is applied at coverage time: a
   // lane that answers THIS run keeps its normal place. Fail-open: an
   // unreachable store yields empty evidence, so nothing extra is quarantined.
-  const laneQuarantine = computeLaneQuarantine(
-    { version: 1, lanes: retirement.evidence },
-    fanoutStartMs,
-  );
   // REEA-1447 AC-2 — the must-carry policy and the lanes measured at literal
   // zero in today's bucket, read from the SAME evidence this serve already
   // loaded (no extra store read). The client renderer intersects these with
   // the serve's own live notes, so a lane that answered is never called a miss
   // and a lane that was not dispatched is never counted either.
-  const mustCarryLanes = LANE_REQUIRED_FLOORS.map((f) => f.merchant);
-  const zeroSuccessLanes = zeroSuccessBreaches(
-    { version: 1, lanes: retirement.evidence },
-    fanoutStartMs,
-  ).map((b) => b.merchant);
   // REEA-1261 AC-1/AC-2 — the exact-model card, read CONCURRENTLY with the
   // fan-out (it is one small shared-store GET; issuing it here keeps it off
   // the critical path). It is the same evidence the PDP seeds with
@@ -517,7 +484,7 @@ export default async function ResultsPage({
   // the completed document, so the per-retailer intermediate merges (up to 23
   // full-cohort rank passes per serve) are pure event-loop cost there. Shopper
   // serves keep the progressive stream unchanged.
-  const staged = await collectLiveResultsStagedAdmitted(query, {
+  const staged = await getResultsSource(query, {
     refresh: hint.refresh,
     locale,
     retiredLanes,
@@ -633,7 +600,6 @@ export default async function ResultsPage({
   const stagesWithFirstCardClock = seededStaged.stages.map((stage) =>
     stage.then((snap) => {
       if (firstCardFlushRef.atMs === null && snap.products.length > 0) {
-        // eslint-disable-next-line react-hooks/purity -- deferred stage hook, not render output
         firstCardFlushRef.atMs = Date.now();
       }
       return snap;
@@ -996,70 +962,15 @@ export default async function ResultsPage({
     }
   });
 
-  // REEA-1478 — the exact ledger the served document paints, as a promise the
-  // strip boundary can suspend on. It runs the SAME cumulative flush chain the
-  // StageAppend boundaries run (`paintedShelfCardsAcrossStages`) and folds it
-  // to the merchant names the counter needs. The promise is created here (not
-  // in render) so the server and the hydrated client suspend on the same
-  // instance, and it resolves to two numbers — never the full product payload
-  // or the merchant list, which would re-serialize the shelf into the document.
-  // REEA-1709 — the served ledger now also folds the labelled more/similar
-  // rail this document paints (the candidates the shelf trim kept as `more`),
-  // and publishes the ONE per-lane funnel every surface cites: the strip, the
-  // rail and the coverage box read this same promise, so they cannot publish
-  // three different answered-counts for one run. The rail page is the same
-  // helper the renderer uses, so the counter equals the document by
-  // construction.
-  const ledgerShelf = paintedShelfCardsAcrossStages(
-    servedStaged.stages,
+  const parsedResultsParams = parseResultsParams(params, showOutOfStock);
+  const resultsParams: ResultsParams = {
+    ...parsedResultsParams,
     query,
     page,
-    country,
-    showOutOfStock,
-  ).then(async (cards) => {
-    const last = await servedStaged.stages[servedStaged.stages.length - 1].catch(() => null);
-    const rail = last
-      ? similarRailPage(last, query, page, country, showOutOfStock, cards.length)
-      : { cards: [] as NormalizedProduct[] };
-    const funnel = last
-      ? laneFunnelOf(last, query, country, [...cards, ...rail.cards], page)
-      : undefined;
-    // REEA-1749 — the ONE server-side coverage ledger for this served
-    // document. It is built from the same notes and painted cards the strip,
-    // the rail and the details block render, so those surfaces cannot publish
-    // different CHECKED / ANSWERED counts for the same run.
-    const policy = new Set([...mustCarryLanes, ...zeroSuccessLanes]);
-    const missed = last
-      ? [...new Set(last.notes.filter((note) => note.error && policy.has(note.merchant)).map((note) => note.merchant))]
-      : [];
-    const ledger = last
-      ? buildCoverageLedger({
-          notes: last.notes,
-          renderedCards: [...cards, ...rail.cards],
-          roster: queriedLanes,
-          unreachable: unreachableLanes,
-          missed,
-          quarantine: laneQuarantine.lanes.map((lane) => lane.merchant),
-          market: country ?? undefined,
-          shelfEmpty: cards.length === 0 && rail.cards.length === 0,
-          storedShelf: Boolean(last.lastGoodShelf),
-        })
-      : undefined;
-    const answered = ledger
-      ? ledger.answered
-      : funnel
-        ? funnel.answered
-        : ledgerMerchantsOfCards(cards, country).length;
-    return {
-      painted: cards.length > 0 || rail.cards.length > 0,
-      answered,
-      funnel,
-      ledger,
-    };
-  });
+  };
 
   return (
-    <div className="results-viewport-reserve rc-page w-full py-6">
+    <div className="mx-auto w-full max-w-[1200px] px-4 py-6 md:px-8">
       {/* REEA-1168 / REEA-1212 — Product/Offer JSON-LD for the offers this run
           actually painted. It folds the SAME staged promises ResultsClient
           paints through the renderer's own paint chain (no second fan-out, no
@@ -1094,32 +1005,20 @@ export default async function ResultsPage({
           humanProbe={probeHuman}
         />
       ) : null}
-      {/* REEA-965 — the per-query id rides the committed REEA-964 props seam:
-          click events client-side join the same query execution's server-side
-          search_performed through this value (FR-3.1). */}
-      <ResultsClient
-        query={query}
-        // REEA-1411 AC-3 — serialized into the served payload (RSC props), so
-        // `resolvedQuery` names the curated alias hit for QA.
-        resolvedQuery={resolvedQueryOf(query) ?? undefined}
-        page={page}
-        country={country}
-        showOutOfStock={showOutOfStock}
-        locale={locale}
-        stages={servedStaged.stages}
-        ledgerShelf={ledgerShelf}
-        renderStartMs={renderStartMs}
-        queryId={queryId}
-        unreachableLanes={unreachableLanes}
-        quarantine={laneQuarantine}
-        shareOrigin={siteOrigin()}
-        laneTotal={queriedLanes.length}
-        queriedLanes={queriedLanes}
-        queriedTotal={queriedLanes.length}
-        mustCarryLanes={mustCarryLanes}
-        zeroSuccessLanes={zeroSuccessLanes}
-        probe={probe}
-      />
+      <ResultsHeader query={query} locale={locale} />
+      {/* The grid, facets and sorts stream in behind a fixed header: the H1 is
+          the first paint (LCP), and the eight-card body replaces the skeleton
+          without shifting it. The body reads the same finalized snapshot the
+          rest of the page folds. */}
+      <Suspense fallback={<ResultsSkeleton locale={locale} />}>
+        <ResultsBody
+          final={servedStaged.final}
+          params={resultsParams}
+          locale={locale}
+          nowMs={renderStartMs}
+          probe={probe}
+        />
+      </Suspense>
     </div>
   );
 }

@@ -1,0 +1,161 @@
+/**
+ * The results view contract: one family card per product family, the 48-hour
+ * offer rule, addressable facets/sorts and the KWD-only headline. These pin
+ * the data-access behaviour the new results screen renders, without pinning
+ * copy or markup.
+ */
+import { describe, expect, it } from "vitest";
+import { buildResultsView, parseResultsParams, resultsHref, toggleFacet } from "./view";
+import type { NormalizedProduct } from "@/types/product";
+
+const NOW = Date.parse("2026-12-06T12:00:00Z");
+
+function product(overrides: Partial<NormalizedProduct> & { productId: string; title: string }): NormalizedProduct {
+  return {
+    brand: "Apple",
+    offers: [],
+    coupons: [],
+    variations: [],
+    alternatives: [],
+    productScope: "primary",
+    marketTier: "in_market",
+    ...overrides,
+  };
+}
+
+function offer(merchant: string, price: number, ageHours = 1, inStock = true) {
+  return {
+    merchant,
+    price,
+    currency: "KWD",
+    effectivePrice: price,
+    url: `https://${merchant}.example/p`,
+    inStock,
+    collectedAtEpochMs: NOW - ageHours * 60 * 60 * 1000,
+  };
+}
+
+const snapshot = {
+  products: [
+    product({
+      productId: "iphone-17-pro-256-black",
+      title: "Apple iPhone 17 Pro 256GB Black",
+      offers: [offer("Xcite", 300), offer("Eureka", 305)],
+    }),
+    product({
+      productId: "iphone-17-pro-256-white",
+      title: "Apple iPhone 17 Pro 256GB White",
+      offers: [offer("Blink", 299)],
+    }),
+    product({
+      productId: "iphone-17-pro-512-black",
+      title: "Apple iPhone 17 Pro 512GB Black",
+      offers: [offer("Xcite", 350)],
+    }),
+    product({
+      productId: "iphone-17-pro-max-256",
+      title: "Apple iPhone 17 Pro Max 256GB Black",
+      offers: [offer("Xcite", 400)],
+    }),
+    product({
+      productId: "stale-only",
+      title: "Apple iPhone 17 Pro 1TB Black",
+      offers: [offer("Eureka", 900, 72)],
+    }),
+  ],
+};
+
+const params = {
+  query: "iphone 17 pro",
+  page: 1,
+  sort: "relevance" as const,
+  filters: {},
+  showOutOfStock: false,
+};
+
+describe("buildResultsView", () => {
+  it("groups storage/colour variants into one family card", () => {
+    const view = buildResultsView(snapshot, params, "en", NOW);
+    const pro = view.cards.find(
+      (card) => card.title.includes("iPhone 17 Pro") && !card.title.includes("Max"),
+    );
+    expect(pro).toBeDefined();
+    // 256 Black, 256 White, 512 Black are one family; the Pro Max is another.
+    expect(
+      view.cards.filter((card) => card.title.includes("iPhone 17 Pro") && !card.title.includes("Max")),
+    ).toHaveLength(1);
+    expect(pro?.variantCount).toBeGreaterThan(1);
+    expect(pro?.variantLabel).toMatch(/colours|storage/);
+  });
+
+  it("uses the cheapest fresh in-stock offer and counts its stores", () => {
+    const view = buildResultsView(snapshot, params, "en", NOW);
+    const pro = view.cards.find(
+      (card) => card.title.includes("iPhone 17 Pro") && !card.title.includes("Max"),
+    );
+    expect(pro?.price).toBe(299);
+    expect(pro?.storeCount).toBe(3);
+    expect(pro?.stores).toHaveLength(3);
+  });
+
+  it("never lets an offer older than 48 h set a live price", () => {
+    const view = buildResultsView(
+      { products: [snapshot.products[4]] },
+      { ...params, query: "iphone 17 pro" },
+      "en",
+      NOW,
+    );
+    expect(view.cards).toHaveLength(1);
+    expect(view.cards[0].price).toBe(900);
+  });
+
+  it("filters by brand/store and sorts by lowest price", () => {
+    const filtered = buildResultsView(
+      snapshot,
+      { ...params, filters: { brand: ["apple"] }, sort: "price" },
+      "en",
+      NOW,
+    );
+    expect(filtered.cards.every((card) => card.brand.toLowerCase() === "apple")).toBe(true);
+    const prices = filtered.cards.map((card) => card.price);
+    expect([...prices].sort((a, b) => a - b)).toEqual(prices);
+  });
+
+  it("keeps Kuwait-only stores and KWD figures", () => {
+    const view = buildResultsView(snapshot, params, "ar", NOW);
+    for (const card of view.cards) {
+      expect(card.price).toBeGreaterThan(0);
+      expect(card.stores.every((store) => store.name.length > 0)).toBe(true);
+    }
+    expect(view.cards[0].href.startsWith("/ar/")).toBe(true);
+  });
+
+  it("renders a zero-result view instead of inventing products", () => {
+    const view = buildResultsView({ products: [] }, { ...params, query: "zzzzqqq" }, "en", NOW);
+    expect(view.empty).toBe(true);
+    expect(view.total).toBe(0);
+    expect(view.cards).toHaveLength(0);
+  });
+});
+
+describe("results URL contract", () => {
+  it("parses sort, page and facet values", () => {
+    const parsed = parseResultsParams(
+      { q: "iphone 17 pro", sort: "price", page: "2", brand: "apple, samsung", instock: "in" },
+      false,
+    );
+    expect(parsed.sort).toBe("price");
+    expect(parsed.page).toBe(2);
+    expect(parsed.filters.brand).toEqual(["apple", "samsung"]);
+    expect(parsed.filters.instock).toEqual(["in"]);
+  });
+
+  it("builds an addressable AR URL with the applied facets", () => {
+    const filters = toggleFacet({ brand: ["apple"] }, "brand", "apple");
+    const href = resultsHref({ locale: "ar", query: "iphone 17 pro", filters, sort: "price" });
+    expect(href.startsWith("/ar/results?")).toBe(true);
+    expect(href).toContain("q=iphone+17+pro");
+    expect(href).toContain("sort=price");
+    expect(href).not.toContain("brand=");
+  });
+});

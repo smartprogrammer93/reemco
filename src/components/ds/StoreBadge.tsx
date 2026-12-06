@@ -70,7 +70,9 @@ export function StoreBadge({
   );
 }
 
-/** Three 20 px store marks for a product card; empty slots are omitted. */
+/** Three 20 px store marks for a product card; empty slots are omitted.
+ *  A committed retailer mark is cropped to its glyph (the wordmark is
+ *  illegible at 20 px); a store without one keeps its monogram, never blank. */
 export function StoreMarkStrip({
   stores,
 }: {
@@ -81,11 +83,15 @@ export function StoreMarkStrip({
       {stores.slice(0, 3).map((store) => (
         <span
           key={store.name}
-          className="flex h-5 w-5 items-center justify-center rounded-sm bg-sand-100 text-[9px] font-semibold text-ink-muted dark:bg-surface-sunken"
+          className="flex h-5 w-5 items-center justify-center overflow-hidden rounded-sm bg-sand-100 text-[9px] font-semibold text-ink-muted dark:bg-surface-sunken"
           aria-label={store.name}
           title={store.name}
         >
-          {monogram(store.name)}
+          {store.markSrc ? (
+            <img src={store.markSrc} alt="" className="h-5 w-5 object-cover object-left dark:invert" />
+          ) : (
+            monogram(store.name)
+          )}
         </span>
       ))}
     </span>

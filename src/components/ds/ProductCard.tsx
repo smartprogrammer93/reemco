@@ -43,6 +43,7 @@ export function ProductCard({
   imageAlt,
   fallbackSrc,
   variantCount,
+  variantLabel,
   outOfStock = false,
   official = false,
   deliveryToday = false,
@@ -58,6 +59,7 @@ export function ProductCard({
   imageAlt: string;
   fallbackSrc: string;
   variantCount?: number;
+  variantLabel?: string;
   outOfStock?: boolean;
   official?: boolean;
   deliveryToday?: boolean;
@@ -98,7 +100,7 @@ export function ProductCard({
           )}
           {variantCount !== undefined && variantCount > 1 && (
             <span className="absolute bottom-2 start-2 rounded-sm bg-surface/90 px-1.5 py-0.5 text-[10px] font-semibold text-ink-muted">
-              {variantCountLabel(variantCount, locale)}
+              {variantLabel ?? variantCountLabel(variantCount, locale)}
             </span>
           )}
         </div>

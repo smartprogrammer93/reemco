@@ -1,0 +1,59 @@
+import type { LiveSearchResult } from "@/lib/collect/live-search";
+import type { Locale } from "@/components/ds/format";
+import type { ResultsParams } from "@/lib/results/view";
+import { buildResultsView, resultsCountLine } from "@/lib/results/view";
+import { ResultsControls } from "./ResultsControls";
+import { ResultsEmpty } from "./ResultsEmpty";
+import { ResultsFacetRail } from "./ResultsFacetRail";
+import { ResultsGrid } from "./ResultsGrid";
+
+/**
+ * The results body. It awaits the run's finalized snapshot (the same data path
+ * every shopper surface uses today), builds the ONE view model, and renders
+ * server-side: count line, facets, sorts and the eight-card grid. When the
+ * catalog search API lands, only the promise fed in here changes.
+ */
+export async function ResultsBody({
+  final,
+  params,
+  locale,
+  nowMs,
+  probe,
+}: {
+  final: Promise<LiveSearchResult>;
+  params: ResultsParams;
+  locale: Locale;
+  nowMs: number;
+  probe: string | null;
+}) {
+  const snapshot = await final.catch(
+    () => ({ products: [] }) as unknown as LiveSearchResult,
+  );
+  const view = buildResultsView(snapshot, params, locale, nowMs, undefined, probe);
+
+  return (
+    <div className="flex flex-col gap-4 lg:flex-row lg:items-start lg:gap-6">
+      {!view.empty && (
+        <div className="hidden lg:sticky lg:top-4 lg:block lg:w-[230px] lg:shrink-0">
+          <ResultsFacetRail view={view} />
+        </div>
+      )}
+      <div className="min-w-0 flex-1">
+        <p className="text-[12.5px] leading-[1.5] text-ink-subtle">{resultsCountLine(view)}</p>
+        <div className="mb-3 mt-2">
+          <ResultsControls
+            locale={locale}
+            query={view.query}
+            sort={view.sort}
+            facets={view.facets}
+            activeFilters={view.activeFilters}
+            total={view.total}
+            showOutOfStock={view.showOutOfStock}
+            probe={probe}
+          />
+        </div>
+        {view.empty ? <ResultsEmpty view={view} /> : <ResultsGrid view={view} />}
+      </div>
+    </div>
+  );
+}
