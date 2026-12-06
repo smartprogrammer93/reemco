@@ -276,14 +276,70 @@ async function trigramCandidateRows(
   return rows;
 }
 
+/** True when the search index columns have not been applied yet (the app can
+ *  start a few seconds before the ingest worker runs the migration). */
+function isMissingSearchSchema(error: unknown): boolean {
+  const code = (error as { code?: unknown } | null)?.code;
+  if (code === "42703" || code === "42P01") return true;
+  const message = error instanceof Error ? error.message : String(error ?? "");
+  return /search_vector|search_text|does not exist/i.test(message);
+}
+
+/**
+ * The deploy-window fallback: an ILIKE read over the same product columns when
+ * `0007_search.sql` has not been applied yet. The app slot starts before the
+ * ingest worker migrates, and this keeps the results page fast (never the live
+ * fan-out) until the index lands. Once the columns exist this path is unused.
+ */
+async function legacyCandidateRows(
+  db: CatalogDb,
+  query: SearchQuery,
+  brandFilter: string | null,
+): Promise<CandidateRow[]> {
+  const tokens = [...new Set(query.tokens.filter((token) => token.length >= 2))].slice(0, 6);
+  if (tokens.length === 0) return [];
+  const tokenConditions = tokens.map(
+    (_, index) =>
+      `(p.title_en ilike '%' || $${index + 1} || '%' or coalesce(p.title_ar, '') ilike '%' || $${index + 1} || '%' or coalesce(p.brand, '') ilike '%' || $${index + 1} || '%')`,
+  );
+  const modelParam = tokens.length + 1;
+  const brandParam = tokens.length + 2;
+  const limitParam = tokens.length + 3;
+  const identity = `exists (
+    select 1 from product_identities i
+     where i.product_id = p.id and i.normalized = any($${modelParam}::text[])
+  )`;
+  const brandGuard = `($${brandParam}::text is null or lower(p.brand) = lower($${brandParam}) or lower(p.brand) like lower($${brandParam}) || ' %')`;
+  const { rows } = await db.query<CandidateRow>(
+    `select p.id, p.slug, p.title_en, p.title_ar, p.brand,
+            c.slug as category_slug, p.family_id, p.popularity, p.attributes,
+            0::float as fts_rank, 0::float as trgm_sim,
+            ${identity} as identity_hit
+       from products p
+       left join categories c on c.id = p.category_id
+      where p.status = 'active'
+        and ((${tokenConditions.join(" and ")}) or ${identity})
+        and ${brandGuard}
+      order by p.popularity desc, p.id
+      limit $${limitParam}`,
+    [...tokens, query.modelTokens, brandFilter, SEARCH_CANDIDATE_LIMIT],
+  );
+  return rows;
+}
+
 async function candidateRows(
   db: CatalogDb,
   query: SearchQuery,
   brandFilter: string | null,
 ): Promise<CandidateRow[]> {
-  const exact = await exactCandidateRows(db, query, brandFilter);
-  if (exact.length > 0) return exact;
-  return trigramCandidateRows(db, query, brandFilter);
+  try {
+    const exact = await exactCandidateRows(db, query, brandFilter);
+    if (exact.length > 0) return exact;
+    return await trigramCandidateRows(db, query, brandFilter);
+  } catch (error) {
+    if (isMissingSearchSchema(error)) return legacyCandidateRows(db, query, brandFilter);
+    throw error;
+  }
 }
 
 async function offerRows(db: CatalogDb, ids: readonly string[], now: Date): Promise<OfferRow[]> {

@@ -217,3 +217,34 @@ describe("catalog search", () => {
     expect(buildSearchQuery("غسالة").resolved).toBe("washing machine");
   });
 });
+
+describe("catalog search before the index migration", () => {
+  let catalog: TestCatalog;
+
+  beforeAll(async () => {
+    catalog = await createTestCatalog();
+    await catalog.db.exec(
+      "alter table products drop column if exists search_vector; alter table products drop column if exists search_text;",
+    );
+    await store(catalog, catalog.blinkId, item({
+      externalId: "sony-bravia",
+      sourceUrl: "https://blink.com.kw/products/sony-bravia",
+      title: "Sony Bravia 55 Inch 4K Smart TV",
+      brand: "Sony",
+      categorySlug: "tv",
+      identities: [{ kind: "mpn", value: "KD-55X75", scope: "global" }],
+      imageUrls: ["https://cdn.shopify.com/sony.jpg"],
+      priceKwd: "199.900",
+    }));
+  }, 120_000);
+
+  afterAll(async () => {
+    await catalog.db.close();
+  });
+
+  it("falls back to an ILIKE read while the index columns are absent", async () => {
+    const result = await searchCatalog(catalog.db, { query: "sony", now: NOW });
+    expect(result.products.length).toBeGreaterThan(0);
+    expect(result.products[0]?.titleEn).toMatch(/Sony/i);
+  });
+});
