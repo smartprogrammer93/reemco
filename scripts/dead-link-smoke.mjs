@@ -33,7 +33,7 @@
  *             REMAINING pool queries (bounded: LINK_SMOKE_TOPUP_MAX_QUERIES,
  *             default 6) so a low-yield rotation day still carries its share
  *             of the week. Explicit LINK_SMOKE_QUERIES overrides skip the top-up.
- *   ALERT     scripts/link-smoke-monitor.mjs +
+ *   ALERT     the weekly /api/metrics/weekly link_smoke block
  *             .github/workflows/link-smoke-monitor.yml fail when a complete
  *             week is under the floor, has < 7 runs, dead_rate > 10% or
  *             challenge_rate > 25%, and open a `link-smoke-alert` issue.

@@ -14,8 +14,8 @@
 #
 # FLOOR / ALERT: 320 checked links/week = the pre-v5 design ceiling (20
 # retailers x 8 links x 2 queries); 7 days x 96 = 672 max, ceil(320/7) = 46
-# checked/day. scripts/link-smoke-monitor.mjs +
-# .github/workflows/link-smoke-monitor.yml fail when a complete week has
+# checked/day. The weekly /api/metrics/weekly link_smoke block reports the
+# week; the dedicated alert workflow was retired in the process cleanup.
 # checked < 320, runs < 7, dead_rate > 10% or challenge_rate > 25%, and open a
 # `link-smoke-alert` issue.
 #

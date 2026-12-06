@@ -583,8 +583,8 @@ The dead-link smoke is a guardrail, not a spot check. The pre-v5 sample was 320
 links/week; it had collapsed to 16 checked / 1 run in `2026-W48` because the
 smoke sampled two fixed queries (`sony,iphone`) and one of them now converges to
 zero products. The restored rule is recorded here, in the script headers
-(`scripts/dead-link-smoke.mjs`, `scripts/link-smoke-monitor.mjs`,
-`infra/scripts/link-smoke.sh`) and in the systemd unit comments:
+(`scripts/dead-link-smoke.mjs`, `infra/scripts/link-smoke.sh`) and in the
+systemd unit comments:
 
 | | Value |
 | --- | --- |
@@ -592,8 +592,8 @@ zero products. The restored rule is recorded here, in the script headers
 | Selection | 6 broad queries/day from a 12-query UTC-day-rotated pool; offer URLs are read **live** from `/api/results-followup` (the same converged fan-out the results page paints), so the sample is the rendered offer-link population, never a static list. Max 8 links/retailer, max 96 links/run, round-robin across retailers. |
 | Floor | **320 checked links/week** — the pre-v5 design ceiling (20 retailers × 8 links × 2 queries). 7 days × 96 = 672 max; the monitor's daily floor is `ceil(320/7)` = 46. A run that plans fewer than 46 links from the rotated queries tops up from the remaining pool queries (bounded, `LINK_SMOKE_TOPUP_MAX_QUERIES`, default 6) so a low-yield rotation day cannot silently under-fill the week. |
 | Alert thresholds | complete week: `checked < 320`, `runs < 7`, `dead_rate > 10%`, `challenge_rate > 25%`. The in-progress week is graded against the prorated floor (46 × armed days) so a mid-week collapse is not silent. |
-| Proration start | `armedSince = 2026-11-27` (`scripts/link-smoke-monitor.mjs` THRESHOLDS): the UTC day the daily timer and the first recorded run went live. The restore week `2026-W48` is graded from that Friday (3 armed days → 138 checked / 3 runs when complete), never from a Monday that predates the schedule. Every later week is graded at the full 320 / 7-run floor. |
-| Alert path | `.github/workflows/link-smoke-monitor.yml` (daily 10:00 UTC) runs `scripts/link-smoke-monitor.mjs` against `PROD_BASE_URL` and opens/appends a GitHub issue labeled `link-smoke-alert`; it closes the issue when the guardrail is green again. |
+| Proration start | `armedSince = 2026-11-27` (the retired monitor THRESHOLDS, still documented here): the UTC day the daily timer and the first recorded run went live. The restore week `2026-W48` is graded from that Friday (3 armed days → 138 checked / 3 runs when complete), never from a Monday that predates the schedule. Every later week is graded at the full 320 / 7-run floor. |
+| Alert path | The daily host timer records the run; `/api/metrics/weekly` publishes the `link_smoke` block read-only. The dedicated `link-smoke-monitor.yml` alert workflow was retired in the process cleanup. |
 | Idempotency | `link_smoke:last_run_day` (Valkey) is stamped only after a successful ingest; the host script and the app fallback share it, so one day is one run. A failed run is not stamped, so the fallback retries. |
 
 Run it by hand / prove the alert path:
@@ -601,8 +601,7 @@ Run it by hand / prove the alert path:
 ```sh
 ssh reemco-prod 'sudo systemctl start reemco-link-smoke.service'   # one daily run now
 ssh reemco-prod 'journalctl -u reemco-link-smoke.service -n 80 --no-pager'
-node scripts/link-smoke-monitor.mjs --base https://ns539626.ip-144-217-72.net
-gh workflow run link-smoke-monitor.yml -f simulate_failure=true    # must open link-smoke-alert
+curl -s https://ns539626.ip-144-217-72.net/api/metrics/weekly | jq .link_smoke
 ```
 
 Rollback: `sudo systemctl disable --now reemco-link-smoke.timer` removes the
