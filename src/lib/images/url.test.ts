@@ -58,10 +58,13 @@ describe("P1.6 — what the worker is allowed to fetch", () => {
     expect(url.hostname).toBe("cdn.shopify.com");
   });
 
-  it("refuses http and relative sources", async () => {
-    expect(await reasonOf(() => assertPublicImageUrl("http://cdn.shopify.com/a.jpg", publicResolver))).toBe(
-      "not-a-public-https-url",
-    );
+  it("upgrades an http source to https instead of refusing it", async () => {
+    const url = await assertPublicImageUrl("http://cdn.shopify.com/a.jpg", publicResolver);
+    expect(url.protocol).toBe("https:");
+    expect(url.hostname).toBe("cdn.shopify.com");
+  });
+
+  it("refuses a relative source", async () => {
     expect(await reasonOf(() => assertPublicImageUrl("/files/a.jpg", publicResolver))).toBe(
       "not-a-public-https-url",
     );

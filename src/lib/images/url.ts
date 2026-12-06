@@ -86,10 +86,25 @@ export async function assertPublicImageUrl(
   raw: string,
   resolve: AddressResolver = dnsAddressResolver,
 ): Promise<URL> {
-  if (!isFetchableImageUrl(raw)) {
+  // A source that publishes http:// (or redirects to it — Eureka answers 302
+  // to http://eurekamediastore.blob.core.windows.net) is fetched over https
+  // instead: the guard still only ever dials TLS, and a host without TLS fails
+  // loudly rather than silently staying imageless. The scheme is normalised
+  // BEFORE validation so an http hop is upgraded rather than refused.
+  let candidate: URL;
+  try {
+    candidate = new URL(raw);
+  } catch {
     throw new ImageUrlError("not-a-public-https-url");
   }
-  const url = new URL(raw);
+  if (candidate.protocol === "http:") {
+    candidate = new URL("https:" + candidate.href.slice(candidate.protocol.length));
+  }
+  const normalized = candidate.toString();
+  if (!isFetchableImageUrl(normalized)) {
+    throw new ImageUrlError("not-a-public-https-url");
+  }
+  const url = new URL(normalized);
   const host = url.hostname.toLowerCase().replace(/^\[|\]$/g, "");
   // An IP literal was already range-checked by isFetchableImageUrl; only a
   // name needs resolution.

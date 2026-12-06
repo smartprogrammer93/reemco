@@ -200,6 +200,27 @@ describe("P1.6 — a broken source fails loudly and is retried a bounded number 
     expect(row.rows[0].last_error).toBe("not-a-public-https-url");
   });
 
+  it("follows a redirect that points at http:// over https (Eureka answers 302 to a blob host)", async () => {
+    await addImage("https://cdnimage.eureka.com.kw/productimages/largeimages/photo.jpg?v=1");
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce(
+        new Response(null, { status: 302, headers: { location: "http://media.example.com/photo.jpg" } }),
+      )
+      .mockResolvedValueOnce(response(await photo()));
+    const result = await processPendingImages(db, {
+      batchSize: 5,
+      dir,
+      fetchImpl: fetchMock,
+      resolve: publicResolver,
+    });
+    expect(result.stored).toBe(1);
+    const calls = fetchMock.mock.calls as unknown as [string, RequestInit][];
+    expect(calls[0][0]).toContain("cdnimage.eureka.com.kw");
+    // The hop is dialled over TLS even though the source said http://.
+    expect(calls[1][0]).toBe("https://media.example.com/photo.jpg");
+  });
+
   it("a too-small spacer pixel is not stored as a product photo", async () => {
     const imageId = await addImage("https://cdn.shopify.com/s/files/1/2/pixel.png");
     const pixel = await sharp({ create: { width: 8, height: 8, channels: 3, background: { r: 0, g: 0, b: 0 } } })
