@@ -43,10 +43,12 @@ describe("robots route handler (/robots.txt)", () => {
     const out = robots();
     const rules = Array.isArray(out.rules) ? out.rules : [out.rules];
     expect(rules[0]).toMatchObject({ userAgent: "*", allow: "/" });
+    // The admin surfaces are board-auth only and never indexed.
+    expect(rules[0].disallow).toEqual(["/admin"]);
     // AI crawlers are disallowed the live search/API surfaces only.
     const ai = rules.find((r) => r.userAgent === "GPTBot");
     expect(ai).toBeDefined();
-    expect(ai!.disallow).toEqual(["/results", "/ar/results", "/search", "/api/"]);
+    expect(ai!.disallow).toEqual(["/results", "/ar/results", "/search", "/api/", "/admin"]);
     expect(out.sitemap).toBe("https://ns539626.ip-144-217-72.net/sitemap.xml");
   });
 });

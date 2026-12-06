@@ -5,9 +5,14 @@
  * `/admin/ingest`: how many Kuwait products, offers, images and price
  * observations exist, and what each retailer's last run saw. Reads Postgres
  * only; it never triggers a retailer fetch.
+ *
+ * Per-store rows carry the admin snapshot's last-run, image-coverage and
+ * match-rate fields next to the offer proof, so the served page and this
+ * endpoint cannot disagree about a retailer.
  */
 import { NextResponse } from "next/server";
 import { catalogDb } from "@/lib/catalog/db";
+import { imageCoverage, loadIngestSnapshot, matchRate, percent } from "@/lib/admin/metrics";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -40,7 +45,7 @@ export async function GET() {
     );
     // Per-store proof: how much each retailer has in the catalog and whether
     // every offer still has an image. The acceptance numbers come from here.
-    const perRetailer = await db.query(
+    const perRetailer = await db.query<{ slug: string }>(
       `select r.slug, r.name,
               (select count(*)::int from offers o where o.retailer_id = r.id) as offers,
               (select count(*)::int from offers o
@@ -58,8 +63,31 @@ export async function GET() {
         where r.enabled
         order by r.slug`,
     );
+    const snapshot = await loadIngestSnapshot(db);
+    const ingestBySlug = new Map(snapshot.retailers.map((row) => [row.slug, row]));
+    const retailers = perRetailer.rows.map((row) => {
+      const ingest = ingestBySlug.get(row.slug);
+      const coverage = ingest ? imageCoverage(ingest) : null;
+      return {
+        ...row,
+        last_run: ingest?.lastRun ?? null,
+        products_with_offers: ingest?.productsWithOffers ?? 0,
+        products_with_image_url: ingest?.productsWithImageUrl ?? 0,
+        stored_images: ingest?.storedImages ?? 0,
+        match_rate: matchRate(ingest?.lastRun ?? null),
+        image_coverage: coverage,
+        image_coverage_label: percent(coverage),
+      };
+    });
     return NextResponse.json(
-      { ok: true, catalog: catalog.rows[0], retailers: perRetailer.rows, recent_runs: runs.rows },
+      {
+        ok: true,
+        catalog: catalog.rows[0],
+        retailers,
+        recent_runs: runs.rows,
+        generated_at: snapshot.generatedAt,
+        totals: snapshot.totals,
+      },
       { headers: { "cache-control": "no-store" } },
     );
   } catch (error) {

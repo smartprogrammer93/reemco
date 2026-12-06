@@ -516,3 +516,50 @@ describe("REEA-1321 /ar locale rewrite", () => {
     resetPageRateLimiter();
   });
 });
+
+/**
+ * Plan §3.1 — /admin is board-auth only and never indexed. The credential is an
+ * environment secret; with none set the gate fails closed instead of opening
+ * the catalog metrics.
+ */
+describe("admin surface auth", () => {
+  const BASE = "https://ns539626.ip-144-217-72.net";
+  const basic = (user: string, password: string) =>
+    `Basic ${Buffer.from(`${user}:${password}`, "utf8").toString("base64")}`;
+  const previous = process.env.ADMIN_PASSWORD;
+  const previousUser = process.env.ADMIN_USER;
+
+  afterEach(() => {
+    if (previous === undefined) delete process.env.ADMIN_PASSWORD;
+    else process.env.ADMIN_PASSWORD = previous;
+    if (previousUser === undefined) delete process.env.ADMIN_USER;
+    else process.env.ADMIN_USER = previousUser;
+  });
+
+  it("401s every admin request when ADMIN_PASSWORD is unset", () => {
+    delete process.env.ADMIN_PASSWORD;
+    const res = proxy(new NextRequest(BASE + "/admin/ingest"));
+    expect(res.status).toBe(401);
+    expect(res.headers.get("WWW-Authenticate")).toContain('Basic realm="Reemco board"');
+    expect(res.headers.get("X-Robots-Tag")).toContain("noindex");
+  });
+
+  it("401s a wrong password and passes the right one", () => {
+    process.env.ADMIN_PASSWORD = "s3cret";
+    const denied = proxy(
+      new NextRequest(BASE + "/admin/match", { headers: { authorization: basic("reemco", "nope") } }),
+    );
+    expect(denied.status).toBe(401);
+    const allowed = proxy(
+      new NextRequest(BASE + "/admin/match", { headers: { authorization: basic("reemco", "s3cret") } }),
+    );
+    expect(allowed.status).toBe(200);
+    expect(allowed.headers.get("X-Robots-Tag")).toBe("noindex, nofollow");
+  });
+
+  it("leaves shopper pages public", () => {
+    delete process.env.ADMIN_PASSWORD;
+    expect(proxy(new NextRequest(BASE + "/")).status).toBe(200);
+    expect(proxy(new NextRequest(BASE + "/administrator")).status).toBe(200);
+  });
+});

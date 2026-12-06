@@ -9,6 +9,7 @@
  * Security lenses: Secure Defaults, Fail Securely, Minimize Attack Surface.
  */
 import { NextResponse, type NextRequest } from "next/server";
+import { adminChallengeHeaders, isAdminAuthorized, isAdminPath } from "./lib/admin/auth";
 import { crawlShelfCacheHeaders } from "./lib/crawl-shelf";
 import { hasLocalePrefix, stripLocalePrefix } from "./lib/locale-url";
 
@@ -325,6 +326,24 @@ export function proxy(request: NextRequest) {
   let pageBudget: { limit: number; remaining: number } | null = null;
   let ogBudget: { limit: number; remaining: number } | null = null;
 
+  // Plan §3.1 — the admin surfaces are board-auth only and never indexed. The
+  // credential is an environment secret (ADMIN_PASSWORD); with none set the
+  // pages fail closed with 401 instead of opening the catalog to the world.
+  if (isAdminPath(path)) {
+    if (!isAdminAuthorized(request.headers.get("authorization"))) {
+      const challenge = new NextResponse("Reemco admin — authentication required.", {
+        status: 401,
+        headers: {
+          "Content-Type": "text/plain; charset=utf-8",
+          ...adminChallengeHeaders(),
+          ...hardeningHeaders(),
+        },
+      });
+      challenge.headers.set(cspHeader, csp);
+      return challenge;
+    }
+  }
+
   // REEA-1133 — per-IP page gate BEFORE any render work. A 429 here means the
   // request never starts a fan-out; Retry-After tells the crawler/script when
   // the window frees. The response still carries the hardening CSP.
@@ -439,6 +458,11 @@ export function proxy(request: NextRequest) {
   response.headers.set(cspHeader, csp);
   for (const [key, value] of Object.entries(hardeningHeaders())) {
     response.headers.set(key, value);
+  }
+  // Plan §3.1 — an authenticated admin response still asks crawlers to stay
+  // away, matching the /admin rule in robots.txt.
+  if (isAdminPath(path)) {
+    response.headers.set("X-Robots-Tag", "noindex, nofollow");
   }
   if (pageBudget) {
     response.headers.set("X-RateLimit-Limit", String(pageBudget.limit));

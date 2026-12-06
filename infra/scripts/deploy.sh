@@ -143,6 +143,23 @@ if [ ! -f "$DB_ENV" ]; then
   log "created $DB_ENV with a new catalog database credential"
 fi
 
+# Plan §3.1 — the admin surfaces (/admin/ingest, /admin/match) are board-auth
+# only. One shared board credential lives in app.env, never in git; generate it
+# once on the box so a fresh deploy does not leave /admin answering 401. The
+# value is logged on that first deploy only (the app.env file is the source of
+# truth); rotate by editing /etc/reemco/app.env and restarting the app slot.
+if ! grep -q '^ADMIN_PASSWORD=.' "$APP_ENV" 2>/dev/null; then
+  admin_password=$(openssl rand -hex 16)
+  if grep -q '^ADMIN_PASSWORD=' "$APP_ENV" 2>/dev/null; then
+    # The example ships an empty line; fill it instead of adding a second key.
+    sed -i "s|^ADMIN_PASSWORD=.*|ADMIN_PASSWORD=$admin_password|" "$APP_ENV"
+  else
+    printf 'ADMIN_PASSWORD=%s\n' "$admin_password" >>"$APP_ENV"
+  fi
+  log "generated ADMIN_PASSWORD in $APP_ENV for /admin (user: ${ADMIN_USER:-reemco}): $admin_password"
+  unset admin_password
+fi
+
 # P1.1 — install and enable the versioned catalog-backup timer. deploy.sh runs
 # as root (the deploy user's sudo allow-list carries this script, not systemctl),
 # so the units shipped to /opt/reemco/systemd are installed here; a fresh box

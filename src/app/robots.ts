@@ -27,14 +27,17 @@ export const AI_CRAWLERS = [
 
 export const AI_DISALLOW = ["/results", "/ar/results", "/search", "/api/"] as const;
 
+/** Plan §3.1 — the admin surfaces are board-auth only and never indexed. */
+export const ADMIN_DISALLOW = ["/admin"] as const;
+
 export default function robots(): MetadataRoute.Robots {
   return {
     rules: [
-      { userAgent: "*", allow: "/" },
+      { userAgent: "*", allow: "/", disallow: [...ADMIN_DISALLOW] },
       ...AI_CRAWLERS.map((userAgent) => ({
         userAgent,
         allow: "/",
-        disallow: [...AI_DISALLOW],
+        disallow: [...AI_DISALLOW, ...ADMIN_DISALLOW],
       })),
     ],
     sitemap: `${siteOrigin()}/sitemap.xml`,
