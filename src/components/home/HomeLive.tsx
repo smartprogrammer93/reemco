@@ -2,7 +2,7 @@ import LocaleLink from "@/components/LocaleLink";
 import { DealCard, EmptyState } from "@/components/ds";
 import { formatKwd } from "@/components/ds/format";
 import { HomeThumb } from "@/components/home/HomeThumb";
-import { fillHomeCopy, homeCopy } from "@/lib/home/copy";
+import { fillHomeCopy, homeCopy, isLatinText } from "@/lib/home/copy";
 import { groupDigits, getHomeData, type HomePageData } from "@/lib/home/data";
 import { homeCategoryTiles } from "@/lib/home/categories";
 import { localeHref } from "@/lib/locale-url";
@@ -49,7 +49,7 @@ export function FreshnessFallback() {
 function PriceDropsRail({ locale, data }: { locale: Locale; data: HomePageData }) {
   const copy = homeCopy(locale);
   return (
-    <section aria-labelledby="home-drops-title" className="mt-8 md:mt-12">
+    <section aria-labelledby="home-drops-title" className="mt-6 md:mt-12">
       <div className="flex flex-wrap items-end justify-between gap-2">
         <div>
           <h2
@@ -126,7 +126,17 @@ function TrendingList({ locale, data }: { locale: Locale; data: HomePageData }) 
                 className="h-[52px] w-[52px] shrink-0 rounded-sm bg-canvas object-contain p-1"
               />
               <span className="min-w-0 flex-1">
-                <span className="block truncate text-[14px] font-semibold text-ink">{row.title}</span>
+                {/* A Latin title inside the RTL row is laid out LTR with an
+                    end-ellipsis, so its start ("TCL Front Load…") survives
+                    the clamp (board review, 2026-12-06). */}
+                <span
+                  dir={isLatinText(row.title) ? "ltr" : undefined}
+                  className={`line-clamp-2 text-[14px] font-semibold leading-[1.35] text-ink ${
+                    isLatinText(row.title) ? "text-left" : ""
+                  }`}
+                >
+                  {row.title}
+                </span>
                 <span className="mt-0.5 block text-[12.5px] text-ink-subtle">
                   {copy.from}{" "}
                   <bdi className="numeric font-semibold text-ink">
@@ -167,16 +177,16 @@ function RetailerPanel({ locale, data }: { locale: Locale; data: HomePageData })
         {data.retailers.map((retailer) => (
           <li
             key={retailer.name}
-            className="flex h-11 min-w-[76px] items-center justify-center rounded-md border border-line bg-surface px-3"
+            className="flex h-11 min-w-[96px] items-center justify-center rounded-md border border-line bg-surface px-2"
           >
             {retailer.markSrc ? (
               <img
                 src={retailer.markSrc}
                 alt={retailer.name}
-                className="h-6 max-w-[92px] object-contain dark:invert"
+                className="h-6 max-w-[88px] object-contain dark:invert"
               />
             ) : (
-              <span className="text-[12px] font-semibold text-ink-muted">{retailer.name}</span>
+              <span className="truncate text-[11.5px] font-semibold text-ink-muted">{retailer.name}</span>
             )}
           </li>
         ))}
@@ -208,14 +218,19 @@ function EmptyCatalog({ locale }: { locale: Locale }) {
  */
 export async function HomeLiveSections({ locale }: { locale: Locale }) {
   const data = await getHomeData(locale);
-  if (data.storeCount === 0) return <EmptyCatalog locale={locale} />;
+  // The catalog can carry validated deals while the live lanes are down:
+  // that is not an empty catalog, so keep the rail and drop only the blocks
+  // that have no rows.
+  if (data.storeCount === 0 && data.deals.length === 0) return <EmptyCatalog locale={locale} />;
   return (
     <>
       <PriceDropsRail locale={locale} data={data} />
-      <section className="mt-8 grid gap-6 md:mt-12 md:grid-cols-[1.35fr_.65fr] md:gap-8">
-        <TrendingList locale={locale} data={data} />
-        <RetailerPanel locale={locale} data={data} />
-      </section>
+      {data.trending.length > 0 || data.retailers.length > 0 ? (
+        <section className="mt-8 grid gap-6 md:mt-12 md:grid-cols-[1.35fr_.65fr] md:gap-8">
+          <TrendingList locale={locale} data={data} />
+          <RetailerPanel locale={locale} data={data} />
+        </section>
+      ) : null}
     </>
   );
 }
@@ -227,7 +242,7 @@ const bar =
 export function HomeLiveSkeleton({ locale }: { locale: Locale }) {
   const message = locale === "ar" ? "جارٍ تحميل العروض…" : "Loading offers…";
   return (
-    <div aria-busy="true" aria-live="polite" className="mt-8 md:mt-12">
+    <div aria-busy="true" aria-live="polite" className="mt-6 md:mt-12">
       <span className="sr-only">{message}</span>
       <div className="flex gap-3 overflow-hidden md:grid md:grid-cols-4 md:gap-5">
         {Array.from({ length: 4 }).map((_, index) => (

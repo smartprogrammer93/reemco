@@ -4,6 +4,10 @@ import { formatInt, type Locale } from "./format";
  * CategoryTile — home category grid.
  * Art is the committed category illustration (also the product-image
  * fallback): no emoji, no stock photo, never cropped. Single link.
+ *
+ * `compact` is the 375 px rail form the board asked for: the same tile, small
+ * enough that a deal card reaches the first screen. At md it returns to the
+ * full 1440 tile, so the two breakpoints share one component.
  */
 export function CategoryTile({
   locale,
@@ -11,6 +15,7 @@ export function CategoryTile({
   label,
   count,
   illustrationSrc,
+  compact = false,
 }: {
   locale: Locale;
   href: string;
@@ -22,6 +27,7 @@ export function CategoryTile({
    */
   count?: number;
   illustrationSrc: string;
+  compact?: boolean;
 }) {
   const countLabel =
     count === undefined
@@ -32,12 +38,30 @@ export function CategoryTile({
   return (
     <a
       href={href}
-      className="flex min-h-[176px] flex-col items-center justify-center gap-2 rounded-lg border border-line bg-surface px-2.5 pb-3 pt-3.5 text-center shadow-e1 transition-[border-color,box-shadow] duration-[120ms] hover:border-line-strong hover:shadow-e2 md:min-h-[220px] md:px-3.5"
+      className={`flex flex-col items-center justify-center rounded-lg border border-line bg-surface text-center shadow-e1 transition-[border-color,box-shadow] duration-[120ms] hover:border-line-strong hover:shadow-e2 ${
+        compact
+          ? "min-h-[96px] gap-1 px-2 pb-2 pt-2 md:min-h-[220px] md:gap-2 md:px-3.5 md:pb-3 md:pt-3.5"
+          : "min-h-[176px] gap-2 px-2.5 pb-3 pt-3.5 md:min-h-[220px] md:px-3.5"
+      }`}
     >
-      <span className="flex h-[88px] w-[88px] items-center justify-center rounded-[22px] bg-brand-50 md:h-[120px] md:w-[120px] md:rounded-[30px]">
-        <img src={illustrationSrc} alt="" className="h-[64px] w-[64px] object-contain md:h-[88px] md:w-[88px]" />
+      <span
+        className={`flex items-center justify-center bg-brand-50 ${
+          compact
+            ? "h-12 w-12 rounded-[16px] md:h-[120px] md:w-[120px] md:rounded-[30px]"
+            : "h-[88px] w-[88px] rounded-[22px] md:h-[120px] md:w-[120px] md:rounded-[30px]"
+        }`}
+      >
+        <img
+          src={illustrationSrc}
+          alt=""
+          className={`object-contain ${compact ? "h-8 w-8 md:h-[88px] md:w-[88px]" : "h-[64px] w-[64px] md:h-[88px] md:w-[88px]"}`}
+        />
       </span>
-      <span className="text-[13.5px] font-semibold leading-tight text-ink md:text-[15px]">{label}</span>
+      <span
+        className={`font-semibold leading-tight text-ink ${compact ? "text-[11px] md:text-[15px]" : "text-[13.5px] md:text-[15px]"}`}
+      >
+        {label}
+      </span>
       {count !== undefined ? (
         <span className="numeric text-[11.5px] text-ink-subtle">{countLabel}</span>
       ) : null}

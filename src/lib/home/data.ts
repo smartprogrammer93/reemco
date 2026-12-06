@@ -7,23 +7,21 @@
  * every home component consume `HomePageData`; nothing else knows whether the
  * rows came from a live fan-out or the catalog.
  *
- * Today's implementation runs the same admitted live collection the old home
- * page ran (one staged fan-out per hero chip) and folds the answer into the
- * home contract. Data rules from docs/specs/home.md §2 are enforced here, not
- * in the renderer:
+ * Today's implementation:
+ *  - deals come from the catalog's validated-drop read (`readDeals`), so a
+ *    was-price is always an observation in our own `price_history`; a
+ *    retailer's compare-at claim never reaches the rail;
+ *  - freshness, trending and the retailer panel fold the same admitted live
+ *    collection the old home page ran (one staged fan-out per hero chip).
+ *
+ * Data rules from docs/specs/home.md §2 are enforced here, not in the
+ * renderer:
  *  - Kuwait only: an offer counts only when its own currency is KWD, which is
  *    the market tag the adapters derive (lib/market.ts). No SAR/EGP/AED price
  *    can reach a shopper block.
- *  - Nothing older than 48 h is used. A live run stamps `scrapedAt` at
- *    collection time, so this is a guard for a future catalog read, not a
- *    filter that silently empties today's page.
+ *  - Nothing older than 48 h is used for a live price.
  *  - No hand-written offer data. An empty fold returns zeros/empties and the
  *    page renders the specified EmptyState.
- *
- * `was` prices: until `price_history` exists there is no stored observation
- * to validate against, so a drop is only shown when the offer's own
- * compare-at price is above the current price by at least 5 %. When the
- * catalog lands, this fold reads `price_history` instead — same shape.
  */
 import { cache } from "react";
 import { after } from "next/server";
@@ -32,11 +30,13 @@ import {
   type LiveSearchStages,
 } from "@/lib/collect/live-search";
 import { readRetiredLanes } from "@/lib/collect/lane-health";
+import { catalogDb } from "@/lib/catalog/db";
+import { readDeals } from "@/lib/catalog/deals-read";
 import { categoryBySlug, categoryMatchesTitle } from "@/lib/categories";
 import { cleanDisplayTitle } from "@/lib/display-title";
 import { proxiedImageSrc } from "@/lib/image-proxy";
 import { HOME_CATEGORY_SLUGS } from "@/lib/home/categories";
-import { fillHomeCopy, homeCopy } from "@/lib/home/copy";
+import { fillHomeCopy, homeCopy, type HomeCopy } from "@/lib/home/copy";
 import { offerMarket } from "@/lib/market";
 import { localizedAgeFor, localizedUpdatedFor } from "@/lib/relative-time";
 import type { Locale } from "@/lib/i18n";
@@ -45,13 +45,9 @@ import type { NormalizedProduct, PriceOffer } from "@/types/product";
 /** An offer older than this is never used for a price (spec §2). */
 export const HOME_MAX_OFFER_AGE_MS = 48 * 60 * 60 * 1000;
 
-/** A drop is only shown when it clears this floor; noise is not a deal. */
-const MIN_DROP_PERCENT = 5;
-
-/** Up to four deal cards, five trending rows, six retailer marks. */
+/** Up to four deal cards and five trending rows. */
 const MAX_DEALS = 4;
 const MAX_TRENDING = 5;
-const MAX_RETAILER_MARKS = 6;
 
 export interface HomeDeal {
   productId: string;
@@ -137,15 +133,24 @@ export function isFresh(product: NormalizedProduct, nowMs: number): boolean {
   return nowMs - stamp <= HOME_MAX_OFFER_AGE_MS;
 }
 
-/** The committed category illustration for a product's own class. */
-export function fallbackArtFor(title: string): string {
+/** The committed home category a product title belongs to, or "other". */
+export function categorySlugForTitle(title: string): string {
   for (const slug of HOME_CATEGORY_SLUGS) {
     const def = categoryBySlug(slug);
-    if (def && categoryMatchesTitle(title, def)) {
-      return `/design/categories/${slug}.svg`;
-    }
+    if (def && categoryMatchesTitle(title, def)) return slug;
   }
-  return "/design/categories/home.svg";
+  return "other";
+}
+
+/** The committed category illustration for a product's own class. */
+export function fallbackArtFor(title: string): string {
+  const slug = categorySlugForTitle(title);
+  return slug === "other" ? "/design/categories/home.svg" : `/design/categories/${slug}.svg`;
+}
+
+/** The catalog can hold the same title under two ids; one card per title. */
+export function normalizeTitleKey(title: string): string {
+  return title.toLowerCase().replace(/\s+/g, " ").trim();
 }
 
 function productHref(productId: string): string {
@@ -188,25 +193,107 @@ export function foldRun(products: readonly NormalizedProduct[], nowMs: number): 
   return out;
 }
 
-interface DropCandidate {
-  now: number;
-  was: number;
-  store: string;
-  percent: number;
+/**
+ * The rail reads the catalog's validated drops, one card per product title.
+ * A retailer compare-at price is never used: `readDeals` only returns rows
+ * whose was-price is an observation in our own price_history.
+ */
+async function catalogDeals(locale: Locale, nowMs: number, copy: HomeCopy): Promise<HomeDeal[]> {
+  let read;
+  try {
+    read = await readDeals(catalogDb(), { now: new Date(nowMs), limit: 20 });
+  } catch {
+    return [];
+  }
+
+  const seen = new Set<string>();
+  const deals: HomeDeal[] = [];
+  for (const row of read.drops) {
+    const title = cleanDisplayTitle(row.product.titleEn);
+    const key = normalizeTitleKey(title);
+    if (seen.has(key)) continue;
+    const now = Number(row.offer.priceKwd);
+    const was = Number(row.wasPriceKwd);
+    if (!Number.isFinite(now) || !Number.isFinite(was) || now <= 0 || was <= now) continue;
+    // H-09: an offer fetched more than 48 h ago never supplies a price.
+    const fetchedMs = Date.parse(row.offer.fetchedAt);
+    if (!Number.isFinite(fetchedMs) || nowMs - fetchedMs > HOME_MAX_OFFER_AGE_MS) continue;
+    seen.add(key);
+    const store = markFor(row.offer.retailer.name);
+    const dropMs = Date.parse(row.dropObservedAt);
+    deals.push({
+      productId: row.product.id,
+      title,
+      href: `/product/${encodeURIComponent(row.product.slug)}`,
+      now,
+      was,
+      storeName: store.name,
+      storeMarkSrc: store.markSrc,
+      imageSrc: proxiedImageSrc(row.imageUrl),
+      imageAlt: title,
+      fallbackSrc: fallbackArtFor(title),
+      dropLabel: fillHomeCopy(copy.dropSeen, {
+        age: Number.isFinite(dropMs) ? localizedAgeFor(locale, dropMs, nowMs) : "—",
+      }),
+    });
+    if (deals.length >= MAX_DEALS) break;
+  }
+  return deals;
 }
 
-export function dropCandidate(row: FoldedProduct): DropCandidate | null {
-  let best: { now: number; was: number; store: string; percent: number } | null = null;
-  for (const { offer, price } of row.offers) {
-    const was = offer.wasPrice;
-    if (!Number.isFinite(was) || was === undefined || was <= price) continue;
-    const percent = Math.round((1 - price / was) * 100);
-    if (percent < MIN_DROP_PERCENT) continue;
-    if (!best || percent > best.percent) {
-      best = { now: price, was, store: offer.merchant, percent };
-    }
+/**
+ * Trending spread across the hero chips' runs: one row per chip, then the
+ * best remaining rows. The chips are the shopper's own demand, so the rail
+ * shows the class each chip surfaced (phone, air fryer, gaming, washing
+ * machine) instead of five variants of one phone.
+ */
+interface RunRow extends FoldedProduct {
+  runIndex: number;
+}
+
+function spreadTrending(rows: RunRow[]): FoldedProduct[] {
+  const byRun = new Map<number, FoldedProduct[]>();
+  for (const row of rows) {
+    const list = byRun.get(row.runIndex);
+    if (list) list.push(row);
+    else byRun.set(row.runIndex, [row]);
   }
-  return best;
+
+  const orderedRuns = [...byRun.values()]
+    .map((list) => {
+      const byTitle = new Map<string, FoldedProduct>();
+      for (const row of list) {
+        const title = normalizeTitleKey(cleanDisplayTitle(row.product.title));
+        const existing = byTitle.get(title);
+        if (!existing || row.merchantCount > existing.merchantCount) byTitle.set(title, row);
+      }
+      return [...byTitle.values()].sort(
+        (a, b) => b.merchantCount - a.merchantCount || a.cheapest - b.cheapest,
+      );
+    })
+    .sort((a, b) => b[0].merchantCount - a[0].merchantCount || a[0].cheapest - b[0].cheapest);
+
+  const picked: FoldedProduct[] = [];
+  const seen = new Set<string>();
+  for (const list of orderedRuns) {
+    const row = list.find((r) => !seen.has(normalizeTitleKey(cleanDisplayTitle(r.product.title))));
+    if (!row) continue;
+    seen.add(normalizeTitleKey(cleanDisplayTitle(row.product.title)));
+    picked.push(row);
+    if (picked.length >= MAX_TRENDING) return picked;
+  }
+
+  const remaining = rows
+    .filter((r) => !seen.has(normalizeTitleKey(cleanDisplayTitle(r.product.title))))
+    .sort((a, b) => b.merchantCount - a.merchantCount || a.cheapest - b.cheapest);
+  for (const row of remaining) {
+    const key = normalizeTitleKey(cleanDisplayTitle(row.product.title));
+    if (seen.has(key)) continue;
+    seen.add(key);
+    picked.push(row);
+    if (picked.length >= MAX_TRENDING) break;
+  }
+  return picked;
 }
 
 /**
@@ -226,7 +313,8 @@ export const getHomeData = cache(async (locale: Locale): Promise<HomePageData> =
   };
 
   // The hero chips are the shopper's own demand: one admitted run each, the
-  // same staged collection the results page runs.
+  // same staged collection the results page runs. The catalog deal read runs
+  // beside it; it never touches a retailer.
   let retiredLanes: string[] = [];
   try {
     retiredLanes = await readRetiredLanes();
@@ -235,30 +323,33 @@ export const getHomeData = cache(async (locale: Locale): Promise<HomePageData> =
   }
 
   const runs: LiveSearchStages[] = [];
-  const snapshots = await Promise.all(
-    copy.chips.map(async (query) => {
-      try {
-        const stages = await collectLiveResultsStagedAdmitted(query, { retiredLanes });
-        runs.push(stages);
-        return await stages.final;
-      } catch {
-        return null;
-      }
-    }),
-  );
+  const [snapshots, deals] = await Promise.all([
+    Promise.all(
+      copy.chips.map(async (query) => {
+        try {
+          const stages = await collectLiveResultsStagedAdmitted(query, { retiredLanes });
+          runs.push(stages);
+          return await stages.final;
+        } catch {
+          return null;
+        }
+      }),
+    ),
+    catalogDeals(locale, nowMs, copy),
+  ]);
   // Keep the late hops alive behind the response, exactly like the old home
   // page did: the converged answer is what warms the next load.
   after(async () => {
     await Promise.all(runs.map((run) => run.allSettled));
   });
 
-  const folded: FoldedProduct[] = [];
+  const folded: RunRow[] = [];
   const merchants = new Map<string, number>();
   let newestStamp: number | null = null;
-  for (const snapshot of snapshots) {
+  for (const [index, snapshot] of snapshots.entries()) {
     if (!snapshot) continue;
     for (const row of foldRun(snapshot.products ?? [], nowMs)) {
-      folded.push(row);
+      folded.push({ ...row, runIndex: index });
       for (const { offer } of row.offers) {
         const key = offer.merchant.trim();
         merchants.set(key, (merchants.get(key) ?? 0) + 1);
@@ -269,72 +360,38 @@ export const getHomeData = cache(async (locale: Locale): Promise<HomePageData> =
     }
   }
 
-  if (folded.length === 0) return empty;
+  if (folded.length === 0 && deals.length === 0) return empty;
 
-  // Deals: one card per product, biggest validated drop first.
-  const seenProducts = new Set<string>();
-  const deals: HomeDeal[] = [];
-  const rankedDrops = folded
-    .map((row) => ({ row, drop: dropCandidate(row) }))
-    .filter((entry): entry is { row: FoldedProduct; drop: DropCandidate } => entry.drop !== null)
-    .sort((a, b) => b.drop.percent - a.drop.percent);
-  for (const { row, drop } of rankedDrops) {
-    if (deals.length >= MAX_DEALS) break;
-    const { product } = row;
-    if (seenProducts.has(product.productId)) continue;
-    seenProducts.add(product.productId);
-    const title = cleanDisplayTitle(product.title);
-    const store = markFor(drop.store);
-    deals.push({
-      productId: product.productId,
+  const trending: HomeTrendingRow[] = spreadTrending(folded).map((row, index) => {
+    const title = cleanDisplayTitle(row.product.title);
+    return {
+      rank: index + 1,
       title,
-      href: productHref(product.productId),
-      now: drop.now,
-      was: drop.was,
-      storeName: store.name,
-      storeMarkSrc: store.markSrc,
-      imageSrc: proxiedImageSrc(product.image),
+      href: productHref(row.product.productId),
+      fromPrice: row.cheapest,
+      merchantCount: row.merchantCount,
+      imageSrc: proxiedImageSrc(row.product.image),
       imageAlt: title,
       fallbackSrc: fallbackArtFor(title),
-      dropLabel: fillHomeCopy(copy.dropSeen, {
-        age: row.scrapedAtMs !== null ? localizedAgeFor(locale, row.scrapedAtMs, nowMs) : "—",
-      }),
-    });
-  }
+    };
+  });
 
-  // Trending: most compared first (distinct Kuwait stores), then cheapest.
-  const byTitle = new Map<string, FoldedProduct>();
-  for (const row of folded) {
-    const title = cleanDisplayTitle(row.product.title).toLowerCase();
-    const existing = byTitle.get(title);
-    if (!existing || row.merchantCount > existing.merchantCount) byTitle.set(title, row);
+  // Retailer panel: EVERY Kuwait store behind this load, mark or monogram,
+  // deduped by the name the badge would show. The heading count is the number
+  // of badges actually rendered.
+  const retailers: HomeRetailerMark[] = [];
+  const seenRetailers = new Set<string>();
+  for (const [merchant] of [...merchants.entries()].sort((a, b) => b[1] - a[1])) {
+    const mark = markFor(merchant);
+    if (!mark.name) continue;
+    const key = mark.name.toLowerCase();
+    if (seenRetailers.has(key)) continue;
+    seenRetailers.add(key);
+    retailers.push(mark);
   }
-  const trending: HomeTrendingRow[] = [...byTitle.values()]
-    .sort((a, b) => b.merchantCount - a.merchantCount || a.cheapest - b.cheapest)
-    .slice(0, MAX_TRENDING)
-    .map((row, index) => {
-      const title = cleanDisplayTitle(row.product.title);
-      return {
-        rank: index + 1,
-        title,
-        href: productHref(row.product.productId),
-        fromPrice: row.cheapest,
-        merchantCount: row.merchantCount,
-        imageSrc: proxiedImageSrc(row.product.image),
-        imageAlt: title,
-        fallbackSrc: fallbackArtFor(title),
-      };
-    });
-
-  // Retailer panel: the marks of the Kuwait stores that answered this load.
-  const retailers: HomeRetailerMark[] = [...merchants.entries()]
-    .sort((a, b) => b[1] - a[1])
-    .map(([merchant]) => markFor(merchant))
-    .filter((mark) => mark.markSrc !== undefined)
-    .slice(0, MAX_RETAILER_MARKS);
 
   return {
-    storeCount: merchants.size,
+    storeCount: retailers.length,
     updatedAtMs: newestStamp,
     updatedLabel:
       newestStamp !== null ? localizedUpdatedFor(locale, newestStamp, nowMs) : null,

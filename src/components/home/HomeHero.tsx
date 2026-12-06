@@ -1,7 +1,8 @@
 import LocaleLink from "@/components/LocaleLink";
 import { formatKwd, storeCountLabel } from "@/components/ds/format";
 import { HomeSearch } from "@/components/home/HomeSearch";
-import { homeCopy } from "@/lib/home/copy";
+import { HomeThumb } from "@/components/home/HomeThumb";
+import { homeCopy, isLatinText } from "@/lib/home/copy";
 import { getHomeData } from "@/lib/home/data";
 import type { Locale } from "@/lib/i18n";
 import type { ReactNode } from "react";
@@ -94,9 +95,22 @@ export async function HomeHeroVisual({ locale }: { locale: Locale }) {
       {back ? (
         <div className="absolute start-2 top-0 w-[300px] rotate-[3deg] rounded-xl border border-line bg-surface p-4 shadow-e3">
           <div className="flex items-center gap-3">
-            <img src={back.fallbackSrc} alt="" className="h-12 w-12 object-contain" />
+            <HomeThumb
+              src={back.imageSrc}
+              fallbackSrc={back.fallbackSrc}
+              alt=""
+              size={48}
+              className="h-12 w-12 shrink-0 object-contain"
+            />
             <div className="min-w-0">
-              <p className="truncate text-[13px] font-semibold text-ink">{back.title}</p>
+              <p
+                dir={isLatinText(back.title) ? "ltr" : undefined}
+                className={`line-clamp-2 text-[13px] font-semibold leading-[1.3] text-ink ${
+                  isLatinText(back.title) ? "text-left" : ""
+                }`}
+              >
+                {back.title}
+              </p>
               <bdi className="numeric text-[13px] text-ink-subtle">{formatKwd(back.fromPrice, locale)}</bdi>
             </div>
           </div>
@@ -104,9 +118,22 @@ export async function HomeHeroVisual({ locale }: { locale: Locale }) {
       ) : null}
       <div className="absolute bottom-0 end-0 w-[340px] -rotate-[2deg] rounded-xl border border-line bg-surface p-4 shadow-e4">
         <div className="flex items-start gap-3">
-          <img src={front.fallbackSrc} alt="" className="h-14 w-14 shrink-0 object-contain" />
+          <HomeThumb
+            src={front.imageSrc}
+            fallbackSrc={front.fallbackSrc}
+            alt=""
+            size={56}
+            className="h-14 w-14 shrink-0 object-contain"
+          />
           <div className="min-w-0 flex-1">
-            <p className="line-clamp-2 text-[14px] font-semibold leading-[1.3] text-ink">{front.title}</p>
+            <p
+              dir={isLatinText(front.title) ? "ltr" : undefined}
+              className={`line-clamp-2 text-[14px] font-semibold leading-[1.3] text-ink ${
+                isLatinText(front.title) ? "text-left" : ""
+              }`}
+            >
+              {front.title}
+            </p>
             <bdi className="numeric mt-1 block text-[20px] font-bold text-ink">
               {formatKwd(front.fromPrice, locale)}
             </bdi>

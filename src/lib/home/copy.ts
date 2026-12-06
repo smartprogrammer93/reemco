@@ -141,3 +141,12 @@ export function fillHomeCopy(
     key in values ? String(values[key]) : match,
   );
 }
+
+/**
+ * True when a product title is Latin-only (no Arabic script). Such a title
+ * must be laid out LTR inside the RTL row, or the browser clips its start
+ * instead of its end (board review, 2026-12-06).
+ */
+export function isLatinText(value: string): boolean {
+  return !/[\u0600-\u06FF]/.test(value);
+}

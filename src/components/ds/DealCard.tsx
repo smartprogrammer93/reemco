@@ -5,15 +5,13 @@ import { PriceTag } from "./PriceTag";
 import { StoreBadge } from "./StoreBadge";
 import { discountPercent, type Locale } from "./format";
 
-const copy = {
-  en: { save: "Save", saved: "Saved" },
-  ar: { save: "حفظ", saved: "تم الحفظ" },
-} as const;
-
 /**
  * DealCard — home price-drops rail and deals grid.
  * The was-price and the drop age both come from our own price_history, passed
  * in as props (the age string is pre-localised on the server: no Date.now here).
+ *
+ * No wishlist heart: that interaction belongs to P3.2, so the card is one link
+ * plus its own image-fallback state until then.
  */
 export function DealCard({
   locale,
@@ -26,7 +24,6 @@ export function DealCard({
   imageSrc,
   imageAlt,
   fallbackSrc,
-  initiallySaved = false,
 }: {
   locale: Locale;
   href: string;
@@ -38,10 +35,7 @@ export function DealCard({
   imageSrc?: string;
   imageAlt: string;
   fallbackSrc: string;
-  initiallySaved?: boolean;
 }) {
-  const t = copy[locale];
-  const [saved, setSaved] = useState(initiallySaved);
   const [imgSrc, setImgSrc] = useState(imageSrc ?? fallbackSrc);
   const pct = discountPercent(now, was);
 
@@ -79,21 +73,6 @@ export function DealCard({
           </span>
         </div>
       </a>
-      <button
-        type="button"
-        aria-pressed={saved}
-        aria-label={saved ? t.saved : t.save}
-        onClick={() => setSaved((v) => !v)}
-        className="absolute end-1 top-1 flex h-11 w-11 items-center justify-center"
-      >
-        {/* 44 px hit area, 36 px visual: the design's heart size without a
-            sub-44 px target (docs/specs/home.md H-20). */}
-        <span className="flex h-9 w-9 items-center justify-center rounded-pill bg-surface/90 text-ink-subtle shadow-e1">
-          <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden fill={saved ? "currentColor" : "none"} stroke="currentColor" strokeWidth="1.8">
-            <path d="M12 20.5s-7.5-4.6-7.5-10A4.3 4.3 0 0 1 12 7.4a4.3 4.3 0 0 1 7.5 3.1c0 5.4-7.5 10-7.5 10Z" className={saved ? "text-accent-500" : ""} />
-          </svg>
-        </span>
-      </button>
     </article>
   );
 }

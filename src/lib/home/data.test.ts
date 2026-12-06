@@ -1,16 +1,18 @@
 /**
  * Pins the home data fold's data rules (docs/specs/home.md §2) without a
- * network: Kuwait/KWD only, in-stock only, nothing older than 48 h, and a
- * drop only when the offer's own compare-at price clears the 5 % floor.
+ * network: Kuwait/KWD only, in-stock only, nothing older than 48 h, the
+ * category map behind the committed fallback art, and the title key that
+ * keeps duplicate catalog rows out of the rail.
  */
 import { describe, expect, it } from "vitest";
 import {
-  dropCandidate,
+  categorySlugForTitle,
   fallbackArtFor,
   foldRun,
   groupDigits,
   isFresh,
   isUsableOffer,
+  normalizeTitleKey,
 } from "@/lib/home/data";
 import type { NormalizedProduct, PriceOffer } from "@/types/product";
 
@@ -88,24 +90,21 @@ describe("home data — freshness guard", () => {
   });
 });
 
-describe("home data — validated drops", () => {
-  it("returns the drop only when the compare-at price clears 5 %", () => {
-    const rows = foldRun([product({ offers: [offer({ price: 90, wasPrice: 100 })] })], NOW);
-    const drop = dropCandidate(rows[0]);
-    expect(drop).not.toBeNull();
-    expect(drop?.now).toBe(90);
-    expect(drop?.was).toBe(100);
-    expect(drop?.percent).toBe(10);
+describe("home data — category art map", () => {
+  it("maps product titles to the committed home categories", () => {
+    expect(categorySlugForTitle("Apple iPhone 17 Pro")).toBe("phones");
+    expect(categorySlugForTitle("Samsung 65 inch Smart TV")).toBe("tv");
+    expect(categorySlugForTitle("Nivea cream 200ml")).toBe("beauty");
+    expect(categorySlugForTitle("Mystery box")).toBe("other");
   });
 
-  it("ignores a 2 % strikethrough", () => {
-    const rows = foldRun([product({ offers: [offer({ price: 98, wasPrice: 100 })] })], NOW);
-    expect(dropCandidate(rows[0])).toBeNull();
-  });
-
-  it("ignores a was-price that is not above the current price", () => {
-    const rows = foldRun([product({ offers: [offer({ price: 100, wasPrice: 100 })] })], NOW);
-    expect(dropCandidate(rows[0])).toBeNull();
+  it("normalises duplicate catalog titles to one key", () => {
+    expect(normalizeTitleKey("Xiaomi 18 Pro Max 5G Gaming Mobile, 512 GB")).toBe(
+      "xiaomi 18 pro max 5g gaming mobile, 512 gb",
+    );
+    expect(normalizeTitleKey("  Xiaomi   18 Pro Max 5G Gaming Mobile, 512 GB  ")).toBe(
+      normalizeTitleKey("Xiaomi 18 Pro Max 5G Gaming Mobile, 512 GB"),
+    );
   });
 });
 
