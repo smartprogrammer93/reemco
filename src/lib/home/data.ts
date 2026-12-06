@@ -199,11 +199,19 @@ export function foldRun(products: readonly NormalizedProduct[], nowMs: number): 
  * whose was-price is an observation in our own price_history.
  */
 async function catalogDeals(locale: Locale, nowMs: number, copy: HomeCopy): Promise<HomeDeal[]> {
+  const readOnce = () => readDeals(catalogDb(), { now: new Date(nowMs), limit: 20 });
   let read;
   try {
-    read = await readDeals(catalogDb(), { now: new Date(nowMs), limit: 20 });
+    read = await readOnce();
   } catch {
-    return [];
+    // A cold pool can lose the first connection while the box is under load;
+    // one retry keeps a transient miss from reading as "no deals today".
+    await new Promise((resolve) => setTimeout(resolve, 150));
+    try {
+      read = await readOnce();
+    } catch {
+      return [];
+    }
   }
 
   const seen = new Set<string>();
