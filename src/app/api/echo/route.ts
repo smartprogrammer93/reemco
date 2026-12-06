@@ -933,12 +933,11 @@ export async function GET(req: Request): Promise<Response> {
   // hop): the lane settles an explicit no-match either way, so without this the
   // box cannot say WHY it contributed no offer.
   const ounassListing = ounassListingLastDiag();
-  // REEA-1465 — the reader-relay cell. Next Store and LuLu answer every plain
-  // hop (and the local browser) with Cloudflare's block page from this egress,
-  // so the relay is their only working hop; this probe names whether it
-  // answers, how big the answer is, and how long it took, per lane, from the
-  // deployed runtime. Read-only: no counters, no store writes beyond the
-  // tier's own cache.
+  // REEA-1782 — the browser cell. Next Store and LuLu answer every plain hop
+  // with Cloudflare's block page from this egress, so the local Chromium tier
+  // is their only working hop; this probe names whether it launches and paints,
+  // how big the answer is, and how long it took, per lane, from the deployed
+  // runtime. Read-only: no counters, no store writes beyond the tier's cache.
   // REEA-1519 — it now runs ALONGSIDE the browser tier instead of after it, so
   // its own 20 s ceiling overlaps the Chromium navigation rather than stacking
   // behind every earlier phase; the answer still lands inside maxDuration.

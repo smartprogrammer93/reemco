@@ -8,7 +8,7 @@
  * worker's polite fetcher before the first page. The browser is launched once
  * per process and reused.
  */
-import { existsSync } from "node:fs";
+import { accessSync, constants, existsSync, mkdirSync } from "node:fs";
 import { createRequire } from "node:module";
 import { dirname, join } from "node:path";
 import { tmpdir } from "node:os";
@@ -23,6 +23,10 @@ const BROWSER_HINTS = {
   "sec-ch-ua-platform": '"Windows"',
 };
 const BLOCK_MARKERS = /Just a moment|Attention Required|Sorry, you have been blocked|cf-error-details|Enable JavaScript and cookies/i;
+const HEADLESS_TMPDIR_ENV = "REEMCO_HEADLESS_TMPDIR";
+/** The ingest service mounts `/tmp` as a noexec tmpfs; the ingest volume and
+ *  the app's own `/tmp` are executable. Prefer a scratch dir that can exec. */
+const HEADLESS_TMP_CANDIDATES = ["/data/ingest/tmp"];
 
 export interface HeadlessPage {
   status: number;
@@ -53,9 +57,49 @@ type PageLike = {
 let launch: Promise<{ browser: BrowserLike; context: ContextLike } | null> | null = null;
 let lastStart = 0;
 let queue: Promise<unknown> = Promise.resolve();
+let lastLaunchError = "";
+let resolvedTempDir = "";
 
 function sleep(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+function isWritableDir(path: string): boolean {
+  try {
+    mkdirSync(path, { recursive: true });
+    accessSync(path, constants.W_OK);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Pick a writable, executable scratch dir for the extracted Chromium binary.
+ * The ingest service runs read-only with `/tmp` as a noexec tmpfs, so
+ * `@sparticuz/chromium`'s default `/tmp/chromium` cannot be executed there;
+ * `/data/ingest` is the ingest volume and is executable. `TMPDIR` is set
+ * before any `tmpdir()` call so the package extracts into the chosen dir.
+ */
+function prepareTempDir(): string {
+  if (resolvedTempDir) return resolvedTempDir;
+  const configured = process.env[HEADLESS_TMPDIR_ENV]?.trim();
+  const candidates = [configured, ...HEADLESS_TMP_CANDIDATES].filter(
+    (value): value is string => typeof value === "string" && value.length > 0,
+  );
+  for (const candidate of candidates) {
+    if (!isWritableDir(candidate)) continue;
+    resolvedTempDir = candidate;
+    process.env.TMPDIR = candidate;
+    return candidate;
+  }
+  resolvedTempDir = tmpdir();
+  return resolvedTempDir;
+}
+
+/** The last browser-launch failure, so a run records WHY headless is unavailable. */
+export function headlessLastError(): string {
+  return lastLaunchError;
 }
 
 /** Launch the shared browser with the box's Chromium package, once. */
@@ -63,6 +107,7 @@ async function getSharedBrowser(): Promise<{ browser: BrowserLike; context: Cont
   if (!launch) {
     launch = (async () => {
       try {
+        const tempDir = prepareTempDir();
         const { chromium } = await import("playwright-core");
         const sparticuzMod = (await import("@sparticuz/chromium")) as unknown as {
           default: { executablePath(): Promise<string>; args: string[] };
@@ -73,7 +118,7 @@ async function getSharedBrowser(): Promise<{ browser: BrowserLike; context: Cont
         // The self-hosted image is Debian, not AL2023: extract the package's
         // bundled shared libraries before launching (same repair the legacy
         // browser tier uses).
-        const libDir = join(tmpdir(), "al2023", "lib");
+        const libDir = join(tempDir, "al2023", "lib");
         if (!existsSync(libDir)) {
           const candidates = [
             join(process.cwd(), "node_modules", "@sparticuz", "chromium", "bin", "al2023.tar.br"),
@@ -110,7 +155,8 @@ async function getSharedBrowser(): Promise<{ browser: BrowserLike; context: Cont
           Object.defineProperty(navigator, "webdriver", { get: () => undefined });
         });
         return { browser, context };
-      } catch {
+      } catch (error) {
+        lastLaunchError = error instanceof Error ? error.message : String(error);
         return null;
       }
     })();
@@ -120,7 +166,11 @@ async function getSharedBrowser(): Promise<{ browser: BrowserLike; context: Cont
 
 async function fetchWithBrowser(url: string, timeoutMs: number): Promise<HeadlessPage> {
   const shared = await getSharedBrowser();
-  if (!shared) throw new Error("headless browser is unavailable");
+  if (!shared) {
+    throw new Error(
+      `headless browser is unavailable: ${lastLaunchError || "Chromium launch failed (no error reported)"}`,
+    );
+  }
   const page = await shared.context.newPage();
   try {
     const response = await page.goto(url, { waitUntil: "domcontentloaded", timeout: timeoutMs });

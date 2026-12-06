@@ -61,4 +61,12 @@ describe("alpha store parse", () => {
     expect(parseWooProducts([{ id: 2, name: "No price", permalink: "https://x.test/p/2" }], options)).toHaveLength(0);
     expect(parseWooProducts(null, options)).toHaveLength(0);
   });
+
+  it("skips a zero price instead of storing KWD 0.000", () => {
+    const zero = parseWooProducts(
+      [{ id: 3, name: "Unpriced", permalink: "https://x.test/p/3", prices: { price: "0", currency_minor_unit: 3 } }],
+      options,
+    );
+    expect(zero).toHaveLength(0);
+  });
 });

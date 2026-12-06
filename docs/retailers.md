@@ -158,9 +158,9 @@ Source notes:
 - **Nest:** a Shopify storefront; the platform's `/products.json` is the
   structured source the plan prefers over a sitemap walk.
 
-The registry now carries 12 Kuwait catalog ingesters (the six Shopify stores
-from REEA-1780 and these six). The remaining Wave-1 retailers (Xcite, Eureka,
-Best Al-Yousifi) are their own tickets.
+The registry now carries 15 Kuwait catalog ingesters: the six Shopify stores
+from REEA-1780, these six, and Xcite, Eureka and Best Al-Yousifi (landed in
+parallel).
 
 ### Relays removed
 

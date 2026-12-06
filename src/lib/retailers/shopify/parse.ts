@@ -223,6 +223,9 @@ export function parseShopifyPayload(payload: unknown, options: ShopifyParseOptio
       } catch {
         continue;
       }
+      // A zero price is the source saying "not priced yet", not a KWD 0.000
+      // offer; the catalog's check constraint rejects it, so skip it here.
+      if (Number(price) <= 0) continue;
       const wasRaw = typeof variant.compare_at_price === "string" ? variant.compare_at_price : null;
       let wasPrice: string | undefined;
       if (wasRaw) {

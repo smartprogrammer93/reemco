@@ -102,7 +102,9 @@ export function parseWooProducts(payload: unknown, options: WooParseOptions): Ra
     const permalink = raw?.permalink ?? "";
     if (!id || !title || !permalink) continue;
     const { price, wasPrice } = priceOf(raw.prices);
-    if (!price) continue;
+    // A zero price is the source saying "not priced yet", not a KWD 0.000
+    // offer; the catalog's check constraint rejects it, so skip it here.
+    if (!price || Number(price) <= 0) continue;
 
     const description = stripHtml(raw.description) ?? stripHtml(raw.short_description);
     const commercial = commercialFacts(title, description);

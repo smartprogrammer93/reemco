@@ -195,6 +195,12 @@ const RETIRED_LANES_MEMO_MS = 60_000;
  * rate-limit classes are tested before the generic challenge class, and the
  * explicit presence-gate note before it too.
  */
+/**
+ * `relay_budget` and `relay_429` are LEGACY names: the Jina/microlink reader
+ * tier is gone (REEA-1782), so live lanes no longer produce `relay_budget`,
+ * and `relay_429` now only means a plain HTTP 429/rate-limit from a retailer.
+ * The values stay so historical daily buckets keep decoding.
+ */
 export type LaneFailureCause =
   | "relay_budget"
   | "relay_429"
@@ -217,25 +223,22 @@ export const LANE_FAILURE_CAUSES: readonly LaneFailureCause[] = [
 ];
 
 /**
- * REEA-1677 — the lanes whose only working hop is the SHARED reader relay
- * (Next Store's Cloudflare-challenged Magento search, Lulu's blocked list
- * route). Their plain fetch answers a challenge shell and the browser tier is
- * dead on the deployed egress, so every usable answer is one provider call
- * against the deployment-wide 20/60 s reader window.
+ * LEGACY (REEA-1782): the shared reader relay is gone. Kept for the historical
+ * deferral view — `laneDeferredCause` still decodes old `relay_budget` /
+ * `relay_429` buckets; live lanes no longer qualify.
  */
 export const RELAY_DEPENDENT_LANES: readonly string[] = ["Next Store", "Lulu Hypermarket"];
 
-/** True for a lane that can only answer through the shared reader relay. */
+
+/** LEGACY: true for a lane that could only answer through the reader relay. */
 export function isRelayDependentLane(merchant: string): boolean {
   return RELAY_DEPENDENT_LANES.includes(merchant);
 }
 
 /**
- * REEA-1677 — the failure causes that mean "the shared reader window never
- * gave this lane a slot", not "the retailer refused this lane". `relay_budget`
- * is the fixed window already spent (no request left our egress);
- * `relay_429` is the provider throttling that same window. Either way the
- * retailer was never contacted, so the run is a capacity DEFERRAL.
+ * LEGACY: the causes that meant "the shared reader window never gave this lane
+ * a slot". Kept so historical daily buckets keep decoding; no live lane
+ * produces them since the relay tier was removed.
  */
 export const LANE_DEFERRED_CAUSES: readonly LaneFailureCause[] = ["relay_budget", "relay_429"];
 

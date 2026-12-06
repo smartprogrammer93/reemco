@@ -78,6 +78,7 @@ describe("blink parse", () => {
         products: [
           { title: "No handle", variants: [{ price: "1.000" }] },
           { title: "Bad price", handle: "bad", variants: [{ price: "nope" }] },
+          { title: "Zero price", handle: "zero", variants: [{ price: "0.000" }] },
           { title: "Good", handle: "good", variants: [{ id: 1, price: "2.5" }] },
         ],
       },
