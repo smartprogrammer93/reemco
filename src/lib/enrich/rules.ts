@@ -112,7 +112,7 @@ const DEVICE_CATEGORIES: ReadonlySet<CategoryDecision> = new Set([
  *  protector or a mount. Whole-word classes only, so "Cordless" is not a cord
  *  and "Samsung The Frame" is not a frame screen. */
 const ACCESSORY_RE =
-  /\b(cases?|covers?|screen protectors?|protectors?|tempered glass|lens protectors?|camera lens|cables?|chargers?|charging cable|charging dock|power adapters?|adapters?|straps?|bands?|watch band|watch strap|mounts?|holders?|stands?|docks?|sleeves?|bumpers?|screen guards?|ear ?tips|eartips|backlights?|tv ?box(?:es)?|bags?|pouches?)\b|كفر|جراب|واقي|غطاء|شاحن|كابل|وصلة|حامل/i;
+  /\b(cases?|covers?|screen protectors?|protectors?|tempered glass|lens protectors?|camera lens|cables?|chargers?|charging cable|charging dock|power adapters?|adapters?|straps?|bands?|watch band|watch strap|mounts?|holders?|stands?|docks?|sleeves?|bumpers?|screen guards?|ear ?tips|eartips|backlights?|tv ?box(?:es)?|bags?|pouches?|power ?banks?)\b|كفر|جراب|واقي|غطاء|شاحن|كابل|وصلة|حامل/i;
 
 /** True when the title names an accessory OF a device rather than a device. */
 export function isAccessoryForCategory(title: string, category: CategoryDecision | null): boolean {
@@ -136,10 +136,19 @@ export function isAccessoryForCategory(title: string, category: CategoryDecision
 const SELLER_WORDS =
   /\b(trading|est|estab|establishment|est\.|co|company|llc|l\.l\.c|w\.l\.l|group|general trading|imports?|exports?|agencies|agency|brothers|sons|industries|industrial|enterprises?|stores?|markets?|supermarket|hypermarket|distribution|distributors?|holding|investment)\b/i;
 
+/** A brand field that holds an aisle word rather than a brand ("Telecom" is
+ *  Best's aisle, not a manufacturer). */
+const ARTIFACT_BRANDS = new Set([
+  "telecom", "mobile", "mobiles", "electronics", "accessories", "accessory",
+  "computers", "tablets", "phones", "tv", "audio", "gaming", "home", "general",
+  "unbranded", "no brand", "n/a", "na", "other", "misc", "assorted",
+]);
+
 /** A brand field that names the seller, not the product. */
 export function isSellerBrand(value: string, retailerName?: string | null): boolean {
   const brand = value.trim();
   if (brand === "") return false;
+  if (ARTIFACT_BRANDS.has(brand.toLowerCase())) return true;
   if (retailerName && brand.toLowerCase() === retailerName.trim().toLowerCase()) return true;
   if (brand.length > 30) return true;
   return SELLER_WORDS.test(brand);

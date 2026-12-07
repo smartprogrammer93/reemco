@@ -185,6 +185,15 @@ describe("brand normalisation", () => {
     expect(isSellerBrand("Blink", "Blink")).toBe(true);
     expect(isSellerBrand("Samsung")).toBe(false);
   });
+
+  it("rejects an aisle word used as a brand", () => {
+    expect(isSellerBrand("Telecom")).toBe(true);
+    expect(isSellerBrand("Accessories")).toBe(true);
+    expect(resolveProductBrand({ title: "Apple iPhone 15 128 GB", brandField: "Telecom" })).toEqual({
+      brand: "Apple",
+      source: "title",
+    });
+  });
 });
 
 describe("shopper display title", () => {

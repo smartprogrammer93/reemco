@@ -40,45 +40,45 @@ const GENERIC_RULES: readonly PathRule[] = [
   { slug: "air-fryers", pattern: /\b(air fryer|air fryers|airfryer|airfryers|fryer|fryers|multi cooker|multi cookers)\b/ },
   { slug: "refrigerators", pattern: /\b(refrigerator|refrigerators|fridge|fridges|freezer|freezers)\b/ },
   {
-    slug: "laptops",
-    pattern: /\b(laptop|laptops|notebook|notebooks|macbook|macbooks|chromebook|chromebooks|computer|computers|it|usb flash drives|usb flash drive|memory cards|memory card|storage devices)\b/,
-  },
-  {
     slug: "headphones",
     pattern: /\b(headphone|headphones|earbud|earbuds|earphone|earphones|airpod|airpods|headset|headsets)\b/,
   },
   {
     slug: "audio",
-    pattern: /\b(audio|speaker|speakers|soundbar|soundbars|hifi|hi fi|home audio|microphone|microphones|home theater|home theaters|musical instruments|musical instrument)\b/,
+    pattern: /\b(audio|speaker|speakers|soundbar|soundbars|hifi|hi fi|home audio|microphone|microphones|musical instrument|musical instruments)\b/,
   },
   { slug: "watches", pattern: /\b(watch|watches|smartwatch|smartwatches|wearables|smart wearables)\b/ },
   {
-    slug: "tv",
-    pattern: /\b(tv|tvs|television|televisions|home cinema|smart tv|smart tvs|projector|projectors|display|displays)\b/,
-  },
-  {
     slug: "phones",
-    pattern: /\b(phone|phones|mobile|mobiles|smartphone|smartphones|iphone|iphones|galaxy|tablet|tablets|ipad|ipads|telecom|sim|sims|mobile accessories|phone accessories|cable|cables|charger|chargers|power bank|power banks|adapter|adapters|converters|hubs|docks)\b/,
+    pattern: /\b(phone|phones|mobile|mobiles|smartphone|smartphones|iphone|iphones|galaxy|tablet|tablets|ipad|ipads|telecom|sim|sims|mobile accessories|phone accessories|cable|cables|charger|chargers|power bank|power banks|adapter|adapters|converters|hubs|docks|micro sd|sd card|sd cards|flash drive|flash drives|memory card|memory cards|storage devices)\b/,
   },
   {
     slug: "gaming",
-    pattern: /\b(gaming|console|consoles|playstation|xbox|nintendo|games|game|gaming monitors|vga cards|motherboard|motherboards|memory|power supply|power supplies|atx case|atx cases|cpu|cpus|gpu|gpus|pc components|pc accessories|pc gaming|mouse|mice|keyboard|keyboards|controllers|controller acc|console acc|gift card|gift cards|digital gift cards)\b/,
+    pattern: /\b(gaming|console|consoles|playstation|xbox|nintendo|games|game|gaming monitors|vga cards|motherboard|motherboards|memory|power supply|power supplies|atx case|atx cases|cpu|cpus|gpu|gpus|pc components|pc accessories|pc gaming|mouse|mice|keyboard|keyboards|controllers|controller acc|console acc|gift card|gift cards|digital gift cards|driving simulation|simulation)\b/,
+  },
+  {
+    slug: "tv",
+    pattern: /\b(tv|tvs|television|televisions|home cinema|home theater|home theaters|smart tv|smart tvs|projector|projectors|display|displays|monitor|monitors)\b/,
   },
   {
     slug: "appliances",
-    pattern: /\b(appliance|appliances|home appliances|kitchen appliances|small appliances|large appliances|microwave|microwaves|vacuum|vacuums|oven|ovens|blender|blenders|kettle|kettles|toaster|toasters|coffee machine|coffee machines|air conditioner|air conditioners|air conditioning|fan|fans|iron|irons|dishwasher|dishwashers|food processor|food processors|cooker|cookers|stove|stoves|hood|hoods|water cooler|water coolers|water dispenser|water dispensers|air purifier|air purifiers|heater|heaters|humidifier|humidifiers|sewing machine|sewing machines|hair styler|hair stylers|hair dryer|hair dryers|split ac|split a c|split air conditioner)\b/,
+    pattern: /\b(appliance|appliances|home appliances|kitchen appliances|small appliances|large appliances|microwave|microwaves|vacuum|vacuums|oven|ovens|blender|blenders|kettle|kettles|toaster|toasters|coffee machine|coffee machines|air conditioner|air conditioners|air conditioning|fan|fans|iron|irons|dishwasher|dishwashers|food processor|food processors|cooker|cookers|stove|stoves|hood|hoods|water cooler|water coolers|water dispenser|water dispensers|air purifier|air purifiers|heater|heaters|humidifier|humidifiers|sewing machine|sewing machines|hair styler|hair stylers|hair dryer|hair dryers|split ac|split a c|split air conditioner|grill|grills|sandwich maker|sandwich makers)\b/,
   },
   {
     slug: "home",
-    pattern: /\b(home|furniture|decor|decoration|decorations|home decor|home fragrance|home care|kitchen|kitchenware|tableware|serveware|glassware|cookware|dining|household|cleaning|laundry|laundry care|bedding|bed|bathroom|bath linen|bath accessories|towels|curtains|curtain|rugs|rug|carpets|carpet|lighting|lamps|lamp|bulb|bulbs|led strip|led strips|light strip|light strips|garden|outdoor|tools|hardware|diy|storage|organisation|organization|disposables|paper|foil|wraps|toys|toy|figures|figure|action figure|action figures|stationery|office supplies|school supplies|arts crafts|art supplies|smart home|smart plug|smart plugs|smart bulb|smart bulbs|doorbell|doorbells|security camera|security cameras|cctv|sensor|sensors|router|routers|modem|modems|mesh|networking|bowls|bowl|trays|tray|dineware|vases|vase|thermos|gift sets|organizer|organizers|organiser|organisers|smart cam|smart cams|camera|cameras)\b/,
+    pattern: /\b(home|furniture|decor|decoration|decorations|home decor|home fragrance|home care|kitchen|kitchenware|tableware|serveware|glassware|cookware|dining|household|cleaning|laundry|laundry care|bedding|bed|bathroom|bath linen|bath accessories|towels|curtains|curtain|rugs|rug|carpets|carpet|lighting|lamps|lamp|bulb|bulbs|led strip|led strips|light strip|light strips|garden|outdoor|tools|hardware|diy|storage|organisation|organization|disposables|paper|foil|wraps|toys|toy|figures|figure|action figure|action figures|stationery|office supplies|school supplies|arts crafts|art supplies|smart home|smart plug|smart plugs|smart bulb|smart bulbs|doorbell|doorbells|security camera|security cameras|cctv|sensor|sensors|router|routers|modem|modems|mesh|networking|printer|printers|ink|toner|scanner|scanners|label printers|bag|bags|backpack|backpacks|luggage|trolley|costumes|dress up|scale models|models|essentials|solar panels|solar panel|security|smart devices|photography|office equipmen|fressko)\b/,
+  },
+  {
+    slug: "laptops",
+    pattern: /\b(laptop|laptops|notebook|notebooks|macbook|macbooks|chromebook|chromebooks|computer|computers|it)\b/,
   },
   {
     slug: "beauty",
-    pattern: /\b(beauty|cosmetics|skincare|skin care|haircare|hair care|face body|face care|body care|bath body|bath and body|personal care|toiletries|hygiene|perfume|perfumes|fragrance|fragrances|makeup|make up|nail|nails|oral care|dental|mens grooming|men s grooming|grooming|shaving|deodorant|soap|shower|feminine care|feminine hygiene|for men|for women|unisex)\b/,
+    pattern: /\b(beauty|cosmetics|skincare|skin care|haircare|hair care|face body|face care|body care|bath body|bath and body|personal care|toiletries|hygiene|perfume|perfumes|fragrance|fragrances|makeup|make up|nail|nails|oral care|dental|mens grooming|men s grooming|grooming|shaving|deodorant|soap|shower|feminine care|feminine hygiene|for men|for women|unisex|sunglasses|jewellery|jewelry|women|men)\b/,
   },
   {
     slug: "pharmacy",
-    pattern: /\b(pharmacy|health|health care|healthcare|medicine|medicines|supplements|vitamins|otc|first aid|medical|wellness|baby|baby care|baby food|nutrition)\b/,
+    pattern: /\b(pharmacy|health|health care|healthcare|medicine|medicines|supplements|vitamins|otc|first aid|medical|wellness|baby|baby care|baby food|nutrition|scales|personal scales)\b/,
   },
   {
     slug: "grocery",
@@ -93,17 +93,9 @@ const GENERIC_RULES: readonly PathRule[] = [
 const FALLBACK_RULES: readonly PathRule[] = [
   {
     slug: "phones",
-    pattern: /\b(accessories|accessory|gadgets|gadget|batteries|battery|power strip|power strips|surge protector|surge protectors|micro sd|sd cards|sd card|flash drive|flash drives|memory card|memory cards)\b/,
-  },
-  {
-    slug: "home",
-    pattern: /\b(bag|bags|backpack|backpacks|trolley|luggage|costumes|dress up|scale models|models|essentials|hse|holds|solar panels|solar panel|security|smart devices|photography|office equipmen|printer|printers|ink|toner|fressko)\b/,
+    pattern: /\b(accessories|accessory|gadgets|gadget|batteries|battery|power strip|power strips|surge protector|surge protectors)\b/,
   },
   { slug: "tv", pattern: /\b(streaming)\b/ },
-  { slug: "gaming", pattern: /\b(driving simulation|simulation)\b/ },
-  { slug: "beauty", pattern: /\b(sunglasses|jewellery|jewelry|women|men)\b/ },
-  { slug: "pharmacy", pattern: /\b(personal scales|scales)\b/ },
-  { slug: "appliances", pattern: /\b(grills|grill|sandwich makers|sandwich maker)\b/ },
 ];
 
 /** Retailer-specific vocabulary that the generic table would misread, plus the
