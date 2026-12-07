@@ -510,16 +510,22 @@ export default async function ResultsPage({
   // exactly the shelf the shopper's page painted (REEA-1099).
   const boundedSeed = boundedRead(exactSeedPromise, null, SEED_READ_BUDGET_MS);
   const withExactModel = (snap: LiveSearchResult): Promise<LiveSearchResult> =>
-    boundedSeed
-      .then((seed) =>
-        seed === null
-          ? snap
-          : {
-              ...snap,
-              products: withExactModelCard(snap.products, seed, query),
-            },
-      )
-      .catch(() => snap);
+    // The catalog answer already carries the exact model and every variant;
+    // the live-path seed is a fallback for a fan-out that missed it. Folding a
+    // stored card into a catalog shelf put an iPhone case (the store's "iphone
+    // 17 pro" card) ahead of the phones.
+    snap.catalog
+      ? Promise.resolve(snap)
+      : boundedSeed
+          .then((seed) =>
+            seed === null
+              ? snap
+              : {
+                  ...snap,
+                  products: withExactModelCard(snap.products, seed, query),
+                },
+          )
+          .catch(() => snap);
   // REEA-1275 — a FRESH memo hit is the one serve that already has a live
   // answer to paint immediately: painting the lead there would claim the
   // productId before the fresher memo row could paint. The lead is therefore
