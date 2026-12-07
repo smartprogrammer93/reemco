@@ -27,6 +27,9 @@ const BASE_URL = "https://gcc.luluhypermarket.com";
 const SITEMAP_URL = `${BASE_URL}/en-kw/sitemap.xml`;
 const MAX_CHILD_SITEMAPS = 10;
 const MAX_LISTING_PAGES = 400;
+/** The fallback is bounded: a blocked sweep must record the page and stop. */
+const MAX_FALLBACK_LISTINGS = 30;
+const MAX_FALLBACK_PRODUCTS = 20;
 /** The storefront's own top-level listing routes, used when the nav page dies. */
 const FALLBACK_CATEGORY_PATHS = ["/en-kw/grocery/", "/en-kw/fresh-food/", "/en-kw/deals/"];
 
@@ -121,7 +124,7 @@ export const luluSource: RetailerSource = {
     const configured = FALLBACK_CATEGORY_PATHS.map((path) => `${BASE_URL}${path}`);
     const candidates = [...new Set([...navCategories, ...sitemapListings, ...configured])].slice(
       0,
-      MAX_LISTING_PAGES,
+      MAX_FALLBACK_LISTINGS,
     );
 
     for (const url of candidates) {
@@ -143,7 +146,7 @@ export const luluSource: RetailerSource = {
     if (yielded > 0) return;
 
     // 4. No listing painted: read the sitemap's product pages.
-    for (const url of sitemapProducts.slice(0, MAX_LISTING_PAGES)) {
+    for (const url of sitemapProducts.slice(0, MAX_FALLBACK_PRODUCTS)) {
       const html = await readPageSafe(ctx, url);
       if (!html) {
         lastPageError = `${url} did not paint`;

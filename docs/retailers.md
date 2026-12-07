@@ -149,7 +149,8 @@ Source notes:
   the XML sitemap's listing URLs, then the configured top-level routes, then
   the sitemap's product pages. Each page read is best-effort, so one renderer
   death does not lose the sweep; if nothing paints, the run records the exact
-  page and error. The fixture comes from a live page captured through the
+  page and error. The fallback is bounded (30 listing pages, 20 product pages)
+  so a blocked sweep stops and records it. The fixture comes from a live page captured through the
   storefront's own render. The box's ingest Chromium launches, but the heavy
   Lulu HTML pages can close the renderer mid-navigation (`Target page, context
   or browser has been closed`) even with the app's proven arg set, 6 GiB and
