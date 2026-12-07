@@ -115,9 +115,18 @@ self.addEventListener("message", (event) => {
   const data = event.data;
   if (!data || data.type !== "prime" || typeof data.url !== "string") return;
   event.waitUntil(
-    fetch(data.url, { credentials: "same-origin" })
-      .then((response) => keepPage(data.url, response))
-      .catch(() => undefined),
+    (async () => {
+      // A controlled navigation was already kept by the fetch handler; only the
+      // uncontrolled first visit of a session needs this extra request.
+      const pages = await caches.open(PAGES);
+      if (await pages.match(data.url)) return;
+      try {
+        const response = await fetch(data.url, { credentials: "same-origin" });
+        await keepPage(data.url, response);
+      } catch {
+        // Offline already: nothing to prime.
+      }
+    })(),
   );
 });
 
