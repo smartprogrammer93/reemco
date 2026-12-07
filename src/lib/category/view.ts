@@ -115,12 +115,13 @@ export interface CategoryParams {
 }
 
 /**
- * Cards per batch: 16 divides by 2 (375 px) and 4 (1440 px). REEA-1845 — the
- * category document was 190 KB at 24 cards and 540 KB at 100; the shopper link
- * delivers ~200 KB/s, so the first batch is 16 and the rest loads by the
- * existing "show more"/infinite scroll.
+ * Cards per batch: 24 divides by 2 (375 px) and 4 (1440 px), and is the same
+ * batch the results grid uses. REEA-1847 sets the batch size; REEA-1845's
+ * page-speed work capped the old all-at-once grid, and infinite scroll keeps
+ * the first server render to one batch (the remaining batches arrive on the
+ * sentinel), so the document stays at the 24-card size REEA-1845 measured.
  */
-export const CATEGORY_PAGE_SIZE = 16;
+export const CATEGORY_PAGE_SIZE = 24;
 /** The catalog read cap; facets are built over the whole fresh set. */
 export const CATEGORY_READ_LIMIT = 100;
 
