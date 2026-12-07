@@ -7,6 +7,7 @@
  * the rail shows items the shopper can actually compare.
  */
 import type { CatalogDb } from "@/lib/catalog/db";
+import { storedPathUrl } from "@/lib/images/paths";
 
 /** Offers older than this never count (same rule as the offers table). */
 const OFFER_MAX_AGE_HOURS = 48;
@@ -37,8 +38,7 @@ interface Row {
 }
 
 function imageUrl(sourceUrl: string | null, storedPath: string | null): string | null {
-  if (storedPath) return storedPath.startsWith("/") ? storedPath : `/img/${storedPath}`;
-  return sourceUrl;
+  return storedPath ? storedPathUrl(storedPath) : sourceUrl;
 }
 
 /** Products in the same category as `productId`, cheapest first. */
