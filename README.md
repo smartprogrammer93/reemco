@@ -136,10 +136,12 @@ There is exactly one deploy path: push to `main` and let
    the full test suite) on the GitHub runner — a red gate never touches the box;
 2. runs the blocking page-weight budget gate (`npm run page-weight`). The
    published budgets are **120,000 bytes** for `/` (home), **135,000 bytes** for
-   the `/results?q=iphone+17+pro` grid and **75,000 bytes** for
+   the `/results?q=iphone+17+pro` grid and **76,000 bytes** for
    `/product/iphone-17-pro-256gb` at 375 px — the new UI surfaces from the
    Recovery Plan §5.1, each measured against the deterministic fixture that
-   produced 110,196 / 122,956 / 67,496 bytes on 2026-12-06. The gate builds the
+   produced 110,196 / 122,956 / 67,496 bytes on 2026-12-06. The PDP budget
+   carries the save/compare/alert controls added in REEA-1806 (measured
+   75,344 bytes on 2026-12-07); the gate builds the
    app, starts a real server with the committed shelf fixture, turns the live
    tiers off and measures each document — it is **deterministic and offline**,
    and it fails on a duplicate or missing stylesheet as well as on excess bytes;
