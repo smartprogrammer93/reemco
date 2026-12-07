@@ -6,6 +6,7 @@ import {
   parseIkeaListaf,
   parseIkeaProductPage,
 } from "@/lib/retailers/ikea-kw/parse";
+import { ikeaKuwaitSource } from "@/lib/retailers/ikea-kw/source";
 
 function fixture(name: string): string {
   return readFileSync(join(process.cwd(), "src/lib/retailers/ikea-kw/fixtures", name), "utf8");
@@ -96,5 +97,11 @@ describe("ikea kuwait parse", () => {
     };
     expect(parseIkeaListaf(missing, options)).toHaveLength(0);
     expect(parseIkeaListaf(null, options)).toHaveLength(0);
+  });
+
+  it("declares IKEA's published delivery, payment and warranty policy", () => {
+    expect(ikeaKuwaitSource.policy.deliveryFeeKwd).toBe("1.000");
+    expect(ikeaKuwaitSource.policy.paymentMethods).toContain("card");
+    expect(ikeaKuwaitSource.policy.warrantyType).toBe("official");
   });
 });

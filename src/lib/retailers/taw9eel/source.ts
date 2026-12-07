@@ -47,7 +47,10 @@ export const taw9eelSource: RetailerSource = {
       total = taw9eelTotal(payload);
       ctx.log("taw9eel: index page parsed", { page, start, records: items.length, total });
       if (items.length === 0) break;
-      for (const item of items) yield item;
+      for (const item of items) {
+        if (ctx.hasRecentOffer?.(item.externalId)) continue;
+        yield item;
+      }
       start += PAGE_SIZE;
       if (start >= total) break;
     }
