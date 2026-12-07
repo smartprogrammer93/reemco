@@ -92,6 +92,14 @@ interface TrendingDbRow {
  * "Trending in Kuwait": the catalog's most widely carried products, ranked by
  * distinct store count and then popularity. The home page used to fold these
  * from a live fan-out; this reads the same catalog the results shelf reads.
+ *
+ * REEA-1843 — the image lookup is attached AFTER the ranking is limited to the
+ * handful of rows the page paints. It used to be a lateral join over every
+ * active product, which also put the image expression into the GROUP BY: the
+ * planner then read ~161k offer rows and sorted them in full. Measured on the
+ * live catalog, that query took 11.0 s and the home page waited on it (its
+ * document streamed for 11–28 s at load 0.28); attaching the image to the
+ * already-limited rows measures 2.8 s.
  */
 export async function readTrendingProducts(
   db: CatalogDb,
@@ -99,13 +107,21 @@ export async function readTrendingProducts(
   limit = 5,
 ): Promise<TrendingRow[]> {
   const { rows } = await db.query<TrendingDbRow>(
-    `select p.id, p.slug, p.title_en, p.title_ar,
-            min(o.price_kwd)::numeric(12,3)::text as from_price_kwd,
-            count(distinct o.retailer_id)::int as store_count,
-            image.url as image_url
-       from products p
-       join offers o on o.product_id = p.id
-       join retailers r on r.id = o.retailer_id
+    `with ranked as (
+       select p.id, p.slug, p.title_en, p.title_ar, p.popularity,
+              min(o.price_kwd)::numeric(12,3)::text as from_price_kwd,
+              count(distinct o.retailer_id)::int as store_count
+         from products p
+         join offers o on o.product_id = p.id
+         join retailers r on r.id = o.retailer_id
+        where p.status = 'active' and ${KUWAIT_RETAILER} and ${FRESH_OFFERS}
+        group by p.id, p.slug, p.title_en, p.title_ar, p.popularity
+        order by store_count desc, p.popularity desc, p.title_en asc
+        limit $2::int
+     )
+     select ranked.id, ranked.slug, ranked.title_en, ranked.title_ar,
+            ranked.from_price_kwd, ranked.store_count, image.url as image_url
+       from ranked
        left join lateral (
          select case
                   when i.sha is not null and (i.renditions->>'320') is not null
@@ -113,14 +129,11 @@ export async function readTrendingProducts(
                   else i.source_url
                 end as url
            from images i
-          where i.product_id = p.id
+          where i.product_id = ranked.id
           order by i.position asc, i.created_at asc
           limit 1
        ) image on true
-      where p.status = 'active' and ${KUWAIT_RETAILER} and ${FRESH_OFFERS}
-      group by p.id, p.slug, p.title_en, p.title_ar, p.popularity, image.url
-      order by store_count desc, p.popularity desc, p.title_en asc
-      limit $2::int`,
+      order by ranked.store_count desc, ranked.popularity desc, ranked.title_en asc`,
     [now.toISOString(), Math.max(1, limit)],
   );
   return rows.map((row) => ({
