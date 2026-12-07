@@ -146,23 +146,33 @@ export const loadCatalogPdp = cache(async (idOrSlug: string): Promise<CatalogPdp
     const now = new Date();
     const detail = await readProduct(db, idOrSlug, { now });
     if (!detail) return feedPdp(idOrSlug);
-    const [history, similar] = await Promise.all([
+    // REEA-1843 — these three reads are independent, so they run together
+    // instead of as three sequential round trips. The product page is
+    // `force-dynamic` and awaits this read before painting anything, so every
+    // sequential stage was pure LCP: the mobile LCP gate measured the product
+    // surface at 2872 ms against its 2500 ms budget once the family rows were
+    // added here.
+    const [history, similar, familyRows] = await Promise.all([
       readPriceHistory(db, detail.product.id, { now }),
       readSimilarProducts(db, detail.product.id, { now, limit: 4 }),
+      // The family's other rows: same `family_id` root. A product with none
+      // returns just itself, and the page hides the picker.
+      readFamilyVariantRows(db, detail.product.id).catch(
+        () => [] as { id: string; slug: string }[],
+      ),
     ]);
-    // The family's other rows: same `family_id` root. A product with none
-    // returns just itself, and the page hides the picker.
-    const familyRows = await readFamilyVariantRows(db, detail.product.id).catch(
-      () => [] as { id: string; slug: string }[],
-    );
     const siblings = familyRows
       .filter((row) => row.id !== detail.product.id)
       .slice(0, MAX_FAMILY_VARIANTS - 1);
     const others = await Promise.all(
       siblings.map(async (row) => {
-        const siblingDetail = await readProduct(db, row.id, { now });
+        // That sibling's history is keyed by the row id we already hold, so it
+        // does not have to wait for the sibling's detail read.
+        const [siblingDetail, siblingHistory] = await Promise.all([
+          readProduct(db, row.id, { now }),
+          readPriceHistory(db, row.id, { now }),
+        ]);
         if (!siblingDetail) return null;
-        const siblingHistory = await readPriceHistory(db, row.id, { now });
         return { detail: siblingDetail, history: siblingHistory };
       }),
     );

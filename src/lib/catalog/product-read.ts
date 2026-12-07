@@ -293,44 +293,53 @@ export async function readProduct(
   const product = await loadProduct(db, idOrSlug);
   if (!product) return null;
 
-  const images = await db.query<ImageRow>(
-    `select i.id, i.source_url, i.stored_path, i.renditions, i.position, r.slug as retailer_slug
-       from images i
-       join retailers r on r.id = i.retailer_id
-      where i.product_id = $1
-      order by i.position asc, i.created_at asc`,
-    [product.id],
-  );
-
-  const offers = await db.query<OfferRow>(
-    `select o.id, r.slug as retailer_slug, r.name as retailer_name, o.source_url,
-            o.fetched_at, o.price_kwd::text as price_kwd,
-            o.delivery_fee_kwd::text as delivery_fee_kwd,
-            (o.price_kwd + coalesce(o.delivery_fee_kwd, 0))::numeric(12,3)::text as total_kwd,
-            o.delivery_eta, o.payment_methods, o.warranty_type, o.in_stock
-       from offers o
-       join retailers r on r.id = o.retailer_id
-        and r.enabled and r.country = 'KW' and r.currency = 'KWD'
-      where o.product_id = $1
-      order by o.fetched_at desc`,
-    [product.id],
-  );
+  // REEA-1843 — the gallery and the offer rows are independent reads of the
+  // same product id, so they run together instead of one after the other. The
+  // PDP is force-dynamic and awaits this before painting, and the mobile LCP
+  // gate measured the product surface just over its budget; every sequential
+  // stage here is LCP.
+  const [images, offers] = await Promise.all([
+    db.query<ImageRow>(
+      `select i.id, i.source_url, i.stored_path, i.renditions, i.position, r.slug as retailer_slug
+         from images i
+         join retailers r on r.id = i.retailer_id
+        where i.product_id = $1
+        order by i.position asc, i.created_at asc`,
+      [product.id],
+    ),
+    db.query<OfferRow>(
+      `select o.id, r.slug as retailer_slug, r.name as retailer_name, o.source_url,
+              o.fetched_at, o.price_kwd::text as price_kwd,
+              o.delivery_fee_kwd::text as delivery_fee_kwd,
+              (o.price_kwd + coalesce(o.delivery_fee_kwd, 0))::numeric(12,3)::text as total_kwd,
+              o.delivery_eta, o.payment_methods, o.warranty_type, o.in_stock
+         from offers o
+         join retailers r on r.id = o.retailer_id
+          and r.enabled and r.country = 'KW' and r.currency = 'KWD'
+        where o.product_id = $1
+        order by o.fetched_at desc`,
+      [product.id],
+    ),
+  ]);
 
   const retailerSlugs = [...new Set(offers.rows.map((offer) => offer.retailer_slug))];
-  const promotions: Promotion[] =
+  // Same again: the store promotions and this offer's validated drops both
+  // depend only on the offer rows that are already in hand.
+  const [promotions, drops] = await Promise.all([
     retailerSlugs.length > 0
-      ? await readPromotions(db, { now: options.now, retailerSlugs })
-      : [];
+      ? readPromotions(db, { now: options.now, retailerSlugs })
+      : Promise.resolve([] as Promotion[]),
+    offers.rows.length > 0
+      ? validatedDrops(db, {
+          now: options.now,
+          offerIds: offers.rows.map((offer) => offer.id),
+          minDropPercent: 0,
+        })
+      : Promise.resolve([] as ValidatedDrop[]),
+  ]);
 
   const dropByOffer = new Map<string, ValidatedDrop>();
-  if (offers.rows.length > 0) {
-    const drops = await validatedDrops(db, {
-      now: options.now,
-      offerIds: offers.rows.map((offer) => offer.id),
-      minDropPercent: 0,
-    });
-    for (const drop of drops) dropByOffer.set(drop.offerId, drop);
-  }
+  for (const drop of drops) dropByOffer.set(drop.offerId, drop);
 
   const catalogOffers: CatalogOffer[] = offers.rows.map((offer) => {
     const fetchedAt = isoOf(offer.fetched_at);
