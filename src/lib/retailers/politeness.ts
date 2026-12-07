@@ -26,13 +26,15 @@ export const DEFAULT_POLITENESS: PolitenessConfig = {
 };
 
 /**
- * Shopify storefronts (`/products.json`): one request every 2.5-3 s, one at a
- * time. The plan's rate for these stores, and the reason the 429s stop.
+ * Shopify storefronts (`/products.json`): one request every 5 s, one at a
+ * time. The plan starts at 2-3 s; the measured delta still answered 429 on
+ * some stores at 2.5 s, so the shared preset is widened. A daily full sweep of
+ * the largest store is still under 10 minutes at this gap.
  */
 export const SHOPIFY_POLITENESS: PolitenessConfig = {
   ...DEFAULT_POLITENESS,
-  requestsPerMinute: 20,
-  minGapMs: 2500,
+  requestsPerMinute: 10,
+  minGapMs: 5000,
 };
 
 /** Sitemap-driven stores (product pages + JSON-LD): slower, pages are heavier. */

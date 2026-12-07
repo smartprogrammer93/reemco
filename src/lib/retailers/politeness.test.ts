@@ -13,10 +13,10 @@ describe("politeness presets", () => {
     expect(REEMCO_USER_AGENT).toContain("https://");
   });
 
-  it("keeps Shopify stores at one request per 2.5-3 s", () => {
+  it("keeps Shopify stores at one request per 5 s", () => {
     expect(SHOPIFY_POLITENESS.concurrency).toBe(1);
-    expect(SHOPIFY_POLITENESS.requestsPerMinute).toBeLessThanOrEqual(20);
-    expect(SHOPIFY_POLITENESS.minGapMs).toBeGreaterThanOrEqual(2500);
+    expect(SHOPIFY_POLITENESS.requestsPerMinute).toBeLessThanOrEqual(10);
+    expect(SHOPIFY_POLITENESS.minGapMs).toBeGreaterThanOrEqual(5000);
   });
 
   it("rejects configs that would hammer a retailer", () => {

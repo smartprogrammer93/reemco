@@ -14,12 +14,12 @@ Captured from the live storefronts on 2026-12-06.
 
 | Retailer | Domain | Source | Method | Rate limit | robots.txt | Catalog probe |
 |---|---|---|---|---|---|---|
-| Blink | blink.com.kw | `/products.json?limit=250&page=N` | Structured JSON | 1 request / 2.5 s, concurrency 1 | `/products.json` allowed | ≥10,000 products (40-page probe cap), 100% image, 100% SKU, 0 barcodes, 2 retried 429s |
-| Wibi | wibi.com.kw | `/products.json?limit=250&page=N` | Structured JSON | 1 request / 2.5 s, concurrency 1 | `/products.json` allowed | ≥10,000 products (40-page probe cap), 99.9% image, 100% SKU, 0 barcodes, 0 429s |
-| Zayoom | zayoom.com | `/products.json?limit=250&page=N` | Structured JSON | 1 request / 2.5 s, concurrency 1 | `/products.json` allowed | 5,211 products, 100% image, 100% SKU, 0 barcodes, 0 429s |
-| Astore | astorekw.com | `/products.json?limit=250&page=N` | Structured JSON | 1 request / 6 s, concurrency 1 | `/products.json` allowed | 1,525 products, 99.9% image, 100% SKU, 0 barcodes; 91 429s at 2.5 s pacing, so the gap is widened |
-| Switch | switch.com.kw | `/products.json?limit=250&page=N` | Structured JSON | 1 request / 2.5 s, concurrency 1 | `/products.json` allowed | 282 products, 100% image, 100% SKU, 0 barcodes, 0 429s |
-| Quadra Stores | quadrastores.com | `/products.json?limit=250&page=N` | Structured JSON | 1 request / 2.5 s, concurrency 1 | `/products.json` allowed | 3,198 products, 99.7% image, 100% SKU, 0 barcodes, 0 429s |
+| Blink | blink.com.kw | `/products.json?limit=250&page=N` | Structured JSON | 1 request / 5 s, 10/min, concurrency 1 | `/products.json` allowed | ≥10,000 products (40-page probe cap), 100% image, 100% SKU, 0 barcodes, 2 retried 429s |
+| Wibi | wibi.com.kw | `/products.json?limit=250&page=N` | Structured JSON | 1 request / 5 s, 10/min, concurrency 1 | `/products.json` allowed | ≥10,000 products (40-page probe cap), 99.9% image, 100% SKU, 0 barcodes, 0 429s |
+| Zayoom | zayoom.com | `/products.json?limit=250&page=N` | Structured JSON | 1 request / 5 s, 10/min, concurrency 1 | `/products.json` allowed | 5,211 products, 100% image, 100% SKU, 0 barcodes, 0 429s |
+| Astore | astorekw.com | `/products.json?limit=250&page=N` | Structured JSON | 1 request / 6 s, 10/min, concurrency 1 | `/products.json` allowed | 1,525 products, 99.9% image, 100% SKU, 0 barcodes; 91 429s at 2.5 s pacing, so the gap is widened |
+| Switch | switch.com.kw | `/products.json?limit=250&page=N` | Structured JSON | 1 request / 5 s, 10/min, concurrency 1 | `/products.json` allowed | 282 products, 100% image, 100% SKU, 0 barcodes, 0 429s |
+| Quadra Stores | quadrastores.com | `/products.json?limit=250&page=N` | Structured JSON | 1 request / 5 s, 10/min, concurrency 1 | `/products.json` allowed | 3,198 products, 99.7% image, 100% SKU, 0 barcodes, 0 429s |
 
 Single-product reads re-read the cached `/products.json` page the product was
 swept from (the ingester records `handle → page` during the full sweep). That
@@ -38,7 +38,7 @@ crawler)`). `robots.txt` is evaluated before the first catalog request. A
 other 4xx answers are surfaced without retrying.
 
 The production worker keeps one polite fetcher per retailer for the life of the
-process, so the rate budget and 2.5 s minimum gap carry across jobs and ticks.
+process, so the rate budget and 5 s minimum gap carry across jobs and ticks.
 The scheduler runs the full catalog sweep once a day, on a per-store slot
 derived from the slug so twenty sweeps do not land at once. Between those
 sweeps, a Shopify store gets an hourly changed-only sweep with
@@ -139,7 +139,7 @@ sitemap or schema.org JSON.
 | Sultan Center | sultan-center.com | `mobile/api/menu` + `mobile/api/products` | App API JSON, category-scoped | 1 request / 2.5 s, 20/min, concurrency 1 | `Disallow:` empty | 146 leaf categories; 13,833 catalog rows (the app's own total); category sample 100 rows, 99% image, 100% SKU |
 | Lulu Kuwait | gcc.luluhypermarket.com | storefront commerce API `/list/` + `/product/<pk>/` (JSON) | Structured platform API (`x-currency: kwd`), category-scoped | 1 request / 2 s, 20/min, concurrency 1 | The backend host answers `robots.txt` 404 (allow all); the storefront zone is not touched by the sweep | 23,964 KWD catalog rows (`pagination.total_count`); the backend caps one page walk at 10,000 rows, so the sweep uses 11 category scopes (Grocery split into its 5 published leaves); live sample 24,291 yields / 23,918 unique, 100% priced and GTIN, 99.99% image |
 | Next Store | nextstore.com.kw | category nav + listing pages + product JSON-LD (**disabled**) | Headless Chromium | 1 request / 6 s, 10/min, concurrency 1 | Magento `Disallow` list only | `/sitemap_index.xml` exists (9,158 product/category URLs, 4,586 image-sitemap entries) but carries no price; 12 priced cards per listing page, 100% image on the captured page; PDP JSON-LD carries name, image, KWD price, availability and MPN — all blocked from the box's egress |
-| Nest | neststores.com | `/products.json?limit=250&page=N` | Shopify JSON | 1 request / 2.5 s, 20/min, concurrency 1 | Shopify `Allow: /` for public product/collection pages | 297 items on the first page, 100% image, 100% SKU |
+| Nest | neststores.com | `/products.json?limit=250&page=N` | Shopify JSON | 1 request / 5 s, 10/min, concurrency 1 | Shopify `Allow: /` for public product/collection pages | 297 items on the first page, 100% image, 100% SKU |
 
 Source notes:
 
