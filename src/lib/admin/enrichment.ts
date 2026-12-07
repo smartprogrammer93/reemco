@@ -176,7 +176,7 @@ export async function loadEnrichmentReport(
         and p.source_category is not null
       group by p.source_category
       order by count desc
-      limit 40`,
+      limit 100`,
     [windowHours],
   );
 

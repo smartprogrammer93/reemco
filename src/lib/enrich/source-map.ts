@@ -86,6 +86,26 @@ const GENERIC_RULES: readonly PathRule[] = [
   },
 ];
 
+/** The last source-path pass: aisle families that are a companion of a
+ *  device or a household good rather than a class of their own. These are
+ *  checked after the specific table, so a path that already names a device
+ *  never reaches them. */
+const FALLBACK_RULES: readonly PathRule[] = [
+  {
+    slug: "phones",
+    pattern: /\b(accessories|accessory|gadgets|gadget|batteries|battery|power strip|power strips|surge protector|surge protectors|micro sd|sd cards|sd card|flash drive|flash drives|memory card|memory cards)\b/,
+  },
+  {
+    slug: "home",
+    pattern: /\b(bag|bags|backpack|backpacks|trolley|luggage|costumes|dress up|scale models|models|essentials|hse|holds|solar panels|solar panel|security|smart devices|photography|office equipmen|printer|printers|ink|toner|fressko)\b/,
+  },
+  { slug: "tv", pattern: /\b(streaming)\b/ },
+  { slug: "gaming", pattern: /\b(driving simulation|simulation)\b/ },
+  { slug: "beauty", pattern: /\b(sunglasses|jewellery|jewelry|women|men)\b/ },
+  { slug: "pharmacy", pattern: /\b(personal scales|scales)\b/ },
+  { slug: "appliances", pattern: /\b(grills|grill|sandwich makers|sandwich maker)\b/ },
+];
+
 /** Retailer-specific vocabulary that the generic table would misread, plus the
  *  trees whose leaves are not English product nouns. One entry per retailer
  *  whose source publishes a category path; retailers without an entry still
@@ -207,6 +227,9 @@ export function categoryFromSourcePath(
     if (rule.pattern.test(text)) return rule.slug;
   }
   for (const rule of GENERIC_RULES) {
+    if (rule.pattern.test(text)) return rule.slug;
+  }
+  for (const rule of FALLBACK_RULES) {
     if (rule.pattern.test(text)) return rule.slug;
   }
   return null;

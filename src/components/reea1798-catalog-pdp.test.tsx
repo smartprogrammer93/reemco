@@ -48,6 +48,7 @@ const detail: CatalogProductDetail = {
     titleAr: "سامسونج كريستال 55 بوصة 4K",
     brand: "SAMSUNG",
     status: "active",
+    accessory: false,
     category: { slug: "tvs", nameEn: "TVs", nameAr: "تلفزيونات" },
     specs: { brand: "SAMSUNG", model_number: "UA55U8000F" },
   },

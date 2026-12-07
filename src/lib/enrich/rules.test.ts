@@ -83,6 +83,15 @@ describe("source path extraction", () => {
     expect(categoryFromSourcePath("best", "telecom")).toBe("phones");
   });
 
+  it("places the companion-aisle and household families", () => {
+    expect(categoryFromSourcePath("blink", "accessories-other-accessories")).toBe("phones");
+    expect(categoryFromSourcePath("blink", "gadgets-new")).toBe("phones");
+    expect(categoryFromSourcePath("wibi", "accessories-power-bank")).toBe("phones");
+    expect(categoryFromSourcePath("best", "pc-components")).toBe("gaming");
+    expect(categoryFromSourcePath("xcite", "digital-gift-cards")).toBe("gaming");
+    expect(categoryFromSourcePath("jarir-kw", "english-books")).toBe("other");
+  });
+
   it("applies a supermarket tree default only for a supermarket", () => {
     expect(categoryFromRetailerDefault("lulu")).toBe("grocery");
     expect(categoryFromRetailerDefault("sultan-center")).toBe("grocery");

@@ -48,6 +48,8 @@ export interface CatalogProductSummary {
   brand: string | null;
   status: string;
   category: CatalogCategoryRef | null;
+  /** True when the product is a companion of a device (a case, a cable, …). */
+  accessory: boolean;
   /** Structured attributes the source published (storage, colour, ...). */
   specs: Record<string, string>;
 }
@@ -148,6 +150,7 @@ interface ProductRow {
   category_slug: string | null;
   category_name_en: string | null;
   category_name_ar: string | null;
+  accessory: boolean;
 }
 
 interface ImageRow {
@@ -280,7 +283,7 @@ async function resolveLegacyProductId(db: CatalogDb, slug: string): Promise<stri
 async function loadProduct(db: CatalogDb, idOrSlug: string): Promise<ProductRow | null> {
   const byId = UUID.test(idOrSlug);
   const { rows } = await db.query<ProductRow>(
-    `select p.id, p.slug, coalesce(p.display_title, p.title_en) as title_en, p.title_ar, p.brand, p.status, p.attributes,
+    `select p.id, p.slug, coalesce(p.display_title, p.title_en) as title_en, p.title_ar, p.brand, p.status, p.attributes, p.accessory,
             c.slug as category_slug, c.name_en as category_name_en, c.name_ar as category_name_ar
        from products p
        left join categories c on c.id = p.category_id
@@ -445,6 +448,7 @@ export async function readProduct(
       titleAr: product.title_ar,
       brand: product.brand,
       status: product.status,
+      accessory: product.accessory,
       category: product.category_slug
         ? {
             slug: product.category_slug,
