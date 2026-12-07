@@ -47,6 +47,33 @@ export async function enqueueDueJobs(db: CatalogDb, options: SchedulerOptions = 
   const topPercent = options.topPercent ?? 20;
   const maxRefreshJobs = options.maxRefreshJobs ?? 5_000;
 
+  // A deploy that switches the cadence can leave the old hourly queue behind.
+  // Drop the queued full sweeps for incremental stores that already had a
+  // successful full inside the interval, and their queued per-SKU refreshes:
+  // the hourly delta covers every changed item, so those jobs would only add
+  // requests to an already-swept catalog.
+  await db.query(
+    `delete from ingest_jobs j
+       using retailers r
+      where j.retailer_id = r.id
+        and j.status = 'queued'
+        and (
+          (j.kind = 'refresh' and r.incremental)
+          or (
+            j.kind = 'full'
+            and r.incremental
+            and exists (
+              select 1 from ingest_runs ir
+               where ir.retailer_id = r.id
+                 and ir.kind = 'full'
+                 and ir.status in ('ok', 'partial')
+                 and ir.started_at > $1::timestamptz - ($2::int * interval '1 hour')
+            )
+          )
+        )`,
+    [now.toISOString(), fullIntervalHours],
+  );
+
   // A first full sweep runs now; after that the next one lands on the store's
   // daily slot (or now, when that slot has already passed).
   const full = await db.query<{ id: string }>(
