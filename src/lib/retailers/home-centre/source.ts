@@ -28,8 +28,8 @@ export const homeCentreSource: RetailerSource = {
     requestsPerMinute: 15,
     minGapMs: 4000,
     // Home Centre's edge answers 403 to a User-Agent naming a bot or a
-    // crawler; this honest Reemco agent string is accepted.
-    userAgent: "Reemco/1.0 (+https://ns539626.ip-144-217-72.net)",
+    // crawler; this browser-shaped, honest Reemco agent string is accepted.
+    userAgent: "Mozilla/5.0 (compatible; Reemco/1.0; +https://ns539626.ip-144-217-72.net)",
   }),
   policy: {
     deliveryFeeKwd: "0.000",

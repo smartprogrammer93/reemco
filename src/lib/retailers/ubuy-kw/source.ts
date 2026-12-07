@@ -15,7 +15,7 @@ const BASE_URL = "https://www.ubuy.com.kw";
 const LIST_URL = `${BASE_URL}/getProductListing`;
 const PAGE_SIZE = 50;
 const MAX_PAGES = 500;
-const CONCURRENCY = 2;
+const CONCURRENCY = 1;
 
 async function readListing(ctx: IngestContext, page: number): Promise<Response> {
   const url = `${LIST_URL}?search=&page=${page}&filter=&sortBy=default&price=&category=`;
@@ -39,9 +39,11 @@ export const ubuyKuwaitSource: RetailerSource = {
   politeness: resolvePoliteness({
     ...DEFAULT_POLITENESS,
     concurrency: CONCURRENCY,
-    requestsPerMinute: 60,
-    minGapMs: 1000,
-    maxAttempts: 4,
+    requestsPerMinute: 30,
+    minGapMs: 2000,
+    maxAttempts: 6,
+    backoffBaseMs: 10000,
+    backoffMaxMs: 10 * 60 * 1000,
   }),
   policy: {
     deliveryEta: "24 hours",
