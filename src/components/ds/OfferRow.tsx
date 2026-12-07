@@ -27,11 +27,11 @@ const warrantyCopy: Record<WarrantyKind, { en: string; ar: string; cls: string; 
     noteAr: "استوردها المتجر وليس الوكيل المعتمد، والمتجر هو من يتولى الضمان.",
   },
   unknown: {
-    en: "Warranty at checkout",
-    ar: "الضمان عند الدفع",
+    en: "Warranty not stated",
+    ar: "الضمان غير مذكور",
     cls: "bg-sand-100 text-ink-muted dark:bg-surface-sunken",
-    noteEn: "The store does not state a warranty type for this offer.",
-    noteAr: "المتجر لا يذكر نوع الضمان لهذا العرض.",
+    noteEn: "The store doesn't publish the warranty on the product page, so check it at checkout.",
+    noteAr: "المتجر لا يذكر الضمان في صفحة المنتج، فتحقّق منه عند الدفع.",
   },
 };
 

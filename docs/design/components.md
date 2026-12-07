@@ -114,9 +114,9 @@ padding 14; border 1 px `#E7E3DB`; radius 14; gap 12; best row border
 `#1F9A8A` + 1 px `#DCEFEA` ring; store wordmark 96 × 40; total price 20 px/700;
 breakdown 11.5 px (`KD 429.900 + KD 1.500 delivery · tomorrow`); warranty badge
 (Official `#0F5F56`/`#EFF7F5`, International `#5C554B`/`#F5F2EC`, Grey import
-`#8A4308`/`#FDF1E1`); payment icons KNET, Apple Pay, Tabby/Taly/Deema, COD as
-14 px marks + label; stock badge; CTA 36 px high `#0F5F56` white, label
-`Go to store` / `إلى المتجر`.
+`#8A4308`/`#FDF1E1`, Warranty not stated `#5C554B`/`#F5F2EC`); payment icons
+KNET, Apple Pay, Tabby/Taly/Deema, COD as 14 px marks + label; stock badge; CTA
+36 px high `#0F5F56` white, label `Go to store` / `إلى المتجر`.
 
 **Mobile (375):** single column stack: store row (wordmark + best badge), price,
 facts, full-width CTA; 14 px padding; no horizontal scroll; no truncation of the

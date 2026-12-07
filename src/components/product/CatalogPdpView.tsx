@@ -236,6 +236,30 @@ function Offers({
 }) {
   const rows = paintedOffers(detail);
   if (rows.length === 0) return null;
+  const inStock = rows.filter((offer) => offer.inStock);
+  const outOfStock = rows.filter((offer) => !offer.inStock);
+  const rowOf = (offer: CatalogOffer) => {
+    const checked = localizedAgeFromStamp(locale, offer.fetchedAt, nowMs);
+    return (
+      <OfferRow
+        key={offer.id}
+        locale={locale}
+        store={{ name: offer.retailer.name, markSrc: retailerMarkSrc(offer.retailer.name) }}
+        total={Number(offer.totalKwd)}
+        price={Number(offer.priceKwd)}
+        delivery={offer.deliveryFeeKwd == null ? null : Number(offer.deliveryFeeKwd)}
+        eta={offer.deliveryEta ?? copy.etaUnknown}
+        warranty={warrantyOf(offer.warrantyType)}
+        payments={paymentMarks(offer.paymentMethods, locale)}
+        stock={offer.inStock ? "in" : "out"}
+        best={offer.id === detail.bestOfferId}
+        href={offerHref(offer, probe)}
+        ctaLabel={copy.goToStore}
+        checkedLabel={checked ? fill(copy.checked, { x: checked }) : undefined}
+        stale={offer.stale}
+      />
+    );
+  };
   return (
     <section className="flex flex-col gap-3" aria-labelledby="pdp-offers">
       <div className="flex flex-wrap items-baseline justify-between gap-2">
@@ -247,30 +271,13 @@ function Offers({
         </span>
       </div>
       <p className="text-[12px] text-ink-subtle">{copy.offersSorted}</p>
-      <div className="flex flex-col gap-2">
-        {rows.map((offer) => {
-          const checked = localizedAgeFromStamp(locale, offer.fetchedAt, nowMs);
-          return (
-            <OfferRow
-              key={offer.id}
-              locale={locale}
-              store={{ name: offer.retailer.name, markSrc: retailerMarkSrc(offer.retailer.name) }}
-              total={Number(offer.totalKwd)}
-              price={Number(offer.priceKwd)}
-              delivery={offer.deliveryFeeKwd == null ? null : Number(offer.deliveryFeeKwd)}
-              eta={offer.deliveryEta ?? copy.etaUnknown}
-              warranty={warrantyOf(offer.warrantyType)}
-              payments={paymentMarks(offer.paymentMethods, locale)}
-              stock={offer.inStock ? "in" : "out"}
-              best={offer.id === detail.bestOfferId}
-              href={offerHref(offer, probe)}
-              ctaLabel={copy.goToStore}
-              checkedLabel={checked ? fill(copy.checked, { x: checked }) : undefined}
-              stale={offer.stale}
-            />
-          );
-        })}
-      </div>
+      <div className="flex flex-col gap-2">{inStock.map(rowOf)}</div>
+      {outOfStock.length > 0 ? (
+        <div className="mt-2 flex flex-col gap-2">
+          <h3 className="text-[12.5px] font-semibold text-ink-subtle">{copy.offersOutOfStock}</h3>
+          {outOfStock.map(rowOf)}
+        </div>
+      ) : null}
       <details className="rounded-md border border-line bg-surface p-3 text-[12px] text-ink-subtle">
         <summary className="cursor-pointer font-semibold text-ink">{copy.warrantyExplain}</summary>
         <ul className="mt-2 flex flex-col gap-1.5">
@@ -282,6 +289,9 @@ function Offers({
           </li>
           <li>
             <strong className="text-ink">{copy.warrantyGrey}:</strong> {copy.warrantyGreyNote}
+          </li>
+          <li>
+            <strong className="text-ink">{copy.warrantyUnknown}:</strong> {copy.warrantyUnknownNote}
           </li>
         </ul>
       </details>
@@ -490,19 +500,13 @@ export function CatalogPdpView({
         </p>
       ) : null}
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-[1.15fr_.85fr] lg:items-start">
-        <div className="flex flex-col gap-5">
-          <CatalogGallery
-            key={selected.detail.product.id}
-            locale={locale}
-            title={selected.title}
-            shots={shots}
-            fallbackSrc={categoryArtOf(selected.title)}
-          />
-        </div>
-        <div className="flex flex-col gap-4 lg:sticky lg:top-[88px]">
+        {/* Mobile-first: the buy side paints before the gallery, so the best
+            total and its CTA stay inside the first 375×812 viewport even when
+            a family picker is on the page. Desktop keeps the two columns. */}
+        <div className="order-1 flex flex-col gap-4 lg:order-2 lg:col-start-2 lg:row-start-1 lg:sticky lg:top-[88px]">
           <div className="flex flex-col gap-2">
             <div className="flex items-start justify-between gap-3">
-              <h1 className="text-[24px] font-bold leading-[1.22] text-ink" dir="auto">
+              <h1 className="line-clamp-2 text-[24px] font-bold leading-[1.22] text-ink lg:line-clamp-none" dir="auto">
                 {selected.title}
               </h1>
               <ShareMenu
@@ -528,6 +532,17 @@ export function CatalogPdpView({
             ) : null}
           </div>
           <Buybox locale={locale} best={best} copy={copy} probe={probe} />
+        </div>
+        <div className="order-2 flex flex-col gap-5 lg:order-1 lg:col-start-1 lg:row-start-1 lg:row-span-2">
+          <CatalogGallery
+            key={selected.detail.product.id}
+            locale={locale}
+            title={selected.title}
+            shots={shots}
+            fallbackSrc={categoryArtOf(selected.title)}
+          />
+        </div>
+        <div className="order-3 lg:col-start-2 lg:row-start-2">
           <Specs detail={selected.detail} locale={locale} />
         </div>
       </div>

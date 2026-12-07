@@ -237,6 +237,79 @@ describe("catalog product page", () => {
     expect(text).not.toMatch(/(^|\s)—(\s|$)/);
   });
 
+  it("names the fourth warranty label and explains it in the legend", () => {
+    // Board decision 2026-12-07: "Warranty at checkout" becomes "Warranty not
+    // stated" and the legend gains its one-sentence explanation.
+    const taw9eel = {
+      ...detail.offers[1],
+      id: "taw9eel",
+      retailer: { slug: "taw9eel", name: "Taw9eel" },
+      sourceUrl: "https://www.taw9eel.com/p/123",
+      totalKwd: "436.900",
+      warrantyType: "unknown" as const,
+    };
+    const withUnknown: CatalogProductDetail = {
+      ...detail,
+      offers: [...detail.offers, taw9eel],
+      offerCount: 4,
+      inStockOfferCount: 4,
+      storeCount: 4,
+    };
+    const { container } = render(
+      <CatalogPdp detail={withUnknown} history={history} similar={similar} locale="en" nowMs={NOW_MS} />,
+    );
+    const text = container.textContent ?? "";
+    expect(text).toContain("Warranty not stated");
+    expect(text).not.toContain("Warranty at checkout");
+    expect(text).toContain("The store doesn't publish the warranty on the product page");
+    const badge = container.querySelector('[data-offer-warranty="unknown"]');
+    expect(badge).toBeTruthy();
+    expect(badge?.querySelector("[title]")?.getAttribute("title")).toContain("check it at checkout");
+  });
+
+  it("keeps in-stock rows first and gives out-of-stock rows their own heading", () => {
+    const out = { ...detail.offers[2], id: "blink-out", totalKwd: "415.900", inStock: false };
+    const mixed: CatalogProductDetail = {
+      ...detail,
+      offers: [detail.offers[0], out],
+      offerCount: 2,
+      inStockOfferCount: 1,
+      storeCount: 2,
+    };
+    const { container } = render(
+      <CatalogPdp detail={mixed} history={history} similar={similar} locale="en" nowMs={NOW_MS} />,
+    );
+    const rows = [...container.querySelectorAll("article[data-offer-warranty]")];
+    expect(rows.length).toBe(2);
+    // The cheaper out-of-stock row still sits below the buyable one.
+    expect(rows[0].textContent).toContain("Xcite");
+    expect(rows[1].textContent).toContain("Blink");
+    const headings = [...container.querySelectorAll("h3")].map((node) => node.textContent);
+    expect(headings).toContain("Out of stock");
+  });
+
+  it("paints the buy side before the gallery on mobile, gallery left on desktop", () => {
+    // Board decision 2026-12-07 (P-01): the best total and its CTA must be in
+    // the first 375×812 viewport. The buy column is ordered first on mobile and
+    // the two-column desktop layout is restored with explicit grid placement.
+    const { container } = renderPdp("en");
+    const grid = container.querySelector(".grid.grid-cols-1");
+    expect(grid).toBeTruthy();
+    const blocks = [...(grid?.children ?? [])];
+    expect(blocks.length).toBe(3);
+    expect(blocks[0].textContent).toContain("Best total price");
+    expect(blocks[0].querySelector("h1")).toBeTruthy();
+    expect(blocks[1].querySelector("h1")).toBeNull();
+    expect(blocks[1].textContent).toContain("Photo via");
+    expect(blocks[2].textContent).toContain("Key specs");
+    expect(blocks[0].className).toContain("order-1");
+    expect(blocks[1].className).toContain("order-2");
+    expect(blocks[2].className).toContain("order-3");
+    expect(blocks[1].className).toContain("lg:col-start-1");
+    expect(blocks[0].className).toContain("lg:col-start-2");
+    expect(blocks[2].className).toContain("lg:col-start-2");
+  });
+
   it("carries the price history guidance and same-category similar products", () => {
     const { container } = renderPdp("en");
     const text = container.textContent ?? "";

@@ -132,11 +132,13 @@ fold; everything else is sand/teal. Von Restorff is used once per viewport.
 
 ### 375 layout
 
-Gallery 4:3 (343 × 257) + 4 thumbnails 64 px; title 24/1.22; sub 13.5;
-rating 12.5; VariantPicker (storage, colour); buybox with best total price
-32 px, store, delivery, full-width CTA, trust badges; Offers section stacked
-(OfferRow mobile form); price history chart; AlertButton; similar products 2-up;
-footer.
+Gallery 4:3 (343 × 257) + 4 thumbnails 64 px; title 24/1.22, clamped to two
+lines at 375; sub 13.5; rating 12.5; VariantPicker (storage, colour); buybox with
+best total price 32 px, store, delivery, full-width CTA, trust badges; Offers
+section stacked (OfferRow mobile form); price history chart; AlertButton; similar
+products 2-up; footer. At 375 the buy side (title, picker, buybox) paints before
+the gallery so the price and CTA land in the first viewport (board decision
+2026-12-07); the gallery follows immediately below it.
 
 ### 1440 layout
 
@@ -151,8 +153,12 @@ Similar products 4-up.
   marked and keeps its warranty badge visible.
 - Each row shows store logo, total, price + delivery, ETA, warranty type,
   payment methods, stock, and one CTA.
-- Warranty labels: Official agent / International / Grey import — with a
-  tooltip explaining each in one sentence. Grey import is never hidden.
+- Warranty labels: Official agent / International / Grey import / Warranty not
+  stated — with a tooltip explaining each in one sentence. Grey import is never
+  hidden. "Warranty not stated" means the store does not publish a warranty on
+  the product page, so the shopper checks it at checkout.
+- In-stock rows come first, sorted by total; out-of-stock rows follow under
+  their own small "Out of stock" heading.
 - Kuwait only, KWD only.
 
 ### Price history and alert
@@ -173,8 +179,8 @@ Similar products 4-up.
 
 ### Acceptance
 
-- The best total is visible without scrolling at 375 × 812 (buybox above the
-  fold after the gallery is collapsed to 200 px on mobile).
+- The best total and its "Go to store" CTA are visible without scrolling at
+  375 × 812, on a multi-offer page and on a page with the variant picker.
 - Every offer row has delivery, warranty and payment data; none is a dash.
 - The chart and guidance agree; no "was" price without an observed history.
 - EN/AR identical structure and component sizes.
