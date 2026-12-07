@@ -1,6 +1,5 @@
 import LocaleLink from "@/components/LocaleLink";
 import { CATEGORY_SURFACES, categoryHref } from "@/lib/categories";
-import { getStrings } from "@/lib/i18n";
 import { resolveRequestLocale } from "@/lib/i18n-server";
 import "../../globals.css";
 
@@ -15,13 +14,16 @@ import "../../globals.css";
  */
 export default async function CategoryNotFound() {
   const locale = await resolveRequestLocale();
-  const t = getStrings(locale);
   return (
     <div className="mx-auto w-full max-w-[720px] px-4 py-12 md:px-8">
       <h1 className="text-[26px] font-semibold leading-[1.2] text-ink md:text-[32px]">
-        {t.notFoundTitle}
+        {locale === "ar" ? "الفئة غير موجودة" : "Category not found"}
       </h1>
-      <p className="mt-2 text-[14px] leading-[1.55] text-ink-muted">{t.notFoundBody}</p>
+      <p className="mt-2 text-[14px] leading-[1.55] text-ink-muted">
+        {locale === "ar"
+          ? "لم نجد هذه الفئة. تصفح الفئات أدناه أو ابدأ من الصفحة الرئيسية."
+          : "We couldn't find that category. Browse the categories below or start from the homepage."}
+      </p>
       <LocaleLink
         href="/"
         className="mt-4 inline-flex min-h-11 items-center justify-center rounded-md bg-primary px-5 text-[13px] font-semibold text-on-primary hover:bg-primary-hover"
