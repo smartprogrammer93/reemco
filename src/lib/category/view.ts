@@ -115,14 +115,13 @@ export interface CategoryParams {
 }
 
 /**
- * Cards per batch: 24, the ticket's number and the same batch the results
- * grid uses (24 divides by 2 at 375 px and by 4 at 1440 px). REEA-1845
- * trimmed the old all-at-once grid for the link budget; infinite scroll keeps
- * the first server render to one batch, so the first document is the 24-card
- * size and the remaining batches arrive on the sentinel. The measured
- * first-render cost is reported on the ticket.
+ * Cards per batch: 12, the same batch the results grid uses (12 divides by 2
+ * at 375 px and by 4 at 1440 px). Infinite scroll keeps the first server
+ * render to one batch; at 24 the category document was 190 KB and /c/<slug>
+ * straddled the 1.5 s p75 bar on the shopper link, so the first batch is 12
+ * and the rest arrive on the sentinel.
  */
-export const CATEGORY_PAGE_SIZE = 24;
+export const CATEGORY_PAGE_SIZE = 12;
 /** The catalog read cap; facets are built over the whole fresh set. */
 export const CATEGORY_READ_LIMIT = 100;
 

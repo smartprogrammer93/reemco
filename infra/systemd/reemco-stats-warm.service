@@ -1,0 +1,13 @@
+[Unit]
+# REEA-1845 — warm the catalog stats memo on the active app slot so the first
+# call after an app restart is served from the memo instead of a cold 8.7 s
+# computation.
+Description=Reemco catalog stats memo warm
+After=network-online.target docker.service
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=deploy
+ExecStart=/opt/reemco/scripts/stats-warm.sh
+TimeoutStartSec=200

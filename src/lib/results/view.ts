@@ -39,10 +39,14 @@ import type { CountryCode } from "@/lib/country";
 /** An offer older than this never sets a live price, a store count or a deal. */
 export const OFFER_MAX_AGE_MS = 48 * 60 * 60 * 1000;
 
-/** Cards per batch. 24 divides by 2 (375 px) and 4 (1440 px), and is the one
- *  number the server render, the sentinel fetch and the "loaded through N"
- *  URL contract all agree on. */
-export const RESULTS_PAGE_SIZE = 24;
+/**
+ * Cards per batch. 12 divides by 2 (375 px) and 4 (1440 px), and is the one
+ * number the server render, the sentinel fetch and the "loaded through N" URL
+ * contract all agree on. The results document measured 218 KB at 24 cards on a
+ * link that delivers ~250 KB/s: /results?q=… p75 straddled the 1.5 s bar, so
+ * the first batch is 12 and infinite scroll loads the rest.
+ */
+export const RESULTS_PAGE_SIZE = 12;
 
 export type ResultSort = "relevance" | "price" | "price_desc" | "drop" | "stores";
 

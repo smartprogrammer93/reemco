@@ -1,0 +1,11 @@
+[Unit]
+Description=Reemco catalog stats memo warm every 5 minutes (REEA-1845)
+
+[Timer]
+OnBootSec=2min
+OnUnitActiveSec=5min
+Persistent=true
+Unit=reemco-stats-warm.service
+
+[Install]
+WantedBy=timers.target

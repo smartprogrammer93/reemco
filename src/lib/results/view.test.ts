@@ -5,7 +5,7 @@
  * copy or markup.
  */
 import { describe, expect, it } from "vitest";
-import { buildResultsView, parseResultsParams, resultsHref, toggleFacet } from "./view";
+import { buildResultsView, parseResultsParams, RESULTS_PAGE_SIZE, resultsHref, toggleFacet } from "./view";
 import type { NormalizedProduct } from "@/types/product";
 
 const NOW = Date.parse("2026-12-06T12:00:00Z");
@@ -212,15 +212,15 @@ describe("infinite-scroll batches", () => {
 
   it("paints batches 1..N for a cold ?page=3 and keeps the batches disjoint", () => {
     const first = buildResultsView(tied, { ...params, query: "gadget", page: 1 }, "en", NOW);
-    expect(first.cards).toHaveLength(24);
+    expect(first.cards).toHaveLength(RESULTS_PAGE_SIZE);
     expect(first.hasMore).toBe(true);
     const third = buildResultsView(tied, { ...params, query: "gadget", page: 3 }, "en", NOW);
-    expect(third.cards).toHaveLength(72);
+    expect(third.cards).toHaveLength(3 * RESULTS_PAGE_SIZE);
     expect(third.loadedThrough).toBe(3);
     // The tail of page 3 is exactly batch 3: batch 2's ids are not repeated.
-    const batch2 = third.cards.slice(24, 48).map((card) => card.id);
-    const batch3 = third.cards.slice(48, 72).map((card) => card.id);
-    expect(new Set([...batch2, ...batch3]).size).toBe(48);
+    const batch2 = third.cards.slice(RESULTS_PAGE_SIZE, 2 * RESULTS_PAGE_SIZE).map((card) => card.id);
+    const batch3 = third.cards.slice(2 * RESULTS_PAGE_SIZE, 3 * RESULTS_PAGE_SIZE).map((card) => card.id);
+    expect(new Set([...batch2, ...batch3]).size).toBe(2 * RESULTS_PAGE_SIZE);
     expect(batch2.some((id) => batch3.includes(id))).toBe(false);
   });
 
@@ -231,7 +231,7 @@ describe("infinite-scroll batches", () => {
       "en",
       NOW,
     );
-    expect(view.cards).toHaveLength(48);
+    expect(view.cards).toHaveLength(2 * RESULTS_PAGE_SIZE);
     const prices = view.cards.map((card) => card.price);
     for (let i = 1; i < prices.length; i += 1) {
       expect(prices[i]).toBeLessThanOrEqual(prices[i - 1]);
@@ -243,7 +243,7 @@ describe("infinite-scroll batches", () => {
 
   it("stops with an end state once every product is loaded", () => {
     const last = buildResultsView(tied, { ...params, query: "gadget", page: 9 }, "en", NOW);
-    expect(last.loadedThrough).toBe(4);
+    expect(last.loadedThrough).toBe(Math.ceil(80 / RESULTS_PAGE_SIZE));
     expect(last.hasMore).toBe(false);
     expect(last.cards).toHaveLength(80);
   });

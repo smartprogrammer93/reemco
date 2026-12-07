@@ -175,6 +175,14 @@ install_backup_timer() {
   install -m 0644 "$src/reemco-pg-backup.timer" "$dest/reemco-pg-backup.timer" || return 1
   systemctl daemon-reload || return 1
   systemctl enable --now reemco-pg-backup.timer || return 1
+  # REEA-1845 — keep the /api/catalog/stats memo warm so its first call after
+  # an app restart is not a cold 8.7 s computation. Optional units: a box that
+  # has not synced them yet just skips this.
+  if [ -f "$src/reemco-stats-warm.service" ] && [ -f "$src/reemco-stats-warm.timer" ]; then
+    install -m 0644 "$src/reemco-stats-warm.service" "$dest/reemco-stats-warm.service" || return 1
+    install -m 0644 "$src/reemco-stats-warm.timer" "$dest/reemco-stats-warm.timer" || return 1
+    systemctl enable --now reemco-stats-warm.timer || return 1
+  fi
 }
 if install_backup_timer; then
   log "catalog backup timer installed and enabled"
@@ -544,14 +552,15 @@ reconcile_infra() {
 
 # warm_stats_memo <slot> — REEA-1845: GET /api/catalog/stats is a reporting
 # read (many count(*) scans) memoized for 60 s; its first call after a slot
-# starts would otherwise sit behind a 10-40 s scan. Warm it in the background
-# on the newly served slot. Best-effort: never a gate, never blocks the deploy.
+# starts would otherwise sit behind an 8-40 s scan. Run it on the standby slot
+# BEFORE the switch (the live slot keeps serving), so the memo is populated the
+# moment the new slot receives traffic. Best-effort: a failure only logs.
 warm_stats_memo() {
-  local port
+  local port code
   port=$(slot_port "$1")
-  nohup curl -fsS -m 180 -o /dev/null "http://127.0.0.1:${port}/api/catalog/stats" \
-    >>"$LOG" 2>&1 &
-  log "warmed /api/catalog/stats on slot $1 (background)"
+  code=$(curl -s -o /dev/null -m 120 -w '%{http_code}' \
+    "http://127.0.0.1:${port}/api/catalog/stats" 2>/dev/null || true)
+  log "warmed /api/catalog/stats on slot $1 (HTTP ${code:-000})"
 }
 
 # ---------------------------------------------------------------------------
@@ -640,6 +649,10 @@ if ! wait_ready "$TARGET" "$TAG"; then
   exit 1
 fi
 
+# REEA-1845 — warm the new slot's stats memo before it serves, so the first
+# /api/catalog/stats call after the switch is a memo hit, not a cold 8.7 s scan.
+warm_stats_memo "$TARGET"
+
 if ! switch_upstream "$TARGET"; then
   log "caddy reload failed — proxy kept ${ACTIVE}:3000; stopping $TARGET"
   compose stop "$TARGET" >>"$LOG" 2>&1 || true
@@ -656,7 +669,6 @@ if /opt/reemco/scripts/verify.sh --tag "$TAG"; then
   # REEA-1845 — apply compose-level infra changes (Postgres limits/tuning)
   # before touching the worker, so the worker restarts onto the new database.
   reconcile_infra
-  warm_stats_memo "$TARGET"
   # P1.1 — only now move the ingest worker onto the verified commit: the worker
   # restarts on a tag that is proven serving, and a failed deploy leaves it on
   # the last good one. REEA-1845: only when its source changed.
