@@ -28,8 +28,8 @@ const SITEMAP_URL = `${BASE_URL}/en-kw/sitemap.xml`;
 const MAX_CHILD_SITEMAPS = 10;
 const MAX_LISTING_PAGES = 400;
 /** The fallback is bounded: a blocked sweep must record the page and stop. */
-const MAX_FALLBACK_LISTINGS = 30;
-const MAX_FALLBACK_PRODUCTS = 20;
+const MAX_FALLBACK_LISTINGS = 10;
+const MAX_FALLBACK_PRODUCTS = 5;
 /** The storefront's own top-level listing routes, used when the nav page dies. */
 const FALLBACK_CATEGORY_PATHS = ["/en-kw/grocery/", "/en-kw/fresh-food/", "/en-kw/deals/"];
 

@@ -230,17 +230,17 @@ export async function headlessHtml(url: string, politeness: PolitenessConfig): P
     if (wait > 0) await sleep(wait);
     lastStart = Date.now();
     try {
-      return await fetchWithBrowser(url, 45_000);
+      return await fetchWithBrowser(url, 25_000);
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
       // A crashed or timed-out browser is relaunched once for the same page;
       // the ingest sweep should not lose a whole retailer to one Chromium
       // renderer death.
-      if (/closed|timed out|timeout/i.test(message)) {
+      if (/closed/i.test(message)) {
         lastLaunchError = message;
         await closeHeadless();
         await sleep(1500);
-        return fetchWithBrowser(url, 45_000);
+        return fetchWithBrowser(url, 25_000);
       }
       throw error;
     }
