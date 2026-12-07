@@ -23,6 +23,7 @@ import {
   type Promotion,
 } from "@/lib/promotions/apply";
 import { readPromotions } from "@/lib/promotions/read";
+import { normalizedCode } from "@/lib/match/identity";
 import { titleAliasKey } from "@/lib/match/normalize";
 import { modelIdentityTokens } from "@/lib/search/query";
 
@@ -237,9 +238,11 @@ async function resolveLegacyProductId(db: CatalogDb, slug: string): Promise<stri
   const words = slug.replace(/[-_]+/g, " ").trim();
   // Read the identity tokens from both spellings: a hyphenated model code
   // ("WKL-N59-512-SLV") survives in the raw slug but not in the split words.
-  const tokens = [
-    ...new Set([...modelIdentityTokens(slug), ...modelIdentityTokens(words)]),
-  ];
+  const raw = [...new Set([...modelIdentityTokens(slug), ...modelIdentityTokens(words)])];
+  // The catalog stores a manufacturer code with separators folded
+  // ("WKL-N59-512-SLV" → "WKLN59512SLV"); the raw spelling stays for the
+  // suffix scan below.
+  const tokens = [...new Set([...raw, ...raw.map((token) => normalizedCode(token))])];
   if (tokens.length > 0) {
     // Exact identity first: the unique index answers it without a scan.
     const exact = await db.query<{ product_id: string }>(

@@ -15,6 +15,7 @@
 import { NextResponse } from "next/server";
 import { catalogDb } from "@/lib/catalog/db";
 import { imageCoverage, loadIngestSnapshot, matchRate, percent } from "@/lib/admin/metrics";
+import { integrityViolations, matcherState } from "@/lib/match/rematch";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -145,6 +146,9 @@ export async function GET() {
         where r.enabled
         order by r.slug`,
     );
+    // Matcher v3 — the rebuild report and the capacity/model integrity check.
+    const matcher = await matcherState(db);
+    const violations = await integrityViolations(db);
     const snapshot = await loadIngestSnapshot(db);
     const ingestBySlug = new Map(snapshot.retailers.map((row) => [row.slug, row]));
     const retailers = perRetailer.rows.map((row) => {
@@ -193,6 +197,8 @@ export async function GET() {
         },
         retailers,
         recent_runs: runs.rows,
+        matcher: matcher ? { version: matcher.version, report: matcher.report } : null,
+        integrity: violations,
         generated_at: snapshot.generatedAt,
         totals: snapshot.totals,
       },

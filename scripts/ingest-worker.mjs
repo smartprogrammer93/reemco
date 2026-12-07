@@ -41,6 +41,7 @@ const [
   { processPendingImages },
   { backfillEnrichment },
   { createCategoryClassifier },
+  { runMatcherRematchIfNeeded },
 ] = await Promise.all([
   import("../src/lib/catalog/db.ts"),
   import("../src/lib/catalog/pglite.ts"),
@@ -57,6 +58,10 @@ const db = databaseUrl.startsWith("pglite:")
   ? await createPgliteCatalogDb()
   : createPgCatalogDb(databaseUrl);
 if (databaseUrl.startsWith("pglite:")) await applyMigrations(db);
+if (!scheduleOnly) {
+  const report = await runMatcherRematchIfNeeded(db, { log: (message, data) => console.log("ingest-worker: " + message + " " + JSON.stringify(data ?? {})) });
+  if (report) console.log("ingest-worker: rematch " + JSON.stringify({ before: report.before, after: report.after, items: report.items }));
+}
 
 const sources = registeredSources();
 await registerSources(db, sources);

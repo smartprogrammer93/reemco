@@ -202,7 +202,7 @@ describe("catalog ingest", () => {
     expect(normalizeIdentity("gtin", "6291041500213")).toBe("6291041500213");
     expect(normalizeIdentity("gtin", "629-1041-500213")).toBe("6291041500213");
     expect(normalizeIdentity("gtin", "123")).toBeNull();
-    expect(normalizeIdentity("mpn", " wkl-n59-512-slv ")).toBe("WKL-N59-512-SLV");
+    expect(normalizeIdentity("mpn", " wkl-n59-512-slv ")).toBe("WKLN59512SLV");
     const a = productSlug("Honor Magic 9", "blink:1");
     const b = productSlug("Honor Magic 9", "quadra:2");
     expect(a).not.toBe(b);

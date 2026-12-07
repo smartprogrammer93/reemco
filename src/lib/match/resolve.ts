@@ -1,5 +1,5 @@
 /**
- * Matcher v2 — catalog resolution (Recovery Plan §3.3 items 1-6).
+ * Matcher v3 — catalog resolution (Recovery Plan §3.3 items 1-6).
  *
  * One ingested item resolves to one catalog product, in this order:
  *
@@ -13,20 +13,18 @@
  *  4. LLM adjudication for ambiguous pairs, cached in `aliases`;
  *  5. a review-queue row when the matcher cannot prove the join.
  *
- * A variant (same family, different storage/colour/capacity) keeps its own
- * product row and is linked to the family head through `products.family_id`,
- * so one card can offer a selector instead of six near-identical cards.
+ * Matcher v3 adds the hard variant axes: capacity (kg/L/CFT), storage (GB/TB),
+ * screen size, model number and pack size each separate products, and a
+ * bundle ("A + B", "bundle", two model codes) is its own product. Only colour
+ * is a variant inside a family; each colourway keeps its own product row
+ * linked through `products.family_id`.
  *
  * Everything runs in the ingest worker's transaction — never from a page
  * request — and reads only the catalog's own stored titles/identities.
  */
 import type { CatalogDb } from "@/lib/catalog/db";
 import { productSlug } from "@/lib/catalog/slug";
-import {
-  canonicalFields,
-  isKnownBrand,
-  sameSkuCompatible,
-} from "@/lib/collect/canonical-product";
+import { isKnownBrand } from "@/lib/collect/canonical-product";
 import { PRICE_PLAUSIBILITY_RATIO } from "@/lib/collect/price-plausibility";
 import { medianOf } from "@/lib/collect/price-sanity";
 import type { RawProduct } from "@/lib/retailers/types";
@@ -39,16 +37,19 @@ import {
   identityScore,
   isVariantOf,
   matchAttributes,
+  sameSkuForCatalog,
   type MatchAttributes,
 } from "./attributes";
-import { extractIdentities, type MatchIdentity } from "./identity";
+import { codesAgree, extractIdentities, type MatchIdentity } from "./identity";
 import { joinBlock } from "./join-guard";
 import { matchableTitle, titleAliasKey } from "./normalize";
 import { enqueueReview } from "./review";
+import { axesEvidence, variantAxesConflict } from "@/lib/match/variant";
 
 export interface ResolveOptions {
   retailerId: string;
-  runId: string;
+  /** The ingest run that produced the item; null during a catalog rebuild. */
+  runId: string | null;
   /** Injectable for tests; defaults to the env-configured local model. */
   adjudicator?: Adjudicator | null;
 }
@@ -86,13 +87,40 @@ async function findProductByIdentity(
       where pi.retailer_id is null`,
     [kinds, values],
   );
-  if (rows.length === 0) return null;
+  if (rows.length > 0) return bestIdentityRow(rows, globals);
+
+  // A store may print a vendor/region prefix or suffix the other store omits
+  // ("UA75U8000FU" vs "UA75U8000FUXZN"). Only a code of >= 6 characters is
+  // evidence; a short code is a family word, not identity.
+  // Only source MPN/part numbers need the containment scan: a title-derived
+  // model code is already compared by the attribute tuple.
+  const codes = values.filter((value) => value.length >= 6 && /[A-Z]/.test(value));
+  if (codes.length === 0) return null;
+  const prefixes = codes.map((value) => `${value}%`);
+  const suffixes = codes.map((value) => `%${value}`);
+  const near = await db.query<{ kind: string; normalized: string; product_id: string }>(
+    `select pi.kind, pi.normalized, pi.product_id
+       from product_identities pi
+      where pi.retailer_id is null
+        and pi.kind = any($1::text[])
+        and pi.kind in ('mpn', 'part_number')
+        and (pi.normalized like any($2::text[]) or pi.normalized like any($3::text[]))
+      limit 5`,
+    [kinds, prefixes, suffixes],
+  );
+  return near.rows.length > 0 ? bestIdentityRow(near.rows, globals) : null;
+}
+
+function bestIdentityRow(
+  rows: { kind: string; normalized: string; product_id: string }[],
+  globals: MatchIdentity[],
+): { productId: string; kind: string } | null {
   const byKind = new Map(rows.map((row) => [`${row.kind}:${row.normalized}`, row.product_id]));
   for (const kind of GLOBAL_PRIORITY) {
     for (const identity of globals) {
       if (identity.kind !== kind) continue;
-      const productId = byKind.get(`${kind}:${identity.normalized}`);
-      if (productId) return { productId, kind };
+      const exact = byKind.get(`${kind}:${identity.normalized}`);
+      if (exact) return { productId: exact, kind };
     }
   }
   const first = rows[0];
@@ -106,15 +134,16 @@ async function findProductByIdentity(
  *
  * Adoption by a GTIN/MPN/part number is identity-first and always wins. A
  * title-derived `model` code is a weaker family claim: it adopts only when the
- * two titles pass the join guards, so a shared spec code ("AC1200") never
- * drags a different brand or family onto another product.
+ * two titles pass the join guards AND agree on every hard variant axis, so a
+ * shared spec code ("AC1200") or a 8 kg / 9 kg pair never drags a different
+ * product onto another.
  */
 async function attachIdentities(
   db: CatalogDb,
   productId: string,
   retailerId: string,
   identities: MatchIdentity[],
-  rawTitle: string,
+  attrs: MatchAttributes,
 ): Promise<string> {
   for (const identity of identities) {
     if (identity.scope === "global") {
@@ -134,8 +163,10 @@ async function attachIdentities(
         if (ownerId && ownerId !== productId) {
           if (identity.kind === "model") {
             const ownerTitle = await productTitleOf(db, ownerId);
-            if (ownerTitle && joinBlock({ title: rawTitle }, { title: ownerTitle }) !== null) {
-              continue;
+            if (ownerTitle) {
+              const ownerAttrs = matchAttributes(ownerTitle);
+              if (joinBlock({ title: attrs.title }, { title: ownerTitle }) !== null) continue;
+              if (variantAxesConflict(attrs.axes, ownerAttrs.axes)) continue;
             }
           }
           // Identity-first: the other product owns this SKU, so this item belongs to it.
@@ -253,11 +284,14 @@ export function identityConflict(
     if (inValues.length === 0) continue;
     const exValues = existing.filter((row) => row.kind === kind).map((row) => row.normalized);
     if (exValues.length === 0) continue;
-    if (!inValues.some((value) => exValues.includes(value))) return true;
+    if (kind === "gtin") {
+      if (!inValues.some((value) => exValues.includes(value))) return true;
+    } else if (!inValues.some((value) => exValues.some((other) => codesAgree(value, other)))) {
+      return true;
+    }
   }
   return false;
 }
-
 
 interface CandidateRow {
   id: string;
@@ -265,40 +299,61 @@ interface CandidateRow {
   family_id: string | null;
 }
 
+/**
+ * Candidate products for a title-only join. The old path took an arbitrary
+ * "first 80 of a brand" slice, so the same iPhone sat as six single-store
+ * products: popularity is 0 across the catalog and the matching row was never
+ * in the slice. The variant columns narrow by brand, model head, capacity and
+ * storage, so every plausible sibling is considered.
+ */
 async function candidateRows(
   db: CatalogDb,
   attrs: MatchAttributes,
-  categoryId: string | null,
-  brand: string,
 ): Promise<CandidateRow[]> {
-  if (categoryId) {
-    const { rows } = await db.query<CandidateRow>(
+  const axes = attrs.axes;
+  const brand = axes.brand;
+  const head = axes.modelLine.split(" ")[0] ?? "";
+  const capacity = axes.capacity;
+  const storage = axes.storage;
+  if (brand === "" && head === "") return [];
+  // The exact variant is the strongest candidate in a large family (an
+  // iPhone family has dozens of colour/storage rows).
+  if (attrs.variantKey !== "" && attrs.familyKey !== "") {
+    const exact = await db.query<CandidateRow>(
       `select id, title_en, family_id from products
-        where status = 'active' and category_id = $1
-        order by popularity desc limit 80`,
-      [categoryId],
+        where status = 'active' and family_key = $1 and variant_key = $2
+        order by popularity desc, created_at desc
+        limit 20`,
+      [attrs.familyKey, attrs.variantKey],
     );
-    return rows;
+    if (exact.rows.length > 0) return exact.rows;
   }
-  if (brand) {
-    const { rows } = await db.query<CandidateRow>(
+  // The family is the net for colour/storage/capacity variants: it carries
+  // brand + model line + platform, never the variant axis. A product with the
+  // same family key is always a candidate (then classified as the same SKU or
+  // a variant below).
+  if (attrs.familyKey !== "") {
+    const family = await db.query<CandidateRow>(
       `select id, title_en, family_id from products
-        where status = 'active' and lower(brand) = lower($1)
-        order by popularity desc limit 80`,
-      [brand],
+        where status = 'active' and family_key = $1
+        order by popularity desc, created_at desc
+        limit 120`,
+      [attrs.familyKey],
     );
-    return rows;
+    if (family.rows.length > 0) return family.rows;
   }
-  const line = attrs.fields.modelLine.split(" ");
-  const head = (line.find((token) => token.length >= 4) ?? "")
-    .replace(/\d+$/, "")
-    .trim();
-  if (head.length < 3) return [];
+  // A retailer may spell the same line with extra chrome ("Washer LED" vs
+  // "Washer"): narrow by brand + model head and the axes both sides state.
   const { rows } = await db.query<CandidateRow>(
     `select id, title_en, family_id from products
-      where status = 'active' and title_en ilike '%' || $1 || '%'
-      order by popularity desc limit 80`,
-    [head],
+      where status = 'active'
+        and ($1 = '' or brand_norm = $1)
+        and ($2 = '' or model_head = '' or model_head like $2 || '%' or $2 like model_head || '%')
+        and ($3 = '' or capacity = '' or capacity = $3)
+        and ($4 = '' or storage = '' or storage = $4)
+      order by popularity desc, created_at desc
+      limit 120`,
+    [brand, head, capacity, storage],
   );
   return rows;
 }
@@ -351,9 +406,13 @@ async function reviewPriceOutlier(
 }
 
 function joinConfidence(a: MatchAttributes, b: MatchAttributes): number {
+  if (a.variantKey !== "" && a.variantKey === b.variantKey && a.familyKey !== "" && a.familyKey === b.familyKey) {
+    return 0.95;
+  }
   if (a.fields.modelNumber !== "" && a.fields.modelNumber === b.fields.modelNumber) return 0.95;
   if (a.fields.modelLine !== "" && a.fields.modelLine === b.fields.modelLine) return 0.9;
   if (a.fields.modelLine !== "" && b.fields.modelLine !== "") return 0.85;
+  if (a.fields.brand !== "" && a.fields.brand === b.fields.brand) return 0.8;
   return 0.7;
 }
 
@@ -361,15 +420,42 @@ async function createProduct(
   db: CatalogDb,
   retailerId: string,
   raw: RawProduct,
+  attrs: MatchAttributes,
   categoryId: string | null,
   familyId: string | null,
 ): Promise<string> {
   const identityKey = raw.externalId;
   const slug = productSlug(raw.title, `${retailerId}:${identityKey}`);
+  const axes = attrs.axes;
+  const modelHead = axes.modelLine.split(" ")[0] ?? "";
   const { rows } = await db.query<{ id: string }>(
-    `insert into products (slug, title_en, title_ar, brand, category_id, attributes, family_id)
-     values ($1, $2, $3, $4, $5, $6::jsonb, $7)
-     on conflict (slug) do nothing
+    `insert into products
+       (slug, title_en, title_ar, brand, category_id, attributes, family_id,
+        family_key, variant_key, brand_norm, model_head, capacity, storage,
+        screen_size, pack_size, model_number, colour, bundle, axes)
+     values ($1, $2, $3, $4, $5, $6::jsonb, $7, $8, $9, $10, $11, $12, $13,
+             $14, $15, $16, $17, $18, $19::jsonb)
+     on conflict (slug) do update
+       set status = 'active',
+           title_en = excluded.title_en,
+           title_ar = coalesce(excluded.title_ar, products.title_ar),
+           brand = coalesce(excluded.brand, products.brand),
+           category_id = coalesce(excluded.category_id, products.category_id),
+           attributes = excluded.attributes,
+           family_id = excluded.family_id,
+           family_key = excluded.family_key,
+           variant_key = excluded.variant_key,
+           brand_norm = excluded.brand_norm,
+           model_head = excluded.model_head,
+           capacity = excluded.capacity,
+           storage = excluded.storage,
+           screen_size = excluded.screen_size,
+           pack_size = excluded.pack_size,
+           model_number = excluded.model_number,
+           colour = excluded.colour,
+           bundle = excluded.bundle,
+           axes = excluded.axes,
+           updated_at = now()
      returning id`,
     [
       slug,
@@ -379,13 +465,21 @@ async function createProduct(
       categoryId,
       JSON.stringify(raw.attributes ?? {}),
       familyId,
+      attrs.familyKey,
+      attrs.variantKey,
+      axes.brand,
+      modelHead,
+      axes.capacity,
+      axes.storage,
+      axes.screenSize,
+      axes.packSize,
+      axes.modelNumber,
+      axes.colour,
+      axes.bundle,
+      JSON.stringify(axesEvidence(axes)),
     ],
   );
-  let productId = rows[0]?.id;
-  if (!productId) {
-    const found = await db.query<{ id: string }>("select id from products where slug = $1", [slug]);
-    productId = found.rows[0]?.id;
-  }
+  const productId = rows[0]?.id;
   if (!productId) throw new Error(`could not create product for ${raw.externalId}`);
   return productId;
 }
@@ -399,12 +493,13 @@ async function createAndAttach(
   db: CatalogDb,
   options: ResolveOptions,
   raw: RawProduct,
+  attrs: MatchAttributes,
   categoryId: string | null,
   familyId: string | null,
   identities: MatchIdentity[],
 ): Promise<{ productId: string; created: boolean; matched: boolean }> {
-  const productId = await createProduct(db, options.retailerId, raw, categoryId, familyId);
-  const owner = await attachIdentities(db, productId, options.retailerId, identities, raw.title);
+  const productId = await createProduct(db, options.retailerId, raw, attrs, categoryId, familyId);
+  const owner = await attachIdentities(db, productId, options.retailerId, identities, attrs);
   if (owner !== productId) {
     await db.query("delete from products where id = $1", [productId]);
     return { productId: owner, created: false, matched: true };
@@ -439,21 +534,22 @@ async function attachAliasProductIdentities(
   productId: string,
   retailerId: string,
   identities: MatchIdentity[],
-  rawTitle: string,
+  attrs: MatchAttributes,
 ): Promise<string> {
   const familyId = await familyIdOf(db, productId);
   const attachable =
     familyId === null
       ? identities
       : identities.filter((identity) => !(identity.scope === "global" && identity.kind === "model"));
-  return attachIdentities(db, productId, retailerId, attachable, rawTitle);
+  return attachIdentities(db, productId, retailerId, attachable, attrs);
 }
 
 /**
- * REEA-1784 — a colour/storage/pack difference on an already-resolved head
- * product is a VARIANT, not the same SKU: keep the new product row and link it
- * to the family head, so prices are compared only inside a variant and the
- * card can offer a selector. The decision is queued for review.
+ * A colourway difference on an already-resolved head product is a VARIANT,
+ * not the same SKU: keep the new product row and link it to the family head,
+ * so prices are compared only inside a variant and the card can offer a
+ * selector. The decision is recorded on the row; the rules decided it, so it
+ * is not queued for a human.
  */
 async function linkVariant(
   db: CatalogDb,
@@ -463,7 +559,6 @@ async function linkVariant(
   categoryId: string | null,
   identities: MatchIdentity[],
   headId: string,
-  headTitle: string,
   forceAlias = false,
 ): Promise<ResolveOutcome> {
   const familyId = (await familyIdOf(db, headId)) ?? headId;
@@ -473,7 +568,7 @@ async function linkVariant(
   const variantIdentities = identities.filter(
     (identity) => !(identity.scope === "global" && identity.kind === "model"),
   );
-  const created = await createAndAttach(db, options, raw, categoryId, familyId, variantIdentities);
+  const created = await createAndAttach(db, options, raw, attrs, categoryId, familyId, variantIdentities);
   await writeAlias(
     db,
     "title",
@@ -484,24 +579,12 @@ async function linkVariant(
     "matcher",
     forceAlias,
   );
-  await enqueueReview(db, {
-    kind: "variant",
-    productId: created.productId,
-    candidateProductId: headId,
-    retailerId: options.retailerId,
-    runId: options.runId,
-    title: raw.title,
-    candidateTitle: headTitle,
-    confidence: 0.85,
-    reason: "same family, different variant axis (storage/colour/pack); linked, not merged",
-    evidence: { familyId, fields: attrs.fields, candidateFields: matchAttributes(headTitle).fields },
-  });
   return {
     productId: created.productId,
     created: created.created,
     matched: created.matched,
     via: "attributes",
-    reviewQueued: true,
+    reviewQueued: false,
     familyId,
   };
 }
@@ -526,7 +609,7 @@ export async function resolveCatalogProduct(
   //    it is handled after the variant check below.
   const byIdentity = await findProductByIdentity(db, identities);
   if (byIdentity && byIdentity.kind !== "model") {
-    const owner = await attachIdentities(db, byIdentity.productId, options.retailerId, identities, raw.title);
+    const owner = await attachIdentities(db, byIdentity.productId, options.retailerId, identities, attrs);
     await writeAlias(db, "title", raw.title, titleAliasKey(raw.title), owner, 0.99, "matcher", aliasBlocked);
     const reviewQueued = await reviewPriceOutlier(db, options, raw, owner, null);
     return { productId: owner, created: false, matched: true, via: "identity", reviewQueued, familyId: null };
@@ -535,44 +618,51 @@ export async function resolveCatalogProduct(
   // 2. A title spelling already decided — unless this item states a different
   //    global identity, the decided product is a different VARIANT of the same
   //    family (the old catalog merged colourways; a re-ingest must split them,
-  //    not keep the merged row), or the decided spelling fails a join guard
-  //    (a stale alias must not keep a wrong brand/model join alive).
+  //    not keep the merged row), a hard axis disagrees (a stale alias must not
+  //    keep a 7 kg listing on an 8 kg card), or the spelling fails a join guard.
   const byAlias = await findProductByAlias(db, raw.title);
   if (byAlias) {
     const aliasIdentities = await globalIdentitiesOf(db, [byAlias]);
     const aliasTitle = await productTitleOf(db, byAlias);
-    if (aliasTitle && joinBlock({ title: raw.title }, { title: aliasTitle }) !== null) {
-      aliasBlocked = true;
-    } else if (!identityConflict(identities, aliasIdentities.get(byAlias) ?? [])) {
-      const aliasAttrs = aliasTitle ? matchAttributes(aliasTitle) : null;
-      if (aliasAttrs && !sameSkuCompatible(attrs.fields, aliasAttrs.fields) && isVariantOf(attrs, aliasAttrs)) {
-        return linkVariant(db, options, raw, attrs, categoryId, identities, byAlias, aliasTitle!, true);
+    if (aliasTitle) {
+      const aliasAttrs = matchAttributes(aliasTitle);
+      if (joinBlock({ title: raw.title }, { title: aliasTitle }) !== null) {
+        aliasBlocked = true;
+      } else if (variantAxesConflict(attrs.axes, aliasAttrs.axes)) {
+        aliasBlocked = true;
+      } else if (!identityConflict(identities, aliasIdentities.get(byAlias) ?? [])) {
+        if (attrs.variantKey !== aliasAttrs.variantKey) {
+          return linkVariant(db, options, raw, attrs, categoryId, identities, byAlias, true);
+        }
+        const owner = await attachAliasProductIdentities(db, byAlias, options.retailerId, identities, attrs);
+        const reviewQueued = await reviewPriceOutlier(db, options, raw, owner, null);
+        return { productId: owner, created: false, matched: true, via: "alias", reviewQueued, familyId: null };
       }
-      const owner = await attachAliasProductIdentities(db, byAlias, options.retailerId, identities, raw.title);
-      const reviewQueued = await reviewPriceOutlier(db, options, raw, owner, null);
-      return { productId: owner, created: false, matched: true, via: "alias", reviewQueued, familyId: null };
     }
   }
 
-  // 3. A title-derived model code: same model, different colour/storage/pack
-  //    is a variant of that family, not the head row. A shared spec code is
-  //    not identity when the families disagree ("AC1200" is a speed class).
+  // 3. A title-derived model code: same model, different colour is a variant
+  //    of that family, not the head row. A shared spec code is not identity
+  //    when the families disagree ("AC1200" is a speed class) or a hard axis
+  //    differs (8 kg is not the 9 kg sibling).
   if (byIdentity && byIdentity.kind === "model") {
     const headTitle = await productTitleOf(db, byIdentity.productId);
-    if (headTitle && joinBlock({ title: raw.title }, { title: headTitle }) === null) {
+    if (headTitle) {
       const headAttrs = matchAttributes(headTitle);
-      if (!sameSkuCompatible(attrs.fields, headAttrs.fields) && isVariantOf(attrs, headAttrs)) {
-        return linkVariant(db, options, raw, attrs, categoryId, identities, byIdentity.productId, headTitle);
+      if (joinBlock({ title: raw.title }, { title: headTitle }) === null) {
+        if (attrs.variantKey !== headAttrs.variantKey) {
+          return linkVariant(db, options, raw, attrs, categoryId, identities, byIdentity.productId);
+        }
+        const owner = await attachIdentities(db, byIdentity.productId, options.retailerId, identities, attrs);
+        await writeAlias(db, "title", raw.title, titleAliasKey(raw.title), owner, 0.99, "matcher", aliasBlocked);
+        const reviewQueued = await reviewPriceOutlier(db, options, raw, owner, null);
+        return { productId: owner, created: false, matched: true, via: "identity", reviewQueued, familyId: null };
       }
-      const owner = await attachIdentities(db, byIdentity.productId, options.retailerId, identities, raw.title);
-      await writeAlias(db, "title", raw.title, titleAliasKey(raw.title), owner, 0.99, "matcher", aliasBlocked);
-      const reviewQueued = await reviewPriceOutlier(db, options, raw, owner, null);
-      return { productId: owner, created: false, matched: true, via: "identity", reviewQueued, familyId: null };
     }
   }
 
   // 4. Attributes, through the join guards and the identity-conflict guard.
-  const rows = await candidateRows(db, attrs, categoryId, attrs.fields.brand || raw.brand || "");
+  const rows = await candidateRows(db, attrs);
   const storedIdentities = await globalIdentitiesOf(
     db,
     rows.map((row) => row.id),
@@ -581,18 +671,18 @@ export async function resolveCatalogProduct(
   const familyCandidates: { row: CandidateRow; attrs: MatchAttributes; score: number }[] = [];
   const conflictCandidates: { row: CandidateRow; attrs: MatchAttributes; score: number }[] = [];
   for (const row of rows) {
+    const candidateAttrs = matchAttributes(row.title_en);
     if (identityConflict(identities, storedIdentities.get(row.id) ?? [])) {
       // Two different barcodes/MPNs/part numbers: never one product.
-      conflictCandidates.push({ row, attrs: matchAttributes(row.title_en), score: 0 });
+      conflictCandidates.push({ row, attrs: candidateAttrs, score: 0 });
       continue;
     }
     if (row.title_en.trim().toLowerCase() === raw.title.trim().toLowerCase()) {
-      mergeCandidates.push({ row, attrs, score: 99 });
+      mergeCandidates.push({ row, attrs: candidateAttrs, score: 99 });
       continue;
     }
     if (joinBlock({ title: raw.title }, { title: row.title_en }) !== null) continue;
-    const candidateAttrs = matchAttributes(row.title_en);
-    if (sameSkuCompatible(attrs.fields, candidateAttrs.fields)) {
+    if (sameSkuForCatalog(attrs, candidateAttrs)) {
       mergeCandidates.push({ row, attrs: candidateAttrs, score: identityScore(attrs, candidateAttrs) });
     } else if (isVariantOf(attrs, candidateAttrs)) {
       familyCandidates.push({ row, attrs: candidateAttrs, score: identityScore(attrs, candidateAttrs) });
@@ -608,7 +698,7 @@ export async function resolveCatalogProduct(
     familyId: string | null,
     forceAlias = false,
   ): Promise<ResolveOutcome> => {
-    const owner = await attachIdentities(db, candidate.row.id, options.retailerId, identities, raw.title);
+    const owner = await attachIdentities(db, candidate.row.id, options.retailerId, identities, attrs);
     await writeAlias(db, "title", raw.title, titleAliasKey(raw.title), owner, confidence, "matcher", forceAlias);
     let reviewQueued = false;
     if (confidence < 0.8) {
@@ -637,7 +727,7 @@ export async function resolveCatalogProduct(
     };
   };
 
-  // 4. LLM adjudication only when the attribute gate cannot decide alone.
+  // 4b. LLM adjudication only when the attribute gate cannot decide alone.
   if (mergeCandidates.length > 0) {
     const best = mergeCandidates[0];
     if (best.score >= 99 || mergeCandidates.length === 1) {
@@ -667,34 +757,22 @@ export async function resolveCatalogProduct(
         }
         if (result.decision === "variant_of" && result.confidence >= 0.6) {
           const familyId = candidate.row.family_id ?? candidate.row.id;
-          const created = await createAndAttach(db, options, raw, categoryId, familyId, identities);
+          const created = await createAndAttach(db, options, raw, attrs, categoryId, familyId, identities);
           await writeAlias(db, "title", raw.title, titleAliasKey(raw.title), created.productId, result.confidence, "llm", aliasBlocked);
-          await enqueueReview(db, {
-            kind: "variant",
-            productId: created.productId,
-            candidateProductId: candidate.row.id,
-            retailerId: options.retailerId,
-            runId: options.runId,
-            title: raw.title,
-            candidateTitle: candidate.row.title_en,
-            confidence: result.confidence,
-            reason: result.reason || "adjudicated variant_of; family link needs a human check",
-            evidence: { familyId, fields: attrs.fields, candidateFields: candidate.attrs.fields },
-          });
           return {
             productId: created.productId,
             created: created.created,
             matched: created.matched,
             via: "llm",
-            reviewQueued: true,
+            reviewQueued: false,
             familyId,
           };
         }
       }
     }
     // No model, or the model refused every candidate: keep the new product and
-    // let a human decide the pair.
-    const created = await createAndAttach(db, options, raw, categoryId, null, identities);
+    // let a human decide the pair only when the titles themselves would join.
+    const created = await createAndAttach(db, options, raw, attrs, categoryId, null, identities);
     const productId = created.productId;
     await writeAlias(db, "title", raw.title, titleAliasKey(raw.title), productId, 0.6, "matcher", aliasBlocked);
     await enqueueReview(db, {
@@ -714,10 +792,15 @@ export async function resolveCatalogProduct(
     return { productId, created: created.created, matched: created.matched, via: "created", reviewQueued: true, familyId: null };
   }
 
-  // 5. No merge: a variant joins the family, otherwise a new product. A
-  //    conflicting stored identity is a decision for a human.
-  const queueConflict = async (productId: string, reason: string): Promise<boolean> => {
-    const other = conflictCandidates[0];
+  // 5. No merge: a colourway joins the family, otherwise a new product. An
+  //    identity disagreement that blocks an otherwise-clean join is a
+  //    decision for a human; a rule-decided separate product is not.
+  const queueConflict = async (productId: string): Promise<boolean> => {
+    const other = conflictCandidates.find(
+      (candidate) =>
+        joinBlock({ title: raw.title }, { title: candidate.row.title_en }) === null &&
+        sameSkuForCatalog(attrs, candidate.attrs),
+    );
     if (!other) return false;
     await enqueueReview(db, {
       kind: "conflict",
@@ -728,7 +811,7 @@ export async function resolveCatalogProduct(
       title: raw.title,
       candidateTitle: other.row.title_en,
       confidence: null,
-      reason,
+      reason: "stored identity disagrees with this listing, but the titles agree",
       evidence: {
         incomingIdentities: identities.filter((identity) => identity.scope === "global"),
         candidateIdentities: storedIdentities.get(other.row.id) ?? [],
@@ -741,28 +824,16 @@ export async function resolveCatalogProduct(
   if (familyCandidates.length > 0) {
     const family = familyCandidates[0];
     const familyId = family.row.family_id ?? family.row.id;
-    const created = await createAndAttach(db, options, raw, categoryId, familyId, identities);
+    const created = await createAndAttach(db, options, raw, attrs, categoryId, familyId, identities);
     await writeAlias(db, "title", raw.title, titleAliasKey(raw.title), created.productId, 0.85, "matcher", aliasBlocked);
-    await enqueueReview(db, {
-      kind: "variant",
-      productId: created.productId,
-      candidateProductId: family.row.id,
-      retailerId: options.retailerId,
-      runId: options.runId,
-      title: raw.title,
-      candidateTitle: family.row.title_en,
-      confidence: 0.85,
-      reason: "same family, different variant axis (storage/colour/pack); linked, not merged",
-      evidence: { familyId, fields: attrs.fields, candidateFields: family.attrs.fields },
-    });
-    const reviewQueued = await queueConflict(created.productId, "variant family shares no global identity");
-    return { productId: created.productId, created: created.created, matched: created.matched, via: "attributes", reviewQueued: true, familyId };
+    const reviewQueued = await queueConflict(created.productId);
+    return { productId: created.productId, created: created.created, matched: created.matched, via: "attributes", reviewQueued, familyId };
   }
 
-  const created = await createAndAttach(db, options, raw, categoryId, null, identities);
+  const created = await createAndAttach(db, options, raw, attrs, categoryId, null, identities);
   const productId = created.productId;
   await writeAlias(db, "title", raw.title, titleAliasKey(raw.title), productId, 0.9, "matcher", aliasBlocked);
-  let reviewQueued = await queueConflict(productId, "stored identity disagrees with this listing");
+  let reviewQueued = await queueConflict(productId);
   const brandName = raw.brand ? matchableTitle(raw.brand) : "";
   if (brandName && attrs.deviceCategory !== null && !isKnownBrand(brandName)) {
     await enqueueReview(db, {

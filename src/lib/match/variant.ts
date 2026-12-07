@@ -1,0 +1,216 @@
+/**
+ * Matcher v3 — variant axes and bundles (Recovery Plan §3.3 item 2).
+ *
+ * A product row is one sellable variant. Capacity (kg / L / CFT), storage
+ * (GB / TB), screen size, model number and pack size each separate products;
+ * colour is the only axis that may differ inside a product family (the family
+ * head and its colourways are linked through `products.family_id`).
+ *
+ * A bundle ("A + B", "bundle", "combo", or a title naming two manufacturer
+ * codes) is its own product and never joins a single item.
+ *
+ * Everything here is read from the two fetched titles; nothing is catalog
+ * data. `variantAxesConflict` can only REFUSE a join, never create one.
+ */
+import { canonicalFields, canonicalTokens, modelNumbersAgree } from "@/lib/collect/canonical-product";
+import { matchableTitle } from "@/lib/match/normalize";
+
+export interface VariantAxes {
+  brand: string;
+  modelLine: string;
+  platform: string;
+  modelNumber: string;
+  storage: string;
+  capacity: string;
+  screenSize: string;
+  packSize: string;
+  colour: string;
+  bundle: boolean;
+}
+
+/** Colour words retailers use as a standalone colourway name. The canonical
+ *  colour scan knows them as modifiers ("Midnight Black" → black); when one
+ *  stands alone it is still the colour, not part of the model line. */
+const STANDALONE_COLOURS = new Set([
+  "midnight", "starlight", "sky", "cosmic", "titanium", "phantom",
+]);
+
+/** A screen size stated in inches: `6.3"`, `6.9-inch`, `55 inch`. */
+const SCREEN_RE = /(\d{1,2}(?:\.\d+)?)\s*(?:[-–]\s*)?(?:inch(?:es)?|in\b|["”″])/i;
+
+/** Pack counts: `2 x 400 ml`, `pack of 3`, `24 tablets`, `24's`. */
+const PACK_MULTIPLIER_RE = /(?:pack\s+of\s+)?(\d{1,3})\s*[x×]\s*\d+(?:\.\d+)?\s*(?:ml|l|g|kg|cl)\b/i;
+const PACK_OF_RE = /\bpack\s+of\s+(\d{1,3})\b/i;
+const PACK_COUNT_RE = /(\d{1,3})\s*(?:pcs|pieces|tablets|tabs|sheets|count)\b/i;
+const PACK_APOSTROPHE_RE = /(\d{1,3})'s\b/i;
+
+/** A second product introduced after "with": a device noun, a charger/cover,
+ *  or a manufacturer code. "with 10-Core CPU" and "with Box" are not bundles. */
+const DEVICE_NOUNS_RE =
+  /\b(washing machine|washer|dryer|refrigerator|fridge|freezer|television|tv|soundbar|speaker|headphones|earbuds|controller|console|game|monitor|laptop|phone|tablet|watch|vacuum|air fryer|oven|microwave|dishwasher|air conditioner|camera|printer|router|keyboard|mouse|ssd|power bank|charger|stand|cover|case|bag)\b/i;
+
+const BUNDLE_WORD_RE = /\b(bundle|combo)\b/i;
+
+/** Manufacturer-code-shaped tokens (letters AND digits, length >= 5) that are
+ *  not a storage/capacity spelling. Two of them in one title name two
+ *  products, not one. */
+const CODE_SHAPE_RE = /^[a-z]{1,6}\d{2,}[a-z0-9]*$|^\d{2,}[a-z]{2,}[a-z0-9]*$/;
+const STORAGE_CAPACITY_RE = /^\d+(?:\.\d+)?(?:gb|tb|kg|l|ml|cft|cl|btu|ton)$/;
+
+function screenSizeOf(title: string): string {
+  // Retailers spell a decimal size with a space where the dot belongs
+  // ("13 6 inch"), exactly like capacity extraction already folds it.
+  const folded = title.replace(/(\d+)\s+(\d{1,2})\s*(?:[-–]\s*)?(inch(?:es)?|in\b|["”″])/gi, "$1.$2 $3");
+  const match = SCREEN_RE.exec(folded);
+  if (!match) return "";
+  const value = Number(match[1]);
+  if (!Number.isFinite(value) || value <= 0 || value > 120) return "";
+  return `${value}in`;
+}
+
+function packSizeOf(title: string): string {
+  for (const re of [PACK_MULTIPLIER_RE, PACK_OF_RE, PACK_COUNT_RE, PACK_APOSTROPHE_RE]) {
+    const match = re.exec(title);
+    if (match) return String(Number(match[1]));
+  }
+  return "";
+}
+
+/** The manufacturer codes a title prints, deduped. */
+function codeTokens(title: string): string[] {
+  const codes = new Set<string>();
+  for (const token of canonicalTokens(title)) {
+    if (token.length < 5) continue;
+    if (STORAGE_CAPACITY_RE.test(token)) continue;
+    if (!CODE_SHAPE_RE.test(token)) continue;
+    codes.add(token);
+  }
+  return [...codes];
+}
+
+/** A second product after "with": a device noun or a code the first product
+ *  does not name. */
+function withBundle(title: string): boolean {
+  const match = /\bwith\b/i.exec(title);
+  if (!match) return false;
+  const after = title.slice(match.index + match[0].length);
+  if (DEVICE_NOUNS_RE.test(after)) return true;
+  return codeTokens(after).length > 0;
+}
+
+/** True when the title names a bundle rather than one sellable item. */
+export function isBundleTitle(title: string): boolean {
+  const folded = matchableTitle(title);
+  // " + " separates two products; "BLACK+DECKER" is one brand lockup.
+  if (/\s\+\s/.test(folded)) return true;
+  if (BUNDLE_WORD_RE.test(folded)) return true;
+  if (withBundle(folded)) return true;
+  // Two manufacturer codes are two products only when a separator actually
+  // puts them in different halves of the title ("A & B", "A, B", "A and B").
+  const segments = folded.split(/\s*(?:\+|&|\band\b)\s*/i);
+  if (segments.length >= 2) {
+    const coded = segments.filter((segment) => codeTokens(segment).length > 0).length;
+    if (coded >= 2) return true;
+  }
+  return false;
+}
+
+/** The standalone colour a title states, when the canonical colour scan left
+ *  the field empty because the word is a modifier ("… - Midnight"). */
+function standaloneColourOf(title: string): string {
+  for (const token of canonicalTokens(title)) {
+    if (STANDALONE_COLOURS.has(token)) return token;
+  }
+  return "";
+}
+
+/** The model line without a standalone colour word that the canonical scan
+ *  could not recognize (it would otherwise fork one colourway's family). */
+function cleanedModelLine(modelLine: string, colour: string): string {
+  if (!colour || !STANDALONE_COLOURS.has(colour)) return modelLine;
+  return modelLine
+    .split(" ")
+    .filter((token) => token !== colour)
+    .join(" ")
+    .trim();
+}
+
+export function variantAxesOf(title: string): VariantAxes {
+  const folded = matchableTitle(title);
+  const fields = canonicalFields(folded);
+  const colour = fields.color || standaloneColourOf(folded);
+  return {
+    brand: fields.brand,
+    modelLine: cleanedModelLine(fields.modelLine, colour),
+    platform: fields.platform,
+    modelNumber: fields.modelNumber,
+    storage: fields.storage,
+    capacity: fields.capacity,
+    screenSize: screenSizeOf(folded),
+    packSize: packSizeOf(folded),
+    colour,
+    bundle: isBundleTitle(folded),
+  };
+}
+
+/** The family one title belongs to: brand + model line + platform. Colour is
+ *  deliberately absent, so its colourways share the family. */
+export function familyKeyOf(axes: VariantAxes): string {
+  return [axes.brand, axes.modelLine, axes.platform].filter((value) => value !== "").join("|");
+}
+
+/** The sellable variant inside that family. */
+export function variantKeyOf(axes: VariantAxes): string {
+  return [
+    axes.modelNumber,
+    axes.storage,
+    axes.capacity,
+    axes.screenSize,
+    axes.packSize,
+    axes.bundle ? "bundle" : "",
+    axes.colour,
+  ]
+    .filter((value) => value !== "")
+    .join("|");
+}
+
+function bothStatedDiffer(a: string, b: string): boolean {
+  return a !== "" && b !== "" && a !== b;
+}
+
+/**
+ * True when two listings cannot be one product row because a variant axis
+ * disagrees. A missing axis is unknown and never blocks; colour is excluded
+ * here because a different colour is a variant of the same family.
+ */
+export function variantAxesConflict(a: VariantAxes, b: VariantAxes): boolean {
+  // A bundle is its own product: it never joins a single item, and two
+  // bundles are compared by the rest of their tuple.
+  if (a.bundle !== b.bundle) return true;
+  if (bothStatedDiffer(a.capacity, b.capacity)) return true;
+  if (bothStatedDiffer(a.storage, b.storage)) return true;
+  if (bothStatedDiffer(a.screenSize, b.screenSize)) return true;
+  if (bothStatedDiffer(a.packSize, b.packSize)) return true;
+  if (a.modelNumber !== "" && b.modelNumber !== "" && !modelNumbersAgree(a.modelNumber, b.modelNumber)) {
+    return true;
+  }
+  return false;
+}
+
+/** True when the two listings state different colours (a family variant). */
+export function colourDiffers(a: VariantAxes, b: VariantAxes): boolean {
+  return bothStatedDiffer(a.colour, b.colour);
+}
+
+/** The axes a catalog row/offer stores for the integrity check. */
+export function axesEvidence(axes: VariantAxes): Record<string, string | boolean> {
+  return {
+    capacity: axes.capacity,
+    storage: axes.storage,
+    model: axes.modelNumber,
+    screen: axes.screenSize,
+    pack: axes.packSize,
+    bundle: axes.bundle,
+    colour: axes.colour,
+  };
+}

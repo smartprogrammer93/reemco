@@ -11,6 +11,7 @@ import type { CatalogDb } from "@/lib/catalog/db";
 import { enrichCreatedProduct, gtinOf, type RetailerContext } from "@/lib/enrich/store";
 import { sourcePathOf } from "@/lib/enrich/source-map";
 import type { Adjudicator } from "@/lib/match/adjudicate";
+import { axesOf } from "@/lib/match/attributes";
 import { resolveCatalogProduct, type ResolveVia } from "@/lib/match/resolve";
 import {
   kwd3,
@@ -71,6 +72,7 @@ export async function storeRawProduct(
   const warranty: WarrantyType =
     raw.warrantyType && WARRANTY_TYPES.has(raw.warrantyType) ? raw.warrantyType : "unknown";
   const observedAt = raw.fetchedAt.toISOString();
+  const axes = JSON.stringify(axesOf(raw.title));
 
   return db.transaction(async (tx) => {
     const resolved = await resolveCatalogProduct(
@@ -120,7 +122,7 @@ export async function storeRawProduct(
             set product_id = $2, source_url = $3, price_kwd = $4, was_price_kwd = $5,
                 in_stock = $6, delivery_fee_kwd = $7, delivery_eta = $8,
                 payment_methods = $9, warranty_type = $10, fetched_at = $11,
-                run_id = $12, last_seen_at = now(), updated_at = now()
+                run_id = $12, axes = $13::jsonb, last_seen_at = now(), updated_at = now()
           where id = $1`,
         [
           offerId,
@@ -135,6 +137,7 @@ export async function storeRawProduct(
           warranty,
           observedAt,
           options.runId,
+          axes,
         ],
       );
     } else {
@@ -142,8 +145,8 @@ export async function storeRawProduct(
         `insert into offers
            (retailer_id, product_id, external_id, source_url, price_kwd, was_price_kwd,
             in_stock, delivery_fee_kwd, delivery_eta, payment_methods, warranty_type,
-            fetched_at, run_id)
-         values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)
+            fetched_at, run_id, axes)
+         values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14::jsonb)
          returning id`,
         [
           options.retailerId,
@@ -159,6 +162,7 @@ export async function storeRawProduct(
           warranty,
           observedAt,
           options.runId,
+          axes,
         ],
       );
       offerId = inserted.rows[0].id;

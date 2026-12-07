@@ -75,6 +75,7 @@ const [
   { runDueJobs, registerSources, backfillCommercialPolicies },
   { registeredSources },
   { processPendingImages, requeueTransientImageFailures },
+  { runMatcherRematchIfNeeded },
   { closeOrphanedRuns },
   { dispatchPriceAlerts },
   { sendWeeklyDigest },
@@ -90,6 +91,7 @@ const [
   import("../src/lib/retailers/worker.ts"),
   import("../src/lib/retailers/registry.ts"),
   import("../src/lib/images/store.ts"),
+  import("../src/lib/match/rematch.ts"),
   import("../src/lib/catalog/runs.ts"),
   import("../src/lib/alerts/dispatch.ts"),
   import("../src/lib/alerts/digest.ts"),
@@ -177,6 +179,11 @@ async function main() {
   // The schema is applied before the queue runs; a failed migration exits and
   // the container restarts, so the worker never drains an unmigrated catalog.
   await applyMigrations(db);
+  if (mode === "--rematch") {
+    log("rematch", { report: await runMatcherRematchIfNeeded(db, { log, force: true }) });
+    await db.close();
+    return;
+  }
   const sources = registeredSources();
   await registerSources(db, sources);
   log("sources-registered", { sources: sources.map((source) => source.slug) });
@@ -252,6 +259,16 @@ async function main() {
     return;
   }
 
+  // Matcher v3 — re-resolve the whole stored catalog once per matcher version.
+  // Runs inside one transaction, so the shelf keeps serving the old catalog
+  // until the rebuild commits. A failed rebuild rolls back and the next worker
+  // start retries it; ingest continues either way.
+  try {
+    const report = await runMatcherRematchIfNeeded(db, { log });
+    if (report) log("rematch", { before: report.before, after: report.after, items: report.items });
+  } catch (error) {
+    log("rematch-skipped", { error: error instanceof Error ? error.message : String(error) });
+  }
   log("worker-started", { sources: sources.length });
   // This process is the only long-running ingest worker, so a `running` run or
   // job here was left by a killed predecessor. Close the run as partial so

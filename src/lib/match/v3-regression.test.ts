@@ -1,0 +1,212 @@
+/**
+ * Matcher v3 regression — the live-data cases the board named on 2026-12-07.
+ *
+ * These pin the join rules the catalog rebuild applies: a washer cluster
+ * split by capacity, bundles kept off single items, the same iPhone joined
+ * across stores, screen/pack axes separated, and identifier spellings folded
+ * (region suffixes, separators). The last test runs the real rebuild against
+ * an in-process Postgres and proves the old merged row is split and the
+ * capacity/model integrity check is 0.
+ */
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { applyMigrations } from "@/lib/catalog/migrate";
+import { createPgliteCatalogDb, type PgliteDb } from "@/lib/catalog/pglite";
+import { upsertRetailer } from "@/lib/catalog/retailers";
+import { startRun } from "@/lib/catalog/runs";
+import { storeRawProduct } from "@/lib/catalog/ingest";
+import { SHOPIFY_POLITENESS } from "@/lib/retailers/politeness";
+import type { RawProduct } from "@/lib/retailers/types";
+import { matchAttributes, sameSkuForCatalog, isVariantOf } from "@/lib/match/attributes";
+import { codesAgree, normalizeIdentity } from "@/lib/match/identity";
+import { integrityViolations, rematchCatalog } from "@/lib/match/rematch";
+import { isBundleTitle, variantAxesConflict, variantAxesOf } from "@/lib/match/variant";
+
+let db: PgliteDb;
+let blinkId: string;
+let quadraId: string;
+let luluId: string;
+let runId: string;
+
+beforeAll(async () => {
+  db = await createPgliteCatalogDb();
+  await applyMigrations(db);
+});
+
+afterAll(async () => {
+  await db.close();
+});
+
+beforeEach(async () => {
+  await db.exec(
+    "truncate retailers, products, product_identities, offers, price_history, images, raw_offers, ingest_runs, ingest_jobs, aliases, review_queue, matcher_state restart identity cascade",
+  );
+  blinkId = (
+    await upsertRetailer(db, {
+      slug: "blink",
+      name: "Blink",
+      baseUrl: "https://blink.com.kw",
+      sourceKind: "shopify_json",
+      politeness: SHOPIFY_POLITENESS,
+    })
+  ).id;
+  quadraId = (
+    await upsertRetailer(db, {
+      slug: "quadra",
+      name: "Quadra",
+      baseUrl: "https://quadrastores.com",
+      sourceKind: "shopify_json",
+      politeness: SHOPIFY_POLITENESS,
+    })
+  ).id;
+  luluId = (
+    await upsertRetailer(db, {
+      slug: "lulu",
+      name: "Lulu",
+      baseUrl: "https://gcc.luluhypermarket.com",
+      sourceKind: "platform_api",
+      politeness: SHOPIFY_POLITENESS,
+    })
+  ).id;
+  await startRun(db, blinkId, "full");
+});
+
+function raw(title: string, overrides: Partial<RawProduct> = {}): RawProduct {
+  return {
+    externalId: `item:${title.slice(0, 24)}`,
+    sourceUrl: "https://retailer.example/product",
+    title,
+    brand: undefined,
+    identities: [],
+    imageUrls: [],
+    priceKwd: "10.000",
+    inStock: true,
+    fetchedAt: new Date("2026-12-07T09:00:00Z"),
+    ...overrides,
+  };
+}
+
+async function store(retailerId: string, item: RawProduct) {
+  const run = await startRun(db, retailerId, "full");
+  return storeRawProduct(db, { retailerId, runId: run }, item);
+}
+
+describe("variant axes", () => {
+  it("separates the washer cluster by capacity", () => {
+    const eight = variantAxesOf("Samsung Washer - 8kg / 1400 rpm / White");
+    const eleven = variantAxesOf("Samsung Washer LED 11 kg 700 rpm Black Caviar");
+    expect(eight.capacity).toBe("8kg");
+    expect(eleven.capacity).toBe("11kg");
+    expect(variantAxesConflict(eight, eleven)).toBe(true);
+    expect(sameSkuForCatalog(matchAttributes("Samsung Washer - 8kg / 1400 rpm / White"), matchAttributes("Samsung Washer LED 11 kg 700 rpm Black Caviar"))).toBe(false);
+  });
+
+  it("separates the 18 kg model from the 8 kg model even when titles share words", () => {
+    const eight = matchAttributes("Samsung Washer - 8kg / 1400 rpm / White");
+    const eighteen = matchAttributes("SAMSUNG TOP LOAD WASHER 18KG 700RPM WA80F18B9BGK BLACK");
+    expect(sameSkuForCatalog(eight, eighteen)).toBe(false);
+    expect(isVariantOf(eight, eighteen)).toBe(false);
+  });
+
+  it("keeps two 8 kg colourways in one family but not one product", () => {
+    const white = matchAttributes("Samsung Washer - 8kg / 1400 rpm / White");
+    const black = matchAttributes("Samsung Washer - 8kg / 1200 rpm / Black");
+    expect(sameSkuForCatalog(white, black)).toBe(false);
+    expect(isVariantOf(white, black)).toBe(true);
+  });
+
+  it("separates a screen size and a pack size", () => {
+    expect(
+      sameSkuForCatalog(
+        matchAttributes("Samsung 55 inch Neo QLED 4K QN70H Smart TV"),
+        matchAttributes("Samsung 65 inch Neo QLED 4K QN70H Smart TV"),
+      ),
+    ).toBe(false);
+    expect(
+      sameSkuForCatalog(
+        matchAttributes("Panadol Extra 24 Tablets"),
+        matchAttributes("Panadol Extra 48 Tablets"),
+      ),
+    ).toBe(false);
+  });
+
+  it("never treats a bundle as one item", () => {
+    expect(isBundleTitle("SAMSUNG REFRIGERATOR 27 CFT RT75DG7A10S9 + WASHER WW80FG5L32")).toBe(true);
+    expect(isBundleTitle("SAMSUNG 11KG WASHER WW11BB944DGB + 9KG DRYER DV90BB9445GB")).toBe(true);
+    expect(isBundleTitle("Sony PlayStation 5 Slim Disc Console + DualSense Controller")).toBe(true);
+    expect(isBundleTitle("BLACK+DECKER Steam Iron 1750W")).toBe(false);
+    expect(isBundleTitle("Samsung 75-inch Neo QLED 4K QN70H Smart TV")).toBe(false);
+  });
+});
+
+describe("identifier normalization", () => {
+  it("folds case, separators and a region suffix", () => {
+    expect(normalizeIdentity("mpn", "UA75U8000FU/XZN")).toBe("UA75U8000FU");
+    expect(normalizeIdentity("mpn", "ua75u8000fu")).toBe("UA75U8000FU");
+    expect(codesAgree("UA75U8000FU", "UA75U8000FUXZN")).toBe(true);
+    expect(codesAgree("SM-S948B-256-BLK", "SMS948B256BLK")).toBe(true);
+  });
+
+  it("keeps a retailer SKU's own spelling", () => {
+    expect(normalizeIdentity("sku", "BLINK-ONLY-1")).toBe("BLINK-ONLY-1");
+  });
+});
+
+describe("resolve — live cross-store cases", () => {
+  it("joins the same iPhone 17 Pro 256 GB colour across three stores", async () => {
+    const lulu = await store(luluId, raw("Apple iPhone 17 Pro 6.3\" 256GB - Silver"));
+    const astore = await store(quadraId, raw("Apple iPhone 17 Pro 256 GB Silver"));
+    const best = await store(blinkId, raw("Apple iPhone 17 Pro 256 GB 12 GB RAM 6.3 inch ESIM - Silver"));
+    expect(astore.productId).toBe(lulu.productId);
+    expect(best.productId).toBe(lulu.productId);
+    expect(best.productMatched).toBe(true);
+  });
+
+  it("keeps Cosmic Orange apart from Silver", async () => {
+    const silver = await store(luluId, raw("Apple iPhone 17 Pro 6.3\" 256GB - Silver"));
+    const orange = await store(quadraId, raw("Apple iPhone 17 Pro 6.3\" 256GB - Cosmic Orange"));
+    expect(orange.productId).not.toBe(silver.productId);
+    const family = await db.query<{ family_id: string | null }>(
+      "select family_id from products where id = $1",
+      [orange.productId],
+    );
+    expect(family.rows[0]?.family_id).toBe(silver.productId);
+  });
+
+  it("does not join a bundle to the single item", async () => {
+    const single = await store(blinkId, raw("SAMSUNG REFRIGERATOR 27 CFT RT75DG7A10S9"));
+    const bundle = await store(quadraId, raw("SAMSUNG REFRIGERATOR 27 CFT RT75DG7A10S9 + WASHER WW80FG5L32"));
+    expect(bundle.productId).not.toBe(single.productId);
+    expect(bundle.productCreated).toBe(true);
+  });
+});
+
+describe("catalog rebuild", () => {
+  it("splits an old merged washer row and leaves the integrity check at 0", async () => {
+    const eight = await store(blinkId, raw("Samsung Washer - 8kg / 1400 rpm / White", { priceKwd: "144.000" }));
+    const eleven = await store(quadraId, raw("Samsung Washer LED 11 kg 700 rpm Black Caviar", { priceKwd: "149.000" }));
+    // Simulate the old catalog: both offers were attached to the 8 kg row.
+    await db.query("update offers set product_id = $1 where product_id = $2", [eight.productId, eleven.productId]);
+    await db.query("update products set status = 'archived' where id = $1", [eleven.productId]);
+
+    const report = await rematchCatalog(db);
+    const rows = await db.query<{ external_id: string; product_id: string }>(
+      "select external_id, product_id from offers order by external_id",
+    );
+    expect(new Set(rows.rows.map((row) => row.product_id)).size).toBe(2);
+    expect(report.violations).toEqual({
+      capacity_mix: 0,
+      storage_mix: 0,
+      model_mix: 0,
+      size_mix: 0,
+      bundle_mix: 0,
+    });
+    expect(await integrityViolations(db)).toEqual({
+      capacity_mix: 0,
+      storage_mix: 0,
+      model_mix: 0,
+      size_mix: 0,
+      bundle_mix: 0,
+    });
+    expect(report.items).toBe(2);
+  });
+});

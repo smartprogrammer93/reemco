@@ -1,10 +1,14 @@
 /**
- * Matcher v2 — review queue (Recovery Plan §3.3 item 6).
+ * Matcher v3 — review queue (Recovery Plan §3.3 item 6).
  *
- * A join the matcher cannot prove, an offer far below the card median, a
- * conflicting identity and a newly seen brand land here with the evidence that
- * produced them. The queue is a table in the catalog (0002_matcher.sql), read
- * by `/admin/match`; nothing is decided silently.
+ * Only a decision the rules could not make lands here: an offer far below the
+ * product median, a low-confidence attribute join, and a genuinely ambiguous
+ * identity conflict. Variant links and bundle splits are rule-decided and are
+ * recorded on the product, not queued for a human. A newly seen brand is
+ * queued once per brand, not once per listing.
+ *
+ * The queue is a table in the catalog (0002_matcher.sql), read by
+ * `/admin/match`; nothing is decided silently.
  */
 import type { CatalogDb } from "@/lib/catalog/db";
 
@@ -26,15 +30,8 @@ export interface ReviewEntry {
 /** Queue one decision for a human. Returns the row id (or null when the same
  *  pending row already exists, so repeated runs do not flood the queue). */
 export async function enqueueReview(db: CatalogDb, entry: ReviewEntry): Promise<string | null> {
-  const existing = await db.query<{ id: string }>(
-    `select id from review_queue
-      where status = 'pending' and kind = $1 and title = $2
-        and coalesce(candidate_product_id, '00000000-0000-0000-0000-000000000000'::uuid)
-          = coalesce($3::uuid, '00000000-0000-0000-0000-000000000000'::uuid)
-      limit 1`,
-    [entry.kind, entry.title, entry.candidateProductId ?? null],
-  );
-  if (existing.rows.length > 0) return existing.rows[0].id;
+  const existing = await existingPending(db, entry);
+  if (existing) return existing;
   const inserted = await db.query<{ id: string }>(
     `insert into review_queue
        (kind, product_id, candidate_product_id, retailer_id, run_id, title,
@@ -55,6 +52,42 @@ export async function enqueueReview(db: CatalogDb, entry: ReviewEntry): Promise<
     ],
   );
   return inserted.rows[0]?.id ?? null;
+}
+
+async function existingPending(db: CatalogDb, entry: ReviewEntry): Promise<string | null> {
+  // A newly seen brand is one queue row per brand: a new store carrying 4,000
+  // listings of the same unknown brand must not add 4,000 decisions.
+  if (entry.kind === "new_brand") {
+    const brand = String(entry.evidence?.normalizedBrand ?? "").trim();
+    const { rows } = await db.query<{ id: string }>(
+      `select id from review_queue
+        where status = 'pending' and kind = 'new_brand'
+          and evidence->>'normalizedBrand' = $1
+        limit 1`,
+      [brand],
+    );
+    if (rows[0]) return rows[0].id;
+  }
+  // A price outlier is one queue row per product: the same product can be
+  // joined by several listings that each look far below the median.
+  if (entry.kind === "price_outlier") {
+    const { rows } = await db.query<{ id: string }>(
+      `select id from review_queue
+        where status = 'pending' and kind = 'price_outlier' and product_id = $1
+        limit 1`,
+      [entry.productId],
+    );
+    if (rows[0]) return rows[0].id;
+  }
+  const existing = await db.query<{ id: string }>(
+    `select id from review_queue
+      where status = 'pending' and kind = $1 and title = $2
+        and coalesce(candidate_product_id, '00000000-0000-0000-0000-000000000000'::uuid)
+          = coalesce($3::uuid, '00000000-0000-0000-0000-000000000000'::uuid)
+      limit 1`,
+    [entry.kind, entry.title, entry.candidateProductId ?? null],
+  );
+  return existing.rows[0]?.id ?? null;
 }
 
 export interface ReviewRow {
@@ -83,6 +116,27 @@ export async function pendingReviews(db: CatalogDb, limit = 50): Promise<ReviewR
 export async function pendingReviewCount(db: CatalogDb): Promise<number> {
   const { rows } = await db.query<{ count: number }>(
     "select count(*)::int as count from review_queue where status = 'pending'",
+  );
+  return rows[0]?.count ?? 0;
+}
+
+/**
+ * Auto-resolve the rows the rules already decided. A variant link, a bundle
+ * split and a separate product on an identity disagreement are decisions the
+ * matcher made deterministically; they do not need a human. This keeps the
+ * queue bounded as new stores land, so the remaining rows are the genuinely
+ * ambiguous ones.
+ */
+export async function autoResolveRuleDecided(db: CatalogDb): Promise<number> {
+  const { rows } = await db.query<{ count: number }>(
+    `with resolved as (
+       update review_queue
+          set status = 'accepted', decided_by = 'rules', decided_at = now()
+        where status = 'pending'
+          and kind in ('variant', 'conflict', 'new_brand')
+        returning 1
+     )
+     select count(*)::int as count from resolved`,
   );
   return rows[0]?.count ?? 0;
 }

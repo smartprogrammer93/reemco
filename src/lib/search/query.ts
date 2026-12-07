@@ -12,6 +12,7 @@
  * only curated terms are expanded.
  */
 import { arabicQueryAlias } from "@/lib/arabic-lexicon";
+import { normalizedCode } from "@/lib/match/identity";
 import { parseQueryConstraints, type QueryConstraints } from "./constraints";
 import { normalizeSearchText, tokenizeSearchText } from "./normalize";
 import { expansionFor, isAccessoryQuery } from "./synonyms";
@@ -280,11 +281,18 @@ export function buildSearchQuery(raw: string): SearchQuery {
     if (sideQueries.length >= 2) tsquery = sideQueries.join(" | ");
   }
 
-  const modelTokens = [...new Set([
+  const rawModelTokens = [...new Set([
     ...modelIdentityTokens(trimmed),
     ...modelIdentityTokens(base),
     ...tokens.filter((token) => /^[a-z]+\d+[a-z0-9]*$/i.test(token) || /^\d+[a-z]+$/i.test(token)),
-  ])].map((token) => token.toUpperCase());
+  ])];
+  // The catalog stores a manufacturer code with separators and a region
+  // suffix folded ("CFI-2000" → "CFI2000"), so the identity lookup needs the
+  // folded spelling too; the raw spelling stays for title ranking.
+  const modelTokens = [...new Set([
+    ...rawModelTokens.map((token) => token.toUpperCase()),
+    ...rawModelTokens.map((token) => normalizedCode(token)),
+  ])];
 
   // A model-family token plus a generation/spec number is a model query, even
   // when the number is bare ("iphone 17 pro", "galaxy s24", "macbook air m4").

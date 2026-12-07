@@ -368,8 +368,9 @@ describe("resolve — colour and pack variants (board 2026-12-06)", () => {
       [silver.productId],
     );
     expect(rows.rows[0]?.family_id).toBe(black.productId);
+    // A colourway is rule-decided: it is linked to the family, not queued.
     const reviews = await pendingReviews(db);
-    expect(reviews.some((row) => row.kind === "variant")).toBe(true);
+    expect(reviews.some((row) => row.kind === "variant")).toBe(false);
   });
 
   it("never merges a single pack across a pack multiplier", async () => {

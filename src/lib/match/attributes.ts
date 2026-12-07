@@ -1,5 +1,5 @@
 /**
- * Matcher v2 — normalized attributes (Recovery Plan §3.3 item 2).
+ * Matcher v3 — normalized attributes (Recovery Plan §3.3 item 2).
  *
  * After identities, the matcher reads the title's normalized attributes:
  * brand + model family + storage + colour + region/condition, plus the
@@ -7,45 +7,67 @@
  * already applies (`canonicalFields`) read through the bilingual fold, so an
  * Arabic and an English spelling of one SKU land on one tuple.
  *
- * A variant is the same family in another storage/colour/capacity: it keeps
- * its own product row and is linked to the family head (`family_id`), which is
- * what lets the results page render one card with a selector (§3.3 item 8).
+ * Matcher v3 adds the hard variant axes (capacity, screen size, pack size,
+ * model number and bundle state). A product row is one sellable variant:
+ * only colour may differ inside a family, and the colourway keeps its own row
+ * linked to the family head (`family_id`), which is what lets the results page
+ * render one card with a selector (§3.3 item 8).
  */
-import { canonicalFields, type CanonicalFields } from "@/lib/collect/canonical-product";
+import {
+  canonicalFields,
+  sameSkuCompatible,
+  type CanonicalFields,
+} from "@/lib/collect/canonical-product";
 import {
   categoryGuardAllows,
   consumableCategoriesOf,
   deviceCategoryOf,
 } from "@/lib/collect/category-guard";
 import { matchableTitle } from "./normalize";
+import {
+  axesEvidence,
+  colourDiffers,
+  familyKeyOf,
+  variantAxesConflict,
+  variantAxesOf,
+  variantKeyOf,
+  type VariantAxes,
+} from "@/lib/match/variant";
 
 export interface MatchAttributes {
+  /** The bilingual-folded title this tuple was read from. */
+  title: string;
   fields: CanonicalFields;
   /** The device category the title names, or null. */
   deviceCategory: string | null;
   /** Consumable aisles the title names (grocery/pharmacy/household). */
   consumableCategories: string[];
-  /** Same family regardless of storage/colour/capacity. */
+  /** Same family regardless of colour. */
   familyKey: string;
   /** The variant inside that family. */
   variantKey: string;
+  /** The hard variant axes, for the refusal gate and the catalog columns. */
+  axes: VariantAxes;
 }
 
 export function matchAttributes(title: string): MatchAttributes {
   const fields = canonicalFields(matchableTitle(title));
-  const familyKey = [fields.brand, fields.modelLine, fields.platform]
-    .filter((value) => value !== "")
-    .join("|");
-  const variantKey = [fields.storage, fields.color, fields.capacity]
-    .filter((value) => value !== "")
-    .join("|");
+  const axes = variantAxesOf(title);
   return {
+    title: matchableTitle(title),
     fields,
     deviceCategory: deviceCategoryOf(title),
     consumableCategories: [...consumableCategoriesOf(title)],
-    familyKey,
-    variantKey,
+    familyKey: familyKeyOf(axes),
+    variantKey: variantKeyOf(axes),
+    axes,
   };
+}
+
+/** The jsonb the catalog stores per offer for the capacity/model integrity
+ *  check (`/api/catalog/audit`). */
+export function axesOf(title: string): Record<string, string | boolean> {
+  return axesEvidence(variantAxesOf(title));
 }
 
 /**
@@ -56,10 +78,28 @@ export function sameCategory(aTitle: string, bTitle: string): boolean {
   return categoryGuardAllows(aTitle, bTitle);
 }
 
-/** Same family, different variant: storage/colour/capacity differ. */
+/** Same family, different variant: a hard axis or the colour differs. */
 export function isVariantOf(a: MatchAttributes, b: MatchAttributes): boolean {
   if (a.familyKey === "" || a.familyKey !== b.familyKey) return false;
+  // A bundle is its own family, never a variant of the single item.
+  if (a.axes.bundle !== b.axes.bundle) return false;
+  // Storage/capacity/screen/pack differences are variants of one family: each
+  // keeps its own product row, linked to the head (the selector the plan
+  // wants). The same-SKU rule above is what keeps prices inside a variant.
   return a.variantKey !== b.variantKey;
+}
+
+/**
+ * Matcher v3 — the catalog join rule: same sellable variant, no hard axis
+ * conflict, no colour difference. Title similarity alone may only join when
+ * brand, model family and every variant attribute agree.
+ */
+export function sameSkuForCatalog(a: MatchAttributes, b: MatchAttributes): boolean {
+  if (variantAxesConflict(a.axes, b.axes)) return false;
+  if (colourDiffers(a.axes, b.axes)) return false;
+  return (
+    a.fields.brand === b.fields.brand || a.fields.brand === "" || b.fields.brand === ""
+  ) && sameSkuCompatible(a.fields, b.fields);
 }
 
 /**
@@ -76,6 +116,8 @@ export function identityScore(a: MatchAttributes, b: MatchAttributes): number {
     [a.fields.color, b.fields.color],
     [a.fields.capacity, b.fields.capacity],
     [a.fields.modelNumber, b.fields.modelNumber],
+    [a.axes.screenSize, b.axes.screenSize],
+    [a.axes.packSize, b.axes.packSize],
   ];
   for (const [x, y] of pairs) if (x !== "" && x === y) score += 1;
   return score;

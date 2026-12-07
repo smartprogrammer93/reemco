@@ -28,7 +28,15 @@ export interface MatchIdentity {
   scope: IdentityScope;
 }
 
-/** Normalize an upstream identity; returns null when the value cannot be trusted. */
+/**
+ * Normalize an upstream identity; returns null when the value cannot be trusted.
+ *
+ * Matcher v3 — a manufacturer code is compared across stores that spell it
+ * differently: case, spaces, dashes and region suffixes (`/XZN`, `-XSA`). The
+ * normal form removes those separators and the trailing Kuwait/GCC region
+ * code, so "UA75U8000FU/XZN" and "ua75u8000fu" are one identity. GTIN stays
+ * digits only.
+ */
 export function normalizeIdentity(kind: IdentityKind, value: string): string | null {
   const trimmed = value.trim();
   if (!trimmed) return null;
@@ -36,8 +44,39 @@ export function normalizeIdentity(kind: IdentityKind, value: string): string | n
     const digits = trimmed.replace(/[^0-9]/g, "");
     return [8, 12, 13, 14].includes(digits.length) ? digits : null;
   }
-  const normalized = trimmed.toUpperCase().replace(/\s+/g, " ");
+  // A retailer SKU is their own opaque id: keep its spelling, only upper-case
+  // and collapse spaces. Manufacturer codes get the separator/region fold.
+  const normalized =
+    kind === "sku" ? trimmed.toUpperCase().replace(/\s+/g, " ") : normalizedCode(trimmed);
   return normalized.length > 0 && normalized.length <= 64 ? normalized : null;
+}
+
+/** Region suffixes a GCC retailer appends to a manufacturer code. */
+const REGION_SUFFIX_RE = /(XZN|XSA|XSG|XUA|XAR|XFA|XME|XEG|XEV|XKU|XAA|XJO|XSD|XSS|XSR)$/;
+
+/** One spelling for a manufacturer code: upper case, separators gone, a
+ *  trailing region suffix stripped when a real base code remains. */
+export function normalizedCode(value: string): string {
+  let code = value.trim().toUpperCase();
+  // "UA75U8000FU/XZN" or "UA75U8000FU / XZN": the suffix after the slash is
+  // the region, not the model.
+  const slash = code.indexOf("/");
+  if (slash > 0) code = code.slice(0, slash);
+  code = code.replace(/[\s\-_.]+/g, "");
+  const suffix = REGION_SUFFIX_RE.exec(code);
+  if (suffix && code.length - suffix[1].length >= 8) code = code.slice(0, -suffix[1].length);
+  return code;
+}
+
+/** True when two normalized manufacturer codes name the same SKU: equal, or
+ *  one is the other with a region/vendor prefix/suffix (length >= 6). */
+export function codesAgree(a: string, b: string): boolean {
+  const left = normalizedCode(a);
+  const right = normalizedCode(b);
+  if (left === "" || right === "" || left === right) return true;
+  const [short, long] = left.length <= right.length ? [left, right] : [right, left];
+  if (short.length < 6) return false;
+  return long.startsWith(short) || long.endsWith(short);
 }
 
 /** GS1 mod-10 check digit for GTIN-8/12/13/14. */

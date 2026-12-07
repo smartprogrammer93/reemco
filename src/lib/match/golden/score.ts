@@ -18,6 +18,7 @@ import {
   sameSkuCompatible,
 } from "@/lib/collect/canonical-product";
 import { joinBlock } from "@/lib/match/join-guard";
+import { variantAxesConflict, variantAxesOf } from "@/lib/match/variant";
 import { titleProductClasses } from "@/lib/scope-gate";
 
 export type PairLabel = "same" | "variant" | "different";
@@ -54,6 +55,9 @@ export interface GoldenPair {
  */
 export function decideMerge(aTitle: string, bTitle: string): MergeDecision {
   if (joinBlock({ title: aTitle }, { title: bTitle }) !== null) return "separate";
+  // Matcher v3 — a hard variant axis (capacity/storage/screen/pack/model) or a
+  // bundle/single mismatch is never one product row, whatever the titles share.
+  if (variantAxesConflict(variantAxesOf(aTitle), variantAxesOf(bTitle))) return "separate";
   const a = canonicalFields(aTitle);
   const b = canonicalFields(bTitle);
   if (sameSkuCompatible(a, b)) return "merge";

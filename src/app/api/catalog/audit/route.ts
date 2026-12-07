@@ -1,0 +1,114 @@
+/**
+ * Matcher v3 — read-only live audit (Recovery Plan §3.3 acceptance).
+ *
+ * One request answers the ticket's measured questions from the catalog
+ * itself: the capacity/model integrity check (must be 0), the multi-store
+ * count, a random sample of multi-store products for an eyeball check, and a
+ * random sample of single-store Xcite/Eureka/Jarir products with the nearest
+ * other-store candidate the matcher should have joined.
+ *
+ * Reads Postgres only; no retailer fetch, no writes.
+ */
+import { NextResponse } from "next/server";
+import { catalogDb } from "@/lib/catalog/db";
+import { integrityViolations, matcherState } from "@/lib/match/rematch";
+
+export const dynamic = "force-dynamic";
+export const runtime = "nodejs";
+
+const MULTI = 50;
+const SINGLE = 50;
+
+function clamp(value: string | null, fallback: number): number {
+  const parsed = Number(value);
+  if (!Number.isInteger(parsed) || parsed < 1 || parsed > 200) return fallback;
+  return parsed;
+}
+
+export async function GET(request: Request) {
+  if (!process.env.DATABASE_URL) {
+    return NextResponse.json({ ok: false, error: "DATABASE_URL is not set" }, { status: 503 });
+  }
+  const params = new URL(request.url).searchParams;
+  const multi = clamp(params.get("multi"), MULTI);
+  const single = clamp(params.get("single"), SINGLE);
+  try {
+    const db = catalogDb();
+    const violations = await integrityViolations(db);
+    const state = await matcherState(db);
+    const matched = await db.query<{ count: number }>(
+      `select count(*)::int as count from (
+         select o.product_id from offers o
+           join products p on p.id = o.product_id and p.status = 'active'
+          group by o.product_id having count(distinct o.retailer_id) >= 2
+       ) matched`,
+    );
+    const multiStore = await db.query(
+      `select p.id, p.title_en, p.brand, p.family_key, p.variant_key,
+              (select count(distinct o.retailer_id) from offers o where o.product_id = p.id)::int as stores,
+              (select jsonb_agg(jsonb_build_object(
+                        'retailer', r.slug, 'price', o.price_kwd::text,
+                        'source', o.source_url, 'fetched_at', o.fetched_at)
+                      order by o.price_kwd)
+                 from offers o join retailers r on r.id = o.retailer_id
+                where o.product_id = p.id) as offers
+         from products p
+        where p.status = 'active'
+          and (select count(distinct o.retailer_id) from offers o where o.product_id = p.id) >= 2
+        order by random()
+        limit $1`,
+      [multi],
+    );
+    const singleStore = await db.query(
+      `select p.id, p.title_en, p.brand, p.family_key, p.variant_key,
+              (select jsonb_agg(jsonb_build_object(
+                        'retailer', r.slug, 'price', o.price_kwd::text,
+                        'source', o.source_url)
+                      order by o.price_kwd)
+                 from offers o join retailers r on r.id = o.retailer_id
+                where o.product_id = p.id) as offers,
+              (select jsonb_build_object(
+                        'id', p2.id, 'title', p2.title_en, 'stores',
+                        (select jsonb_agg(distinct r2.slug)
+                           from offers o2 join retailers r2 on r2.id = o2.retailer_id
+                          where o2.product_id = p2.id))
+                 from products p2
+                where p2.status = 'active' and p2.id <> p.id
+                  and p2.family_key <> '' and p2.family_key = p.family_key
+                  and (p2.variant_key = p.variant_key or p2.model_number = p.model_number)
+                  and p2.brand_norm = p.brand_norm
+                  and exists (
+                    select 1 from offers o2
+                     where o2.product_id = p2.id
+                       and o2.retailer_id <> (select o3.retailer_id from offers o3 where o3.product_id = p.id limit 1)
+                  )
+                limit 1) as candidate
+         from products p
+        where p.status = 'active'
+          and (select count(distinct o.retailer_id) from offers o where o.product_id = p.id) = 1
+          and exists (
+            select 1 from offers o join retailers r on r.id = o.retailer_id
+             where o.product_id = p.id and r.slug in ('xcite', 'eureka', 'jarir-kw')
+          )
+        order by random()
+        limit $1`,
+      [single],
+    );
+    return NextResponse.json(
+      {
+        ok: true,
+        matched_products: matched.rows[0]?.count ?? 0,
+        integrity: violations,
+        matcher: state ? { version: state.version, report: state.report } : null,
+        multi_store_sample: multiStore.rows,
+        single_store_sample: singleStore.rows,
+      },
+      { headers: { "cache-control": "no-store" } },
+    );
+  } catch (error) {
+    return NextResponse.json(
+      { ok: false, error: error instanceof Error ? error.message : String(error) },
+      { status: 500 },
+    );
+  }
+}
