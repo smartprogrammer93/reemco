@@ -12,7 +12,10 @@
  *  - a hard brand guard for brand-qualified queries ("nivea cream" never
  *    returns another brand);
  *  - an accessory guard so a "ps5" console leads and controllers rank below,
- *    labelled as accessories.
+ *    labelled as accessories;
+ *  - the structured constraints a shopper stated ("55 inch", "under 200",
+ *    "512gb") applied to the catalog's own size, storage and true total;
+ *  - a store scope ("عروض لولو") that reads that retailer's offers only.
  *
  * Every row is a Kuwait retailer's fresh (<48 h) in-stock offer; nothing is
  * invented and nothing is fetched on the request path.
@@ -22,9 +25,26 @@ import { kwd3ToFils } from "@/lib/catalog/kwd";
 import { validatedDrops } from "@/lib/catalog/validated-price";
 import { CATEGORY_SURFACES, categoryMatchesTitle } from "@/lib/categories";
 import { renditionUrl } from "@/lib/images/paths";
-import { isAccessoryTitle } from "@/lib/relevance";
 import type { MatchReason, ProductScope } from "@/types/product";
+import { homeClassAllows, queryHomeClass } from "./class-guard";
+import {
+  priceMatches,
+  sizeMatches,
+  storageMatches,
+  type QueryConstraints,
+} from "./constraints";
 import { buildSearchQuery, type SearchIntent, type SearchQuery } from "./query";
+import {
+  brandMatchOf,
+  exactModelMatch,
+  isAccessoryProduct,
+  isGameProduct,
+  modelBrandMatchOf,
+  phraseMatch,
+  relevanceOf,
+  sortProducts,
+} from "./ranking";
+import { detectRetailerScope } from "./retailer-scope";
 
 /** Offers older than this never count for a search card (plan §3.1). */
 export const SEARCH_OFFER_MAX_AGE_HOURS = 48;
@@ -43,15 +63,6 @@ export const SEARCH_MODEL_CANDIDATE_LIMIT = 2000;
 
 /** Cards the search returns (the page paginates inside this). */
 export const SEARCH_RESULT_LIMIT = 200;
-
-/** Accessory classes the catalog search demotes for a device query. The
- *  shared `isAccessoryTitle` covers cases/cables/stands; controllers, gamepads
- *  and wheels are the console class the board measured, so they are named
- *  here rather than widening the shared matcher guard. */
-const SEARCH_ACCESSORY_RE =
-  /\b(controllers?|gamepads?|joysticks?|racing wheel|steering wheel|charging|headset|earbuds?|disc drive|blu-?ray|gift card|network card|psn card|subscription|wallet|pouch|sleeve|strap|band|camera ring|grip|magic keyboard|cooling fan)\b/i;
-
-const SEARCH_GAME_RE = /\b(game|games)\b/i;
 
 export interface CatalogSearchOffer {
   id: string;
@@ -136,6 +147,10 @@ export interface CatalogSearchResult {
   brand: string | null;
   category: string | null;
   accessoryQuery: boolean;
+  /** The store the shopper named, when the query was store-scoped. */
+  retailer: { slug: string; name: string } | null;
+  /** The structured constraints actually applied to the shelf, or null. */
+  constraints: QueryConstraints | null;
   expansions: string[];
   total: number;
   products: CatalogSearchProduct[];
@@ -354,7 +369,43 @@ async function candidateRows(
   }
 }
 
-async function offerRows(db: CatalogDb, ids: readonly string[], now: Date): Promise<OfferRow[]> {
+/** The store shelf: every catalog product with a fresh in-stock offer from one
+ *  retailer. A store with an empty lane answers zero, never another store's
+ *  product. */
+async function storeCandidateRows(
+  db: CatalogDb,
+  retailerId: string,
+  now: Date,
+  candidateLimit: number,
+): Promise<CandidateRow[]> {
+  const { rows } = await db.query<CandidateRow>(
+    `select p.id, p.slug, p.title_en, p.title_ar, p.brand,
+            c.slug as category_slug, p.family_id, p.popularity, p.attributes,
+            0::float as fts_rank, 0::float as trgm_sim, false as identity_hit
+       from products p
+       left join categories c on c.id = p.category_id
+      where p.status = 'active'
+        and exists (
+          select 1 from offers o
+            join retailers r on r.id = o.retailer_id
+           where o.product_id = p.id
+             and o.in_stock
+             and r.id = $1
+             and o.fetched_at > $2::timestamptz - interval '${SEARCH_OFFER_MAX_AGE_HOURS} hours'
+        )
+      order by p.popularity desc, p.id
+      limit $3`,
+    [retailerId, now.toISOString(), candidateLimit],
+  );
+  return rows;
+}
+
+async function offerRows(
+  db: CatalogDb,
+  ids: readonly string[],
+  now: Date,
+  retailerId: string | null = null,
+): Promise<OfferRow[]> {
   if (ids.length === 0) return [];
   const { rows } = await db.query<OfferRow>(
     `select o.id, o.product_id, o.source_url, o.price_kwd::text as price_kwd,
@@ -367,9 +418,10 @@ async function offerRows(db: CatalogDb, ids: readonly string[], now: Date): Prom
          on r.id = o.retailer_id and r.enabled and r.country = 'KW' and r.currency = 'KWD'
       where o.product_id = any($1::uuid[])
         and o.in_stock
+        and ($3::uuid is null or r.id = $3::uuid)
         and o.fetched_at > $2::timestamptz - interval '${SEARCH_OFFER_MAX_AGE_HOURS} hours'
       order by o.price_kwd asc`,
-    [ids, now.toISOString()],
+    [ids, now.toISOString(), retailerId],
   );
   return rows;
 }
@@ -397,60 +449,6 @@ function inCategoryIntent(query: SearchQuery, title: string): boolean {
   const surface = CATEGORY_SURFACES.find((c) => c.slug === query.category);
   if (!surface) return true;
   return categoryMatchesTitle(title, surface);
-}
-
-function isAccessoryProduct(title: string): boolean {
-  return isAccessoryTitle(title) || SEARCH_ACCESSORY_RE.test(title);
-}
-
-function isGameProduct(title: string): boolean {
-  return SEARCH_GAME_RE.test(title);
-}
-
-function relevanceOf(input: {
-  query: SearchQuery;
-  ftsRank: number;
-  trgmSim: number;
-  identityHit: boolean;
-  brandMatch: boolean;
-  modelBrandMatch: boolean;
-  exactModel: boolean;
-  accessory: boolean;
-  game: boolean;
-  storeCount: number;
-  offerCount: number;
-  popularity: number;
-}): number {
-  const base =
-    input.ftsRank * 10 +
-    input.trgmSim * 4 +
-    (input.identityHit ? 3 : 0) +
-    (input.brandMatch ? 1.5 : 0) +
-    (input.modelBrandMatch ? 1.5 : 0) +
-    (input.exactModel ? 2 : 0) +
-    Math.min(input.storeCount, 8) * 0.4 +
-    Math.min(input.offerCount, 20) * 0.1 +
-    Math.min(input.popularity, 100) / 100;
-  // Accessories of a device query rank below the device; a game disc is
-  // related software, so it ranks below an accessory of the same console.
-  const penalty = input.accessory ? 8 : input.game ? 4 : 0;
-  return base - penalty;
-}
-
-function exactModelMatch(query: SearchQuery, title: string): boolean {
-  if (query.modelTokens.length === 0) return false;
-  const upper = title.toUpperCase();
-  return query.modelTokens.some((token) => upper.includes(token));
-}
-
-function brandMatchOf(query: SearchQuery, brand: string | null): boolean {
-  if (!query.brand || !brand) return false;
-  return brand.toLowerCase().startsWith(query.brand.toLowerCase());
-}
-
-function modelBrandMatchOf(query: SearchQuery, brand: string | null): boolean {
-  if (!query.modelBrand || !brand) return false;
-  return brand.toLowerCase().startsWith(query.modelBrand.toLowerCase());
 }
 
 function offerOf(row: OfferRow, drop: { wasPriceKwd: string; dropPercent: number } | undefined): CatalogSearchOffer {
@@ -565,21 +563,47 @@ function facetsOf(products: readonly CatalogSearchProduct[]): CatalogSearchFacet
   };
 }
 
-function sortProducts(products: CatalogSearchProduct[], sort: CatalogSearchSort): CatalogSearchProduct[] {
-  const sorted = [...products];
-  switch (sort) {
-    case "price":
-      return sorted.sort((a, b) => Number(a.lowestPriceKwd) - Number(b.lowestPriceKwd) || a.id.localeCompare(b.id));
-    case "drop":
-      return sorted.sort((a, b) => b.dropPercent - a.dropPercent || Number(a.lowestPriceKwd) - Number(b.lowestPriceKwd) || a.id.localeCompare(b.id));
-    case "stores":
-      return sorted.sort((a, b) => b.storeCount - a.storeCount || Number(a.lowestPriceKwd) - Number(b.lowestPriceKwd) || a.id.localeCompare(b.id));
-    default:
-      return sorted.sort((a, b) => {
-        if (a.isAccessory !== b.isAccessory) return a.isAccessory ? 1 : -1;
-        return b.relevance - a.relevance || Number(a.lowestPriceKwd) - Number(b.lowestPriceKwd) || a.id.localeCompare(b.id);
-      });
+/** Apply the stated constraints to the shelf. A constraint the catalog can
+ *  satisfy is honoured; when it cannot, it is relaxed one at a time (price
+ *  first, then size) rather than serving a card that ignores the query. The
+ *  returned set names the constraints that actually survived. */
+function applyConstraints(
+  products: readonly CatalogSearchProduct[],
+  constraints: QueryConstraints,
+): { products: CatalogSearchProduct[]; applied: QueryConstraints | null } {
+  const variants: QueryConstraints[] = [
+    constraints,
+    { ...constraints, maxPriceKwd: null },
+    { maxPriceKwd: null, sizeInches: null, storage: constraints.storage },
+  ];
+  for (const variant of variants) {
+    if (variant.maxPriceKwd === null && variant.sizeInches === null && variant.storage === null) continue;
+    const kept = products.filter(
+      (product) =>
+        (variant.sizeInches === null ||
+          sizeMatches(product.titleEn, product.specs, variant.sizeInches)) &&
+        (variant.storage === null ||
+          storageMatches(product.titleEn, product.specs, variant.storage)) &&
+        (variant.maxPriceKwd === null || priceMatches(product.lowestTotalKwd, variant.maxPriceKwd)),
+    );
+    if (kept.length > 0) return { products: kept, applied: variant };
   }
+  return { products: [...products], applied: null };
+}
+
+/** Drop titles whose only home class contradicts the class the shopper named.
+ *  When the guard would empty the shelf, the unguarded set answers instead. */
+function applyClassGuard(
+  query: SearchQuery,
+  products: readonly CatalogSearchProduct[],
+): CatalogSearchProduct[] {
+  if (query.category !== "home" || query.accessoryQuery) return [...products];
+  const queryClass = queryHomeClass(query.tokens);
+  if (!queryClass) return [...products];
+  const kept = products.filter((product) =>
+    homeClassAllows(queryClass, product.titleEn, product.titleAr),
+  );
+  return kept.length > 0 ? kept : [...products];
 }
 
 /**
@@ -593,14 +617,23 @@ export async function searchCatalog(
   const now = options.now;
   const limit = Math.min(Math.max(options.limit ?? SEARCH_RESULT_LIMIT, 1), SEARCH_RESULT_LIMIT);
   const sort = options.sort ?? "relevance";
-  const query = buildSearchQuery(options.query);
+
+  // A query that names a store is scoped to that store before the synonym
+  // table can turn the store word into a category shelf.
+  const retailer = await detectRetailerScope(db, options.query);
+  const query = buildSearchQuery(retailer ? retailer.remainder : options.query);
 
   const brandFilter = await resolveBrandFilter(db, query);
   const candidateLimit =
     query.intent === "model" ? SEARCH_MODEL_CANDIDATE_LIMIT : SEARCH_CANDIDATE_LIMIT;
-  const candidates = await candidateRows(db, query, brandFilter, candidateLimit);
+  const candidates = retailer?.storeOnly
+    ? await storeCandidateRows(db, retailer.id, now, candidateLimit)
+    : await candidateRows(db, query, brandFilter, candidateLimit);
   const ids = candidates.map((row) => row.id);
-  const [offers, images] = await Promise.all([offerRows(db, ids, now), imageRows(db, ids)]);
+  const [offers, images] = await Promise.all([
+    offerRows(db, ids, now, retailer?.id ?? null),
+    imageRows(db, ids),
+  ]);
   const offersByProduct = new Map<string, OfferRow[]>();
   for (const offer of offers) {
     const list = offersByProduct.get(offer.product_id);
@@ -635,7 +668,6 @@ export async function searchCatalog(
     const scope: ProductScope = accessory ? "accessory" : "primary";
     const matchReason: MatchReason = exactModel || brandMatch ? "brand_family" : "query_token";
     const relevance = relevanceOf({
-      query,
       ftsRank: asNumber(row.fts_rank),
       trgmSim: asNumber(row.trgm_sim),
       identityHit: row.identity_hit,
@@ -647,6 +679,7 @@ export async function searchCatalog(
       storeCount,
       offerCount: mappedOffers.length,
       popularity: asNumber(row.popularity),
+      phraseHit: phraseMatch(query, row.title_en),
     }) + (consoleQuery && /\bconsole\b/i.test(row.title_en) ? 4 : 0);
     products.push({
       id: row.id,
@@ -680,21 +713,19 @@ export async function searchCatalog(
     });
   }
 
-  // A generic shelf query ranks by what the catalog can actually sell: the
-  // number of Kuwait stores and offers first, then popularity/relevance.
-  if (query.intent === "category") {
-    products.sort((a, b) =>
-      b.storeCount - a.storeCount ||
-      b.offerCount - a.offerCount ||
-      b.popularity - a.popularity ||
-      b.relevance - a.relevance ||
-      a.id.localeCompare(b.id),
-    );
-  }
-  const ranked =
-    query.intent === "category" && sort === "relevance"
-      ? products.slice(0, limit)
-      : sortProducts(products, sort).slice(0, limit);
+  const constrained = applyConstraints(products, query.constraints);
+  const guarded = applyClassGuard(query, constrained.products);
+  // A store shelf reads as the store's own catalogue: most-viewed first.
+  // Every other intent ranks by query match, devices before accessories.
+  const ranked = retailer?.storeOnly
+    ? [...guarded].sort(
+        (a, b) =>
+          b.popularity - a.popularity ||
+          b.storeCount - a.storeCount ||
+          Number(a.lowestPriceKwd) - Number(b.lowestPriceKwd) ||
+          a.id.localeCompare(b.id),
+      )
+    : sortProducts(guarded, sort, query.accessoryQuery);
 
   return {
     query: options.query,
@@ -704,10 +735,12 @@ export async function searchCatalog(
     brand: brandFilter,
     category: query.category,
     accessoryQuery: query.accessoryQuery,
+    retailer: retailer ? { slug: retailer.slug, name: retailer.name } : null,
+    constraints: constrained.applied,
     expansions: query.expansions,
-    total: ranked.length,
-    products: ranked,
-    facets: facetsOf(ranked),
+    total: Math.min(ranked.length, limit),
+    products: ranked.slice(0, limit),
+    facets: facetsOf(ranked.slice(0, limit)),
     sorts: ["relevance", "price", "drop", "stores"],
     timingMs: Date.now() - started,
   };

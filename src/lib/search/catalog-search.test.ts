@@ -414,3 +414,252 @@ describe("model query in a crowded accessory catalog", () => {
     }
   });
 });
+
+describe("card-level relevance", () => {
+  let catalog: TestCatalog;
+
+  beforeAll(async () => {
+    catalog = await createTestCatalog();
+    const write = (retailerId: string, overrides: Parameters<typeof rawItem>[0]) =>
+      store(catalog, retailerId, item(overrides));
+
+    // A 65-inch TV whose marketing tag says "Above 55\" TV": the tag must not
+    // answer a 55-inch query, and the price ceiling must be honoured.
+    for (const [inches, price, externalId] of [
+      ["55", "149.900", "tv-55"],
+      ["65", "229.900", "tv-65"],
+      ["85", "349.900", "tv-85"],
+    ] as const) {
+      await write(catalog.blinkId, {
+        externalId,
+        sourceUrl: `https://blink.com.kw/products/${externalId}`,
+        title: `Samsung Mini LED M70H ${inches}-Inch Smart TV`,
+        brand: "Samsung",
+        categorySlug: "tv",
+        attributes: { "Screen Size": `${inches}"`, tags: 'MS3:Above 55" TV' },
+        identities: [{ kind: "mpn", value: `TV-${inches}`, scope: "global" }],
+        imageUrls: [`https://cdn.shopify.com/${externalId}.jpg`],
+        priceKwd: price,
+      });
+    }
+
+    await write(catalog.blinkId, {
+      externalId: "ps5-console",
+      sourceUrl: "https://blink.com.kw/products/ps5-console",
+      title: "Sony PlayStation 5 Slim Console 1TB",
+      brand: "Sony",
+      categorySlug: "gaming",
+      identities: [{ kind: "mpn", value: "CFI-2000", scope: "global" }],
+      imageUrls: ["https://cdn.shopify.com/ps5.jpg"],
+      priceKwd: "149.900",
+    });
+    await write(catalog.blinkId, {
+      externalId: "ps5-controller",
+      sourceUrl: "https://blink.com.kw/products/ps5-controller",
+      title: "Asus ROG Raikiri Pro Wireless Gaming Controller For PC and Xbox",
+      brand: "Asus",
+      categorySlug: "gaming",
+      identities: [{ kind: "mpn", value: "RAIKIRI-PRO", scope: "global" }],
+      imageUrls: ["https://cdn.shopify.com/controller.jpg"],
+      priceKwd: "69.900",
+    });
+
+    await write(catalog.blinkId, {
+      externalId: "macbook-air-m4",
+      sourceUrl: "https://blink.com.kw/products/macbook-air-m4",
+      title: "Apple MacBook Air 15 Laptop M4 Chip, 24GB, 512GB SSD",
+      brand: "Apple",
+      categorySlug: "laptops",
+      attributes: { storage: "512 GB" },
+      identities: [{ kind: "mpn", value: "MC6A4AB/A", scope: "global" }],
+      imageUrls: ["https://cdn.shopify.com/macbook.jpg"],
+      priceKwd: "409.000",
+    });
+    await write(catalog.blinkId, {
+      externalId: "macbook-shell",
+      sourceUrl: "https://blink.com.kw/products/macbook-shell",
+      title: "Smartix Premium Matte Transparent Shell For Macbook Air 15 (M3/M4) White",
+      brand: "Smartix",
+      categorySlug: "laptops",
+      attributes: { color: "White" },
+      identities: [{ kind: "mpn", value: "SMARTIX-SHELL", scope: "global" }],
+      imageUrls: ["https://cdn.shopify.com/shell.jpg"],
+      priceKwd: "14.500",
+    });
+    await write(catalog.blinkId, {
+      externalId: "magic-mouse",
+      sourceUrl: "https://blink.com.kw/products/magic-mouse",
+      title: "Apple Magic Mouse for MacBook Air M4 (USB-C) - White Multi-Touch Surface",
+      brand: "Apple",
+      categorySlug: "laptops",
+      attributes: { color: "White" },
+      identities: [{ kind: "mpn", value: "MXK53", scope: "global" }],
+      imageUrls: ["https://cdn.shopify.com/mouse.jpg"],
+      priceKwd: "26.900",
+    });
+
+    await write(catalog.blinkId, {
+      externalId: "xbox-series-s",
+      sourceUrl: "https://blink.com.kw/products/xbox-series-s",
+      title: "Microsoft Xbox Series S All-Digital Gaming Console - 1TB SSD / Robot White",
+      brand: "Microsoft",
+      categorySlug: "gaming",
+      attributes: { storage: "1 TB" },
+      identities: [{ kind: "mpn", value: "RRS-00007", scope: "global" }],
+      imageUrls: ["https://cdn.shopify.com/xbox.jpg"],
+      priceKwd: "289.900",
+    });
+    await write(catalog.blinkId, {
+      externalId: "hyperx-keyboard",
+      sourceUrl: "https://blink.com.kw/products/hyperx-keyboard",
+      title: "HYPERX EVE 1800 MEMBRANE GAMING KEYBOARD for Xbox Series X|S - Black",
+      brand: "HYPERX",
+      categorySlug: "gaming",
+      identities: [{ kind: "mpn", value: "B7JE0AA", scope: "global" }],
+      imageUrls: ["https://cdn.shopify.com/keyboard.jpg"],
+      priceKwd: "11.900",
+    });
+
+    await write(catalog.blinkId, {
+      externalId: "ikea-sofa",
+      sourceUrl: "https://blink.com.kw/products/ikea-sofa",
+      title: "IKEA KIVIK Three-Seat Sofa, Dark Grey",
+      brand: "IKEA",
+      categorySlug: "home",
+      identities: [{ kind: "mpn", value: "KIVIK-3", scope: "global" }],
+      imageUrls: ["https://cdn.shopify.com/sofa.jpg"],
+      priceKwd: "189.900",
+    });
+    await write(catalog.blinkId, {
+      externalId: "flexispot-chair",
+      sourceUrl: "https://blink.com.kw/products/flexispot-chair",
+      title: "FlexiSpot Electric Recliner Chair, LE2077-2-XR4 - Brown",
+      brand: "FLEXISPOT",
+      categorySlug: "home",
+      // The retailer's own tag says "sofa", so the chair answers the FTS
+      // without being a sofa.
+      attributes: { tags: "Home / Sofa Collection" },
+      identities: [{ kind: "mpn", value: "LE2077-2-XR4", scope: "global" }],
+      imageUrls: ["https://cdn.shopify.com/chair.jpg"],
+      priceKwd: "169.900",
+    });
+
+    await write(catalog.luluId, {
+      externalId: "lulu-basmati",
+      sourceUrl: "https://lulukuwait.com/products/basmati-rice",
+      title: "Basmati Rice 5kg",
+      brand: "Lulu",
+      categorySlug: "grocery",
+      identities: [{ kind: "mpn", value: "LULU-BASMATI-5", scope: "global" }],
+      imageUrls: ["https://cdn.shopify.com/rice-lulu.jpg"],
+      priceKwd: "2.900",
+    });
+    await write(catalog.blinkId, {
+      externalId: "blink-basmati",
+      sourceUrl: "https://blink.com.kw/products/basmati-rice",
+      title: "Basmati Rice 5kg",
+      brand: "Lulu",
+      categorySlug: "grocery",
+      identities: [{ kind: "mpn", value: "BLINK-BASMATI-5", scope: "global" }],
+      imageUrls: ["https://cdn.shopify.com/rice-blink.jpg"],
+      priceKwd: "2.750",
+    });
+  }, 120_000);
+
+  afterAll(async () => {
+    await catalog.db.close();
+  });
+
+  it("honours a stated screen size and price ceiling", async () => {
+    const result = await searchCatalog(catalog.db, { query: "tv 55 inch under 200", now: NOW });
+    expect(result.intent).toBe("category");
+    expect(result.constraints?.sizeInches).toBe(55);
+    expect(result.constraints?.maxPriceKwd).toBe(200);
+    expect(result.products.length).toBeGreaterThan(0);
+    for (const product of result.products) {
+      expect(product.titleEn).toMatch(/55-Inch/);
+      expect(Number(product.lowestTotalKwd)).toBeLessThanOrEqual(200);
+    }
+  });
+
+  it("does not let a marketing tag answer a size token", async () => {
+    const result = await searchCatalog(catalog.db, { query: "tv 55", now: NOW });
+    expect(result.products.length).toBeGreaterThan(0);
+    expect(result.products.every((product) => /55-Inch/.test(product.titleEn))).toBe(true);
+  });
+
+  it("relaxes a ceiling the catalog cannot satisfy before dropping the size", async () => {
+    const result = await searchCatalog(catalog.db, { query: "tv 55 inch under 100", now: NOW });
+    expect(result.constraints?.sizeInches).toBe(55);
+    expect(result.constraints?.maxPriceKwd).toBeNull();
+    expect(result.products[0]?.titleEn).toMatch(/55-Inch/);
+  });
+
+  it("leads a device query with the device and labels controllers", async () => {
+    const result = await searchCatalog(catalog.db, { query: "gaming pc", now: NOW });
+    expect(result.products[0]?.isAccessory).toBe(false);
+    const controller = result.products.find((product) => /Controller/i.test(product.titleEn));
+    expect(controller?.scope).toBe("accessory");
+    expect(result.products.indexOf(controller!)).toBeGreaterThan(0);
+  });
+
+  it("leads a laptop model query with the laptop, not a shell or a mouse", async () => {
+    const result = await searchCatalog(catalog.db, { query: "macbook air m4", now: NOW });
+    expect(result.products[0]?.titleEn).toMatch(/MacBook Air/);
+    expect(result.products[0]?.scope).toBe("primary");
+    for (const title of [/Shell/i, /Mouse/i]) {
+      const accessory = result.products.find((product) => title.test(product.titleEn));
+      expect(accessory?.isAccessory).toBe(true);
+      expect(accessory?.scope).toBe("accessory");
+    }
+  });
+
+  it("leads an Xbox model query with the console, not a keyboard", async () => {
+    const result = await searchCatalog(catalog.db, { query: "xbox series s", now: NOW });
+    expect(result.products[0]?.titleEn).toMatch(/Xbox Series S/);
+    expect(result.products[0]?.scope).toBe("primary");
+    const keyboard = result.products.find((product) => /Keyboard/i.test(product.titleEn));
+    expect(keyboard?.scope).toBe("accessory");
+  });
+
+  it("keeps a chair off the sofa shelf", async () => {
+    const result = await searchCatalog(catalog.db, { query: "كنبة ايكيا", now: NOW });
+    expect(result.category).toBe("home");
+    expect(result.products.length).toBeGreaterThan(0);
+    expect(result.products.some((product) => /Chair/i.test(product.titleEn))).toBe(false);
+    expect(result.products[0]?.titleEn).toMatch(/Sofa/i);
+  });
+
+  it("scopes a store query to that store's offers", async () => {
+    const result = await searchCatalog(catalog.db, { query: "عروض لولو", now: NOW });
+    expect(result.retailer?.slug).toBe("lulu");
+    expect(result.products.length).toBeGreaterThan(0);
+    for (const product of result.products) {
+      expect(product.offers.every((offer) => offer.retailerSlug === "lulu")).toBe(true);
+    }
+    expect(result.products.some((product) => /Rice/i.test(product.titleEn))).toBe(true);
+  });
+
+  it("keeps a product query inside the named store", async () => {
+    const result = await searchCatalog(catalog.db, { query: "lulu rice", now: NOW });
+    expect(result.retailer?.slug).toBe("lulu");
+    expect(result.products.length).toBe(1);
+    expect(result.products[0]?.offers.every((offer) => offer.retailerSlug === "lulu")).toBe(true);
+  });
+
+  it("applies a stated storage capacity", async () => {
+    const result = await searchCatalog(catalog.db, { query: "macbook air m4 512gb", now: NOW });
+    expect(result.constraints?.storage).toBe("512 GB");
+    expect(result.products.length).toBeGreaterThan(0);
+    for (const product of result.products) {
+      expect(product.titleEn).toMatch(/512GB/);
+    }
+  });
+
+  it("shows an empty store shelf rather than another store's product", async () => {
+    const result = await searchCatalog(catalog.db, { query: "quadra", now: NOW });
+    expect(result.retailer?.slug).toBe("quadra");
+    expect(result.products).toEqual([]);
+    expect(result.total).toBe(0);
+  });
+});

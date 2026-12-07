@@ -12,6 +12,7 @@
  * only curated terms are expanded.
  */
 import { arabicQueryAlias } from "@/lib/arabic-lexicon";
+import { parseQueryConstraints, type QueryConstraints } from "./constraints";
 import { normalizeSearchText, tokenizeSearchText } from "./normalize";
 import { expansionFor, isAccessoryQuery } from "./synonyms";
 
@@ -54,6 +55,16 @@ function specAlternatives(token: string): string[][] {
   return [];
 }
 
+/** The product words a shopper typed: task words and numbers that a
+ *  constraint already consumed are not product intent. Used to tell a
+ *  store-only query ("عروض لولو") from a product query in that store. */
+export function productTokensOf(text: string): string[] {
+  const { consumedNumbers } = parseQueryConstraints(text, tokenizeQuery(text));
+  return tokenizeQuery(text).filter(
+    (token) => !STOPWORDS.has(token) && !consumedNumbers.includes(token),
+  );
+}
+
 /** One AND group: alternatives of token sequences, any of which may answer. */
 interface TermGroup {
   alternatives: string[][];
@@ -80,6 +91,9 @@ export interface SearchQuery {
   modelTokens: string[];
   /** True when the shopper asked for an accessory (so it is not demoted). */
   accessoryQuery: boolean;
+  /** Structured facts the shopper stated (screen size, price ceiling, storage)
+   *  that the catalog must honour instead of trusting a title tag. */
+  constraints: QueryConstraints;
   /** A valid `to_tsquery('simple', …)` string; empty when no tokens. */
   tsquery: string;
   /** Every curated expansion this query used, for traceability. */
@@ -168,7 +182,7 @@ interface Analysis {
   modelIntent: boolean;
 }
 
-function analyzeText(text: string): Analysis {
+function analyzeText(text: string, consumedNumbers: ReadonlySet<string> = new Set()): Analysis {
   const tokens = tokenizeQuery(text);
   // "tv 55 inch under 200" carries a price, not a spec: the 200 is not in any
   // title, so requiring it would zero the shelf. Drop a bare number >= 100
@@ -201,6 +215,12 @@ function analyzeText(text: string): Analysis {
       continue;
     }
     const token = tokens[index];
+    // A number a structured constraint consumed is not a title token: the
+    // title may carry "Above 55\" TV" in a marketing tag, which is not a spec.
+    if (consumedNumbers.has(token)) {
+      index += 1;
+      continue;
+    }
     if (!STOPWORDS.has(token) && !(priceQuery && /^\d+$/.test(token) && Number(token) >= 100)) {
       const group = groupOf([[token]]);
       if (group) groups.push(group);
@@ -244,7 +264,9 @@ export function buildSearchQuery(raw: string): SearchQuery {
   const alias = hasCuratedPhrase ? null : arabicQueryAlias(trimmed);
   const base = alias ? alias.to : trimmed;
   const tokens = tokenizeQuery(base);
-  const analysis = analyzeText(base);
+  const parsed = parseQueryConstraints(trimmed, tokens);
+  const consumed = new Set(parsed.consumedNumbers);
+  const analysis = analyzeText(base, consumed);
 
   // A comparison query ("oled vs qled", "iphone 17 pro vs 17 pro max") asks
   // for both sides. Requiring every token in one title would zero it; each
@@ -253,7 +275,7 @@ export function buildSearchQuery(raw: string): SearchQuery {
   let tsquery = tsqueryOf(analysis.groups.slice(0, 8));
   if (sides.length >= 2) {
     const sideQueries = sides
-      .map((side) => tsqueryOf(analyzeText(side).groups.slice(0, 6)))
+      .map((side) => tsqueryOf(analyzeText(side, consumed).groups.slice(0, 6)))
       .filter(Boolean);
     if (sideQueries.length >= 2) tsquery = sideQueries.join(" | ");
   }
@@ -267,9 +289,12 @@ export function buildSearchQuery(raw: string): SearchQuery {
   // A model-family token plus a generation/spec number is a model query, even
   // when the number is bare ("iphone 17 pro", "galaxy s24", "macbook air m4").
   // That turns on the accessory guard, so an iPhone wallet cannot lead the
-  // phone shelf.
+  // phone shelf. A number a constraint consumed ("under 200") is not a model
+  // generation, so it cannot turn a TV shelf into a model query.
   const modelIntent =
-    analysis.modelIntent || (analysis.modelBrand !== null && tokens.some((token) => /\d/.test(token)));
+    analysis.modelIntent ||
+    (analysis.modelBrand !== null &&
+      tokens.some((token) => /\d/.test(token) && !consumed.has(token)));
 
   const intent: SearchIntent = analysis.brand
     ? "brand"
@@ -295,6 +320,7 @@ export function buildSearchQuery(raw: string): SearchQuery {
     category: effectiveCategory,
     modelTokens,
     accessoryQuery: isAccessoryQuery(base),
+    constraints: parsed.constraints,
     tsquery,
     expansions: analysis.expansions,
   };
