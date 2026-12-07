@@ -123,6 +123,12 @@ function Faq({ copy }: { copy: ReturnType<typeof productCopy> }) {
   );
 }
 
+function normalizeStorage(value: string | undefined): string | undefined {
+  if (!value) return undefined;
+  const match = value.match(/^(\d+(?:\.\d+)?)\s*(GB|TB)$/i);
+  return match ? `${match[1]} ${match[2].toUpperCase()}` : value;
+}
+
 function variantDataOf(
   detail: CatalogProductDetail,
   history: PriceHistoryRead,
@@ -174,7 +180,7 @@ function variantDataOf(
     savedItem,
     structuredProduct,
     options: {
-      storage: specs.storage ?? specs.Storage ?? specs["Storage Capacity"] ?? titleStorage,
+      storage: normalizeStorage(specs.storage ?? specs.Storage ?? specs["Storage Capacity"] ?? titleStorage),
       size: specs.size ?? specs["Screen Size"],
       colour: specs.colour ?? specs.color ?? specs.Color ?? titleColour,
     },

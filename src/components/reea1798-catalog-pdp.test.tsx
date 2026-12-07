@@ -318,7 +318,7 @@ describe("catalog product page variants", () => {
       />,
     );
     expect(container.textContent).toContain("Storage");
-    const storage512 = getByRole("radio", { name: "512GB" });
+    const storage512 = getByRole("radio", { name: "512 GB" });
     await act(async () => {
       storage512.click();
     });

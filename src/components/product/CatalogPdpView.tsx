@@ -339,6 +339,13 @@ function availableFor(variants: CatalogVariantData[], key: "storage" | "size" | 
   );
 }
 
+function swatchOf(value: string): string {
+  const key = value.trim().toLowerCase();
+  if (SWATCH[key]) return SWATCH[key];
+  for (const part of key.split(/\s+/)) if (SWATCH[part]) return SWATCH[part];
+  return "#d6c7b4";
+}
+
 function buildGroups(
   variants: CatalogVariantData[],
   copy: ReturnType<typeof productCopy>,
@@ -382,7 +389,7 @@ function buildGroups(
       options: colour.map((value) => ({
         value,
         label: value,
-        swatch: SWATCH[value.trim().toLowerCase()] ?? "#d6c7b4",
+        swatch: swatchOf(value),
         disabled: !availableFor(variants, "colour", value),
         reason: copy.variantUnavailable,
       })),
