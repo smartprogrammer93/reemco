@@ -257,11 +257,15 @@ async function exactCandidateRows(
   const hasFts = query.tsquery.length > 0;
   const ftsCondition = hasFts ? "p.search_vector @@ to_tsquery('simple', $1)" : "false";
   const ftsRank = hasFts ? "ts_rank(p.search_vector, to_tsquery('simple', $1))" : "0";
-  const identity = `exists (
+  // REEA-1845 — the identity lookup is gated on a boolean parameter instead of
+  // an `= any($n)` over a possibly empty array: the planner cannot prove an
+  // empty array is always false, so the OR kept its row estimate at ~106k and
+  // chose a sequential scan of 192k products (7.3 s) over the GIN index.
+  const identity = `($2::boolean and exists (
     select 1 from product_identities i
-     where i.product_id = p.id and i.normalized = any($2::text[])
-  )`;
-  const brandGuard = `($3::text is null or lower(p.brand) = lower($3) or lower(p.brand) like lower($3) || ' %')`;
+     where i.product_id = p.id and i.normalized = any($3::text[])
+  ))`;
+  const brandGuard = `($4::text is null or lower(p.brand) = lower($4) or lower(p.brand) like lower($4) || ' %')`;
   const { rows } = await db.query<CandidateRow>(
     `select p.id, p.slug, p.title_en, coalesce(p.display_title, p.title_en) as display_title, p.accessory, p.title_ar, p.brand,
             c.slug as category_slug, p.family_id, p.popularity, p.attributes,
@@ -276,8 +280,8 @@ async function exactCandidateRows(
       order by
         (${ftsRank} * 8 + case when ${identity} then 2 else 0 end) desc,
         p.id
-      limit $4`,
-    [query.tsquery, query.modelTokens, brandFilter, candidateLimit],
+      limit $5`,
+    [query.tsquery, query.modelTokens.length > 0, query.modelTokens, brandFilter, candidateLimit],
   );
   return rows;
 }
@@ -440,6 +444,9 @@ async function offerRows(
  * in-stock or not, fresh or stale. This is the one store-count definition the
  * results card and the product page share, so a card's "at N stores" can
  * never promise a store the PDP does not list.
+ *
+ * REEA-1845 — read from `product_stats` (maintained by the ingest path) instead
+ * of grouping `offers` for every candidate on each search.
  */
 async function allStoreCounts(
   db: CatalogDb,
@@ -448,13 +455,7 @@ async function allStoreCounts(
   const map = new Map<string, number>();
   if (ids.length === 0) return map;
   const { rows } = await db.query<{ product_id: string; store_count: number }>(
-    `select o.product_id, count(distinct o.retailer_id)::int as store_count
-       from offers o
-       join retailers r
-         on r.id = o.retailer_id and r.enabled and r.country = 'KW' and r.currency = 'KWD'
-      where o.product_id = any($1::uuid[])
-        and o.price_available
-      group by o.product_id`,
+    `select product_id, store_count from product_stats where product_id = any($1::uuid[])`,
     [ids],
   );
   for (const row of rows) map.set(row.product_id, row.store_count);

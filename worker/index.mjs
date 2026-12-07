@@ -84,6 +84,7 @@ const [
   { siteOrigin },
   { backfillEnrichment },
   { createCategoryClassifier },
+  { refreshAllProductStats },
 ] = await Promise.all([
   import("../src/lib/catalog/db.ts"),
   import("../src/lib/catalog/migrate.ts"),
@@ -100,7 +101,27 @@ const [
   import("../src/lib/site-origin.ts"),
   import("../src/lib/enrich/backfill.ts"),
   import("../src/lib/enrich/llm.ts"),
+  import("../src/lib/catalog/product-stats.ts"),
 ]);
+
+/**
+ * Rebuild the per-product aggregates after a matcher rebuild. The rebuild
+ * reassigns offers between products with plain SQL, so the aggregates written
+ * by the ingest path no longer describe the catalog; readers rank by them.
+ */
+async function rebuildProductStats(db, log) {
+  const started = Date.now();
+  try {
+    await refreshAllProductStats(db);
+    log("product-stats-rebuilt", { ms: Date.now() - started });
+  } catch (error) {
+    // Derived data: a failed rebuild must not stop the worker. The next ingest
+    // write repairs the products it touches.
+    log("product-stats-rebuild-failed", { error: error instanceof Error ? error.message : String(error) });
+  }
+}
+
+
 
 /**
  * Price alerts and the weekly digest run here, next to the ingest queue and
@@ -180,7 +201,9 @@ async function main() {
   // the container restarts, so the worker never drains an unmigrated catalog.
   await applyMigrations(db);
   if (mode === "--rematch") {
+    await rebuildProductStats(db, log);
     log("rematch", { report: await runMatcherRematchIfNeeded(db, { log, force: true }) });
+    await rebuildProductStats(db, log);
     await db.close();
     return;
   }
@@ -268,9 +291,19 @@ async function main() {
   // Runs inside one transaction, so the shelf keeps serving the old catalog
   // until the rebuild commits. A failed rebuild rolls back and the next worker
   // start retries it; ingest continues either way.
+  //
+  // REEA-1845 — the per-product aggregates are derived, and a worker start is
+  // the point where the catalog's rules may have changed under them (the price
+  // rules above, a new matcher version). Rebuild them BEFORE the matcher
+  // rebuild: that runs inside one transaction for hours, and every shopper
+  // surface ranks by this table.
+  await rebuildProductStats(db, log);
   try {
     const report = await runMatcherRematchIfNeeded(db, { log });
-    if (report) log("rematch", { before: report.before, after: report.after, items: report.items });
+    if (report) {
+      log("rematch", { before: report.before, after: report.after, items: report.items });
+      await rebuildProductStats(db, log);
+    }
   } catch (error) {
     log("rematch-skipped", { error: error instanceof Error ? error.message : String(error) });
   }

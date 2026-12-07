@@ -542,6 +542,18 @@ reconcile_infra() {
   fi
 }
 
+# warm_stats_memo <slot> — REEA-1845: GET /api/catalog/stats is a reporting
+# read (many count(*) scans) memoized for 60 s; its first call after a slot
+# starts would otherwise sit behind a 10-40 s scan. Warm it in the background
+# on the newly served slot. Best-effort: never a gate, never blocks the deploy.
+warm_stats_memo() {
+  local port
+  port=$(slot_port "$1")
+  nohup curl -fsS -m 180 -o /dev/null "http://127.0.0.1:${port}/api/catalog/stats" \
+    >>"$LOG" 2>&1 &
+  log "warmed /api/catalog/stats on slot $1 (background)"
+}
+
 # ---------------------------------------------------------------------------
 read_state
 
@@ -644,6 +656,7 @@ if /opt/reemco/scripts/verify.sh --tag "$TAG"; then
   # REEA-1845 — apply compose-level infra changes (Postgres limits/tuning)
   # before touching the worker, so the worker restarts onto the new database.
   reconcile_infra
+  warm_stats_memo "$TARGET"
   # P1.1 — only now move the ingest worker onto the verified commit: the worker
   # restarts on a tag that is proven serving, and a failed deploy leaves it on
   # the last good one. REEA-1845: only when its source changed.

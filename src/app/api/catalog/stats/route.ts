@@ -16,16 +16,19 @@ import { NextResponse } from "next/server";
 import { catalogDb } from "@/lib/catalog/db";
 import { imageCoverage, loadIngestSnapshot, matchRate, percent } from "@/lib/admin/metrics";
 import { integrityViolations, matcherState } from "@/lib/match/rematch";
+import { getCachedCatalogStats } from "@/lib/catalog/stats-cache";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
 
-export async function GET() {
-  if (!process.env.DATABASE_URL) {
-    return NextResponse.json({ ok: false, error: "DATABASE_URL is not set" }, { status: 503 });
-  }
-  try {
-    const db = catalogDb();
+/**
+ * The whole answer, computed from Postgres. This is an admin/reporting read:
+ * the per-retailer counts alone scan `offers` many times, and a cold call
+ * measured 11-55 s on the live catalog. The route serves a 60 s memo and keeps
+ * answering the last payload while it refreshes (lib/catalog/stats-cache.ts).
+ */
+async function computeCatalogStats() {
+  const db = catalogDb();
     const catalog = await db.query(
       `select
          (select count(*)::int from retailers where enabled) as retailers,
@@ -187,23 +190,29 @@ export async function GET() {
       payment: offers > 0 ? Number(((catalogRow.offers_with_payment || 0) / offers).toFixed(4)) : 0,
       warranty: offers > 0 ? Number(((catalogRow.offers_with_warranty || 0) / offers).toFixed(4)) : 0,
     };
-    return NextResponse.json(
-      {
-        ok: true,
-        catalog: {
-          ...catalogRow,
-          image_coverage: Number(storedImageCoverage.toFixed(4)),
-          commercial_coverage: commercialCoverage,
-        },
-        retailers,
-        recent_runs: runs.rows,
-        matcher: matcher ? { version: matcher.version, report: matcher.report } : null,
-        integrity: violations,
-        generated_at: snapshot.generatedAt,
-        totals: snapshot.totals,
+    return {
+      ok: true,
+      catalog: {
+        ...catalogRow,
+        image_coverage: Number(storedImageCoverage.toFixed(4)),
+        commercial_coverage: commercialCoverage,
       },
-      { headers: { "cache-control": "no-store" } },
-    );
+      retailers,
+      recent_runs: runs.rows,
+      matcher: matcher ? { version: matcher.version, report: matcher.report } : null,
+      integrity: violations,
+      generated_at: snapshot.generatedAt,
+      totals: snapshot.totals,
+    };
+}
+
+export async function GET() {
+  if (!process.env.DATABASE_URL) {
+    return NextResponse.json({ ok: false, error: "DATABASE_URL is not set" }, { status: 503 });
+  }
+  try {
+    const payload = await getCachedCatalogStats(computeCatalogStats);
+    return NextResponse.json(payload, { headers: { "cache-control": "no-store" } });
   } catch (error) {
     return NextResponse.json(
       { ok: false, error: error instanceof Error ? error.message : String(error) },

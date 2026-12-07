@@ -6,6 +6,11 @@
  * derived from the catalog's fresh (<48 h) in-stock Kuwait offers only. An
  * empty category stays visible with a zero count — it is a navigation entry,
  * not an invented listing.
+ *
+ * Ranking and counters read `product_stats` (migration 0010), kept current by
+ * the ingest path. The old form aggregated `offers` for every product in the
+ * category on each request: /c/phones (30,773 products) measured 13.2 s for
+ * the listing and 35.4 s for the 15-category counts.
  */
 import type { CatalogDb } from "@/lib/catalog/db";
 import { validatedDrops } from "@/lib/catalog/validated-price";
@@ -85,6 +90,9 @@ function categoryOf(row: CategoryRow): CatalogCategory {
 
 const FRESH_OFFERS = `o.in_stock and o.price_available and o.fetched_at > $1::timestamptz - make_interval(hours => 48)`;
 const KUWAIT_RETAILER = `r.enabled and r.country = 'KW' and r.currency = 'KWD'`;
+/** A product's price/offer aggregate counts only while its cheapest fresh
+ *  offer is inside the freshness window (the stats carry the observation). */
+const FRESH_STATS = `s.lowest_price_at > $1::timestamptz - make_interval(hours => 48)`;
 
 /** Every curated category with its current catalog counts. */
 export async function readCategories(
@@ -92,24 +100,24 @@ export async function readCategories(
   options: CategoriesOptions,
 ): Promise<CatalogCategory[]> {
   const { rows } = await db.query<CategoryRow>(
-    `select c.slug, c.name_en, c.name_ar, parent.slug as parent_slug,
+    `with per_category as (
+       select s.category_id,
+              sum(s.fresh_offer_count)::int as offer_count,
+              min(s.lowest_price_kwd)::text as min_price_kwd
+         from product_stats s
+         join products p on p.id = s.product_id and p.status = 'active'
+        where ${FRESH_STATS}
+        group by s.category_id
+     )
+     select c.slug, c.name_en, c.name_ar, parent.slug as parent_slug,
             (select count(*)::int
                from products p
               where p.category_id = c.id and p.status = 'active') as product_count,
-            (select count(*)::int
-               from products p
-               join offers o on o.product_id = p.id
-               join retailers r on r.id = o.retailer_id
-              where p.category_id = c.id and p.status = 'active'
-                and ${KUWAIT_RETAILER} and ${FRESH_OFFERS}) as offer_count,
-            (select min(o.price_kwd)::text
-               from products p
-               join offers o on o.product_id = p.id
-               join retailers r on r.id = o.retailer_id
-              where p.category_id = c.id and p.status = 'active'
-                and ${KUWAIT_RETAILER} and ${FRESH_OFFERS}) as min_price_kwd
+            coalesce(pc.offer_count, 0)::int as offer_count,
+            pc.min_price_kwd
        from categories c
        left join categories parent on parent.id = c.parent_id
+       left join per_category pc on pc.category_id = c.id
       order by c.name_en asc`,
     [options.now.toISOString()],
   );
@@ -134,20 +142,17 @@ export async function readCategory(
             (select count(*)::int
                from products p
               where p.category_id = c.id and p.status = 'active') as product_count,
-            (select count(*)::int
-               from products p
-               join offers o on o.product_id = p.id
-               join retailers r on r.id = o.retailer_id
-              where p.category_id = c.id and p.status = 'active'
-                and ${KUWAIT_RETAILER} and ${FRESH_OFFERS}) as offer_count,
-            (select min(o.price_kwd)::text
-               from products p
-               join offers o on o.product_id = p.id
-               join retailers r on r.id = o.retailer_id
-              where p.category_id = c.id and p.status = 'active'
-                and ${KUWAIT_RETAILER} and ${FRESH_OFFERS}) as min_price_kwd
+            s.offer_count, s.min_price_kwd
        from categories c
        left join categories parent on parent.id = c.parent_id
+       left join lateral (
+         select coalesce(sum(ps.fresh_offer_count), 0)::int as offer_count,
+                min(ps.lowest_price_kwd)::text as min_price_kwd
+           from product_stats ps
+           join products p on p.id = ps.product_id and p.status = 'active'
+          where ps.category_id = c.id
+            and ps.lowest_price_at > $1::timestamptz - make_interval(hours => 48)
+       ) s on true
       where c.slug = $2
       limit 1`,
     [now, slug],
@@ -156,16 +161,16 @@ export async function readCategory(
   if (!category) return null;
 
   const totalRow = await db.query<{ total: number }>(
-    `select count(distinct p.id)::int as total
-       from products p
-       join offers o on o.product_id = p.id
-       join retailers r on r.id = o.retailer_id
-      where p.category_id = (select id from categories where slug = $2)
-        and p.status = 'active'
-        and ${KUWAIT_RETAILER} and ${FRESH_OFFERS}`,
+    `select count(*)::int as total
+       from product_stats s
+       join products p on p.id = s.product_id and p.status = 'active'
+      where s.category_id = (select id from categories where slug = $2)
+        and ${FRESH_STATS}`,
     [now, slug],
   );
 
+  // The ranking and the image lookup are split: the old single query attached
+  // an image lateral to every product in the category (19,735 lookups).
   const products = await db.query<{
     id: string;
     slug: string;
@@ -177,19 +182,22 @@ export async function readCategory(
     lowest_total_kwd: string;
     image_url: string | null;
   }>(
-    `select p.id, p.slug, coalesce(p.display_title, p.title_en) as title_en, p.title_ar, p.brand,
-            (select count(distinct o2.retailer_id)::int
-               from offers o2
-               join retailers r2 on r2.id = o2.retailer_id
-              where o2.product_id = p.id
-                and o2.price_available
-                and r2.enabled and r2.country = 'KW' and r2.currency = 'KWD') as store_count,
-            count(o.id)::int as offer_count,
-            min((o.price_kwd + coalesce(o.delivery_fee_kwd, 0)))::numeric(12,3)::text as lowest_total_kwd,
+    `with ranked as (
+       select p.id, p.slug, coalesce(p.display_title, p.title_en) as title_en, p.title_ar, p.brand,
+              p.accessory, p.popularity, s.store_count, s.fresh_offer_count, s.lowest_total_kwd
+         from product_stats s
+         join products p on p.id = s.product_id
+        where s.category_id = (select id from categories where slug = $2)
+          and p.status = 'active'
+          and s.lowest_total_at > $1::timestamptz - make_interval(hours => 48)
+        order by p.accessory asc, s.store_count desc, p.popularity desc, p.title_en asc
+        limit $3::int
+     )
+     select ranked.id, ranked.slug, ranked.title_en, ranked.title_ar, ranked.brand,
+            ranked.store_count, ranked.fresh_offer_count as offer_count,
+            ranked.lowest_total_kwd::numeric(12,3)::text as lowest_total_kwd,
             image.url as image_url
-       from products p
-       join offers o on o.product_id = p.id
-       join retailers r on r.id = o.retailer_id
+       from ranked
        left join lateral (
          select case
                   when i.sha is not null and (i.renditions->>'320') is not null
@@ -197,16 +205,11 @@ export async function readCategory(
                   else i.source_url
                 end as url
            from images i
-          where i.product_id = p.id
+          where i.product_id = ranked.id
           order by i.position asc, i.created_at asc
           limit 1
        ) image on true
-      where p.category_id = (select id from categories where slug = $2)
-        and p.status = 'active'
-        and ${KUWAIT_RETAILER} and ${FRESH_OFFERS}
-      group by p.id, p.popularity, image.url
-      order by p.accessory asc, store_count desc, p.popularity desc, p.title_en asc
-      limit $3::int`,
+      order by ranked.accessory asc, ranked.store_count desc, ranked.popularity desc, ranked.title_en asc`,
     [now, slug, limit],
   );
 
@@ -220,17 +223,17 @@ export async function readCategory(
       }>(
         `select o.product_id,
                 array_agg(distinct r.name) as stores,
-                bool_or(o.in_stock
+                bool_or(o.in_stock and o.price_available
                   and o.fetched_at > $1::timestamptz - make_interval(hours => 48)
                   and o.warranty_type = 'official') as official,
-                bool_or(o.in_stock
+                bool_or(o.in_stock and o.price_available
                   and o.fetched_at > $1::timestamptz - make_interval(hours => 48)
                   and coalesce(o.delivery_eta, '') ~* '(today|same[ -]?day|اليوم)') as delivery_today
            from offers o
            join retailers r on r.id = o.retailer_id
           where o.product_id = any($2::uuid[])
-            and ${KUWAIT_RETAILER}
             and o.price_available
+            and ${KUWAIT_RETAILER}
           group by o.product_id`,
         [now, productIds],
       )
@@ -267,13 +270,11 @@ export async function readCategory(
   for (const drop of drops) wasByProduct.set(drop.productId, drop.wasPriceKwd);
 
   const freshness = await db.query<{ updated_at: Date | string | null }>(
-    `select max(o.fetched_at) as updated_at
-       from offers o
-       join retailers r on r.id = o.retailer_id
-       join products p on p.id = o.product_id
-      where p.category_id = (select id from categories where slug = $2)
-        and p.status = 'active'
-        and ${KUWAIT_RETAILER} and ${FRESH_OFFERS}`,
+    `select max(s.last_fresh_at) as updated_at
+       from product_stats s
+       join products p on p.id = s.product_id and p.status = 'active'
+      where s.category_id = (select id from categories where slug = $2)
+        and ${FRESH_STATS}`,
     [now, slug],
   );
   const updatedAt = freshness.rows[0]?.updated_at ?? null;

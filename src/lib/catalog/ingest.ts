@@ -14,6 +14,7 @@ import { sourcePathOf } from "@/lib/enrich/source-map";
 import type { Adjudicator } from "@/lib/match/adjudicate";
 import { axesOf } from "@/lib/match/attributes";
 import { resolveCatalogProduct, type ResolveVia } from "@/lib/match/resolve";
+import { refreshProductStats } from "@/lib/catalog/product-stats";
 import {
   kwd3,
   type RawProduct,
@@ -239,6 +240,10 @@ export async function storeRawProduct(
         [productId, options.retailerId, url, position],
       );
     }
+
+    // The shopper surfaces rank by store coverage and lowest fresh price; keep
+    // the derived aggregate in the same transaction as the offer it describes.
+    await refreshProductStats(tx, [productId]);
 
     return {
       productId,

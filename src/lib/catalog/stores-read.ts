@@ -108,19 +108,19 @@ export async function readTrendingProducts(
 ): Promise<TrendingRow[]> {
   const { rows } = await db.query<TrendingDbRow>(
     `with ranked as (
-       select p.id, p.slug, p.title_en, p.title_ar, p.popularity,
-              min(o.price_kwd)::numeric(12,3)::text as from_price_kwd,
-              count(distinct o.retailer_id)::int as store_count
-         from products p
-         join offers o on o.product_id = p.id
-         join retailers r on r.id = o.retailer_id
-        where p.status = 'active' and ${KUWAIT_RETAILER} and ${FRESH_OFFERS}
-        group by p.id, p.slug, p.title_en, p.title_ar, p.popularity
-        order by store_count desc, p.popularity desc, p.title_en asc
+       select p.id, p.slug, coalesce(p.display_title, p.title_en) as title_en, p.title_ar, p.popularity,
+              s.fresh_store_count, s.lowest_price_kwd
+         from product_stats s
+         join products p on p.id = s.product_id
+        where p.status = 'active'
+          and s.fresh_store_count > 0
+          and s.lowest_price_at > $1::timestamptz - make_interval(hours => 48)
+        order by s.fresh_store_count desc, p.popularity desc, p.title_en asc
         limit $2::int
      )
-     select ranked.id, ranked.slug, ranked.title_en, ranked.title_ar,
-            ranked.from_price_kwd, ranked.store_count, image.url as image_url
+     select ranked.id, ranked.slug, ranked.title_en, ranked.title_ar, ranked.popularity,
+            ranked.lowest_price_kwd::numeric(12,3)::text as from_price_kwd,
+            ranked.fresh_store_count as store_count, image.url as image_url
        from ranked
        left join lateral (
          select case
@@ -133,7 +133,7 @@ export async function readTrendingProducts(
           order by i.position asc, i.created_at asc
           limit 1
        ) image on true
-      order by ranked.store_count desc, ranked.popularity desc, ranked.title_en asc`,
+      order by ranked.fresh_store_count desc, ranked.popularity desc, ranked.title_en asc`,
     [now.toISOString(), Math.max(1, limit)],
   );
   return rows.map((row) => ({
