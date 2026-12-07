@@ -42,8 +42,8 @@ const detail: CatalogProductDetail = {
     titleAr: null,
     brand: "Apple",
     status: "active",
-    category: { slug: "phones", nameEn: "Phones", nameAr: "هواتف" },
     accessory: false,
+    category: { slug: "phones", nameEn: "Phones", nameAr: "هواتف" },
     specs: { storage: "256 GB" },
   },
   gallery: [
