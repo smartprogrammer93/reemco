@@ -42,6 +42,17 @@ function isResultsPath(pathname) {
   return /^\/(ar\/)?(results|search|c\/)/.test(pathname);
 }
 
+async function keepPage(url, response) {
+  if (!response || !response.ok) return;
+  const pages = await caches.open(PAGES);
+  await pages.put(url, response.clone());
+  await trimPages(pages);
+  if (isResultsPath(new URL(url, self.location.origin).pathname)) {
+    const last = await caches.open(LAST);
+    await last.put(LAST_RESULTS_KEY, response.clone());
+  }
+}
+
 async function trimPages(cache) {
   const keys = await cache.keys();
   if (keys.length <= MAX_PAGES) return;
@@ -93,6 +104,22 @@ async function assetFromCache(request) {
     return Response.error();
   }
 }
+
+/*
+ * The first visit happens before the worker controls the page, so its own
+ * navigation is never seen by the fetch handler. The page asks for that one
+ * document to be kept once the worker is active, which is what makes "the last
+ * results you opened" true on the very first results page of a visit.
+ */
+self.addEventListener("message", (event) => {
+  const data = event.data;
+  if (!data || data.type !== "prime" || typeof data.url !== "string") return;
+  event.waitUntil(
+    fetch(data.url, { credentials: "same-origin" })
+      .then((response) => keepPage(data.url, response))
+      .catch(() => undefined),
+  );
+});
 
 self.addEventListener("fetch", (event) => {
   const request = event.request;

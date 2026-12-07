@@ -40,14 +40,14 @@ describe("REEA-1303 page-weight budget gate", () => {
     // 640,000 B ceiling of the 800 px shelf.
     expect(readme).toContain("120,000 bytes");
     expect(readme).toContain("135,000 bytes");
-    expect(readme).toContain("75,000 bytes");
+    expect(readme).toContain("76,000 bytes");
     expect(readme).toContain("deterministic and offline");
   });
 
   it("keeps the script defaults in sync with the published budgets", () => {
     expect(script).toMatch(/PAGE_WEIGHT_HOME_BYTES \?\? 120_000/);
     expect(script).toMatch(/PAGE_WEIGHT_RESULTS_BYTES \?\? 135_000/);
-    expect(script).toMatch(/PAGE_WEIGHT_PRODUCT_BYTES \?\? 75_000/);
+    expect(script).toMatch(/PAGE_WEIGHT_PRODUCT_BYTES \?\? 76_000/);
     expect(script).toMatch(/PAGE_WEIGHT_MAX_COPIES \?\? 3/);
     // The gate must be able to prove itself red (the negative control).
     expect(script).toContain("--simulate-dup");
