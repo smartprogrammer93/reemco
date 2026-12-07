@@ -112,7 +112,7 @@ const DEVICE_CATEGORIES: ReadonlySet<CategoryDecision> = new Set([
  *  protector or a mount. Whole-word classes only, so "Cordless" is not a cord
  *  and "Samsung The Frame" is not a frame screen. */
 const ACCESSORY_RE =
-  /\b(cases?|covers?|screen protectors?|protectors?|tempered glass|lens protectors?|camera lens|cables?|chargers?|charging cable|charging dock|power adapters?|adapters?|straps?|bands?|watch band|watch strap|mounts?|holders?|stands?|docks?|sleeves?|bumpers?|screen guards?|ear ?tips|eartips|backlights?|tv ?box(?:es)?|bags?|pouches?|power ?banks?)\b|كفر|جراب|واقي|غطاء|شاحن|كابل|وصلة|حامل/i;
+  /\b(cases?|covers?|screen protectors?|protectors?|tempered glass|lens protectors?|camera lens|cables?|chargers?|charging cable|charging dock|power adapters?|adapters?|watch bands?|watch straps?|nato straps?|replacement straps?|bands? for|straps? for|mounts?|holders?|stands?|docks?|sleeves?|bumpers?|screen guards?|ear ?tips|eartips|backlights?|tv ?box(?:es)?|bags?|pouches?|power ?banks?)\b|كفر|جراب|واقي|غطاء|شاحن|كابل|وصلة|حامل/i;
 
 /** True when the title names an accessory OF a device rather than a device. */
 export function isAccessoryForCategory(title: string, category: CategoryDecision | null): boolean {
@@ -149,7 +149,10 @@ export function isSellerBrand(value: string, retailerName?: string | null): bool
   const brand = value.trim();
   if (brand === "") return false;
   if (ARTIFACT_BRANDS.has(brand.toLowerCase())) return true;
-  if (retailerName && brand.toLowerCase() === retailerName.trim().toLowerCase()) return true;
+  if (retailerName) {
+    const seller = retailerName.trim().toLowerCase();
+    if (seller.length >= 4 && brand.toLowerCase().includes(seller)) return true;
+  }
   if (brand.length > 30) return true;
   return SELLER_WORDS.test(brand);
 }

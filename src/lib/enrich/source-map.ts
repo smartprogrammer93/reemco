@@ -134,7 +134,7 @@ const RETAILER_RULES: Record<string, readonly PathRule[]> = {
     { slug: "home", pattern: /\b(office supplies|school supplies|stationery|arts crafts|art supplies|toys kids learning)\b/ },
   ],
   lulu: [{ slug: "phones", pattern: /\b(smartphone|smartphones|mobile|mobiles|tablet|tablets)\b/ }],
-  taw9eel: [{ slug: "pharmacy", pattern: /\b(health|pharmacy|personal care|baby care)\b/ }],
+  taw9eel: [{ slug: "pharmacy", pattern: /\b(health|pharmacy|baby care)\b/ }],
   "sultan-center": [
     { slug: "grocery", pattern: /\b(grocery|groceries|food|dairy|bakery|produce|fresh|frozen|beverage|beverages)\b/ },
   ],

@@ -150,6 +150,12 @@ describe("accessory flag", () => {
     expect(isAccessoryForCategory("Samsung Galaxy S24 Ultra", "phones")).toBe(false);
   });
 
+  it("does not flag a watch that merely mentions its strap", () => {
+    expect(isAccessoryForCategory("Casio MQ-24UC Unisex Watch, Resin Strap, 39 mm", "watches")).toBe(false);
+    expect(isAccessoryForCategory("Apple Watch Band 42 mm", "watches")).toBe(true);
+    expect(isAccessoryForCategory("Silicone Band for Apple Watch 42 mm", "watches")).toBe(true);
+  });
+
   it("never flags an accessory outside a device category", () => {
     expect(isAccessoryForCategory("Covered Chocolate Bars", "grocery")).toBe(false);
   });
