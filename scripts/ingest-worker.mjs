@@ -36,7 +36,7 @@ const [
   { createPgliteCatalogDb },
   { applyMigrations },
   { enqueueDueJobs },
-  { runDueJobs, registerSources, backfillCommercialPolicies },
+  { runDueJobs, registerSources, backfillCommercialPolicies, backfillPriceRules },
   { registeredSources },
   { processPendingImages },
   { backfillEnrichment },
@@ -69,6 +69,11 @@ await registerSources(db, sources);
 const backfilled = await backfillCommercialPolicies(db, sources);
 console.log(`ingest-worker: ${sources.length} source(s): ${sources.map((s) => s.slug).join(", ")}`);
 console.log(`ingest-worker: commercial policy backfilled on ${backfilled} offer(s)`);
+
+// R2.7 — placeholder prices and implausible offers are withheld from every
+// shopper surface. The re-run covers the catalog stored before the rules.
+const priceRules = await backfillPriceRules(db, sources);
+console.log("ingest-worker: price rules " + JSON.stringify(priceRules));
 
 // R2.2 — catalog enrichment: category, accessory flag, brand and shopper
 // title for products the rules can decide, then a bounded cached model pass

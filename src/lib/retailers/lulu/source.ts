@@ -120,6 +120,15 @@ export const luluSource: RetailerSource = {
     paymentMethods: ["knet", "card"],
     warrantyType: "official",
   },
+  priceRules: {
+    placeholderKwd: [],
+    belowKwd: "0.050",
+    evidence: {
+      sourceUrl: "https://gcc.luluhypermarket.com/en-kw (commerce feed /list/)",
+      observedAt: "2026-12-07",
+      note: "The commerce feed publishes 0.001 for unpriced lines; the production catalog audit found 3 Lulu Kuwait offers below KD 0.050 and none of them is a real shelf price.",
+    },
+  },
 
   async *listProducts(ctx: IngestContext): AsyncIterable<RawProduct> {
     const scopes = await categoryScopes(ctx);

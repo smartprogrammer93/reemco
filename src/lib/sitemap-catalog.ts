@@ -55,7 +55,7 @@ export interface SitemapProductRow {
 const INDEXABLE_PRODUCT_SQL = `
   from products p
   where p.status = 'active'
-    and exists (select 1 from offers o where o.product_id = p.id)`;
+    and exists (select 1 from offers o where o.product_id = p.id and o.price_available)`;
 
 /** How many product URLs the catalog can advertise right now. */
 export async function countSitemapProducts(db: CatalogDb): Promise<number> {

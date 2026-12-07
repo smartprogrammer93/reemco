@@ -141,6 +141,7 @@ export async function readPriceHistory(
        join retailers r on r.id = ph.retailer_id
         and r.enabled and r.country = 'KW' and r.currency = 'KWD'
       where ph.product_id = $1
+        and ph.price_available
         and ph.observed_at <= $2::timestamptz
         and ph.observed_at > $2::timestamptz - make_interval(days => $3::int)
       order by ph.observed_at asc`,
@@ -158,7 +159,8 @@ export async function readPriceHistory(
        from price_history ph
        join retailers r on r.id = ph.retailer_id
         and r.enabled and r.country = 'KW' and r.currency = 'KWD'
-      where ph.product_id = $1`,
+      where ph.product_id = $1
+        and ph.price_available`,
     [productId],
   );
   const summaryRow = summary.rows[0];
@@ -189,6 +191,7 @@ export async function readPriceHistory(
         and r.enabled and r.country = 'KW' and r.currency = 'KWD'
       where o.product_id = $1
         and o.in_stock
+        and o.price_available
         and o.fetched_at > $2::timestamptz - make_interval(hours => 48)`,
     [productId, options.now.toISOString()],
   );

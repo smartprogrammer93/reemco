@@ -10,7 +10,7 @@
  */
 import type { CatalogDb } from "@/lib/catalog/db";
 
-const FRESH_OFFERS = `o.in_stock and o.fetched_at > $1::timestamptz - make_interval(hours => 48)`;
+const FRESH_OFFERS = `o.in_stock and o.price_available and o.fetched_at > $1::timestamptz - make_interval(hours => 48)`;
 const KUWAIT_RETAILER = `r.enabled and r.country = 'KW' and r.currency = 'KWD'`;
 
 export interface ServingStore {

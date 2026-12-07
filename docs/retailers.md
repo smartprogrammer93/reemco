@@ -333,3 +333,32 @@ evidence URL is the page each value came from.
 Coverage is reported per retailer by `GET /api/catalog/stats`
 (`delivery_coverage_pct`, `payment_coverage_pct`, `warranty_coverage_pct`), and
 the catalog-wide numbers are under `catalog.commercial_coverage`.
+
+## Placeholder prices ("call for price")
+
+A retailer that cannot price an item sometimes publishes a round sentinel
+instead of omitting the field. Those amounts are not prices and must never win
+a comparison. The rule is declared per retailer next to its commercial policy
+(`RetailerSource.priceRules`) with the evidence that produced it, and the
+worker applies it to every parsed item before the catalog write. An offer whose
+amount matches a rule is stored with `price_available = false` and
+`price_note = 'placeholder'`: it never sets a lowest price, a card price, a
+deal, a price alert or JSON-LD, and its placeholder observations are not price
+points.
+
+| Retailer | Withheld values | Evidence |
+|---|---|---|
+| Wibi | 10000.000, 99999.000, 100000.000, 1000000.000 | `https://wibi.com.kw/products.json?limit=250&page=1` on 2026-12-07: 44 of the 1,000 variants on pages 1-4 carried 100000.000 or 10000.000, all in the Lenovo ThinkStation family and all `available:false`. |
+| Sultan Center | any amount below 0.050 | The app publishes 0.001 for unpriced lines; the production catalog audit on 2026-12-07 found 15 Sultan Center offers below KD 0.050. |
+| Lulu Kuwait | any amount below 0.050 | The commerce feed publishes 0.001 for unpriced lines; the production catalog audit on 2026-12-07 found 3 Lulu Kuwait offers below KD 0.050. |
+
+A shared floor of 0.050 applies to every retailer without a declared rule, so
+a stray grocery 0.001 cannot reach a shopper surface.
+
+The second rule is catalog evidence, not a declaration: an offer far above or
+far below the other stores' offers for the same product (6x high, 0.4x low) or
+outside its category's observed 10th–90th percentile by 10x is stored with
+`price_available = false` and queued as the existing `price_outlier` review
+(`/admin/match`). It stays withheld until a human accepts the price. The
+backfill runs on ingest-worker start and re-applies both rules to the catalog
+that was stored before them.

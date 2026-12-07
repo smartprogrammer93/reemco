@@ -15,6 +15,7 @@ import type {
   RawProduct,
   RetailerSource,
 } from "@/lib/retailers/types";
+import type { PriceRules } from "@/lib/retailers/price-rules";
 import { kwd3 } from "@/lib/retailers/types";
 import { countShopifyProducts, parseShopifyPayload, type ShopifyParseOptions } from "./parse";
 
@@ -28,6 +29,8 @@ export interface ShopifySourceConfig {
   politeness: RetailerSource["politeness"];
   /** Store-wide delivery, payment and warranty rules the storefront publishes. */
   policy: CommercialPolicy;
+  /** The store's own "call for price" sentinels, with evidence. */
+  priceRules?: PriceRules;
 }
 
 const PAGE_LIMIT = 250;
@@ -157,6 +160,7 @@ export function createShopifySource(config: ShopifySourceConfig): RetailerSource
     sourceKind: "shopify_json",
     politeness: config.politeness,
     policy: config.policy,
+    ...(config.priceRules ? { priceRules: config.priceRules } : {}),
     incremental: true,
 
     async *listProducts(ctx: IngestContext): AsyncIterable<RawProduct> {

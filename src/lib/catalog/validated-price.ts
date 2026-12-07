@@ -83,6 +83,7 @@ export async function validatedDrops(
          from price_history ph
         where ph.observed_at <= $1::timestamptz
           and ph.observed_at > $1::timestamptz - make_interval(days => $2::int)
+          and ph.price_available
           ${offerFilter ? "and ph.offer_id = any($3::uuid[])" : ""}
         order by ph.offer_id, ph.observed_at desc
      )
@@ -94,13 +95,14 @@ export async function validatedDrops(
             w.observed_at as was_observed_at,
             w.was_observation_id
        from latest l
-       join offers o on o.id = l.offer_id and o.price_kwd = l.price_kwd and o.in_stock
+       join offers o on o.id = l.offer_id and o.price_kwd = l.price_kwd and o.in_stock and o.price_available
        join retailers r on r.id = o.retailer_id
         and r.enabled and r.country = 'KW' and r.currency = 'KWD'
        cross join lateral (
          select ph.id as was_observation_id, ph.price_kwd, ph.observed_at
            from price_history ph
           where ph.offer_id = l.offer_id
+            and ph.price_available
             and ph.observed_at < l.observed_at
             and ph.observed_at >= l.observed_at - make_interval(days => $2::int)
             and ph.price_kwd > l.price_kwd

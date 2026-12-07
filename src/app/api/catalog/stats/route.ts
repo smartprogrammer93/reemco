@@ -50,7 +50,7 @@ export async function GET() {
              and exists (select 1 from images i
                           where i.product_id = p.id and i.status = 'stored')) as products_with_stored_image,
          (select count(*)::int from price_history) as price_history,
-         (select min(price_kwd)::text from offers where in_stock and fetched_at > now() - interval '48 hours') as lowest_price_kwd,
+         (select min(price_kwd)::text from offers where in_stock and price_available and fetched_at > now() - interval '48 hours') as lowest_price_kwd,
          -- Matcher v2 evidence: products carrying offers from two or more
          -- retailers (the comparison cards), variants linked to a family, and
          -- decisions waiting for a human.

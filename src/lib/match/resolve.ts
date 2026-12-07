@@ -366,7 +366,7 @@ async function priceOutlier(
 ): Promise<{ median: number; ratio: number } | null> {
   const { rows } = await db.query<{ price_kwd: string }>(
     `select price_kwd::text from offers
-      where product_id = $1 and in_stock and fetched_at > now() - interval '48 hours'`,
+      where product_id = $1 and in_stock and price_available and fetched_at > now() - interval '48 hours'`,
     [productId],
   );
   const prices = rows.map((row) => Number(row.price_kwd)).filter((price) => price > 0);

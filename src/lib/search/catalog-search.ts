@@ -397,6 +397,7 @@ async function storeCandidateRows(
             join retailers r on r.id = o.retailer_id
            where o.product_id = p.id
              and o.in_stock
+             and o.price_available
              and r.id = $1
              and o.fetched_at > $2::timestamptz - interval '${SEARCH_OFFER_MAX_AGE_HOURS} hours'
         )
@@ -425,6 +426,7 @@ async function offerRows(
          on r.id = o.retailer_id and r.enabled and r.country = 'KW' and r.currency = 'KWD'
       where o.product_id = any($1::uuid[])
         and o.in_stock
+        and o.price_available
         and ($3::uuid is null or r.id = $3::uuid)
         and o.fetched_at > $2::timestamptz - interval '${SEARCH_OFFER_MAX_AGE_HOURS} hours'
       order by o.price_kwd asc`,
@@ -451,6 +453,7 @@ async function allStoreCounts(
        join retailers r
          on r.id = o.retailer_id and r.enabled and r.country = 'KW' and r.currency = 'KWD'
       where o.product_id = any($1::uuid[])
+        and o.price_available
       group by o.product_id`,
     [ids],
   );

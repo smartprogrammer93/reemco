@@ -142,16 +142,19 @@ export async function dispatchPriceAlerts(
        join lateral (
          select ph2.price_kwd
            from price_history ph2
-          where ph2.offer_id = ph.offer_id and ph2.observed_at < ph.observed_at
+          where ph2.offer_id = ph.offer_id
+            and ph2.price_available
+            and ph2.observed_at < ph.observed_at
           order by ph2.observed_at desc
           limit 1
        ) prev on true
-       join offers o on o.id = ph.offer_id and o.price_kwd = ph.price_kwd and o.in_stock
+       join offers o on o.id = ph.offer_id and o.price_kwd = ph.price_kwd and o.in_stock and o.price_available
        join retailers r on r.id = o.retailer_id
         and r.enabled and r.country = 'KW' and r.currency = 'KWD'
        join products p on p.id = ph.product_id and p.status = 'active'
       where ph.observed_at > $1::timestamptz
         and ph.observed_at <= $2::timestamptz
+        and ph.price_available
         and ph.price_kwd < prev.price_kwd
       order by ph.id
       limit $3`,

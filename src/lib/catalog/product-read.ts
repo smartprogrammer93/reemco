@@ -277,7 +277,7 @@ async function loadHistorySummary(
        from price_history ph
        join retailers r on r.id = ph.retailer_id
         and r.enabled and r.country = 'KW' and r.currency = 'KWD'
-      where ph.product_id = $1`,
+      where ph.product_id = $1 and ph.price_available`,
     [productId],
   );
   const row = rows[0];
@@ -327,7 +327,7 @@ export async function readProduct(
          from offers o
          join retailers r on r.id = o.retailer_id
           and r.enabled and r.country = 'KW' and r.currency = 'KWD'
-        where o.product_id = $1
+        where o.product_id = $1 and o.price_available
         order by o.fetched_at desc`,
       [product.id],
     ),

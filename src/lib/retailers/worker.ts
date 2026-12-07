@@ -7,11 +7,13 @@
  */
 import type { CatalogDb } from "@/lib/catalog/db";
 import { storeRawProduct } from "@/lib/catalog/ingest";
+import { backfillPriceAvailability } from "@/lib/catalog/price-guard";
 import { upsertRetailer } from "@/lib/catalog/retailers";
 import { emptyCounters, finishRun, recordRunError, startRun, type RunCounters } from "@/lib/catalog/runs";
 import { claimJob, finishJob, releaseJob, requeueJob, type IngestJob } from "@/lib/catalog/scheduler";
 import { createIngestContext, createPoliteFetcher, type PoliteFetcher } from "@/lib/retailers/polite-fetch";
 import { withCommercialPolicy } from "@/lib/retailers/policies";
+import { withPriceRules } from "@/lib/retailers/price-rules";
 import type { RawProduct, RetailerSource } from "@/lib/retailers/types";
 
 export interface WorkerOptions {
@@ -168,6 +170,19 @@ export async function backfillCommercialPolicies(
   return updated.size;
 }
 
+/**
+ * Re-run the price rules over the catalog that was stored before the rules
+ * existed: placeholder sentinels are withheld and same-product/category
+ * outliers are suppressed and queued for the existing `price_outlier` review.
+ * Idempotent; a suppressed offer stays suppressed until a human confirms it.
+ */
+export async function backfillPriceRules(
+  db: CatalogDb,
+  sources: RetailerSource[],
+): Promise<{ placeholders: number; outliers: number; reviews: number }> {
+  return backfillPriceAvailability(db, sources);
+}
+
 function seedFor(source: RetailerSource) {
   return {
     slug: source.slug,
@@ -201,7 +216,7 @@ async function runSweep(
       const outcome = await storeRawProduct(
         db,
         { retailerId, runId, retailer: { slug: source.slug, name: source.name } },
-        withCommercialPolicy(raw, source.policy),
+        withCommercialPolicy(withPriceRules(raw, source.priceRules), source.policy),
       );
       counters.offersUpserted += 1;
       if (outcome.productCreated) counters.productsCreated += 1;
@@ -310,7 +325,7 @@ async function runRefresh(
       const outcome = await storeRawProduct(
         db,
         { retailerId, runId, retailer: { slug: source.slug, name: source.name } },
-        withCommercialPolicy(raw, source.policy),
+        withCommercialPolicy(withPriceRules(raw, source.priceRules), source.policy),
       );
       counters.offersUpserted += 1;
       if (outcome.priceChanged || outcome.stockChanged) counters.priceChanges += 1;

@@ -101,6 +101,15 @@ export const sultanCenterSource: RetailerSource = {
     paymentMethods: ["knet", "card", "cod"],
     warrantyType: "official",
   },
+  priceRules: {
+    placeholderKwd: [],
+    belowKwd: "0.050",
+    evidence: {
+      sourceUrl: "https://www.sultan-center.com/mobile/api/products",
+      observedAt: "2026-12-07",
+      note: "The app publishes 0.001 for lines it cannot price; the production catalog audit found 15 Sultan Center offers below KD 0.050 and none of them is a real shelf price.",
+    },
+  },
 
   async *listProducts(ctx: IngestContext): AsyncIterable<RawProduct> {
     const categories = await readMenu(ctx);

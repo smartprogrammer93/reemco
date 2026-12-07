@@ -20,4 +20,12 @@ export const wibiSource = createShopifySource({
     paymentMethods: ["knet", "card", "apple_pay", "tabby", "cod"],
     warrantyType: "official",
   },
+  priceRules: {
+    placeholderKwd: ["10000.000", "99999.000", "100000.000", "1000000.000"],
+    evidence: {
+      sourceUrl: "https://wibi.com.kw/products.json?limit=250&page=1",
+      observedAt: "2026-12-07",
+      note: "44 of the 1,000 variants on pages 1-4 carried 100000.000 or 10000.000, all in the Lenovo ThinkStation workstation family and all available:false. The store uses these round values for 'call for price'; 99999.000 is the same Shopify sentinel.",
+    },
+  },
 });

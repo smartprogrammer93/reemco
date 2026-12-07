@@ -94,6 +94,52 @@ export async function GET(request: Request) {
         limit $1`,
       [single],
     );
+    // REEA-1846 — every offer at KD 5,000 or more, and every one under
+    // KD 0.050, with the source page and the availability verdict. This is the
+    // acceptance list: a real price stays, a placeholder or implausible one is
+    // suppressed and carries its review note.
+    const extremes = await db.query<{
+      retailer: string;
+      retailer_name: string;
+      external_id: string;
+      product_id: string;
+      product_slug: string;
+      title: string;
+      price_kwd: string;
+      source_url: string;
+      fetched_at: Date | string;
+      in_stock: boolean;
+      price_available: boolean;
+      price_note: string | null;
+    }>(
+      `select r.slug as retailer, r.name as retailer_name, o.external_id,
+              o.product_id, p.slug as product_slug, p.title_en as title,
+              o.price_kwd::text as price_kwd, o.source_url, o.fetched_at,
+              o.in_stock, o.price_available, o.price_note
+         from offers o
+         join retailers r on r.id = o.retailer_id
+         join products p on p.id = o.product_id
+        where o.price_kwd >= 5000 or o.price_kwd < 0.050
+        order by o.price_kwd desc
+        limit 500`,
+    );
+    const extremeRows = extremes.rows.map((row) => ({
+      retailer: row.retailer,
+      retailerName: row.retailer_name,
+      externalId: row.external_id,
+      productId: row.product_id,
+      productSlug: row.product_slug,
+      title: row.title,
+      priceKwd: row.price_kwd,
+      sourceUrl: row.source_url,
+      fetchedAt: row.fetched_at instanceof Date ? row.fetched_at.toISOString() : row.fetched_at,
+      inStock: row.in_stock,
+      priceAvailable: row.price_available,
+      priceNote: row.price_note,
+    }));
+    const unavailable = await db.query<{ n: number }>(
+      "select count(*)::int as n from offers where not price_available",
+    );
     return NextResponse.json(
       {
         ok: true,
@@ -102,6 +148,11 @@ export async function GET(request: Request) {
         matcher: state ? { version: state.version, report: state.report } : null,
         multi_store_sample: multiStore.rows,
         single_store_sample: singleStore.rows,
+        price_extremes: {
+          suppressed_offers: unavailable.rows[0]?.n ?? 0,
+          high: extremeRows.filter((row) => Number(row.priceKwd) >= 5000),
+          low: extremeRows.filter((row) => Number(row.priceKwd) < 0.05),
+        },
       },
       { headers: { "cache-control": "no-store" } },
     );

@@ -273,6 +273,30 @@ export async function decideReview(
     await mergeProducts(db, row.product_id, row.candidate_product_id);
     mergedInto = row.candidate_product_id;
     await writeDecisionAlias(db, row.title, row.candidate_product_id);
+  } else if (
+    input.decision === "accepted" &&
+    row.kind === "price_outlier" &&
+    row.product_id &&
+    row.retailer_id
+  ) {
+    // The human confirmed the price: the withheld offer becomes buyable again,
+    // and the history points that carried that amount become price points.
+    await db.query(
+      `update offers
+          set price_available = true, price_note = null, price_reviewed_at = now(), updated_at = now()
+        where product_id = $1 and retailer_id = $2 and not price_available`,
+      [row.product_id, row.retailer_id],
+    );
+    await db.query(
+      `update price_history ph
+          set price_available = true
+         from offers o
+        where ph.offer_id = o.id
+          and o.product_id = $1 and o.retailer_id = $2
+          and ph.price_kwd = o.price_kwd`,
+      [row.product_id, row.retailer_id],
+    );
+    await writeDecisionAlias(db, row.title, row.product_id);
   } else if (input.decision === "accepted" && row.product_id) {
     // The join already stands (join/variant/price/new brand): confirm it so the
     // same title resolves without a queue row next run.

@@ -8,6 +8,7 @@
  * cannot prove. A wrong match is worse than a missing one.
  */
 import type { CatalogDb } from "@/lib/catalog/db";
+import { assessProductPrice, queuePriceOutlierReview } from "@/lib/catalog/price-guard";
 import { enrichCreatedProduct, gtinOf, type RetailerContext } from "@/lib/enrich/store";
 import { sourcePathOf } from "@/lib/enrich/source-map";
 import type { Adjudicator } from "@/lib/match/adjudicate";
@@ -104,14 +105,47 @@ export async function storeRawProduct(
       price_kwd: string;
       was_price_kwd: string | null;
       in_stock: boolean;
+      price_available: boolean;
+      price_reviewed_at: Date | string | null;
     }>(
-      `select id, product_id, price_kwd::text, was_price_kwd::text, in_stock
+      `select id, product_id, price_kwd::text, was_price_kwd::text, in_stock,
+              price_available, price_reviewed_at
          from offers where retailer_id = $1 and external_id = $2`,
       [options.retailerId, raw.externalId],
     );
     const prior = existing.rows[0];
+
+    // REEA-1846 — a placeholder amount is stored, but never published. When
+    // the store did not declare a sentinel, the catalog's own other-store and
+    // category evidence decides whether the amount is plausible. A price a
+    // human already confirmed at this same amount is not re-flagged.
+    let priceAvailable = raw.priceAvailable !== false;
+    let priceNote: string | null = priceAvailable ? null : (raw.priceNote ?? "placeholder");
+    let reviewQueued = resolved.reviewQueued === true;
+    const priorReviewed = prior?.price_reviewed_at != null && prior.price_kwd === price;
+    if (priceAvailable && !priorReviewed) {
+      const verdict = await assessProductPrice(tx, {
+        productId,
+        retailerId: options.retailerId,
+        priceKwd: price,
+      });
+      if (!verdict.available) {
+        priceAvailable = false;
+        priceNote = verdict.note;
+        reviewQueued =
+          (await queuePriceOutlierReview(tx, {
+            productId,
+            retailerId: options.retailerId,
+            runId: options.runId,
+            title: raw.title,
+            verdict,
+          })) || reviewQueued;
+      }
+    }
+
     const priceChanged = prior ? prior.price_kwd !== price : true;
     const stockChanged = prior ? prior.in_stock !== raw.inStock : true;
+    const availabilityChanged = prior ? prior.price_available !== priceAvailable : true;
 
     let offerId: string;
     let offerCreated = false;
@@ -122,7 +156,8 @@ export async function storeRawProduct(
             set product_id = $2, source_url = $3, price_kwd = $4, was_price_kwd = $5,
                 in_stock = $6, delivery_fee_kwd = $7, delivery_eta = $8,
                 payment_methods = $9, warranty_type = $10, fetched_at = $11,
-                run_id = $12, axes = $13::jsonb, last_seen_at = now(), updated_at = now()
+                run_id = $12, axes = $13::jsonb, price_available = $14, price_note = $15,
+                last_seen_at = now(), updated_at = now()
           where id = $1`,
         [
           offerId,
@@ -138,6 +173,8 @@ export async function storeRawProduct(
           observedAt,
           options.runId,
           axes,
+          priceAvailable,
+          priceNote,
         ],
       );
     } else {
@@ -145,8 +182,8 @@ export async function storeRawProduct(
         `insert into offers
            (retailer_id, product_id, external_id, source_url, price_kwd, was_price_kwd,
             in_stock, delivery_fee_kwd, delivery_eta, payment_methods, warranty_type,
-            fetched_at, run_id, axes)
-         values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14::jsonb)
+            fetched_at, run_id, axes, price_available, price_note)
+         values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14::jsonb, $15, $16)
          returning id`,
         [
           options.retailerId,
@@ -163,13 +200,20 @@ export async function storeRawProduct(
           observedAt,
           options.runId,
           axes,
+          priceAvailable,
+          priceNote,
         ],
       );
       offerId = inserted.rows[0].id;
       offerCreated = true;
     }
 
-    if (offerCreated || priceChanged || stockChanged) {
+    // A placeholder observation is not a price point: it is stored on the
+    // offer, but price history only receives buyable amounts.
+    if (
+      priceAvailable &&
+      (offerCreated || priceChanged || stockChanged || availabilityChanged)
+    ) {
       await tx.query(
         `insert into price_history
            (offer_id, product_id, retailer_id, price_kwd, was_price_kwd, in_stock, observed_at, run_id)
@@ -177,6 +221,8 @@ export async function storeRawProduct(
          on conflict (offer_id, observed_at) do nothing`,
         [offerId, productId, options.retailerId, price, wasPriceValid, raw.inStock, observedAt, options.runId],
       );
+    }
+    if (offerCreated || priceChanged || stockChanged || availabilityChanged) {
       await tx.query(
         `insert into raw_offers (retailer_id, run_id, external_id, source_url, payload, fetched_at)
          values ($1, $2, $3, $4, $5::jsonb, $6)`,
@@ -204,7 +250,7 @@ export async function storeRawProduct(
       stockChanged: !offerCreated && stockChanged,
       imagesSeen: raw.imageUrls.length,
       resolvedVia: resolved.via,
-      reviewQueued: resolved.reviewQueued,
+      reviewQueued,
     };
   });
 }

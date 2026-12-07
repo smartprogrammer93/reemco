@@ -83,7 +83,7 @@ function categoryOf(row: CategoryRow): CatalogCategory {
   };
 }
 
-const FRESH_OFFERS = `o.in_stock and o.fetched_at > $1::timestamptz - make_interval(hours => 48)`;
+const FRESH_OFFERS = `o.in_stock and o.price_available and o.fetched_at > $1::timestamptz - make_interval(hours => 48)`;
 const KUWAIT_RETAILER = `r.enabled and r.country = 'KW' and r.currency = 'KWD'`;
 
 /** Every curated category with its current catalog counts. */
@@ -182,6 +182,7 @@ export async function readCategory(
                from offers o2
                join retailers r2 on r2.id = o2.retailer_id
               where o2.product_id = p.id
+                and o2.price_available
                 and r2.enabled and r2.country = 'KW' and r2.currency = 'KWD') as store_count,
             count(o.id)::int as offer_count,
             min((o.price_kwd + coalesce(o.delivery_fee_kwd, 0)))::numeric(12,3)::text as lowest_total_kwd,
@@ -229,6 +230,7 @@ export async function readCategory(
            join retailers r on r.id = o.retailer_id
           where o.product_id = any($2::uuid[])
             and ${KUWAIT_RETAILER}
+            and o.price_available
           group by o.product_id`,
         [now, productIds],
       )

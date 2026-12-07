@@ -11,6 +11,8 @@
  * Money is a 3-decimal KWD string, never a float. Kuwait only.
  */
 
+import type { PriceRules } from "@/lib/retailers/price-rules";
+
 /** How an item is identified. Global kinds join the same catalog product across retailers; retailer-scoped kinds never do. */
 export type IdentityKind = "gtin" | "mpn" | "model" | "part_number" | "sku";
 
@@ -55,6 +57,14 @@ export interface RawProduct {
   imageUrls: string[];
   /** Current price in KWD with 3 decimals, e.g. `"12.900"`. */
   priceKwd: string;
+  /**
+   * False when `priceKwd` is the source's own placeholder ("call for price":
+   * Wibi's 100000.000, a grocery 0.001), not a buyable price. The offer is
+   * still stored, but no shopper surface uses the amount. Absent means true.
+   */
+  priceAvailable?: boolean;
+  /** Why the amount is not a buyable price (`placeholder`, `outlier_high`, `outlier_low`). */
+  priceNote?: string;
   /** The source's strikethrough price, when it is higher than the current price. */
   wasPriceKwd?: string;
   inStock: boolean;
@@ -163,6 +173,12 @@ export interface RetailerSource {
   politeness: PolitenessConfig;
   /** Store-wide commercial rules the retailer publishes, applied to its offers. */
   policy: CommercialPolicy;
+  /**
+   * The store's own "price on request" sentinels, declared as data with the
+   * evidence that produced them. The worker applies them to every parsed item
+   * before it writes the catalog, so no core code carries a per-retailer case.
+   */
+  priceRules?: PriceRules;
   /**
    * Whether the scheduler should enqueue this source. A registered source that
    * its zone makes unreachable (plan §3.2: drop a retailer that cannot supply
