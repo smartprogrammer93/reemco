@@ -28,12 +28,15 @@ export function VariantPicker({
   locale,
   groups,
   onChange,
+  initial,
 }: {
   locale: Locale;
   groups: VariantGroup[];
   onChange?: (selection: Record<string, string>) => void;
+  /** The options the page currently paints, so the picker starts on them. */
+  initial?: Record<string, string>;
 }) {
-  const [selected, setSelected] = useState<Record<string, string>>({});
+  const [selected, setSelected] = useState<Record<string, string>>(initial ?? {});
   const chooseLabel = locale === "ar" ? "اختر" : "Choose";
 
   const select = (groupId: string, value: string) => {

@@ -235,12 +235,12 @@ const en = {
   // the spec: title, row labels, LIVE LINK marker, the reopen note and the
   // copy confirmation. `shareMenuAria` is the 40x40 trigger's accessible name.
   shareMenuAria: "Share",
-  shareSheetTitle: "SHARE THIS COMPARISON",
+  shareSheetTitle: "Share this comparison",
   shareRowNative: "Share…",
   shareRowCopy: "Copy link",
   shareRowWhatsApp: "WhatsApp",
   shareRowX: "X",
-  shareNote: "Shared links reopen with a fresh live collection.",
+  shareNote: "Prices stay live at the link.",
   shareCopiedToast: "Link copied. Prices stay live at the link.",
   shareCopyFailed: "Couldn't copy — select the link and copy it manually.",
   shareClose: "Close",
@@ -937,7 +937,7 @@ const ar: typeof en = {
   shareRowCopy: "انسخ الرابط",
   shareRowWhatsApp: "واتساب",
   shareRowX: "X",
-  shareNote: "الروابط المشاركة تُفتح بجمع مباشر جديد.",
+  shareNote: "الأسعار تبقى محدّثة على الرابط.",
   shareCopiedToast: "تم نسخ الرابط. تبقى الأسعار مباشرة على الرابط.",
   shareCopyFailed: "تعذّر النسخ — حدّد الرابط وانسخه يدوياً.",
   shareClose: "إغلاق",

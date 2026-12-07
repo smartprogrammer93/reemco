@@ -13,6 +13,7 @@
  *
  * It also pins the spec's warranty/payment/delivery/price-history content.
  */
+import { act } from "react";
 import { cleanup, render } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { CatalogPdp } from "@/components/product/CatalogPdp";
@@ -261,5 +262,92 @@ describe("catalog product page", () => {
     renderPdp("en");
     expect(spy).not.toHaveBeenCalled();
     spy.mockRestore();
+  });
+});
+
+/** A two-variant family: 256 GB and 512 GB, the latter a dearer Xcite offer. */
+function variantFamily() {
+  const base = {
+    ...detail,
+    product: {
+      ...detail.product,
+      specs: { ...detail.product.specs, storage: "256GB", color: "Black" },
+    },
+  };
+  const sibling = {
+    ...detail,
+    product: {
+      ...detail.product,
+      id: "512gb-variant",
+      slug: "samsung-crystal-uhdu8000f-4k-512gb",
+      titleEn: "Samsung Crystal UHD 55\" 4K Smart TV UA55U8000F - 512GB",
+      specs: { ...detail.product.specs, storage: "512GB", color: "Black" },
+    },
+    offers: [
+      {
+        ...detail.offers[0],
+        id: "xcite-512",
+        retailer: { slug: "xcite", name: "Xcite" },
+        priceKwd: "529.900",
+        deliveryFeeKwd: "1.500",
+        totalKwd: "531.400",
+      },
+    ],
+    bestOfferId: "xcite-512",
+    bestTotalKwd: "531.400",
+    offerCount: 1,
+    inStockOfferCount: 1,
+    storeCount: 1,
+  };
+  return [
+    { detail: base, history },
+    { detail: sibling, history },
+  ];
+}
+
+describe("catalog product page variants", () => {
+  it("renders a storage picker and switches price and offers in place", async () => {
+    const { container, getByRole } = render(
+      <CatalogPdp
+        detail={detail}
+        history={history}
+        family={variantFamily()}
+        similar={similar}
+        locale="en"
+        nowMs={NOW_MS}
+      />,
+    );
+    expect(container.textContent).toContain("Storage");
+    const storage512 = getByRole("radio", { name: "512GB" });
+    await act(async () => {
+      storage512.click();
+    });
+    expect(container.textContent).toContain("KD 531.400");
+    expect(container.textContent).toContain("Xcite");
+    // The base offer set is gone once the variant is selected.
+    expect(container.textContent).not.toContain("KD 431.400");
+  });
+
+  it("keeps an unavailable variant visible and disabled with a reason", () => {
+    const family = variantFamily();
+    family[1].detail = {
+      ...family[1].detail,
+      offers: family[1].detail.offers.map((offer) => ({ ...offer, inStock: false })),
+      bestOfferId: null,
+      bestTotalKwd: null,
+    };
+    const { container } = render(
+      <CatalogPdp
+        detail={detail}
+        history={history}
+        family={family}
+        similar={similar}
+        locale="en"
+        nowMs={NOW_MS}
+      />,
+    );
+    const chip = container.querySelector('[role="radio"][aria-disabled="true"]');
+    expect(chip).toBeTruthy();
+    expect(chip?.getAttribute("title")).toBe("Out of stock at Kuwait stores");
   });
 });

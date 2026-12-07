@@ -98,7 +98,7 @@ describe("REEA-1361 — open sheet/popover", () => {
     const labelledBy = dialog?.getAttribute("aria-labelledby") ?? "";
     expect(labelledBy).toBeTruthy();
     const title = document.getElementById(labelledBy);
-    expect(title?.textContent).toBe("SHARE THIS COMPARISON");
+    expect(title?.textContent).toBe("Share this comparison");
     expect(title?.className).toContain("rc-share-title");
   });
 
@@ -117,7 +117,7 @@ describe("REEA-1361 — open sheet/popover", () => {
     // Board review 2026-12-06: no uppercase LIVE LINK marker beside the label.
     expect(text).not.toContain("LIVE LINK");
     expect(baseElement.querySelector(".rc-share-row-live")).toBeNull();
-    expect(text).toContain("Shared links reopen with a fresh live collection.");
+    expect(text).toContain("Prices stay live at the link.");
   });
 
   it("WhatsApp row keeps the server-rendered wa.me payload; X row is a real intent link", () => {
@@ -144,7 +144,7 @@ describe("REEA-1361 — open sheet/popover", () => {
     fireEvent.click(trigger);
     expect(baseElement.textContent).toContain("شارك هذه المقارنة");
     expect(baseElement.textContent).toContain("انسخ الرابط");
-    expect(baseElement.textContent).toContain("الروابط المشاركة تُفتح بجمع مباشر جديد.");
+    expect(baseElement.textContent).toContain("الأسعار تبقى محدّثة على الرابط.");
     const wa = baseElement.querySelector<HTMLAnchorElement>("[data-share-whatsapp]");
     expect(wa?.getAttribute("data-share-message")).toContain(`${ORIGIN}/ar/product/apple-iphone15`);
   });

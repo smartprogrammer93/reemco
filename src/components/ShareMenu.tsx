@@ -42,7 +42,7 @@ const hydratedServerSnapshot = () => false;
  *
  *  - 375: a bottom sheet (`role=dialog`, `aria-modal`) with the 2px ink top
  *    border, a 32x3px grabber, the 8px mono `SHARE THIS COMPARISON` title,
- *    48px rows carrying icon + plain network label, the reopen note, a scrim,
+ *    48px rows carrying icon + plain network label, the plain note, a scrim,
  *    and Escape / scrim-tap / swipe-down dismissal with a focus trap.
  *  - 1280: a 240px popover anchored to the 40x40 share control with the `e2`
  *    shadow and 2px radius; Escape closes and returns focus to the trigger.

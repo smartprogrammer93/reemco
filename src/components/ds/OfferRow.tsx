@@ -173,8 +173,8 @@ export function OfferRow({
 
       <div className="flex flex-col gap-0.5 md:text-end">
         <bdi dir="ltr" className="numeric text-[20px] font-bold leading-tight text-ink">{formatKwd(total, locale)}</bdi>
-        <span className="numeric text-[11.5px] text-ink-subtle">
-          <bdi dir="ltr">{formatKwd(price, locale)}</bdi> +{" "}
+        <span dir="ltr" className="numeric text-[11.5px] text-ink-subtle">
+          <bdi>{formatKwd(price, locale)}</bdi> +{" "}
           {delivery === null
             ? t.feeAtCheckout
             : delivery > 0
