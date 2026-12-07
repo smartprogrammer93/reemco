@@ -74,6 +74,9 @@ interface CategoryRow {
   product_count: number;
   offer_count: number;
   min_price_kwd: string | null;
+  /** Products with a fresh offer, and the newest fresh observation. */
+  total: number;
+  updated_at: Date | string | null;
 }
 
 function categoryOf(row: CategoryRow): CatalogCategory {
@@ -137,37 +140,37 @@ export async function readCategory(
   const limit = Math.max(1, Math.min(options.limit ?? 24, 100));
   const now = options.now.toISOString();
 
+  // One scan answers the whole header: the category's product count, fresh
+  // offer count, lowest price, product total and newest observation. Three
+  // separate scans of the same ~30k rows measured 150+66+65 ms.
   const categoryRow = await db.query<CategoryRow>(
-    `select c.slug, c.name_en, c.name_ar, parent.slug as parent_slug,
+    `with cat as (
+       select c.id, c.slug, c.name_en, c.name_ar, c.parent_id
+         from categories c
+        where c.slug = $2
+     ),
+     agg as (
+       select coalesce(sum(s.fresh_offer_count), 0)::int as offer_count,
+              min(s.lowest_price_kwd)::text as min_price_kwd,
+              count(*)::int as total,
+              max(s.last_fresh_at) as updated_at
+         from product_stats s
+         join products p on p.id = s.product_id and p.status = 'active'
+        where s.category_id = (select id from cat)
+          and ${FRESH_STATS}
+     )
+     select c.slug, c.name_en, c.name_ar, parent.slug as parent_slug,
             (select count(*)::int
                from products p
               where p.category_id = c.id and p.status = 'active') as product_count,
-            s.offer_count, s.min_price_kwd
-       from categories c
+            a.offer_count, a.min_price_kwd, a.total, a.updated_at
+       from cat c
        left join categories parent on parent.id = c.parent_id
-       left join lateral (
-         select coalesce(sum(ps.fresh_offer_count), 0)::int as offer_count,
-                min(ps.lowest_price_kwd)::text as min_price_kwd
-           from product_stats ps
-           join products p on p.id = ps.product_id and p.status = 'active'
-          where ps.category_id = c.id
-            and ps.lowest_price_at > $1::timestamptz - make_interval(hours => 48)
-       ) s on true
-      where c.slug = $2
-      limit 1`,
+       cross join agg a`,
     [now, slug],
   );
   const category = categoryRow.rows[0];
   if (!category) return null;
-
-  const totalRow = await db.query<{ total: number }>(
-    `select count(*)::int as total
-       from product_stats s
-       join products p on p.id = s.product_id and p.status = 'active'
-      where s.category_id = (select id from categories where slug = $2)
-        and ${FRESH_STATS}`,
-    [now, slug],
-  );
 
   // The ranking and the image lookup are split: the old single query attached
   // an image lateral to every product in the category (19,735 lookups).
@@ -214,8 +217,10 @@ export async function readCategory(
   );
 
   const productIds = products.rows.map((row) => row.id);
-  const facts = productIds.length
-    ? await db.query<{
+  // The per-card facts and the cheapest-offer lookup are independent reads of
+  // the same ids; run them together instead of one after the other.
+  const factsQuery = productIds.length
+    ? db.query<{
         product_id: string;
         stores: string[];
         official: boolean;
@@ -237,14 +242,13 @@ export async function readCategory(
           group by o.product_id`,
         [now, productIds],
       )
-    : { rows: [] as { product_id: string; stores: string[]; official: boolean; delivery_today: boolean }[] };
-  const factsByProduct = new Map(facts.rows.map((row) => [row.product_id, row]));
+    : Promise.resolve({ rows: [] as { product_id: string; stores: string[]; official: boolean; delivery_today: boolean }[] });
 
   // The offer that carries each product's "from" price: the cheapest total
   // among fresh in-stock KW offers. Its validated drop, if any, is the card's
   // was-price — a drop on a non-cheapest offer is not the card's drop.
-  const bestOffers = productIds.length
-    ? await db.query<{ product_id: string; best_offer_id: string }>(
+  const bestOffersQuery = productIds.length
+    ? db.query<{ product_id: string; best_offer_id: string }>(
         `select distinct on (o.product_id)
                 o.product_id, o.id as best_offer_id
            from offers o
@@ -256,8 +260,10 @@ export async function readCategory(
                    o.fetched_at desc`,
         [now, productIds],
       )
-    : { rows: [] as { product_id: string; best_offer_id: string }[] };
+    : Promise.resolve({ rows: [] as { product_id: string; best_offer_id: string }[] });
 
+  const [facts, bestOffers] = await Promise.all([factsQuery, bestOffersQuery]);
+  const factsByProduct = new Map(facts.rows.map((row) => [row.product_id, row]));
   const bestOfferIds = bestOffers.rows.map((row) => row.best_offer_id);
   const drops = bestOfferIds.length
     ? await validatedDrops(db, {
@@ -269,15 +275,6 @@ export async function readCategory(
   const wasByProduct = new Map<string, string>();
   for (const drop of drops) wasByProduct.set(drop.productId, drop.wasPriceKwd);
 
-  const freshness = await db.query<{ updated_at: Date | string | null }>(
-    `select max(s.last_fresh_at) as updated_at
-       from product_stats s
-       join products p on p.id = s.product_id and p.status = 'active'
-      where s.category_id = (select id from categories where slug = $2)
-        and ${FRESH_STATS}`,
-    [now, slug],
-  );
-  const updatedAt = freshness.rows[0]?.updated_at ?? null;
 
   return {
     category: categoryOf(category),
@@ -300,11 +297,11 @@ export async function readCategory(
         wasPriceKwd: wasByProduct.get(row.id) ?? null,
       };
     }),
-    total: totalRow.rows[0]?.total ?? 0,
-    catalogUpdatedAt: updatedAt
-      ? updatedAt instanceof Date
-        ? updatedAt.toISOString()
-        : new Date(updatedAt).toISOString()
+    total: category.total,
+    catalogUpdatedAt: category.updated_at
+      ? category.updated_at instanceof Date
+        ? category.updated_at.toISOString()
+        : new Date(category.updated_at).toISOString()
       : null,
   };
 }
