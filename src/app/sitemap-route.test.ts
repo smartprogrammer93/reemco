@@ -41,8 +41,11 @@ beforeEach(() => {
 
 describe("/sitemap.xml — catalog sitemap index", () => {
   it("advertises the pages shard and one products shard per 50,000 products", async () => {
+    const previous = process.env.DATABASE_URL;
+    process.env.DATABASE_URL = "postgres://reemco:test@postgres:5432/reemco";
     mocks.catalogDb.mockReturnValue(fakeDb({ count: 94_428 }));
-    const response = await sitemapIndex();
+    try {
+      const response = await sitemapIndex();
     expect(response.status).toBe(200);
     expect(response.headers.get("content-type")).toContain("application/xml");
     const xml = await read(response);
@@ -50,14 +53,37 @@ describe("/sitemap.xml — catalog sitemap index", () => {
     expect(xml).toContain(`<loc>${ORIGIN}/sitemap/pages.xml</loc>`);
     expect(xml).toContain(`<loc>${ORIGIN}/sitemap/products-0.xml</loc>`);
     expect(xml).toContain(`<loc>${ORIGIN}/sitemap/products-1.xml</loc>`);
-    expect(xml).not.toContain(`<loc>${ORIGIN}/sitemap/products-2.xml</loc>`);
+      expect(xml).not.toContain(`<loc>${ORIGIN}/sitemap/products-2.xml</loc>`);
+    } finally {
+      if (previous === undefined) delete process.env.DATABASE_URL;
+      else process.env.DATABASE_URL = previous;
+    }
   });
 
-  it("degrades to the pages shard when the catalog is unavailable", async () => {
+  it("degrades to the pages shard when no catalog is configured", async () => {
+    const previous = process.env.DATABASE_URL;
+    delete process.env.DATABASE_URL;
+    try {
+      const xml = await read(await sitemapIndex());
+      expect(xml).toContain(`<loc>${ORIGIN}/sitemap/pages.xml</loc>`);
+      expect(xml).not.toContain("products-");
+    } finally {
+      if (previous !== undefined) process.env.DATABASE_URL = previous;
+    }
+  });
+
+  it("503s when a configured catalog is unreachable so the crawler retries", async () => {
+    const previous = process.env.DATABASE_URL;
+    process.env.DATABASE_URL = "postgres://reemco:test@postgres:5432/reemco";
     mocks.catalogDb.mockReturnValue(fakeDb({ fail: true }));
-    const xml = await read(await sitemapIndex());
-    expect(xml).toContain(`<loc>${ORIGIN}/sitemap/pages.xml</loc>`);
-    expect(xml).not.toContain("products-");
+    try {
+      const response = await sitemapIndex();
+      expect(response.status).toBe(503);
+      expect(response.headers.get("retry-after")).toBe("300");
+    } finally {
+      if (previous === undefined) delete process.env.DATABASE_URL;
+      else process.env.DATABASE_URL = previous;
+    }
   });
 });
 

@@ -27,10 +27,17 @@ export const dynamic = "force-dynamic";
 export async function GET() {
   const origin = siteOrigin();
   let total = 0;
-  try {
-    total = await countSitemapProducts(catalogDb());
-  } catch {
-    total = 0;
+  if (process.env.DATABASE_URL) {
+    try {
+      total = await countSitemapProducts(catalogDb());
+    } catch {
+      // The catalog is configured but unreachable: answer 503 so the crawler
+      // retries, instead of caching an index that omits the product shards.
+      return new NextResponse("Catalog unavailable", {
+        status: 503,
+        headers: { "retry-after": "300" },
+      });
+    }
   }
   const shards = sitemapShardIds(total);
   const xml = buildSitemapIndexXml(sitemapShardUrls(origin, shards));
