@@ -247,6 +247,14 @@ CFG
   postfix check || return 1
   systemctl enable postfix >/dev/null 2>&1 || true
   systemctl restart postfix || return 1
+  # The app submits from a docker bridge, which is host INPUT traffic: ufw's
+  # default-deny drops it unless the docker subnets are allowed on 25. The rule
+  # is idempotent and scoped to those subnets, so port 25 stays closed to the
+  # internet. Never fatal — email is not in the shopper path.
+  if command -v ufw >/dev/null 2>&1; then
+    ufw allow from 172.16.0.0/12 to any port 25 proto tcp \
+      comment 'reemco alert relay (docker -> postfix)' >/dev/null 2>&1 || true
+  fi
 }
 if install_mail_relay; then
   log "alert mail relay (postfix null client) installed"
