@@ -49,6 +49,15 @@ export const OFFER_MAX_AGE_MS = 48 * 60 * 60 * 1000;
  */
 export const RESULTS_PAGE_SIZE = 24;
 
+/**
+ * Cards in the FIRST server render. The page contract stays 24 per batch (a
+ * cold `?page=3` paints 72), but the document a shopper actually receives on
+ * page 1 was 218 KB at 24 cards and /results?q=… p75 was 1.55-2.01 s
+ * uncompressed on the shopper link. The first batch is 12; the client's first
+ * append fetches the rest of batch 1 plus batch 2, so no card is skipped.
+ */
+export const RESULTS_FIRST_BATCH = 12;
+
 export type ResultSort = "relevance" | "price" | "price_desc" | "drop" | "stores";
 
 export type ResultStore = { name: string; markSrc?: string };
@@ -749,7 +758,13 @@ export function buildResultsView(
   // shared link reproduces the whole visible list, and the client appends the
   // next batch without replacing what the shopper already saw.
   const loadedThrough = Math.min(Math.max(1, params.page), pageCount);
-  const cards = sorted.slice(0, loadedThrough * RESULTS_PAGE_SIZE);
+  // Page 1 is the trimmed first render; `?page=N` (N >= 2) keeps the batch
+  // contract (N * 24) so a cold `?page=3` still paints 72 cards.
+  const displayEnd =
+    loadedThrough === 1
+      ? Math.min(RESULTS_FIRST_BATCH, total)
+      : loadedThrough * RESULTS_PAGE_SIZE;
+  const cards = sorted.slice(0, displayEnd);
 
   const stores = new Set<string>();
   let newestMs: number | undefined;

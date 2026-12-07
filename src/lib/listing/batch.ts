@@ -19,6 +19,7 @@ import { withStoredImages } from "@/lib/images/resolve";
 import { carriedProbe } from "@/lib/probe-carry";
 import { getResultsSource } from "@/lib/results/data";
 import {
+  RESULTS_FIRST_BATCH,
   RESULTS_PAGE_SIZE,
   buildResultsView,
   parseResultsParams,
@@ -63,6 +64,23 @@ function tail<T>(rows: readonly T[], loadedThrough: number, pageSize: number): T
   return rows.slice(Math.max(0, end - pageSize), end);
 }
 
+/**
+ * The results batch is the rows between the previous render and this page's
+ * cumulative slice. Page 1 renders only RESULTS_FIRST_BATCH cards, so the
+ * first append (page 2) starts after those and carries the rest of batch 1
+ * plus batch 2 — no card between them is skipped.
+ */
+function resultsTail<T>(
+  rows: readonly T[],
+  loadedThrough: number,
+  pageSize: number,
+  firstBatch: number,
+): T[] {
+  const end = loadedThrough * pageSize;
+  const start = loadedThrough <= 2 ? Math.min(firstBatch, end) : end - pageSize;
+  return rows.slice(Math.max(0, start), end);
+}
+
 async function resultsBatch(sp: URLSearchParams, locale: Locale): Promise<ListingBatch> {
   const showOutOfStock = resolveResultsStock(sp.get("stock"), sp.get("oos"));
   const params = parseResultsParams(rawOf(sp), showOutOfStock);
@@ -80,7 +98,7 @@ async function resultsBatch(sp: URLSearchParams, locale: Locale): Promise<Listin
     return { ...EMPTY, page, loadedThrough: page, pageSize: RESULTS_PAGE_SIZE };
   }
   return {
-    items: tail(view.cards, view.loadedThrough, view.pageSize),
+    items: resultsTail(view.cards, view.loadedThrough, view.pageSize, RESULTS_FIRST_BATCH),
     page: view.loadedThrough,
     loadedThrough: view.loadedThrough,
     hasMore: view.hasMore,

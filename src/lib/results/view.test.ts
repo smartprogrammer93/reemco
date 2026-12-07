@@ -5,7 +5,14 @@
  * copy or markup.
  */
 import { describe, expect, it } from "vitest";
-import { buildResultsView, parseResultsParams, RESULTS_PAGE_SIZE, resultsHref, toggleFacet } from "./view";
+import {
+  buildResultsView,
+  parseResultsParams,
+  RESULTS_FIRST_BATCH,
+  RESULTS_PAGE_SIZE,
+  resultsHref,
+  toggleFacet,
+} from "./view";
 import type { NormalizedProduct } from "@/types/product";
 
 const NOW = Date.parse("2026-12-06T12:00:00Z");
@@ -212,7 +219,8 @@ describe("infinite-scroll batches", () => {
 
   it("paints batches 1..N for a cold ?page=3 and keeps the batches disjoint", () => {
     const first = buildResultsView(tied, { ...params, query: "gadget", page: 1 }, "en", NOW);
-    expect(first.cards).toHaveLength(RESULTS_PAGE_SIZE);
+    // Page 1 is the trimmed first render; ?page=N keeps the 24-card contract.
+    expect(first.cards).toHaveLength(RESULTS_FIRST_BATCH);
     expect(first.hasMore).toBe(true);
     const third = buildResultsView(tied, { ...params, query: "gadget", page: 3 }, "en", NOW);
     expect(third.cards).toHaveLength(3 * RESULTS_PAGE_SIZE);
