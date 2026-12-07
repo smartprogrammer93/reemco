@@ -434,6 +434,51 @@ function jsonLdOf(container: HTMLElement): Record<string, unknown> | null {
 }
 
 describe("catalog product page — out of stock and structured data", () => {
+  it("counts every painted offer row in JSON-LD, including 1-day-old rows", () => {
+    // REEA-1848 — three stores checked 1 day ago are painted with their badge;
+    // the structured data must list all five painted rows, not just the two
+    // inside the 24 h status window.
+    const oneDayAgo = new Date(NOW_MS - 26 * 60 * 60 * 1000).toISOString();
+    const freshAt = new Date(NOW_MS - 20 * 60 * 1000).toISOString();
+    const base = detail.offers[0];
+    const row = (slug: string, name: string, fetchedAt: string, total: string) => ({
+      ...base,
+      id: slug,
+      retailer: { slug, name },
+      sourceUrl: `https://${slug}.com.kw/p`,
+      fetchedAt,
+      priceKwd: total,
+      totalKwd: total,
+      deliveryFeeKwd: "0.000",
+    });
+    const crystal: CatalogProductDetail = {
+      ...detail,
+      offers: [
+        row("best", "Best Al-Yousifi", oneDayAgo, "139.900"),
+        row("eureka", "Eureka", oneDayAgo, "139.900"),
+        row("lulu", "Lulu Hypermarket", freshAt, "139.900"),
+        row("xcite", "Xcite", oneDayAgo, "139.900"),
+        row("blink", "Blink", freshAt, "170.900"),
+      ],
+      bestOfferId: "best",
+      bestTotalKwd: "139.900",
+      offerCount: 5,
+      inStockOfferCount: 5,
+      storeCount: 5,
+      freshness: { latestOfferAt: freshAt, freshOffers: 2, staleOffers: 3 },
+    };
+    const { container } = render(
+      <CatalogPdp detail={crystal} history={history} similar={[]} locale="en" nowMs={NOW_MS} />,
+    );
+    const painted = container.querySelectorAll('[aria-labelledby="pdp-offers"] article').length;
+    expect(painted).toBe(5);
+    const node = jsonLdOf(container);
+    expect(node).not.toBeNull();
+    expect((node!.offers as unknown[]).length).toBe(painted);
+    expect((node!.aggregateOffer as Record<string, unknown>).offerCount).toBe(painted);
+    expect(String(node!.description)).toContain("5 retailer offers");
+  });
+
   it("keeps the freshness line and the price with an out-of-stock badge", () => {
     const outOfStock: CatalogProductDetail = {
       ...detail,

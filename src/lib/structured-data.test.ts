@@ -469,10 +469,108 @@ describe("REEA-1168 AC-7 product-page structured data", () => {
     expect(ar!.description).toContain("عرض واحد من المتاجر");
   });
 
-  it("emits no price claim when every row is stale or unstamped", () => {
+  it("counts every painted offer row, including rows outside the 24 h status window", () => {
+    // REEA-1848 — the Crystal PDP paints five stores, three of them checked
+    // 1 day ago. JSON-LD used to drop those rows, so a crawler saw a smaller
+    // offer set than the shopper. Every painted row keeps its Offer node.
+    const oneDayAgo = new Date(NOW - 26 * 60 * 60 * 1000).toISOString();
+    const freshAt = new Date(NOW - 30 * 60 * 1000).toISOString();
+    const node = buildPdp([
+      liveOffer({ merchant: "Best Al-Yousifi", price: 139.9, collectedAt: oneDayAgo }),
+      liveOffer({
+        merchant: "Eureka",
+        price: 139.9,
+        collectedAt: oneDayAgo,
+        url: "https://www.eureka.com.kw/products/details/276691",
+      }),
+      liveOffer({
+        merchant: "Lulu Hypermarket",
+        price: 139.9,
+        collectedAt: freshAt,
+        url: "https://gcc.luluhypermarket.com/en-kw/p/2712099/",
+      }),
+      liveOffer({
+        merchant: "Xcite",
+        price: 139.9,
+        collectedAt: oneDayAgo,
+        url: "https://www.xcite.com/samsung-55-uhd/p",
+      }),
+      liveOffer({
+        merchant: "Blink",
+        price: 170.9,
+        collectedAt: freshAt,
+        url: "https://blink.com.kw/products/samsung-55",
+      }),
+    ]);
+    expect(node).not.toBeNull();
+    expect(node!.offers).toHaveLength(5);
+    expect(node!.aggregateOffer!.offerCount).toBe(5);
+    expect(node!.description).toContain("5 retailer offers");
+    // All five are inside the plan's 48 h best-price window.
+    expect(node!.aggregateOffer!.lowPrice).toBe(139.9);
+    expect(node!.aggregateOffer!.availability).toBe("https://schema.org/InStock");
+  });
+
+  it("keeps an out-of-stock painted row as OutOfStock without letting it set lowPrice", () => {
+    const freshAt = new Date(NOW - 10 * 60 * 1000).toISOString();
+    const node = buildPdp([
+      liveOffer({ merchant: "Best Al-Yousifi", price: 139.9, collectedAt: freshAt }),
+      liveOffer({
+        merchant: "Xcite",
+        price: 129.9,
+        inStock: false,
+        collectedAt: freshAt,
+        url: "https://www.xcite.com/samsung-55-uhd/p",
+      }),
+      liveOffer({
+        merchant: "Blink",
+        price: 170.9,
+        collectedAt: freshAt,
+        url: "https://blink.com.kw/products/samsung-55",
+      }),
+    ]);
+    expect(node!.offers).toHaveLength(3);
+    expect(node!.aggregateOffer!.offerCount).toBe(3);
+    expect(node!.aggregateOffer!.lowPrice).toBe(139.9);
+    const out = node!.offers.find((row) => row.seller.name === "Xcite");
+    expect(out?.availability).toBe("https://schema.org/OutOfStock");
+    expect(out?.price).toBe(129.9);
+    expect(node!.description).toContain("3 retailer offers");
+  });
+
+  it("never lets a row older than 48 h set the best price", () => {
+    const staleAt = new Date(NOW - 50 * 60 * 60 * 1000).toISOString();
+    const freshAt = new Date(NOW - 5 * 60 * 1000).toISOString();
+    const node = buildPdp([
+      liveOffer({ merchant: "Blink", price: 119.9, collectedAt: staleAt }),
+      liveOffer({
+        merchant: "Xcite",
+        price: 139.9,
+        collectedAt: freshAt,
+        url: "https://www.xcite.com/samsung-55-uhd/p",
+      }),
+    ]);
+    expect(node!.offers).toHaveLength(2);
+    expect(node!.aggregateOffer!.offerCount).toBe(2);
+    expect(node!.aggregateOffer!.lowPrice).toBe(139.9);
+    expect(node!.offers.find((row) => row.seller.name === "Blink")?.price).toBe(119.9);
+    expect(node!.description).toContain("139.9");
+    expect(node!.description).not.toContain("119.9");
+  });
+
+  it("still emits the painted rows when they are stale or unstamped", () => {
     const staleAt = new Date(NOW - 2 * 24 * 60 * 60 * 1000).toISOString();
-    expect(buildPdp([liveOffer({ collectedAt: staleAt })])).toBeNull();
-    expect(buildPdp([liveOffer({ collectedAt: "" })])).toBeNull();
+    const stale = buildPdp([liveOffer({ collectedAt: staleAt })]);
+    expect(stale).not.toBeNull();
+    expect(stale!.offers).toHaveLength(1);
+    expect(stale!.aggregateOffer!.offerCount).toBe(1);
+
+    const unstamped = buildPdp([liveOffer({ collectedAt: "" })]);
+    expect(unstamped).not.toBeNull();
+    expect(unstamped!.offers).toHaveLength(1);
+    expect(unstamped!.offers[0].validFrom).toBeUndefined();
+    expect(unstamped!.offers[0].priceValidUntil).toBeUndefined();
+
     expect(buildPdp([])).toBeNull();
   });
 });

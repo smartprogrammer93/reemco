@@ -39,6 +39,12 @@ export const SCHEMA_ORG = "https://schema.org";
  *  structured-data price carries the same freshness claim the page makes. */
 export const STRUCTURED_DATA_FRESHNESS_MS = OFFER_STATUS_STALE_MS;
 
+/** The plan's best-price cutoff: an offer observed more than 48 h ago never
+ *  sets the "from" price (plan §3.1). The PDP's own read uses this same
+ *  window for `bestOfferId`, so the structured-data headline and the buybox
+ *  agree on which row leads. */
+export const BEST_PRICE_MAX_AGE_MS = 48 * 60 * 60 * 1000;
+
 export interface ProductJsonLd {
   "@context": typeof SCHEMA_ORG;
   "@type": "Product";
@@ -310,8 +316,17 @@ export interface BuildProductStructuredDataArgs {
  * live-collected offer rows it paints. This builder takes the rows the page
  * already rendered (inherited stamped observations + this run's live re-checks,
  * merged/deduped by the PDP's own helpers) and emits one Product node with one
- * Offer per row that carries its own observation stamp inside the freshness
- * window. No fresh row → null, so a zero-offer page makes no price claim.
+ * Offer per painted row — every store the shopper can see, including rows whose
+ * observation stamp is older than the 24 h status window (REEA-1848: a crawler
+ * must not see a smaller offer set than the page). A row with no usable stamp
+ * is still painted, so it keeps its Offer node without a validity window.
+ *
+ * The headline price follows the plan's 48 h best-price cutoff: only an
+ * in-stock row observed within 48 h can set `lowPrice` and the description's
+ * "starting at" figure, so a stale cheaper row never wins it. Out-of-stock
+ * rows keep their Offer node (with OutOfStock) but never set the headline
+ * price — a 269.900 phantom must not be quoted for a page that sells at
+ * 289.900. No painted row → null, so a zero-offer page makes no price claim.
  *
  * Pure projection: no second fan-out, no client fetch, no clock of its own.
  */
@@ -319,64 +334,87 @@ export function buildProductStructuredData(
   args: BuildProductStructuredDataArgs,
 ): ProductJsonLd | null {
   const { product, offers, locale, country, nowMs, origin, canonicalUrl } = args;
-  const eligible: { offer: LiveOffer; observedAtMs: number; price: number }[] = [];
+  const painted: {
+    offer: LiveOffer;
+    observedAtMs: number | null;
+    price: number;
+    currency: string;
+  }[] = [];
   for (const offer of offers) {
-    const observedAtMs = Date.parse(offer.collectedAt ?? "");
-    if (!Number.isFinite(observedAtMs)) continue;
-    // Future stamps (clock skew) are treated as just-observed, never stale.
-    if (Math.max(0, nowMs - observedAtMs) > STRUCTURED_DATA_FRESHNESS_MS) continue;
+    const currency = offer.currency?.trim().toUpperCase();
+    if (!currency) continue;
     // REEA-1212 — price the row at the same "You pay" figure the PDP prints,
     // never a second subtraction of the was-price/coupon evidence.
     const price = payableNativePrice(offer);
     if (price === null) continue;
-    if (!offer.currency?.trim()) continue;
-    eligible.push({ offer, observedAtMs, price });
+    const stampMs = Date.parse(offer.collectedAt ?? "");
+    painted.push({
+      offer,
+      observedAtMs: Number.isFinite(stampMs) ? stampMs : null,
+      price,
+      currency,
+    });
   }
-  if (eligible.length === 0) return null;
+  if (painted.length === 0) return null;
 
-  // The price range covers every painted row; the "from" figure is the
-  // cheapest row a shopper can actually buy now. An out-of-stock row keeps
-  // its Offer node (with OutOfStock availability) but never sets the headline
-  // price — a 269.900 phantom must not be quoted for a page that sells at
-  // 289.900.
-  const currency = eligible[0].offer.currency.trim().toUpperCase();
-  const sameCurrency = eligible.filter(
-    (row) => row.offer.currency.trim().toUpperCase() === currency,
-  );
-  const buyable = sameCurrency.filter((row) => row.offer.inStock);
-  const priced = buyable.length > 0 ? buyable : sameCurrency;
-  const cheapest = priced.reduce((best, row) =>
-    row.price < best.price ? row : best,
-  );
-  const price = roundPrice(cheapest.price, currency);
   // The node url is the page's canonical URL, not a rebuilt English one:
   // an Arabic PDP must describe the Arabic document it is embedded in.
   const url = safeHref(canonicalUrl) ?? productPageUrl(origin, product.productId);
-  const offersJson: OfferJsonLd[] = sameCurrency.map(({ offer, observedAtMs, price }) => ({
+
+  // Every painted row gets an Offer node, in the page's own order, so the
+  // node's `offers` and `offerCount` match the rows the shopper sees.
+  const offersJson: OfferJsonLd[] = painted.map(({ offer, observedAtMs, price, currency }) => ({
     "@type": "Offer",
     url: safeHref(offer.url) ?? url,
-    price: roundPrice(price, offer.currency),
-    priceCurrency: offer.currency.trim().toUpperCase(),
+    price: roundPrice(price, currency),
+    priceCurrency: currency,
     availability: offer.inStock
       ? `${SCHEMA_ORG}/InStock`
       : `${SCHEMA_ORG}/OutOfStock`,
     seller: { "@type": "Organization", name: offer.merchant },
-    validFrom: new Date(observedAtMs).toISOString(),
-    priceValidUntil: isoDate(observedAtMs + STRUCTURED_DATA_FRESHNESS_MS),
+    ...(observedAtMs !== null
+      ? {
+          validFrom: new Date(observedAtMs).toISOString(),
+          priceValidUntil: isoDate(observedAtMs + STRUCTURED_DATA_FRESHNESS_MS),
+        }
+      : {}),
   }));
 
-  // One aggregate over the same painted rows. Mixed-currency rows are
-  // excluded so one aggregate never adds KWD to a foreign figure.
-  const prices = sameCurrency.map((row) => roundPrice(row.price, currency));
+  // The aggregate is priced in the currency of the first painted row (Kuwait
+  // surfaces are KWD-only). A stray foreign-currency row keeps its own Offer
+  // node but is excluded from the range so one aggregate never adds KWD to a
+  // foreign figure.
+  const currency = painted[0].currency;
+  const sameCurrency = painted.filter((row) => row.currency === currency);
+  // Only an in-stock row observed inside the 48 h window can set the "from"
+  // price. When no row qualifies (all stale, or all out of stock), fall back
+  // to the cheapest row the page still leads with — in-stock first, then any
+  // — so the aggregate never invents a figure the page does not print.
+  const freshBuyable = sameCurrency.filter(
+    (row) =>
+      row.offer.inStock &&
+      row.observedAtMs !== null &&
+      Math.max(0, nowMs - row.observedAtMs) <= BEST_PRICE_MAX_AGE_MS,
+  );
+  const inStock = sameCurrency.filter((row) => row.offer.inStock);
+  const headlinePool =
+    freshBuyable.length > 0 ? freshBuyable : inStock.length > 0 ? inStock : sameCurrency;
+  const cheapest = headlinePool.reduce((best, row) =>
+    row.price < best.price ? row : best,
+  );
+  const price = roundPrice(cheapest.price, currency);
+  const availability = cheapest.offer.inStock
+    ? `${SCHEMA_ORG}/InStock`
+    : `${SCHEMA_ORG}/OutOfStock`;
+
+  // One aggregate over the same painted rows.
   const aggregateOffer: AggregateOfferJsonLd = {
     "@type": "AggregateOffer",
-    lowPrice: Math.min(...priced.map((row) => roundPrice(row.price, currency))),
-    highPrice: Math.max(...prices),
+    lowPrice: price,
+    highPrice: Math.max(...sameCurrency.map((row) => roundPrice(row.price, currency))),
     priceCurrency: currency,
-    offerCount: sameCurrency.length,
-    availability: buyable.length > 0
-      ? `${SCHEMA_ORG}/InStock`
-      : `${SCHEMA_ORG}/OutOfStock`,
+    offerCount: offersJson.length,
+    availability,
   };
 
   const title = product.title?.trim() || product.productId;
@@ -393,11 +431,11 @@ export function buildProductStructuredData(
     "@type": "Product",
     name: fill(t.jsonLdProductName, { title, country: market }),
     description: fill(
-      sameCurrency.length === 1 ? t.jsonLdProductDescriptionOne : t.jsonLdProductDescription,
+      offersJson.length === 1 ? t.jsonLdProductDescriptionOne : t.jsonLdProductDescription,
       {
         title,
         country: market,
-        n: sameCurrency.length,
+        n: offersJson.length,
         price,
         cur: currency,
       },
