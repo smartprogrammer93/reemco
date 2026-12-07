@@ -135,6 +135,10 @@ Source notes:
 - **Alpha Store:** the Store API publishes `prices.price` in minor units
   (`currency_minor_unit: 3`), so `6900` is stored as `6.900` KWD. Apple part
   numbers (e.g. `AP2MW2Q3`) become global MPNs; other SKUs stay retailer-scoped.
+  The Store API intermittently answers HTTP 403 from some egresses; the
+  ingester retries once after a pause and surfaces a persistent block in the
+  run error. The catalog keeps its last fresh offers until the next successful
+  sweep (documented per plan §4).
 - **Jarir Kuwait:** `GTM_final_price` is the running price when it is lower than
   `data.price`; `bar_code1`/`bar_code2` are stored only when the GTIN check
   digit validates; `metadata.mpn` and `metadata.model` become global identities.
@@ -146,10 +150,10 @@ Source notes:
   the 146 leaf categories. `spclprice` is used only when it is lower than
   `price`.
 - **Lulu Kuwait:** the enumeration degrades: the storefront's own nav, then
-  the XML sitemap's listing URLs, then the configured top-level routes, then
+  the configured top-level routes, then the XML sitemap's listing URLs, then
   the sitemap's product pages. Each page read is best-effort, so one renderer
   death does not lose the sweep; if nothing paints, the run records the exact
-  page and error. The fallback is bounded (30 listing pages, 20 product pages)
+  page and error. The fallback is bounded (10 listing pages, 5 product pages)
   so a blocked sweep stops and records it. The fixture comes from a live page captured through the
   storefront's own render. The box's ingest Chromium launches, but the heavy
   Lulu HTML pages can close the renderer mid-navigation (`Target page, context

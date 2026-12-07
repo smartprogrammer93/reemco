@@ -14,6 +14,20 @@ const BASE_URL = "https://www.alphastore.com.kw";
 const PER_PAGE = 100;
 const MAX_PAGES = 80;
 
+/**
+ * The storefront's WAF intermittently answers HTTP 403 to a valid Store API
+ * request. One bounded retry after a pause clears the transient block; a
+ * persistent 403 is still surfaced to the run instead of being hidden.
+ */
+async function readStoreApi(ctx: IngestContext, url: string): Promise<Response> {
+  let response = await ctx.fetch(url, { headers: { accept: "application/json" } });
+  if (response.status === 403) {
+    await new Promise((resolve) => setTimeout(resolve, 3000));
+    response = await ctx.fetch(url, { headers: { accept: "application/json" } });
+  }
+  return response;
+}
+
 export const alphaStoreSource: RetailerSource = {
   slug: "alpha-store",
   name: "Alpha Store",
@@ -29,7 +43,7 @@ export const alphaStoreSource: RetailerSource = {
       // HTTP 403 on the live host; the default order is stable enough for a
       // full sweep, and `per_page`/`page` are allowed.
       const url = `${BASE_URL}/wp-json/wc/store/v1/products?per_page=${PER_PAGE}&page=${page}`;
-      const response = await ctx.fetch(url, { headers: { accept: "application/json" } });
+      const response = await readStoreApi(ctx, url);
       if (!response.ok) throw new Error(`Alpha Store ${url} answered HTTP ${response.status}`);
       const payload = await response.json();
       if (!Array.isArray(payload) || payload.length === 0) break;
@@ -43,9 +57,7 @@ export const alphaStoreSource: RetailerSource = {
   async getProduct(ref: ProductRef, ctx: IngestContext): Promise<RawProduct | null> {
     const id = ref.externalId;
     if (!id) return null;
-    const response = await ctx.fetch(`${BASE_URL}/wp-json/wc/store/v1/products/${encodeURIComponent(id)}`, {
-      headers: { accept: "application/json" },
-    });
+    const response = await readStoreApi(ctx, `${BASE_URL}/wp-json/wc/store/v1/products/${encodeURIComponent(id)}`);
     if (response.status === 404) return null;
     if (!response.ok) throw new Error(`Alpha Store product ${id} answered HTTP ${response.status}`);
     return parseWooProduct(await response.json(), { fetchedAt: ctx.now(), baseUrl: BASE_URL });
@@ -54,9 +66,7 @@ export const alphaStoreSource: RetailerSource = {
   async refreshOffer(ref: OfferRef, ctx: IngestContext): Promise<RawProduct | null> {
     const id = ref.externalId;
     if (!id) return null;
-    const response = await ctx.fetch(`${BASE_URL}/wp-json/wc/store/v1/products/${encodeURIComponent(id)}`, {
-      headers: { accept: "application/json" },
-    });
+    const response = await readStoreApi(ctx, `${BASE_URL}/wp-json/wc/store/v1/products/${encodeURIComponent(id)}`);
     if (response.status === 404) return null;
     if (!response.ok) throw new Error(`Alpha Store offer ${id} answered HTTP ${response.status}`);
     const item = parseWooProduct(await response.json(), { fetchedAt: ctx.now(), baseUrl: BASE_URL });

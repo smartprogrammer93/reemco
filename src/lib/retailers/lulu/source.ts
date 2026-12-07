@@ -106,9 +106,34 @@ export const luluSource: RetailerSource = {
     let yielded = 0;
     let lastPageError = "";
 
-    // 1. The storefront's own nav (one page) when it paints.
+    const parseListing = (html: string, url: string): RawProduct[] =>
+      parseLuluListPage(html, {
+        fetchedAt: ctx.now(),
+        baseUrl: BASE_URL,
+        categorySlug: luluCategorySlug(url),
+      });
+
+    // 1. The storefront's own nav (one page) and the known top-level routes.
+    //    These are read BEFORE the sitemap: the XML sitemap pages are the slow
+    //    part of the ladder, and a dead home page must not spend that budget
+    //    before the first listing can answer.
     const navCategories = await homeCategoryPages(ctx);
     ctx.log("lulu: nav parsed", { categories: navCategories.length });
+    const configured = FALLBACK_CATEGORY_PATHS.map((path) => `${BASE_URL}${path}`);
+    const firstCandidates = [...new Set([...navCategories, ...configured])].slice(0, MAX_FALLBACK_LISTINGS);
+
+    for (const url of firstCandidates) {
+      const html = await readPageSafe(ctx, url);
+      if (!html) {
+        lastPageError = `${url} did not paint`;
+        continue;
+      }
+      const items = parseListing(html, url);
+      ctx.log("lulu: category parsed", { url, items: items.length });
+      for (const item of items) yield item;
+      yielded += items.length;
+    }
+    if (yielded > 0) return;
 
     // 2. The XML sitemap's listing URLs, then its product pages.
     const sitemapUrls = await readSitemapSafe(ctx);
@@ -120,32 +145,20 @@ export const luluSource: RetailerSource = {
       products: sitemapProducts.length,
     });
 
-    // 3. The configured top-level routes, so a dead nav page is not fatal.
-    const configured = FALLBACK_CATEGORY_PATHS.map((path) => `${BASE_URL}${path}`);
-    const candidates = [...new Set([...navCategories, ...sitemapListings, ...configured])].slice(
-      0,
-      MAX_FALLBACK_LISTINGS,
-    );
-
-    for (const url of candidates) {
+    for (const url of sitemapListings.slice(0, MAX_FALLBACK_LISTINGS)) {
       const html = await readPageSafe(ctx, url);
       if (!html) {
         lastPageError = `${url} did not paint`;
         continue;
       }
-      const items = parseLuluListPage(html, {
-        fetchedAt: ctx.now(),
-        baseUrl: BASE_URL,
-        categorySlug: luluCategorySlug(url),
-      });
+      const items = parseListing(html, url);
       ctx.log("lulu: category parsed", { url, items: items.length });
       for (const item of items) yield item;
       yielded += items.length;
     }
-
     if (yielded > 0) return;
 
-    // 4. No listing painted: read the sitemap's product pages.
+    // 3. No listing painted: read the sitemap's product pages.
     for (const url of sitemapProducts.slice(0, MAX_FALLBACK_PRODUCTS)) {
       const html = await readPageSafe(ctx, url);
       if (!html) {
@@ -158,9 +171,9 @@ export const luluSource: RetailerSource = {
     }
     if (yielded > 0) return;
 
-    // 5. Nothing painted: record the exact page and keep the documented block.
+    // 4. Nothing painted: record the exact page and keep the documented block.
     throw new Error(
-      `Lulu: no page painted for the sweep (${lastPageError || "the nav, sitemap and configured listings all failed"})`,
+      `Lulu: no page painted for the sweep (${lastPageError || "the nav, configured routes, sitemap listings and product pages all failed"})`,
     );
   },
 
