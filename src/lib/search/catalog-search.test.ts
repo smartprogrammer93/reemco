@@ -246,6 +246,35 @@ describe("catalog search", () => {
     expect([...prices].sort((a, b) => a - b)).toEqual(prices);
   });
 
+  it("quotes the card's from-price with delivery, matching the product page", async () => {
+    await store(
+      catalog,
+      catalog.blinkId,
+      item({
+        externalId: "delivery-card-probe",
+        sourceUrl: "https://blink.com.kw/products/delivery-card-probe",
+        title: "Reemco Delivery Fee Probe Speaker",
+        brand: "Reemco",
+        priceKwd: "10.000",
+        deliveryFeeKwd: "1.500",
+      }),
+    );
+    const result = await searchCatalog(catalog.db, {
+      query: "Reemco Delivery Fee Probe Speaker",
+      now: NOW,
+    });
+    const view = buildResultsView(
+      catalogSnapshot(result),
+      parseResultsParams({ q: "Reemco Delivery Fee Probe Speaker" }, false),
+      "en",
+      NOW.getTime(),
+    );
+    const card = view.cards.find((candidate) => candidate.title.includes("Delivery Fee Probe"));
+    expect(card).toBeDefined();
+    // KD 10.000 listed + KD 1.500 delivery; the product page quotes KD 11.500.
+    expect(card!.price).toBe(11.5);
+  });
+
   it("reads the query intent without touching the catalog", () => {
     expect(buildSearchQuery("air fryer")).toMatchObject({ intent: "category", category: "air-fryers" });
     expect(buildSearchQuery("nivea cream")).toMatchObject({ intent: "brand", brand: "Nivea" });

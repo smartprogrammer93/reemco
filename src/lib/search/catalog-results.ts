@@ -23,6 +23,11 @@ function offerOf(product: CatalogSearchProduct, offer: CatalogSearchProduct["off
   return {
     merchant: offer.retailerName,
     price: Number(offer.priceKwd),
+    // The card's "from" is the total the shopper pays, delivery included —
+    // the same figure the product page's buybox quotes. Keeping only the
+    // listed price made a card promise KD 10.500 for a page that charges
+    // KD 11.500 with delivery.
+    effectivePrice: Number(offer.totalKwd),
     currency: "KWD",
     url: offer.sourceUrl,
     inStock: offer.inStock,
