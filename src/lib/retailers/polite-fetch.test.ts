@@ -181,7 +181,7 @@ describe("createPoliteFetcher", () => {
     expect(seen?.aborted).toBe(false);
   });
 
-  it("keeps a caller-supplied signal instead of replacing it", async () => {
+  it("keeps a caller-supplied abort while adding the request bound", async () => {
     const controller = new AbortController();
     let seen: AbortSignal | null | undefined;
     const fetcher = createPoliteFetcher({
@@ -194,6 +194,11 @@ describe("createPoliteFetcher", () => {
       now: () => 0,
     });
     await fetcher.fetch("https://example.kw/x", { signal: controller.signal });
-    expect(seen).toBe(controller.signal);
+    // The caller's abort still reaches the request, and the request keeps its
+    // own timeout bound even when a caller supplies a signal.
+    expect(seen).toBeInstanceOf(AbortSignal);
+    expect(seen?.aborted).toBe(false);
+    controller.abort();
+    expect(seen?.aborted).toBe(true);
   });
 });

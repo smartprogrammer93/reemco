@@ -255,10 +255,12 @@ export function createPoliteFetcher(options: PoliteFetchOptions): PoliteFetcher 
 
     for (let attempt = 1; attempt <= config.maxAttempts; attempt += 1) {
       await acquire(init?.signal ?? undefined);
-      // The caller's signal (when it supplies one) wins; otherwise every
-      // attempt gets its own bound, started when the request actually begins
-      // so time spent queued for the rate budget does not count.
-      const signal = init?.signal ?? AbortSignal.timeout(DEFAULT_REQUEST_TIMEOUT_MS);
+      // The caller's signal (when it supplies one) wins, but a shutdown signal
+      // must never remove the per-request bound: combine both, so an abort ends
+      // the request immediately and a hung connection still times out.
+      const signal = init?.signal
+        ? AbortSignal.any([init.signal, AbortSignal.timeout(DEFAULT_REQUEST_TIMEOUT_MS)])
+        : AbortSignal.timeout(DEFAULT_REQUEST_TIMEOUT_MS);
       try {
         stats.requests += 1;
         const response = await fetchImpl(url, { ...init, headers, signal });
@@ -327,8 +329,12 @@ export function createIngestContext(
   } = {},
 ): IngestContext {
   const recent = options.recentExternalIds;
+  const signal = options.signal;
   return {
-    fetch: (url, init) => fetcher.fetch(url, init),
+    // A shutdown signal aborts the request in flight, so a deploy restart ends
+    // the sweep in seconds instead of after the current page's retry budget.
+    fetch: (url, init) =>
+      signal && !init?.signal ? fetcher.fetch(url, { ...init, signal }) : fetcher.fetch(url, init),
     now: options.now ?? (() => new Date()),
     log: options.log ?? (() => {}),
     signal: options.signal,

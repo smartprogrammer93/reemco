@@ -38,6 +38,25 @@ export async function startRun(db: CatalogDb, retailerId: string, kind: RunKind)
   return rows[0].id;
 }
 
+/**
+ * Close the run rows a dead worker left behind. Only one ingest worker runs, so
+ * every `running` row found at startup belongs to a process that was killed
+ * mid-sweep (a deploy restart or an OOM). Left alone it shows in /admin/ingest
+ * as a run frozen forever; closing it as `partial` keeps the run log honest and
+ * the counters it had are kept. The job itself is requeued separately.
+ */
+export async function closeOrphanedRuns(db: CatalogDb): Promise<number> {
+  const { rows } = await db.query<{ id: string }>(
+    `update ingest_runs
+        set status = 'partial',
+            finished_at = now(),
+            notes = 'interrupted by a worker restart; the job resumes from the stored offers'
+      where status = 'running'
+      returning id`,
+  );
+  return rows.length;
+}
+
 export async function finishRun(
   db: CatalogDb,
   runId: string,

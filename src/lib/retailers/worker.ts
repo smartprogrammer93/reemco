@@ -41,6 +41,8 @@ export interface JobOutcome {
   status: "ok" | "partial" | "failed";
   counters: RunCounters;
   errors: number;
+  /** The worker was shutting down; the job was requeued to resume immediately. */
+  aborted?: boolean;
 }
 
 /** Register every source's retailer row, so the scheduler can enqueue work for it. */
@@ -201,6 +203,10 @@ async function runFullSweep(
   });
 
   for await (const raw of source.listProducts(ctx)) {
+    // A shutdown signal (deploy restart) stops the sweep between items, never
+    // mid-transaction. The job is requeued, so the next process resumes from
+    // the stored offers instead of waiting out a stale lock.
+    if (options.signal?.aborted) break;
     counters.itemsSeen += 1;
     try {
       const outcome = await storeRawProduct(db, { retailerId, runId }, withCommercialPolicy(raw, source.policy));
@@ -235,6 +241,7 @@ async function runRefresh(
     [retailerId, productId],
   );
   for (const offer of rows) {
+    if (options.signal?.aborted) break;
     counters.itemsSeen += 1;
     try {
       const raw = await source.refreshOffer(
@@ -307,18 +314,42 @@ export async function runIngestJob(
     status = errors.length > 0 ? "partial" : "ok";
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
-    errors.push(message);
-    await recordRunError(db, runId, message);
-    status = "failed";
+    // An abort is the deploy restarting the worker, not a source failure: the
+    // run is partial and the job is requeued, so no retry delay is counted.
+    if (!options.signal?.aborted) {
+      errors.push(message);
+      await recordRunError(db, runId, message);
+      status = "failed";
+    }
   }
+  const aborted = options.signal?.aborted === true;
+  if (aborted) status = "partial";
 
   // Counters belong to this run, not to the retailer's lifetime budget.
   counters.httpRequests = fetcher.stats.requests - baseline.requests;
   counters.http429 = fetcher.stats.http429 - baseline.http429;
   counters.http5xx = fetcher.stats.http5xx - baseline.http5xx;
 
-  await finishRun(db, runId, status, counters, errors.length > 0 ? `${errors.length} item error(s)` : undefined);
-  return { jobId: job.id, retailer: source.slug, kind: job.kind, status, counters, errors: errors.length };
+  await finishRun(
+    db,
+    runId,
+    status,
+    counters,
+    aborted
+      ? "stopped by a worker restart; the job resumes from the stored offers"
+      : errors.length > 0
+        ? `${errors.length} item error(s)`
+        : undefined,
+  );
+  return {
+    jobId: job.id,
+    retailer: source.slug,
+    kind: job.kind,
+    status,
+    counters,
+    errors: errors.length,
+    ...(aborted ? { aborted: true } : {}),
+  };
 }
 
 /**
@@ -338,6 +369,7 @@ export async function runDueJobs(
   const outcomes: JobOutcome[] = [];
 
   for (let index = 0; index < maxJobs; index += 1) {
+    if (options.signal?.aborted) break;
     const job = await claimJob(db, workerId, options.now?.() ?? new Date());
     if (!job) break;
     const source = bySlug.get(job.retailer_slug);
@@ -348,14 +380,20 @@ export async function runDueJobs(
     try {
       const outcome = await runIngestJob(db, source, job, { ...options, fetchers });
       outcomes.push(outcome);
-      if (outcome.status === "failed" && job.attempts < maxJobAttempts) {
+      if (outcome.aborted) {
+        // Put it back at the head of the queue with no delay: the replacement
+        // process claims it on its first tick instead of waiting for the lock
+        // to expire, which is what froze sweeps after every deploy restart.
+        await requeueJob(db, job.id, 0);
+      } else if (outcome.status === "failed" && job.attempts < maxJobAttempts) {
         await requeueJob(db, job.id, Math.min(30 * 60 * 1000, 60_000 * 2 ** job.attempts));
       } else {
         await finishJob(db, job.id, outcome.status === "failed" ? "failed" : "done", `${outcome.errors} error(s)`);
       }
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
-      if (job.attempts < maxJobAttempts) await requeueJob(db, job.id, 60_000 * 2 ** job.attempts);
+      if (options.signal?.aborted) await requeueJob(db, job.id, 0);
+      else if (job.attempts < maxJobAttempts) await requeueJob(db, job.id, 60_000 * 2 ** job.attempts);
       else await finishJob(db, job.id, "failed", message);
     }
   }

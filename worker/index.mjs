@@ -70,6 +70,7 @@ const [
   { runDueJobs, registerSources, backfillCommercialPolicies },
   { registeredSources },
   { processPendingImages, requeueTransientImageFailures },
+  { closeOrphanedRuns },
   { dispatchPriceAlerts },
   { sendWeeklyDigest },
   { smtpMailer },
@@ -82,6 +83,7 @@ const [
   import("../src/lib/retailers/worker.ts"),
   import("../src/lib/retailers/registry.ts"),
   import("../src/lib/images/store.ts"),
+  import("../src/lib/catalog/runs.ts"),
   import("../src/lib/alerts/dispatch.ts"),
   import("../src/lib/alerts/digest.ts"),
   import("../src/lib/alerts/mailer.ts"),
@@ -232,13 +234,23 @@ async function main() {
   }
 
   log("worker-started", { sources: sources.length });
+  // This process is the only long-running ingest worker, so a `running` run
+  // here was left by a killed predecessor. Close it as partial so
+  // /admin/ingest shows a finished run with its counters instead of one frozen
+  // forever; the job itself is requeued separately.
+  log("orphaned-runs-closed", { runs: await closeOrphanedRuns(db) });
   const sender = alertSender();
   heartbeat({ state: "idle" });
 
   let stopping = false;
+  // The sweep reads this between items and the fetcher reads it in flight, so
+  // a deploy restart ends the run as partial and requeues the job at once,
+  // instead of the replacement process waiting out a 30-minute stale lock.
+  const shutdown = new AbortController();
   const stop = (signal) => {
     log("worker-stopping", { signal });
     stopping = true;
+    shutdown.abort();
   };
   process.on("SIGTERM", () => stop("SIGTERM"));
   process.on("SIGINT", () => stop("SIGINT"));
@@ -290,12 +302,14 @@ async function main() {
       maxJobs: MAX_JOBS_PER_TICK,
       maxJobAttempts: 6,
       fetchers,
+      signal: shutdown.signal,
     });
     for (const outcome of outcomes) {
       log("job-done", {
         retailer: outcome.retailer,
         kind: outcome.kind,
         status: outcome.status,
+        aborted: outcome.aborted ?? false,
         items: outcome.counters.itemsSeen,
         offers: outcome.counters.offersUpserted,
         priceChanges: outcome.counters.priceChanges,

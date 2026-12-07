@@ -3,6 +3,7 @@ import { join } from "node:path";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { applyMigrations } from "@/lib/catalog/migrate";
 import { createPgliteCatalogDb, type PgliteDb } from "@/lib/catalog/pglite";
+import { closeOrphanedRuns } from "@/lib/catalog/runs";
 import { enqueueDueJobs } from "@/lib/catalog/scheduler";
 import { blinkSource } from "@/lib/retailers/blink/source";
 import { backfillCommercialPolicies, registerSources, runDueJobs } from "@/lib/retailers/worker";
@@ -376,5 +377,69 @@ describe("ingest worker", () => {
     );
     expect(job.rows[0].status).toBe("failed");
     expect(job.rows[0].last_error).toContain("no registered source");
+  });
+
+  it("ends a sweep on shutdown, keeps what it stored and requeues the job at once", async () => {
+    const shutdown = new AbortController();
+    const { fetchImpl } = blinkFetch();
+    let clock = 0;
+    // The deploy restart lands after the third item of the sweep.
+    const source: RetailerSource = {
+      ...blinkSource,
+      async *listProducts(ctx) {
+        let seen = 0;
+        for await (const raw of blinkSource.listProducts(ctx)) {
+          yield raw;
+          seen += 1;
+          if (seen === 3) shutdown.abort();
+        }
+      },
+    };
+    await enqueueDueJobs(db, { now: new Date("2026-12-06T09:00:00Z") });
+    const outcomes = await runDueJobs(db, [source], {
+      maxJobs: 1,
+      signal: shutdown.signal,
+      fetchImpl,
+      sleep: async (ms) => {
+        clock += ms;
+      },
+      politenessNow: () => clock,
+    });
+
+    expect(outcomes[0].aborted).toBe(true);
+    expect(outcomes[0].status).toBe("partial");
+    // The items stored before the stop are kept; a restart never throws them away.
+    expect(outcomes[0].counters.offersUpserted).toBe(3);
+    expect((await db.query("select 1 from offers")).rows).toHaveLength(3);
+
+    const run = await db.query<{ status: string; notes: string }>(
+      "select status, notes from ingest_runs",
+    );
+    expect(run.rows[0].status).toBe("partial");
+    expect(run.rows[0].notes).toContain("worker restart");
+
+    // Requeued with no delay and no lock, so the replacement worker claims it
+    // on its first tick instead of waiting out a 30-minute stale lock.
+    const job = await db.query<{ status: string; due: boolean; locked_until: string | null }>(
+      "select status, run_after <= now() as due, locked_until from ingest_jobs",
+    );
+    expect(job.rows[0].status).toBe("queued");
+    expect(job.rows[0].due).toBe(true);
+    expect(job.rows[0].locked_until).toBeNull();
+  });
+
+  it("closes the run rows a killed worker left behind", async () => {
+    const retailer = await db.query<{ id: string }>("select id from retailers where slug = 'blink'");
+    await db.query(
+      "insert into ingest_runs (retailer_id, kind, status) values ($1, 'full', 'running')",
+      [retailer.rows[0].id],
+    );
+    expect(await closeOrphanedRuns(db)).toBe(1);
+    const run = await db.query<{ status: string; notes: string; finished_at: string | null }>(
+      "select status, notes, finished_at::text from ingest_runs",
+    );
+    expect(run.rows[0].status).toBe("partial");
+    expect(run.rows[0].notes).toContain("worker restart");
+    expect(run.rows[0].finished_at).not.toBeNull();
   });
 });
