@@ -60,15 +60,15 @@ export default function SiteHeader({
   const hydrated = useHydrated();
   const pathname = usePathname();
   const searchParams = useSearchParams();
-  // The hooks are the route/query trigger: the layout never re-renders, so a
-  // client navigation is what makes this component render again. The browser
-  // address is the source that keeps the `/ar` prefix the proxy strips from
-  // the render graph.
-  const routeKey = `${pathname ?? ""}?${searchParams?.toString() ?? ""}`;
-  const path = hydrated ? stripLocalePrefix(window.location.pathname) : initialPath;
-  const query = hydrated
-    ? new URLSearchParams(window.location.search).get("q") ?? ""
-    : initialQuery;
+  // The router hooks are the source after hydration: they hold the route the
+  // navigation is rendering, whereas `window.location` is still the OLD
+  // address during that render (which made the header lag one page behind).
+  // The hooks are also the re-render trigger; the server props are the first
+  // paint only.
+  const searchKey = searchParams?.toString() ?? "";
+  const routeKey = searchKey ? `${pathname ?? ""}?${searchKey}` : pathname ?? "";
+  const path = stripLocalePrefix(hydrated ? pathname ?? initialPath : initialPath);
+  const query = hydrated ? searchParams?.get("q") ?? initialQuery : initialQuery;
 
   const isHome = path === "/";
   const searchAction = localeHref(locale, "/results");

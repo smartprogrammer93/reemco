@@ -45,11 +45,13 @@ export default function LocaleToggle({
   const hydrated = useHydrated();
   const pathname = usePathname();
   const searchParams = useSearchParams();
-  // The hooks are the trigger: a client navigation re-renders this link, and
-  // the live browser address (which keeps the `/ar` prefix) builds the target.
-  const routeKey = `${pathname ?? ""}?${searchParams?.toString() ?? ""}`;
+  // The router hooks are both the trigger and the source after hydration;
+  // `localeSwitchHref` adds/strips the `/ar` prefix from the target locale, so
+  // a rewritten path still yields the right other-locale address.
+  const searchKey = searchParams?.toString() ?? "";
+  const routeKey = searchKey ? `${pathname ?? ""}?${searchKey}` : pathname ?? "";
   const href = hydrated
-    ? localeSwitchHref(locale, `${window.location.pathname}${window.location.search}`)
+    ? localeSwitchHref(locale, routeKey)
     : switchHref ?? localeSwitchHref(locale, routeKey);
   const label = fill(t.toggleAriaTo, { lang: t.toggleLabel });
   const classes = [variant === "icon" ? "rc-lang-btn" : "sc-lang", className]
