@@ -20,7 +20,7 @@ import { withProbe } from "@/lib/probe-carry";
 import type { LiveOffer } from "@/lib/collect/types";
 import type { NormalizedProduct } from "@/types/product";
 import { fill } from "@/lib/i18n";
-import { productCopy } from "@/lib/product/copy";
+import { localizeEta, productCopy } from "@/lib/product/copy";
 
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 const MONTHS_AR = ["ينا", "فبر", "مار", "أبر", "ماي", "يون", "يول", "أغس", "سبت", "أكت", "نوف", "ديس"];
@@ -189,7 +189,7 @@ function Buybox({
       <h2 id="pdp-buybox" className="text-[12.5px] font-semibold uppercase tracking-wide text-ink-subtle">
         {copy.bestTotal}
       </h2>
-      <bdi className="numeric text-[32px] font-bold leading-none text-ink">
+      <bdi dir="ltr" className="numeric text-[32px] font-bold leading-none text-ink">
         {formatKwd(Number(best.totalKwd), locale)}
       </bdi>
       <p className="text-[13px] text-ink-muted">
@@ -199,9 +199,12 @@ function Buybox({
         {best.deliveryFeeKwd == null
           ? copy.deliveryUnknown
           : Number(best.deliveryFeeKwd) > 0
-            ? `${copy.deliveryLabel} ${formatKwd(Number(best.deliveryFeeKwd), locale)}`
+            ? <>
+                {copy.deliveryLabel}{" "}
+                <bdi dir="ltr">{formatKwd(Number(best.deliveryFeeKwd), locale)}</bdi>
+              </>
             : copy.freeDelivery}{" "}
-        · <span>{best.deliveryEta ?? copy.etaUnknown}</span>
+        · <bdi>{localizeEta(best.deliveryEta ?? copy.etaUnknown, locale)}</bdi>
       </p>
       <a
         href={offerHref(best, probe)}

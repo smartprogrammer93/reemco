@@ -169,3 +169,23 @@ const ar: Shape = {
 export function productCopy(locale: Locale): Shape {
   return locale === "ar" ? ar : en;
 }
+
+/**
+ * A retailer's free-text delivery ETA ("1-2 days", "tomorrow") in the page
+ * language. English passes through; Arabic gets the common words a Kuwaiti
+ * store actually publishes. Unknown text stays as published (never invented).
+ */
+export function localizeEta(eta: string, locale: Locale): string {
+  if (locale !== "ar") return eta;
+  return eta
+    .replace(/\bsame day\b/gi, "نفس اليوم")
+    .replace(/\bnext day\b/gi, "اليوم التالي")
+    .replace(/\bdays\b/gi, "أيام")
+    .replace(/\bday\b/gi, "يوم")
+    .replace(/\bhours\b/gi, "ساعات")
+    .replace(/\bhour\b/gi, "ساعة")
+    .replace(/\bweeks\b/gi, "أسابيع")
+    .replace(/\bweek\b/gi, "أسبوع")
+    .replace(/\btomorrow\b/gi, "غدًا")
+    .replace(/\btoday\b/gi, "اليوم");
+}

@@ -35,11 +35,11 @@ export function PriceTag({
   const drop = was !== undefined ? discountLabel(amount, was) : null;
   return (
     <span className="inline-flex flex-wrap items-baseline gap-x-2 gap-y-1">
-      <bdi className={`numeric font-bold tracking-[-0.3px] text-ink ${sizeClass[size]}`}>
+      <bdi dir="ltr" className={`numeric font-bold tracking-[-0.3px] text-ink ${sizeClass[size]}`}>
         {formatKwd(amount, locale)}
       </bdi>
       {was !== undefined && (
-        <bdi className="numeric text-[13px] font-normal text-ink-subtle line-through">
+        <bdi dir="ltr" className="numeric text-[13px] font-normal text-ink-subtle line-through">
           {formatKwd(was, locale)}
         </bdi>
       )}

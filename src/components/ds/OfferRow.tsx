@@ -1,4 +1,5 @@
 import { formatKwd, type Locale } from "./format";
+import { localizeEta } from "@/lib/product/copy";
 import { StoreBadge } from "./StoreBadge";
 
 export type WarrantyKind = "official" | "international" | "grey" | "unknown";
@@ -128,13 +129,8 @@ export function OfferRow({
           payment: "Payment",
           stale: "Older than 48 h — not counted as best",
         };
-  const deliveryText =
-    delivery === null
-      ? t.feeAtCheckout
-      : delivery > 0
-        ? `${formatKwd(delivery, locale)} ${t.delivery}`
-        : t.free;
-  const breakdown = `${formatKwd(price, locale)} + ${deliveryText} · ${eta}`;
+  const deliveryFee = delivery !== null && delivery > 0 ? formatKwd(delivery, locale) : null;
+  const etaText = localizeEta(eta, locale);
   const stockCopy = stock === "out" ? t.out : stock === "low" ? t.low : t.in;
   const cta = ctaLabel ?? t.cta;
   const warrantyNote = locale === "ar" ? w.noteAr : w.noteEn;
@@ -176,8 +172,19 @@ export function OfferRow({
       </div>
 
       <div className="flex flex-col gap-0.5 md:text-end">
-        <bdi className="numeric text-[20px] font-bold leading-tight text-ink">{formatKwd(total, locale)}</bdi>
-        <span className="numeric text-[11.5px] text-ink-subtle">{breakdown}</span>
+        <bdi dir="ltr" className="numeric text-[20px] font-bold leading-tight text-ink">{formatKwd(total, locale)}</bdi>
+        <span className="numeric text-[11.5px] text-ink-subtle">
+          <bdi dir="ltr">{formatKwd(price, locale)}</bdi> +{" "}
+          {delivery === null
+            ? t.feeAtCheckout
+            : delivery > 0
+              ? <>
+                  <bdi dir="ltr">{deliveryFee}</bdi> {t.delivery}
+                </>
+              : t.free}
+          {" · "}
+          <bdi>{etaText}</bdi>
+        </span>
       </div>
 
       <div className="flex flex-col gap-1.5">
