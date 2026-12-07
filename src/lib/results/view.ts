@@ -28,7 +28,7 @@ import { resultsShelfSections } from "@/lib/results-shelf";
 import { recoveryShelfCards } from "@/lib/recovery-shelf";
 import { HOME_MARKET } from "@/lib/market";
 import { CATEGORY_SURFACES, type CategorySurface } from "@/lib/categories";
-import { categoryGlyphOf } from "@/components/ProductImageFallback";
+import { categoryArtOf } from "@/lib/category-art";
 import { formatInt, discountPercent, type Locale } from "@/components/ds/format";
 import { localizedUpdatedFor } from "@/lib/relative-time";
 import { localeHref } from "@/lib/locale-url";
@@ -170,23 +170,8 @@ export function retailerMarkSrc(merchant: string): string | undefined {
   return undefined;
 }
 
-const CATEGORY_ART: Record<string, string> = {
-  phone: "/design/categories/phones.svg",
-  laptop: "/design/categories/laptops.svg",
-  tv: "/design/categories/tv.svg",
-  appliance: "/design/categories/appliances.svg",
-  audio: "/design/categories/audio.svg",
-  beauty: "/design/categories/beauty.svg",
-  grocery: "/design/categories/grocery.svg",
-  gaming: "/design/categories/gaming.svg",
-  camera: "/design/categories/home.svg",
-  default: "/design/categories/home.svg",
-};
-
-/** The committed category illustration for a product title. Never a white box. */
-export function categoryArtOf(title: string): string {
-  return CATEGORY_ART[categoryGlyphOf(title)] ?? CATEGORY_ART.default;
-}
+/** The committed category illustration for a product title. */
+export { categoryArtOf };
 
 /* ---------------------------------------------------------------------------
  * Facet vocabulary. The two catalogue fields the retailers do not publish yet

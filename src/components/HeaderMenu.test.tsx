@@ -4,7 +4,7 @@
  * 220x200 popover the REEA-1343 sign-off rejected.
  *
  * These assertions cover what is provable without a browser: dialog semantics
- * (role/aria-modal), the complete destination list (six links + language), the
+ * (role/aria-modal), the complete destination list (nine links + language), the
  * trigger's aria-expanded/aria-controls pair, Escape closing, and focus
  * returning to the trigger. Tab trapping is browser-native for a modal
  * <dialog> and is measured on the served head by
@@ -17,7 +17,7 @@ import HeaderMenu from "@/components/HeaderMenu";
 afterEach(cleanup);
 
 describe("HeaderMenu (REEA-1357)", () => {
-  it("opens a modal dialog listing all eight destinations", () => {
+  it("opens a modal dialog listing all ten destinations", () => {
     render(<HeaderMenu locale="en" switchHref="/ar" />);
     const trigger = screen.getByRole("button", { name: "Menu" });
     expect(trigger.getAttribute("aria-haspopup")).toBe("dialog");
@@ -40,8 +40,10 @@ describe("HeaderMenu (REEA-1357)", () => {
     expect(hrefs.filter((h) => h === "/about")).toHaveLength(2); // How we compare + About
     expect(hrefs).toContain("/privacy");
     expect(hrefs).toContain("/contact");
+    expect(hrefs).toContain("/wishlist"); // Wishlist
+    expect(hrefs).toContain("/compare"); // Compare
     expect(hrefs).toContain("/ar"); // language switch
-    expect(hrefs).toHaveLength(8);
+    expect(hrefs).toHaveLength(10);
   });
 
   it("closes on Escape and restores focus to the trigger", () => {

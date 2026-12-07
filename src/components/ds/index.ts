@@ -6,6 +6,8 @@ export { VariantPicker } from "./VariantPicker";
 export { FilterSheet } from "./FilterSheet";
 export { PriceHistoryChart } from "./PriceHistoryChart";
 export { AlertButton } from "./AlertButton";
+export { SaveButton } from "./SaveButton";
+export { CompareButton, CompareLink } from "./CompareButton";
 export { CategoryTile } from "./CategoryTile";
 export { DealCard } from "./DealCard";
 export { EmptyState } from "./EmptyState";

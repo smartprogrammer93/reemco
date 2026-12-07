@@ -5,6 +5,7 @@ import LocaleLink from "@/components/LocaleLink";
 import LocaleToggle from "@/components/LocaleToggle";
 import ThemeToggle from "@/components/ThemeToggle";
 import { clientLocale, getStrings, type Locale } from "@/lib/i18n";
+import { shopperCopy } from "@/lib/shopper-copy";
 import type { Theme } from "@/lib/theme";
 
 /**
@@ -104,6 +105,8 @@ export default function HeaderMenu({ locale, switchHref, initialTheme = null }: 
     { href: "/#categories", label: t.navCategories },
     { href: "/deals", label: t.navDeals },
     { href: "/price-drops", label: t.footerPriceDrops },
+    { href: "/wishlist", label: shopperCopy(loc).navWishlist },
+    { href: "/compare", label: shopperCopy(loc).navCompare },
     { href: "/about", label: t.menuHowCompare },
     { href: "/about", label: t.footerAbout },
     { href: "/contact", label: t.footerContact },

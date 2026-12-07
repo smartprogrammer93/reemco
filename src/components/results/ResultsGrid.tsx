@@ -25,6 +25,7 @@ export function ResultsGrid({ view }: { view: ResultsView }) {
           <li key={card.id} className="min-w-0">
             <ProductCard
               locale={view.locale}
+              productId={card.id}
               href={card.href}
               title={card.title}
               price={card.price}

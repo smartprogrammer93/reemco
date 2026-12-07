@@ -16,6 +16,7 @@ export function CategoryGrid({ view }: { view: CategoryView }) {
         <li key={card.id} className="min-w-0">
           <ProductCard
             locale={view.locale}
+            productId={card.id}
             href={localeHref(view.locale, card.href)}
             title={card.title}
             price={card.price}

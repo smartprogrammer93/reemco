@@ -2,8 +2,10 @@
 
 import { useState } from "react";
 import { PriceTag } from "./PriceTag";
+import { SaveButton } from "./SaveButton";
 import { StoreMarkStrip } from "./StoreBadge";
 import { formatKwd, discountPercent, storeCountLabel, variantCountLabel, type Locale } from "./format";
+import type { SavedProduct } from "@/lib/shopper-list";
 
 export type CardStore = { name: string; markSrc?: string };
 
@@ -31,16 +33,20 @@ const copy = {
  * box and never shifts layout. The well is white because the retailer photos
  * are shot on white; a cream well paints them as white patches.
  *
- * No save control yet: the wishlist lands in P3.2, and a heart that only flips
- * its own colour on one card would be a promise the site does not keep.
+ * The save control (design system §1) sits at the plate's top-inline-end as a
+ * separate 44 px button with a 32 px pill, so the card keeps one link with one
+ * accessible name and the heart still has `aria-pressed` state of its own. It
+ * only renders when the caller knows the catalog identity (`productId`).
  */
 export function ProductCard({
   locale,
+  productId,
   href,
   title,
   price,
   was,
   stores,
+  storeCount,
   imageSrc,
   imageAlt,
   fallbackSrc,
@@ -53,6 +59,8 @@ export function ProductCard({
   accessory = false,
 }: {
   locale: Locale;
+  /** Catalog identity; enables the wishlist control and names the saved row. */
+  productId?: string;
   href: string;
   title: string;
   price: number;
@@ -60,6 +68,8 @@ export function ProductCard({
    *  compare-at price (design system §1). */
   was?: number;
   stores: CardStore[];
+  /** A saved row carries the store count without the mark tiles. */
+  storeCount?: number;
   imageSrc?: string;
   imageAlt: string;
   fallbackSrc: string;
@@ -78,7 +88,7 @@ export function ProductCard({
   const t = copy[locale];
   const [imgSrc, setImgSrc] = useState(imageSrc ?? fallbackSrc);
   const pct = was !== undefined ? discountPercent(price, was) : null;
-  const storesLabel = storeCountLabel(stores.length, locale);
+  const storesLabel = storeCountLabel(storeCount ?? stores.length, locale);
   const label = [
     title,
     `${t.from} ${formatKwd(price, locale)}`,
@@ -88,8 +98,31 @@ export function ProductCard({
     .filter(Boolean)
     .join(", ");
 
+  // Locale-independent and query-free: a saved row is addressable from either
+  // language and never carries a stale search term.
+  const bareHref = (href.startsWith("/ar/") ? href.slice(3) : href).split("?")[0];
+  const savedItem: SavedProduct | undefined = productId
+    ? {
+        id: productId,
+        title,
+        href: bareHref.startsWith("/") ? bareHref : `/product/${productId}`,
+        price,
+        storeCount: storeCount ?? stores.length,
+        ...(was !== undefined && was > price ? { was } : {}),
+        ...(imageSrc ? { imageSrc } : {}),
+        ...(fallbackSrc ? { fallbackSrc } : {}),
+        ...(official ? { official: true } : {}),
+        ...(deliveryToday ? { deliveryToday: true } : {}),
+      }
+    : undefined;
+
   return (
-    <article className="flex h-full flex-col overflow-hidden rounded-lg border border-line bg-surface shadow-e1 transition-[border-color,box-shadow] duration-[120ms] hover:border-line-strong hover:shadow-e2">
+    <article className="relative flex h-full flex-col overflow-hidden rounded-lg border border-line bg-surface shadow-e1 transition-[border-color,box-shadow] duration-[120ms] hover:border-line-strong hover:shadow-e2">
+      {savedItem && (
+        <div className="absolute end-0 top-0 z-10">
+          <SaveButton locale={locale} item={savedItem} />
+        </div>
+      )}
       <a href={href} aria-label={label} className="flex min-h-0 flex-1 flex-col">
         <div className="relative aspect-square w-full overflow-hidden bg-white">
           <img

@@ -2,6 +2,8 @@ import LocaleLink from "@/components/LocaleLink";
 import LocaleToggle from "@/components/LocaleToggle";
 import ThemeToggle from "@/components/ThemeToggle";
 import BrandLockup from "@/components/chrome/BrandLockup";
+import InstallApp from "@/components/chrome/InstallApp";
+import { shopperCopy } from "@/lib/shopper-copy";
 import { getStrings, type Locale } from "@/lib/i18n";
 import type { Theme } from "@/lib/theme";
 
@@ -27,11 +29,14 @@ export default function SiteFooter({
   switchHref: string;
 }) {
   const t = getStrings(locale);
+  const shop = shopperCopy(locale);
   const links = [
     { heading: t.colophonShop, items: [
       { href: "/#categories", label: t.navCategories },
       { href: "/deals", label: t.navDeals },
       { href: "/price-drops", label: t.footerPriceDrops },
+      { href: "/wishlist", label: shop.navWishlist },
+      { href: "/compare", label: shop.navCompare },
     ] },
     { heading: t.colophonCompany, items: [
       { href: "/about", label: t.footerAbout },
@@ -53,6 +58,7 @@ export default function SiteFooter({
             <div className="sc-footer-settings">
               <LocaleToggle locale={locale} switchHref={switchHref} variant="text" className="sc-footer-lang" />
               <ThemeToggle locale={locale} initialTheme={theme} variant="footer" />
+              <InstallApp locale={locale} />
             </div>
           </div>
           <div className="sc-footer-links">

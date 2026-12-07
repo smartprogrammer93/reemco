@@ -190,6 +190,7 @@ function LocaleBlock({ locale, dark }: { locale: Locale; dark: boolean }) {
           <div className="grid max-w-[360px] grid-cols-2 gap-3">
             <ProductCard
               locale={locale}
+              productId="design-air-fryer"
               href="#"
               title={t.productTitle}
               price={24.9}
@@ -207,6 +208,7 @@ function LocaleBlock({ locale, dark }: { locale: Locale; dark: boolean }) {
             />
             <ProductCard
               locale={locale}
+              productId="design-iphone"
               href="#"
               title={locale === "ar" ? "آيفون 17 برو 256 غيغابايت" : "iPhone 17 Pro 256GB"}
               price={429.9}

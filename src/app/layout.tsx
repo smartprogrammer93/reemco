@@ -12,6 +12,7 @@ import { headers } from "next/headers";
 import { LocaleProvider } from "@/components/LocaleLink";
 import SiteHeader from "@/components/chrome/SiteHeader";
 import SiteFooter from "@/components/chrome/SiteFooter";
+import ServiceWorkerRegister from "@/components/chrome/ServiceWorkerRegister";
 import { getStrings, localeDir } from "@/lib/i18n";
 import { resolveRequestLocale } from "@/lib/i18n-server";
 import { localeSwitchHref, normalizeRequestPath } from "@/lib/locale-url";
@@ -140,6 +141,9 @@ export default async function RootLayout({ children }: LayoutProps<"/">) {
         {/* Chrome v2 footer: light brand-tinted band, four real groups, the
             language and theme settings, one proportional legal line. */}
         <SiteFooter locale={locale} theme={theme} switchHref={switchHref} />
+        {/* Plan §5.4 — installable PWA. Registration runs after load, in
+            production only, so it never competes with the first paint. */}
+        <ServiceWorkerRegister />
         </LocaleProvider>
       </body>
     </html>

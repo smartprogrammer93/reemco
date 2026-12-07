@@ -2,6 +2,7 @@ import HeaderMenu from "@/components/HeaderMenu";
 import LocaleLink from "@/components/LocaleLink";
 import LocaleToggle from "@/components/LocaleToggle";
 import BrandLockup from "@/components/chrome/BrandLockup";
+import { shopperCopy } from "@/lib/shopper-copy";
 import { getStrings, type Locale } from "@/lib/i18n";
 import { localeHref, stripLocalePrefix } from "@/lib/locale-url";
 import type { Theme } from "@/lib/theme";
@@ -34,6 +35,7 @@ export default function SiteHeader({
   requestPath: string;
 }) {
   const t = getStrings(locale);
+  const shop = shopperCopy(locale);
   const queryIndex = requestPath.indexOf("?");
   const path = stripLocalePrefix(queryIndex >= 0 ? requestPath.slice(0, queryIndex) : requestPath);
   const isHome = path === "/";
@@ -50,6 +52,8 @@ export default function SiteHeader({
           <LocaleLink href="/price-drops" className="sc-deals">
             {t.navDeals}
           </LocaleLink>
+          <LocaleLink href="/wishlist">{shop.navWishlist}</LocaleLink>
+          <LocaleLink href="/compare">{shop.navCompare}</LocaleLink>
         </nav>
         {!isHome ? (
           <form className="sc-search" role="search" action={searchAction} method="get">

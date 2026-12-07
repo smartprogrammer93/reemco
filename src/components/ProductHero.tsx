@@ -57,6 +57,11 @@ import { proxiedImageSrc } from "@/lib/image-proxy";
 import StoresLine from "@/components/StoresLine";
 import SafeProductImage from "@/components/SafeProductImage";
 import ProductImageFallback from "@/components/ProductImageFallback";
+import PdpActions from "@/components/product/PdpActions";
+import { AlertButton } from "@/components/ds";
+import { shopperCopy } from "@/lib/shopper-copy";
+import { categoryArtOf } from "@/lib/category-art";
+import type { SavedProduct } from "@/lib/shopper-list";
 import { cheapestListedKwd, foldAlternativeRows } from "@/components/ProductResultCard";
 import { absoluteStamp, ageSeconds, localizedAgeFor, localizedAgeFromStamp } from "@/lib/relative-time";
 import { checkedAgeBareLabel, checkedAgeLabel, clientLocale, fill, getStrings, type Locale } from "@/lib/i18n";
@@ -937,6 +942,26 @@ function ProductHeroBody({
     best != null && heroEffective != null
       ? formatCountryPrice(heroEffective + heroDelta, best.currency, hasLocalOffer ? viewCountry : null, locale)
       : null;
+  // The wishlist/compare payload this page writes is the same record a shelf
+  // card writes, so a saved product keeps one card anatomy everywhere. Only a
+  // KWD headline becomes the saved price: a cross-market figure must never be
+  // stored as if it were a Kuwaiti total, and no was-price is stored (a
+  // retailer strikethrough is not a validated drop).
+  const savedPrice =
+    best != null && heroEffective != null && best.currency.trim().toUpperCase() === "KWD"
+      ? Math.max(0, heroEffective + heroDelta)
+      : 0;
+  const savedItem: SavedProduct = {
+    id: product.productId,
+    title: displayTitle,
+    href: `/product/${encodeURIComponent(product.productId)}`,
+    price: savedPrice,
+    storeCount: distinctRetailerCount(offers),
+    fallbackSrc: categoryArtOf(product.title),
+    ...(proxiedImageSrc(product.image ?? product.offers.find((o) => o.image)?.image)
+      ? { imageSrc: proxiedImageSrc(product.image ?? product.offers.find((o) => o.image)?.image) as string }
+      : {}),
+  };
   // REEA-1360 §4.3 — the delta under the best price: the gap to the next
   // cheapest comparable (same-currency, in-stock) offer, printed only when the
   // best really is cheaper. Never invented, never shown on a single-offer page.
@@ -1212,6 +1237,9 @@ function ProductHeroBody({
                 </button>
               )}
               <p className="rc-best-fine">{t.bestFinePrint}</p>
+              {/* The shopper's own lists, beside the CTA where the intent is
+                  highest: save this product and add it to the compare table. */}
+              <PdpActions locale={locale ?? "en"} item={savedItem} />
               <PriceRuler offers={offers} locale={locale} nowMs={now} />
             </section>
           ) : phase.kind === "terminal" && job?.status === "failed" ? (
@@ -1355,6 +1383,20 @@ function ProductHeroBody({
           ) : null}
 
           <CouponSurface coupons={answeredCoupons} locale={locale} nowMs={now} />
+
+          {/* Plan §5.3 item 3 / §5.4 — the price alert, right under the offer
+              ledger where the shopper has just seen the spread. The outlined
+              variant keeps the page's one saffron fill (the deal flag) intact. */}
+          <section
+            aria-labelledby="rc-alert-heading"
+            className="mt-6 flex flex-col gap-2 rounded-lg border border-line bg-surface p-4"
+          >
+            <h2 id="rc-alert-heading" className="text-[16px] font-semibold text-ink">
+              {shopperCopy(locale ?? "en").alertHeading}
+            </h2>
+            <p className="text-[13px] text-ink-muted">{shopperCopy(locale ?? "en").alertLead}</p>
+            <AlertButton locale={locale ?? "en"} variant="outline" product={product.productId} />
+          </section>
 
           {(
             [
