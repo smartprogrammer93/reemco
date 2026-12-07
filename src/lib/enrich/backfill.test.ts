@@ -114,7 +114,7 @@ describe("catalog backfill", () => {
       rawItem({
         externalId: "legacy-mystery:1",
         sourceUrl: "https://blink.com.kw/products/legacy-mystery",
-        title: "Mystery Box Item",
+        title: "Acme Gadget X1",
         brand: "Acme",
         categorySlug: undefined,
         identities: [],
@@ -126,7 +126,7 @@ describe("catalog backfill", () => {
     const classifier: CategoryClassifier = {
       model: "test-model",
       async classify(input) {
-        if (input.title.includes("Mystery")) {
+        if (input.title.includes("Gadget")) {
           return { category: "gaming", accessory: false, confidence: 0.8 };
         }
         return null;
@@ -156,7 +156,7 @@ describe("catalog backfill", () => {
     const mystery = await catalog.db.query<{ category_slug: string | null; category_source: string }>(
       `select c.slug as category_slug, p.category_source
          from products p left join categories c on c.id = p.category_id
-        where p.title_en = 'Mystery Box Item'`,
+        where p.title_en = 'Acme Gadget X1'`,
     );
     expect(mystery.rows[0]).toEqual({ category_slug: "gaming", category_source: "llm" });
 
@@ -187,7 +187,7 @@ describe("catalog backfill", () => {
       rawItem({
         externalId: "legacy-unknown:1",
         sourceUrl: "https://blink.com.kw/products/legacy-unknown",
-        title: "Canon EOS R50 Camera Body",
+        title: "Acme Widget Pro",
         brand: "Canon",
         categorySlug: undefined,
         identities: [],
@@ -206,7 +206,7 @@ describe("catalog backfill", () => {
     const row = await catalog.db.query<{ category_slug: string | null; category_source: string }>(
       `select c.slug as category_slug, p.category_source
          from products p left join categories c on c.id = p.category_id
-        where p.title_en = 'Canon EOS R50 Camera Body'`,
+        where p.title_en = 'Acme Widget Pro'`,
     );
     expect(row.rows[0]).toEqual({ category_slug: null, category_source: "other" });
   });

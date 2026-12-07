@@ -92,6 +92,48 @@ describe("source path extraction", () => {
     expect(categoryFromSourcePath("jarir-kw", "english-books")).toBe("other");
   });
 
+  it("lets a title name a specific class over a broad aisle bucket", () => {
+    const washer = enrich({
+      title: "Samsung 8 kg Washing Machine",
+      brandField: "Samsung",
+      retailerSlug: "taw9eel",
+      sourceCategory: "grocery",
+    });
+    expect(washer.category).toBe("washing-machines");
+    const airFryer = enrich({
+      title: "Xiaomi Air Fryer 6.5L",
+      brandField: "Xiaomi",
+      retailerSlug: "taw9eel",
+      sourceCategory: "grocery",
+    });
+    expect(airFryer.category).toBe("air-fryers");
+    const earbuds = enrich({
+      title: "Promate LUSH-PRO Earbuds",
+      brandField: "Promate",
+      retailerSlug: "blink",
+      sourceCategory: "phones",
+    });
+    expect(earbuds.category).toBe("headphones");
+    const watch = enrich({
+      title: "Cmf by Nothing Watch Pro 2 Smart Watch",
+      brandField: "Nothing",
+      retailerSlug: "blink",
+      sourceCategory: "phones",
+    });
+    expect(watch.category).toBe("watches");
+  });
+
+  it("keeps a specific retailer tree over a title", () => {
+    const result = enrich({
+      title: "Samsung 8 kg Washing Machine",
+      brandField: "Samsung",
+      retailerSlug: "blink",
+      sourceCategory: "appliances-home-washing-machine",
+    });
+    expect(result.category).toBe("washing-machines");
+    expect(result.categorySource).toBe("retailer_path");
+  });
+
   it("applies a supermarket tree default only for a supermarket", () => {
     expect(categoryFromRetailerDefault("lulu")).toBe("grocery");
     expect(categoryFromRetailerDefault("sultan-center")).toBe("grocery");
@@ -226,6 +268,45 @@ describe("shopper display title", () => {
 
   it("leaves an already-clean title readable", () => {
     expect(shopperTitle("Apple iPhone 17 Pro 256 GB", "Apple")).toBe("Apple iPhone 17 Pro 256 GB");
+  });
+});
+
+describe("live-sample regressions", () => {
+  // Titles from the random catalog sample that the first rules revision got
+  // wrong; each must land in the aisle a shopper expects.
+  const cases: [string, string][] = [
+    ["2.0MP Wi-Fi Panoramic Bulb Camera", "home"],
+    ["طقم فنجان قهوة عربي لون ازرق فاتح بتصميم الدلة عدد 6 حبة", "home"],
+    ["Aaron 100 Yard Clear Tape", "home"],
+    ["Class Xpointer Pens 2+1 Pack", "home"],
+    ["Gentlemen's Tonic Soothing Aftershave Balm 100 ml", "beauty"],
+    ["Glucophage Xr 750mg for Type 2 Diabetes 30 Tablets", "pharmacy"],
+    ["Krups Coffee Grinder, 110Watt, GVX231 - Black and Silver", "appliances"],
+    ["LePRESSO Smooth Crema Blended Coffee Capsules - Pink Color", "grocery"],
+    ["Magnetic Rubber Bracelet (6 Pieces)", "home"],
+    ["Optimal Narrow Neck Feeding Bottle 140 ml", "home"],
+    ["Pampers Ultimate Comfort Taped Diapers, Size 4, Mega Pack", "pharmacy"],
+    ["Porodo LifeStyle Neck and Back Massager - Dark Grey", "home"],
+    ["سكرية مع ملعقة - أخضر", "home"],
+    ["Skid Fusion School Bus Play Tent, 668-75", "home"],
+    ["Slim Fit Suspender Set With girls' Shorts 3-4", "home"],
+    ["Terminator 2 Way 3 m Universal Power Extension – White", "home"],
+    ["Xiaomi Air Fryer 6.5L BHR084KGB White", "air-fryers"],
+    ["Master Kettle Cooked Sea Salt Potato Chips 76g", "grocery"],
+  ];
+  it.each(cases)("places %s", (title, expected) => {
+    expect(categoryFromTitle(title)).toBe(expected);
+  });
+
+  it("keeps a broad aisle bucket out of a specific title", () => {
+    expect(
+      enrich({
+        title: "Xiaomi Air Fryer 6.5L BHR084KGB White",
+        brandField: "Xiaomi",
+        retailerSlug: "taw9eel",
+        sourceCategory: "grocery",
+      }).category,
+    ).toBe("air-fryers");
   });
 });
 

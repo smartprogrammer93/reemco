@@ -52,7 +52,7 @@ const TITLE_RULES: readonly TitleRule[] = [
   { slug: "tv", pattern: /\b(televisions?|tv|smart\s?tv|projectors?)\b|تلفاز|تلفزيون/i },
   {
     slug: "phones",
-    pattern: /\b(iphones?|smartphones?|phones?|galaxy|redmi|pixel|honor|oppo|vivo|realme|oneplus|nokia|infinix|tecno|ipads?|tablets?|power ?banks?|chargers?|charging cable|usb cables?|adapters?|adaptors?|hubs?|docking stations?|selfie sticks?|tripods?)\b|هاتف|جوال/i,
+    pattern: /\b(iphones?|smartphones?|phones?|galaxy|redmi|pixel|honor|oppo|vivo|realme|oneplus|nokia|infinix|tecno|ipads?|power ?banks?|chargers?|charging cable|usb cables?|adapters?|adaptors?|hubs?|docking stations?|selfie sticks?|tripods?)\b|هاتف|جوال/i,
   },
   {
     slug: "gaming",
@@ -61,25 +61,40 @@ const TITLE_RULES: readonly TitleRule[] = [
   },
   {
     slug: "appliances",
-    pattern: /\b(microwave|oven|dishwasher|vacuum|blender|kettle|toaster|coffee machine|espresso machine|air conditioner|electric fan|air purifier|heater|humidifier|water dispenser|water cooler|stove|cooker|range hood|iron|food processor|sewing machine)\b|مكنسة|خلاط|فرن|ميكروويف|مكواة/i,
-  },
-  {
-    slug: "beauty",
-    pattern: /\b(nivea|skincare|skin care|serum|lipstick|makeup|mascara|perfume|shampoo|lotion|sunscreen|moisturizer|moisturiser|cleanser|foundation|eyeliner|deodorant|conditioner|face wash|toothpaste|toothbrush|mouthwash|shaving|razor|body wash|hand cream)\b|كريم|مكياج|عطر|شامبو|مرطب|واقي شمس/i,
+    pattern: /\b(microwave|oven|dishwasher|vacuum|blender|kettle(?!\s*cooked)|toaster|coffee machine|espresso machine|air conditioner|electric fan|air purifier|heater|humidifier|water dispenser|water cooler|stove|cooker|range hood|iron|food processor|grinder|grinders|sewing machine)\b|مكنسة|خلاط|فرن|ميكروويف|مكواة/i,
   },
   {
     slug: "pharmacy",
-    pattern: /\b(vitamin|supplements?|panadol|paracetamol|ibuprofen|aspirin|antibiotic|capsules?|syrup|cough|antiseptic|dettol|bandage|plaster|sanitizer|thermometer|first aid|medical|medicine|pharmacy|diapers?|baby (?:formula|food|wipes))\b|فيتامين|دواء|حبوب|شراب|مطهر|ضمادة/i,
+    pattern: /\b(diapers?|nappies|baby wipes|baby formula|infant formula)\b/i,
+  },
+  {
+    slug: "beauty",
+    pattern: /\b(nivea|skincare|skin care|serum|lipstick|makeup|mascara|perfume|shampoo|lotion|sunscreen|moisturizer|moisturiser|cleanser|foundation|eyeliner|deodorant|conditioner|face wash|aftershave|balm|toothpaste|toothbrush|mouthwash|shaving|razor|body wash|hand cream)\b|كريم|مكياج|عطر|شامبو|مرطب|واقي شمس/i,
+  },
+  {
+    slug: "pharmacy",
+    pattern: /\b(vitamin|supplements?|panadol|paracetamol|ibuprofen|aspirin|antibiotic|softgels?|syrup|cough|antiseptic|dettol|bandage|plaster|sanitizer|thermometer|first aid|medical|medicine|pharmacy|diapers?|baby (?:formula|food|wipes)|\d+\s?mg|\d+\s?(?:tablets?|capsules?)|omega 3|fish oil)\b|فيتامين|دواء|حبوب|شراب|مطهر|ضمادة/i,
   },
   {
     slug: "home",
-    pattern: /\b(sofa|mattress|bed|tables?|chairs?|curtains?|rug|carpet|wardrobe|shelf|pillow|towel|detergent|cleaning|tissue|kitchen|tableware|cookware|serveware|glassware|smart plug|smart bulb|led strip|light strip|router|modem|doorbell|security camera|cctv|sensor|toys?|figures?|stationery|office supplies|school supplies|كنبة|سرير|طاولة|كرسي|سجاد|ستائر|خزانة|منظف)\b/i,
+    pattern: /\b(sofa|mattress|bed|tables?|chairs?|curtains?|rug|carpet|wardrobe|shelf|pillow|towel|detergent|cleaning|tissue|kitchen|tableware|cookware|serveware|glassware|cups?|mugs?|plates?|bowls?|containers?|boxes?|box|trays?|pots?|pans?|tape|pens?|pencils?|paper|tissue|bags?|tents?|toys?|bracelets?|socks?|clothing|shirts?|pants?|shorts?|dress|dresses|skirts?|jackets?|sweaters?|hoodies?|bottles?|brushes?|combs?|sponges?|detergent|cleaners?|cloths?|hangers?|extension|sockets?|plugs?|bulbs?|lamps?|cameras?|sensors?|routers?|massagers?|clocks?|smart plug|smart bulb|led strip|light strip|router|modem|doorbell|security camera|cctv|sensor|toys?|figures?|stationery|office supplies|school supplies)\b|كنبة|سرير|طاولة|كرسي|سجاد|ستائر|خزانة|منظف|فنجان|فناجين|كوب|أكواب|صحن|أطباق|وعاء|أوعية|صينية|ملعقة|شوكة|سكين|قدر|منشفة|بطانية|وسادة/i,
   },
   {
     slug: "grocery",
     pattern: /\b(rice|oil|milk|water|flour|sugar|tea|coffee|dates|chocolate|juice|cheese|yogurt|yoghurt|bread|eggs?|chicken|meat|fish|fruit|vegetables?|snack|biscuits?|cookies?|cakes?|cereal|pasta|noodles?|sauce|ketchup|mayonnaise|honey|jam|butter|salt|spices?|soup|beans|lentils|pulses|nuts|chips|candy|sweets|ice cream|frozen|dairy|bakery)\b|رز|أرز|زيت|حليب|ماء|طحين|سكر|شاي|قهوة|تمر|فواكه|خضار/i,
   },
 ];
+
+/** Source categories that name an aisle bucket rather than a product class. */
+const BROAD_SOURCE: ReadonlySet<CategoryDecision> = new Set([
+  "grocery",
+  "home",
+  "appliances",
+  "phones",
+  "beauty",
+  "pharmacy",
+  "gaming",
+]);
 
 /** The category a title names, or null when it names none. */
 export function categoryFromTitle(title: string): CatalogCategorySlug | null {
@@ -112,7 +127,7 @@ const DEVICE_CATEGORIES: ReadonlySet<CategoryDecision> = new Set([
  *  protector or a mount. Whole-word classes only, so "Cordless" is not a cord
  *  and "Samsung The Frame" is not a frame screen. */
 const ACCESSORY_RE =
-  /\b(cases?|covers?|screen protectors?|protectors?|tempered glass|lens protectors?|camera lens|cables?|chargers?|charging cable|charging dock|power adapters?|adapters?|watch bands?|watch straps?|nato straps?|replacement straps?|bands? for|straps? for|mounts?|holders?|stands?|docks?|sleeves?|bumpers?|screen guards?|ear ?tips|eartips|backlights?|tv ?box(?:es)?|bags?|pouches?|power ?banks?)\b|كفر|جراب|واقي|غطاء|شاحن|كابل|وصلة|حامل/i;
+  /\b(cases?|covers?|screen protectors?|protectors?|tempered glass|lens protectors?|camera lens|cables?|chargers?|charging cable|charging dock|power adapters?|adapters?|watch bands?|watch straps?|nato straps?|replacement straps?|bands? for|straps? for|mounts?|holders?|stands?|docks?|sleeves?|bumpers?|screen guards?|ear ?tips|eartips|backlights?|tv ?box(?:es)?|bags?|pouches?|power ?banks?|glass shields?|screen glass|airsuit|tripods?|selfie sticks?)\b|كفر|جراب|واقي|غطاء|شاحن|كابل|وصلة|حامل/i;
 
 /** True when the title names an accessory OF a device rather than a device. */
 export function isAccessoryForCategory(title: string, category: CategoryDecision | null): boolean {
@@ -482,22 +497,26 @@ export function enrichItem(input: EnrichmentInput): EnrichmentResult {
   const displayTitle = shopperTitle(input.title, brand.brand);
 
   // The source's own tree first, then the title, then the brand's aisle, then
-  // a supermarket tree default. The default is last so it can never override a
-  // product whose title names its class.
+  // a supermarket tree default. A broad bucket in the tree (grocery, home,
+  // appliances, phones, beauty, pharmacy, gaming) is a hint rather than a
+  // product class, so a title that names a specific class decides over it.
   const fromSource = categoryFromSourcePath(input.retailerSlug, input.sourceCategory);
-  const fromTitle = fromSource ? null : categoryFromTitle(input.title);
-  const fromBrand = fromSource || fromTitle ? null : categoryFromBrand(brand.brand);
+  const titleClass = categoryFromTitle(input.title);
+  const sourceIsBroad = fromSource !== null && BROAD_SOURCE.has(fromSource);
+  const fromTitle = titleClass && (!fromSource || sourceIsBroad) && titleClass !== fromSource ? titleClass : null;
+  const fromBrand =
+    fromSource && !fromTitle ? null : fromTitle ? null : categoryFromBrand(brand.brand);
   const fromDefault =
     fromSource || fromTitle || fromBrand ? null : categoryFromRetailerDefault(input.retailerSlug);
 
   let category: CategoryDecision;
   let categorySource: EnrichmentResult["categorySource"];
-  if (fromSource) {
-    category = fromSource;
-    categorySource = fromSource === "other" ? "other" : "retailer_path";
-  } else if (fromTitle) {
+  if (fromTitle) {
     category = fromTitle;
     categorySource = "title_rule";
+  } else if (fromSource) {
+    category = fromSource;
+    categorySource = fromSource === "other" ? "other" : "retailer_path";
   } else if (fromBrand) {
     category = fromBrand;
     categorySource = "title_rule";
