@@ -419,6 +419,27 @@ describe("REEA-1168 AC-7 product-page structured data", () => {
     expect(node!.description).toContain("314.9");
   });
 
+  it("summarises the same offer set as an AggregateOffer with the real range", () => {
+    const freshAt = new Date(NOW - 60 * 1000).toISOString();
+    const node = buildPdp([
+      liveOffer({ collectedAt: freshAt, price: 314.9 }),
+      liveOffer({
+        merchant: "Xcite",
+        price: 319.9,
+        url: "https://www.xcite.com/apple-iphone-17-pro-256gb/p",
+        collectedAt: freshAt,
+      }),
+    ]);
+    expect(node!.aggregateOffer).toEqual({
+      "@type": "AggregateOffer",
+      lowPrice: 314.9,
+      highPrice: 319.9,
+      priceCurrency: "KWD",
+      offerCount: 2,
+      availability: "https://schema.org/InStock",
+    });
+  });
+
   it("emits Arabic name/description on an Arabic PDP", () => {
     const node = buildPdp([liveOffer()], "ar");
     expect(node!.name).toContain("أسعار");

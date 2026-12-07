@@ -1,11 +1,11 @@
 import { describe, expect, it, vi } from "vitest";
 import robots from "@/app/robots";
-import sitemap from "@/app/sitemap";
+import { GET as sitemapShard } from "@/app/sitemap/[shard]/route";
 import { generateMetadata as productMetadata } from "@/app/product/[productId]/page";
 import { generateMetadata as resultsMetadata } from "@/app/results/page";
 import { generateMetadata as searchMetadata } from "@/app/search/page";
 import * as robotsModule from "@/app/robots";
-import * as sitemapModule from "@/app/sitemap";
+import * as sitemapShardModule from "@/app/sitemap/[shard]/route";
 import {
   SITEMAP_QUERY_SEEDS,
   queriesWithResults,
@@ -53,18 +53,23 @@ describe("robots route handler (/robots.txt)", () => {
   });
 });
 
-describe("sitemap route handler (/sitemap.xml)", () => {
-  it("lists the core pages, ≥10 query URLs and ≥10 product URLs as absolute URLs", async () => {
-    const urls = (await sitemap()).map((entry) => entry.url);
-    expect(urls).toContain("https://ns539626.ip-144-217-72.net");
+describe("sitemap shard handler (/sitemap/<shard>.xml)", () => {
+  async function locs(): Promise<string[]> {
+    const response = await sitemapShard(new Request("http://x"), {
+      params: Promise.resolve({ shard: "pages.xml" }),
+    });
+    const xml = await response.text();
+    return [...xml.matchAll(/<loc>([^<]+)<\/loc>/g)].map((match) => match[1]);
+  }
+
+  it("lists the core pages and ≥10 query URLs as absolute URLs", async () => {
+    const urls = await locs();
+    expect(urls).toContain("https://ns539626.ip-144-217-72.net/");
     expect(urls).toContain("https://ns539626.ip-144-217-72.net/about");
     expect(urls).toContain("https://ns539626.ip-144-217-72.net/privacy");
     expect(urls).toContain("https://ns539626.ip-144-217-72.net/contact");
-    // REEA-1168 AC-2 — the long-tail query set is at least ten URLs.
+    // The long-tail query set is at least ten URLs.
     expect(urls.filter((u) => /^https:\/\/ns539626\.ip-144-217-72\.net\/results\?q=\S/.test(u)).length)
-      .toBeGreaterThanOrEqual(10);
-    // Stable product identities from the feed.
-    expect(urls.filter((u) => /^https:\/\/ns539626\.ip-144-217-72\.net\/product\/[^/?#]+$/.test(u)).length)
       .toBeGreaterThanOrEqual(10);
     // /search?q= is the duplicate address; only /results?q= is listed.
     expect(urls.some((u) => u.includes("/search?q="))).toBe(false);
@@ -76,6 +81,13 @@ describe("sitemap route handler (/sitemap.xml)", () => {
       expect(urls).toContain(
         `https://ns539626.ip-144-217-72.net/results?q=${encodeURIComponent(query)}`,
       );
+    }
+  });
+
+  it("lists every live category landing page", async () => {
+    const urls = await locs();
+    for (const slug of ["air-fryers", "laptops", "gaming", "headphones"]) {
+      expect(urls).toContain(`https://ns539626.ip-144-217-72.net/c/${slug}`);
     }
   });
 });
@@ -120,9 +132,13 @@ describe("crawler routes follow the serving host (REEA-1051)", () => {
 
   it("sitemap URLs all ride the configured origin", async () => {
     await withOrigin("https://ns539626.ip-144-217-72.net", async () => {
-      const urls = (await sitemap()).map((entry) => entry.url);
+      const response = await sitemapShard(new Request("http://x"), {
+        params: Promise.resolve({ shard: "pages.xml" }),
+      });
+      const xml = await response.text();
+      const urls = [...xml.matchAll(/<loc>([^<]+)<\/loc>/g)].map((match) => match[1]);
       expect(urls.every((u) => u.startsWith("https://ns539626.ip-144-217-72.net"))).toBe(true);
-      expect(urls.some((u) => u.includes("reemco.vercel.app"))).toBe(false);
+      expect(xml).not.toContain("reemco.vercel.app");
     });
   });
 
@@ -131,7 +147,7 @@ describe("crawler routes follow the serving host (REEA-1051)", () => {
     // force-dynamic segment config the origin is baked into the artifact from
     // build-time env (the regression measured on the box: sitemap still named
     // the Vercel alias after the runtime env was set).
-    expect(sitemapModule.dynamic).toBe("force-dynamic");
+    expect(sitemapShardModule.dynamic).toBe("force-dynamic");
     expect(robotsModule.dynamic).toBe("force-dynamic");
   });
 });

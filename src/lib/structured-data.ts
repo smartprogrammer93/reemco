@@ -49,6 +49,19 @@ export interface ProductJsonLd {
   brand?: { "@type": "Brand"; name: string };
   image?: string[];
   offers: OfferJsonLd[];
+  /** The same offer set summarised at the price range it spans. The product
+   *  spec (P-16) asks for low/high alongside the individual offers so a
+   *  crawler can render a price-range snippet from one node. */
+  aggregateOffer?: AggregateOfferJsonLd;
+}
+
+export interface AggregateOfferJsonLd {
+  "@type": "AggregateOffer";
+  lowPrice: number;
+  highPrice: number;
+  priceCurrency: string;
+  offerCount: number;
+  availability?: string;
 }
 
 export interface OfferJsonLd {
@@ -335,6 +348,24 @@ export function buildProductStructuredData(
     priceValidUntil: isoDate(observedAtMs + STRUCTURED_DATA_FRESHNESS_MS),
   }));
 
+  // The price range the SAME eligible rows span, in the currency the page
+  // quotes. Mixed-currency rows are excluded so one aggregate never adds
+  // KWD to a foreign figure.
+  const sameCurrency = eligible.filter(
+    (row) => row.offer.currency.trim().toUpperCase() === currency,
+  );
+  const prices = sameCurrency.map((row) => roundPrice(row.price, currency));
+  const aggregateOffer: AggregateOfferJsonLd = {
+    "@type": "AggregateOffer",
+    lowPrice: Math.min(...prices),
+    highPrice: Math.max(...prices),
+    priceCurrency: currency,
+    offerCount: sameCurrency.length,
+    ...(sameCurrency.some((row) => row.offer.inStock)
+      ? { availability: `${SCHEMA_ORG}/InStock` }
+      : {}),
+  };
+
   const title = product.title?.trim() || product.productId;
   const image = absoluteImage(
     product.image ?? product.offers.find((offer) => offer.image)?.image,
@@ -360,6 +391,7 @@ export function buildProductStructuredData(
     ...(brand ? { brand: { "@type": "Brand" as const, name: brand } } : {}),
     ...(image ? { image: [image] } : {}),
     offers: offersJson,
+    aggregateOffer,
   };
 }
 
