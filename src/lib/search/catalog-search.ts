@@ -32,6 +32,15 @@ export const SEARCH_OFFER_MAX_AGE_HOURS = 48;
 /** Candidate rows the SQL may hand the ranker. */
 export const SEARCH_CANDIDATE_LIMIT = 400;
 
+/**
+ * A model query is crowded out by accessories: the catalog carries dozens of
+ * cases, rings, grips and keyboards that repeat the phone's title, and a
+ * 400-row candidate window can stop before the 512 GB / 1 TB variants. The
+ * model intent therefore reads a deeper candidate set; the ranker still caps
+ * the served cards at `SEARCH_RESULT_LIMIT`.
+ */
+export const SEARCH_MODEL_CANDIDATE_LIMIT = 2000;
+
 /** Cards the search returns (the page paginates inside this). */
 export const SEARCH_RESULT_LIMIT = 200;
 
@@ -40,7 +49,7 @@ export const SEARCH_RESULT_LIMIT = 200;
  *  and wheels are the console class the board measured, so they are named
  *  here rather than widening the shared matcher guard. */
 const SEARCH_ACCESSORY_RE =
-  /\b(controllers?|gamepads?|joysticks?|racing wheel|steering wheel|charging (?:station|dock)|headset|earbuds?|disc drive|blu-?ray|gift card|network card|psn card|subscription|wallet|pouch|sleeve|strap|band)\b/i;
+  /\b(controllers?|gamepads?|joysticks?|racing wheel|steering wheel|charging (?:station|dock)|headset|earbuds?|disc drive|blu-?ray|gift card|network card|psn card|subscription|wallet|pouch|sleeve|strap|band|camera ring|grip|magic keyboard)\b/i;
 
 const SEARCH_GAME_RE = /\b(game|games)\b/i;
 
@@ -221,6 +230,7 @@ async function exactCandidateRows(
   db: CatalogDb,
   query: SearchQuery,
   brandFilter: string | null,
+  candidateLimit: number,
 ): Promise<CandidateRow[]> {
   const hasFts = query.tsquery.length > 0;
   const ftsCondition = hasFts ? "p.search_vector @@ to_tsquery('simple', $1)" : "false";
@@ -245,7 +255,7 @@ async function exactCandidateRows(
         (${ftsRank} * 8 + case when ${identity} then 2 else 0 end) desc,
         p.id
       limit $4`,
-    [query.tsquery, query.modelTokens, brandFilter, SEARCH_CANDIDATE_LIMIT],
+    [query.tsquery, query.modelTokens, brandFilter, candidateLimit],
   );
   return rows;
 }
@@ -295,6 +305,7 @@ async function legacyCandidateRows(
   db: CatalogDb,
   query: SearchQuery,
   brandFilter: string | null,
+  candidateLimit: number,
 ): Promise<CandidateRow[]> {
   const tokens = [...new Set(query.tokens.filter((token) => token.length >= 2))].slice(0, 6);
   if (tokens.length === 0) return [];
@@ -322,7 +333,7 @@ async function legacyCandidateRows(
         and ${brandGuard}
       order by p.popularity desc, p.id
       limit $${limitParam}`,
-    [...tokens, query.modelTokens, brandFilter, SEARCH_CANDIDATE_LIMIT],
+    [...tokens, query.modelTokens, brandFilter, candidateLimit],
   );
   return rows;
 }
@@ -331,13 +342,14 @@ async function candidateRows(
   db: CatalogDb,
   query: SearchQuery,
   brandFilter: string | null,
+  candidateLimit: number,
 ): Promise<CandidateRow[]> {
   try {
-    const exact = await exactCandidateRows(db, query, brandFilter);
+    const exact = await exactCandidateRows(db, query, brandFilter, candidateLimit);
     if (exact.length > 0) return exact;
     return await trigramCandidateRows(db, query, brandFilter);
   } catch (error) {
-    if (isMissingSearchSchema(error)) return legacyCandidateRows(db, query, brandFilter);
+    if (isMissingSearchSchema(error)) return legacyCandidateRows(db, query, brandFilter, candidateLimit);
     throw error;
   }
 }
@@ -463,6 +475,14 @@ function offerOf(row: OfferRow, drop: { wasPriceKwd: string; dropPercent: number
   };
 }
 
+/** One storage spelling for the facet: "1TB", "1 TB" and "1tb" are one
+ *  option, so the count cannot split the same capacity into two rows. */
+function normalizeStorage(value: string): string | null {
+  const match = value.match(/^(\d+(?:\.\d+)?)\s*(GB|TB)$/i);
+  if (!match) return value.trim() || null;
+  return `${match[1]} ${match[2].toUpperCase()}`;
+}
+
 function storageAndColor(
   title: string,
   attributes: Record<string, string> | null,
@@ -471,7 +491,8 @@ function storageAndColor(
   // fallback the facet can still read.
   const attrStorage = attributes?.storage ?? attributes?.size ?? null;
   const attrColor = attributes?.color ?? attributes?.colour ?? null;
-  const storage = attrStorage ?? title.match(/\b(\d+(?:\.\d+)?)\s?(GB|TB)\b/i)?.slice(1, 3).join(" ") ?? null;
+  const storage =
+    attrStorage ?? title.match(/\b(\d+(?:\.\d+)?)\s?(GB|TB)\b/i)?.slice(1, 3).join(" ") ?? null;
   const color =
     attrColor ??
     title.match(
@@ -479,7 +500,7 @@ function storageAndColor(
     )?.[1] ??
     null;
   return {
-    storage: storage ? storage.trim() : null,
+    storage: storage ? normalizeStorage(storage) : null,
     color: color ? color.charAt(0).toUpperCase() + color.slice(1).toLowerCase() : null,
   };
 }
@@ -575,7 +596,9 @@ export async function searchCatalog(
   const query = buildSearchQuery(options.query);
 
   const brandFilter = await resolveBrandFilter(db, query);
-  const candidates = await candidateRows(db, query, brandFilter);
+  const candidateLimit =
+    query.intent === "model" ? SEARCH_MODEL_CANDIDATE_LIMIT : SEARCH_CANDIDATE_LIMIT;
+  const candidates = await candidateRows(db, query, brandFilter, candidateLimit);
   const ids = candidates.map((row) => row.id);
   const [offers, images] = await Promise.all([offerRows(db, ids, now), imageRows(db, ids)]);
   const offersByProduct = new Map<string, OfferRow[]>();

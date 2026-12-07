@@ -73,6 +73,11 @@ export type ResultCard = {
   category: string;
   storage?: string;
   color?: string;
+  /** Every storage/colour the card's family carries today (the grouped
+   *  variants), so the facet can offer 512 GB / 1 TB even when the lead card
+   *  is the 256 GB member. */
+  storageOptions?: string[];
+  colorOptions?: string[];
   inStock: boolean;
   /** True when this card is an accessory of the queried device (a PS5
    *  controller under "ps5"): the card is labelled and ranked below the
@@ -450,6 +455,8 @@ function toCard(
     category: category?.slug ?? "other",
     storage: fields.storage || undefined,
     color: fields.color || undefined,
+    storageOptions: storage.size > 0 ? [...storage] : undefined,
+    colorOptions: colors.size > 0 ? [...colors] : undefined,
     inStock: !anyOutOfStock,
     ...(catalog && product.productScope === "accessory" ? { accessory: true } : {}),
     dropPercent: pct,
@@ -478,9 +485,9 @@ function matchesFacet(card: ResultCard, id: string, value: string): boolean {
     case "store":
       return card.stores.some((store) => store.name.toLowerCase() === value);
     case "storage":
-      return card.storage === value;
+      return card.storage === value || (card.storageOptions?.includes(value) ?? false);
     case "color":
-      return card.color === value;
+      return card.color === value || (card.colorOptions?.includes(value) ?? false);
     case "instock":
       return value === "in" ? card.inStock : true;
     case "warranty":
@@ -564,8 +571,15 @@ function buildFacets(
   const storages = new Map<string, number>();
   const colors = new Map<string, number>();
   for (const card of cards) {
-    if (card.storage) storages.set(card.storage, (storages.get(card.storage) ?? 0) + 1);
-    if (card.color) colors.set(card.color, (colors.get(card.color) ?? 0) + 1);
+    // Count every variant the family carries, not only the lead card's
+    // storage: the family card groups 256 GB / 512 GB / 1 TB / 2 TB into one
+    // card, and the facet must still offer each of them.
+    for (const value of card.storageOptions ?? (card.storage ? [card.storage] : [])) {
+      storages.set(value, (storages.get(value) ?? 0) + 1);
+    }
+    for (const value of card.colorOptions ?? (card.color ? [card.color] : [])) {
+      colors.set(value, (colors.get(value) ?? 0) + 1);
+    }
   }
   if (storages.size > 1) {
     facets.push({

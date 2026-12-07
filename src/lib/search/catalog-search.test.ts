@@ -11,7 +11,9 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createTestCatalog, rawItem, store, type TestCatalog } from "@/lib/catalog/test-catalog";
 import { searchCatalog } from "./catalog-search";
+import { catalogSnapshot } from "./catalog-results";
 import { buildSearchQuery } from "./query";
+import { buildResultsView, parseResultsParams } from "@/lib/results/view";
 
 const NOW = new Date("2026-12-06T12:00:00Z");
 
@@ -236,7 +238,7 @@ describe("catalog search", () => {
     const result = await searchCatalog(catalog.db, { query: "iphone 17 pro", now: NOW, sort: "price" });
     expect(result.sorts).toEqual(["relevance", "price", "drop", "stores"]);
     expect(result.facets.brand.some((option) => option.value === "apple")).toBe(true);
-    expect(result.facets.storage.some((option) => option.value === "256GB")).toBe(true);
+    expect(result.facets.storage.some((option) => option.value === "256 GB")).toBe(true);
     expect(result.facets.store.some((option) => option.value === "blink")).toBe(true);
     const prices = result.products.map((product) => Number(product.lowestPriceKwd));
     expect([...prices].sort((a, b) => a - b)).toEqual(prices);
@@ -278,5 +280,120 @@ describe("catalog search before the index migration", () => {
     const result = await searchCatalog(catalog.db, { query: "sony", now: NOW });
     expect(result.products.length).toBeGreaterThan(0);
     expect(result.products[0]?.titleEn).toMatch(/Sony/i);
+  });
+});
+
+describe("model query in a crowded accessory catalog", () => {
+  let catalog: TestCatalog;
+
+  beforeAll(async () => {
+    catalog = await createTestCatalog();
+    // The live catalog carries hundreds of iPhone 17 Pro cases, rings, grips
+    // and keyboards. A 400-row candidate window stops before the 512 GB / 1 TB
+    // phones; the model intent must read deeper.
+    for (let index = 0; index < 410; index += 1) {
+      await store(catalog, catalog.blinkId, item({
+        externalId: `iphone-17-pro-case-${index}`,
+        sourceUrl: `https://blink.com.kw/products/iphone-17-pro-case-${index}`,
+        title: `iPhone 17 Pro Case Clear ${index}`,
+        brand: "Apple",
+        categorySlug: "phones",
+        identities: [{ kind: "mpn", value: `CASE-${index}`, scope: "global" }],
+        imageUrls: [`https://cdn.shopify.com/case-${index}.jpg`],
+        priceKwd: "1.900",
+      }));
+    }
+    for (const [storage, price, mpn] of [
+      ["256GB", "429.900", "A3101"],
+      ["512GB", "479.900", "A3102"],
+      ["1TB", "549.900", "A3103"],
+    ] as const) {
+      await store(catalog, catalog.blinkId, item({
+        externalId: `iphone-17-pro-${storage}`,
+        sourceUrl: `https://blink.com.kw/products/iphone-17-pro-${storage.toLowerCase()}`,
+        title: `Apple iPhone 17 Pro ${storage} Silver`,
+        brand: "Apple",
+        categorySlug: "phones",
+        attributes: { storage, color: "Silver" },
+        identities: [{ kind: "mpn", value: mpn, scope: "global" }],
+        imageUrls: [`https://cdn.shopify.com/iphone-${storage}.jpg`],
+        priceKwd: price,
+      }));
+    }
+  }, 180_000);
+
+  afterAll(async () => {
+    await catalog.db.close();
+  });
+
+  it("surfaces the 512 GB and 1 TB variants in the plain model query", async () => {
+    const result = await searchCatalog(catalog.db, { query: "iphone 17 pro", now: NOW });
+    const titles = result.products.map((product) => product.titleEn).join(" | ");
+    expect(titles).toContain("512GB");
+    expect(titles).toContain("1TB");
+    expect(result.facets.storage.some((option) => option.value === "512 GB")).toBe(true);
+    expect(result.facets.storage.some((option) => option.value === "1 TB")).toBe(true);
+  });
+
+  it("renders a Storage/Size facet on the results view for the same query", async () => {
+    const result = await searchCatalog(catalog.db, { query: "iphone 17 pro", now: NOW });
+    const snapshot = catalogSnapshot(result);
+    const view = buildResultsView(
+      snapshot,
+      parseResultsParams({ q: "iphone 17 pro" }, false),
+      "en",
+      NOW.getTime() + 1000,
+    );
+    const storage = view.facets.find((facet) => facet.id === "storage");
+    expect(storage).toBeDefined();
+    const labels = storage?.options.map((option) => option.label) ?? [];
+    expect(labels).toContain("512GB");
+    expect(labels).toContain("1TB");
+  });
+
+  it("labels camera rings, grips and Magic Keyboards as accessories", async () => {
+    await store(catalog, catalog.blinkId, item({
+      externalId: "iphone-17-pro-camera-ring",
+      sourceUrl: "https://blink.com.kw/products/iphone-17-pro-camera-ring",
+      title: "Torrii BODYGLASS Aluminium Camera Ring for Apple iPhone 17 Pro",
+      brand: "Torrii",
+      categorySlug: "phones",
+      identities: [{ kind: "mpn", value: "TORRII-RING", scope: "global" }],
+      imageUrls: ["https://cdn.shopify.com/ring.jpg"],
+      priceKwd: "4.900",
+    }));
+    await store(catalog, catalog.blinkId, item({
+      externalId: "iphone-17-pro-grip",
+      sourceUrl: "https://blink.com.kw/products/iphone-17-pro-grip",
+      title: "Ohsnap Grip Snap Lux 5 for Apple iPhone 17 Pro",
+      brand: "Ohsnap",
+      categorySlug: "phones",
+      identities: [{ kind: "mpn", value: "OHsnap-GRIP", scope: "global" }],
+      imageUrls: ["https://cdn.shopify.com/grip.jpg"],
+      priceKwd: "9.900",
+    }));
+    await store(catalog, catalog.blinkId, item({
+      externalId: "iphone-17-pro-keyboard",
+      sourceUrl: "https://blink.com.kw/products/iphone-17-pro-keyboard",
+      title: "Magic Keyboard with Touch ID for Apple iPhone 17 Pro",
+      brand: "Apple",
+      categorySlug: "phones",
+      identities: [{ kind: "mpn", value: "MAGIC-KB", scope: "global" }],
+      imageUrls: ["https://cdn.shopify.com/keyboard.jpg"],
+      priceKwd: "29.900",
+    }));
+    const result = await searchCatalog(catalog.db, { query: "iphone 17 pro", now: NOW });
+    expect(result.products[0]?.isAccessory).toBe(false);
+    // The crowded catalog pushes these below the 200-card cap, so each is
+    // checked by a query that names it; the accessory flag is the guard.
+    for (const [query, title] of [
+      ["iphone 17 pro camera ring", /Camera Ring/i],
+      ["iphone 17 pro grip", /Grip Snap/i],
+      ["iphone 17 pro magic keyboard", /Magic Keyboard/i],
+    ] as const) {
+      const narrowed = await searchCatalog(catalog.db, { query, now: NOW });
+      const product = narrowed.products.find((entry) => title.test(entry.titleEn));
+      expect(product?.isAccessory).toBe(true);
+    }
   });
 });
