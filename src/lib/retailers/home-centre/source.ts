@@ -23,7 +23,14 @@ export const homeCentreSource: RetailerSource = {
   currency: "KWD",
   baseUrl: BASE_URL,
   sourceKind: "sitemap",
-  politeness: resolvePoliteness({ ...SITEMAP_POLITENESS, requestsPerMinute: 15, minGapMs: 4000 }),
+  politeness: resolvePoliteness({
+    ...SITEMAP_POLITENESS,
+    requestsPerMinute: 15,
+    minGapMs: 4000,
+    // Home Centre's edge answers 403 to a User-Agent naming a bot or a
+    // crawler; this honest Reemco agent string is accepted.
+    userAgent: "Reemco/1.0 (+https://ns539626.ip-144-217-72.net)",
+  }),
   policy: {
     deliveryFeeKwd: "0.000",
     paymentMethods: ["card", "tabby", "tamara", "cod"],

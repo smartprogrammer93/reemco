@@ -17,7 +17,7 @@ const BASE_URL = "https://www.ikea.com/kw/en";
 const CATEGORY_SITEMAP = "https://www.ikea.com/sitemaps/cat-en-KW_1.xml";
 const LIST_URL = "https://sik.search.blue.cdtapps.com/kw/en/search?c=listaf&v=20260727";
 const PAGE_SIZE = 24;
-const MAX_PAGES_PER_CATEGORY = 60;
+const MAX_PAGES_PER_CATEGORY = 400;
 
 function listBody(categoryId: string, offset: number): string {
   return JSON.stringify({
