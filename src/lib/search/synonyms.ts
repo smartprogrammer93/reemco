@@ -403,6 +403,35 @@ export const TERM_EXPANSIONS: readonly TermExpansion[] = [
   { terms: ["ام 4", "m 4"], forms: ["m4"] },
   { terms: ["اس 25", "s 25"], forms: ["s25"] },
   { terms: ["اس 26", "s 26"], forms: ["s26"] },
+
+  /* ---- Beauty, home and appliance qualifiers ---- */
+  { terms: ["vitamin", "فيتامين"], forms: ["vitamin"] },
+  { terms: ["hyaluronic", "هيالورونيك"], forms: ["hyaluronic"] },
+  { terms: ["retinol", "ريتينول"], forms: ["retinol"] },
+  { terms: ["moisturizing", "moisturising"], forms: ["moisturizing", "moisturising", "moisturizer"] },
+  { terms: ["cleanser", "غسول"], forms: ["cleanser"], category: "beauty" },
+  { terms: ["mascara", "ماسكارا"], forms: ["mascara"], category: "beauty" },
+  { terms: ["lipstick", "احمر شفاه"], forms: ["lipstick"], category: "beauty" },
+  { terms: ["foundation", "فاونديشن"], forms: ["foundation"] },
+  { terms: ["palette", "باليت"], forms: ["palette"] },
+  { terms: ["aging", "ageing", "التجاعيد", "تجاعيد"], forms: ["aging", "ageing", "wrinkle"] },
+  { terms: ["smart", "ذكي", "zaki"], forms: ["smart"] },
+  { terms: ["inverter", "انفرتر"], forms: ["inverter"] },
+  { terms: ["floor", "ارضية"], forms: ["floor"] },
+  { terms: ["dishwasher", "غسالة صحون", "ghassalet sahoon", "ghassala sahoon"], forms: ["dishwasher"] },
+  { terms: ["ultra", "الترا", "ترا"], forms: ["ultra"] },
+  { terms: ["c", "سي"], forms: ["c"] },
+
+  /* ---- Beauty brands (hard filter; the catalog carries them when stocked) ---- */
+  { terms: ["dior", "ديور"], forms: ["dior"], brand: "Dior" },
+  { terms: ["chanel", "شانيل"], forms: ["chanel"], brand: "Chanel" },
+  { terms: ["cerave", "سيراف"], forms: ["cerave"], brand: "CeraVe" },
+  { terms: ["cetaphil", "سيتافيل"], forms: ["cetaphil"], brand: "Cetaphil" },
+  { terms: ["la roche posay", "لاروش بوزيه"], forms: ["la roche posay"], brand: "La Roche-Posay" },
+  { terms: ["maybelline", "مايبيلين"], forms: ["maybelline"], brand: "Maybelline" },
+  { terms: ["loreal", "l oreal", "لوريال"], forms: ["loreal"], brand: "L'Oreal" },
+  { terms: ["huda beauty", "هودا بيوتي"], forms: ["huda beauty"], brand: "Huda Beauty" },
+  { terms: ["the ordinary", "ordinary"], forms: ["the ordinary"], brand: "The Ordinary" },
 ];
 
 /** Normalize a spelling for lookup in this table. The fold is the same one
