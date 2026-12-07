@@ -201,6 +201,19 @@ describe("accessory flag", () => {
   it("never flags an accessory outside a device category", () => {
     expect(isAccessoryForCategory("Covered Chocolate Bars", "grocery")).toBe(false);
   });
+
+  it("flags a memory card inside Phones", () => {
+    expect(isAccessoryForCategory("PNY Pro Elite microSD 128 GB", "phones")).toBe(true);
+    expect(isAccessoryForCategory("SanDisk 64 GB SD Card", "phones")).toBe(true);
+  });
+
+  it("does not read a fridge style as a mount", () => {
+    expect(
+      isAccessoryForCategory("Dexon Top Mount Refrigerator 245 L DNFTM-32ES", "refrigerators"),
+    ).toBe(false);
+    expect(isAccessoryForCategory("TV Wall Mount Bracket 32-65 inch", "tv")).toBe(true);
+    expect(isAccessoryForCategory("Car Mount Holder for iPhone", "phones")).toBe(true);
+  });
 });
 
 describe("brand normalisation", () => {
@@ -241,6 +254,35 @@ describe("brand normalisation", () => {
       brand: "Apple",
       source: "title",
     });
+  });
+
+  it("rejects a store label and a legal-entity suffix", () => {
+    expect(isSellerBrand("Essentials")).toBe(true);
+    expect(isSellerBrand("Fressko Pty Ltd")).toBe(true);
+    expect(isSellerBrand("Astore Kuwait", "Astore")).toBe(true);
+    expect(
+      resolveProductBrand({ title: "Atacand 8 mg 28 tablets", brandField: "Essentials" }),
+    ).toEqual({ brand: null, source: "none" });
+  });
+});
+
+describe("beauty and household title classes", () => {
+  it("places sunscreen by its SPF claim", () => {
+    expect(categoryFromTitle("Acm Medisun Spf50+ Mattifying Gel - 40 ml")).toBe("beauty");
+    expect(categoryFromTitle("Amara Monthly Lovely Forever Lenses-Mirage")).toBe("beauty");
+    expect(categoryFromTitle("Bigen Speedy Conditioning Color, 61 Dark Ash Blonde")).toBe("beauty");
+  });
+
+  it("keeps a camera lens out of beauty", () => {
+    expect(categoryFromTitle("Canon Camera Lens 50 mm")).not.toBe("beauty");
+  });
+
+  it("places household goods a supermarket aisle would call grocery", () => {
+    expect(categoryFromTitle("Chefline Borosilicate Glass Round Baking Dish 2.0 Litre")).toBe("home");
+    expect(categoryFromTitle("Ac Delco ULTRA-MAX Alkaline Aaa Batteries - 4 Pieces")).toBe("home");
+    expect(categoryFromTitle("Casio Scientific Calculator")).toBe("home");
+    expect(categoryFromTitle("Coleman FastPitch Shelter")).toBe("home");
+    expect(categoryFromTitle("Anker Solix C800X Portable Power Station 768Wh")).toBe("home");
   });
 });
 

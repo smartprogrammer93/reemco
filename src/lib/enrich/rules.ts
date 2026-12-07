@@ -61,7 +61,7 @@ const TITLE_RULES: readonly TitleRule[] = [
   },
   {
     slug: "appliances",
-    pattern: /\b(microwave|oven|dishwasher|vacuum|blender|kettle(?!\s*cooked)|toaster|coffee machine|espresso machine|air conditioner|electric fan|air purifier|heater|humidifier|water dispenser|water cooler|stove|cooker|range hood|iron|food processor|grinder|grinders|sewing machine)\b|مكنسة|خلاط|فرن|ميكروويف|مكواة/i,
+    pattern: /\b(microwave|oven|dishwasher|vacuum|blender|juicers?|kettle(?!\s*cooked)|toaster|coffee machine|espresso machine|air conditioner|electric fan|air purifier|heater|humidifier|water dispenser|water cooler|stove|cooker|range hood|iron|food processor|grinder|grinders|sewing machine)\b|مكنسة|خلاط|فرن|ميكروويف|مكواة/i,
   },
   {
     slug: "pharmacy",
@@ -69,7 +69,9 @@ const TITLE_RULES: readonly TitleRule[] = [
   },
   {
     slug: "beauty",
-    pattern: /\b(nivea|skincare|skin care|serum|lipstick|makeup|mascara|perfume|shampoo|lotion|sunscreen|moisturizer|moisturiser|cleanser|foundation|eyeliner|deodorant|conditioner|face wash|aftershave|balm|toothpaste|toothbrush|mouthwash|shaving|razor|body wash|hand cream)\b|كريم|مكياج|عطر|شامبو|مرطب|واقي شمس/i,
+    pattern: /\b(nivea|skincare|skin care|serum|lipstick|makeup|mascara|perfume|shampoo|lotion|sunscreen|sun cream|spf ?\d*\+?|moisturizer|moisturiser|cleanser|foundation|eyeliner|deodorant|conditioner|conditioning colou?r|hair colou?r|hair dye|face wash|aftershave|balm|toothpaste|toothbrush|mouthwash|shaving|razor|body wash|hand cream|contact lens(?:es)?|lens(?:es)?|shimmer|nail polish|eau de parfum|edp)\b|كريم|مكياج|عطر|شامبو|مرطب|واقي شمس/i,
+    // A camera lens is glass, not make-up.
+    exclude: /\bcamera lens(es)?\b|\blens (?:protector|cap|hood)\b/i,
   },
   {
     slug: "pharmacy",
@@ -77,7 +79,7 @@ const TITLE_RULES: readonly TitleRule[] = [
   },
   {
     slug: "home",
-    pattern: /\b(sofa|mattress|bed|tables?|chairs?|curtains?|rug|carpet|wardrobe|shelf|pillow|towel|detergent|cleaning|tissue|kitchen|tableware|cookware|serveware|glassware|cups?|mugs?|plates?|bowls?|containers?|boxes?|box|trays?|pots?|pans?|tape|pens?|pencils?|paper|tissue|bags?|tents?|toys?|bracelets?|socks?|clothing|shirts?|pants?|shorts?|dress|dresses|skirts?|jackets?|sweaters?|hoodies?|bottles?|brushes?|combs?|sponges?|detergent|cleaners?|cloths?|hangers?|extension|sockets?|plugs?|bulbs?|lamps?|cameras?|sensors?|routers?|massagers?|clocks?|smart plug|smart bulb|led strip|light strip|router|modem|doorbell|security camera|cctv|sensor|toys?|figures?|stationery|office supplies|school supplies)\b|كنبة|سرير|طاولة|كرسي|سجاد|ستائر|خزانة|منظف|فنجان|فناجين|كوب|أكواب|صحن|أطباق|وعاء|أوعية|صينية|ملعقة|شوكة|سكين|قدر|منشفة|بطانية|وسادة/i,
+    pattern: /\b(sofa|mattress|bed|tables?|chairs?|curtains?|rug|carpet|wardrobe|shelf|pillow|towel|detergent|cleaning|tissue|kitchen|tableware|cookware|serveware|glassware|cups?|mugs?|plates?|bowls?|dish(?:es)?|containers?|boxes?|box|trays?|pots?|pans?|tape|pens?|pencils?|paper|tissue|bags?|tents?|shelter|camping|toys?|bracelets?|socks?|clothing|shirts?|pants?|shorts?|dress|dresses|skirts?|jackets?|sweaters?|hoodies?|bottles?|brushes?|combs?|sponges?|detergent|cleaners?|cloths?|hangers?|extension|sockets?|plugs?|bulbs?|lamps?|cameras?|action cams?|sensors?|routers?|massagers?|clocks?|calculator|batter(?:y|ies)|power stations?|solar panels?|solar generators?|portable power|smart plug|smart bulb|led strip|light strip|router|modem|doorbell|security camera|cctv|sensor|toys?|figures?|stationery|office supplies|school supplies)\b|كنبة|سرير|طاولة|كرسي|سجاد|ستائر|خزانة|منظف|فنجان|فناجين|كوب|أكواب|صحن|أطباق|وعاء|أوعية|صينية|ملعقة|شوكة|سكين|قدر|منشفة|بطانية|وسادة/i,
   },
   {
     slug: "grocery",
@@ -127,7 +129,7 @@ const DEVICE_CATEGORIES: ReadonlySet<CategoryDecision> = new Set([
  *  protector or a mount. Whole-word classes only, so "Cordless" is not a cord
  *  and "Samsung The Frame" is not a frame screen. */
 const ACCESSORY_RE =
-  /\b(cases?|covers?|screen protectors?|protectors?|tempered glass|lens protectors?|camera lens|cables?|chargers?|charging cable|charging dock|power adapters?|adapters?|watch bands?|watch straps?|nato straps?|replacement straps?|bands? for|straps? for|mounts?|holders?|stands?|docks?|sleeves?|bumpers?|screen guards?|ear ?tips|eartips|backlights?|tv ?box(?:es)?|bags?|pouches?|power ?banks?|glass shields?|screen glass|airsuit|tripods?|selfie sticks?)\b|كفر|جراب|واقي|غطاء|شاحن|كابل|وصلة|حامل/i;
+  /\b(cases?|covers?|screen protectors?|protectors?|tempered glass|lens protectors?|camera lens|cables?|chargers?|charging cable|charging dock|power adapters?|adapters?|micro ?sd|sd cards?|memory cards?|flash drives?|usb flash|watch bands?|watch straps?|nato straps?|replacement straps?|bands? for|straps? for|holders?|stands?|docks?|sleeves?|bumpers?|screen guards?|ear ?tips|eartips|backlights?|tv ?box(?:es)?|bags?|pouches?|power ?banks?|glass shields?|screen glass|airsuit|tripods?|selfie sticks?)\b|\b(?:wall|car|tv|monitor|camera|phone|ceiling|desk|bike|window)\s?mounts?\b|\bmounts?\s+(?:for|kit|bracket|plate)\b|كفر|جراب|واقي|غطاء|شاحن|كابل|وصلة|حامل/i;
 
 /** True when the title names an accessory OF a device rather than a device. */
 export function isAccessoryForCategory(title: string, category: CategoryDecision | null): boolean {
@@ -149,14 +151,14 @@ export function isAccessoryForCategory(title: string, category: CategoryDecision
  *  brand. "Trading", "Est.", "W.L.L", "General Trading", "Brothers" are the
  *  Kuwaiti distributor shapes measured in the catalog. */
 const SELLER_WORDS =
-  /\b(trading|est|estab|establishment|est\.|co|company|llc|l\.l\.c|w\.l\.l|group|general trading|imports?|exports?|agencies|agency|brothers|sons|industries|industrial|enterprises?|stores?|markets?|supermarket|hypermarket|distribution|distributors?|holding|investment)\b/i;
+  /\b(trading|est|estab|establishment|est\.|co|company|llc|l\.l\.c|ltd|limited|pty|w\.l\.l|group|general trading|imports?|exports?|agencies|agency|brothers|sons|industries|industrial|enterprises?|stores?|markets?|supermarket|hypermarket|distribution|distributors?|holding|investment)\b/i;
 
-/** A brand field that holds an aisle word rather than a brand ("Telecom" is
- *  Best's aisle, not a manufacturer). */
+/** A brand field that holds an aisle word or a house label rather than a brand
+ *  ("Telecom" is Best's aisle; "Essentials" is a store label). */
 const ARTIFACT_BRANDS = new Set([
   "telecom", "mobile", "mobiles", "electronics", "accessories", "accessory",
   "computers", "tablets", "phones", "tv", "audio", "gaming", "home", "general",
-  "unbranded", "no brand", "n/a", "na", "other", "misc", "assorted",
+  "unbranded", "no brand", "n/a", "na", "other", "misc", "assorted", "essentials",
 ]);
 
 /** A brand field that names the seller, not the product. */
