@@ -3,17 +3,28 @@
  *
  * One request-scoped resolution shared by the page and its metadata, so the
  * head and the painted page describe the same product and offer set. Returns
- * null when this host has no catalog or the id/slug is not a catalog product,
- * which keeps the existing live path as the fallback for such identities.
+ * null when the id/slug is not a catalog product, and the page 404s.
  *
- * No retailer fetch happens here: every value is a Postgres read.
+ * No retailer fetch happens here: every value is a Postgres read. A host with
+ * no catalog (the CI paint gates and the static preview) renders the bundled
+ * curated row through the same catalog page instead of 404ing, so the new
+ * page — not the retired live-scrape one — is what those lanes measure.
  */
 import { cache } from "react";
 import { catalogDb } from "@/lib/catalog/db";
 import { readPriceHistory, type PriceHistoryRead } from "@/lib/catalog/history-read";
-import { readProduct, type CatalogProductDetail } from "@/lib/catalog/product-read";
+import {
+  readProduct,
+  type CatalogGalleryImage,
+  type CatalogOffer,
+  type CatalogProductDetail,
+} from "@/lib/catalog/product-read";
 import { readSimilarProducts, type SimilarProduct } from "@/lib/catalog/similar-read";
+import { slugify } from "@/lib/catalog/slug";
 import { MAX_FAMILY_VARIANTS, readFamilyVariantRows } from "@/lib/catalog/variants-read";
+import { PRODUCTS } from "@/lib/feed";
+import { canonicalProductIdForSlug } from "@/lib/product-canonical";
+import type { NormalizedProduct } from "@/types/product";
 
 export interface CatalogPdpVariant {
   detail: CatalogProductDetail;
@@ -28,16 +39,113 @@ export interface CatalogPdpData {
   similar: SimilarProduct[];
   /** The request's baked clock; every age label derives from it server-side. */
   nowMs: number;
+  /** True when this host has no catalog and the bundled curated row stood in.
+   *  Such a page renders at the requested URL; it is not a legacy alias. */
+  fallback?: boolean;
+}
+
+function feedOffer(product: NormalizedProduct, offer: NormalizedProduct["offers"][number], index: number): CatalogOffer {
+  const price = Number(offer.price).toFixed(3);
+  return {
+    id: `${product.productId}-${index}`,
+    retailer: { slug: slugify(offer.merchant) || `store-${index}`, name: offer.merchant },
+    sourceUrl: offer.url,
+    fetchedAt: product.scrapedAt ?? new Date().toISOString(),
+    priceKwd: price,
+    deliveryFeeKwd: null,
+    deliveryKnown: false,
+    deliveryEta: null,
+    totalKwd: price,
+    inStock: offer.inStock !== false,
+    stale: false,
+    warrantyType: "unknown",
+    paymentMethods: [],
+    wasPriceKwd: null,
+    wasObservedAt: null,
+    dropPercent: null,
+    promotions: [],
+  };
+}
+
+function feedDetail(product: NormalizedProduct): CatalogProductDetail {
+  const offers = product.offers.map((offer, index) => feedOffer(product, offer, index));
+  const best = offers.find((offer) => offer.inStock) ?? null;
+  const gallery: CatalogGalleryImage[] = product.image
+    ? [
+        {
+          id: `${product.productId}-image`,
+          url: product.image,
+          stored: false,
+          sourceUrl: product.image,
+          retailerSlug: "",
+          position: 0,
+        },
+      ]
+    : [];
+  return {
+    product: {
+      id: product.productId,
+      slug: product.productId,
+      titleEn: product.title,
+      titleAr: null,
+      brand: product.brand || null,
+      status: "active",
+      accessory: false,
+      category: null,
+      specs: {},
+    },
+    gallery,
+    offers,
+    bestOfferId: best?.id ?? null,
+    bestTotalKwd: best?.totalKwd ?? null,
+    offerCount: offers.length,
+    inStockOfferCount: offers.filter((offer) => offer.inStock).length,
+    storeCount: new Set(offers.map((offer) => offer.retailer.slug)).size,
+    freshness: {
+      latestOfferAt: offers[0]?.fetchedAt ?? null,
+      freshOffers: offers.length,
+      staleOffers: 0,
+    },
+    history: {
+      firstObservedAt: null,
+      lastObservedAt: null,
+      observationCount: 0,
+      days: null,
+      collecting: true,
+    },
+  };
+}
+
+/** The bundled curated row through the catalog page, for a host without a
+ *  catalog. Only a curated identity qualifies; a catalog UUID stays a 404. */
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+function feedPdp(idOrSlug: string): CatalogPdpData | null {
+  if (UUID.test(idOrSlug)) return null;
+  const canonicalId = canonicalProductIdForSlug(idOrSlug);
+  const product =
+    PRODUCTS.find((candidate) => candidate.productId === canonicalId) ??
+    PRODUCTS.find((candidate) => candidate.productId === idOrSlug);
+  if (!product) return null;
+  const detail = feedDetail(product);
+  const history: PriceHistoryRead = {
+    productId: product.productId,
+    currentLowestKwd: detail.offers.find((offer) => offer.inStock)?.priceKwd ?? null,
+    windows: [],
+    summary: detail.history,
+    guidance: { verdict: "unknown", currentVsMinPercent: null, currentVsMedianPercent: null },
+  };
+  return { detail, history, family: [], similar: [], nowMs: Date.now(), fallback: true };
 }
 
 /** Memoized per request: metadata and the page share one catalog read. */
 export const loadCatalogPdp = cache(async (idOrSlug: string): Promise<CatalogPdpData | null> => {
-  if (!process.env.DATABASE_URL) return null;
+  if (!process.env.DATABASE_URL) return feedPdp(idOrSlug);
   try {
     const db = catalogDb();
     const now = new Date();
     const detail = await readProduct(db, idOrSlug, { now });
-    if (!detail) return null;
+    if (!detail) return feedPdp(idOrSlug);
     const [history, similar] = await Promise.all([
       readPriceHistory(db, detail.product.id, { now }),
       readSimilarProducts(db, detail.product.id, { now, limit: 4 }),
@@ -64,7 +172,7 @@ export const loadCatalogPdp = cache(async (idOrSlug: string): Promise<CatalogPdp
     ];
     return { detail, history, family, similar, nowMs: now.getTime() };
   } catch {
-    // A catalog hiccup keeps the shopper served through the live fallback.
-    return null;
+    // A catalog hiccup still serves a curated identity; anything else 404s.
+    return feedPdp(idOrSlug);
   }
 });

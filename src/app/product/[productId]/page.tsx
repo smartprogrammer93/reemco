@@ -49,6 +49,14 @@ export async function generateMetadata({
   const canonicalSearch = canonicalPdpSearch({ market, c, probe });
   const catalog = await loadCatalogPdp(productId);
   if (catalog) {
+    // A legacy live-scrape slug resolves onto the catalog row. Redirect here,
+    // before the page shell streams, so the response is a real 308 instead of
+    // a meta-refresh fallback.
+    if (!catalog.fallback && productId !== catalog.detail.product.id && productId !== catalog.detail.product.slug) {
+      permanentRedirect(
+        localeHref(locale, `/product/${encodeURIComponent(catalog.detail.product.slug)}`),
+      );
+    }
     const title =
       locale === "ar"
         ? catalog.detail.product.titleAr ?? catalog.detail.product.titleEn
@@ -124,7 +132,7 @@ export default async function ProductPage({
   if (!catalog) notFound();
   // An old live-scrape slug resolves onto the catalog row; send the shopper
   // (and the crawler) to the one catalog URL instead of serving it twice.
-  if (productId !== catalog.detail.product.id && productId !== catalog.detail.product.slug) {
+  if (!catalog.fallback && productId !== catalog.detail.product.id && productId !== catalog.detail.product.slug) {
     permanentRedirect(
       localeHref(locale, `/product/${encodeURIComponent(catalog.detail.product.slug)}`),
     );

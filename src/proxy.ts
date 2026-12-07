@@ -13,8 +13,37 @@ import { adminChallengeHeaders, isAdminAuthorized, isAdminPath } from "./lib/adm
 import { crawlShelfCacheHeaders } from "./lib/crawl-shelf";
 import { isLiveFanoutRoute } from "./lib/live-fanout-routes";
 import { hasLocalePrefix, stripLocalePrefix } from "./lib/locale-url";
+import { catalogDb } from "./lib/catalog/db";
+import { legacyCatalogSlug } from "./lib/product/legacy-slug";
 
 const CSP_MODE = (process.env.CSP_MODE ?? "enforce").toLowerCase(); // "enforce" | "report-only"
+
+const PRODUCT_PATH = /^(?:\/ar)?\/product\/([^/]+)\/?$/;
+const PRODUCT_UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+/** Every catalog slug ends with the 8-hex identity hash (lib/catalog/slug.ts). */
+const CATALOG_SLUG = /-[0-9a-f]{8}$/i;
+
+/**
+ * A retired live-scrape URL resolves onto its catalog row before the page
+ * shell streams, so the response is a real 308 (a redirect thrown during the
+ * stream falls back to a meta refresh). Catalog slugs and UUIDs skip the read.
+ */
+async function legacyProductRedirect(request: NextRequest): Promise<NextResponse | null> {
+  const match = PRODUCT_PATH.exec(request.nextUrl.pathname);
+  if (!match || !process.env.DATABASE_URL) return null;
+  const id = decodeURIComponent(match[1]);
+  if (PRODUCT_UUID.test(id) || CATALOG_SLUG.test(id)) return null;
+  try {
+    const slug = await legacyCatalogSlug(catalogDb(), id);
+    if (!slug || slug === id) return null;
+    const prefix = request.nextUrl.pathname.startsWith("/ar/") ? "/ar" : "";
+    const url = new URL(`${prefix}/product/${encodeURIComponent(slug)}`, request.url);
+    url.search = request.nextUrl.search;
+    return NextResponse.redirect(url, 308);
+  } catch {
+    return null;
+  }
+}
 
 export function buildCsp(nonce: string, mode: string = CSP_MODE): string {
   // REEA-1088: the REEA-82 "every page is prerendered" premise no longer holds
@@ -337,7 +366,10 @@ function hardeningHeaders(): Record<string, string> {
   };
 }
 
-export function proxy(request: NextRequest) {
+export async function proxy(request: NextRequest) {
+  // Resolve a retired live-scrape product URL before the render starts.
+  const legacyRedirect = await legacyProductRedirect(request);
+  if (legacyRedirect) return legacyRedirect;
   const nonce = crypto.randomUUID().replace(/-/g, "");
   const csp = buildCsp(nonce);
   const enforce = CSP_MODE === "enforce";

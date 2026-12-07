@@ -39,7 +39,7 @@ describe("REEA-1381 /api/og per-IP budget", () => {
     resetPageRateLimiter();
   });
 
-  it("the proxy matcher covers /api/og, so the gate actually runs", () => {
+  it("the proxy matcher covers /api/og, so the gate actually runs", async () => {
     // The gate only helps if middleware is invoked for the route. The matcher
     // is the only exclusion list; assert it does not drop /api/og.
     const matcher = new RegExp(`^${config.matcher[0]}$`);
@@ -49,7 +49,7 @@ describe("REEA-1381 /api/og per-IP budget", () => {
     expect(matcher.test("/favicon.ico")).toBe(false);
   });
 
-  it("recognises exactly the og render endpoint, in both locales", () => {
+  it("recognises exactly the og render endpoint, in both locales", async () => {
     expect(isOgRenderPath("/api/og")).toBe(true);
     // REEA-1321: /ar/api/og is rewritten onto /api/og, so it is the same render.
     expect(isOgRenderPath("/ar/api/og")).toBe(true);
@@ -62,16 +62,16 @@ describe("REEA-1381 /api/og per-IP budget", () => {
     expect(isLiveFanoutPage("/api/og")).toBe(false);
   });
 
-  it("uses a separate budget from the shopper page gate", () => {
+  it("uses a separate budget from the shopper page gate", async () => {
     expect(OG_RATE_LIMIT.limit).toBe(120);
     expect(OG_RATE_LIMIT.windowMs).toBe(60_000);
     expect(OG_RATE_LIMIT.limit).not.toBe(PAGE_RATE_LIMIT.limit);
   });
 
-  it("answers 429 with limiter headers once a client exceeds the og budget", () => {
+  it("answers 429 with limiter headers once a client exceeds the og budget", async () => {
     const ip = "198.51.100.30";
     for (let i = 0; i < OG_RATE_LIMIT.limit; i += 1) {
-      const res = proxy(reqFrom(`/api/og?name=card-${i}`, ip));
+      const res = await proxy(reqFrom(`/api/og?name=card-${i}`, ip));
       expect(res.status).toBe(200);
       expect(res.headers.get("X-RateLimit-Limit")).toBe(String(OG_RATE_LIMIT.limit));
       expect(res.headers.get("X-RateLimit-Remaining")).toBe(
@@ -79,7 +79,7 @@ describe("REEA-1381 /api/og per-IP budget", () => {
       );
     }
     // Request N+1 never starts the satori/resvg render.
-    const limited = proxy(reqFrom("/api/og?name=card-over", ip));
+    const limited = await proxy(reqFrom("/api/og?name=card-over", ip));
     expect(limited.status).toBe(429);
     expect(limited.headers.get("Retry-After")).toBeTruthy();
     expect(Number(limited.headers.get("Retry-After"))).toBeGreaterThan(0);
@@ -92,32 +92,32 @@ describe("REEA-1381 /api/og per-IP budget", () => {
     expect(limited.headers.get("X-Frame-Options")).toBe("DENY");
   });
 
-  it("an og burst does not spend the shopper page budget", () => {
+  it("an og burst does not spend the shopper page budget", async () => {
     const ip = "198.51.100.31";
     // Exhaust the og bucket from one IP (a social crawler unfurl storm).
-    for (let i = 0; i < OG_RATE_LIMIT.limit + 1; i += 1) proxy(reqFrom(`/api/og?name=x${i}`, ip));
-    expect(proxy(reqFrom("/api/og?name=blocked", ip)).status).toBe(429);
+    for (let i = 0; i < OG_RATE_LIMIT.limit + 1; i += 1) await proxy(reqFrom(`/api/og?name=x${i}`, ip));
+    expect((await proxy(reqFrom("/api/og?name=blocked", ip))).status).toBe(429);
     // The shopper page bucket for that same IP is untouched.
-    const results = proxy(reqFrom("/results?q=iphone", ip));
+    const results = await proxy(reqFrom("/results?q=iphone", ip));
     expect(results.status).toBe(200);
     expect(results.headers.get("X-RateLimit-Limit")).toBe(String(PAGE_RATE_LIMIT.limit));
     expect(results.headers.get("X-RateLimit-Remaining")).toBe(
       String(PAGE_RATE_LIMIT.limit - 1),
     );
     // And an og render from a different address still has its own budget.
-    const other = proxy(reqFrom("/api/og?name=other", "198.51.100.32"));
+    const other = await proxy(reqFrom("/api/og?name=other", "198.51.100.32"));
     expect(other.status).toBe(200);
     expect(other.headers.get("X-RateLimit-Limit")).toBe(String(OG_RATE_LIMIT.limit));
   });
 
-  it("budgets the og render per client address", () => {
+  it("budgets the og render per client address", async () => {
     const noisy = "198.51.100.33";
-    for (let i = 0; i < OG_RATE_LIMIT.limit; i += 1) proxy(reqFrom("/api/og", noisy));
-    expect(proxy(reqFrom("/api/og", noisy)).status).toBe(429);
-    expect(proxy(reqFrom("/api/og", "198.51.100.34")).status).toBe(200);
+    for (let i = 0; i < OG_RATE_LIMIT.limit; i += 1) await proxy(reqFrom("/api/og", noisy));
+    expect((await proxy(reqFrom("/api/og", noisy))).status).toBe(429);
+    expect((await proxy(reqFrom("/api/og", "198.51.100.34"))).status).toBe(200);
   });
 
-  it("checkOgRateLimit refuses over the window and reports the wait", () => {
+  it("checkOgRateLimit refuses over the window and reports the wait", async () => {
     const store = new Map<string, number[]>();
     const opts = { limit: 2, windowMs: 1000 };
     expect(checkOgRateLimit("k", 0, opts, store).allowed).toBe(true);
@@ -129,7 +129,7 @@ describe("REEA-1381 /api/og per-IP budget", () => {
     expect(checkOgRateLimit("k", 1001, opts, store).allowed).toBe(true);
   });
 
-  it("keys the og bucket with its own prefix (no collision with the page store)", () => {
+  it("keys the og bucket with its own prefix (no collision with the page store)", async () => {
     // Even when both gates share one store, the `og:` prefix keeps the budgets
     // disjoint — the "distinct key prefix" requirement, asserted directly.
     const shared = new Map<string, number[]>();

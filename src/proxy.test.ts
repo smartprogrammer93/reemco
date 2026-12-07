@@ -46,7 +46,7 @@ function nonceOf(csp: string): string | undefined {
 }
 
 describe("REEA-74 Stage-1 enforce CSP policy", () => {
-  it("script-src contains no https:/http: host-source wildcard", () => {
+  it("script-src contains no https:/http: host-source wildcard", async () => {
     const csp = buildCsp("abc123", "enforce");
     const scriptSrc = scriptSrcOf(csp);
     expect(scriptSrc).not.toBe("");
@@ -55,7 +55,7 @@ describe("REEA-74 Stage-1 enforce CSP policy", () => {
     expect(scriptSrc).not.toMatch(/(^|\s)http:(\s|$)/);
   });
 
-  it("enforce header name is Content-Security-Policy and policy carries report-uri", () => {
+  it("enforce header name is Content-Security-Policy and policy carries report-uri", async () => {
     const csp = buildCsp("abc123", "enforce");
     expect(csp).toContain("report-uri /api/csp-report");
     expect(csp).toContain("default-src 'self'");
@@ -71,7 +71,7 @@ describe("REEA-74 Stage-1 enforce CSP policy", () => {
  * forwarded request never carried a nonce for Next to stamp onto its scripts.
  */
 describe("REEA-1088 nonce + strict-dynamic CSP", () => {
-  it("buildCsp('abc') carries nonce-abc and 'strict-dynamic' and no script 'unsafe-inline'", () => {
+  it("buildCsp('abc') carries nonce-abc and 'strict-dynamic' and no script 'unsafe-inline'", async () => {
     const csp = buildCsp("abc", "enforce");
     const scriptSrc = scriptSrcOf(csp);
     expect(scriptSrc).toContain("'nonce-abc'");
@@ -84,8 +84,8 @@ describe("REEA-1088 nonce + strict-dynamic CSP", () => {
     expect(scriptSrc).not.toContain("'unsafe-eval'");
   });
 
-  it("forwards the same nonce-bearing CSP on the REQUEST headers Next parses", () => {
-    const res = proxy(new NextRequest("https://ns539626.ip-144-217-72.net/"));
+  it("forwards the same nonce-bearing CSP on the REQUEST headers Next parses", async () => {
+    const res = await proxy(new NextRequest("https://ns539626.ip-144-217-72.net/"));
     const servedCsp = res.headers.get("Content-Security-Policy") ?? "";
     const nonce = nonceOf(servedCsp);
     expect(nonce).toBeTruthy();
@@ -101,9 +101,9 @@ describe("REEA-1088 nonce + strict-dynamic CSP", () => {
     expect(res.headers.get("x-middleware-request-x-nonce")).toBe(nonce);
   });
 
-  it("issues a fresh nonce per request", () => {
-    const a = nonceOf(proxy(new NextRequest("https://ns539626.ip-144-217-72.net/")).headers.get("Content-Security-Policy") ?? "");
-    const b = nonceOf(proxy(new NextRequest("https://ns539626.ip-144-217-72.net/")).headers.get("Content-Security-Policy") ?? "");
+  it("issues a fresh nonce per request", async () => {
+    const a = nonceOf((await proxy(new NextRequest("https://ns539626.ip-144-217-72.net/"))).headers.get("Content-Security-Policy") ?? "");
+    const b = nonceOf((await proxy(new NextRequest("https://ns539626.ip-144-217-72.net/"))).headers.get("Content-Security-Policy") ?? "");
     expect(a).toBeTruthy();
     expect(b).toBeTruthy();
     expect(a).not.toBe(b);
@@ -198,7 +198,7 @@ describe("REEA-74 /api/csp-report sink", () => {
     expect(parsed).toBeNull();
   });
 
-  it("ring buffer stays bounded and strips PII (origin only)", () => {
+  it("ring buffer stays bounded and strips PII (origin only)", async () => {
     const store: ReturnType<typeof recentViolations> = [];
     for (let i = 0; i < 250; i++) {
       recordViolation(
@@ -222,8 +222,8 @@ describe("REEA-74 /api/csp-report sink", () => {
 });
 
 describe("REEA-447 shared cache window + query forwarding on results addresses", () => {
-  it("sets the bounded window pair together on the served /results response", () => {
-    const res = proxy(new NextRequest("https://ns539626.ip-144-217-72.net/results?q=sony"));
+  it("sets the bounded window pair together on the served /results response", async () => {
+    const res = await proxy(new NextRequest("https://ns539626.ip-144-217-72.net/results?q=sony"));
     const cc = res.headers.get("Cache-Control") ?? "";
     expect(cc).toContain("s-maxage=");
     expect(cc).not.toContain("no-store");
@@ -231,22 +231,22 @@ describe("REEA-447 shared cache window + query forwarding on results addresses",
     expect(res.headers.get("Vary")).toContain("Accept-Language");
   });
 
-  it("forwards the query text percent-encoded for the shell locale chain", () => {
+  it("forwards the query text percent-encoded for the shell locale chain", async () => {
     // NextResponse.next({request}) ships rewritten request headers to the
     // render as x-middleware-request-* — that is the lane the layout reads
     // `x-query-text` from on a cold GET (decoded in src/lib/i18n-server.ts).
     const req = new NextRequest(
       "https://ns539626.ip-144-217-72.net/results?q=" + encodeURIComponent("كيفيات"),
     );
-    const res = proxy(req);
+    const res = await proxy(req);
     const forwarded = res.headers.get("x-middleware-request-x-query-text");
     expect(forwarded).toBe(encodeURIComponent("كيفيات"));
     expect(decodeURIComponent(forwarded ?? "")).toBe("كيفيات");
     expect(res.headers.get("x-middleware-override-headers")).toContain("x-query-text");
   });
 
-  it("keeps the hardening CSP on non-results paths without the window pair", () => {
-    const res = proxy(new NextRequest("https://ns539626.ip-144-217-72.net/about"));
+  it("keeps the hardening CSP on non-results paths without the window pair", async () => {
+    const res = await proxy(new NextRequest("https://ns539626.ip-144-217-72.net/about"));
     expect(res.headers.get("Content-Security-Policy")).toContain("default-src 'self'");
     // The window belongs to the results addresses only (RESULTS_PATHS).
     expect(res.headers.get("Cache-Control") ?? "").toBe("");
@@ -275,7 +275,7 @@ describe("REEA-1133 per-IP page budget on live fan-out addresses", () => {
     resetPageRateLimiter();
   });
 
-  it("covers exactly the addresses that run the live retailer fan-out", () => {
+  it("covers exactly the addresses that run the live retailer fan-out", async () => {
     expect(isLiveFanoutPage("/results")).toBe(true);
     expect(isLiveFanoutPage("/search")).toBe(true);
     expect(isLiveFanoutPage("/product")).toBe(true);
@@ -304,17 +304,17 @@ describe("REEA-1133 per-IP page budget on live fan-out addresses", () => {
     expect(isLiveFanoutPage("/catalog")).toBe(false);
   });
 
-  it("answers 429 with Retry-After once a client exceeds the page budget", () => {
+  it("answers 429 with Retry-After once a client exceeds the page budget", async () => {
     const ip = "198.51.100.10";
     for (let i = 0; i < PAGE_RATE_LIMIT.limit; i += 1) {
-      const res = proxy(reqFrom("/results?q=query-" + i, ip));
+      const res = await proxy(reqFrom("/results?q=query-" + i, ip));
       expect(res.status).toBe(200);
       expect(res.headers.get("X-RateLimit-Remaining")).toBe(
         String(PAGE_RATE_LIMIT.limit - i - 1),
       );
     }
     // Request N+1 never starts a render (and therefore never fans out).
-    const limited = proxy(reqFrom("/results?q=query-over", ip));
+    const limited = await proxy(reqFrom("/results?q=query-over", ip));
     expect(limited.status).toBe(429);
     expect(limited.headers.get("Retry-After")).toBeTruthy();
     expect(Number(limited.headers.get("Retry-After"))).toBeGreaterThan(0);
@@ -331,10 +331,10 @@ describe("REEA-1133 per-IP page budget on live fan-out addresses", () => {
    * 59×200 / 11×429. Before this fix `isLiveFanoutPage("/c/laptops")` was
    * false, so the 61st category render still started a fan-out.
    */
-  it("answers 429 with Retry-After on a /c/<slug> burst (REEA-1295)", () => {
+  it("answers 429 with Retry-After on a /c/<slug> burst (REEA-1295)", async () => {
     const ip = "198.51.100.20";
     for (let i = 0; i < PAGE_RATE_LIMIT.limit; i += 1) {
-      const res = proxy(reqFrom("/c/laptops", ip));
+      const res = await proxy(reqFrom("/c/laptops", ip));
       expect(res.status).toBe(200);
       expect(res.headers.get("X-RateLimit-Limit")).toBe(String(PAGE_RATE_LIMIT.limit));
       expect(res.headers.get("X-RateLimit-Remaining")).toBe(
@@ -342,7 +342,7 @@ describe("REEA-1133 per-IP page budget on live fan-out addresses", () => {
       );
     }
     // The 61st category render never starts its 2-3 seed-term fan-out.
-    const limited = proxy(reqFrom("/c/tv", ip));
+    const limited = await proxy(reqFrom("/c/tv", ip));
     expect(limited.status).toBe(429);
     expect(limited.headers.get("X-RateLimit-Limit")).toBe(String(PAGE_RATE_LIMIT.limit));
     expect(limited.headers.get("X-RateLimit-Remaining")).toBe("0");
@@ -354,8 +354,8 @@ describe("REEA-1133 per-IP page budget on live fan-out addresses", () => {
     expect(limited.headers.get("X-Content-Type-Options")).toBe("nosniff");
   });
 
-  it("budgets a single /c/<slug> render without rejecting it (REEA-1295)", () => {
-    const res = proxy(reqFrom("/c/headphones", "198.51.100.21"));
+  it("budgets a single /c/<slug> render without rejecting it (REEA-1295)", async () => {
+    const res = await proxy(reqFrom("/c/headphones", "198.51.100.21"));
     expect(res.status).toBe(200);
     expect(res.headers.get("X-RateLimit-Limit")).toBe(String(PAGE_RATE_LIMIT.limit));
     expect(res.headers.get("X-RateLimit-Remaining")).toBe(
@@ -363,12 +363,12 @@ describe("REEA-1133 per-IP page budget on live fan-out addresses", () => {
     );
   });
 
-  it("leaves /c and /contact ungated from an exhausted category client (REEA-1295)", () => {
+  it("leaves /c and /contact ungated from an exhausted category client (REEA-1295)", async () => {
     const ip = "198.51.100.22";
-    for (let i = 0; i < PAGE_RATE_LIMIT.limit; i += 1) proxy(reqFrom("/c/laptops", ip));
-    expect(proxy(reqFrom("/c/laptops", ip)).status).toBe(429);
+    for (let i = 0; i < PAGE_RATE_LIMIT.limit; i += 1) await proxy(reqFrom("/c/laptops", ip));
+    expect((await proxy(reqFrom("/c/laptops", ip))).status).toBe(429);
     for (const path of ["/c", "/contact"]) {
-      const res = proxy(reqFrom(path, ip));
+      const res = await proxy(reqFrom(path, ip));
       expect(res.status).toBe(200);
       // Ungated paths carry no page-budget headers.
       expect(res.headers.get("X-RateLimit-Limit")).toBeNull();
@@ -376,35 +376,35 @@ describe("REEA-1133 per-IP page budget on live fan-out addresses", () => {
     }
   });
 
-  it("budgets per client address: one exhausted IP does not throttle another", () => {
+  it("budgets per client address: one exhausted IP does not throttle another", async () => {
     const noisy = "198.51.100.11";
-    for (let i = 0; i < PAGE_RATE_LIMIT.limit; i += 1) proxy(reqFrom("/results", noisy));
-    expect(proxy(reqFrom("/results", noisy)).status).toBe(429);
+    for (let i = 0; i < PAGE_RATE_LIMIT.limit; i += 1) await proxy(reqFrom("/results", noisy));
+    expect((await proxy(reqFrom("/results", noisy))).status).toBe(429);
     // A different shopper keeps their own bucket.
-    expect(proxy(reqFrom("/results", "198.51.100.12")).status).toBe(200);
+    expect((await proxy(reqFrom("/results", "198.51.100.12"))).status).toBe(200);
   });
 
-  it("keys on the edge-observed hop, not the client-supplied first entry", () => {
+  it("keys on the edge-observed hop, not the client-supplied first entry", async () => {
     const peer = "198.51.100.13";
-    for (let i = 0; i < PAGE_RATE_LIMIT.limit; i += 1) proxy(reqFrom("/product/x", peer));
+    for (let i = 0; i < PAGE_RATE_LIMIT.limit; i += 1) await proxy(reqFrom("/product/x", peer));
     // Caddy APPENDS the peer, so the LAST hop is ours; the first is spoofable.
     // A fresh spoofed prefix must not buy a new budget.
     const spoofed = new NextRequest(BASE + "/product/x", {
       headers: { "x-forwarded-for": "10.9.9.9, " + peer },
     });
     expect(clientAddressOf(spoofed)).toBe(peer);
-    expect(proxy(spoofed).status).toBe(429);
+    expect((await proxy(spoofed)).status).toBe(429);
   });
 
-  it("does not throttle non-fan-out paths from the same exhausted IP", () => {
+  it("does not throttle non-fan-out paths from the same exhausted IP", async () => {
     const ip = "198.51.100.14";
-    for (let i = 0; i < PAGE_RATE_LIMIT.limit; i += 1) proxy(reqFrom("/results", ip));
-    expect(proxy(reqFrom("/results", ip)).status).toBe(429);
-    expect(proxy(reqFrom("/", ip)).status).toBe(200);
-    expect(proxy(reqFrom("/api/health", ip)).status).toBe(200);
+    for (let i = 0; i < PAGE_RATE_LIMIT.limit; i += 1) await proxy(reqFrom("/results", ip));
+    expect((await proxy(reqFrom("/results", ip))).status).toBe(429);
+    expect((await proxy(reqFrom("/", ip))).status).toBe(200);
+    expect((await proxy(reqFrom("/api/health", ip))).status).toBe(200);
   });
 
-  it("checkPageRateLimit refuses over the window and reports the wait", () => {
+  it("checkPageRateLimit refuses over the window and reports the wait", async () => {
     const store = new Map<string, number[]>();
     const opts = { limit: 2, windowMs: 1000 };
     expect(checkPageRateLimit("k", 0, opts, store).allowed).toBe(true);
@@ -428,8 +428,8 @@ describe("REEA-1133 per-IP page budget on live fan-out addresses", () => {
 describe("REEA-1321 /ar locale rewrite", () => {
   const BASE = "https://ns539626.ip-144-217-72.net";
 
-  it("rewrites /ar onto / with x-locale=ar and no cookie dependency", () => {
-    const res = proxy(new NextRequest(BASE + "/ar"));
+  it("rewrites /ar onto / with x-locale=ar and no cookie dependency", async () => {
+    const res = await proxy(new NextRequest(BASE + "/ar"));
     expect(res.headers.get("x-middleware-rewrite")).toBe(BASE + "/");
     expect(res.headers.get("x-middleware-request-x-locale")).toBe("ar");
     expect(res.headers.get("x-middleware-override-headers")).toContain("x-locale");
@@ -437,8 +437,8 @@ describe("REEA-1321 /ar locale rewrite", () => {
     expect(res.headers.get("Content-Security-Policy")).toContain("default-src 'self'");
   });
 
-  it("rewrites /ar/results onto /results and keeps q/market/stock/page", () => {
-    const res = proxy(
+  it("rewrites /ar/results onto /results and keeps q/market/stock/page", async () => {
+    const res = await proxy(
       new NextRequest(BASE + "/ar/results?q=iphone&market=sa&stock=all&page=2"),
     );
     expect(res.headers.get("x-middleware-rewrite")).toBe(
@@ -452,50 +452,50 @@ describe("REEA-1321 /ar locale rewrite", () => {
     expect(res.headers.get("Vary") ?? "").toContain("Accept-Language");
   });
 
-  it("rewrites /ar/product/<slug> and /ar/c/<slug> onto their bare routes", () => {
-    const pdp = proxy(new NextRequest(BASE + "/ar/product/apple-iphone17-pro-256gb"));
+  it("rewrites /ar/product/<slug> and /ar/c/<slug> onto their bare routes", async () => {
+    const pdp = await proxy(new NextRequest(BASE + "/ar/product/apple-iphone17-pro-256gb"));
     expect(pdp.headers.get("x-middleware-rewrite")).toBe(
       BASE + "/product/apple-iphone17-pro-256gb",
     );
     expect(pdp.headers.get("x-middleware-request-x-locale")).toBe("ar");
-    const cat = proxy(new NextRequest(BASE + "/ar/c/tv"));
+    const cat = await proxy(new NextRequest(BASE + "/ar/c/tv"));
     expect(cat.headers.get("x-middleware-rewrite")).toBe(BASE + "/c/tv");
     expect(cat.headers.get("x-middleware-request-x-locale")).toBe("ar");
   });
 
-  it("bare URLs carry NO x-locale (cookie preference chain keeps deciding)", () => {
-    const res = proxy(new NextRequest(BASE + "/results?q=sony"));
+  it("bare URLs carry NO x-locale (cookie preference chain keeps deciding)", async () => {
+    const res = await proxy(new NextRequest(BASE + "/results?q=sony"));
     expect(res.headers.get("x-middleware-rewrite")).toBeNull();
     expect(res.headers.get("x-middleware-request-x-locale")).toBeNull();
     // A spoofed client header on a bare URL is dropped, not trusted.
-    const spoofed = proxy(
+    const spoofed = await proxy(
       new NextRequest(BASE + "/results?q=sony", { headers: { "x-locale": "ar" } }),
     );
     expect(spoofed.headers.get("x-middleware-request-x-locale")).toBeNull();
   });
 
-  it("forwards the original address for the JS-disabled language switch", () => {
-    const res = proxy(
+  it("forwards the original address for the JS-disabled language switch", async () => {
+    const res = await proxy(
       new NextRequest(BASE + "/ar/results?q=iphone&market=sa"),
     );
     expect(res.headers.get("x-middleware-request-x-request-path")).toBe(
       "/ar/results?q=iphone&market=sa",
     );
-    const bare = proxy(new NextRequest(BASE + "/results?q=iphone"));
+    const bare = await proxy(new NextRequest(BASE + "/results?q=iphone"));
     expect(bare.headers.get("x-middleware-request-x-request-path")).toBe(
       "/results?q=iphone",
     );
   });
 
-  it("does not rewrite an unknown prefix (/fr) — Next's 404 owns it", () => {
-    const res = proxy(new NextRequest(BASE + "/fr"));
+  it("does not rewrite an unknown prefix (/fr) — Next's 404 owns it", async () => {
+    const res = await proxy(new NextRequest(BASE + "/fr"));
     expect(res.headers.get("x-middleware-rewrite")).toBeNull();
     expect(res.headers.get("x-middleware-request-x-locale")).toBeNull();
-    const nested = proxy(new NextRequest(BASE + "/fr/results?q=x"));
+    const nested = await proxy(new NextRequest(BASE + "/fr/results?q=x"));
     expect(nested.headers.get("x-middleware-rewrite")).toBeNull();
   });
 
-  it("budgets the Arabic fan-out addresses exactly like their bare twins", () => {
+  it("budgets the Arabic fan-out addresses exactly like their bare twins", async () => {
     expect(isLiveFanoutPage("/ar/results")).toBe(true);
     expect(isLiveFanoutPage("/ar/search")).toBe(true);
     expect(isLiveFanoutPage("/ar/product/x")).toBe(true);
@@ -505,16 +505,16 @@ describe("REEA-1321 /ar locale rewrite", () => {
     expect(isLiveFanoutPage("/arabic/results")).toBe(false);
   });
 
-  it("429s an Arabic results burst at the same per-IP budget", () => {
+  it("429s an Arabic results burst at the same per-IP budget", async () => {
     resetPageRateLimiter();
     const req = () =>
       new NextRequest(BASE + "/ar/results?q=iphone", {
         headers: { "x-forwarded-for": "203.0.113.9" },
       });
     for (let i = 0; i < PAGE_RATE_LIMIT.limit; i += 1) {
-      expect(proxy(req()).status).toBe(200);
+      expect((await proxy(req())).status).toBe(200);
     }
-    const limited = proxy(req());
+    const limited = await proxy(req());
     expect(limited.status).toBe(429);
     expect(limited.headers.get("Retry-After")).toBeTruthy();
     resetPageRateLimiter();
@@ -539,41 +539,41 @@ describe("admin surface auth", () => {
     else process.env.ADMIN_USER = previousUser;
   });
 
-  it("401s an admin request with no credential", () => {
+  it("401s an admin request with no credential", async () => {
     delete process.env.ADMIN_PASSWORD;
-    const res = proxy(new NextRequest(BASE + "/admin/ingest"));
+    const res = await proxy(new NextRequest(BASE + "/admin/ingest"));
     expect(res.status).toBe(401);
     expect(res.headers.get("WWW-Authenticate")).toContain('Basic realm="Reemco board"');
     expect(res.headers.get("X-Robots-Tag")).toContain("noindex");
   });
 
-  it("401s a wrong password and passes the right one", () => {
+  it("401s a wrong password and passes the right one", async () => {
     process.env.ADMIN_PASSWORD = "s3cret";
-    const denied = proxy(
+    const denied = await proxy(
       new NextRequest(BASE + "/admin/match", { headers: { authorization: basic("reemco", "nope") } }),
     );
     expect(denied.status).toBe(401);
-    const allowed = proxy(
+    const allowed = await proxy(
       new NextRequest(BASE + "/admin/match", { headers: { authorization: basic("reemco", "s3cret") } }),
     );
     expect(allowed.status).toBe(200);
     expect(allowed.headers.get("X-Robots-Tag")).toBe("noindex, nofollow");
   });
 
-  it("gates the Arabic-prefixed admin addresses too", () => {
+  it("gates the Arabic-prefixed admin addresses too", async () => {
     process.env.ADMIN_PASSWORD = "s3cret";
-    const denied = proxy(new NextRequest(BASE + "/ar/admin/ingest"));
+    const denied = await proxy(new NextRequest(BASE + "/ar/admin/ingest"));
     expect(denied.status).toBe(401);
-    const allowed = proxy(
+    const allowed = await proxy(
       new NextRequest(BASE + "/ar/admin/ingest", { headers: { authorization: basic("reemco", "s3cret") } }),
     );
     expect(allowed.status).toBe(200);
     expect(allowed.headers.get("X-Robots-Tag")).toBe("noindex, nofollow");
   });
 
-  it("retires the bootstrap phrase once an environment password exists", () => {
+  it("retires the bootstrap phrase once an environment password exists", async () => {
     process.env.ADMIN_PASSWORD = "s3cret";
-    const res = proxy(
+    const res = await proxy(
       new NextRequest(BASE + "/admin/ingest", {
         headers: { authorization: basic("reemco", "reemco-board") },
       }),
@@ -581,10 +581,10 @@ describe("admin surface auth", () => {
     expect(res.status).toBe(401);
   });
 
-  it("leaves shopper pages public", () => {
+  it("leaves shopper pages public", async () => {
     delete process.env.ADMIN_PASSWORD;
-    expect(proxy(new NextRequest(BASE + "/")).status).toBe(200);
-    expect(proxy(new NextRequest(BASE + "/administrator")).status).toBe(200);
+    expect((await proxy(new NextRequest(BASE + "/"))).status).toBe(200);
+    expect((await proxy(new NextRequest(BASE + "/administrator"))).status).toBe(200);
   });
 });
 
@@ -597,7 +597,7 @@ describe("click-out budget on /go/", () => {
 
   afterEach(() => resetGoRateLimiter());
 
-  it("scopes the budget to the click-out redirect, both locales", () => {
+  it("scopes the budget to the click-out redirect, both locales", async () => {
     expect(isGoRateLimitedPath("/go")).toBe(true);
     expect(isGoRateLimitedPath("/go/abc123")).toBe(true);
     expect(isGoRateLimitedPath("/ar/go/abc123")).toBe(true);
@@ -605,14 +605,14 @@ describe("click-out budget on /go/", () => {
     expect(isGoRateLimitedPath("/results")).toBe(false);
   });
 
-  it("429s a click-out burst with Retry-After instead of unbounded event writes", () => {
+  it("429s a click-out burst with Retry-After instead of unbounded event writes", async () => {
     resetGoRateLimiter();
     const req = () =>
       new NextRequest(BASE + "/go/tok", { headers: { "x-forwarded-for": "203.0.113.7" } });
     for (let i = 0; i < GO_RATE_LIMIT.limit; i += 1) {
-      expect(proxy(req()).status).toBe(200);
+      expect((await proxy(req())).status).toBe(200);
     }
-    const limited = proxy(req());
+    const limited = await proxy(req());
     expect(limited.status).toBe(429);
     expect(limited.headers.get("Retry-After")).toBeTruthy();
     expect(limited.headers.get("X-RateLimit-Limit")).toBe(String(GO_RATE_LIMIT.limit));

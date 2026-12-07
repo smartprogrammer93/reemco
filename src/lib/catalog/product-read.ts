@@ -23,9 +23,7 @@ import {
   type Promotion,
 } from "@/lib/promotions/apply";
 import { readPromotions } from "@/lib/promotions/read";
-import { normalizedCode } from "@/lib/match/identity";
-import { titleAliasKey } from "@/lib/match/normalize";
-import { modelIdentityTokens } from "@/lib/search/query";
+import { resolveLegacyProductId } from "@/lib/product/legacy-slug";
 
 /** An offer older than this never sets the best price (plan §3.1). */
 export const OFFER_MAX_AGE_HOURS = 48;
@@ -230,58 +228,9 @@ async function loadProductById(db: CatalogDb, id: string): Promise<ProductRow | 
 
 /**
  * Old live-scrape URLs are not catalog slugs (the catalog slug carries a
- * short hash). Resolve the one exact identity the catalog recorded for the
- * old title: a matcher title alias first, then a model/part-number identity
- * token. No fuzzy title search — a wrong neighbour is worse than a 404.
+ * short hash). `resolveLegacyProductId` resolves the one exact identity the
+ * catalog recorded for the old title; a wrong neighbour is worse than a 404.
  */
-async function resolveLegacyProductId(db: CatalogDb, slug: string): Promise<string | null> {
-  const words = slug.replace(/[-_]+/g, " ").trim();
-  // Read the identity tokens from both spellings: a hyphenated model code
-  // ("WKL-N59-512-SLV") survives in the raw slug but not in the split words.
-  const raw = [...new Set([...modelIdentityTokens(slug), ...modelIdentityTokens(words)])];
-  // The catalog stores a manufacturer code with separators folded
-  // ("WKL-N59-512-SLV" → "WKLN59512SLV"); the raw spelling stays for the
-  // suffix scan below.
-  const tokens = [...new Set([...raw, ...raw.map((token) => normalizedCode(token))])];
-  if (tokens.length > 0) {
-    // Exact identity first: the unique index answers it without a scan.
-    const exact = await db.query<{ product_id: string }>(
-      `select pi.product_id
-         from product_identities pi
-         join products p on p.id = pi.product_id and p.status <> 'archived'
-        where pi.normalized = any($1::text[])
-        limit 1`,
-      [tokens],
-    );
-    if (exact.rows[0]) return exact.rows[0].product_id;
-    // A hyphenated code can arrive truncated ("N59-512-SLV" inside
-    // "WKL-N59-512-SLV"), so accept the longest stored suffix.
-    const suffix = await db.query<{ product_id: string }>(
-      `select pi.product_id
-         from product_identities pi
-         join products p on p.id = pi.product_id and p.status <> 'archived'
-        where exists (
-                select 1 from unnest($1::text[]) t
-                 where pi.normalized like '%' || t
-              )
-        order by length(pi.normalized) desc
-        limit 1`,
-      [tokens],
-    );
-    if (suffix.rows[0]) return suffix.rows[0].product_id;
-  }
-  const key = titleAliasKey(words);
-  if (key === "") return null;
-  const { rows } = await db.query<{ product_id: string }>(
-    `select a.product_id
-       from aliases a
-       join products p on p.id = a.product_id and p.status <> 'archived'
-      where a.kind = 'title' and a.normalized = $1
-      limit 1`,
-    [key],
-  );
-  return rows[0]?.product_id ?? null;
-}
 
 async function loadProduct(db: CatalogDb, idOrSlug: string): Promise<ProductRow | null> {
   const byId = UUID.test(idOrSlug);
