@@ -423,6 +423,15 @@ switch_upstream() {
 # (the exact artifact) and on the home page on its OWN port before it can
 # receive a shopper request. The full health walk runs after the switch in
 # verify.sh (which auto-rolls-back on failure), so readiness stays cheap.
+#
+# REEA-1843 — the home probe is a HEAD, not a GET. `/` streams its live
+# sections, so the BODY can take 7–32 s while the ingest queue is writing, and
+# a `-m 15` GET then reports 000 on a perfectly healthy slot: three consecutive
+# deploys were rolled back this way ("home returned 200000 — retrying", which is
+# curl's 200 code followed by the `|| echo 000` fallback for the cut transfer).
+# The headers arrive at TTFB (measured 0.03–0.09 s), so HEAD answers the only
+# question this gate asks — does the slot serve 200? — and verify.sh still runs
+# the full health walk after the switch.
 wait_ready() {
   local slot="$1" tag="$2" port deadline commit code
   port=$(slot_port "$slot")
@@ -430,7 +439,9 @@ wait_ready() {
   while [ "$SECONDS" -lt "$deadline" ]; do
     commit=$(curl -fsS -m 5 "http://127.0.0.1:${port}/__commit.txt" 2>/dev/null | tr -d '[:space:]' || true)
     if [ "$commit" = "$tag" ]; then
-      code=$(curl -s -o /dev/null -w '%{http_code}' -m 15 "http://127.0.0.1:${port}/" || echo 000)
+      # `%{http_code}` already prints 000 when curl cannot connect, so no
+      # fallback echo: appending one turned a 200 into the string "200000".
+      code=$(curl -sI -o /dev/null -w '%{http_code}' -m 15 "http://127.0.0.1:${port}/" 2>/dev/null || true)
       if [ "$code" = "200" ]; then
         log "slot $slot ready: stamp=$tag home=200"
         return 0
