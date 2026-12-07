@@ -178,6 +178,17 @@ select id, price_kwd, observed_at from price_history
 - Product ranking is by number of Kuwait stores, then popularity, then title —
   never a hand-picked list. `total` counts products with a fresh in-stock
   offer.
+- Ranking and the per-product counters read `product_stats`, the derived
+  aggregate the ingest path writes for the offers it stores
+  (`db/migrations/0011_product_stats.sql`, `lib/catalog/product-stats.ts`).
+  Each row carries the observation behind its cheapest fresh price, and the
+  reads require that observation to be inside the 48 h window, so an expired
+  offer never sets a price. A matcher rebuild rebuilds the table after its swap.
+- `GET /api/catalog/stats` is a reporting read (catalog and per-retailer
+  counters). It is memoized for 60 s and keeps answering the last payload
+  while it refreshes; the payload carries its own `generated_at`, so a stale
+  answer is labelled. A cold computation is 10–40 s; a repeat is under a
+  second.
 
 ## Bank-card offers and retailer coupons
 
