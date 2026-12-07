@@ -2,6 +2,8 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import {
+  luluLeafCategories,
+  luluTopCategories,
   luluTotal,
   parseLuluList,
   parseLuluProductDetail,
@@ -83,8 +85,34 @@ describe("lulu parse", () => {
     expect(() => parseLuluList(aed, options)).toThrow(/expected KWD/);
   });
 
+  it("skips an unavailable item that omits its currency instead of failing the sweep", () => {
+    const payload = fixture<LuluListJson>("list.json");
+    const unavailable = { ...payload.products?.[0], currency_type: null, price: "0.00", in_stock: false };
+    const items = parseLuluList(
+      { ...payload, products: [unavailable, ...(payload.products?.slice(1) ?? [])] },
+      options,
+    );
+    expect(items.map((item) => item.externalId)).toEqual(["191564"]);
+  });
+
   it("reports the catalog total and the sweep page size", () => {
     expect(luluTotal(fixture<LuluListJson>("list.json"))).toBe(3016);
     expect(LULU_PAGE_SIZE).toBe(250);
+  });
+
+  it("reads the category tree so a capped page walk can be split", () => {
+    const payload: LuluListJson = {
+      facets: [{ key: "category_ids", data: { choices: [{ label: "Grocery", value: 5017, quantity: 15087 }] } }],
+    };
+    expect(luluTopCategories(payload)).toHaveLength(1);
+    const leaves = luluLeafCategories({
+      pk: 5017,
+      name: "Grocery",
+      sub_categories: [
+        { pk: 5018, name: "Food Cupboard" },
+        { pk: 5105, name: "Beauty & Wellness" },
+      ],
+    });
+    expect(leaves.map((leaf) => leaf.pk)).toEqual([5018, 5105]);
   });
 });

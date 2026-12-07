@@ -9,14 +9,26 @@
  * kwd` on these calls; without that header the backend answers in AED, so every
  * request carries it and the parser refuses a non-KWD payload.
  *
- * `listProducts()` pages the whole Kuwait catalog (`page_size=250`, ~96 pages).
- * `getProduct()` and `refreshOffer()` read `/product/<pk>/` by the catalog's
- * `externalId` (the backend pk). Every request goes through the worker's
- * `IngestContext.fetch`, so the declared politeness is enforced in one place.
+ * `listProducts()` walks the catalog by category. The backend caps one page
+ * walk at 10,000 rows, and the catalog is ~24,000, so a single walk would miss
+ * the tail: top-level categories are swept whole when they fit, and a category
+ * above the cap is split into its published leaf categories. `getProduct()` and
+ * `refreshOffer()` read `/product/<pk>/` by the catalog's `externalId` (the
+ * backend pk). Every request goes through the worker's `IngestContext.fetch`,
+ * so the declared politeness is enforced in one place.
  */
 import type { IngestContext, OfferRef, ProductRef, RawProduct, RetailerSource } from "@/lib/retailers/types";
 import { API_POLITENESS, resolvePoliteness } from "@/lib/retailers/politeness";
-import { luluTotal, parseLuluList, parseLuluProductDetail, type LuluDetailJson, type LuluListJson } from "./parse";
+import {
+  luluLeafCategories,
+  luluTopCategories,
+  luluTotal,
+  parseLuluList,
+  parseLuluProductDetail,
+  type LuluCategoryNode,
+  type LuluDetailJson,
+  type LuluListJson,
+} from "./parse";
 
 /** The Kuwait storefront root; product URLs are served from here. */
 const BASE_URL = "https://gcc.luluhypermarket.com/en-kw";
@@ -27,6 +39,8 @@ const BASE_URL = "https://gcc.luluhypermarket.com/en-kw";
 const COMMERCE_BASE = "https://5082fcfb6f824fd085925566005cee41.lb.akinoncloud.com";
 const PAGE_SIZE = 250;
 const MAX_PAGES = 120;
+/** The backend's page walk stops at 10,000 rows; a larger category is split. */
+const MAX_RESULT_WINDOW = 10_000;
 /** The storefront's own currency header; the backend's base currency is AED. */
 const HEADERS = { accept: "application/json", "x-currency": "kwd" };
 
@@ -34,6 +48,62 @@ async function readJson(ctx: IngestContext, path: string): Promise<unknown> {
   const response = await ctx.fetch(`${COMMERCE_BASE}${path}`, { headers: HEADERS });
   if (!response.ok) throw new Error(`Lulu ${path} answered HTTP ${response.status}`);
   return response.json();
+}
+
+function slugify(value: string): string {
+  return value
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "");
+}
+
+/**
+ * Category ids to walk. A top-level category that fits under the backend's page
+ * cap is swept as-is; one above it is replaced by its published leaf categories.
+ */
+async function categoryScopes(ctx: IngestContext): Promise<number[]> {
+  const first = (await readJson(ctx, "/list/?page_size=1")) as LuluListJson;
+  const scopes: number[] = [];
+  for (const choice of luluTopCategories(first)) {
+    const id = Number(choice.value);
+    const label = choice.label ?? "";
+    if (!Number.isFinite(id) || !label) continue;
+    if ((choice.quantity ?? 0) <= MAX_RESULT_WINDOW) {
+      scopes.push(id);
+      continue;
+    }
+    try {
+      const tree = (await readJson(ctx, `/${slugify(label)}/`)) as LuluCategoryNode;
+      const leaves = luluLeafCategories(tree);
+      if (leaves.length === 0) {
+        scopes.push(id);
+        continue;
+      }
+      for (const leaf of leaves) if (leaf.pk) scopes.push(leaf.pk);
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      ctx.log("lulu: category tree failed, sweeping the top-level scope", { category: label, error: message });
+      scopes.push(id);
+    }
+  }
+  return scopes;
+}
+
+async function* sweepScope(ctx: IngestContext, scope: number): AsyncIterable<RawProduct> {
+  for (let page = 1; page <= MAX_PAGES; page += 1) {
+    const payload = (await readJson(
+      ctx,
+      `/list/?category_ids=${scope}&page=${page}&page_size=${PAGE_SIZE}`,
+    )) as LuluListJson;
+    const total = luluTotal(payload);
+    const items = parseLuluList(payload, { fetchedAt: ctx.now(), baseUrl: BASE_URL });
+    ctx.log("lulu: catalog page parsed", { category: scope, page, total, items: items.length });
+    if (items.length === 0) break;
+    for (const item of items) yield item;
+    if (total > 0 && page * PAGE_SIZE >= total) break;
+    if (page * PAGE_SIZE >= MAX_RESULT_WINDOW) break;
+    if ((payload.products?.length ?? 0) < PAGE_SIZE) break;
+  }
 }
 
 export const luluSource: RetailerSource = {
@@ -52,16 +122,9 @@ export const luluSource: RetailerSource = {
   },
 
   async *listProducts(ctx: IngestContext): AsyncIterable<RawProduct> {
-    for (let page = 1; page <= MAX_PAGES; page += 1) {
-      const payload = (await readJson(ctx, `/list/?page=${page}&page_size=${PAGE_SIZE}`)) as LuluListJson;
-      const total = luluTotal(payload);
-      const items = parseLuluList(payload, { fetchedAt: ctx.now(), baseUrl: BASE_URL });
-      ctx.log("lulu: catalog page parsed", { page, total, items: items.length });
-      if (items.length === 0) break;
-      for (const item of items) yield item;
-      if (total > 0 && page * PAGE_SIZE >= total) break;
-      if ((payload.products?.length ?? 0) < PAGE_SIZE) break;
-    }
+    const scopes = await categoryScopes(ctx);
+    ctx.log("lulu: category scopes", { scopes: scopes.length });
+    for (const scope of scopes) yield* sweepScope(ctx, scope);
   },
 
   async getProduct(ref: ProductRef, ctx: IngestContext): Promise<RawProduct | null> {

@@ -127,7 +127,7 @@ sitemap or schema.org JSON.
 | Alpha Store | alphastore.com.kw | `/wp-json/wc/store/v1/products` | Woo Store API JSON | 1 request / 2.5 s, 20/min, concurrency 1 | `/wp-json/` allowed; the `?per_page=` rule does not match the API path | 2,952 products (`x-wp-total`); first 100 rows 100% image, 100% SKU, 100% priced; `orderby=` answers 403, so the sweep uses the default order |
 | Jarir Kuwait | jarir.com/kw-en | Constructor `browse/group_id/all` | Structured JSON (the storefront's own search provider) | 1 request / 2 s, 20/min, concurrency 1 | Constructor host is outside the storefront zone | 10,000 items on the browse feed, 100% image, 100% MPN/GTIN on the captured page |
 | Sultan Center | sultan-center.com | `mobile/api/menu` + `mobile/api/products` | App API JSON, category-scoped | 1 request / 2.5 s, 20/min, concurrency 1 | `Disallow:` empty | 146 leaf categories; 13,833 catalog rows (the app's own total); category sample 100 rows, 99% image, 100% SKU |
-| Lulu Kuwait | gcc.luluhypermarket.com | storefront commerce API `/list/` + `/product/<pk>/` (JSON) | Structured platform API (`x-currency: kwd`) | 1 request / 2 s, 20/min, concurrency 1 | The backend host answers `robots.txt` 404 (allow all); the storefront zone is not touched by the sweep | 23,952 KWD catalog rows (`pagination.total_count`), 96 pages at 250; sample 100 rows 100% image, 100% priced, 100% SKU/GTIN |
+| Lulu Kuwait | gcc.luluhypermarket.com | storefront commerce API `/list/` + `/product/<pk>/` (JSON) | Structured platform API (`x-currency: kwd`), category-scoped | 1 request / 2 s, 20/min, concurrency 1 | The backend host answers `robots.txt` 404 (allow all); the storefront zone is not touched by the sweep | 23,964 KWD catalog rows (`pagination.total_count`); the backend caps one page walk at 10,000 rows, so the sweep uses 11 category scopes (Grocery split into its 5 published leaves); live sample 24,291 yields / 23,918 unique, 100% priced and GTIN, 99.99% image |
 | Next Store | nextstore.com.kw | category nav + listing pages + product JSON-LD (**disabled**) | Headless Chromium | 1 request / 6 s, 10/min, concurrency 1 | Magento `Disallow` list only | `/sitemap_index.xml` exists (9,158 product/category URLs, 4,586 image-sitemap entries) but carries no price; 12 priced cards per listing page, 100% image on the captured page; PDP JSON-LD carries name, image, KWD price, availability and MPN — all blocked from the box's egress |
 | Nest | neststores.com | `/products.json?limit=250&page=N` | Shopify JSON | 1 request / 2.5 s, 20/min, concurrency 1 | Shopify `Allow: /` for public product/collection pages | 297 items on the first page, 100% image, 100% SKU |
 
@@ -155,10 +155,13 @@ Source notes:
   `GET /product/<pk>/` from the backend host the storefront publishes in its
   own page payload, sending the storefront's `x-currency: kwd` header. Without
   that header the backend answers in AED, so the parser rejects a non-KWD
-  payload instead of storing an unconverted price. `warranty` months in the
-  product attributes are stored as the official warranty (Lulu sells official
-  stock); `shipment_type_kwt: Quick` becomes the published same-day service.
-  The fixtures are live feed captures, including a GTIN, image, KWD price and
+  priced item instead of storing an unconverted price. The backend stops one
+  page walk at 10,000 rows, so the sweep walks 11 category scopes and splits
+  Grocery (15,087 rows) into its five published leaf categories; the unfiltered
+  `total_count` is 23,964. `warranty` months in the product attributes are
+  stored as the official warranty (Lulu sells official stock);
+  `shipment_type_kwt: Quick` becomes the published same-day service. The
+  fixtures are live feed captures, including a GTIN, image, KWD price and
   stock. No headless browser is used for Lulu any more.
 - **Next Store (disabled):** the storefront's own category navigation is the
   enumeration, and the listing page's toolbar distinguishes a category from a

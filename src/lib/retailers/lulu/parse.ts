@@ -30,11 +30,22 @@ export interface LuluProductJson {
   productimage_set?: LuluImage[];
   price?: string;
   retail_price?: string;
-  currency_type?: string;
+  currency_type?: string | null;
   in_stock?: boolean;
   stock?: number;
   absolute_url?: string;
   discount_ratio?: number;
+}
+
+export interface LuluFacetChoice {
+  label?: string;
+  value?: number | string;
+  quantity?: number;
+}
+
+export interface LuluFacet {
+  key?: string;
+  data?: { choices?: LuluFacetChoice[] };
 }
 
 export interface LuluListJson {
@@ -44,7 +55,14 @@ export interface LuluListJson {
     page_size?: number;
     total_count?: number;
   };
+  facets?: LuluFacet[];
   products?: LuluProductJson[];
+}
+
+export interface LuluCategoryNode {
+  pk?: number;
+  name?: string;
+  sub_categories?: LuluCategoryNode[];
 }
 
 export interface LuluDetailJson {
@@ -62,6 +80,18 @@ export interface LuluParseOptions {
 export function luluTotal(payload: LuluListJson): number {
   const total = payload.pagination?.total_count;
   return typeof total === "number" && Number.isFinite(total) && total > 0 ? total : 0;
+}
+
+/** The top-level categories an unfiltered listing payload publishes. */
+export function luluTopCategories(payload: LuluListJson): LuluFacetChoice[] {
+  return payload.facets?.find((facet) => facet.key === "category_ids")?.data?.choices ?? [];
+}
+
+/** The deepest published categories under one node, so a capped page walk can be split. */
+export function luluLeafCategories(node: LuluCategoryNode): LuluCategoryNode[] {
+  const children = node.sub_categories ?? [];
+  if (children.length === 0) return node.pk ? [node] : [];
+  return children.flatMap(luluLeafCategories);
 }
 
 function text(value: unknown): string | undefined {
@@ -150,11 +180,6 @@ function toRawProduct(product: LuluProductJson, options: LuluParseOptions): RawP
   const title = text(product.name);
   if (!externalId || !title) return null;
 
-  const currency = text(product.currency_type);
-  if (currency !== "kwd") {
-    throw new Error(`Lulu answered in ${currency ?? "no currency"}, expected KWD (x-currency: kwd was not honored)`);
-  }
-
   const rawPrice = text(product.price);
   if (!rawPrice) return null;
   let price: string;
@@ -164,6 +189,13 @@ function toRawProduct(product: LuluProductJson, options: LuluParseOptions): RawP
     return null;
   }
   if (Number(price) <= 0) return null;
+
+  // An unavailable item can omit its currency; only a priced item's currency
+  // proves the request context. A non-KWD value means the header was lost.
+  const currency = text(product.currency_type);
+  if (currency && currency !== "kwd") {
+    throw new Error(`Lulu answered in ${currency}, expected KWD (x-currency: kwd was not honored)`);
+  }
 
   const attributes = product.attributes ?? {};
   const description = attribute(attributes, "Description") ?? attribute(attributes, "product_description");
