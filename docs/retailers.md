@@ -148,14 +148,21 @@ Source notes:
 - **Lulu Kuwait:** the storefront's own nav is the enumeration (one browser
   page), then each category listing page is parsed for the priced cards;
   product pages are parsed for schema.org `Product`. The sitemap is the
-  fallback when the nav yields no categories. The run container's egress is
-  WAF-blocked by Lulu, so the fixture comes from a live page captured through
-  the storefront's own render; the box's Chromium is the runtime.
+  fallback when the nav yields no categories. The fixture comes from a live page
+  captured through the storefront's own render. The box's ingest Chromium
+  launches but the Lulu HTML page closes the renderer mid-navigation
+  (`Target page, context or browser has been closed`) even with the app's
+  proven arg set, 6 GiB and 256 MiB of shared memory; the XML sitemap pages
+  read fine. Until that is resolved Lulu is a documented post-launch block, and
+  the parser/fixtures are ready for the moment the browser paints it.
 - **Next Store:** no sitemap; the storefront's own category navigation is the
   enumeration, and the listing page's toolbar distinguishes a category from a
   product page. The product page's JSON-LD supplies the identifier and
   availability; the listing card has no stock marker, so the refresh is what
-  corrects it.
+  corrects it. The box's Chromium launches, but Cloudflare answers HTTP 403 to
+  the whole zone from the box's IP (`Sorry, you have been blocked`), so the
+  ingester records that block explicitly; Next Store is a documented
+  post-launch block.
 - **Nest:** a Shopify storefront; the platform's `/products.json` is the
   structured source the plan prefers over a sitemap walk.
 
