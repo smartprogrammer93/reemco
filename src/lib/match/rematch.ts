@@ -228,6 +228,32 @@ export async function rematchCatalog(
       await tx.exec("delete from aliases");
       await tx.exec("delete from review_queue where status = 'pending'");
 
+      const processItem = async (row: RawRow, raw: RawProduct): Promise<void> => {
+        const resolved = await resolveCatalogProduct(tx, { retailerId: row.retailer_id, runId: null }, raw);
+        const axes = JSON.stringify(matchAttributes(raw.title).axes);
+        await tx.query(
+          `update offers set product_id = $1, axes = $2::jsonb, updated_at = now()
+            where retailer_id = $3 and external_id = $4`,
+          [resolved.productId, axes, row.retailer_id, row.external_id],
+        );
+        if (raw.imageUrls.length > 0) {
+          await tx.query(
+            `insert into images
+               (product_id, retailer_id, source_url, position, status, stored_path,
+                content_type, width, height, fetched_at, sha, renditions, bytes,
+                attempts, last_error)
+             select $1, i.retailer_id, i.source_url, i.position, i.status, i.stored_path,
+                    i.content_type, i.width, i.height, i.fetched_at, i.sha, i.renditions,
+                    i.bytes, i.attempts, i.last_error
+               from images i
+              where i.retailer_id = $2 and i.source_url = any($3::text[])
+             on conflict (product_id, source_url) do nothing`,
+            [resolved.productId, row.retailer_id, raw.imageUrls],
+          );
+        }
+      };
+
+      let batchIndex = 0;
       for (;;) {
         const { rows } = await tx.query<RawRow>(
           `select distinct on (ro.retailer_id, ro.external_id)
@@ -241,51 +267,63 @@ export async function rematchCatalog(
           [lastRetailer, lastExternal, BATCH],
         );
         if (rows.length === 0) break;
+        batchIndex += 1;
+        // A batch-level savepoint keeps the rebuild from accumulating one
+        // subtransaction per offer (220k subxids slow every later query). A
+        // failing item rolls the batch back and retries each row individually.
+        const batchSavepoint = `rematch_batch_${batchIndex}`;
+        await tx.exec(`savepoint ${batchSavepoint}`);
+        let batchFailed = false;
+        let batchItems = 0;
+        let batchSkipped = 0;
         for (const row of rows) {
           lastRetailer = row.retailer_id;
           lastExternal = row.external_id;
           const raw = rawFromPayload(row.payload);
           if (!raw) {
-            skipped += 1;
+            batchSkipped += 1;
             continue;
           }
-          const savepoint = `rematch_item_${items + errors}`;
-          await tx.exec(`savepoint ${savepoint}`);
           try {
-            const resolved = await resolveCatalogProduct(tx, { retailerId: row.retailer_id, runId: null }, raw);
-            const axes = JSON.stringify(matchAttributes(raw.title).axes);
-            await tx.query(
-              `update offers set product_id = $1, axes = $2::jsonb, updated_at = now()
-                where retailer_id = $3 and external_id = $4`,
-              [resolved.productId, axes, row.retailer_id, row.external_id],
-            );
-            if (raw.imageUrls.length > 0) {
-              await tx.query(
-                `insert into images
-                   (product_id, retailer_id, source_url, position, status, stored_path,
-                    content_type, width, height, fetched_at, sha, renditions, bytes,
-                    attempts, last_error)
-                 select $1, i.retailer_id, i.source_url, i.position, i.status, i.stored_path,
-                        i.content_type, i.width, i.height, i.fetched_at, i.sha, i.renditions,
-                        i.bytes, i.attempts, i.last_error
-                   from images i
-                  where i.retailer_id = $2 and i.source_url = any($3::text[])
-                 on conflict (product_id, source_url) do nothing`,
-                [resolved.productId, row.retailer_id, raw.imageUrls],
-              );
-            }
-            await tx.exec(`release savepoint ${savepoint}`);
-            items += 1;
+            await processItem(row, raw);
+            batchItems += 1;
           } catch (error) {
-            errors += 1;
+            batchFailed = true;
             const message = error instanceof Error ? error.message : String(error);
             if (!firstError) firstError = `${row.retailer_id}/${row.external_id}: ${message}`;
-            log("rematch-item-failed", {
-              retailer: row.retailer_id,
-              external: row.external_id,
-              error: message,
-            });
-            await tx.exec(`rollback to savepoint ${savepoint}`);
+            log("rematch-batch-failed", { batch: batchIndex, error: message });
+            break;
+          }
+        }
+        if (!batchFailed) {
+          await tx.exec(`release savepoint ${batchSavepoint}`);
+          items += batchItems;
+          skipped += batchSkipped;
+        } else {
+          await tx.exec(`rollback to savepoint ${batchSavepoint}`);
+          for (const row of rows) {
+            const raw = rawFromPayload(row.payload);
+            if (!raw) {
+              skipped += 1;
+              continue;
+            }
+            const savepoint = `rematch_item_${batchIndex}_${items + errors}`;
+            await tx.exec(`savepoint ${savepoint}`);
+            try {
+              await processItem(row, raw);
+              await tx.exec(`release savepoint ${savepoint}`);
+              items += 1;
+            } catch (error) {
+              errors += 1;
+              const message = error instanceof Error ? error.message : String(error);
+              if (!firstError) firstError = `${row.retailer_id}/${row.external_id}: ${message}`;
+              log("rematch-item-failed", {
+                retailer: row.retailer_id,
+                external: row.external_id,
+                error: message,
+              });
+              await tx.exec(`rollback to savepoint ${savepoint}`);
+            }
           }
         }
         if (items % 5000 < BATCH) log("rematch-progress", { items, skipped, errors });
