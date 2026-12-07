@@ -5,7 +5,8 @@
  *
  * Wave 1 covers the six Shopify storefronts, the six structured sources
  * (Alpha Store, Jarir Kuwait, Sultan Center, Lulu, Next Store, Nest) and the
- * three electronics catalogs (Xcite, Eureka, Best Al-Yousifi).
+ * three electronics catalogs (Xcite, Eureka, Best Al-Yousifi). Wave 2a adds
+ * Taw9eel, IKEA Kuwait, Home Centre, Ubuy Kuwait and ACE Hardware.
  */
 import { describe, expect, it } from "vitest";
 import { PAYMENT_METHODS } from "./policies";
@@ -14,10 +15,11 @@ import { RETAILER_SOURCES, registeredSources, sourceFor } from "./registry";
 const SHOPIFY = ["astore", "blink", "quadra", "switch", "wibi", "zayoom"];
 const ELECTRONICS = ["best", "eureka", "xcite"];
 const STRUCTURED = ["alpha-store", "jarir-kw", "lulu", "nest", "next-store", "sultan-center"];
-const SLUGS = [...SHOPIFY, ...ELECTRONICS, ...STRUCTURED].sort();
+const WAVE_2A = ["ace-hardware", "home-centre", "ikea-kw", "taw9eel", "ubuy-kw"];
+const SLUGS = [...SHOPIFY, ...ELECTRONICS, ...STRUCTURED, ...WAVE_2A].sort();
 
 describe("Kuwait retailer registry", () => {
-  it("registers the 15 Wave-1 Kuwait retailers", () => {
+  it("registers the 20 Kuwait retailers", () => {
     expect(Object.keys(RETAILER_SOURCES).sort()).toEqual(SLUGS);
     expect(registeredSources()).toHaveLength(SLUGS.length);
   });
@@ -59,6 +61,14 @@ describe("Kuwait retailer registry", () => {
     for (const slug of SLUGS.filter((slug) => slug !== "next-store")) {
       expect(sourceFor(slug)?.enabled ?? true, `${slug} stays enabled`).toBe(true);
     }
+  });
+
+  it("declares the Wave 2a sources with the expected source kinds", () => {
+    expect(sourceFor("taw9eel")?.sourceKind).toBe("search_api");
+    expect(sourceFor("ikea-kw")?.sourceKind).toBe("search_api");
+    expect(sourceFor("home-centre")?.sourceKind).toBe("sitemap");
+    expect(sourceFor("ubuy-kw")?.sourceKind).toBe("search_api");
+    expect(sourceFor("ace-hardware")?.sourceKind).toBe("platform_api");
   });
 
   it("returns null for a store that is not registered", () => {

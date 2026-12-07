@@ -180,10 +180,64 @@ Source notes:
 - **Nest:** a Shopify storefront; the platform's `/products.json` is the
   structured source the plan prefers over a sitemap walk.
 
-The registry now carries 15 Kuwait catalog ingesters: the six Shopify stores
-from REEA-1780, these six, and Xcite, Eureka and Best Al-Yousifi (landed in
-parallel). Fourteen are enabled for the scheduler; Next Store stays registered
-with its parser and fixtures but is disabled until its zone serves the box.
+The registry now carries 20 Kuwait catalog ingesters: the six Shopify stores
+from REEA-1780, the six structured sources above, Xcite, Eureka and Best
+Al-Yousifi, and the five Wave 2a sources below. Nineteen are enabled for the
+scheduler; Next Store stays registered with its parser and fixtures but is
+disabled until its zone serves the box.
+
+## Wave 2a — structured Kuwait sources (REEA-1800)
+
+Five more Kuwait retailers, each on its own structured source. Captured from
+the live endpoints on 2026-12-07. Virgin Megastore KW is documented as a
+post-launch block below.
+
+| Retailer | Domain | Source | Method | Rate limit | robots.txt | Catalog probe |
+|---|---|---|---|---|---|---|
+| Taw9eel | taw9eel.com | the storefront's own Unbxd index (`search.unbxd.io`, site `ss-unbxd-prod-taw9eel-ar41461681306069`) | Structured JSON search API | 1 request / 1 s, 60/min, concurrency 1 | the storefront's `Disallow` list covers checkout/customer/admin/wishlist; the Unbxd host is outside the storefront zone | 62,316 products in the index; 100 records/page; sampled rows carry image, SKU, KWD price and availability |
+| IKEA Kuwait | ikea.com/kw/en | the storefront's category sitemap (`sitemaps/cat-en-KW_1.xml`) and its listing service (`sik.search.blue.cdtapps.com/kw/en/search?c=listaf`) | Structured JSON listing API | 1 request / 1 s, 60/min, concurrency 1 | `www.ikea.com/robots.txt` allows the storefront; the listing host is outside the storefront zone | 1,060 category URLs; 8,685 products in the listing total; 24/page; sampled article has image, article number and KWD price |
+| Home Centre | homecentre.com/kw/en | the storefront's category sitemap (`sitemap_categories.xml`) and schema.org ItemList on each category page | Structured JSON-LD | 1 request / 4 s, 15/min, concurrency 1 | general crawler rules allow category/product pages; cart/checkout/account disallowed | 346 categories; 50 products/page; the product sitemap lists 20,000 URLs; sampled items carry image, price and availability |
+| ACE Hardware | acekuwait.com | the storefront's own filter endpoint (`/products/filter/<slug>?page=N`) and product page Open Graph meta | Structured JSON product-card feed | 1 request / 1.5 s, 30/min, concurrency 1 | no `robots.txt` (the path returns the storefront HTML), so the default allow applies; the filter endpoint is the store's own call | 825 category links; sampled cards carry product id, URL, image and KWD price; the product page carries price, brand and delivery terms |
+| Ubuy Kuwait | ubuy.com.kw | the storefront's own product listing API (`getProductListing`), which its search page calls | Structured JSON search API | 2 requests in flight, 60/min, 1 s gap | `/getProductListing` and `/product/` allowed; `/tag/`, checkout/customer/wishlist disallowed | 18,986 products (50/page); sampled records carry image, GTIN, stock, KWD price, category and brand |
+
+Source notes:
+
+- **Taw9eel:** the index publishes `sellingPrice` as the running price and
+  `price` as the regular price; the strike-through is only stored when the
+  regular price is higher. `sku` becomes a global MPN when it looks like a
+  manufacturer code, and `productId` stays a retailer-scoped SKU. The
+  `estimate_delivery` text is normalized to an ETA when it states hours;
+  `inchoo_warranty` is a term, not a provenance, so a bare "1 Year" stays
+  `unknown`.
+- **IKEA Kuwait:** the listing service paginates a category with
+  `window.offset`; the ingester stops at the category's own `metadata.max` and
+  deduplicates articles seen in parent and child categories. The product page's
+  schema.org record carries the article SKU, MPN, KWD price and availability
+  for the hourly refresh.
+- **Home Centre:** the category page's ItemList is the sweep source; `?p=N`
+  walks a category that has more than one page. The product page's Product
+  record supplies the detail read and the page's own payment copy (for example
+  Cash On Delivery).
+- **ACE Hardware:** the filter endpoint needs the storefront's CSRF token; the
+  ingester reads it from the home page and re-reads it once if the token
+  expires (HTTP 419). The filter card carries the sellable id, URL, image and
+  price; the product page adds the brand and the published delivery terms. A
+  payment method is recorded only when the page names one.
+- **Ubuy Kuwait:** the storefront's search page loads `getProductListing`;
+  the ingester reads the same JSON, so the sweep is about 380 pages rather than
+  one product page per item. A listing record carries the validated GTIN, the
+  store product id, the running and original KWD price, stock, gallery, brand
+  and category. The product page's `spconfig_data` is the detail read (one
+  entry per variant) and its shipping/payment copy fills those facts.
+
+### Post-launch block: Virgin Megastore KW
+
+`virginmegastore.com.kw` answers **HTTP 503** (Akamai `Reference #30`) to a
+plain client and to the box's headless Chromium on 2026-12-07; the homepage,
+`/en/` and `sitemap.xml` all return the same error page, so no robots, sitemap
+or product page can be read. Per plan §4 it is documented as post-launch rather
+than evaded. Its ingester module is not registered yet; the storefront is
+re-checked before launch and added when the origin answers.
 
 ### Relays removed
 

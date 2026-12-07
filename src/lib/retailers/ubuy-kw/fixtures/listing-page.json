@@ -1,0 +1,152 @@
+{
+ "total": 2,
+ "page": 1,
+ "products": [
+  {
+   "product_id": 166183,
+   "name": "Sabrina Carpenter Sweet Tooth Women Eau de Parfum - 75ml",
+   "sku": "810023679950",
+   "slug": "sabrina-carpenter-sweet-tooth-women-eau-de-parfum-75ml-166183",
+   "in_stock": true,
+   "created_at": "2026-11-21 09:25:48",
+   "updated_at": "2026-11-21 23:04:02",
+   "parent_id": 0,
+   "category_path": [
+    "Fashion,Beauty and Perfumes|Perfumes",
+    "Fashion,Beauty and Perfumes|Perfumes|Women Perfumes",
+    "Fashion,Beauty and Perfumes"
+   ],
+   "price": {
+    "current": 16.75,
+    "original": 23.9,
+    "saved": 7.15,
+    "discount": 30,
+    "special_from_date": "2026-11-21",
+    "special_to_date": null
+   },
+   "keywords": [
+    "Perfume",
+    "Fragrance",
+    "Best Perfumes For Women",
+    "Parfums",
+    "Sexy Perfume",
+    "Parfumer",
+    "Eau De Toilette",
+    "Musk Perfume",
+    "Musk Parfum",
+    "Scents",
+    "Perfume Bottles",
+    "One Man Show Perfume",
+    "Noir Perfume",
+    "Women Perfumes",
+    "Yves Saint Laurent Perfume Women",
+    "Essential Parfums",
+    "Oud Satin Mood",
+    "Fragrance World",
+    "Mousuf Perfume",
+    "Reed Diffuser",
+    "Rose Perfume",
+    "Patchouli Perfume",
+    "Lulu Perfume",
+    "Bukhoor"
+   ],
+   "attributes": {
+    "brand": "Sabrina Carpenter",
+    "model": "810023679950",
+    "is_prime": false,
+    "big_appliance": false
+   },
+   "images": {
+    "product_image": "https://d2ati23fc66y9j.cloudfront.net/ubuy/300x/1/7/179525278679418AHG.jpg",
+    "slider_images": [
+     "https://d2ati23fc66y9j.cloudfront.net/ubuy/full/1/7/179525278679418AHG.jpg",
+     "https://d2ati23fc66y9j.cloudfront.net/ubuy/full/1/7/179525278659044AHG.jpg",
+     "https://d2ati23fc66y9j.cloudfront.net/ubuy/full/1/7/179525278654950zYBaL.jpg",
+     "https://d2ati23fc66y9j.cloudfront.net/ubuy/full/1/7/179525278676723fEEdDL.jpg",
+     "https://d2ati23fc66y9j.cloudfront.net/ubuy/full/1/7/179525278680797hcYtpL.jpg",
+     "https://d2ati23fc66y9j.cloudfront.net/ubuy/full/1/7/179525278660688ZzyAaLOPL.jpg",
+     "https://d2ati23fc66y9j.cloudfront.net/ubuy/full/1/7/179525278665542iBjZZTrqL.jpg",
+     "https://d2ati23fc66y9j.cloudfront.net/ubuy/full/1/7/179525278677031tyHNzwLQL.jpg",
+     "https://d2ati23fc66y9j.cloudfront.net/ubuy/full/1/7/179525278680732IqCGiwL.jpg"
+    ]
+   },
+   "vendor": {
+    "id": 311,
+    "name": "Samar AlKuwait Company"
+   }
+  },
+  {
+   "product_id": 166182,
+   "name": "Sabrina Carpenter Sweet Tooth Me Espresso Women Eau de Parfum - 75ml",
+   "sku": "810023678649",
+   "slug": "sabrina-carpenter-sweet-tooth-me-espresso-women-eau-de-parfum-75ml-166182",
+   "in_stock": true,
+   "created_at": "2026-11-21 09:04:11",
+   "updated_at": "2026-11-21 23:04:02",
+   "parent_id": 0,
+   "category_path": [
+    "Fashion,Beauty and Perfumes|Perfumes",
+    "Fashion,Beauty and Perfumes|Perfumes|Women Perfumes",
+    "Fashion,Beauty and Perfumes"
+   ],
+   "price": {
+    "current": 13.4,
+    "original": 20.9,
+    "saved": 7.5,
+    "discount": 36,
+    "special_from_date": "2026-11-21",
+    "special_to_date": null
+   },
+   "keywords": [
+    "Perfume",
+    "Fragrance",
+    "Best Perfumes For Women",
+    "Parfums",
+    "Sexy Perfume",
+    "Parfumer",
+    "Eau De Toilette",
+    "Musk Perfume",
+    "Musk Parfum",
+    "Scents",
+    "Perfume Bottles",
+    "One Man Show Perfume",
+    "Noir Perfume",
+    "Women Perfumes",
+    "Yves Saint Laurent Perfume Women",
+    "Essential Parfums",
+    "Oud Satin Mood",
+    "Fragrance World",
+    "Mousuf Perfume",
+    "Reed Diffuser",
+    "Rose Perfume",
+    "Patchouli Perfume",
+    "Lulu Perfume",
+    "Bukhoor"
+   ],
+   "attributes": {
+    "brand": "Sabrina Carpenter",
+    "model": "810023678649",
+    "is_prime": false,
+    "big_appliance": false
+   },
+   "images": {
+    "product_image": "https://d2ati23fc66y9j.cloudfront.net/ubuy/300x/1/7/179525172016331.jpg",
+    "slider_images": [
+     "https://d2ati23fc66y9j.cloudfront.net/ubuy/full/1/7/179525172016331.jpg",
+     "https://d2ati23fc66y9j.cloudfront.net/ubuy/full/1/7/179525171987816.jpg",
+     "https://d2ati23fc66y9j.cloudfront.net/ubuy/full/1/7/179525171987815FewInPL.jpg",
+     "https://d2ati23fc66y9j.cloudfront.net/ubuy/full/1/7/179525171995398ZwEZjzL.jpg",
+     "https://d2ati23fc66y9j.cloudfront.net/ubuy/full/1/7/179525171987824fHOqKL.jpg",
+     "https://d2ati23fc66y9j.cloudfront.net/ubuy/full/1/7/179525172001466lXXllOCfL.jpg",
+     "https://d2ati23fc66y9j.cloudfront.net/ubuy/full/1/7/179525171987866GUAstdHL.jpg",
+     "https://d2ati23fc66y9j.cloudfront.net/ubuy/full/1/7/179525171987876RqVnfmL.jpg",
+     "https://d2ati23fc66y9j.cloudfront.net/ubuy/full/1/7/179525171987836vXPhodIIL.jpg"
+    ]
+   },
+   "vendor": {
+    "id": 311,
+    "name": "Samar AlKuwait Company"
+   }
+  }
+ ]
+}

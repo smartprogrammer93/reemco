@@ -1,0 +1,352 @@
+{
+ "searchMetaData": {
+  "status": 0,
+  "queryTime": 59,
+  "queryParams": {
+   "apiKey": "a335256d713fd4073ede95576f897a2f",
+   "dd.tag": "mimir.search",
+   "enablePf": "false",
+   "enablePopularity": "true",
+   "enableTaxonomy": "false",
+   "fallback.method": "spellcheck,qis",
+   "fields": "*",
+   "log.response": "false",
+   "module.exclude": "personalization",
+   "page": "1",
+   "promotion.version": "V3",
+   "q": "iphone",
+   "q.op": "AND",
+   "req.rm.asterix": "false",
+   "req.rm.promotionEngine": "false",
+   "rows": "3",
+   "start": "0",
+   "uid": "",
+   "user.behaviour": "true"
+  }
+ },
+ "response": {
+  "numberOfProducts": 2,
+  "start": 0,
+  "products": [
+   {
+    "_root_": "CCPT5944-5951-T9J",
+    "area": [
+     "Jaber-Al-Ahmed",
+     "Qasr",
+     "Saad-Al-Abdullah",
+     "Sulaibiya",
+     "Taima",
+     "Waha",
+     "Al-Naeem",
+     "Amgarah-Industrial",
+     "Jahra",
+     "Nasseem",
+     "Oyoun"
+    ],
+    "autosuggest": "https://www taw9eel com/apple-iphone-16-pro-max-1-1-1-1-1 html",
+    "autosuggest_unstemmed": "https://www taw9eel com/apple-iphone-16-pro-max-1-1-1-1-1 html",
+    "availability": "true",
+    "badges": [
+     "express_delivery"
+    ],
+    "brand": [
+     "أبل"
+    ],
+    "brand_en": "Apple",
+    "category": [
+     "اي سيتي موبايل شوب"
+    ],
+    "categoryPath": [
+     "توصيل فاست>اي سيتي موبايل شوب",
+     "توصيل فاست",
+     "توصيل فاست>اي سيتي موبايل شوب>الايفون والتليفونات"
+    ],
+    "categoryPath1": [
+     "توصيل فاست"
+    ],
+    "categoryPath1_catMap": [
+     "6966|توصيل فاست"
+    ],
+    "categoryPath1_fq": [
+     "توصيل فاست"
+    ],
+    "categoryPath2": [
+     "اي سيتي موبايل شوب"
+    ],
+    "categoryPath2_catMap": [
+     "6966>7421|توصيل فاست>اي سيتي موبايل شوب"
+    ],
+    "categoryPath2_fq": [
+     "توصيل فاست>اي سيتي موبايل شوب"
+    ],
+    "categoryPath3": [
+     "الايفون والتليفونات"
+    ],
+    "categoryPath3_catMap": [
+     "6966>7421>7422|توصيل فاست>اي سيتي موبايل شوب>الايفون والتليفونات"
+    ],
+    "categoryPath3_fq": [
+     "توصيل فاست>اي سيتي موبايل شوب>الايفون والتليفونات"
+    ],
+    "categoryPath_ar": [
+     "Taw9eel Fast",
+     "Taw9eel Fast>iCity Mobile Shop",
+     "Taw9eel Fast>iCity Mobile Shop>iPhone & Devices"
+    ],
+    "category_en": [
+     "iCity Mobile Shop"
+    ],
+    "created_date": "2024-10-01",
+    "currency": "KWD",
+    "delivery_hours": "0",
+    "description": "أبل - آيفون 16 برو ماكس",
+    "description_en": "Apple iPhone 16 Pro Max",
+    "discount": 31.01,
+    "doctype": "POPULAR_PRODUCTS",
+    "enr_unx_product_type": [
+     "Smartphone"
+    ],
+    "estimate_delivery": "خلال 24 ساعة من أيام العمل",
+    "express_delivery": "نعم",
+    "featured_product": "لا",
+    "hidePrice": 0,
+    "hide_on_mobile": [
+     "Visible"
+    ],
+    "imageUrl": [
+     "https://cdn.taw9eel.com/media/catalog/product/cache/2/small_image/220x/9df78eab33525d08d6e5fb8d27136e95/v/r/vrtl10365-10376-s-a_1_1_1_1_1.jpg",
+     "https://cdn.taw9eel.com/media/catalog/product/cache/2/thumbnail/9df78eab33525d08d6e5fb8d27136e95/v/r/vrtl10365-10376-s-a_1_1_1_1_1.jpg",
+     "https://cdn.taw9eel.com/media/catalog/product/cache/2/image/9df78eab33525d08d6e5fb8d27136e95/v/r/vrtl10365-10376-s-a_1_1_1_1_1.jpg"
+    ],
+    "inchoo_warranty": "1 Year",
+    "isComposite": 1,
+    "maxQty": 10,
+    "merchant_id": "228",
+    "minQty": 1,
+    "new_product": "لا",
+    "news_from_date": "2026-12-07T02:32:00Z",
+    "news_to_date": "2026-12-07T02:32:00Z",
+    "numbOfItems": 1,
+    "parent_unbxd": true,
+    "price": 489.9,
+    "priceUsd": 1611.77,
+    "productId": "352802",
+    "productOptions": "{\"240\":{\"label\":\"Phone Capacity\",\"2622\":\"256 \\u062c\\u064a\\u062c\\u0627\\u0628\\u0627\\u064a\\u062a  \",\"4018\":\"512 \\u062c\\u064a\\u062c\\u0627\\u0628\\u0627\\u064a\\u062a      \"},\"80\":{\"label\":\"Color\",\"13026\":\"\\u0623\\u0628\\u064a\\u0636 \\u062a\\u064a\\u062a\\u0627\\u0646\\u064a\\u0648\\u0645\",\"13027\":\"\\u0623\\u0633\\u0648\\u062f \\u062a\\u064a\\u062a\\u0627\\u0646\\u064a\\u0648\\u0645\",\"13024\":\"\\u062a\\u064a\\u062a\\u0627\\u0646\\u064a\\u0648\\u0645 \\u0637\\u0628\\u064a\\u0639\\u064a\",\"13025\":\"\\u062f\\u064a\\u0632\\u0627\\u0631\\u062a \\u062a\\u064a\\u062a\\u0627\\u0646\\u064a\\u0648\\u0645\"}}",
+    "productType": "configurable",
+    "productUrl": "https://www.taw9eel.com/apple-iphone-16-pro-max-1-1-1-1-1.html",
+    "rating": 0,
+    "review_count": 0,
+    "search_tags": [
+     "أبل ، آيفون 16 برو ماكس"
+    ],
+    "sellingPrice": 337.99,
+    "sellingPriceUsd": 1111.99,
+    "sku": "CCPT5944-5951-T9J",
+    "sku_unbxdaq": [
+     "CCPT5944-5951-T9J"
+    ],
+    "special_from_date": "2026-12-07T02:32:00Z",
+    "special_to_date": "2026-12-07T02:32:00Z",
+    "status": "مفعل",
+    "subCategory": [
+     "الايفون والتليفونات"
+    ],
+    "t9AreaProduct": "1",
+    "timeStamp_unbxd": 1796619722508,
+    "title": "أبل - آيفون 16 برو ماكس",
+    "title_en": "Apple iPhone 16 Pro Max",
+    "title_unbxdaq": [
+     "أبل - آيفون 16 برو ماكس"
+    ],
+    "u_categoryPathId": [
+     "7422",
+     "7421",
+     "6966",
+     "6966>7421>7422",
+     "6966>7421"
+    ],
+    "unbxdFeedId": "b72d8890-5d11-4064-b808-429930d94b7b",
+    "uniqueId": "CCPT5944-5951-T9J",
+    "unx_popularity_default": 0,
+    "updated_date": "2026-05-10",
+    "url_key": "apple-iphone-16-pro-max-1-1-1-1-1",
+    "variantId": "CCPT5944-5951-T9J",
+    "variantId_unbxdaq": [
+     "CCPT5944-5951-T9J"
+    ],
+    "wholesale_product": "لا"
+   },
+   {
+    "_root_": "UMDI5371-T9Q",
+    "area": [
+     "Abu-Ftaira",
+     "Adan",
+     "Al-Masayel",
+     "Al-Qurain",
+     "Al-Qusour",
+     "Fnaitess",
+     "Messila",
+     "Mubarak-Al-Kabir",
+     "Sabah-Al-Salem",
+     "Sabhan-Industrial",
+     "Bneder",
+     "Mishrif",
+     "Mubarak-Al-Abdullah---West-Mishref",
+     "Dhajeej",
+     "Abu-Halifa",
+     "Al-Julayah---Az-Zour-Sulah",
+     "Al-Ahmadi",
+     "Ali-Sabah-Al-Salem---Umm-Al-Hayman",
+     "Dhaher",
+     "Egaila",
+     "Fahad-Al-Ahmed",
+     "Fahaheel",
+     "Hadiya",
+     "Jaber-Al-Ali",
+     "Khairan",
+     "Mahboula",
+     "Mangaf",
+     "Nuwaiseeb",
+     "Riqqa",
+     "Sabah-Al-Ahmad-Marine-City",
+     "Sabah-AL-Ahmad-residential",
+     "Sabahiya",
+     "Wafra-farms",
+     "Wafra-residential"
+    ],
+    "autosuggest": "https://www taw9eel com/hishell-magsafe-real-liquid-silicon-case-for-iphone-15-pro-max-pink-1-1 html",
+    "autosuggest_unstemmed": "https://www taw9eel com/hishell-magsafe-real-liquid-silicon-case-for-iphone-15-pro-max-pink-1-1 html",
+    "availability": "1",
+    "badges": [
+     "express_delivery"
+    ],
+    "brand": [
+     "باوري"
+    ],
+    "brand_en": "Powerey ",
+    "category": [
+     "اي سيتي موبايل شوب"
+    ],
+    "categoryPath": [
+     "توصيل فاست>اي سيتي موبايل شوب",
+     "توصيل فاست",
+     "توصيل فاست>اي سيتي موبايل شوب>الكافرات,الشواحن وأكثر"
+    ],
+    "categoryPath1": [
+     "توصيل فاست"
+    ],
+    "categoryPath1_catMap": [
+     "6966|توصيل فاست"
+    ],
+    "categoryPath1_fq": [
+     "توصيل فاست"
+    ],
+    "categoryPath2": [
+     "اي سيتي موبايل شوب"
+    ],
+    "categoryPath2_catMap": [
+     "6966>7421|توصيل فاست>اي سيتي موبايل شوب"
+    ],
+    "categoryPath2_fq": [
+     "توصيل فاست>اي سيتي موبايل شوب"
+    ],
+    "categoryPath3": [
+     "الكافرات,الشواحن وأكثر"
+    ],
+    "categoryPath3_catMap": [
+     "6966>7421>7423|توصيل فاست>اي سيتي موبايل شوب>الكافرات,الشواحن وأكثر"
+    ],
+    "categoryPath3_fq": [
+     "توصيل فاست>اي سيتي موبايل شوب>الكافرات,الشواحن وأكثر"
+    ],
+    "categoryPath_ar": [
+     "Taw9eel Fast",
+     "Taw9eel Fast>iCity Mobile Shop",
+     "Taw9eel Fast>iCity Mobile Shop>Cases, Chargers & more"
+    ],
+    "category_en": [
+     "iCity Mobile Shop"
+    ],
+    "color": [
+     "وردي"
+    ],
+    "created_date": "2024-01-25",
+    "currency": "KWD",
+    "description": "Powerey MAGSAFE REAL LIQUID SILICON CASE FOR IPHONE 15 PRO MAX PINK",
+    "description_en": "Powerey MAGSAFE REAL LIQUID SILICON CASE FOR IPHONE 15 PRO MAX PINK",
+    "discount": 22,
+    "doctype": "POPULAR_PRODUCTS",
+    "enr_unx_product_type": [
+     "Case"
+    ],
+    "express_delivery": "نعم",
+    "featured_product": "لا",
+    "hidePrice": 0,
+    "hide_on_mobile": [
+     "Visible"
+    ],
+    "imageUrl": [
+     "https://cdn.taw9eel.com/media/catalog/product/cache/2/small_image/220x/9df78eab33525d08d6e5fb8d27136e95/u/m/umdi5362-5370-5_2_1_1.jpg",
+     "https://cdn.taw9eel.com/media/catalog/product/cache/2/thumbnail/9df78eab33525d08d6e5fb8d27136e95/u/m/umdi5362-5370-5_2_1_1.jpg",
+     "https://cdn.taw9eel.com/media/catalog/product/cache/2/image/9df78eab33525d08d6e5fb8d27136e95/u/m/umdi5362-5370-5_2_1_1.jpg"
+    ],
+    "isComposite": 0,
+    "maxQty": 10,
+    "merchant_id": "228",
+    "minQty": 1,
+    "new_product": "لا",
+    "news_from_date": "2026-12-07T02:27:52Z",
+    "news_to_date": "2026-12-07T02:27:52Z",
+    "numbOfItems": 1,
+    "parent_unbxd": true,
+    "price": 5,
+    "priceUsd": 16.45,
+    "productId": "314779",
+    "productType": "simple",
+    "productUrl": "https://www.taw9eel.com/hishell-magsafe-real-liquid-silicon-case-for-iphone-15-pro-max-pink-1-1.html",
+    "rating": 0,
+    "review_count": 0,
+    "sellingPrice": 3.9,
+    "sellingPriceUsd": 12.83,
+    "size": [
+     "33x33 سم"
+    ],
+    "sku": "UMDI5371-T9Q",
+    "sku_unbxdaq": [
+     "UMDI5371-T9Q"
+    ],
+    "special_from_date": "2026-12-07T02:27:52Z",
+    "special_to_date": "2026-12-07T02:27:52Z",
+    "status": "مفعل",
+    "subCategory": [
+     "الكافرات,الشواحن وأكثر"
+    ],
+    "t9AreaProduct": "1",
+    "timeStamp_unbxd": 1796619720091,
+    "title": "Powerey MAGSAFE REAL LIQUID SILICON CASE FOR IPHONE 15 PRO MAX PINK",
+    "title_en": "Powerey MAGSAFE REAL LIQUID SILICON CASE FOR IPHONE 15 PRO MAX PINK",
+    "title_unbxdaq": [
+     "Powerey MAGSAFE REAL LIQUID SILICON CASE FOR IPHONE 15 PRO MAX PINK"
+    ],
+    "u_categoryPathId": [
+     "7421",
+     "7423",
+     "6966",
+     "6966>7421",
+     "6966>7421>7423"
+    ],
+    "unbxdFeedId": "b72d8890-5d11-4064-b808-429930d94b7b",
+    "uniqueId": "UMDI5371-T9Q",
+    "unx_popularity_default": 0,
+    "updated_date": "2024-01-25",
+    "url_key": "hishell-magsafe-real-liquid-silicon-case-for-iphone-15-pro-max-pink-1-1",
+    "variantId": "UMDI5371-T9Q",
+    "variantId_unbxdaq": [
+     "UMDI5371-T9Q"
+    ],
+    "weight": "0.0000",
+    "wholesale_product": "لا"
+   }
+  ]
+ }
+}

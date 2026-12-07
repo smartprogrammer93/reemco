@@ -7,13 +7,18 @@
  * factory; Alpha Store, Jarir Kuwait, Sultan Center, Lulu, Next Store and Nest
  * are the structured sources; Xcite, Eureka and Best Al-Yousifi are the
  * electronics and appliance catalogs.
+ * Wave 2: Taw9eel, IKEA Kuwait, Home Centre, Ubuy Kuwait and ACE Hardware are
+ * the next structured sources.
  */
 import type { RetailerSource } from "@/lib/retailers/types";
+import { aceHardwareSource } from "@/lib/retailers/ace-hardware/source";
 import { alphaStoreSource } from "@/lib/retailers/alpha-store/source";
 import { astoreSource } from "@/lib/retailers/astore/source";
 import { bestSource } from "@/lib/retailers/best/source";
 import { blinkSource } from "@/lib/retailers/blink/source";
 import { eurekaSource } from "@/lib/retailers/eureka/source";
+import { homeCentreSource } from "@/lib/retailers/home-centre/source";
+import { ikeaKuwaitSource } from "@/lib/retailers/ikea-kw/source";
 import { jarirKuwaitSource } from "@/lib/retailers/jarir-kw/source";
 import { luluSource } from "@/lib/retailers/lulu/source";
 import { nestSource } from "@/lib/retailers/nest/source";
@@ -21,16 +26,21 @@ import { nextStoreSource } from "@/lib/retailers/next-store/source";
 import { quadraSource } from "@/lib/retailers/quadra/source";
 import { sultanCenterSource } from "@/lib/retailers/sultan-center/source";
 import { switchSource } from "@/lib/retailers/switch/source";
+import { taw9eelSource } from "@/lib/retailers/taw9eel/source";
+import { ubuyKuwaitSource } from "@/lib/retailers/ubuy-kw/source";
 import { wibiSource } from "@/lib/retailers/wibi/source";
 import { xciteSource } from "@/lib/retailers/xcite/source";
 import { zayoomSource } from "@/lib/retailers/zayoom/source";
 
 export const RETAILER_SOURCES: Record<string, RetailerSource> = {
+  [aceHardwareSource.slug]: aceHardwareSource,
   [alphaStoreSource.slug]: alphaStoreSource,
   [astoreSource.slug]: astoreSource,
   [bestSource.slug]: bestSource,
   [blinkSource.slug]: blinkSource,
   [eurekaSource.slug]: eurekaSource,
+  [homeCentreSource.slug]: homeCentreSource,
+  [ikeaKuwaitSource.slug]: ikeaKuwaitSource,
   [jarirKuwaitSource.slug]: jarirKuwaitSource,
   [luluSource.slug]: luluSource,
   [nestSource.slug]: nestSource,
@@ -38,6 +48,8 @@ export const RETAILER_SOURCES: Record<string, RetailerSource> = {
   [quadraSource.slug]: quadraSource,
   [sultanCenterSource.slug]: sultanCenterSource,
   [switchSource.slug]: switchSource,
+  [taw9eelSource.slug]: taw9eelSource,
+  [ubuyKuwaitSource.slug]: ubuyKuwaitSource,
   [wibiSource.slug]: wibiSource,
   [xciteSource.slug]: xciteSource,
   [zayoomSource.slug]: zayoomSource,

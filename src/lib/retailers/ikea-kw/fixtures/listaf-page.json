@@ -1,0 +1,1465 @@
+{
+ "results": [
+  {
+   "component": "PRIMARY_AREA",
+   "viewMode": "GRID",
+   "filters": [
+    {
+     "selected": false,
+     "values": [
+      {
+       "name": "grey",
+       "id": "10028",
+       "count": 27,
+       "selected": false,
+       "enabled": true,
+       "hex": "949494"
+      },
+      {
+       "name": "beige",
+       "id": "10003",
+       "count": 19,
+       "selected": false,
+       "enabled": true,
+       "hex": "f4f3d7"
+      },
+      {
+       "name": "brown",
+       "id": "10019",
+       "count": 10,
+       "selected": false,
+       "enabled": true,
+       "hex": "814820"
+      },
+      {
+       "name": "black",
+       "id": "10139",
+       "count": 10,
+       "selected": false,
+       "enabled": true,
+       "hex": "000000"
+      },
+      {
+       "name": "blue",
+       "id": "10007",
+       "count": 8,
+       "selected": false,
+       "enabled": true,
+       "hex": "0058a3"
+      },
+      {
+       "name": "green",
+       "id": "10033",
+       "count": 7,
+       "selected": false,
+       "enabled": true,
+       "hex": "3b7d22"
+      },
+      {
+       "name": "red",
+       "id": "10124",
+       "count": 7,
+       "selected": false,
+       "enabled": true,
+       "hex": "f00f00"
+      },
+      {
+       "name": "white",
+       "id": "10156",
+       "count": 6,
+       "selected": false,
+       "enabled": true,
+       "hex": "ffffff"
+      },
+      {
+       "name": "yellow",
+       "id": "10042",
+       "count": 3,
+       "selected": false,
+       "enabled": true,
+       "hex": "ffdb00"
+      },
+      {
+       "name": "turquoise",
+       "id": "10152",
+       "count": 2,
+       "selected": false,
+       "enabled": true,
+       "hex": "77ddd0"
+      },
+      {
+       "name": "multicolour",
+       "id": "10583",
+       "count": 1,
+       "selected": false,
+       "enabled": true
+      }
+     ],
+     "id": "COLOR",
+     "name": "Colour",
+     "collapsed": false,
+     "type": "CLASS_FILTER",
+     "parameter": "f-colors",
+     "eventAction": "filter_by_color",
+     "enabled": true,
+     "actionTokens": []
+    },
+    {
+     "selected": false,
+     "values": [
+      {
+       "name": "KD 0.000 - 99.990",
+       "id": "PRICE_0_10000",
+       "count": 7,
+       "selected": false,
+       "enabled": true
+      },
+      {
+       "name": "KD 100.000 - 199.990",
+       "id": "PRICE_10000_20000",
+       "count": 15,
+       "selected": false,
+       "enabled": true
+      },
+      {
+       "name": "KD 200.000 - 299.990",
+       "id": "PRICE_20000_30000",
+       "count": 10,
+       "selected": false,
+       "enabled": true
+      },
+      {
+       "name": "KD 300.000 - 399.990",
+       "id": "PRICE_30000_40000",
+       "count": 6,
+       "selected": false,
+       "enabled": true
+      }
+     ],
+     "id": "PRICE",
+     "name": "Price",
+     "collapsed": false,
+     "type": "CLASS_FILTER",
+     "parameter": "f-price-buckets",
+     "eventAction": "filter_by_price",
+     "enabled": true,
+     "actionTokens": []
+    },
+    {
+     "selected": false,
+     "id": "MEASUREMENT_BUCKETS",
+     "name": "Size",
+     "collapsed": false,
+     "type": "TYPED_CLASS_FILTER",
+     "parameter": "f-measurement-buckets",
+     "eventAction": "filter_by_measurement_bucket",
+     "enabled": true,
+     "actionTokens": [],
+     "types": [
+      {
+       "id": "WIDTH",
+       "name": "Width",
+       "values": [
+        {
+         "name": "120 - 139 cm",
+         "id": "WIDTH_120_140",
+         "count": 2,
+         "selected": false,
+         "enabled": true
+        },
+        {
+         "name": "140 - 159 cm",
+         "id": "WIDTH_140_160",
+         "count": 6,
+         "selected": false,
+         "enabled": true
+        },
+        {
+         "name": "160 - 179 cm",
+         "id": "WIDTH_160_180",
+         "count": 12,
+         "selected": false,
+         "enabled": true
+        },
+        {
+         "name": "180+ cm",
+         "id": "WIDTH_180_9223372036854775807",
+         "count": 14,
+         "selected": false,
+         "enabled": true
+        }
+       ]
+      },
+      {
+       "id": "HEIGHT",
+       "name": "Height",
+       "values": [
+        {
+         "name": "60 - 69 cm",
+         "id": "HEIGHT_60_70",
+         "count": 2,
+         "selected": false,
+         "enabled": true
+        },
+        {
+         "name": "70 - 79 cm",
+         "id": "HEIGHT_70_80",
+         "count": 9,
+         "selected": false,
+         "enabled": true
+        },
+        {
+         "name": "80 - 89 cm",
+         "id": "HEIGHT_80_90",
+         "count": 6,
+         "selected": false,
+         "enabled": true
+        },
+        {
+         "name": "90+ cm",
+         "id": "HEIGHT_90_9223372036854775807",
+         "count": 2,
+         "selected": false,
+         "enabled": true
+        }
+       ]
+      },
+      {
+       "id": "DEPTH",
+       "name": "Depth",
+       "values": [
+        {
+         "name": "70 - 79 cm",
+         "id": "DEPTH_70_80",
+         "count": 7,
+         "selected": false,
+         "enabled": true
+        },
+        {
+         "name": "80 - 89 cm",
+         "id": "DEPTH_80_90",
+         "count": 9,
+         "selected": false,
+         "enabled": true
+        },
+        {
+         "name": "90 - 99 cm",
+         "id": "DEPTH_90_100",
+         "count": 17,
+         "selected": false,
+         "enabled": true
+        },
+        {
+         "name": "100+ cm",
+         "id": "DEPTH_100_9223372036854775807",
+         "count": 1,
+         "selected": false,
+         "enabled": true
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "selected": false,
+     "values": [
+      {
+       "name": "Available online",
+       "id": "AVAILABLE_ONLINE",
+       "count": 19,
+       "selected": false,
+       "enabled": true
+      }
+     ],
+     "id": "AVAILABILITY",
+     "name": "Availability",
+     "collapsed": false,
+     "type": "CLASS_FILTER",
+     "parameter": "f-availability",
+     "eventAction": "filter_by_availability",
+     "enabled": true,
+     "actionTokens": []
+    },
+    {
+     "selected": false,
+     "values": [
+      {
+       "name": "Fabric",
+       "id": "38828",
+       "count": 29,
+       "selected": false,
+       "enabled": true
+      },
+      {
+       "name": "Coated fabric",
+       "id": "38830",
+       "count": 4,
+       "selected": false,
+       "enabled": true
+      },
+      {
+       "name": "Leather",
+       "id": "38829",
+       "count": 3,
+       "selected": false,
+       "enabled": true
+      },
+      {
+       "name": "Velvet",
+       "id": "47494",
+       "count": 1,
+       "selected": false,
+       "enabled": true
+      }
+     ],
+     "id": "MATERIAL",
+     "name": "Material",
+     "collapsed": true,
+     "type": "CLASS_FILTER",
+     "parameter": "f-materials",
+     "eventAction": "filter_by_materials",
+     "enabled": true,
+     "actionTokens": []
+    },
+    {
+     "selected": false,
+     "values": [
+      {
+       "name": "2-seats",
+       "id": "38767",
+       "count": 31,
+       "selected": false,
+       "enabled": true
+      }
+     ],
+     "id": "SEATS",
+     "name": "Number of seats",
+     "collapsed": true,
+     "type": "CLASS_FILTER",
+     "parameter": "f-seats",
+     "eventAction": "filter_by_seats",
+     "enabled": true,
+     "actionTokens": []
+    },
+    {
+     "selected": false,
+     "values": [
+      {
+       "name": "LANDSKRONA series",
+       "id": "29996",
+       "count": 3,
+       "selected": false,
+       "enabled": true
+      },
+      {
+       "name": "VIMLE series",
+       "id": "37814",
+       "count": 3,
+       "selected": false,
+       "enabled": true
+      },
+      {
+       "name": "KIVIK series",
+       "id": "18329",
+       "count": 2,
+       "selected": false,
+       "enabled": true
+      },
+      {
+       "name": "KLIPPAN series",
+       "id": "58350",
+       "count": 2,
+       "selected": false,
+       "enabled": true
+      },
+      {
+       "name": "JÄTTEBO series",
+       "id": "59276",
+       "count": 2,
+       "selected": false,
+       "enabled": true
+      },
+      {
+       "name": "LILLEHEM series",
+       "id": "700547",
+       "count": 2,
+       "selected": false,
+       "enabled": true
+      },
+      {
+       "name": "EKTORP series",
+       "id": "07488",
+       "count": 1,
+       "selected": false,
+       "enabled": true
+      },
+      {
+       "name": "SÖDERHAMN series",
+       "id": "22178",
+       "count": 1,
+       "selected": false,
+       "enabled": true
+      },
+      {
+       "name": "SÖRVALLEN series",
+       "id": "34117",
+       "count": 1,
+       "selected": false,
+       "enabled": true
+      },
+      {
+       "name": "VINLIDEN series",
+       "id": "47158",
+       "count": 1,
+       "selected": false,
+       "enabled": true
+      },
+      {
+       "name": "ÄPPLARYD series",
+       "id": "54972",
+       "count": 1,
+       "selected": false,
+       "enabled": true
+      },
+      {
+       "name": "VISKAFORS series",
+       "id": "59275",
+       "count": 1,
+       "selected": false,
+       "enabled": true
+      },
+      {
+       "name": "ESSEBODA series",
+       "id": "59277",
+       "count": 1,
+       "selected": false,
+       "enabled": true
+      },
+      {
+       "name": "SMEDSTORP series",
+       "id": "62078",
+       "count": 1,
+       "selected": false,
+       "enabled": true
+      },
+      {
+       "name": "HYLTARP series",
+       "id": "700434",
+       "count": 1,
+       "selected": false,
+       "enabled": true
+      },
+      {
+       "name": "ROCKSJÖN series",
+       "id": "700567",
+       "count": 1,
+       "selected": false,
+       "enabled": true
+      },
+      {
+       "name": "EKHOLMA series",
+       "id": "700577",
+       "count": 1,
+       "selected": false,
+       "enabled": true
+      },
+      {
+       "name": "MANNARP series",
+       "id": "700701",
+       "count": 1,
+       "selected": false,
+       "enabled": true
+      },
+      {
+       "name": "SALTSJÖBADEN series",
+       "id": "700702",
+       "count": 1,
+       "selected": false,
+       "enabled": true
+      },
+      {
+       "name": "VALNÄS series",
+       "id": "700805",
+       "count": 1,
+       "selected": false,
+       "enabled": true
+      }
+     ],
+     "id": "SERIES",
+     "name": "Series",
+     "collapsed": true,
+     "type": "CLASS_FILTER",
+     "parameter": "f-series",
+     "eventAction": "filter_by_series",
+     "enabled": true,
+     "actionTokens": []
+    },
+    {
+     "selected": false,
+     "values": [
+      {
+       "name": "Medium firm",
+       "id": "47473",
+       "count": 14,
+       "selected": false,
+       "enabled": true
+      },
+      {
+       "name": "Soft",
+       "id": "47482",
+       "count": 5,
+       "selected": false,
+       "enabled": true
+      },
+      {
+       "name": "Extra soft",
+       "id": "59511",
+       "count": 4,
+       "selected": false,
+       "enabled": true
+      },
+      {
+       "name": "Firm",
+       "id": "47465",
+       "count": 2,
+       "selected": false,
+       "enabled": true
+      }
+     ],
+     "id": "FIRMNESS",
+     "name": "Firmness",
+     "collapsed": true,
+     "type": "CLASS_FILTER",
+     "parameter": "f-firmness",
+     "eventAction": "filter_by_firmness",
+     "enabled": true,
+     "actionTokens": []
+    },
+    {
+     "selected": false,
+     "values": [
+      {
+       "name": "5",
+       "id": "5",
+       "count": 3,
+       "selected": false,
+       "enabled": true
+      }
+     ],
+     "id": "RATINGS",
+     "name": "Customer Ratings",
+     "collapsed": true,
+     "type": "CLASS_FILTER",
+     "parameter": "f-ratings",
+     "eventAction": "filter_by_rating_value_integer",
+     "enabled": true,
+     "actionTokens": []
+    },
+    {
+     "selected": false,
+     "values": [
+      {
+       "name": "2-seat sofa",
+       "id": "2-seat sofa",
+       "count": 28,
+       "selected": false,
+       "enabled": true
+      },
+      {
+       "name": "2-seat modular sofa",
+       "id": "2-seat modular sofa",
+       "count": 3,
+       "selected": false,
+       "enabled": true
+      },
+      {
+       "name": "2-seat sofa with chaise longue",
+       "id": "2-seat sofa with chaise longue",
+       "count": 2,
+       "selected": false,
+       "enabled": true
+      },
+      {
+       "name": "2-seat modular sofa with side table",
+       "id": "2-seat modular sofa with side table",
+       "count": 1,
+       "selected": false,
+       "enabled": true
+      },
+      {
+       "name": "Two-seat sofa",
+       "id": "Two-seat sofa",
+       "count": 1,
+       "selected": false,
+       "enabled": true
+      }
+     ],
+     "id": "TYPE",
+     "name": "Type",
+     "collapsed": true,
+     "type": "CLASS_FILTER",
+     "parameter": "f-type",
+     "eventAction": "filter_by_type",
+     "enabled": true,
+     "actionTokens": []
+    },
+    {
+     "selected": false,
+     "values": [
+      {
+       "name": "Removable cover",
+       "id": "51527",
+       "count": 14,
+       "selected": false,
+       "enabled": true
+      },
+      {
+       "name": "Washable cover",
+       "id": "47644",
+       "count": 12,
+       "selected": false,
+       "enabled": true
+      },
+      {
+       "name": "Legs",
+       "id": "47668",
+       "count": 10,
+       "selected": false,
+       "enabled": true
+      }
+     ],
+     "id": "FEATURE",
+     "name": "Features",
+     "collapsed": true,
+     "type": "CLASS_FILTER",
+     "parameter": "f-feature",
+     "eventAction": "filter_by_feature",
+     "enabled": true,
+     "actionTokens": []
+    },
+    {
+     "selected": false,
+     "values": [
+      {
+       "name": "Standard",
+       "id": "38823",
+       "count": 30,
+       "selected": false,
+       "enabled": true
+      },
+      {
+       "name": "Modular",
+       "id": "47673",
+       "count": 6,
+       "selected": false,
+       "enabled": true
+      },
+      {
+       "name": "L-shaped",
+       "id": "38824",
+       "count": 1,
+       "selected": false,
+       "enabled": true
+      }
+     ],
+     "id": "SHAPES",
+     "name": "Shape",
+     "collapsed": true,
+     "type": "CLASS_FILTER",
+     "parameter": "f-shape",
+     "eventAction": "filter_by_shape",
+     "enabled": true,
+     "actionTokens": []
+    },
+    {
+     "selected": false,
+     "id": "TOP_SELLER",
+     "name": "Top seller",
+     "collapsed": true,
+     "type": "BOOLEAN",
+     "parameter": "f-top-seller",
+     "eventAction": "filter_by_top_seller",
+     "enabled": true,
+     "actionTokens": [],
+     "count": 4
+    },
+    {
+     "selected": false,
+     "id": "LAST_CHANCE",
+     "name": "Last chance",
+     "collapsed": true,
+     "type": "BOOLEAN",
+     "parameter": "f-last-chance",
+     "eventAction": "filter_by_last_chance",
+     "enabled": true,
+     "actionTokens": [],
+     "count": 7
+    },
+    {
+     "selected": false,
+     "id": "NEW_LOWER_PRICE",
+     "name": "New lower price",
+     "collapsed": true,
+     "type": "BOOLEAN",
+     "parameter": "f-new-lower-price",
+     "eventAction": "filter_by_new_lower_price",
+     "enabled": true,
+     "actionTokens": [],
+     "count": 8
+    },
+    {
+     "selected": false,
+     "id": "NEW_PRODUCT",
+     "name": "New products",
+     "collapsed": true,
+     "type": "BOOLEAN",
+     "parameter": "f-new-product",
+     "eventAction": "filter_by_new_product",
+     "enabled": true,
+     "actionTokens": [],
+     "count": 7
+    },
+    {
+     "selected": false,
+     "id": "SUITABLE_FOR_BUSINESS",
+     "name": "Suitable for business",
+     "collapsed": true,
+     "type": "BOOLEAN",
+     "parameter": "f-suitable-for-business",
+     "eventAction": "filter_by_suitable_for_business",
+     "enabled": true,
+     "actionTokens": [],
+     "count": 2
+    },
+    {
+     "selected": false,
+     "values": [
+      {
+       "name": "Nytillverkad collection",
+       "id": "62094",
+       "count": 1,
+       "selected": false,
+       "enabled": true
+      },
+      {
+       "name": "STOCKHOLM living room",
+       "id": "700627",
+       "count": 1,
+       "selected": false,
+       "enabled": true
+      }
+     ],
+     "id": "COLLECTIONS",
+     "name": "Collection",
+     "collapsed": true,
+     "type": "CLASS_FILTER",
+     "parameter": "f-collections",
+     "eventAction": "filter_by_collections",
+     "enabled": true,
+     "actionTokens": []
+    }
+   ],
+   "dynamicFiltersV1": [
+    {
+     "selected": false,
+     "values": [
+      {
+       "name": "beige",
+       "id": "10003",
+       "count": 19,
+       "selected": false,
+       "enabled": true,
+       "hex": "f4f3d7"
+      },
+      {
+       "name": "grey",
+       "id": "10028",
+       "count": 27,
+       "selected": false,
+       "enabled": true,
+       "hex": "949494"
+      },
+      {
+       "name": "brown",
+       "id": "10019",
+       "count": 10,
+       "selected": false,
+       "enabled": true,
+       "hex": "814820"
+      },
+      {
+       "name": "green",
+       "id": "10033",
+       "count": 7,
+       "selected": false,
+       "enabled": true,
+       "hex": "3b7d22"
+      },
+      {
+       "name": "white",
+       "id": "10156",
+       "count": 6,
+       "selected": false,
+       "enabled": true,
+       "hex": "ffffff"
+      },
+      {
+       "name": "red",
+       "id": "10124",
+       "count": 7,
+       "selected": false,
+       "enabled": true,
+       "hex": "f00f00"
+      },
+      {
+       "name": "multicolour",
+       "id": "10583",
+       "count": 1,
+       "selected": false,
+       "enabled": true
+      },
+      {
+       "name": "turquoise",
+       "id": "10152",
+       "count": 2,
+       "selected": false,
+       "enabled": true,
+       "hex": "77ddd0"
+      },
+      {
+       "name": "blue",
+       "id": "10007",
+       "count": 8,
+       "selected": false,
+       "enabled": true,
+       "hex": "0058a3"
+      },
+      {
+       "name": "black",
+       "id": "10139",
+       "count": 10,
+       "selected": false,
+       "enabled": true,
+       "hex": "000000"
+      }
+     ],
+     "id": "COLOR",
+     "name": "Colour",
+     "collapsed": false,
+     "type": "CLASS_FILTER",
+     "parameter": "f-colors",
+     "eventAction": "filter_by_color",
+     "enabled": true,
+     "actionTokens": []
+    },
+    {
+     "selected": false,
+     "values": [
+      {
+       "name": "KD 0.000 - 99.990",
+       "id": "PRICE_0_10000",
+       "count": 7,
+       "selected": false,
+       "enabled": true
+      },
+      {
+       "name": "KD 100.000 - 199.990",
+       "id": "PRICE_10000_20000",
+       "count": 15,
+       "selected": false,
+       "enabled": true
+      },
+      {
+       "name": "KD 200.000 - 299.990",
+       "id": "PRICE_20000_30000",
+       "count": 10,
+       "selected": false,
+       "enabled": true
+      },
+      {
+       "name": "KD 300.000 - 399.990",
+       "id": "PRICE_30000_40000",
+       "count": 6,
+       "selected": false,
+       "enabled": true
+      }
+     ],
+     "id": "PRICE",
+     "name": "Price",
+     "collapsed": false,
+     "type": "CLASS_FILTER",
+     "parameter": "f-price-buckets",
+     "eventAction": "filter_by_price",
+     "enabled": true,
+     "actionTokens": []
+    },
+    {
+     "selected": false,
+     "id": "MEASUREMENT_BUCKETS",
+     "name": "Size",
+     "collapsed": false,
+     "type": "TYPED_CLASS_FILTER",
+     "parameter": "f-measurement-buckets",
+     "eventAction": "filter_by_measurement_bucket",
+     "enabled": true,
+     "actionTokens": [],
+     "types": [
+      {
+       "id": "WIDTH",
+       "name": "Width",
+       "values": [
+        {
+         "name": "160 - 179 cm",
+         "id": "WIDTH_160_180",
+         "count": 12,
+         "selected": false,
+         "enabled": true
+        },
+        {
+         "name": "140 - 159 cm",
+         "id": "WIDTH_140_160",
+         "count": 6,
+         "selected": false,
+         "enabled": true
+        },
+        {
+         "name": "120 - 139 cm",
+         "id": "WIDTH_120_140",
+         "count": 2,
+         "selected": false,
+         "enabled": true
+        },
+        {
+         "name": "180+ cm",
+         "id": "WIDTH_180_9223372036854775807",
+         "count": 14,
+         "selected": false,
+         "enabled": true
+        }
+       ]
+      },
+      {
+       "id": "HEIGHT",
+       "name": "Height",
+       "values": [
+        {
+         "name": "60 - 69 cm",
+         "id": "HEIGHT_60_70",
+         "count": 2,
+         "selected": false,
+         "enabled": true
+        },
+        {
+         "name": "70 - 79 cm",
+         "id": "HEIGHT_70_80",
+         "count": 9,
+         "selected": false,
+         "enabled": true
+        },
+        {
+         "name": "90+ cm",
+         "id": "HEIGHT_90_9223372036854775807",
+         "count": 2,
+         "selected": false,
+         "enabled": true
+        },
+        {
+         "name": "80 - 89 cm",
+         "id": "HEIGHT_80_90",
+         "count": 6,
+         "selected": false,
+         "enabled": true
+        }
+       ]
+      },
+      {
+       "id": "DEPTH",
+       "name": "Depth",
+       "values": [
+        {
+         "name": "70 - 79 cm",
+         "id": "DEPTH_70_80",
+         "count": 7,
+         "selected": false,
+         "enabled": true
+        },
+        {
+         "name": "80 - 89 cm",
+         "id": "DEPTH_80_90",
+         "count": 9,
+         "selected": false,
+         "enabled": true
+        },
+        {
+         "name": "90 - 99 cm",
+         "id": "DEPTH_90_100",
+         "count": 17,
+         "selected": false,
+         "enabled": true
+        },
+        {
+         "name": "100+ cm",
+         "id": "DEPTH_100_9223372036854775807",
+         "count": 1,
+         "selected": false,
+         "enabled": true
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "selected": false,
+     "values": [
+      {
+       "name": "Available online",
+       "id": "AVAILABLE_ONLINE",
+       "count": 19,
+       "selected": false,
+       "enabled": true
+      }
+     ],
+     "id": "AVAILABILITY",
+     "name": "Availability",
+     "collapsed": false,
+     "type": "CLASS_FILTER",
+     "parameter": "f-availability",
+     "eventAction": "filter_by_availability",
+     "enabled": true,
+     "actionTokens": []
+    },
+    {
+     "selected": false,
+     "values": [
+      {
+       "name": "Leather",
+       "id": "38829",
+       "count": 3,
+       "selected": false,
+       "enabled": true
+      },
+      {
+       "name": "Fabric",
+       "id": "38828",
+       "count": 29,
+       "selected": false,
+       "enabled": true
+      },
+      {
+       "name": "Coated fabric",
+       "id": "38830",
+       "count": 4,
+       "selected": false,
+       "enabled": true
+      },
+      {
+       "name": "Velvet",
+       "id": "47494",
+       "count": 1,
+       "selected": false,
+       "enabled": true
+      }
+     ],
+     "id": "MATERIAL",
+     "name": "Material",
+     "collapsed": true,
+     "type": "CLASS_FILTER",
+     "parameter": "f-materials",
+     "eventAction": "filter_by_materials",
+     "enabled": true,
+     "actionTokens": []
+    }
+   ],
+   "dynamicFilters": [
+    {
+     "filterId": "COLOR",
+     "filterValueId": "10003",
+     "count": 19,
+     "enabled": true,
+     "filterName": "beige",
+     "selected": false,
+     "filterParam": "f-colors",
+     "type": "CLASS_FILTER"
+    },
+    {
+     "filterId": "COLOR",
+     "filterValueId": "10028",
+     "count": 27,
+     "enabled": true,
+     "filterName": "grey",
+     "selected": false,
+     "filterParam": "f-colors",
+     "type": "CLASS_FILTER"
+    },
+    {
+     "filterId": "COLOR",
+     "filterValueId": "10019",
+     "count": 10,
+     "enabled": true,
+     "filterName": "brown",
+     "selected": false,
+     "filterParam": "f-colors",
+     "type": "CLASS_FILTER"
+    },
+    {
+     "filterId": "AVAILABILITY",
+     "filterValueId": "AVAILABLE_ONLINE",
+     "count": 19,
+     "enabled": true,
+     "filterName": "Available online",
+     "selected": false,
+     "filterParam": "f-availability",
+     "type": "CLASS_FILTER"
+    },
+    {
+     "filterId": "COLOR",
+     "filterValueId": "10033",
+     "count": 7,
+     "enabled": true,
+     "filterName": "green",
+     "selected": false,
+     "filterParam": "f-colors",
+     "type": "CLASS_FILTER"
+    }
+   ],
+   "items": [
+    {
+     "metadata": "v1;1;PRODUCT;50489012;products_main;",
+     "product": {
+      "name": "GLOSTAD",
+      "typeName": "2-seat sofa",
+      "itemMeasureReferenceText": "",
+      "mainImageUrl": "https://www.ikea.com/kw/en/images/products/glostad-2-seat-sofa-knisa-dark-grey__1577178_pe1033002_s5.jpg",
+      "pipUrl": "https://www.ikea.com/kw/en/p/glostad-2-seat-sofa-knisa-dark-grey-50489012/",
+      "filterClass": "sofas",
+      "allProductImage": [
+       {
+        "altText": "Dark grey, compact GLOSTAD sofa with sleek design and metal legs.",
+        "type": "MAIN_PRODUCT_IMAGE",
+        "url": "https://www.ikea.com/kw/en/images/products/glostad-2-seat-sofa-knisa-dark-grey__1577178_pe1033002_s5.jpg"
+       },
+       {
+        "altText": "A person sitting on a grey GLOSTAD sofa, arm on the padded armrest, showing comfort and easy assembly.",
+        "type": "FUNCTIONAL_PRODUCT_IMAGE",
+        "url": "https://www.ikea.com/kw/en/images/products/glostad-2-seat-sofa-knisa-dark-grey__0987393_pe817515_s5.jpg"
+       },
+       {
+        "altText": "A person sits comfortably on a modern GLOSTAD sofa, showcasing its padded armrests and back cushions.",
+        "type": "FUNCTIONAL_PRODUCT_IMAGE",
+        "url": "https://www.ikea.com/kw/en/images/products/glostad-2-seat-sofa-knisa-dark-grey__0987395_pe817517_s5.jpg"
+       },
+       {
+        "altText": "Hand resting on a GLOSTAD sofa, showing its soft, durable fabric. Easy to move and assemble, designed for comfort and stability.",
+        "type": "FUNCTIONAL_PRODUCT_IMAGE",
+        "url": "https://www.ikea.com/kw/en/images/products/glostad-2-seat-sofa-knisa-dark-grey__0987394_pe817516_s5.jpg"
+       },
+       {
+        "altText": "A modern grey sofa, GLOSTAD, with sleek metal legs, providing comfortable seating. The sofa a minimalist design, suitable for small spaces.",
+        "type": "FUNCTIONAL_PRODUCT_IMAGE",
+        "url": "https://www.ikea.com/kw/en/images/products/glostad-2-seat-sofa-knisa-dark-grey__0987398_pe817518_s5.jpg"
+       },
+       {
+        "altText": "Black fabric sofa close-up, showing smooth texture, neat stitching, and sturdy wooden base.",
+        "type": "QUALITY_PRODUCT_IMAGE",
+        "url": "https://www.ikea.com/kw/en/images/products/glostad-2-seat-sofa-knisa-dark-grey__0987399_pe817519_s5.jpg"
+       },
+       {
+        "altText": "A black GLOSTAD sofa corner, illustrating its sleek design and high-quality fabric with sturdy cushions and clean stitching for durability.",
+        "type": "QUALITY_PRODUCT_IMAGE",
+        "url": "https://www.ikea.com/kw/en/images/products/glostad-2-seat-sofa-knisa-dark-grey__0950899_pe800743_s5.jpg"
+       }
+      ],
+      "id": "50489012",
+      "itemNoGlobal": "50489012",
+      "onlineSellable": true,
+      "lastChance": false,
+      "gprDescription": {
+       "numberOfVariants": 0,
+       "variants": []
+      },
+      "colors": [
+       {
+        "name": "grey",
+        "id": "10028",
+        "hex": "949494"
+       }
+      ],
+      "badge": {
+       "type": "TOP_SELLER",
+       "text": "Top seller"
+      },
+      "tag": "NONE",
+      "quickFacts": [
+       {
+        "type": "FIRMNESS",
+        "id": "47465",
+        "name": "Firm",
+        "typeName": "Firmness"
+       }
+      ],
+      "features": [],
+      "availability": [
+       {
+        "type2": "HOME_DELIVERY",
+        "status": "HIGH_IN_STOCK",
+        "text": "Available for delivery"
+       }
+      ],
+      "itemNo": "50489012",
+      "itemType": "ART",
+      "salesPrice": {
+       "currencyCode": "KWD",
+       "numeral": 47.99,
+       "current": {
+        "prefix": "KD",
+        "wholeNumber": "47",
+        "separator": ".",
+        "decimals": "990",
+        "suffix": "",
+        "isRegularCurrency": false,
+        "style": "SUPER"
+       },
+       "isBreathTaking": true,
+       "discount": "",
+       "tag": "NONE",
+       "priceText": "Price",
+       "tags": [],
+       "tagWithText": {
+        "tag": "NONE"
+       }
+      },
+      "contextualImageUrl": "https://www.ikea.com/kw/en/images/products/glostad-2-seat-sofa-knisa-dark-grey__0987393_pe817515_s5.jpg",
+      "contextualImageAlt": "A person sitting on a grey GLOSTAD sofa, arm on the padded armrest, showing comfort and easy assembly.",
+      "mainImageAlt": "Dark grey, compact GLOSTAD sofa with sleek design and metal legs.",
+      "businessStructure": {
+       "homeFurnishingBusinessName": "Living room seating",
+       "homeFurnishingBusinessNo": "01",
+       "productAreaName": "Sofas",
+       "productAreaNo": "0111",
+       "productRangeAreaName": "Sofas",
+       "productRangeAreaNo": "011"
+      },
+      "categoryPath": [
+       {
+        "name": "Sofas & armchairs",
+        "key": "700640"
+       },
+       {
+        "name": "Sofas",
+        "key": "fu003"
+       },
+       {
+        "name": "Two-seat sofas",
+        "key": "10668"
+       }
+      ],
+      "homeDelivery": "HIGH_IN_STOCK",
+      "validDesignText": "Knisa dark grey",
+      "heroBackoffData": {},
+      "optimizelyAttributes": {
+       "PRODUCT_TYPE": "standard"
+      }
+     },
+     "type": "PRODUCT",
+     "label": "Product",
+     "actionTokens": [],
+     "isBreakout": false
+    },
+    {
+     "metadata": "v1;2;PRODUCT;50435321;products_main;",
+     "product": {
+      "name": "HEMLINGBY",
+      "typeName": "2-seat sofa",
+      "itemMeasureReferenceText": "",
+      "mainImageUrl": "https://www.ikea.com/kw/en/images/products/hemlingby-2-seat-sofa-knisa-dark-grey__1577197_pe1033017_s5.jpg",
+      "pipUrl": "https://www.ikea.com/kw/en/p/hemlingby-2-seat-sofa-knisa-dark-grey-50435321/",
+      "filterClass": "sofas",
+      "allProductImage": [
+       {
+        "altText": "Dark grey, compact HEMLINGBY sofa; modern, sleek design.",
+        "type": "MAIN_PRODUCT_IMAGE",
+        "url": "https://www.ikea.com/kw/en/images/products/hemlingby-2-seat-sofa-knisa-dark-grey__1577197_pe1033017_s5.jpg"
+       },
+       {
+        "altText": "Grey HEMLINGBY sofa, brass lamp, side table, wall art, brown/grey pillows, white rug, black floor",
+        "type": "CONTEXT_PRODUCT_IMAGE",
+        "url": "https://www.ikea.com/kw/en/images/products/hemlingby-2-seat-sofa-knisa-dark-grey__0835072_pe736542_s5.jpg"
+       },
+       {
+        "altText": "Black sofa with dark grey, durable fabric cover, designed for small spaces. Ideal for limited areas, sturdy, and easy to maintain.",
+        "type": "FUNCTIONAL_PRODUCT_IMAGE",
+        "url": "https://www.ikea.com/kw/en/images/products/hemlingby-2-seat-sofa-knisa-dark-grey__0835069_pe736541_s5.jpg"
+       },
+       {
+        "altText": "Dark grey fabric sofa corner, neat stitching, durable texture.",
+        "type": "QUALITY_PRODUCT_IMAGE",
+        "url": "https://www.ikea.com/kw/en/images/products/hemlingby-2-seat-sofa-knisa-dark-grey__0835061_pe736540_s5.jpg"
+       }
+      ],
+      "id": "50435321",
+      "itemNoGlobal": "50435321",
+      "onlineSellable": true,
+      "lastChance": false,
+      "gprDescription": {
+       "numberOfVariants": 0,
+       "variants": []
+      },
+      "colors": [
+       {
+        "name": "grey",
+        "id": "10028",
+        "hex": "949494"
+       }
+      ],
+      "badge": {
+       "type": "TOP_SELLER",
+       "text": "Top seller"
+      },
+      "tag": "NONE",
+      "quickFacts": [],
+      "features": [],
+      "availability": [
+       {
+        "type2": "HOME_DELIVERY",
+        "status": "HIGH_IN_STOCK",
+        "text": "Available for delivery"
+       }
+      ],
+      "itemNo": "50435321",
+      "itemType": "ART",
+      "salesPrice": {
+       "currencyCode": "KWD",
+       "numeral": 59.99,
+       "current": {
+        "prefix": "KD",
+        "wholeNumber": "59",
+        "separator": ".",
+        "decimals": "990",
+        "suffix": "",
+        "isRegularCurrency": false,
+        "style": "SUPER"
+       },
+       "isBreathTaking": false,
+       "discount": "",
+       "tag": "NONE",
+       "priceText": "Price",
+       "tags": [],
+       "tagWithText": {
+        "tag": "NONE"
+       }
+      },
+      "contextualImageUrl": "https://www.ikea.com/kw/en/images/products/hemlingby-2-seat-sofa-knisa-dark-grey__0835072_pe736542_s5.jpg",
+      "contextualImageAlt": "Grey HEMLINGBY sofa, brass lamp, side table, wall art, brown/grey pillows, white rug, black floor",
+      "mainImageAlt": "Dark grey, compact HEMLINGBY sofa; modern, sleek design.",
+      "businessStructure": {
+       "homeFurnishingBusinessName": "Living room seating",
+       "homeFurnishingBusinessNo": "01",
+       "productAreaName": "Sofas",
+       "productAreaNo": "0111",
+       "productRangeAreaName": "Sofas",
+       "productRangeAreaNo": "011"
+      },
+      "categoryPath": [
+       {
+        "name": "Sofas & armchairs",
+        "key": "700640"
+       },
+       {
+        "name": "Sofas",
+        "key": "fu003"
+       },
+       {
+        "name": "Two-seat sofas",
+        "key": "10668"
+       }
+      ],
+      "homeDelivery": "HIGH_IN_STOCK",
+      "validDesignText": "Knisa dark grey",
+      "heroBackoffData": {},
+      "optimizelyAttributes": {
+       "PRODUCT_TYPE": "standard"
+      }
+     },
+     "type": "PRODUCT",
+     "label": "Product",
+     "actionTokens": [],
+     "isBreakout": false
+    }
+   ],
+   "sortOrders": {
+    "name": "Sort",
+    "values": [
+     {
+      "id": "RELEVANCE",
+      "name": "Best match",
+      "eventAction": "sort_by_relevance",
+      "selected": true
+     },
+     {
+      "id": "PRICE_LOW_TO_HIGH",
+      "name": "Price: low to high",
+      "eventAction": "sort_by_price_low",
+      "selected": false
+     },
+     {
+      "id": "PRICE_HIGH_TO_LOW",
+      "name": "Price: high to low",
+      "eventAction": "sort_by_price_high",
+      "selected": false
+     },
+     {
+      "id": "NEWEST",
+      "name": "Newest",
+      "eventAction": "sort_by_newest",
+      "selected": false
+     },
+     {
+      "id": "RATING",
+      "name": "Customer rating",
+      "eventAction": "sort_by_rating",
+      "selected": false
+     },
+     {
+      "id": "NAME_ASCENDING",
+      "name": "Name",
+      "eventAction": "sort_by_name",
+      "selected": false
+     },
+     {
+      "id": "MOST_POPULAR",
+      "name": "Most popular",
+      "eventAction": "sort_by_most_popular",
+      "selected": false
+     },
+     {
+      "id": "WIDTH",
+      "name": "Width",
+      "eventAction": "sort_by_width",
+      "selected": false
+     },
+     {
+      "id": "HEIGHT",
+      "name": "Height",
+      "eventAction": "sort_by_height",
+      "selected": false
+     },
+     {
+      "id": "DEPTH",
+      "name": "Depth",
+      "eventAction": "sort_by_depth",
+      "selected": false
+     }
+    ]
+   },
+   "metadata": {
+    "start": 0,
+    "end": 24,
+    "max": 2,
+    "itemsPerType": {
+     "PRODUCT": 34,
+     "PLANNER": 1
+    }
+   }
+  }
+ ]
+}
