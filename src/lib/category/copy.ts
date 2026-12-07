@@ -37,6 +37,7 @@ export interface CategoryCopy {
   sortLabel: string;
   sortRelevance: string;
   sortPrice: string;
+  sortPriceDesc: string;
   sortDrop: string;
   sortStores: string;
   clear: string;
@@ -71,6 +72,7 @@ const en: CategoryCopy = {
   sortLabel: "Sort",
   sortRelevance: "Best match",
   sortPrice: "Lowest price",
+  sortPriceDesc: "Highest price",
   sortDrop: "Biggest drop",
   sortStores: "Most stores",
   clear: "Clear all",
@@ -133,6 +135,7 @@ const ar: CategoryCopy = {
   sortLabel: "الترتيب",
   sortRelevance: "الأنسب",
   sortPrice: "الأقل سعرًا",
+  sortPriceDesc: "الأعلى سعرًا",
   sortDrop: "أكبر انخفاض",
   sortStores: "الأكثر متاجر",
   clear: "إزالة الكل",

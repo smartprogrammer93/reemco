@@ -3,7 +3,8 @@ import { EmptyState } from "@/components/ds";
 import { dealsCopy } from "@/lib/deals/copy";
 import { localeHref } from "@/lib/locale-url";
 import type { DealsView } from "@/lib/deals/view";
-import { DealRow } from "./DealRow";
+import { dealsBatchEndpoint, dealsHref } from "@/lib/deals/view";
+import { DealsList } from "./DealsList";
 
 /**
  * The deals page body (docs/specs/deals.md): the H1 and its validation line,
@@ -83,10 +84,20 @@ export function DealsBody({ view }: { view: DealsView }) {
             </ul>
           </section>
 
-          <section aria-label={view.h1} className="mt-4 flex flex-col gap-3">
-            {view.rows.map((row) => (
-              <DealRow key={row.productId} row={row} locale={view.locale} cta={copy.cta} />
-            ))}
+          <section aria-label={view.h1} className="mt-4">
+            <DealsList
+              locale={view.locale}
+              initialRows={view.rows}
+              initialPage={view.loadedThrough}
+              total={view.matchCount}
+              hasMore={view.hasMore}
+              endpoint={dealsBatchEndpoint(view)}
+              baseHref={localeHref(
+                view.locale,
+                dealsHref(view.route, { category: view.activeCategory }),
+              )}
+              cta={copy.cta}
+            />
           </section>
 
           <aside className="mt-6 flex gap-3 rounded-lg bg-brand-50 p-4 dark:bg-brand-950/40">
@@ -112,15 +123,6 @@ export function DealsBody({ view }: { view: DealsView }) {
               </p>
             </div>
           </aside>
-
-          <div className="mt-6 flex justify-center">
-            <LocaleLink
-              href={localeHref(view.locale, view.viewAllHref)}
-              className="inline-flex min-h-11 items-center justify-center rounded-md border border-line-strong bg-surface px-5 text-[13px] font-semibold text-ink hover:border-primary hover:text-primary"
-            >
-              {view.viewAllLabel}
-            </LocaleLink>
-          </div>
         </>
       )}
     </div>

@@ -76,8 +76,8 @@ function read(): DealsRead {
 describe("deals view", () => {
   it("computes the −% badge from now/was, not from the payload", () => {
     const view = buildDealsView(read(), parseDealsParams({}), "en", NOW_MS, "/deals");
-    expect(view.rows[0].badge).toBe("−9\u2009%");
-    expect(view.rows[1].badge).toBe("−18\u2009%");
+    expect(view.rows[0].badge).toBe("−18\u2009%");
+    expect(view.rows[1].badge).toBe("−9\u2009%");
     for (const row of view.rows) {
       expect(row.badge).toBe(`−${Math.round((1 - row.now / row.was) * 100)}\u2009%`);
     }
@@ -85,10 +85,10 @@ describe("deals view", () => {
 
   it("derives the relative timestamp from the server clock", () => {
     const view = buildDealsView(read(), parseDealsParams({}), "en", NOW_MS, "/deals");
-    expect(view.rows[0].dropLabel).toBe("Drop seen 3 hr ago");
-    expect(view.rows[1].dropLabel).toBe("Drop seen 6 hr ago");
+    expect(view.rows[0].dropLabel).toBe("Drop seen 6 hr ago");
+    expect(view.rows[1].dropLabel).toBe("Drop seen 3 hr ago");
     const ar = buildDealsView(read(), parseDealsParams({}), "ar", NOW_MS, "/ar/deals");
-    expect(ar.rows[0].dropLabel).toBe("انخفض السعر قبل 3 ساعات");
+    expect(ar.rows[0].dropLabel).toBe("انخفض السعر قبل 6 ساعات");
   });
 
   it("states the real catalog age in the freshness line", () => {
@@ -96,7 +96,7 @@ describe("deals view", () => {
     expect(view.freshnessLabel).toBe("updated 1 hr ago");
   });
 
-  it("filters by category and keeps the unfiltered total for View all", () => {
+  it("filters by category and keeps the unfiltered total", () => {
     const filtered = buildDealsView(
       read(),
       parseDealsParams({ category: "phones" }),
@@ -106,7 +106,7 @@ describe("deals view", () => {
     );
     expect(filtered.rows).toHaveLength(1);
     expect(filtered.total).toBe(2);
-    expect(filtered.viewAllLabel).toBe("View all 2 drops");
+    expect(filtered.matchCount).toBe(1);
     expect(filtered.chips.find((chip) => chip.slug === "phones")?.active).toBe(true);
   });
 
@@ -188,7 +188,7 @@ describe("deals view — grocery and unplaced chips", () => {
 
     const all = buildDealsView(data, parseDealsParams({}), "en", NOW_MS, "/deals");
     expect(all.total).toBe(2);
-    expect(all.viewAllLabel).toBe("View all 2 drops");
+    expect(all.matchCount).toBe(2);
     expect(all.chips.find((chip) => chip.slug === "grocery")?.count).toBe(1);
     expect(all.chips.find((chip) => chip.slug === "other")?.label).toBe("Other products");
 
@@ -199,5 +199,37 @@ describe("deals view — grocery and unplaced chips", () => {
     const otherView = buildDealsView(data, parseDealsParams({ category: "other" }), "en", NOW_MS, "/deals");
     expect(otherView.rows.map((row) => row.title)).toEqual(["iTunes Gift Card 10 KWD"]);
     expect(otherView.empty).toBe(false);
+  });
+});
+
+describe("deals view — infinite-scroll batches", () => {
+  it("paints batches 1..N and keeps them disjoint", () => {
+    const base = read().drops[0];
+    const drops = Array.from({ length: 30 }, (_, i) => ({
+      ...base,
+      product: {
+        ...base.product,
+        id: `deal-${String(i).padStart(3, "0")}`,
+        slug: `deal-${i}`,
+        titleEn: `Acme Deal G${String(i).padStart(3, "0")}`,
+      },
+      offer: { ...base.offer, id: `offer-${String(i).padStart(3, "0")}` },
+      dropPercent: 10 + (i % 5),
+    }));
+    const data = { ...read(), drops, total: 30, categories: [] };
+    const second = buildDealsView(data, parseDealsParams({ page: "2" }), "en", NOW_MS, "/deals");
+    expect(second.rows).toHaveLength(24);
+    expect(second.loadedThrough).toBe(2);
+    expect(second.hasMore).toBe(true);
+    const ids = second.rows.map((row) => row.productId);
+    expect(new Set(ids).size).toBe(ids.length);
+    const dropsSeen = second.rows.map((row) => row.dropPercent);
+    for (let i = 1; i < dropsSeen.length; i += 1) {
+      expect(dropsSeen[i]).toBeLessThanOrEqual(dropsSeen[i - 1]);
+    }
+    const all = buildDealsView(data, parseDealsParams({ page: "9" }), "en", NOW_MS, "/deals");
+    expect(all.loadedThrough).toBe(3);
+    expect(all.hasMore).toBe(false);
+    expect(all.rows).toHaveLength(30);
   });
 });

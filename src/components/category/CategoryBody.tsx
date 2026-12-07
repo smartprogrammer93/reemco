@@ -2,9 +2,9 @@ import { EmptyState } from "@/components/ds";
 import { categoryCopy } from "@/lib/category/copy";
 import { localeHref } from "@/lib/locale-url";
 import type { CategoryView } from "@/lib/category/view";
-import { categoryViewHref } from "@/lib/category/view";
+import { categoryBatchEndpoint, categoryViewHref } from "@/lib/category/view";
 import { CategoryControls, CategoryFacetRail } from "./CategoryControls";
-import { CategoryGrid, CategoryShowMore } from "./CategoryGrid";
+import { CategoryGrid } from "./CategoryGrid";
 
 /**
  * The category body: the quiet count line, the facet controls (sheet at 375,
@@ -45,21 +45,23 @@ export function CategoryBody({ view }: { view: CategoryView }) {
           >
             {copy.topTitle.replace("{category}", view.name)}
           </h2>
-          <CategoryGrid view={view} />
-          {view.matchCount > view.cards.length && (
-            <div className="mt-4">
-              <CategoryShowMore
-                view={view}
-                href={categoryViewHref({
-                  locale: view.locale,
-                  slug: view.slug,
-                  filters: view.activeFilters,
-                  sort: view.sort,
-                  showAll: true,
-                })}
-              />
-            </div>
-          )}
+          <CategoryGrid
+            locale={view.locale}
+            initialCards={view.cards}
+            initialPage={view.loadedThrough}
+            total={view.matchCount}
+            hasMore={view.hasMore}
+            endpoint={categoryBatchEndpoint(view)}
+            baseHref={localeHref(
+              view.locale,
+              categoryViewHref({
+                locale: view.locale,
+                slug: view.slug,
+                filters: view.activeFilters,
+                sort: view.sort,
+              }),
+            )}
+          />
         </div>
       </div>
     </section>

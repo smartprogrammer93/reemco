@@ -89,6 +89,7 @@ export function CategoryControls({
           >
             <option value="relevance">{copy.sortRelevance}</option>
             <option value="price">{copy.sortPrice}</option>
+            <option value="price_desc">{copy.sortPriceDesc}</option>
             <option value="drop">{copy.sortDrop}</option>
             <option value="stores">{copy.sortStores}</option>
           </select>

@@ -131,4 +131,42 @@ describe("category view", () => {
     expect(view.guide).toHaveLength(3);
     expect(view.heroSentence).toContain("Kuwait");
   });
+
+  it("paints batches 1..N and keeps them disjoint on a tied price", () => {
+    const many: CategoryRead = {
+      ...read(),
+      total: 60,
+      products: Array.from({ length: 60 }, (_, i) => ({
+        id: `product-${String(i).padStart(3, "0")}`,
+        slug: `product-${i}`,
+        titleEn: `Acme Gadget G${String(i).padStart(3, "0")}`,
+        titleAr: null,
+        brand: "Acme",
+        storeCount: 1,
+        offerCount: 1,
+        lowestTotalKwd: "100.000",
+        imageUrl: null,
+        categorySlug: "laptops",
+        stores: ["Xcite"],
+        official: false,
+        deliveryToday: false,
+        wasPriceKwd: null,
+      })),
+    };
+    const second = buildCategoryView(
+      many,
+      parseCategoryParams({ sort: "price_desc", page: "2" }),
+      "en",
+      NOW_MS,
+    );
+    expect(second.cards).toHaveLength(48);
+    expect(second.hasMore).toBe(true);
+    expect(second.loadedThrough).toBe(2);
+    const ids = second.cards.map((card) => card.id);
+    expect(new Set(ids).size).toBe(ids.length);
+    const prices = second.cards.map((card) => card.price);
+    for (let i = 1; i < prices.length; i += 1) {
+      expect(prices[i]).toBeLessThanOrEqual(prices[i - 1]);
+    }
+  });
 });

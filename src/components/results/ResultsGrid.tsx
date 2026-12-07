@@ -1,10 +1,14 @@
+"use client";
+
 import { ProductCard } from "@/components/ds";
-import type { ResultsView } from "@/lib/results/view";
-import { resultsHref } from "@/lib/results/view";
+import type { Locale } from "@/components/ds/format";
+import { LoadMore } from "@/components/infinite/LoadMore";
+import { useInfiniteBatches } from "@/components/infinite/use-infinite-batches";
+import type { ResultCard } from "@/lib/results/view";
 
 const copy = {
-  en: { grid: "Search results", more: "Show more products" },
-  ar: { grid: "نتائج البحث", more: "عرض المزيد من المنتجات" },
+  en: { grid: "Search results" },
+  ar: { grid: "نتائج البحث" },
 } as const;
 
 /**
@@ -12,19 +16,54 @@ const copy = {
  * the exact ProductCard anatomy from the design system (real image or category
  * fallback, two-line title, "from" price, store count, top three store marks,
  * deal flag, grouped-variant chip). One family card per product family.
+ *
+ * The server paints the batches the URL asked for (`?page=N` = loaded through
+ * N). The client appends the next batch in place as the shopper nears the
+ * bottom, keeps the URL in step with replaceState, and falls back to the plain
+ * anchor for crawlers, no-JS and a failed fetch.
  */
-export function ResultsGrid({ view }: { view: ResultsView }) {
-  const t = copy[view.locale];
+export function ResultsGrid({
+  locale,
+  initialCards,
+  initialPage,
+  total,
+  hasMore,
+  endpoint,
+  baseHref,
+  imageWeightBytes = 0,
+}: {
+  locale: Locale;
+  initialCards: ResultCard[];
+  initialPage: number;
+  total: number;
+  hasMore: boolean;
+  endpoint: string;
+  baseHref: string;
+  imageWeightBytes?: number;
+}) {
+  const t = copy[locale];
+  const pager = useInfiniteBatches<ResultCard>({
+    initialItems: initialCards,
+    initialPage,
+    initialTotal: total,
+    initialHasMore: hasMore,
+    endpoint,
+    baseHref,
+    locale,
+    idOf: (card) => card.id,
+  });
+
   return (
     <section aria-label={t.grid} className="flex flex-col gap-5">
       <ul
         className="grid grid-cols-2 gap-3 lg:grid-cols-4 lg:gap-5"
-        data-image-weight-bytes={view.imageWeightBytes ?? 0}
+        data-image-weight-bytes={imageWeightBytes}
+        data-product-count={pager.items.length}
       >
-        {view.cards.map((card, index) => (
+        {pager.items.map((card, index) => (
           <li key={card.id} className="min-w-0">
             <ProductCard
-              locale={view.locale}
+              locale={locale}
               productId={card.id}
               href={card.href}
               brand={card.brand}
@@ -48,24 +87,18 @@ export function ResultsGrid({ view }: { view: ResultsView }) {
           </li>
         ))}
       </ul>
-      {view.page < view.pageCount && (
-        <div className="flex justify-center">
-          <a
-            href={resultsHref({
-              locale: view.locale,
-              query: view.query,
-              page: view.page + 1,
-              sort: view.sort,
-              filters: view.activeFilters,
-              showOutOfStock: view.showOutOfStock,
-              probe: view.probe,
-            })}
-            className="inline-flex min-h-11 items-center justify-center rounded-md border border-line-strong bg-surface px-5 text-[13px] font-semibold text-ink hover:border-primary hover:text-primary"
-          >
-            {t.more}
-          </a>
-        </div>
-      )}
+      <LoadMore
+        locale={locale}
+        nextHref={pager.nextHref}
+        hasMore={pager.hasMore}
+        loading={pager.loading}
+        announcement={pager.announcement}
+        total={pager.total}
+        sentinelRef={pager.sentinelRef}
+        onLoad={pager.loadMore}
+        variant="card"
+        plateSrc="/design/categories/home.svg"
+      />
     </section>
   );
 }

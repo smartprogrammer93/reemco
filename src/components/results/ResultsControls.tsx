@@ -13,6 +13,7 @@ const copy = {
     sort: "Sort results",
     relevance: "Relevance",
     price: "Lowest price",
+    priceDesc: "Highest price",
     drop: "Biggest drop",
     stores: "Most stores",
     apply: "Show results",
@@ -23,6 +24,7 @@ const copy = {
     sort: "ترتيب النتائج",
     relevance: "الأنسب",
     price: "الأقل سعرًا",
+    priceDesc: "الأعلى سعرًا",
     drop: "أكبر انخفاض",
     stores: "الأكثر متاجر",
     apply: "عرض النتائج",
@@ -33,6 +35,7 @@ const copy = {
 const SORT_LABELS: Record<ResultSort, keyof (typeof copy)["en"]> = {
   relevance: "relevance",
   price: "price",
+  price_desc: "priceDesc",
   drop: "drop",
   stores: "stores",
 };
@@ -132,6 +135,7 @@ export function ResultsControls({
         >
           <option value="relevance">{t.relevance}</option>
           <option value="price">{t.price}</option>
+          <option value="price_desc">{t.priceDesc}</option>
           <option value="drop">{t.drop}</option>
           <option value="stores">{t.stores}</option>
         </select>

@@ -22,7 +22,6 @@ export interface DealsCopy {
   cta: string;
   validationTitle: string;
   validationBody: string;
-  viewAll: string;
   emptyTitle: string;
   emptyBody: string;
   emptyAction: string;
@@ -45,7 +44,6 @@ const en: DealsCopy = {
   validationTitle: "How we validate a drop",
   validationBody:
     "We only show a was-price that we observed ourselves in the last 30 days. A retailer's own strikethrough is ignored.",
-  viewAll: "View all {count}",
   emptyTitle: "No verified drops today — check back after 6 pm",
   emptyBody:
     "We only list a drop when we watched the price fall ourselves. Browse the catalog while you wait.",
@@ -69,7 +67,6 @@ const ar: DealsCopy = {
   validationTitle: "كيف نتحقق من الانخفاض",
   validationBody:
     "نعرض فقط سعرًا سابقًا رصدناه بأنفسنا خلال آخر 30 يومًا. شطب المتجر وحده لا يُحتسب.",
-  viewAll: "عرض كل {count}",
   emptyTitle: "لا انخفاضات موثقة اليوم — تحقق بعد الساعة 6 مساءً",
   emptyBody:
     "لا ندرج انخفاضًا إلا إذا رصدنا هبوط السعر بأنفسنا. تصفح الكتالوج أثناء الانتظار.",

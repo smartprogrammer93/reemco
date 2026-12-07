@@ -39,10 +39,12 @@ import type { CountryCode } from "@/lib/country";
 /** An offer older than this never sets a live price, a store count or a deal. */
 export const OFFER_MAX_AGE_MS = 48 * 60 * 60 * 1000;
 
-/** Cards per page (the spec's "Show more after 8"). */
-export const RESULTS_PAGE_SIZE = 8;
+/** Cards per batch. 24 divides by 2 (375 px) and 4 (1440 px), and is the one
+ *  number the server render, the sentinel fetch and the "loaded through N"
+ *  URL contract all agree on. */
+export const RESULTS_PAGE_SIZE = 24;
 
-export type ResultSort = "relevance" | "price" | "drop" | "stores";
+export type ResultSort = "relevance" | "price" | "price_desc" | "drop" | "stores";
 
 export type ResultStore = { name: string; markSrc?: string };
 
@@ -95,7 +97,11 @@ export type ResultFacet = { id: string; label: string; options: ResultFacetOptio
 export type ResultsView = {
   query: string;
   locale: Locale;
+  /** "Loaded through" this batch: a cold `?page=3` paints batches 1–3. */
   page: number;
+  loadedThrough: number;
+  pageSize: number;
+  hasMore: boolean;
   sort: ResultSort;
   total: number;
   pageCount: number;
@@ -372,7 +378,11 @@ function toCard(
   probe: string | null,
   catalog = false,
 ): ResultCard {
-  const sorted = [...group.members].sort((a, b) => a.price - b.price);
+  // A tied price must still pick one lead, or the card id could change between
+  // requests and a batch boundary would move. The id is the tiebreak.
+  const sorted = [...group.members].sort(
+    (a, b) => a.price - b.price || a.product.productId.localeCompare(b.product.productId),
+  );
   const lead = sorted[0];
   const product = lead.product;
   const fields = canonicalFields(product.title);
@@ -655,17 +665,31 @@ function buildFacets(
     .filter((facet) => facet.options.length > 0);
 }
 
+/** In-stock rows first on every sort (out-of-stock stays at the end), then the
+ *  sort's own key. The product id is the final tiebreak, so the cumulative
+ *  slice is stable across requests and two batches can never overlap or skip. */
 function sortCards(cards: ResultCard[], sort: ResultSort): ResultCard[] {
+  const stockFirst = (a: ResultCard, b: ResultCard) =>
+    a.inStock === b.inStock ? 0 : a.inStock ? -1 : 1;
+  const tie = (a: ResultCard, b: ResultCard) => a.id.localeCompare(b.id);
   const sorted = [...cards];
   switch (sort) {
     case "price":
-      return sorted.sort((a, b) => a.price - b.price || a.id.localeCompare(b.id));
+      return sorted.sort((a, b) => stockFirst(a, b) || a.price - b.price || tie(a, b));
+    case "price_desc":
+      return sorted.sort((a, b) => stockFirst(a, b) || b.price - a.price || tie(a, b));
     case "drop":
-      return sorted.sort((a, b) => b.dropPercent - a.dropPercent || a.price - b.price || a.id.localeCompare(b.id));
+      return sorted.sort(
+        (a, b) => stockFirst(a, b) || b.dropPercent - a.dropPercent || a.price - b.price || tie(a, b),
+      );
     case "stores":
-      return sorted.sort((a, b) => b.storeCount - a.storeCount || a.price - b.price || a.id.localeCompare(b.id));
+      return sorted.sort(
+        (a, b) => stockFirst(a, b) || b.storeCount - a.storeCount || a.price - b.price || tie(a, b),
+      );
     default:
-      return sorted.sort((a, b) => a.relevance - b.relevance || a.price - b.price || a.id.localeCompare(b.id));
+      return sorted.sort(
+        (a, b) => stockFirst(a, b) || a.relevance - b.relevance || a.price - b.price || tie(a, b),
+      );
   }
 }
 
@@ -706,8 +730,9 @@ export function buildResultsView(
   shelf.forEach((product, index) => relevanceOf.set(product.productId, index));
   const families = groupFamilies(shelf, nowMs);
   const allCards = families.map((group, index) => {
-    const best = Math.min(...group.members.map((member) => member.price));
-    const lead = group.members.find((member) => member.price === best) ?? group.members[0];
+    const lead = [...group.members].sort(
+      (a, b) => a.price - b.price || a.product.productId.localeCompare(b.product.productId),
+    )[0];
     return toCard(group, relevanceOf.get(lead.product.productId) ?? index, locale, query, probe, catalog);
   });
 
@@ -715,8 +740,11 @@ export function buildResultsView(
   const sorted = sortCards(filtered, params.sort);
   const total = sorted.length;
   const pageCount = Math.max(1, Math.ceil(total / RESULTS_PAGE_SIZE));
-  const page = Math.min(Math.max(1, params.page), pageCount);
-  const cards = sorted.slice((page - 1) * RESULTS_PAGE_SIZE, page * RESULTS_PAGE_SIZE);
+  // `page` means "loaded through N": the document carries batches 1..N so a
+  // shared link reproduces the whole visible list, and the client appends the
+  // next batch without replacing what the shopper already saw.
+  const loadedThrough = Math.min(Math.max(1, params.page), pageCount);
+  const cards = sorted.slice(0, loadedThrough * RESULTS_PAGE_SIZE);
 
   const stores = new Set<string>();
   let newestMs: number | undefined;
@@ -736,7 +764,10 @@ export function buildResultsView(
   return {
     query,
     locale,
-    page,
+    page: loadedThrough,
+    loadedThrough,
+    pageSize: RESULTS_PAGE_SIZE,
+    hasMore: loadedThrough < pageCount,
     sort: params.sort,
     total,
     pageCount,
@@ -771,7 +802,9 @@ export function parseResultsParams(
   };
   const sortRaw = typeof raw.sort === "string" ? raw.sort : "";
   const sort: ResultSort =
-    sortRaw === "price" || sortRaw === "drop" || sortRaw === "stores" ? sortRaw : "relevance";
+    sortRaw === "price" || sortRaw === "price_desc" || sortRaw === "drop" || sortRaw === "stores"
+      ? sortRaw
+      : "relevance";
   const pageRaw = typeof raw.page === "string" ? Number(raw.page) : 1;
   const page = Number.isInteger(pageRaw) && pageRaw > 0 ? pageRaw : 1;
   return {
@@ -812,6 +845,27 @@ export function resultsHref(input: {
   if (input.showOutOfStock) params.set("stock", "all");
   const qs = params.toString();
   return withProbe(localeHref(input.locale, `/results${qs ? `?${qs}` : ""}`), input.probe);
+}
+
+/**
+ * The one batch endpoint the sentinel fetches. It carries the exact view the
+ * page rendered (query, sort, filters, stock, locale, probe) so an appended
+ * batch cannot drift from the first server render; the client only adds
+ * `page`.
+ */
+export function resultsBatchEndpoint(
+  view: Pick<ResultsView, "locale" | "query" | "sort" | "activeFilters" | "showOutOfStock" | "probe">,
+): string {
+  const params = new URLSearchParams({ surface: "results" });
+  if (view.query) params.set("q", view.query);
+  if (view.sort !== "relevance") params.set("sort", view.sort);
+  for (const [id, values] of Object.entries(view.activeFilters)) {
+    if (values.length > 0) params.set(id, values.join(","));
+  }
+  if (view.showOutOfStock) params.set("stock", "all");
+  params.set("l", view.locale);
+  if (view.probe) params.set("probe", view.probe);
+  return `/api/listing?${params.toString()}`;
 }
 
 /** Toggle one facet value in the addressable filter set. */

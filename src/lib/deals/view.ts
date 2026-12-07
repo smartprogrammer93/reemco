@@ -19,7 +19,7 @@ import { categoryBySlug, categorySlugForTitle } from "@/lib/categories";
 import { categoryArtOf, retailerMarkSrc } from "@/lib/results/view";
 import { localizedAgeFor, localizedUpdatedFor } from "@/lib/relative-time";
 import { discountPercent } from "@/components/ds/format";
-import { dealsCopy, dropCountLabel, fillDealsCopy } from "@/lib/deals/copy";
+import { dealsCopy, fillDealsCopy } from "@/lib/deals/copy";
 import type { Locale } from "@/lib/i18n";
 import type { DealRow, DealsRead } from "@/lib/catalog/deals-read";
 
@@ -59,9 +59,14 @@ export interface DealsView {
   activeCategory: string | null;
   /** The whole deduped validated set, before any category filter (D-12). */
   total: number;
+  /** Rows after the active category filter; drives the end line. */
+  matchCount: number;
+  /** "Loaded through" this batch: a cold `?page=3` paints batches 1–3. */
+  page: number;
+  loadedThrough: number;
+  pageSize: number;
+  hasMore: boolean;
   freshnessLabel: string;
-  viewAllHref: string;
-  viewAllLabel: string;
   validationTitle: string;
   validationBody: string;
   emptyTitle: string;
@@ -73,6 +78,9 @@ export interface DealsView {
 
 export interface DealsParams {
   category: string | null;
+  /** "Loaded through" N, matching the results URL contract. */
+  page: number;
+  /** Legacy `?all=1`: paint every batch at once. */
   all: boolean;
 }
 
@@ -80,13 +88,16 @@ export function parseDealsParams(
   raw: Record<string, string | string[] | undefined>,
 ): DealsParams {
   const categoryRaw = typeof raw.category === "string" ? raw.category.trim() : "";
+  const pageRaw = typeof raw.page === "string" ? Number(raw.page) : 1;
+  const page = Number.isInteger(pageRaw) && pageRaw > 0 ? pageRaw : 1;
   return {
     category: categoryRaw || null,
+    page,
     all: raw.all === "1" || raw.all === "true",
   };
 }
 
-/** Rows on the first view; "View all" reveals the rest up to the read cap. */
+/** Rows per batch; the deals row is a large 375 px row, so 12 is the batch. */
 export const DEALS_PAGE_SIZE = 12;
 
 /** Synthetic chip slug for a drop the title guard cannot place. */
@@ -94,13 +105,24 @@ export const OTHER_CHIP = "other";
 
 export function dealsHref(
   route: string,
-  input: { category?: string | null; all?: boolean } = {},
+  input: { category?: string | null; page?: number; all?: boolean } = {},
 ): string {
   const params = new URLSearchParams();
   if (input.category) params.set("category", input.category);
+  if (input.page !== undefined && input.page > 1) params.set("page", String(input.page));
   if (input.all) params.set("all", "1");
   const qs = params.toString();
   return `${route}${qs ? `?${qs}` : ""}`;
+}
+
+/** The one batch endpoint the deals sentinel fetches; the client adds `page`. */
+export function dealsBatchEndpoint(
+  view: Pick<DealsView, "locale" | "route" | "activeCategory">,
+): string {
+  const params = new URLSearchParams({ surface: "deals", route: view.route });
+  if (view.activeCategory) params.set("category", view.activeCategory);
+  params.set("l", view.locale);
+  return `/api/listing?${params.toString()}`;
 }
 
 function normalizeTitleKey(title: string): string {
@@ -176,9 +198,17 @@ export function buildDealsView(
   route: string,
 ): DealsView {
   const copy = dealsCopy(locale);
-  const allRows = dedupeByTitle(
-    read.drops.map((row) => toRow(row, locale, nowMs)).filter((row): row is DealsRowView => row !== null),
-  );
+  // Biggest drop first with a stable id tiebreak, so the cumulative batch slice
+  // is deterministic and two batches can never overlap or skip a row.
+  const ordered = read.drops
+    .map((row) => toRow(row, locale, nowMs))
+    .filter((row): row is DealsRowView => row !== null)
+    .sort(
+      (a, b) =>
+        b.dropPercent - a.dropPercent ||
+        a.productId.localeCompare(b.productId),
+    );
+  const allRows = dedupeByTitle(ordered);
 
   // Chips come from the same validated set, so a chip never points at an empty
   // category (D-12). A chip with zero drops is simply absent. A row the title
@@ -206,7 +236,12 @@ export function buildDealsView(
           : row.categorySlug === params.category,
       )
     : allRows;
-  const display = params.all ? filtered : filtered.slice(0, DEALS_PAGE_SIZE);
+  const pageCount = Math.max(1, Math.ceil(filtered.length / DEALS_PAGE_SIZE));
+  // `page` means "loaded through N": a cold `?page=3` paints batches 1–3.
+  const loadedThrough = params.all
+    ? pageCount
+    : Math.min(Math.max(1, params.page), pageCount);
+  const display = filtered.slice(0, loadedThrough * DEALS_PAGE_SIZE);
 
   const updatedMs = read.catalogUpdatedAt ? Date.parse(read.catalogUpdatedAt) : NaN;
   const freshnessLabel = Number.isFinite(updatedMs)
@@ -222,9 +257,12 @@ export function buildDealsView(
     chips,
     activeCategory: params.category,
     total: allRows.length,
+    matchCount: filtered.length,
+    page: loadedThrough,
+    loadedThrough,
+    pageSize: DEALS_PAGE_SIZE,
+    hasMore: loadedThrough < pageCount,
     freshnessLabel,
-    viewAllHref: dealsHref(route, { all: true }),
-    viewAllLabel: fillDealsCopy(copy.viewAll, { count: dropCountLabel(allRows.length, locale) }),
     validationTitle: copy.validationTitle,
     validationBody: copy.validationBody,
     emptyTitle: copy.emptyTitle,

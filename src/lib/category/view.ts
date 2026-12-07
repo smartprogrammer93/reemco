@@ -27,7 +27,7 @@ import { categoryCopy, fillCategoryCopy, guideFor, kuwaitStorePhrase, productCou
 import type { Locale } from "@/lib/i18n";
 import type { CatalogCategory, CategoryProduct, CategoryRead } from "@/lib/catalog/categories-read";
 
-export type CategorySort = "relevance" | "price" | "drop" | "stores";
+export type CategorySort = "relevance" | "price" | "price_desc" | "drop" | "stores";
 
 export interface CategoryStore {
   name: string;
@@ -81,7 +81,12 @@ export interface CategoryView {
   /** Distinct Kuwait retailers behind the rows shown. */
   storeCount: number;
   cards: CategoryCard[];
-  /** Rows before the display cap; drives the "Show more" link. */
+  /** "Loaded through" this batch: a cold `?page=3` paints batches 1–3. */
+  page: number;
+  loadedThrough: number;
+  pageSize: number;
+  hasMore: boolean;
+  /** Rows after filtering; drives the "Show more" control and the end line. */
   matchCount: number;
   facets: CategoryFacet[];
   activeFilters: Record<string, string[]>;
@@ -103,11 +108,14 @@ export interface CategoryView {
 export interface CategoryParams {
   filters: Record<string, string[]>;
   sort: CategorySort;
+  /** "Loaded through" N, matching the results URL contract. */
+  page: number;
+  /** Legacy `?all=1`: paint every batch at once. */
   showAll: boolean;
 }
 
-/** Display cap before the Results "Show more" rule applies. */
-const PAGE_SIZE = 24;
+/** Cards per batch: 24 divides by 2 (375 px) and 4 (1440 px). */
+export const CATEGORY_PAGE_SIZE = 24;
 /** The catalog read cap; facets are built over the whole fresh set. */
 export const CATEGORY_READ_LIMIT = 100;
 
@@ -157,12 +165,17 @@ export function parseCategoryParams(
 ): CategoryParams {
   const sortRaw = typeof raw.sort === "string" ? raw.sort : "";
   const sort: CategorySort =
-    sortRaw === "price" || sortRaw === "drop" || sortRaw === "stores" ? sortRaw : "relevance";
+    sortRaw === "price" || sortRaw === "price_desc" || sortRaw === "drop" || sortRaw === "stores"
+      ? sortRaw
+      : "relevance";
+  const pageRaw = typeof raw.page === "string" ? Number(raw.page) : 1;
+  const page = Number.isInteger(pageRaw) && pageRaw > 0 ? pageRaw : 1;
   const filters: Record<string, string[]> = {};
   for (const id of FACET_IDS) filters[id] = readList(raw[id]);
   return {
     filters,
     sort,
+    page,
     showAll: raw.all === "1" || raw.all === "true",
   };
 }
@@ -172,6 +185,7 @@ export function categoryViewHref(input: {
   slug: string;
   filters?: Record<string, string[]>;
   sort?: CategorySort;
+  page?: number;
   showAll?: boolean;
 }): string {
   const params = new URLSearchParams();
@@ -179,9 +193,23 @@ export function categoryViewHref(input: {
   for (const [id, values] of Object.entries(input.filters ?? {})) {
     if (values.length > 0) params.set(id, values.join(","));
   }
+  if (input.page !== undefined && input.page > 1) params.set("page", String(input.page));
   if (input.showAll) params.set("all", "1");
   const qs = params.toString();
   return `/c/${input.slug}${qs ? `?${qs}` : ""}`;
+}
+
+/** The one batch endpoint the category sentinel fetches; the client adds `page`. */
+export function categoryBatchEndpoint(
+  view: Pick<CategoryView, "locale" | "slug" | "sort" | "activeFilters">,
+): string {
+  const params = new URLSearchParams({ surface: "category", slug: view.slug });
+  if (view.sort !== "relevance") params.set("sort", view.sort);
+  for (const [id, values] of Object.entries(view.activeFilters)) {
+    if (values.length > 0) params.set(id, values.join(","));
+  }
+  params.set("l", view.locale);
+  return `/api/listing?${params.toString()}`;
 }
 
 export function toggleCategoryFacet(
@@ -401,15 +429,21 @@ function buildFacets(
 }
 
 function sortCards(cards: CategoryCard[], sort: CategorySort): CategoryCard[] {
+  // The id is the final tiebreak on every sort, so the cumulative slice is
+  // stable and two batches can never overlap or skip a row.
+  const tie = (a: CategoryCard, b: CategoryCard) => a.id.localeCompare(b.id);
+  const sorted = [...cards];
   switch (sort) {
     case "price":
-      return [...cards].sort((a, b) => a.price - b.price);
+      return sorted.sort((a, b) => a.price - b.price || tie(a, b));
+    case "price_desc":
+      return sorted.sort((a, b) => b.price - a.price || tie(a, b));
     case "drop":
-      return [...cards].sort((a, b) => (b.dropPercent ?? 0) - (a.dropPercent ?? 0));
+      return sorted.sort((a, b) => (b.dropPercent ?? 0) - (a.dropPercent ?? 0) || tie(a, b));
     case "stores":
-      return [...cards].sort((a, b) => b.storeCount - a.storeCount || a.price - b.price);
+      return sorted.sort((a, b) => b.storeCount - a.storeCount || a.price - b.price || tie(a, b));
     default:
-      return [...cards];
+      return sorted;
   }
 }
 
@@ -468,7 +502,13 @@ export function buildCategoryView(
 
   const guide = guideForView(slug, locale, name, facets, filtered.length > 0 ? filtered : allCards);
   const total = read.total;
-  const display = params.showAll ? filtered : filtered.slice(0, PAGE_SIZE);
+  const pageCount = Math.max(1, Math.ceil(filtered.length / CATEGORY_PAGE_SIZE));
+  // `page` means "loaded through N", so a shared link reproduces the whole
+  // visible list and the client appends the next batch in place.
+  const loadedThrough = params.showAll
+    ? pageCount
+    : Math.min(Math.max(1, params.page), pageCount);
+  const display = filtered.slice(0, loadedThrough * CATEGORY_PAGE_SIZE);
   const officialAvailable = allCards.some((card) => card.official);
 
   return {
@@ -478,6 +518,10 @@ export function buildCategoryView(
     total,
     storeCount: stores.size,
     cards: display,
+    page: loadedThrough,
+    loadedThrough,
+    pageSize: CATEGORY_PAGE_SIZE,
+    hasMore: loadedThrough < pageCount,
     matchCount: filtered.length,
     facets,
     activeFilters: params.filters,

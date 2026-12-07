@@ -191,4 +191,60 @@ describe("results URL contract", () => {
     expect(href).toContain("sort=price");
     expect(href).not.toContain("brand=");
   });
+
+  it("accepts the addressable price_desc sort", () => {
+    expect(parseResultsParams({ sort: "price_desc" }, false).sort).toBe("price_desc");
+  });
+});
+
+describe("infinite-scroll batches", () => {
+  // 60 distinct families at one tied price: the hardest case for a batch
+  // boundary. The id tiebreak is what keeps batches disjoint.
+  const tied = {
+    products: Array.from({ length: 80 }, (_, i) =>
+      product({
+        productId: `gadget-${String(i).padStart(3, "0")}`,
+        title: `Acme Gadget G${String(i).padStart(3, "0")}`,
+        offers: [offer("Xcite", 100)],
+      }),
+    ),
+  };
+
+  it("paints batches 1..N for a cold ?page=3 and keeps the batches disjoint", () => {
+    const first = buildResultsView(tied, { ...params, query: "gadget", page: 1 }, "en", NOW);
+    expect(first.cards).toHaveLength(24);
+    expect(first.hasMore).toBe(true);
+    const third = buildResultsView(tied, { ...params, query: "gadget", page: 3 }, "en", NOW);
+    expect(third.cards).toHaveLength(72);
+    expect(third.loadedThrough).toBe(3);
+    // The tail of page 3 is exactly batch 3: batch 2's ids are not repeated.
+    const batch2 = third.cards.slice(24, 48).map((card) => card.id);
+    const batch3 = third.cards.slice(48, 72).map((card) => card.id);
+    expect(new Set([...batch2, ...batch3]).size).toBe(48);
+    expect(batch2.some((id) => batch3.includes(id))).toBe(false);
+  });
+
+  it("sorts highest price first on a tied price, with a stable id tiebreak", () => {
+    const view = buildResultsView(
+      tied,
+      { ...params, query: "gadget", sort: "price_desc", page: 2 },
+      "en",
+      NOW,
+    );
+    expect(view.cards).toHaveLength(48);
+    const prices = view.cards.map((card) => card.price);
+    for (let i = 1; i < prices.length; i += 1) {
+      expect(prices[i]).toBeLessThanOrEqual(prices[i - 1]);
+    }
+    const ids = view.cards.map((card) => card.id);
+    expect(ids).toEqual([...ids].sort((a, b) => a.localeCompare(b)));
+    expect(new Set(ids).size).toBe(ids.length);
+  });
+
+  it("stops with an end state once every product is loaded", () => {
+    const last = buildResultsView(tied, { ...params, query: "gadget", page: 9 }, "en", NOW);
+    expect(last.loadedThrough).toBe(4);
+    expect(last.hasMore).toBe(false);
+    expect(last.cards).toHaveLength(80);
+  });
 });

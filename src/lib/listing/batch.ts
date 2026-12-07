@@ -1,0 +1,149 @@
+/**
+ * The one "next batch" read behind the infinite grids on results, category and
+ * Deals (plan §5.3, docs/specs/*).
+ *
+ * Every surface answers from its own catalog read path — Postgres only, no
+ * retailer fetch on the request path — and returns the same JSON shape the
+ * client appends: the items for exactly one batch, whether another batch
+ * exists, and the total the end line states. `page` means "loaded through N",
+ * so batch N is the tail of the same cumulative slice the server render used.
+ * That is what makes two batches disjoint without a cursor: the order has a
+ * stable id tiebreak (see each view module).
+ */
+import { catalogDb } from "@/lib/catalog/db";
+import { CATEGORY_READ_LIMIT, buildCategoryView, parseCategoryParams } from "@/lib/category/view";
+import { readCategory } from "@/lib/catalog/categories-read";
+import { readDeals } from "@/lib/catalog/deals-read";
+import { DEALS_PAGE_SIZE, buildDealsView, parseDealsParams } from "@/lib/deals/view";
+import { withStoredImages } from "@/lib/images/resolve";
+import { carriedProbe } from "@/lib/probe-carry";
+import { getResultsSource } from "@/lib/results/data";
+import {
+  RESULTS_PAGE_SIZE,
+  buildResultsView,
+  parseResultsParams,
+  type ResultsView,
+} from "@/lib/results/view";
+import { sanitizePage, sanitizeSearchQuery } from "@/lib/search-params";
+import { resolveResultsStock } from "@/lib/stock";
+import type { Locale } from "@/lib/i18n";
+
+export type ListingBatch = {
+  /** Only this batch's rows, in the same order as the cumulative view. */
+  items: unknown[];
+  page: number;
+  loadedThrough: number;
+  hasMore: boolean;
+  total: number;
+  pageSize: number;
+};
+
+const EMPTY: ListingBatch = {
+  items: [],
+  page: 1,
+  loadedThrough: 1,
+  hasMore: false,
+  total: 0,
+  pageSize: 0,
+};
+
+function rawOf(sp: URLSearchParams): Record<string, string> {
+  const raw: Record<string, string> = {};
+  for (const [key, value] of sp) raw[key] = value;
+  return raw;
+}
+
+function localeOf(sp: URLSearchParams): Locale {
+  return sp.get("l") === "ar" ? "ar" : "en";
+}
+
+/** The tail of a cumulative page slice: rows `loadedThrough` just added. */
+function tail<T>(rows: readonly T[], loadedThrough: number, pageSize: number): T[] {
+  const end = loadedThrough * pageSize;
+  return rows.slice(Math.max(0, end - pageSize), end);
+}
+
+async function resultsBatch(sp: URLSearchParams, locale: Locale): Promise<ListingBatch> {
+  const showOutOfStock = resolveResultsStock(sp.get("stock"), sp.get("oos"));
+  const params = parseResultsParams(rawOf(sp), showOutOfStock);
+  const query = sanitizeSearchQuery(sp.get("q")) ?? "";
+  const page = sanitizePage(sp.get("page"));
+  const probe = carriedProbe(sp.get("probe"));
+  let view: ResultsView;
+  try {
+    const source = await getResultsSource(query, { locale });
+    const snapshot = await source.final;
+    view = await withStoredImages(
+      buildResultsView(snapshot, { ...params, query, page }, locale, Date.now(), undefined, probe),
+    );
+  } catch {
+    return { ...EMPTY, page, loadedThrough: page, pageSize: RESULTS_PAGE_SIZE };
+  }
+  return {
+    items: tail(view.cards, view.loadedThrough, view.pageSize),
+    page: view.loadedThrough,
+    loadedThrough: view.loadedThrough,
+    hasMore: view.hasMore,
+    total: view.total,
+    pageSize: view.pageSize,
+  };
+}
+
+async function categoryBatch(sp: URLSearchParams, locale: Locale): Promise<ListingBatch> {
+  const slug = (sp.get("slug") ?? "").trim();
+  const params = parseCategoryParams(rawOf(sp));
+  const page = sanitizePage(sp.get("page"));
+  if (!slug) return { ...EMPTY, page, loadedThrough: page, pageSize: 24 };
+  try {
+    const read = await readCategory(catalogDb(), slug, {
+      now: new Date(),
+      limit: CATEGORY_READ_LIMIT,
+    });
+    if (!read) return { ...EMPTY, page, loadedThrough: page, pageSize: 24 };
+    const view = buildCategoryView(read, { ...params, page }, locale, Date.now());
+    return {
+      items: tail(view.cards, view.loadedThrough, view.pageSize),
+      page: view.loadedThrough,
+      loadedThrough: view.loadedThrough,
+      hasMore: view.hasMore,
+      total: view.matchCount,
+      pageSize: view.pageSize,
+    };
+  } catch {
+    return { ...EMPTY, page, loadedThrough: page, pageSize: 24 };
+  }
+}
+
+async function dealsBatch(sp: URLSearchParams, locale: Locale): Promise<ListingBatch> {
+  const route = sp.get("route") === "/deals" ? "/deals" : "/price-drops";
+  const params = parseDealsParams(rawOf(sp));
+  const page = sanitizePage(sp.get("page"));
+  const now = new Date();
+  try {
+    const read = await readDeals(catalogDb(), { now, limit: 100, categorySlug: null });
+    const view = buildDealsView(read, { ...params, page }, locale, now.getTime(), route);
+    return {
+      items: tail(view.rows, view.loadedThrough, view.pageSize),
+      page: view.loadedThrough,
+      loadedThrough: view.loadedThrough,
+      hasMore: view.hasMore,
+      total: view.matchCount,
+      pageSize: view.pageSize,
+    };
+  } catch {
+    return { ...EMPTY, page, loadedThrough: page, pageSize: DEALS_PAGE_SIZE };
+  }
+}
+
+/** Read one batch for the surface named in `surface`. Never fetches a retailer. */
+export async function readListingBatch(sp: URLSearchParams): Promise<ListingBatch> {
+  const locale = localeOf(sp);
+  switch (sp.get("surface")) {
+    case "category":
+      return categoryBatch(sp, locale);
+    case "deals":
+      return dealsBatch(sp, locale);
+    default:
+      return resultsBatch(sp, locale);
+  }
+}

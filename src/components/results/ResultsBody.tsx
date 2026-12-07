@@ -1,7 +1,12 @@
 import type { LiveSearchResult } from "@/lib/collect/live-search";
 import type { Locale } from "@/components/ds/format";
 import type { ResultsParams } from "@/lib/results/view";
-import { buildResultsView, resultsCountLine } from "@/lib/results/view";
+import {
+  buildResultsView,
+  resultsBatchEndpoint,
+  resultsCountLine,
+  resultsHref,
+} from "@/lib/results/view";
 import { withStoredImages } from "@/lib/images/resolve";
 import { ResultsControls } from "./ResultsControls";
 import { ResultsEmpty } from "./ResultsEmpty";
@@ -59,7 +64,27 @@ export async function ResultsBody({
             probe={probe}
           />
         </div>
-        {view.empty ? <ResultsEmpty view={view} /> : <ResultsGrid view={view} />}
+        {view.empty ? (
+          <ResultsEmpty view={view} />
+        ) : (
+          <ResultsGrid
+            locale={locale}
+            initialCards={view.cards}
+            initialPage={view.loadedThrough}
+            total={view.total}
+            hasMore={view.hasMore}
+            imageWeightBytes={view.imageWeightBytes}
+            endpoint={resultsBatchEndpoint(view)}
+            baseHref={resultsHref({
+              locale,
+              query: view.query,
+              sort: view.sort,
+              filters: view.activeFilters,
+              showOutOfStock: view.showOutOfStock,
+              probe,
+            })}
+          />
+        )}
       </div>
     </div>
   );
