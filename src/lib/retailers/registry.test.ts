@@ -8,6 +8,7 @@
  * three electronics catalogs (Xcite, Eureka, Best Al-Yousifi).
  */
 import { describe, expect, it } from "vitest";
+import { PAYMENT_METHODS } from "./policies";
 import { RETAILER_SOURCES, registeredSources, sourceFor } from "./registry";
 
 const SHOPIFY = ["astore", "blink", "quadra", "switch", "wibi", "zayoom"];
@@ -55,5 +56,26 @@ describe("Kuwait retailer registry", () => {
 
   it("returns null for a store that is not registered", () => {
     expect(sourceFor("carrefour")).toBeNull();
+  });
+
+  it("declares a store-wide commercial policy on every Wave-1 retailer", () => {
+    for (const slug of SLUGS) {
+      const source = sourceFor(slug);
+      expect(source, `${slug} is registered`).not.toBeNull();
+      const policy = source?.policy;
+      expect(policy, `${slug} declares a policy object`).toBeTypeOf("object");
+      if (policy?.deliveryFeeKwd !== undefined) {
+        expect(policy.deliveryFeeKwd, `${slug} fee is 3-decimal KWD`).toMatch(/^\d+\.\d{3}$/);
+      }
+      if (policy?.deliveryEta !== undefined) {
+        expect(policy.deliveryEta.trim(), `${slug} ETA is not empty`).not.toBe("");
+      }
+      for (const method of policy?.paymentMethods ?? []) {
+        expect(PAYMENT_METHODS, `${slug} payment method ${method} is known`).toContain(method);
+      }
+      if (policy?.warrantyType !== undefined) {
+        expect(["official", "international", "grey_import", "unknown"]).toContain(policy.warrantyType);
+      }
+    }
   });
 });

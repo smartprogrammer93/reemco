@@ -15,4 +15,9 @@ export const wibiSource = createShopifySource({
   name: "Wibi",
   baseUrl: BASE_URL,
   politeness: SHOPIFY_POLITENESS,
+  policy: {
+    deliveryEta: "3 days",
+    paymentMethods: ["knet", "card", "apple_pay", "tabby", "cod"],
+    warrantyType: "official",
+  },
 });

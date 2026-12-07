@@ -15,4 +15,10 @@ export const blinkSource = createShopifySource({
   name: "Blink",
   baseUrl: BASE_URL,
   politeness: SHOPIFY_POLITENESS,
+  policy: {
+    deliveryFeeKwd: "1.000",
+    deliveryEta: "1 day",
+    paymentMethods: ["knet", "card", "apple_pay", "tabby", "cod"],
+    warrantyType: "international",
+  },
 });

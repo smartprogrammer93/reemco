@@ -39,6 +39,11 @@ export const jarirKuwaitSource: RetailerSource = {
   baseUrl: BASE_URL,
   sourceKind: "search_api",
   politeness: resolvePoliteness({ ...API_POLITENESS, requestsPerMinute: 20, minGapMs: 2000 }),
+  policy: {
+    deliveryFeeKwd: "3.000",
+    paymentMethods: ["knet", "card", "cod", "deema", "taly"],
+    warrantyType: "official",
+  },
 
   async *listProducts(ctx: IngestContext): AsyncIterable<RawProduct> {
     for (let page = 1; page <= MAX_PAGES; page += 1) {

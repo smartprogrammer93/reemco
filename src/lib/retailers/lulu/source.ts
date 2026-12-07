@@ -101,6 +101,12 @@ export const luluSource: RetailerSource = {
   baseUrl: BASE_URL,
   sourceKind: "headless",
   politeness: POLITENESS,
+  policy: {
+    deliveryFeeKwd: "0.000",
+    deliveryEta: "2 days",
+    paymentMethods: ["knet", "card"],
+    warrantyType: "official",
+  },
 
   async *listProducts(ctx: IngestContext): AsyncIterable<RawProduct> {
     let yielded = 0;

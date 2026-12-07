@@ -96,6 +96,11 @@ export const sultanCenterSource: RetailerSource = {
   baseUrl: BASE_URL,
   sourceKind: "platform_api",
   politeness: resolvePoliteness({ ...API_POLITENESS, requestsPerMinute: 20, minGapMs: 2500 }),
+  policy: {
+    deliveryEta: "same day",
+    paymentMethods: ["knet", "card", "cod"],
+    warrantyType: "official",
+  },
 
   async *listProducts(ctx: IngestContext): AsyncIterable<RawProduct> {
     const categories = await readMenu(ctx);

@@ -8,6 +8,7 @@
  * `IngestContext.fetch`, so the declared politeness is enforced in one place.
  */
 import type {
+  CommercialPolicy,
   IngestContext,
   OfferRef,
   ProductRef,
@@ -25,6 +26,8 @@ export interface ShopifySourceConfig {
   /** Storefront origin, e.g. `https://blink.com.kw`. */
   baseUrl: string;
   politeness: RetailerSource["politeness"];
+  /** Store-wide delivery, payment and warranty rules the storefront publishes. */
+  policy: CommercialPolicy;
 }
 
 const PAGE_LIMIT = 250;
@@ -123,6 +126,7 @@ export function createShopifySource(config: ShopifySourceConfig): RetailerSource
     baseUrl,
     sourceKind: "shopify_json",
     politeness: config.politeness,
+    policy: config.policy,
 
     async *listProducts(ctx: IngestContext): AsyncIterable<RawProduct> {
       for (let page = 1; page <= MAX_PAGES; page += 1) {

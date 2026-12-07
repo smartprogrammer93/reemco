@@ -15,4 +15,10 @@ export const astoreSource = createShopifySource({
   name: "Astore",
   baseUrl: BASE_URL,
   politeness: resolvePoliteness({ ...SHOPIFY_POLITENESS, minGapMs: 6000, requestsPerMinute: 10 }),
+  policy: {
+    deliveryFeeKwd: "1.000",
+    deliveryEta: "1 day",
+    paymentMethods: ["knet", "card", "cod"],
+    warrantyType: "international",
+  },
 });

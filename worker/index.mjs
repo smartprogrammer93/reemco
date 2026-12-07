@@ -67,7 +67,7 @@ const [
   { createPgCatalogDb },
   { applyMigrations },
   { enqueueDueJobs },
-  { runDueJobs, registerSources },
+  { runDueJobs, registerSources, backfillCommercialPolicies },
   { registeredSources },
   { processPendingImages, requeueTransientImageFailures },
   { dispatchPriceAlerts },
@@ -169,6 +169,11 @@ async function main() {
   const sources = registeredSources();
   await registerSources(db, sources);
   log("sources-registered", { sources: sources.map((source) => source.slug) });
+  // Store-wide delivery, payment and warranty rules the retailers publish,
+  // applied to offers stored before the rule was recorded. Sweeps keep them
+  // current from here on; this closes the gap without waiting a day.
+  const backfilled = await backfillCommercialPolicies(db, sources);
+  log("commercial-policy-backfilled", { offers: backfilled });
 
   if (mode === "--check") {
     log("db-ok", { sources: sources.length });

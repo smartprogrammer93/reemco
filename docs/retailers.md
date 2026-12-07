@@ -190,3 +190,39 @@ browser.
 - **Carrefour Kuwait** — MAF closed all stores and the site on 16 Sep 2025.
 - **Cari** — exited Kuwait.
 - **6thStreet** — now AIVI (Wave 2).
+
+## Delivery, payment and warranty rules
+
+Every Wave-1 ingester declares a store-wide commercial policy in its
+`source.ts` next to its politeness config, and the worker fills that policy into
+offers that do not state their own value. The listing always wins where it is
+specific: a free-delivery item, an "International warranty" line, a
+`hide_cod` tag. Payment methods are the union of the item's and the store's,
+because a checkout method belongs to the store, not the cart line. A retailer
+that publishes no standard value leaves the field unset (or `unknown` for
+warranty) rather than guessing.
+
+The rules below were read from the retailers' own pages on 2026-12-07. The
+evidence URL is the page each value came from.
+
+| Retailer | Delivery fee | Delivery ETA | Payment methods | Warranty | Evidence |
+|---|---|---|---|---|---|
+| Blink | 1.000 KD | 1 day | KNET, card, Apple Pay, Tabby, COD | international | [shipping policy](https://blink.com.kw/policies/shipping-policy) (next-day 1 KD; same-day 1.5, 2 h 2.5, 1 h 4.5 KD), [terms](https://blink.com.kw/policies/terms-of-service) (K-NET, Visa/Master, cash, Deema/Taly), footer icons (Apple Pay), `hide_tabby`/`hide_cod` product tags (store default on). Stock is mostly global-version electronics (titles carry "(Global)"). |
+| Wibi | not stated | 3 days | KNET, card, Apple Pay, Tabby, COD | official | [terms](https://wibi.com.kw/pages/terms-of-use) §3.1 lists KNET, Apple Pay, COD, credit card, Tabby/Deema/Taly; §7.6 says delivery time and charge vary by area/season/product. The ETA comes from the store's own `Delivery Availability: Two to Three Days` product tag; no single fee is published. Brand warranty via authorised service centres. |
+| Zayoom | 0.000 KD (free) | not stated | KNET, card, COD | international | [shipping policy](https://zayoom.com/policies/shipping-policy) has no body; footer states "Cash, K-Net, Visa or MasterCard"; the store advertises free delivery on its app listing. Stock is largely global-version electronics. |
+| Astore | 1.000 KD | 1 day | KNET, card, COD | international | [delivery policy](https://astorekw.com/pages/delivery-policy) (next-day 1 KD, 2-hour Xpress 2 KD), footer "Visa - MasterCard - Knet", terms refund table (cash). Products tagged `International Buy`. |
+| Switch Electronics | not stated | 1 day | KNET, card | official | [shipping policy](https://switch.com.kw/policies/shipping-policy) (next-day home delivery, charge at checkout), refund clause names Knet/MasterCard/Visa, homepage "Auth. distributor" for Samsung/Oppo/Honor/Nothing/Anker; warranty is a 1-year repair via the authorised agent (Edge International). |
+| Quadra Stores | 2.000 KD | 3 days | card, COD | official | [delivery information](https://quadrastores.com/pages/delivery-information) (next 3 working days, COD), [terms](https://quadrastores.com/pages/terms-and-conditions) §6.1 (2 KD inside Kuwait). Components are supplied through the local distributors. |
+| Xcite | 0.000 KD | 1-2 days | KNET, card, Apple Pay | official | [FAQ](https://www.xcite.com/faq) ("usually free delivery"), [payment policy](https://www.xcite.com/payment-policy) (KNET, Visa, Mastercard, Apple Pay), [warranty](https://www.xcite.com/warranty) (manufacturer/agent service). The 1-2 day standard is the product page's `FreeDelivery` / `deliveryMethod_oneTwoDays` method. |
+| Eureka | 0.000 KD | 2 days | KNET, card, COD | official | [delivery & installation](https://www.eureka.com.kw/Cms/DeliveryAndInstallation) (24-48 working hours; 1 KD only on orders under 10 KD), [warranty & repair](https://www.eureka.com.kw/Cms/WarrantyAndRepair) ("covered by the Distributor's Warranty"). |
+| Best Al-Yousifi | 0.000 KD | 1-2 days | KNET, card, Apple Pay, Deema, Taly | official | [FAQs](https://www.best.com.kw/en/faqs) ("standard delivery is free anywhere in Kuwait", 1-2 working days; KNET/Visa/Mastercard/Apple Pay; Deema/Taly instalments; "at least a 1-year manufacturer warranty"). |
+| Alpha Store | 1.000 KD | 1 day | KNET, card, COD | official | [terms](https://alphastore.com.kw/terms-conditions/) (1 KD delivery, normally within 24 hours), [payment & security](https://alphastore.com.kw/payment-security/) (Knet, Visa/Mastercard, cash/card on delivery); Apple Authorized Reseller, one-year supplier warranty via authorised service centres. |
+| Jarir Kuwait | 3.000 KD | not stated | KNET, card, COD, Deema, Taly | official | [shipping](https://www.jarir.com/kw-en/fast-free-shipping-mobile) (3 KD under 20 KD, free above), [FAQ](https://www.jarir.com/kw-en/customer-care/faq), [warranty policy](https://www.jarir.com/kw-en/customer-care/warranty-policy) (manufacturer or official agent warranty, min. one year). |
+| Sultan Center | not stated | same day | KNET, card, COD | official | [help & support](https://www.sultan-center.com/cms-page/help-and-support-mobile) (minimum order 5 KD; pay at the door by cash, Knet or credit card; delivery slot chosen at checkout), [disclaimer](https://www.sultan-center.com/cms-page/tsc-disclaimer) (manufacturer's product warranty applies). No single fee is published; grocery orders are same-day. |
+| Lulu Kuwait | 0.000 KD | 2 days | KNET, card | official | [FAQ](https://gcc.luluhypermarket.com/en-kw/faq) (delivery generally within 48 working hours, COD not accepted), footer payment icons (Visa, Mastercard, Amex, K-Net), [service & warranty](https://gcc.luluhypermarket.com/en-kw/serviceandwarranty) (authorised agent/distributor warranty). |
+| Next Store | not stated | not stated | KNET, card, Tabby, COD | official | Footer accepts KNET, COD, Visa, Mastercard, Amex, Tabby/Deema/Taly; [delivery terms](https://www.nextstore.com.kw/delivery-terms-and-conditions/) give each product its own delivery time and no store-wide fee. No warranty page; official-channel electronics. |
+| Nest | 2.000 KD | 1 day | KNET, card, Tabby | official | [delivery & shipping policy](https://neststores.com/en/pages/delivery-shipping-policy) (2 KD local, free above 35 KD, same-day before 2 PM), footer icons (KNet, Visa, Mastercard, Tabby). No store-wide warranty page; official-channel stock. |
+
+Coverage is reported per retailer by `GET /api/catalog/stats`
+(`delivery_coverage_pct`, `payment_coverage_pct`, `warranty_coverage_pct`), and
+the catalog-wide numbers are under `catalog.commercial_coverage`.

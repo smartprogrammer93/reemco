@@ -36,6 +36,12 @@ export const alphaStoreSource: RetailerSource = {
   baseUrl: BASE_URL,
   sourceKind: "platform_api",
   politeness: resolvePoliteness({ ...API_POLITENESS, requestsPerMinute: 20, minGapMs: 2500 }),
+  policy: {
+    deliveryFeeKwd: "1.000",
+    deliveryEta: "1 day",
+    paymentMethods: ["knet", "card", "cod"],
+    warrantyType: "official",
+  },
 
   async *listProducts(ctx: IngestContext): AsyncIterable<RawProduct> {
     for (let page = 1; page <= MAX_PAGES; page += 1) {

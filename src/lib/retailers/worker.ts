@@ -11,6 +11,7 @@ import { upsertRetailer } from "@/lib/catalog/retailers";
 import { emptyCounters, finishRun, recordRunError, startRun, type RunCounters } from "@/lib/catalog/runs";
 import { claimJob, finishJob, requeueJob, type IngestJob } from "@/lib/catalog/scheduler";
 import { createIngestContext, createPoliteFetcher, type PoliteFetcher } from "@/lib/retailers/polite-fetch";
+import { withCommercialPolicy } from "@/lib/retailers/policies";
 import type { RetailerSource } from "@/lib/retailers/types";
 
 export interface WorkerOptions {
@@ -45,6 +46,48 @@ export interface JobOutcome {
 /** Register every source's retailer row, so the scheduler can enqueue work for it. */
 export async function registerSources(db: CatalogDb, sources: RetailerSource[]): Promise<void> {
   for (const source of sources) await upsertRetailer(db, seedFor(source));
+}
+
+/**
+ * Apply each retailer's published store-wide policy to the offers it already
+ * holds. A sweep fills the rules for new offers; this closes the gap for the
+ * catalog that was stored before the retailer's policy was recorded, without
+ * waiting a day for every full sweep to run again. Idempotent, and it never
+ * overwrites a value an offer states itself.
+ */
+export async function backfillCommercialPolicies(
+  db: CatalogDb,
+  sources: RetailerSource[],
+): Promise<number> {
+  let updated = 0;
+  for (const source of sources) {
+    const policy = source.policy;
+    const hasPolicy = Boolean(
+      policy.deliveryFeeKwd || policy.deliveryEta || policy.paymentMethods?.length || policy.warrantyType,
+    );
+    if (!hasPolicy) continue;
+    const { rows } = await db.query<{ id: string }>(
+      `update offers
+          set delivery_fee_kwd = coalesce(delivery_fee_kwd, $2::numeric),
+              delivery_eta = coalesce(delivery_eta, $3::text),
+              payment_methods = case when cardinality(payment_methods) = 0 then $4::text[] else payment_methods end,
+              warranty_type = case when warranty_type = 'unknown' then coalesce($5::text, warranty_type) else warranty_type end,
+              updated_at = now()
+        where retailer_id = (select id from retailers where slug = $1)
+          and (delivery_fee_kwd is null or delivery_eta is null
+               or cardinality(payment_methods) = 0 or warranty_type = 'unknown')
+        returning id`,
+      [
+        source.slug,
+        policy.deliveryFeeKwd ?? null,
+        policy.deliveryEta ?? null,
+        policy.paymentMethods ?? [],
+        policy.warrantyType ?? null,
+      ],
+    );
+    updated += rows.length;
+  }
+  return updated;
 }
 
 function seedFor(source: RetailerSource) {
@@ -86,7 +129,7 @@ async function runFullSweep(
   for await (const raw of source.listProducts(ctx)) {
     counters.itemsSeen += 1;
     try {
-      const outcome = await storeRawProduct(db, { retailerId, runId }, raw);
+      const outcome = await storeRawProduct(db, { retailerId, runId }, withCommercialPolicy(raw, source.policy));
       counters.offersUpserted += 1;
       if (outcome.productCreated) counters.productsCreated += 1;
       if (outcome.productMatched) counters.productsMatched += 1;
@@ -130,7 +173,7 @@ async function runRefresh(
         });
         continue;
       }
-      const outcome = await storeRawProduct(db, { retailerId, runId }, raw);
+      const outcome = await storeRawProduct(db, { retailerId, runId }, withCommercialPolicy(raw, source.policy));
       counters.offersUpserted += 1;
       if (outcome.priceChanged || outcome.stockChanged) counters.priceChanges += 1;
       counters.imagesSeen += outcome.imagesSeen;

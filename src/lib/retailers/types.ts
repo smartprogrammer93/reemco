@@ -100,6 +100,23 @@ export interface IngestContext {
 }
 
 /**
+ * Store-wide commercial rules a retailer publishes: its standard delivery fee
+ * and ETA, the payment methods it accepts, and the warranty provenance of the
+ * stock it sells. The worker fills these into offers that do not state their
+ * own value. See `src/lib/retailers/policies.ts`.
+ */
+export interface CommercialPolicy {
+  /** Standard delivery fee for an ordinary Kuwait order, 3-decimal KWD. */
+  deliveryFeeKwd?: string;
+  /** Standard delivery time, e.g. `"1 day"` or `"1-2 days"`. */
+  deliveryEta?: string;
+  /** Methods the retailer accepts store-wide. */
+  paymentMethods?: string[];
+  /** Warranty provenance the retailer states for the stock it sells. */
+  warrantyType?: WarrantyType;
+}
+
+/**
  * Per-retailer politeness. The worker enforces it; the ingester only declares it.
  * See `src/lib/retailers/polite-fetch.ts`.
  */
@@ -137,6 +154,8 @@ export interface RetailerSource {
   /** How the source is read; recorded on the retailer row for admin/run logs. */
   sourceKind: RetailerSourceKind;
   politeness: PolitenessConfig;
+  /** Store-wide commercial rules the retailer publishes, applied to its offers. */
+  policy: CommercialPolicy;
   /** Full catalog sweep, streamed so a large catalog never has to fit in memory. */
   listProducts(ctx: IngestContext): AsyncIterable<RawProduct>;
   getProduct(ref: ProductRef, ctx: IngestContext): Promise<RawProduct | null>;

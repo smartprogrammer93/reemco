@@ -15,4 +15,10 @@ export const nestSource = createShopifySource({
   name: "Nest",
   baseUrl: "https://www.neststores.com",
   politeness: SHOPIFY_POLITENESS,
+  policy: {
+    deliveryFeeKwd: "2.000",
+    deliveryEta: "1 day",
+    paymentMethods: ["knet", "card", "tabby"],
+    warrantyType: "official",
+  },
 });

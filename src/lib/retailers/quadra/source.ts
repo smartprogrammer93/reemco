@@ -15,4 +15,10 @@ export const quadraSource = createShopifySource({
   name: "Quadra Stores",
   baseUrl: BASE_URL,
   politeness: SHOPIFY_POLITENESS,
+  policy: {
+    deliveryFeeKwd: "2.000",
+    deliveryEta: "3 days",
+    paymentMethods: ["card", "cod"],
+    warrantyType: "official",
+  },
 });

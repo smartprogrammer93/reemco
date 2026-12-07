@@ -187,6 +187,12 @@ export const eurekaSource: RetailerSource = {
   baseUrl: BASE_URL,
   sourceKind: "search_api",
   politeness: EUREKA_POLITENESS,
+  policy: {
+    deliveryFeeKwd: "0.000",
+    deliveryEta: "2 days",
+    paymentMethods: ["knet", "card", "cod"],
+    warrantyType: "official",
+  },
 
   async *listProducts(ctx: IngestContext): AsyncIterable<RawProduct> {
     const credentials = await algoliaCredentials(ctx);

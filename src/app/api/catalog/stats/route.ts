@@ -61,6 +61,14 @@ export async function GET() {
           ) matched) as matched_products,
          (select count(*)::int from products where family_id is not null) as variant_products,
          (select count(*)::int from review_queue where status = 'pending') as review_pending,
+         -- Recovery Plan §5.3: the share of offers that carry the store-wide
+         -- delivery, payment and warranty facts a shopper needs to compare a
+         -- true total price. These are the acceptance numbers for the
+         -- commercial-facts ticket.
+         (select count(*)::int from offers
+           where delivery_fee_kwd is not null or delivery_eta is not null) as offers_with_delivery,
+         (select count(*)::int from offers where cardinality(payment_methods) > 0) as offers_with_payment,
+         (select count(*)::int from offers where warranty_type <> 'unknown') as offers_with_warranty,
          -- Matcher v2 review queue by decision kind, so the board can read
          -- which guard is asking for a human (variant links, price outliers,
          -- identity conflicts, new brands, low-confidence joins).
@@ -87,6 +95,9 @@ export async function GET() {
       offers: number;
       offers_with_image: number;
       offers_with_identifier: number;
+      offers_with_delivery: number;
+      offers_with_payment: number;
+      offers_with_warranty: number;
       fresh_offers: number;
       last_fetched: string | null;
       http_429_24h: number;
@@ -111,6 +122,15 @@ export async function GET() {
                                  and pi.kind in ('gtin', 'mpn', 'model', 'part_number'))) as offers_with_identifier,
               (select count(*)::int from offers o
                 where o.retailer_id = r.id
+                  and (o.delivery_fee_kwd is not null or o.delivery_eta is not null)) as offers_with_delivery,
+              (select count(*)::int from offers o
+                where o.retailer_id = r.id
+                  and cardinality(o.payment_methods) > 0) as offers_with_payment,
+              (select count(*)::int from offers o
+                where o.retailer_id = r.id
+                  and o.warranty_type <> 'unknown') as offers_with_warranty,
+              (select count(*)::int from offers o
+                where o.retailer_id = r.id
                   and o.fetched_at > now() - interval '48 hours') as fresh_offers,
               (select max(o.fetched_at) from offers o where o.retailer_id = r.id) as last_fetched,
               (select coalesce(sum(run.http_429), 0)::int from ingest_runs run
@@ -127,6 +147,7 @@ export async function GET() {
       const coverage = ingest ? imageCoverage(ingest) : null;
       const offers = Number(row.offers ?? 0);
       const identified = Number(row.offers_with_identifier ?? 0);
+      const share = (count: number) => (offers > 0 ? Math.round((count / offers) * 1000) / 10 : 0);
       return {
         ...row,
         last_run: ingest?.lastRun ?? null,
@@ -135,7 +156,10 @@ export async function GET() {
         match_rate: matchRate(ingest?.lastRun ?? null),
         image_coverage: coverage,
         image_coverage_label: percent(coverage),
-        identifier_coverage_pct: offers > 0 ? Math.round((identified / offers) * 1000) / 10 : 0,
+        identifier_coverage_pct: share(identified),
+        delivery_coverage_pct: share(Number(row.offers_with_delivery ?? 0)),
+        payment_coverage_pct: share(Number(row.offers_with_payment ?? 0)),
+        warranty_coverage_pct: share(Number(row.offers_with_warranty ?? 0)),
       };
     });
     // Recovery Plan §3.4 acceptance: the share of catalog products that
@@ -146,10 +170,22 @@ export async function GET() {
     const products = catalogRow.products || 0;
     const withStoredImage = catalogRow.products_with_stored_image || 0;
     const storedImageCoverage = products > 0 ? withStoredImage / products : 0;
+    // Recovery Plan §5.3: the catalog-wide share of offers that carry delivery,
+    // payment and warranty facts. The commercial-facts acceptance is 90% each.
+    const offers = catalogRow.offers || 0;
+    const commercialCoverage = {
+      delivery: offers > 0 ? Number(((catalogRow.offers_with_delivery || 0) / offers).toFixed(4)) : 0,
+      payment: offers > 0 ? Number(((catalogRow.offers_with_payment || 0) / offers).toFixed(4)) : 0,
+      warranty: offers > 0 ? Number(((catalogRow.offers_with_warranty || 0) / offers).toFixed(4)) : 0,
+    };
     return NextResponse.json(
       {
         ok: true,
-        catalog: { ...catalogRow, image_coverage: Number(storedImageCoverage.toFixed(4)) },
+        catalog: {
+          ...catalogRow,
+          image_coverage: Number(storedImageCoverage.toFixed(4)),
+          commercial_coverage: commercialCoverage,
+        },
         retailers,
         recent_runs: runs.rows,
         generated_at: snapshot.generatedAt,

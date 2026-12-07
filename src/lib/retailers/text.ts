@@ -118,13 +118,27 @@ const NUMBER_WORD = "one|two|three|four|five|six|seven|eight|nine|ten|eleven|twe
  * Warranty provenance and term from the retailer's own published text. The
  * type is only set when the source names it; a bare "1 Year Warranty" stays
  * `unknown` because it does not say whether it is the local agent's.
+ *
+ * Region variants are the other common signal in Kuwait listings: "(Global)"
+ * and "Middle East Version" stock carries the international warranty, while a
+ * "Japanese VR" unit is a parallel import with no local agent behind it.
  */
 export function warrantyFromText(text: string | undefined): { type: WarrantyType; months?: number } {
   const haystack = text ?? "";
   let type: WarrantyType = "unknown";
-  if (/grey\s*import|parallel\s*import|موازي/i.test(haystack)) type = "grey_import";
-  else if (/international(?:\s+warranty)?|ضمان\s*دولي/i.test(haystack)) type = "international";
-  else if (/official(?:\s+(?:agent|dealer|warranty))?|ضمان\s*الوكيل|وكيل/i.test(haystack)) type = "official";
+  if (/grey\s*import|parallel\s*import|موازي|japan(?:ese)?\s*(?:vr|version|import)|ياباني/i.test(haystack)) {
+    type = "grey_import";
+  } else if (
+    /international(?:\s+(?:warranty|version))?|global\s*version|\(global\)|middle\s*east\s*version|imported|ضمان\s*دولي/i.test(
+      haystack,
+    )
+  ) {
+    type = "international";
+  } else if (
+    /official(?:\s+(?:agent|dealer|warranty))?|local\s*(?:agent|warranty)|ضمان\s*الوكيل|وكيل/i.test(haystack)
+  ) {
+    type = "official";
+  }
 
   let months: number | undefined;
   const years = /(\d+|one|two|three|four|five)\s*(?:years?|سنة|سنوات)/i.exec(haystack);

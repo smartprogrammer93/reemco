@@ -56,6 +56,10 @@ export const nextStoreSource: RetailerSource = {
   baseUrl: BASE_URL,
   sourceKind: "headless",
   politeness: POLITENESS,
+  policy: {
+    paymentMethods: ["knet", "card", "tabby", "cod"],
+    warrantyType: "official",
+  },
 
   async *listProducts(ctx: IngestContext): AsyncIterable<RawProduct> {
     const home = await readPage(ctx, `${BASE_URL}/`);

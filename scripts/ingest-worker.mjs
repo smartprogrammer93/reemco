@@ -36,7 +36,7 @@ const [
   { createPgliteCatalogDb },
   { applyMigrations },
   { enqueueDueJobs },
-  { runDueJobs, registerSources },
+  { runDueJobs, registerSources, backfillCommercialPolicies },
   { registeredSources },
   { processPendingImages },
 ] = await Promise.all([
@@ -56,7 +56,9 @@ if (databaseUrl.startsWith("pglite:")) await applyMigrations(db);
 
 const sources = registeredSources();
 await registerSources(db, sources);
+const backfilled = await backfillCommercialPolicies(db, sources);
 console.log(`ingest-worker: ${sources.length} source(s): ${sources.map((s) => s.slug).join(", ")}`);
+console.log(`ingest-worker: commercial policy backfilled on ${backfilled} offer(s)`);
 
 async function tick() {
   const queued = await enqueueDueJobs(db);

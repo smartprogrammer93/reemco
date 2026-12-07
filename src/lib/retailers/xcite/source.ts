@@ -162,7 +162,12 @@ export const xciteSource: RetailerSource = {
   baseUrl: BASE_URL,
   sourceKind: "search_api",
   politeness: XCITE_POLITENESS,
-
+  policy: {
+    deliveryFeeKwd: "0.000",
+    deliveryEta: "1-2 days",
+    paymentMethods: ["knet", "card", "apple_pay"],
+    warrantyType: "official",
+  },
   async *listProducts(ctx: IngestContext): AsyncIterable<RawProduct> {
     const fetchedAt = ctx.now();
     let seen = 0;

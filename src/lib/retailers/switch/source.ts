@@ -15,4 +15,9 @@ export const switchSource = createShopifySource({
   name: "Switch",
   baseUrl: BASE_URL,
   politeness: SHOPIFY_POLITENESS,
+  policy: {
+    deliveryEta: "1 day",
+    paymentMethods: ["knet", "card"],
+    warrantyType: "official",
+  },
 });

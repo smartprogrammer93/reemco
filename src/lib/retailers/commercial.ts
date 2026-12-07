@@ -6,6 +6,7 @@
  * absent or `unknown`; the catalog never guesses a fee or a warranty.
  */
 import { kwd3, type WarrantyType } from "@/lib/retailers/types";
+import { warrantyFromText } from "@/lib/retailers/text";
 
 export interface CommercialFacts {
   deliveryFeeKwd?: string;
@@ -86,11 +87,9 @@ function deliveryOf(text: string): { feeKwd?: string; eta?: string } {
   };
 }
 
+/** Warranty provenance from the same vocabulary every ingester uses. */
 function warrantyOf(text: string): WarrantyType {
-  if (/grey\s*import|parallel\s*import|موازي/i.test(text)) return "grey_import";
-  if (/international(?:\s+warranty)?|ضمان\s*دولي/i.test(text)) return "international";
-  if (/official(?:\s+(?:agent|dealer|warranty))?|ضمان\s*الوكيل|وكيل/i.test(text)) return "official";
-  return "unknown";
+  return warrantyFromText(text).type;
 }
 
 /** Read the commercial facts a retailer states in one block of its own text. */

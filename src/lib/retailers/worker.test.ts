@@ -5,7 +5,7 @@ import { applyMigrations } from "@/lib/catalog/migrate";
 import { createPgliteCatalogDb, type PgliteDb } from "@/lib/catalog/pglite";
 import { enqueueDueJobs } from "@/lib/catalog/scheduler";
 import { blinkSource } from "@/lib/retailers/blink/source";
-import { registerSources, runDueJobs } from "@/lib/retailers/worker";
+import { backfillCommercialPolicies, registerSources, runDueJobs } from "@/lib/retailers/worker";
 import type { RetailerSource } from "@/lib/retailers/types";
 
 let db: PgliteDb;
@@ -115,6 +115,21 @@ describe("ingest worker", () => {
     expect((await db.query("select 1 from price_history")).rows).toHaveLength(7);
     expect((await db.query("select 1 from raw_offers")).rows).toHaveLength(7);
 
+    // The store-wide policy the ingester declares reaches the catalog: a
+    // product that states no delivery, payment or warranty fact still carries
+    // the retailer's published rules.
+    const commercial = await db.query<{
+      delivery_fee_kwd: string | null;
+      delivery_eta: string | null;
+      payment_methods: string[];
+      warranty_type: string;
+    }>("select delivery_fee_kwd::text, delivery_eta, payment_methods, warranty_type from offers");
+    expect(commercial.rows).toHaveLength(7);
+    expect(commercial.rows.every((row) => row.delivery_fee_kwd === "1.000")).toBe(true);
+    expect(commercial.rows.every((row) => row.delivery_eta === "1 day")).toBe(true);
+    expect(commercial.rows.every((row) => row.payment_methods.includes("knet"))).toBe(true);
+    expect(commercial.rows.every((row) => row.warranty_type === "international")).toBe(true);
+
     const run = await db.query<{
       status: string;
       kind: string;
@@ -144,6 +159,35 @@ describe("ingest worker", () => {
     expect(await db.query("select 1 from ingest_jobs where status = 'done'")).toHaveProperty("rows");
     const job = await db.query<{ status: string }>("select status from ingest_jobs");
     expect(job.rows[0].status).toBe("done");
+  });
+
+  it("backfills a retailer's policy into offers stored before it was recorded", async () => {
+    const { fetchImpl } = blinkFetch();
+    let clock = 0;
+    await enqueueDueJobs(db, { now: new Date("2026-12-06T09:00:00Z") });
+    await runDueJobs(db, [blinkSource], {
+      maxJobs: 1,
+      fetchImpl,
+      sleep: async (ms) => {
+        clock += ms;
+      },
+      politenessNow: () => clock,
+    });
+    await db.exec(
+      "update offers set delivery_fee_kwd = null, delivery_eta = null, payment_methods = '{}', warranty_type = 'unknown'",
+    );
+    const updated = await backfillCommercialPolicies(db, [blinkSource]);
+    expect(updated).toBe(7);
+    const rows = await db.query<{
+      delivery_fee_kwd: string | null;
+      delivery_eta: string | null;
+      payment_methods: string[];
+      warranty_type: string;
+    }>("select delivery_fee_kwd::text, delivery_eta, payment_methods, warranty_type from offers");
+    expect(rows.rows.every((row) => row.delivery_fee_kwd === "1.000")).toBe(true);
+    expect(rows.rows.every((row) => row.delivery_eta === "1 day")).toBe(true);
+    expect(rows.rows.every((row) => row.payment_methods.includes("knet"))).toBe(true);
+    expect(rows.rows.every((row) => row.warranty_type === "international")).toBe(true);
   });
 
   it("refreshes one offer, updates the price and appends price history", async () => {

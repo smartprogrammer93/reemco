@@ -15,4 +15,9 @@ export const zayoomSource = createShopifySource({
   name: "Zayoom",
   baseUrl: BASE_URL,
   politeness: SHOPIFY_POLITENESS,
+  policy: {
+    deliveryFeeKwd: "0.000",
+    paymentMethods: ["knet", "card", "cod"],
+    warrantyType: "international",
+  },
 });
