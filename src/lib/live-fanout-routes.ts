@@ -1,4 +1,4 @@
-import { stripLocalePrefix } from "@/lib/locale-url";
+import { stripLocalePrefix } from "./locale-url";
 
 /**
  * REEA-1843 — the addresses whose server render runs a live retailer fan-out.
