@@ -4,7 +4,7 @@ import { createPgliteCatalogDb, type PgliteDb } from "@/lib/catalog/pglite";
 import { upsertRetailer } from "@/lib/catalog/retailers";
 import { startRun } from "@/lib/catalog/runs";
 import { storeRawProduct } from "@/lib/catalog/ingest";
-import { claimJob, enqueueDueJobs, finishJob, releaseOrphanedJobs, requeueJob } from "@/lib/catalog/scheduler";
+import { claimJob, enqueueDueJobs, finishJob, releaseJob, releaseOrphanedJobs, requeueJob } from "@/lib/catalog/scheduler";
 import { SHOPIFY_POLITENESS } from "@/lib/retailers/politeness";
 import type { RawProduct } from "@/lib/retailers/types";
 
@@ -186,5 +186,23 @@ describe("ingest scheduler", () => {
     expect(job.rows[0].locked_until).toBeNull();
     const again = await claimJob(db, "w2", new Date("2026-12-06T09:00:01Z"));
     expect(again?.id).toBe(claimed!.id);
+  });
+
+  it("hands a shutdown-interrupted job back without moving it in the queue", async () => {
+    await enqueueDueJobs(db, { now: new Date("2026-12-06T09:00:00Z") });
+    const claimed = await claimJob(db, "w1", new Date("2026-12-06T09:00:00Z"));
+    const before = await db.query<{ run_after: string }>(
+      "select run_after::text from ingest_jobs where id = $1",
+      [claimed!.id],
+    );
+    await releaseJob(db, claimed!.id);
+    const after = await db.query<{ status: string; run_after: string; locked_until: string | null }>(
+      "select status, run_after::text, locked_until from ingest_jobs where id = $1",
+      [claimed!.id],
+    );
+    expect(after.rows[0].status).toBe("queued");
+    expect(after.rows[0].locked_until).toBeNull();
+    // A deploy restart must not send a half-done sweep to the back of the queue.
+    expect(after.rows[0].run_after).toBe(before.rows[0].run_after);
   });
 });

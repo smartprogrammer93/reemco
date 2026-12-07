@@ -9,7 +9,7 @@ import type { CatalogDb } from "@/lib/catalog/db";
 import { storeRawProduct } from "@/lib/catalog/ingest";
 import { upsertRetailer } from "@/lib/catalog/retailers";
 import { emptyCounters, finishRun, recordRunError, startRun, type RunCounters } from "@/lib/catalog/runs";
-import { claimJob, finishJob, requeueJob, type IngestJob } from "@/lib/catalog/scheduler";
+import { claimJob, finishJob, releaseJob, requeueJob, type IngestJob } from "@/lib/catalog/scheduler";
 import { createIngestContext, createPoliteFetcher, type PoliteFetcher } from "@/lib/retailers/polite-fetch";
 import { withCommercialPolicy } from "@/lib/retailers/policies";
 import type { RawProduct, RetailerSource } from "@/lib/retailers/types";
@@ -391,7 +391,7 @@ export async function runIngestJob(
     // Release the queue row before the run row. The container's stop grace can
     // end between the two writes, and a job left `running` keeps a 30-minute
     // lock that blocks the replacement worker from resuming the sweep.
-    await requeueJob(db, job.id, 0);
+    await releaseJob(db, job.id);
   }
 
   // Counters belong to this run, not to the retailer's lifetime budget.
@@ -440,10 +440,10 @@ async function runClaimedJob(
   try {
     const outcome = await runIngestJob(db, source, job, { ...options, fetchers });
     if (outcome.aborted) {
-      // Put it back at the head of the queue with no delay: the replacement
+      // Hand it back with no delay and its queue position: the replacement
       // process claims it on its first tick instead of waiting for the lock
-      // to expire, which is what froze sweeps after every deploy restart.
-      await requeueJob(db, job.id, 0);
+      // to expire, and a resumed sweep does not fall behind fresh work.
+      await releaseJob(db, job.id);
     } else if (outcome.status === "failed" && !outcome.blocked403 && job.attempts < maxJobAttempts) {
       await requeueJob(db, job.id, Math.min(30 * 60 * 1000, 60_000 * 2 ** job.attempts));
     } else {
@@ -452,7 +452,7 @@ async function runClaimedJob(
     return outcome;
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
-    if (options.signal?.aborted) await requeueJob(db, job.id, 0);
+    if (options.signal?.aborted) await releaseJob(db, job.id);
     else if (job.attempts < maxJobAttempts) await requeueJob(db, job.id, 60_000 * 2 ** job.attempts);
     else await finishJob(db, job.id, "failed", message);
     return null;

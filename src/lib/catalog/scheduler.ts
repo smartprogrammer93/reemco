@@ -299,3 +299,21 @@ export async function releaseOrphanedJobs(db: CatalogDb): Promise<number> {
   );
   return rows.length;
 }
+
+/**
+ * Hand a claimed job back for a shutdown, not a failure. `run_after` is left
+ * alone, so a sweep interrupted by a deploy keeps the queue position it had
+ * when it was claimed and resumes before fresh work instead of going to the
+ * back of the queue every time.
+ */
+export async function releaseJob(db: CatalogDb, jobId: string): Promise<void> {
+  await db.query(
+    `update ingest_jobs
+        set status = 'queued',
+            locked_by = null,
+            locked_until = null,
+            updated_at = now()
+      where id = $1`,
+    [jobId],
+  );
+}
