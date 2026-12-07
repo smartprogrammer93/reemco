@@ -138,21 +138,18 @@ async function getSharedBrowser(): Promise<{ browser: BrowserLike; context: Cont
         }
         if (existsSync(libDir)) sparticuzMod.setupLambdaEnvironment(libDir);
         const executablePath = await sparticuz.executablePath();
-        // The app container's proven stable shape on this box (the legacy
-        // browser tier's arg set 1): drop the serverless single-process/zygote
-        // pair, the GPU/SwiftShader path and the in-process GPU, and keep a
-        // lean renderer. The full GPU set is what died mid-navigation on the
-        // Lulu grocery page. `--disable-dev-shm-usage` keeps shared memory off
-        // the Docker default 64 MiB /dev/shm.
+        // Mirror the app container's PROVEN arg set 1 exactly: drop the
+        // serverless single-process/zygote pair and the in-process GPU, keep
+        // the rest of the package's flags, and add `--disable-dev-shm-usage`
+        // (the ingest /dev/shm is the Docker 64 MiB default). The app's browser
+        // paints the same storefronts with this shape; the stripped GPU set
+        // (arg set 2) is what died mid-navigation on the Lulu pages.
         const base = sparticuz.args;
         const noSingle = base.filter(
           (arg) => arg !== "--single-process" && arg !== "--no-zygote" && arg !== "--in-process-gpu",
         );
-        const noSwiftshader = noSingle.filter(
-          (arg) => !arg.startsWith("--use-gl") && !arg.startsWith("--use-angle") && arg !== "--ignore-gpu-blocklist",
-        );
         const args = [
-          ...noSwiftshader,
+          ...noSingle,
           "--disable-gpu",
           "--disable-dev-shm-usage",
           "--blink-settings=imagesEnabled=false",
