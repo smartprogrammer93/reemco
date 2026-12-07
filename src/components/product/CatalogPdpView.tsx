@@ -185,6 +185,7 @@ function Specs({ detail, locale }: { detail: CatalogProductDetail; locale: Local
   if (specs.brand) rows.push({ label: copy.specBrand, value: specs.brand });
   if (specs.model_number) rows.push({ label: copy.specModel, value: specs.model_number });
   if (specs.storage) rows.push({ label: copy.specStorage, value: specs.storage });
+  if (specs["Storage Capacity"]) rows.push({ label: copy.specStorage, value: specs["Storage Capacity"] });
   if (specs.colour || specs.color || specs.Color) {
     rows.push({ label: copy.specColour, value: specs.colour ?? specs.color ?? specs.Color });
   }

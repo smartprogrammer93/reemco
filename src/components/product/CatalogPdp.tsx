@@ -163,6 +163,10 @@ function variantDataOf(
     alternatives: [],
   };
   const specs = detail.product.specs;
+  const titleStorage = detail.product.titleEn.match(/\b(\d+(?:\.\d+)?)\s?(GB|TB)\b/i)?.slice(1, 3).join(" ");
+  const titleColour = detail.product.titleEn.match(
+    /\b(black|white|silver|grey|gray|gold|blue|red|green|purple|pink|beige|titanium|graphite|midnight|starlight|orange|mint)\b/i,
+  )?.[1];
   return {
     detail,
     history,
@@ -170,9 +174,9 @@ function variantDataOf(
     savedItem,
     structuredProduct,
     options: {
-      storage: specs.storage ?? specs.Storage,
+      storage: specs.storage ?? specs.Storage ?? specs["Storage Capacity"] ?? titleStorage,
       size: specs.size ?? specs["Screen Size"],
-      colour: specs.colour ?? specs.color ?? specs.Color,
+      colour: specs.colour ?? specs.color ?? specs.Color ?? titleColour,
     },
   };
 }
