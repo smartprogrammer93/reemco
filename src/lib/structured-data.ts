@@ -265,13 +265,16 @@ export function buildResultsStructuredData(args: BuildStructuredDataArgs): Produ
       "@context": SCHEMA_ORG,
       "@type": "Product",
       name: fill(t.jsonLdProductName, { title, country: market }),
-      description: fill(t.jsonLdProductDescription, {
-        title,
-        country: market,
-        n: offers.length,
-        price: roundPrice(bestPrice, bestCurrency),
-        cur: bestCurrency,
-      }),
+      description: fill(
+        offers.length === 1 ? t.jsonLdProductDescriptionOne : t.jsonLdProductDescription,
+        {
+          title,
+          country: market,
+          n: offers.length,
+          price: roundPrice(bestPrice, bestCurrency),
+          cur: bestCurrency,
+        },
+      ),
       sku: product.productId,
       url,
       ...(brand ? { brand: { "@type": "Brand" as const, name: brand } } : {}),
@@ -294,8 +297,10 @@ export interface BuildProductStructuredDataArgs {
   /** One baked server render clock, same value threaded through the page. */
   nowMs: number;
   origin: string;
-  /** The URL the page's canonical tag declares (one URL per product). */
-  canonicalProductId: string;
+  /** The absolute URL the page's own canonical tag declares. On an Arabic
+   *  page this is the /ar URL, so the node describes the document it is
+   *  embedded in instead of pointing at its English sibling. */
+  canonicalUrl: string;
 }
 
 /**
@@ -313,7 +318,7 @@ export interface BuildProductStructuredDataArgs {
 export function buildProductStructuredData(
   args: BuildProductStructuredDataArgs,
 ): ProductJsonLd | null {
-  const { product, offers, locale, country, nowMs, origin, canonicalProductId } = args;
+  const { product, offers, locale, country, nowMs, origin, canonicalUrl } = args;
   const eligible: { offer: LiveOffer; observedAtMs: number; price: number }[] = [];
   for (const offer of offers) {
     const observedAtMs = Date.parse(offer.collectedAt ?? "");
@@ -334,7 +339,9 @@ export function buildProductStructuredData(
   );
   const currency = cheapest.offer.currency.trim().toUpperCase();
   const price = roundPrice(cheapest.price, currency);
-  const url = productPageUrl(origin, canonicalProductId);
+  // The node url is the page's canonical URL, not a rebuilt English one:
+  // an Arabic PDP must describe the Arabic document it is embedded in.
+  const url = safeHref(canonicalUrl) ?? productPageUrl(origin, product.productId);
   const offersJson: OfferJsonLd[] = eligible.map(({ offer, observedAtMs, price }) => ({
     "@type": "Offer",
     url: safeHref(offer.url) ?? url,
@@ -379,13 +386,16 @@ export function buildProductStructuredData(
     "@context": SCHEMA_ORG,
     "@type": "Product",
     name: fill(t.jsonLdProductName, { title, country: market }),
-    description: fill(t.jsonLdProductDescription, {
-      title,
-      country: market,
-      n: offersJson.length,
-      price,
-      cur: currency,
-    }),
+    description: fill(
+      offersJson.length === 1 ? t.jsonLdProductDescriptionOne : t.jsonLdProductDescription,
+      {
+        title,
+        country: market,
+        n: offersJson.length,
+        price,
+        cur: currency,
+      },
+    ),
     sku: product.productId,
     url,
     ...(brand ? { brand: { "@type": "Brand" as const, name: brand } } : {}),
@@ -420,8 +430,10 @@ export interface ItemListJsonLd {
 export interface BuildCategoryItemListArgs {
   /** The surface's visible label (the page's own H1 copy), never a rewrite. */
   name: string;
-  /** The painted shelf cards, in the order the document paints them. */
-  cards: readonly { productId: string; title?: string }[];
+  /** The painted shelf cards, in the order the document paints them. Each
+   *  card carries the public slug its link and the sitemap use — never the
+   *  catalog UUID, which is not a product URL. */
+  cards: readonly { slug: string; title?: string }[];
   /** Absolute serving origin (lib/site-origin.ts). */
   origin: string;
 }
@@ -442,12 +454,12 @@ export function buildCategoryItemList(
   const origin = args.origin.replace(/\/$/, "");
   const elements: ItemListJsonLd["itemListElement"] = [];
   for (const product of args.cards) {
-    if (!product?.productId) continue;
+    if (!product?.slug) continue;
     elements.push({
       "@type": "ListItem",
       position: elements.length + 1,
-      name: product.title?.trim() || product.productId,
-      url: productPageUrl(origin, product.productId),
+      name: product.title?.trim() || product.slug,
+      url: productPageUrl(origin, product.slug),
     });
   }
   if (elements.length === 0) return null;

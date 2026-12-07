@@ -66,6 +66,10 @@ function stage(over: Partial<CategoryStage> = {}): CategoryStage {
   };
 }
 
+function itemCards(list: NormalizedProduct[]) {
+  return list.map((card) => ({ slug: card.productId, title: card.title }));
+}
+
 const cards = [
   product("asus-vivobook-15", "ASUS VivoBook 15 Laptop", [
     offer("Xcite", 210),
@@ -79,7 +83,7 @@ describe("REEA-1306 AC-1 — ItemList from the painted cards", () => {
   it("emits one ListItem per painted card, in paint order, at the card's own product path", () => {
     const node = buildCategoryItemList({
       name: "Laptops",
-      cards,
+      cards: itemCards(cards),
       origin: ORIGIN,
     });
     expect(node).not.toBeNull();
@@ -101,7 +105,7 @@ describe("REEA-1306 AC-1 — ItemList from the painted cards", () => {
   });
 
   it("uses the rendered card href path (query string stripped) for every element", () => {
-    const node = buildCategoryItemList({ name: "Laptops", cards, origin: ORIGIN })!;
+    const node = buildCategoryItemList({ name: "Laptops", cards: itemCards(cards), origin: ORIGIN })!;
     for (const [index, element] of node.itemListElement.entries()) {
       const rendered = buildProductHref(
         cards[index].productId,
@@ -118,7 +122,7 @@ describe("REEA-1306 AC-1 — ItemList from the painted cards", () => {
   it("encodes ids so a live merge slug cannot break the URL", () => {
     const node = buildCategoryItemList({
       name: "Phones",
-      cards: [product("apple iphone/17 pro", "iPhone 17 Pro", [offer("Xcite", 399)])],
+      cards: itemCards([product("apple iphone/17 pro", "iPhone 17 Pro", [offer("Xcite", 399)])]),
       origin: ORIGIN,
     })!;
     expect(node.itemListElement[0].url).toBe(
@@ -133,7 +137,7 @@ describe("REEA-1306 AC-1 — ItemList from the painted cards", () => {
   it("serializes titles containing markup without terminating the script tag", () => {
     const node = buildCategoryItemList({
       name: "TV",
-      cards: [product("tv-1", 'Sony 55" <4K> TV', [offer("Xcite", 199)])],
+      cards: itemCards([product("tv-1", 'Sony 55" <4K> TV', [offer("Xcite", 199)])]),
       origin: ORIGIN,
     })!;
     const serialized = serializeJsonLd(node);

@@ -520,6 +520,8 @@ const en = {
   jsonLdProductName: "{title}",
   jsonLdProductDescription:
     "Live prices for {title} in {country}: {n} retailer offers, starting at {price} {cur}.",
+  jsonLdProductDescriptionOne:
+    "Live prices for {title} in {country}: 1 retailer offer, starting at {price} {cur}.",
   // REEA-1189 — per-product page metadata. {title} product, {country} market.
   productMetaTitle: "{title} prices in {country} - Reemco",
   productMetaDescription:
@@ -1132,6 +1134,8 @@ const ar: typeof en = {
   jsonLdProductName: "{title} — أسعار في {country}",
   jsonLdProductDescription:
     "أسعار {title} في {country}: {n} عرضًا من المتاجر، تبدأ من {price} {cur}.",
+  jsonLdProductDescriptionOne:
+    "أسعار {title} في {country}: عرض واحد من المتاجر، يبدأ من {price} {cur}.",
   // REEA-1189 — Arabic per-product page metadata, written in Arabic.
   productMetaTitle: "{title} — أسعار في {country} - ريمكو",
   productMetaDescription:

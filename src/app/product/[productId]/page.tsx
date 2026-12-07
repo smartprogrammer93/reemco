@@ -192,6 +192,15 @@ export default async function ProductPage({
     stagedCollection,
     canonicalProductId,
   } = data;
+  // The JSON-LD node must describe the document it is embedded in: on
+  // /ar/product/<slug> that is the AR canonical URL, not the English one.
+  // Built from the same canonical contract generateMetadata uses.
+  const canonicalUrl = localeAlternates({
+    locale,
+    origin: siteOrigin(),
+    path: `/product/${encodeURIComponent(canonicalProductId)}`,
+    search: canonicalPdpSearch({ market, c }),
+  }).canonical;
   // REEA-248 — the live per-product collection starts during the server
   // render; the panel's first retailer offer rides the streamed HTML. The
   // static preview host keeps its old client-initiated path.
@@ -310,7 +319,7 @@ export default async function ProductPage({
             country={country}
             locale={locale}
             nowMs={renderStartMs}
-            canonicalProductId={canonicalProductId}
+            canonicalUrl={canonicalUrl}
           />
         </Suspense>
       ) : null}

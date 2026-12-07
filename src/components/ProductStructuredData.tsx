@@ -34,8 +34,8 @@ export interface ProductStructuredDataProps {
   locale: Locale;
   /** One baked server render clock, the same value threaded through the page. */
   nowMs: number;
-  /** The URL the page's canonical tag declares. */
-  canonicalProductId: string;
+  /** The URL the page's canonical tag declares (locale-aware). */
+  canonicalUrl: string;
 }
 
 export default async function ProductStructuredData(
@@ -75,7 +75,7 @@ export default async function ProductStructuredData(
     country: props.country,
     nowMs: props.nowMs,
     origin: siteOrigin(),
-    canonicalProductId: props.canonicalProductId,
+    canonicalUrl: props.canonicalUrl,
   });
   if (!node) return null;
 

@@ -77,6 +77,7 @@ describe("/sitemap/<shard>.xml", () => {
   it("serves a product shard from the catalog with EN/AR alternates", async () => {
     mocks.catalogDb.mockReturnValue(
       fakeDb({
+        count: 1,
         rows: [{ slug: "honor-magic-9-pro-512", updated_at: new Date("2026-12-06T09:00:00Z") }],
       }),
     );
@@ -91,6 +92,15 @@ describe("/sitemap/<shard>.xml", () => {
 
   it("404s an unknown shard name", async () => {
     const response = await sitemapShard(new Request("http://x"), shardParams("nope"));
+    expect(response.status).toBe(404);
+  });
+
+  it("404s an out-of-range numeric shard instead of serving an empty urlset", async () => {
+    mocks.catalogDb.mockReturnValue(fakeDb({ count: 94_770, rows: [] }));
+    const response = await sitemapShard(
+      new Request("http://x"),
+      shardParams("products-2.xml"),
+    );
     expect(response.status).toBe(404);
   });
 

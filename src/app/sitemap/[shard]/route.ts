@@ -11,6 +11,7 @@ import {
   buildPagesSitemapEntries,
   buildProductSitemapEntry,
   buildUrlsetXml,
+  countSitemapProducts,
   productShardIndex,
   readSitemapProducts,
 } from "@/lib/sitemap-catalog";
@@ -57,7 +58,8 @@ async function indexableQueries(nowMs: number): Promise<string[]> {
  * `pages` carries the static surfaces, every live category landing page and
  * the indexable query URLs. `products-<n>` carries the n-th block of 50,000
  * catalog products, ordered by slug so a shard boundary is stable across
- * requests. An unknown shard name is a real 404; a database failure is a 503
+ * requests. An unknown shard name and an out-of-range numeric shard are real
+ * 404s; a database failure is a 503
  * so the crawler retries instead of caching an empty inventory.
  */
 export async function GET(
@@ -88,6 +90,12 @@ export async function GET(
 
   let entries;
   try {
+    // An out-of-range numeric shard is not a sitemap: 404 it instead of
+    // answering an empty urlset a crawler would happily keep.
+    const total = await countSitemapProducts(catalogDb());
+    if (index * SITEMAP_URLS_PER_FILE >= total) {
+      return new NextResponse("Not Found", { status: 404 });
+    }
     const rows = await readSitemapProducts(
       catalogDb(),
       index * SITEMAP_URLS_PER_FILE,

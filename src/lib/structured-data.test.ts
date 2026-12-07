@@ -391,7 +391,7 @@ describe("REEA-1168 AC-7 product-page structured data", () => {
       country: null,
       nowMs: NOW,
       origin: ORIGIN,
-      canonicalProductId: "iphone-17-pro",
+      canonicalUrl: `${ORIGIN}/product/iphone-17-pro`,
     });
   }
 
@@ -445,6 +445,28 @@ describe("REEA-1168 AC-7 product-page structured data", () => {
     expect(node!.name).toContain("أسعار");
     expect(node!.description).toContain("الكويت");
     expect(node!.offers).toHaveLength(1);
+  });
+
+  it("uses the page's own canonical URL as Product.url on an Arabic PDP", () => {
+    const arUrl = `${ORIGIN}/ar/product/iphone-17-pro`;
+    const node = buildProductStructuredData({
+      product: pdpProduct,
+      offers: [liveOffer()],
+      locale: "ar",
+      country: null,
+      nowMs: NOW,
+      origin: ORIGIN,
+      canonicalUrl: arUrl,
+    });
+    expect(node!.url).toBe(arUrl);
+  });
+
+  it("says one retailer offer, not 'retailer offers', when a single row is claimable", () => {
+    const node = buildPdp([liveOffer()]);
+    expect(node!.description).toContain("1 retailer offer, starting at");
+    expect(node!.description).not.toContain("1 retailer offers");
+    const ar = buildPdp([liveOffer()], "ar");
+    expect(ar!.description).toContain("عرض واحد من المتاجر");
   });
 
   it("emits no price claim when every row is stale or unstamped", () => {
