@@ -38,6 +38,7 @@ export interface RematchReport {
   items: number;
   skipped: number;
   errors: number;
+  first_error: string | null;
   auto_resolved: number;
   violations: IntegrityCounts;
   error?: string;
@@ -155,12 +156,30 @@ function rawFromPayload(payload: unknown): RawProduct | null {
   return {
     ...(record as unknown as RawProduct),
     title,
+    brand: typeof record.brand === "string" ? record.brand : undefined,
+    categorySlug: typeof record.categorySlug === "string" ? record.categorySlug : undefined,
+    attributes:
+      typeof record.attributes === "object" && record.attributes !== null
+        ? (record.attributes as Record<string, string>)
+        : {},
     externalId,
     sourceUrl,
     priceKwd,
     fetchedAt,
-    identities: Array.isArray(record.identities) ? (record.identities as RawProduct["identities"]) : [],
-    imageUrls: Array.isArray(record.imageUrls) ? (record.imageUrls as string[]) : [],
+    identities: Array.isArray(record.identities)
+      ? (record.identities as unknown[]).filter(
+          (value): value is RawProduct["identities"][number] =>
+            typeof value === "object" &&
+            value !== null &&
+            typeof (value as { kind?: unknown }).kind === "string" &&
+            typeof (value as { value?: unknown }).value === "string",
+        )
+      : [],
+    imageUrls: Array.isArray(record.imageUrls)
+      ? (record.imageUrls as unknown[]).filter(
+          (value): value is string => typeof value === "string" && value.length > 0,
+        )
+      : [],
     inStock: record.inStock === true,
   };
 }
@@ -185,6 +204,7 @@ export async function rematchCatalog(
   let items = 0;
   let skipped = 0;
   let errors = 0;
+  let firstError = "";
   let lastRetailer = "00000000-0000-0000-0000-000000000000";
   let lastExternal = "";
 
@@ -229,8 +249,10 @@ export async function rematchCatalog(
             skipped += 1;
             continue;
           }
+          const savepoint = `rematch_item_${items + errors}`;
+          await tx.exec(`savepoint ${savepoint}`);
           try {
-            const resolved = await resolveCatalogProduct(tx, { retailerId: row.retailer_id, runId: "" }, raw);
+            const resolved = await resolveCatalogProduct(tx, { retailerId: row.retailer_id, runId: null }, raw);
             const axes = JSON.stringify(matchAttributes(raw.title).axes);
             await tx.query(
               `update offers set product_id = $1, axes = $2::jsonb, updated_at = now()
@@ -252,14 +274,18 @@ export async function rematchCatalog(
                 [resolved.productId, row.retailer_id, raw.imageUrls],
               );
             }
+            await tx.exec(`release savepoint ${savepoint}`);
             items += 1;
           } catch (error) {
             errors += 1;
+            const message = error instanceof Error ? error.message : String(error);
+            if (!firstError) firstError = `${row.retailer_id}/${row.external_id}: ${message}`;
             log("rematch-item-failed", {
               retailer: row.retailer_id,
               external: row.external_id,
-              error: error instanceof Error ? error.message : String(error),
+              error: message,
             });
+            await tx.exec(`rollback to savepoint ${savepoint}`);
           }
         }
         if (items % 5000 < BATCH) log("rematch-progress", { items, skipped, errors });
@@ -300,6 +326,7 @@ export async function rematchCatalog(
       items,
       skipped,
       errors,
+      first_error: firstError || null,
       auto_resolved: autoResolved,
       violations,
     };
