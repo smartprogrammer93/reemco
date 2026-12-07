@@ -703,7 +703,7 @@ function capacityOf(title: string): string {
  * `Cannot read properties of undefined (reading 'length')` out of the
  * seen-recently fold and rejected the whole results snapshot.
  */
-function modelNumbersAgree(a: string | undefined, b: string | undefined): boolean {
+export function modelNumbersAgree(a: string | undefined, b: string | undefined): boolean {
   const left = stringField(a);
   const right = stringField(b);
   if (left === "" || right === "" || left === right) return true;
@@ -1081,7 +1081,7 @@ function headTokensAgree(shortToken: string, longToken: string): boolean {
   return isCodeShape(shortToken) && isCodeShape(longToken) && codesAgree(shortToken, longToken);
 }
 
-function lineCompatible(a: string, b: string): boolean {
+export function lineCompatible(a: string, b: string): boolean {
   if (a === b) return true;
   const at = a.split(" ");
   const bt = b.split(" ");

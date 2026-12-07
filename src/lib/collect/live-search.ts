@@ -138,6 +138,10 @@ import {
   categoryGuardAllows,
   deviceCategoryOf,
 } from "@/lib/collect/category-guard";
+// REEA-1837 — the join refusal gate (brand, model family, category/accessory/
+// consumable, grocery family). The live grouping applies it on every candidate
+// member so the degraded path can never re-introduce a W50 wrong join.
+import { groceryLineConflict, joinBlock } from "@/lib/match/join-guard";
 // REEA-1178 — the ONE offer-row integrity definition, shared with the results
 // card's retailer count and the weekly comparison-depth fold.
 import {
@@ -5351,12 +5355,13 @@ function buildGroups(query: string, hits: SearchHit[]): HitGroup[] {
     // groups and reach their own tier through partitionForQuery (REEA-180
     // Rule 2 tiering, shipped by REEA-189).
     const accessory = isAccessoryTitle(title);
-    // REEA-1817 — a card is one product category. The guard reads every
-    // member title of the candidate card, so a group seeded by a class-less
-    // spelling can never absorb a title from another aisle later.
+    // REEA-1817 / REEA-1837 — a card is one product category, brand and model
+    // family. The guard reads every member title of the candidate card, so a
+    // group seeded by a class-less spelling can never absorb a title from
+    // another aisle, brand or family later.
     const categoryAllows = (g: HitGroup, incoming: string): boolean => {
       for (const memberTitle of g.titles) {
-        if (!categoryGuardAllows(memberTitle, incoming)) return false;
+        if (joinBlock({ title: memberTitle }, { title: incoming }) !== null) return false;
       }
       return true;
     };
@@ -5890,11 +5895,13 @@ function mergeConsumableFamilies(groups: HitGroup[]): HitGroup[] {
       for (let j = i + 1; j < bucket.length; j++) {
         const b = identities[j];
         if (!b) continue;
-        // REEA-1817 — a shared brand anchor is not enough across aisles: a
-        // food brand and a personal-care brand of the same name are still two
-        // categories, so the category guard gates the union too.
         const bTitle = [...bucket[j].titles][0] ?? "";
+        // REEA-1817 / REEA-1837 — a shared brand anchor is not enough across
+        // aisles or product lines: a food brand and a personal-care brand of
+        // the same name are two categories, and fresh milk is not condensed
+        // milk or a dates pack a dried-mango pack.
         if (!categoryGuardAllows(aTitle, bTitle)) continue;
+        if (groceryLineConflict(aTitle, bTitle)) continue;
         if (a.brand === b.brand || a.tokens.has(b.brand) || b.tokens.has(a.brand)) {
           union(i, j);
         }

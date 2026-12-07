@@ -17,7 +17,7 @@ import {
   consumableMergeCompatible,
   sameSkuCompatible,
 } from "@/lib/collect/canonical-product";
-import { isAccessoryTitle } from "@/lib/relevance";
+import { joinBlock } from "@/lib/match/join-guard";
 import { titleProductClasses } from "@/lib/scope-gate";
 
 export type PairLabel = "same" | "variant" | "different";
@@ -43,16 +43,17 @@ export interface GoldenPair {
 }
 
 /**
- * The CATALOG SKU gate Matcher v2 applies to two listings: same accessory
- * class, then the canonical tuple INCLUDING colour and pack/capacity, then the
- * narrow consumable rule. Colour-different and pack-different pairs are
- * `variant_of`, not one product row: the golden set labels them `variant`, and
- * the results shelf folds them into one family card with a selector. Category
- * and price guards are separate steps in the served pipeline; the title-only
- * question this set scores is "would these two listings be one product row".
+ * The CATALOG SKU gate Matcher v2 applies to two listings: the join refusal
+ * gate (brand, model family, category/accessory/consumable, grocery family),
+ * then the canonical tuple INCLUDING colour and pack/capacity, then the narrow
+ * consumable rule. Colour-different and pack-different pairs are `variant_of`,
+ * not one product row: the golden set labels them `variant`, and the results
+ * shelf folds them into one family card with a selector. The price guard is a
+ * separate step in the served pipeline; the title-only question this set
+ * scores is "would these two listings be one product row".
  */
 export function decideMerge(aTitle: string, bTitle: string): MergeDecision {
-  if (isAccessoryTitle(aTitle) !== isAccessoryTitle(bTitle)) return "separate";
+  if (joinBlock({ title: aTitle }, { title: bTitle }) !== null) return "separate";
   const a = canonicalFields(aTitle);
   const b = canonicalFields(bTitle);
   if (sameSkuCompatible(a, b)) return "merge";

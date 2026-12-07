@@ -68,7 +68,14 @@ export function matchableTitle(title: string): string {
   if (!ARABIC_SCRIPT.test(foldedDigits)) return foldedDigits;
   return foldedDigits
     .split(/\s+/)
-    .map((token) => (ARABIC_SCRIPT.test(token) ? transliterateArabicToken(token) : token))
+    .map((token) => {
+      // Retailer punctuation rides inside a whitespace token ("ماكس," or
+      // "-ماكس"): the lexicon lookup reads the letter core, not the comma,
+      // so a comma cannot fork one Arabic title from its twin.
+      const core = token.replace(/[^\p{L}\p{N}]+/gu, "");
+      if (core === "") return token;
+      return ARABIC_SCRIPT.test(core) ? transliterateArabicToken(core) : token;
+    })
     .join(" ");
 }
 

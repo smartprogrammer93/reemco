@@ -18,7 +18,7 @@ process.env.COLLECT_CACHE_DIR = cacheDir;
 
 const { applyPricePlausibilityGuard, resetPricePlausibilityForTests, PRICE_PLAUSIBILITY_RATIO } =
   await import("@/lib/collect/price-plausibility");
-const { groupHits } = await import("@/lib/collect/live-search");
+const { groupHits, groupHitsAll } = await import("@/lib/collect/live-search");
 const { visibleShelfOffers } = await import("@/lib/results-offers");
 const { HOME_MARKET } = await import("@/lib/market");
 const { isPossibleMismatchOffer } = await import("@/lib/sanity-verdict");
@@ -220,21 +220,22 @@ describe("applyPricePlausibilityGuard", () => {
 });
 
 describe("groupHits integration — samsung galaxy acceptance vector", () => {
-  it("crowns a plausible price and keeps the 154.9 offer visible but flagged", () => {
-    const products = groupHits("samsung galaxy", fold7Hits(), false, "en", true);
+  it("keeps the A57 partial identity on its own card and crowns the plausible Fold7 price", () => {
+    // REEA-1837 — the A57 listings state no Z Fold7 model line, so they are a
+    // different model family and no longer ride the Fold7 card. The cheap rows
+    // stay visible on their own card; the Fold7 crown is the plausible 389.9.
+    const products = groupHitsAll("samsung galaxy", fold7Hits(), false, "en", true);
     const fold7 = products.find((p) => p.productId === "samsung-galaxy-z-fold7-512gb");
     expect(fold7).toBeTruthy();
     const offers = fold7!.offers ?? [];
-    const flagged = offers.filter((o) => o.sanity?.status === "flagged");
-    expect(flagged.length).toBe(2);
-    for (const o of flagged) {
-      expect(o.price).toBe(154.9);
-      expect(o.sanity?.reason).toBe("below_market_median");
-    }
-    // Still visible: the rows are in the served offer set.
-    expect(offers.some((o) => o.price === 154.9)).toBe(true);
+    expect(offers.some((o) => o.price === 154.9)).toBe(false);
+    expect(offers.every((o) => o.sanity?.status !== "flagged")).toBe(true);
 
-    // The crown is the next plausible offer, not the flagged 154.9.
+    const a57 = products.find((p) => (p.offers ?? []).some((o) => o.price === 154.9));
+    expect(a57).toBeTruthy();
+    expect(a57!.productId).not.toBe(fold7!.productId);
+    expect((a57!.offers ?? []).filter((o) => o.price === 154.9)).toHaveLength(2);
+
     const { best } = visibleShelfOffers(fold7!, HOME_MARKET);
     expect(best?.price).toBe(389.9);
     expect(best?.sanity?.status).not.toBe("flagged");

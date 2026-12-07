@@ -104,6 +104,73 @@ const DEVICE_CATEGORY_PATTERNS: readonly { id: string; re: RegExp }[] = [
     id: "smartwatch",
     re: /\b(smart ?watches?|smartwatch(?:es)?|galaxy watch|apple watch|watch \d|watch set|watch strap)\b|ساعة ذكية|ساعه ذكيه/,
   },
+  // REEA-1837 — the small-appliance and water aisles the W50 sample merged
+  // across. Each is the product JOB the title names, so a water boiler never
+  // takes a water flosser's price and an oven never takes a loaf of bread's.
+  // Ordered specific-first: a "toaster oven" is a toaster, not an oven; a
+  // "water purifier" is not a "water dispenser".
+  {
+    id: "rice-cooker",
+    re: /\brice ?cookers?\b|طباخ[ةه]? (?:ال)?ارز|طنجرة ارز/,
+  },
+  {
+    // "Kettle Cooked Chips" is a snack, not an appliance: the compound noun
+    // keeps the food aisle out of the kettle aisle.
+    id: "kettle",
+    re: /\bkettles?\b(?!\s*(?:cooked|chips))|غلاية|غلايه/,
+  },
+  {
+    id: "toaster",
+    re: /\btoasters?\b|\btoaster ovens?\b|محمصة|محمصه/,
+  },
+  {
+    id: "microwave",
+    re: /\bmicrowaves?\b|مايكروويف/,
+  },
+  {
+    id: "oven",
+    re: /\bovens?\b|فرن/,
+  },
+  {
+    id: "ice-maker",
+    re: /\bice ?makers?\b|صانعة ثلج|صانعه ثلج/,
+  },
+  {
+    id: "air-purifier",
+    re: /\bair ?purifiers?\b|منقي هواء|منقى هواء/,
+  },
+  {
+    id: "humidifier",
+    re: /\bhumidifiers?\b|مرطب هواء/,
+  },
+  {
+    id: "fan",
+    re: /\b(fans?|table fans?|ceiling fans?|floor fans?|standing fans?|tower fans?)\b|مروحة|مروحه/,
+  },
+  {
+    id: "air-cooler",
+    re: /\bair ?coolers?\b|مبرد هواء/,
+  },
+  {
+    id: "water-boiler",
+    re: /\bwater ?boilers?\b|غلاية ماء|غلايه ماء/,
+  },
+  {
+    id: "water-flosser",
+    re: /\b(water ?flossers?|oral irrigators?)\b|خيط اسنان|منظف اسنان/,
+  },
+  {
+    id: "toothbrush",
+    re: /\b(?:electric |power |sonic )?tooth ?brush(?:es)?\b|فرشاة اسنان|فرشاه اسنان/,
+  },
+  {
+    id: "water-purifier",
+    re: /\bwater ?purifiers?\b|منقي ماء|منقى ماء/,
+  },
+  {
+    id: "water-dispenser",
+    re: /\bwater ?dispensers?\b|برادة ماء|براده ماء/,
+  },
 ];
 
 /** The device category a title names, or null. First match wins; the table is
