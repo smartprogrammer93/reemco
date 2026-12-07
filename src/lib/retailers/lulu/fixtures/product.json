@@ -1,0 +1,81 @@
+{
+ "in_stock": true,
+ "product": {
+  "pk": 191563,
+  "name": "Apple Iphone 17 Pro Max 5G Smartphone, 256 GB Storage, Silver",
+  "sku": "2565679",
+  "base_code": "2565679",
+  "attributes": {
+   "ean": "0195950638233",
+   "lulu_ean": "0195950638233",
+   "main_ean": "0195950638233",
+   "brand": "Apple",
+   "level_1": "Electronics",
+   "level_2": "Mobiles & Wearables",
+   "level_3": "Smartphones",
+   "search_category": "main",
+   "Description": "App iPhone 17ProMax 256GB Slvr",
+   "warranty": "12",
+   "shipment_type_kwt": "Scheduled",
+   "shipping_attribute_kwt": "Courier delivery",
+   "color": "Silver",
+   "internal_storage": "256 GB"
+  },
+  "productimage_set": [
+   {
+    "image": "https://bf1af2.akinoncloudcdn.com/products/2025/09/12/614435/3c8cadce-cc76-4b62-9439-39307c6d2e9c.jpg",
+    "order": 0
+   },
+   {
+    "image": "https://bf1af2.akinoncloudcdn.com/products/2026/06/20/614435/6b203ad6-926b-42d9-aa29-56fa232e217f.jpg",
+    "order": 1
+   },
+   {
+    "image": "https://bf1af2.akinoncloudcdn.com/products/2026/06/20/614435/a60e7f63-f339-442d-99b2-cded7ca56837.jpg",
+    "order": 2
+   },
+   {
+    "image": "https://bf1af2.akinoncloudcdn.com/products/2026/06/20/614435/13f90ff0-45c3-4dec-824b-235543cc9cdc.jpg",
+    "order": 3
+   },
+   {
+    "image": "https://bf1af2.akinoncloudcdn.com/products/2026/06/20/614435/aea842a5-2452-4db2-94b9-a1e8a8f9113e.jpg",
+    "order": 4
+   },
+   {
+    "image": "https://bf1af2.akinoncloudcdn.com/products/2026/06/20/614429/96f7285f-0c6d-4389-a940-1d253690eea8.jpg",
+    "order": 5
+   },
+   {
+    "image": "https://bf1af2.akinoncloudcdn.com/products/2026/06/20/614435/0d3d5b55-d7a0-4ff4-87b2-d319d36baede.jpg",
+    "order": 6
+   },
+   {
+    "image": "https://bf1af2.akinoncloudcdn.com/products/2026/06/20/614429/b4e72452-102d-40cf-b273-7b5e09799116.jpg",
+    "order": 7
+   },
+   {
+    "image": "https://bf1af2.akinoncloudcdn.com/products/2026/06/20/614429/ee062f27-d361-4140-8c38-4bb8348983b1.jpg",
+    "order": 8
+   },
+   {
+    "image": "https://bf1af2.akinoncloudcdn.com/products/2026/06/20/614440/a5fa0467-5a55-458b-9de3-3a167c424036.jpg",
+    "order": 9
+   },
+   {
+    "image": "https://bf1af2.akinoncloudcdn.com/products/2026/06/20/614429/dbfde7e8-1c59-4831-a4a5-abb73eee85c7.jpg",
+    "order": 10
+   },
+   {
+    "image": "https://bf1af2.akinoncloudcdn.com/products/2026/06/20/614466/7addfdb3-4aee-41af-aeb8-9fc41a066d8f.jpg",
+    "order": 11
+   }
+  ],
+  "price": "369.900",
+  "retail_price": "444.900",
+  "currency_type": "kwd",
+  "in_stock": true,
+  "stock": 3,
+  "absolute_url": "/apple-iphone-17-pro-max-5g-smartphone-256-gb-storage-silver/p/2565679/"
+ }
+}

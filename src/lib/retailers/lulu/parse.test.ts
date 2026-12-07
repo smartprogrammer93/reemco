@@ -2,75 +2,89 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import {
-  isLuluProductUrl,
-  luluCategorySlug,
-  parseLuluListPage,
-  parseLuluProduct,
-  parseLuluProductPage,
-  parseLuluSitemap,
-  type LuluProductLd,
+  luluTotal,
+  parseLuluList,
+  parseLuluProductDetail,
+  type LuluDetailJson,
+  type LuluListJson,
 } from "@/lib/retailers/lulu/parse";
+import { LULU_PAGE_SIZE } from "@/lib/retailers/lulu/source";
 
-function fixture(name: string): string {
-  return readFileSync(join(process.cwd(), "src/lib/retailers/lulu/fixtures", name), "utf8");
+function fixture<T>(name: string): T {
+  return JSON.parse(readFileSync(join(process.cwd(), "src/lib/retailers/lulu/fixtures", name), "utf8")) as T;
 }
 
-const options = { fetchedAt: new Date("2026-12-06T14:00:00Z"), baseUrl: "https://gcc.luluhypermarket.com" };
+const options = {
+  fetchedAt: new Date("2026-12-07T10:00:00Z"),
+  baseUrl: "https://gcc.luluhypermarket.com/en-kw",
+};
 
 describe("lulu parse", () => {
-  it("reads the listing page's priced cards with their product URL", () => {
-    const items = parseLuluListPage(fixture("list-page.html"), options);
-    expect(items.length).toBeGreaterThan(0);
-    const container = items.find((item) => item.externalId === "362736");
-    expect(container?.title).toBe("4 Side Locked Plastic Container, Transparent, CP023");
-    expect(container?.priceKwd).toBe("0.750");
-    expect(container?.sourceUrl).toBe(
-      "https://gcc.luluhypermarket.com/en-kw/4-side-locked-plastic-container-transparent-cp023/p/362736/",
+  it("reads the catalog feed's priced items with their Kuwait product URL", () => {
+    const items = parseLuluList(fixture<LuluListJson>("list.json"), options);
+    expect(items.length).toBe(2);
+    const phone = items.find((item) => item.externalId === "191563");
+    expect(phone?.title).toBe("Apple Iphone 17 Pro Max 5G Smartphone, 256 GB Storage, Silver");
+    expect(phone?.priceKwd).toBe("369.900");
+    expect(phone?.wasPriceKwd).toBe("444.900");
+    expect(phone?.sourceUrl).toBe(
+      "https://gcc.luluhypermarket.com/en-kw/apple-iphone-17-pro-max-5g-smartphone-256-gb-storage-silver/p/2565679/",
     );
-    expect(container?.inStock).toBe(true);
+    expect(phone?.inStock).toBe(true);
   });
 
-  it("keeps the product photo the listing paints", () => {
-    const items = parseLuluListPage(fixture("list-page.html"), options);
-    const container = items.find((item) => item.externalId === "362736");
-    expect(container?.imageUrls[0]).toMatch(/^https:\/\/bf1af2\.akinoncloudcdn\.com\//);
+  it("keeps the product photo the feed publishes", () => {
+    const items = parseLuluList(fixture<LuluListJson>("list.json"), options);
+    const phone = items.find((item) => item.externalId === "191563");
+    expect(phone?.imageUrls[0]).toMatch(/^https:\/\/bf1af2\.akinoncloudcdn\.com\//);
   });
 
-  it("records the retailer SKU", () => {
-    const items = parseLuluListPage(fixture("list-page.html"), options);
-    const container = items.find((item) => item.externalId === "362736");
-    expect(container?.identities).toEqual([{ kind: "sku", value: "362736", scope: "retailer" }]);
+  it("records the GTIN and the retailer SKU", () => {
+    const items = parseLuluList(fixture<LuluListJson>("list.json"), options);
+    const phone = items.find((item) => item.externalId === "191563");
+    expect(phone?.identities).toContainEqual({ kind: "gtin", value: "0195950638233", scope: "global" });
+    expect(phone?.identities).toContainEqual({ kind: "sku", value: "2565679", scope: "retailer" });
   });
 
-  it("reads a product page's schema.org Product record, including its availability", () => {
-    const items = parseLuluProductPage(fixture("product-page.html"), options);
-    expect(items).toHaveLength(1);
-    expect(items[0].title).toBe("4 Side Locked Plastic Container, Transparent, CP023");
-    expect(items[0].priceKwd).toBe("0.750");
-    expect(items[0].inStock).toBe(true);
-    expect(items[0].imageUrls.length).toBeGreaterThan(0);
-    expect(items[0].sourceUrl).toContain("/p/362736/");
+  it("reads the stated warranty and the Kuwait service level", () => {
+    const items = parseLuluList(fixture<LuluListJson>("list.json"), options);
+    const phone = items.find((item) => item.externalId === "191563");
+    expect(phone?.warrantyType).toBe("official");
+    expect(phone?.brand).toBe("Apple");
+    expect(phone?.categorySlug).toBe("smartphones");
+    expect(phone?.attributes?.storage).toBe("256 GB");
+  });
+
+  it("reads the one-product detail feed into the same catalog item", () => {
+    const item = parseLuluProductDetail(fixture<LuluDetailJson>("product.json"), options);
+    expect(item?.externalId).toBe("191563");
+    expect(item?.title).toBe("Apple Iphone 17 Pro Max 5G Smartphone, 256 GB Storage, Silver");
+    expect(item?.priceKwd).toBe("369.900");
+    expect(item?.inStock).toBe(true);
+    expect(item?.imageUrls.length).toBeGreaterThan(0);
+    expect(item?.sourceUrl).toContain("/p/2565679/");
   });
 
   it("keeps a missing photo as an empty list instead of inventing one", () => {
-    const product = JSON.parse(fixture("product-jsonld.json")) as LuluProductLd;
-    const item = parseLuluProduct({ ...product, image: [] }, options);
-    expect(item?.imageUrls).toEqual([]);
+    const payload = fixture<LuluListJson>("list.json");
+    const item = parseLuluList(
+      { ...payload, products: [{ ...payload.products?.[0], productimage_set: [] }] },
+      options,
+    )[0];
+    expect(item.imageUrls).toEqual([]);
   });
 
-  it("reads a sitemap index and a urlset", () => {
-    const index = parseLuluSitemap(
-      '<?xml version="1.0"?><sitemapindex><sitemap><loc>https://gcc.luluhypermarket.com/en-kw/sitemap-products.xml</loc></sitemap></sitemapindex>',
-    );
-    expect(index.isIndex).toBe(true);
-    expect(index.urls).toEqual(["https://gcc.luluhypermarket.com/en-kw/sitemap-products.xml"]);
-    const urlset = parseLuluSitemap(
-      '<urlset><url><loc>https://gcc.luluhypermarket.com/en-kw/grocery/</loc></url><url><loc>https://gcc.luluhypermarket.com/en-kw/milk/p/362736/</loc></url></urlset>',
-    );
-    expect(urlset.isIndex).toBe(false);
-    expect(urlset.urls).toHaveLength(2);
-    expect(isLuluProductUrl(urlset.urls[0])).toBe(false);
-    expect(isLuluProductUrl(urlset.urls[1])).toBe(true);
-    expect(luluCategorySlug(urlset.urls[0])).toBe("grocery");
+  it("refuses a payload the backend answered in its base currency", () => {
+    const payload = fixture<LuluListJson>("list.json");
+    const aed = {
+      ...payload,
+      products: [{ ...payload.products?.[0], currency_type: "aed" }],
+    };
+    expect(() => parseLuluList(aed, options)).toThrow(/expected KWD/);
+  });
+
+  it("reports the catalog total and the sweep page size", () => {
+    expect(luluTotal(fixture<LuluListJson>("list.json"))).toBe(3016);
+    expect(LULU_PAGE_SIZE).toBe(250);
   });
 });

@@ -52,7 +52,7 @@ describe("Kuwait retailer registry", () => {
     expect(sourceFor("sultan-center")?.sourceKind).toBe("platform_api");
     expect(sourceFor("alpha-store")?.sourceKind).toBe("platform_api");
     expect(sourceFor("nest")?.sourceKind).toBe("shopify_json");
-    expect(sourceFor("lulu")?.sourceKind).toBe("headless");
+    expect(sourceFor("lulu")?.sourceKind).toBe("platform_api");
     expect(sourceFor("next-store")?.sourceKind).toBe("headless");
   });
 

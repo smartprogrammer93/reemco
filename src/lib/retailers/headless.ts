@@ -1,6 +1,6 @@
 /**
- * Headless Chromium for the two storefronts whose HTML answers plain clients
- * with Cloudflare's block page (Lulu Kuwait and Next Store).
+ * Headless Chromium for a storefront whose HTML answers plain clients with
+ * Cloudflare's block page (Next Store).
  *
  * The plan's source order puts a browser last, so only ingesters that declare
  * `sourceKind: "headless"` use this module. Requests are serialized and spaced

@@ -117,16 +117,17 @@ stop the per-query pressure: one sweep is tens of requests per store, paced.
 ## Wave 1 — structured Kuwait sources (REEA-1782)
 
 Six more Kuwait retailers, each on its own structured source. Captured from the
-live endpoints on 2026-12-06. The two Cloudflare-fronted storefronts are read
-through the box's headless Chromium (the plan's source order 3); the rest use a
-platform or retailer API, sitemap or schema.org JSON.
+live endpoints on 2026-12-06. Lulu reads the commerce feed behind its
+Cloudflare-fronted storefront; Next Store is read through the box's headless
+Chromium (the plan's source order 3). The rest use a platform or retailer API,
+sitemap or schema.org JSON.
 
 | Retailer | Domain | Source | Method | Rate limit | robots.txt | Catalog probe |
 |---|---|---|---|---|---|---|
 | Alpha Store | alphastore.com.kw | `/wp-json/wc/store/v1/products` | Woo Store API JSON | 1 request / 2.5 s, 20/min, concurrency 1 | `/wp-json/` allowed; the `?per_page=` rule does not match the API path | 2,952 products (`x-wp-total`); first 100 rows 100% image, 100% SKU, 100% priced; `orderby=` answers 403, so the sweep uses the default order |
 | Jarir Kuwait | jarir.com/kw-en | Constructor `browse/group_id/all` | Structured JSON (the storefront's own search provider) | 1 request / 2 s, 20/min, concurrency 1 | Constructor host is outside the storefront zone | 10,000 items on the browse feed, 100% image, 100% MPN/GTIN on the captured page |
 | Sultan Center | sultan-center.com | `mobile/api/menu` + `mobile/api/products` | App API JSON, category-scoped | 1 request / 2.5 s, 20/min, concurrency 1 | `Disallow:` empty | 146 leaf categories; 13,833 catalog rows (the app's own total); category sample 100 rows, 99% image, 100% SKU |
-| Lulu Kuwait | gcc.luluhypermarket.com | storefront nav + listing/product pages (sitemap fallback) | Headless Chromium | 1 request / 8 s, 6/min, concurrency 1 | `User-agent: *` allows the storefront; the WAF blocks some datacenter egresses | nav → listing cards; the captured listing page carries a photo and a 3-decimal KWD price per card |
+| Lulu Kuwait | gcc.luluhypermarket.com | storefront commerce API `/list/` + `/product/<pk>/` (JSON) | Structured platform API (`x-currency: kwd`) | 1 request / 2 s, 20/min, concurrency 1 | The backend host answers `robots.txt` 404 (allow all); the storefront zone is not touched by the sweep | 23,952 KWD catalog rows (`pagination.total_count`), 96 pages at 250; sample 100 rows 100% image, 100% priced, 100% SKU/GTIN |
 | Next Store | nextstore.com.kw | category nav + listing pages + product JSON-LD (**disabled**) | Headless Chromium | 1 request / 6 s, 10/min, concurrency 1 | Magento `Disallow` list only | `/sitemap_index.xml` exists (9,158 product/category URLs, 4,586 image-sitemap entries) but carries no price; 12 priced cards per listing page, 100% image on the captured page; PDP JSON-LD carries name, image, KWD price, availability and MPN — all blocked from the box's egress |
 | Nest | neststores.com | `/products.json?limit=250&page=N` | Shopify JSON | 1 request / 2.5 s, 20/min, concurrency 1 | Shopify `Allow: /` for public product/collection pages | 297 items on the first page, 100% image, 100% SKU |
 
@@ -149,18 +150,16 @@ Source notes:
   `mobile/api/products` is category-scoped (`categoryid`), and the menu gives
   the 146 leaf categories. `spclprice` is used only when it is lower than
   `price`.
-- **Lulu Kuwait:** the enumeration degrades: the storefront's own nav, then
-  the configured top-level routes, then the XML sitemap's listing URLs, then
-  the sitemap's product pages. Each page read is best-effort, so one renderer
-  death does not lose the sweep; if nothing paints, the run records the exact
-  page and error. The fallback is bounded (10 listing pages, 5 product pages)
-  so a blocked sweep stops and records it. The fixture comes from a live page captured through the
-  storefront's own render. The box's ingest Chromium launches, but the heavy
-  Lulu HTML pages can close the renderer mid-navigation (`Target page, context
-  or browser has been closed`) even with the app's proven arg set, 6 GiB and
-  256 MiB of shared memory; the XML sitemap pages read fine. If the listing
-  pages also fail, Lulu is a documented post-launch block, and the
-  parser/fixtures are ready for the moment the browser paints them.
+- **Lulu Kuwait:** the storefront is Cloudflare-fronted, but the commerce feed
+  behind it is not. The sweep reads `GET /list/` (250 rows per page) and
+  `GET /product/<pk>/` from the backend host the storefront publishes in its
+  own page payload, sending the storefront's `x-currency: kwd` header. Without
+  that header the backend answers in AED, so the parser rejects a non-KWD
+  payload instead of storing an unconverted price. `warranty` months in the
+  product attributes are stored as the official warranty (Lulu sells official
+  stock); `shipment_type_kwt: Quick` becomes the published same-day service.
+  The fixtures are live feed captures, including a GTIN, image, KWD price and
+  stock. No headless browser is used for Lulu any more.
 - **Next Store (disabled):** the storefront's own category navigation is the
   enumeration, and the listing page's toolbar distinguishes a category from a
   product page. The product page's JSON-LD supplies the identifier and
@@ -244,10 +243,10 @@ re-checked before launch and added when the origin answers.
 The Jina reader (`r.jina.ai`) and microlink (`api.microlink.io`) hops are gone
 from the collector: the Next Store, Lulu, Ounass and Nest lanes now answer
 through the challenge handshake and the local Chromium tier only, and the
-`/api/echo` relay cell was removed with the tier. The Lulu and Next Store
-ingesters never used a relay — they read the storefront directly through the
-browser. Next Store is now disabled (see above) because that direct read is
-what its zone blocks.
+`/api/echo` relay cell was removed with the tier. The Next Store ingester never
+used a relay — it reads the storefront directly through the browser; Lulu reads
+the commerce feed behind its storefront. Next Store is now disabled (see above)
+because that direct read is what its zone blocks.
 
 ### Not built
 

@@ -1,96 +1,39 @@
 /**
- * Lulu Kuwait ingester — headless Chromium over the storefront's nav, sitemap
- * and listing/product pages.
+ * Lulu Kuwait ingester — the storefront's own commerce API.
  *
- * The storefront answers plain clients with Cloudflare's block page and its
- * heavy HTML pages sometimes close the ingest renderer mid-navigation. The
- * enumeration therefore degrades: try the storefront's own nav, then the XML
- * sitemap's listing URLs, then a configured top-level category list. Every page
- * read is best-effort; the first page that paints yields its priced cards.
- * `getProduct()` and `refreshOffer()` read one product page's schema.org
- * `Product`. Requests are serialized by the headless client and spaced by the
- * declared politeness; robots.txt is read through the worker's polite fetcher.
+ * Lulu's storefront (`gcc.luluhypermarket.com/en-kw`) is Cloudflare-fronted and
+ * answers plain clients with its block page, so scraping HTML through a browser
+ * was both slow and unreliable. The storefront's platform feed is reachable
+ * directly, though: its Kuwait catalog is `GET /list/` and one item is
+ * `GET /product/<pk>/`, both JSON. The storefront itself sends `x-currency:
+ * kwd` on these calls; without that header the backend answers in AED, so every
+ * request carries it and the parser refuses a non-KWD payload.
+ *
+ * `listProducts()` pages the whole Kuwait catalog (`page_size=250`, ~96 pages).
+ * `getProduct()` and `refreshOffer()` read `/product/<pk>/` by the catalog's
+ * `externalId` (the backend pk). Every request goes through the worker's
+ * `IngestContext.fetch`, so the declared politeness is enforced in one place.
  */
 import type { IngestContext, OfferRef, ProductRef, RawProduct, RetailerSource } from "@/lib/retailers/types";
-import { HEADLESS_POLITENESS, resolvePoliteness } from "@/lib/retailers/politeness";
-import { parseRobots, robotsAllows, type RobotsRules } from "@/lib/retailers/polite-fetch";
-import { headlessHtml, isBlockedPage } from "@/lib/retailers/headless";
-import {
-  isLuluProductUrl,
-  luluCategorySlug,
-  parseLuluListPage,
-  parseLuluProductPage,
-  parseLuluSitemap,
-} from "./parse";
+import { API_POLITENESS, resolvePoliteness } from "@/lib/retailers/politeness";
+import { luluTotal, parseLuluList, parseLuluProductDetail, type LuluDetailJson, type LuluListJson } from "./parse";
 
-const BASE_URL = "https://gcc.luluhypermarket.com";
-const SITEMAP_URL = `${BASE_URL}/en-kw/sitemap.xml`;
-const MAX_CHILD_SITEMAPS = 10;
-const MAX_LISTING_PAGES = 400;
-/** The fallback is bounded: a blocked sweep must record the page and stop. */
-const MAX_FALLBACK_LISTINGS = 10;
-const MAX_FALLBACK_PRODUCTS = 5;
-/** The storefront's own top-level listing routes, used when the nav page dies. */
-const FALLBACK_CATEGORY_PATHS = ["/en-kw/grocery/", "/en-kw/fresh-food/", "/en-kw/deals/"];
+/** The Kuwait storefront root; product URLs are served from here. */
+const BASE_URL = "https://gcc.luluhypermarket.com/en-kw";
+/**
+ * The storefront's commerce backend, published in its own page payload. It is
+ * not behind the storefront's Cloudflare zone, so it answers plain clients.
+ */
+const COMMERCE_BASE = "https://5082fcfb6f824fd085925566005cee41.lb.akinoncloud.com";
+const PAGE_SIZE = 250;
+const MAX_PAGES = 120;
+/** The storefront's own currency header; the backend's base currency is AED. */
+const HEADERS = { accept: "application/json", "x-currency": "kwd" };
 
-const POLITENESS = resolvePoliteness({ ...HEADLESS_POLITENESS, requestsPerMinute: 6, minGapMs: 8000 });
-
-async function robotsFor(ctx: IngestContext, origin: string): Promise<RobotsRules | null> {
-  try {
-    const response = await ctx.fetch(`${origin}/robots.txt`);
-    if (!response.ok) return null;
-    return parseRobots(await response.text());
-  } catch {
-    return null;
-  }
-}
-
-async function readPage(ctx: IngestContext, url: string): Promise<string> {
-  const parsed = new URL(url);
-  const rules = await robotsFor(ctx, parsed.origin);
-  if (!robotsAllows(rules, parsed.pathname + parsed.search)) {
-    throw new Error(`robots.txt disallows ${parsed.pathname}`);
-  }
-  const page = await headlessHtml(url, POLITENESS);
-  if (isBlockedPage(page.html)) {
-    throw new Error(`Lulu ${url} answered the Cloudflare block page (HTTP ${page.status})`);
-  }
-  return page.html;
-}
-
-/** Best-effort page read: a renderer death on one page must not lose the rest. */
-async function readPageSafe(ctx: IngestContext, url: string): Promise<string | null> {
-  try {
-    return await readPage(ctx, url);
-  } catch (error) {
-    const message = error instanceof Error ? error.message : String(error);
-    ctx.log("lulu: page failed", { url, error: message });
-    return null;
-  }
-}
-
-async function readSitemapSafe(ctx: IngestContext): Promise<string[]> {
-  const rootHtml = await readPageSafe(ctx, SITEMAP_URL);
-  if (!rootHtml) return [];
-  const root = parseLuluSitemap(rootHtml);
-  if (!root.isIndex) return root.urls;
-  const urls: string[] = [];
-  for (const child of root.urls.slice(0, MAX_CHILD_SITEMAPS)) {
-    const childHtml = await readPageSafe(ctx, child);
-    if (!childHtml) continue;
-    urls.push(...parseLuluSitemap(childHtml).urls);
-  }
-  return urls;
-}
-
-/** Category listing pages from the storefront's own nav, or none. */
-async function homeCategoryPages(ctx: IngestContext): Promise<string[]> {
-  const home = await readPageSafe(ctx, `${BASE_URL}/en-kw/`);
-  if (!home) return [];
-  const links = [...home.matchAll(/href="(\/en-kw\/[^"?#]+)"/g)]
-    .map((match) => new URL(match[1], BASE_URL).toString())
-    .filter((url) => !isLuluProductUrl(url) && !/sitemap|aboutus|contact-us|faq|news|terms|privacy|return|service|coupon/i.test(url));
-  return [...new Set(links)].slice(0, MAX_LISTING_PAGES);
+async function readJson(ctx: IngestContext, path: string): Promise<unknown> {
+  const response = await ctx.fetch(`${COMMERCE_BASE}${path}`, { headers: HEADERS });
+  if (!response.ok) throw new Error(`Lulu ${path} answered HTTP ${response.status}`);
+  return response.json();
 }
 
 export const luluSource: RetailerSource = {
@@ -99,8 +42,8 @@ export const luluSource: RetailerSource = {
   country: "KW",
   currency: "KWD",
   baseUrl: BASE_URL,
-  sourceKind: "headless",
-  politeness: POLITENESS,
+  sourceKind: "platform_api",
+  politeness: resolvePoliteness({ ...API_POLITENESS, requestsPerMinute: 20, minGapMs: 2000 }),
   policy: {
     deliveryFeeKwd: "0.000",
     deliveryEta: "2 days",
@@ -109,93 +52,28 @@ export const luluSource: RetailerSource = {
   },
 
   async *listProducts(ctx: IngestContext): AsyncIterable<RawProduct> {
-    let yielded = 0;
-    let lastPageError = "";
-
-    const parseListing = (html: string, url: string): RawProduct[] =>
-      parseLuluListPage(html, {
-        fetchedAt: ctx.now(),
-        baseUrl: BASE_URL,
-        categorySlug: luluCategorySlug(url),
-      });
-
-    // 1. The storefront's own nav (one page) and the known top-level routes.
-    //    These are read BEFORE the sitemap: the XML sitemap pages are the slow
-    //    part of the ladder, and a dead home page must not spend that budget
-    //    before the first listing can answer.
-    const navCategories = await homeCategoryPages(ctx);
-    ctx.log("lulu: nav parsed", { categories: navCategories.length });
-    const configured = FALLBACK_CATEGORY_PATHS.map((path) => `${BASE_URL}${path}`);
-    const firstCandidates = [...new Set([...navCategories, ...configured])].slice(0, MAX_FALLBACK_LISTINGS);
-
-    for (const url of firstCandidates) {
-      const html = await readPageSafe(ctx, url);
-      if (!html) {
-        lastPageError = `${url} did not paint`;
-        continue;
-      }
-      const items = parseListing(html, url);
-      ctx.log("lulu: category parsed", { url, items: items.length });
+    for (let page = 1; page <= MAX_PAGES; page += 1) {
+      const payload = (await readJson(ctx, `/list/?page=${page}&page_size=${PAGE_SIZE}`)) as LuluListJson;
+      const total = luluTotal(payload);
+      const items = parseLuluList(payload, { fetchedAt: ctx.now(), baseUrl: BASE_URL });
+      ctx.log("lulu: catalog page parsed", { page, total, items: items.length });
+      if (items.length === 0) break;
       for (const item of items) yield item;
-      yielded += items.length;
+      if (total > 0 && page * PAGE_SIZE >= total) break;
+      if ((payload.products?.length ?? 0) < PAGE_SIZE) break;
     }
-    if (yielded > 0) return;
-
-    // 2. The XML sitemap's listing URLs, then its product pages.
-    const sitemapUrls = await readSitemapSafe(ctx);
-    const sitemapListings = sitemapUrls.filter((url) => !isLuluProductUrl(url) && /\/en-kw\//.test(url));
-    const sitemapProducts = sitemapUrls.filter(isLuluProductUrl);
-    ctx.log("lulu: sitemap parsed", {
-      urls: sitemapUrls.length,
-      listings: sitemapListings.length,
-      products: sitemapProducts.length,
-    });
-
-    for (const url of sitemapListings.slice(0, MAX_FALLBACK_LISTINGS)) {
-      const html = await readPageSafe(ctx, url);
-      if (!html) {
-        lastPageError = `${url} did not paint`;
-        continue;
-      }
-      const items = parseListing(html, url);
-      ctx.log("lulu: category parsed", { url, items: items.length });
-      for (const item of items) yield item;
-      yielded += items.length;
-    }
-    if (yielded > 0) return;
-
-    // 3. No listing painted: read the sitemap's product pages.
-    for (const url of sitemapProducts.slice(0, MAX_FALLBACK_PRODUCTS)) {
-      const html = await readPageSafe(ctx, url);
-      if (!html) {
-        lastPageError = `${url} did not paint`;
-        continue;
-      }
-      const items = parseLuluProductPage(html, { fetchedAt: ctx.now(), baseUrl: BASE_URL });
-      for (const item of items) yield item;
-      yielded += items.length;
-    }
-    if (yielded > 0) return;
-
-    // 4. Nothing painted: record the exact page and keep the documented block.
-    throw new Error(
-      `Lulu: no page painted for the sweep (${lastPageError || "the nav, configured routes, sitemap listings and product pages all failed"})`,
-    );
   },
 
   async getProduct(ref: ProductRef, ctx: IngestContext): Promise<RawProduct | null> {
-    const items = parseLuluProductPage(await readPage(ctx, ref.sourceUrl), {
-      fetchedAt: ctx.now(),
-      baseUrl: BASE_URL,
-    });
-    return items.find((item) => item.externalId === ref.externalId) ?? items[0] ?? null;
+    const payload = (await readJson(ctx, `/product/${encodeURIComponent(ref.externalId)}/`)) as LuluDetailJson;
+    return parseLuluProductDetail(payload, { fetchedAt: ctx.now(), baseUrl: BASE_URL });
   },
 
   async refreshOffer(ref: OfferRef, ctx: IngestContext): Promise<RawProduct | null> {
-    const items = parseLuluProductPage(await readPage(ctx, ref.sourceUrl), {
-      fetchedAt: ctx.now(),
-      baseUrl: BASE_URL,
-    });
-    return items.find((item) => item.externalId === ref.externalId) ?? null;
+    const payload = (await readJson(ctx, `/product/${encodeURIComponent(ref.externalId)}/`)) as LuluDetailJson;
+    return parseLuluProductDetail(payload, { fetchedAt: ctx.now(), baseUrl: BASE_URL });
   },
 };
+
+/** Exported for the fixture test: the page size is policy, not an accident. */
+export const LULU_PAGE_SIZE = PAGE_SIZE;
