@@ -7,7 +7,6 @@
  * the rail shows items the shopper can actually compare.
  */
 import type { CatalogDb } from "@/lib/catalog/db";
-import { kwd3ToFils } from "@/lib/catalog/kwd";
 
 /** Offers older than this never count (same rule as the offers table). */
 const OFFER_MAX_AGE_HOURS = 48;
@@ -81,16 +80,14 @@ export async function readSimilarProducts(
       limit $3`,
     [productId, options.now.toISOString(), limit],
   );
-  return rows
-    .map((row) => ({
-      id: row.id,
-      slug: row.slug,
-      titleEn: row.title_en,
-      titleAr: row.title_ar,
-      brand: row.brand,
-      imageUrl: imageUrl(row.source_url, row.stored_path),
-      priceKwd: row.lowest_price ?? "0.000",
-      storeCount: row.store_count,
-    }))
-    .filter((product) => kwd3ToFils(product.priceKwd) >= 0);
+  return rows.map((row) => ({
+    id: row.id,
+    slug: row.slug,
+    titleEn: row.title_en,
+    titleAr: row.title_ar,
+    brand: row.brand,
+    imageUrl: imageUrl(row.source_url, row.stored_path),
+    priceKwd: row.lowest_price ?? "0.000",
+    storeCount: row.store_count,
+  }));
 }

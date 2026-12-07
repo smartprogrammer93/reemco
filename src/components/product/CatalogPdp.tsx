@@ -1,8 +1,11 @@
 import { AlertButton, EmptyState, OfferRow, PriceHistoryChart, ProductCard, type HistorySeries } from "@/components/ds";
 import { formatKwd, type Locale } from "@/components/ds/format";
 import { paymentMarks, type WarrantyKind } from "@/components/ds/OfferRow";
+import PdpActions from "@/components/product/PdpActions";
+import ShareMenu from "@/components/ShareMenu";
 import { CatalogGallery, type GalleryShot } from "@/components/product/CatalogGallery";
 import { categoryArtOf } from "@/lib/category-art";
+import type { SavedProduct } from "@/lib/shopper-list";
 import type { CatalogOffer, CatalogProductDetail } from "@/lib/catalog/product-read";
 import type { PriceHistoryRead, HistoryWindow } from "@/lib/catalog/history-read";
 import type { SimilarProduct } from "@/lib/catalog/similar-read";
@@ -468,6 +471,19 @@ export function CatalogPdp({
     origin,
     canonicalUrl,
   });
+  // The same `SavedProduct` a shelf card writes, so the wishlist/compare
+  // entry points on this page stay wired to the shopper lists.
+  const savedItem: SavedProduct = {
+    id: detail.product.id,
+    title,
+    href: `/product/${encodeURIComponent(detail.product.slug)}`,
+    price: Number(best?.totalKwd ?? detail.offers[0]?.totalKwd ?? "0.000"),
+    storeCount: detail.storeCount,
+    ...(detail.product.brand ? { brand: detail.product.brand } : {}),
+    ...(shots[0]?.src ? { imageSrc: shots[0].src } : {}),
+    fallbackSrc: categoryArtOf(title),
+    ...(best?.warrantyType === "official" ? { official: true } : {}),
+  };
 
   return (
     <div className="mx-auto flex w-full max-w-[1180px] flex-col gap-6 px-4 py-5 lg:px-6">
@@ -482,15 +498,26 @@ export function CatalogPdp({
         <div className="flex flex-col gap-5">
           <CatalogGallery locale={locale} title={title} shots={shots} fallbackSrc={categoryArtOf(title)} />
           <div className="flex flex-col gap-2">
-            <h1 className="text-[24px] font-bold leading-[1.22] text-ink" dir="auto">
-              {title}
-            </h1>
+            <div className="flex items-start justify-between gap-3">
+              <h1 className="text-[24px] font-bold leading-[1.22] text-ink" dir="auto">
+                {title}
+              </h1>
+              <ShareMenu
+                product={structuredProduct}
+                country="KW"
+                locale={locale}
+                origin={origin}
+                variant="pdp"
+                shareTitle={title}
+              />
+            </div>
             {detail.product.brand ? (
               <p className="text-[13.5px] text-ink-subtle" dir="auto">
                 <bdi>{detail.product.brand}</bdi>
                 {detail.product.specs.model_number ? ` · ${detail.product.specs.model_number}` : ""}
               </p>
             ) : null}
+            <PdpActions locale={locale} item={savedItem} />
           </div>
           <div className="lg:hidden">
             <Buybox locale={locale} best={best} copy={copy} probe={probe} />
