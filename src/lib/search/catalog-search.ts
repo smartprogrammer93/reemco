@@ -163,6 +163,9 @@ interface CandidateRow {
   id: string;
   slug: string;
   title_en: string;
+  /** The cleaned shopper title, when the catalog decided one. */
+  display_title: string;
+  accessory: boolean;
   title_ar: string | null;
   brand: string | null;
   category_slug: string | null;
@@ -256,7 +259,7 @@ async function exactCandidateRows(
   )`;
   const brandGuard = `($3::text is null or lower(p.brand) = lower($3) or lower(p.brand) like lower($3) || ' %')`;
   const { rows } = await db.query<CandidateRow>(
-    `select p.id, p.slug, p.title_en, p.title_ar, p.brand,
+    `select p.id, p.slug, p.title_en, coalesce(p.display_title, p.title_en) as display_title, p.accessory, p.title_ar, p.brand,
             c.slug as category_slug, p.family_id, p.popularity, p.attributes,
             ${ftsRank} as fts_rank,
             0::float as trgm_sim,
@@ -284,7 +287,7 @@ async function trigramCandidateRows(
   if (query.normalized.length < 3) return [];
   const brandGuard = `($2::text is null or lower(p.brand) = lower($2) or lower(p.brand) like lower($2) || ' %')`;
   const { rows } = await db.query<CandidateRow>(
-    `select p.id, p.slug, p.title_en, p.title_ar, p.brand,
+    `select p.id, p.slug, p.title_en, coalesce(p.display_title, p.title_en) as display_title, p.accessory, p.title_ar, p.brand,
             c.slug as category_slug, p.family_id, p.popularity, p.attributes,
             0::float as fts_rank,
             similarity(p.search_text, $1) as trgm_sim,
@@ -337,7 +340,7 @@ async function legacyCandidateRows(
   )`;
   const brandGuard = `($${brandParam}::text is null or lower(p.brand) = lower($${brandParam}) or lower(p.brand) like lower($${brandParam}) || ' %')`;
   const { rows } = await db.query<CandidateRow>(
-    `select p.id, p.slug, p.title_en, p.title_ar, p.brand,
+    `select p.id, p.slug, p.title_en, coalesce(p.display_title, p.title_en) as display_title, p.accessory, p.title_ar, p.brand,
             c.slug as category_slug, p.family_id, p.popularity, p.attributes,
             0::float as fts_rank, 0::float as trgm_sim,
             ${identity} as identity_hit
@@ -379,7 +382,7 @@ async function storeCandidateRows(
   candidateLimit: number,
 ): Promise<CandidateRow[]> {
   const { rows } = await db.query<CandidateRow>(
-    `select p.id, p.slug, p.title_en, p.title_ar, p.brand,
+    `select p.id, p.slug, p.title_en, coalesce(p.display_title, p.title_en) as display_title, p.accessory, p.title_ar, p.brand,
             c.slug as category_slug, p.family_id, p.popularity, p.attributes,
             0::float as fts_rank, 0::float as trgm_sim, false as identity_hit
        from products p
@@ -654,7 +657,9 @@ export async function searchCatalog(
     if (!productOffers || productOffers.length === 0) continue;
     if (!inCategoryIntent(query, row.title_en)) continue;
     const image = images.get(row.id);
-    const accessory = isAccessoryProduct(row.title_en);
+    // The stored flag is the catalog's own decision; the title classifier
+    // stays as the fallback for rows the backfill has not reached yet.
+    const accessory = row.accessory || isAccessoryProduct(row.title_en);
     const game = isGameProduct(row.title_en);
     const exactModel = exactModelMatch(query, row.title_en);
     const brandMatch = brandMatchOf(query, row.brand);
@@ -684,7 +689,7 @@ export async function searchCatalog(
     products.push({
       id: row.id,
       slug: row.slug,
-      titleEn: row.title_en,
+      titleEn: row.display_title,
       titleAr: row.title_ar,
       brand: row.brand,
       categorySlug: row.category_slug,

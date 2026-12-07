@@ -1,6 +1,7 @@
 import { catalogDb } from "@/lib/catalog/db";
 import { ago, count, stamp } from "@/lib/admin/format";
 import { imageCoverage, loadIngestSnapshot, matchRate, percent } from "@/lib/admin/metrics";
+import { loadEnrichmentReport } from "@/lib/admin/enrichment";
 
 /**
  * Plan §3.1 — `/admin/ingest`: per retailer, the last run, items, errors,
@@ -28,6 +29,7 @@ export default async function IngestPage() {
   }
 
   const { totals, retailers } = snapshot;
+  const enrichment = await loadEnrichmentReport(catalogDb()).catch(() => null);
 
   return (
     <section className="space-y-8">
@@ -142,6 +144,68 @@ export default async function IngestPage() {
           </tbody>
         </table>
       </div>
+
+      {enrichment ? (
+        <div className="space-y-3">
+          <div>
+            <h2 className="text-lg font-semibold">Catalog enrichment</h2>
+            <p className="mt-1 text-xs text-neutral-600">
+              Population: products with a fresh in-stock offer from an enabled Kuwait retailer
+              ({count(enrichment.products)} products, {enrichment.windowHours} h window).
+              Non-Other coverage {percent(enrichment.coverage)} ({count(enrichment.categorised)} /{" "}
+              {count(enrichment.products)}), Other {count(enrichment.other)}. Rules revision{" "}
+              {count(enrichment.enrichedVersion)} decided, {count(enrichment.pendingVersion)} pending.
+              Model {enrichment.llmConfigured ? "configured" : "not configured"} ·{" "}
+              {count(enrichment.cachedModelDecisions)} cached decisions.
+            </p>
+          </div>
+          <div className="flex flex-wrap gap-2 text-xs">
+            {enrichment.byCategory.map((category) => (
+              <span key={category.slug} className="rounded border border-neutral-300 px-2 py-1">
+                {category.nameEn}: <span className="tabular-nums">{count(category.count)}</span>
+              </span>
+            ))}
+            {enrichment.bySource.map((source) => (
+              <span key={source.source} className="rounded border border-neutral-300 px-2 py-1">
+                {source.source}: <span className="tabular-nums">{count(source.count)}</span>
+              </span>
+            ))}
+            <span className="rounded border border-neutral-300 px-2 py-1">
+              accessory: <span className="tabular-nums">{count(enrichment.accessoryProducts)}</span>
+            </span>
+          </div>
+          <div className="overflow-x-auto">
+            <table className="w-full min-w-[720px] border-collapse text-sm">
+              <thead>
+                <tr className="border-b border-neutral-400 text-left text-xs uppercase tracking-wide text-neutral-600">
+                  <th className="py-2 pr-3">Retailer</th>
+                  <th className="py-2 pr-3">Products</th>
+                  <th className="py-2 pr-3">Categorised</th>
+                  <th className="py-2 pr-3">Other</th>
+                  <th className="py-2 pr-3">Unmapped source paths</th>
+                </tr>
+              </thead>
+              <tbody>
+                {enrichment.retailers.map((retailer) => (
+                  <tr key={retailer.slug} className="border-b border-neutral-200 align-top">
+                    <td className="py-2 pr-3 font-medium">{retailer.name}</td>
+                    <td className="py-2 pr-3 tabular-nums">{count(retailer.products)}</td>
+                    <td className="py-2 pr-3 tabular-nums">{count(retailer.categorised)}</td>
+                    <td className="py-2 pr-3 tabular-nums">{count(retailer.other)}</td>
+                    <td className="py-2 pr-3 text-xs text-neutral-600">
+                      {retailer.unmappedPaths.length === 0
+                        ? "—"
+                        : retailer.unmappedPaths
+                            .map((entry) => `${entry.path} (${entry.count})`)
+                            .join(", ")}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      ) : null}
 
       <div className="space-y-1 text-xs text-neutral-600">
         <p>

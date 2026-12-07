@@ -76,6 +76,8 @@ const [
   { smtpMailer },
   { alertTokenSecret },
   { siteOrigin },
+  { backfillEnrichment },
+  { createCategoryClassifier },
 ] = await Promise.all([
   import("../src/lib/catalog/db.ts"),
   import("../src/lib/catalog/migrate.ts"),
@@ -89,6 +91,8 @@ const [
   import("../src/lib/alerts/mailer.ts"),
   import("../src/lib/alerts/tokens.ts"),
   import("../src/lib/site-origin.ts"),
+  import("../src/lib/enrich/backfill.ts"),
+  import("../src/lib/enrich/llm.ts"),
 ]);
 
 /**
@@ -194,6 +198,16 @@ async function main() {
     const outcomes = await runDueJobs(db, sources, { maxJobs: 1 });
     log("jobs-done", { outcomes });
     log("images-done", await drainImages(db, 1));
+    log(
+      "enrichment-done",
+      await backfillEnrichment(db, {
+        batchSize: 500,
+        maxBatches: 2,
+        llmLimit: 100,
+        classifier: createCategoryClassifier(),
+        log,
+      }),
+    );
     await runAlerts(db, alertSender());
     await db.close();
     return;
@@ -291,6 +305,36 @@ async function main() {
     }
   })();
 
+  // R2.2 — catalog enrichment runs CONCURRENTLY with ingest, one bounded
+  // batch at a time, so a full catalog sweep is not held behind it. The rules
+  // pass decides every product once; the model pass (when the box has a local
+  // model) places what the rules cannot, cached so a title is asked once.
+  const enrichState = { decided: 0, categorised: 0, done: false };
+  const enrichClassifier = createCategoryClassifier();
+  const enrichmentTask = (async () => {
+    while (!stopping) {
+      try {
+        const result = await backfillEnrichment(db, {
+          batchSize: 500,
+          maxBatches: 1,
+          llmLimit: 100,
+          maxMs: 120000,
+          classifier: enrichClassifier,
+          log,
+        });
+        enrichState.decided += result.decided;
+        enrichState.categorised += result.categorised;
+        enrichState.done = result.decided === 0;
+        if (result.decided === 0) {
+          await new Promise((resolve) => setTimeout(resolve, 60 * 1000));
+        }
+      } catch (err) {
+        log("enrichment-error", { error: String((err && err.stack) || err) });
+        await new Promise((resolve) => setTimeout(resolve, IDLE_POLL_MS));
+      }
+    }
+  })();
+
   let lastSchedule = 0;
   while (!stopping) {
     if (Date.now() - lastSchedule >= SCHEDULE_EVERY_MS) {
@@ -336,6 +380,9 @@ async function main() {
       lastJobs: outcomes.length,
       imagesStored: imageState.stored,
       imagesPending: imageState.pending,
+      enrichedDecided: enrichState.decided,
+      enrichedCategorised: enrichState.categorised,
+      enrichmentDone: enrichState.done,
       alertsSent: alerts?.alerts.sent ?? 0,
       digestSent: alerts?.digest.sent ?? 0,
     });
@@ -345,6 +392,7 @@ async function main() {
   }
 
   await imageTask;
+  await enrichmentTask;
   await db.close();
 }
 

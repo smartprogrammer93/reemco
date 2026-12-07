@@ -112,7 +112,7 @@ export async function sendWeeklyDigest(db: CatalogDb, options: DigestOptions): P
   }
 
   const { rows: products } = await db.query<ProductRow>(
-    `select id, slug, title_en, title_ar
+    `select id, slug, coalesce(display_title, title_en) as title_en, title_ar
        from products
       where id = any($1::uuid[]) and status = 'active'`,
     [drops.map((drop) => drop.productId)],

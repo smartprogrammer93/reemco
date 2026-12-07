@@ -1,0 +1,162 @@
+import { describe, expect, it } from "vitest";
+import { CATEGORY_SURFACES } from "@/lib/categories";
+import {
+  categoryFromTitle,
+  enrichItem,
+  isAccessoryForCategory,
+  isSellerBrand,
+  resolveProductBrand,
+  shopperTitle,
+} from "@/lib/enrich/rules";
+import { categoryFromSourcePath } from "@/lib/enrich/source-map";
+import { CATALOG_CATEGORY_SLUGS } from "@/lib/enrich/taxonomy";
+
+describe("enrichment taxonomy", () => {
+  it("is exactly the curated /c/ registry the sitemap serves", () => {
+    expect([...CATALOG_CATEGORY_SLUGS].sort()).toEqual(
+      CATEGORY_SURFACES.map((surface) => surface.slug).sort(),
+    );
+  });
+});
+
+describe("retailer tree mapping", () => {
+  it("maps the Shopify washer path to washing machines", () => {
+    expect(categoryFromSourcePath("blink", "appliances-home-washing-machine")).toBe(
+      "washing-machines",
+    );
+    expect(categoryFromSourcePath("wibi", "Appliances > Home > Washing Machine")).toBe(
+      "washing-machines",
+    );
+  });
+
+  it("maps a retailer's own leaf vocabulary", () => {
+    expect(categoryFromSourcePath("blink", "gaming-mobile")).toBe("phones");
+    expect(categoryFromSourcePath("quadra", "vga-cards")).toBe("gaming");
+    expect(categoryFromSourcePath("eureka", "tablets")).toBe("phones");
+    expect(categoryFromSourcePath("best", "home-cinema")).toBe("tv");
+    expect(categoryFromSourcePath("lulu", "smartphones")).toBe("phones");
+    expect(categoryFromSourcePath("ikea-kw", "two-seat-sofas")).toBe("home");
+  });
+
+  it("keeps a Jarir book out of the appliance aisles", () => {
+    expect(categoryFromSourcePath("jarir-kw", "books")).toBe("other");
+    expect(categoryFromSourcePath("jarir-kw", "freezer")).toBe("refrigerators");
+  });
+
+  it("leaves a bare root undecided for the title rules", () => {
+    expect(categoryFromSourcePath("taw9eel", "electronics")).toBeNull();
+    expect(categoryFromSourcePath("blink", null)).toBeNull();
+  });
+});
+
+describe("title category rules", () => {
+  it("places the categories shoppers search for", () => {
+    expect(categoryFromTitle("Samsung 8 kg Washing Machine")).toBe("washing-machines");
+    expect(categoryFromTitle("Philips Air Fryer 4.1 L")).toBe("air-fryers");
+    expect(categoryFromTitle("LG 55 inch Smart TV")).toBe("tv");
+    expect(categoryFromTitle("Apple iPhone 17 Pro 256 GB")).toBe("phones");
+    expect(categoryFromTitle("Sony WH-1000XM6 Headphones")).toBe("headphones");
+    expect(categoryFromTitle("PlayStation 5 Slim Console")).toBe("gaming");
+    expect(categoryFromTitle("Nivea Soft Cream")).toBe("beauty");
+    expect(categoryFromTitle("Panadol Extra 500 mg")).toBe("pharmacy");
+    expect(categoryFromTitle("Basmati Rice 5 kg")).toBe("grocery");
+  });
+
+  it("keeps an accessory class out of the wrong shelf", () => {
+    expect(categoryFromTitle("TV Wall Mount Bracket")).toBe("tv");
+    expect(categoryFromTitle("Dishwasher 12 place settings")).toBe("appliances");
+    expect(categoryFromTitle("Apple Watch Band 42 mm")).toBe("watches");
+  });
+});
+
+describe("accessory flag", () => {
+  it("flags a phone case inside Phones", () => {
+    expect(isAccessoryForCategory("Spigen iPhone 17 Pro Case", "phones")).toBe(true);
+    expect(isAccessoryForCategory("Apple iPhone 17 Pro 256 GB", "phones")).toBe(false);
+  });
+
+  it("flags a screen protector and a charger, not the device", () => {
+    expect(isAccessoryForCategory("Tempered Glass Screen Protector", "phones")).toBe(true);
+    expect(isAccessoryForCategory("65 W USB-C Charger", "phones")).toBe(true);
+    expect(isAccessoryForCategory("Samsung Galaxy S24 Ultra", "phones")).toBe(false);
+  });
+
+  it("never flags an accessory outside a device category", () => {
+    expect(isAccessoryForCategory("Covered Chocolate Bars", "grocery")).toBe(false);
+  });
+});
+
+describe("brand normalisation", () => {
+  it("rejects a distributor used as the brand and takes the product brand", () => {
+    const decision = resolveProductBrand({
+      title: "Samsung 8 kg Washing Machine WW80T",
+      brandField: "Al Andalus Trading Estab",
+    });
+    expect(decision).toEqual({ brand: "Samsung", source: "title" });
+  });
+
+  it("gives one spelling per brand", () => {
+    expect(resolveProductBrand({ title: "SAMSUNG Galaxy S24", brandField: "SAMSUNG" }).brand).toBe(
+      "Samsung",
+    );
+    expect(resolveProductBrand({ title: "SONY WH-1000XM6", brandField: "SONY" }).brand).toBe("Sony");
+  });
+
+  it("uses the GTIN manufacturer prefix when the title and field are silent", () => {
+    const decision = resolveProductBrand({
+      title: "Wireless Earbuds Pro",
+      brandField: "Al Andalus Trading Estab",
+      gtin: "8801643000000",
+    });
+    expect(decision).toEqual({ brand: "Samsung", source: "gtin_prefix" });
+  });
+
+  it("recognises a seller-looking brand field", () => {
+    expect(isSellerBrand("Al Andalus Trading Estab")).toBe(true);
+    expect(isSellerBrand("Blink", "Blink")).toBe(true);
+    expect(isSellerBrand("Samsung")).toBe(false);
+  });
+});
+
+describe("shopper display title", () => {
+  it("calms an ALL CAPS title and keeps the brand spelling", () => {
+    expect(shopperTitle("SAMSUNG 8KG WASHING MACHINE WW80T SILVER", "Samsung")).toBe(
+      "Samsung 8 kg Washing Machine WW80T Silver",
+    );
+  });
+
+  it("removes a duplicated brand", () => {
+    expect(shopperTitle("Samsung Samsung Galaxy S24 Ultra 256GB", "Samsung")).toBe(
+      "Samsung Galaxy S24 Ultra 256 GB",
+    );
+  });
+
+  it("drops SKU noise", () => {
+    expect(shopperTitle("Samsung Galaxy S24 Ultra [SM-S928B/DS] 256GB", "Samsung")).toBe(
+      "Samsung Galaxy S24 Ultra 256 GB",
+    );
+    expect(shopperTitle("Apple iPhone 15 (SKU: APL-15-128) 128 GB", "Apple")).toBe(
+      "Apple iPhone 15 128 GB",
+    );
+  });
+
+  it("leaves an already-clean title readable", () => {
+    expect(shopperTitle("Apple iPhone 17 Pro 256 GB", "Apple")).toBe("Apple iPhone 17 Pro 256 GB");
+  });
+});
+
+describe("enrichItem", () => {
+  it("combines the source path, the accessory flag and the brand decision", () => {
+    const result = enrichItem({
+      title: "SAMSUNG Galaxy S24 Ultra Case Cover",
+      brandField: "Al Andalus Trading Estab",
+      retailerSlug: "blink",
+      sourceCategory: "mobile-phones",
+    });
+    expect(result.category).toBe("phones");
+    expect(result.categorySource).toBe("retailer_path");
+    expect(result.accessory).toBe(true);
+    expect(result.brand).toBe("Samsung");
+    expect(result.displayTitle).toBe("Samsung Galaxy S24 Ultra Case Cover");
+  });
+});

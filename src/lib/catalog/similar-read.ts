@@ -52,7 +52,7 @@ export async function readSimilarProducts(
     `with target as (
        select category_id from products where id = $1::uuid and status <> 'archived'
      )
-     select p.id, p.slug, p.title_en, p.title_ar, p.brand,
+     select p.id, p.slug, coalesce(p.display_title, p.title_en) as title_en, p.title_ar, p.brand,
             i.source_url, i.stored_path,
             agg.lowest_price, agg.store_count
        from products p

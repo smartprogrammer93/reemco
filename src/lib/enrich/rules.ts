@@ -1,0 +1,421 @@
+/**
+ * Catalog enrichment rules (Recovery Plan R2.2): the title-based category
+ * fallback, the accessory flag, brand normalisation and the shopper display
+ * title.
+ *
+ * These are pure functions over one item's source data. The ingest path calls
+ * them for a new product; the backfill calls them for the whole catalog. They
+ * are deterministic, so a re-run never changes an answer that a retailer path
+ * already decided.
+ *
+ * "Sentence case" here means what a shopper expects to read on a product card:
+ * the first word capitalised, brand and model casing preserved, and no word
+ * shouted in ALL CAPS. A strict all-lowercase body would turn "Samsung Galaxy
+ * S24 Ultra" into "Samsung galaxy s24 ultra", which is not how Kuwaiti
+ * retailers or shoppers write it.
+ */
+import { cleanDisplayTitle } from "@/lib/display-title";
+import { CURATED_BRANDS, isAccessoryTitle } from "@/lib/relevance";
+import { categoryFromSourcePath } from "./source-map";
+import type { CatalogCategorySlug, CategoryDecision } from "./taxonomy";
+
+interface TitleRule {
+  slug: CatalogCategorySlug;
+  pattern: RegExp;
+  /** A class that carries the category noun but is not the category's product
+   *  (a TV wall mount says "TV"; it is not a television). */
+  exclude?: RegExp;
+}
+
+/**
+ * Ordered title rules. Narrower classes come first so "air fryer" is not an
+ * appliance and "headphones" are not generic audio. The accessory flag is
+ * decided separately: an iPhone case is still in Phones, flagged accessory.
+ */
+const TITLE_RULES: readonly TitleRule[] = [
+  {
+    slug: "washing-machines",
+    pattern: /\b(washing\s?machine|washer|laundry machine)\b|غسالة/i,
+    exclude: /\bdishwasher\b/i,
+  },
+  { slug: "air-fryers", pattern: /\b(air\s?fryer|airfryer)\b|قلاية/i },
+  { slug: "refrigerators", pattern: /\b(refrigerator|fridge|freezer)\b|ثلاجة|مجمد/i },
+  { slug: "laptops", pattern: /\b(laptop|notebook|macbook|chromebook)\b|لابتوب|حاسوب/i },
+  { slug: "headphones", pattern: /\b(headphones?|earbuds?|earphones?|airpods?|headsets?)\b|سماعات?/i },
+  { slug: "audio", pattern: /\b(speakers?|sound\s?bars?|soundbar)\b|مكبر|صوتيات/i },
+  { slug: "watches", pattern: /\b(watch|watches|smartwatch)\b|ساعة/i },
+  { slug: "tv", pattern: /\b(televisions?|tv|smart\s?tv)\b|تلفاز|تلفزيون/i },
+  { slug: "phones", pattern: /\b(iphones?|smartphones?|phones?|galaxy|redmi|pixel|honor|oppo|vivo|realme|oneplus|nokia|infinix|tecno|ipads?|tablets?)\b|هاتف|جوال/i },
+  {
+    slug: "gaming",
+    pattern: /\b(playstation|ps[45]|xbox|nintendo|gaming|console|controllers?|monitors?)\b|بلايستيشن|قيمنق/i,
+    exclude: /\b(gaming chair|gaming desk)\b/i,
+  },
+  {
+    slug: "appliances",
+    pattern: /\b(microwave|oven|dishwasher|vacuum|blender|kettle|toaster|coffee machine|espresso machine|air conditioner|electric fan|iron|food processor)\b|مكنسة|خلاط|فرن|ميكروويف|مكواة/i,
+  },
+  {
+    slug: "beauty",
+    pattern: /\b(nivea|skincare|skin care|serum|lipstick|makeup|mascara|perfume|shampoo|lotion|sunscreen|moisturizer|moisturiser|cleanser|foundation|eyeliner|deodorant|conditioner|face wash)\b|كريم|مكياج|عطر|شامبو|مرطب|واقي شمس/i,
+  },
+  {
+    slug: "pharmacy",
+    pattern: /\b(vitamin|supplements?|panadol|paracetamol|ibuprofen|aspirin|antibiotic|capsules?|syrup|cough|antiseptic|dettol|bandage|plaster|sanitizer|thermometer|first aid|medical|medicine|pharmacy)\b|فيتامين|دواء|حبوب|شراب|مطهر|ضمادة/i,
+  },
+  {
+    slug: "home",
+    pattern: /\b(sofa|mattress|bed|tables?|chairs?|curtains?|rug|carpet|wardrobe|shelf|pillow|towel|detergent|cleaning|tissue|kitchen|كنبة|سرير|طاولة|كرسي|سجاد|ستائر|خزانة|منظف)\b/i,
+  },
+  {
+    slug: "grocery",
+    pattern: /\b(rice|oil|milk|water|flour|sugar|tea|coffee|dates|chocolate|juice|cheese|yogurt|yoghurt|bread|eggs?|chicken|meat|fish|fruit|vegetables?|snack|biscuits?|cereal|pasta|noodles?|sauce|ketchup|mayonnaise|honey|jam|butter|salt|spices?|soup|beans|lentils|nuts|chips|candy|sweets|ice cream|frozen)\b|رز|أرز|زيت|حليب|ماء|طحين|سكر|شاي|قهوة|تمر|فواكه|خضار/i,
+  },
+];
+
+/** The category a title names, or null when it names none. */
+export function categoryFromTitle(title: string): CatalogCategorySlug | null {
+  for (const rule of TITLE_RULES) {
+    if (!rule.pattern.test(title)) continue;
+    if (rule.exclude && rule.exclude.test(title)) continue;
+    return rule.slug;
+  }
+  return null;
+}
+
+/** Device categories, where an accessory flag is meaningful. A grocery item
+ *  titled "Covered Chocolate" is not an accessory of anything. */
+const DEVICE_CATEGORIES: ReadonlySet<CategoryDecision> = new Set([
+  "phones",
+  "laptops",
+  "tv",
+  "headphones",
+  "audio",
+  "watches",
+  "gaming",
+  "appliances",
+  "washing-machines",
+  "refrigerators",
+  "air-fryers",
+]);
+
+/** Accessory classes a device shopper does not want served as the device: a
+ *  case, a cover, a screen protector, a cable, a charger, a strap, a lens
+ *  protector or a mount. Whole-word classes only, so "Cordless" is not a cord
+ *  and "Samsung The Frame" is not a frame screen. */
+const ACCESSORY_RE =
+  /\b(cases?|covers?|screen protectors?|protectors?|tempered glass|lens protectors?|camera lens|cables?|chargers?|charging cable|charging dock|power adapters?|adapters?|straps?|bands?|watch band|watch strap|mounts?|holders?|stands?|docks?|sleeves?|bumpers?|screen guards?|ear ?tips|eartips|backlights?|tv ?box(?:es)?|bags?|pouches?)\b|كفر|جراب|واقي|غطاء|شاحن|كابل|وصلة|حامل/i;
+
+/** True when the title names an accessory OF a device rather than a device. */
+export function isAccessoryForCategory(title: string, category: CategoryDecision | null): boolean {
+  if (!category || !DEVICE_CATEGORIES.has(category)) return false;
+  return ACCESSORY_RE.test(title) || isAccessoryTitle(title);
+}
+
+/* ---------------------------------------------------------------------------
+ * Brand normalisation.
+ *
+ * A retailer's brand field is not always the product's brand: Al Andalus
+ * Trading Est. is a distributor that appears as the "brand" on washing
+ * machines. The chain is: the product's own title, then a known manufacturer
+ * GTIN prefix, then the retailer's brand field — and a seller-looking field is
+ * dropped rather than shown as a facet.
+ * ------------------------------------------------------------------------- */
+
+/** Words that mark a company/distributor/store name rather than a product
+ *  brand. "Trading", "Est.", "W.L.L", "General Trading", "Brothers" are the
+ *  Kuwaiti distributor shapes measured in the catalog. */
+const SELLER_WORDS =
+  /\b(trading|est|estab|establishment|est\.|co|company|llc|l\.l\.c|w\.l\.l|group|general trading|imports?|exports?|agencies|agency|brothers|sons|industries|industrial|enterprises?|stores?|markets?|supermarket|hypermarket|distribution|distributors?|holding|investment)\b/i;
+
+/** A brand field that names the seller, not the product. */
+export function isSellerBrand(value: string, retailerName?: string | null): boolean {
+  const brand = value.trim();
+  if (brand === "") return false;
+  if (retailerName && brand.toLowerCase() === retailerName.trim().toLowerCase()) return true;
+  if (brand.length > 30) return true;
+  return SELLER_WORDS.test(brand);
+}
+
+/** Well-known GS1 manufacturer prefixes. Only used when neither the title nor
+ *  the retailer field names a brand, and only for prefixes that identify one
+ *  manufacturer (a bare country prefix like 880 does not). */
+const GTIN_BRAND_PREFIXES: readonly [string, string][] = [
+  ["019425", "Apple"],
+  ["8801019", "Samsung"],
+  ["8801643", "Samsung"],
+  ["8801031", "LG"],
+  ["490178", "Sony"],
+  ["4902704", "Panasonic"],
+  ["871089", "Philips"],
+  ["693417", "Xiaomi"],
+  ["690144", "Huawei"],
+  ["194644", "Anker"],
+];
+
+function curatedCasing(value: string): string | null {
+  const lower = value.toLowerCase();
+  for (const entry of CURATED_BRANDS) if (entry.toLowerCase() === lower) return entry;
+  return null;
+}
+
+/** A curated brand named in the title, longest entry first (the same rule the
+ *  shopper relevance layer uses). */
+function brandInTitle(title: string): string | null {
+  const text = ` ${title.toLowerCase()} `;
+  const sorted = [...CURATED_BRANDS].sort((a, b) => b.length - a.length);
+  for (const entry of sorted) {
+    const needle = entry.toLowerCase();
+    if (needle.length < 2) continue;
+    if (text.includes(` ${needle} `) || text.includes(` ${needle},`) || text.includes(` ${needle}-`)) {
+      return entry;
+    }
+  }
+  return null;
+}
+
+/** Title-case a shouting brand ("AL ANDALUS" → "Al Andalus"); a known brand
+ *  keeps its curated spelling. */
+function brandCasing(value: string): string {
+  const curated = curatedCasing(value);
+  if (curated) return curated;
+  const trimmed = value.trim();
+  if (trimmed !== trimmed.toUpperCase()) return trimmed;
+  return trimmed
+    .toLowerCase()
+    .split(/\s+/)
+    .map((word) => (word ? word[0].toUpperCase() + word.slice(1) : word))
+    .join(" ");
+}
+
+export interface BrandDecision {
+  brand: string | null;
+  source: "retailer_field" | "title" | "gtin_prefix" | "none";
+}
+
+/**
+ * The product's brand, never the seller's. `gtin` is any global identifier the
+ * item carries; its prefix is a manufacturer hint only when the title and the
+ * retailer field are silent.
+ */
+export function resolveProductBrand(input: {
+  title: string;
+  brandField?: string | null;
+  gtin?: string | null;
+  retailerName?: string | null;
+}): BrandDecision {
+  const titleBrand = brandInTitle(input.title);
+  if (titleBrand) return { brand: titleBrand, source: "title" };
+
+  const field = (input.brandField ?? "").trim();
+  if (field !== "" && !isSellerBrand(field, input.retailerName)) {
+    return { brand: brandCasing(field), source: "retailer_field" };
+  }
+
+  const gtin = (input.gtin ?? "").replace(/\D/g, "");
+  if (gtin.length >= 8) {
+    for (const [prefix, brand] of GTIN_BRAND_PREFIXES) {
+      if (gtin.startsWith(prefix)) return { brand, source: "gtin_prefix" };
+    }
+  }
+  return { brand: null, source: "none" };
+}
+
+/* ---------------------------------------------------------------------------
+ * Display title.
+ * ------------------------------------------------------------------------- */
+
+/** Acronyms that stay upper-case in a shopper title. */
+const ACRONYMS = new Set([
+  "RTX", "GTX", "OLED", "QLED", "UHD", "FHD", "HD", "4K", "8K", "5G", "4G", "LTE",
+  "USB", "HDMI", "RGB", "LED", "LCD", "SSD", "HDD", "RAM", "PC", "TV", "GPS", "NFC",
+  "DDR", "ANC", "TWS", "DSLR", "VR", "AR", "HDR", "XLR", "MIDI", "UPS", "BTU",
+  "RPM", "MAH", "HZ", "MHZ", "GHZ", "GB", "TB", "MB", "ML", "KG", "AI", "IPX",
+  "SATA", "NVME", "PCI", "ATX", "ITX", "LAN", "WIFI", "GPS", "LTE", "ESIM", "SIM",
+]);
+
+/** A number+unit token ("8KG", "256GB") rendered the way a shopper reads it. */
+const UNIT_RE = /^(\d+(?:\.\d+)?)\s?(GB|TB|MB|KG|ML|L|W|MAH|HZ|MHZ|GHZ|BTU|RPM|MM|CM)$/i;
+const UPPER_UNITS = new Set(["GB", "TB", "MB"]);
+
+/** Product-line names that keep their own casing in a shopper title
+ *  ("APPLE IPHONE 15" must not become "Apple Iphone 15"). */
+const MODEL_CASING = new Map<string, string>([
+  ["iphone", "iPhone"],
+  ["ipad", "iPad"],
+  ["imac", "iMac"],
+  ["macbook", "MacBook"],
+  ["airpods", "AirPods"],
+  ["airpods pro", "AirPods Pro"],
+  ["galaxy", "Galaxy"],
+  ["pixel", "Pixel"],
+  ["redmi", "Redmi"],
+  ["playstation", "PlayStation"],
+  ["xbox", "Xbox"],
+  ["nintendo switch", "Nintendo Switch"],
+  ["thinkpad", "ThinkPad"],
+  ["ideapad", "IdeaPad"],
+  ["matebook", "MateBook"],
+  ["surface", "Surface"],
+  ["chromebook", "Chromebook"],
+  ["air fryer", "Air Fryer"],
+  ["smart tv", "Smart TV"],
+]);
+
+/** A labelled SKU/model code the shopper does not need. */
+const SKU_LABEL_RE =
+  /\b(?:sku|mpn|p\/n|part\s*(?:no|number)|model\s*(?:no|number)?|item\s*(?:code|no))\s*[:#]?\s*[\w./-]+/gi;
+
+/** A bracketed token that is a code, not a spec: "[SM-S921B/DS]" goes,
+ *  "[256 GB]" and "[Black]" stay. */
+const BRACKET_RE = /\[([^\]]*)\]/g;
+
+function looksLikeCode(inner: string): boolean {
+  const text = inner.trim();
+  if (text === "") return true;
+  if (/\b(sku|mpn|model|p\/n|ref)\b/i.test(text)) return true;
+  if (/\s/.test(text)) return false;
+  return /[A-Za-z]/.test(text) && /[0-9]/.test(text) && text.length >= 4;
+}
+
+function stripSkuNoise(title: string): string {
+  // Parenthesised labels go whole first, so removing "SKU: …" cannot leave an
+  // empty bracket behind.
+  let out = title.replace(/\((?:sku|mpn|model|p\/n)[^)]*\)/gi, " ");
+  out = out.replace(SKU_LABEL_RE, " ");
+  out = out.replace(BRACKET_RE, (whole, inner: string) => (looksLikeCode(inner) ? " " : whole));
+  out = out.replace(/#\d{3,}\b/g, " ");
+  return out.replace(/\s+/g, " ").replace(/\s+([,;:])/g, "$1").trim();
+}
+
+function dedupeBrand(title: string, brand: string | null): string {
+  if (!brand) return title;
+  const needle = brand.toLowerCase();
+  const words = title.split(/\s+/);
+  let seen = 0;
+  const kept: string[] = [];
+  for (const word of words) {
+    const clean = word.replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, "").toLowerCase();
+    if (clean === needle) {
+      seen += 1;
+      if (seen > 1) continue;
+    }
+    kept.push(word);
+  }
+  // "Galaxy S24 Samsung" — a trailing brand repetition adds nothing.
+  if (kept.length > 1) {
+    const last = kept[kept.length - 1].replace(/[^\p{L}\p{N}]/gu, "").toLowerCase();
+    if (last === needle && kept[0].toLowerCase().includes(needle)) kept.pop();
+  }
+  return kept.join(" ").replace(/\s+([,;:])/g, "$1").trim();
+}
+
+function calmCaps(title: string, brand: string | null): string {
+  const brandWords = new Set((brand ?? "").toLowerCase().split(/\s+/).filter(Boolean));
+  return title
+    .split(/\s+/)
+    .map((word) => {
+      const bare = word.replace(/[^\p{L}\p{N}]/gu, "");
+      if (bare.length === 0) return word;
+      if (brandWords.has(bare.toLowerCase())) return brand ?? word;
+      const modelLine = MODEL_CASING.get(bare.toLowerCase());
+      if (modelLine) return word.replace(bare, modelLine);
+      if (ACRONYMS.has(bare.toUpperCase()) && bare.length <= 5) {
+        return word.replace(bare, bare.toUpperCase());
+      }
+      const unit = UNIT_RE.exec(bare);
+      if (unit) {
+        const suffix = UPPER_UNITS.has(unit[2].toUpperCase()) ? unit[2].toUpperCase() : unit[2].toLowerCase();
+        return word.replace(bare, `${unit[1]} ${suffix}`);
+      }
+      // A token carrying a digit is a model code ("WW80T", "S24"); keep it as
+      // the source wrote it.
+      if (/\d/.test(bare)) return word;
+      if (bare.length > 1 && bare === bare.toUpperCase()) {
+        const lower = bare.toLowerCase();
+        return word.replace(bare, lower[0].toUpperCase() + lower.slice(1));
+      }
+      return word;
+    })
+    .join(" ");
+}
+
+const MAX_TITLE = 120;
+
+/**
+ * The shopper-facing title for a catalog product: cleaned of seller
+ * boilerplate and SKU codes, no shouted words, no duplicated brand, first
+ * letter capitalised, capped at 120 characters. The raw retailer title stays
+ * on the product row and in the offer payload; this is what a card paints.
+ */
+export function shopperTitle(rawTitle: string, brand: string | null): string {
+  let title = cleanDisplayTitle(rawTitle).trim();
+  title = stripSkuNoise(title);
+  title = dedupeBrand(title, brand);
+  title = calmCaps(title, brand);
+  title = title.replace(/\s+/g, " ").replace(/^[\s,;:|/-]+|[\s,;:|/-]+$/g, "").trim();
+  if (title === "") return rawTitle.trim();
+  if (title.length > MAX_TITLE) {
+    const cut = title.slice(0, MAX_TITLE);
+    const at = cut.lastIndexOf(" ");
+    title = (at > 60 ? cut.slice(0, at) : cut).replace(/[\s,;:|/-]+$/g, "").trim();
+  }
+  // The first letter is capitalised, never lower-cased (a model code may lead).
+  const first = title.search(/\p{L}/u);
+  if (first >= 0) title = title.slice(0, first) + title[first].toUpperCase() + title.slice(first + 1);
+  return title;
+}
+
+export interface EnrichmentInput {
+  title: string;
+  brandField?: string | null;
+  gtin?: string | null;
+  retailerSlug?: string | null;
+  retailerName?: string | null;
+  sourceCategory?: string | null;
+}
+
+export interface EnrichmentResult {
+  category: CategoryDecision;
+  categorySource: "retailer_path" | "title_rule" | "other";
+  accessory: boolean;
+  brand: string | null;
+  brandSource: BrandDecision["source"];
+  displayTitle: string;
+}
+
+/**
+ * The complete enrichment for one item: category (source path first, then
+ * title), accessory flag, brand and display title. Deterministic; the caller
+ * persists the answer and records the version.
+ */
+export function enrichItem(input: EnrichmentInput): EnrichmentResult {
+  const brand = resolveProductBrand({
+    title: input.title,
+    brandField: input.brandField,
+    gtin: input.gtin,
+    retailerName: input.retailerName,
+  });
+  const displayTitle = shopperTitle(input.title, brand.brand);
+
+  const fromSource = categoryFromSourcePath(input.retailerSlug, input.sourceCategory);
+  let category: CategoryDecision;
+  let categorySource: EnrichmentResult["categorySource"];
+  if (fromSource) {
+    category = fromSource;
+    categorySource = fromSource === "other" ? "other" : "retailer_path";
+  } else {
+    const fromTitle = categoryFromTitle(input.title);
+    category = fromTitle ?? "other";
+    categorySource = fromTitle ? "title_rule" : "other";
+  }
+
+  return {
+    category,
+    categorySource,
+    accessory: isAccessoryForCategory(input.title, category),
+    brand: brand.brand,
+    brandSource: brand.source,
+    displayTitle,
+  };
+}

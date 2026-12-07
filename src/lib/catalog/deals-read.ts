@@ -126,7 +126,7 @@ export async function readDeals(db: CatalogDb, options: DealsOptions): Promise<D
   const productIds = [...bestByProduct.keys()];
   const products = productIds.length
     ? await db.query<ProductRow>(
-        `select p.id, p.slug, p.title_en, p.title_ar, p.brand, p.status,
+        `select p.id, p.slug, coalesce(p.display_title, p.title_en) as title_en, p.title_ar, p.brand, p.status,
                 c.slug as category_slug, c.name_en as category_name_en, c.name_ar as category_name_ar
            from products p
            left join categories c on c.id = p.category_id

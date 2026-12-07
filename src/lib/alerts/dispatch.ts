@@ -137,7 +137,7 @@ export async function dispatchPriceAlerts(
             prev.price_kwd::text as prev_price_kwd,
             o.source_url,
             r.name as retailer_name,
-            p.slug as product_slug, p.title_en, p.title_ar
+            p.slug as product_slug, coalesce(p.display_title, p.title_en) as title_en, p.title_ar
        from price_history ph
        join lateral (
          select ph2.price_kwd

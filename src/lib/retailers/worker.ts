@@ -209,7 +209,11 @@ async function runFullSweep(
     if (options.signal?.aborted) break;
     counters.itemsSeen += 1;
     try {
-      const outcome = await storeRawProduct(db, { retailerId, runId }, withCommercialPolicy(raw, source.policy));
+      const outcome = await storeRawProduct(
+        db,
+        { retailerId, runId, retailer: { slug: source.slug, name: source.name } },
+        withCommercialPolicy(raw, source.policy),
+      );
       counters.offersUpserted += 1;
       if (outcome.productCreated) counters.productsCreated += 1;
       if (outcome.productMatched) counters.productsMatched += 1;
@@ -254,7 +258,11 @@ async function runRefresh(
         });
         continue;
       }
-      const outcome = await storeRawProduct(db, { retailerId, runId }, withCommercialPolicy(raw, source.policy));
+      const outcome = await storeRawProduct(
+        db,
+        { retailerId, runId, retailer: { slug: source.slug, name: source.name } },
+        withCommercialPolicy(raw, source.policy),
+      );
       counters.offersUpserted += 1;
       if (outcome.priceChanged || outcome.stockChanged) counters.priceChanges += 1;
       counters.imagesSeen += outcome.imagesSeen;

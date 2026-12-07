@@ -176,7 +176,7 @@ export async function readCategory(
     lowest_total_kwd: string;
     image_url: string | null;
   }>(
-    `select p.id, p.slug, p.title_en, p.title_ar, p.brand,
+    `select p.id, p.slug, coalesce(p.display_title, p.title_en) as title_en, p.title_ar, p.brand,
             count(distinct o.retailer_id)::int as store_count,
             count(o.id)::int as offer_count,
             min((o.price_kwd + coalesce(o.delivery_fee_kwd, 0)))::numeric(12,3)::text as lowest_total_kwd,
@@ -199,7 +199,7 @@ export async function readCategory(
         and p.status = 'active'
         and ${KUWAIT_RETAILER} and ${FRESH_OFFERS}
       group by p.id, p.popularity, image.url
-      order by store_count desc, p.popularity desc, p.title_en asc
+      order by p.accessory asc, store_count desc, p.popularity desc, p.title_en asc
       limit $3::int`,
     [now, slug, limit],
   );

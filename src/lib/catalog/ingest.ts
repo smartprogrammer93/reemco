@@ -8,6 +8,7 @@
  * cannot prove. A wrong match is worse than a missing one.
  */
 import type { CatalogDb } from "@/lib/catalog/db";
+import { enrichCreatedProduct, gtinOf, type RetailerContext } from "@/lib/enrich/store";
 import type { Adjudicator } from "@/lib/match/adjudicate";
 import { resolveCatalogProduct, type ResolveVia } from "@/lib/match/resolve";
 import {
@@ -22,6 +23,9 @@ export { productSlug } from "@/lib/catalog/slug";
 export interface StoreOptions {
   retailerId: string;
   runId: string;
+  /** The retailer's slug and display name; the enrichment rules map its own
+   *  category tree and reject a seller name used as a brand. */
+  retailer?: RetailerContext;
   /** Injectable for tests; the worker leaves it unset so the env-configured
    *  local model is used when one is available. */
   adjudicator?: Adjudicator | null;
@@ -76,6 +80,20 @@ export async function storeRawProduct(
     const productId = resolved.productId;
     const created = resolved.created;
     const matched = resolved.matched;
+
+    // A new product gets its category, accessory flag, brand and shopper title
+    // here, from the source's own tree and the item's title. Products that
+    // already existed keep their decision; a rules revision re-runs them
+    // through the worker's backfill, not through an ingest write.
+    if (created) {
+      await enrichCreatedProduct(tx, productId, {
+        title: raw.title,
+        brandField: raw.brand,
+        gtin: gtinOf(raw.identities),
+        sourceCategory: raw.categorySlug,
+        retailer: options.retailer ?? null,
+      });
+    }
 
     const existing = await tx.query<{
       id: string;

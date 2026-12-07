@@ -211,7 +211,7 @@ function imageUrl(
 async function loadProduct(db: CatalogDb, idOrSlug: string): Promise<ProductRow | null> {
   const byId = UUID.test(idOrSlug);
   const { rows } = await db.query<ProductRow>(
-    `select p.id, p.slug, p.title_en, p.title_ar, p.brand, p.status, p.attributes,
+    `select p.id, p.slug, coalesce(p.display_title, p.title_en) as title_en, p.title_ar, p.brand, p.status, p.attributes,
             c.slug as category_slug, c.name_en as category_name_en, c.name_ar as category_name_ar
        from products p
        left join categories c on c.id = p.category_id

@@ -48,7 +48,7 @@ export async function findAlertProduct(db: CatalogDb, idOrSlug: string): Promise
   const key = idOrSlug.trim();
   if (!key) return null;
   const { rows } = await db.query<ProductRow>(
-    `select id, slug, title_en, title_ar
+    `select id, slug, coalesce(display_title, title_en) as title_en, title_ar
        from products
       where (id::text = $1 or slug = $1) and status = 'active'
       limit 1`,
@@ -203,7 +203,7 @@ async function subscriptionForToken(
   const id = verifyAlertToken(token, purpose, secret);
   if (!id) return null;
   const { rows } = await db.query<LinkRow>(
-    `select s.id, s.status, s.confirm_expires_at, s.locale, p.slug, p.title_en, p.title_ar
+    `select s.id, s.status, s.confirm_expires_at, s.locale, p.slug, coalesce(p.display_title, p.title_en) as title_en, p.title_ar
        from alert_subscriptions s
        join products p on p.id = s.product_id
       where s.id = $1`,

@@ -187,9 +187,11 @@ describe("catalog search", () => {
     const phones = result.products.filter((product) => !product.isAccessory && /iPhone 17 Pro/i.test(product.titleEn));
     expect(phones.length).toBe(3);
     const titles = result.products.map((product) => product.titleEn).join(" | ");
-    expect(titles).toContain("256GB");
-    expect(titles).toContain("512GB");
-    expect(titles).toContain("1TB");
+    // The card paints the shopper display title, where a capacity reads with
+    // its unit separated ("256 GB").
+    expect(titles).toContain("256 GB");
+    expect(titles).toContain("512 GB");
+    expect(titles).toContain("1 TB");
     expect(result.products[0]?.isAccessory).toBe(false);
     const wallet = result.products.find((product) => /Wallet/i.test(product.titleEn));
     expect(wallet?.isAccessory).toBe(true);
@@ -342,8 +344,8 @@ describe("model query in a crowded accessory catalog", () => {
   it("surfaces the 512 GB and 1 TB variants in the plain model query", async () => {
     const result = await searchCatalog(catalog.db, { query: "iphone 17 pro", now: NOW });
     const titles = result.products.map((product) => product.titleEn).join(" | ");
-    expect(titles).toContain("512GB");
-    expect(titles).toContain("1TB");
+    expect(titles).toContain("512 GB");
+    expect(titles).toContain("1 TB");
     expect(result.facets.storage.some((option) => option.value === "512 GB")).toBe(true);
     expect(result.facets.storage.some((option) => option.value === "1 TB")).toBe(true);
   });
@@ -652,7 +654,7 @@ describe("card-level relevance", () => {
     expect(result.constraints?.storage).toBe("512 GB");
     expect(result.products.length).toBeGreaterThan(0);
     for (const product of result.products) {
-      expect(product.titleEn).toMatch(/512GB/);
+      expect(product.titleEn).toMatch(/512 GB/);
     }
   });
 
