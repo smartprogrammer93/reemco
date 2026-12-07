@@ -220,6 +220,15 @@ function Specs({ detail, locale }: { detail: CatalogProductDetail; locale: Local
   );
 }
 
+function distinctRetailerOffers(offers: CatalogOffer[]): CatalogOffer[] {
+  const seen = new Set<string>();
+  return offers.filter((offer) => {
+    if (seen.has(offer.retailer.slug)) return false;
+    seen.add(offer.retailer.slug);
+    return true;
+  });
+}
+
 function Offers({
   detail,
   locale,
@@ -233,7 +242,8 @@ function Offers({
   copy: ReturnType<typeof productCopy>;
   probe: string | null;
 }) {
-  if (detail.offers.length === 0) return null;
+  const rows = distinctRetailerOffers(detail.offers);
+  if (rows.length === 0) return null;
   return (
     <section className="flex flex-col gap-3" aria-labelledby="pdp-offers">
       <div className="flex flex-wrap items-baseline justify-between gap-2">
@@ -241,12 +251,12 @@ function Offers({
           {copy.offersTitle}
         </h2>
         <span className="text-[11.5px] text-ink-subtle">
-          {detail.offers.length === 1 ? copy.offersCountOne : fill(copy.offersCount, { n: detail.offers.length })}
+          {rows.length === 1 ? copy.offersCountOne : fill(copy.offersCount, { n: rows.length })}
         </span>
       </div>
       <p className="text-[12px] text-ink-subtle">{copy.offersSorted}</p>
       <div className="flex flex-col gap-2">
-        {detail.offers.map((offer) => {
+        {rows.map((offer) => {
           const checked = localizedAgeFromStamp(locale, offer.fetchedAt, nowMs);
           return (
             <OfferRow
