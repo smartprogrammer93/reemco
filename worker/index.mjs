@@ -71,7 +71,7 @@ function heartbeat(extra = {}) {
 const [
   { createPgCatalogDb },
   { applyMigrations },
-  { enqueueDueJobs },
+  { enqueueDueJobs, releaseOrphanedJobs },
   { runDueJobs, registerSources, backfillCommercialPolicies },
   { registeredSources },
   { processPendingImages, requeueTransientImageFailures },
@@ -253,11 +253,12 @@ async function main() {
   }
 
   log("worker-started", { sources: sources.length });
-  // This process is the only long-running ingest worker, so a `running` run
-  // here was left by a killed predecessor. Close it as partial so
+  // This process is the only long-running ingest worker, so a `running` run or
+  // job here was left by a killed predecessor. Close the run as partial so
   // /admin/ingest shows a finished run with its counters instead of one frozen
-  // forever; the job itself is requeued separately.
+  // forever, and release the job now instead of waiting out its 30-minute lock.
   log("orphaned-runs-closed", { runs: await closeOrphanedRuns(db) });
+  log("orphaned-jobs-released", { jobs: await releaseOrphanedJobs(db) });
   const sender = alertSender();
   heartbeat({ state: "idle" });
 

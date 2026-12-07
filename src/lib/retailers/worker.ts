@@ -386,7 +386,13 @@ export async function runIngestJob(
     }
   }
   const aborted = options.signal?.aborted === true;
-  if (aborted) status = "partial";
+  if (aborted) {
+    status = "partial";
+    // Release the queue row before the run row. The container's stop grace can
+    // end between the two writes, and a job left `running` keeps a 30-minute
+    // lock that blocks the replacement worker from resuming the sweep.
+    await requeueJob(db, job.id, 0);
+  }
 
   // Counters belong to this run, not to the retailer's lifetime budget.
   counters.httpRequests = fetcher.stats.requests - baseline.requests;

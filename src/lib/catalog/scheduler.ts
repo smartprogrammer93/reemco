@@ -280,3 +280,22 @@ export async function requeueJob(db: CatalogDb, jobId: string, delayMs: number):
     [jobId, Math.max(0, delayMs)],
   );
 }
+
+/**
+ * Release every job a killed worker left `running`. One worker drains the
+ * queue, so at startup any `running` job belongs to a dead predecessor; its
+ * lock would otherwise keep it out of the queue for up to 30 minutes. The
+ * original `run_after` is kept so a resumed sweep does not lose its place.
+ */
+export async function releaseOrphanedJobs(db: CatalogDb): Promise<number> {
+  const { rows } = await db.query<{ id: string }>(
+    `update ingest_jobs
+        set status = 'queued',
+            locked_by = null,
+            locked_until = null,
+            updated_at = now()
+      where status = 'running'
+      returning id`,
+  );
+  return rows.length;
+}

@@ -4,7 +4,7 @@ import { createPgliteCatalogDb, type PgliteDb } from "@/lib/catalog/pglite";
 import { upsertRetailer } from "@/lib/catalog/retailers";
 import { startRun } from "@/lib/catalog/runs";
 import { storeRawProduct } from "@/lib/catalog/ingest";
-import { claimJob, enqueueDueJobs, finishJob, requeueJob } from "@/lib/catalog/scheduler";
+import { claimJob, enqueueDueJobs, finishJob, releaseOrphanedJobs, requeueJob } from "@/lib/catalog/scheduler";
 import { SHOPIFY_POLITENESS } from "@/lib/retailers/politeness";
 import type { RawProduct } from "@/lib/retailers/types";
 
@@ -171,5 +171,20 @@ describe("ingest scheduler", () => {
     await finishJob(db, job!.id, "done");
     const next = await claimJob(db, "w1", new Date("2026-12-06T10:00:00Z"));
     expect(next?.kind).toBe("refresh");
+  });
+
+  it("releases a job a killed worker left running, without waiting for its lock", async () => {
+    await enqueueDueJobs(db, { now: new Date("2026-12-06T09:00:00Z") });
+    const claimed = await claimJob(db, "dead-worker", new Date("2026-12-06T09:00:00Z"));
+    expect(claimed).not.toBeNull();
+    // A deploy killed that worker; its lock would otherwise hold the job until 09:30.
+    expect(await releaseOrphanedJobs(db)).toBe(1);
+    const job = await db.query<{ status: string; locked_until: string | null }>(
+      "select status, locked_until from ingest_jobs",
+    );
+    expect(job.rows[0].status).toBe("queued");
+    expect(job.rows[0].locked_until).toBeNull();
+    const again = await claimJob(db, "w2", new Date("2026-12-06T09:00:01Z"));
+    expect(again?.id).toBe(claimed!.id);
   });
 });
