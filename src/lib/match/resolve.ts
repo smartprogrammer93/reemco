@@ -364,17 +364,29 @@ async function candidateRows(
   }
   // A retailer may spell the same line with extra chrome ("Washer LED" vs
   // "Washer"): narrow by brand + model head and the axes both sides state.
+  // Every predicate is added only when the attribute is stated — an empty
+  // attribute was an `or true` in the SQL before, which is the same result but
+  // leaves the planner unable to use the index on (rebuild_version, brand_norm,
+  // popularity desc, created_at desc). During a rebuild that lookup runs for
+  // every item that is not found by family, so the unindexed form sorted a
+  // whole brand per item and the pass slowed down as the catalog grew.
+  const params: unknown[] = [];
+  const where: string[] = ["status = 'active'"];
+  const add = (sql: string, value: unknown): void => {
+    params.push(value);
+    where.push(sql.replaceAll("$?", `$${params.length}`));
+  };
+  if (brand !== "") add("brand_norm = $?", brand);
+  if (head !== "") add("(model_head = '' or model_head like $? || '%' or $? like model_head || '%')", head);
+  if (capacity !== "") add("(capacity = '' or capacity = $?)", capacity);
+  if (storage !== "") add("(storage = '' or storage = $?)", storage);
+  if (options.rebuildVersion) add("rebuild_version = $?", options.rebuildVersion);
   const { rows } = await db.query<CandidateRow>(
     `select id, title_en, family_id from products
-      where status = 'active'
-        and ($1 = '' or brand_norm = $1)
-        and ($2 = '' or model_head = '' or model_head like $2 || '%' or $2 like model_head || '%')
-        and ($3 = '' or capacity = '' or capacity = $3)
-        and ($4 = '' or storage = '' or storage = $4)
-        ${scopeClause("rebuild_version", options.rebuildVersion, 5)}
+      where ${where.join(" and ")}
       order by popularity desc, created_at desc
       limit 120`,
-    [brand, head, capacity, storage, ...scope],
+    params,
   );
   return rows;
 }
