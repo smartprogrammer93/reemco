@@ -36,7 +36,7 @@ const STOPWORDS: ReadonlySet<string> = new Set([
   "مقارنه", "مقارنة", "و", "في", "من", "على", "الى", "مع",
   "بوصة", "كيلو", "جيجا", "تيرا", "هرتز", "رام", "لتر", "طن", "ميجا",
   "lel", "lil", "derasa", "al3ab", "study",
-  "ikea", "centre", "center", "student", "budget", "ergonomic", "under", "seater", "ايكيا",
+  "ikea", "centre", "center", "student", "budget", "ergonomic", "under", "seater", "maqa3id", "ايكيا",
   "مريح", "للدراسة", "للالعاب", "مقاعد", "اشخاص", "طعام",
 ]);
 
@@ -170,6 +170,10 @@ interface Analysis {
 
 function analyzeText(text: string): Analysis {
   const tokens = tokenizeQuery(text);
+  // "tv 55 inch under 200" carries a price, not a spec: the 200 is not in any
+  // title, so requiring it would zero the shelf. Drop a bare number >= 100
+  // when the query names a price ceiling.
+  const priceQuery = /\b(?:under|below|less|than|budget)\b|ارخص|رخيص|سعر/i.test(text);
   const groups: TermGroup[] = [];
   const expansions: string[] = [];
   let brand: string | null = null;
@@ -197,7 +201,7 @@ function analyzeText(text: string): Analysis {
       continue;
     }
     const token = tokens[index];
-    if (!STOPWORDS.has(token)) {
+    if (!STOPWORDS.has(token) && !(priceQuery && /^\d+$/.test(token) && Number(token) >= 100)) {
       const group = groupOf([[token]]);
       if (group) groups.push(group);
     }

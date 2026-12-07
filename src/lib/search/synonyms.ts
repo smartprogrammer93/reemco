@@ -386,6 +386,10 @@ export const TERM_EXPANSIONS: readonly TermExpansion[] = [
 
   /* ---- Qualifier words that are not shelf names ---- */
   { terms: ["ماكس", "max"], forms: ["max"] },
+  { terms: ["برو", "pro"], forms: ["pro"] },
+  { terms: ["سوست", "spring"], forms: ["spring"] },
+  { terms: ["فوم", "foam"], forms: ["foam"] },
+  { terms: ["لابتوب ايباد", "laptop ipad"], forms: ["laptop", "ipad"] },
   { terms: ["اتوماتيك", "automatic"], forms: ["automatic"] },
   { terms: ["فوق", "top"], forms: ["top"] },
   { terms: ["مقاس", "size"], forms: ["size"] },
@@ -436,7 +440,7 @@ export const TERM_EXPANSIONS: readonly TermExpansion[] = [
   /* ---- Arabic phrases the panel types without the Latin spelling ---- */
   { terms: ["ماك بوك", "macbook"], forms: ["macbook"], category: "laptops", modelBrand: "Apple" },
   { terms: ["اكس", "x"], forms: ["x"] },
-  { terms: ["هارد خارجي", "هارد", "hard drive", "external hard drive"], forms: ["hard drive", "external hard drive"], category: "laptops" },
+  { terms: ["هارد خارجي", "هارد", "hard drive", "external hard drive"], forms: ["hard drive", "external hard drive"] },
   { terms: ["كفر جوال", "كفر", "phone case"], forms: ["phone case", "case"], category: "phones" },
   { terms: ["شاحن لاسلكي", "لاسلكي", "wireless charger"], forms: ["wireless charger", "wireless"] },
   { terms: ["زيت شعر", "شعر", "hair oil"], forms: ["hair oil", "hair"], category: "beauty" },

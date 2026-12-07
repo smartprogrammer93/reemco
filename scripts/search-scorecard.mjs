@@ -87,7 +87,7 @@ async function worker() {
     } catch (error) {
       results[index] = { ...row, status: 0, elapsed: 0, ok: false, total: 0, error: String(error) };
     }
-    await new Promise((done) => setTimeout(done, 2100));
+    await new Promise((done) => setTimeout(done, 1200));
   }
 }
 
