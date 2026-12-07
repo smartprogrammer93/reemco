@@ -36,8 +36,8 @@ const STOPWORDS: ReadonlySet<string> = new Set([
   "مقارنه", "مقارنة", "و", "في", "من", "على", "الى", "مع",
   "بوصة", "كيلو", "جيجا", "تيرا", "هرتز", "رام", "لتر", "طن", "ميجا",
   "lel", "lil", "derasa", "al3ab", "study",
-  "ikea", "centre", "center", "student", "budget", "ergonomic", "under",
-  "مريح", "للدراسة", "للالعاب",
+  "ikea", "centre", "center", "student", "budget", "ergonomic", "under", "seater", "ايكيا",
+  "مريح", "للدراسة", "للالعاب", "مقاعد", "اشخاص", "طعام",
 ]);
 
 /** Split a spec token so "10kg" also answers a title that says "10 kg", and

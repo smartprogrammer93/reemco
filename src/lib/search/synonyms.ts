@@ -432,6 +432,16 @@ export const TERM_EXPANSIONS: readonly TermExpansion[] = [
   { terms: ["loreal", "l oreal", "لوريال"], forms: ["loreal"], brand: "L'Oreal" },
   { terms: ["huda beauty", "هودا بيوتي"], forms: ["huda beauty"], brand: "Huda Beauty" },
   { terms: ["the ordinary", "ordinary"], forms: ["the ordinary"], brand: "The Ordinary" },
+
+  /* ---- Arabic phrases the panel types without the Latin spelling ---- */
+  { terms: ["ماك بوك", "macbook"], forms: ["macbook"], category: "laptops", modelBrand: "Apple" },
+  { terms: ["اكس", "x"], forms: ["x"] },
+  { terms: ["هارد خارجي", "هارد", "hard drive", "external hard drive"], forms: ["hard drive", "external hard drive"], category: "laptops" },
+  { terms: ["كفر جوال", "كفر", "phone case"], forms: ["phone case", "case"], category: "phones" },
+  { terms: ["شاحن لاسلكي", "لاسلكي", "wireless charger"], forms: ["wireless charger", "wireless"] },
+  { terms: ["زيت شعر", "شعر", "hair oil"], forms: ["hair oil", "hair"], category: "beauty" },
+  { terms: ["ابواب", "door"], forms: ["door"] },
+  { terms: ["ذاتية", "self"], forms: ["self"] },
 ];
 
 /** Normalize a spelling for lookup in this table. The fold is the same one

@@ -45,14 +45,16 @@ export function tokenizeSearchText(text: string): string[] {
   const normalized = normalizeSearchText(text);
   if (normalized.length === 0) return [];
   // A model spelling split across tokens ("galaxy s 25", "macbook air m 4",
-  // "ps 5") is one model code in the catalog ("S25", "M4", "PS5"). Join a
-  // one/two-letter token to the number that follows it.
+  // "ps 5") is one model code in the catalog ("S25", "M4", "PS5"). Only the
+  // model letter prefixes join; "tv 55" must stay two tokens, or the shelf
+  // word "tv" becomes the nonsense code "tv55".
+  const MODEL_PREFIX = new Set(["s", "m", "a", "x", "ps", "p", "g", "z"]);
   const raw = normalized.split(" ");
   const joined: string[] = [];
   for (let index = 0; index < raw.length; index += 1) {
     const token = raw[index];
     const next = raw[index + 1];
-    if (/^[a-z]{1,2}$/.test(token) && next !== undefined && /^\d+$/.test(next)) {
+    if (MODEL_PREFIX.has(token) && next !== undefined && /^\d+$/.test(next)) {
       joined.push(`${token}${next}`);
       index += 1;
     } else {

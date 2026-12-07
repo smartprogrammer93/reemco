@@ -128,6 +128,16 @@ describe("catalog search", () => {
       priceKwd: "199.900",
     });
     await write({
+      externalId: "samsung-55-tv",
+      sourceUrl: "https://blink.com.kw/products/samsung-55-tv",
+      title: "Samsung Mini Led Smart TV, 55-Inch, UA55M80HAUXZN - Black",
+      brand: "Samsung",
+      categorySlug: "tv",
+      identities: [{ kind: "mpn", value: "UA55M80HAUXZN", scope: "global" }],
+      imageUrls: ["https://cdn.shopify.com/tv.jpg"],
+      priceKwd: "249.900",
+    });
+    await write({
       externalId: "iphone-wallet",
       sourceUrl: "https://blink.com.kw/products/iphone-wallet",
       title: "Apple iPhone 17 Pro FineWoven Wallet with MagSafe - Black",
@@ -188,6 +198,12 @@ describe("catalog search", () => {
     expect(result.intent).toBe("category");
     expect(result.category).toBe("air-fryers");
     expect(result.products[0]?.titleEn).toMatch(/Air Fryer/i);
+  });
+
+  it("answers a shelf word with a size token", async () => {
+    const result = await searchCatalog(catalog.db, { query: "tv 55", now: NOW });
+    expect(result.intent).toBe("category");
+    expect(result.products.some((product) => /55-Inch/i.test(product.titleEn))).toBe(true);
   });
 
   it("bridges the Arabic spelling of a generic shelf word", async () => {
