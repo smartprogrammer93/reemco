@@ -44,6 +44,15 @@ const plexMono = IBM_Plex_Mono({
   display: "swap",
 });
 
+/**
+ * The chrome in this layout (SiteHeader/LocaleToggle) follows the live address
+ * with usePathname/useSearchParams (REEA-1847). A statically prerendered page
+ * cannot render a component that reads useSearchParams without a Suspense
+ * boundary, so the shell pages (/about, /privacy, /contact, /404) render per
+ * request. They are cheap, and the header/footer stay in the served HTML.
+ */
+export const dynamic = "force-dynamic";
+
 export const metadata: Metadata = {
   title: "Reemco Price Compare",
   description: "Prices, coupons and stock, compared honestly across retailers.",
