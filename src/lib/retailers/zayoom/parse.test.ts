@@ -9,6 +9,7 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
+import { SHOPIFY_POLITENESS } from "../politeness";
 import { parse } from "./parse";
 import { zayoomSource } from "./source";
 
@@ -60,8 +61,8 @@ describe("Zayoom /products.json parse", () => {
     expect(typeof zayoomSource.getProduct).toBe("function");
     expect(typeof zayoomSource.refreshOffer).toBe("function");
     expect(zayoomSource.politeness.concurrency).toBe(1);
-    expect(zayoomSource.politeness.requestsPerMinute).toBe(20);
-    expect(zayoomSource.politeness.minGapMs).toBe(2500);
+    expect(zayoomSource.politeness.requestsPerMinute).toBe(SHOPIFY_POLITENESS.requestsPerMinute);
+    expect(zayoomSource.politeness.minGapMs).toBe(SHOPIFY_POLITENESS.minGapMs);
     expect(zayoomSource.politeness.respectRobotsTxt).toBe(true);
     expect(zayoomSource.politeness.userAgent).toContain("Reemco");
   });

@@ -9,6 +9,7 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
+import { SHOPIFY_POLITENESS } from "../politeness";
 import { parse } from "./parse";
 import { wibiSource } from "./source";
 
@@ -61,8 +62,8 @@ describe("Wibi /products.json parse", () => {
     expect(typeof wibiSource.getProduct).toBe("function");
     expect(typeof wibiSource.refreshOffer).toBe("function");
     expect(wibiSource.politeness.concurrency).toBe(1);
-    expect(wibiSource.politeness.requestsPerMinute).toBe(20);
-    expect(wibiSource.politeness.minGapMs).toBe(2500);
+    expect(wibiSource.politeness.requestsPerMinute).toBe(SHOPIFY_POLITENESS.requestsPerMinute);
+    expect(wibiSource.politeness.minGapMs).toBe(SHOPIFY_POLITENESS.minGapMs);
     expect(wibiSource.politeness.respectRobotsTxt).toBe(true);
     expect(wibiSource.politeness.userAgent).toContain("Reemco");
   });

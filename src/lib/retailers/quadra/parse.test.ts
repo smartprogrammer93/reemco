@@ -9,6 +9,7 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
+import { SHOPIFY_POLITENESS } from "../politeness";
 import { parse } from "./parse";
 import { quadraSource } from "./source";
 
@@ -59,8 +60,8 @@ describe("Quadra Stores /products.json parse", () => {
     expect(typeof quadraSource.getProduct).toBe("function");
     expect(typeof quadraSource.refreshOffer).toBe("function");
     expect(quadraSource.politeness.concurrency).toBe(1);
-    expect(quadraSource.politeness.requestsPerMinute).toBe(20);
-    expect(quadraSource.politeness.minGapMs).toBe(2500);
+    expect(quadraSource.politeness.requestsPerMinute).toBe(SHOPIFY_POLITENESS.requestsPerMinute);
+    expect(quadraSource.politeness.minGapMs).toBe(SHOPIFY_POLITENESS.minGapMs);
     expect(quadraSource.politeness.respectRobotsTxt).toBe(true);
     expect(quadraSource.politeness.userAgent).toContain("Reemco");
   });

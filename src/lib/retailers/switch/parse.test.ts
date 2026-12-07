@@ -9,6 +9,7 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
+import { SHOPIFY_POLITENESS } from "../politeness";
 import { parse } from "./parse";
 import { switchSource } from "./source";
 
@@ -59,8 +60,8 @@ describe("Switch /products.json parse", () => {
     expect(typeof switchSource.getProduct).toBe("function");
     expect(typeof switchSource.refreshOffer).toBe("function");
     expect(switchSource.politeness.concurrency).toBe(1);
-    expect(switchSource.politeness.requestsPerMinute).toBe(20);
-    expect(switchSource.politeness.minGapMs).toBe(2500);
+    expect(switchSource.politeness.requestsPerMinute).toBe(SHOPIFY_POLITENESS.requestsPerMinute);
+    expect(switchSource.politeness.minGapMs).toBe(SHOPIFY_POLITENESS.minGapMs);
     expect(switchSource.politeness.respectRobotsTxt).toBe(true);
     expect(switchSource.politeness.userAgent).toContain("Reemco");
   });
