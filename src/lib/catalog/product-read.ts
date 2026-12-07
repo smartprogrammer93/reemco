@@ -47,6 +47,12 @@ export interface CatalogProductSummary {
   brand: string | null;
   status: string;
   category: CatalogCategoryRef | null;
+  /** How the category was decided (retailer_path, title_rule, llm, manual,
+   *  other) and the retailer path behind it, so a wrong placement can be
+   *  traced to the rule that produced it. Absent on a feed-only product. */
+  categorySource?: string | null;
+  sourceCategory?: string | null;
+  brandSource?: string | null;
   /** True when the product is a companion of a device (a case, a cable, …). */
   accessory: boolean;
   /** Structured attributes the source published (storage, colour, ...). */
@@ -149,6 +155,9 @@ interface ProductRow {
   category_slug: string | null;
   category_name_en: string | null;
   category_name_ar: string | null;
+  category_source: string | null;
+  source_category: string | null;
+  brand_source: string | null;
   accessory: boolean;
 }
 
@@ -215,7 +224,8 @@ function imageUrl(
 async function loadProductById(db: CatalogDb, id: string): Promise<ProductRow | null> {
   const { rows } = await db.query<ProductRow>(
     `select p.id, p.slug, p.title_en, p.title_ar, p.brand, p.status, p.attributes,
-            c.slug as category_slug, c.name_en as category_name_en, c.name_ar as category_name_ar
+            c.slug as category_slug, c.name_en as category_name_en, c.name_ar as category_name_ar,
+            p.category_source, p.source_category, p.brand_source
        from products p
        left join categories c on c.id = p.category_id
       where p.status <> 'archived'
@@ -236,7 +246,8 @@ async function loadProduct(db: CatalogDb, idOrSlug: string): Promise<ProductRow 
   const byId = UUID.test(idOrSlug);
   const { rows } = await db.query<ProductRow>(
     `select p.id, p.slug, coalesce(p.display_title, p.title_en) as title_en, p.title_ar, p.brand, p.status, p.attributes, p.accessory,
-            c.slug as category_slug, c.name_en as category_name_en, c.name_ar as category_name_ar
+            c.slug as category_slug, c.name_en as category_name_en, c.name_ar as category_name_ar,
+            p.category_source, p.source_category, p.brand_source
        from products p
        left join categories c on c.id = p.category_id
       where p.status <> 'archived'
@@ -417,6 +428,9 @@ export async function readProduct(
             nameAr: product.category_name_ar,
           }
         : null,
+      categorySource: product.category_source,
+      sourceCategory: product.source_category,
+      brandSource: product.brand_source,
       specs: product.attributes ?? {},
     },
     gallery: images.rows.map((image) => ({
