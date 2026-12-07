@@ -107,6 +107,23 @@ describe("variant axes", () => {
     expect(isVariantOf(eight, eighteen)).toBe(false);
   });
 
+  it("separates a pre-owned listing from the new SKU", () => {
+    const used = matchAttributes("Pre-Owned Apple iPhone 17 Pro Max - 256 GB / Silver / Dual E-Sim");
+    const fresh = matchAttributes("Apple iPhone 17 Pro Max 256GB Silver");
+    expect(used.fields.grade).toBe("pre-owned");
+    expect(fresh.fields.grade).toBe("new");
+    expect(sameSkuForCatalog(used, fresh)).toBe(false);
+    // Same family, different condition: no colourway link, separate cards.
+    expect(isVariantOf(used, fresh)).toBe(false);
+  });
+
+  it("separates two IKEA articles by their stated size", () => {
+    const small = matchAttributes("IKEA Lindbåden slatted bed base 90x200");
+    const large = matchAttributes("IKEA Lindbåden slatted bed base 140x200");
+    expect(variantAxesConflict(small.axes, large.axes)).toBe(true);
+    expect(sameSkuForCatalog(small, large)).toBe(false);
+  });
+
   it("keeps two 8 kg colourways in one family but not one product", () => {
     const white = matchAttributes("Samsung Washer - 8kg / 1400 rpm / White");
     const black = matchAttributes("Samsung Washer - 8kg / 1200 rpm / Black");
@@ -208,5 +225,55 @@ describe("catalog rebuild", () => {
       bundle_mix: 0,
     });
     expect(report.items).toBe(2);
+  });
+
+  it("continues from the committed cursor after a restart", async () => {
+    const blink = await store(blinkId, raw("Samsung Washer - 8kg / 1400 rpm / White", { priceKwd: "144.000" }));
+    await store(quadraId, raw("Samsung Washer LED 11 kg 700 rpm Black Caviar", { priceKwd: "149.000" }));
+    // The cursor is a (retailer, external) tuple, so the "already rebuilt" row
+    // must be the lowest key for the remaining row to be greater than it.
+    const ordered = await db.query<{ retailer_id: string; external_id: string }>(
+      "select retailer_id, external_id from raw_offers order by retailer_id, external_id",
+    );
+    expect(ordered.rows.length).toBe(2);
+    const cursor = ordered.rows[0];
+    const rebuilt = await db.query<{ product_id: string }>(
+      "select product_id from offers where retailer_id = $1 and external_id = $2",
+      [cursor.retailer_id, cursor.external_id],
+    );
+    const keptProductId = rebuilt.rows[0]?.product_id ?? blink.productId;
+    // A deploy restarted the worker after the first chunk committed.
+    await db.query(
+      `insert into matcher_state
+         (id, version, ran_at, report, cursor_retailer, cursor_external, items, chunks)
+       values ('catalog', $1, now(), $2::jsonb, $3, $4, $5, $6)`,
+      [
+        3,
+        JSON.stringify({
+          status: "running",
+          version: 3,
+          started_at: new Date().toISOString(),
+          items: 1,
+          chunks: 1,
+          cursor: { retailer: cursor.retailer_id, external: cursor.external_id },
+        }),
+        cursor.retailer_id,
+        cursor.external_id,
+        1,
+        1,
+      ],
+    );
+
+    const report = await rematchCatalog(db);
+    // The count is cumulative: the committed chunk resolved one item, so a
+    // resume that re-ran everything would report 3. Only the row after the
+    // cursor was resolved, and the row the committed chunk assigned keeps its
+    // product.
+    expect(report.items).toBe(2);
+    const kept = await db.query<{ product_id: string }>(
+      "select product_id from offers where retailer_id = $1 and external_id = $2",
+      [cursor.retailer_id, cursor.external_id],
+    );
+    expect(kept.rows[0]?.product_id).toBe(keptProductId);
   });
 });

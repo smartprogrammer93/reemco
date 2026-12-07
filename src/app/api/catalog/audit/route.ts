@@ -140,6 +140,29 @@ export async function GET(request: Request) {
     const unavailable = await db.query<{ n: number }>(
       "select count(*)::int as n from offers where not price_available",
     );
+    // The other direction of the same failure: a card that grew to dozens of
+    // offers is the shape a brand-level merge makes. List the biggest cards
+    // with the titles their offers actually state, so a human can see at a
+    // glance whether one row is holding different models.
+    const large = await db.query(
+      `with big as (
+         select product_id, count(*)::int as offers
+           from offers
+          group by product_id
+         having count(*) >= 15
+       )
+       select p.id, p.title_en, p.brand, p.family_key, b.offers,
+              (select jsonb_agg(distinct ro.payload->>'title')
+                 from offers o
+                 join raw_offers ro
+                   on ro.retailer_id = o.retailer_id and ro.external_id = o.external_id
+                where o.product_id = p.id) as titles
+         from big b
+         join products p on p.id = b.product_id
+        where p.status = 'active'
+        order by b.offers desc
+        limit 25`,
+    );
     return NextResponse.json(
       {
         ok: true,
@@ -153,6 +176,7 @@ export async function GET(request: Request) {
           high: extremeRows.filter((row) => Number(row.priceKwd) >= 5000),
           low: extremeRows.filter((row) => Number(row.priceKwd) < 0.05),
         },
+        large_products: large.rows,
       },
       { headers: { "cache-control": "no-store" } },
     );

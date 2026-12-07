@@ -5,9 +5,18 @@
  * holding seven capacities, the same iPhone split across six stores. Fixing
  * the join rules only stops NEW wrong joins; the rows already stored keep
  * their offers until a re-ingest. This pass re-resolves every stored offer
- * from its own `raw_offers` payload through the current matcher, in ONE
- * transaction, so readers see the old catalog until the rebuild commits and
- * the new catalog after it — never an empty shelf.
+ * from its own `raw_offers` payload through the current matcher.
+ *
+ * The pass is RESUMABLE and commits in small chunks. One transaction for
+ * 220k offers did not finish: every push to `main` deploys, deploy reconciles
+ * the ingest worker, and the restart rolled the whole pass back after ~30
+ * minutes. Each chunk now commits its own assignment plus a cursor in
+ * `matcher_state`; a restarted worker continues from that cursor.
+ *
+ * Shoppers keep the catalog they have while it runs: the chunk pass writes
+ * the new assignment into `offers.product_id_next`, never `product_id`, so
+ * every card, facet and price is unchanged until the final swap commits in
+ * one short transaction.
  *
  * Incremental ingest keeps the rebuilt catalog correct afterwards: every new
  * offer goes through the same resolver.
@@ -25,7 +34,10 @@ import { resolveCatalogProduct } from "@/lib/match/resolve";
 export const MATCHER_VERSION = 3;
 
 const STATE_ID = "catalog";
-const BATCH = 250;
+/** Small batches: the catalog database is capped at 2 CPUs, and a chunk must
+ *  finish well inside a deploy's patience. */
+const BATCH = 200;
+const ZERO_UUID = "00000000-0000-0000-0000-000000000000";
 
 export interface RematchReport {
   status: "ok" | "failed";
@@ -42,6 +54,19 @@ export interface RematchReport {
   auto_resolved: number;
   violations: IntegrityCounts;
   error?: string;
+}
+
+/** The progress marker the worker leaves between chunks. Read by
+ *  `/api/catalog/stats` and `/api/catalog/audit`, so a long rebuild is
+ *  visible while it runs instead of looking stuck. */
+export interface RematchProgress {
+  status: "running";
+  version: number;
+  started_at: string;
+  items: number;
+  chunks: number;
+  cursor: { retailer: string; external: string } | null;
+  before: CatalogCounts;
 }
 
 interface CatalogCounts {
@@ -67,12 +92,17 @@ interface IntegrityCounts {
 
 interface StateRow {
   version: number;
-  report: RematchReport | null;
+  report: (RematchReport | RematchProgress) | null;
+  cursor_retailer: string | null;
+  cursor_external: string | null;
+  items: number;
+  chunks: number;
 }
 
 export async function matcherState(db: CatalogDb): Promise<StateRow | null> {
-  const { rows } = await db.query<{ version: number; report: RematchReport | null }>(
-    "select version, report from matcher_state where id = $1",
+  const { rows } = await db.query<StateRow>(
+    `select version, report, cursor_retailer, cursor_external, items, chunks
+       from matcher_state where id = $1`,
     [STATE_ID],
   );
   return rows[0] ?? null;
@@ -190,145 +220,232 @@ interface RawRow {
   payload: unknown;
 }
 
-/**
- * Re-resolve every stored offer. One transaction: the archive, the rebuild and
- * the swap commit together, so a shopper never sees a half-built catalog.
- */
+interface ChunkResult {
+  items: number;
+  skipped: number;
+  errors: number;
+  firstError: string;
+  lastRetailer: string;
+  lastExternal: string;
+}
+
+/** One committed chunk: resolve its items, write the shadow assignment, and
+ *  advance the cursor in the same transaction. A failing item is isolated in
+ *  its own savepoint so it cannot hold the cursor back forever. */
+async function rebuildChunk(db: CatalogDb, batch: RawRow[], cursor: { retailer: string; external: string }, log: (message: string, data?: Record<string, unknown>) => void): Promise<ChunkResult> {
+  const processItem = async (tx: CatalogDb, row: RawRow, raw: RawProduct): Promise<void> => {
+    const resolved = await resolveCatalogProduct(
+      tx,
+      { retailerId: row.retailer_id, runId: null, rebuildVersion: MATCHER_VERSION },
+      raw,
+    );
+    const axes = JSON.stringify(matchAttributes(raw.title).axes);
+    await tx.query(
+      `update offers set product_id_next = $1, axes = $2::jsonb, updated_at = now()
+        where retailer_id = $3 and external_id = $4`,
+      [resolved.productId, axes, row.retailer_id, row.external_id],
+    );
+    if (raw.imageUrls.length > 0) {
+      await tx.query(
+        `insert into images
+           (product_id, retailer_id, source_url, position, status, stored_path,
+            content_type, width, height, fetched_at, sha, renditions, bytes,
+            attempts, last_error)
+         select $1, i.retailer_id, i.source_url, i.position, i.status, i.stored_path,
+                i.content_type, i.width, i.height, i.fetched_at, i.sha, i.renditions,
+                i.bytes, i.attempts, i.last_error
+           from images i
+          where i.retailer_id = $2 and i.source_url = any($3::text[])
+         on conflict (product_id, source_url) do nothing`,
+        [resolved.productId, row.retailer_id, raw.imageUrls],
+      );
+    }
+  };
+
+  return db.transaction(async (tx) => {
+    const result: ChunkResult = {
+      items: 0,
+      skipped: 0,
+      errors: 0,
+      firstError: "",
+      lastRetailer: cursor.retailer,
+      lastExternal: cursor.external,
+    };
+    let batchFailed = false;
+    await tx.exec("savepoint rebuild_batch");
+    for (const row of batch) {
+      const raw = rawFromPayload(row.payload);
+      if (!raw) {
+        result.skipped += 1;
+        result.lastRetailer = row.retailer_id;
+        result.lastExternal = row.external_id;
+        continue;
+      }
+      try {
+        await processItem(tx, row, raw);
+        result.items += 1;
+        result.lastRetailer = row.retailer_id;
+        result.lastExternal = row.external_id;
+      } catch (error) {
+        batchFailed = true;
+        result.firstError = `${row.retailer_id}/${row.external_id}: ${error instanceof Error ? error.message : String(error)}`;
+        log("rebuild-chunk-failed", { retailer: row.retailer_id, external: row.external_id, error: result.firstError });
+        break;
+      }
+    }
+    if (!batchFailed) {
+      await tx.exec("release savepoint rebuild_batch");
+    } else {
+      await tx.exec("rollback to savepoint rebuild_batch");
+      for (const row of batch) {
+        result.lastRetailer = row.retailer_id;
+        result.lastExternal = row.external_id;
+        const raw = rawFromPayload(row.payload);
+        if (!raw) {
+          result.skipped += 1;
+          continue;
+        }
+        await tx.exec("savepoint rebuild_item");
+        try {
+          await processItem(tx, row, raw);
+          await tx.exec("release savepoint rebuild_item");
+          result.items += 1;
+        } catch (error) {
+          result.errors += 1;
+          if (!result.firstError) {
+            result.firstError = `${row.retailer_id}/${row.external_id}: ${error instanceof Error ? error.message : String(error)}`;
+          }
+          log("rebuild-item-failed", {
+            retailer: row.retailer_id,
+            external: row.external_id,
+            error: error instanceof Error ? error.message : String(error),
+          });
+          await tx.exec("rollback to savepoint rebuild_item");
+        }
+      }
+    }
+    return result;
+  });
+}
+
 export async function rematchCatalog(
   db: CatalogDb,
   options: { log?: (message: string, data?: Record<string, unknown>) => void } = {},
 ): Promise<RematchReport> {
   const log = options.log ?? (() => {});
-  const startedAt = new Date();
-  const before = await counts(db);
-  let items = 0;
+  const state = await matcherState(db);
+  const resumeState =
+    state !== null &&
+    state.version === MATCHER_VERSION &&
+    state.report?.status === "running" &&
+    state.cursor_retailer !== null
+      ? state
+      : null;
+  const resuming = resumeState !== null;
+
+  const startedAt =
+    resumeState?.report && "started_at" in resumeState.report
+      ? new Date(resumeState.report.started_at)
+      : new Date();
+  let cursorRetailer = resumeState?.cursor_retailer ?? ZERO_UUID;
+  let cursorExternal = resumeState?.cursor_external ?? "";
+  let items = resumeState?.items ?? 0;
+  let chunks = resumeState?.chunks ?? 0;
+  const before =
+    resumeState?.report && "before" in resumeState.report
+      ? resumeState.report.before
+      : await counts(db);
+
+  if (!resuming) {
+    // Matcher-internal tables only: no shopper surface reads aliases, stored
+    // identities or the pending queue, so a fresh start costs nothing live.
+    await db.transaction(async (tx) => {
+      await tx.exec("delete from aliases");
+      await tx.exec("delete from product_identities");
+      await tx.exec("delete from review_queue where status = 'pending'");
+      await tx.exec("update offers set product_id_next = null where product_id_next is not null");
+    });
+    cursorRetailer = ZERO_UUID;
+    cursorExternal = "";
+    items = 0;
+    chunks = 0;
+    log("rebuild-start", { before, version: MATCHER_VERSION });
+  } else {
+    log("rebuild-resume", { cursor: { retailer: cursorRetailer, external: cursorExternal }, items, chunks });
+  }
+
+  const writeProgress = async (report: RematchProgress): Promise<void> => {
+    await db.query(
+      `insert into matcher_state
+         (id, version, ran_at, report, cursor_retailer, cursor_external, items, chunks)
+       values ($1, $2, now(), $3::jsonb, $4, $5, $6, $7)
+       on conflict (id) do update
+         set version = excluded.version, ran_at = now(), report = excluded.report,
+             cursor_retailer = excluded.cursor_retailer,
+             cursor_external = excluded.cursor_external,
+             items = excluded.items, chunks = excluded.chunks`,
+      [
+        STATE_ID,
+        MATCHER_VERSION,
+        JSON.stringify(report),
+        cursorRetailer === ZERO_UUID ? null : cursorRetailer,
+        cursorExternal,
+        items,
+        chunks,
+      ],
+    );
+  };
+
+  const progress = (): RematchProgress => ({
+    status: "running",
+    version: MATCHER_VERSION,
+    started_at: startedAt.toISOString(),
+    items,
+    chunks,
+    cursor: cursorRetailer === ZERO_UUID ? null : { retailer: cursorRetailer, external: cursorExternal },
+    before,
+  });
+
+  await writeProgress(progress());
+
   let skipped = 0;
   let errors = 0;
   let firstError = "";
-  let lastRetailer = "00000000-0000-0000-0000-000000000000";
-  let lastExternal = "";
-
-  // The "running" marker is written outside the rebuild transaction so a
-  // crashed rebuild is retried on the next worker start instead of looking
-  // like a completed one.
-  await db.query(
-    `insert into matcher_state (id, version, ran_at, report)
-     values ($1, $2, now(), $3::jsonb)
-     on conflict (id) do update set version = excluded.version, ran_at = now(), report = excluded.report`,
-    [STATE_ID, MATCHER_VERSION, JSON.stringify({ status: "running", version: MATCHER_VERSION })],
-  );
 
   try {
+    for (;;) {
+      const { rows: batch } = await db.query<RawRow>(
+        `select distinct on (ro.retailer_id, ro.external_id)
+                ro.retailer_id, ro.external_id, ro.payload
+           from raw_offers ro
+           join offers o
+             on o.retailer_id = ro.retailer_id and o.external_id = ro.external_id
+          where (ro.retailer_id, ro.external_id) > ($1::uuid, $2::text)
+          order by ro.retailer_id, ro.external_id, ro.fetched_at desc
+          limit $3`,
+        [cursorRetailer, cursorExternal, BATCH],
+      );
+      if (batch.length === 0) break;
+
+      const result = await rebuildChunk(db, batch, { retailer: cursorRetailer, external: cursorExternal }, log);
+      items += result.items;
+      skipped += result.skipped;
+      errors += result.errors;
+      if (!firstError && result.firstError) firstError = result.firstError;
+      cursorRetailer = result.lastRetailer;
+      cursorExternal = result.lastExternal;
+      chunks += 1;
+      await writeProgress(progress());
+      if (chunks % 10 === 0) log("rebuild-progress", { items, chunks, skipped, errors, cursorExternal });
+    }
+
+    // The only shopper-visible step: one short transaction swaps the shadow
+    // assignment in. No matcher work happens here.
     await db.transaction(async (tx) => {
-      // Every stored product is hidden from the candidate lookup while the
-      // rebuild runs; createProduct reuses the row with the same slug and
-      // reactivates it, so PDP ids stay stable for unchanged products.
-      await tx.exec("update products set status = 'archived'");
-      await tx.exec("delete from product_identities");
-      await tx.exec("delete from aliases");
-      await tx.exec("delete from review_queue where status = 'pending'");
-
-      const processItem = async (row: RawRow, raw: RawProduct): Promise<void> => {
-        const resolved = await resolveCatalogProduct(tx, { retailerId: row.retailer_id, runId: null }, raw);
-        const axes = JSON.stringify(matchAttributes(raw.title).axes);
-        await tx.query(
-          `update offers set product_id = $1, axes = $2::jsonb, updated_at = now()
-            where retailer_id = $3 and external_id = $4`,
-          [resolved.productId, axes, row.retailer_id, row.external_id],
-        );
-        if (raw.imageUrls.length > 0) {
-          await tx.query(
-            `insert into images
-               (product_id, retailer_id, source_url, position, status, stored_path,
-                content_type, width, height, fetched_at, sha, renditions, bytes,
-                attempts, last_error)
-             select $1, i.retailer_id, i.source_url, i.position, i.status, i.stored_path,
-                    i.content_type, i.width, i.height, i.fetched_at, i.sha, i.renditions,
-                    i.bytes, i.attempts, i.last_error
-               from images i
-              where i.retailer_id = $2 and i.source_url = any($3::text[])
-             on conflict (product_id, source_url) do nothing`,
-            [resolved.productId, row.retailer_id, raw.imageUrls],
-          );
-        }
-      };
-
-      let batchIndex = 0;
-      for (;;) {
-        const { rows } = await tx.query<RawRow>(
-          `select distinct on (ro.retailer_id, ro.external_id)
-                  ro.retailer_id, ro.external_id, ro.payload
-             from raw_offers ro
-             join offers o
-               on o.retailer_id = ro.retailer_id and o.external_id = ro.external_id
-            where (ro.retailer_id, ro.external_id) > ($1::uuid, $2::text)
-            order by ro.retailer_id, ro.external_id, ro.fetched_at desc
-            limit $3`,
-          [lastRetailer, lastExternal, BATCH],
-        );
-        if (rows.length === 0) break;
-        batchIndex += 1;
-        // A batch-level savepoint keeps the rebuild from accumulating one
-        // subtransaction per offer (220k subxids slow every later query). A
-        // failing item rolls the batch back and retries each row individually.
-        const batchSavepoint = `rematch_batch_${batchIndex}`;
-        await tx.exec(`savepoint ${batchSavepoint}`);
-        let batchFailed = false;
-        let batchItems = 0;
-        let batchSkipped = 0;
-        for (const row of rows) {
-          lastRetailer = row.retailer_id;
-          lastExternal = row.external_id;
-          const raw = rawFromPayload(row.payload);
-          if (!raw) {
-            batchSkipped += 1;
-            continue;
-          }
-          try {
-            await processItem(row, raw);
-            batchItems += 1;
-          } catch (error) {
-            batchFailed = true;
-            const message = error instanceof Error ? error.message : String(error);
-            if (!firstError) firstError = `${row.retailer_id}/${row.external_id}: ${message}`;
-            log("rematch-batch-failed", { batch: batchIndex, error: message });
-            break;
-          }
-        }
-        if (!batchFailed) {
-          await tx.exec(`release savepoint ${batchSavepoint}`);
-          items += batchItems;
-          skipped += batchSkipped;
-        } else {
-          await tx.exec(`rollback to savepoint ${batchSavepoint}`);
-          for (const row of rows) {
-            const raw = rawFromPayload(row.payload);
-            if (!raw) {
-              skipped += 1;
-              continue;
-            }
-            const savepoint = `rematch_item_${batchIndex}_${items + errors}`;
-            await tx.exec(`savepoint ${savepoint}`);
-            try {
-              await processItem(row, raw);
-              await tx.exec(`release savepoint ${savepoint}`);
-              items += 1;
-            } catch (error) {
-              errors += 1;
-              const message = error instanceof Error ? error.message : String(error);
-              if (!firstError) firstError = `${row.retailer_id}/${row.external_id}: ${message}`;
-              log("rematch-item-failed", {
-                retailer: row.retailer_id,
-                external: row.external_id,
-                error: message,
-              });
-              await tx.exec(`rollback to savepoint ${savepoint}`);
-            }
-          }
-        }
-        if (items % 5000 < BATCH) log("rematch-progress", { items, skipped, errors });
-      }
-
+      await tx.exec(
+        `update offers set product_id = product_id_next, product_id_next = null
+          where product_id_next is not null`,
+      );
       // Price history follows its offer to the rebuilt product.
       await tx.exec(
         `update price_history ph
@@ -336,18 +453,33 @@ export async function rematchCatalog(
            from offers o
           where ph.offer_id = o.id and ph.product_id <> o.product_id`,
       );
-      // An offer whose payload was unusable keeps its old product alive.
-      await tx.exec(
+      // A row the rebuild did not rebuild keeps the offers it still holds
+      // (an unusable payload); every other old row goes inactive.
+      await tx.query(
+        `update products p set status = 'archived'
+          where p.rebuild_version <> $1
+            and not exists (select 1 from offers o where o.product_id = p.id)`,
+        [MATCHER_VERSION],
+      );
+      await tx.query(
         `update products p set status = 'active'
           where p.status = 'archived'
             and exists (select 1 from offers o where o.product_id = p.id)`,
+        [],
       );
-      await tx.exec(
+    });
+
+    // Empty archived rows are housekeeping, not part of the swap: a slow
+    // cascade must not roll the catalog back.
+    try {
+      await db.query(
         `delete from products p
           where p.status <> 'active'
             and not exists (select 1 from offers o where o.product_id = p.id)`,
       );
-    });
+    } catch (error) {
+      log("rebuild-cleanup-failed", { error: error instanceof Error ? error.message : String(error) });
+    }
 
     const autoResolved = await autoResolveRuleDecided(db);
     const after = await counts(db);
@@ -369,20 +501,26 @@ export async function rematchCatalog(
       violations,
     };
     await db.query(
-      `insert into matcher_state (id, version, ran_at, report)
-       values ($1, $2, now(), $3::jsonb)
-       on conflict (id) do update set version = excluded.version, ran_at = now(), report = excluded.report`,
-      [STATE_ID, MATCHER_VERSION, JSON.stringify(report)],
+      `insert into matcher_state
+         (id, version, ran_at, report, cursor_retailer, cursor_external, items, chunks)
+       values ($1, $2, now(), $3::jsonb, null, null, $4, $5)
+       on conflict (id) do update
+         set version = excluded.version, ran_at = now(), report = excluded.report,
+             cursor_retailer = null, cursor_external = null,
+             items = excluded.items, chunks = excluded.chunks`,
+      [STATE_ID, MATCHER_VERSION, JSON.stringify(report), items, chunks],
     );
-    log("rematch-done", { before, after, items, skipped, errors, violations, autoResolved });
+    log("rebuild-done", { before, after, items, skipped, errors, violations, autoResolved });
     return report;
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
+    // Keep the cursor: the next worker start resumes from the last committed
+    // chunk instead of throwing the pass away.
     await db.query(
       `update matcher_state set report = $2::jsonb where id = $1`,
-      [STATE_ID, JSON.stringify({ status: "failed", version: MATCHER_VERSION, error: message })],
+      [STATE_ID, JSON.stringify({ ...progress(), error: message })],
     );
-    log("rematch-failed", { error: message });
+    log("rebuild-failed", { error: message, items, chunks });
     throw error;
   }
 }

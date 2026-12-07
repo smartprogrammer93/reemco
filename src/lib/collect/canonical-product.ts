@@ -196,7 +196,7 @@ const COLOR_PREFIXES = new Set([
   "remix",
 ]);
 
-const GRADE_WORDS = new Set(["new", "renewed", "refurbished", "opened"]);
+const GRADE_WORDS = new Set(["new", "renewed", "refurbished", "opened", "preowned", "used"]);
 const GRADE_LETTERS = new Set(["a", "b", "c", "d"]);
 
 /** REEA-1162 — platform/console names. These are IDENTITY when they
@@ -758,8 +758,32 @@ function computeCanonicalFields(title: string): CanonicalFields {
   let stoppedAfterStorage = false;
   let pendingColorWord = "";
 
+  // A condition badge can precede the brand ("Pre-Owned Apple iPhone 17 Pro"),
+  // and the tokenizer splits the hyphen into `pre` + `owned`, so neither token
+  // reaches the main loop below. The grade slot is identity: a pre-owned
+  // listing is not the new SKU, and it must not fold into it.
+  for (let i = 0; i < brandIdx; i++) {
+    const t = tokens[i];
+    if (t === "pre" && tokens[i + 1] === "owned") {
+      if (!gradeWord) gradeWord = "pre-owned";
+      i += 1;
+      continue;
+    }
+    if (GRADE_WORDS.has(t) || t === "open-box") {
+      if (!gradeWord) gradeWord = t === "open-box" ? "open-box" : t;
+      if (tokens[i + 1] && GRADE_LETTERS.has(tokens[i + 1])) gradeLetter = tokens[++i];
+    }
+  }
+
   for (let i = brandIdx + 1; i < tokens.length; i++) {
     const t = tokens[i];
+
+    // "Pre-Owned" split across two tokens is one condition badge.
+    if (t === "pre" && tokens[i + 1] === "owned") {
+      if (!gradeWord) gradeWord = "pre-owned";
+      i += 1;
+      continue;
+    }
 
     // Grade: vocabulary word, optional single-letter grade after it
     // ("grade b" / "b" directly after the word). Never closes the model line.

@@ -52,6 +52,15 @@ export interface ResolveOptions {
   runId: string | null;
   /** Injectable for tests; defaults to the env-configured local model. */
   adjudicator?: Adjudicator | null;
+  /** Set while a catalog rebuild is building this version: candidates and
+   *  aliases are scoped to rows the rebuild created, so a chunk cannot join
+   *  an item onto a stale row from the catalog it is replacing. */
+  rebuildVersion?: number | null;
+}
+
+/** `and <column> = $n` for the rebuild scope, or "" outside a rebuild. */
+function scopeClause(column: string, version: number | null | undefined, nextParam: number): string {
+  return version ? ` and ${column} = $${nextParam}` : "";
 }
 
 export type ResolveVia = "identity" | "alias" | "attributes" | "llm" | "created";
@@ -191,13 +200,18 @@ async function resolveCategory(db: CatalogDb, slug: string | undefined): Promise
   return rows[0]?.id ?? null;
 }
 
-async function findProductByAlias(db: CatalogDb, title: string): Promise<string | null> {
+async function findProductByAlias(
+  db: CatalogDb,
+  title: string,
+  options: ResolveOptions,
+): Promise<string | null> {
   const { rows } = await db.query<{ product_id: string }>(
     `select a.product_id from aliases a
        join products p on p.id = a.product_id and p.status = 'active'
+         ${scopeClause("p.rebuild_version", options.rebuildVersion, 2)}
       where a.kind = 'title' and a.normalized = $1
       limit 1`,
-    [titleAliasKey(title)],
+    [titleAliasKey(title), ...(options.rebuildVersion ? [options.rebuildVersion] : [])],
   );
   return rows[0]?.product_id ?? null;
 }
@@ -206,13 +220,15 @@ async function findPairDecision(
   db: CatalogDb,
   title: string,
   candidateTitle: string,
+  options: ResolveOptions,
 ): Promise<string | null> {
   const { rows } = await db.query<{ product_id: string }>(
     `select a.product_id from aliases a
        join products p on p.id = a.product_id and p.status = 'active'
+         ${scopeClause("p.rebuild_version", options.rebuildVersion, 2)}
       where a.kind = 'llm' and a.normalized = $1
       limit 1`,
-    [pairCacheKey(title, candidateTitle)],
+    [pairCacheKey(title, candidateTitle), ...(options.rebuildVersion ? [options.rebuildVersion] : [])],
   );
   return rows[0]?.product_id ?? null;
 }
@@ -309,12 +325,14 @@ interface CandidateRow {
 async function candidateRows(
   db: CatalogDb,
   attrs: MatchAttributes,
+  options: ResolveOptions,
 ): Promise<CandidateRow[]> {
   const axes = attrs.axes;
   const brand = axes.brand;
   const head = axes.modelLine.split(" ")[0] ?? "";
   const capacity = axes.capacity;
   const storage = axes.storage;
+  const scope = options.rebuildVersion ? [options.rebuildVersion] : [];
   if (brand === "" && head === "") return [];
   // The exact variant is the strongest candidate in a large family (an
   // iPhone family has dozens of colour/storage rows).
@@ -322,9 +340,10 @@ async function candidateRows(
     const exact = await db.query<CandidateRow>(
       `select id, title_en, family_id from products
         where status = 'active' and family_key = $1 and variant_key = $2
+          ${scopeClause("rebuild_version", options.rebuildVersion, 3)}
         order by popularity desc, created_at desc
         limit 20`,
-      [attrs.familyKey, attrs.variantKey],
+      [attrs.familyKey, attrs.variantKey, ...scope],
     );
     if (exact.rows.length > 0) return exact.rows;
   }
@@ -336,9 +355,10 @@ async function candidateRows(
     const family = await db.query<CandidateRow>(
       `select id, title_en, family_id from products
         where status = 'active' and family_key = $1
+          ${scopeClause("rebuild_version", options.rebuildVersion, 2)}
         order by popularity desc, created_at desc
         limit 120`,
-      [attrs.familyKey],
+      [attrs.familyKey, ...scope],
     );
     if (family.rows.length > 0) return family.rows;
   }
@@ -351,9 +371,10 @@ async function candidateRows(
         and ($2 = '' or model_head = '' or model_head like $2 || '%' or $2 like model_head || '%')
         and ($3 = '' or capacity = '' or capacity = $3)
         and ($4 = '' or storage = '' or storage = $4)
+        ${scopeClause("rebuild_version", options.rebuildVersion, 5)}
       order by popularity desc, created_at desc
       limit 120`,
-    [brand, head, capacity, storage],
+    [brand, head, capacity, storage, ...scope],
   );
   return rows;
 }
@@ -423,18 +444,22 @@ async function createProduct(
   attrs: MatchAttributes,
   categoryId: string | null,
   familyId: string | null,
+  rebuildVersion: number | null,
 ): Promise<string> {
   const identityKey = raw.externalId;
   const slug = productSlug(raw.title, `${retailerId}:${identityKey}`);
   const axes = attrs.axes;
   const modelHead = axes.modelLine.split(" ")[0] ?? "";
+  // A row the rebuild reuses by slug (same listing, same PDP id) must join the
+  // version being built, or the next chunk cannot see it as a candidate.
+  const versionParam = rebuildVersion === null ? "0" : "$20";
   const { rows } = await db.query<{ id: string }>(
     `insert into products
        (slug, title_en, title_ar, brand, category_id, attributes, family_id,
         family_key, variant_key, brand_norm, model_head, capacity, storage,
-        screen_size, pack_size, model_number, colour, bundle, axes)
+        screen_size, pack_size, model_number, colour, bundle, axes, rebuild_version)
      values ($1, $2, $3, $4, $5, $6::jsonb, $7, $8, $9, $10, $11, $12, $13,
-             $14, $15, $16, $17, $18, $19::jsonb)
+             $14, $15, $16, $17, $18, $19::jsonb, ${versionParam})
      on conflict (slug) do update
        set status = 'active',
            title_en = excluded.title_en,
@@ -455,6 +480,7 @@ async function createProduct(
            colour = excluded.colour,
            bundle = excluded.bundle,
            axes = excluded.axes,
+           rebuild_version = ${rebuildVersion === null ? "products.rebuild_version" : "excluded.rebuild_version"},
            updated_at = now()
      returning id`,
     [
@@ -477,6 +503,7 @@ async function createProduct(
       axes.colour,
       axes.bundle,
       JSON.stringify(axesEvidence(axes)),
+      ...(rebuildVersion === null ? [] : [rebuildVersion]),
     ],
   );
   const productId = rows[0]?.id;
@@ -498,7 +525,15 @@ async function createAndAttach(
   familyId: string | null,
   identities: MatchIdentity[],
 ): Promise<{ productId: string; created: boolean; matched: boolean }> {
-  const productId = await createProduct(db, options.retailerId, raw, attrs, categoryId, familyId);
+  const productId = await createProduct(
+    db,
+    options.retailerId,
+    raw,
+    attrs,
+    categoryId,
+    familyId,
+    options.rebuildVersion ?? null,
+  );
   const owner = await attachIdentities(db, productId, options.retailerId, identities, attrs);
   if (owner !== productId) {
     await db.query("delete from products where id = $1", [productId]);
@@ -620,7 +655,7 @@ export async function resolveCatalogProduct(
   //    family (the old catalog merged colourways; a re-ingest must split them,
   //    not keep the merged row), a hard axis disagrees (a stale alias must not
   //    keep a 7 kg listing on an 8 kg card), or the spelling fails a join guard.
-  const byAlias = await findProductByAlias(db, raw.title);
+  const byAlias = await findProductByAlias(db, raw.title, options);
   if (byAlias) {
     const aliasIdentities = await globalIdentitiesOf(db, [byAlias]);
     const aliasTitle = await productTitleOf(db, byAlias);
@@ -662,7 +697,7 @@ export async function resolveCatalogProduct(
   }
 
   // 4. Attributes, through the join guards and the identity-conflict guard.
-  const rows = await candidateRows(db, attrs);
+  const rows = await candidateRows(db, attrs, options);
   const storedIdentities = await globalIdentitiesOf(
     db,
     rows.map((row) => row.id),
@@ -736,7 +771,7 @@ export async function resolveCatalogProduct(
     // Several products would fold: ask the model, or queue the pair.
     if (adjudicator) {
       for (const candidate of mergeCandidates.slice(0, 3)) {
-        const cached = await findPairDecision(db, raw.title, candidate.row.title_en);
+        const cached = await findPairDecision(db, raw.title, candidate.row.title_en, options);
         const result = cached
           ? { decision: "same_product" as const, confidence: 0.9, reason: "cached adjudication" }
           : await adjudicator.decide({
