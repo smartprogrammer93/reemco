@@ -298,6 +298,7 @@ describe("catalog product page", () => {
     const blocks = [...(grid?.children ?? [])];
     expect(blocks.length).toBe(3);
     expect(blocks[0].textContent).toContain("Best total price");
+    expect(blocks[0].textContent).toContain("Go to store");
     expect(blocks[0].querySelector("h1")).toBeTruthy();
     expect(blocks[1].querySelector("h1")).toBeNull();
     expect(blocks[1].textContent).toContain("Photo via");

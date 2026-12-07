@@ -160,7 +160,7 @@ function Buybox({
         rel="sponsored noopener"
         className="flex min-h-11 items-center justify-center rounded-md bg-primary px-4 text-[14px] font-semibold text-on-primary hover:bg-primary-hover"
       >
-        {copy.viewOffer}
+        {copy.goToStore}
       </a>
       <ul className="flex flex-wrap gap-1.5">
         <li className="rounded-xs bg-brand-50 px-1.5 py-0.5 text-[10.5px] font-semibold text-brand-700 dark:bg-brand-950 dark:text-brand-200">
