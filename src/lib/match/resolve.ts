@@ -410,6 +410,12 @@ async function reviewPriceOutlier(
   productId: string,
   candidateTitle: string | null,
 ): Promise<boolean> {
+  // During a rebuild the product's offers are still the OLD grouping: the new
+  // assignment lives in `product_id_next` until the swap, so a per-item median
+  // would be read from the very rows being replaced and flag false outliers.
+  // Price sanity is re-run set-based over the rebuilt catalog instead
+  // (price-guard.ts), which is also where the thresholds live.
+  if (options.rebuildVersion) return false;
   const outlier = await priceOutlier(db, productId, raw.priceKwd);
   if (!outlier) return false;
   await enqueueReview(db, {

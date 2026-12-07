@@ -204,8 +204,20 @@ describe("catalog rebuild", () => {
     // Simulate the old catalog: both offers were attached to the 8 kg row.
     await db.query("update offers set product_id = $1 where product_id = $2", [eight.productId, eleven.productId]);
     await db.query("update products set status = 'archived' where id = $1", [eleven.productId]);
+    // And a price-outlier row the old grouping raised against that mix.
+    await db.query(
+      `insert into review_queue (kind, product_id, title, reason)
+       values ('price_outlier', $1, 'Samsung Washer', 'stale median from the replaced grouping')`,
+      [eight.productId],
+    );
 
     const report = await rematchCatalog(db);
+    // The stale row is evidence about a catalog that no longer exists; the
+    // set-based price rules own the rebuilt catalog's price flags.
+    const pendingOutliers = await db.query<{ count: number }>(
+      "select count(*)::int as count from review_queue where status = 'pending' and kind = 'price_outlier'",
+    );
+    expect(pendingOutliers.rows[0]?.count).toBe(0);
     const rows = await db.query<{ external_id: string; product_id: string }>(
       "select external_id, product_id from offers order by external_id",
     );

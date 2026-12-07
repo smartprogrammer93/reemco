@@ -467,6 +467,11 @@ export async function rematchCatalog(
             and exists (select 1 from offers o where o.product_id = p.id)`,
         [],
       );
+      // Price-outlier rows raised during the pass compared an offer with the
+      // OLD grouping's median, so they are evidence about a catalog that no
+      // longer exists. The set-based price rules (price-guard.ts) re-run over
+      // the rebuilt catalog and queue only the genuine ones.
+      await tx.exec("delete from review_queue where status = 'pending' and kind = 'price_outlier'");
     });
 
     // Empty archived rows are housekeeping, not part of the swap: a slow

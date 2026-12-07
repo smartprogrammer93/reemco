@@ -136,7 +136,10 @@ async function main() {
       continue;
     }
     for (const p of item.products) {
-      console.log(`  product ${p.id} | ${p.title} | stores=${p.stores.length} [${p.stores.join(", ")}] | ${p.prices.join("; ")}`);
+      console.log(
+        `  product ${p.id} | ${p.title} | family=${p.family_id ?? "none"} | stores=${p.stores.length} [${p.stores.join(", ")}] | ${p.prices.join("; ")}`,
+      );
+      for (const source of p.sources) console.log(`      ${source}`);
     }
   }
 
