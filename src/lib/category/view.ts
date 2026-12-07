@@ -115,11 +115,13 @@ export interface CategoryParams {
 }
 
 /**
- * Cards per batch: 12, the same batch the results grid uses (12 divides by 2
- * at 375 px and by 4 at 1440 px). Infinite scroll keeps the first server
- * render to one batch; at 24 the category document was 190 KB and /c/<slug>
- * straddled the 1.5 s p75 bar on the shopper link, so the first batch is 12
- * and the rest arrive on the sentinel.
+ * Cards per batch: 12, for the measured link budget (12 divides by 2 at
+ * 375 px and by 4 at 1440 px). Infinite scroll keeps the first server render
+ * to one batch; at 24 the category document was 190 KB and /c/<slug>
+ * straddled the 1.5 s p75 bar on the shopper link (150 KB at 16, 1.48-1.62 s
+ * p75), so the first batch is 12 and the rest arrive on the sentinel. This
+ * is the measured trade-off the CEO accepted for categories; results keeps
+ * 24 because its acceptance names 72 cards on a cold `?page=3`.
  */
 export const CATEGORY_PAGE_SIZE = 12;
 /** The catalog read cap; facets are built over the whole fresh set. */
