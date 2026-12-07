@@ -239,14 +239,28 @@ Source notes:
   product page's `spconfig_data` is the detail read (one entry per variant) and
   its shipping/payment copy fills those facts.
 
-### Post-launch block: Virgin Megastore KW
+### Post-launch blocks
 
-`virginmegastore.com.kw` answers **HTTP 503** (Akamai `Reference #30`) to a
-plain client and to the box's headless Chromium on 2026-12-07; the homepage,
-`/en/` and `sitemap.xml` all return the same error page, so no robots, sitemap
-or product page can be read. Per plan §4 it is documented as post-launch rather
-than evaded. Its ingester module is not registered yet; the storefront is
-re-checked before launch and added when the origin answers.
+The box's egress cannot complete four Wave 2a retailers politely. Their
+modules, fixtures and parser tests are in the repo and ready; each is
+re-checked at launch and enabled when its edge serves the box.
+
+- **Virgin Megastore KW** (`virginmegastore.com.kw`): **HTTP 503** (Akamai
+  `Reference #30`) to a plain client and to the box's headless Chromium on
+  2026-12-07; the homepage, `/en/` and `sitemap.xml` all return the same error
+  page, so no robots, sitemap or product page can be read. No module is
+  registered yet.
+- **Home Centre** (`homecentre.com/kw/en`): the category sitemap and category
+  pages answer **HTTP 403** to the box's egress with both the ReemcoBot and the
+  browser-shaped Reemco agent; the same requests answer 200 from the run
+  container. The module is registered and the sweep records the 403.
+- **Ubuy Kuwait** (`ubuy.com.kw`): the listing API answers **HTTP 429** to the
+  box's egress after six paced attempts; the same endpoint answers 200 from the
+  run container. The module is registered and the sweep records the 429.
+- **ACE Hardware** (`acekuwait.com`): the home-page fetch fails with a network
+  error after six paced attempts from the box's egress; the same page answers
+  200 from the run container. The module is registered and the sweep records
+  the failure.
 
 ### Relays removed
 
