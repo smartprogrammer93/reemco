@@ -1,5 +1,6 @@
 "use client";
 
+import { useState } from "react";
 import { EmptyState, PriceTag } from "@/components/ds";
 import { fillCopy, shopperCopy } from "@/lib/shopper-copy";
 import { MAX_COMPARE, savedProductHref } from "@/lib/shopper-list";
@@ -21,12 +22,30 @@ import { useShopperLists } from "./useShopperLists";
  * warranty/delivery are stated as "check on the product page" when the shelf
  * did not carry them — never guessed.
  */
+function CompareThumb({ src, fallbackSrc, title }: { src?: string; fallbackSrc?: string; title: string }) {
+  const safe = fallbackSrc ?? "/design/categories/home.svg";
+  const [current, setCurrent] = useState(src ?? safe);
+  return (
+    <img
+      src={current}
+      alt={title}
+      loading="lazy"
+      onError={() => setCurrent(safe)}
+      className="h-full w-full object-contain p-[11%]"
+    />
+  );
+}
+
 export default function CompareBody({ locale }: { locale: Locale }) {
   const t = shopperCopy(locale);
   const { lists, remove, clear } = useShopperLists();
   const mounted = useHydrated();
 
   const items = lists.compare;
+  // A row is only drawn when at least one saved product actually carries the
+  // fact: an all-dash row tells the shopper nothing.
+  const hasBrand = items.some((item) => item.brand);
+  const hasVariant = items.some((item) => item.variant || item.storage || item.color);
 
   return (
     <div className="mx-auto w-full max-w-[1200px] px-4 py-6 lg:px-8 lg:py-10">
@@ -87,12 +106,7 @@ export default function CompareBody({ locale }: { locale: Locale }) {
                     >
                       <a href={savedProductHref(locale, item)} className="flex flex-col gap-2">
                         <span className="flex aspect-square w-full max-w-[112px] items-center justify-center overflow-hidden rounded-md bg-white">
-                          <img
-                            src={item.imageSrc ?? item.fallbackSrc ?? "/design/categories/home.svg"}
-                            alt={item.title}
-                            loading="lazy"
-                            className="h-full w-full object-contain p-[11%]"
-                          />
+                          <CompareThumb src={item.imageSrc} fallbackSrc={item.fallbackSrc} title={item.title} />
                         </span>
                         <span dir="auto" className="line-clamp-2 text-[13px] font-semibold leading-[1.3] text-ink">
                           {item.title}
@@ -154,6 +168,7 @@ export default function CompareBody({ locale }: { locale: Locale }) {
                     </td>
                   ))}
                 </tr>
+                {hasBrand && (
                 <tr>
                   <th scope="row" className="border-b border-line p-2 text-start text-[12px] font-medium text-ink-muted">
                     {t.compareRowBrand}
@@ -164,16 +179,19 @@ export default function CompareBody({ locale }: { locale: Locale }) {
                     </td>
                   ))}
                 </tr>
+                )}
+                {hasVariant && (
                 <tr>
                   <th scope="row" className="border-b border-line p-2 text-start text-[12px] font-medium text-ink-muted">
                     {t.compareRowVariant}
                   </th>
                   {items.map((item) => (
                     <td key={item.id} className="border-b border-line p-2 text-[13px] text-ink">
-                      {[item.storage, item.color].filter(Boolean).join(" · ") || "—"}
+                      {item.variant ?? ([item.storage, item.color].filter(Boolean).join(" · ") || "—")}
                     </td>
                   ))}
                 </tr>
+                )}
                 <tr>
                   <th scope="row" className="p-2" />
                   {items.map((item) => (

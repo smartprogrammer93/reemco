@@ -18,6 +18,8 @@ export function CategoryGrid({ view }: { view: CategoryView }) {
             locale={view.locale}
             productId={card.id}
             href={localeHref(view.locale, card.href)}
+            brand={card.brand}
+            variant={[card.storage, card.color].filter(Boolean).join(" · ") || undefined}
             title={card.title}
             price={card.price}
             was={card.was}

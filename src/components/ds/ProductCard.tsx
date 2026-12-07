@@ -47,6 +47,8 @@ export function ProductCard({
   was,
   stores,
   storeCount,
+  brand,
+  variant,
   imageSrc,
   imageAlt,
   fallbackSrc,
@@ -70,6 +72,10 @@ export function ProductCard({
   stores: CardStore[];
   /** A saved row carries the store count without the mark tiles. */
   storeCount?: number;
+  /** Catalog brand, kept on the saved record so the compare table can name it. */
+  brand?: string;
+  /** Variant summary ("256GB · Black"), kept for the compare table. */
+  variant?: string;
   imageSrc?: string;
   imageAlt: string;
   fallbackSrc: string;
@@ -108,6 +114,8 @@ export function ProductCard({
         href: bareHref.startsWith("/") ? bareHref : `/product/${productId}`,
         price,
         storeCount: storeCount ?? stores.length,
+        ...(brand?.trim() ? { brand: brand.trim() } : {}),
+        ...(variant?.trim() ? { variant: variant.trim() } : {}),
         ...(was !== undefined && was > price ? { was } : {}),
         ...(imageSrc ? { imageSrc } : {}),
         ...(fallbackSrc ? { fallbackSrc } : {}),

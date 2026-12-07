@@ -34,6 +34,8 @@ export type SavedProduct = {
   category?: string;
   storage?: string;
   color?: string;
+  /** A pre-built variant summary ("256GB · Black") for the compare table. */
+  variant?: string;
   official?: boolean;
   deliveryToday?: boolean;
 };
@@ -102,6 +104,7 @@ export function sanitizeSavedProduct(value: unknown): SavedProduct | null {
     ...(text(row.category) ? { category: text(row.category) as string } : {}),
     ...(text(row.storage) ? { storage: text(row.storage) as string } : {}),
     ...(text(row.color) ? { color: text(row.color) as string } : {}),
+    ...(text(row.variant) ? { variant: text(row.variant) as string } : {}),
     ...(row.official === true ? { official: true } : {}),
     ...(row.deliveryToday === true ? { deliveryToday: true } : {}),
   };

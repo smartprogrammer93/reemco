@@ -27,6 +27,8 @@ export function ResultsGrid({ view }: { view: ResultsView }) {
               locale={view.locale}
               productId={card.id}
               href={card.href}
+              brand={card.brand}
+              variant={[card.storage, card.color].filter(Boolean).join(" · ") || undefined}
               title={card.title}
               price={card.price}
               was={card.was}

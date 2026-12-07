@@ -951,6 +951,7 @@ function ProductHeroBody({
     best != null && heroEffective != null && best.currency.trim().toUpperCase() === "KWD"
       ? Math.max(0, heroEffective + heroDelta)
       : 0;
+  const savedImage = proxiedImageSrc(product.image ?? product.offers.find((o) => o.image)?.image);
   const savedItem: SavedProduct = {
     id: product.productId,
     title: displayTitle,
@@ -958,9 +959,9 @@ function ProductHeroBody({
     price: savedPrice,
     storeCount: distinctRetailerCount(offers),
     fallbackSrc: categoryArtOf(product.title),
-    ...(proxiedImageSrc(product.image ?? product.offers.find((o) => o.image)?.image)
-      ? { imageSrc: proxiedImageSrc(product.image ?? product.offers.find((o) => o.image)?.image) as string }
-      : {}),
+    ...(product.brand?.trim() ? { brand: product.brand.trim() } : {}),
+    ...(savedImage ? { imageSrc: savedImage } : {}),
+    ...(selectedVariation?.label?.trim() ? { variant: selectedVariation.label.trim() } : {}),
   };
   // REEA-1360 §4.3 — the delta under the best price: the gap to the next
   // cheapest comparable (same-currency, in-stock) offer, printed only when the
