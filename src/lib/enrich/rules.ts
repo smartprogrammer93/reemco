@@ -327,34 +327,59 @@ function stripSkuNoise(title: string): string {
 
 function dedupeBrand(title: string, brand: string | null): string {
   if (!brand) return title;
-  const needle = brand.toLowerCase();
+  const brandWords = brand.split(/\s+/).filter(Boolean).map((word) => word.toLowerCase());
+  if (brandWords.length === 0) return title;
+  const normalize = (word: string): string =>
+    word.replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, "").toLowerCase();
   const words = title.split(/\s+/);
-  let seen = 0;
   const kept: string[] = [];
-  for (const word of words) {
-    const clean = word.replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, "").toLowerCase();
-    if (clean === needle) {
-      seen += 1;
-      if (seen > 1) continue;
+  let seenBrand = false;
+  for (let index = 0; index < words.length; ) {
+    const window = words.slice(index, index + brandWords.length).map(normalize);
+    if (window.length === brandWords.length && window.every((word, at) => word === brandWords[at])) {
+      // "Baraka Dates Baraka Dates Rigid …" — one brand mention is enough, and
+      // a multi-word brand is the shape a word-by-word pass cannot see.
+      if (seenBrand) {
+        index += brandWords.length;
+        continue;
+      }
+      seenBrand = true;
+      kept.push(...words.slice(index, index + brandWords.length));
+      index += brandWords.length;
+      continue;
     }
-    kept.push(word);
+    kept.push(words[index]);
+    index += 1;
   }
   // "Galaxy S24 Samsung" — a trailing brand repetition adds nothing.
-  if (kept.length > 1) {
-    const last = kept[kept.length - 1].replace(/[^\p{L}\p{N}]/gu, "").toLowerCase();
-    if (last === needle && kept[0].toLowerCase().includes(needle)) kept.pop();
+  if (kept.length > brandWords.length) {
+    const tail = kept.slice(-brandWords.length).map(normalize);
+    if (
+      tail.every((word, at) => word === brandWords[at]) &&
+      kept[0].toLowerCase().includes(brandWords[0])
+    ) {
+      kept.length -= brandWords.length;
+    }
   }
   return kept.join(" ").replace(/\s+([,;:])/g, "$1").trim();
 }
 
 function calmCaps(title: string, brand: string | null): string {
-  const brandWords = new Set((brand ?? "").toLowerCase().split(/\s+/).filter(Boolean));
+  // One word at a time: a multi-word brand ("Baraka Dates") must keep its own
+  // words, not repeat the whole brand on each of them.
+  const brandCasing = new Map(
+    (brand ?? "")
+      .split(/\s+/)
+      .filter(Boolean)
+      .map((word) => [word.toLowerCase(), word] as const),
+  );
   return title
     .split(/\s+/)
     .map((word) => {
       const bare = word.replace(/[^\p{L}\p{N}]/gu, "");
       if (bare.length === 0) return word;
-      if (brandWords.has(bare.toLowerCase())) return brand ?? word;
+      const cased = brandCasing.get(bare.toLowerCase());
+      if (cased) return word.replace(bare, cased);
       const modelLine = MODEL_CASING.get(bare.toLowerCase());
       if (modelLine) return word.replace(bare, modelLine);
       if (ACRONYMS.has(bare.toUpperCase()) && bare.length <= 5) {

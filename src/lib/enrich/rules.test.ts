@@ -297,6 +297,12 @@ describe("shopper display title", () => {
     expect(shopperTitle("Samsung Samsung Galaxy S24 Ultra 256GB", "Samsung")).toBe(
       "Samsung Galaxy S24 Ultra 256 GB",
     );
+    expect(shopperTitle("Baraka Dates Baraka Dates Rigid Khudri Mumtaz 800g", "Baraka Dates")).toBe(
+      "Baraka Dates Rigid Khudri Mumtaz 800g",
+    );
+    expect(
+      shopperTitle("Ahmad Tea Ahmad Tea Green Ahmad Tea Mint 2 g (100 Ahmad Tea Bags)", "Ahmad Tea"),
+    ).toBe("Ahmad Tea Green Mint 2 g (100 Bags)");
   });
 
   it("drops SKU noise", () => {
