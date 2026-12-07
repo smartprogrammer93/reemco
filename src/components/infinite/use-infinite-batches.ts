@@ -169,10 +169,13 @@ export function useInfiniteBatches<T>(options: Options<T>): InfiniteBatches<T> {
   // popstate). Save the position under the exact URL before leaving and put
   // it back once this document has painted.
   useEffect(() => {
-    const key = `rc-scroll:${window.location.pathname}${window.location.search}`;
-    const saved = window.sessionStorage.getItem(key);
+    // Restore is keyed on the URL this document was loaded with (the Back
+    // URL, `?page=N`). Saving must read the URL at pagehide time, because the
+    // pager's replaceState has moved it past the mount URL by then.
+    const restoreKey = `rc-scroll:${window.location.pathname}${window.location.search}`;
+    const saved = window.sessionStorage.getItem(restoreKey);
     if (saved !== null) {
-      window.sessionStorage.removeItem(key);
+      window.sessionStorage.removeItem(restoreKey);
       const y = Number(saved);
       if (Number.isFinite(y) && y > 0) {
         const restore = () => window.scrollTo(0, y);
@@ -184,6 +187,7 @@ export function useInfiniteBatches<T>(options: Options<T>): InfiniteBatches<T> {
     }
     const save = () => {
       try {
+        const key = `rc-scroll:${window.location.pathname}${window.location.search}`;
         window.sessionStorage.setItem(key, String(window.scrollY));
       } catch {
         // Storage can be unavailable (private mode); the server list still
