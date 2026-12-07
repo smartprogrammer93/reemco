@@ -163,6 +163,37 @@ export function useInfiniteBatches<T>(options: Options<T>): InfiniteBatches<T> {
     }
   }, []);
 
+  // Back from a product page: the server already reproduced the same loaded
+  // list from `?page=N`, but the browser's own scroll restoration is
+  // unreliable across a full document navigation (Next's router owns
+  // popstate). Save the position under the exact URL before leaving and put
+  // it back once this document has painted.
+  useEffect(() => {
+    const key = `rc-scroll:${window.location.pathname}${window.location.search}`;
+    const saved = window.sessionStorage.getItem(key);
+    if (saved !== null) {
+      window.sessionStorage.removeItem(key);
+      const y = Number(saved);
+      if (Number.isFinite(y) && y > 0) {
+        const restore = () => window.scrollTo(0, y);
+        requestAnimationFrame(restore);
+        window.setTimeout(restore, 150);
+        window.setTimeout(restore, 600);
+        window.setTimeout(restore, 1200);
+      }
+    }
+    const save = () => {
+      try {
+        window.sessionStorage.setItem(key, String(window.scrollY));
+      } catch {
+        // Storage can be unavailable (private mode); the server list still
+        // reproduces, only the scroll offset is lost.
+      }
+    };
+    window.addEventListener("pagehide", save);
+    return () => window.removeEventListener("pagehide", save);
+  }, []);
+
   // The sentinel sits about one screen before the bottom. Re-subscribing after
   // each batch is deliberate: a short grid keeps the sentinel on screen, and a
   // fresh observe() reports that state so the next batch is requested — one
