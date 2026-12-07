@@ -103,7 +103,7 @@ export const sultanCenterSource: RetailerSource = {
   },
   priceRules: {
     placeholderKwd: [],
-    belowKwd: "0.050",
+    belowKwd: "0.010",
     evidence: {
       sourceUrl: "https://www.sultan-center.com/mobile/api/products",
       observedAt: "2026-12-07",

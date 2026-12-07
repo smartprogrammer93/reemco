@@ -122,7 +122,7 @@ export const luluSource: RetailerSource = {
   },
   priceRules: {
     placeholderKwd: [],
-    belowKwd: "0.050",
+    belowKwd: "0.010",
     evidence: {
       sourceUrl: "https://gcc.luluhypermarket.com/en-kw (commerce feed /list/)",
       observedAt: "2026-12-07",

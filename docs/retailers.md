@@ -348,12 +348,13 @@ points.
 
 | Retailer | Withheld values | Evidence |
 |---|---|---|
-| Wibi | 10000.000, 99999.000, 100000.000, 1000000.000 | `https://wibi.com.kw/products.json?limit=250&page=1` on 2026-12-07: 44 of the 1,000 variants on pages 1-4 carried 100000.000 or 10000.000, all in the Lenovo ThinkStation family and all `available:false`. |
-| Sultan Center | any amount below 0.050 | The app publishes 0.001 for unpriced lines; the production catalog audit on 2026-12-07 found 15 Sultan Center offers below KD 0.050. |
-| Lulu Kuwait | any amount below 0.050 | The commerce feed publishes 0.001 for unpriced lines; the production catalog audit on 2026-12-07 found 3 Lulu Kuwait offers below KD 0.050. |
+| Wibi | 5000.000, 10000.000, 20000.000, 99999.000, 100000.000, 1000000.000 | The production catalog audit on 2026-12-07 found 233 Wibi offers at KD 5,000+: 37 at 100000.000, 5 at 1000000.000, 180 at 10000.000, 4 at 5000.000 and 3 at 20000.000, mostly accessories and workstations marked `available:false`. The odd 5085.000 / 6499.000 / 6900.000 / 10629.000 prices are real (Mac Studio, PowerEdge). |
+| Sultan Center | any amount below 0.010 | The app publishes 0.001 for unpriced lines. The 15 offers under KD 0.050 found on 2026-12-07 are real grocery lines (water 0.025-0.040, snacks 0.030-0.045) and stay published. |
+| Lulu Kuwait | any amount below 0.010 | The commerce feed publishes 0.001 for unpriced lines. The 3 offers under KD 0.050 found on 2026-12-07 are real grocery lines (water 0.035, candy 0.045) and stay published. |
 
-A shared floor of 0.050 applies to every retailer without a declared rule, so
-a stray grocery 0.001 cannot reach a shopper surface.
+A shared floor of 0.010 applies to every retailer without a declared rule, so
+a stray grocery 0.001 cannot reach a shopper surface without suppressing the
+real 0.025-0.045 water and snack lines.
 
 The second rule is catalog evidence, not a declaration: an offer far above or
 far below the other stores' offers for the same product (6x high, 0.4x low) or

@@ -14,8 +14,9 @@
 import { kwd3, type RawProduct } from "@/lib/retailers/types";
 
 /** The lowest amount a real Kuwait retail item is expected to cost, in KWD.
- * A sub-0.050 amount (the grocery feeds publish 0.001) is a placeholder. */
-export const DEFAULT_PLACEHOLDER_BELOW_KWD = "0.050";
+ * A sub-0.010 amount (the grocery feeds publish 0.001) is a placeholder; the
+ * 0.025-0.045 water and snack prices the audit found are real. */
+export const DEFAULT_PLACEHOLDER_BELOW_KWD = "0.010";
 
 export interface PriceRuleEvidence {
   /** The public feed or page the rule was observed on. */
@@ -29,7 +30,7 @@ export interface PriceRuleEvidence {
 export interface PriceRules {
   /** Exact 3-decimal amounts the store publishes to mean "call for price". */
   placeholderKwd: readonly string[];
-  /** Any amount strictly below this is a placeholder (default 0.050). */
+  /** Any amount strictly below this is a placeholder (default 0.010). */
   belowKwd?: string;
   /** Where the rule came from. Required: a rule without evidence is a guess. */
   evidence: PriceRuleEvidence;

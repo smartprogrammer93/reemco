@@ -8,7 +8,7 @@ import {
 import type { RawProduct } from "./types";
 
 const WIBI: PriceRules = {
-  placeholderKwd: ["10000.000", "99999.000", "100000.000", "1000000.000"],
+  placeholderKwd: ["5000.000", "10000.000", "20000.000", "99999.000", "100000.000", "1000000.000"],
   evidence: {
     sourceUrl: "https://wibi.com.kw/products.json",
     observedAt: "2026-12-07",
@@ -34,13 +34,17 @@ describe("retailer price rules", () => {
   it("recognizes Wibi's call-for-price sentinels and leaves a real price alone", () => {
     expect(priceAvailabilityOf("100000.000", WIBI)).toEqual({ available: false, note: "placeholder" });
     expect(priceAvailabilityOf("1000000.000", WIBI)).toEqual({ available: false, note: "placeholder" });
+    expect(priceAvailabilityOf("5000.000", WIBI)).toEqual({ available: false, note: "placeholder" });
     expect(priceAvailabilityOf("10000.000", WIBI)).toEqual({ available: false, note: "placeholder" });
+    expect(priceAvailabilityOf("20000.000", WIBI)).toEqual({ available: false, note: "placeholder" });
     expect(priceAvailabilityOf("99999.000", WIBI)).toEqual({ available: false, note: "placeholder" });
     expect(priceAvailabilityOf("12.900", WIBI)).toEqual({ available: true });
   });
 
-  it("applies the shared sub-0.050 floor without a declared rule", () => {
+  it("applies the shared sub-0.010 floor without a declared rule", () => {
     expect(priceAvailabilityOf("0.001", undefined)).toEqual({ available: false, note: "placeholder" });
+    expect(priceAvailabilityOf("0.045", undefined)).toEqual({ available: true });
+    expect(priceAvailabilityOf("0.025", undefined)).toEqual({ available: true });
     expect(priceAvailabilityOf(DEFAULT_PLACEHOLDER_BELOW_KWD, undefined)).toEqual({ available: true });
   });
 
