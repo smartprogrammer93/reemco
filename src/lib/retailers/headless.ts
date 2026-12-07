@@ -157,7 +157,7 @@ async function getSharedBrowser(): Promise<{ browser: BrowserLike; context: Cont
           "--disable-dev-shm-usage",
           "--blink-settings=imagesEnabled=false",
           "--renderer-process-limit=1",
-          "--js-flags=--max-old-space-size=192",
+          "--js-flags=--max-old-space-size=512",
           "--window-size=1024,768",
         ];
         const browser = (await chromium.launch({
