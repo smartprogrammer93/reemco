@@ -30,6 +30,13 @@ export interface RobotsRules {
   crawlDelayMs?: number;
 }
 
+/** A request that has not answered in this window is a stalled socket, not a
+ *  slow retailer: without a bound, one hung connection wedges the worker tick
+ *  (the scheduler drains jobs in one process, so every later retailer waits). */
+export const DEFAULT_REQUEST_TIMEOUT_MS = 30_000;
+/** robots.txt is a small text file; a slow one must not delay the sweep. */
+const ROBOTS_TIMEOUT_MS = 10_000;
+
 export interface PoliteFetchOptions {
   politeness: PolitenessConfig;
   /** Injected for tests; defaults to global fetch. */
@@ -211,6 +218,7 @@ export function createPoliteFetcher(options: PoliteFetchOptions): PoliteFetcher 
       pending = (async () => {
         const response = await fetchImpl(`${origin}/robots.txt`, {
           headers: { "user-agent": config.userAgent },
+          signal: AbortSignal.timeout(ROBOTS_TIMEOUT_MS),
         });
         // A missing or broken robots.txt means "no rules", the standard reading.
         if (!response.ok) return null;
@@ -247,9 +255,13 @@ export function createPoliteFetcher(options: PoliteFetchOptions): PoliteFetcher 
 
     for (let attempt = 1; attempt <= config.maxAttempts; attempt += 1) {
       await acquire(init?.signal ?? undefined);
+      // The caller's signal (when it supplies one) wins; otherwise every
+      // attempt gets its own bound, started when the request actually begins
+      // so time spent queued for the rate budget does not count.
+      const signal = init?.signal ?? AbortSignal.timeout(DEFAULT_REQUEST_TIMEOUT_MS);
       try {
         stats.requests += 1;
-        const response = await fetchImpl(url, { ...init, headers });
+        const response = await fetchImpl(url, { ...init, headers, signal });
         if (response.status === 429) {
           stats.http429 += 1;
           stats.retries += 1;

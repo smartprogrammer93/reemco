@@ -164,4 +164,36 @@ describe("createPoliteFetcher", () => {
     expect(error.url).toBe("https://example.kw/x");
     expect(error.status).toBe(429);
   });
+
+  it("bounds a request that the caller did not bound itself", async () => {
+    let seen: AbortSignal | null | undefined;
+    const fetcher = createPoliteFetcher({
+      politeness: resolvePoliteness({ respectRobotsTxt: false }),
+      fetchImpl: async (_url, init) => {
+        seen = init?.signal;
+        return response("ok");
+      },
+      sleep: async () => {},
+      now: () => 0,
+    });
+    await fetcher.fetch("https://example.kw/x");
+    expect(seen).toBeInstanceOf(AbortSignal);
+    expect(seen?.aborted).toBe(false);
+  });
+
+  it("keeps a caller-supplied signal instead of replacing it", async () => {
+    const controller = new AbortController();
+    let seen: AbortSignal | null | undefined;
+    const fetcher = createPoliteFetcher({
+      politeness: resolvePoliteness({ respectRobotsTxt: false }),
+      fetchImpl: async (_url, init) => {
+        seen = init?.signal;
+        return response("ok");
+      },
+      sleep: async () => {},
+      now: () => 0,
+    });
+    await fetcher.fetch("https://example.kw/x", { signal: controller.signal });
+    expect(seen).toBe(controller.signal);
+  });
 });
