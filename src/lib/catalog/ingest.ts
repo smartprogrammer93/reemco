@@ -9,6 +9,7 @@
  */
 import type { CatalogDb } from "@/lib/catalog/db";
 import { enrichCreatedProduct, gtinOf, type RetailerContext } from "@/lib/enrich/store";
+import { sourcePathOf } from "@/lib/enrich/source-map";
 import type { Adjudicator } from "@/lib/match/adjudicate";
 import { resolveCatalogProduct, type ResolveVia } from "@/lib/match/resolve";
 import {
@@ -90,7 +91,7 @@ export async function storeRawProduct(
         title: raw.title,
         brandField: raw.brand,
         gtin: gtinOf(raw.identities),
-        sourceCategory: raw.categorySlug,
+        sourceCategory: sourcePathOf({ categorySlug: raw.categorySlug, attributes: raw.attributes }),
         retailer: options.retailer ?? null,
       });
     }

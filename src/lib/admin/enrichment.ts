@@ -55,6 +55,9 @@ export interface EnrichmentReport {
   llmConfigured: boolean;
   cachedModelDecisions: number;
   retailers: RetailerEnrichment[];
+  /** The retailer source paths behind the whole Other bucket, most common
+   *  first. This is the list the mapping is refined from. */
+  unmappedTop: { path: string; count: number }[];
 }
 
 /** The acceptance population: a product a Kuwait shopper can buy now. */
@@ -161,10 +164,26 @@ export async function loadEnrichmentReport(
       order by r.slug, count desc`,
     [windowHours],
   );
+  const unmappedTop = await db.query<{ path: string; count: number }>(
+    `select p.source_category as path, count(distinct p.id)::int as count
+       from retailers r
+       join offers o on o.retailer_id = r.id
+       join products p on p.id = o.product_id and p.status = 'active'
+      where r.enabled and r.country = 'KW' and r.currency = 'KWD'
+        and o.in_stock
+        and o.fetched_at > now() - make_interval(hours => $1)
+        and p.category_id is null
+        and p.source_category is not null
+      group by p.source_category
+      order by count desc
+      limit 40`,
+    [windowHours],
+  );
+
   const unmappedByRetailer = new Map<string, { path: string; count: number }[]>();
   for (const row of unmapped.rows) {
     const list = unmappedByRetailer.get(row.slug) ?? [];
-    if (list.length < 8) list.push({ path: row.path, count: row.count });
+    if (list.length < 12) list.push({ path: row.path, count: row.count });
     unmappedByRetailer.set(row.slug, list);
   }
 
@@ -198,5 +217,6 @@ export async function loadEnrichmentReport(
       other: row.products - row.categorised,
       unmappedPaths: unmappedByRetailer.get(row.slug) ?? [],
     })),
+    unmappedTop: unmappedTop.rows,
   };
 }

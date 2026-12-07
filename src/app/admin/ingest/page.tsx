@@ -189,6 +189,15 @@ export default async function IngestPage() {
               accessory: <span className="tabular-nums">{count(enrichment.accessoryProducts)}</span>
             </span>
           </div>
+          {enrichment.unmappedTop.length > 0 ? (
+            <p className="text-xs text-neutral-600">
+              <strong>Still in Other — retailer source paths.</strong>{" "}
+              {enrichment.unmappedTop
+                .slice(0, 12)
+                .map((entry) => `${entry.path} (${entry.count})`)
+                .join(", ")}
+            </p>
+          ) : null}
           <div className="overflow-x-auto">
             <table className="w-full min-w-[720px] border-collapse text-sm">
               <thead>

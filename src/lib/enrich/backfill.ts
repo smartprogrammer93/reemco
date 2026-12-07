@@ -66,11 +66,30 @@ const PENDING_SQL = `
          r.slug as retailer_slug, r.name as retailer_name
     from products p
     left join lateral (
-      select ro.payload->>'categorySlug' as path, o.retailer_id
+      select coalesce(
+               nullif(ro.payload->>'categorySlug', ''),
+               nullif(ro.payload->'attributes'->>'category', ''),
+               nullif(ro.payload->'attributes'->>'categories', ''),
+               nullif(ro.payload->'attributes'->>'product_type', ''),
+               nullif(ro.payload->'attributes'->>'category_path', ''),
+               nullif(ro.payload->'attributes'->>'level_3', ''),
+               nullif(ro.payload->'attributes'->>'level_2', ''),
+               nullif(ro.payload->'attributes'->>'level_1', '')
+             ) as path, o.retailer_id
         from offers o
         join raw_offers ro
           on ro.retailer_id = o.retailer_id and ro.external_id = o.external_id
-       where o.product_id = p.id and ro.payload->>'categorySlug' is not null
+       where o.product_id = p.id
+         and coalesce(
+               nullif(ro.payload->>'categorySlug', ''),
+               nullif(ro.payload->'attributes'->>'category', ''),
+               nullif(ro.payload->'attributes'->>'categories', ''),
+               nullif(ro.payload->'attributes'->>'product_type', ''),
+               nullif(ro.payload->'attributes'->>'category_path', ''),
+               nullif(ro.payload->'attributes'->>'level_3', ''),
+               nullif(ro.payload->'attributes'->>'level_2', ''),
+               nullif(ro.payload->'attributes'->>'level_1', '')
+             ) is not null
        order by ro.fetched_at desc
        limit 1
     ) src on true

@@ -8,7 +8,12 @@ import {
   resolveProductBrand,
   shopperTitle,
 } from "@/lib/enrich/rules";
-import { categoryFromSourcePath } from "@/lib/enrich/source-map";
+import { categoryFromBrand, enrichItem as enrich } from "@/lib/enrich/rules";
+import {
+  categoryFromRetailerDefault,
+  categoryFromSourcePath,
+  sourcePathOf,
+} from "@/lib/enrich/source-map";
 import { CATALOG_CATEGORY_SLUGS } from "@/lib/enrich/taxonomy";
 
 describe("enrichment taxonomy", () => {
@@ -46,6 +51,61 @@ describe("retailer tree mapping", () => {
   it("leaves a bare root undecided for the title rules", () => {
     expect(categoryFromSourcePath("taw9eel", "electronics")).toBeNull();
     expect(categoryFromSourcePath("blink", null)).toBeNull();
+  });
+});
+
+describe("source path extraction", () => {
+  it("reads the breadcrumb an ingester kept in attributes", () => {
+    expect(sourcePathOf({ categorySlug: null, attributes: { category: "Smartphones" } })).toBe(
+      "Smartphones",
+    );
+    expect(
+      sourcePathOf({
+        categorySlug: null,
+        attributes: { category: "Home Theater System > TVs, Home Theaters & Projectors > Home Cinema" },
+      }),
+    ).toContain("Home Cinema");
+    expect(sourcePathOf({ categorySlug: "appliances-home-washing-machine", attributes: {} })).toBe(
+      "appliances-home-washing-machine",
+    );
+  });
+
+  it("maps a supermarket aisle leaf and keeps a broad root undecided", () => {
+    expect(categoryFromSourcePath("lulu", "cooking-ingredients")).toBe("grocery");
+    expect(categoryFromSourcePath("lulu", "fruits-vegetables")).toBe("grocery");
+    expect(categoryFromSourcePath("lulu", "serveware")).toBe("home");
+    expect(categoryFromSourcePath("lulu", "mens-grooming")).toBe("beauty");
+    expect(categoryFromSourcePath("lulu", "electronics")).toBeNull();
+    expect(categoryFromSourcePath("xcite", "home-theater-system-tvs-home-theaters-projectors-home-cinema")).toBe(
+      "tv",
+    );
+    expect(categoryFromSourcePath("best", "pc-components")).toBe("gaming");
+    expect(categoryFromSourcePath("best", "telecom")).toBe("phones");
+  });
+
+  it("applies a supermarket tree default only for a supermarket", () => {
+    expect(categoryFromRetailerDefault("lulu")).toBe("grocery");
+    expect(categoryFromRetailerDefault("sultan-center")).toBe("grocery");
+    expect(categoryFromRetailerDefault("blink")).toBeNull();
+  });
+});
+
+describe("brand aisle fallback", () => {
+  it("places a fast-moving brand when the title names no class", () => {
+    expect(categoryFromBrand("Persil")).toBe("home");
+    expect(categoryFromBrand("Nivea")).toBe("beauty");
+    expect(categoryFromBrand("Almarai")).toBe("grocery");
+    expect(categoryFromBrand("Sony")).toBeNull();
+  });
+
+  it("does not override a title that names the class", () => {
+    const result = enrich({
+      title: "Persil Washing Machine Cleaner 1 L",
+      brandField: "Persil",
+      retailerSlug: "lulu",
+      sourceCategory: null,
+    });
+    expect(result.category).toBe("washing-machines");
   });
 });
 

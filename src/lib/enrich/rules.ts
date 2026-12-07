@@ -16,7 +16,7 @@
  */
 import { cleanDisplayTitle } from "@/lib/display-title";
 import { CURATED_BRANDS, isAccessoryTitle } from "@/lib/relevance";
-import { categoryFromSourcePath } from "./source-map";
+import { categoryFromRetailerDefault, categoryFromSourcePath } from "./source-map";
 import type { CatalogCategorySlug, CategoryDecision } from "./taxonomy";
 
 interface TitleRule {
@@ -38,38 +38,46 @@ const TITLE_RULES: readonly TitleRule[] = [
     pattern: /\b(washing\s?machine|washer|laundry machine)\b|غسالة/i,
     exclude: /\bdishwasher\b/i,
   },
-  { slug: "air-fryers", pattern: /\b(air\s?fryer|airfryer)\b|قلاية/i },
+  { slug: "air-fryers", pattern: /\b(air\s?fryer|airfryer|multi\s?cooker)\b|قلاية/i },
   { slug: "refrigerators", pattern: /\b(refrigerator|fridge|freezer)\b|ثلاجة|مجمد/i },
-  { slug: "laptops", pattern: /\b(laptop|notebook|macbook|chromebook)\b|لابتوب|حاسوب/i },
+  {
+    slug: "laptops",
+    pattern: /\b(laptop|macbook|chromebook|imac|desktop computer|all in one pc)\b|لابتوب|حاسوب/i,
+    // A paper notebook is stationery, not a portable computer.
+    exclude: /\b(notebook (?:a[45]|ruled|lined|grid|hardcover|softcover|wirebound|spiral)|notebook paper|pages?)\b/i,
+  },
   { slug: "headphones", pattern: /\b(headphones?|earbuds?|earphones?|airpods?|headsets?)\b|سماعات?/i },
-  { slug: "audio", pattern: /\b(speakers?|sound\s?bars?|soundbar)\b|مكبر|صوتيات/i },
+  { slug: "audio", pattern: /\b(speakers?|sound\s?bars?|soundbar|microphones?|home audio|hi fi|hifi)\b|مكبر|صوتيات/i },
   { slug: "watches", pattern: /\b(watch|watches|smartwatch)\b|ساعة/i },
-  { slug: "tv", pattern: /\b(televisions?|tv|smart\s?tv)\b|تلفاز|تلفزيون/i },
-  { slug: "phones", pattern: /\b(iphones?|smartphones?|phones?|galaxy|redmi|pixel|honor|oppo|vivo|realme|oneplus|nokia|infinix|tecno|ipads?|tablets?)\b|هاتف|جوال/i },
+  { slug: "tv", pattern: /\b(televisions?|tv|smart\s?tv|projectors?)\b|تلفاز|تلفزيون/i },
+  {
+    slug: "phones",
+    pattern: /\b(iphones?|smartphones?|phones?|galaxy|redmi|pixel|honor|oppo|vivo|realme|oneplus|nokia|infinix|tecno|ipads?|tablets?|power ?banks?|chargers?|charging cable|usb cables?|adapters?|adaptors?|hubs?|docking stations?|selfie sticks?|tripods?)\b|هاتف|جوال/i,
+  },
   {
     slug: "gaming",
-    pattern: /\b(playstation|ps[45]|xbox|nintendo|gaming|console|controllers?|monitors?)\b|بلايستيشن|قيمنق/i,
+    pattern: /\b(playstation|ps[45]|xbox|nintendo|gaming|console|controllers?|gamepads?|keyboards?|mouse|mice|mouse ?pad|monitors?)\b|بلايستيشن|قيمنق/i,
     exclude: /\b(gaming chair|gaming desk)\b/i,
   },
   {
     slug: "appliances",
-    pattern: /\b(microwave|oven|dishwasher|vacuum|blender|kettle|toaster|coffee machine|espresso machine|air conditioner|electric fan|iron|food processor)\b|مكنسة|خلاط|فرن|ميكروويف|مكواة/i,
+    pattern: /\b(microwave|oven|dishwasher|vacuum|blender|kettle|toaster|coffee machine|espresso machine|air conditioner|electric fan|air purifier|heater|humidifier|water dispenser|water cooler|stove|cooker|range hood|iron|food processor|sewing machine)\b|مكنسة|خلاط|فرن|ميكروويف|مكواة/i,
   },
   {
     slug: "beauty",
-    pattern: /\b(nivea|skincare|skin care|serum|lipstick|makeup|mascara|perfume|shampoo|lotion|sunscreen|moisturizer|moisturiser|cleanser|foundation|eyeliner|deodorant|conditioner|face wash)\b|كريم|مكياج|عطر|شامبو|مرطب|واقي شمس/i,
+    pattern: /\b(nivea|skincare|skin care|serum|lipstick|makeup|mascara|perfume|shampoo|lotion|sunscreen|moisturizer|moisturiser|cleanser|foundation|eyeliner|deodorant|conditioner|face wash|toothpaste|toothbrush|mouthwash|shaving|razor|body wash|hand cream)\b|كريم|مكياج|عطر|شامبو|مرطب|واقي شمس/i,
   },
   {
     slug: "pharmacy",
-    pattern: /\b(vitamin|supplements?|panadol|paracetamol|ibuprofen|aspirin|antibiotic|capsules?|syrup|cough|antiseptic|dettol|bandage|plaster|sanitizer|thermometer|first aid|medical|medicine|pharmacy)\b|فيتامين|دواء|حبوب|شراب|مطهر|ضمادة/i,
+    pattern: /\b(vitamin|supplements?|panadol|paracetamol|ibuprofen|aspirin|antibiotic|capsules?|syrup|cough|antiseptic|dettol|bandage|plaster|sanitizer|thermometer|first aid|medical|medicine|pharmacy|diapers?|baby (?:formula|food|wipes))\b|فيتامين|دواء|حبوب|شراب|مطهر|ضمادة/i,
   },
   {
     slug: "home",
-    pattern: /\b(sofa|mattress|bed|tables?|chairs?|curtains?|rug|carpet|wardrobe|shelf|pillow|towel|detergent|cleaning|tissue|kitchen|كنبة|سرير|طاولة|كرسي|سجاد|ستائر|خزانة|منظف)\b/i,
+    pattern: /\b(sofa|mattress|bed|tables?|chairs?|curtains?|rug|carpet|wardrobe|shelf|pillow|towel|detergent|cleaning|tissue|kitchen|tableware|cookware|serveware|glassware|smart plug|smart bulb|led strip|light strip|router|modem|doorbell|security camera|cctv|sensor|toys?|figures?|stationery|office supplies|school supplies|كنبة|سرير|طاولة|كرسي|سجاد|ستائر|خزانة|منظف)\b/i,
   },
   {
     slug: "grocery",
-    pattern: /\b(rice|oil|milk|water|flour|sugar|tea|coffee|dates|chocolate|juice|cheese|yogurt|yoghurt|bread|eggs?|chicken|meat|fish|fruit|vegetables?|snack|biscuits?|cereal|pasta|noodles?|sauce|ketchup|mayonnaise|honey|jam|butter|salt|spices?|soup|beans|lentils|nuts|chips|candy|sweets|ice cream|frozen)\b|رز|أرز|زيت|حليب|ماء|طحين|سكر|شاي|قهوة|تمر|فواكه|خضار/i,
+    pattern: /\b(rice|oil|milk|water|flour|sugar|tea|coffee|dates|chocolate|juice|cheese|yogurt|yoghurt|bread|eggs?|chicken|meat|fish|fruit|vegetables?|snack|biscuits?|cookies?|cakes?|cereal|pasta|noodles?|sauce|ketchup|mayonnaise|honey|jam|butter|salt|spices?|soup|beans|lentils|pulses|nuts|chips|candy|sweets|ice cream|frozen|dairy|bakery)\b|رز|أرز|زيت|حليب|ماء|طحين|سكر|شاي|قهوة|تمر|فواكه|خضار/i,
   },
 ];
 
@@ -385,6 +393,69 @@ export interface EnrichmentResult {
 }
 
 /**
+ * A brand's own aisle, used only when the source path and the title name no
+ * class. These are the fast-moving consumer brands the Kuwait supermarkets and
+ * pharmacies stock; a tech brand is deliberately absent where it spans several
+ * categories (Sony makes TVs, phones and audio), so only brands that live in
+ * one aisle are listed.
+ */
+const BRAND_CATEGORY: Readonly<Record<string, CatalogCategorySlug>> = {
+  // Grocery
+  almarai: "grocery", nadec: "grocery", nestle: "grocery", nido: "grocery", lactel: "grocery",
+  lurpak: "grocery", anchor: "grocery", puck: "grocery", kraft: "grocery", heinz: "grocery",
+  kellogg: "grocery", kelloggs: "grocery", quaker: "grocery", maggi: "grocery", knorr: "grocery",
+  lipton: "grocery", nescafe: "grocery", cadbury: "grocery", kitkat: "grocery", oreo: "grocery",
+  pringles: "grocery", lays: "grocery", doritos: "grocery", snickers: "grocery", twix: "grocery",
+  maltesers: "grocery", kinder: "grocery", ferrero: "grocery", hershey: "grocery",
+  toblerone: "grocery", galaxy: "grocery", americana: "grocery", goody: "grocery",
+  saudia: "grocery", "al ain": "grocery", aquafina: "grocery", arwa: "grocery", hana: "grocery",
+  sadia: "grocery", doux: "grocery", seara: "grocery", "al watania": "grocery",
+  // Home / household
+  persil: "home", ariel: "home", tide: "home", comfort: "home", downy: "home", fairy: "home",
+  clorox: "home", lysol: "home", sunlight: "home", finish: "home", vim: "home", harpic: "home",
+  domex: "home", cif: "home", "mr muscle": "home", kleenex: "home", fine: "home", scott: "home",
+  pampers: "home", huggies: "home", "glad": "home", fressko: "home",
+  // Beauty / personal care
+  nivea: "beauty", dove: "beauty", garnier: "beauty", loreal: "beauty", "l oreal": "beauty",
+  maybelline: "beauty", olay: "beauty", pantene: "beauty", sunsilk: "beauty", rexona: "beauty",
+  axe: "beauty", vaseline: "beauty", clear: "beauty", schwarzkopf: "beauty",
+  "head shoulders": "beauty", johnsons: "beauty", neutrogena: "beauty", eucerin: "beauty",
+  sebamed: "beauty", palmolive: "beauty", lux: "beauty", lifebuoy: "beauty", colgate: "beauty",
+  "oral b": "beauty", signal: "beauty", "close up": "beauty", gillette: "beauty",
+  "old spice": "beauty",
+  // Pharmacy
+  panadol: "pharmacy", voltaren: "pharmacy", strepsils: "pharmacy", vicks: "pharmacy",
+  betadine: "pharmacy", dettol: "pharmacy", centrum: "pharmacy", "seven seas": "pharmacy",
+  sensodyne: "pharmacy", listerine: "pharmacy", cetaphil: "pharmacy", bioderma: "pharmacy",
+  "la roche": "pharmacy", bayer: "pharmacy",
+  // Focused tech brands: only ones whose catalogue is one aisle. A brand that
+  // spans categories (Sony, Samsung, LG, Philips) is deliberately absent.
+  jbl: "audio", bose: "audio", sennheiser: "audio", beats: "audio", marshall: "audio",
+  "harman kardon": "audio", sonos: "audio", soundcore: "audio", jabra: "audio",
+  skullcandy: "audio", "turtle beach": "audio", hyperx: "gaming",
+  logitech: "gaming", razer: "gaming", corsair: "gaming", steelseries: "gaming",
+  keychron: "gaming", nzxt: "gaming",
+  anker: "phones", belkin: "phones", ugreen: "phones", baseus: "phones",
+  spigen: "phones", otterbox: "phones", popsockets: "phones", hoco: "phones",
+  remax: "phones", joyroom: "phones", "green lion": "phones",
+  "tp link": "home", "tp-link": "home", "d link": "home", "d-link": "home",
+  netgear: "home", tenda: "home", mercusys: "home",
+  casio: "watches", garmin: "watches", fitbit: "watches", fossil: "watches",
+  dyson: "appliances", tefal: "appliances", kenwood: "appliances",
+  delonghi: "appliances", nespresso: "appliances", braun: "appliances",
+  electrolux: "appliances", beko: "appliances", wansa: "appliances",
+  hisense: "tv", tcl: "tv",
+  dell: "laptops", hp: "laptops", lenovo: "laptops", asus: "laptops",
+  acer: "laptops", msi: "laptops",
+};
+
+/** The category a brand lives in, or null when the brand is not in the table. */
+export function categoryFromBrand(brand: string | null | undefined): CatalogCategorySlug | null {
+  if (!brand) return null;
+  return BRAND_CATEGORY[brand.trim().toLowerCase()] ?? null;
+}
+
+/**
  * The complete enrichment for one item: category (source path first, then
  * title), accessory flag, brand and display title. Deterministic; the caller
  * persists the answer and records the version.
@@ -398,16 +469,32 @@ export function enrichItem(input: EnrichmentInput): EnrichmentResult {
   });
   const displayTitle = shopperTitle(input.title, brand.brand);
 
+  // The source's own tree first, then the title, then the brand's aisle, then
+  // a supermarket tree default. The default is last so it can never override a
+  // product whose title names its class.
   const fromSource = categoryFromSourcePath(input.retailerSlug, input.sourceCategory);
+  const fromTitle = fromSource ? null : categoryFromTitle(input.title);
+  const fromBrand = fromSource || fromTitle ? null : categoryFromBrand(brand.brand);
+  const fromDefault =
+    fromSource || fromTitle || fromBrand ? null : categoryFromRetailerDefault(input.retailerSlug);
+
   let category: CategoryDecision;
   let categorySource: EnrichmentResult["categorySource"];
   if (fromSource) {
     category = fromSource;
     categorySource = fromSource === "other" ? "other" : "retailer_path";
+  } else if (fromTitle) {
+    category = fromTitle;
+    categorySource = "title_rule";
+  } else if (fromBrand) {
+    category = fromBrand;
+    categorySource = "title_rule";
+  } else if (fromDefault) {
+    category = fromDefault;
+    categorySource = fromDefault === "other" ? "other" : "retailer_path";
   } else {
-    const fromTitle = categoryFromTitle(input.title);
-    category = fromTitle ?? "other";
-    categorySource = fromTitle ? "title_rule" : "other";
+    category = "other";
+    categorySource = "other";
   }
 
   return {
