@@ -52,6 +52,7 @@ const [
   import("../src/lib/images/store.ts"),
   import("../src/lib/enrich/backfill.ts"),
   import("../src/lib/enrich/llm.ts"),
+  import("../src/lib/match/rematch.ts"),
 ]);
 
 const db = databaseUrl.startsWith("pglite:")
