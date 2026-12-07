@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { CategoryRead } from "@/lib/catalog/categories-read";
-import { buildCategoryView, parseCategoryParams } from "@/lib/category/view";
+import { buildCategoryView, CATEGORY_PAGE_SIZE, parseCategoryParams } from "@/lib/category/view";
 
 const NOW = new Date("2026-12-06T22:00:00.000Z");
 const NOW_MS = NOW.getTime();
@@ -159,7 +159,7 @@ describe("category view", () => {
       "en",
       NOW_MS,
     );
-    expect(second.cards).toHaveLength(48);
+    expect(second.cards).toHaveLength(2 * CATEGORY_PAGE_SIZE);
     expect(second.hasMore).toBe(true);
     expect(second.loadedThrough).toBe(2);
     const ids = second.cards.map((card) => card.id);

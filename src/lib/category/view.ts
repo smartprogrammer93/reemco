@@ -114,8 +114,13 @@ export interface CategoryParams {
   showAll: boolean;
 }
 
-/** Cards per batch: 24 divides by 2 (375 px) and 4 (1440 px). */
-export const CATEGORY_PAGE_SIZE = 24;
+/**
+ * Cards per batch: 16 divides by 2 (375 px) and 4 (1440 px). REEA-1845 — the
+ * category document was 190 KB at 24 cards and 540 KB at 100; the shopper link
+ * delivers ~200 KB/s, so the first batch is 16 and the rest loads by the
+ * existing "show more"/infinite scroll.
+ */
+export const CATEGORY_PAGE_SIZE = 16;
 /** The catalog read cap; facets are built over the whole fresh set. */
 export const CATEGORY_READ_LIMIT = 100;
 
