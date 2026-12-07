@@ -17,6 +17,7 @@ export const nestSource = createShopifySource({
   politeness: SHOPIFY_POLITENESS,
   policy: {
     deliveryFeeKwd: "2.000",
+    deliveryFeeFreeAboveKwd: "35.000",
     deliveryEta: "1 day",
     paymentMethods: ["knet", "card", "tabby"],
     warrantyType: "official",

@@ -188,7 +188,8 @@ export const eurekaSource: RetailerSource = {
   sourceKind: "search_api",
   politeness: EUREKA_POLITENESS,
   policy: {
-    deliveryFeeKwd: "0.000",
+    deliveryFeeKwd: "1.000",
+    deliveryFeeFreeAboveKwd: "10.000",
     deliveryEta: "2 days",
     paymentMethods: ["knet", "card", "cod"],
     warrantyType: "official",

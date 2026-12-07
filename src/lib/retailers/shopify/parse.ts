@@ -103,14 +103,21 @@ const PAYMENT_PATTERNS: [string, RegExp][] = [
 
 const NEGATIVE_PAYMENT_TAGS: [string, RegExp][] = [
   ["cod", /hide cod|\bno cod\b|no cash on delivery/i],
-  ["card", /hide creditcard|\bno visa\b|\bno credit card\b|\bno mastercard\b/i],
+  ["card", /hide creditcards?|\bno visa\b|\bno credit card\b|\bno mastercard\b/i],
   ["tabby", /hide tabby|\bno tabby\b/i],
   ["tamara", /hide tamara|\bno tamara\b/i],
+  ["deema", /hide deema|\bno deema\b/i],
+  ["taly", /hide taly|\bno taly\b/i],
   ["apple_pay", /hide applepay|\bno apple pay\b/i],
   ["knet", /hide knet|\bno knet\b/i],
 ];
 
-function paymentMethodsOf(text: string, tags: string[]): string[] {
+/**
+ * The methods this item accepts, and the ones its own tags explicitly hide.
+ * The hidden list travels with the item so a store-wide policy cannot add a
+ * method the retailer excluded for this product (`hide_cod`, `hide_tabby`).
+ */
+function paymentMethodsOf(text: string, tags: string[]): { methods: string[]; hidden: string[] } {
   // Shopify tags are underscore tokens ("Tabby_Enabled", "hide_cod"); fold
   // them to words so the same patterns read tags and description text.
   const tagText = tags.join(" ").replace(/_/g, " ").toLowerCase();
@@ -119,12 +126,16 @@ function paymentMethodsOf(text: string, tags: string[]): string[] {
   for (const [method, pattern] of PAYMENT_PATTERNS) {
     if (pattern.test(haystack)) found.add(method);
   }
-  // A structured negative tag is the retailer's own store-level statement and
-  // wins over a marketing line in the description.
+  // A structured negative tag is the retailer's own statement about this item
+  // and wins over a marketing line in the description.
+  const hidden: string[] = [];
   for (const [method, pattern] of NEGATIVE_PAYMENT_TAGS) {
-    if (pattern.test(tagText)) found.delete(method);
+    if (pattern.test(tagText)) {
+      found.delete(method);
+      hidden.push(method);
+    }
   }
-  return [...found];
+  return { methods: [...found], hidden };
 }
 
 function deliveryOf(text: string, tags: string[]): { feeKwd?: string; eta?: string } {
@@ -206,7 +217,7 @@ export function parseShopifyPayload(payload: unknown, options: ShopifyParseOptio
     const text = `${title} ${description ?? ""} ${tags.join(" ")}`;
     const delivery = deliveryOf(text, tags);
     const warranty = warrantyFromText(`${text} ${tags.join(" ")}`);
-    const paymentMethods = paymentMethodsOf(text, tags);
+    const payment = paymentMethodsOf(text, tags);
     const model = extractModel(product.body_html, title);
 
     const baseAttributes: Record<string, string> = {};
@@ -279,7 +290,8 @@ export function parseShopifyPayload(payload: unknown, options: ShopifyParseOptio
         inStock: variant.available === true,
         ...(delivery.feeKwd ? { deliveryFeeKwd: delivery.feeKwd } : {}),
         ...(delivery.eta ? { deliveryEta: delivery.eta } : {}),
-        ...(paymentMethods.length ? { paymentMethods } : {}),
+        ...(payment.methods.length ? { paymentMethods: payment.methods } : {}),
+        ...(payment.hidden.length ? { paymentMethodsHidden: payment.hidden } : {}),
         warrantyType: warranty.type,
         fetchedAt: options.fetchedAt,
       });

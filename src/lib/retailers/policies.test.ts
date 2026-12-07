@@ -48,6 +48,29 @@ describe("store-wide commercial policy", () => {
     expect(filled.paymentMethods).toEqual(["knet", "card", "tabby", "cod"]);
   });
 
+  it("keeps an item's own hidden payment tags over the store policy", () => {
+    const filled = withCommercialPolicy(
+      item({ paymentMethods: ["knet", "card", "apple_pay", "tabby"], paymentMethodsHidden: ["cod", "tabby"] }),
+      { paymentMethods: ["knet", "card", "apple_pay", "tabby", "cod"] },
+    );
+    expect(filled.paymentMethods).toEqual(["knet", "card", "apple_pay"]);
+  });
+
+  it("follows a price-conditional delivery rule for the offer's price", () => {
+    const policy = { deliveryFeeKwd: "3.000", deliveryFeeFreeAboveKwd: "20.000" };
+    expect(withCommercialPolicy(item({ priceKwd: "199.900" }), policy).deliveryFeeKwd).toBe("0.000");
+    expect(withCommercialPolicy(item({ priceKwd: "20.000" }), policy).deliveryFeeKwd).toBe("0.000");
+    expect(withCommercialPolicy(item({ priceKwd: "12.500" }), policy).deliveryFeeKwd).toBe("3.000");
+  });
+
+  it("keeps a product-specific fee over a price-conditional store rule", () => {
+    const filled = withCommercialPolicy(item({ priceKwd: "12.500", deliveryFeeKwd: "0.000" }), {
+      deliveryFeeKwd: "3.000",
+      deliveryFeeFreeAboveKwd: "20.000",
+    });
+    expect(filled.deliveryFeeKwd).toBe("0.000");
+  });
+
   it("leaves an unknown warranty unknown when the retailer states no policy", () => {
     const filled = withCommercialPolicy(item({ warrantyType: "unknown" }), {});
     expect(filled.warrantyType).toBe("unknown");

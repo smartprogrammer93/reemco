@@ -54,40 +54,114 @@ export async function registerSources(db: CatalogDb, sources: RetailerSource[]):
  * catalog that was stored before the retailer's policy was recorded, without
  * waiting a day for every full sweep to run again. Idempotent, and it never
  * overwrites a value an offer states itself.
+ *
+ * Two rules are price- or item-specific: a price-conditional delivery fee
+ * follows the offer's price (Jarir free above 20 KD, Nest above 35 KD, Eureka
+ * above 10 KD), and an item's own `hide_cod`/`hide_tabby` tag still wins over
+ * the store's accepted methods.
  */
 export async function backfillCommercialPolicies(
   db: CatalogDb,
   sources: RetailerSource[],
 ): Promise<number> {
-  let updated = 0;
+  const updated = new Set<string>();
   for (const source of sources) {
     const policy = source.policy;
     const hasPolicy = Boolean(
-      policy.deliveryFeeKwd || policy.deliveryEta || policy.paymentMethods?.length || policy.warrantyType,
+      policy.deliveryFeeKwd ||
+        policy.deliveryFeeFreeAboveKwd ||
+        policy.deliveryEta ||
+        policy.paymentMethods?.length ||
+        policy.warrantyType,
     );
     if (!hasPolicy) continue;
-    const { rows } = await db.query<{ id: string }>(
+    const retailerId = "(select id from retailers where slug = $1)";
+
+    // Delivery fee and ETA. A threshold rule is recomputed from the offer's
+    // price; the plain rule only fills silence.
+    const delivery = policy.deliveryFeeFreeAboveKwd
+      ? await db.query<{ id: string }>(
+          `update offers
+              set delivery_fee_kwd = case when price_kwd >= $2::numeric then 0 else $3::numeric end,
+                  delivery_eta = coalesce(delivery_eta, $4::text),
+                  updated_at = now()
+            where retailer_id = ${retailerId}
+              and (delivery_fee_kwd is distinct from (case when price_kwd >= $2::numeric then 0 else $3::numeric end)
+                   or (delivery_eta is null and $4::text is not null))
+            returning id`,
+          [
+            source.slug,
+            policy.deliveryFeeFreeAboveKwd,
+            policy.deliveryFeeKwd ?? null,
+            policy.deliveryEta ?? null,
+          ],
+        )
+      : await db.query<{ id: string }>(
+          `update offers
+              set delivery_fee_kwd = coalesce(delivery_fee_kwd, $2::numeric),
+                  delivery_eta = coalesce(delivery_eta, $3::text),
+                  updated_at = now()
+            where retailer_id = ${retailerId}
+              and (delivery_fee_kwd is null or delivery_eta is null)
+            returning id`,
+          [source.slug, policy.deliveryFeeKwd ?? null, policy.deliveryEta ?? null],
+        );
+    for (const row of delivery.rows) updated.add(row.id);
+
+    // Warranty provenance: only an offer that states nothing gets the rule.
+    const warranty = await db.query<{ id: string }>(
       `update offers
-          set delivery_fee_kwd = coalesce(delivery_fee_kwd, $2::numeric),
-              delivery_eta = coalesce(delivery_eta, $3::text),
-              payment_methods = case when cardinality(payment_methods) = 0 then $4::text[] else payment_methods end,
-              warranty_type = case when warranty_type = 'unknown' then coalesce($5::text, warranty_type) else warranty_type end,
-              updated_at = now()
-        where retailer_id = (select id from retailers where slug = $1)
-          and (delivery_fee_kwd is null or delivery_eta is null
-               or cardinality(payment_methods) = 0 or warranty_type = 'unknown')
+          set warranty_type = coalesce($2::text, warranty_type), updated_at = now()
+        where retailer_id = ${retailerId} and warranty_type = 'unknown'
         returning id`,
-      [
-        source.slug,
-        policy.deliveryFeeKwd ?? null,
-        policy.deliveryEta ?? null,
-        policy.paymentMethods ?? [],
-        policy.warrantyType ?? null,
-      ],
+      [source.slug, policy.warrantyType ?? null],
     );
-    updated += rows.length;
+    for (const row of warranty.rows) updated.add(row.id);
+
+    // Payment methods. Shopify items carry their own `hide_*` tags in the
+    // stored raw payload, so the union is recomputed with those exclusions;
+    // every other source just fills silence.
+    const payments =
+      source.sourceKind === "shopify_json"
+        ? await db.query<{ id: string }>(
+            `update offers o
+                set payment_methods = coalesce((
+                      select array_agg(distinct m)
+                        from unnest(o.payment_methods || $2::text[]) as m
+                       where not (
+                         (m = 'cod' and coalesce(t.tags, '') ~* 'hide[ _-]?cod|no cod|no cash on delivery')
+                         or (m = 'card' and coalesce(t.tags, '') ~* 'hide[ _-]?credit ?cards?|no visa|no credit card|no mastercard')
+                         or (m = 'tabby' and coalesce(t.tags, '') ~* 'hide[ _-]?tabby|no tabby')
+                         or (m = 'tamara' and coalesce(t.tags, '') ~* 'hide[ _-]?tamara|no tamara')
+                         or (m = 'deema' and coalesce(t.tags, '') ~* 'hide[ _-]?deema|no deema')
+                         or (m = 'taly' and coalesce(t.tags, '') ~* 'hide[ _-]?taly|no taly')
+                         or (m = 'apple_pay' and coalesce(t.tags, '') ~* 'hide[ _-]?apple ?pay|no apple pay')
+                         or (m = 'knet' and coalesce(t.tags, '') ~* 'hide[ _-]?knet|no knet')
+                       )
+                    ), '{}'),
+                    updated_at = now()
+              from (
+                select distinct on (ro.retailer_id, ro.external_id)
+                       ro.retailer_id, ro.external_id, ro.payload->'attributes'->>'tags' as tags
+                  from raw_offers ro
+                 where ro.retailer_id = ${retailerId}
+                 order by ro.retailer_id, ro.external_id, ro.fetched_at desc
+              ) t
+             where o.retailer_id = t.retailer_id and o.external_id = t.external_id
+             returning o.id`,
+            [source.slug, policy.paymentMethods ?? []],
+          )
+        : await db.query<{ id: string }>(
+            `update offers
+                set payment_methods = case when cardinality(payment_methods) = 0 then $2::text[] else payment_methods end,
+                    updated_at = now()
+              where retailer_id = ${retailerId} and cardinality(payment_methods) = 0
+              returning id`,
+            [source.slug, policy.paymentMethods ?? []],
+          );
+    for (const row of payments.rows) updated.add(row.id);
   }
-  return updated;
+  return updated.size;
 }
 
 function seedFor(source: RetailerSource) {

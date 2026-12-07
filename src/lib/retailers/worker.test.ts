@@ -143,6 +143,17 @@ describe("ingest worker", () => {
     expect(commercial.rows.every((row) => row.payment_methods.includes("knet"))).toBe(true);
     expect(commercial.rows.every((row) => row.warranty_type === "international")).toBe(true);
 
+    // The item's own hide tags still win over the store policy's methods.
+    const honor = await db.query<{ payment_methods: string[] }>(
+      "select payment_methods from offers where external_id like 'honor-magic-9-pro-max%'",
+    );
+    expect(honor.rows).toHaveLength(3);
+    expect(honor.rows.every((row) => !row.payment_methods.includes("cod"))).toBe(true);
+    const gift = await db.query<{ payment_methods: string[] }>(
+      "select payment_methods from offers where external_id like 'itunes-200-us%'",
+    );
+    expect(gift.rows[0]?.payment_methods).toEqual(["knet", "apple_pay"]);
+
     const run = await db.query<{
       status: string;
       kind: string;
@@ -201,6 +212,34 @@ describe("ingest worker", () => {
     expect(rows.rows.every((row) => row.delivery_eta === "1 day")).toBe(true);
     expect(rows.rows.every((row) => row.payment_methods.includes("knet"))).toBe(true);
     expect(rows.rows.every((row) => row.warranty_type === "international")).toBe(true);
+  });
+
+  it("follows a price-conditional delivery rule when backfilling", async () => {
+    const { fetchImpl } = blinkFetch();
+    let clock = 0;
+    await enqueueDueJobs(db, { now: new Date("2026-12-06T09:00:00Z") });
+    await runDueJobs(db, [blinkSource], {
+      maxJobs: 1,
+      fetchImpl,
+      sleep: async (ms) => {
+        clock += ms;
+      },
+      politenessNow: () => clock,
+    });
+    // Same retailer, but the rule is "3 KD below 100 KD, free above": the
+    // stored fee must follow each offer's price.
+    const thresholdSource: RetailerSource = {
+      ...blinkSource,
+      policy: { ...blinkSource.policy, deliveryFeeKwd: "3.000", deliveryFeeFreeAboveKwd: "100.000" },
+    };
+    await registerSources(db, [thresholdSource]);
+    await backfillCommercialPolicies(db, [thresholdSource]);
+    const rows = await db.query<{ price_kwd: string; delivery_fee_kwd: string | null }>(
+      "select price_kwd::text, delivery_fee_kwd::text from offers order by price_kwd",
+    );
+    for (const row of rows.rows) {
+      expect(row.delivery_fee_kwd).toBe(Number(row.price_kwd) >= 100 ? "0.000" : "3.000");
+    }
   });
 
   it("refreshes one offer, updates the price and appends price history", async () => {

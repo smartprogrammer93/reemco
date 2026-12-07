@@ -41,6 +41,7 @@ export const jarirKuwaitSource: RetailerSource = {
   politeness: resolvePoliteness({ ...API_POLITENESS, requestsPerMinute: 20, minGapMs: 2000 }),
   policy: {
     deliveryFeeKwd: "3.000",
+    deliveryFeeFreeAboveKwd: "20.000",
     paymentMethods: ["knet", "card", "cod", "deema", "taly"],
     warrantyType: "official",
   },

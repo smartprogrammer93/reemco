@@ -28,18 +28,33 @@ function orderedMethods(methods: Iterable<string>): PaymentMethod[] {
 }
 
 /**
+ * The store's delivery fee for this offer. A price-conditional rule (Jarir's
+ * "3 KD below 20 KD, free above"; Nest's "free above 35 KD") follows the
+ * offer's price, so the stored fee is the one the shopper would actually pay.
+ */
+function deliveryFeeFor(policy: CommercialPolicy, priceKwd: string): string | undefined {
+  const threshold = policy.deliveryFeeFreeAboveKwd;
+  if (threshold !== undefined && Number(priceKwd) >= Number(threshold)) return "0.000";
+  return policy.deliveryFeeKwd;
+}
+
+/**
  * Fill one item's missing commercial facts from its retailer's published
  * policy. The item's own statement wins; payment methods are the union of what
  * the item accepts and what the store accepts, because a checkout method is a
- * property of the store, not of the cart line.
+ * property of the store, not of the cart line — except where the item's own
+ * tags explicitly hide one (`hide_cod`, `hide_tabby`), which always wins.
  */
 export function withCommercialPolicy(raw: RawProduct, policy: CommercialPolicy): RawProduct {
-  const paymentMethods = orderedMethods([...(raw.paymentMethods ?? []), ...(policy.paymentMethods ?? [])]);
+  const hidden = new Set(raw.paymentMethodsHidden ?? []);
+  const paymentMethods = orderedMethods(
+    [...(raw.paymentMethods ?? []), ...(policy.paymentMethods ?? [])].filter((method) => !hidden.has(method)),
+  );
   const warrantyType: WarrantyType =
     raw.warrantyType && raw.warrantyType !== "unknown"
       ? raw.warrantyType
       : (policy.warrantyType ?? raw.warrantyType ?? "unknown");
-  const deliveryFeeKwd = raw.deliveryFeeKwd ?? policy.deliveryFeeKwd;
+  const deliveryFeeKwd = raw.deliveryFeeKwd ?? deliveryFeeFor(policy, raw.priceKwd);
   const deliveryEta = raw.deliveryEta ?? policy.deliveryEta;
 
   return {

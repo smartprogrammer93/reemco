@@ -62,6 +62,8 @@ export interface RawProduct {
   deliveryEta?: string;
   /** Payment methods the source publishes (KNET, Apple Pay, Tabby, COD, ...). */
   paymentMethods?: string[];
+  /** Methods the item's own tags explicitly exclude (`hide_cod`), so a store-wide policy cannot add them back. */
+  paymentMethodsHidden?: string[];
   warrantyType?: WarrantyType;
   /** When the source data was fetched. Required: the catalog never guesses freshness. */
   fetchedAt: Date;
@@ -108,6 +110,11 @@ export interface IngestContext {
 export interface CommercialPolicy {
   /** Standard delivery fee for an ordinary Kuwait order, 3-decimal KWD. */
   deliveryFeeKwd?: string;
+  /**
+   * Order value at or above which the retailer publishes free delivery, e.g.
+   * Jarir's "3 KD below 20 KD, free above". The fee follows the offer's price.
+   */
+  deliveryFeeFreeAboveKwd?: string;
   /** Standard delivery time, e.g. `"1 day"` or `"1-2 days"`. */
   deliveryEta?: string;
   /** Methods the retailer accepts store-wide. */
