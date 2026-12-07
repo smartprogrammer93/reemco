@@ -32,7 +32,11 @@ export interface HomeCopy {
   kindProduct: string;
   kindBrand: string;
   kindCategory: string;
-  /** "Prices from {count} Kuwait stores · {age}" — the only status line. */
+  /**
+   * "Prices from {count} Kuwait stores · updated {age}" — the only status
+   * line. `{count}` is the store phrase; Arabic builds it with
+   * arabicKuwaitStorePhrase() (see homeFreshnessLine).
+   */
   freshness: string;
   categoriesTitle: string;
   categoriesSub: string;
@@ -67,7 +71,7 @@ const en: HomeCopy = {
   kindProduct: "Products",
   kindBrand: "Brands",
   kindCategory: "Categories",
-  freshness: "Prices from {count} Kuwait stores · {age}",
+  freshness: "Prices from {count} Kuwait stores · updated {age}",
   categoriesTitle: "Shop by category",
   categoriesSub: "Every category, every Kuwait store we cover.",
   dropsTitle: "Biggest price drops in Kuwait today",
@@ -104,7 +108,7 @@ const ar: HomeCopy = {
   kindProduct: "منتجات",
   kindBrand: "ماركات",
   kindCategory: "فئات",
-  freshness: "أسعار من {count} متجرًا كويتيًا · {age}",
+  freshness: "أسعار من {count} · محدّثة {age}",
   categoriesTitle: "تسوّق حسب الفئة",
   categoriesSub: "كل فئة، وكل متجر كويتي نغطيه.",
   dropsTitle: "أكبر انخفاضات الأسعار في الكويت اليوم",
@@ -114,7 +118,7 @@ const ar: HomeCopy = {
   dropsEmpty: "لا انخفاضات موثقة اليوم — تحقق غدًا.",
   trendingTitle: "الأكثر بحثًا في الكويت",
   from: "من",
-  retailersTitle: "نقارن أسعار {count} متجرًا كويتيًا",
+  retailersTitle: "نقارن أسعار {count}",
   retailersSub: "بحث واحد، وكل أسعار الكويت.",
   howTitle: "كيف يعمل ريمكو",
   steps: [
@@ -140,6 +144,58 @@ export function fillHomeCopy(
   return template.replace(/\{(\w+)\}/g, (match, key: string) =>
     key in values ? String(values[key]) : match,
   );
+}
+
+/**
+ * The Arabic counted store phrase: 1 "متجر واحد كويتي", 2 "متجرين كويتيين",
+ * 3–10 "{n} متاجر كويتية", 11+ "{n} متجرًا كويتيًا". The adjective follows the
+ * counted noun, so the phrase is built here rather than translated word for
+ * word. Pure in (n) — no clock, no locale object.
+ */
+export function arabicKuwaitStorePhrase(count: number): string {
+  const n = Number.isFinite(count) && count > 0 ? Math.trunc(count) : 0;
+  if (n === 1) return "متجر واحد كويتي";
+  if (n === 2) return "متجرين كويتيين";
+  if (n >= 3 && n <= 10) return `${n} متاجر كويتية`;
+  return `${n} متجرًا كويتيًا`;
+}
+
+/** Grouped integer, deterministic — no Intl on the client. */
+function groupedCount(count: number): string {
+  return String(count).replace(/\B(?=(\d{3})+(?!\d))/g, ",");
+}
+
+/**
+ * The ONE quiet freshness line on Home. Arabic needs its own counted-noun
+ * forms for the live store count (1 / 2 / 3–10 / 11+) and feminine agreement
+ * with أسعار (`محدّثة`), so the sentence is composed here instead of filled
+ * into one fixed template. `age` is a bare localised age ("just now" /
+ * "الآن"); the caller bakes it on the server, so no clock is read here.
+ */
+export function homeFreshnessLine(
+  locale: Locale,
+  count: number,
+  age: string | null,
+): string {
+  const n = Number.isFinite(count) && count > 0 ? Math.trunc(count) : 0;
+  if (n <= 0) return "";
+  const copy = homeCopy(locale);
+  const stores = locale === "ar" ? arabicKuwaitStorePhrase(n) : groupedCount(n);
+  if (!age) {
+    return locale === "ar"
+      ? `أسعار من ${stores}`
+      : `Prices from ${stores} Kuwait stores`;
+  }
+  return fillHomeCopy(copy.freshness, { count: stores, age });
+}
+
+/** The retailer-panel heading, with the same counted store phrase on AR. */
+export function homeRetailersTitle(locale: Locale, count: number): string {
+  const n = Number.isFinite(count) && count > 0 ? Math.trunc(count) : 0;
+  const copy = homeCopy(locale);
+  return fillHomeCopy(copy.retailersTitle, {
+    count: locale === "ar" ? arabicKuwaitStorePhrase(n) : groupedCount(n),
+  });
 }
 
 /**

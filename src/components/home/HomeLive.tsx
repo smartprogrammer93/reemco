@@ -2,8 +2,13 @@ import LocaleLink from "@/components/LocaleLink";
 import { DealCard, EmptyState } from "@/components/ds";
 import { formatKwd } from "@/components/ds/format";
 import { HomeThumb } from "@/components/home/HomeThumb";
-import { fillHomeCopy, homeCopy, isLatinText } from "@/lib/home/copy";
-import { groupDigits, getHomeData, type HomePageData } from "@/lib/home/data";
+import {
+  homeCopy,
+  homeFreshnessLine,
+  homeRetailersTitle,
+  isLatinText,
+} from "@/lib/home/copy";
+import { getHomeData, type HomePageData } from "@/lib/home/data";
 import { homeCategoryTiles } from "@/lib/home/categories";
 import { localeHref } from "@/lib/locale-url";
 import type { Locale } from "@/lib/i18n";
@@ -21,17 +26,13 @@ import type { Locale } from "@/lib/i18n";
 /** The ONLY system-status sentence on this page (spec §5). */
 export async function FreshnessLine({ locale }: { locale: Locale }) {
   const data = await getHomeData(locale);
-  const copy = homeCopy(locale);
   // Empty catalog: keep the reserved slot (no collapse, no layout shift) and
   // let the EmptyState below say what is happening.
   if (data.storeCount === 0) return <FreshnessFallback />;
   return (
     <div className="mx-auto w-full max-w-[1200px] px-4 md:px-8">
       <p className="py-1.5 text-[13px] leading-[1.4] text-ink-muted">
-        {fillHomeCopy(copy.freshness, {
-          count: groupDigits(data.storeCount),
-          age: data.updatedLabel ?? "",
-        })}
+        {homeFreshnessLine(locale, data.storeCount, data.updatedAge)}
       </p>
     </div>
   );
@@ -170,7 +171,7 @@ function RetailerPanel({ locale, data }: { locale: Locale; data: HomePageData })
   return (
     <aside className="min-w-0 rounded-xl bg-brand-50 p-5 dark:bg-brand-950 md:p-6">
       <h2 className="text-[17px] font-semibold leading-[1.3] text-ink">
-        {fillHomeCopy(copy.retailersTitle, { count: groupDigits(data.storeCount) })}
+        {homeRetailersTitle(locale, data.storeCount)}
       </h2>
       <p className="mt-1 text-[13px] leading-[1.45] text-ink-subtle">{copy.retailersSub}</p>
       <ul className="mt-4 flex list-none flex-wrap gap-3 p-0">

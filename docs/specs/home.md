@@ -15,7 +15,7 @@ Everything below is required at launch. Anything not listed is out of scope.
 | # | Block | Required content | Source |
 |---|---|---|---|
 | 1 | Top bar, 64 px | Reemco lockup (32 px mark + 22 px wordmark), search entry, account, menu; 44 px targets; language switch reachable from the menu at 375 | static + catalog |
-| 2 | Freshness line | One line, 12.5 px `#7C6B57`: "Prices from 23 Kuwait stores · updated 1 h ago" / "أسعار من 23 متجرًا في الكويت · محدّثة قبل ساعة". Store count and age come from the catalog | catalog `retailers`, `offers.fetchedAt` |
+| 2 | Freshness line | One line, 13 px `#7C6B57`: "Prices from 23 Kuwait stores · updated 1 h ago" / "أسعار من 8 متاجر كويتية · محدّثة الآن". The Arabic count takes its counted-noun form (1 متجر واحد · 2 متجرين · 3–10 متاجر · 11+ متجرًا) and the verb agrees with `أسعار` (`محدّثة`). Store count and age come from the catalog | catalog `retailers`, `offers.fetchedAt` |
 | 3 | Hero | Eyebrow, H1, sub-line, 44 px search field + saffron 44 px submit, four query chips (two EN, two AR on the AR page) | static + `docs/queries/top500.csv` |
 | 4 | Category grid | The 10 committed categories with the committed SVG art: Phones, Laptops, TVs, Gaming, Appliances, Beauty, Home, Grocery, Audio, Watches. Each tile links to its `/c/<slug>` | `docs/design/assets/categories/` |
 | 5 | Price drops rail | Up to 4 DealCards; every was-price observed in Reemco's own price history within 30 days; no retailer strikethrough | `price_history` |

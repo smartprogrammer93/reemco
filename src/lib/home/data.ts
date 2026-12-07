@@ -38,7 +38,7 @@ import { proxiedImageSrc } from "@/lib/image-proxy";
 import { HOME_CATEGORY_SLUGS } from "@/lib/home/categories";
 import { fillHomeCopy, homeCopy, type HomeCopy } from "@/lib/home/copy";
 import { offerMarket } from "@/lib/market";
-import { localizedAgeFor, localizedUpdatedFor } from "@/lib/relative-time";
+import { localizedAgeFor } from "@/lib/relative-time";
 import type { Locale } from "@/lib/i18n";
 import type { NormalizedProduct, PriceOffer } from "@/types/product";
 
@@ -86,8 +86,8 @@ export interface HomePageData {
   storeCount: number;
   /** Newest offer timestamp behind this page, epoch ms (null = none). */
   updatedAtMs: number | null;
-  /** Pre-localised "updated …" phrase, or null when there is no offer. */
-  updatedLabel: string | null;
+  /** Pre-localised bare age ("just now" / "الآن"), or null when there is no offer. */
+  updatedAge: string | null;
   deals: HomeDeal[];
   trending: HomeTrendingRow[];
   retailers: HomeRetailerMark[];
@@ -314,7 +314,7 @@ export const getHomeData = cache(async (locale: Locale): Promise<HomePageData> =
   const empty: HomePageData = {
     storeCount: 0,
     updatedAtMs: null,
-    updatedLabel: null,
+    updatedAge: null,
     deals: [],
     trending: [],
     retailers: [],
@@ -401,8 +401,8 @@ export const getHomeData = cache(async (locale: Locale): Promise<HomePageData> =
   return {
     storeCount: retailers.length,
     updatedAtMs: newestStamp,
-    updatedLabel:
-      newestStamp !== null ? localizedUpdatedFor(locale, newestStamp, nowMs) : null,
+    updatedAge:
+      newestStamp !== null ? localizedAgeFor(locale, newestStamp, nowMs) : null,
     deals,
     trending,
     retailers,
