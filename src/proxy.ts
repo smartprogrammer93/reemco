@@ -274,6 +274,39 @@ export function checkApiRateLimit(
 }
 
 /**
+ * Click-out budget. `/go/<token>` is a public, unauthenticated redirect that
+ * writes one anonymous event row per real click; it is not under `/api/`, so
+ * the API budget does not cover it. A crawler or a scripted burst following
+ * CTAs would otherwise drive unbounded event-store writes on the one Node
+ * process. 60/min per IP leaves ample room for a shopper (a click-out is a
+ * navigation, not a page render) while bounding the writes. Own bucket, so a
+ * burst of click-outs cannot spend the page or API budget.
+ */
+export const GO_RATE_LIMIT = { limit: 60, windowMs: 60_000 } as const;
+
+const goBuckets = new Map<string, number[]>();
+
+/** Test helper: clear the go bucket store. */
+export function resetGoRateLimiter(): void {
+  goBuckets.clear();
+}
+
+/** True for the click-out redirect (locale prefix stripped first). */
+export function isGoRateLimitedPath(pathname: string): boolean {
+  const bare = stripLocalePrefix(pathname);
+  return bare === "/go" || bare.startsWith("/go/");
+}
+
+export function checkGoRateLimit(
+  key: string,
+  now: number,
+  opts: { limit: number; windowMs: number } = GO_RATE_LIMIT,
+  store: Map<string, number[]> = goBuckets,
+): { allowed: boolean; remaining: number; retryAfterMs?: number } {
+  return checkPageRateLimit(`go:${key}`, now, opts, store);
+}
+
+/**
  * REEA-1269 — /sitemap.xml is a crawler artifact, not a shopper page: the
  * folded catalogue changes on the scale of minutes and the render is
  * `force-dynamic` (REEA-1051), so Next's default `max-age=0, must-revalidate`
@@ -329,7 +362,9 @@ export function proxy(request: NextRequest) {
   // Plan §3.1 — the admin surfaces are board-auth only and never indexed. The
   // credential is an environment secret (ADMIN_PASSWORD); with none set the
   // pages fail closed with 401 instead of opening the catalog to the world.
-  if (isAdminPath(path)) {
+  // The check runs on the locale-stripped path: `/ar/admin/*` is rewritten onto
+  // `/admin/*` below and would otherwise skip the gate.
+  if (isAdminPath(renderPath)) {
     if (!isAdminAuthorized(request.headers.get("authorization"))) {
       const challenge = new NextResponse("Reemco admin — authentication required.", {
         status: 401,
@@ -413,6 +448,28 @@ export function proxy(request: NextRequest) {
     }
   }
 
+  // Click-out budget: a public redirect that writes an event row per real
+  // click, outside the `/api/` prefix. Bounded here so a crawler following
+  // CTAs cannot turn into unbounded event-store writes.
+  if (isGoRateLimitedPath(path)) {
+    const gate = checkGoRateLimit(clientAddressOf(request), Date.now());
+    if (!gate.allowed) {
+      const limited = new NextResponse("Too many requests — please retry shortly.", {
+        status: 429,
+        headers: {
+          "Content-Type": "text/plain; charset=utf-8",
+          "Cache-Control": "no-store",
+          "Retry-After": String(Math.max(1, Math.ceil((gate.retryAfterMs ?? GO_RATE_LIMIT.windowMs) / 1000))),
+          "X-RateLimit-Limit": String(GO_RATE_LIMIT.limit),
+          "X-RateLimit-Remaining": "0",
+          ...hardeningHeaders(),
+        },
+      });
+      limited.headers.set(cspHeader, csp);
+      return limited;
+    }
+  }
+
   const requestHeaders = new Headers(request.headers);
   requestHeaders.set("x-nonce", nonce);
   // REEA-1088 — nonce propagation. Next extracts the nonce from the REQUEST's
@@ -461,7 +518,7 @@ export function proxy(request: NextRequest) {
   }
   // Plan §3.1 — an authenticated admin response still asks crawlers to stay
   // away, matching the /admin rule in robots.txt.
-  if (isAdminPath(path)) {
+  if (isAdminPath(renderPath)) {
     response.headers.set("X-Robots-Tag", "noindex, nofollow");
   }
   if (pageBudget) {

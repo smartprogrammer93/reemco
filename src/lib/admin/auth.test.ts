@@ -21,11 +21,12 @@ describe("admin board auth", () => {
     expect(isAdminAuthorized(null, config)).toBe(false);
   });
 
-  it("adds the environment credential to the accepted set", () => {
+  it("uses only the environment credential once one is provisioned", () => {
     const config = adminAuthFromEnv({ ADMIN_USER: "board", ADMIN_PASSWORD: "s3cret" });
-    expect(acceptedBoardPasswords(config)).toEqual(["s3cret", BOOTSTRAP_BOARD_PASSWORD]);
+    expect(acceptedBoardPasswords(config)).toEqual(["s3cret"]);
     expect(isAdminAuthorized(basic("board", "s3cret"), config)).toBe(true);
-    expect(isAdminAuthorized(basic("board", BOOTSTRAP_BOARD_PASSWORD), config)).toBe(true);
+    // The documented bootstrap phrase is a fallback, not a permanent backdoor.
+    expect(isAdminAuthorized(basic("board", BOOTSTRAP_BOARD_PASSWORD), config)).toBe(false);
     expect(isAdminAuthorized(basic("board", "wrong"), config)).toBe(false);
     expect(isAdminAuthorized(basic("someone", "s3cret"), config)).toBe(false);
   });

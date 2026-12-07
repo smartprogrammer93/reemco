@@ -137,3 +137,43 @@ describe("REEA-1128 — bad input is a real 400, never a silent 200", () => {
     expect(res.headers.get("content-type")).toContain("image/svg+xml");
   });
 });
+
+describe("SSRF guard — redirects are re-validated and the body cap is enforced while streaming", () => {
+  it("follows a public https redirect and serves the image", async () => {
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce(
+        new Response(null, { status: 302, headers: { location: "https://cdn2.shopify.com/files/real.png" } }),
+      )
+      .mockResolvedValueOnce(imageResponse());
+    vi.stubGlobal("fetch", fetchMock);
+    const res = await GET(request("https://cdn.shopify.com/files/redirected.png"));
+    expect(res.status).toBe(200);
+    expect(res.headers.get("content-type")).toBe("image/png");
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+
+  it("refuses a redirect that leaves public https (link-local metadata), without a second hop", async () => {
+    const fetchMock = vi.fn(async () =>
+      new Response(null, { status: 302, headers: { location: "http://169.254.169.254/latest/meta-data" } }),
+    );
+    vi.stubGlobal("fetch", fetchMock);
+    const res = await GET(request("https://cdn.shopify.com/files/redirect-to-metadata.png"));
+    expect(res.status).toBe(200);
+    expect(res.headers.get("content-type")).toContain("image/svg+xml");
+    expect(res.headers.get("x-reea-image")).toBe("miss");
+    // Retries repeat the ORIGINAL hop; the private target is never dialled.
+    const called = fetchMock.mock.calls.map((call) => String((call as unknown[])[0]));
+    expect(called.every((url) => url === "https://cdn.shopify.com/files/redirect-to-metadata.png")).toBe(true);
+  });
+
+  it("stops reading a body that exceeds the cap instead of buffering it whole", async () => {
+    const tooBig = new Uint8Array(6 * 1024 * 1024 + 1);
+    const fetchMock = vi.fn(async () => imageResponse(tooBig));
+    vi.stubGlobal("fetch", fetchMock);
+    const res = await GET(request("https://cdn.shopify.com/files/huge.png"));
+    expect(res.status).toBe(200);
+    expect(res.headers.get("content-type")).toContain("image/svg+xml");
+    expect(res.headers.get("x-reea-image")).toBe("miss");
+  });
+});

@@ -5,15 +5,15 @@
  * review state, so one shared board credential protects them — not per-user
  * accounts.
  *
- * Two credentials are accepted:
+ * One credential is accepted at a time:
  *  - `ADMIN_PASSWORD` (with `ADMIN_USER`, default `reemco`) from the
  *    environment: the rotating credential, set in `/etc/reemco/app.env` on the
  *    box and never committed. deploy.sh generates one on the first deploy.
- *  - the documented bootstrap credential below: a fixed board phrase that keeps
- *    the pages reachable when app.env is rebuilt from the example (ansible
- *    recreates the file when absent, which drops a generated value). It is a
- *    gate on internal metrics, not a vault, and the security review can retire
- *    it once the environment credential is provisioned from a secret store.
+ *  - the documented bootstrap credential below, accepted ONLY while no
+ *    environment password is set. It keeps the pages reachable when app.env is
+ *    rebuilt from the example (ansible recreates the file when absent, which
+ *    drops a generated value). Once deploy.sh provisions the rotating
+ *    credential, the known shared phrase stops opening the pages.
  *
  * With neither credential available the pages fail closed (401).
  */
@@ -43,9 +43,14 @@ function sameSecret(a: string, b: string): boolean {
   return timingSafeEqual(left, right);
 }
 
-/** Every credential that opens the admin surfaces for this deployment. */
+/**
+ * The credential that opens the admin surfaces for this deployment. The
+ * environment password is authoritative; the documented bootstrap phrase is
+ * only a fallback for a box whose app.env has not been provisioned yet, so a
+ * known shared phrase never stays valid once a real credential exists.
+ */
 export function acceptedBoardPasswords(config: AdminAuthConfig = adminAuthFromEnv()): string[] {
-  return [config.password, BOOTSTRAP_BOARD_PASSWORD].filter((value): value is string => Boolean(value));
+  return config.password ? [config.password] : [BOOTSTRAP_BOARD_PASSWORD];
 }
 
 /**
@@ -81,7 +86,7 @@ export function isAdminAuthorized(
   return userOk && passwordOk;
 }
 
-/** `/admin` and its sub-paths; not the Arabic-prefixed shopper pages. */
+/** `/admin` and its sub-paths; callers pass the locale-stripped render path. */
 export function isAdminPath(pathname: string): boolean {
   return pathname === "/admin" || pathname.startsWith("/admin/");
 }

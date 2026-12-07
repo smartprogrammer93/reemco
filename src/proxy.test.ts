@@ -19,6 +19,10 @@ import {
   clientAddressOf,
   isLiveFanoutPage,
   resetPageRateLimiter,
+  // Click-out budget on the public /go/ redirect.
+  GO_RATE_LIMIT,
+  isGoRateLimitedPath,
+  resetGoRateLimiter,
 } from "./proxy";
 import { CATEGORY_SLUGS, categoryHref } from "./lib/categories";
 import {
@@ -556,9 +560,62 @@ describe("admin surface auth", () => {
     expect(allowed.headers.get("X-Robots-Tag")).toBe("noindex, nofollow");
   });
 
+  it("gates the Arabic-prefixed admin addresses too", () => {
+    process.env.ADMIN_PASSWORD = "s3cret";
+    const denied = proxy(new NextRequest(BASE + "/ar/admin/ingest"));
+    expect(denied.status).toBe(401);
+    const allowed = proxy(
+      new NextRequest(BASE + "/ar/admin/ingest", { headers: { authorization: basic("reemco", "s3cret") } }),
+    );
+    expect(allowed.status).toBe(200);
+    expect(allowed.headers.get("X-Robots-Tag")).toBe("noindex, nofollow");
+  });
+
+  it("retires the bootstrap phrase once an environment password exists", () => {
+    process.env.ADMIN_PASSWORD = "s3cret";
+    const res = proxy(
+      new NextRequest(BASE + "/admin/ingest", {
+        headers: { authorization: basic("reemco", "reemco-board") },
+      }),
+    );
+    expect(res.status).toBe(401);
+  });
+
   it("leaves shopper pages public", () => {
     delete process.env.ADMIN_PASSWORD;
     expect(proxy(new NextRequest(BASE + "/")).status).toBe(200);
     expect(proxy(new NextRequest(BASE + "/administrator")).status).toBe(200);
+  });
+});
+
+/**
+ * `/go/<token>` is a public redirect that writes one click-out event per real
+ * click. It sits outside `/api/`, so it needs its own bounded per-IP budget.
+ */
+describe("click-out budget on /go/", () => {
+  const BASE = "https://ns539626.ip-144-217-72.net";
+
+  afterEach(() => resetGoRateLimiter());
+
+  it("scopes the budget to the click-out redirect, both locales", () => {
+    expect(isGoRateLimitedPath("/go")).toBe(true);
+    expect(isGoRateLimitedPath("/go/abc123")).toBe(true);
+    expect(isGoRateLimitedPath("/ar/go/abc123")).toBe(true);
+    expect(isGoRateLimitedPath("/go-something")).toBe(false);
+    expect(isGoRateLimitedPath("/results")).toBe(false);
+  });
+
+  it("429s a click-out burst with Retry-After instead of unbounded event writes", () => {
+    resetGoRateLimiter();
+    const req = () =>
+      new NextRequest(BASE + "/go/tok", { headers: { "x-forwarded-for": "203.0.113.7" } });
+    for (let i = 0; i < GO_RATE_LIMIT.limit; i += 1) {
+      expect(proxy(req()).status).toBe(200);
+    }
+    const limited = proxy(req());
+    expect(limited.status).toBe(429);
+    expect(limited.headers.get("Retry-After")).toBeTruthy();
+    expect(limited.headers.get("X-RateLimit-Limit")).toBe(String(GO_RATE_LIMIT.limit));
+    resetGoRateLimiter();
   });
 });

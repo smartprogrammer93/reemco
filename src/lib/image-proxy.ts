@@ -94,11 +94,14 @@ export function isProxiedImageSrc(src: string | null | undefined): boolean {
  * public query parameter — anyone can make the box fetch a URL, so it must not
  * be able to reach the loopback, the container network or cloud metadata.
  *
- * IP literals are checked directly; hostnames are checked by shape (single
- * label names like `localhost`/`intranet` and `.local`/`.internal` suffixes are
- * refused). A public hostname that resolves to a private address is not
- * re-resolved here — the payload is an image, so shape-level refusal plus the
- * byte cap is the proportionate guard.
+ * IP literals are checked directly (loopback, private, CGNAT, link-local,
+ * multicast and reserved v4/v6 ranges, including IPv4-mapped v6 forms);
+ * hostnames are checked by shape (single label names like
+ * `localhost`/`intranet` and `.local`/`.internal` suffixes are refused). A
+ * public hostname that resolves to a private address is not re-resolved here —
+ * the payload is an image, so shape-level refusal plus the byte cap is the
+ * proportionate guard. The ingest-side image worker (lib/images/url.ts) does
+ * resolve names and re-validates every redirect hop.
  */
 export function isFetchableImageUrl(raw: string): boolean {
   let url: URL;
@@ -124,28 +127,42 @@ function isIpLiteral(host: string): boolean {
 }
 
 function isPrivateIp(host: string): boolean {
-  // IPv6 loopback / unique-local / link-local.
-  if (host.includes(":")) {
-    const h = host.toLowerCase();
-    return (
-      h === "::1" ||
-      h === "::" ||
-      h.startsWith("fc") ||
-      h.startsWith("fd") ||
-      h.startsWith("fe8") ||
-      h.startsWith("fe9") ||
-      h.startsWith("fea") ||
-      h.startsWith("feb")
-    );
-  }
+  const value = host.toLowerCase();
+  if (value.includes(":")) return isPrivateIpv6(value);
+  return isPrivateIpv4(value);
+}
+
+function isPrivateIpv4(host: string): boolean {
   const parts = host.split(".").map((n) => Number(n));
   if (parts.length !== 4 || parts.some((n) => !Number.isInteger(n) || n < 0 || n > 255)) {
     return false;
   }
-  const [a, b] = parts;
-  if (a === 10 || a === 127 || a === 0) return true;
+  const [a, b, c] = parts;
+  if (a === 0 || a === 10 || a === 127) return true;
+  if (a === 100 && b >= 64 && b <= 127) return true; // CGNAT 100.64/10
+  if (a === 169 && b === 254) return true; // link-local / cloud metadata
   if (a === 172 && b >= 16 && b <= 31) return true;
   if (a === 192 && b === 168) return true;
-  if (a === 169 && b === 254) return true;
+  if (a === 192 && b === 0 && (c === 0 || c === 2)) return true; // 192.0.0/24, TEST-NET-1
+  if (a === 198 && (b === 18 || b === 19)) return true; // benchmarking
+  if (a === 198 && b === 51 && c === 100) return true; // TEST-NET-2
+  if (a === 203 && b === 0 && c === 113) return true; // TEST-NET-3
+  if (a >= 224) return true; // multicast, reserved, broadcast
+  return false;
+}
+
+function isPrivateIpv6(host: string): boolean {
+  const value = host.split("%")[0];
+  // IPv4-mapped / IPv4-compatible forms carry the v4 address in the last 32
+  // bits, so `::ffff:127.0.0.1` must inherit the v4 verdict.
+  const mapped = value.match(/(\d{1,3}\.\d{1,3}\.\d{1,3}\.\d{1,3})$/);
+  if (mapped) return isPrivateIpv4(mapped[1]);
+  if (value === "::" || value === "::1") return true;
+  const first = value.split(":").find((group) => group.length > 0) ?? "";
+  const head = parseInt(first || "0", 16);
+  if (Number.isNaN(head)) return true;
+  if ((head & 0xfe00) === 0xfc00) return true; // unique-local fc00::/7
+  if ((head & 0xffc0) === 0xfe80) return true; // link-local fe80::/10
+  if ((head & 0xff00) === 0xff00) return true; // multicast ff00::/8
   return false;
 }

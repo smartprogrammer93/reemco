@@ -35,8 +35,9 @@
  *  - The browser gets a long-lived `Cache-Control`, so repeat visits never
  *    touch this route at all.
  *  - `u` is a public query parameter, so the upstream is restricted to public
- *    https image URLs (SSRF guard in isFetchableImageUrl) and the body is
- *    capped; a non-image content-type is treated as a miss.
+ *    https image URLs (SSRF guard in isFetchableImageUrl), every redirect hop
+ *    is re-validated against the same guard, the body is capped WHILE it
+ *    streams, and a non-image content-type is treated as a miss.
  */
 
 import type { NextRequest } from "next/server";
@@ -63,6 +64,8 @@ const UPSTREAM_BUDGET_MS = 2400;
 /** Hard body cap — a product image far above this is a broken upstream answer,
  *  not a thumbnail. */
 const MAX_IMAGE_BYTES = 6 * 1024 * 1024;
+/** Hop budget for an upstream redirect chain; every hop is re-validated. */
+const MAX_REDIRECTS = 3;
 /** Bounded in-process cache. The results page renders ~10 thumbnails per
  *  query; 256 entries covers the hot set of a small instance without letting a
  *  long tail of distinct products grow the heap unbounded. */
@@ -148,31 +151,100 @@ function sleep(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
+class TooLargeError extends Error {}
+
+/**
+ * Read a response body with the byte cap enforced DURING the read. A lying or
+ * absent content-length cannot make the route buffer a huge body: the first
+ * chunk past the cap cancels the stream. `Buffer.from(await res.arrayBuffer())`
+ * would hold the whole payload first and only then reject it.
+ */
+async function readCapped(stream: ReadableStream<Uint8Array> | null, cap: number): Promise<Buffer> {
+  const reader = stream?.getReader();
+  if (!reader) return Buffer.alloc(0);
+  const chunks: Uint8Array[] = [];
+  let total = 0;
+  try {
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      if (!value) continue;
+      total += value.byteLength;
+      if (total > cap) {
+        await reader.cancel().catch(() => {});
+        throw new TooLargeError();
+      }
+      chunks.push(value);
+    }
+  } finally {
+    reader.releaseLock();
+  }
+  return Buffer.concat(chunks);
+}
+
+/**
+ * One upstream hop, following redirects BY HAND so every hop passes the same
+ * public-https guard as the initial `u`. `redirect: "follow"` would let a
+ * public URL bounce the box to `http://127.0.0.1` (or cloud metadata) unchecked.
+ */
 async function fetchUpstreamOnce(url: string, timeoutMs: number): Promise<UpstreamResult> {
-  const res = await fetch(url, {
-    headers: {
-      accept: "image/avif,image/webp,image/apng,image/svg+xml,image/*,*/*;q=0.8",
-      "accept-language": "en-US,en;q=0.9",
-      "user-agent": IMAGE_PROXY_USER_AGENT,
-    },
-    redirect: "follow",
-    cache: "no-store",
-    signal: AbortSignal.timeout(Math.max(1, timeoutMs)),
-  });
-  if (res.status !== 200) {
-    // Drain the connection so the socket is released.
-    await res.body?.cancel().catch(() => {});
-    return { miss: `http-${res.status}` };
+  const deadline = Date.now() + timeoutMs;
+  let current = url;
+  for (let hop = 0; hop <= MAX_REDIRECTS; hop += 1) {
+    const remaining = deadline - Date.now();
+    if (remaining <= 0) return { miss: "timeout" };
+    const res = await fetch(current, {
+      headers: {
+        accept: "image/avif,image/webp,image/apng,image/svg+xml,image/*,*/*;q=0.8",
+        "accept-language": "en-US,en;q=0.9",
+        "user-agent": IMAGE_PROXY_USER_AGENT,
+      },
+      redirect: "manual",
+      cache: "no-store",
+      signal: AbortSignal.timeout(Math.max(1, remaining)),
+    });
+    if (res.status >= 300 && res.status < 400) {
+      const location = res.headers.get("location");
+      // Drain the connection so the socket is released.
+      await res.body?.cancel().catch(() => {});
+      if (!location) return { miss: "redirect-without-location" };
+      let next: string;
+      try {
+        next = new URL(location, current).toString();
+      } catch {
+        return { miss: "bad-redirect" };
+      }
+      // A redirect that leaves public https (loopback, metadata, http) is a
+      // miss, never a fetch.
+      if (!isFetchableImageUrl(next)) return { miss: "redirect-not-public" };
+      current = next;
+      continue;
+    }
+    if (res.status !== 200) {
+      await res.body?.cancel().catch(() => {});
+      return { miss: `http-${res.status}` };
+    }
+    const type = (res.headers.get("content-type") ?? "").split(";")[0].trim().toLowerCase();
+    if (!type.startsWith("image/")) {
+      await res.body?.cancel().catch(() => {});
+      return { miss: "not-an-image" };
+    }
+    const declared = res.headers.get("content-length");
+    const declaredBytes = declared === null ? null : Number(declared);
+    if (declaredBytes !== null && Number.isFinite(declaredBytes) && declaredBytes > MAX_IMAGE_BYTES) {
+      await res.body?.cancel().catch(() => {});
+      return { miss: "too-large" };
+    }
+    let body: Buffer;
+    try {
+      body = await readCapped(res.body, MAX_IMAGE_BYTES);
+    } catch (error) {
+      return { miss: error instanceof TooLargeError ? "too-large" : "network" };
+    }
+    if (body.length === 0) return { miss: "empty-body" };
+    return { body, type };
   }
-  const type = (res.headers.get("content-type") ?? "").split(";")[0].trim().toLowerCase();
-  if (!type.startsWith("image/")) {
-    await res.body?.cancel().catch(() => {});
-    return { miss: "not-an-image" };
-  }
-  const body = Buffer.from(await res.arrayBuffer());
-  if (body.length === 0) return { miss: "empty-body" };
-  if (body.length > MAX_IMAGE_BYTES) return { miss: "too-large" };
-  return { body, type };
+  return { miss: "too-many-redirects" };
 }
 
 /**
