@@ -320,6 +320,13 @@ export async function startProductCollectionStaged(
 export function shelfProductCollection(
   product: NormalizedProduct,
   nowMs: number = Date.now(),
+  /**
+   * A catalog-backed page passes `anyAge`: its rows are ingester observations,
+   * older than the 120 s crawl-shelf window by design, and the page's answer is
+   * the catalog itself (plan §3.1), not a request-time re-scrape. The row
+   * stamps still carry the age the page states.
+   */
+  opts: { anyAge?: boolean } = {},
 ): StagedProductCollection | null {
   const offers = ((product.offers ?? []) as unknown as LiveOffer[]).filter(
     (o) => typeof o.collectedAt === "string" && o.collectedAt !== "",
@@ -328,7 +335,7 @@ export function shelfProductCollection(
   const stamps = offers.map((o) => Date.parse(o.collectedAt));
   // A row whose stamp cannot be parsed is not evidence of a shelf age.
   if (stamps.some((stamp) => !Number.isFinite(stamp))) return null;
-  if (!shelfStampsWithinTtl(stamps, nowMs)) return null;
+  if (!opts.anyAge && !shelfStampsWithinTtl(stamps, nowMs)) return null;
   const oldest = Math.min(...stamps);
   const newest = Math.max(...stamps);
   const startedAt = new Date(oldest).toISOString();

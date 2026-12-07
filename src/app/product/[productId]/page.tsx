@@ -68,10 +68,22 @@ export async function generateMetadata({
   const { c, market, q, o, probe } = await searchParams;
   const locale = await resolveRequestLocale();
   const country = resolveResultsMarket(market, c, undefined, undefined);
-  const canonicalId = canonicalProductIdForSlug(productId);
-  const title = productTitleForId(canonicalId) ?? humanizeProductSlug(productId);
   const marketLabel = countryLabel(country, locale);
   const strings = getStrings(locale);
+  const carriedQuery = sanitizeSearchQuery(q) ?? "";
+  const seedToken = typeof o === "string" ? o : "";
+  // REEA-1335 — one request-scoped resolution shared with the page body below,
+  // so the preview's asserted price is derived from the SAME painted offer set
+  // the hero renders (AC-4). It is resolved before the head is built because a
+  // catalog-backed page takes its own title and canonical id from the catalog
+  // row: the raw uuid must never become a document title.
+  const data = await loadPdpPageData(productId, country, carriedQuery, seedToken);
+  const canonicalId = data?.catalogBacked
+    ? data.canonicalProductId
+    : canonicalProductIdForSlug(productId);
+  const title = data?.catalogBacked
+    ? cleanDisplayTitle(data.product.title) || humanizeProductSlug(productId)
+    : productTitleForId(canonicalId) ?? humanizeProductSlug(productId);
   // REEA-1321 — self-referencing canonical per locale plus reciprocal
   // en/ar/x-default alternates on the PDP, matching the one canonical key the
   // sitemap lists (REEA-1269). The locale comes from the URL prefix first
@@ -91,12 +103,6 @@ export async function generateMetadata({
     path: `/product/${encodeURIComponent(canonicalId)}`,
     search: canonicalSearch,
   });
-  const carriedQuery = sanitizeSearchQuery(q) ?? "";
-  const seedToken = typeof o === "string" ? o : "";
-  // REEA-1335 — one request-scoped resolution shared with the page body below,
-  // so the preview's asserted price is derived from the SAME painted offer set
-  // the hero renders (AC-4).
-  const data = await loadPdpPageData(productId, country, carriedQuery, seedToken);
   const productName = data
     ? cleanDisplayTitle(data.product.title) || title
     : title;

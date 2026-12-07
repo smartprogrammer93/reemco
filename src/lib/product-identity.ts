@@ -1,4 +1,5 @@
 import { PRODUCTS } from "@/lib/feed";
+import { readCatalogIdentity } from "@/lib/catalog/pdp";
 import {
   canonicalFields,
   compatibleFields,
@@ -42,6 +43,13 @@ export async function resolveProductIdentity(
   country?: CountryCode | null,
   query?: string | null,
 ): Promise<NormalizedProduct | null> {
+  // Recovery Plan §3.1 — catalog-first. The results screen links catalog ids
+  // (`/product/<uuid>`), and those ids name a Postgres row, not a live merge
+  // slug. Decoding a uuid into a search phrase is what painted a neighbour or
+  // a "Page not found"; the catalog read answers the same id with its own
+  // Kuwait offers. Non-catalog ids keep the live path below.
+  const catalog = await readCatalogIdentity(productId);
+  if (catalog) return catalog;
   const seeded = PRODUCTS.find((p) => p.productId === productId);
   // REEA-1246 AC5 — a catalog identity is an IDENTITY, not a price source.
   // The old short-circuit returned the bundled catalog row (one or two

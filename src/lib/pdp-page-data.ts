@@ -13,6 +13,7 @@
  * page keeps its existing streaming/`after()` contract around it.
  */
 import { cache } from "react";
+import { catalogProductShelf, readCatalogIdentity } from "@/lib/catalog/pdp";
 import { seedCatalogPageWithLastObservation } from "@/lib/collect/last-observation";
 import { shelfProductCollection, startProductCollectionStaged } from "@/lib/collect/runner";
 import type { StagedProductCollection } from "@/lib/collect/runner";
@@ -30,6 +31,11 @@ export interface PdpPageData {
   renderStartMs: number;
   /** The canonical product id the page's self-referencing URL uses. */
   canonicalProductId: string;
+  /**
+   * True when the page was resolved from the catalog (plan §3.1): the head
+   * takes its title from the catalog row, and no retailer is fetched.
+   */
+  catalogBacked?: boolean;
   /** The page's staged per-product collection (undefined on static export). */
   stagedCollection: Promise<StagedProductCollection | null> | undefined;
 }
@@ -46,6 +52,23 @@ export const loadPdpPageData = cache(
     seedToken: string,
   ): Promise<PdpPageData | null> => {
     const renderStartMs = Date.now();
+    // Recovery Plan §3.1 — catalog-first. The results screen is catalog-backed,
+    // so a result card links a catalog id, and that row IS the page. Read it,
+    // paint it, and never fan out from the request path; the catalog row's own
+    // observation stamps state the age. A non-catalog id keeps the legacy live
+    // path below (sitemap slugs, shared links).
+    const catalog = await readCatalogIdentity(productId);
+    if (catalog) {
+      return {
+        product: catalog,
+        renderStartMs,
+        canonicalProductId: catalog.productId,
+        catalogBacked: true,
+        stagedCollection: process.env.STATIC_EXPORT
+          ? undefined
+          : Promise.resolve(catalogProductShelf(catalog, renderStartMs)),
+      };
+    }
     const product = await resolveProductIdentity(
       productId,
       country,
