@@ -5,8 +5,10 @@ import type { CategoryView } from "@/lib/category/view";
 /**
  * The `/c/<slug>` hero (docs/specs/category.md C-01/C-02): the committed
  * category illustration (96 px at 375, 160 px at 1440, never cropped), the H1,
- * the Kuwait scope sentence with the real store count, and two trust badges.
- * Server-rendered so the SEO copy is in the HTML for crawlers.
+ * the Kuwait scope sentence with the real store count, and up to two trust
+ * badges. The warranty badge is only claimed when a loaded offer actually
+ * carries an official-agent warranty — an empty or grey-import-only category
+ * must not promise it. Server-rendered so the SEO copy is in the HTML.
  */
 export function CategoryHero({ view }: { view: CategoryView }) {
   const copy = categoryCopy(view.locale);
@@ -46,12 +48,14 @@ export function CategoryHero({ view }: { view: CategoryView }) {
             <bdi>{view.heroSentence}</bdi>
           </p>
           <div className="mt-3 flex flex-wrap gap-2">
-            <span className="inline-flex min-h-8 items-center gap-1.5 rounded-xs bg-surface px-2.5 text-[11.5px] font-semibold text-brand-800 dark:bg-surface-raised dark:text-brand-200">
-              <svg viewBox="0 0 16 16" width="12" height="12" aria-hidden fill="none" stroke="currentColor" strokeWidth="1.8">
-                <path d="M8 1.8 3 3.6v4.2c0 3 2.2 5.1 5 6.4 2.8-1.3 5-3.4 5-6.4V3.6L8 1.8Z" />
-              </svg>
-              {copy.badgeWarranty}
-            </span>
+            {view.officialAvailable && (
+              <span className="inline-flex min-h-8 items-center gap-1.5 rounded-xs bg-surface px-2.5 text-[11.5px] font-semibold text-brand-800 dark:bg-surface-raised dark:text-brand-200">
+                <svg viewBox="0 0 16 16" width="12" height="12" aria-hidden fill="none" stroke="currentColor" strokeWidth="1.8">
+                  <path d="M8 1.8 3 3.6v4.2c0 3 2.2 5.1 5 6.4 2.8-1.3 5-3.4 5-6.4V3.6L8 1.8Z" />
+                </svg>
+                {copy.badgeWarranty}
+              </span>
+            )}
             <span className="inline-flex min-h-8 items-center gap-1.5 rounded-xs bg-surface px-2.5 text-[11.5px] font-semibold text-ink-muted dark:bg-surface-raised">
               <svg viewBox="0 0 16 16" width="12" height="12" aria-hidden fill="none" stroke="currentColor" strokeWidth="1.6">
                 <path d="M1.5 4h9v6.5h-9zM10.5 6h2.6l1.4 2v2.5h-4z" />

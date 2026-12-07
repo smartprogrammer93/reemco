@@ -90,6 +90,8 @@ export interface CategoryView {
   heroSentence: string;
   /** "Delivery from 12 stores". */
   deliveryBadge: string;
+  /** At least one loaded row carries an official-agent warranty. */
+  officialAvailable: boolean;
   countLine: string;
   freshnessLabel: string | null;
   artSrc: string;
@@ -416,6 +418,8 @@ function guideHref(
   slug: string,
   filter: { id: string; value: string } | undefined,
   facets: readonly CategoryFacet[],
+  cards: readonly CategoryCard[],
+  index: number,
 ): string {
   if (filter) {
     const facet = facets.find((entry) => entry.id === filter.id);
@@ -423,6 +427,10 @@ function guideHref(
       return categoryViewHref({ locale, slug, filters: { [filter.id]: [filter.value] } });
     }
   }
+  // C-05: a guide card must reach a filtered subset or a product. When the
+  // suggested facet has no rows in this catalog (the ingesters do not publish
+  // storage yet), link a real product from the grid instead of the category.
+  if (cards.length > 0) return cards[index % cards.length].href;
   return categoryHref(slug);
 }
 
@@ -458,9 +466,10 @@ export function buildCategoryView(
     ? localizedUpdatedFor(locale, updatedMs, nowMs)
     : null;
 
-  const guide = guideForView(slug, locale, name, facets);
+  const guide = guideForView(slug, locale, name, facets, filtered.length > 0 ? filtered : allCards);
   const total = read.total;
   const display = params.showAll ? filtered : filtered.slice(0, PAGE_SIZE);
+  const officialAvailable = allCards.some((card) => card.official);
 
   return {
     slug,
@@ -486,6 +495,7 @@ export function buildCategoryView(
         : fillCategoryCopy(copy.badgeDelivery, {
             stores: storeCountLabel(stores.size, locale),
           }),
+    officialAvailable,
     countLine: fillCategoryCopy(copy.countLine, {
       // Unfiltered, the line states the category's real catalog total; a filter
       // narrows it to what the loaded rows can actually show.
@@ -511,10 +521,11 @@ function guideForView(
   locale: Locale,
   name: string,
   facets: readonly CategoryFacet[],
+  cards: readonly CategoryCard[],
 ): CategoryGuideLink[] {
-  return guideFor(slug, locale, name).map((item) => ({
+  return guideFor(slug, locale, name).map((item, index) => ({
     title: item.title,
     body: item.body,
-    href: guideHref(locale, slug, item.filter, facets),
+    href: guideHref(locale, slug, item.filter, facets, cards, index),
   }));
 }

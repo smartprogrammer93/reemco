@@ -319,7 +319,11 @@ export const CATEGORY_SURFACES: readonly CategorySurface[] = [
     label: { en: "Grocery", ar: "البقالة" },
     queries: ["basmati rice", "olive oil", "lulu rice"],
     match: has(
-      /\brice\b|\boil\b|\bmilk\b|\bwater\b|\bflour\b|\bsugar\b|\btea\b|coffee|\bdates\b|رز|أرز|زيت|حليب|ماء|طحين|سكر|شاي|قهوة|تمر/i,
+      // Produce the Kuwait supermarkets actually sell. Added for the deals
+      // chips: the staple regex missed melons, plums, beans and capsicum, so
+      // the biggest drops on the page had no category. Brand names are
+      // deliberately absent ("Apple iPad" must not become grocery).
+      /\brice\b|\boil\b|\bmilk\b|\bwater\b|\bflour\b|\bsugar\b|\btea\b|coffee|\bdates\b|\b(?:melons?|plums?|beans?|capsicums?|peppers?|tomatoes?|cucumbers?|potatoes?|onions?|carrots?|lettuce|cabbages?|spinach|zucchini|eggplants?|avocados?|lemons?|limes?|peach(?:es)?|pears?|cherr(?:y|ies)|berries|kiwis?|pineapples?|mangos?|mangoes|strawberries|grapes?|bananas?|oranges?|watermelons?|fruits?|vegetables?|produce|salad|corn|mushrooms?)\b|رز|أرز|زيت|حليب|ماء|طحين|سكر|شاي|قهوة|تمر|فواكه|خضار|بطيخ|شمام|برقوق|فلفل|طماطم|خيار|بطاطا|بصل|جزر|خس|ملفوف|سبانخ/i,
     ),
     exclude: PRINTED_MATTER_RE,
     blurb: {

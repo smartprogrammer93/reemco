@@ -105,8 +105,21 @@ describe("category view", () => {
     for (const item of view.guide) {
       expect(item.title.length).toBeGreaterThan(0);
       expect(item.body.length).toBeGreaterThan(20);
-      expect(item.href).toMatch(/^\/c\/laptops/);
+      // C-05: a filtered subset or a real product, never a bare category link.
+      expect(item.href).toMatch(/^\/c\/laptops\?|^\/product\//);
     }
+  });
+
+  it("claims the official warranty badge only when a loaded offer has one", () => {
+    const view = buildCategoryView(read(), parseCategoryParams({}), "en", NOW_MS);
+    expect(view.officialAvailable).toBe(true);
+    const greyOnly = read();
+    greyOnly.products = greyOnly.products.map((product) => ({ ...product, official: false }));
+    expect(buildCategoryView(greyOnly, parseCategoryParams({}), "en", NOW_MS).officialAvailable).toBe(false);
+    const empty = read();
+    empty.products = [];
+    empty.total = 0;
+    expect(buildCategoryView(empty, parseCategoryParams({}), "en", NOW_MS).officialAvailable).toBe(false);
   });
 
   it("keeps the guide on an empty category and renders the empty state", () => {

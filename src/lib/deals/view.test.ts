@@ -158,3 +158,46 @@ describe("deals view — catalog duplicates and unlinked categories", () => {
     expect(view.rows[0].fallbackSrc).toBe("/design/categories/phones.svg");
   });
 });
+
+describe("deals view — grocery and unplaced chips", () => {
+  it("chips produce as Grocery and unplaced rows as Other products, never empty", () => {
+    const base = read().drops[0];
+    const grocery = {
+      ...base,
+      product: {
+        ...base.product,
+        id: "44444444-4444-4444-8444-444444444444",
+        slug: "sweet-melon",
+        titleEn: "Sweet Melon Omani",
+        category: null,
+      },
+      offer: { ...base.offer, id: "dddddddd-dddd-4ddd-8ddd-dddddddddddd" },
+    };
+    const unplaced = {
+      ...base,
+      product: {
+        ...base.product,
+        id: "55555555-5555-4555-8555-555555555555",
+        slug: "itunes-card",
+        titleEn: "iTunes Gift Card 10 KWD",
+        category: null,
+      },
+      offer: { ...base.offer, id: "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee" },
+    };
+    const data = { ...read(), drops: [grocery, unplaced], total: 2, categories: [] };
+
+    const all = buildDealsView(data, parseDealsParams({}), "en", NOW_MS, "/deals");
+    expect(all.total).toBe(2);
+    expect(all.viewAllLabel).toBe("View all 2 drops");
+    expect(all.chips.find((chip) => chip.slug === "grocery")?.count).toBe(1);
+    expect(all.chips.find((chip) => chip.slug === "other")?.label).toBe("Other products");
+
+    const groceryView = buildDealsView(data, parseDealsParams({ category: "grocery" }), "en", NOW_MS, "/deals");
+    expect(groceryView.rows.map((row) => row.title)).toEqual(["Sweet Melon Omani"]);
+    expect(groceryView.empty).toBe(false);
+
+    const otherView = buildDealsView(data, parseDealsParams({ category: "other" }), "en", NOW_MS, "/deals");
+    expect(otherView.rows.map((row) => row.title)).toEqual(["iTunes Gift Card 10 KWD"]);
+    expect(otherView.empty).toBe(false);
+  });
+});

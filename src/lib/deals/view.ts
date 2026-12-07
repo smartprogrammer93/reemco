@@ -89,6 +89,9 @@ export function parseDealsParams(
 /** Rows on the first view; "View all" reveals the rest up to the read cap. */
 export const DEALS_PAGE_SIZE = 12;
 
+/** Synthetic chip slug for a drop the title guard cannot place. */
+export const OTHER_CHIP = "other";
+
 export function dealsHref(
   route: string,
   input: { category?: string | null; all?: boolean } = {},
@@ -178,11 +181,13 @@ export function buildDealsView(
   );
 
   // Chips come from the same validated set, so a chip never points at an empty
-  // category (D-12). A chip with zero drops is simply absent.
+  // category (D-12). A chip with zero drops is simply absent. A row the title
+  // guard cannot place falls under "Other products" instead of vanishing from
+  // the chip row.
   const counts = new Map<string, number>();
   for (const row of allRows) {
-    if (!row.categorySlug) continue;
-    counts.set(row.categorySlug, (counts.get(row.categorySlug) ?? 0) + 1);
+    const slug = row.categorySlug ?? OTHER_CHIP;
+    counts.set(slug, (counts.get(slug) ?? 0) + 1);
   }
   const chips: DealsChip[] = [...counts.entries()]
     .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
@@ -195,7 +200,11 @@ export function buildDealsView(
     }));
 
   const filtered = params.category
-    ? allRows.filter((row) => row.categorySlug === params.category)
+    ? allRows.filter((row) =>
+        params.category === OTHER_CHIP
+          ? row.categorySlug === null
+          : row.categorySlug === params.category,
+      )
     : allRows;
   const display = params.all ? filtered : filtered.slice(0, DEALS_PAGE_SIZE);
 
