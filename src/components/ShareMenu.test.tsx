@@ -102,7 +102,7 @@ describe("REEA-1361 — open sheet/popover", () => {
     expect(title?.className).toContain("rc-share-title");
   });
 
-  it("carries the sheet anatomy: grabber, LIVE LINK rows (>=3), reopen note", () => {
+  it("carries the sheet anatomy: grabber, plain share rows (>=3), reopen note", () => {
     const { getByRole, baseElement } = render(
       <ShareMenu product={product()} query="iphone 15" origin={ORIGIN} locale="en" variant="card" />,
     );
@@ -114,7 +114,9 @@ describe("REEA-1361 — open sheet/popover", () => {
     expect(text).toContain("Copy link");
     expect(text).toContain("WhatsApp");
     expect(text).toContain("X");
-    expect(text).toContain("LIVE LINK");
+    // Board review 2026-12-06: no uppercase LIVE LINK marker beside the label.
+    expect(text).not.toContain("LIVE LINK");
+    expect(baseElement.querySelector(".rc-share-row-live")).toBeNull();
     expect(text).toContain("Shared links reopen with a fresh live collection.");
   });
 

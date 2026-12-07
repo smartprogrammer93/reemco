@@ -4,8 +4,10 @@ import { notFound } from "next/navigation";
 import { after } from "next/server";
 import { randomUUID } from "node:crypto";
 import ProductHero from "@/components/ProductHero";
+import { CatalogPdp } from "@/components/product/CatalogPdp";
 import ProductPageViewBeacon from "@/components/ProductPageViewBeacon";
 import ProductStructuredData from "@/components/ProductStructuredData";
+import { loadCatalogPdp } from "@/lib/product/read-pdp";
 // REEA-1714 — the PDP keeps a tagged visit tagged on its comparison links.
 import { ProbeProvider } from "@/components/ProbeProvider";
 import { carriedProbe } from "@/lib/probe-carry";
@@ -57,6 +59,21 @@ import "../../globals.css";
  * does not show (AC-4). A pending page asserts no amount and says "Collecting
  * live prices" instead.
  */
+/** Prefer the retailer's collected title; keep a readable slug only when it
+ *  adds a token the collected title lacks (the storage a group title omits).
+ *  A UUID slug never wins: it carries no words a shopper can read. */
+function preferSpecificTitle(liveTitle: string, slugTitle: string): string {
+  const live = liveTitle.trim();
+  if (live === "") return slugTitle;
+  const tokens = (value: string) =>
+    value.toLowerCase().split(/[^a-z0-9]+/).filter((token) => token.length > 1);
+  const liveTokens = tokens(live);
+  const slugTokens = tokens(slugTitle);
+  if (slugTokens.every((token) => liveTokens.includes(token))) return live;
+  const slugCoversLive = liveTokens.length > 0 && liveTokens.every((token) => slugTokens.includes(token));
+  return slugCoversLive ? slugTitle : live;
+}
+
 export async function generateMetadata({
   params,
   searchParams,
@@ -72,6 +89,59 @@ export async function generateMetadata({
   const strings = getStrings(locale);
   const carriedQuery = sanitizeSearchQuery(q) ?? "";
   const seedToken = typeof o === "string" ? o : "";
+  // Catalog-first: the product page reads the catalog, so the head names the
+  // retailer's real product title (never a slug) and the preview price is the
+  // same offer set the page paints. A live-only identity falls through to the
+  // existing resolution below.
+  const catalog = await loadCatalogPdp(productId);
+  if (catalog) {
+    const catalogTitle =
+      locale === "ar"
+        ? catalog.detail.product.titleAr ?? catalog.detail.product.titleEn
+        : catalog.detail.product.titleEn;
+    const catalogCanonical = localeAlternates({
+      locale,
+      origin: siteOrigin(),
+      path: `/product/${encodeURIComponent(catalog.detail.product.slug)}`,
+      search: canonicalPdpSearch({ market, c, probe }),
+    });
+    const best =
+      catalog.detail.offers.find((offer) => offer.id === catalog.detail.bestOfferId) ??
+      catalog.detail.offers[0];
+    const card = buildShareCard({
+      surface: "product",
+      locale,
+      origin: siteOrigin(),
+      canonicalUrl: catalogCanonical.canonical,
+      name: catalogTitle,
+      offers: best
+        ? [
+            {
+              merchant: best.retailer.name,
+              price: Number(best.totalKwd),
+              currency: "KWD",
+              url: best.sourceUrl,
+              inStock: best.inStock,
+              collectedAt: best.fetchedAt,
+              collectedAtEpochMs: Date.parse(best.fetchedAt),
+            },
+          ]
+        : [],
+      coupons: [],
+      scope: country,
+      nowMs: catalog.nowMs,
+      requireStamp: true,
+    });
+    return {
+      title: fill(strings.productMetaTitle, { title: catalogTitle, country: marketLabel }),
+      description: fill(strings.productMetaDescription, {
+        title: catalogTitle,
+        country: marketLabel,
+      }),
+      alternates: { canonical: catalogCanonical.canonical, languages: catalogCanonical.languages },
+      ...shareCardMetadata(card),
+    };
+  }
   // REEA-1335 — one request-scoped resolution shared with the page body below,
   // so the preview's asserted price is derived from the SAME painted offer set
   // the hero renders (AC-4). It is resolved before the head is built because a
@@ -81,21 +151,15 @@ export async function generateMetadata({
   const canonicalId = data?.catalogBacked
     ? data.canonicalProductId
     : canonicalProductIdForSlug(productId);
-  const title = data?.catalogBacked
-    ? cleanDisplayTitle(data.product.title) || humanizeProductSlug(productId)
-    : productTitleForId(canonicalId) ?? humanizeProductSlug(productId);
-  // REEA-1321 — self-referencing canonical per locale plus reciprocal
-  // en/ar/x-default alternates on the PDP, matching the one canonical key the
-  // sitemap lists (REEA-1269). The locale comes from the URL prefix first
-  // (resolveRequestLocale honours x-locale), so /ar/product/<slug> never
-  // advertises the bare EN URL as its canonical.
-  // REEA-1322 — the PDP canonical carries only a non-default market (the
-  // declared filter state that changes the offer set); `q` is provenance for
-  // the collection, not identity, and the `o=` seed is a transient internal
-  // optimisation. Both stay out of the canonical, so a shared link and the
-  // address-bar copy resolve to the same one document URL.
-  // REEA-1714 AC4 — `probe` is accepted and ignored; the tag never enters the
-  // PDP canonical or its hreflang pair.
+  // The board review: name the retailer's real product title, never a slug.
+  // A curated feed row is authoritative; otherwise the collected title wins,
+  // except where the readable slug adds a token the collected title lacks
+  // (a live-only "Apple iPhone 17 Pro 512GB" page keeps the storage).
+  const slugTitle = humanizeProductSlug(productId);
+  const liveTitle = data ? cleanDisplayTitle(data.product.title) : "";
+  const metaTitle = productTitleForId(canonicalId) ?? preferSpecificTitle(liveTitle, slugTitle);
+  // The share preview names the title the page actually paints.
+  const productName = liveTitle || metaTitle;
   const canonicalSearch = canonicalPdpSearch({ market, c, probe });
   const alternates = localeAlternates({
     locale,
@@ -103,9 +167,6 @@ export async function generateMetadata({
     path: `/product/${encodeURIComponent(canonicalId)}`,
     search: canonicalSearch,
   });
-  const productName = data
-    ? cleanDisplayTitle(data.product.title) || title
-    : title;
   const card = buildShareCard({
     surface: "product",
     locale,
@@ -121,9 +182,9 @@ export async function generateMetadata({
     requireStamp: true,
   });
   return {
-    title: fill(strings.productMetaTitle, { title, country: marketLabel }),
+    title: fill(strings.productMetaTitle, { title: metaTitle, country: marketLabel }),
     description: fill(strings.productMetaDescription, {
-      title,
+      title: metaTitle,
       country: marketLabel,
     }),
     alternates: { canonical: alternates.canonical, languages: alternates.languages },
@@ -187,6 +248,27 @@ export default async function ProductPage({
   // observation. REEA-1335 — the SAME resolver feeds generateMetadata above,
   // so the head and the hero describe one offer set and one baked clock.
   const seedToken = typeof o === "string" ? o : "";
+  // Catalog-first: a catalog product renders the new product page from the
+  // catalog read — gallery, offers, warranty/payment/delivery, price history,
+  // alert and same-category similar products — with no live fan-out on the
+  // request path. A live-only identity keeps the existing hero path.
+  const catalog = await loadCatalogPdp(productId);
+  if (catalog) {
+    return (
+      <>
+        <ProductPageViewBeacon serveKey={randomUUID()} />
+        <meta property="og:type" content="product" />
+        <CatalogPdp
+          detail={catalog.detail}
+          history={catalog.history}
+          similar={catalog.similar}
+          locale={locale}
+          nowMs={catalog.nowMs}
+          probe={probe}
+        />
+      </>
+    );
+  }
   const [data, promotions] = await Promise.all([
     loadPdpPageData(productId, country, carriedQuery ?? "", seedToken),
     loadCatalogPromotions(),

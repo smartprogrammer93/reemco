@@ -1,19 +1,72 @@
 import { formatKwd, type Locale } from "./format";
 import { StoreBadge } from "./StoreBadge";
 
-export type WarrantyKind = "official" | "international" | "grey";
+export type WarrantyKind = "official" | "international" | "grey" | "unknown";
 
-const warrantyCopy: Record<WarrantyKind, { en: string; ar: string; cls: string }> = {
-  official: { en: "Official agent", ar: "وكيل رسمي", cls: "bg-brand-50 text-brand-700 dark:bg-brand-950 dark:text-brand-200" },
-  international: { en: "International", ar: "دولي", cls: "bg-sand-100 text-ink-muted dark:bg-surface-sunken" },
-  grey: { en: "Grey import", ar: "استيراد موازٍ", cls: "bg-accent-100 text-accent-700 dark:bg-accent-900 dark:text-accent-200" },
+const warrantyCopy: Record<WarrantyKind, { en: string; ar: string; cls: string; noteEn: string; noteAr: string }> = {
+  official: {
+    en: "Official agent",
+    ar: "وكيل رسمي",
+    cls: "bg-brand-50 text-brand-700 dark:bg-brand-950 dark:text-brand-200",
+    noteEn: "Sold with the manufacturer's local warranty, serviced by the authorised agent in Kuwait.",
+    noteAr: "يُباع بضمان الوكيل المحلي في الكويت ويُخدم لدى الوكيل المعتمد.",
+  },
+  international: {
+    en: "International",
+    ar: "دولي",
+    cls: "bg-sand-100 text-ink-muted dark:bg-surface-sunken",
+    noteEn: "Covered by the manufacturer's international warranty; service may be handled abroad or through a partner.",
+    noteAr: "مشمول بضمان الشركة المصنّعة الدولي، وقد تُقدَّم الخدمة خارج البلاد أو عبر شريك.",
+  },
+  grey: {
+    en: "Grey import",
+    ar: "استيراد موازٍ",
+    cls: "bg-accent-100 text-accent-700 dark:bg-accent-900 dark:text-accent-200",
+    noteEn: "Imported by the store rather than the authorised agent; the store handles the warranty.",
+    noteAr: "استوردها المتجر وليس الوكيل المعتمد، والمتجر هو من يتولى الضمان.",
+  },
+  unknown: {
+    en: "Warranty at checkout",
+    ar: "الضمان عند الدفع",
+    cls: "bg-sand-100 text-ink-muted dark:bg-surface-sunken",
+    noteEn: "The store does not state a warranty type for this offer.",
+    noteAr: "المتجر لا يذكر نوع الضمان لهذا العرض.",
+  },
 };
+
+/** Payment slugs the catalog records → the marks the spec names. */
+const paymentCopy: Record<string, { en: string; ar: string }> = {
+  knet: { en: "KNET", ar: "كي نت" },
+  apple_pay: { en: "Apple Pay", ar: "آبل باي" },
+  tabby: { en: "Tabby", ar: "تابي" },
+  taly: { en: "Taly", ar: "تالي" },
+  deema: { en: "Deema", ar: "ديمة" },
+  cod: { en: "COD", ar: "الدفع عند الاستلام" },
+  cash_on_delivery: { en: "COD", ar: "الدفع عند الاستلام" },
+};
+
+/** Only the marks the design system names; "card" adds nothing a shopper needs. */
+export function paymentMarks(methods: readonly string[], locale: Locale): string[] {
+  const seen = new Set<string>();
+  const marks: string[] = [];
+  for (const method of methods) {
+    const key = method.trim().toLowerCase().replace(/[\s-]+/g, "_");
+    const copy = paymentCopy[key];
+    if (!copy) continue;
+    const label = locale === "ar" ? copy.ar : copy.en;
+    if (seen.has(label)) continue;
+    seen.add(label);
+    marks.push(label);
+  }
+  return marks;
+}
 
 /**
  * OfferRow — PDP offers table, sorted by total = price + delivery.
  * The total is always shown with its breakdown: a delivery fee is never hidden
  * and "free" is a value, not an empty cell. Warranty stays visible even on the
- * cheapest row.
+ * cheapest row, with a one-sentence explanation on the badge. An unknown
+ * delivery fee is stated as "at checkout" rather than shown as zero.
  */
 export function OfferRow({
   locale,
@@ -28,12 +81,15 @@ export function OfferRow({
   best = false,
   href,
   ctaLabel,
+  checkedLabel,
+  stale = false,
 }: {
   locale: Locale;
   store: { name: string; markSrc?: string };
   total: number;
   price: number;
-  delivery: number;
+  /** null means the store does not state a delivery fee. */
+  delivery: number | null;
   eta: string;
   warranty: WarrantyKind;
   payments: string[];
@@ -41,44 +97,82 @@ export function OfferRow({
   best?: boolean;
   href: string;
   ctaLabel?: string;
+  /** "Checked 2 h ago" — derived on the server, never from a client clock. */
+  checkedLabel?: string;
+  stale?: boolean;
 }) {
   const w = warrantyCopy[warranty];
-  const breakdown =
+  const t =
     locale === "ar"
-      ? `${formatKwd(price, locale)}${delivery > 0 ? ` + ${formatKwd(delivery, locale)} توصيل` : " · توصيل مجاني"} · ${eta}`
-      : `${formatKwd(price, locale)}${delivery > 0 ? ` + ${formatKwd(delivery, locale)} delivery` : " · free delivery"} · ${eta}`;
-  const stockCopy =
-    stock === "out"
-      ? locale === "ar" ? "غير متوفر" : "Out of stock"
-      : stock === "low"
-        ? locale === "ar" ? "بقي 2 فقط" : "2 left"
-        : locale === "ar" ? "متوفر" : "In stock";
-  const bestCopy = locale === "ar" ? "أفضل إجمالي" : "Best total";
-  const cta = ctaLabel ?? (locale === "ar" ? "إلى المتجر" : "Go to store");
+      ? {
+          best: "أفضل إجمالي",
+          cta: "إلى المتجر",
+          free: "توصيل مجاني",
+          feeAtCheckout: "رسوم التوصيل عند الدفع",
+          delivery: "توصيل",
+          out: "غير متوفر",
+          low: "بقي 2 فقط",
+          in: "متوفر",
+          payment: "الدفع",
+          stale: "أقدم من 48 ساعة — لا يُحتسب كأفضل سعر",
+        }
+      : {
+          best: "Best total",
+          cta: "Go to store",
+          free: "free delivery",
+          feeAtCheckout: "delivery fee at checkout",
+          delivery: "delivery",
+          out: "Out of stock",
+          low: "2 left",
+          in: "In stock",
+          payment: "Payment",
+          stale: "Older than 48 h — not counted as best",
+        };
+  const deliveryText =
+    delivery === null
+      ? t.feeAtCheckout
+      : delivery > 0
+        ? `${formatKwd(delivery, locale)} ${t.delivery}`
+        : t.free;
+  const breakdown = `${formatKwd(price, locale)} + ${deliveryText} · ${eta}`;
+  const stockCopy = stock === "out" ? t.out : stock === "low" ? t.low : t.in;
+  const cta = ctaLabel ?? t.cta;
+  const warrantyNote = locale === "ar" ? w.noteAr : w.noteEn;
 
   return (
     <article
-      className={`grid gap-3 rounded-lg border bg-surface p-3.5 md:grid-cols-[1.05fr_.55fr_.95fr_auto] md:items-center ${
+      className={`grid gap-3 rounded-lg border bg-surface p-3.5 md:grid-cols-[1.05fr_.6fr_.95fr_auto] md:items-center ${
         best ? "border-brand-500 ring-1 ring-brand-100" : "border-line"
       }`}
+      data-offer-warranty={warranty}
+      data-offer-stale={stale || undefined}
     >
       <div className="flex min-w-0 flex-col gap-1.5">
         <div className="flex min-w-0 flex-wrap items-center gap-2">
           <StoreBadge name={store.name} markSrc={store.markSrc} locale={locale} size="wordmark" />
           {best && (
             <span className="rounded-xs bg-deal-50 px-1.5 py-0.5 text-[10.5px] font-semibold text-deal-700 dark:text-deal-600">
-              {bestCopy}
+              {t.best}
             </span>
           )}
         </div>
         <div className="flex flex-wrap items-center gap-1.5 md:hidden">
-          <span className={`rounded-xs px-1.5 py-0.5 text-[10.5px] font-semibold ${w.cls}`}>
+          <span
+            className={`rounded-xs px-1.5 py-0.5 text-[10.5px] font-semibold ${w.cls}`}
+            title={warrantyNote}
+          >
             {locale === "ar" ? w.ar : w.en}
           </span>
           <span className="rounded-xs bg-surface-sunken px-1.5 py-0.5 text-[10.5px] font-semibold text-ink-muted">
             {stockCopy}
           </span>
         </div>
+        {checkedLabel ? (
+          <span className="text-[10.5px] text-ink-subtle">
+            {checkedLabel}
+            {stale ? ` · ${t.stale}` : ""}
+          </span>
+        ) : null}
       </div>
 
       <div className="flex flex-col gap-0.5 md:text-end">
@@ -87,10 +181,13 @@ export function OfferRow({
       </div>
 
       <div className="flex flex-col gap-1.5">
-        <span className={`hidden w-fit rounded-xs px-1.5 py-0.5 text-[10.5px] font-semibold md:inline ${w.cls}`}>
+        <span
+          className={`hidden w-fit rounded-xs px-1.5 py-0.5 text-[10.5px] font-semibold md:inline ${w.cls}`}
+          title={warrantyNote}
+        >
           {locale === "ar" ? w.ar : w.en}
         </span>
-        <span className="inline-flex flex-wrap items-center gap-1">
+        <span className="inline-flex flex-wrap items-center gap-1" aria-label={t.payment}>
           {payments.map((p) => (
             <span key={p} className="rounded-xs border border-line px-1 py-0.5 text-[10px] font-semibold text-ink-muted">
               {p}
@@ -104,7 +201,11 @@ export function OfferRow({
 
       <a
         href={href}
-        className="flex h-9 min-h-11 items-center justify-center rounded-md bg-primary px-4 text-[13px] font-semibold text-on-primary hover:bg-primary-hover"
+        className={`flex h-9 min-h-11 items-center justify-center rounded-md px-4 text-[13px] font-semibold ${
+          best
+            ? "bg-primary text-on-primary hover:bg-primary-hover"
+            : "border border-line-strong bg-surface text-ink hover:border-primary hover:text-primary"
+        }`}
         aria-label={`${store.name} — ${formatKwd(total, locale)}`}
       >
         {cta}

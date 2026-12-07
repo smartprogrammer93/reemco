@@ -2229,14 +2229,6 @@ html[lang="ar"] .coverage-line.has-status {
   color: var(--rc-ink);
   overflow-wrap: anywhere;
 }
-.rc-share-row-live {
-
-  flex: none;
-  font: 600 12px/16px var(--rc-font-mono);
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  color: var(--rc-muted);
-}
 .rc-share-fallback {
 
   display: block;
@@ -2268,8 +2260,7 @@ html[lang="ar"] .coverage-line.has-status {
 }
 /* Arabic title/marker: uppercase is a no-op but tracking breaks glyph
    joining, so the sheet keeps normal spacing under lang=ar. */
-html[lang="ar"] .rc-share-title,
-html[lang="ar"] .rc-share-row-live {
+html[lang="ar"] .rc-share-title {
 
   letter-spacing: normal;
 }

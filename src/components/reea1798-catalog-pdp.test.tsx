@@ -1,0 +1,265 @@
+// @vitest-environment jsdom
+/**
+ * REEA-1798 — the catalog product page.
+ *
+ * Board review 2026-12-06 asked for four things this test pins:
+ *  - every offer CTA resolves through `/go/<token>` to that retailer's own URL,
+ *    never back to the product page;
+ *  - the H1 and metadata title are the retailer's real product title, never a
+ *    slug;
+ *  - the offers table paints the same store/price set the results card reads
+ *    (one catalog row per store, total = price + delivery);
+ *  - the share menu carries plain labels, no uppercase "LIVE LINK" marker.
+ *
+ * It also pins the spec's warranty/payment/delivery/price-history content.
+ */
+import { cleanup, render } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { CatalogPdp } from "@/components/product/CatalogPdp";
+import { decodeGoToken } from "@/lib/go";
+import type { CatalogProductDetail } from "@/lib/catalog/product-read";
+import type { PriceHistoryRead } from "@/lib/catalog/history-read";
+import type { SimilarProduct } from "@/lib/catalog/similar-read";
+
+(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+
+beforeEach(() => {
+  // AlertButton probes the subscription API after mount; a relative fetch is
+  // not resolvable in jsdom, so answer with "no alert yet".
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(() => Promise.resolve({ ok: false, json: async () => ({}) })),
+  );
+});
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+});
+
+const NOW_MS = Date.parse("2026-12-06T18:00:00Z");
+const FETCHED = "2026-12-06T17:40:00.000Z";
+
+const detail: CatalogProductDetail = {
+  product: {
+    id: "71e3a83b-799c-4db6-8900-330cc587e13c",
+    slug: "samsung-crystal-uhdu8000f-4k",
+    titleEn: "Samsung Crystal UHD 55\" 4K Smart TV UA55U8000F - Black",
+    titleAr: "سامسونج كريستال 55 بوصة 4K",
+    brand: "SAMSUNG",
+    status: "active",
+    category: { slug: "tvs", nameEn: "TVs", nameAr: "تلفزيونات" },
+    specs: { brand: "SAMSUNG", model_number: "UA55U8000F" },
+  },
+  gallery: [
+    {
+      id: "g1",
+      url: "/img/samsung-front",
+      stored: true,
+      sourceUrl: "https://www.xcite.com/samsung.jpg",
+      retailerSlug: "xcite",
+      position: 0,
+    },
+  ],
+  offers: [
+    {
+      id: "best",
+      retailer: { slug: "xcite", name: "Xcite" },
+      sourceUrl: "https://www.xcite.com/samsung-55/p",
+      fetchedAt: FETCHED,
+      priceKwd: "429.900",
+      deliveryFeeKwd: "1.500",
+      deliveryKnown: true,
+      deliveryEta: "tomorrow",
+      totalKwd: "431.400",
+      inStock: true,
+      stale: false,
+      warrantyType: "official",
+      paymentMethods: ["knet", "apple_pay", "tabby"],
+      wasPriceKwd: null,
+      wasObservedAt: null,
+      dropPercent: null,
+      promotions: [],
+    },
+    {
+      id: "eureka",
+      retailer: { slug: "eureka", name: "Eureka" },
+      sourceUrl: "https://www.eureka.com.kw/products/details/276691",
+      fetchedAt: FETCHED,
+      priceKwd: "434.900",
+      deliveryFeeKwd: "0.000",
+      deliveryKnown: true,
+      deliveryEta: null,
+      totalKwd: "434.900",
+      inStock: true,
+      stale: false,
+      warrantyType: "international",
+      paymentMethods: ["knet"],
+      wasPriceKwd: null,
+      wasObservedAt: null,
+      dropPercent: null,
+      promotions: [],
+    },
+    {
+      id: "blink",
+      retailer: { slug: "blink", name: "Blink" },
+      sourceUrl: "https://blink.com.kw/product/samsung-55",
+      fetchedAt: FETCHED,
+      priceKwd: "432.900",
+      deliveryFeeKwd: "3.000",
+      deliveryKnown: true,
+      deliveryEta: "3 days",
+      totalKwd: "435.900",
+      inStock: true,
+      stale: false,
+      warrantyType: "grey_import",
+      paymentMethods: ["knet", "cod"],
+      wasPriceKwd: null,
+      wasObservedAt: null,
+      dropPercent: null,
+      promotions: [],
+    },
+  ],
+  bestOfferId: "best",
+  bestTotalKwd: "431.400",
+  offerCount: 3,
+  inStockOfferCount: 3,
+  storeCount: 3,
+  freshness: { latestOfferAt: FETCHED, freshOffers: 3, staleOffers: 0 },
+  history: {
+    firstObservedAt: "2026-09-01T00:00:00Z",
+    lastObservedAt: FETCHED,
+    observationCount: 40,
+    days: 96,
+    collecting: false,
+  },
+};
+
+const history: PriceHistoryRead = {
+  productId: detail.product.id,
+  currentLowestKwd: "429.900",
+  windows: [
+    {
+      days: 30,
+      points: [{ observedAt: "2026-11-10T00:00:00Z", priceKwd: "439.900", retailerSlug: "xcite", retailerName: "Xcite" }],
+      minKwd: "439.900",
+      maxKwd: "439.900",
+      averageKwd: "439.900",
+    },
+    {
+      days: 90,
+      points: [
+        { observedAt: "2026-09-10T00:00:00Z", priceKwd: "449.900", retailerSlug: "xcite", retailerName: "Xcite" },
+        { observedAt: "2026-10-10T00:00:00Z", priceKwd: "439.900", retailerSlug: "xcite", retailerName: "Xcite" },
+        { observedAt: "2026-11-10T00:00:00Z", priceKwd: "429.900", retailerSlug: "xcite", retailerName: "Xcite" },
+      ],
+      minKwd: "429.900",
+      maxKwd: "449.900",
+      averageKwd: "439.900",
+    },
+    {
+      days: 365,
+      points: [{ observedAt: "2026-09-10T00:00:00Z", priceKwd: "449.900", retailerSlug: "xcite", retailerName: "Xcite" }],
+      minKwd: "449.900",
+      maxKwd: "449.900",
+      averageKwd: "449.900",
+    },
+  ],
+  summary: detail.history,
+  guidance: { verdict: "good", currentVsMinPercent: 0, currentVsMedianPercent: -2 },
+};
+
+const similar: SimilarProduct[] = [
+  {
+    id: "sim-1",
+    slug: "lg-oled-55",
+    titleEn: "LG OLED 55\" 4K TV",
+    titleAr: null,
+    brand: "LG",
+    imageUrl: "/img/lg-oled",
+    priceKwd: "389.900",
+    storeCount: 4,
+  },
+];
+
+function renderPdp(locale: "en" | "ar") {
+  return render(
+    <CatalogPdp detail={detail} history={history} similar={similar} locale={locale} nowMs={NOW_MS} />,
+  );
+}
+
+describe("catalog product page", () => {
+  it("names the retailer's real product title, never the slug", () => {
+    const { getByRole, container } = renderPdp("en");
+    expect(getByRole("heading", { level: 1 }).textContent).toBe(detail.product.titleEn);
+    expect(container.querySelector("h1")?.textContent).not.toContain("samsung-crystal-uhdu8000f-4k");
+  });
+
+  it("sends every offer CTA through /go/ to the retailer's own product URL", () => {
+    const { container } = renderPdp("en");
+    const ctas = [...container.querySelectorAll<HTMLAnchorElement>("a")].filter((a) =>
+      /Go to store|View offer/.test(a.textContent ?? ""),
+    );
+    expect(ctas.length).toBeGreaterThanOrEqual(4);
+    for (const anchor of ctas) {
+      const href = anchor.getAttribute("href") ?? "";
+      expect(href.startsWith("/go/")).toBe(true);
+      const target = decodeGoToken(href.slice("/go/".length));
+      expect(target).not.toBeNull();
+      expect(target?.url).toMatch(/^https:\/\/(www\.)?(xcite|eureka|blink)\./);
+    }
+  });
+
+  it("sorts offers by total including delivery and marks the true minimum", () => {
+    const { container } = renderPdp("en");
+    const rows = [...container.querySelectorAll("article[data-offer-warranty]")];
+    expect(rows.length).toBe(3);
+    const totals = rows.map((row) => {
+      const match = (row.textContent ?? "").match(/KD ([\d,]+\.\d{3})/);
+      return Number((match?.[1] ?? "0").replace(/,/g, ""));
+    });
+    expect(totals).toEqual([431.4, 434.9, 435.9]);
+    expect(rows[0].getAttribute("data-offer-warranty")).toBe("official");
+    expect(rows[0].textContent).toContain("Best total");
+  });
+
+  it("shows warranty, payment, delivery and stock on every row, with no dash", () => {
+    const { container } = renderPdp("en");
+    const text = container.textContent ?? "";
+    expect(text).toContain("Official agent");
+    expect(text).toContain("International");
+    expect(text).toContain("Grey import");
+    expect(text).toContain("KNET");
+    expect(text).toContain("Apple Pay");
+    expect(text).toContain("Tabby");
+    expect(text).toContain("Delivery confirmed at checkout");
+    expect(text).not.toMatch(/(^|\s)—(\s|$)/);
+  });
+
+  it("carries the price history guidance and same-category similar products", () => {
+    const { container } = renderPdp("en");
+    const text = container.textContent ?? "";
+    expect(text).toContain("Price history");
+    expect(text).toContain("Good time to buy");
+    expect(text).toContain("Similar products");
+    expect(text).toContain("LG OLED 55");
+  });
+
+  it("renders Arabic with the same structure and KWD 3 dp", () => {
+    const { container } = renderPdp("ar");
+    expect(container.textContent).toContain("سامسونج كريستال 55 بوصة 4K");
+    expect(container.textContent).toMatch(/431\.400 د\.ك/);
+    expect(container.querySelectorAll("article[data-offer-warranty]").length).toBe(3);
+  });
+
+  it("never paints the uppercase LIVE LINK marker", () => {
+    const { container } = renderPdp("en");
+    expect(container.textContent).not.toContain("LIVE LINK");
+  });
+
+  it("does not read the clock during render (hydration-safe)", () => {
+    const spy = vi.spyOn(Date, "now");
+    renderPdp("en");
+    expect(spy).not.toHaveBeenCalled();
+    spy.mockRestore();
+  });
+});
