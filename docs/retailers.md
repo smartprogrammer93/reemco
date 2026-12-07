@@ -17,7 +17,7 @@ Captured from the live storefronts on 2026-12-06.
 | Blink | blink.com.kw | `/products.json?limit=250&page=N` | Structured JSON | 1 request / 5 s, 10/min, concurrency 1 | `/products.json` allowed | ≥10,000 products (40-page probe cap), 100% image, 100% SKU, 0 barcodes, 2 retried 429s |
 | Wibi | wibi.com.kw | `/products.json?limit=250&page=N` | Structured JSON | 1 request / 5 s, 10/min, concurrency 1 | `/products.json` allowed | ≥10,000 products (40-page probe cap), 99.9% image, 100% SKU, 0 barcodes, 0 429s |
 | Zayoom | zayoom.com | `/products.json?limit=250&page=N` | Structured JSON | 1 request / 5 s, 10/min, concurrency 1 | `/products.json` allowed | 5,211 products, 100% image, 100% SKU, 0 barcodes, 0 429s |
-| Astore | astorekw.com | `/products.json?limit=250&page=N` | Structured JSON | 1 request / 6 s, 10/min, concurrency 1 | `/products.json` allowed | 1,525 products, 99.9% image, 100% SKU, 0 barcodes; 91 429s at 2.5 s pacing, so the gap is widened |
+| Astore | astorekw.com | `/products.json?limit=250&page=N` | Structured JSON | 1 request / 8 s, 8/min, concurrency 1 | `/products.json` allowed | 1,525 products, 99.9% image, 100% SKU, 0 barcodes; 91 429s at 2.5 s pacing and another at 6 s, so the gap is widened to 8 s |
 | Switch | switch.com.kw | `/products.json?limit=250&page=N` | Structured JSON | 1 request / 5 s, 10/min, concurrency 1 | `/products.json` allowed | 282 products, 100% image, 100% SKU, 0 barcodes, 0 429s |
 | Quadra Stores | quadrastores.com | `/products.json?limit=250&page=N` | Structured JSON | 1 request / 5 s, 10/min, concurrency 1 | `/products.json` allowed | 3,198 products, 99.7% image, 100% SKU, 0 barcodes, 0 429s |
 

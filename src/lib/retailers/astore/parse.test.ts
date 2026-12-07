@@ -59,8 +59,8 @@ describe("Astore /products.json parse", () => {
     expect(typeof astoreSource.getProduct).toBe("function");
     expect(typeof astoreSource.refreshOffer).toBe("function");
     expect(astoreSource.politeness.concurrency).toBe(1);
-    expect(astoreSource.politeness.requestsPerMinute).toBe(10);
-    expect(astoreSource.politeness.minGapMs).toBe(6000);
+    expect(astoreSource.politeness.requestsPerMinute).toBe(8);
+    expect(astoreSource.politeness.minGapMs).toBe(8000);
     expect(astoreSource.politeness.respectRobotsTxt).toBe(true);
     expect(astoreSource.politeness.userAgent).toContain("Reemco");
   });

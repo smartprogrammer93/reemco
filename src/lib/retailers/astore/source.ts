@@ -14,7 +14,9 @@ export const astoreSource = createShopifySource({
   slug: "astore",
   name: "Astore",
   baseUrl: BASE_URL,
-  politeness: resolvePoliteness({ ...SHOPIFY_POLITENESS, minGapMs: 6000, requestsPerMinute: 10 }),
+  // Astore is the strictest Shopify edge: 91 429s at 2.5 s and one more at 6 s.
+  // One request every 8 s keeps the delta inside its limit.
+  politeness: resolvePoliteness({ ...SHOPIFY_POLITENESS, minGapMs: 8000, requestsPerMinute: 8 }),
   policy: {
     deliveryFeeKwd: "1.000",
     deliveryEta: "1 day",
