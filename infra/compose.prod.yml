@@ -136,6 +136,13 @@ services:
       options:
         max-size: "20m"
         max-file: "5"
+    # P3.2 — alert email. deploy.sh installs a null-client MTA on the host
+    # (direct-to-MX over port 25, no relay account, no SMTP credential). The app
+    # submits to host.docker.internal:25; host-gateway is Docker's documented
+    # stable address for the host, so this does not pin a docker subnet that
+    # compose may re-create.
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
     networks:
       - edge
       - data
@@ -331,6 +338,10 @@ services:
       options:
         max-size: "20m"
         max-file: "5"
+    # P3.2 — the worker sends the price-drop alerts and the weekly digest, so it
+    # submits to the same host-side relay as the app (see the `app` service).
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
     networks:
       - edge
       - data

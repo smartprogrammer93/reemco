@@ -39,6 +39,21 @@ whole identity, and nothing else about the shopper is stored.
 The ingest service reads `/etc/reemco/app.env` (`infra/compose.prod.yml`), so
 these live next to the app's other secrets and never in git.
 
+### The box's own relay
+
+No ESP account exists yet, so the production box sends its own mail: `deploy.sh`
+installs a postfix null client (direct-to-MX over port 25, no relay account, no
+SMTP credential) and fills `REEMCO_ALERT_TOKEN_SECRET` (generated on the box,
+never logged, never committed), `REEMCO_ALERT_FROM`,
+`SMTP_HOST=host.docker.internal`, `SMTP_PORT=25`, `SMTP_SECURE=false` in
+`app.env` **only when they are absent**. `compose.prod.yml` gives the app and the
+worker `host.docker.internal` (Docker's `host-gateway`) so they can submit to it.
+
+That is a stopgap, not a mail architecture: there is no SPF/DKIM and no ESP
+reputation behind it. When a provider credential lands, replace the `SMTP_*`
+lines with `SMTP_URL` (or the provider's discrete settings) and restart the
+serving slot; the code and the worker are unchanged.
+
 ## Endpoints
 
 | Route | Purpose |

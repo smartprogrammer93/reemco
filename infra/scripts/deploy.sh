@@ -179,6 +179,81 @@ else
   log "warning: could not install/enable the catalog backup timer"
 fi
 
+# P3.2 — price alerts and the weekly digest need a signing secret, a From
+# address and SMTP. Fill the defaults ONCE on a fresh box and never overwrite
+# what is already there: swapping the relay for an ESP later is an app.env edit,
+# not a deploy behaviour change. The secret is generated here and only its
+# length is ever logged.
+MAIL_HOSTNAME="${REEMCO_SITE_ADDRESS:-ns539626.ip-144-217-72.net}"
+set_env_default() {
+  local key="$1" value="$2"
+  grep -q "^${key}=." "$APP_ENV" 2>/dev/null && return 0
+  if grep -q "^${key}=" "$APP_ENV" 2>/dev/null; then
+    # The example ships an empty line; fill it instead of adding a second key.
+    sed -i "s|^${key}=.*|${key}=${value}|" "$APP_ENV"
+  else
+    printf '%s=%s\n' "$key" "$value" >>"$APP_ENV"
+  fi
+}
+if ! grep -q '^REEMCO_ALERT_TOKEN_SECRET=.' "$APP_ENV" 2>/dev/null; then
+  set_env_default REEMCO_ALERT_TOKEN_SECRET "$(openssl rand -hex 32)"
+  log "generated REEMCO_ALERT_TOKEN_SECRET in $APP_ENV (64 hex chars)"
+fi
+set_env_default REEMCO_ALERT_FROM "\"Reemco <alerts@${MAIL_HOSTNAME}>\""
+set_env_default SMTP_HOST host.docker.internal
+set_env_default SMTP_PORT 25
+set_env_default SMTP_SECURE false
+
+# P3.2 — there is no ESP account on this box, so the alert mail leaves through a
+# null-client MTA: postfix, direct-to-MX over port 25, no relay account and no
+# SMTP credential. compose.prod.yml gives the app and the worker
+# host.docker.internal for the submission side. Idempotent: install once, then
+# only rewrite main.cf when it differs. A failure is a warning, not a deploy
+# failure — email is not in the shopper path, and without it the app still
+# serves and the worker still ingests (alerts answer 503).
+install_mail_relay() {
+  if ! command -v postfix >/dev/null 2>&1; then
+    echo "postfix postfix/main_mailer_type select No configuration" | debconf-set-selections
+    echo "postfix postfix/mailname string $MAIL_HOSTNAME" | debconf-set-selections
+    apt-get update -qq || return 1
+    DEBIAN_FRONTEND=noninteractive NEEDRESTART_MODE=l \
+      apt-get install -y -qq postfix >/dev/null || return 1
+  fi
+  local tmp
+  tmp=$(mktemp /etc/postfix/main.cf.XXXXXX)
+  cat >"$tmp" <<CFG
+# Written by deploy.sh. Do not hand-edit on the box; change it here.
+# Null client: this host delivers its own mail direct to the recipient's MX.
+myhostname = ${MAIL_HOSTNAME}
+myorigin = \$myhostname
+mydestination =
+relayhost =
+inet_interfaces = all
+inet_protocols = all
+# Only this host and the docker bridges may submit; nothing else can relay.
+mynetworks = 127.0.0.0/8 [::1]/128 172.16.0.0/12
+smtpd_relay_restrictions = permit_mynetworks, reject_unauth_destination
+smtpd_helo_required = yes
+disable_vrfy_command = yes
+message_size_limit = 10485760
+compatibility_level = 3.6
+CFG
+  chmod 0644 "$tmp"
+  if cmp -s "$tmp" /etc/postfix/main.cf; then
+    rm -f "$tmp"
+  else
+    mv "$tmp" /etc/postfix/main.cf
+  fi
+  postfix check || return 1
+  systemctl enable postfix >/dev/null 2>&1 || true
+  systemctl restart postfix || return 1
+}
+if install_mail_relay; then
+  log "alert mail relay (postfix null client) installed"
+else
+  log "warning: could not install the alert mail relay"
+fi
+
 # One deploy at a time. A half-applied slot switch is worse than a queued run.
 mkdir -p "$(dirname "$LOCK")"
 exec 9>"$LOCK"
