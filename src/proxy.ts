@@ -11,6 +11,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { adminChallengeHeaders, isAdminAuthorized, isAdminPath } from "./lib/admin/auth";
 import { crawlShelfCacheHeaders } from "./lib/crawl-shelf";
+import { isLiveFanoutRoute } from "./lib/live-fanout-routes";
 import { hasLocalePrefix, stripLocalePrefix } from "./lib/locale-url";
 
 const CSP_MODE = (process.env.CSP_MODE ?? "enforce").toLowerCase(); // "enforce" | "report-only"
@@ -126,16 +127,11 @@ export const PRICE_DROPS_PATH = "/price-drops";
 /** True for the page addresses whose render runs the live retailer fan-out.
  *  REEA-1321 — the Arabic addresses (`/ar/results`, `/ar/product/…`) render
  *  the same fan-out through the rewrite below, so the predicate strips the
- *  locale prefix first: the budget covers both locales by construction. */
+ *  locale prefix first: the budget covers both locales by construction.
+ *  REEA-1843 — the list lives in lib/live-fanout-routes.ts so the client-side
+ *  prefetch policy (LocaleLink) and this gate share one definition. */
 export function isLiveFanoutPage(pathname: string): boolean {
-  const bare = stripLocalePrefix(pathname);
-  return (
-    (RESULTS_PATHS as readonly string[]).includes(bare) ||
-    bare === "/product" ||
-    bare.startsWith("/product/") ||
-    bare === PRICE_DROPS_PATH ||
-    bare.startsWith(CATEGORY_PATH_PREFIX)
-  );
+  return isLiveFanoutRoute(pathname);
 }
 
 /**

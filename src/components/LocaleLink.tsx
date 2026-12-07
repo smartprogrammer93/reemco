@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { createContext, useContext, type ComponentProps, type ReactNode } from "react";
+import { resolveLinkPrefetch } from "@/lib/live-fanout-routes";
 import type { Locale } from "@/lib/i18n";
 import { localeHref } from "@/lib/locale-url";
 
@@ -40,9 +41,23 @@ type LinkProps = ComponentProps<typeof Link>;
  * A `next/link` that keeps the shopper inside the current locale. Hrefs that
  * are external, protocol-relative, or already `/ar`-prefixed are untouched
  * (see localeHref), so a caller may still pass an absolute URL.
+ *
+ * REEA-1843 — a live-fan-out route (`/results`, `/search`, `/product/…`,
+ * `/price-drops`, `/c/…`) is never prefetched unless the caller explicitly
+ * asks for it. Prefetching one starts a full server render that the shopper
+ * may never open, and the streamed RSC response stays open until that render
+ * finishes (~40 s measured under load), so a handful of viewport prefetches
+ * kept `/`, `/ar` and `/price-drops` from ever reaching network idle. Cheap
+ * catalogue routes still prefetch, so their navigation stays instant.
  */
-export default function LocaleLink({ href, ...rest }: LinkProps) {
+export default function LocaleLink({ href, prefetch, ...rest }: LinkProps) {
   const locale = useContext(LocaleContext);
   const localized = typeof href === "string" ? localeHref(locale, href) : href;
-  return <Link href={localized} {...rest} />;
+  return (
+    <Link
+      href={localized}
+      prefetch={resolveLinkPrefetch(prefetch, typeof localized === "string" ? localized : null)}
+      {...rest}
+    />
+  );
 }
