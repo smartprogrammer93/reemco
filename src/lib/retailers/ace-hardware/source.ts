@@ -49,8 +49,11 @@ export const aceHardwareSource: RetailerSource = {
   sourceKind: "platform_api",
   politeness: resolvePoliteness({
     ...API_POLITENESS,
-    requestsPerMinute: 15,
-    minGapMs: 3000,
+    requestsPerMinute: 10,
+    minGapMs: 6000,
+    maxAttempts: 6,
+    backoffBaseMs: 15000,
+    backoffMaxMs: 10 * 60 * 1000,
     // ACE answers 429 to any User-Agent that names a bot or a crawler; this
     // honest Reemco agent string is accepted.
     userAgent: "Reemco/1.0 (+https://ns539626.ip-144-217-72.net)",
