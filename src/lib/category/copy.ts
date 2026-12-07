@@ -53,6 +53,9 @@ export interface CategoryCopy {
   browseOther: string;
   /** Facet labels, keyed by the results facet ids. */
   facet: Record<string, string>;
+  /** What the facet numbers count: the cards this page loads, not the whole
+   *  category. Stated so the number is not read as a category total. */
+  facetBasis: string;
   faq: readonly FaqItem[];
 }
 
@@ -93,6 +96,7 @@ const en: CategoryCopy = {
     warranty: "Official warranty only",
     delivery: "Delivery today",
   },
+  facetBasis: "Counts are within the products shown on this page.",
   faq: [
     {
       question: "Is the warranty valid in Kuwait?",
@@ -154,6 +158,7 @@ const ar: CategoryCopy = {
     warranty: "ضمان الوكيل فقط",
     delivery: "توصيل اليوم",
   },
+  facetBasis: "الأعداد ضمن المنتجات المعروضة في هذه الصفحة.",
   faq: [
     {
       question: "هل الضمان ساري في الكويت؟",
