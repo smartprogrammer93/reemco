@@ -47,7 +47,7 @@ export default function LocaleToggle({
   const searchParams = useSearchParams();
   // The hooks are the trigger: a client navigation re-renders this link, and
   // the live browser address (which keeps the `/ar` prefix) builds the target.
-  const routeKey = `${pathname}?${searchParams.toString()}`;
+  const routeKey = `${pathname ?? ""}?${searchParams?.toString() ?? ""}`;
   const href = hydrated
     ? localeSwitchHref(locale, `${window.location.pathname}${window.location.search}`)
     : switchHref ?? localeSwitchHref(locale, routeKey);

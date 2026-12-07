@@ -64,7 +64,7 @@ export default function SiteHeader({
   // client navigation is what makes this component render again. The browser
   // address is the source that keeps the `/ar` prefix the proxy strips from
   // the render graph.
-  const routeKey = `${pathname}?${searchParams.toString()}`;
+  const routeKey = `${pathname ?? ""}?${searchParams?.toString() ?? ""}`;
   const path = hydrated ? stripLocalePrefix(window.location.pathname) : initialPath;
   const query = hydrated
     ? new URLSearchParams(window.location.search).get("q") ?? ""
