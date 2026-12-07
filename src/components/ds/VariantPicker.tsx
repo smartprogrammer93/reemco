@@ -80,7 +80,7 @@ export function VariantPicker({
                   }
                   style={group.kind === "swatch" ? { backgroundColor: option.swatch ?? "#d6c7b4" } : undefined}
                 >
-                  {group.kind === "chip" ? option.label : <span className="sr-only">{option.label}</span>}
+                  {group.kind === "chip" ? <bdi dir="ltr">{option.label}</bdi> : <span className="sr-only">{option.label}</span>}
                   {disabled && (
                     <span aria-hidden className="absolute left-0 top-1/2 h-px w-full -rotate-[12deg] bg-line-strong" />
                   )}
