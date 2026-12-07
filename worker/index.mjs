@@ -72,7 +72,7 @@ const [
   { createPgCatalogDb },
   { applyMigrations },
   { enqueueDueJobs, releaseOrphanedJobs },
-  { runDueJobs, registerSources, backfillCommercialPolicies },
+  { runDueJobs, registerSources, backfillCommercialPolicies, backfillPriceRules },
   { registeredSources },
   { processPendingImages, requeueTransientImageFailures },
   { runMatcherRematchIfNeeded },
@@ -192,6 +192,11 @@ async function main() {
   // current from here on; this closes the gap without waiting a day.
   const backfilled = await backfillCommercialPolicies(db, sources);
   log("commercial-policy-backfilled", { offers: backfilled });
+
+  // REEA-1846 — placeholder prices and implausible offers are withheld from
+  // every shopper surface. This re-run covers the catalog stored before the
+  // rules; sweeps apply the same rules to new offers.
+  log("price-rules-backfilled", await backfillPriceRules(db, sources));
 
   if (mode === "--check") {
     log("db-ok", { sources: sources.length });
