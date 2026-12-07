@@ -238,20 +238,31 @@ async function resolveLegacyProductId(db: CatalogDb, slug: string): Promise<stri
     ...new Set([...modelIdentityTokens(slug), ...modelIdentityTokens(words)]),
   ];
   if (tokens.length > 0) {
-    const { rows } = await db.query<{ product_id: string }>(
+    // Exact identity first: the unique index answers it without a scan.
+    const exact = await db.query<{ product_id: string }>(
       `select pi.product_id
          from product_identities pi
          join products p on p.id = pi.product_id and p.status <> 'archived'
         where pi.normalized = any($1::text[])
-           or exists (
-                select 1 from unnest($1::text[]) t
-                 where pi.normalized like '%' || t
-              )
-        order by (pi.normalized = any($1::text[])) desc, length(pi.normalized) desc
         limit 1`,
       [tokens],
     );
-    if (rows[0]) return rows[0].product_id;
+    if (exact.rows[0]) return exact.rows[0].product_id;
+    // A hyphenated code can arrive truncated ("N59-512-SLV" inside
+    // "WKL-N59-512-SLV"), so accept the longest stored suffix.
+    const suffix = await db.query<{ product_id: string }>(
+      `select pi.product_id
+         from product_identities pi
+         join products p on p.id = pi.product_id and p.status <> 'archived'
+        where exists (
+                select 1 from unnest($1::text[]) t
+                 where pi.normalized like '%' || t
+              )
+        order by length(pi.normalized) desc
+        limit 1`,
+      [tokens],
+    );
+    if (suffix.rows[0]) return suffix.rows[0].product_id;
   }
   const key = titleAliasKey(words);
   if (key === "") return null;
