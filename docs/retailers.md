@@ -127,7 +127,7 @@ platform or retailer API, sitemap or schema.org JSON.
 | Jarir Kuwait | jarir.com/kw-en | Constructor `browse/group_id/all` | Structured JSON (the storefront's own search provider) | 1 request / 2 s, 20/min, concurrency 1 | Constructor host is outside the storefront zone | 10,000 items on the browse feed, 100% image, 100% MPN/GTIN on the captured page |
 | Sultan Center | sultan-center.com | `mobile/api/menu` + `mobile/api/products` | App API JSON, category-scoped | 1 request / 2.5 s, 20/min, concurrency 1 | `Disallow:` empty | 146 leaf categories; 13,833 catalog rows (the app's own total); category sample 100 rows, 99% image, 100% SKU |
 | Lulu Kuwait | gcc.luluhypermarket.com | storefront nav + listing/product pages (sitemap fallback) | Headless Chromium | 1 request / 8 s, 6/min, concurrency 1 | `User-agent: *` allows the storefront; the WAF blocks some datacenter egresses | nav → listing cards; the captured listing page carries a photo and a 3-decimal KWD price per card |
-| Next Store | nextstore.com.kw | category nav + listing pages + product JSON-LD | Headless Chromium | 1 request / 6 s, 10/min, concurrency 1 | Magento `Disallow` list only | no sitemap (404); 12 priced cards per listing page, 100% image on the captured page; PDP JSON-LD carries name, image, KWD price, availability and MPN |
+| Next Store | nextstore.com.kw | category nav + listing pages + product JSON-LD (**disabled**) | Headless Chromium | 1 request / 6 s, 10/min, concurrency 1 | Magento `Disallow` list only | `/sitemap_index.xml` exists (9,158 product/category URLs, 4,586 image-sitemap entries) but carries no price; 12 priced cards per listing page, 100% image on the captured page; PDP JSON-LD carries name, image, KWD price, availability and MPN — all blocked from the box's egress |
 | Nest | neststores.com | `/products.json?limit=250&page=N` | Shopify JSON | 1 request / 2.5 s, 20/min, concurrency 1 | Shopify `Allow: /` for public product/collection pages | 297 items on the first page, 100% image, 100% SKU |
 
 Source notes:
@@ -161,20 +161,29 @@ Source notes:
   256 MiB of shared memory; the XML sitemap pages read fine. If the listing
   pages also fail, Lulu is a documented post-launch block, and the
   parser/fixtures are ready for the moment the browser paints them.
-- **Next Store:** no sitemap; the storefront's own category navigation is the
+- **Next Store (disabled):** the storefront's own category navigation is the
   enumeration, and the listing page's toolbar distinguishes a category from a
   product page. The product page's JSON-LD supplies the identifier and
   availability; the listing card has no stock marker, so the refresh is what
-  corrects it. The box's Chromium launches, but Cloudflare answers HTTP 403 to
-  the whole zone from the box's IP (`Sorry, you have been blocked`), so the
-  ingester records that block explicitly; Next Store is a documented
-  post-launch block.
+  corrects it. The source is registered but disabled because Cloudflare's WAF
+  blocks the box's egress IP (`144.217.72.236`) with its block page — not a
+  challenge, so the browser has nothing to solve — on every path. Measured on
+  2026-12-07: `/api/echo` reports `cloudflare WAF block (not a challenge) on
+  www.nextstore.com.kw` for the Chromium tier, the challenge handshake ends on
+  HTTP 403, and `/api/image` cannot fetch even
+  `https://www.nextstore.com.kw/media/logo/stores/1/logo.png` (29 KB, 200 to a
+  non-blocked egress). A sitemap does exist at `/sitemap_index.xml` (the older
+  "no sitemap" note was wrong), but a sitemap carries URLs, titles and images,
+  not prices, and the priced product pages are blocked. Re-admit when the zone
+  stops blocking the box (or a feed arrives); the parser, fixtures and tests
+  are ready.
 - **Nest:** a Shopify storefront; the platform's `/products.json` is the
   structured source the plan prefers over a sitemap walk.
 
 The registry now carries 15 Kuwait catalog ingesters: the six Shopify stores
 from REEA-1780, these six, and Xcite, Eureka and Best Al-Yousifi (landed in
-parallel).
+parallel). Fourteen are enabled for the scheduler; Next Store stays registered
+with its parser and fixtures but is disabled until its zone serves the box.
 
 ### Relays removed
 
@@ -183,7 +192,8 @@ from the collector: the Next Store, Lulu, Ounass and Nest lanes now answer
 through the challenge handshake and the local Chromium tier only, and the
 `/api/echo` relay cell was removed with the tier. The Lulu and Next Store
 ingesters never used a relay — they read the storefront directly through the
-browser.
+browser. Next Store is now disabled (see above) because that direct read is
+what its zone blocks.
 
 ### Not built
 

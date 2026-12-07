@@ -156,6 +156,13 @@ export interface RetailerSource {
   politeness: PolitenessConfig;
   /** Store-wide commercial rules the retailer publishes, applied to its offers. */
   policy: CommercialPolicy;
+  /**
+   * Whether the scheduler should enqueue this source. A registered source that
+   * its zone makes unreachable (plan §3.2: drop a retailer that cannot supply
+   * structured data) stays registered with its parser and fixtures, but is
+   * disabled so it cannot show up as an enabled-but-empty lane.
+   */
+  enabled?: boolean;
   /** Full catalog sweep, streamed so a large catalog never has to fit in memory. */
   listProducts(ctx: IngestContext): AsyncIterable<RawProduct>;
   getProduct(ref: ProductRef, ctx: IngestContext): Promise<RawProduct | null>;

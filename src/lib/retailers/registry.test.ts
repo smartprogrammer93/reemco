@@ -54,6 +54,13 @@ describe("Kuwait retailer registry", () => {
     expect(sourceFor("next-store")?.sourceKind).toBe("headless");
   });
 
+  it("keeps Next Store registered but disabled while its zone blocks the box", () => {
+    expect(sourceFor("next-store")?.enabled).toBe(false);
+    for (const slug of SLUGS.filter((slug) => slug !== "next-store")) {
+      expect(sourceFor(slug)?.enabled ?? true, `${slug} stays enabled`).toBe(true);
+    }
+  });
+
   it("returns null for a store that is not registered", () => {
     expect(sourceFor("carrefour")).toBeNull();
   });

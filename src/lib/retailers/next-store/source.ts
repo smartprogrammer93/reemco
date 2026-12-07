@@ -2,12 +2,19 @@
  * Next Store (nextstore.com.kw) — headless Chromium over the Magento category
  * tree and product pages.
  *
- * The storefront answers plain clients with Cloudflare's block page and has no
- * sitemap, so the ingester reads its own category navigation, walks each
- * category's listing pages (12 products per page) and parses the product cards.
- * Product pages carry a schema.org Product record, which the hourly refresh
- * reads. Requests are serialized by the headless client and spaced by the
- * declared politeness; robots.txt is read through the worker's polite fetcher.
+ * The storefront's own navigation enumerates the catalog: each category listing
+ * page carries 12 priced cards, and product pages carry a schema.org Product
+ * record for the hourly refresh. Requests are serialized by the headless client
+ * and spaced by the declared politeness; robots.txt is read through the
+ * worker's polite fetcher.
+ *
+ * The source is registered but disabled: Cloudflare's WAF answers the box's
+ * egress IP with the block page (not a challenge, so there is nothing for the
+ * browser to solve) on every path, including `/media/` images. The sitemap at
+ * `/sitemap_index.xml` exists, but a sitemap carries no price and the product
+ * pages that do are blocked. The parser and fixtures stay ready for the day the
+ * zone stops blocking the box (or a feed arrives); until then the lane must not
+ * count as an enabled-but-empty retailer (plan §3.2).
  */
 import type { IngestContext, OfferRef, ProductRef, RawProduct, RetailerSource } from "@/lib/retailers/types";
 import { HEADLESS_POLITENESS, resolvePoliteness } from "@/lib/retailers/politeness";
@@ -55,6 +62,7 @@ export const nextStoreSource: RetailerSource = {
   currency: "KWD",
   baseUrl: BASE_URL,
   sourceKind: "headless",
+  enabled: false,
   politeness: POLITENESS,
   policy: {
     paymentMethods: ["knet", "card", "tabby", "cod"],

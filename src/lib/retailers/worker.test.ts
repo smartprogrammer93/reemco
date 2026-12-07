@@ -82,6 +82,19 @@ function withHonorPrice(payload: unknown, price?: string): unknown {
 }
 
 describe("ingest worker", () => {
+  it("registers a source that its zone blocks as disabled, so no sweep is queued", async () => {
+    const blocked: RetailerSource = { ...blinkSource, slug: "blocked-store", enabled: false };
+    await registerSources(db, [blocked]);
+    const { rows } = await db.query<{ enabled: boolean }>(
+      "select enabled from retailers where slug = $1",
+      ["blocked-store"],
+    );
+    expect(rows[0]?.enabled).toBe(false);
+
+    const scheduled = await enqueueDueJobs(db, { now: new Date("2026-12-06T09:00:00Z") });
+    expect(scheduled.full).toBe(1); // Blink only; blocked-store is skipped.
+  });
+
   it("runs a Blink full sweep end to end and logs the run", async () => {
     const { fetchImpl, calls } = blinkFetch();
     let clock = 0;

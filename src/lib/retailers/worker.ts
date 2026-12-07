@@ -97,7 +97,7 @@ function seedFor(source: RetailerSource) {
     baseUrl: source.baseUrl,
     sourceKind: source.sourceKind,
     politeness: source.politeness,
-    enabled: true,
+    enabled: source.enabled ?? true,
   };
 }
 
