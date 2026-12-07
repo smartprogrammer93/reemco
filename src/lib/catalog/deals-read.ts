@@ -10,6 +10,7 @@
  * Read-only: no retailer fetch happens on this path.
  */
 import type { CatalogDb } from "@/lib/catalog/db";
+import { CRAWL_SHELF_TTL_MS } from "@/lib/crawl-shelf";
 import {
   MIN_VALIDATED_DROP_PERCENT,
   validatedDrops,
@@ -110,8 +111,65 @@ function categoryOf(row: ProductRow): CatalogCategoryRef | null {
  * One deal per product, biggest validated drop first. `total` is the whole
  * validated set (after the category filter) before the limit, so the page's
  * "View all N drops" count is honest.
+ *
+ * REEA-1843 — the read runs behind a bounded shelf. Every surface that shows
+ * drops (home, `/deals`, `/price-drops`, `/api/catalog/deals`) pays the same
+ * validated-price scan, which measured 1.7–3.8 s on an idle box and far more
+ * while the ingest queue is writing: that scan, not any client request, is
+ * what held the home and deals documents open for 7–13 s and kept them from
+ * reaching network idle inside the 10 s budget. The shelf window is the SAME
+ * approved bounded-staleness window the response headers already promise
+ * (CRAWL_SHELF_TTL_MS, s-maxage/stale-while-revalidate), so a cached answer
+ * is never older than the edge header says it may be, and the page keeps
+ * printing the catalog's real `catalogUpdatedAt` and each drop's own
+ * observation time.
  */
+const DEALS_SHELF_MAX_MS = 300_000;
+const dealsShelf = new Map<string, { at: number; read: DealsRead }>();
+const dealsRefreshing = new Set<string>();
+/** Shelf entries are per catalog handle, so a test catalog never reads another
+ *  catalog's rows (production has one handle, so this is one shared shelf). */
+const dbIds = new WeakMap<object, number>();
+let nextDbId = 1;
+
+function dealsShelfKey(db: CatalogDb, options: DealsOptions): string {
+  let id = dbIds.get(db as object);
+  if (id === undefined) {
+    id = nextDbId++;
+    dbIds.set(db as object, id);
+  }
+  const limit = Math.max(1, Math.min(options.limit ?? 20, 100));
+  return `${id}|${limit}|${options.categorySlug ?? ""}|${options.minDropPercent ?? ""}`;
+}
+
+/** Test helper: drop the shelf. */
+export function resetDealsShelf(): void {
+  dealsShelf.clear();
+  dealsRefreshing.clear();
+}
+
 export async function readDeals(db: CatalogDb, options: DealsOptions): Promise<DealsRead> {
+  const key = dealsShelfKey(db, options);
+  const nowMs = Date.now();
+  const hit = dealsShelf.get(key);
+  if (hit && nowMs - hit.at <= DEALS_SHELF_MAX_MS) {
+    if (nowMs - hit.at > CRAWL_SHELF_TTL_MS && !dealsRefreshing.has(key)) {
+      // Past the fresh window: serve the shelf now and revalidate behind the
+      // response, so the document never waits on the scan again.
+      dealsRefreshing.add(key);
+      void loadDeals(db, options)
+        .then((read) => dealsShelf.set(key, { at: Date.now(), read }))
+        .catch(() => undefined)
+        .finally(() => dealsRefreshing.delete(key));
+    }
+    return hit.read;
+  }
+  const read = await loadDeals(db, options);
+  dealsShelf.set(key, { at: Date.now(), read });
+  return read;
+}
+
+async function loadDeals(db: CatalogDb, options: DealsOptions): Promise<DealsRead> {
   const limit = Math.max(1, Math.min(options.limit ?? 20, 100));
   const floor = options.minDropPercent ?? MIN_VALIDATED_DROP_PERCENT;
   const drops = await validatedDrops(db, { now: options.now, minDropPercent: floor });
