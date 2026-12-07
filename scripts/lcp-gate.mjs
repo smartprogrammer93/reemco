@@ -240,9 +240,9 @@ function record(rows, source) {
   return problems.length === 0 ? 0 : 1;
 }
 
-async function measureSurfaces(browser, base) {
+async function measureSurfaces(browser, base, surfaces) {
   const rows = [];
-  for (const surface of SURFACES) {
+  for (const surface of surfaces) {
     const samples = [];
     let element = "";
     for (let i = 0; i < RUNS_ARG; i++) {
@@ -284,6 +284,15 @@ async function main() {
   let cacheDir = null;
   try {
     const base = BASE_ARG ? BASE_ARG.replace(/\/$/, "") : null;
+    // The local fixture has no catalog Postgres: the product route resolves
+    // no catalog row and renders the 404 shell. Measure it only when a
+    // catalog is actually reachable (a real DATABASE_URL or --base), and say
+    // so instead of pinning a 404 against the product budget.
+    const hasCatalog = Boolean(process.env.DATABASE_URL) || Boolean(base);
+    const surfaces = SURFACES.filter((surface) => surface.name !== "product" || hasCatalog);
+    if (!hasCatalog) {
+      log("LCP: surface=product status=SKIP reason=no-catalog (local fixture has no DATABASE_URL)");
+    }
     if (!base) {
       await buildArtifact();
       cacheDir = mkdtempSync(path.join(tmpdir(), "reemco-lcp-"));
@@ -291,7 +300,7 @@ async function main() {
       server = await startServer(port, cacheDir);
     }
     browser = await launchBrowser();
-    const rows = await measureSurfaces(browser, base ?? server.base);
+    const rows = await measureSurfaces(browser, base ?? server.base, surfaces);
     return record(rows, base ?? server.base);
   } catch (err) {
     fail(`LCP gate could not measure: ${err.message}`);
