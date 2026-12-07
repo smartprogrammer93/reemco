@@ -106,6 +106,19 @@ describe("catalog PDP identity", () => {
     expect(identity!.offers.every((offer) => typeof offer.collectedAt === "string")).toBe(true);
   });
 
+  it("paints the stored rendition the image worker actually serves", async () => {
+    const { monitorId } = await seedTwoProducts();
+    const sha = "a".repeat(32);
+    await catalog.db.query(
+      `update images set status = 'stored', stored_path = $2, sha = $2, renditions = $3::jsonb
+        where product_id = $1`,
+      [monitorId, sha, JSON.stringify({ 160: 10, 320: 20, 640: 40 })],
+    );
+    const identity = await readCatalogIdentity(monitorId, catalog.db);
+    // The bare /img/<sha> path 404s; the served file is <sha>-<w>.webp.
+    expect(identity!.image).toBe(`/img/${sha}-640.webp`);
+  });
+
   it("resolves a catalog slug to the same product", async () => {
     const { monitorId, monitorSlug } = await seedTwoProducts();
     const bySlug = await readCatalogIdentity(monitorSlug, catalog.db);

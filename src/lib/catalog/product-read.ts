@@ -11,6 +11,7 @@
  */
 import type { CatalogDb } from "@/lib/catalog/db";
 import { dropPercentOf, kwd3ToFils } from "@/lib/catalog/kwd";
+import { renditionUrl } from "@/lib/images/paths";
 import {
   validatedDrops,
   type ValidatedDrop,
@@ -151,6 +152,7 @@ interface ImageRow {
   id: string;
   source_url: string;
   stored_path: string | null;
+  renditions: Record<string, number> | string | null;
   position: number;
   retailer_slug: string;
 }
@@ -178,10 +180,32 @@ function ageHours(observedAt: string, now: Date): number {
   return (now.getTime() - new Date(observedAt).getTime()) / (60 * 60 * 1000);
 }
 
-/** `stored_path` is a site-relative path served by the image service. */
-function imageUrl(sourceUrl: string, storedPath: string | null): string {
+/**
+ * The stored photo a shopper's browser can actually request. `stored_path` is
+ * the content hash, so the bare `/img/<sha>` path 404s: the image worker only
+ * writes `<sha>-<width>.webp` (plan §3.4). Return the largest rendition it
+ * recorded, else the 640 px one the worker always produces.
+ */
+function imageUrl(
+  sourceUrl: string,
+  storedPath: string | null,
+  renditions: Record<string, number> | string | null,
+): string {
   if (!storedPath) return sourceUrl;
-  return storedPath.startsWith("/") ? storedPath : `/img/${storedPath}`;
+  if (storedPath.startsWith("/img/") && storedPath.endsWith(".webp")) return storedPath;
+  let widths: Record<string, number> = {};
+  if (renditions) {
+    try {
+      widths = typeof renditions === "string" ? JSON.parse(renditions) : renditions;
+    } catch {
+      widths = {};
+    }
+  }
+  const available = Object.keys(widths)
+    .map(Number)
+    .filter((width) => Number.isFinite(width) && Number(widths[String(width)]) > 0);
+  const width = available.length > 0 ? Math.max(...available) : 640;
+  return renditionUrl(storedPath, width);
 }
 
 async function loadProduct(db: CatalogDb, idOrSlug: string): Promise<ProductRow | null> {
@@ -243,7 +267,7 @@ export async function readProduct(
   if (!product) return null;
 
   const images = await db.query<ImageRow>(
-    `select i.id, i.source_url, i.stored_path, i.position, r.slug as retailer_slug
+    `select i.id, i.source_url, i.stored_path, i.renditions, i.position, r.slug as retailer_slug
        from images i
        join retailers r on r.id = i.retailer_id
       where i.product_id = $1
@@ -357,7 +381,7 @@ export async function readProduct(
     },
     gallery: images.rows.map((image) => ({
       id: image.id,
-      url: imageUrl(image.source_url, image.stored_path),
+      url: imageUrl(image.source_url, image.stored_path, image.renditions),
       stored: image.stored_path != null,
       sourceUrl: image.source_url,
       retailerSlug: image.retailer_slug,
