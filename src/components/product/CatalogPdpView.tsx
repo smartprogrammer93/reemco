@@ -9,6 +9,7 @@ import { CatalogGallery, type GalleryShot } from "@/components/product/CatalogGa
 import ShareMenu from "@/components/ShareMenu";
 import { categoryArtOf } from "@/lib/category-art";
 import type { CatalogOffer, CatalogProductDetail } from "@/lib/catalog/product-read";
+import { paintedOffers } from "@/lib/product/offers";
 import type { HistoryWindow, PriceHistoryRead } from "@/lib/catalog/history-read";
 import { goHrefForOffer } from "@/lib/go";
 import { proxiedImageSrc } from "@/lib/image-proxy";
@@ -220,15 +221,6 @@ function Specs({ detail, locale }: { detail: CatalogProductDetail; locale: Local
   );
 }
 
-function distinctRetailerOffers(offers: CatalogOffer[]): CatalogOffer[] {
-  const seen = new Set<string>();
-  return offers.filter((offer) => {
-    if (seen.has(offer.retailer.slug)) return false;
-    seen.add(offer.retailer.slug);
-    return true;
-  });
-}
-
 function Offers({
   detail,
   locale,
@@ -242,7 +234,7 @@ function Offers({
   copy: ReturnType<typeof productCopy>;
   probe: string | null;
 }) {
-  const rows = distinctRetailerOffers(detail.offers);
+  const rows = paintedOffers(detail);
   if (rows.length === 0) return null;
   return (
     <section className="flex flex-col gap-3" aria-labelledby="pdp-offers">
@@ -445,7 +437,10 @@ export function CatalogPdpView({
   });
   const selected = variants.find((variant) => variant.detail.product.id === selectedId) ?? base;
   const groups = buildGroups(variants, copy);
-  const best = selected.detail.offers.find((offer) => offer.id === selected.detail.bestOfferId) ?? null;
+  const best =
+    selected.detail.offers.find((offer) => offer.id === selected.detail.bestOfferId) ??
+    selected.detail.offers[0] ??
+    null;
   const category = selected.detail.product.category;
   const similarHref = localeHref(locale, category ? `/c/${encodeURIComponent(category.slug)}` : "/");
   const noOffers = selected.detail.offers.length === 0;

@@ -56,7 +56,9 @@ function normalizedOf(product: CatalogSearchProduct): NormalizedProduct {
     scope: scopeOf(product),
     // Every row came from a Kuwait retailer with a fresh in-stock offer.
     marketTier: "in_market",
-    kwServingRetailers: product.storeCount,
+    // The card quotes every store that carries this product, in stock or
+    // not; the product page lists the same set with its stock badges.
+    kwServingRetailers: product.allStoreCount,
   };
 }
 

@@ -10,6 +10,7 @@ import { localeHref } from "@/lib/locale-url";
 import { siteOrigin } from "@/lib/site-origin";
 import { buildProductStructuredData, serializeJsonLd } from "@/lib/structured-data";
 import { fill, type Locale } from "@/lib/i18n";
+import { paintedOffers } from "@/lib/product/offers";
 import { productCopy } from "@/lib/product/copy";
 import type { SavedProduct } from "@/lib/shopper-list";
 import type { NormalizedProduct } from "@/types/product";
@@ -155,9 +156,11 @@ function variantDataOf(
     title,
     brand: detail.product.brand ?? "",
     ...(image ? { image: proxiedImageSrc(image) ?? image } : {}),
-    offers: detail.offers.map((offer) => ({
+    offers: paintedOffers(detail).map((offer) => ({
       merchant: offer.retailer.name,
-      price: Number(offer.priceKwd),
+      // The page quotes the total including delivery, so the Offer node does
+      // too — never a lower listed price than the buybox shows.
+      price: Number(offer.totalKwd),
       currency: "KWD",
       url: offer.sourceUrl,
       inStock: offer.inStock,

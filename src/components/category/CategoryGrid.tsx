@@ -24,6 +24,7 @@ export function CategoryGrid({ view }: { view: CategoryView }) {
             price={card.price}
             was={card.was}
             stores={card.stores}
+            storeCount={card.storeCount}
             imageSrc={card.imageSrc}
             imageAlt={card.imageAlt}
             fallbackSrc={card.fallbackSrc}

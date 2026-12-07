@@ -25,12 +25,8 @@ vi.mock("next/headers", () => ({
     new Headers(state.localeHeader ? { "x-locale": state.localeHeader } : {}),
 }));
 
-// The PDP head is pinned on URL shape, not live data: the resolver is stubbed
-// so the canonical string is the only thing under test here.
-vi.mock("@/lib/pdp-page-data", () => ({
-  loadPdpPageData: async () => null,
-}));
-
+// The PDP head is pinned on URL shape, not catalog data: with no catalog on
+// this test host the canonical is derived from the requested identity.
 import { generateMetadata as resultsMetadata } from "@/app/results/page";
 import { generateMetadata as productMetadata } from "@/app/product/[productId]/page";
 import { DEFAULT_SITE_ORIGIN } from "@/lib/site-origin";

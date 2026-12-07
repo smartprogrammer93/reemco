@@ -520,7 +520,7 @@ const en = {
   // REEA-1189 — per-product page metadata. {title} product, {country} market.
   productMetaTitle: "{title} prices in {country} - Reemco",
   productMetaDescription:
-    "Compare live prices, stock and retailer offers for {title} in {country}. Offers are collected the moment the page loads.",
+    "Compare prices, stock and retailer offers for {title} in {country}. Every offer comes from a Kuwait store, with the total price and when we last checked it.",
   // REEA-1069 — Direction A "Shelf" chrome (design pack REEA-1055).
   brandHomeAria: "Reemco home",
   wordmark: "reemco",
@@ -1133,7 +1133,7 @@ const ar: typeof en = {
   // REEA-1189 — Arabic per-product page metadata, written in Arabic.
   productMetaTitle: "{title} — أسعار في {country} - ريمكو",
   productMetaDescription:
-    "قارن الأسعار والتوافر وعروض المتاجر لـ{title} في {country}. تُجمع العروض لحظة فتح الصفحة.",
+    "قارن الأسعار والتوافر وعروض المتاجر لـ{title} في {country}. كل عرض من متجر كويتي، مع السعر الإجمالي ووقت آخر تحقق لنا منه.",
   // REEA-1069 — Arabic Direction A "Shelf" chrome, designed in Arabic (not a
   // mirrored afterthought): price order, timestamps, status labels and CTAs
   // follow the signed REEA-1055 RTL checklist.

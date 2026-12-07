@@ -97,7 +97,11 @@ export interface CatalogSearchProduct {
   imageUrl: string | null;
   storedImage: boolean;
   offers: CatalogSearchOffer[];
+  /** Distinct Kuwait retailers with a fresh in-stock offer (ranking signal). */
   storeCount: number;
+  /** Distinct Kuwait retailers with any offer row, in stock or not — the
+   *  count the results card quotes and the product page lists. */
+  allStoreCount: number;
   offerCount: number;
   lowestPriceKwd: string;
   lowestTotalKwd: string;
@@ -429,6 +433,31 @@ async function offerRows(
   return rows;
 }
 
+/**
+ * Distinct Kuwait retailers with a catalog offer row for each product —
+ * in-stock or not, fresh or stale. This is the one store-count definition the
+ * results card and the product page share, so a card's "at N stores" can
+ * never promise a store the PDP does not list.
+ */
+async function allStoreCounts(
+  db: CatalogDb,
+  ids: readonly string[],
+): Promise<Map<string, number>> {
+  const map = new Map<string, number>();
+  if (ids.length === 0) return map;
+  const { rows } = await db.query<{ product_id: string; store_count: number }>(
+    `select o.product_id, count(distinct o.retailer_id)::int as store_count
+       from offers o
+       join retailers r
+         on r.id = o.retailer_id and r.enabled and r.country = 'KW' and r.currency = 'KWD'
+      where o.product_id = any($1::uuid[])
+      group by o.product_id`,
+    [ids],
+  );
+  for (const row of rows) map.set(row.product_id, row.store_count);
+  return map;
+}
+
 async function imageRows(db: CatalogDb, ids: readonly string[]): Promise<Map<string, ImageRow>> {
   const map = new Map<string, ImageRow>();
   if (ids.length === 0) return map;
@@ -633,9 +662,10 @@ export async function searchCatalog(
     ? await storeCandidateRows(db, retailer.id, now, candidateLimit)
     : await candidateRows(db, query, brandFilter, candidateLimit);
   const ids = candidates.map((row) => row.id);
-  const [offers, images] = await Promise.all([
+  const [offers, images, allStores] = await Promise.all([
     offerRows(db, ids, now, retailer?.id ?? null),
     imageRows(db, ids),
+    allStoreCounts(db, ids),
   ]);
   const offersByProduct = new Map<string, OfferRow[]>();
   for (const offer of offers) {
@@ -704,6 +734,7 @@ export async function searchCatalog(
       storedImage: Boolean(image?.sha),
       offers: mappedOffers,
       storeCount,
+      allStoreCount: allStores.get(row.id) ?? 0,
       offerCount: mappedOffers.length,
       lowestPriceKwd: lowest.priceKwd,
       lowestTotalKwd: lowest.totalKwd,

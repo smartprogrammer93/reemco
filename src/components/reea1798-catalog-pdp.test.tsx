@@ -351,3 +351,77 @@ describe("catalog product page variants", () => {
     expect(chip?.getAttribute("title")).toBe("Out of stock at Kuwait stores");
   });
 });
+
+function jsonLdOf(container: HTMLElement): Record<string, unknown> | null {
+  const script = container.querySelector('script[type="application/ld+json"]');
+  if (!script?.textContent) return null;
+  return JSON.parse(script.textContent) as Record<string, unknown>;
+}
+
+describe("catalog product page — out of stock and structured data", () => {
+  it("keeps the freshness line and the price with an out-of-stock badge", () => {
+    const outOfStock: CatalogProductDetail = {
+      ...detail,
+      offers: detail.offers.map((offer) => ({ ...offer, inStock: false })),
+      bestOfferId: null,
+      bestTotalKwd: null,
+      inStockOfferCount: 0,
+    };
+    const { container } = render(
+      <CatalogPdp detail={outOfStock} history={history} similar={similar} locale="en" nowMs={NOW_MS} />,
+    );
+    const text = container.textContent ?? "";
+    expect(text).toMatch(/Prices from 3 Kuwait stores · updated/);
+    expect(text).toContain("Out of stock");
+    // The cheapest row still carries a price; the page never hides it.
+    expect(text).toContain("KD 431.400");
+    const node = jsonLdOf(container);
+    expect(node).not.toBeNull();
+    const aggregate = node!.aggregateOffer as Record<string, unknown>;
+    expect(aggregate.availability).toBe("https://schema.org/OutOfStock");
+    expect(aggregate.lowPrice).toBe(431.4);
+    expect(aggregate.offerCount).toBe(3);
+  });
+
+  it("never quotes an out-of-stock row as the structured-data price", () => {
+    // The board's S26 case: one retailer, a cheaper out-of-stock row.
+    const wibi = {
+      ...detail.offers[0],
+      id: "wibi-best",
+      retailer: { slug: "wibi", name: "Wibi" },
+      sourceUrl: "https://wibi.com.kw/products/s26",
+      priceKwd: "289.900",
+      deliveryFeeKwd: "0.000",
+      totalKwd: "289.900",
+      inStock: true,
+    };
+    const wibiOut = {
+      ...wibi,
+      id: "wibi-out",
+      priceKwd: "269.900",
+      totalKwd: "269.900",
+      inStock: false,
+    };
+    const s26: CatalogProductDetail = {
+      ...detail,
+      offers: [wibi, wibiOut],
+      bestOfferId: "wibi-best",
+      bestTotalKwd: "289.900",
+      offerCount: 2,
+      inStockOfferCount: 1,
+      storeCount: 1,
+    };
+    const { container } = render(
+      <CatalogPdp detail={s26} history={history} similar={[]} locale="en" nowMs={NOW_MS} />,
+    );
+    const node = jsonLdOf(container);
+    expect(node).not.toBeNull();
+    const aggregate = node!.aggregateOffer as Record<string, unknown>;
+    // One painted offer row (Wibi), at the price the buybox shows.
+    expect(aggregate.offerCount).toBe(1);
+    expect(aggregate.lowPrice).toBe(289.9);
+    expect(aggregate.availability).toBe("https://schema.org/InStock");
+    expect(String(node!.description)).toContain("289.9");
+    expect(String(node!.description)).not.toContain("269.9");
+  });
+});

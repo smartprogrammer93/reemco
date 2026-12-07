@@ -334,15 +334,25 @@ export function buildProductStructuredData(
   }
   if (eligible.length === 0) return null;
 
-  const cheapest = eligible.reduce((best, row) =>
+  // The price range covers every painted row; the "from" figure is the
+  // cheapest row a shopper can actually buy now. An out-of-stock row keeps
+  // its Offer node (with OutOfStock availability) but never sets the headline
+  // price — a 269.900 phantom must not be quoted for a page that sells at
+  // 289.900.
+  const currency = eligible[0].offer.currency.trim().toUpperCase();
+  const sameCurrency = eligible.filter(
+    (row) => row.offer.currency.trim().toUpperCase() === currency,
+  );
+  const buyable = sameCurrency.filter((row) => row.offer.inStock);
+  const priced = buyable.length > 0 ? buyable : sameCurrency;
+  const cheapest = priced.reduce((best, row) =>
     row.price < best.price ? row : best,
   );
-  const currency = cheapest.offer.currency.trim().toUpperCase();
   const price = roundPrice(cheapest.price, currency);
   // The node url is the page's canonical URL, not a rebuilt English one:
   // an Arabic PDP must describe the Arabic document it is embedded in.
   const url = safeHref(canonicalUrl) ?? productPageUrl(origin, product.productId);
-  const offersJson: OfferJsonLd[] = eligible.map(({ offer, observedAtMs, price }) => ({
+  const offersJson: OfferJsonLd[] = sameCurrency.map(({ offer, observedAtMs, price }) => ({
     "@type": "Offer",
     url: safeHref(offer.url) ?? url,
     price: roundPrice(price, offer.currency),
@@ -355,22 +365,18 @@ export function buildProductStructuredData(
     priceValidUntil: isoDate(observedAtMs + STRUCTURED_DATA_FRESHNESS_MS),
   }));
 
-  // The price range the SAME eligible rows span, in the currency the page
-  // quotes. Mixed-currency rows are excluded so one aggregate never adds
-  // KWD to a foreign figure.
-  const sameCurrency = eligible.filter(
-    (row) => row.offer.currency.trim().toUpperCase() === currency,
-  );
+  // One aggregate over the same painted rows. Mixed-currency rows are
+  // excluded so one aggregate never adds KWD to a foreign figure.
   const prices = sameCurrency.map((row) => roundPrice(row.price, currency));
   const aggregateOffer: AggregateOfferJsonLd = {
     "@type": "AggregateOffer",
-    lowPrice: Math.min(...prices),
+    lowPrice: Math.min(...priced.map((row) => roundPrice(row.price, currency))),
     highPrice: Math.max(...prices),
     priceCurrency: currency,
     offerCount: sameCurrency.length,
-    ...(sameCurrency.some((row) => row.offer.inStock)
-      ? { availability: `${SCHEMA_ORG}/InStock` }
-      : {}),
+    availability: buyable.length > 0
+      ? `${SCHEMA_ORG}/InStock`
+      : `${SCHEMA_ORG}/OutOfStock`,
   };
 
   const title = product.title?.trim() || product.productId;
@@ -387,11 +393,11 @@ export function buildProductStructuredData(
     "@type": "Product",
     name: fill(t.jsonLdProductName, { title, country: market }),
     description: fill(
-      offersJson.length === 1 ? t.jsonLdProductDescriptionOne : t.jsonLdProductDescription,
+      sameCurrency.length === 1 ? t.jsonLdProductDescriptionOne : t.jsonLdProductDescription,
       {
         title,
         country: market,
-        n: offersJson.length,
+        n: sameCurrency.length,
         price,
         cur: currency,
       },

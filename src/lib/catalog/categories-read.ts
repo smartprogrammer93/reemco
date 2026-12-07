@@ -26,14 +26,15 @@ export interface CategoryProduct {
   titleEn: string;
   titleAr: string | null;
   brand: string | null;
-  /** Kuwait stores with a fresh in-stock offer for this product. */
+  /** Kuwait retailers with an offer row, in stock or not — the same count
+   *  the product page lists. */
   storeCount: number;
   offerCount: number;
   lowestTotalKwd: string;
   imageUrl: string | null;
   /** The category this row belongs to (the page's own slug). */
   categorySlug: string;
-  /** Distinct Kuwait store names with a fresh in-stock offer. */
+  /** Distinct Kuwait store names with an offer row, in stock or not. */
   stores: string[];
   /** At least one fresh in-stock offer carries the official-agent warranty. */
   official: boolean;
@@ -177,7 +178,11 @@ export async function readCategory(
     image_url: string | null;
   }>(
     `select p.id, p.slug, coalesce(p.display_title, p.title_en) as title_en, p.title_ar, p.brand,
-            count(distinct o.retailer_id)::int as store_count,
+            (select count(distinct o2.retailer_id)::int
+               from offers o2
+               join retailers r2 on r2.id = o2.retailer_id
+              where o2.product_id = p.id
+                and r2.enabled and r2.country = 'KW' and r2.currency = 'KWD') as store_count,
             count(o.id)::int as offer_count,
             min((o.price_kwd + coalesce(o.delivery_fee_kwd, 0)))::numeric(12,3)::text as lowest_total_kwd,
             image.url as image_url
@@ -214,12 +219,16 @@ export async function readCategory(
       }>(
         `select o.product_id,
                 array_agg(distinct r.name) as stores,
-                bool_or(o.warranty_type = 'official') as official,
-                bool_or(coalesce(o.delivery_eta, '') ~* '(today|same[ -]?day|اليوم)') as delivery_today
+                bool_or(o.in_stock
+                  and o.fetched_at > $1::timestamptz - make_interval(hours => 48)
+                  and o.warranty_type = 'official') as official,
+                bool_or(o.in_stock
+                  and o.fetched_at > $1::timestamptz - make_interval(hours => 48)
+                  and coalesce(o.delivery_eta, '') ~* '(today|same[ -]?day|اليوم)') as delivery_today
            from offers o
            join retailers r on r.id = o.retailer_id
           where o.product_id = any($2::uuid[])
-            and ${KUWAIT_RETAILER} and ${FRESH_OFFERS}
+            and ${KUWAIT_RETAILER}
           group by o.product_id`,
         [now, productIds],
       )

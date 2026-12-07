@@ -22,6 +22,8 @@ export interface SimilarProduct {
   imageUrl: string | null;
   /** Lowest listed price among fresh, in-stock Kuwait offers. */
   priceKwd: string;
+  /** Distinct Kuwait retailers with an offer row, in stock or not — the
+   *  same count the product page lists. */
   storeCount: number;
 }
 
@@ -58,15 +60,16 @@ export async function readSimilarProducts(
        from products p
        join target t on t.category_id is not null and p.category_id = t.category_id
        join lateral (
-         select min(o.price_kwd)::text as lowest_price,
+         select (min(o.price_kwd) filter (
+                  where o.in_stock
+                    and o.fetched_at > $2::timestamptz - interval '${OFFER_MAX_AGE_HOURS} hours'
+                ))::text as lowest_price,
                 count(distinct o.retailer_id)::int as store_count
            from offers o
            join retailers r on r.id = o.retailer_id
             and r.enabled and r.country = 'KW' and r.currency = 'KWD'
           where o.product_id = p.id
-            and o.in_stock
-            and o.fetched_at > $2::timestamptz - interval '${OFFER_MAX_AGE_HOURS} hours'
-       ) agg on agg.store_count > 0
+       ) agg on agg.store_count > 0 and agg.lowest_price is not null
        left join lateral (
          select source_url, stored_path
            from images

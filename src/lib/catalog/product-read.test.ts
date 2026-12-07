@@ -108,7 +108,9 @@ describe("product detail read", () => {
     expect(product!.bestOfferId).toBe(blinkOfferId);
     expect(product!.bestTotalKwd).toBe("105.000");
     expect(product!.inStockOfferCount).toBe(3);
-    expect(product!.storeCount).toBe(2);
+    // Every Kuwait retailer with an offer row, including the out-of-stock
+    // Lulu row: the results card and the PDP quote the same store set.
+    expect(product!.storeCount).toBe(3);
   });
 
   it("returns the gallery, specs, warranty, payment and the validated was-price", async () => {
@@ -168,5 +170,34 @@ describe("product detail read", () => {
     await seedProduct();
     expect(await readProduct(catalog.db, "00000000-0000-0000-0000-000000000000", { now: NOW })).toBeNull();
     expect(await readProduct(catalog.db, "not-a-product", { now: NOW })).toBeNull();
+  });
+
+  it("resolves an old live-scrape slug onto the catalog product", async () => {
+    await seedProduct();
+    const id = (await catalog.db.query<{ id: string }>("select id from products")).rows[0].id;
+    await catalog.db.query(
+      `insert into aliases (kind, alias, normalized, product_id, decided_by)
+       values ('title', $1, $2, $3::uuid, 'matcher')
+       on conflict (kind, normalized) do update set product_id = excluded.product_id`,
+      [
+        "Honor Magic 9 Pro Max 5G Gaming Mobile 512 GB",
+        "honor magic 9 pro max 5g gaming mobile 512 gb",
+        id,
+      ],
+    );
+    const byAlias = await readProduct(
+      catalog.db,
+      "honor-magic-9-pro-max-5g-gaming-mobile-512-gb",
+      { now: NOW },
+    );
+    expect(byAlias?.product.id).toBe(id);
+
+    // The model token the old slug carried is a stored identity too.
+    const byModel = await readProduct(
+      catalog.db,
+      "honor-magic-9-pro-max-wkl-n59-512-slv",
+      { now: NOW },
+    );
+    expect(byModel?.product.id).toBe(id);
   });
 });

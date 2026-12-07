@@ -98,6 +98,22 @@ describe("buildResultsView", () => {
     expect(pro?.stores).toHaveLength(3);
   });
 
+  it("a catalog card quotes the lead variant's stores, matching its product page", () => {
+    const catalog = snapshot.products.map((product) =>
+      product.productId === "iphone-17-pro-256-white"
+        ? { ...product, kwServingRetailers: 1 }
+        : product,
+    );
+    const view = buildResultsView({ products: catalog }, params, "en", NOW);
+    const pro = view.cards.find(
+      (card) => card.title.includes("iPhone 17 Pro") && !card.title.includes("Max"),
+    );
+    // The lead (cheapest) variant is the 256 GB White one; its card quotes
+    // that variant's store set, not the family's other two stores.
+    expect(pro?.storeCount).toBe(1);
+    expect(pro?.stores.map((store) => store.name)).toEqual(["Blink"]);
+  });
+
   it("never lets an offer older than 48 h set a live price", () => {
     const view = buildResultsView(
       { products: [snapshot.products[4]] },

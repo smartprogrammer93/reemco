@@ -384,22 +384,27 @@ function toCard(
     if (f.color) colors.add(f.color);
   }
   const best = cheapestOf(lead.offers);
-  // The family card's store set is the family's, not one variant's: a
-  // shopper who opens the card can buy any member at any of these stores.
+  // The card's title is the lead variant's title, so its store set must be
+  // that variant's, not the whole family's: a shopper who opens the card must
+  // find the stores the card promised. Catalog snapshots carry the all-store
+  // count the product page lists; a live family keeps the family-wide set.
+  const storeOffers =
+    product.kwServingRetailers !== undefined
+      ? lead.product.offers
+      : group.members.flatMap((member) => member.offers);
   const merchants = new Map<string, PriceOffer>();
-  for (const member of group.members) {
-    for (const offer of member.offers) {
-      const name = offer.merchant?.trim();
-      if (!name) continue;
-      const current = merchants.get(name.toLowerCase());
-      if (!current || effectiveKwdOfOffer(offer) < effectiveKwdOfOffer(current)) {
-        merchants.set(name.toLowerCase(), offer);
-      }
+  for (const offer of storeOffers) {
+    const name = offer.merchant?.trim();
+    if (!name) continue;
+    const current = merchants.get(name.toLowerCase());
+    if (!current || effectiveKwdOfOffer(offer) < effectiveKwdOfOffer(current)) {
+      merchants.set(name.toLowerCase(), offer);
     }
   }
   const stores: ResultStore[] = [...merchants.values()]
     .sort((a, b) => effectiveKwdOfOffer(a) - effectiveKwdOfOffer(b))
     .map((offer) => ({ name: offer.merchant.trim(), markSrc: retailerMarkSrc(offer.merchant) }));
+  const storeCount = product.kwServingRetailers ?? stores.length;
   // The live-search payload carries the retailer's compare-at price, which the
   // design system forbids showing ("never show a retailer-claimed was-price;
   // the deal flag only appears when the drop is in our own price history").
@@ -436,7 +441,7 @@ function toCard(
     price: lead.price,
     ...(catalog && claimedWas !== undefined ? { was: claimedWas } : {}),
     stores,
-    storeCount: stores.length,
+    storeCount,
     variantCount: storage.size + colors.size > 1 ? Math.max(storage.size, colors.size) : undefined,
     variantLabel: variantLabelOf(storage, colors, locale),
     outOfStock: anyOutOfStock,

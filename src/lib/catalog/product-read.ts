@@ -23,6 +23,8 @@ import {
   type Promotion,
 } from "@/lib/promotions/apply";
 import { readPromotions } from "@/lib/promotions/read";
+import { titleAliasKey } from "@/lib/match/normalize";
+import { modelIdentityTokens } from "@/lib/search/query";
 
 /** An offer older than this never sets the best price (plan §3.1). */
 export const OFFER_MAX_AGE_HOURS = 48;
@@ -208,6 +210,62 @@ function imageUrl(
   return renditionUrl(storedPath, width);
 }
 
+async function loadProductById(db: CatalogDb, id: string): Promise<ProductRow | null> {
+  const { rows } = await db.query<ProductRow>(
+    `select p.id, p.slug, p.title_en, p.title_ar, p.brand, p.status, p.attributes,
+            c.slug as category_slug, c.name_en as category_name_en, c.name_ar as category_name_ar
+       from products p
+       left join categories c on c.id = p.category_id
+      where p.status <> 'archived'
+        and p.id = $1::uuid
+      limit 1`,
+    [id],
+  );
+  return rows[0] ?? null;
+}
+
+/**
+ * Old live-scrape URLs are not catalog slugs (the catalog slug carries a
+ * short hash). Resolve the one exact identity the catalog recorded for the
+ * old title: a matcher title alias first, then a model/part-number identity
+ * token. No fuzzy title search — a wrong neighbour is worse than a 404.
+ */
+async function resolveLegacyProductId(db: CatalogDb, slug: string): Promise<string | null> {
+  const words = slug.replace(/[-_]+/g, " ").trim();
+  // Read the identity tokens from both spellings: a hyphenated model code
+  // ("WKL-N59-512-SLV") survives in the raw slug but not in the split words.
+  const tokens = [
+    ...new Set([...modelIdentityTokens(slug), ...modelIdentityTokens(words)]),
+  ];
+  if (tokens.length > 0) {
+    const { rows } = await db.query<{ product_id: string }>(
+      `select pi.product_id
+         from product_identities pi
+         join products p on p.id = pi.product_id and p.status <> 'archived'
+        where pi.normalized = any($1::text[])
+           or exists (
+                select 1 from unnest($1::text[]) t
+                 where pi.normalized like '%' || t
+              )
+        order by (pi.normalized = any($1::text[])) desc, length(pi.normalized) desc
+        limit 1`,
+      [tokens],
+    );
+    if (rows[0]) return rows[0].product_id;
+  }
+  const key = titleAliasKey(words);
+  if (key === "") return null;
+  const { rows } = await db.query<{ product_id: string }>(
+    `select a.product_id
+       from aliases a
+       join products p on p.id = a.product_id and p.status <> 'archived'
+      where a.kind = 'title' and a.normalized = $1
+      limit 1`,
+    [key],
+  );
+  return rows[0]?.product_id ?? null;
+}
+
 async function loadProduct(db: CatalogDb, idOrSlug: string): Promise<ProductRow | null> {
   const byId = UUID.test(idOrSlug);
   const { rows } = await db.query<ProductRow>(
@@ -220,7 +278,10 @@ async function loadProduct(db: CatalogDb, idOrSlug: string): Promise<ProductRow 
       limit 1`,
     [idOrSlug],
   );
-  return rows[0] ?? null;
+  if (rows[0]) return rows[0];
+  if (byId) return null;
+  const legacyId = await resolveLegacyProductId(db, idOrSlug);
+  return legacyId ? loadProductById(db, legacyId) : null;
 }
 
 async function loadHistorySummary(
@@ -360,7 +421,10 @@ export async function readProduct(
     (latest, offer) => (latest == null || offer.fetchedAt > latest ? offer.fetchedAt : latest),
     null,
   );
-  const stores = new Set(catalogOffers.filter((offer) => offer.inStock).map((offer) => offer.retailer.slug));
+  // Every Kuwait retailer with an offer row, in stock or not: the same
+  // definition the results card and the offers table use, so the card's
+  // "at N stores" and the page's "Prices from N Kuwait stores" agree.
+  const stores = new Set(catalogOffers.map((offer) => offer.retailer.slug));
 
   return {
     product: {
