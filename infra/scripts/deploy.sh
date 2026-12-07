@@ -44,6 +44,9 @@ APP_ENV="$ETC/app.env"
 # rewritten: POSTGRES_PASSWORD is only read on the first initdb, so a new value
 # would not reach an existing database.
 DB_ENV="$ETC/db.env"
+# REEA-1845 — hash of the ingest worker's source at its last restart. A deploy
+# that does not change it leaves the worker (and its long job) running.
+INGEST_SOURCE_FILE="$ETC/ingest-source.sha"
 LOG=/var/log/reemco/deploy.log
 LOCK=/var/lock/reemco-deploy.lock
 # The provenance ledger is written ONLY here (and on a revert), so
@@ -488,18 +491,54 @@ ensure_proxy_mounts() {
 # reconcile_ingest <tag> — run the ingest worker on the tag that is actually
 # serving. Best-effort: the worker is not in the shopper path, so a missing
 # image or a failed `up` logs and leaves the current worker running.
+#
+# REEA-1845 — restart ONLY when the worker's own source changed. Every deploy
+# used to restart it, which aborts the matcher rebuild (one transaction over
+# the whole catalog) and the in-flight job, so a job longer than the gap
+# between deploys never finished. The hash below covers the files the ingest
+# image runs; a docs/app-only deploy leaves the worker untouched. The worker
+# gets SIGTERM first and up to stop_grace_period (300 s) to checkpoint.
+ingest_source_sha() {
+  local src=/opt/reemco/src
+  {
+    find "$src/worker" "$src/src/lib" "$src/src/types" "$src/db" -type f -print 2>/dev/null
+    printf '%s\n' "$src/scripts/ts-path-loader.mjs" "$src/package.json" "$src/package-lock.json"
+  } | LC_ALL=C sort | xargs sha256sum 2>/dev/null | sha256sum | cut -d' ' -f1
+}
+
 reconcile_ingest() {
-  local tag="$1"
+  local tag="$1" want have cid running
   [ -n "$tag" ] || return 0
   case "$tag" in 0000000000000000000000000000000000000000) return 0 ;; esac
   if ! docker image inspect "${INGEST_REPO}:${tag}" >/dev/null 2>&1; then
     log "warning: ${INGEST_REPO}:${tag} is not on this host — the ingest worker keeps its current tag"
     return 0
   fi
+  want=$(ingest_source_sha)
+  have=$(cat "$INGEST_SOURCE_FILE" 2>/dev/null || true)
+  cid=$(compose ps -q ingest 2>/dev/null | head -1)
+  running=$(docker inspect --format '{{.State.Running}}' "$cid" 2>/dev/null || true)
+  if [ -n "$want" ] && [ "$want" = "$have" ] && [ "$running" = "true" ]; then
+    log "ingest source unchanged (${want:0:12}) — leaving the running worker alone"
+    return 0
+  fi
   if compose up -d --no-deps ingest >>"$LOG" 2>&1; then
-    log "ingest worker reconciled on ${INGEST_REPO}:${tag}"
+    printf '%s\n' "$want" > "$INGEST_SOURCE_FILE"
+    log "ingest worker reconciled on ${INGEST_REPO}:${tag} (source ${want:0:12}, was ${have:0:12})"
   else
     log "warning: could not reconcile the ingest worker on ${INGEST_REPO}:${tag}"
+  fi
+}
+
+# reconcile_infra — apply compose-level config changes to the database and the
+# cache. `compose up` is a no-op when the rendered config is unchanged; a real
+# change (REEA-1845: Postgres 6 CPUs / 8 GB and its tuning) restarts that one
+# service. Best-effort: the app slots and the proxy are handled elsewhere.
+reconcile_infra() {
+  if compose up -d --no-deps postgres redis >>"$LOG" 2>&1; then
+    log "infrastructure services reconciled (postgres, redis)"
+  else
+    log "warning: could not reconcile postgres/redis — the running config stays"
   fi
 }
 
@@ -602,9 +641,12 @@ record_served "$TAG" "$TARGET" "served" "$ACTIVE_TAG"
 
 if /opt/reemco/scripts/verify.sh --tag "$TAG"; then
   log "deploy verified: $TAG on $TARGET"
+  # REEA-1845 — apply compose-level infra changes (Postgres limits/tuning)
+  # before touching the worker, so the worker restarts onto the new database.
+  reconcile_infra
   # P1.1 — only now move the ingest worker onto the verified commit: the worker
   # restarts on a tag that is proven serving, and a failed deploy leaves it on
-  # the last good one.
+  # the last good one. REEA-1845: only when its source changed.
   reconcile_ingest "$TAG"
 else
   log "post-switch verify FAILED for $TAG — switching the proxy back to $ACTIVE"

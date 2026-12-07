@@ -258,10 +258,47 @@ services:
       - /tmp
       - /var/run/postgresql:mode=1777
     # Parallel workers need shared memory beyond Docker's 64 MB default.
-    shm_size: 256m
+    # REEA-1845 — 2 GB shared_buffers plus parallel hash joins need real /dev/shm.
+    shm_size: 2g
     pids_limit: 256
-    mem_limit: 2g
-    cpus: 2.0
+    # REEA-1845 — the 2.6 GB catalog no longer fitted in a 2 GB container: the
+    # database sat at ~200% CPU against a 2-CPU cap and answered page queries
+    # from disk while 13 of the box's 16 cores idled. Give it the box it runs
+    # on; the ingest worker is weighted down (cpu_shares) so serving wins.
+    mem_limit: 8g
+    cpus: 6.0
+    # REEA-1845 — tuning for this box (SSD, 16 vCPU, 32 GB, catalog 2.6 GB).
+    # shared_buffers/effective_cache_size keep the working set in cache instead
+    # of DataFileRead; random_page_cost 1.1 matches SSD. jit=off: JIT was
+    # spending 2.7 s of a 9.6 s page query on compilation.
+    command:
+      - postgres
+      - -c
+      - shared_buffers=2GB
+      - -c
+      - effective_cache_size=6GB
+      - -c
+      - work_mem=24MB
+      - -c
+      - maintenance_work_mem=512MB
+      - -c
+      - random_page_cost=1.1
+      - -c
+      - effective_io_concurrency=200
+      - -c
+      - max_parallel_workers_per_gather=4
+      - -c
+      - max_parallel_workers=8
+      - -c
+      - max_worker_processes=12
+      - -c
+      - wal_buffers=64MB
+      - -c
+      - checkpoint_timeout=15min
+      - -c
+      - max_wal_size=8GB
+      - -c
+      - jit=off
     volumes:
       - pgdata:/var/lib/postgresql/data
     healthcheck:
@@ -301,7 +338,11 @@ services:
       - /etc/reemco/app.env
     environment:
       NODE_ENV: production
-      DATABASE_URL: postgres://reemco:${REEMCO_DB_PASSWORD:?set REEMCO_DB_PASSWORD in /etc/reemco/db.env}@postgres:5432/reemco
+      # REEA-1845 — a statement timeout on the worker's connection: a bulk
+      # catalog statement (the archived sweep, the matcher rebuild batches) is
+      # cancelled instead of pinning a CPU core for an unbounded time. 300 s is
+      # far above any healthy batch and far below "starving the shoppers".
+      DATABASE_URL: postgres://reemco:${REEMCO_DB_PASSWORD:?set REEMCO_DB_PASSWORD in /etc/reemco/db.env}@postgres:5432/reemco?options=-c%20statement_timeout%3D300000
       REEMCO_INGEST_QUEUE: ingest
       # Durable liveness marker read by the box/board: the queue consumer is
       # running and when it last completed a job.
@@ -332,6 +373,16 @@ services:
     # where the browser tier is proven. The host has ~25 GiB free.
     mem_limit: 6g
     cpus: 3.0
+    # REEA-1845 — serving ahead of ingest: under CPU contention the worker gets
+    # a quarter of the app's share, and the box's spare cores still let it use
+    # its 3-CPU cap when the site is quiet.
+    cpu_shares: 256
+    # REEA-1845 — deploys restart this worker only when its own source changed
+    # (deploy.sh compares a source hash). When they do, SIGTERM starts a
+    # checkpoint: the in-flight job is aborted and requeued, and the matcher
+    # rebuild transaction (started before the queue loop) is given up to five
+    # minutes to commit instead of being SIGKILLed after Docker's 10 s default.
+    stop_grace_period: 300s
     restart: unless-stopped
     logging:
       driver: json-file
