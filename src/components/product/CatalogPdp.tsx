@@ -500,6 +500,8 @@ export function CatalogPdp({
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-[1.15fr_.85fr] lg:items-start">
         <div className="flex flex-col gap-5">
           <CatalogGallery locale={locale} title={title} shots={shots} fallbackSrc={categoryArtOf(title)} />
+        </div>
+        <div className="flex flex-col gap-4 lg:sticky lg:top-[88px]">
           <div className="flex flex-col gap-2">
             <div className="flex items-start justify-between gap-3">
               <h1 className="text-[24px] font-bold leading-[1.22] text-ink" dir="auto">
@@ -522,14 +524,7 @@ export function CatalogPdp({
             ) : null}
             <PdpActions locale={locale} item={savedItem} />
           </div>
-          <div className="lg:hidden">
-            <Buybox locale={locale} best={best} copy={copy} probe={probe} />
-          </div>
-        </div>
-        <div className="flex flex-col gap-4 lg:sticky lg:top-[88px]">
-          <div className="hidden lg:block">
-            <Buybox locale={locale} best={best} copy={copy} probe={probe} />
-          </div>
+          <Buybox locale={locale} best={best} copy={copy} probe={probe} />
           <Specs detail={detail} locale={locale} />
         </div>
       </div>
