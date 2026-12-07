@@ -317,7 +317,13 @@ function categoryOfTitle(title: string): CategorySurface | null {
 function familyKeyOf(product: NormalizedProduct): string {
   const fields = canonicalFields(product.title);
   if (!fields.modelLine) return `id:${product.productId}`;
-  return [fields.brand, fields.modelLine, fields.platform]
+  // The payload's brand is the product's own identity; a case title that
+  // repeats "Apple iPhone 17 Pro Max" canonicalizes to the Apple brand, so the
+  // title alone folded the UNIQ case into the phone family and made the case
+  // (the cheapest member) the family lead. The payload brand keeps the case
+  // its own card.
+  const brand = product.brand?.trim().toLowerCase() || fields.brand;
+  return [brand, fields.modelLine, fields.platform]
     .filter((part) => part !== "")
     .join("|")
     .toLowerCase();

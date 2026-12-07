@@ -320,6 +320,19 @@ describe("model query in a crowded accessory catalog", () => {
         priceKwd: price,
       }));
     }
+    // A case whose title repeats "Apple iPhone 17 Pro Max" but whose own
+    // brand is UNIQ: the payload brand must keep it out of the phone family,
+    // or the cheapest case becomes the family card's lead.
+    await store(catalog, catalog.blinkId, item({
+      externalId: "uniq-iphone-17-pro-case",
+      sourceUrl: "https://blink.com.kw/products/uniq-iphone-17-pro-case",
+      title: "UNIQ Hybrid Heldro Pro Magclick Charging For Apple iPhone 17 Pro Max - Dallas Black",
+      brand: "UNIQ",
+      categorySlug: "phones",
+      identities: [{ kind: "mpn", value: "UNIQ-HELDRO", scope: "global" }],
+      imageUrls: ["https://cdn.shopify.com/uniq.jpg"],
+      priceKwd: "11.750",
+    }));
   }, 180_000);
 
   afterAll(async () => {
@@ -349,6 +362,10 @@ describe("model query in a crowded accessory catalog", () => {
     const labels = storage?.options.map((option) => option.label) ?? [];
     expect(labels).toContain("512GB");
     expect(labels).toContain("1TB");
+    // The cheapest member of the family is the UNIQ case (KD 11.750); the
+    // family card must still lead with the phone, not the case.
+    expect(view.cards[0]?.title).toMatch(/iPhone 17 Pro/);
+    expect(view.cards[0]?.title).not.toMatch(/UNIQ/);
   });
 
   it("labels camera rings, grips and Magic Keyboards as accessories", async () => {
