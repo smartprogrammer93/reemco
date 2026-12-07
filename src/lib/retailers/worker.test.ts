@@ -379,6 +379,44 @@ describe("ingest worker", () => {
     expect(job.rows[0].last_error).toContain("no registered source");
   });
 
+  it("runs different retailers together instead of one sweep blocking the queue", async () => {
+    const base = blinkFetch();
+    let started = 0;
+    let active = 0;
+    let peak = 0;
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const fetchImpl = async (url: string): Promise<Response> => {
+      active += 1;
+      peak = Math.max(peak, active);
+      started += 1;
+      if (started === 2) release();
+      // Both retailers must be in flight before either proceeds: a sequential
+      // worker would wait here until the test times out.
+      await gate;
+      try {
+        return await base.fetchImpl(url);
+      } finally {
+        active -= 1;
+      }
+    };
+    const second: RetailerSource = { ...blinkSource, slug: "blink-two", name: "Blink Two" };
+    await registerSources(db, [blinkSource, second]);
+    await enqueueDueJobs(db, { now: new Date("2026-12-06T09:00:00Z") });
+    const outcomes = await runDueJobs(db, [blinkSource, second], {
+      maxJobs: 2,
+      fetchImpl,
+      sleep: async () => {},
+      politenessNow: () => 0,
+    });
+
+    expect(outcomes.map((outcome) => outcome.retailer).sort()).toEqual(["blink", "blink-two"]);
+    expect(outcomes.every((outcome) => outcome.status === "ok")).toBe(true);
+    expect(peak).toBe(2);
+  });
+
   it("ends a sweep on shutdown, keeps what it stored and requeues the job at once", async () => {
     const shutdown = new AbortController();
     const { fetchImpl } = blinkFetch();

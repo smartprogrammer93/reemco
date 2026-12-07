@@ -361,8 +361,48 @@ export async function runIngestJob(
 }
 
 /**
+ * Run one claimed job and settle its queue row. Returns the outcome, or null
+ * when the retailer has no registered source (the job is failed directly).
+ */
+async function runClaimedJob(
+  db: CatalogDb,
+  source: RetailerSource,
+  job: IngestJob,
+  options: WorkerOptions,
+  fetchers: Map<string, PoliteFetcher>,
+  maxJobAttempts: number,
+): Promise<JobOutcome | null> {
+  try {
+    const outcome = await runIngestJob(db, source, job, { ...options, fetchers });
+    if (outcome.aborted) {
+      // Put it back at the head of the queue with no delay: the replacement
+      // process claims it on its first tick instead of waiting for the lock
+      // to expire, which is what froze sweeps after every deploy restart.
+      await requeueJob(db, job.id, 0);
+    } else if (outcome.status === "failed" && job.attempts < maxJobAttempts) {
+      await requeueJob(db, job.id, Math.min(30 * 60 * 1000, 60_000 * 2 ** job.attempts));
+    } else {
+      await finishJob(db, job.id, outcome.status === "failed" ? "failed" : "done", `${outcome.errors} error(s)`);
+    }
+    return outcome;
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    if (options.signal?.aborted) await requeueJob(db, job.id, 0);
+    else if (job.attempts < maxJobAttempts) await requeueJob(db, job.id, 60_000 * 2 ** job.attempts);
+    else await finishJob(db, job.id, "failed", message);
+    return null;
+  }
+}
+
+/**
  * Drain due jobs. A failed job is retried with a delay until `maxJobAttempts`,
  * then marked failed. Returns per-job outcomes for the tick's log line.
+ *
+ * The batch is claimed up front and different retailers run together, each on
+ * its own politeness budget: one long sweep (Taw9eel's 62k index) no longer
+ * holds every other retailer until it finishes. Jobs for the same retailer run
+ * in order, so two sweeps never write the same offers at once, and no job is
+ * claimed while another is in flight, so a long sweep keeps its lock.
  */
 export async function runDueJobs(
   db: CatalogDb,
@@ -376,6 +416,7 @@ export async function runDueJobs(
   const fetchers = options.fetchers ?? new Map<string, PoliteFetcher>();
   const outcomes: JobOutcome[] = [];
 
+  const claimed: IngestJob[] = [];
   for (let index = 0; index < maxJobs; index += 1) {
     if (options.signal?.aborted) break;
     const job = await claimJob(db, workerId, options.now?.() ?? new Date());
@@ -385,26 +426,30 @@ export async function runDueJobs(
       await finishJob(db, job.id, "failed", `no registered source for ${job.retailer_slug}`);
       continue;
     }
-    try {
-      const outcome = await runIngestJob(db, source, job, { ...options, fetchers });
-      outcomes.push(outcome);
-      if (outcome.aborted) {
-        // Put it back at the head of the queue with no delay: the replacement
-        // process claims it on its first tick instead of waiting for the lock
-        // to expire, which is what froze sweeps after every deploy restart.
-        await requeueJob(db, job.id, 0);
-      } else if (outcome.status === "failed" && job.attempts < maxJobAttempts) {
-        await requeueJob(db, job.id, Math.min(30 * 60 * 1000, 60_000 * 2 ** job.attempts));
-      } else {
-        await finishJob(db, job.id, outcome.status === "failed" ? "failed" : "done", `${outcome.errors} error(s)`);
-      }
-    } catch (error) {
-      const message = error instanceof Error ? error.message : String(error);
-      if (options.signal?.aborted) await requeueJob(db, job.id, 0);
-      else if (job.attempts < maxJobAttempts) await requeueJob(db, job.id, 60_000 * 2 ** job.attempts);
-      else await finishJob(db, job.id, "failed", message);
-    }
+    claimed.push(job);
   }
+
+  const byRetailer = new Map<string, IngestJob[]>();
+  for (const job of claimed) {
+    const queue = byRetailer.get(job.retailer_slug) ?? [];
+    queue.push(job);
+    byRetailer.set(job.retailer_slug, queue);
+  }
+
+  const groups = await Promise.all(
+    [...byRetailer.entries()].map(async ([slug, jobs]) => {
+      const source = bySlug.get(slug);
+      if (!source) return [];
+      const group: JobOutcome[] = [];
+      for (const job of jobs) {
+        if (options.signal?.aborted) break;
+        const outcome = await runClaimedJob(db, source, job, options, fetchers, maxJobAttempts);
+        if (outcome) group.push(outcome);
+      }
+      return group;
+    }),
+  );
+  for (const group of groups) outcomes.push(...group);
 
   return outcomes;
 }
