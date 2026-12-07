@@ -115,13 +115,13 @@ export interface CategoryParams {
 }
 
 /**
- * Cards per batch: 24 divides by 2 (375 px) and 4 (1440 px), and is the same
- * batch the results grid uses. REEA-1847 sets the batch size; REEA-1845's
- * page-speed work capped the old all-at-once grid, and infinite scroll keeps
- * the first server render to one batch (the remaining batches arrive on the
- * sentinel), so the document stays at the 24-card size REEA-1845 measured.
+ * Cards per batch: 12 divides by 2 (375 px) and 4 (1440 px). The category
+ * document measured 190 KB at 24 cards and 540 KB at 100 on a link that
+ * delivers ~200-250 KB/s: /c/<slug> straddled the 1.5 s p75 bar at 24 and 16,
+ * while the app answers the same page in 0.26 s on loopback. Infinite scroll
+ * loads the rest on the sentinel.
  */
-export const CATEGORY_PAGE_SIZE = 24;
+export const CATEGORY_PAGE_SIZE = 12;
 /** The catalog read cap; facets are built over the whole fresh set. */
 export const CATEGORY_READ_LIMIT = 100;
 
