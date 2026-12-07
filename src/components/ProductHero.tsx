@@ -674,6 +674,11 @@ export default function ProductHero(props: {
    *  server-side. A row shows the ones that apply to it; the price is never
    *  moved by a promotion. */
   promotions?: Promotion[];
+  /** Plan §5.4 — the identity the price alert is created against. The alert
+   *  backend resolves CATALOG ids and slugs only, so the PDP hands it the id
+   *  the page was addressed by; the live group's feed id names no catalog row
+   *  and would answer `product_not_found`. */
+  alertProductId?: string;
 }) {
   return (
     <Suspense fallback={<PanelFallback locale={props.locale} />}>
@@ -692,6 +697,7 @@ function ProductHeroBody({
   shareOrigin,
   fallbackCoupons,
   promotions = [],
+  alertProductId,
 }: {
   product: NormalizedProduct;
   country?: CountryCode | null;
@@ -702,6 +708,7 @@ function ProductHeroBody({
   shareOrigin?: string;
   fallbackCoupons?: Coupon[];
   promotions?: Promotion[];
+  alertProductId?: string;
 }) {
   const t = getStrings(locale ?? clientLocale());
   // REEA-1714 — the PDP document's probe tag: its "all offers" comparison link,
@@ -1396,7 +1403,11 @@ function ProductHeroBody({
               {shopperCopy(locale ?? "en").alertHeading}
             </h2>
             <p className="text-[13px] text-ink-muted">{shopperCopy(locale ?? "en").alertLead}</p>
-            <AlertButton locale={locale ?? "en"} variant="outline" product={product.productId} />
+            <AlertButton
+              locale={locale ?? "en"}
+              variant="outline"
+              product={alertProductId ?? product.productId}
+            />
           </section>
 
           {(

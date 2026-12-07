@@ -309,6 +309,7 @@ export default async function ProductPage({
           shareOrigin={siteOrigin()}
           fallbackCoupons={fallbackCoupons}
           promotions={promotions}
+          alertProductId={productId}
         />
       </ProbeProvider>
       {finalStage ? (
