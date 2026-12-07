@@ -145,16 +145,17 @@ Source notes:
   `mobile/api/products` is category-scoped (`categoryid`), and the menu gives
   the 146 leaf categories. `spclprice` is used only when it is lower than
   `price`.
-- **Lulu Kuwait:** the storefront's own nav is the enumeration (one browser
-  page), then each category listing page is parsed for the priced cards;
-  product pages are parsed for schema.org `Product`. The sitemap is the
-  fallback when the nav yields no categories. The fixture comes from a live page
-  captured through the storefront's own render. The box's ingest Chromium
-  launches but the Lulu HTML page closes the renderer mid-navigation
-  (`Target page, context or browser has been closed`) even with the app's
-  proven arg set, 6 GiB and 256 MiB of shared memory; the XML sitemap pages
-  read fine. Until that is resolved Lulu is a documented post-launch block, and
-  the parser/fixtures are ready for the moment the browser paints it.
+- **Lulu Kuwait:** the enumeration degrades: the storefront's own nav, then
+  the XML sitemap's listing URLs, then the configured top-level routes, then
+  the sitemap's product pages. Each page read is best-effort, so one renderer
+  death does not lose the sweep; if nothing paints, the run records the exact
+  page and error. The fixture comes from a live page captured through the
+  storefront's own render. The box's ingest Chromium launches, but the heavy
+  Lulu HTML pages can close the renderer mid-navigation (`Target page, context
+  or browser has been closed`) even with the app's proven arg set, 6 GiB and
+  256 MiB of shared memory; the XML sitemap pages read fine. If the listing
+  pages also fail, Lulu is a documented post-launch block, and the
+  parser/fixtures are ready for the moment the browser paints them.
 - **Next Store:** no sitemap; the storefront's own category navigation is the
   enumeration, and the listing page's toolbar distinguishes a category from a
   product page. The product page's JSON-LD supplies the identifier and
