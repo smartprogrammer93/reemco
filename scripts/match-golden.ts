@@ -139,60 +139,53 @@ function readJsonl<T>(file: string): T[] {
 }
 
 /* --- production results payload --------------------------------------------
- * REEA-1785 — the results page streams its product cards across SEVERAL
- * `self.__next_f.push` payloads; the old sampler read only the first, so it
- * missed every card and offer that arrived in a later chunk (the Maggi
- * seasoning offer on the AF3500 card was one of them). Merge every chunk by
- * productId and union the offers, exactly as the page does. */
-interface ProdProduct {
-  productId: string;
-  title: string;
-  offers?: {
-    merchant: string;
-    market?: string;
-    label?: string | null;
-    url?: string;
-    price?: number;
-    currency?: string;
-  }[];
+ * The rebuilt results page paints RSC cards whose props carry the card
+ * identity and store names but not the offer rows. The retailer-side evidence
+ * (each store's own listing URL, price and currency) is in the page's Product
+ * JSON-LD, one node per painted card with one Offer per retailer. Read that
+ * node set: it is the same visible-offer projection the cards paint, so the
+ * sample and the judgement evidence describe the served shelf. The old
+ * `{"products":...}` stream is gone, so the previous parser found 0 cards. */
+interface JsonLdOffer {
+  url?: string;
+  price?: number;
+  priceCurrency?: string;
+  seller?: { name?: string };
+}
+interface JsonLdProduct {
+  "@type"?: string;
+  sku?: string;
+  name?: string;
+  offers?: JsonLdOffer[];
 }
 
-function payloadOf(html: string): { products?: ProdProduct[] } | null {
-  const pushes = [...html.matchAll(/self\.__next_f\.push\(\[1,("(?:[^"\\]|\\.)*")\]\)/g)];
-  const found: ProdProduct[] = [];
-  for (const push of pushes) {
-    let s: string;
+function cardsOf(html: string, query: string): SampledCard[] {
+  const cards: SampledCard[] = [];
+  const re = /<script type="application\/ld\+json">([\s\S]*?)<\/script>/g;
+  for (const match of html.matchAll(re)) {
+    let node: JsonLdProduct;
     try {
-      s = JSON.parse(push[1]);
+      node = JSON.parse(match[1]) as JsonLdProduct;
     } catch {
       continue;
     }
-    for (const line of s.split("\n")) {
-      const m = /^([0-9a-f]+):(\{.*)$/.exec(line);
-      if (!m || !m[2].startsWith('{"products"')) continue;
-      try {
-        const data = JSON.parse(m[2]) as { products?: ProdProduct[] };
-        if (data.products?.length) found.push(...data.products);
-      } catch {
-        /* streamed partial line */
-      }
-    }
+    if (node["@type"] !== "Product" || !node.sku || !node.name) continue;
+    const offers = (node.offers ?? [])
+      .filter((offer) => offer.seller?.name)
+      .map((offer) => ({
+        merchant: offer.seller!.name!,
+        // The results surface is Kuwait-scoped; the JSON-LD offer projection
+        // already filtered to the served market.
+        market: "KW" as const,
+        label: null,
+        url: offer.url ?? null,
+        price: typeof offer.price === "number" ? offer.price : null,
+        currency: offer.priceCurrency ?? null,
+      }));
+    if (offers.length === 0) continue;
+    cards.push({ product_id: node.sku, title: node.name, query, offers });
   }
-  if (!found.length) return null;
-  const byId = new Map<string, ProdProduct>();
-  for (const p of found) {
-    if (!p?.productId) continue;
-    const cur = byId.get(p.productId);
-    if (!cur) {
-      byId.set(p.productId, { ...p, offers: [...(p.offers ?? [])] });
-      continue;
-    }
-    if ((!cur.title || cur.title === "undefined") && p.title) cur.title = p.title;
-    for (const o of p.offers ?? []) {
-      if (!cur.offers!.some((x) => x.url === o.url)) cur.offers!.push(o);
-    }
-  }
-  return { products: [...byId.values()] };
+  return cards;
 }
 
 async function fetchCards(query: string, lang: "en" | "ar"): Promise<SampledCard[]> {
@@ -204,26 +197,13 @@ async function fetchCards(query: string, lang: "en" | "ar"): Promise<SampledCard
           "user-agent": "Reemco-Metrics-Sampler/1.0 (+https://ns539626.ip-144-217-72.net/about)",
         },
       });
-      const data = payloadOf(await res.text());
-      if (!data?.products?.length) {
+      if (!res.ok) {
+        // A non-200 page has no shelf to read; retry. A valid page that simply
+        // has no results is the honest answer and costs one request.
         if (attempt < 2) await new Promise((r) => setTimeout(r, 2500));
         continue;
       }
-      return data.products
-        .filter((p) => p.title)
-        .map((p) => ({
-          product_id: p.productId,
-          title: p.title,
-          query,
-          offers: (p.offers ?? []).map((o) => ({
-            merchant: o.merchant,
-            market: o.market ?? null,
-            label: o.label ?? null,
-            url: o.url ?? null,
-            price: o.price ?? null,
-            currency: o.currency ?? null,
-          })),
-        }));
+      return cardsOf(await res.text(), query);
     } catch (e) {
       if (attempt === 2) console.error(`  fetch failed ${query}: ${(e as Error).message}`);
       await new Promise((r) => setTimeout(r, 2500));
