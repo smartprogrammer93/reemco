@@ -120,7 +120,7 @@ export const TERM_EXPANSIONS: readonly TermExpansion[] = [
     category: "beauty",
   },
   {
-    terms: ["furniture", "منزل", "أثاث", "اثاث", "هوم سنتر"],
+    terms: ["furniture", "home", "home centre", "home center", "منزل", "أثاث", "اثاث", "هوم سنتر"],
     forms: ["furniture", "sofa", "mattress", "table", "chair", "bed", "curtain", "carpet"],
     category: "home",
   },
@@ -383,6 +383,26 @@ export const TERM_EXPANSIONS: readonly TermExpansion[] = [
   { terms: ["korsi", "korsi"], forms: ["chair"], category: "home" },
   { terms: ["galaxi", "galaxi"], forms: ["galaxy"], category: "phones", modelBrand: "Samsung" },
   { terms: ["samsng", "samsng"], forms: ["samsung"], brand: "Samsung" },
+
+  /* ---- Qualifier words that are not shelf names ---- */
+  { terms: ["ماكس", "max"], forms: ["max"] },
+  { terms: ["اتوماتيك", "automatic"], forms: ["automatic"] },
+  { terms: ["فوق", "top"], forms: ["top"] },
+  { terms: ["مقاس", "size"], forms: ["size"] },
+  { terms: ["بطارية", "battery"], forms: ["battery"] },
+  { terms: ["روبوت", "robot"], forms: ["robot"] },
+  { terms: ["معتمة", "blackout"], forms: ["blackout"] },
+  { terms: ["حامل", "hamel", "stand"], forms: ["stand"] },
+  { terms: ["شنطة", "shanta", "bag"], forms: ["bag"] },
+  { terms: ["شاشة حماية", "screen protector"], forms: ["screen protector", "protector"] },
+  { terms: ["بلايستيشن بلس", "playstation plus", "بلس", "plus"], forms: ["playstation plus", "plus"], category: "gaming" },
+  { terms: ["اكس بوكس سيريس اكس", "xbox series x", "سيريس", "series"], forms: ["xbox series x", "series"], category: "gaming" },
+  { terms: ["ريزن", "ryzen"], forms: ["ryzen"] },
+  { terms: ["air conditioner", "split air conditioner", "split ac", "window ac", "ac", "مكيف", "مكيف سبليت", "مكيف شباك"], forms: ["air conditioner", "ac"] },
+  { terms: ["gaming chair", "كرسي قيمنق"], forms: ["gaming chair", "chair"], category: "home" },
+  { terms: ["ام 4", "m 4"], forms: ["m4"] },
+  { terms: ["اس 25", "s 25"], forms: ["s25"] },
+  { terms: ["اس 26", "s 26"], forms: ["s26"] },
 ];
 
 /** Normalize a spelling for lookup in this table. The fold is the same one

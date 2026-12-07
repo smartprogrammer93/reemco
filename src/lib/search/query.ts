@@ -36,6 +36,8 @@ const STOPWORDS: ReadonlySet<string> = new Set([
   "مقارنه", "مقارنة", "و", "في", "من", "على", "الى", "مع",
   "بوصة", "كيلو", "جيجا", "تيرا", "هرتز", "رام", "لتر", "طن", "ميجا",
   "lel", "lil", "derasa", "al3ab", "study",
+  "ikea", "centre", "center", "student", "budget", "ergonomic", "under",
+  "مريح", "للدراسة", "للالعاب",
 ]);
 
 /** Split a spec token so "10kg" also answers a title that says "10 kg", and
@@ -87,16 +89,24 @@ export interface SearchQuery {
 function lexeme(token: string): string {
   const clean = token.replace(/[^\p{L}\p{N}]+/gu, "");
   if (clean === "") return "";
-  // Numeric tokens are exact ("17" must not match "170"); word tokens are
-  // prefixes so a partially typed or plural form still answers.
-  return /^[0-9]+$/.test(clean) ? clean : `${clean}:*`;
+  // Short numbers stay exact ("17" must not match "170"); longer numbers are
+  // prefixes so "6000" answers a title that writes "6000mAh", and word tokens
+  // are prefixes so a partially typed or plural form still answers.
+  if (/^[0-9]+$/.test(clean)) return clean.length >= 3 ? `${clean}:*` : clean;
+  return `${clean}:*`;
 }
 
-function groupOf(alternatives: string[][]): TermGroup | null {
+function groupOf(alternatives: string[][], filterStopwords = true): TermGroup | null {
   const expanded: string[][] = [];
   for (const tokens of alternatives) {
-    expanded.push(tokens);
-    for (const token of tokens) expanded.push(...specAlternatives(token));
+    // A unit form ("inch", "kg") is a stopword: requiring it would zero a
+    // title that writes 65" or 10 kg. Drop it; the number is the signal.
+    const kept = filterStopwords
+      ? tokens.filter((token) => !STOPWORDS.has(token.toLowerCase()))
+      : tokens;
+    if (kept.length === 0) continue;
+    expanded.push(kept);
+    for (const token of kept) expanded.push(...specAlternatives(token));
   }
   const cleaned = expanded
     .map((tokens) => tokens.map(lexeme).filter(Boolean))
@@ -198,7 +208,7 @@ function analyzeText(text: string): Analysis {
   // typed tokens rather than an empty tsquery.
   if (groups.length === 0) {
     for (const token of tokens.slice(0, 4)) {
-      const group = groupOf([[token]]);
+      const group = groupOf([[token]], false);
       if (group) groups.push(group);
     }
   }
@@ -217,7 +227,17 @@ const COMPARISON_SPLIT = /\s+(?:vs\.?|versus|و)\s+|\s+(?:مقارنة|مقار�
  */
 export function buildSearchQuery(raw: string): SearchQuery {
   const trimmed = raw.trim();
-  const alias = arabicQueryAlias(trimmed);
+  // A curated phrase in this table ("شاشة حماية", "ماك بوك اير", "اكس بوكس
+  // سيريس اكس") must be read before the lexicon's per-token bridge, or the
+  // first token's category spelling ("شاشة" → tv) destroys the phrase.
+  const rawTokens = tokenizeQuery(trimmed);
+  const hasCuratedPhrase = rawTokens.some((_, index) => {
+    for (let length = Math.min(3, rawTokens.length - index); length >= 2; length -= 1) {
+      if (expansionFor(rawTokens.slice(index, index + length).join(" "))) return true;
+    }
+    return false;
+  });
+  const alias = hasCuratedPhrase ? null : arabicQueryAlias(trimmed);
   const base = alias ? alias.to : trimmed;
   const tokens = tokenizeQuery(base);
   const analysis = analyzeText(base);

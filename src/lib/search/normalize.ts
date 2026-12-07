@@ -43,7 +43,23 @@ export function normalizeSearchText(text: string): string {
 
 export function tokenizeSearchText(text: string): string[] {
   const normalized = normalizeSearchText(text);
-  return normalized.length === 0 ? [] : normalized.split(" ");
+  if (normalized.length === 0) return [];
+  // A model spelling split across tokens ("galaxy s 25", "macbook air m 4",
+  // "ps 5") is one model code in the catalog ("S25", "M4", "PS5"). Join a
+  // one/two-letter token to the number that follows it.
+  const raw = normalized.split(" ");
+  const joined: string[] = [];
+  for (let index = 0; index < raw.length; index += 1) {
+    const token = raw[index];
+    const next = raw[index + 1];
+    if (/^[a-z]{1,2}$/.test(token) && next !== undefined && /^\d+$/.test(next)) {
+      joined.push(`${token}${next}`);
+      index += 1;
+    } else {
+      joined.push(token);
+    }
+  }
+  return joined;
 }
 
 /** True when the text carries an Arabic-script character. */
