@@ -108,6 +108,7 @@ describe("admin ingest metrics", () => {
         imagesSeen: 8,
         httpRequests: 12,
         http429: 3,
+        http403: 0,
         http5xx: 0,
       },
       "partial sweep",
@@ -160,6 +161,7 @@ describe("admin ingest metrics", () => {
       imagesSeen: 0,
       httpRequests: 1,
       http429: 0,
+      http403: 0,
       http5xx: 1,
     });
     const snapshot = await loadIngestSnapshot(db);

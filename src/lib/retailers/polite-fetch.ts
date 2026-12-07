@@ -14,8 +14,27 @@ export interface PoliteFetchStats {
   requests: number;
   retries: number;
   http429: number;
+  http403: number;
   http5xx: number;
   robotsBlocked: number;
+}
+
+/**
+ * A 200 HTML response can still be the retailer's bot-protection shell. These
+ * are the markers Cloudflare/Akamai use; a page that carries one is treated as
+ * a 403 and the run stops instead of parsing an empty document.
+ */
+const BOT_BLOCK_MARKERS =
+  /Just a moment|Attention Required|Sorry, you have been blocked|cf-error-details|Enable JavaScript and cookies|Checking your browser/i;
+
+/** True when an HTML body is a block/challenge shell, not the page. */
+export function isBotBlockPage(html: string): boolean {
+  return html.trim() === "" || BOT_BLOCK_MARKERS.test(html);
+}
+
+function isHtmlResponse(response: Response): boolean {
+  const contentType = response.headers.get("content-type")?.toLowerCase() ?? "";
+  return contentType.includes("text/html") || contentType.includes("application/xhtml");
 }
 
 export interface PoliteFetchError extends Error {
@@ -169,7 +188,14 @@ export function createPoliteFetcher(options: PoliteFetchOptions): PoliteFetcher 
   const now = options.now ?? (() => Date.now());
   const random = options.random ?? Math.random;
 
-  const stats: PoliteFetchStats = { requests: 0, retries: 0, http429: 0, http5xx: 0, robotsBlocked: 0 };
+  const stats: PoliteFetchStats = {
+    requests: 0,
+    retries: 0,
+    http429: 0,
+    http403: 0,
+    http5xx: 0,
+    robotsBlocked: 0,
+  };
   const robotsCache = new Map<string, Promise<RobotsRules | null>>();
   const starts: number[] = [];
   let active = 0;
@@ -277,6 +303,21 @@ export function createPoliteFetcher(options: PoliteFetchOptions): PoliteFetcher 
           if (attempt === config.maxAttempts) throw politeError(url, response.status, attempt);
           await sleep(backoffMs(attempt, null), init?.signal ?? undefined);
           continue;
+        }
+        // 403 is the retailer's answer, not a transient fault: return it and
+        // let the ingester stop the run. No retry, no UA or IP trickery.
+        if (response.status === 403) {
+          stats.http403 += 1;
+          return response;
+        }
+        // A 200 HTML page that is actually a bot-protection shell is the same
+        // stop signal. JSON endpoints are not read here.
+        if (response.ok && isHtmlResponse(response)) {
+          const body = await response.clone().text();
+          if (isBotBlockPage(body)) {
+            stats.http403 += 1;
+            throw politeError(url, 403, attempt);
+          }
         }
         return response;
       } catch (error) {

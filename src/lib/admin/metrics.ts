@@ -24,6 +24,7 @@ export interface LastRun {
   offersUpserted: number;
   httpRequests: number;
   http429: number;
+  http403: number;
   http5xx: number;
   errorCount: number;
   lastError: string | null;
@@ -46,6 +47,10 @@ export interface RetailerIngestRow {
   offersWithImage: number;
   /** Images the pipeline has stored (WebP renditions ready). */
   storedImages: number;
+  /** HTTP 429s across this retailer's runs in the trailing 24 h. */
+  http429_24h: number;
+  /** HTTP 403 / bot-protection stops across this retailer's runs in the trailing 24 h. */
+  http403_24h: number;
 }
 
 export interface IngestTotals {
@@ -82,6 +87,7 @@ interface RetailerRow {
   offers_upserted: number | null;
   http_requests: number | null;
   http_429: number | null;
+  http_403: number | null;
   http_5xx: number | null;
   error_count: number | null;
   last_error: string | null;
@@ -91,6 +97,8 @@ interface RetailerRow {
   products_with_offers: number;
   offers_with_image: number;
   stored_images: number;
+  http_429_24h: number;
+  http_403_24h: number;
 }
 
 interface TotalsRow {
@@ -148,7 +156,7 @@ export async function loadIngestSnapshot(db: CatalogDb): Promise<IngestSnapshot>
     `select r.slug, r.name, r.enabled,
             lr.kind as last_kind, lr.status as last_status, lr.started_at, lr.finished_at,
             lr.items_seen, lr.products_created, lr.products_matched, lr.offers_upserted,
-            lr.http_requests, lr.http_429, lr.http_5xx,
+            lr.http_requests, lr.http_429, lr.http_403, lr.http_5xx,
             jsonb_array_length(lr.errors) as error_count,
             lr.errors->-1->>'message' as last_error,
             coalesce(o.offers, 0)::int as offers,
@@ -156,11 +164,20 @@ export async function loadIngestSnapshot(db: CatalogDb): Promise<IngestSnapshot>
             o.last_fetched_at,
             coalesce(o.products_with_offers, 0)::int as products_with_offers,
             coalesce(img.offers_with_image, 0)::int as offers_with_image,
-            coalesce(img.stored_images, 0)::int as stored_images
+            coalesce(img.stored_images, 0)::int as stored_images,
+            coalesce(day.http_429_24h, 0)::int as http_429_24h,
+            coalesce(day.http_403_24h, 0)::int as http_403_24h
        from retailers r
        left join lateral (
          select * from ingest_runs where retailer_id = r.id order by started_at desc limit 1
        ) lr on true
+       left join lateral (
+         select sum(http_429)::int as http_429_24h,
+                sum(http_403)::int as http_403_24h
+           from ingest_runs
+          where retailer_id = r.id
+            and started_at > now() - interval '24 hours'
+       ) day on true
        left join lateral (
          select count(*) as offers,
                 count(*) filter (where fetched_at > now() - interval '48 hours') as fresh_offers,
@@ -200,6 +217,7 @@ export async function loadIngestSnapshot(db: CatalogDb): Promise<IngestSnapshot>
             offersUpserted: int(row.offers_upserted),
             httpRequests: int(row.http_requests),
             http429: int(row.http_429),
+            http403: int(row.http_403),
             http5xx: int(row.http_5xx),
             errorCount: int(row.error_count),
             lastError: row.last_error ?? null,
@@ -211,6 +229,8 @@ export async function loadIngestSnapshot(db: CatalogDb): Promise<IngestSnapshot>
       productsWithOffers: int(row.products_with_offers),
       offersWithImage: int(row.offers_with_image),
       storedImages: int(row.stored_images),
+      http429_24h: int(row.http_429_24h),
+      http403_24h: int(row.http_403_24h),
     };
   });
 

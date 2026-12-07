@@ -66,6 +66,43 @@ describe("createPoliteFetcher", () => {
     expect(fetcher.stats.requests).toBe(2);
   });
 
+  it("returns a 403 without retrying and counts it", async () => {
+    const calls: string[] = [];
+    const fetcher = createPoliteFetcher({
+      politeness: resolvePoliteness({ ...SHOPIFY_POLITENESS, maxAttempts: 4 }),
+      fetchImpl: async (url) => {
+        calls.push(url);
+        if (url.endsWith("/robots.txt")) return response("");
+        return response("Forbidden", 403);
+      },
+      sleep: async () => {},
+      now: () => 0,
+    });
+    const res = await fetcher.fetch("https://example.kw/products.json");
+    expect(res.status).toBe(403);
+    expect(calls).toHaveLength(2);
+    expect(fetcher.stats.http403).toBe(1);
+    expect(fetcher.stats.retries).toBe(0);
+  });
+
+  it("treats a bot-protection HTML page as a 403 stop", async () => {
+    const fetcher = createPoliteFetcher({
+      politeness: resolvePoliteness({ ...SHOPIFY_POLITENESS, maxAttempts: 4 }),
+      fetchImpl: async (url) => {
+        if (url.endsWith("/robots.txt")) return response("");
+        return response(
+          "<html><head><title>Just a moment...</title></head></html>",
+          200,
+          { "content-type": "text/html; charset=utf-8" },
+        );
+      },
+      sleep: async () => {},
+      now: () => 0,
+    });
+    await expect(fetcher.fetch("https://example.kw/category")).rejects.toMatchObject({ status: 403 });
+    expect(fetcher.stats.http403).toBe(1);
+  });
+
   it("gives up after maxAttempts with the HTTP status", async () => {
     let clock = 0;
     const fetcher = createPoliteFetcher({

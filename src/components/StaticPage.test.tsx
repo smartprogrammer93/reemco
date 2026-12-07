@@ -25,7 +25,19 @@ vi.mock("next/link", () => ({
   ),
 }));
 
-import { COVERAGE_ORDER } from "@/lib/collect/coverage";
+vi.mock("@/lib/catalog/db", () => ({ catalogDb: () => ({}) }));
+vi.mock("@/lib/catalog/stores-read", () => ({
+  readServingStores: async () => ({
+    count: 2,
+    names: ["Blink", "Wibi"],
+    stores: [
+      { slug: "blink", name: "Blink", offers: 1 },
+      { slug: "wibi", name: "Wibi", offers: 1 },
+    ],
+    updatedAt: "2026-12-07T11:00:00.000Z",
+  }),
+}));
+
 import AboutPage from "@/app/about/page";
 import PrivacyPage from "@/app/privacy/page";
 import ContactPage from "@/app/contact/page";
@@ -38,19 +50,10 @@ describe("static trust pages (REEA-181)", () => {
     render(await AboutPage());
     expect(screen.getByRole("heading", { name: "About Reemco" })).toBeTruthy();
     expect(screen.getByText(/price-comparison site for shopping in Kuwait/)).toBeTruthy();
-    expect(
-      screen.getByText(`${COVERAGE_ORDER.join(" · ")}.`),
-    ).toBeTruthy();
-    // REEA-468 G4 parity: the About roster equals the live adapter roster —
-    // every merchant that can answer a result page is named here. The final
-    // "." is the sentence terminator around the roster, not part of the last
-    // merchant name — strip it before the per-name comparison.
-    const rendered = screen
-      .getByText(`${COVERAGE_ORDER.join(" · ")}.`)
-      .textContent!.replace(/\.$/, "")
-      .split(" · ");
-    expect(rendered).toEqual([...COVERAGE_ORDER]);
-    expect(screen.getByText(/fetched live from each retailer/)).toBeTruthy();
+    // The roster is the catalog's true store list, not a hard-coded adapter
+    // list: the page renders exactly the stores the read returned.
+    expect(screen.getByText("Blink · Wibi.")).toBeTruthy();
+    expect(screen.getByText(/public catalog on a schedule/)).toBeTruthy();
   });
 
   it("/privacy server-renders its h1, lead line and blocks", async () => {

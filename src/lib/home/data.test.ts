@@ -1,92 +1,113 @@
 /**
- * Pins the home data fold's data rules (docs/specs/home.md §2) without a
- * network: Kuwait/KWD only, in-stock only, nothing older than 48 h, the
- * category map behind the committed fallback art, and the title key that
- * keeps duplicate catalog rows out of the rail.
+ * Pins the home data seam's rules against a real catalog (PGlite): only
+ * enabled Kuwait retailers with fresh in-stock KWD offers count, the store
+ * number is the catalog's true number, and the trending rail folds the same
+ * fresh offers the results shelf reads.
  */
-import { describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { applyMigrations } from "@/lib/catalog/migrate";
+import { createPgliteCatalogDb, type PgliteDb } from "@/lib/catalog/pglite";
+import { upsertRetailer } from "@/lib/catalog/retailers";
+import { startRun } from "@/lib/catalog/runs";
+import { storeRawProduct } from "@/lib/catalog/ingest";
+import { readServingStores, readTrendingProducts } from "@/lib/catalog/stores-read";
 import {
   categorySlugForTitle,
   fallbackArtFor,
-  foldRun,
   groupDigits,
-  isFresh,
-  isUsableOffer,
   normalizeTitleKey,
 } from "@/lib/home/data";
-import type { NormalizedProduct, PriceOffer } from "@/types/product";
+import { SHOPIFY_POLITENESS } from "@/lib/retailers/politeness";
+import type { RawProduct } from "@/lib/retailers/types";
 
-const NOW = Date.parse("2026-12-06T12:00:00.000Z");
+const NOW = new Date("2026-12-07T12:00:00.000Z");
+let db: PgliteDb;
 
-function offer(overrides: Partial<PriceOffer>): PriceOffer {
-  return {
-    merchant: "Xcite",
-    price: 100,
-    currency: "KWD",
-    url: "https://www.xcite.com/p",
-    inStock: true,
-    ...overrides,
-  };
-}
-
-function product(overrides: Partial<NormalizedProduct>): NormalizedProduct {
-  return {
-    productId: "p1",
-    title: "Apple iPhone 17 Pro 256GB",
-    brand: "Apple",
-    offers: [offer({})],
-    coupons: [],
-    variations: [],
-    alternatives: [],
-    scrapedAt: "2026-12-06T11:59:00.000Z",
-    scrapedAtEpochMs: NOW - 60_000,
-    ...overrides,
-  };
-}
-
-describe("home data — Kuwait/KWD only", () => {
-  it("accepts a KWD in-stock offer", () => {
-    expect(isUsableOffer(offer({}))).toBe(true);
-  });
-
-  it("rejects a Saudi SAR offer even when it is cheaper", () => {
-    expect(isUsableOffer(offer({ currency: "SAR", price: 10 }))).toBe(false);
-  });
-
-  it("rejects an out-of-stock offer", () => {
-    expect(isUsableOffer(offer({ inStock: false }))).toBe(false);
-  });
-
-  it("keeps only KWD rows in the fold and never prices from a foreign row", () => {
-    const rows = foldRun(
-      [
-        product({
-          offers: [
-            offer({ merchant: "Xcite", price: 429.9 }),
-            offer({ merchant: "Nahdi", currency: "SAR", price: 100 }),
-          ],
-        }),
-      ],
-      NOW,
-    );
-    expect(rows).toHaveLength(1);
-    expect(rows[0].cheapest).toBe(429.9);
-    expect(rows[0].merchantCount).toBe(1);
-  });
+beforeAll(async () => {
+  db = await createPgliteCatalogDb();
+  await applyMigrations(db);
 });
 
-describe("home data — freshness guard", () => {
-  it("drops a product whose only observation is older than 48 h", () => {
-    const stale = product({
-      scrapedAtEpochMs: NOW - 49 * 60 * 60 * 1000,
-      scrapedAt: "2026-12-04T11:00:00.000Z",
-    });
-    expect(isFresh(stale, NOW)).toBe(false);
-    expect(foldRun([stale], NOW)).toHaveLength(0);
+afterAll(async () => {
+  await db.close();
+});
+
+async function retailer(slug: string, name: string) {
+  return upsertRetailer(db, {
+    slug,
+    name,
+    baseUrl: `https://${slug}.example`,
+    sourceKind: "shopify_json",
+    politeness: SHOPIFY_POLITENESS,
+    enabled: true,
+  });
+}
+
+function item(overrides: Partial<RawProduct>): RawProduct {
+  return {
+    externalId: "sku-1",
+    sourceUrl: "https://store.example/products/x",
+    title: "Apple iPhone 17 Pro 256GB",
+    identities: [{ kind: "mpn", value: "MPN-IPHONE", scope: "global" }],
+    imageUrls: ["https://cdn.shopify.com/x.jpg"],
+    priceKwd: "429.900",
+    inStock: true,
+    fetchedAt: new Date("2026-12-07T11:00:00.000Z"),
+    ...overrides,
+  };
+}
+
+async function seed(retailerId: string, raw: RawProduct, kind: "full" | "delta" = "full") {
+  const runId = await startRun(db, retailerId, kind);
+  await storeRawProduct(db, { retailerId, runId }, raw);
+}
+
+describe("home store list — computed from the catalog", () => {
+  beforeAll(async () => {
+    const blink = await retailer("blink", "Blink");
+    const wibi = await retailer("wibi", "Wibi");
+    const quadra = await retailer("quadra", "Quadra");
+    const astore = await retailer("astore", "Astore");
+
+    // Two Kuwait stores carry the same product with a fresh in-stock offer.
+    await seed(blink.id, item({ externalId: "blink-1" }));
+    await seed(wibi.id, item({ externalId: "wibi-1" }));
+    // Out of stock does not count.
+    await seed(
+      quadra.id,
+      item({
+        externalId: "quadra-1",
+        title: "Samsung 65 inch Smart TV",
+        identities: [{ kind: "mpn", value: "MPN-TV", scope: "global" }],
+        inStock: false,
+      }),
+    );
+    // Older than 48 h does not count.
+    await seed(
+      astore.id,
+      item({
+        externalId: "astore-1",
+        title: "Nivea cream 200ml",
+        identities: [{ kind: "mpn", value: "MPN-NIVEA", scope: "global" }],
+        fetchedAt: new Date("2026-12-05T10:00:00.000Z"),
+      }),
+    );
   });
 
-  it("keeps a product observed inside 48 h", () => {
-    expect(isFresh(product({}), NOW)).toBe(true);
+  it("counts only stores with a fresh in-stock Kuwait offer", async () => {
+    const serving = await readServingStores(db, NOW);
+    expect(serving.count).toBe(2);
+    expect(serving.names).toEqual(["Blink", "Wibi"]);
+    expect(serving.stores.map((store) => store.offers)).toEqual([1, 1]);
+    expect(serving.updatedAt).toBe("2026-12-07T11:00:00.000Z");
+  });
+
+  it("ranks trending by distinct fresh stores, not by a live fan-out", async () => {
+    const trending = await readTrendingProducts(db, NOW, 5);
+    expect(trending).toHaveLength(1);
+    expect(trending[0].titleEn).toContain("iPhone 17 Pro");
+    expect(trending[0].storeCount).toBe(2);
+    expect(trending[0].fromPriceKwd).toBe("429.900");
   });
 });
 

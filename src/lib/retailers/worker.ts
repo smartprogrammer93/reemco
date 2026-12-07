@@ -12,7 +12,7 @@ import { emptyCounters, finishRun, recordRunError, startRun, type RunCounters } 
 import { claimJob, finishJob, requeueJob, type IngestJob } from "@/lib/catalog/scheduler";
 import { createIngestContext, createPoliteFetcher, type PoliteFetcher } from "@/lib/retailers/polite-fetch";
 import { withCommercialPolicy } from "@/lib/retailers/policies";
-import type { RetailerSource } from "@/lib/retailers/types";
+import type { RawProduct, RetailerSource } from "@/lib/retailers/types";
 
 export interface WorkerOptions {
   workerId?: string;
@@ -37,12 +37,14 @@ export interface WorkerOptions {
 export interface JobOutcome {
   jobId: string;
   retailer: string;
-  kind: "full" | "refresh";
+  kind: "full" | "refresh" | "delta";
   status: "ok" | "partial" | "failed";
   counters: RunCounters;
   errors: number;
   /** The worker was shutting down; the job was requeued to resume immediately. */
   aborted?: boolean;
+  /** True when the retailer answered 403 / a bot-protection page: stop, do not retry. */
+  blocked403: boolean;
 }
 
 /** Register every source's retailer row, so the scheduler can enqueue work for it. */
@@ -174,7 +176,44 @@ function seedFor(source: RetailerSource) {
     sourceKind: source.sourceKind,
     politeness: source.politeness,
     enabled: source.enabled ?? true,
+    incremental: source.incremental ?? false,
   };
+}
+
+/** Store one streamed sweep. Shared by the full and delta paths. */
+async function runSweep(
+  db: CatalogDb,
+  source: RetailerSource,
+  retailerId: string,
+  runId: string,
+  counters: RunCounters,
+  options: WorkerOptions,
+  errors: string[],
+  items: AsyncIterable<RawProduct>,
+): Promise<void> {
+  for await (const raw of items) {
+    // A shutdown signal (deploy restart) stops the sweep between items, never
+    // mid-transaction. The job is requeued, so the next process resumes from
+    // the stored offers instead of waiting out a stale lock.
+    if (options.signal?.aborted) break;
+    counters.itemsSeen += 1;
+    try {
+      const outcome = await storeRawProduct(
+        db,
+        { retailerId, runId, retailer: { slug: source.slug, name: source.name } },
+        withCommercialPolicy(raw, source.policy),
+      );
+      counters.offersUpserted += 1;
+      if (outcome.productCreated) counters.productsCreated += 1;
+      if (outcome.productMatched) counters.productsMatched += 1;
+      if (outcome.priceChanged || outcome.stockChanged) counters.priceChanges += 1;
+      counters.imagesSeen += outcome.imagesSeen;
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      errors.push(`${raw.externalId}: ${message}`);
+      if (errors.length <= 50) await recordRunError(db, runId, `${raw.externalId}: ${message}`);
+    }
+  }
 }
 
 async function runFullSweep(
@@ -201,30 +240,40 @@ async function runFullSweep(
     now: options.now,
     recentExternalIds: new Set(recent.rows.map((row) => row.external_id)),
   });
+  await runSweep(db, source, retailerId, runId, counters, options, errors, source.listProducts(ctx));
+}
 
-  for await (const raw of source.listProducts(ctx)) {
-    // A shutdown signal (deploy restart) stops the sweep between items, never
-    // mid-transaction. The job is requeued, so the next process resumes from
-    // the stored offers instead of waiting out a stale lock.
-    if (options.signal?.aborted) break;
-    counters.itemsSeen += 1;
-    try {
-      const outcome = await storeRawProduct(
-        db,
-        { retailerId, runId, retailer: { slug: source.slug, name: source.name } },
-        withCommercialPolicy(raw, source.policy),
-      );
-      counters.offersUpserted += 1;
-      if (outcome.productCreated) counters.productsCreated += 1;
-      if (outcome.productMatched) counters.productsMatched += 1;
-      if (outcome.priceChanged || outcome.stockChanged) counters.priceChanges += 1;
-      counters.imagesSeen += outcome.imagesSeen;
-    } catch (error) {
-      const message = error instanceof Error ? error.message : String(error);
-      errors.push(`${raw.externalId}: ${message}`);
-      if (errors.length <= 50) await recordRunError(db, runId, `${raw.externalId}: ${message}`);
-    }
+/**
+ * Changed-only sweep for an incremental source. `since` is the start of the
+ * last successful full or delta run, so the sweep covers everything the store
+ * changed since then. A source with no prior run falls back to the full sweep.
+ */
+async function runDeltaSweep(
+  db: CatalogDb,
+  source: RetailerSource,
+  retailerId: string,
+  runId: string,
+  counters: RunCounters,
+  options: WorkerOptions,
+  errors: string[],
+  fetcher: PoliteFetcher,
+): Promise<void> {
+  const last = await db.query<{ started_at: Date | string }>(
+    `select started_at from ingest_runs
+      where retailer_id = $1 and kind in ('full', 'delta') and status in ('ok', 'partial')
+      order by started_at desc
+      limit 1`,
+    [retailerId],
+  );
+  const ctx = createIngestContext(fetcher, { log: options.log, signal: options.signal, now: options.now });
+  const since = last.rows[0]?.started_at ? new Date(last.rows[0].started_at) : null;
+  if (!since || !source.listChangedSince) {
+    options.log?.("delta: no prior sweep; running a full sweep", { retailer: source.slug });
+    await runSweep(db, source, retailerId, runId, counters, options, errors, source.listProducts(ctx));
+    return;
   }
+  options.log?.("delta: changed since last sweep", { retailer: source.slug, since: since.toISOString() });
+  await runSweep(db, source, retailerId, runId, counters, options, errors, source.listChangedSince(ctx, since));
 }
 
 async function runRefresh(
@@ -312,9 +361,12 @@ export async function runIngestJob(
   const baseline = { ...fetcher.stats };
 
   let status: JobOutcome["status"] = "ok";
+  let blocked403 = false;
   try {
     if (job.kind === "full") {
       await runFullSweep(db, source, retailer.id, runId, counters, options, errors, fetcher);
+    } else if (job.kind === "delta") {
+      await runDeltaSweep(db, source, retailer.id, runId, counters, options, errors, fetcher);
     } else {
       if (!job.product_id) throw new Error("refresh job has no product_id");
       await runRefresh(db, source, retailer.id, job.product_id, runId, counters, options, errors, fetcher);
@@ -328,6 +380,9 @@ export async function runIngestJob(
       errors.push(message);
       await recordRunError(db, runId, message);
       status = "failed";
+      blocked403 =
+        fetcher.stats.http403 > baseline.http403 ||
+        (error as { status?: number }).status === 403;
     }
   }
   const aborted = options.signal?.aborted === true;
@@ -336,6 +391,7 @@ export async function runIngestJob(
   // Counters belong to this run, not to the retailer's lifetime budget.
   counters.httpRequests = fetcher.stats.requests - baseline.requests;
   counters.http429 = fetcher.stats.http429 - baseline.http429;
+  counters.http403 = fetcher.stats.http403 - baseline.http403;
   counters.http5xx = fetcher.stats.http5xx - baseline.http5xx;
 
   await finishRun(
@@ -345,9 +401,11 @@ export async function runIngestJob(
     counters,
     aborted
       ? "stopped by a worker restart; the job resumes from the stored offers"
-      : errors.length > 0
-        ? `${errors.length} item error(s)`
-        : undefined,
+      : blocked403
+        ? "blocked by HTTP 403 / bot-protection page — last good offers kept until stale"
+        : errors.length > 0
+          ? `${errors.length} item error(s)`
+          : undefined,
   );
   return {
     jobId: job.id,
@@ -356,6 +414,7 @@ export async function runIngestJob(
     status,
     counters,
     errors: errors.length,
+    blocked403,
     ...(aborted ? { aborted: true } : {}),
   };
 }
@@ -379,7 +438,7 @@ async function runClaimedJob(
       // process claims it on its first tick instead of waiting for the lock
       // to expire, which is what froze sweeps after every deploy restart.
       await requeueJob(db, job.id, 0);
-    } else if (outcome.status === "failed" && job.attempts < maxJobAttempts) {
+    } else if (outcome.status === "failed" && !outcome.blocked403 && job.attempts < maxJobAttempts) {
       await requeueJob(db, job.id, Math.min(30 * 60 * 1000, 60_000 * 2 ** job.attempts));
     } else {
       await finishJob(db, job.id, outcome.status === "failed" ? "failed" : "done", `${outcome.errors} error(s)`);

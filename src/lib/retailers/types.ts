@@ -174,6 +174,18 @@ export interface RetailerSource {
   listProducts(ctx: IngestContext): AsyncIterable<RawProduct>;
   getProduct(ref: ProductRef, ctx: IngestContext): Promise<RawProduct | null>;
   refreshOffer(ref: OfferRef, ctx: IngestContext): Promise<RawProduct | null>;
+  /**
+   * True when the source publishes a "changed since" feed (Shopify's
+   * `updated_at_min`, a sitemap's lastmod). The scheduler then runs an hourly
+   * delta sweep instead of per-SKU refreshes; `listChangedSince` must be
+   * implemented when this is true.
+   */
+  incremental?: boolean;
+  /**
+   * Incremental sweep: only the items the source changed since `since`.
+   * Optional; the worker falls back to `listProducts` when it is absent.
+   */
+  listChangedSince?(ctx: IngestContext, since: Date): AsyncIterable<RawProduct>;
 }
 
 /** Validate a raw KWD amount string and return it with exactly 3 decimals. */

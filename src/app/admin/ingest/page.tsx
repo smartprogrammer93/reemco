@@ -62,6 +62,7 @@ export default async function IngestPage() {
           <thead>
             <tr className="border-b border-neutral-400 text-left text-xs uppercase tracking-wide text-neutral-600">
               <th className="py-2 pr-3">Retailer</th>
+              <th className="py-2 pr-3">Daily health</th>
               <th className="py-2 pr-3">Last run</th>
               <th className="py-2 pr-3">Items seen</th>
               <th className="py-2 pr-3">Offers written</th>
@@ -85,6 +86,20 @@ export default async function IngestPage() {
                     </div>
                   </td>
                   <td className="py-2 pr-3">
+                    <div className="tabular-nums">
+                      last run: <span className="font-medium">{run ? run.status : "none"}</span>
+                    </div>
+                    <div className="text-xs text-neutral-500 tabular-nums">
+                      {count(retailer.offers)} offers · 24 h 429 {count(retailer.http429_24h)} · 403{" "}
+                      {count(retailer.http403_24h)}
+                    </div>
+                    {retailer.http403_24h > 0 ? (
+                      <div className="text-xs font-medium text-amber-700">
+                        403 stop — last good offers kept until stale
+                      </div>
+                    ) : null}
+                  </td>
+                  <td className="py-2 pr-3">
                     {run ? (
                       <>
                         <div>
@@ -95,8 +110,8 @@ export default async function IngestPage() {
                           {run.finishedAt ? ` · finished ${stamp(run.finishedAt)}` : " · running"}
                         </div>
                         <div className="text-xs text-neutral-500">
-                          HTTP {count(run.httpRequests)} · 429 {count(run.http429)} · 5xx{" "}
-                          {count(run.http5xx)}
+                          HTTP {count(run.httpRequests)} · 429 {count(run.http429)} · 403{" "}
+                          {count(run.http403)} · 5xx {count(run.http5xx)}
                         </div>
                       </>
                     ) : (
@@ -209,10 +224,11 @@ export default async function IngestPage() {
 
       <div className="space-y-1 text-xs text-neutral-600">
         <p>
-          <strong>Basis.</strong> Last run = the most recent row in <code>ingest_runs</code> for
-          that retailer, whatever its status. Items seen and offers written are that run&apos;s own
-          counters. Match rate = products matched ÷ items seen in that run; it is null when the run
-          saw nothing.
+          <strong>Basis.</strong> Daily health = the most recent run&apos;s status, the retailer&apos;s
+          current offer count, and the HTTP 429 / 403 totals across its runs in the trailing 24 h.
+          Last run = the most recent row in <code>ingest_runs</code> for that retailer, whatever its
+          status. Items seen and offers written are that run&apos;s own counters. Match rate =
+          products matched ÷ items seen in that run; it is null when the run saw nothing.
         </p>
         <p>
           Freshness = newest <code>fetched_at</code> on the retailer&apos;s offers, and the count of

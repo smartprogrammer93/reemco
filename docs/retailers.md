@@ -39,9 +39,19 @@ other 4xx answers are surfaced without retrying.
 
 The production worker keeps one polite fetcher per retailer for the life of the
 process, so the rate budget and 2.5 s minimum gap carry across jobs and ticks.
-The scheduler runs the Shopify full sweep hourly (Recovery Plan §3.2) and caps
-the per-SKU refresh queue at 300 jobs an hour so the queue drains inside the
-hour instead of bursting through the retailer's limit.
+The scheduler runs the full catalog sweep once a day, on a per-store slot
+derived from the slug so twenty sweeps do not land at once. Between those
+sweeps, a Shopify store gets an hourly changed-only sweep with
+`updated_at_min` (the `delta` job kind) instead of per-SKU page re-reads; the
+daily full sweep remains the correctness backstop. Stores without a changed
+feed keep a bounded per-SKU refresh (120 jobs per scheduler tick).
+
+A 403 or a bot-protection page is a stop signal, not a retry: the fetcher
+records it, the worker marks the run failed with the last good offers left in
+place until they age past 48 h, and the job is not requeued. `/admin/ingest`
+shows the last run status, current offers, and the trailing-24 h 429/403
+counts per store. No rotating IPs, no UA spoofing, no browser tricks against a
+block.
 
 ### What the parser emits
 

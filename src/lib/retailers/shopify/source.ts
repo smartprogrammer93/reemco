@@ -118,6 +118,36 @@ export function createShopifySource(config: ShopifySourceConfig): RetailerSource
    */
   const handlePages = new Map<string, number>();
 
+  /** Walk the catalog pages; `since` turns the walk into a changed-only delta. */
+  async function* walk(ctx: IngestContext, since?: Date): AsyncIterable<RawProduct> {
+    for (let page = 1; page <= MAX_PAGES; page += 1) {
+      const params = new URLSearchParams({ limit: String(PAGE_LIMIT), page: String(page) });
+      if (since) params.set("updated_at_min", since.toISOString());
+      const url = `${baseUrl}/products.json?${params.toString()}`;
+      const response = await ctx.fetch(url);
+      if (!response.ok) throw new Error(`${config.name} ${url} answered HTTP ${response.status}`);
+      const payload = await response.json();
+      const productsOnPage = countShopifyProducts(payload);
+      if (productsOnPage === 0) {
+        ctx.log(`${config.slug}: catalog ended`, { page, incremental: Boolean(since) });
+        break;
+      }
+      const items = parseShopifyPayload(payload, { fetchedAt: ctx.now(), baseUrl });
+      for (const item of items) {
+        const handle = handleFromUrl(item.sourceUrl);
+        if (handle) handlePages.set(handle, page);
+      }
+      ctx.log(`${config.slug}: page parsed`, {
+        page,
+        products: productsOnPage,
+        items: items.length,
+        incremental: Boolean(since),
+      });
+      for (const item of items) yield item;
+      if (productsOnPage < PAGE_LIMIT) break;
+    }
+  }
+
   return {
     slug: config.slug,
     name: config.name,
@@ -127,27 +157,22 @@ export function createShopifySource(config: ShopifySourceConfig): RetailerSource
     sourceKind: "shopify_json",
     politeness: config.politeness,
     policy: config.policy,
+    incremental: true,
 
     async *listProducts(ctx: IngestContext): AsyncIterable<RawProduct> {
-      for (let page = 1; page <= MAX_PAGES; page += 1) {
-        const url = `${baseUrl}/products.json?limit=${PAGE_LIMIT}&page=${page}`;
-        const response = await ctx.fetch(url);
-        if (!response.ok) throw new Error(`${config.name} ${url} answered HTTP ${response.status}`);
-        const payload = await response.json();
-        const productsOnPage = countShopifyProducts(payload);
-        if (productsOnPage === 0) {
-          ctx.log(`${config.slug}: catalog ended`, { page });
-          break;
-        }
-        const items = parseShopifyPayload(payload, { fetchedAt: ctx.now(), baseUrl });
-        for (const item of items) {
-          const handle = handleFromUrl(item.sourceUrl);
-          if (handle) handlePages.set(handle, page);
-        }
-        ctx.log(`${config.slug}: page parsed`, { page, products: productsOnPage, items: items.length });
-        for (const item of items) yield item;
-        if (productsOnPage < PAGE_LIMIT) break;
-      }
+      yield* walk(ctx);
+    },
+
+    /**
+     * Incremental sweep for the hourly refresh: Shopify's public
+     * `/products.json` accepts `updated_at_min`, so between the daily full
+     * sweep the ingester reads only the products that changed. A store that
+     * ignores the parameter simply returns its catalog again; the worker still
+     * stores the same offers, so nothing is lost and the full sweep remains
+     * the correctness backstop.
+     */
+    async *listChangedSince(ctx: IngestContext, since: Date): AsyncIterable<RawProduct> {
+      yield* walk(ctx, since);
     },
 
     async getProduct(ref: ProductRef, ctx: IngestContext): Promise<RawProduct | null> {

@@ -80,7 +80,8 @@ export async function GET() {
     const runs = await db.query(
       `select r.slug as retailer, run.kind, run.status, run.started_at, run.finished_at,
               run.items_seen, run.offers_upserted, run.price_changes,
-              run.images_seen, run.http_requests, run.http_429, run.http_5xx, run.errors
+              run.images_seen, run.http_requests, run.http_429, run.http_403, run.http_5xx,
+              run.errors
          from ingest_runs run
          join retailers r on r.id = run.retailer_id
         order by run.started_at desc
@@ -101,6 +102,7 @@ export async function GET() {
       fresh_offers: number;
       last_fetched: string | null;
       http_429_24h: number;
+      http_403_24h: number;
     }>(
       `select r.slug, r.name,
               (select count(*)::int from offers o where o.retailer_id = r.id) as offers,
@@ -135,7 +137,10 @@ export async function GET() {
               (select max(o.fetched_at) from offers o where o.retailer_id = r.id) as last_fetched,
               (select coalesce(sum(run.http_429), 0)::int from ingest_runs run
                 where run.retailer_id = r.id
-                  and run.started_at > now() - interval '24 hours') as http_429_24h
+                  and run.started_at > now() - interval '24 hours') as http_429_24h,
+              (select coalesce(sum(run.http_403), 0)::int from ingest_runs run
+                where run.retailer_id = r.id
+                  and run.started_at > now() - interval '24 hours') as http_403_24h
          from retailers r
         where r.enabled
         order by r.slug`,

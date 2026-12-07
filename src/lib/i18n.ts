@@ -27,8 +27,6 @@
  * Components that use them (see src/lib/i18n-server.ts).
  */
 
-import { COVERAGE_ORDER } from "./collect/coverage";
-
 export type Locale = "en" | "ar";
 
 /** The single language-preference cookie. No other persistent storage. */
@@ -480,16 +478,14 @@ const en = {
   aboutTitle: "About Reemco",
   aboutWhatLabel: "WHAT WE DO",
   aboutWhatBody:
-    "Reemco is a price-comparison site for shopping in Kuwait. Search one product and see its price, stock, coupons and cheaper alternatives across retailers in one list. Kuwait-first; KSA and Egypt as secondary.",
+    "Reemco is a price-comparison site for shopping in Kuwait. Search one product and see its price, stock, delivery and warranty across Kuwait stores in one list. Kuwait only, in Kuwaiti dinar.",
   aboutWhoLabel: "WHO WE COMPARE",
-  // REEA-468 G4 — the About list IS the live adapter roster: derived from the
-  // shared COVERAGE_ORDER (pinned to COLLECTORS by live-search.test.ts) so it
-  // equals the merchants that actually answer result pages, and a new adapter
-  // batch cannot leave this string behind again.
-  aboutWhoBody: `${COVERAGE_ORDER.join(" · ")}.`,
+  // The roster is read from the catalog on the About page; this is only the
+  // honest line for a moment when no store has a fresh price.
+  aboutWhoEmpty: "No store has a fresh price right now.",
   aboutFreshLabel: "HOW FRESH PRICES ARE",
   aboutFreshBody:
-    "Offers are fetched live from each retailer the moment you search, not from a stale snapshot. Every result shows when its price was collected.",
+    "Prices come from each Kuwait store's public catalog on a schedule, not from a live scrape at search time. Every result shows when its price was last fetched; an offer older than 48 hours never counts as the best price.",
   privacyTitle: "Privacy",
   privacyLead: "In plain language: what Reemco records, and why.",
   privacyRecordLabel: "WHAT WE RECORD",
@@ -1102,12 +1098,12 @@ const ar: typeof en = {
   aboutTitle: "عن ريمكو",
   aboutWhatLabel: "ما نفعله",
   aboutWhatBody:
-    "ريمكو موقع لمقارنة الأسعار للتسوق في الكويت. ابحث عن منتج واحد وشاهد سعره وتوافره وكوبوناته وبدائله الأرخص عبر المتاجر في قائمة واحدة. الكويت أولا، ثم السعودية ومصر.",
+    "ريمكو موقع لمقارنة الأسعار للتسوق في الكويت. ابحث عن منتج واحد وشاهد سعره وتوافره والتوصيل والضمان عبر متاجر الكويت في قائمة واحدة. الكويت فقط، وبالدينار الكويتي.",
   aboutWhoLabel: "من نقارن بينهم",
-  aboutWhoBody: en.aboutWhoBody,
+  aboutWhoEmpty: "لا يوجد متجر لديه سعر حديث الآن.",
   aboutFreshLabel: "مدى حداثة الأسعار",
   aboutFreshBody:
-    "تُجلب العروض مباشرة من كل متجر لحظة بحثك، لا من لقطة قديمة. وتعرض كل نتيجة وقت جمع سعرها.",
+    "تأتي الأسعار من كتالوج كل متجر كويتي وفق جدول منتظم، لا من جمع مباشر لحظة البحث. وتعرض كل نتيجة وقت آخر جلب لسعرها؛ والعرض الأقدم من 48 ساعة لا يُحتسب كأفضل سعر.",
   privacyTitle: "الخصوصية",
   privacyLead: "بعبارة بسيطة: ما تسجله ريمكو، ولماذا.",
   privacyRecordLabel: "ما نسجله",

@@ -75,6 +75,20 @@ describe("ingest scheduler", () => {
     expect(result.full).toBe(0);
   });
 
+  it("enqueues a changed-only delta for an incremental source after a successful sweep", async () => {
+    await db.query("update retailers set incremental = true where id = $1", [blinkId]);
+    const runId = await startRun(db, blinkId, "full");
+    await db.query("update ingest_runs set status = 'ok', started_at = $2 where id = $1", [
+      runId,
+      "2026-12-06T08:00:00Z",
+    ]);
+    const result = await enqueueDueJobs(db, { now: new Date("2026-12-06T10:00:00Z") });
+    expect(result.full).toBe(0);
+    expect(result.delta).toBe(1);
+    const jobs = await db.query<{ kind: string }>("select kind from ingest_jobs where kind = 'delta'");
+    expect(jobs.rows).toHaveLength(1);
+  });
+
   it("enqueues hourly refresh jobs only for the top share of SKUs with live offers", async () => {
     await seedCatalog(10);
     const result = await enqueueDueJobs(db, {

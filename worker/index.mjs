@@ -37,11 +37,16 @@ const IDLE_POLL_MS = 15 * 1000;
 // A small batch returns to the scheduler often enough to retry it.
 const MAX_JOBS_PER_TICK = 4;
 /**
- * The Shopify wave's cadence (Recovery Plan §3.2): a full `/products.json`
- * sweep hourly, one request every 2-3 s. The per-SKU refresh stays bounded so
- * the queue drains inside the hour instead of bursting.
+ * The polite cadence (Recovery Plan §3.2): a full sweep once a day, spread
+ * across the day by the scheduler's per-store slot, and an hourly changed-only
+ * sweep for sources that publish one (Shopify `updated_at_min`). Stores
+ * without a delta feed keep the bounded per-SKU refresh.
  */
-const SCHEDULE_OPTIONS = { fullIntervalHours: 1, maxRefreshJobs: 300 };
+const SCHEDULE_OPTIONS = {
+  fullIntervalHours: 24,
+  deltaIntervalHours: 1,
+  maxRefreshJobs: 120,
+};
 
 const now = () => new Date().toISOString();
 const log = (msg, extra = {}) =>

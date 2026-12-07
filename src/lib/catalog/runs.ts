@@ -10,6 +10,7 @@ export interface RunCounters {
   imagesSeen: number;
   httpRequests: number;
   http429: number;
+  http403: number;
   http5xx: number;
 }
 
@@ -23,12 +24,13 @@ export function emptyCounters(): RunCounters {
     imagesSeen: 0,
     httpRequests: 0,
     http429: 0,
+    http403: 0,
     http5xx: 0,
   };
 }
 
 export type RunStatus = "running" | "ok" | "partial" | "failed";
-export type RunKind = "full" | "refresh";
+export type RunKind = "full" | "refresh" | "delta";
 
 export async function startRun(db: CatalogDb, retailerId: string, kind: RunKind): Promise<string> {
   const { rows } = await db.query<{ id: string }>(
@@ -68,8 +70,8 @@ export async function finishRun(
     `update ingest_runs
         set status = $2, finished_at = now(), items_seen = $3, products_created = $4,
             products_matched = $5, offers_upserted = $6, price_changes = $7,
-            images_seen = $8, http_requests = $9, http_429 = $10, http_5xx = $11,
-            notes = $12
+            images_seen = $8, http_requests = $9, http_429 = $10, http_403 = $11,
+            http_5xx = $12, notes = $13
       where id = $1`,
     [
       runId,
@@ -82,6 +84,7 @@ export async function finishRun(
       counters.imagesSeen,
       counters.httpRequests,
       counters.http429,
+      counters.http403,
       counters.http5xx,
       notes ?? null,
     ],

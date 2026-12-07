@@ -1,9 +1,10 @@
 /**
  * Ingestion scheduler.
  *
- * The plan's cadence: a daily full catalog sweep per enabled retailer, and an
- * hourly refresh of the top SKUs (top 20% by popularity, which view/alert
- * tracking fills; zero until then, so the fallback is recently updated items).
+ * The plan's cadence: a daily full catalog sweep per enabled retailer, spread
+ * across the day so twenty stores do not all sweep at once, and an hourly
+ * refresh. A source that publishes a "changed since" feed gets an hourly delta
+ * sweep instead of per-SKU refreshes; the rest keep the top-SKU refresh.
  *
  * The scheduler only enqueues work into `ingest_jobs`. It never fetches. The
  * worker claims jobs with `FOR UPDATE SKIP LOCKED`, so several workers can run
@@ -15,6 +16,8 @@ export interface SchedulerOptions {
   now?: Date;
   /** A retailer gets a full sweep at most this often. */
   fullIntervalHours?: number;
+  /** An incremental source gets a changed-only sweep at most this often. */
+  deltaIntervalHours?: number;
   /** A top SKU is refreshed at most this often per retailer. */
   refreshIntervalHours?: number;
   /** Share of the catalog treated as top SKUs. */
@@ -25,35 +28,104 @@ export interface SchedulerOptions {
 
 export interface ScheduleResult {
   full: number;
+  delta: number;
   refresh: number;
 }
+
+/**
+ * The daily slot a retailer's full sweep lands on. Deterministic per slug, so
+ * the same store sweeps at the same hour every day and the twenty sweeps are
+ * spread over the day instead of queueing back-to-back.
+ */
+const FULL_SLOT_SECONDS = `(('x' || substr(md5(r.slug), 1, 8))::bit(32)::bigint % 86400)`;
 
 export async function enqueueDueJobs(db: CatalogDb, options: SchedulerOptions = {}): Promise<ScheduleResult> {
   const now = options.now ?? new Date();
   const fullIntervalHours = options.fullIntervalHours ?? 24;
+  const deltaIntervalHours = options.deltaIntervalHours ?? 1;
   const refreshIntervalHours = options.refreshIntervalHours ?? 1;
   const topPercent = options.topPercent ?? 20;
   const maxRefreshJobs = options.maxRefreshJobs ?? 5_000;
 
+  // A first full sweep runs now; after that the next one lands on the store's
+  // daily slot (or now, when that slot has already passed).
   const full = await db.query<{ id: string }>(
     `insert into ingest_jobs (retailer_id, kind, run_after)
-     select r.id, 'full', $1::timestamptz
+     select r.id, 'full',
+            case
+              when last.started_at is null then $1::timestamptz
+              else least(
+                $1::timestamptz + interval '12 hours',
+                greatest(
+                  $1::timestamptz,
+                  date_trunc('day', $1::timestamptz)
+                    + ${FULL_SLOT_SECONDS} * interval '1 second'
+                )
+              )
+            end
        from retailers r
+       left join lateral (
+         select max(ir.started_at) as started_at
+           from ingest_runs ir
+          where ir.retailer_id = r.id
+            and ir.kind = 'full'
+            and ir.status in ('ok', 'partial')
+       ) last on true
       where r.enabled
         and not exists (
           select 1 from ingest_jobs j
            where j.retailer_id = r.id and j.kind = 'full' and j.status in ('queued', 'running')
         )
+        and (
+          last.started_at is null
+          or last.started_at <= $1::timestamptz - ($2::int * interval '1 hour')
+        )
+        -- A failed sweep (a 403 stop or a network error) is not retried on
+        -- every scheduler tick: one attempt an hour is the polite backoff.
         and not exists (
           select 1 from ingest_runs ir
-           where ir.retailer_id = r.id and ir.kind = 'full'
-             and ir.status in ('ok', 'partial')
-             and ir.started_at > $1::timestamptz - ($2::int * interval '1 hour')
+           where ir.retailer_id = r.id
+             and ir.kind = 'full'
+             and ir.status = 'failed'
+             and ir.started_at > $1::timestamptz - interval '1 hour'
         )
      returning id`,
     [now.toISOString(), fullIntervalHours],
   );
 
+  // Incremental sources: only the items changed since the last successful
+  // sweep. A source without a prior successful run waits for the full sweep.
+  const delta = await db.query<{ id: string }>(
+    `insert into ingest_jobs (retailer_id, kind, run_after)
+     select r.id, 'delta', $1::timestamptz
+       from retailers r
+      where r.enabled
+        and r.incremental
+        and not exists (
+          select 1 from ingest_jobs j
+           where j.retailer_id = r.id and j.kind = 'delta' and j.status in ('queued', 'running')
+        )
+        and exists (
+          select 1 from ingest_runs ir
+           where ir.retailer_id = r.id
+             and ir.kind in ('full', 'delta')
+             and ir.status in ('ok', 'partial')
+        )
+        -- Any full/delta attempt (including a failed 403 stop) holds the next
+        -- delta for the interval, so a blocked store is asked once an hour,
+        -- not on every scheduler tick.
+        and not exists (
+          select 1 from ingest_runs ir
+           where ir.retailer_id = r.id
+             and ir.kind in ('full', 'delta')
+             and ir.started_at > $1::timestamptz - ($2::int * interval '1 hour')
+        )
+     returning id`,
+    [now.toISOString(), deltaIntervalHours],
+  );
+
+  // Per-SKU refreshes only for sources without a changed-only feed; the delta
+  // sweep already covers every changed item for the incremental ones.
   const refresh = await db.query<{ id: string }>(
     `with active as (
        select count(*)::numeric as total from products where status = 'active'
@@ -67,7 +139,17 @@ export async function enqueueDueJobs(db: CatalogDb, options: SchedulerOptions = 
      )
      insert into ingest_jobs (retailer_id, kind, product_id, run_after)
      select o.retailer_id, 'refresh', t.id, $1::timestamptz
-       from (select distinct retailer_id, product_id from offers where in_stock) o
+       from (
+         select distinct o.retailer_id, o.product_id
+           from offers o
+           join retailers r
+             on r.id = o.retailer_id
+            and r.enabled
+            and not r.incremental
+            and r.country = 'KW'
+            and r.currency = 'KWD'
+          where o.in_stock
+       ) o
        join top t on t.id = o.product_id
       where not exists (
               select 1 from ingest_jobs j
@@ -80,19 +162,27 @@ export async function enqueueDueJobs(db: CatalogDb, options: SchedulerOptions = 
                  and j2.product_id = t.id and j2.status = 'done'
                  and j2.updated_at > $1::timestamptz - ($2::int * interval '1 hour')
             )
+        -- A 403 stop pauses this store's refreshes for an hour, so a blocked
+        -- edge is not asked once per queued SKU.
+        and not exists (
+              select 1 from ingest_runs ir
+               where ir.retailer_id = o.retailer_id
+                 and ir.http_403 > 0
+                 and ir.started_at > $1::timestamptz - interval '1 hour'
+            )
       limit $4
      returning id`,
     [now.toISOString(), refreshIntervalHours, topPercent, maxRefreshJobs],
   );
 
-  return { full: full.rows.length, refresh: refresh.rows.length };
+  return { full: full.rows.length, delta: delta.rows.length, refresh: refresh.rows.length };
 }
 
 export interface IngestJob {
   id: string;
   retailer_id: string;
   retailer_slug: string;
-  kind: "full" | "refresh";
+  kind: "full" | "refresh" | "delta";
   product_id: string | null;
   attempts: number;
 }
@@ -101,10 +191,10 @@ export interface IngestJob {
  * Claim one due job for a worker. Reclaims jobs whose lock expired (a killed
  * worker) first, then takes the oldest due job without blocking another worker.
  *
- * A daily full sweep is claimed before any queued hourly refresh: the refresh
- * queue refills faster than one worker drains it, so a sweep ordered purely by
- * run_after could sit behind thousands of price refreshes and never run. Sweeps
- * are rare and bounded; the hourly refreshes resume right after.
+ * A full sweep is claimed before an incremental delta, and a delta before a
+ * per-SKU refresh: the refresh queue refills faster than one worker drains it,
+ * so a sweep ordered purely by run_after could sit behind thousands of price
+ * refreshes and never run.
  */
 export async function claimJob(db: CatalogDb, workerId: string, now = new Date()): Promise<IngestJob | null> {
   const lockUntil = new Date(now.getTime() + 30 * 60 * 1000);
@@ -126,7 +216,7 @@ export async function claimJob(db: CatalogDb, workerId: string, now = new Date()
         and j.id = (
           select id from ingest_jobs
            where status = 'queued' and run_after <= $3::timestamptz
-           order by (kind = 'full') desc, run_after
+           order by case kind when 'full' then 0 when 'delta' then 1 else 2 end, run_after
            limit 1
            for update skip locked
         )
