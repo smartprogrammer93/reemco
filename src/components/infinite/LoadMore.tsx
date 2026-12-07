@@ -22,7 +22,9 @@ export function LoadMore({
   hasMore,
   loading,
   announcement,
-  total,
+  loaded,
+  catalogTotal,
+  readCap,
   sentinelRef,
   onLoad,
   variant,
@@ -33,17 +35,33 @@ export function LoadMore({
   hasMore: boolean;
   loading: boolean;
   announcement: string;
-  total: number;
+  /** Rows actually in the DOM now. */
+  loaded: number;
+  /** The catalog's own count, when the surface knows it (category header). */
+  catalogTotal?: number;
+  /** The read cap that stops the list before `catalogTotal`. */
+  readCap?: number;
   sentinelRef: RefObject<HTMLDivElement | null>;
   onLoad: () => void;
   variant: "card" | "row";
   plateSrc?: string;
 }) {
   const label = locale === "ar" ? "عرض المزيد من المنتجات" : "Show more products";
-  const endLine =
-    locale === "ar"
-      ? `هذه كل المنتجات — ${formatInt(total)}`
-      : `That's all ${formatInt(total)} products`;
+  // A category whose catalog total is larger than the read cap must not say
+  // "that's all 100" right under a "16,169 products" header. The end line
+  // states the truthful subset instead.
+  const capped =
+    catalogTotal !== undefined &&
+    readCap !== undefined &&
+    catalogTotal > loaded &&
+    loaded >= readCap;
+  const endLine = capped
+    ? locale === "ar"
+      ? `عرض أفضل ${formatInt(loaded)} من ${formatInt(catalogTotal)} منتجًا`
+      : `Showing the top ${formatInt(loaded)} of ${formatInt(catalogTotal)} products`
+    : locale === "ar"
+      ? `هذه كل المنتجات — ${formatInt(loaded)}`
+      : `That's all ${formatInt(loaded)} products`;
   const loadingMessage = locale === "ar" ? "جارٍ تحميل المزيد…" : "Loading more products…";
 
   return (
@@ -83,7 +101,7 @@ export function LoadMore({
           </div>
         </>
       )}
-      {!hasMore && total > 0 && (
+      {!hasMore && loaded > 0 && (
         <p className="text-center text-[12.5px] leading-[1.5] text-ink-subtle">{endLine}</p>
       )}
     </div>

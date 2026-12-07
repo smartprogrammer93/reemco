@@ -55,7 +55,7 @@ export function DealsList({
         hasMore={pager.hasMore}
         loading={pager.loading}
         announcement={pager.announcement}
-        total={pager.total}
+        loaded={pager.items.length}
         sentinelRef={pager.sentinelRef}
         onLoad={pager.loadMore}
         variant="row"

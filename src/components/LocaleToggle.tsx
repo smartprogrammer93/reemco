@@ -1,5 +1,7 @@
 "use client";
 
+import { usePathname, useSearchParams } from "next/navigation";
+import { useHydrated } from "@/components/chrome/use-hydrated";
 import { LOCALE_COOKIE, fill, getStrings, rememberLocale, type Locale } from "@/lib/i18n";
 import { localeSwitchHref, localeSwitchCookieValue } from "@/lib/locale-url";
 
@@ -10,10 +12,14 @@ import { localeSwitchHref, localeSwitchCookieValue } from "@/lib/locale-url";
  * real `<a href>` to the same page in the other locale, not a cookie button.
  * The href is built on the server (layout) from the address the proxy
  * forwarded, so it is correct in the served HTML with JS disabled and carries
- * `q`/`market`/`stock`/`page` unchanged. Clicking still refreshes the
- * `rc_locale` preference so a later bare-URL visit keeps the shopper's
- * language, and recomputes the target from the live address first — a
- * client-side navigation can leave the server-rendered href stale.
+ * `q`/`market`/`stock`/`page` unchanged.
+ *
+ * REEA-1847 — the header and footer live in the root layout, which does not
+ * re-render on client navigation. The server href is therefore only the first
+ * paint: after hydration the target is re-derived from the live address, and
+ * `usePathname()`/`useSearchParams()` re-render this link when the route or
+ * query changes, so the language switch always points at the page the
+ * shopper is actually on.
  *
  * Chrome v2 uses the text variant in the header and footer (no globe icon,
  * no box), which is the design's language switch.
@@ -36,7 +42,15 @@ export default function LocaleToggle({
 }) {
   const t = getStrings(locale);
   const next = localeSwitchCookieValue(locale);
-  const href = switchHref ?? localeSwitchHref(locale, "/");
+  const hydrated = useHydrated();
+  const pathname = usePathname();
+  const searchParams = useSearchParams();
+  // The hooks are the trigger: a client navigation re-renders this link, and
+  // the live browser address (which keeps the `/ar` prefix) builds the target.
+  const routeKey = `${pathname}?${searchParams.toString()}`;
+  const href = hydrated
+    ? localeSwitchHref(locale, `${window.location.pathname}${window.location.search}`)
+    : switchHref ?? localeSwitchHref(locale, routeKey);
   const label = fill(t.toggleAriaTo, { lang: t.toggleLabel });
   const classes = [variant === "icon" ? "rc-lang-btn" : "sc-lang", className]
     .filter(Boolean)

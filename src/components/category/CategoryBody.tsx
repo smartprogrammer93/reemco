@@ -2,7 +2,7 @@ import { EmptyState } from "@/components/ds";
 import { categoryCopy } from "@/lib/category/copy";
 import { localeHref } from "@/lib/locale-url";
 import type { CategoryView } from "@/lib/category/view";
-import { categoryBatchEndpoint, categoryViewHref } from "@/lib/category/view";
+import { CATEGORY_READ_LIMIT, categoryBatchEndpoint, categoryViewHref } from "@/lib/category/view";
 import { CategoryControls, CategoryFacetRail } from "./CategoryControls";
 import { CategoryGrid } from "./CategoryGrid";
 
@@ -51,6 +51,8 @@ export function CategoryBody({ view }: { view: CategoryView }) {
             initialPage={view.loadedThrough}
             total={view.matchCount}
             hasMore={view.hasMore}
+            catalogTotal={view.total}
+            readCap={CATEGORY_READ_LIMIT}
             endpoint={categoryBatchEndpoint(view)}
             baseHref={localeHref(
               view.locale,

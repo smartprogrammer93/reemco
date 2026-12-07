@@ -1,7 +1,11 @@
+"use client";
+
+import { usePathname, useSearchParams } from "next/navigation";
 import HeaderMenu from "@/components/HeaderMenu";
 import LocaleLink from "@/components/LocaleLink";
 import LocaleToggle from "@/components/LocaleToggle";
 import BrandLockup from "@/components/chrome/BrandLockup";
+import { useHydrated } from "@/components/chrome/use-hydrated";
 import { shopperCopy } from "@/lib/shopper-copy";
 import { getStrings, type Locale } from "@/lib/i18n";
 import { localeHref, stripLocalePrefix } from "@/lib/locale-url";
@@ -18,9 +22,18 @@ import type { Theme } from "@/lib/theme";
  * Home carries its search in the hero, so the header omits the field there;
  * every other page gets the field, and on Results the header stays sticky.
  *
- * Hydration safety: the path, the query echo and the locale come from the
- * request (`x-request-path`, resolved server-side), never from a client
- * render.
+ * REEA-1847 — App Router layouts do not re-render on client navigation, so
+ * the server-forwarded `x-request-path` used to freeze this header at the
+ * first page loaded: the search box kept the old query, the language link
+ * kept the old target, and `data-search` kept the old layout. The server
+ * value is still the FIRST paint (SSR + hydration match); after hydration
+ * the path/query are derived from the live address and re-derived whenever
+ * `usePathname()`/`useSearchParams()` change. The language link updates
+ * itself in LocaleToggle from the same live address, and the footer uses it
+ * too.
+ *
+ * Hydration safety: the hydration render is the server props only. No clock,
+ * no locale formatter and no random value is read during render.
  */
 export default function SiteHeader({
   locale,
@@ -37,10 +50,27 @@ export default function SiteHeader({
   const t = getStrings(locale);
   const shop = shopperCopy(locale);
   const queryIndex = requestPath.indexOf("?");
-  const path = stripLocalePrefix(queryIndex >= 0 ? requestPath.slice(0, queryIndex) : requestPath);
+  const initialPath = stripLocalePrefix(
+    queryIndex >= 0 ? requestPath.slice(0, queryIndex) : requestPath,
+  );
+  const initialQuery = new URLSearchParams(
+    queryIndex >= 0 ? requestPath.slice(queryIndex + 1) : "",
+  ).get("q") ?? "";
+
+  const hydrated = useHydrated();
+  const pathname = usePathname();
+  const searchParams = useSearchParams();
+  // The hooks are the route/query trigger: the layout never re-renders, so a
+  // client navigation is what makes this component render again. The browser
+  // address is the source that keeps the `/ar` prefix the proxy strips from
+  // the render graph.
+  const routeKey = `${pathname}?${searchParams.toString()}`;
+  const path = hydrated ? stripLocalePrefix(window.location.pathname) : initialPath;
+  const query = hydrated
+    ? new URLSearchParams(window.location.search).get("q") ?? ""
+    : initialQuery;
+
   const isHome = path === "/";
-  const params = new URLSearchParams(queryIndex >= 0 ? requestPath.slice(queryIndex + 1) : "");
-  const query = params.get("q") ?? "";
   const searchAction = localeHref(locale, "/results");
 
   return (
@@ -69,6 +99,7 @@ export default function SiteHeader({
               <path d="m20 20-3.6-3.6" />
             </svg>
             <input
+              key={routeKey}
               type="search"
               name="q"
               defaultValue={query || undefined}
