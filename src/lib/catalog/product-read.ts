@@ -102,8 +102,10 @@ export interface CatalogOffer {
 export interface CatalogOfferPromotion {
   id: string;
   kind: "bank_card" | "coupon";
-  /** "NBK card · 5% (−KD 5.000)" in English; the UI localizes for AR. */
+  /** "NBK card · 5% (−KD 5.000)" in English. */
   line: string;
+  /** The same term in Arabic, so the AR product page never prints English. */
+  lineAr: string;
   /** The exact amount this offer saves, KWD 3 decimals; null for "up to X". */
   savingKwd: string | null;
   minSpendKwd: string | null;
@@ -380,6 +382,7 @@ export async function readProduct(
         id: applied.promotion.id,
         kind: applied.promotion.kind,
         line: promotionLine(applied.promotion, applied.savingKwd, "en"),
+        lineAr: promotionLine(applied.promotion, applied.savingKwd, "ar"),
         savingKwd: applied.savingKwd,
         minSpendKwd: applied.promotion.minSpendKwd,
         termsEn: promotionTerms(applied.promotion, "en"),

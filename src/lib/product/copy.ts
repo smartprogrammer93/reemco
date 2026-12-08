@@ -38,6 +38,7 @@ const en = {
   viewOffer: "View offer",
   goToStore: "Go to store",
   checked: "Checked {x}",
+  promotionChecked: "Terms checked {x}",
 
   offersTitle: "Offers",
   offersCountOne: "1 offer",
@@ -121,6 +122,7 @@ const ar: Shape = {
   viewOffer: "اعرض العرض",
   goToStore: "إلى المتجر",
   checked: "تم التحقق {x}",
+  promotionChecked: "تم التحقق من الشروط {x}",
 
   offersTitle: "العروض",
   offersCountOne: "عرض واحد",

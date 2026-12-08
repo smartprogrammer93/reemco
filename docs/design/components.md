@@ -125,11 +125,16 @@ warranty label.
 **Rules:** the best row is the lowest total, not the lowest sticker price; a grey
 import may win on price but the badge must remain visible next to it. Never hide
 delivery fee; "free delivery" is a value, not an empty cell. If delivery ETA is
-unknown, show "Delivery confirmed at checkout" rather than a dash.
+unknown, show "Delivery confirmed at checkout" rather than a dash. A bank-card or
+coupon term that applies to the row is shown under the store wordmark, 12 px
+semibold, underlined, linked to the page it was read from; an aged term keeps its
+own checked age. A promotion never changes the price or the total.
 
 **Acceptance:** a row's total always equals price + delivery to 3 dp; sorting
 places the cheapest total first; every row exposes store, total, delivery, ETA,
-warranty, payment, stock, CTA; keyboard order = visual order in both directions.
+warranty, payment, stock, CTA; keyboard order = visual order in both directions;
+every applicable card or coupon term is visible on its row and links to its
+source.
 
 ---
 

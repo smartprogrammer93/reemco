@@ -240,6 +240,19 @@ function Offers({
   const outOfStock = rows.filter((offer) => !offer.inStock);
   const rowOf = (offer: CatalogOffer) => {
     const checked = localizedAgeFromStamp(locale, offer.fetchedAt, nowMs);
+    const promotions = offer.promotions.map((promotion) => {
+      // A term that has aged is still shown, with its own checked age, instead
+      // of disappearing from the row.
+      const promotionAge = promotion.stale
+        ? localizedAgeFromStamp(locale, promotion.fetchedAt, nowMs)
+        : null;
+      return {
+        id: promotion.id,
+        line: locale === "ar" ? promotion.lineAr : promotion.line,
+        href: promotion.sourceUrl,
+        checkedLabel: promotionAge ? fill(copy.promotionChecked, { x: promotionAge }) : undefined,
+      };
+    });
     return (
       <OfferRow
         key={offer.id}
@@ -257,6 +270,7 @@ function Offers({
         ctaLabel={copy.goToStore}
         checkedLabel={checked ? fill(copy.checked, { x: checked }) : undefined}
         stale={offer.stale}
+        promotions={promotions}
       />
     );
   };

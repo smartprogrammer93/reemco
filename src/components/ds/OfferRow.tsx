@@ -63,11 +63,27 @@ export function paymentMarks(methods: readonly string[], locale: Locale): string
 }
 
 /**
+ * A card or coupon saving that applies to one offer row. A promotion is a
+ * published term, never a price: it rides beside the offer and never changes
+ * the total. The label and its checked age are localized by the caller.
+ */
+export interface OfferPromotionNote {
+  id: string;
+  /** "Gulf Bank card · up to 5%" in the page's language. */
+  line: string;
+  /** The public page the term was read from. */
+  href: string;
+  /** "Terms checked 2 days ago" — only for a term that has aged. */
+  checkedLabel?: string;
+}
+
+/**
  * OfferRow — PDP offers table, sorted by total = price + delivery.
  * The total is always shown with its breakdown: a delivery fee is never hidden
  * and "free" is a value, not an empty cell. Warranty stays visible even on the
  * cheapest row, with a one-sentence explanation on the badge. An unknown
- * delivery fee is stated as "at checkout" rather than shown as zero.
+ * delivery fee is stated as "at checkout" rather than shown as zero. Card and
+ * coupon savings appear on the row they apply to, linked to their source.
  */
 export function OfferRow({
   locale,
@@ -84,6 +100,7 @@ export function OfferRow({
   ctaLabel,
   checkedLabel,
   stale = false,
+  promotions = [],
 }: {
   locale: Locale;
   store: { name: string; markSrc?: string };
@@ -101,6 +118,8 @@ export function OfferRow({
   /** "Checked 2 h ago" — derived on the server, never from a client clock. */
   checkedLabel?: string;
   stale?: boolean;
+  /** Card and coupon terms that apply to this offer, best first. */
+  promotions?: readonly OfferPromotionNote[];
 }) {
   const w = warrantyCopy[warranty];
   const t =
@@ -115,6 +134,7 @@ export function OfferRow({
           low: "بقي 2 فقط",
           in: "متوفر",
           payment: "الدفع",
+          promotions: "عروض البطاقات والكوبونات",
           stale: "أقدم من 48 ساعة — لا يُحتسب كأفضل سعر",
         }
       : {
@@ -127,6 +147,7 @@ export function OfferRow({
           low: "2 left",
           in: "In stock",
           payment: "Payment",
+          promotions: "Card and coupon offers",
           stale: "Older than 48 h — not counted as best",
         };
   const deliveryFee = delivery !== null && delivery > 0 ? formatKwd(delivery, locale) : null;
@@ -168,6 +189,25 @@ export function OfferRow({
             {checkedLabel}
             {stale ? ` · ${t.stale}` : ""}
           </span>
+        ) : null}
+        {promotions.length > 0 ? (
+          <ul className="flex flex-col gap-0.5" aria-label={t.promotions}>
+            {promotions.map((promotion) => (
+              <li key={promotion.id} className="flex flex-col">
+                <a
+                  href={promotion.href}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="w-fit max-w-full text-[12px] font-semibold text-brand-700 underline underline-offset-2 hover:text-ink dark:text-brand-200"
+                >
+                  <bdi>{promotion.line}</bdi>
+                </a>
+                {promotion.checkedLabel ? (
+                  <span className="text-[10.5px] text-ink-subtle">{promotion.checkedLabel}</span>
+                ) : null}
+              </li>
+            ))}
+          </ul>
         ) : null}
       </div>
 
