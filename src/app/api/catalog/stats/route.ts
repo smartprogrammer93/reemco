@@ -91,6 +91,37 @@ async function computeCatalogStats() {
         order by run.started_at desc
         limit 10`,
     );
+    // The run log behind the politeness acceptance: how much ingest actually
+    // ran in each hour (so a quiet 429 window cannot be mistaken for a polite
+    // one), and every non-ok run in the trailing day with its note and last
+    // error (so an interrupted sweep is told apart from a source failure).
+    const activity = await db.query(
+      `select to_char(date_trunc('hour', started_at) at time zone 'UTC', 'YYYY-MM-DD"T"HH24:00:00"Z"') as hour,
+              count(*)::int as runs,
+              count(*) filter (where status = 'ok')::int as ok,
+              count(*) filter (where status = 'partial')::int as partial,
+              count(*) filter (where status = 'failed')::int as failed,
+              coalesce(sum(http_requests), 0)::int as requests,
+              coalesce(sum(http_429), 0)::int as http_429
+         from ingest_runs
+        where started_at > now() - interval '48 hours'
+        group by date_trunc('hour', started_at)
+        order by date_trunc('hour', started_at)`,
+    );
+    const nonOk = await db.query(
+      `select r.slug as retailer, run.kind, run.status, run.started_at, run.finished_at,
+              run.items_seen, run.offers_upserted, run.http_requests, run.http_429, run.http_403,
+              run.notes,
+              case when jsonb_array_length(run.errors) > 0
+                   then run.errors->(jsonb_array_length(run.errors) - 1)->>'message'
+                   else null end as last_error
+         from ingest_runs run
+         join retailers r on r.id = run.retailer_id
+        where run.started_at > now() - interval '24 hours'
+          and run.status <> 'ok'
+        order by run.started_at desc
+        limit 100`,
+    );
     // Per-store proof: how much each retailer has in the catalog, whether
     // every offer still has an image, and how many offers carry an identity.
     // The acceptance numbers come from here.
@@ -199,6 +230,10 @@ async function computeCatalogStats() {
       },
       retailers,
       recent_runs: runs.rows,
+      ingest_activity: {
+        runs_per_hour: activity.rows,
+        non_ok_24h: nonOk.rows,
+      },
       matcher: matcher ? { version: matcher.version, report: matcher.report } : null,
       integrity: violations,
       generated_at: snapshot.generatedAt,
