@@ -1,0 +1,508 @@
+{
+ "nbHits": 23467,
+ "hits": [
+  {
+   "name": " Black Madrid Sandals ",
+   "url": "https://en-kw.6thstreet.com/black-madrid-sandals.html",
+   "visibility_search": 1,
+   "visibility_catalog": 1,
+   "type_id": "configurable",
+   "description": "Feel at ease when you are home by slipping into these black colored Madrid sandals from Birkenstock. These women slip-ons have a EVA upper and an rubber sole that keeps your feet relaxed. You can team these slippers with casuals of your choice to look smart and feel comfortable. This sandal is available in narrow width.",
+   "ordered_qty": 230,
+   "rating_summary": "",
+   "categories": {
+    "level0": [
+     "Women",
+     "Birkenstock",
+     "30% Off Women Products",
+     "Women Shoes under 10KWD",
+     "All Black Edit Women",
+     "Women National Day Edit",
+     "Black Friday"
+    ],
+    "level1": [
+     "Women /// Shoes",
+     "Black Friday /// Women"
+    ],
+    "level2": [
+     "Women /// Shoes /// Sandals"
+    ]
+   },
+   "categories_without_path": [
+    "Sandals"
+   ],
+   "categoryIds": [
+    "4",
+    "5",
+    "23",
+    "336",
+    "2518",
+    "2558",
+    "2564",
+    "2573",
+    "2154",
+    "2155",
+    "1513"
+   ],
+   "thumbnail_url": "https://media.6thstreet.com/media/catalog/product/cache/small_image/311x348/14265647e4b321f28f67b7540242ee20/b/k/bkmadr-128163-bkblack-760x850.jpg",
+   "image_url": "//media.6thstreet.com/media/catalog/product/cache/image/311x348/beff4985b56e3afdbeabfc89641a4582/b/k/bkmadr-128163-bkblack-760x850.jpg",
+   "in_stock": 1,
+   "stock_qty": 50,
+   "brand_name": "Birkenstock",
+   "color": "Black",
+   "images_data": {
+    "black": "//media.6thstreet.com/media/catalog/product/cache/image/311x348/beff4985b56e3afdbeabfc89641a4582/b/k/bkmadr-128163-bkblack-760x850.jpg"
+   },
+   "sku": "BKMADR-128163-BKBLACK",
+   "price": [
+    {
+     "KWD": {
+      "default": 10.5,
+      "default_formated": "KWD10.500 - KWD10.500",
+      "special_from_date": 1517819147,
+      "special_to_date": false,
+      "6s_base_price": "10.500",
+      "6s_special_price": "10.500",
+      "6s_lowest_price_sub_product_id": "592318"
+     }
+    }
+   ],
+   "created_at": "2018-02-05 08:25:47",
+   "news_from_date": "Feb 5, 2018",
+   "news_to_date": "2018-02-20 00:00:00",
+   "material": "Eva",
+   "colorfamily": "Black",
+   "category_ids": [
+    "5",
+    "23",
+    "336",
+    "2518",
+    "2558",
+    "2564",
+    "2573",
+    "2155",
+    "2154",
+    "1513"
+   ],
+   "discount": 0,
+   "gender": "Women",
+   "size_eu": [
+    "36",
+    "37",
+    "38",
+    "39",
+    "40"
+   ],
+   "size_us": [
+    "5-5.5",
+    "6-6.5",
+    "7-7.5",
+    "8-8.5",
+    "9-9.5"
+   ],
+   "size_uk": [
+    "3-3.5",
+    "4-4.5",
+    "5-5.5",
+    "6-6.5",
+    "7-7.5"
+   ],
+   "toe_shape": "Round",
+   "heel_height": "Flat",
+   "alternate_name": " Black Madrid Sandals ",
+   "reviews_count": 0,
+   "gallery_images": [
+    "https://media.6thstreet.com/media/catalog/product/b/k/bkmadr-128163-bkblack-760x850.jpg",
+    "https://media.6thstreet.com/media/catalog/product/b/k/bkmadr-128163-bkblack-760x850-2.jpg",
+    "https://media.6thstreet.com/media/catalog/product/b/k/bkmadr-128163-bkblack-760x850-3.jpg",
+    "https://media.6thstreet.com/media/catalog/product/b/k/bkmadr-128163-bkblack-760x850-4.jpg",
+    "https://media.6thstreet.com/media/catalog/product/b/k/bkmadr-128163-bkblack-760x850-5.jpg"
+   ],
+   "flipimage_url": "https://media.6thstreet.com/media/catalog/product/cache/small_image/311x348/14265647e4b321f28f67b7540242ee20/b/k/bkmadr-128163-bkblack-760x850-2.jpg",
+   "simple_products": {
+    "4052001423810": {
+     "size": {
+      "eu": "36",
+      "uk": "3-3.5",
+      "us": "5-5.5"
+     },
+     "quantity": "3"
+    },
+    "4052001423827": {
+     "size": {
+      "eu": "37",
+      "uk": "4-4.5",
+      "us": "6-6.5"
+     },
+     "quantity": "6"
+    },
+    "4052001423834": {
+     "size": {
+      "eu": "38",
+      "uk": "5-5.5",
+      "us": "7-7.5"
+     },
+     "quantity": "7"
+    },
+    "4052001423841": {
+     "size": {
+      "eu": "39",
+      "uk": "6-6.5",
+      "us": "8-8.5"
+     },
+     "quantity": "23"
+    },
+    "4052001423858": {
+     "size": {
+      "eu": "40",
+      "uk": "7-7.5",
+      "us": "9-9.5"
+     },
+     "quantity": "11"
+    }
+   },
+   "6s_also_available_count": 0,
+   "6s_also_available": [],
+   "dress_length": null,
+   "leg_length": null,
+   "sleeve_length": null,
+   "neck_line": null,
+   "skirt_length": null,
+   "subproduct_color": [
+    "Black"
+   ],
+   "swatch_color": [
+    null,
+    "#000000"
+   ],
+   "algoliaLastUpdateAtCET": "2019-02-05 04:46:54",
+   "objectID": "699582"
+  },
+  {
+   "name": " Espadrilles - Blue - 10009702 ",
+   "url": "https://en-kw.6thstreet.com/espadrilles-blue-10009702.html",
+   "visibility_search": 1,
+   "visibility_catalog": 1,
+   "type_id": "configurable",
+   "description": "Blue Espadrilles\nWear your heart on your sleeve with this pair of espadrilles by Toms. This pair is designed to ensure that every nerve in your feet can relax on the comfortable sole.",
+   "ordered_qty": 7,
+   "rating_summary": "",
+   "categories": {
+    "level0": [
+     "Women",
+     "Toms",
+     "Buy One Get One Offer",
+     "40% Off Women Products"
+    ],
+    "level1": [
+     "Women /// Shoes"
+    ],
+    "level2": [
+     "Women /// Shoes /// Espadrilles"
+    ]
+   },
+   "categories_without_path": [
+    "Espadrilles"
+   ],
+   "categoryIds": [
+    "4",
+    "5",
+    "17",
+    "915",
+    "2502",
+    "2521",
+    "1513"
+   ],
+   "thumbnail_url": "https://media.6thstreet.com/media/catalog/product/cache/small_image/311x348/14265647e4b321f28f67b7540242ee20/1/0/10009702-cobalt-850x760.jpg",
+   "image_url": "//media.6thstreet.com/media/catalog/product/cache/image/311x348/beff4985b56e3afdbeabfc89641a4582/1/0/10009702-cobalt-850x760.jpg",
+   "in_stock": 1,
+   "stock_qty": 7,
+   "brand_name": "Toms",
+   "color": "Blue",
+   "images_data": {
+    "blue": "//media.6thstreet.com/media/catalog/product/cache/image/311x348/beff4985b56e3afdbeabfc89641a4582/1/0/10009702-cobalt-850x760.jpg"
+   },
+   "sku": "10009702-COBALT",
+   "price": [
+    {
+     "KWD": {
+      "default": 28,
+      "default_formated": "KWD28.000 - KWD28.000",
+      "special_from_date": false,
+      "special_to_date": false,
+      "6s_base_price": "28.000",
+      "6s_special_price": "28.000",
+      "6s_lowest_price_sub_product_id": "491853"
+     }
+    }
+   ],
+   "created_at": "2017-02-09 11:43:32",
+   "news_from_date": "Feb 9, 2017",
+   "material": "Canvas",
+   "fit": "No",
+   "colorfamily": "Blue",
+   "category_ids": [
+    "5",
+    "17",
+    "915",
+    "2179",
+    "2502",
+    "2521",
+    "1513"
+   ],
+   "discount": 0,
+   "gender": "Women",
+   "size_eu": [
+    "37",
+    "38",
+    "39",
+    "40"
+   ],
+   "size_us": [
+    "6.5",
+    "7.5",
+    "8.5",
+    "9"
+   ],
+   "size_uk": [
+    "4.5",
+    "5.5",
+    "6.5",
+    "7"
+   ],
+   "toe_shape": "Round",
+   "heel_height": "Flat",
+   "dress_length": "",
+   "leg_length": "",
+   "sleeve_length": "",
+   "neck_line": "",
+   "skirt_length": "",
+   "alternate_name": " Espadrilles - Blue - 10009702 ",
+   "reviews_count": 0,
+   "gallery_images": [
+    "https://media.6thstreet.com/media/catalog/product/1/0/10009702-cobalt-850x760.jpg",
+    "https://media.6thstreet.com/media/catalog/product/1/0/10009702-cobalt-850x760-2.jpg",
+    "https://media.6thstreet.com/media/catalog/product/1/0/10009702-cobalt-850x760-3.jpg",
+    "https://media.6thstreet.com/media/catalog/product/1/0/10009702-cobalt-850x760-4.jpg",
+    "https://media.6thstreet.com/media/catalog/product/1/0/10009702-cobalt-850x760-5.jpg"
+   ],
+   "flipimage_url": "https://media.6thstreet.com/media/catalog/product/cache/small_image/311x348/14265647e4b321f28f67b7540242ee20/placeholder/default/place-holder_1.jpg",
+   "simple_products": {
+    "889556248476": {
+     "size": {
+      "eu": "39",
+      "uk": "6.5",
+      "us": "8.5"
+     },
+     "quantity": "2"
+    },
+    "889556248438": {
+     "size": {
+      "eu": "37",
+      "uk": "4.5",
+      "us": "6.5"
+     },
+     "quantity": "2"
+    },
+    "889556248483": {
+     "size": {
+      "eu": "40",
+      "uk": "7",
+      "us": "9"
+     },
+     "quantity": "1"
+    },
+    "889556248452": {
+     "size": {
+      "eu": "38",
+      "uk": "5.5",
+      "us": "7.5"
+     },
+     "quantity": "2"
+    }
+   },
+   "6s_also_available_count": 0,
+   "6s_also_available": [],
+   "subproduct_color": [
+    "Blue"
+   ],
+   "swatch_color": [
+    null,
+    "#0000ff"
+   ],
+   "algoliaLastUpdateAtCET": "2019-02-05 05:01:32",
+   "objectID": "491858"
+  },
+  {
+   "name": " Espadrilles - Blue - 10009727 ",
+   "url": "https://en-kw.6thstreet.com/espadrilles-blue-10009727.html",
+   "visibility_search": 1,
+   "visibility_catalog": 1,
+   "type_id": "configurable",
+   "description": "Blue Espadrilles\nThese casual shoes by Toms are created for urban women. These slip-ons have a lightweight twill upper. While cushioned footbed promises ultimate comfort for your feet, the rubber outsole assures better grip and durability. Team these shoes with casual trousers.",
+   "ordered_qty": 3,
+   "rating_summary": "",
+   "categories": {
+    "level0": [
+     "Women",
+     "Toms",
+     "40% Off Women Products",
+     "Black Friday"
+    ],
+    "level1": [
+     "Women /// Shoes",
+     "Black Friday /// Women",
+     "Women /// Outlet"
+    ],
+    "level2": [
+     "Women /// Shoes /// Espadrilles"
+    ]
+   },
+   "categories_without_path": [
+    "Espadrilles"
+   ],
+   "categoryIds": [
+    "4",
+    "5",
+    "17",
+    "915",
+    "2521",
+    "2154",
+    "2155",
+    "1513"
+   ],
+   "thumbnail_url": "https://media.6thstreet.com/media/catalog/product/cache/small_image/311x348/14265647e4b321f28f67b7540242ee20/1/0/10009727-slate-blue-washed-850x760.jpg",
+   "image_url": "//media.6thstreet.com/media/catalog/product/cache/image/311x348/beff4985b56e3afdbeabfc89641a4582/1/0/10009727-slate-blue-washed-850x760.jpg",
+   "in_stock": 1,
+   "stock_qty": 5,
+   "brand_name": "Toms",
+   "color": "Blue",
+   "images_data": {
+    "blue": "//media.6thstreet.com/media/catalog/product/cache/image/311x348/beff4985b56e3afdbeabfc89641a4582/1/0/10009727-slate-blue-washed-850x760.jpg"
+   },
+   "sku": "10009727-SLATE-BLUE-WASHED",
+   "price": [
+    {
+     "KWD": {
+      "default": 17,
+      "default_formated": "KWD17.000 - KWD28.000",
+      "special_from_date": false,
+      "special_to_date": false,
+      "6s_base_price": "28.000",
+      "6s_special_price": "17.000",
+      "6s_lowest_price_sub_product_id": "491879",
+      "is_sale_label": true
+     }
+    }
+   ],
+   "created_at": "2017-02-09 11:43:47",
+   "news_from_date": "Feb 9, 2017",
+   "material": "Twill",
+   "fit": "No",
+   "colorfamily": "Blue",
+   "category_ids": [
+    "5",
+    "17",
+    "915",
+    "2179",
+    "2521",
+    "2155",
+    "2154",
+    "1513"
+   ],
+   "discount": 39,
+   "gender": "Women",
+   "size_eu": [
+    "37",
+    "37.5",
+    "38",
+    "38.5",
+    "40"
+   ],
+   "size_us": [
+    "6.5",
+    "7",
+    "7.5",
+    "8",
+    "9"
+   ],
+   "size_uk": [
+    "4.5",
+    "5",
+    "5.5",
+    "6",
+    "7"
+   ],
+   "toe_shape": "Round",
+   "heel_height": "Flat",
+   "dress_length": "",
+   "leg_length": "",
+   "sleeve_length": "",
+   "neck_line": "",
+   "skirt_length": "",
+   "alternate_name": " Espadrilles - Blue - 10009727 ",
+   "reviews_count": 0,
+   "gallery_images": [
+    "https://media.6thstreet.com/media/catalog/product/1/0/10009727-slate-blue-washed-850x760.jpg",
+    "https://media.6thstreet.com/media/catalog/product/1/0/10009727-slate-blue-washed-850x760-2.jpg",
+    "https://media.6thstreet.com/media/catalog/product/1/0/10009727-slate-blue-washed-850x760-3.jpg",
+    "https://media.6thstreet.com/media/catalog/product/1/0/10009727-slate-blue-washed-850x760-4.jpg",
+    "https://media.6thstreet.com/media/catalog/product/1/0/10009727-slate-blue-washed-850x760-5.jpg"
+   ],
+   "flipimage_url": "https://media.6thstreet.com/media/catalog/product/cache/small_image/311x348/14265647e4b321f28f67b7540242ee20/placeholder/default/place-holder_1.jpg",
+   "simple_products": {
+    "889556187843": {
+     "size": {
+      "eu": "38.5",
+      "uk": "6",
+      "us": "8"
+     },
+     "quantity": "1"
+    },
+    "889556187812": {
+     "size": {
+      "eu": "37",
+      "uk": "4.5",
+      "us": "6.5"
+     },
+     "quantity": "1"
+    },
+    "889556187829": {
+     "size": {
+      "eu": "37.5",
+      "uk": "5",
+      "us": "7"
+     },
+     "quantity": "1"
+    },
+    "889556187836": {
+     "size": {
+      "eu": "38",
+      "uk": "5.5",
+      "us": "7.5"
+     },
+     "quantity": "1"
+    },
+    "889556187867": {
+     "size": {
+      "eu": "40",
+      "uk": "7",
+      "us": "9"
+     },
+     "quantity": "1"
+    }
+   },
+   "6s_also_available_count": 0,
+   "6s_also_available": [],
+   "subproduct_color": [
+    "Blue"
+   ],
+   "swatch_color": [
+    null,
+    "#0000ff"
+   ],
+   "algoliaLastUpdateAtCET": "2019-02-05 05:01:32",
+   "objectID": "491888"
+  }
+ ]
+}

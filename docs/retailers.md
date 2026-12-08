@@ -192,11 +192,12 @@ Source notes:
 - **Nest:** a Shopify storefront; the platform's `/products.json` is the
   structured source the plan prefers over a sitemap walk.
 
-The registry now carries 20 Kuwait catalog ingesters: the six Shopify stores
+The registry now carries 23 Kuwait catalog ingesters: the six Shopify stores
 from REEA-1780, the six structured sources above, Xcite, Eureka and Best
-Al-Yousifi, and the five Wave 2a sources below. Nineteen are enabled for the
-scheduler; Next Store stays registered with its parser and fixtures but is
-disabled until its zone serves the box.
+Al-Yousifi, the five Wave 2a sources, and the three Wave 2b sources below.
+Twenty-one are enabled for the scheduler. Next Store stays registered with its
+parser and fixtures but is disabled until its zone serves the box; Ubuy Kuwait
+stays registered but is disabled because it ships to Kuwait from abroad.
 
 ## Wave 2a — structured Kuwait sources (REEA-1800)
 
@@ -210,7 +211,7 @@ post-launch block below.
 | IKEA Kuwait | ikea.com/kw/en | the storefront's category sitemap (`sitemaps/cat-en-KW_1.xml`) and its listing service (`sik.search.blue.cdtapps.com/kw/en/search?c=listaf`) | Structured JSON listing API | 1 request / 1 s, 60/min, concurrency 1 | `www.ikea.com/robots.txt` allows the storefront; the listing host is outside the storefront zone | 1,060 category URLs; 8,685 products in the listing total; 24/page; sampled article has image, article number and KWD price |
 | Home Centre | homecentre.com/kw/en | the storefront's category sitemap (`sitemap_categories.xml`) and schema.org ItemList on each category page | Structured JSON-LD | 1 request / 4 s, 15/min, concurrency 1 | general crawler rules allow category/product pages; cart/checkout/account disallowed | 346 categories; 50 products/page; the product sitemap lists 20,000 URLs; sampled items carry image, price and availability |
 | ACE Hardware | acekuwait.com | the storefront's own filter endpoint (`/products/filter/<slug>?page=N`) and product page Open Graph meta | Structured JSON product-card feed | 1 request / 6 s, 10/min, concurrency 1 | no `robots.txt` (the path returns the storefront HTML), so the default allow applies; the filter endpoint is the store's own call | 825 category links; sampled cards carry product id, URL, image and KWD price; the product page carries price, brand and delivery terms |
-| Ubuy Kuwait | ubuy.com.kw | the storefront's own product listing API (`getProductListing`), which its search page calls | Structured JSON search API | 1 request / 2 s, 30/min, concurrency 1 | `/getProductListing` and `/product/` allowed; `/tag/`, checkout/customer/wishlist disallowed | 18,986 products (50/page); sampled records carry image, GTIN, stock, KWD price, category and brand |
+| Ubuy Kuwait (**disabled — cross-border**) | ubuy.com.kw | the storefront's own product listing API (`getProductListing`), which its search page calls | Structured JSON search API | 1 request / 2 s, 30/min, concurrency 1 | `/getProductListing` and `/product/` allowed; `/tag/`, checkout/customer/wishlist disallowed | 18,986 products (50/page); sampled records carry image, GTIN, stock, KWD price, category and brand |
 
 Source notes:
 
@@ -240,20 +241,59 @@ Source notes:
   payment method is recorded only when the page names one. The box's egress
   answered **HTTP 429** to the home page at the first rate, so the sweep is now
   one request every 6 s with a longer backoff.
-- **Ubuy Kuwait:** the storefront's search page loads `getProductListing`;
-  the ingester reads the same JSON, so the sweep is about 380 pages rather than
-  one product page per item. The box's egress answered **HTTP 429** to the
-  listing at two requests in flight, so the sweep is one request every 2 s.
-  A listing record carries the validated GTIN, the store product id, the
-  running and original KWD price, stock, gallery, brand and category. The
-  product page's `spconfig_data` is the detail read (one entry per variant) and
-  its shipping/payment copy fills those facts.
+- **Ubuy Kuwait (disabled):** the storefront's search page loads
+  `getProductListing`; the ingester reads the same JSON, so the sweep is about
+  380 pages rather than one product page per item. The box's egress answered
+  **HTTP 429** to the listing at two requests in flight, so the sweep is one
+  request every 2 s. A listing record carries the validated GTIN, the store
+  product id, the running and original KWD price, stock, gallery, brand and
+  category. The product page's `spconfig_data` is the detail read (one entry per
+  variant) and its shipping/payment copy fills those facts. The store ships to
+  Kuwait from abroad, so the source is registered with `enabled: false` and the
+  scheduler no longer fetches it.
+
+## Wave 2b — noon Kuwait, AIVI and Ooredoo (REEA-1801)
+
+Three more Kuwait storefronts, each read from the source the storefront itself
+uses. Captured from the live pages on 2026-12-08. Amazon.ae is excluded as
+cross-border and Faces has no Kuwait storefront (see "Excluded — cross-border"
+below).
+
+| Retailer | Domain | Source | Method | Rate limit | robots.txt | Catalog probe |
+|---|---|---|---|---|---|---|
+| noon Kuwait | noon.com/kuwait-en | server-rendered category pages (product cards) + product page schema.org Product | Structured HTML / JSON-LD | 1 request / 3 s, 20/min, concurrency 1 | robots allows the storefront pages and disallows `/_svc/`, so the HTML pages are the source | 15 cards on the captured smartphones page, 100% image and KWD 3-decimal price; the product page carries the offer price, 8 images, model, SKU and availability |
+| AIVI | en-kw.aivi.com | the KW storefront's Algolia index `magento_en_kw_products_name_asc` (app `02X7U6O3SI`) | Structured JSON search API | 1 request / 2 s, 20/min, concurrency 1 | the storefront's `Disallow` list covers cart/checkout/account and facet query strings; the Algolia host is outside the storefront zone | 23,467 KW products; 1,000 records/page (6 pages); sampled records carry KWD price, gallery, stock, SKU, variant barcodes, brand and category |
+| Ooredoo Kuwait | store.ooredoo.com.kw | the shop's sitemap (`/media/sitemap.xml`) + Magento product pages | Structured sitemap + page data | 1 request / 4 s, 15/min, concurrency 1 | Magento `Disallow` list (catalog, customer, checkout, `/*?`); the sitemap and product pages are allowed | 667 sitemap URLs, 522 single-segment product pages; the captured product page carries the outright KD price (596.000), the photo, stock and SKU |
+
+Source notes:
+
+- **noon Kuwait:** included only because it sells from stock in Kuwait: the KW
+  storefront publishes a "noon delivery (KW)" service with `shippingOrigin` KW
+  and `shippingDestination` KW ("Domestic delivery across KW"), quotes KWD, and
+  its noon Express orders fulfil from Kuwait. The listing card is the
+  enumeration; the product page's schema.org Offer is the price and stock read,
+  and the offer's own shipping terms supply the fee and ETA. noon is also a
+  marketplace, so an offer can be sold by a seller that ships from abroad (the
+  captured offer is sold by "Viola-UAE"); the seller name is stored as an
+  attribute so every offer stays traceable.
+- **AIVI:** the KW index is the one the Kuwait storefront's own search and
+  listing pages call. The AE/SA indices carry AED/SAR, and a record priced in
+  another currency is rejected instead of converted. The variant barcodes in
+  `simple_products` are stored as GTINs only when the check digit validates;
+  the shop SKU stays a global MPN when it looks like a manufacturer style code.
+- **Ooredoo Kuwait:** the listing cards show the monthly instalment (`KD 35
+  /Month`) even on the "Cash" categories, so the card amount is never used as
+  the offer price. The product page's own `pprice_gtm` is the outright cash
+  price; a page without it (a plan or a service) is skipped. An instalment is
+  kept as an `Installment` attribute only when the same product id publishes
+  one, so the outright price and the plan price never mix into best price.
 
 ### Post-launch blocks
 
-The box's egress cannot complete four Wave 2a retailers politely. Their
-modules, fixtures and parser tests are in the repo and ready; each is
-re-checked at launch and enabled when its edge serves the box.
+The box's egress cannot complete three Wave 2a retailers politely, and two Wave
+2b telco shops are JS-only. Their modules, fixtures and parser tests are in the
+repo where they exist; each is re-checked at launch and enabled when its edge
+serves the box.
 
 - **Virgin Megastore KW** (`virginmegastore.com.kw`): **HTTP 503** (Akamai
   `Reference #30`) to a plain client and to the box's headless Chromium on
@@ -264,13 +304,57 @@ re-checked at launch and enabled when its edge serves the box.
   pages answer **HTTP 403** to the box's egress with both the ReemcoBot and the
   browser-shaped Reemco agent; the same requests answer 200 from the run
   container. The module is registered and the sweep records the 403.
-- **Ubuy Kuwait** (`ubuy.com.kw`): the listing API answers **HTTP 429** to the
-  box's egress after six paced attempts; the same endpoint answers 200 from the
-  run container. The module is registered and the sweep records the 429.
 - **ACE Hardware** (`acekuwait.com`): the home-page fetch fails with a network
   error after six paced attempts from the box's egress; the same page answers
   200 from the run container. The module is registered and the sweep records
   the failure.
+- **Zain Kuwait** (`www.zain.com/kw/en/shop`): the shop answers **HTTP 307** to
+  a "You are being redirected… Javascript is required" page with no
+  server-rendered catalogue; the earlier headless read rendered empty. No module
+  is registered yet.
+- **stc Kuwait** (`www.stc.com.kw/en/devices`): a React shell whose served HTML
+  carries no price and no JSON-LD; the box's headless Chromium answered
+  **HTTP 403**. No module is registered yet.
+
+### Excluded — cross-border
+
+The board's 2026-12-08 rule lists only stores that sell to Kuwait shoppers from
+inside Kuwait. These are cross-border sellers that ship from abroad; they are
+excluded even though they deliver to Kuwait and quote KWD. None is fetched.
+
+- **Amazon.ae** — ships from the UAE; duties are payable by the buyer.
+- **Faces** — `www.faces.com/kw-en` answers **HTTP 301** to
+  `https://www.faces.ae/en`, so the "Kuwait" storefront is the UAE one and its
+  stock ships from the UAE. It is a cross-border exclusion, not a post-launch
+  block.
+- **Namshi** — ships from the UAE.
+- **Ounass** — ships from the UAE (its `.com.kw` domain does not make it a
+  Kuwait store).
+- **Ubuy Kuwait** — ships from abroad. Registered with `enabled: false` so the
+  scheduler stops fetching it; the module and fixtures stay for a later
+  re-admission.
+
+### Kuwait-only candidates not yet built
+
+Named here so the gap to the 30-store target is explicit, with the reason each
+is not ingested today:
+
+- **Boutiqaat** (`boutiqaat.com/en-kw`): a Kuwait retailer on a Next.js
+  storefront; no ingester yet.
+- **Sephora Kuwait** (`sephora.me/kw-en`): a Kuwait storefront on Salesforce
+  Commerce; the edge answers **HTTP 403** to bots, so it is a post-launch
+  candidate.
+- **Virgin Megastore KW**: **HTTP 503** to every client (see above).
+- **Zain and stc device shops**: JS-only shells (see above).
+- **Talabat Mart**: app-first, results depend on the delivery area, so it is a
+  partnership conversation rather than a crawl.
+- **Co-ops**: fragmented per society; the MOCI price list is the reference, not
+  a storefront.
+- **Samsung Official Store KW**: the storefront identity is unclear
+  (`samsung.com/kw` answered 404).
+- **Alshaya brands** (Bath & Body Works, H&M, Pottery Barn): **403/503** to bots;
+  one partnership would cover several brands.
+- **Al-Babtain**: the site did not respond to the probe.
 
 ### Relays removed
 
@@ -328,7 +412,10 @@ evidence URL is the page each value came from.
 | IKEA Kuwait | 1.000 KD parcel (2 KD at 15-30 KD, 3 KD over 30 KD; truck 5 KD) | not stated (checkout) | card (VISA/MasterCard; Apple Pay and deema also) | official | [delivery](https://www.ikea.com/kw/en/customer-service/services/delivery/) (parcel 1 KD under 15 KD, 2 KD 15-30 KD, 3 KD over 30 KD; truck 5 KD), [payment options](https://www.ikea.com/kw/en/customer-service/payment-options/) (VISA, MasterCard, Apple Pay, deema), [guarantee](https://www.ikea.com/kw/en/customer-service/returns-claims/guarantee/) (IKEA's own guarantees, e.g. 10 years on mattresses). |
 | Home Centre | 0.000 KD (free) | not stated | card, Tabby, Tamara, COD | not stated | [category page](https://www.homecentre.com/kw/en/c/household-homefragrance) ("✓ Free Delivery ✓ Tabby & Tamara Payments ✓ Warranty"), [shipping help](https://www.homecentre.com/kw/en/helpShipping), [warranty](https://www.homecentre.com/kw/en/warranty); the product description also names Cash On Delivery. The warranty page does not name the provenance. |
 | ACE Hardware | free at/above 5.000 KD; fee below is calculated at checkout | not stated (scheduled delivery) | not stated | not stated | [FAQ](https://www.acekuwait.com/page/faq) (shipping charges based on the order value) and [product page](https://www.acekuwait.com/product/set-of-2-ceramic-winter-light-birds-lbhtq) ("Enjoy free shipping on orders over 5 KWD!", "Scheduled delivery"). No payment or warranty statement on the page. |
-| Ubuy Kuwait | not stated (weight-based) | 24 hours express / 48 hours standard | KNET, card (PayPal also) | not stated (Warranty Program page) | [product page](https://www.ubuy.com.kw/product/apple-iphone-17-512gb-lavender-159728?cpid=159738) footer: "Express Shipping Within 24 hours", "Standard Shipping Within 48 hours"; KNET, Visa/Mastercard, PayPal. |
+| Ubuy Kuwait (disabled — cross-border) | not stated (weight-based) | 24 hours express / 48 hours standard | KNET, card (PayPal also) | not stated (Warranty Program page) | [product page](https://www.ubuy.com.kw/product/apple-iphone-17-512gb-lavender-159728?cpid=159738) footer: "Express Shipping Within 24 hours", "Standard Shipping Within 48 hours"; KNET, Visa/Mastercard, PayPal. |
+| noon Kuwait | per offer (shipping terms) | per offer | card | not stated | The product page's schema.org Offer carries the shipping rate and delivery time; the captured offer ships free in 5-8 days. noon KW publishes a "noon delivery (KW)" service (shipping origin KW, destination KW). Payment methods are not stated on the product page, so only the card checkout module the storefront loads is recorded. |
+| AIVI | 0.000 KD (free delivery) | 2 days | card, COD | not stated | The KW storefront's config (`config.aivi.com/config/v1/default.json`, KW entry) publishes `free_delivery: true`, `promise_sla.standard: 2`, `is_cod_available: true`; the storefront's own city/area is Kuwait/Salmiya. No store-wide warranty statement, so it stays `unknown`. |
+| Ooredoo Kuwait | not stated | not stated | KNET, card | not stated | The product page's payment copy names the Tap/KNET gateway and the MyFatoorah card form; no store-wide delivery fee or warranty provenance is published, so those stay unset/`unknown`. The outright cash price is the product page's `pprice_gtm`; instalments stay an attribute. |
 
 Coverage is reported per retailer by `GET /api/catalog/stats`
 (`delivery_coverage_pct`, `payment_coverage_pct`, `warranty_coverage_pct`), and

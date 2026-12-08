@@ -36,6 +36,9 @@ export const ubuyKuwaitSource: RetailerSource = {
   currency: "KWD",
   baseUrl: BASE_URL,
   sourceKind: "search_api",
+  // Ubuy ships to Kuwait from abroad (cross-border), so it is not a Kuwait
+  // store; the module stays registered for a later re-admission.
+  enabled: false,
   politeness: resolvePoliteness({
     ...DEFAULT_POLITENESS,
     concurrency: CONCURRENCY,

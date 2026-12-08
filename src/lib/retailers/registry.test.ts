@@ -6,7 +6,8 @@
  * Wave 1 covers the six Shopify storefronts, the six structured sources
  * (Alpha Store, Jarir Kuwait, Sultan Center, Lulu, Next Store, Nest) and the
  * three electronics catalogs (Xcite, Eureka, Best Al-Yousifi). Wave 2a adds
- * Taw9eel, IKEA Kuwait, Home Centre, Ubuy Kuwait and ACE Hardware.
+ * Taw9eel, IKEA Kuwait, Home Centre, Ubuy Kuwait and ACE Hardware. Wave 2b
+ * adds noon Kuwait, AIVI and Ooredoo; Ubuy is disabled as a cross-border store.
  */
 import { describe, expect, it } from "vitest";
 import { PAYMENT_METHODS } from "./policies";
@@ -16,10 +17,12 @@ const SHOPIFY = ["astore", "blink", "quadra", "switch", "wibi", "zayoom"];
 const ELECTRONICS = ["best", "eureka", "xcite"];
 const STRUCTURED = ["alpha-store", "jarir-kw", "lulu", "nest", "next-store", "sultan-center"];
 const WAVE_2A = ["ace-hardware", "home-centre", "ikea-kw", "taw9eel", "ubuy-kw"];
-const SLUGS = [...SHOPIFY, ...ELECTRONICS, ...STRUCTURED, ...WAVE_2A].sort();
+const WAVE_2B = ["aivi", "noon-kw", "ooredoo"];
+const SLUGS = [...SHOPIFY, ...ELECTRONICS, ...STRUCTURED, ...WAVE_2A, ...WAVE_2B].sort();
+const DISABLED = ["next-store", "ubuy-kw"];
 
 describe("Kuwait retailer registry", () => {
-  it("registers the 20 Kuwait retailers", () => {
+  it("registers the 23 Kuwait retailers", () => {
     expect(Object.keys(RETAILER_SOURCES).sort()).toEqual(SLUGS);
     expect(registeredSources()).toHaveLength(SLUGS.length);
   });
@@ -56,9 +59,9 @@ describe("Kuwait retailer registry", () => {
     expect(sourceFor("next-store")?.sourceKind).toBe("headless");
   });
 
-  it("keeps Next Store registered but disabled while its zone blocks the box", () => {
-    expect(sourceFor("next-store")?.enabled).toBe(false);
-    for (const slug of SLUGS.filter((slug) => slug !== "next-store")) {
+  it("keeps Next Store disabled while its zone blocks the box and Ubuy disabled as cross-border", () => {
+    for (const slug of DISABLED) expect(sourceFor(slug)?.enabled).toBe(false);
+    for (const slug of SLUGS.filter((slug) => !DISABLED.includes(slug))) {
       expect(sourceFor(slug)?.enabled ?? true, `${slug} stays enabled`).toBe(true);
     }
   });
@@ -69,6 +72,12 @@ describe("Kuwait retailer registry", () => {
     expect(sourceFor("home-centre")?.sourceKind).toBe("sitemap");
     expect(sourceFor("ubuy-kw")?.sourceKind).toBe("search_api");
     expect(sourceFor("ace-hardware")?.sourceKind).toBe("platform_api");
+  });
+
+  it("declares the Wave 2b sources with the expected source kinds", () => {
+    expect(sourceFor("noon-kw")?.sourceKind).toBe("sitemap");
+    expect(sourceFor("aivi")?.sourceKind).toBe("search_api");
+    expect(sourceFor("ooredoo")?.sourceKind).toBe("sitemap");
   });
 
   it("returns null for a store that is not registered", () => {

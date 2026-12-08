@@ -1,0 +1,178 @@
+/**
+ * AIVI Kuwait (en-kw.aivi.com) — the storefront's own Algolia product index.
+ *
+ * AIVI's Kuwait storefront is a React app that reads its catalogue from the
+ * Algolia index `magento_en_kw_products_name_asc` (the same index the
+ * storefront's search and listing pages call). A record carries the KWD price,
+ * the image gallery, stock, the retailer SKU, the size/barcode variants, the
+ * brand and the category path; money is a KWD decimal and is stored as the
+ * 3-decimal string. The index publishes KWD only for the KW storefront, so a
+ * record priced in another currency is rejected instead of being converted.
+ */
+import type { ProductIdentity, RawProduct } from "@/lib/retailers/types";
+import { decodeHtmlEntities, isValidGtin, isManufacturerCode, kwdOfNumber, stripHtml } from "@/lib/retailers/text";
+import { slugify } from "@/lib/catalog/slug";
+
+export interface AiviParseOptions {
+  fetchedAt: Date;
+}
+
+interface AiviPrice {
+  default?: number | string;
+  default_formated?: string;
+  "6s_base_price"?: number | string;
+  "6s_special_price"?: number | string;
+}
+
+interface AiviHit {
+  name?: string;
+  url?: string;
+  sku?: string;
+  objectID?: string;
+  price?: Array<Record<string, AiviPrice>>;
+  image_url?: string;
+  gallery_images?: string[];
+  images_data?: Record<string, string>;
+  in_stock?: number | string;
+  stock_qty?: number | string;
+  brand_name?: string;
+  description?: string;
+  color?: string;
+  material?: string;
+  categories?: { level0?: string[]; level1?: string[]; level2?: string[] };
+  simple_products?: Record<string, { size?: { eu?: string; uk?: string; us?: string }; quantity?: number | string }>;
+  type_id?: string;
+}
+
+interface AiviResponse {
+  nbHits?: number;
+  hits?: AiviHit[];
+}
+
+function money(value: unknown): string | null {
+  return kwdOfNumber(value);
+}
+
+/** The KWD entry of the index's per-country price array. */
+function kwdPrice(hit: AiviHit): { price: string; wasPrice?: string } | null {
+  for (const entry of hit.price ?? []) {
+    const kwd = entry?.KWD;
+    if (!kwd) continue;
+    const price = money(kwd["6s_special_price"]) ?? money(kwd.default);
+    if (!price) continue;
+    const base = money(kwd["6s_base_price"]);
+    return base && Number(base) > Number(price) ? { price, wasPrice: base } : { price };
+  }
+  return null;
+}
+
+function imageUrls(hit: AiviHit): string[] {
+  const out: string[] = [];
+  const add = (raw: unknown) => {
+    if (typeof raw !== "string" || !raw.trim()) return;
+    const url = raw.startsWith("//") ? `https:${raw}` : raw;
+    try {
+      const parsed = new URL(url);
+      if (parsed.protocol === "https:" || parsed.protocol === "http:") out.push(parsed.toString());
+    } catch {
+      // A malformed image URL is not an offer defect; the next image is used.
+    }
+  };
+  add(hit.image_url);
+  for (const url of hit.gallery_images ?? []) add(url);
+  for (const url of Object.values(hit.images_data ?? {})) add(url);
+  return [...new Set(out)].slice(0, 12);
+}
+
+function identitiesOf(hit: AiviHit): ProductIdentity[] {
+  const identities: ProductIdentity[] = [];
+  const sku = typeof hit.sku === "string" ? hit.sku.trim() : "";
+  if (sku) {
+    identities.push(
+      isManufacturerCode(sku)
+        ? { kind: "mpn", value: sku, scope: "global" }
+        : { kind: "sku", value: sku, scope: "retailer" },
+    );
+  }
+  // The variant keys are the barcodes the store publishes for each size.
+  for (const barcode of Object.keys(hit.simple_products ?? {})) {
+    if (!isValidGtin(barcode)) continue;
+    identities.push({ kind: "gtin", value: barcode, scope: "global" });
+    break;
+  }
+  return identities;
+}
+
+function attributesOf(hit: AiviHit): Record<string, string> | undefined {
+  const attributes: Record<string, string> = {};
+  if (hit.color?.trim()) attributes.Color = hit.color.trim();
+  if (hit.material?.trim()) attributes.Material = hit.material.trim();
+  const sizes = new Set<string>();
+  for (const variant of Object.values(hit.simple_products ?? {})) {
+    const size = variant?.size;
+    const label = [size?.eu, size?.uk, size?.us].filter(Boolean).join(" / ");
+    if (label) sizes.add(label);
+  }
+  if (sizes.size) attributes.Sizes = [...sizes].join(", ");
+  return Object.keys(attributes).length ? attributes : undefined;
+}
+
+function categoryOf(hit: AiviHit): string | undefined {
+  const path = hit.categories?.level2?.[0] ?? hit.categories?.level1?.[0];
+  if (path) {
+    const leaf = path.split("///").pop()?.trim();
+    if (leaf) return slugify(leaf);
+  }
+  const top = hit.categories?.level0?.[0];
+  return top ? slugify(top) : undefined;
+}
+
+/** Parse one Algolia response page into catalog items. */
+export function parseAiviHits(payload: unknown, options: AiviParseOptions): RawProduct[] {
+  const hits = (payload as AiviResponse | null)?.hits;
+  if (!Array.isArray(hits)) return [];
+
+  const out: RawProduct[] = [];
+  for (const hit of hits) {
+    const title = decodeHtmlEntities(hit?.name ?? "").trim();
+    const sourceUrl = hit?.url ?? "";
+    if (!title || !sourceUrl) continue;
+    const priced = kwdPrice(hit);
+    // A record without a KWD price is not a Kuwait offer; skip instead of guessing.
+    if (!priced) continue;
+
+    const stock = Number(hit.stock_qty ?? 0);
+    const attributes = attributesOf(hit);
+    const categorySlug = categoryOf(hit);
+    const description = stripHtml(hit.description);
+
+    out.push({
+      externalId: String(hit.objectID ?? hit.sku ?? sourceUrl),
+      sourceUrl,
+      title,
+      ...(hit.brand_name ? { brand: decodeHtmlEntities(hit.brand_name) } : {}),
+      ...(categorySlug ? { categorySlug } : {}),
+      ...(description ? { description } : {}),
+      ...(attributes ? { attributes } : {}),
+      identities: identitiesOf(hit),
+      imageUrls: imageUrls(hit),
+      priceKwd: priced.price,
+      ...(priced.wasPrice ? { wasPriceKwd: priced.wasPrice } : {}),
+      inStock: (hit.in_stock === 1 || hit.in_stock === "1") && stock > 0,
+      fetchedAt: options.fetchedAt,
+    });
+  }
+  return out;
+}
+
+/** The index's own total, for the sweep's stopping condition. */
+export function aiviTotal(payload: unknown): number {
+  const total = (payload as AiviResponse | null)?.nbHits;
+  return typeof total === "number" && Number.isFinite(total) ? total : 0;
+}
+
+/** Parse one Algolia object read (the hourly refresh) into a catalog item. */
+export function parseAiviProduct(payload: unknown, options: AiviParseOptions): RawProduct | null {
+  const items = parseAiviHits({ hits: [payload] }, options);
+  return items[0] ?? null;
+}

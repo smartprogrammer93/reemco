@@ -8,10 +8,12 @@
  * are the structured sources; Xcite, Eureka and Best Al-Yousifi are the
  * electronics and appliance catalogs.
  * Wave 2: Taw9eel, IKEA Kuwait, Home Centre, Ubuy Kuwait and ACE Hardware are
- * the next structured sources.
+ * the structured sources; Wave 2b adds noon Kuwait, AIVI and Ooredoo. Ubuy is
+ * registered but disabled: it ships to Kuwait from abroad.
  */
 import type { RetailerSource } from "@/lib/retailers/types";
 import { aceHardwareSource } from "@/lib/retailers/ace-hardware/source";
+import { aiviSource } from "@/lib/retailers/aivi/source";
 import { alphaStoreSource } from "@/lib/retailers/alpha-store/source";
 import { astoreSource } from "@/lib/retailers/astore/source";
 import { bestSource } from "@/lib/retailers/best/source";
@@ -23,6 +25,8 @@ import { jarirKuwaitSource } from "@/lib/retailers/jarir-kw/source";
 import { luluSource } from "@/lib/retailers/lulu/source";
 import { nestSource } from "@/lib/retailers/nest/source";
 import { nextStoreSource } from "@/lib/retailers/next-store/source";
+import { noonKuwaitSource } from "@/lib/retailers/noon-kw/source";
+import { ooredooSource } from "@/lib/retailers/ooredoo/source";
 import { quadraSource } from "@/lib/retailers/quadra/source";
 import { sultanCenterSource } from "@/lib/retailers/sultan-center/source";
 import { switchSource } from "@/lib/retailers/switch/source";
@@ -34,6 +38,7 @@ import { zayoomSource } from "@/lib/retailers/zayoom/source";
 
 export const RETAILER_SOURCES: Record<string, RetailerSource> = {
   [aceHardwareSource.slug]: aceHardwareSource,
+  [aiviSource.slug]: aiviSource,
   [alphaStoreSource.slug]: alphaStoreSource,
   [astoreSource.slug]: astoreSource,
   [bestSource.slug]: bestSource,
@@ -45,6 +50,8 @@ export const RETAILER_SOURCES: Record<string, RetailerSource> = {
   [luluSource.slug]: luluSource,
   [nestSource.slug]: nestSource,
   [nextStoreSource.slug]: nextStoreSource,
+  [noonKuwaitSource.slug]: noonKuwaitSource,
+  [ooredooSource.slug]: ooredooSource,
   [quadraSource.slug]: quadraSource,
   [sultanCenterSource.slug]: sultanCenterSource,
   [switchSource.slug]: switchSource,
