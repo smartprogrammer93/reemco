@@ -14,9 +14,14 @@ import { dirname, join } from "node:path";
 import { tmpdir } from "node:os";
 import type { PolitenessConfig } from "@/lib/retailers/types";
 
-const BROWSER_UA =
+/**
+ * The browser identity this tier presents. A source that solves a Cloudflare
+ * challenge here and then rides the clearance cookie on plain fetches must send
+ * the SAME user agent and client hints: the cookie is bound to them.
+ */
+export const BROWSER_UA =
   "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36";
-const BROWSER_HINTS = {
+export const BROWSER_HINTS = {
   "accept-language": "en-US,en;q=0.9",
   "sec-ch-ua": '"Chromium";v="131", "Not_A Brand";v="24", "Google Chrome";v="131"',
   "sec-ch-ua-mobile": "?0",

@@ -19,7 +19,7 @@
  */
 import type { IngestContext, OfferRef, ProductRef, RawProduct, RetailerSource } from "@/lib/retailers/types";
 import { HEADLESS_POLITENESS, SITEMAP_POLITENESS, resolvePoliteness } from "@/lib/retailers/politeness";
-import { headlessHtml, isBlockedPage } from "@/lib/retailers/headless";
+import { BROWSER_HINTS, BROWSER_UA, headlessHtml, isBlockedPage } from "@/lib/retailers/headless";
 import { parseHomeCentreCategories, parseHomeCentreCategory, parseHomeCentreProductPage } from "./parse";
 
 const BASE_URL = "https://www.homecentre.com/kw/en";
@@ -28,16 +28,14 @@ const MAX_PAGES_PER_CATEGORY = 20;
 /** Cloudflare's clearance is short-lived; re-solve before it lapses mid-sweep. */
 const CLEARANCE_TTL_MS = 15 * 60 * 1000;
 
-/** The identity the storefront's edge accepts (same string as the image service). */
-const BROWSER_UA =
-  "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/128.0.0.0 Safari/537.36";
-/** The request headers a real browser sends to the storefront. */
+/**
+ * The request headers a real browser sends. The identity and client hints are
+ * the SAME ones the clearance browser presents, because Cloudflare binds the
+ * `cf_clearance` cookie to them.
+ */
 const BROWSER_HEADERS: Record<string, string> = {
   accept: "text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,*/*;q=0.8",
-  "accept-language": "en-US,en;q=0.9",
-  "sec-ch-ua": '"Chromium";v="128", "Not;A=Brand";v="24", "Google Chrome";v="128"',
-  "sec-ch-ua-mobile": "?0",
-  "sec-ch-ua-platform": '"Windows"',
+  ...BROWSER_HINTS,
   "sec-fetch-dest": "document",
   "sec-fetch-mode": "navigate",
   "sec-fetch-site": "none",
