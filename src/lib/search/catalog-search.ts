@@ -619,8 +619,20 @@ async function candidatesFor(
     });
     return { rows, sideOf, sides: comparison.length };
   }
+  // The trigram read is a whole-catalog similarity scan. It is worth one try
+  // for a plain query (a typo may answer), but not once a narrower reading is
+  // queued behind this one, and not for a brand the synonym table already
+  // resolved: the relaxation ladder answers that case from the brand's own
+  // shelf, and repeating the scan per rung cost a zero query seconds.
+  const allowTrigram = attempt.label === null && attempt.query.brand === null;
   return {
-    rows: await candidateRows(db, attempt.query, brandFilter, candidateLimit),
+    rows: await candidateRows(
+      db,
+      attempt.query,
+      brandFilter,
+      attempt.label === null ? candidateLimit : Math.min(candidateLimit, 120),
+      allowTrigram,
+    ),
     sideOf: null,
     sides: 0,
   };

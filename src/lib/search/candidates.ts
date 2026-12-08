@@ -173,10 +173,15 @@ export async function candidateRows(
   query: SearchQuery,
   brandFilter: string | null,
   candidateLimit: number,
+  /** False when the caller already has a narrower reading to try next (a
+   *  relaxation rung, or a brand the synonym table resolved): the trigram read
+   *  is a whole-catalog similarity scan, and repeating it per rung is what
+   *  made a zero query cost seconds. */
+  allowTrigram = true,
 ): Promise<CandidateRow[]> {
   try {
     const exact = await exactCandidateRows(db, query, brandFilter, candidateLimit);
-    if (exact.length > 0) return exact;
+    if (exact.length > 0 || !allowTrigram) return exact;
     return await trigramCandidateRows(db, query, brandFilter);
   } catch (error) {
     if (isMissingSearchSchema(error)) return legacyCandidateRows(db, query, brandFilter, candidateLimit);
