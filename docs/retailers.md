@@ -300,10 +300,19 @@ Source notes:
 
 ### Post-launch blocks
 
-The box's egress cannot complete three Wave 2a retailers politely, and two Wave
-2b telco shops are JS-only. Their modules, fixtures and parser tests are in the
-repo where they exist; each is re-checked at launch and enabled when its edge
-serves the box.
+The box's egress cannot complete three Wave 2a retailers politely, one Wave 2b
+retailer's host is unreachable from it, and two Wave 2b telco shops are JS-only.
+Their modules, fixtures and parser tests are in the repo where they exist; each
+is re-checked at launch and enabled when its edge serves the box.
+
+- **noon Kuwait** (`www.noon.com`): the module and fixtures are registered, but
+  the first box sweep (2026-12-08 04:05) failed with
+  `fetch failed after 4 attempt(s): https://www.noon.com/kuwait-en/electronics-and-mobiles/`
+  — a network failure, not a 403/429, so noon.com is unreachable from the box's
+  egress right now. The run container also timed out to noon.com later in the
+  day, so the source is proven on the captured KW pages (KWD, `shippingOrigin`
+  KW, images, model, SKU) and the scheduler retries it hourly. Re-admit as soon
+  as the host answers the box.
 
 - **Virgin Megastore KW** (`virginmegastore.com.kw`): **HTTP 503** (Akamai
   `Reference #30`) to a plain client and to the box's headless Chromium on
