@@ -206,6 +206,17 @@ async function computeCatalogStats() {
         order by 2 desc
         limit 15`,
     );
+    // A row that failed once stays pending until its attempt budget is spent,
+    // so its last_error is the only place the refusal reason exists before it
+    // becomes a failed row.
+    const imageRetries = await db.query<{ error: string; count: number }>(
+      `select coalesce(last_error, 'unknown') as error, count(*)::int as count
+         from images
+        where status = 'pending' and last_error is not null
+        group by 1
+        order by 2 desc
+        limit 15`,
+    );
     // A sample of the URLs behind each retailer's failures, so the reason is
     // checkable against the live source instead of a bare status code.
     const imageFailureSamples = await db.query<{
@@ -218,7 +229,7 @@ async function computeCatalogStats() {
                 row_number() over (partition by r.slug order by i.created_at desc) as rn
            from images i
            join retailers r on r.id = i.retailer_id
-          where i.status = 'failed'
+          where i.last_error is not null
        ) sampled
        where rn <= 4`,
     );
@@ -281,6 +292,7 @@ async function computeCatalogStats() {
         ...catalogRow,
         image_coverage: Number(storedImageCoverage.toFixed(4)),
         images_failed_by_error: imageFailures.rows,
+        images_retry_by_error: imageRetries.rows,
         commercial_coverage: commercialCoverage,
       },
       retailers,
