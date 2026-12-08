@@ -92,6 +92,14 @@ describe("source path extraction", () => {
     expect(categoryFromSourcePath("jarir-kw", "english-books")).toBe("other");
   });
 
+  it("maps a fashion tree to Home", () => {
+    expect(categoryFromSourcePath("next-store", "clothing")).toBe("home");
+    expect(categoryFromSourcePath("next-store", "pumps")).toBe("home");
+    expect(categoryFromSourcePath("next-store", "mules")).toBe("home");
+    expect(categoryFromSourcePath("next-store", "tops-tshirts")).toBe("home");
+    expect(categoryFromSourcePath("next-store", "wallets")).toBe("home");
+  });
+
   it("lets a title name a specific class over a broad aisle bucket", () => {
     const washer = enrich({
       title: "Samsung 8 kg Washing Machine",
