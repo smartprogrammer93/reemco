@@ -40,7 +40,7 @@ function honorDetailWithPrice(price: string): unknown {
   return payload;
 }
 
-function blinkFetch(options: { honorPrice?: string; failPages?: boolean } = {}) {
+function blinkFetch(options: { honorPrice?: string; failPages?: boolean; blockPages?: boolean } = {}) {
   const calls: string[] = [];
   const fetchImpl = async (url: string): Promise<Response> => {
     calls.push(url);
@@ -49,6 +49,9 @@ function blinkFetch(options: { honorPrice?: string; failPages?: boolean } = {}) 
     }
     if (options.failPages && url.includes("/products.json")) {
       return new Response("boom", { status: 503 });
+    }
+    if (options.blockPages && url.includes("/products.json")) {
+      return new Response("blocked", { status: 403 });
     }
     if (url.includes("/products.json")) {
       const page = new URL(url).searchParams.get("page");
@@ -342,6 +345,47 @@ describe("ingest worker", () => {
     expect(outcomes[0].status).toBe("ok");
     expect(outcomes[0].counters.itemsSeen).toBe(0);
     expect(refresh.calls).toHaveLength(0);
+  });
+
+  it("stops a refresh on the first 403 instead of spending a blocked request per SKU", async () => {
+    const sweep = blinkFetch();
+    let sweepClock = 0;
+    await enqueueDueJobs(db, { now: new Date("2026-12-06T09:00:00Z") });
+    await runDueJobs(db, [blinkSource], {
+      maxJobs: 1,
+      fetchImpl: sweep.fetchImpl,
+      sleep: async (ms) => {
+        sweepClock += ms;
+      },
+      politenessNow: () => sweepClock,
+    });
+
+    const retailer = await db.query<{ id: string }>("select id from retailers where slug = 'blink'");
+    const products = await db.query<{ id: string }>("select id from products order by id limit 3");
+    expect(products.rows.length).toBeGreaterThan(1);
+    for (const product of products.rows) {
+      await db.query(
+        "insert into ingest_jobs (retailer_id, kind, product_id, run_after) values ($1, 'refresh', $2, $3)",
+        [retailer.rows[0].id, product.id, "2026-12-07T09:00:00Z"],
+      );
+    }
+
+    const blocked = blinkFetch({ blockPages: true });
+    let clock = 0;
+    const outcomes = await runDueJobs(db, [blinkSource], {
+      maxJobs: 1,
+      fetchImpl: blocked.fetchImpl,
+      sleep: async (ms) => {
+        clock += ms;
+      },
+      politenessNow: () => clock,
+      now: () => new Date("2026-12-07T09:00:00Z"),
+    });
+    expect(outcomes[0].kind).toBe("refresh");
+    // The first offer answered 403, so the loop stops: one blocked request,
+    // not one per queued SKU (the WAF is answering the store, not the item).
+    expect(outcomes[0].counters.itemsSeen).toBe(1);
+    expect(blocked.calls.filter((url) => url.includes("/products.json"))).toHaveLength(1);
   });
 
   it("paces refresh jobs through one shared retailer budget instead of bursting", async () => {

@@ -98,6 +98,7 @@ type ContextLike = {
   newPage(): Promise<PageLike>;
   addInitScript(script: () => void): Promise<void>;
   cookies(): Promise<{ name: string; value: string; domain: string }[]>;
+  clearCookies?(): Promise<void>;
   storageState(options: { path: string }): Promise<unknown>;
   newCDPSession(page: PageLike): Promise<CdpSession>;
   close(): Promise<void>;
@@ -124,6 +125,8 @@ interface StoreBrowser {
   browser: BrowserLike;
   context: ContextLike;
   statePath: string | null;
+  /** True when this context was created from a persisted cookie jar. */
+  usedState: boolean;
   identity: BrowserIdentity;
 }
 
@@ -349,11 +352,12 @@ async function contextFor(store: string, egress?: "kw"): Promise<StoreBrowser | 
         locale: "en-KW",
         viewport: { width: 1366, height: 900 },
       };
-      if (statePath && existsSync(statePath)) options.storageState = statePath;
+      const usedState = Boolean(statePath && existsSync(statePath));
+      if (usedState && statePath) options.storageState = statePath;
       if (egress === "kw") options.proxy = { server: kwEgressProxy() };
       const context = await browser.newContext(options);
       await hardenContext(context);
-      return { browser, context, statePath, identity };
+      return { browser, context, statePath, usedState, identity };
     })();
     contexts.set(key, pending);
   }
@@ -449,6 +453,18 @@ async function fetchWithBrowser(url: string, options: HeadlessOptions): Promise<
     // browser just earned, instead of being read as the page.
     const title = await page.title().catch(() => "");
     if (isShell(title, html.length)) {
+      await page.goto(url, { waitUntil: "commit", timeout: NAVIGATION_TIMEOUT_MS }).catch(() => null);
+      await settle(page, SHELL_GIVE_UP_MS * 2);
+      html = await readDocument(page);
+    }
+    // A persisted clearance cookie can be worse than none: an edge that issued
+    // it to a different address (a store read on the box before it opted
+    // into the Kuwait proxy) answers the reused cookie
+    // with a block page instead of a challenge. Drop the jar and ask once more
+    // clean, then persist whatever the edge issues now.
+    const settledTitle = await page.title().catch(() => "");
+    if (shared.usedState && isShell(settledTitle, html.length) && shared.context.clearCookies) {
+      await shared.context.clearCookies().catch(() => {});
       await page.goto(url, { waitUntil: "commit", timeout: NAVIGATION_TIMEOUT_MS }).catch(() => null);
       await settle(page, SHELL_GIVE_UP_MS * 2);
       html = await readDocument(page);

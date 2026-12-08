@@ -348,6 +348,12 @@ async function runRefresh(
       const message = error instanceof Error ? error.message : String(error);
       errors.push(`${offer.external_id}: ${message}`);
       if (errors.length <= 50) await recordRunError(db, runId, `${offer.external_id}: ${message}`);
+      // A 403 is the edge answering the whole store, not one offer. Stop the
+      // loop instead of spending a blocked request on every remaining SKU, so
+      // a WAF burst costs one 403 in the run counters rather than hundreds.
+      // The scheduler holds this store refreshes for an hour afterwards.
+      const status = (error as { status?: number }).status;
+      if (status === 403 || /HTTP 403/.test(message)) break;
     }
   }
 }
