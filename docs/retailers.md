@@ -367,24 +367,27 @@ Source notes:
   1-2 days; same-day KWD 3 before 2pm — so the ingester declares the standard
   rule as the store-wide policy.
 
-### Wave 3 — blocked and reference sources
+### Wave 3 — parked by the board (2026-12-08) and reference sources
 
-The rest of the Wave 3 list could not be read politely on 2026-12-08; each is
-re-checked at launch and enabled when its edge serves the box.
+On 2026-12-08 the board parked **H&M Kuwait, Talabat (Mart and Tech Mart),
+Virgin Megastore Kuwait and Pottery Barn Kuwait**: every egress measured in
+REEA-1863, including the Kuwait home line, was refused or unreachable. They are
+not probed, built, retried or counted toward a coverage target, and no ticket
+re-proposes them; only the board brings one back, and only when the user
+explicitly asks.
 
-- **Sephora Kuwait** (`www.sephora.me/kw-en`): Akamai answers **HTTP 403** to a
-  plain client and to a headless Chromium; even `/robots.txt` is 403, so no
-  sitemap or product page can be read. Post-launch.
-- **H&M Kuwait** (`www.hm.com/kw/en`): Akamai answers **HTTP 403** to plain
-  clients and to headless Chromium. Post-launch.
-- **Pottery Barn Kuwait** (`www.potterybarn.com.kw`): **HTTP 503** to plain
-  clients, **HTTP 403** with a browser user agent and **HTTP 503** to headless
-  Chromium. Post-launch.
-- **Talabat Mart** (`www.talabat.com/kuwait`): Cloudflare answers **HTTP 403**
-  ("Attention Required") to plain clients and to headless Chromium; only some
-  sub-paths answer 200. Prices vary by delivery area, so when it is admitted it
-  must use one labelled reference area (Salmiya, the same reference area the
-  Sultan Center ingester uses). Post-launch, or a partnership conversation.
+- **Virgin Megastore KW** (`virginmegastore.com.kw`): **HTTP 503** (Akamai
+  `Reference #30`) to plain clients and the browser, from the box, the proxy
+  and the run container. Parked.
+- **H&M Kuwait** (`www.hm.com/kw/en`): Akamai **403** to plain clients on every
+  egress; Cloudflare's "Attention Required" shell to the browser even from
+  Kuwait. Parked.
+- **Pottery Barn Kuwait** (`www.potterybarn.com.kw`): **HTTP 503** from the box
+  and the proxy; the TLS connect times out from the run container's plain
+  client, though the browser there renders a page. Unstable. Parked.
+- **Talabat Mart** (`www.talabat.com/kuwait`): Cloudflare **403** to every
+  client from every egress, browser included. App-first anyway (prices depend
+  on the delivery area). Parked.
 - **MOCI price list** (`moci.gov.kw`, "Prices and Types of Food Products —
   Supply"): the government reference for basic goods is a single PDF
   (`https://files.moci.gov.kw/mocisite/assets/content/links/link-1-1.pdf`,
@@ -439,27 +442,9 @@ Opted in today, from this map: **Home Centre, Next Store, noon Kuwait, ACE
 Hardware, Boutiqaat**. Sephora KW is class (c) and opts in when its module
 lands. Alpha Store, stc and Zain stay direct.
 
-**Still blocked from every egress** — leave them out of the catalog until an
-IP they like exists:
-
-- **Virgin Megastore KW** (`virginmegastore.com.kw`): **HTTP 503** (Akamai
-  `Reference #30`) to plain clients and the browser, from the box, the proxy
-  and the run container. No module is registered.
-- **H&M KW** (`www.hm.com/kw/en`): Akamai **403** to plain clients on every
-  egress; the browser gets Cloudflare's "Attention Required" shell even from
-  Kuwait. No module is registered.
-- **Talabat Mart** (`www.talabat.com/kuwait`): Cloudflare **403** to every
-  client from every egress, browser included. App-first anyway (prices depend
-  on the delivery area), so it stays a later partnership conversation.
-- **Pottery Barn KW** (`www.potterybarn.com.kw`): **HTTP 503** from the box and
-  the proxy; the TLS connect times out from the run container's plain client,
-  though the browser there renders a page. Unstable — re-check at launch.
-- **Zain Kuwait** (`www.zain.com/kw/en/shop`): a **307** to a "You are being
-  redirected… Javascript is required" page; the browser follows it, but the
-  served HTML carries no price and no JSON-LD. No module is registered.
-- **stc Kuwait** (`www.stc.com.kw/en/devices`): the hardened browser reads the
-  React shell (**200**, 674 KB), but the served HTML carries no price and no
-  JSON-LD. No module is registered.
+**REEA-1865 scope (board, 2026-12-08):** Sephora KW, the stc device shop and
+the Zain device shop only. H&M, Talabat, Virgin and Pottery Barn are parked
+above and are not counted.
 
 **Egress options if the home line is not a long-term answer** (board decides;
 nothing bought): the live WireGuard relay is $0 incremental; a Kuwait
@@ -496,28 +481,33 @@ excluded even though they deliver to Kuwait and quote KWD. None is fetched.
   scheduler stops fetching it; the module and fixtures stay for a later
   re-admission.
 
-### Kuwait-only candidates not yet built
+### REEA-1865 scope — Kuwait-only candidates not yet built
 
-Named here so the gap to the 30-store target is explicit, with the reason each
-is not ingested today:
+The board narrowed REEA-1865 to these three stores on 2026-12-08. Each sells
+from inside Kuwait (a Kuwait storefront in KWD, stock delivered from Kuwait) and
+is class (a) or (b) in the egress map above, so each needs only a module:
 
 - **Sephora Kuwait** (`sephora.me/kw-en`): a Kuwait storefront on Salesforce
-  Commerce. The edge answers **HTTP 403** to plain clients on every egress, but
-  the hardened browser through the Kuwait egress reads it (**200**, 3.7 MB), so
-  it is class (c) and only needs a module.
-- **Virgin Megastore KW**: **HTTP 503** to every client (see above).
-- **Zain and stc device shops**: JS-only shells (see above); stc now reads
-  through the hardened browser, but neither publishes a price in its served
-  HTML.
-- **Talabat Mart**: app-first, results depend on the delivery area, so it is a
-  partnership conversation rather than a crawl.
+  Commerce. Plain clients get **HTTP 403** from Akamai on every egress, and
+  `/robots.txt` is 403 too; the hardened browser through the Kuwait egress
+  reads it (**200**, 3.7 MB), so it is class (c) and declares `egress: "kw"`.
+- **stc device shop** (`stc.com.kw/en/devices`): class (b) — the hardened
+  browser reads the React shell directly from the box (**200**, 674 KB). The
+  served HTML carries no price and no JSON-LD, so the price comes from the
+  shop's own device API or embedded state, not from the markup.
+- **Zain device shop** (`zain.com/kw/en/shop`): class (b) — a **307** to a
+  "Javascript is required" page. The browser follows it, and the served HTML
+  carries no price and no JSON-LD, so the price comes from the shop's own API
+  after the redirect.
+
+The rest of the Kuwait-only candidates, for the gap to the 30-store target:
+
 - **Co-ops**: fragmented per society; the MOCI price list is the reference, not
   a storefront.
 - **Samsung Official Store KW**: the storefront identity is unclear
   (`samsung.com/kw` answered 404).
-- **Alshaya brands** (H&M, Pottery Barn): **403/503** to bots; Bath & Body
-  Works is ingested through its Algolia index above, and one partnership would
-  cover the rest.
+- **Alshaya brands**: Bath & Body Works is ingested through its Algolia index
+  above; H&M and Pottery Barn are parked by the board.
 - **Al-Babtain**: the site did not respond to the probe.
 
 ### Relays removed
