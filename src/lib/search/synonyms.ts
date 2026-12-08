@@ -380,6 +380,17 @@ export const TERM_EXPANSIONS: readonly TermExpansion[] = [
   { terms: ["shanta labtob", "shantat labtob"], forms: ["laptop bag"], category: "laptops" },
   { terms: ["hared khareji", "hard khareji"], forms: ["external hard drive", "hard drive"] },
   { terms: ["kafr jawaal", "kafr jawal"], forms: ["phone case", "case"], category: "phones" },
+  /* The top-500 demand list writes Arabic in Latin letters without the
+   * Arabic-script spelling: "zayt sha3er" (hair oil), "zayt" (oil), "kafr"
+   * (case), "tawla" (table), "may" (water), "balm". A digit stands for an
+   * Arabic letter (3 = ع), so these rows bridge the Latin spelling to the
+   * catalog's own English term. */
+  { terms: ["zayt sha3er", "zayt sha3r", "zayt sha'er", "sha3er", "sha3r"], forms: ["hair oil", "hair"], category: "beauty" },
+  { terms: ["zayt", "zaytoun", "zaytoon"], forms: ["oil"], category: "grocery" },
+  { terms: ["kafr"], forms: ["phone case", "case"], category: "phones" },
+  { terms: ["tawla", "tawla ta3am", "tawla taam"], forms: ["table"], category: "home" },
+  { terms: ["may", "maa", "mai"], forms: ["water"], category: "grocery" },
+  { terms: ["balm", "lip balm"], forms: ["balm"], category: "beauty" },
   { terms: ["korsi", "korsi"], forms: ["chair"], category: "home" },
   { terms: ["galaxi", "galaxi"], forms: ["galaxy"], category: "phones", modelBrand: "Samsung" },
   { terms: ["samsng", "samsng"], forms: ["samsung"], brand: "Samsung" },
@@ -416,8 +427,8 @@ export const TERM_EXPANSIONS: readonly TermExpansion[] = [
   { terms: ["cleanser", "غسول"], forms: ["cleanser"], category: "beauty" },
   { terms: ["mascara", "ماسكارا"], forms: ["mascara"], category: "beauty" },
   { terms: ["lipstick", "احمر شفاه"], forms: ["lipstick"], category: "beauty" },
-  { terms: ["foundation", "فاونديشن"], forms: ["foundation"] },
-  { terms: ["palette", "باليت"], forms: ["palette"] },
+  { terms: ["foundation", "فاونديشن"], forms: ["foundation"], category: "beauty" },
+  { terms: ["palette", "باليت"], forms: ["palette"], category: "beauty" },
   { terms: ["aging", "ageing", "التجاعيد", "تجاعيد"], forms: ["aging", "ageing", "wrinkle"] },
   { terms: ["smart", "ذكي", "zaki"], forms: ["smart"] },
   { terms: ["inverter", "انفرتر"], forms: ["inverter"] },
@@ -498,6 +509,9 @@ export const ACCESSORY_QUERY_TERMS: readonly string[] = [
   "شاحن",
   "كفر",
   "حافظة",
+  /* Arabic-in-Latin spellings of the same accessory class. */
+  "kafr",
+  "ghata",
 ];
 
 const ACCESSORY_QUERY_SET = new Set(ACCESSORY_QUERY_TERMS.map(synonymKey));

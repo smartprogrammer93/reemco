@@ -88,6 +88,11 @@ export interface SearchQuery {
   modelBrand: string | null;
   /** Curated category slug for a generic shelf query, or null. */
   category: string | null;
+  /** The category any word in the query names, even when a brand or model
+   *  intent overrides `category`. The relaxation ladder reads this when a
+   *  brand the catalog cannot answer still names a shelf ("huda beauty
+   *  palette" → beauty). */
+  shelfCategory: string | null;
   /** Uppercase identity tokens for `product_identities.normalized`. */
   modelTokens: string[];
   /** Every curated Latin form this query resolved to. The class guard reads
@@ -355,6 +360,7 @@ export function buildSearchQuery(raw: string): SearchQuery {
     brand: effectiveBrand,
     modelBrand: analysis.modelBrand,
     category: effectiveCategory,
+    shelfCategory: analysis.category,
     modelTokens,
     classTerms: [...new Set(analysis.forms.map((form) => form.toLowerCase()))],
     comparison: comparison.length >= 2 ? comparison : null,

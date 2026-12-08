@@ -51,4 +51,33 @@ describe("top-500 query intent", () => {
     const unresolved = categoryRows.filter((row) => buildSearchQuery(row.query).category === null);
     expect(unresolved.map((row) => row.query)).toEqual([]);
   });
+
+  it("bridges the Arabic-in-Latin spellings the Phase 3 audit measured", () => {
+    // The audit's zero-result queries and the transliteration class around
+    // them: a digit stands for an Arabic letter, so the raw Latin spelling is
+    // not in any catalog title. Each must expand to the catalog's own term.
+    for (const [query, term] of [
+      ["zayt sha3er", "hair"],
+      ["zayt", "oil"],
+      ["zayt zaytoun", "oil"],
+      ["kafr jawaal", "case"],
+      ["kafr", "case"],
+      ["tawla ta3am", "table"],
+      ["may", "water"],
+      ["balm", "balm"],
+    ] as const) {
+      const intent = buildSearchQuery(query);
+      expect(intent.expansions, query).not.toEqual([]);
+      expect(intent.tsquery, query).toContain(term);
+    }
+  });
+
+  it("keeps the shelf a brand query names even when the brand is absent", () => {
+    // "huda beauty palette": the brand guard is hard, so `category` stays null
+    // for the brand intent. The relaxation ladder still reads the shelf word.
+    const intent = buildSearchQuery("huda beauty palette");
+    expect(intent.intent).toBe("brand");
+    expect(intent.category).toBeNull();
+    expect(intent.shelfCategory).toBe("beauty");
+  });
 });
