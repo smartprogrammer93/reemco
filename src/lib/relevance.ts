@@ -62,6 +62,8 @@ export const CURATED_BRANDS: readonly string[] = [
   "Nescafe", "Nestle", "Kellogg's", "Nature Valley", "Coca-Cola", "Pepsi",
   "Sunkist", "Dove", "Lux", "Gillette", "Head & Shoulders", "Pantene",
   "Pampers", "Huggies", "Ariel", "Omo", "Fairy", "Cif",
+  // Pharmacy / household brands measured in the live catalog.
+  "Atacand", "Dr.Gummy", "Caterpillar", "ESR", "J5create",
 ];
 
 /** Artifact stop-values: a retailer brand field holding one of these words is

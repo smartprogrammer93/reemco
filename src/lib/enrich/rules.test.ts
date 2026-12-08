@@ -37,7 +37,7 @@ describe("retailer tree mapping", () => {
   it("maps a retailer's own leaf vocabulary", () => {
     expect(categoryFromSourcePath("blink", "gaming-mobile")).toBe("phones");
     expect(categoryFromSourcePath("quadra", "vga-cards")).toBe("gaming");
-    expect(categoryFromSourcePath("eureka", "tablets")).toBe("phones");
+    expect(categoryFromSourcePath("eureka", "tablets")).toBe("laptops");
     expect(categoryFromSourcePath("best", "home-cinema")).toBe("tv");
     expect(categoryFromSourcePath("lulu", "smartphones")).toBe("phones");
     expect(categoryFromSourcePath("ikea-kw", "two-seat-sofas")).toBe("home");
@@ -88,7 +88,7 @@ describe("source path extraction", () => {
     expect(categoryFromSourcePath("blink", "gadgets-new")).toBe("phones");
     expect(categoryFromSourcePath("wibi", "accessories-power-bank")).toBe("phones");
     expect(categoryFromSourcePath("best", "pc-components")).toBe("gaming");
-    expect(categoryFromSourcePath("xcite", "digital-gift-cards")).toBe("gaming");
+    expect(categoryFromSourcePath("xcite", "digital-gift-cards")).toBeNull();
     expect(categoryFromSourcePath("jarir-kw", "english-books")).toBe("other");
   });
 
@@ -399,7 +399,7 @@ describe("brand normalisation", () => {
     expect(isSellerBrand("Pc")).toBe(true);
     expect(
       resolveProductBrand({ title: "Atacand 8 mg 28 tablets", brandField: "Essentials" }),
-    ).toEqual({ brand: null, source: "none" });
+    ).toEqual({ brand: "Atacand", source: "title" });
   });
 });
 
@@ -492,6 +492,83 @@ describe("live-sample regressions", () => {
         sourceCategory: "grocery",
       }).category,
     ).toBe("air-fryers");
+  });
+});
+
+describe("reviewer sample classes", () => {
+  it("places supplements, syrups and creams by what they are", () => {
+    expect(categoryFromTitle("Dr.Gummy Kids Iron 60 Gummies-Strawberry")).toBe("pharmacy");
+    expect(categoryFromTitle("Monin Lemon Glasco Syrup")).toBe("grocery");
+    expect(categoryFromTitle("Korff Collagen Age Filler Facecream 50 ml")).toBe("beauty");
+    expect(categoryFromTitle("Essence Eid Beauty Calendar")).toBe("beauty");
+  });
+
+  it("keeps household linen, mops and remote-control toys in Home", () => {
+    expect(categoryFromTitle("Smart Klean Pva Mop AD1000")).toBe("home");
+    expect(categoryFromTitle("Homewell Napkin Set, 4 PC, 40 x 40 cm, Olive Green")).toBe("home");
+    expect(categoryFromTitle("Somer Field King Fitted Sheet, 200 x 200+30 cm")).toBe("home");
+    expect(categoryFromTitle("Skid Fusion Remote Controlled 1:12 5512-13")).toBe("home");
+    expect(categoryFromTitle("Passage Vi Room & linen Spray 400 ML")).toBe("home");
+    expect(categoryFromTitle("Green Pitted Olives 300 g")).toBe("grocery");
+  });
+
+  it("keeps IT companions in Phones and monitors in Gaming", () => {
+    expect(categoryFromTitle("Sandisk Ultra Dual Drive Go USB 64 GB Flash Drive")).toBe("phones");
+    expect(categoryFromTitle("Smartix Premium 3 in 1 Hub (USB-C)")).toBe("phones");
+    expect(categoryFromTitle("Kuwes Cable C13 to Uk 3 Pin Plug")).toBe("phones");
+    expect(categoryFromTitle("J5create JCD543P USB-C Triple Display Docking Station")).toBe("phones");
+    expect(categoryFromTitle('BenQ GW2790 Monitor -27" FHD')).toBe("gaming");
+    expect(categoryFromTitle("Huawei Matepad Mini Tablet 8.8 256 GB")).toBe("laptops");
+  });
+
+  it("does not call a gift card a game", () => {
+    expect(
+      enrich({
+        title: "Namshi Gift Card 200 Sar",
+        retailerSlug: "namshi",
+        sourceCategory: "digital-gift-cards",
+      }).category,
+    ).toBe("other");
+    expect(
+      enrich({
+        title: "PlayStation Network Card 100$",
+        retailerSlug: "xcite",
+        sourceCategory: "digital-gift-cards",
+      }).category,
+    ).toBe("gaming");
+  });
+
+  it("flags hubs, cables and a watch case as accessories", () => {
+    expect(isAccessoryForCategory("Smartix Premium 3 in 1 Hub (USB-C)", "phones")).toBe(true);
+    expect(isAccessoryForCategory("Kuwes Cable C13 to Uk 3 Pin Plug", "phones")).toBe(true);
+    expect(isAccessoryForCategory("Araree Fit Case for Watch GT6 41", "watches")).toBe(true);
+    expect(
+      isAccessoryForCategory("J5create JCD543P USB-C Triple Display Docking Station", "phones"),
+    ).toBe(true);
+  });
+
+  it("takes the manufacturer for an accessory and names pharma brands", () => {
+    expect(
+      resolveProductBrand({
+        title: "ESR iPhone 15 Screen Protector for Apple iPhone 15",
+        brandField: "ESR",
+      }),
+    ).toEqual({ brand: "ESR", source: "retailer_field" });
+    expect(
+      resolveProductBrand({ title: "Atacand 16Mg Anti-hypertension 28 Tablets", brandField: "Essentials" }).brand,
+    ).toBe("Atacand");
+    expect(
+      resolveProductBrand({ title: "Dr.Gummy Kids Iron 60 Gummies-Strawberry" }).brand,
+    ).toBe("Dr.Gummy");
+  });
+
+  it("collapses a repeated SKU token", () => {
+    expect(shopperTitle("Kendall & Kylie Crop Top - 8B-AP05318 8B-AP05318", null)).toBe(
+      "Kendall & Kylie Crop Top - 8B-AP05318",
+    );
+    expect(shopperTitle("5 Pocket Shorts - 19627-0086 19627-0086", null)).toBe(
+      "5 Pocket Shorts - 19627-0086",
+    );
   });
 });
 

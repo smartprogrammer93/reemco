@@ -50,11 +50,11 @@ const GENERIC_RULES: readonly PathRule[] = [
   { slug: "watches", pattern: /\b(watch|watches|smartwatch|smartwatches|wearables|smart wearables)\b/ },
   {
     slug: "phones",
-    pattern: /\b(phone|phones|mobile|mobiles|smartphone|smartphones|iphone|iphones|galaxy|tablet|tablets|ipad|ipads|telecom|sim|sims|mobile accessories|phone accessories|cable|cables|charger|chargers|power bank|power banks|adapter|adapters|converters|hubs|docks|micro sd|sd card|sd cards|flash drive|flash drives|memory card|memory cards|storage devices)\b/,
+    pattern: /\b(phone|phones|mobile|mobiles|smartphone|smartphones|iphone|iphones|galaxy|telecom|sim|sims|mobile accessories|phone accessories|cable|cables|charger|chargers|power bank|power banks|adapter|adapters|converters|hub|hubs|dock|docks|docking|micro sd|sd card|sd cards|flash drive|flash drives|memory card|memory cards|storage devices)\b/,
   },
   {
     slug: "gaming",
-    pattern: /\b(gaming|console|consoles|playstation|xbox|nintendo|games|game|gaming monitors|vga cards|motherboard|motherboards|memory|power supply|power supplies|atx case|atx cases|cpu|cpus|gpu|gpus|pc components|pc accessories|pc gaming|mouse|mice|keyboard|keyboards|controllers|controller acc|console acc|gift card|gift cards|digital gift cards|driving simulation|simulation)\b/,
+    pattern: /\b(gaming|console|consoles|playstation|xbox|nintendo|games|game|gaming monitors|monitor|monitors|vga cards|motherboard|motherboards|memory|power supply|power supplies|atx case|atx cases|cpu|cpus|gpu|gpus|pc components|pc accessories|pc gaming|mouse|mice|keyboard|keyboards|controllers|controller acc|console acc|driving simulation|simulation)\b/,
   },
   {
     slug: "tv",
@@ -66,15 +66,15 @@ const GENERIC_RULES: readonly PathRule[] = [
   },
   {
     slug: "home",
-    pattern: /\b(home|furniture|decor|decoration|decorations|home decor|home fragrance|home care|kitchen|kitchenware|tableware|serveware|glassware|cookware|dining|cutlery|flatware|spoon|spoons|fork|forks|knife|knives|household|cleaning|laundry|laundry care|bedding|bed|bathroom|bath linen|bath accessories|towels|curtains|curtain|rugs|rug|carpets|carpet|lighting|lamps|lamp|bulb|bulbs|led strip|led strips|light strip|light strips|garden|outdoor|tools|hardware|diy|storage|organisation|organization|organizers|disposables|paper|foil|wraps|toys|toy|figures|figure|action figure|action figures|stationery|office supplies|school supplies|arts crafts|art supplies|smart home|smart plug|smart plugs|smart bulb|smart bulbs|doorbell|doorbells|security camera|security cameras|cctv|sensor|sensors|router|routers|modem|modems|mesh|networking|printer|printers|ink|toner|scanner|scanners|label printers|bag|bags|backpack|backpacks|luggage|trolley|costumes|dress up|scale models|models|essentials|solar panels|solar panel|security|smart devices|photography|office equipmen|fressko|sports|sport|fitness|workout|exercise|gym|ball|balls|pet|pets|dog|dogs|cat|cats|petzone|clothing|apparel|fashion|trainers|pumps|mules|flats|wedges|heels|shoes|sneakers|boots|sandals|tops|t-shirts|tshirts|shirts|pants|trousers|jeans|skirts|dresses|abayas|jalabiyas|wallets|handbags|purses|totes|loafers|ballerinas|slip-ons|clutches|earrings|necklaces|sweaters|knitwear|flip-flops|slippers|espadrilles|sportswear|jackets|rings|key-chains|travel)\b/,
+    pattern: /\b(home|furniture|decor|decoration|decorations|home decor|home fragrance|home care|kitchen|kitchenware|tableware|serveware|glassware|cookware|dining|cutlery|flatware|spoon|spoons|fork|forks|knife|knives|household|cleaning|laundry|laundry care|bedding|bed|bathroom|bath linen|bath accessories|towels|curtains|curtain|rugs|rug|carpets|carpet|lighting|lamps|lamp|bulb|bulbs|led strip|led strips|light strip|light strips|garden|outdoor|tools|hardware|diy|storage|organisation|organization|organizers|disposables|paper|foil|wraps|toys|toy|figures|figure|action figure|action figures|stationery|office supplies|school supplies|arts crafts|art supplies|smart home|smart plug|smart plugs|smart bulb|smart bulbs|doorbell|doorbells|security camera|security cameras|cctv|sensor|sensors|router|routers|modem|modems|mesh|networking|printer|printers|ink|toner|scanner|scanners|label printers|bag|bags|backpack|backpacks|luggage|trolley|costumes|dress up|scale models|models|essentials|solar panels|solar panel|security|smart devices|photography|office equipmen|fressko|sports|sport|fitness|workout|exercise|gym|ball|balls|pet|pets|dog|dogs|cat|cats|petzone|clothing|apparel|fashion|trainers|pumps|mules|flats|wedges|heels|shoes|sneakers|boots|sandals|tops|t-shirts|tshirts|shirts|pants|trousers|jeans|skirts|dresses|abayas|jalabiyas|wallets|handbags|purses|totes|loafers|ballerinas|slip-ons|clutches|earrings|necklaces|sweaters|knitwear|flip-flops|slippers|espadrilles|sportswear|jackets|rings|key-chains|travel|remote control|remote controlled|rc|car|cars|truck|trucks|helicopter|drone|air freshener|air fresheners|room spray|linen spray|napkin|napkins|mop|mops|fitted sheet|fitted sheets|bed sheet|bed sheets|sheet|sheets)\b/,
   },
   {
     slug: "laptops",
-    pattern: /\b(laptop|laptops|notebook|notebooks|macbook|macbooks|chromebook|chromebooks|computer|computers|it)\b/,
+    pattern: /\b(laptop|laptops|notebook|notebooks|macbook|macbooks|chromebook|chromebooks|computer|computers|it|tablet|tablets|ipad|ipads|matepad)\b/,
   },
   {
     slug: "beauty",
-    pattern: /\b(beauty|cosmetics|skincare|skin care|haircare|hair care|hair treatment|hair treatments|hair mask|hair masks|hair oil|hair serum|face body|face care|body care|bath body|bath and body|personal care|toiletries|hygiene|perfume|perfumes|fragrance|fragrances|makeup|make up|nail|nails|oral care|dental|mens grooming|men s grooming|grooming|shaving|deodorant|soap|shower|feminine care|feminine hygiene|for men|for women|unisex|sunglasses|jewellery|jewelry|women|men)\b/,
+    pattern: /\b(beauty|cosmetics|skincare|skin care|haircare|hair care|hair treatment|hair treatments|hair mask|hair masks|hair oil|hair serum|face body|face care|facecream|facial care|body care|bath body|bath and body|personal care|toiletries|hygiene|perfume|perfumes|fragrance|fragrances|makeup|make up|nail|nails|oral care|dental|mens grooming|men s grooming|grooming|shaving|deodorant|soap|shower|feminine care|feminine hygiene|for men|for women|unisex|sunglasses|jewellery|jewelry|women|men)\b/,
   },
   {
     slug: "pharmacy",
@@ -82,7 +82,7 @@ const GENERIC_RULES: readonly PathRule[] = [
   },
   {
     slug: "grocery",
-    pattern: /\b(grocery|groceries|supermarket|hypermarket|food|foods|beverage|beverages|drinks|drink|juice|juices|pantry|dairy|bakery|bread|produce|fresh|fruit|fruits|vegetable|vegetables|frozen|chilled|meat|poultry|butchery|seafood|fish|snacks|snack|chips|biscuits|biscuit|cookies|cookie|cakes|cake|candies|candy|confectionery|confectionary|chocolate|chocolates|sweets|gums|gum|breakfast|breakfast spreads|cereals|cereal|grains|pulses|legumes|nuts|dried|dried fruits|canned|canned food|ingredients|cooking ingredients|cooking|cookery|dressings|dressings table sauces sides|sauces|sauce|spreads|spread|condiments|spices|spices herbs|herbs|honey|jam|sugar|flour|oil|oils|rice|pasta|noodles|noodle|tea|coffee|dates|water|milk|cheese|butter|cream|ice cream|yogurt|yoghurt|eggs|egg|sides)\b/,
+    pattern: /\b(grocery|groceries|supermarket|hypermarket|food|foods|beverage|beverages|drinks|drink|juice|juices|pantry|dairy|bakery|bread|produce|fresh|fruit|fruits|vegetable|vegetables|frozen|chilled|meat|poultry|butchery|seafood|fish|snacks|snack|chips|biscuits|biscuit|cookies|cookie|cakes|cake|candies|candy|confectionery|confectionary|chocolate|chocolates|sweets|gums|gum|breakfast|breakfast spreads|cereals|cereal|grains|pulses|legumes|nuts|dried|dried fruits|canned|canned food|ingredients|cooking ingredients|cooking|cookery|dressings|dressings table sauces sides|sauces|sauce|spreads|spread|condiments|spices|spices herbs|herbs|honey|jam|sugar|flour|oil|oils|rice|pasta|noodles|noodle|tea|coffee|dates|water|milk|cheese|butter|cream|ice cream|yogurt|yoghurt|eggs|egg|sides|syrup|molasses|vinegar|dip|dips)\b/,
   },
 ];
 
@@ -114,12 +114,14 @@ const RETAILER_RULES: Record<string, readonly PathRule[]> = {
   quadra: [{ slug: "gaming", pattern: /\b(vga cards|mouse|mice|console acc|console|gaming)\b/ }],
   xcite: [
     { slug: "tv", pattern: /\b(home cinema|home theater|tv|tvs|television)\b/ },
-    { slug: "phones", pattern: /\b(mobile phones|smartphone|smartphones|phone|phones|tablet|tablets)\b/ },
+    { slug: "laptops", pattern: /\b(tablet|tablets|ipad|ipads)\b/ },
+    { slug: "phones", pattern: /\b(mobile phones|smartphone|smartphones|phone|phones)\b/ },
     { slug: "watches", pattern: /\b(wearables|smart watch|smart watches)\b/ },
     { slug: "gaming", pattern: /\b(gaming|console|consoles)\b/ },
   ],
   eureka: [
-    { slug: "phones", pattern: /\b(tablet|tablets|smartphone|smartphones|mobile|mobiles)\b/ },
+    { slug: "laptops", pattern: /\b(tablet|tablets)\b/ },
+    { slug: "phones", pattern: /\b(smartphone|smartphones|mobile|mobiles)\b/ },
     { slug: "appliances", pattern: /\b(home appliances|appliance|appliances)\b/ },
   ],
   best: [
@@ -133,14 +135,18 @@ const RETAILER_RULES: Record<string, readonly PathRule[]> = {
     { slug: "other", pattern: /\b(book|books|magazine|magazines|english books|arabic books)\b/ },
     { slug: "home", pattern: /\b(office supplies|school supplies|stationery|arts crafts|art supplies|toys kids learning)\b/ },
   ],
-  lulu: [{ slug: "phones", pattern: /\b(smartphone|smartphones|mobile|mobiles|tablet|tablets)\b/ }],
+  lulu: [
+    { slug: "laptops", pattern: /\b(tablet|tablets)\b/ },
+    { slug: "phones", pattern: /\b(smartphone|smartphones|mobile|mobiles)\b/ },
+  ],
   taw9eel: [{ slug: "pharmacy", pattern: /\b(health|pharmacy|baby care)\b/ }],
   "sultan-center": [
     { slug: "grocery", pattern: /\b(grocery|groceries|food|dairy|bakery|produce|fresh|frozen|beverage|beverages)\b/ },
   ],
   "alpha-store": [
-    { slug: "phones", pattern: /\b(ipad accessories|iphone|iphones|ipad|ipads|accessories|cables|adapters|converters)\b/ },
-    { slug: "laptops", pattern: /\b(macbook|macbooks|laptop|laptops|imac|imacs|customize macs)\b/ },
+    { slug: "phones", pattern: /\b(ipad accessories)\b/ },
+    { slug: "laptops", pattern: /\b(ipad|ipads|macbook|macbooks|laptop|laptops|imac|imacs|customize macs)\b/ },
+    { slug: "phones", pattern: /\b(iphone|iphones|accessories|cables|adapters|converters)\b/ },
     { slug: "watches", pattern: /\b(apple watch|watch|watches)\b/ },
     { slug: "audio", pattern: /\b(airpods|airpod|audio|speakers?)\b/ },
   ],

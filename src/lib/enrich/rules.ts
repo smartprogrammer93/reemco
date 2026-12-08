@@ -49,7 +49,7 @@ const TITLE_RULES: readonly TitleRule[] = [
     // A charger or cable is a phone companion even when its compatibility list
     // names a laptop and a tablet.
     slug: "phones",
-    pattern: /\b(chargers?|charging cable|usb cables?|power adapters?|adaptors?|adapters?|hubs?|docking stations?)\b/i,
+    pattern: /\b(chargers?|charging cable|usb cables?|cables?|power adapters?|adaptors?|adapters?|hub|hubs|dock|docks|docking stations?|flash drives?|usb flash|memory cards?|sd cards?)\b/i,
   },
   {
     // A medical monitor is not a gaming monitor.
@@ -58,7 +58,7 @@ const TITLE_RULES: readonly TitleRule[] = [
   },
   {
     slug: "laptops",
-    pattern: /\b(laptop|macbook|chromebook|imac|desktop computer|all in one pc|ipads?|tablet pc|android tablets?|galaxy tabs?|lenovo tabs?|tab [a-z]?\d+)\b|لابتوب|حاسوب/i,
+    pattern: /\b(laptop|macbook|chromebook|imac|desktop computer|all in one pc|ipads?|tablet pc|android tablets?|galaxy tabs?|lenovo tabs?|matepad|tab [a-z]?\d+)\b|لابتوب|حاسوب/i,
     // A paper notebook is stationery, not a portable computer; a laptop
     // backpack is a bag.
     exclude: /\b(notebook (?:a[45]|ruled|lined|grid|hardcover|softcover|wirebound|spiral)|notebook paper|pages?|backpacks?)\b/i,
@@ -77,12 +77,18 @@ const TITLE_RULES: readonly TitleRule[] = [
   },
   {
     slug: "gaming",
-    pattern: /\b(playstation|ps[45]|xbox|nintendo|gaming|console|controllers?|gamepads?|keyboards?|mouse|mice|mouse ?pad|monitors?)\b|بلايستيشن|قيمنق/i,
+    pattern: /\b(playstation|ps[45]|xbox|nintendo|gaming|console|controllers?|gamepads?|keyboards?|mouse|mice|mouse ?pad|monitors?|valorant|steam|fortnite|roblox|minecraft)\b|بلايستيشن|قيمنق/i,
     exclude: /\b(gaming chair|gaming desk|bp monitor|blood pressure monitor|glucose monitor|heart rate monitor)\b/i,
   },
   {
+    // A supplement is not an "iron" appliance.
+    slug: "pharmacy",
+    pattern: /\b(gummies?|vitamins?|supplements?|probiotics?|multivitamins?|omega 3|fish oil)\b/i,
+  },
+  {
     slug: "appliances",
-    pattern: /\b(microwave|oven|dishwasher|vacuum|blender|juicers?|kettle(?!\s*cooked)|toaster|coffee machine|espresso machine|air conditioner|electric fan|air purifier|heater|humidifier|water dispenser|water cooler|stove|cooker|range hood|iron|food processor|grinder|grinders|mincers?|meat grinders?|choppers?|slicers?|ice makers?|ice machines?|air filters?|hepa|sewing machine)\b|مكنسة|خلاط|فرن|ميكروويف|مكواة/i,
+    pattern: /\b(microwave|oven|dishwasher|vacuum|blender|juicers?|kettle(?!\s*cooked)|toaster|coffee machine|espresso machine|air conditioner|electric fan|air purifier|heater|humidifier|water dispenser|water cooler|stove|cooker|range hood|iron|food processor|grinder|grinders|mincers?|meat grinders?|choppers?|slicers?|ice makers?|ice machines?|air filters?|hepa|robovac|robot vacuums?|sewing machine)\b|مكنسة|خلاط|فرن|ميكروويف|مكواة/i,
+    exclude: /\b(gummies?|tablets?|capsules?|softgels?|supplements?)\b/i,
   },
   {
     slug: "pharmacy",
@@ -90,25 +96,26 @@ const TITLE_RULES: readonly TitleRule[] = [
   },
   {
     slug: "beauty",
-    pattern: /\b(nivea|skincare|skin care|serum|lipstick|makeup|mascara|perfume|shampoo|lotion|sunscreen|sun cream|spf ?\d*\+?|moisturizer|moisturiser|cleanser|foundation|eyeliner|deodorant|conditioner|conditioning colou?r|hair colou?r|hair dye|face wash|aftershave|balm|masks?|sunglasses?|sunglass|hair brushes?|hairbrush|detangling|combs?|toothpaste|toothbrush|mouthwash|interdental|dental brushes?|floss|shaving|razor|body wash|hand cream|bb cream|cc cream|face cream|body cream|eye cream|night cream|day cream|bronzing|self tan|tanning|body oil|makeup remover|toner|contact lens(?:es)?|lens(?:es)?|shimmer|nail polish|eau de parfum|edp)\b|كريم|مكياج|عطر|شامبو|مرطب|واقي شمس/i,
+    pattern: /\b(nivea|skincare|skin care|serum|lipstick|makeup|mascara|perfume|shampoo|lotion|sunscreen|sun cream|spf ?\d*\+?|moisturizer|moisturiser|cleanser|foundation|eyeliner|deodorant|conditioner|conditioning colou?r|hair colou?r|hair dye|face wash|aftershave|balm|masks?|sunglasses?|sunglass|hair brushes?|hairbrush|detangling|combs?|toothpaste|toothbrush|mouthwash|interdental|dental brushes?|floss|shaving|razor|body wash|hand cream|bb cream|cc cream|face cream|facecream|body cream|eye cream|night cream|day cream|bronzing|self tan|tanning|body oil|makeup remover|toner|contact lens(?:es)?|lens(?:es)?|shimmer|nail polish|eau de parfum|edp|beauty)\b|كريم|مكياج|عطر|شامبو|مرطب|واقي شمس/i,
     // A camera lens is glass, not make-up; a fabric conditioner is laundry.
     exclude: /\bcamera lens(es)?\b|\blens (?:protector|cap|hood)\b|\bfabric conditioner\b/i,
   },
   {
     slug: "pharmacy",
-    pattern: /\b(vitamin|supplements?|panadol|paracetamol|ibuprofen|aspirin|antibiotic|softgels?|syrup|cough|antiseptic|dettol|bandage|plaster|sanitizer|thermometer|first aid|medical|medicine|pharmacy|diapers?|baby (?:formula|food|wipes)|\d+\s?mg|\d+\s?(?:tablets?|capsules?)|omega 3|fish oil)\b|فيتامين|دواء|حبوب|شراب|مطهر|ضمادة/i,
+    pattern: /\b(vitamin|supplements?|panadol|paracetamol|ibuprofen|aspirin|antibiotic|softgels?|(?:medicine|medicated|herbal)\s+syrup|cough|antiseptic|dettol|bandage|plaster|sanitizer|thermometer|first aid|medical|medicine|pharmacy|diapers?|baby (?:formula|food|wipes)|\d+\s?mg|\d+\s?(?:tablets?|capsules?)|omega 3|fish oil)\b|فيتامين|دواء|حبوب|شراب|مطهر|ضمادة/i,
     // Caramel/maple syrup is food, not medicine.
     exclude: /\b(caramel|maple|golden|chocolate|strawberry|raspberry|vanilla|rose|simple|fruit)\s+syrup\b/i,
   },
   {
     slug: "home",
-    pattern: /\b(sofa|mattress|bed|tables?|chairs?|curtains?|rug|carpet|wardrobe|shelf|pillow|towel|detergent|cleaning|tissue|kitchen|tableware|cookware|serveware|glassware|cutlery|spoon|spoons|fork|forks|knife|knives|cups?|mugs?|plates?|bowls?|dish(?:es)?|containers?|boxes?|box|trays?|pots?|pans?|tape|pens?|pencils?|erasers?|paper|tissue|tents?|shelter|camping|toys?|lego|nerf|blaster|action figures?|dolls?|puzzles?|board games?|hot wheels|barbie|funko|playmobil|bracelets?|socks?|clothing|shirts?|pants?|shorts?|dress|dresses|skirts?|jackets?|sweaters?|hoodies?|hats?|caps?|costumes?|shoes?|boots?|sandals?|sneakers?|bottles?|brushes?|combs?|sponges?|cleaners?|cloths?|hangers?|extension|sockets?|plugs?|bulbs?|lamps?|lights?|flashlights?|torch|torches|cameras?|action cams?|sensors?|routers?|massagers?|clocks?|calculator|batter(?:y|ies)|power stations?|solar panels?|solar generators?|portable power|smart plug|smart bulb|led strip|light strip|router|modem|modems?|mesh|doorbell|security camera|cctv|sensor|figures?|stationery|office supplies|school supplies|fabric conditioner|fabric softener|diffuser|diffusers|essential oil|fragrance oil|home fragrance|reed diffuser|scent|luggage|suitcase|trolley|backpacks?|remote control|rc|helicopter|drone|sports?|fitness|gym|ball|balls|molds?|moulds?|cabinets?|cab|car jumper|jump starters?|printers?|scanners?|wi-?fi)\b|كنبة|سرير|طاولة|كرسي|سجاد|ستائر|خزانة|منظف|فنجان|فناجين|كوب|أكواب|صحن|أطباق|وعاء|أوعية|صينية|ملعقة|شوكة|سكين|قدر|منشفة|بطانية|وسادة/i,
-    // Dates and olives are food even when the pack is a box.
-    exclude: /\b(dates?|olives?)\b/i,
+    pattern: /\b(sofa|mattress|bed|tables?|chairs?|curtains?|rug|carpet|wardrobe|shelf|pillow|towel|detergent|cleaning|tissue|kitchen|tableware|cookware|serveware|glassware|cutlery|spoon|spoons|fork|forks|knife|knives|cups?|mugs?|plates?|bowls?|dish(?:es)?|containers?|boxes?|box|trays?|pots?|pans?|tape|pens?|pencils?|erasers?|paper|tissue|tents?|shelter|camping|toys?|lego|nerf|blaster|action|action figures?|dolls?|puzzles?|board games?|hot wheels|barbie|funko|playmobil|bracelets?|socks?|clothing|shirts?|pants?|shorts?|dress|dresses|skirts?|jackets?|sweaters?|hoodies?|hats?|caps?|costumes?|shoes?|boots?|sandals?|sneakers?|bottles?|brushes?|combs?|sponges?|cleaners?|cloths?|hangers?|extension|sockets?|plugs?|bulbs?|lamps?|lights?|flashlights?|torch|torches|cameras?|action cams?|sensors?|routers?|massagers?|clocks?|calculator|batter(?:y|ies)|power stations?|solar panels?|solar generators?|portable power|smart plug|smart bulb|led strip|light strip|router|modem|modems?|mesh|doorbell|security camera|cctv|sensor|figures?|stationery|office supplies|school supplies|fabric conditioner|fabric softener|diffuser|diffusers|essential oil|fragrance oil|home fragrance|reed diffuser|scent|luggage|suitcase|trolley|backpacks?|remote control|remote controlled|rc|helicopter|drone|trucks?|sports?|fitness|gym|ball|balls|molds?|moulds?|cabinets?|cab|car jumper|jump starters?|printers?|scanners?|wi-?fi|mops?|napkins?|fitted sheets?|bed sheets?|sheets?|air freshener|room spray|linen spray)\b|كنبة|سرير|طاولة|كرسي|سجاد|ستائر|خزانة|منظف|فنجان|فناجين|كوب|أكواب|صحن|أطباق|وعاء|أوعية|صينية|ملعقة|شوكة|سكين|قدر|منشفة|بطانية|وسادة/i,
+    // Dates are food even when the pack is a box. (Olive is a colour too, so
+    // olives are left to the Grocery rule.)
+    exclude: /\bdates?\b/i,
   },
   {
     slug: "grocery",
-    pattern: /\b(rice|oil|milk|water|flour|sugar|sweetener|sweeteners|stevia|tea|coffee|dates|chocolate|juice|cheese|yogurt|yoghurt|bread|eggs?|chicken|meat|fish|fruit|vegetables?|snack|biscuits?|cookies?|cakes?|cereal|pasta|noodles?|sauce|ketchup|mayonnaise|honey|jam|butter|salt|spices?|soup|beans|lentils|pulses|nuts|chips|candy|sweets|toffee|toffees|fudge|brownies?|syrup|ice cream|frozen|dairy|bakery)\b|رز|أرز|زيت|حليب|ماء|طحين|سكر|شاي|قهوة|تمر|فواكه|خضار/i,
+    pattern: /\b(rice|oil|milk|water|flour|sugar|sweetener|sweeteners|stevia|tea|coffee|dates|chocolate|juice|cheese|yogurt|yoghurt|bread|eggs?|chicken|meat|fish|fruit|vegetables?|snack|biscuits?|cookies?|cakes?|cereal|pasta|noodles?|sauce|ketchup|mayonnaise|honey|jam|butter|salt|spices?|soup|beans|lentils|pulses|nuts|olives?|chips|candy|sweets|toffee|toffees|fudge|brownies?|syrup|molasses|vinegar|ice cream|frozen|dairy|bakery)\b|رز|أرز|زيت|حليب|ماء|طحين|سكر|شاي|قهوة|تمر|فواكه|خضار/i,
   },
 ];
 
@@ -122,6 +129,7 @@ const BROAD_SOURCE: ReadonlySet<CategoryDecision> = new Set([
   "pharmacy",
   "gaming",
   "audio",
+  "laptops",
 ]);
 
 /** The category a title names, or null when it names none. */
@@ -155,7 +163,7 @@ const DEVICE_CATEGORIES: ReadonlySet<CategoryDecision> = new Set([
  *  protector or a mount. Whole-word classes only, so "Cordless" is not a cord
  *  and "Samsung The Frame" is not a frame screen. */
 const ACCESSORY_RE =
-  /\b(cases?|covers?|screen protectors?|screen protect|protectors?|tempered glass|lens protectors?|camera lens|cables?|chargers?|charging cable|charging dock|power adapters?|adapters?|micro ?sd|sd cards?|memory cards?|flash drives?|usb flash|watch bands?|watch straps?|nato straps?|replacement straps?|bands? for|straps? for|straps?|holders?|stands?|docks?|sleeves?|bumpers?|screen guards?|ear ?tips|eartips|backlights?|tv ?box(?:es)?|bags?|pouches?|power ?banks?|glass shields?|screen glass|airsuit|tripods?|selfie sticks?|selfie|stylus|styluses?|pencils?)\b|\b(?:wall|car|tv|monitor|camera|phone|ceiling|desk|bike|window)\s?mounts?\b|\bmounts?\s+(?:for|kit|bracket|plate)\b|كفر|جراب|واقي|غطاء|شاحن|كابل|وصلة|حامل/i;
+  /\b(cases?|covers?|screen protectors?|screen protect|protectors?|tempered glass|lens protectors?|camera lens|cables?|chargers?|charging cable|charging dock|power adapters?|adapters?|micro ?sd|sd cards?|memory cards?|flash drives?|usb flash|watch bands?|watch straps?|nato straps?|replacement straps?|bands? for|straps? for|straps?|holders?|stands?|docks?|hubs?|sleeves?|bumpers?|screen guards?|ear ?tips|eartips|backlights?|tv ?box(?:es)?|bags?|pouches?|power ?banks?|glass shields?|screen glass|airsuit|tripods?|selfie sticks?|selfie|stylus|styluses?|pencils?)\b|\b(?:wall|car|tv|monitor|camera|phone|ceiling|desk|bike|window)\s?mounts?\b|\bmounts?\s+(?:for|kit|bracket|plate)\b|كفر|جراب|واقي|غطاء|شاحن|كابل|وصلة|حامل/i;
 
 /** True when the title names an accessory OF a device rather than a device. */
 export function isAccessoryForCategory(title: string, category: CategoryDecision | null): boolean {
@@ -163,6 +171,14 @@ export function isAccessoryForCategory(title: string, category: CategoryDecision
   // A "Bundle: laptop + hub + bag" is a product set, not a companion.
   if (/\bbundle\b/i.test(title)) return false;
   if (category === "watches") {
+    // "Araree … Case for Watch GT6" is a case; the watch's own "Aluminium
+    // Case with Sport Band" is part of the watch.
+    if (
+      /\b(cases?|covers?|protectors?|screen protect|tempered glass)\b/i.test(title) &&
+      /\bfor\b/i.test(title)
+    ) {
+      return true;
+    }
     // A watch's own "case" and "sport band" are part of the watch; a
     // standalone band/strap for a watch is the accessory.
     if (/\b(watch bands?|watch straps?|bands? for|straps? for|alpine loop|solo loop|sport loop|ocean band|loops?)\b/i.test(title)) return true;
@@ -278,10 +294,18 @@ export function resolveProductBrand(input: {
   retailerName?: string | null;
 }): BrandDecision {
   const titleBrand = brandInTitle(input.title);
-  if (titleBrand) return { brand: titleBrand, source: "title" };
-
   const field = (input.brandField ?? "").trim();
-  if (field !== "" && !isSellerBrand(field, input.retailerName)) {
+  const fieldIsReal = field !== "" && !isSellerBrand(field, input.retailerName);
+  if (titleBrand) {
+    // An accessory "ESR … for Apple iPhone" is made by ESR, not Apple: when
+    // the title names the device after "for", the retailer's brand field is
+    // the manufacturer.
+    if (fieldIsReal && input.title.toLowerCase().includes(`for ${titleBrand.toLowerCase()}`)) {
+      return { brand: brandCasing(field), source: "retailer_field" };
+    }
+    return { brand: titleBrand, source: "title" };
+  }
+  if (fieldIsReal) {
     return { brand: brandCasing(field), source: "retailer_field" };
   }
 
@@ -359,6 +383,16 @@ function stripSkuNoise(title: string): string {
   out = out.replace(BRACKET_RE, (whole, inner: string) => (looksLikeCode(inner) ? " " : whole));
   out = out.replace(/#\d{3,}\b/g, " ");
   return out.replace(/\s+/g, " ").replace(/\s+([,;:])/g, "$1").trim();
+}
+
+/** A retailer title sometimes repeats the same SKU token twice; keep one. */
+function collapseRepeatedTokens(title: string): string {
+  let out = title;
+  for (;;) {
+    const next = out.replace(/\b([\p{L}\p{N}][\p{L}\p{N}./-]*)\s+\1\b/giu, "$1");
+    if (next === out) return out;
+    out = next;
+  }
 }
 
 function dedupeBrand(title: string, brand: string | null): string {
@@ -449,6 +483,7 @@ const MAX_TITLE = 120;
 export function shopperTitle(rawTitle: string, brand: string | null): string {
   let title = cleanDisplayTitle(rawTitle).trim();
   title = stripSkuNoise(title);
+  title = collapseRepeatedTokens(title);
   title = dedupeBrand(title, brand);
   title = calmCaps(title, brand);
   title = title.replace(/\s+/g, " ").replace(/^[\s,;:|/-]+|[\s,;:|/-]+$/g, "").trim();
@@ -504,7 +539,7 @@ const BRAND_CATEGORY: Readonly<Record<string, CatalogCategorySlug>> = {
   persil: "home", ariel: "home", tide: "home", comfort: "home", downy: "home", fairy: "home",
   clorox: "home", lysol: "home", sunlight: "home", finish: "home", vim: "home", harpic: "home",
   domex: "home", cif: "home", "mr muscle": "home", kleenex: "home", fine: "home", scott: "home",
-  pampers: "home", huggies: "home", "glad": "home", fressko: "home", lego: "home", nerf: "home",
+  pampers: "home", huggies: "home", "glad": "home", fressko: "home", lego: "home", nerf: "home", eufy: "appliances",
   // Beauty / personal care
   nivea: "beauty", dove: "beauty", garnier: "beauty", loreal: "beauty", "l oreal": "beauty",
   maybelline: "beauty", olay: "beauty", pantene: "beauty", sunsilk: "beauty", rexona: "beauty",
@@ -527,7 +562,7 @@ const BRAND_CATEGORY: Readonly<Record<string, CatalogCategorySlug>> = {
   keychron: "gaming", nzxt: "gaming",
   anker: "phones", belkin: "phones", ugreen: "phones", baseus: "phones",
   spigen: "phones", otterbox: "phones", popsockets: "phones", hoco: "phones",
-  remax: "phones", joyroom: "phones", "green lion": "phones",
+  remax: "phones", joyroom: "phones", "green lion": "phones", esr: "phones",
   "tp link": "home", "tp-link": "home", "d link": "home", "d-link": "home",
   netgear: "home", tenda: "home", mercusys: "home",
   casio: "watches", garmin: "watches", fitbit: "watches", fossil: "watches",
