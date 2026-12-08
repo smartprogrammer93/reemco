@@ -35,9 +35,18 @@ export const dynamic = "force-dynamic";
 
 type DepartmentCategoryParams = Promise<{ dept: string; category: string }>;
 
-const loadCategory = cache(async (slug: string) =>
-  readCategory(catalogDb(), slug, { now: new Date(), limit: CATEGORY_READ_LIMIT }),
-);
+const loadCategory = cache(async (slug: string) => {
+  // No DATABASE_URL on a local/preview host: `catalogDb()` throws
+  // synchronously, so the guard turns it into the page's 404 path.
+  try {
+    return await readCategory(catalogDb(), slug, {
+      now: new Date(),
+      limit: CATEGORY_READ_LIMIT,
+    });
+  } catch {
+    return null;
+  }
+});
 
 export async function generateMetadata({
   params,

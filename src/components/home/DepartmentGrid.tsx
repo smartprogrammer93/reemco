@@ -52,7 +52,6 @@ export async function DepartmentGrid({ locale }: { locale: Locale }) {
           return (
             <li key={department.slug} className="min-w-0">
               <DepartmentTile
-                locale={locale}
                 href={localeHref(locale, departmentHref(department.slug))}
                 label={departmentLabel(department.slug, locale)}
                 symbol={`dept-art-${department.slug}`}
@@ -63,7 +62,6 @@ export async function DepartmentGrid({ locale }: { locale: Locale }) {
         })}
         <li className="min-w-0">
           <DepartmentTile
-            locale={locale}
             href={localeHref(locale, DEALS_TILE.href)}
             label={locale === "ar" ? "العروض" : "Deals"}
             symbol={DEALS_TILE.artSymbol}

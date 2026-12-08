@@ -59,11 +59,19 @@ export default async function DepartmentPage({ params }: { params: DepartmentPar
   const locale = await resolveRequestLocale();
   const copy = departmentCopy(locale);
   const name = departmentLabel(slug, locale);
-  const read = await readDepartment(catalogDb(), slug, {
-    now: new Date(),
-    limit: 12,
-    storeLimit: 12,
-  }).catch(() => null);
+  // A host without a catalog (local dev / preview) has no DATABASE_URL, and
+  // `catalogDb()` throws synchronously; the guard keeps that a 404 here
+  // instead of an error boundary.
+  let read = null;
+  try {
+    read = await readDepartment(catalogDb(), slug, {
+      now: new Date(),
+      limit: 12,
+      storeLimit: 12,
+    });
+  } catch {
+    read = null;
+  }
   if (!read) notFound();
   const count = (n: number) => String(n);
 

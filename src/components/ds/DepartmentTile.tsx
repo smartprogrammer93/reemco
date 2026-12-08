@@ -1,5 +1,4 @@
 import { DepartmentArt } from "./DepartmentArt";
-import type { Locale } from "./format";
 
 /**
  * DepartmentTile — the home grid tile (departments plan D2, Talabat-style
@@ -16,14 +15,12 @@ export function DepartmentTile({
   symbol,
   badge,
   tone = "brand",
-  locale,
 }: {
   href: string;
   label: string;
   symbol: string;
   badge?: string;
   tone?: "brand" | "accent";
-  locale: Locale;
 }) {
   return (
     <a
@@ -53,7 +50,6 @@ export function DepartmentTile({
           </span>
         ) : null}
       </span>
-      <span className="sr-only">{locale === "ar" ? "اذهب إلى" : "Go to"}</span>
     </a>
   );
 }
