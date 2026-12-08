@@ -79,6 +79,15 @@ describe("department search", () => {
       priceKwd: "2.100",
     });
     await write({
+      externalId: "diapers",
+      sourceUrl: "https://blink.com.kw/products/diapers",
+      title: "Pampers Diapers Size 4 30 Pieces",
+      brand: "Pampers",
+      categorySlug: "pharmacy",
+      identities: [],
+      priceKwd: "5.500",
+    });
+    await write({
       externalId: "nivea-cream",
       sourceUrl: "https://blink.com.kw/products/nivea-cream",
       title: "Nivea Soft Moisturizing Cream 200 ml",
@@ -147,6 +156,15 @@ describe("department search", () => {
     expect(departments.indexOf("home-furniture")).toBeGreaterThan(
       departments.lastIndexOf("electronics"),
     );
+  });
+
+  it("reads the department a query names in its own words", async () => {
+    // D4 puts mother & baby in Pharmacy & health. The word itself predicts the
+    // department, and the prediction only stands when that department has
+    // matching cards.
+    const result = await searchCatalog(catalog.db, { query: "diapers", now: NOW });
+    expect(result.predictedDepartment).toBe("pharmacy-health");
+    expect(result.products[0]?.department).toBe("pharmacy-health");
   });
 
   it("offers the department's own facets", async () => {

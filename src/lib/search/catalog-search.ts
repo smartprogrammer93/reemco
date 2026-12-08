@@ -29,7 +29,11 @@ import type { CatalogDb } from "@/lib/catalog/db";
 import { kwd3ToFils } from "@/lib/catalog/kwd";
 import { validatedDrops, type ValidatedDrop } from "@/lib/catalog/validated-price";
 import { departmentBySlug, departmentOf } from "@/lib/departments";
-import { isDepartmentSlug, TILE_DEPARTMENTS } from "@/lib/department-copy";
+import {
+  departmentIntentOf,
+  isDepartmentSlug,
+  TILE_DEPARTMENTS,
+} from "@/lib/department-copy";
 import { renditionUrl } from "@/lib/images/paths";
 import type { MatchReason, ProductScope } from "@/types/product";
 import {
@@ -758,8 +762,19 @@ function predictedDepartmentOf(
   query: SearchQuery,
   counts: readonly { department: string; count: number }[],
 ): string | null {
-  const byIntent = query.category ? departmentOf(query.category) : null;
-  if (byIntent && byIntent !== "other") return byIntent;
+  // A prediction must have cards behind it: an intent the catalog cannot
+  // answer would lead the page with another department's products.
+  const countByDepartment = new Map(counts.map((entry) => [entry.department, entry.count]));
+  const viable = (department: string | null) =>
+    Boolean(
+      department &&
+        department !== "other" &&
+        (countByDepartment.get(department) ?? 0) > 0,
+    );
+  const byCategory = query.category ? departmentOf(query.category) : null;
+  if (viable(byCategory)) return byCategory;
+  const byWords = departmentIntentOf(query.normalized);
+  if (viable(byWords)) return byWords;
   const top = [...counts].sort((a, b) => b.count - a.count)[0];
   return top && top.count > 0 && isDepartmentSlug(top.department) ? top.department : null;
 }

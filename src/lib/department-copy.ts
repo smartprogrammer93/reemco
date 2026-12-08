@@ -171,3 +171,59 @@ export function departmentText(
     .replaceAll("{count}", values.count === undefined ? "" : String(values.count))
     .replaceAll("{label}", values.label ?? "");
 }
+
+/**
+ * The department a query names in its own words, when the word is unambiguous.
+ *
+ * This is the "intent from the query" half of the All prediction: a shopper who
+ * types "diapers" means Pharmacy & health even before the classification moves
+ * that product there, and "washing machine" means Electronics. A word that can
+ * belong to two departments (a "watch", a "bag") is not claimed here; the
+ * candidate distribution decides those.
+ */
+const DEPARTMENT_WORDS: readonly { slug: string; words: RegExp }[] = [
+  {
+    slug: "electronics",
+    words:
+      /iphone|samsung galaxy|galaxy|pixel|redmi|honor|oppo|vivo|realme|oneplus|nokia|phone|mobile|smartphone|لابتوب|laptop|macbook|chromebook|notebook|tv|television|تلفزيون|تلفاز|ps5|ps4|playstation|xbox|nintendo|switch|gaming|console|controller|headphone|headset|airpod|earbud|سماع|speaker|soundbar|مكبر|camera|كاميرا|watch|smartwatch|ساعة|washing machine|washer|غسالة|refrigerator|fridge|freezer|ثلاجة|مجمد|air ?fryer|airfryer|قلاية|microwave|oven|فرن|ميكروويف|vacuum|مكنسة|blender|خلاط|kettle|toaster|dishwasher|appliance|أجهزة/i,
+  },
+  {
+    slug: "home-furniture",
+    words:
+      /sofa|couch|sectional|armchair|chair|recliner|bed|mattress|table|desk|wardrobe|shelf|curtain|rug|carpet|furniture|decor|lamp|lighting|كنبة|صوفا|كرسي|سرير|مرتب|طاولة|خزانة|رف|سجاد|ستائر|أثاث|ديكور|إضاءة/i,
+  },
+  {
+    slug: "fashion",
+    words:
+      /shirt|t-shirt|dress|jeans|trousers|pants|jacket|hoodie|abaya|shoe|sneaker|sandal|boot|bag|handbag|backpack|wallet|jewellery|jewelry|necklace|ring|bracelet|قميص|فستان|بنطال|جاكيت|عباية|حذاء|حقيبة|محفظة|مجوهرات|قلادة|خاتم/i,
+  },
+  {
+    slug: "beauty-care",
+    words:
+      /cream|moisturi[sz]er|lotion|serum|cleanser|sunscreen|sun ?cream|makeup|lipstick|mascara|foundation|perfume|fragrance|shampoo|conditioner|hair|skincare|nivea|cetaphil|كريم|مرطب|غسول|واقي شمس|مكياج|أحمر شفاه|عطر|شامبو|بلسم|عناية/i,
+  },
+  {
+    slug: "groceries",
+    words:
+      /rice|basmati|oil|olive oil|milk|flour|sugar|tea|coffee|dates|water|juice|snack|chocolate|biscuit|cereal|pasta|honey|cheese|yogurt|أرز|بسمتي|زيت|حليب|طحين|سكر|شاي|قهوة|تمر|ماء|عصير|شوكولاتة|بسكويت|جبن|لبن/i,
+  },
+  {
+    slug: "pharmacy-health",
+    words:
+      /vitamin|supplement|medicine|medication|pain ?relief|painkiller|paracetamol|ibuprofen|antibiotic|thermometer|bandage|first aid|diaper|nappy|baby food|medical|فيتامين|مكمل|دواء|مسكن|خافض حرارة|ميزان حرارة|ضمادة|حفاضات|حفاض|أغذية أطفال|طبي/i,
+  },
+  {
+    slug: "toys",
+    words:
+      /lego|toy|toys|doll|puzzle|board game|remote control|rc car|baby gear|stroller|sports|fitness|dumbbell|stationery|notebook|pen|pencil|book|pet|dog food|cat food|لعبة|ألعاب|دمية|مكعبات|سيارة تحكم|عربة أطفال|رياضة|دمبل|قرطاسية|دفتر|قلم|كتاب|حيوانات/i,
+  },
+];
+
+export function departmentIntentOf(text: string | null | undefined): string | null {
+  const value = String(text ?? "");
+  if (!value.trim()) return null;
+  for (const entry of DEPARTMENT_WORDS) {
+    if (entry.words.test(value)) return entry.slug;
+  }
+  return null;
+}
