@@ -33,6 +33,7 @@ interface PathRule {
  *  maps; a bare "electronics" root is too broad to decide, so it is left to
  *  the title rules. */
 const GENERIC_RULES: readonly PathRule[] = [
+  { slug: "appliances", pattern: /\b(pressure washers?|power washers?)\b/ },
   {
     slug: "washing-machines",
     pattern: /\b(washing|washer|washers|washing machine|washing machines|laundry machine|laundry machines)\b/,
@@ -74,7 +75,7 @@ const GENERIC_RULES: readonly PathRule[] = [
   },
   {
     slug: "beauty",
-    pattern: /\b(beauty|cosmetics|skincare|skin care|haircare|hair care|hair treatment|hair treatments|hair mask|hair masks|hair oil|hair serum|hair colorant|hair colorants|hair colour|hair colourants|hair mist|body mist|concealer|lipstick|lipsticks|lip colour|lipcolor|lip gloss|lipgloss|hand wash|handwash|hand soap|blush|blushes|highlighter|highlighters|contour|bronzer|sanitary|face body|face care|facecream|facial care|body care|bath body|bath and body|personal care|toiletries|hygiene|perfume|perfumes|fragrance|fragrances|makeup|make up|nail|nails|oral care|dental|mens grooming|men s grooming|grooming|shaving|deodorant|soap|shower|feminine care|feminine hygiene|for men|for women|unisex|sunglasses|jewellery|jewelry|women|men)\b/,
+    pattern: /\b(beauty|cosmetics|skincare|skin care|haircare|hair care|hair treatment|hair treatments|hair mask|hair masks|hair oil|hair serum|hair colorant|hair colorants|hair colour|hair colourants|hair mist|body mist|concealer|lipstick|lipsticks|lip liner|lip liners|lip pencil|lip pencils|lip oil|lip oils|lip serum|lip serums|lip colour|lipcolor|lip gloss|lipgloss|eyeshadow|eye shadow|eye shadows|brow|brows|eyebrow|eyebrows|primer|primers|face primer|skin tint|setting spray|edt|eau de toilette|toothbrush|toothbrushes|serum|serums|powder|powders|brush|brushes|hair scrunchies|scrunchies|hand wash|handwash|hand soap|blush|blushes|highlighter|highlighters|contour|bronzer|sanitary|face body|face care|facecream|facial care|body care|bath body|bath and body|personal care|toiletries|hygiene|perfume|perfumes|fragrance|fragrances|makeup|make up|nail|nails|oral care|dental|mens grooming|men s grooming|grooming|shaving|deodorant|soap|shower|feminine care|feminine hygiene|for men|for women|unisex|sunglasses|jewellery|jewelry|women|men)\b/,
   },
   {
     slug: "pharmacy",

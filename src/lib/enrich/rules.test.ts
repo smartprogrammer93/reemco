@@ -297,6 +297,32 @@ describe("measured sample classes", () => {
     });
     expect(giftSet.category).toBe("beauty");
   });
+
+  it("keeps the measured makeup shapes in Beauty, not Home, Grocery or Other", () => {
+    expect(categoryFromTitle("Fenty Beauty Trace'd Out - Lip Liner")).toBe("beauty");
+    expect(categoryFromTitle("Layla Eye Art Eyeshadow")).toBe("beauty");
+    expect(categoryFromTitle("Benefit Cosmetics The Porefessional Face Primer")).toBe("beauty");
+    expect(categoryFromTitle("Nyx Micro Brow Pencil")).toBe("beauty");
+    expect(categoryFromTitle("Makeup By Mario Ultra Suede® Sculpting Lip Pencil")).toBe("beauty");
+    expect(categoryFromSourcePath("chicbom", "lip-liner")).toBe("beauty");
+    expect(categoryFromSourcePath("chicbom", "eyeshadow")).toBe("beauty");
+    expect(categoryFromSourcePath("chicbom", "face-primer")).toBe("beauty");
+    expect(categoryFromSourcePath("chicbom", "brow")).toBe("beauty");
+    expect(categoryFromSourcePath("chicbom", "skin-tint")).toBe("beauty");
+  });
+
+  it("keeps a pressure washer out of the washing machines and a pen highlighter out of Beauty", () => {
+    expect(categoryFromTitle("BLACK+DECKER Pressure Washer 2000 w BEPW2000-B5")).toBe("appliances");
+    expect(categoryFromSourcePath("best", "pressure-washers")).toBe("appliances");
+    expect(categoryFromTitle("Roco 90 Slim Highlighter, 1 - 4 mm Chisel Tip, Assorted Color")).toBe("home");
+    expect(categoryFromTitle("Huda Beauty Blush Filter Blurring Blushlighters Palette")).toBe("beauty");
+  });
+
+  it("normalises the measured Black+Decker retailer spellings to one brand", () => {
+    expect(resolveProductBrand({ title: "Black+Decker Steam Iron", brandField: "Blk N Deck" }).brand).toBe("Black+Decker");
+    expect(resolveProductBrand({ title: "Black & Decker Pressure Washer", brandField: null }).brand).toBe("Black+Decker");
+    expect(resolveProductBrand({ title: "BLACK+DECKER Blender 1.5L", brandField: null }).brand).toBe("Black+Decker");
+  });
 });
 
 describe("accessory flag", () => {
