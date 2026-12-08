@@ -215,7 +215,9 @@ async function getSharedBrowser(): Promise<{ browser: BrowserLike; context: Cont
 }
 
 async function fetchWithBrowser(url: string, timeoutMs: number): Promise<HeadlessPage> {
-  if (navigationsSinceRecycle >= MAX_NAVIGATIONS) {
+  // Never recycle the browser out from under an image page: the image pool
+  // shares this browser, and closing the context fails the photo mid-fetch.
+  if (navigationsSinceRecycle >= MAX_NAVIGATIONS && imageActive === 0) {
     await closeHeadless();
     navigationsSinceRecycle = 0;
   }
@@ -306,6 +308,11 @@ const IMAGE_POOL = 4;
 let imageActive = 0;
 const imageWaiters: Array<() => void> = [];
 
+/** The image path's JS challenge takes a few seconds on the box; the earlier
+ *  2.5 s wait broke out while the challenge shell was still showing, so every
+ *  photo answered 403. An image document has no title once it is loaded. */
+const IMAGE_CHALLENGE_WAIT_MS = 20_000;
+
 async function acquireImageSlot(): Promise<void> {
   if (imageActive < IMAGE_POOL) {
     imageActive += 1;
@@ -323,43 +330,74 @@ function releaseImageSlot(): void {
   imageActive = Math.max(0, imageActive - 1);
 }
 
+/** Wait until the document is no longer the block/challenge shell. An image
+ *  document has no title; the challenge shell keeps one until it is solved. */
+async function waitForImageDocument(page: PageLike, budgetMs: number): Promise<void> {
+  const deadline = Date.now() + budgetMs;
+  while (Date.now() < deadline) {
+    await sleep(500);
+    const title = await page.title().catch(() => "");
+    if (!title || !BLOCK_MARKERS.test(title)) return;
+  }
+}
+
+/** Read the photo in the page's own context, so the request carries the
+ *  browser's TLS fingerprint and the clearance cookie the challenge set. */
+async function readImageDataUrl(
+  page: PageLike,
+  url: string,
+): Promise<{ bytes: Buffer; contentType: string } | null> {
+  const dataUrl = await page.evaluate(async (src: string) => {
+    const res = await fetch(src, { credentials: "include" });
+    if (!res.ok) return "";
+    const blob = await res.blob();
+    return await new Promise<string>((resolve) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve(String(reader.result));
+      reader.onerror = () => resolve("");
+      reader.readAsDataURL(blob);
+    });
+  }, url);
+  if (!dataUrl.startsWith("data:")) return null;
+  const comma = dataUrl.indexOf(",");
+  const contentType = dataUrl.slice(5, comma).split(";")[0] || "application/octet-stream";
+  return { bytes: Buffer.from(dataUrl.slice(comma + 1), "base64"), contentType };
+}
+
 export async function headlessImageBytes(
   url: string,
   _politeness: PolitenessConfig,
 ): Promise<{ bytes: Buffer; contentType: string } | null> {
   await acquireImageSlot();
   try {
-    const shared = await getSharedBrowser();
-    if (!shared) throw new Error(`headless browser is unavailable: ${lastLaunchError || "launch failed"}`);
-    const page = await shared.context.newPage();
-    try {
-      await page.goto(url, { waitUntil: "domcontentloaded", timeout: 25_000 });
-      // The image path may answer with Cloudflare's JS challenge first; let the
-      // browser solve it and reload before asking the page for the bytes.
-      for (let tick = 0; tick < 10; tick += 1) {
-        await sleep(250);
-        const title = await page.title().catch(() => "");
-        if (title && !BLOCK_MARKERS.test(title)) break;
-        if (!title && tick >= 1) break;
+    for (let attempt = 0; attempt < 2; attempt += 1) {
+      let page: PageLike | null = null;
+      try {
+        const shared = await getSharedBrowser();
+        if (!shared) throw new Error(`headless browser is unavailable: ${lastLaunchError || "launch failed"}`);
+        page = await shared.context.newPage();
+        await page.goto(url, { waitUntil: "domcontentloaded", timeout: 30_000 });
+        // The image path may answer with Cloudflare's JS challenge first; give
+        // the browser the time it needs to solve it, then ask for the bytes.
+        await waitForImageDocument(page, IMAGE_CHALLENGE_WAIT_MS);
+        const first = await readImageDataUrl(page, url);
+        if (first) return first;
+        // The challenge can clear just after the wait; one reload asks again
+        // with the cookie it earned.
+        await page.goto(url, { waitUntil: "domcontentloaded", timeout: 30_000 });
+        await waitForImageDocument(page, IMAGE_CHALLENGE_WAIT_MS);
+        return await readImageDataUrl(page, url);
+      } catch (error) {
+        const message = error instanceof Error ? error.message : String(error);
+        // A browser recycled by the page tier closes open image pages; retry
+        // once on a fresh one instead of failing the photo.
+        if (!/closed|disconnected|crash/i.test(message) || attempt === 1) throw error;
+        await closeHeadless().catch(() => {});
+      } finally {
+        await page?.close().catch(() => {});
       }
-      const dataUrl = await page.evaluate(async (src: string) => {
-        const res = await fetch(src, { credentials: "include" });
-        if (!res.ok) return "";
-        const blob = await res.blob();
-        return await new Promise<string>((resolve) => {
-          const reader = new FileReader();
-          reader.onload = () => resolve(String(reader.result));
-          reader.onerror = () => resolve("");
-          reader.readAsDataURL(blob);
-        });
-      }, url);
-      if (!dataUrl.startsWith("data:")) return null;
-      const comma = dataUrl.indexOf(",");
-      const contentType = dataUrl.slice(5, comma).split(";")[0] || "application/octet-stream";
-      return { bytes: Buffer.from(dataUrl.slice(comma + 1), "base64"), contentType };
-    } finally {
-      await page.close().catch(() => {});
     }
+    return null;
   } finally {
     releaseImageSlot();
   }

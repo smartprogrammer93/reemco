@@ -607,33 +607,28 @@ export interface ImageBatchResult {
 }
 
 /**
- * Claim up to `batchSize` pending rows for this worker. The batch is drawn
- * round-robin across retailers (a few of the oldest rows per retailer) so one
- * retailer's failing edge cannot starve every other retailer's photos, and a
- * row that has already spent an attempt goes behind rows that have not. Without
- * this, a retailer whose edge answers 502 in bursts keeps re-serving its own
- * retries ahead of the rest of the catalog.
+ * Claim up to `batchSize` pending rows for this worker. The card image
+ * (position 0, the retailer's main photo) is claimed before gallery extras: a
+ * product whose main photo is still pending is an imageless card, while
+ * positions 1+ only add gallery shots. Within a position, a row that has not
+ * spent an attempt goes first, so a failing edge retries behind fresh work.
+ *
+ * The per-host pacing in `processPendingImages` keeps every CDN polite, so one
+ * retailer's backlog can fill a batch without bursting its host; the earlier
+ * per-retailer window capped how many rows of a large backlog could be worked
+ * per batch, which kept the coverage metric flat.
  */
 export async function claimPendingImages(
   db: CatalogDb,
   batchSize: number,
 ): Promise<PendingImageRow[]> {
-  const perRetailer = Math.max(2, Math.ceil(batchSize / 12));
   const { rows: picked } = await db.query<{ id: string }>(
-    `select id from (
-       select id, created_at,
-              row_number() over (
-                partition by retailer_id
-                order by attempts asc, position asc, created_at asc
-              ) as rn
-         from images
-        where status = 'pending'
-          and (claimed_at is null or claimed_at < now() - ($2 || ' minutes')::interval)
-     ) ranked
-     where rn <= $3
-     order by rn asc, created_at asc
-     limit $1`,
-    [batchSize, String(IMAGE_CLAIM_LEASE_MINUTES), perRetailer],
+    `select id from images
+      where status = 'pending'
+        and (claimed_at is null or claimed_at < now() - ($2 || ' minutes')::interval)
+      order by position asc, attempts asc, created_at asc
+      limit $1`,
+    [batchSize, String(IMAGE_CLAIM_LEASE_MINUTES)],
   );
   const ids = picked.map((row) => row.id);
   if (ids.length === 0) return [];

@@ -547,4 +547,20 @@ describe("P1.6 — the claim is a lease, so a row is never downloaded twice at o
     const row = await db.query<{ status: string }>("select status from images where id = $1", [retried]);
     expect(row.rows[0].status).toBe("pending");
   });
+
+  it("the card image (position 0) is claimed before a gallery extra", async () => {
+    // The gallery extra is inserted first, so created_at alone would pick it.
+    const gallery = await db.query<{ id: string }>(
+      `insert into images (product_id, retailer_id, source_url, position)
+       values ($1, $2, 'https://cdn.shopify.com/s/files/1/2/gallery.png', 2) returning id`,
+      [productId, retailerId],
+    );
+    const card = await addImage("https://cdn.shopify.com/s/files/1/2/card.png");
+    const claimed = await claimPendingImages(db, 1);
+    expect(claimed).toHaveLength(1);
+    expect(claimed[0].id).toBe(card);
+    expect(claimed[0].position).toBe(0);
+    const row = await db.query<{ status: string }>("select status from images where id = $1", [gallery.rows[0].id]);
+    expect(row.rows[0].status).toBe("pending");
+  });
 });
