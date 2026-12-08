@@ -31,7 +31,7 @@ import { autoResolveRuleDecided } from "./review";
 import { resolveCatalogProduct } from "@/lib/match/resolve";
 
 /** Bump when the join rules change in a way that must re-resolve the catalog. */
-export const MATCHER_VERSION = 4;
+export const MATCHER_VERSION = 5;
 
 const STATE_ID = "catalog";
 /** Small batches: the catalog database is capped at 2 CPUs, and a chunk must

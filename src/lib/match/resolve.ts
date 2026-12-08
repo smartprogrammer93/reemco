@@ -381,7 +381,11 @@ async function candidateRows(
     params.push(value);
     where.push(sql.replaceAll("$?", `$${params.length}`));
   };
-  if (brand !== "") add("brand_norm = $?", brand);
+  // An unknown-brand sibling is still a candidate: one side of a live pair
+  // (the PlayStation 5 base console) prints the brand and the other does not,
+  // and an equality-only predicate made the join depend on which row the pass
+  // reached first.
+  if (brand !== "") add("(brand_norm = '' or brand_norm = $?)", brand);
   if (head !== "") add("(model_head = '' or model_head like $? || '%' or $? like model_head || '%')", head);
   if (capacity !== "") add("(capacity = '' or capacity = $?)", capacity);
   if (storage !== "") add("(storage = '' or storage = $?)", storage);
