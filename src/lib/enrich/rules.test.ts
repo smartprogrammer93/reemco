@@ -789,6 +789,40 @@ describe("reviewer sample classes", () => {
       isAccessoryForCategory("PanzerGlass Bundle Protection 3 in 1 For iPhone 17 Pro Max", "phones"),
     ).toBe(true);
   });
+
+  it("places the eighth-review long tail", () => {
+    expect(categoryFromTitle("Babyliss Hair Straightner, ST251PSDE")).toBe("appliances");
+    expect(categoryFromTitle("Cathejell Lidocaine C Sterile Lubricant Gel 12.5Gm")).toBe("pharmacy");
+    expect(
+      categoryFromTitle(
+        "Corsair iCUE SP140 RGB Elite Performance Pwm Fan Dual Fan Kit With Lighting Node Core",
+      ),
+    ).toBe("gaming");
+    expect(
+      categoryFromTitle("Dr.Brown's Super Soft Bandana Bib With Snap On Teether Whales"),
+    ).toBe("pharmacy");
+    expect(categoryFromTitle("Future Cursive Writing Book Assorted")).toBe("home");
+    expect(categoryFromTitle("Kistenmacher Domestic Cable Reel 10M")).toBe("home");
+    expect(categoryFromTitle("Layla F106 Blush & Highlighter")).toBe("beauty");
+    expect(
+      categoryFromTitle("Nana Goodnight Maxi Thick Extra Long Sanitary Pads with Wings 45 pcs"),
+    ).toBe("beauty");
+    expect(categoryFromTitle("Printed Pocket Padded Rucksack - Grey 796736-CATH")).toBe("home");
+    expect(categoryFromTitle("سكرية مع حامل لملاعق الشاي - رمادي/أسود")).toBe("home");
+    expect(
+      categoryFromTitle("دولكة زجاجية للماء والعصائر من الزجاج مع غطاء ومصفاة"),
+    ).toBe("home");
+    expect(categoryFromTitle("Yasmin Farms Stirred Yoghurt With Pear Caramel Cup")).toBe("grocery");
+    expect(
+      isAccessoryForCategory(
+        "Ravpower Bundle 2X 4-IN-1 Gan 25 w Travel Adapter RP-PC1092",
+        "phones",
+      ),
+    ).toBe(true);
+    expect(
+      isAccessoryForCategory("Bundle: 13-inch MacBook Air + USB-C Hub + Bag", "laptops"),
+    ).toBe(false);
+  });
 });
 
 describe("enrichItem", () => {
