@@ -32,6 +32,12 @@ export const MAX_AUTO_LOADS = 4;
  */
 const SCROLL_KEY_PREFIX = "rc-scroll:";
 const SCROLL_SETTLE_MS = 400;
+/** A product tap scrolls the card into view just before leaving; that scroll
+ *  is not the place the shopper was reading, so it is ignored for this long. */
+const LEAVE_GUARD_MS = 1500;
+/** A wheel/touch/key scroll within this window is the shopper's own, so a tap
+ *  may flush it instead of keeping the previous resting offset. */
+const USER_SCROLL_WINDOW_MS = 600;
 /** Bounded retry window while the restored batches paint enough height. */
 const RESTORE_DELAYS_MS = [0, 120, 400, 900, 1600, 2400];
 const RESTORE_RELEASE_MS = 3200;
@@ -275,22 +281,56 @@ export function useInfiniteBatches<T>(options: Options<T>): InfiniteBatches<T> {
     // Back. `pagehide` and `visibilitychange` fire for a full document
     // navigation; the settle write already covers client-side navigation.
     let settle: number | undefined;
+    let ignoreScrollUntil = 0;
+    let lastUserScrollAt = 0;
     const remember = () => writeScroll(settledScrollRef.current);
     const onScroll = () => {
+      // A tap can scroll the tapped card into view just before navigation
+      // (Playwright's scrollIntoView, a focused link). That scroll is not the
+      // place the shopper was reading, so it must not replace the saved one.
+      if (Date.now() < ignoreScrollUntil) return;
       if (settle !== undefined) window.clearTimeout(settle);
       settle = window.setTimeout(() => {
         settledScrollRef.current = window.scrollY;
         remember();
       }, SCROLL_SETTLE_MS);
     };
+    const noteUserScroll = () => {
+      lastUserScrollAt = Date.now();
+    };
+    const markLeaving = (event: Event) => {
+      const target = event.target;
+      if (!(target instanceof Element) || !target.closest('a[href*="/product/"]')) return;
+      ignoreScrollUntil = Date.now() + LEAVE_GUARD_MS;
+      // Flush a pending settle only when the shopper really scrolled; a
+      // tap-driven scroll must not become the resting position.
+      if (settle !== undefined) {
+        window.clearTimeout(settle);
+        settle = undefined;
+        if (Date.now() - lastUserScrollAt < USER_SCROLL_WINDOW_MS) {
+          settledScrollRef.current = window.scrollY;
+          remember();
+        }
+      }
+    };
     const onHide = () => remember();
     const onVisibility = () => {
       if (document.visibilityState === "hidden") remember();
     };
+    window.addEventListener("wheel", noteUserScroll, { passive: true });
+    window.addEventListener("touchmove", noteUserScroll, { passive: true });
+    window.addEventListener("keydown", noteUserScroll);
+    window.addEventListener("pointerdown", markLeaving, true);
+    window.addEventListener("click", markLeaving, true);
     window.addEventListener("scroll", onScroll, { passive: true });
     window.addEventListener("pagehide", onHide);
     document.addEventListener("visibilitychange", onVisibility);
     return () => {
+      window.removeEventListener("wheel", noteUserScroll);
+      window.removeEventListener("touchmove", noteUserScroll);
+      window.removeEventListener("keydown", noteUserScroll);
+      window.removeEventListener("pointerdown", markLeaving, true);
+      window.removeEventListener("click", markLeaving, true);
       window.removeEventListener("scroll", onScroll);
       window.removeEventListener("pagehide", onHide);
       document.removeEventListener("visibilitychange", onVisibility);

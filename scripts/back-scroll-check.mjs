@@ -14,6 +14,7 @@
  *   node scripts/back-scroll-check.mjs
  *   node scripts/back-scroll-check.mjs --base https://ns539626.ip-144-217-72.net
  *   node scripts/back-scroll-check.mjs --base http://127.0.0.1:3125 --only results
+ *   node scripts/back-scroll-check.mjs --shots ./shots
  *
  * Exit 0 = every case passed, 1 = a case failed, 2 = a surface had too few
  * cards to grow (a local fixture without the production catalog), so the
@@ -21,7 +22,7 @@
  */
 import { chromium as playwrightChromium } from "playwright-core";
 import chromium from "@sparticuz/chromium";
-import { writeFileSync } from "node:fs";
+import { mkdirSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -36,6 +37,7 @@ function argValue(name) {
 }
 const BASE = (argValue("--base") || process.env.BACK_SCROLL_BASE || "https://ns539626.ip-144-217-72.net").replace(/\/+$/, "");
 const ONLY = argValue("--only");
+const SHOTS = argValue("--shots");
 const LOADS = Number(process.env.BACK_SCROLL_LOADS ?? 3);
 const SETTLE_MS = 3500;
 
@@ -69,13 +71,28 @@ async function waitForCards(page, timeoutMs = 60_000) {
   }
 }
 
-/** Scroll to the bottom until the grid grows, once per requested batch. */
+/** Scroll the load sentinel into view until the grid grows, once per batch. */
 async function loadBatches(page, loads) {
   let grown = 0;
   for (let i = 0; i < loads; i++) {
     const before = await cardCount(page);
     if (before < 0) break;
-    await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
+    // The sentinel sits after the grid, not at the document bottom: a
+    // category page has a guide and a footer below it, so scrolling to the
+    // bottom would leave the sentinel above the viewport and the observer
+    // would never fire. Center it, the way a shopper scrolling the grid does.
+    await page.evaluate(() => {
+      const sentinel = document.querySelector("[data-load-sentinel]");
+      if (sentinel) {
+        const top =
+          sentinel.getBoundingClientRect().top +
+          window.scrollY -
+          Math.round(window.innerHeight / 2);
+        window.scrollTo(0, Math.max(0, top));
+      } else {
+        window.scrollTo(0, document.body.scrollHeight);
+      }
+    });
     const end = Date.now() + 45_000;
     while (Date.now() < end) {
       await sleep(400);
@@ -156,6 +173,9 @@ async function runCase(browser, surface, pass) {
     const scrollAfter = await page.evaluate(() => window.scrollY);
     const urlAfter = page.url().replace(BASE, "");
 
+    if (SHOTS) {
+      await page.screenshot({ path: path.join(SHOTS, `back-${surface.name}-${pass.name}.png`) });
+    }
     const delta = Math.abs(scrollAfter - scrollBefore);
     const problems = [];
     if (cardsAfter < cardsBefore) problems.push(`card count fell ${cardsBefore} → ${cardsAfter}`);
@@ -185,6 +205,7 @@ async function runCase(browser, surface, pass) {
 }
 
 async function main() {
+  if (SHOTS) mkdirSync(SHOTS, { recursive: true });
   const executablePath = await chromium.executablePath();
   const launchArgs = chromium.args.filter((a) => a !== "--single-process");
   const browser = await playwrightChromium.launch({ executablePath, args: launchArgs, headless: true });

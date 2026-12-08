@@ -116,18 +116,45 @@ describe("Back restores the place in a grown list", () => {
   });
 
   it("keeps the resting offset when a tap scrolls a card under the pointer", () => {
+    const link = document.createElement("a");
+    link.href = "/product/card-31";
+    link.addEventListener("click", (event) => event.preventDefault());
+    document.body.appendChild(link);
     mount();
     act(() => {
       setScroll(5000);
       vi.advanceTimersByTime(400);
     });
+    expect(saved()).toBe("5000");
     // Playwright's scrollIntoView / a focused link moves the page, then the
-    // click navigates before the settle timer can run.
+    // tap starts a navigation that takes longer than the settle timer.
     act(() => {
+      link.dispatchEvent(new MouseEvent("pointerdown", { bubbles: true }));
+      link.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true }));
       setScroll(2616);
+      vi.advanceTimersByTime(400);
       window.dispatchEvent(new Event("pagehide"));
     });
     expect(saved()).toBe("5000");
+    link.remove();
+  });
+
+  it("flushes the shopper's own scroll when a card is tapped right after", () => {
+    const link = document.createElement("a");
+    link.href = "/product/card-31";
+    link.addEventListener("click", (event) => event.preventDefault());
+    document.body.appendChild(link);
+    mount();
+    act(() => {
+      window.dispatchEvent(new Event("wheel"));
+      setScroll(5000);
+      vi.advanceTimersByTime(200);
+      link.dispatchEvent(new MouseEvent("pointerdown", { bubbles: true }));
+    });
+    // The settle had not run yet, but the shopper really scrolled, so the tap
+    // must keep that place rather than the older one.
+    expect(saved()).toBe("5000");
+    link.remove();
   });
 
   it("keys the offset by the loaded URL, so the returned batches match", () => {
