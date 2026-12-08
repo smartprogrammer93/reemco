@@ -61,18 +61,31 @@ export async function exactCandidateRows(
   brandFilter: string | null,
   candidateLimit: number,
 ): Promise<CandidateRow[]> {
+  const params: unknown[] = [];
+  const bind = (value: unknown): string => {
+    params.push(value);
+    return `$${params.length}`;
+  };
   const hasFts = query.tsquery.length > 0;
-  const ftsCondition = hasFts ? "p.search_vector @@ to_tsquery('simple', $1)" : "false";
-  const ftsRank = hasFts ? "ts_rank(p.search_vector, to_tsquery('simple', $1))" : "0";
-  // The identity lookup is gated on a boolean parameter instead of an
-  // `= any($n)` over a possibly empty array: the planner cannot prove an
-  // empty array is always false, so the OR kept its row estimate at ~106k and
-  // chose a sequential scan of 192k products (7.3 s) over the GIN index.
-  const identity = `($2::boolean and exists (
+  const tsParam = hasFts ? bind(query.tsquery) : "";
+  const ftsCondition = hasFts ? `p.search_vector @@ to_tsquery('simple', ${tsParam})` : "false";
+  const ftsRank = hasFts ? `ts_rank(p.search_vector, to_tsquery('simple', ${tsParam}))` : "0";
+  // The identity lookup is a correlated subquery over every matching row, so
+  // it is only worth running when the query actually carries a model code. A
+  // query without one states the clause as a constant `false`: an empty
+  // `= any($n)` made the planner keep its row estimate at ~106k and choose a
+  // sequential scan of 192k products (7.3 s) over the GIN index, and gating it
+  // on a boolean parameter still left the planner probing product_identities
+  // once per match, which is the generic term search's dominant cost.
+  const modelParam = query.modelTokens.length > 0 ? bind(query.modelTokens) : "";
+  const identity = query.modelTokens.length > 0
+    ? `exists (
     select 1 from product_identities i
-     where i.product_id = p.id and i.normalized = any($3::text[])
-  ))`;
-  const brandGuard = `($4::text is null or lower(p.brand) = lower($4) or lower(p.brand) like lower($4) || ' %')`;
+     where i.product_id = p.id and i.normalized = any(${modelParam}::text[])
+  )`
+    : "false";
+  const brandParam = bind(brandFilter);
+  const brandGuard = `(${brandParam}::text is null or lower(p.brand) = lower(${brandParam}) or lower(p.brand) like lower(${brandParam}) || ' %')`;
   const { rows } = await db.query<CandidateRow>(
     `select ${CANDIDATE_COLUMNS},
             ${ftsRank} as fts_rank,
@@ -86,8 +99,8 @@ export async function exactCandidateRows(
       order by
         (${ftsRank} * 8 + case when ${identity} then 2 else 0 end) desc,
         p.id
-      limit $5`,
-    [query.tsquery, query.modelTokens.length > 0, query.modelTokens, brandFilter, candidateLimit],
+      limit ${bind(candidateLimit)}`,
+    params,
   );
   return rows;
 }
