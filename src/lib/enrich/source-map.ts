@@ -160,6 +160,9 @@ const RETAILER_RULES: Record<string, readonly PathRule[]> = {
   "home-centre": [{ slug: "home", pattern: /./ }],
   "ace-hardware": [{ slug: "home", pattern: /./ }],
   "next-store": [{ slug: "home", pattern: /\b(furniture|home|decor|lighting)\b/ }],
+  // Candles and home fragrance with no aisle path (the body-care titles are
+  // still decided by the beauty title rules over this broad Home hint).
+  "bath-body-works": [{ slug: "home", pattern: /./ }],
 };
 
 /**
@@ -172,6 +175,7 @@ const RETAILER_DEFAULT: Record<string, CategoryDecision> = {
   lulu: "grocery",
   taw9eel: "grocery",
   nest: "home",
+  "bath-body-works": "home",
 };
 
 /** Words a slugified path is split on, so `washing-machine` reads as two words

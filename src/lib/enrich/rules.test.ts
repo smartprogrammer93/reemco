@@ -686,6 +686,34 @@ describe("reviewer sample classes", () => {
       }).category,
     ).toBe("beauty");
   });
+
+  it("places the fifth-review long tail", () => {
+    expect(categoryFromTitle("Aptamil Lactose Free Milk Formula From 0-6 Months 400 g")).toBe("pharmacy");
+    expect(categoryFromTitle("Ava Geranium Water 250 ML")).toBe("beauty");
+    expect(categoryFromTitle("Hourglass Ambient Lighting Edit - Flushed Edit")).toBe("beauty");
+    expect(categoryFromTitle("Inglot Lab Micellar Water - Multi Lab Micellar Water")).toBe("beauty");
+    expect(categoryFromTitle("Kiddicare Size 4 Toddler Ultra Dry 30 Nappy Pants 10-14kg")).toBe("pharmacy");
+    expect(
+      categoryFromTitle("Powerology Solar Power Bank with Fm Radio Speaker and Lights - 16000 mah"),
+    ).toBe("phones");
+    expect(
+      categoryFromTitle("Purina Fancy Feast Grilled Chicken Feast In Gravy Cat Food 6 x 85 g"),
+    ).toBe("home");
+    expect(
+      categoryFromTitle("Qaadu Soothing Baby Massage Oil With Essential Oils Grapeseed Oil Shea Butter"),
+    ).toBe("pharmacy");
+    expect(
+      categoryFromTitle("Vatika Naturals Hair Fall Control Styling Hair Cream Ghergir Cactus & Olive"),
+    ).toBe("beauty");
+    expect(categoryFromTitle("Swiss Military Strap for Rhine 3 Smart Band, Blue")).toBe("watches");
+    expect(enrich({ title: "Champagne Toast", retailerSlug: "bath-body-works" }).category).toBe("home");
+    expect(
+      isAccessoryForCategory("Samsung Galaxy Watch 9 Sport Band, (S/M), ET-SNL34SGEGWW", "watches"),
+    ).toBe(true);
+    expect(
+      isAccessoryForCategory("Apple Watch Series 12, 42 mm, GPS, Sport Band", "watches"),
+    ).toBe(false);
+  });
 });
 
 describe("enrichItem", () => {
