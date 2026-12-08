@@ -60,6 +60,20 @@ export async function getResultsSource(
       now,
       limit: SEARCH_RESULT_LIMIT,
     });
+    // The page cannot set a response header once the shell has streamed, so
+    // its query cost is one structured log line instead: the same phases the
+    // catalog API publishes as `Server-Timing`. Numbers only — no query text,
+    // no ids, no per-card row.
+    console.log(
+      JSON.stringify({
+        evt: "catalog_search",
+        ms: result.timings.totalMs,
+        attempts: result.timings.attempts,
+        cards: result.total,
+        relaxed: result.relaxed,
+        phases: result.timings,
+      }),
+    );
     return singleStage(catalogSnapshot(result));
   } catch {
     // A catalog read failure (or a host whose schema is mid-migration) keeps

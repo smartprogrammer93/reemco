@@ -27,7 +27,7 @@
  */
 import type { CatalogDb } from "@/lib/catalog/db";
 import { kwd3ToFils } from "@/lib/catalog/kwd";
-import { validatedDrops } from "@/lib/catalog/validated-price";
+import { validatedDrops, type ValidatedDrop } from "@/lib/catalog/validated-price";
 import { CATEGORY_SURFACES, categoryMatchesTitle } from "@/lib/categories";
 import { renditionUrl } from "@/lib/images/paths";
 import type { MatchReason, ProductScope } from "@/types/product";
@@ -57,6 +57,7 @@ import {
   sortProducts,
 } from "./ranking";
 import { detectRetailerScope, type RetailerScope } from "./retailer-scope";
+import { searchClock, type CatalogSearchTimings, type SearchClock } from "./search-timing";
 
 export {
   SEARCH_CANDIDATE_LIMIT,
@@ -156,7 +157,8 @@ export interface CatalogSearchResult {
   products: CatalogSearchProduct[];
   facets: CatalogSearchFacets;
   sorts: CatalogSearchSort[];
-  timingMs: number;
+  /** Server-side cost of this query path, phase by phase. */
+  timings: CatalogSearchTimings;
 }
 
 interface OfferRow {
@@ -448,6 +450,54 @@ function buildAttempts(query: SearchQuery, base: string, retailer: RetailerScope
   return attempts;
 }
 
+/**
+ * Attach the per-card facts a shopper actually sees — the stored image, the
+ * store count and the validated was-price — to the cards this shelf serves.
+ *
+ * The ranker needs none of them, yet the search used to read all three for
+ * every candidate it considered (a model query hands it up to 2,000 rows) and
+ * then paint at most a page of them. That is the query path's dominant cost:
+ * an image/stats/drop read sized by the candidate window instead of the
+ * answer. Enriching the served slice keeps the same cards, the same counts and
+ * the same was-prices.
+ */
+async function enrichServed(
+  db: CatalogDb,
+  served: CatalogSearchProduct[],
+  now: Date,
+  sort: CatalogSearchSort,
+  dropByOffer: Map<string, ValidatedDrop>,
+  clock: SearchClock,
+): Promise<void> {
+  if (served.length === 0) return;
+  const ids = served.map((product) => product.id);
+  const [images, allStores] = await Promise.all([
+    clock.run("images", () => imageRows(db, ids)),
+    clock.run("stats", () => allStoreCounts(db, ids)),
+  ]);
+  let drops = dropByOffer;
+  if (sort !== "drop") {
+    const offerIds = served.flatMap((product) => product.offers.map((offer) => offer.id));
+    const rows = offerIds.length > 0
+      ? await clock.run("drops", () =>
+          validatedDrops(db, { now, offerIds, minDropPercent: 0 }).catch(() => []),
+        )
+      : [];
+    drops = new Map(rows.map((drop) => [drop.offerId, drop]));
+  }
+  for (const product of served) {
+    const image = images.get(product.id);
+    product.imageUrl = image ? (image.sha ? renditionUrl(image.sha, 320) : image.source_url) : null;
+    product.storedImage = Boolean(image?.sha);
+    product.allStoreCount = allStores.get(product.id) ?? 0;
+    product.offers = product.offers.map((offer) => {
+      const drop = drops.get(offer.id);
+      return drop ? { ...offer, wasPriceKwd: drop.wasPriceKwd, dropPercent: drop.dropPercent } : offer;
+    });
+    product.dropPercent = product.offers.reduce((best, offer) => Math.max(best, offer.dropPercent ?? 0), 0);
+  }
+}
+
 /** Rank one candidate set into the served cards. */
 async function rankAttempt(
   db: CatalogDb,
@@ -456,13 +506,10 @@ async function rankAttempt(
   now: Date,
   sort: CatalogSearchSort,
   limit: number,
+  clock: SearchClock,
 ): Promise<{ products: CatalogSearchProduct[]; applied: QueryConstraints | null }> {
   const ids = candidates.rows.map((row) => row.id);
-  const [offers, images, allStores] = await Promise.all([
-    offerRows(db, ids, now, attempt.retailerId),
-    imageRows(db, ids),
-    allStoreCounts(db, ids),
-  ]);
+  const offers = await clock.run("offers", () => offerRows(db, ids, now, attempt.retailerId));
   const offersByProduct = new Map<string, OfferRow[]>();
   for (const offer of offers) {
     const list = offersByProduct.get(offer.product_id);
@@ -470,11 +517,18 @@ async function rankAttempt(
     else offersByProduct.set(offer.product_id, [offer]);
   }
 
-  const offerIds = offers.map((offer) => offer.id);
-  const drops = offerIds.length > 0
-    ? await validatedDrops(db, { now, offerIds, minDropPercent: 0 }).catch(() => [])
-    : [];
-  const dropByOffer = new Map(drops.map((drop) => [drop.offerId, drop]));
+  // A validated drop is a display fact on every card and a ranking fact only
+  // for the drop sort, so only that sort reads it across the candidate window.
+  let dropByOffer = new Map<string, ValidatedDrop>();
+  if (sort === "drop") {
+    const offerIds = offers.map((offer) => offer.id);
+    const drops = offerIds.length > 0
+      ? await clock.run("drops", () =>
+          validatedDrops(db, { now, offerIds, minDropPercent: 0 }).catch(() => []),
+        )
+      : [];
+    dropByOffer = new Map(drops.map((drop) => [drop.offerId, drop]));
+  }
 
   const products: CatalogSearchProduct[] = [];
   const consoleQuery = /(ps5|ps4|playstation|xbox|console)/i.test(attempt.query.normalized);
@@ -492,7 +546,6 @@ async function rankAttempt(
     ) {
       continue;
     }
-    const image = images.get(row.id);
     // The stored flag is the catalog's own decision; the title classifier
     // stays as the fallback for rows the backfill has not reached yet.
     const accessory = row.accessory || isAccessoryProduct(row.title_en);
@@ -532,15 +585,12 @@ async function rankAttempt(
       familyId: row.family_id,
       popularity: asNumber(row.popularity),
       specs: row.attributes ?? {},
-      imageUrl: image
-        ? image.sha
-          ? renditionUrl(image.sha, 320)
-          : image.source_url
-        : null,
-      storedImage: Boolean(image?.sha),
+      // Filled in for the served slice only (see enrichServed).
+      imageUrl: null,
+      storedImage: false,
       offers: mappedOffers,
       storeCount,
-      allStoreCount: allStores.get(row.id) ?? 0,
+      allStoreCount: 0,
       offerCount: mappedOffers.length,
       lowestPriceKwd: lowest.priceKwd,
       lowestTotalKwd: lowest.totalKwd,
@@ -555,24 +605,28 @@ async function rankAttempt(
     });
   }
 
-  const constrained = applyConstraints(products, attempt.query.constraints);
-  const guarded = applyClassGuard(attempt.query, constrained.products);
-  // A store shelf, the browse shelf and a category listing read as a catalogue:
-  // most-viewed first. A comparison interleaves its two sides; every other
-  // intent ranks by query match.
-  const ranked = attempt.storeShelf || attempt.label === "browse"
-    ? [...guarded].sort(
-        (a, b) =>
-          b.popularity - a.popularity ||
-          b.storeCount - a.storeCount ||
-          Number(a.lowestPriceKwd) - Number(b.lowestPriceKwd) ||
-          a.id.localeCompare(b.id),
-      )
-    : candidates.sideOf && sort === "relevance"
-      ? rankComparison(guarded, candidates.sideOf, candidates.sides, attempt.query.category)
-      : sortProducts(guarded, sort, attempt.query.accessoryQuery);
+  const served = clock.runSync("rank", () => {
+    const constrained = applyConstraints(products, attempt.query.constraints);
+    const guarded = applyClassGuard(attempt.query, constrained.products);
+    // A store shelf, the browse shelf and a category listing read as a
+    // catalogue: most-viewed first. A comparison interleaves its two sides;
+    // every other intent ranks by query match.
+    const ranked = attempt.storeShelf || attempt.label === "browse"
+      ? [...guarded].sort(
+          (a, b) =>
+            b.popularity - a.popularity ||
+            b.storeCount - a.storeCount ||
+            Number(a.lowestPriceKwd) - Number(b.lowestPriceKwd) ||
+            a.id.localeCompare(b.id),
+        )
+      : candidates.sideOf && sort === "relevance"
+        ? rankComparison(guarded, candidates.sideOf, candidates.sides, attempt.query.category)
+        : sortProducts(guarded, sort, attempt.query.accessoryQuery);
+    return { ranked: ranked.slice(0, limit), applied: constrained.applied };
+  });
 
-  return { products: ranked.slice(0, limit), applied: constrained.applied };
+  await enrichServed(db, served.ranked, now, sort, dropByOffer, clock);
+  return { products: served.ranked, applied: served.applied };
 }
 
 async function candidatesFor(
@@ -645,14 +699,14 @@ export async function searchCatalog(
   db: CatalogDb,
   options: CatalogSearchOptions,
 ): Promise<CatalogSearchResult> {
-  const started = Date.now();
+  const clock = searchClock();
   const now = options.now;
   const limit = Math.min(Math.max(options.limit ?? SEARCH_RESULT_LIMIT, 1), SEARCH_RESULT_LIMIT);
   const sort = options.sort ?? "relevance";
 
   // A query that names a store is scoped to that store before the synonym
   // table can turn the store word into a category shelf.
-  const retailer = await detectRetailerScope(db, options.query);
+  const retailer = await clock.run("scope", () => detectRetailerScope(db, options.query));
   const base = retailer ? retailer.remainder : options.query;
   const query = buildSearchQuery(base);
   const attempts = buildAttempts(query, base, retailer);
@@ -664,14 +718,19 @@ export async function searchCatalog(
     let brandFilter: string | null = null;
     if (attempt.query.brand) {
       const key = attempt.query.brand;
-      if (!brandFilters.has(key)) brandFilters.set(key, await resolveBrandFilter(db, attempt.query));
+      if (!brandFilters.has(key)) {
+        brandFilters.set(key, await clock.run("scope", () => resolveBrandFilter(db, attempt.query)));
+      }
       brandFilter = brandFilters.get(key) ?? null;
     }
     const candidateLimit =
       attempt.query.intent === "model" ? SEARCH_MODEL_CANDIDATE_LIMIT : SEARCH_CANDIDATE_LIMIT;
-    const candidates = await candidatesFor(db, attempt, brandFilter, now, candidateLimit);
+    clock.countAttempt();
+    const candidates = await clock.run("candidates", () =>
+      candidatesFor(db, attempt, brandFilter, now, candidateLimit),
+    );
     if (candidates.rows.length === 0) continue;
-    const ranked = await rankAttempt(db, attempt, candidates, now, sort, limit);
+    const ranked = await rankAttempt(db, attempt, candidates, now, sort, limit, clock);
     const answer: ServedShelf = { attempt, products: ranked.products, applied: ranked.applied };
     if (!firstAnswer) firstAnswer = answer;
     if (ranked.products.length > 0) {
@@ -702,6 +761,6 @@ export async function searchCatalog(
     products,
     facets: facetsOf(products),
     sorts: ["relevance", "price", "drop", "stores"],
-    timingMs: Date.now() - started,
+    timings: clock.finish(),
   };
 }

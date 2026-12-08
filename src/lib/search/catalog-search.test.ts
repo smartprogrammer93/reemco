@@ -281,6 +281,19 @@ describe("catalog search", () => {
     expect(buildSearchQuery("ps5")).toMatchObject({ intent: "model" });
     expect(buildSearchQuery("غسالة").resolved).toBe("washing machine");
   });
+
+  it("still stamps every served card with its image, store count and validated drop", async () => {
+    const result = await searchCatalog(catalog.db, { query: "iphone 17 pro", now: NOW });
+    expect(result.products.length).toBeGreaterThan(0);
+    // The image, the store count and the was-price are read for the served
+    // slice only; a card must still carry them.
+    for (const product of result.products) {
+      expect(product.imageUrl).toMatch(/^\/img\/|^https?:\/\//);
+      expect(product.allStoreCount).toBeGreaterThan(0);
+    }
+    expect(result.timings.totalMs).toBeGreaterThanOrEqual(0);
+    expect(result.timings.attempts).toBeGreaterThanOrEqual(1);
+  });
 });
 
 describe("catalog search before the index migration", () => {

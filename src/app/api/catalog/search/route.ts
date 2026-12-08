@@ -15,6 +15,7 @@ import {
   SEARCH_RESULT_LIMIT,
   type CatalogSearchSort,
 } from "@/lib/search/catalog-search";
+import { serverTimingHeader } from "@/lib/search/search-timing";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -52,9 +53,19 @@ export async function GET(request: Request) {
       sort,
       limit,
     });
+    // The server side of a catalog search, readable off the wire. `/results`
+    // runs this same `searchCatalog` call, so this header is the page's query
+    // cost; its TTFB additionally carries TLS, the proxy and the render. One
+    // header, no monitor: the total is the number the plan's budget is stated
+    // against, the phases are what a diagnosis reads.
     return NextResponse.json(
       { ok: true, generatedAt: new Date().toISOString(), ...result },
-      { headers: { "cache-control": CACHE } },
+      {
+        headers: {
+          "cache-control": CACHE,
+          "server-timing": serverTimingHeader(result.timings),
+        },
+      },
     );
   } catch (error) {
     return NextResponse.json(
