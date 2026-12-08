@@ -180,8 +180,8 @@ async function runAlerts(db, sender) {
 
 /** One image job's size. Bounded so the queue, not a burst, owns the CDN. */
 const IMAGE_BATCH = 200;
-/** Downloads in flight. A retailer CDN is a static file server; 6 is polite. */
-const IMAGE_CONCURRENCY = 6;
+/** Downloads in flight. A retailer CDN is a static file server; 8 is polite. */
+const IMAGE_CONCURRENCY = 8;
 /** How often a transient image failure (502/429/timeout) gets another try. */
 const IMAGE_REQUEUE_EVERY_MS = 15 * 60 * 1000;
 
