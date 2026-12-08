@@ -32,7 +32,7 @@ export function Skeleton({
             <div key={i} className="flex flex-col overflow-hidden rounded-lg border border-line bg-surface shadow-e1" aria-hidden>
               <div className={`relative aspect-square w-full ${bar}`}>
                 {plateSrc && (
-                  <img src={plateSrc} alt="" className="absolute inset-0 h-full w-full object-contain p-[11%] opacity-70" />
+                  <img src={plateSrc} alt="" loading="lazy" className="absolute inset-0 h-full w-full object-contain p-[11%] opacity-70" />
                 )}
               </div>
               <div className="flex flex-col gap-2 px-2.5 pb-3 pt-2.5">

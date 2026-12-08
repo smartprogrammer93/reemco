@@ -54,6 +54,7 @@ export function CategoryTile({
         <img
           src={illustrationSrc}
           alt=""
+          loading="lazy"
           className={`object-contain ${compact ? "h-7 w-7 md:h-[88px] md:w-[88px]" : "h-[64px] w-[64px] md:h-[88px] md:w-[88px]"}`}
         />
       </span>

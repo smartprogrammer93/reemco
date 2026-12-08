@@ -28,6 +28,12 @@ const plexSans = IBM_Plex_Sans({
   subsets: ["latin"],
   weight: ["400", "500", "600", "700"],
   display: "swap",
+  // REEA-1860 — no font <link rel=preload>. Eight woff2 files (~209 KB) were
+  // fetched in the first burst alongside the render-blocking sheet and the
+  // route chunks, starving the paint on a 1.6 Mbps link. With swap + the
+  // size-adjusted fallback next/font emits, the browser now fetches only the
+  // faces the rendered text actually uses, after first paint.
+  preload: false,
 });
 
 const plexArabic = IBM_Plex_Sans_Arabic({
@@ -35,6 +41,7 @@ const plexArabic = IBM_Plex_Sans_Arabic({
   subsets: ["arabic"],
   weight: ["400", "500", "600", "700"],
   display: "swap",
+  preload: false,
 });
 
 const plexMono = IBM_Plex_Mono({
@@ -42,6 +49,7 @@ const plexMono = IBM_Plex_Mono({
   subsets: ["latin"],
   weight: ["400", "500", "600"],
   display: "swap",
+  preload: false,
 });
 
 /**

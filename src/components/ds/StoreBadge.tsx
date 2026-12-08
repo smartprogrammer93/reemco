@@ -95,6 +95,7 @@ export function StoreMarkStrip({
             <img
               src={store.markSrc}
               alt=""
+              loading="lazy"
               className="h-5 w-[17px] max-w-none object-cover object-left dark:invert"
             />
           ) : (

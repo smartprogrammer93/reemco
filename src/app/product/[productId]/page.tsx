@@ -19,7 +19,10 @@ import { buildShareCard, shareCardMetadata } from "@/lib/social-card";
 import { siteOrigin } from "@/lib/site-origin";
 import { localeAlternates, localeHref } from "@/lib/locale-url";
 import { canonicalPdpSearch } from "@/lib/canonical-url";
-import "../../surfaces.css";
+// The catalog PDP is Tailwind + the design-system components; the legacy
+// surface sheet matched no rule on the served page (CSS coverage, 0% of
+// 51 KB), so it was a second render-blocking request that only delayed the
+// product heading's paint.
 import "../../globals.css";
 
 /**
