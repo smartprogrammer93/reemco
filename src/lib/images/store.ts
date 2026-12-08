@@ -41,6 +41,8 @@ export const IMAGE_FETCH_TIMEOUT_MS = 20_000;
 export const IMAGE_MAX_ATTEMPTS = 3;
 /** The worker's lease on a row it is downloading. */
 export const IMAGE_CLAIM_LEASE_MINUTES = 15;
+/** Requests in flight against one image host; a burst makes Alpha Store 502. */
+export const PER_HOST_IMAGE_CONCURRENCY = 2;
 
 const USER_AGENT =
   "Mozilla/5.0 (compatible; ReemcoBot/1.0; +https://ns539626.ip-144-217-72.net/about)";
@@ -151,15 +153,32 @@ export async function fetchImageBytes(
       await response.body?.cancel().catch(() => {});
       throw new ImageStoreError(`http-${response.status}`);
     }
-    const contentType = (response.headers.get("content-type") ?? "").split(";")[0].trim().toLowerCase();
-    if (!contentType.startsWith("image/")) {
-      await response.body?.cancel().catch(() => {});
-      throw new ImageStoreError("not-an-image");
-    }
+    const declared = (response.headers.get("content-type") ?? "").split(";")[0].trim().toLowerCase();
     const bytes = await readCapped(response, maxBytes);
+    // Some retailer CDNs answer a real photo with `application/octet-stream`
+    // (AIVI's Magento media host does). The bytes, not the header, decide.
+    const contentType = declared.startsWith("image/") ? declared : sniffImageType(bytes);
+    if (!contentType) throw new ImageStoreError("not-an-image");
     return { bytes, contentType };
   }
   throw new ImageStoreError("too-many-redirects");
+}
+
+/** The image type the source bytes actually are, or "" when they are not one. */
+export function sniffImageType(bytes: Buffer): string {
+  if (bytes.length >= 3 && bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff) return "image/jpeg";
+  if (
+    bytes.length >= 8 &&
+    bytes[0] === 0x89 && bytes[1] === 0x50 && bytes[2] === 0x4e && bytes[3] === 0x47 &&
+    bytes[4] === 0x0d && bytes[5] === 0x0a && bytes[6] === 0x1a && bytes[7] === 0x0a
+  ) return "image/png";
+  if (bytes.length >= 12 && bytes.toString("ascii", 0, 4) === "RIFF" && bytes.toString("ascii", 8, 12) === "WEBP") {
+    return "image/webp";
+  }
+  const gif = bytes.length >= 6 ? bytes.toString("ascii", 0, 6) : "";
+  if (gif === "GIF87a" || gif === "GIF89a") return "image/gif";
+  if (bytes.length >= 12 && bytes.toString("ascii", 4, 8) === "ftyp") return "image/avif";
+  return "";
 }
 
 export interface Renditions {
@@ -506,6 +525,44 @@ export async function processPendingImages(
     pending: 0,
   };
 
+  // A retailer's CDN is a static file server, not an API: Alpha Store answers
+  // 502 when four of its photos are in flight at once and 200 when they are
+  // serial. Cap each host separately so a batch dominated by one retailer
+  // cannot become a burst against it, while other hosts still run in parallel.
+  const hostInFlight = new Map<string, number>();
+  const hostWaiters = new Map<string, Array<() => void>>();
+  const hostOf = (row: PendingImageRow): string => {
+    const url = imageFetchUrl(row.source_url, options.imageUrlAliases?.[row.retailer_slug]);
+    try {
+      return new URL(url).hostname;
+    } catch {
+      return "";
+    }
+  };
+  const acquireHost = async (host: string): Promise<void> => {
+    if (!host) return;
+    const active = hostInFlight.get(host) ?? 0;
+    if (active < PER_HOST_IMAGE_CONCURRENCY) {
+      hostInFlight.set(host, active + 1);
+      return;
+    }
+    await new Promise<void>((resolve) => {
+      const queue = hostWaiters.get(host) ?? [];
+      queue.push(resolve);
+      hostWaiters.set(host, queue);
+    });
+  };
+  const releaseHost = (host: string): void => {
+    if (!host) return;
+    const queue = hostWaiters.get(host);
+    const next = queue?.shift();
+    if (next) {
+      next();
+      return;
+    }
+    hostInFlight.set(host, Math.max(0, (hostInFlight.get(host) ?? 1) - 1));
+  };
+
   let cursor = 0;
   const worker = async (): Promise<void> => {
     for (;;) {
@@ -513,13 +570,19 @@ export async function processPendingImages(
       const index = cursor++;
       const row = rows[index];
       if (!row) return;
-      const outcome = await storeImageRow(db, row, options);
-      if (outcome === "stored") {
-        result.stored += 1;
-      } else if (outcome === "retry") {
-        result.retry += 1;
-      } else {
-        result.failed += 1;
+      const host = hostOf(row);
+      await acquireHost(host);
+      try {
+        const outcome = await storeImageRow(db, row, options);
+        if (outcome === "stored") {
+          result.stored += 1;
+        } else if (outcome === "retry") {
+          result.retry += 1;
+        } else {
+          result.failed += 1;
+        }
+      } finally {
+        releaseHost(host);
       }
     }
   };

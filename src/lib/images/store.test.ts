@@ -224,6 +224,23 @@ describe("P1.6 — a broken source fails loudly and is retried a bounded number 
     expect(afterThird.rows[0].last_error).toBe("not-an-image");
   });
 
+  it("stores a real photo whose CDN labels it application/octet-stream", async () => {
+    const imageId = await addImage("https://media.6media.me/media/catalog/product/octet.png");
+    const result = await processPendingImages(db, {
+      batchSize: 5,
+      dir,
+      fetchImpl: async () => response(await photo(), "application/octet-stream"),
+      resolve: publicResolver,
+    });
+    expect(result.stored).toBe(1);
+    const row = await db.query<{ status: string; content_type: string }>(
+      "select status, content_type from images where id = $1",
+      [imageId],
+    );
+    expect(row.rows[0].status).toBe("stored");
+    expect(row.rows[0].content_type).toBe("image/png");
+  });
+
   it("refuses a source whose hostname resolves to a private address without fetching it", async () => {
     const imageId = await addImage("https://images.example.com/photo.png");
     const fetchMock = vi.fn();

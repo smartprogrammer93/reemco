@@ -206,12 +206,34 @@ async function computeCatalogStats() {
         order by 2 desc
         limit 15`,
     );
+    // A sample of the URLs behind each retailer's failures, so the reason is
+    // checkable against the live source instead of a bare status code.
+    const imageFailureSamples = await db.query<{
+      retailer: string;
+      source_url: string;
+      last_error: string;
+    }>(
+      `select retailer, source_url, last_error from (
+         select r.slug as retailer, i.source_url, i.last_error,
+                row_number() over (partition by r.slug order by i.created_at desc) as rn
+           from images i
+           join retailers r on r.id = i.retailer_id
+          where i.status = 'failed'
+       ) sampled
+       where rn <= 4`,
+    );
     // Matcher v3 — the rebuild report and the capacity/model integrity check.
     const matcher = await matcherState(db);
     const violations = await integrityViolations(db);
     const snapshot = await loadIngestSnapshot(db);
     const ingestBySlug = new Map(snapshot.retailers.map((row) => [row.slug, row]));
     const imageStateBySlug = new Map(imageState.rows.map((row) => [row.slug, row]));
+    const imageSamplesBySlug = new Map<string, Array<{ url: string; error: string }>>();
+    for (const sample of imageFailureSamples.rows) {
+      const list = imageSamplesBySlug.get(sample.retailer) ?? [];
+      list.push({ url: sample.source_url, error: sample.last_error });
+      imageSamplesBySlug.set(sample.retailer, list);
+    }
     const retailers = perRetailer.rows.map((row) => {
       const ingest = ingestBySlug.get(row.slug);
       const coverage = ingest ? imageCoverage(ingest) : null;
@@ -227,6 +249,7 @@ async function computeCatalogStats() {
         images_pending: images?.pending ?? 0,
         images_failed: images?.failed ?? 0,
         images_stored: images?.stored ?? 0,
+        image_failure_samples: imageSamplesBySlug.get(row.slug) ?? [],
         match_rate: matchRate(ingest?.lastRun ?? null),
         image_coverage: coverage,
         image_coverage_label: percent(coverage),
