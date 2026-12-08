@@ -114,21 +114,19 @@ const nextConfig: NextConfig = {
   // existing deployment output mode is unchanged.
   ...(process.env.NEXT_OUTPUT === "standalone" ? { output: "standalone" } : {}),
   experimental: {
-    // REEA-1395 — external stylesheet delivery. REEA-1275/RREA-1290 kept
-    // `inlineCss: true` because this box pays a ~1 s TTFB floor per request,
-    // so inlining bought first-card paint. But inlining means the compiled
-    // sheet (~137 KB on the deterministic fixture) rides EVERY document, and
-    // on a streamed dynamic route it appeared three times, pushing the served
-    // results document to 670,290 B against a 640,000 B budget. REEA-1395
-    // externalises it instead: `inlineCss: false` makes Next emit a
-    // content-hashed `/_next/static/chunks/<hash>.css` <link>, which the box
-    // already serves with `Cache-Control: public, max-age=31536000, immutable`
-    // (measured on the served head). The link is render-blocking in the head,
-    // so first paint still waits for the sheet (no FOUC); repeat navigation
-    // reuses the cached asset. Document bytes are the point of this ticket and
-    // the budget cannot be lowered to pass, so the TTFB trade-off is accepted
-    // and recorded here.
-    inlineCss: false,
+    // REEA-1860 — the app sheet rides the document again. The external
+    // <link> delivery added a second render-blocking round trip, and this box
+    // answers every request from a ~0.9 s TTFB floor (measured on /__commit.txt
+    // and static assets), so the sheet was still transferring ~2.3 s into the
+    // load while 200 KB of route chunks took the bandwidth: results/home/PDP
+    // p75 was 2.1-2.9 s. Inlining removes that round trip — the browser can
+    // paint as soon as the head arrives. The price is document bytes: the
+    // sheet appears in the SSR style tag and again in each RSC flush, which is
+    // why the page-weight budgets were re-pinned to the measured inline sizes
+    // (scripts/page-weight-gate.mjs, README > Deploy). The bytes compress to
+    // ~170 KB on the wire for results; returning visitors re-download the
+    // sheet, which is the trade the plan's first-load LCP target asks for.
+    inlineCss: true,
   },
 };
 

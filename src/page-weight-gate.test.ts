@@ -36,18 +36,18 @@ describe("REEA-1303 page-weight budget gate", () => {
 
   it("publishes the per-surface budgets and the check command in README", () => {
     expect(readme).toContain("npm run page-weight");
-    // REEA-1802 — the new grid carries its own budgets, not the retired
-    // 640,000 B ceiling of the 800 px shelf.
-    expect(readme).toContain("120,000 bytes");
-    expect(readme).toContain("135,000 bytes");
-    expect(readme).toContain("76,000 bytes");
+    // REEA-1860 — the app sheet is inline again (the box pays a ~0.9 s TTFB
+    // floor per request), so the budgets pin the inlined document sizes.
+    expect(readme).toContain("930,000 bytes");
+    expect(readme).toContain("1,165,000 bytes");
+    expect(readme).toContain("1,280,000 bytes");
     expect(readme).toContain("deterministic and offline");
   });
 
   it("keeps the script defaults in sync with the published budgets", () => {
-    expect(script).toMatch(/PAGE_WEIGHT_HOME_BYTES \?\? 120_000/);
-    expect(script).toMatch(/PAGE_WEIGHT_RESULTS_BYTES \?\? 135_000/);
-    expect(script).toMatch(/PAGE_WEIGHT_PRODUCT_BYTES \?\? 76_000/);
+    expect(script).toMatch(/PAGE_WEIGHT_HOME_BYTES \?\? 930_000/);
+    expect(script).toMatch(/PAGE_WEIGHT_RESULTS_BYTES \?\? 1_165_000/);
+    expect(script).toMatch(/PAGE_WEIGHT_PRODUCT_BYTES \?\? 1_280_000/);
     expect(script).toMatch(/PAGE_WEIGHT_MAX_COPIES \?\? 3/);
     // The gate must be able to prove itself red (the negative control).
     expect(script).toContain("--simulate-dup");

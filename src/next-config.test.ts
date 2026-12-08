@@ -50,19 +50,16 @@ describe("REEA-1084 X-Powered-By suppression", () => {
   });
 });
 
-// REEA-1395 — the app stylesheet must leave the HTML document. REEA-1290 kept
-// `inlineCss: true` and hand-copied the emitted chunk into a `<style>`, which
-// meant every served document carried the ~137 KB sheet body; on the streamed
-// results route it appeared three times and the deterministic fixture measured
-// 670,290 B against a 640,000 B budget. REEA-1395 externalises the sheet:
-// `inlineCss: false` emits a content-hashed `/_next/static/chunks/<hash>.css`
-// `<link>` that the box serves `immutable`. Pin the delivery shape and the
-// import wiring, because a layout import would emit globals BEFORE surfaces.css
-// and flip three surfaces/globals selectors (`.rc-variant.is-selected` color,
-// `.rc-pulse` background/border, `.rc-variant-input` geometry) that the
-// pre-1395 document resolved with globals last. Neither regression is visible
-// to a build or a screenshot.
-describe("REEA-1395 external stylesheet delivery", () => {
+// The app stylesheet is inlined again (REEA-1860): the box pays a ~0.9 s TTFB
+// floor per request, and the external `<link>` delivery (REEA-1395) made the
+// sheet a second render-blocking round trip that put results/home/PDP past the
+// 2 s mobile LCP target. The page-weight gate pins the resulting document
+// sizes, and the cascade-order import wiring below still matters: a layout
+// import would emit globals BEFORE surfaces.css and flip three
+// surfaces/globals selectors (`.rc-variant.is-selected` color, `.rc-pulse`
+// background/border, `.rc-variant-input` geometry). Neither regression is
+// visible to a build or a screenshot.
+describe("REEA-1860 stylesheet delivery and cascade order", () => {
   const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
   const read = (rel: string) => readFileSync(path.join(repoRoot, rel), "utf8");
   // Match an actual `import "…css"` statement, not a prose mention in a
@@ -72,8 +69,8 @@ describe("REEA-1395 external stylesheet delivery", () => {
     return match ? match.index : -1;
   };
 
-  it("disables inlineCss so the sheet is a <link>, not a <style> body", () => {
-    expect(nextConfig.experimental?.inlineCss).toBe(false);
+  it("inlines the app sheet so first paint has no stylesheet round trip", () => {
+    expect(nextConfig.experimental?.inlineCss).toBe(true);
   });
 
   it("does not import globals.css in the root layout (cascade order)", () => {

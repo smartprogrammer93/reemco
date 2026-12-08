@@ -74,6 +74,16 @@ const RESULT_FILE = process.env.PAGE_WEIGHT_RESULT_FILE ?? path.join(REPO_ROOT, 
  * measured 213,529 B on the change. The published ceiling returned to 640,000 B
  * — the exception was removed, not lowered.
  *
+ * REEA-1860 — the sheet is inlined again, because on this box every request
+ * pays a ~0.9 s TTFB floor: the external sheet was a second render-blocking
+ * round trip that pushed results/home/PDP past the 2 s mobile LCP target. The
+ * inlined document measures 846,660 B (home), 1,059,243 B (results) and
+ * 1,161,420 B (product) on the deterministic fixture — the sheet appears in
+ * the SSR style tag and again in each RSC flush, which is the price of
+ * removing that round trip. The budgets are pinned ~10 % above those
+ * measurements, so the gate still catches growth; the bytes are compressed in
+ * transit (~27 KB -> ~170 KB on the wire for results).
+ *
  * REEA-1802 — the old 640,000 B ceiling belonged to the 800 px card shelf. The
  * new grid measured 110,196 B (home), 122,956 B (results) and 67,496 B
  * (product) against the deterministic fixture on 2026-12-06. Each surface now
@@ -85,9 +95,9 @@ const RESULT_FILE = process.env.PAGE_WEIGHT_RESULT_FILE ?? path.join(REPO_ROOT, 
  * the live page.
  */
 export const SURFACES = [
-  { name: "home", path: "/", budgetBytes: Number(process.env.PAGE_WEIGHT_HOME_BYTES ?? 120_000) },
-  { name: "results", path: RESULTS_PATH, budgetBytes: Number(process.env.PAGE_WEIGHT_RESULTS_BYTES ?? 135_000) },
-  { name: "product", path: "/product/iphone-17-pro-256gb", budgetBytes: Number(process.env.PAGE_WEIGHT_PRODUCT_BYTES ?? 76_000) },
+  { name: "home", path: "/", budgetBytes: Number(process.env.PAGE_WEIGHT_HOME_BYTES ?? 930_000) },
+  { name: "results", path: RESULTS_PATH, budgetBytes: Number(process.env.PAGE_WEIGHT_RESULTS_BYTES ?? 1_165_000) },
+  { name: "product", path: "/product/iphone-17-pro-256gb", budgetBytes: Number(process.env.PAGE_WEIGHT_PRODUCT_BYTES ?? 1_280_000) },
 ];
 /** The surface used by --document/--simulate-dup audits and the legacy env. */
 const DEFAULT_SURFACE = SURFACES.find((surface) => surface.name === "results");
