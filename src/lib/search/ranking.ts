@@ -15,7 +15,7 @@ import type { CatalogSearchProduct, CatalogSearchSort } from "./catalog-search";
  *  covers cases/cables/stands; the classes the card audit measured — shells,
  *  keyboards, mice, controllers, racing systems — are named here. */
 const SEARCH_ACCESSORY_RE =
-  /\b(controllers?|gamepads?|joysticks?|racing (?:wheel|system)|steering wheel|charging|headset|earbuds?|disc drive|blu-?ray|gift card|network card|psn card|subscription|wallet|pouch|sleeve|strap|band|camera ring|grip|magic keyboard|keyboards?|\bmouse\b|\bmice\b|mouse ?pad|shell|webcam|cooling fan|tripod|remote)\b/i;
+  /\b(controllers?|gamepads?|joysticks?|racing (?:wheel|system)|steering wheel|charging|headset|earbuds?|earpods?|airpods?|disc drive|blu-?ray|gift card|network card|psn card|subscription|wallet|pouch|sleeve|strap|band|camera ring|grip|magic keyboard|keyboards?|\bmouse\b|\bmice\b|mouse ?pad|shell|webcam|cooling fan|tripod|remote)\b/i;
 
 const SEARCH_GAME_RE = /\b(game|games)\b/i;
 

@@ -90,6 +90,13 @@ export interface SearchQuery {
   category: string | null;
   /** Uppercase identity tokens for `product_identities.normalized`. */
   modelTokens: string[];
+  /** Every curated Latin form this query resolved to. The class guard reads
+   *  these, so "stayer" is known to mean curtains even though the typed word
+   *  never says so. */
+  classTerms: string[];
+  /** The two sides of a comparison query ("a vs b", "مقارنة a و b"), or null.
+   *  A comparison is answered from both sides, never one brand's SKUs. */
+  comparison: string[] | null;
   /** True when the shopper asked for an accessory (so it is not demoted). */
   accessoryQuery: boolean;
   /** Structured facts the shopper stated (screen size, price ceiling, storage)
@@ -177,6 +184,8 @@ function matchPhrase(tokens: readonly string[], index: number): { entry: ReturnT
 interface Analysis {
   groups: TermGroup[];
   expansions: string[];
+  /** Curated Latin forms of every matched entry (the class guard's input). */
+  forms: string[];
   brand: string | null;
   modelBrand: string | null;
   category: string | null;
@@ -191,6 +200,7 @@ function analyzeText(text: string, consumedNumbers: ReadonlySet<string> = new Se
   const priceQuery = /\b(?:under|below|less|than|budget)\b|ارخص|رخيص|سعر/i.test(text);
   const groups: TermGroup[] = [];
   const expansions: string[] = [];
+  const forms: string[] = [];
   let brand: string | null = null;
   let modelBrand: string | null = null;
   let category: string | null = null;
@@ -206,6 +216,7 @@ function analyzeText(text: string, consumedNumbers: ReadonlySet<string> = new Se
       const group = groupOf(alternatives);
       if (group) groups.push(group);
       expansions.push(typed.join(" "));
+      forms.push(...entry.forms);
       if (entry.brand) brand = entry.brand;
       if (entry.modelBrand && !brand) modelBrand = entry.modelBrand;
       if (entry.category && !category) category = entry.category;
@@ -237,13 +248,30 @@ function analyzeText(text: string, consumedNumbers: ReadonlySet<string> = new Se
       if (group) groups.push(group);
     }
   }
-  return { groups, expansions, brand, modelBrand, category, modelIntent };
+  return { groups, expansions, forms, brand, modelBrand, category, modelIntent };
 }
 
 // "X vs Y" and the Arabic "مقارنة X و Y" both ask for two sides. The Arabic
 // conjunction is a split point only when a comparison word is present, so an
 // ordinary "غسالة و نشافة" keeps its own AND groups unless it names one.
-const COMPARISON_SPLIT = /\s+(?:vs\.?|versus|و)\s+|\s+(?:مقارنة|مقارنه)\s+/i;
+const COMPARISON_MARKER = /\bvs\.?\b|\bversus\b|مقارنة|مقارنه/i;
+
+/**
+ * The sides of a comparison query, or an empty array when the shopper did not
+ * ask for one. Each side is searched on its own so both products answer; the
+ * sides are capped at four, the compare table's own limit.
+ */
+export function comparisonSidesOf(raw: string): string[] {
+  if (!COMPARISON_MARKER.test(raw)) return [];
+  const marked = raw
+    .replace(/\bvs\.?\b|\bversus\b/gi, " | ")
+    .replace(/مقارنة|مقارنه/gi, " | ");
+  const sides = marked
+    .split(/\s*\|\s*|\s+و\s+/)
+    .map((side) => side.trim())
+    .filter(Boolean);
+  return sides.length >= 2 ? sides.slice(0, 4) : [];
+}
 
 /**
  * Build the search intent for one shopper query. The caller passes the raw
@@ -272,10 +300,10 @@ export function buildSearchQuery(raw: string): SearchQuery {
   // A comparison query ("oled vs qled", "iphone 17 pro vs 17 pro max") asks
   // for both sides. Requiring every token in one title would zero it; each
   // side is its own AND group and the sides are OR alternatives.
-  const sides = base.split(COMPARISON_SPLIT).map((side) => side.trim()).filter(Boolean);
+  const comparison = comparisonSidesOf(trimmed);
   let tsquery = tsqueryOf(analysis.groups.slice(0, 8));
-  if (sides.length >= 2) {
-    const sideQueries = sides
+  if (comparison.length >= 2) {
+    const sideQueries = comparison
       .map((side) => tsqueryOf(analyzeText(side, consumed).groups.slice(0, 6)))
       .filter(Boolean);
     if (sideQueries.length >= 2) tsquery = sideQueries.join(" | ");
@@ -304,18 +332,19 @@ export function buildSearchQuery(raw: string): SearchQuery {
     (analysis.modelBrand !== null &&
       tokens.some((token) => /\d/.test(token) && !consumed.has(token)));
 
-  const intent: SearchIntent = analysis.brand
+  // A brand filter is the hard guard: a brand-qualified query must not return
+  // another brand. A comparison names two brands, so a single hard filter
+  // would hide one side; both sides answer instead.
+  const effectiveBrand = comparison.length >= 2 ? null : analysis.brand;
+  const effectiveCategory = !effectiveBrand && !modelIntent ? analysis.category : null;
+
+  const intent: SearchIntent = effectiveBrand
     ? "brand"
     : modelIntent
       ? "model"
       : analysis.category
         ? "category"
         : "generic";
-
-  // A brand filter is the hard guard: a brand-qualified query must not return
-  // another brand. The model family brand is a ranking signal only.
-  const effectiveBrand = analysis.brand ?? null;
-  const effectiveCategory = !analysis.brand && !modelIntent ? analysis.category : null;
 
   return {
     raw: trimmed,
@@ -327,6 +356,8 @@ export function buildSearchQuery(raw: string): SearchQuery {
     modelBrand: analysis.modelBrand,
     category: effectiveCategory,
     modelTokens,
+    classTerms: [...new Set(analysis.forms.map((form) => form.toLowerCase()))],
+    comparison: comparison.length >= 2 ? comparison : null,
     accessoryQuery: isAccessoryQuery(base),
     constraints: parsed.constraints,
     tsquery,

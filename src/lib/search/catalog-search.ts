@@ -26,13 +26,9 @@ import { validatedDrops } from "@/lib/catalog/validated-price";
 import { CATEGORY_SURFACES, categoryMatchesTitle } from "@/lib/categories";
 import { renditionUrl } from "@/lib/images/paths";
 import type { MatchReason, ProductScope } from "@/types/product";
-import { homeClassAllows, queryHomeClass } from "./class-guard";
-import {
-  priceMatches,
-  sizeMatches,
-  storageMatches,
-  type QueryConstraints,
-} from "./constraints";
+import { rankComparison } from "./comparison";
+import type { QueryConstraints } from "./constraints";
+import { applyClassGuard, applyConstraints } from "./guards";
 import { buildSearchQuery, type SearchIntent, type SearchQuery } from "./query";
 import {
   brandMatchOf,
@@ -599,49 +595,6 @@ function facetsOf(products: readonly CatalogSearchProduct[]): CatalogSearchFacet
   };
 }
 
-/** Apply the stated constraints to the shelf. A constraint the catalog can
- *  satisfy is honoured; when it cannot, it is relaxed one at a time (price
- *  first, then size) rather than serving a card that ignores the query. The
- *  returned set names the constraints that actually survived. */
-function applyConstraints(
-  products: readonly CatalogSearchProduct[],
-  constraints: QueryConstraints,
-): { products: CatalogSearchProduct[]; applied: QueryConstraints | null } {
-  const variants: QueryConstraints[] = [
-    constraints,
-    { ...constraints, maxPriceKwd: null },
-    { maxPriceKwd: null, sizeInches: null, storage: constraints.storage },
-  ];
-  for (const variant of variants) {
-    if (variant.maxPriceKwd === null && variant.sizeInches === null && variant.storage === null) continue;
-    const kept = products.filter(
-      (product) =>
-        (variant.sizeInches === null ||
-          sizeMatches(product.titleEn, product.specs, variant.sizeInches)) &&
-        (variant.storage === null ||
-          storageMatches(product.titleEn, product.specs, variant.storage)) &&
-        (variant.maxPriceKwd === null || priceMatches(product.lowestTotalKwd, variant.maxPriceKwd)),
-    );
-    if (kept.length > 0) return { products: kept, applied: variant };
-  }
-  return { products: [...products], applied: null };
-}
-
-/** Drop titles whose only home class contradicts the class the shopper named.
- *  When the guard would empty the shelf, the unguarded set answers instead. */
-function applyClassGuard(
-  query: SearchQuery,
-  products: readonly CatalogSearchProduct[],
-): CatalogSearchProduct[] {
-  if (query.category !== "home" || query.accessoryQuery) return [...products];
-  const queryClass = queryHomeClass(query.tokens);
-  if (!queryClass) return [...products];
-  const kept = products.filter((product) =>
-    homeClassAllows(queryClass, product.titleEn, product.titleAr),
-  );
-  return kept.length > 0 ? kept : [...products];
-}
-
 /**
  * Run one catalog search. Read-only; the caller owns the clock.
  */
@@ -662,9 +615,30 @@ export async function searchCatalog(
   const brandFilter = await resolveBrandFilter(db, query);
   const candidateLimit =
     query.intent === "model" ? SEARCH_MODEL_CANDIDATE_LIMIT : SEARCH_CANDIDATE_LIMIT;
-  const candidates = retailer?.storeOnly
-    ? await storeCandidateRows(db, retailer.id, now, candidateLimit)
-    : await candidateRows(db, query, brandFilter, candidateLimit);
+  const comparison = retailer?.storeOnly ? null : query.comparison;
+  const sideOf = new Map<string, number>();
+  let candidates: CandidateRow[];
+  if (comparison) {
+    // Each side is its own candidate set, so a side the OR tsquery would
+    // crowd out still answers. The brand filter stays off: the catalog's own
+    // brand field is not reliable enough to hide a side's product ("Sony
+    // Bravia" TVs are stored under a different brand label).
+    const sets = await Promise.all(
+      comparison.map((side) => candidateRows(db, buildSearchQuery(side), null, candidateLimit)),
+    );
+    candidates = [];
+    sets.forEach((rows, sideIndex) => {
+      for (const row of rows) {
+        if (sideOf.has(row.id)) continue;
+        sideOf.set(row.id, sideIndex);
+        candidates.push(row);
+      }
+    });
+  } else {
+    candidates = retailer?.storeOnly
+      ? await storeCandidateRows(db, retailer.id, now, candidateLimit)
+      : await candidateRows(db, query, brandFilter, candidateLimit);
+  }
   const ids = candidates.map((row) => row.id);
   const [offers, images, allStores] = await Promise.all([
     offerRows(db, ids, now, retailer?.id ?? null),
@@ -689,7 +663,7 @@ export async function searchCatalog(
   for (const row of candidates) {
     const productOffers = offersByProduct.get(row.id);
     if (!productOffers || productOffers.length === 0) continue;
-    if (!inCategoryIntent(query, row.title_en)) continue;
+    if (!comparison && !inCategoryIntent(query, row.title_en)) continue;
     const image = images.get(row.id);
     // The stored flag is the catalog's own decision; the title classifier
     // stays as the fallback for rows the backfill has not reached yet.
@@ -765,7 +739,9 @@ export async function searchCatalog(
           Number(a.lowestPriceKwd) - Number(b.lowestPriceKwd) ||
           a.id.localeCompare(b.id),
       )
-    : sortProducts(guarded, sort, query.accessoryQuery);
+    : comparison && sort === "relevance"
+      ? rankComparison(guarded, sideOf, comparison.length, query.category)
+      : sortProducts(guarded, sort, query.accessoryQuery);
 
   return {
     query: options.query,
