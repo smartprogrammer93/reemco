@@ -18,7 +18,7 @@ import { SHOPIFY_POLITENESS } from "@/lib/retailers/politeness";
 import type { RawProduct } from "@/lib/retailers/types";
 import { matchAttributes, sameSkuForCatalog, isVariantOf } from "@/lib/match/attributes";
 import { codesAgree, normalizeIdentity } from "@/lib/match/identity";
-import { MATCHER_VERSION, integrityViolations, rematchCatalog, rematchPreRebuildOffers } from "@/lib/match/rematch";
+import { MATCHER_VERSION, integrityViolations, rematchCatalog, rematchPreRebuildOffers, splitAxisMixes } from "@/lib/match/rematch";
 import { isBundleTitle, variantAxesConflict, variantAxesOf } from "@/lib/match/variant";
 
 let db: PgliteDb;
@@ -409,6 +409,22 @@ describe("live over-merges", () => {
     const eight = await store(blinkId, raw("Samsung Washer 8kg WA80F18B9BGK", { identities: gtin }));
     const eighteen = await store(quadraId, raw("Samsung Washer 18kg WA80F18B9BGK", { identities: gtin }));
     expect(eight.productId).not.toBe(eighteen.productId);
+  });
+
+  it("splits a generic-title row that absorbed size variants", async () => {
+    await store(blinkId, raw("Heinz Tomato Ketchup"));
+    await store(quadraId, raw("Heinz Tomato Ketchup 1.35 kg"));
+    await store(luluId, raw("Heinz Tomato Ketchup 2 x 567 g"));
+    expect((await integrityViolations(db)).capacity_mix).toBe(1);
+    const split = await splitAxisMixes(db, {});
+    expect(split.moved).toBeGreaterThan(0);
+    expect(await integrityViolations(db)).toEqual({
+      capacity_mix: 0,
+      storage_mix: 0,
+      model_mix: 0,
+      size_mix: 0,
+      bundle_mix: 0,
+    });
   });
 
   it("rebuilds a snapshot of the board's live cases to integrity 0", async () => {

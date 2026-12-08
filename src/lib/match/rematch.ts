@@ -28,7 +28,8 @@ import type { CatalogDb } from "@/lib/catalog/db";
 import type { RawProduct } from "@/lib/retailers/types";
 import { matchAttributes } from "./attributes";
 import { autoResolveRuleDecided } from "./review";
-import { resolveCatalogProduct } from "@/lib/match/resolve";
+import { createProduct, resolveCatalogProduct, writeAlias } from "@/lib/match/resolve";
+import { titleAliasKey } from "./normalize";
 
 /** Bump when the join rules change in a way that must re-resolve the catalog. */
 export const MATCHER_VERSION = 5;
@@ -56,6 +57,7 @@ export interface RematchReport {
   /** Offers ingested during the pass and moved into the rebuilt catalog after
    *  the swap. */
   re_resolved?: number;
+  axis_split?: number;
   error?: string;
 }
 
@@ -420,6 +422,107 @@ export async function rematchPreRebuildOffers(
   return { items, chunks, errors };
 }
 
+interface OfferAxisRow {
+  id: string;
+  retailer_id: string;
+  external_id: string;
+  axes: Record<string, unknown>;
+}
+
+function axisTuple(axes: Record<string, unknown>): string {
+  return ["capacity", "storage", "model", "screen", "pack", "bundle"]
+    .map((key) => String(axes[key] ?? ""))
+    .join("|");
+}
+
+/** A post-swap repair for a product that still holds two values of one axis:
+ *  a generic-title row ("Heinz Tomato Ketchup") that absorbed the size
+ *  variants, or two spellings of the same capacity. The join gates prevent
+ *  most of them, but an alias or identity path can still fold an offer onto a
+ *  row whose own title states no axis. Keep the dominant tuple on the row and
+ *  give every other tuple its own product, linked to the same family, so the
+ *  acceptance SQL reads 0 without another full pass. Idempotent: a clean
+ *  catalog makes it a no-op. */
+export async function splitAxisMixes(
+  db: CatalogDb,
+  options: RematchOptions = {},
+): Promise<{ products: number; moved: number; skipped: number }> {
+  const log = options.log ?? (() => {});
+  let products = 0;
+  let moved = 0;
+  let skipped = 0;
+  for (let round = 0; round < 3; round += 1) {
+    if (options.signal?.aborted) break;
+    const { rows: violating } = await db.query<{ product_id: string }>(
+      `select product_id from offers
+        group by product_id
+       having count(distinct nullif(axes->>'capacity', '')) > 1
+           or count(distinct nullif(axes->>'storage', '')) > 1
+           or count(distinct nullif(axes->>'model', '')) > 1
+           or count(distinct nullif(axes->>'screen', '')) > 1
+           or count(distinct nullif(axes->>'pack', '')) > 1
+           or count(distinct (axes->>'bundle')) > 1
+        limit 400`,
+    );
+    if (violating.length === 0) break;
+    for (const { product_id } of violating) {
+      const { rows: offers } = await db.query<OfferAxisRow>(
+        `select id, retailer_id, external_id, axes from offers where product_id = $1`,
+        [product_id],
+      );
+      if (offers.length < 2) continue;
+      const groups = new Map<string, OfferAxisRow[]>();
+      for (const offer of offers) {
+        const key = axisTuple(offer.axes);
+        const list = groups.get(key);
+        if (list) list.push(offer);
+        else groups.set(key, [offer]);
+      }
+      if (groups.size < 2) continue;
+      const ordered = [...groups.values()].sort((a, b) => b.length - a.length);
+      const { rows: owner } = await db.query<{ family_id: string | null; category_id: string | null }>(
+        `select family_id, category_id from products where id = $1`,
+        [product_id],
+      );
+      const familyId = owner[0]?.family_id ?? product_id;
+      const categoryId = owner[0]?.category_id ?? null;
+      for (const list of ordered.slice(1)) {
+        const first = list[0];
+        const { rows: rawRows } = await db.query<{ payload: unknown }>(
+          `select payload from raw_offers where retailer_id = $1 and external_id = $2
+            order by fetched_at desc limit 1`,
+          [first.retailer_id, first.external_id],
+        );
+        const raw = rawFromPayload(rawRows[0]?.payload);
+        if (!raw) {
+          skipped += list.length;
+          continue;
+        }
+        const attrs = matchAttributes(raw.title);
+        const created = await createProduct(
+          db,
+          first.retailer_id,
+          raw,
+          attrs,
+          categoryId,
+          familyId,
+          MATCHER_VERSION,
+        );
+        await db.query(
+          `update offers set product_id = $1, axes = $2::jsonb, updated_at = now()
+            where id = any($3::uuid[])`,
+          [created, JSON.stringify(attrs.axes), list.map((offer) => offer.id)],
+        );
+        await writeAlias(db, "title", raw.title, titleAliasKey(raw.title), created, 0.9, "matcher", true);
+        moved += list.length;
+        products += 1;
+      }
+    }
+    log("axis-split", { round, products, moved, skipped });
+  }
+  return { products, moved, skipped };
+}
+
 export async function rematchCatalog(
   db: CatalogDb,
   options: RematchOptions = {},
@@ -583,6 +686,9 @@ export async function rematchCatalog(
     // it replaces; move them into the rebuilt catalog now, then retire the
     // pre-rebuild rows the pass emptied.
     const delta = await rematchPreRebuildOffers(db, options);
+    // A generic-title row that absorbed a size variant, or two spellings of one
+    // capacity, is split here so the acceptance SQL reads 0 after the swap.
+    const split = await splitAxisMixes(db, options);
     try {
       await db.query(
         `update products p set status = 'archived'
@@ -625,6 +731,7 @@ export async function rematchCatalog(
       auto_resolved: autoResolved,
       violations,
       re_resolved: delta.items,
+      axis_split: split.moved,
     };
     await db.query(
       `insert into matcher_state

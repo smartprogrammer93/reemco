@@ -238,7 +238,7 @@ async function findPairDecision(
   return rows[0]?.product_id ?? null;
 }
 
-async function writeAlias(
+export async function writeAlias(
   db: CatalogDb,
   kind: "title" | "llm",
   alias: string,
@@ -464,7 +464,7 @@ function joinConfidence(a: MatchAttributes, b: MatchAttributes): number {
   return 0.7;
 }
 
-async function createProduct(
+export async function createProduct(
   db: CatalogDb,
   retailerId: string,
   raw: RawProduct,

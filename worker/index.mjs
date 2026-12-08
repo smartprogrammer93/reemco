@@ -80,7 +80,7 @@ const [
     requeueStaleImageFailures,
     requeueImagesForAliasedHosts,
   },
-  { runMatcherRematchIfNeeded },
+  { runMatcherRematchIfNeeded, splitAxisMixes },
   { closeOrphanedRuns },
   { dispatchPriceAlerts },
   { sendWeeklyDigest },
@@ -391,6 +391,14 @@ async function main() {
           items: report.items,
           reResolved: report.re_resolved,
         });
+        await rebuildProductStats(db, log);
+      }
+      // A row that still holds two values of one variant axis (a generic title
+      // that absorbed size variants) is split here. It is idempotent, so a
+      // clean catalog makes it a no-op.
+      const split = await splitAxisMixes(db, { log, signal: shutdown.signal });
+      if (split.moved > 0) {
+        log("axis-split-done", split);
         await rebuildProductStats(db, log);
       }
     } catch (error) {
