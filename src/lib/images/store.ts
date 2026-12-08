@@ -28,7 +28,7 @@ import path from "node:path";
 import sharp from "sharp";
 import type { Metadata } from "sharp";
 import type { CatalogDb } from "@/lib/catalog/db";
-import { REEMCO_USER_AGENT } from "@/lib/retailers/politeness";
+import { IMAGE_PROXY_USER_AGENT } from "@/lib/image-proxy";
 import { IMAGE_WIDTHS, renditionFileName } from "@/lib/images/paths";
 import { assertPublicImageUrl, ImageUrlError, type AddressResolver } from "@/lib/images/url";
 
@@ -47,7 +47,28 @@ export const PER_HOST_IMAGE_CONCURRENCY = 2;
 /** Minimum gap between two request starts to one image host (5/s). */
 export const PER_HOST_IMAGE_MIN_GAP_MS = 200;
 
-const USER_AGENT = REEMCO_USER_AGENT;
+/**
+ * The identity retailer CDNs accept. The minimal `Mozilla/5.0 (compatible; …)`
+ * pattern is answered 403 by Cloudflare from the box (the same finding that
+ * made Home Centre lead with a browser identity), while the full Chrome string
+ * the app image proxy already presents reads the same photo. This is the
+ * identity of an `<img>` load, not a catalog crawl, so it stays a browser.
+ */
+const USER_AGENT = IMAGE_PROXY_USER_AGENT;
+
+/** The headers a browser sends for an `<img>` load, so a bot-scored edge
+ *  sees an image request rather than a bare API client. */
+const IMAGE_REQUEST_HEADERS: Record<string, string> = {
+  accept: "image/avif,image/webp,image/apng,image/*,*/*;q=0.8",
+  "accept-language": "en-US,en;q=0.9",
+  "sec-ch-ua": '"Chromium";v="128", "Not;A=Brand";v="24", "Google Chrome";v="128"',
+  "sec-ch-ua-mobile": "?0",
+  "sec-ch-ua-platform": '"Windows"',
+  "sec-fetch-dest": "image",
+  "sec-fetch-mode": "no-cors",
+  "sec-fetch-site": "cross-site",
+  "user-agent": USER_AGENT,
+};
 
 /** Where the ingest worker writes renditions. Compose mounts the images volume here. */
 export function imageDir(): string {
@@ -124,11 +145,7 @@ export async function fetchImageBytes(
     let response: Response;
     try {
       response = await fetchImpl(url.toString(), {
-        headers: {
-          accept: "image/avif,image/webp,image/apng,image/*,*/*;q=0.8",
-          "accept-language": "en-US,en;q=0.9",
-          "user-agent": USER_AGENT,
-        },
+        headers: IMAGE_REQUEST_HEADERS,
         redirect: "manual",
         cache: "no-store",
         signal: AbortSignal.timeout(Math.max(1, timeoutMs)),
