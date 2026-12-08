@@ -231,10 +231,18 @@ describe("groupHits integration — samsung galaxy acceptance vector", () => {
     expect(offers.some((o) => o.price === 154.9)).toBe(false);
     expect(offers.every((o) => o.sanity?.status !== "flagged")).toBe(true);
 
-    const a57 = products.find((p) => (p.offers ?? []).some((o) => o.price === 154.9));
-    expect(a57).toBeTruthy();
-    expect(a57!.productId).not.toBe(fold7!.productId);
-    expect((a57!.offers ?? []).filter((o) => o.price === 154.9)).toHaveLength(2);
+    // Matcher v4 treats colour as a hard axis, so the Navy and Blue A57 rows
+    // are separate cards rather than one partial-identity card. The point of
+    // this vector is unchanged: neither cheap row rides the Fold7 card.
+    const a57Cards = products.filter((p) => (p.offers ?? []).some((o) => o.price === 154.9));
+    expect(a57Cards.length).toBeGreaterThan(0);
+    expect(a57Cards.every((p) => p.productId !== fold7!.productId)).toBe(true);
+    expect(
+      a57Cards.reduce(
+        (count, p) => count + (p.offers ?? []).filter((o) => o.price === 154.9).length,
+        0,
+      ),
+    ).toBe(2);
 
     const { best } = visibleShelfOffers(fold7!, HOME_MARKET);
     expect(best?.price).toBe(389.9);

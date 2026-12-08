@@ -405,11 +405,14 @@ describe("ingest worker", () => {
     const second: RetailerSource = { ...blinkSource, slug: "blink-two", name: "Blink Two" };
     await registerSources(db, [blinkSource, second]);
     await enqueueDueJobs(db, { now: new Date("2026-12-06T09:00:00Z") });
+    let clock = 0;
     const outcomes = await runDueJobs(db, [blinkSource, second], {
       maxJobs: 2,
       fetchImpl,
-      sleep: async () => {},
-      politenessNow: () => 0,
+      sleep: async (ms) => {
+        clock += ms;
+      },
+      politenessNow: () => clock,
     });
 
     expect(outcomes.map((outcome) => outcome.retailer).sort()).toEqual(["blink", "blink-two"]);

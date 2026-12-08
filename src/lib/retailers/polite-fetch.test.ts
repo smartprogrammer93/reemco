@@ -255,6 +255,23 @@ describe("createPoliteFetcher", () => {
     expect(sleeps).toContain(5000);
   });
 
+  it("does not spin when the clock ignores the injected sleep", async () => {
+    let sleeps = 0;
+    const fetcher = createPoliteFetcher({
+      politeness: resolvePoliteness({ minGapMs: 5000, requestsPerMinute: 10, respectRobotsTxt: true }),
+      fetchImpl: async (url) => (url.endsWith("/robots.txt") ? response("") : response("{}")),
+      sleep: async () => {
+        sleeps += 1;
+      },
+      now: () => 0,
+    });
+    const res = await fetcher.fetch("https://example.kw/products.json");
+    // One computed wait, then proceed: a frozen clock must not turn the
+    // pacing loop into an endless microtask loop.
+    expect(res.status).toBe(200);
+    expect(sleeps).toBe(1);
+  });
+
   it("keeps a caller-supplied abort while adding the request bound", async () => {
     const controller = new AbortController();
     let seen: AbortSignal | null | undefined;
