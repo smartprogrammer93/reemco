@@ -74,7 +74,7 @@ const [
   { enqueueDueJobs, releaseOrphanedJobs },
   { runDueJobs, registerSources, backfillCommercialPolicies, backfillPriceRules },
   { registeredSources },
-  { processPendingImages, requeueTransientImageFailures },
+  { processPendingImages, requeueTransientImageFailures, requeueImagesForAliasedHosts },
   { runMatcherRematchIfNeeded },
   { closeOrphanedRuns },
   { dispatchPriceAlerts },
@@ -169,12 +169,25 @@ const IMAGE_BATCH = 200;
 const IMAGE_CONCURRENCY = 6;
 /** How often a transient image failure (502/429/timeout) gets another try. */
 const IMAGE_REQUEUE_EVERY_MS = 30 * 60 * 1000;
-async function drainImages(db, batches) {
+
+/** Per-retailer image-host moves, keyed by slug; the adapter declares them. */
+function imageHostAliases(sources) {
+  const aliases = {};
+  for (const source of sources) {
+    if (source.imageUrlAliases && Object.keys(source.imageUrlAliases).length > 0) {
+      aliases[source.slug] = source.imageUrlAliases;
+    }
+  }
+  return aliases;
+}
+
+async function drainImages(db, batches, aliases) {
   const totals = { batches: 0, stored: 0, retry: 0, failed: 0, pending: 0, bytes: 0 };
   for (let i = 0; i < batches; i++) {
     const result = await processPendingImages(db, {
       batchSize: IMAGE_BATCH,
       concurrency: IMAGE_CONCURRENCY,
+      imageUrlAliases: aliases,
       log,
     });
     totals.batches += 1;
@@ -210,6 +223,7 @@ async function main() {
   const sources = registeredSources();
   await registerSources(db, sources);
   log("sources-registered", { sources: sources.map((source) => source.slug) });
+  const imageAliases = imageHostAliases(sources);
   // Store-wide delivery, payment and warranty rules the retailers publish,
   // applied to offers stored before the rule was recorded. Sweeps keep them
   // current from here on; this closes the gap without waiting a day.
@@ -237,7 +251,8 @@ async function main() {
     await enqueueDueJobs(db, SCHEDULE_OPTIONS);
     const outcomes = await runDueJobs(db, sources, { maxJobs: 1 });
     log("jobs-done", { outcomes });
-    log("images-done", await drainImages(db, 1));
+    log("image-hosts-requeued", { rows: await requeueImagesForAliasedHosts(db, imageAliases) });
+    log("images-done", await drainImages(db, 1, imageAliases));
     log(
       "enrichment-done",
       await backfillEnrichment(db, {
@@ -281,7 +296,8 @@ async function main() {
 
   // The image job on its own: download and store every pending image URL.
   if (mode === "--images") {
-    const result = await drainImages(db, Number(process.env.REEMCO_IMAGE_BATCHES || 1000));
+    log("image-hosts-requeued", { rows: await requeueImagesForAliasedHosts(db, imageAliases) });
+    const result = await drainImages(db, Number(process.env.REEMCO_IMAGE_BATCHES || 1000), imageAliases);
     log("images-done", result);
     await db.close();
     return;
@@ -294,6 +310,10 @@ async function main() {
   // not the hours-long matcher pass below.
   await rebuildProductStats(db, log);
   log("worker-started", { sources: sources.length });
+  // A retailer that moved its image CDN left earlier rows failed on a host
+  // that no longer resolves; put those rows back in the queue once. The fetch
+  // uses the live host, and the stored `source_url` keeps matching the card.
+  log("image-hosts-requeued", { rows: await requeueImagesForAliasedHosts(db, imageAliases) });
   // This process is the only long-running ingest worker, so a `running` run or
   // job here was left by a killed predecessor. Close the run as partial so
   // /admin/ingest shows a finished run with its counters instead of one frozen
@@ -361,7 +381,7 @@ async function main() {
           imageState.requeued += requeued;
           log("images-requeued", { requeued });
         }
-        const result = await drainImages(db, 1);
+        const result = await drainImages(db, 1, imageAliases);
         imageState.stored = result.stored;
         imageState.pending = result.pending;
         imageState.failed = result.failed;

@@ -236,10 +236,35 @@ export async function renderAndWrite(
   return { sha, renditions, width: metadata.width, height: metadata.height, contentType };
 }
 
+/**
+ * The URL the worker fetches for a stored row. A retailer that renamed its
+ * image CDN keeps publishing the retired host; the adapter declares the move
+ * (`RetailerSource.imageUrlAliases`) and the same path is fetched from the
+ * current host. The `images.source_url` column keeps the published URL, so
+ * the card's source lookup still matches what the ingester stored.
+ */
+export function imageFetchUrl(
+  sourceUrl: string,
+  aliases?: Readonly<Record<string, string>>,
+): string {
+  if (!aliases) return sourceUrl;
+  try {
+    const parsed = new URL(sourceUrl);
+    const liveHost = aliases[parsed.hostname];
+    if (!liveHost) return sourceUrl;
+    parsed.hostname = liveHost;
+    return parsed.toString();
+  } catch {
+    return sourceUrl;
+  }
+}
+
 export interface PendingImageRow {
   id: string;
   product_id: string;
   retailer_id: string;
+  /** The retailer's catalog slug, so the worker can apply its host aliases. */
+  retailer_slug: string;
   source_url: string;
   position: number;
   attempts: number;
@@ -249,6 +274,8 @@ export interface ImageStoreOptions extends ImageFetchOptions {
   dir?: string;
   now?: () => Date;
   log?: (message: string, data?: Record<string, unknown>) => void;
+  /** Per-retailer image-host moves, keyed by retailer slug. */
+  imageUrlAliases?: Readonly<Record<string, Readonly<Record<string, string>>>>;
 }
 
 /**
@@ -262,8 +289,9 @@ export async function storeImageRow(
   options: ImageStoreOptions = {},
 ): Promise<"stored" | "retry" | "failed"> {
   const log = options.log;
+  const fetchUrl = imageFetchUrl(row.source_url, options.imageUrlAliases?.[row.retailer_slug]);
   try {
-    const { bytes, contentType } = await fetchImageBytes(row.source_url, options);
+    const { bytes, contentType } = await fetchImageBytes(fetchUrl, options);
     const rendered = await renderAndWrite(bytes, contentType, options.dir ?? imageDir());
     const renditions = rendered.renditions;
     const total = Object.values(renditions).reduce((sum, value) => sum + value, 0);
@@ -301,8 +329,9 @@ export async function storeImageRow(
     );
     log?.(exhausted ? "image-failed" : "image-retry", {
       image: row.id,
-      retailer: row.retailer_id,
+      retailer: row.retailer_slug,
       url: row.source_url,
+      ...(fetchUrl !== row.source_url ? { fetchUrl } : {}),
       attempts: row.attempts,
       reason,
     });
@@ -343,6 +372,48 @@ export async function requeueTransientImageFailures(
   return rows.length;
 }
 
+function escapeRegex(value: string): string {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
+/**
+ * Re-queue the rows a retailer's image-host move made unreachable. A source
+ * that renamed its CDN left its earlier rows failed on a host that no longer
+ * resolves; those failures say nothing about the product photo. Once, at
+ * worker start, every failed row whose published URL still names a retired
+ * host goes back to pending, and `storeImageRow` fetches it from the live
+ * host. Rows already stored or pending are untouched, so a restart does not
+ * restart the work.
+ */
+export async function requeueImagesForAliasedHosts(
+  db: CatalogDb,
+  aliases: Readonly<Record<string, Readonly<Record<string, string>>>>,
+): Promise<number> {
+  let total = 0;
+  for (const [slug, hosts] of Object.entries(aliases)) {
+    const retired = Object.keys(hosts);
+    if (retired.length === 0) continue;
+    const pattern = `//(${retired.map(escapeRegex).join("|")})/`;
+    const { rows } = await db.query<{ count: number }>(
+      `with updated as (
+         update images i
+            set status = 'pending', attempts = 0, claimed_at = null,
+                last_error = null, requeued_at = now()
+           from retailers r
+          where i.retailer_id = r.id
+            and r.slug = $1
+            and i.status = 'failed'
+            and i.source_url ~ $2
+          returning i.id
+       )
+       select count(*)::int as count from updated`,
+      [slug, pattern],
+    );
+    total += rows[0]?.count ?? 0;
+  }
+  return total;
+}
+
 export interface ImageBatchOptions extends ImageStoreOptions {
   batchSize?: number;
   concurrency?: number;
@@ -364,16 +435,20 @@ export async function claimPendingImages(
   batchSize: number,
 ): Promise<PendingImageRow[]> {
   const { rows } = await db.query<PendingImageRow>(
-    `update images set claimed_at = now(), attempts = attempts + 1
-      where id in (
-        select id from images
-         where status = 'pending'
-           and (claimed_at is null or claimed_at < now() - ($2 || ' minutes')::interval)
-         order by position asc, created_at asc
-         limit $1
-         for update skip locked
-      )
-      returning id, product_id, retailer_id, source_url, position, attempts`,
+    `update images i
+        set claimed_at = now(), attempts = i.attempts + 1
+       from retailers r
+      where r.id = i.retailer_id
+        and i.id in (
+          select id from images
+           where status = 'pending'
+             and (claimed_at is null or claimed_at < now() - ($2 || ' minutes')::interval)
+           order by position asc, created_at asc
+           limit $1
+           for update skip locked
+        )
+      returning i.id, i.product_id, i.retailer_id, r.slug as retailer_slug,
+                i.source_url, i.position, i.attempts`,
     [batchSize, String(IMAGE_CLAIM_LEASE_MINUTES)],
   );
   return rows;

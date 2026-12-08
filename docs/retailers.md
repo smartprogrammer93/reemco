@@ -288,6 +288,12 @@ Source notes:
   as a fallback for a product that sits in no leaf). The variant barcodes in
   `simple_products` are stored as GTINs only when the check digit validates;
   the shop SKU stays a global MPN when it looks like a manufacturer style code.
+  Its records still name the retired image host `media.6thstreet.com`, which has
+  no DNS record; the storefront's own page preconnects to `media.6media.me`,
+  which serves the same catalogue paths (sampled 20/20, image/jpeg). The parser
+  rewrites the host and the retired cached path, and the source declares the
+  host move as `imageUrlAliases` so the image worker can recover rows stored
+  before the rename without re-sweeping 22,521 offers.
 - **Ooredoo Kuwait:** the listing cards show the monthly instalment (`KD 35
   /Month`) even on the "Cash" categories, so the card amount is never used as
   the offer price. The product page's own `pprice_gtm` is the outright cash

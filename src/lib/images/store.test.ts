@@ -13,7 +13,13 @@ import sharp from "sharp";
 import { applyMigrations } from "@/lib/catalog/migrate";
 import { createPgliteCatalogDb, type PgliteDb } from "@/lib/catalog/pglite";
 import { renditionFileName, renditionUrl } from "@/lib/images/paths";
-import { claimPendingImages, processPendingImages, requeueTransientImageFailures } from "@/lib/images/store";
+import {
+  claimPendingImages,
+  imageFetchUrl,
+  processPendingImages,
+  requeueImagesForAliasedHosts,
+  requeueTransientImageFailures,
+} from "@/lib/images/store";
 import type { AddressResolver } from "@/lib/images/url";
 
 let db: PgliteDb;
@@ -139,6 +145,56 @@ describe("P1.6 — fetch once, store WebP, record provenance", () => {
       [first],
     );
     expect(stillPending.rows[0].count).toBe(0);
+  });
+});
+
+describe("P1.6 — a retailer's image-host move", () => {
+  const aliases = { blink: { "media.6thstreet.com": "media.6media.me" } };
+
+  it("fetches the live host while keeping the published source URL as provenance", async () => {
+    const published = "https://media.6thstreet.com/media/catalog/product/a/b/photo.png";
+    const imageId = await addImage(published);
+    const fetchMock = vi.fn(async (_url: string, _init?: RequestInit) => response(await photo()));
+
+    const result = await processPendingImages(db, {
+      batchSize: 5,
+      dir,
+      fetchImpl: fetchMock,
+      resolve: publicResolver,
+      imageUrlAliases: aliases,
+    });
+    expect(result.stored).toBe(1);
+    expect(fetchMock.mock.calls[0]?.[0]).toBe(
+      "https://media.6media.me/media/catalog/product/a/b/photo.png",
+    );
+    const row = await db.query<{ status: string; source_url: string }>(
+      "select status, source_url from images where id = $1",
+      [imageId],
+    );
+    expect(row.rows[0].status).toBe("stored");
+    expect(row.rows[0].source_url).toBe(published);
+  });
+
+  it("requeues only the failed rows whose host the retailer retired", async () => {
+    const retired = await addImage("https://media.6thstreet.com/media/catalog/product/a/b/photo.png");
+    const healthy = await addImage("https://cdn.shopify.com/s/files/1/2/photo.png");
+    await db.query("update images set status = 'failed', attempts = 3, last_error = 'network'");
+
+    const requeued = await requeueImagesForAliasedHosts(db, aliases);
+    expect(requeued).toBe(1);
+    const rows = await db.query<{ id: string; status: string; attempts: number }>(
+      "select id, status, attempts from images order by id",
+    );
+    const byId = new Map(rows.rows.map((row) => [row.id, row]));
+    expect(byId.get(retired)?.status).toBe("pending");
+    expect(byId.get(retired)?.attempts).toBe(0);
+    expect(byId.get(healthy)?.status).toBe("failed");
+  });
+
+  it("leaves a URL alone when its host has no alias", () => {
+    expect(imageFetchUrl("https://cdn.shopify.com/a.png", aliases.blink)).toBe(
+      "https://cdn.shopify.com/a.png",
+    );
   });
 });
 

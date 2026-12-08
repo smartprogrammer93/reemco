@@ -198,6 +198,13 @@ export interface RetailerSource {
    */
   incremental?: boolean;
   /**
+   * Image-host moves this retailer has made. A source that renamed its CDN
+   * keeps publishing the retired host in its feed; the image worker fetches
+   * the same path from the current host, and the catalog keeps the published
+   * URL as provenance. Keys are the retired hostnames, values the live ones.
+   */
+  imageUrlAliases?: Readonly<Record<string, string>>;
+  /**
    * Incremental sweep: only the items the source changed since `since`.
    * Optional; the worker falls back to `listProducts` when it is absent.
    */

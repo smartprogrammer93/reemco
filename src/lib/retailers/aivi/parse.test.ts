@@ -21,13 +21,42 @@ describe("aivi parse", () => {
     expect(sandals?.fetchedAt.toISOString()).toBe("2026-12-08T00:30:00.000Z");
   });
 
-  it("keeps the gallery and normalizes the protocol-relative image host", () => {
+  it("keeps the gallery and points it at the live image CDN", () => {
     const items = parseAiviHits(fixture("index.json"), options);
     for (const item of items) {
       expect(item.imageUrls.length).toBeGreaterThan(0);
-      for (const url of item.imageUrls) expect(url.startsWith("https://")).toBe(true);
+      for (const url of item.imageUrls) {
+        expect(url.startsWith("https://")).toBe(true);
+        expect(new URL(url).hostname).toBe("media.6media.me");
+        expect(url).not.toContain("/cache/");
+      }
     }
-    expect(items[0].imageUrls[0]).toContain("media.6thstreet.com");
+    // The gallery's original path is preferred over the retired cached path.
+    expect(items[0].imageUrls[0]).toBe(
+      "https://media.6media.me/media/catalog/product/b/k/bkmadr-128163-bkblack-760x850.jpg",
+    );
+  });
+
+  it("recovers a record that only publishes a cached image path", () => {
+    const [item] = parseAiviHits(
+      {
+        nbHits: 1,
+        hits: [
+          {
+            name: "Only cached",
+            url: "https://en-kw.aivi.com/only-cached.html",
+            objectID: "9",
+            price: [{ KWD: { default: 3 } }],
+            image_url:
+              "//media.6thstreet.com/media/catalog/product/cache/image/311x348/beff4985b56e3afdbeabfc89641a4582/o/n/only-cached-760x850.jpg",
+          },
+        ],
+      },
+      options,
+    );
+    expect(item?.imageUrls).toEqual([
+      "https://media.6media.me/media/catalog/product/o/n/only-cached-760x850.jpg",
+    ]);
   });
 
   it("records the SKU, the variant barcode as a GTIN and the Algolia object id", () => {
@@ -77,7 +106,7 @@ describe("aivi parse", () => {
     expect(items[0].title).toBe('"Jordan" Short Sleeve T-Shirt - Black');
     expect(items[0].priceKwd).toBe("159.000");
     expect(items[0].inStock).toBe(false);
-    expect(items[0].imageUrls[0]).toContain("media.6thstreet.com");
+    expect(items[0].imageUrls[0]).toContain("media.6media.me");
   });
 
   it("parses a page that mixes the array and the object price shapes", () => {

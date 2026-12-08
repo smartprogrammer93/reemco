@@ -74,20 +74,47 @@ function kwdPrice(hit: AiviHit): { price: string; wasPrice?: string } | null {
   return null;
 }
 
+/**
+ * The image CDN the Kuwait storefront publishes today. Its records still name
+ * the retired `media.6thstreet.com` host, which has no DNS A record; the same
+ * catalogue paths are served from `media.6media.me` (the host the storefront's
+ * own page preconnects to). Adapters declare the host move, so the image
+ * worker can also recover rows stored before the rename.
+ */
+export const AIVI_IMAGE_HOST_ALIASES: Readonly<Record<string, string>> = {
+  "media.6thstreet.com": "media.6media.me",
+};
+
+/** The old cached-image path (`/cache/image/311x348/<hash>/…`) is gone on the
+ *  new host; the original product path is what it serves. */
+const CACHED_IMAGE_PATH = /^\/media\/catalog\/product\/cache\/(?:image|small_image|thumbnail)\/\d+x\d+\/[a-f0-9]+\//i;
+
+function liveImageUrl(raw: string): string | null {
+  const absolute = raw.startsWith("//") ? `https:${raw}` : raw;
+  try {
+    const parsed = new URL(absolute);
+    if (parsed.protocol !== "https:" && parsed.protocol !== "http:") return null;
+    const liveHost = AIVI_IMAGE_HOST_ALIASES[parsed.hostname];
+    if (liveHost) parsed.hostname = liveHost;
+    parsed.pathname = parsed.pathname.replace(CACHED_IMAGE_PATH, "/media/catalog/product/");
+    return parsed.toString();
+  } catch {
+    return null;
+  }
+}
+
 function imageUrls(hit: AiviHit): string[] {
   const out: string[] = [];
   const add = (raw: unknown) => {
     if (typeof raw !== "string" || !raw.trim()) return;
-    const url = raw.startsWith("//") ? `https:${raw}` : raw;
-    try {
-      const parsed = new URL(url);
-      if (parsed.protocol === "https:" || parsed.protocol === "http:") out.push(parsed.toString());
-    } catch {
-      // A malformed image URL is not an offer defect; the next image is used.
-    }
+    const url = liveImageUrl(raw);
+    if (url) out.push(url);
   };
-  add(hit.image_url);
+  // The gallery holds the original product photos the live CDN serves. The
+  // cached thumbnail paths are listed after it so a record without a gallery
+  // still yields its original image.
   for (const url of hit.gallery_images ?? []) add(url);
+  add(hit.image_url);
   for (const url of Object.values(hit.images_data ?? {})) add(url);
   return [...new Set(out)].slice(0, 12);
 }
