@@ -29,6 +29,7 @@ import sharp from "sharp";
 import type { Metadata } from "sharp";
 import type { CatalogDb } from "@/lib/catalog/db";
 import { BROWSER_HINTS, BROWSER_UA } from "@/lib/retailers/headless";
+import { egressAgent, egressFetch, type Egress } from "@/lib/retailers/egress";
 import { IMAGE_WIDTHS, renditionFileName } from "@/lib/images/paths";
 import { assertPublicImageUrl, ImageUrlError, type AddressResolver } from "@/lib/images/url";
 
@@ -84,8 +85,16 @@ export interface ImageFetchOptions {
   referer?: string;
   /** Solved Cloudflare clearance cookies, keyed by image hostname. */
   cookies?: Readonly<Record<string, string>>;
+  /** The row's retailer, so the browser fetch uses that store's context. */
+  retailer?: string;
+  /** The store's declared egress; a blocked image host is fetched through it. */
+  egress?: Egress;
   /** Last resort: fetch the bytes through a real browser. */
-  browserFetch?: (url: string) => Promise<{ bytes: Buffer; contentType: string } | null>;
+  browserFetch?: (
+    url: string,
+    retailer?: string,
+    egress?: Egress,
+  ) => Promise<{ bytes: Buffer; contentType: string } | null>;
 }
 
 export class ImageStoreError extends Error {
@@ -211,7 +220,7 @@ export async function fetchImageBytes(
       // (DNS, a TLS reset, a stalled socket) never answers a plain fetch. The
       // browser may still load the same URL, so ask it before failing the row.
       if (options.browserFetch) {
-        const fetched = await options.browserFetch(url.toString()).catch(() => null);
+        const fetched = await options.browserFetch(url.toString(), options.retailer, options.egress).catch(() => null);
         if (fetched) {
           const type = fetched.contentType.startsWith("image/")
             ? fetched.contentType
@@ -238,7 +247,7 @@ export async function fetchImageBytes(
     }
     if (response.status === 403 && options.browserFetch) {
       await response.body?.cancel().catch(() => {});
-      const fetched = await options.browserFetch(url.toString());
+      const fetched = await options.browserFetch(url.toString(), options.retailer, options.egress);
       if (fetched) {
         const type = fetched.contentType.startsWith("image/")
           ? fetched.contentType
@@ -415,6 +424,26 @@ export interface ImageStoreOptions extends ImageFetchOptions {
   imageUrlRewrites?: Readonly<Record<string, (url: string) => string | null>>;
   /** Per-retailer page URLs to send as the image Referer, keyed by slug. */
   imageReferers?: Readonly<Record<string, string>>;
+  /**
+   * Per-retailer egress opt-in, keyed by slug. A store whose edge refuses the
+   * box's own address (Boutiqaat, Ace Hardware, Home Centre) ingests through
+   * the Kuwait proxy; its image host must be fetched the same way, or the
+   * images answer the box's address with a 403/network error while the offers
+   * ingest fine.
+   */
+  imageEgress?: Readonly<Record<string, Egress>>;
+}
+
+/** One proxy dispatcher per declared egress; the proxy pools its connections. */
+const egressAgents = new Map<Egress, ReturnType<typeof egressAgent>>();
+
+function egressAgentFor(egress: Egress | undefined): ReturnType<typeof egressAgent> {
+  if (!egress) return null;
+  const existing = egressAgents.get(egress);
+  if (existing) return existing;
+  const agent = egressAgent(egress);
+  egressAgents.set(egress, agent);
+  return agent;
 }
 
 /**
@@ -446,10 +475,18 @@ export async function storeImageRow(
   const fetchUrl = imageFetchUrlFor(row.source_url, row.retailer_slug, options);
   try {
     const referer = options.imageReferers?.[row.retailer_slug];
-    const { bytes, contentType } = await fetchImageBytes(
-      fetchUrl,
-      referer ? { ...options, referer } : options,
-    );
+    const egress = options.imageEgress?.[row.retailer_slug];
+    const agent = egressAgentFor(egress);
+    const fetchOptions: ImageFetchOptions = {
+      ...options,
+      retailer: row.retailer_slug,
+      ...(egress ? { egress } : {}),
+      ...(agent
+        ? { fetchImpl: (url: string, init?: RequestInit) => egressFetch(url, init, agent) as Promise<Response> }
+        : {}),
+      ...(referer ? { referer } : {}),
+    };
+    const { bytes, contentType } = await fetchImageBytes(fetchUrl, fetchOptions);
     const rendered = await renderAndWrite(bytes, contentType, options.dir ?? imageDir());
     const renditions = rendered.renditions;
     const total = Object.values(renditions).reduce((sum, value) => sum + value, 0);

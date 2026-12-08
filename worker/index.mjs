@@ -219,6 +219,19 @@ function imageReferers(sources) {
 }
 
 /**
+ * Per-retailer egress opt-in, keyed by slug. The store's offers ingest through
+ * the Kuwait proxy; its photos must use the same address, or the image host
+ * refuses the box's own one (Boutiqaat, Ace Hardware, Home Centre).
+ */
+function imageEgress(sources) {
+  const egress = {};
+  for (const source of sources) {
+    if (source.egress) egress[source.slug] = source.egress;
+  }
+  return egress;
+}
+
+/**
  * Earn the clearance cookie for a retailer whose image host challenges the box.
  * One browser navigation to the host's own photo is enough: the challenge it
  * solves sets `cf_clearance`, and the plain image fetches replay it with the
@@ -239,7 +252,10 @@ async function imageClearanceCookies(db, sources) {
     const url = rows[0]?.source_url;
     if (!url) continue;
     try {
-      const page = await headlessHtml(url, HEADLESS_POLITENESS);
+      const page = await headlessHtml(url, HEADLESS_POLITENESS, {
+        store: source.slug,
+        ...(source.egress ? { egress: source.egress } : {}),
+      });
       if (page.cookie) {
         cookies[new URL(url).hostname] = page.cookie;
         log("image-clearance", { retailer: source.slug, host: new URL(url).hostname });
@@ -253,7 +269,7 @@ async function imageClearanceCookies(db, sources) {
   return cookies;
 }
 
-async function drainImages(db, batches, aliases, rewrites, referers, cookies) {
+async function drainImages(db, batches, aliases, rewrites, referers, cookies, egress) {
   const totals = { batches: 0, stored: 0, retry: 0, failed: 0, pending: 0, bytes: 0 };
   for (let i = 0; i < batches; i++) {
     const result = await processPendingImages(db, {
@@ -262,8 +278,13 @@ async function drainImages(db, batches, aliases, rewrites, referers, cookies) {
       imageUrlAliases: aliases,
       imageUrlRewrites: rewrites,
       imageReferers: referers,
+      imageEgress: egress,
       cookies,
-      browserFetch: (url) => headlessImageBytes(url, HEADLESS_POLITENESS),
+      browserFetch: (url, retailer, storeEgress) =>
+        headlessImageBytes(url, HEADLESS_POLITENESS, {
+          store: retailer ?? new URL(url).hostname,
+          ...(storeEgress ? { egress: storeEgress } : {}),
+        }),
       log,
     });
     totals.batches += 1;
@@ -302,6 +323,7 @@ async function main() {
   const imageAliases = imageHostAliases(sources);
   const imageRewrites = imageUrlRewrites(sources);
   const imageRefererMap = imageReferers(sources);
+  const imageEgressMap = imageEgress(sources);
   // Store-wide delivery, payment and warranty rules the retailers publish,
   // applied to offers stored before the rule was recorded. Sweeps keep them
   // current from here on; this closes the gap without waiting a day.
@@ -330,7 +352,7 @@ async function main() {
     const outcomes = await runDueJobs(db, sources, { maxJobs: 1 });
     log("jobs-done", { outcomes });
     log("image-hosts-requeued", { rows: await requeueImagesForAliasedHosts(db, imageAliases) });
-    log("images-done", await drainImages(db, 1, imageAliases, imageRewrites, imageRefererMap, await imageClearanceCookies(db, sources)));
+    log("images-done", await drainImages(db, 1, imageAliases, imageRewrites, imageRefererMap, await imageClearanceCookies(db, sources), imageEgressMap));
     log(
       "enrichment-done",
       await backfillEnrichment(db, {
@@ -376,7 +398,7 @@ async function main() {
   if (mode === "--images") {
     log("image-hosts-requeued", { rows: await requeueImagesForAliasedHosts(db, imageAliases) });
     log("image-failures-backfilled", { rows: await requeueStaleImageFailures(db, { max: 200000, minAgeMinutes: 60 }) });
-    const result = await drainImages(db, Number(process.env.REEMCO_IMAGE_BATCHES || 1000), imageAliases, imageRewrites, imageRefererMap, await imageClearanceCookies(db, sources));
+    const result = await drainImages(db, Number(process.env.REEMCO_IMAGE_BATCHES || 1000), imageAliases, imageRewrites, imageRefererMap, await imageClearanceCookies(db, sources), imageEgressMap);
     log("images-done", result);
     await db.close();
     return;
@@ -486,7 +508,7 @@ async function main() {
           imageState.requeued += transient + stale;
           log("images-requeued", { transient, stale });
         }
-        const result = await drainImages(db, 1, imageAliases, imageRewrites, imageRefererMap, imageCookies);
+        const result = await drainImages(db, 1, imageAliases, imageRewrites, imageRefererMap, imageCookies, imageEgressMap);
         imageState.stored = result.stored;
         imageState.pending = result.pending;
         imageState.failed = result.failed;

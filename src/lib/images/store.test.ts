@@ -333,6 +333,28 @@ describe("P1.6 — a broken source fails loudly and is retried a bounded number 
     expect(result.stored).toBe(1);
   });
 
+  it("tells the browser which retailer the photo belongs to", async () => {
+    await addImage("https://images.example.com/brand.jpg");
+    const seen: Array<{ retailer?: string; egress?: string }> = [];
+    const result = await processPendingImages(db, {
+      batchSize: 5,
+      dir,
+      resolve: publicResolver,
+      fetchImpl: async () =>
+        new Response("<html>Attention Required</html>", {
+          status: 403,
+          headers: { "content-type": "text/html" },
+        }),
+      browserFetch: async (_url, retailer, egress) => {
+        seen.push({ retailer, egress });
+        return { bytes: await photo(), contentType: "image/png" };
+      },
+    });
+    expect(result.stored).toBe(1);
+    expect(seen[0]?.retailer).toBe("blink");
+    expect(seen[0]?.egress).toBeUndefined();
+  });
+
   it("retries a 403 once with the plain JPEG accept the origin serves", async () => {
     await addImage("https://images.example.org/sofa.jpg");
     let calls = 0;
