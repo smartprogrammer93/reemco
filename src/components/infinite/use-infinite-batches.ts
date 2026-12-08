@@ -92,6 +92,22 @@ function writeScroll(y: number): void {
   }
 }
 
+/** Save the offset for an address other than the current one. The server
+ *  fallback navigates to the saved `?page=N` address, and the rebuild has
+ *  already moved the current address to the last batch it reached. */
+function writeScrollForHref(href: string, y: number): void {
+  try {
+    const url = new URL(href, "http://localhost");
+    window.sessionStorage.setItem(
+      `${SCROLL_KEY_PREFIX}${url.pathname}${url.search}`,
+      String(Math.round(y)),
+    );
+  } catch {
+    // Same fallback as writeScroll: the list still reproduces, the offset
+    // is the only thing lost.
+  }
+}
+
 function scrollableHeight(): number {
   return Math.max(
     document.documentElement.scrollHeight,
@@ -393,15 +409,19 @@ export function useInfiniteBatches<T>(options: Options<T>): InfiniteBatches<T> {
       if (cancelled) return;
       if (!rebuilt) {
         // The cached tree could not be grown over the network. Re-request the
-        // address the shopper is on from the server, which renders batches
-        // 1..N itself; keep the resting offset for the new document to
-        // restore. The reload cannot loop: a server render of `?page=N`
-        // reaches N, or reports no more pages, so nothing is left to rebuild.
+        // saved `?page=N` address from the server, which renders batches 1..N
+        // itself; keep the resting offset under that address for the new
+        // document to restore. The rebuild may already have rewritten the
+        // address to the last batch it reached, so build the saved one rather
+        // than reloading the current one. The reload cannot loop: a server
+        // render of `?page=N` reaches N, or reports no more pages, so nothing
+        // is left to rebuild.
+        const savedHref = pageHref(baseHrefRef.current, target);
         rebuildingRef.current = false;
         setRebuilding(false);
-        writeScroll(savedScrollRef.current ?? settledScrollRef.current);
+        writeScrollForHref(savedHref, savedScrollRef.current ?? settledScrollRef.current);
         window.dispatchEvent(new Event("rc-batches-rebuild-failed"));
-        window.location.replace(window.location.href);
+        window.location.replace(savedHref);
         return;
       }
       // Let the rebuilt rows paint before the restore measures the height.

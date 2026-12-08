@@ -315,11 +315,23 @@ describe("Back restores the place in a grown list", () => {
       callback(0);
       return 0;
     });
-    const fetchMock = vi.fn(async () => ({
-      ok: false,
-      status: 503,
-      json: async () => ({}),
-    }) as Response);
+    let page2Done = false;
+    const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
+      const page = Number(new URL(String(input)).searchParams.get("page"));
+      if (page === 2 && !page2Done) {
+        page2Done = true;
+        return {
+          ok: true,
+          json: async () => ({
+            items: [{ id: "card-2" }],
+            loadedThrough: 2,
+            hasMore: true,
+            total: 3,
+          }),
+        } as Response;
+      }
+      return { ok: false, status: 503, json: async () => ({}) } as Response;
+    });
     vi.stubGlobal("fetch", fetchMock);
     const failedFallback = vi.fn();
     window.addEventListener("rc-batches-rebuild-failed", failedFallback);
@@ -329,11 +341,12 @@ describe("Back restores the place in a grown list", () => {
       await vi.advanceTimersByTimeAsync(6_000);
     });
 
-    // Four attempts for page 2, then the saved address is requested again
-    // from the server (the fallback signal), with the shopper's place kept
-    // for the new document to restore.
-    expect(fetchMock).toHaveBeenCalledTimes(4);
+    // Page 2 lands and rewrites the address to `?page=2`; page 3 then fails
+    // four times. The fallback must request the saved `?page=3` address, not
+    // the address the rebuild already moved to, and keep the offset there.
+    expect(fetchMock).toHaveBeenCalledTimes(5);
     expect(failedFallback).toHaveBeenCalledTimes(1);
+    expect(window.location.search).toContain("page=2");
     expect(saved("rc-scroll:/results?q=air+fryer&page=3")).toBe("6400");
     window.removeEventListener("rc-batches-rebuild-failed", failedFallback);
     vi.unstubAllGlobals();
