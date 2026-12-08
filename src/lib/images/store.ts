@@ -184,11 +184,15 @@ export async function fetchImageBytes(
 
   let url = await assertPublicImageUrl(rawUrl, resolve);
   let cookieRetryUsed = false;
+  let plainAcceptRetryUsed = false;
   for (let hop = 0; hop <= IMAGE_MAX_REDIRECTS; hop++) {
     const cookie = cookieHeaderFor(url.hostname);
     const headers: Record<string, string> = cookie
       ? { ...IMAGE_REQUEST_HEADERS, cookie }
       : { ...IMAGE_REQUEST_HEADERS };
+    // Cloudflare's image-resizing edge can refuse the AVIF/WebP negotiation
+    // from a datacenter egress; the plain JPEG the origin serves is the retry.
+    if (plainAcceptRetryUsed) headers.accept = "image/jpeg,image/*;q=0.8";
     if (options.referer) headers.referer = options.referer;
     let response: Response;
     try {
@@ -208,6 +212,12 @@ export async function fetchImageBytes(
     if (response.status === 403 && !cookieRetryUsed && cookieHeaderFor(url.hostname)) {
       await response.body?.cancel().catch(() => {});
       cookieRetryUsed = true;
+      hop -= 1;
+      continue;
+    }
+    if (response.status === 403 && !plainAcceptRetryUsed) {
+      await response.body?.cancel().catch(() => {});
+      plainAcceptRetryUsed = true;
       hop -= 1;
       continue;
     }

@@ -287,6 +287,31 @@ describe("P1.6 — a broken source fails loudly and is retried a bounded number 
     expect(result.stored).toBe(1);
   });
 
+  it("retries a 403 once with the plain JPEG accept the origin serves", async () => {
+    await addImage("https://images.example.org/sofa.jpg");
+    let calls = 0;
+    const fetchMock = vi.fn(async (_url: string, init?: RequestInit) => {
+      calls += 1;
+      const headers = init?.headers as Record<string, string>;
+      if (calls === 1) {
+        expect(headers.accept).toContain("image/avif");
+        return new Response(new Uint8Array(Buffer.from("<html>blocked</html>")), {
+          status: 403,
+          headers: { "content-type": "text/html" },
+        });
+      }
+      expect(headers.accept).toBe("image/jpeg,image/*;q=0.8");
+      return response(await photo());
+    });
+    const result = await processPendingImages(db, {
+      batchSize: 5,
+      dir,
+      fetchImpl: fetchMock,
+      resolve: publicResolver,
+    });
+    expect(result.stored).toBe(1);
+  });
+
   it("stores a real photo whose CDN labels it application/octet-stream", async () => {
     const imageId = await addImage("https://media.6media.me/media/catalog/product/octet.png");
     const result = await processPendingImages(db, {
