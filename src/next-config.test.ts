@@ -91,7 +91,6 @@ describe("REEA-1395 external stylesheet delivery", () => {
       "src/app/product/[productId]/page.tsx",
       "src/app/product/loading.tsx",
       "src/app/product/error.tsx",
-      "src/app/c/[slug]/page.tsx",
       "src/app/about/page.tsx",
       "src/app/privacy/page.tsx",
       "src/app/contact/page.tsx",

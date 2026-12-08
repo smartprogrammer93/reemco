@@ -62,6 +62,9 @@ vi.mock("next/font/google", () => {
 vi.mock("next/navigation", () => ({
   usePathname: () => state.requestPath,
   useSearchParams: () => new URLSearchParams(),
+  // REEA-1868's header/result chips read the router; the shelf components the
+  // cache-key test renders are mounted inside that tree.
+  useRouter: () => ({ push: () => {}, replace: () => {}, refresh: () => {}, prefetch: () => {}, back: () => {}, forward: () => {} }),
 }));
 
 vi.mock("next/link", () => ({
