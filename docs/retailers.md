@@ -206,8 +206,7 @@ to Kuwait from abroad.
 ## Wave 2a — structured Kuwait sources (REEA-1800)
 
 Five more Kuwait retailers, each on its own structured source. Captured from
-the live endpoints on 2026-12-07. Virgin Megastore KW is documented as a
-post-launch block below.
+the live endpoints on 2026-12-07. Virgin Megastore KW is parked forever below.
 
 | Retailer | Domain | Source | Method | Rate limit | robots.txt | Catalog probe |
 |---|---|---|---|---|---|---|
@@ -367,27 +366,18 @@ Source notes:
   1-2 days; same-day KWD 3 before 2pm — so the ingester declares the standard
   rule as the store-wide policy.
 
-### Wave 3 — parked by the board (2026-12-08) and reference sources
+### Wave 3 — blocked and reference sources
 
 On 2026-12-08 the board parked **H&M Kuwait, Talabat (Mart and Tech Mart),
-Virgin Megastore Kuwait and Pottery Barn Kuwait**: every egress measured in
-REEA-1863, including the Kuwait home line, was refused or unreachable. They are
-not probed, built, retried or counted toward a coverage target, and no ticket
-re-proposes them; only the board brings one back, and only when the user
-explicitly asks.
+Virgin Megastore Kuwait and Pottery Barn Kuwait** forever: every egress measured
+in REEA-1863, including the Kuwait home line, was refused or unreachable. They
+are listed once in "Parked forever" below and are not probed, built, retried or
+counted toward a coverage target. Sephora is re-checked at launch.
 
-- **Virgin Megastore KW** (`virginmegastore.com.kw`): **HTTP 503** (Akamai
-  `Reference #30`) to plain clients and the browser, from the box, the proxy
-  and the run container. Parked.
-- **H&M Kuwait** (`www.hm.com/kw/en`): Akamai **403** to plain clients on every
-  egress; Cloudflare's "Attention Required" shell to the browser even from
-  Kuwait. Parked.
-- **Pottery Barn Kuwait** (`www.potterybarn.com.kw`): **HTTP 503** from the box
-  and the proxy; the TLS connect times out from the run container's plain
-  client, though the browser there renders a page. Unstable. Parked.
-- **Talabat Mart** (`www.talabat.com/kuwait`): Cloudflare **403** to every
-  client from every egress, browser included. App-first anyway (prices depend
-  on the delivery area). Parked.
+- **Sephora Kuwait** (`www.sephora.me/kw-en`): plain clients get **HTTP 403**
+  from Akamai on every egress, and `/robots.txt` is 403 too; the hardened
+  browser through the Kuwait egress reads it (**200**, 3.7 MB), so it is class
+  (c) and declares `egress: "kw"`.
 - **MOCI price list** (`moci.gov.kw`, "Prices and Types of Food Products —
   Supply"): the government reference for basic goods is a single PDF
   (`https://files.moci.gov.kw/mocisite/assets/content/links/link-1-1.pdf`,
@@ -444,7 +434,7 @@ lands. Alpha Store, stc and Zain stay direct.
 
 **REEA-1865 scope (board, 2026-12-08):** Sephora KW, the stc device shop and
 the Zain device shop only. H&M, Talabat, Virgin and Pottery Barn are parked
-above and are not counted.
+forever (see "Parked forever" below) and are not counted.
 
 **Egress options if the home line is not a long-term answer** (board decides;
 nothing bought): the live WireGuard relay is $0 incremental; a Kuwait
@@ -462,6 +452,7 @@ bundle's `fonts.conf` points at Lambda-only paths (`/var/task/fonts`,
 `fonts-liberation`, `fonts-dejavu-core`, `libnss3`, `libnspr4` (and `xvfb` for
 headed mode), and `headless.ts` rewrites `fonts.conf` to include the image's
 system fonts plus the extracted directory.
+
 
 ### Excluded — cross-border
 
@@ -501,7 +492,6 @@ is class (a) or (b) in the egress map above, so each needs only a module:
   after the redirect.
 
 The rest of the Kuwait-only candidates, for the gap to the 30-store target:
-
 - **Co-ops**: fragmented per society; the MOCI price list is the reference, not
   a storefront.
 - **Samsung Official Store KW**: the storefront identity is unclear
@@ -526,21 +516,51 @@ because that direct read is what its zone blocks.
 - **Cari** — exited Kuwait.
 - **6thStreet** — now AIVI (Wave 2).
 
+## Parked forever (board, 2026-12-08)
+
+These four are out of every candidate, fallback and blocked list. They were
+blocked or unreachable from every connection, including the Kuwait home line,
+in the REEA-1863 egress map. Do not probe, build, retry or propose them again;
+only the board brings one back, and only when the user explicitly asks.
+
+| Store | Evidence (2026-12-08) |
+|---|---|
+| H&M Kuwait (`hm.com/kw/en`) | 403 Akamai/Cloudflare from every connection, including the Kuwait home line |
+| Talabat Mart and Talabat Tech Mart (`talabat.com/kuwait`) | 403 Cloudflare from every connection, including the Kuwait home line |
+| Virgin Megastore Kuwait (`virginmegastore.com.kw`) | 503 Akamai on every path, from every connection |
+| Pottery Barn Kuwait (`potterybarn.com.kw`) | connect timeout/503; DNS also failed to resolve on a Kuwait-egress probe |
+
 ## Department coverage candidates (Phase 5 research, 2026-12-08)
 
 Phase 5 of the departments plan sets a minimum number of major stores per
-department. "Major" is the plan's D5 rule: the store has a real in-stock catalog
-in that department, so a candidate counts only once its offers are ingested.
-Today's counts are the ticket's tally, checked against `GET /api/catalog/stats`
-on 2026-12-08 (offers per retailer: AIVI 22,521; IKEA 8,767; Lulu 24,371;
-Sultan Center 13,996; Taw9eel 63,294; Bath & Body Works 1,171; Chicbom 4,763;
-Boutiqaat, Home Centre, ACE and noon 0).
+department. **Counting rule (plan D5):** a store counts for a department when
+its in-stock offers in that department are among the top stores for that
+department and above the plan's minimum. The plan's Phase 5 tally already
+applies it: the hypermarkets' home and beauty ranges clear the minimum (Home 4,
+Beauty 3–4), while their pharmacy aisles do not (Pharmacy 0). That is why the
+same hypermarkets count for Home but not for Pharmacy. The ticket's "—" for
+Beauty is stale: the plan says 3–4, and the catalog has two specialist
+storefronts (Bath & Body Works 1,171; Chicbom 4,763) plus the hypermarket beauty
+aisles. Specialist-only the count is 2; the gap to 5 is 1–2 under the plan's
+rule and 3 specialist-only, and the candidates below close either reading.
+
+The per-retailer offer totals on 2026-12-08 (`GET /api/catalog/stats`) are the
+cross-check: AIVI 22,521; IKEA 8,767; Lulu 24,371; Sultan Center 13,996;
+Taw9eel 63,294; Bath & Body Works 1,171; Chicbom 4,763; Boutiqaat, Home Centre,
+ACE and noon 0. The API exposes the department on the search path, not as a
+per-store table, so the store counts are the plan's tally, not re-derived here.
 
 **How the probe was run.** On 2026-12-08 the agents' run container egresses
 from Kuwait (Zain, `37.34.225.63` — the same exit IP as the board's Kuwait
 proxy), so the **KW** column is a real Kuwait-egress read: plain `curl` with
 `Reemco-PM/1.0`, `robots.txt` first, 2 s gaps, then a headless Chromium render
-for the challenged hosts. The production box's egress (`144.217.72.236`) is not
+for the challenged hosts. The Cloudflare result depends on the browser
+identity: the default headless UA gets 403 ("Just a moment…"/"Attention
+Required!") on Centrepoint, Max, Babyshop and Mothercare; a real Chrome 131 UA
+gets 200 on Centrepoint, Max and Babyshop (Mothercare 200 in one run, 403 in
+another). The "200 rendered" cells below mean "headless Chromium with a real
+Chrome UA from the Kuwait egress on 2026-12-08"; the plain fetch is 403 and the
+box is unmeasured. The production box's egress (`144.217.72.236`) is not
 reachable from the container, so the **Box** column carries the measurements
 already recorded in this document; the new hosts were sent to DevOps on
 [REEA-1863](/REEA/issues/REEA-1863) to probe from the box and to add the
@@ -554,9 +574,9 @@ measured from the box yet", not "works".
 | Electronics (incl. appliances) | 10 | met | — |
 | Home & furniture | 5 | 4 (IKEA plus Lulu, Sultan Center, Taw9eel home aisles) | 1 |
 | Fashion | 4 | 1 (AIVI) | 3 |
-| Beauty | 5 | 2 specialist storefronts (Bath & Body Works 1,171; Chicbom 4,763); Boutiqaat is registered with 0 offers | 3 |
+| Beauty | 5 | 3–4 under the plan's tally (2 specialist storefronts: Bath & Body Works 1,171; Chicbom 4,763; plus the hypermarket beauty aisles); specialist-only 2 | 1–2 (3 specialist-only) |
 | Grocery | 4 | 3 (Sultan Center, Lulu, Taw9eel) | 1 |
-| Pharmacy & health | 3 | 0 specialists (the hypermarkets' pharmacy aisles only) | 3 |
+| Pharmacy & health | 3 | 0 specialists (the hypermarkets' pharmacy aisles are below the minimum) | 3 |
 | Toys, kids & more | 3 | 0 specialists (Nest's 794 offers are hospitality, not toys) | 3 |
 
 The ranked lists below close every gap. The first names in each list are the
@@ -567,11 +587,10 @@ sweep.
 
 | # | Store | Kuwait-only check | Site | Likely catalog | Access method | Probe | Build note |
 |---|---|---|---|---|---|---|---|
-| 1 | Abyat | Kuwait home & furniture chain; category payload prices in KWD (47 `KWD` markers, `price` fields); Kuwait delivery copy | abyaat.com/kw/en | several thousand SKUs (545 in dining & kitchen alone; 2,868 category URLs EN+AR) | JSON API `api.abyat.com` behind the category pages, plus the category page's embedded prices; sitemap `/public/sitemaps/category_0.xml` | KW 200; Box — | Cheapest of the two new home sources: one category walk, prices already structured |
-| 2 | JYSK Kuwait | Kuwait franchise; product page JSON-LD `priceCurrency: KWD` (17.00), Kuwait delivery copy | jysk.com.kw | ~1,000–2,000 SKUs (sitemap lists 197 product pages; the rest sit under category pages) | Magento sitemap (`/media/sitemap/jysk_sitemap.xml`) + product page JSON-LD; robots allows the catalog | KW 200; Box — | Magento, same shape as Al-Mutawa; one product-page read per item |
+| 1 | Abyat | Kuwait home & furniture chain; homepage `abyat.com/kw/en` is 1.96 MB with 82 `KWD` markers; category payload prices in KWD (`price` fields); Kuwait delivery copy | abyat.com/kw/en | several thousand SKUs (545 in dining & kitchen alone; 2,868 category URLs EN+AR) | JSON API `api.abyat.com` behind the category pages, plus the category page's embedded prices; sitemap `/public/sitemaps/category_0.xml` | KW 200; Box — | Cheapest of the two new home sources: one category walk, prices already structured |
+| 2 | JYSK Kuwait | Kuwait franchise; product page JSON-LD `priceCurrency: KWD` (5.43 / 1.95 on sampled pages), Kuwait delivery copy | jysk.com.kw | ~5,000 product pages (2 sitemaps, 14,125 URLs; 5,486 under `/sale-4/promotion/<slug>.html`) | Magento sitemap (`/media/sitemap/jysk_sitemap.xml`) + product page JSON-LD; robots allows the catalog | KW 200; Box — | Magento, same shape as Al-Mutawa; one product-page read per item |
 | 3 | Home Centre Kuwait | Registered; KWD, free delivery (see above) | homecentre.com/kw/en | 346 categories, 20,000 product URLs | category ItemList + product JSON-LD, Cloudflare clearance | KW 200; Box challenged (browser crash) | Already built; blocked on the box browser tier (REEA-1863) |
 | 4 | ACE Hardware Kuwait | Registered; KWD, free delivery over KWD 5 (see above) | acekuwait.com | 825 categories | filter endpoint + product page Open Graph | KW 200; Box 429 (per-IP throttle) | Already built; needs 6 s pacing from the box |
-| 5 | Pottery Barn Kuwait | Alshaya Kuwait; KWD | potterybarn.com.kw | unknown | rendered pages | KW 503; Box 503/403 | Blocked on both egresses; re-check at launch |
 | — | Danube Home | no Kuwait storefront: `/kw/en` answers 404 and the sitemaps are AE/OM only | danubehome.com | — | — | KW 404 | Dropped — the Kuwait branch sells through a UAE storefront |
 | — | Marina Home | Kuwait is a store-locator page on the UAE site; no KW online catalog | marinahomeinteriors.com | — | — | KW 200 (locator page) | Dropped — no Kuwait storefront |
 
@@ -585,7 +604,6 @@ sweep.
 | 4 | Max Fashion Kuwait | Landmark Kuwait; KWD | maxfashion.com/kw/en | large (fashion for the family) | rendered pages; Cloudflare challenge | KW 403 plain / 200 rendered; Box — | Fallback if Centrepoint's platform changes |
 | 5 | Babyshop Kuwait | Landmark Kuwait kids fashion; KWD | babyshop.com/kw/en | large | rendered pages; Cloudflare challenge | KW 403 plain / 200 rendered; Box — | Kids fashion, also useful for Toys |
 | 6 | Boutiqaat | Kuwait marketplace; KWD, ships from Kuwait stock (see above) | boutiqaat.com/en-kw | 779 KW category URLs, 1,000 items per page | Next.js page payload | KW 200; Box 403 | Needs `egress: "kw"` plus the image CDN (REEA-1863) |
-| 7 | H&M Kuwait | Alshaya Kuwait; KWD | hm.com/kw/en | large | rendered pages | KW 403 plain and browser (Akamai); Box 403 | Blocked on both egresses; re-check at launch |
 | — | Thyabna | Kuwait multi-brand fashion (Ipekyol, Twist, Mayoral) | thyabna.com | unknown | JS-only shell (114-byte response) | KW 200, empty body | Dropped for now — no server-rendered catalog to read |
 
 ### Beauty — target 5
@@ -593,20 +611,21 @@ sweep.
 | # | Store | Kuwait-only check | Site | Likely catalog | Access method | Probe | Build note |
 |---|---|---|---|---|---|---|---|
 | 1 | Boutiqaat | Kuwait marketplace; KWD, ships from Kuwait stock (see above) | boutiqaat.com/en-kw | 779 KW category URLs, 1,000 items per page | Next.js page payload | KW 200; Box 403 | Highest beauty yield; needs `egress: "kw"` |
-| 2 | Oscar (Royal Pharmacy online) | Royal Pharmacy Kuwait chain; KWD, free delivery in Kuwait | oscarintkw.com | ~24,000 products (24 product sitemaps × ~1,000) | Shopify `/products.json` (paced; first touch answered 429) + sitemap | KW 200; Box — | Cheapest new beauty/pharmacy source; Shopify JSON in KWD |
+| 2 | Oscar (Royal Pharmacy online) | Royal Pharmacy Kuwait chain; KWD, free delivery in Kuwait | oscarintkw.com | ~12,000 products (24 sitemap files, 12 unique product sitemaps × ~1,000; the `/en/` set repeats the same product IDs) | Shopify `/products.json` (paced; first touch answered 429) + sitemap | KW 200; Box — | Cheapest new beauty/pharmacy source; Shopify JSON in KWD |
 | 3 | Al-Mutawa Pharmacies | Kuwait pharmacy chain; product JSON-LD `priceCurrency: KWD` (4.20), Kuwait delivery copy | almutawaph.com.kw | ~5,000 products (2,216 product URLs of 10,328 sitemap URLs) | Magento sitemap + product JSON-LD | KW 200; Box — | Same Magento shape as JYSK |
 | 4 | Basharacare | Magento store group "Kuwait Store", base currency KWD, Kuwait website; COD and Apple Pay | basharacare.com/en_kw | ~10,000 products (12 google sitemaps) | sitemap + product JSON-LD | KW 200; Box — | Cloudflare edge, but plain fetch answered 200 from Kuwait |
 | 5 | Sephora Kuwait | Kuwait storefront; KWD | sephora.me/kw-en | large | rendered pages | KW 403 plain and browser (Akamai); Box 403 | Blocked on both egresses; re-check at launch |
 | 6 | Bloomingdale's Kuwait | also carries the beauty hall | bloomingdales.com.kw | part of the ~90,000 | sitemap + product page JSON-LD | KW 200; Box — | Same sweep as Fashion |
 | 7 | The Body Shop Kuwait | Kuwait storefront; KWD | thebodyshop.com.kw | unknown | rendered pages | KW 522 (origin timeout); Box — | Blocked — origin is down; re-check |
 | — | Bath & Body Works, Chicbom | already ingested (1,171 and 4,763 offers) | — | — | — | — | Count toward the target |
+| — | Faces | `faces.com/kw/en` answers 404 and redirects to `faces.ae/en`; the "Kuwait" storefront is the UAE one and its stock ships from the UAE | faces.com | — | — | KW 404 | Dropped — cross-border (also in "Excluded — cross-border") |
 
 ### Pharmacy & health — target 3
 
 | # | Store | Kuwait-only check | Site | Likely catalog | Access method | Probe | Build note |
 |---|---|---|---|---|---|---|---|
 | 1 | Al-Mutawa Pharmacies | Kuwait pharmacy chain; KWD; delivery | almutawaph.com.kw | ~5,000 products | Magento sitemap + product JSON-LD | KW 200; Box — | Specialist; medicine, vitamins, mother & baby |
-| 2 | Oscar (Royal Pharmacy online) | Kuwait pharmacy chain; KWD; free delivery | oscarintkw.com | ~24,000 products | Shopify `/products.json` (paced) + sitemap | KW 200; Box — | Specialist; pharmacy, beauty and baby |
+| 2 | Oscar (Royal Pharmacy online) | Kuwait pharmacy chain; KWD; free delivery | oscarintkw.com | ~12,000 products (24 sitemap files, 12 unique product sitemaps) | Shopify `/products.json` (paced) + sitemap | KW 200; Box — | Specialist; pharmacy, beauty and baby |
 | 3 | Yiaco | Kuwait pharmacy chain; KWD | yiaco.com | unknown | rendered pages | KW 403 plain / 520 in browser; Box — | Third specialist, but the site is unstable; re-check before building |
 | — | Al-Muthanna | Kuwait pharmacy chain | almuthanna.com | unknown | — | connection refused | Dropped for now — no site to read |
 | — | Boots | no Kuwait storefront (`boots.com.kw` does not resolve) | — | — | — | — | Dropped |
@@ -616,7 +635,6 @@ sweep.
 | # | Store | Kuwait-only check | Site | Likely catalog | Access method | Probe | Build note |
 |---|---|---|---|---|---|---|---|
 | 1 | Grand Hyper Kuwait | Kuwait hypermarket; rendered prices in KWD (10.000, 1.790, 0.270), Kuwait delivery copy | kw.grandhyper.com/kw/en | large hypermarket catalog; the sitemap lists pages only | rendered pages (Next.js SPA; no product sitemap) | KW 200 rendered; Box — | Fourth grocery store; needs the browser tier because the catalog is client-rendered |
-| 2 | Talabat Mart | Kuwait dark stores; KWD; prices vary by delivery area | talabat.com/kuwait | large | rendered pages / app | KW 403 plain and browser (Cloudflare); Box 403 | Partnership, or one labelled reference area (Salmiya) when admitted |
 | — | Saveco | no own storefront; sells through Talabat | — | — | — | — | Dropped — no catalog to read |
 | — | Co-ops | fragmented per society; the MOCI price list is the reference, not a storefront | — | — | — | — | Dropped |
 | — | Carrefour Kuwait | closed all stores and the site on 16 Sep 2025 | — | — | — | — | Dropped |
@@ -639,7 +657,7 @@ sweep.
 
 1. **Abyat + JYSK** → Home & furniture 6 of 5 (target met).
 2. **Bloomingdale's + Splash** → Fashion 3 of 4; add **Centrepoint** (browser tier) for 4 of 4.
-3. **Boutiqaat** (with `egress: "kw"`) **+ Oscar + Al-Mutawa + Basharacare** → Beauty 6 of 5; Pharmacy 2 specialists, plus **Yiaco** if its site stabilises → 3 of 3.
+3. **Boutiqaat** (with `egress: "kw"`) **+ Oscar + Al-Mutawa + Basharacare** → Beauty 6 specialist storefronts of 5 (target met either way); Pharmacy 2 specialists, plus **Yiaco** if its site stabilises → 3 of 3.
 4. **Grand Hyper** → Grocery 4 of 4.
 5. **Dabdoob + Kidztopia + Decathlon** → Toys 3 of 3.
 
