@@ -233,12 +233,17 @@ Source notes:
   record supplies the detail read and the page's own payment copy (for example
   Cash On Delivery). The storefront's edge answers the box's egress with
   Cloudflare's **"Just a moment…"** JS challenge (`server: cloudflare`), so the
-  source solves the challenge once in the box's own Chromium, keeps the
+  source solves the challenge once in the ingest worker's Chromium, keeps the
   `cf_clearance` cookie the browser earned, and rides that cookie on the cheap
-  plain fetches (re-solving when it lapses). A page the cookie cannot open is
-  read through the browser; a refused category page stops only that category
-  instead of the whole sweep, and the run fails only when the sitemap or every
-  category page is refused, so a block stays visible in the run log.
+  plain fetches (re-solving when it lapses). The clearance navigation is taken
+  on the 60 KB category sitemap, not the JS-heavy homepage, and the launch
+  climbs the app container's arg ladder on a crash. On the current box the
+  ingest worker's Chromium still dies at `page.content`
+  ("Target page, context or browser has been closed") after every attempt, so
+  Home Centre stays a **post-launch block** until that browser tier is fixed;
+  a refused category page stops only that category instead of the whole sweep,
+  and the run fails only when the sitemap or every category page is refused, so
+  the block stays visible in the run log.
 - **ACE Hardware:** the filter endpoint needs the storefront's CSRF token; the
   ingester reads it from the home page and re-reads it once if the token
   expires (HTTP 419). The filter card carries the sellable id, URL, image and
@@ -409,12 +414,15 @@ is re-checked at launch and enabled when its edge serves the box.
   registered yet.
 - **Home Centre** (`homecentre.com/kw/en`): Cloudflare answers the box's egress
   with its "Just a moment…" JS challenge (`server: cloudflare`), while the same
-  requests answer 200 from the run container. The source now solves that
-  challenge once in the box's own Chromium, keeps the `cf_clearance` cookie and
-  rides it on the plain fetches, with a browser read as the per-page fallback
-  and a refused category skipped instead of stopping the sweep. If the box's
-  Chromium cannot clear the challenge, the run records it and the module stays
-  ready.
+  requests answer 200 from the run container. The source solves that challenge
+  in the ingest worker's Chromium (on the 60 KB sitemap), keeps the
+  `cf_clearance` cookie and rides it on the plain fetches. On the current box
+  the ingest browser tier dies at `page.content` on every attempt — the same
+  crash with the app's proven arg set, with the arg ladder, and on the sitemap
+  as well as the homepage — so the module stays ready and Home Centre is a
+  **post-launch block** until that browser tier is fixed. The results page does
+  not go empty in the meantime: the store relaxation answers "home centre sofa"
+  from the catalog's sofa shelf.
 - **ACE Hardware** (`acekuwait.com`): the home-page fetch fails with a network
   error after six paced attempts from the box's egress; the same page answers
   200 from the run container. The module is registered and the sweep records
