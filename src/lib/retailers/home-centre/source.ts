@@ -8,20 +8,25 @@
  * request goes through the worker's `IngestContext.fetch`, so the declared
  * politeness is enforced in one place.
  *
- * The storefront's edge scores the agent string: the minimal
- * `Mozilla/5.0 (compatible; …)` identity is answered with HTTP 403 from the
- * box, while a full browser identity is answered 200 by the same edge (the
- * box's image service already presents this exact Chrome string to the
- * retailer's media host and reads the photos). The ingester therefore leads
- * with that browser identity and keeps the polite rate and robots.txt rules.
+ * The storefront sits behind Cloudflare's "Just a moment…" JS challenge for the
+ * box's egress: a plain client gets the challenge shell, not the page. The
+ * source therefore solves the challenge once in the box's own Chromium, keeps
+ * the `cf_clearance` cookie the browser earned, and rides that cookie on the
+ * cheap plain fetches (the plan's source order puts the browser last, and one
+ * navigation per clearance window is far cheaper than a browser per page). If
+ * the cookie is refused, that page is read through the browser instead of
+ * failing the sweep.
  */
 import type { IngestContext, OfferRef, ProductRef, RawProduct, RetailerSource } from "@/lib/retailers/types";
-import { SITEMAP_POLITENESS, resolvePoliteness } from "@/lib/retailers/politeness";
+import { HEADLESS_POLITENESS, SITEMAP_POLITENESS, resolvePoliteness } from "@/lib/retailers/politeness";
+import { headlessHtml, isBlockedPage } from "@/lib/retailers/headless";
 import { parseHomeCentreCategories, parseHomeCentreCategory, parseHomeCentreProductPage } from "./parse";
 
 const BASE_URL = "https://www.homecentre.com/kw/en";
 const CATEGORY_SITEMAP = `${BASE_URL}/sitemap_categories.xml`;
 const MAX_PAGES_PER_CATEGORY = 20;
+/** Cloudflare's clearance is short-lived; re-solve before it lapses mid-sweep. */
+const CLEARANCE_TTL_MS = 15 * 60 * 1000;
 
 /** The identity the storefront's edge accepts (same string as the image service). */
 const BROWSER_UA =
@@ -39,12 +44,79 @@ const BROWSER_HEADERS: Record<string, string> = {
   "upgrade-insecure-requests": "1",
 };
 
+/** The edge's challenge state for this process, learned on the first page. */
+let mode: "plain" | "cookie" | null = null;
+let clearance: { cookie: string; at: number } | null = null;
+
 /** A failed page with the edge's own answer, so a blocked sweep is diagnosable. */
 async function failureOf(response: Response, url: string): Promise<Error> {
   const body = await response.text().catch(() => "");
   const server = response.headers.get("server") ?? "unknown";
   const head = body.replace(/\s+/g, " ").trim().slice(0, 120);
   return new Error(`${url} answered HTTP ${response.status} (server ${server}): ${head}`);
+}
+
+function challengeStatus(error: unknown): number | undefined {
+  const status = (error as { status?: unknown } | null)?.status;
+  return typeof status === "number" ? status : undefined;
+}
+
+/**
+ * One plain hop. Answers the page, or `null` when the edge handed back its
+ * challenge (an HTTP 403 or a 200 challenge shell, which the polite fetcher
+ * raises as a 403).
+ */
+async function readDirect(ctx: IngestContext, url: string, cookie?: string): Promise<string | null> {
+  try {
+    const response = await ctx.fetch(url, {
+      headers: cookie ? { ...BROWSER_HEADERS, cookie } : BROWSER_HEADERS,
+    });
+    if (response.ok) return response.text();
+    if (response.status === 403) return null;
+    throw await failureOf(response, url);
+  } catch (error) {
+    if (challengeStatus(error) === 403) return null;
+    throw error;
+  }
+}
+
+/** Solve the Cloudflare challenge in the box's Chromium and keep its cookies. */
+async function clearanceCookie(ctx: IngestContext): Promise<string> {
+  if (clearance && Date.now() - clearance.at < CLEARANCE_TTL_MS) return clearance.cookie;
+  const page = await headlessHtml(BASE_URL, HEADLESS_POLITENESS);
+  if (isBlockedPage(page.html)) {
+    throw new Error(`Home Centre clearance answered the Cloudflare challenge (HTTP ${page.status})`);
+  }
+  clearance = { cookie: page.cookie ?? "", at: Date.now() };
+  ctx.log("home-centre: clearance solved", { cookie: Boolean(page.cookie) });
+  return clearance.cookie;
+}
+
+/** Read a storefront page: plain hop first, then the clearance cookie, then the browser. */
+async function readHtml(ctx: IngestContext, url: string): Promise<string> {
+  if (mode === null) {
+    const plain = await readDirect(ctx, url);
+    if (plain !== null) {
+      mode = "plain";
+      return plain;
+    }
+    mode = "cookie";
+  }
+  if (mode === "plain") {
+    const plain = await readDirect(ctx, url);
+    if (plain !== null) return plain;
+    mode = "cookie";
+  }
+  for (let attempt = 0; attempt < 2; attempt += 1) {
+    const html = await readDirect(ctx, url, await clearanceCookie(ctx));
+    if (html !== null) return html;
+    clearance = null;
+  }
+  const page = await headlessHtml(url, HEADLESS_POLITENESS);
+  if (isBlockedPage(page.html)) {
+    throw new Error(`Home Centre ${url} answered the Cloudflare challenge (HTTP ${page.status})`);
+  }
+  return page.html;
 }
 
 export const homeCentreSource: RetailerSource = {
@@ -67,9 +139,8 @@ export const homeCentreSource: RetailerSource = {
   },
 
   async *listProducts(ctx: IngestContext): AsyncIterable<RawProduct> {
-    const sitemap = await ctx.fetch(CATEGORY_SITEMAP, { headers: BROWSER_HEADERS });
-    if (!sitemap.ok) throw await failureOf(sitemap, CATEGORY_SITEMAP);
-    const categories = parseHomeCentreCategories(await sitemap.text());
+    const sitemap = await readHtml(ctx, CATEGORY_SITEMAP);
+    const categories = parseHomeCentreCategories(sitemap);
     ctx.log("home-centre: category sitemap parsed", { categories: categories.length });
     if (categories.length === 0) throw new Error("Home Centre category sitemap listed no categories");
 
@@ -80,23 +151,22 @@ export const homeCentreSource: RetailerSource = {
       let yielded = 0;
       for (let page = 1; page <= MAX_PAGES_PER_CATEGORY; page += 1) {
         const url = page === 1 ? categoryUrl : `${categoryUrl}?p=${page}`;
-        const response = await ctx.fetch(url, { headers: BROWSER_HEADERS });
-        if (!response.ok) {
+        let html: string;
+        try {
+          html = await readHtml(ctx, url);
+        } catch (error) {
           // One refused category page stops that category's pagination but not
           // the sweep: the rest of the catalog still lands. If every category
           // was refused, the run fails instead of reporting a silent zero.
-          lastBlock = await failureOf(response, url);
+          lastBlock = error instanceof Error ? error : new Error(String(error));
           ctx.log("home-centre: category page skipped", {
             category: categorySlug,
             page,
-            status: response.status,
+            error: lastBlock.message,
           });
           break;
         }
-        const items = parseHomeCentreCategory(await response.text(), {
-          fetchedAt: ctx.now(),
-          categorySlug,
-        });
+        const items = parseHomeCentreCategory(html, { fetchedAt: ctx.now(), categorySlug });
         if (items.length === 0) break;
         yielded += items.length;
         for (const item of items) {
@@ -114,24 +184,22 @@ export const homeCentreSource: RetailerSource = {
 
   async getProduct(ref: ProductRef, ctx: IngestContext): Promise<RawProduct | null> {
     if (!ref.sourceUrl) return null;
-    const response = await ctx.fetch(ref.sourceUrl, { headers: BROWSER_HEADERS });
-    if (response.status === 404) return null;
-    if (!response.ok) throw await failureOf(response, ref.sourceUrl);
-    return parseHomeCentreProductPage(await response.text(), {
-      fetchedAt: ctx.now(),
-      sourceUrl: ref.sourceUrl,
+    const html = await readHtml(ctx, ref.sourceUrl).catch((error: unknown) => {
+      if (/HTTP 404/.test(error instanceof Error ? error.message : "")) return null;
+      throw error;
     });
+    if (html === null) return null;
+    return parseHomeCentreProductPage(html, { fetchedAt: ctx.now(), sourceUrl: ref.sourceUrl });
   },
 
   async refreshOffer(ref: OfferRef, ctx: IngestContext): Promise<RawProduct | null> {
     if (!ref.sourceUrl) return null;
-    const response = await ctx.fetch(ref.sourceUrl, { headers: BROWSER_HEADERS });
-    if (response.status === 404) return null;
-    if (!response.ok) throw await failureOf(response, ref.sourceUrl);
-    const item = parseHomeCentreProductPage(await response.text(), {
-      fetchedAt: ctx.now(),
-      sourceUrl: ref.sourceUrl,
+    const html = await readHtml(ctx, ref.sourceUrl).catch((error: unknown) => {
+      if (/HTTP 404/.test(error instanceof Error ? error.message : "")) return null;
+      throw error;
     });
+    if (html === null) return null;
+    const item = parseHomeCentreProductPage(html, { fetchedAt: ctx.now(), sourceUrl: ref.sourceUrl });
     return item && item.externalId === ref.externalId ? item : null;
   },
 };

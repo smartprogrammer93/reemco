@@ -32,6 +32,13 @@ export interface HeadlessPage {
   status: number;
   html: string;
   finalUrl: string;
+  /**
+   * The cookies the page earned (e.g. Cloudflare's `cf_clearance`), as a
+   * `Cookie` request header. A source whose edge challenges plain clients can
+   * solve the challenge once here and then ride the same cookie on the cheap
+   * plain fetches instead of paying a browser navigation per page.
+   */
+  cookie?: string;
 }
 
 type BrowserLike = {
@@ -43,6 +50,7 @@ type BrowserLike = {
 type ContextLike = {
   newPage(): Promise<PageLike>;
   addInitScript(script: () => void): Promise<void>;
+  cookies(): Promise<{ name: string; value: string; domain: string }[]>;
   close(): Promise<void>;
 };
 
@@ -210,10 +218,21 @@ async function fetchWithBrowser(url: string, timeoutMs: number): Promise<Headles
       if (!title && tick >= 2) break;
     }
     const html = await page.content();
+    // The clearance cookies the challenge earned, scoped to this page's host
+    // so a source can replay them on plain fetches of the same storefront.
+    const host = new URL(page.url()).hostname;
+    const cookie = (await shared.context.cookies())
+      .filter((entry) => {
+        const domain = entry.domain.replace(/^\./, "");
+        return host === domain || host.endsWith(`.${domain}`);
+      })
+      .map((entry) => `${entry.name}=${entry.value}`)
+      .join("; ");
     return {
       status: response?.status() ?? 0,
       html,
       finalUrl: page.url(),
+      ...(cookie ? { cookie } : {}),
     };
   } finally {
     await page.close().catch(() => {});
