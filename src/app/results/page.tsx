@@ -1,7 +1,7 @@
 import { ResultsHeader } from "@/components/results/ResultsHeader";
 import { ResultsBody } from "@/components/results/ResultsBody";
 import { ResultsSkeleton } from "@/components/results/ResultsSkeleton";
-import { parseResultsParams, type ResultsParams } from "@/lib/results/view";
+import { buildResultsView, parseResultsParams, type ResultsParams } from "@/lib/results/view";
 import ResultsPageViewBeacon from "@/components/ResultsPageViewBeacon";
 import ResultsStructuredData from "@/components/ResultsStructuredData";
 // REEA-1689 — the explicit PARTIAL stamp a degraded serve paints above the
@@ -612,6 +612,26 @@ export default async function ResultsPage({
     }),
   );
   const servedStaged: LiveSearchStages = { ...seededStaged, stages: stagesWithFirstCardClock };
+  const parsedResultsParams = parseResultsParams(params, showOutOfStock);
+  const resultsParams: ResultsParams = {
+    ...parsedResultsParams,
+    query,
+    page,
+  };
+  // REEA-1860 — the first card's photo is the results LCP element. React only
+  // discovered it when the streamed grid chunk landed (~2.4 s on the served
+  // head), so its request started behind the render-blocking sheet. The
+  // catalog answer is already resolved here, so hoist ONE image preload into
+  // the initial head: the photo loads alongside the sheet instead of after it.
+  // A live/degraded serve whose first photo is still a retailer URL skips it.
+  // Race against an immediately-resolved null: a catalog answer is already
+  // resolved (so the preload is emitted), while a live/degraded fan-out that
+  // is still running adds zero latency to the shell and simply skips it.
+  const preloadSnap = await Promise.race([servedStaged.final, Promise.resolve(null)]).catch(() => null);
+  const preloadImage = preloadSnap
+    ? buildResultsView(preloadSnap, resultsParams, locale, renderStartMs, undefined, probe).cards[0]?.imageSrc
+    : undefined;
+  const lcpImageSrc = preloadImage?.startsWith("/img/") ? preloadImage : undefined;
   // REEA-398 — keep the hops still in flight alive BEHIND the finalized
   // response: after() runs the run's allSettled chain once the document is
   // sent, so late offers converge into the cache and the follow-up feed
@@ -968,15 +988,9 @@ export default async function ResultsPage({
     }
   });
 
-  const parsedResultsParams = parseResultsParams(params, showOutOfStock);
-  const resultsParams: ResultsParams = {
-    ...parsedResultsParams,
-    query,
-    page,
-  };
-
   return (
     <div className="mx-auto w-full max-w-[1200px] px-4 py-6 md:px-8">
+      {lcpImageSrc ? <link rel="preload" as="image" href={lcpImageSrc} fetchPriority="high" /> : null}
       {/* REEA-1168 / REEA-1212 — Product/Offer JSON-LD for the offers this run
           actually painted. It folds the SAME staged promises ResultsClient
           paints through the renderer's own paint chain (no second fan-out, no
