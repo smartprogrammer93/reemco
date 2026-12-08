@@ -93,6 +93,18 @@ describe("ingest scheduler", () => {
     expect(new Date(jobs.rows[0].run_after).toISOString()).toBe("2026-12-06T09:00:00.000Z");
   });
 
+  it("pulls a sweep parked on a later slot forward when the lane stores nothing", async () => {
+    await db.query(
+      "insert into ingest_jobs (retailer_id, kind, run_after) values ($1, 'full', $2)",
+      [blinkId, "2026-12-07T09:00:00Z"],
+    );
+    const result = await enqueueDueJobs(db, { now: new Date("2026-12-06T09:00:00Z") });
+    expect(result.full).toBe(1);
+    const jobs = await db.query<{ run_after: string }>("select run_after from ingest_jobs where kind = 'full'");
+    expect(jobs.rows).toHaveLength(1);
+    expect(new Date(jobs.rows[0].run_after).toISOString()).toBe("2026-12-06T09:00:00.000Z");
+  });
+
   it("leaves a lane with fresh offers on its daily slot", async () => {
     await seedCatalog(3);
     const runId = await startRun(db, blinkId, "full");

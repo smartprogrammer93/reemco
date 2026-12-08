@@ -78,7 +78,32 @@ export async function enqueueDueJobs(db: CatalogDb, options: SchedulerOptions = 
   // daily slot (or now, when that slot has already passed). A lane with no
   // offer inside the freshness window is swept now instead of waiting for a
   // slot that may be hours away: a store that stores nothing must not sit
-  // silent until tomorrow. The 3-hour guard keeps that retry polite.
+  // silent until tomorrow.
+  // A full job already queued for such a lane is dropped before the insert
+  // below runs, so a job parked on a later slot cannot keep a store that
+  // stores nothing out of the queue. The one-hour guard keeps the retry polite.
+  await db.query(
+    `delete from ingest_jobs j
+       using retailers r
+      where j.retailer_id = r.id
+        and j.kind = 'full'
+        and j.status = 'queued'
+        and j.run_after > $1::timestamptz
+        and r.enabled
+        and not exists (
+          select 1 from offers o
+           where o.retailer_id = r.id
+             and o.fetched_at > $1::timestamptz - interval '24 hours'
+        )
+        and not exists (
+          select 1 from ingest_runs ir2
+           where ir2.retailer_id = r.id
+             and ir2.kind = 'full'
+             and ir2.started_at > $1::timestamptz - interval '1 hour'
+        )`,
+    [now.toISOString()],
+  );
+
   const full = await db.query<{ id: string }>(
     `insert into ingest_jobs (retailer_id, kind, run_after)
      select r.id, 'full',
@@ -138,30 +163,6 @@ export async function enqueueDueJobs(db: CatalogDb, options: SchedulerOptions = 
     [now.toISOString(), fullIntervalHours],
   );
 
-  // A full job already queued for such a lane moves to now, so the store that
-  // stores nothing is retried on this tick rather than on a later slot.
-  await db.query(
-    `update ingest_jobs j
-        set run_after = $1::timestamptz, updated_at = $1::timestamptz
-       from retailers r
-      where j.retailer_id = r.id
-        and j.kind = 'full'
-        and j.status = 'queued'
-        and j.run_after > $1::timestamptz
-        and r.enabled
-        and not exists (
-          select 1 from offers o
-           where o.retailer_id = r.id
-             and o.fetched_at > $1::timestamptz - interval '24 hours'
-        )
-        and not exists (
-          select 1 from ingest_runs ir2
-           where ir2.retailer_id = r.id
-             and ir2.kind = 'full'
-             and ir2.started_at > $1::timestamptz - interval '3 hours'
-        )`,
-    [now.toISOString()],
-  );
 
   // Incremental sources: only the items changed since the last successful
   // sweep. A source without a prior successful run waits for the full sweep.
