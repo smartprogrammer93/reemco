@@ -539,7 +539,7 @@ export async function headlessHtml(
  * navigations: they run in their own small pool instead of waiting behind the
  * ingester's serialized navigations.
  */
-const IMAGE_POOL = 6;
+const IMAGE_POOL = 8;
 let imageActive = 0;
 const imageWaiters: Array<() => void> = [];
 
@@ -566,13 +566,16 @@ function releaseImageSlot(): void {
 const IMAGE_CHALLENGE_WAIT_MS = 20_000;
 
 /** Wait until the document is no longer the block/challenge shell. An image
- *  document has no title; the challenge shell keeps one until it is solved. */
+ *  document has no title; the challenge shell keeps one until it is solved.
+ *  The title is checked before the first pause: a direct image document is
+ *  already loaded when the navigation resolves, so most photos need no wait. */
 async function waitForImageDocument(page: PageLike, budgetMs: number): Promise<void> {
   const deadline = Date.now() + budgetMs;
-  while (Date.now() < deadline) {
-    await sleep(500);
+  for (;;) {
     const title = await page.title().catch(() => "");
     if (!title || !BLOCK_MARKERS.test(title)) return;
+    if (Date.now() >= deadline) return;
+    await sleep(250);
   }
 }
 
@@ -614,19 +617,23 @@ async function readNavigationImage(
   return { bytes, contentType: declared };
 }
 
-/** Ask the page for the bytes, then fall back to the navigation's own body. */
+/** Take the photo from the navigation the browser already made. A direct
+ *  image document can have an opaque origin, so its in-page `fetch` is refused
+ *  even though the browser holds the photo; when the navigation answered with
+ *  image bytes there is nothing to re-request. */
 async function readImageFromPage(
   page: PageLike,
   response: PageResponse | null,
   url: string,
 ): Promise<{ bytes: Buffer; contentType: string } | null> {
+  const viaNavigation = await readNavigationImage(response);
+  if (viaNavigation) return viaNavigation;
   try {
-    const viaFetch = await readImageDataUrl(page, url);
-    if (viaFetch) return viaFetch;
+    return await readImageDataUrl(page, url);
   } catch {
-    // Opaque-origin image document: the browser loaded it, `fetch` did not.
+    // The page is still a challenge shell; the caller reloads it.
+    return null;
   }
-  return readNavigationImage(response);
 }
 
 export async function headlessImageBytes(
