@@ -146,6 +146,31 @@ describe("variant axes", () => {
     ).toBe(false);
   });
 
+  it("separates a watch case size stated in millimetres", () => {
+    const small = matchAttributes("Apple Watch Series 11 - 42mm Jet Black");
+    const large = matchAttributes("Apple Watch Series 11 - 46mm Jet Black");
+    expect(small.axes.screenSize).toBe("42mm");
+    expect(large.axes.screenSize).toBe("46mm");
+    expect(variantAxesConflict(small.axes, large.axes)).toBe(true);
+    expect(sameSkuForCatalog(small, large)).toBe(false);
+    // Same family, different case size: a variant, not a new family.
+    expect(isVariantOf(small, large)).toBe(true);
+    // The same case size spelled with a space is still one SKU.
+    expect(
+      sameSkuForCatalog(
+        matchAttributes("Apple Watch Series 11 - 46mm Jet Black"),
+        matchAttributes("Apple Watch Series 11 - 46 mm Jet Black"),
+      ),
+    ).toBe(true);
+    // A brand that writes its size without a space still splits.
+    expect(
+      sameSkuForCatalog(
+        matchAttributes("Samsung Galaxy Watch9 44 mm Silver"),
+        matchAttributes("Samsung Galaxy Watch9 40 mm Silver"),
+      ),
+    ).toBe(false);
+  });
+
   it("never treats a bundle as one item", () => {
     expect(isBundleTitle("SAMSUNG REFRIGERATOR 27 CFT RT75DG7A10S9 + WASHER WW80FG5L32")).toBe(true);
     expect(isBundleTitle("SAMSUNG 11KG WASHER WW11BB944DGB + 9KG DRYER DV90BB9445GB")).toBe(true);

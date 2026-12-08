@@ -38,6 +38,12 @@ const STANDALONE_COLOURS = new Set([
 /** A screen size stated in inches: `6.3"`, `6.9-inch`, `55 inch`. */
 const SCREEN_RE = /(\d{1,2}(?:\.\d+)?)\s*(?:[-–]\s*)?(?:inch(?:es)?|in\b|["”″])/i;
 
+/** A watch case size stated in millimetres: `46mm`, `41 mm`. Watches are the
+ *  only category that states its size class in mm, and a 41 mm and a 46 mm
+ *  are different products, exactly like two screen sizes. */
+const WATCH_CASE_RE = /\b(\d{2})\s*mm\b/i;
+const WATCH_RE = /\bwatch/i;
+
 /** Pack counts: `2 x 400 ml`, `pack of 3`, `24 tablets`, `24's`. */
 const PACK_MULTIPLIER_RE = /(?:pack\s+of\s+)?(\d{1,3})\s*[x×]\s*\d+(?:\.\d+)?\s*(?:ml|l|g|kg|cl)\b/i;
 const PACK_OF_RE = /\bpack\s+of\s+(\d{1,3})\b/i;
@@ -62,7 +68,16 @@ function screenSizeOf(title: string): string {
   // ("13 6 inch"), exactly like capacity extraction already folds it.
   const folded = title.replace(/(\d+)\s+(\d{1,2})\s*(?:[-–]\s*)?(inch(?:es)?|in\b|["”″])/gi, "$1.$2 $3");
   const match = SCREEN_RE.exec(folded);
-  if (!match) return "";
+  if (!match) {
+    // A watch's size class is its case diameter, and two case sizes are two
+    // products. Keep the range tight: watch cases run ~38–49 mm.
+    if (!WATCH_RE.test(folded)) return "";
+    const caseMatch = WATCH_CASE_RE.exec(folded);
+    if (!caseMatch) return "";
+    const mm = Number(caseMatch[1]);
+    if (!Number.isFinite(mm) || mm < 20 || mm > 60) return "";
+    return `${mm}mm`;
+  }
   const value = Number(match[1]);
   if (!Number.isFinite(value) || value <= 0 || value > 120) return "";
   return `${value}in`;

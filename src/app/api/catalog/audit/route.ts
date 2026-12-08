@@ -186,11 +186,41 @@ export async function GET(request: Request) {
         order by b.offers desc
         limit 25`,
     );
+    // Which products break the axis integrity check, and what their offers
+    // actually state. A count alone cannot tell a real cross-size merge from a
+    // retailer title that contradicts a shared barcode.
+    const violationSample = async (axis: "capacity" | "storage" | "screen" | "bundle") => {
+      const { rows } = await db.query(
+        `select p.id, p.title_en, p.rebuild_version,
+                (select jsonb_agg(distinct o.axes->>'${axis}')
+                   from offers o where o.product_id = p.id) as values,
+                (select jsonb_agg(distinct ro.payload->>'title')
+                   from offers o
+                   join raw_offers ro
+                     on ro.retailer_id = o.retailer_id and ro.external_id = o.external_id
+                  where o.product_id = p.id) as titles
+           from products p
+          where p.id in (
+            select product_id from offers
+             group by product_id
+            having count(distinct nullif(axes->>'${axis}', '')) > 1
+          )
+          limit 5`,
+      );
+      return rows;
+    };
+    const samples = {
+      capacity: await violationSample("capacity"),
+      storage: await violationSample("storage"),
+      screen: await violationSample("screen"),
+      bundle: await violationSample("bundle"),
+    };
     return NextResponse.json(
       {
         ok: true,
         matched_products: matched.rows[0]?.count ?? 0,
         integrity: violations,
+        violations_sample: samples,
         matcher: state ? { version: state.version, report: state.report } : null,
         multi_store_sample: multiStore.rows,
         single_store_sample: singleStore.rows,
