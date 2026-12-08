@@ -1,0 +1,148 @@
+/**
+ * REEA-1839 — title-agreement repair for the rows an identifier disagreement
+ * kept apart.
+ *
+ * Criterion 2 allows a join when brand, model family and every variant axis
+ * agree; the resolver now lets that title evidence outrank a regional barcode
+ * or part number. That fixes new offers, but the rows the v6 rebuild already
+ * stored stay split (the same PS5 at six stores, each colour of the iPhone at
+ * seven). This pass joins those twins in place: it moves the smaller row's
+ * offers, identities, images, aliases and alerts onto the owner and archives
+ * the empty row. It is idempotent, and it never merges across a variant axis
+ * or a colour — `sameSkuForCatalog` decides, exactly as the resolver does.
+ */
+import type { CatalogDb } from "@/lib/catalog/db";
+import { matchAttributes, sameSkuForCatalog } from "./attributes";
+import { joinBlock } from "./join-guard";
+
+export interface MergeTwinsOptions {
+  log?: (message: string, data?: Record<string, unknown>) => void;
+  signal?: AbortSignal;
+}
+
+interface TwinRow {
+  id: string;
+  title_en: string;
+  family_key: string;
+  offers: number;
+  stores: number;
+}
+
+/** Move every row that references `orphanId` onto `ownerId`, then archive it. */
+async function mergeProductRows(db: CatalogDb, ownerId: string, orphanId: string): Promise<number> {
+  const { rows } = await db.query<{ n: number }>(
+    "select count(*)::int as n from offers where product_id = $1",
+    [orphanId],
+  );
+  const moved = rows[0]?.n ?? 0;
+  if (moved === 0) return 0;
+  await db.transaction(async (tx) => {
+    await tx.query("update offers set product_id = $1, updated_at = now() where product_id = $2", [
+      ownerId,
+      orphanId,
+    ]);
+    await tx.query("update price_history set product_id = $1 where product_id = $2", [ownerId, orphanId]);
+    // The unique keys below would reject a duplicate the two rows both hold;
+    // drop the orphan's copy first, then move the rest.
+    await tx.query(
+      `delete from images i
+        where i.product_id = $2
+          and exists (select 1 from images j where j.product_id = $1 and j.source_url = i.source_url)`,
+      [ownerId, orphanId],
+    );
+    await tx.query("update images set product_id = $1 where product_id = $2", [ownerId, orphanId]);
+    await tx.query(
+      `delete from product_identities o
+        where o.product_id = $2
+          and exists (select 1 from product_identities k
+                       where k.product_id = $1 and k.kind = o.kind and k.normalized = o.normalized
+                         and k.retailer_id is not distinct from o.retailer_id)`,
+      [ownerId, orphanId],
+    );
+    await tx.query("update product_identities set product_id = $1 where product_id = $2", [
+      ownerId,
+      orphanId,
+    ]);
+    await tx.query(
+      `delete from aliases a
+        where a.product_id = $2
+          and exists (select 1 from aliases b
+                       where b.product_id = $1 and b.kind = a.kind and b.normalized = a.normalized)`,
+      [ownerId, orphanId],
+    );
+    await tx.query("update aliases set product_id = $1 where product_id = $2", [ownerId, orphanId]);
+    await tx.query(
+      `delete from alert_subscriptions a
+        where a.product_id = $2
+          and exists (select 1 from alert_subscriptions b
+                       where b.product_id = $1 and b.email = a.email)`,
+      [ownerId, orphanId],
+    );
+    await tx.query("update alert_subscriptions set product_id = $1 where product_id = $2", [
+      ownerId,
+      orphanId,
+    ]);
+    await tx.query("delete from product_stats where product_id = $1", [orphanId]);
+    // A family head the orphan owned keeps its variants pointing at the owner.
+    await tx.query("update products set family_id = $1 where family_id = $2", [ownerId, orphanId]);
+    await tx.query(
+      `update products p set family_id = coalesce(p.family_id, o.family_id), updated_at = now()
+         from products o
+        where p.id = $1 and o.id = $2`,
+      [ownerId, orphanId],
+    );
+    await tx.query("update products set status = 'archived', updated_at = now() where id = $1", [
+      orphanId,
+    ]);
+  });
+  return moved;
+}
+
+/** Join the single-store rows whose titles state the same sellable variant. */
+export async function mergeTitleTwins(
+  db: CatalogDb,
+  options: MergeTwinsOptions = {},
+): Promise<{ merged: number; moved: number; families: number }> {
+  const log = options.log ?? (() => {});
+  // Every row is a candidate owner: a one-store twin has to be able to join a
+  // row another store already shares, not only another one-store row.
+  const { rows } = await db.query<TwinRow>(
+    `select p.id, p.title_en, p.family_key, count(*)::int as offers,
+            count(distinct o.retailer_id)::int as stores
+       from products p
+       join offers o on o.product_id = p.id
+      where p.status = 'active' and p.family_key <> ''
+      group by p.id
+      order by p.family_key`,
+  );
+  const groups = new Map<string, TwinRow[]>();
+  for (const row of rows) {
+    const list = groups.get(row.family_key);
+    if (list) list.push(row);
+    else groups.set(row.family_key, [row]);
+  }
+  let merged = 0;
+  let moved = 0;
+  let families = 0;
+  for (const list of groups.values()) {
+    if (list.length < 2 || list.length > 400) continue;
+    if (options.signal?.aborted) break;
+    families += 1;
+    list.sort((a, b) => b.stores - a.stores || b.offers - a.offers);
+    const attrs = list.map((row) => matchAttributes(row.title_en));
+    const mergedRows = new Set<string>();
+    for (let i = 0; i < list.length; i += 1) {
+      if (mergedRows.has(list[i].id)) continue;
+      for (let j = i + 1; j < list.length; j += 1) {
+        if (mergedRows.has(list[j].id)) continue;
+        if (joinBlock({ title: list[i].title_en }, { title: list[j].title_en }) !== null) continue;
+        if (!sameSkuForCatalog(attrs[i], attrs[j])) continue;
+        moved += await mergeProductRows(db, list[i].id, list[j].id);
+        mergedRows.add(list[j].id);
+        merged += 1;
+      }
+    }
+  }
+  log("title-twin-merge", { merged, moved, families });
+  return { merged, moved, families };
+}

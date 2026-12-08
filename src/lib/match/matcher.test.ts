@@ -17,6 +17,7 @@ import { SHOPIFY_POLITENESS } from "@/lib/retailers/politeness";
 import type { RawProduct } from "@/lib/retailers/types";
 import { parseAdjudication, pairCacheKey, type Adjudicator } from "@/lib/match/adjudicate";
 import { matchAttributes } from "@/lib/match/attributes";
+import { createProduct } from "@/lib/match/resolve";
 import {
   extractIdentities,
   gtinsInTitle,
@@ -163,7 +164,7 @@ describe("resolve — identity first", () => {
     expect(other.resolvedVia).toBe("identity");
   });
 
-  it("never folds two listings that state different MPNs", async () => {
+  it("joins two identical listings whose stores publish different MPNs", async () => {
     const first = await storeRawProduct(
       db,
       { retailerId: blinkId, runId },
@@ -180,10 +181,13 @@ describe("resolve — identity first", () => {
         identities: [{ kind: "mpn", value: "QUADRA-S26-256-BLK", scope: "global" }],
       }),
     );
-    expect(other.productId).not.toBe(first.productId);
-    expect(other.productCreated).toBe(true);
+    // Criterion 2: brand, model family and every variant axis agree, so the
+    // title join outranks the two stores' own part numbers.
+    expect(other.productId).toBe(first.productId);
+    expect(other.productMatched).toBe(true);
+    expect(other.resolvedVia).toBe("attributes");
     const reviews = await pendingReviews(db);
-    expect(reviews.some((row) => row.kind === "conflict")).toBe(true);
+    expect(reviews.some((row) => row.kind === "conflict")).toBe(false);
   });
 });
 
@@ -261,28 +265,31 @@ describe("resolve — attributes and variants", () => {
 });
 
 describe("resolve — ambiguous pairs and review queue", () => {
-  /** Two products with one tuple but different MPNs: identity-first keeps
-   *  them apart, which is what makes a third spelling ambiguous. */
+  /** Two rows with one tuple stored side by side. The resolver would now fold
+   *  them on title agreement, so they are inserted directly: that is the state
+   *  a legacy catalog can hold, and it is what makes a third spelling
+   *  ambiguous. */
   async function seedConflictingPair() {
-    await storeRawProduct(
-      db,
-      { retailerId: blinkId, runId },
-      raw({
-        title: "Samsung Galaxy S26 Ultra 256GB Black",
-        identities: [{ kind: "mpn", value: "SM-S26-A", scope: "global" }],
-      }),
-    );
-    const quadraRun = await startRun(db, quadraId, "full");
-    await storeRawProduct(
-      db,
-      { retailerId: quadraId, runId: quadraRun },
-      raw({
-        externalId: "quadra-s26-b:1",
-        sourceUrl: "https://quadrastores.com/products/s26-b",
-        title: "Samsung Galaxy S26 Ultra 5G 256 GB Phantom Black",
-        identities: [{ kind: "mpn", value: "SM-S26-B", scope: "global" }],
-      }),
-    );
+    const seed = async (retailerId: string, title: string, externalId: string) => {
+      const item = raw({ title, externalId, sourceUrl: `https://example/${externalId}` });
+      const productId = await createProduct(
+        db,
+        retailerId,
+        item,
+        matchAttributes(title),
+        null,
+        null,
+        null,
+      );
+      await db.query(
+        `insert into offers
+           (retailer_id, product_id, external_id, source_url, price_kwd, in_stock, fetched_at)
+         values ($1, $2, $3, $4, '389.000', true, now())`,
+        [retailerId, productId, externalId, `https://example/${externalId}`],
+      );
+    };
+    await seed(blinkId, "Samsung Galaxy S26 Ultra 256GB Black", "blink-s26-a:1");
+    await seed(quadraId, "Samsung Galaxy S26 Ultra 5G 256 GB Black", "quadra-s26-b:1");
     return startRun(db, quadraId, "full");
   }
 

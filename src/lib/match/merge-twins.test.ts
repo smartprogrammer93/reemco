@@ -1,0 +1,194 @@
+/**
+ * REEA-1839 — a title-agreement join outranks a regional identifier, and the
+ * rows the v6 rebuild stored before that rule existed are joined in place.
+ *
+ * The live failures: the same PS5 at six stores and each iPhone colour at
+ * seven, split because the stores publish different GTINs/part numbers. The
+ * repair must not fold a different colour or a different variant.
+ */
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { applyMigrations } from "@/lib/catalog/migrate";
+import { createPgliteCatalogDb, type PgliteDb } from "@/lib/catalog/pglite";
+import { upsertRetailer } from "@/lib/catalog/retailers";
+import { startRun } from "@/lib/catalog/runs";
+import { storeRawProduct } from "@/lib/catalog/ingest";
+import { SHOPIFY_POLITENESS } from "@/lib/retailers/politeness";
+import type { RawProduct } from "@/lib/retailers/types";
+import { matchAttributes } from "@/lib/match/attributes";
+import { createProduct } from "@/lib/match/resolve";
+import { mergeTitleTwins } from "@/lib/match/merge-twins";
+
+let db: PgliteDb;
+let xciteId: string;
+let astoreId: string;
+let wibiId: string;
+
+beforeAll(async () => {
+  db = await createPgliteCatalogDb();
+  await applyMigrations(db);
+});
+
+afterAll(async () => {
+  await db.close();
+});
+
+beforeEach(async () => {
+  await db.exec(
+    "truncate retailers, products, product_identities, offers, price_history, images, raw_offers, ingest_runs, ingest_jobs, aliases, review_queue, matcher_state, alert_subscriptions, product_stats restart identity cascade",
+  );
+  const retailer = async (slug: string, name: string) =>
+    (
+      await upsertRetailer(db, {
+        slug,
+        name,
+        baseUrl: `https://${slug}.example`,
+        sourceKind: "shopify_json",
+        politeness: SHOPIFY_POLITENESS,
+      })
+    ).id;
+  xciteId = await retailer("xcite", "Xcite");
+  astoreId = await retailer("astore", "Astore");
+  wibiId = await retailer("wibi", "Wibi");
+});
+
+function raw(title: string, overrides: Partial<RawProduct> = {}): RawProduct {
+  return {
+    externalId: `item:${title.slice(0, 24)}`,
+    sourceUrl: "https://retailer.example/product",
+    title,
+    brand: undefined,
+    identities: [],
+    imageUrls: [],
+    priceKwd: "319.900",
+    inStock: true,
+    fetchedAt: new Date(),
+    ...overrides,
+  };
+}
+
+async function store(retailerId: string, item: RawProduct) {
+  const run = await startRun(db, retailerId, "full");
+  return storeRawProduct(db, { retailerId, runId: run }, item);
+}
+
+async function insertOffer(productId: string, retailerId: string, externalId: string, price: string) {
+  await db.query(
+    `insert into offers
+       (retailer_id, product_id, external_id, source_url, price_kwd, in_stock, fetched_at)
+     values ($1, $2, $3, $4, $5, true, now())`,
+    [retailerId, productId, externalId, `https://retailer.example/${externalId}`, price],
+  );
+}
+
+/** Seed one already-stored row (the state the v6 rebuild left behind). */
+async function seedRow(retailerId: string, title: string, externalId: string) {
+  const item = raw(title, { externalId });
+  const attrs = matchAttributes(title);
+  const productId = await createProduct(db, retailerId, item, attrs, null, null, null);
+  await insertOffer(productId, retailerId, externalId, "319.900");
+  return productId;
+}
+
+describe("title agreement over a regional identifier", () => {
+  it("joins the same iPhone colour across two stores with different part numbers", async () => {
+    await store(
+      xciteId,
+      raw('Apple iPhone 17 Pro 6.3" 256 GB - Cosmic Orange', {
+        identities: [{ kind: "mpn", value: "MDVQ4AB/A", scope: "global" }],
+      }),
+    );
+    await store(
+      astoreId,
+      raw("Apple iPhone 17 Pro 256 GB - Cosmic Orange", {
+        identities: [{ kind: "mpn", value: "MDVD4AB/A", scope: "global" }],
+      }),
+    );
+    const { rows } = await db.query<{ product_id: string; stores: number }>(
+      `select product_id, count(distinct retailer_id)::int as stores
+         from offers group by product_id`,
+    );
+    expect(rows).toHaveLength(1);
+    expect(rows[0].stores).toBe(2);
+  });
+
+  it("still splits the Digital console from the Disc one", async () => {
+    await store(xciteId, raw("Sony PlayStation 5 Slim Disc Console", { identities: [] }));
+    await store(
+      wibiId,
+      raw("Sony PlayStation 5 Slim Digital Console", {
+        identities: [{ kind: "mpn", value: "CFI-2016", scope: "global" }],
+      }),
+    );
+    const { rows } = await db.query<{ n: number }>("select count(*)::int as n from products");
+    expect(rows[0].n).toBe(2);
+  });
+});
+
+describe("mergeTitleTwins", () => {
+  it("joins two pre-stored rows whose titles state the same variant", async () => {
+    const a = await seedRow(xciteId, 'Apple iPhone 17 Pro 6.3" 256 GB - Cosmic Orange', "x-1");
+    const b = await seedRow(
+      astoreId,
+      'Apple iPhone 17 Pro - 256 GB / Cosmic Orange / 5G / 6.3" / Middle East Version',
+      "a-1",
+    );
+    const result = await mergeTitleTwins(db);
+    expect(result.merged).toBe(1);
+    expect(result.moved).toBe(1);
+    const { rows } = await db.query<{ product_id: string; stores: number }>(
+      `select o.product_id, count(distinct o.retailer_id)::int as stores
+         from offers o join products p on p.id = o.product_id and p.status = 'active'
+        group by o.product_id`,
+    );
+    expect(rows).toHaveLength(1);
+    expect(rows[0].stores).toBe(2);
+    expect([a, b]).toContain(rows[0].product_id);
+  });
+
+  it("joins a one-store twin into a row another store already shares", async () => {
+    const a = await seedRow(xciteId, "Sony PlayStation 5 Slim Disc Console", "x-1");
+    await seedRow(wibiId, "Sony PlayStation 5 (PS5) Slim Disc Edition - 1 TB / White", "w-1");
+    await insertOffer(a, astoreId, "a-2", "319.900");
+    const result = await mergeTitleTwins(db);
+    expect(result.merged).toBe(1);
+    const { rows } = await db.query<{ stores: number }>(
+      `select count(distinct retailer_id)::int as stores
+         from offers o join products p on p.id = o.product_id and p.status = 'active'`,
+    );
+    expect(rows[0]?.stores).toBe(3);
+  });
+
+  it("does not fold a different colour", async () => {
+    await seedRow(xciteId, 'Apple iPhone 17 Pro 6.3" 256 GB - Cosmic Orange', "x-1");
+    await seedRow(astoreId, 'Apple iPhone 17 Pro 6.3" 256 GB - Deep Blue', "a-1");
+    const result = await mergeTitleTwins(db);
+    expect(result.merged).toBe(0);
+    const { rows } = await db.query<{ n: number }>(
+      "select count(*)::int as n from products where status = 'active'",
+    );
+    expect(rows[0].n).toBe(2);
+  });
+
+  it("moves identities and aliases so a future offer resolves to the owner", async () => {
+    await seedRow(xciteId, "Sony PlayStation 5 Slim Disc Console", "x-1");
+    const b = await seedRow(
+      wibiId,
+      'Sony PlayStation 5 (PS5) Slim Disc Edition - 1 TB / White',
+      "w-1",
+    );
+    await db.query(
+      `insert into product_identities (product_id, kind, value, normalized, retailer_id)
+       values ($1, 'mpn', 'PS5-WIBI', 'PS5WIBI', $2)`,
+      [b, wibiId],
+    );
+    const result = await mergeTitleTwins(db);
+    expect(result.merged).toBe(1);
+    const { rows } = await db.query<{ product_id: string; stores: number }>(
+      `select i.product_id, count(distinct o.retailer_id)::int as stores
+         from product_identities i join offers o on o.product_id = i.product_id
+        where i.normalized = 'PS5WIBI'
+        group by i.product_id`,
+    );
+    expect(rows[0]?.stores).toBe(2);
+  });
+});

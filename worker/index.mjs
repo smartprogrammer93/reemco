@@ -81,6 +81,7 @@ const [
     requeueImagesForAliasedHosts,
   },
   { runMatcherRematchIfNeeded, splitAxisMixes },
+  { mergeTitleTwins },
   { closeOrphanedRuns },
   { dispatchPriceAlerts },
   { sendWeeklyDigest },
@@ -101,6 +102,7 @@ const [
   import("../src/lib/retailers/registry.ts"),
   import("../src/lib/images/store.ts"),
   import("../src/lib/match/rematch.ts"),
+  import("../src/lib/match/merge-twins.ts"),
   import("../src/lib/catalog/runs.ts"),
   import("../src/lib/alerts/dispatch.ts"),
   import("../src/lib/alerts/digest.ts"),
@@ -435,6 +437,14 @@ async function main() {
           items: report.items,
           reResolved: report.re_resolved,
         });
+        await rebuildProductStats(db, log);
+      }
+      // Two rows the same sellable variant, kept apart by a regional barcode or
+      // part number, are joined here (criterion 2's title-agreement rule).
+      // Idempotent, so a clean catalog makes it a no-op.
+      const twins = await mergeTitleTwins(db, { log, signal: shutdown.signal });
+      if (twins.merged > 0) {
+        log("title-twin-merge-done", twins);
         await rebuildProductStats(db, log);
       }
       // A row that still holds two values of one variant axis (a generic title

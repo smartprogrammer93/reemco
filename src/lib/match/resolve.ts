@@ -746,10 +746,11 @@ export async function resolveCatalogProduct(
     const candidateAttrs = matchAttributes(row.title_en);
     const stored = storedIdentities.get(row.id) ?? [];
     const titlesAgree = sameSkuForCatalog(attrs, candidateAttrs);
-    // An MPN/part-number disagreement is decisive even when the titles are
-    // identical. A GTIN disagreement is not: the same iPhone is listed under
-    // different regional barcodes, and criterion 2's title-agreement join runs
-    // when brand, model family and every variant axis agree.
+    // Criterion 2's title-agreement join outranks an identifier disagreement:
+    // the same iPhone is listed under regional barcodes and part numbers, and
+    // the same PS5 under two retailer codes. When brand, model family and every
+    // variant axis agree, the titles are the evidence; the identifiers cannot
+    // keep two rows apart. A variant disagreement still splits (below).
     const hardConflict = identityConflict(
       identities.filter((identity) => identity.kind !== "gtin"),
       stored,
@@ -758,7 +759,7 @@ export async function resolveCatalogProduct(
       identities.filter((identity) => identity.kind === "gtin"),
       stored,
     );
-    if (hardConflict || (gtinConflict && !titlesAgree)) {
+    if ((hardConflict || gtinConflict) && !titlesAgree) {
       conflictCandidates.push({ row, attrs: candidateAttrs, score: 0 });
       continue;
     }
