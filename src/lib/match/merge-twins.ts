@@ -116,10 +116,20 @@ export async function mergeTitleTwins(
       order by p.family_key`,
   );
   const groups = new Map<string, TwinRow[]>();
+  // Group on brand + the first two model tokens, not the stored family key: the
+  // same PS5 is stored under "slim disc" and "slim disc amd ryzen zen2", and a
+  // family-key group would never pair them. `sameSkuForCatalog` still decides
+  // the merge, so a different model line or a different colour stays apart.
+  const attrsById = new Map<string, ReturnType<typeof matchAttributes>>();
   for (const row of rows) {
-    const list = groups.get(row.family_key);
+    const attrs = matchAttributes(row.title_en);
+    attrsById.set(row.id, attrs);
+    const head = attrs.axes.modelLine.split(" ").slice(0, 2).join(" ");
+    if (attrs.fields.brand === "" && head === "") continue;
+    const key = `${attrs.fields.brand}|${head}`;
+    const list = groups.get(key);
     if (list) list.push(row);
-    else groups.set(row.family_key, [row]);
+    else groups.set(key, [row]);
   }
   let merged = 0;
   let moved = 0;
@@ -129,7 +139,7 @@ export async function mergeTitleTwins(
     if (options.signal?.aborted) break;
     families += 1;
     list.sort((a, b) => b.stores - a.stores || b.offers - a.offers);
-    const attrs = list.map((row) => matchAttributes(row.title_en));
+    const attrs = list.map((row) => attrsById.get(row.id) ?? matchAttributes(row.title_en));
     const mergedRows = new Set<string>();
     for (let i = 0; i < list.length; i += 1) {
       if (mergedRows.has(list[i].id)) continue;

@@ -158,6 +158,22 @@ describe("mergeTitleTwins", () => {
     expect(rows[0]?.stores).toBe(3);
   });
 
+  it("joins the same console stored under two family spellings", async () => {
+    await seedRow(xciteId, "Sony PlayStation 5 (PS5) Slim - Disc Console", "x-1");
+    await seedRow(
+      wibiId,
+      "Sony PlayStation 5 (PS5) Slim Disc Edition - Amd Ryzen Zen 2 / 16 GB / 1 TB / USB-C / USB-A / White",
+      "w-1",
+    );
+    const result = await mergeTitleTwins(db);
+    expect(result.merged).toBe(1);
+    const { rows } = await db.query<{ stores: number }>(
+      `select count(distinct retailer_id)::int as stores
+         from offers o join products p on p.id = o.product_id and p.status = 'active'`,
+    );
+    expect(rows[0]?.stores).toBe(2);
+  });
+
   it("does not fold a different colour", async () => {
     await seedRow(xciteId, 'Apple iPhone 17 Pro 6.3" 256 GB - Cosmic Orange', "x-1");
     await seedRow(astoreId, 'Apple iPhone 17 Pro 6.3" 256 GB - Deep Blue', "a-1");
