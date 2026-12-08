@@ -410,4 +410,72 @@ describe("live over-merges", () => {
     const eighteen = await store(quadraId, raw("Samsung Washer 18kg WA80F18B9BGK", { identities: gtin }));
     expect(eight.productId).not.toBe(eighteen.productId);
   });
+
+  it("rebuilds a snapshot of the board's live cases to integrity 0", async () => {
+    const gtin = [{ kind: "gtin" as const, value: "8801234567890", scope: "global" as const }];
+    const washer8 = "Samsung Washer 8kg WA80F18B9BGK";
+    const washer18 = "Samsung Washer 18kg WA80F18B9BGK";
+    const ps5a = "Sony PlayStation 5 (PS5) Slim - Disc Console";
+    const ps5b = "PlayStation 5 Slim Disc Console";
+    const orangeA = 'Apple iPhone 17 Pro 6.3" 256GB - Cosmic Orange';
+    const orangeB = "Apple iPhone 17 Pro 6.3 Inch 256 GB Orange";
+    const blue = 'Apple iPhone 17 Pro 6.3" 256GB - Deep Blue';
+    const gameA = "Sony PlayStation 5 Black Myth: Wukong PEGI Game";
+    const gameB = "Horizon Forbidden West - Standard Edition - PS5 Game";
+    const ramA = "ACER Predator Hermes RGB 32GB (2x16GB) DDR5 6000MHz CL28 Memory - Black";
+    const ramB = "CORSAIR VENGEANCE 32GB (2x16GB) DDR5 5200MHz C40 Memory Kit - Black";
+    const ikeaA = "IKEA 365+ VÄRDEFULL Peeler";
+    const ikeaB = "IKEA 365+ Bowl";
+    const bundle = "SAMSUNG REFRIGERATOR 27 CFT RT75DG7A10S9 + WASHER WW80FG5L32";
+    const single = "Samsung Refrigerator 27 CFT RT75DG7A10S9";
+
+    await store(blinkId, raw(washer8, { identities: gtin }));
+    await store(quadraId, raw(washer18, { identities: gtin }));
+    await store(blinkId, raw(ps5a));
+    await store(quadraId, raw(ps5b));
+    await store(blinkId, raw(orangeA));
+    await store(quadraId, raw(orangeB));
+    await store(luluId, raw(blue));
+    await store(blinkId, raw(gameA));
+    await store(quadraId, raw(gameB));
+    await store(blinkId, raw(ramA));
+    await store(quadraId, raw(ramB));
+    await store(blinkId, raw(ikeaA));
+    await store(quadraId, raw(ikeaB));
+    await store(blinkId, raw(bundle));
+    await store(quadraId, raw(single));
+
+    const report = (await rematchCatalog(db))!;
+    expect(report.status).toBe("ok");
+    const zero = { capacity_mix: 0, storage_mix: 0, model_mix: 0, size_mix: 0, bundle_mix: 0 };
+    expect(report.violations).toEqual(zero);
+    expect(await integrityViolations(db)).toEqual(zero);
+
+    const productOf = async (title: string): Promise<string> => {
+      const { rows } = await db.query<{ product_id: string }>(
+        `select o.product_id from offers o
+           join raw_offers ro on ro.retailer_id = o.retailer_id and ro.external_id = o.external_id
+          where ro.payload->>'title' = $1 limit 1`,
+        [title],
+      );
+      return rows[0]?.product_id ?? "";
+    };
+    // Same product across stores: the console and the orange iPhone join.
+    expect(await productOf(ps5a)).toBe(await productOf(ps5b));
+    expect(await productOf(orangeA)).toBe(await productOf(orangeB));
+    // A colourway is a variant, not the same row.
+    expect(await productOf(orangeA)).not.toBe(await productOf(blue));
+    // Hard axes split even a shared barcode, and the over-merges stay split.
+    expect(await productOf(washer8)).not.toBe(await productOf(washer18));
+    expect(await productOf(gameA)).not.toBe(await productOf(gameB));
+    expect(await productOf(ramA)).not.toBe(await productOf(ramB));
+    expect(await productOf(ikeaA)).not.toBe(await productOf(ikeaB));
+    expect(await productOf(bundle)).not.toBe(await productOf(single));
+    // The orange iPhone is at two stores, which is the comparison the ticket wants.
+    const stores = await db.query<{ stores: number }>(
+      `select count(distinct retailer_id)::int as stores from offers where product_id = $1`,
+      [await productOf(orangeA)],
+    );
+    expect(stores.rows[0]?.stores).toBe(2);
+  });
 });
