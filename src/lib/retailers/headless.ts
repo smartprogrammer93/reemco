@@ -313,6 +313,14 @@ export async function headlessImageBytes(
     const page = await shared.context.newPage();
     try {
       await page.goto(url, { waitUntil: "domcontentloaded", timeout: 25_000 });
+      // The image path may answer with Cloudflare's JS challenge first; let the
+      // browser solve it and reload before asking the page for the bytes.
+      for (let tick = 0; tick < 10; tick += 1) {
+        await sleep(500);
+        const title = await page.title().catch(() => "");
+        if (title && !BLOCK_MARKERS.test(title)) break;
+        if (!title && tick >= 2) break;
+      }
       const dataUrl = await page.evaluate(async (src: string) => {
         const res = await fetch(src, { credentials: "include" });
         if (!res.ok) return "";
