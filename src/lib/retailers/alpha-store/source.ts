@@ -15,14 +15,16 @@ const PER_PAGE = 100;
 const MAX_PAGES = 80;
 
 /**
- * The storefront's WAF intermittently answers HTTP 403 to a valid Store API
- * request. One bounded retry after a pause clears the transient block; a
- * persistent 403 is still surfaced to the run instead of being hidden.
+ * The storefront's WAF intermittently answers HTTP 403 (and its origin 502s)
+ * to a valid Store API request while the storefront itself keeps serving 200.
+ * A burst lasts minutes, so one retry after a pause is not enough: pause 20 s
+ * and ask once more, and let the politeness preset ride a 5xx out with a long
+ * backoff. A persistent block is still surfaced to the run, never hidden.
  */
 async function readStoreApi(ctx: IngestContext, url: string): Promise<Response> {
   let response = await ctx.fetch(url, { headers: { accept: "application/json" } });
   if (response.status === 403) {
-    await new Promise((resolve) => setTimeout(resolve, 3000));
+    await new Promise((resolve) => setTimeout(resolve, 20_000));
     response = await ctx.fetch(url, { headers: { accept: "application/json" } });
   }
   return response;
@@ -37,8 +39,14 @@ export const alphaStoreSource: RetailerSource = {
   sourceKind: "platform_api",
   politeness: resolvePoliteness({
     ...API_POLITENESS,
-    requestsPerMinute: 20,
-    minGapMs: 2500,
+    requestsPerMinute: 10,
+    minGapMs: 6000,
+    // The origin answers 502 in bursts of minutes (the storefront's homepage
+    // stays 200 while the Store API fails). Retrying inside the burst is
+    // wasted: six attempts over 20 s, 40 s, 80 s, 160 s and 300 s ride it out.
+    maxAttempts: 6,
+    backoffBaseMs: 20_000,
+    backoffMaxMs: 300_000,
     // The storefront WAF answers HTTP 403 to the bare `ReemcoBot/1.0` token
     // but serves the same crawler in the conventional browser-compatible
     // shape (the form Home Centre already uses). It still names Reemco and

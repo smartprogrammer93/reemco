@@ -137,11 +137,11 @@ sitemap or schema.org JSON.
 
 | Retailer | Domain | Source | Method | Rate limit | robots.txt | Catalog probe |
 |---|---|---|---|---|---|---|
-| Alpha Store | alphastore.com.kw | `/wp-json/wc/store/v1/products` | Woo Store API JSON | 1 request / 2.5 s, 20/min, concurrency 1 | `/wp-json/` allowed; the `?per_page=` rule does not match the API path | 2,952 products (`x-wp-total`); first 100 rows 100% image, 100% SKU, 100% priced; `orderby=` answers 403, so the sweep uses the default order |
+| Alpha Store | alphastore.com.kw | `/wp-json/wc/store/v1/products` | Woo Store API JSON | 1 request / 6 s, 10/min, concurrency 1, 6 attempts over 20 s-5 min (the origin 502s in bursts) | `/wp-json/` allowed; the `?per_page=` rule does not match the API path | 2,952 products (`x-wp-total`); first 100 rows 100% image, 100% SKU, 100% priced; `orderby=` answers 403, so the sweep uses the default order |
 | Jarir Kuwait | jarir.com/kw-en | Constructor `browse/group_id/all` | Structured JSON (the storefront's own search provider) | 1 request / 2 s, 20/min, concurrency 1 | Constructor host is outside the storefront zone | 10,000 items on the browse feed, 100% image, 100% MPN/GTIN on the captured page |
 | Sultan Center | sultan-center.com | `mobile/api/menu` + `mobile/api/products` | App API JSON, category-scoped | 1 request / 2.5 s, 20/min, concurrency 1 | `Disallow:` empty | 146 leaf categories; 13,833 catalog rows (the app's own total); category sample 100 rows, 99% image, 100% SKU |
 | Lulu Kuwait | gcc.luluhypermarket.com | storefront commerce API `/list/` + `/product/<pk>/` (JSON) | Structured platform API (`x-currency: kwd`), category-scoped | 1 request / 2 s, 20/min, concurrency 1 | The backend host answers `robots.txt` 404 (allow all); the storefront zone is not touched by the sweep | 23,964 KWD catalog rows (`pagination.total_count`); the backend caps one page walk at 10,000 rows, so the sweep uses 11 category scopes (Grocery split into its 5 published leaves); live sample 24,291 yields / 23,918 unique, 100% priced and GTIN, 99.99% image |
-| Next Store | nextstore.com.kw | category nav + listing pages + product JSON-LD (**disabled**) | Headless Chromium | 1 request / 6 s, 10/min, concurrency 1 | Magento `Disallow` list only | `/sitemap_index.xml` exists (9,158 product/category URLs, 4,586 image-sitemap entries) but carries no price; 12 priced cards per listing page, 100% image on the captured page; PDP JSON-LD carries name, image, KWD price, availability and MPN — all blocked from the box's egress |
+| Next Store | nextstore.com.kw | category nav + listing pages + product JSON-LD | Headless Chromium through the Kuwait egress | 1 request / 6 s, 10/min, concurrency 1 | Magento `Disallow` list only | `/sitemap_index.xml` exists (9,158 product/category URLs) but carries no price; 12 priced cards per listing page, 100% image on the captured page; PDP JSON-LD carries name, image, KWD price, availability and MPN |
 | Nest | neststores.com | `/products.json?limit=250&page=N` | Shopify JSON | 1 request / 5 s, 10/min, concurrency 1 | Shopify `Allow: /` for public product/collection pages | 297 items on the first page, 100% image, 100% SKU |
 
 Source notes:
@@ -176,32 +176,24 @@ Source notes:
   `shipment_type_kwt: Quick` becomes the published same-day service. The
   fixtures are live feed captures, including a GTIN, image, KWD price and
   stock. No headless browser is used for Lulu any more.
-- **Next Store (disabled):** the storefront's own category navigation is the
+- **Next Store:** the storefront's own category navigation is the
   enumeration, and the listing page's toolbar distinguishes a category from a
   product page. The product page's JSON-LD supplies the identifier and
   availability; the listing card has no stock marker, so the refresh is what
-  corrects it. The source is registered but disabled because Cloudflare's WAF
-  blocks the box's egress IP (`144.217.72.236`) with its block page — not a
-  challenge, so the browser has nothing to solve — on every path. Measured on
-  2026-12-07: `/api/echo` reports `cloudflare WAF block (not a challenge) on
-  www.nextstore.com.kw` for the Chromium tier, the challenge handshake ends on
-  HTTP 403, and `/api/image` cannot fetch even
-  `https://www.nextstore.com.kw/media/logo/stores/1/logo.png` (29 KB, 200 to a
-  non-blocked egress). A sitemap does exist at `/sitemap_index.xml` (the older
-  "no sitemap" note was wrong), but a sitemap carries URLs, titles and images,
-  not prices, and the priced product pages are blocked. Re-admit when the zone
-  stops blocking the box (or a feed arrives); the parser, fixtures and tests
-  are ready.
+  corrects it. The lane is admitted through the Kuwait egress (class (c) in the
+  egress map): the box's own address gets Cloudflare's block page on every
+  path, and the hardened browser on the board's Kuwait relay renders the
+  storefront (200, 200,679 B measured). The source declares `egress: "kw"`.
+  A sitemap exists at `/sitemap_index.xml`, but it carries URLs, titles and
+  images, not prices, so the browser walk stays the source.
 - **Nest:** a Shopify storefront; the platform's `/products.json` is the
   structured source the plan prefers over a sitemap walk.
 
 The registry now carries 25 Kuwait catalog ingesters: the six Shopify stores
 from REEA-1780, the six structured sources above, Xcite, Eureka and Best
 Al-Yousifi, the five Wave 2a sources, the three Wave 2b sources, and the two
-Wave 3 sources below. Twenty-three are enabled for the scheduler. Next Store
-stays registered with its parser and fixtures but is disabled until its zone
-serves the box; Ubuy Kuwait stays registered but is disabled because it ships
-to Kuwait from abroad.
+Wave 3 sources below. Twenty-four are enabled for the scheduler. Ubuy Kuwait
+stays registered but is disabled because it ships to Kuwait from abroad.
 
 ## Wave 2a — structured Kuwait sources (REEA-1800)
 
@@ -516,8 +508,8 @@ from the collector: the Next Store, Lulu, Ounass and Nest lanes now answer
 through the challenge handshake and the local Chromium tier only, and the
 `/api/echo` relay cell was removed with the tier. The Next Store ingester never
 used a relay — it reads the storefront directly through the browser; Lulu reads
-the commerce feed behind its storefront. Next Store is now disabled (see above)
-because that direct read is what its zone blocks.
+the commerce feed behind its storefront. Next Store's direct read is served
+through the Kuwait egress (see above).
 
 ### Not built
 
@@ -555,8 +547,9 @@ rule and 3 specialist-only, and the candidates below close either reading.
 
 The per-retailer offer totals on 2026-12-08 (`GET /api/catalog/stats`) are the
 cross-check: AIVI 22,521; IKEA 8,767; Lulu 24,371; Sultan Center 13,996;
-Taw9eel 63,294; Bath & Body Works 1,171; Chicbom 4,763; Boutiqaat, Home Centre,
-ACE and noon 0. The API exposes the department on the search path, not as a
+Taw9eel 63,294; Bath & Body Works 1,171; Chicbom 4,763; Boutiqaat 17,426; Home
+Centre 4,246; ACE Hardware 4,404; Alpha Store 2,902 (stale, 12-07); noon and
+Next Store 0 pending their first post-fix sweep. The API exposes the department on the search path, not as a
 per-store table, so the store counts are the plan's tally, not re-derived here.
 
 **How the probe was run.** On 2026-12-08 the agents' run container egresses
