@@ -84,6 +84,8 @@ export interface ImageFetchOptions {
   referer?: string;
   /** Solved Cloudflare clearance cookies, keyed by image hostname. */
   cookies?: Readonly<Record<string, string>>;
+  /** Last resort: fetch the bytes through a real browser. */
+  browserFetch?: (url: string) => Promise<{ bytes: Buffer; contentType: string } | null>;
 }
 
 export class ImageStoreError extends Error {
@@ -221,6 +223,17 @@ export async function fetchImageBytes(
       plainAcceptRetryUsed = true;
       hop -= 1;
       continue;
+    }
+    if (response.status === 403 && options.browserFetch) {
+      await response.body?.cancel().catch(() => {});
+      const fetched = await options.browserFetch(url.toString());
+      if (fetched) {
+        const type = fetched.contentType.startsWith("image/")
+          ? fetched.contentType
+          : sniffImageType(fetched.bytes);
+        if (type) return { bytes: fetched.bytes, contentType: type };
+      }
+      throw new ImageStoreError("http-403");
     }
 
     if (response.status >= 300 && response.status < 400) {

@@ -90,7 +90,7 @@ const [
   { backfillEnrichment },
   { createCategoryClassifier },
   { refreshAllProductStats },
-  { headlessHtml },
+  { headlessHtml, headlessImageBytes },
   { HEADLESS_POLITENESS },
 ] = await Promise.all([
   import("../src/lib/catalog/db.ts"),
@@ -257,6 +257,7 @@ async function drainImages(db, batches, aliases, rewrites, referers, cookies) {
       imageUrlRewrites: rewrites,
       imageReferers: referers,
       cookies,
+      browserFetch: (url) => headlessImageBytes(url, HEADLESS_POLITENESS),
       log,
     });
     totals.batches += 1;

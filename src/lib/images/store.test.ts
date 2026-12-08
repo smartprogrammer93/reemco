@@ -303,6 +303,22 @@ describe("P1.6 — a broken source fails loudly and is retried a bounded number 
     expect(result.stored).toBe(1);
   });
 
+  it("falls back to a browser fetch when the edge refuses every header", async () => {
+    await addImage("https://images.example.com/browser.jpg");
+    const result = await processPendingImages(db, {
+      batchSize: 5,
+      dir,
+      resolve: publicResolver,
+      fetchImpl: async () =>
+        new Response("<html>Attention Required</html>", {
+          status: 403,
+          headers: { "content-type": "text/html" },
+        }),
+      browserFetch: async () => ({ bytes: await photo(), contentType: "image/png" }),
+    });
+    expect(result.stored).toBe(1);
+  });
+
   it("retries a 403 once with the plain JPEG accept the origin serves", async () => {
     await addImage("https://images.example.org/sofa.jpg");
     let calls = 0;

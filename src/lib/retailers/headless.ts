@@ -64,6 +64,7 @@ type PageLike = {
   title(): Promise<string>;
   content(): Promise<string>;
   url(): string;
+  evaluate<T>(script: (arg: string) => Promise<T>, arg: string): Promise<T>;
   close(): Promise<void>;
 };
 
@@ -284,6 +285,52 @@ export async function headlessHtml(url: string, politeness: PolitenessConfig): P
       }
     }
     throw lastError ?? new Error(`headless browser closed on every attempt for ${url}`);
+  });
+  queue = run.then(
+    () => undefined,
+    () => undefined,
+  );
+  return run;
+}
+
+/**
+ * Fetch one image through the browser and return its bytes. Some edges answer
+ * a plain client with a Cloudflare challenge but load the same URL in a real
+ * browser; this is the last resort when the cookie replay is refused. The
+ * request runs in the page's own context, so it carries the browser's TLS
+ * fingerprint and cookies.
+ */
+export async function headlessImageBytes(
+  url: string,
+  politeness: PolitenessConfig,
+): Promise<{ bytes: Buffer; contentType: string } | null> {
+  const run = queue.then(async () => {
+    const wait = politeness.minGapMs - (Date.now() - lastStart);
+    if (wait > 0) await sleep(wait);
+    lastStart = Date.now();
+    const shared = await getSharedBrowser();
+    if (!shared) throw new Error(`headless browser is unavailable: ${lastLaunchError || "launch failed"}`);
+    const page = await shared.context.newPage();
+    try {
+      await page.goto(url, { waitUntil: "domcontentloaded", timeout: 25_000 });
+      const dataUrl = await page.evaluate(async (src: string) => {
+        const res = await fetch(src, { credentials: "include" });
+        if (!res.ok) return "";
+        const blob = await res.blob();
+        return await new Promise<string>((resolve) => {
+          const reader = new FileReader();
+          reader.onload = () => resolve(String(reader.result));
+          reader.onerror = () => resolve("");
+          reader.readAsDataURL(blob);
+        });
+      }, url);
+      if (!dataUrl.startsWith("data:")) return null;
+      const comma = dataUrl.indexOf(",");
+      const contentType = dataUrl.slice(5, comma).split(";")[0] || "application/octet-stream";
+      return { bytes: Buffer.from(dataUrl.slice(comma + 1), "base64"), contentType };
+    } finally {
+      await page.close().catch(() => {});
+    }
   });
   queue = run.then(
     () => undefined,
