@@ -28,6 +28,7 @@ import path from "node:path";
 import sharp from "sharp";
 import type { Metadata } from "sharp";
 import type { CatalogDb } from "@/lib/catalog/db";
+import { REEMCO_USER_AGENT } from "@/lib/retailers/politeness";
 import { IMAGE_WIDTHS, renditionFileName } from "@/lib/images/paths";
 import { assertPublicImageUrl, ImageUrlError, type AddressResolver } from "@/lib/images/url";
 
@@ -43,9 +44,10 @@ export const IMAGE_MAX_ATTEMPTS = 3;
 export const IMAGE_CLAIM_LEASE_MINUTES = 15;
 /** Requests in flight against one image host; a burst makes Alpha Store 502. */
 export const PER_HOST_IMAGE_CONCURRENCY = 2;
+/** Minimum gap between two request starts to one image host (5/s). */
+export const PER_HOST_IMAGE_MIN_GAP_MS = 200;
 
-const USER_AGENT =
-  "Mozilla/5.0 (compatible; ReemcoBot/1.0; +https://ns539626.ip-144-217-72.net/about)";
+const USER_AGENT = REEMCO_USER_AGENT;
 
 /** Where the ingest worker writes renditions. Compose mounts the images volume here. */
 export function imageDir(): string {
@@ -562,6 +564,16 @@ export async function processPendingImages(
     }
     hostInFlight.set(host, Math.max(0, (hostInFlight.get(host) ?? 1) - 1));
   };
+  // IKEA's edge answers 403 when the box asks for its photos faster than a
+  // shopper would. A per-host start gap keeps the whole catalog sweep polite.
+  const hostNextStart = new Map<string, number>();
+  const paceHost = async (host: string): Promise<void> => {
+    if (!host) return;
+    const now = Date.now();
+    const next = hostNextStart.get(host) ?? 0;
+    if (next > now) await new Promise((resolve) => setTimeout(resolve, next - now));
+    hostNextStart.set(host, Date.now() + PER_HOST_IMAGE_MIN_GAP_MS);
+  };
 
   let cursor = 0;
   const worker = async (): Promise<void> => {
@@ -572,6 +584,7 @@ export async function processPendingImages(
       if (!row) return;
       const host = hostOf(row);
       await acquireHost(host);
+      await paceHost(host);
       try {
         const outcome = await storeImageRow(db, row, options);
         if (outcome === "stored") {
