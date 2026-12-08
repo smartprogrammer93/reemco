@@ -135,15 +135,13 @@ There is exactly one deploy path: push to `main` and let
 1. installs dependencies and runs the blocking build gate (`npm run lint` and
    the full test suite) on the GitHub runner — a red gate never touches the box;
 2. runs the blocking page-weight budget gate (`npm run page-weight`). The
-   published budgets are **930,000 bytes** for `/` (home), **1,165,000 bytes**
-   for the `/results?q=iphone+17+pro` grid and **1,280,000 bytes** for
+   published budgets are **120,000 bytes** for `/` (home), **135,000 bytes** for
+   the `/results?q=iphone+17+pro` grid and **76,000 bytes** for
    `/product/iphone-17-pro-256gb` at 375 px — the new UI surfaces from the
    Recovery Plan §5.1, each measured against the deterministic fixture that
-   produced 846,660 / 1,059,243 / 1,161,420 bytes on 2026-12-08 after the app
-   sheet moved back to inline delivery (the box pays a ~0.9 s TTFB floor per
-   request, so a second render-blocking stylesheet round trip broke the 2 s
-   mobile LCP target; the sheet appears once in the SSR style tag and again in
-   each RSC flush). The gate builds the
+   produced 110,196 / 122,956 / 67,496 bytes on 2026-12-06. The PDP budget
+   carries the save/compare/alert controls added in REEA-1806 (measured
+   75,344 bytes on 2026-12-07); the gate builds the
    app, starts a real server with the committed shelf fixture, turns the live
    tiers off and measures each document — it is **deterministic and offline**,
    and it fails on a duplicate or missing stylesheet as well as on excess bytes;
