@@ -455,6 +455,32 @@ headed mode), and `headless.ts` rewrites `fonts.conf` to include the image's
 system fonts plus the extracted directory.
 
 
+### R3.2 — the six bot-blocked lanes, re-admitted (2026-12-08)
+
+The board's rule change allows a real-browser identity, challenge solving,
+clearance cookies and a Kuwait egress; Kuwait-only, per-store pacing,
+robots.txt where the data path allows it, and no invented data still apply.
+
+| Store | Class | How it reads now | Production (2026-12-08 22:3xZ) |
+|---|---|---|---|
+| Alpha Store | (a) | Woo Store API direct; 6 s gap, 10/min, six attempts over 20 s-5 min | 2,902 offers, all from 12-07: the 22:23Z sweep died inside a 502 burst, the next attempt runs on the longer backoff |
+| Home Centre | (c) | category sitemap + product pages through the KW-egress browser | 4,246 fresh offers, 100% image, 17x 403/24 h |
+| Boutiqaat | (c) | storefront `__NEXT_DATA__` through the KW-egress browser | 17,426 offers and climbing, 99.9% image, 12x 403/24 h |
+| ACE Hardware | (c) | filter endpoint + product pages through the KW-egress browser | 4,404 fresh offers, 98.6% image, 0x 403, 0x 429 |
+| Next Store | (c) | category navigation + product JSON-LD through the KW-egress browser | admitted again: 348 offers and climbing, 0x 403, 0x 429 |
+| noon Kuwait | (c)/(d) | listing + product pages through the KW-egress browser (1,281,570 B rendered) | first sweep queued on its 22:08Z daily slot |
+
+Two defects were fixed on the shared tier rather than per store: a persisted
+clearance cookie earned on the box's own address is dropped and the page asked
+again clean (that is what failed Next Store's first sweep), and a refresh stops
+on the first 403 instead of spending one blocked request per SKU (Alpha's 06:04Z
+run recorded 162).
+
+The product photos are fetched by the image worker on the box's own egress, not
+through a store's proxy, so the CDN hosts that are missing from the proxy
+allowlist do not block photos: Boutiqaat 99.9%, Home Centre 100%, ACE 98.6%,
+Alpha 99.6% of offers carry a stored image.
+
 ### Excluded — cross-border
 
 The board's 2026-12-08 rule lists only stores that sell to Kuwait shoppers from
