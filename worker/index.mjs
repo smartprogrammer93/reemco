@@ -74,7 +74,12 @@ const [
   { enqueueDueJobs, releaseOrphanedJobs },
   { runDueJobs, registerSources, backfillCommercialPolicies, backfillPriceRules },
   { registeredSources },
-  { processPendingImages, requeueTransientImageFailures, requeueImagesForAliasedHosts },
+  {
+    processPendingImages,
+    requeueTransientImageFailures,
+    requeueStaleImageFailures,
+    requeueImagesForAliasedHosts,
+  },
   { runMatcherRematchIfNeeded },
   { closeOrphanedRuns },
   { dispatchPriceAlerts },
@@ -297,6 +302,7 @@ async function main() {
   // The image job on its own: download and store every pending image URL.
   if (mode === "--images") {
     log("image-hosts-requeued", { rows: await requeueImagesForAliasedHosts(db, imageAliases) });
+    log("image-failures-backfilled", { rows: await requeueStaleImageFailures(db, { max: 200000 }) });
     const result = await drainImages(db, Number(process.env.REEMCO_IMAGE_BATCHES || 1000), imageAliases);
     log("images-done", result);
     await db.close();
@@ -314,6 +320,13 @@ async function main() {
   // that no longer resolves; put those rows back in the queue once. The fetch
   // uses the live host, and the stored `source_url` keeps matching the card.
   log("image-hosts-requeued", { rows: await requeueImagesForAliasedHosts(db, imageAliases) });
+  // A row that failed once keeps its product imageless even after the adapter
+  // that published the URL is corrected or the retailer's CDN recovers. The
+  // attempt budget is spent, so a worker start re-queues every failed row whose
+  // last retry is older than a day; the fetch re-checks each URL once and a row
+  // that still fails goes back to failed. `requeued_at` keeps this a daily
+  // cycle, not a restart burst.
+  log("image-failures-backfilled", { rows: await requeueStaleImageFailures(db, { max: 200000 }) });
   // This process is the only long-running ingest worker, so a `running` run or
   // job here was left by a killed predecessor. Close the run as partial so
   // /admin/ingest shows a finished run with its counters instead of one frozen
@@ -377,9 +390,10 @@ async function main() {
       try {
         if (Date.now() - lastRequeue >= IMAGE_REQUEUE_EVERY_MS) {
           lastRequeue = Date.now();
-          const requeued = await requeueTransientImageFailures(db, { max: 2000 });
-          imageState.requeued += requeued;
-          log("images-requeued", { requeued });
+          const transient = await requeueTransientImageFailures(db, { max: 2000 });
+          const stale = await requeueStaleImageFailures(db, { max: 5000 });
+          imageState.requeued += transient + stale;
+          log("images-requeued", { transient, stale });
         }
         const result = await drainImages(db, 1, imageAliases);
         imageState.stored = result.stored;

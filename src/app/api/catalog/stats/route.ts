@@ -180,14 +180,42 @@ async function computeCatalogStats() {
         where r.enabled
         order by r.slug`,
     );
+    // The image pipeline's state per retailer: an adapter that publishes an
+    // image URL but whose rows stay failed is the one that leaves products
+    // imageless, so the reason is reported next to the coverage number.
+    const imageState = await db.query<{
+      slug: string;
+      pending: number;
+      failed: number;
+      stored: number;
+    }>(
+      `select r.slug,
+              count(*) filter (where i.status = 'pending')::int as pending,
+              count(*) filter (where i.status = 'failed')::int as failed,
+              count(*) filter (where i.status = 'stored')::int as stored
+         from images i
+         join retailers r on r.id = i.retailer_id
+        group by r.slug
+        order by r.slug`,
+    );
+    const imageFailures = await db.query<{ error: string; count: number }>(
+      `select coalesce(last_error, 'unknown') as error, count(*)::int as count
+         from images
+        where status = 'failed'
+        group by 1
+        order by 2 desc
+        limit 15`,
+    );
     // Matcher v3 — the rebuild report and the capacity/model integrity check.
     const matcher = await matcherState(db);
     const violations = await integrityViolations(db);
     const snapshot = await loadIngestSnapshot(db);
     const ingestBySlug = new Map(snapshot.retailers.map((row) => [row.slug, row]));
+    const imageStateBySlug = new Map(imageState.rows.map((row) => [row.slug, row]));
     const retailers = perRetailer.rows.map((row) => {
       const ingest = ingestBySlug.get(row.slug);
       const coverage = ingest ? imageCoverage(ingest) : null;
+      const images = imageStateBySlug.get(row.slug);
       const offers = Number(row.offers ?? 0);
       const identified = Number(row.offers_with_identifier ?? 0);
       const share = (count: number) => (offers > 0 ? Math.round((count / offers) * 1000) / 10 : 0);
@@ -196,6 +224,9 @@ async function computeCatalogStats() {
         last_run: ingest?.lastRun ?? null,
         products_with_offers: ingest?.productsWithOffers ?? 0,
         stored_images: ingest?.storedImages ?? 0,
+        images_pending: images?.pending ?? 0,
+        images_failed: images?.failed ?? 0,
+        images_stored: images?.stored ?? 0,
         match_rate: matchRate(ingest?.lastRun ?? null),
         image_coverage: coverage,
         image_coverage_label: percent(coverage),
@@ -226,6 +257,7 @@ async function computeCatalogStats() {
       catalog: {
         ...catalogRow,
         image_coverage: Number(storedImageCoverage.toFixed(4)),
+        images_failed_by_error: imageFailures.rows,
         commercial_coverage: commercialCoverage,
       },
       retailers,

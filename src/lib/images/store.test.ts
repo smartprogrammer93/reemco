@@ -18,6 +18,7 @@ import {
   imageFetchUrl,
   processPendingImages,
   requeueImagesForAliasedHosts,
+  requeueStaleImageFailures,
   requeueTransientImageFailures,
 } from "@/lib/images/store";
 import type { AddressResolver } from "@/lib/images/url";
@@ -327,6 +328,40 @@ describe("P1.6 — a transient upstream failure gets another try, a structural o
     expect(byId.get(html)?.status).toBe("failed");
 
     // And the retried row is stored once the source recovers.
+    const result = await processPendingImages(db, {
+      batchSize: 5,
+      dir,
+      fetchImpl: async () => response(await photo()),
+      resolve: publicResolver,
+    });
+    expect(result.stored).toBe(1);
+  });
+
+  it("re-queues a structural failure after a day, so an adapter fix can backfill it", async () => {
+    const dead = await addImage("https://cdn.shopify.com/s/files/1/2/retired.jpg");
+    const recent = await addImage("https://cdn.shopify.com/s/files/1/2/just-failed.jpg");
+    await db.query(
+      `update images set status = 'failed', attempts = 3, last_error = 'http-404',
+              requeued_at = now() - interval '2 days' where id = $1`,
+      [dead],
+    );
+    await db.query(
+      `update images set status = 'failed', attempts = 3, last_error = 'http-404',
+              requeued_at = now() where id = $1`,
+      [recent],
+    );
+
+    const requeued = await requeueStaleImageFailures(db, { minAgeMinutes: 60 * 24 });
+    expect(requeued).toBe(1);
+    const rows = await db.query<{ id: string; status: string; attempts: number }>(
+      "select id, status, attempts from images order by id",
+    );
+    const byId = new Map(rows.rows.map((row) => [row.id, row]));
+    expect(byId.get(dead)?.status).toBe("pending");
+    expect(byId.get(dead)?.attempts).toBe(0);
+    expect(byId.get(recent)?.status).toBe("failed");
+
+    // The backfilled row stores once the source answers again.
     const result = await processPendingImages(db, {
       batchSize: 5,
       dir,

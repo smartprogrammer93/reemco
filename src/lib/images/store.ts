@@ -377,6 +377,37 @@ function escapeRegex(value: string): string {
 }
 
 /**
+ * Re-queue failed rows that have not been retried in `minAgeMinutes`, whatever
+ * their last error. The transient-only requeue above never touches a
+ * structural failure, so a row that failed once on a dead URL, a spacer pixel
+ * or a CDN that has since recovered would keep its product imageless forever.
+ * The backfill is bounded per call, and `requeued_at` means a row that keeps
+ * failing is retried about once a day instead of on every worker tick.
+ */
+export async function requeueStaleImageFailures(
+  db: CatalogDb,
+  options: { max?: number; minAgeMinutes?: number } = {},
+): Promise<number> {
+  const max = options.max ?? 5000;
+  const minAgeMinutes = options.minAgeMinutes ?? 24 * 60;
+  const { rows } = await db.query<{ id: string }>(
+    `update images
+        set status = 'pending', attempts = 0, claimed_at = null, requeued_at = now()
+      where id in (
+        select id from images
+         where status = 'failed'
+           and (requeued_at is null or requeued_at < now() - ($2 || ' minutes')::interval)
+         order by requeued_at asc nulls first
+         limit $1
+         for update skip locked
+      )
+      returning id`,
+    [max, String(minAgeMinutes)],
+  );
+  return rows.length;
+}
+
+/**
  * Re-queue the rows a retailer's image-host move made unreachable. A source
  * that renamed its CDN left its earlier rows failed on a host that no longer
  * resolves; those failures say nothing about the product photo. Once, at
