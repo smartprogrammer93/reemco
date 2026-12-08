@@ -2,7 +2,8 @@
 
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
-import { FilterSheet, type FilterFacet } from "@/components/ds";
+import { FilterSheet } from "@/components/ds/FilterSheet";
+import type { FilterFacet } from "@/components/ds/FilterSheet";
 import type { Locale } from "@/components/ds/format";
 import type { ResultFacet, ResultSort } from "@/lib/results/view";
 import { resultsHref } from "@/lib/results/view";

@@ -1,4 +1,4 @@
-import { CategoryTile } from "@/components/ds";
+import { CategoryTile } from "@/components/ds/CategoryTile";
 import { homeCategoryTiles } from "@/lib/home/categories";
 import { homeCopy } from "@/lib/home/copy";
 import { localeHref } from "@/lib/locale-url";

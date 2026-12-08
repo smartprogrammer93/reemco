@@ -1,5 +1,6 @@
 import LocaleLink from "@/components/LocaleLink";
-import { DealCard, EmptyState } from "@/components/ds";
+import { DealCard } from "@/components/ds/DealCard";
+import { EmptyState } from "@/components/ds/EmptyState";
 import { formatKwd } from "@/components/ds/format";
 import { HomeThumb } from "@/components/home/HomeThumb";
 import {

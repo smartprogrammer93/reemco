@@ -101,9 +101,16 @@ const SURFACE_ROUTES = [
   "src/app/about/page.tsx",
   "src/app/privacy/page.tsx",
   "src/app/contact/page.tsx",
-  "src/app/product/[productId]/page.tsx",
   "src/app/product/loading.tsx",
 ];
+
+/**
+ * The catalog PDP is the design-system component tree (CatalogPdp /
+ * CatalogPdpView); none of its classes resolve to a surfaces.css rule. CSS
+ * coverage of the served page matched 69 B of that 51 KB sheet, so the route
+ * imports globals.css alone — a second render-blocking request bought no style.
+ */
+const GLOBALS_ONLY_ROUTES = ["src/app/product/[productId]/page.tsx"];
 
 describe("REEA-1286 — results stylesheet keeps the shelf contract", () => {
   it("both stylesheets are balanced", () => {
@@ -227,6 +234,14 @@ describe("REEA-1286 — route import wiring", () => {
     for (const page of SURFACE_ROUTES) {
       const src = readFileSync(join(ROOT, page), "utf8");
       expect(importAt(src, "surfaces.css"), `${page} must import surfaces.css`).toBeGreaterThan(-1);
+    }
+  });
+
+  it("the catalog PDP ships globals.css only", () => {
+    for (const page of GLOBALS_ONLY_ROUTES) {
+      const src = readFileSync(join(ROOT, page), "utf8");
+      expect(importAt(src, "globals.css"), `${page} must import globals.css`).toBeGreaterThan(-1);
+      expect(importAt(src, "surfaces.css"), `${page} must not import surfaces.css`).toBe(-1);
     }
   });
 

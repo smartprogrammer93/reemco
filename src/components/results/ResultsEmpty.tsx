@@ -1,4 +1,4 @@
-import { EmptyState } from "@/components/ds";
+import { EmptyState } from "@/components/ds/EmptyState";
 import { localeHref } from "@/lib/locale-url";
 import type { ResultsView } from "@/lib/results/view";
 

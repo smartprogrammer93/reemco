@@ -1,6 +1,6 @@
 "use client";
 
-import { ProductCard } from "@/components/ds";
+import { ProductCard } from "@/components/ds/ProductCard";
 import type { Locale } from "@/components/ds/format";
 import { LoadMore } from "@/components/infinite/LoadMore";
 import { useInfiniteBatches } from "@/components/infinite/use-infinite-batches";

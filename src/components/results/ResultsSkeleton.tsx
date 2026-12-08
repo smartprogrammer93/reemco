@@ -1,4 +1,4 @@
-import { Skeleton } from "@/components/ds";
+import { Skeleton } from "@/components/ds/Skeleton";
 import type { Locale } from "@/components/ds/format";
 
 /**

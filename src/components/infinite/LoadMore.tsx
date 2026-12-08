@@ -1,7 +1,7 @@
 "use client";
 
 import type { MouseEvent, RefObject } from "react";
-import { Skeleton } from "@/components/ds";
+import { Skeleton } from "@/components/ds/Skeleton";
 import { formatInt, type Locale } from "@/components/ds/format";
 
 /**
