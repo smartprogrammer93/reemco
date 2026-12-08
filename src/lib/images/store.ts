@@ -28,7 +28,7 @@ import path from "node:path";
 import sharp from "sharp";
 import type { Metadata } from "sharp";
 import type { CatalogDb } from "@/lib/catalog/db";
-import { IMAGE_PROXY_USER_AGENT } from "@/lib/image-proxy";
+import { BROWSER_HINTS, BROWSER_UA } from "@/lib/retailers/headless";
 import { IMAGE_WIDTHS, renditionFileName } from "@/lib/images/paths";
 import { assertPublicImageUrl, ImageUrlError, type AddressResolver } from "@/lib/images/url";
 
@@ -54,16 +54,13 @@ export const PER_HOST_IMAGE_MIN_GAP_MS = 200;
  * the app image proxy already presents reads the same photo. This is the
  * identity of an `<img>` load, not a catalog crawl, so it stays a browser.
  */
-const USER_AGENT = IMAGE_PROXY_USER_AGENT;
+const USER_AGENT = BROWSER_UA;
 
 /** The headers a browser sends for an `<img>` load, so a bot-scored edge
  *  sees an image request rather than a bare API client. */
 const IMAGE_REQUEST_HEADERS: Record<string, string> = {
   accept: "image/avif,image/webp,image/apng,image/*,*/*;q=0.8",
-  "accept-language": "en-US,en;q=0.9",
-  "sec-ch-ua": '"Chromium";v="128", "Not;A=Brand";v="24", "Google Chrome";v="128"',
-  "sec-ch-ua-mobile": "?0",
-  "sec-ch-ua-platform": '"Windows"',
+  ...BROWSER_HINTS,
   "sec-fetch-dest": "image",
   "sec-fetch-mode": "no-cors",
   "sec-fetch-site": "cross-site",
@@ -85,6 +82,8 @@ export interface ImageFetchOptions {
   maxBytes?: number;
   /** The page the image is loaded on, when the retailer edge checks it. */
   referer?: string;
+  /** Solved Cloudflare clearance cookies, keyed by image hostname. */
+  cookies?: Readonly<Record<string, string>>;
 }
 
 export class ImageStoreError extends Error {
@@ -186,7 +185,9 @@ export async function fetchImageBytes(
   let cookieRetryUsed = false;
   let plainAcceptRetryUsed = false;
   for (let hop = 0; hop <= IMAGE_MAX_REDIRECTS; hop++) {
-    const cookie = cookieHeaderFor(url.hostname);
+    const preset = options.cookies?.[url.hostname];
+    const jar = cookieHeaderFor(url.hostname);
+    const cookie = [preset, jar].filter(Boolean).join("; ") || undefined;
     const headers: Record<string, string> = cookie
       ? { ...IMAGE_REQUEST_HEADERS, cookie }
       : { ...IMAGE_REQUEST_HEADERS };

@@ -287,6 +287,22 @@ describe("P1.6 — a broken source fails loudly and is retried a bounded number 
     expect(result.stored).toBe(1);
   });
 
+  it("sends a solved clearance cookie for the image host", async () => {
+    await addImage("https://www.ikea.com/kw/en/images/products/sofa_s5.jpg");
+    const fetchMock = vi.fn(async (_url: string, init?: RequestInit) => {
+      expect((init?.headers as Record<string, string>).cookie).toContain("cf_clearance=abc");
+      return response(await photo());
+    });
+    const result = await processPendingImages(db, {
+      batchSize: 5,
+      dir,
+      fetchImpl: fetchMock,
+      resolve: publicResolver,
+      cookies: { "www.ikea.com": "cf_clearance=abc" },
+    });
+    expect(result.stored).toBe(1);
+  });
+
   it("retries a 403 once with the plain JPEG accept the origin serves", async () => {
     await addImage("https://images.example.org/sofa.jpg");
     let calls = 0;

@@ -212,6 +212,12 @@ export interface RetailerSource {
    */
   imageUrlRewrite?: (url: string) => string | null;
   /**
+   * The image host answers plain clients with Cloudflare\u2019s challenge from
+   * the box. The worker solves it once in Chromium, keeps the clearance cookie
+   * and replays it (with the browser\u2019s own user agent) on image fetches.
+   */
+  needsImageClearance?: boolean;
+  /**
    * Incremental sweep: only the items the source changed since `since`.
    * Optional; the worker falls back to `listProducts` when it is absent.
    */

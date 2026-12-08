@@ -90,6 +90,8 @@ const [
   { backfillEnrichment },
   { createCategoryClassifier },
   { refreshAllProductStats },
+  { headlessHtml },
+  { HEADLESS_POLITENESS },
 ] = await Promise.all([
   import("../src/lib/catalog/db.ts"),
   import("../src/lib/catalog/migrate.ts"),
@@ -107,6 +109,8 @@ const [
   import("../src/lib/enrich/backfill.ts"),
   import("../src/lib/enrich/llm.ts"),
   import("../src/lib/catalog/product-stats.ts"),
+  import("../src/lib/retailers/headless.ts"),
+  import("../src/lib/retailers/politeness.ts"),
 ]);
 
 /**
@@ -208,7 +212,42 @@ function imageReferers(sources) {
   return referers;
 }
 
-async function drainImages(db, batches, aliases, rewrites, referers) {
+/**
+ * Earn the clearance cookie for a retailer whose image host challenges the box.
+ * One browser navigation to the host's own photo is enough: the challenge it
+ * solves sets `cf_clearance`, and the plain image fetches replay it with the
+ * same browser identity (the cookie is bound to the user agent).
+ */
+async function imageClearanceCookies(db, sources) {
+  const cookies = {};
+  for (const source of sources) {
+    if (!source.needsImageClearance) continue;
+    const { rows } = await db.query(
+      `select i.source_url from images i
+         join retailers r on r.id = i.retailer_id
+        where r.slug = $1 and i.status = 'pending'
+        order by i.created_at asc
+        limit 1`,
+      [source.slug],
+    );
+    const url = rows[0]?.source_url;
+    if (!url) continue;
+    try {
+      const page = await headlessHtml(url, HEADLESS_POLITENESS);
+      if (page.cookie) {
+        cookies[new URL(url).hostname] = page.cookie;
+        log("image-clearance", { retailer: source.slug, host: new URL(url).hostname });
+      } else {
+        log("image-clearance-none", { retailer: source.slug });
+      }
+    } catch (error) {
+      log("image-clearance-failed", { retailer: source.slug, error: String(error) });
+    }
+  }
+  return cookies;
+}
+
+async function drainImages(db, batches, aliases, rewrites, referers, cookies) {
   const totals = { batches: 0, stored: 0, retry: 0, failed: 0, pending: 0, bytes: 0 };
   for (let i = 0; i < batches; i++) {
     const result = await processPendingImages(db, {
@@ -217,6 +256,7 @@ async function drainImages(db, batches, aliases, rewrites, referers) {
       imageUrlAliases: aliases,
       imageUrlRewrites: rewrites,
       imageReferers: referers,
+      cookies,
       log,
     });
     totals.batches += 1;
@@ -283,7 +323,7 @@ async function main() {
     const outcomes = await runDueJobs(db, sources, { maxJobs: 1 });
     log("jobs-done", { outcomes });
     log("image-hosts-requeued", { rows: await requeueImagesForAliasedHosts(db, imageAliases) });
-    log("images-done", await drainImages(db, 1, imageAliases, imageRewrites, imageRefererMap));
+    log("images-done", await drainImages(db, 1, imageAliases, imageRewrites, imageRefererMap, await imageClearanceCookies(db, sources)));
     log(
       "enrichment-done",
       await backfillEnrichment(db, {
@@ -329,7 +369,7 @@ async function main() {
   if (mode === "--images") {
     log("image-hosts-requeued", { rows: await requeueImagesForAliasedHosts(db, imageAliases) });
     log("image-failures-backfilled", { rows: await requeueStaleImageFailures(db, { max: 200000, minAgeMinutes: 60 }) });
-    const result = await drainImages(db, Number(process.env.REEMCO_IMAGE_BATCHES || 1000), imageAliases, imageRewrites, imageRefererMap);
+    const result = await drainImages(db, Number(process.env.REEMCO_IMAGE_BATCHES || 1000), imageAliases, imageRewrites, imageRefererMap, await imageClearanceCookies(db, sources));
     log("images-done", result);
     await db.close();
     return;
@@ -353,6 +393,7 @@ async function main() {
   // that still fails goes back to failed. `requeued_at` keeps this a daily
   // cycle, not a restart burst.
   log("image-failures-backfilled", { rows: await requeueStaleImageFailures(db, { max: 200000, minAgeMinutes: 60 }) });
+  let imageCookies = await imageClearanceCookies(db, sources);
   // This process is the only long-running ingest worker, so a `running` run or
   // job here was left by a killed predecessor. Close the run as partial so
   // /admin/ingest shows a finished run with its counters instead of one frozen
@@ -426,10 +467,11 @@ async function main() {
           lastRequeue = Date.now();
           const transient = await requeueTransientImageFailures(db, { max: 20000 });
           const stale = await requeueStaleImageFailures(db, { max: 20000, minAgeMinutes: 60 });
+          imageCookies = await imageClearanceCookies(db, sources);
           imageState.requeued += transient + stale;
           log("images-requeued", { transient, stale });
         }
-        const result = await drainImages(db, 1, imageAliases, imageRewrites, imageRefererMap);
+        const result = await drainImages(db, 1, imageAliases, imageRewrites, imageRefererMap, imageCookies);
         imageState.stored = result.stored;
         imageState.pending = result.pending;
         imageState.failed = result.failed;
