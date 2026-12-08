@@ -52,6 +52,9 @@ export const bathBodyWorksSource: RetailerSource = {
     deliveryFeeKwd: "2.500",
     deliveryFeeFreeAboveKwd: "11.000",
     deliveryEta: "1-2 days",
+    // The storefront's own Payments FAQ lists KNET, Visa, Mastercard, Apple
+    // Pay and cash on delivery for Kuwait.
+    paymentMethods: ["knet", "card", "apple_pay", "cod"],
   },
 
   async *listProducts(ctx: IngestContext): AsyncIterable<RawProduct> {
