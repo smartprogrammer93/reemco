@@ -575,6 +575,20 @@ async function main() {
             returning 1`,
         );
         if (stale.rows.length > 0) log("review-stale-dropped", { dropped: stale.rows.length });
+        // A suppressed price on a product with no fresh in-stock offer is not
+        // a decision any shopper can act on; the offer's next refresh requeues
+        // it if it comes back.
+        const moot = await db.query(
+          `delete from review_queue rq
+            where rq.status = 'pending' and rq.kind = 'price_outlier'
+              and not exists (
+                select 1 from offers o
+                 where o.product_id = rq.product_id
+                   and o.in_stock
+                   and o.fetched_at > now() - interval '48 hours')
+            returning 1`,
+        );
+        if (moot.rows.length > 0) log("review-moot-dropped", { dropped: moot.rows.length });
         const resolved = await autoResolveRuleDecided(db);
         if (resolved > 0) log("review-auto-resolved", { resolved });
         const violations = await integrityViolations(db);
