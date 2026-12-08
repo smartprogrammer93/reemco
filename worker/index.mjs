@@ -80,7 +80,7 @@ const [
     requeueStaleImageFailures,
     requeueImagesForAliasedHosts,
   },
-  { runMatcherRematchIfNeeded, splitAxisMixes },
+  { runMatcherRematchIfNeeded, splitAxisMixes, integrityViolations },
   { mergeTitleTwins },
   { closeOrphanedRuns },
   { dispatchPriceAlerts },
@@ -528,6 +528,33 @@ async function main() {
     }
   })();
 
+  // The acceptance SQL must read 0 continuously, not only right after a
+  // rebuild: ingest can fold a new offer onto a generic-title row. A bounded
+  // repair runs beside ingest, so the invariant is restored within minutes.
+  const REPAIR_EVERY_MS = 10 * 60 * 1000;
+  const repairTask = (async () => {
+    // The start-up rematch runs its own merge and split; wait for it so two
+    // splits never race on the same row.
+    await rematchTask;
+    while (!stopping) {
+      try {
+        const violations = await integrityViolations(db);
+        if (Object.values(violations).some((count) => count > 0)) {
+          const split = await splitAxisMixes(db, { log, signal: shutdown.signal });
+          if (split.moved > 0) {
+            log("integrity-repair-done", { violations, split });
+            await rebuildProductStats(db, log);
+          }
+        }
+      } catch (error) {
+        log("integrity-repair-failed", { error: String((error && error.stack) || error) });
+      }
+      for (let waited = 0; waited < REPAIR_EVERY_MS && !stopping; waited += IDLE_POLL_MS) {
+        await new Promise((resolve) => setTimeout(resolve, IDLE_POLL_MS));
+      }
+    }
+  })();
+
   let lastSchedule = 0;
   while (!stopping) {
     if (Date.now() - lastSchedule >= SCHEDULE_EVERY_MS) {
@@ -594,6 +621,7 @@ async function main() {
   await imageTask;
   await enrichmentTask;
   await rematchTask;
+  await repairTask;
   await db.close();
 }
 
