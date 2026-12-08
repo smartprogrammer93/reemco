@@ -1,0 +1,16 @@
+[
+  {
+    "w": 1440,
+    "lang": "en",
+    "file": "departments-contact-sheet-1440-en.png",
+    "height": 1958,
+    "scrollWidth": 1440
+  },
+  {
+    "w": 375,
+    "lang": "ar",
+    "file": "departments-contact-sheet-375-ar.png",
+    "height": 2622,
+    "scrollWidth": 375
+  }
+]

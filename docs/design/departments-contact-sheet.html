@@ -1,0 +1,188 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Reemco — department tile art (contact sheet)</title>
+<style>
+  @font-face{font-family:"Plex";src:url("fonts/plex-sans-latin-var.woff2") format("woff2");font-weight:100 700;font-display:block}
+  @font-face{font-family:"PlexArabic";src:url("fonts/plex-arabic-arabic-var.woff2") format("woff2");font-weight:100 700;font-display:block}
+  *{box-sizing:border-box}
+  html,body{margin:0}
+  body{background:#FBFAF7;color:#1A1714;font-family:"Plex",system-ui,sans-serif;font-size:14px;line-height:1.45;-webkit-font-smoothing:antialiased}
+  main{max-width:1200px;margin:0 auto;padding:40px 32px 56px}
+  body.ar{direction:rtl}
+  body.ar main{font-family:"PlexArabic","Plex",system-ui,sans-serif}
+  h1{font-size:44px;line-height:1.08;font-weight:600;margin:0 0 10px;letter-spacing:-.01em}
+  body.ar h1{font-size:38px;line-height:1.2}
+  .sub{font-size:15px;line-height:1.55;color:#5C554B;max-width:760px;margin:0 0 16px}
+  .meta{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 34px}
+  .chip{border:1px solid #E7E3DB;background:#fff;border-radius:999px;padding:5px 12px;font-size:12.5px;font-weight:500;color:#5C554B;direction:ltr}
+  .chip b{color:#0F5F56;font-weight:600}
+  h2{font-size:20px;line-height:1.3;font-weight:600;margin:36px 0 4px}
+  .note{font-size:13px;line-height:1.55;color:#7A7266;margin:0 0 16px;max-width:820px}
+  .grid{display:grid;gap:12px}
+  .grid.g4{grid-template-columns:repeat(4,224px)}
+  .grid.g4 .tile{min-height:220px;justify-content:center}
+  .grid.g2{grid-template-columns:repeat(2,165.5px)}
+  .tile{background:#fff;border:1px solid #E7E3DB;border-radius:14px;padding:14px 10px 12px;display:flex;flex-direction:column;align-items:center;gap:10px;box-shadow:0 1px 2px rgb(27 22 20/.05)}
+  .tile .art{display:block}
+  .tile .lbl{font-size:15px;font-weight:600;text-align:center;line-height:1.25}
+  .grid.g2 .tile{min-height:176px}
+  .grid.g2 .tile .lbl{font-size:13.5px}
+  .strip{display:flex;flex-wrap:wrap;gap:20px;align-items:flex-end;padding:18px 20px;background:#fff;border:1px solid #E7E3DB;border-radius:14px}
+  .strip .cell{display:flex;flex-direction:column;align-items:center;gap:7px;width:104px}
+  .strip .cell .cap{font-size:11.5px;color:#7A7266;text-align:center;line-height:1.3}
+  .cols{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:20px;margin-top:6px}
+  .card{background:#fff;border:1px solid #E7E3DB;border-radius:14px;padding:18px 20px;min-width:0}
+  .card h3{font-size:15px;font-weight:600;margin:0 0 10px}
+  .sw{display:grid;grid-template-columns:repeat(4,1fr);gap:10px}
+  .sw div{font-size:10.5px;color:#5C554B;line-height:1.3;direction:ltr}
+  .sw i{display:block;height:34px;border-radius:8px;border:1px solid rgb(27 22 20/.08);margin-bottom:4px}
+  ul{margin:0;padding-inline-start:18px}
+  li{font-size:13px;line-height:1.6;color:#433D35}
+  code{font-family:"Plex",ui-monospace,monospace;font-size:12.5px;background:#F5F2EC;border-radius:5px;padding:1px 5px}
+  pre{margin:10px 0 0;background:#F5F2EC;border-radius:8px;padding:10px 12px;font-size:12px;line-height:1.5;white-space:pre-wrap;word-break:break-word;direction:ltr;text-align:left}
+  .dark{background:#121110;border-radius:14px;padding:18px 20px;margin-top:14px;display:flex;gap:18px;align-items:center;flex-wrap:wrap}
+  .dark .art{display:block}
+  .dark .cap{color:#C2B8AA;font-size:11.5px}
+  .foot{margin-top:40px;font-size:12px;color:#7A7266}
+  @media (max-width:900px){
+    main{padding:24px 16px 40px}
+    h1{font-size:28px}
+    .cols{grid-template-columns:minmax(0,1fr)}
+    .grid.g4{grid-template-columns:repeat(2,165.5px)}
+  }
+</style>
+</head>
+<body>
+<main id="sheet"></main>
+<script type="module">
+const SPRITE = "../../public/design/departments/departments.svg";
+const BUDGET = 25 * 1024;
+const TILES = [
+  { id: "dept-electronics", en: "Electronics", ar: "الإلكترونيات" },
+  { id: "dept-home", en: "Home & furniture", ar: "المنزل والأثاث" },
+  { id: "dept-fashion", en: "Fashion", ar: "الأزياء" },
+  { id: "dept-beauty", en: "Beauty", ar: "الجمال" },
+  { id: "dept-grocery", en: "Grocery", ar: "البقالة" },
+  { id: "dept-pharmacy", en: "Pharmacy & health", ar: "الصيدلية والصحة" },
+  { id: "dept-toys", en: "Toys, kids & more", ar: "الألعاب والأطفال والمزيد" },
+  { id: "dept-deals", en: "Deals", ar: "العروض" },
+];
+const q = new URLSearchParams(location.search);
+const lang = q.get("lang") === "ar" ? "ar" : "en";
+const w = Number(q.get("w") || 1440);
+const ar = lang === "ar";
+if (ar) document.body.classList.add("ar");
+document.documentElement.lang = ar ? "ar" : "en";
+
+const kb = (n) => (n / 1024).toFixed(1);
+const esc = (s) => s.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+const art = (t, size, cls = "") =>
+  `<svg class="art ${cls}" width="${size}" height="${size}" viewBox="0 0 64 64" aria-hidden="true"><use href="${SPRITE}#${t.id}"/></svg>`;
+const label = (t) => `<span class="lbl" lang="${ar ? "ar" : "en"}">${esc(ar ? t.ar : t.en)}</span>`;
+const tile = (t) => `<div class="tile">${art(t, w <= 900 ? 88 : 120)}${label(t)}</div>`;
+const cell = (t, size, cap) => `<div class="cell">${art(t, size)}<span class="cap">${esc(ar ? t.ar : t.en)}${cap ? `<br>${cap}` : ""}</span></div>`;
+
+const sprite = await (await fetch(SPRITE)).text();
+const bytes = new TextEncoder().encode(sprite).length;
+const ids = [...sprite.matchAll(/<symbol id="([^"]+)"/g)].map((m) => m[1]);
+const symbols = TILES.map((t) => {
+  const i = sprite.indexOf(`<symbol id="${t.id}"`);
+  const j = sprite.indexOf("</symbol>", i);
+  return { id: t.id, bytes: new TextEncoder().encode(sprite.slice(i, j + 9)).length };
+});
+
+const header = `
+  <h1>${ar ? "بلاطات الأقسام" : "Department tile art"}</h1>
+  <p class="sub">${ar
+    ? "ثماني بلاطات مصوّرة لشبكة الأقسام في الصفحة الرئيسية. رسم أصلي بألوان ريمكو، بلا نص داخل الرسم: العناوين تُكتب في HTML بالعربية والإنجليزية."
+    : "Eight illustrated tiles for the home-grid departments. Own artwork in the Reemco palette; no text inside the art — the labels are HTML, EN and AR."}</p>
+  <div class="meta">
+    <span class="chip"><b>8</b> tiles</span>
+    <span class="chip">sprite <b>${kb(bytes)} KB</b> / 25 KB budget</span>
+    <span class="chip"><b>64 px</b> readable</span>
+    <span class="chip">light mode</span>
+    <span class="chip">${ids.length} symbols</span>
+    <span class="chip">no <b>&lt;text&gt;</b></span>
+  </div>`;
+
+const grid = `
+  <h2>${ar ? "شبكة الأقسام — 375" : "Home grid — " + w}</h2>
+  <p class="note">${ar
+    ? "عمودان في 375 بكسل، رسم 88 بكسل، عنوان 13.5 بكسل. البلاطة رابط واحد؛ العنوان هو الاسم الميسّر."
+    : (w <= 900
+      ? "Two columns at 375 px, 88 px art, 13.5 px label. The tile is one link; the label is the accessible name."
+      : "Four-up at 1440 px, 120 px art, 15 px label. The tile is one link; the label is the accessible name.")}</p>
+  <div class="grid ${ar || w <= 900 ? "g2" : "g4"}">${TILES.map(tile).join("")}</div>`;
+
+const strips = `
+  <h2>${ar ? "مقاس 64 بكسل" : "64 px — home grid"}</h2>
+  <p class="note">${ar ? "الحجم الفعلي على الهاتف." : "Actual mobile size. Every tile stays readable at the 64 px gate."}</p>
+  <div class="strip">${TILES.map((t) => cell(t, 64)).join("")}</div>
+  ${w > 900 ? `<h2>128 px — detail</h2><p class="note">The same art at the desktop tile size (120 px) and a 128 px check.</p>
+  <div class="strip">${TILES.map((t) => cell(t, 128)).join("")}</div>` : ""}`;
+
+const palette = `
+  <div class="cols">
+    <div class="card">
+      <h3>${ar ? "ألوان البلاطات" : "Plate tints — per department"}</h3>
+      <div class="sw">
+        <div><i style="background:#DCEFEA"></i>#DCEFEA</div>
+        <div><i style="background:#F5F2EC"></i>#F5F2EC</div>
+        <div><i style="background:#FAD7D2"></i>#FAD7D2</div>
+        <div><i style="background:#FDF1DC"></i>#FDF1DC</div>
+        <div><i style="background:#CFE9D9"></i>#CFE9D9</div>
+        <div><i style="background:#EFF7F5"></i>#EFF7F5</div>
+        <div><i style="background:#FEF6E9"></i>#FEF6E9</div>
+        <div><i style="background:#FADFAE"></i>#FADFAE</div>
+      </div>
+      <h3 style="margin-top:16px">${ar ? "أحبار الرسم" : "Object inks — theme.css tokens"}</h3>
+      <div class="sw">
+        <div><i style="background:#0F5F56"></i>#0F5F56</div>
+        <div><i style="background:#157A6E"></i>#157A6E</div>
+        <div><i style="background:#F59E0B"></i>#F59E0B</div>
+        <div><i style="background:#B45309"></i>#B45309</div>
+        <div><i style="background:#B42318"></i>#B42318</div>
+        <div><i style="background:#128A4F"></i>#128A4F</div>
+        <div><i style="background:#5C554B"></i>#5C554B</div>
+        <div><i style="background:#1A1714"></i>#1A1714</div>
+      </div>
+    </div>
+    <div class="card">
+      <h3>${ar ? "ملف الرسم" : "Sprite file"}</h3>
+      <ul dir="ltr" style="text-align:left">
+        <li><code>public/design/departments/departments.svg</code> — <b>${kb(bytes)} KB</b> of 25 KB.</li>
+        <li>${ids.length} symbols: ${ids.map((id) => `<code>${id}</code>`).join(", ")}.</li>
+        <li>64 × 64 grid; plate radius 16 (25%), which lands on the CategoryTile 22 px / 30 px plate at 88 / 120 px.</li>
+        <li>No <code>&lt;text&gt;</code>, no raster, no external fonts. Light mode.</li>
+        <li>Per symbol: ${symbols.map((s) => `${s.id.replace("dept-", "")} ${kb(s.bytes)} KB`).join(" · ")}.</li>
+      </ul>
+      <pre>&lt;svg class="tile-art" aria-hidden="true"&gt;&lt;use href="/design/departments/departments.svg#dept-grocery"/&gt;&lt;/svg&gt;</pre>
+    </div>
+  </div>`;
+
+const dark = w > 900 ? `
+  <h2>On a dark surface (informational)</h2>
+  <p class="note">The art is light-mode by design — this ticket's gate. The pastel plate reads as an image plate on dark tile chrome; the tile's dark surface stays the HTML layer.</p>
+  <div class="dark">${TILES.map((t) => art(t, 64)).join("")}<span class="cap">64 px on #121110</span></div>` : "";
+
+const facts = w <= 900 ? `
+  <div class="card" style="margin-top:20px">
+    <h3>${ar ? "ملف الرسم" : "Sprite file"}</h3>
+    <ul>
+      <li><code>departments.svg</code> — <b>${kb(bytes)} KB</b> of 25 KB; ${ids.length} symbols.</li>
+      <li>${ar ? "بلا نص داخل الرسم. العناوين HTML." : "No text in the art; labels are HTML."}</li>
+    </ul>
+  </div>` : "";
+
+document.getElementById("sheet").innerHTML =
+  header + grid + strips + palette + dark +
+  `<p class="foot" dir="ltr">Rendered from the committed sprite at ${w} × ${w <= 900 ? 812 : 900} px${ar ? ", RTL" : ""}. Labels are HTML (${ar ? "AR" : "EN"}), not part of the SVG.</p>`;
+
+await document.fonts.ready;
+window.__ready = true;
+</script>
+</body>
+</html>

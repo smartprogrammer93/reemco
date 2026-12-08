@@ -32,6 +32,7 @@ page chrome, because the board rejected what production actually shipped.
 | Component specs (v1, v2 tokens) | [`components.md`](components.md) | 12 components with anatomy, states, AR/RTL |
 | Screen specs (v1, v2 tokens) | [`screens.md`](screens.md) | Home, Results, Product, Category, Deals at 375/1440, EN/AR |
 | Category illustrations | [`assets/categories/`](assets/categories/) | 10 SVGs, also the image fallback |
+| Department tile art | [`../../public/design/departments/departments.svg`](../../public/design/departments/departments.svg) | 8-tile home-grid sprite (7 departments + Deals), 7.9 KB of a 25 KB budget; spec in [`departments.md`](departments.md) |
 | Retailer logo set | [`assets/stores/`](assets/stores/) | 9 neutral ink wordmark tiles + glyph crops |
 | Fonts | [`fonts/`](fonts/) | Subset IBM Plex Sans + Arabic woff2, SIL OFL 1.1 |
 
