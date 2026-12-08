@@ -2,32 +2,16 @@
  * Catalog enrichment (Recovery Plan R2.2) — the taxonomy a product may be
  * placed in, and the version of the rules that placed it.
  *
- * The slugs are the curated `/c/<slug>` registry the shopper browses (the
- * sitemap's page set), nothing more. "Other" is not a slug: a product with no
- * category is the honest Other bucket (`category_id` null, `category_source`
- * 'other'). Adding a slug here without a `/c/` page would create a category a
- * shopper cannot reach.
+ * The slugs come from the ONE department tree (`src/lib/departments.ts`), so
+ * the classifier's enum and the shopper browse registry cannot drift. "Other"
+ * is not a slug: a product with no category is the honest Other bucket
+ * (`category_id` null, `category_source` 'other').
  */
+import { CLASSIFIABLE_CATEGORY_SLUGS, type ClassifiableCategorySlug } from "@/lib/departments";
 
-export const CATALOG_CATEGORY_SLUGS = [
-  "phones",
-  "laptops",
-  "tv",
-  "gaming",
-  "headphones",
-  "audio",
-  "watches",
-  "appliances",
-  "washing-machines",
-  "refrigerators",
-  "air-fryers",
-  "beauty",
-  "pharmacy",
-  "home",
-  "grocery",
-] as const;
+export const CATALOG_CATEGORY_SLUGS = CLASSIFIABLE_CATEGORY_SLUGS;
 
-export type CatalogCategorySlug = (typeof CATALOG_CATEGORY_SLUGS)[number];
+export type CatalogCategorySlug = ClassifiableCategorySlug;
 
 /** A decided category, or the explicit "no category" answer. */
 export type CategoryDecision = CatalogCategorySlug | "other";

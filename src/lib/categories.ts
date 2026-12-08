@@ -17,6 +17,7 @@
  * Client-safe on purpose (the streaming shelf component and the homepage
  * browse module both import it): no I/O, no `next/headers`, no clock read.
  */
+import { BROWSABLE_CATEGORY_SLUGS } from "@/lib/departments";
 import { isAccessoryTitle } from "@/lib/relevance";
 import type { Locale } from "@/lib/i18n";
 
@@ -356,8 +357,12 @@ export const CATEGORY_SURFACES: readonly CategorySurface[] = [
   },
 ];
 
-/** Every approved slug, in browse order. */
-export const CATEGORY_SLUGS: readonly string[] = CATEGORY_SURFACES.map((c) => c.slug);
+/**
+ * Every approved slug, in browse order. The list comes from the ONE
+ * department tree (`src/lib/departments.ts`); a surface whose slug is not in
+ * that list is a build-time mistake (see `categories.test.ts`).
+ */
+export const CATEGORY_SLUGS: readonly string[] = BROWSABLE_CATEGORY_SLUGS;
 
 /**
  * REEA-1268 — the serializable slice of a category that a Client Component
