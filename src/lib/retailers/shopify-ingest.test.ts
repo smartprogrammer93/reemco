@@ -70,6 +70,14 @@ describe("Shopify sweep into Postgres", () => {
       maxJobs: SLUGS.length,
       log: () => undefined,
       fetchImpl: shopifyFetch(),
+      // A monotonic clock that jumps past every declared gap, so the test
+      // measures the ingesters, not their pacing (the robots.txt read is now
+      // paced too, so real timers would spend 30 s here).
+      sleep: async () => undefined,
+      politenessNow: (() => {
+        let clock = 0;
+        return () => (clock += 10_000);
+      })(),
     });
 
     expect(outcomes).toHaveLength(SLUGS.length);
