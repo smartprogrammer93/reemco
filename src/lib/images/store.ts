@@ -593,31 +593,45 @@ export interface ImageBatchResult {
 }
 
 /**
- * Claim up to `batchSize` pending rows for this worker. A row that has already
- * been tried goes behind every row that has not: an edge having a bad minute
- * (Alpha Store's 502s) must not keep re-serving its own retries ahead of
- * another retailer's photos, or that retailer never gets a turn.
+ * Claim up to `batchSize` pending rows for this worker. The batch is drawn
+ * round-robin across retailers (a few of the oldest rows per retailer) so one
+ * retailer's failing edge cannot starve every other retailer's photos, and a
+ * row that has already spent an attempt goes behind rows that have not. Without
+ * this, a retailer whose edge answers 502 in bursts keeps re-serving its own
+ * retries ahead of the rest of the catalog.
  */
 export async function claimPendingImages(
   db: CatalogDb,
   batchSize: number,
 ): Promise<PendingImageRow[]> {
+  const perRetailer = Math.max(2, Math.ceil(batchSize / 12));
+  const { rows: picked } = await db.query<{ id: string }>(
+    `select id from (
+       select id, created_at,
+              row_number() over (
+                partition by retailer_id
+                order by attempts asc, position asc, created_at asc
+              ) as rn
+         from images
+        where status = 'pending'
+          and (claimed_at is null or claimed_at < now() - ($2 || ' minutes')::interval)
+     ) ranked
+     where rn <= $3
+     order by rn asc, created_at asc
+     limit $1`,
+    [batchSize, String(IMAGE_CLAIM_LEASE_MINUTES), perRetailer],
+  );
+  const ids = picked.map((row) => row.id);
+  if (ids.length === 0) return [];
   const { rows } = await db.query<PendingImageRow>(
     `update images i
         set claimed_at = now(), attempts = i.attempts + 1
        from retailers r
       where r.id = i.retailer_id
-        and i.id in (
-          select id from images
-           where status = 'pending'
-             and (claimed_at is null or claimed_at < now() - ($2 || ' minutes')::interval)
-           order by attempts asc, position asc, created_at asc
-           limit $1
-           for update skip locked
-        )
+        and i.id = any($1::uuid[])
       returning i.id, i.product_id, i.retailer_id, r.slug as retailer_slug,
                 i.source_url, i.position, i.attempts`,
-    [batchSize, String(IMAGE_CLAIM_LEASE_MINUTES)],
+    [ids],
   );
   return rows;
 }
