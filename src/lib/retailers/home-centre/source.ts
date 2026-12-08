@@ -27,6 +27,8 @@ const CATEGORY_SITEMAP = `${BASE_URL}/sitemap_categories.xml`;
 const MAX_PAGES_PER_CATEGORY = 20;
 /** Cloudflare's clearance is short-lived; re-solve before it lapses mid-sweep. */
 const CLEARANCE_TTL_MS = 15 * 60 * 1000;
+/** The store's browser pages share its persistent context and the KW egress. */
+const HEADLESS_OPTIONS = { store: "home-centre", egress: "kw" } as const;
 
 /**
  * The request headers a real browser sends. The identity and client hints are
@@ -84,7 +86,7 @@ async function clearanceCookie(ctx: IngestContext): Promise<string> {
   // Clear on the sitemap, not the storefront's JS-heavy homepage: the sitemap
   // is a 60 KB XML document, so the challenge is solved without loading the
   // homepage's analytics/merchandising scripts that crash the renderer.
-  const page = await headlessHtml(CATEGORY_SITEMAP, HEADLESS_POLITENESS);
+  const page = await headlessHtml(CATEGORY_SITEMAP, HEADLESS_POLITENESS, HEADLESS_OPTIONS);
   if (isBlockedPage(page.html)) {
     throw new Error(`Home Centre clearance answered the Cloudflare challenge (HTTP ${page.status})`);
   }
@@ -113,7 +115,7 @@ async function readHtml(ctx: IngestContext, url: string): Promise<string> {
     if (html !== null) return html;
     clearance = null;
   }
-  const page = await headlessHtml(url, HEADLESS_POLITENESS);
+  const page = await headlessHtml(url, HEADLESS_POLITENESS, HEADLESS_OPTIONS);
   if (isBlockedPage(page.html)) {
     throw new Error(`Home Centre ${url} answered the Cloudflare challenge (HTTP ${page.status})`);
   }
@@ -127,6 +129,10 @@ export const homeCentreSource: RetailerSource = {
   currency: "KWD",
   baseUrl: BASE_URL,
   sourceKind: "sitemap",
+  // Cloudflare answers the box's own address with its challenge; the Kuwait
+  // egress passes it (see docs/retailers.md's egress map). Only this store's
+  // traffic takes the proxy — plain hops and browser pages alike.
+  egress: "kw",
   politeness: resolvePoliteness({
     ...SITEMAP_POLITENESS,
     requestsPerMinute: 15,

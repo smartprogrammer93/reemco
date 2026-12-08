@@ -22,7 +22,7 @@ const WAVE_2A = ["ace-hardware", "home-centre", "ikea-kw", "taw9eel", "ubuy-kw"]
 const WAVE_2B = ["aivi", "noon-kw", "ooredoo"];
 const WAVE_3 = ["bath-body-works", "boutiqaat", "chicbom"];
 const SLUGS = [...SHOPIFY, ...ELECTRONICS, ...STRUCTURED, ...WAVE_2A, ...WAVE_2B, ...WAVE_3].sort();
-const DISABLED = ["next-store", "ubuy-kw"];
+const DISABLED = ["ubuy-kw"];
 
 describe("Kuwait retailer registry", () => {
   it("registers the 26 Kuwait retailers", () => {
@@ -62,7 +62,7 @@ describe("Kuwait retailer registry", () => {
     expect(sourceFor("next-store")?.sourceKind).toBe("headless");
   });
 
-  it("keeps Next Store disabled while its zone blocks the box and Ubuy disabled as cross-border", () => {
+  it("admits Next Store now that the Kuwait egress serves it, and keeps Ubuy disabled as cross-border", () => {
     for (const slug of DISABLED) expect(sourceFor(slug)?.enabled).toBe(false);
     for (const slug of SLUGS.filter((slug) => !DISABLED.includes(slug))) {
       expect(sourceFor(slug)?.enabled ?? true, `${slug} stays enabled`).toBe(true);
@@ -78,7 +78,7 @@ describe("Kuwait retailer registry", () => {
   });
 
   it("declares the Wave 2b sources with the expected source kinds", () => {
-    expect(sourceFor("noon-kw")?.sourceKind).toBe("sitemap");
+    expect(sourceFor("noon-kw")?.sourceKind).toBe("headless");
     expect(sourceFor("aivi")?.sourceKind).toBe("search_api");
     expect(sourceFor("ooredoo")?.sourceKind).toBe("sitemap");
   });

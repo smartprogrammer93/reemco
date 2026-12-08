@@ -46,9 +46,16 @@ WORKDIR /app
 ENV NODE_ENV=production \
     NEXT_TELEMETRY_DISABLED=1
 
-# REEA-1226 parity: Chromium's NSS store needs libsqlite3 on bookworm-slim.
+# REEA-1863 — the browser tier needs Chromium's real system libraries, not
+# just libsqlite3. Without libfontconfig and fonts, Skia aborts on the first
+# font-fallback lookup with `SkFontMgr_FontConfigInterface.cpp: Not implemented`
+# (SIGTRAP), so every `page.content` dies on the Cloudflare challenge page.
+# libnss3/libnspr4 give NSS its root certificates; xvfb is for headed mode when
+# an edge flags headless (REEMCO_HEADLESS_HEADED=1).
 RUN apt-get update \
- && apt-get install -y --no-install-recommends libsqlite3-0 \
+ && apt-get install -y --no-install-recommends \
+      libsqlite3-0 libfontconfig1 fontconfig fonts-liberation fonts-dejavu-core \
+      libnss3 libnspr4 xvfb \
  && rm -rf /var/lib/apt/lists/*
 
 # The service user exists before the COPYs so --chown can resolve it by name.
@@ -89,8 +96,11 @@ ENV NODE_ENV=production \
 # "FATAL: nss_util.cc ... libsqlite3.so.0: cannot open shared object file"
 # (SIGTRAP) and the tier silently degrades. Installed here so the dependency
 # ships with the image instead of relying on a host package.
+# REEA-1863 — the same tier hits the fontconfig abort (see the ingest stage);
+# the fonts and libfontconfig are installed here for the same reason.
 RUN apt-get update \
- && apt-get install -y --no-install-recommends libsqlite3-0 \
+ && apt-get install -y --no-install-recommends \
+      libsqlite3-0 libfontconfig1 fontconfig fonts-liberation libnss3 libnspr4 \
  && rm -rf /var/lib/apt/lists/*
 
 RUN groupadd --system --gid 1001 reemco \

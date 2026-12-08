@@ -31,6 +31,8 @@ const BASE_URL = "https://www.nextstore.com.kw";
 const MAX_PAGES_PER_CATEGORY = 100;
 
 const POLITENESS = resolvePoliteness({ ...HEADLESS_POLITENESS, requestsPerMinute: 10, minGapMs: 6000 });
+/** The store's browser pages share its persistent context and the KW egress. */
+const HEADLESS_OPTIONS = { store: "next-store", egress: "kw" } as const;
 
 async function robotsFor(ctx: IngestContext, origin: string): Promise<RobotsRules | null> {
   try {
@@ -48,7 +50,7 @@ async function readPage(ctx: IngestContext, url: string): Promise<string> {
   if (!robotsAllows(rules, parsed.pathname + parsed.search)) {
     throw new Error(`robots.txt disallows ${parsed.pathname}`);
   }
-  const page = await headlessHtml(url, POLITENESS);
+  const page = await headlessHtml(url, POLITENESS, HEADLESS_OPTIONS);
   if (isBlockedPage(page.html)) {
     throw new Error(`Next Store ${url} answered the Cloudflare block page (HTTP ${page.status})`);
   }
@@ -62,7 +64,10 @@ export const nextStoreSource: RetailerSource = {
   currency: "KWD",
   baseUrl: BASE_URL,
   sourceKind: "headless",
-  enabled: false,
+  // Cloudflare's WAF answers the box's own address with "Attention Required";
+  // the Kuwait egress serves the storefront to the hardened browser, so the
+  // lane is admitted again (docs/retailers.md's egress map).
+  egress: "kw",
   politeness: POLITENESS,
   policy: {
     paymentMethods: ["knet", "card", "tabby", "cod"],

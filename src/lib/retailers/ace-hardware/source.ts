@@ -47,6 +47,9 @@ export const aceHardwareSource: RetailerSource = {
   currency: "KWD",
   baseUrl: BASE_URL,
   sourceKind: "platform_api",
+  // The box's address gets ECONNREFUSED and then a per-IP 429; the Kuwait
+  // egress serves the storefront (docs/retailers.md's egress map).
+  egress: "kw",
   politeness: resolvePoliteness({
     ...API_POLITENESS,
     requestsPerMinute: 10,

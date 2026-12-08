@@ -45,6 +45,9 @@ export const boutiqaatSource: RetailerSource = {
   currency: "KWD",
   baseUrl: BASE_URL,
   sourceKind: "sitemap",
+  // Cloudflare answers the box's address with "Attention Required"; the
+  // Kuwait egress serves the storefront (docs/retailers.md's egress map).
+  egress: "kw",
   politeness: resolvePoliteness({
     ...API_POLITENESS,
     requestsPerMinute: 30,

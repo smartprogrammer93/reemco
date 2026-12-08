@@ -11,11 +11,28 @@
  * place.
  */
 import type { IngestContext, OfferRef, ProductRef, RawProduct, RetailerSource } from "@/lib/retailers/types";
-import { SITEMAP_POLITENESS, resolvePoliteness } from "@/lib/retailers/politeness";
+import { HEADLESS_POLITENESS, resolvePoliteness } from "@/lib/retailers/politeness";
+import { headlessHtml, isBlockedPage } from "@/lib/retailers/headless";
 import { parseNoonPlp, parseNoonProductPage } from "./parse";
 
 const BASE_URL = "https://www.noon.com";
 const MAX_PAGES_PER_CATEGORY = 40;
+/**
+ * Akamai completes the TLS handshake for the box's address and then never
+ * answers, so a plain client stalls; the Kuwait egress serves the pages to the
+ * hardened browser in seconds. The store's pages therefore come from the
+ * browser tier, on its own persistent context and proxy.
+ */
+const POLITENESS = resolvePoliteness({ ...HEADLESS_POLITENESS, requestsPerMinute: 20, minGapMs: 3000 });
+const HEADLESS_OPTIONS = { store: "noon-kw", egress: "kw" } as const;
+
+async function readPage(ctx: IngestContext, url: string): Promise<string> {
+  const page = await headlessHtml(url, POLITENESS, HEADLESS_OPTIONS);
+  if (isBlockedPage(page.html)) {
+    throw new Error(`noon ${url} answered a block page (HTTP ${page.status})`);
+  }
+  return page.html;
+}
 
 /**
  * The Kuwait electronics categories the storefront's own navigation lists
@@ -42,15 +59,10 @@ export const noonKuwaitSource: RetailerSource = {
   country: "KW",
   currency: "KWD",
   baseUrl: BASE_URL,
-  sourceKind: "sitemap",
-  politeness: resolvePoliteness({
-    ...SITEMAP_POLITENESS,
-    requestsPerMinute: 20,
-    minGapMs: 3000,
-    maxAttempts: 4,
-    backoffBaseMs: 10000,
-    backoffMaxMs: 10 * 60 * 1000,
-  }),
+  sourceKind: "headless",
+  // Akamai drops the box's own address; only the Kuwait egress serves noon.
+  egress: "kw",
+  politeness: POLITENESS,
   policy: {
     // The storefront publishes a KW delivery service ("Domestic delivery
     // across KW"); each offer's own shipping terms fill the fee and ETA.
@@ -64,10 +76,7 @@ export const noonKuwaitSource: RetailerSource = {
       let yielded = 0;
       for (let page = 1; page <= MAX_PAGES_PER_CATEGORY; page += 1) {
         const url = page === 1 ? `${BASE_URL}${path}` : `${BASE_URL}${path}?page=${page}`;
-        const response = await ctx.fetch(url);
-        if (response.status === 404) break;
-        if (!response.ok) throw new Error(`noon ${url} answered HTTP ${response.status}`);
-        const items = parseNoonPlp(await response.text(), { fetchedAt: ctx.now() });
+        const items = parseNoonPlp(await readPage(ctx, url), { fetchedAt: ctx.now() });
         if (items.length === 0) break;
         yielded += items.length;
         for (const item of items) {
@@ -83,10 +92,7 @@ export const noonKuwaitSource: RetailerSource = {
 
   async getProduct(ref: ProductRef, ctx: IngestContext): Promise<RawProduct | null> {
     if (!ref.sourceUrl) return null;
-    const response = await ctx.fetch(ref.sourceUrl);
-    if (response.status === 404) return null;
-    if (!response.ok) throw new Error(`noon product ${ref.externalId} answered HTTP ${response.status}`);
-    return parseNoonProductPage(await response.text(), {
+    return parseNoonProductPage(await readPage(ctx, ref.sourceUrl), {
       fetchedAt: ctx.now(),
       sourceUrl: ref.sourceUrl,
     });
@@ -94,10 +100,7 @@ export const noonKuwaitSource: RetailerSource = {
 
   async refreshOffer(ref: OfferRef, ctx: IngestContext): Promise<RawProduct | null> {
     if (!ref.sourceUrl) return null;
-    const response = await ctx.fetch(ref.sourceUrl);
-    if (response.status === 404) return null;
-    if (!response.ok) throw new Error(`noon offer ${ref.externalId} answered HTTP ${response.status}`);
-    const item = parseNoonProductPage(await response.text(), {
+    const item = parseNoonProductPage(await readPage(ctx, ref.sourceUrl), {
       fetchedAt: ctx.now(),
       sourceUrl: ref.sourceUrl,
     });

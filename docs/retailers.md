@@ -6,6 +6,9 @@ limit, recorded here so the catalog pipeline is auditable. Ingesters live in
 from REEA-1779 (`listProducts()`, `getProduct()`, `refreshOffer()`). The
 ingester declares its `PolitenessConfig`; the ingest worker's `ctx.fetch`
 enforces it, and `src/lib/retailers/registry.ts` is what the scheduler reads.
+A store whose edge refuses the box's own address declares `egress: "kw"` and
+takes the Kuwait proxy for its requests only (see "Egress map" below); no
+process-wide proxy variable is set.
 
 ## Wave 1 — Shopify storefronts (REEA-1780)
 
@@ -391,49 +394,89 @@ re-checked at launch and enabled when its edge serves the box.
   When the grocery comparison surface needs it, the PDF's table can be parsed
   into reference prices; no dependency is added for that today.
 
-### Post-launch blocks
+### Egress map (measured 2026-12-08, REEA-1863)
 
-The box's egress cannot complete three Wave 2a retailers politely, one Wave 2b
-retailer's host is unreachable from it, and two Wave 2b telco shops are JS-only.
-Their modules, fixtures and parser tests are in the repo where they exist; each
-is re-checked at launch and enabled when its edge serves the box.
+Every host below was measured three ways: a plain fetch and the hardened
+browser from the production box on its own address, the same pair through the
+Kuwait egress, and plain + browser from the agents' run container (Kuwait,
+exit `37.34.225.63` — the same exit the egress uses). Plain fetch is
+`ReemcoBot/1.0` with `robots.txt` first and paced requests; the browser is the
+shared tier in `src/lib/retailers/headless.ts` (matched UA/client hints, hidden
+automation signals, per-store persistent context).
 
-- **noon Kuwait** (`www.noon.com`): the module and fixtures are registered, but
-  the first box sweep (2026-12-08 04:05) failed with
-  `fetch failed after 4 attempt(s): https://www.noon.com/kuwait-en/electronics-and-mobiles/`
-  — a network failure, not a 403/429, so noon.com is unreachable from the box's
-  egress right now. The run container also timed out to noon.com later in the
-  day, so the source is proven on the captured KW pages (KWD, `shippingOrigin`
-  KW, images, model, SKU) and the scheduler retries it hourly. Re-admit as soon
-  as the host answers the box.
+| Host | Box plain | Box browser | Box + KW plain | Box + KW browser | Run container plain | Run container browser | Class |
+|---|---|---|---|---|---|---|---|
+| Home Centre `homecentre.com/kw/en` | 403 challenge | 403 (challenge loop) | 403/200 intermittent | **200 — sitemap 60,267 B, product page 706,878 B, KWD 17.90** | 200 | 200 | (c) |
+| Alpha Store `alphastore.com.kw` | 200 Store API | 200 | 200 | 200 | 200 | 200 | (a) |
+| Next Store `nextstore.com.kw` | 403 Attention Required | 403 | 403 challenge | **200 — 200,679 B** | 403 | 200 | (c) |
+| noon Kuwait `noon.com/kuwait-en` | timeout | 403 Akamai | timeout | **200 — 1,281,570 B** | timeout | 200 | (c)/(d) |
+| ACE Hardware `acekuwait.com` | ECONNREFUSED | empty | ECONNREFUSED | **200 — 1,292,561 B** | 429 page + robots | 200 | (c) |
+| Boutiqaat `boutiqaat.com/en-kw` | 403 | 403 | 403 | **200** | 200 | 200 | (c) |
+| Sephora KW `sephora.me/kw-en` | 403 Akamai | 403 | 403 | 200 — 3,747,469 B | 403 | 200 | (c) |
+| H&M KW `hm.com/kw/en` | 403 Akamai | 403 Cloudflare | 403 | 403 Cloudflare | 403 | 403 Cloudflare | (e) |
+| Pottery Barn KW `potterybarn.com.kw` | connect timeout | 503 | connect timeout | 503 | connect timeout | renders 183,685 B | (d) |
+| Virgin KW `virginmegastore.com.kw` | 503 | 503 | 503 | 503 | 503 | 503 | (e) |
+| stc devices `stc.com.kw/en/devices` | 403 Akamai | **200 — 674,740 B** | 403 | 200 | 403 | 200 | (b) |
+| Zain shop `zain.com/kw/en/shop` | 307 JS redirect | 307, 52 KB rendered | 307 | 307 | 307 | 307 | (b) |
+| Talabat Mart `talabat.com/kuwait` | 403 | 403 | 403 | 403 | 403 | 403 | (e) |
+
+Classes: (a) works now, (b) passes with the hardened browser, (c) blocked by
+the box's IP/ASN while another egress passes, (d) network-unreachable, (e)
+still blocked from every egress.
+
+**The per-store egress opt-in.** A store whose edge refuses the box's own
+address declares `egress: "kw"` on its `RetailerSource`; the polite fetcher then
+builds an undici `ProxyAgent` for that store's requests only, and the browser
+gets a dedicated context launched with `--proxy-server`. The address comes from
+`REEMCO_KW_EGRESS_PROXY` (`http://10.9.0.1:3128` in `infra/compose.prod.yml`,
+a WireGuard relay to the board's Kuwait home line). **No process-wide
+`HTTPS_PROXY`/`HTTP_PROXY`/`ALL_PROXY` is set**: images, the database, the app
+and every other store keep using the box's own address. If the tunnel is down,
+the lane fails with `kw egress unreachable` — it never silently falls back to
+the box IP.
+
+Opted in today, from this map: **Home Centre, Next Store, noon Kuwait, ACE
+Hardware, Boutiqaat**. Sephora KW is class (c) and opts in when its module
+lands. Alpha Store, stc and Zain stay direct.
+
+**Still blocked from every egress** — leave them out of the catalog until an
+IP they like exists:
 
 - **Virgin Megastore KW** (`virginmegastore.com.kw`): **HTTP 503** (Akamai
-  `Reference #30`) to a plain client and to the box's headless Chromium on
-  2026-12-07; the homepage, `/en/` and `sitemap.xml` all return the same error
-  page, so no robots, sitemap or product page can be read. No module is
-  registered yet.
-- **Home Centre** (`homecentre.com/kw/en`): Cloudflare answers the box's egress
-  with its "Just a moment…" JS challenge (`server: cloudflare`), while the same
-  requests answer 200 from the run container. The source solves that challenge
-  in the ingest worker's Chromium (on the 60 KB sitemap), keeps the
-  `cf_clearance` cookie and rides it on the plain fetches. On the current box
-  the ingest browser tier dies at `page.content` on every attempt — the same
-  crash with the app's proven arg set, with the arg ladder, and on the sitemap
-  as well as the homepage — so the module stays ready and Home Centre is a
-  **post-launch block** until that browser tier is fixed. The results page does
-  not go empty in the meantime: the store relaxation answers "home centre sofa"
-  from the catalog's sofa shelf.
-- **ACE Hardware** (`acekuwait.com`): the home-page fetch fails with a network
-  error after six paced attempts from the box's egress; the same page answers
-  200 from the run container. The module is registered and the sweep records
-  the failure.
-- **Zain Kuwait** (`www.zain.com/kw/en/shop`): the shop answers **HTTP 307** to
-  a "You are being redirected… Javascript is required" page with no
-  server-rendered catalogue; the earlier headless read rendered empty. No module
-  is registered yet.
-- **stc Kuwait** (`www.stc.com.kw/en/devices`): a React shell whose served HTML
-  carries no price and no JSON-LD; the box's headless Chromium answered
-  **HTTP 403**. No module is registered yet.
+  `Reference #30`) to plain clients and the browser, from the box, the proxy
+  and the run container. No module is registered.
+- **H&M KW** (`www.hm.com/kw/en`): Akamai **403** to plain clients on every
+  egress; the browser gets Cloudflare's "Attention Required" shell even from
+  Kuwait. No module is registered.
+- **Talabat Mart** (`www.talabat.com/kuwait`): Cloudflare **403** to every
+  client from every egress, browser included. App-first anyway (prices depend
+  on the delivery area), so it stays a later partnership conversation.
+- **Pottery Barn KW** (`www.potterybarn.com.kw`): **HTTP 503** from the box and
+  the proxy; the TLS connect times out from the run container's plain client,
+  though the browser there renders a page. Unstable — re-check at launch.
+- **Zain Kuwait** (`www.zain.com/kw/en/shop`): a **307** to a "You are being
+  redirected… Javascript is required" page; the browser follows it, but the
+  served HTML carries no price and no JSON-LD. No module is registered.
+- **stc Kuwait** (`www.stc.com.kw/en/devices`): the hardened browser reads the
+  React shell (**200**, 674 KB), but the served HTML carries no price and no
+  JSON-LD. No module is registered.
+
+**Egress options if the home line is not a long-term answer** (board decides;
+nothing bought): the live WireGuard relay is $0 incremental; a Kuwait
+residential/ISP proxy pool is ~$3.5–8.5 per GB (≈$15–60/month at our sweep
+volume); a single Kuwait static ISP proxy ~$2–5/month; a relay VM in Azure
+Kuwait Central ~$15–30/month. A CAPTCHA solver (CapMonster $1–2 per 1,000) only
+helps if a challenge turns interactive; it cannot fix the (e) blocks.
+
+**Browser tier root cause (fixed).** The ingest container's Chromium died at
+`page.content` with `SIGTRAP` because Skia aborted at
+`SkFontMgr_FontConfigInterface.cpp: Not implemented`: the image shipped only
+`libsqlite3-0`, so there was no `libfontconfig`, and the `@sparticuz/chromium`
+bundle's `fonts.conf` points at Lambda-only paths (`/var/task/fonts`,
+`/tmp/fonts`). `infra/Dockerfile` now installs `libfontconfig1`, `fontconfig`,
+`fonts-liberation`, `fonts-dejavu-core`, `libnss3`, `libnspr4` (and `xvfb` for
+headed mode), and `headless.ts` rewrites `fonts.conf` to include the image's
+system fonts plus the extracted directory.
 
 ### Excluded — cross-border
 
@@ -459,10 +502,13 @@ Named here so the gap to the 30-store target is explicit, with the reason each
 is not ingested today:
 
 - **Sephora Kuwait** (`sephora.me/kw-en`): a Kuwait storefront on Salesforce
-  Commerce; the edge answers **HTTP 403** to bots, so it is a post-launch
-  candidate.
+  Commerce. The edge answers **HTTP 403** to plain clients on every egress, but
+  the hardened browser through the Kuwait egress reads it (**200**, 3.7 MB), so
+  it is class (c) and only needs a module.
 - **Virgin Megastore KW**: **HTTP 503** to every client (see above).
-- **Zain and stc device shops**: JS-only shells (see above).
+- **Zain and stc device shops**: JS-only shells (see above); stc now reads
+  through the hardened browser, but neither publishes a price in its served
+  HTML.
 - **Talabat Mart**: app-first, results depend on the delivery area, so it is a
   partnership conversation rather than a crawl.
 - **Co-ops**: fragmented per society; the MOCI price list is the reference, not

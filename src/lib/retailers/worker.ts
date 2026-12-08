@@ -368,6 +368,7 @@ function fetcherFor(
       fetchImpl: options.fetchImpl,
       sleep: options.sleep,
       now: options.politenessNow,
+      egress: source.egress,
     });
     fetchers.set(source.slug, fetcher);
   }

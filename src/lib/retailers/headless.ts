@@ -1,37 +1,69 @@
 /**
- * Headless Chromium for a storefront whose HTML answers plain clients with
- * Cloudflare's block page (Next Store).
+ * The shared browser tier for storefronts that answer plain clients with a
+ * bot-protection challenge.
  *
  * The plan's source order puts a browser last, so only ingesters that declare
- * `sourceKind: "headless"` use this module. Requests are serialized and spaced
- * by the ingester's declared politeness; robots.txt is read through the
- * worker's polite fetcher before the first page. The browser is launched once
- * per process and reused.
+ * `sourceKind: "headless"` (or that opt into a clearance cookie) use this
+ * module. It is one module for every source: a single Chromium per process,
+ * one persistent context per store, and a per-store proxy only when the source
+ * opts into the Kuwait egress (`egress: "kw"`). A source that does not opt in
+ * never sees the proxy.
+ *
+ * Hardening, in order of what the edges actually check:
+ *   - a user agent and `Sec-CH-UA` client hints that match the Chromium that is
+ *     really running, set through CDP so `navigator.userAgentData` agrees;
+ *   - automation signals hidden consistently (webdriver, languages, plugins,
+ *     chrome), not just `navigator.webdriver`;
+ *   - a persistent per-store context, so cookies and clearance survive between
+ *     sweeps instead of being earned again on every run;
+ *   - headed mode under Xvfb when `REEMCO_HEADLESS_HEADED=1`, for edges that
+ *     flag headless;
+ *   - a challenge shell is re-navigated once with the clearance cookie the
+ *     browser earned, instead of reading the shell as the page.
+ *
+ * The container must carry fontconfig and fonts: without them Skia aborts with
+ * `SkFontMgr_FontConfigInterface.cpp: Not implemented` (SIGTRAP) and the
+ * browser dies at `page.content`. `infra/Dockerfile` installs them; this module
+ * also rewrites the Chromium package's Lambda-only fonts.conf so fontconfig
+ * sees the extracted fonts and the image's system fonts.
  */
-import { accessSync, constants, existsSync, mkdirSync } from "node:fs";
+import { accessSync, constants, existsSync, mkdirSync, writeFileSync } from "node:fs";
+import { spawn, type ChildProcess } from "node:child_process";
 import { createRequire } from "node:module";
 import { dirname, join } from "node:path";
 import { tmpdir } from "node:os";
+import { KW_EGRESS_ENV, kwEgressProxy } from "@/lib/retailers/egress";
 import type { PolitenessConfig } from "@/lib/retailers/types";
 
+export { KW_EGRESS_ENV, kwEgressProxy };
+
+/** The Chromium build the image pins (`@sparticuz/chromium`). */
+const PINNED_CHROMIUM_MAJOR = "149";
 /**
- * The browser identity this tier presents. A source that solves a Cloudflare
- * challenge here and then rides the clearance cookie on plain fetches must send
- * the SAME user agent and client hints: the cookie is bound to them.
+ * The browser identity this tier presents. It is derived from the Chromium that
+ * actually runs (see `browserIdentity`), and these constants name the pinned
+ * build so a source that replays the clearance cookie on plain fetches sends the
+ * SAME user agent and client hints the cookie is bound to.
  */
-export const BROWSER_UA =
-  "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36";
-export const BROWSER_HINTS = {
+export const BROWSER_UA = `Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/${PINNED_CHROMIUM_MAJOR}.0.0.0 Safari/537.36`;
+export const BROWSER_HINTS: Record<string, string> = {
   "accept-language": "en-US,en;q=0.9",
-  "sec-ch-ua": '"Chromium";v="131", "Not_A Brand";v="24", "Google Chrome";v="131"',
+  "sec-ch-ua": `"Chromium";v="${PINNED_CHROMIUM_MAJOR}", "Not)A;Brand";v="24", "Google Chrome";v="${PINNED_CHROMIUM_MAJOR}"`,
   "sec-ch-ua-mobile": "?0",
   "sec-ch-ua-platform": '"Windows"',
 };
-const BLOCK_MARKERS = /Just a moment|Attention Required|Sorry, you have been blocked|cf-error-details|Enable JavaScript and cookies/i;
+const BLOCK_MARKERS =
+  /Just a moment|Attention Required|Sorry, you have been blocked|cf-error-details|Enable JavaScript and cookies/i;
 const HEADLESS_TMPDIR_ENV = "REEMCO_HEADLESS_TMPDIR";
-/** The ingest service mounts `/tmp` as a noexec tmpfs; the ingest volume and
- *  the app's own `/tmp` are executable. Prefer a scratch dir that can exec. */
+const HEADLESS_STATE_ENV = "REEMCO_HEADLESS_STATE_DIR";
+const HEADLESS_HEADED_ENV = "REEMCO_HEADLESS_HEADED";
+/** The ingest service mounts `/tmp` as a noexec tmpfs; the ingest volume is executable. */
 const HEADLESS_TMP_CANDIDATES = ["/data/ingest/tmp"];
+const DEFAULT_STATE_DIR = "/data/ingest/headless";
+const MAX_NAVIGATIONS = 40;
+const NAVIGATION_TIMEOUT_MS = 20_000;
+/** A heavy PLP through a 2 MB/s egress needs longer than a DOMContentLoaded deadline. */
+const SETTLE_BUDGET_MS = 45_000;
 
 export interface HeadlessPage {
   status: number;
@@ -46,7 +78,15 @@ export interface HeadlessPage {
   cookie?: string;
 }
 
+export interface HeadlessOptions {
+  /** The store's slug, so its cookies and clearance persist between sweeps. */
+  store?: string;
+  /** The store opts into the Kuwait egress; the browser gets a proxied context. */
+  egress?: "kw";
+}
+
 type BrowserLike = {
+  version(): string;
   newContext(options: Record<string, unknown>): Promise<ContextLike>;
   close(): Promise<void>;
   on?(event: string, handler: () => void): void;
@@ -56,56 +96,86 @@ type ContextLike = {
   newPage(): Promise<PageLike>;
   addInitScript(script: () => void): Promise<void>;
   cookies(): Promise<{ name: string; value: string; domain: string }[]>;
+  storageState(options: { path: string }): Promise<unknown>;
+  newCDPSession(page: PageLike): Promise<CdpSession>;
   close(): Promise<void>;
 };
+
+type CdpSession = { send(method: string, params?: Record<string, unknown>): Promise<unknown> };
 
 type PageLike = {
   goto(url: string, options: Record<string, unknown>): Promise<{ status(): number } | null>;
   title(): Promise<string>;
   content(): Promise<string>;
   url(): string;
-  evaluate<T>(script: (arg: string) => Promise<T>, arg: string): Promise<T>;
+  evaluate<T>(script: (arg?: string) => T, arg?: string): Promise<T>;
   close(): Promise<void>;
 };
 
-let launch: Promise<{ browser: BrowserLike; context: ContextLike } | null> | null = null;
+interface StoreBrowser {
+  browser: BrowserLike;
+  context: ContextLike;
+  statePath: string | null;
+}
+
+let launch: Promise<{ browser: BrowserLike } | null> | null = null;
 let lastStart = 0;
 let queue: Promise<unknown> = Promise.resolve();
 let lastLaunchError = "";
 let resolvedTempDir = "";
-/** Chromium is recycled after this many navigations, before it leaks or dies. */
 let navigationsSinceRecycle = 0;
-const MAX_NAVIGATIONS = 40;
-/**
- * Which launch-arg set the browser is on. A navigation that kills the browser
- * is an arg-set verdict, not a transient: the app container's proven tier
- * climbs this ladder after a crash, so a storefront that trips the full-browser
- * shape gets the plain headless shell instead of failing the sweep.
- */
 let argSetIndex = 0;
 const MAX_ARG_SETS = 2;
-
-function launchArgSets(base: string[]): string[][] {
-  const noSingle = base.filter(
-    (arg) => arg !== "--single-process" && arg !== "--no-zygote" && arg !== "--in-process-gpu",
-  );
-  const noSwiftshader = noSingle.filter(
-    (arg) => !arg.startsWith("--use-gl") && !arg.startsWith("--use-angle") && arg !== "--ignore-gpu-blocklist",
-  );
-  const lean = [
-    "--blink-settings=imagesEnabled=false",
-    "--renderer-process-limit=1",
-    "--js-flags=--max-old-space-size=192",
-    "--window-size=1024,768",
-  ];
-  return [
-    [...noSingle, "--disable-gpu", ...lean],
-    [...noSwiftshader, "--disable-gpu", ...lean],
-  ];
-}
+const contexts = new Map<string, Promise<StoreBrowser | null>>();
+let xvfb: ChildProcess | null = null;
 
 function sleep(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+/** True only for a source that opted into the Kuwait egress. */
+export function usesKwEgress(source: { egress?: "kw" }): boolean {
+  return source.egress === "kw";
+}
+
+/** The identity the running Chromium should present, derived from its version. */
+export function browserIdentity(version: string): {
+  userAgent: string;
+  hints: Record<string, string>;
+  metadata: Record<string, unknown>;
+} {
+  const major = version.split(".")[0] || PINNED_CHROMIUM_MAJOR;
+  const brands = [
+    { brand: "Google Chrome", version: major },
+    { brand: "Chromium", version: major },
+    { brand: "Not)A;Brand", version: "24" },
+  ];
+  const fullVersion = version.includes(".") ? version : `${major}.0.0.0`;
+  return {
+    userAgent: `Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/${fullVersion} Safari/537.36`,
+    hints: {
+      "accept-language": "en-US,en;q=0.9",
+      "sec-ch-ua": `"Google Chrome";v="${major}", "Chromium";v="${major}", "Not)A;Brand";v="24"`,
+      "sec-ch-ua-mobile": "?0",
+      "sec-ch-ua-platform": '"Windows"',
+    },
+    metadata: {
+      brands,
+      fullVersionList: [
+        { brand: "Google Chrome", version: fullVersion },
+        { brand: "Chromium", version: fullVersion },
+        { brand: "Not)A;Brand", version: "24.0.0.0" },
+      ],
+      fullVersion,
+      platform: "Windows",
+      platformVersion: "10.0.0",
+      architecture: "x86",
+      model: "",
+      mobile: false,
+      bitness: "64",
+      wow64: false,
+    },
+  };
 }
 
 function isWritableDir(path: string): boolean {
@@ -122,8 +192,7 @@ function isWritableDir(path: string): boolean {
  * Pick a writable, executable scratch dir for the extracted Chromium binary.
  * The ingest service runs read-only with `/tmp` as a noexec tmpfs, so
  * `@sparticuz/chromium`'s default `/tmp/chromium` cannot be executed there;
- * `/data/ingest` is the ingest volume and is executable. `TMPDIR` is set
- * before any `tmpdir()` call so the package extracts into the chosen dir.
+ * `/data/ingest` is the ingest volume and is executable.
  */
 function prepareTempDir(): string {
   if (resolvedTempDir) return resolvedTempDir;
@@ -141,13 +210,57 @@ function prepareTempDir(): string {
   return resolvedTempDir;
 }
 
+/**
+ * Rewrite the package's Lambda-only fonts.conf. It lists `/var/task/fonts` and
+ * `/tmp/fonts`, which do not exist on our ingest volume, so fontconfig resolves
+ * zero fonts and Skia aborts on the first fallback lookup.
+ */
+export function writeFontsConf(fontsDir: string): string {
+  const body = [
+    '<?xml version="1.0"?>',
+    '<!DOCTYPE fontconfig SYSTEM "fonts.dtd">',
+    "<fontconfig>",
+    '  <include ignore_missing="yes">/etc/fonts/fonts.conf</include>',
+    `  <dir>${join(fontsDir, "fonts")}</dir>`,
+    `  <cachedir>${join(fontsDir, "..", "fonts-cache")}</cachedir>`,
+    "</fontconfig>",
+    "",
+  ].join("\n");
+  writeFileSync(join(fontsDir, "fonts.conf"), body);
+  return body;
+}
+
+/** Start Xvfb when headed mode is requested and the container has no display. */
+function ensureDisplay(): void {
+  if (process.env[HEADLESS_HEADED_ENV] !== "1") return;
+  if (process.env.DISPLAY) return;
+  const display = ":99";
+  xvfb = spawn("Xvfb", [display, "-screen", "0", "1366x900x24"], { stdio: "ignore" });
+  xvfb.unref();
+  process.env.DISPLAY = display;
+}
+
 /** The last browser-launch failure, so a run records WHY headless is unavailable. */
 export function headlessLastError(): string {
   return lastLaunchError;
 }
 
-/** Launch the shared browser with the box's Chromium package, once. */
-async function getSharedBrowser(): Promise<{ browser: BrowserLike; context: ContextLike } | null> {
+function launchArgSets(base: string[]): string[][] {
+  const noSingle = base.filter(
+    (arg) => arg !== "--single-process" && arg !== "--no-zygote" && arg !== "--in-process-gpu",
+  );
+  const noSwiftshader = noSingle.filter(
+    (arg) => !arg.startsWith("--use-gl") && !arg.startsWith("--use-angle") && arg !== "--ignore-gpu-blocklist",
+  );
+  const lean = ["--renderer-process-limit=1", "--js-flags=--max-old-space-size=512", "--window-size=1366,900"];
+  return [
+    [...noSingle, "--disable-gpu", ...lean],
+    [...noSwiftshader, "--disable-gpu", ...lean],
+  ];
+}
+
+/** Launch the shared browser once. */
+async function getBrowser(): Promise<BrowserLike | null> {
   if (!launch) {
     launch = (async () => {
       try {
@@ -160,8 +273,7 @@ async function getSharedBrowser(): Promise<{ browser: BrowserLike; context: Cont
         };
         const sparticuz = sparticuzMod.default;
         // The self-hosted image is Debian, not AL2023: extract the package's
-        // bundled shared libraries before launching (same repair the legacy
-        // browser tier uses).
+        // bundled shared libraries before launching.
         const libDir = join(tempDir, "al2023", "lib");
         if (!existsSync(libDir)) {
           const candidates = [
@@ -179,71 +291,147 @@ async function getSharedBrowser(): Promise<{ browser: BrowserLike; context: Cont
         }
         if (existsSync(libDir)) sparticuzMod.setupLambdaEnvironment(libDir);
         const executablePath = await sparticuz.executablePath();
-        // The app container's PROVEN arg ladder: drop the serverless
-        // single-process/zygote pair and the in-process GPU, then start on the
-        // full-browser shape a challenge can solve. A navigation that kills the
-        // browser climbs to the plain headless shell. `--disable-dev-shm-usage`
-        // is deliberately absent: the ingest service already has a 256 MiB
-        // /dev/shm, and the flag moves Chromium's shared memory to /tmp.
-        const args = launchArgSets(sparticuz.args)[argSetIndex];
+        const fontsDir = join(tempDir, "fonts");
+        if (existsSync(fontsDir)) {
+          writeFontsConf(fontsDir);
+          process.env.FONTCONFIG_PATH = fontsDir;
+        }
+        ensureDisplay();
         const browser = (await chromium.launch({
           executablePath,
-          args,
-          headless: true,
+          args: launchArgSets(sparticuz.args)[argSetIndex],
+          headless: process.env[HEADLESS_HEADED_ENV] !== "1",
           env: process.env,
         })) as unknown as BrowserLike;
         browser.on?.("disconnected", () => {
           launch = null;
         });
-        const context = await browser.newContext({
-          userAgent: BROWSER_UA,
-          locale: "en-KW",
-          viewport: { width: 1366, height: 900 },
-          extraHTTPHeaders: BROWSER_HINTS,
-        });
-        await context.addInitScript(() => {
-          Object.defineProperty(navigator, "webdriver", { get: () => undefined });
-        });
-        return { browser, context };
+        return { browser };
       } catch (error) {
         lastLaunchError = error instanceof Error ? error.message : String(error);
         return null;
       }
     })();
   }
-  return launch;
+  const shared = await launch;
+  return shared?.browser ?? null;
 }
 
-async function fetchWithBrowser(url: string, timeoutMs: number): Promise<HeadlessPage> {
+/** Hide the automation signals an edge fingerprints, consistently across frames. */
+function hardenContext(context: ContextLike): Promise<void> {
+  return context.addInitScript(() => {
+    Object.defineProperty(navigator, "webdriver", { get: () => undefined });
+    Object.defineProperty(navigator, "languages", { get: () => ["en-US", "en"] });
+    Object.defineProperty(navigator, "plugins", { get: () => [1, 2, 3, 4, 5] });
+    const w = window as unknown as { chrome?: { runtime?: unknown } };
+    if (!w.chrome) w.chrome = { runtime: {} };
+  });
+}
+
+/** One persistent context per store (and per egress), created on first use. */
+async function contextFor(store: string, egress?: "kw"): Promise<StoreBrowser | null> {
+  const key = `${store}:${egress ?? "direct"}`;
+  let pending = contexts.get(key);
+  if (!pending) {
+    pending = (async () => {
+      const browser = await getBrowser();
+      if (!browser) return null;
+      const version = browser.version();
+      const identity = browserIdentity(version);
+      const stateDir = process.env[HEADLESS_STATE_ENV]?.trim() || DEFAULT_STATE_DIR;
+      const statePath = isWritableDir(stateDir) ? join(stateDir, `${store}.json`) : null;
+      const options: Record<string, unknown> = {
+        userAgent: identity.userAgent,
+        locale: "en-KW",
+        viewport: { width: 1366, height: 900 },
+        extraHTTPHeaders: identity.hints,
+      };
+      if (statePath && existsSync(statePath)) options.storageState = statePath;
+      if (egress === "kw") options.proxy = { server: kwEgressProxy() };
+      const context = await browser.newContext(options);
+      await hardenContext(context);
+      // CDP makes navigator.userAgentData agree with the UA string; Playwright's
+      // userAgent option alone leaves the binary's real brand (Chromium/Headless)
+      // in place, which is exactly what a challenge checks.
+      const page = await context.newPage();
+      const cdp = await context.newCDPSession(page);
+      await cdp.send("Emulation.setUserAgentOverride", {
+        userAgent: identity.userAgent,
+        acceptLanguage: "en-US,en",
+        platform: "Win32",
+        userAgentMetadata: identity.metadata,
+      });
+      await page.close().catch(() => {});
+      return { browser, context, statePath };
+    })();
+    contexts.set(key, pending);
+  }
+  return pending;
+}
+
+async function persist(context: ContextLike, statePath: string | null): Promise<void> {
+  if (!statePath) return;
+  await context.storageState({ path: statePath }).catch(() => {});
+}
+
+/** True while the document is still the edge's challenge shell. */
+function isShell(title: string, length: number): boolean {
+  return length < 4000 || BLOCK_MARKERS.test(title);
+}
+
+/** Read the settled document: raw XML for XML responses, HTML otherwise. */
+async function readDocument(page: PageLike): Promise<string> {
+  const contentType = await page.evaluate(() => document.contentType).catch(() => "text/html");
+  if (/xml/i.test(String(contentType))) {
+    return page.evaluate(() => new XMLSerializer().serializeToString(document));
+  }
+  return page.content();
+}
+
+async function settle(page: PageLike): Promise<void> {
+  const deadline = Date.now() + SETTLE_BUDGET_MS;
+  while (Date.now() < deadline) {
+    await sleep(750);
+    const state = await page
+      .evaluate(() => ({
+        title: document.title,
+        length: document.documentElement ? document.documentElement.outerHTML.length : 0,
+        ready: document.readyState,
+      }))
+      .catch(() => null);
+    if (!state) continue; // a navigation is in flight
+    if (state.ready === "complete" && !isShell(state.title, state.length)) return;
+  }
+}
+
+async function fetchWithBrowser(url: string, options: HeadlessOptions): Promise<HeadlessPage> {
   // Never recycle the browser out from under an image page: the image pool
   // shares this browser, and closing the context fails the photo mid-fetch.
   if (navigationsSinceRecycle >= MAX_NAVIGATIONS && imageActive === 0) {
     await closeHeadless();
     navigationsSinceRecycle = 0;
   }
-  const shared = await getSharedBrowser();
+  const store = options.store ?? new URL(url).hostname;
+  const shared = await contextFor(store, options.egress);
   if (!shared) {
-    throw new Error(
-      `headless browser is unavailable: ${lastLaunchError || "Chromium launch failed (no error reported)"}`,
-    );
+    throw new Error(`headless browser is unavailable: ${lastLaunchError || "Chromium launch failed"}`);
   }
   const page = await shared.context.newPage();
   try {
-    const response = await page.goto(url, { waitUntil: "domcontentloaded", timeout: timeoutMs });
+    const response = await page.goto(url, { waitUntil: "commit", timeout: NAVIGATION_TIMEOUT_MS });
     navigationsSinceRecycle += 1;
-    // Cloudflare's JS challenge paints "Just a moment..." first; wait for the
-    // real document title before reading the body. A WAF block ("Attention
-    // Required") never changes, so the bounded wait ends on it.
-    for (let tick = 0; tick < 20; tick += 1) {
-      await sleep(1000);
-      const title = await page.title().catch(() => "");
-      if (title && !BLOCK_MARKERS.test(title)) break;
-      if (!title && tick >= 2) break;
+    await settle(page);
+    let html = await readDocument(page);
+    // A challenge shell is re-navigated once with the clearance cookie the
+    // browser just earned, instead of being read as the page.
+    const title = await page.title().catch(() => "");
+    if (isShell(title, html.length)) {
+      await page.goto(url, { waitUntil: "commit", timeout: NAVIGATION_TIMEOUT_MS }).catch(() => null);
+      await settle(page);
+      html = await readDocument(page);
     }
-    const html = await page.content();
-    // The clearance cookies the challenge earned, scoped to this page's host
-    // so a source can replay them on plain fetches of the same storefront.
-    const host = new URL(page.url()).hostname;
+    const finalUrl = page.url();
+    const host = new URL(finalUrl).hostname;
     const cookie = (await shared.context.cookies())
       .filter((entry) => {
         const domain = entry.domain.replace(/^\./, "");
@@ -251,10 +439,11 @@ async function fetchWithBrowser(url: string, timeoutMs: number): Promise<Headles
       })
       .map((entry) => `${entry.name}=${entry.value}`)
       .join("; ");
+    await persist(shared.context, shared.statePath);
     return {
       status: response?.status() ?? 0,
       html,
-      finalUrl: page.url(),
+      finalUrl,
       ...(cookie ? { cookie } : {}),
     };
   } finally {
@@ -263,10 +452,15 @@ async function fetchWithBrowser(url: string, timeoutMs: number): Promise<Headles
 }
 
 /**
- * Read one page through the shared browser. Calls are serialized and spaced by
- * the ingester's declared minimum gap, so a headless source cannot burst.
+ * Read one page through the store's browser context. Calls are serialized and
+ * spaced by the ingester's declared minimum gap, so a headless source cannot
+ * burst; a crash climbs the launch-arg ladder before it fails the sweep.
  */
-export async function headlessHtml(url: string, politeness: PolitenessConfig): Promise<HeadlessPage> {
+export async function headlessHtml(
+  url: string,
+  politeness: PolitenessConfig,
+  options: HeadlessOptions = {},
+): Promise<HeadlessPage> {
   const run = queue.then(async () => {
     const wait = politeness.minGapMs - (Date.now() - lastStart);
     if (wait > 0) await sleep(wait);
@@ -274,12 +468,10 @@ export async function headlessHtml(url: string, politeness: PolitenessConfig): P
     let lastError: Error | null = null;
     for (let attempt = 0; attempt < 3; attempt += 1) {
       try {
-        return await fetchWithBrowser(url, 25_000);
+        return await fetchWithBrowser(url, options);
       } catch (error) {
         lastError = error instanceof Error ? error : new Error(String(error));
-        // A crashed browser is an arg-set verdict: climb the ladder before
-        // relaunching, so one storefront's heavy page cannot fail the sweep.
-        if (!/closed|disconnected|crash/i.test(lastError.message)) throw lastError;
+        if (!/closed|disconnected|crash|Target page/i.test(lastError.message)) throw lastError;
         lastLaunchError = lastError.message;
         if (argSetIndex < MAX_ARG_SETS - 1) argSetIndex += 1;
         await closeHeadless();
@@ -296,22 +488,15 @@ export async function headlessHtml(url: string, politeness: PolitenessConfig): P
 }
 
 /**
- * Fetch one image through the browser and return its bytes. Some edges answer
- * a plain client with a Cloudflare challenge but load the same URL in a real
- * browser; this is the last resort when the cookie replay is refused. The
- * request runs in the page's own context, so it carries the browser's TLS
- * fingerprint and cookies.
+ * Fetch one image through the browser and return its bytes. Some edges answer a
+ * plain client with a challenge but load the same URL in a real browser; this is
+ * the last resort when the cookie replay is refused. Photos are not page
+ * navigations: they run in their own small pool instead of waiting behind the
+ * ingester's serialized navigations.
  */
-/** Photos are not page navigations: run them in their own small pool instead
- *  of waiting behind the ingester's serialized navigations. */
 const IMAGE_POOL = 4;
 let imageActive = 0;
 const imageWaiters: Array<() => void> = [];
-
-/** The image path's JS challenge takes a few seconds on the box; the earlier
- *  2.5 s wait broke out while the challenge shell was still showing, so every
- *  photo answered 403. An image document has no title once it is loaded. */
-const IMAGE_CHALLENGE_WAIT_MS = 20_000;
 
 async function acquireImageSlot(): Promise<void> {
   if (imageActive < IMAGE_POOL) {
@@ -330,6 +515,11 @@ function releaseImageSlot(): void {
   imageActive = Math.max(0, imageActive - 1);
 }
 
+/** The image path's JS challenge takes a few seconds on the box; the earlier
+ *  2.5 s wait broke out while the challenge shell was still showing, so every
+ *  photo answered 403. An image document has no title once it is loaded. */
+const IMAGE_CHALLENGE_WAIT_MS = 20_000;
+
 /** Wait until the document is no longer the block/challenge shell. An image
  *  document has no title; the challenge shell keeps one until it is solved. */
 async function waitForImageDocument(page: PageLike, budgetMs: number): Promise<void> {
@@ -347,8 +537,8 @@ async function readImageDataUrl(
   page: PageLike,
   url: string,
 ): Promise<{ bytes: Buffer; contentType: string } | null> {
-  const dataUrl = await page.evaluate(async (src: string) => {
-    const res = await fetch(src, { credentials: "include" });
+  const dataUrl = await page.evaluate(async (src?: string) => {
+    const res = await fetch(String(src), { credentials: "include" });
     if (!res.ok) return "";
     const blob = await res.blob();
     return await new Promise<string>((resolve) => {
@@ -367,18 +557,19 @@ async function readImageDataUrl(
 export async function headlessImageBytes(
   url: string,
   _politeness: PolitenessConfig,
+  options: HeadlessOptions = {},
 ): Promise<{ bytes: Buffer; contentType: string } | null> {
   await acquireImageSlot();
   try {
     for (let attempt = 0; attempt < 2; attempt += 1) {
       let page: PageLike | null = null;
       try {
-        const shared = await getSharedBrowser();
+        const shared = await contextFor(options.store ?? new URL(url).hostname, options.egress);
         if (!shared) throw new Error(`headless browser is unavailable: ${lastLaunchError || "launch failed"}`);
         page = await shared.context.newPage();
         await page.goto(url, { waitUntil: "domcontentloaded", timeout: 30_000 });
-        // The image path may answer with Cloudflare's JS challenge first; give
-        // the browser the time it needs to solve it, then ask for the bytes.
+        // The image path may answer Cloudflare's JS challenge first; give the
+        // browser the time it needs to solve it, then ask for the bytes.
         await waitForImageDocument(page, IMAGE_CHALLENGE_WAIT_MS);
         const first = await readImageDataUrl(page, url);
         if (first) return first;
@@ -403,17 +594,23 @@ export async function headlessImageBytes(
   }
 }
 
-/** Close the shared browser (worker shutdown / tests). */
+/** Close every browser context and the shared browser (worker shutdown / tests). */
 export async function closeHeadless(): Promise<void> {
+  for (const pending of contexts.values()) {
+    const shared = await pending.catch(() => null);
+    if (!shared) continue;
+    await persist(shared.context, shared.statePath);
+    await shared.context.close().catch(() => {});
+  }
+  contexts.clear();
   const shared = await launch;
   launch = null;
-  if (shared) {
-    await shared.context.close().catch(() => {});
-    await shared.browser.close().catch(() => {});
-  }
+  if (shared) await shared.browser.close().catch(() => {});
+  xvfb?.kill();
+  xvfb = null;
 }
 
-/** True when the body is Cloudflare's block/challenge shell, not a page. */
+/** True when the body is the edge's block/challenge shell, not a page. */
 export function isBlockedPage(html: string): boolean {
   return html === "" || BLOCK_MARKERS.test(html);
 }

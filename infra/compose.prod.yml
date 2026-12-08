@@ -348,6 +348,17 @@ services:
       # running and when it last completed a job.
       REEMCO_INGEST_HEARTBEAT: /data/ingest/heartbeat.json
       REEMCO_IMAGE_DIR: /data/images
+      # REEA-1863 — the Kuwait egress address a store opts into with
+      # `egress: "kw"`. Not a secret, and deliberately NOT exported as
+      # HTTPS_PROXY/HTTP_PROXY: the worker builds a per-request ProxyAgent and
+      # a dedicated browser context for those stores only, so images, the
+      # database, the app and every other store keep using the box's address.
+      # If the tunnel is down the lane fails with "kw egress unreachable".
+      REEMCO_KW_EGRESS_PROXY: ${REEMCO_KW_EGRESS_PROXY:-http://10.9.0.1:3128}
+      # Persistent per-store browser contexts (clearance cookies survive a
+      # sweep); the ingest volume is the only writable path in this container.
+      REEMCO_HEADLESS_STATE_DIR: /data/ingest/headless
+      REEMCO_HEADLESS_TMPDIR: /data/ingest/tmp
       # Absolute links in alert emails, same derivation as the app service.
       REEMCO_SITE_ORIGIN: https://${REEMCO_SITE_ADDRESS:-ns539626.ip-144-217-72.net}
     volumes:

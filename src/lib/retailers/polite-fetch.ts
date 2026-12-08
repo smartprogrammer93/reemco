@@ -8,6 +8,7 @@
  * Ingesters never call the global `fetch` directly, so there is exactly one
  * place where a retailer's rate limit lives.
  */
+import { egressAgent, egressFetch } from "@/lib/retailers/egress";
 import type { IngestContext, PolitenessConfig } from "@/lib/retailers/types";
 
 export interface PoliteFetchStats {
@@ -66,6 +67,12 @@ export interface PoliteFetchOptions {
   now?: () => number;
   /** Injected for tests; defaults to Math.random (backoff jitter). */
   random?: () => number;
+  /**
+   * The store's declared egress. `"kw"` routes THIS store's requests through
+   * the Kuwait proxy with a per-request dispatcher; every other store keeps
+   * the box's own address. No process-wide proxy env var is used.
+   */
+  egress?: "kw";
 }
 
 export interface PoliteFetcher {
@@ -183,7 +190,11 @@ function retryAfterMs(response: Response, nowMs: number): number | null {
  */
 export function createPoliteFetcher(options: PoliteFetchOptions): PoliteFetcher {
   const config = options.politeness;
-  const fetchImpl = options.fetchImpl ?? ((url, init) => fetch(url, init));
+  // Only a source that declared `egress: "kw"` gets the proxy dispatcher; a
+  // missing proxy address throws here, so the lane records a named failure
+  // instead of quietly using the box's own IP.
+  const agent = egressAgent(options.egress);
+  const fetchImpl = options.fetchImpl ?? (agent ? (url, init) => egressFetch(url, init, agent) : (url, init) => fetch(url, init));
   const sleep = options.sleep ?? defaultSleep;
   const now = options.now ?? (() => Date.now());
   const random = options.random ?? Math.random;

@@ -180,6 +180,14 @@ export interface RetailerSource {
    */
   priceRules?: PriceRules;
   /**
+   * The store's declared egress. Only a store whose edge refuses the box's own
+   * address opts into `"kw"`: its plain fetches go through the Kuwait proxy
+   * with a per-request dispatcher and its browser pages get a proxied context.
+   * Every other store keeps the box's address. A source without this field
+   * never sees the proxy.
+   */
+  egress?: "kw";
+  /**
    * Whether the scheduler should enqueue this source. A registered source that
    * its zone makes unreachable (plan §3.2: drop a retailer that cannot supply
    * structured data) stays registered with its parser and fixtures, but is
