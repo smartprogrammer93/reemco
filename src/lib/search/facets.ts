@@ -160,14 +160,13 @@ export function facetOrderOf(department: DepartmentSlug | null): readonly string
     case "electronics":
       return ["storage", "screen", "capacity", "brand"];
     case "fashion":
-      return ["size", "color", "gender"];
+      return ["size", "color", "gender", "brand"];
     case "groceries":
     case "pharmacy-health":
-      return ["size"];
+      return ["size", "brand"];
     case "home-furniture":
-      return ["color"];
+      return ["color", "brand"];
     case "beauty-care":
-      return ["brand"];
     case "toys":
       return ["brand"];
     default:

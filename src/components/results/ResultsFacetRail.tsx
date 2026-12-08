@@ -40,7 +40,15 @@ export function ResultsFacetRail({
         <span className="text-[14px] font-semibold text-ink">{t.filters}</span>
         {activeCount > 0 && (
           <a
-            href={resultsHref({ locale: view.locale, query: view.query, sort: view.sort, probe: view.probe })}
+            href={resultsHref({
+              locale: view.locale,
+              query: view.query,
+              sort: view.sort,
+              // The scope survives clearing the facets: "clear" returns to the
+              // department the shopper is browsing, never to All.
+              dept: view.dept,
+              probe: view.probe,
+            })}
             className="text-[12px] font-semibold text-brand-700 hover:underline dark:text-brand-300"
           >
             {t.clear}
@@ -70,6 +78,7 @@ function FacetGroup({ facet, view }: { facet: ResultFacet; view: ResultsView }) 
             sort: view.sort,
             filters: toggleFacet(view.activeFilters, facet.id, option.value),
             showOutOfStock: view.showOutOfStock,
+            dept: view.dept,
             probe: view.probe,
           });
           return (

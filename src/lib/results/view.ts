@@ -599,19 +599,21 @@ function countFacet(
 /** The facets a department's shopper narrows by; null means All (today's set). */
 function departmentFacetIds(dept: DepartmentSlug | null): Set<string> | null {
   if (!dept) return null;
-  const base = ["category", "price", "store", "instock", "warranty", "delivery"];
+  // Brand is a real narrowing in every department (a grocery shopper filters
+  // Daawat); the department adds its own spec facets on top.
+  const base = ["category", "brand", "price", "store", "instock", "warranty", "delivery"];
   switch (dept) {
     case "electronics":
-      return new Set([...base, "storage", "screen", "capacity", "brand"]);
+      return new Set([...base, "storage", "screen", "capacity"]);
     case "fashion":
       return new Set([...base, "size", "color", "gender"]);
-    case "grocery":
-    case "pharmacy":
+    case "groceries":
+    case "pharmacy-health":
       return new Set([...base, "size"]);
-    case "home":
+    case "home-furniture":
       return new Set([...base, "color"]);
     default:
-      return new Set([...base, "brand"]);
+      return new Set(base);
   }
 }
 

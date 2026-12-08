@@ -256,3 +256,66 @@ describe("infinite-scroll batches", () => {
     expect(last.cards).toHaveLength(80);
   });
 });
+
+/**
+ * Departments plan phase 2 — the shopper results page must offer the
+ * department's own facets. The API facet order already used the tree slugs;
+ * the view's facet gate used the old flat category names, so Grocery, Pharmacy
+ * and Home & furniture silently fell back to brand-only. These pin the tree
+ * slugs, not the old ones.
+ */
+describe("department facets on the shopper results page", () => {
+  const grocery = {
+    products: [
+      product({ productId: "rice-5kg", title: "Daawat Basmati Rice 5 kg", brand: "Daawat", offers: [offer("Lulu", 3.75)] }),
+      product({ productId: "rice-1kg", title: "Tilda Basmati Rice 1 kg", brand: "Tilda", offers: [offer("Sultan Center", 2.5)] }),
+    ],
+    catalog: true,
+  };
+  const home = {
+    products: [
+      product({ productId: "sofa-beige", title: "Sofa Beige", offers: [offer("IKEA", 199)] }),
+      product({ productId: "sofa-black", title: "Sofa Black", offers: [offer("IKEA", 249)] }),
+    ],
+    catalog: true,
+  };
+  const pharmacy = {
+    products: [
+      product({ productId: "panadol-24", title: "Panadol 500 mg 24 Tablets", brand: "Panadol", offers: [offer("Blink", 1.1)] }),
+      product({ productId: "panadol-48", title: "Panadol 500 mg 48 Tablets", brand: "Panadol", offers: [offer("Blink", 1.9)] }),
+    ],
+    catalog: true,
+  };
+
+  it("offers the pack-size facet in Grocery, with brand still available", () => {
+    const view = buildResultsView(
+      grocery,
+      { ...params, query: "basmati rice", dept: "groceries" },
+      "en",
+      NOW,
+    );
+    expect(view.dept).toBe("groceries");
+    expect(view.facets.some((facet) => facet.id === "size")).toBe(true);
+    expect(view.facets.some((facet) => facet.id === "brand")).toBe(true);
+  });
+
+  it("offers the pack-size facet in Pharmacy & health", () => {
+    const view = buildResultsView(
+      pharmacy,
+      { ...params, query: "panadol", dept: "pharmacy-health" },
+      "en",
+      NOW,
+    );
+    expect(view.facets.some((facet) => facet.id === "size")).toBe(true);
+  });
+
+  it("offers the colour facet in Home & furniture", () => {
+    const view = buildResultsView(
+      home,
+      { ...params, query: "sofa", dept: "home-furniture" },
+      "en",
+      NOW,
+    );
+    expect(view.facets.some((facet) => facet.id === "color")).toBe(true);
+  });
+});
