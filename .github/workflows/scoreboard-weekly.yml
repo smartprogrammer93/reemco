@@ -70,5 +70,7 @@ jobs:
           git commit -m "Weekly scoreboard — $WEEK (automated)" \
             -m "Measured on production with scripts/scoreboard-baseline.mjs and folded with the build's own /api/metrics/weekly counters by scripts/scoreboard-weekly.mjs. Generated section only; baseline and sampler rows untouched." \
             -m "Co-Authored-By: Paperclip <noreply@paperclip.ing>"
-          git pull --rebase origin main
-          git push origin HEAD:main
+          # main is protected (only green pull requests land), and a PR opened
+          # with GITHUB_TOKEN would not trigger the gate. So the weekly read goes
+          # to its own branch; a lane lands it with scripts/push-main.sh.
+          git push --force origin HEAD:refs/heads/bot/scoreboard
