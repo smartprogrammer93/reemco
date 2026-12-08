@@ -16,7 +16,7 @@ const NOW = new Date("2026-12-06T12:00:00Z");
 function item(overrides: Parameters<typeof rawItem>[0]) {
   // Every fixture needs its own identity: the shared helper's default MPN is
   // one value, so reusing it would make the items the same product.
-  const externalId = overrides.externalId ?? "fixture";
+  const externalId = overrides?.externalId ?? "fixture";
   return rawItem({
     fetchedAt: NOW,
     priceKwd: "10.000",
