@@ -619,6 +619,41 @@ describe("reviewer sample classes", () => {
       }).category,
     ).toBe("grocery");
   });
+
+  it("places the third-review long tail", () => {
+    expect(categoryFromTitle("Bingo Pro Max Dishwashers 60 Capsules")).toBe("home");
+    expect(
+      categoryFromTitle("Corsair iCUE Link QX140 RGB 140 mm Pwm Case Fan Starter Kit With iCUE Link System Hub"),
+    ).toBe("gaming");
+    expect(categoryFromTitle("Dr. Marcus Pump Spray Car Freshener")).toBe("home");
+    expect(categoryFromTitle("Fresh Balsam")).toBe("home");
+    expect(categoryFromTitle("Golf Set of 2 Men's Boxer White")).toBe("home");
+    expect(categoryFromTitle("Korkmaz Browni 28 cm Granite Frypan, A2919")).toBe("home");
+    expect(categoryFromTitle("McVitie's The Original Digestive Biscuits 400g")).toBe("grocery");
+    expect(categoryFromTitle("Septona Alcohol Antibacterial Wipes (2 x 15 Wipes)")).toBe("home");
+    expect(
+      enrich({
+        title: "Essie Quick Drying Drops 13.5 ML",
+        brandField: "Essie",
+        retailerSlug: "lulu",
+        sourceCategory: "al-nasaem",
+      }).category,
+    ).toBe("beauty");
+    expect(
+      enrich({
+        title: "Wella Soft Color Kit 40 Medium Brown",
+        retailerSlug: "lulu",
+        sourceCategory: "hair-colorants",
+      }).category,
+    ).toBe("beauty");
+    expect(
+      enrich({
+        title: "Whiskas Indoor Formula Dry Cat Food",
+        retailerSlug: "taw9eel",
+        sourceCategory: "cat-food",
+      }).category,
+    ).toBe("home");
+  });
 });
 
 describe("enrichItem", () => {
