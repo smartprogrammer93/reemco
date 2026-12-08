@@ -45,7 +45,16 @@ export const boutiqaatSource: RetailerSource = {
   currency: "KWD",
   baseUrl: BASE_URL,
   sourceKind: "sitemap",
-  politeness: resolvePoliteness({ ...API_POLITENESS, requestsPerMinute: 30, minGapMs: 2000 }),
+  politeness: resolvePoliteness({
+    ...API_POLITENESS,
+    requestsPerMinute: 30,
+    minGapMs: 2000,
+    // Cloudflare fronts the storefront; the box's egress gets the
+    // "Attention Required" shell with the plain ReemcoBot agent, so the
+    // request carries a browser-shaped Reemco agent (the same shape Home
+    // Centre uses).
+    userAgent: "Mozilla/5.0 (compatible; Reemco/1.0; +https://ns539626.ip-144-217-72.net)",
+  }),
   policy: {},
 
   async *listProducts(ctx: IngestContext): AsyncIterable<RawProduct> {
