@@ -314,8 +314,8 @@ export async function readProduct(
       `select i.id, i.source_url, i.stored_path, i.renditions, i.position, r.slug as retailer_slug
          from images i
          join retailers r on r.id = i.retailer_id
-        where i.product_id = $1
-        order by i.position asc, i.created_at asc`,
+        where i.product_id = $1 and i.status <> 'failed'
+        order by (i.stored_path is null) asc, i.position asc, i.created_at asc`,
       [product.id],
     ),
     db.query<OfferRow>(

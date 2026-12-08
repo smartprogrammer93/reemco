@@ -135,6 +135,29 @@ describe("product detail read", () => {
     expect(blink.dropPercent).toBe(71);
   });
 
+  it("shows a stored photo first and hides an image row the worker failed", async () => {
+    await seedProduct();
+    const id = (await catalog.db.query<{ id: string }>("select id from products")).rows[0].id;
+    const retailer = await catalog.db.query<{ id: string }>("select id from retailers where slug = 'blink'");
+    const dead = "https://media.6thstreet.com/media/catalog/product/cache/image/311x348/x/a/b/dead.jpg";
+    await catalog.db.query(
+      `insert into images (product_id, retailer_id, source_url, position, status, last_error)
+       values ($1, $2, $3, 0, 'failed', 'http-415')`,
+      [id, retailer.rows[0].id, dead],
+    );
+    await catalog.db.query(
+      `insert into images (product_id, retailer_id, source_url, position, status, sha, stored_path, renditions)
+       values ($1, $2, 'https://media.6media.me/media/catalog/product/a/b/live.jpg', 1, 'stored',
+               $3, $3, '{"320": 1000}'::jsonb)`,
+      [id, retailer.rows[0].id, "a".repeat(32)],
+    );
+
+    const product = await readProduct(catalog.db, id, { now: NOW });
+    expect(product!.gallery[0].stored).toBe(true);
+    expect(product!.gallery[0].sourceUrl).toBe("https://media.6media.me/media/catalog/product/a/b/live.jpg");
+    expect(product!.gallery.map((image) => image.sourceUrl)).not.toContain(dead);
+  });
+
   it("keeps an out-of-stock offer visible but out of the best price", async () => {
     await seedProduct();
     const id = (await catalog.db.query<{ id: string }>("select id from products")).rows[0].id;
