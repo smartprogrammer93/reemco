@@ -177,6 +177,14 @@ const ACCESSORY_RE =
 /** True when the title names an accessory OF a device rather than a device. */
 export function isAccessoryForCategory(title: string, category: CategoryDecision | null): boolean {
   if (!category || !DEVICE_CATEGORIES.has(category)) return false;
+  // A storage spec inside a device title ("512GB SSD", "1TB SSD") is not an
+  // accessory: the device noun wins. A standalone "External SSD" still is.
+  if (
+    /\b(ssds?|hard drives?|portable drives?)\b/i.test(title) &&
+    /\b(laptop|notebook|desktop|console|smartphone|phone|tablet|all-in-one|mini ?pc|computer|chromebook)\b/i.test(title)
+  ) {
+    return false;
+  }
   // A "Bundle: laptop + hub + bag" is a product set, not a companion; a
   // "Protection Bundle" is still a pack of accessories.
   if (/\bbundle\b/i.test(title)) {
