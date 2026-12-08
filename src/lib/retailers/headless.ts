@@ -300,14 +300,35 @@ export async function headlessHtml(url: string, politeness: PolitenessConfig): P
  * request runs in the page's own context, so it carries the browser's TLS
  * fingerprint and cookies.
  */
+/** Photos are not page navigations: run them in their own small pool instead
+ *  of waiting behind the ingester's serialized navigations. */
+const IMAGE_POOL = 4;
+let imageActive = 0;
+const imageWaiters: Array<() => void> = [];
+
+async function acquireImageSlot(): Promise<void> {
+  if (imageActive < IMAGE_POOL) {
+    imageActive += 1;
+    return;
+  }
+  await new Promise<void>((resolve) => imageWaiters.push(resolve));
+}
+
+function releaseImageSlot(): void {
+  const next = imageWaiters.shift();
+  if (next) {
+    next();
+    return;
+  }
+  imageActive = Math.max(0, imageActive - 1);
+}
+
 export async function headlessImageBytes(
   url: string,
-  politeness: PolitenessConfig,
+  _politeness: PolitenessConfig,
 ): Promise<{ bytes: Buffer; contentType: string } | null> {
-  const run = queue.then(async () => {
-    const wait = politeness.minGapMs - (Date.now() - lastStart);
-    if (wait > 0) await sleep(wait);
-    lastStart = Date.now();
+  await acquireImageSlot();
+  try {
     const shared = await getSharedBrowser();
     if (!shared) throw new Error(`headless browser is unavailable: ${lastLaunchError || "launch failed"}`);
     const page = await shared.context.newPage();
@@ -316,10 +337,10 @@ export async function headlessImageBytes(
       // The image path may answer with Cloudflare's JS challenge first; let the
       // browser solve it and reload before asking the page for the bytes.
       for (let tick = 0; tick < 10; tick += 1) {
-        await sleep(500);
+        await sleep(250);
         const title = await page.title().catch(() => "");
         if (title && !BLOCK_MARKERS.test(title)) break;
-        if (!title && tick >= 2) break;
+        if (!title && tick >= 1) break;
       }
       const dataUrl = await page.evaluate(async (src: string) => {
         const res = await fetch(src, { credentials: "include" });
@@ -339,12 +360,9 @@ export async function headlessImageBytes(
     } finally {
       await page.close().catch(() => {});
     }
-  });
-  queue = run.then(
-    () => undefined,
-    () => undefined,
-  );
-  return run;
+  } finally {
+    releaseImageSlot();
+  }
 }
 
 /** Close the shared browser (worker shutdown / tests). */
