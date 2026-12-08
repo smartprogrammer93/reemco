@@ -665,6 +665,10 @@ const CAPACITY_RE =
 const PACK_RE =
   /(?:pack\s+of\s+)?(\d{1,2})\s*[x×]\s*(\d+(?:\.\d+)?)\s*(ml|l|g|kg|cl)(?![a-z])/g;
 
+/** A weight in grams: "567 g", "500g". At least two digits, so the network
+ *  words "5G"/"4G" are not read as 5 g / 4 g. */
+const GRAM_RE = /(\d{2,}(?:\.\d+)?)\s*g(?![a-z])/g;
+
 function capacityOf(title: string): string {
   const lower = title.toLowerCase();
   // Retailers spell a decimal capacity with a space where the dot belongs
@@ -686,6 +690,9 @@ function capacityOf(title: string): string {
   // agree, and a single 200 ml jar never equals a 2 × 200 ml pack.
   for (const match of lower.matchAll(PACK_RE)) {
     found.add(`${match[1]}x${match[2]}${match[3]}`);
+  }
+  for (const match of normalized.matchAll(GRAM_RE)) {
+    found.add(`${match[1]}g`);
   }
   // Sorted join: the merge compares one normalized spelling, never the order
   // the retailer happened to print its figures in.
@@ -1089,12 +1096,23 @@ function isCodeShape(token: string): boolean {
   return CODE_SHAPE.test(token) && /\d/.test(token) && /[a-z]/.test(token);
 }
 
+/** Hardware/software spec words a retailer appends after the model line:
+ *  "Slim Disc Edition - AMD Ryzen Zen 2 / 16 GB / 1 TB" is the same console as
+ *  "Slim - Disc Console", and "10-Core Graphics, MacOS" is the same laptop.
+ *  They are chrome, not identity. */
+const SPEC_CHROME = new Set([
+  "amd", "ryzen", "intel", "core", "graphics", "macos", "windows",
+  "snapdragon", "nvidia", "geforce", "rtx", "gtx", "ddr", "nvme", "ssd",
+  "hexa", "octa", "cpu", "gpu", "chip", "chipset", "processor", "edition",
+]);
+
 /** A lone chrome word may ride after the shared head of the shorter line. */
 function isChromeWord(token: string): boolean {
   return (
     noised(token) ||
     COLORS.has(token) ||
     COLOR_PREFIXES.has(token) ||
+    SPEC_CHROME.has(token) ||
     // REEA-1784 — a cable/length figure ("3m", "1.5m", "70in") is the
     // listing's variant, not the model: the same Govee light strip is listed
     // with and without its length (golden g0168).

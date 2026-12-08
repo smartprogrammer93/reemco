@@ -703,7 +703,7 @@ export async function resolveCatalogProduct(
       } else if (variantAxesConflict(attrs.axes, aliasAttrs.axes)) {
         aliasBlocked = true;
       } else if (!identityConflict(identities, aliasIdentities.get(byAlias) ?? [])) {
-        if (attrs.variantKey !== aliasAttrs.variantKey) {
+        if (!sameSkuForCatalog(attrs, aliasAttrs)) {
           return linkVariant(db, options, raw, attrs, categoryId, identities, byAlias, true);
         }
         const owner = await attachAliasProductIdentities(db, byAlias, options.retailerId, identities, attrs);
@@ -722,7 +722,7 @@ export async function resolveCatalogProduct(
     if (headTitle) {
       const headAttrs = matchAttributes(headTitle);
       if (joinBlock({ title: raw.title }, { title: headTitle }) === null) {
-        if (attrs.variantKey !== headAttrs.variantKey) {
+        if (!sameSkuForCatalog(attrs, headAttrs)) {
           return linkVariant(db, options, raw, attrs, categoryId, identities, byIdentity.productId);
         }
         const owner = await attachIdentities(db, byIdentity.productId, options.retailerId, identities, attrs);
@@ -744,8 +744,21 @@ export async function resolveCatalogProduct(
   const conflictCandidates: { row: CandidateRow; attrs: MatchAttributes; score: number }[] = [];
   for (const row of rows) {
     const candidateAttrs = matchAttributes(row.title_en);
-    if (identityConflict(identities, storedIdentities.get(row.id) ?? [])) {
-      // Two different barcodes/MPNs/part numbers: never one product.
+    const stored = storedIdentities.get(row.id) ?? [];
+    const titlesAgree = sameSkuForCatalog(attrs, candidateAttrs);
+    // An MPN/part-number disagreement is decisive even when the titles are
+    // identical. A GTIN disagreement is not: the same iPhone is listed under
+    // different regional barcodes, and criterion 2's title-agreement join runs
+    // when brand, model family and every variant axis agree.
+    const hardConflict = identityConflict(
+      identities.filter((identity) => identity.kind !== "gtin"),
+      stored,
+    );
+    const gtinConflict = identityConflict(
+      identities.filter((identity) => identity.kind === "gtin"),
+      stored,
+    );
+    if (hardConflict || (gtinConflict && !titlesAgree)) {
       conflictCandidates.push({ row, attrs: candidateAttrs, score: 0 });
       continue;
     }
