@@ -564,6 +564,17 @@ async function main() {
     await rematchTask;
     while (!stopping) {
       try {
+        // A merge archives the row a review pointed at; the decision is no
+        // longer about anything a shopper can see, so drop it.
+        const stale = await db.query(
+          `delete from review_queue
+            where status = 'pending'
+              and (product_id not in (select id from products where status = 'active')
+                   or (candidate_product_id is not null
+                       and candidate_product_id not in (select id from products where status = 'active')))
+            returning 1`,
+        );
+        if (stale.rows.length > 0) log("review-stale-dropped", { dropped: stale.rows.length });
         const resolved = await autoResolveRuleDecided(db);
         if (resolved > 0) log("review-auto-resolved", { resolved });
         const violations = await integrityViolations(db);
