@@ -70,12 +70,14 @@ function scrollKey(): string {
   return `${SCROLL_KEY_PREFIX}${window.location.pathname}${window.location.search}`;
 }
 
-/** Read and consume the saved offset for this address (one restore per leave). */
+/** Read the saved offset for this address. The key is kept (not consumed) so
+ *  a router remount during the rebuild still finds it: a mount that unmounts
+ *  before its restore succeeds writes the current address's key on the way
+ *  out, which may no longer be the `?page=N` address that was saved. */
 function readSavedScroll(): number | null {
   try {
     const raw = window.sessionStorage.getItem(scrollKey());
     if (raw === null) return null;
-    window.sessionStorage.removeItem(scrollKey());
     const y = Number(raw);
     return Number.isFinite(y) && y > 0 ? y : null;
   } catch {

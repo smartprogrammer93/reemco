@@ -96,8 +96,9 @@ describe("Back restores the place in a grown list", () => {
       vi.advanceTimersByTime(0);
     });
     expect(scrollY).toBe(5000);
-    // The key is consumed: one restore per leave.
-    expect(saved()).toBeNull();
+    // The key stays for a remount during the same return: a mount that is
+    // replaced mid-rebuild must still find the place.
+    expect(saved()).toBe("5000");
     // Scroll restoration is handed back to the browser afterwards.
     act(() => {
       vi.advanceTimersByTime(20_000);
