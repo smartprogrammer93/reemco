@@ -314,6 +314,23 @@ export interface ImageStoreOptions extends ImageFetchOptions {
   log?: (message: string, data?: Record<string, unknown>) => void;
   /** Per-retailer image-host moves, keyed by retailer slug. */
   imageUrlAliases?: Readonly<Record<string, Readonly<Record<string, string>>>>;
+  /** Per-retailer image-URL moves (host and path), keyed by retailer slug. */
+  imageUrlRewrites?: Readonly<Record<string, (url: string) => string | null>>;
+}
+
+/**
+ * The URL the worker fetches for a stored row: the adapter's own move first
+ * (a feed still publishing a retired cached-image path), then the declared
+ * host aliases. The row keeps the published URL as provenance.
+ */
+export function imageFetchUrlFor(
+  sourceUrl: string,
+  slug: string,
+  options: Pick<ImageStoreOptions, "imageUrlAliases" | "imageUrlRewrites">,
+): string {
+  const rewrite = options.imageUrlRewrites?.[slug];
+  const rewritten = rewrite ? rewrite(sourceUrl) : sourceUrl;
+  return imageFetchUrl(rewritten ?? sourceUrl, options.imageUrlAliases?.[slug]);
 }
 
 /**
@@ -327,7 +344,7 @@ export async function storeImageRow(
   options: ImageStoreOptions = {},
 ): Promise<"stored" | "retry" | "failed"> {
   const log = options.log;
-  const fetchUrl = imageFetchUrl(row.source_url, options.imageUrlAliases?.[row.retailer_slug]);
+  const fetchUrl = imageFetchUrlFor(row.source_url, row.retailer_slug, options);
   try {
     const { bytes, contentType } = await fetchImageBytes(fetchUrl, options);
     const rendered = await renderAndWrite(bytes, contentType, options.dir ?? imageDir());
@@ -551,7 +568,7 @@ export async function processPendingImages(
   const hostInFlight = new Map<string, number>();
   const hostWaiters = new Map<string, Array<() => void>>();
   const hostOf = (row: PendingImageRow): string => {
-    const url = imageFetchUrl(row.source_url, options.imageUrlAliases?.[row.retailer_slug]);
+    const url = imageFetchUrlFor(row.source_url, row.retailer_slug, options);
     try {
       return new URL(url).hostname;
     } catch {

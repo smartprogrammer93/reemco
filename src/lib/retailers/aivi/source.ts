@@ -10,7 +10,7 @@
  */
 import type { IngestContext, OfferRef, ProductRef, RawProduct, RetailerSource } from "@/lib/retailers/types";
 import { API_POLITENESS, resolvePoliteness } from "@/lib/retailers/politeness";
-import { AIVI_IMAGE_HOST_ALIASES, aiviTotal, parseAiviHits, parseAiviProduct } from "./parse";
+import { AIVI_IMAGE_HOST_ALIASES, aiviTotal, liveImageUrl, parseAiviHits, parseAiviProduct } from "./parse";
 
 const BASE_URL = "https://en-kw.aivi.com";
 /** The public search credentials the KW storefront ships in its own page. */
@@ -71,6 +71,10 @@ export const aiviSource: RetailerSource = {
   // The index still publishes `media.6thstreet.com`, which no longer resolves;
   // the storefront serves the same paths from `media.6media.me`.
   imageUrlAliases: AIVI_IMAGE_HOST_ALIASES,
+  // The index still publishes the retired host's cached thumbnail path; the
+  // live host answers 415 for it. The rewrite the parser applies to a fresh
+  // ingest is also applied to rows stored before the move.
+  imageUrlRewrite: liveImageUrl,
   politeness: resolvePoliteness({ ...API_POLITENESS, requestsPerMinute: 20, minGapMs: 2000 }),
   policy: {
     // The KW storefront publishes free delivery and a two-day standard SLA.

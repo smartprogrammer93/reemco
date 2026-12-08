@@ -205,6 +205,13 @@ export interface RetailerSource {
    */
   imageUrlAliases?: Readonly<Record<string, string>>;
   /**
+   * The source's own image-URL move, applied before the host aliases. A feed
+   * that still publishes a retired cached-image path answers 415 on the live
+   * host, so the adapter declares the rewrite it already applies to fresh
+   * ingests. The catalog keeps the published URL as provenance.
+   */
+  imageUrlRewrite?: (url: string) => string | null;
+  /**
    * Incremental sweep: only the items the source changed since `since`.
    * Optional; the worker falls back to `listProducts` when it is absent.
    */

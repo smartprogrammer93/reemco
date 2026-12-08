@@ -89,7 +89,7 @@ export const AIVI_IMAGE_HOST_ALIASES: Readonly<Record<string, string>> = {
  *  new host; the original product path is what it serves. */
 const CACHED_IMAGE_PATH = /^\/media\/catalog\/product\/cache\/(?:image|small_image|thumbnail)\/\d+x\d+\/[a-f0-9]+\//i;
 
-function liveImageUrl(raw: string): string | null {
+export function liveImageUrl(raw: string): string | null {
   const absolute = raw.startsWith("//") ? `https:${raw}` : raw;
   try {
     const parsed = new URL(absolute);

@@ -16,6 +16,7 @@ import { renditionFileName, renditionUrl } from "@/lib/images/paths";
 import {
   claimPendingImages,
   imageFetchUrl,
+  imageFetchUrlFor,
   processPendingImages,
   requeueImagesForAliasedHosts,
   requeueStaleImageFailures,
@@ -196,6 +197,24 @@ describe("P1.6 — a retailer's image-host move", () => {
     expect(imageFetchUrl("https://cdn.shopify.com/a.png", aliases.blink)).toBe(
       "https://cdn.shopify.com/a.png",
     );
+  });
+
+  it("applies the adapter's own image move before the host alias", () => {
+    const fetched = imageFetchUrlFor(
+      "https://media.6thstreet.com/media/catalog/product/cache/image/311x348/beff/c/n/cn5675.jpg",
+      "aivi",
+      {
+        imageUrlAliases: { aivi: { "media.6thstreet.com": "media.6media.me" } },
+        imageUrlRewrites: {
+          aivi: (url) =>
+            url.replace(
+              "/media/catalog/product/cache/image/311x348/beff/",
+              "/media/catalog/product/",
+            ),
+        },
+      },
+    );
+    expect(fetched).toBe("https://media.6media.me/media/catalog/product/c/n/cn5675.jpg");
   });
 });
 

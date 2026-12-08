@@ -186,13 +186,25 @@ function imageHostAliases(sources) {
   return aliases;
 }
 
-async function drainImages(db, batches, aliases) {
+/** Per-retailer image-URL moves (host and path), keyed by slug. */
+function imageUrlRewrites(sources) {
+  const rewrites = {};
+  for (const source of sources) {
+    if (typeof source.imageUrlRewrite === "function") {
+      rewrites[source.slug] = source.imageUrlRewrite;
+    }
+  }
+  return rewrites;
+}
+
+async function drainImages(db, batches, aliases, rewrites) {
   const totals = { batches: 0, stored: 0, retry: 0, failed: 0, pending: 0, bytes: 0 };
   for (let i = 0; i < batches; i++) {
     const result = await processPendingImages(db, {
       batchSize: IMAGE_BATCH,
       concurrency: IMAGE_CONCURRENCY,
       imageUrlAliases: aliases,
+      imageUrlRewrites: rewrites,
       log,
     });
     totals.batches += 1;
@@ -229,6 +241,7 @@ async function main() {
   await registerSources(db, sources);
   log("sources-registered", { sources: sources.map((source) => source.slug) });
   const imageAliases = imageHostAliases(sources);
+  const imageRewrites = imageUrlRewrites(sources);
   // Store-wide delivery, payment and warranty rules the retailers publish,
   // applied to offers stored before the rule was recorded. Sweeps keep them
   // current from here on; this closes the gap without waiting a day.
@@ -257,7 +270,7 @@ async function main() {
     const outcomes = await runDueJobs(db, sources, { maxJobs: 1 });
     log("jobs-done", { outcomes });
     log("image-hosts-requeued", { rows: await requeueImagesForAliasedHosts(db, imageAliases) });
-    log("images-done", await drainImages(db, 1, imageAliases));
+    log("images-done", await drainImages(db, 1, imageAliases, imageRewrites));
     log(
       "enrichment-done",
       await backfillEnrichment(db, {
@@ -303,7 +316,7 @@ async function main() {
   if (mode === "--images") {
     log("image-hosts-requeued", { rows: await requeueImagesForAliasedHosts(db, imageAliases) });
     log("image-failures-backfilled", { rows: await requeueStaleImageFailures(db, { max: 200000, minAgeMinutes: 60 }) });
-    const result = await drainImages(db, Number(process.env.REEMCO_IMAGE_BATCHES || 1000), imageAliases);
+    const result = await drainImages(db, Number(process.env.REEMCO_IMAGE_BATCHES || 1000), imageAliases, imageRewrites);
     log("images-done", result);
     await db.close();
     return;
@@ -395,7 +408,7 @@ async function main() {
           imageState.requeued += transient + stale;
           log("images-requeued", { transient, stale });
         }
-        const result = await drainImages(db, 1, imageAliases);
+        const result = await drainImages(db, 1, imageAliases, imageRewrites);
         imageState.stored = result.stored;
         imageState.pending = result.pending;
         imageState.failed = result.failed;
