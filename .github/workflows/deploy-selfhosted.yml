@@ -54,7 +54,11 @@ jobs:
     # redeploys an already-verified artifact and skips the gates.
     if: github.event_name == 'push' || inputs.rollback_sha == ''
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    # The full suite now runs past 20 minutes on a 2-CPU runner: at 20 the test
+    # job is killed, `deploy` is skipped, and production silently stays on an
+    # old commit (measured 03:02:17Z–03:22:33Z). 40 leaves room for the suite
+    # to finish; the deploy job keeps its own timeout.
+    timeout-minutes: 40
     strategy:
       fail-fast: false
       matrix:
