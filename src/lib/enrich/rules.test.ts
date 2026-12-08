@@ -350,6 +350,27 @@ describe("measured sample classes", () => {
     expect(isAccessoryForCategory("Gamertek 9 in 1 Starter Kit for Nintendo Switch 2", "gaming")).toBe(true);
   });
 
+  it("places the held-out sample classes where a shopper looks", () => {
+    expect(categoryFromTitle("Amalfi Fragrance Set - 3 pcs")).toBe("beauty");
+    expect(enrich({ title: "Benefit Cosmetics The Porefessional Hydro Pop", retailerSlug: "chicbom", sourceCategory: "hydration" }).category).toBe("beauty");
+    expect(categoryFromTitle("Flormar Full Color Nail Enamel Fc09 Neo Love Story")).toBe("beauty");
+    expect(categoryFromTitle("Pretty By Flormar Mattifying Pressed Powder Light Coffee 010")).toBe("beauty");
+    expect(categoryFromTitle("Apple Mac Mini - M4 Pro / 24 GB RAM / 1 TB SSD")).toBe("laptops");
+    expect(categoryFromTitle("Neewer 2 Pack RGB1200 LED Video Light")).toBe("home");
+    expect(categoryFromTitle("Intex Wave Rider Swim Set 55647")).toBe("home");
+    expect(categoryFromTitle("Perkowski Patches & Pins - Multi")).toBe("home");
+    expect(categoryFromTitle("Homewell Prayer Mat, 70 x 110 cm, GR500")).toBe("home");
+    expect(categoryFromTitle("Chord RumourX Speaker Cable 50m")).toBe("audio");
+    expect(categoryFromTitle("World of Warcraft [Eu] - 60Days - Prepaid Card")).toBe("gaming");
+    expect(categoryFromTitle("Kfm Milk Toast With Vitamin D3")).toBe("grocery");
+    expect(categoryFromTitle("Apple Watch Ultra 2 GPS + Cellular 49 mm with Blue Trail Loop")).toBe("watches");
+    expect(isAccessoryForCategory("Apple Watch Ultra 2 GPS + Cellular 49 mm with Blue Trail Loop", "watches")).toBe(false);
+    expect(isAccessoryForCategory("Statik Magnetic Tips - 1x Lightning, 1x USB-C", "phones")).toBe(true);
+    expect(categoryFromSourcePath("boutiqaat", "bakhour-maamoul")).toBe("beauty");
+    expect(categoryFromSourcePath("boutiqaat", "all-over-spray")).toBe("beauty");
+    expect(categoryFromSourcePath("chicbom", "hydration")).toBe("beauty");
+  });
+
   it("normalises the measured Black+Decker retailer spellings to one brand", () => {
     expect(resolveProductBrand({ title: "Black+Decker Steam Iron", brandField: "Blk N Deck" }).brand).toBe("Black+Decker");
     expect(resolveProductBrand({ title: "Black & Decker Pressure Washer", brandField: null }).brand).toBe("Black+Decker");
