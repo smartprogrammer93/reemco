@@ -20,6 +20,13 @@ name: Deploy self-hosted (primary)
 on:
   push:
     branches: [main]
+  # The merge gate: every change reaches main through a pull request opened by
+  # scripts/push-main.sh. The same checks run on the pull request, and the
+  # `gate` job below is the required status check on main (repository ruleset),
+  # so a red change never lands and never blocks anyone else's deploy. The
+  # deploy job never runs for a pull request.
+  pull_request:
+    branches: [main]
   workflow_dispatch:
     inputs:
       rollback_sha:
@@ -37,9 +44,11 @@ permissions:
 
 # Only the newest pending deploy runs; a running deploy is never cancelled
 # mid-rollout (a half-applied deploy is worse than a queued one).
+# A pull request gets its own group; a newer push to the same PR cancels its
+# older check run.
 concurrency:
-  group: deploy-selfhosted
-  cancel-in-progress: false
+  group: ${{ github.event_name == 'pull_request' && format('pr-gate-{0}', github.event.pull_request.number) || 'deploy-selfhosted' }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 env:
   SITE_ADDRESS: ${{ inputs.site_address || vars.PROD_BASE_URL || 'https://ns539626.ip-144-217-72.net' }}
@@ -89,7 +98,7 @@ jobs:
   deploy:
     needs: checks
     # Run after a green gate, or on an explicit rollback (checks skipped).
-    if: always() && (inputs.rollback_sha != '' || needs.checks.result == 'success')
+    if: always() && github.event_name != 'pull_request' && (inputs.rollback_sha != '' || needs.checks.result == 'success')
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -325,3 +334,19 @@ jobs:
           echo "removed $removed old app/ingest images; kept: $(tr '\n' ' ' <<<"$keep")"
           echo "after:  $(df -h / | tail -1)"
           PRUNE
+
+  # The required status check for merging into main (see the pull_request
+  # trigger above). One stable name, whatever the matrix legs are called.
+  gate:
+    needs: checks
+    if: always() && github.event_name != 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: All checks green
+        run: |
+          if [ "${{ needs.checks.result }}" != "success" ]; then
+            echo "::error::checks result is '${{ needs.checks.result }}' — this change cannot merge into main"
+            exit 1
+          fi
+          echo "all checks green"

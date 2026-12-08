@@ -237,11 +237,18 @@ written down; a change to it is a reviewed diff to
 Never edit the gate by hand on the box — every deploy overwrites `/opt/reemco`
 from git.
 
-**Push path.** Every lane pushes its own commit with `scripts/push-main.sh` and
-its own lane credential. There is no push-side hold: the script resolves the
-token through a one-shot credential helper, refuses non-fast-forwards, verifies
-the push landed, and attaches a git bundle to the Paperclip issue when it cannot
-push. The GitHub concurrency group in the deploy workflow is the only queueing.
+**Push path (merge gate).** `main` is protected by a repository ruleset: no
+direct pushes, no force-pushes, and a pull request needs the `gate` status
+check (the last job of `deploy-selfhosted.yml`) to be green. Every lane lands
+its own commit with `scripts/push-main.sh` and its own lane credential: the
+script requires a rebase on `origin/main`, pushes a `land/<task>-<sha>` branch,
+opens a pull request with auto-merge (merge commit, so the lane's SHA stays an
+ancestor of main), waits for the checks, and on red closes the pull request and
+prints the failing jobs' log lines. On an auth or network failure it attaches a
+git bundle to the Paperclip issue. The same checks run again on the push to
+main before the deploy; the GitHub concurrency group is the only deploy queue.
+The scheduled scoreboard workflow pushes with `GITHUB_TOKEN`, which the ruleset
+lets through (GitHub Actions is its only bypass actor).
 
 **Blocking — a failure fails the deploy; production is never touched before SSH:**
 

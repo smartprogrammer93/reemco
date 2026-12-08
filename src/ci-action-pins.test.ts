@@ -95,11 +95,24 @@ describe("REEA-1135 (F6) — push-main.sh keeps the PAT out of git argv", () => 
   it("defines one credential helper and reuses it for fetch, push and ls-remote", () => {
     expect(helperMatch, "push-main.sh must define CRED_HELPER").not.toBeNull();
     const helperUses = script.match(/-c credential\.helper="\$CRED_HELPER"/g) ?? [];
-    // fetch (pre-flight), push, and the post-push read-back.
+    // fetch (pre-flight), push of the land branch, and the post-push read-back.
     expect(helperUses.length).toBeGreaterThanOrEqual(3);
     expect(script).toMatch(/fetch --no-tags --quiet origin refs\/heads\/main/);
-    expect(script).toMatch(/push --quiet origin "\$SHA:refs\/heads\/main"/);
-    expect(script).toMatch(/ls-remote --heads origin refs\/heads\/main/);
+    expect(script).toMatch(/push --quiet --force origin "\$SHA:refs\/heads\/\$BRANCH"/);
+    expect(script).toMatch(/ls-remote --heads origin "refs\/heads\/\$BRANCH"/);
+  });
+
+  it("never pushes to main directly: it lands through a pull request and the gate check", () => {
+    expect(script).not.toMatch(/refs\/heads\/main"\s*\|\|/);
+    expect(script).toMatch(/BRANCH="land\//);
+    expect(script).toMatch(/enablePullRequestAutoMerge/);
+    expect(script).toMatch(/check_name=gate/);
+  });
+
+  it("passes the GitHub API token to curl on stdin, never in argv", () => {
+    expect(script).toMatch(/printf 'header = "Authorization: Bearer %s"\\n' "\$DEV_GITHUB_PAT" \|/);
+    expect(script).toMatch(/-K -/);
+    expect(script).not.toMatch(/-H "Authorization: Bearer \$(?:TOKEN|DEV_GITHUB_PAT)"/);
   });
 
   it("never embeds the token in a URL argument (the old AUTH_URL shape)", () => {

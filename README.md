@@ -250,9 +250,11 @@ on-box operations, backups and restore drill.
   surface.
 - Fetch politely, from ingesters only, never from the request path.
 - Prefer deleting code to adding it. Keep files under ~800 lines.
-- Commit small and push with `scripts/push-main.sh` — it is the one push path
-  for every lane (idempotent, fast-forward only, bundles on failure). A red
-  `main` is fixed before anything else.
+- Commit small and land with `scripts/push-main.sh` — it is the one push path
+  for every lane. `main` is protected: the script opens a pull request, the
+  deploy checks run on it, and it merges only when the `gate` check is green
+  (idempotent, bundles on an auth failure). A red `main` is fixed before
+  anything else.
 - Every commit must use this identity so GitHub attributes it to a real account:
 
   ```sh

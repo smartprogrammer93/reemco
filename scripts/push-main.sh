@@ -1,40 +1,45 @@
 #!/usr/bin/env bash
-# scripts/push-main.sh — push a commit to origin/main in one command.
+# scripts/push-main.sh — land a commit on origin/main through the CI gate.
 #
-# This is the ONE push path for every lane. A committing engineer pushes its own
-# commit with its own lane credential (the DEV_GITHUB_PAT env binding, else the
-# run-scoped Paperclip secret API for that agent). There are no deploy holds: a
-# push always advances main, and the deploy follows. The GitHub concurrency
-# group in deploy-selfhosted.yml is the only queueing.
+# This is the ONE push path for every lane. `main` is protected: nobody pushes
+# to it directly. This script pushes your commit to a `land/...` branch, opens a
+# pull request, turns on auto-merge, and waits while the same checks the deploy
+# runs (lint, typecheck, tests, page-weight, LCP) run on the pull request. The
+# required check is the `gate` job in deploy-selfhosted.yml. Green → GitHub
+# merges it (a merge commit, so your SHA stays an ancestor of main) and the
+# deploy follows. Red → the pull request is closed, the failing checks and their
+# log lines are printed, and the script exits 1: fix, commit, run it again.
+# A broken commit therefore never reaches main, and never blocks anyone's deploy.
 #
-# Why this exists: the remote is https, the repo has no credential helper, and git
-# never reads $DEV_GITHUB_PAT on its own. A bare `git push` therefore asks for a
-# username and dies in a non-interactive shell with
-#   fatal: could not read Username for 'https://github.com'
-# The token is resolved at run time and handed to git through a one-shot
-# credential helper shared by every authenticated git call (fetch, ls-remote,
-# push): it is never written to .git/config, never echoed into the output, and
-# never placed in a URL argument, so it cannot be read from `ps`.
+# Why a script: the remote is https, the repo has no credential helper, and git
+# never reads $DEV_GITHUB_PAT on its own. The token is resolved at run time and
+# handed to git through a one-shot credential helper, and to curl through a
+# config read on stdin: it is never written to .git/config, never echoed, and
+# never placed in an argument, so it cannot be read from `ps`.
 #
 # Usage:
-#   scripts/push-main.sh              # push the current HEAD to origin/main
-#   scripts/push-main.sh --ref <sha>  # push a specific commit
-#   scripts/push-main.sh --dry-run    # check auth + fast-forward, do not push
+#   scripts/push-main.sh              # land the current HEAD
+#   scripts/push-main.sh --ref <sha>  # land a specific commit
+#   scripts/push-main.sh --no-wait    # open the PR with auto-merge, don't wait
+#   scripts/push-main.sh --dry-run    # check auth + rebase state, push nothing
+#
+# Exit codes: 0 landed (or already on main, or --no-wait / still running with
+# auto-merge on); 1 checks failed, merge conflict, or push failed; 2 usage /
+# not rebased; 3 still running and auto-merge could not be enabled (run again).
 #
 # Guarantees:
-#   * fast-forward only — refuses if origin/main is not an ancestor (no force-push,
-#     landed history is never rewritten)
-#   * idempotent — no-op when origin/main already equals the commit
-#   * verifies the push by reading origin/main back; a non-zero exit means it did
-#     not land
-#   * on failure it writes a git bundle and attaches it to the current Paperclip
-#     issue, so the bundle + pickup fallback cannot be forgotten
+#   * idempotent — no-op when origin/main already contains the commit; a re-run
+#     reuses the open pull request for the same commit and keeps waiting
+#   * the commit must be rebased on the current origin/main before it is sent
+#   * on an auth/network failure it writes a git bundle and attaches it to the
+#     current Paperclip issue, so the hand-off cannot be forgotten
 set -euo pipefail
-
-SCRIPT_DIR=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 
 REF="HEAD"
 DRY_RUN=0
+WAIT=1
+WAIT_MIN="${PUSH_MAIN_WAIT_MIN:-30}"
+POLL_S="${PUSH_MAIN_POLL_S:-20}"
 while [ $# -gt 0 ]; do
   case "$1" in
     --ref)
@@ -43,6 +48,10 @@ while [ $# -gt 0 ]; do
       ;;
     --dry-run)
       DRY_RUN=1
+      shift
+      ;;
+    --no-wait)
+      WAIT=0
       shift
       ;;
     -h | --help)
@@ -66,6 +75,7 @@ SHA=$(git rev-parse --verify --quiet "$REF^{commit}") || {
   echo "push-main: cannot resolve '$REF' to a commit" >&2
   exit 2
 }
+SHORT=$(git rev-parse --short=10 "$SHA")
 
 ORIGIN=$(git remote get-url origin 2>/dev/null) || {
   echo "push-main: no 'origin' remote" >&2
@@ -78,10 +88,13 @@ case "$ORIGIN" in
     exit 2
     ;;
 esac
+SLUG=${ORIGIN#https://github.com/}
+SLUG=${SLUG%.git}
+SLUG=${SLUG%/}
+OWNER=${SLUG%%/*}
+API="https://api.github.com/repos/$SLUG"
 
 # --- idempotency pre-check --------------------------------------------------
-# No-op detection must not depend on a readable token: a lane whose secret is not
-# accessible still gets a clean exit 0 when the commit is already on origin/main.
 remote_main_tip() {
   GIT_TERMINAL_PROMPT=0 git ls-remote --heads "$ORIGIN" refs/heads/main 2>/dev/null | cut -f1
 }
@@ -94,8 +107,6 @@ already_landed() {
   fi
   [ -n "$tip" ] || return 1
   [ "$tip" = "$SHA" ] && return 0
-  # A commit already contained in origin/main is landed too; pushing it would be
-  # a backwards non-fast-forward, so the no-op outcome is correct.
   git merge-base --is-ancestor "$SHA" "$tip" 2>/dev/null && return 0
   return 1
 }
@@ -106,16 +117,12 @@ if already_landed; then
 fi
 
 # --- run context ------------------------------------------------------------
-# The run env file holds the Paperclip run JWT. It is used both to fetch the
-# secret on demand and to attach the fallback bundle to the current issue.
 if [ -z "${PAPERCLIP_API_KEY:-}" ] && [ -f /tmp/paperclip/env ]; then
   # shellcheck disable=SC1091
   . /tmp/paperclip/env
 fi
 
 # --- token resolution -------------------------------------------------------
-# Prefer the adapter env binding; fall back to the run-scoped Paperclip secret API
-# (the documented on-demand path when a secret_ref is not exported to the shell).
 TOKEN="${DEV_GITHUB_PAT:-}"
 if [ -z "$TOKEN" ] && [ -n "${PAPERCLIP_API_KEY:-}" ]; then
   API_BASE="${PAPERCLIP_API_URL%/}"
@@ -132,14 +139,11 @@ export DEV_GITHUB_PAT="$TOKEN"
 
 # One credential helper for EVERY authenticated git call: the only token-bearing
 # argument is the literal string `$DEV_GITHUB_PAT`, expanded by the helper's child
-# shell from the environment. Nothing is written to .git/config and nothing is
-# echoed.
+# shell from the environment.
 CRED_HELPER='!f() { echo username=x-access-token; echo "password=$DEV_GITHUB_PAT"; }; f'
 
 fallback_bundle() {
   local base remote bundle sha256 comment tmp_ref created
-  # A bundle prerequisite must be an ancestor of the head, so use the merge-base
-  # with the current remote tip — the remote tip itself may be ahead (non-FF).
   remote="${REMOTE:-}"
   if [ -z "$remote" ]; then
     remote=$(git rev-parse --verify --quiet origin/main 2>/dev/null || true)
@@ -148,15 +152,11 @@ fallback_bundle() {
   if [ -n "$remote" ]; then
     base=$(git merge-base "$remote" "$SHA" 2>/dev/null || true)
   fi
-  # An empty range (base == head) is not a failure: there is nothing to hand off
-  # because origin/main already contains this commit.
   if [ -n "$base" ] && [ "$base" = "$SHA" ]; then
     echo "push-main: nothing to bundle — origin/main already contains $SHA" >&2
     return 1
   fi
   bundle="/tmp/reemco-$(git rev-parse --short "$SHA").bundle"
-  # git bundle refuses a range built from bare object names (it records no ref
-  # and calls the bundle "empty"), so export the head through a throwaway ref.
   tmp_ref="refs/push-main-export"
   git update-ref "$tmp_ref" "$SHA"
   created=0
@@ -173,7 +173,6 @@ fallback_bundle() {
   fi
   sha256=$(sha256sum "$bundle" | cut -d' ' -f1)
   echo "push-main: fallback bundle written to $bundle (sha256 $sha256)" >&2
-  echo "push-main: base $base, head $SHA" >&2
 
   local attached="the bundle file"
   if [ -n "${PAPERCLIP_API_KEY:-}" ] && [ -n "${PAPERCLIP_COMPANY_ID:-}" ] &&
@@ -186,21 +185,17 @@ fallback_bundle() {
       echo "push-main: bundle attached to the current Paperclip issue" >&2
       attached="the issue attachment"
     else
-      echo "push-main: bundle upload FAILED — attach $bundle by hand" >&2
       attached="$bundle (upload failed, attach it by hand)"
     fi
   else
-    echo "push-main: no Paperclip run context; attach $bundle to the issue by hand" >&2
     attached="$bundle (attach it to the issue by hand)"
   fi
 
-  comment="Commit $SHA is not on origin/main. Fallback bundle: $attached (sha256 $sha256, base $base). DevOps: \`git fetch <bundle> $SHA:refs/heads/main && scripts/push-main.sh --ref $SHA\`."
+  comment="Commit $SHA is not on origin/main. Fallback bundle: $attached (sha256 $sha256, base $base). DevOps: \`git fetch <bundle> $SHA && scripts/push-main.sh --ref $SHA\`."
   echo "push-main: pickup request — $comment" >&2
 }
 
 fail_push() {
-  # Any failure path is still a no-op success if the commit is already on
-  # origin/main (e.g. a push that landed but could not be read back).
   if already_landed; then
     echo "push-main: $1" >&2
     echo "push-main: origin/main already contains $SHA — nothing to push (no-op)" >&2
@@ -210,7 +205,6 @@ fail_push() {
   if fallback_bundle; then
     exit 1
   fi
-  # fallback_bundle found an empty range (base == head): already landed.
   echo "push-main: origin/main already contains $SHA — nothing to push (no-op)" >&2
   exit 0
 }
@@ -219,9 +213,36 @@ if [ -z "$TOKEN" ]; then
   fail_push "no DEV_GITHUB_PAT (env binding empty and the Paperclip secret is not readable for this agent)"
 fi
 
-# --- fast-forward pre-flight ------------------------------------------------
-# Origin's URL stays clean (`https://github.com/...`); the helper supplies the
-# credential to the child process. No PAT in argv.
+# --- GitHub API -------------------------------------------------------------
+# The Authorization header reaches curl through a config on stdin (-K -), never
+# through argv. Bodies go through a temp file. Prints the response body; the
+# HTTP status lands in $GH_STATUS_FILE.
+GH_TMP=$(mktemp -d)
+trap 'rm -rf "$GH_TMP"' EXIT
+GH_STATUS_FILE="$GH_TMP/status"
+gh_api() {
+  local method="$1" url="$2" data="${3:-}"
+  local args=(-sS -X "$method" -o "$GH_TMP/body" -w '%{http_code}' -K -
+    -H "Accept: application/vnd.github+json" -H "X-GitHub-Api-Version: 2022-11-28")
+  if [ -n "$data" ]; then
+    printf '%s' "$data" >"$GH_TMP/req"
+    args+=(-H "Content-Type: application/json" --data-binary "@$GH_TMP/req")
+  fi
+  case "$url" in http*) ;; *) url="$API$url" ;; esac
+  printf 'header = "Authorization: Bearer %s"\n' "$DEV_GITHUB_PAT" |
+    curl "${args[@]}" -L "$url" >"$GH_STATUS_FILE" 2>/dev/null || echo 000 >"$GH_STATUS_FILE"
+  cat "$GH_TMP/body" 2>/dev/null || true
+}
+gh_status() { cat "$GH_STATUS_FILE"; }
+# jq-free JSON access: `json '<js expression over d>'` reads JSON on stdin.
+json() {
+  node -e 'let s="";process.stdin.on("data",c=>s+=c).on("end",()=>{let d;try{d=JSON.parse(s)}catch{d=null}
+    let v;try{v=('"$1"')}catch{v=""}
+    if(v===undefined||v===null)v="";process.stdout.write(typeof v==="string"?v:JSON.stringify(v))})'
+}
+jstr() { node -e 'process.stdout.write(JSON.stringify(process.argv[1]))' "$1"; }
+
+# --- rebase pre-flight ------------------------------------------------------
 GIT_TERMINAL_PROMPT=0 git -c credential.helper="$CRED_HELPER" \
   fetch --no-tags --quiet origin refs/heads/main 2>/dev/null ||
   fail_push "could not fetch origin/main (auth rejected or network down)"
@@ -233,26 +254,151 @@ if [ "$REMOTE" = "$SHA" ]; then
 fi
 
 if ! git merge-base --is-ancestor "$REMOTE" "$SHA"; then
-  fail_push "not a fast-forward: origin/main ($REMOTE) is not an ancestor of $SHA — rebase, do not force-push"
+  echo "push-main: $SHA is not rebased on the current origin/main ($REMOTE)." >&2
+  echo "push-main: run \`git fetch origin && git rebase origin/main\`, re-run your checks, then run this again." >&2
+  exit 2
 fi
 
 if [ "$DRY_RUN" = 1 ]; then
-  echo "push-main: dry run OK — $REMOTE..$SHA is a fast-forward; nothing pushed"
+  echo "push-main: dry run OK — $SHA is rebased on origin/main ($REMOTE); nothing pushed"
   exit 0
 fi
 
-# --- push -------------------------------------------------------------------
-# Same one-shot helper as the pre-flight: keeps the remote URL clean in git's
-# output and the token out of .git/config.
+# --- push the land branch ---------------------------------------------------
+TASK_TAG="${PAPERCLIP_TASK_ID:-manual}"
+BRANCH="land/${TASK_TAG:0:8}-$SHORT"
 GIT_TERMINAL_PROMPT=0 git \
   -c credential.helper="$CRED_HELPER" \
-  push --quiet origin "$SHA:refs/heads/main" ||
-  fail_push "git push failed (see the message above)"
+  push --quiet --force origin "$SHA:refs/heads/$BRANCH" ||
+  fail_push "git push of $BRANCH failed (see the message above)"
 
 PUSHED=$(GIT_TERMINAL_PROMPT=0 git -c credential.helper="$CRED_HELPER" \
-  ls-remote --heads origin refs/heads/main | cut -f1)
+  ls-remote --heads origin "refs/heads/$BRANCH" | cut -f1)
 if [ "$PUSHED" != "$SHA" ]; then
-  fail_push "push did not land: origin/main is $PUSHED, expected $SHA"
+  fail_push "push did not land: $BRANCH is '$PUSHED', expected $SHA"
 fi
 
-echo "push-main: origin/main = $SHA — deploy-selfhosted.yml runs on this push"
+# --- open (or reuse) the pull request ----------------------------------------
+PR_JSON=$(gh_api GET "/pulls?state=open&head=$OWNER:$BRANCH")
+PR_NUM=$(printf '%s' "$PR_JSON" | json 'd && d[0] ? String(d[0].number) : ""')
+if [ -z "$PR_NUM" ]; then
+  SUBJECT=$(git log -1 --format=%s "$SHA")
+  COUNT=$(git rev-list --count "$REMOTE..$SHA")
+  TITLE="$SUBJECT"
+  [ "$COUNT" -gt 1 ] && TITLE="$SUBJECT (+$((COUNT - 1)) more)"
+  BODY="Landed by \`scripts/push-main.sh\`. Merges automatically when the \`gate\` check is green.
+
+$(git log --format='- %h %s' "$REMOTE..$SHA")
+
+Paperclip task: ${PAPERCLIP_TASK_ID:-n/a} · run: ${PAPERCLIP_RUN_ID:-n/a}"
+  PR_JSON=$(gh_api POST "/pulls" "{\"title\":$(jstr "$TITLE"),\"head\":$(jstr "$BRANCH"),\"base\":\"main\",\"body\":$(jstr "$BODY")}")
+  if [ "$(gh_status)" != "201" ]; then
+    MSG=$(printf '%s' "$PR_JSON" | json '(d && (d.message + " " + JSON.stringify(d.errors||""))) || ""')
+    fail_push "could not open a pull request for $BRANCH (HTTP $(gh_status)): $MSG"
+  fi
+  PR_NUM=$(printf '%s' "$PR_JSON" | json 'String(d.number)')
+fi
+PR_JSON=$(gh_api GET "/pulls/$PR_NUM")
+PR_URL=$(printf '%s' "$PR_JSON" | json 'd.html_url')
+PR_NODE=$(printf '%s' "$PR_JSON" | json 'd.node_id')
+echo "push-main: pull request #$PR_NUM for $SHA — $PR_URL"
+
+# Auto-merge: GitHub merges by itself once `gate` is green, even if this run
+# ends first. A merge commit keeps $SHA an ancestor of main (the deploy check
+# `git merge-base --is-ancestor $SHA <served>` keeps working).
+AUTO=0
+AM=$(gh_api POST "https://api.github.com/graphql" \
+  "{\"query\":\"mutation(\$id:ID!){enablePullRequestAutoMerge(input:{pullRequestId:\$id,mergeMethod:MERGE}){pullRequest{number}}}\",\"variables\":{\"id\":$(jstr "$PR_NODE")}}")
+if [ "$(printf '%s' "$AM" | json 'd && d.data && d.data.enablePullRequestAutoMerge ? "ok" : ""')" = "ok" ]; then
+  AUTO=1
+  echo "push-main: auto-merge is on"
+else
+  echo "push-main: auto-merge not enabled ($(printf '%s' "$AM" | json '(d && d.errors && d.errors[0] && d.errors[0].message) || "unknown"')); this script will merge when green"
+fi
+
+if [ "$WAIT" = 0 ]; then
+  echo "push-main: not waiting (--no-wait). Watch $PR_URL; once merged, the deploy follows."
+  exit 0
+fi
+
+close_pr() {
+  gh_api PATCH "/pulls/$PR_NUM" '{"state":"closed"}' >/dev/null
+  gh_api DELETE "/git/refs/heads/$BRANCH" >/dev/null
+}
+
+report_failure() {
+  local runs failed
+  runs=$(gh_api GET "/commits/$SHA/check-runs?per_page=100")
+  failed=$(printf '%s' "$runs" | json '(d.check_runs||[]).filter(r=>r.status==="completed"&&r.name!=="gate"&&!["success","skipped","neutral"].includes(r.conclusion)).map(r=>r.id+"\t"+r.name+"\t"+r.conclusion+"\t"+r.html_url).join("\n")')
+  echo "push-main: CHECKS FAILED for $SHA — the commit did NOT land, nothing was deployed." >&2
+  if [ -z "$failed" ]; then
+    echo "push-main: (no failing job found; see $PR_URL)" >&2
+  fi
+  local n=0
+  while IFS=$'\t' read -r id name concl url; do
+    [ -n "$id" ] || continue
+    echo "push-main: ✗ $name — $concl — $url" >&2
+    n=$((n + 1))
+    [ "$n" -le 3 ] || continue
+    gh_api GET "https://api.github.com/repos/$SLUG/actions/jobs/$id/logs" |
+      sed -E 's/^[0-9T:.-]+Z //; s/\x1b\[[0-9;]*m//g' |
+      grep -E "FAIL |AssertionError|Error:|error TS|##\[error\]|✗|×|expected " |
+      grep -vE "health FAIL|link smoke run failed" | head -25 | sed 's/^/    /' >&2 || true
+  done <<<"$failed"
+  # If main itself is red, say so: the failure may not be this commit's.
+  local main_gate
+  main_gate=$(gh_api GET "/commits/$REMOTE/check-runs?check_name=gate" | json '((d.check_runs||[])[0]||{}).conclusion||""')
+  if [ "$main_gate" = "failure" ]; then
+    echo "push-main: NOTE — origin/main ($REMOTE) is itself red. Rebase once it is fixed; if the failure above is not yours, say so on your issue." >&2
+  fi
+  echo "push-main: fix the failure, commit, rebase on origin/main, and run scripts/push-main.sh again (a new pull request opens)." >&2
+}
+
+# --- wait for the gate ------------------------------------------------------
+DEADLINE=$(($(date +%s) + WAIT_MIN * 60))
+GREEN_SINCE=0
+while :; do
+  PR_JSON=$(gh_api GET "/pulls/$PR_NUM")
+  MERGED=$(printf '%s' "$PR_JSON" | json 'd && d.merged ? "yes" : ""')
+  if [ "$MERGED" = "yes" ]; then
+    MC=$(printf '%s' "$PR_JSON" | json 'd.merge_commit_sha')
+    echo "push-main: LANDED — #$PR_NUM merged into main as $MC (contains $SHA). The deploy runs on that push."
+    exit 0
+  fi
+  STATE=$(printf '%s' "$PR_JSON" | json 'd && d.state')
+  if [ "$STATE" = "closed" ]; then
+    echo "push-main: pull request #$PR_NUM was closed without merging — $PR_URL" >&2
+    exit 1
+  fi
+  MSTATE=$(printf '%s' "$PR_JSON" | json 'd && d.mergeable_state')
+  if [ "$MSTATE" = "dirty" ]; then
+    close_pr
+    echo "push-main: MERGE CONFLICT — main moved and conflicts with $SHA. Rebase on origin/main, resolve, and run this again." >&2
+    exit 1
+  fi
+  GATE=$(gh_api GET "/commits/$SHA/check-runs?check_name=gate&filter=latest" |
+    json '(()=>{const r=(d.check_runs||[]).sort((a,b)=>b.id-a.id)[0];return r?(r.status==="completed"?r.conclusion:r.status):""})()')
+  case "$GATE" in
+    failure | cancelled | timed_out | action_required)
+      report_failure
+      close_pr
+      exit 1
+      ;;
+    success)
+      [ "$GREEN_SINCE" = 0 ] && GREEN_SINCE=$(date +%s)
+      # Auto-merge normally fires within seconds; merge ourselves if it doesn't.
+      if [ "$AUTO" = 0 ] || [ $(($(date +%s) - GREEN_SINCE)) -ge 60 ]; then
+        gh_api PUT "/pulls/$PR_NUM/merge" "{\"merge_method\":\"merge\",\"sha\":\"$SHA\"}" >/dev/null
+      fi
+      ;;
+  esac
+  if [ "$(date +%s)" -ge "$DEADLINE" ]; then
+    if [ "$AUTO" = 1 ]; then
+      echo "push-main: checks still running after ${WAIT_MIN} min; auto-merge is on, so #$PR_NUM merges by itself when green — $PR_URL"
+      exit 0
+    fi
+    echo "push-main: checks still running after ${WAIT_MIN} min and auto-merge is off — run scripts/push-main.sh again to keep waiting ($PR_URL)" >&2
+    exit 3
+  fi
+  sleep "$POLL_S"
+done
