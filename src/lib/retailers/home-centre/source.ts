@@ -81,7 +81,10 @@ async function readDirect(ctx: IngestContext, url: string, cookie?: string): Pro
 /** Solve the Cloudflare challenge in the box's Chromium and keep its cookies. */
 async function clearanceCookie(ctx: IngestContext): Promise<string> {
   if (clearance && Date.now() - clearance.at < CLEARANCE_TTL_MS) return clearance.cookie;
-  const page = await headlessHtml(BASE_URL, HEADLESS_POLITENESS);
+  // Clear on the sitemap, not the storefront's JS-heavy homepage: the sitemap
+  // is a 60 KB XML document, so the challenge is solved without loading the
+  // homepage's analytics/merchandising scripts that crash the renderer.
+  const page = await headlessHtml(CATEGORY_SITEMAP, HEADLESS_POLITENESS);
   if (isBlockedPage(page.html)) {
     throw new Error(`Home Centre clearance answered the Cloudflare challenge (HTTP ${page.status})`);
   }
