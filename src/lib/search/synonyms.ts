@@ -32,6 +32,8 @@ export interface TermExpansion {
   brand?: string;
   /** Brand the model family belongs to (ranking/exact-model boost only). */
   modelBrand?: string;
+  /** True when a family plus a qualifier ("airpods pro") is a model query. */
+  modelIntent?: boolean;
   /** True when the typed spelling itself should stay an OR alternative. */
   keepTyped?: boolean;
 }
@@ -70,8 +72,8 @@ export const TERM_EXPANSIONS: readonly TermExpansion[] = [
     category: "phones",
   },
   {
-    terms: ["headphones", "headphone", "earbuds", "earbud", "airpods", "headset", "سماعات", "سماعة"],
-    forms: ["headphone", "earbud", "airpod", "headset"],
+    terms: ["headphones", "headphone", "earbuds", "earbud", "headset", "سماعات", "سماعة"],
+    forms: ["headphone", "earbud", "headset"],
     category: "headphones",
   },
   {
@@ -273,6 +275,22 @@ export const TERM_EXPANSIONS: readonly TermExpansion[] = [
     forms: ["pixel"],
     category: "phones",
     modelBrand: "Google",
+  },
+  {
+    // "airpods pro" names a product family, not the headphone shelf: the
+    // shelf ranks Hoco/Promate first while the AirPods the shopper typed sit
+    // below them. The qualifier makes it a model query (devices before cases).
+    terms: ["airpods pro", "airpods pro 3", "ايربودز برو"],
+    forms: ["airpods pro"],
+    category: "headphones",
+    modelBrand: "Apple",
+    modelIntent: true,
+  },
+  {
+    terms: ["airpods", "airpod", "ايربودز"],
+    forms: ["airpods"],
+    category: "headphones",
+    modelBrand: "Apple",
   },
 
   /* ---- Explicit brands (hard filter) ---- */

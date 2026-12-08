@@ -225,6 +225,7 @@ function analyzeText(text: string, consumedNumbers: ReadonlySet<string> = new Se
       if (entry.brand) brand = entry.brand;
       if (entry.modelBrand && !brand) modelBrand = entry.modelBrand;
       if (entry.category && !category) category = entry.category;
+      if (entry.modelIntent) modelIntent = true;
       for (const token of typed) {
         if (/^[a-z]+\d+[a-z0-9]*$/i.test(token) || /^\d+[a-z]+$/i.test(token)) modelIntent = true;
       }

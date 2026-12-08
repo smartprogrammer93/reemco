@@ -41,6 +41,8 @@ function read(): DealsRead {
         dropObservedAt: "2026-12-06T19:00:00.000Z",
         dropObservationId: "2",
         dropPercent: 9,
+        savedKwd: "40.000",
+        storeCount: 1,
       },
       {
         product: {
@@ -68,6 +70,8 @@ function read(): DealsRead {
         dropObservedAt: "2026-12-06T16:00:00.000Z",
         dropObservationId: "4",
         dropPercent: 18,
+        savedKwd: "70.000",
+        storeCount: 1,
       },
     ],
   };

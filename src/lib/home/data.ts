@@ -123,7 +123,10 @@ export function normalizeTitleKey(title: string): string {
  * whose was-price is an observation in our own price_history.
  */
 async function catalogDeals(locale: Locale, nowMs: number, copy: HomeCopy): Promise<HomeDeal[]> {
-  const readOnce = () => readDeals(catalogDb(), { now: new Date(nowMs), limit: 20 });
+  // The Home strip is a headline, not a ledger: a KD 1.500 case with a big
+  // percentage must not lead it. KD 3 of real saving is the floor.
+  const readOnce = () =>
+    readDeals(catalogDb(), { now: new Date(nowMs), limit: 20, minSavedKwd: 3 });
   let read;
   try {
     read = await readOnce();

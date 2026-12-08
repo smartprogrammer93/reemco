@@ -7,6 +7,9 @@
  * imported, so a product whose "discount" we never saw is simply absent.
  *
  * Kuwait only, KWD only, one row per product (its biggest validated drop).
+ * The shelf ranks by KWD saved, not by percentage: a 50 % drop on a KD 4 case
+ * is a KD 2 saving and must not outrank a KD 70 drop on a phone. Multi-store
+ * products come first at equal savings because they are the better comparison.
  * Read-only: no retailer fetch happens on this path.
  */
 import type { CatalogDb } from "@/lib/catalog/db";
@@ -47,6 +50,10 @@ export interface DealRow {
   dropObservedAt: string;
   dropObservationId: string;
   dropPercent: number;
+  /** KWD saved against the observed was-price, 3 decimals. */
+  savedKwd: string;
+  /** Stores selling the product now, for the multi-store preference. */
+  storeCount: number;
 }
 
 export interface DealCategoryChip {
@@ -70,6 +77,8 @@ export interface DealsOptions {
   limit?: number;
   categorySlug?: string | null;
   minDropPercent?: number;
+  /** Minimum KWD saving; the Home rail hides trivial drops with this. */
+  minSavedKwd?: number;
 }
 
 interface ProductRow {
@@ -108,9 +117,9 @@ function categoryOf(row: ProductRow): CatalogCategoryRef | null {
 }
 
 /**
- * One deal per product, biggest validated drop first. `total` is the whole
- * validated set (after the category filter) before the limit, so the page's
- * "View all N drops" count is honest.
+ * One deal per product, biggest KWD saving first, multi-store products first
+ * at equal savings. `total` is the whole validated set (after the filters)
+ * before the limit, so the page's "View all N drops" count is honest.
  *
  * REEA-1843 — the read runs behind a bounded shelf. Every surface that shows
  * drops (home, `/deals`, `/price-drops`, `/api/catalog/deals`) pays the same
@@ -139,7 +148,7 @@ function dealsShelfKey(db: CatalogDb, options: DealsOptions): string {
     dbIds.set(db as object, id);
   }
   const limit = Math.max(1, Math.min(options.limit ?? 20, 100));
-  return `${id}|${limit}|${options.categorySlug ?? ""}|${options.minDropPercent ?? ""}`;
+  return `${id}|${limit}|${options.categorySlug ?? ""}|${options.minDropPercent ?? ""}|${options.minSavedKwd ?? ""}`;
 }
 
 /** Test helper: drop the shelf. */
@@ -208,6 +217,28 @@ async function loadDeals(db: CatalogDb, options: DealsOptions): Promise<DealsRea
   }
   const categories = [...chips.values()].sort((left, right) => right.count - left.count);
 
+  // Stores that sell each product now (48 h freshness, Kuwait, enabled): the
+  // comparison value a multi-store product carries, used as a tie-break.
+  const freshFrom = new Date(options.now.getTime() - 48 * 60 * 60 * 1000);
+  const storeCounts = productIds.length
+    ? await db.query<{ product_id: string; store_count: number }>(
+        `select o.product_id, count(distinct o.retailer_id)::int as store_count
+           from offers o
+           join retailers r on r.id = o.retailer_id
+            and r.enabled and r.country = 'KW' and r.currency = 'KWD'
+          where o.product_id = any($1::uuid[]) and o.in_stock
+            and o.fetched_at > $2::timestamptz
+          group by o.product_id`,
+        [productIds, freshFrom.toISOString()],
+      )
+    : { rows: [] as { product_id: string; store_count: number }[] };
+  const storeCountByProduct = new Map(
+    storeCounts.rows.map((row) => [row.product_id, row.store_count]),
+  );
+
+  const savingOf = (drop: ValidatedDrop): number =>
+    Math.round((Number(drop.wasPriceKwd) - Number(drop.currentPriceKwd)) * 1000) / 1000;
+
   const eligible = [...bestByProduct.values()]
     .filter((drop) => productById.has(drop.productId))
     .filter((drop) => {
@@ -215,7 +246,15 @@ async function loadDeals(db: CatalogDb, options: DealsOptions): Promise<DealsRea
       const product = productById.get(drop.productId);
       return product?.category_slug === options.categorySlug;
     })
-    .sort((left, right) => right.dropPercent - left.dropPercent);
+    .filter((drop) => savingOf(drop) >= (options.minSavedKwd ?? 0))
+    .sort(
+      (left, right) =>
+        savingOf(right) - savingOf(left) ||
+        (storeCountByProduct.get(right.productId) ?? 0) -
+          (storeCountByProduct.get(left.productId) ?? 0) ||
+        right.dropPercent - left.dropPercent ||
+        left.productId.localeCompare(right.productId),
+    );
 
   const chosen = eligible.slice(0, limit);
   const offerIds = chosen.map((drop) => drop.offerId);
@@ -309,6 +348,8 @@ async function loadDeals(db: CatalogDb, options: DealsOptions): Promise<DealsRea
       dropObservedAt: drop.dropObservedAt,
       dropObservationId: drop.dropObservationId,
       dropPercent: drop.dropPercent,
+      savedKwd: savingOf(drop).toFixed(3),
+      storeCount: storeCountByProduct.get(drop.productId) ?? 0,
     });
   }
 

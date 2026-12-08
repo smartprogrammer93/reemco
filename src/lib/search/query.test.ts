@@ -81,3 +81,21 @@ describe("top-500 query intent", () => {
     expect(intent.shelfCategory).toBe("beauty");
   });
 });
+
+
+describe("model-family queries", () => {
+  it("reads 'airpods pro' as a model query, not the headphone shelf", () => {
+    const query = buildSearchQuery("airpods pro");
+    expect(query.intent).toBe("model");
+    expect(query.category).toBeNull();
+    expect(query.modelBrand).toBe("Apple");
+    expect(query.tsquery).toContain("airpods");
+  });
+
+  it("keeps a bare 'airpods' as the AirPods family shelf", () => {
+    const query = buildSearchQuery("airpods");
+    expect(query.intent).toBe("category");
+    expect(query.category).toBe("headphones");
+    expect(query.modelBrand).toBe("Apple");
+  });
+});
