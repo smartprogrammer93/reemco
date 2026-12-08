@@ -239,13 +239,12 @@ Source notes:
   `cf_clearance` cookie the browser earned, and rides that cookie on the cheap
   plain fetches (re-solving when it lapses). The clearance navigation is taken
   on the 60 KB category sitemap, not the JS-heavy homepage, and the launch
-  climbs the app container's arg ladder on a crash. On the current box the
-  ingest worker's Chromium still dies at `page.content`
-  ("Target page, context or browser has been closed") after every attempt, so
-  Home Centre stays a **post-launch block** until that browser tier is fixed;
-  a refused category page stops only that category instead of the whole sweep,
-  and the run fails only when the sitemap or every category page is refused, so
-  the block stays visible in the run log.
+  climbs the app container's arg ladder on a crash. The shared browser tier
+  (REEA-1863) now renders the category sitemap and the plain fetches ride its
+  clearance, so the sweep is live: **4,246 offers / 2,624 products at 100% image
+  coverage**, refreshed daily. A refused category page stops only that category
+  instead of the whole sweep, and the run fails only when the sitemap or every
+  category page is refused, so a regression stays visible in the run log.
 - **ACE Hardware:** the filter endpoint needs the storefront's CSRF token; the
   ingester reads it from the home page and re-reads it once if the token
   expires (HTTP 419). The filter card carries the sellable id, URL, image and
@@ -598,7 +597,7 @@ sweep.
 |---|---|---|---|---|---|---|---|
 | 1 | Abyat | Kuwait home & furniture chain; homepage `abyat.com/kw/en` is 1.96 MB with 82 `KWD` markers; category payload prices in KWD (`price` fields); Kuwait delivery copy | abyat.com/kw/en | several thousand SKUs (545 in dining & kitchen alone; 2,868 category URLs EN+AR) | JSON API `api.abyat.com` behind the category pages, plus the category page's embedded prices; sitemap `/public/sitemaps/category_0.xml` | KW 200; Box 200 plain (www.abyat.com 2.06 MB) | Cheapest of the two new home sources: one category walk, prices already structured |
 | 2 | JYSK Kuwait | Kuwait franchise; product page JSON-LD `priceCurrency: KWD` (5.43 / 1.95 on sampled pages), Kuwait delivery copy | jysk.com.kw | ~5,000 product pages (2 sitemaps, 14,125 URLs; 5,486 under `/sale-4/promotion/<slug>.html`) | Magento sitemap (`/media/sitemap/jysk_sitemap.xml`) + product page JSON-LD; robots allows the catalog | KW 200; Box 405 Human Verification — needs KW egress | Magento, same shape as Al-Mutawa; one product-page read per item |
-| 3 | Home Centre Kuwait | Registered; KWD, free delivery (see above) | homecentre.com/kw/en | 346 categories, 20,000 product URLs | category ItemList + product JSON-LD, Cloudflare clearance | KW 200; Box challenged (browser crash) | Already built; blocked on the box browser tier (REEA-1863) |
+| 3 | Home Centre Kuwait | Registered; KWD, free delivery (see above) | homecentre.com/kw/en | 346 categories, 20,000 product URLs | category ItemList + product JSON-LD, Cloudflare clearance | KW 200; Box browser 200 through the KW egress | Live: 4,246 offers / 2,624 products at 100% image coverage (REEA-1863 fixed the browser tier) |
 | 4 | ACE Hardware Kuwait | Registered; KWD, free delivery over KWD 5 (see above) | acekuwait.com | 825 categories | filter endpoint + product page Open Graph | KW 200; Box 429 (per-IP throttle) | Already built; needs 6 s pacing from the box |
 | — | Danube Home | no Kuwait storefront: `/kw/en` answers 404 and the sitemaps are AE/OM only | danubehome.com | — | — | KW 404 | Dropped — the Kuwait branch sells through a UAE storefront |
 | — | Marina Home | Kuwait is a store-locator page on the UAE site; no KW online catalog | marinahomeinteriors.com | — | — | KW 200 (locator page) | Dropped — no Kuwait storefront |
