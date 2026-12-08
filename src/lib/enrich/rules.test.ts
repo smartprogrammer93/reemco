@@ -593,6 +593,32 @@ describe("reviewer sample classes", () => {
       }),
     ).toMatchObject({ category: "gaming", accessory: true });
   });
+
+  it("places the second-review long tail", () => {
+    expect(categoryFromTitle("IBRIT Pro Plus Wireless Earbuds")).toBe("headphones");
+    expect(categoryFromTitle("Anker Soundcore Life U2i - Black")).toBe("headphones");
+    expect(categoryFromTitle("Ibrit Wireless Sports Neckband")).toBe("headphones");
+    expect(categoryFromTitle("Opaque Tights (2 pcs) - Black")).toBe("home");
+    expect(categoryFromTitle("Bahar Dishwashing Liquid Max Power")).toBe("home");
+    expect(categoryFromTitle("Dettol Anti-Bacterial Cleaner Pine Scent")).toBe("home");
+    expect(categoryFromTitle("Galaxy Minstrels Milk Chocolate Mini Eggs 80g")).toBe("grocery");
+    expect(categoryFromTitle("Samsung Galaxy S24 Ultra")).toBe("phones");
+    expect(categoryFromTitle("Taj Mahal Saffron Plastic Box 2 g")).toBe("grocery");
+    expect(
+      isAccessoryForCategory("PanzerGlass Hoops Camera Lens Protector For Fold 8 Ultra", "phones"),
+    ).toBe(true);
+  });
+
+  it("keeps a chocolate brand Galaxy out of Phones", () => {
+    expect(
+      enrich({
+        title: "Galaxy Minstrels Milk Chocolate Mini Eggs 80g",
+        brandField: "Galaxy",
+        retailerSlug: "lulu",
+        sourceCategory: "chocolate-candy",
+      }).category,
+    ).toBe("grocery");
+  });
 });
 
 describe("enrichItem", () => {

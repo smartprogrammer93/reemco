@@ -49,7 +49,7 @@ const TITLE_RULES: readonly TitleRule[] = [
     // A charger or cable is a phone companion even when its compatibility list
     // names a laptop and a tablet.
     slug: "phones",
-    pattern: /\b(chargers?|charging cable|usb cables?|cables?|power adapters?|adaptors?|adapters?|hub|hubs|dock|docks|docking stations?|flash drives?|usb flash|memory cards?|sd cards?|card readers?)\b/i,
+    pattern: /\b(chargers?|charging cable|usb cables?|cables?|power adapters?|adaptors?|adapters?|hub|hubs|dock|docks|docking stations?|flash drives?|usb flash|memory cards?|sd cards?|card readers?|camera lens protectors?|lens protectors?)\b/i,
   },
   {
     // A medical monitor is not a gaming monitor.
@@ -63,7 +63,7 @@ const TITLE_RULES: readonly TitleRule[] = [
     // backpack is a bag.
     exclude: /\b(notebook (?:a[45]|ruled|lined|grid|hardcover|softcover|wirebound|spiral)|notebook paper|pages?|backpacks?)\b/i,
   },
-  { slug: "headphones", pattern: /\b(headphones?|earbuds?|earphones?|airpods?|headsets?)\b|سماعات?/i },
+  { slug: "headphones", pattern: /\b(headphones?|earbuds?|earphones?|airpods?|headsets?|soundcore|neckband)\b|سماعات?/i },
   { slug: "audio", pattern: /\b(speakers?|sound\s?bars?|soundbar|microphones?|home audio|hi fi|hifi)\b|مكبر|صوتيات/i },
   { slug: "watches", pattern: /\b(watch|watches|smartwatch)\b|ساعة/i },
   {
@@ -73,7 +73,7 @@ const TITLE_RULES: readonly TitleRule[] = [
   { slug: "tv", pattern: /\b(televisions?|tv|smart\s?tv|projectors?)\b|تلفاز|تلفزيون/i },
   {
     slug: "phones",
-    pattern: /\b(iphones?|smartphones?|phones?|galaxy|redmi|pixel|honor|oppo|vivo|realme|oneplus|nokia|infinix|tecno|ipads?|power ?banks?|chargers?|charging cable|usb cables?|adapters?|adaptors?|hubs?|docking stations?|selfie sticks?|selfie|stylus|tripods?)\b|هاتف|جوال/i,
+    pattern: /\b(iphones?|smartphones?|phones?|galaxy (?:s|a|z|m|note|fold|flip|tab|watch|buds)\d*|redmi|pixel|honor|oppo|vivo|realme|oneplus|nokia|infinix|tecno|ipads?|power ?banks?|chargers?|charging cable|usb cables?|adapters?|adaptors?|hubs?|docking stations?|selfie sticks?|selfie|stylus|tripods?)\b|هاتف|جوال/i,
   },
   {
     slug: "gaming",
@@ -102,13 +102,18 @@ const TITLE_RULES: readonly TitleRule[] = [
   },
   {
     slug: "pharmacy",
-    pattern: /\b(vitamin|supplements?|panadol|paracetamol|ibuprofen|aspirin|antibiotic|softgels?|(?:medicine|medicated|herbal)\s+syrup|antacids?|indigestion|digestive|cough|antiseptic|dettol|bandage|plaster|sanitizer|thermometer|first aid|medical|medicine|pharmacy|diapers?|baby (?:formula|food|wipes)|formula|formulas|follow.?up formula|growing up formula|knee caps?|knee supports?|brace|braces|orthopaedic|orthopedic|\d+\s?mg|\d+\s?(?:tablets?|capsules?)|omega 3|fish oil)\b|فيتامين|دواء|حبوب|شراب|مطهر|ضمادة/i,
+    pattern: /\b(vitamin|supplements?|panadol|paracetamol|ibuprofen|aspirin|antibiotic|softgels?|(?:medicine|medicated|herbal)\s+syrup|antacids?|indigestion|digestive|cough|antiseptic|bandage|plaster|sanitizer|thermometer|first aid|medical|medicine|pharmacy|diapers?|baby (?:formula|food|wipes)|formula|formulas|follow.?up formula|growing up formula|knee caps?|knee supports?|brace|braces|orthopaedic|orthopedic|\d+\s?mg|\d+\s?(?:tablets?|capsules?)|omega 3|fish oil)\b|فيتامين|دواء|حبوب|شراب|مطهر|ضمادة/i,
     // Caramel/maple syrup is food, not medicine.
     exclude: /\b(caramel|maple|golden|chocolate|strawberry|raspberry|vanilla|rose|simple|fruit)\s+syrup\b/i,
   },
   {
+    // Spices are food even when the pack is a box.
+    slug: "grocery",
+    pattern: /\b(saffron|spices?|spice|herbs?|seasoning|masala|turmeric|paprika|cumin|cardamom|cinnamon|sumac|zaatar)\b/i,
+  },
+  {
     slug: "home",
-    pattern: /\b(sofa|mattress|bed|tables?|chairs?|curtains?|rug|carpet|wardrobe|shelf|pillow|towel|detergent|cleaning|tissue|kitchen|tableware|cookware|serveware|glassware|cutlery|spoon|spoons|fork|forks|knife|knives|cups?|mugs?|plates?|bowls?|dish(?:es)?|containers?|boxes?|box|trays?|pots?|pans?|tape|pens?|pencils?|erasers?|paper|tissue|tents?|shelter|camping|toys?|lego|nerf|blaster|action|action figures?|dolls?|puzzles?|board games?|hot wheels|barbie|funko|playmobil|bracelets?|socks?|clothing|shirts?|pants?|shorts?|dress|dresses|skirts?|jackets?|sweaters?|hoodies?|hats?|baseball caps?|costumes?|shoes?|boots?|sandals?|sneakers?|bottles?|brushes?|combs?|sponges?|cleaners?|cloths?|hangers?|extension|sockets?|plugs?|bulbs?|lamps?|lighting|nightlights?|zoom light|work light|light bar|light stick|flashlights?|torch|torches|light bulbs?|string lights?|cameras?|action cams?|sensors?|routers?|massagers?|clocks?|calculator|batter(?:y|ies)|power stations?|solar panels?|solar generators?|portable power|smart plug|smart bulb|led strip|light strip|router|modem|modems?|mesh|doorbell|security camera|cctv|sensor|figures?|stationery|office supplies|school supplies|fabric conditioner|fabric softener|diffuser|diffusers|essential oil|fragrance oil|home fragrance|reed diffuser|scent|luggage|suitcase|trolley|backpacks?|remote control|remote controlled|rc|helicopter|drone|trucks?|sports|sportswear|fitness|gym|ball|balls|molds?|moulds?|cabinets?|cab|car jumper|jump starters?|printers?|scanners?|wi-?fi|screwdrivers?|ink cartridges?|ink|toner|jugs?|thermos|flasks?|mops?|napkins?|fitted sheets?|bed sheets?|sheets?|air freshener|room spray|linen spray)\b|كنبة|سرير|طاولة|كرسي|سجاد|ستائر|خزانة|منظف|فنجان|فناجين|كوب|أكواب|صحن|أطباق|وعاء|أوعية|صينية|ملعقة|شوكة|سكين|قدر|منشفة|بطانية|وسادة/i,
+    pattern: /\b(sofa|mattress|bed|tables?|chairs?|curtains?|rug|carpet|wardrobe|shelf|pillow|towel|detergent|cleaning|tissue|kitchen|tableware|cookware|serveware|glassware|cutlery|spoon|spoons|fork|forks|knife|knives|cups?|mugs?|plates?|bowls?|dish(?:es)?|containers?|boxes?|box|trays?|pots?|pans?|tape|pens?|pencils?|erasers?|paper|tissue|tents?|shelter|camping|toys?|lego|nerf|blaster|action|action figures?|dolls?|puzzles?|board games?|hot wheels|barbie|funko|playmobil|bracelets?|socks?|tights?|leggings?|clothing|shirts?|pants?|shorts?|dress|dresses|skirts?|jackets?|sweaters?|hoodies?|hats?|baseball caps?|costumes?|shoes?|boots?|sandals?|sneakers?|bottles?|brushes?|combs?|sponges?|cleaners?|cloths?|hangers?|extension|sockets?|plugs?|bulbs?|lamps?|lighting|nightlights?|zoom light|work light|light bar|light stick|flashlights?|torch|torches|light bulbs?|string lights?|cameras?|action cams?|sensors?|routers?|massagers?|clocks?|calculator|batter(?:y|ies)|power stations?|solar panels?|solar generators?|portable power|smart plug|smart bulb|led strip|light strip|router|modem|modems?|mesh|doorbell|security camera|cctv|sensor|figures?|stationery|office supplies|school supplies|fabric conditioner|fabric softener|diffuser|diffusers|essential oil|fragrance oil|home fragrance|reed diffuser|scent|luggage|suitcase|trolley|backpacks?|remote control|remote controlled|rc|helicopter|drone|trucks?|sports|sportswear|fitness|gym|ball|balls|molds?|moulds?|cabinets?|cab|car jumper|jump starters?|printers?|scanners?|wi-?fi|screwdrivers?|ink cartridges?|ink|toner|jugs?|thermos|flasks?|mops?|napkins?|fitted sheets?|bed sheets?|sheets?|air freshener|room spray|linen spray|dishwashing|dish soap|washing up liquid)\b|كنبة|سرير|طاولة|كرسي|سجاد|ستائر|خزانة|منظف|فنجان|فناجين|كوب|أكواب|صحن|أطباق|وعاء|أوعية|صينية|ملعقة|شوكة|سكين|قدر|منشفة|بطانية|وسادة/i,
     // Dates are food even when the pack is a box. (Olive is a colour too, so
     // olives are left to the Grocery rule.)
     exclude: /\bdates?\b/i,
