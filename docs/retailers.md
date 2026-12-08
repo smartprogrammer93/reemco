@@ -490,6 +490,127 @@ because that direct read is what its zone blocks.
 - **Cari** — exited Kuwait.
 - **6thStreet** — now AIVI (Wave 2).
 
+## Department coverage candidates (Phase 5 research, 2026-12-08)
+
+Phase 5 of the departments plan sets a minimum number of major stores per
+department. "Major" is the plan's D5 rule: the store has a real in-stock catalog
+in that department, so a candidate counts only once its offers are ingested.
+Today's counts are the ticket's tally, checked against `GET /api/catalog/stats`
+on 2026-12-08 (offers per retailer: AIVI 22,521; IKEA 8,767; Lulu 24,371;
+Sultan Center 13,996; Taw9eel 63,294; Bath & Body Works 1,171; Chicbom 4,763;
+Boutiqaat, Home Centre, ACE and noon 0).
+
+**How the probe was run.** On 2026-12-08 the agents' run container egresses
+from Kuwait (Zain, `37.34.225.63` — the same exit IP as the board's Kuwait
+proxy), so the **KW** column is a real Kuwait-egress read: plain `curl` with
+`Reemco-PM/1.0`, `robots.txt` first, 2 s gaps, then a headless Chromium render
+for the challenged hosts. The production box's egress (`144.217.72.236`) is not
+reachable from the container, so the **Box** column carries the measurements
+already recorded in this document; the new hosts were sent to DevOps on
+[REEA-1863](/REEA/issues/REEA-1863) to probe from the box and to add the
+blocked ones to the Kuwait proxy allowlist. `—` in the Box column means "not
+measured from the box yet", not "works".
+
+### Gap to the Phase 5 targets
+
+| department | target | today | gap |
+|---|---|---|---|
+| Electronics (incl. appliances) | 10 | met | — |
+| Home & furniture | 5 | 4 (IKEA plus Lulu, Sultan Center, Taw9eel home aisles) | 1 |
+| Fashion | 4 | 1 (AIVI) | 3 |
+| Beauty | 5 | 2 specialist storefronts (Bath & Body Works 1,171; Chicbom 4,763); Boutiqaat is registered with 0 offers | 3 |
+| Grocery | 4 | 3 (Sultan Center, Lulu, Taw9eel) | 1 |
+| Pharmacy & health | 3 | 0 specialists (the hypermarkets' pharmacy aisles only) | 3 |
+| Toys, kids & more | 3 | 0 specialists (Nest's 794 offers are hospitality, not toys) | 3 |
+
+The ranked lists below close every gap. The first names in each list are the
+ones to build; the rest are the fallback order if a source fails its first
+sweep.
+
+### Home & furniture — target 5
+
+| # | Store | Kuwait-only check | Site | Likely catalog | Access method | Probe | Build note |
+|---|---|---|---|---|---|---|---|
+| 1 | Abyat | Kuwait home & furniture chain; category payload prices in KWD (47 `KWD` markers, `price` fields); Kuwait delivery copy | abyaat.com/kw/en | several thousand SKUs (545 in dining & kitchen alone; 2,868 category URLs EN+AR) | JSON API `api.abyat.com` behind the category pages, plus the category page's embedded prices; sitemap `/public/sitemaps/category_0.xml` | KW 200; Box — | Cheapest of the two new home sources: one category walk, prices already structured |
+| 2 | JYSK Kuwait | Kuwait franchise; product page JSON-LD `priceCurrency: KWD` (17.00), Kuwait delivery copy | jysk.com.kw | ~1,000–2,000 SKUs (sitemap lists 197 product pages; the rest sit under category pages) | Magento sitemap (`/media/sitemap/jysk_sitemap.xml`) + product page JSON-LD; robots allows the catalog | KW 200; Box — | Magento, same shape as Al-Mutawa; one product-page read per item |
+| 3 | Home Centre Kuwait | Registered; KWD, free delivery (see above) | homecentre.com/kw/en | 346 categories, 20,000 product URLs | category ItemList + product JSON-LD, Cloudflare clearance | KW 200; Box challenged (browser crash) | Already built; blocked on the box browser tier (REEA-1863) |
+| 4 | ACE Hardware Kuwait | Registered; KWD, free delivery over KWD 5 (see above) | acekuwait.com | 825 categories | filter endpoint + product page Open Graph | KW 200; Box 429 (per-IP throttle) | Already built; needs 6 s pacing from the box |
+| 5 | Pottery Barn Kuwait | Alshaya Kuwait; KWD | potterybarn.com.kw | unknown | rendered pages | KW 503; Box 503/403 | Blocked on both egresses; re-check at launch |
+| — | Danube Home | no Kuwait storefront: `/kw/en` answers 404 and the sitemaps are AE/OM only | danubehome.com | — | — | KW 404 | Dropped — the Kuwait branch sells through a UAE storefront |
+| — | Marina Home | Kuwait is a store-locator page on the UAE site; no KW online catalog | marinahomeinteriors.com | — | — | KW 200 (locator page) | Dropped — no Kuwait storefront |
+
+### Fashion — target 4
+
+| # | Store | Kuwait-only check | Site | Likely catalog | Access method | Probe | Build note |
+|---|---|---|---|---|---|---|---|
+| 1 | Bloomingdale's Kuwait | Kuwait department store; product JSON-LD `priceCurrency: KWD` (53.25), KWD/KD/د.ك prices and Kuwait delivery copy | bloomingdales.com.kw | ~90,000 product URLs (9 product sitemaps × 10,000, AR) | sitemap + product page JSON-LD | KW 200; Box — | Largest single fashion catalog; plain fetch works from Kuwait |
+| 2 | Splash Kuwait | Landmark Kuwait fashion chain; product JSON-LD `priceCurrency: KWD`, Kuwait delivery copy | splashfashions.com/kw/en | ~30,000 products (3 product sitemaps × 10,000) | sitemap + product page JSON-LD | KW 200; Box — | Same Landmark platform as Centrepoint; Splash answers plain, so it is the cheap way in |
+| 3 | Centrepoint Kuwait | Landmark Kuwait; KWD; Babyshop, Splash, Lifestyle and Shoemart under one storefront | centrepointstores.com/kw/en | 25,000+ products (Landmark's Kuwait launch) | rendered pages; Cloudflare challenge solved by a browser | KW 403 plain / 200 rendered; Box — | Counts as one store; the browser tier already solves it |
+| 4 | Max Fashion Kuwait | Landmark Kuwait; KWD | maxfashion.com/kw/en | large (fashion for the family) | rendered pages; Cloudflare challenge | KW 403 plain / 200 rendered; Box — | Fallback if Centrepoint's platform changes |
+| 5 | Babyshop Kuwait | Landmark Kuwait kids fashion; KWD | babyshop.com/kw/en | large | rendered pages; Cloudflare challenge | KW 403 plain / 200 rendered; Box — | Kids fashion, also useful for Toys |
+| 6 | Boutiqaat | Kuwait marketplace; KWD, ships from Kuwait stock (see above) | boutiqaat.com/en-kw | 779 KW category URLs, 1,000 items per page | Next.js page payload | KW 200; Box 403 | Needs `egress: "kw"` plus the image CDN (REEA-1863) |
+| 7 | H&M Kuwait | Alshaya Kuwait; KWD | hm.com/kw/en | large | rendered pages | KW 403 plain and browser (Akamai); Box 403 | Blocked on both egresses; re-check at launch |
+| — | Thyabna | Kuwait multi-brand fashion (Ipekyol, Twist, Mayoral) | thyabna.com | unknown | JS-only shell (114-byte response) | KW 200, empty body | Dropped for now — no server-rendered catalog to read |
+
+### Beauty — target 5
+
+| # | Store | Kuwait-only check | Site | Likely catalog | Access method | Probe | Build note |
+|---|---|---|---|---|---|---|---|
+| 1 | Boutiqaat | Kuwait marketplace; KWD, ships from Kuwait stock (see above) | boutiqaat.com/en-kw | 779 KW category URLs, 1,000 items per page | Next.js page payload | KW 200; Box 403 | Highest beauty yield; needs `egress: "kw"` |
+| 2 | Oscar (Royal Pharmacy online) | Royal Pharmacy Kuwait chain; KWD, free delivery in Kuwait | oscarintkw.com | ~24,000 products (24 product sitemaps × ~1,000) | Shopify `/products.json` (paced; first touch answered 429) + sitemap | KW 200; Box — | Cheapest new beauty/pharmacy source; Shopify JSON in KWD |
+| 3 | Al-Mutawa Pharmacies | Kuwait pharmacy chain; product JSON-LD `priceCurrency: KWD` (4.20), Kuwait delivery copy | almutawaph.com.kw | ~5,000 products (2,216 product URLs of 10,328 sitemap URLs) | Magento sitemap + product JSON-LD | KW 200; Box — | Same Magento shape as JYSK |
+| 4 | Basharacare | Magento store group "Kuwait Store", base currency KWD, Kuwait website; COD and Apple Pay | basharacare.com/en_kw | ~10,000 products (12 google sitemaps) | sitemap + product JSON-LD | KW 200; Box — | Cloudflare edge, but plain fetch answered 200 from Kuwait |
+| 5 | Sephora Kuwait | Kuwait storefront; KWD | sephora.me/kw-en | large | rendered pages | KW 403 plain and browser (Akamai); Box 403 | Blocked on both egresses; re-check at launch |
+| 6 | Bloomingdale's Kuwait | also carries the beauty hall | bloomingdales.com.kw | part of the ~90,000 | sitemap + product page JSON-LD | KW 200; Box — | Same sweep as Fashion |
+| 7 | The Body Shop Kuwait | Kuwait storefront; KWD | thebodyshop.com.kw | unknown | rendered pages | KW 522 (origin timeout); Box — | Blocked — origin is down; re-check |
+| — | Bath & Body Works, Chicbom | already ingested (1,171 and 4,763 offers) | — | — | — | — | Count toward the target |
+
+### Pharmacy & health — target 3
+
+| # | Store | Kuwait-only check | Site | Likely catalog | Access method | Probe | Build note |
+|---|---|---|---|---|---|---|---|
+| 1 | Al-Mutawa Pharmacies | Kuwait pharmacy chain; KWD; delivery | almutawaph.com.kw | ~5,000 products | Magento sitemap + product JSON-LD | KW 200; Box — | Specialist; medicine, vitamins, mother & baby |
+| 2 | Oscar (Royal Pharmacy online) | Kuwait pharmacy chain; KWD; free delivery | oscarintkw.com | ~24,000 products | Shopify `/products.json` (paced) + sitemap | KW 200; Box — | Specialist; pharmacy, beauty and baby |
+| 3 | Yiaco | Kuwait pharmacy chain; KWD | yiaco.com | unknown | rendered pages | KW 403 plain / 520 in browser; Box — | Third specialist, but the site is unstable; re-check before building |
+| — | Al-Muthanna | Kuwait pharmacy chain | almuthanna.com | unknown | — | connection refused | Dropped for now — no site to read |
+| — | Boots | no Kuwait storefront (`boots.com.kw` does not resolve) | — | — | — | — | Dropped |
+
+### Grocery — target 4
+
+| # | Store | Kuwait-only check | Site | Likely catalog | Access method | Probe | Build note |
+|---|---|---|---|---|---|---|---|
+| 1 | Grand Hyper Kuwait | Kuwait hypermarket; rendered prices in KWD (10.000, 1.790, 0.270), Kuwait delivery copy | kw.grandhyper.com/kw/en | large hypermarket catalog; the sitemap lists pages only | rendered pages (Next.js SPA; no product sitemap) | KW 200 rendered; Box — | Fourth grocery store; needs the browser tier because the catalog is client-rendered |
+| 2 | Talabat Mart | Kuwait dark stores; KWD; prices vary by delivery area | talabat.com/kuwait | large | rendered pages / app | KW 403 plain and browser (Cloudflare); Box 403 | Partnership, or one labelled reference area (Salmiya) when admitted |
+| — | Saveco | no own storefront; sells through Talabat | — | — | — | — | Dropped — no catalog to read |
+| — | Co-ops | fragmented per society; the MOCI price list is the reference, not a storefront | — | — | — | — | Dropped |
+| — | Carrefour Kuwait | closed all stores and the site on 16 Sep 2025 | — | — | — | — | Dropped |
+
+### Toys, kids & more — target 3
+
+| # | Store | Kuwait-only check | Site | Likely catalog | Access method | Probe | Build note |
+|---|---|---|---|---|---|---|---|
+| 1 | Dabdoob | Kuwait kids/toy retailer; KW storefront in KWD, "Deliver To: Kuwait City (Capital) - Kuwait", same-day delivery before 7 PM | dabdoob.com/en-KW | ~50,000 product URLs in the KW products sitemap | sitemap + product page JSON-LD (Next.js) | KW 200; Box — | Largest toy catalog; one country sitemap per locale |
+| 2 | Kidztopia | Kuwait branded toy store; KWD; delivery | kidztopia.com | 2,564 products (`x-wp-total`) | Woo Store API `/wp-json/wc/store/v1/products` | KW 200; Box — | Cheapest toy source: one Store API walk |
+| 3 | Decathlon Kuwait | Kuwait storefront; KWD; delivery from Kuwait stores | decathlon.com.kw | ~3,000 products (3 product sitemaps × ~1,000) | Shopify `/products.json` (paced; first touch answered 429) + sitemap | KW 200; Box — | Sports is a Toys subcategory; Shopify JSON |
+| 4 | Mothercare Kuwait | Alshaya Kuwait baby/child; KWD | mothercare.com.kw | large | rendered pages; Cloudflare challenge | KW 403 plain / 200 rendered; Box — | Fallback |
+| 5 | Babyshop Kuwait | Landmark Kuwait kids; KWD | babyshop.com/kw/en | large | rendered pages; Cloudflare challenge | KW 403 plain / 200 rendered; Box — | Fallback; same sweep as Fashion |
+| 6 | Nest | already ingested (794 offers); Shopify | neststores.com | 297+ | Shopify products.json | ingested | Hospitality/thermos, not toys; do not count it for the toy target |
+| — | Toys R Us Kuwait | Kuwait toy chain | toysrus.com.kw | unknown | — | timeout plain and browser | Dropped for now — host never answers |
+| — | Hamleys Kuwait | Kuwait toy chain | hamleys.com.kw | unknown | — | timeout plain and browser | Dropped for now — host never answers |
+| — | Sports Corner | sc.boushahrigroup.com is a WordPress landing site (6 pages), no catalog | — | — | — | KW 200 | Dropped — no products on the site |
+
+### Build order for Adapters (after REEA-1865)
+
+1. **Abyat + JYSK** → Home & furniture 6 of 5 (target met).
+2. **Bloomingdale's + Splash** → Fashion 3 of 4; add **Centrepoint** (browser tier) for 4 of 4.
+3. **Boutiqaat** (with `egress: "kw"`) **+ Oscar + Al-Mutawa + Basharacare** → Beauty 6 of 5; Pharmacy 2 specialists, plus **Yiaco** if its site stabilises → 3 of 3.
+4. **Grand Hyper** → Grocery 4 of 4.
+5. **Dabdoob + Kidztopia + Decathlon** → Toys 3 of 3.
+
+Every candidate above passed the Kuwait-only check (KWD price read, Kuwait
+storefront or store group, delivery inside Kuwait) except the ones marked
+dropped. No foreign store is used to reach a count.
+
 ## Delivery, payment and warranty rules
 
 Every Wave-1 ingester declares a store-wide commercial policy in its
