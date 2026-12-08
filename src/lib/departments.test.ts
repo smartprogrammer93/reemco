@@ -3,6 +3,8 @@
  * `/d` routes and the results scope/chips. Pins the shape the home tiles, the
  * department pages, the header scope and the results chips read.
  */
+import { existsSync } from "node:fs";
+import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { CATEGORY_SLUGS } from "@/lib/categories";
 import { DEPARTMENTS, departmentOf } from "@/lib/departments";
@@ -15,6 +17,7 @@ import {
   isDepartmentSlug,
   TILE_DEPARTMENTS,
 } from "@/lib/department-copy";
+import { categoryArtSrc } from "@/lib/category/view";
 import { buildResultsView, parseResultsParams } from "@/lib/results/view";
 import { resultsBatchEndpoint, resultsHref } from "@/lib/results/url";
 import type { NormalizedProduct } from "@/types/product";
@@ -56,6 +59,15 @@ describe("departments registry", () => {
       "Grocery prices in Kuwait",
     );
     expect(departmentCategorySlugs("electronics")).toContain("phones");
+  });
+
+  it("gives every department category a committed illustration", () => {
+    for (const department of DEPARTMENTS) {
+      for (const category of department.categories) {
+        const src = categoryArtSrc(category.slug);
+        expect(existsSync(path.join(process.cwd(), "public", src)), category.slug).toBe(true);
+      }
+    }
   });
 });
 
