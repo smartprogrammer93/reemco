@@ -466,6 +466,7 @@ export function useInfiniteBatches<T>(options: Options<T>): InfiniteBatches<T> {
     savedScrollRef.current = saved;
     let release: number | undefined;
     let stopRestore: (() => void) | undefined;
+    let ignoreScrollUntil = 0;
     if (saved !== null) {
       // Keep the place the shopper is returning to as the settled offset, so
       // the rebuild's URL writes do not replace it with the first batch's 0.
@@ -554,6 +555,11 @@ export function useInfiniteBatches<T>(options: Options<T>): InfiniteBatches<T> {
       release = window.setTimeout(releaseWhenSettled, RESTORE_RELEASE_MS);
     } else {
       settledScrollRef.current = window.scrollY;
+      // A mount with no saved offset can still inherit a clamped scroll from
+      // the cached tree. That clamp is not the shopper's resting place, so
+      // ignore scrolls briefly instead of settling it under the address the
+      // router is about to set.
+      if (window.scrollY > 0) ignoreScrollUntil = Date.now() + 600;
     }
 
     // Save the shopper's resting position for this address, so any way they
@@ -561,7 +567,6 @@ export function useInfiniteBatches<T>(options: Options<T>): InfiniteBatches<T> {
     // Back. `pagehide` and `visibilitychange` fire for a full document
     // navigation; the settle write already covers client-side navigation.
     let settle: number | undefined;
-    let ignoreScrollUntil = 0;
     let lastUserScrollAt = 0;
     const remember = () => writeScroll(settledScrollRef.current);
     const onScroll = () => {
