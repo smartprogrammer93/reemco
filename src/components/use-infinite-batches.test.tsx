@@ -44,6 +44,19 @@ function mount() {
   return renderHook(() => useInfiniteBatches(options));
 }
 
+/** Mount the cached first batch while the address asks for `page`. */
+function mountWithPage(page: number) {
+  return renderHook(() =>
+    useInfiniteBatches({
+      ...options,
+      initialItems: [{ id: "card-1" }],
+      initialPage: 1,
+      initialTotal: page,
+      initialHasMore: true,
+    }),
+  );
+}
+
 function saved(key = "rc-scroll:/") {
   return window.sessionStorage.getItem(key);
 }
@@ -87,7 +100,7 @@ describe("Back restores the place in a grown list", () => {
     expect(saved()).toBeNull();
     // Scroll restoration is handed back to the browser afterwards.
     act(() => {
-      vi.advanceTimersByTime(10_000);
+      vi.advanceTimersByTime(20_000);
     });
     expect(window.history.scrollRestoration).toBe("auto");
     unmount();
@@ -232,6 +245,97 @@ describe("Back restores the place in a grown list", () => {
       "card-4",
     ]);
     expect(result.current.hasMore).toBe(false);
+    vi.unstubAllGlobals();
+  });
+
+  it("retries a failed rebuild batch instead of stranding the cached tree", async () => {
+    window.history.replaceState(null, "", "/results?q=air+fryer&page=3");
+    class NoopObserver {
+      observe() {}
+      disconnect() {}
+      unobserve() {}
+    }
+    vi.stubGlobal("IntersectionObserver", NoopObserver);
+    vi.stubGlobal("requestAnimationFrame", (callback: FrameRequestCallback) => {
+      callback(0);
+      return 0;
+    });
+    let page2Attempts = 0;
+    const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
+      const page = Number(new URL(String(input)).searchParams.get("page"));
+      if (page === 2 && page2Attempts++ === 0) {
+        return { ok: false, status: 503, json: async () => ({}) } as Response;
+      }
+      return {
+        ok: true,
+        json: async () => ({
+          items: [{ id: `card-${page}` }],
+          loadedThrough: page,
+          hasMore: page < 3,
+          total: 3,
+        }),
+      } as Response;
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    const { result } = renderHook(() =>
+      useInfiniteBatches({
+        ...options,
+        initialItems: [{ id: "card-1" }],
+        initialPage: 1,
+        initialTotal: 3,
+        initialHasMore: true,
+      }),
+    );
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(1_000);
+    });
+
+    // Page 2 failed once, was retried after the backoff, and page 3 followed.
+    expect(fetchMock).toHaveBeenCalledTimes(3);
+    expect(result.current.items.map((item) => item.id)).toEqual([
+      "card-1",
+      "card-2",
+      "card-3",
+    ]);
+    expect(result.current.failed).toBe(false);
+    vi.unstubAllGlobals();
+  });
+
+  it("re-requests the saved address from the server when the rebuild keeps failing", async () => {
+    window.history.replaceState(null, "", "/results?q=air+fryer&page=3");
+    window.sessionStorage.setItem("rc-scroll:/results?q=air+fryer&page=3", "6400");
+    class NoopObserver {
+      observe() {}
+      disconnect() {}
+      unobserve() {}
+    }
+    vi.stubGlobal("IntersectionObserver", NoopObserver);
+    vi.stubGlobal("requestAnimationFrame", (callback: FrameRequestCallback) => {
+      callback(0);
+      return 0;
+    });
+    const fetchMock = vi.fn(async () => ({
+      ok: false,
+      status: 503,
+      json: async () => ({}),
+    }) as Response);
+    vi.stubGlobal("fetch", fetchMock);
+    const failedFallback = vi.fn();
+    window.addEventListener("rc-batches-rebuild-failed", failedFallback);
+
+    mountWithPage(3);
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(6_000);
+    });
+
+    // Four attempts for page 2, then the saved address is requested again
+    // from the server (the fallback signal), with the shopper's place kept
+    // for the new document to restore.
+    expect(fetchMock).toHaveBeenCalledTimes(4);
+    expect(failedFallback).toHaveBeenCalledTimes(1);
+    expect(saved("rc-scroll:/results?q=air+fryer&page=3")).toBe("6400");
+    window.removeEventListener("rc-batches-rebuild-failed", failedFallback);
     vi.unstubAllGlobals();
   });
 });

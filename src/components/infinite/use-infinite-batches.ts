@@ -53,7 +53,11 @@ const USER_SCROLL_WINDOW_MS = 600;
  *  covers the client-side Back case, where the router's cached tree mounts
  *  with the first batch and the pager rebuilds pages 2..N over the network. */
 const RESTORE_DELAYS_MS = [0, 120, 400, 900, 1600, 2400, 3500, 5000, 7000, 9000];
-const RESTORE_RELEASE_MS = 10000;
+const RESTORE_RELEASE_MS = 20000;
+/** Bounded retries for a rebuild batch: one failed fetch on a busy box must
+ *  not strand the shopper at the router's cached first batch. */
+const REBUILD_ATTEMPTS = 4;
+const REBUILD_BACKOFF_MS = [250, 700, 1600];
 
 /** The page the address asks for. Read in an effect, never during render. */
 function pageFromLocation(): number {
@@ -185,6 +189,9 @@ export function useInfiniteBatches<T>(options: Options<T>): InfiniteBatches<T> {
   const localeRef = useRef(locale);
   const sentinelRef = useRef<HTMLDivElement | null>(null);
   const settledScrollRef = useRef(0);
+  /** The offset read from the saved place, kept for a server re-request when
+   *  the cached tree's batches cannot be rebuilt over the network. */
+  const savedScrollRef = useRef<number | null>(null);
   /** Bumped on every identity reset: a batch started under an older number
    *  must not touch state, the address or the loading flag. */
   const generationRef = useRef(0);
@@ -335,29 +342,73 @@ export function useInfiniteBatches<T>(options: Options<T>): InfiniteBatches<T> {
   // (the pager grew with `replaceState`, which the router cache does not see).
   // Rebuild the missing batches before the scroll restore runs, and do not
   // count them against the four automatic loads the shopper already had.
+  // A batch fetch can fail on a busy box, so each page gets bounded retries;
+  // if the rebuild still cannot reach the address, the saved address is
+  // requested from the server again (a full-document navigation), which paints
+  // batches 1..N itself and lets the mount-only restore put the shopper back.
   useEffect(() => {
     const target = pageFromLocation();
     if (target <= loadedThroughRef.current) return;
     let cancelled = false;
+    const timers = new Set<number>();
+    const wait = (ms: number) =>
+      new Promise<void>((resolve) => {
+        const timer = window.setTimeout(() => {
+          timers.delete(timer);
+          resolve();
+        }, ms);
+        timers.add(timer);
+      });
     setRebuilding(true);
     (async () => {
-      while (!cancelled && loadedThroughRef.current < target && hasMoreRef.current) {
-        const before = loadedThroughRef.current;
-        await loadMore(false);
-        // A failed fetch leaves the counter where it was; stop instead of
-        // retrying the same page forever.
-        if (loadedThroughRef.current === before) break;
+      let rebuilt = true;
+      while (!cancelled && loadedThroughRef.current < target) {
+        if (!hasMoreRef.current) break;
+        const page = loadedThroughRef.current + 1;
+        let advanced = false;
+        for (let attempt = 0; attempt < REBUILD_ATTEMPTS && !cancelled; attempt += 1) {
+          // A batch the shopper's own sentinel or the manual control started
+          // is already on its way; wait for it instead of racing it.
+          if (loadingRef.current) {
+            await loadingPromiseRef.current;
+          } else {
+            await loadMore(false);
+          }
+          if (loadedThroughRef.current >= page) {
+            advanced = true;
+            break;
+          }
+          if (attempt < REBUILD_ATTEMPTS - 1) await wait(REBUILD_BACKOFF_MS[attempt]);
+        }
+        if (!advanced) {
+          rebuilt = false;
+          break;
+        }
       }
       if (cancelled) return;
+      if (!rebuilt) {
+        // The cached tree could not be grown over the network. Re-request the
+        // address the shopper is on from the server, which renders batches
+        // 1..N itself; keep the resting offset for the new document to
+        // restore. The reload cannot loop: a server render of `?page=N`
+        // reaches N, or reports no more pages, so nothing is left to rebuild.
+        setRebuilding(false);
+        writeScroll(savedScrollRef.current ?? settledScrollRef.current);
+        window.dispatchEvent(new Event("rc-batches-rebuild-failed"));
+        window.location.replace(window.location.href);
+        return;
+      }
       // Let the rebuilt rows paint before the restore measures the height.
       await new Promise<void>((resolve) => {
         window.requestAnimationFrame(() => window.requestAnimationFrame(() => resolve()));
       });
+      if (cancelled) return;
       setRebuilding(false);
       window.dispatchEvent(new Event("rc-batches-rebuilt"));
     })();
     return () => {
       cancelled = true;
+      timers.forEach((timer) => window.clearTimeout(timer));
     };
     // A changed identity cancels a rebuild still running for the old list;
     // the new address starts at page 1, so there is nothing to rebuild.
@@ -372,6 +423,7 @@ export function useInfiniteBatches<T>(options: Options<T>): InfiniteBatches<T> {
   // this document is doing the restoring.
   useEffect(() => {
     const saved = readSavedScroll();
+    savedScrollRef.current = saved;
     let release: number | undefined;
     let stopRestore: (() => void) | undefined;
     if (saved !== null) {

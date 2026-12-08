@@ -153,9 +153,9 @@ async function rowHeight(page) {
   });
 }
 
-async function runCase(browser, surface, pass, tap = "grid") {
+async function runCase(browser, surface, pass, tap = "grid", repeat = 0) {
   const url = `${BASE}${pass.prefix}${surface.path}`;
-  const caseName = `${surface.name}-${pass.name}${tap === "last" ? "-last" : ""}`;
+  const caseName = `${surface.name}-${pass.name}${tap === "last" ? "-last" : ""}${repeat > 0 ? `-r${repeat}` : ""}`;
   const context = await browser.newContext({
     viewport: { width: pass.width, height: pass.width === 375 ? 812 : 900 },
     isMobile: pass.width === 375,
@@ -216,8 +216,11 @@ async function runCase(browser, surface, pass, tap = "grid") {
     await page.goBack({ waitUntil: "domcontentloaded", timeout: 90_000 }).catch(() => {});
     await waitForCards(page, 60_000);
     // A client-side Back mounts the cached first batch; the pager rebuilds
-    // the pages the URL asks for. Wait for that count before measuring.
-    const settleEnd = Date.now() + 15_000;
+    // the pages the URL asks for (bounded retries, then a server re-request
+    // of the saved address if the network keeps failing). Wait for that
+    // count before measuring; a 1-in-3 race must not pass by luck.
+    const settleMs = tap === "last" ? 35_000 : 20_000;
+    const settleEnd = Date.now() + settleMs;
     while (Date.now() < settleEnd) {
       if ((await cardCount(page)) >= cardsBefore) break;
       await sleep(400);
@@ -281,22 +284,27 @@ async function main() {
     }
     // The related shelf at the bottom of a category is a client-side Link:
     // Back there restores the router's cached first-batch tree, so the pager
-    // must rebuild the `?page=N` batches before the scroll restore.
+    // must rebuild the `?page=N` batches before the scroll restore. AR 1440
+    // is the case that failed 3 of 6 times on the review's repeat run, so it
+    // runs three times: a race that passes by luck cannot hide here.
     const clientCases = [
       { surface: SURFACES[1], pass: PASSES[2], tap: "last" },
-      { surface: SURFACES[1], pass: PASSES[3], tap: "last" },
+      { surface: SURFACES[1], pass: PASSES[3], tap: "last", repeats: 3 },
     ];
     for (const client of clientCases) {
       if (ONLY && client.surface.name !== ONLY) continue;
-      const row = await runCase(browser, client.surface, client.pass, client.tap);
-      rows.push(row);
-      const detail =
-        row.status === "PASS"
-          ? `cards ${row.cardsBefore}→${row.cardsAfter} scroll ${row.scrollBefore}→${row.scrollAfter} delta ${row.delta}px row ${row.row}px url ${row.urlAfter}`
-          : row.status === "SKIP"
-            ? row.reason
-            : (row.problems ?? []).join("; ") || row.reason;
-      process.stdout.write(`BACK-SCROLL: case=${row.case} status=${row.status} ${detail}\n`);
+      const repeats = client.repeats ?? 1;
+      for (let repeat = 1; repeat <= repeats; repeat += 1) {
+        const row = await runCase(browser, client.surface, client.pass, client.tap, repeats > 1 ? repeat : 0);
+        rows.push(row);
+        const detail =
+          row.status === "PASS"
+            ? `cards ${row.cardsBefore}→${row.cardsAfter} scroll ${row.scrollBefore}→${row.scrollAfter} delta ${row.delta}px row ${row.row}px url ${row.urlAfter}`
+            : row.status === "SKIP"
+              ? row.reason
+              : (row.problems ?? []).join("; ") || row.reason;
+        process.stdout.write(`BACK-SCROLL: case=${row.case} status=${row.status} ${detail}\n`);
+      }
     }
   } finally {
     await browser.close();
