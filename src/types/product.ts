@@ -301,6 +301,16 @@ export interface NormalizedProduct {
    */
   kwServingRetailers?: number;
   /**
+   * The catalog's own category for this product. The card and its facets report
+   * this value; a live row (which has no catalog category) leaves it absent and
+   * the renderer falls back to its title classifier. One notion of category:
+   * the database one wherever the catalog knows it.
+   */
+  categorySlug?: string;
+  /** The department the catalog category derives to (`/d/<dept>`), or absent
+   *  for a live row or an Other product. */
+  department?: string;
+  /**
    * REEA-1430 — the query intent the serve-time classifier resolved for this
    * card's query. Payload-carried so the renderer, the EN and the AR page read
    * ONE server decision instead of each guessing client-side.

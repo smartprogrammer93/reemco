@@ -89,7 +89,10 @@ async function resultsBatch(sp: URLSearchParams, locale: Locale): Promise<Listin
   const probe = carriedProbe(sp.get("probe"));
   let view: ResultsView;
   try {
-    const source = await getResultsSource(query, { locale });
+    // The batch endpoint carries the same department scope the page rendered
+    // with, so an appended batch cannot drift into another department.
+    const dept = parseResultsParams(rawOf(sp), showOutOfStock).dept;
+    const source = await getResultsSource(query, { locale, dept });
     const snapshot = await source.final;
     view = await withStoredImages(
       buildResultsView(snapshot, { ...params, query, page }, locale, Date.now(), undefined, probe),

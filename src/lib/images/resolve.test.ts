@@ -86,6 +86,10 @@ function view(cards: ResultCard[]): ResultsView {
   return {
     query: "air fryer",
     locale: "en",
+    dept: null,
+    departmentName: null,
+    departmentChips: [],
+    predictedDepartment: null,
     page: 1,
     loadedThrough: 1,
     pageSize: 24,

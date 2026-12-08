@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { suggest } from "@/lib/search/suggest";
+import { isDepartmentSlug } from "@/lib/department-copy";
 import type { Locale } from "@/lib/i18n";
 
 /**
@@ -19,9 +20,11 @@ export async function GET(request: Request): Promise<NextResponse> {
   const q = url.searchParams.get("q") ?? "";
   const rawLocale = url.searchParams.get("l") ?? request.headers.get("x-locale");
   const locale: Locale = rawLocale === "ar" ? "ar" : "en";
+  const deptRaw = (url.searchParams.get("dept") ?? "").trim().toLowerCase();
+  const dept = isDepartmentSlug(deptRaw) ? deptRaw : null;
 
   return NextResponse.json(
-    { suggestions: suggest(q, locale) },
+    { suggestions: suggest(q, locale, 8, dept) },
     {
       headers: {
         // The index is committed, not per-request: a short shared cache keeps

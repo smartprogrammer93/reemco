@@ -14,6 +14,7 @@
 /** The phases one catalog search can spend time in. */
 export type SearchPhase =
   | "scope"
+  | "departments"
   | "candidates"
   | "offers"
   | "drops"
@@ -23,6 +24,7 @@ export type SearchPhase =
 
 export interface CatalogSearchTimings {
   scopeMs: number;
+  departmentsMs: number;
   candidatesMs: number;
   offersMs: number;
   dropsMs: number;
@@ -36,6 +38,7 @@ export interface CatalogSearchTimings {
 
 const EMPTY: CatalogSearchTimings = {
   scopeMs: 0,
+  departmentsMs: 0,
   candidatesMs: 0,
   offersMs: 0,
   dropsMs: 0,
@@ -105,6 +108,7 @@ export function serverTimingHeader(timings: CatalogSearchTimings): string {
   return [
     metric("catalog", timings.totalMs),
     metric("scope", timings.scopeMs),
+    metric("departments", timings.departmentsMs),
     metric("candidates", timings.candidatesMs),
     metric("offers", timings.offersMs),
     metric("rank", timings.rankMs),

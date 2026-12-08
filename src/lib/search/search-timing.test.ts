@@ -32,6 +32,7 @@ describe("catalog search timing", () => {
   it("publishes the total first and the phases as Server-Timing metrics", () => {
     const header = serverTimingHeader({
       scopeMs: 1,
+      departmentsMs: 2,
       candidatesMs: 20,
       offersMs: 30,
       dropsMs: 4,

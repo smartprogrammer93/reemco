@@ -29,6 +29,12 @@ import { recoveryShelfCards } from "@/lib/recovery-shelf";
 import { HOME_MARKET } from "@/lib/market";
 import { CATEGORY_SURFACES, type CategorySurface } from "@/lib/categories";
 import { categoryArtOf } from "@/lib/category-art";
+import {
+  departmentLabel,
+  isDepartmentSlug,
+  type DepartmentSlug,
+} from "@/lib/department-copy";
+import { facetSpecsOf } from "@/lib/search/facets";
 import { formatInt, discountPercent, type Locale } from "@/components/ds/format";
 import { localizedUpdatedFor } from "@/lib/relative-time";
 import { localeHref } from "@/lib/locale-url";
@@ -87,8 +93,16 @@ export type ResultCard = {
   deliveryToday: boolean;
   brand: string;
   category: string;
+  /** The department the catalog category derives to, when the catalog knows it. */
+  department?: string;
   storage?: string;
   color?: string;
+  /** Screen size, appliance capacity, pack size and audience, when stated —
+   *  the department's own facets read them. */
+  screen?: string;
+  capacity?: string;
+  packSize?: string;
+  gender?: string;
   /** Every storage/colour the card's family carries today (the grouped
    *  variants), so the facet can offer 512 GB / 1 TB even when the lead card
    *  is the 256 GB member. */
@@ -111,6 +125,14 @@ export type ResultFacet = { id: string; label: string; options: ResultFacetOptio
 export type ResultsView = {
   query: string;
   locale: Locale;
+  /** The department scope the shopper picked, or null for All. */
+  dept: DepartmentSlug | null;
+  /** The scope's localized name for the banner, or null under All. */
+  departmentName: string | null;
+  /** The All chips row (empty when scoped): department, count, localized label. */
+  departmentChips: { slug: string; label: string; count: number }[];
+  /** The department the query most likely wants, so the chips can order it first. */
+  predictedDepartment: string | null;
   /** "Loaded through" this batch: a cold `?page=3` paints batches 1–3. */
   page: number;
   loadedThrough: number;
@@ -142,6 +164,8 @@ export type ResultsParams = {
   sort: ResultSort;
   filters: Record<string, string[]>;
   showOutOfStock: boolean;
+  /** The department scope ("grocery"), or null/absent for All. */
+  dept?: DepartmentSlug | null;
 };
 
 /* ---------------------------------------------------------------------------
@@ -205,6 +229,10 @@ const FACET_COPY = {
     brand: "Brand",
     price: "Price",
     storage: "Storage / size",
+    screen: "Screen size",
+    capacity: "Capacity",
+    size: "Pack size",
+    gender: "Audience",
     color: "Colour",
     store: "Store",
     stock: "In stock",
@@ -217,6 +245,10 @@ const FACET_COPY = {
     brand: "العلامة التجارية",
     price: "السعر",
     storage: "السعة / الحجم",
+    screen: "حجم الشاشة",
+    capacity: "السعة",
+    size: "حجم العبوة",
+    gender: "الفئة",
     color: "اللون",
     store: "المتجر",
     stock: "متوفر",
@@ -442,7 +474,12 @@ function toCard(
     lead.offers.find((offer) => offer.image)?.image ??
     group.members.find((member) => member.product.image)?.product.image;
   const title = cleanDisplayTitle(product.title);
-  const category = categoryOfTitle(product.title);
+  // One notion of category: the card reports the catalog's own category. A
+  // live row (which has no catalog category) keeps the title classifier as
+  // its fallback; the results surface never prefers the regex over the DB.
+  const catalogCategory = product.categorySlug ?? null;
+  const category = catalogCategory ? null : categoryOfTitle(product.title);
+  const specs = facetSpecsOf(product.title, null);
   const anyOutOfStock = lead.offers.every((offer) => offer.inStock === false);
   const familyOffers = group.members.flatMap((member) => member.offers);
   const hasOfficial = familyOffers.some((offer) => isOfficialWarranty(warrantyOf(offer)));
@@ -472,9 +509,14 @@ function toCard(
     official: hasOfficial,
     deliveryToday: hasDeliveryToday,
     brand: product.brand?.trim() || displayBrand(fields.brand),
-    category: category?.slug ?? "other",
-    storage: fields.storage || undefined,
-    color: fields.color || undefined,
+    category: catalogCategory ?? category?.slug ?? "other",
+    ...(product.department ? { department: product.department } : {}),
+    storage: fields.storage || specs.storage || undefined,
+    color: fields.color || specs.color || undefined,
+    screen: specs.screen ?? undefined,
+    capacity: specs.capacity ?? undefined,
+    packSize: specs.size ?? undefined,
+    gender: specs.gender ?? undefined,
     storageOptions: storage.size > 0 ? [...storage] : undefined,
     colorOptions: colors.size > 0 ? [...colors] : undefined,
     inStock: !anyOutOfStock,
@@ -493,6 +535,14 @@ function toCard(
 function facetLabelOfCategory(slug: string, locale: Locale): string {
   const surface = CATEGORY_SURFACES.find((c) => c.slug === slug);
   if (surface) return locale === "ar" ? surface.label.ar : surface.label.en;
+  // A category the tree added after the static browse registry: show its own
+  // slug in the shopper's words instead of calling it "other".
+  if (slug !== "other") {
+    return slug
+      .split("-")
+      .map((part) => part.charAt(0).toUpperCase() + part.slice(1))
+      .join(" ");
+  }
   return locale === "ar" ? "منتجات أخرى" : "Other products";
 }
 
@@ -506,6 +556,14 @@ function matchesFacet(card: ResultCard, id: string, value: string): boolean {
       return card.stores.some((store) => store.name.toLowerCase() === value);
     case "storage":
       return card.storage === value || (card.storageOptions?.includes(value) ?? false);
+    case "screen":
+      return card.screen === value;
+    case "capacity":
+      return card.capacity === value;
+    case "size":
+      return card.packSize === value;
+    case "gender":
+      return card.gender === value;
     case "color":
       return card.color === value || (card.colorOptions?.includes(value) ?? false);
     case "instock":
@@ -538,18 +596,40 @@ function countFacet(
   return cards.filter((card) => matchesFacet(card, id, value)).length;
 }
 
+/** The facets a department's shopper narrows by; null means All (today's set). */
+function departmentFacetIds(dept: DepartmentSlug | null): Set<string> | null {
+  if (!dept) return null;
+  const base = ["category", "price", "store", "instock", "warranty", "delivery"];
+  switch (dept) {
+    case "electronics":
+      return new Set([...base, "storage", "screen", "capacity", "brand"]);
+    case "fashion":
+      return new Set([...base, "size", "color", "gender"]);
+    case "grocery":
+    case "pharmacy":
+      return new Set([...base, "size"]);
+    case "home":
+      return new Set([...base, "color"]);
+    default:
+      return new Set([...base, "brand"]);
+  }
+}
+
 function buildFacets(
   cards: readonly ResultCard[],
   locale: Locale,
   active: Record<string, string[]>,
+  dept: DepartmentSlug | null = null,
 ): ResultFacet[] {
   const copy = FACET_COPY[locale];
   const facets: ResultFacet[] = [];
+  const allowed = departmentFacetIds(dept);
+  const want = (id: string) => allowed === null || allowed.has(id);
 
   // Category: only the categories the served set actually carries.
   const categories = new Map<string, number>();
   for (const card of cards) categories.set(card.category, (categories.get(card.category) ?? 0) + 1);
-  if (categories.size > 0) {
+  if (want("category") && categories.size > 0) {
     facets.push({
       id: "category",
       label: copy.category,
@@ -567,7 +647,7 @@ function buildFacets(
     entry.count += 1;
     brands.set(key, entry);
   }
-  if (brands.size > 0) {
+  if (want("brand") && brands.size > 0) {
     facets.push({
       id: "brand",
       label: copy.brand,
@@ -578,7 +658,7 @@ function buildFacets(
     });
   }
 
-  facets.push({
+  if (want("price")) facets.push({
     id: "price",
     label: copy.price,
     options: PRICE_BUCKETS.map((bucket) => ({
@@ -601,20 +681,47 @@ function buildFacets(
       colors.set(value, (colors.get(value) ?? 0) + 1);
     }
   }
-  if (storages.size > 1) {
+  if (want("storage") && storages.size > 1) {
     facets.push({
       id: "storage",
       label: copy.storage,
       options: [...storages.entries()].sort((a, b) => b[1] - a[1]).map(([value, count]) => ({ value, label: value.toUpperCase(), count })),
     });
   }
-  if (colors.size > 1) {
+  if (want("color") && colors.size > 1) {
     facets.push({
       id: "color",
       label: copy.color,
       options: [...colors.entries()].sort((a, b) => b[1] - a[1]).map(([value, count]) => ({ value, label: value.charAt(0).toUpperCase() + value.slice(1), count })),
     });
   }
+
+  // The department's own spec facets (screen, capacity, pack size, audience).
+  // A facet with a single value is not a choice, so it needs two.
+  const specFacet = (
+    id: string,
+    label: string,
+    valueOf: (card: ResultCard) => string | undefined,
+  ) => {
+    if (!want(id)) return;
+    const counts = new Map<string, number>();
+    for (const card of cards) {
+      const value = valueOf(card);
+      if (value) counts.set(value, (counts.get(value) ?? 0) + 1);
+    }
+    if (counts.size < 2) return;
+    facets.push({
+      id,
+      label,
+      options: [...counts.entries()]
+        .sort((a, b) => b[1] - a[1])
+        .map(([value, count]) => ({ value, label: value, count })),
+    });
+  };
+  specFacet("screen", copy.screen, (card) => card.screen);
+  specFacet("capacity", copy.capacity, (card) => card.capacity);
+  specFacet("size", copy.size, (card) => card.packSize);
+  specFacet("gender", copy.gender, (card) => card.gender);
 
   const stores = new Map<string, { label: string; count: number }>();
   for (const card of cards) {
@@ -625,7 +732,7 @@ function buildFacets(
       stores.set(key, entry);
     }
   }
-  if (stores.size > 0) {
+  if (want("store") && stores.size > 0) {
     facets.push({
       id: "store",
       label: copy.store,
@@ -637,7 +744,7 @@ function buildFacets(
   }
 
   const inStock = cards.filter((card) => card.inStock).length;
-  if (inStock > 0) {
+  if (want("instock") && inStock > 0) {
     facets.push({
       id: "instock",
       label: copy.stock,
@@ -648,7 +755,7 @@ function buildFacets(
   // The catalogue fields the ingesters do not publish yet (P2.2). Render the
   // facet only when the served rows actually carry the value.
   const official = cards.filter((card) => card.official).length;
-  if (official > 0) {
+  if (want("warranty") && official > 0) {
     facets.push({
       id: "warranty",
       label: copy.warranty,
@@ -656,7 +763,7 @@ function buildFacets(
     });
   }
   const today = cards.filter((card) => card.deliveryToday).length;
-  if (today > 0) {
+  if (want("delivery") && today > 0) {
     facets.push({
       id: "delivery",
       label: copy.delivery,
@@ -714,7 +821,12 @@ function sortCards(cards: ResultCard[], sort: ResultSort): ResultCard[] {
  * ------------------------------------------------------------------------- */
 
 export function buildResultsView(
-  snapshot: { products: readonly NormalizedProduct[]; catalog?: boolean },
+  snapshot: {
+    products: readonly NormalizedProduct[];
+    catalog?: boolean;
+    departmentChips?: { slug: string; label: { en: string; ar: string }; count: number }[];
+    predictedDepartment?: string | null;
+  },
   params: ResultsParams,
   locale: Locale,
   nowMs: number,
@@ -781,9 +893,22 @@ export function buildResultsView(
     ? { slug: categorySurface.slug, label: locale === "ar" ? categorySurface.label.ar : categorySurface.label.en }
     : null;
 
+  const dept = params.dept ?? null;
+  const departmentChips =
+    dept === null
+      ? (snapshot.departmentChips ?? []).map((chip) => ({
+          slug: chip.slug,
+          label: locale === "ar" ? chip.label.ar : chip.label.en,
+          count: chip.count,
+        }))
+      : [];
   return {
     query,
     locale,
+    dept,
+    departmentName: dept ? departmentLabel(dept, locale) : null,
+    departmentChips,
+    predictedDepartment: snapshot.predictedDepartment ?? null,
     page: loadedThrough,
     loadedThrough,
     pageSize: RESULTS_PAGE_SIZE,
@@ -795,7 +920,7 @@ export function buildResultsView(
     freshnessLabel:
       newestMs !== undefined ? localizedUpdatedFor(locale, newestMs, nowMs) : null,
     cards,
-    facets: buildFacets(allCards, locale, params.filters),
+    facets: buildFacets(allCards, locale, params.filters, dept),
     activeFilters: params.filters,
     showOutOfStock: params.showOutOfStock,
     probe,
@@ -827,8 +952,10 @@ export function parseResultsParams(
       : "relevance";
   const pageRaw = typeof raw.page === "string" ? Number(raw.page) : 1;
   const page = Number.isInteger(pageRaw) && pageRaw > 0 ? pageRaw : 1;
+  const deptRaw = typeof raw.dept === "string" ? raw.dept.trim().toLowerCase() : "";
   return {
     query: typeof raw.q === "string" ? raw.q : "",
+    dept: isDepartmentSlug(deptRaw) ? deptRaw : null,
     page,
     sort,
     filters: {

@@ -47,6 +47,16 @@ export interface LiveSearchResult {
    * Additive: every existing live snapshot leaves it unset.
    */
   catalog?: boolean;
+  /**
+   * The department scope the catalog read applied (`/results?dept=`), or null
+   * for All. The view builder renders the scoped banner from it; a live
+   * snapshot leaves it absent.
+   */
+  department?: { slug: string; label: { en: string; ar: string } } | null;
+  /** The department the query most likely wants, so its cards lead under All. */
+  predictedDepartment?: string | null;
+  /** Per-department match counts for the All chips row (catalog reads only). */
+  departmentChips?: { slug: string; label: { en: string; ar: string }; count: number }[];
   /** Per-retailer notes for the diagnostics panel; failures included.
    *  REEA-488 item 2: `coupons` counts that merchant's kept offers carrying
    *  coupon info among `hits` — coupon coverage per stage, so under-delivery

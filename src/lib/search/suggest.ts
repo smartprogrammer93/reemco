@@ -19,7 +19,17 @@
  * benefit): alef/ya/ta-marbuta fold, diacritics stripped, Arabic-Indic digits
  * mapped to Latin, so "ايفون" and "آيفون" reach the same entry.
  */
-import { CATEGORY_SURFACES, categoryHref } from "@/lib/categories";
+import { CATEGORY_SURFACES } from "@/lib/categories";
+import {
+  departmentCategoryHref,
+  departmentCopy,
+  departmentHref,
+  departmentLabel,
+  departmentText,
+  isDepartmentSlug,
+  type DepartmentSlug,
+} from "@/lib/department-copy";
+import { departmentOf } from "@/lib/departments";
 import type { Locale } from "@/lib/i18n";
 
 export type SuggestionKind = "product" | "brand" | "category";
@@ -226,9 +236,32 @@ function scoreEntry(query: string, entry: IndexEntry): number {
   return best;
 }
 
-function hrefFor(entry: IndexEntry): string {
-  if (entry.kind === "category" && entry.slug) return categoryHref(entry.slug);
-  return `/results?q=${encodeURIComponent(entry.en)}`;
+/**
+ * The department a suggestion belongs to, when it is unambiguous. A brand that
+ * spans departments (Samsung, LG) claims none; a product the index names
+ * directly does, and so does a category.
+ */
+function departmentOfEntry(entry: IndexEntry): DepartmentSlug | null {
+  if (entry.kind === "category" && entry.slug) return departmentOf(entry.slug);
+  if (entry.kind !== "product") return null;
+  const text = entry.en.toLowerCase();
+  if (/\b(nivea|sunscreen|cetaphil|cream|cleanser|serum|lipstick|perfume|shampoo)\b/.test(text)) return "beauty-care";
+  if (/\b(rice|oil)\b/.test(text)) return "groceries";
+  if (/\b(sofa|bed|dining table|mattress)\b/.test(text)) return "home-furniture";
+  return "electronics";
+}
+
+function hrefFor(entry: IndexEntry, dept: DepartmentSlug | null): string {
+  const entryDept = departmentOfEntry(entry);
+  if (entry.kind === "category" && entry.slug) {
+    // The canonical category address is the department-scoped one; a scoped
+    // suggestion stays inside the department the shopper is already in.
+    const department = dept ?? entryDept;
+    return department ? departmentCategoryHref(department, entry.slug) : departmentHref("home");
+  }
+  const params = new URLSearchParams({ q: entry.en });
+  if (dept) params.set("dept", dept);
+  return `/results?${params.toString()}`;
 }
 
 /**
@@ -241,12 +274,17 @@ export function suggest(
   rawQuery: string,
   locale: Locale,
   limit = 8,
+  dept: DepartmentSlug | null = null,
 ): Suggestion[] {
   const query = foldForSuggest(rawQuery ?? "");
   if (query.length < 2) return [];
+  const scope = isDepartmentSlug(dept ?? "") ? (dept as DepartmentSlug) : null;
 
   const scored = SUGGESTION_INDEX.map((entry) => ({ entry, score: scoreEntry(query, entry) }))
     .filter((row) => row.score > 0)
+    // A scoped completion only offers what lives in that department; under All
+    // every department is offered and the label says which one it is in.
+    .filter((row) => scope === null || departmentOfEntry(row.entry) === scope)
     .sort((a, b) => b.score - a.score);
 
   if (scored.length === 0) return [];
@@ -254,12 +292,20 @@ export function suggest(
   const out: Suggestion[] = [];
   const seen = new Set<string>();
   const push = (entry: IndexEntry) => {
-    const href = hrefFor(entry);
+    const href = hrefFor(entry, scope);
     if (seen.has(href)) return;
     seen.add(href);
+    const entryDept = departmentOfEntry(entry);
+    const label = locale === "ar" ? entry.ar : entry.en;
+    const name = entryDept ? departmentLabel(entryDept, locale) : null;
     out.push({
       kind: entry.kind,
-      label: locale === "ar" ? entry.ar : entry.en,
+      // "air fryer — in Electronics": under All a completion says which
+      // department it lands in; inside a department the box already says it.
+      label:
+        scope === null && name
+          ? departmentText(departmentCopy(locale).suggestionIn, { label, name })
+          : label,
       query: entry.en,
       href,
     });

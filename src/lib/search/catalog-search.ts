@@ -28,14 +28,17 @@
 import type { CatalogDb } from "@/lib/catalog/db";
 import { kwd3ToFils } from "@/lib/catalog/kwd";
 import { validatedDrops, type ValidatedDrop } from "@/lib/catalog/validated-price";
-import { CATEGORY_SURFACES, categoryMatchesTitle } from "@/lib/categories";
+import { departmentBySlug, departmentOf } from "@/lib/departments";
+import { isDepartmentSlug, TILE_DEPARTMENTS } from "@/lib/department-copy";
 import { renditionUrl } from "@/lib/images/paths";
 import type { MatchReason, ProductScope } from "@/types/product";
 import {
   browseCandidateRows,
   candidateRows,
   categoryCandidateRows,
+  departmentCounts,
   type CandidateRow,
+  type DepartmentScope,
   SEARCH_CANDIDATE_LIMIT,
   SEARCH_MODEL_CANDIDATE_LIMIT,
   SEARCH_OFFER_MAX_AGE_HOURS,
@@ -98,6 +101,8 @@ export interface CatalogSearchProduct {
   titleAr: string | null;
   brand: string | null;
   categorySlug: string | null;
+  /** The department the catalog category derives to ("other" when unplaced). */
+  department: string;
   familyId: string | null;
   popularity: number;
   /** Structured attributes the source published (storage, colour, size). */
@@ -122,6 +127,10 @@ export interface CatalogSearchProduct {
   brandMatch: boolean;
   identityHit: boolean;
   relevance: number;
+  /** 1 when the card is in the predicted department (All only), else 0. */
+  departmentRank: number;
+  /** 1 when the card is in the category the query named, else 0. */
+  categoryRank: number;
 }
 
 export type CatalogSearchSort = "relevance" | "price" | "drop" | "stores";
@@ -135,6 +144,15 @@ export interface CatalogSearchOptions {
   now: Date;
   limit?: number;
   sort?: CatalogSearchSort;
+  /** The department the shopper scoped to ("grocery"), or null for All. */
+  dept?: string | null;
+}
+
+/** One department chip under All: the department and how many matches it holds. */
+export interface DepartmentChip {
+  slug: string;
+  label: { en: string; ar: string };
+  count: number;
 }
 
 export interface CatalogSearchResult {
@@ -146,6 +164,12 @@ export interface CatalogSearchResult {
   brand: string | null;
   category: string | null;
   accessoryQuery: boolean;
+  /** The department scope this answer was read under, or null for All. */
+  department: { slug: string; label: { en: string; ar: string } } | null;
+  /** The department the query most likely wants, or null when unclear. */
+  predictedDepartment: string | null;
+  /** Per-department match counts for the All chips row (empty when scoped). */
+  departments: DepartmentChip[];
   /** The store the shopper named, when the query was store-scoped. */
   retailer: { slug: string; name: string } | null;
   /** The structured constraints actually applied to the shelf, or null. */
@@ -192,6 +216,8 @@ interface SearchAttempt {
   /** True for a store-only query's own catalogue. */
   storeShelf: boolean;
   label: SearchRelaxation | null;
+  /** The department scope for this attempt's candidate SQL, or null for All. */
+  department: DepartmentScope;
 }
 
 /** One candidate read, plus the comparison side each row belongs to. */
@@ -300,16 +326,12 @@ async function imageRows(db: CatalogDb, ids: readonly string[]): Promise<Map<str
   return map;
 }
 
-/** The curated category membership guard for a generic shelf query. A category
- *  listing reads the catalog's own category link, so it needs no title test. */
-function inCategoryIntent(query: SearchQuery, title: string): boolean {
-  if (!query.category) return true;
-  // The shopper asked for an accessory ("phone case", "laptop stand"): the
-  // category membership guard would reject the accessory itself.
-  if (query.accessoryQuery) return true;
-  const surface = CATEGORY_SURFACES.find((c) => c.slug === query.category);
-  if (!surface) return true;
-  return categoryMatchesTitle(title, surface);
+/** The category the query named, as a ranking fact on the candidate's own
+ *  catalog category. A title regex is not consulted: the card and the facets
+ *  report the database category, so ranking must use the same notion. */
+function categoryRankOf(query: SearchQuery, categorySlug: string | null): number {
+  if (!query.category) return 0;
+  return categorySlug === query.category ? 1 : 0;
 }
 
 function offerOf(row: OfferRow, drop: { wasPriceKwd: string; dropPercent: number } | undefined): CatalogSearchOffer {
@@ -391,15 +413,25 @@ function relaxationLabel(variant: SearchQuery, full: SearchQuery): SearchRelaxat
  * answered from the whole catalog rather than painting the store's empty shelf.
  * A store-only query ("quadra") never widens: that store's own catalogue is
  * the honest answer.
+ *
+ * A department scope rides every reading. The category listing is skipped when
+ * the shelf's category is outside the department: a Grocery scope must not
+ * answer "air fryer" from the Electronics shelf, and the department's own
+ * browse shelf is the honest fallback instead.
  */
-function buildAttempts(query: SearchQuery, base: string, retailer: RetailerScope | null): SearchAttempt[] {
+function buildAttempts(
+  query: SearchQuery,
+  base: string,
+  retailer: RetailerScope | null,
+  department: DepartmentScope,
+): SearchAttempt[] {
   if (retailer?.storeOnly) {
-    return [{ query, retailerId: retailer.id, shelf: null, storeShelf: true, label: null }];
+    return [{ query, retailerId: retailer.id, shelf: null, storeShelf: true, label: null, department }];
   }
   const scoped = retailer?.id ?? null;
   const relaxations = relaxedQueries(base, query);
   const attempts: SearchAttempt[] = [
-    { query, retailerId: scoped, shelf: null, storeShelf: false, label: null },
+    { query, retailerId: scoped, shelf: null, storeShelf: false, label: null, department },
   ];
   for (const variant of relaxations) {
     attempts.push({
@@ -408,16 +440,20 @@ function buildAttempts(query: SearchQuery, base: string, retailer: RetailerScope
       shelf: null,
       storeShelf: false,
       label: relaxationLabel(variant, query),
+      department,
     });
   }
   const shelf = query.category ?? query.shelfCategory;
-  if (shelf) {
+  const shelfInDepartment =
+    shelf !== null && (department === null || departmentOf(shelf) === department);
+  if (shelf && shelfInDepartment) {
     attempts.push({
       query: shelfQuery(query, shelf),
       retailerId: scoped,
       shelf,
       storeShelf: false,
       label: "category",
+      department,
     });
   }
   if (scoped) {
@@ -428,15 +464,17 @@ function buildAttempts(query: SearchQuery, base: string, retailer: RetailerScope
         shelf: null,
         storeShelf: false,
         label: variant === query ? "store" : relaxationLabel(variant, query),
+        department,
       });
     }
-    if (shelf) {
+    if (shelf && shelfInDepartment) {
       attempts.push({
         query: shelfQuery(query, shelf),
         retailerId: null,
         shelf,
         storeShelf: false,
         label: "category",
+        department,
       });
     }
   }
@@ -446,6 +484,7 @@ function buildAttempts(query: SearchQuery, base: string, retailer: RetailerScope
     shelf: null,
     storeShelf: false,
     label: "browse",
+    department,
   });
   return attempts;
 }
@@ -507,6 +546,8 @@ async function rankAttempt(
   sort: CatalogSearchSort,
   limit: number,
   clock: SearchClock,
+  /** The department the query most likely wants (All only); its cards lead. */
+  predictedDepartment: string | null,
 ): Promise<{ products: CatalogSearchProduct[]; applied: QueryConstraints | null }> {
   const ids = candidates.rows.map((row) => row.id);
   const offers = await clock.run("offers", () => offerRows(db, ids, now, attempt.retailerId));
@@ -535,17 +576,6 @@ async function rankAttempt(
   for (const row of candidates.rows) {
     const productOffers = offersByProduct.get(row.id);
     if (!productOffers || productOffers.length === 0) continue;
-    // A comparison, a category listing and the browse shelf already scope
-    // their own rows; only a plain term search needs the title membership
-    // guard.
-    if (
-      !attempt.shelf &&
-      attempt.label !== "browse" &&
-      attempt.query.comparison === null &&
-      !inCategoryIntent(attempt.query, row.title_en)
-    ) {
-      continue;
-    }
     // The stored flag is the catalog's own decision; the title classifier
     // stays as the fallback for rows the backfill has not reached yet.
     const accessory = row.accessory || isAccessoryProduct(row.title_en);
@@ -582,6 +612,7 @@ async function rankAttempt(
       titleAr: row.title_ar,
       brand: row.brand,
       categorySlug: row.category_slug,
+      department: departmentOf(row.category_slug),
       familyId: row.family_id,
       popularity: asNumber(row.popularity),
       specs: row.attributes ?? {},
@@ -602,6 +633,11 @@ async function rankAttempt(
       brandMatch,
       identityHit: row.identity_hit,
       relevance,
+      departmentRank:
+        predictedDepartment !== null && departmentOf(row.category_slug) === predictedDepartment
+          ? 1
+          : 0,
+      categoryRank: categoryRankOf(attempt.query, row.category_slug),
     });
   }
 
@@ -638,17 +674,34 @@ async function candidatesFor(
 ): Promise<CandidateSet> {
   if (attempt.storeShelf) {
     return {
-      rows: await storeCandidateRows(db, attempt.retailerId as string, now, candidateLimit),
+      rows: await storeCandidateRows(
+        db,
+        attempt.retailerId as string,
+        now,
+        candidateLimit,
+        attempt.department,
+      ),
       sideOf: null,
       sides: 0,
     };
   }
   if (attempt.label === "browse") {
-    return { rows: await browseCandidateRows(db, now, SEARCH_CANDIDATE_LIMIT), sideOf: null, sides: 0 };
+    return {
+      rows: await browseCandidateRows(db, now, SEARCH_CANDIDATE_LIMIT, attempt.department),
+      sideOf: null,
+      sides: 0,
+    };
   }
   if (attempt.shelf) {
     return {
-      rows: await categoryCandidateRows(db, attempt.shelf, now, candidateLimit, attempt.retailerId),
+      rows: await categoryCandidateRows(
+        db,
+        attempt.shelf,
+        now,
+        candidateLimit,
+        attempt.retailerId,
+        attempt.department,
+      ),
       sideOf: null,
       sides: 0,
     };
@@ -660,7 +713,9 @@ async function candidatesFor(
     // brand field is not reliable enough to hide a side's product ("Sony
     // Bravia" TVs are stored under a different brand label).
     const sets = await Promise.all(
-      comparison.map((side) => candidateRows(db, buildSearchQuery(side), null, candidateLimit)),
+      comparison.map((side) =>
+        candidateRows(db, buildSearchQuery(side), null, candidateLimit, true, attempt.department),
+      ),
     );
     const sideOf = new Map<string, number>();
     const rows: CandidateRow[] = [];
@@ -686,10 +741,44 @@ async function candidatesFor(
       brandFilter,
       attempt.label === null ? candidateLimit : Math.min(candidateLimit, 120),
       allowTrigram,
+      attempt.department,
     ),
     sideOf: null,
     sides: 0,
   };
+}
+
+/**
+ * The department the query most likely wants, from the query's own intent
+ * first and the candidate distribution second. A model or brand query has no
+ * category word, so the distribution is what knows "iphone" is Electronics; a
+ * shelf word ("air fryer") names its department directly.
+ */
+function predictedDepartmentOf(
+  query: SearchQuery,
+  counts: readonly { department: string; count: number }[],
+): string | null {
+  const byIntent = query.category ? departmentOf(query.category) : null;
+  if (byIntent && byIntent !== "other") return byIntent;
+  const top = [...counts].sort((a, b) => b.count - a.count)[0];
+  return top && top.count > 0 && isDepartmentSlug(top.department) ? top.department : null;
+}
+
+/** The All chips row, predicted department first, then by match count. */
+function departmentChipsOf(
+  counts: readonly { department: string; count: number }[],
+  predicted: string | null,
+): DepartmentChip[] {
+  const chips: DepartmentChip[] = [];
+  for (const count of counts) {
+    if (count.count <= 0 || !isDepartmentSlug(count.department)) continue;
+    const department = departmentBySlug(count.department);
+    if (!department) continue;
+    chips.push({ slug: department.slug, label: department.name, count: count.count });
+  }
+  return chips.sort(
+    (a, b) => Number(b.slug === predicted) - Number(a.slug === predicted) || b.count - a.count,
+  );
 }
 
 /**
@@ -709,7 +798,26 @@ export async function searchCatalog(
   const retailer = await clock.run("scope", () => detectRetailerScope(db, options.query));
   const base = retailer ? retailer.remainder : options.query;
   const query = buildSearchQuery(base);
-  const attempts = buildAttempts(query, base, retailer);
+
+  // The department scope is the product's catalog category, read in SQL on
+  // every candidate source. An unknown slug is All, never a guessed scope.
+  const requestedDept = String(options.dept ?? "").trim().toLowerCase();
+  const dept = isDepartmentSlug(requestedDept) ? requestedDept : null;
+  const departmentScope: DepartmentScope = dept;
+
+  // The All chips come from one grouped query over the same FTS the candidate
+  // SQL uses; a scoped search has no chips (the scope is the chip).
+  const counts =
+    dept === null && query.tsquery.length > 0
+      ? await clock.run("departments", () =>
+          // The chips are a convenience, never the answer: a host whose search
+          // columns are mid-migration still serves the shelf without them.
+          departmentCounts(db, query, now, TILE_DEPARTMENTS.map((d) => d.slug), SEARCH_RESULT_LIMIT).catch(() => []),
+        )
+      : [];
+  const predictedDepartment = dept ?? predictedDepartmentOf(query, counts);
+
+  const attempts = buildAttempts(query, base, retailer, departmentScope);
 
   const brandFilters = new Map<string, string | null>();
   let served: ServedShelf | null = null;
@@ -730,7 +838,16 @@ export async function searchCatalog(
       candidatesFor(db, attempt, brandFilter, now, candidateLimit),
     );
     if (candidates.rows.length === 0) continue;
-    const ranked = await rankAttempt(db, attempt, candidates, now, sort, limit, clock);
+    const ranked = await rankAttempt(
+      db,
+      attempt,
+      candidates,
+      now,
+      sort,
+      limit,
+      clock,
+      predictedDepartment,
+    );
     const answer: ServedShelf = { attempt, products: ranked.products, applied: ranked.applied };
     if (!firstAnswer) firstAnswer = answer;
     if (ranked.products.length > 0) {
@@ -744,6 +861,7 @@ export async function searchCatalog(
   const products = chosen?.products ?? [];
   const scopedRetailer =
     retailer && (chosen === null || chosen.attempt.retailerId === retailer.id) ? retailer : null;
+  const department = departmentBySlug(dept);
 
   return {
     query: options.query,
@@ -753,13 +871,16 @@ export async function searchCatalog(
     brand: resultQuery.brand,
     category: resultQuery.category,
     accessoryQuery: resultQuery.accessoryQuery,
+    department: department ? { slug: department.slug, label: department.name } : null,
+    predictedDepartment,
+    departments: counts.length > 0 ? departmentChipsOf(counts, predictedDepartment) : [],
     retailer: scopedRetailer ? { slug: scopedRetailer.slug, name: scopedRetailer.name } : null,
     constraints: chosen?.applied ?? null,
     expansions: resultQuery.expansions,
     relaxed: chosen?.attempt.label ?? null,
     total: products.length,
     products,
-    facets: facetsOf(products),
+    facets: facetsOf(products, dept),
     sorts: ["relevance", "price", "drop", "stores"],
     timings: clock.finish(),
   };

@@ -81,7 +81,14 @@ export function modelBrandMatchOf(query: SearchQuery, brand: string | null): boo
   return brand.toLowerCase().startsWith(query.modelBrand.toLowerCase());
 }
 
-/** Device cards before accessory cards; then the query's own relevance. */
+/**
+ * Device cards before accessory cards; then the query's own relevance.
+ *
+ * Under All the predicted department leads (the board's "iphone never opens on
+ * groceries"), then the category the shopper named, then the device/accessory
+ * order. An explicit sort (price, drop, stores) is the shopper's own choice and
+ * is not re-grouped by department.
+ */
 export function sortProducts(
   products: CatalogSearchProduct[],
   sort: CatalogSearchSort,
@@ -97,7 +104,9 @@ export function sortProducts(
       return sorted.sort((a, b) => b.storeCount - a.storeCount || Number(a.lowestPriceKwd) - Number(b.lowestPriceKwd) || a.id.localeCompare(b.id));
     default:
       return sorted.sort((a, b) => {
+        if (b.departmentRank !== a.departmentRank) return b.departmentRank - a.departmentRank;
         if (!accessoryQuery && a.isAccessory !== b.isAccessory) return a.isAccessory ? 1 : -1;
+        if (b.categoryRank !== a.categoryRank) return b.categoryRank - a.categoryRank;
         return (
           b.relevance - a.relevance ||
           b.storeCount - a.storeCount ||

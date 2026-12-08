@@ -37,10 +37,27 @@ describe("home autocomplete — H-03", () => {
     expect(rows.some((row) => row.query === "Washing machine")).toBe(true);
   });
 
-  it("routes a category suggestion to its browse page", () => {
+  it("routes a category suggestion to its department-scoped page", () => {
     const rows = suggest("tv", "en");
     const category = rows.find((row) => row.kind === "category");
-    expect(category?.href).toMatch(/^\/c\//);
+    expect(category?.href).toBe("/d/electronics/tv");
+  });
+
+  it("says which department a completion lands in under All", () => {
+    const rows = suggest("air", "en");
+    const airfryer = rows.find((row) => row.kind === "product" && /air fryer/i.test(row.label));
+    expect(airfryer?.label).toBe("Air fryer — in Electronics");
+  });
+
+  it("scopes completions to a department and keeps the scope on the link", () => {
+    const rows = suggest("air", "en", 8, "electronics");
+    expect(rows.length).toBeGreaterThan(0);
+    expect(rows.every((row) => row.href.includes("dept=electronics") || row.href.startsWith("/d/electronics/"))).toBe(true);
+    expect(rows.some((row) => /Grocery/i.test(row.label))).toBe(false);
+  });
+
+  it("offers nothing from another department when scoped", () => {
+    expect(suggest("nivea", "en", 8, "groceries")).toEqual([]);
   });
 
   it("routes a product or brand suggestion to a search", () => {

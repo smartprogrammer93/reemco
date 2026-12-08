@@ -8,6 +8,7 @@ import ResultsStructuredData from "@/components/ResultsStructuredData";
 // last-good shelf (shelf time, age, missing lanes, same-query re-check).
 import { Suspense } from "react";
 import { getResultsSource } from "@/lib/results/data";
+import { isDepartmentSlug } from "@/lib/department-copy";
 import type { AdapterTelemetry, LiveSearchResult, LiveSearchStages } from "@/lib/collect/live-search";
 // REEA-1261 AC-1/AC-2 — the exact-model card folded into every served
 // snapshot: the same stored last observation the PDP seeds with, and the
@@ -368,6 +369,12 @@ export default async function ResultsPage({
   // render-output clock, so no purity directive is needed here.
   const queryId = randomUUID();
   const page = sanitizePage(params.page);
+  // The department scope the shopper picked (`?dept=grocery`): it rides the
+  // catalog read, every paging link and the next-batch endpoint, so paging,
+  // sort, facets, infinite scroll and Back all keep it.
+  const deptParam = Array.isArray(params.dept) ? params.dept[0] : params.dept;
+  const deptKey = (deptParam ?? "").trim().toLowerCase();
+  const dept = isDepartmentSlug(deptKey) ? deptKey : null;
   // REEA-170 — optional country selection (`?c=`); null keeps today's behavior.
   // REEA-280 — with no explicit param the default is the persisted market
   // choice from the language-preference cookie, then the coarse
@@ -487,6 +494,7 @@ export default async function ResultsPage({
   const staged = await getResultsSource(query, {
     refresh: hint.refresh,
     locale,
+    dept,
     retiredLanes,
     readmittedLanes,
     collapseStages: botServe,

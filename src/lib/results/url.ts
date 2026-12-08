@@ -10,6 +10,7 @@
 import { localeHref } from "@/lib/locale-url";
 import { withProbe } from "@/lib/probe-carry";
 import type { Locale } from "@/components/ds/format";
+import type { DepartmentSlug } from "@/lib/department-copy";
 import type { ResultSort, ResultsView } from "./view";
 
 export function resultsHref(input: {
@@ -20,9 +21,12 @@ export function resultsHref(input: {
   filters?: Record<string, string[]>;
   showOutOfStock?: boolean;
   probe?: string | null;
+  /** The department scope; it survives every paging/sort/filter link. */
+  dept?: DepartmentSlug | null;
 }): string {
   const params = new URLSearchParams();
   if (input.query) params.set("q", input.query);
+  if (input.dept) params.set("dept", input.dept);
   if (input.page !== undefined && input.page > 1) params.set("page", String(input.page));
   if (input.sort !== undefined && input.sort !== "relevance") params.set("sort", input.sort);
   for (const [id, values] of Object.entries(input.filters ?? {})) {
@@ -40,10 +44,14 @@ export function resultsHref(input: {
  * `page`.
  */
 export function resultsBatchEndpoint(
-  view: Pick<ResultsView, "locale" | "query" | "sort" | "activeFilters" | "showOutOfStock" | "probe">,
+  view: Pick<
+    ResultsView,
+    "locale" | "query" | "sort" | "activeFilters" | "showOutOfStock" | "probe" | "dept"
+  >,
 ): string {
   const params = new URLSearchParams({ surface: "results" });
   if (view.query) params.set("q", view.query);
+  if (view.dept) params.set("dept", view.dept);
   if (view.sort !== "relevance") params.set("sort", view.sort);
   for (const [id, values] of Object.entries(view.activeFilters)) {
     if (values.length > 0) params.set(id, values.join(","));

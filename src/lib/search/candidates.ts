@@ -8,6 +8,12 @@
  * Every source answers from Reemco's own Postgres catalog: no retailer fetch,
  * no live fan-out. The freshness window is applied in SQL so an offer older
  * than 48 h can never reach a card.
+ *
+ * The department scope is a SQL predicate on every source, not a filter over
+ * the served 200: a shopper who picks Grocery must reach grocery products that
+ * the unscoped candidate window would have crowded out. The predicate is the
+ * product's catalog category (`categories.slug`), the same category the card
+ * and the facets report.
  */
 import type { CatalogDb } from "@/lib/catalog/db";
 import type { SearchQuery } from "./query";
@@ -48,6 +54,21 @@ export interface CandidateRow {
 const CANDIDATE_COLUMNS = `p.id, p.slug, p.title_en, coalesce(p.display_title, p.title_en) as display_title, p.accessory, p.title_ar, p.brand,
             c.slug as category_slug, p.family_id, p.popularity, p.attributes`;
 
+const KUWAIT_RETAILER = `r.enabled and r.country = 'KW' and r.currency = 'KWD'`;
+
+/**
+ * The department scope as a SQL predicate on the product's own department id
+ * (kept by the tree trigger and indexed). `null` (All) states the guard as a
+ * constant so the planner keeps the unscoped plan.
+ */
+function departmentGuard(department: string | null, param: string): string {
+  if (department === null) return "true";
+  return `p.department_id = (select id from categories where slug = ${param})`;
+}
+
+/** A department slug to bind, or null for All. */
+export type DepartmentScope = string | null;
+
 /**
  * Exact candidates: full-text and identity lookup only. The trigram fallback
  * is a SECOND query, run only when this one is empty, so a typo can still
@@ -60,6 +81,7 @@ export async function exactCandidateRows(
   query: SearchQuery,
   brandFilter: string | null,
   candidateLimit: number,
+  department: DepartmentScope = null,
 ): Promise<CandidateRow[]> {
   const params: unknown[] = [];
   const bind = (value: unknown): string => {
@@ -86,6 +108,7 @@ export async function exactCandidateRows(
     : "false";
   const brandParam = bind(brandFilter);
   const brandGuard = `(${brandParam}::text is null or lower(p.brand) = lower(${brandParam}) or lower(p.brand) like lower(${brandParam}) || ' %')`;
+  const deptParam = department === null ? "" : bind(department);
   const { rows } = await db.query<CandidateRow>(
     `select ${CANDIDATE_COLUMNS},
             ${ftsRank} as fts_rank,
@@ -96,6 +119,7 @@ export async function exactCandidateRows(
       where p.status = 'active'
         and (${ftsCondition} or ${identity})
         and ${brandGuard}
+        and ${departmentGuard(department, deptParam)}
       order by
         (${ftsRank} * 8 + case when ${identity} then 2 else 0 end) desc,
         p.id
@@ -110,22 +134,32 @@ export async function trigramCandidateRows(
   db: CatalogDb,
   query: SearchQuery,
   brandFilter: string | null,
+  department: DepartmentScope = null,
 ): Promise<CandidateRow[]> {
   if (query.normalized.length < 3) return [];
-  const brandGuard = `($2::text is null or lower(p.brand) = lower($2) or lower(p.brand) like lower($2) || ' %')`;
+  const params: unknown[] = [];
+  const bind = (value: unknown): string => {
+    params.push(value);
+    return `$${params.length}`;
+  };
+  const textParam = bind(query.normalized);
+  const brandParam = bind(brandFilter);
+  const brandGuard = `(${brandParam}::text is null or lower(p.brand) = lower(${brandParam}) or lower(p.brand) like lower(${brandParam}) || ' %')`;
+  const deptParam = department === null ? "" : bind(department);
   const { rows } = await db.query<CandidateRow>(
     `select ${CANDIDATE_COLUMNS},
             0::float as fts_rank,
-            similarity(p.search_text, $1) as trgm_sim,
+            similarity(p.search_text, ${textParam}) as trgm_sim,
             false as identity_hit
        from products p
        left join categories c on c.id = p.category_id
       where p.status = 'active'
-        and p.search_text % $1
+        and p.search_text % ${textParam}
         and ${brandGuard}
-      order by similarity(p.search_text, $1) desc, p.id
-      limit $3`,
-    [query.normalized, brandFilter, Math.min(SEARCH_CANDIDATE_LIMIT, 120)],
+        and ${departmentGuard(department, deptParam)}
+      order by similarity(p.search_text, ${textParam}) desc, p.id
+      limit ${bind(Math.min(SEARCH_CANDIDATE_LIMIT, 120))}`,
+    params,
   );
   return rows;
 }
@@ -150,21 +184,27 @@ export async function legacyCandidateRows(
   query: SearchQuery,
   brandFilter: string | null,
   candidateLimit: number,
+  department: DepartmentScope = null,
 ): Promise<CandidateRow[]> {
   const tokens = [...new Set(query.tokens.filter((token) => token.length >= 2))].slice(0, 6);
   if (tokens.length === 0) return [];
-  const tokenConditions = tokens.map(
-    (_, index) =>
-      `(p.title_en ilike '%' || $${index + 1} || '%' or coalesce(p.title_ar, '') ilike '%' || $${index + 1} || '%' or coalesce(p.brand, '') ilike '%' || $${index + 1} || '%')`,
-  );
-  const modelParam = tokens.length + 1;
-  const brandParam = tokens.length + 2;
-  const limitParam = tokens.length + 3;
+  const params: unknown[] = [];
+  const bind = (value: unknown): string => {
+    params.push(value);
+    return `$${params.length}`;
+  };
+  const tokenConditions = tokens.map((token) => {
+    const param = bind(token);
+    return `(p.title_en ilike '%' || ${param} || '%' or coalesce(p.title_ar, '') ilike '%' || ${param} || '%' or coalesce(p.brand, '') ilike '%' || ${param} || '%')`;
+  });
+  const modelParam = bind(query.modelTokens);
   const identity = `exists (
     select 1 from product_identities i
-     where i.product_id = p.id and i.normalized = any($${modelParam}::text[])
+     where i.product_id = p.id and i.normalized = any(${modelParam}::text[])
   )`;
-  const brandGuard = `($${brandParam}::text is null or lower(p.brand) = lower($${brandParam}) or lower(p.brand) like lower($${brandParam}) || ' %')`;
+  const brandParam = bind(brandFilter);
+  const brandGuard = `(${brandParam}::text is null or lower(p.brand) = lower(${brandParam}) or lower(p.brand) like lower(${brandParam}) || ' %')`;
+  const deptParam = department === null ? "" : bind(department);
   const { rows } = await db.query<CandidateRow>(
     `select ${CANDIDATE_COLUMNS},
             0::float as fts_rank, 0::float as trgm_sim,
@@ -174,9 +214,10 @@ export async function legacyCandidateRows(
       where p.status = 'active'
         and ((${tokenConditions.join(" and ")}) or ${identity})
         and ${brandGuard}
+        and ${departmentGuard(department, deptParam)}
       order by p.popularity desc, p.id
-      limit $${limitParam}`,
-    [...tokens, query.modelTokens, brandFilter, candidateLimit],
+      limit ${bind(candidateLimit)}`,
+    params,
   );
   return rows;
 }
@@ -191,13 +232,16 @@ export async function candidateRows(
    *  is a whole-catalog similarity scan, and repeating it per rung is what
    *  made a zero query cost seconds. */
   allowTrigram = true,
+  department: DepartmentScope = null,
 ): Promise<CandidateRow[]> {
   try {
-    const exact = await exactCandidateRows(db, query, brandFilter, candidateLimit);
+    const exact = await exactCandidateRows(db, query, brandFilter, candidateLimit, department);
     if (exact.length > 0 || !allowTrigram) return exact;
-    return await trigramCandidateRows(db, query, brandFilter);
+    return await trigramCandidateRows(db, query, brandFilter, department);
   } catch (error) {
-    if (isMissingSearchSchema(error)) return legacyCandidateRows(db, query, brandFilter, candidateLimit);
+    if (isMissingSearchSchema(error)) {
+      return legacyCandidateRows(db, query, brandFilter, candidateLimit, department);
+    }
     throw error;
   }
 }
@@ -210,25 +254,35 @@ export async function storeCandidateRows(
   retailerId: string,
   now: Date,
   candidateLimit: number,
+  department: DepartmentScope = null,
 ): Promise<CandidateRow[]> {
+  const params: unknown[] = [];
+  const bind = (value: unknown): string => {
+    params.push(value);
+    return `$${params.length}`;
+  };
+  const retailerParam = bind(retailerId);
+  const nowParam = bind(now.toISOString());
+  const deptParam = department === null ? "" : bind(department);
   const { rows } = await db.query<CandidateRow>(
     `select ${CANDIDATE_COLUMNS},
             0::float as fts_rank, 0::float as trgm_sim, false as identity_hit
        from products p
        left join categories c on c.id = p.category_id
       where p.status = 'active'
+        and ${departmentGuard(department, deptParam)}
         and exists (
           select 1 from offers o
             join retailers r on r.id = o.retailer_id
            where o.product_id = p.id
              and o.in_stock
              and o.price_available
-             and r.id = $1
-             and o.fetched_at > $2::timestamptz - interval '${SEARCH_OFFER_MAX_AGE_HOURS} hours'
+             and r.id = ${retailerParam}
+             and o.fetched_at > ${nowParam}::timestamptz - interval '${SEARCH_OFFER_MAX_AGE_HOURS} hours'
         )
       order by p.popularity desc, p.id
-      limit $3`,
-    [retailerId, now.toISOString(), candidateLimit],
+      limit ${bind(candidateLimit)}`,
+    params,
   );
   return rows;
 }
@@ -242,57 +296,121 @@ export async function categoryCandidateRows(
   now: Date,
   candidateLimit: number,
   retailerId: string | null,
+  department: DepartmentScope = null,
 ): Promise<CandidateRow[]> {
+  const params: unknown[] = [];
+  const bind = (value: unknown): string => {
+    params.push(value);
+    return `$${params.length}`;
+  };
+  const slugParam = bind(categorySlug);
+  const retailerParam = bind(retailerId);
+  const nowParam = bind(now.toISOString());
+  const deptParam = department === null ? "" : bind(department);
   const { rows } = await db.query<CandidateRow>(
     `select ${CANDIDATE_COLUMNS},
             0::float as fts_rank, 0::float as trgm_sim, false as identity_hit
        from products p
        join categories c on c.id = p.category_id
       where p.status = 'active'
-        and c.slug = $1
+        and c.slug = ${slugParam}
+        and ${departmentGuard(department, deptParam)}
         and exists (
           select 1 from offers o
             join retailers r on r.id = o.retailer_id
            where o.product_id = p.id
              and o.in_stock
              and o.price_available
-             and r.enabled and r.country = 'KW' and r.currency = 'KWD'
-             and ($2::uuid is null or r.id = $2::uuid)
-             and o.fetched_at > $3::timestamptz - interval '${SEARCH_OFFER_MAX_AGE_HOURS} hours'
+             and ${KUWAIT_RETAILER}
+             and (${retailerParam}::uuid is null or r.id = ${retailerParam}::uuid)
+             and o.fetched_at > ${nowParam}::timestamptz - interval '${SEARCH_OFFER_MAX_AGE_HOURS} hours'
         )
       order by p.popularity desc, p.id
-      limit $4`,
-    [categorySlug, retailerId, now.toISOString(), candidateLimit],
+      limit ${bind(candidateLimit)}`,
+    params,
   );
   return rows;
 }
 
 /** The browse shelf: every product the catalog can sell right now, most-viewed
  *  first. The last resort for a query whose words the catalog does not carry —
- *  a shopper sees real Kuwait offers, never an empty page. */
+ *  a shopper sees real Kuwait offers, never an empty page. Scoped to the
+ *  department, it is the department's own shelf. */
 export async function browseCandidateRows(
   db: CatalogDb,
   now: Date,
   candidateLimit: number,
+  department: DepartmentScope = null,
 ): Promise<CandidateRow[]> {
+  const params: unknown[] = [];
+  const bind = (value: unknown): string => {
+    params.push(value);
+    return `$${params.length}`;
+  };
+  const nowParam = bind(now.toISOString());
+  const deptParam = department === null ? "" : bind(department);
   const { rows } = await db.query<CandidateRow>(
     `select ${CANDIDATE_COLUMNS},
             0::float as fts_rank, 0::float as trgm_sim, false as identity_hit
        from products p
        left join categories c on c.id = p.category_id
       where p.status = 'active'
+        and ${departmentGuard(department, deptParam)}
         and exists (
           select 1 from offers o
             join retailers r on r.id = o.retailer_id
            where o.product_id = p.id
              and o.in_stock
              and o.price_available
-             and r.enabled and r.country = 'KW' and r.currency = 'KWD'
-             and o.fetched_at > $1::timestamptz - interval '${SEARCH_OFFER_MAX_AGE_HOURS} hours'
+             and ${KUWAIT_RETAILER}
+             and o.fetched_at > ${nowParam}::timestamptz - interval '${SEARCH_OFFER_MAX_AGE_HOURS} hours'
         )
       order by p.popularity desc, p.id
-      limit $2`,
-    [now.toISOString(), candidateLimit],
+      limit ${bind(candidateLimit)}`,
+    params,
   );
   return rows;
+}
+
+export interface DepartmentCount {
+  department: string;
+  count: number;
+}
+
+/**
+ * The All-chips counts: one grouped query over the same FTS the candidate SQL
+ * uses, grouped by the department its catalog category derives to. A product
+ * whose category is Other is not a chip (Other is not a tile).
+ *
+ * The count is capped at the served card limit: a chip must never promise more
+ * cards than a scoped search can paint.
+ */
+export async function departmentCounts(
+  db: CatalogDb,
+  query: SearchQuery,
+  now: Date,
+  departmentSlugs: readonly string[],
+  cap: number,
+): Promise<DepartmentCount[]> {
+  if (query.tsquery.length === 0 || departmentSlugs.length === 0) return [];
+  const { rows } = await db.query<{ department: string; count: number | string }>(
+    `select d.slug as department, least(count(*), $4::int)::int as count
+       from products p
+       join categories d on d.id = p.department_id
+      where p.status = 'active'
+        and d.slug = any($2::text[])
+        and p.search_vector @@ to_tsquery('simple', $1)
+        and exists (
+          select 1 from offers o
+            join retailers r on r.id = o.retailer_id
+           where o.product_id = p.id
+             and o.in_stock
+             and o.price_available
+             and ${KUWAIT_RETAILER}
+             and o.fetched_at > $3::timestamptz - interval '${SEARCH_OFFER_MAX_AGE_HOURS} hours'
+        )
+      group by d.slug`,
+    [query.tsquery, departmentSlugs, now.toISOString(), cap],
+  );
+  return rows.map((row) => ({ department: row.department, count: Number(row.count) || 0 }));
 }

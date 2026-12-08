@@ -59,6 +59,9 @@ function normalizedOf(product: CatalogSearchProduct): NormalizedProduct {
     productScope: product.scope,
     matchReason: product.matchReason,
     scope: scopeOf(product),
+    // The card's category is the catalog's own category, never a title regex.
+    ...(product.categorySlug ? { categorySlug: product.categorySlug } : {}),
+    ...(product.department ? { department: product.department } : {}),
     // Every row came from a Kuwait retailer with a fresh in-stock offer.
     marketTier: "in_market",
     // The card quotes every store that carries this product, in stock or
@@ -92,6 +95,9 @@ export function catalogSnapshot(result: CatalogSearchResult): LiveSearchResult {
     products,
     notes: [],
     catalog: true,
+    department: result.department,
+    predictedDepartment: result.predictedDepartment,
+    departmentChips: result.departments,
     ...(newestMs !== undefined
       ? { collectedAt: new Date(newestMs).toISOString(), collectedAtEpochMs: newestMs }
       : {}),

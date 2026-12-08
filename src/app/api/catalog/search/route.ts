@@ -15,6 +15,7 @@ import {
   SEARCH_RESULT_LIMIT,
   type CatalogSearchSort,
 } from "@/lib/search/catalog-search";
+import { isDepartmentSlug } from "@/lib/department-copy";
 import { serverTimingHeader } from "@/lib/search/search-timing";
 
 export const dynamic = "force-dynamic";
@@ -33,6 +34,9 @@ export async function GET(request: Request) {
   if (query.length === 0) {
     return NextResponse.json({ ok: false, error: "q is required" }, { status: 400 });
   }
+  // An unknown department is All, never a guessed scope.
+  const deptRaw = (search.get("dept") ?? "").trim().toLowerCase();
+  const dept = isDepartmentSlug(deptRaw) ? deptRaw : null;
   const sortRaw = search.get("sort") ?? "relevance";
   const sort = SORTS.includes(sortRaw as CatalogSearchSort)
     ? (sortRaw as CatalogSearchSort)
@@ -52,6 +56,7 @@ export async function GET(request: Request) {
       now: new Date(),
       sort,
       limit,
+      dept,
     });
     // The server side of a catalog search, readable off the wire. `/results`
     // runs this same `searchCatalog` call, so this header is the page's query

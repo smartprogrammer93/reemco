@@ -29,6 +29,8 @@ export type ResultsSourceOptions = {
   readmittedLanes?: string[];
   collapseStages?: boolean;
   deadlineMs?: number;
+  /** The department scope for a catalog read ('/grocery'), or null for All. */
+  dept?: string | null;
 };
 
 function singleStage(snapshot: LiveSearchResult, serveKind: ServeKind = "warm"): LiveSearchStages {
@@ -59,6 +61,7 @@ export async function getResultsSource(
       query,
       now,
       limit: SEARCH_RESULT_LIMIT,
+      dept: opts.dept ?? null,
     });
     // The page cannot set a response header once the shell has streamed, so
     // its query cost is one structured log line instead: the same phases the
