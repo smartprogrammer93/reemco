@@ -5,8 +5,8 @@
  * is independent; no identifiers are created, stored, or reused (AC-3).
  * Failures are silently dropped — instrumentation must never break UX.
  */
-import type { EventType } from "@/lib/events";
-import { CTR_EVENT_TYPES, MAX_EVENTS_PER_REQUEST, V1_EVENT_TYPES } from "@/lib/events";
+import type { EventType } from "@/lib/event-types";
+import { CTR_EVENT_TYPES, MAX_EVENTS_PER_REQUEST, V1_EVENT_TYPES } from "@/lib/event-types";
 import { isBotUserAgent } from "@/lib/bot-ua";
 
 export type ClientEvent = {

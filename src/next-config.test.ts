@@ -112,7 +112,6 @@ describe("REEA-1395 external stylesheet delivery", () => {
       // rule (CSS coverage of the served page: 69 B of 51 KB), so it ships
       // globals.css alone too; those assertions live in
       // reea1286-css-split.test.ts.
-      "src/app/product/loading.tsx",
       "src/app/about/page.tsx",
       "src/app/privacy/page.tsx",
       "src/app/contact/page.tsx",

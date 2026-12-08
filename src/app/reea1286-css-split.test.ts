@@ -101,7 +101,6 @@ const SURFACE_ROUTES = [
   "src/app/about/page.tsx",
   "src/app/privacy/page.tsx",
   "src/app/contact/page.tsx",
-  "src/app/product/loading.tsx",
 ];
 
 /**
@@ -110,7 +109,10 @@ const SURFACE_ROUTES = [
  * coverage of the served page matched 69 B of that 51 KB sheet, so the route
  * imports globals.css alone — a second render-blocking request bought no style.
  */
-const GLOBALS_ONLY_ROUTES = ["src/app/product/[productId]/page.tsx"];
+const GLOBALS_ONLY_ROUTES = [
+  "src/app/product/[productId]/page.tsx",
+  "src/app/product/loading.tsx",
+];
 
 describe("REEA-1286 — results stylesheet keeps the shelf contract", () => {
   it("both stylesheets are balanced", () => {

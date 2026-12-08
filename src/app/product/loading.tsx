@@ -22,8 +22,9 @@ function SkeletonCard({ tall }: { tall?: boolean }) {
 
 import { getStrings } from "@/lib/i18n";
 import { resolveRequestLocale } from "@/lib/i18n-server";
-import "../surfaces.css";
-// REEA-1395 — external app sheet, imported after surfaces.css for cascade order.
+// The skeleton's classes (.skeleton-card, .skeleton-block, .pulse-bar,
+// .meta-stamp) all resolve in globals.css; surfaces.css matched nothing here,
+// so the route's CSS bundle carries one render-blocking sheet, not two.
 import "../globals.css";
 
 export default async function ProductLoading() {
