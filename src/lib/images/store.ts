@@ -83,6 +83,8 @@ export interface ImageFetchOptions {
   resolve?: AddressResolver;
   timeoutMs?: number;
   maxBytes?: number;
+  /** The page the image is loaded on, when the retailer edge checks it. */
+  referer?: string;
 }
 
 export class ImageStoreError extends Error {
@@ -127,9 +129,49 @@ async function readCapped(response: Response, cap: number): Promise<Buffer> {
 }
 
 /**
+ * Cookies a retailer's edge set for its image host, replayed as a browser
+ * would. Cloudflare answers a datacenter egress with HTTP 403 on the image
+ * path and sets `__cf_bm`; the box can fetch the same photo once that cookie
+ * is presented. The jar is per process and per host, never shared across
+ * retailers.
+ */
+const imageCookieJar = new Map<string, Map<string, string>>();
+
+function cookieHeaderFor(host: string): string | undefined {
+  const jar = imageCookieJar.get(host);
+  if (!jar || jar.size === 0) return undefined;
+  return [...jar.entries()].map(([name, value]) => `${name}=${value}`).join("; ");
+}
+
+function rememberCookies(host: string, response: Response): void {
+  let entries: string[] = [];
+  try {
+    entries = response.headers.getSetCookie?.() ?? [];
+  } catch {
+    entries = [];
+  }
+  if (entries.length === 0) {
+    const single = response.headers.get("set-cookie");
+    if (single) entries = [single];
+  }
+  if (entries.length === 0) return;
+  const jar = imageCookieJar.get(host) ?? new Map<string, string>();
+  for (const entry of entries) {
+    const pair = entry.split(";")[0];
+    const index = pair.indexOf("=");
+    if (index <= 0) continue;
+    const name = pair.slice(0, index).trim();
+    const value = pair.slice(index + 1).trim();
+    if (name) jar.set(name, value);
+  }
+  imageCookieJar.set(host, jar);
+}
+
+/**
  * Download one image. Redirects are followed by hand so every hop passes the
  * public-address guard; the body is capped while it streams, so a lying
- * content-length cannot blow the worker's memory.
+ * content-length cannot blow the worker's memory. A 403 from an edge that
+ * just set a cookie is retried once with that cookie.
  */
 export async function fetchImageBytes(
   rawUrl: string,
@@ -141,11 +183,17 @@ export async function fetchImageBytes(
   const maxBytes = options.maxBytes ?? IMAGE_MAX_SOURCE_BYTES;
 
   let url = await assertPublicImageUrl(rawUrl, resolve);
+  let cookieRetryUsed = false;
   for (let hop = 0; hop <= IMAGE_MAX_REDIRECTS; hop++) {
+    const cookie = cookieHeaderFor(url.hostname);
+    const headers: Record<string, string> = cookie
+      ? { ...IMAGE_REQUEST_HEADERS, cookie }
+      : { ...IMAGE_REQUEST_HEADERS };
+    if (options.referer) headers.referer = options.referer;
     let response: Response;
     try {
       response = await fetchImpl(url.toString(), {
-        headers: IMAGE_REQUEST_HEADERS,
+        headers,
         redirect: "manual",
         cache: "no-store",
         signal: AbortSignal.timeout(Math.max(1, timeoutMs)),
@@ -153,6 +201,15 @@ export async function fetchImageBytes(
     } catch (error) {
       const reason = error instanceof Error && error.name === "TimeoutError" ? "timeout" : "network";
       throw new ImageStoreError(reason);
+    }
+    rememberCookies(url.hostname, response);
+
+    // A bot-scored edge sets its cookie on the refusal; present it once.
+    if (response.status === 403 && !cookieRetryUsed && cookieHeaderFor(url.hostname)) {
+      await response.body?.cancel().catch(() => {});
+      cookieRetryUsed = true;
+      hop -= 1;
+      continue;
     }
 
     if (response.status >= 300 && response.status < 400) {
@@ -316,6 +373,8 @@ export interface ImageStoreOptions extends ImageFetchOptions {
   imageUrlAliases?: Readonly<Record<string, Readonly<Record<string, string>>>>;
   /** Per-retailer image-URL moves (host and path), keyed by retailer slug. */
   imageUrlRewrites?: Readonly<Record<string, (url: string) => string | null>>;
+  /** Per-retailer page URLs to send as the image Referer, keyed by slug. */
+  imageReferers?: Readonly<Record<string, string>>;
 }
 
 /**
@@ -346,7 +405,11 @@ export async function storeImageRow(
   const log = options.log;
   const fetchUrl = imageFetchUrlFor(row.source_url, row.retailer_slug, options);
   try {
-    const { bytes, contentType } = await fetchImageBytes(fetchUrl, options);
+    const referer = options.imageReferers?.[row.retailer_slug];
+    const { bytes, contentType } = await fetchImageBytes(
+      fetchUrl,
+      referer ? { ...options, referer } : options,
+    );
     const rendered = await renderAndWrite(bytes, contentType, options.dir ?? imageDir());
     const renditions = rendered.renditions;
     const total = Object.values(renditions).reduce((sum, value) => sum + value, 0);

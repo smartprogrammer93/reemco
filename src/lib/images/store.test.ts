@@ -243,6 +243,50 @@ describe("P1.6 — a broken source fails loudly and is retried a bounded number 
     expect(afterThird.rows[0].last_error).toBe("not-an-image");
   });
 
+  it("retries a 403 once with the cookie the edge just set", async () => {
+    const imageId = await addImage("https://www.ikea.com/kw/en/images/products/sofa_s5.jpg");
+    let calls = 0;
+    const fetchMock = vi.fn(async (_url: string, init?: RequestInit) => {
+      calls += 1;
+      if (calls === 1) {
+        return new Response(new Uint8Array(Buffer.from("<html>blocked</html>")), {
+          status: 403,
+          headers: {
+            "content-type": "text/html",
+            "set-cookie": "__cf_bm=abc123; Path=/; HttpOnly; Secure",
+          },
+        });
+      }
+      expect((init?.headers as Record<string, string>).cookie).toContain("__cf_bm=abc123");
+      return response(await photo());
+    });
+    const result = await processPendingImages(db, {
+      batchSize: 5,
+      dir,
+      fetchImpl: fetchMock,
+      resolve: publicResolver,
+    });
+    expect(result.stored).toBe(1);
+    const row = await db.query<{ status: string }>("select status from images where id = $1", [imageId]);
+    expect(row.rows[0].status).toBe("stored");
+  });
+
+  it("sends the retailer's page as the image Referer", async () => {
+    await addImage("https://www.ikea.com/kw/en/images/products/sofa_s5.jpg");
+    const fetchMock = vi.fn(async (_url: string, init?: RequestInit) => {
+      expect((init?.headers as Record<string, string>).referer).toBe("https://www.ikea.com/kw/en");
+      return response(await photo());
+    });
+    const result = await processPendingImages(db, {
+      batchSize: 5,
+      dir,
+      fetchImpl: fetchMock,
+      resolve: publicResolver,
+      imageReferers: { blink: "https://www.ikea.com/kw/en" },
+    });
+    expect(result.stored).toBe(1);
+  });
+
   it("stores a real photo whose CDN labels it application/octet-stream", async () => {
     const imageId = await addImage("https://media.6media.me/media/catalog/product/octet.png");
     const result = await processPendingImages(db, {
