@@ -140,16 +140,56 @@ export async function mergeTitleTwins(
     families += 1;
     list.sort((a, b) => b.stores - a.stores || b.offers - a.offers);
     const attrs = list.map((row) => attrsById.get(row.id) ?? matchAttributes(row.title_en));
+    // A generic title ("Heinz Tomato Ketchup") states no axis, but its offers
+    // do; the split pass separates those by capacity. Merging on the title
+    // alone would fold them back, so the pair is refused when the offers'
+    // stated axes disagree — the same invariant the acceptance SQL checks.
+    const { rows: offerAxes } = await db.query<{
+      product_id: string;
+      axes: Record<string, unknown> | null;
+    }>(`select product_id, axes from offers where product_id = any($1::uuid[])`, [
+      list.map((row) => row.id),
+    ]);
+    const axesByProduct = new Map<string, Record<string, string[]>>();
+    for (const row of offerAxes) {
+      const axes = row.axes ?? {};
+      const set = axesByProduct.get(row.product_id) ?? {};
+      for (const key of ["capacity", "storage", "model", "screen", "pack"]) {
+        const value = String(axes[key] ?? "");
+        if (value === "") continue;
+        set[key] = [...(set[key] ?? []), value];
+      }
+      set.bundle = [...(set.bundle ?? []), String(axes.bundle ?? "false")];
+      axesByProduct.set(row.product_id, set);
+    }
+    const axisCompatible = (aId: string, bId: string): boolean => {
+      const a = axesByProduct.get(aId) ?? {};
+      const b = axesByProduct.get(bId) ?? {};
+      for (const key of ["capacity", "storage", "model", "screen", "pack", "bundle"]) {
+        if (new Set([...(a[key] ?? []), ...(b[key] ?? [])]).size > 1) return false;
+      }
+      return true;
+    };
     const mergedRows = new Set<string>();
     for (let i = 0; i < list.length; i += 1) {
       if (mergedRows.has(list[i].id)) continue;
       for (let j = i + 1; j < list.length; j += 1) {
         if (mergedRows.has(list[j].id)) continue;
+        if (!axisCompatible(list[i].id, list[j].id)) continue;
         if (joinBlock({ title: list[i].title_en }, { title: list[j].title_en }) !== null) continue;
         if (!sameSkuForCatalog(attrs[i], attrs[j])) continue;
         moved += await mergeProductRows(db, list[i].id, list[j].id);
         mergedRows.add(list[j].id);
         merged += 1;
+        // The owner now holds the orphan's offers; carry their stated axes so
+        // a later pair is checked against the whole card, not the old row.
+        const ownerAxes = axesByProduct.get(list[i].id) ?? {};
+        const orphanAxes = axesByProduct.get(list[j].id) ?? {};
+        for (const key of Object.keys(orphanAxes)) {
+          ownerAxes[key] = [...new Set([...(ownerAxes[key] ?? []), ...(orphanAxes[key] ?? [])])];
+        }
+        axesByProduct.set(list[i].id, ownerAxes);
+        axesByProduct.delete(list[j].id);
       }
     }
   }

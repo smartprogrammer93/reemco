@@ -71,12 +71,25 @@ async function store(retailerId: string, item: RawProduct) {
   return storeRawProduct(db, { retailerId, runId: run }, item);
 }
 
-async function insertOffer(productId: string, retailerId: string, externalId: string, price: string) {
+async function insertOffer(
+  productId: string,
+  retailerId: string,
+  externalId: string,
+  price: string,
+  axes?: Record<string, unknown>,
+) {
   await db.query(
     `insert into offers
-       (retailer_id, product_id, external_id, source_url, price_kwd, in_stock, fetched_at)
-     values ($1, $2, $3, $4, $5, true, now())`,
-    [retailerId, productId, externalId, `https://retailer.example/${externalId}`, price],
+       (retailer_id, product_id, external_id, source_url, price_kwd, in_stock, fetched_at, axes)
+     values ($1, $2, $3, $4, $5, true, now(), $6::jsonb)`,
+    [
+      retailerId,
+      productId,
+      externalId,
+      `https://retailer.example/${externalId}`,
+      price,
+      JSON.stringify(axes ?? {}),
+    ],
   );
 }
 
@@ -172,6 +185,21 @@ describe("mergeTitleTwins", () => {
          from offers o join products p on p.id = o.product_id and p.status = 'active'`,
     );
     expect(rows[0]?.stores).toBe(2);
+  });
+
+  it("does not fold two generic rows whose offers state different capacities", async () => {
+    const a = await seedRow(xciteId, "Heinz Tomato Ketchup", "x-1");
+    const b = await seedRow(astoreId, "Heinz Tomato Ketchup", "a-1");
+    await db.query("update offers set axes = $1::jsonb where product_id = $2", [
+      JSON.stringify({ capacity: "400g" }),
+      a,
+    ]);
+    await db.query("update offers set axes = $1::jsonb where product_id = $2", [
+      JSON.stringify({ capacity: "600g" }),
+      b,
+    ]);
+    const result = await mergeTitleTwins(db);
+    expect(result.merged).toBe(0);
   });
 
   it("does not fold a different colour", async () => {
