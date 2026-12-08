@@ -610,7 +610,11 @@ export function useInfiniteBatches<T>(options: Options<T>): InfiniteBatches<T> {
       if (settle !== undefined) window.clearTimeout(settle);
       if (release !== undefined) window.clearTimeout(release);
       stopRestore?.();
-      remember();
+      // No blanket write on unmount: a router remount during a Back can
+      // unmount a mount that never found a saved offset (it mounted before
+      // the address was set), and writing its initial scroll here would
+      // overwrite the real saved offset under the grown address. The settle,
+      // the product-tap flush and pagehide/visibility already persist it.
     };
   }, []);
 

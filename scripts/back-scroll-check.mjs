@@ -153,6 +153,27 @@ async function rowHeight(page) {
   });
 }
 
+/** Let any batch already in flight finish, so the resting offset the pager
+ *  saves is the one the check measures. A batch that paints between the
+ *  scroll-to-bottom and the settle would otherwise leave the saved offset at
+ *  the pre-growth position while the check reads the post-growth one. */
+async function waitForStableCards(page, stableMs = 1_500, timeoutMs = 15_000) {
+  const started = Date.now();
+  let last = await cardCount(page);
+  let stableSince = Date.now();
+  while (Date.now() - started < timeoutMs) {
+    await sleep(300);
+    const now = await cardCount(page);
+    if (now !== last) {
+      last = now;
+      stableSince = Date.now();
+    } else if (Date.now() - stableSince >= stableMs) {
+      return now;
+    }
+  }
+  return last;
+}
+
 async function runCase(browser, surface, pass, tap = "grid", repeat = 0) {
   const url = `${BASE}${pass.prefix}${surface.path}`;
   const caseName = `${surface.name}-${pass.name}${tap === "last" ? "-last" : ""}${repeat > 0 ? `-r${repeat}` : ""}`;
@@ -180,6 +201,7 @@ async function runCase(browser, surface, pass, tap = "grid", repeat = 0) {
     }
     await waitForCards(page);
     const grown = await loadBatches(page, LOADS);
+    await waitForStableCards(page);
     const cardsBefore = await cardCount(page);
     if (grown < 1 || cardsBefore < 13) {
       return {
