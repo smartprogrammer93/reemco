@@ -23,7 +23,7 @@ import {
 import { resolveRequestLocale } from "@/lib/i18n-server";
 import { localeAlternates } from "@/lib/locale-url";
 import { siteOrigin } from "@/lib/site-origin";
-import "../../globals.css";
+import "../../../globals.css";
 
 /**
  * `/d/<dept>/<category>` — the department-scoped category page (Departments
