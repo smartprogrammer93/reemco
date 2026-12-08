@@ -153,10 +153,10 @@ async function getSharedBrowser(): Promise<{ browser: BrowserLike; context: Cont
         const executablePath = await sparticuz.executablePath();
         // Mirror the app container's PROVEN arg set 1 exactly: drop the
         // serverless single-process/zygote pair and the in-process GPU, keep
-        // the rest of the package's flags, and add `--disable-dev-shm-usage`
-        // (the ingest /dev/shm is the Docker 64 MiB default). The app's browser
-        // paints the same storefronts with this shape; the stripped GPU set
-        // (arg set 2) is what died mid-navigation on the Lulu pages.
+        // the rest of the package's flags. The app's browser paints the same
+        // storefronts with this shape. `--disable-dev-shm-usage` is deliberately
+        // NOT added: it moves Chromium's shared memory to the container's small
+        // /tmp tmpfs, and the ingest service already gets a 256 MiB /dev/shm.
         const base = sparticuz.args;
         const noSingle = base.filter(
           (arg) => arg !== "--single-process" && arg !== "--no-zygote" && arg !== "--in-process-gpu",
@@ -164,10 +164,9 @@ async function getSharedBrowser(): Promise<{ browser: BrowserLike; context: Cont
         const args = [
           ...noSingle,
           "--disable-gpu",
-          "--disable-dev-shm-usage",
           "--blink-settings=imagesEnabled=false",
           "--renderer-process-limit=1",
-          "--js-flags=--max-old-space-size=512",
+          "--js-flags=--max-old-space-size=192",
           "--window-size=1024,768",
         ];
         const browser = (await chromium.launch({
