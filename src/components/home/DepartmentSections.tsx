@@ -31,6 +31,40 @@ export async function DepartmentSections({ locale }: { locale: Locale }) {
       {visible.map((section) => {
         const name = departmentLabel(section.slug, locale);
         const href = departmentHref(section.slug);
+        const counts = (
+          <span className="text-[12.5px] leading-[1.4] text-ink-subtle">
+            <bdi>
+              {departmentText(copy.storeCount, { count: section.storeCount })}
+              {" · "}
+              {departmentText(copy.productCount, { count: section.productCount })}
+            </bdi>
+          </span>
+        );
+        // A department with counts but no validated drop or trending row is a
+        // directory entry, not an empty section: one compact line, no hole.
+        if (section.deals.length === 0 && section.trending.length === 0) {
+          return (
+            <section key={section.slug} aria-labelledby={`home-dept-${section.slug}-title`}>
+              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line pb-2">
+                <div className="flex min-w-0 flex-wrap items-baseline gap-x-3 gap-y-1">
+                  <h2
+                    id={`home-dept-${section.slug}-title`}
+                    className="text-[16px] font-semibold leading-[1.3] text-ink md:text-[18px]"
+                  >
+                    <bdi>{name}</bdi>
+                  </h2>
+                  {counts}
+                </div>
+                <LocaleLink
+                  href={href}
+                  className="inline-flex min-h-11 items-center text-[13px] font-semibold text-brand-700 hover:underline dark:text-brand-300"
+                >
+                  {departmentText(copy.seeDepartment, { name })}
+                </LocaleLink>
+              </div>
+            </section>
+          );
+        }
         return (
           <section key={section.slug} aria-labelledby={`home-dept-${section.slug}-title`}>
             <div className="flex flex-wrap items-end justify-between gap-2">
