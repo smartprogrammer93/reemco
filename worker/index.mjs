@@ -287,26 +287,12 @@ async function main() {
     return;
   }
 
-  // Matcher v3 — re-resolve the whole stored catalog once per matcher version.
-  // Runs inside one transaction, so the shelf keeps serving the old catalog
-  // until the rebuild commits. A failed rebuild rolls back and the next worker
-  // start retries it; ingest continues either way.
-  //
   // REEA-1845 — the per-product aggregates are derived, and a worker start is
   // the point where the catalog's rules may have changed under them (the price
-  // rules above, a new matcher version). Rebuild them BEFORE the matcher
-  // rebuild: that runs inside one transaction for hours, and every shopper
-  // surface ranks by this table.
+  // rules above, a new matcher version). Rebuild them before the ingest loop:
+  // every shopper surface ranks by this table. It is one set-based statement,
+  // not the hours-long matcher pass below.
   await rebuildProductStats(db, log);
-  try {
-    const report = await runMatcherRematchIfNeeded(db, { log });
-    if (report) {
-      log("rematch", { before: report.before, after: report.after, items: report.items });
-      await rebuildProductStats(db, log);
-    }
-  } catch (error) {
-    log("rematch-skipped", { error: error instanceof Error ? error.message : String(error) });
-  }
   log("worker-started", { sources: sources.length });
   // This process is the only long-running ingest worker, so a `running` run or
   // job here was left by a killed predecessor. Close the run as partial so
@@ -329,6 +315,29 @@ async function main() {
   };
   process.on("SIGTERM", () => stop("SIGTERM"));
   process.on("SIGINT", () => stop("SIGINT"));
+
+  // Matcher — re-resolve the whole stored catalog once per matcher version.
+  // It runs CONCURRENTLY with ingest, like the image and enrichment tasks: a
+  // full pass takes hours, and awaiting it before the queue froze every price
+  // for those hours. The pass commits in small chunks, stops between chunks on
+  // SIGTERM, and resumes from its cursor on the next start; the swap then
+  // re-resolves the offers that arrived while it ran.
+  const rematchTask = (async () => {
+    try {
+      const report = await runMatcherRematchIfNeeded(db, { log, signal: shutdown.signal });
+      if (report) {
+        log("rematch", {
+          before: report.before,
+          after: report.after,
+          items: report.items,
+          reResolved: report.re_resolved,
+        });
+        await rebuildProductStats(db, log);
+      }
+    } catch (error) {
+      log("rematch-skipped", { error: error instanceof Error ? error.message : String(error) });
+    }
+  })();
 
   // One polite fetcher per retailer for the life of the process. Without this,
   // every claimed job started a fresh budget and a queue of refresh jobs burst
@@ -454,6 +463,7 @@ async function main() {
 
   await imageTask;
   await enrichmentTask;
+  await rematchTask;
   await db.close();
 }
 

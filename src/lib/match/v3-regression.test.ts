@@ -18,7 +18,7 @@ import { SHOPIFY_POLITENESS } from "@/lib/retailers/politeness";
 import type { RawProduct } from "@/lib/retailers/types";
 import { matchAttributes, sameSkuForCatalog, isVariantOf } from "@/lib/match/attributes";
 import { codesAgree, normalizeIdentity } from "@/lib/match/identity";
-import { integrityViolations, rematchCatalog } from "@/lib/match/rematch";
+import { integrityViolations, rematchCatalog, rematchPreRebuildOffers } from "@/lib/match/rematch";
 import { isBundleTitle, variantAxesConflict, variantAxesOf } from "@/lib/match/variant";
 
 let db: PgliteDb;
@@ -236,7 +236,7 @@ describe("catalog rebuild", () => {
       [eight.productId],
     );
 
-    const report = await rematchCatalog(db);
+    const report = (await rematchCatalog(db))!;
     // The stale row is evidence about a catalog that no longer exists; the
     // set-based price rules own the rebuilt catalog's price flags.
     const pendingOutliers = await db.query<{ count: number }>(
@@ -301,7 +301,7 @@ describe("catalog rebuild", () => {
       ],
     );
 
-    const report = await rematchCatalog(db);
+    const report = (await rematchCatalog(db))!;
     // The count is cumulative: the committed chunk resolved one item, so a
     // resume that re-ran everything would report 3. Only the row after the
     // cursor was resolved, and the row the committed chunk assigned keeps its
@@ -312,5 +312,62 @@ describe("catalog rebuild", () => {
       [cursor.retailer_id, cursor.external_id],
     );
     expect(kept.rows[0]?.product_id).toBe(keptProductId);
+  });
+
+  it("stops between chunks on a deploy signal without swapping", async () => {
+    await store(blinkId, raw("Samsung Washer - 8kg / 1400 rpm / White"));
+    await store(quadraId, raw("Samsung Washer LED 11 kg 700 rpm Black Caviar"));
+    const controller = new AbortController();
+    controller.abort();
+    const report = await rematchCatalog(db, { signal: controller.signal });
+    expect(report).toBeNull();
+    // The committed progress stays: the replacement worker resumes from it.
+    const state = await db.query<{ report: { status: string }; items: number }>(
+      "select report, items from matcher_state where id = 'catalog'",
+    );
+    expect(state.rows[0]?.report.status).toBe("running");
+    expect(state.rows[0]?.items).toBe(0);
+    // Nothing was swapped: the offers still point at the products they had.
+    const rows = await db.query<{ product_id: string }>("select product_id from offers");
+    expect(new Set(rows.rows.map((row) => row.product_id)).size).toBe(2);
+  });
+
+  it("moves an offer that arrived while the pass ran into the rebuilt catalog", async () => {
+    await store(blinkId, raw("Samsung Washer - 8kg / 1400 rpm / White", { priceKwd: "144.000" }));
+    const report = (await rematchCatalog(db))!;
+    expect(report.status).toBe("ok");
+    const rebuilt = await db.query<{ product_id: string }>("select product_id from offers");
+    const rebuiltId = rebuilt.rows[0]?.product_id;
+    // The ingest loop ran while the pass was running, so a second store's
+    // offer was resolved against the catalog the pass replaced. Model it with
+    // a product created before the pass, plus the offer and its raw payload.
+    const late = await db.query<{ id: string }>(
+      `insert into products (slug, title_en, brand, created_at)
+       values ('pre-rebuild-washer', 'Samsung Washer 8kg White', 'Samsung', now() - interval '2 hours')
+       returning id`,
+    );
+    const lateId = late.rows[0]?.id ?? "";
+    await db.query(
+      `insert into offers (retailer_id, product_id, external_id, source_url, price_kwd, in_stock, fetched_at)
+       values ($1, $2, 'late-1', 'https://quadra.example/1', 145.000, true, now())`,
+      [quadraId, lateId],
+    );
+    const payload = raw("Samsung Washer - 8kg / 1400 rpm / White", {
+      externalId: "late-1",
+      sourceUrl: "https://quadra.example/1",
+      priceKwd: "145.000",
+    });
+    await db.query(
+      `insert into raw_offers (retailer_id, external_id, source_url, payload, fetched_at)
+       values ($1, 'late-1', 'https://quadra.example/1', $2::jsonb, now())`,
+      [quadraId, JSON.stringify(payload)],
+    );
+    const moved = await rematchPreRebuildOffers(db, {});
+    expect(moved.items).toBe(1);
+    const after = await db.query<{ product_id: string }>(
+      "select product_id from offers where retailer_id = $1 and external_id = 'late-1'",
+      [quadraId],
+    );
+    expect(after.rows[0]?.product_id).toBe(rebuiltId);
   });
 });

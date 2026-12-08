@@ -53,6 +53,9 @@ export interface RematchReport {
   first_error: string | null;
   auto_resolved: number;
   violations: IntegrityCounts;
+  /** Offers ingested during the pass and moved into the rebuilt catalog after
+   *  the swap. */
+  re_resolved?: number;
   error?: string;
 }
 
@@ -108,10 +111,19 @@ export async function matcherState(db: CatalogDb): Promise<StateRow | null> {
   return rows[0] ?? null;
 }
 
+/** Options shared by the rebuild entry points. `signal` lets a deploy stop the
+ *  pass between chunks instead of waiting hours for it: the committed cursor
+ *  stays in matcher_state, so the replacement process resumes from there. */
+export interface RematchOptions {
+  log?: (message: string, data?: Record<string, unknown>) => void;
+  signal?: AbortSignal;
+  force?: boolean;
+}
+
 /** Run the rebuild when the stored catalog predates the current matcher. */
 export async function runMatcherRematchIfNeeded(
   db: CatalogDb,
-  options: { log?: (message: string, data?: Record<string, unknown>) => void; force?: boolean } = {},
+  options: RematchOptions = {},
 ): Promise<RematchReport | null> {
   const state = await matcherState(db);
   if (!options.force && state && state.version >= MATCHER_VERSION && state.report?.status === "ok") {
@@ -328,10 +340,90 @@ async function rebuildChunk(db: CatalogDb, batch: RawRow[], cursor: { retailer: 
   });
 }
 
+/** An offer that arrived while the rebuild ran was resolved by the ingest loop
+ *  against the catalog the pass replaces: ingest cannot wait hours for a swap.
+ *  After the swap those rows still point at a product that was not rebuilt.
+ *  Re-resolve them into the rebuilt catalog in small committed chunks. Offers
+ *  that arrive after the swap resolve into the rebuilt catalog on their own,
+ *  so the set shrinks and the catalog converges without holding ingest. */
+export async function rematchPreRebuildOffers(
+  db: CatalogDb,
+  options: RematchOptions,
+): Promise<{ items: number; chunks: number; errors: number }> {
+  const log = options.log ?? (() => {});
+  let items = 0;
+  let chunks = 0;
+  let errors = 0;
+  // Two walks: a row that keeps failing keeps its old product, and a late
+  // ingest may add one behind the cursor. Bounded so a stubborn row cannot
+  // hold the swap's tail forever.
+  for (let round = 0; round < 2; round += 1) {
+    let cursorRetailer = ZERO_UUID;
+    let cursorExternal = "";
+    for (;;) {
+      if (options.signal?.aborted) return { items, chunks, errors };
+      const { rows: batch } = await db.query<RawRow>(
+        `select distinct on (o.retailer_id, o.external_id)
+                o.retailer_id, o.external_id, ro.payload
+           from offers o
+           join products p on p.id = o.product_id
+           join raw_offers ro
+             on ro.retailer_id = o.retailer_id and ro.external_id = o.external_id
+          where p.rebuild_version is distinct from $1
+            and (o.retailer_id, o.external_id) > ($2::uuid, $3::text)
+          order by o.retailer_id, o.external_id, ro.fetched_at desc
+          limit $4`,
+        [MATCHER_VERSION, cursorRetailer, cursorExternal, BATCH],
+      );
+      if (batch.length === 0) break;
+      const result = await db.transaction(async (tx) => {
+        let done = 0;
+        let failed = 0;
+        for (const row of batch) {
+          cursorRetailer = row.retailer_id;
+          cursorExternal = row.external_id;
+          const raw = rawFromPayload(row.payload);
+          if (!raw) continue;
+          await tx.exec("savepoint rebuild_item");
+          try {
+            const resolved = await resolveCatalogProduct(
+              tx,
+              { retailerId: row.retailer_id, runId: null, rebuildVersion: MATCHER_VERSION },
+              raw,
+            );
+            const axes = JSON.stringify(matchAttributes(raw.title).axes);
+            await tx.query(
+              `update offers set product_id = $1, product_id_next = null, axes = $2::jsonb, updated_at = now()
+                where retailer_id = $3 and external_id = $4`,
+              [resolved.productId, axes, row.retailer_id, row.external_id],
+            );
+            await tx.exec("release savepoint rebuild_item");
+            done += 1;
+          } catch (error) {
+            failed += 1;
+            log("rebuild-delta-item-failed", {
+              retailer: row.retailer_id,
+              external: row.external_id,
+              error: error instanceof Error ? error.message : String(error),
+            });
+            await tx.exec("rollback to savepoint rebuild_item");
+          }
+        }
+        return { done, failed };
+      });
+      items += result.done;
+      errors += result.failed;
+      chunks += 1;
+      if (chunks % 10 === 0) log("rebuild-delta", { items, chunks, errors });
+    }
+  }
+  return { items, chunks, errors };
+}
+
 export async function rematchCatalog(
   db: CatalogDb,
-  options: { log?: (message: string, data?: Record<string, unknown>) => void } = {},
-): Promise<RematchReport> {
+  options: RematchOptions = {},
+): Promise<RematchReport | null> {
   const log = options.log ?? (() => {});
   const state = await matcherState(db);
   const resumeState =
@@ -414,6 +506,16 @@ export async function rematchCatalog(
 
   try {
     for (;;) {
+      // A deploy stops the pass between chunks: the committed cursor stays in
+      // matcher_state and the replacement process resumes from it.
+      if (options.signal?.aborted) {
+        log("rebuild-paused", {
+          items,
+          chunks,
+          cursor: { retailer: cursorRetailer, external: cursorExternal },
+        });
+        return null;
+      }
       const { rows: batch } = await db.query<RawRow>(
         `select distinct on (ro.retailer_id, ro.external_id)
                 ro.retailer_id, ro.external_id, ro.payload
@@ -474,6 +576,21 @@ export async function rematchCatalog(
       await tx.exec("delete from review_queue where status = 'pending' and kind = 'price_outlier'");
     });
 
+    // Offers that arrived while the pass ran were resolved against the catalog
+    // it replaces; move them into the rebuilt catalog now, then retire the
+    // pre-rebuild rows the pass emptied.
+    const delta = await rematchPreRebuildOffers(db, options);
+    try {
+      await db.query(
+        `update products p set status = 'archived'
+          where p.rebuild_version is distinct from $1
+            and not exists (select 1 from offers o where o.product_id = p.id)`,
+        [MATCHER_VERSION],
+      );
+    } catch (error) {
+      log("rebuild-retire-failed", { error: error instanceof Error ? error.message : String(error) });
+    }
+
     // Empty archived rows are housekeeping, not part of the swap: a slow
     // cascade must not roll the catalog back.
     try {
@@ -504,6 +621,7 @@ export async function rematchCatalog(
       first_error: firstError || null,
       auto_resolved: autoResolved,
       violations,
+      re_resolved: delta.items,
     };
     await db.query(
       `insert into matcher_state
@@ -515,7 +633,7 @@ export async function rematchCatalog(
              items = excluded.items, chunks = excluded.chunks`,
       [STATE_ID, MATCHER_VERSION, JSON.stringify(report), items, chunks],
     );
-    log("rebuild-done", { before, after, items, skipped, errors, violations, autoResolved });
+    log("rebuild-done", { before, after, items, skipped, errors, violations, autoResolved, reResolved: delta.items });
     return report;
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
