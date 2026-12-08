@@ -28,9 +28,20 @@ const copy = {
  * The search field is a plain GET form: it prefills the current query so a
  * shopper can refine it without going back to Home, and it works with no JS.
  */
-export function ResultsHeader({ query, locale }: { query: string; locale: Locale }) {
+export function ResultsHeader({
+  query,
+  locale,
+  dept,
+  departmentName,
+}: {
+  query: string;
+  locale: Locale;
+  /** The department scope this result view is in, if the shopper picked one. */
+  dept?: string | null;
+  departmentName?: string | null;
+}) {
   const t = copy[locale];
-  const heading = query.length > 0 ? query : t.all;
+  const heading = query.length > 0 ? query : departmentName ?? t.all;
   return (
     <header className="mb-3">
       <nav aria-label={locale === "ar" ? "مسار التنقل" : "Breadcrumb"} className="mb-2 text-[12px] text-ink-subtle">
@@ -40,6 +51,16 @@ export function ResultsHeader({ query, locale }: { query: string; locale: Locale
         <span aria-hidden className="px-1.5">
           /
         </span>
+        {dept && departmentName ? (
+          <>
+            <a href={localeHref(locale, `/d/${dept}`)} className="hover:text-primary">
+              <bdi>{departmentName}</bdi>
+            </a>
+            <span aria-hidden className="px-1.5">
+              /
+            </span>
+          </>
+        ) : null}
         <span className="text-ink-muted">{query.length > 0 ? query : t.results}</span>
       </nav>
       <h1 className="text-[26px] font-bold leading-[1.15] tracking-[-0.4px] text-ink md:text-[34px]">

@@ -12,6 +12,7 @@ import { ResultsControls } from "./ResultsControls";
 import { ResultsEmpty } from "./ResultsEmpty";
 import { ResultsFacetRail } from "./ResultsFacetRail";
 import { ResultsGrid } from "./ResultsGrid";
+import { DepartmentChips } from "./DepartmentChips";
 
 /**
  * The results body. It awaits the run's finalized snapshot (the same data path
@@ -51,6 +52,7 @@ export async function ResultsBody({
         </div>
       )}
       <div className="min-w-0 flex-1">
+        <DepartmentChips view={view} />
         <p className="text-[12.5px] leading-[1.5] text-ink-subtle">{resultsCountLine(view)}</p>
         <div className="mb-3 mt-2">
           <ResultsControls
@@ -62,6 +64,7 @@ export async function ResultsBody({
             total={view.total}
             showOutOfStock={view.showOutOfStock}
             probe={probe}
+            dept={view.dept}
           />
         </div>
         {view.empty ? (
@@ -82,6 +85,7 @@ export async function ResultsBody({
               filters: view.activeFilters,
               showOutOfStock: view.showOutOfStock,
               probe,
+              dept: view.dept,
             })}
           />
         )}

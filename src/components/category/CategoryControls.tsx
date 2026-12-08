@@ -45,6 +45,7 @@ export function CategoryControls({
     const href = categoryViewHref({
       locale: view.locale,
       slug: view.slug,
+      basePath: view.hrefBase,
       sort: next.sort ?? view.sort,
       filters: next.filters ?? view.activeFilters,
     });
@@ -122,7 +123,7 @@ export function CategoryFacetRail({ view }: { view: CategoryView }) {
         <span className="text-[14px] font-semibold text-ink">{copy.filters}</span>
         {activeCount > 0 && (
           <a
-            href={localeHref(view.locale, categoryViewHref({ locale: view.locale, slug: view.slug, sort: view.sort }))}
+            href={localeHref(view.locale, categoryViewHref({ locale: view.locale, slug: view.slug, basePath: view.hrefBase, sort: view.sort }))}
             className="text-[12px] font-semibold text-brand-700 hover:underline dark:text-brand-300"
           >
             {copy.clear}
@@ -143,6 +144,7 @@ export function CategoryFacetRail({ view }: { view: CategoryView }) {
                 const href = categoryViewHref({
                   locale: view.locale,
                   slug: view.slug,
+                  basePath: view.hrefBase,
                   sort: view.sort,
                   filters: toggleCategoryFacet(view.activeFilters, facet.id, option.value),
                 });

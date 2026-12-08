@@ -10,7 +10,14 @@ import type { CategoryView } from "@/lib/category/view";
  * carries an official-agent warranty — an empty or grey-import-only category
  * must not promise it. Server-rendered so the SEO copy is in the HTML.
  */
-export function CategoryHero({ view }: { view: CategoryView }) {
+export function CategoryHero({
+  view,
+  parent,
+}: {
+  view: CategoryView;
+  /** The department this category sits under, for `/d/<department>/<category>`. */
+  parent?: { label: string; href: string };
+}) {
   const copy = categoryCopy(view.locale);
   return (
     <header className="mt-3">
@@ -22,8 +29,21 @@ export function CategoryHero({ view }: { view: CategoryView }) {
             </LocaleLink>
           </li>
           <li aria-hidden>/</li>
-          <li className="text-ink-muted">{copy.breadcrumb}</li>
-          <li aria-hidden>/</li>
+          {parent ? (
+            <>
+              <li>
+                <LocaleLink href={parent.href} className="hover:text-primary">
+                  <bdi>{parent.label}</bdi>
+                </LocaleLink>
+              </li>
+              <li aria-hidden>/</li>
+            </>
+          ) : (
+            <>
+              <li className="text-ink-muted">{copy.breadcrumb}</li>
+              <li aria-hidden>/</li>
+            </>
+          )}
           <li>
             <bdi className="font-medium text-ink">{view.name}</bdi>
           </li>

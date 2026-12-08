@@ -59,6 +59,7 @@ export function CategoryBody({ view }: { view: CategoryView }) {
               categoryViewHref({
                 locale: view.locale,
                 slug: view.slug,
+                basePath: view.hrefBase,
                 filters: view.activeFilters,
                 sort: view.sort,
               }),

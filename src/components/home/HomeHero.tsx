@@ -23,10 +23,13 @@ export function HomeHero({
   locale,
   probe,
   visual,
+  tiles,
 }: {
   locale: Locale;
   probe?: string | null;
   visual?: ReactNode;
+  /** The department grid, streamed under the search box (departments plan D2). */
+  tiles?: ReactNode;
 }) {
   const copy = homeCopy(locale);
   const ar = locale === "ar";
@@ -50,19 +53,20 @@ export function HomeHero({
             <div className="mt-5 max-w-[640px]">
               <HomeSearch locale={locale} probe={probe} />
             </div>
-            <div className="mt-3 flex flex-wrap gap-2">
-              {copy.chips.map((query) => (
-                <LocaleLink
-                  key={query}
-                  href={`/results?q=${encodeURIComponent(query)}`}
-                  className="inline-flex min-h-11 items-center rounded-pill border border-white/25 bg-white/10 px-4 text-[12.5px] font-medium text-brand-50 transition-colors duration-[120ms] hover:bg-white/20"
-                >
-                  <bdi>{query}</bdi>
-                </LocaleLink>
-              ))}
-            </div>
           </div>
           {visual ? <div className="hidden md:block">{visual}</div> : null}
+        </div>
+        {tiles}
+        <div className="flex flex-wrap gap-2 pb-5 md:pb-7">
+          {copy.chips.map((query) => (
+            <LocaleLink
+              key={query}
+              href={`/results?q=${encodeURIComponent(query)}`}
+              className="inline-flex min-h-11 items-center rounded-pill border border-white/25 bg-white/10 px-4 text-[12.5px] font-medium text-brand-50 transition-colors duration-[120ms] hover:bg-white/20"
+            >
+              <bdi>{query}</bdi>
+            </LocaleLink>
+          ))}
         </div>
       </div>
     </section>

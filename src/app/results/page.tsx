@@ -8,7 +8,7 @@ import ResultsStructuredData from "@/components/ResultsStructuredData";
 // last-good shelf (shelf time, age, missing lanes, same-query re-check).
 import { Suspense } from "react";
 import { getResultsSource } from "@/lib/results/data";
-import { isDepartmentSlug } from "@/lib/department-copy";
+import { departmentLabel, isDepartmentSlug } from "@/lib/department-copy";
 import type { AdapterTelemetry, LiveSearchResult, LiveSearchStages } from "@/lib/collect/live-search";
 // REEA-1261 AC-1/AC-2 — the exact-model card folded into every served
 // snapshot: the same stored last observation the PDP seeds with, and the
@@ -1036,7 +1036,12 @@ export default async function ResultsPage({
           humanProbe={probeHuman}
         />
       ) : null}
-      <ResultsHeader query={query} locale={locale} />
+      <ResultsHeader
+        query={query}
+        locale={locale}
+        dept={dept}
+        departmentName={dept ? departmentLabel(dept, locale) : null}
+      />
       {/* The grid, facets and sorts stream in behind a fixed header: the H1 is
           the first paint (LCP), and the eight-card body replaces the skeleton
           without shifting it. The body reads the same finalized snapshot the

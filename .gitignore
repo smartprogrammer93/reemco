@@ -67,3 +67,6 @@ next-env.d.ts
 
 # REEA-1802 mobile LCP gate result (written by scripts/lcp-gate.mjs)
 /lcp-result.json
+
+# Departments phase-3 flow result (written by scripts/department-flow.mjs)
+/department-flow-result.json

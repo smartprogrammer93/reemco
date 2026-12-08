@@ -76,6 +76,8 @@ export interface TrendingRow {
   /** Distinct stores carrying it with a fresh in-stock offer. */
   storeCount: number;
   imageUrl: string | null;
+  /** The catalog category the product sits in, when it has one. */
+  categorySlug: string | null;
 }
 
 interface TrendingDbRow {
@@ -86,6 +88,7 @@ interface TrendingDbRow {
   from_price_kwd: string;
   store_count: number;
   image_url: string | null;
+  category_slug: string | null;
 }
 
 /**
@@ -105,22 +108,29 @@ export async function readTrendingProducts(
   db: CatalogDb,
   now: Date,
   limit = 5,
+  options: { categorySlugs?: readonly string[] } = {},
 ): Promise<TrendingRow[]> {
+  const slugs = options.categorySlugs?.length ? [...options.categorySlugs] : null;
+  const categoryFilter = slugs
+    ? "and s.category_id in (select id from categories where slug = any($3::text[]))"
+    : "";
   const { rows } = await db.query<TrendingDbRow>(
     `with ranked as (
        select p.id, p.slug, coalesce(p.display_title, p.title_en) as title_en, p.title_ar, p.popularity,
-              s.fresh_store_count, s.lowest_price_kwd
+              s.fresh_store_count, s.lowest_price_kwd, c.slug as category_slug
          from product_stats s
          join products p on p.id = s.product_id
+         left join categories c on c.id = s.category_id
         where p.status = 'active'
           and s.fresh_store_count > 0
           and s.lowest_price_at > $1::timestamptz - make_interval(hours => 48)
+          ${categoryFilter}
         order by s.fresh_store_count desc, p.popularity desc, p.title_en asc
         limit $2::int
      )
      select ranked.id, ranked.slug, ranked.title_en, ranked.title_ar, ranked.popularity,
             ranked.lowest_price_kwd::numeric(12,3)::text as from_price_kwd,
-            ranked.fresh_store_count as store_count, image.url as image_url
+            ranked.fresh_store_count as store_count, ranked.category_slug, image.url as image_url
        from ranked
        left join lateral (
          select case
@@ -134,7 +144,7 @@ export async function readTrendingProducts(
           limit 1
        ) image on true
       order by ranked.fresh_store_count desc, ranked.popularity desc, ranked.title_en asc`,
-    [now.toISOString(), Math.max(1, limit)],
+    slugs ? [now.toISOString(), Math.max(1, limit), slugs] : [now.toISOString(), Math.max(1, limit)],
   );
   return rows.map((row) => ({
     productId: row.id,
@@ -144,5 +154,6 @@ export async function readTrendingProducts(
     fromPriceKwd: row.from_price_kwd,
     storeCount: Number(row.store_count ?? 0),
     imageUrl: row.image_url,
+    categorySlug: row.category_slug,
   }));
 }

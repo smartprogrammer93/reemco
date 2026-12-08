@@ -1,6 +1,6 @@
 "use client";
 
-import { usePathname, useSearchParams } from "next/navigation";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import HeaderMenu from "@/components/HeaderMenu";
 import LocaleLink from "@/components/LocaleLink";
 import LocaleToggle from "@/components/LocaleToggle";
@@ -9,6 +9,13 @@ import { useHydrated } from "@/components/chrome/use-hydrated";
 import { shopperCopy } from "@/lib/shopper-copy";
 import { getStrings, type Locale } from "@/lib/i18n";
 import { localeHref, stripLocalePrefix } from "@/lib/locale-url";
+import { departmentBySlug } from "@/lib/departments";
+import {
+  departmentCopy,
+  departmentLabel,
+  departmentText,
+  TILE_DEPARTMENTS,
+} from "@/lib/department-copy";
 import type { Theme } from "@/lib/theme";
 
 /**
@@ -21,6 +28,11 @@ import type { Theme } from "@/lib/theme";
  *
  * Home carries its search in the hero, so the header omits the field there;
  * every other page gets the field, and on Results the header stays sticky.
+ *
+ * Departments (plan D3): on desktop a department select sits before the field;
+ * at 375 the active scope is a pill inside the field ("in Grocery ×"). Both
+ * follow client-side navigation, so the scope always describes the page the
+ * shopper is on.
  *
  * REEA-1847 — App Router layouts do not re-render on client navigation, so
  * the server-forwarded `x-request-path` used to freeze this header at the
@@ -53,10 +65,12 @@ export default function SiteHeader({
   const initialPath = stripLocalePrefix(
     queryIndex >= 0 ? requestPath.slice(0, queryIndex) : requestPath,
   );
-  const initialQuery = new URLSearchParams(
+  const initialParams = new URLSearchParams(
     queryIndex >= 0 ? requestPath.slice(queryIndex + 1) : "",
-  ).get("q") ?? "";
+  );
+  const initialQuery = initialParams.get("q") ?? "";
 
+  const router = useRouter();
   const hydrated = useHydrated();
   const pathname = usePathname();
   const searchParams = useSearchParams();
@@ -69,9 +83,34 @@ export default function SiteHeader({
   const routeKey = searchKey ? `${pathname ?? ""}?${searchKey}` : pathname ?? "";
   const path = stripLocalePrefix(hydrated ? pathname ?? initialPath : initialPath);
   const query = hydrated ? searchParams?.get("q") ?? initialQuery : initialQuery;
+  const initialDept =
+    initialParams.get("dept") ??
+    (initialPath.startsWith("/d/") ? initialPath.split("/")[2] : null);
+  const liveDept = hydrated
+    ? searchParams?.get("dept") ?? (path.startsWith("/d/") ? path.split("/")[2] : null)
+    : initialDept;
+  const department = departmentBySlug(liveDept ?? "");
 
   const isHome = path === "/";
   const searchAction = localeHref(locale, "/results");
+  const departmentNames = departmentCopy(locale);
+  const scopedName = department ? departmentLabel(department.slug, locale) : "";
+  const scopedPlaceholder = department
+    ? departmentText(departmentNames.searchIn, { name: scopedName })
+    : t.searchPlaceholder;
+  const scopePillLabel = department
+    ? departmentText(departmentNames.scopePill, { name: scopedName })
+    : "";
+  const goAllDepartments = () => {
+    router.push(localeHref(locale, query ? `/results?q=${encodeURIComponent(query)}` : "/"));
+  };
+  const goDepartment = (slug: string) => {
+    if (!slug) {
+      goAllDepartments();
+      return;
+    }
+    router.push(localeHref(locale, `/d/${slug}`));
+  };
 
   return (
     <header className="sc-header" role="banner" data-search={isHome ? "false" : "true"}>
@@ -87,6 +126,34 @@ export default function SiteHeader({
         </nav>
         {!isHome ? (
           <form className="sc-search" role="search" action={searchAction} method="get">
+            <label className="sr-only" htmlFor="header-dept">
+              {departmentNames.scopeLabel}
+            </label>
+            <select
+              id="header-dept"
+              name="dept"
+              className="sc-dept-select"
+              value={department?.slug ?? ""}
+              onChange={(event) => goDepartment(event.target.value)}
+            >
+              <option value="">{departmentNames.allDepartments}</option>
+              {TILE_DEPARTMENTS.map((entry) => (
+                <option key={entry.slug} value={entry.slug}>
+                  {departmentLabel(entry.slug, locale)}
+                </option>
+              ))}
+            </select>
+            {department ? (
+              <button
+                type="button"
+                className="sc-scope-pill"
+                onClick={goAllDepartments}
+                aria-label={`${scopePillLabel} — ${departmentNames.allDepartments}`}
+              >
+                <bdi>{scopePillLabel}</bdi>
+                <span aria-hidden>×</span>
+              </button>
+            ) : null}
             <svg
               viewBox="0 0 24 24"
               fill="none"
@@ -103,8 +170,8 @@ export default function SiteHeader({
               type="search"
               name="q"
               defaultValue={query || undefined}
-              placeholder={t.searchPlaceholder}
-              aria-label={t.searchLabel}
+              placeholder={scopedPlaceholder}
+              aria-label={scopedPlaceholder}
               autoComplete="off"
             />
             <button type="submit" className="sr-only">

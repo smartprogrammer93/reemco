@@ -74,6 +74,9 @@ export interface CategoryGuideLink {
 
 export interface CategoryView {
   slug: string;
+  /** The route prefix this view's links are written under: `/c` for the
+   *  legacy category address, `/d/<department>` for the department page. */
+  hrefBase: string;
   name: string;
   locale: Locale;
   /** Products with at least one fresh in-stock KW offer in this category. */
@@ -195,6 +198,8 @@ export function categoryViewHref(input: {
   sort?: CategorySort;
   page?: number;
   showAll?: boolean;
+  /** `/d/<department>` for the department category page; `/c` by default. */
+  basePath?: string;
 }): string {
   const params = new URLSearchParams();
   if (input.sort !== undefined && input.sort !== "relevance") params.set("sort", input.sort);
@@ -204,14 +209,15 @@ export function categoryViewHref(input: {
   if (input.page !== undefined && input.page > 1) params.set("page", String(input.page));
   if (input.showAll) params.set("all", "1");
   const qs = params.toString();
-  return `/c/${input.slug}${qs ? `?${qs}` : ""}`;
+  return `${input.basePath ?? "/c"}/${input.slug}${qs ? `?${qs}` : ""}`;
 }
 
 /** The one batch endpoint the category sentinel fetches; the client adds `page`. */
 export function categoryBatchEndpoint(
-  view: Pick<CategoryView, "locale" | "slug" | "sort" | "activeFilters">,
+  view: Pick<CategoryView, "locale" | "slug" | "sort" | "activeFilters" | "hrefBase">,
 ): string {
   const params = new URLSearchParams({ surface: "category", slug: view.slug });
+  if (view.hrefBase.startsWith("/d/")) params.set("dept", view.hrefBase.slice(3));
   if (view.sort !== "relevance") params.set("sort", view.sort);
   for (const [id, values] of Object.entries(view.activeFilters)) {
     if (values.length > 0) params.set(id, values.join(","));
@@ -462,18 +468,19 @@ function guideHref(
   facets: readonly CategoryFacet[],
   cards: readonly CategoryCard[],
   index: number,
+  hrefBase: string,
 ): string {
   if (filter) {
     const facet = facets.find((entry) => entry.id === filter.id);
     if (facet?.options.some((option) => option.value === filter.value)) {
-      return categoryViewHref({ locale, slug, filters: { [filter.id]: [filter.value] } });
+      return categoryViewHref({ locale, slug, filters: { [filter.id]: [filter.value] }, basePath: hrefBase });
     }
   }
   // C-05: a guide card must reach a filtered subset or a product. When the
   // suggested facet has no rows in this catalog (the ingesters do not publish
   // storage yet), link a real product from the grid instead of the category.
   if (cards.length > 0) return cards[index % cards.length].href;
-  return categoryHref(slug);
+  return `${hrefBase}/${slug}`;
 }
 
 /**
@@ -486,6 +493,7 @@ export function buildCategoryView(
   params: CategoryParams,
   locale: Locale,
   nowMs: number,
+  hrefBase = "/c",
 ): CategoryView {
   const copy = categoryCopy(locale);
   const slug = read.category.slug;
@@ -508,7 +516,7 @@ export function buildCategoryView(
     ? localizedUpdatedFor(locale, updatedMs, nowMs)
     : null;
 
-  const guide = guideForView(slug, locale, name, facets, filtered.length > 0 ? filtered : allCards);
+  const guide = guideForView(slug, locale, name, facets, filtered.length > 0 ? filtered : allCards, hrefBase);
   const total = read.total;
   const pageCount = Math.max(1, Math.ceil(filtered.length / CATEGORY_PAGE_SIZE));
   // `page` means "loaded through N", so a shared link reproduces the whole
@@ -521,6 +529,7 @@ export function buildCategoryView(
 
   return {
     slug,
+    hrefBase,
     name,
     locale,
     total,
@@ -574,10 +583,11 @@ function guideForView(
   name: string,
   facets: readonly CategoryFacet[],
   cards: readonly CategoryCard[],
+  hrefBase: string,
 ): CategoryGuideLink[] {
   return guideFor(slug, locale, name).map((item, index) => ({
     title: item.title,
     body: item.body,
-    href: guideHref(locale, slug, item.filter, facets, cards, index),
+    href: guideHref(locale, slug, item.filter, facets, cards, index, hrefBase),
   }));
 }

@@ -143,11 +143,11 @@ describe("REEA-1321 AC4 — PDP and category carry reciprocal alternates", () =>
   it("a /ar category canonicalises to /ar/c/<slug>", async () => {
     state.localeHeader = "ar";
     const meta = await categoryMetadata({ params: Promise.resolve({ slug: "tv" }) });
-    expect(meta.alternates?.canonical).toBe(`${en}/ar/c/tv`);
+    expect(meta.alternates?.canonical).toBe(`${en}/ar/d/electronics/tv`);
     expect(languagesOf(meta)).toEqual({
-      en: `${en}/c/tv`,
-      ar: `${en}/ar/c/tv`,
-      "x-default": `${en}/c/tv`,
+      en: `${en}/d/electronics/tv`,
+      ar: `${en}/ar/d/electronics/tv`,
+      "x-default": `${en}/d/electronics/tv`,
     });
     // REEA-1335 — the category head now folds the same live shelf stage the
     // page paints, so the canonical-shape pin needs headroom for one fan-out

@@ -144,7 +144,7 @@ export default async function DepartmentPage({ params }: { params: DepartmentPar
             {read.majorStores.map((store) => (
               <li key={store.slug}>
                 <LocaleLink
-                  href={`${localeHref(locale, "/results")}?dept=${slug}&store=${encodeURIComponent(store.name.toLowerCase())}`}
+                  href={`${localeHref(locale, "/results")}?dept=${slug}&store=${encodeURIComponent(store.slug)}`}
                   className="inline-flex items-center gap-2 rounded-full border border-line bg-surface px-3 py-1.5 text-[13px] text-ink hover:border-brand-600"
                 >
                   <span>{store.name}</span>

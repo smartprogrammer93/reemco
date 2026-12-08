@@ -1,12 +1,12 @@
 import { Suspense } from "react";
 import type { Metadata } from "next";
 import HomeStructuredData from "@/components/HomeStructuredData";
-import { CategoryGrid } from "@/components/home/CategoryGrid";
+import { DepartmentGrid, DepartmentGridSkeleton } from "@/components/home/DepartmentGrid";
+import { DepartmentSections } from "@/components/home/DepartmentSections";
 import { HomeHero, HomeHeroVisual, HomeHeroVisualFallback } from "@/components/home/HomeHero";
 import {
   FreshnessFallback,
   FreshnessLine,
-  HomeLiveSections,
   HomeLiveSkeleton,
 } from "@/components/home/HomeLive";
 import { HowItWorks } from "@/components/home/HowItWorks";
@@ -24,15 +24,15 @@ import { siteOrigin } from "@/lib/site-origin";
 import "./globals.css";
 
 /**
- * The new home page (REEA-1796, plan §5.3 screen 1, docs/specs/home.md).
+ * The new home page (departments plan D2, plan §5.3 screen 1,
+ * docs/specs/home.md).
  *
- * The page is split into a static shell and two streamed live blocks:
- *  - the shell (top bar, freshness slot, hero, category grid, how-it-works)
- *    paints from committed copy, so LCP is the hero H1 and not a retailer
- *    fan-out;
- *  - freshness, price drops, trending and the retailer panel stream in behind
- *    Suspense from the ONE data seam in `lib/home/data.ts`, with skeletons at
- *    their final dimensions.
+ * The page is split into a static shell and streamed live blocks:
+ *  - the shell (top bar, freshness slot, hero) paints from committed copy, so
+ *    LCP is the hero H1 and not a retailer fan-out;
+ *  - the department grid streams under the search box with a reserved
+ *    skeleton, then deals, trending and stores grouped by department stream
+ *    from the ONE catalog seam in `lib/departments/data.ts`.
  *
  * Metadata is static too. The old page awaited the same fan-out inside
  * `generateMetadata`, which pushed the first byte out by seconds; the share
@@ -88,11 +88,15 @@ export default async function Home({
             <HomeHeroVisual locale={locale} />
           </Suspense>
         }
+        tiles={
+          <Suspense fallback={<DepartmentGridSkeleton />}>
+            <DepartmentGrid locale={locale} />
+          </Suspense>
+        }
       />
       <div className="mx-auto w-full max-w-[1200px] px-4 pb-12 md:px-8">
-        <CategoryGrid locale={locale} />
         <Suspense fallback={<HomeLiveSkeleton locale={locale} />}>
-          <HomeLiveSections locale={locale} />
+          <DepartmentSections locale={locale} />
         </Suspense>
         <HowItWorks locale={locale} />
       </div>

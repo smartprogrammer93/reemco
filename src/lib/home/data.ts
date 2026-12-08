@@ -90,7 +90,9 @@ const STORE_MARKS: readonly { match: RegExp; src: string; name: string }[] = [
   { match: /\bnoon\b/i, src: "/design/stores/store-noon.svg", name: "noon" },
 ];
 
-function markFor(merchant: string): { name: string; markSrc?: string } {
+/** The committed retailer mark for a store name; shared with the department
+ *  pages' store strip so both surfaces paint the same tile. */
+export function markFor(merchant: string): { name: string; markSrc?: string } {
   const hit = STORE_MARKS.find((entry) => entry.match.test(merchant));
   if (hit) return { name: hit.name, markSrc: hit.src };
   // Unknown retailer: the badge falls back to a monogram, never a blank tile.

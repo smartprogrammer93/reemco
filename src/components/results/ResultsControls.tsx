@@ -6,6 +6,7 @@ import { FilterSheet } from "@/components/ds/FilterSheet";
 import type { FilterFacet } from "@/components/ds/FilterSheet";
 import type { Locale } from "@/components/ds/format";
 import type { ResultFacet, ResultSort } from "@/lib/results/view";
+import type { DepartmentSlug } from "@/lib/department-copy";
 import { resultsHref } from "@/lib/results/url";
 
 const copy = {
@@ -57,6 +58,7 @@ export function ResultsControls({
   total,
   showOutOfStock,
   probe,
+  dept,
 }: {
   locale: Locale;
   query: string;
@@ -66,6 +68,8 @@ export function ResultsControls({
   total: number;
   showOutOfStock: boolean;
   probe: string | null;
+  /** The department scope the controls must keep on every navigation. */
+  dept: DepartmentSlug | null;
 }) {
   const router = useRouter();
   const [pending, startTransition] = useTransition();
@@ -93,6 +97,7 @@ export function ResultsControls({
       filters: next.filters ?? activeFilters,
       showOutOfStock,
       probe,
+      dept,
     });
     startTransition(() => router.push(href));
   };

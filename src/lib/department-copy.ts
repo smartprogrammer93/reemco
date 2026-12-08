@@ -117,6 +117,31 @@ export interface DepartmentCopy {
   productCount: string;
   storeCount: string;
   title: string;
+  /* Phase 3 (home tiles, department pages, scope chrome). */
+  homeTitle: string;
+  homeSub: string;
+  homeDealsTitle: string;
+  homeDealsSub: string;
+  homeTrendingTitle: string;
+  homeTrendingSub: string;
+  homeStoresTitle: string;
+  homeStoresSub: string;
+  seeDepartment: string;
+  departmentIntro: string;
+  subcategoriesTitle: string;
+  majorStoresSub: string;
+  offersCount: string;
+  emptyTitle: string;
+  emptyBody: string;
+  searchButton: string;
+  upToOff: string;
+  dealsTile: string;
+  breadcrumb: string;
+  scopeLabel: string;
+  scopePill: string;
+  dealsSub: string;
+  trendingSub: string;
+  viewAllDeals: string;
 }
 
 const enCopy: DepartmentCopy = {
@@ -136,6 +161,31 @@ const enCopy: DepartmentCopy = {
   productCount: "{count} products",
   storeCount: "{count} stores",
   title: "{name} prices in Kuwait",
+  homeTitle: "Shop by department",
+  homeSub: "Pick a section to see what Kuwait stores sell there.",
+  homeDealsTitle: "Deals by department",
+  homeDealsSub: "Validated price drops in each section.",
+  homeTrendingTitle: "Trending by department",
+  homeTrendingSub: "The products Kuwait shoppers compare most.",
+  homeStoresTitle: "Stores by department",
+  homeStoresSub: "Kuwait stores with stock in each section.",
+  seeDepartment: "See all {name}",
+  departmentIntro: "Compare prices from Kuwait stores in {name}.",
+  subcategoriesTitle: "Shop {name}",
+  majorStoresSub: "Tap a store to see its offers here.",
+  offersCount: "{count} offers",
+  emptyTitle: "Nothing in {name} yet",
+  emptyBody:
+    "No Kuwait store has stock here right now. Try another department or search everything.",
+  searchButton: "Search",
+  upToOff: "Up to {count}% off",
+  dealsTile: "Every department",
+  breadcrumb: "Breadcrumb",
+  scopeLabel: "Department",
+  scopePill: "in {name}",
+  dealsSub: "Validated price drops in {name}.",
+  trendingSub: "What shoppers compare most in {name}.",
+  viewAllDeals: "See all deals",
 };
 
 const arCopy: DepartmentCopy = {
@@ -155,6 +205,31 @@ const arCopy: DepartmentCopy = {
   productCount: "{count} منتجًا",
   storeCount: "{count} متجرًا",
   title: "أسعار {name} في الكويت",
+  homeTitle: "تسوّق حسب القسم",
+  homeSub: "اختر قسمًا لتشاهد ما تبيعه متاجر الكويت فيه.",
+  homeDealsTitle: "العروض حسب القسم",
+  homeDealsSub: "انخفاضات أسعار موثّقة في كل قسم.",
+  homeTrendingTitle: "الأكثر رواجًا حسب القسم",
+  homeTrendingSub: "المنتجات التي يقارنها متسوقو الكويت أكثر.",
+  homeStoresTitle: "المتاجر حسب القسم",
+  homeStoresSub: "متاجر كويتية لديها مخزون في كل قسم.",
+  seeDepartment: "شاهد كل {name}",
+  departmentIntro: "قارن الأسعار من متاجر الكويت في {name}.",
+  subcategoriesTitle: "تسوّق {name}",
+  majorStoresSub: "اضغط على متجر لترى عروضه هنا.",
+  offersCount: "{count} عرضًا",
+  emptyTitle: "لا شيء في {name} بعد",
+  emptyBody:
+    "لا يوجد مخزون من متاجر الكويت هنا الآن. جرّب قسمًا آخر أو ابحث في كل الأقسام.",
+  searchButton: "بحث",
+  upToOff: "خصم حتى {count}%",
+  dealsTile: "كل الأقسام",
+  breadcrumb: "مسار التنقل",
+  scopeLabel: "القسم",
+  scopePill: "في {name}",
+  dealsSub: "انخفاضات أسعار موثّقة في {name}.",
+  trendingSub: "ما يقارنه المتسوقون أكثر في {name}.",
+  viewAllDeals: "شاهد كل العروض",
 };
 
 export function departmentCopy(locale: Locale): DepartmentCopy {
