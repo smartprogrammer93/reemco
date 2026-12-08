@@ -242,13 +242,22 @@ export function createPoliteFetcher(options: PoliteFetchOptions): PoliteFetcher 
     let pending = robotsCache.get(origin);
     if (!pending) {
       pending = (async () => {
-        const response = await fetchImpl(`${origin}/robots.txt`, {
-          headers: { "user-agent": config.userAgent },
-          signal: AbortSignal.timeout(ROBOTS_TIMEOUT_MS),
-        });
-        // A missing or broken robots.txt means "no rules", the standard reading.
-        if (!response.ok) return null;
-        return parseRobots(await response.text());
+        // robots.txt is a request to the same host, so it goes through the same
+        // bucket: without this, every fresh sweep fired robots.txt and the
+        // first catalog page back-to-back, which tripped the Shopify stores'
+        // limiter and turned page 1 into a 429 on the whole run.
+        await acquire();
+        try {
+          const response = await fetchImpl(`${origin}/robots.txt`, {
+            headers: { "user-agent": config.userAgent },
+            signal: AbortSignal.timeout(ROBOTS_TIMEOUT_MS),
+          });
+          // A missing or broken robots.txt means "no rules", the standard reading.
+          if (!response.ok) return null;
+          return parseRobots(await response.text());
+        } finally {
+          release();
+        }
       })().catch(() => null);
       robotsCache.set(origin, pending);
     }

@@ -128,7 +128,19 @@ export function createShopifySource(config: ShopifySourceConfig): RetailerSource
       if (since) params.set("updated_at_min", since.toISOString());
       const url = `${baseUrl}/products.json?${params.toString()}`;
       const response = await ctx.fetch(url);
-      if (!response.ok) throw new Error(`${config.name} ${url} answered HTTP ${response.status}`);
+      if (!response.ok) {
+        // A page past the catalog's last one is the end, not a failed sweep:
+        // Wibi answers 400 once `page` is out of range, after page 100 has
+        // already delivered its 250 rows. Only page 1 is a real failure.
+        if (page > 1 && (response.status === 400 || response.status === 404)) {
+          ctx.log(`${config.slug}: catalog ended at page ${page} (HTTP ${response.status})`, {
+            page,
+            incremental: Boolean(since),
+          });
+          break;
+        }
+        throw new Error(`${config.name} ${url} answered HTTP ${response.status}`);
+      }
       const payload = await response.json();
       const productsOnPage = countShopifyProducts(payload);
       if (productsOnPage === 0) {

@@ -3,7 +3,7 @@ import { applyMigrations } from "@/lib/catalog/migrate";
 import { createPgliteCatalogDb, type PgliteDb } from "@/lib/catalog/pglite";
 import { upsertRetailer } from "@/lib/catalog/retailers";
 import { startRun } from "@/lib/catalog/runs";
-import { normalizeIdentity, productSlug, storeRawProduct } from "@/lib/catalog/ingest";
+import { normalizeIdentity, productSlug, storableKwd, storeRawProduct } from "@/lib/catalog/ingest";
 import { SHOPIFY_POLITENESS } from "@/lib/retailers/politeness";
 import type { RawProduct } from "@/lib/retailers/types";
 
@@ -196,6 +196,38 @@ describe("catalog ingest", () => {
       storeRawProduct(db, { retailerId: blinkId, runId }, raw({ priceKwd: "KD 429" })),
     ).rejects.toThrow(/KWD/);
     expect((await db.query("select 1 from offers")).rows).toHaveLength(0);
+  });
+
+  it("clamps an amount the price column cannot hold instead of failing the item", async () => {
+    expect(storableKwd("9999999999999.000")).toEqual({ value: "999999999.999", overflow: true });
+    expect(storableKwd("429.000")).toEqual({ value: "429.000", overflow: false });
+
+    const outcome = await storeRawProduct(
+      db,
+      { retailerId: blinkId, runId },
+      raw({ wasPriceKwd: "9999999999999.000" }),
+    );
+    const offer = await db.query<{ price_kwd: string; was_price_kwd: string | null; price_available: boolean }>(
+      "select price_kwd::text, was_price_kwd::text, price_available from offers where id = $1",
+      [outcome.offerId],
+    );
+    expect(offer.rows[0].price_kwd).toBe("429.000");
+    expect(offer.rows[0].was_price_kwd).toBeNull();
+    expect(offer.rows[0].price_available).toBe(true);
+  });
+
+  it("withholds an over-limit price and keeps the offer storable", async () => {
+    const outcome = await storeRawProduct(
+      db,
+      { retailerId: blinkId, runId },
+      raw({ priceKwd: "9999999999999.000" }),
+    );
+    const offer = await db.query<{ price_kwd: string; price_available: boolean }>(
+      "select price_kwd::text, price_available from offers where id = $1",
+      [outcome.offerId],
+    );
+    expect(offer.rows[0].price_kwd).toBe("999999999.999");
+    expect(offer.rows[0].price_available).toBe(false);
   });
 
   it("normalizes identities and builds collision-free slugs", () => {

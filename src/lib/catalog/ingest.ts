@@ -57,6 +57,23 @@ function paymentMethods(values: string[] | undefined): string[] {
 
 const WARRANTY_TYPES = new Set<WarrantyType>(["official", "international", "grey_import", "unknown"]);
 
+/** The catalog's price column is numeric(12,3), so this is its ceiling. */
+export const MAX_PRICE_KWD = 999_999_999.999;
+
+/**
+ * Clamp a KWD amount the catalog cannot store. Wibi publishes a 12-digit
+ * compare-at amount on its call-for-price workstations; storing it overflowed
+ * numeric(12,3) and failed the whole delta. The true amount stays in the raw
+ * payload, and an over-limit observation is withheld, never published.
+ */
+export function storableKwd(value: string): { value: string; overflow: boolean } {
+  const amount = Number(value);
+  if (Number.isFinite(amount) && amount > MAX_PRICE_KWD) {
+    return { value: "999999999.999", overflow: true };
+  }
+  return { value, overflow: false };
+}
+
 /**
  * Store one ingested item: resolve the product, upsert its offer, append a
  * price observation when the price or stock changed, and record the source
@@ -67,8 +84,10 @@ export async function storeRawProduct(
   options: StoreOptions,
   raw: RawProduct,
 ): Promise<StoreOutcome> {
-  const price = kwd3(raw.priceKwd);
-  const wasPrice = raw.wasPriceKwd ? kwd3(raw.wasPriceKwd) : null;
+  const rawPrice = storableKwd(kwd3(raw.priceKwd));
+  const price = rawPrice.value;
+  const rawWasPrice = raw.wasPriceKwd ? storableKwd(kwd3(raw.wasPriceKwd)) : null;
+  const wasPrice = rawWasPrice && !rawWasPrice.overflow ? rawWasPrice.value : null;
   const wasPriceValid = wasPrice != null && Number(wasPrice) > Number(price) ? wasPrice : null;
   const deliveryFee = raw.deliveryFeeKwd ? kwd3(raw.deliveryFeeKwd) : null;
   const warranty: WarrantyType =
@@ -120,7 +139,7 @@ export async function storeRawProduct(
     // the store did not declare a sentinel, the catalog's own other-store and
     // category evidence decides whether the amount is plausible. A price a
     // human already confirmed at this same amount is not re-flagged.
-    let priceAvailable = raw.priceAvailable !== false;
+    let priceAvailable = raw.priceAvailable !== false && !rawPrice.overflow;
     let priceNote: string | null = priceAvailable ? null : (raw.priceNote ?? "placeholder");
     let reviewQueued = resolved.reviewQueued === true;
     const priorReviewed = prior?.price_reviewed_at != null && prior.price_kwd === price;

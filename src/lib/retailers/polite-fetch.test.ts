@@ -68,6 +68,7 @@ describe("createPoliteFetcher", () => {
 
   it("returns a 403 without retrying and counts it", async () => {
     const calls: string[] = [];
+    let clock = 0;
     const fetcher = createPoliteFetcher({
       politeness: resolvePoliteness({ ...SHOPIFY_POLITENESS, maxAttempts: 4 }),
       fetchImpl: async (url) => {
@@ -75,8 +76,10 @@ describe("createPoliteFetcher", () => {
         if (url.endsWith("/robots.txt")) return response("");
         return response("Forbidden", 403);
       },
-      sleep: async () => {},
-      now: () => 0,
+      sleep: async (ms) => {
+        clock += ms;
+      },
+      now: () => clock,
     });
     const res = await fetcher.fetch("https://example.kw/products.json");
     expect(res.status).toBe(403);
@@ -86,6 +89,7 @@ describe("createPoliteFetcher", () => {
   });
 
   it("treats a bot-protection HTML page as a 403 stop", async () => {
+    let clock = 0;
     const fetcher = createPoliteFetcher({
       politeness: resolvePoliteness({ ...SHOPIFY_POLITENESS, maxAttempts: 4 }),
       fetchImpl: async (url) => {
@@ -96,8 +100,10 @@ describe("createPoliteFetcher", () => {
           { "content-type": "text/html; charset=utf-8" },
         );
       },
-      sleep: async () => {},
-      now: () => 0,
+      sleep: async (ms) => {
+        clock += ms;
+      },
+      now: () => clock,
     });
     await expect(fetcher.fetch("https://example.kw/category")).rejects.toMatchObject({ status: 403 });
     expect(fetcher.stats.http403).toBe(1);
@@ -191,11 +197,14 @@ describe("createPoliteFetcher", () => {
   });
 
   it("marks the error as a PoliteFetchError", async () => {
+    let clock = 0;
     const fetcher = createPoliteFetcher({
       politeness: resolvePoliteness({ maxAttempts: 1 }),
       fetchImpl: async () => response("nope", 429),
-      sleep: async () => {},
-      now: () => 0,
+      sleep: async (ms) => {
+        clock += ms;
+      },
+      now: () => clock,
     });
     const error = (await fetcher.fetch("https://example.kw/x").catch((e) => e)) as PoliteFetchError;
     expect(error.url).toBe("https://example.kw/x");
@@ -216,6 +225,34 @@ describe("createPoliteFetcher", () => {
     await fetcher.fetch("https://example.kw/x");
     expect(seen).toBeInstanceOf(AbortSignal);
     expect(seen?.aborted).toBe(false);
+  });
+
+  it("paces the robots.txt read before the first catalog page", async () => {
+    const sleeps: number[] = [];
+    const requests: Array<{ url: string; at: number }> = [];
+    let clock = 0;
+    const fetcher = createPoliteFetcher({
+      politeness: resolvePoliteness({ minGapMs: 5000, requestsPerMinute: 10, respectRobotsTxt: true }),
+      fetchImpl: async (url) => {
+        requests.push({ url, at: clock });
+        if (url.endsWith("/robots.txt")) return response("User-agent: *\nAllow: /\n");
+        return response("{\"products\":[]}");
+      },
+      sleep: async (ms) => {
+        sleeps.push(ms);
+        clock += ms;
+      },
+      now: () => clock,
+    });
+    await fetcher.fetch("https://astorekw.com/products.json?limit=250&page=1");
+    // robots.txt and page 1 are two requests to the same host; the second must
+    // wait the declared gap instead of firing back-to-back.
+    expect(requests.map((entry) => entry.url)).toEqual([
+      "https://astorekw.com/robots.txt",
+      "https://astorekw.com/products.json?limit=250&page=1",
+    ]);
+    expect(requests[1].at - requests[0].at).toBeGreaterThanOrEqual(5000);
+    expect(sleeps).toContain(5000);
   });
 
   it("keeps a caller-supplied abort while adding the request bound", async () => {
