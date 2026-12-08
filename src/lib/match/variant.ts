@@ -36,7 +36,7 @@ const STANDALONE_COLOURS = new Set([
 ]);
 
 /** A screen size stated in inches: `6.3"`, `6.9-inch`, `55 inch`. */
-const SCREEN_RE = /(\d{1,2}(?:\.\d+)?)\s*(?:[-–]\s*)?(?:inch(?:es)?|in\b|["”″])/i;
+const SCREEN_RE = /(\d{1,2}(?:\.\d+)?)\s*(?:[-–]\s*)?(?:inch(?:es)?|in\b(?!\s*[-–]?\s*\d)|["”″])/i;
 
 /** A watch case size stated in millimetres: `46mm`, `41 mm`. Watches are the
  *  only category that states its size class in mm, and a 41 mm and a 46 mm
