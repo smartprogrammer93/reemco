@@ -77,32 +77,70 @@ async function loadBatches(page, loads) {
   for (let i = 0; i < loads; i++) {
     const before = await cardCount(page);
     if (before < 0) break;
-    // The sentinel sits after the grid, not at the document bottom: a
-    // category page has a guide and a footer below it, so scrolling to the
-    // bottom would leave the sentinel above the viewport and the observer
-    // would never fire. Center it, the way a shopper scrolling the grid does.
-    await page.evaluate(() => {
-      const sentinel = document.querySelector("[data-load-sentinel]");
-      if (sentinel) {
-        const top =
-          sentinel.getBoundingClientRect().top +
-          window.scrollY -
-          Math.round(window.innerHeight / 2);
-        window.scrollTo(0, Math.max(0, top));
-      } else {
-        window.scrollTo(0, document.body.scrollHeight);
+    let grew = false;
+    // The server HTML paints the grid before the client hydrates. Give the
+    // document its layout (and the observer a moment to mount), then scroll
+    // the sentinel into view; if the batch did not arrive, re-scroll once
+    // rather than calling the surface unmeasurable.
+    for (let attempt = 0; attempt < 2 && !grew; attempt++) {
+      await page
+        .waitForFunction(
+          () => {
+            const sentinel = document.querySelector("[data-load-sentinel]");
+            return sentinel !== null && sentinel.getBoundingClientRect().top > 200;
+          },
+          null,
+          { timeout: 15_000 },
+        )
+        .catch(() => {});
+      await sleep(600);
+      // The sentinel sits after the grid, not at the document bottom: a
+      // category page has a guide and a footer below it, so scrolling to the
+      // bottom would leave the sentinel above the viewport and the observer
+      // would never fire. Center it, the way a shopper scrolling the grid does.
+      await page.evaluate(() => {
+        const sentinel = document.querySelector("[data-load-sentinel]");
+        if (sentinel) {
+          const top =
+            sentinel.getBoundingClientRect().top +
+            window.scrollY -
+            Math.round(window.innerHeight / 2);
+          window.scrollTo(0, Math.max(0, top));
+        } else {
+          window.scrollTo(0, document.body.scrollHeight);
+        }
+      });
+      const end = Date.now() + 20_000;
+      while (Date.now() < end) {
+        await sleep(400);
+        if ((await cardCount(page)) > before) {
+          grown += 1;
+          grew = true;
+          break;
+        }
       }
-    });
-    const end = Date.now() + 45_000;
-    while (Date.now() < end) {
-      await sleep(400);
-      if ((await cardCount(page)) > before) {
-        grown += 1;
-        break;
+      if (!grew) await sleep(800);
+    }
+    // A transient batch fetch can put the grid into manual mode. The button
+    // appends the same batch in place, so use it rather than calling the
+    // surface unmeasurable.
+    if (!grew) {
+      const button = page.locator("[data-load-more]").first();
+      if ((await button.count()) > 0) {
+        await button.click({ noWaitAfter: true }).catch(() => {});
+        const end = Date.now() + 20_000;
+        while (Date.now() < end) {
+          await sleep(400);
+          if ((await cardCount(page)) > before) {
+            grown += 1;
+            grew = true;
+            break;
+          }
+        }
       }
     }
     // The sentinel only reappears when the list grew; stop when it did not.
-    if ((await cardCount(page)) <= before) break;
+    if (!grew) break;
   }
   return grown;
 }
