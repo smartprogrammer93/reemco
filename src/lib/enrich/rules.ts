@@ -49,7 +49,7 @@ const TITLE_RULES: readonly TitleRule[] = [
     // A charger or cable is a phone companion even when its compatibility list
     // names a laptop and a tablet.
     slug: "phones",
-    pattern: /\b(chargers?|charging cable|usb cables?|cables?|power adapters?|adaptors?|adapters?|hub|hubs|dock|docks|docking stations?|flash drives?|usb flash|memory cards?|sd cards?|card readers?|camera lens protectors?|lens protectors?|power ?banks?|ssds?|hard drives?|portable drives?)\b/i,
+    pattern: /\b(chargers?|charging cable|usb cables?|cables?|power adapters?|adaptors?|adapters?|hub|hubs|dock|docks|docking stations?|flash drives?|usb flash|memory cards?|sd cards?|card readers?|camera lens protectors?|lens protectors?|power ?banks?|external ssds?|portable ssds?|portable drives?|external hard drives?)\b/i,
     // A PC case fan kit's "System Hub" is not a phone hub.
     exclude: /\b(case fans?|cpu coolers?|pc fans?)\b/i,
   },
@@ -172,7 +172,7 @@ const DEVICE_CATEGORIES: ReadonlySet<CategoryDecision> = new Set([
  *  protector or a mount. Whole-word classes only, so "Cordless" is not a cord
  *  and "Samsung The Frame" is not a frame screen. */
 const ACCESSORY_RE =
-  /\b(cases?|covers?|screen protectors?|screen protect|protectors?|tempered glass|lens protectors?|camera lens|cables?|chargers?|charging cable|charging dock|power adapters?|adapters?|micro ?sd|sd cards?|memory cards?|flash drives?|usb flash|ssds?|hard drives?|card readers?|keyboards?|watch bands?|watch straps?|nato straps?|replacement straps?|bands? for|straps? for|straps?|holders?|stands?|docks?|hubs?|sleeves?|bumpers?|screen guards?|ear ?tips|eartips|backlights?|tv ?box(?:es)?|bags?|pouches?|power ?banks?|glass shields?|screen glass|privacy glass|filters?|monitor arms?|airsuit|tripods?|selfie sticks?|selfie|stylus|styluses?|pencils?)\b|\b(?:wall|car|tv|monitor|projector|camera|phone|ceiling|desk|bike|window)\s?mounts?\b|\bmounts?\s+(?:for|kit|bracket|plate)\b|كفر|جراب|واقي|غطاء|شاحن|كابل|وصلة|حامل/i;
+  /\b(cases?|covers?|screen protectors?|screen protect|protectors?|tempered glass|lens protectors?|camera lens|cables?|chargers?|charging cable|charging dock|power adapters?|adapters?|micro ?sd|sd cards?|memory cards?|flash drives?|usb flash|external ssds?|portable ssds?|portable drives?|external hard drives?|card readers?|keyboards?|watch bands?|watch straps?|nato straps?|replacement straps?|bands? for|straps? for|straps?|holders?|stands?|docks?|hubs?|sleeves?|bumpers?|screen guards?|ear ?tips|eartips|backlights?|tv ?box(?:es)?|bags?|pouches?|power ?banks?|glass shields?|screen glass|privacy glass|filters?|monitor arms?|airsuit|tripods?|selfie sticks?|selfie|stylus|styluses?|pencils?)\b|\b(?:wall|car|tv|monitor|projector|camera|phone|ceiling|desk|bike|window)\s?mounts?\b|\bmounts?\s+(?:for|kit|bracket|plate)\b|كفر|جراب|واقي|غطاء|شاحن|كابل|وصلة|حامل/i;
 
 /** True when the title names an accessory OF a device rather than a device. */
 export function isAccessoryForCategory(title: string, category: CategoryDecision | null): boolean {
