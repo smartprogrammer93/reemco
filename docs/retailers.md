@@ -280,7 +280,11 @@ Source notes:
   listing pages call. The AE/SA indices carry AED/SAR, and a record priced in
   another currency is rejected instead of converted. The index publishes
   `price` both as a per-country array and, on some records, as a single object
-  (`objectID 691306`); both shapes are parsed. The variant barcodes in
+  (`objectID 691306`); both shapes are parsed, and an attribute published as an
+  array (e.g. `material: ["Leather"]`) is joined rather than dropped. The
+  index paginates at most 6,000 hits for one query, so the sweep reads the 122
+  leaf categories it publishes and paginates inside each (a plain query is kept
+  as a fallback for a product that sits in no leaf). The variant barcodes in
   `simple_products` are stored as GTINs only when the check digit validates;
   the shop SKU stays a global MPN when it looks like a manufacturer style code.
 - **Ooredoo Kuwait:** the listing cards show the monthly instalment (`KD 35

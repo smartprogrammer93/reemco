@@ -88,6 +88,16 @@ describe("aivi parse", () => {
     expect(items[1].priceKwd).toBe("159.000");
   });
 
+  it("reads an attribute the index publishes as an array instead of a string", () => {
+    const items = parseAiviHits(fixture("material-array.json"), options);
+    expect(items).toHaveLength(1);
+    expect(items[0].externalId).toBe("447395");
+    expect(items[0].priceKwd).toBe("24.500");
+    expect(items[0].wasPriceKwd).toBe("49.000");
+    expect(items[0].attributes?.Material).toBe("Leather");
+    expect(items[0].attributes?.Color).toBe("Black");
+  });
+
   it("parses a single object read for the hourly refresh", () => {
     const hit = (fixture("index.json") as { hits: unknown[] }).hits[0];
     const item = parseAiviProduct(hit, options);

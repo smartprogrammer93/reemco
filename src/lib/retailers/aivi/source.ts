@@ -28,12 +28,37 @@ const HEADERS = {
   "content-type": "application/json",
 };
 
-async function searchPage(ctx: IngestContext, page: number): Promise<Response> {
+async function searchPage(ctx: IngestContext, page: number, facetFilter?: string): Promise<Response> {
   return ctx.fetch(`${HOST}/1/indexes/${INDEX}/query`, {
     method: "POST",
     headers: HEADERS,
-    body: JSON.stringify({ query: "", hitsPerPage: PAGE_SIZE, page }),
+    body: JSON.stringify({
+      query: "",
+      hitsPerPage: PAGE_SIZE,
+      page,
+      ...(facetFilter ? { facetFilters: [`categories.level2:${facetFilter}`] } : {}),
+    }),
   });
+}
+
+/**
+ * The index paginates at most 6,000 hits for one query, so the sweep reads the
+ * leaf categories the index publishes (122 leaves, each under that cap) and
+ * paginates inside each. Products can sit in several leaves; the sweep
+ * deduplicates by external id.
+ */
+async function leafCategories(ctx: IngestContext): Promise<Array<{ value: string; count: number }>> {
+  const response = await ctx.fetch(`${HOST}/1/indexes/${INDEX}/query`, {
+    method: "POST",
+    headers: HEADERS,
+    body: JSON.stringify({ query: "", hitsPerPage: 0, facets: ["categories.level2"], maxValuesPerFacet: 1000 }),
+  });
+  if (!response.ok) throw new Error(`AIVI facet query answered HTTP ${response.status}`);
+  const payload = await response.json();
+  const facets = (payload as { facets?: Record<string, Record<string, number>> }).facets?.["categories.level2"] ?? {};
+  return Object.entries(facets)
+    .filter(([, count]) => typeof count === "number" && count > 0)
+    .map(([value, count]) => ({ value, count }));
 }
 
 export const aiviSource: RetailerSource = {
@@ -53,21 +78,48 @@ export const aiviSource: RetailerSource = {
   },
 
   async *listProducts(ctx: IngestContext): AsyncIterable<RawProduct> {
-    let total = Number.POSITIVE_INFINITY;
-    for (let page = 0; page < MAX_PAGES; page += 1) {
-      const response = await searchPage(ctx, page);
-      if (!response.ok) throw new Error(`AIVI index answered HTTP ${response.status} at page ${page}`);
-      const payload = await response.json();
-      const items = parseAiviHits(payload, { fetchedAt: ctx.now() });
-      total = aiviTotal(payload);
-      ctx.log("aivi: index page parsed", { page, records: items.length, total });
-      if (items.length === 0) break;
-      for (const item of items) {
-        if (ctx.hasRecentOffer?.(item.externalId)) continue;
-        yield item;
+    const leaves = await leafCategories(ctx);
+    ctx.log("aivi: leaf categories parsed", { leaves: leaves.length });
+
+    const seen = new Set<string>();
+    let total = 0;
+    for (const leaf of leaves) {
+      for (let page = 0; page < MAX_PAGES; page += 1) {
+        const response = await searchPage(ctx, page, leaf.value);
+        if (!response.ok) throw new Error(`AIVI index answered HTTP ${response.status} at ${leaf.value} page ${page}`);
+        const payload = await response.json();
+        const items = parseAiviHits(payload, { fetchedAt: ctx.now() });
+        total = Math.max(total, aiviTotal(payload));
+        if (items.length === 0) break;
+        for (const item of items) {
+          if (seen.has(item.externalId)) continue;
+          seen.add(item.externalId);
+          if (ctx.hasRecentOffer?.(item.externalId)) continue;
+          yield item;
+        }
+        if ((page + 1) * PAGE_SIZE >= leaf.count) break;
       }
-      if ((page + 1) * PAGE_SIZE >= total) break;
     }
+
+    // A product the index does not place in a leaf would otherwise be missed;
+    // the plain query can still read its first 6,000 hits.
+    if (seen.size < total) {
+      for (let page = 0; page < MAX_PAGES; page += 1) {
+        const response = await searchPage(ctx, page);
+        if (!response.ok) throw new Error(`AIVI index answered HTTP ${response.status} at page ${page}`);
+        const payload = await response.json();
+        const items = parseAiviHits(payload, { fetchedAt: ctx.now() });
+        if (items.length === 0) break;
+        for (const item of items) {
+          if (seen.has(item.externalId)) continue;
+          seen.add(item.externalId);
+          if (ctx.hasRecentOffer?.(item.externalId)) continue;
+          yield item;
+        }
+        if ((page + 1) * PAGE_SIZE >= aiviTotal(payload)) break;
+      }
+    }
+    ctx.log("aivi: sweep covered", { items: seen.size, total });
   },
 
   async getProduct(ref: ProductRef, ctx: IngestContext): Promise<RawProduct | null> {

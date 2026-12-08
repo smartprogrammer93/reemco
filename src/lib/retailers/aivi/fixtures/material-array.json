@@ -1,0 +1,135 @@
+{
+ "nbHits": 1,
+ "hits": [
+  {
+   "name": "Beige Watches-CHLBPRE36N15",
+   "url": "https://en-kw.6thstreet.com/beige-watches-chlbpre36n15.html",
+   "visibility_search": 1,
+   "visibility_catalog": 1,
+   "type_id": "configurable",
+   "description": "Beige Watches\nThis watch Ice Watch belongs to the new spring - summer Ice Watch Watches 2016 collection. This is unique, with a big personality and as every Ice Watch Watch is made for good looking.",
+   "ordered_qty": 1,
+   "rating_summary": "",
+   "categories": {
+    "level0": [
+     "Men",
+     "Ice Watch",
+     "Gift Guide For Men",
+     "All Black Edit For Men",
+     "Men National Day Edit",
+     "Black Friday",
+     "Michael Kors",
+     "True Love Is"
+    ],
+    "level1": [
+     "Men /// Watches",
+     "Black Friday /// Men",
+     "Men /// Outlet"
+    ],
+    "level2": [
+     "Men /// Watches /// Analog Watches"
+    ]
+   },
+   "categories_without_path": [
+    "Analog Watches"
+   ],
+   "categoryIds": [
+    "67",
+    "71",
+    "123",
+    "1640",
+    "2567",
+    "2568",
+    "2574",
+    "2154",
+    "2156",
+    "2576",
+    "2630",
+    "1514"
+   ],
+   "thumbnail_url": "https://media.6thstreet.com/media/catalog/product/cache/small_image/311x348/14265647e4b321f28f67b7540242ee20/c/h/chlbpre36n15-preston-700x450.jpg",
+   "image_url": "//media.6thstreet.com/media/catalog/product/cache/image/311x348/beff4985b56e3afdbeabfc89641a4582/c/h/chlbpre36n15-preston-700x450.jpg",
+   "in_stock": 1,
+   "stock_qty": 1,
+   "brand_name": "Ice Watch",
+   "color": "Black",
+   "images_data": {
+    "black": "//media.6thstreet.com/media/catalog/product/cache/image/311x348/beff4985b56e3afdbeabfc89641a4582/c/h/chlbpre36n15-black-760x850.jpg"
+   },
+   "sku": "CHLBPRE36N15_BEIGE",
+   "price": [
+    {
+     "KWD": {
+      "default": 24.5,
+      "default_formated": "KWD24.500 - KWD49.000",
+      "special_from_date": false,
+      "special_to_date": false,
+      "6s_base_price": "49.000",
+      "6s_special_price": "24.500",
+      "6s_lowest_price_sub_product_id": "191371",
+      "is_sale_label": true
+     }
+    }
+   ],
+   "created_at": "2016-11-02 21:08:32",
+   "news_from_date": "Nov 3, 2016",
+   "material": [
+    "Leather"
+   ],
+   "colorfamily": "Natural",
+   "category_ids": [
+    "71",
+    "123",
+    "1640",
+    "2179",
+    "2567",
+    "2568",
+    "2574",
+    "2156",
+    "2154",
+    "2576",
+    "2630",
+    "1514"
+   ],
+   "discount": 50,
+   "gender": "Men",
+   "alternate_name": "Beige Watches-CHLBPRE36N15",
+   "reviews_count": 0,
+   "gallery_images": [
+    "https://media.6thstreet.com/media/catalog/product/c/h/chlbpre36n15-preston-700x450.jpg",
+    "https://media.6thstreet.com/media/catalog/product/c/h/chlbpre36n15-preston-700x450-2.jpg",
+    "https://media.6thstreet.com/media/catalog/product/c/h/chlbpre36n15-preston-700x450-3.jpg",
+    "https://media.6thstreet.com/media/catalog/product/c/h/chlbpre36n15-preston-700x450-4.jpg",
+    "https://media.6thstreet.com/media/catalog/product/c/h/chlbpre36n15-preston-700x450-5.jpg"
+   ],
+   "flipimage_url": "",
+   "simple_products": {
+    "4895164013302": {
+     "size": [],
+     "quantity": "1"
+    }
+   },
+   "6s_also_available_count": 0,
+   "6s_also_available": [],
+   "dress_length": null,
+   "leg_length": null,
+   "sleeve_length": null,
+   "neck_line": null,
+   "skirt_length": null,
+   "toe_shape": null,
+   "heel_height": null,
+   "size_eu": [],
+   "size_uk": [],
+   "size_us": [],
+   "subproduct_color": [
+    "Black"
+   ],
+   "swatch_color": [
+    null,
+    "#000000"
+   ],
+   "algoliaLastUpdateAtCET": "2019-02-05 04:38:32",
+   "objectID": "447395"
+  }
+ ]
+}

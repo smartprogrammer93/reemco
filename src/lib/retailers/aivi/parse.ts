@@ -111,10 +111,21 @@ function identitiesOf(hit: AiviHit): ProductIdentity[] {
   return identities;
 }
 
+/** A published attribute is a string on most records and an array on some; objects are ignored. */
+function textOf(value: unknown): string {
+  if (typeof value === "string") return value.trim();
+  if (Array.isArray(value)) {
+    return value.filter((entry): entry is string => typeof entry === "string").join(", ").trim();
+  }
+  return "";
+}
+
 function attributesOf(hit: AiviHit): Record<string, string> | undefined {
   const attributes: Record<string, string> = {};
-  if (hit.color?.trim()) attributes.Color = hit.color.trim();
-  if (hit.material?.trim()) attributes.Material = hit.material.trim();
+  const color = textOf(hit.color);
+  const material = textOf(hit.material);
+  if (color) attributes.Color = color;
+  if (material) attributes.Material = material;
   const sizes = new Set<string>();
   for (const variant of Object.values(hit.simple_products ?? {})) {
     const size = variant?.size;
@@ -142,8 +153,8 @@ export function parseAiviHits(payload: unknown, options: AiviParseOptions): RawP
 
   const out: RawProduct[] = [];
   for (const hit of hits) {
-    const title = decodeHtmlEntities(hit?.name ?? "").trim();
-    const sourceUrl = hit?.url ?? "";
+    const title = decodeHtmlEntities(textOf(hit?.name));
+    const sourceUrl = textOf(hit?.url);
     if (!title || !sourceUrl) continue;
     const priced = kwdPrice(hit);
     // A record without a KWD price is not a Kuwait offer; skip instead of guessing.
@@ -158,7 +169,7 @@ export function parseAiviHits(payload: unknown, options: AiviParseOptions): RawP
       externalId: String(hit.objectID ?? hit.sku ?? sourceUrl),
       sourceUrl,
       title,
-      ...(hit.brand_name ? { brand: decodeHtmlEntities(hit.brand_name) } : {}),
+      ...(textOf(hit.brand_name) ? { brand: decodeHtmlEntities(textOf(hit.brand_name)) } : {}),
       ...(categorySlug ? { categorySlug } : {}),
       ...(description ? { description } : {}),
       ...(attributes ? { attributes } : {}),
