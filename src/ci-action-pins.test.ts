@@ -106,6 +106,11 @@ describe("REEA-1135 (F6) — push-main.sh keeps the PAT out of git argv", () => 
     expect(script).not.toMatch(/refs\/heads\/main"\s*\|\|/);
     expect(script).toMatch(/BRANCH="land\/\$LAND_KEY"/);
     expect(script).toMatch(/enablePullRequestAutoMerge/);
+    // main allows squash only; the script must ask for it and re-sync HEAD.
+    expect(script).toMatch(/mergeMethod:SQUASH/);
+    expect(script).not.toMatch(/mergeMethod:MERGE/);
+    expect(script).toMatch(/git reset --quiet --keep "\$MC"/);
+    expect(script).toMatch(/\/commits\/\$SHA\/pulls/);
     expect(script).toMatch(/check_name=gate/);
   });
 
