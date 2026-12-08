@@ -714,6 +714,40 @@ describe("reviewer sample classes", () => {
       isAccessoryForCategory("Apple Watch Series 12, 42 mm, GPS, Sport Band", "watches"),
     ).toBe(false);
   });
+
+  it("places the sixth-review long tail", () => {
+    expect(categoryFromTitle("Chanel Chance Eau Vive Hair Mist For Her 35 ML")).toBe("beauty");
+    expect(categoryFromTitle("Chef Seasons Pasta Spice Blend Tomato with Grinder 150 g")).toBe("grocery");
+    expect(
+      categoryFromTitle("Kosas Revealer Concealer - Tone 06 O - Medium+ With Olive Undertones"),
+    ).toBe("beauty");
+    expect(categoryFromTitle("Kingston 2 TB External SSD Portable Drive SXS1000R/2TB Red")).toBe("phones");
+    expect(categoryFromTitle("Skid Fusion Soft Bullet Gun Set, 111-15A")).toBe("home");
+    expect(
+      enrich({
+        title: "Zwilling Bbq Digital Thermometer, ZG-1026-120 - Black",
+        retailerSlug: "lulu",
+        sourceCategory: "kitchen",
+      }).category,
+    ).toBe("home");
+    expect(isAccessoryForCategory("Kingston 2 TB External SSD Portable Drive", "phones")).toBe(true);
+    expect(isAccessoryForCategory("Projector Mount, Universal, Black", "tv")).toBe(true);
+    expect(
+      isAccessoryForCategory("PanzerGlass Bundle Protection 3 in 1 For iPhone 17 Pro Max", "phones"),
+    ).toBe(true);
+    expect(
+      isAccessoryForCategory("Bundle: 13-inch MacBook Air + USB-C Hub + Bag", "laptops"),
+    ).toBe(false);
+    expect(
+      resolveProductBrand({ title: "Gerber Organic Apple Banana Blueberry Puree", brandField: "Gerber" }),
+    ).toEqual({ brand: "Gerber", source: "retailer_field" });
+    expect(
+      resolveProductBrand({ title: "Natureland Organic Apple Blueberry & Strawberry Puree", brandField: "Natureland" }),
+    ).toEqual({ brand: "Natureland", source: "retailer_field" });
+    expect(shopperTitle("Long Sleeve Fur Hoodie Jacket - Navy - Bp M8343 Bp M8343", null)).toBe(
+      "Long Sleeve Fur Hoodie Jacket - Navy - Bp M8343",
+    );
+  });
 });
 
 describe("enrichItem", () => {
