@@ -163,6 +163,29 @@ export async function GET(request: Request) {
         order by b.offers desc
         limit 25`,
     );
+    // While a rebuild runs, shoppers still see the OLD grouping. This is the
+    // grouping the shadow assignment (`product_id_next`) publishes at the
+    // swap, so a card that is still merged can be caught before it lands.
+    const largeNext = await db.query(
+      `with big as (
+         select product_id_next as product_id, count(*)::int as offers
+           from offers
+          where product_id_next is not null
+          group by product_id_next
+         having count(*) >= 15
+       )
+       select p.id, p.title_en, p.brand, p.family_key, b.offers,
+              (select jsonb_agg(distinct ro.payload->>'title')
+                 from offers o
+                 join raw_offers ro
+                   on ro.retailer_id = o.retailer_id and ro.external_id = o.external_id
+                where o.product_id_next = p.id) as titles
+         from big b
+         join products p on p.id = b.product_id
+        where p.status = 'active'
+        order by b.offers desc
+        limit 25`,
+    );
     return NextResponse.json(
       {
         ok: true,
@@ -177,6 +200,7 @@ export async function GET(request: Request) {
           low: extremeRows.filter((row) => Number(row.priceKwd) < 0.05),
         },
         large_products: large.rows,
+        large_products_next: largeNext.rows,
       },
       { headers: { "cache-control": "no-store" } },
     );
