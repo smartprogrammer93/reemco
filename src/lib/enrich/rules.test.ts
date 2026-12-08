@@ -331,6 +331,14 @@ describe("measured sample classes", () => {
     expect(categoryFromSourcePath("taw9eel", "ac-climate-control")).toBe("appliances");
   });
 
+  it("maps the new fashion retailer's leaves to Home", () => {
+    expect(categoryFromSourcePath("boutiqaat", "kidswear")).toBe("home");
+    expect(categoryFromSourcePath("boutiqaat", "joggers-sweatpants")).toBe("home");
+    expect(categoryFromSourcePath("boutiqaat", "shemagh-ghutra")).toBe("home");
+    expect(categoryFromSourcePath("boutiqaat", "footwear")).toBe("home");
+    expect(categoryFromTitle("Basic Cotton Hoodie")).toBe("home");
+  });
+
   it("normalises the measured Black+Decker retailer spellings to one brand", () => {
     expect(resolveProductBrand({ title: "Black+Decker Steam Iron", brandField: "Blk N Deck" }).brand).toBe("Black+Decker");
     expect(resolveProductBrand({ title: "Black & Decker Pressure Washer", brandField: null }).brand).toBe("Black+Decker");
