@@ -241,14 +241,17 @@ from git.
 direct pushes, no force-pushes, and a pull request needs the `gate` status
 check (the last job of `deploy-selfhosted.yml`) to be green. Every lane lands
 its own commit with `scripts/push-main.sh` and its own lane credential: the
-script requires a rebase on `origin/main`, pushes a `land/<task>-<sha>` branch,
-opens a pull request with auto-merge (merge commit, so the lane's SHA stays an
-ancestor of main), waits for the checks, and on red closes the pull request and
-prints the failing jobs' log lines. On an auth or network failure it attaches a
+script requires a rebase on `origin/main`, force-pushes the ticket's
+`land/<issue>` branch, opens (or reuses) its pull request with auto-merge
+(merge commit, so the lane's SHA stays an ancestor of main) and waits for the
+checks. On red it prints the failing jobs' log lines and leaves the pull request
+open: the fix re-runs the same pull request, which merges itself once green.
+`land-sweeper.yml` closes a land pull request whose head has not moved for 24 h,
+so an abandoned commit can never merge late. On an auth or network failure it attaches a
 git bundle to the Paperclip issue. The same checks run again on the push to
 main before the deploy; the GitHub concurrency group is the only deploy queue.
-The scheduled scoreboard workflow pushes with `GITHUB_TOKEN`, which the ruleset
-lets through (GitHub Actions is its only bypass actor).
+The ruleset has no bypass actor, so the scheduled scoreboard workflow writes to
+the `bot/scoreboard` branch, and a lane lands it with `scripts/push-main.sh`.
 
 **Blocking — a failure fails the deploy; production is never touched before SSH:**
 

@@ -7,9 +7,17 @@
 # runs (lint, typecheck, tests, page-weight, LCP) run on the pull request. The
 # required check is the `gate` job in deploy-selfhosted.yml. Green → GitHub
 # merges it (a merge commit, so your SHA stays an ancestor of main) and the
-# deploy follows. Red → the pull request is closed, the failing checks and their
-# log lines are printed, and the script exits 1: fix, commit, run it again.
+# deploy follows. Red → the failing checks and their log lines are printed and
+# the script exits 1. The pull request STAYS OPEN with auto-merge armed: fix,
+# commit, rebase, run the script again — it force-pushes the same branch, the
+# same pull request re-runs its checks, and it merges itself once green.
 # A broken commit therefore never reaches main, and never blocks anyone's deploy.
+#
+# One branch per ticket: `land/<issue>` (e.g. land/reea-1839), so every attempt
+# for a ticket lives in one pull request with its full history. Outside a
+# Paperclip run the key is `manual-<sha>`; set PUSH_MAIN_KEY to choose one.
+# A land pull request with no new push for 24 h is closed by
+# .github/workflows/land-sweeper.yml.
 #
 # Why a script: the remote is https, the repo has no credential helper, and git
 # never reads $DEV_GITHUB_PAT on its own. The token is resolved at run time and
@@ -24,12 +32,13 @@
 #   scripts/push-main.sh --dry-run    # check auth + rebase state, push nothing
 #
 # Exit codes: 0 landed (or already on main, or --no-wait / still running with
-# auto-merge on); 1 checks failed, merge conflict, or push failed; 2 usage /
-# not rebased; 3 still running and auto-merge could not be enabled (run again).
+# auto-merge on); 1 checks failed or merge conflict (pull request kept open),
+# or push failed; 2 usage / not rebased; 3 still running and auto-merge could
+# not be enabled (run again).
 #
 # Guarantees:
 #   * idempotent — no-op when origin/main already contains the commit; a re-run
-#     reuses the open pull request for the same commit and keeps waiting
+#     reuses the ticket's open pull request and keeps waiting
 #   * the commit must be rebased on the current origin/main before it is sent
 #   * on an auth/network failure it writes a git bundle and attaches it to the
 #     current Paperclip issue, so the hand-off cannot be forgotten
@@ -265,8 +274,21 @@ if [ "$DRY_RUN" = 1 ]; then
 fi
 
 # --- push the land branch ---------------------------------------------------
-TASK_TAG="${PAPERCLIP_TASK_ID:-manual}"
-BRANCH="land/${TASK_TAG:0:8}-$SHORT"
+# One branch per ticket. The Paperclip identifier (REEA-1839) reads better than
+# the task UUID; fall back to the UUID's first 8 characters if the lookup fails.
+LAND_KEY="${PUSH_MAIN_KEY:-}"
+if [ -z "$LAND_KEY" ] && [ -n "${PAPERCLIP_TASK_ID:-}" ]; then
+  if [ -n "${PAPERCLIP_API_KEY:-}" ]; then
+    LAND_KEY=$(curl -fsS -H "Authorization: Bearer $PAPERCLIP_API_KEY" \
+      -H "X-Paperclip-Run-Id: ${PAPERCLIP_RUN_ID:-}" \
+      "${PAPERCLIP_API_URL%/}/api/issues/$PAPERCLIP_TASK_ID" 2>/dev/null |
+      json 'd && d.identifier ? d.identifier : ""' || true)
+  fi
+  [ -n "$LAND_KEY" ] || LAND_KEY="${PAPERCLIP_TASK_ID:0:8}"
+fi
+[ -n "$LAND_KEY" ] || LAND_KEY="manual-$SHORT"
+LAND_KEY=$(printf '%s' "$LAND_KEY" | tr '[:upper:]' '[:lower:]' | tr -c 'a-z0-9._-' '-')
+BRANCH="land/$LAND_KEY"
 GIT_TERMINAL_PROMPT=0 git \
   -c credential.helper="$CRED_HELPER" \
   push --quiet --force origin "$SHA:refs/heads/$BRANCH" ||
@@ -297,6 +319,13 @@ Paperclip task: ${PAPERCLIP_TASK_ID:-n/a} · run: ${PAPERCLIP_RUN_ID:-n/a}"
     fail_push "could not open a pull request for $BRANCH (HTTP $(gh_status)): $MSG"
   fi
   PR_NUM=$(printf '%s' "$PR_JSON" | json 'String(d.number)')
+else
+  # A new attempt on the ticket's open pull request: record it in the timeline.
+  NOTE="New attempt: \`$SHORT\` (force-pushed by \`scripts/push-main.sh\`; checks re-run).
+
+$(git log --format='- %h %s' "$REMOTE..$SHA")"
+  gh_api POST "/issues/$PR_NUM/comments" "{\"body\":$(jstr "$NOTE")}" >/dev/null
+  gh_api PATCH "/pulls/$PR_NUM" "{\"title\":$(jstr "$(git log -1 --format=%s "$SHA")")}" >/dev/null
 fi
 PR_JSON=$(gh_api GET "/pulls/$PR_NUM")
 PR_URL=$(printf '%s' "$PR_JSON" | json 'd.html_url')
@@ -307,24 +336,25 @@ echo "push-main: pull request #$PR_NUM for $SHA — $PR_URL"
 # ends first. A merge commit keeps $SHA an ancestor of main (the deploy check
 # `git merge-base --is-ancestor $SHA <served>` keeps working).
 AUTO=0
-AM=$(gh_api POST "https://api.github.com/graphql" \
+if [ -n "$(printf '%s' "$PR_JSON" | json 'd && d.auto_merge ? "on" : ""')" ]; then
+  AUTO=1
+  echo "push-main: auto-merge is already on"
+fi
+[ "$AUTO" = 1 ] || AM=$(gh_api POST "https://api.github.com/graphql" \
   "{\"query\":\"mutation(\$id:ID!){enablePullRequestAutoMerge(input:{pullRequestId:\$id,mergeMethod:MERGE}){pullRequest{number}}}\",\"variables\":{\"id\":$(jstr "$PR_NODE")}}")
-if [ "$(printf '%s' "$AM" | json 'd && d.data && d.data.enablePullRequestAutoMerge ? "ok" : ""')" = "ok" ]; then
+if [ "$AUTO" = 1 ]; then
+  :
+elif [ "$(printf '%s' "${AM:-}" | json 'd && d.data && d.data.enablePullRequestAutoMerge ? "ok" : ""')" = "ok" ]; then
   AUTO=1
   echo "push-main: auto-merge is on"
 else
-  echo "push-main: auto-merge not enabled ($(printf '%s' "$AM" | json '(d && d.errors && d.errors[0] && d.errors[0].message) || "unknown"')); this script will merge when green"
+  echo "push-main: auto-merge not enabled ($(printf '%s' "${AM:-}" | json '(d && d.errors && d.errors[0] && d.errors[0].message) || "unknown"')); this script will merge when green"
 fi
 
 if [ "$WAIT" = 0 ]; then
   echo "push-main: not waiting (--no-wait). Watch $PR_URL; once merged, the deploy follows."
   exit 0
 fi
-
-close_pr() {
-  gh_api PATCH "/pulls/$PR_NUM" '{"state":"closed"}' >/dev/null
-  gh_api DELETE "/git/refs/heads/$BRANCH" >/dev/null
-}
 
 report_failure() {
   local runs failed
@@ -351,7 +381,8 @@ report_failure() {
   if [ "$main_gate" = "failure" ]; then
     echo "push-main: NOTE — origin/main ($REMOTE) is itself red. Rebase once it is fixed; if the failure above is not yours, say so on your issue." >&2
   fi
-  echo "push-main: fix the failure, commit, rebase on origin/main, and run scripts/push-main.sh again (a new pull request opens)." >&2
+  echo "push-main: pull request #$PR_NUM stays open with auto-merge on — $PR_URL" >&2
+  echo "push-main: fix the failure, commit, rebase on origin/main, and run scripts/push-main.sh again: it updates #$PR_NUM, the checks re-run, and it merges itself once green." >&2
 }
 
 # --- wait for the gate ------------------------------------------------------
@@ -367,13 +398,12 @@ while :; do
   fi
   STATE=$(printf '%s' "$PR_JSON" | json 'd && d.state')
   if [ "$STATE" = "closed" ]; then
-    echo "push-main: pull request #$PR_NUM was closed without merging — $PR_URL" >&2
+    echo "push-main: pull request #$PR_NUM was closed without merging — $PR_URL. Run this again to open a new one." >&2
     exit 1
   fi
   MSTATE=$(printf '%s' "$PR_JSON" | json 'd && d.mergeable_state')
   if [ "$MSTATE" = "dirty" ]; then
-    close_pr
-    echo "push-main: MERGE CONFLICT — main moved and conflicts with $SHA. Rebase on origin/main, resolve, and run this again." >&2
+    echo "push-main: MERGE CONFLICT — main moved and conflicts with $SHA. Rebase on origin/main, resolve, and run this again: it updates #$PR_NUM ($PR_URL)." >&2
     exit 1
   fi
   GATE=$(gh_api GET "/commits/$SHA/check-runs?check_name=gate&filter=latest" |
@@ -381,7 +411,6 @@ while :; do
   case "$GATE" in
     failure | cancelled | timed_out | action_required)
       report_failure
-      close_pr
       exit 1
       ;;
     success)

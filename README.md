@@ -253,7 +253,7 @@ on-box operations, backups and restore drill.
 - Commit small and land with `scripts/push-main.sh` — it is the one push path
   for every lane. `main` is protected: the script opens a pull request, the
   deploy checks run on it, and it merges only when the `gate` check is green
-  (idempotent, bundles on an auth failure). A red `main` is fixed before
+  (one `land/<issue>` pull request per ticket that stays open while red checks are fixed; idempotent; bundles on an auth failure). A red `main` is fixed before
   anything else.
 - Every commit must use this identity so GitHub attributes it to a real account:
 
