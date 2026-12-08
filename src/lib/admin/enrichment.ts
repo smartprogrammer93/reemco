@@ -48,6 +48,9 @@ export interface EnrichmentReport {
   byCategory: CategoryCount[];
   bySource: SourceCount[];
   accessoryProducts: number;
+  /** Products whose title_en has no Latin letters (an Arabic-language book or
+   *  an Arabic-only source title); the Arabic title is shown as published. */
+  arabicOnlyTitleEn: number;
   /** Products already decided at the current rules revision, and still
    *  waiting for it. */
   enrichedVersion: number;
@@ -63,7 +66,7 @@ export interface EnrichmentReport {
 /** The acceptance population: a product a Kuwait shopper can buy now. */
 const POPULATION = `
   with pop as (
-    select p.id, p.category_id, p.category_source, p.source_category,
+    select p.id, p.title_en, p.category_id, p.category_source, p.source_category,
            p.accessory, p.brand, p.brand_source
       from products p
      where p.status = 'active'
@@ -86,11 +89,15 @@ export async function loadEnrichmentReport(
     products: number;
     categorised: number;
     accessory_products: number;
+    arabic_only_title_en: number;
   }>(
     `${POPULATION}
      select count(*)::int as products,
             count(pop.category_id)::int as categorised,
-            count(*) filter (where pop.accessory)::int as accessory_products
+            count(*) filter (where pop.accessory)::int as accessory_products,
+            count(*) filter (
+              where pop.title_en is not null and pop.title_en !~ '[A-Za-z]'
+            )::int as arabic_only_title_en
        from pop`,
     [windowHours],
   );
@@ -205,6 +212,7 @@ export async function loadEnrichmentReport(
     })),
     bySource: bySource.rows.map((row) => ({ source: row.source, count: row.count })),
     accessoryProducts: totals.rows[0]?.accessory_products ?? 0,
+    arabicOnlyTitleEn: totals.rows[0]?.arabic_only_title_en ?? 0,
     enrichedVersion: version.rows[0]?.current ?? 0,
     pendingVersion: version.rows[0]?.pending ?? 0,
     llmConfigured: options.llmConfigured ?? Boolean(process.env.MATCH_LLM_URL?.trim()),

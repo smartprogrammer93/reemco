@@ -66,7 +66,7 @@ const GENERIC_RULES: readonly PathRule[] = [
   },
   {
     slug: "home",
-    pattern: /\b(home|furniture|decor|decoration|decorations|home decor|home fragrance|home care|kitchen|kitchenware|tableware|serveware|glassware|cookware|dining|household|cleaning|laundry|laundry care|bedding|bed|bathroom|bath linen|bath accessories|towels|curtains|curtain|rugs|rug|carpets|carpet|lighting|lamps|lamp|bulb|bulbs|led strip|led strips|light strip|light strips|garden|outdoor|tools|hardware|diy|storage|organisation|organization|disposables|paper|foil|wraps|toys|toy|figures|figure|action figure|action figures|stationery|office supplies|school supplies|arts crafts|art supplies|smart home|smart plug|smart plugs|smart bulb|smart bulbs|doorbell|doorbells|security camera|security cameras|cctv|sensor|sensors|router|routers|modem|modems|mesh|networking|printer|printers|ink|toner|scanner|scanners|label printers|bag|bags|backpack|backpacks|luggage|trolley|costumes|dress up|scale models|models|essentials|solar panels|solar panel|security|smart devices|photography|office equipmen|fressko)\b/,
+    pattern: /\b(home|furniture|decor|decoration|decorations|home decor|home fragrance|home care|kitchen|kitchenware|tableware|serveware|glassware|cookware|dining|cutlery|flatware|spoon|spoons|fork|forks|knife|knives|household|cleaning|laundry|laundry care|bedding|bed|bathroom|bath linen|bath accessories|towels|curtains|curtain|rugs|rug|carpets|carpet|lighting|lamps|lamp|bulb|bulbs|led strip|led strips|light strip|light strips|garden|outdoor|tools|hardware|diy|storage|organisation|organization|disposables|paper|foil|wraps|toys|toy|figures|figure|action figure|action figures|stationery|office supplies|school supplies|arts crafts|art supplies|smart home|smart plug|smart plugs|smart bulb|smart bulbs|doorbell|doorbells|security camera|security cameras|cctv|sensor|sensors|router|routers|modem|modems|mesh|networking|printer|printers|ink|toner|scanner|scanners|label printers|bag|bags|backpack|backpacks|luggage|trolley|costumes|dress up|scale models|models|essentials|solar panels|solar panel|security|smart devices|photography|office equipmen|fressko)\b/,
   },
   {
     slug: "laptops",
@@ -93,7 +93,7 @@ const GENERIC_RULES: readonly PathRule[] = [
 const FALLBACK_RULES: readonly PathRule[] = [
   {
     slug: "phones",
-    pattern: /\b(accessories|accessory|gadgets|gadget|batteries|battery|power strip|power strips|surge protector|surge protectors)\b/,
+    pattern: /\b(accessories|accessory|gadgets|gadget|batteries|battery|power strip|power strips|surge protector|surge protectors|photo accessori|photo accessories|photo accessory)\b/,
   },
   { slug: "tv", pattern: /\b(streaming)\b/ },
 ];
@@ -225,6 +225,16 @@ export function categoryFromSourcePath(
     if (rule.pattern.test(text)) return rule.slug;
   }
   return null;
+}
+
+/** A root path that names a department rather than a product class (Xcite's
+ *  "it" carries laptops, monitors, calculators and printers). It is a hint
+ *  like the broad buckets, so a title that names a class decides over it. */
+const BROAD_PATH_RE = /^it$/;
+
+export function isBroadSourcePath(sourcePath: string | null | undefined): boolean {
+  if (!sourcePath) return false;
+  return BROAD_PATH_RE.test(words(sourcePath));
 }
 
 /** The supermarket tree default, when this retailer has one. */

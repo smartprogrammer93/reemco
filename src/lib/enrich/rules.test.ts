@@ -180,6 +180,54 @@ describe("title category rules", () => {
   });
 });
 
+describe("measured sample classes", () => {
+  it("keeps a food container word from turning food into homeware", () => {
+    expect(categoryFromTitle("Ahmad Tea Rooibos & Cinnamon 20 Foil Tea Bags (6 x 30 g)")).toBe("grocery");
+    expect(categoryFromTitle("Twinings Pure Anise Mint Tea Bags")).toBe("grocery");
+    expect(categoryFromTitle("Storck Chocolate Toffees Bag 325 g")).toBe("grocery");
+    expect(categoryFromTitle("Canderel Green Stevia Sweetener Tablets 100 pcs")).toBe("grocery");
+    expect(categoryFromTitle("Awal Caramel Syrup 650 g")).toBe("grocery");
+  });
+
+  it("separates household fragrance and laundry from beauty and grocery", () => {
+    expect(categoryFromTitle("Ambreeze Essential Oil Diffuser Refill Innovative Breeze 200 ML")).toBe("home");
+    expect(categoryFromTitle("Zone Scent Confidence Oil, 250 mL")).toBe("home");
+    expect(categoryFromTitle("Downy Vanilla & Musk Concentrate Fabric Conditioner 2.9 L")).toBe("home");
+    expect(categoryFromTitle("Eda Taspinar Bronzing Bomb Oil 200 ml")).toBe("beauty");
+    expect(categoryFromTitle("IWhite Korea Bb Holic Everyday Bb Cream Beige 25 ML")).toBe("beauty");
+    expect(categoryFromTitle("Fomme Kids Interdental Brushes 8 pcs")).toBe("beauty");
+  });
+
+  it("places toys, stationery and a calculator where a shopper looks", () => {
+    expect(categoryFromTitle("Lego 42203 Tipping Dump Truck - LEGO-6526812")).toBe("home");
+    expect(categoryFromTitle("Spiderman Nerf Spiderbolt Blaster, E8575")).toBe("home");
+    expect(categoryFromTitle("Dragon Coffee spoon")).toBe("home");
+    expect(categoryFromTitle("Casio Scientific Calculator FX-95MS-2-W-DT-V")).toBe("home");
+  });
+
+  it("keeps headphones and tablets out of the broader audio and phone shelves", () => {
+    expect(categoryFromTitle("Sony Wired On-Ear Stereo Headphones - Black")).toBe("headphones");
+    expect(categoryFromTitle("Apple iPad Pro (M5) 11-inch, 256 GB")).toBe("laptops");
+  });
+
+  it("places a phone companion and a watch strap in their device shelf", () => {
+    expect(categoryFromTitle("Telesin Underwater Selfie With Remote Control")).toBe("phones");
+    expect(categoryFromTitle("Yesido ST04 Passive Capacitor Touch Stylus Pen - White")).toBe("phones");
+    expect(categoryFromTitle("Vonmahlen Classic Band 2 Strap 42/44/45/49mm - Sky")).toBe("watches");
+  });
+
+  it("lets a title decide over a department root", () => {
+    const calculator = enrich({
+      title: "Casio Scientific Calculator FX-95MS-2-W-DT-V",
+      brandField: "Casio",
+      retailerSlug: "best",
+      sourceCategory: "it",
+    });
+    expect(calculator.category).toBe("home");
+    expect(calculator.categorySource).toBe("title_rule");
+  });
+});
+
 describe("accessory flag", () => {
   it("flags a phone case inside Phones", () => {
     expect(isAccessoryForCategory("Spigen iPhone 17 Pro Case", "phones")).toBe(true);
@@ -196,6 +244,26 @@ describe("accessory flag", () => {
     expect(isAccessoryForCategory("Casio MQ-24UC Unisex Watch, Resin Strap, 39 mm", "watches")).toBe(false);
     expect(isAccessoryForCategory("Apple Watch Band 42 mm", "watches")).toBe(true);
     expect(isAccessoryForCategory("Silicone Band for Apple Watch 42 mm", "watches")).toBe(true);
+  });
+
+  it("does not flag a watch whose own case and sport band are in the title", () => {
+    expect(
+      isAccessoryForCategory(
+        "Apple Watch Series 12 GPS + Cellular, 46 mm, Black Aluminium Case with Black Sport Band",
+        "watches",
+      ),
+    ).toBe(false);
+  });
+
+  it("does not flag a product bundle as a companion", () => {
+    expect(
+      isAccessoryForCategory("Bundle: 13-inch MacBook Air M5 + USB-C Hub + Bag", "laptops"),
+    ).toBe(false);
+  });
+
+  it("flags a stylus and a selfie companion inside Phones", () => {
+    expect(isAccessoryForCategory("Yesido ST04 Passive Capacitor Touch Stylus Pen", "phones")).toBe(true);
+    expect(isAccessoryForCategory("Telesin Underwater Selfie With Remote Control", "phones")).toBe(true);
   });
 
   it("never flags an accessory outside a device category", () => {
@@ -260,6 +328,7 @@ describe("brand normalisation", () => {
     expect(isSellerBrand("Essentials")).toBe(true);
     expect(isSellerBrand("Fressko Pty Ltd")).toBe(true);
     expect(isSellerBrand("Astore Kuwait", "Astore")).toBe(true);
+    expect(isSellerBrand("Pc")).toBe(true);
     expect(
       resolveProductBrand({ title: "Atacand 8 mg 28 tablets", brandField: "Essentials" }),
     ).toEqual({ brand: null, source: "none" });
