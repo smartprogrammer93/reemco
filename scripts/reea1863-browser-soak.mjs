@@ -57,6 +57,7 @@ let loads = 0;
 let crashes = 0;
 let failures = 0;
 let empty = 0;
+let lastLaunchError = "";
 const perStore = Object.fromEntries(STORES.map((store) => [store.slug, { loads: 0, crashes: 0, bytes: 0 }]));
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
@@ -97,7 +98,13 @@ while (loads < targetLoads && Date.now() - started < windowMs) {
     );
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
-    const crashed = /closed|disconnected|crash|Target page/i.test(message);
+    // A crashed renderer can surface as a navigation error (a tunnel failure is
+    // reported first); the module's own last-launch error is the authority.
+    const launchError = headlessLastError();
+    const crashed =
+      /closed|disconnected|crash|Target page/i.test(message) ||
+      (/crash|closed|disconnected/i.test(launchError) && launchError !== lastLaunchError);
+    lastLaunchError = launchError;
     if (crashed) crashes += 1;
     else failures += 1;
     if (crashed) perStore[store.slug].crashes += 1;

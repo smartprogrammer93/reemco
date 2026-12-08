@@ -64,6 +64,8 @@ const MAX_NAVIGATIONS = 40;
 const NAVIGATION_TIMEOUT_MS = 20_000;
 /** A heavy PLP through a 2 MB/s egress needs longer than a DOMContentLoaded deadline. */
 const SETTLE_BUDGET_MS = 45_000;
+/** A challenge shell is not the page; give up on it quickly and re-navigate. */
+const SHELL_GIVE_UP_MS = 8_000;
 
 export interface HeadlessPage {
   status: number;
@@ -112,10 +114,17 @@ type PageLike = {
   close(): Promise<void>;
 };
 
+export interface BrowserIdentity {
+  userAgent: string;
+  hints: Record<string, string>;
+  metadata: Record<string, unknown>;
+}
+
 interface StoreBrowser {
   browser: BrowserLike;
   context: ContextLike;
   statePath: string | null;
+  identity: BrowserIdentity;
 }
 
 let launch: Promise<{ browser: BrowserLike } | null> | null = null;
@@ -139,11 +148,7 @@ export function usesKwEgress(source: { egress?: "kw" }): boolean {
 }
 
 /** The identity the running Chromium should present, derived from its version. */
-export function browserIdentity(version: string): {
-  userAgent: string;
-  hints: Record<string, string>;
-  metadata: Record<string, unknown>;
-} {
+export function browserIdentity(version: string): BrowserIdentity {
   const major = version.split(".")[0] || PINNED_CHROMIUM_MAJOR;
   const brands = [
     { brand: "Google Chrome", version: major },
@@ -336,37 +341,40 @@ async function contextFor(store: string, egress?: "kw"): Promise<StoreBrowser | 
     pending = (async () => {
       const browser = await getBrowser();
       if (!browser) return null;
-      const version = browser.version();
-      const identity = browserIdentity(version);
+      const identity = browserIdentity(browser.version());
       const stateDir = process.env[HEADLESS_STATE_ENV]?.trim() || DEFAULT_STATE_DIR;
       const statePath = isWritableDir(stateDir) ? join(stateDir, `${store}.json`) : null;
       const options: Record<string, unknown> = {
         userAgent: identity.userAgent,
         locale: "en-KW",
         viewport: { width: 1366, height: 900 },
-        extraHTTPHeaders: identity.hints,
       };
       if (statePath && existsSync(statePath)) options.storageState = statePath;
       if (egress === "kw") options.proxy = { server: kwEgressProxy() };
       const context = await browser.newContext(options);
       await hardenContext(context);
-      // CDP makes navigator.userAgentData agree with the UA string; Playwright's
-      // userAgent option alone leaves the binary's real brand (Chromium/Headless)
-      // in place, which is exactly what a challenge checks.
-      const page = await context.newPage();
-      const cdp = await context.newCDPSession(page);
-      await cdp.send("Emulation.setUserAgentOverride", {
-        userAgent: identity.userAgent,
-        acceptLanguage: "en-US,en",
-        platform: "Win32",
-        userAgentMetadata: identity.metadata,
-      });
-      await page.close().catch(() => {});
-      return { browser, context, statePath };
+      return { browser, context, statePath, identity };
     })();
     contexts.set(key, pending);
   }
   return pending;
+}
+
+/**
+ * Make `navigator.userAgentData` agree with the UA string on THIS page.
+ * Playwright's `userAgent` option alone leaves the binary's real brand
+ * (Chromium/HeadlessChrome) in the JS API, which is exactly what a challenge
+ * checks — and the CDP override is per page, so it must be applied to every
+ * page, not to a throwaway one at context creation.
+ */
+async function applyIdentity(context: ContextLike, page: PageLike, identity: BrowserIdentity): Promise<void> {
+  const cdp = await context.newCDPSession(page);
+  await cdp.send("Emulation.setUserAgentOverride", {
+    userAgent: identity.userAgent,
+    acceptLanguage: "en-US,en",
+    platform: "Win32",
+    userAgentMetadata: identity.metadata,
+  });
 }
 
 async function persist(context: ContextLike, statePath: string | null): Promise<void> {
@@ -388,8 +396,17 @@ async function readDocument(page: PageLike): Promise<string> {
   return page.content();
 }
 
-async function settle(page: PageLike): Promise<void> {
-  const deadline = Date.now() + SETTLE_BUDGET_MS;
+/**
+ * Wait for a settled document. A real page counts as settled as soon as its
+ * title and body are the store's, even while `readyState` is still
+ * "interactive": a PLP keeps long-polling analytics alive and never reports
+ * "complete", so waiting for it burned the whole budget on a page that had
+ * already painted. A challenge shell gives up after `shellGiveUpMs` instead of
+ * costing the full budget.
+ */
+async function settle(page: PageLike, shellGiveUpMs = SETTLE_BUDGET_MS): Promise<void> {
+  const started = Date.now();
+  const deadline = started + SETTLE_BUDGET_MS;
   while (Date.now() < deadline) {
     await sleep(750);
     const state = await page
@@ -400,7 +417,10 @@ async function settle(page: PageLike): Promise<void> {
       }))
       .catch(() => null);
     if (!state) continue; // a navigation is in flight
-    if (state.ready === "complete" && !isShell(state.title, state.length)) return;
+    const shell = isShell(state.title, state.length);
+    if (!shell && state.length > 8_000) return;
+    if (shell && Date.now() - started > shellGiveUpMs) return;
+    if (state.ready === "complete" && !shell) return;
   }
 }
 
@@ -418,16 +438,19 @@ async function fetchWithBrowser(url: string, options: HeadlessOptions): Promise<
   }
   const page = await shared.context.newPage();
   try {
+    await applyIdentity(shared.context, page, shared.identity);
     const response = await page.goto(url, { waitUntil: "commit", timeout: NAVIGATION_TIMEOUT_MS });
     navigationsSinceRecycle += 1;
-    await settle(page);
+    // A challenge shell is recognised quickly (SHELL_GIVE_UP_MS); a real page
+    // returns as soon as it has painted.
+    await settle(page, SHELL_GIVE_UP_MS);
     let html = await readDocument(page);
     // A challenge shell is re-navigated once with the clearance cookie the
     // browser just earned, instead of being read as the page.
     const title = await page.title().catch(() => "");
     if (isShell(title, html.length)) {
       await page.goto(url, { waitUntil: "commit", timeout: NAVIGATION_TIMEOUT_MS }).catch(() => null);
-      await settle(page);
+      await settle(page, SHELL_GIVE_UP_MS * 2);
       html = await readDocument(page);
     }
     const finalUrl = page.url();
@@ -567,6 +590,7 @@ export async function headlessImageBytes(
         const shared = await contextFor(options.store ?? new URL(url).hostname, options.egress);
         if (!shared) throw new Error(`headless browser is unavailable: ${lastLaunchError || "launch failed"}`);
         page = await shared.context.newPage();
+        await applyIdentity(shared.context, page, shared.identity);
         await page.goto(url, { waitUntil: "domcontentloaded", timeout: 30_000 });
         // The image path may answer Cloudflare's JS challenge first; give the
         // browser the time it needs to solve it, then ask for the bytes.
