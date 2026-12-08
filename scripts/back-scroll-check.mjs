@@ -163,6 +163,16 @@ async function runCase(browser, surface, pass, tap = "grid", repeat = 0) {
     userAgent: "Reemco-Frontend/1.0",
   });
   const page = await context.newPage();
+  // The pager reports what the restore saw and where it landed; capture it so
+  // a failure names the actual offset instead of only the final position.
+  await page.addInitScript(() => {
+    window.__rcScroll = [];
+    const record = (type) => (event) => {
+      window.__rcScroll.push({ type, ...(event.detail ?? {}), at: Date.now() });
+    };
+    window.addEventListener("rc-scroll-restore", record("restore"));
+    window.addEventListener("rc-scroll-restored", record("restored"));
+  });
   try {
     const response = await page.goto(url, { waitUntil: "domcontentloaded", timeout: 90_000 });
     if ((response?.status() ?? 0) !== 200) {
@@ -228,6 +238,7 @@ async function runCase(browser, surface, pass, tap = "grid", repeat = 0) {
     await sleep(1500);
     const cardsAfter = await cardCount(page);
     const scrollAfter = await page.evaluate(() => window.scrollY);
+    const scrollEvents = await page.evaluate(() => window.__rcScroll ?? []);
     const urlAfter = page.url().replace(BASE, "");
 
     if (SHOTS) {
@@ -247,6 +258,7 @@ async function runCase(browser, surface, pass, tap = "grid", repeat = 0) {
       cardsAfter,
       scrollBefore,
       scrollAfter,
+      scrollEvents,
       savedOnProduct,
       delta,
       row,

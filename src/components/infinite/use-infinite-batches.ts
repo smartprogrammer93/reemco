@@ -466,6 +466,9 @@ export function useInfiniteBatches<T>(options: Options<T>): InfiniteBatches<T> {
       // the rebuild's URL writes do not replace it with the first batch's 0.
       settledScrollRef.current = saved;
       window.history.scrollRestoration = "manual";
+      window.dispatchEvent(
+        new CustomEvent("rc-scroll-restore", { detail: { saved } }),
+      );
       const timers: number[] = [];
       let cancelled = false;
       const stop = () => {
@@ -486,13 +489,27 @@ export function useInfiniteBatches<T>(options: Options<T>): InfiniteBatches<T> {
           settledScrollRef.current = saved;
           stop();
           window.removeEventListener("load", restore);
+          window.dispatchEvent(
+            new CustomEvent("rc-scroll-restored", {
+              detail: { saved, y: window.scrollY },
+            }),
+          );
         }
       };
       for (const ms of RESTORE_DELAYS_MS) timers.push(window.setTimeout(restore, ms));
       window.addEventListener("load", restore);
       // The pager tells us when the cached tree's missing batches have been
-      // rebuilt; measure then instead of waiting for the next retry.
-      window.addEventListener("rc-batches-rebuilt", restore);
+      // rebuilt. Measure then, and keep measuring for a moment after: React
+      // can commit the last batch a frame or two after the fetch resolves,
+      // and the first measurement would otherwise see a half-built document.
+      const restoreAfterRebuild = () => {
+        restore();
+        if (cancelled) return;
+        for (const ms of [100, 300, 800, 1500]) {
+          timers.push(window.setTimeout(restore, ms));
+        }
+      };
+      window.addEventListener("rc-batches-rebuilt", restoreAfterRebuild);
       // A real gesture (wheel, touch, key, pointer) before the retries finish
       // means the shopper has taken over; leave them where they are.
       const yieldToShopper = () => stop();
@@ -503,7 +520,7 @@ export function useInfiniteBatches<T>(options: Options<T>): InfiniteBatches<T> {
       stopRestore = () => {
         stop();
         window.removeEventListener("load", restore);
-        window.removeEventListener("rc-batches-rebuilt", restore);
+        window.removeEventListener("rc-batches-rebuilt", restoreAfterRebuild);
         window.removeEventListener("wheel", yieldToShopper);
         window.removeEventListener("touchstart", yieldToShopper);
         window.removeEventListener("keydown", yieldToShopper);
