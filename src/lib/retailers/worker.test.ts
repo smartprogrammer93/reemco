@@ -115,10 +115,10 @@ describe("ingest worker", () => {
     expect(outcomes[0].counters.itemsSeen).toBe(7);
     expect(outcomes[0].counters.offersUpserted).toBe(7);
 
-    // Each Honor colourway states its own MPN, so identity-first keeps it a
-    // separate product; the three offers still sit in one catalog.
+    // The three Honor colourways share one model title, so the title-twin join
+    // keeps them on one product; the three offers still sit in one catalog.
     const products = await db.query<{ id: string }>("select id from products");
-    expect(products.rows).toHaveLength(7);
+    expect(products.rows).toHaveLength(5);
     const offers = await db.query<{ price_kwd: string; source_url: string }>(
       "select price_kwd::text, source_url from offers",
     );
