@@ -75,6 +75,35 @@ describe("ingest scheduler", () => {
     expect(result.full).toBe(0);
   });
 
+  it("sweeps a lane that stores no fresh offer now, not on a later slot", async () => {
+    const runId = await startRun(db, blinkId, "full");
+    await db.query("update ingest_runs set status = 'ok', started_at = $2 where id = $1", [
+      runId,
+      "2026-12-06T04:00:00Z",
+    ]);
+    // A successful sweep four hours ago stored nothing: the lane is silent, so
+    // the scheduler pulls its full sweep forward instead of waiting for its
+    // daily slot.
+    const result = await enqueueDueJobs(db, { now: new Date("2026-12-06T09:00:00Z") });
+    expect(result.full).toBe(1);
+    const jobs = await db.query<{ kind: string; run_after: string }>(
+      "select kind, run_after from ingest_jobs",
+    );
+    expect(jobs.rows).toHaveLength(1);
+    expect(new Date(jobs.rows[0].run_after).toISOString()).toBe("2026-12-06T09:00:00.000Z");
+  });
+
+  it("leaves a lane with fresh offers on its daily slot", async () => {
+    await seedCatalog(3);
+    const runId = await startRun(db, blinkId, "full");
+    await db.query("update ingest_runs set status = 'ok', started_at = $2 where id = $1", [
+      runId,
+      "2026-12-06T04:00:00Z",
+    ]);
+    const result = await enqueueDueJobs(db, { now: new Date("2026-12-06T09:00:00Z") });
+    expect(result.full).toBe(0);
+  });
+
   it("enqueues a changed-only delta for an incremental source after a successful sweep", async () => {
     await db.query("update retailers set incremental = true where id = $1", [blinkId]);
     const runId = await startRun(db, blinkId, "full");

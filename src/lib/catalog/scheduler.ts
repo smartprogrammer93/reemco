@@ -75,12 +75,17 @@ export async function enqueueDueJobs(db: CatalogDb, options: SchedulerOptions = 
   );
 
   // A first full sweep runs now; after that the next one lands on the store's
-  // daily slot (or now, when that slot has already passed).
+  // daily slot (or now, when that slot has already passed). A lane with no
+  // offer inside the freshness window is swept now instead of waiting for a
+  // slot that may be hours away: a store that stores nothing must not sit
+  // silent until tomorrow. The 3-hour guard keeps that retry polite.
   const full = await db.query<{ id: string }>(
     `insert into ingest_jobs (retailer_id, kind, run_after)
      select r.id, 'full',
             case
               when last.started_at is null then $1::timestamptz
+              when not exists ( select 1 from offers o where o.retailer_id = r.id and o.fetched_at > $1::timestamptz - interval '24 hours' )
+                and not exists ( select 1 from ingest_runs ir2 where ir2.retailer_id = r.id and ir2.kind = 'full' and ir2.started_at > $1::timestamptz - interval '3 hours' ) then $1::timestamptz
               else least(
                 $1::timestamptz + interval '12 hours',
                 greatest(
@@ -106,6 +111,19 @@ export async function enqueueDueJobs(db: CatalogDb, options: SchedulerOptions = 
         and (
           last.started_at is null
           or last.started_at <= $1::timestamptz - ($2::int * interval '1 hour')
+          or (
+            not exists (
+                select 1 from offers o
+                 where o.retailer_id = r.id
+                   and o.fetched_at > $1::timestamptz - interval '24 hours'
+              )
+            and not exists (
+                select 1 from ingest_runs ir2
+                 where ir2.retailer_id = r.id
+                   and ir2.kind = 'full'
+                   and ir2.started_at > $1::timestamptz - interval '3 hours'
+              )
+          )
         )
         -- A failed sweep (a 403 stop or a network error) is not retried on
         -- every scheduler tick: one attempt an hour is the polite backoff.
@@ -118,6 +136,31 @@ export async function enqueueDueJobs(db: CatalogDb, options: SchedulerOptions = 
         )
      returning id`,
     [now.toISOString(), fullIntervalHours],
+  );
+
+  // A full job already queued for such a lane moves to now, so the store that
+  // stores nothing is retried on this tick rather than on a later slot.
+  await db.query(
+    `update ingest_jobs j
+        set run_after = $1::timestamptz, updated_at = $1::timestamptz
+       from retailers r
+      where j.retailer_id = r.id
+        and j.kind = 'full'
+        and j.status = 'queued'
+        and j.run_after > $1::timestamptz
+        and r.enabled
+        and not exists (
+          select 1 from offers o
+           where o.retailer_id = r.id
+             and o.fetched_at > $1::timestamptz - interval '24 hours'
+        )
+        and not exists (
+          select 1 from ingest_runs ir2
+           where ir2.retailer_id = r.id
+             and ir2.kind = 'full'
+             and ir2.started_at > $1::timestamptz - interval '3 hours'
+        )`,
+    [now.toISOString()],
   );
 
   // Incremental sources: only the items changed since the last successful
