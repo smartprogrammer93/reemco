@@ -74,7 +74,9 @@ function raw(overrides: Partial<RawProduct> = {}): RawProduct {
     imageUrls: ["https://cdn.shopify.com/s/files/s26.jpg"],
     priceKwd: "389.000",
     inStock: true,
-    fetchedAt: new Date("2026-12-06T09:00:00Z"),
+    // Fresh relative to the run: a hard-coded date goes stale after 48 h and
+    // silently changes the price-outlier path the tests below exercise.
+    fetchedAt: new Date(Date.now() - 60 * 60 * 1000),
     ...overrides,
   };
 }
