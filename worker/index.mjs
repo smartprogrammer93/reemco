@@ -82,6 +82,7 @@ const [
   },
   { runMatcherRematchIfNeeded, splitAxisMixes, integrityViolations },
   { mergeTitleTwins },
+  { autoResolveRuleDecided },
   { closeOrphanedRuns },
   { dispatchPriceAlerts },
   { sendWeeklyDigest },
@@ -103,6 +104,7 @@ const [
   import("../src/lib/images/store.ts"),
   import("../src/lib/match/rematch.ts"),
   import("../src/lib/match/merge-twins.ts"),
+  import("../src/lib/match/review.ts"),
   import("../src/lib/catalog/runs.ts"),
   import("../src/lib/alerts/dispatch.ts"),
   import("../src/lib/alerts/digest.ts"),
@@ -529,8 +531,10 @@ async function main() {
   })();
 
   // The acceptance SQL must read 0 continuously, not only right after a
-  // rebuild: ingest can fold a new offer onto a generic-title row. A bounded
-  // repair runs beside ingest, so the invariant is restored within minutes.
+  // rebuild: ingest can fold a new offer onto a generic-title row. The review
+  // queue has the same problem — ingest queues conflict/new_brand rows the
+  // rules already decide. A bounded repair runs beside ingest, so both stay
+  // inside the acceptance bounds.
   const REPAIR_EVERY_MS = 10 * 60 * 1000;
   const repairTask = (async () => {
     // The start-up rematch runs its own merge and split; wait for it so two
@@ -538,6 +542,8 @@ async function main() {
     await rematchTask;
     while (!stopping) {
       try {
+        const resolved = await autoResolveRuleDecided(db);
+        if (resolved > 0) log("review-auto-resolved", { resolved });
         const violations = await integrityViolations(db);
         if (Object.values(violations).some((count) => count > 0)) {
           const split = await splitAxisMixes(db, { log, signal: shutdown.signal });
