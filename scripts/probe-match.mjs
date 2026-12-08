@@ -14,7 +14,7 @@ const KNOWN = [
   { label: "iPhone 17 Pro 256GB Cosmic Orange", q: "iPhone 17 Pro 256GB Cosmic Orange", re: /iphone\s*17\s*pro/i, must: /256/i, not: /max|air/i, colour: /orange/i },
   { label: "iPhone 17 Pro 256GB Deep Blue", q: "iPhone 17 Pro 256GB Deep Blue", re: /iphone\s*17\s*pro/i, must: /256/i, not: /max|air/i, colour: /blue/i },
   { label: "iPhone 17 Pro 256GB Silver", q: "iPhone 17 Pro 256GB Silver", re: /iphone\s*17\s*pro/i, must: /256/i, not: /max|air/i, colour: /silver/i },
-  { label: "Galaxy S26 Ultra 512GB", q: "Galaxy S26 Ultra 512GB", re: /galaxy\s*s26\s*ultra/i, must: /512/i, not: /s26\+|s26\b/i },
+  { label: "Galaxy S26 Ultra 512GB", q: "Galaxy S26 Ultra 512GB", re: /galaxy\s*s26\s*ultra/i, must: /512/i },
   { label: "MacBook Air 15 M5 16/512", q: "MacBook Air 15 M5 16GB 512GB", re: /macbook\s*air/i, must: /15/i, not: /13|pro\b/i },
   { label: "Dyson V15 Detect", q: "Dyson V15 Detect", re: /dyson\s*v15/i, must: /detect/i, not: /submarine|wash/i },
   { label: "Ninja Dual Zone air fryer", q: "Ninja Dual Zone air fryer", re: /ninja/i, must: /dual\s*zone|dz\d|af\d{3}/i, not: /single|oven/i },
