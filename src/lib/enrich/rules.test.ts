@@ -226,6 +226,35 @@ describe("measured sample classes", () => {
     expect(calculator.category).toBe("home");
     expect(calculator.categorySource).toBe("title_rule");
   });
+
+  it("keeps a food box, a pet aisle, a sports ball and a hair mask off the wrong shelf", () => {
+    expect(categoryFromTitle("Al Baraka Premium Box- Sukkari Dates")).toBe("grocery");
+    expect(categoryFromTitle("Arkemuza Smooth Mask 500 ML")).toBe("beauty");
+    expect(categoryFromTitle("Fc Barcaleona Ball - 5 Standard")).toBe("home");
+  });
+
+  it("reads a medical monitor as pharmacy, not gaming", () => {
+    expect(categoryFromTitle("Beurer Bp Monitor BM35")).toBe("pharmacy");
+    expect(categoryFromTitle("AOC 24 inch Gaming Monitor")).toBe("gaming");
+  });
+
+  it("places apparel, luggage, toys and stationery in Home", () => {
+    expect(categoryFromTitle("Party Fusion Christmas Santa Hat 28x36cm")).toBe("home");
+    expect(categoryFromTitle("Sumo Ifly Radiant Two Pieces 20” 24” Luggage Set")).toBe("home");
+    expect(categoryFromTitle("Skid Fusion 3.5 Channel Remote Control Helicopter")).toBe("home");
+    expect(categoryFromTitle("Value Pack - Staedtler Rasoplast Eraser 20 pieces")).toBe("home");
+    expect(categoryFromTitle("Sports Inc Skating Shoes PW-117C")).toBe("home");
+  });
+
+  it("keeps a charger in Phones when its compatibility list names a laptop", () => {
+    const charger = enrich({
+      title: "Ugreen USB-A+2C 65 w Uno Gan Charger Mobile computer, Mobile phone, Laptop, Tablet",
+      retailerSlug: "xcite",
+      sourceCategory: "phones-chargers",
+    });
+    expect(charger.category).toBe("phones");
+    expect(charger.accessory).toBe(true);
+  });
 });
 
 describe("accessory flag", () => {
@@ -264,6 +293,10 @@ describe("accessory flag", () => {
   it("flags a stylus and a selfie companion inside Phones", () => {
     expect(isAccessoryForCategory("Yesido ST04 Passive Capacitor Touch Stylus Pen", "phones")).toBe(true);
     expect(isAccessoryForCategory("Telesin Underwater Selfie With Remote Control", "phones")).toBe(true);
+  });
+
+  it("flags a crossbody strap inside Phones", () => {
+    expect(isAccessoryForCategory("Apple Crossbody Strap, Crisp Blue - MK984ZM/A", "phones")).toBe(true);
   });
 
   it("never flags an accessory outside a device category", () => {

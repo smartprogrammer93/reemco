@@ -66,7 +66,7 @@ const GENERIC_RULES: readonly PathRule[] = [
   },
   {
     slug: "home",
-    pattern: /\b(home|furniture|decor|decoration|decorations|home decor|home fragrance|home care|kitchen|kitchenware|tableware|serveware|glassware|cookware|dining|cutlery|flatware|spoon|spoons|fork|forks|knife|knives|household|cleaning|laundry|laundry care|bedding|bed|bathroom|bath linen|bath accessories|towels|curtains|curtain|rugs|rug|carpets|carpet|lighting|lamps|lamp|bulb|bulbs|led strip|led strips|light strip|light strips|garden|outdoor|tools|hardware|diy|storage|organisation|organization|disposables|paper|foil|wraps|toys|toy|figures|figure|action figure|action figures|stationery|office supplies|school supplies|arts crafts|art supplies|smart home|smart plug|smart plugs|smart bulb|smart bulbs|doorbell|doorbells|security camera|security cameras|cctv|sensor|sensors|router|routers|modem|modems|mesh|networking|printer|printers|ink|toner|scanner|scanners|label printers|bag|bags|backpack|backpacks|luggage|trolley|costumes|dress up|scale models|models|essentials|solar panels|solar panel|security|smart devices|photography|office equipmen|fressko)\b/,
+    pattern: /\b(home|furniture|decor|decoration|decorations|home decor|home fragrance|home care|kitchen|kitchenware|tableware|serveware|glassware|cookware|dining|cutlery|flatware|spoon|spoons|fork|forks|knife|knives|household|cleaning|laundry|laundry care|bedding|bed|bathroom|bath linen|bath accessories|towels|curtains|curtain|rugs|rug|carpets|carpet|lighting|lamps|lamp|bulb|bulbs|led strip|led strips|light strip|light strips|garden|outdoor|tools|hardware|diy|storage|organisation|organization|disposables|paper|foil|wraps|toys|toy|figures|figure|action figure|action figures|stationery|office supplies|school supplies|arts crafts|art supplies|smart home|smart plug|smart plugs|smart bulb|smart bulbs|doorbell|doorbells|security camera|security cameras|cctv|sensor|sensors|router|routers|modem|modems|mesh|networking|printer|printers|ink|toner|scanner|scanners|label printers|bag|bags|backpack|backpacks|luggage|trolley|costumes|dress up|scale models|models|essentials|solar panels|solar panel|security|smart devices|photography|office equipmen|fressko|sports|sport|fitness|workout|exercise|gym|ball|balls|pet|pets|dog|dogs|cat|cats|petzone)\b/,
   },
   {
     slug: "laptops",
@@ -74,7 +74,7 @@ const GENERIC_RULES: readonly PathRule[] = [
   },
   {
     slug: "beauty",
-    pattern: /\b(beauty|cosmetics|skincare|skin care|haircare|hair care|face body|face care|body care|bath body|bath and body|personal care|toiletries|hygiene|perfume|perfumes|fragrance|fragrances|makeup|make up|nail|nails|oral care|dental|mens grooming|men s grooming|grooming|shaving|deodorant|soap|shower|feminine care|feminine hygiene|for men|for women|unisex|sunglasses|jewellery|jewelry|women|men)\b/,
+    pattern: /\b(beauty|cosmetics|skincare|skin care|haircare|hair care|hair treatment|hair treatments|hair mask|hair masks|hair oil|hair serum|face body|face care|body care|bath body|bath and body|personal care|toiletries|hygiene|perfume|perfumes|fragrance|fragrances|makeup|make up|nail|nails|oral care|dental|mens grooming|men s grooming|grooming|shaving|deodorant|soap|shower|feminine care|feminine hygiene|for men|for women|unisex|sunglasses|jewellery|jewelry|women|men)\b/,
   },
   {
     slug: "pharmacy",
