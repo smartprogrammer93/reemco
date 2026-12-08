@@ -1,0 +1,178 @@
+{
+ "props": {
+  "pageProps": {
+   "response": {
+    "products": [
+     [
+      {
+       "sku": "BDL-016409",
+       "name": "Licorice Course By Pocahontas Set - 3 pcs",
+       "slug": "licorice-course-by-pocahontas-set-3-pcs-1/p/",
+       "brand_name": "acwell",
+       "image_url": "https://v2cdn.boutiqaat.com/cdn-cgi/image/width=466,height=466,quality=80/media/catalog/product//B/D/BDL-016409-1.jpg",
+       "regular_price": "28.500",
+       "final_price": "21.380",
+       "product_url": "https://www.boutiqaat.com/en-kw/men/licorice-course-by-pocahontas-set-3-pcs-1/p/",
+       "currency_code": "KWD",
+       "is_saleable": "1",
+       "qty_available": "3519",
+       "category_name": "Grooming Sets",
+       "category_tree": [
+        {
+         "category": "Grooming & Personal Care",
+         "slug": "grooming/c/"
+        },
+        {
+         "category": "Grooming Sets",
+         "slug": "grooming/grooming-sets/l/"
+        }
+       ],
+       "bundle_product_options": [
+        {
+         "sku": "SC-00006973",
+         "name": "Licorice pH Balancing Cleansing Toner - 150ml",
+         "position": "0",
+         "product_id": "374693",
+         "type_id": "simple",
+         "selection_qty": "1",
+         "regular_price": "8.000",
+         "final_price": "8.000"
+        },
+        {
+         "sku": "SC-00006976",
+         "name": "Licorice pH Balancing Advance Serum - 30ml",
+         "position": "1",
+         "product_id": "374698",
+         "type_id": "simple",
+         "selection_qty": "1",
+         "regular_price": "8.500",
+         "final_price": "8.500"
+        },
+        {
+         "sku": "SC-00011146",
+         "name": "Licorice pH Balancing Extreme Moisture Cream - 55ml",
+         "position": "2",
+         "product_id": "625547",
+         "type_id": "simple",
+         "selection_qty": "1",
+         "regular_price": "12.000",
+         "final_price": "12.000"
+        }
+       ],
+       "product_type": "bundle",
+       "entity_id": "649697",
+       "short_description": "Licorice Course By Pocahontas Set - 3 pcs"
+      },
+      {
+       "sku": "BDL-028800",
+       "name": "Novophane Chronic Anti-Hair Loss Lotion Set - 2 pcs",
+       "slug": "novophane-chronic-anti-hair-loss-lotion-set-2-pcs-20/p/",
+       "brand_name": "ACM",
+       "image_url": "https://v2cdn.boutiqaat.com/cdn-cgi/image/width=466,height=466,quality=80/media/catalog/product//B/D/BDL-028800-1.jpg",
+       "regular_price": "49.400",
+       "final_price": "34.580",
+       "product_url": "https://www.boutiqaat.com/en-kw/men/novophane-chronic-anti-hair-loss-lotion-set-2-pcs-20/p/",
+       "currency_code": "KWD",
+       "is_saleable": "1",
+       "qty_available": "19395",
+       "category_name": "Grooming Sets",
+       "category_tree": [
+        {
+         "category": "Grooming & Personal Care",
+         "slug": "grooming/c/"
+        },
+        {
+         "category": "Grooming Sets",
+         "slug": "grooming/grooming-sets/l/"
+        }
+       ],
+       "bundle_product_options": [
+        {
+         "sku": "HC-00003400",
+         "name": "Novophane Chronic Anti-Hair Loss Lotion - 100ml",
+         "position": "0",
+         "product_id": "417701",
+         "type_id": "simple",
+         "selection_qty": "2",
+         "regular_price": "24.700",
+         "final_price": "19.760"
+        }
+       ],
+       "product_type": "bundle",
+       "entity_id": "765432",
+       "short_description": "Novophane Chronic Anti-Hair Loss Lotion Set - 2 pcs"
+      },
+      {
+       "sku": "BDL-029129",
+       "name": "Moisture & Whitening Essentials Set - 3 pcs",
+       "slug": "moisture-whitening-essentials-set-3-pcs-1/p/",
+       "brand_name": "Eucerin",
+       "image_url": "https://v2cdn.boutiqaat.com/cdn-cgi/image/width=466,height=466,quality=80/media/catalog/product//b/d/BDL-029129-R-1.jpg",
+       "regular_price": "37.400",
+       "final_price": "26.180",
+       "product_url": "https://www.boutiqaat.com/en-kw/men/moisture-whitening-essentials-set-3-pcs-1/p/",
+       "currency_code": "KWD",
+       "is_saleable": "1",
+       "qty_available": "641",
+       "category_name": "Grooming Sets",
+       "category_tree": [
+        {
+         "category": "Grooming & Personal Care",
+         "slug": "grooming/c/"
+        },
+        {
+         "category": "Grooming Sets",
+         "slug": "grooming/grooming-sets/l/"
+        }
+       ],
+       "bundle_product_options": [
+        {
+         "sku": "391163",
+         "name": "UreaRepair PLUS Dry Skin Relief 48H 10% Urea Lotion - 250ml",
+         "position": "0",
+         "product_id": "76288",
+         "type_id": "simple",
+         "selection_qty": "2",
+         "regular_price": "9.750",
+         "final_price": "9.750"
+        },
+        {
+         "sku": "BAB-00003059",
+         "name": "Even Pigment Perfector Whitening Body Lotion - 250ml",
+         "position": "1",
+         "product_id": "624853",
+         "type_id": "simple",
+         "selection_qty": "1",
+         "regular_price": "17.900",
+         "final_price": "17.900"
+        }
+       ],
+       "product_type": "bundle",
+       "entity_id": "769847",
+       "short_description": "Moisture & Whitening Essentials Set - 3 pcs"
+      }
+     ]
+    ],
+    "metadata": {
+     "custom_events": {
+      "productRankingExperiment": "exp_b"
+     },
+     "p_next_page": 2,
+     "total_pages": 61,
+     "total_items": 1206,
+     "l_next_page": 0
+    },
+    "page_info": [
+     {
+      "total_pages": 61,
+      "total_items": 1206,
+      "searchplus": "SearchPlus"
+     }
+    ],
+    "category_name": [
+     "Grooming Sets"
+    ]
+   }
+  }
+ }
+}

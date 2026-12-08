@@ -8,6 +8,8 @@
  * three electronics catalogs (Xcite, Eureka, Best Al-Yousifi). Wave 2a adds
  * Taw9eel, IKEA Kuwait, Home Centre, Ubuy Kuwait and ACE Hardware. Wave 2b
  * adds noon Kuwait, AIVI and Ooredoo; Ubuy is disabled as a cross-border store.
+ * Wave 3 adds Boutiqaat and Bath & Body Works Kuwait; the rest of the wave is
+ * documented in docs/retailers.md as blocked or cross-border.
  */
 import { describe, expect, it } from "vitest";
 import { PAYMENT_METHODS } from "./policies";
@@ -18,11 +20,12 @@ const ELECTRONICS = ["best", "eureka", "xcite"];
 const STRUCTURED = ["alpha-store", "jarir-kw", "lulu", "nest", "next-store", "sultan-center"];
 const WAVE_2A = ["ace-hardware", "home-centre", "ikea-kw", "taw9eel", "ubuy-kw"];
 const WAVE_2B = ["aivi", "noon-kw", "ooredoo"];
-const SLUGS = [...SHOPIFY, ...ELECTRONICS, ...STRUCTURED, ...WAVE_2A, ...WAVE_2B].sort();
+const WAVE_3 = ["bath-body-works", "boutiqaat"];
+const SLUGS = [...SHOPIFY, ...ELECTRONICS, ...STRUCTURED, ...WAVE_2A, ...WAVE_2B, ...WAVE_3].sort();
 const DISABLED = ["next-store", "ubuy-kw"];
 
 describe("Kuwait retailer registry", () => {
-  it("registers the 23 Kuwait retailers", () => {
+  it("registers the 25 Kuwait retailers", () => {
     expect(Object.keys(RETAILER_SOURCES).sort()).toEqual(SLUGS);
     expect(registeredSources()).toHaveLength(SLUGS.length);
   });

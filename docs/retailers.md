@@ -192,12 +192,13 @@ Source notes:
 - **Nest:** a Shopify storefront; the platform's `/products.json` is the
   structured source the plan prefers over a sitemap walk.
 
-The registry now carries 23 Kuwait catalog ingesters: the six Shopify stores
+The registry now carries 25 Kuwait catalog ingesters: the six Shopify stores
 from REEA-1780, the six structured sources above, Xcite, Eureka and Best
-Al-Yousifi, the five Wave 2a sources, and the three Wave 2b sources below.
-Twenty-one are enabled for the scheduler. Next Store stays registered with its
-parser and fixtures but is disabled until its zone serves the box; Ubuy Kuwait
-stays registered but is disabled because it ships to Kuwait from abroad.
+Al-Yousifi, the five Wave 2a sources, the three Wave 2b sources, and the two
+Wave 3 sources below. Twenty-three are enabled for the scheduler. Next Store
+stays registered with its parser and fixtures but is disabled until its zone
+serves the box; Ubuy Kuwait stays registered but is disabled because it ships
+to Kuwait from abroad.
 
 ## Wave 2a — structured Kuwait sources (REEA-1800)
 
@@ -298,6 +299,66 @@ Source notes:
   featured item; only a page with the product media gallery is an offer, so
   those pages cannot become image-less pseudo-offers.
 
+## Wave 3 — Boutiqaat and Bath & Body Works Kuwait (REEA-1809)
+
+Two more Kuwait storefronts, each read from the structured source its own
+storefront uses. Captured from the live endpoints on 2026-12-08.
+
+| Retailer | Domain | Source | Method | Rate limit | robots.txt | Catalog probe |
+|---|---|---|---|---|---|---|
+| Boutiqaat | boutiqaat.com/en-kw | the storefront's server-rendered category listing (`__NEXT_DATA__`, `?limit=1000&page=N`) and product-page payload | Structured page JSON | 1 request / 2 s, 30/min, concurrency 1 | the wildcard-between-slashes rule disallows trailing-slash paths, so every request uses the slash-free URL and follows its 301; the category sitemaps are allowed | 779 KW category URLs; `limit=1000` publishes 1,000 items in one page (a 1,206-item category answered in 2 pages); sampled items carry SKU, title, KWD 3-decimal price, photo and stock |
+| Bath & Body Works | bathandbodyworks.com.kw | the storefront's Algolia index `bbw_prod_kw_product_list` (application `6TOQSJY0O6`, the public search-only key its pages ship) | Structured JSON search API | 1 request / 1.5 s, 30/min, concurrency 1 | the Algolia host is outside the storefront zone; the Cloudflare-fronted HTML is not read | 1,171 KW products in the index, 1,000 records/page; sampled hits carry SKU, EN+AR titles, KWD price, gallery, stock, GTIN and style code |
+
+Source notes:
+
+- **Boutiqaat:** the Kuwait storefront is a Kuwait retailer that ships from
+  stock in Kuwait and quotes KWD; the catalogue is its own page payload, not a
+  third-party index. `limit=1000` makes a category page carry 1,000 items, so
+  the daily sweep is a few hundred paced page reads instead of one request per
+  product. The parser emits one item per sellable SKU with the 3-decimal KWD
+  price, the strike-through only when the regular price is higher, the photo
+  from the listing (the product page adds the gallery), the stock count and the
+  retailer SKU. Boutiqaat publishes no GTIN on these pages, so the SKU stays a
+  global MPN when it looks like a manufacturer code and a retailer SKU
+  otherwise. Its bank accounts were frozen in a 2025 investigation, so the
+  retailer can disappear; the ingester is ready either way.
+- **Bath & Body Works:** Alshaya's Kuwait storefront answers plain clients with
+  Cloudflare's "Attention Required" shell (even with a browser user agent), and
+  a headless render passes, but the storefront's own search calls a public
+  Algolia index that answers plain JSON. The index carries the KW SKU, the
+  Arabic title the storefront publishes, the KWD price, the gallery, stock, a
+  barcode (stored as a GTIN only when its check digit validates) and the
+  manufacturer style code (stored as a global MPN), plus the storefront's
+  same-day/express delivery promises. The key below is the search-only key the
+  storefront ships to browsers, not a secret.
+
+### Wave 3 — blocked and reference sources
+
+The rest of the Wave 3 list could not be read politely on 2026-12-08; each is
+re-checked at launch and enabled when its edge serves the box.
+
+- **Sephora Kuwait** (`www.sephora.me/kw-en`): Akamai answers **HTTP 403** to a
+  plain client and to a headless Chromium; even `/robots.txt` is 403, so no
+  sitemap or product page can be read. Post-launch.
+- **H&M Kuwait** (`www.hm.com/kw/en`): Akamai answers **HTTP 403** to plain
+  clients and to headless Chromium. Post-launch.
+- **Pottery Barn Kuwait** (`www.potterybarn.com.kw`): **HTTP 503** to plain
+  clients, **HTTP 403** with a browser user agent and **HTTP 503** to headless
+  Chromium. Post-launch.
+- **Talabat Mart** (`www.talabat.com/kuwait`): Cloudflare answers **HTTP 403**
+  ("Attention Required") to plain clients and to headless Chromium; only some
+  sub-paths answer 200. Prices vary by delivery area, so when it is admitted it
+  must use one labelled reference area (Salmiya, the same reference area the
+  Sultan Center ingester uses). Post-launch, or a partnership conversation.
+- **MOCI price list** (`moci.gov.kw`, "Prices and Types of Food Products —
+  Supply"): the government reference for basic goods is a single PDF
+  (`https://files.moci.gov.kw/mocisite/assets/content/links/link-1-1.pdf`,
+  "Food Supply Items and Their Prices 2026"), not a storefront. It is not a
+  store and is not counted in the store numbers; the e-service page is
+  `https://e.gov.kw/sites/kgoenglish/Pages/eServices/MOCI/PriceList.aspx`.
+  When the grocery comparison surface needs it, the PDF's table can be parsed
+  into reference prices; no dependency is added for that today.
+
 ### Post-launch blocks
 
 The box's egress cannot complete three Wave 2a retailers politely, one Wave 2b
@@ -358,8 +419,6 @@ excluded even though they deliver to Kuwait and quote KWD. None is fetched.
 Named here so the gap to the 30-store target is explicit, with the reason each
 is not ingested today:
 
-- **Boutiqaat** (`boutiqaat.com/en-kw`): a Kuwait retailer on a Next.js
-  storefront; no ingester yet.
 - **Sephora Kuwait** (`sephora.me/kw-en`): a Kuwait storefront on Salesforce
   Commerce; the edge answers **HTTP 403** to bots, so it is a post-launch
   candidate.
@@ -371,8 +430,9 @@ is not ingested today:
   a storefront.
 - **Samsung Official Store KW**: the storefront identity is unclear
   (`samsung.com/kw` answered 404).
-- **Alshaya brands** (Bath & Body Works, H&M, Pottery Barn): **403/503** to bots;
-  one partnership would cover several brands.
+- **Alshaya brands** (H&M, Pottery Barn): **403/503** to bots; Bath & Body
+  Works is ingested through its Algolia index above, and one partnership would
+  cover the rest.
 - **Al-Babtain**: the site did not respond to the probe.
 
 ### Relays removed

@@ -1,0 +1,64 @@
+{
+ "props": {
+  "pageProps": {
+   "response": {
+    "0": {
+     "sku": "BDL-043363",
+     "name": "Dercos Thickening Set - 4 pcs",
+     "brand_name": "Vichy",
+     "image_url": "https://v2cdn.boutiqaat.com/media/catalog/product/b/d/BDL-043363-1.jpg",
+     "gallery_images": [
+      {
+       "image": "https://v2cdn.boutiqaat.com/media/catalog/product/b/d/BDL-043363-1.jpg",
+       "isVideo": false
+      },
+      {
+       "image": "https://v2cdn.boutiqaat.com/media/catalog/product/b/d/BDL-043363-2.jpg",
+       "isVideo": false
+      },
+      {
+       "image": "https://v2cdn.boutiqaat.com/media/catalog/product/b/d/BDL-043363-3.jpg",
+       "isVideo": false
+      },
+      {
+       "image": "https://v2cdn.boutiqaat.com/media/catalog/product/b/d/BDL-043363-4.jpg",
+       "isVideo": false
+      },
+      {
+       "image": "https://v2cdn.boutiqaat.com/media/catalog/product/b/d/BDL-043363-5.jpg",
+       "isVideo": false
+      }
+     ],
+     "regular_price_with_tax": "37.630",
+     "final_price_with_tax": "21.080",
+     "currency_code": "KWD",
+     "is_saleable": "1",
+     "qty_available": "33",
+     "is_in_stock": "33",
+     "description": "<p>Includes:<br><br>- Vichy - Dercos Densi-Solutions Thickening Shampoo - 250ml<br />- Vichy - Dercos Densi-Solutions Thickening Hair Mass Concentrate - 100ml<br />- Vichy - Dercos Anti-Dandruff Shampoo for Normal to Oily Hair - 50ml : [ 2 Packs ]</p>",
+     "url": "https://www.boutiqaat.com/en-kw/men/dercos-thickening-set-4-pcs-bdl-043363/p/",
+     "category_tree": [
+      {
+       "category": "Grooming & Personal Care",
+       "slug": "grooming/c/"
+      },
+      {
+       "category": "Grooming Sets",
+       "slug": "grooming/grooming-sets/l/"
+      }
+     ],
+     "additional_attributes": {
+      "sku": {
+       "label": "SKU",
+       "value": "BDL-043363",
+       "code": "sku"
+      }
+     },
+     "product_type": "bundle",
+     "entity_id": "1296148",
+     "short_description": "Dercos Thickening Set - 4 pcs"
+    }
+   }
+  }
+ }
+}

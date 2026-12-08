@@ -1,0 +1,357 @@
+{
+ "results": [
+  {
+   "hits": [
+    {
+     "sku": "Q028003661",
+     "objectID": "Q028003661",
+     "title": {
+      "ar": "إنتو ذا نايت",
+      "en": "Into the Night"
+     },
+     "url": {
+      "ar": "/ar/buy-night-fine-fragrance-mist-4",
+      "en": "/en/buy-night-fine-fragrance-mist-4"
+     },
+     "final_price": {
+      "ar": 8,
+      "en": 8
+     },
+     "original_price": {
+      "ar": 8,
+      "en": 8
+     },
+     "price": {
+      "ar": 8,
+      "en": 8
+     },
+     "in_stock": 1,
+     "stock_quantity": 2496,
+     "media": [
+      {
+       "url": "https://media.alshaya.com/adobe/assets/urn:aaid:aem:a6a3c99a-a7e8-4e3c-8928-1e9d05322311/as/ST-28003661_1.jpg?width=450&height=606&preferwebp=true",
+       "image_type": "image"
+      },
+      {
+       "url": "https://media.alshaya.com/adobe/assets/urn:aaid:aem:8ed65e16-0d07-49cd-9bad-b88e4523b191/as/ST-28003661_4.jpg?width=450&height=606&preferwebp=true",
+       "image_type": "image"
+      },
+      {
+       "url": "https://media.alshaya.com/adobe/assets/urn:aaid:aem:d0375f60-733c-405e-9855-cb5e37e2939a/as/ST-28003661_3.jpg?width=450&height=606&preferwebp=true",
+       "image_type": "image"
+      },
+      {
+       "url": "https://media.alshaya.com/adobe/assets/urn:aaid:aem:3b11cfb2-86ba-4783-be8e-3c40a2b3bb01/as/ST-28003661_6.jpg?width=450&height=606&preferwebp=true",
+       "image_type": "image"
+      },
+      {
+       "url": "https://media.alshaya.com/adobe/assets/urn:aaid:aem:3de1baeb-62cf-4c1a-adb4-48dd24bcffbe/as/ST-28003661_5.jpg?width=450&height=606&preferwebp=true",
+       "image_type": "image"
+      },
+      {
+       "url": "https://media.alshaya.com/adobe/assets/urn:aaid:aem:2e24ccb3-e41e-484d-82f5-0fdeca51498f/as/ST-28003661_2.jpg?width=450&height=606&preferwebp=true",
+       "image_type": "image"
+      }
+     ],
+     "gtm": {
+      "gtm-type": "gtm-product-link",
+      "gtm-category": "Body Care/Fragrance/Body Sprays & Mists",
+      "gtm-container": "search result page",
+      "gtm-view-mode": "search_result",
+      "gtm-cart-value": "",
+      "gtm-main-sku": "Q028003661",
+      "gtm-name": "Into the Night Fine Fragrance Mist",
+      "gtm-product-sku": "Q028003661",
+      "gtm-product-sku-class-identifier": "",
+      "gtm-sku-type": "simple",
+      "gtm-brand": "Bath & Body Works",
+      "gtm-price": "8",
+      "gtm-dimension3": "Regular Product",
+      "gtm-dimension4": 2,
+      "gtm-stock": "in stock",
+      "gtm-magento-product-id": "53493",
+      "gtm-product-style-code": "Q028003661",
+      "gtm-old-price": "8",
+      "gtm-department-id": "72",
+      "gtm-department-name": "Body Care|Fragrance|Body Sprays & Mists"
+     },
+     "attr_aims_barcode": 667559284697,
+     "attr_style_code": {
+      "ar": "28003661",
+      "en": "28003661"
+     },
+     "attr_size": {
+      "ar": [
+       "8 أونصة سائلة / 236 مل"
+      ],
+      "en": [
+       "8 fl oz / 236 mL"
+      ]
+     },
+     "attr_color": {
+      "ar": [],
+      "en": []
+     },
+     "attr_fragrance_name": {
+      "ar": [
+       "إنتو ذا نايت"
+      ],
+      "en": [
+       "Into the Night"
+      ]
+     },
+     "attr_brand_full_name": {
+      "ar": "",
+      "en": ""
+     },
+     "attr_delivery_ways": {
+      "ar": [
+       "same_day_delivery_available",
+       "express_day_delivery_available"
+      ],
+      "en": [
+       "same_day_delivery_available",
+       "express_day_delivery_available"
+      ]
+     },
+     "attr_same_day_delivery": {
+      "ar": [
+       "1"
+      ],
+      "en": [
+       "1"
+      ]
+     },
+     "attr_express_delivery": {
+      "ar": [
+       "1"
+      ],
+      "en": [
+       "1"
+      ]
+     },
+     "discount": {
+      "ar": 0,
+      "en": 0
+     },
+     "promotions": {
+      "ar": [
+       {
+        "type": "generic",
+        "text": "2 بسعر 8 د.ك.",
+        "description": "2 FOR 8 BC WW",
+        "discount_type": "NO_COUPON",
+        "rule_id": "11494",
+        "coupon_code": [],
+        "promo_type": "NO_COUPON",
+        "context": [
+         "web",
+         "app",
+         "asst_app"
+        ],
+        "url_en": "/en/promotion/2-for-8-bc-ww",
+        "url_ar": "/ar/promotion/2-for-8-bc-ww"
+       }
+      ],
+      "en": [
+       {
+        "type": "generic",
+        "text": "2 for KWD 8",
+        "description": "2 FOR 8 BC WW",
+        "discount_type": "NO_COUPON",
+        "rule_id": "11494",
+        "coupon_code": [],
+        "promo_type": "NO_COUPON",
+        "context": [
+         "web",
+         "app",
+         "asst_app"
+        ],
+        "url_en": "/en/promotion/2-for-8-bc-ww",
+        "url_ar": "/ar/promotion/2-for-8-bc-ww"
+       }
+      ]
+     },
+     "attr_form": {
+      "ar": [
+       "سبلاش معطر"
+      ],
+      "en": [
+       "Fine Fragrance Mist"
+      ]
+     },
+     "attr_is_sale": {
+      "ar": 0,
+      "en": 0
+     }
+    },
+    {
+     "sku": "Q028020640",
+     "objectID": "Q028020640",
+     "title": {
+      "ar": "دارك كيس",
+      "en": "Dark Kiss"
+     },
+     "url": {
+      "ar": "/ar/buy-dark-kiss-fine-fragrance-mist-5",
+      "en": "/en/buy-dark-kiss-fine-fragrance-mist-5"
+     },
+     "final_price": {
+      "ar": 8.75,
+      "en": 8.75
+     },
+     "original_price": {
+      "ar": 8.75,
+      "en": 8.75
+     },
+     "price": {
+      "ar": 8.75,
+      "en": 8.75
+     },
+     "in_stock": 1,
+     "stock_quantity": 2405,
+     "media": [
+      {
+       "url": "https://media.alshaya.com/adobe/assets/urn:aaid:aem:33c5b66c-da2d-46ee-bce7-fae4fd86e163/as/ST-28020640_1.jpg?width=450&height=606&preferwebp=true",
+       "image_type": "image"
+      }
+     ],
+     "gtm": {
+      "gtm-type": "gtm-product-link",
+      "gtm-category": "Body Care/Fragrance/Body Sprays & Mists",
+      "gtm-container": "search result page",
+      "gtm-view-mode": "search_result",
+      "gtm-cart-value": "",
+      "gtm-main-sku": "Q028020640",
+      "gtm-name": "Dark Kiss Fine Fragrance Mist",
+      "gtm-product-sku": "Q028020640",
+      "gtm-product-sku-class-identifier": "",
+      "gtm-sku-type": "simple",
+      "gtm-brand": "Bath & Body Works",
+      "gtm-price": "8.75",
+      "gtm-dimension3": "Regular Product",
+      "gtm-dimension4": 2,
+      "gtm-stock": "in stock",
+      "gtm-magento-product-id": "62286",
+      "gtm-product-style-code": "Q028020640",
+      "gtm-old-price": "8.75",
+      "gtm-department-id": "72",
+      "gtm-department-name": "Body Care|Fragrance|Body Sprays & Mists"
+     },
+     "attr_aims_barcode": 667659407484,
+     "attr_style_code": {
+      "ar": "28020640",
+      "en": "28020640"
+     },
+     "attr_size": {
+      "ar": [
+       "8 أونصة سائلة / 236 مل"
+      ],
+      "en": [
+       "8 fl oz / 236 mL"
+      ]
+     },
+     "attr_color": {
+      "ar": [],
+      "en": []
+     },
+     "attr_fragrance_name": {
+      "ar": [
+       "دارك كيس"
+      ],
+      "en": [
+       "Dark Kiss"
+      ]
+     },
+     "attr_brand_full_name": {
+      "ar": "",
+      "en": ""
+     },
+     "attr_delivery_ways": {
+      "ar": [
+       "same_day_delivery_available",
+       "express_day_delivery_available"
+      ],
+      "en": [
+       "same_day_delivery_available",
+       "express_day_delivery_available"
+      ]
+     },
+     "attr_same_day_delivery": {
+      "ar": [
+       "1"
+      ],
+      "en": [
+       "1"
+      ]
+     },
+     "attr_express_delivery": {
+      "ar": [
+       "1"
+      ],
+      "en": [
+       "1"
+      ]
+     },
+     "discount": {
+      "ar": 0,
+      "en": 0
+     },
+     "promotions": {
+      "ar": [
+       {
+        "type": "generic",
+        "text": "2 بسعر 8 د.ك.",
+        "description": "2 FOR 8 BC WW",
+        "discount_type": "NO_COUPON",
+        "rule_id": "11494",
+        "coupon_code": [],
+        "promo_type": "NO_COUPON",
+        "context": [
+         "web",
+         "app",
+         "asst_app"
+        ],
+        "url_en": "/en/promotion/2-for-8-bc-ww",
+        "url_ar": "/ar/promotion/2-for-8-bc-ww"
+       }
+      ],
+      "en": [
+       {
+        "type": "generic",
+        "text": "2 for KWD 8",
+        "description": "2 FOR 8 BC WW",
+        "discount_type": "NO_COUPON",
+        "rule_id": "11494",
+        "coupon_code": [],
+        "promo_type": "NO_COUPON",
+        "context": [
+         "web",
+         "app",
+         "asst_app"
+        ],
+        "url_en": "/en/promotion/2-for-8-bc-ww",
+        "url_ar": "/ar/promotion/2-for-8-bc-ww"
+       }
+      ]
+     },
+     "attr_form": {
+      "ar": [
+       "بخاخ عطري"
+      ],
+      "en": [
+       "Fine Fragrance Mist"
+      ]
+     },
+     "attr_is_sale": {
+      "ar": 0,
+      "en": 0
+     }
+    }
+   ],
+   "nbHits": 1171,
+   "page": 0,
+   "hitsPerPage": 2
+  }
+ ]
+}

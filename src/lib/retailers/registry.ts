@@ -10,6 +10,9 @@
  * Wave 2: Taw9eel, IKEA Kuwait, Home Centre, Ubuy Kuwait and ACE Hardware are
  * the structured sources; Wave 2b adds noon Kuwait, AIVI and Ooredoo. Ubuy is
  * registered but disabled: it ships to Kuwait from abroad.
+ * Wave 3: Boutiqaat (its storefront payload) and Bath & Body Works Kuwait (its
+ * storefront Algolia index) are the two Kuwait storefronts this wave can read
+ * politely; the rest are documented blocks in docs/retailers.md.
  */
 import type { RetailerSource } from "@/lib/retailers/types";
 import { aceHardwareSource } from "@/lib/retailers/ace-hardware/source";
@@ -17,7 +20,9 @@ import { aiviSource } from "@/lib/retailers/aivi/source";
 import { alphaStoreSource } from "@/lib/retailers/alpha-store/source";
 import { astoreSource } from "@/lib/retailers/astore/source";
 import { bestSource } from "@/lib/retailers/best/source";
+import { bathBodyWorksSource } from "@/lib/retailers/bath-body-works/source";
 import { blinkSource } from "@/lib/retailers/blink/source";
+import { boutiqaatSource } from "@/lib/retailers/boutiqaat/source";
 import { eurekaSource } from "@/lib/retailers/eureka/source";
 import { homeCentreSource } from "@/lib/retailers/home-centre/source";
 import { ikeaKuwaitSource } from "@/lib/retailers/ikea-kw/source";
@@ -41,8 +46,10 @@ export const RETAILER_SOURCES: Record<string, RetailerSource> = {
   [aiviSource.slug]: aiviSource,
   [alphaStoreSource.slug]: alphaStoreSource,
   [astoreSource.slug]: astoreSource,
+  [bathBodyWorksSource.slug]: bathBodyWorksSource,
   [bestSource.slug]: bestSource,
   [blinkSource.slug]: blinkSource,
+  [boutiqaatSource.slug]: boutiqaatSource,
   [eurekaSource.slug]: eurekaSource,
   [homeCentreSource.slug]: homeCentreSource,
   [ikeaKuwaitSource.slug]: ikeaKuwaitSource,
