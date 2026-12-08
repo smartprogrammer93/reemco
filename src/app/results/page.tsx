@@ -624,10 +624,13 @@ export default async function ResultsPage({
   // catalog answer is already resolved here, so hoist ONE image preload into
   // the initial head: the photo loads alongside the sheet instead of after it.
   // A live/degraded serve whose first photo is still a retailer URL skips it.
-  // Race against an immediately-resolved null: a catalog answer is already
-  // resolved (so the preload is emitted), while a live/degraded fan-out that
-  // is still running adds zero latency to the shell and simply skips it.
-  const preloadSnap = await Promise.race([servedStaged.final, Promise.resolve(null)]).catch(() => null);
+  // A catalog answer resolves on the microtask queue, so a 50 ms bound keeps
+  // the preload (the shell pays nothing measurable) while a live/degraded
+  // fan-out that is still collecting simply skips it.
+  const preloadSnap = await Promise.race([
+    servedStaged.final.catch(() => null),
+    new Promise<null>((resolve) => setTimeout(() => resolve(null), 50)),
+  ]);
   const preloadImage = preloadSnap
     ? buildResultsView(preloadSnap, resultsParams, locale, renderStartMs, undefined, probe).cards[0]?.imageSrc
     : undefined;
