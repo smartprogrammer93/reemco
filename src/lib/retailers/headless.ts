@@ -75,6 +75,33 @@ let resolvedTempDir = "";
 /** Chromium is recycled after this many navigations, before it leaks or dies. */
 let navigationsSinceRecycle = 0;
 const MAX_NAVIGATIONS = 40;
+/**
+ * Which launch-arg set the browser is on. A navigation that kills the browser
+ * is an arg-set verdict, not a transient: the app container's proven tier
+ * climbs this ladder after a crash, so a storefront that trips the full-browser
+ * shape gets the plain headless shell instead of failing the sweep.
+ */
+let argSetIndex = 0;
+const MAX_ARG_SETS = 2;
+
+function launchArgSets(base: string[]): string[][] {
+  const noSingle = base.filter(
+    (arg) => arg !== "--single-process" && arg !== "--no-zygote" && arg !== "--in-process-gpu",
+  );
+  const noSwiftshader = noSingle.filter(
+    (arg) => !arg.startsWith("--use-gl") && !arg.startsWith("--use-angle") && arg !== "--ignore-gpu-blocklist",
+  );
+  const lean = [
+    "--blink-settings=imagesEnabled=false",
+    "--renderer-process-limit=1",
+    "--js-flags=--max-old-space-size=192",
+    "--window-size=1024,768",
+  ];
+  return [
+    [...noSingle, "--disable-gpu", ...lean],
+    [...noSwiftshader, "--disable-gpu", ...lean],
+  ];
+}
 
 function sleep(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));
@@ -151,24 +178,13 @@ async function getSharedBrowser(): Promise<{ browser: BrowserLike; context: Cont
         }
         if (existsSync(libDir)) sparticuzMod.setupLambdaEnvironment(libDir);
         const executablePath = await sparticuz.executablePath();
-        // Mirror the app container's PROVEN arg set 1 exactly: drop the
-        // serverless single-process/zygote pair and the in-process GPU, keep
-        // the rest of the package's flags. The app's browser paints the same
-        // storefronts with this shape. `--disable-dev-shm-usage` is deliberately
-        // NOT added: it moves Chromium's shared memory to the container's small
-        // /tmp tmpfs, and the ingest service already gets a 256 MiB /dev/shm.
-        const base = sparticuz.args;
-        const noSingle = base.filter(
-          (arg) => arg !== "--single-process" && arg !== "--no-zygote" && arg !== "--in-process-gpu",
-        );
-        const args = [
-          ...noSingle,
-          "--disable-gpu",
-          "--blink-settings=imagesEnabled=false",
-          "--renderer-process-limit=1",
-          "--js-flags=--max-old-space-size=192",
-          "--window-size=1024,768",
-        ];
+        // The app container's PROVEN arg ladder: drop the serverless
+        // single-process/zygote pair and the in-process GPU, then start on the
+        // full-browser shape a challenge can solve. A navigation that kills the
+        // browser climbs to the plain headless shell. `--disable-dev-shm-usage`
+        // is deliberately absent: the ingest service already has a 256 MiB
+        // /dev/shm, and the flag moves Chromium's shared memory to /tmp.
+        const args = launchArgSets(sparticuz.args)[argSetIndex];
         const browser = (await chromium.launch({
           executablePath,
           args,
@@ -252,21 +268,22 @@ export async function headlessHtml(url: string, politeness: PolitenessConfig): P
     const wait = politeness.minGapMs - (Date.now() - lastStart);
     if (wait > 0) await sleep(wait);
     lastStart = Date.now();
-    try {
-      return await fetchWithBrowser(url, 25_000);
-    } catch (error) {
-      const message = error instanceof Error ? error.message : String(error);
-      // A crashed or timed-out browser is relaunched once for the same page;
-      // the ingest sweep should not lose a whole retailer to one Chromium
-      // renderer death.
-      if (/closed/i.test(message)) {
-        lastLaunchError = message;
+    let lastError: Error | null = null;
+    for (let attempt = 0; attempt < 3; attempt += 1) {
+      try {
+        return await fetchWithBrowser(url, 25_000);
+      } catch (error) {
+        lastError = error instanceof Error ? error : new Error(String(error));
+        // A crashed browser is an arg-set verdict: climb the ladder before
+        // relaunching, so one storefront's heavy page cannot fail the sweep.
+        if (!/closed|disconnected|crash/i.test(lastError.message)) throw lastError;
+        lastLaunchError = lastError.message;
+        if (argSetIndex < MAX_ARG_SETS - 1) argSetIndex += 1;
         await closeHeadless();
         await sleep(1500);
-        return fetchWithBrowser(url, 25_000);
       }
-      throw error;
     }
+    throw lastError ?? new Error(`headless browser closed on every attempt for ${url}`);
   });
   queue = run.then(
     () => undefined,

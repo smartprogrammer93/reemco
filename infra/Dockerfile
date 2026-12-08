@@ -68,7 +68,11 @@ COPY --chown=reemco:reemco db/ ./db/
 COPY --chown=reemco:reemco scripts/ ./scripts/
 
 USER reemco
-CMD ["node", "--experimental-strip-types", "worker/index.mjs"]
+# Same V8 cap as the app: the ingest container's 6 GiB cgroup also holds the
+# headless Chromium the Cloudflare-fronted sources need, so an uncapped Node
+# heap (sized from the host's memory) can leave the renderer no room and the
+# browser dies mid-navigation.
+CMD ["node", "--max-old-space-size=2048", "--experimental-strip-types", "worker/index.mjs"]
 
 FROM node:22-bookworm-slim@sha256:e9f565d32859f0cbfb52125eafe8be39390f24dac302dc3cdf566e8ba3ab21ee AS runtime
 # The runtime env deliberately does NOT set VERCEL: event-store.ts,
