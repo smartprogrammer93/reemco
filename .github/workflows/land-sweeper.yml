@@ -1,0 +1,64 @@
+name: Land sweeper
+
+# scripts/push-main.sh lands every change through a `land/<issue>` pull request
+# that stays open while its owner fixes red checks. A green one merges itself
+# within minutes (auto-merge), so a land pull request whose head has not moved
+# for 24 hours is abandoned: red and never fixed, or stuck on a conflict.
+# This closes it and deletes its branch, so a stale commit can never merge late
+# (for example after a flaky re-run turns it green). The owner re-runs
+# push-main.sh to open a fresh one.
+on:
+  schedule:
+    - cron: "23 * * * *"
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: "List what would be closed, change nothing."
+        required: false
+        default: "true"
+      max_age_hours:
+        description: "Close land pull requests whose head is older than this."
+        required: false
+        default: "24"
+
+permissions:
+  contents: write # delete the land branch
+  pull-requests: write # comment + close
+
+concurrency:
+  group: land-sweeper
+  cancel-in-progress: false
+
+jobs:
+  sweep:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      GH_TOKEN: ${{ github.token }}
+      REPO: ${{ github.repository }}
+      DRY_RUN: ${{ github.event_name == 'workflow_dispatch' && inputs.dry_run || 'false' }}
+      MAX_AGE_HOURS: ${{ github.event_name == 'workflow_dispatch' && inputs.max_age_hours || '24' }}
+    steps:
+      - name: Close abandoned land pull requests
+        run: |
+          set -euo pipefail
+          now=$(date -u +%s)
+          cutoff=$((now - MAX_AGE_HOURS * 3600))
+          gh api --paginate "repos/$REPO/pulls?state=open&base=main&per_page=100" \
+            --jq '.[] | select(.head.ref | startswith("land/")) | [.number, .head.ref, .head.sha] | @tsv' |
+          while IFS=$'\t' read -r num ref sha; do
+            pushed=$(gh api "repos/$REPO/commits/$sha" --jq '.commit.committer.date')
+            pushed_s=$(date -u -d "$pushed" +%s)
+            age_h=$(( (now - pushed_s) / 3600 ))
+            gate=$(gh api "repos/$REPO/commits/$sha/check-runs?check_name=gate" \
+              --jq '([.check_runs[]] | sort_by(.id) | last | if . == null then "none" else (.conclusion // .status) end)')
+            if [ "$pushed_s" -ge "$cutoff" ]; then
+              echo "keep  #$num $ref head ${sha:0:10} ${age_h}h old, gate=$gate"
+              continue
+            fi
+            echo "close #$num $ref head ${sha:0:10} ${age_h}h old, gate=$gate"
+            [ "$DRY_RUN" = "true" ] && continue
+            gh api -X POST "repos/$REPO/issues/$num/comments" -f body="Closed by the land sweeper: the head (\`${sha:0:10}\`, gate: $gate) has not moved for ${age_h} h. A land pull request merges itself once green, so this one was abandoned. Re-run \`scripts/push-main.sh\` from the ticket to open a fresh one." >/dev/null
+            gh api -X PATCH "repos/$REPO/pulls/$num" -f state=closed >/dev/null
+            gh api -X DELETE "repos/$REPO/git/refs/heads/$ref" >/dev/null || true
+          done

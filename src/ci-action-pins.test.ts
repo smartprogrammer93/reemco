@@ -104,9 +104,18 @@ describe("REEA-1135 (F6) — push-main.sh keeps the PAT out of git argv", () => 
 
   it("never pushes to main directly: it lands through a pull request and the gate check", () => {
     expect(script).not.toMatch(/refs\/heads\/main"\s*\|\|/);
-    expect(script).toMatch(/BRANCH="land\//);
+    expect(script).toMatch(/BRANCH="land\/\$LAND_KEY"/);
     expect(script).toMatch(/enablePullRequestAutoMerge/);
     expect(script).toMatch(/check_name=gate/);
+  });
+
+  it("keeps a red pull request open for the fix; only the sweeper closes abandoned ones", () => {
+    expect(script).not.toMatch(/"state":"closed"/);
+    expect(script).not.toMatch(/git\/refs\/heads\/\$BRANCH/);
+    const sweeper = readFileSync(path.join(repoRoot, ".github", "workflows", "land-sweeper.yml"), "utf8");
+    expect(sweeper).toMatch(/cron:/);
+    expect(sweeper).toMatch(/startswith\("land\/"\)/);
+    expect(sweeper).toMatch(/MAX_AGE_HOURS/);
   });
 
   it("passes the GitHub API token to curl on stdin, never in argv", () => {
