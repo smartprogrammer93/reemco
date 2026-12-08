@@ -207,6 +207,18 @@ export async function fetchImageBytes(
       });
     } catch (error) {
       const reason = error instanceof Error && error.name === "TimeoutError" ? "timeout" : "network";
+      // A source whose host refuses the box's egress at the connection level
+      // (DNS, a TLS reset, a stalled socket) never answers a plain fetch. The
+      // browser may still load the same URL, so ask it before failing the row.
+      if (options.browserFetch) {
+        const fetched = await options.browserFetch(url.toString()).catch(() => null);
+        if (fetched) {
+          const type = fetched.contentType.startsWith("image/")
+            ? fetched.contentType
+            : sniffImageType(fetched.bytes);
+          if (type) return { bytes: fetched.bytes, contentType: type };
+        }
+      }
       throw new ImageStoreError(reason);
     }
     rememberCookies(url.hostname, response);
@@ -610,27 +622,51 @@ export interface ImageBatchResult {
  * Claim up to `batchSize` pending rows for this worker. The card image
  * (position 0, the retailer's main photo) is claimed before gallery extras: a
  * product whose main photo is still pending is an imageless card, while
- * positions 1+ only add gallery shots. Within a position, a row that has not
+ * positions 1+ only add gallery shots. Within a retailer, a row that has not
  * spent an attempt goes first, so a failing edge retries behind fresh work.
  *
- * The per-host pacing in `processPendingImages` keeps every CDN polite, so one
- * retailer's backlog can fill a batch without bursting its host; the earlier
- * per-retailer window capped how many rows of a large backlog could be worked
- * per batch, which kept the coverage metric flat.
+ * Card images are drawn round-robin across retailers. A batch drawn from one
+ * retailer's backlog saturates that host's two slots and leaves the other
+ * workers idle, so several hosts' card photos drain in parallel; the per-host
+ * pacing in `processPendingImages` still keeps every CDN polite. Gallery rows
+ * fill whatever the card images did not claim.
  */
 export async function claimPendingImages(
   db: CatalogDb,
   batchSize: number,
 ): Promise<PendingImageRow[]> {
-  const { rows: picked } = await db.query<{ id: string }>(
-    `select id from images
-      where status = 'pending'
-        and (claimed_at is null or claimed_at < now() - ($2 || ' minutes')::interval)
-      order by position asc, attempts asc, created_at asc
-      limit $1`,
-    [batchSize, String(IMAGE_CLAIM_LEASE_MINUTES)],
+  const perRetailer = Math.max(2, Math.ceil(batchSize / 6));
+  const { rows: cardRows } = await db.query<{ id: string }>(
+    `select id from (
+       select id, created_at,
+              row_number() over (
+                partition by retailer_id
+                order by attempts asc, created_at asc
+              ) as rn
+         from images
+        where status = 'pending'
+          and position = 0
+          and (claimed_at is null or claimed_at < now() - ($2 || ' minutes')::interval)
+     ) ranked
+     where rn <= $3
+     order by rn asc, created_at asc
+     limit $1`,
+    [batchSize, String(IMAGE_CLAIM_LEASE_MINUTES), perRetailer],
   );
-  const ids = picked.map((row) => row.id);
+  const ids = cardRows.map((row) => row.id);
+  if (ids.length < batchSize) {
+    const { rows: extras } = await db.query<{ id: string }>(
+      `select id from images
+        where status = 'pending'
+          and position > 0
+          and not (id = any($2::uuid[]))
+          and (claimed_at is null or claimed_at < now() - ($3 || ' minutes')::interval)
+        order by attempts asc, created_at asc
+        limit $1`,
+      [batchSize - ids.length, ids, String(IMAGE_CLAIM_LEASE_MINUTES)],
+    );
+    ids.push(...extras.map((row) => row.id));
+  }
   if (ids.length === 0) return [];
   const { rows } = await db.query<PendingImageRow>(
     `update images i

@@ -319,6 +319,20 @@ describe("P1.6 — a broken source fails loudly and is retried a bounded number 
     expect(result.stored).toBe(1);
   });
 
+  it("falls back to a browser fetch when the host cannot be reached at all", async () => {
+    await addImage("https://acekuwait.com/products/1592138.jpg");
+    const result = await processPendingImages(db, {
+      batchSize: 5,
+      dir,
+      resolve: publicResolver,
+      fetchImpl: async () => {
+        throw new TypeError("fetch failed");
+      },
+      browserFetch: async () => ({ bytes: await photo(), contentType: "image/png" }),
+    });
+    expect(result.stored).toBe(1);
+  });
+
   it("retries a 403 once with the plain JPEG accept the origin serves", async () => {
     await addImage("https://images.example.org/sofa.jpg");
     let calls = 0;
@@ -562,5 +576,23 @@ describe("P1.6 — the claim is a lease, so a row is never downloaded twice at o
     expect(claimed[0].position).toBe(0);
     const row = await db.query<{ status: string }>("select status from images where id = $1", [gallery.rows[0].id]);
     expect(row.rows[0].status).toBe("pending");
+  });
+
+  it("draws card images from more than one retailer in a batch", async () => {
+    const second = await db.query<{ id: string }>(
+      `insert into retailers (slug, name, base_url, source_kind, politeness)
+       values ('ikea-kw', 'IKEA Kuwait', 'https://www.ikea.com/kw/en', 'search_api', '{}'::jsonb)
+       returning id`,
+    );
+    await addImage("https://cdn.shopify.com/s/files/1/2/one.png");
+    await db.query(
+      `insert into images (product_id, retailer_id, source_url, position)
+       values ($1, $2, 'https://www.ikea.com/kw/en/images/products/two_s5.jpg', 0)`,
+      [productId, second.rows[0].id],
+    );
+    const claimed = await claimPendingImages(db, 2);
+    expect(claimed).toHaveLength(2);
+    expect(new Set(claimed.map((row) => row.retailer_id)).size).toBe(2);
+    expect(claimed.every((row) => row.position === 0)).toBe(true);
   });
 });

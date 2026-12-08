@@ -106,8 +106,14 @@ type ContextLike = {
 
 type CdpSession = { send(method: string, params?: Record<string, unknown>): Promise<unknown> };
 
+type PageResponse = {
+  status(): number;
+  headers(): Record<string, string>;
+  body(): Promise<Buffer>;
+};
+
 type PageLike = {
-  goto(url: string, options: Record<string, unknown>): Promise<{ status(): number } | null>;
+  goto(url: string, options: Record<string, unknown>): Promise<PageResponse | null>;
   title(): Promise<string>;
   content(): Promise<string>;
   url(): string;
@@ -533,7 +539,7 @@ export async function headlessHtml(
  * navigations: they run in their own small pool instead of waiting behind the
  * ingester's serialized navigations.
  */
-const IMAGE_POOL = 4;
+const IMAGE_POOL = 6;
 let imageActive = 0;
 const imageWaiters: Array<() => void> = [];
 
@@ -593,6 +599,36 @@ async function readImageDataUrl(
   return { bytes: Buffer.from(dataUrl.slice(comma + 1), "base64"), contentType };
 }
 
+/** The bytes the browser already downloaded for the navigation. A direct
+ *  image document can have an opaque origin, so its in-page `fetch` is refused
+ *  even though the browser holds the photo; the navigation response still has
+ *  it. */
+async function readNavigationImage(
+  response: PageResponse | null,
+): Promise<{ bytes: Buffer; contentType: string } | null> {
+  if (!response || response.status() !== 200) return null;
+  const declared = (response.headers()["content-type"] ?? "").split(";")[0].trim().toLowerCase();
+  if (!declared.startsWith("image/")) return null;
+  const bytes = await response.body();
+  if (bytes.length === 0) return null;
+  return { bytes, contentType: declared };
+}
+
+/** Ask the page for the bytes, then fall back to the navigation's own body. */
+async function readImageFromPage(
+  page: PageLike,
+  response: PageResponse | null,
+  url: string,
+): Promise<{ bytes: Buffer; contentType: string } | null> {
+  try {
+    const viaFetch = await readImageDataUrl(page, url);
+    if (viaFetch) return viaFetch;
+  } catch {
+    // Opaque-origin image document: the browser loaded it, `fetch` did not.
+  }
+  return readNavigationImage(response);
+}
+
 export async function headlessImageBytes(
   url: string,
   _politeness: PolitenessConfig,
@@ -607,17 +643,17 @@ export async function headlessImageBytes(
         if (!shared) throw new Error(`headless browser is unavailable: ${lastLaunchError || "launch failed"}`);
         page = await shared.context.newPage();
         await applyIdentity(shared.context, page, shared.identity);
-        await page.goto(url, { waitUntil: "domcontentloaded", timeout: 30_000 });
+        const response = await page.goto(url, { waitUntil: "domcontentloaded", timeout: 30_000 });
         // The image path may answer Cloudflare's JS challenge first; give the
         // browser the time it needs to solve it, then ask for the bytes.
         await waitForImageDocument(page, IMAGE_CHALLENGE_WAIT_MS);
-        const first = await readImageDataUrl(page, url);
+        const first = await readImageFromPage(page, response, url);
         if (first) return first;
         // The challenge can clear just after the wait; one reload asks again
         // with the cookie it earned.
-        await page.goto(url, { waitUntil: "domcontentloaded", timeout: 30_000 });
+        const retry = await page.goto(url, { waitUntil: "domcontentloaded", timeout: 30_000 });
         await waitForImageDocument(page, IMAGE_CHALLENGE_WAIT_MS);
-        return await readImageDataUrl(page, url);
+        return await readImageFromPage(page, retry, url);
       } catch (error) {
         const message = error instanceof Error ? error.message : String(error);
         // A browser recycled by the page tier closes open image pages; retry
