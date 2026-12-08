@@ -570,6 +570,29 @@ describe("reviewer sample classes", () => {
       "5 Pocket Shorts - 19627-0086",
     );
   });
+
+  it("places the fresh-sample long tail", () => {
+    expect(categoryFromTitle("Amco Precision Screwdriver Set - 6 Pcs")).toBe("home");
+    expect(categoryFromTitle("HP 37 Original Ink Cartridge Tri-Color - 7FP44AE")).toBe("home");
+    expect(categoryFromTitle("Aushadhi Pitnil Herbal Antacid Syrup 200 ml")).toBe("pharmacy");
+    expect(categoryFromTitle("S-26 Goat Milk Growing Up Formula Stage 3 (1-3 Years)")).toBe("pharmacy");
+    expect(categoryFromTitle("Tynor knee Cap Open Patella (Single) - D07")).toBe("pharmacy");
+    expect(categoryFromTitle("Tiger Stainless Steel Handy Jug, 1.2L - Blue")).toBe("home");
+    expect(categoryFromTitle("Mima Gardens Light Kashkaval Cheese 350 g")).toBe("grocery");
+    expect(categoryFromTitle("Volvic Sport Cap Mineral Water 12 x 750 ML")).toBe("grocery");
+  });
+
+  it("flags a card reader, a keyboard and a console screen protector", () => {
+    expect(isAccessoryForCategory("Transcend RDF9 Card Reader USB A", "phones")).toBe(true);
+    expect(isAccessoryForCategory("Apple Magic Keyboard for iPad Pro 11inch (M4)", "laptops")).toBe(true);
+    expect(
+      enrich({
+        title: "Transnovo Anti-Blue Light Screen Protector (2-Pack)",
+        retailerSlug: "zayoom",
+        sourceCategory: "nintendo-switch-accessories-new",
+      }),
+    ).toMatchObject({ category: "gaming", accessory: true });
+  });
 });
 
 describe("enrichItem", () => {
