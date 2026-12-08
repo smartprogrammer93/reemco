@@ -1,0 +1,175 @@
+import { describe, expect, it } from "vitest";
+import { lowestUnitPrice, parseSizePack, sizePackOfListing, unitPriceKwd } from "./pack";
+
+function packOf(title: string) {
+  const pack = parseSizePack(title);
+  expect(pack, title).not.toBeNull();
+  return pack!;
+}
+
+describe("parseSizePack — volume and multipacks", () => {
+  it("reads a single volume", () => {
+    const pack = packOf("Nivea Soft Cream 200 ml");
+    expect(pack).toMatchObject({ basis: "volume", total: 200, packCount: 1, unit: "ml", label: "200 ml" });
+  });
+
+  it("multiplies a count-first multipack", () => {
+    const pack = packOf("Coca-Cola 6x330ml cans");
+    expect(pack).toMatchObject({ basis: "volume", total: 1980, packCount: 6, perUnit: 330, label: "6 × 330 ml" });
+  });
+
+  it("reads the size-first multipack the same way", () => {
+    expect(packOf("330 ml x 6 cans")).toMatchObject({ total: 1980, packCount: 6, label: "6 × 330 ml" });
+  });
+
+  it("reads a pack of bottles in litres", () => {
+    expect(packOf("Pack of 2 1.5 L water")).toMatchObject({ total: 3000, packCount: 2, label: "2 × 1.5 L" });
+  });
+
+  it("folds a comma decimal and a spaced decimal", () => {
+    expect(packOf("Olive oil 1,5 L").total).toBe(1500);
+    expect(packOf("Olive oil 1 5 L").total).toBe(1500);
+  });
+
+  it("reads centilitres as millilitres", () => {
+    expect(packOf("Perfume 50 cl").total).toBe(500);
+  });
+
+  it("reads Arabic volume units and Arabic-Indic digits", () => {
+    expect(packOf("مياه معدنية ٦ × ٣٣٠ مل")).toMatchObject({ total: 1980, packCount: 6 });
+    expect(packOf("شامبو ٢٥٠ مل")).toMatchObject({ total: 250, basis: "volume" });
+  });
+});
+
+describe("parseSizePack — mass", () => {
+  it("reads grams and kilograms into one base unit", () => {
+    expect(packOf("Almonds 500 g")).toMatchObject({ basis: "mass", total: 500, label: "500 g" });
+    expect(packOf("Rice 1.5 kg")).toMatchObject({ basis: "mass", total: 1500, label: "1.5 kg" });
+    expect(packOf("Sugar 5 kg")).toMatchObject({ total: 5000 });
+  });
+
+  it("reads Arabic mass units", () => {
+    expect(packOf("أرز ٥ كغ")).toMatchObject({ basis: "mass", total: 5000 });
+    expect(packOf("تمر ٥٠٠ غرام")).toMatchObject({ total: 500 });
+  });
+
+  it("multiplies a mass multipack", () => {
+    expect(packOf("2 x 500 g coffee")).toMatchObject({ total: 1000, packCount: 2, label: "2 × 500 g" });
+  });
+});
+
+describe("parseSizePack — count", () => {
+  it("reads tablets and capsules", () => {
+    expect(packOf("Panadol 500mg 24 tablets")).toMatchObject({
+      basis: "count",
+      total: 24,
+      label: "24 tablets",
+    });
+    expect(packOf("Vitamin D 100 capsules")).toMatchObject({ total: 100 });
+  });
+
+  it("reads pcs, pieces and the apostrophe spelling", () => {
+    expect(packOf("Paper towels 6 pcs")).toMatchObject({ total: 6 });
+    expect(packOf("Sponge 3 pieces")).toMatchObject({ total: 3 });
+    expect(packOf("Batteries 4's")).toMatchObject({ total: 4 });
+  });
+
+  it("multiplies a multipack of tablets", () => {
+    expect(packOf("3 x 24 tablets")).toMatchObject({ total: 72, packCount: 3, label: "3 × 24 tablets" });
+  });
+
+  it("reads an Arabic count", () => {
+    expect(packOf("بانادول ٢٤ حبة")).toMatchObject({ basis: "count", total: 24 });
+  });
+});
+
+describe("parseSizePack — other axes never become a pack", () => {
+  it("ignores storage, screen size, fashion sizes and a pharmacy strength", () => {
+    expect(parseSizePack("Apple iPhone 17 Pro 256GB")).toBeNull();
+    expect(parseSizePack("Samsung 55 inch Smart TV")).toBeNull();
+    expect(parseSizePack("IKEA Lindbåden bed base 90x200")).toBeNull();
+    expect(parseSizePack("Panadol 500 mg")).toBeNull();
+    expect(parseSizePack("Dyson V15 Detect Absolute")).toBeNull();
+  });
+
+  it("still reads an appliance capacity, which the card simply may not show", () => {
+    expect(packOf("Samsung Washer 8kg")).toMatchObject({ basis: "mass", total: 8000 });
+  });
+});
+
+describe("unitPriceKwd", () => {
+  it("computes KD per litre", () => {
+    const pack = packOf("6x330ml cans");
+    expect(unitPriceKwd(1.2, pack)).toEqual({ basis: "L", value: 0.606 });
+  });
+
+  it("computes KD per kg", () => {
+    const pack = packOf("Rice 1.5 kg");
+    expect(unitPriceKwd(2.25, pack)).toEqual({ basis: "kg", value: 1.5 });
+  });
+
+  it("computes KD per 100 pieces", () => {
+    const pack = packOf("24 tablets");
+    expect(unitPriceKwd(1.2, pack)).toEqual({ basis: "100pcs", value: 5 });
+  });
+
+  it("refuses a single piece, a zero price and a zero size", () => {
+    expect(unitPriceKwd(1.2, packOf("1 pc"))).toBeNull();
+    expect(unitPriceKwd(0, packOf("24 tablets"))).toBeNull();
+    expect(unitPriceKwd(-1, packOf("24 tablets"))).toBeNull();
+  });
+});
+
+describe("lowestUnitPrice", () => {
+  it("picks the cheapest offer on the same basis and skips unparsed titles", () => {
+    expect(
+      lowestUnitPrice([
+        { priceKwd: 1.5, title: "Milk 1 L" },
+        { priceKwd: 0.9, title: "Milk 1 L" },
+        { priceKwd: 5, title: "Milk" },
+      ]),
+    ).toEqual({ basis: "L", value: 0.9 });
+  });
+
+  it("never compares a KD/kg with a KD/L", () => {
+    expect(
+      lowestUnitPrice([
+        { priceKwd: 1, title: "Rice 1 kg" },
+        { priceKwd: 0.5, title: "Water 1 L" },
+      ]),
+    ).toEqual({ basis: "kg", value: 1 });
+  });
+});
+
+describe("parseSizePack — ranges, ounces and grams spellings", () => {
+  it("does not read a weight range as a pack size", () => {
+    expect(parseSizePack("Darlings Diapers Size 5 Maxi Plus 12-25kg")).toBeNull();
+    expect(parseSizePack("Pampers Size 5 (11-16 KG)")).toBeNull();
+    expect(parseSizePack("Pampers Size 8 Junior 35+Kg")).toBeNull();
+  });
+
+  it("still reads a count inside a diaper title", () => {
+    expect(packOf("Pampers Size 4 8-14kg 60 pcs")).toMatchObject({ basis: "count", total: 60 });
+  });
+
+  it("reads ounces as volume, including fluid ounces", () => {
+    expect(packOf("Bath & Body Works Body Cream 8 oz")).toMatchObject({ basis: "volume" });
+    expect(packOf("Perfume 3.4 fl oz").total).toBeCloseTo(100.55, 2);
+  });
+
+  it("reads gm and gms as grams", () => {
+    expect(packOf("Tea 500 gm")).toMatchObject({ basis: "mass", total: 500 });
+    expect(packOf("Spice 100 gms")).toMatchObject({ total: 100 });
+  });
+});
+
+describe("sizePackOfListing", () => {
+  it("prefers the source's structured size over the title", () => {
+    const pack = sizePackOfListing("Nivea Soft Cream", { "Net Content": "200 ml" });
+    expect(pack).toMatchObject({ basis: "volume", total: 200 });
+  });
+
+  it("falls back to the title when the attribute states no pack", () => {
+    expect(sizePackOfListing("Nivea Soft Cream 200 ml", { Size: "M" })).toMatchObject({ total: 200 });
+  });
+});
