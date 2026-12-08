@@ -214,6 +214,11 @@ export function useInfiniteBatches<T>(options: Options<T>): InfiniteBatches<T> {
    *  The scroll restore must not give up (or stop early) until it finishes:
    *  a slow rebuild is exactly when the shopper needs the place back. */
   const rebuildingRef = useRef(false);
+  /** True while a saved offset is being restored. Scrolls the browser or the
+   *  rebuild makes during that window (the cached tree's short-page clamp)
+   *  are not the shopper's resting place and must not overwrite the saved
+   *  offset; a real gesture stops the restore and re-enables the settle. */
+  const restorePendingRef = useRef(false);
   /** Bumped on every identity reset: a batch started under an older number
    *  must not touch state, the address or the loading flag. */
   const generationRef = useRef(0);
@@ -465,6 +470,7 @@ export function useInfiniteBatches<T>(options: Options<T>): InfiniteBatches<T> {
       // Keep the place the shopper is returning to as the settled offset, so
       // the rebuild's URL writes do not replace it with the first batch's 0.
       settledScrollRef.current = saved;
+      restorePendingRef.current = true;
       window.history.scrollRestoration = "manual";
       window.dispatchEvent(
         new CustomEvent("rc-scroll-restore", { detail: { saved } }),
@@ -473,6 +479,7 @@ export function useInfiniteBatches<T>(options: Options<T>): InfiniteBatches<T> {
       let cancelled = false;
       const stop = () => {
         cancelled = true;
+        restorePendingRef.current = false;
         timers.forEach((timer) => window.clearTimeout(timer));
       };
       const restore = () => {
@@ -562,6 +569,11 @@ export function useInfiniteBatches<T>(options: Options<T>): InfiniteBatches<T> {
       // (Playwright's scrollIntoView, a focused link). That scroll is not the
       // place the shopper was reading, so it must not replace the saved one.
       if (Date.now() < ignoreScrollUntil) return;
+      // While a saved offset is being restored, the browser's short-page
+      // clamp and the rebuild's own scrolls are not the shopper's resting
+      // place: keep the saved offset until the restore lands (or a gesture
+      // stops it, which clears the flag).
+      if (restorePendingRef.current) return;
       if (settle !== undefined) window.clearTimeout(settle);
       settle = window.setTimeout(() => {
         settledScrollRef.current = window.scrollY;
