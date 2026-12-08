@@ -38,9 +38,18 @@ const LEAVE_GUARD_MS = 1500;
 /** A wheel/touch/key scroll within this window is the shopper's own, so a tap
  *  may flush it instead of keeping the previous resting offset. */
 const USER_SCROLL_WINDOW_MS = 600;
-/** Bounded retry window while the restored batches paint enough height. */
-const RESTORE_DELAYS_MS = [0, 120, 400, 900, 1600, 2400];
-const RESTORE_RELEASE_MS = 3200;
+/** Bounded retry window while the restored batches paint enough height. It
+ *  covers the client-side Back case, where the router's cached tree mounts
+ *  with the first batch and the pager rebuilds pages 2..N over the network. */
+const RESTORE_DELAYS_MS = [0, 120, 400, 900, 1600, 2400, 3500, 5000, 7000, 9000];
+const RESTORE_RELEASE_MS = 10000;
+
+/** The page the address asks for. Read in an effect, never during render. */
+function pageFromLocation(): number {
+  const raw = new URLSearchParams(window.location.search).get("page");
+  const page = Number(raw);
+  return Number.isInteger(page) && page > 0 ? page : 1;
+}
 
 function scrollKey(): string {
   return `${SCROLL_KEY_PREFIX}${window.location.pathname}${window.location.search}`;
@@ -142,8 +151,10 @@ export function useInfiniteBatches<T>(options: Options<T>): InfiniteBatches<T> {
   const [autoLoads, setAutoLoads] = useState(0);
   const [loadedThrough, setLoadedThrough] = useState(initialPage);
   const [announcement, setAnnouncement] = useState("");
+  const [rebuilding, setRebuilding] = useState(false);
 
   const loadingRef = useRef(false);
+  const loadingPromiseRef = useRef<Promise<void> | null>(null);
   const loadedThroughRef = useRef(initialPage);
   const hasMoreRef = useRef(initialHasMore);
   const autoLoadsRef = useRef(0);
@@ -163,63 +174,105 @@ export function useInfiniteBatches<T>(options: Options<T>): InfiniteBatches<T> {
 
   const manualOnly = autoLoads >= MAX_AUTO_LOADS || failed;
 
-  const loadMore = useCallback(async () => {
-    if (loadingRef.current || !hasMoreRef.current) return;
+  const loadMore = useCallback(async (countAutoLoad = true): Promise<void> => {
+    if (loadingRef.current) {
+      await loadingPromiseRef.current;
+      return;
+    }
+    if (!hasMoreRef.current) return;
     loadingRef.current = true;
     setLoading(true);
     setFailed(false);
     const next = loadedThroughRef.current + 1;
-    try {
-      const url = new URL(endpointRef.current, window.location.origin);
-      url.searchParams.set("page", String(next));
-      const response = await fetch(url.toString(), {
-        headers: { accept: "application/json" },
-        credentials: "same-origin",
-      });
-      if (!response.ok) throw new Error(`HTTP ${response.status}`);
-      const payload = (await response.json()) as Partial<BatchPayload<T>>;
-      const batch = Array.isArray(payload.items) ? payload.items : [];
-      // Defensive dedupe on the catalog identity: even a tie-heavy sort can
-      // never paint the same card twice across batches.
-      setItems((previous) => {
-        const seen = new Set(previous.map((item) => idOfRef.current(item)));
-        const added = batch.filter((item) => {
-          const id = idOfRef.current(item);
-          if (seen.has(id)) return false;
-          seen.add(id);
-          return true;
+    const run = (async () => {
+      try {
+        const url = new URL(endpointRef.current, window.location.origin);
+        url.searchParams.set("page", String(next));
+        const response = await fetch(url.toString(), {
+          headers: { accept: "application/json" },
+          credentials: "same-origin",
         });
-        return added.length > 0 ? [...previous, ...added] : previous;
-      });
-      const through = Number.isInteger(payload.loadedThrough)
-        ? Math.max(loadedThroughRef.current, payload.loadedThrough as number)
-        : next;
-      loadedThroughRef.current = through;
-      setLoadedThrough(through);
-      // An empty batch with "more" claimed would spin the sentinel; treat it
-      // as the end of the list.
-      const more = payload.hasMore === true && batch.length > 0;
-      hasMoreRef.current = more;
-      setHasMore(more);
-      if (typeof payload.total === "number") setTotal(payload.total);
-      if (batch.length > 0) setAnnouncement(loadedMessage(localeRef.current, batch.length));
-      window.history.replaceState(
-        window.history.state,
-        "",
-        pageHref(baseHrefRef.current, through),
-      );
-      // The address just moved to `?page=N`; the place the shopper is
-      // reading must follow it, or Back would have no offset for this URL.
-      writeScroll(settledScrollRef.current);
-      autoLoadsRef.current += 1;
-      setAutoLoads(autoLoadsRef.current);
-    } catch {
-      setFailed(true);
-    } finally {
-      loadingRef.current = false;
-      setLoading(false);
-    }
+        if (!response.ok) throw new Error(`HTTP ${response.status}`);
+        const payload = (await response.json()) as Partial<BatchPayload<T>>;
+        const batch = Array.isArray(payload.items) ? payload.items : [];
+        // Defensive dedupe on the catalog identity: even a tie-heavy sort can
+        // never paint the same card twice across batches.
+        setItems((previous) => {
+          const seen = new Set(previous.map((item) => idOfRef.current(item)));
+          const added = batch.filter((item) => {
+            const id = idOfRef.current(item);
+            if (seen.has(id)) return false;
+            seen.add(id);
+            return true;
+          });
+          return added.length > 0 ? [...previous, ...added] : previous;
+        });
+        const through = Number.isInteger(payload.loadedThrough)
+          ? Math.max(loadedThroughRef.current, payload.loadedThrough as number)
+          : next;
+        loadedThroughRef.current = through;
+        setLoadedThrough(through);
+        // An empty batch with "more" claimed would spin the sentinel; treat it
+        // as the end of the list.
+        const more = payload.hasMore === true && batch.length > 0;
+        hasMoreRef.current = more;
+        setHasMore(more);
+        if (typeof payload.total === "number") setTotal(payload.total);
+        if (batch.length > 0) setAnnouncement(loadedMessage(localeRef.current, batch.length));
+        window.history.replaceState(
+          window.history.state,
+          "",
+          pageHref(baseHrefRef.current, through),
+        );
+        // The address just moved to `?page=N`; the place the shopper is
+        // reading must follow it, or Back would have no offset for this URL.
+        writeScroll(settledScrollRef.current);
+        if (countAutoLoad) {
+          autoLoadsRef.current += 1;
+          setAutoLoads(autoLoadsRef.current);
+        }
+      } catch {
+        setFailed(true);
+      } finally {
+        loadingRef.current = false;
+        loadingPromiseRef.current = null;
+        setLoading(false);
+      }
+    })();
+    loadingPromiseRef.current = run;
+    await run;
   }, []);
+
+  // A client-side navigation away and Back restores the router's cached tree,
+  // which can be the first batch even though the address asks for `?page=N`
+  // (the pager grew with `replaceState`, which the router cache does not see).
+  // Rebuild the missing batches before the scroll restore runs, and do not
+  // count them against the four automatic loads the shopper already had.
+  useEffect(() => {
+    const target = pageFromLocation();
+    if (target <= loadedThroughRef.current) return;
+    let cancelled = false;
+    setRebuilding(true);
+    (async () => {
+      while (!cancelled && loadedThroughRef.current < target && hasMoreRef.current) {
+        const before = loadedThroughRef.current;
+        await loadMore(false);
+        // A failed fetch leaves the counter where it was; stop instead of
+        // retrying the same page forever.
+        if (loadedThroughRef.current === before) break;
+      }
+      if (cancelled) return;
+      // Let the rebuilt rows paint before the restore measures the height.
+      await new Promise<void>((resolve) => {
+        window.requestAnimationFrame(() => window.requestAnimationFrame(() => resolve()));
+      });
+      setRebuilding(false);
+      window.dispatchEvent(new Event("rc-batches-rebuilt"));
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [loadMore]);
 
   // Back from a product page: the server already reproduced the same loaded
   // list from `?page=N`, but the browser's own restoration clamps to the
@@ -233,6 +286,9 @@ export function useInfiniteBatches<T>(options: Options<T>): InfiniteBatches<T> {
     let release: number | undefined;
     let stopRestore: (() => void) | undefined;
     if (saved !== null) {
+      // Keep the place the shopper is returning to as the settled offset, so
+      // the rebuild's URL writes do not replace it with the first batch's 0.
+      settledScrollRef.current = saved;
       window.history.scrollRestoration = "manual";
       const timers: number[] = [];
       let cancelled = false;
@@ -255,6 +311,9 @@ export function useInfiniteBatches<T>(options: Options<T>): InfiniteBatches<T> {
       };
       for (const ms of RESTORE_DELAYS_MS) timers.push(window.setTimeout(restore, ms));
       window.addEventListener("load", restore);
+      // The pager tells us when the cached tree's missing batches have been
+      // rebuilt; measure then instead of waiting for the next retry.
+      window.addEventListener("rc-batches-rebuilt", restore);
       // A real gesture (wheel, touch, key, pointer) before the retries finish
       // means the shopper has taken over; leave them where they are.
       const yieldToShopper = () => stop();
@@ -265,6 +324,7 @@ export function useInfiniteBatches<T>(options: Options<T>): InfiniteBatches<T> {
       stopRestore = () => {
         stop();
         window.removeEventListener("load", restore);
+        window.removeEventListener("rc-batches-rebuilt", restore);
         window.removeEventListener("wheel", yieldToShopper);
         window.removeEventListener("touchstart", yieldToShopper);
         window.removeEventListener("keydown", yieldToShopper);
@@ -344,9 +404,10 @@ export function useInfiniteBatches<T>(options: Options<T>): InfiniteBatches<T> {
   // The sentinel sits about one screen before the bottom. Re-subscribing after
   // each batch is deliberate: a short grid keeps the sentinel on screen, and a
   // fresh observe() reports that state so the next batch is requested — one
-  // fetch at a time, never a prefetch.
+  // fetch at a time, never a prefetch. It stays disconnected while the pager
+  // rebuilds a cached tree, so the two cannot fetch the same batch.
   useEffect(() => {
-    if (!hasMore || manualOnly) return;
+    if (!hasMore || manualOnly || rebuilding) return;
     const sentinel = sentinelRef.current;
     if (!sentinel) return;
     const observer = new IntersectionObserver(
@@ -357,7 +418,7 @@ export function useInfiniteBatches<T>(options: Options<T>): InfiniteBatches<T> {
     );
     observer.observe(sentinel);
     return () => observer.disconnect();
-  }, [hasMore, manualOnly, items.length, loadMore]);
+  }, [hasMore, manualOnly, rebuilding, items.length, loadMore]);
 
   return {
     items,

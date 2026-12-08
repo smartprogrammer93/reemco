@@ -39,7 +39,6 @@ const BASE = (argValue("--base") || process.env.BACK_SCROLL_BASE || "https://ns5
 const ONLY = argValue("--only");
 const SHOTS = argValue("--shots");
 const LOADS = Number(process.env.BACK_SCROLL_LOADS ?? 3);
-const SETTLE_MS = 3500;
 
 const SURFACES = [
   { name: "results", path: "/results?q=air%20fryer" },
@@ -154,8 +153,9 @@ async function rowHeight(page) {
   });
 }
 
-async function runCase(browser, surface, pass) {
+async function runCase(browser, surface, pass, tap = "grid") {
   const url = `${BASE}${pass.prefix}${surface.path}`;
+  const caseName = `${surface.name}-${pass.name}${tap === "last" ? "-last" : ""}`;
   const context = await browser.newContext({
     viewport: { width: pass.width, height: pass.width === 375 ? 812 : 900 },
     isMobile: pass.width === 375,
@@ -166,22 +166,28 @@ async function runCase(browser, surface, pass) {
   try {
     const response = await page.goto(url, { waitUntil: "domcontentloaded", timeout: 90_000 });
     if ((response?.status() ?? 0) !== 200) {
-      return { case: `${surface.name}-${pass.name}`, status: "FAIL", reason: `HTTP ${response?.status()}` };
+      return { case: caseName, status: "FAIL", reason: `HTTP ${response?.status()}` };
     }
     await waitForCards(page);
     const grown = await loadBatches(page, LOADS);
     const cardsBefore = await cardCount(page);
     if (grown < 1 || cardsBefore < 13) {
       return {
-        case: `${surface.name}-${pass.name}`,
+        case: caseName,
         status: "SKIP",
         reason: `only ${cardsBefore} cards after ${grown} batch load(s) — not enough to scroll past the first batch`,
       };
     }
 
     // Deep in the list, with a card past the first batch under the pointer.
+    // The "last" tap goes to the bottom and opens the last product card on
+    // the page (the related shelf), which is a client-side Link: Back then
+    // restores the router's cached tree, not the server's `?page=N` render.
     const maxScroll = await page.evaluate(() => document.documentElement.scrollHeight - window.innerHeight);
-    const target = Math.round(Math.max(1200, Math.min(maxScroll - 200, maxScroll * 0.7)));
+    const target =
+      tap === "last"
+        ? Math.max(0, maxScroll)
+        : Math.round(Math.max(1200, Math.min(maxScroll - 200, maxScroll * 0.7)));
     await page.evaluate((y) => window.scrollTo(0, y), target);
     await sleep(700);
     const scrollBefore = await page.evaluate(() => window.scrollY);
@@ -190,7 +196,10 @@ async function runCase(browser, surface, pass) {
     // Open a card past the first batch (index 30), the way the board did it:
     // the locator scrolls the card into view, then clicks it. `scrollBefore`
     // is the place the shopper was reading; Back must return there.
-    const link = page.locator("[data-product-count] a[href*='/product/']").nth(30);
+    const link =
+      tap === "last"
+        ? page.locator("a[href*='/product/']").last()
+        : page.locator("[data-product-count] a[href*='/product/']").nth(30);
     const href = await link.getAttribute("href");
     await link.click({ noWaitAfter: true });
     await page.waitForURL("**/product/**", { timeout: 60_000 }).catch(() => {});
@@ -206,13 +215,20 @@ async function runCase(browser, surface, pass) {
 
     await page.goBack({ waitUntil: "domcontentloaded", timeout: 90_000 }).catch(() => {});
     await waitForCards(page, 60_000);
-    await sleep(SETTLE_MS);
+    // A client-side Back mounts the cached first batch; the pager rebuilds
+    // the pages the URL asks for. Wait for that count before measuring.
+    const settleEnd = Date.now() + 15_000;
+    while (Date.now() < settleEnd) {
+      if ((await cardCount(page)) >= cardsBefore) break;
+      await sleep(400);
+    }
+    await sleep(1500);
     const cardsAfter = await cardCount(page);
     const scrollAfter = await page.evaluate(() => window.scrollY);
     const urlAfter = page.url().replace(BASE, "");
 
     if (SHOTS) {
-      await page.screenshot({ path: path.join(SHOTS, `back-${surface.name}-${pass.name}.png`) });
+      await page.screenshot({ path: path.join(SHOTS, `back-${caseName}.png`) });
     }
     const delta = Math.abs(scrollAfter - scrollBefore);
     const problems = [];
@@ -222,7 +238,7 @@ async function runCase(browser, surface, pass) {
     if (delta > Math.max(row, 40)) problems.push(`restored ${scrollAfter} vs ${scrollBefore} before the tap (${delta} px > one row ${row} px)`);
 
     return {
-      case: `${surface.name}-${pass.name}`,
+      case: caseName,
       status: problems.length === 0 ? "PASS" : "FAIL",
       cardsBefore,
       cardsAfter,
@@ -236,7 +252,7 @@ async function runCase(browser, surface, pass) {
       problems,
     };
   } catch (error) {
-    return { case: `${surface.name}-${pass.name}`, status: "FAIL", reason: String(error?.message ?? error) };
+    return { case: caseName, status: "FAIL", reason: String(error?.message ?? error) };
   } finally {
     await context.close();
   }
@@ -262,6 +278,25 @@ async function main() {
               : (row.problems ?? []).join("; ") || row.reason;
         process.stdout.write(`BACK-SCROLL: case=${row.case} status=${row.status} ${detail}\n`);
       }
+    }
+    // The related shelf at the bottom of a category is a client-side Link:
+    // Back there restores the router's cached first-batch tree, so the pager
+    // must rebuild the `?page=N` batches before the scroll restore.
+    const clientCases = [
+      { surface: SURFACES[1], pass: PASSES[2], tap: "last" },
+      { surface: SURFACES[1], pass: PASSES[3], tap: "last" },
+    ];
+    for (const client of clientCases) {
+      if (ONLY && client.surface.name !== ONLY) continue;
+      const row = await runCase(browser, client.surface, client.pass, client.tap);
+      rows.push(row);
+      const detail =
+        row.status === "PASS"
+          ? `cards ${row.cardsBefore}→${row.cardsAfter} scroll ${row.scrollBefore}→${row.scrollAfter} delta ${row.delta}px row ${row.row}px url ${row.urlAfter}`
+          : row.status === "SKIP"
+            ? row.reason
+            : (row.problems ?? []).join("; ") || row.reason;
+      process.stdout.write(`BACK-SCROLL: case=${row.case} status=${row.status} ${detail}\n`);
     }
   } finally {
     await browser.close();

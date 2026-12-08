@@ -13,6 +13,8 @@
  *  - a returning document scrolls to that offset only once the restored
  *    batches give it enough height, with `history.scrollRestoration` taken
  *    over while it does;
+ *  - a client-side Back that mounts the router's cached first batch rebuilds
+ *    the `?page=N` batches before the offset can be applied;
  *  - pagehide and a hidden tab flush the resting offset, so a full-document
  *    navigation cannot lose it.
  */
@@ -85,7 +87,7 @@ describe("Back restores the place in a grown list", () => {
     expect(saved()).toBeNull();
     // Scroll restoration is handed back to the browser afterwards.
     act(() => {
-      vi.advanceTimersByTime(3200);
+      vi.advanceTimersByTime(10_000);
     });
     expect(window.history.scrollRestoration).toBe("auto");
     unmount();
@@ -179,5 +181,57 @@ describe("Back restores the place in a grown list", () => {
       document.dispatchEvent(new Event("visibilitychange"));
     });
     expect(saved()).toBe("5000");
+  });
+
+  it("rebuilds the pages the URL asks for when a client-side Back mounts the first batch", async () => {
+    window.history.replaceState(null, "", "/results?q=air+fryer&page=4");
+    class NoopObserver {
+      observe() {}
+      disconnect() {}
+      unobserve() {}
+    }
+    vi.stubGlobal("IntersectionObserver", NoopObserver);
+    vi.stubGlobal("requestAnimationFrame", (callback: FrameRequestCallback) => {
+      callback(0);
+      return 0;
+    });
+    const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
+      const page = Number(new URL(String(input)).searchParams.get("page"));
+      return {
+        ok: true,
+        json: async () => ({
+          items: [{ id: `card-${page}` }],
+          loadedThrough: page,
+          hasMore: page < 4,
+          total: 4,
+        }),
+      } as Response;
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    const { result } = renderHook(() =>
+      useInfiniteBatches({
+        ...options,
+        initialItems: [{ id: "card-1" }],
+        initialPage: 1,
+        initialTotal: 4,
+        initialHasMore: true,
+      }),
+    );
+    await act(async () => {
+      for (let i = 0; i < 12; i += 1) await Promise.resolve();
+    });
+
+    // The cached tree mounts with page 1; the pager fetches pages 2..4 from
+    // the address before the restore can measure the grown height.
+    expect(fetchMock).toHaveBeenCalledTimes(3);
+    expect(result.current.items.map((item) => item.id)).toEqual([
+      "card-1",
+      "card-2",
+      "card-3",
+      "card-4",
+    ]);
+    expect(result.current.hasMore).toBe(false);
+    vi.unstubAllGlobals();
   });
 });
