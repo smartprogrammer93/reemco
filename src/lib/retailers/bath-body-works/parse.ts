@@ -62,13 +62,6 @@ function first(list: Localized<string[]> | undefined): string | undefined {
   return typeof value === "string" && value.trim() ? value.trim() : undefined;
 }
 
-function deliveryEta(hit: BathBodyWorksHit): string | undefined {
-  const ways = hit.attr_delivery_ways?.en ?? [];
-  if (ways.includes("same_day_delivery_available")) return "same day";
-  if (ways.includes("express_day_delivery_available")) return "express";
-  return undefined;
-}
-
 function identitiesOf(hit: BathBodyWorksHit): ProductIdentity[] {
   const identities: ProductIdentity[] = [];
   const sku = hit.sku?.trim() ?? hit.objectID?.trim();
@@ -110,7 +103,6 @@ export function parseBathBodyWorksHit(hit: unknown, options: BathBodyWorksParseO
   const brand = english(record.attr_brand_full_name?.en) ?? record.gtm?.["gtm-brand"];
   const category = record.gtm?.["gtm-category"];
   const attributes = attributesOf(record);
-  const eta = deliveryEta(record);
 
   return {
     externalId: sku,
@@ -125,7 +117,6 @@ export function parseBathBodyWorksHit(hit: unknown, options: BathBodyWorksParseO
     priceKwd: price,
     ...(wasPrice ? { wasPriceKwd: wasPrice } : {}),
     inStock: record.in_stock === 1 && (record.stock_quantity ?? 1) > 0,
-    ...(eta ? { deliveryEta: eta } : {}),
     warrantyType: "unknown",
     fetchedAt: options.fetchedAt,
   };

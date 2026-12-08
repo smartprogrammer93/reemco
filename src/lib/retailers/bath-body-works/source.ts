@@ -45,7 +45,14 @@ export const bathBodyWorksSource: RetailerSource = {
   baseUrl: BASE_URL,
   sourceKind: "search_api",
   politeness: resolvePoliteness({ ...API_POLITENESS, requestsPerMinute: 30, minGapMs: 1500 }),
-  policy: {},
+  policy: {
+    // The product page's own delivery options: standard delivery is KWD 2.5,
+    // free above KWD 11, and takes 1-2 days. Same-day (KWD 3, before 2pm) is
+    // an option, not the standard promise.
+    deliveryFeeKwd: "2.500",
+    deliveryFeeFreeAboveKwd: "11.000",
+    deliveryEta: "1-2 days",
+  },
 
   async *listProducts(ctx: IngestContext): AsyncIterable<RawProduct> {
     for (let page = 0; page < MAX_PAGES; page += 1) {

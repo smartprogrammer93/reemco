@@ -40,7 +40,6 @@ describe("bath & body works parse", () => {
       { kind: "mpn", value: "28003661", scope: "global" },
     ]);
     expect(mist?.inStock).toBe(true);
-    expect(mist?.deliveryEta).toBe("same day");
     expect(mist?.attributes?.Size).toBe("8 fl oz / 236 mL");
   });
 
