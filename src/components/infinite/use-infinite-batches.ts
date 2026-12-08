@@ -15,11 +15,59 @@ import { formatInt } from "@/components/ds/format";
  *
  * The URL is updated with `history.replaceState` to `?page=N` ("loaded
  * through N"), so opening a product and pressing Back reproduces the same
- * loaded list from the server. No clock, no locale formatting and no random
- * value is read during render, so hydration cannot disagree with the server.
+ * loaded list from the server, and the shopper's resting scroll position is
+ * put back once those batches have painted. No clock, no locale formatting
+ * and no random value is read during render, so hydration cannot disagree
+ * with the server.
  */
 
 export const MAX_AUTO_LOADS = 4;
+
+/**
+ * The Back-restore contract: the place the shopper last rested, keyed by the
+ * address they were reading. Scrolling is written once it settles, so a tap
+ * that happens to scroll a card under the pointer (Playwright's
+ * scrollIntoView, a focused link) does not replace the place the shopper was
+ * actually at.
+ */
+const SCROLL_KEY_PREFIX = "rc-scroll:";
+const SCROLL_SETTLE_MS = 400;
+/** Bounded retry window while the restored batches paint enough height. */
+const RESTORE_DELAYS_MS = [0, 120, 400, 900, 1600, 2400];
+const RESTORE_RELEASE_MS = 3200;
+
+function scrollKey(): string {
+  return `${SCROLL_KEY_PREFIX}${window.location.pathname}${window.location.search}`;
+}
+
+/** Read and consume the saved offset for this address (one restore per leave). */
+function readSavedScroll(): number | null {
+  try {
+    const raw = window.sessionStorage.getItem(scrollKey());
+    if (raw === null) return null;
+    window.sessionStorage.removeItem(scrollKey());
+    const y = Number(raw);
+    return Number.isFinite(y) && y > 0 ? y : null;
+  } catch {
+    return null;
+  }
+}
+
+function writeScroll(y: number): void {
+  try {
+    window.sessionStorage.setItem(scrollKey(), String(Math.round(y)));
+  } catch {
+    // Storage can be unavailable (private mode); the server list still
+    // reproduces, only the scroll offset is lost.
+  }
+}
+
+function scrollableHeight(): number {
+  return Math.max(
+    document.documentElement.scrollHeight,
+    document.body.scrollHeight,
+  ) - window.innerHeight;
+}
 
 export type InfiniteBatches<T> = {
   items: T[];
@@ -98,6 +146,7 @@ export function useInfiniteBatches<T>(options: Options<T>): InfiniteBatches<T> {
   const baseHrefRef = useRef(baseHref);
   const localeRef = useRef(locale);
   const sentinelRef = useRef<HTMLDivElement | null>(null);
+  const settledScrollRef = useRef(0);
 
   useEffect(() => {
     idOfRef.current = idOf;
@@ -153,6 +202,9 @@ export function useInfiniteBatches<T>(options: Options<T>): InfiniteBatches<T> {
         "",
         pageHref(baseHrefRef.current, through),
       );
+      // The address just moved to `?page=N`; the place the shopper is
+      // reading must follow it, or Back would have no offset for this URL.
+      writeScroll(settledScrollRef.current);
       autoLoadsRef.current += 1;
       setAutoLoads(autoLoadsRef.current);
     } catch {
@@ -164,38 +216,89 @@ export function useInfiniteBatches<T>(options: Options<T>): InfiniteBatches<T> {
   }, []);
 
   // Back from a product page: the server already reproduced the same loaded
-  // list from `?page=N`, but the browser's own scroll restoration is
-  // unreliable across a full document navigation (Next's router owns
-  // popstate). Save the position under the exact URL before leaving and put
-  // it back once this document has painted.
+  // list from `?page=N`, but the browser's own restoration clamps to the
+  // height that exists at popstate and lands the shopper short of a long
+  // restored grid. Remember where the shopper last rested (keyed by the
+  // address they are on) and put them back once the restored batches have
+  // painted enough height, with `history.scrollRestoration = "manual"` while
+  // this document is doing the restoring.
   useEffect(() => {
-    // Restore is keyed on the URL this document was loaded with (the Back
-    // URL, `?page=N`). Saving must read the URL at pagehide time, because the
-    // pager's replaceState has moved it past the mount URL by then.
-    const restoreKey = `rc-scroll:${window.location.pathname}${window.location.search}`;
-    const saved = window.sessionStorage.getItem(restoreKey);
+    const saved = readSavedScroll();
+    let release: number | undefined;
+    let stopRestore: (() => void) | undefined;
     if (saved !== null) {
-      window.sessionStorage.removeItem(restoreKey);
-      const y = Number(saved);
-      if (Number.isFinite(y) && y > 0) {
-        const restore = () => window.scrollTo(0, y);
-        requestAnimationFrame(restore);
-        window.setTimeout(restore, 150);
-        window.setTimeout(restore, 600);
-        window.setTimeout(restore, 1200);
-      }
+      window.history.scrollRestoration = "manual";
+      const timers: number[] = [];
+      let cancelled = false;
+      const stop = () => {
+        cancelled = true;
+        timers.forEach((timer) => window.clearTimeout(timer));
+      };
+      const restore = () => {
+        if (cancelled) return;
+        // Do not scroll against a document that is still shorter than the
+        // saved offset: the browser would clamp and the retry would then
+        // fight the shopper's own scrolling.
+        if (scrollableHeight() + 2 < saved) return;
+        window.scrollTo(0, saved);
+        if (Math.abs(window.scrollY - saved) <= 2) {
+          settledScrollRef.current = saved;
+          stop();
+          window.removeEventListener("load", restore);
+        }
+      };
+      for (const ms of RESTORE_DELAYS_MS) timers.push(window.setTimeout(restore, ms));
+      window.addEventListener("load", restore);
+      // A real gesture (wheel, touch, key, pointer) before the retries finish
+      // means the shopper has taken over; leave them where they are.
+      const yieldToShopper = () => stop();
+      window.addEventListener("wheel", yieldToShopper, { passive: true });
+      window.addEventListener("touchstart", yieldToShopper, { passive: true });
+      window.addEventListener("keydown", yieldToShopper);
+      window.addEventListener("pointerdown", yieldToShopper);
+      stopRestore = () => {
+        stop();
+        window.removeEventListener("load", restore);
+        window.removeEventListener("wheel", yieldToShopper);
+        window.removeEventListener("touchstart", yieldToShopper);
+        window.removeEventListener("keydown", yieldToShopper);
+        window.removeEventListener("pointerdown", yieldToShopper);
+        window.history.scrollRestoration = "auto";
+      };
+      release = window.setTimeout(stopRestore, RESTORE_RELEASE_MS);
+    } else {
+      settledScrollRef.current = window.scrollY;
     }
-    const save = () => {
-      try {
-        const key = `rc-scroll:${window.location.pathname}${window.location.search}`;
-        window.sessionStorage.setItem(key, String(window.scrollY));
-      } catch {
-        // Storage can be unavailable (private mode); the server list still
-        // reproduces, only the scroll offset is lost.
-      }
+
+    // Save the shopper's resting position for this address, so any way they
+    // leave — a card link, a header search, a variant chip — can be undone by
+    // Back. `pagehide` and `visibilitychange` fire for a full document
+    // navigation; the settle write already covers client-side navigation.
+    let settle: number | undefined;
+    const remember = () => writeScroll(settledScrollRef.current);
+    const onScroll = () => {
+      if (settle !== undefined) window.clearTimeout(settle);
+      settle = window.setTimeout(() => {
+        settledScrollRef.current = window.scrollY;
+        remember();
+      }, SCROLL_SETTLE_MS);
     };
-    window.addEventListener("pagehide", save);
-    return () => window.removeEventListener("pagehide", save);
+    const onHide = () => remember();
+    const onVisibility = () => {
+      if (document.visibilityState === "hidden") remember();
+    };
+    window.addEventListener("scroll", onScroll, { passive: true });
+    window.addEventListener("pagehide", onHide);
+    document.addEventListener("visibilitychange", onVisibility);
+    return () => {
+      window.removeEventListener("scroll", onScroll);
+      window.removeEventListener("pagehide", onHide);
+      document.removeEventListener("visibilitychange", onVisibility);
+      if (settle !== undefined) window.clearTimeout(settle);
+      if (release !== undefined) window.clearTimeout(release);
+      stopRestore?.();
+      remember();
+    };
   }, []);
 
   // The sentinel sits about one screen before the bottom. Re-subscribing after

@@ -1,0 +1,156 @@
+// @vitest-environment jsdom
+/**
+ * REEA-1849 — Back must return the shopper to their place in a grown list.
+ *
+ * The browser-level proof is `scripts/back-scroll-check.mjs` (Chromium, EN/AR
+ * × 375/1440, results and category). This test pins the contract the pager
+ * owns, because those behaviours are easy to break in a refactor and invisible
+ * until a shopper loses eight screens:
+ *
+ *  - the resting offset is remembered for the exact address, and a tap that
+ *    scrolls a card under the pointer does not overwrite the place the shopper
+ *    was reading;
+ *  - a returning document scrolls to that offset only once the restored
+ *    batches give it enough height, with `history.scrollRestoration` taken
+ *    over while it does;
+ *  - pagehide and a hidden tab flush the resting offset, so a full-document
+ *    navigation cannot lose it.
+ */
+import { act, cleanup, renderHook } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { useInfiniteBatches } from "@/components/infinite/use-infinite-batches";
+
+let scrollY = 0;
+
+function setScroll(y: number) {
+  scrollY = y;
+  window.dispatchEvent(new Event("scroll"));
+}
+
+const options = {
+  initialItems: [{ id: "card-1" }],
+  initialPage: 1,
+  initialTotal: 1,
+  initialHasMore: false,
+  endpoint: "/api/listing",
+  baseHref: "/results?q=air%20fryer",
+  locale: "en" as const,
+  idOf: (item: { id: string }) => item.id,
+};
+
+function mount() {
+  return renderHook(() => useInfiniteBatches(options));
+}
+
+function saved(key = "rc-scroll:/") {
+  return window.sessionStorage.getItem(key);
+}
+
+beforeEach(() => {
+  vi.useFakeTimers();
+  scrollY = 0;
+  window.sessionStorage.clear();
+  window.history.replaceState(null, "", "/");
+  Object.defineProperty(window, "scrollY", { configurable: true, get: () => scrollY });
+  Object.defineProperty(window, "innerHeight", { configurable: true, get: () => 800 });
+  Object.defineProperty(window, "scrollTo", {
+    configurable: true,
+    value: (_x: number, y: number) => {
+      scrollY = y;
+      window.dispatchEvent(new Event("scroll"));
+    },
+  });
+  Object.defineProperty(document.documentElement, "scrollHeight", {
+    configurable: true,
+    get: () => 20_000,
+  });
+});
+
+afterEach(() => {
+  cleanup();
+  vi.useRealTimers();
+});
+
+describe("Back restores the place in a grown list", () => {
+  it("remembers the resting offset for the address and puts it back on return", () => {
+    window.sessionStorage.setItem("rc-scroll:/", "5000");
+    const { unmount } = mount();
+    // The restore takes over the browser's own scroll restoration.
+    expect(window.history.scrollRestoration).toBe("manual");
+    act(() => {
+      vi.advanceTimersByTime(0);
+    });
+    expect(scrollY).toBe(5000);
+    // The key is consumed: one restore per leave.
+    expect(saved()).toBeNull();
+    // Scroll restoration is handed back to the browser afterwards.
+    act(() => {
+      vi.advanceTimersByTime(3200);
+    });
+    expect(window.history.scrollRestoration).toBe("auto");
+    unmount();
+  });
+
+  it("does not scroll against a document that is shorter than the saved offset", () => {
+    Object.defineProperty(document.documentElement, "scrollHeight", {
+      configurable: true,
+      get: () => 2_000,
+    });
+    window.sessionStorage.setItem("rc-scroll:/", "5000");
+    mount();
+    act(() => {
+      vi.advanceTimersByTime(2_400);
+    });
+    // 2,000 - 800 = 1,200 reachable: the clamp must not be recorded as the
+    // shopper's place.
+    expect(scrollY).toBe(0);
+  });
+
+  it("writes the resting offset once scrolling settles", () => {
+    mount();
+    act(() => {
+      setScroll(5000);
+      vi.advanceTimersByTime(400);
+    });
+    expect(saved()).toBe("5000");
+  });
+
+  it("keeps the resting offset when a tap scrolls a card under the pointer", () => {
+    mount();
+    act(() => {
+      setScroll(5000);
+      vi.advanceTimersByTime(400);
+    });
+    // Playwright's scrollIntoView / a focused link moves the page, then the
+    // click navigates before the settle timer can run.
+    act(() => {
+      setScroll(2616);
+      window.dispatchEvent(new Event("pagehide"));
+    });
+    expect(saved()).toBe("5000");
+  });
+
+  it("keys the offset by the loaded URL, so the returned batches match", () => {
+    mount();
+    act(() => {
+      window.history.replaceState(null, "", "/results?q=air+fryer&page=4");
+      setScroll(7200);
+      vi.advanceTimersByTime(400);
+    });
+    expect(saved("rc-scroll:/results?q=air+fryer&page=4")).toBe("7200");
+  });
+
+  it("flushes the resting offset when the tab is hidden", () => {
+    mount();
+    act(() => {
+      setScroll(5000);
+      vi.advanceTimersByTime(400);
+    });
+    act(() => {
+      setScroll(6100);
+      Object.defineProperty(document, "visibilityState", { configurable: true, get: () => "hidden" });
+      document.dispatchEvent(new Event("visibilitychange"));
+    });
+    expect(saved()).toBe("5000");
+  });
+});

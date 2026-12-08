@@ -1,0 +1,240 @@
+#!/usr/bin/env node
+/**
+ * REEA-1849 — Back returns the shopper to their place in a grown list.
+ *
+ * The acceptance is a measurement, not a screenshot: load three batches of a
+ * results grid (and a category), scroll to a card past the first batch, open
+ * it, press Back, and compare the scroll offset before the tap with the offset
+ * after the restored batches paint. The restored list must hold the same card
+ * count and land within one card row of where the shopper was.
+ *
+ * The check drives the real pages with Chromium; it does not stub the grid.
+ * Run it against the deployed box (the numbers on the ticket) or any base URL:
+ *
+ *   node scripts/back-scroll-check.mjs
+ *   node scripts/back-scroll-check.mjs --base https://ns539626.ip-144-217-72.net
+ *   node scripts/back-scroll-check.mjs --base http://127.0.0.1:3125 --only results
+ *
+ * Exit 0 = every case passed, 1 = a case failed, 2 = a surface had too few
+ * cards to grow (a local fixture without the production catalog), so the
+ * contract could not be measured there.
+ */
+import { chromium as playwrightChromium } from "playwright-core";
+import chromium from "@sparticuz/chromium";
+import { writeFileSync } from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+
+const HERE = path.dirname(fileURLToPath(import.meta.url));
+const REPO_ROOT = path.resolve(HERE, "..");
+const RESULT_FILE = process.env.BACK_SCROLL_RESULT_FILE ?? path.join(REPO_ROOT, "back-scroll-result.json");
+
+const args = process.argv.slice(2);
+function argValue(name) {
+  const at = args.indexOf(name);
+  return at >= 0 && at + 1 < args.length ? args[at + 1] : "";
+}
+const BASE = (argValue("--base") || process.env.BACK_SCROLL_BASE || "https://ns539626.ip-144-217-72.net").replace(/\/+$/, "");
+const ONLY = argValue("--only");
+const LOADS = Number(process.env.BACK_SCROLL_LOADS ?? 3);
+const SETTLE_MS = 3500;
+
+const SURFACES = [
+  { name: "results", path: "/results?q=air%20fryer" },
+  { name: "category", path: "/c/phones" },
+];
+const PASSES = [
+  { name: "en-375", width: 375, prefix: "" },
+  { name: "ar-375", width: 375, prefix: "/ar" },
+  { name: "en-1440", width: 1440, prefix: "" },
+  { name: "ar-1440", width: 1440, prefix: "/ar" },
+];
+
+const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+async function cardCount(page) {
+  const raw = await page
+    .locator("[data-product-count]")
+    .first()
+    .getAttribute("data-product-count", { timeout: 5_000 })
+    .catch(() => null);
+  return raw === null ? -1 : Number(raw);
+}
+
+async function waitForCards(page, timeoutMs = 60_000) {
+  const started = Date.now();
+  while (Date.now() - started < timeoutMs) {
+    if ((await cardCount(page)) > 0) return;
+    await sleep(400);
+  }
+}
+
+/** Scroll to the bottom until the grid grows, once per requested batch. */
+async function loadBatches(page, loads) {
+  let grown = 0;
+  for (let i = 0; i < loads; i++) {
+    const before = await cardCount(page);
+    if (before < 0) break;
+    await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
+    const end = Date.now() + 45_000;
+    while (Date.now() < end) {
+      await sleep(400);
+      if ((await cardCount(page)) > before) {
+        grown += 1;
+        break;
+      }
+    }
+    // The sentinel only reappears when the list grew; stop when it did not.
+    if ((await cardCount(page)) <= before) break;
+  }
+  return grown;
+}
+
+async function rowHeight(page) {
+  return page.evaluate(() => {
+    const items = [...document.querySelectorAll("[data-product-count] > li")];
+    if (items.length === 0) return 0;
+    const rect = items[0].getBoundingClientRect();
+    return Math.round(rect.height + 12);
+  });
+}
+
+async function runCase(browser, surface, pass) {
+  const url = `${BASE}${pass.prefix}${surface.path}`;
+  const context = await browser.newContext({
+    viewport: { width: pass.width, height: pass.width === 375 ? 812 : 900 },
+    isMobile: pass.width === 375,
+    locale: pass.name.startsWith("ar") ? "ar-KW" : "en-KW",
+    userAgent: "Reemco-Frontend/1.0",
+  });
+  const page = await context.newPage();
+  try {
+    const response = await page.goto(url, { waitUntil: "domcontentloaded", timeout: 90_000 });
+    if ((response?.status() ?? 0) !== 200) {
+      return { case: `${surface.name}-${pass.name}`, status: "FAIL", reason: `HTTP ${response?.status()}` };
+    }
+    await waitForCards(page);
+    const grown = await loadBatches(page, LOADS);
+    const cardsBefore = await cardCount(page);
+    if (grown < 1 || cardsBefore < 13) {
+      return {
+        case: `${surface.name}-${pass.name}`,
+        status: "SKIP",
+        reason: `only ${cardsBefore} cards after ${grown} batch load(s) — not enough to scroll past the first batch`,
+      };
+    }
+
+    // Deep in the list, with a card past the first batch under the pointer.
+    const maxScroll = await page.evaluate(() => document.documentElement.scrollHeight - window.innerHeight);
+    const target = Math.round(Math.max(1200, Math.min(maxScroll - 200, maxScroll * 0.7)));
+    await page.evaluate((y) => window.scrollTo(0, y), target);
+    await sleep(700);
+    const scrollBefore = await page.evaluate(() => window.scrollY);
+    const row = await rowHeight(page);
+
+    // Open a card past the first batch (index 30), the way the board did it:
+    // the locator scrolls the card into view, then clicks it. `scrollBefore`
+    // is the place the shopper was reading; Back must return there.
+    const link = page.locator("[data-product-count] a[href*='/product/']").nth(30);
+    const href = await link.getAttribute("href");
+    await link.click({ noWaitAfter: true });
+    await page.waitForURL("**/product/**", { timeout: 60_000 }).catch(() => {});
+    await sleep(800);
+    const savedOnProduct = await page.evaluate(() => {
+      const out = {};
+      for (let i = 0; i < sessionStorage.length; i++) {
+        const key = sessionStorage.key(i);
+        if (key && key.startsWith("rc-scroll:")) out[key] = sessionStorage.getItem(key);
+      }
+      return out;
+    });
+
+    await page.goBack({ waitUntil: "domcontentloaded", timeout: 90_000 }).catch(() => {});
+    await waitForCards(page, 60_000);
+    await sleep(SETTLE_MS);
+    const cardsAfter = await cardCount(page);
+    const scrollAfter = await page.evaluate(() => window.scrollY);
+    const urlAfter = page.url().replace(BASE, "");
+
+    const delta = Math.abs(scrollAfter - scrollBefore);
+    const problems = [];
+    if (cardsAfter < cardsBefore) problems.push(`card count fell ${cardsBefore} → ${cardsAfter}`);
+    if (!urlAfter.includes("page=")) problems.push(`Back did not return to the grown URL (${urlAfter})`);
+    if (scrollAfter <= 0) problems.push("scroll was not restored (0)");
+    if (delta > Math.max(row, 40)) problems.push(`restored ${scrollAfter} vs ${scrollBefore} before the tap (${delta} px > one row ${row} px)`);
+
+    return {
+      case: `${surface.name}-${pass.name}`,
+      status: problems.length === 0 ? "PASS" : "FAIL",
+      cardsBefore,
+      cardsAfter,
+      scrollBefore,
+      scrollAfter,
+      savedOnProduct,
+      delta,
+      row,
+      href,
+      urlAfter,
+      problems,
+    };
+  } catch (error) {
+    return { case: `${surface.name}-${pass.name}`, status: "FAIL", reason: String(error?.message ?? error) };
+  } finally {
+    await context.close();
+  }
+}
+
+async function main() {
+  const executablePath = await chromium.executablePath();
+  const launchArgs = chromium.args.filter((a) => a !== "--single-process");
+  const browser = await playwrightChromium.launch({ executablePath, args: launchArgs, headless: true });
+  const rows = [];
+  try {
+    for (const surface of SURFACES) {
+      if (ONLY && surface.name !== ONLY) continue;
+      for (const pass of PASSES) {
+        const row = await runCase(browser, surface, pass);
+        rows.push(row);
+        const detail =
+          row.status === "PASS"
+            ? `cards ${row.cardsBefore}→${row.cardsAfter} scroll ${row.scrollBefore}→${row.scrollAfter} delta ${row.delta}px row ${row.row}px url ${row.urlAfter}`
+            : row.status === "SKIP"
+              ? row.reason
+              : (row.problems ?? []).join("; ") || row.reason;
+        process.stdout.write(`BACK-SCROLL: case=${row.case} status=${row.status} ${detail}\n`);
+      }
+    }
+  } finally {
+    await browser.close();
+  }
+
+  const failed = rows.filter((row) => row.status === "FAIL");
+  const skipped = rows.filter((row) => row.status === "SKIP");
+  const measured = rows.filter((row) => row.status === "PASS");
+  const code = failed.length > 0 ? 1 : measured.length === 0 ? 2 : 0;
+  try {
+    writeFileSync(
+      RESULT_FILE,
+      JSON.stringify(
+        {
+          check: "Back restores the place in a grown list (REEA-1849)",
+          base: BASE,
+          status: code === 0 ? "PASS" : code === 1 ? "FAIL" : "NOT MEASURED",
+          cases: rows,
+          recorded_at: new Date().toISOString(),
+        },
+        null,
+        2,
+      ) + "\n",
+      "utf8",
+    );
+  } catch {
+    /* a result file must never turn a green check red */
+  }
+  if (skipped.length > 0) {
+    process.stdout.write(`BACK-SCROLL: ${skipped.length} surface(s) had too few cards to grow; not measured\n`);
+  }
+  process.exitCode = code;
+}
+
+await main();
