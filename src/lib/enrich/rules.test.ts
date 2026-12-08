@@ -654,6 +654,38 @@ describe("reviewer sample classes", () => {
       }).category,
     ).toBe("home");
   });
+
+  it("places the fourth-review long tail", () => {
+    expect(categoryFromTitle("Adjustable Water Bottle Holder Strap for Stanley 40oz")).toBe("home");
+    expect(categoryFromTitle("Arcopal Lanciar Long Water Glasses Set Of 6 Pcs")).toBe("home");
+    expect(categoryFromTitle("Lustrous Earrings 103")).toBe("home");
+    expect(categoryFromTitle("Make-Up Remover Wipes Travel Size")).toBe("beauty");
+    expect(categoryFromTitle("Philips 7-in-1 Multi Grooming Kit MG3920/15")).toBe("beauty");
+    expect(categoryFromTitle("Sanita Bambi Baby Pants 4 Large From 8 to 14 KG")).toBe("pharmacy");
+    expect(categoryFromTitle("Staedtler Noris Glue Stick, 20g x 3 pcs")).toBe("home");
+    expect(categoryFromTitle("Tefal Tempo Flame Kebbe Oven Dish, 30 cm")).toBe("home");
+    expect(categoryFromTitle("Sundus Asma Allah Al Hosna Speaker")).toBe("audio");
+    expect(categoryFromTitle("Waterpik Classic High-Pressure Jet Tip")).toBe("beauty");
+    expect(isAccessoryForCategory("Powerey 4 Way Privacy Glass For iPhone 16 Pro", "phones")).toBe(true);
+    expect(isAccessoryForCategory("Privacy Filter For Notebook And LCD Monitors", "gaming")).toBe(true);
+    expect(isAccessoryForCategory("AndaSeat Stealth Ii A6D Ergonomic Single Monitor Arm", "gaming")).toBe(true);
+    expect(
+      enrich({ title: "Beeztees Cotton Rope Perch Small", retailerSlug: "taw9eel", sourceCategory: "birds-fish" }).category,
+    ).toBe("home");
+    expect(
+      enrich({ title: "Classic Black Slip-Ons -10008356", retailerSlug: "toms", sourceCategory: "slip-ons" }).category,
+    ).toBe("home");
+    expect(
+      enrich({ title: "GoPro Macro Lens Mod for Hero 13 - Black", retailerSlug: "taw9eel", sourceCategory: "cameras-accessories" }).category,
+    ).toBe("home");
+    expect(
+      enrich({
+        title: "Booby Tape Skin Anti-Wrinkle Silicone Chest Pad 1 Piece",
+        retailerSlug: "taw9eel",
+        sourceCategory: "hair-skin-care",
+      }).category,
+    ).toBe("beauty");
+  });
 });
 
 describe("enrichItem", () => {
