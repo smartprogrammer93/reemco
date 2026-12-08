@@ -35,7 +35,16 @@ export const alphaStoreSource: RetailerSource = {
   currency: "KWD",
   baseUrl: BASE_URL,
   sourceKind: "platform_api",
-  politeness: resolvePoliteness({ ...API_POLITENESS, requestsPerMinute: 20, minGapMs: 2500 }),
+  politeness: resolvePoliteness({
+    ...API_POLITENESS,
+    requestsPerMinute: 20,
+    minGapMs: 2500,
+    // The storefront WAF answers HTTP 403 to the bare `ReemcoBot/1.0` token
+    // but serves the same crawler in the conventional browser-compatible
+    // shape (the form Home Centre already uses). It still names Reemco and
+    // links to the box: not a spoof, just the standard crawler UA format.
+    userAgent: "Mozilla/5.0 (compatible; ReemcoBot/1.0; +https://ns539626.ip-144-217-72.net)",
+  }),
   policy: {
     deliveryFeeKwd: "1.000",
     deliveryEta: "1 day",

@@ -3,7 +3,7 @@ import { join } from "node:path";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { applyMigrations } from "@/lib/catalog/migrate";
 import { createPgliteCatalogDb, type PgliteDb } from "@/lib/catalog/pglite";
-import { closeOrphanedRuns } from "@/lib/catalog/runs";
+import { closeOrphanedRuns, emptyCounters, finishRun, startRun } from "@/lib/catalog/runs";
 import { enqueueDueJobs } from "@/lib/catalog/scheduler";
 import { blinkSource } from "@/lib/retailers/blink/source";
 import { backfillCommercialPolicies, registerSources, runDueJobs } from "@/lib/retailers/worker";
@@ -301,6 +301,47 @@ describe("ingest worker", () => {
     );
     expect(runs.rows.map((row) => row.kind)).toEqual(["full", "refresh"]);
     expect(runs.rows.every((row) => row.status === "ok")).toBe(true);
+  });
+
+  it("skips a queued refresh while a 403 stop holds the store", async () => {
+    const sweep = blinkFetch();
+    let sweepClock = 0;
+    await enqueueDueJobs(db, { now: new Date("2026-12-06T09:00:00Z") });
+    await runDueJobs(db, [blinkSource], {
+      maxJobs: 1,
+      fetchImpl: sweep.fetchImpl,
+      sleep: async (ms) => {
+        sweepClock += ms;
+      },
+      politenessNow: () => sweepClock,
+    });
+
+    const honor = await db.query<{ id: string }>(
+      "select id from products where title_en like 'Honor Magic 9 Pro Max%' limit 1",
+    );
+    const retailer = await db.query<{ id: string }>("select id from retailers where slug = 'blink'");
+    const blockedRun = await startRun(db, retailer.rows[0].id, "full");
+    await finishRun(db, blockedRun, "failed", { ...emptyCounters(), http403: 2 }, "blocked by HTTP 403");
+    await db.query(
+      "insert into ingest_jobs (retailer_id, kind, product_id, run_after) values ($1, 'refresh', $2, $3)",
+      [retailer.rows[0].id, honor.rows[0].id, "2026-12-07T09:00:00Z"],
+    );
+
+    const refresh = blinkFetch({ honorPrice: "399.000" });
+    let clock = 0;
+    const outcomes = await runDueJobs(db, [blinkSource], {
+      maxJobs: 1,
+      fetchImpl: refresh.fetchImpl,
+      sleep: async (ms) => {
+        clock += ms;
+      },
+      politenessNow: () => clock,
+      now: () => new Date("2026-12-07T09:00:00Z"),
+    });
+    expect(outcomes[0].kind).toBe("refresh");
+    expect(outcomes[0].status).toBe("ok");
+    expect(outcomes[0].counters.itemsSeen).toBe(0);
+    expect(refresh.calls).toHaveLength(0);
   });
 
   it("paces refresh jobs through one shared retailer budget instead of bursting", async () => {

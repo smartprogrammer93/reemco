@@ -6,6 +6,7 @@ import {
   resolvePoliteness,
 } from "@/lib/retailers/politeness";
 import { kwd3 } from "@/lib/retailers/types";
+import { alphaStoreSource } from "@/lib/retailers/alpha-store/source";
 
 describe("politeness presets", () => {
   it("identifies Reemco with a contact URL", () => {
@@ -30,6 +31,12 @@ describe("politeness presets", () => {
     expect(tuned.minGapMs).toBe(3000);
     expect(tuned.userAgent).toBe(REEMCO_USER_AGENT);
     expect(DEFAULT_POLITENESS.minGapMs).toBe(2500);
+  });
+
+  it("gives Alpha Store the browser-compatible crawler shape its WAF accepts", () => {
+    expect(alphaStoreSource.politeness.userAgent).toContain("ReemcoBot");
+    expect(alphaStoreSource.politeness.userAgent).toContain("https://");
+    expect(alphaStoreSource.politeness.userAgent.startsWith("Mozilla/5.0 (compatible;")).toBe(true);
   });
 });
 

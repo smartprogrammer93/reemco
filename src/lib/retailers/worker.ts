@@ -304,6 +304,20 @@ async function runRefresh(
 ): Promise<void> {
   const ctx = createIngestContext(fetcher, { log: options.log, signal: options.signal, now: options.now });
 
+  // A 403 stop pauses this store's refreshes for an hour in the scheduler,
+  // but jobs already queued before the stop still arrive. Skip them without a
+  // request, so a blocked edge is not asked once per SKU.
+  const held = await db.query(
+    `select 1 from ingest_runs
+      where retailer_id = $1 and http_403 > 0 and started_at > now() - interval '1 hour'
+      limit 1`,
+    [retailerId],
+  );
+  if (held.rows.length > 0) {
+    options.log?.("refresh: a 403 stop in the last hour holds this store", { retailer: source.slug });
+    return;
+  }
+
   const { rows } = await db.query<{ external_id: string; source_url: string }>(
     "select external_id, source_url from offers where retailer_id = $1 and product_id = $2 and in_stock",
     [retailerId, productId],
