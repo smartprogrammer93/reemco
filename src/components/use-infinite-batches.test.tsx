@@ -342,12 +342,12 @@ describe("Back restores the place in a grown list", () => {
       await vi.advanceTimersByTimeAsync(6_000);
     });
 
-    // Page 2 lands and rewrites the address to `?page=2`; page 3 then fails
-    // four times. The fallback must request the saved `?page=3` address, not
-    // the address the rebuild already moved to, and keep the offset there.
+    // Page 2 lands; page 3 then fails four times. The rebuild leaves the
+    // saved `?page=3` address in place, and the fallback keeps the offset
+    // there for the server render.
     expect(fetchMock).toHaveBeenCalledTimes(5);
     expect(failedFallback).toHaveBeenCalledTimes(1);
-    expect(window.location.search).toContain("page=2");
+    expect(window.location.search).toContain("page=3");
     expect(saved("rc-scroll:/results?q=air+fryer&page=3")).toBe("6400");
     window.removeEventListener("rc-batches-rebuild-failed", failedFallback);
     vi.unstubAllGlobals();

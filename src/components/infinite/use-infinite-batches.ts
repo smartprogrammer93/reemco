@@ -277,7 +277,7 @@ export function useInfiniteBatches<T>(options: Options<T>): InfiniteBatches<T> {
 
   const manualOnly = autoLoads >= MAX_AUTO_LOADS || failed;
 
-  const loadMore = useCallback(async (countAutoLoad = true): Promise<void> => {
+  const loadMore = useCallback(async (countAutoLoad = true, writeAddress = true): Promise<void> => {
     if (loadingRef.current) {
       await loadingPromiseRef.current;
       return;
@@ -330,13 +330,18 @@ export function useInfiniteBatches<T>(options: Options<T>): InfiniteBatches<T> {
         setHasMore(more);
         if (typeof payload.total === "number") setTotal(payload.total);
         if (batch.length > 0) setAnnouncement(loadedMessage(localeRef.current, batch.length));
-        window.history.replaceState(
-          window.history.state,
-          "",
-          pageHref(baseHrefRef.current, through),
-        );
-        // The address just moved to `?page=N`; the place the shopper is
-        // reading must follow it, or Back would have no offset for this URL.
+        if (writeAddress) {
+          window.history.replaceState(
+            window.history.state,
+            "",
+            pageHref(baseHrefRef.current, through),
+          );
+        }
+        // The address asks for (or has moved to) `?page=N`; the place the
+        // shopper is reading must follow it, or Back would have no offset for
+        // this URL. A rebuild leaves the saved address in place instead of
+        // rewriting it batch by batch, so a remount still sees the page the
+        // shopper asked for and does not stop at an intermediate batch.
         writeScroll(settledScrollRef.current);
         if (countAutoLoad) {
           autoLoadsRef.current += 1;
@@ -395,7 +400,7 @@ export function useInfiniteBatches<T>(options: Options<T>): InfiniteBatches<T> {
           if (loadingRef.current) {
             await loadingPromiseRef.current;
           } else {
-            await loadMore(false);
+            await loadMore(false, false);
           }
           if (loadedThroughRef.current >= page) {
             advanced = true;
