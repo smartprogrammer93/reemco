@@ -327,7 +327,11 @@ Source notes:
   retailer SKU. Boutiqaat publishes no GTIN on these pages, so the SKU stays a
   global MPN when it looks like a manufacturer code and a retailer SKU
   otherwise. Its bank accounts were frozen in a 2025 investigation, so the
-  retailer can disappear; the ingester is ready either way.
+  retailer can disappear; the ingester is ready either way. The box's egress
+  gets Cloudflare's **HTTP 403** for the category sitemap with both the plain
+  ReemcoBot agent and a browser-shaped Reemco agent, while the same request
+  answers 200 from the Kuwait egress; the module and fixtures are ready and the
+  scheduler retries hourly (see "Post-launch blocks").
 - **Bath & Body Works:** Alshaya's Kuwait storefront answers plain clients with
   Cloudflare's "Attention Required" shell (even with a browser user agent), and
   a headless render passes, but the storefront's own search calls a public
