@@ -192,6 +192,10 @@ export function useInfiniteBatches<T>(options: Options<T>): InfiniteBatches<T> {
   /** The offset read from the saved place, kept for a server re-request when
    *  the cached tree's batches cannot be rebuilt over the network. */
   const savedScrollRef = useRef<number | null>(null);
+  /** True while the pager is rebuilding the cached tree's missing batches.
+   *  The scroll restore must not give up (or stop early) until it finishes:
+   *  a slow rebuild is exactly when the shopper needs the place back. */
+  const rebuildingRef = useRef(false);
   /** Bumped on every identity reset: a batch started under an older number
    *  must not touch state, the address or the loading flag. */
   const generationRef = useRef(0);
@@ -359,6 +363,7 @@ export function useInfiniteBatches<T>(options: Options<T>): InfiniteBatches<T> {
         }, ms);
         timers.add(timer);
       });
+    rebuildingRef.current = true;
     setRebuilding(true);
     (async () => {
       let rebuilt = true;
@@ -392,6 +397,7 @@ export function useInfiniteBatches<T>(options: Options<T>): InfiniteBatches<T> {
         // 1..N itself; keep the resting offset for the new document to
         // restore. The reload cannot loop: a server render of `?page=N`
         // reaches N, or reports no more pages, so nothing is left to rebuild.
+        rebuildingRef.current = false;
         setRebuilding(false);
         writeScroll(savedScrollRef.current ?? settledScrollRef.current);
         window.dispatchEvent(new Event("rc-batches-rebuild-failed"));
@@ -403,11 +409,13 @@ export function useInfiniteBatches<T>(options: Options<T>): InfiniteBatches<T> {
         window.requestAnimationFrame(() => window.requestAnimationFrame(() => resolve()));
       });
       if (cancelled) return;
+      rebuildingRef.current = false;
       setRebuilding(false);
       window.dispatchEvent(new Event("rc-batches-rebuilt"));
     })();
     return () => {
       cancelled = true;
+      rebuildingRef.current = false;
       timers.forEach((timer) => window.clearTimeout(timer));
     };
     // A changed identity cancels a rebuild still running for the old list;
@@ -444,7 +452,10 @@ export function useInfiniteBatches<T>(options: Options<T>): InfiniteBatches<T> {
         // fight the shopper's own scrolling.
         if (scrollableHeight() + 2 < saved) return;
         window.scrollTo(0, saved);
-        if (Math.abs(window.scrollY - saved) <= 2) {
+        // While the cached tree is still being rebuilt, keep listening: a
+        // later batch changes the document height, and the place must be put
+        // back after the last of them paints, not halfway through.
+        if (Math.abs(window.scrollY - saved) <= 2 && !rebuildingRef.current) {
           settledScrollRef.current = saved;
           stop();
           window.removeEventListener("load", restore);
@@ -472,7 +483,24 @@ export function useInfiniteBatches<T>(options: Options<T>): InfiniteBatches<T> {
         window.removeEventListener("pointerdown", yieldToShopper);
         window.history.scrollRestoration = "auto";
       };
-      release = window.setTimeout(stopRestore, RESTORE_RELEASE_MS);
+      let releaseRounds = 0;
+      const releaseWhenSettled = () => {
+        if (cancelled) {
+          stopRestore?.();
+          return;
+        }
+        // Do not hand scroll restoration back while the rebuild is still
+        // running: a slow batch would otherwise strand the shopper at the
+        // cached first batch's clamped offset. Bounded so a hung fetch
+        // cannot hold the browser's restoration forever.
+        if (rebuildingRef.current && releaseRounds < 8) {
+          releaseRounds += 1;
+          release = window.setTimeout(releaseWhenSettled, 5000);
+          return;
+        }
+        stopRestore?.();
+      };
+      release = window.setTimeout(releaseWhenSettled, RESTORE_RELEASE_MS);
     } else {
       settledScrollRef.current = window.scrollY;
     }

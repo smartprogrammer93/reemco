@@ -338,6 +338,67 @@ describe("Back restores the place in a grown list", () => {
     window.removeEventListener("rc-batches-rebuild-failed", failedFallback);
     vi.unstubAllGlobals();
   });
+
+  it("does not release the restore while a slow rebuild is still running", async () => {
+    window.history.replaceState(null, "", "/results?q=air+fryer&page=2");
+    window.sessionStorage.setItem("rc-scroll:/results?q=air+fryer&page=2", "6000");
+    let docHeight = 2_000;
+    Object.defineProperty(document.documentElement, "scrollHeight", {
+      configurable: true,
+      get: () => docHeight,
+    });
+    class NoopObserver {
+      observe() {}
+      disconnect() {}
+      unobserve() {}
+    }
+    vi.stubGlobal("IntersectionObserver", NoopObserver);
+    vi.stubGlobal("requestAnimationFrame", (callback: FrameRequestCallback) => {
+      callback(0);
+      return 0;
+    });
+    let releaseFetch: ((value: unknown) => void) | undefined;
+    const fetchMock = vi.fn(
+      () =>
+        new Promise((resolve) => {
+          releaseFetch = resolve;
+        }),
+    );
+    vi.stubGlobal("fetch", fetchMock);
+
+    const { result } = mountWithPage(2);
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(25_000);
+    });
+    // The rebuild is still waiting on its first batch; the restore must stay
+    // armed instead of handing scroll restoration back at 20 s.
+    expect(window.history.scrollRestoration).toBe("manual");
+    expect(result.current.items.map((item) => item.id)).toEqual(["card-1"]);
+
+    await act(async () => {
+      docHeight = 20_000;
+      releaseFetch?.({
+        ok: true,
+        json: async () => ({
+          items: [{ id: "card-2" }],
+          loadedThrough: 2,
+          hasMore: false,
+          total: 2,
+        }),
+      });
+      await vi.advanceTimersByTimeAsync(10);
+    });
+    expect(result.current.items.map((item) => item.id)).toEqual([
+      "card-1",
+      "card-2",
+    ]);
+    expect(scrollY).toBe(6000);
+    act(() => {
+      vi.advanceTimersByTime(10_000);
+    });
+    expect(window.history.scrollRestoration).toBe("auto");
+    vi.unstubAllGlobals();
+  });
 });
 
 /**
