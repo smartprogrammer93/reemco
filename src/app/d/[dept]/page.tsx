@@ -1,0 +1,223 @@
+import type { Metadata } from "next";
+import { notFound } from "next/navigation";
+import LocaleLink from "@/components/LocaleLink";
+import { readDepartment } from "@/lib/catalog/departments-read";
+import { catalogDb } from "@/lib/catalog/db";
+import {
+  departmentBlurb,
+  departmentCategoryHref,
+  departmentCopy,
+  departmentLabel,
+  departmentText,
+  isDepartmentSlug,
+} from "@/lib/department-copy";
+import { formatKwd } from "@/components/ds/format";
+import { resolveRequestLocale } from "@/lib/i18n-server";
+import { localeAlternates, localeHref } from "@/lib/locale-url";
+import { siteOrigin } from "@/lib/site-origin";
+import "../../globals.css";
+
+/**
+ * `/d/<dept>` — the department page (Departments plan D2/D5).
+ *
+ * A shopper surface, not a search: the department's own subcategories with
+ * live counts, the stores that sell it, its validated deals and what is
+ * popular in it. Everything is a catalog read; no retailer is fetched here.
+ * An unknown department slug is a real 404.
+ */
+export const dynamic = "force-dynamic";
+
+type DepartmentParams = Promise<{ dept: string }>;
+
+export async function generateMetadata({
+  params,
+}: {
+  params: DepartmentParams;
+}): Promise<Metadata> {
+  const { dept } = await params;
+  const slug = String(dept ?? "").trim().toLowerCase();
+  if (!isDepartmentSlug(slug)) return { title: "Not found — Reemco" };
+  const locale = await resolveRequestLocale();
+  const name = departmentLabel(slug, locale);
+  const copy = departmentCopy(locale);
+  const alternates = localeAlternates({
+    locale,
+    origin: siteOrigin(),
+    path: `/d/${slug}`,
+  });
+  return {
+    title: `${departmentText(copy.title, { name })} | ${locale === "ar" ? "ريمكو" : "Reemco"}`,
+    description: departmentBlurb(slug, locale),
+    alternates: { canonical: alternates.canonical, languages: alternates.languages },
+  };
+}
+
+export default async function DepartmentPage({ params }: { params: DepartmentParams }) {
+  const { dept } = await params;
+  const slug = String(dept ?? "").trim().toLowerCase();
+  if (!isDepartmentSlug(slug)) notFound();
+  const locale = await resolveRequestLocale();
+  const copy = departmentCopy(locale);
+  const name = departmentLabel(slug, locale);
+  const read = await readDepartment(catalogDb(), slug, {
+    now: new Date(),
+    limit: 12,
+    storeLimit: 12,
+  }).catch(() => null);
+  if (!read) notFound();
+  const count = (n: number) => String(n);
+
+  return (
+    <main className="mx-auto w-full max-w-[1200px] px-4 py-6 md:px-8">
+      <nav aria-label={copy.breadcrumbDepartments} className="text-[12px] text-ink-subtle">
+        <ol className="flex list-none items-center gap-1.5 p-0">
+          <li>
+            <LocaleLink href="/" className="hover:underline">
+              {copy.breadcrumbHome}
+            </LocaleLink>
+          </li>
+          <li aria-hidden="true">/</li>
+          <li aria-current="page">{name}</li>
+        </ol>
+      </nav>
+
+      <header className="mt-3">
+        <h1 className="text-[28px] font-semibold leading-[1.2] text-ink md:text-[34px]">{name}</h1>
+        <p className="mt-1 text-[14px] leading-[1.5] text-ink-subtle">{departmentBlurb(slug, locale)}</p>
+        <p className="mt-2 text-[12.5px] text-ink-subtle">
+          {departmentText(copy.productCount, { count: read.productCount })} ·{" "}
+          {departmentText(copy.storeCount, { count: read.storeCount })}
+        </p>
+      </header>
+
+      <form
+        action={localeHref(locale, "/results")}
+        method="get"
+        role="search"
+        className="mt-4 flex w-full max-w-[560px] items-center gap-2"
+      >
+        <input type="hidden" name="dept" value={slug} />
+        <input
+          type="search"
+          name="q"
+          placeholder={departmentText(copy.searchIn, { name })}
+          aria-label={departmentText(copy.searchIn, { name })}
+          className="min-w-0 flex-1 rounded-full border border-line bg-surface px-4 py-2.5 text-[14px] text-ink outline-none focus:border-brand-600"
+        />
+        <button
+          type="submit"
+          className="rounded-full bg-brand-700 px-4 py-2.5 text-[14px] font-medium text-white"
+        >
+          {locale === "ar" ? "ابحث" : "Search"}
+        </button>
+      </form>
+
+      {read.subcategories.length > 0 ? (
+        <section className="mt-8" aria-labelledby="department-categories">
+          <h2 id="department-categories" className="text-[18px] font-semibold text-ink md:text-[20px]">
+            {copy.subcategories}
+          </h2>
+          <ul className="mt-3 grid list-none grid-cols-2 gap-3 p-0 md:grid-cols-4">
+            {read.subcategories.map((category) => (
+              <li key={category.slug}>
+                <LocaleLink
+                  href={departmentCategoryHref(slug, category.slug)}
+                  className="flex min-h-[72px] flex-col justify-between rounded-xl border border-line bg-surface p-3 hover:border-brand-600"
+                >
+                  <span className="text-[14px] font-medium text-ink">
+                    {locale === "ar" ? (category.nameAr ?? category.nameEn) : category.nameEn}
+                  </span>
+                  <span className="text-[12px] text-ink-subtle">{count(category.count)}</span>
+                </LocaleLink>
+              </li>
+            ))}
+          </ul>
+        </section>
+      ) : null}
+
+      {read.majorStores.length > 0 ? (
+        <section className="mt-8" aria-labelledby="department-stores">
+          <h2 id="department-stores" className="text-[18px] font-semibold text-ink md:text-[20px]">
+            {departmentText(copy.majorStores, { name })}
+          </h2>
+          <ul className="mt-3 flex list-none flex-wrap gap-2 p-0">
+            {read.majorStores.map((store) => (
+              <li key={store.slug}>
+                <LocaleLink
+                  href={`${localeHref(locale, "/results")}?dept=${slug}&store=${encodeURIComponent(store.name.toLowerCase())}`}
+                  className="inline-flex items-center gap-2 rounded-full border border-line bg-surface px-3 py-1.5 text-[13px] text-ink hover:border-brand-600"
+                >
+                  <span>{store.name}</span>
+                  <span className="text-ink-subtle">{count(store.offerCount)}</span>
+                </LocaleLink>
+              </li>
+            ))}
+          </ul>
+        </section>
+      ) : null}
+
+      {read.deals.length > 0 ? (
+        <section className="mt-8" aria-labelledby="department-deals">
+          <h2 id="department-deals" className="text-[18px] font-semibold text-ink md:text-[20px]">
+            {departmentText(copy.deals, { name })}
+          </h2>
+          <ul className="mt-3 grid list-none grid-cols-1 gap-3 p-0 md:grid-cols-3">
+            {read.deals.map((deal) => (
+              <li key={deal.product.id}>
+                <LocaleLink
+                  href={localeHref(locale, `/product/${encodeURIComponent(deal.product.id)}`)}
+                  className="block rounded-xl border border-line bg-surface p-3 hover:border-brand-600"
+                >
+                  <span className="line-clamp-2 text-[13.5px] font-medium text-ink">
+                    {locale === "ar" ? (deal.product.titleAr ?? deal.product.titleEn) : deal.product.titleEn}
+                  </span>
+                  <span className="mt-2 block text-[14px] font-semibold text-brand-700">
+                    {formatKwd(Number(deal.offer.totalKwd), locale)}
+                  </span>
+                  <span className="mt-1 block text-[12px] text-ink-subtle">
+                    {deal.offer.retailer.name} · {locale === "ar" ? "وفّر" : "Save"}{" "}
+                    {formatKwd(Number(deal.savedKwd), locale)}
+                  </span>
+                </LocaleLink>
+              </li>
+            ))}
+          </ul>
+        </section>
+      ) : null}
+
+      {read.trending.length > 0 ? (
+        <section className="mt-8" aria-labelledby="department-trending">
+          <h2 id="department-trending" className="text-[18px] font-semibold text-ink md:text-[20px]">
+            {departmentText(copy.trending, { name })}
+          </h2>
+          <ul className="mt-3 grid list-none grid-cols-1 gap-3 p-0 md:grid-cols-3">
+            {read.trending.map((product) => (
+              <li key={product.id}>
+                <LocaleLink
+                  href={localeHref(locale, `/product/${encodeURIComponent(product.id)}`)}
+                  className="block rounded-xl border border-line bg-surface p-3 hover:border-brand-600"
+                >
+                  <span className="line-clamp-2 text-[13.5px] font-medium text-ink">
+                    {locale === "ar" ? (product.titleAr ?? product.titleEn) : product.titleEn}
+                  </span>
+                  <span className="mt-2 block text-[14px] font-semibold text-brand-700">
+                    {formatKwd(Number(product.lowestTotalKwd), locale)}
+                  </span>
+                  <span className="mt-1 block text-[12px] text-ink-subtle">
+                    {departmentText(copy.storeCount, { count: product.storeCount })}
+                  </span>
+                </LocaleLink>
+              </li>
+            ))}
+          </ul>
+        </section>
+      ) : null}
+
+      <nav aria-label={copy.allDepartments} className="mt-10 text-[13px]">
+        <LocaleLink href="/" className="text-brand-700 hover:underline dark:text-brand-300">
+          {copy.allDepartments}
+        </LocaleLink>
+      </nav>
+    </main>
+  );
+}

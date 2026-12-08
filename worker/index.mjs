@@ -90,6 +90,7 @@ const [
   { backfillEnrichment },
   { createCategoryClassifier },
   { refreshAllProductStats },
+  { refreshDepartmentStores },
   { headlessHtml, headlessImageBytes },
   { HEADLESS_POLITENESS },
 ] = await Promise.all([
@@ -109,6 +110,7 @@ const [
   import("../src/lib/enrich/backfill.ts"),
   import("../src/lib/enrich/llm.ts"),
   import("../src/lib/catalog/product-stats.ts"),
+  import("../src/lib/catalog/departments-read.ts"),
   import("../src/lib/retailers/headless.ts"),
   import("../src/lib/retailers/politeness.ts"),
 ]);
@@ -520,6 +522,13 @@ async function main() {
   while (!stopping) {
     if (Date.now() - lastSchedule >= SCHEDULE_EVERY_MS) {
       log("scheduled", await enqueueDueJobs(db, SCHEDULE_OPTIONS));
+      // The department store coverage view is refreshed at most hourly, off
+      // the request path (Departments plan D5).
+      try {
+        log("department-stores-refreshed", { refreshed: await refreshDepartmentStores(db) });
+      } catch (error) {
+        log("department-stores-refresh-failed", { error: String(error) });
+      }
       lastSchedule = Date.now();
     }
     heartbeat({ state: "working" });

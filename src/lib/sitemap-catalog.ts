@@ -145,6 +145,12 @@ export interface PagesSitemapArgs {
   now: Date;
   /** Category surfaces from the ONE registry (`CATEGORY_SURFACES`). */
   categories: readonly { slug: string; href: string }[];
+  /** Department pages and their category pages, from the ONE department tree. */
+  departments?: readonly {
+    slug: string;
+    href: string;
+    categories: readonly { slug: string; href: string }[];
+  }[];
   /** Indexable query strings (curated seeds + recent trending tail). */
   queries: readonly string[];
 }
@@ -171,6 +177,26 @@ export function buildPagesSitemapEntries(args: PagesSitemapArgs): SitemapEntry[]
       alternates: localeAlternates(url),
     };
   });
+  for (const department of args.departments ?? []) {
+    const url = `${origin}${department.href}`;
+    entries.push({
+      loc: url,
+      lastmod: now,
+      changefreq: "daily",
+      priority: 0.95,
+      alternates: localeAlternates(url),
+    });
+    for (const category of department.categories) {
+      const categoryUrl = `${origin}${category.href}`;
+      entries.push({
+        loc: categoryUrl,
+        lastmod: now,
+        changefreq: "daily",
+        priority: 0.9,
+        alternates: localeAlternates(categoryUrl),
+      });
+    }
+  }
   for (const category of args.categories) {
     const url = `${origin}${category.href}`;
     entries.push({

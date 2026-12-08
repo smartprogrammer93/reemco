@@ -331,10 +331,10 @@ describe("REEA-1133 per-IP page budget on live fan-out addresses", () => {
    * 59×200 / 11×429. Before this fix `isLiveFanoutPage("/c/laptops")` was
    * false, so the 61st category render still started a fan-out.
    */
-  it("answers 429 with Retry-After on a /c/<slug> burst (REEA-1295)", async () => {
+  it("answers 429 with Retry-After on a /d/<dept>/<category> burst (REEA-1295)", async () => {
     const ip = "198.51.100.20";
     for (let i = 0; i < PAGE_RATE_LIMIT.limit; i += 1) {
-      const res = await proxy(reqFrom("/c/laptops", ip));
+      const res = await proxy(reqFrom("/d/electronics/laptops", ip));
       expect(res.status).toBe(200);
       expect(res.headers.get("X-RateLimit-Limit")).toBe(String(PAGE_RATE_LIMIT.limit));
       expect(res.headers.get("X-RateLimit-Remaining")).toBe(
@@ -342,7 +342,7 @@ describe("REEA-1133 per-IP page budget on live fan-out addresses", () => {
       );
     }
     // The 61st category render never starts its 2-3 seed-term fan-out.
-    const limited = await proxy(reqFrom("/c/tv", ip));
+    const limited = await proxy(reqFrom("/d/electronics/tv", ip));
     expect(limited.status).toBe(429);
     expect(limited.headers.get("X-RateLimit-Limit")).toBe(String(PAGE_RATE_LIMIT.limit));
     expect(limited.headers.get("X-RateLimit-Remaining")).toBe("0");
@@ -354,8 +354,8 @@ describe("REEA-1133 per-IP page budget on live fan-out addresses", () => {
     expect(limited.headers.get("X-Content-Type-Options")).toBe("nosniff");
   });
 
-  it("budgets a single /c/<slug> render without rejecting it (REEA-1295)", async () => {
-    const res = await proxy(reqFrom("/c/headphones", "198.51.100.21"));
+  it("budgets a single /d/<dept> render without rejecting it (REEA-1295)", async () => {
+    const res = await proxy(reqFrom("/d/electronics", "198.51.100.21"));
     expect(res.status).toBe(200);
     expect(res.headers.get("X-RateLimit-Limit")).toBe(String(PAGE_RATE_LIMIT.limit));
     expect(res.headers.get("X-RateLimit-Remaining")).toBe(
@@ -365,8 +365,8 @@ describe("REEA-1133 per-IP page budget on live fan-out addresses", () => {
 
   it("leaves /c and /contact ungated from an exhausted category client (REEA-1295)", async () => {
     const ip = "198.51.100.22";
-    for (let i = 0; i < PAGE_RATE_LIMIT.limit; i += 1) await proxy(reqFrom("/c/laptops", ip));
-    expect((await proxy(reqFrom("/c/laptops", ip))).status).toBe(429);
+    for (let i = 0; i < PAGE_RATE_LIMIT.limit; i += 1) await proxy(reqFrom("/d/electronics/laptops", ip));
+    expect((await proxy(reqFrom("/d/electronics/laptops", ip))).status).toBe(429);
     for (const path of ["/c", "/contact"]) {
       const res = await proxy(reqFrom(path, ip));
       expect(res.status).toBe(200);
@@ -452,14 +452,14 @@ describe("REEA-1321 /ar locale rewrite", () => {
     expect(res.headers.get("Vary") ?? "").toContain("Accept-Language");
   });
 
-  it("rewrites /ar/product/<slug> and /ar/c/<slug> onto their bare routes", async () => {
+  it("rewrites /ar/product/<slug> and /ar/d/<dept> onto their bare routes", async () => {
     const pdp = await proxy(new NextRequest(BASE + "/ar/product/apple-iphone17-pro-256gb"));
     expect(pdp.headers.get("x-middleware-rewrite")).toBe(
       BASE + "/product/apple-iphone17-pro-256gb",
     );
     expect(pdp.headers.get("x-middleware-request-x-locale")).toBe("ar");
-    const cat = await proxy(new NextRequest(BASE + "/ar/c/tv"));
-    expect(cat.headers.get("x-middleware-rewrite")).toBe(BASE + "/c/tv");
+    const cat = await proxy(new NextRequest(BASE + "/ar/d/electronics/tv"));
+    expect(cat.headers.get("x-middleware-rewrite")).toBe(BASE + "/d/electronics/tv");
     expect(cat.headers.get("x-middleware-request-x-locale")).toBe("ar");
   });
 

@@ -94,8 +94,12 @@ describe("/sitemap/<shard>.xml", () => {
     const xml = await read(response);
     expect(xml).toContain('<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"');
     expect(xml).toContain(`<loc>${ORIGIN}/about</loc>`);
-    expect(xml).toContain(`<loc>${ORIGIN}/c/air-fryers</loc>`);
-    expect(xml).toContain(`hreflang="ar" href="${ORIGIN}/ar/c/air-fryers"`);
+    // Departments plan D5: the canonical browse address is /d/<dept>/<category>;
+    // /c/<slug> 301s there, so the sitemap submits only the department path.
+    expect(xml).toContain(`<loc>${ORIGIN}/d/electronics</loc>`);
+    expect(xml).toContain(`<loc>${ORIGIN}/d/electronics/air-fryers</loc>`);
+    expect(xml).toContain(`hreflang="ar" href="${ORIGIN}/ar/d/electronics/air-fryers"`);
+    expect(xml).not.toContain(`<loc>${ORIGIN}/c/air-fryers</loc>`);
     expect(xml).toContain(`<loc>${ORIGIN}/results?q=iPhone%2017%20Pro</loc>`);
     expect(xml).not.toContain("/search?q=");
   });

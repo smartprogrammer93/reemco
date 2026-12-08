@@ -15,10 +15,14 @@ import { isLiveFanoutRoute } from "./lib/live-fanout-routes";
 import { hasLocalePrefix, stripLocalePrefix } from "./lib/locale-url";
 import { catalogDb } from "./lib/catalog/db";
 import { legacyCatalogSlug } from "./lib/product/legacy-slug";
+import { departmentOf } from "./lib/departments";
 
 const CSP_MODE = (process.env.CSP_MODE ?? "enforce").toLowerCase(); // "enforce" | "report-only"
 
 const PRODUCT_PATH = /^(?:\/ar)?\/product\/([^/]+)\/?$/;
+/** The retired flat category address: `/c/<slug>` now lives under its
+ *  department (`/d/<dept>/<slug>`). */
+const CATEGORY_PATH = /^(?:\/ar)?\/c\/([^/]+)\/?$/;
 const PRODUCT_UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 /** Every catalog slug ends with the 8-hex identity hash (lib/catalog/slug.ts). */
 const CATALOG_SLUG = /-[0-9a-f]{8}$/i;
@@ -366,10 +370,28 @@ function hardeningHeaders(): Record<string, string> {
   };
 }
 
+/**
+ * Departments plan D5 — `/c/<slug>` is retired: its canonical address is
+ * `/d/<department>/<slug>`. A 301 tells a crawler (and a bookmark) where the
+ * category went, in the request's own locale.
+ */
+function categoryPathRedirect(request: NextRequest): NextResponse | null {
+  const match = request.nextUrl.pathname.match(CATEGORY_PATH);
+  if (!match) return null;
+  const slug = decodeURIComponent(match[1]);
+  const department = departmentOf(slug);
+  if (department === "other") return null;
+  const isAr = request.nextUrl.pathname.startsWith("/ar/");
+  const target = `${isAr ? "/ar" : ""}/d/${department}/${slug}${request.nextUrl.search}`;
+  return NextResponse.redirect(new URL(target, request.nextUrl.origin), 301);
+}
+
 export async function proxy(request: NextRequest) {
   // Resolve a retired live-scrape product URL before the render starts.
   const legacyRedirect = await legacyProductRedirect(request);
   if (legacyRedirect) return legacyRedirect;
+  const categoryRedirect = categoryPathRedirect(request);
+  if (categoryRedirect) return categoryRedirect;
   const nonce = crypto.randomUUID().replace(/-/g, "");
   const csp = buildCsp(nonce);
   const enforce = CSP_MODE === "enforce";

@@ -76,6 +76,8 @@ export interface DealsOptions {
   now: Date;
   limit?: number;
   categorySlug?: string | null;
+  /** The department scope: only drops on that department's products. */
+  departmentSlug?: string | null;
   minDropPercent?: number;
   /** Minimum KWD saving; the Home rail hides trivial drops with this. */
   minSavedKwd?: number;
@@ -91,6 +93,7 @@ interface ProductRow {
   category_slug: string | null;
   category_name_en: string | null;
   category_name_ar: string | null;
+  department_slug: string | null;
 }
 
 interface OfferRow {
@@ -148,7 +151,7 @@ function dealsShelfKey(db: CatalogDb, options: DealsOptions): string {
     dbIds.set(db as object, id);
   }
   const limit = Math.max(1, Math.min(options.limit ?? 20, 100));
-  return `${id}|${limit}|${options.categorySlug ?? ""}|${options.minDropPercent ?? ""}|${options.minSavedKwd ?? ""}`;
+  return `${id}|${limit}|${options.categorySlug ?? ""}|${options.departmentSlug ?? ""}|${options.minDropPercent ?? ""}|${options.minSavedKwd ?? ""}`;
 }
 
 /** Test helper: drop the shelf. */
@@ -194,9 +197,11 @@ async function loadDeals(db: CatalogDb, options: DealsOptions): Promise<DealsRea
   const products = productIds.length
     ? await db.query<ProductRow>(
         `select p.id, p.slug, coalesce(p.display_title, p.title_en) as title_en, p.title_ar, p.brand, p.status,
-                c.slug as category_slug, c.name_en as category_name_en, c.name_ar as category_name_ar
+                c.slug as category_slug, c.name_en as category_name_en, c.name_ar as category_name_ar,
+                d.slug as department_slug
            from products p
            left join categories c on c.id = p.category_id
+           left join categories d on d.id = p.department_id
           where p.status <> 'archived' and p.id = any($1::uuid[])`,
         [productIds],
       )
@@ -242,9 +247,10 @@ async function loadDeals(db: CatalogDb, options: DealsOptions): Promise<DealsRea
   const eligible = [...bestByProduct.values()]
     .filter((drop) => productById.has(drop.productId))
     .filter((drop) => {
-      if (!options.categorySlug) return true;
       const product = productById.get(drop.productId);
-      return product?.category_slug === options.categorySlug;
+      if (options.categorySlug && product?.category_slug !== options.categorySlug) return false;
+      if (options.departmentSlug && product?.department_slug !== options.departmentSlug) return false;
+      return true;
     })
     .filter((drop) => savingOf(drop) >= (options.minSavedKwd ?? 0))
     .sort(

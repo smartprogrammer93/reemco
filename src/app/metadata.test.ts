@@ -84,11 +84,18 @@ describe("sitemap shard handler (/sitemap/<shard>.xml)", () => {
     }
   });
 
-  it("lists every live category landing page", async () => {
+  it("lists every department and its category pages, not the retired /c/ paths", async () => {
     const urls = await locs();
-    for (const slug of ["air-fryers", "laptops", "gaming", "headphones"]) {
-      expect(urls).toContain(`https://ns539626.ip-144-217-72.net/c/${slug}`);
+    for (const path of [
+      "/d/electronics",
+      "/d/electronics/air-fryers",
+      "/d/electronics/laptops",
+      "/d/electronics/gaming",
+      "/d/electronics/headphones",
+    ]) {
+      expect(urls).toContain(`https://ns539626.ip-144-217-72.net${path}`);
     }
+    expect(urls).not.toContain("https://ns539626.ip-144-217-72.net/c/air-fryers");
   });
 });
 

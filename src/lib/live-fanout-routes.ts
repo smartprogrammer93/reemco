@@ -13,7 +13,9 @@ import { stripLocalePrefix } from "./locale-url";
  * never disagree about which routes are "live".
  */
 export const LIVE_FANOUT_EXACT = ["/results", "/search", "/product", "/price-drops"] as const;
-export const LIVE_FANOUT_PREFIXES = ["/product/", "/c/"] as const;
+// Departments plan D5: the browse pages live under /d/ now; /c/ is kept in
+// the list so an old address is still budgeted if it ever reaches the gate.
+export const LIVE_FANOUT_PREFIXES = ["/product/", "/c/", "/d/"] as const;
 
 /** True for a pathname that renders the live fan-out, in either locale. */
 export function isLiveFanoutRoute(pathname: string): boolean {

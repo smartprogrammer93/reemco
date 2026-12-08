@@ -199,4 +199,25 @@ describe("pages shard", () => {
     expect(locs.some((loc) => loc.includes("/search?q="))).toBe(false);
     expect(entries.every((entry) => entry.loc.startsWith("https://"))).toBe(true);
   });
+
+  it("lists every department and its category pages with EN/AR alternates", () => {
+    const entries = buildPagesSitemapEntries({
+      origin: ORIGIN,
+      now: new Date("2026-12-06T00:00:00Z"),
+      categories: [],
+      departments: [
+        {
+          slug: "electronics",
+          href: "/d/electronics",
+          categories: [{ slug: "tv", href: "/d/electronics/tv" }],
+        },
+      ],
+      queries: [],
+    });
+    const locs = entries.map((entry) => entry.loc);
+    expect(locs).toContain(`${ORIGIN}/d/electronics`);
+    expect(locs).toContain(`${ORIGIN}/d/electronics/tv`);
+    const tv = entries.find((entry) => entry.loc === `${ORIGIN}/d/electronics/tv`);
+    expect(tv?.alternates?.some((alt) => alt.href === `${ORIGIN}/ar/d/electronics/tv`)).toBe(true);
+  });
 });

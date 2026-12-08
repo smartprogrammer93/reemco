@@ -54,6 +54,44 @@ export function departmentCategoryHref(department: string, category: string): st
   return `/d/${department}/${category}`;
 }
 
+/** One line under a department title, in the shopper's words. */
+const BLURBS: Record<string, LocalizedName> = {
+  electronics: {
+    en: "Phones, laptops, TVs, gaming, audio and home appliances.",
+    ar: "هواتف وحواسيب وتلفزيونات وألعاب وصوتيات وأجهزة منزلية.",
+  },
+  "home-furniture": {
+    en: "Furniture, decor, kitchen and dining, bedding and storage.",
+    ar: "أثاث وديكور ومطبخ وسفرة ومفروشات وتخزين.",
+  },
+  fashion: {
+    en: "Clothing, shoes, bags and jewellery for women, men and kids.",
+    ar: "ملابس وأحذية وحقائب ومجوهرات للنساء والرجال والأطفال.",
+  },
+  "beauty-care": {
+    en: "Makeup, skincare, fragrance and personal care.",
+    ar: "مكياج وعناية بالبشرة وعطور وعناية شخصية.",
+  },
+  groceries: {
+    en: "Fresh food, pantry staples, drinks and household basics.",
+    ar: "أطعمة طازجة ومؤن ومشروبات ومستلزمات منزلية.",
+  },
+  "pharmacy-health": {
+    en: "Medicine, vitamins, medical devices and mother & baby.",
+    ar: "أدوية وفيتامينات وأجهزة طبية والأم والطفل.",
+  },
+  toys: {
+    en: "Toys, baby gear, sports, stationery and pets.",
+    ar: "ألعاب ومستلزمات أطفال ورياضة وقرطاسية وحيوانات أليفة.",
+  },
+};
+
+export function departmentBlurb(slug: string | null | undefined, locale: Locale): string {
+  const blurb = BLURBS[String(slug ?? "").trim().toLowerCase()];
+  if (!blurb) return "";
+  return locale === "ar" ? blurb.ar : blurb.en;
+}
+
 /* ---- Shopper copy (EN/AR parity; a missing AR key is a type error). ---- */
 
 export interface DepartmentCopy {

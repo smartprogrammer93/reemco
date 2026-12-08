@@ -1,0 +1,131 @@
+import { cache } from "react";
+import type { Metadata } from "next";
+import { notFound } from "next/navigation";
+import LocaleLink from "@/components/LocaleLink";
+import { CategoryBody } from "@/components/category/CategoryBody";
+import { CategoryFaq, CategoryGuide } from "@/components/category/CategoryGuide";
+import { CategoryStructuredData } from "@/components/category/CategoryStructuredData";
+import { catalogDb } from "@/lib/catalog/db";
+import { readCategory } from "@/lib/catalog/categories-read";
+import {
+  CATEGORY_READ_LIMIT,
+  buildCategoryView,
+  parseCategoryParams,
+} from "@/lib/category/view";
+import { isDepartmentCategory } from "@/lib/catalog/departments-read";
+import {
+  departmentCategoryHref,
+  departmentCopy,
+  departmentHref,
+  departmentLabel,
+  isDepartmentSlug,
+} from "@/lib/department-copy";
+import { resolveRequestLocale } from "@/lib/i18n-server";
+import { localeAlternates } from "@/lib/locale-url";
+import { siteOrigin } from "@/lib/site-origin";
+import "../../globals.css";
+
+/**
+ * `/d/<dept>/<category>` — the department-scoped category page (Departments
+ * plan D5). It replaces `/c/<slug>`, which 301s here. A category outside the
+ * department, or an unknown department, is a real 404: the path has to mean
+ * what it says.
+ */
+export const dynamic = "force-dynamic";
+
+type DepartmentCategoryParams = Promise<{ dept: string; category: string }>;
+
+const loadCategory = cache(async (slug: string) =>
+  readCategory(catalogDb(), slug, { now: new Date(), limit: CATEGORY_READ_LIMIT }),
+);
+
+export async function generateMetadata({
+  params,
+}: {
+  params: DepartmentCategoryParams;
+}): Promise<Metadata> {
+  const { dept, category } = await params;
+  const department = String(dept ?? "").trim().toLowerCase();
+  const slug = String(category ?? "").trim().toLowerCase();
+  if (!isDepartmentSlug(department) || !isDepartmentCategory(department, slug)) {
+    return { title: "Not found — Reemco" };
+  }
+  const locale = await resolveRequestLocale();
+  const read = await loadCategory(slug).catch(() => null);
+  const name = locale === "ar" ? (read?.category.nameAr ?? slug) : (read?.category.nameEn ?? slug);
+  const alternates = localeAlternates({
+    locale,
+    origin: siteOrigin(),
+    path: departmentCategoryHref(department, slug),
+  });
+  return {
+    title: `${name} — ${departmentLabel(department, locale)} | ${locale === "ar" ? "ريمكو" : "Reemco"}`,
+    description:
+      locale === "ar"
+        ? `قارن أسعار ${name} من متاجر الكويت — التوصيل والضمان والتوفر في مكان واحد.`
+        : `Compare ${name.toLowerCase()} prices from Kuwait stores — delivery, warranty and stock in one place.`,
+    alternates: { canonical: alternates.canonical, languages: alternates.languages },
+  };
+}
+
+export default async function DepartmentCategoryPage({
+  params,
+  searchParams,
+}: {
+  params: DepartmentCategoryParams;
+  searchParams: Promise<{ [key: string]: string | string[] | undefined }>;
+}) {
+  const { dept, category } = await params;
+  const department = String(dept ?? "").trim().toLowerCase();
+  const slug = String(category ?? "").trim().toLowerCase();
+  if (!isDepartmentSlug(department) || !isDepartmentCategory(department, slug)) notFound();
+  const locale = await resolveRequestLocale();
+  const copy = departmentCopy(locale);
+  const read = await loadCategory(slug);
+  if (!read) notFound();
+  const view = buildCategoryView(
+    read,
+    parseCategoryParams(await searchParams),
+    locale,
+    // eslint-disable-next-line react-hooks/purity -- one server clock read per render; every label derives from it.
+    Date.now(),
+  );
+  const departmentName = departmentLabel(department, locale);
+  const categoryName = locale === "ar" ? (read.category.nameAr ?? slug) : read.category.nameEn;
+
+  return (
+    <main className="mx-auto w-full max-w-[1200px] px-4 py-6 md:px-8">
+      <nav aria-label={copy.breadcrumbDepartments} className="text-[12px] text-ink-subtle">
+        <ol className="flex list-none flex-wrap items-center gap-1.5 p-0">
+          <li>
+            <LocaleLink href="/" className="hover:underline">
+              {copy.breadcrumbHome}
+            </LocaleLink>
+          </li>
+          <li aria-hidden="true">/</li>
+          <li>
+            <LocaleLink href={departmentHref(department)} className="hover:underline">
+              {departmentName}
+            </LocaleLink>
+          </li>
+          <li aria-hidden="true">/</li>
+          <li aria-current="page">{categoryName}</li>
+        </ol>
+      </nav>
+      <header className="mt-3">
+        <h1 className="text-[28px] font-semibold leading-[1.2] text-ink md:text-[34px]">
+          {categoryName}
+        </h1>
+        <p className="mt-1 text-[12.5px] text-ink-subtle">
+          <LocaleLink href={departmentHref(department)} className="text-brand-700 hover:underline dark:text-brand-300">
+            {departmentName}
+          </LocaleLink>
+        </p>
+      </header>
+      <CategoryStructuredData view={view} />
+      <CategoryBody view={view} />
+      <CategoryGuide view={view} />
+      <CategoryFaq view={view} />
+    </main>
+  );
+}

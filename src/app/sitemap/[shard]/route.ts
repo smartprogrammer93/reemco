@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { catalogDb } from "@/lib/catalog/db";
-import { CATEGORY_SURFACES, categoryHref } from "@/lib/categories";
+import { DEPARTMENTS } from "@/lib/departments";
 import { readEvents } from "@/lib/event-store";
 import { siteOrigin } from "@/lib/site-origin";
 import {
@@ -74,9 +74,16 @@ export async function GET(
     const entries = buildPagesSitemapEntries({
       origin,
       now: new Date(),
-      categories: CATEGORY_SURFACES.map((surface) => ({
-        slug: surface.slug,
-        href: categoryHref(surface.slug),
+      // The canonical browse address is the department-scoped one; /c/<slug>
+      // 301s there, so the sitemap submits only /d/<dept>/<category>.
+      categories: [],
+      departments: DEPARTMENTS.filter((department) => department.tile).map((department) => ({
+        slug: department.slug,
+        href: `/d/${department.slug}`,
+        categories: department.categories.map((category) => ({
+          slug: category.slug,
+          href: `/d/${department.slug}/${category.slug}`,
+        })),
       })),
       queries: await indexableQueries(Date.now()),
     });
