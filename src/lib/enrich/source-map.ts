@@ -54,7 +54,7 @@ const GENERIC_RULES: readonly PathRule[] = [
   },
   {
     slug: "gaming",
-    pattern: /\b(gaming|console|consoles|playstation|xbox|nintendo|games|game|gaming monitors|monitor|monitors|vga cards|motherboard|motherboards|memory|power supply|power supplies|atx case|atx cases|cpu|cpus|gpu|gpus|pc components|pc accessories|pc gaming|mouse|mice|keyboard|keyboards|controllers|controller acc|console acc|driving simulation|simulation)\b/,
+    pattern: /\b(gaming|console|consoles|playstation|xbox|nintendo|games|game|gaming monitors|monitor|monitors|vga cards|motherboard|motherboards|memory|power supply|power supplies|atx case|atx cases|cpu|cpus|gpu|gpus|pc components|pc accessories|pc gaming|cooling fans?|case fans?|pc fans?|mouse|mice|keyboard|keyboards|controllers|controller acc|console acc|driving simulation|simulation)\b/,
   },
   {
     slug: "tv",

@@ -823,6 +823,45 @@ describe("reviewer sample classes", () => {
       isAccessoryForCategory("Bundle: 13-inch MacBook Air + USB-C Hub + Bag", "laptops"),
     ).toBe(false);
   });
+
+  it("places the ninth-review long tail", () => {
+    expect(categoryFromTitle("Apple Wrist Strap - Black")).toBe("watches");
+    expect(categoryFromTitle("Danny Home Glass Storage Jar, 12 cm, CB-62")).toBe("home");
+    expect(
+      categoryFromTitle("Elgato Stream Deck + LCD Keys, for Gaming Laptop/Gaming Desktop Computer"),
+    ).toBe("gaming");
+    expect(categoryFromTitle("Johnsons Baby Powder 400+200g")).toBe("beauty");
+    expect(categoryFromTitle("Maggi Air Fryer Garlic & Herbs Seasoning Mix")).toBe("grocery");
+    expect(categoryFromTitle("Oxi Abaya Shampoo Automatic Laundry Detergent Gel 3 kg")).toBe("home");
+    expect(
+      categoryFromTitle("Papco Clear Round Microwave Containers with Lids 32 Oz 2 x 5 Pcs"),
+    ).toBe("home");
+    expect(
+      enrich({
+        title: "Nikon AF-S Dx Nikkor 55-200mmVR Lens",
+        retailerSlug: "taw9eel",
+        sourceCategory: "photography",
+      }).category,
+    ).toBe("home");
+    expect(
+      enrich({
+        title: "Corsair iCUE SP140 RGB Elite Performance 140 mm Fan",
+        retailerSlug: "wibi",
+        sourceCategory: "accessories-cooling-fans-gaming-zone",
+      }).category,
+    ).toBe("gaming");
+    expect(
+      enrich({
+        title: "Gerber Organic for Baby Mango Peach Chickpeas Smash 110 g",
+        brandField: "Gerber",
+        retailerSlug: "taw9eel",
+      }).category,
+    ).toBe("pharmacy");
+    expect(
+      isAccessoryForCategory("Orca Aluminium TV Cart - Fits Sizes 37-inch to 86-inch", "tv"),
+    ).toBe(true);
+    expect(isAccessoryForCategory("Apple Wrist Strap - Black", "watches")).toBe(true);
+  });
 });
 
 describe("enrichItem", () => {
