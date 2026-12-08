@@ -170,12 +170,17 @@ async function attachIdentities(
         );
         const ownerId = owner.rows[0]?.product_id;
         if (ownerId && ownerId !== productId) {
-          if (identity.kind === "model") {
-            const ownerTitle = await productTitleOf(db, ownerId);
-            if (ownerTitle) {
-              const ownerAttrs = matchAttributes(ownerTitle);
+          const ownerTitle = await productTitleOf(db, ownerId);
+          if (ownerTitle) {
+            const ownerAttrs = matchAttributes(ownerTitle);
+            if (identity.kind === "model") {
               if (joinBlock({ title: attrs.title }, { title: ownerTitle }) !== null) continue;
               if (variantAxesConflict(attrs.axes, ownerAttrs.axes)) continue;
+            } else if (variantAxesConflict(attrs.axes, ownerAttrs.axes)) {
+              // A hard axis decides a different sellable unit even when the
+              // identifier is shared: this row keeps its own product and the
+              // identifier stays with its owner.
+              continue;
             }
           }
           // Identity-first: the other product owns this SKU, so this item belongs to it.
@@ -662,10 +667,20 @@ export async function resolveCatalogProduct(
   //    it is handled after the variant check below.
   const byIdentity = await findProductByIdentity(db, identities);
   if (byIdentity && byIdentity.kind !== "model") {
-    const owner = await attachIdentities(db, byIdentity.productId, options.retailerId, identities, attrs);
-    await writeAlias(db, "title", raw.title, titleAliasKey(raw.title), owner, 0.99, "matcher", aliasBlocked);
-    const reviewQueued = await reviewPriceOutlier(db, options, raw, owner, null);
-    return { productId: owner, created: false, matched: true, via: "identity", reviewQueued, familyId: null };
+    const ownerTitle = await productTitleOf(db, byIdentity.productId);
+    const ownerAttrs = ownerTitle ? matchAttributes(ownerTitle) : null;
+    // The ticket's rule outranks identity for a HARD variant axis: a shared
+    // barcode whose title states another capacity/storage/screen/pack/bundle
+    // is a different sellable unit. Split it into a family variant instead of
+    // folding it into the owner (a 8 kg and an 18 kg listing that print the
+    // same model code must not share one card).
+    const axisConflict = ownerAttrs !== null && variantAxesConflict(attrs.axes, ownerAttrs.axes);
+    if (!axisConflict) {
+      const owner = await attachIdentities(db, byIdentity.productId, options.retailerId, identities, attrs);
+      await writeAlias(db, "title", raw.title, titleAliasKey(raw.title), owner, 0.99, "matcher", aliasBlocked);
+      const reviewQueued = await reviewPriceOutlier(db, options, raw, owner, null);
+      return { productId: owner, created: false, matched: true, via: "identity", reviewQueued, familyId: null };
+    }
   }
 
   // 2. A title spelling already decided — unless this item states a different

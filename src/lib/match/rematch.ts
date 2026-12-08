@@ -31,7 +31,7 @@ import { autoResolveRuleDecided } from "./review";
 import { resolveCatalogProduct } from "@/lib/match/resolve";
 
 /** Bump when the join rules change in a way that must re-resolve the catalog. */
-export const MATCHER_VERSION = 3;
+export const MATCHER_VERSION = 4;
 
 const STATE_ID = "catalog";
 /** Small batches: the catalog database is capped at 2 CPUs, and a chunk must
@@ -556,10 +556,13 @@ export async function rematchCatalog(
           where ph.offer_id = o.id and ph.product_id <> o.product_id`,
       );
       // A row the rebuild did not rebuild keeps the offers it still holds
-      // (an unusable payload); every other old row goes inactive.
+      // (an unusable payload); every other old row goes inactive. `is distinct
+      // from` is required: rows written before the version column existed are
+      // NULL, and NULL <> 3 is NULL, so a plain `<>` left every empty old row
+      // active — and the ingest loop kept joining new offers onto them.
       await tx.query(
         `update products p set status = 'archived'
-          where p.rebuild_version <> $1
+          where p.rebuild_version is distinct from $1
             and not exists (select 1 from offers o where o.product_id = p.id)`,
         [MATCHER_VERSION],
       );

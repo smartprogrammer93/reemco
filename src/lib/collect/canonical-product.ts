@@ -629,6 +629,10 @@ function isModelNumberToken(token: string): boolean {
   // Capacity/quantity tokens are attributes, already carried by their own
   // slots; they are never the model code.
   if (STORAGE_RE.test(token) || RAM_QUANTITY_RE.test(token)) return false;
+  // A memory/storage configuration ("2x16gb", "4x8gb") is a figure, not a
+  // manufacturer code: two different kits share it, so it must not decide
+  // identity on its own.
+  if (/^\d+x\d+(?:gb|tb|mb)$/.test(token)) return false;
   if (noised(token) || COLORS.has(token)) return false;
   return true;
 }
@@ -844,6 +848,15 @@ function computeCanonicalFields(title: string): CanonicalFields {
     if (CAPACITY_TOKEN_RE.test(t)) continue;
 
     if (COLORS.has(t)) {
+      // A colour word at the START of the line is part of the name, not a
+      // colourway ("Black Myth: Wukong"): stopping there left the model line
+      // empty, so every Sony PS5 game folded into one card on the shared
+      // platform. Once the line carries an identity word, a colour is the
+      // variant.
+      if (line.length === 0) {
+        line.push(t);
+        continue;
+      }
       color = t;
       stopped = true;
       continue;
@@ -974,17 +987,25 @@ function computeCanonicalFields(title: string): CanonicalFields {
     // prose ("canceling alexa" after the noise words were removed): without
     // this, the "&" separator pass shortened the tail below the old
     // three-token threshold and the model line kept "canceling alexa".
+    // A two-word tail is only prose when the FIRST word is descriptive; an
+    // IKEA series code followed by the item name ("365+ VÄRDEFULL Peeler")
+    // names the product, so it keeps both words (the old rule flattened every
+    // IKEA 365+ item onto "ikea365" and folded the whole series into one card).
     const proseTail =
       (tail.length >= 3 && tail.some((t) => t.length >= 6)) ||
       (tail.length === 1 && tail[0].length >= 4) ||
       (tail.length >= 2 &&
         tail[0].length >= 8 &&
         !MODEL_IDENTITY_SUFFIX.has(tail[0]));
+    // A series name ("ikea365") is code-shaped but names a product line, and
+    // the words after it ARE the item ("365+ VÄRDEFULL Peeler"). Only a real
+    // shelf code (a short prefix, "wh1000xm5") ends the line at the code.
+    const seriesCode = /^[a-z]{4,}\d+$/.test(line[lastCode] ?? "");
     if (accessoryTitle) {
       // keep the whole line
     } else if (lastIdentity >= 0) {
       line.length = lastCode + 1 + lastIdentity + 1;
-    } else if (!carriesCode && proseTail) {
+    } else if (!carriesCode && proseTail && !seriesCode) {
       line.length = lastCode + 1;
     }
   }

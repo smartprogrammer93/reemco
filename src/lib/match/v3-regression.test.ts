@@ -18,7 +18,7 @@ import { SHOPIFY_POLITENESS } from "@/lib/retailers/politeness";
 import type { RawProduct } from "@/lib/retailers/types";
 import { matchAttributes, sameSkuForCatalog, isVariantOf } from "@/lib/match/attributes";
 import { codesAgree, normalizeIdentity } from "@/lib/match/identity";
-import { integrityViolations, rematchCatalog, rematchPreRebuildOffers } from "@/lib/match/rematch";
+import { MATCHER_VERSION, integrityViolations, rematchCatalog, rematchPreRebuildOffers } from "@/lib/match/rematch";
 import { isBundleTitle, variantAxesConflict, variantAxesOf } from "@/lib/match/variant";
 
 let db: PgliteDb;
@@ -285,10 +285,10 @@ describe("catalog rebuild", () => {
          (id, version, ran_at, report, cursor_retailer, cursor_external, items, chunks)
        values ('catalog', $1, now(), $2::jsonb, $3, $4, $5, $6)`,
       [
-        3,
+        MATCHER_VERSION,
         JSON.stringify({
           status: "running",
-          version: 3,
+          version: MATCHER_VERSION,
           started_at: new Date().toISOString(),
           items: 1,
           chunks: 1,
@@ -369,5 +369,45 @@ describe("catalog rebuild", () => {
       [quadraId],
     );
     expect(after.rows[0]?.product_id).toBe(rebuiltId);
+  });
+});
+
+describe("live over-merges", () => {
+  it("splits Sony PS5 games that share the platform", () => {
+    expect(
+      sameSkuForCatalog(
+        matchAttributes("Sony PlayStation 5 Black Myth: Wukong PEGI Game"),
+        matchAttributes("Horizon Forbidden West - Standard Edition - PS5 Game"),
+      ),
+    ).toBe(false);
+    expect(
+      sameSkuForCatalog(
+        matchAttributes("Sony PlayStation 5 Black Myth: Wukong PEGI Game"),
+        matchAttributes("Sony PlayStation 5 EA FC 27 PEGI Game"),
+      ),
+    ).toBe(false);
+  });
+
+  it("does not let a memory configuration decide identity", () => {
+    const acer = matchAttributes("ACER Predator Hermes RGB 32GB (2x16GB) DDR5 6000MHz CL28 Memory - Black");
+    const corsair = matchAttributes("CORSAIR VENGEANCE 32GB (2x16GB) DDR5 5200MHz C40 Memory Kit - Black");
+    expect(acer.fields.modelNumber).toBe("");
+    expect(sameSkuForCatalog(acer, corsair)).toBe(false);
+  });
+
+  it("splits IKEA 365+ items by their name", () => {
+    expect(
+      sameSkuForCatalog(
+        matchAttributes("IKEA 365+ VÄRDEFULL Peeler"),
+        matchAttributes("IKEA 365+ Bowl"),
+      ),
+    ).toBe(false);
+  });
+
+  it("splits two capacities that print the same barcode", async () => {
+    const gtin = [{ kind: "gtin" as const, value: "8801234567890", scope: "global" as const }];
+    const eight = await store(blinkId, raw("Samsung Washer 8kg WA80F18B9BGK", { identities: gtin }));
+    const eighteen = await store(quadraId, raw("Samsung Washer 18kg WA80F18B9BGK", { identities: gtin }));
+    expect(eight.productId).not.toBe(eighteen.productId);
   });
 });
