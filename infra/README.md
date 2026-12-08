@@ -247,7 +247,9 @@ script requires a rebase on `origin/main`, force-pushes the ticket's
 checks. On red it prints the failing jobs' log lines and leaves the pull request
 open: the fix re-runs the same pull request, which merges itself once green.
 `land-sweeper.yml` closes a land pull request whose head has not moved for 24 h,
-so an abandoned commit can never merge late. On an auth or network failure it attaches a
+so an abandoned commit can never merge late.
+Verified 2026-12-09: a red attempt kept its pull request open, the fix was
+force-pushed to the same `land/` branch, and that pull request merged itself. On an auth or network failure it attaches a
 git bundle to the Paperclip issue. The same checks run again on the push to
 main before the deploy; the GitHub concurrency group is the only deploy queue.
 The ruleset has no bypass actor, so the scheduled scoreboard workflow writes to
