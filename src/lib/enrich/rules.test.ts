@@ -246,6 +246,20 @@ describe("measured sample classes", () => {
     expect(categoryFromTitle("Sports Inc Skating Shoes PW-117C")).toBe("home");
   });
 
+  it("keeps the long-tail kitchen and IT shapes out of the wrong shelf", () => {
+    expect(categoryFromTitle("Hexagonal silicone cake Mold")).toBe("home");
+    expect(categoryFromTitle("Panasonic Meat Mincer 1700 w MK-GX1711WTZ")).toBe("appliances");
+    expect(categoryFromTitle("Pawa Chiller Portable Ice Maker")).toBe("appliances");
+    expect(categoryFromTitle("Philips Nano Protect Comfort Air Filter (FY2422/30)")).toBe("appliances");
+    expect(categoryFromTitle("Metod High cab f fridge/freezer w 3 doors")).toBe("home");
+    expect(categoryFromTitle("Port Yosemite Eco Xl laptop Backpack, 15.6 inch")).toBe("home");
+    expect(categoryFromTitle("12000 Mah Car Jumper with LCD Display & Torch")).toBe("home");
+    expect(categoryFromTitle("Cleenwood Rechargeable Zoom Light 4000 mah")).toBe("home");
+    expect(categoryFromTitle("Caterpillar Polarized Men's Sunglass Square")).toBe("beauty");
+    expect(categoryFromTitle("Jld Wooden Detangling Hair Brush - Brown")).toBe("beauty");
+    expect(categoryFromTitle("Apple 49 mm Dark Green Alpine Loop - Small")).toBe("watches");
+  });
+
   it("keeps a charger in Phones when its compatibility list names a laptop", () => {
     const charger = enrich({
       title: "Ugreen USB-A+2C 65 w Uno Gan Charger Mobile computer, Mobile phone, Laptop, Tablet",
@@ -297,6 +311,19 @@ describe("accessory flag", () => {
 
   it("flags a crossbody strap inside Phones", () => {
     expect(isAccessoryForCategory("Apple Crossbody Strap, Crisp Blue - MK984ZM/A", "phones")).toBe(true);
+  });
+
+  it("flags a screen protect and a pencil companion", () => {
+    expect(
+      isAccessoryForCategory("PanzerGlass Anti Reflective Screen Protect iPhone 17 Pro", "phones"),
+    ).toBe(true);
+    expect(isAccessoryForCategory("Smartix Premium iPad Pencil", "laptops")).toBe(true);
+  });
+
+  it("flags an Alpine Loop watch band inside Watches", () => {
+    expect(
+      isAccessoryForCategory("Apple 49 mm Dark Green Alpine Loop - Small", "watches"),
+    ).toBe(true);
   });
 
   it("never flags an accessory outside a device category", () => {
