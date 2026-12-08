@@ -62,7 +62,7 @@ const GENERIC_RULES: readonly PathRule[] = [
   },
   {
     slug: "appliances",
-    pattern: /\b(appliance|appliances|home appliances|kitchen appliances|small appliances|large appliances|microwave|microwaves|vacuum|vacuums|oven|ovens|blender|blenders|kettle|kettles|toaster|toasters|coffee machine|coffee machines|air conditioner|air conditioners|air conditioning|fan|fans|iron|irons|dishwasher|dishwashers|food processor|food processors|food preparation|food preparatn|food prep|cooker|cookers|stove|stoves|hood|hoods|water cooler|water coolers|water dispenser|water dispensers|air purifier|air purifiers|heater|heaters|humidifier|humidifiers|sewing machine|sewing machines|hair styler|hair stylers|hair dryer|hair dryers|split ac|split a c|split air conditioner|grill|grills|sandwich maker|sandwich makers)\b/,
+    pattern: /\b(appliance|appliances|home appliances|kitchen appliances|small appliances|large appliances|microwave|microwaves|vacuum|vacuums|oven|ovens|blender|blenders|kettle|kettles|toaster|toasters|coffee machine|coffee machines|coffee maker|coffee makers|coffee brewer|coffee brewers|brewer|brewers|air conditioner|air conditioners|air conditioning|fan|fans|iron|irons|dishwasher|dishwashers|food processor|food processors|food preparation|food preparatn|food prep|cooker|cookers|stove|stoves|hood|hoods|water cooler|water coolers|water dispenser|water dispensers|air purifier|air purifiers|heater|heaters|humidifier|humidifiers|sewing machine|sewing machines|hair styler|hair stylers|hair dryer|hair dryers|split ac|split a c|split air conditioner|grill|grills|sandwich maker|sandwich makers)\b/,
   },
   {
     slug: "home",
@@ -74,7 +74,7 @@ const GENERIC_RULES: readonly PathRule[] = [
   },
   {
     slug: "beauty",
-    pattern: /\b(beauty|cosmetics|skincare|skin care|haircare|hair care|hair treatment|hair treatments|hair mask|hair masks|hair oil|hair serum|hair colorant|hair colorants|hair colour|hair colourants|hair mist|body mist|concealer|lip gloss|lipgloss|blush|blushes|highlighter|highlighters|contour|bronzer|sanitary|face body|face care|facecream|facial care|body care|bath body|bath and body|personal care|toiletries|hygiene|perfume|perfumes|fragrance|fragrances|makeup|make up|nail|nails|oral care|dental|mens grooming|men s grooming|grooming|shaving|deodorant|soap|shower|feminine care|feminine hygiene|for men|for women|unisex|sunglasses|jewellery|jewelry|women|men)\b/,
+    pattern: /\b(beauty|cosmetics|skincare|skin care|haircare|hair care|hair treatment|hair treatments|hair mask|hair masks|hair oil|hair serum|hair colorant|hair colorants|hair colour|hair colourants|hair mist|body mist|concealer|lipstick|lipsticks|lip colour|lipcolor|lip gloss|lipgloss|hand wash|handwash|hand soap|blush|blushes|highlighter|highlighters|contour|bronzer|sanitary|face body|face care|facecream|facial care|body care|bath body|bath and body|personal care|toiletries|hygiene|perfume|perfumes|fragrance|fragrances|makeup|make up|nail|nails|oral care|dental|mens grooming|men s grooming|grooming|shaving|deodorant|soap|shower|feminine care|feminine hygiene|for men|for women|unisex|sunglasses|jewellery|jewelry|women|men)\b/,
   },
   {
     slug: "pharmacy",
@@ -113,6 +113,7 @@ const RETAILER_RULES: Record<string, readonly PathRule[]> = {
   switch: [{ slug: "headphones", pattern: /\b(earbuds|headphone|headphones)\b/ }],
   quadra: [{ slug: "gaming", pattern: /\b(vga cards|mouse|mice|console acc|console|gaming)\b/ }],
   xcite: [
+    { slug: "beauty", pattern: /\b(gift sets?)\b/ },
     { slug: "tv", pattern: /\b(home cinema|home theater|tv|tvs|television)\b/ },
     { slug: "laptops", pattern: /\b(tablet|tablets|ipad|ipads)\b/ },
     { slug: "phones", pattern: /\b(mobile phones|smartphone|smartphones|phone|phones)\b/ },

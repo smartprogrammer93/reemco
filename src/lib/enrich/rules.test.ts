@@ -277,6 +277,26 @@ describe("measured sample classes", () => {
     expect(charger.category).toBe("phones");
     expect(charger.accessory).toBe(true);
   });
+
+  it("places the latest random-sample long-tail classes where a shopper looks", () => {
+    expect(categoryFromTitle("Dabbous Korean Bear Xxl 2-Ply Embossed Blanket, 220 x 240 cm, Assorted")).toBe("home");
+    expect(categoryFromTitle("Ikon Rechargeable 3-in-1 Fly Swatter, IK-CF007")).toBe("home");
+    expect(categoryFromTitle("Cannon Striped With Bamboo Poly Resin Bath Accessories 2 Piece")).toBe("home");
+    expect(categoryFromTitle("Sot of 12 Oil Pastels Junior Colors by Camel")).toBe("home");
+    expect(categoryFromTitle("HP 203A Black Original LaserJet Toner Cartridge")).toBe("home");
+    expect(categoryFromTitle("Chanel Rouge Allure Luminous Intense Lip Colour - 96 Excentrique")).toBe("beauty");
+    expect(categoryFromTitle("Chrissie Soothing Aftersun Face & Body Fluid Gel 150 ml")).toBe("beauty");
+    expect(categoryFromTitle("Fiji Infused With Coconut Oil Coconut Lime Whole Body Sugar Scrub 591 ML")).toBe("beauty");
+    expect(categoryFromTitle("Rudy La Mallorca Liquid Soap Rome Hand Wash - 500 ML")).toBe("beauty");
+    expect(categoryFromTitle("ICafilas Easy Delivery Coffee Brewer - Brown")).toBe("appliances");
+    expect(categoryFromTitle("Monchou Catfood Tuna With Chicken In Jelly For 1 Year Over 80 g")).toBe("home");
+    const giftSet = enrich({
+      title: "Paco Rabanne Invictus 3 Pcs Men's Gift Set - 100 ML",
+      retailerSlug: "xcite",
+      sourceCategory: "gift-sets",
+    });
+    expect(giftSet.category).toBe("beauty");
+  });
 });
 
 describe("accessory flag", () => {
