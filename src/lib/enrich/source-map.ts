@@ -63,7 +63,13 @@ const GENERIC_RULES: readonly PathRule[] = [
   },
   {
     slug: "appliances",
-    pattern: /\b(appliance|appliances|home appliances|kitchen appliances|small appliances|large appliances|microwave|microwaves|vacuum|vacuums|oven|ovens|blender|blenders|kettle|kettles|toaster|toasters|coffee machine|coffee machines|coffee maker|coffee makers|coffee brewer|coffee brewers|brewer|brewers|air conditioner|air conditioners|air conditioning|fan|fans|iron|irons|dishwasher|dishwashers|food processor|food processors|food preparation|food preparatn|food prep|cooker|cookers|stove|stoves|hood|hoods|water cooler|water coolers|water dispenser|water dispensers|air purifier|air purifiers|heater|heaters|humidifier|humidifiers|sewing machine|sewing machines|hair styler|hair stylers|hair dryer|hair dryers|split ac|split a c|split air conditioner|grill|grills|sandwich maker|sandwich makers)\b/,
+    pattern: /\b(appliance|appliances|home appliances|kitchen appliances|small appliances|large appliances|microwave|microwaves|vacuum|vacuums|oven|ovens|blender|blenders|kettle|kettles|toaster|toasters|coffee machine|coffee machines|coffee maker|coffee makers|coffee brewer|coffee brewers|brewer|brewers|air conditioner|air conditioners|air conditioning|climate control|air cooler|air coolers|fan|fans|iron|irons|dishwasher|dishwashers|food processor|food processors|food preparation|food preparatn|food prep|cooker|cookers|stove|stoves|hood|hoods|water cooler|water coolers|water dispenser|water dispensers|air purifier|air purifiers|heater|heaters|humidifier|humidifiers|sewing machine|sewing machines|hair styler|hair stylers|hair dryer|hair dryers|split ac|split a c|split air conditioner|grill|grills|sandwich maker|sandwich makers)\b/,
+  },
+  {
+    // Eyewear is a personal accessory: an "outdoor-travel-sunglasses" leaf is
+    // not a camping aisle.
+    slug: "beauty",
+    pattern: /\b(sunglasses?|sunglass|eyewear|screenglass|reading glasses|optical)\b/,
   },
   {
     slug: "home",

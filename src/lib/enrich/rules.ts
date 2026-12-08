@@ -51,7 +51,7 @@ const TITLE_RULES: readonly TitleRule[] = [
     slug: "phones",
     pattern: /\b(chargers?|charging cable|usb cables?|cables?|power adapters?|adaptors?|adapters?|hub|hubs|dock|docks|docking stations?|flash drives?|usb flash|memory cards?|sd cards?|card readers?|camera lens protectors?|lens protectors?|power ?banks?|external ssds?|portable ssds?|portable drives?|external hard drives?)\b/i,
     // A PC case fan kit's "System Hub" is not a phone hub.
-    exclude: /\b(case fans?|cpu coolers?|pc fans?|cable reels?)\b/i,
+    exclude: /\b(case fans?|cpu coolers?|pc fans?|cable reels?|(tap|faucet|pipe|hose|plumbing|thread) adapters?)\b/i,
   },
   {
     // A medical monitor is not a gaming monitor.
@@ -66,7 +66,7 @@ const TITLE_RULES: readonly TitleRule[] = [
     exclude: /\b(notebook (?:a[45]|ruled|lined|grid|hardcover|softcover|wirebound|spiral)|notebook paper|pages?|backpacks?|stream decks?|webcams?)\b/i,
   },
   { slug: "headphones", pattern: /\b(headphones?|earbuds?|earphones?|airpods?|headsets?|soundcore|neckband)\b|سماعات?/i },
-  { slug: "audio", pattern: /\b(speakers?|sound\s?bars?|soundbar|microphones?|home audio|hi fi|hifi)\b|مكبر|صوتيات/i },
+  { slug: "audio", pattern: /\b(speakers?|loudspeakers?|sound\s?bars?|soundbar|microphones?|home audio|hi fi|hifi)\b|مكبر|صوتيات/i },
   { slug: "watches", pattern: /\b(watch|watches|smartwatch|smart ?bands?|wrist straps?|wrist bands?)\b|ساعة/i },
   {
     slug: "watches",
@@ -75,7 +75,7 @@ const TITLE_RULES: readonly TitleRule[] = [
   { slug: "tv", pattern: /\b(televisions?|tv|smart\s?tv|projectors?|splitters?|hdmi splitters?)\b|تلفاز|تلفزيون/i },
   {
     slug: "phones",
-    pattern: /\b(iphones?|smartphones?|phones?|galaxy (?:s|a|z|m|note|fold|flip|tab|watch|buds)\d*|redmi|pixel|honor|oppo|vivo|realme|oneplus|nokia|infinix|tecno|ipads?|power ?banks?|chargers?|charging cable|usb cables?|adapters?|adaptors?|docking stations?|selfie sticks?|selfie|stylus|tripods?)\b|هاتف|جوال/i,
+    pattern: /\b(iphones?|smartphones?|phones?|galaxy (?:s|a|z|m|note|fold|flip|tab|watch|buds)\d*|redmi|pixel|honor|oppo|vivo|realme|oneplus|nokia|infinix|tecno|ipads?|power ?banks?|chargers?|charging cable|usb cables?|docking stations?|selfie sticks?|selfie|stylus|tripods?)\b|هاتف|جوال/i,
   },
   {
     slug: "gaming",
@@ -89,18 +89,23 @@ const TITLE_RULES: readonly TitleRule[] = [
   },
   {
     slug: "appliances",
-    pattern: /\b(microwave|oven|dishwasher|vacuum|pressure washers?|power washers?|blender|juicers?|kettle(?!\s*cooked)|toaster|coffee machine|coffee makers?|coffee brewers?|brewers?|espresso machine|air conditioner|electric fan|air purifier|heater|humidifier|water dispenser|water cooler|stove|cooker|range hood|iron|food processor|grinder|grinders|mincers?|meat grinders?|choppers?|slicers?|ice makers?|ice machines?|air filters?|hepa|hair dryers?|hair stylers?|hair straighteners?|straightners?|robovac|robot vacuums?|sewing machine)\b|مكنسة|خلاط|فرن|ميكروويف|مكواة/i,
-    exclude: /\b(gummies?|tablets?|capsules?|softgels?|supplements?|oven (?:dish|dishes|tray|trays|pan|pans|glove|gloves|mitt|mitts)|spices?|spice blend|seasoning|containers?|lids?|microwave safe)\b/i,
+    pattern: /\b(microwave|oven|dishwasher|vacuum|pressure washers?|power washers?|blender|juicers?|kettle(?!\s*cooked)|toaster|coffee machine|coffee makers?|coffee brewers?|brewers?|espresso machine|air conditioner|electric fan|fans?|air purifier|heater|humidifier|water dispenser|water cooler|stove|cooker|range hood|iron|food processor|grinder|grinders|mincers?|meat grinders?|choppers?|slicers?|ice makers?|ice machines?|air filters?|hepa|hair dryers?|hair stylers?|hair straighteners?|straightners?|robovac|robot vacuums?|sewing machine)\b|مكنسة|خلاط|فرن|ميكروويف|مكواة/i,
+    exclude: /\b(gummies?|tablets?|capsules?|softgels?|supplements?|oven (?:dish|dishes|tray|trays|pan|pans|glove|gloves|mitt|mitts)|spices?|spice blend|seasoning|containers?|lids?|microwave safe|case fans?|pc fans?|cpu fans?|cooling fans?|rgb fans?|chassis fans?|\d+\s?mm fans?)\b/i,
   },
   {
     slug: "pharmacy",
     pattern: /\b(diapers?|nappies|baby wipes|baby formula|infant formula)\b/i,
   },
   {
+    // A backpack is a bag even when its licensed name says "PJ Masks".
+    slug: "home",
+    pattern: /\b(backpacks?|rucksacks?)\b/i,
+  },
+  {
     slug: "beauty",
-    pattern: /\b(nivea|skincare|skin care|serum|lip liners?|lip pencils?|lip oils?|lip serums?|eyeshadow|eye shadows?|eyeshadow palettes?|brows?|eyebrows?|primers?|face primers?|skin tint|setting spray|lipstick|makeup|mascara|perfume|shampoo|lotion|sunscreen|sun cream|spf ?\d*\+?|moisturizer|moisturiser|cleanser|foundation|eyeliner|deodorant|conditioner|conditioning colou?r|hair colou?r|hair dye|face wash|aftershave|balm|masks?|sunglasses?|sunglass|hair brushes?|hairbrush|detangling|combs?|toothpaste|toothbrush|mouthwash|interdental|dental brushes?|floss|shaving|razor|body wash|hand wash|handwash|hand soap|soaps?|scrubs?|body scrubs?|sugar scrubs?|aftersun|after sun|lip colou?r|lipcolor|hand cream|bb cream|cc cream|face cream|facecream|body cream|eye cream|night cream|day cream|bronzing|self tan|tanning|body oil|makeup remover|toner|contact lens(?:es)?|lens(?:es)?|shimmer|nail polish|eau de parfum|edp|make-up|makeup remover|grooming|trimmers?|geranium water|floral water|rose water|micellar|hair cream|hair oil|bond oil|hair mist|hair mists|body mist|body mists|concealer|concealers|lip gloss|lipgloss|lip glosses|blush|blushes|highlighter|highlighters|contour|bronzer|sanitary pads?|sanitary towels?|panty liners?|baby powder|face powder|loose powder|compact powder|palettes?|lighting edit|ambient lighting|anti-wrinkle|anti wrinkle|chest pads?|silicone pads?|waterpik|flosser|jet tips?|beauty)\b|كريم|مكياج|عطر|شامبو|مرطب|واقي شمس/i,
+    pattern: /\b(nivea|skincare|skin care|serum|lip liners?|lip pencils?|lip oils?|lip serums?|eyeshadow|eye shadows?|eyeshadow palettes?|brows?|eyebrows?|primers?|face primers?|skin tint|setting spray|lipstick|makeup|mascara|perfume|shampoo|lotion|sunscreen|sun cream|spf ?\d*\+?|moisturizer|moisturiser|cleanser|foundation|eyeliner|deodorant|conditioner|conditioning colou?r|hair colou?r|hair dye|face wash|aftershave|balm|masks?|sunglasses?|sunglass|screenglass|reading glasses|hair brushes?|hairbrush|detangling|combs?|toothpaste|toothbrush|mouthwash|interdental|dental brushes?|floss|shaving|razor|body wash|hand wash|handwash|hand soap|soaps?|scrubs?|body scrubs?|sugar scrubs?|aftersun|after sun|lip colou?r|lipcolor|hand cream|bb cream|cc cream|face cream|facecream|body cream|eye cream|night cream|day cream|bronzing|self tan|tanning|body oil|makeup remover|toner|contact lens(?:es)?|lens(?:es)?|shimmer|nail polish|eau de parfum|edp|make-up|makeup remover|grooming|trimmers?|geranium water|floral water|rose water|micellar|hair cream|hair oil|bond oil|hair mist|hair mists|body mist|body mists|concealer|concealers|lip gloss|lipgloss|lip glosses|blush|blushes|highlighter|highlighters|contour|bronzer|sanitary pads?|sanitary towels?|panty liners?|baby powder|face powder|loose powder|compact powder|palettes?|lighting edit|ambient lighting|anti-wrinkle|anti wrinkle|chest pads?|silicone pads?|waterpik|flosser|jet tips?|beauty)\b|كريم|مكياج|عطر|شامبو|مرطب|واقي شمس/i,
     // A camera lens is glass, not make-up; a fabric conditioner is laundry.
-    exclude: /\bcamera lens(es)?\b|\blens (?:protector|cap|hood)\b|\blens mods?\b|\bmacro lens\b|\bnikkor\b|\bzoom lens\b|\btelephoto\b|\bprime lens\b|\bwide angle lens\b|\blaundry\b|\bdetergent\b|\bfabric conditioner\b|\bcartridges?\b|\blaserjet\b|\binkjet\b|\bprinters?\b|\btoner cartridges?\b|\bdish soap\b|\bdishwashing\b|\bsoap dispensers?\b|\bscrub brushes?\b|\bpaint primers?\b|\bwall primers?\b|\bwood primers?\b|\bmetal primers?\b|\bchisel tip\b|\btextliner\b|\bhighlighter pens?\b/i,
+    exclude: /\bcamera lens(es)?\b|\blens (?:protector|cap|hood)\b|\blens mods?\b|\bmacro lens\b|\bnikkor\b|\bzoom lens\b|\btelephoto\b|\bprime lens\b|\bwide angle lens\b|\blaundry\b|\bdetergent\b|\bfabric conditioner\b|\bcartridges?\b|\blaserjet\b|\binkjet\b|\bprinters?\b|\btoner cartridges?\b|\bdish soap\b|\bdishwashing\b|\bsoap dispensers?\b|\bscrub brushes?\b|\bpaint primers?\b|\bwall primers?\b|\bwood primers?\b|\bmetal primers?\b|\bchisel tip\b|\btextliner\b|\bhighlighter pens?\b|\bpj masks?\b/i,
   },
   {
     slug: "pharmacy",
@@ -116,7 +121,7 @@ const TITLE_RULES: readonly TitleRule[] = [
   },
   {
     slug: "home",
-    pattern: /\b(sofa|mattress|bed|tables?|chairs?|curtains?|rug|carpet|wardrobe|shelf|pillow|blankets?|towel|bath accessories|bath mats?|bath sets?|detergent|cleaning|tissue|kitchen|tableware|cookware|serveware|glassware|cutlery|spoon|spoons|fork|forks|knife|knives|cups?|mugs?|plates?|bowls?|dish(?:es)?|containers?|boxes?|box|trays?|pots?|pans?|tape|pens?|pencils?|pastels?|crayons?|highlighters?|paint brushes?|erasers?|paper|tissue|tents?|shelter|camping|toys?|lego|nerf|blaster|action|action figures?|dolls?|puzzles?|board games?|hot wheels|barbie|funko|playmobil|bracelets?|socks?|tights?|leggings?|clothing|shirts?|pants?|shorts?|dress|dresses|skirts?|jackets?|sweaters?|hoodies?|hats?|baseball caps?|costumes?|shoes?|boots?|sandals?|sneakers?|bottles?|brushes?|combs?|sponges?|cleaners?|cloths?|hangers?|extension|sockets?|plugs?|bulbs?|lamps?|lighting|nightlights?|zoom light|work light|light bar|light stick|flashlights?|torch|torches|light bulbs?|string lights?|cameras?|action cams?|sensors?|routers?|massagers?|clocks?|calculator|batter(?:y|ies)|power stations?|solar panels?|solar generators?|portable power|smart plug|smart bulb|led strip|light strip|router|modem|modems?|mesh|doorbell|security camera|cctv|sensor|figures?|stationery|office supplies|school supplies|fabric conditioner|fabric softener|diffuser|diffusers|essential oil|fragrance oil|home fragrance|reed diffuser|scent|luggage|suitcase|trolley|backpacks?|remote control|remote controlled|rc|helicopter|drone|trucks?|sports|sportswear|fitness|gym|ball|balls|molds?|moulds?|cabinets?|cab|car jumper|jump starters?|printers?|scanners?|wi-?fi|screwdrivers?|ink cartridges?|ink|toner|jugs?|thermos|flasks?|mops?|fly swatters?|swatters?|napkins?|fitted sheets?|bed sheets?|sheets?|air freshener|room spray|linen spray|dishwashing|dish soap|washing up liquid|dishwashers?|car fresheners?|fresheners?|candles?|balsam|boxers?|underwear|frypans?|frying pans?|wipes?|glasses set|drinking glasses?|water glasses?|tumblers?|earrings?|necklaces?|bracelets?|glue sticks?|glue|cat food|catfood|dog food|pet food|whiskas|felix|purina|fancy feast|sheba|pedigree|royal canin|guns?|soft bullet|dart gun|head ?lights?|head ?lamps?|ironing boards?|ironing|register books?|writing books?|notebooks?|notepads?|journals?|rucksacks?|cable reels?|jars?|storage jars?|glass jars?)\b|كنبة|سرير|طاولة|كرسي|سجاد|ستائر|خزانة|منظف|فنجان|فناجين|كوب|أكواب|صحن|أطباق|وعاء|أوعية|صينية|ملعقة|شوكة|سكين|قدر|منشفة|بطانية|وسادة|سكرية|دولكة|زجاجية/i,
+    pattern: /\b(sofa|mattress|bed|tables?|chairs?|curtains?|rug|carpet|wardrobe|shelf|pillow|blankets?|towel|bath accessories|bath mats?|bath sets?|detergent|cleaning|tissue|kitchen|tableware|cookware|serveware|glassware|cutlery|spoon|spoons|fork|forks|knife|knives|cups?|mugs?|plates?|bowls?|dish(?:es)?|containers?|boxes?|box|trays?|pots?|pans?|tape|pens?|pencils?|pastels?|crayons?|highlighters?|paint brushes?|erasers?|paper|tissue|tents?|shelter|camping|toys?|lego|nerf|blaster|action|action figures?|dolls?|puzzles?|board games?|hot wheels|barbie|funko|playmobil|bracelets?|socks?|tights?|leggings?|clothing|shirts?|pants?|shorts?|dress|dresses|skirts?|jackets?|sweaters?|hoodies?|hats?|baseball caps?|costumes?|shoes?|boots?|sandals?|sneakers?|bottles?|brushes?|combs?|sponges?|cleaners?|cloths?|hangers?|extension|sockets?|plugs?|bulbs?|lamps?|lighting|nightlights?|zoom light|work light|light bar|light stick|flashlights?|torch|torches|light bulbs?|string lights?|cameras?|action cams?|sensors?|routers?|massagers?|clocks?|calculator|batter(?:y|ies)|power stations?|solar panels?|solar generators?|portable power|smart plug|smart bulb|led strip|light strip|router|modem|modems?|mesh|doorbell|security camera|cctv|sensor|figures?|stationery|office supplies|school supplies|fabric conditioner|fabric softener|diffuser|diffusers|essential oil|fragrance oil|home fragrance|reed diffuser|scent|luggage|suitcase|trolley|backpacks?|remote control|remote controlled|rc|helicopter|drone|trucks?|sports|sportswear|fitness|gym|ball|balls|molds?|moulds?|cabinets?|cab|car jumper|jump starters?|printers?|scanners?|wi-?fi|screwdrivers?|ink cartridges?|ink|toner|jugs?|thermos|flasks?|mops?|fly swatters?|swatters?|tap adapters?|faucet adapters?|pipe adapters?|hose adapters?|napkins?|fitted sheets?|bed sheets?|sheets?|air freshener|room spray|linen spray|dishwashing|dish soap|washing up liquid|dishwashers?|car fresheners?|fresheners?|candles?|candy apples?|balsam|boxers?|underwear|frypans?|frying pans?|wipes?|glasses set|drinking glasses?|water glasses?|tumblers?|earrings?|necklaces?|bracelets?|glue sticks?|glue|cat food|catfood|dog food|pet food|whiskas|felix|purina|fancy feast|sheba|pedigree|royal canin|guns?|soft bullet|dart gun|head ?lights?|head ?lamps?|ironing boards?|ironing|register books?|writing books?|notebooks?|notepads?|journals?|rucksacks?|cable reels?|jars?|storage jars?|glass jars?)\b|كنبة|سرير|طاولة|كرسي|سجاد|ستائر|خزانة|منظف|فنجان|فناجين|كوب|أكواب|صحن|أطباق|وعاء|أوعية|صينية|ملعقة|شوكة|سكين|قدر|منشفة|بطانية|وسادة|سكرية|دولكة|زجاجية/i,
     // Dates are food even when the pack is a box. (Olive is a colour too, so
     // olives are left to the Grocery rule.)
     exclude: /\b(dates?|yoghurt|yogurt|ice cream)\b/i,
@@ -124,6 +129,8 @@ const TITLE_RULES: readonly TitleRule[] = [
   {
     slug: "grocery",
     pattern: /\b(rice|oil|milk|water|flour|sugar|sweetener|sweeteners|stevia|tea|coffee|dates|chocolate|juice|cheese|yogurt|yoghurt|bread|eggs?|chicken|meat|fish|fruit|vegetables?|snack|biscuits?|cookies?|cakes?|cereal|pasta|noodles?|sauce|ketchup|mayonnaise|honey|jam|butter|salt|spices?|soup|beans|lentils|pulses|nuts|olives|chips|candy|sweets|toffee|toffees|fudge|brownies?|syrup|molasses|vinegar|ice cream|frozen|dairy|bakery)\b|رز|أرز|زيت|حليب|ماء|طحين|سكر|شاي|قهوة|تمر|فواكه|خضار/i,
+    // A digital gift card's "chips" are not a snack.
+    exclude: /\b(gift cards?|vouchers?|teen patti)\b/i,
   },
 ];
 
@@ -137,6 +144,7 @@ const BROAD_SOURCE: ReadonlySet<CategoryDecision> = new Set([
   "pharmacy",
   "gaming",
   "audio",
+  "headphones",
   "laptops",
   "tv",
 ]);

@@ -318,6 +318,19 @@ describe("measured sample classes", () => {
     expect(categoryFromTitle("Huda Beauty Blush Filter Blurring Blushlighters Palette")).toBe("beauty");
   });
 
+  it("places the next random-sample long-tail classes where a shopper looks", () => {
+    expect(categoryFromTitle("Barner Holly Glossy Screenglass - Crystal")).toBe("beauty");
+    expect(categoryFromTitle("Kool Reading Glasses Brown C3 +1.50")).toBe("beauty");
+    expect(categoryFromTitle("Entertainment One Pj Masks Backpack, Green/Red/Blue")).toBe("home");
+    expect(categoryFromTitle("Female Tap Adapter 1/2 Inch")).toBe("home");
+    expect(categoryFromTitle("Pioneer VM-80 loudspeaker 2-way Black Wired")).toBe("audio");
+    expect(categoryFromTitle("Rechargeable Mini Fan")).toBe("appliances");
+    expect(categoryFromTitle("Teen Patti Gold 3.3 Cr Max Chips International")).not.toBe("grocery");
+    expect(categoryFromTitle("Winter Candy Apple")).toBe("home");
+    expect(categoryFromSourcePath("wibi", "outdoor-travel-sunglasses")).toBe("beauty");
+    expect(categoryFromSourcePath("taw9eel", "ac-climate-control")).toBe("appliances");
+  });
+
   it("normalises the measured Black+Decker retailer spellings to one brand", () => {
     expect(resolveProductBrand({ title: "Black+Decker Steam Iron", brandField: "Blk N Deck" }).brand).toBe("Black+Decker");
     expect(resolveProductBrand({ title: "Black & Decker Pressure Washer", brandField: null }).brand).toBe("Black+Decker");
