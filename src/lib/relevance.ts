@@ -51,19 +51,19 @@ export const CURATED_BRANDS: readonly string[] = [
   "Huawei", "Honor", "Oppo", "Vivo", "Realme", "Nothing", "Google", "Microsoft",
   "Dell", "HP", "Lenovo", "Asus", "Acer", "LG", "Toshiba", "Philips",
   "Panasonic", "Hisense", "TCL", "Sharp", "Fujifilm", "Dyson", "Braun",
-  "DeLonghi", "Nespresso", "Tefal", "Kenwood", "Electrolux", "NILLKIN",
-  "Araree", "RINGKE", "GRABIST", "GravaStar", "PanzerGlass",
+  "DeLonghi", "Nespresso", "Tefal", "Kenwood", "Electrolux",
+  "Araree", "RINGKE", "PanzerGlass",
   // Gaming peripherals Quadra Stores carries (REEA-487 brand audit).
   "Razer", "SteelSeries", "Logitech", "Corsair",
   // Desk/display brands from the same audit (fills the list to the cap).
-  "Nanoleaf", "PNY", "Keychron", "BenQ",
+  "PNY", "Keychron", "BenQ",
   // Grocery / household (Sultan Center)
   "Almarai", "Al Safi", "Tamanies", "Nada", "Inver", "Cowbell", "Lipton",
   "Nescafe", "Nestle", "Kellogg's", "Nature Valley", "Coca-Cola", "Pepsi",
   "Sunkist", "Dove", "Lux", "Gillette", "Head & Shoulders", "Pantene",
   "Pampers", "Huggies", "Ariel", "Omo", "Fairy", "Cif",
   // Pharmacy / household brands measured in the live catalog.
-  "Atacand", "Dr.Gummy", "Caterpillar", "ESR", "J5create",
+  "Atacand", "Dr.Gummy", "Caterpillar", "ESR",
 ];
 
 /** Artifact stop-values: a retailer brand field holding one of these words is
