@@ -235,3 +235,167 @@ describe("Back restores the place in a grown list", () => {
     vi.unstubAllGlobals();
   });
 });
+
+/**
+ * REEA-1850 — a sort or filter change is a soft navigation: the server sends a
+ * new first batch, the grid stays mounted, and the pager must adopt the new
+ * list instead of keeping the batches appended for the old sort. These pin the
+ * contract the pager owns; the browser-level proof is the Playwright run
+ * (EN/AR × 375/1440) against `/results`, `/c/phones` and the deals page.
+ */
+type Row = { id: string };
+
+type ListProps = {
+  base: string;
+  endpoint: string;
+  items: Row[];
+  total?: number;
+  hasMore?: boolean;
+  page?: number;
+};
+
+function mountList(initialProps: ListProps) {
+  return renderHook(
+    (props: ListProps) =>
+      useInfiniteBatches<Row>({
+        initialItems: props.items,
+        initialPage: props.page ?? 1,
+        initialTotal: props.total ?? props.items.length,
+        initialHasMore: props.hasMore ?? false,
+        endpoint: props.endpoint,
+        baseHref: props.base,
+        locale: "en",
+        idOf: (item) => item.id,
+      }),
+    { initialProps },
+  );
+}
+
+const priceList: ListProps = {
+  base: "/results?q=air%20fryer&sort=price",
+  endpoint: "/api/listing?surface=results&q=air%20fryer&sort=price&l=en",
+  items: [{ id: "old-1" }],
+  total: 7,
+  hasMore: true,
+};
+
+const priceDescList: ListProps = {
+  base: "/results?q=air%20fryer&sort=price_desc",
+  endpoint: "/api/listing?surface=results&q=air%20fryer&sort=price_desc&l=en",
+  items: [{ id: "new-1" }, { id: "new-2" }],
+  total: 30,
+  hasMore: true,
+};
+
+describe("a changed list identity adopts the new server batch", () => {
+  it("resets items, total, loaded-through, auto-loads and scroll on sort change", async () => {
+    let pageNo = 1;
+    const fetchMock = vi.fn(async () => ({
+      ok: true,
+      json: async () => ({
+        items: [{ id: `old-page-${++pageNo}` }],
+        loadedThrough: pageNo,
+        hasMore: true,
+        total: 40,
+      }),
+    }));
+    vi.stubGlobal("fetch", fetchMock);
+    const { result, rerender } = mountList(priceList);
+    // Four automatic loads is the pager's whole budget: after them the old
+    // list is manual-only, and the reset must hand the new list a fresh one.
+    for (let load = 0; load < 4; load += 1) {
+      await act(async () => {
+        result.current.loadMore();
+        await Promise.resolve();
+        await Promise.resolve();
+        await Promise.resolve();
+      });
+    }
+    expect(result.current.items.map((item) => item.id)).toEqual([
+      "old-1",
+      "old-page-2",
+      "old-page-3",
+      "old-page-4",
+      "old-page-5",
+    ]);
+    expect(result.current.manualOnly).toBe(true);
+    expect(result.current.nextHref).toBe("/results?q=air+fryer&sort=price&page=6");
+    // The shopper is deep in the old list when they pick "Highest price".
+    act(() => {
+      setScroll(9000);
+      vi.advanceTimersByTime(400);
+      window.history.replaceState(null, "", priceDescList.base);
+    });
+    rerender(priceDescList);
+    expect(result.current.items.map((item) => item.id)).toEqual(["new-1", "new-2"]);
+    expect(result.current.total).toBe(30);
+    expect(result.current.hasMore).toBe(true);
+    expect(result.current.loading).toBe(false);
+    expect(result.current.failed).toBe(false);
+    expect(result.current.manualOnly).toBe(false);
+    expect(result.current.nextHref).toBe("/results?q=air+fryer&sort=price_desc&page=2");
+    // A new list starts where a fresh load of its address starts.
+    expect(scrollY).toBe(0);
+    vi.unstubAllGlobals();
+  });
+
+  it("aborts the old list's in-flight batch so it cannot append or rewrite the address", async () => {
+    let release: ((value: unknown) => void) | undefined;
+    const fetchMock = vi.fn(
+      (_url: string, init: { signal?: AbortSignal }) =>
+        new Promise((resolve) => {
+          expect(init.signal).toBeInstanceOf(AbortSignal);
+          release = resolve;
+        }),
+    );
+    vi.stubGlobal("fetch", fetchMock);
+    const { result, rerender } = mountList(priceList);
+    act(() => {
+      result.current.loadMore();
+    });
+    expect(result.current.loading).toBe(true);
+    const signal = fetchMock.mock.calls[0][1].signal as AbortSignal;
+    window.history.replaceState(null, "", priceDescList.base);
+    rerender(priceDescList);
+    expect(signal.aborted).toBe(true);
+    expect(result.current.loading).toBe(false);
+    await act(async () => {
+      release?.({
+        ok: true,
+        json: async () => ({ items: [{ id: "stale" }], loadedThrough: 2, hasMore: true, total: 9 }),
+      });
+      await Promise.resolve();
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+    expect(result.current.items.map((item) => item.id)).toEqual(["new-1", "new-2"]);
+    expect(result.current.total).toBe(30);
+    const address = new URL(window.location.href);
+    expect(address.searchParams.get("sort")).toBe("price_desc");
+    expect(address.searchParams.get("page")).toBeNull();
+    vi.unstubAllGlobals();
+  });
+
+  it("keeps the appended batches when only the page (not the identity) changes", async () => {
+    const fetchMock = vi.fn(async () => ({
+      ok: true,
+      json: async () => ({ items: [{ id: "card-2" }], loadedThrough: 2, hasMore: false, total: 2 }),
+    }));
+    vi.stubGlobal("fetch", fetchMock);
+    const { result, rerender } = mountList({
+      ...priceList,
+      items: [{ id: "card-1" }],
+      total: 2,
+    });
+    await act(async () => {
+      result.current.loadMore();
+      await Promise.resolve();
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+    expect(result.current.items.map((item) => item.id)).toEqual(["card-1", "card-2"]);
+    rerender({ ...priceList, items: [{ id: "card-1" }], total: 2, hasMore: true, page: 2 });
+    expect(result.current.items.map((item) => item.id)).toEqual(["card-1", "card-2"]);
+    vi.unstubAllGlobals();
+  });
+});

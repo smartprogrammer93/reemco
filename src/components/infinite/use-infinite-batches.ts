@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { RefObject } from "react";
 import { formatInt } from "@/components/ds/format";
 
@@ -19,6 +19,17 @@ import { formatInt } from "@/components/ds/format";
  * put back once those batches have painted. No clock, no locale formatting
  * and no random value is read during render, so hydration cannot disagree
  * with the server.
+ *
+ * A list's identity is its base address — everything in the URL except
+ * `page` (query, sort, filters, category). A sort or filter control navigates
+ * with `router.push`, which keeps this component mounted, so the server's new
+ * first batch arrives as changed props rather than a new mount. When that
+ * identity changes the pager adopts the new server batch (items, total,
+ * loaded-through, auto-load budget, endpoint), aborts the batch still in
+ * flight for the old list so it can never append to the new one, and puts the
+ * shopper at the top of the new list — the same place a fresh load of the
+ * address starts. The Back-restore effect stays mount-only, so returning from
+ * a product page still restores the shopper's place.
  */
 
 export const MAX_AUTO_LOADS = 4;
@@ -132,6 +143,11 @@ function pageHref(baseHref: string, page: number): string {
   return `${url.pathname}${url.search}`;
 }
 
+/** Layout timing on the client, plain effect during the server render (which
+ *  has no layout to read and would warn about `useLayoutEffect`). */
+const useIsomorphicLayoutEffect =
+  typeof window !== "undefined" ? useLayoutEffect : useEffect;
+
 export function useInfiniteBatches<T>(options: Options<T>): InfiniteBatches<T> {
   const {
     initialItems,
@@ -152,6 +168,11 @@ export function useInfiniteBatches<T>(options: Options<T>): InfiniteBatches<T> {
   const [loadedThrough, setLoadedThrough] = useState(initialPage);
   const [announcement, setAnnouncement] = useState("");
   const [rebuilding, setRebuilding] = useState(false);
+  // The identity the current state belongs to: the base address without
+  // `page`. Kept in state so a changed identity can reset the list during
+  // render (React's "adjust state when a prop changes" pattern), which keeps
+  // the old sort/filter batch from ever painting against the new address.
+  const [activeBase, setActiveBase] = useState(baseHref);
 
   const loadingRef = useRef(false);
   const loadingPromiseRef = useRef<Promise<void> | null>(null);
@@ -164,13 +185,66 @@ export function useInfiniteBatches<T>(options: Options<T>): InfiniteBatches<T> {
   const localeRef = useRef(locale);
   const sentinelRef = useRef<HTMLDivElement | null>(null);
   const settledScrollRef = useRef(0);
+  /** Bumped on every identity reset: a batch started under an older number
+   *  must not touch state, the address or the loading flag. */
+  const generationRef = useRef(0);
+  const abortRef = useRef<AbortController | null>(null);
+  const aliveRef = useRef(true);
 
+  // Reset the rendered list during render (React's "adjust state when a prop
+  // changes" pattern), so the old sort/filter batch never paints against the
+  // new address. Refs are the async path's memory, not render input, so they
+  // are reset in the layout effect below instead.
+  if (activeBase !== baseHref) {
+    setActiveBase(baseHref);
+    setItems(initialItems);
+    setTotal(initialTotal);
+    setLoading(false);
+    setFailed(false);
+    setHasMore(initialHasMore);
+    setAutoLoads(0);
+    setLoadedThrough(initialPage);
+    setAnnouncement("");
+    setRebuilding(false);
+  }
+
+  // Leaving the grid (a different route) must not let a late batch touch a
+  // list that is no longer mounted, or rewrite an address it no longer owns.
   useEffect(() => {
+    aliveRef.current = true;
+    return () => {
+      aliveRef.current = false;
+      abortRef.current?.abort();
+    };
+  }, []);
+
+  // Keep the async path's memory on the current identity. On a changed
+  // identity the new list owns the screen: drop the old batch bookkeeping,
+  // abort its in-flight fetch so it can never append or rewrite the address,
+  // and start where a fresh load of the new address starts — at the top.
+  // Layout timing, so the old list's deep scroll offset never paints against
+  // the shorter new list; on mount nothing is reset, which leaves the
+  // Back-restore path (below) free to put the shopper back where they were.
+  const previousBaseRef = useRef(baseHref);
+  useIsomorphicLayoutEffect(() => {
     idOfRef.current = idOf;
     endpointRef.current = endpoint;
     baseHrefRef.current = baseHref;
     localeRef.current = locale;
-  });
+    const changed = previousBaseRef.current !== baseHref;
+    previousBaseRef.current = baseHref;
+    if (!changed) return;
+    generationRef.current += 1;
+    abortRef.current?.abort();
+    abortRef.current = null;
+    loadingRef.current = false;
+    loadingPromiseRef.current = null;
+    loadedThroughRef.current = initialPage;
+    hasMoreRef.current = initialHasMore;
+    autoLoadsRef.current = 0;
+    window.scrollTo(0, 0);
+    settledScrollRef.current = 0;
+  }, [baseHref, endpoint, idOf, locale, initialPage, initialHasMore]);
 
   const manualOnly = autoLoads >= MAX_AUTO_LOADS || failed;
 
@@ -183,6 +257,9 @@ export function useInfiniteBatches<T>(options: Options<T>): InfiniteBatches<T> {
     loadingRef.current = true;
     setLoading(true);
     setFailed(false);
+    const generation = generationRef.current;
+    const controller = new AbortController();
+    abortRef.current = controller;
     const next = loadedThroughRef.current + 1;
     const run = (async () => {
       try {
@@ -191,9 +268,14 @@ export function useInfiniteBatches<T>(options: Options<T>): InfiniteBatches<T> {
         const response = await fetch(url.toString(), {
           headers: { accept: "application/json" },
           credentials: "same-origin",
+          signal: controller.signal,
         });
         if (!response.ok) throw new Error(`HTTP ${response.status}`);
         const payload = (await response.json()) as Partial<BatchPayload<T>>;
+        // The identity changed (or the grid unmounted) while this batch was in
+        // flight: the list on screen is a different one, so leave it alone —
+        // and never rewrite its address with this old batch's `page`.
+        if (!aliveRef.current || generation !== generationRef.current) return;
         const batch = Array.isArray(payload.items) ? payload.items : [];
         // Defensive dedupe on the catalog identity: even a tie-heavy sort can
         // never paint the same card twice across batches.
@@ -232,11 +314,16 @@ export function useInfiniteBatches<T>(options: Options<T>): InfiniteBatches<T> {
           setAutoLoads(autoLoadsRef.current);
         }
       } catch {
+        // An abort is not a failure: the list was reset or the grid left.
+        if (!aliveRef.current || generation !== generationRef.current) return;
         setFailed(true);
       } finally {
-        loadingRef.current = false;
-        loadingPromiseRef.current = null;
-        setLoading(false);
+        if (generation === generationRef.current) {
+          loadingRef.current = false;
+          loadingPromiseRef.current = null;
+          setLoading(false);
+        }
+        if (abortRef.current === controller) abortRef.current = null;
       }
     })();
     loadingPromiseRef.current = run;
@@ -272,7 +359,9 @@ export function useInfiniteBatches<T>(options: Options<T>): InfiniteBatches<T> {
     return () => {
       cancelled = true;
     };
-  }, [loadMore]);
+    // A changed identity cancels a rebuild still running for the old list;
+    // the new address starts at page 1, so there is nothing to rebuild.
+  }, [loadMore, baseHref]);
 
   // Back from a product page: the server already reproduced the same loaded
   // list from `?page=N`, but the browser's own restoration clamps to the
