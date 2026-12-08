@@ -515,7 +515,12 @@ export interface ImageBatchResult {
   pending: number;
 }
 
-/** Claim up to `batchSize` pending rows for this worker. */
+/**
+ * Claim up to `batchSize` pending rows for this worker. A row that has already
+ * been tried goes behind every row that has not: an edge having a bad minute
+ * (Alpha Store's 502s) must not keep re-serving its own retries ahead of
+ * another retailer's photos, or that retailer never gets a turn.
+ */
 export async function claimPendingImages(
   db: CatalogDb,
   batchSize: number,
@@ -529,7 +534,7 @@ export async function claimPendingImages(
           select id from images
            where status = 'pending'
              and (claimed_at is null or claimed_at < now() - ($2 || ' minutes')::interval)
-           order by position asc, created_at asc
+           order by attempts asc, position asc, created_at asc
            limit $1
            for update skip locked
         )

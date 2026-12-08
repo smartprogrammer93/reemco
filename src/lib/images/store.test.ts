@@ -417,4 +417,16 @@ describe("P1.6 — the claim is a lease, so a row is never downloaded twice at o
     const second = await claimPendingImages(db, 10);
     expect(second).toHaveLength(0);
   });
+
+  it("a row that already spent an attempt goes behind a row that has not", async () => {
+    const retried = await addImage("https://www.alphastore.com.kw/wp-content/uploads/2019/08/a.jpg");
+    await db.query("update images set attempts = 1 where id = $1", [retried]);
+    const fresh = await addImage("https://www.ikea.com/kw/en/images/products/b_s5.jpg");
+    const claimed = await claimPendingImages(db, 1);
+    expect(claimed).toHaveLength(1);
+    expect(claimed[0].id).toBe(fresh);
+    // The retried row is still pending, not lost.
+    const row = await db.query<{ status: string }>("select status from images where id = $1", [retried]);
+    expect(row.rows[0].status).toBe("pending");
+  });
 });
