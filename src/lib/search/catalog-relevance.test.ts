@@ -180,6 +180,57 @@ describe("card-level query relevance", () => {
       categorySlug: "gaming",
       priceKwd: "155.000",
     });
+
+    await write({
+      externalId: "bed-sheet",
+      sourceUrl: "https://blink.com.kw/products/bed-sheet",
+      title: "Fashion (T) Plain Fitted Bed Sheet White",
+      brand: "Fashion",
+      categorySlug: "home",
+      priceKwd: "3.900",
+    });
+    await write({
+      externalId: "bed-frame",
+      sourceUrl: "https://blink.com.kw/products/bed-frame",
+      title: "Släkt Bed frame with slatted bed base",
+      brand: "IKEA",
+      categorySlug: "home",
+      priceKwd: "79.000",
+    });
+
+    await write({
+      externalId: "sofa-side-table",
+      sourceUrl: "https://blink.com.kw/products/sofa-side-table",
+      title: "3 Layer Side Table for Living Room Sofa Side Table With Open Storage",
+      brand: "Generic",
+      categorySlug: "home",
+      priceKwd: "12.900",
+    });
+    await write({
+      externalId: "corner-sofa",
+      sourceUrl: "https://blink.com.kw/products/corner-sofa",
+      title: "Söderhamn Corner sofa, 3-seat",
+      brand: "IKEA",
+      categorySlug: "home",
+      priceKwd: "289.000",
+    });
+
+    await write({
+      externalId: "puck-thick-cream",
+      sourceUrl: "https://blink.com.kw/products/puck-thick-cream",
+      title: "Puck Thick Cream 125 ML",
+      brand: "Puck",
+      categorySlug: "grocery",
+      priceKwd: "0.750",
+    });
+    await write({
+      externalId: "nivea-moisturiser",
+      sourceUrl: "https://blink.com.kw/products/nivea-moisturiser",
+      title: "Nivea Soft Light Moisturiser Cream Tube 75 ML",
+      brand: "Nivea",
+      categorySlug: "beauty",
+      priceKwd: "2.100",
+    });
   }, 120_000);
 
   afterAll(async () => {
@@ -238,5 +289,23 @@ describe("card-level query relevance", () => {
     expect(result.products[0]?.titleEn).not.toMatch(/Soundbar/i);
     expect(result.products[1]?.titleEn).toMatch(/LG.*OLED.*TV/i);
     expect(result.products.some((product) => /Monitor/i.test(product.titleEn))).toBe(false);
+  });
+
+  it("answers 'bed' with a bed, not a bed sheet", async () => {
+    const result = await searchCatalog(catalog.db, { query: "bed", now: NOW });
+    expect(result.products[0]?.titleEn).toMatch(/Bed frame/i);
+    expect(result.products.some((product) => /Bed Sheet/i.test(product.titleEn))).toBe(false);
+  });
+
+  it("answers 'sofa 3 seater' with the sofa, not a sofa side table", async () => {
+    const result = await searchCatalog(catalog.db, { query: "sofa 3 seater", now: NOW });
+    expect(result.products[0]?.titleEn).toMatch(/Corner sofa/i);
+    expect(result.products.some((product) => /Side Table/i.test(product.titleEn))).toBe(false);
+  });
+
+  it("answers 'مرطب' (moisturiser) with a beauty cream, not cooking cream", async () => {
+    const result = await searchCatalog(catalog.db, { query: "مرطب", now: NOW });
+    expect(result.products[0]?.titleEn).toMatch(/Moisturiser/i);
+    expect(result.products.some((product) => /Puck Thick Cream/i.test(product.titleEn))).toBe(false);
   });
 });

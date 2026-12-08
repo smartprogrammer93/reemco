@@ -83,6 +83,23 @@ const CLASS_CONFLICT_RULES: readonly ClassConflictRule[] = [
       /\b(?:cleaners?|cleaning|shampoo|washers?|wash|removers?|stain|spray|foam|solution|powder|deodorizer)\b/i.test(title),
   },
   {
+    terms: ["bed"],
+    categories: ["home"],
+    // A bed sheet, bed cover or bed pad is linen for the bed, not the bed.
+    // A "Bed frame with slatted bedbase" and a "Double Bed Without Sleeping
+    // Pad" keep their bed noun.
+    conflict: (title) =>
+      /\bbed\s?side\b/i.test(title) ||
+      /\bbed\s+(?:sheets?|covers?|linens?|spreads?|skirts?|pads?|pillows?|toppers?|dings?)\b/i.test(title) ||
+      /\bunderpads?\b/i.test(title),
+  },
+  {
+    terms: ["sofa", "couch", "sectional", "loveseat"],
+    categories: ["home"],
+    conflict: (title) =>
+      /\b(?:sofa|couch|sectional|loveseat)\s+(?:side\s+)?tables?\b/i.test(title),
+  },
+  {
     terms: ["rice"],
     categories: ["grocery"],
     conflict: (title) => /\brice\s+(?:cookers?|steamers?|washers?)\b/i.test(title),
@@ -93,6 +110,12 @@ const CLASS_CONFLICT_RULES: readonly ClassConflictRule[] = [
     conflict: (title) =>
       /\bwater\s*(?:flossers?|dispensers?|filters?|purifiers?|heaters?|coolers?|boilers?|pumps?|softeners?|fountains?|brush|colors?|colours?|cakes?)\b/i.test(title) ||
       /waterwipes/i.test(title),
+  },
+  {
+    terms: ["cream"],
+    categories: ["beauty"],
+    conflict: (title) =>
+      /\b(?:cooking|whipping|sour|heavy|fresh|ice|condensed)\s+cream\b/i.test(title),
   },
 ];
 
