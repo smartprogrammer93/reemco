@@ -50,13 +50,13 @@ export const CURATED_BRANDS: readonly string[] = [
   "Apple", "Samsung", "Sony", "Bose", "JBL", "Sennheiser", "Anker", "Xiaomi",
   "Huawei", "Honor", "Oppo", "Vivo", "Realme", "Nothing", "Google", "Microsoft",
   "Dell", "HP", "Lenovo", "Asus", "Acer", "LG", "Toshiba", "Philips",
-  "Panasonic", "Hisense", "TCL", "Sharp", "Fujifilm", "Dyson", "Braun", "Black+Decker",
+  "Panasonic", "Hisense", "TCL", "Sharp", "Fujifilm", "Dyson", "Braun",
   "DeLonghi", "Nespresso", "Tefal", "Kenwood", "Electrolux",
   "Araree", "RINGKE", "PanzerGlass",
   // Gaming peripherals Quadra Stores carries (REEA-487 brand audit).
   "Razer", "SteelSeries", "Logitech", "Corsair",
   // Desk/display brands from the same audit (fills the list to the cap).
-  "PNY", "BenQ",
+  "PNY", "Keychron", "BenQ",
   // Grocery / household (Sultan Center)
   "Almarai", "Al Safi", "Tamanies", "Nada", "Inver", "Cowbell", "Lipton",
   "Nescafe", "Nestle", "Kellogg's", "Nature Valley", "Coca-Cola", "Pepsi",
