@@ -50,7 +50,9 @@ function blinkFetch(options: { honorPrice?: string; failPages?: boolean; blockPa
     if (options.failPages && url.includes("/products.json")) {
       return new Response("boom", { status: 503 });
     }
-    if (options.blockPages && url.includes("/products.json")) {
+    // The page JSON and the per-product detail are both behind the same edge,
+    // so a blocked store answers 403 on either hop.
+    if (options.blockPages && (url.includes("/products.json") || url.includes("/products/"))) {
       return new Response("blocked", { status: 403 });
     }
     if (url.includes("/products.json")) {
@@ -361,7 +363,9 @@ describe("ingest worker", () => {
     });
 
     const retailer = await db.query<{ id: string }>("select id from retailers where slug = 'blink'");
-    const products = await db.query<{ id: string }>("select id from products order by id limit 3");
+    const products = await db.query<{ id: string }>(
+      "select p.id from products p join offers o on o.product_id = p.id where o.in_stock group by p.id order by p.id limit 3",
+    );
     expect(products.rows.length).toBeGreaterThan(1);
     for (const product of products.rows) {
       await db.query(
