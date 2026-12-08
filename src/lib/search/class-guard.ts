@@ -87,10 +87,10 @@ const CLASS_CONFLICT_RULES: readonly ClassConflictRule[] = [
     categories: ["home"],
     // A bed sheet, bed cover or bed pad is linen for the bed, not the bed.
     // A "Bed frame with slatted bedbase" and a "Double Bed Without Sleeping
-    // Pad" keep their bed noun.
+    // Pad" keep their bed noun. "Shee" is the catalog's own truncated title.
     conflict: (title) =>
       /\bbed\s?side\b/i.test(title) ||
-      /\bbed\s+(?:sheets?|covers?|linens?|spreads?|skirts?|pads?|pillows?|toppers?|dings?)\b/i.test(title) ||
+      /\bbed\s+(?:sheets?|shee|covers?|linens?|spreads?|skirts?|pads?|pillows?|toppers?|dings?)\b/i.test(title) ||
       /\bunderpads?\b/i.test(title),
   },
   {

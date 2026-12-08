@@ -190,6 +190,14 @@ describe("card-level query relevance", () => {
       priceKwd: "3.900",
     });
     await write({
+      externalId: "bed-shee-typo",
+      sourceUrl: "https://blink.com.kw/products/bed-shee-typo",
+      title: "Cannon Queen-Size Fitted Plain Bed Shee White",
+      brand: "Cannon",
+      categorySlug: "home",
+      priceKwd: "6.900",
+    });
+    await write({
       externalId: "bed-frame",
       sourceUrl: "https://blink.com.kw/products/bed-frame",
       title: "Släkt Bed frame with slatted bed base",
@@ -295,6 +303,7 @@ describe("card-level query relevance", () => {
     const result = await searchCatalog(catalog.db, { query: "bed", now: NOW });
     expect(result.products[0]?.titleEn).toMatch(/Bed frame/i);
     expect(result.products.some((product) => /Bed Sheet/i.test(product.titleEn))).toBe(false);
+    expect(result.products.some((product) => /Bed Shee\b/i.test(product.titleEn))).toBe(false);
   });
 
   it("answers 'sofa 3 seater' with the sofa, not a sofa side table", async () => {
