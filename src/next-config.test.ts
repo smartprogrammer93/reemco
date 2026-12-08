@@ -108,9 +108,10 @@ describe("REEA-1395 external stylesheet delivery", () => {
     // the cascade matches the pre-1395 document (surfaces < globals).
     const surfaceRoutes = [
       // The rebuilt home and category pages ship globals.css only
-      // (REEA-1796, REEA-1799); their assertions live in
+      // (REEA-1796, REEA-1799), and the catalog PDP matches no surfaces.css
+      // rule (CSS coverage of the served page: 69 B of 51 KB), so it ships
+      // globals.css alone too; those assertions live in
       // reea1286-css-split.test.ts.
-      "src/app/product/[productId]/page.tsx",
       "src/app/product/loading.tsx",
       "src/app/about/page.tsx",
       "src/app/privacy/page.tsx",
