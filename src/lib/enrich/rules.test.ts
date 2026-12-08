@@ -339,6 +339,17 @@ describe("measured sample classes", () => {
     expect(categoryFromTitle("Basic Cotton Hoodie")).toBe("home");
   });
 
+  it("places the next fresh-sample classes and keeps appliance bundles unflagged", () => {
+    expect(categoryFromTitle("Black+Decker Juice Extractor 400 w 2 Speeds 1.3L")).toBe("appliances");
+    expect(categoryFromTitle("Black One Shoulder Top by The Loft")).toBe("home");
+    expect(categoryFromTitle("Sumo Insect Killer 20 w - Sik - 205B")).toBe("home");
+    expect(categoryFromTitle("Terminator Voltage Tester Tnt 202 l")).toBe("home");
+    expect(categoryFromTitle("Apple Pro Stand (for 32\" Xdr display)")).toBe("gaming");
+    expect(isAccessoryForCategory("Orca Stand Blender 1.5 Liter 500 w", "appliances")).toBe(false);
+    expect(isAccessoryForCategory("Sades Gale Spill Proof Gaming Mousepad SA-P10", "gaming")).toBe(true);
+    expect(isAccessoryForCategory("Gamertek 9 in 1 Starter Kit for Nintendo Switch 2", "gaming")).toBe(true);
+  });
+
   it("normalises the measured Black+Decker retailer spellings to one brand", () => {
     expect(resolveProductBrand({ title: "Black+Decker Steam Iron", brandField: "Blk N Deck" }).brand).toBe("Black+Decker");
     expect(resolveProductBrand({ title: "Black & Decker Pressure Washer", brandField: null }).brand).toBe("Black+Decker");
