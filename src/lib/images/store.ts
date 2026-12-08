@@ -236,8 +236,12 @@ export async function fetchImageBytes(
       continue;
     }
     if (response.status !== 200) {
-      await response.body?.cancel().catch(() => {});
-      throw new ImageStoreError(`http-${response.status}`);
+      // Keep a short, sanitized snippet of the refusal next to the status so a
+      // blocked retailer says why (Cloudflare's block page, a WAF rule, a
+      // plain 404) instead of only a number.
+      const body = await response.text().catch(() => "");
+      const snippet = body.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim().slice(0, 100);
+      throw new ImageStoreError(snippet ? `http-${response.status}|${snippet}` : `http-${response.status}`);
     }
     const declared = (response.headers.get("content-type") ?? "").split(";")[0].trim().toLowerCase();
     const bytes = await readCapped(response, maxBytes);
@@ -489,7 +493,7 @@ export async function requeueTransientImageFailures(
         select id from images
          where status = 'failed'
            and (requeued_at is null or requeued_at < now() - ($2 || ' minutes')::interval)
-           and last_error ~ '^(http-(403|408|425|429|5[0-9][0-9])|timeout|network|empty-body|not-a-public-https-url)$'
+           and last_error ~ '^(http-(403|408|425|429|5[0-9][0-9])(\|[^|]*)?|timeout|network|empty-body|not-a-public-https-url)$'
          order by requeued_at asc nulls first
          limit $1
          for update skip locked

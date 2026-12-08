@@ -312,6 +312,23 @@ describe("P1.6 — a broken source fails loudly and is retried a bounded number 
     expect(result.stored).toBe(1);
   });
 
+  it("records the edge's refusal text next to the status", async () => {
+    const imageId = await addImage("https://images.example.net/blocked.jpg");
+    const body = "<html><body><h1>Attention Required! | Cloudflare</h1></body></html>";
+    await processPendingImages(db, {
+      batchSize: 5,
+      dir,
+      fetchImpl: async () =>
+        new Response(body, { status: 403, headers: { "content-type": "text/html" } }),
+      resolve: publicResolver,
+    });
+    const row = await db.query<{ last_error: string }>(
+      "select last_error from images where id = $1",
+      [imageId],
+    );
+    expect(row.rows[0].last_error).toBe("http-403|Attention Required! | Cloudflare");
+  });
+
   it("stores a real photo whose CDN labels it application/octet-stream", async () => {
     const imageId = await addImage("https://media.6media.me/media/catalog/product/octet.png");
     const result = await processPendingImages(db, {
