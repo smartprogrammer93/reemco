@@ -748,6 +748,47 @@ describe("reviewer sample classes", () => {
       "Long Sleeve Fur Hoodie Jacket - Navy - Bp M8343",
     );
   });
+
+  it("places the seventh-review long tail", () => {
+    expect(
+      categoryFromTitle("Babyliss Hair Dryer with Diffuser With Fast-Protect Drying, 2100 w"),
+    ).toBe("appliances");
+    expect(categoryFromTitle("Water Jet Steam Mop")).toBe("home");
+    expect(categoryFromTitle("Energizer Vision Head Light")).toBe("home");
+    expect(categoryFromTitle("Vileda Extra Soft Ironing Board Cover, 125 x 46 cm")).toBe("home");
+    expect(categoryFromTitle("Refy Tinted Lip Gloss")).toBe("beauty");
+    expect(categoryFromTitle("Olaplex No.7 Bond Oil")).toBe("beauty");
+    expect(categoryFromTitle("Sinarline Register Book A4 2QR")).toBe("home");
+    expect(categoryFromTitle("Maxiplus Syrup 100 ML")).toBe("pharmacy");
+    expect(
+      categoryFromTitle("Johnson's Vita-Rich Revitalizing Body Wash With Aloe Vera & Vitamin E"),
+    ).toBe("beauty");
+    expect(categoryFromTitle("J5create JDSH814 8K HDMI 2.1 4-Way Splitter")).toBe("tv");
+    expect(isAccessoryForCategory("J5create JDSH814 8K HDMI 2.1 4-Way Splitter", "tv")).toBe(true);
+    expect(
+      enrich({
+        title: "Felix As Good As It Looks Sardine in Jelly Adult",
+        retailerSlug: "sultan-center",
+        sourceCategory: "cat-food",
+      }).category,
+    ).toBe("home");
+    expect(
+      enrich({
+        title: "Whiskas Bites Chicken In Sauce",
+        retailerSlug: "sultan-center",
+        sourceCategory: "cat-food",
+      }).category,
+    ).toBe("home");
+    expect(
+      isAccessoryForCategory(
+        "Apple iPhone 18 Pro Max 512 GB + iPhone 18 Pro Max Silicone MagSafe Case",
+        "phones",
+      ),
+    ).toBe(false);
+    expect(
+      isAccessoryForCategory("PanzerGlass Bundle Protection 3 in 1 For iPhone 17 Pro Max", "phones"),
+    ).toBe(true);
+  });
 });
 
 describe("enrichItem", () => {
