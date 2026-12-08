@@ -30,7 +30,7 @@ describe("REEA-1802 mobile LCP and catalog cache gates", () => {
   });
 
   it("keeps the LCP budget, method and surfaces in the script", () => {
-    expect(lcp).toMatch(/LCP_BUDGET_MS \?\? 2500/);
+    expect(lcp).toMatch(/LCP_BUDGET_MS \?\? 2000/);
     expect(lcp).toMatch(/LCP_RUNS \?\? 5/);
     expect(lcp).toContain('name: "home", path: "/"');
     expect(lcp).toContain('name: "results"');
@@ -53,7 +53,7 @@ describe("REEA-1802 mobile LCP and catalog cache gates", () => {
 
   it("publishes the LCP budget, method and live measurement command in README", () => {
     expect(readme).toContain("npm run lcp");
-    expect(readme).toContain("2,500 ms");
+    expect(readme).toContain("2,000 ms");
     expect(readme).toContain("375×812");
     expect(readme).toContain("Fast 4G");
     expect(readme).toContain("4× CPU");

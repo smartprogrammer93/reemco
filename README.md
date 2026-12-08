@@ -149,7 +149,7 @@ There is exactly one deploy path: push to `main` and let
    surfaces in Chromium at 375×812 with Fast 4G emulation (1.6 Mbps down /
    750 kbps up / 150 ms RTT) and 4× CPU throttle, five fresh-context runs per
    surface, and fails when the p75 largest-contentful-paint exceeds
-   **2,500 ms**. The local build measures the checked-out tree as a regression
+   **2,000 ms** (the plan §1 Week 10 target). The local build measures the checked-out tree as a regression
    tripwire; the live p75 is measured on the box with
    `node scripts/lcp-gate.mjs --base https://<host> --runs 5` and posted on the
    performance ticket. `npm run page-weight` and `npm run lcp` are the two

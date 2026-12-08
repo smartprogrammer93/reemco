@@ -45,9 +45,11 @@ const RESULT_FILE = process.env.LCP_RESULT_FILE ?? path.join(REPO_ROOT, "lcp-res
 
 /**
  * Published ceiling. Keep in sync with README > Deploy gate — mobile LCP.
- * 2,500 ms is the plan §1 / §5.1 acceptance target for the new UI at 375 px.
+ * 2,000 ms is the plan §1 Week 10 acceptance target for the new UI at 375 px
+ * (the Phase-2 gate used 2,500 ms; REEA-1860 aligns the tripwire with the
+ * phase gate that actually ships).
  */
-export const BUDGET_MS = Number(process.env.LCP_BUDGET_MS ?? 2500);
+export const BUDGET_MS = Number(process.env.LCP_BUDGET_MS ?? 2000);
 export const RUNS = Number(process.env.LCP_RUNS ?? 5);
 
 const SURFACES = [
