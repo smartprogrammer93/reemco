@@ -70,6 +70,24 @@ describe("aivi parse", () => {
     expect(parseAiviHits(null, options)).toHaveLength(0);
   });
 
+  it("reads a record whose price is one object instead of the per-country array", () => {
+    const items = parseAiviHits(fixture("price-object.json"), options);
+    expect(items).toHaveLength(1);
+    expect(items[0].externalId).toBe("691306");
+    expect(items[0].title).toBe('"Jordan" Short Sleeve T-Shirt - Black');
+    expect(items[0].priceKwd).toBe("159.000");
+    expect(items[0].inStock).toBe(false);
+    expect(items[0].imageUrls[0]).toContain("media.6thstreet.com");
+  });
+
+  it("parses a page that mixes the array and the object price shapes", () => {
+    const arrayHit = (fixture("index.json") as { hits: unknown[] }).hits[0];
+    const objectHit = (fixture("price-object.json") as { hits: unknown[] }).hits[0];
+    const items = parseAiviHits({ nbHits: 2, hits: [arrayHit, objectHit] }, options);
+    expect(items.map((item) => item.externalId)).toEqual(["699582", "691306"]);
+    expect(items[1].priceKwd).toBe("159.000");
+  });
+
   it("parses a single object read for the hourly refresh", () => {
     const hit = (fixture("index.json") as { hits: unknown[] }).hits[0];
     const item = parseAiviProduct(hit, options);

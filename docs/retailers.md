@@ -278,7 +278,9 @@ Source notes:
   attribute so every offer stays traceable.
 - **AIVI:** the KW index is the one the Kuwait storefront's own search and
   listing pages call. The AE/SA indices carry AED/SAR, and a record priced in
-  another currency is rejected instead of converted. The variant barcodes in
+  another currency is rejected instead of converted. The index publishes
+  `price` both as a per-country array and, on some records, as a single object
+  (`objectID 691306`); both shapes are parsed. The variant barcodes in
   `simple_products` are stored as GTINs only when the check digit validates;
   the shop SKU stays a global MPN when it looks like a manufacturer style code.
 - **Ooredoo Kuwait:** the listing cards show the monthly instalment (`KD 35
@@ -286,7 +288,11 @@ Source notes:
   the offer price. The product page's own `pprice_gtm` is the outright cash
   price; a page without it (a plan or a service) is skipped. An instalment is
   kept as an `Installment` attribute only when the same product id publishes
-  one, so the outright price and the plan price never mix into best price.
+  one, so the outright price and the plan price never mix into best price. The
+  sitemap also lists landing pages (`plans.html`, `cash.html`,
+  `vouchers-streaming.html`, …) that carry `name_gtm`/`pprice_gtm` for one
+  featured item; only a page with the product media gallery is an offer, so
+  those pages cannot become image-less pseudo-offers.
 
 ### Post-launch blocks
 

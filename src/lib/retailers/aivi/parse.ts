@@ -29,7 +29,8 @@ interface AiviHit {
   url?: string;
   sku?: string;
   objectID?: string;
-  price?: Array<Record<string, AiviPrice>>;
+  /** The index publishes this field both as a per-country array and as one object. */
+  price?: Array<Record<string, AiviPrice>> | Record<string, AiviPrice>;
   image_url?: string;
   gallery_images?: string[];
   images_data?: Record<string, string>;
@@ -53,9 +54,16 @@ function money(value: unknown): string | null {
   return kwdOfNumber(value);
 }
 
-/** The KWD entry of the index's per-country price array. */
+/** The index publishes the price as a per-country array on most records and as one object on others. */
+function priceEntries(price: AiviHit["price"]): Array<Record<string, AiviPrice>> {
+  if (Array.isArray(price)) return price.filter((entry) => entry && typeof entry === "object");
+  if (price && typeof price === "object") return [price];
+  return [];
+}
+
+/** The KWD entry of the index's per-country price field. */
 function kwdPrice(hit: AiviHit): { price: string; wasPrice?: string } | null {
-  for (const entry of hit.price ?? []) {
+  for (const entry of priceEntries(hit.price)) {
     const kwd = entry?.KWD;
     if (!kwd) continue;
     const price = money(kwd["6s_special_price"]) ?? money(kwd.default);

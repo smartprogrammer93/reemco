@@ -1,0 +1,112 @@
+{
+ "nbHits": 1,
+ "hits": [
+  {
+   "name": "\"Jordan\" Short Sleeve T-Shirt - Black",
+   "url": "https://en-kw.6thstreet.com/jordan-short-sleeve-t-shirt-black.html",
+   "visibility_search": 1,
+   "visibility_catalog": 1,
+   "type_id": "configurable",
+   "description": "Black in color, this T-shirt by Nike will keep you fresh and dry while training. Featuring a knitted design with ribbed crew neckline and half sleeves, it is decorated with a chic graphic logo print. Tailored in regular fit from a blend of cotton, it will go well with matching shorts or track pants and running shoes.",
+   "ordered_qty": 23,
+   "rating_summary": "",
+   "categories": {
+    "level0": [
+     "Men",
+     "Nike",
+     "50% Off Men Sports",
+     "Black Friday"
+    ],
+    "level1": [
+     "Men /// Clothing",
+     "Black Friday /// Men",
+     "Men /// Outlet"
+    ],
+    "level2": [
+     "Men /// Clothing /// Tops & T shirts"
+    ]
+   },
+   "categories_without_path": [
+    "Clothing",
+    "Tops & T shirts",
+    "Nike",
+    "50% Off Men Sports",
+    "Men",
+    "Black Friday",
+    "Outlet"
+   ],
+   "categoryIds": [
+    "67",
+    "69",
+    "113",
+    "244",
+    "2513",
+    "2154",
+    "2156",
+    "1514"
+   ],
+   "thumbnail_url": "https://media.6thstreet.com/media/catalog/product/cache/small_image/311x348/14265647e4b321f28f67b7540242ee20/n/i/nike908017-010-black-white-760x850.jpg",
+   "image_url": "//media.6thstreet.com/media/catalog/product/cache/image/311x348/beff4985b56e3afdbeabfc89641a4582/n/i/nike908017-010-black-white-760x850.jpg",
+   "in_stock": 0,
+   "stock_qty": 0,
+   "brand_name": "Nike",
+   "color": "Black",
+   "images_data": {
+    "black": "//media.6thstreet.com/media/catalog/product/cache/image/311x348/beff4985b56e3afdbeabfc89641a4582/n/i/nike908017-010-black-white-760x850.jpg"
+   },
+   "sku": "NIKE908017-010-BLACK-WHITE",
+   "price": {
+    "KWD": {
+     "default": 159,
+     "default_formated": "KWD  159.000",
+     "special_from_date": 1515412049,
+     "special_to_date": false
+    }
+   },
+   "created_at": "2018-01-08 11:47:29",
+   "also_available": "NIKE908017-103-WHITE-BLACK,NIKE908017-687-GYM-RED",
+   "news_from_date": "Jan 8, 2018",
+   "news_to_date": "2018-01-23 00:00:00",
+   "material": "",
+   "fit": "No",
+   "colorfamily": "Black",
+   "category_ids": [
+    "69",
+    "113",
+    "244",
+    "2513",
+    "2156",
+    "2154",
+    "1514"
+   ],
+   "discount": 36,
+   "gender": "Men",
+   "size_eu": [
+    "M",
+    "S"
+   ],
+   "size_us": "",
+   "size_uk": "",
+   "dress_length": "",
+   "leg_length": "",
+   "sleeve_length": "Short Sleeve",
+   "neck_line": "Crew Neck",
+   "skirt_length": "",
+   "alternate_name": "\"Jordan\" Short Sleeve T-Shirt - Black",
+   "reviews_count": 0,
+   "gallery_images": [
+    "https://media.6thstreet.com/media/catalog/product/n/i/nike908017-010-black-white-760x850.jpg",
+    "https://media.6thstreet.com/media/catalog/product/n/i/nike908017-010-black-white-760x850-2.jpg",
+    "https://media.6thstreet.com/media/catalog/product/n/i/nike908017-010-black-white-760x850-3.jpg",
+    "https://media.6thstreet.com/media/catalog/product/n/i/nike908017-010-black-white-760x850-4.jpg",
+    "https://media.6thstreet.com/media/catalog/product/n/i/nike908017-010-black-white-760x850-5.jpg"
+   ],
+   "flipimage_url": "https://media.6thstreet.com/media/catalog/product/cache/small_image/311x348/14265647e4b321f28f67b7540242ee20/n/i/nike908017-010-black-white-760x850-2.jpg",
+   "simple_products": [],
+   "toe_shape": null,
+   "heel_height": null,
+   "algoliaLastUpdateAtCET": "2019-02-05 04:48:55",
+   "objectID": "691306"
+  }
+ ]
+}

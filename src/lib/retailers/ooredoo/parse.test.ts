@@ -60,6 +60,14 @@ describe("ooredoo parse", () => {
     expect(fold?.imageUrl).toContain("store.ooredoo.com.kw/media/catalog/product/");
   });
 
+  it("does not turn a landing page's featured item into a pseudo-offer", () => {
+    // vouchers-streaming.html carries name_gtm/pprice_gtm for one featured
+    // item but has no product media gallery, so it is not a product page.
+    const html = fixture("landing.html");
+    expect(html).toContain('name="pprice_gtm"');
+    expect(parseOoredooProductPage(html, { ...options, sourceUrl: "https://store.ooredoo.com.kw/vouchers-streaming.html" })).toBeNull();
+  });
+
   it("returns null for a page without a product name or price", () => {
     expect(parseOoredooProductPage("<html></html>", options)).toBeNull();
   });

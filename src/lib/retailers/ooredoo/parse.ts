@@ -97,8 +97,14 @@ function identitiesOf(html: string, sku: string, cashPrice: string): ProductIden
   return identities;
 }
 
-/** Parse one product page into a catalog item; a plan without a cash price is null. */
+/** Parse one product page into a catalog item; a landing page or a plan is null. */
 export function parseOoredooProductPage(html: string, options: OoredooParseOptions): RawProduct | null {
+  // The sitemap also lists landing pages (`plans.html`, `cash.html`,
+  // `vouchers-streaming.html`, …) that carry `name_gtm`/`pprice_gtm` for one
+  // featured item. Only a product page has the product media gallery, so the
+  // landing pages cannot become image-less pseudo-offers.
+  if (!/<div class="product media"/.test(html)) return null;
+
   const title = field(html, "name_gtm") ?? decodeHtmlEntities(/itemprop="name"[^>]*>([^<]+)</.exec(html)?.[1] ?? "").trim();
   const price = kwdOfNumber(field(html, "pprice_gtm"));
   if (!title || !price) return null;
