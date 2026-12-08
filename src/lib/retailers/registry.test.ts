@@ -87,6 +87,16 @@ describe("Kuwait retailer registry", () => {
     expect(sourceFor("carrefour")).toBeNull();
   });
 
+  it("makes every registered retailer's offer CTA a logged click-out", async () => {
+    // A retailer missing from the click-out allowlist renders a direct link and
+    // its clicks are never logged, so the registry and the allowlist must agree.
+    const { KNOWN_RETAILERS, hostAllowedFor } = await import("@/lib/go");
+    for (const source of registeredSources()) {
+      expect(KNOWN_RETAILERS, `${source.slug} is click-out trackable`).toContain(source.name);
+      expect(hostAllowedFor(source.name, new URL(source.baseUrl).hostname), source.slug).toBe(true);
+    }
+  });
+
   it("declares a store-wide commercial policy on every Wave-1 retailer", () => {
     for (const slug of SLUGS) {
       const source = sourceFor(slug);
