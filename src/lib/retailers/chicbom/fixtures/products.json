@@ -1,0 +1,456 @@
+{
+ "products": [
+  {
+   "id": 9684754661605,
+   "title": "Huda Beauty Pretty Grunge Eyeshadow Palette",
+   "handle": "huda-beauty-pretty-grunge-eyeshadow-palette",
+   "body_html": "<h3><strong>Huda Beauty Pretty Grunge Eyeshadow Palette</strong></h3>\n<p>Express your creativity with the Huda Beauty Pretty Grunge Eyeshadow Palette. Featuring a carefully curated collection of richly pigmented matte, shimmer, metallic, and multidimensional shades, this versatile eyeshadow palette lets you create everything from soft everyday looks to bold, smoky eye makeup. Its smooth, blendable formulas deliver intense color payoff while helping achieve a flawless, long-lasting finish.</p>\n\n<h3><strong>Key Benefits</strong></h3>\n<p>Features a versatile selection of matte, shimmer, metallic, and multidimensional shades</p>\n<p>Highly pigmented formulas for vibrant color payoff</p>\n<p>Smooth, blendable texture for effortless application</p>\n<p>Suitable for natural, smoky, and dramatic eye looks</p>\n<p>Buildable pigmentation for customized intensity</p>\n<p>Helps create seamless color transitions</p>\n<p>Minimal fallout for cleaner makeup application</p>\n<p>Long-lasting formula for extended wear</p>\n<p>Suitable for a variety of skin tones</p>\n<p>Ideal for both beginners and professional makeup artists</p>\n\n<h3><strong>Versatile Color Selection</strong></h3>\n<p>The Pretty Grunge Eyeshadow Palette combines wearable neutrals with deeper statement shades, allowing you to create everything from subtle daytime makeup to bold evening and grunge-inspired eye looks.</p>\n\n<h3><strong>Smooth, Blendable Formula</strong></h3>\n<p>Each eyeshadow is designed to glide effortlessly across the eyelids, blending seamlessly to create soft gradients, defined creases, and multidimensional eye makeup without patchiness.</p>\n\n<h3><strong>Rich, Long-Lasting Color</strong></h3>\n<p>The highly pigmented shades deliver impressive color payoff with every application, helping your eye makeup remain vibrant and fresh throughout the day and into the evening.</p>\n\n<h3><strong>Perfect for Everyday and Glam Makeup</strong></h3>\n<p>Whether you're creating a soft neutral look for daytime or experimenting with dramatic smoky eyes for special occasions, the Huda Beauty Pretty Grunge Eyeshadow Palette offers endless possibilities for creative eye makeup.</p>\n\n<h3><strong>Frequently Asked Questions (FAQ)</strong></h3>\n\n<p><strong>1. What is the Huda Beauty Pretty Grunge Eyeshadow Palette used for?</strong></p>\n<p>It is designed to create a wide variety of eye makeup looks, from natural everyday styles to bold smoky and grunge-inspired looks using its versatile range of shades.</p>\n\n<p><strong>2. Are the eyeshadows highly pigmented?</strong></p>\n<p>Yes, the palette features richly pigmented formulas that provide vibrant color payoff and can be layered for greater intensity.</p>\n\n<p><strong>3. Is this eyeshadow palette suitable for beginners?</strong></p>\n<p>Yes, the smooth, blendable formulas make it easy for beginners to create seamless eye looks while also meeting the expectations of experienced makeup users.</p>\n\n<p><strong>4. Can I use this palette for both daytime and evening makeup?</strong></p>\n<p>Absolutely. The mix of neutral and deeper shades makes it suitable for subtle daytime makeup as well as dramatic evening and special occasion looks.</p>\n\n<p><strong>5. Is the Huda Beauty Pretty Grunge Eyeshadow Palette worth buying in Kuwait?</strong></p>\n<p>Yes, it is an excellent choice for makeup enthusiasts in Kuwait looking for a premium eyeshadow palette with versatile shades, rich pigmentation, and professional-quality performance for every occasion.</p>",
+   "published_at": "2026-07-02T21:38:35+03:00",
+   "created_at": "2026-07-02T21:33:00+03:00",
+   "updated_at": "2026-12-08T12:42:56+03:00",
+   "vendor": "Huda Beauty",
+   "product_type": "Eyeshadow Palette",
+   "tags": [
+    "Eye Palette",
+    "Makeup",
+    "Makeup Palettes"
+   ],
+   "variants": [
+    {
+     "id": 49929276391653,
+     "title": "Default Title",
+     "option1": "Default Title",
+     "option2": null,
+     "option3": null,
+     "sku": "2988",
+     "requires_shipping": true,
+     "taxable": true,
+     "featured_image": null,
+     "available": true,
+     "price": "27.000",
+     "grams": 0,
+     "compare_at_price": null,
+     "position": 1,
+     "product_id": 9684754661605,
+     "created_at": "2026-07-02T21:33:00+03:00",
+     "updated_at": "2026-12-08T12:42:56+03:00"
+    }
+   ],
+   "images": [
+    {
+     "id": 49099219599589,
+     "created_at": "2026-07-02T21:35:21+03:00",
+     "position": 1,
+     "updated_at": "2026-07-02T21:35:23+03:00",
+     "product_id": 9684754661605,
+     "variant_ids": [],
+     "src": "https://cdn.shopify.com/s/files/1/0686/9227/9525/files/dd554d6e4e4332ebeb11bf8ce6588e08_1116b18d-8bec-42a7-9be0-2ece99896e06.jpg?v=1783017323",
+     "width": 800,
+     "height": 800
+    },
+    {
+     "id": 49099219632357,
+     "created_at": "2026-07-02T21:35:21+03:00",
+     "position": 2,
+     "updated_at": "2026-07-02T21:35:23+03:00",
+     "product_id": 9684754661605,
+     "variant_ids": [],
+     "src": "https://cdn.shopify.com/s/files/1/0686/9227/9525/files/P1000202633_3.webp?v=1783017323",
+     "width": 1320,
+     "height": 1320
+    },
+    {
+     "id": 49099219665125,
+     "created_at": "2026-07-02T21:35:21+03:00",
+     "position": 3,
+     "updated_at": "2026-07-02T21:35:23+03:00",
+     "product_id": 9684754661605,
+     "variant_ids": [],
+     "src": "https://cdn.shopify.com/s/files/1/0686/9227/9525/files/P1000202633_4.webp?v=1783017323",
+     "width": 1320,
+     "height": 1320
+    },
+    {
+     "id": 49099219697893,
+     "created_at": "2026-07-02T21:35:21+03:00",
+     "position": 4,
+     "updated_at": "2026-07-02T21:35:23+03:00",
+     "product_id": 9684754661605,
+     "variant_ids": [],
+     "src": "https://cdn.shopify.com/s/files/1/0686/9227/9525/files/P1000202633_1.webp?v=1783017323",
+     "width": 1320,
+     "height": 1320
+    },
+    {
+     "id": 49099219730661,
+     "created_at": "2026-07-02T21:35:21+03:00",
+     "position": 5,
+     "updated_at": "2026-07-02T21:35:23+03:00",
+     "product_id": 9684754661605,
+     "variant_ids": [],
+     "src": "https://cdn.shopify.com/s/files/1/0686/9227/9525/files/P1000202633_2.webp?v=1783017323",
+     "width": 1320,
+     "height": 1320
+    }
+   ],
+   "options": [
+    {
+     "name": "Title",
+     "position": 1,
+     "values": [
+      "Default Title"
+     ]
+    }
+   ]
+  },
+  {
+   "id": 9680847667429,
+   "title": "KOSAS Weightless Lip Color Nourishing Satin Lipstick",
+   "handle": "kosas-weightless-lip-color-nourishing-satin-lipstick",
+   "body_html": "<h3><strong>KOSAS Weightless Lip Color Nourishing Satin Lipstick</strong></h3>\n<p>Add rich color, soft shine, and comfortable nourishment to your lips with the KOSAS Weightless Lip Color Nourishing Satin Lipstick. This lightweight satin lipstick is designed to deliver smooth, buildable color while keeping lips feeling soft and comfortable. Perfect for everyday wear or polished evening looks, it enhances the lips with a refined satin finish that feels weightless, creamy, and easy to wear.</p>\n\n<h3><strong>Key Benefits</strong></h3>\n<p>Delivers rich, smooth lip color with a satin finish</p>\n<p>Lightweight formula for comfortable wear</p>\n<p>Helps lips feel soft and nourished</p>\n<p>Buildable color for natural or more defined looks</p>\n<p>Glides easily onto the lips without dragging</p>\n<p>Creates a polished, elegant lip finish</p>\n<p>Can be worn alone or paired with lip liner</p>\n<p>Suitable for everyday makeup and evening looks</p>\n<p>Comfortable texture that does not feel heavy</p>\n<p>Perfect for refreshing your lip look throughout the day</p>\n\n<h3><strong>Satin Lip Color</strong></h3>\n<p>The KOSAS Weightless Lip Color Nourishing Satin Lipstick gives lips a smooth wash of color with a soft satin finish. It adds a polished look while keeping the lips naturally enhanced and comfortable.</p>\n\n<h3><strong>Nourishing Comfort</strong></h3>\n<p>This lipstick is designed to feel creamy and comfortable on the lips, helping them feel soft and smooth throughout wear. Its nourishing feel makes it easy to use as part of your daily makeup routine.</p>\n\n<h3><strong>Lightweight Everyday Wear</strong></h3>\n<p>The weightless texture makes this satin lipstick suitable for everyday use, whether you want a simple natural lip look or a more defined, elegant finish for work, outings, or evening makeup.</p>\n\n<h3><strong>Perfect for Home &amp; Travel</strong></h3>\n<p>The compact lipstick design makes it easy to keep in your handbag, makeup pouch, or travel bag, allowing you to refresh your lip color anytime during the day.</p>\n\n<h3><strong>Frequently Asked Questions (FAQ)</strong></h3>\n<p><strong>1. What is the KOSAS Weightless Lip Color Nourishing Satin Lipstick used for?</strong></p>\n<p>It is used to add smooth, buildable lip color with a soft satin finish while helping lips feel comfortable and nourished.</p>\n\n<p><strong>2. Who is the KOSAS Weightless Lip Color Nourishing Satin Lipstick suitable for?</strong></p>\n<p>It is suitable for anyone looking for a lightweight lipstick that delivers rich color, a satin finish, and comfortable wear for daily or evening makeup looks.</p>\n\n<p><strong>3. How do I use the KOSAS Weightless Lip Color Nourishing Satin Lipstick?</strong></p>\n<p>Apply directly to the lips for smooth satin color. Add another layer for more intensity, or pair it with lip liner for extra shape and definition.</p>\n\n<p><strong>4. Can I wear this lipstick every day?</strong></p>\n<p>Yes, its lightweight, nourishing feel makes it suitable for everyday wear, whether you prefer soft natural color or a more polished lip look.</p>\n\n<p><strong>5. Is the KOSAS Weightless Lip Color Nourishing Satin Lipstick worth buying in Kuwait?</strong></p>\n<p>Yes, it is a great choice for makeup users in Kuwait who want a comfortable satin lipstick that adds smooth color, soft shine, and a polished finish for daily and occasion makeup looks.</p>\n",
+   "published_at": "2026-07-01T17:03:22+03:00",
+   "created_at": "2026-07-01T16:44:17+03:00",
+   "updated_at": "2026-12-08T12:42:56+03:00",
+   "vendor": "KOSAS",
+   "product_type": "Lipstick",
+   "tags": [
+    "Lips",
+    "Lipstick",
+    "Make Up",
+    "New Arrival"
+   ],
+   "variants": [
+    {
+     "id": 49919748407525,
+     "title": "High Cut - Warm Rosy Pink",
+     "option1": "High Cut - Warm Rosy Pink",
+     "option2": null,
+     "option3": null,
+     "sku": "2965-High Cut - Warm Rosy Pink",
+     "requires_shipping": true,
+     "taxable": true,
+     "featured_image": {
+      "id": 49074390401253,
+      "product_id": 9680847667429,
+      "position": 2,
+      "created_at": "2026-07-01T16:45:04+03:00",
+      "updated_at": "2026-07-01T16:45:06+03:00",
+      "alt": "KOSAS Weightless Lip Color Nourishing Satin Lipstick",
+      "width": 800,
+      "height": 800,
+      "src": "https://cdn.shopify.com/s/files/1/0686/9227/9525/files/Untitleddesign_1_f9c0dc06-00cd-4b16-b0c1-147e44ad31f9.png?v=1782913506",
+      "variant_ids": [
+       49919748407525
+      ]
+     },
+     "available": true,
+     "price": "12.250",
+     "grams": 0,
+     "compare_at_price": null,
+     "position": 1,
+     "product_id": 9680847667429,
+     "created_at": "2026-07-01T16:58:29+03:00",
+     "updated_at": "2026-12-08T12:42:56+03:00"
+    },
+    {
+     "id": 49919748440293,
+     "title": "Vegas - Warm Beige",
+     "option1": "Vegas - Warm Beige",
+     "option2": null,
+     "option3": null,
+     "sku": "2966-Vegas - Warm Beige",
+     "requires_shipping": true,
+     "taxable": true,
+     "featured_image": {
+      "id": 49074390434021,
+      "product_id": 9680847667429,
+      "position": 3,
+      "created_at": "2026-07-01T16:45:04+03:00",
+      "updated_at": "2026-07-01T16:45:06+03:00",
+      "alt": "KOSAS Weightless Lip Color Nourishing Satin Lipstick",
+      "width": 800,
+      "height": 800,
+      "src": "https://cdn.shopify.com/s/files/1/0686/9227/9525/files/Untitleddesign_2_de1e5c86-dc72-450e-b4b8-e3a8a15ddd6a.png?v=1782913506",
+      "variant_ids": [
+       49919748440293
+      ]
+     },
+     "available": true,
+     "price": "12.250",
+     "grams": 0,
+     "compare_at_price": null,
+     "position": 2,
+     "product_id": 9680847667429,
+     "created_at": "2026-07-01T16:58:29+03:00",
+     "updated_at": "2026-12-08T12:42:56+03:00"
+    },
+    {
+     "id": 49919748473061,
+     "title": "Beach House - Warm Vibrant Pink",
+     "option1": "Beach House - Warm Vibrant Pink",
+     "option2": null,
+     "option3": null,
+     "sku": "2967-Beach House - Warm Vibrant Pink",
+     "requires_shipping": true,
+     "taxable": true,
+     "featured_image": {
+      "id": 49074390466789,
+      "product_id": 9680847667429,
+      "position": 4,
+      "created_at": "2026-07-01T16:45:04+03:00",
+      "updated_at": "2026-07-01T16:45:06+03:00",
+      "alt": "KOSAS Weightless Lip Color Nourishing Satin Lipstick",
+      "width": 800,
+      "height": 800,
+      "src": "https://cdn.shopify.com/s/files/1/0686/9227/9525/files/Untitleddesign_3_badd0164-9f23-4bc5-8031-65f39f987c74.png?v=1782913506",
+      "variant_ids": [
+       49919748473061
+      ]
+     },
+     "available": true,
+     "price": "12.250",
+     "grams": 0,
+     "compare_at_price": null,
+     "position": 3,
+     "product_id": 9680847667429,
+     "created_at": "2026-07-01T16:58:29+03:00",
+     "updated_at": "2026-12-08T12:42:56+03:00"
+    },
+    {
+     "id": 49919748505829,
+     "title": "Turned On - Warm Pinkish Brown",
+     "option1": "Turned On - Warm Pinkish Brown",
+     "option2": null,
+     "option3": null,
+     "sku": "2968-Turned On - Warm Pinkish Brown",
+     "requires_shipping": true,
+     "taxable": true,
+     "featured_image": {
+      "id": 49074390499557,
+      "product_id": 9680847667429,
+      "position": 5,
+      "created_at": "2026-07-01T16:45:04+03:00",
+      "updated_at": "2026-07-01T16:45:06+03:00",
+      "alt": "KOSAS Weightless Lip Color Nourishing Satin Lipstick",
+      "width": 800,
+      "height": 800,
+      "src": "https://cdn.shopify.com/s/files/1/0686/9227/9525/files/Untitleddesign_4_e5abf35f-0dd1-441f-9335-158674897376.png?v=1782913506",
+      "variant_ids": [
+       49919748505829
+      ]
+     },
+     "available": true,
+     "price": "12.250",
+     "grams": 0,
+     "compare_at_price": null,
+     "position": 4,
+     "product_id": 9680847667429,
+     "created_at": "2026-07-01T16:58:29+03:00",
+     "updated_at": "2026-12-08T12:42:56+03:00"
+    },
+    {
+     "id": 49919748538597,
+     "title": "Deep Talks - Neutral Brick Red",
+     "option1": "Deep Talks - Neutral Brick Red",
+     "option2": null,
+     "option3": null,
+     "sku": "2969-Deep Talks - Neutral Brick Red",
+     "requires_shipping": true,
+     "taxable": true,
+     "featured_image": {
+      "id": 49074390532325,
+      "product_id": 9680847667429,
+      "position": 6,
+      "created_at": "2026-07-01T16:45:04+03:00",
+      "updated_at": "2026-07-01T16:45:06+03:00",
+      "alt": "KOSAS Weightless Lip Color Nourishing Satin Lipstick",
+      "width": 800,
+      "height": 800,
+      "src": "https://cdn.shopify.com/s/files/1/0686/9227/9525/files/Untitleddesign_5_ae010ccc-d51d-4cf0-bd23-b51768f02dbb.png?v=1782913506",
+      "variant_ids": [
+       49919748538597
+      ]
+     },
+     "available": true,
+     "price": "12.250",
+     "grams": 0,
+     "compare_at_price": null,
+     "position": 5,
+     "product_id": 9680847667429,
+     "created_at": "2026-07-01T16:58:29+03:00",
+     "updated_at": "2026-12-08T12:42:56+03:00"
+    },
+    {
+     "id": 49919748571365,
+     "title": "Star Power - Cool Burgundy",
+     "option1": "Star Power - Cool Burgundy",
+     "option2": null,
+     "option3": null,
+     "sku": "2970-Star Power - Cool Burgundy",
+     "requires_shipping": true,
+     "taxable": true,
+     "featured_image": {
+      "id": 49074390368485,
+      "product_id": 9680847667429,
+      "position": 1,
+      "created_at": "2026-07-01T16:45:04+03:00",
+      "updated_at": "2026-07-01T16:45:06+03:00",
+      "alt": "KOSAS Weightless Lip Color Nourishing Satin Lipstick",
+      "width": 800,
+      "height": 800,
+      "src": "https://cdn.shopify.com/s/files/1/0686/9227/9525/files/Untitleddesign_6_8ab46a86-e77c-46bf-830b-0e53328c6b41.png?v=1782913506",
+      "variant_ids": [
+       49919748571365
+      ]
+     },
+     "available": true,
+     "price": "12.250",
+     "grams": 0,
+     "compare_at_price": null,
+     "position": 6,
+     "product_id": 9680847667429,
+     "created_at": "2026-07-01T16:58:29+03:00",
+     "updated_at": "2026-12-08T12:42:56+03:00"
+    }
+   ],
+   "images": [
+    {
+     "id": 49074390368485,
+     "created_at": "2026-07-01T16:45:04+03:00",
+     "position": 1,
+     "updated_at": "2026-07-01T16:45:06+03:00",
+     "product_id": 9680847667429,
+     "variant_ids": [
+      49919748571365
+     ],
+     "src": "https://cdn.shopify.com/s/files/1/0686/9227/9525/files/Untitleddesign_6_8ab46a86-e77c-46bf-830b-0e53328c6b41.png?v=1782913506",
+     "width": 800,
+     "height": 800
+    },
+    {
+     "id": 49074390401253,
+     "created_at": "2026-07-01T16:45:04+03:00",
+     "position": 2,
+     "updated_at": "2026-07-01T16:45:06+03:00",
+     "product_id": 9680847667429,
+     "variant_ids": [
+      49919748407525
+     ],
+     "src": "https://cdn.shopify.com/s/files/1/0686/9227/9525/files/Untitleddesign_1_f9c0dc06-00cd-4b16-b0c1-147e44ad31f9.png?v=1782913506",
+     "width": 800,
+     "height": 800
+    },
+    {
+     "id": 49074390434021,
+     "created_at": "2026-07-01T16:45:04+03:00",
+     "position": 3,
+     "updated_at": "2026-07-01T16:45:06+03:00",
+     "product_id": 9680847667429,
+     "variant_ids": [
+      49919748440293
+     ],
+     "src": "https://cdn.shopify.com/s/files/1/0686/9227/9525/files/Untitleddesign_2_de1e5c86-dc72-450e-b4b8-e3a8a15ddd6a.png?v=1782913506",
+     "width": 800,
+     "height": 800
+    },
+    {
+     "id": 49074390466789,
+     "created_at": "2026-07-01T16:45:04+03:00",
+     "position": 4,
+     "updated_at": "2026-07-01T16:45:06+03:00",
+     "product_id": 9680847667429,
+     "variant_ids": [
+      49919748473061
+     ],
+     "src": "https://cdn.shopify.com/s/files/1/0686/9227/9525/files/Untitleddesign_3_badd0164-9f23-4bc5-8031-65f39f987c74.png?v=1782913506",
+     "width": 800,
+     "height": 800
+    },
+    {
+     "id": 49074390499557,
+     "created_at": "2026-07-01T16:45:04+03:00",
+     "position": 5,
+     "updated_at": "2026-07-01T16:45:06+03:00",
+     "product_id": 9680847667429,
+     "variant_ids": [
+      49919748505829
+     ],
+     "src": "https://cdn.shopify.com/s/files/1/0686/9227/9525/files/Untitleddesign_4_e5abf35f-0dd1-441f-9335-158674897376.png?v=1782913506",
+     "width": 800,
+     "height": 800
+    },
+    {
+     "id": 49074390532325,
+     "created_at": "2026-07-01T16:45:04+03:00",
+     "position": 6,
+     "updated_at": "2026-07-01T16:45:06+03:00",
+     "product_id": 9680847667429,
+     "variant_ids": [
+      49919748538597
+     ],
+     "src": "https://cdn.shopify.com/s/files/1/0686/9227/9525/files/Untitleddesign_5_ae010ccc-d51d-4cf0-bd23-b51768f02dbb.png?v=1782913506",
+     "width": 800,
+     "height": 800
+    },
+    {
+     "id": 49074390991077,
+     "created_at": "2026-07-01T16:45:43+03:00",
+     "position": 7,
+     "updated_at": "2026-07-01T16:45:45+03:00",
+     "product_id": 9680847667429,
+     "variant_ids": [],
+     "src": "https://cdn.shopify.com/s/files/1/0686/9227/9525/files/P10053871_4.avif?v=1782913545",
+     "width": 1320,
+     "height": 1320
+    },
+    {
+     "id": 49074391023845,
+     "created_at": "2026-07-01T16:45:43+03:00",
+     "position": 8,
+     "updated_at": "2026-07-01T16:45:45+03:00",
+     "product_id": 9680847667429,
+     "variant_ids": [],
+     "src": "https://cdn.shopify.com/s/files/1/0686/9227/9525/files/P10053871_1.avif?v=1782913545",
+     "width": 1320,
+     "height": 1320
+    },
+    {
+     "id": 49074391056613,
+     "created_at": "2026-07-01T16:45:43+03:00",
+     "position": 9,
+     "updated_at": "2026-07-01T16:45:45+03:00",
+     "product_id": 9680847667429,
+     "variant_ids": [],
+     "src": "https://cdn.shopify.com/s/files/1/0686/9227/9525/files/P10053871_2.jpg?v=1782913545",
+     "width": 1320,
+     "height": 1320
+    },
+    {
+     "id": 49074391089381,
+     "created_at": "2026-07-01T16:45:43+03:00",
+     "position": 10,
+     "updated_at": "2026-07-01T16:45:45+03:00",
+     "product_id": 9680847667429,
+     "variant_ids": [],
+     "src": "https://cdn.shopify.com/s/files/1/0686/9227/9525/files/P10053871_3.avif?v=1782913545",
+     "width": 1320,
+     "height": 1320
+    }
+   ],
+   "options": [
+    {
+     "name": "Color",
+     "position": 1,
+     "values": [
+      "High Cut - Warm Rosy Pink",
+      "Vegas - Warm Beige",
+      "Beach House - Warm Vibrant Pink",
+      "Turned On - Warm Pinkish Brown",
+      "Deep Talks - Neutral Brick Red",
+      "Star Power - Cool Burgundy"
+     ]
+    }
+   ]
+  }
+ ]
+}

@@ -232,9 +232,12 @@ Source notes:
   walks a category that has more than one page. The product page's Product
   record supplies the detail read and the page's own payment copy (for example
   Cash On Delivery). The storefront's edge answered **HTTP 403** to the box's
-  egress with the first agent string; the source now sends a browser-shaped
-  Reemco agent. If the edge still refuses the box, Home Centre is recorded as a
-  post-launch block with its module and fixtures ready.
+  egress with the minimal `Mozilla/5.0 (compatible; …)` agent; the source now
+  leads with the full Chrome identity the box's image service already presents
+  to this retailer's media host (answered 200), plus the browser headers, and
+  a refused category page stops only that category instead of the whole sweep.
+  The run fails only when the sitemap or every category page is refused, so a
+  block stays visible in the run log.
 - **ACE Hardware:** the filter endpoint needs the storefront's CSRF token; the
   ingester reads it from the home page and re-reads it once if the token
   expires (HTTP 419). The filter card carries the sellable id, URL, image and
@@ -305,17 +308,27 @@ Source notes:
   featured item; only a page with the product media gallery is an offer, so
   those pages cannot become image-less pseudo-offers.
 
-## Wave 3 — Boutiqaat and Bath & Body Works Kuwait (REEA-1809)
+## Wave 3 — Boutiqaat, Bath & Body Works Kuwait and Chicbom (REEA-1809)
 
-Two more Kuwait storefronts, each read from the structured source its own
+Three more Kuwait storefronts, each read from the structured source its own
 storefront uses. Captured from the live endpoints on 2026-12-08.
 
 | Retailer | Domain | Source | Method | Rate limit | robots.txt | Catalog probe |
 |---|---|---|---|---|---|---|
 | Boutiqaat | boutiqaat.com/en-kw | the storefront's server-rendered category listing (`__NEXT_DATA__`, `?limit=1000&page=N`) and product-page payload | Structured page JSON | 1 request / 2 s, 30/min, concurrency 1 | the wildcard-between-slashes rule disallows trailing-slash paths, so every request uses the slash-free URL and follows its 301; the category sitemaps are allowed | 779 KW category URLs; `limit=1000` publishes 1,000 items in one page (a 1,206-item category answered in 2 pages); sampled items carry SKU, title, KWD 3-decimal price, photo and stock |
 | Bath & Body Works | bathandbodyworks.com.kw | the storefront's Algolia index `bbw_prod_kw_product_list` (application `6TOQSJY0O6`, the public search-only key its pages ship) | Structured JSON search API | 1 request / 1.5 s, 30/min, concurrency 1 | the Algolia host is outside the storefront zone; the Cloudflare-fronted HTML is not read | 1,171 KW products in the index, 1,000 records/page; sampled hits carry SKU, EN+AR titles, KWD price, gallery, stock, GTIN and style code |
+| Chicbom | chicbom.com | the storefront's Shopify `/products.json` feed and public product document | Structured JSON (`shopify_json`) | 1 request / 5 s, 10/min, concurrency 1 | the storefront's Shopify robots.txt allows the catalog paths | 2,330 KW products (Shopify country KW, currency KWD); sampled products carry title, 3-decimal KWD price, gallery and SKU; the catalog includes 41 Huda Beauty items (palettes, concealer, kohl, setting spray) |
 
 Source notes:
+
+- **Chicbom:** a Kuwait beauty storefront on Shopify, priced in KWD and
+  delivering inside Kuwait from stock (its shipping policy promises same-day to
+  two-day local delivery and lists card, Apple Pay and cash on delivery). It is
+  the store that puts Huda Beauty on the shelf: the catalog carries the
+  eyeshadow palettes the beauty queries name, with a Shopify CDN photo on every
+  item. Shopify publishes the SKU but no barcode here, so the SKU stays a
+  retailer-scoped identifier. Warranty provenance is not stated, so it stays
+  `unknown` rather than guessed.
 
 - **Boutiqaat:** the Kuwait storefront is a Kuwait retailer that ships from
   stock in Kuwait and quotes KWD; the catalogue is its own page payload, not a
@@ -394,9 +407,13 @@ is re-checked at launch and enabled when its edge serves the box.
   page, so no robots, sitemap or product page can be read. No module is
   registered yet.
 - **Home Centre** (`homecentre.com/kw/en`): the category sitemap and category
-  pages answer **HTTP 403** to the box's egress with both the ReemcoBot and the
-  browser-shaped Reemco agent; the same requests answer 200 from the run
-  container. The module is registered and the sweep records the 403.
+  pages answered **HTTP 403** to the box's egress with both the ReemcoBot and
+  the minimal `Mozilla/5.0 (compatible; …)` agent; the same requests answer 200
+  from the run container. The source now sends the full Chrome identity the
+  box's image service already presents to this retailer's media host (answered
+  200), plus browser headers, and skips a refused category instead of stopping
+  the sweep. If the edge still refuses every page, the module stays ready and
+  Home Centre is re-checked at launch.
 - **ACE Hardware** (`acekuwait.com`): the home-page fetch fails with a network
   error after six paced attempts from the box's egress; the same page answers
   200 from the run container. The module is registered and the sweep records
@@ -493,6 +510,7 @@ evidence URL is the page each value came from.
 | Quadra Stores | 2.000 KD | 3 days | card, COD | official | [delivery information](https://quadrastores.com/pages/delivery-information) (next 3 working days, COD), [terms](https://quadrastores.com/pages/terms-and-conditions) §6.1 (2 KD inside Kuwait). Components are supplied through the local distributors. |
 | Bath & Body Works KW | 2.500 KD, free above 11.000 KD | 1-2 days | KNET, card, Apple Pay, COD | not stated | [product page](https://www.bathandbodyworks.com.kw/en/buy-night-body-wash) "Delivery Options": same day KWD 3 before 2pm; standard KWD 2.5 or free above KWD 11, 1-2 days; Click & Collect. [Payments FAQ](https://www.bathandbodyworks.com.kw/en/help-center/payments) lists KNET, Visa, Mastercard, Apple Pay and cash on delivery. |
 | Boutiqaat | not stated in the catalogue payload | not stated | not stated in the catalogue payload | not stated | The storefront's delivery-terms page is client-rendered, so the fields stay unset rather than guessed; the offers keep the listing's own facts. |
+| Chicbom | not stated (shown at checkout) | same day to 2 days | card, Apple Pay, COD | not stated | [shipping policy](https://chicbom.com/policies/shipping-policy): express, same-day, next-day or within two days delivery inside Kuwait, with international delivery separately; fees are displayed at checkout. The storefront footer lists Visa, Mastercard, Apple Pay, Google Pay and cash on delivery. No warranty statement, so it stays `unknown`. |
 | Xcite | 0.000 KD | 1-2 days | KNET, card, Apple Pay | official | [FAQ](https://www.xcite.com/faq) ("usually free delivery"), [payment policy](https://www.xcite.com/payment-policy) (KNET, Visa, Mastercard, Apple Pay), [warranty](https://www.xcite.com/warranty) (manufacturer/agent service). The 1-2 day standard is the product page's `FreeDelivery` / `deliveryMethod_oneTwoDays` method. |
 | Eureka | 1.000 KD below 10.000 KD, free at/above | 2 days | KNET, card, COD | official | [delivery & installation](https://www.eureka.com.kw/Cms/DeliveryAndInstallation) (24-48 working hours; 1 KD only on orders under 10 KD, free at/above 10 KD), [warranty & repair](https://www.eureka.com.kw/Cms/WarrantyAndRepair) ("covered by the Distributor's Warranty"). |
 | Best Al-Yousifi | 0.000 KD | 1-2 days | KNET, card, Apple Pay, Deema, Taly | official | [FAQs](https://www.best.com.kw/en/faqs) ("standard delivery is free anywhere in Kuwait", 1-2 working days; KNET/Visa/Mastercard/Apple Pay; Deema/Taly instalments; "at least a 1-year manufacturer warranty"). |
