@@ -550,14 +550,20 @@ async function main() {
       }
       // Two rows the same sellable variant, kept apart by a regional barcode or
       // part number, are joined here (criterion 2's title-agreement rule).
-      const twins = await mergeTitleTwins(db, { log, signal: shutdown.signal });
+      // A pending rebuild re-resolves every offer, so the twin merge and the
+      // axis split are not worth minutes of a restart: the swap runs both.
+      const twins = rebuildPending
+        ? { merged: 0 }
+        : await mergeTitleTwins(db, { log, signal: shutdown.signal });
       if (twins.merged > 0) {
         log("title-twin-merge-done", twins);
         await rebuildProductStats(db, log);
       }
       // A row that still holds two values of one variant axis (a generic title
       // that absorbed size variants) is split here.
-      const split = await splitAxisMixes(db, { log, signal: shutdown.signal });
+      const split = rebuildPending
+        ? { moved: 0 }
+        : await splitAxisMixes(db, { log, signal: shutdown.signal });
       if (split.moved > 0) {
         log("axis-split-done", split);
         await rebuildProductStats(db, log);
