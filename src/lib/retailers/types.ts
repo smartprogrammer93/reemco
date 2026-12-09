@@ -109,6 +109,12 @@ export interface IngestContext {
    * observation. Undefined outside a sweep (e.g. on an hourly refresh).
    */
   hasRecentOffer?(externalId: string): boolean;
+  /**
+   * The same window as ids, so a source whose offer ids are
+   * `<model>:<variant>` can skip a listing page before paying for it when any
+   * of that model's variants is already stored. Undefined outside a sweep.
+   */
+  recentExternalIds?: ReadonlySet<string>;
 }
 
 /**

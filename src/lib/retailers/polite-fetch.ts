@@ -349,9 +349,12 @@ export function createPoliteFetcher(options: PoliteFetchOptions): PoliteFetcher 
       } catch (error) {
         if ((error as Error).name === "AbortError") throw error;
         if (isPoliteFetchError(error)) throw error;
-        // Network failure: retry with backoff, then fail.
+        // Network failure: retry with backoff, then fail. The cause (DNS, TLS,
+        // refused, timeout) is carried into the run error so a lane that dies
+        // before it can start is diagnosable from the catalog, not only from
+        // the worker's container log.
         stats.retries += 1;
-        if (attempt === config.maxAttempts) throw politeError(url, undefined, attempt);
+        if (attempt === config.maxAttempts) throw politeError(url, undefined, attempt, error);
         await sleep(backoffMs(attempt, null), init?.signal ?? undefined);
       } finally {
         release();
@@ -370,9 +373,20 @@ export function createPoliteFetcher(options: PoliteFetchOptions): PoliteFetcher 
   return { fetch: fetchPolite, stats, robotsFor };
 }
 
-function politeError(url: string, status: number | undefined, attempts: number): PoliteFetchError {
+function politeError(
+  url: string,
+  status: number | undefined,
+  attempts: number,
+  cause?: unknown,
+): PoliteFetchError {
+  const detail =
+    cause instanceof Error
+      ? (cause as { code?: string }).code || cause.message
+      : cause != null
+        ? String(cause)
+        : "";
   const error = new Error(
-    `fetch failed after ${attempts} attempt(s): ${url}${status ? ` (HTTP ${status})` : ""}`,
+    `fetch failed after ${attempts} attempt(s): ${url}${status ? ` (HTTP ${status})` : ""}${detail ? ` — ${detail}` : ""}`,
   ) as PoliteFetchError;
   error.url = url;
   error.attempts = attempts;
@@ -405,6 +419,11 @@ export function createIngestContext(
     now: options.now ?? (() => new Date()),
     log: options.log ?? (() => {}),
     signal: options.signal,
-    ...(recent ? { hasRecentOffer: (externalId: string) => recent.has(externalId) } : {}),
+    ...(recent
+      ? {
+          hasRecentOffer: (externalId: string) => recent.has(externalId),
+          recentExternalIds: recent,
+        }
+      : {}),
   };
 }

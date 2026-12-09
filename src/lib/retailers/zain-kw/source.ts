@@ -267,8 +267,19 @@ export const zainKuwaitSource: RetailerSource = {
     ctx.log("zain-kw: sitemap parsed", { urls: urls.length });
 
     const seen = new Set<string>();
+    const recent = ctx.recentExternalIds;
     let products = 0;
+    let skipped = 0;
     for (const url of urls) {
+      // The offer ids are `<model-slug>:<size>`, so a model whose variants are
+      // already stored inside the window is skipped before the page, its
+      // options and its per-storage price calls: a sweep that a deploy
+      // interrupted resumes instead of re-reading the catalog from the top.
+      const model = new URL(url).pathname.split("/").filter(Boolean).pop();
+      if (model && recent && [...recent].some((id) => id.startsWith(`${model}:`))) {
+        skipped += 1;
+        continue;
+      }
       let product: ZainProduct;
       try {
         product = (await readProductPage(ctx, url)).product;
@@ -286,7 +297,7 @@ export const zainKuwaitSource: RetailerSource = {
         yield offer;
       }
     }
-    ctx.log("zain-kw: shop walked", { products, offers: seen.size });
+    ctx.log("zain-kw: shop walked", { products, skipped, offers: seen.size });
     if (products === 0) throw new Error("Zain sitemap listed no product pages");
   },
 

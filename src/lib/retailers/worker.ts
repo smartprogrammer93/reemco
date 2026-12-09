@@ -496,7 +496,7 @@ async function runClaimedJob(
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
     if (options.signal?.aborted) await releaseJob(db, job.id);
-    else if (job.attempts < maxJobAttempts) await requeueJob(db, job.id, 60_000 * 2 ** job.attempts);
+    else if (job.attempts < maxJobAttempts) await requeueJob(db, job.id, 60_000 * 2 ** job.attempts, message);
     else await finishJob(db, job.id, "failed", message);
     return null;
   }
