@@ -271,7 +271,8 @@ function imageReferers(sources) {
 function imageEgress(sources) {
   const egress = {};
   for (const source of sources) {
-    if (source.egress) egress[source.slug] = source.egress;
+    const effective = source.imageEgress ?? source.egress;
+    if (effective && effective !== "direct") egress[source.slug] = effective;
   }
   return egress;
 }
@@ -296,15 +297,18 @@ async function imageClearanceCookies(db, sources) {
     );
     const url = rows[0]?.source_url;
     if (!url) continue;
+    // Earn the cookie from the address the photo fetches will use: a source
+    // whose photos take their own egress (`imageEgress`) must solve from it.
+    const photoEgress = source.imageEgress ?? source.egress;
     try {
       const page = await headlessHtml(url, HEADLESS_POLITENESS, {
         store: source.slug,
-        ...(source.egress ? { egress: source.egress } : {}),
+        ...(photoEgress && photoEgress !== "direct" ? { egress: photoEgress } : {}),
       });
       if (page.cookie) {
         // Keyed by store and egress: the cookie is bound to the address that
         // earned it, so two stores sharing a CDN host must not swap it.
-        const key = `${source.slug}|${source.egress ?? "direct"}|${new URL(url).hostname}`;
+        const key = `${source.slug}|${photoEgress ?? "direct"}|${new URL(url).hostname}`;
         cookies[key] = page.cookie;
         log("image-clearance", { retailer: source.slug, host: new URL(url).hostname });
       } else {

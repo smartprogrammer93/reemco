@@ -46,6 +46,12 @@ describe("Sephora Kuwait sitemap", () => {
 });
 
 describe("Sephora Kuwait access", () => {
+  it("takes the Kuwait egress for pages and a direct egress for the photo CDN", () => {
+    expect(sephoraKuwaitSource.egress).toBe("kw");
+    expect(sephoraKuwaitSource.imageEgress).toBe("direct");
+    expect(sephoraKuwaitSource.needsImageClearance).toBe(true);
+  });
+
   it("retries the reader once when its answer is the edge's block page", async () => {
     headlessHtmlMock.mockResolvedValue({
       status: 403,
