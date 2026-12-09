@@ -146,6 +146,14 @@ describe("variant axes", () => {
     ).toBe(false);
   });
 
+  it("does not read a '2 in 1' form factor as a screen size", () => {
+    // The live catalog folded coffee capsules and instant coffee onto one
+    // "screen" axis because "2 in 1"/"3 in 1" parsed as a 2-inch/3-inch screen.
+    expect(matchAttributes("Aroma Gold Espresso Macchiato 2 in 1").axes.screenSize).toBe("");
+    expect(matchAttributes("Kenwood RCM28.000SS 2-in-1 Rice Cooker 2.8L").axes.screenSize).toBe("");
+    expect(matchAttributes("Samsung 55 inch Neo QLED 4K QN70H Smart TV").axes.screenSize).toBe("55in");
+  });
+
   it("separates a watch case size stated in millimetres", () => {
     const small = matchAttributes("Apple Watch Series 11 - 42mm Jet Black");
     const large = matchAttributes("Apple Watch Series 11 - 46mm Jet Black");
