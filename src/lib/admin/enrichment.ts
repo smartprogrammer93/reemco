@@ -87,6 +87,10 @@ export interface EnrichmentOptions {
   sample?: number;
   /** Restrict the sample to Arabic-only titles. */
   arabicOnly?: boolean;
+  /** Restrict the sample to one department slug (stratified acceptance). */
+  dept?: string;
+  /** Restrict the sample to one category slug (category purity). */
+  category?: string;
   /** Include every store's own category paths. */
   paths?: boolean;
 }
@@ -258,9 +262,11 @@ export async function loadEnrichmentReport(
             order by o.fetched_at desc limit 1
          ) src on true
         where ($2 = false or (pop.title_en is not null and pop.title_en !~ '[A-Za-z]'))
+          and ($4 = '' or d.slug = $4)
+          and ($5 = '' or c.slug = $5)
         order by random()
         limit $3`,
-      [windowHours, options.arabicOnly === true, sampleSize],
+      [windowHours, options.arabicOnly === true, sampleSize, options.dept ?? "", options.category ?? ""],
     );
     sample = drawn.rows.map((row) => ({
       id: row.id,

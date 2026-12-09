@@ -28,9 +28,13 @@ export async function GET(request: Request) {
   const sampleRaw = Number(params.get("sample"));
   const sample = Number.isInteger(sampleRaw) && sampleRaw > 0 ? Math.min(sampleRaw, 300) : 0;
   const arabicOnly = params.get("arabic") === "1" || params.get("arabic") === "true";
+  // ?dept=<slug> / ?category=<slug> draw a stratified sample for the
+  // acceptance read (300 by department, 30 per category purity check).
+  const dept = (params.get("dept") ?? "").trim().toLowerCase();
+  const category = (params.get("category") ?? "").trim().toLowerCase();
   const paths = params.get("paths") === "1" || params.get("paths") === "true";
   try {
-    const report = await loadEnrichmentReport(catalogDb(), { sample, arabicOnly, paths });
+    const report = await loadEnrichmentReport(catalogDb(), { sample, arabicOnly, paths, dept, category });
     return NextResponse.json(
       { ok: true, ...report },
       { headers: { "cache-control": CACHE } },

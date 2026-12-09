@@ -25,6 +25,7 @@
  * the default.
  */
 import { DEPARTMENT_SLUGS, departmentOf } from "@/lib/departments";
+import { WASHER_EXCLUDE } from "./classes";
 
 const DEPARTMENT_SET = new Set<string>(DEPARTMENT_SLUGS);
 
@@ -125,11 +126,11 @@ const GENERIC_RULES: readonly StoreRule[] = [
   rule("beauty", /\b(sunglasses?|sunglass|eyewear|screenglass|reading glasses|optical)\b/),
   rule("fashion-women", /\b(womens?|women|ladies|lady|dress(?:es)?|skirts?|blouses?|abayas?|jalabiyas?|lingerie|sleepwear|jumpsuits?|playsuits?)\b/),
   rule("fashion-men", /\b(mens?|men|gentlemen|polos?|suits?|thobes?|dishdashas?)\b/),
-  rule("fashion-kids", /\b(kids?|boys?|girls?|childrens?|baby|infant|toddler)\b/),
-  rule("fashion", FASHION_WORDS),
-  rule("pets", /\b(pets?|pet food|pet care|dog|dogs|cat|cats|birds?|fish|aquarium|reptiles?|animal)\b/),
   rule("toys-games", /\b(toys?|games?|lego|nerf|dolls?|puzzles?|board games?|action figures?|figures?|plush|soft toys?)\b/),
   rule("baby-gear", /\b(baby gear|strollers?|pushchairs?|car seats?|high chairs?|baby monitors?|nursery)\b/),
+  rule("fashion-kids", /\b(kids?|boys?|girls?|childrens?|baby|infant|toddler)\b/),
+  rule("fashion", FASHION_WORDS),
+  rule("pets", /\b(pets?|pet food|pet care|dog|dogs?|cat|cats?|birds?|fish|aquarium|reptiles?|animal)\b/),
   rule("sports", /\b(sports?|sporting goods|fitness|gym|exercise|yoga|dumbbells?|balls?|treadmills?|bikes?|bicycles?)\b/),
   rule("stationery-books", /\b(stationery|school supplies|office supplies|books?|magazines?|notebooks?|pens?|pencils?|arts? crafts?|art supplies)\b/),
   rule("toys", TOY_WORDS),
@@ -299,6 +300,7 @@ const STORE_MAPS: Readonly<Record<string, StoreMap>> = {
 
   xcite: {
     rules: [
+      rule("toys-games", /\b(toys|kids essentials|baby toddler|role ?play|roleplay|pretend|play sets?)\b/),
       rule("gaming", /\b(league of legends|riot points|playstation|xbox|steam|nintendo)\b/),
       rule("other", /\b(gift cards?|digital cards?|vouchers?)\b/),
       rule("toys-games", /\b(role ?play|roleplay|pretend|play sets?)\b/),
@@ -369,7 +371,7 @@ const STORE_MAPS: Readonly<Record<string, StoreMap>> = {
   astore: {
     rules: [
       rule("watches-jewellery", /\b(jewellery|jewelry|watches?|earrings?|necklaces?|bracelets?|sunglasses?|sunglass|eyewear)\b/),
-      rule("lighting", /\b(lighting|lamps?|bulbs?|light strips?|string lights?|outdoor lights?|smart lights?|lights?)\b/),
+      rule("lighting", /\b(lighting|lamps?|bulbs?|light strips?|string lights?|outdoor lights?|smart lights?|lights?|smart diy)\b/),
       rule("gaming", /\b(console acc|console|digital cards?|bundles?|gaming)\b/),
       rule("phones", /\b(phones?|mobiles?|smartphones?)\b/),
       rule("laptops", /\b(laptops?|computers?)\b/),
@@ -429,6 +431,7 @@ const STORE_MAPS: Readonly<Record<string, StoreMap>> = {
 
   best: {
     rules: [
+      rule("gaming", /\b(pc components?|gaming|consoles?|playstation|xbox|nintendo)\b/),
       rule("personal-care", /\b(wellness|groomers?|trimmers?|massagers?)\b/),
       rule("appliances", /\b(wellness|hair stylers?|hair dryers?|massagers?|personal care)\b/),
       rule("tv", /\b(home cinema|televisions?|tvs?)\b/),
@@ -525,6 +528,8 @@ const STORE_MAPS: Readonly<Record<string, StoreMap>> = {
   // electronics and household aisles above the grocery default.
   lulu: {
     rules: [
+      rule("home-decor", /\b(air fresheners?|candles?|home fragrances?|room sprays?|diffusers?)\b/),
+      rule("kitchen-dining", /\b(kitchen|cookware|tableware|serveware|glassware|cutlery|dinnerware|bakeware|pots?|pans?)\b/),
       rule("pharmacy", /\b(health personal care|health|plasters?|bandages?|first aid)\b/),
       rule("mother-baby", /\b(baby care|baby)\b/),
       rule("lighting", /\b(lamps?|reading lamps?|lighting|bulbs?)\b/),
@@ -706,6 +711,109 @@ function decisionFor(slug: string, broad: boolean): StoreDecision {
  * department and leaves the subcategory to the title rules. An explicit
  * "other" is a decision too (a Jarir book is not a refrigerator).
  */
+/**
+ * Exact per-store path table for the pairs the data review flagged (finding 6).
+ * A path that is a mixed aisle is "broad": it may name the store's department
+ * but the title (or the class veto) decides the department.
+ */
+const PATH_TABLE: Readonly<Record<string, Readonly<Record<string, string>>>> = {
+  "jarir-kw": {
+    "office supplies": "broad",
+    "smartphone accessories": "phones",
+  },
+  taw9eel: {
+    "emergency needs": "lighting",
+    "storage accessories": "broad",
+    "rice cooker": "kitchen-appliances",
+    "vacuums floor cleaners": "vacuums-cleaning",
+    "washers dryers": "washing-machines",
+    "shower gel accessories": "personal-care",
+    "lenses earrings": "personal-care",
+    "baby food formula": "mother-baby",
+  },
+  lulu: {
+    "home baking and sweeteners": "pantry",
+    "cooking dining": "kitchen-dining",
+    "baby food drinks": "baby-food",
+    "dental health care": "personal-care",
+    "vacuum cleaners": "vacuums-cleaning",
+  },
+  boutiqaat: {
+    "bottles accessories": "kitchen-dining",
+    "lunch box bags": "kitchen-dining",
+    "tea coffee sets": "kitchen-dining",
+    "tea coffee accessories": "kitchen-dining",
+    "shower accessories": "personal-care",
+    "wallet grips stands": "phones",
+    "smart watches": "watches",
+    "screen protectors": "phones",
+    flasks: "kitchen-dining",
+    coolers: "kitchen-dining",
+    bottles: "kitchen-dining",
+    "contact lenses": "personal-care",
+    games: "toys-games",
+    "birthday accessories": "toys-games",
+  },
+  "sultan-center": {
+    "shower bath": "personal-care",
+    "bottles accessories": "mother-baby",
+    "birthday accessories": "toys-games",
+    "kids hygiene": "personal-care",
+  },
+  eureka: {
+    "kitchen table t": "kitchen-appliances",
+    "home automation": "electronics",
+    "home theaters": "electronics",
+    "home theatre": "electronics",
+  },
+  xcite: {
+    "decorative accessories": "home-decor",
+    "baby toddler": "toys-games",
+    "toys kids essentials": "toys-games",
+    "home theaters": "electronics",
+    "home theatre": "electronics",
+    "board games": "toys-games",
+    "garment care accessories": "home",
+    "washers dryers accessories": "broad",
+    "heat pump dryers": "washing-machines",
+    "condenser dryers": "washing-machines",
+    dryers: "washing-machines",
+    "home fragrances": "home-decor",
+  },
+  wibi: {
+    "appliances home cleaning equipment": "vacuums-cleaning",
+    "baby products": "broad",
+  },
+  "ace-hardware": {
+    "cable ties": "tools-diy",
+    "ropes and chain accessories": "tools-diy",
+    "key accessories": "tools-diy",
+    "laundry bags and hampers": "storage",
+  },
+  chicbom: {
+    flasks: "kitchen-dining",
+    coolers: "kitchen-dining",
+    bottles: "kitchen-dining",
+  },
+  best: {
+    "baby products": "broad",
+  },
+  blink: {
+    "office supplies": "broad",
+  },
+};
+
+/** A leaf that names a washing machine or a dryer decides washing machines. */
+const WASHER_LEAF = /\b(washing|washer|washers|dryer|dryers|tumble|condenser|heat pump)\b/;
+
+/** Mixed aisles: the leaf may hint the store's department, never fix it. */
+const BROAD_LEAVES =
+  /\b(office supplies|storage accessories|accessories|accessory|travel essentials|gadgets|baby products|baby toddler|toys kids essentials|emergency needs|washers dryers accessories|decorative accessories)\b/;
+
+/** A leaf that names a device is not a mixed bucket, even if it says accessories. */
+const DEVICE_LEAF =
+  /\b(nintendo|switch|playstation|xbox|phone|mobile|smartphone|camera|laptop|tablet|headphone|earbud|audio|gaming|tv|pc|apple|samsung|charger|cable|printer|ink|toner|power ?bank)\b/;
+
 export function storeDecision(
   retailerSlug: string | null | undefined,
   sourcePath: string | null | undefined,
@@ -714,6 +822,36 @@ export function storeDecision(
   const text = words(sourcePath);
   if (!text) return null;
   const map = retailerSlug ? STORE_MAPS[retailerSlug] : undefined;
+  const table = retailerSlug ? PATH_TABLE[retailerSlug] : undefined;
+
+  // 1. The exact path table (a data fix for the flagged pairs).
+  const exact = table?.[text];
+  if (exact === "broad") {
+    const department = map?.defaultSlug ? departmentOf(map.defaultSlug) : "other";
+    return { department, category: null, broad: true, fromDefault: false };
+  }
+  if (exact) return decisionFor(exact, false);
+
+  // 2. A washer/dryer leaf is a machine, even when the store's tree calls it
+  //    something else (Xcite's heat-pump-dryers and dryers leaves).
+  if (WASHER_LEAF.test(text) && !WASHER_EXCLUDE.test(text)) return decisionFor("washing-machines", false);
+
+  if (/\b(vacuums?|vacuum cleaners?|pressure washers?|power washers?|steam mops?)\b/.test(text)) {
+    return decisionFor("vacuums-cleaning", false);
+  }
+  if (/\b(air conditioners?|air conditioning|split acs?|window acs?|air coolers?|climate control|btu|tower fans?|cooling fans?)\b/.test(text)) {
+    return decisionFor("cooling", false);
+  }
+  if (/\b(refrigerators?|fridges?|freezers?)\b/.test(text)) {
+    return decisionFor("refrigerators", false);
+  }
+
+  // 3. Mixed aisles do not decide a department.
+  if (BROAD_LEAVES.test(text) && !DEVICE_LEAF.test(text)) {
+    const department = map?.defaultSlug ? departmentOf(map.defaultSlug) : "other";
+    return { department, category: null, broad: true, fromDefault: false };
+  }
+
   for (const entry of map?.rules ?? []) {
     if (entry.pattern.test(text)) return decisionFor(entry.slug, false);
   }
@@ -723,13 +861,16 @@ export function storeDecision(
       return { department, category: null, broad: true, fromDefault: false };
     }
   }
+  // 4. A store with its own map never falls through to the shared vocabulary
+  //    (review finding 2: the bare word "accessories" sent 2,729 products on
+  //    89 paths to Electronics). Its own default is the last resort.
+  if (map) return { ...decisionFor(map.defaultSlug ?? "other", false), fromDefault: !map.strongDefault };
   for (const [pattern, department] of GENERIC_BUCKETS) {
     if (pattern.test(text)) return { department, category: null, broad: true, fromDefault: false };
   }
   for (const entry of GENERIC_RULES) {
     if (entry.pattern.test(text)) return decisionFor(entry.slug, false);
   }
-  if (map?.defaultSlug) return { ...decisionFor(map.defaultSlug, false), fromDefault: !map.strongDefault };
   return null;
 }
 

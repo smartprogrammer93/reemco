@@ -1,0 +1,183 @@
+/**
+ * Classification v2 — one vocabulary for the strong product classes, shared by
+ * the title rules, the refine step and the store maps (the board's review
+ * finding 11: three hand-kept copies had already drifted).
+ *
+ * A "strong class" is a product class the title states unambiguously (a dryer,
+ * a printer cartridge, a perfume, a detergent). The decision logic lets a
+ * strong class overrule a store department that disagrees with it (review
+ * findings 1-3), which is why this list is deliberately high precision: it
+ * only names device and consumable nouns, never a bare word that also appears
+ * in another class ("coffee" alone is a drink; "coffee machine" is a device).
+ */
+
+export interface ClassRule {
+  /** The category the class belongs to. */
+  slug: string;
+  /** The title words that name the class. */
+  pattern: RegExp;
+  /** Words that keep the title out of this class. */
+  exclude?: RegExp;
+}
+
+/**
+ * Washing machines and dryers. A dryer is a washing-machine-class appliance in
+ * our tree; every store map and refine list imports this pair so "Persil
+ * washing powder" cannot become a machine on one path and household on another.
+ */
+export const WASHER_RE =
+  /\b(washing\s?machine|washer|laundry machine|tumble dryers?|condenser dryers?|heat pump dryers?|heat-pump dryers?|dryers?)\b|غسالة/i;
+export const WASHER_EXCLUDE =
+  /\b(dishwashers?|pressure washers?|power washers?|window washers?|car washers?|bottle washers?|glass washers?|fruit washers?|vegetable washers?|washer fluids?|washer jets?|robot|washing powders?|washing liquids?|washing up|detergents?|fabric softeners?|dryer sheets?|dryer balls?|hair dryers?|hair stylers?|hand dryers?)\b|صحون/i;
+
+/**
+ * The strong classes, ordered from the most specific device to the most
+ * generic consumable. The first match wins, so "coffee machine" is a kitchen
+ * appliance while "flat white" falls through to the food rules.
+ */
+export const STRONG_CLASSES: readonly ClassRule[] = [
+  { slug: "washing-machines", pattern: WASHER_RE, exclude: WASHER_EXCLUDE },
+  {
+    slug: "cooling",
+    pattern: /\b(split|window|inverter)\s+acs?\b|\bacs?\b[^|]*\bbtu\b|\bbtu\b|مكيف|سبليت|\bair conditioners?\b|\bair coolers?\b/i,
+    exclude: /\b(ac adapters?|ac chargers?|ac cables?|ac power)\b/i,
+  },
+  { slug: "air-fryers", pattern: /\b(air\s?fryer|airfryer|multi\s?cooker)\b|قلاية/i, exclude: /\b(seasonings?|mix|mixes|spices?|chips?|crisps?|potato|frozen)\b/i },
+  {
+    slug: "refrigerators",
+    pattern: /\b(refrigerators?|fridge|freezer)\b|ثلاجة|مجمد/i,
+    exclude: /\b(cabinets?|cab|storage|organis|organiz|containers?|bins?|shelv|organisers?|organizers?)\b/i,
+  },
+  {
+    slug: "kitchen-appliances",
+    pattern: /\b(mixers?|hand mixers?|stand mixers?|kitchen machines?|blenders?|kettles?|toasters?|coffee machines?|coffee makers?|coffee brewers?|brewers?|espresso machines?|rice cookers?|pressure cookers?|slow cookers?|sandwich makers?|juicers?|food processors?|grinders?|mincers?|choppers?|slicers?|microwaves?|ovens?|stoves?|cookers?|induction cookers?|ice makers?|electric fryers?)\b|خلاط|فرن|ميكروويف/i,
+    exclude: /\b(liners?|oven (?:dish|dishes|tray|trays|pan|pans|glove|gloves|mitt|mitts)|kettle chips|papers?|make-a-cake|toy|play|lego|wooden|melissa|doug)\b/i,
+  },
+  {
+    slug: "vacuums-cleaning",
+    pattern: /\b(vacuum cleaners?|vacuums?|robovacs?|robot vacuums?|steam mops?|carpet cleaners?|pressure washers?|power washers?)\b|مكنسة/i,
+    exclude: /\b(cleaner tablets?|bags?|filters?|detergents?)\b/i,
+  },
+  {
+    slug: "laptops",
+    pattern: /\b(laptops?|note ?books?|notebooks?|macbooks?|chromebooks?|computers?|desktops?|all in ones?|imacs?|mac mini|mac studio|mac pro|monitors?|printers?|scanners?)\b|لابتوب|حاسوب/i,
+    exclude: /\b(notebook (?:a[45]|ruled|lined|grid|hardcover|softcover|wirebound|spiral)|notebook paper|backpacks?|laptop bags?|laptop sleeves?|webcams?|ink|toner)\b/i,
+  },
+  {
+    slug: "tablets",
+    pattern: /\b(ipads?|tablets?|galaxy tabs?|matepads?|tab [a-z]?\d+|tab)\b|تابلت/i,
+    exclude: /\b(medicine tablets?|vitamin tablets?|tablet cases?|tablet covers?|tablet holders?)\b/i,
+  },
+  {
+    slug: "electronics-accessories",
+    pattern: /\b(toner cartridges?|ink cartridges?|ink bottles?|ink|printers?|print supplies?|laserjet|deskjet|mice|mouse|keyboards?|mouse pads?|webcams?|routers?|mesh|modems?|switches?|network switches?|hubs?|card readers?|flash drives?|memory cards?|sd cards?|external ssds?|ssds?|hard drives?|power stations?|solar panels?|multi ?adaptors?|adaptors?|adapters?|batter(?:y|ies))\b/i,
+    exclude: /\b(mickey|minnie|swim|pool|character|plush|toy|toys?|gaming chairs?|gaming desks?|switches? (?:for|cover)|light switches?|battery operated|battery-powered|batteries included)\b/i,
+  },
+  {
+    slug: "headphones",
+    pattern: /\b(headphones?|earbuds?|earphones?|airpods?|headsets?|neckbands?)\b|سماع(?:ة|ات)/i,
+    exclude: /\b(cases?|covers?|ear pads?|earpad|tips?|straps?)\b/i,
+  },
+  {
+    slug: "audio",
+    pattern: /\b(speakers?|sound\s?bars?|soundbars?|microphones?|home audio|hi fi|hifi|turntables?|amplifiers?|receivers?)\b|مكبر|صوتيات/i,
+  },
+  {
+    slug: "tv",
+    pattern: /\b(televisions?|smart\s?tvs?|tvs?|projectors?|home cinema|home theater)\b|تلفاز|تلفزيون/i,
+  },
+  {
+    slug: "phones",
+    pattern: /\b(iphones?|smartphones?|mobile phones?|phones?|mobiles?|galaxy (?:s|a|z|m|note|fold|flip|tab|watch|buds)\d*|redmi|pixel|honor|oppo|vivo|realme|oneplus|nokia|infinix|tecno|poco|gimbals?)\b|هاتف|جوال|ايفون|آيفون|موبايل/i,
+    exclude: /\b(headphones?|earbuds?|earphones?|airpods?|speakers?|watch(?:es)?|smartwatch(?:es)?|cases?|covers?|screen protectors?|chargers?|cables?|power banks?)\b/i,
+  },
+  {
+    slug: "gaming",
+    pattern: /\b(playstation|ps[45]|xbox|nintendo|switch|gaming|consoles?|controllers?|gamepads?|board games?|chess|monopoly|steam deck|(?:case|pc|cooling|rgb|\d{2,3}\s?mm)\s?fans?)\b|بلايستيشن|قيمنق/i,
+    exclude: /\b(gaming chairs?|gaming desks?|cables?)\b/i,
+  },
+  {
+    slug: "watches",
+    pattern: /\b(smartwatch(?:es)?|smart ?watches?|smart ?bands?|fitness trackers?|apple watch|galaxy watch|huawei watch|amazfit|garmin)\b|ساعة ذكية/i,
+  },
+  {
+    slug: "cameras",
+    pattern: /\b(cameras?|dslrs?|mirrorless|camcorders?|drones?|action cams?|security cameras?|doorbell|doorbells?|video doorbells?|webcams?|binoculars?)\b|كاميرا/i,
+    exclude: /\b(camera lens(es)?|lens protectors?|camera bags?|camera design|camera straps?|contact lens(es)?|monthly|daily|colou?red|toric|cosmetic lens(es)?|cases?|covers?)\b/i,
+  },
+  {
+    slug: "fragrance",
+    pattern: /\b(edt|edp|eau de parfum|eau de toilette|eau de toillete|parfum|parfums|cologne|colognes?|perfumes?|fragrances?|body mists?|all over sprays?|deodorants?)\b|عطر/i,
+    exclude: /\b(home fragrances?|home scents?|room sprays?|diffusers?|air fresheners?)\b/i,
+  },
+  {
+    slug: "hair",
+    pattern: /\b(shampoo|conditioners?|hair masks?|hair oils?|hair serums?|hair creams?|hair dyes?|hair colou?rs?|hair colors?|hair treatments?|hair stylers?|hair dryers?|hair straighteners?|hair curlers?|curlers?|crimpers?)\b|شامبو/i,
+    exclude: /\b(pets?|dogs?|cats?|puppy|kitten|puppies|kittens|coat|fur)\b/i,
+  },
+  {
+    slug: "skincare",
+    pattern: /\b(sunscreen|sun cream|spf ?\d*\+?|moisturi[sz]ers?|moisturising|serums?|cleansers?|toners?|face wash|face masks?|face cream|night cream|day cream|eye cream|essence|peeling pads?)\b/i,
+  },
+  {
+    slug: "makeup",
+    pattern: /\b(lipsticks?|lip gloss|lip liners?|lip pencils?|mascara|foundation|eyeshadow|eye shadows?|eyeliner|kohl|blush|concealer|highlighter|makeup|make-up|palettes?)\b|مكياج/i,
+  },
+  {
+    slug: "personal-care",
+    pattern: /\b(toothpaste|toothbrush(?:es)?|mouthwash|deodorants?|antiperspirants?|hand wash|hand soap|body wash|shower gels?|bar soaps?|soaps?|razors?|shaving|sanitary pads?|sanitary towels?|panty liners?|tampons?|maxi pads?|baby wipes|wet wipes|tissues?|tissue paper|toilet paper|kitchen roll)\b/i,
+    exclude: /\b(soap dispensers?|soap dishes?|toothbrush holders?|tissue boxes?)\b/i,
+  },
+  {
+    slug: "household",
+    pattern: /\b(detergents?|washing powders?|washing liquids?|laundry liquids?|fabric softeners?|bleach|disinfectants?|surface cleaners?|glass cleaners?|floor cleaners?|toilet cleaners?|mops?|brooms?|scourers?|sponges?|cling film|foil|bin bags?|garbage bags?|insect killers?)\b|منظف/i,
+    exclude: /\b(tea bags?|tea|coffee|chocolate|cereal|snack|biscuits?|multigrain|tortilla|bread|baby wipes|make-?up removers?|makeup removers?)\b/i,
+  },
+  {
+    slug: "mother-baby",
+    pattern: /\b(diapers?|nappies|baby wipes|infant formula|baby formula|follow.?on formula|growing up formula|toddler milk|breast pumps?|baby bottles?|pacifiers?|soothers?|teethers?|teats?|nursing pads?|baby monitors?|strollers?|pushchairs?|car seats?|high chairs?|playpens?)\b|حفاض|رضاعة/i,
+  },
+  {
+    slug: "toys-games",
+    pattern: /\b(lego|nerf|dolls?|puzzles?|board games?|action figures?|figures?|plush|soft toys?|toys?|barbie|funko|playmobil|hot wheels|blasters?|building blocks?|play sets?|guns?|soft bullets?|dart guns?|balloons?|role ?play|pretend play|wooden toys?|toy kitchen|make-a-cake|monopoly|chess|drawing boards?|science kits?)\b/i,
+  },
+  {
+    slug: "pets",
+    pattern: /\b(cat food|dog food|pet food|cat litter|pet supplies?|pet care|pet health|whiskas|felix|purina|fancy feast|sheba|pedigree|royal canin|kitten|puppy)\b|مستلزمات الحيوانات/i,
+  },
+  {
+    slug: "grocery",
+    pattern: /\b(chips?|crisps?|potato chips?|chocolate|chocolates?|biscuits?|cookies?|candy|candies?|jelly|jellies|wafer|wafers|noodles?|ramen|pasta|instant noodles?|rice|flour|sugar|sweeteners?|stevia|tea|coffee|juice|cheese|yogurt|yoghurt|labneh|kefir|laban|bread|bakery|buns?|croissants?|dates?|nuts?|honey|jam|sauce|ketchup|mayonnaise|dressing|relish|oil|vinegar|cereal|cereals?|snacks?|frozen|fresh|meat|chicken|beef|lamb|mutton|fish|seafood|shrimp|prawns|eggs?|butter|milk powder|coconut milk|flat white)\b|رز|أرز|زيت|حليب|ماء|طحين|سكر|شاي|قهوة|تمر|فواكه|خضار/i,
+    exclude: /\b(tea tree|tea bags? (?:holder|box)|coffee table|coffee maker|coffee machine|milk frother|milk chocolate bar|gift cards?|vouchers?|cat food|dog food|pet food|kitten|puppy|pets?|stickers?|epoxy|decal)\b/i,
+  },
+];
+
+/**
+ * Fashion words that are also homonyms for appliances, tools and food. They
+ * count for Fashion only when the title carries no blocker noun (review
+ * finding 3: a heat-pump dryer, a luggage scale, a Ring doorbell and a "flat
+ * white" all used to land in Fashion/shoes).
+ */
+export const FASHION_BLOCKERS =
+  /\b(dryers?|tumble dryers?|condenser dryers?|heat pumps?|heat-pump|scales?|luggage scales?|doorbells?|organisers?|organizers?|trays?|breast|breast pumps?|bikes?|bicycles?|coffee|nescafe|dolce gusto|pharmacy|vitamins?|machines?|appliances?|tools?|pumps? with|floor pumps?|ice cube trays?|flat white|flatbread|flat bread)\b/i;
+
+export const CLOTHING_CONTEXT =
+  /\b(dress(?:es)?|shirts?|t-shirts?|tshirts?|pants?|trousers?|jeans|shorts?|jackets?|coats?|sweaters?|knitwear|hoodies?|sweatshirts?|cardigans?|leggings?|socks?|tights?|underwear|boxers?|briefs?|lingerie|swimwear|sportswear|bras?|jerseys?|abayas?|jalabiyas?|thobes?|kaftans?|skirts?|blouses?|shoes?|sneakers?|heels?|loafers?|sandals?|slippers?|flip flops?|mules?|ballerinas?|brogues?|oxfords?|handbags?|purses?|clutches?|totes?|backpacks?|suitcases?|wallets?|jewellery|jewelry|earrings?|necklaces?|bracelets?|womens?|women|mens?|men|ladies|kids?|boys?|girls?|childrens?|size)\b/i;
+
+/**
+ * The strong class the title states, or null. Device and consumable classes
+ * are checked in order; the first match wins.
+ */
+export function strongClassFromTitle(title: string): ClassRule | null {
+  for (const rule of STRONG_CLASSES) {
+    if (!rule.pattern.test(title)) continue;
+    if (rule.exclude && rule.exclude.test(title)) continue;
+    return rule;
+  }
+  return null;
+}
+
+/** True when `slug` is one of the strong classes (it may veto a store path). */
+export function isStrongClass(slug: string | null | undefined): boolean {
+  return slug ? STRONG_CLASSES.some((rule) => rule.slug === slug) : false;
+}

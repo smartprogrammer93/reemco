@@ -72,7 +72,7 @@ describe("source path extraction", () => {
   it("maps a supermarket aisle leaf and keeps a broad root undecided", () => {
     expect(categoryFromSourcePath("lulu", "cooking-ingredients")).toBe("pantry");
     expect(categoryFromSourcePath("lulu", "fruits-vegetables")).toBe("fresh");
-    expect(categoryFromSourcePath("lulu", "serveware")).toBe("home");
+    expect(categoryFromSourcePath("lulu", "serveware")).toBe("kitchen-dining");
     expect(categoryFromSourcePath("lulu", "mens-grooming")).toBe("beauty");
     expect(categoryFromSourcePath("lulu", "electronics")).toBeNull();
     expect(categoryFromSourcePath("xcite", "home-theater-system-tvs-home-theaters-projectors-home-cinema")).toBe(
@@ -83,8 +83,8 @@ describe("source path extraction", () => {
   });
 
   it("places the companion-aisle and household families", () => {
-    expect(categoryFromSourcePath("blink", "accessories-other-accessories")).toBe("phones");
-    expect(categoryFromSourcePath("blink", "gadgets-new")).toBe("electronics-accessories");
+    expect(categoryFromSourcePath("blink", "accessories-other-accessories")).toBe(null);
+    expect(categoryFromSourcePath("blink", "gadgets-new")).toBe(null);
     expect(categoryFromSourcePath("wibi", "accessories-power-bank")).toBe("phones");
     expect(categoryFromSourcePath("best", "pc-components")).toBe("gaming");
     expect(categoryFromSourcePath("xcite", "digital-gift-cards")).toBeNull();
@@ -865,7 +865,7 @@ describe("reviewer sample classes", () => {
         retailerSlug: "lulu",
         sourceCategory: "kitchen",
       }).category,
-    ).toBe("home");
+    ).toBe("kitchen-dining");
     expect(isAccessoryForCategory("Kingston 2 TB External SSD Portable Drive", "phones")).toBe(true);
     expect(isAccessoryForCategory("Projector Mount, Universal, Black", "tv")).toBe(true);
     expect(
@@ -1323,5 +1323,69 @@ describe("the v37 sample fixes (2026-12-09)", () => {
       "electronics-accessories",
     );
     expect(classify("Bio Honey Natural Honey With Comb 250 g", "lulu", null).category).toBe("pantry");
+  });
+});
+
+describe("Classification v2 — the review corpus (2026-12-09)", () => {
+  const decide = (title: string, retailer: string | null, sourceCategory: string | null) => {
+    const result = enrich({ title, retailerSlug: retailer, retailerName: retailer, sourceCategory, brandField: null, gtin: null });
+    return departmentOf(result.category);
+  };
+
+  it("lands every review example in the right department", () => {
+    const cases: [string, string | null, string | null, string][] = [
+      // review-code-backend finding 1
+      ["Bosch Heat Pump Dryer 9kg", "xcite", "heat-pump-dryers", "electronics"],
+      ["Samsung Tumble Dryer 8kg Heat Pump", null, null, "electronics"],
+      ["Philips Electric Breast Pump", null, null, "pharmacy-health"],
+      ["Philips Avent Breast Pump", "wibi", "baby-mommy-health-care", "pharmacy-health"],
+      ["Bike Floor Pump with Gauge", null, null, "toys"],
+      ["Ice Cube Trays Flat", null, null, "home-furniture"],
+      ["Car Boot Organiser", null, null, "home-furniture"],
+      ["Boots Pharmacy Vitamin C 1000mg", null, null, "pharmacy-health"],
+      ["Ring Doorbell Video Pro 2", null, null, "electronics"],
+      ["Orca USB Luggage Scale 50kg", "wibi", "outdoor-travel-luggage-scales", "home-furniture"],
+      ["HP 203A Toner Cartridge", "blink", "office-supplies", "electronics"],
+      ["Brother Ink Bottle", "jarir-kw", "office-supplies", "electronics"],
+      ["Logitech M185 Wireless Mouse", "jarir-kw", "office-supplies", "electronics"],
+      ["Logitech USB Optical Mouse", "taw9eel", "storage-accessories", "electronics"],
+      ["Canon Ink Cartridge", "taw9eel", "storage-accessories", "electronics"],
+      ["Dickie Parking Station", "xcite", "toys-kids-essentials", "toys"],
+      ["Art & Fun Drawing Board", "xcite", "baby-toddler", "toys"],
+      ["Amouage EDP For Women", "zayoom", "women", "beauty-care"],
+      ["Moulinex Quick Hand Mixer 300W", "xcite", "kitchen-mixers", "electronics"],
+      ["Moulinex Hand Mixer 450W", "taw9eel", "groceries-food", "electronics"],
+      ["Black+Decker Rice Cooker", "taw9eel", "rice-cooker", "electronics"],
+      ["Sharp Wet and Dry Cordless Vacuum Cleaner", "taw9eel", "vacuums-floor-cleaners", "electronics"],
+      ["Miele UltraColor Liquid Detergent 1.5L", "xcite", "washers-dryers-accessories", "groceries"],
+      ["McCain Frozen Vegan Airfryer Potato Chips", "lulu", "frozen", "groceries"],
+      ["Nescafe Dolce Gusto Flat White", "lulu", null, "groceries"],
+      ["Huawei nova 15 Max Wi-Fi Mobile", "xcite", "gadgets", "electronics"],
+      ["Dunhill Desire Red For Him EDT", "taw9eel", null, "beauty-care"],
+      // review-data finding 6, the worst store pairs
+      ["Freshly Baked Croissant", "lulu", "home-baking-and-sweeteners", "groceries"],
+      ["Tefal Fry Pan 28cm", "lulu", "cooking-dining", "home-furniture"],
+      ["Palmolive Shower Gel 500ml", "sultan-center", "shower-bath", "beauty-care"],
+      ["Samsung Galaxy Watch 7", "boutiqaat", "smart-watches", "electronics"],
+      ["iPhone 16 Screen Protector", "boutiqaat", "screen-protectors", "electronics"],
+      ["Philips Avent Baby Bottle", "sultan-center", "bottles-accessories", "pharmacy-health"],
+      ["Waterproof Tablecloth", "taw9eel", "storage-accessories", "home-furniture"],
+      ["LED Flood Light 50W", "taw9eel", "emergency-needs", "home-furniture"],
+      ["Cable Ties 100 Pack", "ace-hardware", "cable-ties", "home-furniture"],
+      ["Wooden Vase", "xcite", "decorative-accessories", "home-furniture"],
+      ["Toaster 2 Slice", "eureka", "kitchen-table-t", "electronics"],
+      ["Robot Vacuum Cleaner", "wibi", "appliances-home-cleaning-equipment", "electronics"],
+      ["Laundry Hamper", "ace-hardware", "laundry-bags-and-hampers", "home-furniture"],
+      // review-data finding 7, one canonical home per class
+      ["Colgate Toothpaste 100ml", "taw9eel", "oral-care", "beauty-care"],
+      ["Colgate Toothpaste 100ml", "lulu", "dental-health-care", "beauty-care"],
+      ["Babyliss Hair Dryer", "best", "wellness", "beauty-care"],
+      ["NAN Infant Formula Stage 1", "lulu", "baby-food-drinks", "pharmacy-health"],
+      ["Duracell AA Batteries 4 Pack", "ace-hardware", "household", "electronics"],
+      ["Glade Air Freshener", "taw9eel", "air-fresheners-candles", "home-furniture"],
+    ];
+    for (const [title, retailer, path, expected] of cases) {
+      expect(`${title} -> ${decide(title, retailer, path)}`).toBe(`${title} -> ${expected}`);
+    }
   });
 });

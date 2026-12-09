@@ -10,6 +10,7 @@
  */
 import type { CatalogDb } from "@/lib/catalog/db";
 import { ENRICHMENT_VERSION } from "./taxonomy";
+import { storeDecision } from "./source-map";
 import { enrichItem } from "./rules";
 import { decisionKey, type CategoryClassifier } from "./llm";
 
@@ -44,10 +45,43 @@ interface PendingRow {
   id: string;
   title_en: string;
   brand: string | null;
-  source_category: string | null;
+  source_pairs: { retailer: string; path: string }[] | null;
+  latest_path: string | null;
+  latest_retailer: string | null;
   gtin: string | null;
-  retailer_slug: string | null;
-  retailer_name: string | null;
+}
+
+/**
+ * The store offer whose path wins the product's department: a weighted vote
+ * over every offer (a specific leaf weighs 3, a bucket 1, a store default 0.5),
+ * the title's strong class breaking a tie. Deterministic by retailer and path,
+ * so two runs on the same offers cannot flip the department.
+ */
+function chooseOfferPath(pairs: { retailer: string; path: string }[] | null): {
+  retailer: string | null;
+  path: string | null;
+} {
+  if (!pairs || pairs.length === 0) return { retailer: null, path: null };
+  const weights = new Map<string, { department: string; weight: number; retailer: string; path: string }>();
+  for (const pair of pairs) {
+    const decision = storeDecision(pair.retailer, pair.path);
+    if (!decision) continue;
+    const weight = decision.broad ? 1 : decision.fromDefault ? 0.5 : 3;
+    const key = `${decision.department}|${pair.retailer}|${pair.path}`;
+    const current = weights.get(key);
+    weights.set(key, {
+      department: decision.department,
+      weight: (current?.weight ?? 0) + weight,
+      retailer: pair.retailer,
+      path: pair.path,
+    });
+  }
+  const ranked = [...weights.values()].sort((a, b) => {
+    if (b.weight !== a.weight) return b.weight - a.weight;
+    if (a.retailer !== b.retailer) return a.retailer.localeCompare(b.retailer);
+    return a.path.localeCompare(b.path);
+  });
+  return { retailer: ranked[0]?.retailer ?? null, path: ranked[0]?.path ?? null };
 }
 
 interface OtherRow {
@@ -61,24 +95,40 @@ interface OtherRow {
 
 const PENDING_SQL = `
   select p.id, p.title_en, p.brand,
-         src.path as source_category,
+         src.pairs as source_pairs,
+         src.latest as latest_path,
          gtin.value as gtin,
-         r.slug as retailer_slug, r.name as retailer_name
+         src.latest_retailer as latest_retailer
     from products p
     left join lateral (
-      select coalesce(
-               nullif(ro.payload->>'categorySlug', ''),
-               nullif(ro.payload->'attributes'->>'category', ''),
-               nullif(ro.payload->'attributes'->>'categories', ''),
-               nullif(ro.payload->'attributes'->>'product_type', ''),
-               nullif(ro.payload->'attributes'->>'category_path', ''),
-               nullif(ro.payload->'attributes'->>'level_3', ''),
-               nullif(ro.payload->'attributes'->>'level_2', ''),
-               nullif(ro.payload->'attributes'->>'level_1', '')
-             ) as path, o.retailer_id
+      select jsonb_agg(distinct jsonb_build_object(
+               'retailer', r.slug,
+               'path', coalesce(
+                 nullif(ro.payload->>'categorySlug', ''),
+                 nullif(ro.payload->'attributes'->>'category', ''),
+                 nullif(ro.payload->'attributes'->>'categories', ''),
+                 nullif(ro.payload->'attributes'->>'product_type', ''),
+                 nullif(ro.payload->'attributes'->>'category_path', ''),
+                 nullif(ro.payload->'attributes'->>'level_3', ''),
+                 nullif(ro.payload->'attributes'->>'level_2', ''),
+                 nullif(ro.payload->'attributes'->>'level_1', '')
+               )
+             )) as pairs,
+             (array_agg(coalesce(
+                 nullif(ro.payload->>'categorySlug', ''),
+                 nullif(ro.payload->'attributes'->>'category', ''),
+                 nullif(ro.payload->'attributes'->>'categories', ''),
+                 nullif(ro.payload->'attributes'->>'product_type', ''),
+                 nullif(ro.payload->'attributes'->>'category_path', ''),
+                 nullif(ro.payload->'attributes'->>'level_3', ''),
+                 nullif(ro.payload->'attributes'->>'level_2', ''),
+                 nullif(ro.payload->'attributes'->>'level_1', '')
+               ) order by ro.fetched_at desc))[1] as latest,
+             (array_agg(r.slug order by ro.fetched_at desc))[1] as latest_retailer
         from offers o
         join raw_offers ro
           on ro.retailer_id = o.retailer_id and ro.external_id = o.external_id
+        join retailers r on r.id = o.retailer_id
        where o.product_id = p.id
          and coalesce(
                nullif(ro.payload->>'categorySlug', ''),
@@ -90,13 +140,7 @@ const PENDING_SQL = `
                nullif(ro.payload->'attributes'->>'level_2', ''),
                nullif(ro.payload->'attributes'->>'level_1', '')
              ) is not null
-       order by ro.fetched_at desc
-       limit 1
     ) src on true
-    left join lateral (
-      select o.retailer_id from offers o where o.product_id = p.id limit 1
-    ) anyretailer on true
-    left join retailers r on r.id = coalesce(src.retailer_id, anyretailer.retailer_id)
     left join lateral (
       select pi.value from product_identities pi
        where pi.product_id = p.id and pi.kind = 'gtin'
@@ -106,7 +150,7 @@ const PENDING_SQL = `
            p.enriched_version < $1
            -- A store's own tree can change (a new breadcrumb, a new aisle):
            -- follow the source path, not only the rules revision.
-           or (src.path is not null and p.source_category is distinct from src.path)
+           or (src.latest is not null and p.source_category is distinct from src.latest)
          )
      and coalesce(p.category_source, '') <> 'manual'
    order by p.id
@@ -163,13 +207,20 @@ async function writeRuleDecisions(db: CatalogDb, rows: RuleDecision[]): Promise<
   await db.query(
     `update products p
         set display_title = v.display_title,
-            -- A category the catalog already had is never cleared by a rules
-            -- pass that finds nothing: it was curated or source-decided, and a
-            -- regression to Other would shrink a browse page for no reason.
-            category_id = coalesce(c.id, p.category_id),
+            -- Classification v2 (review finding 2): a rules pass that now says
+            -- Other clears a wrong title_rule/retailer_path category, so a
+            -- homonym fix can move a product out of a bad shelf. Only curated
+            -- (manual) and model (llm) decisions keep their stored category.
+            category_id = case
+              when nullif(v.category_slug, '') is null then
+                case when coalesce(p.category_source, '') in ('manual','llm')
+                     then p.category_id else null end
+              else c.id
+            end,
             category_source = case
-              when c.id is null and p.category_id is not null
-                then coalesce(p.category_source, 'manual')
+              when nullif(v.category_slug, '') is null then
+                case when coalesce(p.category_source, '') in ('manual','llm')
+                     then p.category_source else 'other' end
               else v.category_source
             end,
             source_category = nullif(v.source_category, ''),
@@ -238,13 +289,18 @@ async function runRulesPass(
     const { rows } = await db.query<PendingRow>(PENDING_SQL, [ENRICHMENT_VERSION, options.batchSize]);
     if (rows.length === 0) return;
     const decided = rows.map((row) => {
+      // The majority of the product's offers decides the path (review finding
+      // 5), not the newest one.
+      const chosen = chooseOfferPath(row.source_pairs);
+      const retailerSlug = chosen.retailer ?? row.latest_retailer;
+      const sourceCategory = chosen.path ?? row.latest_path;
       const enrichment = enrichItem({
         title: row.title_en,
         brandField: row.brand,
         gtin: row.gtin,
-        retailerSlug: row.retailer_slug,
-        retailerName: row.retailer_name,
-        sourceCategory: row.source_category,
+        retailerSlug,
+        retailerName: retailerSlug,
+        sourceCategory,
       });
       if (enrichment.category === "other") result.other += 1;
       else result.categorised += 1;
@@ -253,7 +309,7 @@ async function runRulesPass(
         displayTitle: enrichment.displayTitle,
         category: enrichment.category === "other" ? "" : enrichment.category,
         categorySource: enrichment.categorySource,
-        sourceCategory: row.source_category,
+        sourceCategory,
         accessory: enrichment.accessory,
         brand: enrichment.brand,
         brandSource: enrichment.brandSource,
