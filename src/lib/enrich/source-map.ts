@@ -56,6 +56,9 @@ interface StoreMap {
   buckets?: readonly RegExp[];
   /** The department/category an unmapped leaf of this store's tree means. */
   defaultSlug?: string;
+  /** True when the whole tree is one department: an unmapped leaf stays in
+   *  that department instead of letting a title word decide. */
+  strongDefault?: boolean;
 }
 
 const rule = (slug: string, pattern: RegExp): StoreRule => ({ pattern, slug });
@@ -172,6 +175,7 @@ const STORE_MAPS: Readonly<Record<string, StoreMap>> = {
       rule("fashion-kids", /\b(kids?|girl|boy|baby)\b/),
     ],
     defaultSlug: "fashion-women",
+    strongDefault: true,
   },
 
   // IKEA, Home Centre and Next are furniture/homeware stores: their whole tree
@@ -188,6 +192,7 @@ const STORE_MAPS: Readonly<Record<string, StoreMap>> = {
       rule("home", HOME_WORDS),
     ],
     defaultSlug: "home",
+    strongDefault: true,
   },
   "home-centre": {
     rules: [
@@ -201,6 +206,7 @@ const STORE_MAPS: Readonly<Record<string, StoreMap>> = {
       rule("home", HOME_WORDS),
     ],
     defaultSlug: "home",
+    strongDefault: true,
   },
   "next-store": {
     rules: [
@@ -218,6 +224,7 @@ const STORE_MAPS: Readonly<Record<string, StoreMap>> = {
       rule("home", HOME_WORDS),
     ],
     defaultSlug: "home",
+    strongDefault: true,
   },
 
   // ACE is a hardware and home-improvement store; it also carries pet food,
@@ -234,6 +241,7 @@ const STORE_MAPS: Readonly<Record<string, StoreMap>> = {
       rule("home", HOME_WORDS),
     ],
     defaultSlug: "home",
+    strongDefault: true,
   },
 
   // Bath & Body Works is a body-care and home-fragrance store. A candle scent
@@ -249,6 +257,7 @@ const STORE_MAPS: Readonly<Record<string, StoreMap>> = {
       rule("home-decor", /\b(candles?|holders?|wallflowers?|room sprays?|home fragrance|reed diffusers?|car fragrance|accessories)\b/),
     ],
     defaultSlug: "beauty",
+    strongDefault: true,
   },
 
   // Jarir is a bookstore, an office-supply store and an electronics store. Its
@@ -275,6 +284,7 @@ const STORE_MAPS: Readonly<Record<string, StoreMap>> = {
       rule("air-fryers", /\b(air fryers?|airfryers?)\b/),
     ],
     defaultSlug: "electronics-accessories",
+    strongDefault: true,
   },
 
   xcite: {
@@ -303,6 +313,7 @@ const STORE_MAPS: Readonly<Record<string, StoreMap>> = {
 
   wibi: {
     rules: [
+      rule("kitchen-dining", /\b(water bottles?|bottles?|flasks?|thermos|mugs?|tumblers?)\b/),
       rule("phones", /\b(power banks?|phone accessories|mobile accessories)\b/),
       rule("gaming", /\b(console acc|console|consoles?|digital cards?|bundles?|gaming|vga cards?|graphics cards?|mouse|mice|keyboards?|monitors?|motherboards?|power supplies?|cpus?|cases?|cooling|fans?)\b/),
       rule("laptops", /\b(laptops?|notebooks?|computers?)\b/),
@@ -432,15 +443,18 @@ const STORE_MAPS: Readonly<Record<string, StoreMap>> = {
       rule("fashion", FASHION_WORDS),
     ],
     defaultSlug: "beauty",
+    strongDefault: true,
   },
 
   chicbom: {
     rules: [
+      rule("skincare", /\b(creams?|body creams?|oils?|body oils?|lip oils?|lotions?|balms?)\b/),
       rule("skincare", /\b(calming pads?|clear pads?|toner pads?|peel pads?|skincare|serums?|moisturi|cleansers?)\b/),
       rule("makeup", /\b(make ?up|lipsticks?|mascara|foundation|eyeshadow)\b/),
       rule("hair", /\b(hair care|shampoo|conditioner)\b/),
     ],
     defaultSlug: "beauty",
+    strongDefault: true,
   },
 
   // Nest is a home and lifestyle store, not a grocery aisle.
@@ -454,6 +468,7 @@ const STORE_MAPS: Readonly<Record<string, StoreMap>> = {
       rule("lighting", /\b(lighting|lamps?|bulbs?)\b/),
     ],
     defaultSlug: "home",
+    strongDefault: true,
   },
 
   // The hypermarkets: a food tree with named fashion, toy, home, beauty,
@@ -621,7 +636,7 @@ export function storeDecision(
   for (const entry of GENERIC_RULES) {
     if (entry.pattern.test(text)) return decisionFor(entry.slug, false);
   }
-  if (map?.defaultSlug) return { ...decisionFor(map.defaultSlug, false), fromDefault: true };
+  if (map?.defaultSlug) return { ...decisionFor(map.defaultSlug, false), fromDefault: !map.strongDefault };
   return null;
 }
 
