@@ -256,7 +256,7 @@ describe("measured sample classes", () => {
   it("keeps the long-tail kitchen and IT shapes out of the wrong shelf", () => {
     expect(categoryFromTitle("Hexagonal silicone cake Mold")).toBe("home");
     expect(categoryFromTitle("Panasonic Meat Mincer 1700 w MK-GX1711WTZ")).toBe("kitchen-appliances");
-    expect(categoryFromTitle("Pawa Chiller Portable Ice Maker")).toBe("appliances");
+    expect(categoryFromTitle("Pawa Chiller Portable Ice Maker")).toBe("kitchen-appliances");
     expect(categoryFromTitle("Philips Nano Protect Comfort Air Filter (FY2422/30)")).toBe("appliances");
     expect(categoryFromTitle("Metod High cab f fridge/freezer w 3 doors")).toBe("home");
     expect(categoryFromTitle("Port Yosemite Eco Xl laptop Backpack, 15.6 inch")).toBe("bags");
@@ -766,7 +766,7 @@ describe("reviewer sample classes", () => {
     expect(categoryFromTitle("Golf Set of 2 Men's Boxer White")).toBe("fashion-men");
     expect(categoryFromTitle("Korkmaz Browni 28 cm Granite Frypan, A2919")).toBe("kitchen-dining");
     expect(categoryFromTitle("McVitie's The Original Digestive Biscuits 400g")).toBe("snacks");
-    expect(categoryFromTitle("Septona Alcohol Antibacterial Wipes (2 x 15 Wipes)")).toBe("home");
+    expect(categoryFromTitle("Septona Alcohol Antibacterial Wipes (2 x 15 Wipes)")).toBe("household");
     expect(
       enrich({
         title: "Essie Quick Drying Drops 13.5 ML",
