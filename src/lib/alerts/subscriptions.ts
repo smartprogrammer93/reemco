@@ -65,12 +65,20 @@ export type SubscribeFailure =
   | "invalid_target"
   | "product_not_found";
 
+/**
+ * Per-address confirmation-email budget. The route supplies the shared-KV
+ * counter; returning false means "the row may update, but do not send another
+ * email this window". Optional so the library tests need no KV.
+ */
+export type SendGate = (email: string) => Promise<boolean>;
+
 export type SubscribeOutcome =
   | {
       ok: true;
       subscriptionId: string;
-      status: "pending" | "confirmed";
-      /** False when an already-confirmed address edits its alert. */
+      status: "pending" | "confirmed" | "unsubscribed";
+      /** False when an already-confirmed address edits its alert, or when the
+       *  per-address budget is spent. */
       confirmEmailSent: boolean;
     }
   | { ok: false; code: SubscribeFailure };
@@ -86,6 +94,8 @@ export interface SubscribeInput {
   origin: string;
   secret: string;
   mailer: Mailer;
+  /** Checked only when a confirmation email is about to be sent. */
+  sendGate?: SendGate;
 }
 
 function parseLocale(value: unknown): Locale {
@@ -128,14 +138,12 @@ export async function subscribeToAlert(db: CatalogDb, input: SubscribeInput): Pr
         set locale = excluded.locale,
             kind = excluded.kind,
             target_price_kwd = excluded.target_price_kwd,
-            status = case when alert_subscriptions.status = 'confirmed' then 'confirmed' else 'pending' end,
+            -- An unsubscribe is permanent until a confirm link is clicked: a
+            -- POST never flips an unsubscribed row back to pending. A
+            -- confirmed row keeps its state and its original expiry.
             confirm_expires_at = case when alert_subscriptions.status = 'confirmed'
                                       then alert_subscriptions.confirm_expires_at
                                       else excluded.confirm_expires_at end,
-            confirmed_at = case when alert_subscriptions.status = 'confirmed'
-                                then alert_subscriptions.confirmed_at else null end,
-            unsubscribed_at = case when alert_subscriptions.status = 'confirmed'
-                                   then alert_subscriptions.unsubscribed_at else null end,
             updated_at = now()
      returning id, status`,
     [product.id, email, locale, kind, target, expiresAt],
@@ -147,6 +155,19 @@ export async function subscribeToAlert(db: CatalogDb, input: SubscribeInput): Pr
       ok: true,
       subscriptionId: subscription.id,
       status: "confirmed",
+      confirmEmailSent: false,
+    };
+  }
+
+  // Pending or unsubscribed: a fresh confirm link, subject to the per-address
+  // budget. An unsubscribed row stays unsubscribed until the person clicks
+  // that link — the POST alone never re-subscribes them.
+  const canSend = input.sendGate ? await input.sendGate(email) : true;
+  if (!canSend) {
+    return {
+      ok: true,
+      subscriptionId: subscription.id,
+      status: subscription.status,
       confirmEmailSent: false,
     };
   }
@@ -166,7 +187,7 @@ export async function subscribeToAlert(db: CatalogDb, input: SubscribeInput): Pr
   return {
     ok: true,
     subscriptionId: subscription.id,
-    status: "pending",
+    status: subscription.status,
     confirmEmailSent: true,
   };
 }
@@ -232,11 +253,13 @@ export async function confirmAlert(
     return { status: "invalid", locale: "en", productTitle: "", productUrl: null };
   }
   if (row.status === "confirmed") return linkOutcome(row, "confirmed", options.origin);
-  if (row.status === "unsubscribed") return linkOutcome(row, "already_unsubscribed", options.origin);
   const expires = new Date(row.confirm_expires_at).getTime();
   if (!Number.isFinite(expires) || expires <= options.now.getTime()) {
     return linkOutcome(row, "expired", options.origin);
   }
+  // A valid, unexpired confirm click is the opt-in for a pending OR a
+  // previously unsubscribed row: an unsubscribe stays permanent until the
+  // person clicks a fresh confirm link, never because of a bare POST.
   await db.query(
     `update alert_subscriptions
         set status = 'confirmed', confirmed_at = $2, unsubscribed_at = null, updated_at = now()

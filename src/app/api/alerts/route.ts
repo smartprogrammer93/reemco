@@ -11,9 +11,15 @@
  */
 import { NextResponse } from "next/server";
 import { smtpMailer } from "@/lib/alerts/mailer";
+import {
+  alertClientKey,
+  allowAlertConfirmEmail,
+  checkAlertIp,
+} from "@/lib/alerts/rate-limit";
 import { subscribeToAlert, subscriptionState, type SubscribeFailure } from "@/lib/alerts/subscriptions";
 import { alertTokenSecret } from "@/lib/alerts/tokens";
 import { catalogDb } from "@/lib/catalog/db";
+import { rateLimitHeaders } from "@/lib/rate-limit";
 import { siteOrigin } from "@/lib/site-origin";
 
 export const dynamic = "force-dynamic";
@@ -34,6 +40,16 @@ function serverError(error: unknown): NextResponse {
 }
 
 export async function POST(request: Request) {
+  // The caller gate answers BEFORE any DB, secret or SMTP work: a script
+  // cannot hold the box, and the address budget is only spent by a caller
+  // that got through. A denial carries the REEA-837 wire shape.
+  const gate = await checkAlertIp(alertClientKey(request));
+  if (!gate.allowed) {
+    return NextResponse.json(
+      { ok: false, error: "too many alert sign-ups, try again shortly" },
+      { status: 429, headers: rateLimitHeaders(gate) },
+    );
+  }
   if (!process.env.DATABASE_URL) {
     return NextResponse.json({ ok: false, error: "DATABASE_URL is not set" }, { status: 503 });
   }
@@ -64,6 +80,9 @@ export async function POST(request: Request) {
       origin: siteOrigin(),
       secret,
       mailer,
+      // A victim's address gets at most five confirmation emails a day, even
+      // from a distributed burst of callers.
+      sendGate: allowAlertConfirmEmail,
     });
     if (!outcome.ok) {
       return NextResponse.json(
