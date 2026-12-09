@@ -22,7 +22,7 @@
  */
 import { readdir, readFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
-import { CatalogDb } from "@/lib/catalog/db";
+import type { CatalogDb } from "@/lib/catalog/db";
 
 const MIGRATION_FILE = /^(\d+)[-_].*\.sql$/;
 const NO_TRANSACTION = /^\s*--\s*no-transaction\b/;
