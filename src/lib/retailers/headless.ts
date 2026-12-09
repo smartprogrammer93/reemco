@@ -679,6 +679,11 @@ function releaseImageSlot(): void {
  *  photo answered 403. An image document has no title once it is loaded. */
 const IMAGE_CHALLENGE_WAIT_MS = 20_000;
 
+/** Budget for the no-navigation browser fetch. A photo answered in ~0.2 s; a
+ *  fetch stalled on the store's proxy hands the slot back to the navigation
+ *  path instead of holding it indefinitely. */
+const IMAGE_QUICK_FETCH_MS = 8_000;
+
 /** Wait until the document is no longer the block/challenge shell. An image
  *  document has no title; the challenge shell keeps one until it is solved.
  *  The title is checked before the first pause: a direct image document is
@@ -774,8 +779,13 @@ export async function headlessImageBytes(
         // The store's CDN answers a browser `fetch` with CORS, so the bytes can
         // be read from a blank page without a navigation — and a navigation is
         // what costs a challenge solve (~25 s) for every photo. Try the cheap
-        // path first; a refused fetch falls through to the navigation below.
-        const quick = await readImageDataUrl(page, url).catch(() => null);
+        // path first, bounded: a fetch stalled on the store's proxy must not
+        // hold an image slot, so past the budget the navigation below takes
+        // over. A refused fetch also falls through to it.
+        const quick = await Promise.race([
+          readImageDataUrl(page, url).catch(() => null),
+          new Promise<null>((resolve) => setTimeout(() => resolve(null), IMAGE_QUICK_FETCH_MS)),
+        ]);
         if (quick && quick.contentType.startsWith("image/")) return quick;
         const response = await page.goto(url, { waitUntil: "domcontentloaded", timeout: 30_000 });
         navigationsSinceRecycle += 1;
