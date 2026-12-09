@@ -237,7 +237,7 @@ const STORE_MAPS: Readonly<Record<string, StoreMap>> = {
       rule("appliances", /\b(appliances?|home appliances|small appliances|air conditioners?|heaters?)\b/),
       rule("lighting", /\b(lighting|lamps?|bulbs?|led|lanterns?)\b/),
       rule("tools-diy", /\b(tools?|hardware|power tools?|hand tools?|drills?|saws?|wrenches?|screwdriv|hammer|plumb|paint|painters?|garden|outdoor|patio|grill|barbecue|automotive|car care|electrical|building materials?|safety)\b/),
-      rule("kitchen-dining", /\b(kitchen|cookware|tableware|bakeware|food storage|containers?)\b/),
+      rule("kitchen-dining", /\b(kitchen|cookware|tableware|bakeware|food storage|containers?|bowls?|plates?|mugs?|glassware|cutlery|dinnerware)\b/),
       rule("storage", /\b(storage|organis|organiz|box(?:es)?|baskets?|shelv)\b/),
       rule("home-decor", /\b(decor|rugs?|mirrors?|vases?|candles?|frames?)\b/),
       rule("household", /\b(floor polish|floor wax|floor cleaner|cleaners?|cleaning)\b/),
@@ -293,6 +293,7 @@ const STORE_MAPS: Readonly<Record<string, StoreMap>> = {
 
   xcite: {
     rules: [
+      rule("gaming", /\b(league of legends|riot points|playstation|xbox|steam|nintendo)\b/),
       rule("other", /\b(gift cards?|digital cards?|vouchers?)\b/),
       rule("toys-games", /\b(role ?play|roleplay|pretend|play sets?)\b/),
       rule("cooling", /\b(air conditioners?|air conditioning|split acs?|split a c|window acs?|cooling|air coolers?)\b/),
@@ -350,7 +351,8 @@ const STORE_MAPS: Readonly<Record<string, StoreMap>> = {
 
   astore: {
     rules: [
-      rule("watches-jewellery", /\b(jewellery|jewelry|watches?|earrings?|necklaces?|bracelets?)\b/),
+      rule("watches-jewellery", /\b(jewellery|jewelry|watches?|earrings?|necklaces?|bracelets?|sunglasses?|sunglass|eyewear)\b/),
+      rule("lighting", /\b(lighting|lamps?|bulbs?|light strips?|string lights?|outdoor lights?|smart lights?|lights?)\b/),
       rule("gaming", /\b(console acc|console|digital cards?|bundles?|gaming)\b/),
       rule("phones", /\b(phones?|mobiles?|smartphones?)\b/),
       rule("laptops", /\b(laptops?|computers?)\b/),
@@ -441,6 +443,7 @@ const STORE_MAPS: Readonly<Record<string, StoreMap>> = {
   boutiqaat: {
     rules: [
       rule("fragrance", /\b(perfumes?|fragrances?|oud|bakhour|deodorants?|body mists?)\b/),
+      rule("personal-care", /\b(scented powders?|baby powders?|talc)\b/),
       rule("makeup", /\b(make ?up|lipsticks?|mascara|foundation|eyeshadow|blush|concealer|powder)\b/),
       rule("skincare", /\b(skincare|skin care|serums?|moisturi|cleansers?|toners?|sunscreen|face masks?)\b/),
       rule("hair", /\b(hair care|haircare|shampoo|conditioner|hair oils?|hair masks?|hair treatments?)\b/),
@@ -452,6 +455,7 @@ const STORE_MAPS: Readonly<Record<string, StoreMap>> = {
       rule("fashion-women", /\b(caps?|hats?|beanies?|baseball caps?)\b/),
       rule("watches-jewellery", /\b(jewellery|jewelry|watch(?:es)?|earrings?|necklaces?|bracelets?)\b/),
       rule("hair", /\b(hair tools?|hair brushes?|brushes?|combs?|hair styling|hair accessories)\b/),
+      rule("home-decor", /\b(home scents?|home fragrance|room sprays?|diffusers?|incense|reed diffusers?)\b/),
       rule("home", /\b(fabrics?|textiles?)\b/),
       rule("fashion-kids", /\b(kidswear|childrenswear|boys?|girls?|baby|kids?|ponchos?)\b/),
       rule("fashion-women", /\b(womens?|women|ladies|dress(?:es)?|abayas?|tops?|joggers?|sweatpants?|leggings?|hoodies?|sweatshirts?)\b/),
@@ -511,6 +515,7 @@ const STORE_MAPS: Readonly<Record<string, StoreMap>> = {
       rule("phones", /\b(smartphones?|mobiles?|phones?)\b/),
       rule("tablets", /\b(tablets?)\b/),
       rule("laptops", /\b(laptops?|computers?)\b/),
+      rule("electronics-accessories", /\b(printers?|scanners?|ink cartridges?|ink|toner|print supplies?)\b/),
       rule("electronics", ELECTRONICS_WORDS),
       rule("fresh", /\b(fresh|fruits?|vegetables?|produce|meat|poultry|butchery|seafood|fish|bakery|bread|dairy|chilled|frozen|eggs?)\b/),
       rule("drinks", /\b(beverages?|drinks?|juices?|water|soft drinks?|tea|coffee)\b/),
@@ -584,7 +589,7 @@ const STORE_MAPS: Readonly<Record<string, StoreMap>> = {
       rule("electronics", ELECTRONICS_WORDS),
       rule("fresh", /\b(fresh|fruits?|vegetables?|meat|poultry|seafood|fish|bakery|dairy|chilled|frozen|eggs?)\b/),
       rule("drinks", /\b(beverages?|drinks?|juices?|water)\b/),
-      rule("snacks", /\b(snacks?|chips|biscuits?|cookies?|chocolates?)\b/),
+      rule("snacks", /\b(snacks?|chips|biscuits?|cookies?|chocolates?|candy|gum|nougat|jellies|jelly)\b/),
       rule("pantry", /\b(pantry|canned|cooking|spices|oils?|rice|pasta|flour|sugar)\b/),
       rule("groceries", GROCERY_WORDS),
       // An explicit "other" leaf stays the honest bucket rather than becoming
