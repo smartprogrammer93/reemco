@@ -86,7 +86,7 @@ vi.mock("@/lib/product/read-pdp", () => ({
       summary: detail.history,
       guidance: { verdict: "fair" as const },
     },
-    family: [],
+    variants: [],
     similar: [],
     nowMs: NOW,
   }),

@@ -21,21 +21,35 @@ import {
 } from "@/lib/catalog/product-read";
 import { readSimilarProducts, type SimilarProduct } from "@/lib/catalog/similar-read";
 import { slugify } from "@/lib/catalog/slug";
-import { MAX_FAMILY_VARIANTS, readFamilyVariantRows } from "@/lib/catalog/variants-read";
+import {
+  MAX_FAMILY_VARIANTS,
+  readFamilyVariantRows,
+  readFamilyVariantSummaries,
+} from "@/lib/catalog/variants-read";
 import { PRODUCTS } from "@/lib/feed";
 import { canonicalProductIdForSlug } from "@/lib/product-canonical";
+import { variantAxesOf, type VariantAxes } from "@/lib/product/variant-options";
 import type { NormalizedProduct } from "@/types/product";
 
-export interface CatalogPdpVariant {
-  detail: CatalogProductDetail;
-  history: PriceHistoryRead;
+/** One row of the variant picker: what a chip shows, not a whole product. */
+export interface CatalogVariantSummary {
+  id: string;
+  slug: string;
+  axes: VariantAxes;
+  /** Cheapest fresh in-stock total, or null when this variant has no fresh
+   *  offer (the chip stays visible and disabled, with a reason). */
+  bestTotalKwd: string | null;
+  storeCount: number;
 }
 
 export interface CatalogPdpData {
   detail: CatalogProductDetail;
   history: PriceHistoryRead;
-  /** The base variant first, then the family's other rows (bounded). */
-  family: CatalogPdpVariant[];
+  /** The picker's rows, the requested product first (bounded). Only the
+   *  requested product's full detail and history are read; every other row
+   *  carries its id, slug, axes and two numbers. Opening a variant is a
+   *  normal navigation to that variant's own page. */
+  variants: CatalogVariantSummary[];
   similar: SimilarProduct[];
   /** The request's baked clock; every age label derives from it server-side. */
   nowMs: number;
@@ -116,6 +130,18 @@ function feedDetail(product: NormalizedProduct): CatalogProductDetail {
   };
 }
 
+/** The painted product as the picker's first row. Its own detail carries the
+ *  axes and numbers, so it never needs the stats read. */
+function summaryOfDetail(detail: CatalogProductDetail): CatalogVariantSummary {
+  return {
+    id: detail.product.id,
+    slug: detail.product.slug,
+    axes: variantAxesOf(detail.product.specs, detail.product.titleEn),
+    bestTotalKwd: detail.bestTotalKwd,
+    storeCount: detail.storeCount,
+  };
+}
+
 /** The bundled curated row through the catalog page, for a host without a
  *  catalog. Only a curated identity qualifies; a catalog UUID stays a 404. */
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -135,7 +161,14 @@ function feedPdp(idOrSlug: string): CatalogPdpData | null {
     summary: detail.history,
     guidance: { verdict: "unknown", currentVsMinPercent: null, currentVsMedianPercent: null },
   };
-  return { detail, history, family: [], similar: [], nowMs: Date.now(), fallback: true };
+  return {
+    detail,
+    history,
+    variants: [summaryOfDetail(detail)],
+    similar: [],
+    nowMs: Date.now(),
+    fallback: true,
+  };
 }
 
 /** Memoized per request: metadata and the page share one catalog read. */
@@ -168,21 +201,29 @@ export const loadCatalogPdp = cache(async (idOrSlug: string): Promise<CatalogPdp
   const siblings = familyRows
     .filter((row) => row.id !== detail.product.id)
     .slice(0, MAX_FAMILY_VARIANTS - 1);
-  const others = await Promise.all(
-    siblings.map(async (row) => {
-      // That sibling's history is keyed by the row id we already hold, so it
-      // does not have to wait for the sibling's detail read.
-      const [siblingDetail, siblingHistory] = await Promise.all([
-        readProduct(db, row.id, { now }),
-        readPriceHistory(db, row.id, { now }),
-      ]);
-      if (!siblingDetail) return null;
-      return { detail: siblingDetail, history: siblingHistory };
-    }),
-  );
-  const family: CatalogPdpVariant[] = [
-    { detail, history },
-    ...others.filter((row): row is CatalogPdpVariant => row !== null),
-  ];
-  return { detail, history, family, similar, nowMs: now.getTime() };
+  // The picker's rows come from ONE read over the stats the catalog already
+  // keeps. The old path read every sibling in full — gallery, offers,
+  // promotions, validated drops and a whole history window — and shipped all
+  // of it to the browser to paint a storage chip.
+  const summaries = siblings.length
+    ? await readFamilyVariantSummaries(
+        db,
+        [detail.product.id, ...siblings.map((row) => row.id)],
+        now,
+      ).catch(() => [])
+    : [];
+  const summaryById = new Map(summaries.map((row) => [row.id, row]));
+  const variants: CatalogVariantSummary[] = [summaryOfDetail(detail)];
+  for (const sibling of siblings) {
+    const row = summaryById.get(sibling.id);
+    if (!row) continue;
+    variants.push({
+      id: row.id,
+      slug: row.slug,
+      axes: variantAxesOf(row.attributes, row.title_en),
+      bestTotalKwd: row.best_total_kwd,
+      storeCount: row.store_count,
+    });
+  }
+  return { detail, history, variants, similar, nowMs: now.getTime() };
 });

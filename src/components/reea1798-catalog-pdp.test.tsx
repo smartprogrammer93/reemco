@@ -13,7 +13,6 @@
  *
  * It also pins the spec's warranty/payment/delivery/price-history content.
  */
-import { act } from "react";
 import { cleanup, render } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { CatalogPdp } from "@/components/product/CatalogPdp";
@@ -21,6 +20,7 @@ import { decodeGoToken } from "@/lib/go";
 import type { CatalogProductDetail } from "@/lib/catalog/product-read";
 import type { PriceHistoryRead } from "@/lib/catalog/history-read";
 import type { SimilarProduct } from "@/lib/catalog/similar-read";
+import type { CatalogVariantSummary } from "@/lib/product/read-pdp";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -340,82 +340,70 @@ describe("catalog product page", () => {
   });
 });
 
-/** A two-variant family: 256 GB and 512 GB, the latter a dearer Xcite offer. */
-function variantFamily() {
-  const base = {
-    ...detail,
-    product: {
-      ...detail.product,
-      specs: { ...detail.product.specs, storage: "256GB", color: "Black" },
+/**
+ * The picker's rows for a two-variant family: 256 GB and 512 GB. A row is a
+ * summary — id, slug, axes, best total, store count — not a whole product: the
+ * page paints the requested variant and each chip opens that variant's page.
+ */
+function variantFamily(): CatalogVariantSummary[] {
+  return [
+    {
+      id: detail.product.id,
+      slug: detail.product.slug,
+      axes: { storage: "256 GB", colour: "Black" },
+      bestTotalKwd: "431.400",
+      storeCount: 3,
     },
-  };
-  const sibling = {
-    ...detail,
-    product: {
-      ...detail.product,
+    {
       id: "512gb-variant",
       slug: "samsung-crystal-uhdu8000f-4k-512gb",
-      titleEn: "Samsung Crystal UHD 55\" 4K Smart TV UA55U8000F - 512GB",
-      specs: { ...detail.product.specs, storage: "512GB", color: "Black" },
+      axes: { storage: "512 GB", colour: "Black" },
+      bestTotalKwd: "531.400",
+      storeCount: 1,
     },
-    offers: [
-      {
-        ...detail.offers[0],
-        id: "xcite-512",
-        retailer: { slug: "xcite", name: "Xcite" },
-        priceKwd: "529.900",
-        deliveryFeeKwd: "1.500",
-        totalKwd: "531.400",
-      },
-    ],
-    bestOfferId: "xcite-512",
-    bestTotalKwd: "531.400",
-    offerCount: 1,
-    inStockOfferCount: 1,
-    storeCount: 1,
-  };
-  return [
-    { detail: base, history },
-    { detail: sibling, history },
   ];
 }
 
 describe("catalog product page variants", () => {
-  it("renders a storage picker and switches price and offers in place", async () => {
+  it("paints the requested variant and links each storage chip to its own page", () => {
+    // The painted row carries its own axes (the catalog attributes), so the
+    // picker marks the chip the shopper is on.
+    const painted: CatalogProductDetail = {
+      ...detail,
+      product: { ...detail.product, specs: { ...detail.product.specs, storage: "256GB" } },
+    };
     const { container, getByRole } = render(
       <CatalogPdp
-        detail={detail}
+        detail={painted}
         history={history}
-        family={variantFamily()}
+        variants={variantFamily()}
         similar={similar}
         locale="en"
         nowMs={NOW_MS}
       />,
     );
     expect(container.textContent).toContain("Storage");
+    // The page paints THIS product's price and offers, not a sibling's.
+    expect(container.textContent).toContain("KD 431.400");
+    expect(container.textContent).not.toContain("KD 531.400");
     const storage512 = getByRole("radio", { name: "512 GB" });
-    await act(async () => {
-      storage512.click();
-    });
-    expect(container.textContent).toContain("KD 531.400");
-    expect(container.textContent).toContain("Xcite");
-    // The base offer set is gone once the variant is selected.
-    expect(container.textContent).not.toContain("KD 431.400");
+    expect(storage512.tagName).toBe("A");
+    expect(storage512.getAttribute("href")).toBe(
+      "/product/samsung-crystal-uhdu8000f-4k-512gb",
+    );
+    // The current chip is marked as the page the shopper is on.
+    const current = container.querySelector('[role="radio"][aria-current="page"]');
+    expect(current?.textContent).toContain("256 GB");
   });
 
   it("keeps an unavailable variant visible and disabled with a reason", () => {
-    const family = variantFamily();
-    family[1].detail = {
-      ...family[1].detail,
-      offers: family[1].detail.offers.map((offer) => ({ ...offer, inStock: false })),
-      bestOfferId: null,
-      bestTotalKwd: null,
-    };
+    const variants = variantFamily();
+    variants[1].bestTotalKwd = null;
     const { container } = render(
       <CatalogPdp
         detail={detail}
         history={history}
-        family={family}
+        variants={variants}
         similar={similar}
         locale="en"
         nowMs={NOW_MS}
