@@ -107,6 +107,7 @@ export function resetDepartmentShelf(): void {
   departmentShelf.clear();
   departmentRefreshing.clear();
   summariesShelf.clear();
+  showcaseShelf.clear();
 }
 
 export async function readDepartment(
@@ -406,5 +407,134 @@ async function loadDepartmentSummaries(
     nameAr: row.name_ar,
     productCount: Number(row.product_count) || 0,
     storeCount: storeBySlug.get(row.slug) ?? 0,
+  }));
+}
+
+/** One real, photographed product for the home department rows. */
+export interface DepartmentShowcaseProduct {
+  departmentSlug: string;
+  productId: string;
+  slug: string;
+  titleEn: string;
+  titleAr: string | null;
+  brand: string | null;
+  categorySlug: string | null;
+  fromPriceKwd: string;
+  storeCount: number;
+  storeNames: string[];
+  imageUrl: string | null;
+}
+
+const showcaseShelf = new Map<number, { at: number; rows: DepartmentShowcaseProduct[] }>();
+
+/**
+ * The top photographed products in every department, for the home rows.
+ *
+ * One windowed query ranks each department's fresh, in-stock, priced products
+ * with a real image and takes the first N. The home page paints up to six per
+ * department; a department with fewer than four good products is hidden by
+ * the renderer, not padded with another department's stock.
+ *
+ * Shelved like the summaries: the home page is dynamic and this scan is a
+ * catalog-wide ranking, not a live price.
+ */
+export async function readDepartmentShowcase(
+  db: CatalogDb,
+  options: { now: Date; perDepartment?: number },
+): Promise<DepartmentShowcaseProduct[]> {
+  let id = dbIds.get(db as object);
+  if (id === undefined) {
+    id = nextDbId++;
+    dbIds.set(db as object, id);
+  }
+  const nowMs = Date.now();
+  const hit = showcaseShelf.get(id);
+  if (hit && nowMs - hit.at <= DEPARTMENT_SHELF_MAX_MS) return hit.rows;
+  const rows = await loadDepartmentShowcase(db, options);
+  showcaseShelf.set(id, { at: nowMs, rows });
+  return rows;
+}
+
+async function loadDepartmentShowcase(
+  db: CatalogDb,
+  options: { now: Date; perDepartment?: number },
+): Promise<DepartmentShowcaseProduct[]> {
+  const now = options.now.toISOString();
+  const perDepartment = Math.max(1, Math.min(options.perDepartment ?? 12, 24));
+  const { rows } = await db.query<{
+    id: string;
+    slug: string;
+    title_en: string;
+    title_ar: string | null;
+    brand: string | null;
+    category_slug: string | null;
+    department_slug: string;
+    from_price_kwd: string;
+    store_count: number | string;
+    store_names: string[] | null;
+    image_url: string | null;
+  }>(
+    `with ranked as (
+       select p.id, p.slug, coalesce(p.display_title, p.title_en) as title_en,
+              p.title_ar, p.brand, c.slug as category_slug, d.slug as department_slug,
+              s.fresh_store_count, s.lowest_total_kwd::numeric(12,3)::text as from_price_kwd,
+              row_number() over (
+                partition by d.slug
+                order by s.fresh_store_count desc, p.popularity desc,
+                         s.lowest_total_kwd asc, p.title_en asc
+              ) as rn
+         from products p
+         join product_stats s on s.product_id = p.id
+         join categories d on d.id = p.department_id
+          and d.parent_id is null and d.slug <> 'other'
+         left join categories c on c.id = p.category_id
+        where p.status = 'active'
+          and s.fresh_store_count > 0
+          and s.lowest_total_kwd > 0
+          and s.lowest_total_at > $1::timestamptz - interval '48 hours'
+          and exists (select 1 from images i where i.product_id = p.id)
+     )
+     select ranked.id, ranked.slug, ranked.title_en, ranked.title_ar, ranked.brand,
+            ranked.category_slug, ranked.department_slug, ranked.from_price_kwd,
+            ranked.fresh_store_count as store_count, image.url as image_url,
+            stores.names as store_names
+       from ranked
+       left join lateral (
+         select case
+                  when i.sha is not null and (i.renditions->>'320') is not null
+                    then '/img/' || i.sha || '-320.webp'
+                  else i.source_url
+                end as url
+           from images i
+          where i.product_id = ranked.id
+          order by i.position asc, i.created_at asc
+          limit 1
+       ) image on true
+       left join lateral (
+         select array_agg(distinct r.name) as names
+           from offers o
+           join retailers r on r.id = o.retailer_id
+          where o.product_id = ranked.id
+            and o.in_stock and o.price_available
+            and o.fetched_at > $1::timestamptz - interval '48 hours'
+            and r.enabled and r.country = 'KW' and r.currency = 'KWD'
+       ) stores on true
+      where ranked.rn <= $2
+        and image.url is not null
+      order by ranked.department_slug, ranked.rn`,
+    [now, perDepartment],
+  );
+  return rows.map((row) => ({
+    departmentSlug: row.department_slug,
+    productId: row.id,
+    slug: row.slug,
+    titleEn: row.title_en,
+    titleAr: row.title_ar,
+    brand: row.brand,
+    categorySlug: row.category_slug,
+    fromPriceKwd: row.from_price_kwd,
+    storeCount: Number(row.store_count) || 0,
+    storeNames: Array.isArray(row.store_names) ? row.store_names : [],
+    imageUrl: row.image_url,
   }));
 }

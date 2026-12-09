@@ -3,7 +3,6 @@
 import { useState } from "react";
 import { PriceTag } from "./PriceTag";
 import { SaveButton } from "./SaveButton";
-import { StoreMarkStrip } from "./StoreBadge";
 import { formatKwd, discountPercent, storeCountLabel, unitPriceLabel, variantCountLabel, type Locale } from "./format";
 import type { SavedProduct } from "@/lib/shopper-list";
 
@@ -99,6 +98,14 @@ export function ProductCard({
   const [imgSrc, setImgSrc] = useState(imageSrc ?? fallbackSrc);
   const pct = was !== undefined ? discountPercent(price, was) : null;
   const storesLabel = storeCountLabel(storeCount ?? stores.length, locale);
+  // Store names, not two-letter monograms: a card must name the Kuwaiti stores
+  // that sell the product. Two names fit at 375; the rest are counted, and the
+  // full list stays in the title attribute for hover.
+  const storeNames = [...new Set(stores.map((store) => store.name.trim()).filter(Boolean))];
+  const storeNamesLabel =
+    storeNames.length > 0
+      ? `${storeNames.slice(0, 2).join(" · ")}${storeNames.length > 2 ? ` +${storeNames.length - 2}` : ""}`
+      : storesLabel;
   const label = [
     title,
     `${t.from} ${formatKwd(price, locale)}`,
@@ -163,7 +170,11 @@ export function ProductCard({
         <div className="flex flex-1 flex-col gap-1 px-2.5 pb-3">
           {/* dir="auto" keeps a Latin product name left-to-right inside the
               Arabic page, so a 2-line clamp ends its ellipsis on the right. */}
-          <p dir="auto" className="line-clamp-2 min-h-[36px] text-[13.5px] font-semibold leading-[1.32] text-ink">
+          <p
+            dir="auto"
+            data-card-title
+            className="line-clamp-2 min-h-[36px] text-[13.5px] font-semibold leading-[1.32] text-ink"
+          >
             {title}
           </p>
           <span className="text-[11px] font-medium text-ink-subtle">{t.from}</span>
@@ -173,7 +184,12 @@ export function ProductCard({
               <bdi>{unitPriceLabel(unitPrice, locale)}</bdi>
             </span>
           ) : null}
-          <span className="text-[11.5px] text-ink-muted">{storesLabel}</span>
+          <span
+            className="line-clamp-1 text-[11.5px] text-ink-muted"
+            title={storeNames.length > 0 ? storeNames.join(", ") : undefined}
+          >
+            <bdi>{storeNamesLabel}</bdi>
+          </span>
           <div className="mt-auto flex flex-col gap-1.5 pt-1">
             <span className="inline-flex flex-wrap gap-1">
               {accessory && (
@@ -200,7 +216,6 @@ export function ProductCard({
                 </>
               )}
             </span>
-            <StoreMarkStrip stores={stores} />
           </div>
         </div>
       </a>

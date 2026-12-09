@@ -1,23 +1,26 @@
-import LocaleLink from "@/components/LocaleLink";
 import { formatKwd, storeCountLabel } from "@/components/ds/format";
 import { HomeSearch } from "@/components/home/HomeSearch";
 import { HomeThumb } from "@/components/home/HomeThumb";
 import { homeCopy, isLatinText } from "@/lib/home/copy";
 import { getHomeData } from "@/lib/home/data";
+import { localeHref } from "@/lib/locale-url";
 import type { Locale } from "@/lib/i18n";
 import type { ReactNode } from "react";
 
 /**
  * Home hero (docs/specs/home.md §1 item 3, §3 layout, H-01/H-02).
  *
- * Fully static: the eyebrow, H1, sub-line, search and chips are committed
- * copy, so the first viewport paints before any collection starts. That is the
- * LCP answer — the old home page awaited a live fan-out before sending its
- * first byte.
+ * Fully static: the eyebrow, H1, sub-line and search are committed copy, so
+ * the first viewport paints before any collection starts. That is the LCP
+ * answer — the old home page awaited a live fan-out before sending its first
+ * byte.
  *
- * The 1440-only offer-card visual is streamed separately (below) because it
- * carries real prices: it must not invent an example, and at 375 it is hidden
- * so it can never be the LCP element (H-17).
+ * The 1440-only card is streamed separately (below) because it carries a real
+ * price: it must not invent an example, and at 375 it is hidden so it can
+ * never be the LCP element (H-17). The card shows ONE catalog row with a clean
+ * display title (brand + model + one key spec), localised for Arabic, in a
+ * straight (not tilted) frame that sits inside the hero and never touches the
+ * header.
  */
 export function HomeHero({
   locale,
@@ -57,96 +60,64 @@ export function HomeHero({
           {visual ? <div className="hidden md:block">{visual}</div> : null}
         </div>
         {tiles}
-        <div className="flex flex-wrap gap-2 pb-5 md:pb-7">
-          {copy.chips.map((query) => (
-            <LocaleLink
-              key={query}
-              href={`/results?q=${encodeURIComponent(query)}`}
-              className="inline-flex min-h-11 items-center rounded-pill border border-white/25 bg-white/10 px-4 text-[12.5px] font-medium text-brand-50 transition-colors duration-[120ms] hover:bg-white/20"
-            >
-              <bdi>{query}</bdi>
-            </LocaleLink>
-          ))}
-        </div>
       </div>
     </section>
   );
 }
 
-/** Reserved box for the 1440 visual so streaming cannot shift the layout. */
+/** Reserved box for the 1440 card so streaming cannot shift the layout. */
 export function HomeHeroVisualFallback() {
   return (
     <div className="hidden md:block">
-      <div className="relative h-[300px] w-[380px]" aria-hidden />
+      <div className="h-[400px] w-[380px]" aria-hidden />
     </div>
   );
 }
 
 /**
- * The 1440 hero visual: two layered offer cards built from the SAME live rows
- * the page paints — never a hand-written example price.
+ * The 1440 hero card: ONE real catalog row from the same trending read the
+ * page paints — never a hand-written example price. The title is the clean
+ * card title (brand + model + one key spec) and the Arabic page uses the
+ * Arabic title. No rotation, no second card, no overlap with the header.
  */
 export async function HomeHeroVisual({ locale }: { locale: Locale }) {
   const data = await getHomeData(locale);
-  const rows = data.trending.slice(0, 2);
+  const row = data.trending[0];
   // Keep the reserved box when there is nothing to show: the hero grid must
   // not reflow when the visual resolves empty.
-  if (rows.length === 0) return <HomeHeroVisualFallback />;
-
-  const [front, back] = rows;
+  if (!row) return <HomeHeroVisualFallback />;
   return (
-    <div className="relative h-[300px] w-[380px]" aria-hidden>
-      {back ? (
-        <div className="absolute start-2 top-0 w-[300px] rotate-[3deg] rounded-xl border border-line bg-surface p-4 shadow-e3">
-          <div className="flex items-center gap-3">
-            <HomeThumb
-              src={back.imageSrc}
-              fallbackSrc={back.fallbackSrc}
-              alt=""
-              size={48}
-              className="h-12 w-12 shrink-0 object-contain"
-            />
-            <div className="min-w-0">
-              <p
-                dir={isLatinText(back.title) ? "ltr" : undefined}
-                className={`line-clamp-2 text-[13px] font-semibold leading-[1.3] text-ink ${
-                  isLatinText(back.title) ? "text-left" : ""
-                }`}
-              >
-                {back.title}
-              </p>
-              <bdi className="numeric text-[13px] text-ink-subtle">{formatKwd(back.fromPrice, locale)}</bdi>
-            </div>
-          </div>
-        </div>
-      ) : null}
-      <div className="absolute bottom-0 end-0 w-[340px] -rotate-[2deg] rounded-xl border border-line bg-surface p-4 shadow-e4">
-        <div className="flex items-start gap-3">
+    <a href={localeHref(locale, row.href)} className="block h-[400px] w-[380px]">
+      <div className="flex h-full flex-col overflow-hidden rounded-xl border border-line bg-surface shadow-e3 transition-shadow hover:shadow-e4">
+        <div className="relative aspect-[4/3] w-full bg-white">
           <HomeThumb
-            src={front.imageSrc}
-            fallbackSrc={front.fallbackSrc}
-            alt=""
-            size={56}
-            className="h-14 w-14 shrink-0 object-contain"
+            src={row.imageSrc}
+            fallbackSrc={row.fallbackSrc}
+            alt={row.imageAlt}
+            size={380}
+            className="absolute inset-0 h-full w-full object-contain p-7"
           />
-          <div className="min-w-0 flex-1">
-            <p
-              dir={isLatinText(front.title) ? "ltr" : undefined}
-              className={`line-clamp-2 text-[14px] font-semibold leading-[1.3] text-ink ${
-                isLatinText(front.title) ? "text-left" : ""
-              }`}
-            >
-              {front.title}
-            </p>
-            <bdi className="numeric mt-1 block text-[20px] font-bold text-ink">
-              {formatKwd(front.fromPrice, locale)}
-            </bdi>
-            <p className="mt-1 text-[11.5px] font-semibold text-ink-subtle">
-              {storeCountLabel(front.merchantCount, locale)}
-            </p>
-          </div>
+        </div>
+        <div className="flex flex-1 flex-col p-4">
+          <p className="text-[11.5px] font-semibold text-ink-muted">
+            {locale === "ar" ? "الأكثر رواجًا في الكويت" : "Popular in Kuwait"}
+          </p>
+          <p
+            dir={isLatinText(row.title) ? "ltr" : undefined}
+            className={`mt-1 line-clamp-2 text-[14px] font-semibold leading-[1.3] text-ink ${
+              isLatinText(row.title) ? "text-left" : ""
+            }`}
+          >
+            {row.title}
+          </p>
+          <bdi className="numeric mt-1 block text-[20px] font-bold text-ink">
+            {formatKwd(row.fromPrice, locale)}
+          </bdi>
+          <p className="mt-1 text-[11.5px] font-semibold text-ink-subtle">
+            {storeCountLabel(row.merchantCount, locale)}
+          </p>
         </div>
       </div>
-    </div>
+    </a>
   );
 }

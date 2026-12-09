@@ -98,6 +98,10 @@ export default async function DepartmentCategoryPage({
     locale,
     // eslint-disable-next-line react-hooks/purity -- one server clock read per render; every label derives from it.
     Date.now(),
+    // Every sort/filter/guide link and the infinite-scroll base stay under the
+    // department path, so a tap never 301s and the address bar never rewrites
+    // to the retired `/c/...?page=N`.
+    departmentHref(department),
   );
   const departmentName = departmentLabel(department, locale);
   const categoryName = locale === "ar" ? (read.category.nameAr ?? slug) : read.category.nameEn;

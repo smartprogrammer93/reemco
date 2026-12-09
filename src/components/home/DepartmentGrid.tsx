@@ -11,18 +11,14 @@ import { getDealsMaxDropPercent, getDepartmentSummaries } from "@/lib/department
 import { localeHref } from "@/lib/locale-url";
 import type { Locale } from "@/lib/i18n";
 
-/** The Deals tile: every department, not a department. */
-const DEALS_TILE = {
-  slug: "deals",
-  href: "/price-drops",
-  artSymbol: "dept-art-deals",
-} as const;
-
 /**
- * The home department grid (departments plan D2): the 7 tile departments plus
- * the Deals tile, 2 × 4 at 375 and one row at 1440. The badges are the live
- * catalog counts from `readDepartmentSummaries`; a department with no stock
- * shows no badge rather than a zero or an invented number.
+ * The home department grid (departments plan D2/D3): the 7 tile departments
+ * plus the Deals tile, 2 × 4 at 375 and one row at 1440, in the illustrated
+ * v2 treatment. Every department tile shows its store count from the shared
+ * `readDepartmentSummaries` population (the board's department store rule,
+ * REEA-1873); the Deals tile carries the validated drop badge. The label and
+ * badge slots are fixed, so every tile is the same height and every label
+ * shares a baseline.
  *
  * Server-rendered inside a Suspense boundary with a reserved skeleton, so the
  * hero H1 stays the LCP element and the grid cannot shift when it resolves.
@@ -35,7 +31,7 @@ export async function DepartmentGrid({ locale }: { locale: Locale }) {
   ]);
   const storesBySlug = new Map(summaries.map((summary) => [summary.slug, summary.storeCount]));
   return (
-    <section aria-labelledby="home-departments-title" className="mt-4">
+    <section aria-labelledby="home-departments-title" className="mt-5 pb-6 md:mt-6 md:pb-8">
       <DepartmentArtSprite />
       <div className="flex flex-wrap items-end justify-between gap-2">
         <h2
@@ -47,29 +43,28 @@ export async function DepartmentGrid({ locale }: { locale: Locale }) {
         <p className="text-[12px] leading-[1.4] text-brand-100 md:text-[13px]">{copy.homeSub}</p>
       </div>
       <ul className="mt-3 grid list-none grid-cols-2 gap-2 p-0 md:grid-cols-8 md:gap-3">
-        {TILE_DEPARTMENTS.map((department) => {
-          const stores = storesBySlug.get(department.slug) ?? 0;
-          return (
-            <li key={department.slug} className="min-w-0">
-              <DepartmentTile
-                href={localeHref(locale, departmentHref(department.slug))}
-                label={departmentLabel(department.slug, locale)}
-                symbol={`dept-art-${department.slug}`}
-                badge={stores > 0 ? departmentText(copy.storeCount, { count: stores }) : undefined}
-              />
-            </li>
-          );
-        })}
+        {TILE_DEPARTMENTS.map((department) => (
+          <li key={department.slug} className="min-w-0">
+            <DepartmentTile
+              href={localeHref(locale, departmentHref(department.slug))}
+              label={departmentLabel(department.slug, locale)}
+              symbol={`dept-art-${department.slug}`}
+              badge={departmentText(copy.storeCount, {
+                count: storesBySlug.get(department.slug) ?? 0,
+              })}
+            />
+          </li>
+        ))}
         <li className="min-w-0">
           <DepartmentTile
-            href={localeHref(locale, DEALS_TILE.href)}
+            href={localeHref(locale, "/price-drops")}
             label={locale === "ar" ? "العروض" : "Deals"}
-            symbol={DEALS_TILE.artSymbol}
+            symbol="dept-art-deals"
             tone="accent"
             badge={
               dealsMaxDrop && dealsMaxDrop > 0
                 ? departmentText(copy.upToOff, { count: dealsMaxDrop })
-                : undefined
+                : copy.dealsTile
             }
           />
         </li>
@@ -81,11 +76,11 @@ export async function DepartmentGrid({ locale }: { locale: Locale }) {
 /** Reserved box at the grid's final height: streaming cannot move the hero. */
 export function DepartmentGridSkeleton() {
   return (
-    <section className="mt-4" aria-busy="true">
+    <section className="mt-5 pb-6 md:mt-6 md:pb-8" aria-busy="true">
       <div className="h-[22px] w-[180px] rounded-sm bg-white/20" aria-hidden />
       <ul className="mt-3 grid list-none grid-cols-2 gap-2 p-0 md:grid-cols-8 md:gap-3">
         {Array.from({ length: 8 }).map((_, index) => (
-          <li key={index} className="min-h-[132px] rounded-xl bg-white/10 md:min-h-[164px]" aria-hidden />
+          <li key={index} className="min-h-[176px] rounded-xl bg-white/10 md:min-h-[196px]" aria-hidden />
         ))}
       </ul>
     </section>

@@ -1,3 +1,4 @@
+import { categoryHref } from "@/lib/categories";
 import { localeHref } from "@/lib/locale-url";
 import type { Locale } from "@/components/ds/format";
 import type { ResultFacet, ResultSort, ResultsView } from "@/lib/results/view";
@@ -103,7 +104,7 @@ function FacetGroup({ facet, view }: { facet: ResultFacet; view: ResultsView }) 
 
 /** Small breadcrumb-style link list used by the empty state. */
 export function resultsCategoryHref(locale: Locale, slug: string): string {
-  return localeHref(locale, `/c/${slug}`);
+  return localeHref(locale, categoryHref(slug));
 }
 
 export type { ResultSort };

@@ -21,7 +21,7 @@
  * (`nowMs`) so SSR and hydration can never disagree.
  */
 import { canonicalFields } from "@/lib/collect/canonical-product";
-import { cleanDisplayTitle } from "@/lib/display-title";
+import { displayCardTitle } from "@/lib/display-title";
 import { effectiveKwdOfOffer } from "@/lib/price-composition";
 import { proxiedImageSrc } from "@/lib/image-proxy";
 import { resultsShelfSections } from "@/lib/results-shelf";
@@ -488,7 +488,7 @@ function toCard(
     product.image ??
     lead.offers.find((offer) => offer.image)?.image ??
     group.members.find((member) => member.product.image)?.product.image;
-  const title = cleanDisplayTitle(product.title);
+  const title = displayCardTitle(product.title);
   // One notion of category: the card reports the catalog's own category. A
   // live row (which has no catalog category) keeps the title classifier as
   // its fallback; the results surface never prefers the regex over the DB.

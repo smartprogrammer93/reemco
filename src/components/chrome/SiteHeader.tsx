@@ -12,6 +12,7 @@ import { localeHref, stripLocalePrefix } from "@/lib/locale-url";
 import { departmentBySlug } from "@/lib/departments";
 import {
   departmentCopy,
+  departmentHref,
   departmentLabel,
   departmentText,
   isDepartmentSlug,
@@ -109,13 +110,6 @@ export default function SiteHeader({
   const goAllDepartments = () => {
     router.push(localeHref(locale, query ? `/results?q=${encodeURIComponent(query)}` : "/"));
   };
-  const goDepartment = (slug: string) => {
-    if (!slug) {
-      goAllDepartments();
-      return;
-    }
-    router.push(localeHref(locale, `/d/${slug}`));
-  };
 
   return (
     <header className="sc-header" role="banner" data-search={isHome ? "false" : "true"}>
@@ -123,6 +117,18 @@ export default function SiteHeader({
         <BrandLockup locale={locale} />
         <nav className="sc-nav" aria-label={t.primaryNav}>
           <LocaleLink href="/#categories">{t.navCategories}</LocaleLink>
+          <details className="sc-dept-nav">
+            <summary>{t.navDepartments}</summary>
+            <ul>
+              {TILE_DEPARTMENTS.map((entry) => (
+                <li key={entry.slug}>
+                  <LocaleLink href={departmentHref(entry.slug)}>
+                    {departmentLabel(entry.slug, locale)}
+                  </LocaleLink>
+                </li>
+              ))}
+            </ul>
+          </details>
           <LocaleLink href="/price-drops" className="sc-deals">
             {t.navDeals}
           </LocaleLink>
@@ -134,12 +140,16 @@ export default function SiteHeader({
             <label className="sr-only" htmlFor="header-dept">
               {departmentNames.scopeLabel}
             </label>
+            {/* The scope select is a real form field: the search submits the
+                current q together with the chosen dept, so a keyboard user's
+                ArrowDown never navigates on its own (WCAG 3.2.2). The key
+                resets the field to the live route's scope after navigation. */}
             <select
+              key={`dept-${routeKey}`}
               id="header-dept"
               name="dept"
               className="sc-dept-select"
-              value={department?.slug ?? ""}
-              onChange={(event) => goDepartment(event.target.value)}
+              defaultValue={department?.slug ?? ""}
             >
               <option value="">{departmentNames.allDepartments}</option>
               {TILE_DEPARTMENTS.map((entry) => (
@@ -159,17 +169,19 @@ export default function SiteHeader({
                 <span aria-hidden>×</span>
               </button>
             ) : null}
-            <svg
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth={2}
-              strokeLinecap="round"
-              aria-hidden="true"
-            >
-              <circle cx="11" cy="11" r="7" />
-              <path d="m20 20-3.6-3.6" />
-            </svg>
+            <button type="submit" className="sc-search-submit" aria-label={t.searchButton}>
+              <svg
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth={2}
+                strokeLinecap="round"
+                aria-hidden="true"
+              >
+                <circle cx="11" cy="11" r="7" />
+                <path d="m20 20-3.6-3.6" />
+              </svg>
+            </button>
             <input
               key={routeKey}
               type="search"
@@ -179,9 +191,6 @@ export default function SiteHeader({
               aria-label={scopedPlaceholder}
               autoComplete="off"
             />
-            <button type="submit" className="sr-only">
-              {t.searchButton}
-            </button>
           </form>
         ) : null}
         <div className="sc-utils">

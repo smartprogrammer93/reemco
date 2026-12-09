@@ -5,6 +5,7 @@ import type { PriceHistoryRead } from "@/lib/catalog/history-read";
 import type { SimilarProduct } from "@/lib/catalog/similar-read";
 import type { CatalogPdpVariant } from "@/lib/product/read-pdp";
 import { categoryArtOf } from "@/lib/category-art";
+import { categoryHref } from "@/lib/categories";
 import { proxiedImageSrc } from "@/lib/image-proxy";
 import { localeHref } from "@/lib/locale-url";
 import { siteOrigin } from "@/lib/site-origin";
@@ -37,7 +38,7 @@ function Breadcrumb({
           <>
             <li aria-hidden>›</li>
             <li>
-              <a href={localeHref(locale, `/c/${encodeURIComponent(category.slug)}`)} className="hover:text-primary">
+              <a href={localeHref(locale, categoryHref(category.slug))} className="hover:text-primary">
                 {locale === "ar" ? category.nameAr ?? category.nameEn : category.nameEn}
               </a>
             </li>

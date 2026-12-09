@@ -17,7 +17,13 @@
  * Client-safe on purpose (the streaming shelf component and the homepage
  * browse module both import it): no I/O, no `next/headers`, no clock read.
  */
-import { BROWSABLE_CATEGORY_SLUGS } from "@/lib/departments";
+import {
+  BROWSABLE_CATEGORY_SLUGS,
+  categoryNode,
+  departmentBySlug,
+  departmentOf,
+} from "@/lib/departments";
+import { departmentCategoryHref } from "@/lib/department-copy";
 import { isAccessoryTitle } from "@/lib/relevance";
 import type { Locale } from "@/lib/i18n";
 
@@ -386,9 +392,18 @@ export function categoryBySlug(slug: string): CategorySurface | null {
   return CATEGORY_SURFACES.find((c) => c.slug === normalized) ?? null;
 }
 
-/** `/c/<slug>` — the one canonical category address. */
+/**
+ * The category's canonical address: `/d/<department>/<slug>` when the category
+ * is a real child in the department tree, `/d/<department>` for a department
+ * root, and the legacy `/c/<slug>` only for a slug the tree does not know.
+ * Every internal link goes through this one helper, so a tap never costs a
+ * 301 hop to the retired `/c/` URL.
+ */
 export function categoryHref(slug: string): string {
-  return `/c/${slug}`;
+  const node = categoryNode(slug);
+  if (node) return departmentCategoryHref(departmentOf(slug), slug);
+  const department = departmentBySlug(slug);
+  return department ? `/d/${department.slug}` : `/c/${slug}`;
 }
 
 /**

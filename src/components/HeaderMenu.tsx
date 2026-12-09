@@ -6,6 +6,11 @@ import LocaleToggle from "@/components/LocaleToggle";
 import ThemeToggle from "@/components/ThemeToggle";
 import { clientLocale, getStrings, type Locale } from "@/lib/i18n";
 import { shopperCopy } from "@/lib/shopper-copy";
+import {
+  departmentHref,
+  departmentLabel,
+  TILE_DEPARTMENTS,
+} from "@/lib/department-copy";
 import type { Theme } from "@/lib/theme";
 
 /**
@@ -161,6 +166,16 @@ export default function HeaderMenu({ locale, switchHref, initialTheme = null }: 
           {links.map((l) => (
             <LocaleLink key={`${l.href}-${l.label}`} href={l.href} onClick={closeMenu}>
               {l.label}
+            </LocaleLink>
+          ))}
+          <span className="sc-menu-dialog-section">{t.navDepartments}</span>
+          {TILE_DEPARTMENTS.map((entry) => (
+            <LocaleLink
+              key={entry.slug}
+              href={departmentHref(entry.slug)}
+              onClick={closeMenu}
+            >
+              {departmentLabel(entry.slug, loc)}
             </LocaleLink>
           ))}
         </nav>

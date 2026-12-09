@@ -20,6 +20,8 @@ import {
   isCategoryMember,
   liveCardsLabel,
 } from "@/lib/categories";
+import { departmentCategoryHref } from "@/lib/department-copy";
+import { departmentOf } from "@/lib/departments";
 
 describe("REEA-1268 D-1 — the approved category surfaces", () => {
   it("ships exactly the approved slugs in browse order", () => {
@@ -66,9 +68,10 @@ describe("REEA-1268 D-1 — the approved category surfaces", () => {
     expect(categoryBySlug("airfryers")).toBeNull();
   });
 
-  it("builds the one canonical category address", () => {
+  it("builds the department category address, never the retired /c/ hop", () => {
     for (const slug of CATEGORY_SLUGS) {
-      expect(categoryHref(slug)).toBe(`/c/${slug}`);
+      expect(categoryHref(slug)).toBe(departmentCategoryHref(departmentOf(slug), slug));
+      expect(categoryHref(slug).startsWith("/d/")).toBe(true);
     }
   });
 });

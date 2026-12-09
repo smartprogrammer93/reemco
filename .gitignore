@@ -70,3 +70,7 @@ next-env.d.ts
 
 # Departments phase-3 flow result (written by scripts/department-flow.mjs)
 /department-flow-result.json
+
+# REEA-1878 home/department design-round evidence (written by the acceptance script)
+/evidence/reea1878/
+/reea1878-acceptance.json

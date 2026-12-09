@@ -19,7 +19,7 @@ import { catalogDb } from "@/lib/catalog/db";
 import { readDeals } from "@/lib/catalog/deals-read";
 import { readServingStores, readTrendingProducts } from "@/lib/catalog/stores-read";
 import { categoryBySlug, categoryMatchesTitle } from "@/lib/categories";
-import { cleanDisplayTitle } from "@/lib/display-title";
+import { displayCardTitle } from "@/lib/display-title";
 import { proxiedImageSrc } from "@/lib/image-proxy";
 import { HOME_CATEGORY_SLUGS } from "@/lib/home/categories";
 import { fillHomeCopy, homeCopy, type HomeCopy } from "@/lib/home/copy";
@@ -146,7 +146,7 @@ async function catalogDeals(locale: Locale, nowMs: number, copy: HomeCopy): Prom
   const seen = new Set<string>();
   const deals: HomeDeal[] = [];
   for (const row of read.drops) {
-    const title = cleanDisplayTitle(row.product.titleEn);
+    const title = displayCardTitle(row.product.titleEn);
     const key = normalizeTitleKey(title);
     if (seen.has(key)) continue;
     const now = Number(row.offer.priceKwd);
@@ -214,7 +214,7 @@ export const getHomeData = cache(async (locale: Locale): Promise<HomePageData> =
 
   const retailers = serving.stores.map((store) => markFor(store.name));
   const trending: HomeTrendingRow[] = trendingRows.map((row, index) => {
-    const title = cleanDisplayTitle(
+    const title = displayCardTitle(
       locale === "ar" ? row.titleAr?.trim() || row.titleEn : row.titleEn,
     );
     return {

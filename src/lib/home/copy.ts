@@ -22,8 +22,6 @@ export interface HomeCopy {
   eyebrow: string;
   h1: string;
   sub: string;
-  /** Four query chips — two EN, two AR on the AR page (spec §1 item 3). */
-  chips: readonly string[];
   searchPlaceholder: string;
   searchLabel: string;
   searchButton: string;
@@ -62,7 +60,6 @@ const en: HomeCopy = {
   eyebrow: "Kuwait price comparison",
   h1: "Compare before you buy.",
   sub: "Real prices from Kuwait stores — delivery, warranty and stock, side by side.",
-  chips: ["iPhone 17 Pro", "Air fryer", "PlayStation 5", "Washing machine"],
   searchPlaceholder: "Search phones, groceries, furniture & more",
   searchLabel: "Search for a product",
   searchButton: "Search",
@@ -99,7 +96,6 @@ const ar: HomeCopy = {
   eyebrow: "مقارنة أسعار في الكويت",
   h1: "قارن قبل ما تشتري.",
   sub: "أسعار حقيقية من متاجر الكويت — التوصيل والضمان والتوفر، جنبًا إلى جنب.",
-  chips: ["آيفون 17 برو", "قلاية هوائية", "بلايستيشن 5", "غسالة"],
   searchPlaceholder: "ابحث عن الهواتف، البقالة، الأثاث والمزيد",
   searchLabel: "ابحث عن منتج",
   searchButton: "ابحث",

@@ -171,7 +171,7 @@ describe("buildHomeDiscovery (REEA-1070 AC1)", () => {
     ]);
     for (const item of data.categories.items) {
       expect(item).not.toHaveProperty("count");
-      expect(item.href.startsWith("/c/")).toBe(true);
+      expect(item.href.startsWith("/d/")).toBe(true);
       expect(item.href.includes("/results")).toBe(false);
     }
 

@@ -179,7 +179,7 @@ export default async function DepartmentPage({ params }: { params: DepartmentPar
                   href={localeHref(locale, `/product/${encodeURIComponent(deal.product.id)}`)}
                   className="block rounded-xl border border-line bg-surface p-3 hover:border-brand-600"
                 >
-                  <span className="line-clamp-2 text-[13.5px] font-medium text-ink">
+                  <span data-card-title className="line-clamp-2 text-[13.5px] font-medium text-ink">
                     {locale === "ar" ? (deal.product.titleAr ?? deal.product.titleEn) : deal.product.titleEn}
                   </span>
                   <span className="mt-2 block text-[14px] font-semibold text-brand-700">
@@ -208,7 +208,7 @@ export default async function DepartmentPage({ params }: { params: DepartmentPar
                   href={localeHref(locale, `/product/${encodeURIComponent(product.id)}`)}
                   className="block rounded-xl border border-line bg-surface p-3 hover:border-brand-600"
                 >
-                  <span className="line-clamp-2 text-[13.5px] font-medium text-ink">
+                  <span data-card-title className="line-clamp-2 text-[13.5px] font-medium text-ink">
                     {locale === "ar" ? (product.titleAr ?? product.titleEn) : product.titleEn}
                   </span>
                   <span className="mt-2 block text-[14px] font-semibold text-brand-700">

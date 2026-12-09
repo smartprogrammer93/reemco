@@ -58,7 +58,10 @@ export function DealCard({
           )}
         </div>
         <div className="flex flex-1 flex-col gap-1.5 px-3.5 pb-3.5 pt-3">
-          <p className="line-clamp-2 min-h-[38px] text-[14px] font-semibold leading-[1.35] text-ink">
+          <p
+            data-card-title
+            className="line-clamp-2 min-h-[38px] text-[14px] font-semibold leading-[1.35] text-ink"
+          >
             {title}
           </p>
           {/* The saffron flag already carries the discount: a second badge

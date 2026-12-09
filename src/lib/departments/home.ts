@@ -11,16 +11,17 @@ import { cache } from "react";
 import { catalogDb, type CatalogDb } from "@/lib/catalog/db";
 import { readDeals, type DealRow } from "@/lib/catalog/deals-read";
 import {
+  readDepartmentShowcase,
   readDepartmentSummaries,
+  type DepartmentShowcaseProduct,
   type DepartmentSummary,
 } from "@/lib/catalog/departments-read";
-import { readTrendingProducts, type TrendingRow } from "@/lib/catalog/stores-read";
-import { cleanDisplayTitle } from "@/lib/display-title";
-import { fallbackArtFor } from "@/lib/home/data";
+import { displayCardTitle } from "@/lib/display-title";
+import { fallbackArtFor, markFor } from "@/lib/home/data";
 import { proxiedImageSrc } from "@/lib/image-proxy";
 import { localizedAgeFor } from "@/lib/relative-time";
 import { homeCopy } from "@/lib/home/copy";
-import { departmentCategorySlugs, TILE_DEPARTMENTS } from "@/lib/department-copy";
+import { TILE_DEPARTMENTS } from "@/lib/department-copy";
 import { departmentBySlug } from "@/lib/departments";
 import type { Locale } from "@/lib/i18n";
 
@@ -62,17 +63,20 @@ export interface HomeDepartmentDeal {
   now: number;
   was: number;
   storeName: string;
+  storeMarkSrc?: string;
   imageSrc?: string;
   imageAlt: string;
   fallbackSrc: string;
   dropLabel: string;
 }
 
-export interface HomeDepartmentTrending {
+export interface HomeDepartmentProduct {
+  productId: string;
   title: string;
   href: string;
-  fromPrice: number;
-  merchantCount: number;
+  price: number;
+  stores: { name: string }[];
+  storeCount: number;
   imageSrc?: string;
   imageAlt: string;
   fallbackSrc: string;
@@ -82,12 +86,22 @@ export interface HomeDepartmentSection {
   slug: string;
   productCount: number;
   storeCount: number;
+  products: HomeDepartmentProduct[];
+}
+
+export interface HomeDepartmentSections {
+  /** Up to six validated drops, one card per product title. */
   deals: HomeDepartmentDeal[];
-  trending: HomeDepartmentTrending[];
+  /** Every department with at least four photographed, fresh products. */
+  departments: HomeDepartmentSection[];
 }
 
 function toDeal(row: DealRow, locale: Locale, nowMs: number): HomeDepartmentDeal {
-  const title = cleanDisplayTitle(row.product.titleEn);
+  // The Arabic home page must show the Arabic deal title; `titleEn` here was
+  // the one card in the Arabic section that stayed English.
+  const title = displayCardTitle(
+    locale === "ar" ? row.product.titleAr?.trim() || row.product.titleEn : row.product.titleEn,
+  );
   const dropMs = Date.parse(row.dropObservedAt);
   return {
     productId: row.product.id,
@@ -96,6 +110,7 @@ function toDeal(row: DealRow, locale: Locale, nowMs: number): HomeDepartmentDeal
     now: Number(row.offer.priceKwd),
     was: Number(row.wasPriceKwd),
     storeName: row.offer.retailer.name,
+    storeMarkSrc: markFor(row.offer.retailer.name).markSrc,
     imageSrc: proxiedImageSrc(row.imageUrl),
     imageAlt: title,
     fallbackSrc: fallbackArtFor(title),
@@ -106,70 +121,92 @@ function toDeal(row: DealRow, locale: Locale, nowMs: number): HomeDepartmentDeal
   };
 }
 
-function toTrending(row: TrendingRow, locale: Locale): HomeDepartmentTrending {
-  const title = cleanDisplayTitle(locale === "ar" ? row.titleAr?.trim() || row.titleEn : row.titleEn);
+function toShowcaseProduct(row: DepartmentShowcaseProduct, locale: Locale): HomeDepartmentProduct {
+  const title = displayCardTitle(locale === "ar" ? row.titleAr?.trim() || row.titleEn : row.titleEn);
   return {
+    productId: row.productId,
     title,
     href: `/product/${encodeURIComponent(row.slug)}`,
-    fromPrice: Number(row.fromPriceKwd),
-    merchantCount: row.storeCount,
+    price: Number(row.fromPriceKwd),
+    stores: row.storeNames.map((name) => ({ name })),
+    storeCount: row.storeCount,
     imageSrc: proxiedImageSrc(row.imageUrl),
     imageAlt: title,
     fallbackSrc: fallbackArtFor(title),
   };
 }
 
+function normalizeTitleKey(title: string): string {
+  return title.toLowerCase().replace(/\s+/g, " ").trim();
+}
+
 /**
- * Deals, trending and the store/product counts grouped by department. One
- * catalog read serves every department: the summaries are the tile badges'
+ * The home department rows: a balanced grid of four to six real, photographed
+ * products per qualifying department, plus the validated Deals row. A
+ * department with fewer than four good products is hidden instead of padded
+ * with another department's stock; a deal without a photo is not painted.
+ *
+ * One catalog read serves every department: the summaries are the tile badges'
  * source and come from the SAME cached read the grid uses (React `cache` and
- * the catalog shelf), so the home page no longer runs the whole-catalog
- * aggregate twice per render; the deals/trending reads are the same validated
- * rows the department pages show.
+ * the catalog shelf), so the home page does not run the whole-catalog
+ * aggregate twice per render.
  */
 export const getHomeDepartmentSections = cache(
-  async (locale: Locale): Promise<HomeDepartmentSection[]> => {
+  async (locale: Locale): Promise<HomeDepartmentSections> => {
+    const empty: HomeDepartmentSections = { deals: [], departments: [] };
     let db: CatalogDb;
     try {
       db = catalogDb();
     } catch {
-      return [];
+      return empty;
     }
     const now = new Date();
     const nowMs = now.getTime();
-    const [summaries, deals, trending] = await Promise.all([
+    const [summaries, dealsRead, showcase] = await Promise.all([
       getDepartmentSummaries(),
-      readDeals(db, { now, limit: 100, minSavedKwd: 3 }).catch(() => null),
-      readTrendingProducts(db, now, 80).catch(() => [] as TrendingRow[]),
+      readDeals(db, { now, limit: 120, minSavedKwd: 3 }).catch(() => null),
+      readDepartmentShowcase(db, { now, perDepartment: 12 }).catch(
+        () => [] as DepartmentShowcaseProduct[],
+      ),
     ]);
     const summaryBySlug = new Map(summaries.map((summary) => [summary.slug, summary]));
+    const showcaseBySlug = new Map<string, DepartmentShowcaseProduct[]>();
+    for (const row of showcase) {
+      const list = showcaseBySlug.get(row.departmentSlug) ?? [];
+      list.push(row);
+      showcaseBySlug.set(row.departmentSlug, list);
+    }
 
-    return TILE_DEPARTMENTS.map((department) => {
-      const categories = departmentCategorySlugs(department.slug);
-      const inDepartment = (categorySlug: string | null | undefined) =>
-        categorySlug !== null &&
-        categorySlug !== undefined &&
-        categories.includes(categorySlug);
+    const seenDeal = new Set<string>();
+    const deals = (dealsRead?.drops ?? [])
+      .map((drop) => toDeal(drop, locale, nowMs))
+      .filter((deal) => {
+        if (!deal.imageSrc) return false;
+        const key = normalizeTitleKey(deal.title);
+        if (seenDeal.has(key)) return false;
+        seenDeal.add(key);
+        return true;
+      })
+      .slice(0, 4);
 
-      const departmentDeals = (deals?.drops ?? [])
-        .filter((drop) => inDepartment(drop.product.category?.slug))
-        .slice(0, 2)
-        .map((drop) => toDeal(drop, locale, nowMs));
-
-      const departmentTrending = trending
-        .filter((row) => inDepartment(row.categorySlug))
-        .slice(0, 2)
-        .map((row) => toTrending(row, locale));
-
+    const departments = TILE_DEPARTMENTS.flatMap((department) => {
+      const products = (showcaseBySlug.get(department.slug) ?? [])
+        .map((row) => toShowcaseProduct(row, locale))
+        .filter((product) => product.imageSrc)
+        .slice(0, 4);
+      if (products.length < 4) return [];
       const summary = summaryBySlug.get(department.slug);
-      return {
-        slug: department.slug,
-        productCount: summary?.productCount ?? 0,
-        storeCount: summary?.storeCount ?? 0,
-        deals: departmentDeals,
-        trending: departmentTrending,
-      };
+      return [
+        {
+          slug: department.slug,
+          productCount: summary?.productCount ?? 0,
+          storeCount: summary?.storeCount ?? 0,
+          products,
+        },
+      ];
     });
+
+    return { deals, departments };
   },
 );
 
