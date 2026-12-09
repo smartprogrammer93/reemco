@@ -183,7 +183,12 @@ async function writeRuleDecisions(db: CatalogDb, rows: RuleDecision[]): Promise<
               accessory, brand, brand_source, version)
        left join categories c on c.slug = v.category_slug::text
       where p.id = v.id::uuid
-        and p.enriched_version < v.version::int
+        -- A row selected because its store's own path changed must be
+        -- writable even when its rules version is already current.
+        and (
+          p.enriched_version < v.version::int
+          or p.source_category is distinct from nullif(v.source_category, '')
+        )
         and coalesce(p.category_source, '') <> 'manual'`,
     params,
   );
