@@ -61,6 +61,25 @@ begin
             and t.source_url = p.source_url
        );
 
+    -- Two rows in the SAME batch can land on the same (target_id, source_url)
+    -- when one photo is listed by two offers of the split. Keep one — a stored
+    -- row wins, then the lowest image id — and drop the rest, which are
+    -- duplicates under the same unique key.
+    delete from image_realign_batch p
+     using images pi
+     where pi.id = p.image_id
+       and exists (
+         select 1
+           from image_realign_batch q
+           join images qi on qi.id = q.image_id
+          where q.target_id = p.target_id
+            and q.source_url = p.source_url
+            and q.image_id <> p.image_id
+            and ( (qi.status = 'stored') > (pi.status = 'stored')
+                  or ((qi.status = 'stored') = (pi.status = 'stored')
+                      and q.image_id < p.image_id) )
+       );
+
     update images i
        set product_id = p.target_id
       from image_realign_batch p
