@@ -94,12 +94,21 @@ interface OtherRow {
 }
 
 const PENDING_SQL = `
+  with pending as (
+    select p.id
+      from products p
+     where p.enriched_version < $1
+       and coalesce(p.category_source, '') <> 'manual'
+     order by p.id
+     limit $2
+  )
   select p.id, p.title_en, p.brand,
          src.pairs as source_pairs,
          src.latest as latest_path,
          gtin.value as gtin,
          src.latest_retailer as latest_retailer
-    from products p
+    from pending
+    join products p on p.id = pending.id
     left join lateral (
       select jsonb_agg(distinct jsonb_build_object(
                'retailer', r.slug,
@@ -146,15 +155,10 @@ const PENDING_SQL = `
        where pi.product_id = p.id and pi.kind = 'gtin'
        limit 1
     ) gtin on true
-   where (
-           p.enriched_version < $1
-           -- A store's own tree can change (a new breadcrumb, a new aisle):
-           -- follow the source path, not only the rules revision.
-           or (src.latest is not null and p.source_category is distinct from src.latest)
-         )
-     and coalesce(p.category_source, '') <> 'manual'
-   order by p.id
-   limit $2`;
+   -- The version bump drives the pass; a store's tree change is picked up
+   -- at the next rules version (review finding 3: the old per-minute
+   -- path-diff rescanned the whole catalog; a dirty flag is the follow-up).
+   order by p.id`;
 
 const OTHER_SQL = `
   select p.id, p.title_en, p.source_category,
