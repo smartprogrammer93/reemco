@@ -1025,6 +1025,14 @@ describe("the board's named classification misses (2026-12-09)", () => {
     });
     expect(result.category).toBe("home-decor");
     expect(departmentOf(result.category)).toBe("home-furniture");
+    // A store whose whole tree is one department keeps it even when the leaf
+    // is a promotion bucket and the title says "Cinnamon".
+    const promo = enrich({
+      title: "Cinnamon Caramel Swirl",
+      retailerSlug: "bath-body-works",
+      sourceCategory: "promotions-new-arrivals",
+    });
+    expect(departmentOf(promo.category)).toBe("beauty-care");
   });
 
   it("keeps an electronics store's cable in Electronics", () => {
