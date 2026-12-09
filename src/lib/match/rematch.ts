@@ -32,7 +32,7 @@ import { createProduct, resolveCatalogProduct, writeAlias } from "@/lib/match/re
 import { titleAliasKey } from "./normalize";
 
 /** Bump when the join rules change in a way that must re-resolve the catalog. */
-export const MATCHER_VERSION = 10;
+export const MATCHER_VERSION = 11;
 
 const STATE_ID = "catalog";
 /** Small batches: the catalog database is capped at 2 CPUs, and a chunk must
@@ -788,6 +788,12 @@ export async function rematchCatalog(
     // aliases/identities are retired with their archived rows at the swap.
     await db.transaction(async (tx) => {
       await tx.exec("update offers set product_id_next = null where product_id_next is not null");
+      // A size code ("180X200") used to be a catalog-wide model identity, and
+      // the rows it owns outlive the rule: the lookup still finds it and folds
+      // every same-size product. Retire them before the pass.
+      await tx.exec(
+        "delete from product_identities where retailer_id is null and kind = 'model' and normalized ~* '^[0-9]+(\\.[0-9]+)?X[0-9]+(\\.[0-9]+)?(CM|MM|M|INCH|IN)?$'",
+      );
     });
     cursorRetailer = ZERO_UUID;
     cursorExternal = "";
