@@ -34,6 +34,68 @@ export async function GET(request: Request) {
   const single = clamp(params.get("single"), SINGLE);
   try {
     const db = catalogDb();
+    // ?retailer=<slug> answers the per-store acceptance instead of the matcher
+    // audit: the counts and a random sample of that store's offers with the
+    // title, KWD price, source URL, photo, stock and identifier each one
+    // carries. "20 random products checked end to end" reads from here.
+    const retailerSlug = (params.get("retailer") ?? "").trim();
+    if (retailerSlug) {
+      const limit = clamp(params.get("limit"), 20);
+      const totals = await db.query<{
+        offers: number;
+        fresh: number;
+        with_image: number;
+        with_identifier: number;
+        last_fetched: Date | string | null;
+      }>(
+        `select count(*)::int as offers,
+                count(*) filter (where o.fetched_at > now() - interval '48 hours')::int as fresh,
+                count(*) filter (where exists (
+                  select 1 from images i
+                   where i.product_id = o.product_id and i.status = 'stored'))::int as with_image,
+                count(*) filter (where exists (
+                  select 1 from product_identities pi
+                   where pi.product_id = o.product_id
+                     and pi.kind in ('gtin', 'mpn', 'model', 'part_number')))::int as with_identifier,
+                max(o.fetched_at) as last_fetched
+           from offers o
+           join retailers r on r.id = o.retailer_id
+          where r.slug = $1`,
+        [retailerSlug],
+      );
+      const sample = await db.query(
+        `select p.slug as product_slug, p.title_en, p.brand, p.attributes,
+                o.external_id, o.price_kwd::text as price_kwd, o.source_url,
+                o.fetched_at, o.in_stock,
+                (select jsonb_agg(jsonb_build_object('kind', pi.kind, 'value', pi.value))
+                   from product_identities pi where pi.product_id = p.id) as identities,
+                (select jsonb_build_object('status', i.status, 'source_url', i.source_url,
+                                           'stored_path', i.stored_path)
+                   from images i where i.product_id = p.id
+                  order by case when i.status = 'stored' then 0 else 1 end, i.position
+                  limit 1) as image,
+                (select count(distinct o2.retailer_id) from offers o2 where o2.product_id = p.id)::int as stores
+           from offers o
+           join retailers r on r.id = o.retailer_id
+           join products p on p.id = o.product_id
+          where r.slug = $1 and p.status = 'active'
+          order by random()
+          limit $2`,
+        [retailerSlug, limit],
+      );
+      return NextResponse.json(
+        {
+          ok: true,
+          retailer: retailerSlug,
+          totals: totals.rows[0] ?? null,
+          sample: sample.rows.map((row) => ({
+            ...row,
+            fetched_at: row.fetched_at instanceof Date ? row.fetched_at.toISOString() : row.fetched_at,
+          })),
+        },
+        { headers: { "cache-control": "no-store" } },
+      );
+    }
     const violations = await integrityViolations(db);
     const state = await matcherState(db);
     const matched = await db.query<{ count: number }>(

@@ -138,6 +138,25 @@ async function computeCatalogStats() {
         order by run.started_at desc
         limit 100`,
     );
+    // The queue the worker is draining: what is queued or running, when it is
+    // due, and its last error. A lane that never runs is indistinguishable
+    // from a lane that runs and stores nothing in `recent_runs`; this is the
+    // readout that tells them apart.
+    const queue = await db.query<{
+      retailer: string;
+      kind: string;
+      status: string;
+      run_after: Date | string;
+      attempts: number;
+      last_error: string | null;
+    }>(
+      `select r.slug as retailer, j.kind, j.status, j.run_after, j.attempts, j.last_error
+         from ingest_jobs j
+         join retailers r on r.id = j.retailer_id
+        where j.status in ('queued', 'running')
+        order by j.run_after
+        limit 100`,
+    );
     // Per-store proof: how much each retailer has in the catalog, whether
     // every offer still has an image, and how many offers carry an identity.
     // The acceptance numbers come from here.
@@ -332,6 +351,14 @@ async function computeCatalogStats() {
         runs_per_hour: activity.rows,
         store_hours: storeActivity.rows,
         non_ok_24h: nonOk.rows,
+      },
+      queue: {
+        queued: queue.rows.filter((row) => row.status === "queued").length,
+        running: queue.rows.filter((row) => row.status === "running").length,
+        jobs: queue.rows.map((row) => ({
+          ...row,
+          run_after: row.run_after instanceof Date ? row.run_after.toISOString() : row.run_after,
+        })),
       },
       matcher: matcher ? { version: matcher.version, report: matcher.report } : null,
       integrity: violations,
