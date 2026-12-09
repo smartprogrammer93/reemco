@@ -87,7 +87,7 @@ const [
     requeueImagesForAliasedHosts,
     releaseOrphanedImageClaims,
   },
-  { runMatcherRematchIfNeeded, restampOfferAxes, splitAxisMixes, integrityViolations },
+  { runMatcherRematchIfNeeded, restampOfferAxes, splitAxisMixes, integrityViolations, matcherState, MATCHER_VERSION },
   { mergeTitleTwins },
   { autoResolveRuleDecided },
   { closeOrphanedRuns },
@@ -501,7 +501,14 @@ async function main() {
       // takes hours, but every reader (the integrity SQL, the split, the twin
       // repair, the audit) must see axesOf() keys now, and the axis mixes must
       // be split now. A clean catalog makes each pass a no-op.
-      const restamped = await restampOfferAxes(db, { log, signal: shutdown.signal });
+      // A full re-resolution rewrites every offer evidence anyway, so the
+      // one-time re-stamp would only delay it by an hour on 310k offers.
+      const pending = await matcherState(db);
+      const rebuildPending =
+        pending === null || pending.version < MATCHER_VERSION || pending.report?.status !== "ok";
+      const restamped = rebuildPending
+        ? { scanned: 0, updated: 0 }
+        : await restampOfferAxes(db, { log, signal: shutdown.signal });
       if (restamped.updated > 0) {
         log("axis-restamp-done", restamped);
         await rebuildProductStats(db, log);
