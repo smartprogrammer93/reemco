@@ -1,4 +1,5 @@
 import { EmptyState } from "@/components/ds/EmptyState";
+import { categoryHref } from "@/lib/categories";
 import { localeHref } from "@/lib/locale-url";
 import type { ResultsView } from "@/lib/results/view";
 
@@ -27,7 +28,7 @@ const copy = {
 export function ResultsEmpty({ view }: { view: ResultsView }) {
   const t = copy[view.locale];
   const actionHref = view.category
-    ? localeHref(view.locale, `/c/${view.category.slug}`)
+    ? localeHref(view.locale, categoryHref(view.category.slug))
     : localeHref(view.locale, "/");
   const actionLabel = view.category
     ? t.categoryAction(view.category.label)

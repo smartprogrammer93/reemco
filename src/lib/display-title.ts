@@ -123,3 +123,84 @@ export function cleanDisplayTitle(raw: string): string {
 export function displayTitleChanged(raw: string, cleaned: string): boolean {
   return cleaned !== raw.trim().replace(/\s+/g, " ");
 }
+
+/** A spec token that is worth keeping as the ONE key spec on a card: a
+ *  capacity/size measurement in EN or AR. Deliberately narrow — a bare model
+ *  number ("iPhone 17") is identity, not a spec. */
+const KEY_SPEC_RE =
+  /(\d+(?:[.,]\d+)?\s?(?:GB|TB|inch|in|cm|mm|ml|L|kg|g|بوصة|جيجا|تيرا|لتر|كجم|مل|"|″))/i;
+
+/** The first capacity/size token in a string, or null. */
+function firstKeySpec(value: string): string | null {
+  const match = value.match(KEY_SPEC_RE);
+  return match ? match[1].replace(/\s+/g, " ").trim() : null;
+}
+
+/** Words that mark a trailing clause as a spec dump rather than identity:
+ *  a measurement, a connectivity/display token, a colour, or a class noun.
+ *  A quote/apostrophe only counts when a digit precedes it ("6.9"", not
+ *  "Men's"). Kept in sync with the spec vocabulary the cards already print. */
+const SPEC_TAIL_RE =
+  /\d\s?["'″]|\/|\b\d+k\b|\b\d+p\b|\b(?:gb|tb|mb|kb|ghz|mhz|hz|mp|mah|w|kw|v|inch|in|cm|mm|ml|l|kg|g|pcs|pack|ram|rom|oled|led|lcd|uhd|hd|fhd|qhd|wi-?fi|bluetooth|5g|4g|3g|lte|nfc|gps|usb|type-?c|lightning|android|ios|windows|macos|mobile|smartphone|phone|laptop|tablet|tv|monitor|camera|printer|headphone|earbud|speaker|watch|air\s*conditioner|refrigerator|washing\s*machine|vacuum|kitchen|black|white|silver|grey|gray|gold|blue|red|green|pink|purple|violet|cobalt|titanium|beige|brown|orange|yellow|navy|midnight|starlight|graphite|natural|teal|maroon|cream|ivory)\b|جيجا|تيرا|بوصة|لتر|كجم|مل|أسود|أبيض|فضي|رمادي|ذهبي|أزرق|أحمر|أخضر|وردي|بنفسجي|أرجواني|تيتانيوم|بيج|بني|برتقالي|أصفر|كحلي|كريمي/i;
+
+/** Whether a clause reads as a spec dump, not the product's identity. */
+function isSpecTail(value: string): boolean {
+  return SPEC_TAIL_RE.test(value);
+}
+
+/**
+ * Clean a card title down to brand + model + at most ONE key spec.
+ *
+ * Marketplace feeds put the product name first and then a long attribute
+ * chain ("Samsung Galaxy S26 Ultra - 256 GB / 6.9" Quad HD+ / Wi-Fi / 5G /
+ * Cobalt Violet - Mobile"). That chain is useful on the product page but it
+ * makes a card unreadable and shifts the two-line title clamp. This keeps the
+ * identity head, drops the attribute chain, and re-attaches the first
+ * capacity/size token when the head has none, so a card still tells the
+ * shopper which variant it is. Pure and presentation-only; `cleanDisplayTitle`
+ * stays the promo scrubber used for alt text and stored data.
+ */
+export function displayCardTitle(raw: string): string {
+  const cleaned = cleanDisplayTitle(raw);
+  if (cleaned === "") return raw;
+  let head = cleaned;
+  let removed = "";
+
+  // A spaced dash often introduces the spec chain (or a trailing class noun).
+  const dashParts = cleaned.split(/\s+[-–—]\s+/);
+  if (dashParts.length > 1) {
+    const candidate = dashParts[0].trim();
+    const tail = dashParts.slice(1).join(" - ").trim();
+    const hasModel = /\d/.test(candidate) || candidate.split(/\s+/).length >= 2;
+    if (candidate.length >= 3 && hasModel && isSpecTail(tail)) {
+      head = candidate;
+      removed = tail;
+    }
+  }
+
+  // A slash-separated attribute list is the other common shape.
+  const slashParts = head.split(/\s*\/\s*/);
+  if (slashParts.length > 1) {
+    const candidate = slashParts[0].trim();
+    const tail = slashParts.slice(1).join(" / ").trim();
+    const hasModel = /\d/.test(candidate) || candidate.split(/\s+/).length >= 2;
+    if (candidate.length >= 3 && hasModel && isSpecTail(tail)) {
+      head = candidate;
+      removed = `${removed} ${tail}`.trim();
+    }
+  }
+
+  head = head.replace(/\s+/g, " ").trim();
+  if (head === "") return cleaned;
+
+  // Keep one key spec only when the identity head carries none. This is what
+  // turns "Samsung Galaxy S26 Ultra" into "Samsung Galaxy S26 Ultra 256 GB"
+  // instead of appending every attribute in the dump.
+  if (firstKeySpec(head) === null) {
+    const spec = firstKeySpec(removed) ?? firstKeySpec(cleaned);
+    if (spec !== null && !head.toLowerCase().includes(spec.toLowerCase())) {
+      head = `${head} ${spec}`.trim();
+    }
+  }
+  return head;
+}

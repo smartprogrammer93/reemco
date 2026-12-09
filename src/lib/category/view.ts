@@ -18,9 +18,9 @@
  * formatting or clock read happens during client render (React #418 rule).
  */
 import { canonicalFields } from "@/lib/collect/canonical-product";
-import { cleanDisplayTitle } from "@/lib/display-title";
+import { displayCardTitle } from "@/lib/display-title";
 import { proxiedImageSrc } from "@/lib/image-proxy";
-import { categoryBySlug, categoryHref } from "@/lib/categories";
+import { categoryBySlug } from "@/lib/categories";
 import { retailerMarkSrc } from "@/lib/results/view";
 import { localizedUpdatedFor } from "@/lib/relative-time";
 import { categoryCopy, fillCategoryCopy, guideFor, kuwaitStorePhrase, productCountLabel, storeCountLabel } from "@/lib/category/copy";
@@ -286,7 +286,7 @@ function priceOf(product: CategoryProduct): number {
 }
 
 function toCard(product: CategoryProduct, locale: Locale): CategoryCard {
-  const title = cleanDisplayTitle(
+  const title = displayCardTitle(
     locale === "ar" && product.titleAr ? product.titleAr : product.titleEn,
   );
   const fields = canonicalFields(product.titleEn);

@@ -97,6 +97,56 @@ html[lang="ar"] .sc-wordmark {
 .sc-nav a:hover {
   color: var(--color-primary);
 }
+/* Departments in the main nav (plan D3): a native details menu, so Enter/Space
+ * opens it and every department link is reachable by keyboard. */
+.sc-dept-nav {
+  position: relative;
+}
+.sc-dept-nav > summary {
+  list-style: none;
+  cursor: pointer;
+  font-size: 16px;
+  font-weight: 600;
+  color: var(--color-ink);
+  padding-block: 10px;
+}
+.sc-dept-nav > summary::-webkit-details-marker {
+  display: none;
+}
+.sc-dept-nav > summary::marker {
+  content: "";
+}
+.sc-dept-nav[open] > summary,
+.sc-dept-nav > summary:hover {
+  color: var(--color-primary);
+}
+.sc-dept-nav ul {
+  position: absolute;
+  inset-block-start: calc(100% + 4px);
+  inset-inline-start: 0;
+  z-index: 50;
+  min-inline-size: 220px;
+  margin: 0;
+  padding: 6px;
+  list-style: none;
+  background: var(--color-surface);
+  border: 1px solid var(--color-line-strong);
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-e3);
+}
+.sc-dept-nav li a {
+  display: block;
+  padding: 10px 12px;
+  border-radius: var(--radius-sm);
+  font-size: 14px;
+  font-weight: 500;
+  color: var(--color-ink);
+  text-decoration: none;
+}
+.sc-dept-nav li a:hover {
+  background: var(--color-brand-50);
+  color: var(--color-primary);
+}
 .sc-deals {
   display: inline-flex;
   align-items: center;
@@ -132,6 +182,24 @@ html[lang="ar"] .sc-wordmark {
   block-size: 18px;
   flex: none;
   color: var(--color-ink-subtle);
+}
+.sc-search-submit {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  inline-size: 18px;
+  block-size: 18px;
+  flex: none;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--color-ink-subtle);
+  cursor: pointer;
+}
+.sc-search-submit:focus-visible {
+  outline: 2px solid var(--color-primary);
+  outline-offset: 2px;
+  border-radius: var(--radius-sm);
 }
 .sc-search input,
 .sc-search input[type="search"] {
@@ -408,6 +476,13 @@ html[lang="ar"] .sc-scope-pill {
 .sc-menu-dialog-nav a:hover,
 .sc-menu-dialog-nav a:focus-visible {
   background: var(--color-brand-50);
+}
+.sc-menu-dialog-section {
+  display: block;
+  padding: 14px 8px 6px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--color-ink-muted);
 }
 .sc-menu-dialog-settings {
   display: flex;

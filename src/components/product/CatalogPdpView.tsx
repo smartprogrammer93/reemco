@@ -8,6 +8,7 @@ import PdpActions from "@/components/product/PdpActions";
 import { CatalogGallery, type GalleryShot } from "@/components/product/CatalogGallery";
 import ShareMenu from "@/components/ShareMenu";
 import { categoryArtOf } from "@/lib/category-art";
+import { categoryHref } from "@/lib/categories";
 import type { CatalogOffer, CatalogProductDetail } from "@/lib/catalog/product-read";
 import { paintedOffers } from "@/lib/product/offers";
 import type { HistoryWindow, PriceHistoryRead } from "@/lib/catalog/history-read";
@@ -467,7 +468,7 @@ export function CatalogPdpView({
     selected.detail.offers[0] ??
     null;
   const category = selected.detail.product.category;
-  const similarHref = localeHref(locale, category ? `/c/${encodeURIComponent(category.slug)}` : "/");
+  const similarHref = localeHref(locale, category ? categoryHref(category.slug) : "/");
   const noOffers = selected.detail.offers.length === 0;
   const shots: GalleryShot[] = selected.detail.gallery.map((image) => ({
     src: proxiedImageSrc(image.url) ?? image.url,

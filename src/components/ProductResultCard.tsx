@@ -42,7 +42,7 @@ import TrackedOutboundLink from "@/components/TrackedOutboundLink";
 import { LiveAge } from "@/components/OfferCtaLabel";
 import { resolveOfferUrl } from "@/lib/links";
 import { formatSeenRangeLabel } from "@/lib/seen-range";
-import { cleanDisplayTitle, displayTitleChanged } from "@/lib/display-title";
+import { displayCardTitle, displayTitleChanged } from "@/lib/display-title";
 import { proxiedImageSrc } from "@/lib/image-proxy";
 import SafeProductImage from "@/components/SafeProductImage";
 import ProductImageFallback from "@/components/ProductImageFallback";
@@ -175,7 +175,7 @@ function CardMedia({
   showOutOfStock?: boolean;
 }) {
   const src = proxiedImageSrc(product.image ?? product.offers.find((o) => o.image)?.image);
-  const displayTitle = cleanDisplayTitle(product.title);
+  const displayTitle = displayCardTitle(product.title);
   const alt = `${displayTitle} — ${locale === "ar" ? "صورة المنتج" : "product image"}`;
   if (!src) {
     return (
@@ -719,7 +719,7 @@ export default function ProductResultCard({
   // REEA-1714 — this document's URL-borne probe tag, threaded to the card's
   // product links, alternatives links and outbound offer CTAs.
   const probe = useProbeTag();
-  const displayTitle = cleanDisplayTitle(product.title);
+  const displayTitle = displayCardTitle(product.title);
   const titleChanged = displayTitleChanged(product.title, displayTitle);
   // REEA-1177 AC 6d-1/6d-2 — the card speaks for the selected market; the
   // no-prop default is Kuwait (home), while an explicit null is the ALL view.
@@ -1069,9 +1069,9 @@ export default function ProductResultCard({
                         href={localeHref(uiLocale, buildResultsHref(a.title, 1, viewCountry, showOutOfStock, probe))}
                         className="min-w-0 hover:underline"
                         style={{ font: "var(--rc-text-body)", fontWeight: 500, color: "var(--rc-ink)" }}
-                        title={displayTitleChanged(a.title, cleanDisplayTitle(a.title)) ? a.title : undefined}
+                        title={displayTitleChanged(a.title, displayCardTitle(a.title)) ? a.title : undefined}
                       >
-                        {cleanDisplayTitle(a.title)}
+                        {displayCardTitle(a.title)}
                       </a>
                       {figure != null && (
                         <span
@@ -1561,9 +1561,9 @@ export default function ProductResultCard({
                           href={localeHref(uiLocale, buildResultsHref(a.title, 1, viewCountry, showOutOfStock, probe))}
                           className="min-w-0 hover:underline"
                           style={{ font: "var(--rc-text-body)", fontWeight: 500, color: "var(--rc-ink)" }}
-                          title={displayTitleChanged(a.title, cleanDisplayTitle(a.title)) ? a.title : undefined}
+                          title={displayTitleChanged(a.title, displayCardTitle(a.title)) ? a.title : undefined}
                         >
-                          {cleanDisplayTitle(a.title)}
+                          {displayCardTitle(a.title)}
                         </a>
                         {figure != null && (
                           <span

@@ -17,7 +17,7 @@ import HeaderMenu from "@/components/HeaderMenu";
 afterEach(cleanup);
 
 describe("HeaderMenu (REEA-1357)", () => {
-  it("opens a modal dialog listing all ten destinations", () => {
+  it("opens a modal dialog listing the destinations and all seven departments", () => {
     render(<HeaderMenu locale="en" switchHref="/ar" />);
     const trigger = screen.getByRole("button", { name: "Menu" });
     expect(trigger.getAttribute("aria-haspopup")).toBe("dialog");
@@ -43,7 +43,19 @@ describe("HeaderMenu (REEA-1357)", () => {
     expect(hrefs).toContain("/wishlist"); // Wishlist
     expect(hrefs).toContain("/compare"); // Compare
     expect(hrefs).toContain("/ar"); // language switch
-    expect(hrefs).toHaveLength(10);
+    // The department entry (plan D3): all seven departments in the mobile menu.
+    for (const slug of [
+      "electronics",
+      "home-furniture",
+      "fashion",
+      "beauty-care",
+      "groceries",
+      "pharmacy-health",
+      "toys",
+    ]) {
+      expect(hrefs).toContain(`/d/${slug}`);
+    }
+    expect(hrefs).toHaveLength(17);
   });
 
   it("closes on Escape and restores focus to the trigger", () => {

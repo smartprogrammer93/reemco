@@ -7,6 +7,8 @@ import { describe, expect, it } from "vitest";
 import { existsSync } from "node:fs";
 import path from "node:path";
 import { categoryBySlug, categoryHref } from "@/lib/categories";
+import { departmentCategoryHref } from "@/lib/department-copy";
+import { departmentOf } from "@/lib/departments";
 import { HOME_CATEGORY_SLUGS, homeCategoryTiles } from "@/lib/home/categories";
 
 describe("home category grid — H-04/H-05", () => {
@@ -31,9 +33,10 @@ describe("home category grid — H-04/H-05", () => {
     }
   });
 
-  it("builds the one canonical category address per tile", () => {
+  it("builds the department category address, never the retired /c/ hop", () => {
     for (const slug of HOME_CATEGORY_SLUGS) {
-      expect(categoryHref(slug)).toBe(`/c/${slug}`);
+      expect(categoryHref(slug)).toBe(departmentCategoryHref(departmentOf(slug), slug));
+      expect(categoryHref(slug).startsWith("/d/")).toBe(true);
     }
   });
 
@@ -43,7 +46,7 @@ describe("home category grid — H-04/H-05", () => {
       expect(tiles).toHaveLength(10);
       for (const tile of tiles) {
         expect(tile.label.trim().length).toBeGreaterThan(0);
-        expect(tile.href).toBe(`/c/${tile.slug}`);
+        expect(tile.href).toBe(departmentCategoryHref(departmentOf(tile.slug), tile.slug));
       }
     }
   });

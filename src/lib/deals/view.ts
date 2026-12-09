@@ -12,7 +12,7 @@
  * relative label is derived from it here, on the server. No client render
  * reads a clock or formats a locale (React #418 rule).
  */
-import { cleanDisplayTitle } from "@/lib/display-title";
+import { displayCardTitle } from "@/lib/display-title";
 import { proxiedImageSrc } from "@/lib/image-proxy";
 import { categoryArtSrc } from "@/lib/category/view";
 import { categoryBySlug, categorySlugForTitle } from "@/lib/categories";
@@ -135,7 +135,7 @@ function fallbackArt(title: string, categorySlug: string | null): string {
 }
 
 function toRow(row: DealRow, locale: Locale, nowMs: number): DealsRowView | null {
-  const title = cleanDisplayTitle(
+  const title = displayCardTitle(
     locale === "ar" && row.product.titleAr ? row.product.titleAr : row.product.titleEn,
   );
   const now = Number(row.offer.priceKwd);
