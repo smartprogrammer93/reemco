@@ -221,7 +221,7 @@
     "width": 390,
     "theme": "light",
     "file": "stores-390-en.png",
-    "height": 8131,
+    "height": 8683,
     "scrollWidth": 390
   },
   {
@@ -230,7 +230,7 @@
     "width": 1440,
     "theme": "light",
     "file": "stores-1440-en.png",
-    "height": 4575,
+    "height": 4921,
     "scrollWidth": 1440
   },
   {
@@ -239,7 +239,7 @@
     "width": 1440,
     "theme": "dark",
     "file": "stores-1440-en-dark.png",
-    "height": 4575,
+    "height": 4921,
     "scrollWidth": 1440
   },
   {
@@ -248,7 +248,7 @@
     "width": 390,
     "theme": "light",
     "file": "stores-390-ar.png",
-    "height": 8081,
+    "height": 8634,
     "scrollWidth": 390
   },
   {
@@ -257,7 +257,7 @@
     "width": 1440,
     "theme": "light",
     "file": "stores-1440-ar.png",
-    "height": 4535,
+    "height": 4862,
     "scrollWidth": 1440
   },
   {
@@ -266,7 +266,7 @@
     "width": 1440,
     "theme": "dark",
     "file": "stores-1440-ar-dark.png",
-    "height": 4535,
+    "height": 4862,
     "scrollWidth": 1440
   },
   {
@@ -275,7 +275,7 @@
     "width": 390,
     "theme": "light",
     "file": "photos-390-en.png",
-    "height": 4768,
+    "height": 4787,
     "scrollWidth": 390
   },
   {
@@ -284,7 +284,7 @@
     "width": 1440,
     "theme": "light",
     "file": "photos-1440-en.png",
-    "height": 3021,
+    "height": 3040,
     "scrollWidth": 1440
   },
   {
@@ -293,7 +293,7 @@
     "width": 1440,
     "theme": "dark",
     "file": "photos-1440-en-dark.png",
-    "height": 3021,
+    "height": 3040,
     "scrollWidth": 1440
   },
   {
@@ -302,7 +302,7 @@
     "width": 390,
     "theme": "light",
     "file": "photos-390-ar.png",
-    "height": 4575,
+    "height": 4594,
     "scrollWidth": 390
   },
   {
@@ -311,7 +311,7 @@
     "width": 1440,
     "theme": "light",
     "file": "photos-1440-ar.png",
-    "height": 2959,
+    "height": 2978,
     "scrollWidth": 1440
   },
   {
@@ -320,7 +320,7 @@
     "width": 1440,
     "theme": "dark",
     "file": "photos-1440-ar-dark.png",
-    "height": 2959,
+    "height": 2978,
     "scrollWidth": 1440
   }
 ]

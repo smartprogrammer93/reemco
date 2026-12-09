@@ -545,6 +545,8 @@ html[lang="ar"] .footer .settings a { font-family: "IBM Plex Sans Arabic", sans-
 
 .grid.cards { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
 .offers { display: flex; flex-direction: column; gap: 10px; }
+.storeoffer { display: flex; flex-direction: column; gap: 6px; }
+.so-title { font-size: 12px; font-weight: 600; color: var(--muted); padding-inline-start: 2px; }
 
 .storehero { border: 1px solid var(--line); border-radius: var(--r-lg); background: var(--surface); padding: 16px; display: flex; flex-wrap: wrap; align-items: center; gap: 14px; box-shadow: var(--e1); }
 .storebrand { display: flex; align-items: center; gap: 12px; }
