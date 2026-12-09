@@ -35,7 +35,13 @@ const SITEMAP_HEADERS: Record<string, string> = { "user-agent": BROWSER_UA, acce
  * is the fallback that still reads the store's own page, not invented data.
  */
 const READER_URL = "https://r.jina.ai/";
-const READER_HEADERS: Record<string, string> = { accept: "text/html", "x-respond-with": "html" };
+const READER_HEADERS: Record<string, string> = {
+  accept: "text/html",
+  // The reader names the HTML format with either header depending on its edge
+  // version; sending both makes the answer HTML wherever the request lands.
+  "x-respond-with": "html",
+  "x-return-format": "html",
+};
 /**
  * The reader is a different origin with its own budget, so it gets its own
  * polite fetcher: no store egress proxy (the relay does not carry r.jina.ai),
@@ -59,8 +65,17 @@ async function readWithReader(ctx: IngestContext, url: string): Promise<RawProdu
     signal: ctx.signal,
   });
   if (!response.ok) throw new Error(`Sephora ${url} reader answered HTTP ${response.status}`);
-  const item = parseSephoraProductPage(await response.text(), url, ctx.now());
-  if (!item) throw new Error(`Sephora ${url} reader carried no schema.org Product record`);
+  const body = await response.text();
+  const item = parseSephoraProductPage(body, url, ctx.now());
+  if (!item) {
+    // Name what the reader actually returned: the run log is the only place a
+    // board reader can see why a page did not carry the store's record.
+    const type = response.headers.get("content-type") ?? "no content-type";
+    const head = body.replace(/\s+/g, " ").slice(0, 160);
+    throw new Error(
+      `Sephora ${url} reader carried no schema.org Product record (HTTP ${response.status}, ${type}, ${body.length} B: ${head})`,
+    );
+  }
   return item;
 }
 
