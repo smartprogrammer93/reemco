@@ -58,7 +58,9 @@ function raw(overrides: Partial<RawProduct> = {}): RawProduct {
     priceAvailable: false,
     priceNote: "placeholder",
     inStock: false,
-    fetchedAt: new Date("2026-12-07T00:00:00Z"),
+    // Relative to the real clock: the outlier check only compares offers fetched
+    // in the last 48 h (now() in Postgres), so a fixed date expired on 2026-12-09.
+    fetchedAt: new Date(Date.now() - 60_000),
     ...overrides,
   };
 }
