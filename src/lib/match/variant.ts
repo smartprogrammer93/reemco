@@ -9,8 +9,15 @@
  * A bundle ("A + B", "bundle", "combo", or a title naming two manufacturer
  * codes) is its own product and never joins a single item.
  *
- * Everything here is read from the two fetched titles; nothing is catalog
- * data. `variantAxesConflict` can only REFUSE a join, never create one.
+ * REEA-1884 adds two axes the identity gate was missing: the product JOB
+ * (a phone case is not a camera lens protector) and counted features
+ * ("3 compartments" is not "2 compartments"). The source's own brand is kept
+ * for accessories, because a Torrii lens protector is not an Araree one even
+ * when both are "for iPhone 17 Air - Clear".
+ *
+ * Everything here is read from the fetched titles (and the source's own brand
+ * field); nothing is catalog data. `variantAxesConflict` can only REFUSE a
+ * join, never create one.
  */
 import { canonicalFields, canonicalTokens, modelNumbersAgree } from "@/lib/collect/canonical-product";
 import { matchableTitle } from "@/lib/match/normalize";
@@ -26,6 +33,12 @@ export interface VariantAxes {
   packSize: string;
   colour: string;
   bundle: boolean;
+  /** The accessory/product job the title names ("case", "lens-protector"), or "". */
+  job: string;
+  /** Counted features the title states ("compartment:3"), or "". */
+  count: string;
+  /** The source's own brand for an accessory, normalized; "" elsewhere. */
+  vendor: string;
 }
 
 /** Colour words retailers use as a standalone colourway name. The canonical
@@ -64,6 +77,93 @@ const BUNDLE_WORD_RE = /\b(bundle|combo)\b/i;
  *  products, not one. */
 const CODE_SHAPE_RE = /^[a-z]{1,6}\d{2,}[a-z0-9]*$|^\d{2,}[a-z]{2,}[a-z0-9]*$/;
 const STORAGE_CAPACITY_RE = /^\d+(?:\.\d+)?(?:gb|tb|kg|l|ml|cft|cl|btu|ton)$/;
+
+/** REEA-1884 — the product job a title names. These are the accessory nouns
+ *  the catalog merge was folding together: a case, a screen protector and a
+ *  camera lens protector are different products even when every one of them is
+ *  "for Apple iPhone 17 Air - Clear". Ordered specific-first so a "camera lens
+ *  protector" never reads as a plain "protector". */
+const JOB_PATTERNS: readonly { id: string; re: RegExp }[] = [
+  {
+    id: "lens-protector",
+    re: /\b(?:camera\s+(?:lens\s+)?protector|camera\s+protector(?:\s+ring)?|camera\s+glass|camera\s+lens\s+(?:protector|film|glass)|lens\s+protector|lens\s+film|bodyglass)\b/i,
+  },
+  {
+    id: "screen-protector",
+    re: /\b(?:screen\s+protector|screen\s+guard|tempered\s+glass|glass\s+shield|privacy\s+glass|screen\s+film|screen\s+glass)\b/i,
+  },
+  { id: "case", re: /\b(?:cases?|covers?|sleeves?|bumpers?|skins?|air\s+fender|wallet\s+case)\b/i },
+  { id: "cable", re: /\b(?:cables?|cords?)\b/i },
+  { id: "charger", re: /\b(?:chargers?|power\s+adapters?|adapters?|adaptors?|power\s+banks?|charging\s+docks?)\b/i },
+  { id: "strap", re: /\b(?:straps?|watch\s+bands?|watch\s+straps?)\b/i },
+  { id: "mount", re: /\b(?:mounts?|stands?|holders?|docks?|tripods?|gimbals?|selfie\s+sticks?)\b/i },
+  { id: "bag", re: /\b(?:bags?|pouches?)\b/i },
+  { id: "stylus", re: /\b(?:stylus|styluses|pencils?)\b/i },
+  { id: "keyboard", re: /\bkeyboards?\b/i },
+  { id: "mouse", re: /\b(?:mouse\s*pads?|mice|mouse)\b/i },
+  { id: "filter", re: /\bfilters?\b/i },
+];
+
+/** The product job the title names, or "". */
+export function productJobOf(title: string): string {
+  const folded = matchableTitle(title);
+  for (const { id, re } of JOB_PATTERNS) {
+    if (re.test(folded)) return id;
+  }
+  return "";
+}
+
+/** Counted features that make one sellable unit: `3 compartments` is not
+ *  `2 compartments`, and a 2-drawer cabinet is not a 3-drawer one. */
+const COUNTED_RE =
+  /(?<![\d.])(\d{1,3})\s*(compartment|drawer|shelf|shelves|door|seat|burner|tier|blade|slice|speed|wheel|basket|pot|level|zone|step|hole|button|slot|pocket|tray)s?\b/gi;
+const COUNTED_SINGULAR: Record<string, string> = {
+  shelves: "shelf",
+  drawers: "drawer",
+  compartments: "compartment",
+  doors: "door",
+  seats: "seat",
+  burners: "burner",
+  tiers: "tier",
+  blades: "blade",
+  slices: "slice",
+  speeds: "speed",
+  wheels: "wheel",
+  baskets: "basket",
+  pots: "pot",
+  levels: "level",
+  zones: "zone",
+  steps: "step",
+  holes: "hole",
+  buttons: "button",
+  slots: "slot",
+  pockets: "pocket",
+  trays: "tray",
+};
+
+/** A stable spelling of every counted feature the title states. */
+export function countedFeatureOf(title: string): string {
+  const folded = matchableTitle(title);
+  const found = new Map<string, string>();
+  for (const match of folded.matchAll(COUNTED_RE)) {
+    const noun = COUNTED_SINGULAR[match[2].toLowerCase()] ?? match[2].toLowerCase();
+    found.set(noun, match[1]);
+  }
+  return [...found.entries()]
+    .sort(([a], [b]) => a.localeCompare(b))
+    .map(([noun, count]) => `${noun}:${count}`)
+    .join(",");
+}
+
+/** One spelling for a source brand: "Araree", "ARAREE" and "Araree " agree. */
+export function normalizedBrandKey(value: string | undefined): string {
+  if (!value) return "";
+  return value
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+}
 
 function screenSizeOf(title: string): string {
   // Retailers spell a decimal size with a space where the dot belongs
@@ -157,10 +257,11 @@ function cleanedModelLine(modelLine: string, colour: string): string {
     .trim();
 }
 
-export function variantAxesOf(title: string): VariantAxes {
+export function variantAxesOf(title: string, sourceBrand?: string): VariantAxes {
   const folded = matchableTitle(title);
   const fields = canonicalFields(folded);
   const colour = fields.color || standaloneColourOf(folded);
+  const job = productJobOf(folded);
   return {
     brand: fields.brand,
     modelLine: cleanedModelLine(fields.modelLine, colour),
@@ -172,6 +273,9 @@ export function variantAxesOf(title: string): VariantAxes {
     packSize: packSizeOf(folded),
     colour,
     bundle: isBundleTitle(folded),
+    job,
+    count: countedFeatureOf(folded),
+    vendor: job !== "" ? normalizedBrandKey(sourceBrand) : "",
   };
 }
 
@@ -189,6 +293,9 @@ export function variantKeyOf(axes: VariantAxes): string {
     axes.capacity,
     axes.screenSize,
     axes.packSize,
+    axes.job,
+    axes.count,
+    axes.vendor,
     axes.bundle ? "bundle" : "",
     axes.colour,
   ]
@@ -213,6 +320,11 @@ export function variantAxesConflict(a: VariantAxes, b: VariantAxes): boolean {
   if (bothStatedDiffer(a.storage, b.storage)) return true;
   if (bothStatedDiffer(a.screenSize, b.screenSize)) return true;
   if (bothStatedDiffer(a.packSize, b.packSize)) return true;
+  // REEA-1884 — a phone case is not a camera lens protector, "3 compartments"
+  // is not "2 compartments", and a Torrii accessory is not an Araree one.
+  if (bothStatedDiffer(a.job, b.job)) return true;
+  if (bothStatedDiffer(a.count, b.count)) return true;
+  if (bothStatedDiffer(a.vendor, b.vendor)) return true;
   if (a.modelNumber !== "" && b.modelNumber !== "" && !modelNumbersAgree(a.modelNumber, b.modelNumber)) {
     return true;
   }
@@ -234,5 +346,8 @@ export function axesEvidence(axes: VariantAxes): Record<string, string | boolean
     pack: axes.packSize,
     bundle: axes.bundle,
     colour: axes.colour,
+    job: axes.job,
+    count: axes.count,
+    vendor: axes.vendor,
   };
 }

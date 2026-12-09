@@ -30,10 +30,11 @@ import {
   sameSkuCompatible,
 } from "@/lib/collect/canonical-product";
 import { categoryGuardAllows, deviceCategoryOf } from "@/lib/collect/category-guard";
+import { productJobOf } from "@/lib/match/variant";
 import { matchableTitle } from "@/lib/match/normalize";
 import { isAccessoryTitle } from "@/lib/relevance";
 
-export type JoinBlock = "accessory" | "category" | "consumable" | "brand" | "model-family";
+export type JoinBlock = "accessory" | "category" | "consumable" | "brand" | "model-family" | "product-type";
 
 export interface JoinSide {
   title: string;
@@ -258,6 +259,12 @@ export function joinBlock(a: JoinSide, b: JoinSide): JoinBlock | null {
     return "accessory";
   }
   if (!categoryGuardAllows(aTitle, bTitle)) return "category";
+  // REEA-1884 — the same device family can carry different product jobs:
+  // an iPhone 17 Air case is not its camera lens protector. Both titles
+  // must state a job and the jobs must agree; an unknown job never blocks.
+  const aJob = productJobOf(aTitle);
+  const bJob = productJobOf(bTitle);
+  if (aJob !== "" && bJob !== "" && aJob !== bJob) return "product-type";
 
   // A device title that merely contains a food word ("Rice Cooker") is not a
   // consumable; only a title with no device class is read as grocery/pharmacy.

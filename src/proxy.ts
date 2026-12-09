@@ -24,26 +24,27 @@ const PRODUCT_PATH = /^(?:\/ar)?\/product\/([^/]+)\/?$/;
  *  department (`/d/<dept>/<slug>`). */
 const CATEGORY_PATH = /^(?:\/ar)?\/c\/([^/]+)\/?$/;
 const PRODUCT_UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-/** Every catalog slug ends with the 8-hex identity hash (lib/catalog/slug.ts). */
-const CATALOG_SLUG = /-[0-9a-f]{8}$/i;
 
 /**
  * A retired live-scrape URL resolves onto its catalog row before the page
- * shell streams, so the response is a real 308 (a redirect thrown during the
- * stream falls back to a meta refresh). Catalog slugs and UUIDs skip the read.
+ * shell streams, so the response is a real 301 (a redirect thrown during the
+ * stream falls back to a meta refresh). A slug minted by an earlier catalog
+ * also ends in the 8-hex hash, so it cannot be told apart from a current slug
+ * by shape: the lookup answers a current slug with itself, and only an
+ * unknown slug resolves through the alias/identity keys. UUIDs skip the read.
  */
 async function legacyProductRedirect(request: NextRequest): Promise<NextResponse | null> {
   const match = PRODUCT_PATH.exec(request.nextUrl.pathname);
   if (!match || !process.env.DATABASE_URL) return null;
   const id = decodeURIComponent(match[1]);
-  if (PRODUCT_UUID.test(id) || CATALOG_SLUG.test(id)) return null;
+  if (PRODUCT_UUID.test(id)) return null;
   try {
     const slug = await legacyCatalogSlug(catalogDb(), id);
     if (!slug || slug === id) return null;
     const prefix = request.nextUrl.pathname.startsWith("/ar/") ? "/ar" : "";
     const url = new URL(`${prefix}/product/${encodeURIComponent(slug)}`, request.url);
     url.search = request.nextUrl.search;
-    return NextResponse.redirect(url, 308);
+    return NextResponse.redirect(url, 301);
   } catch {
     return null;
   }

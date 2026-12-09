@@ -93,7 +93,7 @@ export async function storeRawProduct(
   const warranty: WarrantyType =
     raw.warrantyType && WARRANTY_TYPES.has(raw.warrantyType) ? raw.warrantyType : "unknown";
   const observedAt = raw.fetchedAt.toISOString();
-  const axes = JSON.stringify(axesOf(raw.title));
+  const axes = JSON.stringify(axesOf(raw.title, raw.brand));
 
   return db.transaction(async (tx) => {
     const resolved = await resolveCatalogProduct(
