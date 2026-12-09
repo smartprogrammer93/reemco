@@ -138,7 +138,7 @@ export default async function ProductPage({
       <CatalogPdp
         detail={catalog.detail}
         history={catalog.history}
-        family={catalog.family}
+        variants={catalog.variants}
         similar={catalog.similar}
         locale={locale}
         nowMs={catalog.nowMs}

@@ -40,3 +40,44 @@ export async function readFamilyVariantRows(
   );
   return rows;
 }
+
+export interface FamilyVariantSummaryRow {
+  id: string;
+  slug: string;
+  attributes: Record<string, string> | null;
+  title_en: string;
+  /** Cheapest fresh in-stock total, or null when the row has no fresh offer. */
+  best_total_kwd: string | null;
+  store_count: number;
+}
+
+/**
+ * The picker's own rows: id, slug, the axes and the two numbers a chip shows.
+ *
+ * The product page used to read every sibling in full — gallery, offers,
+ * promotions, validated drops and a whole price-history window — to paint a
+ * storage chip. A family of six shipped six complete products to the browser
+ * (the iPhone PDP was 216 KB against a 76 KB budget). One read over
+ * `product_stats` gives the picker what it actually needs; opening a variant
+ * is a normal navigation to that variant's own page.
+ */
+export async function readFamilyVariantSummaries(
+  db: CatalogDb,
+  ids: readonly string[],
+  now: Date,
+): Promise<FamilyVariantSummaryRow[]> {
+  if (ids.length === 0) return [];
+  const { rows } = await db.query<FamilyVariantSummaryRow>(
+    `select p.id, p.slug, p.attributes, coalesce(p.display_title, p.title_en) as title_en,
+            case when s.lowest_total_at > $2::timestamptz - make_interval(hours => 48)
+                 then s.lowest_total_kwd::numeric(12,3)::text
+                 else null
+            end as best_total_kwd,
+            coalesce(s.store_count, 0)::int as store_count
+       from products p
+       left join product_stats s on s.product_id = p.id
+      where p.status = 'active' and p.id = any($1::uuid[])`,
+    [[...ids], now.toISOString()],
+  );
+  return rows;
+}

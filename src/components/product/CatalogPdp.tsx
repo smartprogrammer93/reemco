@@ -3,7 +3,8 @@ import { CatalogPdpView, type CatalogVariantData } from "@/components/product/Ca
 import type { CatalogProductDetail } from "@/lib/catalog/product-read";
 import type { PriceHistoryRead } from "@/lib/catalog/history-read";
 import type { SimilarProduct } from "@/lib/catalog/similar-read";
-import type { CatalogPdpVariant } from "@/lib/product/read-pdp";
+import type { CatalogVariantSummary } from "@/lib/product/read-pdp";
+import { variantAxesOf } from "@/lib/product/variant-options";
 import { categoryArtOf } from "@/lib/category-art";
 import { categoryHref } from "@/lib/categories";
 import { proxiedImageSrc } from "@/lib/image-proxy";
@@ -125,12 +126,6 @@ function Faq({ copy }: { copy: ReturnType<typeof productCopy> }) {
   );
 }
 
-function normalizeStorage(value: string | undefined): string | undefined {
-  if (!value) return undefined;
-  const match = value.match(/^(\d+(?:\.\d+)?)\s*(GB|TB)$/i);
-  return match ? `${match[1]} ${match[2].toUpperCase()}` : value;
-}
-
 function variantDataOf(
   detail: CatalogProductDetail,
   history: PriceHistoryRead,
@@ -172,22 +167,13 @@ function variantDataOf(
     variations: [],
     alternatives: [],
   };
-  const specs = detail.product.specs;
-  const titleStorage = detail.product.titleEn.match(/\b(\d+(?:\.\d+)?)\s?(GB|TB)\b/i)?.slice(1, 3).join(" ");
-  const titleColour = detail.product.titleEn.match(
-    /\b(black|white|silver|grey|gray|gold|blue|red|green|purple|pink|beige|titanium|graphite|midnight|starlight|orange|mint)\b/i,
-  )?.[1];
   return {
     detail,
     history,
     title,
     savedItem,
     structuredProduct,
-    options: {
-      storage: normalizeStorage(specs.storage ?? specs.Storage ?? specs["Storage Capacity"] ?? titleStorage),
-      size: specs.size ?? specs["Screen Size"],
-      colour: specs.colour ?? specs.color ?? specs.Color ?? titleColour,
-    },
+    options: variantAxesOf(detail.product.specs, detail.product.titleEn),
   };
 }
 
@@ -197,13 +183,13 @@ function variantDataOf(
  * the observed price history with buy guidance, a price alert, same-category
  * similar products and the questions shoppers ask.
  *
- * The family's variant payloads are read server-side; the interactive body
- * switches gallery, price, offers and history in place without navigation.
+ * Only the requested variant's full detail and history are read and shipped;
+ * the picker's other rows are summaries and open their own page.
  */
 export function CatalogPdp({
   detail,
   history,
-  family = [],
+  variants = [],
   similar,
   locale,
   nowMs,
@@ -211,7 +197,8 @@ export function CatalogPdp({
 }: {
   detail: CatalogProductDetail;
   history: PriceHistoryRead;
-  family?: CatalogPdpVariant[];
+  /** The picker's rows (id, slug, axes, best total, store count). */
+  variants?: CatalogVariantSummary[];
   similar: SimilarProduct[];
   locale: Locale;
   nowMs: number;
@@ -222,9 +209,18 @@ export function CatalogPdp({
     locale === "ar" ? detail.product.titleAr ?? detail.product.titleEn : detail.product.titleEn;
   const origin = siteOrigin();
   const canonicalUrl = `${origin}${localeHref(locale, `/product/${encodeURIComponent(detail.product.slug)}`)}`;
-  const familyRows = family.length > 0 ? family : [{ detail, history }];
-  const variants = familyRows.map((row) => variantDataOf(row.detail, row.history, locale));
-  const base = variants[0];
+  // ONE painted product: the requested row's full detail and history. The
+  // picker's other rows are summaries and open their own page.
+  const base = variantDataOf(detail, history, locale);
+  const picker: CatalogVariantSummary[] = variants.length > 0 ? variants : [
+    {
+      id: detail.product.id,
+      slug: detail.product.slug,
+      axes: base.options,
+      bestTotalKwd: detail.bestTotalKwd,
+      storeCount: detail.storeCount,
+    },
+  ];
   const jsonLd = buildProductStructuredData({
     product: base.structuredProduct,
     offers: base.structuredProduct.offers as unknown as import("@/lib/collect/types").LiveOffer[],
@@ -245,7 +241,8 @@ export function CatalogPdp({
       ) : null}
       <Breadcrumb locale={locale} title={baseTitle} category={detail.product.category} />
       <CatalogPdpView
-        variants={variants}
+        variant={base}
+        variants={picker}
         locale={locale}
         nowMs={nowMs}
         probe={probe}

@@ -1,6 +1,5 @@
 "use client";
 
-import { useState } from "react";
 import { AlertButton, EmptyState, OfferRow, PriceHistoryChart, VariantPicker, type HistorySeries, type VariantGroup } from "@/components/ds";
 import { formatKwd, type Locale } from "@/components/ds/format";
 import { paymentMarks, type WarrantyKind } from "@/components/ds/OfferRow";
@@ -18,6 +17,7 @@ import { localeHref } from "@/lib/locale-url";
 import { localizedAgeFromStamp } from "@/lib/relative-time";
 import { retailerMarkSrc } from "@/lib/results/view";
 import { withProbe } from "@/lib/probe-carry";
+import type { CatalogVariantSummary } from "@/lib/product/read-pdp";
 import type { SavedProduct } from "@/lib/shopper-list";
 import type { NormalizedProduct } from "@/types/product";
 import { fill } from "@/lib/i18n";
@@ -357,13 +357,13 @@ function Alert({
   );
 }
 
-function valuesOf(variants: CatalogVariantData[], key: "storage" | "size" | "colour"): string[] {
-  return [...new Set(variants.map((variant) => variant.options[key]).filter((value): value is string => Boolean(value)))];
+function valuesOf(variants: CatalogVariantSummary[], key: "storage" | "size" | "colour"): string[] {
+  return [...new Set(variants.map((variant) => variant.axes[key]).filter((value): value is string => Boolean(value)))];
 }
 
-function availableFor(variants: CatalogVariantData[], key: "storage" | "size" | "colour", value: string): boolean {
+function availableFor(variants: CatalogVariantSummary[], key: "storage" | "size" | "colour", value: string): boolean {
   return variants.some(
-    (variant) => variant.options[key] === value && variant.detail.bestOfferId != null,
+    (variant) => variant.axes[key] === value && variant.bestTotalKwd !== null,
   );
 }
 
@@ -374,8 +374,33 @@ function swatchOf(value: string): string {
   return "#d6c7b4";
 }
 
+/** The page this chip opens: a variant that keeps every other axis the shopper
+ *  is looking at and has a fresh offer; otherwise the first row with that
+ *  value. An unavailable value has no page and stays a disabled chip. */
+function hrefFor(
+  variants: CatalogVariantSummary[],
+  current: Record<string, string>,
+  key: "storage" | "size" | "colour",
+  value: string,
+  locale: Locale,
+): string | undefined {
+  if (!availableFor(variants, key, value)) return undefined;
+  const others = Object.entries(current).filter(([axis]) => axis !== key);
+  const exact = variants.find(
+    (variant) =>
+      variant.axes[key] === value &&
+      variant.bestTotalKwd !== null &&
+      others.every(([axis, axisValue]) => variant.axes[axis as keyof CatalogVariantSummary["axes"]] === axisValue),
+  );
+  const target = exact ??
+    variants.find((variant) => variant.axes[key] === value && variant.bestTotalKwd !== null);
+  return target ? localeHref(locale, `/product/${encodeURIComponent(target.slug)}`) : undefined;
+}
+
 function buildGroups(
-  variants: CatalogVariantData[],
+  variants: CatalogVariantSummary[],
+  current: Record<string, string>,
+  locale: Locale,
   copy: ReturnType<typeof productCopy>,
 ): VariantGroup[] {
   if (variants.length < 2) return [];
@@ -391,6 +416,7 @@ function buildGroups(
         label: value,
         disabled: !availableFor(variants, "storage", value),
         reason: copy.variantUnavailable,
+        href: hrefFor(variants, current, "storage", value, locale),
       })),
     });
   }
@@ -405,6 +431,7 @@ function buildGroups(
         label: value,
         disabled: !availableFor(variants, "size", value),
         reason: copy.variantUnavailable,
+        href: hrefFor(variants, current, "size", value, locale),
       })),
     });
   }
@@ -420,24 +447,23 @@ function buildGroups(
         swatch: swatchOf(value),
         disabled: !availableFor(variants, "colour", value),
         reason: copy.variantUnavailable,
+        href: hrefFor(variants, current, "colour", value, locale),
       })),
     });
   }
   return groups;
 }
 
-function matches(variant: CatalogVariantData, selection: Record<string, string>): boolean {
-  return Object.entries(selection).every(
-    ([key, value]) => variant.options[key as "storage" | "size" | "colour"] === value,
-  );
-}
-
 /**
- * The catalog product page's interactive body. The server page passes every
- * family variant's already-read payload; the picker switches the painted
- * gallery, price, offers and history in place (no navigation, no URL change).
+ * The catalog product page's interactive body.
+ *
+ * ONE painted variant: the requested product's gallery, price, offers and
+ * history. The picker's other rows are summaries and navigate to their own
+ * product page, so the document never carries a family's worth of offer lists
+ * and price histories.
  */
 export function CatalogPdpView({
+  variant,
   variants,
   locale,
   nowMs,
@@ -445,7 +471,10 @@ export function CatalogPdpView({
   origin,
   children,
 }: {
-  variants: CatalogVariantData[];
+  /** The requested product, fully read. */
+  variant: CatalogVariantData;
+  /** The picker's rows: id, slug, axes, best total and store count. */
+  variants: CatalogVariantSummary[];
   locale: Locale;
   nowMs: number;
   probe?: string | null;
@@ -454,15 +483,13 @@ export function CatalogPdpView({
   children?: React.ReactNode;
 }) {
   const copy = productCopy(locale);
-  const base = variants[0];
-  const [selectedId, setSelectedId] = useState(base.detail.product.id);
-  const [selection, setSelection] = useState<Record<string, string>>({
-    ...(base.options.storage ? { storage: base.options.storage } : {}),
-    ...(base.options.size ? { size: base.options.size } : {}),
-    ...(base.options.colour ? { colour: base.options.colour } : {}),
-  });
-  const selected = variants.find((variant) => variant.detail.product.id === selectedId) ?? base;
-  const groups = buildGroups(variants, copy);
+  const selected = variant;
+  const current: Record<string, string> = {
+    ...(selected.options.storage ? { storage: selected.options.storage } : {}),
+    ...(selected.options.size ? { size: selected.options.size } : {}),
+    ...(selected.options.colour ? { colour: selected.options.colour } : {}),
+  };
+  const groups = buildGroups(variants, current, locale, copy);
   const best =
     selected.detail.offers.find((offer) => offer.id === selected.detail.bestOfferId) ??
     selected.detail.offers[0] ??
@@ -483,28 +510,6 @@ export function CatalogPdpView({
   const freshAge = selected.detail.freshness.latestOfferAt
     ? localizedAgeFromStamp(locale, selected.detail.freshness.latestOfferAt, nowMs)
     : null;
-
-  function choose(next: Record<string, string>): void {
-    setSelection(next);
-    const exact = variants.find((variant) => matches(variant, next));
-    if (exact) {
-      setSelectedId(exact.detail.product.id);
-      return;
-    }
-    const changed = Object.keys(next).find((key) => next[key] !== selection[key]);
-    const candidates = changed
-      ? variants.filter((variant) => variant.options[changed as "storage" | "size" | "colour"] === next[changed])
-      : [];
-    const chosen = candidates.find((variant) => variant.detail.bestOfferId != null) ?? candidates[0];
-    if (chosen) {
-      setSelectedId(chosen.detail.product.id);
-      setSelection({
-        ...(chosen.options.storage ? { storage: chosen.options.storage } : {}),
-        ...(chosen.options.size ? { size: chosen.options.size } : {}),
-        ...(chosen.options.colour ? { colour: chosen.options.colour } : {}),
-      });
-    }
-  }
 
   return (
     <>
@@ -544,7 +549,7 @@ export function CatalogPdpView({
             ) : null}
             <PdpActions locale={locale} item={selected.savedItem} />
             {groups.length > 0 ? (
-              <VariantPicker locale={locale} groups={groups} initial={selection} onChange={choose} />
+              <VariantPicker locale={locale} groups={groups} initial={current} />
             ) : null}
           </div>
           <Buybox locale={locale} best={best} copy={copy} probe={probe} />
