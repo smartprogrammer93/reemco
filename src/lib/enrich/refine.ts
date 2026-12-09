@@ -12,6 +12,8 @@
  * bucket for a department whose subcategory is unknown.
  */
 
+import { WASHER_EXCLUDE, WASHER_RE } from "./classes";
+
 interface RefineRule {
   slug: string;
   pattern: RegExp;
@@ -26,18 +28,18 @@ const rule = (slug: string, pattern: RegExp, exclude?: RegExp): RefineRule => ({
 
 const ELECTRONICS: readonly RefineRule[] = [
   rule("cooling", /\b(split|window|inverter)\s+acs?\b|\bacs?\b[^|]*\bbtu\b|\bbtu\b|مكيف|سبليت|\bair conditioners?\b|\bair coolers?\b|\bcooling\b/i),
-  rule("washing-machines", /\b(washing machines?|washer|غسالة)\b/i, /\b(dishwashers?|pressure washers?|power washers?|window washers?|car washers?|washer fluids?|washer jets?|robot)\b|صحون/i),
+  rule("washing-machines", WASHER_RE, WASHER_EXCLUDE),
   rule("refrigerators", /\b(refrigerators?|fridge|freezers?)\b|ثلاجة|مجمد/i, /\b(cabinets?|cab)\b/i),
   rule("air-fryers", /\b(air\s?fryer|airfryer)\b|قلاية/i, /\b(liners?|pots?|paper)\b/i),
   rule("vacuums-cleaning", /\b(vacuums?|vacuum cleaners?|robovacs?|robot vacuums?|steam mops?|carpet cleaners?|pressure washers?|power washers?)\b|مكنسة/i, /\b(cleaner tablets?|bags?|filters?)\b/i),
   rule("kitchen-appliances", /\b(blenders?|kettles?|toasters?|microwaves?|ovens?|coffee machines?|coffee makers?|coffee brewers?|brewers?|espresso machines?|food processors?|juicers?|juice extractors?|extractors?|grinders?|mincers?|meat grinders?|sandwich makers?|rice cookers?|pressure cookers?|stoves?|cookers?|ice makers?|mills?|pepper mills?)\b|خلاط|فرن|ميكروويف/i, /\b(kettle chips|oven (?:dish|dishes|tray|trays|pan|pans|glove|gloves|mitt|mitts)|liners?)\b/i),
-  rule("cameras", /\b(cameras?|dslrs?|mirrorless|camcorders?|drones?|gimbals?)\b|كاميرا/i, /\bcamera lens(es)?\b|\bcctv\b|\bsecurity cameras?\b/i),
-  rule("phones", /\b(chargers?|charging cables?|usb cables?|power adapters?|adaptors?|adapters?|power ?banks?)\b|شاحن|كابل/i, /\b(laptops?|desktop|monitors?|printers?) (?:power )?(?:adapters?|chargers?|cables?|suppl(?:y|ies))\b/i),
+  rule("cameras", /\b(cameras?|dslrs?|mirrorless|camcorders?|drones?)\b|كاميرا/i, /\bcamera lens(es)?\b|\bcctv\b|\bsecurity cameras?\b/i),
+  rule("phones", /\b(chargers?|charging cables?|usb cables?|power adapters?|adaptors?|adapters?|power ?banks?|gimbals?|selfie sticks?)\b|شاحن|كابل/i, /\b(laptops?|desktop|monitors?|printers?) (?:power )?(?:adapters?|chargers?|cables?|suppl(?:y|ies))\b/i),
   rule("tablets", /\b(tablets?|ipads?|matepads?)\b|تابلت/i),
   rule("laptops", /\b(laptops?|macbooks?|chromebooks?|desktop computers?|all in one pcs?|imacs?|monitors?)\b|لابتوب/i, /\b(notebook paper|backpacks?|webcams?)\b/i),
   rule("phones", /\b(iphones?|smartphones?|phones?|mobile phones?|galaxy (?:s|a|z|m|note|fold|flip|buds)\d*|redmi|pixel|honor|oppo|vivo|realme|oneplus|nokia|infinix|tecno)\b|هاتف|جوال|ايفون|آيفون/i, /\b(earbuds?|earphones?|headphones?|airpods?|watch(?:es)?|smartwatch(?:es)?)\b/i),
   rule("tv", /\b(televisions?|smart\s?tvs?|tvs?|projectors?)\b|تلفاز|تلفزيون/i),
-  rule("gaming", /\b(playstation|ps[45]|xbox|nintendo|console|controllers?|gamepads?|keyboards?|mouse|mice|gaming monitors?|case fans?|cpu coolers?|pc fans?)\b|بلايستيشن|قيمنق/i, /\b(gaming chair|gaming desk|cables?)\b/i),
+  rule("gaming", /\b(playstation|ps[45]|xbox|nintendo|console|controllers?|gamepads?|keyboards?|mouse|mice|gaming monitors?|case fans?|cpu coolers?|pc fans?|(?:case|pc|cooling|rgb|\d{2,3}\s?mm)\s?fans?)\b|بلايستيشن|قيمنق/i, /\b(gaming chair|gaming desk|cables?)\b/i),
   rule("headphones", /\b(headphones?|earbuds?|earphones?|airpods?|headsets?|soundcore|neckband)\b|سماع(?:ة|ات)/i, /\b(speakers?|sound ?bars?)\b/i),
   rule("audio", /\b(speakers?|sound\s?bars?|loudspeakers?|microphones?|mics?|home audio|hi fi|hifi)\b|مكبر|صوتيات/i),
   rule("watches", /\b(watch(?:es)?|smartwatch(?:es)?|smart ?bands?|wearables?)\b|ساعة/i, /\b(watch bands?|watch straps?|bands? for|straps? for)\b/i),
