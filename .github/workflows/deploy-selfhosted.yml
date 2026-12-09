@@ -137,6 +137,18 @@ jobs:
           chmod 600 ~/.ssh/id_ed25519
           printf '%s\n' "${{ secrets.DEPLOY_KNOWN_HOSTS }}" > ~/.ssh/known_hosts
           chmod 644 ~/.ssh/known_hosts
+          # REEA-1876 — the ingest reconcile can legitimately wait out the
+          # worker's 300 s stop grace with no output. Without keepalives the
+          # idle SSH session was reset at ~4m21s (run 48222550661) and the
+          # deploy step exited 255 after the switch. Keep every ssh/scp/rsync
+          # connection in this job alive.
+          cat > ~/.ssh/config <<'EOF'
+          Host *
+            ServerAliveInterval 30
+            ServerAliveCountMax 20
+            TCPKeepAlive yes
+          EOF
+          chmod 600 ~/.ssh/config
 
       # Ship the versioned config and scripts, then deploy. The host never
       # accumulates hand edits: /opt/reemco config+scripts are overwritten from
