@@ -35,11 +35,11 @@ const ELECTRONICS: readonly RefineRule[] = [
   rule("phones", /\b(chargers?|charging cables?|usb cables?|power adapters?|adaptors?|adapters?|power ?banks?)\b|شاحن|كابل/i, /\b(laptops?|desktop|monitors?|printers?) (?:power )?(?:adapters?|chargers?|cables?|suppl(?:y|ies))\b/i),
   rule("tablets", /\b(tablets?|ipads?|matepads?)\b|تابلت/i),
   rule("laptops", /\b(laptops?|macbooks?|chromebooks?|desktop computers?|all in one pcs?|imacs?|monitors?)\b|لابتوب/i, /\b(notebook paper|backpacks?|webcams?)\b/i),
-  rule("phones", /\b(iphones?|smartphones?|phones?|mobile phones?|galaxy (?:s|a|z|m|note|fold|flip|buds)\d*|redmi|pixel|honor|oppo|vivo|realme|oneplus|nokia|infinix|tecno)\b|هاتف|جوال|ايفون|آيفون/i, /\b(earbuds?|earphones?|headphones?|airpods?)\b/i),
+  rule("phones", /\b(iphones?|smartphones?|phones?|mobile phones?|galaxy (?:s|a|z|m|note|fold|flip|buds)\d*|redmi|pixel|honor|oppo|vivo|realme|oneplus|nokia|infinix|tecno)\b|هاتف|جوال|ايفون|آيفون/i, /\b(earbuds?|earphones?|headphones?|airpods?|watch(?:es)?|smartwatch(?:es)?)\b/i),
   rule("tv", /\b(televisions?|smart\s?tvs?|tvs?|projectors?)\b|تلفاز|تلفزيون/i),
   rule("gaming", /\b(playstation|ps[45]|xbox|nintendo|console|controllers?|gamepads?|keyboards?|mouse|mice|gaming monitors?|case fans?|cpu coolers?|pc fans?)\b|بلايستيشن|قيمنق/i, /\b(gaming chair|gaming desk)\b/i),
   rule("headphones", /\b(headphones?|earbuds?|earphones?|airpods?|headsets?|soundcore|neckband)\b|سماع(?:ة|ات)/i, /\b(speakers?|sound ?bars?)\b/i),
-  rule("audio", /\b(speakers?|sound\s?bars?|loudspeakers?|microphones?|home audio|hi fi|hifi)\b|مكبر|صوتيات/i),
+  rule("audio", /\b(speakers?|sound\s?bars?|loudspeakers?|microphones?|mics?|home audio|hi fi|hifi)\b|مكبر|صوتيات/i),
   rule("watches", /\b(watch(?:es)?|smartwatch(?:es)?|smart ?bands?|wearables?)\b|ساعة/i, /\b(watch bands?|watch straps?|bands? for|straps? for)\b/i),
   rule("appliances", /\b(dishwashers?|irons?|heaters?|humidifiers?|air purifiers?|water dispensers?|water coolers?|electric fans?|fans?|sewing machines?|hair dryers?|hair stylers?|hair straighteners?|straightners?|ice makers?|air filters?|hepa|range hoods?|hoods?|appliances?)\b|مكنسة|مكواة|صحون/i),
   rule("electronics-accessories", /\b(cases?|covers?|screen protectors?|tempered glass|chargers?|charging cables?|usb cables?|cables?|power adapters?|adapters?|power ?banks?|hubs?|docks?|docking stations?|flash drives?|memory cards?|sd cards?|keyboards?|mouse ?pads?|stands?|holders?|mounts?|selfie sticks?|stylus|tripods?|printers?|ink|toner|routers?|modems?|webcams?)\b|كفر|جراب|شاحن|كابل|وصلة|حامل/i),
@@ -65,11 +65,11 @@ const FASHION: readonly RefineRule[] = [
 ];
 
 const BEAUTY: readonly RefineRule[] = [
-  rule("makeup", /\b(brush sets?|makeup brushes?|lipsticks?|lip gloss|lip liners?|mascara|foundation|eyeshadow|eye shadows?|blush|concealer|pressed powder|loose powder|palettes?|brow|eyebrows?|eyeliner|primer|makeup)\b|مكياج/i),
+  rule("makeup", /\b(brush sets?|makeup brushes?|lipsticks?|lip gloss|lip liners?|lip tints?|mascara|foundation|eyeshadow|eye shadows?|blush|concealer|pressed powder|loose powder|palettes?|brow|eyebrows?|eyeliner|primer|makeup)\b|مكياج/i),
   rule("skincare", /\b(serums?|moisturi[sz]ers?|cleansers?|toners?|sunscreen|sun cream|spf ?\d*\+?|face cream|face wash|face masks?|micellar|anti.?wrinkle|acne|hydration|hydrating|skin tint|peel pads?|calming pads?|clear pads?|toner pads?)\b|كريم|مرطب|واقي شمس/i),
-  rule("fragrance", /\b(perfumes?|fragrances?|eau de parfum|eau de toilette|edp|edt|colognes?|body mists?|all over sprays?|oud|bakhour|bukhour|mabkhar|dihin|incense)\b|عطر/i),
+  rule("fragrance", /\b(perfumes?|fragrances?|eau de parfum|eau de toilette|edp|edt|colognes?|body mists?|body sprays?|all over sprays?|oud|bakhour|bukhour|mabkhar|dihin|incense)\b|عطر/i),
   rule("hair", /\b(shampoo|conditioners?|hair care|hair oil|hair mask|hair serum|hair mist|hair colou?r|hair dye|hair treatment|hair cream|detangling|hair brush(?:es)?|scrunchies|hair dryers?|hair stylers?|hair straighteners?|straighteners?|blow dry)\b|شامبو/i),
-  rule("personal-care", /\b(soaps?|body wash|hand wash|talc|body scrubs?|massage|hand soap|deodorants?|aftershaves?|after shave|antiperspirants?|toothpaste|toothbrush(?:es)?|mouthwash|floss|shaving|razors?|trimmers?|sanitary pads?|sanitary towels?|panty liners?|baby powder|wet wipes|body lotion|hand cream|body cream|body oil|bath salts?)\b|صابون/i),
+  rule("personal-care", /\b(soaps?|body wash|hand wash|talc|body scrubs?|massage|hand soap|deodorants?|aftershaves?|after shave|antiperspirants?|toothpaste|toothbrush(?:es)?|mouthwash|floss|shaving|razors?|trimmers?|deos?|deo spray|sanitary pads?|maxi pads?|sanitary towels?|panty liners?|baby powder|wet wipes|body lotion|hand cream|body cream|body oil|bath salts?)\b|صابون/i),
 ];
 
 const GROCERY: readonly RefineRule[] = [
@@ -78,7 +78,7 @@ const GROCERY: readonly RefineRule[] = [
   rule("drinks", /\b(water|mineral water|juices?|soft drinks?|cola|pepsi|sprite|fanta|energy drinks?|iced tea|coffee|nescafe|nespresso capsules?|drink mixes?)\b|ماء|عصير|قهوة/i, /\b(candy|jelly|jellies|gummy|gummies|sweets?)\b/i),
   rule("snacks", /\b(chips|crisps|biscuits?|cookies?|cand(y|ies)|chocolates?|sweets?|toffee|toffees|fudge|brownies?|popcorn|nuts|dried fruits?|snack bars?|wafer|wafers|truffles?|nougat|candy|gum|jellies|jelly)\b|شوكولاتة/i),
   rule("fresh", /\b(milk|cheese|yogurt|yoghurt|labneh|cream|butter|eggs?|chicken|meat|beef|lamb|mutton|fish|seafood|shrimp|prawns|fruits?|vegetables?|produce|salad|bread|bakery|buns|pastries?|frozen|ice cream|dates)\b|حليب|جبن|بيض|لحم|دجاج|سمك|فواكه|خضار|تمر/i, /\b(coconut milk|milk powder|milk tea|milk chocolate|milkshake|condensed milk|evaporated milk|milk drink|chips|crisps|rings|puffs|popcorn|snack|biscuits?|cookies?|noodles?|pasta|soup|sauce|flavou?r)\b/i),
-  rule("pantry", /\b(tea bags?|tea|rice|basmati|pasta|noodles?|oils?|olive oil|flour|sugar|salt|spices?|spice|masala|turmeric|paprika|cumin|cardamom|cinnamon|sumac|zaatar|saffron|sauces?|ketchup|mayonnaise|honey|jam|vinegar|molasses|syrup|canned|canned food|beans|lentils|pulses|grains|cereals?|breakfast|corn flakes|oats|peanut butter|spreads?|condiments)\b|أرز|زيت|طحين|سكر/i),
+  rule("pantry", /\b(tea bags?|tea|rice|basmati|pasta|noodles?|oils?|olive oil|flour|sugar|salt|spices?|spice|masala|turmeric|paprika|cumin|cardamom|cinnamon|sumac|zaatar|saffron|sauces?|seasonings?|ketchup|mayonnaise|honey|jam|vinegar|molasses|syrup|canned|canned food|beans|lentils|pulses|grains|cereals?|breakfast|corn flakes|oats|peanut butter|spreads?|condiments)\b|أرز|زيت|طحين|سكر/i),
 ];
 
 const PHARMACY: readonly RefineRule[] = [
