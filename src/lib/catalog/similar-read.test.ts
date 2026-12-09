@@ -1,4 +1,4 @@
-import { afterAll, beforeEach, describe, expect, it } from "vitest";
+import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { readSimilarProducts } from "@/lib/catalog/similar-read";
 import { createTestCatalog, rawItem, store, type TestCatalog } from "@/lib/catalog/test-catalog";
 import type { ProductIdentity } from "@/lib/retailers/types";
@@ -62,6 +62,16 @@ async function seed(): Promise<{ phoneId: string }> {
 }
 
 describe("same-category similar products", () => {
+  // The fixture is pinned to NOW, but product_stats is refreshed with SQL now()
+  // (PGlite reads Date.now), so pin the clock or the 48 h freshness window
+  // expires in real time (time-bomb, found 2026-12-09).
+  beforeEach(() => {
+    vi.spyOn(Date, "now").mockReturnValue(NOW.getTime());
+  });
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
   it("returns only products in the same category, never a cross-category item", async () => {
     const { phoneId } = await seed();
     const similar = await readSimilarProducts(catalog.db, phoneId, { now: NOW, limit: 4 });

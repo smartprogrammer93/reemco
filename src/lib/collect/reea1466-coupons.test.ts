@@ -17,7 +17,7 @@
  * Every fixture is the shape the live payloads actually answered with
  * (measured 2026-12-01), not an invented contract.
  */
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { groupHits } from "@/lib/collect/live-search";
 import type { Coupon, NormalizedProduct, PriceOffer } from "@/types/product";
 import {
@@ -325,6 +325,14 @@ describe("REEA-1466 AC-1/AC-4 — Eureka Gift Coupon feed", () => {
 });
 
 describe("REEA-1466 AC-1 — the card's own predicate", () => {
+  // buildCouponRows defaults now to Date.now(), and the fixture coupon has a
+  // fixed expiry, so pin the clock to the file's NOW (time-bomb, 2026-12-09).
+  beforeEach(() => {
+    vi.spyOn(Date, "now").mockReturnValue(NOW);
+  });
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
   const EUREKA_URL = "https://www.eureka.com.kw/products/details/269062";
   const gift: Coupon = {
     id: "eureka:gift-coupon:269062",
@@ -517,8 +525,16 @@ describe("REEA-1466 — stale-while-revalidate coupon feed cache", () => {
 });
 
 describe("REEA-1466 — live coupon on a snapshot-filled Eureka offer", () => {
-  beforeEach(() => resetEurekaFeedCache());
-  afterEach(() => resetEurekaFeedCache());
+  // buildCouponRows defaults now to Date.now(), and the fixture coupon has a
+  // fixed expiry, so pin the clock to the file's NOW (time-bomb, 2026-12-09).
+  beforeEach(() => {
+    resetEurekaFeedCache();
+    vi.spyOn(Date, "now").mockReturnValue(NOW);
+  });
+  afterEach(() => {
+    resetEurekaFeedCache();
+    vi.restoreAllMocks();
+  });
 
   it("the card build attaches the live index record to a snapshot row", async () => {
     const impl = async () =>

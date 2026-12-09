@@ -1,4 +1,4 @@
-import { afterAll, beforeEach, describe, expect, it } from "vitest";
+import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { readDeals } from "@/lib/catalog/deals-read";
 import { readCategories, readCategory } from "@/lib/catalog/categories-read";
 import { createTestCatalog, daysBefore, rawItem, store, type TestCatalog } from "@/lib/catalog/test-catalog";
@@ -164,6 +164,16 @@ describe("validated deals list", () => {
 });
 
 describe("category read", () => {
+  // The fixture is pinned to NOW, but product_stats is refreshed with SQL now()
+  // (PGlite reads Date.now), so pin the clock or the 48 h freshness window
+  // expires in real time (time-bomb, found 2026-12-09).
+  beforeEach(() => {
+    vi.spyOn(Date, "now").mockReturnValue(NOW.getTime());
+  });
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
   it("lists the curated categories with catalog counts", async () => {
     await seedDeals();
     const categories = await readCategories(catalog.db, { now: NOW });
