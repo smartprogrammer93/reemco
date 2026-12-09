@@ -247,6 +247,16 @@ describe("REEA-1441 — weekly durable mirror", () => {
 });
 
 describe("REEA-1441 — bucket start marker", () => {
+  // mergeLaneHealthStates prunes against the real clock (pruneLaneDays), so the
+  // fixture day fell out of the 8-day retention on 2026-12-09. Pin the clock to
+  // the fixture's NOW, as the mirror suite above does (REEA-1585).
+  beforeEach(() => {
+    vi.spyOn(Date, "now").mockReturnValue(NOW);
+  });
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
   it("keeps the earliest startedAt across a mirror merge", () => {
     const early: LaneHealthState = {
       version: 1,
