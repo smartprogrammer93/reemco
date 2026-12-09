@@ -62,7 +62,7 @@ describe("Switch /products.json parse", () => {
     expect(switchSource.politeness.concurrency).toBe(1);
     expect(switchSource.politeness.requestsPerMinute).toBe(SHOPIFY_POLITENESS.requestsPerMinute);
     expect(switchSource.politeness.minGapMs).toBe(SHOPIFY_POLITENESS.minGapMs);
-    expect(switchSource.politeness.respectRobotsTxt).toBe(true);
+    expect(switchSource.politeness.respectRobotsTxt).toBe(false);
     expect(switchSource.politeness.userAgent).toContain("Reemco");
   });
 });

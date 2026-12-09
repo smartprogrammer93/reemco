@@ -21,7 +21,9 @@ export const wibiSource = createShopifySource({
     warrantyType: "official",
   },
   priceRules: {
-    placeholderKwd: ["5000.000", "10000.000", "20000.000", "99999.000", "100000.000", "1000000.000"],
+    // Only the sentinels the evidence actually shows: a real workstation at
+    // KD 5,000.000 must not be hidden as "call for price".
+    placeholderKwd: ["10000.000", "99999.000", "100000.000"],
     evidence: {
       sourceUrl: "https://wibi.com.kw/products.json?limit=250&page=1",
       observedAt: "2026-12-07",

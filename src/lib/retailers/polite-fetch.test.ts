@@ -83,7 +83,8 @@ describe("createPoliteFetcher", () => {
     });
     const res = await fetcher.fetch("https://example.kw/products.json");
     expect(res.status).toBe(403);
-    expect(calls).toHaveLength(2);
+    // No robots.txt read: it is not binding since 2026-12-09.
+    expect(calls).toEqual(["https://example.kw/products.json"]);
     expect(fetcher.stats.http403).toBe(1);
     expect(fetcher.stats.retries).toBe(0);
   });
@@ -291,5 +292,77 @@ describe("createPoliteFetcher", () => {
     expect(seen?.aborted).toBe(false);
     controller.abort();
     expect(seen?.aborted).toBe(true);
+  });
+});
+
+/**
+ * A deterministic virtual clock for the pacing test: sleeps park until the
+ * driver advances time. Real timers make concurrent waiters wake at the same
+ * instant anyway; the virtual clock just makes that instant exact and the test
+ * fast, so a burst cannot hide behind scheduler jitter.
+ */
+function virtualClock() {
+  let t = 0;
+  const timers: Array<{ at: number; resolve: () => void }> = [];
+  return {
+    now: () => t,
+    sleep: (ms: number) =>
+      new Promise<void>((resolve) => {
+        timers.push({ at: t + ms, resolve });
+      }),
+    async drive(work: Promise<unknown>): Promise<void> {
+      let done = false;
+      work.then(
+        () => (done = true),
+        () => (done = true),
+      );
+      while (!done) {
+        await new Promise((resolve) => setImmediate(resolve));
+        if (done) break;
+        timers.sort((a, b) => a.at - b.at);
+        const next = timers.shift();
+        if (!next) break;
+        t = Math.max(t, next.at);
+        next.resolve();
+      }
+      await work;
+    },
+  };
+}
+
+describe("createPoliteFetcher — concurrent requests stay inside the budget", () => {
+  it("fires 20 requests at concurrency 3 / 30 rpm without a burst", async () => {
+    const clock = virtualClock();
+    const starts: number[] = [];
+    const fetcher = createPoliteFetcher({
+      politeness: resolvePoliteness({
+        concurrency: 3,
+        requestsPerMinute: 30,
+        minGapMs: 2000,
+        respectRobotsTxt: false,
+        maxAttempts: 1,
+      }),
+      fetchImpl: async () => {
+        starts.push(clock.now());
+        // An immediate answer is the case that stacks waiters: every one of
+        // the three in-flight slots asks for the next start at once.
+        return response("ok");
+      },
+      sleep: clock.sleep,
+      now: clock.now,
+    });
+
+    await clock.drive(
+      Promise.all(Array.from({ length: 20 }, (_, index) => fetcher.fetch(`https://example.kw/${index}`))),
+    );
+
+    starts.sort((a, b) => a - b);
+    const gaps = starts.slice(1).map((at, index) => at - starts[index]);
+    expect(gaps.every((gap) => gap >= 2000)).toBe(true);
+    const busiestMinute = starts.reduce(
+      (max, at) => Math.max(max, starts.filter((other) => other >= at && other < at + 60_000).length),
+      0,
+    );
+    expect(busiestMinute).toBeLessThanOrEqual(30);
   });
 });

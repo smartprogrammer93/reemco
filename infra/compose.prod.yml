@@ -351,9 +351,10 @@ services:
       # REEA-1863 — the Kuwait egress address a store opts into with
       # `egress: "kw"`. Not a secret, and deliberately NOT exported as
       # HTTPS_PROXY/HTTP_PROXY: the worker builds a per-request ProxyAgent and
-      # a dedicated browser context for those stores only, so images, the
-      # database, the app and every other store keep using the box's address.
-      # If the tunnel is down the lane fails with "kw egress unreachable".
+      # a dedicated browser context for those stores only, so each opted-in
+      # store's requests and photos use the proxy and the database, the app
+      # and every other store keep the box's address. If the tunnel is down
+      # the lane fails with "kw egress unreachable".
       REEMCO_KW_EGRESS_PROXY: ${REEMCO_KW_EGRESS_PROXY:-http://10.9.0.1:3128}
       # Persistent per-store browser contexts (clearance cookies survive a
       # sweep); the ingest volume is the only writable path in this container.

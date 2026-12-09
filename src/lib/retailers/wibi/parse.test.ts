@@ -64,7 +64,7 @@ describe("Wibi /products.json parse", () => {
     expect(wibiSource.politeness.concurrency).toBe(1);
     expect(wibiSource.politeness.requestsPerMinute).toBe(SHOPIFY_POLITENESS.requestsPerMinute);
     expect(wibiSource.politeness.minGapMs).toBe(SHOPIFY_POLITENESS.minGapMs);
-    expect(wibiSource.politeness.respectRobotsTxt).toBe(true);
+    expect(wibiSource.politeness.respectRobotsTxt).toBe(false);
     expect(wibiSource.politeness.userAgent).toContain("Reemco");
   });
 });

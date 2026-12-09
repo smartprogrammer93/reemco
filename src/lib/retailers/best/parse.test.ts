@@ -100,7 +100,7 @@ describe("Best RetailerSource surface", () => {
     expect(typeof bestSource.listProducts).toBe("function");
     expect(typeof bestSource.getProduct).toBe("function");
     expect(typeof bestSource.refreshOffer).toBe("function");
-    expect(bestSource.politeness.respectRobotsTxt).toBe(true);
+    expect(bestSource.politeness.respectRobotsTxt).toBe(false);
     expect(bestSource.politeness.concurrency).toBe(5);
     expect(bestSource.politeness.minGapMs).toBeGreaterThanOrEqual(300);
   });

@@ -393,12 +393,17 @@ export async function runIngestJob(
   const counters = emptyCounters();
   const errors: string[] = [];
   const fetchers = options.fetchers ?? new Map<string, PoliteFetcher>();
-  const fetcher = fetcherFor(source, options, fetchers);
-  const baseline = { ...fetcher.stats };
+  // Building the fetcher can throw (a kw store with no proxy address), and that
+  // must land as a failed run with the reason recorded — not leave a `running`
+  // row behind. So it happens inside the try, like every other source failure.
+  let fetcher: PoliteFetcher | null = null;
+  let baseline = { requests: 0, retries: 0, http429: 0, http403: 0, http5xx: 0, robotsBlocked: 0 };
 
   let status: JobOutcome["status"] = "ok";
   let blocked403 = false;
   try {
+    fetcher = fetcherFor(source, options, fetchers);
+    baseline = { ...fetcher.stats };
     if (job.kind === "full") {
       await runFullSweep(db, source, retailer.id, runId, counters, options, errors, fetcher);
     } else if (job.kind === "delta") {
@@ -417,7 +422,7 @@ export async function runIngestJob(
       await recordRunError(db, runId, message);
       status = "failed";
       blocked403 =
-        fetcher.stats.http403 > baseline.http403 ||
+        (fetcher != null && fetcher.stats.http403 > baseline.http403) ||
         (error as { status?: number }).status === 403;
     }
   }
@@ -431,10 +436,12 @@ export async function runIngestJob(
   }
 
   // Counters belong to this run, not to the retailer's lifetime budget.
-  counters.httpRequests = fetcher.stats.requests - baseline.requests;
-  counters.http429 = fetcher.stats.http429 - baseline.http429;
-  counters.http403 = fetcher.stats.http403 - baseline.http403;
-  counters.http5xx = fetcher.stats.http5xx - baseline.http5xx;
+  if (fetcher) {
+    counters.httpRequests = fetcher.stats.requests - baseline.requests;
+    counters.http429 = fetcher.stats.http429 - baseline.http429;
+    counters.http403 = fetcher.stats.http403 - baseline.http403;
+    counters.http5xx = fetcher.stats.http5xx - baseline.http5xx;
+  }
 
   await finishRun(
     db,

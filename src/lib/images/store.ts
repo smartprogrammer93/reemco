@@ -47,6 +47,10 @@ export const IMAGE_CLAIM_LEASE_MINUTES = 15;
 export const PER_HOST_IMAGE_CONCURRENCY = 2;
 /** Minimum gap between two request starts to one image host (5/s). */
 export const PER_HOST_IMAGE_MIN_GAP_MS = 200;
+/** Refusals from one image host before its remaining rows are parked for the
+ *  day: a host that said no five times will say no to the next thousand too. */
+export const HOST_REFUSAL_LIMIT = 5;
+const HOST_BLOCKED_REASON = "host-blocked";
 
 /**
  * The identity retailer CDNs accept. The minimal `Mozilla/5.0 (compatible; …)`
@@ -83,7 +87,7 @@ export interface ImageFetchOptions {
   maxBytes?: number;
   /** The page the image is loaded on, when the retailer edge checks it. */
   referer?: string;
-  /** Solved Cloudflare clearance cookies, keyed by image hostname. */
+  /** Solved Cloudflare clearance cookies, keyed by `${retailer}|${egress}|${host}`. */
   cookies?: Readonly<Record<string, string>>;
   /** The row's retailer, so the browser fetch uses that store's context. */
   retailer?: string;
@@ -148,18 +152,30 @@ async function readCapped(response: Response, cap: number): Promise<Buffer> {
  * Cookies a retailer's edge set for its image host, replayed as a browser
  * would. Cloudflare answers a datacenter egress with HTTP 403 on the image
  * path and sets `__cf_bm`; the box can fetch the same photo once that cookie
- * is presented. The jar is per process and per host, never shared across
- * retailers.
+ * is presented. The jar is per process, per store and per egress: a cookie
+ * earned through the Kuwait proxy is bound to that address, so replaying it
+ * from the box's own IP (or for another store on a shared CDN host) would
+ * hand the edge a cookie it did not issue.
  */
 const imageCookieJar = new Map<string, Map<string, string>>();
 
-function cookieHeaderFor(host: string): string | undefined {
-  const jar = imageCookieJar.get(host);
+/** The jar key: the store, the egress it used, and the image host. */
+function imageJarKey(retailer: string | undefined, egress: Egress | undefined, host: string): string {
+  return `${retailer ?? ""}|${egress ?? "direct"}|${host}`;
+}
+
+/** Clear the process-wide jar (tests; the worker keeps it for its lifetime). */
+export function clearImageCookieJar(): void {
+  imageCookieJar.clear();
+}
+
+function cookieHeaderFor(key: string): string | undefined {
+  const jar = imageCookieJar.get(key);
   if (!jar || jar.size === 0) return undefined;
   return [...jar.entries()].map(([name, value]) => `${name}=${value}`).join("; ");
 }
 
-function rememberCookies(host: string, response: Response): void {
+function rememberCookies(key: string, response: Response): void {
   let entries: string[] = [];
   try {
     entries = response.headers.getSetCookie?.() ?? [];
@@ -171,7 +187,7 @@ function rememberCookies(host: string, response: Response): void {
     if (single) entries = [single];
   }
   if (entries.length === 0) return;
-  const jar = imageCookieJar.get(host) ?? new Map<string, string>();
+  const jar = imageCookieJar.get(key) ?? new Map<string, string>();
   for (const entry of entries) {
     const pair = entry.split(";")[0];
     const index = pair.indexOf("=");
@@ -180,7 +196,7 @@ function rememberCookies(host: string, response: Response): void {
     const value = pair.slice(index + 1).trim();
     if (name) jar.set(name, value);
   }
-  imageCookieJar.set(host, jar);
+  imageCookieJar.set(key, jar);
 }
 
 /**
@@ -228,8 +244,9 @@ export async function fetchImageBytes(
   let cookieRetryUsed = false;
   let plainAcceptRetryUsed = false;
   for (let hop = 0; hop <= IMAGE_MAX_REDIRECTS; hop++) {
-    const preset = options.cookies?.[url.hostname];
-    const jar = cookieHeaderFor(url.hostname);
+    const jarKey = imageJarKey(options.retailer, options.egress, url.hostname);
+    const preset = options.cookies?.[jarKey];
+    const jar = cookieHeaderFor(jarKey);
     const cookie = [preset, jar].filter(Boolean).join("; ") || undefined;
     const headers: Record<string, string> = cookie
       ? { ...IMAGE_REQUEST_HEADERS, cookie }
@@ -255,10 +272,10 @@ export async function fetchImageBytes(
       if (fetched) return fetched;
       throw new ImageStoreError(reason);
     }
-    rememberCookies(url.hostname, response);
+    rememberCookies(jarKey, response);
 
     // A bot-scored edge sets its cookie on the refusal; present it once.
-    if (response.status === 403 && !cookieRetryUsed && cookieHeaderFor(url.hostname)) {
+    if (response.status === 403 && !cookieRetryUsed && cookieHeaderFor(jarKey)) {
       await response.body?.cancel().catch(() => {});
       cookieRetryUsed = true;
       hop -= 1;
@@ -461,6 +478,8 @@ export interface ImageStoreOptions extends ImageFetchOptions {
   imageConcurrency?: Readonly<Record<string, number>>;
   /** Per-retailer fetch mode, keyed by slug: `"browser"` skips the plain fetch. */
   imageFetch?: Readonly<Record<string, "plain" | "browser">>;
+  /** Called when a row settles, so a caller can react to a host's refusals. */
+  onOutcome?: (row: PendingImageRow, outcome: "stored" | "retry" | "failed", reason: string) => void;
 }
 
 /** One proxy dispatcher per declared egress; the proxy pools its connections. */
@@ -537,6 +556,7 @@ export async function storeImageRow(
         (options.now?.() ?? new Date()).toISOString(),
       ],
     );
+    options.onOutcome?.(row, "stored", "");
     return "stored";
   } catch (error) {
     const reason =
@@ -560,15 +580,19 @@ export async function storeImageRow(
       attempts: row.attempts,
       reason,
     });
-    return exhausted ? "failed" : "retry";
+    const outcome = exhausted ? "failed" : "retry";
+    options.onOutcome?.(row, outcome, reason);
+    return outcome;
   }
 }
 
 /**
  * Re-queue failures that a source can recover from. A retailer CDN that
  * answers 502/429/timeout for a few minutes must not leave its products
- * imageless forever; structural failures (a 404, a non-image body, a spacer
- * pixel, a non-public URL) are left failed so the queue cannot churn on them.
+ * imageless forever. A 403 is a block, not a transient fault: it goes to the
+ * daily backfill instead of being asked again every hour. Structural failures
+ * (a 404, a non-image body, a spacer pixel, a non-public URL) are left failed
+ * so the queue cannot churn on them.
  *
  * Bounded and rate-limited: at most `max` rows per call, and a row is retried
  * at most once per `minAgeMinutes`, tracked in `requeued_at`.
@@ -586,7 +610,7 @@ export async function requeueTransientImageFailures(
         select id from images
          where status = 'failed'
            and (requeued_at is null or requeued_at < now() - ($2 || ' minutes')::interval)
-           and last_error ~ '^(http-(403|408|425|429|5[0-9][0-9])(\|[^|]*)?|timeout|network|empty-body|not-a-public-https-url)$'
+           and last_error ~ '^(http-(408|425|429|5[0-9][0-9])([|][^|]*)?|timeout|network|empty-body)$'
          order by requeued_at asc nulls first
          limit $1
          for update skip locked
@@ -602,12 +626,19 @@ function escapeRegex(value: string): string {
 }
 
 /**
+ * Failures that will not change by asking again: the URL is gone, the body is
+ * not an image, or the bytes cannot become a rendition. Retrying them forever
+ * only churns the queue (and a blocked host's budget).
+ */
+const PERMANENT_IMAGE_FAILURE = String.raw`^(http-(404|410)([|][^|]*)?|not-an-image|too-small|undecodable|no-dimensions|not-a-public-https-url|bad-redirect|redirect-without-location|too-many-redirects)$`;
+
+/**
  * Re-queue failed rows that have not been retried in `minAgeMinutes`, whatever
- * their last error. The transient-only requeue above never touches a
- * structural failure, so a row that failed once on a dead URL, a spacer pixel
- * or a CDN that has since recovered would keep its product imageless forever.
- * The backfill is bounded per call, and `requeued_at` means a row that keeps
- * failing is retried about once a day instead of on every worker tick.
+ * their last error except the permanent ones above. A row that failed once on a
+ * spacer pixel or a CDN that has since recovered would keep its product
+ * imageless forever without this. The backfill is bounded per call, and
+ * `requeued_at` means a row that keeps failing is retried about once a day
+ * instead of on every worker tick.
  */
 export async function requeueStaleImageFailures(
   db: CatalogDb,
@@ -622,12 +653,13 @@ export async function requeueStaleImageFailures(
         select id from images
          where status = 'failed'
            and (requeued_at is null or requeued_at < now() - ($2 || ' minutes')::interval)
+           and (last_error is null or last_error !~ $3)
          order by requeued_at asc nulls first
          limit $1
          for update skip locked
       )
       returning id`,
-    [max, String(minAgeMinutes)],
+    [max, String(minAgeMinutes), PERMANENT_IMAGE_FAILURE],
   );
   return rows.length;
 }
@@ -681,6 +713,8 @@ export interface ImageBatchResult {
   stored: number;
   retry: number;
   failed: number;
+  /** Rows parked because their host refused the batch (retried next day). */
+  blocked: number;
   bytes: number;
   pending: number;
 }
@@ -749,6 +783,22 @@ export async function claimPendingImages(
 }
 
 /**
+ * Park rows a blocked host did not get to. They leave the pending queue (so the
+ * next batch does not claim them again) and the daily backfill retries them.
+ */
+async function failImageRows(db: CatalogDb, ids: string[], reason: string): Promise<number> {
+  if (ids.length === 0) return 0;
+  const { rows } = await db.query<{ id: string }>(
+    `update images
+        set status = 'failed', claimed_at = null, last_error = $2
+      where id = any($1::uuid[]) and status <> 'stored'
+      returning id`,
+    [ids, reason],
+  );
+  return rows.length;
+}
+
+/**
  * One image job: claim a bounded batch and store it with a small pool. The
  * pool is per-host-friendly (a CDN is a static file server, not an API), so a
  * burst of cards cannot fan out into a burst of upstream requests.
@@ -765,6 +815,7 @@ export async function processPendingImages(
     stored: 0,
     retry: 0,
     failed: 0,
+    blocked: 0,
     bytes: 0,
     pending: 0,
   };
@@ -823,6 +874,21 @@ export async function processPendingImages(
     hostNextStart.set(host, Date.now() + PER_HOST_IMAGE_MIN_GAP_MS);
   };
 
+  // A host that refuses (403/429) is not asked for its whole batch: after a
+  // handful of refusals its remaining claimed rows are parked as failed, so
+  // the next batch does not immediately re-claim them and the daily backfill
+  // retries them once instead of the worker hammering the edge every tick.
+  const hostRefusals = new Map<string, number>();
+  const hostBlocked = new Set<string>();
+  const claimedByHost = new Map<string, string[]>();
+  for (const row of rows) {
+    const host = hostOf(row);
+    if (!host) continue;
+    const ids = claimedByHost.get(host) ?? [];
+    ids.push(row.id);
+    claimedByHost.set(host, ids);
+  }
+
   let cursor = 0;
   const worker = async (): Promise<void> => {
     for (;;) {
@@ -831,10 +897,21 @@ export async function processPendingImages(
       const row = rows[index];
       if (!row) return;
       const host = hostOf(row);
+      if (host && hostBlocked.has(host)) {
+        await failImageRows(db, [row.id], HOST_BLOCKED_REASON);
+        continue;
+      }
       await acquireHost(host, hostLimit(row));
       await paceHost(host);
+      let reason = "";
       try {
-        const outcome = await storeImageRow(db, row, options);
+        const outcome = await storeImageRow(db, row, {
+          ...options,
+          onOutcome: (_row, settled, why) => {
+            options.onOutcome?.(_row, settled, why);
+            reason = why;
+          },
+        });
         if (outcome === "stored") {
           result.stored += 1;
         } else if (outcome === "retry") {
@@ -842,12 +919,27 @@ export async function processPendingImages(
         } else {
           result.failed += 1;
         }
+        if (outcome !== "stored" && /^http-(403|429)/.test(reason)) {
+          const refusals = (hostRefusals.get(host) ?? 0) + 1;
+          hostRefusals.set(host, refusals);
+          if (refusals === HOST_REFUSAL_LIMIT) {
+            hostBlocked.add(host);
+            options.log?.("image-host-blocked", { host, refusals });
+          }
+        }
       } finally {
         releaseHost(host);
       }
     }
   };
   await Promise.all(Array.from({ length: concurrency }, () => worker()));
+
+  // Park every claimed row of a host that refused, including the ones already
+  // sent back to `pending`; otherwise the next batch claims them again.
+  for (const host of hostBlocked) {
+    const parked = await failImageRows(db, claimedByHost.get(host) ?? [], HOST_BLOCKED_REASON);
+    result.blocked += parked;
+  }
 
   const { rows: counts } = await db.query<{ pending: number }>(
     "select count(*)::int as pending from images where status = 'pending'",

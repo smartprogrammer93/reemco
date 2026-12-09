@@ -62,7 +62,7 @@ describe("Quadra Stores /products.json parse", () => {
     expect(quadraSource.politeness.concurrency).toBe(1);
     expect(quadraSource.politeness.requestsPerMinute).toBe(SHOPIFY_POLITENESS.requestsPerMinute);
     expect(quadraSource.politeness.minGapMs).toBe(SHOPIFY_POLITENESS.minGapMs);
-    expect(quadraSource.politeness.respectRobotsTxt).toBe(true);
+    expect(quadraSource.politeness.respectRobotsTxt).toBe(false);
     expect(quadraSource.politeness.userAgent).toContain("Reemco");
   });
 });

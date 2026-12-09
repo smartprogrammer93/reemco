@@ -5,8 +5,8 @@
  * The storefront's own navigation enumerates the catalog: each category listing
  * page carries 12 priced cards, and product pages carry a schema.org Product
  * record for the hourly refresh. Requests are serialized by the headless client
- * and spaced by the declared politeness; robots.txt is read through the
- * worker's polite fetcher.
+ * and spaced by the declared politeness. robots.txt is not binding since
+ * 2026-12-09, so the sweep no longer spends a plain request per page on it.
  *
  * The source is registered but disabled: Cloudflare's WAF answers the box's
  * egress IP with the block page (not a challenge, so there is nothing for the
@@ -18,7 +18,6 @@
  */
 import type { IngestContext, OfferRef, ProductRef, RawProduct, RetailerSource } from "@/lib/retailers/types";
 import { HEADLESS_POLITENESS, resolvePoliteness } from "@/lib/retailers/politeness";
-import { parseRobots, robotsAllows, type RobotsRules } from "@/lib/retailers/polite-fetch";
 import { headlessHtml, isBlockedPage } from "@/lib/retailers/headless";
 import {
   extractNextStoreCategoryLinks,
@@ -34,22 +33,7 @@ const POLITENESS = resolvePoliteness({ ...HEADLESS_POLITENESS, requestsPerMinute
 /** The store's browser pages share its persistent context and the KW egress. */
 const HEADLESS_OPTIONS = { store: "next-store", egress: "kw" } as const;
 
-async function robotsFor(ctx: IngestContext, origin: string): Promise<RobotsRules | null> {
-  try {
-    const response = await ctx.fetch(`${origin}/robots.txt`);
-    if (!response.ok) return null;
-    return parseRobots(await response.text());
-  } catch {
-    return null;
-  }
-}
-
-async function readPage(ctx: IngestContext, url: string): Promise<string> {
-  const parsed = new URL(url);
-  const rules = await robotsFor(ctx, parsed.origin);
-  if (!robotsAllows(rules, parsed.pathname + parsed.search)) {
-    throw new Error(`robots.txt disallows ${parsed.pathname}`);
-  }
+async function readPage(_ctx: IngestContext, url: string): Promise<string> {
   const page = await headlessHtml(url, POLITENESS, HEADLESS_OPTIONS);
   if (isBlockedPage(page.html)) {
     throw new Error(`Next Store ${url} answered the Cloudflare block page (HTTP ${page.status})`);

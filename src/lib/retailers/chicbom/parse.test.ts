@@ -80,7 +80,7 @@ describe("Chicbom /products.json parse", () => {
     expect(chicbomSource.politeness.concurrency).toBe(1);
     expect(chicbomSource.politeness.requestsPerMinute).toBe(SHOPIFY_POLITENESS.requestsPerMinute);
     expect(chicbomSource.politeness.minGapMs).toBe(SHOPIFY_POLITENESS.minGapMs);
-    expect(chicbomSource.politeness.respectRobotsTxt).toBe(true);
+    expect(chicbomSource.politeness.respectRobotsTxt).toBe(false);
     expect(chicbomSource.politeness.userAgent).toContain("Reemco");
   });
 });

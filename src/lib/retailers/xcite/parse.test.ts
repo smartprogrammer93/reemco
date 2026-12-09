@@ -102,7 +102,7 @@ describe("Xcite RetailerSource surface", () => {
     expect(typeof xciteSource.listProducts).toBe("function");
     expect(typeof xciteSource.getProduct).toBe("function");
     expect(typeof xciteSource.refreshOffer).toBe("function");
-    expect(xciteSource.politeness.respectRobotsTxt).toBe(true);
+    expect(xciteSource.politeness.respectRobotsTxt).toBe(false);
     expect(xciteSource.politeness.concurrency).toBe(1);
     expect(xciteSource.politeness.minGapMs).toBeGreaterThanOrEqual(2000);
   });

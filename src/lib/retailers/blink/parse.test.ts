@@ -63,7 +63,7 @@ describe("Blink /products.json parse", () => {
     expect(blinkSource.politeness.concurrency).toBe(1);
     expect(blinkSource.politeness.requestsPerMinute).toBe(SHOPIFY_POLITENESS.requestsPerMinute);
     expect(blinkSource.politeness.minGapMs).toBe(SHOPIFY_POLITENESS.minGapMs);
-    expect(blinkSource.politeness.respectRobotsTxt).toBe(true);
+    expect(blinkSource.politeness.respectRobotsTxt).toBe(false);
     expect(blinkSource.politeness.userAgent).toContain("Reemco");
   });
 });

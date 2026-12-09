@@ -8,7 +8,7 @@ import {
 import type { RawProduct } from "./types";
 
 const WIBI: PriceRules = {
-  placeholderKwd: ["5000.000", "10000.000", "20000.000", "99999.000", "100000.000", "1000000.000"],
+  placeholderKwd: ["10000.000", "99999.000", "100000.000"],
   evidence: {
     sourceUrl: "https://wibi.com.kw/products.json",
     observedAt: "2026-12-07",
@@ -33,11 +33,10 @@ function raw(overrides: Partial<RawProduct> = {}): RawProduct {
 describe("retailer price rules", () => {
   it("recognizes Wibi's call-for-price sentinels and leaves a real price alone", () => {
     expect(priceAvailabilityOf("100000.000", WIBI)).toEqual({ available: false, note: "placeholder" });
-    expect(priceAvailabilityOf("1000000.000", WIBI)).toEqual({ available: false, note: "placeholder" });
-    expect(priceAvailabilityOf("5000.000", WIBI)).toEqual({ available: false, note: "placeholder" });
     expect(priceAvailabilityOf("10000.000", WIBI)).toEqual({ available: false, note: "placeholder" });
-    expect(priceAvailabilityOf("20000.000", WIBI)).toEqual({ available: false, note: "placeholder" });
     expect(priceAvailabilityOf("99999.000", WIBI)).toEqual({ available: false, note: "placeholder" });
+    // A real workstation at KD 5,000.000 is not a sentinel.
+    expect(priceAvailabilityOf("5000.000", WIBI)).toEqual({ available: true });
     expect(priceAvailabilityOf("12.900", WIBI)).toEqual({ available: true });
   });
 

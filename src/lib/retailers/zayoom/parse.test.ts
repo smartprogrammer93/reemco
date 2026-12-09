@@ -63,7 +63,7 @@ describe("Zayoom /products.json parse", () => {
     expect(zayoomSource.politeness.concurrency).toBe(1);
     expect(zayoomSource.politeness.requestsPerMinute).toBe(SHOPIFY_POLITENESS.requestsPerMinute);
     expect(zayoomSource.politeness.minGapMs).toBe(SHOPIFY_POLITENESS.minGapMs);
-    expect(zayoomSource.politeness.respectRobotsTxt).toBe(true);
+    expect(zayoomSource.politeness.respectRobotsTxt).toBe(false);
     expect(zayoomSource.politeness.userAgent).toContain("Reemco");
   });
 });

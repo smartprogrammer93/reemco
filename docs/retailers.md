@@ -36,7 +36,9 @@ decimals.
 
 Every request carries the worker's honest User-Agent (from the REEA-1779
 politeness preset, `ReemcoBot/1.0 (+https://ns539626.ip-144-217-72.net; catalog
-crawler)`). `robots.txt` is evaluated before the first catalog request. A
+crawler)`). `robots.txt` stopped being binding on 2026-12-09 (board decision
+with the user), so ingesters no longer fetch it; the rate limits and backoff
+below still apply. A
 429/5xx answer gets a bounded retry with `Retry-After` and exponential backoff;
 other 4xx answers are surfaced without retrying.
 
@@ -414,8 +416,9 @@ builds an undici `ProxyAgent` for that store's requests only, and the browser
 gets a dedicated context launched with `--proxy-server`. The address comes from
 `REEMCO_KW_EGRESS_PROXY` (`http://10.9.0.1:3128` in `infra/compose.prod.yml`,
 a WireGuard relay to the board's Kuwait home line). **No process-wide
-`HTTPS_PROXY`/`HTTP_PROXY`/`ALL_PROXY` is set**: images, the database, the app
-and every other store keep using the box's own address. If the tunnel is down,
+`HTTPS_PROXY`/`HTTP_PROXY`/`ALL_PROXY` is set**: each opted-in store's requests
+and its image-host fetches use the proxy; the database, the app and every other
+store keep using the box's own address. If the tunnel is down,
 the lane fails with `kw egress unreachable` — it never silently falls back to
 the box IP.
 
@@ -468,7 +471,8 @@ system fonts plus the extracted directory.
 
 The board's rule change allows a real-browser identity, challenge solving,
 clearance cookies and a Kuwait egress; Kuwait-only, per-store pacing,
-robots.txt where the data path allows it, and no invented data still apply.
+rate limits and backoff, and no invented data still apply (robots.txt is no
+longer binding since 2026-12-09).
 
 | Store | Class | How it reads now | Production (2026-12-09 01:45Z) |
 |---|---|---|---|

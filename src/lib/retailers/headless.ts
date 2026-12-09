@@ -499,9 +499,23 @@ async function settle(page: PageLike, shellGiveUpMs = SETTLE_BUDGET_MS): Promise
   }
 }
 
+/** Close and forget one store's context, leaving other stores' pages alone. */
+async function resetStoreContext(store: string, egress?: "kw"): Promise<void> {
+  const key = `${store}:${egress ?? "direct"}`;
+  const pending = contexts.get(key);
+  if (!pending) return;
+  contexts.delete(key);
+  const shared = await pending.catch(() => null);
+  if (!shared) return;
+  await persist(shared.context, shared.statePath);
+  await shared.context.close().catch(() => {});
+}
+
 async function fetchWithBrowser(url: string, options: HeadlessOptions): Promise<HeadlessPage> {
   // Never recycle the browser out from under an image page: the image pool
   // shares this browser, and closing the context fails the photo mid-fetch.
+  // Image navigations count toward `navigationsSinceRecycle` too, so the next
+  // page-tier navigation after an image drain is the safe recycle point.
   if (navigationsSinceRecycle >= MAX_NAVIGATIONS && imageActive === 0) {
     await closeHeadless();
     navigationsSinceRecycle = 0;
@@ -706,16 +720,24 @@ export async function headlessImageBytes(
   _politeness: PolitenessConfig,
   options: HeadlessOptions = {},
 ): Promise<{ bytes: Buffer; contentType: string } | null> {
+  const store = options.store ?? new URL(url).hostname;
+  // Recycle only when no image page is in flight; this path is not serialized
+  // behind the page queue, so it is a safe place to do it between drains.
+  if (navigationsSinceRecycle >= MAX_NAVIGATIONS && imageActive === 0) {
+    await closeHeadless().catch(() => {});
+    navigationsSinceRecycle = 0;
+  }
   await acquireImageSlot();
   try {
     for (let attempt = 0; attempt < 2; attempt += 1) {
       let page: PageLike | null = null;
       try {
-        const shared = await contextFor(options.store ?? new URL(url).hostname, options.egress);
+        const shared = await contextFor(store, options.egress);
         if (!shared) throw new Error(`headless browser is unavailable: ${lastLaunchError || "launch failed"}`);
         page = await shared.context.newPage();
         await applyIdentity(shared.context, page, shared.identity);
         const response = await page.goto(url, { waitUntil: "domcontentloaded", timeout: 30_000 });
+        navigationsSinceRecycle += 1;
         // The image path may answer Cloudflare's JS challenge first; give the
         // browser the time it needs to solve it, then ask for the bytes.
         await waitForImageDocument(page, IMAGE_CHALLENGE_WAIT_MS);
@@ -724,14 +746,18 @@ export async function headlessImageBytes(
         // The challenge can clear just after the wait; one reload asks again
         // with the cookie it earned.
         const retry = await page.goto(url, { waitUntil: "domcontentloaded", timeout: 30_000 });
+        navigationsSinceRecycle += 1;
         await waitForImageDocument(page, IMAGE_CHALLENGE_WAIT_MS);
         return await readImageFromPage(page, retry, url);
       } catch (error) {
         const message = error instanceof Error ? error.message : String(error);
         // A browser recycled by the page tier closes open image pages; retry
-        // once on a fresh one instead of failing the photo.
+        // once. If the browser itself is gone, relaunch it. Otherwise only this
+        // store's context is stale: reset it, never tear down another store's
+        // page that is still in flight.
         if (!/closed|disconnected|crash/i.test(message) || attempt === 1) throw error;
-        await closeHeadless().catch(() => {});
+        if (launch === null) await closeHeadless().catch(() => {});
+        else await resetStoreContext(store, options.egress);
       } finally {
         await page?.close().catch(() => {});
       }

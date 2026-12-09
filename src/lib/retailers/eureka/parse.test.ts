@@ -86,7 +86,7 @@ describe("Eureka RetailerSource surface", () => {
     expect(typeof eurekaSource.listProducts).toBe("function");
     expect(typeof eurekaSource.getProduct).toBe("function");
     expect(typeof eurekaSource.refreshOffer).toBe("function");
-    expect(eurekaSource.politeness.respectRobotsTxt).toBe(true);
+    expect(eurekaSource.politeness.respectRobotsTxt).toBe(false);
     expect(eurekaSource.politeness.concurrency).toBe(20);
     expect(eurekaSource.politeness.minGapMs).toBeGreaterThanOrEqual(50);
   });

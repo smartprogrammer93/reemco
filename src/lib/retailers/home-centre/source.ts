@@ -27,6 +27,10 @@ const CATEGORY_SITEMAP = `${BASE_URL}/sitemap_categories.xml`;
 const MAX_PAGES_PER_CATEGORY = 20;
 /** Cloudflare's clearance is short-lived; re-solve before it lapses mid-sweep. */
 const CLEARANCE_TTL_MS = 15 * 60 * 1000;
+/** After this many refused cookies the process stops re-solving per page. */
+const COOKIE_REFUSAL_LIMIT = 2;
+/** A sweep that sees this many refused categories in a row stops asking. */
+const MAX_CONSECUTIVE_REFUSED_CATEGORIES = 3;
 /** The store's browser pages share its persistent context and the KW egress. */
 const HEADLESS_OPTIONS = { store: "home-centre", egress: "kw" } as const;
 
@@ -45,8 +49,10 @@ const BROWSER_HEADERS: Record<string, string> = {
 };
 
 /** The edge's challenge state for this process, learned on the first page. */
-let mode: "plain" | "cookie" | null = null;
+let mode: "plain" | "cookie" | "browser" | null = null;
 let clearance: { cookie: string; at: number } | null = null;
+let cookieRefusals = 0;
+let browserOnlyUntil = 0;
 
 /** A failed page with the edge's own answer, so a blocked sweep is diagnosable. */
 async function failureOf(response: Response, url: string): Promise<Error> {
@@ -95,8 +101,24 @@ async function clearanceCookie(ctx: IngestContext): Promise<string> {
   return clearance.cookie;
 }
 
-/** Read a storefront page: plain hop first, then the clearance cookie, then the browser. */
+/** Read a page in the box's Chromium; a block page is still a failure. */
+async function readBrowser(ctx: IngestContext, url: string): Promise<string> {
+  const page = await headlessHtml(url, HEADLESS_POLITENESS, HEADLESS_OPTIONS);
+  if (isBlockedPage(page.html)) {
+    throw new Error(`Home Centre ${url} answered the Cloudflare challenge (HTTP ${page.status})`);
+  }
+  return page.html;
+}
+
+/** Read a storefront page: plain hop first, then the clearance cookie once, then the browser. */
 async function readHtml(ctx: IngestContext, url: string): Promise<string> {
+  if (mode === "browser") {
+    if (Date.now() < browserOnlyUntil) return readBrowser(ctx, url);
+    // The TTL lapsed: probe the cheap plain path again before paying a browser.
+    mode = null;
+    clearance = null;
+    cookieRefusals = 0;
+  }
   if (mode === null) {
     const plain = await readDirect(ctx, url);
     if (plain !== null) {
@@ -110,16 +132,21 @@ async function readHtml(ctx: IngestContext, url: string): Promise<string> {
     if (plain !== null) return plain;
     mode = "cookie";
   }
-  for (let attempt = 0; attempt < 2; attempt += 1) {
-    const html = await readDirect(ctx, url, await clearanceCookie(ctx));
-    if (html !== null) return html;
-    clearance = null;
+  // One clearance solve per page, never two: a refused cookie goes straight to
+  // the browser. After the second refusal, re-solving per page is pointless —
+  // the process stays browser-only for the clearance TTL.
+  const html = await readDirect(ctx, url, await clearanceCookie(ctx));
+  if (html !== null) return html;
+  cookieRefusals += 1;
+  clearance = null;
+  if (cookieRefusals >= COOKIE_REFUSAL_LIMIT) {
+    mode = "browser";
+    browserOnlyUntil = Date.now() + CLEARANCE_TTL_MS;
+    ctx.log("home-centre: clearance refused twice; browser-only for the TTL", {
+      browserOnlyUntil: new Date(browserOnlyUntil).toISOString(),
+    });
   }
-  const page = await headlessHtml(url, HEADLESS_POLITENESS, HEADLESS_OPTIONS);
-  if (isBlockedPage(page.html)) {
-    throw new Error(`Home Centre ${url} answered the Cloudflare challenge (HTTP ${page.status})`);
-  }
-  return page.html;
+  return readBrowser(ctx, url);
 }
 
 export const homeCentreSource: RetailerSource = {
@@ -157,7 +184,8 @@ export const homeCentreSource: RetailerSource = {
 
     const seen = new Set<string>();
     let lastBlock: Error | null = null;
-    for (const categoryUrl of categories) {
+    let consecutiveRefused = 0;
+    outer: for (const categoryUrl of categories) {
       const categorySlug = categoryUrl.split("/c/").pop() ?? "";
       let yielded = 0;
       for (let page = 1; page <= MAX_PAGES_PER_CATEGORY; page += 1) {
@@ -167,16 +195,27 @@ export const homeCentreSource: RetailerSource = {
           html = await readHtml(ctx, url);
         } catch (error) {
           // One refused category page stops that category's pagination but not
-          // the sweep: the rest of the catalog still lands. If every category
-          // was refused, the run fails instead of reporting a silent zero.
+          // the sweep: the rest of the catalog still lands. A run of refused
+          // categories means the edge is blocking us, so stop asking instead of
+          // walking hundreds of categories; if nothing landed, fail the run.
           lastBlock = error instanceof Error ? error : new Error(String(error));
           ctx.log("home-centre: category page skipped", {
             category: categorySlug,
             page,
             error: lastBlock.message,
           });
+          if (page === 1) {
+            consecutiveRefused += 1;
+            if (consecutiveRefused >= MAX_CONSECUTIVE_REFUSED_CATEGORIES) {
+              ctx.log("home-centre: sweep stopped after consecutive refusals", {
+                categories: consecutiveRefused,
+              });
+              break outer;
+            }
+          }
           break;
         }
+        if (page === 1) consecutiveRefused = 0;
         const items = parseHomeCentreCategory(html, { fetchedAt: ctx.now(), categorySlug });
         if (items.length === 0) break;
         yielded += items.length;
