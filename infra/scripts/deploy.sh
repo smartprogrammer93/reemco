@@ -530,11 +530,49 @@ run_long() {
 # gets SIGTERM first and up to stop_grace_period (300 s) to checkpoint.
 #
 # REEA-1876 — also cover the two files that shape the worker without being
-# worker source: infra/Dockerfile (packages, CMD, memory cap) and the rendered
-# compose file (env, limits, mounts, stop grace). A deploy that changed only
-# one of those used to match the old hash and leave the running container on
-# its old image indefinitely.
+# worker source: the Dockerfile's ingest stage (packages, CMD, memory cap) and
+# the rendered ingest compose service (env, limits, mounts, stop grace). A
+# deploy that changed only one of those used to match the old hash and leave
+# the running container on its old image indefinitely.
+#
+# REEA-1896 — hash ONLY what the worker loads. Hashing every file under src/lib
+# restarted the worker on shopper-only commits (src/lib/results, src/lib/home,
+# src/lib/search) about 60 times a day; each restart aborted the in-flight
+# Kuwait sweep, so the long sweeps never finished. scripts/ingest-source.mjs
+# walks the import graph from worker/index.mjs, so the set stays exact as the
+# worker gains modules. A UI-only deploy cannot change this hash.
 ingest_source_sha() {
+  local tag="$1" src=/opt/reemco/src graph stage cfg
+  # Run the graph walker from the checked-out tree (mounted read-only) inside
+  # the ingest image: the host has no node. Any ingest image has node, so a
+  # rollback to an older tag still works.
+  graph=$(docker run --rm --network none -v "$src:/src:ro" -w /src \
+    --entrypoint node "${INGEST_REPO}:${tag}" /src/scripts/ingest-source.mjs /src 2>/dev/null) || graph=""
+  # The ingest stage only: a change to the app runtime stage cannot affect it.
+  stage=$(awk '
+    f && /^FROM / { exit }
+    /^FROM .* AS ingest([[:space:]]|$)/ { f = 1 }
+    f { print }
+  ' "$src/infra/Dockerfile" 2>/dev/null) || stage=""
+  # The rendered ingest service only. Normalise the image tag: write_state
+  # already wrote this deploy's tag into image-tag.env, and a per-deploy tag
+  # must not look like a config change.
+  cfg=$(compose config ingest 2>/dev/null \
+    | sed -E 's#^([[:space:]]*)image:.*#\1image: ingest#') || cfg=""
+  if [ -z "$graph" ] || [ -z "$stage" ] || [ -z "$cfg" ]; then
+    log "warning: ingest source hash incomplete (graph=${#graph} stage=${#stage} config=${#cfg} bytes) — treating the worker as changed" >&2
+    return 0
+  fi
+  printf 'v2:%s\n' "$(printf 'v2:%s:%s:%s\n' "$graph" "$stage" "$cfg" | sha256sum | cut -d' ' -f1)"
+}
+
+# ingest_source_sha_v1 — the pre-REE-A-1896 hash (every file under src/lib and
+# src/types, worker, db, the loader, the lockfile, the whole Dockerfile and the
+# whole compose file). Kept for the one deploy that migrates the recorded hash
+# to the v2 format: if this still matches, the worker's own code has not
+# changed and it must not be restarted just because the hash definition did.
+# Delete once /etc/reemco/ingest-source.sha starts with v2:.
+ingest_source_sha_v1() {
   local src=/opt/reemco/src
   {
     find "$src/worker" "$src/src/lib" "$src/src/types" "$src/db" -type f -print 2>/dev/null
@@ -551,7 +589,7 @@ reconcile_ingest() {
     log "warning: ${INGEST_REPO}:${tag} is not on this host — the ingest worker keeps its current tag"
     return 0
   fi
-  want=$(ingest_source_sha)
+  want=$(ingest_source_sha "$tag")
   have=$(sed -n '1p' "$INGEST_SOURCE_FILE" 2>/dev/null || true)
   have_tag=$(sed -n '2p' "$INGEST_SOURCE_FILE" 2>/dev/null || true)
   cid=$(compose ps -q ingest 2>/dev/null | head -1)
@@ -567,6 +605,23 @@ reconcile_ingest() {
     log "ingest source unchanged (${want:0:12}) — leaving the running worker on ${running_image}"
     return 0
   fi
+  # One-time migration to the v2 hash: recompute the old hash, and when it still
+  # matches the recorded value the worker's code did not change — record v2 and
+  # leave the worker (and its in-flight sweep) running.
+  case "$have" in
+    v2:*) : ;;
+    "")
+      ;;
+    *)
+      if [ -n "$want" ] && [ "$running" = "true" ] && [ -n "$have_tag" ] \
+         && [ "$running_image" = "${INGEST_REPO}:${have_tag}" ] \
+         && [ "$(ingest_source_sha_v1)" = "$have" ]; then
+        printf '%s\n%s\n' "$want" "$have_tag" > "$INGEST_SOURCE_FILE"
+        log "ingest source unchanged (legacy hash ${have:0:12} matches; recorded v2 ${want:0:12}) — leaving the running worker on ${running_image}"
+        return 0
+      fi
+      ;;
+  esac
   if run_long "ingest worker restart" compose up -d --no-deps ingest; then
     printf '%s\n%s\n' "$want" "$tag" > "$INGEST_SOURCE_FILE"
     log "ingest worker reconciled on ${desired} (source ${want:0:12}, was ${have:0:12}, running ${running_image:-none})"
