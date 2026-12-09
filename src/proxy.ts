@@ -15,7 +15,7 @@ import { isLiveFanoutRoute } from "./lib/live-fanout-routes";
 import { hasLocalePrefix, stripLocalePrefix } from "./lib/locale-url";
 import { catalogDb } from "./lib/catalog/db";
 import { legacyCatalogSlug } from "./lib/product/legacy-slug";
-import { departmentOf } from "./lib/departments";
+import { categoryNode, departmentOf } from "./lib/departments";
 
 const CSP_MODE = (process.env.CSP_MODE ?? "enforce").toLowerCase(); // "enforce" | "report-only"
 
@@ -378,9 +378,20 @@ function hardeningHeaders(): Record<string, string> {
 function categoryPathRedirect(request: NextRequest): NextResponse | null {
   const match = request.nextUrl.pathname.match(CATEGORY_PATH);
   if (!match) return null;
-  const slug = decodeURIComponent(match[1]);
+  // A malformed percent-encoding ("/c/%E0%A4%A") throws URIError inside the
+  // proxy, which turned a 404 into a 500. An undecodable slug is simply not a
+  // category: fall through to the route's own 404.
+  let slug: string;
+  try {
+    slug = decodeURIComponent(match[1]);
+  } catch {
+    return null;
+  }
   const department = departmentOf(slug);
-  if (department === "other") return null;
+  // A department root is not a category: "/c/electronics" must keep its old
+  // 404 instead of 301ing to "/d/electronics/electronics", which is not a
+  // category page.
+  if (department === "other" || categoryNode(slug) === null) return null;
   const isAr = request.nextUrl.pathname.startsWith("/ar/");
   const target = `${isAr ? "/ar" : ""}/d/${department}/${slug}${request.nextUrl.search}`;
   return NextResponse.redirect(new URL(target, request.nextUrl.origin), 301);

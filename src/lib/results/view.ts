@@ -67,7 +67,7 @@ export const RESULTS_FIRST_BATCH = 12;
 
 export type ResultSort = "relevance" | "price" | "price_desc" | "drop" | "stores" | "unit";
 
-export type ResultStore = { name: string; markSrc?: string };
+export type ResultStore = { name: string; slug?: string; markSrc?: string };
 
 export type ResultCard = {
   id: string;
@@ -145,6 +145,10 @@ export type ResultsView = {
   hasMore: boolean;
   sort: ResultSort;
   total: number;
+  /** The catalog's own product count for a store scope, when the search knows
+   *  it: the department page's store chip and this page must state the same
+   *  number, and the served slice is capped. Absent/null on every other view. */
+  scopeProductTotal?: number | null;
   pageCount: number;
   storeCount: number;
   /** "updated 1 h ago" / "حُدِّث قبل ساعة", already localized server-side. */
@@ -464,7 +468,11 @@ function toCard(
   }
   const stores: ResultStore[] = [...merchants.values()]
     .sort((a, b) => effectiveKwdOfOffer(a) - effectiveKwdOfOffer(b))
-    .map((offer) => ({ name: offer.merchant.trim(), markSrc: retailerMarkSrc(offer.merchant) }));
+    .map((offer) => ({
+      name: offer.merchant.trim(),
+      ...(offer.retailerSlug ? { slug: offer.retailerSlug } : {}),
+      markSrc: retailerMarkSrc(offer.merchant),
+    }));
   const storeCount = product.kwServingRetailers ?? stores.length;
   // The live-search payload carries the retailer's compare-at price, which the
   // design system forbids showing ("never show a retailer-claimed was-price;
@@ -571,7 +579,13 @@ function matchesFacet(card: ResultCard, id: string, value: string): boolean {
     case "brand":
       return card.brand.toLowerCase() === value;
     case "store":
-      return card.stores.some((store) => store.name.toLowerCase() === value);
+      // A store is identified by its retailer slug (the catalog's own
+      // identity); a live row only carries a name. Both spellings resolve, so
+      // a department page's store chip (slug) and the facet's own option open
+      // the same products instead of an empty page.
+      return card.stores.some(
+        (store) => store.slug === value || store.name.toLowerCase() === value,
+      );
     case "storage":
       return card.storage === value || (card.storageOptions?.includes(value) ?? false);
     case "screen":
@@ -633,6 +647,25 @@ function departmentFacetIds(dept: DepartmentSlug | null): Set<string> | null {
     default:
       return new Set(base);
   }
+}
+
+/**
+ * The filters a department link may keep: a filter whose facet the target
+ * department does not render must be dropped, or the chip opens a page that
+ * hides the filter it is still applying ("samsung" + storage=256 GB → the Home
+ * & furniture chip → 0 cards with no visible reason). All stays as it is.
+ */
+export function filtersForDepartment(
+  filters: Record<string, string[]>,
+  dept: DepartmentSlug | null,
+): Record<string, string[]> {
+  const allowed = departmentFacetIds(dept);
+  if (allowed === null) return filters;
+  const out: Record<string, string[]> = {};
+  for (const [id, values] of Object.entries(filters)) {
+    if (values.length > 0 && allowed.has(id)) out[id] = values;
+  }
+  return out;
 }
 
 function buildFacets(
@@ -746,7 +779,10 @@ function buildFacets(
   const stores = new Map<string, { label: string; count: number }>();
   for (const card of cards) {
     for (const store of card.stores) {
-      const key = store.name.toLowerCase();
+      // The facet's value is the retailer slug when the catalog supplies one:
+      // it is the identity the store-scoped read resolves, so the option opens
+      // the same products the count promises. A live row keeps its name.
+      const key = store.slug ?? store.name.toLowerCase();
       const entry = stores.get(key) ?? { label: store.name, count: 0 };
       entry.count += 1;
       stores.set(key, entry);
@@ -858,6 +894,7 @@ export function buildResultsView(
     catalog?: boolean;
     departmentChips?: { slug: string; label: { en: string; ar: string }; count: number }[];
     predictedDepartment?: string | null;
+    scopeProductTotal?: number | null;
   },
   params: ResultsParams,
   locale: Locale,
@@ -947,6 +984,7 @@ export function buildResultsView(
     hasMore: loadedThrough < pageCount,
     sort: params.sort,
     total,
+    scopeProductTotal: snapshot.scopeProductTotal ?? null,
     pageCount,
     storeCount: stores.size,
     freshnessLabel:
@@ -960,6 +998,30 @@ export function buildResultsView(
     category,
     empty: total === 0,
   };
+}
+
+/**
+ * How many cards the same snapshot would paint with no filters — the number a
+ * department chip must show. It follows `buildResultsView`'s own population
+ * chain (the shelf partition, the recovery shelf, the family grouping) without
+ * building cards or facets, so a chip and the page it opens cannot disagree.
+ */
+export function servedCardCount(
+  snapshot: { products: readonly NormalizedProduct[]; catalog?: boolean },
+  query: string,
+  showOutOfStock: boolean,
+  nowMs: number,
+  country: CountryCode | null = HOME_MARKET,
+): number {
+  const catalog = snapshot.catalog === true;
+  const sections = resultsShelfSections(snapshot, query, country, showOutOfStock, catalog);
+  let shelf = catalog ? [...sections.primary, ...sections.accessory] : sections.primary;
+  if (shelf.length === 0 && query.length > 0) {
+    shelf = recoveryShelfCards(snapshot.products, query, country, showOutOfStock).map(
+      (entry) => entry.product,
+    );
+  }
+  return groupFamilies(shelf, nowMs).length;
 }
 
 /* ---------------------------------------------------------------------------
@@ -1006,6 +1068,13 @@ export function parseResultsParams(
       instock: read("instock"),
       warranty: read("warranty"),
       delivery: read("delivery"),
+      // The department's own spec facets. They were offered and then dropped
+      // by the parser, so tapping "5 kg" on a rice search did nothing and the
+      // option never showed as active.
+      screen: read("screen"),
+      capacity: read("capacity"),
+      size: read("size"),
+      gender: read("gender"),
     },
     showOutOfStock,
   };
@@ -1013,9 +1082,11 @@ export function parseResultsParams(
 
 export { resultsHref, resultsBatchEndpoint, toggleFacet } from "./url";
 
-/** The count line: the only system-status copy on the screen. */
+/** The count line: the only system-status copy on the screen. A store-scoped
+ *  page states the catalog's own product count for that scope (the number its
+ *  chip promised); every other page states the served card count. */
 export function resultsCountLine(view: ResultsView): string {
-  const products = formatInt(view.total);
+  const products = formatInt(view.scopeProductTotal ?? view.total);
   const stores = formatInt(view.storeCount);
   if (view.locale === "ar") {
     return [`${products} منتجًا`, `${stores} متجرًا في الكويت`, view.freshnessLabel]

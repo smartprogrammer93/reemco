@@ -10,6 +10,7 @@
  */
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createTestCatalog, rawItem, store, type TestCatalog } from "@/lib/catalog/test-catalog";
+import { refreshDepartmentStores } from "@/lib/catalog/departments-read";
 import { searchCatalog } from "./catalog-search";
 import { catalogSnapshot } from "./catalog-results";
 import { buildSearchQuery } from "./query";
@@ -705,5 +706,199 @@ describe("card-level relevance", () => {
     expect(result.retailer?.slug).toBe("quadra");
     expect(result.products).toEqual([]);
     expect(result.total).toBe(0);
+  });
+});
+
+/**
+ * Departments fix round (board 2026-12-09): the chips, the predicted
+ * department and the store scope. These are the board's own acceptance cases,
+ * run against the real catalog SQL.
+ */
+describe("department chips, prediction and store scope", () => {
+  let catalog: TestCatalog;
+
+  // The coverage materialisation filters on the DATABASE clock, not the test
+  // clock, so this fixture stamps offers at the real now.
+  const write = (overrides: Parameters<typeof rawItem>[0]) =>
+    store(catalog, catalog.blinkId, item({ fetchedAt: new Date(), ...overrides }));
+
+  beforeAll(async () => {
+    catalog = await createTestCatalog();
+    // Four split ACs: the query's best matches, all Electronics.
+    for (const [brand, btu, code] of [
+      ["Gree", "18000", "GS-18"],
+      ["Orca", "24000", "OR-24"],
+      ["LG", "12000", "LG-12"],
+      ["Samsung", "30000", "SW-30"],
+    ] as const) {
+      await write({
+        externalId: `ac-${code}`,
+        sourceUrl: `https://blink.com.kw/products/ac-${code}`,
+        title: `${brand} Split Air Conditioner ${btu} BTU ${code}`,
+        brand,
+        categorySlug: "cooling",
+        identities: [{ kind: "mpn", value: code, scope: "global" }],
+        priceKwd: "199.900",
+      });
+    }
+    // A hair conditioner: it shares the word, not the department.
+    await write({
+      externalId: "shark-conditioner",
+      sourceUrl: "https://blink.com.kw/products/shark-conditioner",
+      title: "Shark FlexStyle Air Styling Hair Conditioner Gold",
+      brand: "Shark",
+      categorySlug: "beauty",
+      identities: [{ kind: "mpn", value: "SHARK-FLEX", scope: "global" }],
+      priceKwd: "149.900",
+    });
+    // Two grocery products and a beauty lotion: "milk" crosses departments.
+    await write({
+      externalId: "anchor-milk",
+      sourceUrl: "https://blink.com.kw/products/anchor-milk",
+      title: "Anchor Milk Powder 900g",
+      brand: "Anchor",
+      categorySlug: "grocery",
+      identities: [{ kind: "mpn", value: "ANCHOR-900", scope: "global" }],
+      priceKwd: "2.100",
+    });
+    await write({
+      externalId: "nivea-milk",
+      sourceUrl: "https://blink.com.kw/products/nivea-milk",
+      title: "Nivea Milk Body Lotion 400ml",
+      brand: "Nivea",
+      categorySlug: "beauty",
+      identities: [{ kind: "mpn", value: "NIVEA-MILK-400", scope: "global" }],
+      priceKwd: "1.600",
+    });
+    // A Lulu grocery product for the store scope, written by the other store.
+    await store(
+      catalog,
+      catalog.luluId,
+      item({
+        fetchedAt: new Date(),
+        externalId: "lulu-rice",
+        sourceUrl: "https://lulukuwait.com/products/lulu-rice",
+        title: "Lulu Basmati Rice 5kg",
+        brand: "Lulu",
+        categorySlug: "grocery",
+        identities: [{ kind: "mpn", value: "LULU-RICE-5", scope: "global" }],
+        priceKwd: "3.750",
+      }),
+    );
+  }, 120_000);
+
+  afterAll(async () => {
+    await catalog.db.close();
+  });
+
+  it("predicts the department of the best matches, not a substring of the query", async () => {
+    const result = await searchCatalog(catalog.db, { query: "air conditioner", now: NOW });
+    expect(result.predictedDepartment).toBe("electronics");
+    // The chips lead with the predicted department.
+    expect(result.departments[0]?.slug).toBe("electronics");
+  });
+
+  it("makes every chip count equal the page its link opens", async () => {
+    const result = await searchCatalog(catalog.db, { query: "milk", now: NOW });
+    const chips = result.departments;
+    expect(chips.length).toBeGreaterThan(1);
+    for (const chip of chips) {
+      const scoped = await searchCatalog(catalog.db, {
+        query: "milk",
+        now: NOW,
+        dept: chip.slug,
+      });
+      const view = buildResultsView(
+        catalogSnapshot(scoped),
+        parseResultsParams({ q: "milk", dept: chip.slug }, false),
+        "en",
+        NOW.getTime(),
+      );
+      expect(chip.count).toBe(view.total);
+      expect(chip.count).toBeGreaterThan(0);
+    }
+  });
+
+  it("resolves a store scope by slug and states the scope's own product count", async () => {
+    await refreshDepartmentStores(catalog.db, new Date(Date.now() + 60 * 60 * 1000));
+    const result = await searchCatalog(catalog.db, {
+      query: "",
+      now: NOW,
+      dept: "groceries",
+      store: "lulu",
+    });
+    expect(result.retailer?.slug).toBe("lulu");
+    expect(result.products.length).toBeGreaterThan(0);
+    for (const product of result.products) {
+      expect(product.offers.every((offer) => offer.retailerSlug === "lulu")).toBe(true);
+    }
+    expect(result.storeProductTotal).toBe(result.products.length);
+    const view = buildResultsView(
+      catalogSnapshot(result),
+      parseResultsParams({ dept: "groceries", store: "lulu" }, false),
+      "en",
+      NOW.getTime(),
+    );
+    expect(view.total).toBeGreaterThan(0);
+    expect(view.scopeProductTotal).toBe(result.products.length);
+  });
+
+  it("parses the department's own spec facets from the URL", () => {
+    const params = parseResultsParams(
+      {
+        q: "rice",
+        dept: "groceries",
+        size: "5 kg",
+        screen: "55 inch",
+        capacity: "18 kg",
+        gender: "Women",
+      },
+      false,
+    );
+    expect(params.filters.size).toEqual(["5 kg"]);
+    expect(params.filters.screen).toEqual(["55 inch"]);
+    expect(params.filters.capacity).toEqual(["18 kg"]);
+    expect(params.filters.gender).toEqual(["Women"]);
+  });
+
+  it("applies a department spec facet to the served shelf", async () => {
+    await write({
+      externalId: "rice-5kg",
+      sourceUrl: "https://blink.com.kw/products/rice-5kg",
+      title: "Daawat Basmati Rice 5 kg",
+      brand: "Daawat",
+      categorySlug: "grocery",
+      identities: [{ kind: "mpn", value: "DAAWAT-5", scope: "global" }],
+      priceKwd: "4.500",
+    });
+    await write({
+      externalId: "rice-1kg",
+      sourceUrl: "https://blink.com.kw/products/rice-1kg",
+      title: "Daawat Basmati Rice 1 kg",
+      brand: "Daawat",
+      categorySlug: "grocery",
+      identities: [{ kind: "mpn", value: "DAAWAT-1", scope: "global" }],
+      priceKwd: "1.200",
+    });
+    const result = await searchCatalog(catalog.db, {
+      query: "rice",
+      now: NOW,
+      dept: "groceries",
+    });
+    const before = buildResultsView(
+      catalogSnapshot(result),
+      parseResultsParams({ q: "rice", dept: "groceries" }, false),
+      "en",
+      NOW.getTime(),
+    );
+    const after = buildResultsView(
+      catalogSnapshot(result),
+      parseResultsParams({ q: "rice", dept: "groceries", size: "5 kg" }, false),
+      "en",
+      NOW.getTime(),
+    );
+    expect(after.total).toBeGreaterThan(0);
+    expect(after.total).toBeLessThan(before.total);
+    expect(after.cards.every((card) => card.packSize === "5 kg")).toBe(true);
   });
 });

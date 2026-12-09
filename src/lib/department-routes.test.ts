@@ -9,6 +9,7 @@ import { describe, expect, it } from "vitest";
 import { NextRequest } from "next/server";
 import { proxy } from "@/proxy";
 import { DEPARTMENTS } from "@/lib/departments";
+import { isDepartmentCategory } from "@/lib/catalog/departments-read";
 import { departmentCategoryHref, departmentHref } from "@/lib/department-copy";
 
 const BASE = "https://ns539626.ip-144-217-72.net";
@@ -34,6 +35,26 @@ describe("retired category addresses", () => {
   it("leaves a non-category path alone", async () => {
     const res = await proxy(new NextRequest(`${BASE}/results?q=tv`));
     expect(res.status).toBe(200);
+  });
+
+  it("leaves a department root address alone (it is not a category)", async () => {
+    const res = await proxy(new NextRequest(`${BASE}/c/electronics`));
+    expect(res.status).toBe(200);
+  });
+
+  it("does not 500 on a malformed category path", async () => {
+    // decodeURIComponent("/c/%E0%A4%A") used to throw inside the proxy and
+    // answer 500 for a URL that was a 404 before the redirect landed.
+    const res = await proxy(new NextRequest(`${BASE}/c/%E0%A4%A`));
+    expect(res.status).toBe(200);
+  });
+
+  it("is a department category only for a real child, never the root itself", () => {
+    expect(isDepartmentCategory("electronics", "tv")).toBe(true);
+    expect(isDepartmentCategory("electronics", "electronics")).toBe(false);
+    expect(isDepartmentCategory("electronics", "grocery")).toBe(false);
+    expect(isDepartmentCategory("fashion", "shoes")).toBe(true);
+    expect(isDepartmentCategory("electronics", "shoes")).toBe(false);
   });
 
   it("maps every browsable category to a department path", () => {

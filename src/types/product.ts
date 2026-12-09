@@ -51,6 +51,10 @@ export interface PriceComposition {
 
 export interface PriceOffer {
   merchant: string;
+  /** The catalog's retailer slug, when the row came from the catalog. It is
+   *  the store's identity for the store facet and the store-scoped read; a
+   *  live row carries only `merchant`. */
+  retailerSlug?: string;
   price: number;
   currency: string; // ISO 4217, e.g. "USD"
   /**

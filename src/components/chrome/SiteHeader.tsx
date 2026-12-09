@@ -14,6 +14,7 @@ import {
   departmentCopy,
   departmentLabel,
   departmentText,
+  isDepartmentSlug,
   TILE_DEPARTMENTS,
 } from "@/lib/department-copy";
 import type { Theme } from "@/lib/theme";
@@ -89,7 +90,11 @@ export default function SiteHeader({
   const liveDept = hydrated
     ? searchParams?.get("dept") ?? (path.startsWith("/d/") ? path.split("/")[2] : null)
     : initialDept;
-  const department = departmentBySlug(liveDept ?? "");
+  // The dept is validated exactly like every other surface does: "other" is
+  // not a tile, so `?dept=other` must render "All departments" (it used to
+  // print "in Other" over unscoped results and leave the select with a value
+  // that has no option).
+  const department = isDepartmentSlug(liveDept) ? departmentBySlug(liveDept ?? "") : null;
 
   const isHome = path === "/";
   const searchAction = localeHref(locale, "/results");

@@ -110,3 +110,44 @@ export async function detectRetailerScope(
 
   return { id: best.row.id, slug: best.row.slug, name: best.row.name, remainder, storeOnly };
 }
+
+/**
+ * The store scope a results filter states (`?store=<slug>` from a department
+ * page's store chip, or the store facet's own value). Unlike a query that
+ * names a store, the store is not part of the shopper's words, so the whole
+ * query stays as the remainder. A store with nothing fresh in scope answers
+ * its own shelf; the department guard rides the candidate SQL.
+ *
+ * The slug or the lowercased retailer name both resolve, so a link written
+ * before the facet keyed on slugs still lands on the same store. Never throws:
+ * an unknown slug simply leaves the search unscoped.
+ */
+export async function retailerScopeBySlug(
+  db: CatalogDb,
+  storeValue: string,
+  rawQuery: string,
+): Promise<RetailerScope | null> {
+  const value = String(storeValue ?? "").trim();
+  if (value.length === 0) return null;
+  try {
+    const { rows } = await db.query<RetailerRow>(
+      `select id, slug, name from retailers
+        where enabled and country = 'KW' and currency = 'KWD'
+          and (slug = $1 or lower(name) = lower($1))
+        limit 1`,
+      [value],
+    );
+    const row = rows[0];
+    if (!row) return null;
+    const remainder = rawQuery.trim();
+    return {
+      id: row.id,
+      slug: row.slug,
+      name: row.name,
+      remainder,
+      storeOnly: productTokensOf(remainder).length === 0,
+    };
+  } catch {
+    return null;
+  }
+}

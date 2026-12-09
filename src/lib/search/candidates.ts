@@ -378,23 +378,23 @@ export interface DepartmentCount {
 }
 
 /**
- * The All-chips counts: one grouped query over the same FTS the candidate SQL
- * uses, grouped by the department its catalog category derives to. A product
- * whose category is Other is not a chip (Other is not a tile).
+ * Raw FTS match counts per department: one grouped query over the same FTS the
+ * candidate SQL uses, grouped by the department its catalog category derives
+ * to. A product whose category is Other is not a chip (Other is not a tile).
  *
- * The count is capped at the served card limit: a chip must never promise more
- * cards than a scoped search can paint.
+ * These are the pre-guard counts; the chips the shopper sees come from the
+ * served card count of the same scoped search (`departmentServedCounts`), so
+ * this read is only used to know which departments can answer at all.
  */
 export async function departmentCounts(
   db: CatalogDb,
   query: SearchQuery,
   now: Date,
   departmentSlugs: readonly string[],
-  cap: number,
 ): Promise<DepartmentCount[]> {
   if (query.tsquery.length === 0 || departmentSlugs.length === 0) return [];
   const { rows } = await db.query<{ department: string; count: number | string }>(
-    `select d.slug as department, least(count(*), $4::int)::int as count
+    `select d.slug as department, count(*)::int as count
        from products p
        join categories d on d.id = p.department_id
       where p.status = 'active'
@@ -410,7 +410,7 @@ export async function departmentCounts(
              and o.fetched_at > $3::timestamptz - interval '${SEARCH_OFFER_MAX_AGE_HOURS} hours'
         )
       group by d.slug`,
-    [query.tsquery, departmentSlugs, now.toISOString(), cap],
+    [query.tsquery, departmentSlugs, now.toISOString()],
   );
   return rows.map((row) => ({ department: row.department, count: Number(row.count) || 0 }));
 }

@@ -100,6 +100,9 @@ describe("/sitemap/<shard>.xml", () => {
     expect(xml).toContain(`<loc>${ORIGIN}/d/electronics/air-fryers</loc>`);
     expect(xml).toContain(`hreflang="ar" href="${ORIGIN}/ar/d/electronics/air-fryers"`);
     expect(xml).not.toContain(`<loc>${ORIGIN}/c/air-fryers</loc>`);
+    // Only the categories the browse registry serves: the tree seeds every
+    // future child now, and an unserved one renders an empty page.
+    expect(xml).not.toContain(`<loc>${ORIGIN}/d/electronics/tablets</loc>`);
     expect(xml).toContain(`<loc>${ORIGIN}/results?q=iPhone%2017%20Pro</loc>`);
     expect(xml).not.toContain("/search?q=");
   });

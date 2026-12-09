@@ -9,6 +9,7 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import {
   readDepartment,
+  readDepartmentStoreProductCount,
   readDepartmentSummaries,
   refreshDepartmentStores,
 } from "@/lib/catalog/departments-read";
@@ -113,11 +114,13 @@ describe("department reads", () => {
     expect(read?.productCount).toBe(2);
   });
 
-  it("lists the stores that sell the department from the coverage view", async () => {
+  it("keeps a store off the strip when it has fewer than 50 products there", async () => {
+    // Blink carries two electronics products: real, but not a department
+    // store. The rule is the board's: 50+ in-stock products there AND 5%+ of
+    // the store's own catalogue.
     const read = await readDepartment(catalog.db, "electronics", { now: NOW });
-    expect(read?.majorStores[0]?.slug).toBe("blink");
-    expect(read?.majorStores[0]?.offerCount).toBeGreaterThan(0);
-    expect(read?.storeCount).toBe(1);
+    expect(read?.majorStores).toEqual([]);
+    expect(read?.storeCount).toBe(0);
   });
 
   it("scopes deals to the department", async () => {
@@ -148,8 +151,114 @@ describe("department reads", () => {
     const electronics = summaries.find((entry) => entry.slug === "electronics");
     const groceries = summaries.find((entry) => entry.slug === "groceries");
     expect(electronics?.productCount).toBe(2);
-    expect(electronics?.storeCount).toBe(1);
+    expect(electronics?.storeCount).toBe(0);
     expect(groceries?.productCount).toBe(1);
     expect(summaries.some((entry) => entry.slug === "other")).toBe(false);
+  });
+});
+
+/**
+ * The board's department store rule (2026-12-09): a store appears in a
+ * department, and counts toward "N stores", only with 50+ in-stock products
+ * there AND those being 5%+ of its own in-stock catalogue. The rule is
+ * materialised once (migration 0016) and every "N stores" surface reads it.
+ */
+describe("department store rule", () => {
+  let catalog: TestCatalog;
+
+  // The matcher reads a number in a title as a variant axis, so a synthetic
+  // catalogue needs word-only model tokens to stay distinct products.
+  const word = (index: number) => {
+    let n = index;
+    let out = "";
+    for (let k = 0; k < 3; k += 1) {
+      out = String.fromCharCode(97 + (n % 26)) + out;
+      n = Math.floor(n / 26);
+    }
+    return `m${out}`;
+  };
+
+  const bulk = async (retailerId: string, prefix: string, categorySlug: string, count: number) => {
+    for (let index = 0; index < count; index += 1) {
+      const token = word(index);
+      await store(
+        catalog,
+        retailerId,
+        item({
+          externalId: `${prefix}-${token}`,
+          sourceUrl: `https://blink.com.kw/products/${prefix}-${token}`,
+          title: `${prefix} ${token} Series`,
+          brand: "Test",
+          categorySlug,
+          identities: [],
+          priceKwd: "1.000",
+        }),
+      );
+    }
+  };
+
+  beforeAll(async () => {
+    catalog = await createTestCatalog();
+    // Lulu: 50 electronics products and nothing else — 100% of its catalogue.
+    await bulk(catalog.luluId, "lulu-electronics", "phones", 50);
+    // Blink: 50 electronics products inside a 960-product grocery catalogue —
+    // 4.95% of its catalogue, under the 5% share, so it is not an electronics
+    // store however many ACs it lists.
+    await bulk(catalog.blinkId, "blink-electronics", "phones", 50);
+    await bulk(catalog.blinkId, "blink-grocery", "grocery", 960);
+    await store(
+      catalog,
+      catalog.quadraId,
+      item({
+        externalId: "casio-watch",
+        sourceUrl: "https://blink.com.kw/products/casio-watch",
+        title: "Casio Classic Digital Watch",
+        brand: "Casio",
+        categorySlug: "watches",
+        identities: [],
+        priceKwd: "9.900",
+      }),
+    );
+    await refreshDepartmentStores(catalog.db, new Date(Date.now() + 60 * 60 * 1000));
+  }, 240_000);
+
+  afterAll(async () => {
+    await catalog.db.close();
+  });
+
+  it("lists only the store that meets the 50-product and 5% share rule", async () => {
+    const read = await readDepartment(catalog.db, "electronics", { now: NOW });
+    expect(read?.majorStores.map((entry) => entry.slug)).toEqual(["lulu"]);
+    expect(read?.majorStores[0]?.productCount).toBe(50);
+    expect(read?.storeCount).toBe(1);
+    // The same population feeds the home tile badge.
+    const summaries = await readDepartmentSummaries(catalog.db, { now: NOW });
+    expect(summaries.find((entry) => entry.slug === "electronics")?.storeCount).toBe(1);
+  });
+
+  it("answers the store scope's own product count for the results page", async () => {
+    expect(await readDepartmentStoreProductCount(catalog.db, "electronics", "lulu")).toBe(50);
+    expect(await readDepartmentStoreProductCount(catalog.db, "electronics", "blink")).toBe(50);
+    expect(await readDepartmentStoreProductCount(catalog.db, "electronics", "quadra")).toBe(1);
+    expect(await readDepartmentStoreProductCount(catalog.db, "fashion", "lulu")).toBeNull();
+  });
+
+  it("re-derives products' department when a category is re-parented", async () => {
+    // Watches live under Electronics; move them to Fashion the way the seed
+    // does (an `on conflict do update set parent_id`) and the existing
+    // products must follow, not keep a stale department.
+    await catalog.db.query(
+      `update categories
+          set parent_id = (select id from categories where slug = 'fashion' and parent_id is null)
+        where slug = 'watches'`,
+    );
+    const { rows } = await catalog.db.query<{ department_slug: string }>(
+      `select d.slug as department_slug
+         from products p
+         join categories d on d.id = p.department_id
+        where p.category_id = (select id from categories where slug = 'watches')
+        limit 1`,
+    );
+    expect(rows[0]?.department_slug).toBe("fashion");
   });
 });

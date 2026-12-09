@@ -6,13 +6,17 @@
  * stores that sell the department, its deals and what is popular in it. No
  * retailer is fetched on the request path.
  *
- * The stores strip reads `department_store_offers` (migration 0015), a
- * materialised view the ingest worker refreshes hourly, so the page never
- * groups half a million offers on a shopper request.
+ * The stores strip reads `department_major_stores` (migrations 0015/0016), a
+ * view over the hourly coverage materialisation that applies the board's store
+ * rule: a store appears in a department, and counts toward "N stores", only
+ * with 50+ in-stock products there and those being 5%+ of its own catalogue.
+ * So the page never groups half a million offers on a shopper request, and
+ * every "N stores" line on the site reads the same population.
  */
 import type { CatalogDb } from "@/lib/catalog/db";
 import { readDeals, type DealRow } from "@/lib/catalog/deals-read";
-import { departmentBySlug, departmentOf } from "@/lib/departments";
+import { CRAWL_SHELF_TTL_MS } from "@/lib/crawl-shelf";
+import { categoryNode, departmentBySlug, departmentOf } from "@/lib/departments";
 
 /** A department's subcategory with its live catalog count. */
 export interface DepartmentSubcategory {
@@ -84,8 +88,57 @@ async function departmentRoot(
 /**
  * One department: its subcategories with counts, the stores that sell it, its
  * deals and its popular products. Null when the slug is not a department root.
+ *
+ * The whole read runs behind a bounded shelf: every aggregate here scans the
+ * department (subcategory counts, totals, trending) and the coverage view, and
+ * the page is dynamic, so it used to pay those scans on every render. The shelf
+ * window is the site's approved bounded-staleness window; a stale entry is
+ * served while the fresh one loads behind the response.
  */
+const DEPARTMENT_SHELF_MAX_MS = 300_000;
+const departmentShelf = new Map<string, { at: number; read: DepartmentRead | null }>();
+const departmentRefreshing = new Set<string>();
+/** Per catalog handle, so a test catalog never reads another catalog's rows. */
+const dbIds = new WeakMap<object, number>();
+let nextDbId = 1;
+
+/** Test helper: drop the department shelf. */
+export function resetDepartmentShelf(): void {
+  departmentShelf.clear();
+  departmentRefreshing.clear();
+  summariesShelf.clear();
+}
+
 export async function readDepartment(
+  db: CatalogDb,
+  slug: string,
+  options: DepartmentOptions,
+): Promise<DepartmentRead | null> {
+  const key = String(slug ?? "").trim().toLowerCase();
+  let id = dbIds.get(db as object);
+  if (id === undefined) {
+    id = nextDbId++;
+    dbIds.set(db as object, id);
+  }
+  const shelfKey = `${id}|${key}|${Math.max(1, Math.min(options.limit ?? 12, 24))}|${Math.max(1, Math.min(options.storeLimit ?? 12, 24))}`;
+  const nowMs = Date.now();
+  const hit = departmentShelf.get(shelfKey);
+  if (hit && nowMs - hit.at <= DEPARTMENT_SHELF_MAX_MS) {
+    if (nowMs - hit.at > CRAWL_SHELF_TTL_MS && !departmentRefreshing.has(shelfKey)) {
+      departmentRefreshing.add(shelfKey);
+      void loadDepartment(db, key, options)
+        .then((read) => departmentShelf.set(shelfKey, { at: Date.now(), read }))
+        .catch(() => undefined)
+        .finally(() => departmentRefreshing.delete(shelfKey));
+    }
+    return hit.read;
+  }
+  const read = await loadDepartment(db, key, options);
+  departmentShelf.set(shelfKey, { at: Date.now(), read });
+  return read;
+}
+
+async function loadDepartment(
   db: CatalogDb,
   slug: string,
   options: DepartmentOptions,
@@ -131,6 +184,9 @@ export async function readDepartment(
     [root.id, now],
   );
 
+  // The board's store rule lives in the view (50+ in-department products and
+  // 5%+ of the store's own catalogue), so a store that merely stocks a few
+  // grocery items is not advertised as a grocery store.
   const stores = await db.query<{
     retailer_slug: string;
     retailer_name: string;
@@ -138,16 +194,16 @@ export async function readDepartment(
     product_count: number | string;
   }>(
     `select retailer_slug, retailer_name, offer_count, product_count
-       from department_store_offers
+       from department_major_stores
       where department_slug = $1
-      order by offer_count desc, retailer_name asc
+      order by product_count desc, retailer_name asc
       limit $2`,
     [key, storeLimit],
   );
 
   const storeTotal = await db.query<{ store_count: number | string }>(
-    `select count(distinct retailer_slug)::int as store_count
-       from department_store_offers
+    `select count(*)::int as store_count
+       from department_major_stores
       where department_slug = $1`,
     [key],
   );
@@ -218,9 +274,12 @@ export async function readDepartment(
   };
 }
 
-/** True when `category` is a child of `department` in the tree. */
+/** True when `category` is a real child of `department` in the tree. A
+ *  department root slug is not its own child: `/d/electronics/electronics`
+ *  used to render an empty category page from the root row instead of 404. */
 export function isDepartmentCategory(department: string, category: string): boolean {
-  return departmentOf(category) === department;
+  const node = categoryNode(category);
+  return node !== null && departmentOf(category) === department;
 }
 
 /** The department's root slug for a category slug, or null. */
@@ -230,9 +289,12 @@ export function departmentOfCategory(category: string): string | null {
 }
 
 /**
- * Refresh the department store coverage view. The ingest worker calls this on
- * its schedule tick; it refreshes at most hourly, so a busy loop cannot keep
- * rebuilding the aggregate. Returns true when it refreshed.
+ * Refresh the department store coverage materialisations. The ingest worker
+ * calls this on its schedule tick; it refreshes at most hourly, so a busy loop
+ * cannot keep rebuilding the aggregate. Both the per-department coverage and
+ * the per-store catalogue total are refreshed together, because the rule view
+ * joins them: a half-refreshed pair would rank stores against a stale
+ * denominator. Returns true when it refreshed.
  */
 export async function refreshDepartmentStores(
   db: CatalogDb,
@@ -243,8 +305,29 @@ export async function refreshDepartmentStores(
   );
   const last = rows[0]?.at ? new Date(rows[0].at).getTime() : 0;
   if (Number.isFinite(last) && now.getTime() - last < 55 * 60 * 1000) return false;
+  await db.exec("refresh materialized view concurrently retailer_in_stock_catalog");
   await db.exec("refresh materialized view concurrently department_store_offers");
   return true;
+}
+
+/**
+ * One store's in-stock product count inside one department, from the hourly
+ * coverage view. This is the number the department page's store chip shows,
+ * and the results page's count line reads it for the same store scope, so the
+ * chip and the page it opens cannot disagree.
+ */
+export async function readDepartmentStoreProductCount(
+  db: CatalogDb,
+  departmentSlug: string,
+  retailerSlug: string,
+): Promise<number | null> {
+  const { rows } = await db.query<{ product_count: number | string }>(
+    `select product_count
+       from department_store_offers
+      where department_slug = $1 and retailer_slug = $2`,
+    [departmentSlug, retailerSlug],
+  );
+  return rows[0] ? Number(rows[0].product_count) || 0 : null;
 }
 
 export interface DepartmentSummary {
@@ -258,8 +341,32 @@ export interface DepartmentSummary {
 /**
  * Every tile department with its live catalog size, for the home tiles and the
  * department index. One grouped read: no per-department round trip.
+ *
+ * The read scans every active product joined to its stats, so it is shelved
+ * like the deals read: the home page used to run it twice per render and every
+ * request paid the scan. The shelf window is the site's approved
+ * bounded-staleness window; the tile badges are catalog sizes, not live prices.
  */
+const summariesShelf = new Map<number, { at: number; rows: DepartmentSummary[] }>();
+
 export async function readDepartmentSummaries(
+  db: CatalogDb,
+  options: { now: Date },
+): Promise<DepartmentSummary[]> {
+  let id = dbIds.get(db as object);
+  if (id === undefined) {
+    id = nextDbId++;
+    dbIds.set(db as object, id);
+  }
+  const nowMs = Date.now();
+  const hit = summariesShelf.get(id);
+  if (hit && nowMs - hit.at <= DEPARTMENT_SHELF_MAX_MS) return hit.rows;
+  const rows = await loadDepartmentSummaries(db, options);
+  summariesShelf.set(id, { at: nowMs, rows });
+  return rows;
+}
+
+async function loadDepartmentSummaries(
   db: CatalogDb,
   options: { now: Date },
 ): Promise<DepartmentSummary[]> {
@@ -283,8 +390,8 @@ export async function readDepartmentSummaries(
     [now],
   );
   const stores = await db.query<{ department_slug: string; store_count: number | string }>(
-    `select department_slug, count(distinct retailer_slug)::int as store_count
-       from department_store_offers
+    `select department_slug, count(*)::int as store_count
+       from department_major_stores
       group by department_slug`,
   );
   const storeBySlug = new Map(
