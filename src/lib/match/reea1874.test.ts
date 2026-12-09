@@ -88,7 +88,7 @@ describe("H2 — stored evidence uses the reader's axes keys", () => {
     expect(stored).not.toHaveProperty("screenSize");
     expect(stored).not.toHaveProperty("packSize");
     expect(Object.keys(axesEvidence(variantAxesOf(title))).sort()).toEqual(
-      ["bundle", "capacity", "colour", "count", "job", "model", "pack", "screen", "storage", "vendor"].sort(),
+      ["bundle", "capacity", "colour", "connectivity", "count", "job", "model", "pack", "screen", "stage", "storage", "vendor"].sort(),
     );
   });
 });
@@ -146,5 +146,36 @@ describe("L2 — a screen size does not fold a model token", () => {
     expect(matchAttributes("IdeaPad 5 14 inch").axes.screenSize).toBe("14in");
     expect(matchAttributes("MacBook Air M3 13 inch").axes.screenSize).toBe("13in");
     expect(matchAttributes('Apple MacBook Air 2025 13 6 inch M4').axes.screenSize).toBe("13.6in");
+  });
+});
+
+describe("a formula stage and a wired/wireless build are different models", () => {
+  it("separates two formula stages of one family", () => {
+    const two = matchAttributes("Similac Total Comfort Gold Stage 2 360 g");
+    const three = matchAttributes("Similac Total Comfort Gold Stage 3 360 g");
+    expect(two.axes.stage).toBe("stage2");
+    expect(three.axes.stage).toBe("stage3");
+    expect(two.familyKey).toBe(three.familyKey);
+    expect(sameSkuForCatalog(two, three)).toBe(false);
+  });
+
+  it("separates the wired build from the wireless one", () => {
+    const wired = matchAttributes("ASUS ROG PELTA Core Wired Gaming Headset - Black");
+    const wireless = matchAttributes("ASUS ROG PELTA Wireless Gaming Headset - Black");
+    expect(wired.axes.connectivity).toBe("wired");
+    expect(wireless.axes.connectivity).toBe("wireless");
+    expect(wired.familyKey).toBe(wireless.familyKey);
+    expect(sameSkuForCatalog(wired, wireless)).toBe(false);
+  });
+
+  it("reads a missing connectivity word as unknown, not a conflict", () => {
+    const plain = matchAttributes("ASUS ROG PELTA Gaming Headset");
+    const wireless = matchAttributes("ASUS ROG PELTA Wireless Gaming Headset");
+    expect(plain.axes.connectivity).toBe("");
+    expect(sameSkuForCatalog(plain, wireless)).toBe(true);
+  });
+
+  it("reads the Arabic wireless spelling", () => {
+    expect(matchAttributes("سماعة لاسلكية").axes.connectivity).toBe("wireless");
   });
 });

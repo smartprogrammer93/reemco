@@ -265,6 +265,8 @@ describe("catalog rebuild", () => {
       job_mix: 0,
       count_mix: 0,
       vendor_mix: 0,
+      stage_mix: 0,
+      connectivity_mix: 0,
     });
     expect(await integrityViolations(db)).toEqual({
       capacity_mix: 0,
@@ -276,6 +278,8 @@ describe("catalog rebuild", () => {
       job_mix: 0,
       count_mix: 0,
       vendor_mix: 0,
+      stage_mix: 0,
+      connectivity_mix: 0,
     });
     expect(report.items).toBe(2);
   });
@@ -444,30 +448,42 @@ describe("live over-merges", () => {
       job_mix: 0,
       count_mix: 0,
       vendor_mix: 0,
+      stage_mix: 0,
+      connectivity_mix: 0,
     });
   });
 
-  it("counts screen and pack mixes as separate integrity rows", async () => {
+  it("reports and splits each axis mix on its own", async () => {
     const tv55 = raw("Samsung 55 inch Neo QLED 4K QN70H Smart TV");
     const tv65 = raw("Samsung 65 inch Neo QLED 4K QN70H Smart TV");
     const water12 = raw("Aquafina Water 500ml 12 Bottles");
     const water24 = raw("Aquafina Water 500ml 24 Bottles");
+    const stage2 = raw("Similac Total Comfort Gold Stage 2 360 g");
+    const stage3 = raw("Similac Total Comfort Gold Stage 3 360 g");
+    const wired = raw("ASUS ROG PELTA Core Wired Gaming Headset - Black");
+    const wireless = raw("ASUS ROG PELTA Wireless Gaming Headset - Black");
     const tv55Product = await store(blinkId, tv55);
     await store(quadraId, tv65);
     const water12Product = await store(blinkId, water12);
     await store(luluId, water24);
-    // Force the two joins the gates refuse, so the acceptance SQL has to
-    // report them: a screen mix and a pack mix, not one shared counter.
-    await db.query("update offers set product_id = $1 where retailer_id = $2 and external_id = $3", [
-      tv55Product.productId,
-      quadraId,
-      tv65.externalId,
-    ]);
-    await db.query("update offers set product_id = $1 where retailer_id = $2 and external_id = $3", [
-      water12Product.productId,
-      luluId,
-      water24.externalId,
-    ]);
+    const stage2Product = await store(blinkId, stage2);
+    await store(luluId, stage3);
+    const wiredProduct = await store(blinkId, wired);
+    await store(quadraId, wireless);
+    // Force the joins the gates refuse, so the acceptance SQL has to report
+    // each axis on its own, and the split has to clear every one of them.
+    for (const [productId, retailerId, externalId] of [
+      [tv55Product.productId, quadraId, tv65.externalId],
+      [water12Product.productId, luluId, water24.externalId],
+      [stage2Product.productId, luluId, stage3.externalId],
+      [wiredProduct.productId, quadraId, wireless.externalId],
+    ]) {
+      await db.query("update offers set product_id = $1 where retailer_id = $2 and external_id = $3", [
+        productId,
+        retailerId,
+        externalId,
+      ]);
+    }
     expect(await integrityViolations(db)).toEqual({
       capacity_mix: 0,
       storage_mix: 0,
@@ -478,6 +494,22 @@ describe("live over-merges", () => {
       job_mix: 0,
       count_mix: 0,
       vendor_mix: 0,
+      stage_mix: 1,
+      connectivity_mix: 1,
+    });
+    expect((await splitAxisMixes(db, {})).moved).toBeGreaterThan(0);
+    expect(await integrityViolations(db)).toEqual({
+      capacity_mix: 0,
+      storage_mix: 0,
+      model_mix: 0,
+      screen_mix: 0,
+      pack_mix: 0,
+      bundle_mix: 0,
+      job_mix: 0,
+      count_mix: 0,
+      vendor_mix: 0,
+      stage_mix: 0,
+      connectivity_mix: 0,
     });
   });
 
@@ -527,6 +559,8 @@ describe("live over-merges", () => {
       job_mix: 0,
       count_mix: 0,
       vendor_mix: 0,
+      stage_mix: 0,
+      connectivity_mix: 0,
     };
     expect(report.violations).toEqual(zero);
     expect(await integrityViolations(db)).toEqual(zero);
