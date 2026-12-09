@@ -25,7 +25,13 @@ import { retailerMarkSrc } from "@/lib/results/view";
 import { localizedUpdatedFor } from "@/lib/relative-time";
 import { categoryCopy, fillCategoryCopy, guideFor, kuwaitStorePhrase, productCountLabel, storeCountLabel } from "@/lib/category/copy";
 import type { Locale } from "@/lib/i18n";
-import type { CatalogCategory, CategoryProduct, CategoryRead } from "@/lib/catalog/categories-read";
+import {
+  filterRowOf,
+  type CatalogCategory,
+  type CategoryFilterRow,
+  type CategoryProduct,
+  type CategoryRead,
+} from "@/lib/catalog/categories-read";
 
 export type CategorySort = "relevance" | "price" | "price_desc" | "drop" | "stores";
 
@@ -317,26 +323,26 @@ function toCard(product: CategoryProduct, locale: Locale): CategoryCard {
   };
 }
 
-function matchesFacet(card: CategoryCard, id: string, value: string): boolean {
+function matchesFacet(row: CategoryFilterRow, id: string, value: string): boolean {
   switch (id) {
     case "brand":
-      return card.brand.toLowerCase() === value;
+      return row.brand === value;
     case "store":
-      return card.stores.some((store) => store.name.toLowerCase() === value);
+      return row.stores.includes(value);
     case "storage":
-      return card.storage === value;
+      return row.storage === value;
     case "color":
-      return card.color === value;
+      return row.color === value;
     case "instock":
       return value === "in";
     case "warranty":
-      return value === "official" ? card.official : true;
+      return value === "official" ? row.official : true;
     case "delivery":
-      return value === "today" ? card.deliveryToday : true;
+      return value === "today" ? row.deliveryToday : true;
     case "price": {
       const bucket = PRICE_BUCKETS.find((b) => b.value === value);
       if (!bucket) return true;
-      return card.price >= bucket.min && card.price < bucket.max;
+      return row.price >= bucket.min && row.price < bucket.max;
     }
     default:
       return true;
@@ -344,22 +350,42 @@ function matchesFacet(card: CategoryCard, id: string, value: string): boolean {
 }
 
 function applyFilters(
-  cards: readonly CategoryCard[],
+  rows: readonly CategoryFilterRow[],
   filters: Record<string, string[]>,
-): CategoryCard[] {
+): CategoryFilterRow[] {
   const active = Object.entries(filters).filter(([, values]) => values.length > 0);
-  if (active.length === 0) return [...cards];
-  return cards.filter((card) =>
-    active.every(([id, values]) => values.some((value) => matchesFacet(card, id, value))),
+  if (active.length === 0) return [...rows];
+  return rows.filter((row) =>
+    active.every(([id, values]) => values.some((value) => matchesFacet(row, id, value))),
   );
 }
 
-function countFacet(cards: readonly CategoryCard[], id: string, value: string): number {
-  return cards.filter((card) => matchesFacet(card, id, value)).length;
+function countFacet(rows: readonly CategoryFilterRow[], id: string, value: string): number {
+  return rows.filter((row) => matchesFacet(row, id, value)).length;
+}
+
+function sortRows(rows: readonly CategoryFilterRow[], sort: CategorySort): CategoryFilterRow[] {
+  // The id is the final tiebreak on every sort, so the cumulative slice is
+  // stable and two batches can never overlap or skip a row.
+  const tie = (a: CategoryFilterRow, b: CategoryFilterRow) => a.id.localeCompare(b.id);
+  const sorted = [...rows];
+  switch (sort) {
+    case "price":
+      return sorted.sort((a, b) => a.price - b.price || tie(a, b));
+    case "price_desc":
+      return sorted.sort((a, b) => b.price - a.price || tie(a, b));
+    case "drop":
+      return sorted.sort((a, b) => b.dropPercent - a.dropPercent || tie(a, b));
+    case "stores":
+      return sorted.sort((a, b) => b.storeCount - a.storeCount || a.price - b.price || tie(a, b));
+    default:
+      // "relevance" is the catalog read's own comparison-usefulness order.
+      return sorted;
+  }
 }
 
 function buildFacets(
-  cards: readonly CategoryCard[],
+  rows: readonly CategoryFilterRow[],
   locale: Locale,
   active: Record<string, string[]>,
 ): CategoryFacet[] {
@@ -367,18 +393,17 @@ function buildFacets(
   const facets: CategoryFacet[] = [];
   // Counts are recomputed against the OTHER active facets so an option never
   // advertises a number the grid cannot show.
-  const others = (id: string): CategoryCard[] => {
+  const others = (id: string): CategoryFilterRow[] => {
     const rest = Object.fromEntries(Object.entries(active).filter(([key]) => key !== id));
-    return applyFilters(cards, rest);
+    return applyFilters(rows, rest);
   };
 
   const brands = new Map<string, { label: string; count: number }>();
-  for (const card of others("brand")) {
-    const key = card.brand.toLowerCase();
-    if (!key) continue;
-    const entry = brands.get(key) ?? { label: card.brand, count: 0 };
+  for (const row of others("brand")) {
+    if (!row.brand) continue;
+    const entry = brands.get(row.brand) ?? { label: row.brandLabel, count: 0 };
     entry.count += 1;
-    brands.set(key, entry);
+    brands.set(row.brand, entry);
   }
   if (brands.size > 0) {
     facets.push({
@@ -402,11 +427,11 @@ function buildFacets(
 
   const storages = new Map<string, number>();
   const colors = new Map<string, number>();
-  for (const card of others("storage")) {
-    if (card.storage) storages.set(card.storage, (storages.get(card.storage) ?? 0) + 1);
+  for (const row of others("storage")) {
+    if (row.storage) storages.set(row.storage, (storages.get(row.storage) ?? 0) + 1);
   }
-  for (const card of others("color")) {
-    if (card.color) colors.set(card.color, (colors.get(card.color) ?? 0) + 1);
+  for (const row of others("color")) {
+    if (row.color) colors.set(row.color, (colors.get(row.color) ?? 0) + 1);
   }
   if (storages.size > 1) {
     facets.push({
@@ -432,12 +457,11 @@ function buildFacets(
   }
 
   const stores = new Map<string, { label: string; count: number }>();
-  for (const card of others("store")) {
-    for (const store of card.stores) {
-      const key = store.name.toLowerCase();
-      const entry = stores.get(key) ?? { label: store.name, count: 0 };
+  for (const row of others("store")) {
+    for (const [index, store] of row.stores.entries()) {
+      const entry = stores.get(store) ?? { label: row.storeLabels[index] ?? store, count: 0 };
       entry.count += 1;
-      stores.set(key, entry);
+      stores.set(store, entry);
     }
   }
   if (stores.size > 0) {
@@ -454,15 +478,10 @@ function buildFacets(
   facets.push({
     id: "instock",
     label: copy.facet.instock,
-    options: [
-      { value: "in", label: copy.facet.instock, count: others("instock").length },
-    ],
+    options: [{ value: "in", label: copy.facet.instock, count: others("instock").length }],
   });
 
-  // The catalogue fields the ingesters do not publish yet (P2.2): render the
-  // facet only when at least one served row carries the value, so the rail
-  // never shows a filter with no truth (same rule as Results).
-  const official = others("warranty").filter((card) => card.official).length;
+  const official = others("warranty").filter((row) => row.official).length;
   if (official > 0) {
     facets.push({
       id: "warranty",
@@ -470,7 +489,7 @@ function buildFacets(
       options: [{ value: "official", label: copy.facet.warranty, count: official }],
     });
   }
-  const delivery = others("delivery").filter((card) => card.deliveryToday).length;
+  const delivery = others("delivery").filter((row) => row.deliveryToday).length;
   if (delivery > 0) {
     facets.push({
       id: "delivery",
@@ -479,25 +498,6 @@ function buildFacets(
     });
   }
   return facets;
-}
-
-function sortCards(cards: CategoryCard[], sort: CategorySort): CategoryCard[] {
-  // The id is the final tiebreak on every sort, so the cumulative slice is
-  // stable and two batches can never overlap or skip a row.
-  const tie = (a: CategoryCard, b: CategoryCard) => a.id.localeCompare(b.id);
-  const sorted = [...cards];
-  switch (sort) {
-    case "price":
-      return sorted.sort((a, b) => a.price - b.price || tie(a, b));
-    case "price_desc":
-      return sorted.sort((a, b) => b.price - a.price || tie(a, b));
-    case "drop":
-      return sorted.sort((a, b) => (b.dropPercent ?? 0) - (a.dropPercent ?? 0) || tie(a, b));
-    case "stores":
-      return sorted.sort((a, b) => b.storeCount - a.storeCount || a.price - b.price || tie(a, b));
-    default:
-      return sorted;
-  }
 }
 
 function guideHref(
@@ -523,9 +523,14 @@ function guideHref(
 }
 
 /**
- * Build the category page. `read` is the catalog answer (top products ranked
- * by comparison usefulness); this layer applies the addressable filters,
- * builds facet counts and localises every string with the one server clock.
+ * Build the category page. `read` is the catalog answer for the WHOLE
+ * category (every sellable row, ranked by comparison usefulness); this layer
+ * applies the addressable filters, sorts, builds facet counts and localises
+ * every string with the one server clock.
+ *
+ * The filter/sort/facet passes run over the light rows the read derived once
+ * (not over painted cards), and the full card is built only for the page the
+ * shopper actually sees.
  */
 export function buildCategoryView(
   read: CategoryRead,
@@ -541,13 +546,13 @@ export function buildCategoryView(
     locale === "ar"
       ? (read.category.nameAr ?? surface?.label.ar ?? read.category.nameEn)
       : (read.category.nameEn ?? surface?.label.en ?? slug);
-  const allCards = read.products.map((product) => toCard(product, locale));
-  const filtered = sortCards(applyFilters(allCards, params.filters), params.sort);
-  const facets = buildFacets(allCards, locale, params.filters);
+  const rows = read.filterRows ?? read.products.map(filterRowOf);
+  const filtered = sortRows(applyFilters(rows, params.filters), params.sort);
+  const facets = buildFacets(rows, locale, params.filters);
 
   const stores = new Set<string>();
-  for (const card of filtered) {
-    for (const store of card.stores) stores.add(store.name.trim().toLowerCase());
+  for (const row of filtered) {
+    for (const store of row.stores) stores.add(store);
   }
 
   const updatedMs = read.catalogUpdatedAt ? Date.parse(read.catalogUpdatedAt) : NaN;
@@ -555,7 +560,6 @@ export function buildCategoryView(
     ? localizedUpdatedFor(locale, updatedMs, nowMs)
     : null;
 
-  const guide = guideForView(slug, locale, name, facets, filtered.length > 0 ? filtered : allCards, hrefBase);
   const total = read.total;
   const pageCount = Math.max(1, Math.ceil(filtered.length / CATEGORY_PAGE_SIZE));
   // `page` means "loaded through N", so a shared link reproduces the whole
@@ -563,8 +567,15 @@ export function buildCategoryView(
   const loadedThrough = params.showAll
     ? pageCount
     : Math.min(Math.max(1, params.page), pageCount);
-  const display = filtered.slice(0, loadedThrough * CATEGORY_PAGE_SIZE);
-  const officialAvailable = allCards.some((card) => card.official);
+  const displayRows = filtered.slice(0, loadedThrough * CATEGORY_PAGE_SIZE);
+  const byId = new Map(read.products.map((product) => [product.id, product]));
+  const display: CategoryCard[] = [];
+  for (const row of displayRows) {
+    const product = byId.get(row.id);
+    if (product) display.push(toCard(product, locale));
+  }
+  const guide = guideForView(slug, locale, name, facets, display, hrefBase);
+  const officialAvailable = rows.some((row) => row.official);
 
   return {
     slug,
@@ -598,7 +609,7 @@ export function buildCategoryView(
     officialAvailable,
     countLine: fillCategoryCopy(copy.countLine, {
       // Unfiltered, the line states the category's real catalog total; a filter
-      // narrows it to what the loaded rows can actually show.
+      // narrows it to the filtered set's real size.
       products: productCountLabel(
         Object.values(params.filters).some((values) => values.length > 0)
           ? filtered.length

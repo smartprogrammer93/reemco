@@ -13,6 +13,7 @@
  * the listing and 35.4 s for the 15-category counts.
  */
 import { boundedSet } from "@/lib/bounded-cache";
+import { canonicalFields } from "@/lib/collect/canonical-product";
 import type { CatalogDb } from "@/lib/catalog/db";
 import { CRAWL_SHELF_TTL_MS } from "@/lib/crawl-shelf";
 import { validatedDrops } from "@/lib/catalog/validated-price";
@@ -51,11 +52,36 @@ export interface CategoryProduct {
   wasPriceKwd: string | null;
 }
 
+/** The fields a category page's filters, sorts and facet counts read. Built
+ *  once per read (and shelved with it), so a page view never re-derives them
+ *  for every row: the painted cards are built for the served page only. */
+export interface CategoryFilterRow {
+  id: string;
+  /** Lowercased brand match key, and its display label. */
+  brand: string;
+  brandLabel: string;
+  price: number;
+  storage?: string;
+  color?: string;
+  /** Lowercased store names, and their display labels. */
+  stores: string[];
+  storeLabels: string[];
+  official: boolean;
+  deliveryToday: boolean;
+  storeCount: number;
+  /** Whole-percent validated drop, 0 when none (the "biggest drop" sort). */
+  dropPercent: number;
+}
+
 export interface CategoryRead {
   category: CatalogCategory;
   products: CategoryProduct[];
   /** Products in this category with at least one fresh in-stock offer. */
   total: number;
+  /** One light row per product, in the same ranked order as `products`.
+   *  Always present on a production read; a hand-built fixture may omit it and
+   *  the view derives it. */
+  filterRows?: CategoryFilterRow[];
   /** Newest fresh offer timestamp behind this category (ISO), if any. */
   catalogUpdatedAt: string | null;
 }
@@ -126,6 +152,32 @@ export async function readCategories(
     [options.now.toISOString()],
   );
   return rows.map(categoryOf);
+}
+
+/** The light row the category page filters, sorts and facets on. */
+export function filterRowOf(product: CategoryProduct): CategoryFilterRow {
+  const fields = canonicalFields(product.titleEn);
+  const brandLabel = product.brand?.trim() || fields.brand || "";
+  const price = Number(product.lowestTotalKwd);
+  const was = Number(product.wasPriceKwd);
+  const dropPercent =
+    Number.isFinite(was) && was > price && price > 0
+      ? Math.max(1, Math.round((1 - price / was) * 100))
+      : 0;
+  return {
+    id: product.id,
+    brand: brandLabel.toLowerCase(),
+    brandLabel,
+    price: Number.isFinite(price) && price > 0 ? price : 0,
+    ...(fields.storage ? { storage: fields.storage } : {}),
+    ...(fields.color ? { color: fields.color } : {}),
+    stores: (product.stores ?? []).map((name) => name.trim().toLowerCase()),
+    storeLabels: product.stores ?? [],
+    official: product.official === true,
+    deliveryToday: product.deliveryToday === true,
+    storeCount: product.storeCount,
+    dropPercent,
+  };
 }
 
 /**
@@ -281,27 +333,29 @@ async function loadCategory(
   for (const drop of drops) wasByProduct.set(drop.productId, drop.wasPriceKwd);
 
 
+  const served: CategoryProduct[] = products.rows.map((row) => {
+    const fact = factsByProduct.get(row.id);
+    return {
+      id: row.id,
+      slug: row.slug,
+      titleEn: row.title_en,
+      titleAr: row.title_ar,
+      brand: row.brand,
+      storeCount: row.store_count,
+      offerCount: row.offer_count,
+      lowestTotalKwd: row.lowest_total_kwd,
+      imageUrl: row.image_url,
+      categorySlug: category.slug,
+      stores: fact?.stores ?? [],
+      official: fact?.official === true,
+      deliveryToday: fact?.delivery_today === true,
+      wasPriceKwd: wasByProduct.get(row.id) ?? null,
+    };
+  });
   return {
     category: categoryOf(category),
-    products: products.rows.map((row) => {
-      const fact = factsByProduct.get(row.id);
-      return {
-        id: row.id,
-        slug: row.slug,
-        titleEn: row.title_en,
-        titleAr: row.title_ar,
-        brand: row.brand,
-        storeCount: row.store_count,
-        offerCount: row.offer_count,
-        lowestTotalKwd: row.lowest_total_kwd,
-        imageUrl: row.image_url,
-        categorySlug: category.slug,
-        stores: fact?.stores ?? [],
-        official: fact?.official === true,
-        deliveryToday: fact?.delivery_today === true,
-        wasPriceKwd: wasByProduct.get(row.id) ?? null,
-      };
-    }),
+    products: served,
+    filterRows: served.map(filterRowOf),
     total: category.total,
     catalogUpdatedAt: category.updated_at
       ? category.updated_at instanceof Date
