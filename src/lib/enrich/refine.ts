@@ -61,7 +61,7 @@ const FASHION: readonly RefineRule[] = [
   rule("watches-jewellery", /\b(jewellery|jewelry|earrings?|necklaces?|bracelets?|rings?|watch(?:es)?|body jewellery)\b|ساعة|سوار|قلادة/i),
   rule("fashion-kids", /\b(kids?|boys?|girls?|childrens?|baby|infant|toddler)\b/i),
   rule("fashion-men", /\b(mens?|men|gentlemen|gents)\b/i),
-  rule("fashion-women", /\b(womens?|women|ladies|lady|dress(?:es)?|skirts?|blouses?|abayas?|jalabiyas?|lingerie|sleepwear|jumpsuits?|playsuits?)\b/i),
+  rule("fashion-women", /\b(womens?|women|ladies|lady|dress(?:es)?|skirts?|blouses?|abayas?|jalibiyas?|jalabiyas?|lingerie|sleepwear|jumpsuits?|playsuits?|t shirts?|tshirts?|tops?|tanks?|tank tops?|shirts?|blouses?|pants?|trousers?|jeans|shorts?|jackets?|coats?|sweaters?|knitwear|hoodies?|sweatshirts?|leggings?|socks?|tights?|underwear|swimwear|sportswear)\b/i),
 ];
 
 const BEAUTY: readonly RefineRule[] = [
