@@ -2,9 +2,9 @@
  * REEA-807 — dead-link smoke over LIVE offer URLs, recorded as aggregate
  * counters (no PII, nothing per-URL stored).
  *
- * Pulls the converged live snapshot for a couple of fixture queries from this
- * site's OWN results feed (/api/results-followup — the same single live
- * fan-out the results page runs, never a bundled catalog), samples a bounded
+ * Pulls the catalog offer population for a couple of fixture queries from this
+ * site's OWN catalog search (/api/catalog/search — the catalog-first source
+ * the results page paints, no request-path retailer scrape), samples a bounded
  * set of outbound offer URLs per retailer, checks them politely (per-host
  * identity, per-host pacing, per-URL timeout), and POSTs the aggregate
  * outcome to /api/metrics/link-smoke so it lands in the weekly PM snapshot.
@@ -21,7 +21,7 @@
  *             missed timer still gets a run that day.
  *   SELECTION 6 broad queries/day drawn from a 12-query rotating pool
  *             (UTC-day rotation, LINK_SMOKE_QUERY_POOL) and read LIVE from
- *             /api/results-followup — the same converged fan-out the results
+ *             /api/catalog/search — the catalog offer population the results
  *             page paints — so the sample is the rendered offer-link
  *             population, never a static URL list. Max 8 links per retailer
  *             and max 96 links per run, spread round-robin across retailers so
@@ -121,6 +121,8 @@ const DAILY_FLOOR = intEnv("LINK_SMOKE_DAILY_FLOOR", 46, 1, 500);
 /** Bounded extra feed queries used to reach the daily floor (see below). */
 const TOPUP_MAX_QUERIES = intEnv("LINK_SMOKE_TOPUP_MAX_QUERIES", 6, 0, 12);
 const SAMPLING_TIMEOUT_MS = intEnv("LINK_SMOKE_SAMPLING_TIMEOUT_MS", 22_000, 5_000, 45_000);
+/** Catalog search page size for the offer sample (the API's cap is 200). */
+const SAMPLE_LIMIT = intEnv("LINK_SMOKE_SAMPLE_LIMIT", 50, 1, 200);
 const PAUSE_MS = Math.max(0, Number(process.env.LINK_SMOKE_PAUSE_MS) || 300);
 const CHALLENGE_BACKOFF_MS = Math.max(0, Number(process.env.LINK_SMOKE_CHALLENGE_BACKOFF_MS) || 5_000);
 const TRANSIENT_BACKOFF_MS = Math.max(0, Number(process.env.LINK_SMOKE_TRANSIENT_BACKOFF_MS) || 2_000);
@@ -387,26 +389,19 @@ export async function checkQueueWithPacing(items, deps = {}) {
   return results;
 }
 
-/** Live snapshot for one fixture query — the site's own converged fan-out.
+/** Live snapshot for one fixture query — the catalog's own offer population.
  *
- * REEA-922 fix 2/2 — ONE retry when the feed answers nothing useful. The
- * route answers `null` while a cold cross-worker run is still converging (its
- * bounded wait can expire before the chain lands), and an immediate repeat
- * rides that run's memo/registration and answers in full — observed live
- * 2026-09-14: a cold follow-up call waited out its 8 s window for "iphone"
- * and returned null (0 offers sampled for the whole fixture query), while the
- * immediate repeat answered 50 offers. A single-shot sampling fetch starves
- * the sample exactly when the feed is slow-but-healthy; the retry keeps the
- * smoke's pacing polite (one pause, still one bounded fetch pair per query).
+ * REEA-1897 — the retired `/api/results-followup` live fan-out is gone. The
+ * catalog search is the catalog-first source the results page paints, so the
+ * sample is the same offer population without a request-path retailer scrape.
+ * The single retry stays: a cold catalog read can answer an empty list while a
+ * rebuild swaps the grouping.
  */
 async function collectOffers(query, opts = {}) {
   const base = (opts.base ?? BASE).replace(/\/$/, "");
   const fetchImpl = opts.fetchImpl ?? fetch;
-  // REEA-1252 — the follow-up feed waits up to LIVE_SEARCH_BUDGET_MS (16 s) for
-  // a cold cross-worker run to converge; the old 10 s ceiling aborted it and
-  // starved the whole query. The sampling wait must sit ABOVE that budget.
   const timeoutMs = opts.timeoutMs ?? SAMPLING_TIMEOUT_MS;
-  const url = `${base}/api/results-followup?q=${encodeURIComponent(query)}`;
+  const url = `${base}/api/catalog/search?q=${encodeURIComponent(query)}&limit=${SAMPLE_LIMIT}`;
   for (let attempt = 0; attempt < 2; attempt++) {
     if (attempt > 0) await (opts.sleep ?? sleep)(1500);
     try {
@@ -424,14 +419,18 @@ async function collectOffers(query, opts = {}) {
       const out = [];
       for (const p of products) {
         for (const o of Array.isArray(p?.offers) ? p.offers : []) {
-          if (typeof o?.url === "string" && typeof o?.merchant === "string" && /^https?:\/\//.test(o.url)) {
-            out.push({ merchant: o.merchant, url: o.url });
+          if (
+            typeof o?.sourceUrl === "string" &&
+            typeof o?.retailerName === "string" &&
+            /^https?:\/\//.test(o.sourceUrl)
+          ) {
+            out.push({ merchant: o.retailerName, url: o.sourceUrl });
           }
         }
       }
       if (out.length > 0 || attempt === 1) return out;
     } catch (e) {
-      console.log(`WARN followup fetch failed for "${query}": ${e?.message ?? e}`);
+      console.log(`WARN catalog search failed for "${query}": ${e?.message ?? e}`);
     }
   }
   return [];

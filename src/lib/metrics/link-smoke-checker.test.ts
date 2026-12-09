@@ -320,7 +320,7 @@ describe("REEA-1252 sample selection (the sample is a population slice, not a fi
 
     const fakeFetch = async (url: string) => {
       const s = String(url);
-      if (s.includes("/api/results-followup")) {
+      if (s.includes("/api/catalog/search")) {
         const q = new URL(s).searchParams.get("q") ?? "";
         feedCalls.push(q);
         // Thin categories yield 5 offers; the rest of the pool yields 20.
@@ -329,7 +329,7 @@ describe("REEA-1252 sample selection (the sample is a population slice, not a fi
           ok: true,
           json: async () => ({
             products: Array.from({ length: n }, (_, i) => ({
-              offers: [{ merchant: `M${i % 4}`, url: `https://offer.example/${q}/${i}` }],
+              offers: [{ retailerName: `M${i % 4}`, sourceUrl: `https://offer.example/${q}/${i}` }],
             })),
           }),
         };
@@ -363,12 +363,12 @@ describe("REEA-1252 sample selection (the sample is a population slice, not a fi
     const feedCalls: string[] = [];
     const fakeFetch = async (url: string) => {
       const s = String(url);
-      if (s.includes("/api/results-followup")) {
+      if (s.includes("/api/catalog/search")) {
         feedCalls.push(s);
         return {
           ok: true,
           json: async () => ({
-            products: [{ offers: [{ merchant: "M", url: "https://offer.example/only" }] }],
+            products: [{ offers: [{ retailerName: "M", sourceUrl: "https://offer.example/only" }] }],
           }),
         };
       }

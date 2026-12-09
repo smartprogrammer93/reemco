@@ -7,7 +7,7 @@
 #
 # SAMPLE RULE (see scripts/dead-link-smoke.mjs header for the full statement):
 # 6 broad queries/day from a 12-query UTC-day-rotated pool, offers read LIVE
-# from /api/results-followup (the rendered results/PDP offer population), max 8
+# from /api/catalog/search (the catalog offer population), max 8
 # links per retailer, max 96 links per run, spread round-robin across retailers.
 # If the rotated day plans under the 46/run floor the script tops up from the
 # remaining pool queries (bounded), so a thin day cannot under-fill the week.
