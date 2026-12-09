@@ -837,7 +837,7 @@ export function resetChipShelf(): void {
 
 async function departmentServedCounts(
   db: CatalogDb,
-  query: SearchQuery,
+  rawQuery: string,
   now: Date,
   rawCounts: readonly DepartmentCount[],
 ): Promise<DepartmentCount[]> {
@@ -848,7 +848,10 @@ async function departmentServedCounts(
     dbId = nextChipDbId++;
     chipDbIds.set(db as object, dbId);
   }
-  const key = `${dbId}|${query.normalized}|${candidates.map((entry) => entry.department).sort().join(",")}`;
+  // The shelf key is the shopper's own query text, not the store-stripped
+  // remainder: "lulu rice" and "rice" are different chip rows, and a key on the
+  // remainder would hand one the other's counts.
+  const key = `${dbId}|${normalizeQueryText(rawQuery)}|${candidates.map((entry) => entry.department).sort().join(",")}`;
   const nowMs = Date.now();
   const hit = chipShelf.get(key);
   if (hit && nowMs - hit.at <= CHIP_SHELF_MAX_MS) return hit.chips;
@@ -856,13 +859,15 @@ async function departmentServedCounts(
   const counted = await Promise.all(
     candidates.map(async (entry) => {
       try {
+        // The chip link carries the shopper's query verbatim, so the count is
+        // read with the same text (a named store resolves to the same scope).
         const result = await searchCatalog(db, {
-          query: query.raw,
+          query: rawQuery,
           now,
           dept: entry.department,
           limit: SEARCH_RESULT_LIMIT,
         });
-        const count = servedCardCount(catalogSnapshot(result), query.raw, false, now.getTime());
+        const count = servedCardCount(catalogSnapshot(result), rawQuery, false, now.getTime());
         return { department: entry.department, count };
       } catch {
         return { department: entry.department, count: 0 };
@@ -985,11 +990,15 @@ export async function searchCatalog(
     // numbers this page cannot show.
     dept === null && storeValue === "" && rawCounts.length > 0
       ? await clock.run("departments", () =>
-          departmentServedCounts(db, query, now, rawCounts).catch(() => []),
+          departmentServedCounts(db, options.query, now, rawCounts).catch(() => []),
         )
       : [];
+  // The coverage count belongs to the query-less store scope (a department
+  // page's store chip). A search inside a store, or a query that names one,
+  // must state the search count: "lulu rice" opened 12,953 (Lulu's whole
+  // grocery catalogue) over 191 rice cards.
   let storeProductTotal: number | null = null;
-  if (scopedRetailer && dept !== null) {
+  if (scopedRetailer && dept !== null && storeValue !== "" && retailer?.storeOnly) {
     storeProductTotal = await clock.run("departments", () =>
       readDepartmentStoreProductCount(db, dept, scopedRetailer.slug).catch(() => null),
     );

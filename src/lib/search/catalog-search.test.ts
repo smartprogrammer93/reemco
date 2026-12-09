@@ -14,7 +14,7 @@ import { refreshDepartmentStores } from "@/lib/catalog/departments-read";
 import { searchCatalog } from "./catalog-search";
 import { catalogSnapshot } from "./catalog-results";
 import { buildSearchQuery } from "./query";
-import { buildResultsView, parseResultsParams } from "@/lib/results/view";
+import { buildResultsView, filtersForDepartment, parseResultsParams } from "@/lib/results/view";
 
 const NOW = new Date("2026-12-06T12:00:00Z");
 
@@ -281,6 +281,41 @@ describe("catalog search", () => {
     expect(buildSearchQuery("nivea cream")).toMatchObject({ intent: "brand", brand: "Nivea" });
     expect(buildSearchQuery("ps5")).toMatchObject({ intent: "model" });
     expect(buildSearchQuery("غسالة").resolved).toBe("washing machine");
+  });
+
+  it("does not advertise a filtered count on a chip it opens unfiltered", async () => {
+    // The board's case: /results?q=samsung&storage=256 GB advertised Electronics
+    // 121 while the chip link kept storage=256 GB and opened 0. A department
+    // chip drops every active filter, and its count is the served card count of
+    // that same unfiltered scoped read.
+    const result = await searchCatalog(catalog.db, { query: "iphone 17 pro", now: NOW });
+    const chip = result.departments.find((entry) => entry.slug === "electronics");
+    expect(chip).toBeDefined();
+    const scoped = await searchCatalog(catalog.db, {
+      query: "iphone 17 pro",
+      now: NOW,
+      dept: "electronics",
+    });
+    const page = buildResultsView(
+      catalogSnapshot(scoped),
+      parseResultsParams({ q: "iphone 17 pro", dept: "electronics" }, false),
+      "en",
+      NOW.getTime(),
+    );
+    expect(chip!.count).toBe(page.total);
+    expect(chip!.count).toBeGreaterThan(0);
+    // The All surface keeps the shopper's filters; the switch drops them.
+    const active = { storage: ["256 GB"] };
+    expect(filtersForDepartment(active, "electronics")).toEqual({});
+    expect(filtersForDepartment(active, null)).toEqual(active);
+    const filteredAll = buildResultsView(
+      catalogSnapshot(result),
+      parseResultsParams({ q: "iphone 17 pro", storage: "256 GB" }, false),
+      "en",
+      NOW.getTime(),
+    );
+    expect(filteredAll.activeFilters.storage).toEqual(["256 GB"]);
+    expect(filteredAll.total).toBeLessThanOrEqual(chip!.count);
   });
 
   it("still stamps every served card with its image, store count and validated drop", async () => {
@@ -841,6 +876,26 @@ describe("department chips, prediction and store scope", () => {
     );
     expect(view.total).toBeGreaterThan(0);
     expect(view.scopeProductTotal).toBe(result.products.length);
+  });
+
+  it("states the search count when a query runs inside a store", async () => {
+    // "lulu rice" opened 12,953 (Lulu's whole grocery catalogue) over 191 rice
+    // cards: the coverage count belongs to the query-less store chip page.
+    await refreshDepartmentStores(catalog.db, new Date(Date.now() + 60 * 60 * 1000));
+    const named = await searchCatalog(catalog.db, {
+      query: "lulu rice",
+      now: NOW,
+      dept: "groceries",
+    });
+    expect(named.retailer?.slug).toBe("lulu");
+    expect(named.storeProductTotal).toBeNull();
+    const chipPage = await searchCatalog(catalog.db, {
+      query: "",
+      now: NOW,
+      dept: "groceries",
+      store: "lulu",
+    });
+    expect(chipPage.storeProductTotal).toBe(chipPage.products.length);
   });
 
   it("parses the department's own spec facets from the URL", () => {
