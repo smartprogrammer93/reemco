@@ -511,3 +511,56 @@ h1,h2,h3,h4,p { margin: 0; }
 /* Arabic labels inside a Latin page use the Arabic face so the joins shape */
 .langpill[lang="ar"], .footer .settings a[lang="ar"] { font-family: "IBM Plex Sans Arabic", sans-serif; }
 html[lang="ar"] .footer .settings a { font-family: "IBM Plex Sans Arabic", sans-serif; }
+
+/* ------------------------------------------------- store marks (REEA-1894)
+ * The real files in public/stores. Wordmarks keep their 132 x 36 box; tiles
+ * are 128 px and render at 16-64 px. Nothing is stretched. */
+.slogo { object-fit: contain; max-width: 96px; display: block; }
+.slogo.on-dark { filter: none; }
+.smark { width: 20px; height: 20px; object-fit: contain; border-radius: 6px; background: #fff; }
+.storemini { background: #fff; border: 1px solid var(--line); overflow: hidden; }
+.storemini .smark { width: 100%; height: 100%; border-radius: 0; }
+.strip .store img { max-height: 34px; max-width: 100%; object-fit: contain; }
+.offerrow .store .logo img { max-height: 36px; max-width: 88px; object-fit: contain; }
+
+.pagetitle { font-size: 30px; font-weight: 600; letter-spacing: -0.6px; margin: 0; }
+.pagesub { font-size: 14px; color: var(--subtle); max-width: 62ch; margin-block-start: 8px; }
+.sechead { display: flex; align-items: baseline; justify-content: space-between; gap: 16px; margin-block-end: 4px; }
+.sechead h2 { font-size: 21px; font-weight: 600; letter-spacing: -0.3px; margin: 0; }
+.sechead span { font-size: 12px; color: var(--subtle); max-width: 58ch; text-align: end; }
+.secnote { font-size: 12px; color: var(--subtle); margin-block: 4px 16px; max-width: 78ch; }
+.subhead { font-size: 16px; font-weight: 600; margin-block: 22px 10px; }
+
+.sheetgrid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.sheetcard { border: 1px solid var(--line); border-radius: var(--r-md); padding: 10px; background: var(--surface); }
+.sheethead { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
+.sheethead b { font-size: 12px; font-weight: 600; }
+.sheethead span { font-size: 10px; color: var(--subtle); }
+.tilerow, .wordrow { display: flex; align-items: center; gap: 8px; padding: 8px; border-radius: 8px; margin-block-start: 6px; min-height: 44px; }
+.tilerow.on-white, .wordrow.on-white { background: #fff; border: 1px solid var(--line); }
+.tilerow.on-grey { background: var(--sand-100); }
+.wordrow.on-dark { background: #1B1614; }
+.tilerow img { display: block; }
+.wordrow img { max-height: 28px; }
+
+.grid.cards { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.offers { display: flex; flex-direction: column; gap: 10px; }
+
+.storehero { border: 1px solid var(--line); border-radius: var(--r-lg); background: var(--surface); padding: 16px; display: flex; flex-wrap: wrap; align-items: center; gap: 14px; box-shadow: var(--e1); }
+.storebrand { display: flex; align-items: center; gap: 12px; }
+.storebrand img { width: 64px; height: 64px; border-radius: 14px; background: #fff; border: 1px solid var(--line); }
+.storebrand h2 { font-size: 20px; font-weight: 600; margin: 0; }
+.storebrand .muted { font-size: 12px; color: var(--subtle); margin: 2px 0 0; display: flex; align-items: center; gap: 4px; }
+.storelogo { margin-inline-start: auto; }
+.storefacts { display: flex; flex-wrap: wrap; gap: 6px; width: 100%; }
+
+@media (min-width: 768px) {
+  .sheetgrid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .grid.cards { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .pagetitle { font-size: 40px; }
+}
+@media (max-width: 767px) {
+  .sechead { flex-direction: column; gap: 4px; }
+  .sechead span { text-align: start; }
+  .storelogo { margin-inline-start: 0; }
+}

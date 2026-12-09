@@ -1,7 +1,7 @@
 /* Screen designs: Home, Results, Product, Category, Deals, plus the component
  * specimen sheet. Each builder is layout-only and consumes the shared tokens. */
 
-import { icon, money, esc, productArt, storeLogo, storeMark, categoryArt, stores } from "./assets.js";
+import { icon, money, esc, productArt, storeLogo, storeMark, categoryArt, stores, HOME_STORES } from "./assets.js";
 import {
   header, freshness, footer, priceTag, storeBadge, productCard, dealCard,
   categoryTile, chart, offerRow, variantPicker, alertButton, emptyState,
@@ -10,7 +10,7 @@ import {
 
 const page = (lang, t, body, extraClass = "") => `
 <div class="page ${extraClass}" dir="${lang === "ar" ? "rtl" : "ltr"}">
-${header(lang, t)}${freshness(t)}${body}${footer(t, lang)}
+${header(lang, t)}${freshness(t)}${body}${footer(t)}
 </div>`;
 
 /* ------------------------------------------------------------------- HOME */
@@ -23,7 +23,7 @@ export function home(lang, t) {
     <img src="${productArt(r[2], r[3], r[4])}" alt="" loading="lazy">
     <span class="tp"><strong>${r[0]}</strong><span class="numeric">${r[1]}</span></span>
     <span class="muted">${icon("chevronRight", 18)}</span></a>`).join("");
-  const storeStrip = stores.map((s) => `<span class="store">${storeLogo(s.slug)}</span>`).join("");
+  const storeStrip = HOME_STORES.map((slug) => stores.find((x) => x.slug === slug)).map((s) => `<span class="store">${storeLogo(s.slug)}</span>`).join("");
   const steps = h.steps.map((s, i) => `<div class="step"><div class="n numeric">${i + 1}</div><h3>${s[0]}</h3><p>${s[1]}</p></div>`).join("");
 
   return page(lang, t, `
