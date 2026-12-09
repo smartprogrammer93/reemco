@@ -993,6 +993,16 @@ export async function rematchCatalog(
       [STATE_ID, MATCHER_VERSION, JSON.stringify(report), items, chunks],
     );
     log("rebuild-done", { before, after, items, skipped, errors, violations, autoResolved, reResolved: delta.items });
+    // The pass just wrote every offer's evidence from its own payload, so the
+    // one-time re-stamp has nothing left to do: mark it complete instead of
+    // making the next worker start scan 310k rows again.
+    await db.query(
+      `insert into matcher_state (id, version, ran_at, report)
+       values ($1, $2, now(), $3::jsonb)
+       on conflict (id) do update
+         set version = excluded.version, ran_at = now(), report = excluded.report`,
+      [RESTAMP_STATE_ID, AXIS_PARSER_VERSION, JSON.stringify({ scanned: items, updated: items })],
+    );
     return report;
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
