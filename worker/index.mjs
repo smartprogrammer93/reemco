@@ -131,15 +131,28 @@ const [
  * reassigns offers between products with plain SQL, so the aggregates written
  * by the ingest path no longer describe the catalog; readers rank by them.
  */
-async function rebuildProductStats(db, log) {
+async function rebuildProductStats(db, log, attempts = 3) {
   const started = Date.now();
-  try {
-    await refreshAllProductStats(db);
-    log("product-stats-rebuilt", { ms: Date.now() - started });
-  } catch (error) {
-    // Derived data: a failed rebuild must not stop the worker. The next ingest
-    // write repairs the products it touches.
-    log("product-stats-rebuild-failed", { error: error instanceof Error ? error.message : String(error) });
+  for (let attempt = 1; attempt <= attempts; attempt++) {
+    try {
+      await refreshAllProductStats(db);
+      log("product-stats-rebuilt", { ms: Date.now() - started, attempt });
+      return;
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      // Ingest refreshes the aggregates of the products it writes inside its
+      // own transaction while this rebuild takes locks across the table, so
+      // Postgres can pick this statement as the deadlock victim. The rebuild is
+      // idempotent: back off and run it again rather than leave the ranking
+      // stale. Anything else is derived data — log it and let the next ingest
+      // write repair the products it touches.
+      if (attempt < attempts && /deadlock/i.test(message)) {
+        await new Promise((resolve) => setTimeout(resolve, 2000));
+        continue;
+      }
+      log("product-stats-rebuild-failed", { error: message, attempt });
+      return;
+    }
   }
 }
 
@@ -365,16 +378,18 @@ async function main() {
   const imageEgressMap = imageEgress(sources);
   const imageConcurrencyMap = imageConcurrency(sources);
   const imageFetchMap = imageFetchModes(sources);
-  // Store-wide delivery, payment and warranty rules the retailers publish,
-  // applied to offers stored before the rule was recorded. Sweeps keep them
-  // current from here on; this closes the gap without waiting a day.
-  const backfilled = await backfillCommercialPolicies(db, sources);
-  log("commercial-policy-backfilled", { offers: backfilled });
-
-  // REEA-1846 — placeholder prices and implausible offers are withheld from
-  // every shopper surface. This re-run covers the catalog stored before the
-  // rules; sweeps apply the same rules to new offers.
-  log("price-rules-backfilled", await backfillPriceRules(db, sources));
+  // Store-wide delivery, payment and warranty rules the retailers publish, and
+  // the price rules that withhold placeholder or implausible offers. Both are
+  // applied to offers stored before the rule was recorded; every sweep applies
+  // the same rules to the offers it writes, so this closes the gap without
+  // waiting a day. Each pass is idempotent, so the daemon runs them beside the
+  // queue (catalogTask below) instead of holding the first claim for ~30 s.
+  const backfillCatalog = async () => {
+    log("commercial-policy-backfilled", { offers: await backfillCommercialPolicies(db, sources) });
+    log("price-rules-backfilled", await backfillPriceRules(db, sources));
+  };
+  // One-shot modes exit, so they have no queue to start while the backfills run.
+  if (mode !== "") await backfillCatalog();
 
   if (mode === "--check") {
     log("db-ok", { sources: sources.length });
@@ -459,6 +474,20 @@ async function main() {
   process.on("SIGTERM", () => stop("SIGTERM"));
   process.on("SIGINT", () => stop("SIGINT"));
 
+  // Startup work that does not gate the queue. The policy and price-rule
+  // backfills over the stored offers, then the derived per-product aggregates:
+  // a job applies the same rules to every offer it writes and repairs the
+  // aggregates of the products it touches, so the queue can claim while these
+  // run. On the 185k-offer catalog they used to hold the first claim ~30 s.
+  const catalogTask = (async () => {
+    try {
+      await backfillCatalog();
+      await rebuildProductStats(db, log);
+    } catch (error) {
+      log("catalog-backfill-failed", { error: error instanceof Error ? error.message : String(error) });
+    }
+  })();
+
   // P1.6 — the image job runs CONCURRENTLY with the ingest queue, not after
   // it. It also starts BEFORE the catalog rebuild and the clearance solve: a
   // deploy that restarts this worker costs a minute or more of startup, and a
@@ -494,13 +523,6 @@ async function main() {
     }
   })();
 
-  // REEA-1845 — the per-product aggregates are derived, and a worker start is
-  // the point where the catalog's rules may have changed under them (the price
-  // rules above, a new matcher version). Rebuild them before the ingest loop:
-  // every shopper surface ranks by this table. It is one set-based statement,
-  // not the hours-long matcher pass below.
-  await rebuildProductStats(db, log);
-  log("worker-started", { sources: sources.length });
   // A retailer that moved its image CDN left earlier rows failed on a host
   // that no longer resolves; put those rows back in the queue once. The fetch
   // uses the live host, and the stored `source_url` keeps matching the card.
@@ -516,13 +538,13 @@ async function main() {
   // A deploy kills the previous worker mid-batch; its 15-minute claim leases
   // would keep the queue locked through every following restart.
   log("image-claims-released", { rows: await releaseOrphanedImageClaims(db) });
-  imageCookies = await imageClearanceCookies(db, sources);
   // This process is the only long-running ingest worker, so a `running` run or
   // job here was left by a killed predecessor. Close the run as partial so
   // /admin/ingest shows a finished run with its counters instead of one frozen
   // forever, and release the job now instead of waiting out its 30-minute lock.
   log("orphaned-runs-closed", { runs: await closeOrphanedRuns(db) });
   log("orphaned-jobs-released", { jobs: await releaseOrphanedJobs(db) });
+  log("worker-started", { sources: sources.length });
   const sender = alertSender();
   heartbeat({ state: "idle" });
 
@@ -534,6 +556,9 @@ async function main() {
   // re-resolves the offers that arrived while it ran.
   const rematchTask = (async () => {
     try {
+      // The rules and aggregates from the startup backfills must be in place
+      // before the matcher re-resolves offers against them.
+      await catalogTask;
       // Repair the stored evidence BEFORE the long re-resolution. The rebuild
       // takes hours, but every reader (the integrity SQL, the split, the twin
       // repair, the audit) must see axesOf() keys now, and the axis mixes must
@@ -740,6 +765,7 @@ async function main() {
     }
   }
 
+  await catalogTask;
   await imageTask;
   await enrichmentTask;
   await rematchTask;
