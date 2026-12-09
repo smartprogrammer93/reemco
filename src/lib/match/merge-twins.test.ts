@@ -202,6 +202,23 @@ describe("mergeTitleTwins", () => {
     expect(result.merged).toBe(0);
   });
 
+  it("does not fold identical titles across two GTINs", async () => {
+    const a = await seedRow(xciteId, "Aquafina Water 500ml 12 Bottles", "x-1");
+    const b = await seedRow(astoreId, "Aquafina Water 500ml 12 Bottles", "a-1");
+    await db.query(
+      `insert into product_identities (product_id, kind, value, normalized)
+       values ($1, 'gtin', '6291100123453', '6291100123453'),
+              ($2, 'gtin', '6291100999999', '6291100999999')`,
+      [a, b],
+    );
+    const result = await mergeTitleTwins(db);
+    expect(result.merged).toBe(0);
+    const { rows } = await db.query<{ n: number }>(
+      "select count(*)::int as n from products where status = 'active'",
+    );
+    expect(rows[0].n).toBe(2);
+  });
+
   it("does not fold a different colour", async () => {
     await seedRow(xciteId, 'Apple iPhone 17 Pro 6.3" 256 GB - Cosmic Orange', "x-1");
     await seedRow(astoreId, 'Apple iPhone 17 Pro 6.3" 256 GB - Deep Blue', "a-1");

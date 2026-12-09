@@ -68,16 +68,18 @@ async function existingPending(db: CatalogDb, entry: ReviewEntry): Promise<strin
     );
     if (rows[0]) return rows[0].id;
   }
-  // A price outlier is one queue row per product: the same product can be
-  // joined by several listings that each look far below the median.
+  // A price outlier is one queue row per OFFER (product + retailer): two
+  // stores can each be implausible for different reasons, and accepting one
+  // row must release only the offer it is about.
   if (entry.kind === "price_outlier") {
     const { rows } = await db.query<{ id: string }>(
       `select id from review_queue
         where status = 'pending' and kind = 'price_outlier' and product_id = $1
+          and retailer_id is not distinct from $2::uuid
         limit 1`,
-      [entry.productId],
+      [entry.productId, entry.retailerId ?? null],
     );
-    if (rows[0]) return rows[0].id;
+    return rows[0]?.id ?? null;
   }
   const existing = await db.query<{ id: string }>(
     `select id from review_queue
@@ -131,9 +133,16 @@ export async function autoResolveRuleDecided(db: CatalogDb): Promise<number> {
   const { rows } = await db.query<{ count: number }>(
     `with resolved as (
        update review_queue
-          set status = 'accepted', decided_by = 'rules', decided_at = now()
+          -- A conflict the rules decided is "kept apart", not a merge: mark it
+          -- rejected so the admin audit trail cannot claim a merge that never
+          -- happened. A conflict the matcher could not decide (several
+          -- candidates would fold, or the adjudicator refused them all) is
+          -- tagged without ruleDecided and stays pending for a human.
+          set status = case when kind = 'conflict' then 'rejected' else 'accepted' end,
+              decided_by = 'rules', decided_at = now()
         where status = 'pending'
           and kind in ('variant', 'conflict', 'new_brand')
+          and (kind <> 'conflict' or evidence->>'ruleDecided' = 'true')
         returning 1
      )
      select count(*)::int as count from resolved`,

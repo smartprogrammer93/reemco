@@ -101,7 +101,7 @@ export async function storeRawProduct(
       { retailerId: options.retailerId, runId: options.runId, adjudicator: options.adjudicator },
       raw,
     );
-    const productId = resolved.productId;
+    let productId = resolved.productId;
     const created = resolved.created;
     const matched = resolved.matched;
 
@@ -167,6 +167,11 @@ export async function storeRawProduct(
     const stockChanged = prior ? prior.in_stock !== raw.inStock : true;
     const availabilityChanged = prior ? prior.price_available !== priceAvailable : true;
 
+    // Serialise with the twin-merge repair: it locks both product rows in its
+    // transaction, so this lock either precedes the merge (its offer is then
+    // moved) or follows it (the status re-check below catches the archive).
+    await tx.query("select id from products where id = $1 for update", [productId]);
+
     let offerId: string;
     let offerCreated = false;
     if (prior) {
@@ -226,6 +231,29 @@ export async function storeRawProduct(
       );
       offerId = inserted.rows[0].id;
       offerCreated = true;
+    }
+
+    // A concurrent repair may have archived the row between resolve and this
+    // write. Re-check after the write and, when it did, resolve again against
+    // the live catalog (which now holds the surviving owner) and move the
+    // offer there, so it is never stranded on an archived product.
+    const stillActive = await tx.query<{ status: string }>(
+      "select status from products where id = $1",
+      [productId],
+    );
+    if (stillActive.rows[0]?.status !== "active") {
+      const again = await resolveCatalogProduct(
+        tx,
+        { retailerId: options.retailerId, runId: options.runId, adjudicator: options.adjudicator },
+        raw,
+      );
+      if (again.productId !== productId) {
+        productId = again.productId;
+        await tx.query("update offers set product_id = $1, updated_at = now() where id = $2", [
+          productId,
+          offerId,
+        ]);
+      }
     }
 
     // A placeholder observation is not a price point: it is stored on the

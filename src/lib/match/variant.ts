@@ -44,11 +44,13 @@ const SCREEN_RE = /(\d{1,2}(?:\.\d+)?)\s*(?:[-–]\s*)?(?:inch(?:es)?|in\b(?!\s*
 const WATCH_CASE_RE = /\b(\d{2})\s*mm\b/i;
 const WATCH_RE = /\bwatch/i;
 
-/** Pack counts: `2 x 400 ml`, `pack of 3`, `24 tablets`, `24's`. */
-const PACK_MULTIPLIER_RE = /(?:pack\s+of\s+)?(\d{1,3})\s*[x×]\s*\d+(?:\.\d+)?\s*(?:ml|l|g|kg|cl)\b/i;
-const PACK_OF_RE = /\bpack\s+of\s+(\d{1,3})\b/i;
-const PACK_COUNT_RE = /(\d{1,3})\s*(?:pcs|pieces|tablets|tabs|sheets|count)\b/i;
-const PACK_APOSTROPHE_RE = /(\d{1,3})'s\b/i;
+/** Pack counts: `2 x 400 ml`, `pack of 3`, `24 tablets`, `12 Bottles`,
+ *  `6 Pack`, `(2 pack)`, `52 Diapers`, `24's`. */
+const PACK_MULTIPLIER_RE = /(?<![\d.,])(\d{1,4})\s*[x×]\s*\d+(?:\.\d+)?\s*(?:ml|l|g|kg|cl|oz)\b/i;
+const PACK_OF_RE = /\bpack\s+of\s+(\d{1,4})\b/i;
+const PACK_COUNT_RE =
+  /(?<![\d.,])(\d{1,4})\s*(?:pcs|pieces?|tablets?|tabs?|sheets?|count|packs?|bottles?|bags?|diapers?|boxes?|box|rolls?|pods?|sachets?|cans?)\b/i;
+const PACK_APOSTROPHE_RE = /(?<![\d.,])(\d{1,4})'s\b/i;
 
 /** A second product introduced after "with": a device noun, a charger/cover,
  *  or a manufacturer code. "with 10-Core CPU" and "with Box" are not bundles. */
@@ -65,8 +67,13 @@ const STORAGE_CAPACITY_RE = /^\d+(?:\.\d+)?(?:gb|tb|kg|l|ml|cft|cl|btu|ton)$/;
 
 function screenSizeOf(title: string): string {
   // Retailers spell a decimal size with a space where the dot belongs
-  // ("13 6 inch"), exactly like capacity extraction already folds it.
-  const folded = title.replace(/(\d+)\s+(\d{1,2})\s*(?:[-–]\s*)?(inch(?:es)?|in\b|["”″])/gi, "$1.$2 $3");
+  // ("13 6 inch"). Fold only a 1–2 digit first number and a single-digit
+  // second one: "2024 55 inch" is a year, not 24.55in, and "IdeaPad 5 14
+  // inch" is 14in, not 5.14in.
+  const folded = title.replace(
+    /(?<![\d.])(\d{1,2})\s+(\d)(?!\d)\s*(?:[-–]\s*)?(inch(?:es)?|in\b|["”″])/gi,
+    "$1.$2 $3",
+  );
   const match = SCREEN_RE.exec(folded);
   if (!match) {
     // A watch's size class is its case diameter, and two case sizes are two

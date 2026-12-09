@@ -479,3 +479,58 @@ describe("resolve — re-ingesting an old merged card splits its variants", () =
     expect((await db.query("select 1 from products")).rows).toHaveLength(2);
   });
 });
+
+describe("REEA-1874 — GTIN conflicts and rule-decided review rows", () => {
+  it("keeps two identical titles apart when their GTINs disagree", async () => {
+    const a = await storeRawProduct(
+      db,
+      { retailerId: blinkId, runId },
+      raw({
+        externalId: "aquafina-12:1",
+        sourceUrl: "https://blink.com.kw/products/aquafina-12",
+        title: "Aquafina Water 500ml 12 Bottles",
+        brand: "Aquafina",
+        identities: [{ kind: "gtin", value: "6291100123453", scope: "global" }],
+        priceKwd: "1.500",
+      }),
+    );
+    const b = await storeRawProduct(
+      db,
+      { retailerId: quadraId, runId: await startRun(db, quadraId, "full") },
+      raw({
+        externalId: "aquafina-12:1",
+        sourceUrl: "https://quadrastores.com/products/aquafina-12",
+        title: "Aquafina Water 500ml 12 Bottles",
+        brand: "Aquafina",
+        identities: [{ kind: "gtin", value: "6291100999999", scope: "global" }],
+        priceKwd: "1.600",
+      }),
+    );
+    expect(b.productId).not.toBe(a.productId);
+    // A conflict row is queued for a human (a GTIN disagreement is evidence,
+    // not a silent decision).
+    const rows = await db.query<{ kind: string; evidence: { ruleDecided?: boolean } }>(
+      "select kind, evidence from review_queue where kind = 'conflict'",
+    );
+    expect(rows.rows).toHaveLength(1);
+    expect(rows.rows[0]?.evidence.ruleDecided).toBe(true);
+  });
+
+  it("auto-resolves a rule-decided conflict as 'kept apart' and leaves an ambiguous one pending", async () => {
+    const { autoResolveRuleDecided } = await import("@/lib/match/review");
+    await db.query(
+      `insert into review_queue (kind, title, reason, evidence)
+       values ('conflict', 'rule decided', 'gtin conflict', '{"ruleDecided":true}'::jsonb),
+              ('conflict', 'ambiguous', 'several candidates would fold', '{}'::jsonb),
+              ('variant', 'variant', 'colourway', '{}'::jsonb)`,
+    );
+    const resolved = await autoResolveRuleDecided(db);
+    expect(resolved).toBe(2);
+    const rows = await db.query<{ title: string; status: string }>(
+      "select title, status from review_queue order by title",
+    );
+    expect(rows.rows.find((row) => row.title === "rule decided")?.status).toBe("rejected");
+    expect(rows.rows.find((row) => row.title === "ambiguous")?.status).toBe("pending");
+    expect(rows.rows.find((row) => row.title === "variant")?.status).toBe("accepted");
+  });
+});

@@ -64,15 +64,21 @@ export function transliterateArabicToken(token: string): string {
  * transliterated or folded. Deterministic and pure.
  */
 export function matchableTitle(title: string): string {
-  const foldedDigits = foldArabicDigits(title);
+  // `٫` (U+066B) is the Arabic decimal separator: it is the same quantity as
+  // a Latin decimal point, so "١٫٥ لتر" and "1.5 L" reach one tuple.
+  const foldedDigits = foldArabicDigits(title).replace(/٫/g, ".");
   if (!ARABIC_SCRIPT.test(foldedDigits)) return foldedDigits;
   return foldedDigits
     .split(/\s+/)
     .map((token) => {
       // Retailer punctuation rides inside a whitespace token ("ماكس," or
       // "-ماكس"): the lexicon lookup reads the letter core, not the comma,
-      // so a comma cannot fork one Arabic title from its twin.
-      const core = token.replace(/[^\p{L}\p{N}]+/gu, "");
+      // so a comma cannot fork one Arabic title from its twin. A decimal
+      // point between digits is part of the quantity ("1.5لتر" is not
+      // "15لتر") and must survive the strip.
+      const core = token
+        .replace(/[^\p{L}\p{N}.]+/gu, "")
+        .replace(/^\.+|\.+$/g, "");
       if (core === "") return token;
       return ARABIC_SCRIPT.test(core) ? transliterateArabicToken(core) : token;
     })
@@ -84,7 +90,7 @@ export function matchableTitle(title: string): string {
 export function titleAliasKey(title: string): string {
   return matchableTitle(title)
     .toLowerCase()
-    .replace(/[^a-z0-9\u0600-\u06FF]+/g, " ")
+    .replace(/[^a-z0-9.\u0600-\u06FF]+/g, " ")
     .replace(/\s+/g, " ")
     .trim();
 }

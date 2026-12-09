@@ -47,48 +47,79 @@ const COUNT_UNIT =
   "(?:pcs|pc|pieces?|piece|tablets?|tabs?|capsules?|caps?|sheets?|count|حبات|حبة|أقراص|قرص|كبسولات|كبسولة|قطع|قطعة)";
 
 const MULTIPACK_SIZE_RE = new RegExp(
-  `(?:pack\\s+of\\s+)?(\\d{1,3})\\s*[x×]\\s*(\\d+(?:\\.\\d+)?)\\s*(${MASS_UNIT}|${VOLUME_UNIT})${NOT_LETTER}`,
+  `(?<![\\d.,])(\\d{1,4})\\s*[x×]\\s*(\\d+(?:\\.\\d+)?)\\s*(${MASS_UNIT}|${VOLUME_UNIT})${NOT_LETTER}`,
   "i",
 );
 /** "Pack of 2 1.5 L" states the count without an "x". */
 const PACK_OF_SIZE_RE = new RegExp(
-  `pack\\s+of\\s+(\\d{1,3})\\s+(\\d+(?:\\.\\d+)?)\\s*(${MASS_UNIT}|${VOLUME_UNIT})${NOT_LETTER}`,
+  `\\bpack\\s+of\\s+(\\d{1,4})\\s+(\\d+(?:\\.\\d+)?)\\s*(${MASS_UNIT}|${VOLUME_UNIT})${NOT_LETTER}`,
   "i",
 );
 /** Retailers print the pack the other way round too: "330 ml x 6". */
 const MULTIPACK_SIZE_REVERSED_RE = new RegExp(
-  `(\\d+(?:\\.\\d+)?)\\s*(${MASS_UNIT}|${VOLUME_UNIT})\\s*[x×]\\s*(\\d{1,3})${NOT_LETTER}`,
+  `(?<![\\d.,])(\\d+(?:\\.\\d+)?)\\s*(${MASS_UNIT}|${VOLUME_UNIT})\\s*[x×]\\s*(\\d{1,4})(?![\\d.,])${NOT_LETTER}`,
   "i",
 );
 const MULTIPACK_COUNT_RE = new RegExp(
-  `(?:pack\\s+of\\s+)?(\\d{1,3})\\s*[x×]\\s*(\\d{1,3})\\s*(${COUNT_UNIT})${NOT_LETTER}`,
+  `(?:pack\\s+of\\s+)?(?<![\\d.,])(\\d{1,4})\\s*[x×]\\s*(\\d{1,4})\\s*(${COUNT_UNIT})${NOT_LETTER}`,
   "i",
 );
 /** A single stated size. A weight RANGE is a class, not a pack: a diaper
  *  "Size 5, 12-25 kg" names the baby it fits, not what the pack contains. */
 const SIZE_RE = new RegExp(
-  `(?<![\\d\\-–+])(\\d+(?:\\.\\d+)?)\\s*(${MASS_UNIT}|${VOLUME_UNIT})(?![+\\-–])${NOT_LETTER}`,
+  `(?<![\\d.,\\-–+])(\\d+(?:\\.\\d+)?)\\s*(${MASS_UNIT}|${VOLUME_UNIT})(?![+\\-–])${NOT_LETTER}`,
   "i",
 );
-const COUNT_RE = new RegExp(`(\\d{1,3})\\s*(${COUNT_UNIT})${NOT_LETTER}`, "i");
-const COUNT_APOSTROPHE_RE = /(\d{1,3})'s\b/i;
+const COUNT_RE = new RegExp(`(?<![\\d.,])(\\d{1,4})\\s*(${COUNT_UNIT})${NOT_LETTER}`, "i");
+const COUNT_APOSTROPHE_RE = /(?<![\d.,])(\d{1,4})'s\b/i;
+
+/** A pack count stated beside a single size: "6 pack", "24 pieces",
+ *  "12 bottles", "52 diapers". */
+const TRAILING_PACK_RE = new RegExp(
+  `(?<![\\d.,])(\\d{1,4})\\s*(?:packs?|bottles?|cans?|pieces?|pcs?|bags?|diapers?|tablets?|tabs?|sheets?|rolls?|pods?|sachets?|count|units?)${NOT_LETTER}`,
+  "i",
+);
+/** "Pack of 12" beside a size states the same count without a noun suffix. */
+const PACK_OF_COUNT_RE = /\bpack\s+of\s+(\d{1,4})\b/i;
 
 /** Arabic-Indic and Persian-Indic digits spell the same quantity. */
 const ARABIC_DIGITS = "٠١٢٣٤٥٦٧٨٩";
 const PERSIAN_DIGITS = "۰۱۲۳۴۵۶۷۸۹";
 
 function foldDigits(text: string): string {
-  return text.replace(/[٠-٩۰-۹]/g, (ch) => {
-    const arabic = ARABIC_DIGITS.indexOf(ch);
-    return arabic >= 0 ? String(arabic) : String(PERSIAN_DIGITS.indexOf(ch));
-  });
+  return text
+    .replace(/[٠-٩۰-۹]/g, (ch) => {
+      const arabic = ARABIC_DIGITS.indexOf(ch);
+      return arabic >= 0 ? String(arabic) : String(PERSIAN_DIGITS.indexOf(ch));
+    })
+    // The Arabic decimal separator is the same quantity as a Latin point.
+    .replace(/٫/g, ".");
 }
 
 /** "1,5 L" and "1 5 L" are the same decimal size the retailer spelled badly. */
 function foldDecimals(text: string): string {
-  return text
-    .replace(/(\d),(\d)/g, "$1.$2")
-    .replace(new RegExp(`(\\d+)\\s+(\\d{1,2})\\s*(${MASS_UNIT}|${VOLUME_UNIT})${NOT_LETTER}`, "gi"), "$1.$2 $3");
+  const units = `${MASS_UNIT}|${VOLUME_UNIT}`;
+  // A fraction before a size is a decimal quantity: "1/2 kg" is 0.5 kg.
+  const fractions = text.replace(
+    new RegExp(`(?<![\\d.])(\\d+)\\s*/\\s*(\\d+)(?=\\s*(?:${units}))`, "gi"),
+    (_, numerator: string, denominator: string) => String(Number(numerator) / Number(denominator)),
+  );
+  return (
+    fractions
+      // "1,000 g" is a thousands separator, not one gram.
+      .replace(/(\d),(\d{3})(?!\d)/g, "$1$2")
+      // "1,5 L" is a decimal comma.
+      .replace(/(\d),(\d{1,2})(?!\d)/g, "$1.$2")
+      // "1 5 L" is a spaced decimal. A pair after "in"/"x"/"of" is not
+      // ("2 in 1 3 kg" is 3 kg), and the second figure is a single digit.
+      .replace(
+        new RegExp(
+          `(?<!in\\s)(?<!x\\s)(?<!of\\s)(\\d+)\\s+(\\d)(?!\\d)\\s*(${units})${NOT_LETTER}`,
+          "gi",
+        ),
+        "$1.$2 $3",
+      )
+  );
 }
 
 interface UnitScale {
@@ -184,7 +215,13 @@ export function parseSizePack(title: string): SizePack | null {
 
   const single = SIZE_RE.exec(text);
   if (single) {
-    const pack = sizePackOf(1, Number(single[1]), single[2]);
+    // The size can sit beside a pack count the earlier patterns do not read
+    // ("Coca cola 330ml 6 pack", "Water 330 ml 24 pieces", "Milk 1 L Pack of
+    // 4"). Multiply by it, so the unit price is for the whole pack.
+    const packOfCount = PACK_OF_COUNT_RE.exec(text);
+    const trailing = TRAILING_PACK_RE.exec(text);
+    const count = packOfCount ? Number(packOfCount[1]) : trailing ? Number(trailing[1]) : 1;
+    const pack = sizePackOf(count, Number(single[1]), single[2]);
     if (pack) return pack;
   }
 
