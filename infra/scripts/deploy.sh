@@ -630,6 +630,38 @@ reconcile_ingest() {
   fi
 }
 
+# migrate_catalog <tag> — apply db/migrations with the NEW ingest image BEFORE
+# the new app slot starts. Without this the new build serves against the
+# previous schema until the worker restarts (and applies them itself), which is
+# the wrong order: a reader can hit a column the migration has not added yet.
+#
+# The ingest image is the one that carries db/migrations and
+# scripts/migrate.mjs. `compose run` gives it the same DATABASE_URL, user and
+# networks as the worker; REEMCO_INGEST_TAG points the run at the new image
+# (the shell environment beats the env file write_state just wrote).
+#
+# A failed migration stops the deploy here: the current slot keeps serving. The
+# runner sets a 5 s lock_timeout and retries, so a migration waits out a long
+# ingest transaction instead of failing. Migrations must stay backward
+# compatible with the app that is still serving — expand, deploy, contract
+# (AGENTS.md); a no-transaction file must be one idempotent statement.
+migrate_catalog() {
+  local tag="$1"
+  [ -n "$tag" ] || return 0
+  case "$tag" in 0000000000000000000000000000000000000000) return 0 ;; esac
+  if ! docker image inspect "${INGEST_REPO}:${tag}" >/dev/null 2>&1; then
+    log "warning: ${INGEST_REPO}:${tag} is not on this host — the worker applies the migrations after the switch instead"
+    return 0
+  fi
+  log "applying catalog migrations with ${INGEST_REPO}:${tag} before starting the new slot"
+  if REEMCO_INGEST_TAG="$tag" run_long "catalog migration" \
+       compose run --rm -T --no-deps ingest node scripts/migrate.mjs; then
+    log "catalog migrations applied"
+    return 0
+  fi
+  return 1
+}
+
 # reconcile_infra — apply compose-level config changes to the database and the
 # cache. `compose up` is a no-op when the rendered config is unchanged; a real
 # change (REEA-1845: Postgres 6 CPUs / 8 GB and its tuning) restarts that one
@@ -718,7 +750,6 @@ else
 fi
 write_state "$NEW_BLUE" "$NEW_GREEN" "$ACTIVE"
 
-log "starting $TARGET with $TAG alongside $ACTIVE (${ACTIVE_TAG:-none})"
 ensure_volume_ownership
 # P1.1 — the proxy gains the catalog image volume; a mount needs a container
 # recreate, not a reload, so converge it before the slot switch. Caddy is back in
@@ -729,6 +760,15 @@ ensure_proxy_mounts
 # idempotent and not shopper-facing: a failure logs instead of failing the
 # deploy (the app slot is the shopper surface and is gated below).
 compose up -d --no-deps postgres >>"$LOG" 2>&1 || log "warning: postgres did not converge"
+# Apply the catalog migrations BEFORE the new slot starts, with the new image.
+# The schema must be ready for the build that is about to serve; the old slot
+# keeps serving if a migration fails. Migrations stay backward compatible with
+# the running build (expand, deploy, contract — AGENTS.md).
+if ! migrate_catalog "$TAG"; then
+  log "catalog migration failed for $TAG — $ACTIVE is still serving ${ACTIVE_TAG:-nothing}; no switch happened"
+  exit 1
+fi
+log "starting $TARGET with $TAG alongside $ACTIVE (${ACTIVE_TAG:-none})"
 if ! compose up -d --no-deps --force-recreate "$TARGET" >>"$LOG" 2>&1; then
   log "compose up failed for $TARGET — $ACTIVE is still serving; no switch happened"
   compose stop "$TARGET" >>"$LOG" 2>&1 || true

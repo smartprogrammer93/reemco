@@ -1,3 +1,6 @@
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { applyMigrations } from "@/lib/catalog/migrate";
 import { createPgliteCatalogDb, type PgliteDb } from "@/lib/catalog/pglite";
@@ -158,5 +161,60 @@ describe("departments seed", () => {
       [product.rows[0].id],
     );
     expect(movedStats.rows[0].department_id).toBe(groceries.rows[0].id);
+  });
+});
+
+describe("migration runner options", () => {
+  it("applies a -- no-transaction file outside a transaction", async () => {
+    const fresh = await createPgliteCatalogDb();
+    const dir = mkdtempSync(join(tmpdir(), "migrate-no-tx-"));
+    try {
+      await fresh.exec("create table lock_test (a int)");
+      // CREATE INDEX CONCURRENTLY is refused inside a transaction block, so this
+      // file only applies through the no-transaction path.
+      writeFileSync(
+        join(dir, "0001_lock_test.sql"),
+        "-- no-transaction\ncreate index concurrently if not exists lock_test_a on lock_test (a);\n",
+      );
+      const applied = await applyMigrations(fresh, dir);
+      expect(applied).toEqual([{ version: "0001_lock_test.sql", skipped: false }]);
+      const indexes = await fresh.query<{ indexname: string }>(
+        "select indexname from pg_indexes where tablename = 'lock_test'",
+      );
+      expect(indexes.rows.map((row) => row.indexname)).toContain("lock_test_a");
+      // The version is recorded, so a second run skips it.
+      expect(await applyMigrations(fresh, dir)).toEqual([
+        { version: "0001_lock_test.sql", skipped: true },
+      ]);
+    } finally {
+      await fresh.close();
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it("keeps ordinary files transactional: a failing file leaves no version", async () => {
+    const fresh = await createPgliteCatalogDb();
+    const dir = mkdtempSync(join(tmpdir(), "migrate-tx-"));
+    try {
+      writeFileSync(
+        join(dir, "0001_ok.sql"),
+        "create table first_table (a int);\n",
+      );
+      writeFileSync(
+        join(dir, "0002_bad.sql"),
+        "create table second_table (a int);\nselect * from missing_table;\n",
+      );
+      await expect(applyMigrations(fresh, dir)).rejects.toThrow(/missing_table/);
+      const versions = await fresh.query<{ version: string }>("select version from schema_migrations order by version");
+      expect(versions.rows.map((row) => row.version)).toEqual(["0001_ok.sql"]);
+      const tables = await fresh.query<{ table_name: string }>(
+        "select table_name from information_schema.tables where table_schema = 'public'",
+      );
+      // 0002's table was rolled back with the rest of its transaction.
+      expect(tables.rows.map((row) => row.table_name)).not.toContain("second_table");
+    } finally {
+      await fresh.close();
+      rmSync(dir, { recursive: true, force: true });
+    }
   });
 });
