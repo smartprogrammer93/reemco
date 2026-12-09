@@ -209,7 +209,7 @@ describe("measured sample classes", () => {
     expect(categoryFromTitle("Lego 42203 Tipping Dump Truck - LEGO-6526812")).toBe("toys-games");
     expect(categoryFromTitle("Spiderman Nerf Spiderbolt Blaster, E8575")).toBe("toys-games");
     expect(categoryFromTitle("Dragon Coffee spoon")).toBe("kitchen-dining");
-    expect(categoryFromTitle("Casio Scientific Calculator FX-95MS-2-W-DT-V")).toBe("home");
+    expect(categoryFromTitle("Casio Scientific Calculator FX-95MS-2-W-DT-V")).toBe("stationery-books");
   });
 
   it("keeps headphones and tablets out of the broader audio and phone shelves", () => {
@@ -230,7 +230,7 @@ describe("measured sample classes", () => {
       retailerSlug: "best",
       sourceCategory: "it",
     });
-    expect(calculator.category).toBe("home");
+    expect(calculator.category).toBe("stationery-books");
     expect(calculator.categorySource).toBe("title_rule");
   });
 
@@ -553,7 +553,7 @@ describe("beauty and household title classes", () => {
   it("places household goods a supermarket aisle would call grocery", () => {
     expect(categoryFromTitle("Chefline Borosilicate Glass Round Baking Dish 2.0 Litre")).toBe("kitchen-dining");
     expect(categoryFromTitle("Ac Delco ULTRA-MAX Alkaline Aaa Batteries - 4 Pieces")).toBe("home");
-    expect(categoryFromTitle("Casio Scientific Calculator")).toBe("home");
+    expect(categoryFromTitle("Casio Scientific Calculator")).toBe("stationery-books");
     expect(categoryFromTitle("Coleman FastPitch Shelter")).toBe("home");
     expect(categoryFromTitle("Anker Solix C800X Portable Power Station 768Wh")).toBe("home");
   });
@@ -1191,5 +1191,61 @@ describe("REEA-1874 — the matching review's classification findings", () => {
     expect(enrich({ title: "Pampers Baby Dry Size 4" }).category).toBe("pharmacy");
     expect(enrich({ title: "Pampers Diapers" }).category).toBe("mother-baby");
     expect(categoryFromBrand("Huggies")).toBe("pharmacy");
+  });
+});
+
+describe("the v35 sample fixes (2026-12-09)", () => {
+  const classify = (title: string, retailerSlug: string, sourceCategory: string | null) =>
+    enrich({ title, retailerSlug, retailerName: retailerSlug, sourceCategory, brandField: null, gtin: null });
+
+  it("keeps a supermarket's own aisle over an incidental title word", () => {
+    expect(classify("Lindt Lindor Milk Truffles", "sultan-center", "chocolate").category).toBe("snacks");
+    expect(
+      classify("Tops Protein Bar 70% Dark Chocolate with Pistachio", "sultan-center", "protein-special-diet")
+        .category,
+    ).toBe("snacks");
+  });
+
+  it("routes the sample's fashion and home aisles to Fashion and Home", () => {
+    expect(classify("Charles Round Black Noir Sunglasses", "boutiqaat", "sunglasses").category).toBe(
+      "watches-jewellery",
+    );
+    expect(classify("Adicolor Classic Trefoil Baseball Cap - White", "boutiqaat", "caps").category).toBe(
+      "fashion-women",
+    );
+    expect(
+      classify("American Tourister Maxplus 79 cm Polypropylene Hard Trolley", "lulu", null).category,
+    ).toBe("bags");
+    expect(
+      classify("Corelle Anders Vitrelle Glass Dinnerware Set, 12 pcs", "lulu", null).category,
+    ).toBe("kitchen-dining");
+  });
+
+  it("keeps the sample's electronics, beauty and toys aisles in their department", () => {
+    expect(
+      classify("BRAUN PUREASE FOOD PROCESSOR SIMPLY ONE TOUCH", "eureka", "food-preparatn").category,
+    ).toBe("kitchen-appliances");
+    expect(
+      classify("Marske Electric Steaming Hair Straightener", "taw9eel", "hair-care").category,
+    ).toBe("hair");
+    expect(
+      classify("Revlon One Step Blow Dry 5-in-1 Multi Air Styler", "lulu", "hair-stylers").category,
+    ).toBe("hair");
+    expect(
+      classify("Melissa & Doug Wooden Make-a-Cake Mixer Set", "xcite", "roleplay").category,
+    ).toBe("toys-games");
+    expect(
+      classify(
+        "Bestway Mickey Mouse Swim Tube - 56cm",
+        "wibi",
+        "outdoor-travel-summer-essentials-water-inflatables",
+      ).category,
+    ).toBe("toys-games");
+    expect(classify("Philips Avent Sil Teats 2 Holes x2", "taw9eel", "feeding-mealtime").category).toBe(
+      "mother-baby",
+    );
+    expect(classify("Persil Renew Sport Liquid Detergent 3 Litres", "lulu", null).category).toBe(
+      "household",
+    );
   });
 });

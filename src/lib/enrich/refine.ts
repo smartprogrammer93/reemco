@@ -32,13 +32,13 @@ const ELECTRONICS: readonly RefineRule[] = [
   rule("vacuums-cleaning", /\b(vacuums?|vacuum cleaners?|robovacs?|robot vacuums?|steam mops?|carpet cleaners?|pressure washers?|power washers?)\b|مكنسة/i, /\b(cleaner tablets?|bags?|filters?)\b/i),
   rule("kitchen-appliances", /\b(blenders?|kettles?|toasters?|microwaves?|ovens?|coffee machines?|coffee makers?|coffee brewers?|brewers?|espresso machines?|food processors?|juicers?|juice extractors?|extractors?|grinders?|mincers?|meat grinders?|sandwich makers?|rice cookers?|pressure cookers?|stoves?|cookers?)\b|خلاط|فرن|ميكروويف/i, /\b(kettle chips|oven (?:dish|dishes|tray|trays|pan|pans|glove|gloves|mitt|mitts)|liners?)\b/i),
   rule("cameras", /\b(cameras?|dslrs?|mirrorless|camcorders?|drones?|gimbals?)\b|كاميرا/i, /\bcamera lens(es)?\b|\bcctv\b|\bsecurity cameras?\b/i),
-  rule("phones", /\b(chargers?|charging cables?|usb cables?|power adapters?|adaptors?|adapters?|power ?banks?)\b|شاحن|كابل/i),
+  rule("phones", /\b(chargers?|charging cables?|usb cables?|power adapters?|adaptors?|adapters?|power ?banks?)\b|شاحن|كابل/i, /\b(laptops?|desktop|monitors?|printers?) (?:power )?(?:adapters?|chargers?|cables?|suppl(?:y|ies))\b/i),
   rule("tablets", /\b(tablets?|ipads?|matepads?)\b|تابلت/i),
   rule("laptops", /\b(laptops?|macbooks?|chromebooks?|desktop computers?|all in one pcs?|imacs?|monitors?)\b|لابتوب/i, /\b(notebook paper|backpacks?|webcams?)\b/i),
   rule("phones", /\b(iphones?|smartphones?|phones?|mobile phones?|galaxy (?:s|a|z|m|note|fold|flip|buds)\d*|redmi|pixel|honor|oppo|vivo|realme|oneplus|nokia|infinix|tecno)\b|هاتف|جوال|ايفون|آيفون/i),
   rule("tv", /\b(televisions?|smart\s?tvs?|tvs?|projectors?)\b|تلفاز|تلفزيون/i),
   rule("gaming", /\b(playstation|ps[45]|xbox|nintendo|console|controllers?|gamepads?|keyboards?|mouse|mice|gaming monitors?|case fans?|cpu coolers?|pc fans?)\b|بلايستيشن|قيمنق/i, /\b(gaming chair|gaming desk)\b/i),
-  rule("headphones", /\b(headphones?|earbuds?|earphones?|airpods?|headsets?|soundcore|neckband)\b|سماع(?:ة|ات)/i),
+  rule("headphones", /\b(headphones?|earbuds?|earphones?|airpods?|headsets?|soundcore|neckband)\b|سماع(?:ة|ات)/i, /\b(speakers?|sound ?bars?)\b/i),
   rule("audio", /\b(speakers?|sound\s?bars?|loudspeakers?|microphones?|home audio|hi fi|hifi)\b|مكبر|صوتيات/i),
   rule("watches", /\b(watch(?:es)?|smartwatch(?:es)?|smart ?bands?|wearables?)\b|ساعة/i, /\b(watch bands?|watch straps?|bands? for|straps? for)\b/i),
   rule("appliances", /\b(dishwashers?|irons?|heaters?|humidifiers?|air purifiers?|water dispensers?|water coolers?|electric fans?|fans?|sewing machines?|hair dryers?|hair stylers?|hair straighteners?|straightners?|ice makers?|air filters?|hepa|range hoods?|hoods?|appliances?)\b|مكنسة|مكواة|صحون/i),
@@ -48,7 +48,7 @@ const ELECTRONICS: readonly RefineRule[] = [
 const HOME: readonly RefineRule[] = [
   rule("furniture", /\b(sofas?|couch|armchairs?|chairs?|beds?|bed frames?|mattress(?:es)?|tables?|desks?|wardrobes?|shelv(?:es|ing)?|bookcases?|dressers?|cabinets?|furniture|stools?|benches?)\b|كنبة|سرير|طاولة|كرسي|خزانة/i, /\b(table ?tops?|tableware|bed ?sheets?|bedding|bedside|trundle)\b/i),
   rule("bedding-bath", /\b(bedding|bed linen|sheets?|pillows?|duvets?|quilts?|blankets?|throws?|towels?|bath mats?|bathrobes?|mattress protectors?)\b|منشفة|بطانية|وسادة/i),
-  rule("kitchen-dining", /\b(plates?|mugs?|cups?|cutlery|spoons?|forks?|knives|glassware|tableware|serveware|cookware|frypans?|pans?|pots?|dish(?:es)?|tumblers?|jugs?|thermos|flasks?)\b|صحن|أطباق|كوب|أكواب|فنجان|فناجين|ملعقة|ملاعق|شوكة|سكين|قدر/i),
+  rule("kitchen-dining", /\b(plates?|mugs?|cups?|cutlery|spoons?|forks?|knives|glassware|tableware|serveware|cookware|dinnerware|frypans?|pans?|pots?|dish(?:es)?|tumblers?|jugs?|thermos|flasks?)\b|صحن|أطباق|كوب|أكواب|فنجان|فناجين|ملعقة|ملاعق|شوكة|سكين|قدر/i),
   rule("storage", /\b(storage|organis(?:er|ers|ation)|box(?:es)?|baskets?|hangers?|storage jars?|jars?)\b/i),
   rule("lighting", /\b(lighting|lamps?|bulbs?|led strips?|light strips?|string lights?|nightlights?|flashlights?|torches?|work lights?)\b|مصباح/i),
   rule("tools-diy", /\b(tools?|tool kits?|drills?|screwdrivers?|hammers?|wrenches?|pliers?|tape measures?|ladders?|saws?|multimeters?|voltage testers?)\b/i),
@@ -56,7 +56,7 @@ const HOME: readonly RefineRule[] = [
 ];
 
 const FASHION: readonly RefineRule[] = [
-  rule("shoes", /\b(shoes?|sneakers?|trainers?|sandals?|boots?|heels?|flats?|loafers?|slippers?|flip flops?|slip ons?|espadrilles?|pumps?|mules?|wedges?|ballerinas?|brogues?|oxfords?)\b|حذاء/i, /\b(pump sprays?|water pumps?|air pumps?|fuel pumps?|sump pumps?)\b/i),
+  rule("shoes", /\b(shoes?|sneakers?|trainers?|sandals?|boots?|heels?|flats?|loafers?|slippers?|flip flops?|slip[ -]?ons?|espadrilles?|pumps?|mules?|wedges?|ballerinas?|brogues?|oxfords?)\b|حذاء/i, /\b(pump sprays?|water pumps?|air pumps?|fuel pumps?|sump pumps?)\b/i),
   rule("bags", /\b(bags?|handbags?|purses?|clutches?|totes?|backpacks?|rucksacks?|duffels?|messenger bags?|luggage|suitcases?|trolleys?|wallets?)\b|حقيبة/i),
   rule("watches-jewellery", /\b(jewellery|jewelry|earrings?|necklaces?|bracelets?|rings?|watch(?:es)?|body jewellery)\b|ساعة|سوار|قلادة/i),
   rule("fashion-kids", /\b(kids?|boys?|girls?|childrens?|baby|infant|toddler)\b/i),
@@ -76,8 +76,8 @@ const GROCERY: readonly RefineRule[] = [
   rule("household", /\b(detergents?|washing powder|laundry (?:liquid|powder|care)|fabric (?:softener|conditioner)|dishwashing|washing up|dish soap|bleach|disinfectants?|cleaners?|surface cleaner|glass cleaner|mops?|brooms?|tissues?|toilet paper|kitchen roll|foil|cling film|wraps?|bin bags?|garbage bags?|air fresheners?|insect killers?|car care)\b|منظف/i, /\b(tea bags?|tea|coffee|chocolate|cereal|snack|biscuits?)\b/i),
   rule("baby-food", /\b(baby food|baby cereal|baby milk|infant formula|follow.?on formula|growing up formula|toddler milk)\b/i),
   rule("drinks", /\b(water|mineral water|juices?|soft drinks?|cola|pepsi|sprite|fanta|energy drinks?|iced tea|coffee|nescafe|nespresso capsules?|drink mixes?)\b|ماء|عصير|قهوة/i),
-  rule("snacks", /\b(chips|crisps|biscuits?|cookies?|cand(y|ies)|chocolates?|sweets?|toffee|toffees|fudge|brownies?|popcorn|nuts|dried fruits?|snack bars?|wafer|wafers)\b|شوكولاتة/i),
-  rule("fresh", /\b(milk|cheese|yogurt|yoghurt|labneh|cream|butter|eggs?|chicken|meat|beef|lamb|mutton|fish|seafood|shrimp|prawns|fruits?|vegetables?|produce|salad|bread|bakery|buns|pastries?|frozen|ice cream|dates)\b|حليب|جبن|بيض|لحم|دجاج|سمك|فواكه|خضار|تمر/i),
+  rule("snacks", /\b(chips|crisps|biscuits?|cookies?|cand(y|ies)|chocolates?|sweets?|toffee|toffees|fudge|brownies?|popcorn|nuts|dried fruits?|snack bars?|wafer|wafers|truffles?)\b|شوكولاتة/i),
+  rule("fresh", /\b(milk|cheese|yogurt|yoghurt|labneh|cream|butter|eggs?|chicken|meat|beef|lamb|mutton|fish|seafood|shrimp|prawns|fruits?|vegetables?|produce|salad|bread|bakery|buns|pastries?|frozen|ice cream|dates)\b|حليب|جبن|بيض|لحم|دجاج|سمك|فواكه|خضار|تمر/i, /\b(coconut milk|milk powder|milk tea|milk chocolate|milkshake|condensed milk|evaporated milk|milk drink)\b/i),
   rule("pantry", /\b(tea bags?|tea|rice|basmati|pasta|noodles?|oils?|olive oil|flour|sugar|salt|spices?|spice|masala|turmeric|paprika|cumin|cardamom|cinnamon|sumac|zaatar|saffron|sauces?|ketchup|mayonnaise|honey|jam|vinegar|molasses|syrup|canned|canned food|beans|lentils|pulses|grains|cereals?|breakfast|corn flakes|oats|peanut butter|spreads?|condiments)\b|أرز|زيت|طحين|سكر/i),
 ];
 
@@ -92,8 +92,8 @@ const TOYS: readonly RefineRule[] = [
   rule("pets", /\b(pet food|cat food|dog food|cat litter|pet supplies?|pet care|aquarium|fish food|whiskas|felix|purina|fancy feast|sheba|pedigree|royal canin|kitten|puppy|dog|cat|bird|fish)\b|مستلزمات الحيوانات/i, /\b(cat ?[5-8]|category|catalog|concatenat)\b/i),
   rule("baby-gear", /\b(strollers?|pushchairs?|car seats?|high chairs?|baby monitors?|baby gear|nursery|playpens?|baby carriers?)\b/i),
   rule("sports", /\b(dumbbells?|yoga mats?|treadmills?|exercise bikes?|elliptical|fitness|gym|footballs?|basketballs?|volleyballs?|rackets?|swimming goggles?|sports?)\b/i),
-  rule("stationery-books", /\b(stationery|pens?|pencils?|notebooks?|notepads?|journals?|markers?|crayons?|erasers?|sharpeners?|rulers?|sticky notes?|books?|magazines?)\b/i),
-  rule("toys-games", /\b(lego|nerf|dolls?|puzzles?|board games?|action figures?|figures?|plush|soft toys?|toys?|barbie|funko|playmobil|hot wheels|blasters?|building blocks?|play sets?)\b/i),
+  rule("stationery-books", /\b(stationery|pens?|pencils?|notebooks?|notepads?|journals?|markers?|crayons?|erasers?|sharpeners?|rulers?|sticky notes?|calculators?|books?|magazines?)\b/i),
+  rule("toys-games", /\b(lego|nerf|dolls?|puzzles?|board games?|action figures?|figures?|plush|soft toys?|toys?|barbie|funko|playmobil|hot wheels|blasters?|building blocks?|play sets?|role ?play|melissa (&|and) doug|pretend play|wooden toys?|toy kitchen|make-a-cake)\b/i),
 ];
 
 const RULES: Readonly<Record<string, readonly RefineRule[]>> = {
