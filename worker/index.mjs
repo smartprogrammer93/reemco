@@ -312,6 +312,7 @@ async function drainImages(db, batches, aliases, rewrites, referers, cookies, eg
         headlessImageBytes(url, HEADLESS_POLITENESS, {
           store: retailer ?? new URL(url).hostname,
           ...(storeEgress ? { egress: storeEgress } : {}),
+          ...(retailer && referers[retailer] ? { baseUrl: referers[retailer] } : {}),
         }),
       log,
     });
