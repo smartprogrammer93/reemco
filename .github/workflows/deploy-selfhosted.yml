@@ -101,6 +101,7 @@ jobs:
           - name: page-weight
             run: |
               DATABASE_URL="$GATE_DATABASE_URL" node scripts/gate-catalog.mjs
+              DATABASE_URL="$GATE_DATABASE_URL" npm run migrate
               DATABASE_URL="$GATE_DATABASE_URL" npm run page-weight
           # REEA-1802 — the paint number, not just the document bytes. The gate
           # builds the app, serves it with the committed offline fixture and
@@ -108,6 +109,7 @@ jobs:
           - name: lcp
             run: |
               DATABASE_URL="$GATE_DATABASE_URL" node scripts/gate-catalog.mjs
+              DATABASE_URL="$GATE_DATABASE_URL" npm run migrate
               DATABASE_URL="$GATE_DATABASE_URL" npm run lcp
           # Boot the ingest worker the way production runs it: plain `node`
           # with type stripping, no bundler. With DATABASE_URL unset it must
