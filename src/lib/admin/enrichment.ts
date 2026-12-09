@@ -61,6 +61,34 @@ export interface EnrichmentReport {
   /** The retailer source paths behind the whole Other bucket, most common
    *  first. This is the list the mapping is refined from. */
   unmappedTop: { path: string; count: number }[];
+  /** A fresh uniform random sample for the eye-checked acceptance read
+   *  (department/category correctness); only when `sample` was asked for. */
+  sample?: EnrichmentSampleRow[];
+  /** Every store's own category paths with their product and categorised
+   *  counts, most common first per store; only when `paths` was asked for. */
+  storePaths?: { retailer: string; path: string; products: number; categorised: number }[];
+}
+
+export interface EnrichmentSampleRow {
+  id: string;
+  title: string;
+  titleAr: string | null;
+  retailer: string | null;
+  sourceCategory: string | null;
+  department: string;
+  category: string | null;
+  categorySource: string;
+  accessory: boolean;
+}
+
+export interface EnrichmentOptions {
+  llmConfigured?: boolean;
+  /** Random in-stock products to return, 1..300. */
+  sample?: number;
+  /** Restrict the sample to Arabic-only titles. */
+  arabicOnly?: boolean;
+  /** Include every store's own category paths. */
+  paths?: boolean;
 }
 
 /** The acceptance population: a product a Kuwait shopper can buy now. */
@@ -82,7 +110,7 @@ const POPULATION = `
 
 export async function loadEnrichmentReport(
   db: CatalogDb,
-  options: { llmConfigured?: boolean } = {},
+  options: EnrichmentOptions = {},
 ): Promise<EnrichmentReport> {
   const windowHours = FRESH_WINDOW_HOURS;
   const totals = await db.query<{
@@ -197,6 +225,89 @@ export async function loadEnrichmentReport(
   const products = totals.rows[0]?.products ?? 0;
   const categorised = totals.rows[0]?.categorised ?? 0;
 
+  const sampleSize = Math.max(0, Math.min(options.sample ?? 0, 300));
+  let sample: EnrichmentSampleRow[] | undefined;
+  if (sampleSize > 0) {
+    // Uniform over the acceptance population: every in-stock product a
+    // Kuwait shopper can buy now has the same chance of being drawn.
+    const drawn = await db.query<{
+      id: string;
+      title_en: string;
+      title_ar: string | null;
+      retailer: string | null;
+      source_category: string | null;
+      department: string | null;
+      category: string | null;
+      category_source: string;
+      accessory: boolean;
+    }>(
+      `${POPULATION}
+       select pop.id, pop.title_en, p.title_ar, src.retailer as retailer,
+              pop.source_category,
+              d.slug as department, c.slug as category,
+              coalesce(pop.category_source, 'pending') as category_source,
+              pop.accessory
+         from pop
+         join products p on p.id = pop.id
+         left join categories c on c.id = pop.category_id
+         left join categories d on d.id = p.department_id
+         left join lateral (
+           select r.slug as retailer
+             from offers o join retailers r on r.id = o.retailer_id
+            where o.product_id = pop.id and o.in_stock
+            order by o.fetched_at desc limit 1
+         ) src on true
+        where ($2 = false or (pop.title_en is not null and pop.title_en !~ '[A-Za-z]'))
+        order by random()
+        limit $3`,
+      [windowHours, options.arabicOnly === true, sampleSize],
+    );
+    sample = drawn.rows.map((row) => ({
+      id: row.id,
+      title: row.title_en,
+      titleAr: row.title_ar,
+      retailer: row.retailer,
+      sourceCategory: row.source_category,
+      department: row.department ?? "other",
+      category: row.category,
+      categorySource: row.category_source,
+      accessory: row.accessory,
+    }));
+  }
+
+  let storePaths: EnrichmentReport["storePaths"];
+  if (options.paths) {
+    // One row per store path: the tree each store publishes, as data. This is
+    // the list the per-store maps are read against.
+    const paths = await db.query<{
+      retailer: string;
+      path: string;
+      products: number;
+      categorised: number;
+    }>(
+      `${POPULATION}
+       select r.slug as retailer, pop.source_category as path,
+              count(*)::int as products,
+              count(*) filter (where pop.category_id is not null)::int as categorised
+         from pop
+         join offers o on o.product_id = pop.id
+         join retailers r on r.id = o.retailer_id
+        where pop.source_category is not null
+          and r.enabled and r.country = 'KW' and r.currency = 'KWD'
+          and o.in_stock and o.fetched_at > now() - make_interval(hours => $1)
+        group by 1, 2
+        order by 1, 3 desc`,
+      [windowHours],
+    );
+    const perRetailer = new Map<string, { retailer: string; path: string; products: number; categorised: number }[]>();
+    for (const row of paths.rows) {
+      const list = perRetailer.get(row.retailer) ?? [];
+      if (list.length < 60) list.push(row);
+      perRetailer.set(row.retailer, list);
+    }
+    storePaths = [...perRetailer.values()].flat();
+  }
+
   return {
     generatedAt: new Date().toISOString(),
     windowHours,
@@ -226,5 +337,7 @@ export async function loadEnrichmentReport(
       unmappedPaths: unmappedByRetailer.get(row.slug) ?? [],
     })),
     unmappedTop: unmappedTop.rows,
+    ...(sample ? { sample } : {}),
+    ...(storePaths ? { storePaths } : {}),
   };
 }

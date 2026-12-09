@@ -164,13 +164,15 @@ function attributesOf(hit: AiviHit): Record<string, string> | undefined {
 }
 
 function categoryOf(hit: AiviHit): string | undefined {
-  const path = hit.categories?.level2?.[0] ?? hit.categories?.level1?.[0];
-  if (path) {
-    const leaf = path.split("///").pop()?.trim();
-    if (leaf) return slugify(leaf);
-  }
-  const top = hit.categories?.level0?.[0];
-  return top ? slugify(top) : undefined;
+  // The breadcrumb ("Women /// Shoes /// Sandals"), not only its leaf: the
+  // gender level is what tells Fashion women's from men's clothing, and a
+  // bare "Sandals" leaf is enough for the department but not for the
+  // subcategory. The classifier reads the whole path.
+  const path =
+    hit.categories?.level2?.[0] ??
+    hit.categories?.level1?.[0] ??
+    hit.categories?.level0?.[0];
+  return path ? slugify(path) : undefined;
 }
 
 /** Parse one Algolia response page into catalog items. */

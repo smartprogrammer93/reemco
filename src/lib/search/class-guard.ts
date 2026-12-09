@@ -11,6 +11,8 @@
  * This mirrors the matcher's category guard: a wrong card is worse than a
  * missing one.
  */
+import { departmentOf } from "@/lib/departments";
+
 export type HomeClass = "sofa" | "chair" | "bed" | "mattress" | "table";
 
 const HOME_CLASSES: readonly { name: HomeClass; en: RegExp; ar: readonly string[] }[] = [
@@ -70,12 +72,12 @@ interface ClassConflictRule {
 const CLASS_CONFLICT_RULES: readonly ClassConflictRule[] = [
   {
     terms: ["curtain"],
-    categories: ["home"],
+    categories: ["home-furniture"],
     conflict: (title) => /\bair\s?curtain/i.test(title),
   },
   {
     terms: ["rug", "carpet"],
-    categories: ["home"],
+    categories: ["home-furniture"],
     // A carpet cleaner, shampoo or washer repeats the noun but cleans it; it
     // is not the rug the shopper asked for.
     conflict: (title) =>
@@ -84,7 +86,7 @@ const CLASS_CONFLICT_RULES: readonly ClassConflictRule[] = [
   },
   {
     terms: ["bed"],
-    categories: ["home"],
+    categories: ["home-furniture"],
     // A bed sheet, bed cover or bed pad is linen for the bed, not the bed.
     // A "Bed frame with slatted bedbase" and a "Double Bed Without Sleeping
     // Pad" keep their bed noun. "Shee" is the catalog's own truncated title.
@@ -95,25 +97,25 @@ const CLASS_CONFLICT_RULES: readonly ClassConflictRule[] = [
   },
   {
     terms: ["sofa", "couch", "sectional", "loveseat"],
-    categories: ["home"],
+    categories: ["home-furniture"],
     conflict: (title) =>
       /\b(?:sofa|couch|sectional|loveseat)\s+(?:side\s+)?tables?\b/i.test(title),
   },
   {
     terms: ["rice"],
-    categories: ["grocery"],
+    categories: ["groceries"],
     conflict: (title) => /\brice\s+(?:cookers?|steamers?|washers?)\b/i.test(title),
   },
   {
     terms: ["water"],
-    categories: ["grocery"],
+    categories: ["groceries"],
     conflict: (title) =>
       /\bwater\s*(?:flossers?|dispensers?|filters?|purifiers?|heaters?|coolers?|boilers?|pumps?|softeners?|fountains?|brush|colors?|colours?|cakes?)\b/i.test(title) ||
       /waterwipes/i.test(title),
   },
   {
     terms: ["cream"],
-    categories: ["beauty"],
+    categories: ["beauty-care"],
     conflict: (title) =>
       /\b(?:cooking|whipping|sour|heavy|fresh|ice|condensed)\s+cream\b/i.test(title),
   },
@@ -143,7 +145,7 @@ function classConflictRejects(
   const text = `${titleEn} ${titleAr ?? ""}`;
   if (!rule.terms.some((term) => mentionsTerm(text, term))) return false;
   if (rule.conflict(text)) return true;
-  return categorySlug !== null && !rule.categories.includes(categorySlug);
+  return categorySlug !== null && !rule.categories.includes(departmentOf(categorySlug));
 }
 
 /**

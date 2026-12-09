@@ -669,7 +669,7 @@ describe("card-level relevance", () => {
 
   it("keeps a chair off the sofa shelf", async () => {
     const result = await searchCatalog(catalog.db, { query: "كنبة ايكيا", now: NOW });
-    expect(result.category).toBe("home");
+    expect(result.category).toBe("furniture");
     expect(result.products.length).toBeGreaterThan(0);
     expect(result.products.some((product) => /Chair/i.test(product.titleEn))).toBe(false);
     expect(result.products[0]?.titleEn).toMatch(/Sofa/i);

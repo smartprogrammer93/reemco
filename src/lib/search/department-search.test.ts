@@ -123,7 +123,7 @@ describe("department search", () => {
     // No grocery row carries "samsung", so the department's own browse shelf
     // answers: a real grocery offer, never a Samsung phone.
     expect(result.products.length).toBeGreaterThan(0);
-    expect(result.products.every((product) => product.categorySlug === "grocery")).toBe(true);
+    expect(result.products.every((product) => product.department === "groceries")).toBe(true);
   });
 
   it("keeps an in-department match when the same word also names another department", async () => {
@@ -213,7 +213,7 @@ describe("department search", () => {
     expect(view.departmentName).toBe("Grocery");
     expect(view.departmentChips).toEqual([]);
     expect(view.cards.length).toBeGreaterThan(0);
-    expect(view.cards.every((card) => card.category === "grocery")).toBe(true);
+    expect(view.cards.every((card) => card.department === "groceries")).toBe(true);
   });
 
   it("renders the All chips with the predicted department first", async () => {

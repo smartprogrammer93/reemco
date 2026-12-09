@@ -189,12 +189,17 @@ export const BROWSABLE_CATEGORY_SLUGS = [
 export type BrowsableCategorySlug = (typeof BROWSABLE_CATEGORY_SLUGS)[number];
 
 /**
- * The categories the classifier may emit today. It is the browsable set until
- * phase 1's fashion and furniture rules land; those rules widen it.
+ * Every category the classifier may emit: the department roots and every
+ * child in the tree. The classifier can place a product in a subcategory the
+ * `/c/` browse registry does not serve yet (`/d/<department>/<category>`
+ * does), so the tree — not the browse registry — is the classifiable set.
  */
-export const CLASSIFIABLE_CATEGORY_SLUGS = BROWSABLE_CATEGORY_SLUGS;
+export const CLASSIFIABLE_CATEGORY_SLUGS: readonly string[] = [
+  ...DEPARTMENTS.filter((department) => department.tile).map((department) => department.slug),
+  ...DEPARTMENTS.flatMap((department) => department.categories.map((category) => category.slug)),
+];
 
-export type ClassifiableCategorySlug = BrowsableCategorySlug;
+export type ClassifiableCategorySlug = string;
 
 /** The category -> department map, for readers that need the whole tree. */
 export const CATEGORY_DEPARTMENT = new Map<string, string>();

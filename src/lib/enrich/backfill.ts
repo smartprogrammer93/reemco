@@ -102,7 +102,12 @@ const PENDING_SQL = `
        where pi.product_id = p.id and pi.kind = 'gtin'
        limit 1
     ) gtin on true
-   where p.enriched_version < $1
+   where (
+           p.enriched_version < $1
+           -- A store's own tree can change (a new breadcrumb, a new aisle):
+           -- follow the source path, not only the rules revision.
+           or (src.path is not null and p.source_category is distinct from src.path)
+         )
      and coalesce(p.category_source, '') <> 'manual'
    order by p.id
    limit $2`;

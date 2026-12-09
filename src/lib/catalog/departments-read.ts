@@ -163,6 +163,9 @@ async function loadDepartment(
        join product_stats s on s.product_id = p.id
       where p.department_id = $1
         and p.status = 'active'
+        -- A product placed on the department root itself is a subcategory-less
+        -- item; it must not show up as a tile named like the department.
+        and c.id <> p.department_id
         and s.fresh_offer_count > 0
         and s.last_fresh_at > $2::timestamptz - interval '48 hours'
       group by c.slug, c.name_en, c.name_ar

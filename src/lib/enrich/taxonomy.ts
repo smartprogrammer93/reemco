@@ -13,8 +13,9 @@ export const CATALOG_CATEGORY_SLUGS = CLASSIFIABLE_CATEGORY_SLUGS;
 
 export type CatalogCategorySlug = ClassifiableCategorySlug;
 
-/** A decided category, or the explicit "no category" answer. */
-export type CategoryDecision = CatalogCategorySlug | "other";
+/** A decided category (a tree slug, including a department root), or the
+ *  explicit "no category" answer. */
+export type CategoryDecision = CatalogCategorySlug;
 
 export function isCatalogCategorySlug(value: string): value is CatalogCategorySlug {
   return (CATALOG_CATEGORY_SLUGS as readonly string[]).includes(value);
@@ -25,7 +26,7 @@ export function isCatalogCategorySlug(value: string): value is CatalogCategorySl
  * than this; bump it whenever a mapping, title rule, brand rule or display
  * title rule changes in a way that should reach the whole catalog.
  */
-export const ENRICHMENT_VERSION = 30;
+export const ENRICHMENT_VERSION = 31;
 
 /** How a category decision was made. Stored next to the decision. */
 export type CategorySource = "retailer_path" | "title_rule" | "llm" | "manual" | "other";
