@@ -27,7 +27,7 @@
  * also rewrites the Chromium package's Lambda-only fonts.conf so fontconfig
  * sees the extracted fonts and the image's system fonts.
  */
-import { accessSync, constants, existsSync, mkdirSync, writeFileSync } from "node:fs";
+import { accessSync, constants, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { spawn, type ChildProcess } from "node:child_process";
 import { createRequire } from "node:module";
 import { dirname, join } from "node:path";
@@ -146,6 +146,8 @@ let argSetIndex = 0;
 const MAX_ARG_SETS = 2;
 const contexts = new Map<string, Promise<StoreBrowser | null>>();
 let xvfb: ChildProcess | null = null;
+const XVFB_DISPLAY = ":99";
+const XVFB_SOCKET_TIMEOUT_MS = 5_000;
 
 function sleep(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));
@@ -244,14 +246,77 @@ export function writeFontsConf(fontsDir: string): string {
   return body;
 }
 
-/** Start Xvfb when headed mode is requested and the container has no display. */
+/** The X11 socket a DISPLAY value names, or null when it is not a local `:N`. */
+function displaySocket(display: string): string | null {
+  const match = /^:(\d+)/.exec(display);
+  return match ? `/tmp/.X11-unix/X${match[1]}` : null;
+}
+
+function displayReady(display: string): boolean {
+  const socket = displaySocket(display);
+  if (!socket || !existsSync(socket)) return false;
+  // A socket file survives a killed Xvfb. Xvfb's lock file carries the server
+  // PID; a dead PID means the socket is stale and must not be reused.
+  const match = /^:(\d+)/.exec(display);
+  const lock = match ? `/tmp/.X${match[1]}-lock` : null;
+  if (!lock || !existsSync(lock)) return true;
+  try {
+    const pid = Number(readFileSync(lock, "utf8").trim());
+    if (pid > 0) {
+      process.kill(pid, 0);
+      return true;
+    }
+  } catch {
+    return false;
+  }
+  return true;
+}
+
+/** A blocking sleep: ensureDisplay runs before the async launch and must not return early. */
+function sleepSync(ms: number): void {
+  Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
+}
+
+/**
+ * Start Xvfb when headed mode is requested and the container has no display.
+ *
+ * The X server lives for the whole process lifetime (see closeHeadless), so a
+ * browser recycle never leaves a dead DISPLAY behind. A DISPLAY that points at
+ * no socket — left by an older build or by a crashed Xvfb — is discarded and a
+ * fresh server is started, and the launch waits for the socket before it runs.
+ */
 function ensureDisplay(): void {
   if (process.env[HEADLESS_HEADED_ENV] !== "1") return;
-  if (process.env.DISPLAY) return;
-  const display = ":99";
-  xvfb = spawn("Xvfb", [display, "-screen", "0", "1366x900x24"], { stdio: "ignore" });
-  xvfb.unref();
+  const current = process.env.DISPLAY;
+  if (current && displayReady(current)) return;
+  const display = XVFB_DISPLAY;
+  // A previous worker process can leave its (unref'd) Xvfb serving :99. Reuse
+  // that server instead of spawning one that exits with "already active".
+  if (displayReady(display)) {
+    process.env.DISPLAY = display;
+    return;
+  }
+  if (current) delete process.env.DISPLAY;
+  const child = spawn("Xvfb", [display, "-screen", "0", "1366x900x24"], { stdio: "ignore" });
+  xvfb = child;
+  child.on("exit", () => {
+    if (xvfb !== child) return;
+    xvfb = null;
+    // Only forget DISPLAY when the socket really went away; another server may
+    // still be serving it (the "already active" case above).
+    if (process.env.DISPLAY === display && !displayReady(display)) delete process.env.DISPLAY;
+  });
+  child.unref();
   process.env.DISPLAY = display;
+  const deadline = Date.now() + XVFB_SOCKET_TIMEOUT_MS;
+  while (Date.now() < deadline) {
+    if (displayReady(display)) return;
+    if (child.exitCode !== null && !displayReady(display)) break;
+    sleepSync(50);
+  }
+  delete process.env.DISPLAY;
+  const socket = displaySocket(display) ?? display;
+  throw new Error(`Xvfb did not create ${socket} within ${XVFB_SOCKET_TIMEOUT_MS} ms`);
 }
 
 /** The last browser-launch failure, so a run records WHY headless is unavailable. */
@@ -689,8 +754,9 @@ export async function closeHeadless(): Promise<void> {
   const shared = await launch;
   launch = null;
   if (shared) await shared.browser.close().catch(() => {});
-  xvfb?.kill();
-  xvfb = null;
+  // Keep Xvfb for the process lifetime. Killing it here while DISPLAY stayed
+  // set made every headed launch after the first recycle fail with "Missing X
+  // server". It is unref'd, so process exit reaps it.
 }
 
 /** True when the body is the edge's block/challenge shell, not a page. */

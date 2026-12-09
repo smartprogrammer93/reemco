@@ -506,16 +506,23 @@ ensure_proxy_mounts() {
 # between deploys never finished. The hash below covers the files the ingest
 # image runs; a docs/app-only deploy leaves the worker untouched. The worker
 # gets SIGTERM first and up to stop_grace_period (300 s) to checkpoint.
+#
+# REEA-1876 — also cover the two files that shape the worker without being
+# worker source: infra/Dockerfile (packages, CMD, memory cap) and the rendered
+# compose file (env, limits, mounts, stop grace). A deploy that changed only
+# one of those used to match the old hash and leave the running container on
+# its old image indefinitely.
 ingest_source_sha() {
   local src=/opt/reemco/src
   {
     find "$src/worker" "$src/src/lib" "$src/src/types" "$src/db" -type f -print 2>/dev/null
-    printf '%s\n' "$src/scripts/ts-path-loader.mjs" "$src/package.json" "$src/package-lock.json"
+    printf '%s\n' "$src/scripts/ts-path-loader.mjs" "$src/package.json" "$src/package-lock.json" \
+      "$src/infra/Dockerfile" "$COMPOSE"
   } | LC_ALL=C sort | xargs sha256sum 2>/dev/null | sha256sum | cut -d' ' -f1
 }
 
 reconcile_ingest() {
-  local tag="$1" want have cid running
+  local tag="$1" want have have_tag cid running running_image desired
   [ -n "$tag" ] || return 0
   case "$tag" in 0000000000000000000000000000000000000000) return 0 ;; esac
   if ! docker image inspect "${INGEST_REPO}:${tag}" >/dev/null 2>&1; then
@@ -523,18 +530,26 @@ reconcile_ingest() {
     return 0
   fi
   want=$(ingest_source_sha)
-  have=$(cat "$INGEST_SOURCE_FILE" 2>/dev/null || true)
+  have=$(sed -n '1p' "$INGEST_SOURCE_FILE" 2>/dev/null || true)
+  have_tag=$(sed -n '2p' "$INGEST_SOURCE_FILE" 2>/dev/null || true)
   cid=$(compose ps -q ingest 2>/dev/null | head -1)
   running=$(docker inspect --format '{{.State.Running}}' "$cid" 2>/dev/null || true)
-  if [ -n "$want" ] && [ "$want" = "$have" ] && [ "$running" = "true" ]; then
-    log "ingest source unchanged (${want:0:12}) — leaving the running worker alone"
+  running_image=$(docker inspect --format '{{.Config.Image}}' "$cid" 2>/dev/null || true)
+  desired="${INGEST_REPO}:${tag}"
+  # REEA-1876 — the hash is only trusted while the container is still the one
+  # it was written for. If the running image tag drifted (a manual restart, a
+  # failed `up`, a stack reconcile onto another tag), reconcile instead of
+  # leaving a container that no longer matches the recorded source.
+  if [ -n "$want" ] && [ "$want" = "$have" ] && [ "$running" = "true" ] \
+     && [ -n "$have_tag" ] && [ "$running_image" = "${INGEST_REPO}:${have_tag}" ]; then
+    log "ingest source unchanged (${want:0:12}) — leaving the running worker on ${running_image}"
     return 0
   fi
   if compose up -d --no-deps ingest >>"$LOG" 2>&1; then
-    printf '%s\n' "$want" > "$INGEST_SOURCE_FILE"
-    log "ingest worker reconciled on ${INGEST_REPO}:${tag} (source ${want:0:12}, was ${have:0:12})"
+    printf '%s\n%s\n' "$want" "$tag" > "$INGEST_SOURCE_FILE"
+    log "ingest worker reconciled on ${desired} (source ${want:0:12}, was ${have:0:12}, running ${running_image:-none})"
   else
-    log "warning: could not reconcile the ingest worker on ${INGEST_REPO}:${tag}"
+    log "warning: could not reconcile the ingest worker on ${desired}"
   fi
 }
 
