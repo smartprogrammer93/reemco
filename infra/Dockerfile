@@ -126,7 +126,7 @@ EXPOSE 3000
 # memory (measured: heap_size_limit 4,144 MiB on the 32 GB box), so the Node
 # process alone could ratchet past 4.7 GiB VmRSS before the kernel's OOM kill.
 # 2048 MiB leaves room for Chromium, the RSC/streaming buffers and page cache
-# while keeping a single fan-out inside the cgroup. /api/echo reports the
+# while keeping a single fan-out inside the cgroup. /api/memory reports the
 # effective limit (heapLimitBytes + heapCapOk) and the deploy gate asserts it;
 # do not change this value without updating NODE_HEAP_CAP_BYTES in
 # src/lib/runtime-memory.ts.

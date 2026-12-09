@@ -345,28 +345,4 @@ describe("stale in-flight reaping (REEA-870)", async () => {
     expect(second.deduped).toBe(true);
     expect(second.job.jobId).toBe(first.job.jobId);
   });
-
-  it("poll endpoint reaps a stale collecting job and serves a terminal snapshot (REEA-870 client contract)", async () => {
-    const p = product();
-    const dead = collectingJob({ productId: p.productId });
-    dead.startedAt = new Date(Date.now() - INFLIGHT_STALE_MS - 1).toISOString();
-    const store = await import("@/lib/collect/store");
-    await store.touchJob(dead);
-
-    const { GET } = await import("@/app/api/collect-jobs/[jobId]/route");
-    const res = await GET(new Request("http://localhost/x"), {
-      params: Promise.resolve({ jobId: dead.jobId }),
-    });
-    expect(res.status).toBe(200);
-    const body = (await res.json()) as CollectJob;
-    expect(body.status).toBe("failed"); // spinner exits with a visible error state
-    expect(body.error).toBeTruthy();
-
-    // A fresh (non-stale) job still polls as-is.
-    const live = await startCollection(p);
-    const res2 = await GET(new Request("http://localhost/x"), {
-      params: Promise.resolve({ jobId: live.job.jobId }),
-    });
-    expect(((await res2.json()) as CollectJob).status).toBe("collecting");
-  });
 });

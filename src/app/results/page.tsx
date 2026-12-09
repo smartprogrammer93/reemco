@@ -50,7 +50,7 @@ import { hiddenShelfMatches } from "@/lib/hidden-matches";
 import { readLaneRetirement, recordLaneAttempts } from "@/lib/collect/lane-health";
 // REEA-1312 — lane health SLO + quarantine: derived from the same per-lane
 // daily evidence the retirement read already loads (no new store read/write).
-// REEA-1078 AC9 — lane reachability from the same zone status /api/echo reports.
+// REEA-1078 AC9 — lane reachability from the zone status the health pass records.
 // REEA-1722 — the crawler document clock. REEA-1746's per-lane crawler budget
 // is gone (Recovery Plan §2.5): a bot serve now dispatches the same Kuwait
 // lanes as a shopper serve, so this page has one lane population, not two.

@@ -1,15 +1,15 @@
 /**
  * REEA-1527 / REEA-1547 — the shared contract for the public JSON diagnostics
- * (/api/echo, /api/lane-health, /api/deploys, /api/metrics/weekly) and the two
- * live reads that are not diagnostics but answer the same way (/api/health,
- * /api/results-followup).
+ * (/api/memory, /api/lane-health, /api/deploys, /api/metrics/weekly) and the
+ * live read that is not a diagnostic but answers the same way (/api/health).
  *
  * REEA-1521's security verdict found two gaps that belong to the CLASS, not to
- * one route: /api/echo was the only diagnostic without `cache-control:
- * no-store` (a browser or a future CDN could replay a stale hop/zone answer),
- * and /api/lane-health and /api/deploys had no caller budget at all (a runaway
- * poller could hammer Valkey/CPU with no ceiling). Both invariants are kept
- * here so a new diagnostic cannot be born with only one of them:
+ * one route: the retired `/api/echo` was the only diagnostic without
+ * `cache-control: no-store` (a browser or a future CDN could replay a stale
+ * hop/zone answer), and /api/lane-health and /api/deploys had no caller budget
+ * at all (a runaway poller could hammer Valkey/CPU with no ceiling). Both
+ * invariants are kept here so a new diagnostic cannot be born with only one of
+ * them:
  *
  *   1. every answer carries `cache-control: no-store` — the 200, the 429, the
  *      503 and any gated error answer. Live egress/store state must never be
@@ -84,7 +84,7 @@ export interface DiagnosticGate {
  * Gate a diagnostic request before any store/file read. `namespace` is the
  * route's own bucket (`echo`, `lane-health`, `deploys`, `metrics-weekly`), so
  * buckets stay independent. `budget` defaults to the shared 120/min limiter,
- * which keeps /api/echo's existing budget unchanged.
+ * which keeps the default diagnostic budget unchanged.
  */
 export async function gateDiagnostic(
   req: Request | undefined,

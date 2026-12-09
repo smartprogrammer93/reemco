@@ -29,6 +29,11 @@ describe("REEA-1092 freshness-chip matcher", () => {
     // Legacy spellings stay accepted so an older artifact never false-fails.
     expect(new RegExp(FRESH_CHIP_RE, "i").test("Verified 2d ago")).toBe(true);
     expect(new RegExp(FRESH_CHIP_RE, "i").test("updated <!-- -->minutes ago")).toBe(true);
+    // REEA-1897 — the catalog shelf's coverage line abbreviates the unit.
+    expect(new RegExp(FRESH_CHIP_RE, "i").test("170 products · 10 Kuwait stores · updated 6 min ago")).toBe(
+      true,
+    );
+    expect(new RegExp(FRESH_CHIP_RE, "i").test("updated 2 mins ago")).toBe(true);
   });
 
   it("matches the stale and unknown badges", () => {

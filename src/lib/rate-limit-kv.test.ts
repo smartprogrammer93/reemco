@@ -7,13 +7,13 @@
  * a budget drained through the KV counter stays drained no matter which
  * "instance" asks (memory reset does not re-arm it), a new window re-arms,
  * the raw caller IP never reaches KV, and a KV hiccup degrades to the
- * per-process window instead of failing the request. The /api/echo wiring
+ * per-process window instead of failing the request. The retired echo route wiring
  * is exercised end-to-end against an Upstash-shaped REST stub so the gate
  * provably answers 429 with ZERO upstream fetches once the SHARED count is
  * spent — the deployment-wide property the per-instance limiter could not
  * give us.
  */
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it } from "vitest";
 
 import type { SharedKv } from "@/lib/collect/kv";
 import {
@@ -23,7 +23,7 @@ import {
   RATE_LIMIT_KV_PREFIX,
 } from "@/lib/rate-limit-kv";
 
-const { resetRateLimiter, checkRateLimit, RATE_LIMIT } = await import("@/lib/rate-limit");
+const { resetRateLimiter, checkRateLimit } = await import("@/lib/rate-limit");
 
 /** Fake shared store: the KV contract as a Map, shared by every "instance". */
 function fakeKv(opts: { fail?: boolean } = {}): SharedKv & { counts: Map<string, number>; ttls: Map<string, number> } {
@@ -144,79 +144,3 @@ describe("REEA-827 shared fixed-window counter", () => {
   });
 });
 
-describe("REEA-827 GET /api/echo rides the shared counter (Upstash-shaped REST stub)", () => {
-  const KV_BASE = "https://kv.example/upstash";
-  const store = new Map<string, number>();
-  let probeCalls = 0;
-
-  const offlineFetch = vi.fn(async (url: RequestInfo | URL): Promise<Response> => {
-    const u = String(url);
-    if (u.startsWith(KV_BASE)) {
-      const m = u.slice(KV_BASE.length).match(/^\/(incr|expire)\/([^/]+)(?:\/(\d+))?$/);
-      if (!m) return Response.json({ error: "unsupported" }, { status: 400 });
-      const key = decodeURIComponent(m[2]);
-      if (m[1] === "incr") {
-        const n = (store.get(key) ?? 0) + 1;
-        store.set(key, n);
-        return Response.json({ result: n });
-      }
-      return Response.json({ result: 1 });
-    }
-    probeCalls += 1;
-    throw new Error("offline probe stub");
-  });
-
-  function echoReq(ip: string): Request {
-    return new Request("http://localhost/api/echo", {
-      headers: { "x-forwarded-for": `${ip}, 10.0.0.1` },
-    });
-  }
-
-  beforeEach(() => {
-    store.clear();
-    probeCalls = 0;
-    resetRateLimiter();
-    vi.stubGlobal("fetch", offlineFetch);
-    process.env.KV_REST_API_URL = KV_BASE;
-    process.env.KV_REST_API_TOKEN = "test-token";
-  });
-
-  it("spent SHARED count -> 429 with zero upstream fetches, on a fresh process", async () => {
-    const { GET } = await import("@/app/api/echo/route");
-    const { checkRateLimitShared: gate } = await import("@/lib/rate-limit-kv");
-    // Another instance drained the shared echo bucket for this caller.
-    for (let i = 0; i < RATE_LIMIT.limit; i += 1) {
-      await gate(`echo:203.0.113.9`, Date.now());
-    }
-    probeCalls = 0;
-    const res = await GET(echoReq("203.0.113.9"));
-    expect(res.status).toBe(429);
-    const body = (await res.json()) as { error: string };
-    expect(body.error).toBe("rate limit exceeded");
-    expect(probeCalls).toBe(0);
-    // REEA-837 — the denial is self-describing on the wire: the caller sees
-    // the budget and how long to back off, without tripping it again.
-    expect(res.headers.get("x-ratelimit-limit")).toBe(String(RATE_LIMIT.limit));
-    expect(res.headers.get("x-ratelimit-remaining")).toBe("0");
-    const retryAfter = Number(res.headers.get("retry-after"));
-    expect(retryAfter).toBeGreaterThanOrEqual(1);
-    expect(retryAfter).toBeLessThanOrEqual(60);
-  });
-
-  it("under-budget caller passes the gate; KV keys carry no raw IP", async () => {
-    const { GET } = await import("@/app/api/echo/route");
-    const res = await GET(echoReq("198.51.100.4"));
-    expect(res.status).toBe(200);
-    const body = (await res.json()) as { checkedAt: string };
-    expect(body.checkedAt).toBeTruthy();
-    expect(probeCalls).toBeGreaterThan(0);
-    // REEA-837 — success responses expose the remaining budget (no Retry-After).
-    expect(res.headers.get("x-ratelimit-limit")).toBe(String(RATE_LIMIT.limit));
-    expect(Number(res.headers.get("x-ratelimit-remaining"))).toBeGreaterThan(0);
-    expect(res.headers.get("retry-after")).toBeNull();
-    for (const key of store.keys()) {
-      expect(key.startsWith(RATE_LIMIT_KV_PREFIX)).toBe(true);
-      expect(key).not.toContain("198.51.100.4");
-    }
-  }, 20_000);
-});

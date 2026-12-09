@@ -57,30 +57,11 @@
  * (or cards without a freshness chip) is a hard 503 too: only evidence of a
  * broken funnel fails the probe.
  *
- * REEA-1665 — the live box showed the converse failure: a provisional shell
- * served zero cards while the same stamp's follow-up feed served live cards,
- * and the probe answered 503. Two fixes: the pending-marker matcher now also
- * recognises the CollectionStrip loading fallback / first-flush ghost (the
- * StageCoverage marker can sit behind a Suspense boundary and never reach the
- * served bytes), and a provisional shell is PROVEN by asking the follow-up
- * feed for live cards — the exact route the open page calls. A card there is
- * evidence the shelf serves, so the probe answers 200 and refreshes the replay
- * clock; a null/empty feed proves nothing and the existing replay and bounded
- * "still working" rules apply.
- *
- * REEA-1665 recurrence — the same symptom came back on a head that contains
- * the first fix, so the fix was incomplete in two ways, both now closed:
- *  (1) the proof path only ran for shells carrying a pending marker; a SETTLED
- *      zero-card document still hard-503'd without ever asking the feed, even
- *      though the feed is what folds live offers into the open page. Every
- *      zero-card document now asks the feed first; a settled zero whose feed is
- *      also empty stays a hard 503 (the guard is preserved).
- *  (2) the probe's follow-up client timeout (15 s) was SHORTER than the feed's
- *      own wait budget (FOLLOW_UP_WAIT_MS, 16 s), so a late-converging
- *      collection — exactly the slow moment the probe exists to judge — was
- *      aborted before the feed could answer and read as "no evidence". The
- *      budget now outlasts the feed's wait plus its post-convergence seed read,
- *      and a non-answer is recorded as UNKNOWN rather than as an empty shelf.
+ * REEA-1897 — the live `/api/results-followup` feed is retired (the results
+ * page renders from the catalog), so this probe no longer asks it for a second
+ * opinion. A zero-card document is judged on its own: a provisional shell is
+ * "still working" inside the replay window, a settled zero-card document is a
+ * hard 503, and the walk itself never triggers a retailer fan-out.
  */
 import { after, type NextRequest } from "next/server";
 import { checkRateLimitShared } from "@/lib/rate-limit-kv";
@@ -91,10 +72,10 @@ import { resolveBuildStamp } from "@/lib/build-stamp";
 import { maybeRunDailyLinkSmoke } from "@/lib/metrics/link-smoke-runner";
 // REEA-1078 S2 — the daily lane-health pass (7-day auto-retire + canary
 // re-admission) rides this same timer, behind the response.
-import { COLLECTORS, FOLLOW_UP_WAIT_MS, runLaneCanary } from "@/lib/collect/live-search";
+import { COLLECTORS, runLaneCanary } from "@/lib/collect/live-search";
 import { maybeRunDailyLaneHealth } from "@/lib/collect/lane-health";
 // REEA-1078 AC9 — the daily zone-reachability record the results page reads
-// to name a blocked lane as unreachable (same probes /api/echo reports).
+// to name a blocked lane as unreachable (the daily pass that replaced the echo probe).
 import { maybeRunDailyZoneStatus } from "@/lib/collect/zone-status";
 import {
   FRESH_CHIP_ALT_RE as CHIP_ALT_RE,
@@ -174,10 +155,14 @@ async function readHop(
   throw new Error(lastError || "fetch failed");
 }
 
-// Offer/product cards render as <article class="result-card ..."> (see
-// OfferCard/ProductResultCard); skeletons use skeleton-card and never match.
+// REEA-1897 — the live catalog shelf renders the design-system ProductCard
+// (`data-card-title` on the title element); the retired Shelf UI used
+// `.result-card`. Count both so the probe reads the live surface and a
+// rollback target still passes. Skeletons never carry either marker.
 function countCards(html: string): number {
-  return (html.match(/class="[^"]*\bresult-card\b/g) || []).length;
+  const designSystem = (html.match(/data-card-title(?:="true")?/g) || []).length;
+  const legacy = (html.match(/class="[^"]*\bresult-card\b/g) || []).length;
+  return designSystem + legacy;
 }
 
 // Freshness chip matchers as one pair so the until-chain and the assertion
@@ -193,58 +178,12 @@ function hasChip(html: string): boolean {
   return countChips(html) >= 1;
 }
 
-// REEA-1665 — a zero-card document is not a verdict on its own: the open page's
-// follow-up feed (the SAME route the shopper's page calls, /api/results-
-// followup) is where the shelf's real answer lands. Asking it is how the probe
-// tells "still collecting but serving live cards" apart from "the funnel is
-// producing nothing".
-//
-// REEA-1665 recurrence — the probe's own budget must OUTLAST the feed's wait.
-// The feed answers by FOLLOW_UP_WAIT_MS (16 s) at the latest, plus its
-// post-convergence exact-model seed read. The first fix used a flat 15 s
-// client timeout, so the probe aborted the one call that could have proved the
-// shelf exactly when the collection converged late — the slowest, most
-// interesting moment — and then answered 503 on "no evidence". A 15 s abort is
-// strictly worse than the feed's own honest `null`: it turns a late-but-live
-// shelf into an outage. Budget = the feed's wait + 8 s for the seed read and
-// loopback transport; still far inside this route's 60 s ceiling.
-export const FOLLOWUP_TIMEOUT_MS = FOLLOW_UP_WAIT_MS + 8_000;
-
-function countFollowupCards(json: unknown): number {
-  if (!json || typeof json !== "object") return 0;
-  const products = (json as { products?: unknown }).products;
-  if (!Array.isArray(products)) return 0;
-  return products.filter((p) => {
-    if (!p || typeof p !== "object") return false;
-    const offers = (p as { offers?: unknown }).offers;
-    return Array.isArray(offers) && offers.length > 0;
-  }).length;
-}
-
-/**
- * One follow-up read, with its outcome distinguished on purpose:
- *  - `answered: true`  — the feed answered (cards>0 is proof the shelf serves;
- *    cards=0 is the feed's own honest "nothing converged").
- *  - `answered: false` — the feed did not answer inside the budget (timeout,
- *    transport error, non-200). That is UNKNOWN, not proof of an empty shelf:
- *    the caller must not read it as "the funnel produced nothing".
- */
-type FollowupRead = { cards: number; answered: boolean };
-
-async function readFollowup(origin: string, query: string): Promise<FollowupRead> {
-  try {
-    const res = await fetch(`${origin}/api/results-followup?q=${encodeURIComponent(query)}`, {
-      redirect: "follow",
-      signal: AbortSignal.timeout(FOLLOWUP_TIMEOUT_MS),
-      headers: { "user-agent": "reemco-health/1.0", accept: "application/json" },
-    });
-    if (res.status !== 200) return { cards: 0, answered: false };
-    const text = await readBodyCapped(res, MAX_RESPONSE_BODY_BYTES);
-    return { cards: countFollowupCards(JSON.parse(text)), answered: true };
-  } catch {
-    return { cards: 0, answered: false };
-  }
-}
+// REEA-1897 — the `/api/results-followup` live feed is retired. The results
+// page renders from the catalog, so a zero-card document is a verdict on its
+// own: a provisional shell (render deferred at the admission cap) is "still
+// working" inside the replay window, and a settled zero-card document is a
+// hard 503. The probe no longer triggers a retailer fan-out to ask a second
+// opinion.
 
 // REEA-377 build stamp: Vercel injects VERCEL_GIT_COMMIT_SHA at build time
 // (same value the build command writes to public/__commit.txt). Not a secret;
@@ -365,7 +304,7 @@ async function walk(req: NextRequest): Promise<Response> {
   // N consecutive canary answers re-admit the lane; a failure resets the
   // streak. Best-effort — the runner never throws into the verdict.
   // REEA-1078 AC9 — refresh the zone-reachability record once per UTC day so
-  // the "unreachable" label never depends on someone hitting /api/echo. Same
+  // the "unreachable" label never depends on a separate probe. Same
   // probe shape as the echo zone cells; behind the response, never in it.
   after(() => maybeRunDailyZoneStatus());
   after(() =>
@@ -424,42 +363,21 @@ async function walk(req: NextRequest): Promise<Response> {
       const link = res.html.match(/href="(\/product\/[^"]+)"/);
       productHref = link ? link[1] : "";
     } else if (cards < 1) {
-      // REEA-1665 recurrence — a ZERO-CARD document is never a verdict on its
-      // own, settled or provisional. The served shell can carry no cards while
-      // the open page's own follow-up feed folds live offers in behind the
-      // response (the same route the shopper's page calls), and a settled
-      // document is a snapshot of ONE collection attempt: a later feed read can
-      // legitimately serve the offers that attempt missed. So the probe asks
-      // the feed BEFORE it can call the funnel broken. Live cards there are
-      // proof the shelf serves for this fixture (200, replay clock refreshed).
-      //
-      // The settled-zero guard is preserved: a settled document whose feed also
-      // answers EMPTY is still a hard 503, so a genuinely broken funnel cannot
-      // hide behind the feed. A feed that does not answer is UNKNOWN, not proof
-      // of an empty shelf — for a provisional shell that falls through to the
-      // existing replay / bounded "still working" rules, and for a settled
-      // document the document's own zero stands.
+      // REEA-1897 — a zero-card document is the verdict. The live follow-up
+      // feed is retired, so the probe no longer asks a second opinion: a
+      // PROVISIONAL shell (render deferred at the admission cap) is "still
+      // working" inside the replay window, and a settled zero-card document is
+      // a hard 503. The replay window still requires a recently PROVEN walk
+      // (real cards + a freshness chip), so a funnel that never proves itself
+      // cannot read green forever.
       const now = Date.now();
       const provisional = hasCollectionPendingShell(res.html);
-      const followup = await readFollowup(origin, FIXTURE_QUERY);
       // Internals (card counts, which verdict) stay on the console; the served
       // body keeps the minimal `{ok, build}` shape (REEA-377).
       checks.shellCards = cards;
       checks.shellFreshnessChips = chips;
       checks.shellProvisional = provisional;
-      checks.followupCards = followup.cards;
-      checks.followupAnswered = followup.answered;
-      if (followup.cards >= 1) {
-        checks.results = "followup";
-        lastGoodVerdictAtMs = now;
-        provisionalStreakStartMs = 0;
-      } else if (provisional) {
-        // REEA-1266 — a PROVISIONAL shell (render deferred at the collection
-        // cap, or finalized while hops were still in flight) is "still
-        // working", not a zero-result verdict. Replay the last PROVEN walk
-        // inside the window; with no recent proof, say so instead of inventing
-        // one. The streak cap keeps this from masking a funnel that never
-        // proves itself again.
+      if (provisional) {
         const proofAgeMs =
           lastGoodVerdictAtMs > 0 ? now - lastGoodVerdictAtMs : Number.POSITIVE_INFINITY;
         if (provisionalStreakStartMs === 0) provisionalStreakStartMs = now;
@@ -479,16 +397,13 @@ async function walk(req: NextRequest): Promise<Response> {
           checks.results = "still-working";
         }
       } else {
-        // A SETTLED document at zero cards whose feed answered nothing (or did
-        // not answer at all) is still a real failure: the funnel ran and
-        // produced nothing, so 503 stays honest.
+        // A settled document at zero cards ran and produced nothing, so 503
+        // stays honest.
         checks.results = "settled-zero";
-        failed.push(
-          `results status=${res.status} cards=0 followupCards=${followup.cards} followupAnswered=${followup.answered}`,
-        );
+        failed.push(`results status=${res.status} cards=0`);
       }
       console.warn(
-        `health ${provisional ? "provisional shell" : "settled zero"} origin=${origin} cards=${cards} chips=${chips} provisional=${provisional} followupCards=${followup.cards} followupAnswered=${followup.answered} verdict=${checks.results} replayedVerdictAgeS=${checks.replayedVerdictAgeS ?? "none"} provisionalForS=${checks.provisionalForS ?? "none"}`,
+        `health ${provisional ? "provisional shell" : "settled zero"} origin=${origin} cards=${cards} chips=${chips} provisional=${provisional} verdict=${checks.results} replayedVerdictAgeS=${checks.replayedVerdictAgeS ?? "none"} provisionalForS=${checks.provisionalForS ?? "none"}`,
       );
     } else {
       failed.push(`results has ${cards} cards but no freshness chip`);
