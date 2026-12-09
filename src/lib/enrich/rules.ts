@@ -177,8 +177,12 @@ const TITLE_RULES: readonly TitleRule[] = [
     pattern: /\b(massagers?|massage guns?|shoulder (?:and|&) neck massagers?)\b/i,
   },
   {
+    slug: "stationery-books",
+    pattern: /\b(glue sticks?|glue|white glue|craft glue)\b/i,
+  },
+  {
     slug: "electronics-accessories",
-    pattern: /\b(toner cartridges?|ink cartridges?|ink|printers?|print supplies?|power stations?|solar panels?|solar generators?|portable power)\b/i,
+    pattern: /\b(toner cartridges?|ink cartridges?|ink|printers?|print supplies?|power stations?|solar panels?|solar generators?|portable power|wi-?fi|mesh|extenders?|routers?|modems?)\b/i,
   },
   {
     slug: "home",
@@ -189,7 +193,7 @@ const TITLE_RULES: readonly TitleRule[] = [
   },
   {
     slug: "grocery",
-    pattern: /\b(rice|oil|milk|water|flour|sugar|sweetener|sweeteners|stevia|tea|coffee|dates|chocolate|juice|cheese|yogurt|yoghurt|bread|eggs?|chicken|meat|fish|fruit|vegetables?|snack|biscuits?|cookies?|cakes?|cereal|pasta|noodles?|sauce|ketchup|mayonnaise|honey|jam|butter|salt|spices?|soup|beans|lentils|pulses|nuts|olives|chips|candy|sweets|toffee|toffees|fudge|brownies?|syrup|molasses|vinegar|ice cream|frozen|dairy|bakery)\b|رز|أرز|زيت|حليب|ماء|طحين|سكر|شاي|قهوة|تمر|فواكه|خضار/i,
+    pattern: /\b(rice|oil|milk|laban|kefir|water|flour|sugar|sweetener|sweeteners|stevia|tea|coffee|dates|chocolate|juice|cheese|yogurt|yoghurt|bread|eggs?|chicken|meat|fish|fruit|vegetables?|snack|biscuits?|cookies?|cakes?|cereal|pasta|noodles?|sauce|ketchup|mayonnaise|honey|jam|butter|salt|spices?|soup|beans|lentils|pulses|nuts|olives|chips|candy|sweets|toffee|toffees|fudge|brownies?|syrup|molasses|vinegar|ice cream|frozen|dairy|bakery)\b|رز|أرز|زيت|حليب|ماء|طحين|سكر|شاي|قهوة|تمر|فواكه|خضار/i,
     // A digital gift card's "chips" are not a snack.
     exclude: /\b(gift cards?|vouchers?|teen patti)\b/i,
   },

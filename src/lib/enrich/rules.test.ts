@@ -798,7 +798,7 @@ describe("reviewer sample classes", () => {
     expect(categoryFromTitle("Make-Up Remover Wipes Travel Size")).toBe("beauty");
     expect(categoryFromTitle("Philips 7-in-1 Multi Grooming Kit MG3920/15")).toBe("beauty");
     expect(categoryFromTitle("Sanita Bambi Baby Pants 4 Large From 8 to 14 KG")).toBe("pharmacy");
-    expect(categoryFromTitle("Staedtler Noris Glue Stick, 20g x 3 pcs")).toBe("home");
+    expect(categoryFromTitle("Staedtler Noris Glue Stick, 20g x 3 pcs")).toBe("stationery-books");
     expect(categoryFromTitle("Tefal Tempo Flame Kebbe Oven Dish, 30 cm")).toBe("kitchen-dining");
     expect(categoryFromTitle("Sundus Asma Allah Al Hosna Speaker")).toBe("audio");
     expect(categoryFromTitle("Waterpik Classic High-Pressure Jet Tip")).toBe("beauty");

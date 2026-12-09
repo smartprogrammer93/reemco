@@ -42,7 +42,7 @@ const ELECTRONICS: readonly RefineRule[] = [
   rule("audio", /\b(speakers?|sound\s?bars?|loudspeakers?|microphones?|mics?|home audio|hi fi|hifi)\b|مكبر|صوتيات/i),
   rule("watches", /\b(watch(?:es)?|smartwatch(?:es)?|smart ?bands?|wearables?)\b|ساعة/i, /\b(watch bands?|watch straps?|bands? for|straps? for)\b/i),
   rule("appliances", /\b(dishwashers?|irons?|heaters?|humidifiers?|air purifiers?|water dispensers?|water coolers?|electric fans?|fans?|sewing machines?|hair dryers?|hair stylers?|hair straighteners?|straightners?|ice makers?|air filters?|hepa|range hoods?|hoods?|appliances?)\b|مكنسة|مكواة|صحون/i),
-  rule("electronics-accessories", /\b(cases?|covers?|screen protectors?|tempered glass|chargers?|charging cables?|usb cables?|cables?|power adapters?|adapters?|power ?banks?|hubs?|docks?|docking stations?|flash drives?|memory cards?|sd cards?|keyboards?|mouse ?pads?|stands?|holders?|mounts?|selfie sticks?|stylus|tripods?|printers?|ink|toner|routers?|modems?|webcams?)\b|كفر|جراب|شاحن|كابل|وصلة|حامل/i),
+  rule("electronics-accessories", /\b(cases?|covers?|screen protectors?|tempered glass|chargers?|charging cables?|usb cables?|cables?|power adapters?|adapters?|power ?banks?|hubs?|docks?|docking stations?|flash drives?|memory cards?|sd cards?|external ssds?|ssds?|hard drives?|keyboards?|mouse ?pads?|stands?|holders?|mounts?|selfie sticks?|stylus|tripods?|printers?|ink|toner|routers?|modems?|webcams?)\b|كفر|جراب|شاحن|كابل|وصلة|حامل/i),
 ];
 
 const HOME: readonly RefineRule[] = [
@@ -66,10 +66,10 @@ const FASHION: readonly RefineRule[] = [
 
 const BEAUTY: readonly RefineRule[] = [
   rule("makeup", /\b(brush sets?|makeup brushes?|lipsticks?|lip gloss|lip liners?|lip tints?|mascara|foundation|eyeshadow|eye shadows?|blush|concealer|pressed powder|loose powder|palettes?|brow|eyebrows?|eyeliner|primer|makeup)\b|مكياج/i),
-  rule("skincare", /\b(serums?|moisturi[sz]ers?|cleansers?|toners?|sunscreen|sun cream|spf ?\d*\+?|face cream|face wash|face masks?|micellar|anti.?wrinkle|acne|hydration|hydrating|skin tint|peel pads?|calming pads?|clear pads?|toner pads?)\b|كريم|مرطب|واقي شمس/i),
-  rule("fragrance", /\b(perfumes?|fragrances?|eau de parfum|eau de toilette|edp|edt|colognes?|body mists?|body sprays?|all over sprays?|oud|bakhour|bukhour|mabkhar|dihin|incense)\b|عطر/i),
-  rule("hair", /\b(shampoo|conditioners?|hair care|hair oil|hair mask|hair serum|hair mist|hair colou?r|hair dye|hair treatment|hair cream|detangling|hair brush(?:es)?|scrunchies|curlers?|hair dryers?|hair stylers?|hair straighteners?|straighteners?|blow dry)\b|شامبو/i),
-  rule("personal-care", /\b(soaps?|body wash|hand wash|talc|body scrubs?|massage|hand soap|deodorants?|aftershaves?|after shave|antiperspirants?|toothpaste|toothbrush(?:es)?|mouthwash|floss|shaving|razors?|trimmers?|deos?|deo spray|sanitary pads?|maxi pads?|tampons?|sanitary towels?|panty liners?|baby powder|wet wipes|body lotion|hand cream|body cream|body oil|bath salts?)\b|صابون/i),
+  rule("skincare", /\b(serums?|moisturi[sz]ers?|cleansers?|toners?|sunscreen|sun cream|spf ?\d*\+?|face cream|face wash|face masks?|micellar|anti.?wrinkle|acne|hydration|hydrating|skin tint|peel pads?|calming pads?|clear pads?|toner pads?|peeling pads?)\b|كريم|مرطب|واقي شمس/i),
+  rule("fragrance", /\b(perfumes?|fragrances?|eau de parfum|eau de toilette|eau de toillete|edp|edt|colognes?|body mists?|body sprays?|all over sprays?|oud|bakhour|bukhour|mabkhar|dihin|incense)\b|عطر/i),
+  rule("hair", /\b(shampoo|conditioners?|hair care|hair oil|hair mask|hair serum|hair mist|hair colou?r|hair dye|hair treatment|hair cream|detangling|hair brush(?:es)?|scrunchies|curlers?|crimpers?|hair dryers?|hair stylers?|hair straighteners?|straighteners?|blow dry)\b|شامبو/i),
+  rule("personal-care", /\b(soaps?|body wash|hand wash|talc|body scrubs?|massage|hand soap|deodorants?|aftershaves?|after shave|antiperspirants?|toothpaste|toothbrush(?:es)?|mouthwash|floss|shaving|razors?|trimmers?|groomers?|deos?|deo spray|sanitary pads?|maxi pads?|tampons?|sanitary towels?|panty liners?|baby powder|wet wipes|body lotion|hand cream|body cream|body oil|bath salts?)\b|صابون/i),
 ];
 
 const GROCERY: readonly RefineRule[] = [
