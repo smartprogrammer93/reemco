@@ -496,6 +496,28 @@ ensure_proxy_mounts() {
   compose up -d --no-deps proxy >>"$LOG" 2>&1 || log "warning: proxy did not converge"
 }
 
+# run_long <label> <command...> — run a slow compose step in the background and
+# print a heartbeat every 30 s until it exits. The ingest worker can spend its
+# full 300 s stop grace checkpointing, and that silent stretch is what made the
+# deploy SSH session look dead (client_loop: send disconnect: Broken pipe, exit
+# 255). A line on stdout keeps the job log honest; the SSH client's keepalive
+# keeps the TCP path alive. Returns the command's exit status, so the caller's
+# success/failure branch is unchanged.
+run_long() {
+  local label="$1" pid waited=0
+  shift
+  "$@" >>"$LOG" 2>&1 &
+  pid=$!
+  while kill -0 "$pid" 2>/dev/null; do
+    sleep 5
+    waited=$((waited + 5))
+    if [ $((waited % 30)) -eq 0 ]; then
+      log "$label still running (${waited}s)"
+    fi
+  done
+  wait "$pid"
+}
+
 # reconcile_ingest <tag> — run the ingest worker on the tag that is actually
 # serving. Best-effort: the worker is not in the shopper path, so a missing
 # image or a failed `up` logs and leaves the current worker running.
@@ -545,7 +567,7 @@ reconcile_ingest() {
     log "ingest source unchanged (${want:0:12}) — leaving the running worker on ${running_image}"
     return 0
   fi
-  if compose up -d --no-deps ingest >>"$LOG" 2>&1; then
+  if run_long "ingest worker restart" compose up -d --no-deps ingest; then
     printf '%s\n%s\n' "$want" "$tag" > "$INGEST_SOURCE_FILE"
     log "ingest worker reconciled on ${desired} (source ${want:0:12}, was ${have:0:12}, running ${running_image:-none})"
   else
@@ -558,7 +580,7 @@ reconcile_ingest() {
 # change (REEA-1845: Postgres 6 CPUs / 8 GB and its tuning) restarts that one
 # service. Best-effort: the app slots and the proxy are handled elsewhere.
 reconcile_infra() {
-  if compose up -d --no-deps postgres redis >>"$LOG" 2>&1; then
+  if run_long "postgres/redis reconcile" compose up -d --no-deps postgres redis; then
     log "infrastructure services reconciled (postgres, redis)"
   else
     log "warning: could not reconcile postgres/redis — the running config stays"

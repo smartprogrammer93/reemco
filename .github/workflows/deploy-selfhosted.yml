@@ -137,18 +137,26 @@ jobs:
           chmod 600 ~/.ssh/id_ed25519
           printf '%s\n' "${{ secrets.DEPLOY_KNOWN_HOSTS }}" > ~/.ssh/known_hosts
           chmod 644 ~/.ssh/known_hosts
-          # REEA-1876 — the ingest reconcile can legitimately wait out the
-          # worker's 300 s stop grace with no output. Without keepalives the
-          # idle SSH session was reset at ~4m21s (run 48222550661) and the
-          # deploy step exited 255 after the switch. Keep every ssh/scp/rsync
-          # connection in this job alive.
+          # The ingest reconcile can legitimately wait out the worker's 300 s
+          # stop grace with no output, and an idle SSH session was reset at
+          # ~4m21s (run 48222550661) with exit 255 after the switch. `Host *`
+          # applies the keepalive to EVERY ssh/scp/rsync this job runs: probe
+          # every 15 s and give up only after 8 unanswered probes.
           cat > ~/.ssh/config <<'EOF'
           Host *
-            ServerAliveInterval 30
-            ServerAliveCountMax 20
+            ServerAliveInterval 15
+            ServerAliveCountMax 8
             TCPKeepAlive yes
           EOF
           chmod 600 ~/.ssh/config
+          # Prove the keepalive is in effect before any remote command: `ssh -G`
+          # parses the config without connecting, so a deploy through this gate
+          # shows the effective values in its log.
+          echo "ssh keepalive (Host *, every ssh/scp/rsync in this job):"
+          ssh -G localhost | grep -iE '^(serveraliveinterval|serveralivecountmax|tcpkeepalive) ' || {
+            echo "::error::SSH keepalive is not in effect (missing ServerAliveInterval/ServerAliveCountMax)"
+            exit 1
+          }
 
       # Ship the versioned config and scripts, then deploy. The host never
       # accumulates hand edits: /opt/reemco config+scripts are overwritten from
@@ -227,13 +235,80 @@ jobs:
           fi
           $SSH "$TARGET" "tail -10 $INGEST_LOG" || true
 
+      # REEA-1886 — the remote deploy must survive a quiet stretch (the ingest
+      # worker waits out its stop grace with no output), and a lost session must
+      # not mark a live deploy as failed. A 30 s heartbeat keeps the job log
+      # readable, exit 255 (connection loss only) gets exactly one retry, and a
+      # loss AFTER VERIFY PASSED passes when production already serves the tag.
+      # The steps after VERIFY are idempotent: reconcile_infra is a `compose up`
+      # no-op when unchanged, reconcile_ingest skips a worker already on the
+      # recorded source/image, and the ledger only records a transition whose
+      # head differs. A real script failure (any exit other than 255) never
+      # retries.
       - name: Deploy pinned tag
         id: deploy
         run: |
-          set -euo pipefail
+          set -uo pipefail
           TARGET="${{ secrets.DEPLOY_USER || 'deploy' }}@${{ secrets.DEPLOY_HOST }}"
-          ssh -o BatchMode=yes -o ConnectTimeout=15 -o StrictHostKeyChecking=yes -i ~/.ssh/id_ed25519 "$TARGET" \
-            "sudo /opt/reemco/scripts/deploy.sh --tag ${{ steps.tag.outputs.sha }} --run-id ${{ github.run_id }}"
+          TAG="${{ steps.tag.outputs.sha }}"
+          RUN_ID="${{ github.run_id }}"
+          BASE="$SITE_ADDRESS"
+          case "$BASE" in http://*|https://*) : ;; *) BASE="https://$BASE" ;; esac
+          BASE="${BASE%/}"
+          SSH="ssh -o BatchMode=yes -o ConnectTimeout=15 -o StrictHostKeyChecking=yes -i ~/.ssh/id_ed25519"
+          LOG_FILE="${RUNNER_TEMP:-/tmp}/deploy-$TAG.log"
+          : > "$LOG_FILE"
+          echo "remote deploy: $TARGET tag=$TAG (ssh keepalive: ServerAliveInterval 15, ServerAliveCountMax 8)"
+
+          # run_remote — one remote deploy attempt. Print a heartbeat line every
+          # 30 s while the remote side is quiet, and return ssh's exit status.
+          run_remote() {
+            local ticker code
+            (
+              while sleep 30; do
+                printf '%s deploy still running (quiet remote step: reconcile / ingest restart)\n' "$(date -u +%FT%TZ)"
+              done
+            ) &
+            ticker=$!
+            $SSH "$TARGET" "sudo /opt/reemco/scripts/deploy.sh --tag $TAG --run-id $RUN_ID" 2>&1 | tee -a "$LOG_FILE"
+            code=${PIPESTATUS[0]}
+            kill "$ticker" 2>/dev/null || true
+            wait "$ticker" 2>/dev/null || true
+            return "$code"
+          }
+
+          attempt=1
+          while :; do
+            if run_remote; then code=0; else code=$?; fi
+            if [ "$code" -eq 0 ]; then
+              echo "deploy completed (attempt $attempt)"
+              exit 0
+            fi
+            if [ "$code" -ne 255 ]; then
+              echo "::error::deploy.sh exited $code — a real script failure, not a connection loss; not retrying"
+              exit "$code"
+            fi
+
+            verified=0
+            if grep -qE 'VERIFY PASSED|deploy verified' "$LOG_FILE"; then verified=1; fi
+            served=""
+            if [ "$verified" -eq 1 ]; then
+              served=$(curl -fsS -m 20 "$BASE/__commit.txt" 2>/dev/null | tr -d '[:space:]' || true)
+            fi
+
+            if [ "$attempt" -ge 2 ]; then
+              if [ "$verified" -eq 1 ] && [ "$served" = "$TAG" ]; then
+                echo "::warning::SSH connection lost after VERIFY PASSED; $BASE serves $TAG, so the deploy is live. The post-verify reconcile is best-effort and the next deploy re-converges it."
+                exit 0
+              fi
+              echo "::error::SSH connection lost (exit 255) on attempt $attempt; $BASE serves '${served:-unknown}', expected $TAG"
+              exit 1
+            fi
+
+            echo "::warning::SSH connection lost (exit 255) on attempt $attempt (VERIFY PASSED=$verified, served=${served:-not-checked}) — retrying the remote step once (idempotent after the switch)"
+            attempt=$((attempt + 1))
+            sleep 10
+          done
 
       # Verification from OUTSIDE the box: the gate must prove the public
       # surface, not loopback. A failed health check on the box already
