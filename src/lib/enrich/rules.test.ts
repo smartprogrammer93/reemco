@@ -1249,3 +1249,41 @@ describe("the v35 sample fixes (2026-12-09)", () => {
     );
   });
 });
+
+describe("the v36 sample fixes (2026-12-09)", () => {
+  const classify = (title: string, retailerSlug: string, sourceCategory: string | null) =>
+    enrich({ title, retailerSlug, retailerName: retailerSlug, sourceCategory, brandField: null, gtin: null });
+
+  it("keeps a misspelled brand and a home scent on the right shelf", () => {
+    expect(classify("Gillete Pro Glide5 1 Handle + 2 Blades", "taw9eel", "special-promotions").category).toBe(
+      "beauty",
+    );
+    expect(classify("Gardenia Rushoosh - 500ml", "boutiqaat", "home-scents").category).toBe("home-decor");
+    expect(classify("Al Hob Al Kaber Scented Powder - 100g", "boutiqaat", "scented-powder").category).toBe(
+      "personal-care",
+    );
+    expect(classify("Milkbar Sea Salt Body Scrub - 250g", "boutiqaat", "body-scrubs-exfoliators").category).toBe(
+      "personal-care",
+    );
+  });
+
+  it("places the sample's store aisles in their real child category", () => {
+    expect(classify("PORT TANGER BUNAA ACETATE TOBACCO LENS", "astore", "sunglasses").category).toBe(
+      "watches-jewellery",
+    );
+    expect(classify("Govee Permanent Outdoor Lights 30m", "astore", "smart-diy").category).toBe("lighting");
+    expect(classify("League Of Legends - GBP18 Riot Points Card", "xcite", "league-of-legends").category).toBe(
+      "gaming",
+    );
+    expect(classify("Epson EcoTank 3-in-1 Ink Tank Printer", "lulu", "printers-scanners-accessories").category).toBe(
+      "electronics-accessories",
+    );
+    expect(
+      classify("5five Stainless Steel Non-Slip Salad Bowl 4.5 L", "ace-hardware", "bowls").category,
+    ).toBe("kitchen-dining");
+    expect(classify("International Mill Nougat Apricot Rectangle", "taw9eel", "candy-gum").category).toBe(
+      "snacks",
+    );
+    expect(classify("Fabiola Stand Kitchen Set, 6021", "lulu", null).category).toBe("kitchen-dining");
+  });
+});
