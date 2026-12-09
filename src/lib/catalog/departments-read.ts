@@ -191,6 +191,11 @@ async function loadDepartment(
   // The board's store rule lives in the view (50+ in-department products and
   // 5%+ of the store's own catalogue), so a store that merely stocks a few
   // grocery items is not advertised as a grocery store.
+  //
+  // The list and the "N stores" header are ONE read of the same snapshot: the
+  // hourly refresh swaps the coverage view, and a separate count query could
+  // straddle that swap (a header of 3 over a strip of 1). The strip shows the
+  // first `storeLimit` rows; the header counts every row read.
   const stores = await db.query<{
     retailer_slug: string;
     retailer_name: string;
@@ -200,15 +205,7 @@ async function loadDepartment(
     `select retailer_slug, retailer_name, offer_count, product_count
        from department_major_stores
       where department_slug = $1
-      order by product_count desc, retailer_name asc
-      limit $2`,
-    [key, storeLimit],
-  );
-
-  const storeTotal = await db.query<{ store_count: number | string }>(
-    `select count(*)::int as store_count
-       from department_major_stores
-      where department_slug = $1`,
+      order by product_count desc, retailer_name asc`,
     [key],
   );
 
@@ -255,14 +252,14 @@ async function loadDepartment(
       nameAr: row.name_ar,
       count: Number(row.count) || 0,
     })),
-    majorStores: stores.rows.map((row) => ({
+    majorStores: stores.rows.slice(0, storeLimit).map((row) => ({
       slug: row.retailer_slug,
       name: row.retailer_name,
       offerCount: Number(row.offer_count) || 0,
       productCount: Number(row.product_count) || 0,
     })),
     productCount: Number(totals.rows[0]?.product_count) || 0,
-    storeCount: Number(storeTotal.rows[0]?.store_count) || 0,
+    storeCount: stores.rows.length,
     deals: deals?.drops ?? [],
     trending: trending.rows.map((row) => ({
       id: row.id,

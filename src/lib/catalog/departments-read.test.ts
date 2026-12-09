@@ -206,6 +206,10 @@ describe("department store rule", () => {
     // store however many ACs it lists.
     await bulk(catalog.blinkId, "blink-electronics", "phones", 50);
     await bulk(catalog.blinkId, "blink-grocery", "grocery", 960);
+    // Quadra carries 50 grocery products too: a second rule-qualified store,
+    // so the strip's limit and the "N stores" header can be tested against the
+    // same snapshot.
+    await bulk(catalog.quadraId, "quadra-grocery", "grocery", 50);
     await store(
       catalog,
       catalog.quadraId,
@@ -234,6 +238,18 @@ describe("department store rule", () => {
     // The same population feeds the home tile badge.
     const summaries = await readDepartmentSummaries(catalog.db, { now: NOW });
     expect(summaries.find((entry) => entry.slug === "electronics")?.storeCount).toBe(1);
+  });
+
+  it("draws the strip and the header count from one qualified snapshot", async () => {
+    // A separate count query could straddle the hourly coverage refresh and
+    // print "3 stores" over a strip of 1. The header counts exactly the rows
+    // the strip is drawn from; the strip honours storeLimit.
+    const read = await readDepartment(catalog.db, "groceries", { now: NOW, storeLimit: 1 });
+    expect(read?.storeCount).toBe(2);
+    expect(read?.majorStores.length).toBe(1);
+    expect(read?.majorStores[0]?.slug).toBe("blink");
+    const full = await readDepartment(catalog.db, "groceries", { now: NOW, storeLimit: 24 });
+    expect(full?.storeCount).toBe(full?.majorStores.length);
   });
 
   it("answers the store scope's own product count for the results page", async () => {

@@ -83,9 +83,10 @@ results.prediction = { firstChip: deptChips(ac.html)[0] || null, page: countLine
 const facetCases = [
   ["electronics", "tv", "screen"],
   ["groceries", "rice", "size"],
-  ["fashion", "shoes", "size"],
+  ["fashion", "dress", "gender"],
   ["home-furniture", "sofa", "color"],
   ["beauty-care", "perfume", "brand"],
+  ["pharmacy-health", "diaper", "size"],
 ];
 for (const [dept, q, facet] of facetCases) {
   const before = await get(`/results?q=${encodeURIComponent(q)}&dept=${dept}`);

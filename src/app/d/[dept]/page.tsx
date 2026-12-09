@@ -68,7 +68,9 @@ export default async function DepartmentPage({ params }: { params: DepartmentPar
     read = await readDepartment(catalogDb(), slug, {
       now: new Date(),
       limit: 12,
-      storeLimit: 12,
+      // Every rule-qualified store is shown: a strip that hides 6 of 18 while
+      // the header says 18 is the same dishonesty this rule exists to remove.
+      storeLimit: 24,
     });
   } catch {
     read = null;
