@@ -12,6 +12,7 @@ import {
   isDepartmentSlug,
 } from "@/lib/department-copy";
 import { formatKwd } from "@/components/ds/format";
+import { productCountPhrase, storeCountPhrase } from "@/lib/count-nouns";
 import { resolveRequestLocale } from "@/lib/i18n-server";
 import { localeAlternates, localeHref } from "@/lib/locale-url";
 import { siteOrigin } from "@/lib/site-origin";
@@ -93,8 +94,8 @@ export default async function DepartmentPage({ params }: { params: DepartmentPar
         <h1 className="text-[28px] font-semibold leading-[1.2] text-ink md:text-[34px]">{name}</h1>
         <p className="mt-1 text-[14px] leading-[1.5] text-ink-subtle">{departmentBlurb(slug, locale)}</p>
         <p className="mt-2 text-[12.5px] text-ink-subtle">
-          {departmentText(copy.productCount, { count: read.productCount })} ·{" "}
-          {departmentText(copy.storeCount, { count: read.storeCount })}
+          {productCountPhrase(read.productCount, locale)} ·{" "}
+          {storeCountPhrase(read.storeCount, locale)}
         </p>
       </header>
 
@@ -215,7 +216,7 @@ export default async function DepartmentPage({ params }: { params: DepartmentPar
                     {formatKwd(Number(product.lowestTotalKwd), locale)}
                   </span>
                   <span className="mt-1 block text-[12px] text-ink-subtle">
-                    {departmentText(copy.storeCount, { count: product.storeCount })}
+                    {storeCountPhrase(product.storeCount, locale)}
                   </span>
                 </LocaleLink>
               </li>

@@ -36,7 +36,8 @@ import {
 } from "@/lib/department-copy";
 import { facetSpecsOf } from "@/lib/search/facets";
 import { isUnitPriceDepartment, lowestUnitPrice, type UnitPrice } from "@/lib/catalog/pack";
-import { formatInt, discountPercent, type Locale } from "@/components/ds/format";
+import { discountPercent, type Locale } from "@/components/ds/format";
+import { kuwaitStoreCountPhrase, productCountPhrase } from "@/lib/count-nouns";
 import { localizedUpdatedFor } from "@/lib/relative-time";
 import { localeHref } from "@/lib/locale-url";
 import { withProbe } from "@/lib/probe-carry";
@@ -1088,16 +1089,14 @@ export { resultsHref, resultsBatchEndpoint, toggleFacet } from "./url";
 
 /** The count line: the only system-status copy on the screen. A store-scoped
  *  page states the catalog's own product count for that scope (the number its
- *  chip promised); every other page states the served card count. */
+ *  chip promised); every other page states the served card count. The nouns
+ *  are counted forms ("1 Kuwait store", "4 متاجر"), never a fixed plural. */
 export function resultsCountLine(view: ResultsView): string {
-  const products = formatInt(view.scopeProductTotal ?? view.total);
-  const stores = formatInt(view.storeCount);
-  if (view.locale === "ar") {
-    return [`${products} منتجًا`, `${stores} متجرًا في الكويت`, view.freshnessLabel]
-      .filter(Boolean)
-      .join(" · ");
-  }
-  return [`${products} products`, `${stores} Kuwait stores`, view.freshnessLabel]
+  return [
+    productCountPhrase(view.scopeProductTotal ?? view.total, view.locale),
+    kuwaitStoreCountPhrase(view.storeCount, view.locale),
+    view.freshnessLabel,
+  ]
     .filter(Boolean)
     .join(" · ");
 }

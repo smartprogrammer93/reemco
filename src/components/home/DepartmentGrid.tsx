@@ -8,6 +8,7 @@ import {
   TILE_DEPARTMENTS,
 } from "@/lib/department-copy";
 import { getDealsMaxDropPercent, getDepartmentSummaries } from "@/lib/departments/home";
+import { storeCountPhrase } from "@/lib/count-nouns";
 import { localeHref } from "@/lib/locale-url";
 import type { Locale } from "@/lib/i18n";
 
@@ -49,9 +50,7 @@ export async function DepartmentGrid({ locale }: { locale: Locale }) {
               href={localeHref(locale, departmentHref(department.slug))}
               label={departmentLabel(department.slug, locale)}
               symbol={`dept-art-${department.slug}`}
-              badge={departmentText(copy.storeCount, {
-                count: storesBySlug.get(department.slug) ?? 0,
-              })}
+              badge={storeCountPhrase(storesBySlug.get(department.slug) ?? 0, locale)}
             />
           </li>
         ))}
