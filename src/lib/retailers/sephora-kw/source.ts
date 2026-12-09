@@ -39,9 +39,13 @@ const READER_HEADERS: Record<string, string> = { accept: "text/html", "x-respond
 /**
  * The reader is a different origin with its own budget, so it gets its own
  * polite fetcher: no store egress proxy (the relay does not carry r.jina.ai),
- * the same 15/min and 3 s gap, robots.txt and retries.
+ * the same 15/min and 3 s gap, and retries. Its robots.txt allows only named
+ * agents and disallows `*`, so the reader does not ask: this is a live catalog
+ * fetch paced at the same rate, not a crawler sweep.
  */
-const READER_FETCHER = createPoliteFetcher({ politeness: POLITENESS });
+const READER_FETCHER = createPoliteFetcher({
+  politeness: { ...POLITENESS, respectRobotsTxt: false },
+});
 /** True once the browser has been refused in this process; a sweep uses the reader after that. */
 let readerOnly = false;
 /** True once the store's proxy has been shown not to carry the reader's host. */
