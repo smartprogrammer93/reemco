@@ -16,37 +16,18 @@
  */
 import { cache } from "react";
 import { catalogDb } from "@/lib/catalog/db";
-import { readDeals } from "@/lib/catalog/deals-read";
-import { readServingStores, readTrendingProducts } from "@/lib/catalog/stores-read";
+import { boundedSet } from "@/lib/bounded-cache";
+import { readServingStores, readTrendingProducts, type ServingStores, type TrendingRow } from "@/lib/catalog/stores-read";
+import { CRAWL_SHELF_TTL_MS } from "@/lib/crawl-shelf";
 import { categoryBySlug, categoryMatchesTitle } from "@/lib/categories";
 import { displayCardTitle } from "@/lib/display-title";
 import { proxiedImageSrc } from "@/lib/image-proxy";
 import { HOME_CATEGORY_SLUGS } from "@/lib/home/categories";
-import { fillHomeCopy, homeCopy, type HomeCopy } from "@/lib/home/copy";
 import { localizedAgeFor } from "@/lib/relative-time";
 import type { Locale } from "@/lib/i18n";
 
-/** An offer older than this is never used for a price (spec §2). */
-export const HOME_MAX_OFFER_AGE_MS = 48 * 60 * 60 * 1000;
-
-/** Up to four deal cards and five trending rows. */
-const MAX_DEALS = 4;
+/** Up to five trending rows. */
 const MAX_TRENDING = 5;
-
-export interface HomeDeal {
-  productId: string;
-  title: string;
-  href: string;
-  now: number;
-  was: number;
-  storeName: string;
-  storeMarkSrc?: string;
-  imageSrc?: string;
-  imageAlt: string;
-  fallbackSrc: string;
-  /** Pre-localised on the server: no clock read during client render. */
-  dropLabel: string;
-}
 
 export interface HomeTrendingRow {
   rank: number;
@@ -60,11 +41,6 @@ export interface HomeTrendingRow {
   fallbackSrc: string;
 }
 
-export interface HomeRetailerMark {
-  name: string;
-  markSrc?: string;
-}
-
 export interface HomePageData {
   /** The true number of Kuwait stores with a fresh in-stock offer. */
   storeCount: number;
@@ -72,9 +48,7 @@ export interface HomePageData {
   updatedAtMs: number | null;
   /** Pre-localised bare age ("just now" / "الآن"), or null when there is no offer. */
   updatedAge: string | null;
-  deals: HomeDeal[];
   trending: HomeTrendingRow[];
-  retailers: HomeRetailerMark[];
 }
 
 /** Committed retailer marks (docs/design/assets/stores/). */
@@ -119,82 +93,88 @@ export function normalizeTitleKey(title: string): string {
   return title.toLowerCase().replace(/\s+/g, " ").trim();
 }
 
-/**
- * The rail reads the catalog's validated drops, one card per product title.
- * A retailer compare-at price is never used: `readDeals` only returns rows
- * whose was-price is an observation in our own price_history.
- */
-async function catalogDeals(locale: Locale, nowMs: number, copy: HomeCopy): Promise<HomeDeal[]> {
-  // The Home strip is a headline, not a ledger: a KD 1.500 case with a big
-  // percentage must not lead it. KD 3 of real saving is the floor.
-  const readOnce = () =>
-    readDeals(catalogDb(), { now: new Date(nowMs), limit: 20, minSavedKwd: 3 });
-  let read;
-  try {
-    read = await readOnce();
-  } catch {
-    // A cold pool can lose the first connection while the box is under load;
-    // one retry keeps a transient miss from reading as "no deals today".
-    await new Promise((resolve) => setTimeout(resolve, 150));
-    try {
-      read = await readOnce();
-    } catch {
-      return [];
-    }
-  }
 
-  const seen = new Set<string>();
-  const deals: HomeDeal[] = [];
-  for (const row of read.drops) {
-    const title = displayCardTitle(row.product.titleEn);
-    const key = normalizeTitleKey(title);
-    if (seen.has(key)) continue;
-    const now = Number(row.offer.priceKwd);
-    const was = Number(row.wasPriceKwd);
-    if (!Number.isFinite(now) || !Number.isFinite(was) || now <= 0 || was <= now) continue;
-    // H-09: an offer fetched more than 48 h ago never supplies a price.
-    const fetchedMs = Date.parse(row.offer.fetchedAt);
-    if (!Number.isFinite(fetchedMs) || nowMs - fetchedMs > HOME_MAX_OFFER_AGE_MS) continue;
-    seen.add(key);
-    const store = markFor(row.offer.retailer.name);
-    const dropMs = Date.parse(row.dropObservedAt);
-    deals.push({
-      productId: row.product.id,
-      title,
-      href: `/product/${encodeURIComponent(row.product.slug)}`,
-      now,
-      was,
-      storeName: store.name,
-      storeMarkSrc: store.markSrc,
-      imageSrc: proxiedImageSrc(row.imageUrl),
-      imageAlt: title,
-      fallbackSrc: fallbackArtFor(title),
-      dropLabel: fillHomeCopy(copy.dropSeen, {
-        age: Number.isFinite(dropMs) ? localizedAgeFor(locale, dropMs, nowMs) : "—",
-      }),
-    });
-    if (deals.length >= MAX_DEALS) break;
+/**
+ * The two whole-catalog reads behind the home page, on the same bounded
+ * freshness shelf the department and deals surfaces use.
+ *
+ * They scan every fresh offer (the store count) and every product's stats (the
+ * trending rail), and the home page is dynamic, so it used to pay both on every
+ * load — including the crawler and bot traffic that is most of it. The shelf is
+ * keyed per catalog handle (one in production), bounded, and a stale entry is
+ * served while the fresh one loads behind the response.
+ */
+const HOME_SHELF_MAX_MS = 300_000;
+const HOME_SHELF_CAP = 4;
+const homeShelf = new Map<string, { at: number; serving: ServingStores | null; trending: TrendingRow[] }>();
+const homeRefreshing = new Set<string>();
+const homeDbIds = new WeakMap<object, number>();
+let nextHomeDbId = 1;
+
+function homeShelfKey(db: ReturnType<typeof catalogDb>): string {
+  let id = homeDbIds.get(db as object);
+  if (id === undefined) {
+    id = nextHomeDbId++;
+    homeDbIds.set(db as object, id);
   }
-  return deals;
+  return String(id);
+}
+
+/** Test helper: drop the home shelf. */
+export function resetHomeShelf(): void {
+  homeShelf.clear();
+  homeRefreshing.clear();
+}
+
+async function loadHomeCatalog(
+  db: ReturnType<typeof catalogDb>,
+  now: Date,
+): Promise<{ serving: ServingStores | null; trending: TrendingRow[] }> {
+  const [serving, trending] = await Promise.all([
+    readServingStores(db, now).catch(() => null),
+    readTrendingProducts(db, now, MAX_TRENDING).catch(() => []),
+  ]);
+  return { serving, trending };
+}
+
+async function readHomeCatalog(
+  db: ReturnType<typeof catalogDb>,
+  nowMs: number,
+): Promise<{ serving: ServingStores | null; trending: TrendingRow[] }> {
+  const key = homeShelfKey(db);
+  const hit = homeShelf.get(key);
+  if (hit && nowMs - hit.at <= HOME_SHELF_MAX_MS) {
+    if (nowMs - hit.at > CRAWL_SHELF_TTL_MS && !homeRefreshing.has(key)) {
+      // Past the fresh window: serve the shelf now and revalidate behind the
+      // response, so the document never waits on the scans again.
+      homeRefreshing.add(key);
+      void loadHomeCatalog(db, new Date(nowMs))
+        .then((read) => boundedSet(homeShelf, key, { at: Date.now(), ...read }, HOME_SHELF_CAP))
+        .catch(() => undefined)
+        .finally(() => homeRefreshing.delete(key));
+    }
+    return { serving: hit.serving, trending: hit.trending };
+  }
+  const read = await loadHomeCatalog(db, new Date(nowMs));
+  boundedSet(homeShelf, key, { at: Date.now(), ...read }, HOME_SHELF_CAP);
+  return read;
 }
 
 /**
- * The home page's data. Cached per request so the freshness line, the hero
- * visual and the live sections share ONE catalog read.
+ * The home page's data. Cached per request so the freshness line and the hero
+ * visual share ONE catalog read, and shelved across requests for a bounded
+ * window so the catalog-wide scans are not paid per view.
  *
  * A catalog that cannot be read returns the empty shape: the page then shows
  * its EmptyState instead of inventing a store count or a price.
  */
 export const getHomeData = cache(async (locale: Locale): Promise<HomePageData> => {
-  const copy = homeCopy(locale);
   const nowMs = Date.now();
   const empty: HomePageData = {
     storeCount: 0,
     updatedAtMs: null,
     updatedAge: null,
-    deals: [],
     trending: [],
-    retailers: [],
   };
 
   let db: ReturnType<typeof catalogDb>;
@@ -204,15 +184,9 @@ export const getHomeData = cache(async (locale: Locale): Promise<HomePageData> =
     return empty;
   }
 
-  const now = new Date(nowMs);
-  const [serving, trendingRows, deals] = await Promise.all([
-    readServingStores(db, now).catch(() => null),
-    readTrendingProducts(db, now, MAX_TRENDING).catch(() => []),
-    catalogDeals(locale, nowMs, copy),
-  ]);
+  const { serving, trending: trendingRows } = await readHomeCatalog(db, nowMs);
   if (!serving) return empty;
 
-  const retailers = serving.stores.map((store) => markFor(store.name));
   const trending: HomeTrendingRow[] = trendingRows.map((row, index) => {
     const title = displayCardTitle(
       locale === "ar" ? row.titleAr?.trim() || row.titleEn : row.titleEn,
@@ -229,16 +203,14 @@ export const getHomeData = cache(async (locale: Locale): Promise<HomePageData> =
     };
   });
 
-  if (serving.count === 0 && deals.length === 0 && trending.length === 0) return empty;
+  if (serving.count === 0 && trending.length === 0) return empty;
 
   const updatedMs = serving.updatedAt ? Date.parse(serving.updatedAt) : NaN;
   return {
     storeCount: serving.count,
     updatedAtMs: Number.isFinite(updatedMs) ? updatedMs : null,
     updatedAge: Number.isFinite(updatedMs) ? localizedAgeFor(locale, updatedMs, nowMs) : null,
-    deals,
     trending,
-    retailers,
   };
 });
 

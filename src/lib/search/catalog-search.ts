@@ -67,6 +67,7 @@ import {
   sortProducts,
 } from "./ranking";
 import { detectRetailerScope, retailerScopeBySlug, type RetailerScope } from "./retailer-scope";
+import { boundedSet } from "@/lib/bounded-cache";
 import { catalogSnapshot } from "./catalog-results";
 import { searchClock, type CatalogSearchTimings, type SearchClock } from "./search-timing";
 
@@ -842,6 +843,13 @@ function departmentChipsOf(
  * the cost this pays once per query per shelf window instead of per request.
  */
 const CHIP_SHELF_MAX_MS = 300_000;
+/**
+ * Keyed by the shopper's own query text, so it must be bounded: every distinct
+ * query a crawler or shopper types would otherwise add a permanent entry to
+ * the one process that serves them. 200 covers the top-500 query list's
+ * working set with room over.
+ */
+const CHIP_SHELF_CAP = 200;
 const chipShelf = new Map<string, { at: number; chips: DepartmentCount[] }>();
 const chipDbIds = new WeakMap<object, number>();
 let nextChipDbId = 1;
@@ -891,7 +899,7 @@ async function departmentServedCounts(
     }),
   );
   const chips = counted.filter((entry) => entry.count > 0);
-  chipShelf.set(key, { at: nowMs, chips });
+  boundedSet(chipShelf, key, { at: nowMs, chips }, CHIP_SHELF_CAP);
   return chips;
 }
 

@@ -12,7 +12,9 @@
  * category on each request: /c/phones (30,773 products) measured 13.2 s for
  * the listing and 35.4 s for the 15-category counts.
  */
+import { boundedSet } from "@/lib/bounded-cache";
 import type { CatalogDb } from "@/lib/catalog/db";
+import { CRAWL_SHELF_TTL_MS } from "@/lib/crawl-shelf";
 import { validatedDrops } from "@/lib/catalog/validated-price";
 
 export interface CatalogCategory {
@@ -132,7 +134,7 @@ export async function readCategories(
  * most Kuwait stores first, then catalog popularity, then title — never a
  * hand-picked list.
  */
-export async function readCategory(
+async function loadCategory(
   db: CatalogDb,
   slug: string,
   options: CategoryOptions,
@@ -304,4 +306,63 @@ export async function readCategory(
         : new Date(category.updated_at).toISOString()
       : null,
   };
+}
+
+/**
+ * The category page's read, on the same bounded freshness shelf the department
+ * and deals surfaces use.
+ *
+ * Every scroll batch re-read a whole category (a header aggregate over the
+ * category's stats, the ranking, offer facts and validated drops) to append 12
+ * cards, so a shopper paging through a 13k-product category paid that scan
+ * once per batch. The shelf is keyed per catalog handle, slug and limit,
+ * bounded, and a stale entry is served while the fresh one loads behind the
+ * response.
+ */
+const CATEGORY_SHELF_MAX_MS = 300_000;
+const CATEGORY_SHELF_CAP = 200;
+const categoryShelf = new Map<string, { at: number; read: CategoryRead | null }>();
+const categoryRefreshing = new Set<string>();
+const categoryDbIds = new WeakMap<object, number>();
+let nextCategoryDbId = 1;
+
+/** Test helper: drop the category shelf. */
+export function resetCategoryShelf(): void {
+  categoryShelf.clear();
+  categoryRefreshing.clear();
+}
+
+function categoryShelfKey(db: CatalogDb, slug: string, options: CategoryOptions): string {
+  let id = categoryDbIds.get(db as object);
+  if (id === undefined) {
+    id = nextCategoryDbId++;
+    categoryDbIds.set(db as object, id);
+  }
+  const limit = Math.max(1, Math.min(options.limit ?? 24, 100));
+  return `${id}|${slug}|${limit}`;
+}
+
+export async function readCategory(
+  db: CatalogDb,
+  slug: string,
+  options: CategoryOptions,
+): Promise<CategoryRead | null> {
+  const key = categoryShelfKey(db, slug, options);
+  const nowMs = Date.now();
+  const hit = categoryShelf.get(key);
+  if (hit && nowMs - hit.at <= CATEGORY_SHELF_MAX_MS) {
+    if (nowMs - hit.at > CRAWL_SHELF_TTL_MS && !categoryRefreshing.has(key)) {
+      // Past the fresh window: serve the shelf now and revalidate behind the
+      // response, so the page never waits on the scan again.
+      categoryRefreshing.add(key);
+      void loadCategory(db, slug, options)
+        .then((read) => boundedSet(categoryShelf, key, { at: Date.now(), read }, CATEGORY_SHELF_CAP))
+        .catch(() => undefined)
+        .finally(() => categoryRefreshing.delete(key));
+    }
+    return hit.read;
+  }
+  const read = await loadCategory(db, slug, options);
+  boundedSet(categoryShelf, key, { at: Date.now(), read }, CATEGORY_SHELF_CAP);
+  return read;
 }
