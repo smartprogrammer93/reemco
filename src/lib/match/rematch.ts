@@ -656,21 +656,26 @@ export async function splitAxisMixes(
       if (!keep) keep = ordered[0];
       for (const list of ordered.filter((group) => group !== keep)) {
         const first = list[0];
-        const { rows: rawRows } = await db.query<{ payload: unknown }>(
-          `select payload from raw_offers where retailer_id = $1 and external_id = $2
-            order by fetched_at desc limit 1`,
-          [first.retailer_id, first.external_id],
-        );
-        const raw = rawFromPayload(rawRows[0]?.payload);
-        if (!raw) {
+        const raws = new Map<string, { retailerId: string; raw: RawProduct }>();
+        for (const offer of list) {
+          const { rows: rawRows } = await db.query<{ payload: unknown }>(
+            `select payload from raw_offers where retailer_id = $1 and external_id = $2
+              order by fetched_at desc limit 1`,
+            [offer.retailer_id, offer.external_id],
+          );
+          const raw = rawFromPayload(rawRows[0]?.payload);
+          if (raw) raws.set(offer.id, { retailerId: offer.retailer_id, raw });
+        }
+        const firstRaw = raws.get(first.id)?.raw;
+        if (!firstRaw) {
           skipped += list.length;
           continue;
         }
-        const attrs = matchAttributes(raw.title, raw.brand);
+        const attrs = matchAttributes(firstRaw.title, firstRaw.brand);
         const created = await createProduct(
           db,
           first.retailer_id,
-          raw,
+          firstRaw,
           attrs,
           categoryId,
           familyId,
@@ -679,9 +684,29 @@ export async function splitAxisMixes(
         await db.query(
           `update offers set product_id = $1, axes = $2::jsonb, updated_at = now()
             where id = any($3::uuid[])`,
-          [created, JSON.stringify(axesOf(raw.title, raw.brand)), list.map((offer) => offer.id)],
+          [created, JSON.stringify(axesOf(firstRaw.title, firstRaw.brand)), list.map((offer) => offer.id)],
         );
-        await writeAlias(db, "title", raw.title, titleAliasKey(raw.title), created, 0.9, "matcher", true);
+        // REEA-1884 — the image rows were created against the old product, so a
+        // split must move them with the offers: the PDP photo belongs to the
+        // product the offer now names, not to the row it left.
+        for (const { retailerId, raw } of raws.values()) {
+          const urls = [...new Set(raw.imageUrls)];
+          if (urls.length === 0) continue;
+          await db.query(
+            `delete from images i
+              using images t
+              where i.product_id = $1 and t.product_id = $2
+                and i.retailer_id = t.retailer_id and i.source_url = t.source_url
+                and i.retailer_id = $3 and i.source_url = any($4::text[])`,
+            [product_id, created, retailerId, urls],
+          );
+          await db.query(
+            `update images set product_id = $1
+              where product_id = $2 and retailer_id = $3 and source_url = any($4::text[])`,
+            [created, product_id, retailerId, urls],
+          );
+        }
+        await writeAlias(db, "title", firstRaw.title, titleAliasKey(firstRaw.title), created, 0.9, "matcher", true);
         moved += list.length;
         products += 1;
       }
