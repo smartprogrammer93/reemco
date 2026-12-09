@@ -736,6 +736,12 @@ export async function headlessImageBytes(
         if (!shared) throw new Error(`headless browser is unavailable: ${lastLaunchError || "launch failed"}`);
         page = await shared.context.newPage();
         await applyIdentity(shared.context, page, shared.identity);
+        // The store's CDN answers a browser `fetch` with CORS, so the bytes can
+        // be read from a blank page without a navigation — and a navigation is
+        // what costs a challenge solve (~25 s) for every photo. Try the cheap
+        // path first; a refused fetch falls through to the navigation below.
+        const quick = await readImageDataUrl(page, url).catch(() => null);
+        if (quick && quick.contentType.startsWith("image/")) return quick;
         const response = await page.goto(url, { waitUntil: "domcontentloaded", timeout: 30_000 });
         navigationsSinceRecycle += 1;
         // The image path may answer Cloudflare's JS challenge first; give the
