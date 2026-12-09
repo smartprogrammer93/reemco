@@ -282,7 +282,7 @@ describe("measured sample classes", () => {
     expect(categoryFromTitle("Ikon Rechargeable 3-in-1 Fly Swatter, IK-CF007")).toBe("home");
     expect(categoryFromTitle("Cannon Striped With Bamboo Poly Resin Bath Accessories 2 Piece")).toBe("home");
     expect(categoryFromTitle("Sot of 12 Oil Pastels Junior Colors by Camel")).toBe("home");
-    expect(categoryFromTitle("HP 203A Black Original LaserJet Toner Cartridge")).toBe("home");
+    expect(categoryFromTitle("HP 203A Black Original LaserJet Toner Cartridge")).toBe("electronics-accessories");
     expect(categoryFromTitle("Chanel Rouge Allure Luminous Intense Lip Colour - 96 Excentrique")).toBe("beauty");
     expect(categoryFromTitle("Chrissie Soothing Aftersun Face & Body Fluid Gel 150 ml")).toBe("beauty");
     expect(categoryFromTitle("Fiji Infused With Coconut Oil Coconut Lime Whole Body Sugar Scrub 591 ML")).toBe("beauty");
@@ -366,7 +366,7 @@ describe("measured sample classes", () => {
     expect(isAccessoryForCategory("Apple Watch Ultra 2 GPS + Cellular 49 mm with Blue Trail Loop", "watches")).toBe(false);
     expect(isAccessoryForCategory("Statik Magnetic Tips - 1x Lightning, 1x USB-C", "phones")).toBe(true);
     expect(categoryFromSourcePath("boutiqaat", "bakhour-maamoul")).toBe("fragrance");
-    expect(categoryFromSourcePath("boutiqaat", "all-over-spray")).toBe("beauty");
+    expect(categoryFromSourcePath("boutiqaat", "all-over-spray")).toBe("fragrance");
     expect(categoryFromSourcePath("chicbom", "hydration")).toBe("beauty");
   });
 
@@ -709,7 +709,7 @@ describe("reviewer sample classes", () => {
 
   it("places the fresh-sample long tail", () => {
     expect(categoryFromTitle("Amco Precision Screwdriver Set - 6 Pcs")).toBe("tools-diy");
-    expect(categoryFromTitle("HP 37 Original Ink Cartridge Tri-Color - 7FP44AE")).toBe("home");
+    expect(categoryFromTitle("HP 37 Original Ink Cartridge Tri-Color - 7FP44AE")).toBe("electronics-accessories");
     expect(categoryFromTitle("Aushadhi Pitnil Herbal Antacid Syrup 200 ml")).toBe("medicine");
     expect(categoryFromTitle("S-26 Goat Milk Growing Up Formula Stage 3 (1-3 Years)")).toBe("pharmacy");
     expect(categoryFromTitle("Tynor knee Cap Open Patella (Single) - D07")).toBe("pharmacy");
@@ -858,7 +858,7 @@ describe("reviewer sample classes", () => {
       categoryFromTitle("Kosas Revealer Concealer - Tone 06 O - Medium+ With Olive Undertones"),
     ).toBe("makeup");
     expect(categoryFromTitle("Kingston 2 TB External SSD Portable Drive SXS1000R/2TB Red")).toBe("phones");
-    expect(categoryFromTitle("Skid Fusion Soft Bullet Gun Set, 111-15A")).toBe("home");
+    expect(categoryFromTitle("Skid Fusion Soft Bullet Gun Set, 111-15A")).toBe("toys-games");
     expect(
       enrich({
         title: "Zwilling Bbq Digital Thermometer, ZG-1026-120 - Black",
@@ -1240,7 +1240,7 @@ describe("the v35 sample fixes (2026-12-09)", () => {
         "wibi",
         "outdoor-travel-summer-essentials-water-inflatables",
       ).category,
-    ).toBe("toys-games");
+    ).toBe("sports");
     expect(classify("Philips Avent Sil Teats 2 Holes x2", "taw9eel", "feeding-mealtime").category).toBe(
       "mother-baby",
     );
@@ -1285,5 +1285,43 @@ describe("the v36 sample fixes (2026-12-09)", () => {
       "snacks",
     );
     expect(classify("Fabiola Stand Kitchen Set, 6021", "lulu", null).category).toBe("kitchen-dining");
+  });
+});
+
+describe("the v37 sample fixes (2026-12-09)", () => {
+  const classify = (title: string, retailerSlug: string, sourceCategory: string | null) =>
+    enrich({ title, retailerSlug, retailerName: retailerSlug, sourceCategory, brandField: null, gtin: null });
+
+  it("keeps a home store's bath aisle in Home, not Grocery", () => {
+    expect(
+      classify(
+        "Emperador Spanish Soap Dispenser",
+        "home-centre",
+        "household-bathandlaundry-bathaccessories-soapdishesanddispensers",
+      ).category,
+    ).toBe("bedding-bath");
+    expect(classify("Slip King Zippered Pillowcase - White", "chicbom", "pillow-case").category).toBe(
+      "bedding-bath",
+    );
+  });
+
+  it("places personal-care gadgets and beauty appliances in Beauty", () => {
+    expect(classify("Philips Cordless Electric Shaver for Men", "wibi", "cool-gadgets-health-personal-care").category).toBe(
+      "beauty",
+    );
+    expect(classify("Babyliss Air Power Smooth Hair Straightener", "xcite", "hair-stylers").category).toBe("hair");
+    expect(classify("BABYLISS HAIR DRYER BAB6715DSDE", "eureka", "personal-care").category).toBe("hair");
+  });
+
+  it("places the sample's cards, toys and accessories in their real shelf", () => {
+    expect(classify("Cashmere Portfolio - Brown", "boutiqaat", "card-holders").category).toBe("bags");
+    expect(classify("Skid Fusion Battery Operated Hole Gatling Gun", "lulu", null).category).toBe("toys-games");
+    expect(classify("Samsung 404 Toner Cartridge Black", "noon-kw", "samsung").category).toBe(
+      "electronics-accessories",
+    );
+    expect(classify("Terminator Multiadaptor With 2 USB Type-C", "taw9eel", "emergency-needs").category).toBe(
+      "electronics-accessories",
+    );
+    expect(classify("Bio Honey Natural Honey With Comb 250 g", "lulu", null).category).toBe("pantry");
   });
 });
