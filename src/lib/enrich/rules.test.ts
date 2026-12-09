@@ -371,6 +371,44 @@ describe("measured sample classes", () => {
     expect(categoryFromSourcePath("chicbom", "hydration")).toBe("beauty");
   });
 
+  it("places the seed-20261225 fresh-sample classes where a shopper looks", () => {
+    expect(categoryFromTitle("Aqua Leisure Crabby Swim Mask for Kids")).toBe("home");
+    expect(categoryFromTitle("Argan Oil Leave-In Conditioning Repair Cream - 453g")).toBe("beauty");
+    expect(categoryFromTitle("Cosrx One Step Original Clear Pad – 70 Pads")).toBe("beauty");
+    expect(categoryFromTitle("Uppfylld Cheese slicer")).toBe("home");
+    expect(
+      enrich({ title: "Beaphar Shampoo Aloe Vera Yellow Brown Coat 250 ML", retailerSlug: "taw9eel", sourceCategory: "pets-health-supplies" }).category,
+    ).toBe("home");
+    expect(
+      enrich({ title: "Dreamies Cheese 60G", retailerSlug: "ace-hardware", sourceCategory: "pet-food" }).category,
+    ).toBe("home");
+    expect(
+      enrich({ title: "Roco Epoxy Sticker, Coffee & Sweets", retailerSlug: "jarir-kw", sourceCategory: "school-supplies" }).category,
+    ).toBe("home");
+    expect(
+      enrich({ title: "Storytel 3 Months Subscription Gcc", retailerSlug: "taw9eel", sourceCategory: "other" }).category,
+    ).toBe("other");
+    expect(
+      enrich({ title: "Ethyl Alcohol 95% Solution 500 ML", retailerSlug: "taw9eel", sourceCategory: "facial-skin-bath-care" }).category,
+    ).toBe("beauty");
+    expect(
+      enrich({ title: "Cosrx One Step Original Clear Pad", retailerSlug: "chicbom", sourceCategory: "calming-pad" }).category,
+    ).toBe("beauty");
+    const gimbal = enrich({ title: "Dji Osmo Mobile 8 Smartphone Gimbal Gray", retailerSlug: "eureka", sourceCategory: "photo-accessori" });
+    expect(gimbal.category).toBe("phones");
+    expect(gimbal.accessory).toBe(true);
+    expect(
+      enrich({ title: "Uniq Hybrid iPhone 17 Pro Max Magclick Heldro Pro Dallas Black", retailerSlug: "alpha-store", sourceCategory: "accessories" }).accessory,
+    ).toBe(true);
+    expect(isAccessoryForCategory("Sia Car Vacuum 3 Gears 18kpa With Two Filters", "appliances")).toBe(false);
+    expect(
+      isAccessoryForCategory(
+        "Watch Ultra 4 GPS + Cell 49 mm Natural Titanium Case with Translucent Grey Ocean Band",
+        "watches",
+      ),
+    ).toBe(false);
+  });
+
   it("normalises the measured Black+Decker retailer spellings to one brand", () => {
     expect(resolveProductBrand({ title: "Black+Decker Steam Iron", brandField: "Blk N Deck" }).brand).toBe("Black+Decker");
     expect(resolveProductBrand({ title: "Black & Decker Pressure Washer", brandField: null }).brand).toBe("Black+Decker");
