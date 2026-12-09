@@ -13,6 +13,7 @@
 import type { IngestContext, OfferRef, ProductRef, RawProduct, RetailerSource } from "@/lib/retailers/types";
 import { HEADLESS_POLITENESS, resolvePoliteness } from "@/lib/retailers/politeness";
 import { BROWSER_UA, headlessHtml, isBlockedPage } from "@/lib/retailers/headless";
+import { createPoliteFetcher } from "@/lib/retailers/polite-fetch";
 import { parseSephoraProductPage, sephoraSku } from "./parse";
 
 const BASE_URL = "https://www.sephora.me";
@@ -35,16 +36,31 @@ const SITEMAP_HEADERS: Record<string, string> = { "user-agent": BROWSER_UA, acce
  */
 const READER_URL = "https://r.jina.ai/";
 const READER_HEADERS: Record<string, string> = { accept: "text/html", "x-respond-with": "html" };
+/**
+ * The reader is a different origin with its own budget, so it gets its own
+ * polite fetcher: no store egress proxy (the relay does not carry r.jina.ai),
+ * the same 15/min and 3 s gap, robots.txt and retries.
+ */
+const READER_FETCHER = createPoliteFetcher({ politeness: POLITENESS });
 /** True once the browser has been refused in this process; a sweep uses the reader after that. */
 let readerOnly = false;
+/** True once the store's proxy has been shown not to carry the reader's host. */
+let readerDirect = false;
 
 async function readWithReader(ctx: IngestContext, url: string): Promise<RawProduct> {
   const readerUrl = `${READER_URL}${url}`;
-  let response = await ctx.fetch(readerUrl, { headers: READER_HEADERS });
-  if (!response.ok) {
-    // The store's egress proxy may not carry the reader's host. The reader is
-    // a different origin with its own budget, so ask it directly.
-    response = await fetch(readerUrl, { headers: READER_HEADERS });
+  let response: Response | null = null;
+  if (!readerDirect) {
+    try {
+      response = await ctx.fetch(readerUrl, { headers: READER_HEADERS });
+    } catch {
+      response = null;
+    }
+    if (response && !response.ok) response = null;
+    if (!response) readerDirect = true;
+  }
+  if (!response) {
+    response = await READER_FETCHER.fetch(readerUrl, { headers: READER_HEADERS, signal: ctx.signal });
   }
   if (!response.ok) throw new Error(`Sephora ${url} reader answered HTTP ${response.status}`);
   const item = parseSephoraProductPage(await response.text(), url, ctx.now());
@@ -127,6 +143,7 @@ export const sephoraKuwaitSource: RetailerSource = {
     // Try the store's browser again on every sweep; a blocked day does not
     // condemn the lane to the reader forever.
     readerOnly = false;
+    readerDirect = false;
     const index = await ctx.fetch(SITEMAP_INDEX, { headers: SITEMAP_HEADERS });
     if (!index.ok) throw new Error(`Sephora sitemap index answered HTTP ${index.status}`);
     const sitemaps = sephoraSitemaps(await index.text());
