@@ -95,6 +95,12 @@ export interface ImageFetchOptions {
     retailer?: string,
     egress?: Egress,
   ) => Promise<{ bytes: Buffer; contentType: string } | null>;
+  /**
+   * The store's image host refuses plain clients, so the browser is the first
+   * path rather than the fallback. The plain fetch is skipped, which saves a
+   * 403 round trip or a stalled socket's whole timeout on every photo.
+   */
+  preferBrowser?: boolean;
 }
 
 export class ImageStoreError extends Error {
@@ -178,6 +184,24 @@ function rememberCookies(host: string, response: Response): void {
 }
 
 /**
+ * Read a photo through the browser tier, validating that the bytes really are
+ * an image. A null answer (the browser could not load it) or a non-image body
+ * leaves the row to its retry budget.
+ */
+async function browserBytes(
+  url: string,
+  options: ImageFetchOptions,
+): Promise<{ bytes: Buffer; contentType: string } | null> {
+  if (!options.browserFetch) return null;
+  const fetched = await options.browserFetch(url, options.retailer, options.egress).catch(() => null);
+  if (!fetched) return null;
+  const type = fetched.contentType.startsWith("image/")
+    ? fetched.contentType
+    : sniffImageType(fetched.bytes);
+  return type ? { bytes: fetched.bytes, contentType: type } : null;
+}
+
+/**
  * Download one image. Redirects are followed by hand so every hop passes the
  * public-address guard; the body is capped while it streams, so a lying
  * content-length cannot blow the worker's memory. A 403 from an edge that
@@ -193,6 +217,14 @@ export async function fetchImageBytes(
   const maxBytes = options.maxBytes ?? IMAGE_MAX_SOURCE_BYTES;
 
   let url = await assertPublicImageUrl(rawUrl, resolve);
+  // A store whose image host refuses every plain client declares browser-only:
+  // skip the request that is already known to be refused and read the photo
+  // the way that host does answer.
+  if (options.preferBrowser && options.browserFetch) {
+    const fetched = await browserBytes(url.toString(), options);
+    if (fetched) return fetched;
+    throw new ImageStoreError("http-403");
+  }
   let cookieRetryUsed = false;
   let plainAcceptRetryUsed = false;
   for (let hop = 0; hop <= IMAGE_MAX_REDIRECTS; hop++) {
@@ -219,15 +251,8 @@ export async function fetchImageBytes(
       // A source whose host refuses the box's egress at the connection level
       // (DNS, a TLS reset, a stalled socket) never answers a plain fetch. The
       // browser may still load the same URL, so ask it before failing the row.
-      if (options.browserFetch) {
-        const fetched = await options.browserFetch(url.toString(), options.retailer, options.egress).catch(() => null);
-        if (fetched) {
-          const type = fetched.contentType.startsWith("image/")
-            ? fetched.contentType
-            : sniffImageType(fetched.bytes);
-          if (type) return { bytes: fetched.bytes, contentType: type };
-        }
-      }
+      const fetched = await browserBytes(url.toString(), options);
+      if (fetched) return fetched;
       throw new ImageStoreError(reason);
     }
     rememberCookies(url.hostname, response);
@@ -247,13 +272,8 @@ export async function fetchImageBytes(
     }
     if (response.status === 403 && options.browserFetch) {
       await response.body?.cancel().catch(() => {});
-      const fetched = await options.browserFetch(url.toString(), options.retailer, options.egress);
-      if (fetched) {
-        const type = fetched.contentType.startsWith("image/")
-          ? fetched.contentType
-          : sniffImageType(fetched.bytes);
-        if (type) return { bytes: fetched.bytes, contentType: type };
-      }
+      const fetched = await browserBytes(url.toString(), options);
+      if (fetched) return fetched;
       throw new ImageStoreError("http-403");
     }
 
@@ -432,6 +452,15 @@ export interface ImageStoreOptions extends ImageFetchOptions {
    * ingest fine.
    */
   imageEgress?: Readonly<Record<string, Egress>>;
+  /**
+   * Per-retailer photo concurrency, keyed by slug. Defaults to the host-wide
+   * politeness cap; a store whose photos are read through the browser pool
+   * declares a higher number so its backlog drains in parallel with the other
+   * hosts instead of behind them.
+   */
+  imageConcurrency?: Readonly<Record<string, number>>;
+  /** Per-retailer fetch mode, keyed by slug: `"browser"` skips the plain fetch. */
+  imageFetch?: Readonly<Record<string, "plain" | "browser">>;
 }
 
 /** One proxy dispatcher per declared egress; the proxy pools its connections. */
@@ -480,6 +509,7 @@ export async function storeImageRow(
     const fetchOptions: ImageFetchOptions = {
       ...options,
       retailer: row.retailer_slug,
+      ...(options.imageFetch?.[row.retailer_slug] === "browser" ? { preferBrowser: true } : {}),
       ...(egress ? { egress } : {}),
       ...(agent
         ? { fetchImpl: (url: string, init?: RequestInit) => egressFetch(url, init, agent) as Promise<Response> }
@@ -743,6 +773,8 @@ export async function processPendingImages(
   // 502 when four of its photos are in flight at once and 200 when they are
   // serial. Cap each host separately so a batch dominated by one retailer
   // cannot become a burst against it, while other hosts still run in parallel.
+  // A store that declares `imageConcurrency` raises its own cap; the default
+  // keeps every other host at the polite two.
   const hostInFlight = new Map<string, number>();
   const hostWaiters = new Map<string, Array<() => void>>();
   const hostOf = (row: PendingImageRow): string => {
@@ -753,28 +785,32 @@ export async function processPendingImages(
       return "";
     }
   };
-  const acquireHost = async (host: string): Promise<void> => {
+  const hostLimit = (row: PendingImageRow): number => {
+    const declared = options.imageConcurrency?.[row.retailer_slug];
+    return Number.isFinite(declared) && (declared as number) > 0
+      ? Math.min(Math.floor(declared as number), batchSize)
+      : PER_HOST_IMAGE_CONCURRENCY;
+  };
+  const acquireHost = async (host: string, limit: number): Promise<void> => {
     if (!host) return;
-    const active = hostInFlight.get(host) ?? 0;
-    if (active < PER_HOST_IMAGE_CONCURRENCY) {
-      hostInFlight.set(host, active + 1);
-      return;
+    for (;;) {
+      const active = hostInFlight.get(host) ?? 0;
+      if (active < limit) {
+        hostInFlight.set(host, active + 1);
+        return;
+      }
+      await new Promise<void>((resolve) => {
+        const queue = hostWaiters.get(host) ?? [];
+        queue.push(resolve);
+        hostWaiters.set(host, queue);
+      });
     }
-    await new Promise<void>((resolve) => {
-      const queue = hostWaiters.get(host) ?? [];
-      queue.push(resolve);
-      hostWaiters.set(host, queue);
-    });
   };
   const releaseHost = (host: string): void => {
     if (!host) return;
-    const queue = hostWaiters.get(host);
-    const next = queue?.shift();
-    if (next) {
-      next();
-      return;
-    }
     hostInFlight.set(host, Math.max(0, (hostInFlight.get(host) ?? 1) - 1));
+    const next = hostWaiters.get(host)?.shift();
+    next?.();
   };
   // IKEA's edge answers 403 when the box asks for its photos faster than a
   // shopper would. A per-host start gap keeps the whole catalog sweep polite.
@@ -795,7 +831,7 @@ export async function processPendingImages(
       const row = rows[index];
       if (!row) return;
       const host = hostOf(row);
-      await acquireHost(host);
+      await acquireHost(host, hostLimit(row));
       await paceHost(host);
       try {
         const outcome = await storeImageRow(db, row, options);

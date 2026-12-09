@@ -422,6 +422,16 @@ the box IP.
 Opted in today, from this map: **Home Centre, Next Store, noon Kuwait, ACE
 Hardware, Boutiqaat, Sephora KW**. Alpha Store, stc and Zain stay direct.
 
+**How their photos are read.** The same stores' image hosts refuse a plain
+client, so each adapter declares `imageFetch: "browser"` and an
+`imageConcurrency` (Boutiqaat 6, IKEA 4, ACE 4, Home Centre 4). The image
+worker then reads those photos through the store's browser context without
+spending a request budget on a plain fetch that is already refused, and drains
+that store's card-image backlog in parallel with the other hosts. Every store
+that declares nothing keeps the polite two-in-flight plain fetch. IKEA's photo
+host additionally sets `needsImageClearance`; the clearance cookie is kept for
+the ingest path.
+
 **Allowlist additions requested from the board** (from the 2026-12-08 Phase 5
 box probe): `jysk.com.kw`, `splashfashions.com`, `centrepointstores.com`,
 `maxfashion.com`, `babyshop.com`, `mothercare.com.kw`, `almutawaph.com.kw`,

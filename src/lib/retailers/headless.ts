@@ -539,7 +539,7 @@ export async function headlessHtml(
  * navigations: they run in their own small pool instead of waiting behind the
  * ingester's serialized navigations.
  */
-const IMAGE_POOL = 8;
+const IMAGE_POOL = 16;
 let imageActive = 0;
 const imageWaiters: Array<() => void> = [];
 

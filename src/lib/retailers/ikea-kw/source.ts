@@ -82,6 +82,10 @@ export const ikeaKuwaitSource: RetailerSource = {
   // The photo host is behind Cloudflare and challenges the box\u2019s egress
   // on the image path; the worker solves that once in Chromium.
   needsImageClearance: true,
+  // The clearance cookie still leaves the plain fetch refused on the image
+  // path, so the browser is the path; four photos in flight drain the backlog.
+  imageConcurrency: 4,
+  imageFetch: "browser",
   politeness: resolvePoliteness({ ...API_POLITENESS, requestsPerMinute: 60, minGapMs: 1000 }),
   policy: {
     // Parcel delivery starts at KD 1 (1 KD under 15 KD, 2 KD at 15-30 KD,

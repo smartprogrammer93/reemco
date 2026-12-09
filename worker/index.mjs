@@ -180,10 +180,30 @@ async function runAlerts(db, sender) {
 
 /** One image job's size. Bounded so the queue, not a burst, owns the CDN. */
 const IMAGE_BATCH = 200;
-/** Downloads in flight. A retailer CDN is a static file server; 8 is polite. */
-const IMAGE_CONCURRENCY = 8;
+/** Downloads in flight. A retailer CDN is a static file server; 16 is polite. */
+const IMAGE_CONCURRENCY = 16;
 /** How often a transient image failure (502/429/timeout) gets another try. */
 const IMAGE_REQUEUE_EVERY_MS = 15 * 60 * 1000;
+
+/** Per-retailer photo concurrency, keyed by slug; the adapter declares it. */
+function imageConcurrency(sources) {
+  const limits = {};
+  for (const source of sources) {
+    if (Number.isFinite(source.imageConcurrency) && source.imageConcurrency > 0) {
+      limits[source.slug] = source.imageConcurrency;
+    }
+  }
+  return limits;
+}
+
+/** Per-retailer photo fetch mode, keyed by slug; the adapter declares it. */
+function imageFetchModes(sources) {
+  const modes = {};
+  for (const source of sources) {
+    if (source.imageFetch === "browser") modes[source.slug] = "browser";
+  }
+  return modes;
+}
 
 /** Per-retailer image-host moves, keyed by slug; the adapter declares them. */
 function imageHostAliases(sources) {
@@ -269,7 +289,7 @@ async function imageClearanceCookies(db, sources) {
   return cookies;
 }
 
-async function drainImages(db, batches, aliases, rewrites, referers, cookies, egress) {
+async function drainImages(db, batches, aliases, rewrites, referers, cookies, egress, concurrency, fetchModes) {
   const totals = { batches: 0, stored: 0, retry: 0, failed: 0, pending: 0, bytes: 0 };
   for (let i = 0; i < batches; i++) {
     const result = await processPendingImages(db, {
@@ -279,6 +299,8 @@ async function drainImages(db, batches, aliases, rewrites, referers, cookies, eg
       imageUrlRewrites: rewrites,
       imageReferers: referers,
       imageEgress: egress,
+      imageConcurrency: concurrency,
+      imageFetch: fetchModes,
       cookies,
       browserFetch: (url, retailer, storeEgress) =>
         headlessImageBytes(url, HEADLESS_POLITENESS, {
@@ -324,6 +346,8 @@ async function main() {
   const imageRewrites = imageUrlRewrites(sources);
   const imageRefererMap = imageReferers(sources);
   const imageEgressMap = imageEgress(sources);
+  const imageConcurrencyMap = imageConcurrency(sources);
+  const imageFetchMap = imageFetchModes(sources);
   // Store-wide delivery, payment and warranty rules the retailers publish,
   // applied to offers stored before the rule was recorded. Sweeps keep them
   // current from here on; this closes the gap without waiting a day.
@@ -352,7 +376,7 @@ async function main() {
     const outcomes = await runDueJobs(db, sources, { maxJobs: 1 });
     log("jobs-done", { outcomes });
     log("image-hosts-requeued", { rows: await requeueImagesForAliasedHosts(db, imageAliases) });
-    log("images-done", await drainImages(db, 1, imageAliases, imageRewrites, imageRefererMap, await imageClearanceCookies(db, sources), imageEgressMap));
+    log("images-done", await drainImages(db, 1, imageAliases, imageRewrites, imageRefererMap, await imageClearanceCookies(db, sources), imageEgressMap, imageConcurrencyMap, imageFetchMap));
     log(
       "enrichment-done",
       await backfillEnrichment(db, {
@@ -398,7 +422,7 @@ async function main() {
   if (mode === "--images") {
     log("image-hosts-requeued", { rows: await requeueImagesForAliasedHosts(db, imageAliases) });
     log("image-failures-backfilled", { rows: await requeueStaleImageFailures(db, { max: 200000, minAgeMinutes: 60 }) });
-    const result = await drainImages(db, Number(process.env.REEMCO_IMAGE_BATCHES || 1000), imageAliases, imageRewrites, imageRefererMap, await imageClearanceCookies(db, sources), imageEgressMap);
+    const result = await drainImages(db, Number(process.env.REEMCO_IMAGE_BATCHES || 1000), imageAliases, imageRewrites, imageRefererMap, await imageClearanceCookies(db, sources), imageEgressMap, imageConcurrencyMap, imageFetchMap);
     log("images-done", result);
     await db.close();
     return;
@@ -508,7 +532,7 @@ async function main() {
           imageState.requeued += transient + stale;
           log("images-requeued", { transient, stale });
         }
-        const result = await drainImages(db, 1, imageAliases, imageRewrites, imageRefererMap, imageCookies, imageEgressMap);
+        const result = await drainImages(db, 1, imageAliases, imageRewrites, imageRefererMap, imageCookies, imageEgressMap, imageConcurrencyMap, imageFetchMap);
         imageState.stored = result.stored;
         imageState.pending = result.pending;
         imageState.failed = result.failed;

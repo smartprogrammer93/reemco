@@ -226,6 +226,23 @@ export interface RetailerSource {
    */
   needsImageClearance?: boolean;
   /**
+   * How many of this store's photos the image worker may keep in flight at
+   * once. Defaults to 2: a retailer CDN is a static file server, and a burst
+   * makes some of them answer 502. A store whose photos are read through the
+   * browser pool declares more so its backlog is not drained two pages at a
+   * time while the other hosts sit idle.
+   */
+  imageConcurrency?: number;
+  /**
+   * How the image worker should read this store's photos. The default is
+   * `"plain"`: a paced plain fetch, with the browser as the fallback when the
+   * edge refuses it. A store whose image host refuses every plain client
+   * (a 403, or a stalled socket that only the browser can load) declares
+   * `"browser"`, so the worker goes straight to the browser instead of
+   * spending its request budget on an answer already known to be refused.
+   */
+  imageFetch?: "plain" | "browser";
+  /**
    * Incremental sweep: only the items the source changed since `since`.
    * Optional; the worker falls back to `listProducts` when it is absent.
    */

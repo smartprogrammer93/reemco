@@ -133,6 +133,10 @@ export const homeCentreSource: RetailerSource = {
   // egress passes it (see docs/retailers.md's egress map). Only this store's
   // traffic takes the proxy — plain hops and browser pages alike.
   egress: "kw",
+  // The media host stalls a plain fetch through the proxy and answers the
+  // browser; four photos in flight drain the store's backlog.
+  imageConcurrency: 4,
+  imageFetch: "browser",
   politeness: resolvePoliteness({
     ...SITEMAP_POLITENESS,
     requestsPerMinute: 15,
