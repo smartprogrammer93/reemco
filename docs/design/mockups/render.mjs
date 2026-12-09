@@ -26,17 +26,19 @@ const pick = (flag, fallback) => {
 };
 const only = (pick("--only", "") || "").split(",").filter(Boolean);
 const outDir = path.resolve(here, pick("--out", "png"));
-const screens = ["home", "results", "product", "category", "deals", "components"];
+const screens = ["home", "results", "product", "category", "deals", "components", "stores"];
 const langs = ["en", "ar"];
-const widths = [375, 1440];
+const baseWidths = [375, 1440];
 const themes = ["light", "dark"];
 
 const types = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".svg": "image/svg+xml", ".woff2": "font/woff2", ".png": "image/png", ".json": "application/json" };
 const server = createServer(async (req, res) => {
   try {
     const rel = decodeURIComponent(req.url.split("?")[0]);
-    const file = path.join(root, rel === "/" ? "/mockups/index.html" : rel);
-    if (!file.startsWith(root)) throw new Error("escape");
+    const file = rel.startsWith("/stores/")
+      ? path.join(root, "../../public", rel.slice(1))
+      : path.join(root, rel === "/" ? "/mockups/index.html" : rel);
+    if (!file.startsWith(path.resolve(root, "../.."))) throw new Error("escape");
     const buf = await readFile(file);
     res.writeHead(200, { "content-type": types[path.extname(file)] || "application/octet-stream" });
     res.end(buf);
@@ -54,13 +56,14 @@ const manifest = [];
 for (const screen of screens) {
   if (only.length && !only.includes(screen)) continue;
   for (const lang of langs) {
+    const widths = screen === "stores" ? [390, 1440] : baseWidths;
     for (const width of widths) {
       for (const theme of themes) {
         if (screen === "components" && width === 375) continue;
-        if (theme === "dark" && !(screen === "home" && width === 1440)) continue;
+        if (theme === "dark" && !((screen === "home" || screen === "stores") && width === 1440)) continue;
         const page = await browser.newPage({
           viewport: { width, height: 900 },
-          deviceScaleFactor: width === 375 ? 2 : 1,
+          deviceScaleFactor: width <= 390 ? 2 : 1,
           locale: lang === "ar" ? "ar-KW" : "en-KW",
         });
         page.on("pageerror", (e) => console.error(`[${screen}-${width}-${lang}] ${e.message}`));

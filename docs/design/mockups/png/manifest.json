@@ -95,7 +95,7 @@
     "width": 375,
     "theme": "light",
     "file": "product-375-en.png",
-    "height": 3749,
+    "height": 3789,
     "scrollWidth": 375
   },
   {
@@ -104,7 +104,7 @@
     "width": 1440,
     "theme": "light",
     "file": "product-1440-en.png",
-    "height": 2120,
+    "height": 2160,
     "scrollWidth": 1440
   },
   {
@@ -113,7 +113,7 @@
     "width": 375,
     "theme": "light",
     "file": "product-375-ar.png",
-    "height": 3730,
+    "height": 3770,
     "scrollWidth": 375
   },
   {
@@ -122,7 +122,7 @@
     "width": 1440,
     "theme": "light",
     "file": "product-1440-ar.png",
-    "height": 2113,
+    "height": 2153,
     "scrollWidth": 1440
   },
   {
@@ -203,7 +203,7 @@
     "width": 1440,
     "theme": "light",
     "file": "components-1440-en.png",
-    "height": 3050,
+    "height": 3569,
     "scrollWidth": 1440
   },
   {
@@ -212,7 +212,61 @@
     "width": 1440,
     "theme": "light",
     "file": "components-1440-ar.png",
-    "height": 2989,
+    "height": 3508,
+    "scrollWidth": 1440
+  },
+  {
+    "screen": "stores",
+    "lang": "en",
+    "width": 390,
+    "theme": "light",
+    "file": "stores-390-en.png",
+    "height": 8131,
+    "scrollWidth": 390
+  },
+  {
+    "screen": "stores",
+    "lang": "en",
+    "width": 1440,
+    "theme": "light",
+    "file": "stores-1440-en.png",
+    "height": 4575,
+    "scrollWidth": 1440
+  },
+  {
+    "screen": "stores",
+    "lang": "en",
+    "width": 1440,
+    "theme": "dark",
+    "file": "stores-1440-en-dark.png",
+    "height": 4575,
+    "scrollWidth": 1440
+  },
+  {
+    "screen": "stores",
+    "lang": "ar",
+    "width": 390,
+    "theme": "light",
+    "file": "stores-390-ar.png",
+    "height": 8081,
+    "scrollWidth": 390
+  },
+  {
+    "screen": "stores",
+    "lang": "ar",
+    "width": 1440,
+    "theme": "light",
+    "file": "stores-1440-ar.png",
+    "height": 4535,
+    "scrollWidth": 1440
+  },
+  {
+    "screen": "stores",
+    "lang": "ar",
+    "width": 1440,
+    "theme": "dark",
+    "file": "stores-1440-ar-dark.png",
+    "height": 4535,
     "scrollWidth": 1440
   }
 ]

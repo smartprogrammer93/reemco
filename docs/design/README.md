@@ -33,7 +33,8 @@ page chrome, because the board rejected what production actually shipped.
 | Screen specs (v1, v2 tokens) | [`screens.md`](screens.md) | Home, Results, Product, Category, Deals at 375/1440, EN/AR |
 | Category illustrations | [`assets/categories/`](assets/categories/) | 10 SVGs, also the image fallback |
 | Department tile art | [`../../public/design/departments/departments.svg`](../../public/design/departments/departments.svg) | 8-tile home-grid sprite (7 departments + Deals), full-colour illustrated fields, 19.3 KB of a 40 KB budget, 72/120 px on light and dark; spec in [`departments.md`](departments.md) |
-| Retailer logo set | [`assets/stores/`](assets/stores/) | 9 neutral ink wordmark tiles + glyph crops |
+| Retailer logo set (v1, neutral ink) | [`assets/stores/`](assets/stores/) | 9 neutral ink wordmark tiles + glyph crops — still what the current home rail serves |
+| Store marks (REEA-1894) | [`stores.md`](stores.md), [`../../public/stores/`](../../public/stores/) | Every active Kuwait store (28): the store's own published wordmark, 2× PNG fallback, 128 px tile, source URL and the naming/caching convention; mockups `png/stores-*` |
 | Fonts | [`fonts/`](fonts/) | Subset IBM Plex Sans + Arabic woff2, SIL OFL 1.1 |
 
 ---
@@ -123,3 +124,13 @@ Chromium comes from the office image through `NODE_PATH`; there is no
 IBM Plex Sans and IBM Plex Sans Arabic are licensed under the SIL Open Font
 License 1.1. The subset files in [`fonts/`](fonts/) are redistributed under that
 licence; see [`fonts/LICENSE.md`](fonts/LICENSE.md).
+
+
+## Store marks (REEA-1894)
+
+`stores.md` is the sheet: 28 active Kuwait stores, each with the store's own
+published wordmark, a content-hashed file in `public/stores/`, a 2× PNG fallback
+and a square tile for 16–64 px. The mockups `png/stores-390-*`,
+`png/stores-1440-*` and `png/stores-assets.png` show the sheet, product cards,
+offer rows and a store page with the shipped files. Read `manifest.json`, never
+hard-code a hashed name; brand files are static, not through `/api/image`.
