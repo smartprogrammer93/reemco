@@ -31,11 +31,16 @@ export function variantAxesOf(
   const attributes = specs ?? {};
   const titleStorage = titleEn.match(/\b(\d+(?:\.\d+)?)\s?(GB|TB)\b/i)?.slice(1, 3).join(" ");
   const titleColour = titleEn.match(COLOUR_RE)?.[1];
+  // Only the axes this row actually has: an undefined key would ride the
+  // flight payload as "$undefined" on every variant row.
+  const storage = normalizeStorage(
+    attributes.storage ?? attributes.Storage ?? attributes["Storage Capacity"] ?? titleStorage,
+  );
+  const size = attributes.size ?? attributes["Screen Size"];
+  const colour = attributes.colour ?? attributes.color ?? attributes.Color ?? titleColour;
   return {
-    storage: normalizeStorage(
-      attributes.storage ?? attributes.Storage ?? attributes["Storage Capacity"] ?? titleStorage,
-    ),
-    size: attributes.size ?? attributes["Screen Size"],
-    colour: attributes.colour ?? attributes.color ?? attributes.Color ?? titleColour,
+    ...(storage ? { storage } : {}),
+    ...(size ? { size } : {}),
+    ...(colour ? { colour } : {}),
   };
 }
