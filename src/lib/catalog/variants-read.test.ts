@@ -66,6 +66,7 @@ describe("family variant rows", () => {
         externalId: "solo",
         sourceUrl: "https://blink.com.kw/products/solo",
         title: "Solo Thing",
+        attributes: {},
         identities: [{ kind: "mpn", value: "SOLO-1", scope: "global" }],
       }),
     );

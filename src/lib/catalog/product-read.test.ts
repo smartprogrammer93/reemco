@@ -27,7 +27,12 @@ async function seedProduct(): Promise<{ blinkOfferId: string; slug: string }> {
   await store(
     catalog,
     catalog.blinkId,
-    rawItem({ priceKwd: "349.000", deliveryFeeKwd: "5.000", fetchedAt: ago(48) }),
+    rawItem({
+      priceKwd: "349.000",
+      deliveryFeeKwd: "5.000",
+      attributes: { storage: "512 GB", color: "Silver" },
+      fetchedAt: ago(48),
+    }),
   );
   const blink = await store(
     catalog,

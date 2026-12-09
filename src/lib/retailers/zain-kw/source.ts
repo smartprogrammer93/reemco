@@ -261,7 +261,7 @@ async function productOffers(ctx: IngestContext, product: ZainProduct, onlySize?
     }
     const pick = chosen ?? fallback;
     if (!pick) continue;
-    const offer = zainOffer(product, size, pick.color, pick.variant, ctx.now());
+    const offer = zainOffer(product, size, pick.color, pick.variant, ctx.now(), sizes.values[0]?.key);
     if (offer) offers.push(offer);
   }
   return offers;

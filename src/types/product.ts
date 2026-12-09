@@ -74,6 +74,12 @@ export interface PriceOffer {
   market?: string;
   url: string;
   inStock: boolean;
+  /**
+   * REEA-1891 — the store page sells several variants and this listing cannot
+   * be bound to one of them. It keeps its own row, but never sets the card's
+   * headline "from" price.
+   */
+  variantUnconfirmed?: boolean;
   wasPrice?: number; // optional was-price for the F2 savings pill
   /**
    * REEA-1070 AC7 — the named savings baseline for this offer's "Save"

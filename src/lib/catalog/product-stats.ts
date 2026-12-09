@@ -23,9 +23,11 @@ const KUWAIT_RETAILER = `r.enabled and r.country = 'KW' and r.currency = 'KWD'`;
  *  product filter differs (`= any($1)` vs "every product"). */
 function refreshSql(scoped: boolean): string {
   const productFilter = scoped ? "o.product_id = any($1::uuid[]) and o.price_available" : "o.price_available";
+  // REEA-1891 — a variant_unconfirmed offer is a real store price, but the
+  // store page opens on another size, so it never sets the headline "from".
   const cheapestFilter = scoped
-    ? `o.product_id = any($1::uuid[]) and o.in_stock and o.price_available and o.fetched_at > now() - interval '${OFFER_MAX_AGE_HOURS} hours'`
-    : `o.in_stock and o.price_available and o.fetched_at > now() - interval '${OFFER_MAX_AGE_HOURS} hours'`;
+    ? `o.product_id = any($1::uuid[]) and o.in_stock and o.price_available and not o.variant_unconfirmed and o.fetched_at > now() - interval '${OFFER_MAX_AGE_HOURS} hours'`
+    : `o.in_stock and o.price_available and not o.variant_unconfirmed and o.fetched_at > now() - interval '${OFFER_MAX_AGE_HOURS} hours'`;
   return `
     with agg as (
       select o.product_id,

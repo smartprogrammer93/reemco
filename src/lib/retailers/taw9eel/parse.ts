@@ -18,6 +18,7 @@ import {
   warrantyFromText,
 } from "@/lib/retailers/text";
 import { slugify } from "@/lib/catalog/slug";
+import { variantUnconfirmedOf } from "@/lib/retailers/variants";
 
 export interface Taw9eelParseOptions {
   fetchedAt: Date;
@@ -154,6 +155,10 @@ export function parseTaw9eelProducts(payload: unknown, options: Taw9eelParseOpti
     const commercial = commercialFacts(title, description);
     const warranty = warrantyFromText(`${product.inchoo_warranty ?? ""} ${description ?? ""}`);
     const attributes = optionsAttributes(product.productOptions);
+    // The index publishes a configurable record's full choice set on one SKU.
+    // When its title names no size and the options list several, the price
+    // cannot be bound to one variant (REEA-1891).
+    const variantUnconfirmed = variantUnconfirmedOf({ title, attributes });
     const category = product.category_en?.[0] ?? product.categoryPath_en?.[0];
     const eta = deliveryEta(product);
 
@@ -170,6 +175,7 @@ export function parseTaw9eelProducts(payload: unknown, options: Taw9eelParseOpti
       imageUrls: imageUrls(product),
       priceKwd: price,
       ...(wasPrice ? { wasPriceKwd: wasPrice } : {}),
+      ...(variantUnconfirmed ? { variantUnconfirmed: true } : {}),
       inStock: product.availability === "true" || product.availability === "1",
       ...(commercial.deliveryFeeKwd ? { deliveryFeeKwd: commercial.deliveryFeeKwd } : {}),
       ...(eta ? { deliveryEta: eta } : {}),

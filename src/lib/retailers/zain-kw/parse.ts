@@ -172,6 +172,7 @@ export function zainOffer(
   color: ZainOption,
   variant: ZainVariant,
   fetchedAt: Date,
+  defaultSizeKey?: string,
 ): RawProduct | null {
   if (!variant.priceKwd) return null;
   const title = `${product.name} ${size.title}`.replace(/\s+/g, " ").trim();
@@ -204,6 +205,11 @@ export function zainOffer(
     imageUrls: product.images,
     priceKwd: variant.priceKwd,
     inStock: available,
+    // The shop's product URL is model-level and opens the default storage;
+    // a non-default size's link cannot prove the size it is priced for.
+    ...(defaultSizeKey !== undefined && size.key !== defaultSizeKey
+      ? { variantUnconfirmed: true }
+      : {}),
     warrantyType: "unknown",
     fetchedAt,
   };

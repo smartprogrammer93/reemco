@@ -70,7 +70,6 @@ function raw(overrides: Partial<RawProduct> = {}): RawProduct {
     title: "Samsung Galaxy S26 Ultra 256GB Black",
     brand: "Samsung",
     categorySlug: "mobiles",
-    attributes: { storage: "256 GB", color: "Black" },
     identities: [],
     imageUrls: ["https://cdn.shopify.com/s/files/s26.jpg"],
     priceKwd: "389.000",

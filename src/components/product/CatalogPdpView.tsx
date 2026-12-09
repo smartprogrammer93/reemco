@@ -237,8 +237,9 @@ function Offers({
 }) {
   const rows = paintedOffers(detail);
   if (rows.length === 0) return null;
-  const inStock = rows.filter((offer) => offer.inStock);
-  const outOfStock = rows.filter((offer) => !offer.inStock);
+  const unconfirmed = rows.filter((offer) => offer.variantUnconfirmed);
+  const inStock = rows.filter((offer) => offer.inStock && !offer.variantUnconfirmed);
+  const outOfStock = rows.filter((offer) => !offer.inStock && !offer.variantUnconfirmed);
   const rowOf = (offer: CatalogOffer) => {
     const checked = localizedAgeFromStamp(locale, offer.fetchedAt, nowMs);
     const promotions = offer.promotions.map((promotion) => {
@@ -292,6 +293,13 @@ function Offers({
         <div className="mt-2 flex flex-col gap-2">
           <h3 className="text-[12.5px] font-semibold text-ink-subtle">{copy.offersOutOfStock}</h3>
           {outOfStock.map(rowOf)}
+        </div>
+      ) : null}
+      {unconfirmed.length > 0 ? (
+        <div className="mt-2 flex flex-col gap-2">
+          <h3 className="text-[12.5px] font-semibold text-ink-subtle">{copy.offersCheckSize}</h3>
+          <p className="text-[12px] text-ink-subtle">{copy.offersCheckSizeNote}</p>
+          {unconfirmed.map(rowOf)}
         </div>
       ) : null}
       <details className="rounded-md border border-line bg-surface p-3 text-[12px] text-ink-subtle">

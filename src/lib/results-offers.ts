@@ -86,6 +86,8 @@ export interface VisibleShelfOffers {
   cardRows: PriceOffer[];
   /** The main offer set behind the "view all N offers" disclosure. */
   all: PriceOffer[];
+  /** Variant-unconfirmed rows: kept out of the card's price claims. */
+  unconfirmed: PriceOffer[];
   /**
    * REEA-1817 — the offers that are NOT like-for-like evidence for this card
    * (flagged by the cohort pass or more than 60% below the card's own median).
@@ -131,15 +133,20 @@ export function visibleShelfOffers(
   // list entirely and rides the hidden "possible mismatch" disclosure. The
   // live defect: the Black+Decker AF3500 card listed Sultan Center's Maggi
   // seasoning at KD 0.450 in its main rows, badged but still read as a price.
-  const main = folded.filter((o) => !isPossibleMismatchOffer(o));
+  // REEA-1891 — a variant_unconfirmed offer keeps its own row on the product
+  // page, but it is not like-for-like evidence for this card: its price may
+  // belong to another size, so it never paints a card row or the headline.
+  const main = folded.filter((o) => !isPossibleMismatchOffer(o) && !o.variantUnconfirmed);
   const mismatch = folded.filter((o) => isPossibleMismatchOffer(o));
+  const unconfirmed = folded.filter((o) => o.variantUnconfirmed);
   const all = main;
-  // Headline eligibility still reads the FULL folded set: a card whose only
-  // offers are mismatches must show its own price (with the warning) rather
-  // than blank; `headlineOfferFor` already prefers unflagged offers and falls
-  // back to the local pool only when there is nothing else.
-  const localBest = headlineOfferFor(folded, scope);
-  const crossBest = cheapestCrossMarketOffer(folded, scope);
+  // REEA-1891 — headline eligibility excludes variant_unconfirmed rows: their
+  // price may belong to another size. A card whose only offers are mismatches
+  // still shows its own price (with the warning) rather than blank, so the
+  // mismatch bucket stays as the last resort.
+  const headlinePool = folded.filter((o) => !o.variantUnconfirmed);
+  const localBest = headlineOfferFor(headlinePool, scope);
+  const crossBest = cheapestCrossMarketOffer(headlinePool, scope);
   const best = localBest ?? crossBest ?? all[0] ?? mismatch[0] ?? null;
   const rows = all.slice(0, SHELF_VISIBLE_OFFER_ROWS);
   // REEA-1217 — the card's own list must carry the merchant it headlines.
@@ -176,6 +183,7 @@ export function visibleShelfOffers(
   })();
   return {
     rows,
+    unconfirmed,
     cardRows,
     all,
     mismatch,

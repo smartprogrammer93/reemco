@@ -65,6 +65,13 @@ export interface RawProduct {
   priceAvailable?: boolean;
   /** Why the amount is not a buyable price (`placeholder`, `outlier_high`, `outlier_low`). */
   priceNote?: string;
+  /**
+   * True when the store's page sells several variants but the offer cannot be
+   * bound to one of them (a model-level price, or a link that opens the
+   * default configuration). The offer is still stored and shown, but it never
+   * sets a card's or product's headline "from" price (REEA-1891).
+   */
+  variantUnconfirmed?: boolean;
   /** The source's strikethrough price, when it is higher than the current price. */
   wasPriceKwd?: string;
   inStock: boolean;

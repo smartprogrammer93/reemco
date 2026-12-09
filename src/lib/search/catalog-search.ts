@@ -101,6 +101,8 @@ export interface CatalogSearchOffer {
   /** Validated was-price from our own price history, or null. */
   wasPriceKwd: string | null;
   dropPercent: number | null;
+  /** True when the store page cannot be bound to this offer's size. */
+  variantUnconfirmed: boolean;
 }
 
 export interface CatalogSearchProduct {
@@ -212,6 +214,7 @@ interface OfferRow {
   warranty_type: string;
   payment_methods: string[] | null;
   fetched_at: Date | string;
+  variant_unconfirmed: boolean;
   retailer_slug: string;
   retailer_name: string;
 }
@@ -288,7 +291,7 @@ async function offerRows(
     `select o.id, o.product_id, o.source_url, o.price_kwd::text as price_kwd,
             o.was_price_kwd::text as was_price_kwd, o.in_stock,
             o.delivery_fee_kwd::text as delivery_fee_kwd, o.delivery_eta,
-            o.warranty_type, o.payment_methods, o.fetched_at,
+            o.warranty_type, o.payment_methods, o.fetched_at, o.variant_unconfirmed,
             r.slug as retailer_slug, r.name as retailer_name
        from offers o
        join retailers r
@@ -368,6 +371,7 @@ function offerOf(row: OfferRow, drop: { wasPriceKwd: string; dropPercent: number
     paymentMethods: row.payment_methods ?? [],
     wasPriceKwd: drop?.wasPriceKwd ?? null,
     dropPercent: drop?.dropPercent ?? null,
+    variantUnconfirmed: row.variant_unconfirmed,
   };
 }
 

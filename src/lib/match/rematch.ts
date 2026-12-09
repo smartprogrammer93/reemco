@@ -30,9 +30,10 @@ import { axesOf, matchAttributes } from "./attributes";
 import { autoResolveRuleDecided } from "./review";
 import { createProduct, resolveCatalogProduct, writeAlias } from "@/lib/match/resolve";
 import { titleAliasKey } from "./normalize";
+import { variantMatchTitle, variantUnconfirmedOf } from "@/lib/retailers/variants";
 
 /** Bump when the join rules change in a way that must re-resolve the catalog. */
-export const MATCHER_VERSION = 12;
+export const MATCHER_VERSION = 13;
 
 const STATE_ID = "catalog";
 /** Small batches: the catalog database is capped at 2 CPUs, and a chunk must
@@ -333,11 +334,13 @@ async function rebuildChunk(db: CatalogDb, batch: RawRow[], cursor: { retailer: 
       { retailerId: row.retailer_id, runId: null, rebuildVersion: MATCHER_VERSION },
       raw,
     );
-    const axes = JSON.stringify(axesOf(raw.title, raw.brand));
+    const axes = JSON.stringify(axesOf(variantMatchTitle(raw), raw.brand));
+    const variantUnconfirmed = variantUnconfirmedOf(raw);
     await tx.query(
-      `update offers set product_id_next = $1, axes = $2::jsonb, updated_at = now()
+      `update offers set product_id_next = $1, axes = $2::jsonb, variant_unconfirmed = $5,
+              updated_at = now()
         where retailer_id = $3 and external_id = $4`,
-      [resolved.productId, axes, row.retailer_id, row.external_id],
+      [resolved.productId, axes, row.retailer_id, row.external_id, variantUnconfirmed],
     );
     if (raw.imageUrls.length > 0) {
       await tx.query(
@@ -577,10 +580,14 @@ export async function restampOfferAxes(
         const raw = rawFromPayload(row.payload);
         // An unusable payload has no title to read: clear the old keys rather
         // than leave a row the readers cannot interpret.
-        await tx.query("update offers set axes = $1::jsonb, updated_at = now() where id = $2", [
-          JSON.stringify(raw ? axesOf(raw.title, raw.brand) : {}),
-          row.id,
-        ]);
+        await tx.query(
+          "update offers set axes = $1::jsonb, variant_unconfirmed = $3, updated_at = now() where id = $2",
+          [
+            JSON.stringify(raw ? axesOf(variantMatchTitle(raw), raw.brand) : {}),
+            row.id,
+            raw ? variantUnconfirmedOf(raw) : false,
+          ],
+        );
         updated += 1;
       }
     });
