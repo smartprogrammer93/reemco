@@ -14,7 +14,7 @@
  *
  * This script turns that measurement into a gate: it drives a bounded burst of
  * distinct `/results` queries (the fan-out path that grows the browser tier),
- * then reads the runtime memory picture from `/api/echo` — the container that
+ * then reads the runtime memory picture from `/api/memory` — the container that
  * answers the public host, i.e. the serving slot — and asserts:
  *
  *   1. the image's explicit V8 heap cap is in force (`heapCapOk`);
@@ -31,7 +31,7 @@
  * Exit codes (REEA-1718):
  *   0 = pass.
  *   1 = a real memory regression (the deploy workflow rolls back on it).
- *   2 = the gate could not MEASURE — every `/api/echo` attempt timed out or
+ *   2 = the gate could not MEASURE — every `/api/memory` attempt timed out or
  *       answered non-200. Deliberately conservative: an unmeasured build is
  *       not promoted. The result document says "unmeasured", so the run log
  *       never presents a probe timeout as a memory comparison.
@@ -54,7 +54,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { fetchWithThrottleRetry } from "./smoke-http.mjs";
-// REEA-1463 — the burst and /api/echo reads are probe traffic.
+// REEA-1463 — the burst and /api/memory reads are probe traffic.
 import { PROBE_HEADERS } from "./probe-headers.mjs";
 import {
   EXIT_FAIL,
@@ -137,17 +137,18 @@ function pct(value) {
 }
 
 /**
- * REEA-1718 — one `/api/echo` sample, with bounded retries. The route runs a
- * full collection walk and has been observed at 43 s and beyond 60 s; a single
- * slow walk must not be read as memory pressure. Each attempt gets its own
- * timeout and the caller decides whether "no sample" is a failure.
+ * REEA-1718 — one `/api/memory` sample, with bounded retries. The route reads
+ * the cgroup and the process only (the retired `/api/memory` paid for a retailer
+ * fan-out to answer the same number), so a slow sample means the app itself is
+ * busy, not that the probe is expensive. Each attempt gets its own timeout and
+ * the caller decides whether "no sample" is a failure.
  */
-async function sampleEcho(label) {
+async function sampleMemory(label) {
   let lastError = null;
   for (let attempt = 1; attempt <= config.echoAttempts; attempt += 1) {
     try {
       const res = await fetchWithThrottleRetry(
-        `${config.base}/api/echo`,
+        `${config.base}/api/memory`,
         () => ({
           headers: { ...PROBE_HEADERS, accept: "application/json" },
           redirect: "follow",
@@ -155,17 +156,17 @@ async function sampleEcho(label) {
         }),
         { log: console.log },
       );
-      if (!res.ok) throw new Error(`${label} /api/echo returned HTTP ${res.status}`);
+      if (!res.ok) throw new Error(`${label} /api/memory returned HTTP ${res.status}`);
       const body = await res.json();
       if (!body || typeof body !== "object") {
-        throw new Error(`${label} /api/echo answered no JSON object`);
+        throw new Error(`${label} /api/memory answered no JSON object`);
       }
-      if (!memoryOf(body)) throw new Error(`${label} /api/echo carried no memory object`);
+      if (!memoryOf(body)) throw new Error(`${label} /api/memory carried no memory object`);
       return body;
     } catch (err) {
       lastError = err;
       console.error(
-        `  ${label} /api/echo attempt ${attempt}/${config.echoAttempts} failed: ${err instanceof Error ? err.message : String(err)}`,
+        `  ${label} /api/memory attempt ${attempt}/${config.echoAttempts} failed: ${err instanceof Error ? err.message : String(err)}`,
       );
       if (attempt < config.echoAttempts) {
         await new Promise((resolve) => setTimeout(resolve, 5_000));
@@ -173,7 +174,7 @@ async function sampleEcho(label) {
     }
   }
   throw new Error(
-    `${label} /api/echo did not answer after ${config.echoAttempts} attempt(s) of ${config.echoTimeoutMs / 1000}s: ${lastError instanceof Error ? lastError.message : String(lastError)}`,
+    `${label} /api/memory did not answer after ${config.echoAttempts} attempt(s) of ${config.echoTimeoutMs / 1000}s: ${lastError instanceof Error ? lastError.message : String(lastError)}`,
   );
 }
 
@@ -269,7 +270,7 @@ async function main() {
 
   let baselineEcho;
   try {
-    baselineEcho = await sampleEcho("baseline");
+    baselineEcho = await sampleMemory("baseline");
   } catch (err) {
     const message = err instanceof Error ? err.message : String(err);
     console.error(`MEMORY GATE UNMEASURED — ${message}`);
@@ -312,7 +313,7 @@ async function main() {
 
   let afterEcho;
   try {
-    afterEcho = await sampleEcho("post-burst");
+    afterEcho = await sampleMemory("post-burst");
   } catch (err) {
     const message = err instanceof Error ? err.message : String(err);
     console.error(`MEMORY GATE UNMEASURED — ${message}`);
@@ -343,7 +344,7 @@ async function main() {
     await new Promise((resolve) => setTimeout(resolve, config.settleMs));
     let settledEcho;
     try {
-      settledEcho = await sampleEcho("settled");
+      settledEcho = await sampleMemory("settled");
     } catch (err) {
       const message = err instanceof Error ? err.message : String(err);
       console.error(`MEMORY GATE UNMEASURED — ${message}`);

@@ -1,21 +1,20 @@
 /**
- * REEA-1078 AC9 — lane reachability from the existing `/api/echo` zone status.
+ * REEA-1078 AC9 — lane reachability from the daily zone-status pass.
  *
  * Why: a lane blocked at the edge (Lulu Hypermarket and Next Store today — the
  * Cloudflare zones answer every hop shape with a 403 from this egress) renders
  * a silent zero, and a silent zero reads to the shopper as "we don't stock
- * it". The zone status is not unknown: `/api/echo` already probes exactly
- * those zones from the deployed runtime. This module turns that probe into a
- * persisted, aggregate reachability record the results page can read at
- * render time, so the coverage sentence can name the lane as UNREACHABLE
- * instead of letting it look like a coverage statement.
+ * it". The zone status is not unknown: the daily pass (scheduled by the health
+ * tick) probes exactly those zones from the deployed runtime. This module
+ * turns that probe into a persisted, aggregate reachability record the results
+ * page can read at render time, so the coverage sentence can name the lane as
+ * UNREACHABLE instead of letting it look like a coverage statement.
  *
  * Source of truth, deliberately not a second opinion: the probe here rides the
  * SAME handshake the adapters ride (`fetchThroughChallenge`), with the same
- * hop shape and the same answered rules the `/api/echo` zone cells use, and
- * `/api/echo` also persists its own probe result through
- * `recordEchoZoneStatus`. No raw status codes or internals reach shopper copy:
- * the UI only ever reads a boolean per zone.
+ * hop shape and the same answered rules, and the pass persists its result
+ * through `recordEchoZoneStatus`. No raw status codes or internals reach
+ * shopper copy: the UI only ever reads a boolean per zone.
  *
  * Data posture: one boolean + one timestamp per zone, retailer names only. No
  * per-query, per-user or per-card data. Every store call is best-effort — a
@@ -39,7 +38,7 @@ export const ZONE_STATUS_TTL_S = 36 * 60 * 60;
  */
 export const ZONE_STATUS_FRESH_MS = 26 * 60 * 60 * 1000;
 
-/** Same bounded probe window `/api/echo` uses for its zone cells. */
+/** Same bounded probe window the echo probe used for its zone cells. */
 const ZONE_WINDOW_MS = 8_000;
 
 /** UTC day stamp: the day the last successful zone-status run ran. */
@@ -107,8 +106,8 @@ export function normalizeZoneStatusState(raw: unknown): ZoneStatusState {
 /**
  * The zones whose reachability the coverage sentence can speak to, with the
  * merchant spelling the notes carry and the answered rule each cell uses —
- * the SAME shapes `/api/echo` reports (see the zone cells in
- * src/app/api/echo/route.ts). A zone whose merchant is not in the default
+ * the SAME shapes the retired echo route reported (see its zone cells in
+ * the git history). A zone whose merchant is not in the default
  * fan-out is harmless: no note means no label.
  */
 export const LANE_ZONES: readonly {
@@ -195,7 +194,7 @@ export async function probeLaneZones(
 }
 
 /**
- * Persist the zone cells `/api/echo` just observed. The echo route reports
+ * Persist the zone cells the daily pass just observed. The echo probe reported
  * `status` (0 on a failed hop) and `clearedBytes`; only the status is a
  * reachability claim here, because `clearedBytes` counts the bytes the jsdom
  * clearance tier read — and a Cloudflare interstitial has bytes too (measured

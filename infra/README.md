@@ -339,7 +339,7 @@ failed with `pthread_create: Resource temporarily unavailable`), and the runtime
 image installs `libsqlite3-0` because Chromium's NSS certificate store aborts
 every navigation without `libsqlite3.so.0`. `assert-containers.sh` asserts both
 the pids ceiling and the presence of that library on the running container.
-`GET /api/echo` reports `browser.stages.launched` / `gotoOk` as the live probe.
+`GET /api/memory` reports the runtime heap cap and cgroup picture for the headroom gate.
 
 Two invariants are enforced automatically, so a regression cannot ship silently:
 

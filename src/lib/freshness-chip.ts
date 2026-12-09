@@ -11,11 +11,11 @@
  * freshness chip"). The probe is the gate, not the UI — the copy is correct,
  * so the matcher accepts both the new and the legacy spellings.
  *
- * scripts/smoke-check.mjs carries the same literal (it is plain JS and cannot
- * import this module); src/lib/freshness-chip.test.ts pins the two together.
+ * REEA-1897 — the catalog shelf's coverage line reads "updated 6 min ago", so
+ * the matcher also accepts the abbreviated "min"/"mins" unit.
  */
 export const FRESH_CHIP_RE =
-  "(?:Verified|updated)[ ]*(?:<!--[ ]-->)?[ ]*(?:just now|\\d+[ ]*minutes? ago|\\d+[hd] ago|minutes? ago)";
+  "(?:Verified|updated)[ ]*(?:<!--[ ]-->)?[ ]*(?:just now|\\d+[ ]*(?:minutes?|mins?) ago|\\d+[hd] ago|minutes? ago)";
 
 export const FRESH_CHIP_ALT_RE =
   "may be outdated|(?:updated|Verification) date unknown";

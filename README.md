@@ -27,7 +27,7 @@ store or a non-KWD price on a shopper surface.
 
 - `src/app/` — Next.js 16 App Router: home, `/search`, `/results`, `/product`,
   `/c`, `/deals`, `/price-drops`, plus the operational routes `/api/health`,
-  `/api/deploys`, `/api/lane-health`, `/api/echo`, `/api/image`, `/api/events`.
+  `/api/deploys`, `/api/lane-health`, `/api/memory`, `/api/image`, `/api/events`.
 - `src/lib/collect/live-search.ts` — the current live fan-out. Every shopper
   query dispatches one request-path scrape per retailer lane under a short
   clock. That is the root cause of the rate limits, timeouts and missing images

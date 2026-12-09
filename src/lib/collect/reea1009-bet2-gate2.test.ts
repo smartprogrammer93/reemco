@@ -45,7 +45,6 @@ import {
 } from "@/lib/collect/live-search";
 import { COLD_RECORDING_CAP_MS, emptyWeek } from "@/lib/metrics";
 import { weeklyResponse } from "@/app/api/metrics/weekly/route";
-import { classifyEchoError } from "@/app/api/echo/route";
 
 const originalFetch = globalThis.fetch;
 
@@ -367,18 +366,5 @@ describe("REEA-1009 S1b / REEA-1148: the weekly read ALWAYS carries the metric-h
       (COLD_RECORDING_CAP_MS / 1000).toFixed(1),
     );
     expect(body.methodology!.counter_naming).toContain("RENAMED");
-  });
-});
-
-describe("REEA-1009 S2: /api/echo error classification (403-rotation-fail vs window-abort)", () => {
-  it("classifies the two REEA-995 throw shapes and leaves unknowns visible", () => {
-    // (i) fetchThroughChallenge exhaustion throw — the last answered status.
-    expect(classifyEchoError("HTTP 403")).toBe("rotation_fail");
-    // (ii) the joined window aborting mid-rotation (TimeoutError message).
-    expect(classifyEchoError("The operation was aborted due to timeout")).toBe("window_abort");
-    // A successful probe carries no kind.
-    expect(classifyEchoError(undefined)).toBe(null);
-    // An unknown failure is surfaced as "other", never squashed into a class.
-    expect(classifyEchoError("Unexpected token < in JSON")).toBe("other");
   });
 });

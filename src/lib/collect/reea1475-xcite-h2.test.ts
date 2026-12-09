@@ -13,7 +13,7 @@
  *  2. SECURITY (REEA-1469 item 5) — `allowH2`, bounded pool/streams, every
  *     phase timeout capped at the lane window, no cleartext h2c, TLS
  *     verification left at undici's default, and ONE shared dispatcher so the
- *     lane and `/api/echo` cannot open two pools.
+ *     lane and `/api/memory` cannot open two pools.
  *  3. RETRY — an HTTP/2 stream reset / GOAWAY classifies as transient and the
  *     must-carry ladder still fires before the lane settles no-response.
  */

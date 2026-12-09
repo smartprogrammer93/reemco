@@ -26,15 +26,9 @@
  *    window with no proven walk in it is a real 503, so a permanently stuck
  *    funnel cannot read green forever.
  *
- * REEA-1665 recurrence — the live box answered 503 on a head that already
- * contained the first fix, so two more pins close the class:
- *  - a ZERO-CARD document asks the live follow-up feed before it can fail, and
- *    a feed serving live cards is proof (200) for a SETTLED shell too, not only
- *    for a pending one;
- *  - a settled zero whose feed answers EMPTY (or does not answer at all) is
- *    still 503, and the probe's follow-up budget must OUTLAST the feed's own
- *    wait budget — a shorter client timeout aborts the proof call exactly when
- *    the collection converges late.
+ * REEA-1897 — the live `/api/results-followup` feed is retired, so a zero-card
+ * document is judged on its own: the probe no longer triggers a retailer
+ * fan-out to ask a second opinion.
  *
  * The marker itself is pinned from the renderer side in
  * src/components/reea1266-health-marker.test.tsx; this file consumes the same
@@ -55,8 +49,7 @@ vi.mock("next/server", () => ({
 process.env.REEMCO_HEALTH_ORIGIN = "http://health.test";
 process.env.REEMCO_HEALTH_VERDICT_REPLAY_MS = "1000";
 
-const { GET, FOLLOWUP_TIMEOUT_MS } = await import("@/app/api/health/route");
-const { FOLLOW_UP_WAIT_MS } = await import("@/lib/collect/live-search");
+const { GET } = await import("@/app/api/health/route");
 const { resetRateLimiter } = await import("@/lib/rate-limit");
 const {
   COLLECTION_PENDING_ATTR,
@@ -90,21 +83,11 @@ let funnel: Funnel = {
   product: PRODUCT_HTML,
 };
 
-// REEA-1665 — the follow-up feed's answer. `null` means "nothing converged"
-// (the pre-1665 tests' default); an object with products is proof the shelf
-// serves even when the streamed shell carries zero cards.
-let followup: unknown = null;
-
 const fetchCalls: string[] = [];
 
 const stubFetch = vi.fn(async (input: RequestInfo | URL): Promise<Response> => {
   const url = String(input);
   fetchCalls.push(url);
-  // Check the follow-up route BEFORE the results hop: its path contains
-  // "/results" too.
-  if (url.includes("/api/results-followup")) {
-    return new Response(JSON.stringify(followup), { status: 200 });
-  }
   if (url.endsWith("/")) return new Response(funnel.home, { status: 200 });
   if (url.includes("/results")) return new Response(funnel.results, { status: 200 });
   if (url.includes("/product/")) return new Response(funnel.product, { status: 200 });
@@ -121,7 +104,6 @@ function healthReq(ip: string): NextRequest {
 beforeEach(() => {
   resetRateLimiter();
   fetchCalls.length = 0;
-  followup = null;
   funnel = { home: HOME_HTML, results: PASS_RESULTS_HTML, product: PRODUCT_HTML };
   vi.restoreAllMocks();
   vi.stubGlobal("fetch", stubFetch);
@@ -155,11 +137,10 @@ describe("REEA-1266 GET /api/health verdict under fan-out load", () => {
     const res = await GET(healthReq("203.0.113.10"));
     expect(res.status).toBe(200);
     expect((await verdictOf(res)).ok).toBe(true);
-    // Home + results + the follow-up proof attempt: a pending shell carries
-    // no click-out href, so the product hop must not be attempted.
+    // Home + results only: a pending shell carries no click-out href, so the
+    // product hop must not be attempted, and no follow-up feed is called.
     expect(fetchCalls.filter((u) => u.includes("/product/"))).toHaveLength(0);
-    expect(fetchCalls.filter((u) => u.includes("/api/results-followup"))).toHaveLength(1);
-    expect(fetchCalls).toHaveLength(3);
+    expect(fetchCalls).toHaveLength(2);
     // The "still working" decision is logged with the shell's own numbers.
     expect(warn.mock.calls.some(([line]) => String(line).includes("provisional shell"))).toBe(true);
   });
@@ -176,6 +157,21 @@ describe("REEA-1266 GET /api/health verdict under fan-out load", () => {
     expect(res.status).toBe(200);
     expect((await verdictOf(res)).ok).toBe(true);
     expect(fetchCalls.some((u) => u.includes("/product/sony-wh-1000xm5"))).toBe(true);
+  });
+
+  it("reads the live catalog shelf (data-card-title + an abbreviated freshness line) as a proven walk", async () => {
+    // REEA-1897 — the retired follow-up feed used to prove the shelf. The live
+    // catalog shelf must be provable directly: the design-system ProductCard
+    // carries `data-card-title` and the coverage line says "updated 6 min ago".
+    funnel.results =
+      '<article data-product-id="x">' +
+      '<p data-card-title="true">Sony WH-1000XM5</p>' +
+      '<span>170 products · 10 Kuwait stores · updated 6 min ago</span>' +
+      '<a href="/product/6737da63-1574-4d3b-8f60-30edb93eba29?q=sony">Open</a></article>';
+    const res = await GET(healthReq("203.0.113.16"));
+    expect(res.status).toBe(200);
+    expect((await verdictOf(res)).ok).toBe(true);
+    expect(fetchCalls.some((u) => u.includes("/product/6737da63"))).toBe(true);
   });
 
   it("a settled zero right after a proven walk is STILL 503 (replay is scoped to provisional shells)", async () => {
@@ -205,98 +201,6 @@ describe("REEA-1266 GET /api/health verdict under fan-out load", () => {
     expect(res.status).toBe(503);
     expect((await verdictOf(res)).ok).toBe(false);
     expect(warn.mock.calls.some(([line]) => String(line).includes("verdict=unproven"))).toBe(true);
-  });
-
-  // REEA-1665 — the live-box shape: zero cards in the streamed shell, no
-  // shell-level marker, but the follow-up feed (the route the open page calls)
-  // is serving live cards. That is a healthy shelf, not a 503.
-  it("a provisional shell whose follow-up feed serves live cards answers 200", async () => {
-    funnel.results =
-      '<p class="collection-strip-count" data-collection-pending="true">22 stores</p>';
-    followup = {
-      products: [
-        {
-          productId: "sony-dualsense-controller-ps5",
-          title: "Sony DualSense PS5 Controller",
-          offers: [{ merchant: "Lulu Hypermarket", price: 28.9, currency: "KWD" }],
-        },
-      ],
-    };
-    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
-    const res = await GET(healthReq("203.0.113.16"));
-    expect(res.status).toBe(200);
-    expect((await verdictOf(res)).ok).toBe(true);
-    expect(fetchCalls.some((u) => u.includes("/api/results-followup"))).toBe(true);
-    expect(fetchCalls.filter((u) => u.includes("/product/"))).toHaveLength(0);
-    expect(warn.mock.calls.some(([line]) => String(line).includes("verdict=followup"))).toBe(true);
-  });
-
-  it("an empty follow-up feed proves nothing (a provisional shell still replays/bounds)", async () => {
-    funnel.results = PENDING_RESULTS_HTML;
-    followup = { products: [] };
-    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
-    const res = await GET(healthReq("203.0.113.17"));
-    // The follow-up proof was just refreshed by the previous pin, so this
-    // answers from that proof rather than inventing a pass.
-    expect(res.status).toBe(200);
-    expect((await verdictOf(res)).ok).toBe(true);
-    expect(warn.mock.calls.some(([line]) => String(line).includes("verdict=replay"))).toBe(true);
-  });
-
-  // REEA-1665 recurrence — the shape QA measured on a head that already
-  // contained the first fix: the results hop answers 200 with ZERO cards and no
-  // pending marker (a settled snapshot), while the page's own follow-up feed is
-  // serving live offers. That is a shelf that serves, not an outage.
-  it("a SETTLED zero-card document whose follow-up feed serves live cards answers 200", async () => {
-    funnel.results = SETTLED_ZERO_RESULTS_HTML;
-    followup = {
-      products: [
-        {
-          productId: "sony-wh-1000xm5",
-          title: "Sony WH-1000XM5",
-          offers: [{ merchant: "Jarir", price: 149.9, currency: "KWD" }],
-        },
-      ],
-    };
-    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
-    const res = await GET(healthReq("203.0.113.18"));
-    expect(res.status).toBe(200);
-    expect((await verdictOf(res)).ok).toBe(true);
-    expect(fetchCalls.some((u) => u.includes("/api/results-followup"))).toBe(true);
-    expect(fetchCalls.filter((u) => u.includes("/product/"))).toHaveLength(0);
-    expect(warn.mock.calls.some(([line]) => String(line).includes("verdict=followup"))).toBe(true);
-  });
-
-  it("a SETTLED zero-card document with an EMPTY follow-up feed stays a hard 503", async () => {
-    funnel.results = SETTLED_ZERO_RESULTS_HTML;
-    followup = { products: [] };
-    const res = await GET(healthReq("203.0.113.19"));
-    expect(res.status).toBe(503);
-    expect((await verdictOf(res)).ok).toBe(false);
-  });
-
-  it("a follow-up feed that does NOT answer is unknown, not proof: settled zero stays 503", async () => {
-    funnel.results = SETTLED_ZERO_RESULTS_HTML;
-    // A timeout/transport error must never be read as "the shelf is empty".
-    vi.stubGlobal(
-      "fetch",
-      vi.fn(async (input: RequestInfo | URL) => {
-        if (String(input).includes("/api/results-followup")) {
-          throw new Error("The operation was aborted due to timeout");
-        }
-        return stubFetch(input);
-      }),
-    );
-    const res = await GET(healthReq("203.0.113.20"));
-    expect(res.status).toBe(503);
-    expect((await verdictOf(res)).ok).toBe(false);
-  });
-
-  it("the probe's follow-up budget OUTLASTS the feed's own wait budget", async () => {
-    // The recurrence mechanism: a 15 s client timeout aborted a feed that
-    // answers by FOLLOW_UP_WAIT_MS (16 s), so a late-converging collection read
-    // as "no evidence" and the probe answered 503 while the shelf served.
-    expect(FOLLOWUP_TIMEOUT_MS).toBeGreaterThan(FOLLOW_UP_WAIT_MS + 2_000);
   });
 
   it("the pending marker matcher reads the shell and the served fallbacks", () => {

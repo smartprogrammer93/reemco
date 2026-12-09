@@ -4,7 +4,7 @@
  *
  * Why: `/proc/meminfo` inside a container reports the HOST's memory, not the
  * container's, so an app capped at 6 GiB could read 26 GB "available" and never
- * see the OOM coming. The browser-clearance tier and `/api/echo` need the same
+ * see the OOM coming. The browser-clearance tier and `/api/memory` need the same
  * numbers (the cgroup limit, current usage, and anonymous memory), and the
  * recycle policy must be driven by the memory the kernel will actually kill
  * over.
@@ -140,7 +140,7 @@ export function heapCapOk(heapLimitBytes: number): boolean {
 /**
  * The runtime memory picture: cgroup pressure, Node RSS/heap, and whether the
  * start command carries the explicit heap cap. Used by the recycle policy, the
- * `/api/echo` diagnostic and the deploy-gate assertion.
+ * `/api/memory` diagnostic and the deploy-gate assertion.
  */
 export function readRuntimeMemory(): RuntimeMemorySnapshot {
   let heapUsedBytes = 0;
@@ -178,5 +178,45 @@ export function readRuntimeMemory(): RuntimeMemorySnapshot {
     anonPercent: percentOf(cgroup.anonBytes, cgroup.limitBytes),
     hostAvailableBytes,
     uptimeSeconds: Math.round(process.uptime()),
+  };
+}
+
+/**
+ * The flat memory picture the deploy/nightly headroom gate reads (REEA-1250).
+ * It used to be built inside `/api/memory`; `/api/memory` now serves it, so the
+ * gate no longer pays for the echo route's retailer probes to read a number.
+ */
+export interface FlatMemorySnapshot {
+  limitBytes: number | null;
+  usedBytes: number | null;
+  anonBytes: number | null;
+  availableBytes: number | null;
+  hostAvailableBytes: number | null;
+  usedPercent: number | null;
+  anonPercent: number | null;
+  rssBytes: number;
+  heapUsedBytes: number;
+  heapLimitBytes: number;
+  heapCapBytes: number;
+  heapCapOk: boolean;
+  uptimeSeconds: number;
+}
+
+export function flatMemorySnapshot(): FlatMemorySnapshot {
+  const runtime = readRuntimeMemory();
+  return {
+    limitBytes: runtime.cgroup.limitBytes,
+    usedBytes: runtime.cgroup.usedBytes,
+    anonBytes: runtime.cgroup.anonBytes,
+    availableBytes: runtime.cgroup.availableBytes,
+    hostAvailableBytes: runtime.hostAvailableBytes,
+    usedPercent: runtime.usedPercent,
+    anonPercent: runtime.anonPercent,
+    rssBytes: runtime.rssBytes,
+    heapUsedBytes: runtime.heapUsedBytes,
+    heapLimitBytes: runtime.heapLimitBytes,
+    heapCapBytes: runtime.heapCapBytes,
+    heapCapOk: runtime.heapCapOk,
+    uptimeSeconds: runtime.uptimeSeconds,
   };
 }

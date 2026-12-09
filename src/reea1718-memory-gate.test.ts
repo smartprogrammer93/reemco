@@ -8,7 +8,7 @@
  * gate (263910 B served document against its 640000 B budget — a PASS), which
  * the attempt mapper copied beside any failure. The memory gate itself failed
  * because the old argument parser collapsed every default to 1, so the gate
- * drove a single /results query and then died on a single 60 s `/api/echo`
+ * drove a single /results query and then died on a single 60 s `/api/memory`
  * timeout ("The operation was aborted due to timeout").
  *
  * These pins hold:
@@ -31,7 +31,7 @@ const core: any = await import("../scripts/memory-gate-core.mjs");
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const LIMIT_BYTES = 6 * 1024 ** 3; // the app's 6 GiB cgroup
 
-/** A plausible `/api/echo` memory sample at a chosen anonymous percentage. */
+/** A plausible `/api/memory` memory sample at a chosen anonymous percentage. */
 function sample(anonPercent: number, overrides: Record<string, unknown> = {}) {
   return {
     limitBytes: LIMIT_BYTES,
@@ -154,7 +154,7 @@ describe("REEA-1718 memory gate — genuine over-budget FAILS", () => {
 
   it("the baseline check fails a build without the V8 heap cap", () => {
     expect(core.evaluateBaseline(sample(40, { heapCapOk: false })).problems.length).toBe(1);
-    expect(core.evaluateBaseline(null).problems).toEqual(["/api/echo carried no memory object"]);
+    expect(core.evaluateBaseline(null).problems).toEqual(["/api/memory carried no memory object"]);
   });
 });
 

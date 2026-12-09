@@ -7,7 +7,7 @@
  * `Number("")`, which is 0, so `--queries` and `--concurrency` always resolved
  * to 0 and the clamps in the caller turned that into 1 and 1. Every CI run of
  * the gate therefore drove ONE /results query, not the documented forty, and
- * the only thing it really measured was whether a single `/api/echo` read
+ * the only thing it really measured was whether a single `/api/memory` read
  * answered within 60 s. On run 47398621381 that read timed out, the deploy
  * rolled back a head QA had already verified, and the recorded row that
  * explained it carried the PAGE-WEIGHT numbers (263910 B vs 640000 B) because
@@ -18,7 +18,7 @@
  * directions can be pinned by a test: an under-budget sample PASSES and a
  * genuinely over-budget sample FAILS. scripts/memory-gate.mjs owns the I/O.
  *
- * What is measured: the memory picture `/api/echo` reports from INSIDE the app
+ * What is measured: the memory picture `/api/memory` reports from INSIDE the app
  * container that answers the public host — i.e. the serving slot. The numbers
  * are the cgroup of that container: `limitBytes` is the 6 GiB app cgroup,
  * `anonBytes` is anonymous (non-reclaimable) memory, `anonPercent` is
@@ -48,7 +48,7 @@ export const RETURN_TOLERANCE = 0.2;
 export const BURST_FAILURE_TOLERANCE = 0.1;
 /** Bound on the whole burst so the gate cannot run past the step timeout. */
 export const DEFAULT_BURST_DEADLINE_MS = 8 * 60_000;
-/** Per-sample `/api/echo` budget. The route does a full collection walk. */
+/** Per-sample `/api/memory` budget. The route reads the cgroup and process only. */
 export const DEFAULT_ECHO_TIMEOUT_MS = 120_000;
 export const DEFAULT_ECHO_ATTEMPTS = 2;
 
@@ -126,7 +126,7 @@ function num(value) {
   return Number.isFinite(n) ? n : null;
 }
 
-/** The memory object from an `/api/echo` answer, or null when absent. */
+/** The memory object from an `/api/memory` answer, or null when absent. */
 export function memoryOf(echo) {
   const memory = echo && typeof echo === "object" ? echo.memory : null;
   return memory && typeof memory === "object" ? memory : null;
@@ -139,14 +139,14 @@ export function memoryOf(echo) {
  */
 export function evaluateBaseline(memory) {
   const problems = [];
-  if (!memory) return { problems: ["/api/echo carried no memory object"] };
+  if (!memory) return { problems: ["/api/memory carried no memory object"] };
   if (memory.heapCapOk !== true) {
     problems.push(
       `the image's V8 heap cap is NOT in force (heapLimitBytes=${memory.heapLimitBytes ?? "?"}, cap=${memory.heapCapBytes ?? "?"}) — start the app with --max-old-space-size=2048`,
     );
   }
   if (num(memory.uptimeSeconds) == null) {
-    problems.push("/api/echo carried no uptimeSeconds");
+    problems.push("/api/memory carried no uptimeSeconds");
   }
   return { problems };
 }
@@ -180,7 +180,7 @@ export function evaluatePostBurst({ before, after, burst, config = {} }) {
   const warnings = [];
   const memory = after && typeof after === "object" ? after : null;
   if (!memory) {
-    return { problems: ["/api/echo carried no memory object after the burst"], warnings, numbers: null };
+    return { problems: ["/api/memory carried no memory object after the burst"], warnings, numbers: null };
   }
   const maxBurstFailures = config.maxBurstFailures ?? 1;
   const maxAnonPercent = config.maxAnonPercent ?? MAX_ANON_PERCENT;
@@ -224,7 +224,7 @@ export function evaluatePostBurst({ before, after, burst, config = {} }) {
 export function evaluateSettled({ before, settled, config = {} }) {
   const problems = [];
   const memory = settled && typeof settled === "object" ? settled : null;
-  if (!memory) return { problems: ["/api/echo carried no memory object after settling"] };
+  if (!memory) return { problems: ["/api/memory carried no memory object after settling"] };
   const maxAnonPercent = config.maxAnonPercent ?? MAX_ANON_PERCENT;
   const tolerance = config.returnTolerance ?? RETURN_TOLERANCE;
   const numbers = memoryBudgetOf(memory, config);
