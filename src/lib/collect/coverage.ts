@@ -60,6 +60,9 @@ export interface LiveSearchResult {
   /** The catalog's own product count for a store scope: a department page's
    *  store chip opens that scope and this page states the same number. */
   scopeProductTotal?: number | null;
+  /** The retailer slug a store scope resolved to (the store facet / a
+   *  department page's store chip), so paging links keep the scope. */
+  storeSlug?: string | null;
   /** Per-retailer notes for the diagnostics panel; failures included.
    *  REEA-488 item 2: `coupons` counts that merchant's kept offers carrying
    *  coupon info among `hits` — coupon coverage per stage, so under-delivery
