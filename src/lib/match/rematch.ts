@@ -435,26 +435,42 @@ function axisTuple(axes: Record<string, unknown>): string {
     .join("|");
 }
 
+/** The one-time re-stamp marker row in `matcher_state` (a sibling of the
+ *  catalog row, so it cannot disturb the rebuild's own state). */
+const RESTAMP_STATE_ID = "axis-restamp";
+
 /**
  * Re-stamp the stored axis evidence from each offer's own raw payload.
  *
  * The v6 rebuild wrote `matchAttributes().axes` (`screenSize`, `packSize`),
  * while every reader — the integrity SQL, the axis split, the twin repair and
- * the audit — reads `axesOf()` (`screen`, `pack`, `model`). One batched pass
- * rewrites the catalog's stored keys; it is idempotent (a catalog whose offers
- * already carry the reader keys is a no-op) and safe beside ingest, because it
- * only rewrites the evidence from the payload the offer was resolved from.
+ * the audit — reads `axesOf()` (`screen`, `pack`, `model`). Worse, some rows
+ * carry a stale value written before the parser was fixed (an iPad "M5 11""
+ * read as 5.11in). One batched pass rewrites EVERY offer's evidence from the
+ * payload it was resolved from, once per matcher version (a marker row in
+ * `matcher_state` makes it idempotent). It only rewrites evidence, so it is
+ * safe beside ingest.
  */
 export async function restampOfferAxes(
   db: CatalogDb,
   options: RematchOptions = {},
 ): Promise<{ scanned: number; updated: number }> {
   const log = options.log ?? (() => {});
-  let scanned = 0;
-  let updated = 0;
-  // Forward cursor on the primary key: a batch that rescanned from the start
-  // would re-read every already-stamped row, which is quadratic on 300k rows.
-  let cursor = "00000000-0000-0000-0000-000000000000";
+  const { rows: marker } = await db.query<{
+    version: number;
+    report: { cursor?: string; scanned?: number; updated?: number } | null;
+  }>(
+    "select version, report from matcher_state where id = $1",
+    [RESTAMP_STATE_ID],
+  );
+  if ((marker[0]?.version ?? 0) >= MATCHER_VERSION) return { scanned: 0, updated: 0 };
+  let scanned = marker[0]?.report?.scanned ?? 0;
+  let updated = marker[0]?.report?.updated ?? 0;
+  // Forward cursor on the primary key, persisted between deploys: a batch that
+  // rescanned from the start would re-read every already-stamped row, which is
+  // quadratic on 300k rows.
+  let cursor = marker[0]?.report?.cursor ?? ZERO_UUID;
+  let completed = false;
   for (;;) {
     if (options.signal?.aborted) break;
     const { rows } = await db.query<{ id: string; payload: unknown }>(
@@ -463,20 +479,20 @@ export async function restampOfferAxes(
          join raw_offers ro
            on ro.retailer_id = o.retailer_id and ro.external_id = o.external_id
         where o.id > $1::uuid
-          and (o.axes->>'screen' is null
-            or o.axes->>'pack' is null
-            or o.axes->>'model' is null)
         order by o.id, ro.fetched_at desc
         limit 500`,
       [cursor],
     );
-    if (rows.length === 0) break;
+    if (rows.length === 0) {
+      completed = true;
+      break;
+    }
     cursor = rows[rows.length - 1].id;
     await db.transaction(async (tx) => {
       for (const row of rows) {
         const raw = rawFromPayload(row.payload);
         // An unusable payload has no title to read: clear the old keys rather
-        // than leave a row the loop would select forever.
+        // than leave a row the readers cannot interpret.
         await tx.query("update offers set axes = $1::jsonb, updated_at = now() where id = $2", [
           JSON.stringify(raw ? axesOf(raw.title) : {}),
           row.id,
@@ -485,9 +501,29 @@ export async function restampOfferAxes(
       }
     });
     scanned += rows.length;
-    if (scanned % 10000 === 0) log("axis-restamp", { scanned, updated });
+    if (scanned % 10000 < rows.length) {
+      await db.query(
+        `insert into matcher_state (id, version, ran_at, report)
+         values ($1, 0, now(), $2::jsonb)
+         on conflict (id) do update
+           set version = 0, ran_at = now(), report = excluded.report`,
+        [RESTAMP_STATE_ID, JSON.stringify({ cursor, scanned, updated })],
+      );
+      log("axis-restamp", { scanned, updated });
+    }
   }
-  if (updated > 0) log("axis-restamp-done", { scanned, updated });
+  // Only a completed pass marks the version; an interrupted one keeps
+  // version 0 and resumes from its persisted cursor on the next deploy.
+  if (completed) {
+    await db.query(
+      `insert into matcher_state (id, version, ran_at, report)
+       values ($1, $2, now(), $3::jsonb)
+       on conflict (id) do update
+         set version = excluded.version, ran_at = now(), report = excluded.report`,
+      [RESTAMP_STATE_ID, MATCHER_VERSION, JSON.stringify({ scanned, updated })],
+    );
+    if (updated > 0) log("axis-restamp-done", { scanned, updated });
+  }
   return { scanned, updated };
 }
 
