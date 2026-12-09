@@ -769,6 +769,12 @@ export async function claimPendingImages(
   weights?: Readonly<Record<string, number>>,
 ): Promise<PendingImageRow[]> {
   const perRetailer = Math.max(2, Math.ceil(batchSize / 6));
+  // An uncovered product is the only thing that moves the card metric, so a
+  // store holding that backlog is not paced to a sixth of the batch: a store
+  // whose card photos are failing (a CDN that 502s) would otherwise need one
+  // batch per few dozen rows while the rest of the batch fills with gallery
+  // extras that change nothing.
+  const perRetailerUncovered = Math.max(perRetailer, Math.ceil(batchSize / 2));
   // A store that declared its photo concurrency has that many slots it can
   // keep busy, and a store with a huge backlog should fill them instead of
   // taking the same flat share as a store with a handful of rows. The claim
@@ -802,7 +808,7 @@ export async function claimPendingImages(
       where rn <= weight
       order by rn::float / share asc, created_at asc
       limit $1`,
-    [batchSize, String(IMAGE_CLAIM_LEASE_MINUTES), perRetailer, weightMap],
+    [batchSize, String(IMAGE_CLAIM_LEASE_MINUTES), perRetailerUncovered, weightMap],
   );
   const ids = uncovered.map((row) => row.id);
   if (ids.length < batchSize) {
