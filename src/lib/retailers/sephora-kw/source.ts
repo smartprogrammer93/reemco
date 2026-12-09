@@ -13,7 +13,7 @@
 import type { IngestContext, OfferRef, ProductRef, RawProduct, RetailerSource } from "@/lib/retailers/types";
 import { HEADLESS_POLITENESS, resolvePoliteness } from "@/lib/retailers/politeness";
 import { BROWSER_UA, headlessHtml, isBlockedPage } from "@/lib/retailers/headless";
-import { parseSephoraProductPage } from "./parse";
+import { parseSephoraProductPage, sephoraSku } from "./parse";
 
 const BASE_URL = "https://www.sephora.me";
 const SITEMAP_INDEX = `${BASE_URL}/sitemap.xml`;
@@ -97,29 +97,53 @@ export const sephoraKuwaitSource: RetailerSource = {
     }
     ctx.log("sephora-kw: sitemap parsed", { sitemaps: sitemaps.length, urls: urls.length });
 
+    // A sweep that a deploy interrupts resumes instead of restarting: the SKU
+    // is in the sitemap URL, so an offer already stored inside the window is
+    // skipped BEFORE the browser navigation it would otherwise pay for.
     const seen = new Set<string>();
     let read = 0;
-    let lastBlock: Error | null = null;
+    let skipped = 0;
+    let blocked = 0;
+    let firstError: Error | null = null;
+    let consecutiveFailures = 0;
+    let consecutiveEmpty = 0;
     for (const url of urls) {
+      const sku = sephoraSku(url);
+      if (sku && ctx.hasRecentOffer?.(sku)) {
+        skipped += 1;
+        continue;
+      }
       let item: RawProduct | null;
       try {
         item = await readPage(ctx, url);
       } catch (error) {
-        // One refused product page does not fail the sweep; a wholly refused
-        // sweep does, so a block is never reported as an empty catalog.
-        lastBlock = error instanceof Error ? error : new Error(String(error));
-        ctx.log("sephora-kw: product page skipped", { url, error: lastBlock.message });
+        // One refused product page does not fail the sweep. Three in a row do:
+        // the edge is answering the whole store, and grinding through the rest
+        // of the head only burns the browser budget. Failing here records the
+        // reason on the run instead of leaving a silent empty sweep.
+        blocked += 1;
+        consecutiveFailures += 1;
+        firstError ??= error instanceof Error ? error : new Error(String(error));
+        ctx.log("sephora-kw: product page skipped", { url, error: firstError.message });
+        if (consecutiveFailures >= 3) throw firstError;
         continue;
       }
+      consecutiveFailures = 0;
       read += 1;
-      if (!item) continue;
+      if (!item) {
+        // A served page with no schema.org Product record is a parser gap, not
+        // a block; five in a row name it instead of reporting an empty shop.
+        consecutiveEmpty += 1;
+        if (consecutiveEmpty >= 5) throw new Error(`Sephora ${url} carried no schema.org Product record`);
+        continue;
+      }
+      consecutiveEmpty = 0;
       if (seen.has(item.externalId)) continue;
       seen.add(item.externalId);
-      if (ctx.hasRecentOffer?.(item.externalId)) continue;
       yield item;
     }
-    ctx.log("sephora-kw: product pages read", { read, offers: seen.size });
-    if (read === 0 && lastBlock) throw lastBlock;
+    ctx.log("sephora-kw: product pages read", { read, skipped, blocked, offers: seen.size });
+    if (read === 0 && firstError) throw firstError;
   },
 
   async getProduct(ref: ProductRef, ctx: IngestContext): Promise<RawProduct | null> {
