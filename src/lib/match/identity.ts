@@ -146,7 +146,10 @@ export function strongModelNumber(code: string): boolean {
  *  catalog-wide identity it folds a bed frame, a mattress and a bedroom set
  *  of that size onto one card. */
 export function isDimensionCode(value: string): boolean {
-  return /^\d+(?:\.\d+)?\s*[x×]\s*\d+(?:\.\d+)?$/i.test(value.trim());
+  // The feed may print the unit too ("180x200 cm"), and the identity fold
+  // strips the separators ("180X200CM"), so both spellings have to read.
+  const compact = value.trim().replace(/[\s\-_.]+/g, "");
+  return /^\d+(?:\.\d+)?[x×]\d+(?:\.\d+)?(?:cm|mm|m|inch|in)?$/i.test(compact);
 }
 
 /**
