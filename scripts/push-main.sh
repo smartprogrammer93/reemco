@@ -32,12 +32,23 @@
 #   scripts/push-main.sh              # land the current HEAD
 #   scripts/push-main.sh --ref <sha>  # land a specific commit
 #   scripts/push-main.sh --no-wait    # open the PR with auto-merge, don't wait
+#   scripts/push-main.sh --status     # report this ticket's land PR: landed,
+#                                     # still running, or the failing checks
+#                                     # with their error lines (pushes nothing)
 #   scripts/push-main.sh --dry-run    # check auth + rebase state, push nothing
 #
-# Exit codes: 0 landed (or already on main, or --no-wait / still running with
-# auto-merge on); 1 checks failed or merge conflict (pull request kept open),
-# or push failed; 2 usage / not rebased; 3 still running and auto-merge could
-# not be enabled (run again).
+# It waits at most PUSH_MAIN_WAIT_MIN minutes (default 8, inside an agent's
+# 10-minute command limit). Still running then → it says so and exits 4: run
+# `scripts/push-main.sh --status` a few minutes later to read the result.
+#
+# When checks fail, READ the printed failures and fix the code. Never disable
+# or re-enable auto-merge, re-run checks, or merge by hand to get past a red
+# check: the gate only lets a green change through, and a red one is a bug.
+#
+# Exit codes: 0 landed (or already on main, or --no-wait); 1 checks failed or
+# merge conflict (pull request kept open with auto-merge on), or push failed;
+# 2 usage / not rebased / no land pull request (--status); 4 checks still
+# running (auto-merge is on: run --status later).
 #
 # Guarantees:
 #   * idempotent — no-op when origin/main already contains the commit; a re-run
@@ -50,7 +61,8 @@ set -euo pipefail
 REF="HEAD"
 DRY_RUN=0
 WAIT=1
-WAIT_MIN="${PUSH_MAIN_WAIT_MIN:-30}"
+WAIT_MIN="${PUSH_MAIN_WAIT_MIN:-8}"
+STATUS=0
 POLL_S="${PUSH_MAIN_POLL_S:-20}"
 while [ $# -gt 0 ]; do
   case "$1" in
@@ -64,6 +76,10 @@ while [ $# -gt 0 ]; do
       ;;
     --no-wait)
       WAIT=0
+      shift
+      ;;
+    --status)
+      STATUS=1
       shift
       ;;
     -h | --help)
@@ -123,7 +139,7 @@ already_landed() {
   return 1
 }
 
-if already_landed; then
+if [ "$STATUS" = 0 ] && already_landed; then
   echo "push-main: origin/main already contains $SHA — nothing to push"
   exit 0
 fi
@@ -254,6 +270,37 @@ json() {
 }
 jstr() { node -e 'process.stdout.write(JSON.stringify(process.argv[1]))' "$1"; }
 
+# One branch per ticket. The Paperclip identifier (REEA-1839) reads better than
+# the task UUID; fall back to the UUID's first 8 characters if the lookup fails.
+LAND_KEY="${PUSH_MAIN_KEY:-}"
+if [ -z "$LAND_KEY" ] && [ -n "${PAPERCLIP_TASK_ID:-}" ]; then
+  if [ -n "${PAPERCLIP_API_KEY:-}" ]; then
+    LAND_KEY=$(curl -fsS -H "Authorization: Bearer $PAPERCLIP_API_KEY" \
+      -H "X-Paperclip-Run-Id: ${PAPERCLIP_RUN_ID:-}" \
+      "${PAPERCLIP_API_URL%/}/api/issues/$PAPERCLIP_TASK_ID" 2>/dev/null |
+      json 'd && d.identifier ? d.identifier : ""' || true)
+  fi
+  [ -n "$LAND_KEY" ] || LAND_KEY="${PAPERCLIP_TASK_ID:0:8}"
+fi
+[ -n "$LAND_KEY" ] || LAND_KEY="manual-$SHORT"
+LAND_KEY=$(printf '%s' "$LAND_KEY" | tr '[:upper:]' '[:lower:]' | tr -c 'a-z0-9._-' '-')
+BRANCH="land/$LAND_KEY"
+
+# --- --status: report this ticket's land pull request, push nothing ----------
+if [ "$STATUS" = 1 ]; then
+  PR_JSON=$(gh_api GET "/pulls?state=all&head=$OWNER:$BRANCH&sort=created&direction=desc&per_page=1")
+  PR_NUM=$(printf '%s' "$PR_JSON" | json 'd && d[0] ? String(d[0].number) : ""')
+  if [ -z "$PR_NUM" ]; then
+    echo "push-main: no land pull request for $BRANCH — run scripts/push-main.sh to open one" >&2
+    exit 2
+  fi
+  SHA=$(printf '%s' "$PR_JSON" | json 'd[0].head.sha')
+  GIT_TERMINAL_PROMPT=0 git -c credential.helper="$CRED_HELPER" \
+    fetch --no-tags --quiet origin refs/heads/main 2>/dev/null || true
+  REMOTE=$(git rev-parse FETCH_HEAD 2>/dev/null || git rev-parse origin/main)
+fi
+
+if [ "$STATUS" = 0 ]; then
 # A squash-merged commit is not an ancestor of main, so the git check above
 # cannot see it: ask GitHub whether a merged pull request carried this commit.
 SQUASHED=$(gh_api GET "/commits/$SHA/pulls" |
@@ -286,21 +333,6 @@ if [ "$DRY_RUN" = 1 ]; then
 fi
 
 # --- push the land branch ---------------------------------------------------
-# One branch per ticket. The Paperclip identifier (REEA-1839) reads better than
-# the task UUID; fall back to the UUID's first 8 characters if the lookup fails.
-LAND_KEY="${PUSH_MAIN_KEY:-}"
-if [ -z "$LAND_KEY" ] && [ -n "${PAPERCLIP_TASK_ID:-}" ]; then
-  if [ -n "${PAPERCLIP_API_KEY:-}" ]; then
-    LAND_KEY=$(curl -fsS -H "Authorization: Bearer $PAPERCLIP_API_KEY" \
-      -H "X-Paperclip-Run-Id: ${PAPERCLIP_RUN_ID:-}" \
-      "${PAPERCLIP_API_URL%/}/api/issues/$PAPERCLIP_TASK_ID" 2>/dev/null |
-      json 'd && d.identifier ? d.identifier : ""' || true)
-  fi
-  [ -n "$LAND_KEY" ] || LAND_KEY="${PAPERCLIP_TASK_ID:0:8}"
-fi
-[ -n "$LAND_KEY" ] || LAND_KEY="manual-$SHORT"
-LAND_KEY=$(printf '%s' "$LAND_KEY" | tr '[:upper:]' '[:lower:]' | tr -c 'a-z0-9._-' '-')
-BRANCH="land/$LAND_KEY"
 GIT_TERMINAL_PROMPT=0 git \
   -c credential.helper="$CRED_HELPER" \
   push --quiet --force origin "$SHA:refs/heads/$BRANCH" ||
@@ -339,21 +371,26 @@ $(git log --format='- %h %s' "$REMOTE..$SHA")"
   gh_api POST "/issues/$PR_NUM/comments" "{\"body\":$(jstr "$NOTE")}" >/dev/null
   gh_api PATCH "/pulls/$PR_NUM" "{\"title\":$(jstr "$(git log -1 --format=%s "$SHA")")}" >/dev/null
 fi
+fi # STATUS=0
 PR_JSON=$(gh_api GET "/pulls/$PR_NUM")
 PR_URL=$(printf '%s' "$PR_JSON" | json 'd.html_url')
 PR_NODE=$(printf '%s' "$PR_JSON" | json 'd.node_id')
 echo "push-main: pull request #$PR_NUM for $SHA — $PR_URL"
+if [ "$STATUS" = 1 ]; then
+  WAIT=1
+  WAIT_MIN=0
+fi
 
 # Auto-merge: GitHub squash-merges by itself once `gate` is green, even if this
 # run ends first.
 AUTO=0
 if [ -n "$(printf '%s' "$PR_JSON" | json 'd && d.auto_merge ? "on" : ""')" ]; then
   AUTO=1
-  echo "push-main: auto-merge is already on"
+  [ "$STATUS" = 1 ] || echo "push-main: auto-merge is already on"
 fi
-[ "$AUTO" = 1 ] || AM=$(gh_api POST "https://api.github.com/graphql" \
+[ "$AUTO" = 1 ] || [ "$STATUS" = 1 ] || AM=$(gh_api POST "https://api.github.com/graphql" \
   "{\"query\":\"mutation(\$id:ID!){enablePullRequestAutoMerge(input:{pullRequestId:\$id,mergeMethod:SQUASH}){pullRequest{number}}}\",\"variables\":{\"id\":$(jstr "$PR_NODE")}}")
-if [ "$AUTO" = 1 ]; then
+if [ "$AUTO" = 1 ] || [ "$STATUS" = 1 ]; then
   :
 elif [ "$(printf '%s' "${AM:-}" | json 'd && d.data && d.data.enablePullRequestAutoMerge ? "ok" : ""')" = "ok" ]; then
   AUTO=1
@@ -384,7 +421,7 @@ report_failure() {
     gh_api GET "https://api.github.com/repos/$SLUG/actions/jobs/$id/logs" |
       sed -E 's/^[0-9T:.-]+Z //; s/\x1b\[[0-9;]*m//g' |
       grep -E "FAIL |AssertionError|Error:|error TS|##\[error\]|✗|×|expected " |
-      grep -vE "health FAIL|link smoke run failed" | head -25 | sed 's/^/    /' >&2 || true
+      grep -vE "health FAIL|link smoke run failed|^[[:space:]]*stdout \||act\(async" | head -25 | sed 's/^/    /' >&2 || true
   done <<<"$failed"
   # If main itself is red, say so: the failure may not be this commit's.
   local main_gate
@@ -393,7 +430,8 @@ report_failure() {
     echo "push-main: NOTE — origin/main ($REMOTE) is itself red. Rebase once it is fixed; if the failure above is not yours, say so on your issue." >&2
   fi
   echo "push-main: pull request #$PR_NUM stays open with auto-merge on — $PR_URL" >&2
-  echo "push-main: fix the failure, commit, rebase on origin/main, and run scripts/push-main.sh again: it updates #$PR_NUM, the checks re-run, and it merges itself once green." >&2
+  echo "push-main: READ the failures above and fix the code (or the test, if the test is wrong). Then commit, rebase on origin/main, and run scripts/push-main.sh again: it updates #$PR_NUM, the checks re-run, and it merges itself once green." >&2
+  echo "push-main: do NOT toggle auto-merge, re-run the checks or merge by hand — a red check never lands." >&2
 }
 
 # --- wait for the gate ------------------------------------------------------
@@ -445,12 +483,15 @@ while :; do
       ;;
   esac
   if [ "$(date +%s)" -ge "$DEADLINE" ]; then
-    if [ "$AUTO" = 1 ]; then
-      echo "push-main: checks still running after ${WAIT_MIN} min; auto-merge is on, so #$PR_NUM merges by itself when green — $PR_URL"
-      exit 0
-    fi
-    echo "push-main: checks still running after ${WAIT_MIN} min and auto-merge is off — run scripts/push-main.sh again to keep waiting ($PR_URL)" >&2
-    exit 3
+    DONE=$(gh_api GET "/commits/$SHA/check-runs?per_page=100" |
+      json '(()=>{const r=(d.check_runs||[]).filter(x=>x.name.startsWith("checks"));return r.filter(x=>x.status==="completed").length+"/"+r.length})()')
+    echo "push-main: NOT LANDED YET — checks still running on #$PR_NUM (${DONE} check jobs done, gate: ${GATE:-not started}) — $PR_URL"
+    echo "push-main: auto-merge is on: it merges by itself if green. Run \`bash scripts/push-main.sh --status\` in a few minutes to see the result (landed, or the failing checks with their errors)."
+    exit 4
+  fi
+  POLLS=$((${POLLS:-0} + 1))
+  if [ $((POLLS % 6)) = 0 ]; then
+    echo "push-main: waiting on #$PR_NUM — gate: ${GATE:-not started} ($(( ($(date +%s) - DEADLINE + WAIT_MIN * 60) / 60 )) min)"
   fi
   sleep "$POLL_S"
 done

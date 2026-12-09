@@ -111,6 +111,9 @@ describe("REEA-1135 (F6) — push-main.sh keeps the PAT out of git argv", () => 
     expect(script).not.toMatch(/mergeMethod:MERGE/);
     expect(script).toMatch(/git reset --quiet --keep "\$MC"/);
     expect(script).toMatch(/\/commits\/\$SHA\/pulls/);
+    // Fits an agent's 10-minute command limit; --status reads the result later.
+    expect(script).toMatch(/WAIT_MIN="\$\{PUSH_MAIN_WAIT_MIN:-8\}"/);
+    expect(script).toMatch(/--status\)/);
     expect(script).toMatch(/check_name=gate/);
   });
 
