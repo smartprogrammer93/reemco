@@ -150,6 +150,95 @@ describe("P1.6 — fetch once, store WebP, record provenance", () => {
   });
 });
 
+describe("P1.6 — a store whose image host only answers the browser", () => {
+  it("skips the plain fetch when the adapter declares browser-only photos", async () => {
+    await addImage("https://v2cdn.boutiqaat.com/media/catalog/product/a/b/photo.png");
+    const plain = vi.fn(async () =>
+      new Response(new Uint8Array(Buffer.from("<html>Attention Required</html>")), {
+        status: 403,
+        headers: { "content-type": "text/html" },
+      }),
+    );
+    const result = await processPendingImages(db, {
+      batchSize: 5,
+      dir,
+      fetchImpl: plain,
+      resolve: publicResolver,
+      imageFetch: { blink: "browser" },
+      browserFetch: async () => ({ bytes: await photo(), contentType: "image/png" }),
+    });
+    expect(result.stored).toBe(1);
+    expect(plain).not.toHaveBeenCalled();
+  });
+
+  it("keeps the plain fetch first for a store that does not declare it", async () => {
+    await addImage("https://cdn.shopify.com/s/files/1/2/plain-first.png");
+    const fetchMock = vi.fn(async () => response(await photo()));
+    const result = await processPendingImages(db, {
+      batchSize: 5,
+      dir,
+      fetchImpl: fetchMock,
+      resolve: publicResolver,
+      browserFetch: async () => ({ bytes: await photo(), contentType: "image/png" }),
+    });
+    expect(result.stored).toBe(1);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("P1.6 — per-store photo concurrency", () => {
+  it("runs a store's photos at its declared concurrency, not the host default", async () => {
+    for (let index = 0; index < 4; index += 1) {
+      await addImage(`https://v2cdn.boutiqaat.com/media/catalog/product/${index}.png`);
+    }
+    const bytes = await photo();
+    let inFlight = 0;
+    let maxInFlight = 0;
+    const fetchMock = vi.fn(async () => {
+      inFlight += 1;
+      maxInFlight = Math.max(maxInFlight, inFlight);
+      await new Promise((resolve) => setTimeout(resolve, 250));
+      inFlight -= 1;
+      return response(bytes);
+    });
+    const result = await processPendingImages(db, {
+      batchSize: 24,
+      concurrency: 4,
+      dir,
+      fetchImpl: fetchMock,
+      resolve: publicResolver,
+      imageConcurrency: { blink: 1 },
+    });
+    expect(result.stored).toBe(4);
+    expect(maxInFlight).toBe(1);
+  });
+
+  it("keeps the polite two for a store that declares nothing", async () => {
+    for (let index = 0; index < 4; index += 1) {
+      await addImage(`https://cdn.shopify.com/s/files/1/2/${index}.png`);
+    }
+    const bytes = await photo();
+    let inFlight = 0;
+    let maxInFlight = 0;
+    const fetchMock = vi.fn(async () => {
+      inFlight += 1;
+      maxInFlight = Math.max(maxInFlight, inFlight);
+      await new Promise((resolve) => setTimeout(resolve, 250));
+      inFlight -= 1;
+      return response(bytes);
+    });
+    const result = await processPendingImages(db, {
+      batchSize: 24,
+      concurrency: 4,
+      dir,
+      fetchImpl: fetchMock,
+      resolve: publicResolver,
+    });
+    expect(result.stored).toBe(4);
+    expect(maxInFlight).toBe(2);
+  });
+});
+
 describe("P1.6 — a retailer's image-host move", () => {
   const aliases = { blink: { "media.6thstreet.com": "media.6media.me" } };
 

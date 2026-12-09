@@ -50,6 +50,10 @@ export const aceHardwareSource: RetailerSource = {
   // The box's address gets ECONNREFUSED and then a per-IP 429; the Kuwait
   // egress serves the storefront (docs/retailers.md's egress map).
   egress: "kw",
+  // The photo host stalls a plain fetch through the proxy and answers the
+  // browser; four photos in flight drain the store's backlog.
+  imageConcurrency: 4,
+  imageFetch: "browser",
   politeness: resolvePoliteness({
     ...API_POLITENESS,
     requestsPerMinute: 10,
