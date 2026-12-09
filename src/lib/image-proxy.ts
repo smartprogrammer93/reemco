@@ -65,6 +65,24 @@ export function shouldProxyImage(src: string | null | undefined): boolean {
   );
 }
 
+/** The only port the proxy dials: TLS on the default port. */
+const PROXY_ALLOWED_PORT = "443";
+
+/**
+ * The route's allowlist — the primary SSRF control for the public `u`
+ * parameter. The proxy may only fetch an https URL on a known store image host
+ * (the Wave-1 Shopify CDN in docs/retailers.md) on the default TLS port, so a
+ * crafted `u` can never reach an arbitrary host, an internal address or a
+ * non-TLS port. `shouldProxyImage` is the renderer's host policy; this is the
+ * stricter fetch policy and the one `proxiedImageSrc` builds against, so a
+ * proxied URL the route would refuse is never produced.
+ */
+export function isAllowedImageProxyUrl(raw: string | null | undefined): boolean {
+  if (!shouldProxyImage(raw)) return false;
+  const url = new URL(raw as string);
+  return url.port === "" || url.port === PROXY_ALLOWED_PORT;
+}
+
 /**
  * The URL the media frame should actually render: the same-origin proxy for
  * the proxied hosts, the untouched original for every other retailer image.
@@ -74,7 +92,7 @@ export function shouldProxyImage(src: string | null | undefined): boolean {
 export function proxiedImageSrc(src: string | null | undefined): string | undefined {
   const value = src?.trim();
   if (!value) return undefined;
-  if (!shouldProxyImage(value)) return value;
+  if (!isAllowedImageProxyUrl(value)) return value;
   return `${IMAGE_PROXY_ROUTE}?u=${encodeURIComponent(value)}`;
 }
 
