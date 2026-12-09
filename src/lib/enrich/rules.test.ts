@@ -262,7 +262,7 @@ describe("measured sample classes", () => {
     expect(categoryFromTitle("Port Yosemite Eco Xl laptop Backpack, 15.6 inch")).toBe("bags");
     expect(categoryFromTitle("12000 Mah Car Jumper with LCD Display & Torch")).toBe("home");
     expect(categoryFromTitle("Cleenwood Rechargeable Zoom Light 4000 mah")).toBe("home");
-    expect(categoryFromTitle("Caterpillar Polarized Men's Sunglass Square")).toBe("beauty");
+    expect(categoryFromTitle("Caterpillar Polarized Men's Sunglass Square")).toBe("watches-jewellery");
     expect(categoryFromTitle("Jld Wooden Detangling Hair Brush - Brown")).toBe("hair");
     expect(categoryFromTitle("Apple 49 mm Dark Green Alpine Loop - Small")).toBe("watches");
   });
@@ -326,7 +326,7 @@ describe("measured sample classes", () => {
     expect(categoryFromTitle("Rechargeable Mini Fan")).toBe("appliances");
     expect(categoryFromTitle("Teen Patti Gold 3.3 Cr Max Chips International")).not.toBe("grocery");
     expect(categoryFromTitle("Winter Candy Apple")).toBe("home");
-    expect(categoryFromSourcePath("wibi", "outdoor-travel-sunglasses")).toBe("beauty");
+    expect(categoryFromSourcePath("wibi", "outdoor-travel-sunglasses")).toBe("watches-jewellery");
     expect(categoryFromSourcePath("taw9eel", "ac-climate-control")).toBe("cooling");
   });
 
@@ -555,7 +555,7 @@ describe("beauty and household title classes", () => {
     expect(categoryFromTitle("Ac Delco ULTRA-MAX Alkaline Aaa Batteries - 4 Pieces")).toBe("home");
     expect(categoryFromTitle("Casio Scientific Calculator")).toBe("stationery-books");
     expect(categoryFromTitle("Coleman FastPitch Shelter")).toBe("home");
-    expect(categoryFromTitle("Anker Solix C800X Portable Power Station 768Wh")).toBe("home");
+    expect(categoryFromTitle("Anker Solix C800X Portable Power Station 768Wh")).toBe("electronics-accessories");
   });
 });
 
@@ -967,7 +967,7 @@ describe("reviewer sample classes", () => {
       categoryFromTitle("Elgato Stream Deck + LCD Keys, for Gaming Laptop/Gaming Desktop Computer"),
     ).toBe("gaming");
     expect(categoryFromTitle("Johnsons Baby Powder 400+200g")).toBe("personal-care");
-    expect(categoryFromTitle("Maggi Air Fryer Garlic & Herbs Seasoning Mix")).toBe("grocery");
+    expect(categoryFromTitle("Maggi Air Fryer Garlic & Herbs Seasoning Mix")).toBe("pantry");
     expect(categoryFromTitle("Oxi Abaya Shampoo Automatic Laundry Detergent Gel 3 kg")).toBe("household");
     expect(
       categoryFromTitle("Papco Clear Round Microwave Containers with Lids 32 Oz 2 x 5 Pcs"),

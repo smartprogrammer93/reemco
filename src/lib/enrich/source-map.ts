@@ -112,7 +112,7 @@ const GENERIC_RULES: readonly StoreRule[] = [
   rule("cameras", /\b(cameras?|dslrs?|mirrorless|camcorders?|drones?|gimbals?|lenses|lens)\b/),
   rule("phones", /\b(phones?|mobiles?|smartphones?|iphones?|telecom|sims?|mobile accessories|phone accessories|cables?|chargers?|power banks?|adapters?|converters?|hubs?|docks?|docking|micro sd|sd cards?|flash drives?|memory cards?|storage devices?)\b/),
   rule("tablets", /\b(tablets?|ipads?|matepads?)\b/),
-  rule("laptops", /\b(laptops?|notebooks?|macbooks?|chromebooks?|computers?|desktops?|all in ones?|imacs?|monitors?|printers?|scanners?)\b/),
+  rule("laptops", /\b(laptops?|note ?books?|notebooks?|macbooks?|chromebooks?|computers?|desktops?|all in ones?|imacs?|monitors?|printers?|scanners?)\b/),
   rule("tv", /\b(tvs?|televisions?|home cinema|home theater|projectors?|displays?)\b/),
   rule("gaming", /\b(gaming|consoles?|playstation|xbox|nintendo|games|game|vga cards?|motherboards?|power supplies?|atx cases?|cpus?|gpus?|pc components?|pc accessories|pc gaming|case fans?|mouse|mice|keyboards?|controllers?|virtual reality|vr)\b/),
   rule("kitchen-appliances", /\b(blenders?|kettles?|toasters?|coffee machines?|coffee makers?|espresso|microwaves?|ovens?|stoves?|cookers?|food processors?|grinders?|juicers?|sandwich makers?|grills?|pressure cookers?|rice cookers?)\b/),
@@ -238,7 +238,7 @@ const STORE_MAPS: Readonly<Record<string, StoreMap>> = {
       rule("pets", /\b(pets?|pet food|pet care|dog|dogs|cat|cats|birds?|fish|aquarium|reptiles?|animal)\b/),
       rule("appliances", /\b(appliances?|home appliances|small appliances|air conditioners?|heaters?)\b/),
       rule("lighting", /\b(lighting|lamps?|bulbs?|led|lanterns?)\b/),
-      rule("tools-diy", /\b(tools?|hardware|power tools?|hand tools?|drills?|saws?|wrenches?|screwdriv|hammer|plumb|paint|painters?|garden|outdoor|patio|grill|barbecue|automotive|car care|electrical|building materials?|safety|nails?|screws?|bolts?|brads?)\b/),
+      rule("tools-diy", /\b(tools?|hardware|power tools?|hand tools?|drills?|saws?|wrenches?|screwdriv|hammer|plumb|paint|painters?|garden|outdoor|patio|grill|barbecue|automotive|car care|electrical|building materials?|safety|nails?|screws?|bolts?|brads?|tubes?|pipes?|rods?|padlocks?|locks?)\b/),
       rule("kitchen-dining", /\b(kitchen|cookware|tableware|bakeware|food storage|containers?|bowls?|plates?|mugs?|glassware|cutlery|dinnerware)\b/),
       rule("storage", /\b(storage|organis|organiz|box(?:es)?|baskets?|shelv)\b/),
       rule("home-decor", /\b(decor|rugs?|mirrors?|vases?|candles?|frames?)\b/),
@@ -305,6 +305,7 @@ const STORE_MAPS: Readonly<Record<string, StoreMap>> = {
       rule("kitchen-appliances", /\b(blenders?|kettles?|toasters?|coffee machines?|coffee makers?|microwaves?|ovens?|food processors?|juicers?|grinders?|sandwich makers?)\b/),
       rule("vacuums-cleaning", /\b(vacuums?|vacuum cleaners?|robovacs?|robot vacuums?)\b/),
       rule("hair", /\b(hair stylers?|hair dryers?|hair straighteners?|straighteners?|blow dry)\b/),
+      rule("electronics-accessories", /\b(mesh|wi-?fi|routers?|modems?|networking|network)\b/),
       rule("appliances", /\b(home appliances|appliances?|small appliances|large appliances)\b/),
       rule("tablets", /\b(tablets?|ipads?)\b/),
       rule("laptops", /\b(laptops?|notebooks?|computers?|desktops?|monitors?)\b/),
@@ -324,6 +325,8 @@ const STORE_MAPS: Readonly<Record<string, StoreMap>> = {
 
   wibi: {
     rules: [
+      rule("watches-jewellery", /\b(sunglasses?|sunglass|eyewear)\b/),
+      rule("hair", /\b(hair stylers?|hair dryers?|hair straighteners?|straighteners?|curlers?|blow dry)\b/),
       rule("sports", /\b(inflatables?|swim|pool|float|water play|outdoor camping|camping)\b/),
       rule("tools-diy", /\b(cleaning equipment|screwdrivers?|tools?)\b/),
       rule("beauty", /\b(personal care|shaver|shavers?|groomers?|trimmers?|grooming)\b/),
@@ -450,13 +453,16 @@ const STORE_MAPS: Readonly<Record<string, StoreMap>> = {
     rules: [
       rule("fragrance", /\b(perfumes?|fragrances?|oud|bakhour|deodorants?|body mists?|body sprays?|all over sprays?|gift sets?)\b/),
       rule("personal-care", /\b(scented powders?|baby powders?|talc)\b/),
-      rule("makeup", /\b(make ?up|lipsticks?|mascara|foundation|eyeshadow|blush|concealer|powder)\b/),
+      rule("makeup", /\b(make ?up|lipsticks?|mascara|foundation|eyeshadow|blush|concealer|powder|eyebrow|lash curlers?|eyelash curlers?|sharpeners?|lip tints?|tints?)\b/),
       rule("skincare", /\b(skincare|skin care|serums?|moisturi|cleansers?|toners?|sunscreen|face masks?|creams?|day night|night cream|face cream)\b/),
       rule("hair", /\b(hair care|haircare|shampoo|conditioner|hair oils?|hair masks?|hair treatments?|hair serum|hair colorants?)\b/),
-      rule("personal-care", /\b(personal care|body care|bath body|soaps?|lotions?|creams?|shaving|oral care|grooming|body scrubs?|scrubs?|exfoliat)\b/),
+      rule("personal-care", /\b(personal care|body care|bath body|soaps?|lotions?|creams?|shaving|oral care|grooming|body scrubs?|scrubs?|exfoliat|massage|massagers?|manicure|pedicure)\b/),
       rule("makeup", /\b(nail care|nails?|nail polish|nail enamel|cuticle)\b/),
       rule("shoes", /\b(shoes?|sneakers?|sandals?|boots?|heels?|flats?|footwear)\b/),
-      rule("bags", /\b(bags?|handbags?|purses?|backpacks?|clutches?|card ?holders?|wallets?|portfolios?)\b/),
+      rule("bags", /\b(bags?|handbags?|purses?|backpacks?|clutches?|card ?holders?|wallets?|portfolios?|key ?rings?|keychains?)\b/),
+      rule("kitchen-dining", /\b(mugs?|cups?|tumblers?|glassware|tableware|dinnerware)\b/),
+      rule("phones", /\b(car mounts?|phone holders?|holders?|mounts?)\b/),
+      rule("bedding-bath", /\b(pillows?|cushions?|bedding)\b/),
       rule("watches-jewellery", /\b(sunglasses?|sunglass|eyewear|reading glasses|optical)\b/),
       rule("fashion-women", /\b(caps?|hats?|beanies?|baseball caps?)\b/),
       rule("watches-jewellery", /\b(jewellery|jewelry|watch(?:es)?|earrings?|necklaces?|bracelets?)\b/),
@@ -537,6 +543,8 @@ const STORE_MAPS: Readonly<Record<string, StoreMap>> = {
 
   "sultan-center": {
     rules: [
+      rule("household", /\b(tissues?|facial tissues?|kitchen roll|toilet paper)\b/),
+      rule("bags", /\b(cotton bags?|bags?|handbags?)\b/),
       rule("hair", /\b(hair care|haircare|hair styling|hair oils?|hair masks?|shampoo|conditioner|hair serum|hair treatment)\b/),
       rule("skincare", /\b(skin care|skincare|facial|face|cleanser|toner|moisturi|sunscreen|serum)\b/),
       rule("beauty", /\b(grooming|beauty|cosmetics|personal care|skin care|hair care|perfumes?|fragrances?|feminine care|feminine hygiene|bath hygiene|bath care|toiletries)\b/),
@@ -568,7 +576,7 @@ const STORE_MAPS: Readonly<Record<string, StoreMap>> = {
     rules: [
       rule("household", /\b(bathroom|bathroom kitchen)\b/),
       rule("hair", /\b(hair care|haircare|hair styling|hair oils?|hair masks?|hair serum|shampoo|conditioner|hair tools?|hair colou?r\w*|hair color\w*)\b/),
-      rule("personal-care", /\b(shaving|hair remov|nail care|nails?|birth control|lubricant)\b/),
+      rule("personal-care", /\b(shaving|hair remov|nail care|nails?|birth control|lubricant|bath and hyg|bath hygiene|manicure|pedicure)\b/),
       rule("mother-baby", /\b(feeding|teats?|baby bottles?|mealtime|weaning|diapers?|baby wipes)\b/),
       rule("makeup", /\b(make ?up|lipsticks?|lipliner|lip ?liners?|mascara|foundation|eyeshadow|blush|concealer|eyelashes?|eyeliner|lip gloss)\b/),
       rule("fragrance", /\b(perfumes?|fragrances?|oud|bakhour|arabic fragrance|body mists?|all over sprays?)\b/),
@@ -599,10 +607,10 @@ const STORE_MAPS: Readonly<Record<string, StoreMap>> = {
       rule("home-decor", /\b(piggy banks?|money boxes?|safe ?box(es)?)\b/),
       rule("appliances", /\b(appliances?|home appliances)\b/),
       rule("electronics", ELECTRONICS_WORDS),
-      rule("fresh", /\b(fresh|fruits?|vegetables?|meat|poultry|seafood|fish|bakery|dairy|chilled|frozen|eggs?)\b/),
+      rule("fresh", /\b(fresh|fruits?|vegetables?|meat|poultry|seafood|fish|bakery|dairy|chilled|frozen|eggs?|lamb|beef|mutton|ribs?)\b/),
       rule("drinks", /\b(beverages?|drinks?|juices?|water)\b/),
       rule("snacks", /\b(snacks?|chips|biscuits?|cookies?|chocolates?|candy|gum|nougat|jellies|jelly)\b/),
-      rule("pantry", /\b(pantry|canned|cooking|spices|oils?|rice|pasta|flour|sugar)\b/),
+      rule("pantry", /\b(pantry|canned|cooking|spices|oils?|rice|pasta|flour|sugar|noodles?|ramen|soup)\b/),
       rule("groceries", GROCERY_WORDS),
       // An explicit "other" leaf stays the honest bucket rather than becoming
       // grocery just because the store's tree is a food tree.
