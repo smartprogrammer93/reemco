@@ -251,7 +251,12 @@ export async function GET(request: Request) {
                  from offers o
                  join raw_offers ro
                    on ro.retailer_id = o.retailer_id and ro.external_id = o.external_id
-                where o.product_id_next = p.id) as titles
+                where o.product_id_next = p.id) as titles,
+              -- The evidence that let the card fold: without it a 100-offer
+              -- card cannot be diagnosed from the titles alone.
+              (select jsonb_agg(jsonb_build_object('kind', pi.kind, 'value', pi.value))
+                 from product_identities pi
+                where pi.product_id = p.id) as identities
          from big b
          join products p on p.id = b.product_id
         where p.status = 'active'
