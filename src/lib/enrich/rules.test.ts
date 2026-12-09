@@ -214,7 +214,7 @@ describe("measured sample classes", () => {
 
   it("keeps headphones and tablets out of the broader audio and phone shelves", () => {
     expect(categoryFromTitle("Sony Wired On-Ear Stereo Headphones - Black")).toBe("headphones");
-    expect(categoryFromTitle("Apple iPad Pro (M5) 11-inch, 256 GB")).toBe("laptops");
+    expect(categoryFromTitle("Apple iPad Pro (M5) 11-inch, 256 GB")).toBe("tablets");
   });
 
   it("places a phone companion and a watch strap in their device shelf", () => {
@@ -607,7 +607,7 @@ describe("live-sample regressions", () => {
     ["Magnetic Rubber Bracelet (6 Pieces)", "watches-jewellery"],
     ["Optimal Narrow Neck Feeding Bottle 140 ml", "home"],
     ["Pampers Ultimate Comfort Taped Diapers, Size 4, Mega Pack", "mother-baby"],
-    ["Porodo LifeStyle Neck and Back Massager - Dark Grey", "home"],
+    ["Porodo LifeStyle Neck and Back Massager - Dark Grey", "personal-care"],
     ["سكرية مع ملعقة - أخضر", "kitchen-dining"],
     ["Skid Fusion School Bus Play Tent, 668-75", "home"],
     ["Slim Fit Suspender Set With girls' Shorts 3-4", "fashion-kids"],
@@ -654,7 +654,7 @@ describe("reviewer sample classes", () => {
     expect(categoryFromTitle("Kuwes Cable C13 to Uk 3 Pin Plug")).toBe("phones");
     expect(categoryFromTitle("J5create JCD543P USB-C Triple Display Docking Station")).toBe("phones");
     expect(categoryFromTitle('BenQ GW2790 Monitor -27" FHD')).toBe("gaming");
-    expect(categoryFromTitle("Huawei Matepad Mini Tablet 8.8 256 GB")).toBe("laptops");
+    expect(categoryFromTitle("Huawei Matepad Mini Tablet 8.8 256 GB")).toBe("tablets");
   });
 
   it("does not call a gift card a game", () => {
