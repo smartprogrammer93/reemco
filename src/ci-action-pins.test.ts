@@ -177,3 +177,59 @@ describe("REEA-1135 (F6) — push-main.sh keeps the PAT out of git argv", () => 
     expect(helper).not.toContain("s3cret-test-value");
   });
 });
+
+// REEA-1886 — a deploy that passed VERIFY PASSED was marked failed because the
+// SSH session was reset during the ingest reconcile's quiet stop grace (exit
+// 255). The job must keep that session alive, show progress while the box is
+// quiet, retry a connection loss once, and pass when production already serves
+// the tag.
+describe("REEA-1886 — the deploy job keeps its SSH session alive", () => {
+  const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+  const workflow = readFileSync(
+    path.join(repoRoot, ".github", "workflows", "deploy-selfhosted.yml"),
+    "utf8",
+  );
+  const deploy = readFileSync(path.join(repoRoot, "infra", "scripts", "deploy.sh"), "utf8");
+
+  it("writes a Host * keepalive before the first remote command", () => {
+    // One ~/.ssh/config covers every ssh/scp/rsync the job runs, so no call
+    // site can forget it. The ticket's values: probe every 15 s, give up only
+    // after 8 unanswered probes.
+    expect(workflow).toMatch(
+      /Host \*\n\s*ServerAliveInterval 15\n\s*ServerAliveCountMax 8\n\s*TCPKeepAlive yes/,
+    );
+    const keepaliveAt = workflow.search(/ServerAliveInterval 15/);
+    const firstRemoteAt = workflow.search(/\b(?:ssh|scp)\s+-/);
+    expect(keepaliveAt).toBeGreaterThan(-1);
+    expect(firstRemoteAt).toBeGreaterThan(keepaliveAt);
+  });
+
+  it("proves the keepalive is in effect in the job log", () => {
+    // `ssh -G` parses the config without connecting, so a deploy through this
+    // gate shows serveraliveinterval/serveralivecountmax in its log.
+    expect(workflow).toMatch(/ssh -G localhost/);
+    expect(workflow).toMatch(/serveraliveinterval\|serveralivecountmax/);
+  });
+
+  it("prints a heartbeat at least every 30 s during a quiet remote step", () => {
+    expect(workflow).toMatch(/sleep 30/);
+    expect(workflow).toMatch(/deploy still running/);
+    // The two named long steps also heartbeat in the on-box deploy log.
+    expect(deploy).toMatch(/^run_long\(\) \{/m);
+    expect(deploy).toMatch(/run_long "ingest worker restart" compose up -d --no-deps ingest/);
+    expect(deploy).toMatch(/run_long "postgres\/redis reconcile" compose up -d --no-deps postgres redis/);
+    expect(deploy).toMatch(/still running \(\$\{waited\}s\)/);
+  });
+
+  it("retries only on ssh exit 255 and never on a real script failure", () => {
+    expect(workflow).toMatch(/-ne 255/);
+    expect(workflow).toMatch(/retrying the remote step once/);
+    expect(workflow).toMatch(/a real script failure, not a connection loss; not retrying/);
+  });
+
+  it("passes when production serves the tag after a post-VERIFY disconnect", () => {
+    expect(workflow).toMatch(/VERIFY PASSED/);
+    expect(workflow).toMatch(/__commit\.txt/);
+    expect(workflow).toMatch(/serves \$TAG, so the deploy is live/);
+  });
+});
