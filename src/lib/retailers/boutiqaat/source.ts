@@ -48,13 +48,14 @@ export const boutiqaatSource: RetailerSource = {
   // Cloudflare answers the box's address with "Attention Required"; the
   // Kuwait egress serves the storefront (docs/retailers.md's egress map).
   egress: "kw",
-  // The CDN refuses a plain fetch (403). The worker solves its challenge once
-  // in the browser and replays the clearance cookie on the paced plain fetch,
-  // so the store's 36k photo backlog does not pay a slow browser navigation
-  // per photo; a row the cookie does not satisfy still falls back to the
-  // browser. Ten photos in flight keep the queue moving.
-  needsImageClearance: true,
-  imageConcurrency: 10,
+  // The CDN refuses every plain client from both the box and the Kuwait
+  // egress with a WAF 403, and no clearance cookie changes that, so the plain
+  // fetch is skipped: the photo is read through the store's browser context
+  // (which the CDN does answer) and the retry queue carries a refusal instead
+  // of the worker spending a plain round trip on it first. Twelve photos in
+  // flight keep the 36k backlog moving.
+  imageFetch: "browser",
+  imageConcurrency: 12,
   politeness: resolvePoliteness({
     ...API_POLITENESS,
     requestsPerMinute: 30,
