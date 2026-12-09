@@ -475,7 +475,9 @@ reconcile_stack() {
   compose up -d --remove-orphans redis proxy postgres "$slot" >>"$LOG" 2>&1 \
     || log "warning: compose reconcile failed; verifying the running stack as-is"
   switch_upstream "$slot" || log "warning: caddy reload failed — proxy keeps its previous upstream"
-  reconcile_ingest "$(slot_tag "$slot")"
+  # Best-effort here: the reconcile must still verify the app when the worker
+  # cannot start. The deploy path checks the return value and fails.
+  reconcile_ingest "$(slot_tag "$slot")" || log "warning: ingest worker did not stay up"
 }
 
 # ensure_proxy_mounts — P1.1: a `caddy reload` cannot add a mount, so the proxy
@@ -625,9 +627,46 @@ reconcile_ingest() {
   if run_long "ingest worker restart" compose up -d --no-deps ingest; then
     printf '%s\n%s\n' "$want" "$tag" > "$INGEST_SOURCE_FILE"
     log "ingest worker reconciled on ${desired} (source ${want:0:12}, was ${have:0:12}, running ${running_image:-none})"
+    # `compose up` exits green even when the new worker crash-loops (a
+    # type-only import left as a value import, a failed migration), so a deploy
+    # used to be green with no ingest at all. Watch the new container: a
+    # restart, or a container that is not running, fails the deploy.
+    if ! verify_ingest_started; then
+      log "FAILED: the ingest worker on ${desired} did not stay up — the app is serving, but ingest is down"
+      return 1
+    fi
   else
-    log "warning: could not reconcile the ingest worker on ${desired}"
+    log "FAILED: could not reconcile the ingest worker on ${desired}"
+    return 1
   fi
+}
+
+# verify_ingest_started — watch the running ingest container for 60 s. Docker's
+# RestartCount only moves when the container actually restarts, so a worker that
+# dies on startup (fatal, crash loop) is visible here; `compose up` alone is not.
+verify_ingest_started() {
+  local cid started=$SECONDS running restarts
+  cid=$(compose ps -q ingest 2>/dev/null | head -1)
+  if [ -z "$cid" ]; then
+    log "no ingest container to verify"
+    return 1
+  fi
+  while [ $((SECONDS - started)) -lt 60 ]; do
+    sleep 5
+    running=$(docker inspect --format '{{.State.Running}}' "$cid" 2>/dev/null || true)
+    restarts=$(docker inspect --format '{{.RestartCount}}' "$cid" 2>/dev/null || echo 0)
+    case "$restarts" in ''|*[!0-9]*) restarts=0 ;; esac
+    if [ "$restarts" -gt 0 ]; then
+      log "ingest worker restarted ${restarts} time(s) in its first $((SECONDS - started))s — it is crash-looping"
+      return 1
+    fi
+    if [ "$running" != "true" ]; then
+      log "ingest worker is not running (${running:-gone}) after $((SECONDS - started))s"
+      return 1
+    fi
+  done
+  log "ingest worker stayed up for 60 s (restart count 0)"
+  return 0
 }
 
 # migrate_catalog <tag> — apply db/migrations with the NEW ingest image BEFORE
@@ -803,8 +842,12 @@ if /opt/reemco/scripts/verify.sh --tag "$TAG"; then
   reconcile_infra
   # P1.1 — only now move the ingest worker onto the verified commit: the worker
   # restarts on a tag that is proven serving, and a failed deploy leaves it on
-  # the last good one. REEA-1845: only when its source changed.
-  reconcile_ingest "$TAG"
+  # the last good one. REEA-1845: only when its source changed. A worker that
+  # cannot start fails the deploy: the app is serving, but ingest is down.
+  if ! reconcile_ingest "$TAG"; then
+    log "FAILED: the ingest worker did not come up on $TAG — $TARGET keeps serving, ingest is down"
+    exit 1
+  fi
 else
   log "post-switch verify FAILED for $TAG — switching the proxy back to $ACTIVE"
   if ! switch_upstream "$ACTIVE"; then

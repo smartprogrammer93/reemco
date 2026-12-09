@@ -85,6 +85,26 @@ jobs:
           # loads the three new-UI surfaces at 375x812 under Fast 4G + 4x CPU.
           - name: lcp
             run: npm run lcp
+          # Boot the ingest worker the way production runs it: plain `node`
+          # with type stripping, no bundler. With DATABASE_URL unset it must
+          # reach the "DATABASE_URL is not set" fatal — that only happens after
+          # the whole import graph has linked. A type-only import left as a
+          # value import crashes the worker at startup while lint, tsc, tests
+          # and the page gates all stay green, and the deploy used to be green
+          # with no ingest at all.
+          - name: worker-boot
+            run: |
+              set -euo pipefail
+              OUT=$(mktemp)
+              set +e
+              DATABASE_URL= node --experimental-strip-types worker/index.mjs >"$OUT" 2>&1
+              CODE=$?
+              set -e
+              cat "$OUT"
+              echo "worker exit=$CODE"
+              [ "$CODE" -eq 1 ] || { echo "::error::worker exited $CODE, expected 1 (DATABASE_URL is not set)"; exit 1; }
+              grep -q "DATABASE_URL is not set" "$OUT" || { echo "::error::worker did not reach the DATABASE_URL fatal — the import graph did not link under Node"; exit 1; }
+              echo "worker import graph linked under Node type stripping"
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
