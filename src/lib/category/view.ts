@@ -127,9 +127,6 @@ export interface CategoryParams {
  * 24 because its acceptance names 72 cards on a cold `?page=3`.
  */
 export const CATEGORY_PAGE_SIZE = 12;
-/** The catalog read cap; facets are built over the whole fresh set. */
-export const CATEGORY_READ_LIMIT = 100;
-
 const FACET_IDS = [
   "brand",
   "price",

@@ -194,7 +194,7 @@ describe("category read", () => {
 
   it("returns a category's top products ranked by stores, fresh offers only", async () => {
     await seedDeals();
-    const laptops = await readCategory(catalog.db, "laptops", { now: NOW, limit: 10 });
+    const laptops = await readCategory(catalog.db, "laptops", { now: NOW });
     expect(laptops).not.toBeNull();
     expect(laptops!.category.slug).toBe("laptops");
     expect(laptops!.total).toBe(2);

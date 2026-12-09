@@ -64,9 +64,8 @@ export interface CategoriesOptions {
   now: Date;
 }
 
-export interface CategoryOptions extends CategoriesOptions {
-  limit?: number;
-}
+/** The read answers the whole category; callers that serve fewer rows slice. */
+export type CategoryOptions = CategoriesOptions;
 
 interface CategoryRow {
   slug: string;
@@ -130,16 +129,21 @@ export async function readCategories(
 }
 
 /**
- * One category with its top products. Ranking is by comparison usefulness:
- * most Kuwait stores first, then catalog popularity, then title — never a
+ * One category with EVERY sellable row, ranked by comparison usefulness: most
+ * Kuwait stores first, then catalog popularity, then title — never a
  * hand-picked list.
+ *
+ * The page used to read only the top 100, so its sorts, filters and facet
+ * counts described 0.8% of a 13k-product category: "Price: low to high"
+ * started at KD 5.500 while the category's cheapest phone was KD 0.100, and a
+ * brand outside that window had no facet at all. The whole set is read once
+ * and shelved; the view filters, sorts and counts facets over all of it.
  */
 async function loadCategory(
   db: CatalogDb,
   slug: string,
   options: CategoryOptions,
 ): Promise<CategoryRead | null> {
-  const limit = Math.max(1, Math.min(options.limit ?? 24, 100));
   const now = options.now.toISOString();
 
   // One scan answers the whole header: the category's product count, fresh
@@ -196,7 +200,6 @@ async function loadCategory(
           and p.status = 'active'
           and s.lowest_total_at > $1::timestamptz - make_interval(hours => 48)
         order by p.accessory asc, s.store_count desc, p.popularity desc, p.title_en asc
-        limit $3::int
      )
      select ranked.id, ranked.slug, ranked.title_en, ranked.title_ar, ranked.brand,
             ranked.store_count, ranked.fresh_offer_count as offer_count,
@@ -215,7 +218,7 @@ async function loadCategory(
           limit 1
        ) image on true
       order by ranked.accessory asc, ranked.store_count desc, ranked.popularity desc, ranked.title_en asc`,
-    [now, slug, limit],
+    [now, slug],
   );
 
   const productIds = products.rows.map((row) => row.id);
@@ -312,15 +315,14 @@ async function loadCategory(
  * The category page's read, on the same bounded freshness shelf the department
  * and deals surfaces use.
  *
- * Every scroll batch re-read a whole category (a header aggregate over the
- * category's stats, the ranking, offer facts and validated drops) to append 12
- * cards, so a shopper paging through a 13k-product category paid that scan
- * once per batch. The shelf is keyed per catalog handle, slug and limit,
- * bounded, and a stale entry is served while the fresh one loads behind the
- * response.
+ * The whole category is read (a header aggregate, every sellable row with its
+ * card facts and validated drops) so the view can sort, filter and count facets
+ * over all of it; every scroll batch reuses the same shelf entry instead of
+ * re-reading. The shelf is keyed per catalog handle and slug, bounded, and a
+ * stale entry is served while the fresh one loads behind the response.
  */
 const CATEGORY_SHELF_MAX_MS = 300_000;
-const CATEGORY_SHELF_CAP = 200;
+const CATEGORY_SHELF_CAP = 10;
 const categoryShelf = new Map<string, { at: number; read: CategoryRead | null }>();
 const categoryRefreshing = new Set<string>();
 const categoryDbIds = new WeakMap<object, number>();
@@ -332,14 +334,13 @@ export function resetCategoryShelf(): void {
   categoryRefreshing.clear();
 }
 
-function categoryShelfKey(db: CatalogDb, slug: string, options: CategoryOptions): string {
+function categoryShelfKey(db: CatalogDb, slug: string): string {
   let id = categoryDbIds.get(db as object);
   if (id === undefined) {
     id = nextCategoryDbId++;
     categoryDbIds.set(db as object, id);
   }
-  const limit = Math.max(1, Math.min(options.limit ?? 24, 100));
-  return `${id}|${slug}|${limit}`;
+  return `${id}|${slug}`;
 }
 
 export async function readCategory(
@@ -347,7 +348,7 @@ export async function readCategory(
   slug: string,
   options: CategoryOptions,
 ): Promise<CategoryRead | null> {
-  const key = categoryShelfKey(db, slug, options);
+  const key = categoryShelfKey(db, slug);
   const nowMs = Date.now();
   const hit = categoryShelf.get(key);
   if (hit && nowMs - hit.at <= CATEGORY_SHELF_MAX_MS) {

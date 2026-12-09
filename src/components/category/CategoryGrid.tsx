@@ -25,8 +25,6 @@ export function CategoryGrid({
   hasMore,
   endpoint,
   baseHref,
-  catalogTotal,
-  readCap,
 }: {
   locale: Locale;
   initialCards: CategoryCard[];
@@ -35,10 +33,6 @@ export function CategoryGrid({
   hasMore: boolean;
   endpoint: string;
   baseHref: string;
-  /** The category's own catalog count, for a truthful capped end line. */
-  catalogTotal?: number;
-  /** The read cap that stops this list before `catalogTotal`. */
-  readCap?: number;
 }) {
   const pager = useInfiniteBatches<CategoryCard>({
     initialItems: initialCards,
@@ -87,8 +81,6 @@ export function CategoryGrid({
         loading={pager.loading}
         announcement={pager.announcement}
         loaded={pager.items.length}
-        catalogTotal={catalogTotal}
-        readCap={readCap}
         sentinelRef={pager.sentinelRef}
         onLoad={pager.loadMore}
         variant="card"
