@@ -484,7 +484,9 @@ function toCard(
   // its fallback; the results surface never prefers the regex over the DB.
   const catalogCategory = product.categorySlug ?? null;
   const category = catalogCategory ? null : categoryOfTitle(product.title);
-  const specs = facetSpecsOf(product.title, null);
+  // The facet reads the same structured attributes the unit price reads, so a
+  // card can never print "KD 10.000 / kg" with no pack size in the facet.
+  const specs = facetSpecsOf(product.title, product.specs ?? null);
   const anyOutOfStock = lead.offers.every((offer) => offer.inStock === false);
   const familyOffers = group.members.flatMap((member) => member.offers);
   const hasOfficial = familyOffers.some((offer) => isOfficialWarranty(warrantyOf(offer)));
