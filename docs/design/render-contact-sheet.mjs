@@ -43,7 +43,7 @@ const manifest = [];
 for (const s of shots) {
   const page = await browser.newPage({
     viewport: { width: s.w, height: s.w === 375 ? 812 : 900 },
-    deviceScaleFactor: s.w === 375 ? 2 : 1,
+    deviceScaleFactor: 1,
     locale: s.lang === "ar" ? "ar-KW" : "en-KW",
   });
   page.on("pageerror", (e) => console.error(`[${s.file}] ${e.message}`));
