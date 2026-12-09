@@ -52,7 +52,7 @@ import { useProbeTag } from "@/components/ProbeProvider";
 import { buildResultsHref } from "@/lib/country";
 // REEA-1714 — the PDP's comparison links and offer CTAs keep the probe tag.
 import { withProbe } from "@/lib/probe-carry";
-import { displayCardTitle, displayTitleChanged } from "@/lib/display-title";
+import { cleanDisplayTitle, displayCardTitle, displayTitleChanged } from "@/lib/display-title";
 import { proxiedImageSrc } from "@/lib/image-proxy";
 import StoresLine from "@/components/StoresLine";
 import SafeProductImage from "@/components/SafeProductImage";
@@ -224,7 +224,7 @@ function ProductMedia({
   // the browser's hotlink fetch. A proxied source uses the retrying image so a
   // refusal wave does not leave the hero on the miss glyph.
   const src = proxiedImageSrc(product.image ?? product.offers.find((o) => o.image)?.image);
-  const alt = `${displayCardTitle(product.title)} — product image`;
+  const alt = `${cleanDisplayTitle(product.title)} — product image`;
   const t = getStrings(locale ?? clientLocale());
   return (
     <div className="rc-product-media-wrap">
@@ -881,7 +881,7 @@ function ProductHeroBody({
           selectedVariation.label,
         )
       : product.title;
-  const displayTitle = displayCardTitle(variantTitle);
+  const displayTitle = cleanDisplayTitle(variantTitle);
   const titleChanged = displayTitleChanged(product.title, displayTitle);
   // REEA-1162 / REEA-1192 — the answered line is a RETAILER count and it must
   // describe the SAME row set the offer table renders, so the two lines can

@@ -74,3 +74,4 @@ next-env.d.ts
 # REEA-1878 home/department design-round evidence (written by the acceptance script)
 /evidence/reea1878/
 /reea1878-acceptance.json
+/reea1878-products.json
