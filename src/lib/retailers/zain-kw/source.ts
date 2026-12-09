@@ -57,7 +57,52 @@ const NON_PRODUCT_SLUGS = new Set([
   "support",
   "news-list",
   "discover-zain",
+  // The shop's category and navigation pages: their grids are read for the
+  // product links, they are not themselves products.
+  "smartphones",
+  "tablets",
+  "tvs",
+  "watches",
+  "gaming",
+  "laptops",
+  "accessories",
+  "internet-devices",
+  "best-sellers",
+  "brands-2",
+  "brands-3",
+  "search",
+  "plans",
+  "plans-2",
+  "postpaid",
+  "prepaid",
+  "internet-plans",
+  "5g-internet-plans",
+  "accessories-categories",
+  "related-services",
+  "other-services",
+  "mobile-insurance",
+  "device-trade-in",
+  "cash-carnival",
+  "max-partners",
+  "alshabab",
 ]);
+
+/**
+ * The shop's category pages, whose server-rendered grids carry the live
+ * product links. The sitemap is stale (it still lists retired product URLs
+ * that redirect to a brand page), so the grid is what names the current
+ * catalog; each linked page is then read through the portlet as before.
+ */
+const SHOP_CATEGORIES = [
+  "smartphones",
+  "tablets",
+  "tvs",
+  "watches",
+  "gaming",
+  "laptops",
+  "accessories",
+  "internet-devices",
+];
 
 interface Session {
   cookie: string;
@@ -245,6 +290,46 @@ function shopProductUrls(xml: string): string[] {
   return urls;
 }
 
+/** The product links a category page's grid publishes (`/en/shop/iphone-17`). */
+export function zainShopLinks(html: string): string[] {
+  const urls: string[] = [];
+  for (const match of html.matchAll(/\/en\/shop\/([a-z0-9][a-z0-9-]*)/gi)) {
+    const slug = match[1].toLowerCase();
+    if (NON_PRODUCT_SLUGS.has(slug)) continue;
+    const url = `${SHOP_URL}/${slug}`;
+    if (!urls.includes(url)) urls.push(url);
+  }
+  return urls;
+}
+
+/**
+ * The shop's live product pages: the robots sitemap plus every category page's
+ * grid. The sitemap alone is stale (it lists retired URLs that redirect to a
+ * brand page), while the grid names the products the shop sells today.
+ */
+async function listingUrls(ctx: IngestContext): Promise<string[]> {
+  const urls: string[] = [];
+  // The category grid is a JS shell to a cookie-less client; the session the
+  // shop page earns renders the product links server-side.
+  const cookie = await shopSession(ctx);
+  const headers = { ...HTML_HEADERS, ...(cookie ? { cookie } : {}) };
+  const add = (candidates: string[]) => {
+    for (const url of candidates) {
+      if (urls.length >= MAX_PRODUCTS) return;
+      if (!urls.includes(url)) urls.push(url);
+    }
+  };
+  const sitemap = await ctx.fetch(SITEMAP_URL, { headers });
+  if (sitemap.ok) add(shopProductUrls(await sitemap.text()));
+  for (const category of SHOP_CATEGORIES) {
+    if (urls.length >= MAX_PRODUCTS) break;
+    const response = await ctx.fetch(`${SHOP_URL}/${category}`, { headers });
+    if (!response.ok) continue;
+    add(zainShopLinks(await response.text()));
+  }
+  return urls;
+}
+
 export const zainKuwaitSource: RetailerSource = {
   slug: "zain-kw",
   name: "Zain Kuwait",
@@ -266,10 +351,9 @@ export const zainKuwaitSource: RetailerSource = {
   },
 
   async *listProducts(ctx: IngestContext): AsyncIterable<RawProduct> {
-    const response = await ctx.fetch(SITEMAP_URL, { headers: HTML_HEADERS });
-    if (!response.ok) throw new Error(`Zain sitemap answered HTTP ${response.status}`);
-    const urls = shopProductUrls(await response.text()).slice(0, MAX_PRODUCTS);
-    ctx.log("zain-kw: sitemap parsed", { urls: urls.length });
+    const urls = await listingUrls(ctx);
+    if (urls.length === 0) throw new Error("Zain listed no product pages");
+    ctx.log("zain-kw: listing parsed", { urls: urls.length });
 
     const seen = new Set<string>();
     const recent = ctx.recentExternalIds;
