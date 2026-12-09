@@ -86,7 +86,7 @@ const GENERIC_RULES: readonly PathRule[] = [
   },
   {
     slug: "beauty",
-    pattern: /\b(beauty|cosmetics|skincare|skin care|haircare|hair care|hair treatment|hair treatments|hair mask|hair masks|hair oil|hair serum|hair colorant|hair colorants|hair colour|hair colourants|hair mist|body mist|concealer|lipstick|lipsticks|lip liner|lip liners|lip pencil|lip pencils|lip oil|lip oils|lip serum|lip serums|lip colour|lipcolor|lip gloss|lipgloss|eyeshadow|eye shadow|eye shadows|brow|brows|eyebrow|eyebrows|primer|primers|face primer|skin tint|setting spray|edt|eau de toilette|bakhour|bukhour|oud|dihin|mabkhar|oriental|all over spray|all over sprays|incense|hydration|hydrating|toothbrush|toothbrushes|serum|serums|powder|powders|brush|brushes|hair scrunchies|scrunchies|hand wash|handwash|hand soap|blush|blushes|highlighter|highlighters|contour|bronzer|sanitary|face body|face care|facecream|facial care|body care|bath body|bath and body|personal care|toiletries|hygiene|perfume|perfumes|fragrance|fragrances|makeup|make up|nail|nails|oral care|dental|mens grooming|men s grooming|grooming|shaving|deodorant|soap|shower|feminine care|feminine hygiene|for men|for women|unisex|sunglasses|jewellery|jewelry|women|men)\b/,
+    pattern: /\b(beauty|cosmetics|skincare|skin care|haircare|hair care|hair treatment|hair treatments|hair mask|hair masks|hair oil|hair serum|hair colorant|hair colorants|hair colour|hair colourants|hair mist|body mist|concealer|lipstick|lipsticks|lip liner|lip liners|lip pencil|lip pencils|lip oil|lip oils|lip serum|lip serums|lip colour|lipcolor|lip gloss|lipgloss|eyeshadow|eye shadow|eye shadows|brow|brows|eyebrow|eyebrows|primer|primers|face primer|skin tint|setting spray|edt|eau de toilette|bakhour|bukhour|oud|dihin|mabkhar|oriental|all over spray|all over sprays|incense|hydration|hydrating|conditioner|conditioners|conditioning|clear pad|clear pads|toner pad|toner pads|calming pad|calming pads|peel pad|peel pads|toothbrush|toothbrushes|serum|serums|powder|powders|brush|brushes|hair scrunchies|scrunchies|hand wash|handwash|hand soap|blush|blushes|highlighter|highlighters|contour|bronzer|sanitary|face body|face care|facecream|facial care|body care|bath body|bath and body|personal care|toiletries|hygiene|perfume|perfumes|fragrance|fragrances|makeup|make up|nail|nails|oral care|dental|mens grooming|men s grooming|grooming|shaving|deodorant|soap|shower|feminine care|feminine hygiene|for men|for women|unisex|sunglasses|jewellery|jewelry|women|men)\b/,
   },
   {
     slug: "pharmacy",
@@ -152,7 +152,17 @@ const RETAILER_RULES: Record<string, readonly PathRule[]> = {
     { slug: "laptops", pattern: /\b(tablet|tablets)\b/ },
     { slug: "phones", pattern: /\b(smartphone|smartphones|mobile|mobiles)\b/ },
   ],
-  taw9eel: [{ slug: "pharmacy", pattern: /\b(health|pharmacy|baby care)\b/ }],
+  taw9eel: [
+    { slug: "home", pattern: /\b(pets?|pet food|pet health)\b/ },
+    { slug: "beauty", pattern: /\b(facial skin|skin care|facial care|bath care)\b/ },
+    { slug: "pharmacy", pattern: /\b(health|pharmacy|baby care)\b/ },
+    // An explicit "other" leaf is the honest bucket; do not let the
+    // supermarket default turn a subscription into grocery.
+    { slug: "other", pattern: /\bother\b/ },
+  ],
+  chicbom: [
+    { slug: "beauty", pattern: /\b(calming pad|clear pad|toner pad|peel pad)\b/ },
+  ],
   "sultan-center": [
     { slug: "home", pattern: /\b(cat food|dog food|pet food|cat|dog|pet)\b/ },
     { slug: "grocery", pattern: /\b(grocery|groceries|food|dairy|bakery|produce|fresh|frozen|beverage|beverages)\b/ },
@@ -259,6 +269,22 @@ const BROAD_PATH_RE = /^it$/;
 export function isBroadSourcePath(sourcePath: string | null | undefined): boolean {
   if (!sourcePath) return false;
   return BROAD_PATH_RE.test(words(sourcePath));
+}
+
+/** Leaves that name a product class rather than a department bucket. The title
+ *  rules do not override these: a pet shampoo in a "pets health supplies" leaf
+ *  is Home even though its title says "shampoo". */
+const SPECIFIC_LEAVES: ReadonlySet<string> = new Set([
+  "calming pad",
+  "facial skin bath care",
+  "pet food",
+  "pets health supplies",
+  "school supplies",
+]);
+
+export function isSpecificSourcePath(sourcePath: string | null | undefined): boolean {
+  if (!sourcePath) return false;
+  return SPECIFIC_LEAVES.has(words(sourcePath));
 }
 
 /** The supermarket tree default, when this retailer has one. */
