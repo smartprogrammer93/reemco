@@ -253,15 +253,37 @@ export function unitPriceKwd(priceKwd: number, pack: SizePack): UnitPrice | null
   return { basis, value: Math.round(value * 1000) / 1000 };
 }
 
+/** Departments where the shopper compares by weight, volume or count. */
+export const UNIT_PRICE_DEPARTMENTS: readonly string[] = ["groceries", "beauty-care", "pharmacy-health"];
+
+export function isUnitPriceDepartment(department: string | null | undefined): boolean {
+  const slug = String(department ?? "").trim().toLowerCase();
+  return UNIT_PRICE_DEPARTMENTS.includes(slug);
+}
+
+/** The unit price of one listing, from its stated size or its structured
+ *  size attribute. Null when the listing states no usable pack. */
+export function unitPriceOfListing(
+  title: string,
+  attributes: Record<string, string> | undefined,
+  priceKwd: number,
+): UnitPrice | null {
+  const pack = sizePackOfListing(title, attributes);
+  return pack ? unitPriceKwd(priceKwd, pack) : null;
+}
+
 /**
  * The cheapest unit price across a product's offers, the value a
  * "lowest unit price" sort ranks on. Offers without a parsed size are skipped,
  * never guessed, and bases are never mixed (a KD/kg is not a KD/L).
  */
-export function lowestUnitPrice(offers: { priceKwd: number; title: string }[]): UnitPrice | null {
+export function lowestUnitPrice(
+  offers: { priceKwd: number; title: string }[],
+  attributes?: Record<string, string>,
+): UnitPrice | null {
   let best: UnitPrice | null = null;
   for (const offer of offers) {
-    const pack = parseSizePack(offer.title);
+    const pack = sizePackOfListing(offer.title, attributes);
     if (!pack) continue;
     const price = unitPriceKwd(offer.priceKwd, pack);
     if (!price) continue;

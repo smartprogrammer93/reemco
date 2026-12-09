@@ -8,6 +8,7 @@ import type { Locale } from "@/components/ds/format";
 import type { ResultFacet, ResultSort } from "@/lib/results/view";
 import type { DepartmentSlug } from "@/lib/department-copy";
 import { resultsHref } from "@/lib/results/url";
+import { isUnitPriceDepartment } from "@/lib/catalog/pack";
 
 const copy = {
   en: {
@@ -18,6 +19,7 @@ const copy = {
     priceDesc: "Highest price",
     drop: "Biggest drop",
     stores: "Most stores",
+    unit: "Lowest unit price",
     apply: "Show results",
     sortAnnounce: "Sorted by",
   },
@@ -29,6 +31,7 @@ const copy = {
     priceDesc: "الأعلى سعرًا",
     drop: "أكبر انخفاض",
     stores: "الأكثر متاجر",
+    unit: "أقل سعر للوحدة",
     apply: "عرض النتائج",
     sortAnnounce: "مرتب حسب",
   },
@@ -40,6 +43,7 @@ const SORT_LABELS: Record<ResultSort, keyof (typeof copy)["en"]> = {
   price_desc: "priceDesc",
   drop: "drop",
   stores: "stores",
+  unit: "unit",
 };
 
 /**
@@ -144,6 +148,7 @@ export function ResultsControls({
           <option value="price_desc">{t.priceDesc}</option>
           <option value="drop">{t.drop}</option>
           <option value="stores">{t.stores}</option>
+          {isUnitPriceDepartment(dept) ? <option value="unit">{t.unit}</option> : null}
         </select>
       </label>
       <span className="sr-only" aria-live="polite">

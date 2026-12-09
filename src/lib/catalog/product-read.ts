@@ -24,6 +24,8 @@ import {
 } from "@/lib/promotions/apply";
 import { readPromotions } from "@/lib/promotions/read";
 import { resolveLegacyProductId } from "@/lib/product/legacy-slug";
+import { departmentOf } from "@/lib/departments";
+import { isUnitPriceDepartment, unitPriceOfListing, type UnitPrice } from "@/lib/catalog/pack";
 
 /** An offer older than this never sets the best price (plan §3.1). */
 export const OFFER_MAX_AGE_HOURS = 48;
@@ -97,6 +99,12 @@ export interface CatalogOffer {
    * shown beside the offer and never changes `priceKwd`/`totalKwd`.
    */
   promotions: CatalogOfferPromotion[];
+  /**
+   * KD per kg / litre / 100 pieces for a consumable listing whose pack the
+   * title or the source's own size attribute states. Absent elsewhere: the
+   * product page never prints a unit price it cannot back.
+   */
+  unitPrice?: UnitPrice;
 }
 
 export interface CatalogOfferPromotion {
@@ -354,9 +362,16 @@ export async function readProduct(
   const dropByOffer = new Map<string, ValidatedDrop>();
   for (const drop of drops) dropByOffer.set(drop.offerId, drop);
 
+  // Grocery, beauty and pharmacy compare by weight, volume or count; every
+  // other department has no unit price to print.
+  const unitPriceEnabled = isUnitPriceDepartment(departmentOf(product.category_slug));
+
   const catalogOffers: CatalogOffer[] = offers.rows.map((offer) => {
     const fetchedAt = isoOf(offer.fetched_at);
     const drop = dropByOffer.get(offer.id);
+    const unitPrice = unitPriceEnabled
+      ? unitPriceOfListing(product.title_en, product.attributes ?? undefined, Number(offer.price_kwd))
+      : null;
     return {
       id: offer.id,
       retailer: { slug: offer.retailer_slug, name: offer.retailer_name },
@@ -390,6 +405,7 @@ export async function readProduct(
         fetchedAt: applied.promotion.fetchedAt,
         stale: applied.stale,
       })),
+      ...(unitPrice ? { unitPrice } : {}),
     };
   });
 

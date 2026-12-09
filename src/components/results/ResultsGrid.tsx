@@ -83,6 +83,7 @@ export function ResultsGrid({
               official={card.official}
               deliveryToday={card.deliveryToday}
               accessory={card.accessory}
+              unitPrice={card.unitPrice}
             />
           </li>
         ))}

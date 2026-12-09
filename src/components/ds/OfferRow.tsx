@@ -1,4 +1,4 @@
-import { formatKwd, type Locale } from "./format";
+import { formatKwd, unitPriceLabel, type Locale } from "./format";
 import { localizeEta } from "@/lib/product/copy";
 import { StoreBadge } from "./StoreBadge";
 
@@ -101,6 +101,7 @@ export function OfferRow({
   checkedLabel,
   stale = false,
   promotions = [],
+  unitPrice,
 }: {
   locale: Locale;
   store: { name: string; markSrc?: string };
@@ -120,6 +121,8 @@ export function OfferRow({
   stale?: boolean;
   /** Card and coupon terms that apply to this offer, best first. */
   promotions?: readonly OfferPromotionNote[];
+  /** KD per kg / litre / 100 pieces, for a consumable listing's proven pack. */
+  unitPrice?: { basis: "kg" | "L" | "100pcs"; value: number };
 }) {
   const w = warrantyCopy[warranty];
   const t =
@@ -225,6 +228,11 @@ export function OfferRow({
           {" · "}
           <bdi>{etaText}</bdi>
         </span>
+        {unitPrice ? (
+          <span className="text-[11.5px] font-medium text-ink-subtle">
+            <bdi>{unitPriceLabel(unitPrice, locale)}</bdi>
+          </span>
+        ) : null}
       </div>
 
       <div className="flex flex-col gap-1.5">

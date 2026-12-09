@@ -33,6 +33,29 @@ export function discountPercent(now: number, was: number): number | null {
   return Math.max(1, Math.round((1 - now / was) * 100));
 }
 
+/**
+ * "KD 0.505 / kg" · "0.505 د.ك / كجم" — the unit price of a consumable
+ * listing, with its basis stated so a KD/kg is never read as a KD/L.
+ */
+export function unitPriceLabel(
+  unitPrice: { basis: "kg" | "L" | "100pcs"; value: number },
+  locale: Locale,
+): string {
+  const basis =
+    locale === "ar"
+      ? unitPrice.basis === "kg"
+        ? "كجم"
+        : unitPrice.basis === "L"
+          ? "لتر"
+          : "100 قطعة"
+      : unitPrice.basis === "kg"
+        ? "kg"
+        : unitPrice.basis === "L"
+          ? "L"
+          : "100 pcs";
+  return `${formatKwd(unitPrice.value, locale)} / ${basis}`;
+}
+
 /** `−18 %` with U+2212 and a thin space before the percent sign. */
 export function discountLabel(now: number, was: number): string | null {
   const pct = discountPercent(now, was);

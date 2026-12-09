@@ -174,3 +174,44 @@ describe("catalog PDP identity", () => {
     expect((await empty.firstStage)?.offers).toEqual([]);
   });
 });
+
+/**
+ * Departments plan phase 4 — a grocery / beauty / pharmacy offer row states its
+ * unit price (KD per kg / litre / 100 pieces) beside the price the shopper
+ * pays. An electronics product has no basis to print, so it stays blank.
+ */
+describe("unit price on the product page", () => {
+  it("prints KD per kg for a grocery offer and nothing outside the consumable departments", async () => {
+    await store(
+      catalog,
+      catalog.luluId,
+      rawItem({
+        externalId: "daawat-5kg",
+        sourceUrl: "https://lulukuwait.com/product/daawat-5kg",
+        title: "Daawat Basmati Rice 5 kg",
+        brand: "Daawat",
+        priceKwd: "3.750",
+        fetchedAt: fresh(1),
+      }),
+    );
+    const rice = (
+      await catalog.db.query<{ id: string }>("select id from products where title_en like 'Daawat%'")
+    ).rows[0];
+    const category = async (slug: string) =>
+      (await catalog.db.query<{ id: string }>("select id from categories where slug = $1", [slug])).rows[0].id;
+
+    await catalog.db.query("update products set category_id = $2 where id = $1", [
+      rice.id,
+      await category("groceries"),
+    ]);
+    const grocery = (await readProduct(catalog.db, rice.id, { now: new Date() }))!;
+    expect(grocery.offers[0]?.unitPrice).toEqual({ basis: "kg", value: 0.75 });
+
+    await catalog.db.query("update products set category_id = $2 where id = $1", [
+      rice.id,
+      await category("electronics"),
+    ]);
+    const electronics = (await readProduct(catalog.db, rice.id, { now: new Date() }))!;
+    expect(electronics.offers[0]?.unitPrice).toBeUndefined();
+  });
+});

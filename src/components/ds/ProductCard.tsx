@@ -4,7 +4,7 @@ import { useState } from "react";
 import { PriceTag } from "./PriceTag";
 import { SaveButton } from "./SaveButton";
 import { StoreMarkStrip } from "./StoreBadge";
-import { formatKwd, discountPercent, storeCountLabel, variantCountLabel, type Locale } from "./format";
+import { formatKwd, discountPercent, storeCountLabel, unitPriceLabel, variantCountLabel, type Locale } from "./format";
 import type { SavedProduct } from "@/lib/shopper-list";
 
 export type CardStore = { name: string; markSrc?: string };
@@ -59,6 +59,7 @@ export function ProductCard({
   official = false,
   deliveryToday = false,
   accessory = false,
+  unitPrice,
 }: {
   locale: Locale;
   /** Catalog identity; enables the wishlist control and names the saved row. */
@@ -90,6 +91,9 @@ export function ProductCard({
   /** An accessory of the queried device, not the device itself: the card says
    *  so, and the catalog ranks it below the device shelf. */
   accessory?: boolean;
+  /** KD per kg / litre / 100 pieces for a consumable listing whose pack is
+   *  proven; absent everywhere else, so no card guesses a basis. */
+  unitPrice?: { basis: "kg" | "L" | "100pcs"; value: number };
 }) {
   const t = copy[locale];
   const [imgSrc, setImgSrc] = useState(imageSrc ?? fallbackSrc);
@@ -98,6 +102,7 @@ export function ProductCard({
   const label = [
     title,
     `${t.from} ${formatKwd(price, locale)}`,
+    unitPrice ? unitPriceLabel(unitPrice, locale) : null,
     storesLabel,
     pct !== null ? (locale === "ar" ? `خصم ${pct}٪` : `${pct} % off`) : null,
   ]
@@ -163,6 +168,11 @@ export function ProductCard({
           </p>
           <span className="text-[11px] font-medium text-ink-subtle">{t.from}</span>
           <PriceTag amount={price} locale={locale} size="card" />
+          {unitPrice ? (
+            <span className="text-[11px] font-medium text-ink-subtle">
+              <bdi>{unitPriceLabel(unitPrice, locale)}</bdi>
+            </span>
+          ) : null}
           <span className="text-[11.5px] text-ink-muted">{storesLabel}</span>
           <div className="mt-auto flex flex-col gap-1.5 pt-1">
             <span className="inline-flex flex-wrap gap-1">
