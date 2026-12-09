@@ -1,0 +1,80 @@
+name: Nightly clock-shifted test suite
+
+# REEA-1876 — tests that are bound to today's date expired at midnight on
+# 2026-12-09 and blocked every pull request. This runs the FULL suite with the
+# process clock shifted +14 days (Date.now and new Date() move, and PGlite's
+# now() follows Date.now, so SQL windows shift too). It is a nightly signal,
+# not a merge gate: it never runs on pull_request, so a failure cannot block a
+# pull request or a deploy. A failure opens (or updates) a GitHub issue that
+# names the failing tests.
+on:
+  schedule:
+    # 01:37 UTC = 04:37 AST, inside the 00:00-06:00 Kuwait night window and
+    # away from the :00 runner spike.
+    - cron: "37 1 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write # the failing-test issue
+
+concurrency:
+  group: nightly-clock-shift-tests
+  cancel-in-progress: false
+
+jobs:
+  shifted-suite:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+
+      - name: Full suite with the clock shifted +14 days
+        env:
+          CLOCK_SHIFT_DAYS: "14"
+          NODE_ENV: test
+          KV_REST_API_URL: ""
+          KV_REST_API_TOKEN: ""
+          NO_COLOR: "1"
+          FORCE_COLOR: "0"
+        run: |
+          set -o pipefail
+          npx vitest run --config vitest.clock-shift.config.ts 2>&1 | tee clock-shift.log
+
+      - name: Open an issue naming the failing tests
+        if: failure()
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REF_NAME: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          # vitest's default reporter prints each failure as "FAIL  <file> > <test>".
+          FAILED=$(grep -E '^ *FAIL ' clock-shift.log | sed -E 's/^ *FAIL[[:space:]]+//' | sed -E 's/\x1b\[[0-9;]*m//g' | sort -u | head -60 || true)
+          if [ -z "$FAILED" ]; then
+            FAILED="(the reporter did not print FAIL lines — read the run log)"
+          fi
+          COUNT=$(printf '%s\n' "$FAILED" | grep -c . || true)
+          FIRST=$(printf '%s\n' "$FAILED" | head -1 | cut -c1-110)
+          gh label create clock-shift-tests \
+            --color 5319E7 \
+            --description "Nightly +14-day clock-shifted suite failure (date-bound test)" \
+            --force || true
+          BODY="The full test suite failed with the clock shifted +14 days on $(date -u +%FT%TZ) (ref: ${REF_NAME}).
+          ${COUNT} failing test(s) at the shifted date:
+          \`\`\`
+          ${FAILED}
+          \`\`\`
+          These are tests bound to a real date (or a SQL window that follows Date.now). Fix the test to use a fixed timestamp, or widen the window; the deploy/merge gate is unaffected and pull requests are not blocked.
+          Run: ${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}"
+          EXISTING=$(gh issue list --label clock-shift-tests --state open --json number -q '.[0].number' || true)
+          if [ -n "$EXISTING" ]; then
+            gh issue comment "$EXISTING" --body "$BODY"
+          else
+            gh issue create --title "Clock-shifted test suite failed — ${FIRST}" \
+              --label clock-shift-tests --body "$BODY"
+          fi
