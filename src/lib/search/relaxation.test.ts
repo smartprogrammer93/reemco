@@ -187,8 +187,19 @@ describe("a query the catalog cannot answer exactly", () => {
     expect(result.total).toBe(0);
   });
 
-  it("falls back to the browse shelf for a word the catalog does not carry", async () => {
+  // A word the catalog does not carry is not a match. The browse shelf is for
+  // a query with NO searchable words (an empty `/results`), never for one that
+  // asked for something and got nothing: that answers zero and the page shows
+  // "No matches for …" with a spelling suggestion and department chips.
+  it("answers zero for a word the catalog does not carry", async () => {
     const result = await searchCatalog(catalog.db, { query: "zzzz", now: NOW });
+    expect(result.products).toEqual([]);
+    expect(result.total).toBe(0);
+    expect(result.relaxed).toBeNull();
+  });
+
+  it("browses for a query with no searchable words", async () => {
+    const result = await searchCatalog(catalog.db, { query: "", now: NOW });
     expect(result.products.length).toBeGreaterThan(0);
     expect(result.relaxed).toBe("browse");
   });

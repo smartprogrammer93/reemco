@@ -957,3 +957,209 @@ describe("department chips, prediction and store scope", () => {
     expect(after.cards.every((card) => card.packSize === "5 kg")).toBe(true);
   });
 });
+
+/**
+ * The relevance floor (ticket D3.2 item 4): a query the catalog can answer
+ * answers, and a query it cannot answer answers ZERO instead of a browse shelf
+ * of 200 unrelated products. Calibrated on 32 real queries and 10 nonsense
+ * ones. The browse shelf still serves an empty query (a department or a bare
+ * `/results`), which is a browse, not a match.
+ */
+describe("relevance floor calibration", () => {
+  let catalog: TestCatalog;
+
+  beforeAll(async () => {
+    catalog = await createTestCatalog();
+    const write = (overrides: Parameters<typeof rawItem>[0]) =>
+      store(catalog, catalog.blinkId, item(overrides));
+
+    const seed: Parameters<typeof rawItem>[0][] = [
+      {
+        externalId: "ps5-console",
+        sourceUrl: "https://blink.com.kw/products/ps5-console",
+        title: "Sony PlayStation 5 Slim Console 1TB",
+        brand: "Sony",
+        categorySlug: "gaming",
+        identities: [{ kind: "mpn", value: "CFI-2000", scope: "global" }],
+        priceKwd: "149.900",
+      },
+      {
+        externalId: "ps5-controller",
+        sourceUrl: "https://blink.com.kw/products/ps5-controller",
+        title: "Sony DualSense Wireless Controller for PlayStation 5 White",
+        brand: "Sony",
+        categorySlug: "gaming",
+        identities: [{ kind: "mpn", value: "CFI-ZCT1W", scope: "global" }],
+        priceKwd: "19.900",
+      },
+      {
+        externalId: "iphone-17-pro-256",
+        sourceUrl: "https://blink.com.kw/products/iphone-17-pro-256",
+        title: "Apple iPhone 17 Pro 256GB Silver",
+        titleAr: "آيفون 17 برو 256 جيجا فضي",
+        brand: "Apple",
+        categorySlug: "phones",
+        attributes: { storage: "256 GB", color: "Silver" },
+        identities: [{ kind: "mpn", value: "A3101", scope: "global" }],
+        priceKwd: "429.900",
+      },
+      {
+        externalId: "iphone-17-pro-512",
+        sourceUrl: "https://blink.com.kw/products/iphone-17-pro-512",
+        title: "Apple iPhone 17 Pro 512GB Silver",
+        titleAr: "آيفون 17 برو 512 جيجا فضي",
+        brand: "Apple",
+        categorySlug: "phones",
+        attributes: { storage: "512 GB", color: "Silver" },
+        identities: [{ kind: "mpn", value: "A3102", scope: "global" }],
+        priceKwd: "479.900",
+      },
+      {
+        externalId: "macbook-air",
+        sourceUrl: "https://blink.com.kw/products/macbook-air",
+        title: "Apple MacBook Air M4 13 inch 256GB Midnight",
+        brand: "Apple",
+        categorySlug: "laptops",
+        identities: [{ kind: "mpn", value: "MRXV3", scope: "global" }],
+        priceKwd: "399.900",
+      },
+      {
+        externalId: "xbox-series-s",
+        sourceUrl: "https://blink.com.kw/products/xbox-series-s",
+        title: "Microsoft Xbox Series S 512GB Console",
+        brand: "Microsoft",
+        categorySlug: "gaming",
+        identities: [{ kind: "mpn", value: "RRS-00007", scope: "global" }],
+        priceKwd: "119.900",
+      },
+      {
+        externalId: "philips-air-fryer",
+        sourceUrl: "https://blink.com.kw/products/philips-airfryer",
+        title: "Philips Air Fryer 6L HD9270",
+        brand: "Philips",
+        categorySlug: "air-fryers",
+        identities: [{ kind: "mpn", value: "HD9270", scope: "global" }],
+        priceKwd: "49.900",
+      },
+      {
+        externalId: "samsung-washer",
+        sourceUrl: "https://blink.com.kw/products/samsung-washer",
+        title: "Samsung Washing Machine 10kg WW10",
+        titleAr: "غسالة سامسونج 10 كيلو",
+        brand: "Samsung",
+        categorySlug: "washing-machines",
+        identities: [{ kind: "mpn", value: "WW10T", scope: "global" }],
+        priceKwd: "199.900",
+      },
+      {
+        externalId: "samsung-tv",
+        sourceUrl: "https://blink.com.kw/products/samsung-tv",
+        title: "Samsung Mini Led Smart TV, 55-Inch, UA55M80HAUXZN Black",
+        brand: "Samsung",
+        categorySlug: "tv",
+        identities: [{ kind: "mpn", value: "UA55M80HAUXZN", scope: "global" }],
+        priceKwd: "249.900",
+      },
+      {
+        externalId: "nivea-cream",
+        sourceUrl: "https://blink.com.kw/products/nivea-cream",
+        title: "Nivea Soft Moisturizing Cream 200ml",
+        brand: "Nivea",
+        categorySlug: "beauty",
+        identities: [{ kind: "mpn", value: "NIVEA-SOFT-200", scope: "global" }],
+        priceKwd: "1.900",
+      },
+      {
+        externalId: "basmati-rice",
+        sourceUrl: "https://lulukuwait.com/products/basmati-rice",
+        title: "Daawat Basmati Rice 5 kg",
+        titleAr: "أرز بسمتي دعوات 5 كيلو",
+        brand: "Daawat",
+        categorySlug: "grocery",
+        identities: [{ kind: "mpn", value: "DAAWAT-5", scope: "global" }],
+        priceKwd: "3.750",
+      },
+      {
+        externalId: "ikea-sofa",
+        sourceUrl: "https://blink.com.kw/products/ikea-sofa",
+        title: "IKEA Kivik Three Seater Sofa Beige",
+        brand: "IKEA",
+        categorySlug: "furniture",
+        identities: [{ kind: "mpn", value: "KIVIK-3S", scope: "global" }],
+        priceKwd: "199.000",
+      },
+    ];
+    for (const entry of seed) await write(entry);
+  }, 120_000);
+
+  afterAll(async () => {
+    await catalog.db.close();
+  });
+
+  /** Queries a Kuwaiti shopper actually types: model, brand, category, Arabic. */
+  const realQueries = [
+    "ps5",
+    "playstation 5",
+    "playstation",
+    "iphone 17 pro",
+    "iphone 17",
+    "iphone",
+    "apple iphone 17 pro 256gb",
+    "air fryer",
+    "airfryer",
+    "philips air fryer",
+    "HD9270",
+    "washing machine",
+    "samsung washing machine",
+    "غسالة",
+    "غسالة سامسونج",
+    "samsung",
+    "samsung tv",
+    "tv",
+    "smart tv",
+    "UA55M80HAUXZN",
+    "nivea",
+    "nivea cream",
+    "basmati rice",
+    "rice",
+    "أرز",
+    "sofa",
+    "ikea sofa",
+    "macbook air",
+    "macbook",
+    "xbox",
+    "xbox series s",
+    "controller",
+  ];
+
+  /** Keysmash and nonsense phrases: nothing in the catalog carries them. */
+  const nonsenseQueries = [
+    "xqzvbnk",
+    "zzqx plumbus",
+    "asdfghjkl",
+    "qwertyuiop",
+    "hjkl",
+    "zxcvbnm",
+    "blahblah",
+    "xyzzy",
+    "flibbertigibbet",
+    "glorbnak",
+  ];
+
+  it.each(realQueries)("answers the real query %s", async (query) => {
+    const result = await searchCatalog(catalog.db, { query, now: NOW });
+    expect(result.products.length, `${query} must answer from the catalog`).toBeGreaterThan(0);
+  }, 30_000);
+
+  it.each(nonsenseQueries)("answers zero for the nonsense query %s", async (query) => {
+    const result = await searchCatalog(catalog.db, { query, now: NOW });
+    expect(result.products, `${query} must not invent a shelf`).toHaveLength(0);
+    expect(result.relaxed).toBeNull();
+  }, 30_000);
+
+  it("still browses for an empty query", async () => {
+    const result = await searchCatalog(catalog.db, { query: "", now: NOW });
+    expect(result.products.length).toBeGreaterThan(0);
+    expect(result.relaxed).toBe("browse");
+  });
+});
