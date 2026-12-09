@@ -44,6 +44,16 @@ describe("stc Kuwait parse", () => {
     expect(middle?.sku).toBeTruthy();
   });
 
+  it("keeps the grid's card photos as fallbacks when the detail photo is dead", () => {
+    const devices = parseStcDevices(fixture("all-devices.json"));
+    const phone = devices.find((device) => device.externalId === "iphone-17-pro");
+    const detail = parseStcDetail(fixture("product-detail.json"));
+    expect(phone && detail).toBeTruthy();
+    const variant = detail?.variants.find((entry) => entry.capacity === "512GB");
+    const offer = stcOffer(phone!, detail!, variant!, fetchedAt);
+    for (const url of phone!.imageUrls) expect(offer.imageUrls).toContain(url);
+  });
+
   it("turns one configuration into an offer with a model identity, a retailer SKU and an image", () => {
     const devices = parseStcDevices(fixture("all-devices.json"));
     const phone = devices.find((device) => device.externalId === "iphone-17-pro");
