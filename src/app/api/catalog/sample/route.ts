@@ -1,0 +1,53 @@
+/**
+ * The judged sample, read-only and small.
+ *
+ * The whole-catalog audit answers many questions at once and is board-only
+ * (a 17.5 s / 260 KB diagnostic). The matcher acceptance still needs a random
+ * page of multi-store products with the titles their offers actually state, so
+ * this route answers only that: no integrity scan, no single-store sample, no
+ * whole-catalog aggregation. It reads Postgres only; no retailer fetch.
+ */
+import { NextResponse } from "next/server";
+import { catalogDb } from "@/lib/catalog/db";
+
+export const dynamic = "force-dynamic";
+export const runtime = "nodejs";
+
+export async function GET(request: Request) {
+  if (!process.env.DATABASE_URL) {
+    return NextResponse.json({ ok: false, error: "DATABASE_URL is not set" }, { status: 503 });
+  }
+  const raw = Number(new URL(request.url).searchParams.get("limit") ?? 100);
+  const limit = Number.isInteger(raw) && raw >= 1 && raw <= 200 ? raw : 100;
+  try {
+    const db = catalogDb();
+    const { rows } = await db.query(
+      `select p.id, p.title_en, p.title_ar, c.slug as category_slug,
+              (select count(distinct o.retailer_id) from offers o where o.product_id = p.id)::int as stores,
+              -- The titles each offer states: the judged sample can only prove
+              -- "one model, size and pack" from those, not from the row the
+              -- matcher already grouped them into.
+              (select jsonb_agg(distinct ro.payload->>'title')
+                 from offers o
+                 join raw_offers ro
+                   on ro.retailer_id = o.retailer_id and ro.external_id = o.external_id
+                where o.product_id = p.id) as titles
+         from products p
+         left join categories c on c.id = p.category_id
+        where p.status = 'active'
+          and (select count(distinct o.retailer_id) from offers o where o.product_id = p.id) >= 2
+        order by random()
+        limit $1`,
+      [limit],
+    );
+    return NextResponse.json(
+      { ok: true, sample: rows },
+      { headers: { "cache-control": "no-store" } },
+    );
+  } catch (error) {
+    return NextResponse.json(
+      { ok: false, error: error instanceof Error ? error.message : String(error) },
+      { status: 500 },
+    );
+  }
+}
