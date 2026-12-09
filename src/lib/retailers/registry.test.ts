@@ -21,11 +21,12 @@ const STRUCTURED = ["alpha-store", "jarir-kw", "lulu", "nest", "next-store", "su
 const WAVE_2A = ["ace-hardware", "home-centre", "ikea-kw", "taw9eel", "ubuy-kw"];
 const WAVE_2B = ["aivi", "noon-kw", "ooredoo"];
 const WAVE_3 = ["bath-body-works", "boutiqaat", "chicbom"];
-const SLUGS = [...SHOPIFY, ...ELECTRONICS, ...STRUCTURED, ...WAVE_2A, ...WAVE_2B, ...WAVE_3].sort();
+const R3_3 = ["sephora-kw", "stc-kw", "zain-kw"];
+const SLUGS = [...SHOPIFY, ...ELECTRONICS, ...STRUCTURED, ...WAVE_2A, ...WAVE_2B, ...WAVE_3, ...R3_3].sort();
 const DISABLED = ["ubuy-kw"];
 
 describe("Kuwait retailer registry", () => {
-  it("registers the 26 Kuwait retailers", () => {
+  it("registers the 29 Kuwait retailers", () => {
     expect(Object.keys(RETAILER_SOURCES).sort()).toEqual(SLUGS);
     expect(registeredSources()).toHaveLength(SLUGS.length);
   });
@@ -75,6 +76,17 @@ describe("Kuwait retailer registry", () => {
     expect(sourceFor("home-centre")?.sourceKind).toBe("sitemap");
     expect(sourceFor("ubuy-kw")?.sourceKind).toBe("search_api");
     expect(sourceFor("ace-hardware")?.sourceKind).toBe("platform_api");
+  });
+
+  it("declares the R3.3 stores with the expected source kinds and egress", () => {
+    expect(sourceFor("stc-kw")?.sourceKind).toBe("platform_api");
+    expect(sourceFor("zain-kw")?.sourceKind).toBe("sitemap");
+    expect(sourceFor("sephora-kw")?.sourceKind).toBe("sitemap");
+    expect(sourceFor("sephora-kw")?.egress).toBe("kw");
+    expect(sourceFor("stc-kw")?.egress).toBeUndefined();
+    expect(sourceFor("zain-kw")?.egress).toBeUndefined();
+    expect(sourceFor("stc-kw")?.needsImageClearance).toBe(true);
+    expect(sourceFor("sephora-kw")?.needsImageClearance).toBe(true);
   });
 
   it("declares the Wave 2b sources with the expected source kinds", () => {
