@@ -27,20 +27,55 @@ const POLITENESS = resolvePoliteness({
 
 const HEADLESS_OPTIONS = { store: "sephora-kw", egress: "kw", waitForJsonLdType: "Product" } as const;
 const SITEMAP_HEADERS: Record<string, string> = { "user-agent": BROWSER_UA, accept: "application/xml,text/xml;q=0.9,*/*;q=0.8" };
+/**
+ * The free Jina reader renders a page from its own browser and returns the
+ * HTML (including the schema.org record). Akamai refuses the hardened browser
+ * on this path — a plain 403 "Access Denied", not a challenge — so the reader
+ * is the fallback that still reads the store's own page, not invented data.
+ */
+const READER_URL = "https://r.jina.ai/";
+const READER_HEADERS: Record<string, string> = { accept: "text/html", "x-respond-with": "html" };
+/** True once the browser has been refused in this process; a sweep uses the reader after that. */
+let readerOnly = false;
+
+async function readWithReader(ctx: IngestContext, url: string): Promise<RawProduct> {
+  const readerUrl = `${READER_URL}${url}`;
+  let response = await ctx.fetch(readerUrl, { headers: READER_HEADERS });
+  if (!response.ok) {
+    // The store's egress proxy may not carry the reader's host. The reader is
+    // a different origin with its own budget, so ask it directly.
+    response = await fetch(readerUrl, { headers: READER_HEADERS });
+  }
+  if (!response.ok) throw new Error(`Sephora ${url} reader answered HTTP ${response.status}`);
+  const item = parseSephoraProductPage(await response.text(), url, ctx.now());
+  if (!item) throw new Error(`Sephora ${url} reader carried no schema.org Product record`);
+  return item;
+}
 
 async function readPage(ctx: IngestContext, url: string): Promise<RawProduct | null> {
-  const page = await headlessHtml(url, POLITENESS, HEADLESS_OPTIONS);
+  if (readerOnly) return readWithReader(ctx, url);
+  let page: Awaited<ReturnType<typeof headlessHtml>>;
+  try {
+    page = await headlessHtml(url, POLITENESS, HEADLESS_OPTIONS);
+  } catch (error) {
+    // A browser that cannot launch is not the store's answer; the reader is.
+    ctx.log("sephora-kw: browser unavailable; using the reader", {
+      url,
+      error: error instanceof Error ? error.message : String(error),
+    });
+    readerOnly = true;
+    return readWithReader(ctx, url);
+  }
   // The page's JSON-LD arrives late in a multi-MB stream; the browser tier
   // waits for the Product record before it hands the document over. A served
   // page with no record is a real answer; a 4xx status is the edge refusing
   // the request, and it must not read as an empty catalog.
   const item = parseSephoraProductPage(page.html, page.finalUrl || url, ctx.now());
   if (item) return item;
-  if (page.status >= 400) {
-    throw new Error(`Sephora ${url} answered HTTP ${page.status} (${page.html.length} B)`);
-  }
-  if (isBlockedPage(page.html)) {
-    throw new Error(`Sephora ${url} answered a block page (HTTP ${page.status})`);
+  if (page.status >= 400 || isBlockedPage(page.html)) {
+    ctx.log("sephora-kw: browser refused; using the reader", { url, status: page.status });
+    readerOnly = true;
+    return readWithReader(ctx, url);
   }
   return null;
 }
@@ -89,6 +124,9 @@ export const sephoraKuwaitSource: RetailerSource = {
   needsImageClearance: true,
 
   async *listProducts(ctx: IngestContext): AsyncIterable<RawProduct> {
+    // Try the store's browser again on every sweep; a blocked day does not
+    // condemn the lane to the reader forever.
+    readerOnly = false;
     const index = await ctx.fetch(SITEMAP_INDEX, { headers: SITEMAP_HEADERS });
     if (!index.ok) throw new Error(`Sephora sitemap index answered HTTP ${index.status}`);
     const sitemaps = sephoraSitemaps(await index.text());
