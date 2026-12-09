@@ -69,8 +69,13 @@ The catalog schema and the ingestion framework from §3.1/§3.5 are in the repo:
   `retailers`, `raw_offers`, `products`, `product_identities`, `offers`,
   `price_history`, `images`, `categories`, `aliases`, plus `ingest_runs` and
   `ingest_jobs`. `npm run migrate` (needs `DATABASE_URL`) applies pending files
-  once and records them in `schema_migrations`; the deploy pipeline runs it
-  before the worker starts. The schema enforces Kuwait-only retailers, KWD
+  once and records them in `schema_migrations`. The deploy runs that runner with
+  the new image **before the new app slot starts**, so a build never serves
+  against the previous schema; the worker also re-runs it at startup as a safety
+  net. A migration must stay backward compatible with the build that is still
+  serving (expand, deploy, contract — see `AGENTS.md`), and a file whose first
+  line is `-- no-transaction` runs outside a transaction for
+  `CREATE INDEX CONCURRENTLY`. The schema enforces Kuwait-only retailers, KWD
   `numeric(12,3)` prices, a source URL and fetched-at on every offer, and one
   global identity per GTIN/MPN so the same SKU cannot belong to two products.
 - **Retailer interface:** `src/lib/retailers/types.ts` defines
