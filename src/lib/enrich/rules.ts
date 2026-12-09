@@ -82,7 +82,7 @@ const TITLE_RULES: readonly TitleRule[] = [
   },
   { slug: "headphones", pattern: /\b(headphones?|earbuds?|earphones?|airpods?|headsets?|soundcore|neckband)\b|سماع(?:ة|ات)/i, exclude: /\b(speakers?|sound ?bars?)\b/i },
   { slug: "audio", pattern: /\b(speakers?|speaker cables?|loudspeakers?|sound\s?bars?|soundbar|microphones?|home audio|hi fi|hifi|cajons?|percussion|drums?|dj controllers?)\b|مكبر|صوتيات/i },
-  { slug: "watches", pattern: /\b(watch|watches|smartwatch|smart ?bands?|wrist straps?|wrist bands?)\b|ساعة/i },
+  { slug: "watches", pattern: /\b(watch|watches|smartwatch|smart ?bands?|wrist straps?|wrist bands?)\b|ساعة/i, exclude: /\b(swim rings?|pool rings?|swim ring|inflatable rings?)\b/i },
   {
     slug: "watches",
     pattern: /\b(watch bands?|watch straps?|classic band|band \d|strap \d|alpine loop|solo loop|sport loop|ocean band)\b|سوار/i,
