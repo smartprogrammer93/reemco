@@ -11,7 +11,7 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createTestCatalog, rawItem, store, type TestCatalog } from "@/lib/catalog/test-catalog";
 import { refreshDepartmentStores } from "@/lib/catalog/departments-read";
-import { searchCatalog } from "./catalog-search";
+import { chipShelfSize, resetChipShelf, searchCatalog } from "./catalog-search";
 import { catalogSnapshot } from "./catalog-results";
 import { buildSearchQuery } from "./query";
 import { buildResultsView, filtersForDepartment, parseResultsParams } from "@/lib/results/view";
@@ -852,6 +852,29 @@ describe("department chips, prediction and store scope", () => {
       expect(chip.count).toBe(view.total);
       expect(chip.count).toBeGreaterThan(0);
     }
+  });
+
+  it("bounds the chip shelf keyed by the shopper's query text", async () => {
+    // The shelf key is the query text, so a crawler looping distinct queries
+    // must not grow the one process that serves shoppers. The bounded-cache
+    // pin proves the eviction policy; this proves this shelf is wired to it.
+    resetChipShelf();
+    for (const query of [
+      "milk",
+      "milk powder",
+      "anchor milk",
+      "nivea milk",
+      "milk body lotion",
+      "air conditioner",
+      "split air conditioner",
+      "gree air conditioner",
+      "hair conditioner",
+      "shark conditioner",
+    ]) {
+      await searchCatalog(catalog.db, { query, now: NOW });
+    }
+    expect(chipShelfSize()).toBeGreaterThan(0);
+    expect(chipShelfSize()).toBeLessThanOrEqual(200);
   });
 
   it("resolves a store scope by slug and states the scope's own product count", async () => {
