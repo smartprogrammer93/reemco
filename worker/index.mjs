@@ -85,6 +85,7 @@ const [
     requeueTransientImageFailures,
     requeueStaleImageFailures,
     requeueImagesForAliasedHosts,
+    releaseOrphanedImageClaims,
   },
   { runMatcherRematchIfNeeded, restampOfferAxes, splitAxisMixes, integrityViolations },
   { mergeTitleTwins },
@@ -434,6 +435,7 @@ async function main() {
 
   // The image job on its own: download and store every pending image URL.
   if (mode === "--images") {
+    log("image-claims-released", { rows: await releaseOrphanedImageClaims(db) });
     log("image-hosts-requeued", { rows: await requeueImagesForAliasedHosts(db, imageAliases) });
     log("image-failures-backfilled", { rows: await requeueStaleImageFailures(db, { max: 200000, minAgeMinutes: IMAGE_REQUEUE_AGE_MINUTES }) });
     const result = await drainImages(db, Number(process.env.REEMCO_IMAGE_BATCHES || 1000), imageAliases, imageRewrites, imageRefererMap, await imageClearanceCookies(db, sources), imageEgressMap, imageConcurrencyMap, imageFetchMap);
@@ -461,6 +463,9 @@ async function main() {
   // image) are left failed: asking again cannot change them. `requeued_at`
   // keeps this a daily cycle, not a restart burst.
   log("image-failures-backfilled", { rows: await requeueStaleImageFailures(db, { max: 200000, minAgeMinutes: IMAGE_REQUEUE_AGE_MINUTES }) });
+  // A deploy kills the previous worker mid-batch; its 15-minute claim leases
+  // would keep the queue locked through every following restart.
+  log("image-claims-released", { rows: await releaseOrphanedImageClaims(db) });
   let imageCookies = await imageClearanceCookies(db, sources);
   // This process is the only long-running ingest worker, so a `running` run or
   // job here was left by a killed predecessor. Close the run as partial so

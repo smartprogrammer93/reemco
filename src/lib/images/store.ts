@@ -702,6 +702,24 @@ export async function requeueImagesForAliasedHosts(
   return total;
 }
 
+/**
+ * This process is the only image worker, so any claim it finds at startup was
+ * left by a predecessor a deploy killed mid-fetch. Those rows stay unclaimable
+ * for the whole 15-minute lease, and a box that redeploys every few minutes
+ * would never drain an image at all: each restart inherits the previous
+ * worker's locks. Release them once at startup — fetching a row twice is
+ * idempotent, leaving it unclaimed is a missing photo.
+ */
+export async function releaseOrphanedImageClaims(db: CatalogDb): Promise<number> {
+  const { rows } = await db.query<{ id: string }>(
+    `update images
+        set claimed_at = null
+      where status = 'pending' and claimed_at is not null
+      returning id`,
+  );
+  return rows.length;
+}
+
 export interface ImageBatchOptions extends ImageStoreOptions {
   batchSize?: number;
   concurrency?: number;
