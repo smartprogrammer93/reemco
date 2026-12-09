@@ -138,7 +138,7 @@ const GENERIC_RULES: readonly StoreRule[] = [
   rule("household", HOUSEHOLD_WORDS),
   rule("home", HOME_WORDS),
   rule("grocery", GROCERY_WORDS),
-  rule("electronics-accessories", /\b(accessories|accessory|gadgets?|batteries|battery|power strips?|surge protectors?|photo accessories|streaming)\b/),
+  rule("electronics-accessories", /\b(accessories|accessory|gadgets?|batteries|battery|power strips?|surge protectors?|photo accessories|streaming|routers?|modems?|mesh|networking|printers?|ink|toner|scanners?|wi fi)\b/),
 ];
 
 /** Buckets a retailer publishes as a department root rather than a class. */
@@ -164,7 +164,7 @@ const STORE_MAPS: Readonly<Record<string, StoreMap>> = {
   aivi: {
     rules: [
       rule("shoes", /\b(shoes?|sandals?|trainers?|sneakers?|pumps?|mules?|flats?|wedges?|ballerinas?|boots?|loafers?|slippers?|flip flops?|espadrilles?|lace up|formal|athletic|boat shoes?|brogues?|oxford|shoe care|foot care|footwear accessories)\b/),
-      rule("bags", /\b(bags?|totes?|clutches?|backpacks?|duffel|messenger|tech sleeve|laptop bags?|shoulder bags?|mini bags?|cross body)\b/),
+      rule("bags", /\b(bags?|totes?|clutches?|backpacks?|duffel|messenger|tech sleeve|laptop bags?|shoulder bags?|mini bags?|cross body|wallets?|cardholders?|card holders?|pouches?)\b/),
       rule("watches-jewellery", /\b(jewellery|jewelry|earrings?|necklaces?|bracelets?|rings?|watch(?:es)?|body jewellery)\b/),
       rule("makeup", /\bmake ?up\b/),
       rule("skincare", /\bskincare\b/),
@@ -173,6 +173,7 @@ const STORE_MAPS: Readonly<Record<string, StoreMap>> = {
       rule("fashion-women", /\b(women|womens|woman)\b/),
       rule("fashion-men", /\b(men|mens|man)\b/),
       rule("fashion-kids", /\b(kids?|girl|boy|baby)\b/),
+      rule("fashion-women", /\b(accessories|accessory)\b/),
     ],
     defaultSlug: "fashion-women",
     strongDefault: true,
@@ -305,7 +306,8 @@ const STORE_MAPS: Readonly<Record<string, StoreMap>> = {
       rule("headphones", /\b(headphones?|earbuds?|airpods?|headsets?)\b/),
       rule("audio", /\b(speakers?|sound ?bars?|audio)\b/),
       rule("cameras", /\b(cameras?|drones?|gimbals?)\b/),
-      rule("electronics-accessories", /\b(accessories|accessory|cables?|chargers?|power banks?|storage|printers?|networking|routers?)\b/),
+      rule("beauty", /\b(for men|for women|perfumes?|fragrances?|beauty|cosmetics)\b/),
+      rule("electronics-accessories", /\b(accessories|accessory|cables?|chargers?|power banks?|storage|printers?|ink|toner|scanners?|networking|routers?)\b/),
     ],
     buckets: [bucket("gift sets?|gift cards?")],
     defaultSlug: "electronics-accessories",
@@ -313,6 +315,7 @@ const STORE_MAPS: Readonly<Record<string, StoreMap>> = {
 
   wibi: {
     rules: [
+      rule("sports", /\b(health|fitness|treadmill|exercise|sports?)\b/),
       rule("kitchen-dining", /\b(water bottles?|bottles?|flasks?|thermos|mugs?|tumblers?)\b/),
       rule("phones", /\b(power banks?|phone accessories|mobile accessories)\b/),
       rule("gaming", /\b(console acc|console|consoles?|digital cards?|bundles?|gaming|vga cards?|graphics cards?|mouse|mice|keyboards?|monitors?|motherboards?|power supplies?|cpus?|cases?|cooling|fans?)\b/),
@@ -397,6 +400,7 @@ const STORE_MAPS: Readonly<Record<string, StoreMap>> = {
 
   best: {
     rules: [
+      rule("appliances", /\b(wellness|hair stylers?|hair dryers?|massagers?|personal care)\b/),
       rule("tv", /\b(home cinema|televisions?|tvs?)\b/),
       rule("appliances", /\b(small appliances|large appliances|home appliances|appliances?)\b/),
       rule("laptops", /\b(laptops?|computers?|monitors?)\b/),
@@ -437,7 +441,9 @@ const STORE_MAPS: Readonly<Record<string, StoreMap>> = {
       rule("shoes", /\b(shoes?|sneakers?|sandals?|boots?|heels?|flats?|footwear)\b/),
       rule("bags", /\b(bags?|handbags?|purses?|backpacks?|clutches?)\b/),
       rule("watches-jewellery", /\b(jewellery|jewelry|watch(?:es)?|earrings?|necklaces?|bracelets?)\b/),
-      rule("fashion-kids", /\b(kidswear|childrenswear|boys?|girls?|baby|kids?)\b/),
+      rule("hair", /\b(hair tools?|hair brushes?|brushes?|combs?|hair styling|hair accessories)\b/),
+      rule("home", /\b(fabrics?|textiles?)\b/),
+      rule("fashion-kids", /\b(kidswear|childrenswear|boys?|girls?|baby|kids?|ponchos?)\b/),
       rule("fashion-women", /\b(womens?|women|ladies|dress(?:es)?|abayas?|tops?|joggers?|sweatpants?|leggings?|hoodies?|sweatshirts?)\b/),
       rule("fashion-men", /\b(mens?|men|shemagh|ghutra|thobes?|dishdashas?)\b/),
       rule("fashion", FASHION_WORDS),
@@ -450,7 +456,7 @@ const STORE_MAPS: Readonly<Record<string, StoreMap>> = {
     rules: [
       rule("skincare", /\b(creams?|body creams?|oils?|body oils?|lip oils?|lotions?|balms?)\b/),
       rule("skincare", /\b(calming pads?|clear pads?|toner pads?|peel pads?|skincare|serums?|moisturi|cleansers?)\b/),
-      rule("makeup", /\b(make ?up|lipsticks?|mascara|foundation|eyeshadow)\b/),
+      rule("makeup", /\b(make ?up|lipsticks?|mascara|foundation|eyeshadow|blush|powder|highlighter|concealer|bronzer|contour|eyelashes?)\b/),
       rule("hair", /\b(hair care|shampoo|conditioner)\b/),
     ],
     defaultSlug: "beauty",
@@ -475,7 +481,7 @@ const STORE_MAPS: Readonly<Record<string, StoreMap>> = {
   // electronics and household aisles above the grocery default.
   lulu: {
     rules: [
-      rule("beauty", /\b(grooming|beauty|cosmetics|personal care|skin care|hair care|perfumes?|fragrances?)\b/),
+      rule("beauty", /\b(grooming|beauty|cosmetics|personal care|skin care|hair care|perfumes?|fragrances?|feminine care|feminine hygiene|bath hygiene|bath care|toiletries)\b/),
       rule("household", HOUSEHOLD_WORDS),
       rule("fashion-women", /\b(womens?|women|ladies|dress(?:es)?|abayas?|tops?|skirts?)\b/),
       rule("fashion-men", /\b(mens?|men|shirts?|trousers?)\b/),
@@ -507,7 +513,7 @@ const STORE_MAPS: Readonly<Record<string, StoreMap>> = {
 
   "sultan-center": {
     rules: [
-      rule("beauty", /\b(grooming|beauty|cosmetics|personal care|skin care|hair care|perfumes?|fragrances?)\b/),
+      rule("beauty", /\b(grooming|beauty|cosmetics|personal care|skin care|hair care|perfumes?|fragrances?|feminine care|feminine hygiene|bath hygiene|bath care|toiletries)\b/),
       rule("household", HOUSEHOLD_WORDS),
       rule("fashion-women", /\b(womens?|women|ladies|dress(?:es)?|abayas?)\b/),
       rule("fashion-men", /\b(mens?|men|shirts?)\b/),
@@ -534,7 +540,8 @@ const STORE_MAPS: Readonly<Record<string, StoreMap>> = {
 
   taw9eel: {
     rules: [
-      rule("beauty", /\b(grooming|beauty|cosmetics|personal care|skin care|hair care|perfumes?|fragrances?)\b/),
+      rule("household", /\b(bathroom|bathroom kitchen)\b/),
+      rule("beauty", /\b(grooming|beauty|cosmetics|personal care|skin care|hair care|perfumes?|fragrances?|feminine care|feminine hygiene|bath hygiene|bath care|toiletries)\b/),
       rule("household", HOUSEHOLD_WORDS),
       rule("fashion-women", /\b(womens?|women|ladies|dress(?:es)?|abayas?)\b/),
       rule("fashion-men", /\b(mens?|men|shirts?)\b/),
@@ -546,7 +553,10 @@ const STORE_MAPS: Readonly<Record<string, StoreMap>> = {
       rule("sports", /\b(sports?|fitness)\b/),
       rule("stationery-books", /\b(stationery|books?)\b/),
       rule("beauty", /\b(facial skin|skin care|facial care|bath care|beauty|cosmetics|perfumes?|make ?up)\b/),
-      rule("pharmacy", /\b(health|pharmacy|baby care|vitamins?|supplements?)\b/),
+      rule("pharmacy", /\b(health|pharmacy|baby care|baby|baby mommy health care|medicine cabinet|vitamins?|supplements?)\b/),
+      rule("bags", /\b(travel|travel essentials|luggage|suitcases?|trolleys?|bags?)\b/),
+      rule("lighting", /\b(light switch(?:es)?|switch(?:es)?|sockets?|plugs?|bulbs?)\b/),
+      rule("stationery-books", /\b(writing|drawing|stationery|school supplies|books?)\b/),
       rule("appliances", /\b(appliances?|home appliances)\b/),
       rule("electronics", ELECTRONICS_WORDS),
       rule("fresh", /\b(fresh|fruits?|vegetables?|meat|poultry|seafood|fish|bakery|dairy|chilled|frozen|eggs?)\b/),
