@@ -134,11 +134,19 @@ export function strongModelNumber(code: string): boolean {
   // identity it folds every bedding product of that size onto one card. Those
   // rows still join on their family (brand + model line + size), which keeps
   // a mattress with its own siblings and never with a bed frame.
-  if (/^\d+(?:[x×]\d+)+$/i.test(code)) return false;
+  if (isDimensionCode(code)) return false;
   const runs = (code.match(/\d+/g) ?? []).length;
   if (runs >= 2) return true;
   if (/^[a-z]{1,2}\d{3,}$/i.test(code)) return true;
   return /^[a-z]{2,5}\d{1,4}[a-z]{2,}$/i.test(code);
+}
+
+/** A code that is really a size: two figures joined by an x ("180x200",
+ *  "11x14.5"). A furniture feed prints the size in its model field, and as a
+ *  catalog-wide identity it folds a bed frame, a mattress and a bedroom set
+ *  of that size onto one card. */
+export function isDimensionCode(value: string): boolean {
+  return /^\d+(?:\.\d+)?\s*[x×]\s*\d+(?:\.\d+)?$/i.test(value.trim());
 }
 
 /**
@@ -154,6 +162,9 @@ export function extractIdentities(raw: {
   for (const identity of raw.identities ?? []) {
     const normalized = normalizeIdentity(identity.kind, identity.value);
     if (!normalized) continue;
+    // A size in the feed's model field is not a model: the family/variant
+    // tuple already carries it, and every same-size product would fold.
+    if (identity.kind === "model" && isDimensionCode(identity.value)) continue;
     identities.push({
       kind: identity.kind,
       value: identity.value.trim(),
