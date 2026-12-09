@@ -691,16 +691,6 @@ const IMAGE_CHALLENGE_WAIT_MS = 10_000;
  *  path instead of holding it indefinitely. */
 const IMAGE_QUICK_FETCH_MS = 2_500;
 
-/** One image navigation's budget. A photo that answers answers in a few
- *  seconds; a stalled store egress should hand the slot back to the retry
- *  queue instead of pinning it for 30 s and then reloading for another 30 s. */
-const IMAGE_NAVIGATION_TIMEOUT_MS = 15_000;
-
-/** A WAF block ("Sorry, you have been blocked") is final for this attempt:
- *  waiting for a challenge to clear and reloading cannot satisfy it. A JS
- *  challenge ("Just a moment") is the one that clears by waiting. */
-const HARD_BLOCK = /Attention Required|Sorry, you have been blocked/i;
-
 /** Wait until the document is no longer the block/challenge shell. An image
  *  document has no title; the challenge shell keeps one until it is solved.
  *  The title is checked before the first pause: a direct image document is
@@ -812,15 +802,8 @@ export async function headlessImageBytes(
           new Promise<null>((resolve) => setTimeout(() => resolve(null), IMAGE_QUICK_FETCH_MS)),
         ]);
         if (quick && quick.contentType.startsWith("image/")) return quick;
-        const response = await page
-          .goto(url, { waitUntil: "domcontentloaded", timeout: IMAGE_NAVIGATION_TIMEOUT_MS })
-          .catch(() => null);
-        if (!response) return null;
+        const response = await page.goto(url, { waitUntil: "domcontentloaded", timeout: 30_000 });
         navigationsSinceRecycle += 1;
-        // A WAF block page is final: waiting for a challenge that is not there
-        // and reloading only buys two more budgets. Hand the slot back so the
-        // row is retried later instead of holding a page for a minute.
-        if (HARD_BLOCK.test(await page.title().catch(() => ""))) return null;
         // The image path may answer Cloudflare's JS challenge first; give the
         // browser the time it needs to solve it, then ask for the bytes.
         await waitForImageDocument(page, IMAGE_CHALLENGE_WAIT_MS);
@@ -828,10 +811,7 @@ export async function headlessImageBytes(
         if (first) return first;
         // The challenge can clear just after the wait; one reload asks again
         // with the cookie it earned.
-        const retry = await page
-          .goto(url, { waitUntil: "domcontentloaded", timeout: IMAGE_NAVIGATION_TIMEOUT_MS })
-          .catch(() => null);
-        if (!retry) return null;
+        const retry = await page.goto(url, { waitUntil: "domcontentloaded", timeout: 30_000 });
         navigationsSinceRecycle += 1;
         await waitForImageDocument(page, IMAGE_CHALLENGE_WAIT_MS);
         return await readImageFromPage(page, retry, url);
