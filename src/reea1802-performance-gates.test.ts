@@ -23,7 +23,7 @@ describe("REEA-1802 mobile LCP and catalog cache gates", () => {
     expect(deployAt).toBeGreaterThan(checksAt);
     const gate = workflow.slice(checksAt, deployAt);
     expect(gate).toContain("- name: lcp");
-    expect(gate).toContain("run: npm run lcp");
+    expect(gate).toContain("npm run lcp");
     // The deploy job needs the whole matrix green, so a red LCP leg never
     // reaches the box.
     expect(workflow).toContain("needs.checks.result == 'success'");

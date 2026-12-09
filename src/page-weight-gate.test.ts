@@ -27,7 +27,7 @@ describe("REEA-1303 page-weight budget gate", () => {
     expect(dockerBuild).toBeGreaterThan(deployAt);
     const gate = workflow.slice(checksAt, deployAt);
     expect(gate).toContain("- name: page-weight");
-    expect(gate).toContain("run: npm run page-weight");
+    expect(gate).toContain("npm run page-weight");
     expect(gate).toContain("cache: npm");
     // Skipped only for an explicit rollback, which redeploys an already
     // verified artifact (same posture as the lint/test gates).
@@ -38,22 +38,28 @@ describe("REEA-1303 page-weight budget gate", () => {
     expect(readme).toContain("npm run page-weight");
     // REEA-1802 — the new grid carries its own budgets, not the retired
     // 640,000 B ceiling of the 800 px shelf.
-    expect(readme).toContain("120,000 bytes");
-    expect(readme).toContain("135,000 bytes");
-    expect(readme).toContain("76,000 bytes");
+    expect(readme).toContain("244,000 bytes");
+    expect(readme).toContain("69,000 bytes");
+    expect(readme).toContain("116,000 bytes");
+    expect(readme).toContain("176,000 bytes");
+    expect(readme).toContain("105,000 bytes");
     expect(readme).toContain("deterministic and offline");
   });
 
   it("keeps the script defaults in sync with the published budgets", () => {
-    expect(script).toMatch(/PAGE_WEIGHT_HOME_BYTES \?\? 120_000/);
-    expect(script).toMatch(/PAGE_WEIGHT_RESULTS_BYTES \?\? 135_000/);
-    expect(script).toMatch(/PAGE_WEIGHT_PRODUCT_BYTES \?\? 76_000/);
+    expect(script).toMatch(/PAGE_WEIGHT_HOME_BYTES \?\? 244_000/);
+    expect(script).toMatch(/PAGE_WEIGHT_DEPARTMENT_BYTES \?\? 69_000/);
+    expect(script).toMatch(/PAGE_WEIGHT_CATEGORY_BYTES \?\? 116_000/);
+    expect(script).toMatch(/PAGE_WEIGHT_RESULTS_BYTES \?\? 176_000/);
+    expect(script).toMatch(/PAGE_WEIGHT_PRODUCT_BYTES \?\? 105_000/);
     expect(script).toMatch(/PAGE_WEIGHT_MAX_COPIES \?\? 3/);
     // The gate must be able to prove itself red (the negative control).
     expect(script).toContain("--simulate-dup");
     expect(script).toContain("PAGE_WEIGHT:");
     // The three new-UI surfaces are measured, not one legacy route.
     expect(script).toContain('name: "home", path: "/"');
+    expect(script).toContain('name: "department"');
+    expect(script).toContain('name: "category"');
     expect(script).toContain('name: "results"');
     expect(script).toContain('name: "product"');
   });

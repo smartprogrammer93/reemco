@@ -68,6 +68,26 @@ jobs:
     # old commit (measured 03:02:17Z–03:22:33Z). 40 leaves room for the suite
     # to finish; the deploy job keeps its own timeout.
     timeout-minutes: 40
+    # REEA-1896 — the page-weight and LCP gates measure the pages as served,
+    # against a seeded ~2,000-product catalog (scripts/fixtures/gate-catalog.sql.gz)
+    # restored into this disposable Postgres. Without it they measured the empty
+    # catalog's states and the real documents were 1.8-2.9x their budgets.
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: reemco_gate
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d reemco_gate"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 12
+    env:
+      GATE_DATABASE_URL: postgres://postgres:postgres@127.0.0.1:5432/reemco_gate
     strategy:
       fail-fast: false
       matrix:
@@ -79,12 +99,16 @@ jobs:
           - name: test
             run: NODE_ENV=test KV_REST_API_URL= KV_REST_API_TOKEN= npm run test
           - name: page-weight
-            run: npm run page-weight
+            run: |
+              DATABASE_URL="$GATE_DATABASE_URL" node scripts/gate-catalog.mjs
+              DATABASE_URL="$GATE_DATABASE_URL" npm run page-weight
           # REEA-1802 — the paint number, not just the document bytes. The gate
           # builds the app, serves it with the committed offline fixture and
-          # loads the three new-UI surfaces at 375x812 under Fast 4G + 4x CPU.
+          # loads the shopper surfaces at 375x812 under Fast 4G + 4x CPU.
           - name: lcp
-            run: npm run lcp
+            run: |
+              DATABASE_URL="$GATE_DATABASE_URL" node scripts/gate-catalog.mjs
+              DATABASE_URL="$GATE_DATABASE_URL" npm run lcp
           # Boot the ingest worker the way production runs it: plain `node`
           # with type stripping, no bundler. With DATABASE_URL unset it must
           # reach the "DATABASE_URL is not set" fatal — that only happens after
