@@ -1,8 +1,9 @@
 import { T, langOf } from "./strings.js";
 import { home, results, product, category, deals, components } from "./screens.js";
 import { storesPage } from "./stores-page.js";
+import { photosPage } from "./photos-page.js";
 
-const screens = { home, results, product, category, deals, components, stores: (lang) => storesPage(lang) };
+const screens = { home, results, product, category, deals, components, stores: (lang) => storesPage(lang), photos: (lang) => photosPage(lang) };
 const params = new URLSearchParams(location.search);
 const screen = params.get("screen") || "home";
 const lang = langOf(params.get("lang"));

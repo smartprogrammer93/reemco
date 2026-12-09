@@ -268,5 +268,59 @@
     "file": "stores-1440-ar-dark.png",
     "height": 4535,
     "scrollWidth": 1440
+  },
+  {
+    "screen": "photos",
+    "lang": "en",
+    "width": 390,
+    "theme": "light",
+    "file": "photos-390-en.png",
+    "height": 4768,
+    "scrollWidth": 390
+  },
+  {
+    "screen": "photos",
+    "lang": "en",
+    "width": 1440,
+    "theme": "light",
+    "file": "photos-1440-en.png",
+    "height": 3021,
+    "scrollWidth": 1440
+  },
+  {
+    "screen": "photos",
+    "lang": "en",
+    "width": 1440,
+    "theme": "dark",
+    "file": "photos-1440-en-dark.png",
+    "height": 3021,
+    "scrollWidth": 1440
+  },
+  {
+    "screen": "photos",
+    "lang": "ar",
+    "width": 390,
+    "theme": "light",
+    "file": "photos-390-ar.png",
+    "height": 4575,
+    "scrollWidth": 390
+  },
+  {
+    "screen": "photos",
+    "lang": "ar",
+    "width": 1440,
+    "theme": "light",
+    "file": "photos-1440-ar.png",
+    "height": 2959,
+    "scrollWidth": 1440
+  },
+  {
+    "screen": "photos",
+    "lang": "ar",
+    "width": 1440,
+    "theme": "dark",
+    "file": "photos-1440-ar-dark.png",
+    "height": 2959,
+    "scrollWidth": 1440
   }
 ]

@@ -26,12 +26,12 @@ const pick = (flag, fallback) => {
 };
 const only = (pick("--only", "") || "").split(",").filter(Boolean);
 const outDir = path.resolve(here, pick("--out", "png"));
-const screens = ["home", "results", "product", "category", "deals", "components", "stores"];
+const screens = ["home", "results", "product", "category", "deals", "components", "stores", "photos"];
 const langs = ["en", "ar"];
 const baseWidths = [375, 1440];
 const themes = ["light", "dark"];
 
-const types = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".svg": "image/svg+xml", ".woff2": "font/woff2", ".png": "image/png", ".json": "application/json" };
+const types = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".svg": "image/svg+xml", ".woff2": "font/woff2", ".png": "image/png", ".webp": "image/webp", ".json": "application/json" };
 const server = createServer(async (req, res) => {
   try {
     const rel = decodeURIComponent(req.url.split("?")[0]);
@@ -56,11 +56,11 @@ const manifest = [];
 for (const screen of screens) {
   if (only.length && !only.includes(screen)) continue;
   for (const lang of langs) {
-    const widths = screen === "stores" ? [390, 1440] : baseWidths;
+    const widths = screen === "stores" || screen === "photos" ? [390, 1440] : baseWidths;
     for (const width of widths) {
       for (const theme of themes) {
         if (screen === "components" && width === 375) continue;
-        if (theme === "dark" && !((screen === "home" || screen === "stores") && width === 1440)) continue;
+        if (theme === "dark" && !((screen === "home" || screen === "stores" || screen === "photos") && width === 1440)) continue;
         const page = await browser.newPage({
           viewport: { width, height: 900 },
           deviceScaleFactor: width <= 390 ? 2 : 1,
