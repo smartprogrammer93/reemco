@@ -420,8 +420,7 @@ the lane fails with `kw egress unreachable` — it never silently falls back to
 the box IP.
 
 Opted in today, from this map: **Home Centre, Next Store, noon Kuwait, ACE
-Hardware, Boutiqaat**. Sephora KW is class (c) and opts in when its module
-lands. Alpha Store, stc and Zain stay direct.
+Hardware, Boutiqaat, Sephora KW**. Alpha Store, stc and Zain stay direct.
 
 **Allowlist additions requested from the board** (from the 2026-12-08 Phase 5
 box probe): `jysk.com.kw`, `splashfashions.com`, `centrepointstores.com`,
@@ -499,26 +498,33 @@ excluded even though they deliver to Kuwait and quote KWD. None is fetched.
   scheduler stops fetching it; the module and fixtures stay for a later
   re-admission.
 
-### REEA-1865 scope — Kuwait-only candidates not yet built
+### REEA-1865 — the three new Kuwait stores (built 2026-12-08)
 
 The board narrowed REEA-1865 to these three stores on 2026-12-08. Each sells
-from inside Kuwait (a Kuwait storefront in KWD, stock delivered from Kuwait) and
-is class (a) or (b) in the egress map above, so each needs only a module:
+from inside Kuwait (a Kuwait storefront in KWD, stock delivered from Kuwait).
+All three now have a module behind `RetailerSource`, live fixtures and parse
+tests; this is the access method each declares:
 
-- **Sephora Kuwait** (`sephora.me/kw-en`): a Kuwait storefront on Salesforce
-  Commerce. Plain clients get **HTTP 403** from Akamai on every egress, and
-  `/robots.txt` is 403 too; the hardened browser through the Kuwait egress
-  reads it (**200**, 3.7 MB), so it is class (c) and declares `egress: "kw"`.
-- **stc device shop** (`stc.com.kw/en/devices`): class (b) — the hardened
-  browser reads the React shell directly from the box (**200**, 674 KB). The
-  served HTML carries no price and no JSON-LD, so the price comes from the
-  shop's own device API or embedded state, not from the markup.
-- **Zain device shop** (`zain.com/kw/en/shop`): class (b) — a **307** to a
-  "Javascript is required" page. The browser follows it, and the served HTML
-  carries no price and no JSON-LD, so the price comes from the shop's own API
-  after the redirect.
+| Store | Egress | Access method | Source kind |
+|---|---|---|---|
+| Sephora Kuwait `sephora.me/kw-en` | `egress: "kw"` | Kuwait product sitemap (`sitemap/en-KW/catalog/productSlugsCO-en_KW-*.xml`) → hardened browser per product page → schema.org Product record (KWD price, availability, photo, brand, department). The daily sweep reads a bounded 300-product head; the hourly top-SKU refresh re-reads individual offers. | sitemap |
+| stc device shop `stc.com.kw/en/devices` | direct | hardened browser once for the Akamai clearance cookie → `POST /api/client-cred` for the gateway bearer token → `dig-estoreAllDevices` JSON (90 devices, 67 priced) → `b2cSC_getProductDetailPage` per model for each storage's cash price, stock, photos and SKU. Images replay the same clearance cookie. | platform_api |
+| Zain device shop `zain.com/kw/en/shop` | direct | `sitemap_new.xml` → product page with the shop's session cookie (the portlet's `cpDefinitionId`, `p_auth` and availability map) → `productOptions` for storage/colour → `checkCPInstance` for the cash price, SKU, MPN and GTIN. | sitemap |
 
-The rest of the Kuwait-only candidates, for the gap to the 30-store target:
+The three modules are registered in `src/lib/retailers/registry.ts`; the
+click-out allowlist in `src/lib/go.ts` now carries `sephora.me`, `stc.com.kw`
+and `zain.com`.
+
+Robots: Zain's `robots.txt` allows all and names its sitemap; Sephora's
+`robots.txt` is readable (200) and allows the product paths; stc's
+`robots.txt` answers the box with a 403, so the polite fetcher treats it as
+"no rules" and the store is paced at 20 requests/min with a 3 s gap.
+
+Sephora's ~18k SKU sitemap is why the sweep is capped: a browser page per SKU
+would take most of a day and starve the other browser-tier lanes. The cap is
+documented in the module; the hourly refresh keeps the top SKUs fresh.
+
+The rest of the Kuwait-only candidates, for the gap beyond 30 stores:
 - **Co-ops**: fragmented per society; the MOCI price list is the reference, not
   a storefront.
 - **Samsung Official Store KW**: the storefront identity is unclear
@@ -641,7 +647,7 @@ sweep.
 | 2 | Oscar (Royal Pharmacy online) | Royal Pharmacy Kuwait chain; KWD, free delivery in Kuwait | oscarintkw.com | ~12,000 products (24 sitemap files, 12 unique product sitemaps × ~1,000; the `/en/` set repeats the same product IDs) | Shopify `/products.json` (paced; first touch answered 429) + sitemap | KW 200; Box 200 plain | Cheapest new beauty/pharmacy source; Shopify JSON in KWD |
 | 3 | Al-Mutawa Pharmacies | Kuwait pharmacy chain; product JSON-LD `priceCurrency: KWD` (4.20), Kuwait delivery copy | almutawaph.com.kw | ~5,000 products (2,216 product URLs of 10,328 sitemap URLs) | Magento sitemap + product JSON-LD | KW 200; Box 405 Human Verification — needs KW egress | Same Magento shape as JYSK |
 | 4 | Basharacare | Magento store group "Kuwait Store", base currency KWD, Kuwait website; COD and Apple Pay | basharacare.com/en_kw | ~10,000 products (12 google sitemaps) | sitemap + product JSON-LD | KW 200; Box 200 plain | Cloudflare edge, but plain fetch answered 200 from Kuwait |
-| 5 | Sephora Kuwait | Kuwait storefront; KWD | sephora.me/kw-en | large | rendered pages | KW 403 plain and browser (Akamai); Box 403 | Blocked on both egresses; re-check at launch |
+| 5 | Sephora Kuwait | Kuwait storefront; KWD | sephora.me/kw-en | large | rendered pages | KW 403 plain and browser (Akamai); Box 403 | Built: KW-egress browser reads the product JSON-LD |
 | 6 | Bloomingdale's Kuwait | also carries the beauty hall | bloomingdales.com.kw | part of the ~90,000 | sitemap + product page JSON-LD | KW 200; Box 200 plain | Same sweep as Fashion |
 | 7 | The Body Shop Kuwait | Kuwait storefront; KWD | thebodyshop.com.kw | unknown | rendered pages | KW 522 (origin timeout); Box no response (000) — origin down | Blocked — origin is down; re-check |
 | — | Bath & Body Works, Chicbom | already ingested (1,171 and 4,763 offers) | — | — | — | — | Count toward the target |

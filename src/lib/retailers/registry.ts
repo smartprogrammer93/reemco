@@ -13,7 +13,8 @@
  * Wave 3: Boutiqaat (its storefront payload), Bath & Body Works Kuwait (its
  * storefront Algolia index) and Chicbom (a Kuwait beauty Shopify storefront
  * carrying the Huda Beauty line) are the Kuwait storefronts this wave can read
- * politely; the rest are documented blocks in docs/retailers.md.
+ * politely; the rest are documented blocks in docs/retailers.md. R3.3 adds
+ * Sephora Kuwait, the stc device shop and the Zain device shop.
  */
 import type { RetailerSource } from "@/lib/retailers/types";
 import { aceHardwareSource } from "@/lib/retailers/ace-hardware/source";
@@ -35,12 +36,15 @@ import { nextStoreSource } from "@/lib/retailers/next-store/source";
 import { noonKuwaitSource } from "@/lib/retailers/noon-kw/source";
 import { ooredooSource } from "@/lib/retailers/ooredoo/source";
 import { quadraSource } from "@/lib/retailers/quadra/source";
+import { sephoraKuwaitSource } from "@/lib/retailers/sephora-kw/source";
+import { stcKuwaitSource } from "@/lib/retailers/stc-kw/source";
 import { sultanCenterSource } from "@/lib/retailers/sultan-center/source";
 import { switchSource } from "@/lib/retailers/switch/source";
 import { taw9eelSource } from "@/lib/retailers/taw9eel/source";
 import { ubuyKuwaitSource } from "@/lib/retailers/ubuy-kw/source";
 import { wibiSource } from "@/lib/retailers/wibi/source";
 import { xciteSource } from "@/lib/retailers/xcite/source";
+import { zainKuwaitSource } from "@/lib/retailers/zain-kw/source";
 import { zayoomSource } from "@/lib/retailers/zayoom/source";
 
 export const RETAILER_SOURCES: Record<string, RetailerSource> = {
@@ -63,12 +67,15 @@ export const RETAILER_SOURCES: Record<string, RetailerSource> = {
   [noonKuwaitSource.slug]: noonKuwaitSource,
   [ooredooSource.slug]: ooredooSource,
   [quadraSource.slug]: quadraSource,
+  [sephoraKuwaitSource.slug]: sephoraKuwaitSource,
+  [stcKuwaitSource.slug]: stcKuwaitSource,
   [sultanCenterSource.slug]: sultanCenterSource,
   [switchSource.slug]: switchSource,
   [taw9eelSource.slug]: taw9eelSource,
   [ubuyKuwaitSource.slug]: ubuyKuwaitSource,
   [wibiSource.slug]: wibiSource,
   [xciteSource.slug]: xciteSource,
+  [zainKuwaitSource.slug]: zainKuwaitSource,
   [zayoomSource.slug]: zayoomSource,
 };
 

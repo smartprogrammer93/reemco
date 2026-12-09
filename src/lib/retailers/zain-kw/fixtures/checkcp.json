@@ -1,0 +1,209 @@
+[
+  {
+    "size": "256gb",
+    "color": "c0c0c0",
+    "status": 200,
+    "j": {
+      "gtin": "",
+      "purchasable": true,
+      "sampleFile": "",
+      "backOrderAllowed": true,
+      "availabilityEstimate": "",
+      "cpInstanceId": "75469277",
+      "manufacturerPartNumber": "MG854AH/A",
+      "price": "KD  349.9",
+      "subscriptionInfo": "",
+      "success": true,
+      "deliverySubscriptionInfo": "",
+      "cpInstanceExist": true,
+      "sku": "iPhone 17 Pro 256GB Silver",
+      "prices": {
+        "price": "KD  349.9"
+      }
+    }
+  },
+  {
+    "size": "256gb",
+    "color": "1b214d",
+    "status": 200,
+    "j": {
+      "gtin": "",
+      "purchasable": true,
+      "sampleFile": "",
+      "backOrderAllowed": true,
+      "availabilityEstimate": "",
+      "cpInstanceId": "75469287",
+      "manufacturerPartNumber": "MG874AH/A",
+      "price": "KD  349.9",
+      "subscriptionInfo": "",
+      "success": true,
+      "deliverySubscriptionInfo": "",
+      "cpInstanceExist": true,
+      "sku": "iPhone 17 Pro 256GB Deep Blue",
+      "prices": {
+        "price": "KD  349.9"
+      }
+    }
+  },
+  {
+    "size": "256gb",
+    "color": "f26624",
+    "status": 200,
+    "j": {
+      "gtin": "",
+      "purchasable": true,
+      "sampleFile": "",
+      "backOrderAllowed": true,
+      "availabilityEstimate": "",
+      "cpInstanceId": "75469282",
+      "manufacturerPartNumber": "MG864AH/A",
+      "price": "KD  349.9",
+      "subscriptionInfo": "",
+      "success": true,
+      "deliverySubscriptionInfo": "",
+      "cpInstanceExist": true,
+      "sku": "iPhone 17 Pro 256GB Cosmic Orange",
+      "prices": {
+        "price": "KD  349.9"
+      }
+    }
+  },
+  {
+    "size": "512gb",
+    "color": "c0c0c0",
+    "status": 200,
+    "j": {
+      "gtin": "",
+      "purchasable": true,
+      "sampleFile": "",
+      "backOrderAllowed": true,
+      "availabilityEstimate": "",
+      "cpInstanceId": "75469292",
+      "manufacturerPartNumber": "MG894AH/A",
+      "price": "KD  424.9",
+      "subscriptionInfo": "",
+      "success": true,
+      "deliverySubscriptionInfo": "",
+      "cpInstanceExist": true,
+      "sku": "iPhone 17 Pro 512GB Silver",
+      "prices": {
+        "price": "KD  424.9"
+      }
+    }
+  },
+  {
+    "size": "512gb",
+    "color": "1b214d",
+    "status": 200,
+    "j": {
+      "gtin": "",
+      "purchasable": true,
+      "sampleFile": "",
+      "backOrderAllowed": true,
+      "availabilityEstimate": "",
+      "cpInstanceId": "75469302",
+      "manufacturerPartNumber": "MG8C4AH/A",
+      "price": "KD  424.9",
+      "subscriptionInfo": "",
+      "success": true,
+      "deliverySubscriptionInfo": "",
+      "cpInstanceExist": true,
+      "sku": "iPhone 17 Pro 512GB Deep Blue",
+      "prices": {
+        "price": "KD  424.9"
+      }
+    }
+  },
+  {
+    "size": "512gb",
+    "color": "f26624",
+    "status": 200,
+    "j": {
+      "gtin": "",
+      "purchasable": true,
+      "sampleFile": "",
+      "backOrderAllowed": true,
+      "availabilityEstimate": "",
+      "cpInstanceId": "75469297",
+      "manufacturerPartNumber": "MG8A4AH/A",
+      "price": "KD  424.9",
+      "subscriptionInfo": "",
+      "success": true,
+      "deliverySubscriptionInfo": "",
+      "cpInstanceExist": true,
+      "sku": "iPhone 17 Pro 512GB Cosmic Orange",
+      "prices": {
+        "price": "KD  424.9"
+      }
+    }
+  },
+  {
+    "size": "1tb",
+    "color": "c0c0c0",
+    "status": 200,
+    "j": {
+      "gtin": "",
+      "purchasable": true,
+      "sampleFile": "",
+      "backOrderAllowed": true,
+      "availabilityEstimate": "",
+      "cpInstanceId": "75469307",
+      "manufacturerPartNumber": "MG8D4AH/A",
+      "price": "KD  539.9",
+      "subscriptionInfo": "",
+      "success": true,
+      "deliverySubscriptionInfo": "",
+      "cpInstanceExist": true,
+      "sku": "iPhone 17 Pro 1TB Silver",
+      "prices": {
+        "price": "KD  539.9"
+      }
+    }
+  },
+  {
+    "size": "1tb",
+    "color": "1b214d",
+    "status": 200,
+    "j": {
+      "gtin": "",
+      "purchasable": true,
+      "sampleFile": "",
+      "backOrderAllowed": true,
+      "availabilityEstimate": "",
+      "cpInstanceId": "75469317",
+      "manufacturerPartNumber": "MG8F4AH/A",
+      "price": "KD  539.9",
+      "subscriptionInfo": "",
+      "success": true,
+      "deliverySubscriptionInfo": "",
+      "cpInstanceExist": true,
+      "sku": "iPhone 17 Pro 1TB Deep Blue",
+      "prices": {
+        "price": "KD  539.9"
+      }
+    }
+  },
+  {
+    "size": "1tb",
+    "color": "f26624",
+    "status": 200,
+    "j": {
+      "gtin": "",
+      "purchasable": true,
+      "sampleFile": "",
+      "backOrderAllowed": true,
+      "availabilityEstimate": "",
+      "cpInstanceId": "75469312",
+      "manufacturerPartNumber": "MG8E4AH/A",
+      "price": "KD  539.9",
+      "subscriptionInfo": "",
+      "success": true,
+      "deliverySubscriptionInfo": "",
+      "cpInstanceExist": true,
+      "sku": "iPhone 17 Pro 1TB Cosmic Orange",
+      "prices": {
+        "price": "KD  539.9"
+      }
+    }
+  }
+]

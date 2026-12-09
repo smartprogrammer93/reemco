@@ -125,7 +125,7 @@ describe("Kuwait egress opt-in", () => {
       .filter((source) => source.egress === "kw")
       .map((source) => source.slug)
       .sort();
-    expect(optedIn).toEqual(["ace-hardware", "boutiqaat", "home-centre", "next-store", "noon-kw"]);
+    expect(optedIn).toEqual(["ace-hardware", "boutiqaat", "home-centre", "next-store", "noon-kw", "sephora-kw"]);
     // Alpha Store answers the box's own address, so it must stay direct.
     expect(sourceFor("alpha-store")?.egress).toBeUndefined();
   });

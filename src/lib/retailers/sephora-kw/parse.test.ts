@@ -1,0 +1,57 @@
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import { describe, expect, it } from "vitest";
+import { parseSephoraProductPage, sephoraCategorySlug, sephoraSku } from "@/lib/retailers/sephora-kw/parse";
+
+function fixture(name: string): string {
+  return readFileSync(join(process.cwd(), "src/lib/retailers/sephora-kw/fixtures", name), "utf8");
+}
+
+const fetchedAt = new Date("2026-12-08T23:50:00Z");
+
+describe("Sephora Kuwait parse", () => {
+  it("reads the product's KWD price, availability, brand, photo and department", () => {
+    const sourceUrl = "https://www.sephora.me/kw-en/p/honey-gloss-ceramide-therapy-hair-mask/P10061523";
+    const item = parseSephoraProductPage(fixture("product.html"), sourceUrl, fetchedAt);
+    expect(item).not.toBeNull();
+    expect(item?.title).toBe("Honey Gloss Ceramide Therapy Hair Mask");
+    expect(item?.priceKwd).toBe("8.000");
+    expect(item?.brand).toBe("Gisou");
+    expect(item?.inStock).toBe(true);
+    expect(item?.sourceUrl).toBe(sourceUrl);
+    expect(item?.imageUrls[0]).toContain("bkwk-prd.my.commercecloud.salesforce.com");
+    expect(item?.categorySlug).toBe("hair-mask");
+    expect(item?.fetchedAt.toISOString()).toBe("2026-12-08T23:50:00.000Z");
+  });
+
+  it("records the store's own product id as a retailer-scoped identity", () => {
+    const sourceUrl = "https://www.sephora.me/kw-en/p/honey-gloss-ceramide-therapy-hair-mask/P10061523";
+    const item = parseSephoraProductPage(fixture("product.html"), sourceUrl, fetchedAt);
+    expect(item?.externalId).toBe("P10061523");
+    expect(item?.identities).toContainEqual({ kind: "sku", value: "P10061523", scope: "retailer" });
+    expect(sephoraSku(sourceUrl)).toBe("P10061523");
+  });
+
+  it("reads a second product with a decimal KWD price and a different department", () => {
+    const sourceUrl = "https://www.sephora.me/kw-en/p/dyson-airwrap-i-d-multi-styler-in-red-velvet-gold/P10061672";
+    const item = parseSephoraProductPage(fixture("product-dyson.html"), sourceUrl, fetchedAt);
+    expect(item?.title).toBe("Dyson Airwrap i.d. Multi-Styler in Red Velvet/Gold");
+    expect(item?.priceKwd).toBe("193.250");
+    expect(item?.brand).toBe("Dyson");
+    expect(item?.categorySlug).toBe("straightener-curler");
+    expect(item?.imageUrls.length).toBeGreaterThan(0);
+  });
+
+  it("returns null when the page has no Product record or no KWD price", () => {
+    expect(parseSephoraProductPage("<html></html>", "https://www.sephora.me/kw-en/p/x/P1", fetchedAt)).toBeNull();
+    const noPrice = `<script type="application/ld+json">{"@type":"Product","name":"X","offers":{"priceCurrency":"KWD","price":0}}</script>`;
+    expect(parseSephoraProductPage(noPrice, "https://www.sephora.me/kw-en/p/x/P1", fetchedAt)).toBeNull();
+    const otherCurrency = `<script type="application/ld+json">{"@type":"Product","name":"X","offers":{"priceCurrency":"AED","price":10}}</script>`;
+    expect(parseSephoraProductPage(otherCurrency, "https://www.sephora.me/kw-en/p/x/P1", fetchedAt)).toBeNull();
+  });
+
+  it("maps the breadcrumb's department to a catalog slug", () => {
+    expect(sephoraCategorySlug([{ "@type": "BreadcrumbList", itemListElement: [{ name: "Hair" }, { name: "Hair Mask" }] }])).toBe("hair-mask");
+    expect(sephoraCategorySlug([])).toBeUndefined();
+  });
+});
