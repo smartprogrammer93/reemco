@@ -148,6 +148,66 @@ function isSpecTail(value: string): boolean {
   return SPEC_TAIL_RE.test(value);
 }
 
+const STORAGE_TOKEN_RE = /(\d+(?:[.,]\d+)?)\s?(GB|TB)\b/gi;
+const UNIT_OR_CONNECTIVITY_RE =
+  /^(?:gb|tb|inch|in|cm|mm|ml|l|kg|g|hz|ghz|mhz|w|kw|v|mp|mah|pcs|pack|ram|rom|oled|led|lcd|uhd|hd|fhd|qhd|5g|4g|3g|lte|nfc|gps|usb|type-?c|lightning|wi-?fi|bluetooth|esim|phone|smartphone|mobile|laptop|tablet|tv|monitor|camera|printer|headphone|earbud|speaker|watch|vacuum|kitchen)$/i;
+/** Only a measurement unit makes a preceding number a spec; a connectivity
+ *  token does not ("Redmi Note 13 4G" keeps its model number). */
+const MEASUREMENT_UNIT_RE = /^(?:gb|tb|inch|in|cm|mm|ml|l|kg|g|hz|ghz|mhz|w|kw|v|mp|mah|pcs|pack)$/i;
+const COLOUR_RE =
+  /^(?:black|white|silver|grey|gray|gold|blue|red|green|pink|purple|violet|cobalt|titanium|beige|brown|orange|yellow|navy|midnight|starlight|graphite|natural|teal|maroon|cream|ivory|desert)$/i;
+
+/** Whether the token at `i` starts the attribute list, not the model name. */
+function isModelBoundarySpec(tokens: string[], i: number): boolean {
+  const token = tokens[i].replace(/[,;:]+$/, "");
+  if (UNIT_OR_CONNECTIVITY_RE.test(token) || COLOUR_RE.test(token)) return true;
+  if (/^\d+(?:\.\d+)?["'″]$/.test(token)) return true;
+  return (
+    /^\d+(?:\.\d+)?$/.test(token) &&
+    i + 1 < tokens.length &&
+    MEASUREMENT_UNIT_RE.test(tokens[i + 1].replace(/[,;:]+$/, ""))
+  );
+}
+
+/**
+ * A space-separated attribute list ("Apple iPhone 17 Pro 256 GB 12 GB RAM
+ * 6.3 inch ESIM") is the third feed shape. Keep the model tokens before the
+ * first attribute and the LARGEST capacity token (so 512 GB storage wins over
+ * 12 GB RAM), and drop the rest. Returns the input unchanged when there is no
+ * capacity token or the model would be shorter than two words.
+ */
+function stripToModelAndStorage(value: string): string {
+  const matches = [...value.matchAll(STORAGE_TOKEN_RE)];
+  if (matches.length === 0) return value;
+  let best: RegExpExecArray | null = null;
+  let bestGb = -1;
+  for (const match of matches) {
+    const amount = Number(match[1].replace(",", "."));
+    const gb = /tb/i.test(match[2]) ? amount * 1024 : amount;
+    if (gb > bestGb) {
+      bestGb = gb;
+      best = match;
+    }
+  }
+  if (!best || best.index === undefined) return value;
+  const prefixRaw = value
+    .slice(0, best.index)
+    .replace(/[\s,;:\-–—]+$/, "")
+    .trim();
+  if (prefixRaw === "") return value;
+  const tokens = prefixRaw.split(/\s+/);
+  let cut = tokens.length;
+  for (let i = 0; i < tokens.length; i += 1) {
+    if (isModelBoundarySpec(tokens, i)) {
+      cut = i;
+      break;
+    }
+  }
+  const prefix = tokens.slice(0, cut).join(" ").replace(/[\s,;:\-–—]+$/, "").trim();
+  if (prefix.split(/\s+/).length < 2) return value;
+  return `${prefix} ${best[0]}`;
+}
+
 /**
  * Clean a card title down to brand + model + at most ONE key spec.
  *
@@ -192,6 +252,12 @@ export function displayCardTitle(raw: string): string {
 
   head = head.replace(/\s+/g, " ").trim();
   if (head === "") return cleaned;
+
+  // A space-separated attribute list ("Apple iPhone 17 Pro 256 GB 12 GB RAM
+  // 6.3 inch ESIM") has no dash or slash to split on. Keep the model and the
+  // largest capacity token, drop the rest. Parenthesised capacity is already a
+  // deliberate part of the identity, so it is left alone.
+  if (!head.includes("(")) head = stripToModelAndStorage(head);
 
   // Keep one key spec only when the identity head carries none. This is what
   // turns "Samsung Galaxy S26 Ultra" into "Samsung Galaxy S26 Ultra 256 GB"

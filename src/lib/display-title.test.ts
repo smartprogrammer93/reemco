@@ -106,8 +106,26 @@ describe("displayCardTitle — brand + model, no spec dump", () => {
     expect(displayCardTitle("Apple - iPhone 15")).toBe("Apple - iPhone 15");
     expect(displayCardTitle("Sony WH-1000XM5 | Black")).toBe("Sony WH-1000XM5 Black");
     expect(displayCardTitle("Xiaomi Redmi Note 13 4G 128GB")).toBe(
-      "Xiaomi Redmi Note 13 4G 128GB",
+      "Xiaomi Redmi Note 13 128GB",
     );
+  });
+
+  it("drops a space-separated attribute list and keeps the largest capacity", () => {
+    expect(
+      displayCardTitle("Apple iPhone 17 Pro 256 GB 12 GB RAM 6.3 inch ESIM"),
+    ).toBe("Apple iPhone 17 Pro 256 GB");
+    expect(
+      displayCardTitle("Apple iPhone 17 Pro Max 6.9 Inch 1 TB 5G Cosmic Orange"),
+    ).toBe("Apple iPhone 17 Pro Max 1 TB");
+    expect(displayCardTitle("Samsung Galaxy S26+ 512 GB 12 GB RAM Black")).toBe(
+      "Samsung Galaxy S26+ 512 GB",
+    );
+    expect(displayCardTitle('Honor X9D 5G Phone, 6.79", 256 GB, 12 GB')).toBe(
+      "Honor X9D 256 GB",
+    );
+    expect(
+      displayCardTitle("Apple iPhone 17 Pro Max 6.9 Inch 256 GB Blue - Japanese VR"),
+    ).toBe("Apple iPhone 17 Pro Max 256 GB");
   });
 
   it("cleans the Arabic attribute chain with the same rule", () => {
