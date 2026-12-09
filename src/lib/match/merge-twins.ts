@@ -25,6 +25,7 @@ export interface MergeTwinsOptions {
 interface TwinRow {
   id: string;
   title_en: string;
+  brand: string | null;
   family_key: string;
   offers: number;
   stores: number;
@@ -121,7 +122,7 @@ export async function mergeTitleTwins(
   // Every row is a candidate owner: a one-store twin has to be able to join a
   // row another store already shares, not only another one-store row.
   const { rows } = await db.query<TwinRow>(
-    `select p.id, p.title_en, p.family_key, count(*)::int as offers,
+    `select p.id, p.title_en, p.brand, p.family_key, count(*)::int as offers,
             count(distinct o.retailer_id)::int as stores
        from products p
        join offers o on o.product_id = p.id
@@ -136,7 +137,7 @@ export async function mergeTitleTwins(
   // the merge, so a different model line or a different colour stays apart.
   const attrsById = new Map<string, ReturnType<typeof matchAttributes>>();
   for (const row of rows) {
-    const attrs = matchAttributes(row.title_en);
+    const attrs = matchAttributes(row.title_en, row.brand ?? undefined);
     attrsById.set(row.id, attrs);
     const head = attrs.axes.modelLine.split(" ").slice(0, 2).join(" ");
     if (attrs.fields.brand === "" && head === "") continue;
@@ -153,7 +154,7 @@ export async function mergeTitleTwins(
     if (options.signal?.aborted) break;
     families += 1;
     list.sort((a, b) => b.stores - a.stores || b.offers - a.offers);
-    const attrs = list.map((row) => attrsById.get(row.id) ?? matchAttributes(row.title_en));
+    const attrs = list.map((row) => attrsById.get(row.id) ?? matchAttributes(row.title_en, row.brand ?? undefined));
     // A generic title ("Heinz Tomato Ketchup") states no axis, but its offers
     // do; the split pass separates those by capacity. Merging on the title
     // alone would fold them back, so the pair is refused when the offers'
@@ -168,7 +169,7 @@ export async function mergeTitleTwins(
     for (const row of offerAxes) {
       const axes = row.axes ?? {};
       const set = axesByProduct.get(row.product_id) ?? {};
-      for (const key of ["capacity", "storage", "model", "screen", "pack"]) {
+      for (const key of ["capacity", "storage", "model", "screen", "pack", "job", "count", "vendor"]) {
         const value = String(axes[key] ?? "");
         if (value === "") continue;
         set[key] = [...(set[key] ?? []), value];
@@ -179,7 +180,7 @@ export async function mergeTitleTwins(
     const axisCompatible = (aId: string, bId: string): boolean => {
       const a = axesByProduct.get(aId) ?? {};
       const b = axesByProduct.get(bId) ?? {};
-      for (const key of ["capacity", "storage", "model", "screen", "pack", "bundle"]) {
+      for (const key of ["capacity", "storage", "model", "screen", "pack", "bundle", "job", "count", "vendor"]) {
         if (new Set([...(a[key] ?? []), ...(b[key] ?? [])]).size > 1) return false;
       }
       return true;

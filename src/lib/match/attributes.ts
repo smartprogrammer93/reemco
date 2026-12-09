@@ -50,9 +50,9 @@ export interface MatchAttributes {
   axes: VariantAxes;
 }
 
-export function matchAttributes(title: string): MatchAttributes {
+export function matchAttributes(title: string, sourceBrand?: string): MatchAttributes {
   const fields = canonicalFields(matchableTitle(title));
-  const axes = variantAxesOf(title);
+  const axes = variantAxesOf(title, sourceBrand);
   return {
     title: matchableTitle(title),
     fields,
@@ -66,8 +66,8 @@ export function matchAttributes(title: string): MatchAttributes {
 
 /** The jsonb the catalog stores per offer for the capacity/model integrity
  *  check (`/api/catalog/audit`). */
-export function axesOf(title: string): Record<string, string | boolean> {
-  return axesEvidence(variantAxesOf(title));
+export function axesOf(title: string, sourceBrand?: string): Record<string, string | boolean> {
+  return axesEvidence(variantAxesOf(title, sourceBrand));
 }
 
 /**

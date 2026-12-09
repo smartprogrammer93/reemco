@@ -199,7 +199,7 @@ async function attachIdentities(
         if (ownerId && ownerId !== productId) {
           const ownerTitle = await productTitleOf(db, ownerId);
           if (ownerTitle) {
-            const ownerAttrs = matchAttributes(ownerTitle);
+            const ownerAttrs = matchAttributes(ownerTitle, (await productBrandOf(db, ownerId)) ?? undefined);
             if (identity.kind === "model") {
               if (joinBlock({ title: attrs.title }, { title: ownerTitle }) !== null) continue;
               if (variantAxesConflict(attrs.axes, ownerAttrs.axes)) continue;
@@ -369,6 +369,7 @@ export function identityConflictBlocks(
 interface CandidateRow {
   id: string;
   title_en: string;
+  brand: string | null;
   family_id: string | null;
 }
 
@@ -395,7 +396,7 @@ async function candidateRows(
   // iPhone family has dozens of colour/storage rows).
   if (attrs.variantKey !== "" && attrs.familyKey !== "") {
     const exact = await db.query<CandidateRow>(
-      `select id, title_en, family_id from products
+      `select id, title_en, family_id, brand from products
         where status = 'active' and family_key = $1 and variant_key = $2
           ${scopeClause("rebuild_version", options.rebuildVersion, 3)}
         order by popularity desc, created_at desc
@@ -410,7 +411,7 @@ async function candidateRows(
   // a variant below).
   if (attrs.familyKey !== "") {
     const family = await db.query<CandidateRow>(
-      `select id, title_en, family_id from products
+      `select id, title_en, family_id, brand from products
         where status = 'active' and family_key = $1
           ${scopeClause("rebuild_version", options.rebuildVersion, 2)}
         order by popularity desc, created_at desc
@@ -443,7 +444,7 @@ async function candidateRows(
   if (storage !== "") add("(storage = '' or storage = $?)", storage);
   if (options.rebuildVersion) add("rebuild_version = $?", options.rebuildVersion);
   const { rows } = await db.query<CandidateRow>(
-    `select id, title_en, family_id from products
+    `select id, title_en, family_id, brand from products
       where ${where.join(" and ")}
       order by popularity desc, created_at desc
       limit 120`,
@@ -594,6 +595,14 @@ async function productTitleOf(db: CatalogDb, productId: string): Promise<string 
   return rows[0]?.title_en ?? null;
 }
 
+async function productBrandOf(db: CatalogDb, productId: string): Promise<string | null> {
+  const { rows } = await db.query<{ brand: string | null }>(
+    "select brand from products where id = $1 and status = 'active'",
+    [productId],
+  );
+  return rows[0]?.brand ?? null;
+}
+
 async function familyIdOf(db: CatalogDb, productId: string): Promise<string | null> {
   const { rows } = await db.query<{ family_id: string | null }>(
     "select family_id from products where id = $1",
@@ -680,7 +689,7 @@ export async function resolveCatalogProduct(
 ): Promise<ResolveOutcome> {
   const adjudicator = options.adjudicator === undefined ? createLocalAdjudicator() : options.adjudicator;
   const identities = extractIdentities(raw);
-  const attrs = matchAttributes(raw.title);
+  const attrs = matchAttributes(raw.title, raw.brand);
   const categoryId = await resolveCategory(db, raw.categorySlug);
   let aliasBlocked = false;
 
@@ -690,7 +699,9 @@ export async function resolveCatalogProduct(
   const byIdentity = await findProductByIdentity(db, identities, options.rebuildVersion ?? null);
   if (byIdentity && byIdentity.kind !== "model") {
     const ownerTitle = await productTitleOf(db, byIdentity.productId);
-    const ownerAttrs = ownerTitle ? matchAttributes(ownerTitle) : null;
+    const ownerAttrs = ownerTitle
+      ? matchAttributes(ownerTitle, (await productBrandOf(db, byIdentity.productId)) ?? undefined)
+      : null;
     // The ticket's rule outranks identity for a HARD variant axis: a shared
     // barcode whose title states another capacity/storage/screen/pack/bundle
     // is a different sellable unit. Split it into a family variant instead of
@@ -717,7 +728,7 @@ export async function resolveCatalogProduct(
     const aliasIdentities = await globalIdentitiesOf(db, [byAlias]);
     const aliasTitle = await productTitleOf(db, byAlias);
     if (aliasTitle) {
-      const aliasAttrs = matchAttributes(aliasTitle);
+      const aliasAttrs = matchAttributes(aliasTitle, (await productBrandOf(db, byAlias)) ?? undefined);
       if (joinBlock({ title: raw.title }, { title: aliasTitle }) !== null) {
         aliasBlocked = true;
       } else if (variantAxesConflict(attrs.axes, aliasAttrs.axes)) {
@@ -742,7 +753,7 @@ export async function resolveCatalogProduct(
   if (byIdentity && byIdentity.kind === "model") {
     const headTitle = await productTitleOf(db, byIdentity.productId);
     if (headTitle) {
-      const headAttrs = matchAttributes(headTitle);
+      const headAttrs = matchAttributes(headTitle, (await productBrandOf(db, byIdentity.productId)) ?? undefined);
       if (joinBlock({ title: raw.title }, { title: headTitle }) === null) {
         if (!sameSkuForCatalog(attrs, headAttrs)) {
           return linkVariant(db, options, raw, attrs, categoryId, identities, byIdentity.productId);
@@ -767,7 +778,7 @@ export async function resolveCatalogProduct(
   const familyCandidates: { row: CandidateRow; attrs: MatchAttributes; score: number }[] = [];
   const conflictCandidates: { row: CandidateRow; attrs: MatchAttributes; score: number }[] = [];
   for (const row of rows) {
-    const candidateAttrs = matchAttributes(row.title_en);
+    const candidateAttrs = matchAttributes(row.title_en, row.brand ?? undefined);
     const stored = storedIdentities.get(row.id) ?? [];
     // A GTIN disagreement is always decisive. An MPN/part-number disagreement
     // is decisive too, unless both titles state a size or pack axis and agree

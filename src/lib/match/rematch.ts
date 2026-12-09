@@ -89,10 +89,18 @@ interface IntegrityCounts {
   storage_mix: number;
   /** Products whose offers state more than one model number. */
   model_mix: number;
-  /** Products whose offers state more than one screen size or pack size. */
-  size_mix: number;
+  /** Products whose offers state more than one screen size. */
+  screen_mix: number;
+  /** Products whose offers state more than one pack size. */
+  pack_mix: number;
   /** Products holding both a bundle and a single item. */
   bundle_mix: number;
+  /** Products holding offers with different product jobs (case vs protector). */
+  job_mix: number;
+  /** Products holding offers with different counted features (3 vs 2 compartments). */
+  count_mix: number;
+  /** Products holding accessories from different source brands. */
+  vendor_mix: number;
 }
 
 interface StateRow {
@@ -151,7 +159,7 @@ async function counts(db: CatalogDb): Promise<CatalogCounts> {
 }
 
 /** The SQL the ticket asks for: one product must not hold two capacities,
- *  storages, model numbers, screen/pack sizes or bundle states. */
+ *  storages, model numbers, screen sizes, pack sizes or bundle states. */
 export async function integrityViolations(db: CatalogDb): Promise<IntegrityCounts> {
   const { rows } = await db.query<IntegrityCounts>(
     `select
@@ -174,13 +182,32 @@ export async function integrityViolations(db: CatalogDb): Promise<IntegrityCount
           select product_id from offers
            group by product_id
           having count(distinct nullif(axes->>'screen', '')) > 1
-             or count(distinct nullif(axes->>'pack', '')) > 1
-        ) x) as size_mix,
+        ) x) as screen_mix,
+       (select count(*)::int from (
+          select product_id from offers
+           group by product_id
+          having count(distinct nullif(axes->>'pack', '')) > 1
+        ) x) as pack_mix,
        (select count(*)::int from (
           select product_id from offers
            group by product_id
           having count(distinct (axes->>'bundle')) > 1
-        ) x) as bundle_mix`,
+        ) x) as bundle_mix,
+       (select count(*)::int from (
+          select product_id from offers
+           group by product_id
+          having count(distinct nullif(axes->>'job', '')) > 1
+        ) x) as job_mix,
+       (select count(*)::int from (
+          select product_id from offers
+           group by product_id
+          having count(distinct nullif(axes->>'count', '')) > 1
+        ) x) as count_mix,
+       (select count(*)::int from (
+          select product_id from offers
+           group by product_id
+          having count(distinct nullif(axes->>'vendor', '')) > 1
+        ) x) as vendor_mix`,
   );
   return rows[0];
 }
@@ -253,7 +280,7 @@ async function rebuildChunk(db: CatalogDb, batch: RawRow[], cursor: { retailer: 
       { retailerId: row.retailer_id, runId: null, rebuildVersion: MATCHER_VERSION },
       raw,
     );
-    const axes = JSON.stringify(axesOf(raw.title));
+    const axes = JSON.stringify(axesOf(raw.title, raw.brand));
     await tx.query(
       `update offers set product_id_next = $1, axes = $2::jsonb, updated_at = now()
         where retailer_id = $3 and external_id = $4`,
@@ -393,7 +420,7 @@ export async function rematchPreRebuildOffers(
               { retailerId: row.retailer_id, runId: null, rebuildVersion: MATCHER_VERSION },
               raw,
             );
-            const axes = JSON.stringify(axesOf(raw.title));
+            const axes = JSON.stringify(axesOf(raw.title, raw.brand));
             await tx.query(
               `update offers set product_id = $1, product_id_next = null, axes = $2::jsonb, updated_at = now()
                 where retailer_id = $3 and external_id = $4`,
@@ -430,7 +457,7 @@ interface OfferAxisRow {
 }
 
 function axisTuple(axes: Record<string, unknown>): string {
-  return ["capacity", "storage", "model", "screen", "pack", "bundle"]
+  return ["capacity", "storage", "model", "screen", "pack", "bundle", "job", "count", "vendor"]
     .map((key) => String(axes[key] ?? ""))
     .join("|");
 }
@@ -441,7 +468,7 @@ const RESTAMP_STATE_ID = "axis-restamp";
 /** Bump when the axis parser changes in a way that must reach stored offers.
  *  It is deliberately independent of MATCHER_VERSION: a parser fix re-stamps
  *  the evidence without forcing a whole catalog re-resolution. */
-const AXIS_PARSER_VERSION = 8;
+const AXIS_PARSER_VERSION = 9;
 
 /**
  * Re-stamp the stored axis evidence from each offer's own raw payload.
@@ -498,7 +525,7 @@ export async function restampOfferAxes(
         // An unusable payload has no title to read: clear the old keys rather
         // than leave a row the readers cannot interpret.
         await tx.query("update offers set axes = $1::jsonb, updated_at = now() where id = $2", [
-          JSON.stringify(raw ? axesOf(raw.title) : {}),
+          JSON.stringify(raw ? axesOf(raw.title, raw.brand) : {}),
           row.id,
         ]);
         updated += 1;
@@ -561,6 +588,9 @@ export async function splitAxisMixes(
            or count(distinct nullif(axes->>'screen', '')) > 1
            or count(distinct nullif(axes->>'pack', '')) > 1
            or count(distinct (axes->>'bundle')) > 1
+           or count(distinct nullif(axes->>'job', '')) > 1
+           or count(distinct nullif(axes->>'count', '')) > 1
+           or count(distinct nullif(axes->>'vendor', '')) > 1
         limit 400`,
     );
     if (violating.length === 0) break;
@@ -578,14 +608,27 @@ export async function splitAxisMixes(
         else groups.set(key, [offer]);
       }
       if (groups.size < 2) continue;
-      const ordered = [...groups.values()].sort((a, b) => b.length - a.length);
-      const { rows: owner } = await db.query<{ family_id: string | null; category_id: string | null }>(
-        `select family_id, category_id from products where id = $1`,
+      const { rows: owner } = await db.query<{
+        family_id: string | null;
+        category_id: string | null;
+        title_en: string;
+        brand: string | null;
+      }>(
+        `select family_id, category_id, title_en, brand from products where id = $1`,
         [product_id],
       );
       const familyId = owner[0]?.family_id ?? product_id;
       const categoryId = owner[0]?.category_id ?? null;
-      for (const list of ordered.slice(1)) {
+      // REEA-1884 — keep the tuple the card's own title states on the row.
+      // A row titled "3 compartments" must keep the 3-compartment offers, not
+      // whichever group happened to be largest; a generic title that states no
+      // axis keeps the largest group, as before.
+      const ownerTuple = owner[0]
+        ? axisTuple(axesOf(owner[0].title_en, owner[0].brand ?? undefined))
+        : "";
+      const ordered = [...groups.values()].sort((a, b) => b.length - a.length);
+      const keep = groups.get(ownerTuple) ?? ordered[0];
+      for (const list of ordered.filter((group) => group !== keep)) {
         const first = list[0];
         const { rows: rawRows } = await db.query<{ payload: unknown }>(
           `select payload from raw_offers where retailer_id = $1 and external_id = $2
@@ -597,7 +640,7 @@ export async function splitAxisMixes(
           skipped += list.length;
           continue;
         }
-        const attrs = matchAttributes(raw.title);
+        const attrs = matchAttributes(raw.title, raw.brand);
         const created = await createProduct(
           db,
           first.retailer_id,
@@ -610,7 +653,7 @@ export async function splitAxisMixes(
         await db.query(
           `update offers set product_id = $1, axes = $2::jsonb, updated_at = now()
             where id = any($3::uuid[])`,
-          [created, JSON.stringify(axesOf(raw.title)), list.map((offer) => offer.id)],
+          [created, JSON.stringify(axesOf(raw.title, raw.brand)), list.map((offer) => offer.id)],
         );
         await writeAlias(db, "title", raw.title, titleAliasKey(raw.title), created, 0.9, "matcher", true);
         moved += list.length;
