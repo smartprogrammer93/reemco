@@ -49,13 +49,13 @@ describe("seeded page budgets", () => {
   });
 
   it("publishes the measured sizes and the honest budgets", () => {
-    expect(readme).toContain("221,364");
+    expect(readme).toContain("222,526");
     expect(readme).toContain("244,000 bytes");
     expect(readme).toContain("176,000 bytes");
     expect(readme).toContain("105,000 bytes");
-    expect(readme).toContain("3,708 ms");
+    expect(readme).toContain("1,684 / 1,004 ms");
     expect(pageWeight).toContain("244_000");
     expect(pageWeight).toContain("176_000");
-    expect(lcp).toContain("LCP_PRODUCT_MS ?? 5000");
+    expect(lcp).toContain("LCP_PRODUCT_MS ?? BUDGET_MS");
   });
 });

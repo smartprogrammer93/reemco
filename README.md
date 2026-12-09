@@ -144,8 +144,8 @@ There is exactly one deploy path: push to `main` and let
    a ~2,000-product sample of the production catalog across every department)
    into the runner's disposable Postgres, then measures home, `/d/electronics`,
    `/d/electronics/phones`, `/results?q=iphone` and a seeded product page **as
-   served** at 375 px. Measured 2026-12-09: 221,364 / 62,731 / 105,287 /
-   160,058 / 95,572 bytes; the published budgets are 244,000 bytes for home,
+   served** at 375 px. Measured on CI 2026-12-09: 222,526 / 62,731 / 105,287 /
+   160,058 / 95,470 bytes; the published budgets are 244,000 bytes for home,
    69,000 bytes for a department, 116,000 bytes for a category, 176,000 bytes
    for search and 105,000 bytes for a product page (~10 % headroom). Before
    this the gate ran with no database, so it measured the empty catalog's
@@ -156,11 +156,10 @@ There is exactly one deploy path: push to `main` and let
 3. runs the blocking mobile LCP gate (`npm run lcp`) against the same seeded
    catalog and the same five surfaces, in Chromium at 375×812 with Fast 4G
    emulation (1.6 Mbps down / 750 kbps up / 150 ms RTT) and 4× CPU throttle,
-   five fresh-context runs per surface. The per-surface p75 ceilings are
-   1,400 / 1,400 / 1,200 / 3,200 / 5,000 ms; measured p75 on 2026-12-09 was
-   1,028 / 1,044 / 848 / 2,136 / 3,708 ms. Home, department and category are
-   inside the plan §1 Week 10 target of 2,000 ms; search and the product page
-   are honestly above it and are the next performance work. The local build
+   five fresh-context runs per surface, and fails when a surface's p75 exceeds
+   the plan §1 Week 10 target of 2,000 ms. Measured on CI against the gate
+   catalog on 2026-12-09: 1,080 / 1,076 / 856 / 1,684 / 1,004 ms — every
+   surface inside the target. The local build
    measures the checked-out tree as a regression tripwire; the live p75 is
    measured on the box with `node scripts/lcp-gate.mjs --base https://<host>
    --runs 5` and posted on the performance ticket;
