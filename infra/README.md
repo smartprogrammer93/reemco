@@ -243,8 +243,9 @@ check (the last job of `deploy-selfhosted.yml`) to be green. Every lane lands
 its own commit with `scripts/push-main.sh` and its own lane credential: the
 script requires a rebase on `origin/main`, force-pushes the ticket's
 `land/<issue>` branch, opens (or reuses) its pull request with auto-merge
-(merge commit, so the lane's SHA stays an ancestor of main) and waits for the
-checks. On red it prints the failing jobs' log lines and leaves the pull request
+(squash: the only merge method main allows, one commit per landed change) and
+waits for the checks. After it lands, the script moves the lane's local branch
+onto the squash commit, so `git rev-parse HEAD` is what main contains. On red it prints the failing jobs' log lines and leaves the pull request
 open: the fix re-runs the same pull request, which merges itself once green.
 `land-sweeper.yml` closes a land pull request whose head has not moved for 24 h,
 so an abandoned commit can never merge late.

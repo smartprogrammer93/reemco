@@ -6,8 +6,11 @@
 # pull request, turns on auto-merge, and waits while the same checks the deploy
 # runs (lint, typecheck, tests, page-weight, LCP) run on the pull request. The
 # required check is the `gate` job in deploy-selfhosted.yml. Green → GitHub
-# merges it (a merge commit, so your SHA stays an ancestor of main) and the
-# deploy follows. Red → the failing checks and their log lines are printed and
+# squash-merges it (the only merge method main allows) and the deploy follows.
+# A squash creates a NEW commit, so after LANDED the script moves your local
+# branch onto it (`git reset --keep`, uncommitted changes kept) when HEAD is
+# still the commit it sent: `git rev-parse HEAD` then names what is on main,
+# and the served-build check (`merge-base --is-ancestor HEAD <served>`) works. Red → the failing checks and their log lines are printed and
 # the script exits 1. The pull request STAYS OPEN with auto-merge armed: fix,
 # commit, rebase, run the script again — it force-pushes the same branch, the
 # same pull request re-runs its checks, and it merges itself once green.
@@ -251,6 +254,15 @@ json() {
 }
 jstr() { node -e 'process.stdout.write(JSON.stringify(process.argv[1]))' "$1"; }
 
+# A squash-merged commit is not an ancestor of main, so the git check above
+# cannot see it: ask GitHub whether a merged pull request carried this commit.
+SQUASHED=$(gh_api GET "/commits/$SHA/pulls" |
+  json '((Array.isArray(d)?d:[]).find(p=>p.merged_at&&p.base&&p.base.ref==="main")||{}).merge_commit_sha||""')
+if [ -n "$SQUASHED" ]; then
+  echo "push-main: $SHA already landed — squash-merged into main as $SQUASHED"
+  exit 0
+fi
+
 # --- rebase pre-flight ------------------------------------------------------
 GIT_TERMINAL_PROMPT=0 git -c credential.helper="$CRED_HELPER" \
   fetch --no-tags --quiet origin refs/heads/main 2>/dev/null ||
@@ -332,16 +344,15 @@ PR_URL=$(printf '%s' "$PR_JSON" | json 'd.html_url')
 PR_NODE=$(printf '%s' "$PR_JSON" | json 'd.node_id')
 echo "push-main: pull request #$PR_NUM for $SHA — $PR_URL"
 
-# Auto-merge: GitHub merges by itself once `gate` is green, even if this run
-# ends first. A merge commit keeps $SHA an ancestor of main (the deploy check
-# `git merge-base --is-ancestor $SHA <served>` keeps working).
+# Auto-merge: GitHub squash-merges by itself once `gate` is green, even if this
+# run ends first.
 AUTO=0
 if [ -n "$(printf '%s' "$PR_JSON" | json 'd && d.auto_merge ? "on" : ""')" ]; then
   AUTO=1
   echo "push-main: auto-merge is already on"
 fi
 [ "$AUTO" = 1 ] || AM=$(gh_api POST "https://api.github.com/graphql" \
-  "{\"query\":\"mutation(\$id:ID!){enablePullRequestAutoMerge(input:{pullRequestId:\$id,mergeMethod:MERGE}){pullRequest{number}}}\",\"variables\":{\"id\":$(jstr "$PR_NODE")}}")
+  "{\"query\":\"mutation(\$id:ID!){enablePullRequestAutoMerge(input:{pullRequestId:\$id,mergeMethod:SQUASH}){pullRequest{number}}}\",\"variables\":{\"id\":$(jstr "$PR_NODE")}}")
 if [ "$AUTO" = 1 ]; then
   :
 elif [ "$(printf '%s' "${AM:-}" | json 'd && d.data && d.data.enablePullRequestAutoMerge ? "ok" : ""')" = "ok" ]; then
@@ -393,7 +404,19 @@ while :; do
   MERGED=$(printf '%s' "$PR_JSON" | json 'd && d.merged ? "yes" : ""')
   if [ "$MERGED" = "yes" ]; then
     MC=$(printf '%s' "$PR_JSON" | json 'd.merge_commit_sha')
-    echo "push-main: LANDED — #$PR_NUM merged into main as $MC (contains $SHA). The deploy runs on that push."
+    echo "push-main: LANDED — #$PR_NUM squash-merged into main as $MC. The deploy runs on that push."
+    # Keep the local branch in step with main: the squash replaced $SHA.
+    if [ "$(git rev-parse HEAD)" = "$SHA" ]; then
+      GIT_TERMINAL_PROMPT=0 git -c credential.helper="$CRED_HELPER" \
+        fetch --no-tags --quiet origin refs/heads/main 2>/dev/null || true
+      if git cat-file -e "$MC^{commit}" 2>/dev/null && git reset --quiet --keep "$MC"; then
+        echo "push-main: your branch now points at $MC (uncommitted changes kept). Use \`git rev-parse HEAD\` for the served-build check."
+      else
+        echo "push-main: could not move your branch onto $MC — run \`git fetch origin && git reset --keep $MC\` before the next change, and use $MC for the served-build check."
+      fi
+    else
+      echo "push-main: use $MC (not $SHA) for the served-build check; rebase later work on origin/main."
+    fi
     exit 0
   fi
   STATE=$(printf '%s' "$PR_JSON" | json 'd && d.state')
@@ -417,7 +440,7 @@ while :; do
       [ "$GREEN_SINCE" = 0 ] && GREEN_SINCE=$(date +%s)
       # Auto-merge normally fires within seconds; merge ourselves if it doesn't.
       if [ "$AUTO" = 0 ] || [ $(($(date +%s) - GREEN_SINCE)) -ge 60 ]; then
-        gh_api PUT "/pulls/$PR_NUM/merge" "{\"merge_method\":\"merge\",\"sha\":\"$SHA\"}" >/dev/null
+        gh_api PUT "/pulls/$PR_NUM/merge" "{\"merge_method\":\"squash\",\"sha\":\"$SHA\"}" >/dev/null
       fi
       ;;
   esac
