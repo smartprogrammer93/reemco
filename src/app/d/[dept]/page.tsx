@@ -156,7 +156,10 @@ export default async function DepartmentPage({ params }: { params: DepartmentPar
                   className="inline-flex items-center gap-2 rounded-full border border-line bg-surface px-3 py-1.5 text-[13px] text-ink hover:border-brand-600"
                 >
                   <span>{store.name}</span>
-                  <span className="text-ink-subtle">{count(store.offerCount)}</span>
+                  {/* The catalog's product count in this department — the same
+                      number the store-scoped results page states, so the chip
+                      never promises rows the page cannot show. */}
+                  <span className="numeric text-ink-subtle">{count(store.productCount)}</span>
                 </LocaleLink>
               </li>
             ))}

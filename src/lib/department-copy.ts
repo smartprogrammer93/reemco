@@ -294,11 +294,35 @@ const DEPARTMENT_WORDS: readonly { slug: string; words: RegExp }[] = [
   },
 ];
 
+/**
+ * True when the pattern matches a WHOLE word (or phrase) of the text. The
+ * table used to match substrings, so "steam" contained "tea" (Groceries),
+ * "woven rug" contained "oven" (Electronics), "pendrive" contained "pen"
+ * (Toys) and "قرفة" contained "رف" (Home). A match that touches another letter
+ * or digit is not the shopper's word.
+ */
+function wholeWordHit(pattern: RegExp, text: string): boolean {
+  const global = new RegExp(pattern.source, pattern.flags.includes("g") ? pattern.flags : `${pattern.flags}g`);
+  let match: RegExpExecArray | null;
+  while ((match = global.exec(text)) !== null) {
+    const start = match.index;
+    const end = start + match[0].length;
+    const before = start > 0 ? text[start - 1] : " ";
+    const after = end < text.length ? text[end] : " ";
+    const letter = /[\p{L}\p{N}]/u;
+    if (!letter.test(before) && !letter.test(after)) return true;
+    // Keep scanning from the next character: a failed boundary must not hide a
+    // later whole-word occurrence of the same alternative.
+    global.lastIndex = start + 1;
+  }
+  return false;
+}
+
 export function departmentIntentOf(text: string | null | undefined): string | null {
   const value = String(text ?? "");
   if (!value.trim()) return null;
   for (const entry of DEPARTMENT_WORDS) {
-    if (entry.words.test(value)) return entry.slug;
+    if (wholeWordHit(entry.words, value)) return entry.slug;
   }
   return null;
 }

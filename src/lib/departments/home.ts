@@ -121,8 +121,10 @@ function toTrending(row: TrendingRow, locale: Locale): HomeDepartmentTrending {
 
 /**
  * Deals, trending and the store/product counts grouped by department. One
- * catalog read serves every department (React `cache`): the summaries are the
- * tile badges' source, and the deals/trending reads are the same validated
+ * catalog read serves every department: the summaries are the tile badges'
+ * source and come from the SAME cached read the grid uses (React `cache` and
+ * the catalog shelf), so the home page no longer runs the whole-catalog
+ * aggregate twice per render; the deals/trending reads are the same validated
  * rows the department pages show.
  */
 export const getHomeDepartmentSections = cache(
@@ -136,7 +138,7 @@ export const getHomeDepartmentSections = cache(
     const now = new Date();
     const nowMs = now.getTime();
     const [summaries, deals, trending] = await Promise.all([
-      readDepartmentSummaries(db, { now }).catch(() => [] as DepartmentSummary[]),
+      getDepartmentSummaries(),
       readDeals(db, { now, limit: 100, minSavedKwd: 3 }).catch(() => null),
       readTrendingProducts(db, now, 80).catch(() => [] as TrendingRow[]),
     ]);

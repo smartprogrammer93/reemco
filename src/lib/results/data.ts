@@ -18,7 +18,7 @@ import type { ServeKind } from "@/lib/metrics";
 import type { LiveSearchResult } from "@/lib/collect/coverage";
 import { catalogDb } from "@/lib/catalog/db";
 import { searchCatalog, SEARCH_RESULT_LIMIT } from "@/lib/search/catalog-search";
-import { catalogSnapshot } from "@/lib/search/catalog-results";
+import { catalogSnapshot, catalogUnavailableSnapshot } from "@/lib/search/catalog-results";
 
 export type ResultsSource = LiveSearchStages;
 
@@ -31,6 +31,8 @@ export type ResultsSourceOptions = {
   deadlineMs?: number;
   /** The department scope for a catalog read ('/grocery'), or null for All. */
   dept?: string | null;
+  /** The store scope (`?store=<slug>`): that retailer's catalogue in scope. */
+  store?: string | null;
 };
 
 function singleStage(snapshot: LiveSearchResult, serveKind: ServeKind = "warm"): LiveSearchStages {
@@ -62,6 +64,7 @@ export async function getResultsSource(
       now,
       limit: SEARCH_RESULT_LIMIT,
       dept: opts.dept ?? null,
+      store: opts.store ?? null,
     });
     // The page cannot set a response header once the shell has streamed, so
     // its query cost is one structured log line instead: the same phases the
@@ -78,10 +81,14 @@ export async function getResultsSource(
       }),
     );
     return singleStage(catalogSnapshot(result));
-  } catch {
-    // A catalog read failure (or a host whose schema is mid-migration) keeps
-    // the shopper served: the live fan-out is the degraded path, not the
-    // normal one. Once the catalog answers, every request uses it.
+  } catch (error) {
+    // A failed catalog read must not silently unscoped a scoped search: the
+    // page would still print "Searching in Grocery" over another department's
+    // live rows. A scoped search therefore serves the honest empty catalog
+    // answer; only an unscoped search reopens the live fan-out.
+    if (opts.dept || opts.store) {
+      return singleStage(catalogUnavailableSnapshot(query, error));
+    }
     return collectLiveResultsStagedAdmitted(query, opts);
   }
 }

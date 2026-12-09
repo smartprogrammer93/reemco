@@ -375,6 +375,11 @@ export default async function ResultsPage({
   const deptParam = Array.isArray(params.dept) ? params.dept[0] : params.dept;
   const deptKey = (deptParam ?? "").trim().toLowerCase();
   const dept = isDepartmentSlug(deptKey) ? deptKey : null;
+  // The store scope (`?store=<slug>`): a department page's store chip and the
+  // store facet both address a retailer by identity, and the catalog read
+  // resolves it — the page never matches a display name against a slug.
+  const storeParam = Array.isArray(params.store) ? params.store[0] : params.store;
+  const store = (storeParam ?? "").trim();
   // REEA-170 — optional country selection (`?c=`); null keeps today's behavior.
   // REEA-280 — with no explicit param the default is the persisted market
   // choice from the language-preference cookie, then the coarse
@@ -495,6 +500,7 @@ export default async function ResultsPage({
     refresh: hint.refresh,
     locale,
     dept,
+    store: store || null,
     retiredLanes,
     readmittedLanes,
     collapseStages: botServe,

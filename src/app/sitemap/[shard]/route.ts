@@ -76,14 +76,19 @@ export async function GET(
       now: new Date(),
       // The canonical browse address is the department-scoped one; /c/<slug>
       // 301s there, so the sitemap submits only /d/<dept>/<category>.
+      // Only the categories the browse registry actually serves are submitted:
+      // the tree seeds every future child now, and an unserved one renders an
+      // empty page a crawler would keep.
       categories: [],
       departments: DEPARTMENTS.filter((department) => department.tile).map((department) => ({
         slug: department.slug,
         href: `/d/${department.slug}`,
-        categories: department.categories.map((category) => ({
-          slug: category.slug,
-          href: `/d/${department.slug}/${category.slug}`,
-        })),
+        categories: department.categories
+          .filter((category) => category.browsable)
+          .map((category) => ({
+            slug: category.slug,
+            href: `/d/${department.slug}/${category.slug}`,
+          })),
       })),
       queries: await indexableQueries(Date.now()),
     });

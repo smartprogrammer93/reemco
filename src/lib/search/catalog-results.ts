@@ -22,6 +22,7 @@ function newestOfferAt(product: CatalogSearchProduct): string | null {
 function offerOf(product: CatalogSearchProduct, offer: CatalogSearchProduct["offers"][number]): PriceOffer {
   return {
     merchant: offer.retailerName,
+    retailerSlug: offer.retailerSlug,
     price: Number(offer.priceKwd),
     // The card's "from" is the total the shopper pays, delivery included —
     // the same figure the product page's buybox quotes. Keeping only the
@@ -99,6 +100,7 @@ export function catalogSnapshot(result: CatalogSearchResult): LiveSearchResult {
     department: result.department,
     predictedDepartment: result.predictedDepartment,
     departmentChips: result.departments,
+    scopeProductTotal: result.storeProductTotal ?? null,
     ...(newestMs !== undefined
       ? { collectedAt: new Date(newestMs).toISOString(), collectedAtEpochMs: newestMs }
       : {}),

@@ -1,7 +1,7 @@
 import LocaleLink from "@/components/LocaleLink";
 import { departmentCopy, departmentText } from "@/lib/department-copy";
 import { resultsHref } from "@/lib/results/url";
-import type { ResultsView } from "@/lib/results/view";
+import { filtersForDepartment, type ResultsView } from "@/lib/results/view";
 
 /**
  * Results: the All chips row and the scoped banner (departments plan D3).
@@ -55,7 +55,10 @@ export function DepartmentChips({ view }: { view: ResultsView }) {
                 locale: view.locale,
                 query: view.query,
                 sort: view.sort,
-                filters: view.activeFilters,
+                // A filter whose facet the target department does not render
+                // is dropped: the chip must not open a page that applies a
+                // filter it cannot show (or clear).
+                filters: filtersForDepartment(view.activeFilters, chip.slug),
                 showOutOfStock: view.showOutOfStock,
                 probe: view.probe,
                 dept: chip.slug,

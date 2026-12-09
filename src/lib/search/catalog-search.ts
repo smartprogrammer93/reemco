@@ -26,6 +26,7 @@
  * invented and nothing is fetched on the request path.
  */
 import type { CatalogDb } from "@/lib/catalog/db";
+import { readDepartmentStoreProductCount } from "@/lib/catalog/departments-read";
 import { kwd3ToFils } from "@/lib/catalog/kwd";
 import { validatedDrops, type ValidatedDrop } from "@/lib/catalog/validated-price";
 import { departmentBySlug, departmentOf } from "@/lib/departments";
@@ -35,6 +36,7 @@ import {
   TILE_DEPARTMENTS,
 } from "@/lib/department-copy";
 import { renditionUrl } from "@/lib/images/paths";
+import { servedCardCount } from "@/lib/results/view";
 import type { MatchReason, ProductScope } from "@/types/product";
 import {
   browseCandidateRows,
@@ -42,6 +44,7 @@ import {
   categoryCandidateRows,
   departmentCounts,
   type CandidateRow,
+  type DepartmentCount,
   type DepartmentScope,
   SEARCH_CANDIDATE_LIMIT,
   SEARCH_MODEL_CANDIDATE_LIMIT,
@@ -63,7 +66,8 @@ import {
   relevanceOf,
   sortProducts,
 } from "./ranking";
-import { detectRetailerScope, type RetailerScope } from "./retailer-scope";
+import { detectRetailerScope, retailerScopeBySlug, type RetailerScope } from "./retailer-scope";
+import { catalogSnapshot } from "./catalog-results";
 import { searchClock, type CatalogSearchTimings, type SearchClock } from "./search-timing";
 
 export {
@@ -150,6 +154,9 @@ export interface CatalogSearchOptions {
   sort?: CatalogSearchSort;
   /** The department the shopper scoped to ("grocery"), or null for All. */
   dept?: string | null;
+  /** A store scope (`?store=<slug>`): the retailer's own catalogue in scope,
+   *  resolved to its identity, never matched by display name. */
+  store?: string | null;
 }
 
 /** One department chip under All: the department and how many matches it holds. */
@@ -176,6 +183,9 @@ export interface CatalogSearchResult {
   departments: DepartmentChip[];
   /** The store the shopper named, when the query was store-scoped. */
   retailer: { slug: string; name: string } | null;
+  /** The catalog's own product count for a store scope (a department page's
+   *  store chip opens that scope and states this number), or null. */
+  storeProductTotal: number | null;
   /** The structured constraints actually applied to the shelf, or null. */
   constraints: QueryConstraints | null;
   expansions: string[];
@@ -753,29 +763,38 @@ async function candidatesFor(
 }
 
 /**
- * The department the query most likely wants, from the query's own intent
- * first and the candidate distribution second. A model or brand query has no
- * category word, so the distribution is what knows "iphone" is Electronics; a
- * shelf word ("air fryer") names its department directly.
+ * The department the query most likely wants, from the departments of the
+ * BEST matches. The candidate SQL hands the rows already ordered by full-text
+ * rank, so the head of that list is the query's own reading of the catalog:
+ * "air conditioner" leads with split ACs (Electronics), not with a hair
+ * conditioner that happens to share a word. A word in the query only decides
+ * when the catalog's best matches are too thin to disagree with it, and only
+ * when that department has comparable coverage — the substring regex table
+ * used to win on the first word it found and put Beauty over Electronics.
  */
-function predictedDepartmentOf(
+function predictDepartmentFromBestMatches(
+  rows: readonly CandidateRow[],
   query: SearchQuery,
   counts: readonly { department: string; count: number }[],
 ): string | null {
-  // A prediction must have cards behind it: an intent the catalog cannot
-  // answer would lead the page with another department's products.
+  const tally = new Map<string, number>();
+  for (const row of rows.slice(0, 12)) {
+    const department = departmentOf(row.category_slug);
+    if (!isDepartmentSlug(department)) continue;
+    tally.set(department, (tally.get(department) ?? 0) + 1);
+  }
+  const ranked = [...tally.entries()].sort((a, b) => b[1] - a[1]);
+  if (ranked.length > 0 && ranked[0][1] >= 3) return ranked[0][0];
+
   const countByDepartment = new Map(counts.map((entry) => [entry.department, entry.count]));
-  const viable = (department: string | null) =>
-    Boolean(
-      department &&
-        department !== "other" &&
-        (countByDepartment.get(department) ?? 0) > 0,
-    );
-  const byCategory = query.category ? departmentOf(query.category) : null;
-  if (viable(byCategory)) return byCategory;
-  const byWords = departmentIntentOf(query.normalized);
-  if (viable(byWords)) return byWords;
   const top = [...counts].sort((a, b) => b.count - a.count)[0];
+  const byWords = departmentIntentOf(query.normalized);
+  if (byWords && isDepartmentSlug(byWords)) {
+    const wordCount = countByDepartment.get(byWords) ?? 0;
+    // The word is only a signal when its own department carries comparable
+    // coverage; otherwise the count leader is the honest prediction.
+    if (wordCount > 0 && (top === undefined || wordCount >= 0.5 * top.count)) return byWords;
+  }
   return top && top.count > 0 && isDepartmentSlug(top.department) ? top.department : null;
 }
 
@@ -797,6 +816,65 @@ function departmentChipsOf(
 }
 
 /**
+ * The All chips' counts: the served card count of the SAME scoped search the
+ * chip opens, for every department whose raw matches can answer. A raw FTS
+ * count (capped at the served limit, before the brand/class guards and the
+ * family grouping) promised numbers the page could not keep; this runs the
+ * page's own pipeline and counts its cards, so the chip and the page agree.
+ *
+ * Shelved for a short window: seven scoped reads on every unscoped search is
+ * the cost this pays once per query per shelf window instead of per request.
+ */
+const CHIP_SHELF_MAX_MS = 300_000;
+const chipShelf = new Map<string, { at: number; chips: DepartmentCount[] }>();
+const chipDbIds = new WeakMap<object, number>();
+let nextChipDbId = 1;
+
+/** Test helper: drop the chip shelf. */
+export function resetChipShelf(): void {
+  chipShelf.clear();
+}
+
+async function departmentServedCounts(
+  db: CatalogDb,
+  query: SearchQuery,
+  now: Date,
+  rawCounts: readonly DepartmentCount[],
+): Promise<DepartmentCount[]> {
+  const candidates = rawCounts.filter((entry) => entry.count > 0 && isDepartmentSlug(entry.department));
+  if (candidates.length === 0) return [];
+  let dbId = chipDbIds.get(db as object);
+  if (dbId === undefined) {
+    dbId = nextChipDbId++;
+    chipDbIds.set(db as object, dbId);
+  }
+  const key = `${dbId}|${query.normalized}|${candidates.map((entry) => entry.department).sort().join(",")}`;
+  const nowMs = Date.now();
+  const hit = chipShelf.get(key);
+  if (hit && nowMs - hit.at <= CHIP_SHELF_MAX_MS) return hit.chips;
+
+  const counted = await Promise.all(
+    candidates.map(async (entry) => {
+      try {
+        const result = await searchCatalog(db, {
+          query: query.raw,
+          now,
+          dept: entry.department,
+          limit: SEARCH_RESULT_LIMIT,
+        });
+        const count = servedCardCount(catalogSnapshot(result), query.raw, false, now.getTime());
+        return { department: entry.department, count };
+      } catch {
+        return { department: entry.department, count: 0 };
+      }
+    }),
+  );
+  const chips = counted.filter((entry) => entry.count > 0);
+  chipShelf.set(key, { at: nowMs, chips });
+  return chips;
+}
+
+/**
  * Run one catalog search. Read-only; the caller owns the clock.
  */
 export async function searchCatalog(
@@ -809,8 +887,18 @@ export async function searchCatalog(
   const sort = options.sort ?? "relevance";
 
   // A query that names a store is scoped to that store before the synonym
-  // table can turn the store word into a category shelf.
-  const retailer = await clock.run("scope", () => detectRetailerScope(db, options.query));
+  // table can turn the store word into a category shelf. A store FILTER
+  // (`?store=<slug>`) states the same scope by identity: the department page's
+  // store chip and the facet's own option must open that store's catalogue,
+  // never a name-matched subset of the browse shelf.
+  const storeValue = String(options.store ?? "").trim();
+  const retailer = await clock.run("scope", () =>
+    storeValue
+      ? retailerScopeBySlug(db, storeValue, options.query).then(
+          (scope) => scope ?? detectRetailerScope(db, options.query),
+        )
+      : detectRetailerScope(db, options.query),
+  );
   const base = retailer ? retailer.remainder : options.query;
   const query = buildSearchQuery(base);
 
@@ -820,17 +908,19 @@ export async function searchCatalog(
   const dept = isDepartmentSlug(requestedDept) ? requestedDept : null;
   const departmentScope: DepartmentScope = dept;
 
-  // The All chips come from one grouped query over the same FTS the candidate
-  // SQL uses; a scoped search has no chips (the scope is the chip).
-  const counts =
+  // Raw per-department match counts tell us which departments can answer at
+  // all; the CHIP numbers come from the served card count below (the same
+  // pipeline the chip opens), never from this pre-guard count. A scoped search
+  // has no chips (the scope is the chip).
+  const rawCounts =
     dept === null && query.tsquery.length > 0
       ? await clock.run("departments", () =>
           // The chips are a convenience, never the answer: a host whose search
           // columns are mid-migration still serves the shelf without them.
-          departmentCounts(db, query, now, TILE_DEPARTMENTS.map((d) => d.slug), SEARCH_RESULT_LIMIT).catch(() => []),
+          departmentCounts(db, query, now, TILE_DEPARTMENTS.map((d) => d.slug)).catch(() => []),
         )
       : [];
-  const predictedDepartment = dept ?? predictedDepartmentOf(query, counts);
+  let predictedDepartment = dept;
 
   const attempts = buildAttempts(query, base, retailer, departmentScope);
 
@@ -853,6 +943,12 @@ export async function searchCatalog(
       candidatesFor(db, attempt, brandFilter, now, candidateLimit),
     );
     if (candidates.rows.length === 0) continue;
+    // The prediction comes from the best matches' own departments, so it is
+    // read once, off the first candidate set that can answer. Under All it only
+    // reorders the shelf (and leads the chips); a scoped search keeps its scope.
+    if (predictedDepartment === null) {
+      predictedDepartment = predictDepartmentFromBestMatches(candidates.rows, query, rawCounts);
+    }
     const ranked = await rankAttempt(
       db,
       attempt,
@@ -878,6 +974,27 @@ export async function searchCatalog(
     retailer && (chosen === null || chosen.attempt.retailerId === retailer.id) ? retailer : null;
   const department = departmentBySlug(dept);
 
+  // The chips are the served card count of each department's own scoped read,
+  // so "Grocery 87" opens a page that shows 87. A store-scoped page states the
+  // coverage view's own product count for that store, the number its chip
+  // promised; the served slice stays capped, so the count line is the catalog
+  // truth, not the batch size.
+  const chips =
+    // A store scope is the narrowing (the store facet is the chip): the
+    // per-department chips count across every store, so they would advertise
+    // numbers this page cannot show.
+    dept === null && storeValue === "" && rawCounts.length > 0
+      ? await clock.run("departments", () =>
+          departmentServedCounts(db, query, now, rawCounts).catch(() => []),
+        )
+      : [];
+  let storeProductTotal: number | null = null;
+  if (scopedRetailer && dept !== null) {
+    storeProductTotal = await clock.run("departments", () =>
+      readDepartmentStoreProductCount(db, dept, scopedRetailer.slug).catch(() => null),
+    );
+  }
+
   return {
     query: options.query,
     normalized: resultQuery.normalized,
@@ -888,8 +1005,9 @@ export async function searchCatalog(
     accessoryQuery: resultQuery.accessoryQuery,
     department: department ? { slug: department.slug, label: department.name } : null,
     predictedDepartment,
-    departments: counts.length > 0 ? departmentChipsOf(counts, predictedDepartment) : [],
+    departments: chips.length > 0 ? departmentChipsOf(chips, predictedDepartment) : [],
     retailer: scopedRetailer ? { slug: scopedRetailer.slug, name: scopedRetailer.name } : null,
+    storeProductTotal,
     constraints: chosen?.applied ?? null,
     expansions: resultQuery.expansions,
     relaxed: chosen?.attempt.label ?? null,
