@@ -141,12 +141,17 @@ describe("resolver", () => {
 });
 
 describe("axis repair", () => {
-  it("splits a merged accessory row and keeps the card's own job", async () => {
-    const a = await store(blinkId, raw(ARAREE_CASE, "Araree"));
-    const b = await store(wibiId, raw(TORRII_LENS, "Torrii"));
-    const c = await store(wibiId, raw(ARAREE_LENS, "Araree"));
-    // Simulate the old catalog: all three listings on the case row.
+  it("splits a merged accessory row and keeps the card's own job and photo", async () => {
+    const a = await store(blinkId, raw(ARAREE_CASE, "Araree", { imageUrls: ["https://cdn.example/araree-case.jpg"] }));
+    const b = await store(wibiId, raw(TORRII_LENS, "Torrii", { imageUrls: ["https://cdn.example/torrii-lens.jpg"] }));
+    const c = await store(wibiId, raw(ARAREE_LENS, "Araree", { imageUrls: ["https://cdn.example/araree-lens.jpg"] }));
+    // Simulate the old catalog: all three listings and their photos on the
+    // case row.
     await db.query("update offers set product_id = $1 where product_id = any($2::uuid[])", [
+      a.productId,
+      [b.productId, c.productId],
+    ]);
+    await db.query("update images set product_id = $1 where product_id = any($2::uuid[])", [
       a.productId,
       [b.productId, c.productId],
     ]);
@@ -165,6 +170,21 @@ describe("axis repair", () => {
     );
     expect(offers.length).toBeGreaterThan(0);
     for (const offer of offers) expect(offer.axes.job).toBe("case");
+    // The photos follow their offers: the case row keeps only the case photo,
+    // and each split product gets the photo its own listing published.
+    const { rows: photos } = await db.query<{ source_url: string }>(
+      "select source_url from images where product_id = $1 order by source_url",
+      [a.productId],
+    );
+    expect(photos.map((row) => row.source_url)).toEqual(["https://cdn.example/araree-case.jpg"]);
+    for (const url of ["https://cdn.example/torrii-lens.jpg", "https://cdn.example/araree-lens.jpg"]) {
+      const { rows } = await db.query<{ product_id: string }>(
+        "select product_id from images where source_url = $1",
+        [url],
+      );
+      expect(rows).toHaveLength(1);
+      expect(rows[0]?.product_id).not.toBe(a.productId);
+    }
   });
 
   it("splits a merged Bissa row and keeps the 3-compartment group", async () => {
