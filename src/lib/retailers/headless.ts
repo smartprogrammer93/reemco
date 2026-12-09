@@ -131,6 +131,7 @@ type PageLike = {
   title(): Promise<string>;
   content(): Promise<string>;
   url(): string;
+  on?(event: string, handler: (response: PageResponse) => void): void;
   evaluate<T>(script: (arg?: string) => T, arg?: string): Promise<T>;
   close(): Promise<void>;
 };
@@ -802,6 +803,26 @@ export async function headlessImageBytes(
           new Promise<null>((resolve) => setTimeout(() => resolve(null), IMAGE_QUICK_FETCH_MS)),
         ]);
         if (quick && quick.contentType.startsWith("image/")) return quick;
+        // The challenge shell answers with no `connect-src` for an in-page
+        // fetch, and once it clears the browser reloads the photo itself. Take
+        // that response instead of navigating to the photo a second time: the
+        // reload is the 30 s this path paid per challenged image.
+        const captured: Array<Promise<{ bytes: Buffer; contentType: string } | null>> = [];
+        page.on?.("response", (answer) => {
+          const type = (answer.headers()["content-type"] ?? "").split(";")[0].trim().toLowerCase();
+          if (!type.startsWith("image/")) return;
+          captured.push(
+            answer
+              .body()
+              .then((bytes) => (bytes.length > 0 ? { bytes, contentType: type } : null))
+              .catch(() => null),
+          );
+        });
+        const capturedImage = async (): Promise<{ bytes: Buffer; contentType: string } | null> => {
+          if (captured.length === 0) return null;
+          const answers = await Promise.all(captured);
+          return answers.filter((answer): answer is { bytes: Buffer; contentType: string } => answer !== null).pop() ?? null;
+        };
         const response = await page.goto(url, { waitUntil: "domcontentloaded", timeout: 30_000 });
         navigationsSinceRecycle += 1;
         // The image path may answer Cloudflare's JS challenge first; give the
@@ -809,6 +830,14 @@ export async function headlessImageBytes(
         await waitForImageDocument(page, IMAGE_CHALLENGE_WAIT_MS);
         const first = await readImageFromPage(page, response, url);
         if (first) return first;
+        // The browser reloads the cleared page a moment after the challenge;
+        // give that reload a short window before paying for one of our own.
+        let reloaded = await capturedImage();
+        for (let wait = 0; wait < 6 && !reloaded; wait += 1) {
+          await sleep(250);
+          reloaded = await capturedImage();
+        }
+        if (reloaded) return reloaded;
         // The challenge can clear just after the wait; one reload asks again
         // with the cookie it earned.
         const retry = await page.goto(url, { waitUntil: "domcontentloaded", timeout: 30_000 });
