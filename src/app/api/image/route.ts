@@ -34,17 +34,20 @@
  *    upstream fetches for the same image.
  *  - The browser gets a long-lived `Cache-Control`, so repeat visits never
  *    touch this route at all.
- *  - `u` is a public query parameter, so the upstream is restricted to public
- *    https image URLs (SSRF guard in isFetchableImageUrl), every redirect hop
- *    is re-validated against the same guard, the body is capped WHILE it
- *    streams, and a non-image content-type is treated as a miss.
+ *  - `u` is a public query parameter, so the fetch is confined to an allowlist
+ *    of store image hosts on the default TLS port (isAllowedImageProxyUrl),
+ *    the host must resolve to public addresses (assertPublicImageUrl), every
+ *    redirect hop is re-validated against both, the body is capped WHILE it
+ *    streams, a non-image content-type is a miss, and an upstream SVG is
+ *    refused rather than re-served same-origin for a year.
  */
 
 import type { NextRequest } from "next/server";
 import {
   IMAGE_PROXY_USER_AGENT,
-  isFetchableImageUrl,
+  isAllowedImageProxyUrl,
 } from "@/lib/image-proxy";
+import { assertPublicImageUrl, ImageUrlError } from "@/lib/images/url";
 
 export const runtime = "nodejs";
 // Query-string driven, per-request upstream fetch: never statically cached by
@@ -87,6 +90,9 @@ const IMAGE_MAX_AGE_S = 31_536_000;
  *  re-renders the same cards, so an un-deduped log would be a flood. */
 const MISS_LOG_WINDOW_MS = 60_000;
 const MISS_LOG_MAX_ENTRIES = 512;
+/** DNS budget for one hostname. A resolver that has not answered by now is a
+ *  refusal, not something that holds the shopper's frame. */
+const DNS_TIMEOUT_MS = 1200;
 
 type CachedImage = { body: Buffer; type: string; at: number };
 type UpstreamHit = { body: Buffer; type: string };
@@ -183,9 +189,35 @@ async function readCapped(stream: ReadableStream<Uint8Array> | null, cap: number
 }
 
 /**
+ * Resolve the host BEFORE dialling and refuse a name that points at a private,
+ * loopback, link-local, CGNAT or reserved address (v4 and v6). The allowlist
+ * already confines `u` to a retailer CDN, so a rebind would have to happen at
+ * that CDN's own DNS; this check is the second half of the SSRF guard the
+ * board asked for and it fails closed when the lookup fails or times out.
+ * Returns the refusal reason, or null when the name is public.
+ */
+async function resolvePublicHost(url: string): Promise<string | null> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    await Promise.race([
+      assertPublicImageUrl(url),
+      new Promise<never>((_, reject) => {
+        timer = setTimeout(() => reject(new Error("dns-timeout")), DNS_TIMEOUT_MS);
+      }),
+    ]);
+    return null;
+  } catch (error) {
+    return error instanceof ImageUrlError ? error.reason : "dns-failed";
+  } finally {
+    if (timer) clearTimeout(timer);
+  }
+}
+
+/**
  * One upstream hop, following redirects BY HAND so every hop passes the same
- * public-https guard as the initial `u`. `redirect: "follow"` would let a
- * public URL bounce the box to `http://127.0.0.1` (or cloud metadata) unchecked.
+ * allowlist and public-DNS guard as the initial `u`. `redirect: "follow"` would
+ * let an allowed CDN bounce the box to `http://127.0.0.1` (or cloud metadata)
+ * unchecked.
  */
 async function fetchUpstreamOnce(url: string, timeoutMs: number): Promise<UpstreamResult> {
   const deadline = Date.now() + timeoutMs;
@@ -214,9 +246,12 @@ async function fetchUpstreamOnce(url: string, timeoutMs: number): Promise<Upstre
       } catch {
         return { miss: "bad-redirect" };
       }
-      // A redirect that leaves public https (loopback, metadata, http) is a
-      // miss, never a fetch.
-      if (!isFetchableImageUrl(next)) return { miss: "redirect-not-public" };
+      // A redirect that leaves the allowlist (another host, http, a non-TLS
+      // port) is a miss, never a fetch.
+      if (!isAllowedImageProxyUrl(next)) return { miss: "redirect-host-not-allowed" };
+      // The new host must also resolve to a public address.
+      const refused = await resolvePublicHost(next);
+      if (refused) return { miss: `redirect-${refused}` };
       current = next;
       continue;
     }
@@ -228,6 +263,14 @@ async function fetchUpstreamOnce(url: string, timeoutMs: number): Promise<Upstre
     if (!type.startsWith("image/")) {
       await res.body?.cancel().catch(() => {});
       return { miss: "not-an-image" };
+    }
+    // SVG is an XML document that can carry script and external references.
+    // The one-year same-origin cache would let it run on our origin, so it is
+    // refused here and the shopper gets the neutral glyph instead. (Our own
+    // placeholder SVG is generated below, not fetched, so it is unaffected.)
+    if (type === "image/svg+xml") {
+      await res.body?.cancel().catch(() => {});
+      return { miss: "svg" };
     }
     const declared = res.headers.get("content-length");
     const declaredBytes = declared === null ? null : Number(declared);
@@ -330,22 +373,7 @@ function placeholderResponse(status = 200): Response {
   });
 }
 
-export async function GET(req: NextRequest): Promise<Response> {
-  const raw = req.nextUrl.searchParams.get("u") ?? "";
-  // A caller bug, not a shopper event: answer the glyph body with a real 400
-  // and log it. Nothing we render produces an empty `u` — proxiedImageSrc
-  // returns undefined for a blank source, so no <img> is rendered for it.
-  if (!raw || !isFetchableImageUrl(raw)) {
-    logLine("image-bad-request", { url: raw });
-    return placeholderResponse(400);
-  }
-
-  const hit = await loadImage(raw);
-  if ("miss" in hit) {
-    logMiss(raw, hit.miss);
-    return placeholderResponse();
-  }
-
+function imageResponse(hit: UpstreamHit): Response {
   return new Response(new Uint8Array(hit.body), {
     status: 200,
     headers: {
@@ -355,4 +383,35 @@ export async function GET(req: NextRequest): Promise<Response> {
       "x-content-type-options": "nosniff",
     },
   });
+}
+
+export async function GET(req: NextRequest): Promise<Response> {
+  const raw = req.nextUrl.searchParams.get("u") ?? "";
+  // A caller bug, not a shopper event: answer the glyph body with a real 400
+  // and log it. Nothing we render produces an empty `u` — proxiedImageSrc
+  // returns undefined for a blank source, so no <img> is rendered for it. The
+  // allowlist is what keeps a crafted `u` from reaching an arbitrary host.
+  if (!raw || !isAllowedImageProxyUrl(raw)) {
+    logLine("image-bad-request", { url: raw });
+    return placeholderResponse(400);
+  }
+  // A warm in-process entry already came from an allowlisted public host;
+  // serve it without re-resolving, so a transient DNS failure cannot blank a
+  // photo we already hold.
+  const cached = cacheGet(raw);
+  if (cached) return imageResponse(cached);
+  // The host must resolve to public addresses before the box dials it.
+  const refused = await resolvePublicHost(raw);
+  if (refused) {
+    logLine("image-refused", { url: raw, reason: refused });
+    return placeholderResponse(400);
+  }
+
+  const hit = await loadImage(raw);
+  if ("miss" in hit) {
+    logMiss(raw, hit.miss);
+    return placeholderResponse();
+  }
+
+  return imageResponse(hit);
 }

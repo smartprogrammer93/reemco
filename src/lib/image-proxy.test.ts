@@ -10,6 +10,7 @@
 import { describe, expect, it } from "vitest";
 import {
   IMAGE_PROXY_ROUTE,
+  isAllowedImageProxyUrl,
   isFetchableImageUrl,
   isProxiedImageSrc,
   proxiedImageSrc,
@@ -94,5 +95,32 @@ describe("REEA-1128 — SSRF guard for the public `u` parameter", () => {
 
   it("keeps a public IPv4 literal", () => {
     expect(isFetchableImageUrl("https://8.8.8.8/logo.png")).toBe(true);
+  });
+});
+
+describe("REEA-1897 — the route's store-host allowlist", () => {
+  it("allows only the known store image CDN hosts on the default TLS port", () => {
+    expect(isAllowedImageProxyUrl("https://cdn.shopify.com/s/files/1/a.jpg")).toBe(true);
+    expect(isAllowedImageProxyUrl("https://shop.cdn.shopify.com/s/files/1/a.jpg")).toBe(true);
+    expect(isAllowedImageProxyUrl("https://cdn.shopifycdn.com/store/1.jpg")).toBe(true);
+  });
+
+  it("refuses any other host, an http URL or a non-default port", () => {
+    for (const raw of [
+      "https://upload.wikimedia.org/wikipedia/commons/a.svg",
+      "https://d1c124wpoew66.cloudfront.net/a.jpg",
+      "https://cdn.shopify.com.evil.example/a.jpg",
+      "http://cdn.shopify.com/a.jpg",
+      "https://cdn.shopify.com:8443/s/files/1/a.jpg",
+      "https://127.0.0.1/a.jpg",
+      "",
+    ]) {
+      expect(isAllowedImageProxyUrl(raw), raw).toBe(false);
+    }
+  });
+
+  it("never builds a proxied URL the route would refuse", () => {
+    const direct = "https://cdn.shopify.com:8443/s/files/1/a.jpg";
+    expect(proxiedImageSrc(direct)).toBe(direct);
   });
 });
