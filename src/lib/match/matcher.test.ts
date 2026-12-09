@@ -177,7 +177,7 @@ describe("resolve — identity first", () => {
       raw({
         externalId: "quadra-s26:1",
         sourceUrl: "https://quadrastores.com/products/s26",
-        title: "Samsung Galaxy S26 Ultra 256GB Black",
+        title: "Samsung Galaxy S26 Ultra 256GB Black 5G",
         identities: [{ kind: "mpn", value: "QUADRA-S26-256-BLK", scope: "global" }],
       }),
     );
@@ -289,7 +289,7 @@ describe("resolve — ambiguous pairs and review queue", () => {
       );
     };
     await seed(blinkId, "Samsung Galaxy S26 Ultra 256GB Black", "blink-s26-a:1");
-    await seed(quadraId, "Samsung Galaxy S26 Ultra 5G 256 GB Black", "quadra-s26-b:1");
+    await seed(quadraId, "Samsung Galaxy S26 Ultra 256 GB Black", "quadra-s26-b:1");
     return startRun(db, quadraId, "full");
   }
 
@@ -297,6 +297,8 @@ describe("resolve — ambiguous pairs and review queue", () => {
     return raw({
       externalId: "quadra-s26-green:1",
       sourceUrl: "https://quadrastores.com/products/s26-green",
+      // A third spelling: it states the 5G build the two stored rows omit, so
+      // neither stored row is an exact title match and both would fold.
       title: "Samsung Galaxy S26 Ultra 256GB Black 5G",
       identities: [],
       ...overrides,

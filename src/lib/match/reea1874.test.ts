@@ -245,3 +245,23 @@ describe("a size printed with spaces folds to the same tuple", () => {
     expect(matchAttributes("Coca Cola 24 x 330 ml").axes.capacity).toContain("330ml");
   });
 });
+
+describe("a Wi-Fi tablet is not the cellular one", () => {
+  it("separates the two connectivity builds", () => {
+    const wifi = matchAttributes('Apple iPad Pro M5 11", Wi-Fi, 2025, (Nano-Texture Glass)');
+    const cellular = matchAttributes('Apple iPad Pro M5 11", 5G, 2025, (Nano-Texture Glass)');
+    expect(wifi.axes.connectivity).toBe("wireless");
+    expect(cellular.axes.connectivity).toBe("cellular");
+    expect(sameSkuForCatalog(wifi, cellular)).toBe(false);
+  });
+
+  it("does not read a radio spec as cellular", () => {
+    expect(
+      matchAttributes("Razer Basilisk V3 X HyperSpeed Gaming Mouse, Wireless, Optical, 5G Advanced 18K Optical Sensor, Black").axes.connectivity,
+    ).toBe("wireless");
+  });
+
+  it("leaves a title that names both builds unknown", () => {
+    expect(matchAttributes("Apple iPad Pro 11 Wi-Fi + Cellular").axes.connectivity).toBe("");
+  });
+});

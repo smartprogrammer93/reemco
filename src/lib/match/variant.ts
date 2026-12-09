@@ -167,8 +167,14 @@ export function countedFeatureOf(title: string): string {
 const STAGE_RE = /\bstage\s*[-:]?\s*(\d{1,2})\b|المرحلة\s*(\d{1,2})/i;
 
 /** How the product connects, when the title says it. A wired headset is not
- *  the wireless one; a title that omits the word is unknown, never a conflict. */
-const CONNECTIVITY_RE = /\b(wireless|wired)\b|لاسلكي|سلكي/i;
+ *  the wireless one, and a Wi-Fi tablet is not the cellular one. A title that
+ *  names both (or neither) is unknown, never a conflict. */
+const WIRELESS_RE = /\b(?:wireless|wi-?fi|wlan)\b|لاسلكي/i;
+const CELLULAR_RE = /\b(?:cellular|lte|4g)\b/i;
+const WIRED_RE = /\bwired\b|(?<!ا)سلكي/i;
+/** "5G" is cellular unless it is a radio spec ("5G Advanced sensor"). */
+const FIVE_G_RE = /\b5g\b/i;
+const FIVE_G_SPEC_RE = /\b5g\s+(?:advanced|sensor|optical)\b/i;
 
 function stageOf(title: string): string {
   const match = title.match(STAGE_RE);
@@ -177,12 +183,14 @@ function stageOf(title: string): string {
 }
 
 function connectivityOf(title: string): string {
-  const match = title.match(CONNECTIVITY_RE);
-  if (!match) return "";
-  const word = (match[1] ?? match[0]).toLowerCase();
-  if (word === "wireless" || word === "لاسلكي") return "wireless";
-  if (word === "wired" || word === "سلكي") return "wired";
-  return "";
+  const wireless = WIRELESS_RE.test(title);
+  const wired = WIRED_RE.test(title);
+  const cellular = CELLULAR_RE.test(title) || (FIVE_G_RE.test(title) && !FIVE_G_SPEC_RE.test(title));
+  const stated = [wireless, wired, cellular].filter(Boolean).length;
+  if (stated !== 1) return "";
+  if (wireless) return "wireless";
+  if (wired) return "wired";
+  return "cellular";
 }
 
 /** Form and flavour words that name one sellable variant of an aisle product:
