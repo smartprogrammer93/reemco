@@ -1052,8 +1052,14 @@ function computeCanonicalFields(title: string): CanonicalFields {
  * query, so consecutive loads of one fetched set converge on the identical
  * merge. Entries are frozen at compute time — callers copy the tuple before
  * seeding group fields (see buildGroups), so a cached value is never mutated.
+ *
+ * The window covers a whole category, not one query: the category page parses
+ * every row's title to derive its storage/colour facets, and at 256 entries a
+ * 12k-product category evicted itself on every request (re-parsing all titles
+ * cost ~700 ms per page view). 20k holds the largest category plus headroom;
+ * the entries are small strings.
  */
-const FIELD_CACHE_MAX = 256;
+const FIELD_CACHE_MAX = 20_000;
 const fieldCache = new Map<string, CanonicalFields>();
 
 export function canonicalFields(title: string): CanonicalFields {
