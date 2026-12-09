@@ -400,5 +400,8 @@ describe("unit price on consumable results", () => {
       NOW,
     );
     expect(view.cards[0]?.unitPrice).toEqual({ basis: "L", value: 6 });
+    // The size facet reads the same attribute, so the card and the facet can
+    // never disagree about the pack.
+    expect(view.cards[0]?.packSize).toBe("200 ml");
   });
 });
