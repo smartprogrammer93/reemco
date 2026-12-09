@@ -101,6 +101,10 @@ interface IntegrityCounts {
   count_mix: number;
   /** Products holding accessories from different source brands. */
   vendor_mix: number;
+  /** Products holding offers of different formula/edition stages. */
+  stage_mix: number;
+  /** Products holding a wired and a wireless build of one model. */
+  connectivity_mix: number;
 }
 
 interface StateRow {
@@ -207,7 +211,17 @@ export async function integrityViolations(db: CatalogDb): Promise<IntegrityCount
           select product_id from offers
            group by product_id
           having count(distinct nullif(axes->>'vendor', '')) > 1
-        ) x) as vendor_mix`,
+        ) x) as vendor_mix,
+       (select count(*)::int from (
+          select product_id from offers
+           group by product_id
+          having count(distinct nullif(axes->>'stage', '')) > 1
+        ) x) as stage_mix,
+       (select count(*)::int from (
+          select product_id from offers
+           group by product_id
+          having count(distinct nullif(axes->>'connectivity', '')) > 1
+        ) x) as connectivity_mix`,
   );
   return rows[0];
 }
@@ -457,7 +471,7 @@ interface OfferAxisRow {
 }
 
 function axisTuple(axes: Record<string, unknown>): string {
-  return ["capacity", "storage", "model", "screen", "pack", "bundle", "job", "count", "vendor"]
+  return ["capacity", "storage", "model", "screen", "pack", "bundle", "job", "count", "vendor", "stage", "connectivity"]
     .map((key) => String(axes[key] ?? ""))
     .join("|");
 }
@@ -468,7 +482,7 @@ const RESTAMP_STATE_ID = "axis-restamp";
 /** Bump when the axis parser changes in a way that must reach stored offers.
  *  It is deliberately independent of MATCHER_VERSION: a parser fix re-stamps
  *  the evidence without forcing a whole catalog re-resolution. */
-const AXIS_PARSER_VERSION = 9;
+const AXIS_PARSER_VERSION = 10;
 
 /**
  * Re-stamp the stored axis evidence from each offer's own raw payload.
@@ -591,6 +605,8 @@ export async function splitAxisMixes(
            or count(distinct nullif(axes->>'job', '')) > 1
            or count(distinct nullif(axes->>'count', '')) > 1
            or count(distinct nullif(axes->>'vendor', '')) > 1
+           or count(distinct nullif(axes->>'stage', '')) > 1
+           or count(distinct nullif(axes->>'connectivity', '')) > 1
         limit 400`,
     );
     if (violating.length === 0) break;

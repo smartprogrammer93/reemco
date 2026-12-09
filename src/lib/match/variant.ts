@@ -39,6 +39,10 @@ export interface VariantAxes {
   count: string;
   /** The source's own brand for an accessory, normalized; "" elsewhere. */
   vendor: string;
+  /** The stage/edition the title states ("stage2"), or "". */
+  stage: string;
+  /** How the product connects when the title says it ("wired"/"wireless"), or "". */
+  connectivity: string;
 }
 
 /** Colour words retailers use as a standalone colourway name. The canonical
@@ -153,6 +157,28 @@ export function countedFeatureOf(title: string): string {
     .sort(([a], [b]) => a.localeCompare(b))
     .map(([noun, count]) => `${noun}:${count}`)
     .join(",");
+}
+
+/** A formula or edition stage the title states: `stage 2`, `المرحلة 2`. */
+const STAGE_RE = /\bstage\s*[-:]?\s*(\d{1,2})\b|المرحلة\s*(\d{1,2})/i;
+
+/** How the product connects, when the title says it. A wired headset is not
+ *  the wireless one; a title that omits the word is unknown, never a conflict. */
+const CONNECTIVITY_RE = /\b(wireless|wired)\b|لاسلكي|سلكي/i;
+
+function stageOf(title: string): string {
+  const match = title.match(STAGE_RE);
+  const number = match?.[1] ?? match?.[2];
+  return number ? `stage${number}` : "";
+}
+
+function connectivityOf(title: string): string {
+  const match = title.match(CONNECTIVITY_RE);
+  if (!match) return "";
+  const word = (match[1] ?? match[0]).toLowerCase();
+  if (word === "wireless" || word === "لاسلكي") return "wireless";
+  if (word === "wired" || word === "سلكي") return "wired";
+  return "";
 }
 
 /** One spelling for a source brand: "Araree", "ARAREE" and "Araree " agree. */
@@ -276,6 +302,8 @@ export function variantAxesOf(title: string, sourceBrand?: string): VariantAxes 
     job,
     count: countedFeatureOf(folded),
     vendor: job !== "" ? normalizedBrandKey(sourceBrand) : "",
+    stage: stageOf(folded),
+    connectivity: connectivityOf(folded),
   };
 }
 
@@ -296,6 +324,8 @@ export function variantKeyOf(axes: VariantAxes): string {
     axes.job,
     axes.count,
     axes.vendor,
+    axes.stage,
+    axes.connectivity,
     axes.bundle ? "bundle" : "",
     axes.colour,
   ]
@@ -325,6 +355,10 @@ export function variantAxesConflict(a: VariantAxes, b: VariantAxes): boolean {
   if (bothStatedDiffer(a.job, b.job)) return true;
   if (bothStatedDiffer(a.count, b.count)) return true;
   if (bothStatedDiffer(a.vendor, b.vendor)) return true;
+  // A formula stage and a wired/wireless build are different sellable models,
+  // not spellings of one: "Stage 2" is not "Stage 3", "wired" is not "wireless".
+  if (bothStatedDiffer(a.stage, b.stage)) return true;
+  if (bothStatedDiffer(a.connectivity, b.connectivity)) return true;
   if (a.modelNumber !== "" && b.modelNumber !== "" && !modelNumbersAgree(a.modelNumber, b.modelNumber)) {
     return true;
   }
@@ -349,5 +383,7 @@ export function axesEvidence(axes: VariantAxes): Record<string, string | boolean
     job: axes.job,
     count: axes.count,
     vendor: axes.vendor,
+    stage: axes.stage,
+    connectivity: axes.connectivity,
   };
 }
