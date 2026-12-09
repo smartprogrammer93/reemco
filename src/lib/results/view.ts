@@ -935,7 +935,13 @@ export function buildResultsView(
   const filtered = applyFilters(allCards, params.filters);
   const sorted = sortCards(filtered, params.sort);
   const total = sorted.length;
-  const pageCount = Math.max(1, Math.ceil(total / RESULTS_PAGE_SIZE));
+  // Page 1 paints the trimmed first batch (12), so a list of 13–24 products
+  // needs a second page even though `ceil(total / 24)` says one: page N means
+  // "painted through N × 24", and page 2 is what reaches the last card. The
+  // old ceiling stopped at page 1 for those totals, so the grid said "That's
+  // all 12" under a "18 products" header and 6 products were unreachable.
+  const pageCount =
+    total <= RESULTS_FIRST_BATCH ? 1 : Math.max(2, Math.ceil(total / RESULTS_PAGE_SIZE));
   // `page` means "loaded through N": the document carries batches 1..N so a
   // shared link reproduces the whole visible list, and the client appends the
   // next batch without replacing what the shopper already saw.

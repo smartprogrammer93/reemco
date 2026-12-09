@@ -255,6 +255,44 @@ describe("infinite-scroll batches", () => {
     expect(last.hasMore).toBe(false);
     expect(last.cards).toHaveLength(80);
   });
+
+  // A list of 13–24 products fits in one 24-card batch but not in the trimmed
+  // first render (12). It must still offer the second page and reach its last
+  // card, or the grid says "That's all 12" under an "18 products" header.
+  function shelf(count: number) {
+    return {
+      products: Array.from({ length: count }, (_, i) =>
+        product({
+          productId: `item-${String(i).padStart(3, "0")}`,
+          title: `Acme Item I${String(i).padStart(3, "0")}`,
+          offers: [offer("Xcite", 100 + i)],
+        }),
+      ),
+    };
+  }
+
+  it.each([13, 18, 24])("reaches all %i products with a second page", (count) => {
+    const first = buildResultsView(shelf(count), { ...params, query: "item", page: 1 }, "en", NOW);
+    expect(first.total).toBe(count);
+    expect(first.cards).toHaveLength(RESULTS_FIRST_BATCH);
+    expect(first.hasMore).toBe(true);
+    expect(first.pageCount).toBe(2);
+
+    const second = buildResultsView(shelf(count), { ...params, query: "item", page: 2 }, "en", NOW);
+    expect(second.loadedThrough).toBe(2);
+    expect(second.cards).toHaveLength(count);
+    expect(second.hasMore).toBe(false);
+    // The batch boundary must not skip a card: the first render's ids and the
+    // second page's ids together are the whole shelf, with no gap.
+    expect(new Set([...first.cards, ...second.cards].map((card) => card.id)).size).toBe(count);
+  });
+
+  it("ends on the first page when the whole list fits in the first render", () => {
+    const view = buildResultsView(shelf(12), { ...params, query: "item", page: 1 }, "en", NOW);
+    expect(view.cards).toHaveLength(12);
+    expect(view.pageCount).toBe(1);
+    expect(view.hasMore).toBe(false);
+  });
 });
 
 /**
