@@ -285,6 +285,8 @@ describe("a cable length is a size, not a wording difference", () => {
 describe("a feed model field that is a size is not an identity", () => {
   it("drops a dimension code", () => {
     expect(isDimensionCode("180x200")).toBe(true);
+    expect(isDimensionCode("180x200 cm")).toBe(true);
+    expect(isDimensionCode("180 X 200 CM")).toBe(true);
     expect(isDimensionCode("11x14.5")).toBe(true);
     expect(isDimensionCode("AF3500")).toBe(false);
     expect(isDimensionCode("50489012")).toBe(false);
