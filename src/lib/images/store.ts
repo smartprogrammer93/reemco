@@ -592,7 +592,9 @@ export async function storeImageRow(
  * imageless forever. A 403 is a block, not a transient fault: it goes to the
  * daily backfill instead of being asked again every hour. Structural failures
  * (a 404, a non-image body, a spacer pixel, a non-public URL) are left failed
- * so the queue cannot churn on them.
+ * so the queue cannot churn on them. `host-blocked` is the batch-level park
+ * after a host refused a handful of rows; it says the host refused THIS batch,
+ * not that it will refuse tomorrow, so it comes back on the hourly retry too.
  *
  * Bounded and rate-limited: at most `max` rows per call, and a row is retried
  * at most once per `minAgeMinutes`, tracked in `requeued_at`.
@@ -610,7 +612,7 @@ export async function requeueTransientImageFailures(
         select id from images
          where status = 'failed'
            and (requeued_at is null or requeued_at < now() - ($2 || ' minutes')::interval)
-           and last_error ~ '^(http-(408|425|429|5[0-9][0-9])([|][^|]*)?|timeout|network|empty-body)$'
+           and last_error ~ '^(http-(408|425|429|5[0-9][0-9])([|][^|]*)?|timeout|network|empty-body|host-blocked)$'
          order by requeued_at asc nulls first
          limit $1
          for update skip locked
@@ -938,6 +940,12 @@ export async function processPendingImages(
           result.failed += 1;
         }
         if (outcome !== "stored" && /^http-(403|429)/.test(reason)) {
+          // A browser-only store's refusal is one attempt failing, not the
+          // host refusing the box: its photos answer the browser on another
+          // try, and parking its whole batch on five refusals kept a 36k
+          // backlog out of the queue for a day. The per-host concurrency and
+          // pacing already keep that store polite.
+          if (options.imageFetch?.[row.retailer_slug] === "browser") continue;
           const refusals = (hostRefusals.get(host) ?? 0) + 1;
           hostRefusals.set(host, refusals);
           if (refusals === HOST_REFUSAL_LIMIT) {
