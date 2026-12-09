@@ -48,7 +48,7 @@ const ELECTRONICS: readonly RefineRule[] = [
 const HOME: readonly RefineRule[] = [
   rule("furniture", /\b(sofas?|couch|armchairs?|chairs?|beds?|bed frames?|mattress(?:es)?|tables?|desks?|wardrobes?|shelv(?:es|ing)?|bookcases?|dressers?|cabinets?|furniture|stools?|benches?)\b|كنبة|سرير|طاولة|كرسي|خزانة/i, /\b(table ?tops?|tableware|bed ?sheets?|bedding|bedside|trundle)\b/i),
   rule("bedding-bath", /\b(bedding|bed linen|sheets?|pillows?|duvets?|quilts?|blankets?|throws?|towels?|bath mats?|bathrobes?|mattress protectors?)\b|منشفة|بطانية|وسادة/i),
-  rule("kitchen-dining", /\b(plates?|mugs?|cups?|cutlery|kitchen|spoons?|forks?|knives|glassware|tableware|serveware|cookware|dinnerware|frypans?|pans?|pots?|dish(?:es)?|tumblers?|jugs?|thermos|flasks?)\b|صحن|أطباق|كوب|أكواب|فنجان|فناجين|ملعقة|ملاعق|شوكة|سكين|قدر/i),
+  rule("kitchen-dining", /\b(plates?|mugs?|cups?|cutlery|kitchen|spoons?|forks?|knives|glassware|tableware|serveware|cookware|dinnerware|frypans?|pans?|pots?|dish(?:es)?|tumblers?|jugs?|thermos|flasks?|bowls?|stands?|trays?)\b|صحن|أطباق|كوب|أكواب|فنجان|فناجين|ملعقة|ملاعق|شوكة|سكين|قدر/i),
   rule("storage", /\b(storage|organis(?:er|ers|ation)|box(?:es)?|baskets?|hangers?|storage jars?|jars?)\b/i),
   rule("lighting", /\b(lighting|lamps?|bulbs?|lights|led strips?|light strips?|string lights?|nightlights?|flashlights?|torches?|work lights?)\b|مصباح/i),
   rule("tools-diy", /\b(tools?|tool kits?|drills?|screwdrivers?|hammers?|wrenches?|pliers?|tape measures?|ladders?|saws?|multimeters?|voltage testers?)\b/i),
@@ -56,7 +56,7 @@ const HOME: readonly RefineRule[] = [
 ];
 
 const FASHION: readonly RefineRule[] = [
-  rule("shoes", /\b(shoes?|sneakers?|trainers?|sandals?|boots?|heels?|flats?|loafers?|slippers?|flip flops?|slip[ -]?ons?|espadrilles?|pumps?|mules?|wedges?|ballerinas?|brogues?|oxfords?)\b|حذاء/i, /\b(pump sprays?|water pumps?|air pumps?|fuel pumps?|sump pumps?)\b/i),
+  rule("shoes", /\b(shoes?|sneakers?|trainers?|sandals?|boots?|heels?|flats?|loafers?|slippers?|flip flops?|slip[ -]?ons?|espadrilles?|pumps?|mules?|wedges?|ballerinas?|brogues?|oxfords?)\b|حذاء/i, /\b(pump sprays?|water pumps?|air pumps?|fuel pumps?|sump pumps?|oxford shirts?)\b/i),
   rule("bags", /\b(bags?|handbags?|purses?|clutches?|totes?|backpacks?|rucksacks?|duffels?|messenger bags?|luggage|suitcases?|trolleys?|wallets?)\b|حقيبة/i),
   rule("watches-jewellery", /\b(jewellery|jewelry|earrings?|necklaces?|bracelets?|rings?|watch(?:es)?|body jewellery)\b|ساعة|سوار|قلادة/i),
   rule("fashion-kids", /\b(kids?|boys?|girls?|childrens?|baby|infant|toddler|youth|juniors?)\b/i),
