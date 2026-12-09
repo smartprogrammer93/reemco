@@ -270,6 +270,10 @@ export function stcOffer(
     identities.push({ kind: "sku", value: variant.itemCode, scope: "retailer" });
   }
 
+  // The detail page's URL is model-level and always opens the first
+  // configuration. Only that capacity's offer is bound; the rest are priced
+  // per capacity but their link cannot prove the size (REEA-1891).
+  const defaultCapacity = detail.variants[0]?.capacity;
   const attributes: Record<string, string> = { Storage: variant.capacity };
   if (variant.color) attributes.Color = variant.color;
   if (device.category) attributes.Category = device.category;
@@ -293,6 +297,9 @@ export function stcOffer(
     imageUrls: images,
     priceKwd: variant.priceKwd,
     inStock: variant.inStock,
+    ...(defaultCapacity !== undefined && variant.capacity !== defaultCapacity
+      ? { variantUnconfirmed: true }
+      : {}),
     warrantyType: "unknown",
     fetchedAt,
   };

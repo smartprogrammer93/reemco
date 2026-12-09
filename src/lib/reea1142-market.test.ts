@@ -205,3 +205,43 @@ describe("REEA-1238 AC 7B-2b — a cross-market comparison pair renders both ret
     expect(comparisonMerchantCount(view.all, "KW")).toBe(1);
   });
 });
+
+describe("variant-unconfirmed offers (REEA-1891)", () => {
+  const confirmed: PriceOffer = {
+    merchant: "Zayoom",
+    price: 394.9,
+    currency: "KWD",
+    url: "https://zayoom.example/p?variant=512",
+    inStock: true,
+  };
+  const unconfirmed: PriceOffer = {
+    merchant: "Blink",
+    price: 370,
+    currency: "KWD",
+    url: "https://blink.example/p?variant=256",
+    inStock: true,
+    variantUnconfirmed: true,
+  };
+  const product: NormalizedProduct = {
+    productId: "iphone-512",
+    title: "Apple iPhone 17 Pro Max 512 GB",
+    brand: "Apple",
+    offers: [unconfirmed, confirmed],
+    coupons: [],
+    variations: [],
+    alternatives: [],
+  };
+
+  it("never lets an unconfirmed offer lead the card or paint a card row", () => {
+    const visible = visibleShelfOffers(product, "KW");
+    expect(visible.best?.merchant).toBe("Zayoom");
+    expect(visible.all.map((offer) => offer.merchant)).toEqual(["Zayoom"]);
+    expect(visible.cardRows.map((offer) => offer.merchant)).toEqual(["Zayoom"]);
+    expect(visible.unconfirmed.map((offer) => offer.merchant)).toEqual(["Blink"]);
+  });
+
+  it("keeps the confirmed offer as the only headline even when the unconfirmed one is cheaper", () => {
+    const visible = visibleShelfOffers({ ...product, offers: [confirmed] }, "KW");
+    expect(visible.best?.price).toBe(394.9);
+  });
+});

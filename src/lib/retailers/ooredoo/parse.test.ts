@@ -5,6 +5,7 @@ import {
   parseOoredooCategory,
   parseOoredooProductPage,
   parseOoredooSitemap,
+  parseOoredooVariants,
 } from "@/lib/retailers/ooredoo/parse";
 
 function fixture(name: string): string {
@@ -17,7 +18,8 @@ describe("ooredoo parse", () => {
   it("reads the outright cash price from the product page, not the monthly instalment", () => {
     const item = parseOoredooProductPage(fixture("product.html"), options);
     expect(item?.priceKwd).toBe("596.000");
-    expect(item?.title).toBe("Samsung Z Fold8");
+    expect(item?.title).toBe("Samsung Z Fold8 256 GB Lavender");
+    expect(item?.variantUnconfirmed).toBe(false);
     expect(item?.brand).toBe("Samsung");
     expect(item?.sourceUrl).toBe(options.sourceUrl);
     expect(item?.fetchedAt.toISOString()).toBe("2026-12-08T00:30:00.000Z");
@@ -32,10 +34,27 @@ describe("ooredoo parse", () => {
 
   it("records the shop SKU and the Magento product id as identities", () => {
     const item = parseOoredooProductPage(fixture("product.html"), options);
-    expect(item?.identities).toEqual([
-      { kind: "sku", value: "Samsung_Z_Fold8", scope: "retailer" },
-      { kind: "sku", value: "9972", scope: "retailer" },
-    ]);
+    expect(item?.identities).toEqual(
+      expect.arrayContaining([
+        { kind: "sku", value: "Samsung_Z_Fold8", scope: "retailer" },
+        { kind: "sku", value: "9972", scope: "retailer" },
+      ]),
+    );
+  });
+
+  it("emits one offer per storage/colour child with its own price and marks the non-default ones unconfirmed", () => {
+    const items = parseOoredooVariants(fixture("product.html"), options);
+    expect(items).toHaveLength(6);
+    const base = items.find((item) => item.externalId === "Samsung_Z_Fold8");
+    expect(base?.priceKwd).toBe("596.000");
+    expect(base?.variantUnconfirmed).toBe(false);
+    const mid = items.find((item) => item.title.includes("512 GB") && item.title.includes("Lavender"));
+    expect(mid).toBeDefined();
+    expect(mid?.priceKwd).toBe("656.000");
+    expect(mid?.variantUnconfirmed).toBe(true);
+    expect(mid?.attributes?.Storage).toBe("512 GB");
+    expect(mid?.sourceUrl).toBe(options.sourceUrl);
+    for (const item of items) expect(item.imageUrls.length).toBeGreaterThan(0);
   });
 
   it("skips a plan or service page that publishes no outright price", () => {

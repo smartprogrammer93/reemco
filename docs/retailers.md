@@ -309,6 +309,38 @@ Source notes:
   featured item; only a page with the product media gallery is an offer, so
   those pages cannot become image-less pseudo-offers.
 
+### Variant binding (REEA-1891)
+
+A storefront that sells one model in several sizes publishes one page that
+opens on its default variant. The catalog stores one offer per sellable
+variant; the source each ingester reads exposes the variant as follows:
+
+- **Shopify** (Blink, Wibi, Zayoom, Astore, Switch, Quadra, Nest, Chicbom):
+  `/products.json` carries each variant's `option1/option2`, price and
+  availability. The offer URL is `/products/<handle>?variant=<id>`, which opens
+  that variant. The matcher folds the variant title into the title it matches
+  on, so a 256 GB variant cannot land on a 512 GB card.
+- **Ooredoo:** the product page's Magento swatch `jsonConfig` carries the
+  storage × colour child matrix (`optionPrices`, `salableQty`, `images`). The
+  ingester emits one offer per child. The page always opens the default child,
+  so only that offer is confirmed; the rest are `variant_unconfirmed`.
+- **stc:** the detail gateway publishes one configuration per capacity with its
+  own price and stock, but the product URL is model-level and opens the first
+  capacity. That capacity is confirmed; the rest are `variant_unconfirmed`.
+- **Taw9eel:** the Unbxd record carries a configurable SKU's full option set
+  (`productOptions`). When the title names no size and the options list several,
+  the offer is `variant_unconfirmed`.
+- **Zain:** the portlet publishes one price per storage; the product URL is
+  model-level, so the default storage is confirmed and the rest are
+  `variant_unconfirmed`.
+- **Eureka, Best, Lulu, Jarir, Xcite, noon, AIVI, Boutiqaat, Home Centre, ACE,
+  IKEA, Sultan, Alpha Store:** the offer URL is the item's own detail page (or
+  the title states the variant), so offers stay confirmed.
+
+A `variant_unconfirmed` offer is still stored and listed on the product page
+under "Check size at the store", but it never sets a card's or product's
+headline "from" price: `product_stats` and the PDP buybox exclude it.
+
 ## Wave 3 — Boutiqaat, Bath & Body Works Kuwait and Chicbom (REEA-1809)
 
 Three more Kuwait storefronts, each read from the structured source its own

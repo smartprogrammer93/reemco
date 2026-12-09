@@ -54,7 +54,8 @@ describe("Zain Kuwait parse", () => {
     const size = parseZainOptions(fixture("options-size.json"))!.values.find((value) => value.key === "512gb")!;
     const color = parseZainOptions(fixture("options-color.json"))!.values.find((value) => value.key === "c0c0c0")!;
     const variant = parseZainVariant(fixture("checkcp-512gb.json"))!;
-    const offer = zainOffer(product, size, color, variant, fetchedAt)!;
+    const offer = zainOffer(product, size, color, variant, fetchedAt, "256gb")!;
+    expect(offer.variantUnconfirmed).toBe(true);
     expect(offer.externalId).toBe("iphone-17-pro:512gb");
     expect(offer.title).toBe("iPhone 17 Pro 512GB");
     expect(offer.priceKwd).toBe("424.900");

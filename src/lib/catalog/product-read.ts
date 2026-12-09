@@ -87,6 +87,12 @@ export interface CatalogOffer {
   inStock: boolean;
   /** Older than 48 h: returned, but never used for the best price. */
   stale: boolean;
+  /**
+   * The store page sells several variants and this offer cannot be bound to
+   * one of them. Shown in the product page's "check size at the store" group,
+   * never used for the best price (REEA-1891).
+   */
+  variantUnconfirmed?: boolean;
   warrantyType: "official" | "international" | "grey_import" | "unknown";
   paymentMethods: string[];
   /** A was-price only when we observed it ourselves. */
@@ -193,6 +199,7 @@ interface OfferRow {
   payment_methods: string[] | null;
   warranty_type: CatalogOffer["warrantyType"];
   in_stock: boolean;
+  variant_unconfirmed: boolean;
 }
 
 function isoOf(value: Date | string): string {
@@ -333,7 +340,8 @@ export async function readProduct(
               o.fetched_at, o.price_kwd::text as price_kwd,
               o.delivery_fee_kwd::text as delivery_fee_kwd,
               (o.price_kwd + coalesce(o.delivery_fee_kwd, 0))::numeric(12,3)::text as total_kwd,
-              o.delivery_eta, o.payment_methods, o.warranty_type, o.in_stock
+              o.delivery_eta, o.payment_methods, o.warranty_type, o.in_stock,
+              o.variant_unconfirmed
          from offers o
          join retailers r on r.id = o.retailer_id
           and r.enabled and r.country = 'KW' and r.currency = 'KWD'
@@ -384,6 +392,7 @@ export async function readProduct(
       totalKwd: offer.total_kwd,
       inStock: offer.in_stock,
       stale: ageHours(fetchedAt, options.now) > OFFER_MAX_AGE_HOURS,
+      variantUnconfirmed: offer.variant_unconfirmed,
       warrantyType: offer.warranty_type,
       paymentMethods: offer.payment_methods ?? [],
       wasPriceKwd: drop?.wasPriceKwd ?? null,
@@ -411,16 +420,20 @@ export async function readProduct(
 
   // Cheapest total first among what the shopper can actually buy now; stale
   // in-stock offers follow (they still show, but never set the best price);
-  // out-of-stock offers last so the page can show the price with a badge.
+  // unconfirmed variants and out-of-stock offers last so the page can show
+  // them with their own badge/group.
   catalogOffers.sort((left, right) => {
-    const leftTier = left.inStock ? (left.stale ? 1 : 0) : 2;
-    const rightTier = right.inStock ? (right.stale ? 1 : 0) : 2;
+    const tierOf = (offer: CatalogOffer) =>
+      offer.variantUnconfirmed ? 3 : offer.inStock ? (offer.stale ? 1 : 0) : 2;
+    const leftTier = tierOf(left);
+    const rightTier = tierOf(right);
     if (leftTier !== rightTier) return leftTier - rightTier;
     const total = kwd3ToFils(left.totalKwd) - kwd3ToFils(right.totalKwd);
     return total !== 0 ? total : left.retailer.name.localeCompare(right.retailer.name);
   });
 
-  const best = catalogOffers.find((offer) => offer.inStock && !offer.stale) ?? null;
+  const best =
+    catalogOffers.find((offer) => offer.inStock && !offer.stale && !offer.variantUnconfirmed) ?? null;
   const freshOffers = catalogOffers.filter((offer) => !offer.stale).length;
   const latestOfferAt = catalogOffers.reduce<string | null>(
     (latest, offer) => (latest == null || offer.fetchedAt > latest ? offer.fetchedAt : latest),

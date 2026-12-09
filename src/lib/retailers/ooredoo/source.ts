@@ -12,7 +12,7 @@
  */
 import type { IngestContext, OfferRef, ProductRef, RawProduct, RetailerSource } from "@/lib/retailers/types";
 import { SITEMAP_POLITENESS, resolvePoliteness } from "@/lib/retailers/politeness";
-import { parseOoredooProductPage, parseOoredooSitemap } from "./parse";
+import { parseOoredooSitemap, parseOoredooVariants } from "./parse";
 
 const BASE_URL = "https://store.ooredoo.com.kw";
 const SITEMAP_URL = `${BASE_URL}/media/sitemap.xml`;
@@ -51,13 +51,14 @@ export const ooredooSource: RetailerSource = {
       const response = await ctx.fetch(sourceUrl);
       if (response.status === 404) continue;
       if (!response.ok) throw new Error(`Ooredoo ${sourceUrl} answered HTTP ${response.status}`);
-      const item = parseOoredooProductPage(await response.text(), {
+      const items = parseOoredooVariants(await response.text(), {
         fetchedAt: ctx.now(),
         sourceUrl,
       });
-      if (!item) continue;
-      if (ctx.hasRecentOffer?.(item.externalId)) continue;
-      yield item;
+      for (const item of items) {
+        if (ctx.hasRecentOffer?.(item.externalId)) continue;
+        yield item;
+      }
     }
   },
 
@@ -66,10 +67,11 @@ export const ooredooSource: RetailerSource = {
     const response = await ctx.fetch(ref.sourceUrl);
     if (response.status === 404) return null;
     if (!response.ok) throw new Error(`Ooredoo product ${ref.externalId} answered HTTP ${response.status}`);
-    return parseOoredooProductPage(await response.text(), {
+    const items = parseOoredooVariants(await response.text(), {
       fetchedAt: ctx.now(),
       sourceUrl: ref.sourceUrl,
     });
+    return items.find((item) => item.externalId === ref.externalId) ?? items[0] ?? null;
   },
 
   async refreshOffer(ref: OfferRef, ctx: IngestContext): Promise<RawProduct | null> {
@@ -77,9 +79,10 @@ export const ooredooSource: RetailerSource = {
     const response = await ctx.fetch(ref.sourceUrl);
     if (response.status === 404) return null;
     if (!response.ok) throw new Error(`Ooredoo offer ${ref.externalId} answered HTTP ${response.status}`);
-    return parseOoredooProductPage(await response.text(), {
+    const items = parseOoredooVariants(await response.text(), {
       fetchedAt: ctx.now(),
       sourceUrl: ref.sourceUrl,
     });
+    return items.find((item) => item.externalId === ref.externalId) ?? null;
   },
 };

@@ -72,6 +72,7 @@ describe("stc Kuwait parse", () => {
     expect(offer.fetchedAt.toISOString()).toBe("2026-12-08T23:30:00.000Z");
     expect(offer.identities).toContainEqual({ kind: "model", value: "APPLE IPHONE 17 PRO 512GB", scope: "global" });
     expect(offer.identities.some((identity) => identity.kind === "sku" && identity.scope === "retailer")).toBe(true);
+    expect(offer.variantUnconfirmed).toBe(true);
   });
 
   it("marks a configuration out of stock when the detail says so", () => {
@@ -81,6 +82,7 @@ describe("stc Kuwait parse", () => {
     const variant = detail?.variants.find((entry) => entry.capacity === "256GB");
     const offer = stcOffer(phone!, detail!, variant!, fetchedAt);
     expect(offer.inStock).toBe(false);
+    expect(offer.variantUnconfirmed).toBeUndefined();
   });
 
   it("reads a single-capacity model without inventing extra variants", () => {

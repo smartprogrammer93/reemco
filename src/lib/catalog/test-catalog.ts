@@ -81,7 +81,7 @@ export function rawItem(overrides: Partial<RawProduct> = {}): RawProduct {
     title: "Honor Magic 9 Pro Max 5G Gaming Mobile, 512 GB",
     brand: "Honor",
     categorySlug: "phones",
-    attributes: { storage: "512 GB", color: "Silver" },
+    attributes: {},
     identities: [{ kind: "mpn", value: "WKL-N59-512-SLV", scope: "global" }],
     imageUrls: ["https://cdn.shopify.com/s/files/honor.jpg"],
     priceKwd: "429.000",

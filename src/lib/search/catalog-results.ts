@@ -32,6 +32,7 @@ function offerOf(product: CatalogSearchProduct, offer: CatalogSearchProduct["off
     currency: "KWD",
     url: offer.sourceUrl,
     inStock: offer.inStock,
+    ...(offer.variantUnconfirmed ? { variantUnconfirmed: true } : {}),
     ...(offer.wasPriceKwd ? { wasPrice: Number(offer.wasPriceKwd) } : {}),
     collectedAt: offer.fetchedAt,
     collectedAtEpochMs: Date.parse(offer.fetchedAt),

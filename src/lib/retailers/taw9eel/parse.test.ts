@@ -52,6 +52,7 @@ describe("taw9eel parse", () => {
     const phone = items.find((item) => item.externalId === "CCPT5944-5951-T9J");
     expect(phone?.deliveryEta).toBe("24 hours");
     expect(phone?.attributes?.["Phone Capacity"]).toContain("256");
+    expect(phone?.variantUnconfirmed).toBe(true);
     expect(phone?.attributes?.Color).toBeDefined();
     expect(phone?.categorySlug).toBe("icity-mobile-shop");
   });
