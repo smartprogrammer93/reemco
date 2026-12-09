@@ -8,8 +8,15 @@
  * other-store candidate the matcher should have joined.
  *
  * Reads Postgres only; no retailer fetch, no writes.
+ *
+ * This is a whole-catalog diagnostic (17.5 s and ~260 KB measured on the live
+ * box), so it sits behind the same board Basic credential as `/admin/*`:
+ * anonymous traffic must not run `order by random()` over the catalog that
+ * serves shoppers. `scripts/probe-match.mjs` sends the credential from
+ * `ADMIN_USER`/`ADMIN_PASSWORD`.
  */
 import { NextResponse } from "next/server";
+import { adminChallengeHeaders, isAdminAuthorized } from "@/lib/admin/auth";
 import { catalogDb } from "@/lib/catalog/db";
 import { integrityViolations, matcherState } from "@/lib/match/rematch";
 
@@ -26,6 +33,14 @@ function clamp(value: string | null, fallback: number): number {
 }
 
 export async function GET(request: Request) {
+  // Board-only, before any catalog work: an anonymous caller gets a 401 and
+  // never pays for the whole-catalog queries.
+  if (!isAdminAuthorized(request.headers.get("authorization"))) {
+    return NextResponse.json(
+      { ok: false, error: "admin login required" },
+      { status: 401, headers: adminChallengeHeaders() },
+    );
+  }
   if (!process.env.DATABASE_URL) {
     return NextResponse.json({ ok: false, error: "DATABASE_URL is not set" }, { status: 503 });
   }

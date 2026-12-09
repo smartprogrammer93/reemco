@@ -6,8 +6,21 @@
  * named well-known product.
  *
  *   node scripts/probe-match.mjs [--json]
+ *
+ * The catalog audit endpoint is behind the same board credential as /admin/*.
+ * Export ADMIN_USER/ADMIN_PASSWORD (the values in /etc/reemco/app.env on the
+ * box) to read it; the public endpoints ignore the header:
+ *
+ *   ADMIN_USER=reemco ADMIN_PASSWORD=… node scripts/probe-match.mjs
  */
 const BASE = "https://ns539626.ip-144-217-72.net";
+
+// Sent on every request; only the audit endpoint requires it.
+const ADMIN_USER = process.env.ADMIN_USER?.trim() || "reemco";
+const ADMIN_PASSWORD = process.env.ADMIN_PASSWORD?.trim() || "";
+const AUTH = ADMIN_PASSWORD
+  ? `Basic ${Buffer.from(`${ADMIN_USER}:${ADMIN_PASSWORD}`).toString("base64")}`
+  : null;
 
 const KNOWN = [
   { label: "PS5 Slim Disc", q: "PlayStation 5 Slim Disc", re: /playstation\s*5|ps5/i, must: /slim|disc/i, not: /digital|portal|pro\b/i },
@@ -27,7 +40,10 @@ const KNOWN = [
 ];
 
 async function get(path, timeoutMs = 180000) {
-  const res = await fetch(BASE + path, { signal: AbortSignal.timeout(timeoutMs) });
+  const res = await fetch(BASE + path, {
+    headers: AUTH ? { authorization: AUTH } : undefined,
+    signal: AbortSignal.timeout(timeoutMs),
+  });
   const text = await res.text();
   try {
     return JSON.parse(text);
