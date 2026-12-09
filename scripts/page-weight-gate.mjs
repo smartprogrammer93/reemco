@@ -53,11 +53,12 @@ import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import pg from "pg";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT = path.resolve(HERE, "..");
 const FIXTURE = path.join(HERE, "page-weight-fixture.cjs");
-const RESULTS_PATH = "/results?q=iphone+17+pro";
+const RESULTS_PATH = "/results?q=iphone";
 /** Machine-readable gate result for the workflow run log. */
 const RESULT_FILE = process.env.PAGE_WEIGHT_RESULT_FILE ?? path.join(REPO_ROOT, "page-weight-result.json");
 
@@ -85,12 +86,53 @@ const RESULT_FILE = process.env.PAGE_WEIGHT_RESULT_FILE ?? path.join(REPO_ROOT, 
  * the live page.
  */
 export const SURFACES = [
-  { name: "home", path: "/", budgetBytes: Number(process.env.PAGE_WEIGHT_HOME_BYTES ?? 120_000) },
-  { name: "results", path: RESULTS_PATH, budgetBytes: Number(process.env.PAGE_WEIGHT_RESULTS_BYTES ?? 135_000) },
-  { name: "product", path: "/product/iphone-17-pro-256gb", budgetBytes: Number(process.env.PAGE_WEIGHT_PRODUCT_BYTES ?? 76_000) },
+  // Measured on the seeded production sample (scripts/fixtures/gate-catalog.sql.gz,
+  // 1,995 products across all departments) on 2026-12-09: home 221,364 B,
+  // department 62,731 B, category 105,287 B, results 160,058 B, product 95,572 B.
+  // Budgets carry ~10 % headroom. The previous 120,000 B home budget was set
+  // against an EMPTY catalog (the gate had no DATABASE_URL); the real home
+  // renders 32 catalog cards and measured 221 KB, so it was never a real
+  // budget. See README > Deploy gate — page-weight budget.
+  { name: "home", path: "/", budgetBytes: Number(process.env.PAGE_WEIGHT_HOME_BYTES ?? 244_000) },
+  { name: "department", path: "/d/electronics", budgetBytes: Number(process.env.PAGE_WEIGHT_DEPARTMENT_BYTES ?? 69_000) },
+  { name: "category", path: "/d/electronics/phones", budgetBytes: Number(process.env.PAGE_WEIGHT_CATEGORY_BYTES ?? 116_000) },
+  { name: "results", path: RESULTS_PATH, budgetBytes: Number(process.env.PAGE_WEIGHT_RESULTS_BYTES ?? 176_000) },
+  { name: "product", path: "/product/iphone-17-pro-256gb", budgetBytes: Number(process.env.PAGE_WEIGHT_PRODUCT_BYTES ?? 105_000) },
 ];
 /** The surface used by --document/--simulate-dup audits and the legacy env. */
 const DEFAULT_SURFACE = SURFACES.find((surface) => surface.name === "results");
+
+/**
+ * With a seeded catalog (DATABASE_URL) the product surface is a real product:
+ * the one with the most store offers, resolved from the catalog so a
+ * regenerated fixture does not need a code change. Without a catalog the
+ * committed Shopify fixture supplies the product slug.
+ */
+async function surfacesForRun() {
+  if (!process.env.DATABASE_URL) return { surfaces: SURFACES, source: "fixture" };
+  const client = new pg.Client({ connectionString: process.env.DATABASE_URL });
+  await client.connect();
+  try {
+    const { rows } = await client.query(
+      `select p.slug from public.products p
+         join public.offers o on o.product_id = p.id
+        where p.status = 'active'
+        group by p.slug, p.popularity
+        order by count(o.id) desc, p.popularity desc nulls last
+        limit 1`,
+    );
+    const slug = rows[0]?.slug;
+    if (!slug) return { surfaces: SURFACES, source: "fixture" };
+    return {
+      surfaces: SURFACES.map((surface) =>
+        surface.name === "product" ? { ...surface, path: `/product/${encodeURIComponent(slug)}` } : surface,
+      ),
+      source: "catalog",
+    };
+  } finally {
+    await client.end();
+  }
+}
 /**
  * Legacy inline-delivery ceiling: document copy + the two RSC copies the
  * streaming architecture emitted (REEA-1290). REEA-1395 moved the sheet to an
@@ -405,10 +447,16 @@ async function main() {
     return record(result, verdict(result), DOCUMENT_FILE);
   }
 
+  const { surfaces, source } = await surfacesForRun();
+  log(
+    `PAGE_WEIGHT: source=${source}` +
+      (source === "catalog" ? " (seeded catalog: the pages are measured as served)" : " (no DATABASE_URL: empty-catalog fixture)"),
+  );
+
   if (BASE_ARG) {
     const base = BASE_ARG.replace(/\/$/, "");
     let code = 0;
-    for (const surface of SURFACES) {
+    for (const surface of surfaces) {
       const audited = await auditSurface(base, surface, SIMULATE_DUP);
       if (audited.problems.length > 0) code = 1;
     }
@@ -423,7 +471,7 @@ async function main() {
     ({ child } = await startServer(port, cacheDir));
     const base = `http://127.0.0.1:${port}`;
     let code = 0;
-    for (const surface of SURFACES) {
+    for (const surface of surfaces) {
       const audited = await auditSurface(base, surface, SIMULATE_DUP);
       if (audited.problems.length > 0) code = 1;
     }
