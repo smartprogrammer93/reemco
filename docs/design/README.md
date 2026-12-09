@@ -35,6 +35,7 @@ page chrome, because the board rejected what production actually shipped.
 | Department tile art | [`../../public/design/departments/departments.svg`](../../public/design/departments/departments.svg) | 8-tile home-grid sprite (7 departments + Deals), full-colour illustrated fields, 19.3 KB of a 40 KB budget, 72/120 px on light and dark; spec in [`departments.md`](departments.md) |
 | Retailer logo set (v1, neutral ink) | [`assets/stores/`](assets/stores/) | 9 neutral ink wordmark tiles + glyph crops — still what the current home rail serves |
 | Store marks (REEA-1894) | [`stores.md`](stores.md), [`../../public/stores/`](../../public/stores/) | Every active Kuwait store (28): the store's own published wordmark, 2× PNG fallback, 128 px tile, source URL and the naming/caching convention; mockups `png/stores-*` |
+| Product-photo treatment (REEA-1894) | [`photos.md`](photos.md) | Department header and category tiles: plate, inset, edge mask, multiply normalisation for mixed store photos, fallback to the department illustration; real catalog photos in `assets/photos/`; mockups `png/photos-*` |
 | Fonts | [`fonts/`](fonts/) | Subset IBM Plex Sans + Arabic woff2, SIL OFL 1.1 |
 
 ---
@@ -134,3 +135,14 @@ and a square tile for 16–64 px. The mockups `png/stores-390-*`,
 `png/stores-1440-*` and `png/stores-assets.png` show the sheet, product cards,
 offer rows and a store page with the shipped files. Read `manifest.json`, never
 hard-code a hashed name; brand files are static, not through `/api/image`.
+
+
+## Department imagery (REEA-1894)
+
+`photos.md` is the product-photo treatment for department headers and category
+tiles: one plate (`--color-photo`), one 80 % inset, multiply so white studio
+backgrounds dissolve into the plate, and an edge mask so coloured or black store
+backdrops do not end in a hard rectangle. It never crops, stretches or recolours
+a product photo, and falls back to the department illustration. The mockups
+`png/photos-390-*` and `png/photos-1440-*` render it with real catalog photos
+fetched from `/api/catalog/categories/<slug>` (committed in `assets/photos/`).

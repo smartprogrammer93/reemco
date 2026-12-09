@@ -564,3 +564,52 @@ html[lang="ar"] .footer .settings a { font-family: "IBM Plex Sans Arabic", sans-
   .sechead span { text-align: start; }
   .storelogo { margin-inline-start: 0; }
 }
+
+/* --------------------------------------- product-photo treatment (REEA-1894)
+ * Department header and category tiles. The plate is --color-photo (white in
+ * light, warm off-white in dark); multiply dissolves white studio backgrounds
+ * and the edge mask fades the outer 12 % so coloured/black backdrops do not end
+ * in a hard rectangle. The photo is contained, never cropped. */
+:root { --photo: #ffffff; }
+.dark { --photo: #f2eee7; }
+
+.depthead { display: flex; flex-wrap: wrap; align-items: center; gap: 18px; border: 1px solid var(--line); border-radius: var(--r-lg); background: var(--surface); padding: 18px; box-shadow: var(--e1); }
+.deptcopy { flex: 1 1 260px; }
+.deptcopy h2 { font-size: 26px; font-weight: 600; margin: 2px 0 4px; }
+.deptcopy .muted { font-size: 12px; color: var(--muted); margin-block-end: 12px; }
+.deptplate { flex: 0 1 420px; width: 100%; max-width: 420px; aspect-ratio: 4/3; background: var(--photo); border: 1px solid var(--line); border-radius: 14px; display: grid; place-items: center; overflow: hidden; }
+.deptplate img { width: 80%; height: 80%; object-fit: contain; mix-blend-mode: multiply; -webkit-mask-image: radial-gradient(closest-side, #000 76%, transparent 100%); mask-image: radial-gradient(closest-side, #000 76%, transparent 100%); }
+
+.cattiles { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.cat-tile { border: 1px solid var(--line); border-radius: 14px; background: var(--surface); padding: 12px 10px; display: flex; flex-direction: column; align-items: center; gap: 6px; min-height: 176px; }
+.cat-plate { width: 88px; height: 88px; background: var(--photo); border-radius: 14px; display: grid; place-items: center; overflow: hidden; }
+.cat-plate img { width: 80%; height: 80%; object-fit: contain; mix-blend-mode: multiply; -webkit-mask-image: radial-gradient(closest-side, #000 76%, transparent 100%); mask-image: radial-gradient(closest-side, #000 76%, transparent 100%); }
+.cat-plate svg { width: 100%; height: 100%; }
+.cat-plate.fallback { background: var(--brand-100); }
+.cat-label { font-size: 13.5px; font-weight: 600; text-align: center; }
+.cat-count { font-size: 11.5px; color: var(--muted); }
+
+.mixgrid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.mixcard { border: 1px solid var(--line); border-radius: 12px; padding: 10px; background: var(--surface); }
+.mixhead { font-size: 11.5px; font-weight: 600; }
+.mixhead span { display: block; font-weight: 400; font-size: 10px; color: var(--subtle); }
+.mixrow { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-block-start: 6px; }
+.raw { height: 118px; display: grid; place-items: center; background: var(--canvas); border: 1px dashed var(--line-strong); border-radius: 8px; overflow: hidden; }
+.raw img { width: 100%; height: 100%; object-fit: contain; }
+.plate { height: 118px; background: var(--photo); border: 1px solid var(--line); border-radius: 10px; display: grid; place-items: center; overflow: hidden; }
+.plate img { width: 80%; height: 80%; object-fit: contain; mix-blend-mode: multiply; -webkit-mask-image: radial-gradient(closest-side, #000 76%, transparent 100%); mask-image: radial-gradient(closest-side, #000 76%, transparent 100%); }
+.mixcap { display: flex; justify-content: space-between; font-size: 9.5px; color: var(--subtle); margin-block-start: 4px; }
+
+.fallbackrow { display: flex; flex-wrap: wrap; gap: 12px; align-items: stretch; }
+.fallbackrow .cat-tile { width: 165.5px; }
+.rulecard { flex: 1 1 320px; border: 1px solid var(--line); border-radius: 14px; padding: 14px 16px; background: var(--surface); }
+.rulecard h3 { font-size: 14px; font-weight: 600; margin: 0 0 6px; }
+.rulecard ul { margin: 0; padding-inline-start: 18px; font-size: 12px; color: var(--muted); }
+.rulecard li { margin-block-end: 4px; }
+
+@media (min-width: 768px) {
+  .cattiles { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+  .cat-tile { min-height: 220px; }
+  .cat-plate { width: 120px; height: 120px; }
+  .mixgrid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+}

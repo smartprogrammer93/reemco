@@ -57,14 +57,14 @@ export function storeBadge(slug, lang, opts = {}) {
 }
 
 export function productCard(item, lang, t) {
-  const [title, now, was, n, logos, badges, kind] = item;
+  const [title, now, was, n, logos, badges, kind, photo] = item;
   const off = Math.round((1 - now / was) * 100);
   const palettes = [["#43392E", "#1B1614"], ["#8C8A86", "#5E5C58"], ["#D6C7B4", "#A89680"], ["#2A2320", "#120F0D"]];
   const pal = palettes[[...title].reduce((s, ch) => s + ch.charCodeAt(0), 0) % palettes.length];
   return `<article class="pcard">
     <div class="media">${badges.includes("deal") ? `<span class="flag numeric">−${off} %</span>` : ""}
       <button class="heart" aria-label="Save">${icon("heart", 17)}</button>
-      <img src="${productArt(kind, pal[0], pal[1])}" alt="${esc(title)}" loading="lazy">
+      <img src="${photo || productArt(kind, pal[0], pal[1])}" alt="${esc(title)}" loading="lazy">
     </div>
     <div class="body">
       <h3>${esc(title)}</h3>

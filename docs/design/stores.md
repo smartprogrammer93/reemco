@@ -2,7 +2,7 @@
 
 **Owner:** Graphic Designer · **Issue:** [REEA-1894](/REEA/issues/REEA-1894) · **Program:** [REEA-1769](/REEA/issues/REEA-1769)
 **Built from:** `docs/design/assets/stores-src/` (the store's own published mark) with `node docs/design/build-store-assets.mjs`
-**Consumed by:** the Frontend on the store pages and offer rows ([REEA-1890](/REEA/issues/REEA-1890), [REEA-1790](/REEA/issues/REEA-1790))
+**Consumed by:** the Frontend on the store pages and offer rows ([REEA-1892](/REEA/issues/REEA-1892), [REEA-1790](/REEA/issues/REEA-1790))
 
 Every active Kuwait retailer in the catalog (28 on 2026-12-09, from
 `GET /api/catalog/stats`) has a wordmark and a square tile. The marks are the
@@ -150,4 +150,4 @@ file sizes (the SVGs are minified with svgo; PNGs are palette-quantised).
 - **Frontend handoff.** Read `manifest.json`; never hard-code a hashed name. The
   wordmark is fitted to the 132 × 36 box, the tile is 128 px, and no file goes
   through `/api/image`. This is the convention the store pages and offer rows
-  ([REEA-1890](/REEA/issues/REEA-1890)) consume.
+  ([REEA-1892](/REEA/issues/REEA-1892)) consume.
