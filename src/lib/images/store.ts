@@ -758,6 +758,10 @@ export interface ImageBatchResult {
  * about three in five stored photos were landing on an already-covered
  * product. When every uncovered product is drained, the rest of the batch
  * falls back to the ordinary order so gallery extras keep filling in.
+ *
+ * Every position of an uncovered product is eligible, card image first: when a
+ * product's main photo is dead (a 404, a spacer pixel) its gallery shot is the
+ * one that puts a real photo on the card.
  */
 export async function claimPendingImages(
   db: CatalogDb,
@@ -783,12 +787,11 @@ export async function claimPendingImages(
        select i.id, i.created_at, q.weight, q.share,
               row_number() over (
                 partition by i.retailer_id
-                order by i.attempts asc, i.created_at asc
+                order by i.position asc, i.attempts asc, i.created_at asc
               ) as rn
          from images i
          join quota q on q.retailer_id = i.retailer_id
         where i.status = 'pending'
-          and i.position = 0
           and (i.claimed_at is null or i.claimed_at < now() - ($2 || ' minutes')::interval)
           and not exists (
                 select 1 from images s
