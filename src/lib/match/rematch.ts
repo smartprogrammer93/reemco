@@ -32,7 +32,7 @@ import { createProduct, resolveCatalogProduct, writeAlias } from "@/lib/match/re
 import { titleAliasKey } from "./normalize";
 
 /** Bump when the join rules change in a way that must re-resolve the catalog. */
-export const MATCHER_VERSION = 7;
+export const MATCHER_VERSION = 8;
 
 const STATE_ID = "catalog";
 /** Small batches: the catalog database is capped at 2 CPUs, and a chunk must
