@@ -44,15 +44,25 @@ export async function GET(request: Request) {
        ) matched`,
     );
     const multiStore = await db.query(
-      `select p.id, p.title_en, p.brand, p.family_key, p.variant_key,
+      `select p.id, p.title_en, p.title_ar, p.brand, p.family_key, p.variant_key,
+              c.slug as category_slug,
               (select count(distinct o.retailer_id) from offers o where o.product_id = p.id)::int as stores,
               (select jsonb_agg(jsonb_build_object(
                         'retailer', r.slug, 'price', o.price_kwd::text,
                         'source', o.source_url, 'fetched_at', o.fetched_at)
                       order by o.price_kwd)
                  from offers o join retailers r on r.id = o.retailer_id
-                where o.product_id = p.id) as offers
+                where o.product_id = p.id) as offers,
+              -- The titles each offer actually states: the judged sample can
+              -- only prove "one model, size and pack" from the offer titles,
+              -- not from the row the matcher already grouped them into.
+              (select jsonb_agg(distinct ro.payload->>'title')
+                 from offers o
+                 join raw_offers ro
+                   on ro.retailer_id = o.retailer_id and ro.external_id = o.external_id
+                where o.product_id = p.id) as titles
          from products p
+         left join categories c on c.id = p.category_id
         where p.status = 'active'
           and (select count(distinct o.retailer_id) from offers o where o.product_id = p.id) >= 2
         order by random()
