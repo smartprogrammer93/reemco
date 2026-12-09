@@ -1,207 +1,546 @@
 /**
- * Retailer tree → Reemco taxonomy, as data.
+ * Retailer tree → Reemco department/category tree, as data, one map per store.
  *
  * Every ingester stores the retailer's own category leaf (`RawProduct.
- * categorySlug`, slugified from the source's path or product_type). That is a
- * stable, source-published fact, and mapping it once per retailer is how a
- * product gets a category from the source instead of from its title. The map
- * is deliberately explicit: a rule is a regular expression over the source
- * path's words plus the category it means. A retailer rule that answers
- * "other" stops the chain (a Jarir book is not a refrigerator because its
- * title says "freezer").
+ * categorySlug`, slugified from the source's path, product_type or collection).
+ * That is a stable, source-published fact, and mapping it once per retailer is
+ * how a product gets a department from the source instead of from its title.
  *
- * Rules are ordered: the first match wins, so put the narrower class before
+ * The board's rule (2026-12-09): a store path decides the DEPARTMENT. Title
+ * rules decide only the subcategory inside that department, or the department
+ * itself when the store path is a broad bucket or missing. So each map below
+ * names either a child category (which implies its department) or a department
+ * root (a bucket that only says "this is an electronics aisle"), and a rule
+ * that names a bucket leaves the category to the title rules.
+ *
+ * Rules are ordered: the first match wins, so the narrower class comes before
  * the broader one (air fryer before appliance, headphone before audio). Path
- * separators (`-`, `_`, `/`, `>`, `|`) are read as spaces, so the patterns are
- * written with spaces and every retailer's separator style reads the same.
+ * separators (`-`, `_`, `/`, `>`, `|`, `///`) are read as spaces, so every
+ * retailer's separator style reads the same.
  *
  * A supermarket's tree is a food tree: its leaves are hundreds of aisle names
- * ("pulses-cooking-ingredients", "dairy", "snacks") and no fixed word list
- * covers them all. Those retailers therefore carry a tree default — an
- * unmapped leaf of a supermarket catalogue is Grocery, unless a rule above
- * already named a different aisle. The default is applied after the title
- * rules, so a product whose title names its class is never overridden by it.
+ * and no fixed word list covers them all. Those retailers therefore carry a
+ * tree default — an unmapped leaf of a supermarket catalogue is Grocery, and
+ * its fashion, home, toy, pet, electronics and beauty aisles are named above
+ * the default.
  */
-import type { CatalogCategorySlug, CategoryDecision } from "./taxonomy";
+import { DEPARTMENT_SLUGS, departmentOf } from "@/lib/departments";
 
-interface PathRule {
-  slug: CategoryDecision;
-  pattern: RegExp;
+const DEPARTMENT_SET = new Set<string>(DEPARTMENT_SLUGS);
+
+export interface StoreDecision {
+  /** The department the store's own tree names. */
+  department: string;
+  /** The child category the store's tree names, or null when the path only
+   *  decides the department and the title rules must pick the subcategory. */
+  category: string | null;
+  /** True when the path is a department bucket ("electronics", "it", "home"),
+   *  so the title may still decide the department. */
+  broad: boolean;
+  /** True when the answer is the store's tree default for an unmapped leaf
+   *  rather than a matched leaf; a brand aisle or title may then decide. */
+  fromDefault: boolean;
 }
 
-/** Source words shared by several retailers. Only a leaf that names the class
- *  maps; a bare "electronics" root is too broad to decide, so it is left to
- *  the title rules. */
-const GENERIC_RULES: readonly PathRule[] = [
-  { slug: "appliances", pattern: /\b(pressure washers?|power washers?)\b/ },
-  {
-    // A bare "washing" is a laundry aisle, not a machine: a path like
-    // "household/laundry/washing-powder" is detergent, not a washer.
-    slug: "washing-machines",
-    pattern: /\b(washer|washers|washing machine|washing machines|laundry machine|laundry machines)\b/,
-  },
-  { slug: "air-fryers", pattern: /\b(air fryer|air fryers|airfryer|airfryers|fryer|fryers|multi cooker|multi cookers)\b/ },
-  { slug: "refrigerators", pattern: /\b(refrigerator|refrigerators|fridge|fridges|freezer|freezers)\b/ },
-  {
-    slug: "headphones",
-    pattern: /\b(headphone|headphones|earbud|earbuds|earphone|earphones|airpod|airpods|headset|headsets)\b/,
-  },
-  {
-    slug: "audio",
-    pattern: /\b(audio|speaker|speakers|soundbar|soundbars|hifi|hi fi|home audio|microphone|microphones|musical instrument|musical instruments)\b/,
-  },
-  { slug: "watches", pattern: /\b(watch|watches|smartwatch|smartwatches|wearables|smart wearables)\b/ },
-  {
-    slug: "phones",
-    pattern: /\b(phone|phones|mobile|mobiles|smartphone|smartphones|iphone|iphones|galaxy|telecom|sim|sims|mobile accessories|phone accessories|cable|cables|charger|chargers|power bank|power banks|adapter|adapters|converters|hub|hubs|dock|docks|docking|micro sd|sd card|sd cards|flash drive|flash drives|memory card|memory cards|storage devices)\b/,
-  },
-  {
-    // A pool toy or an outdoor game is not a video game.
-    slug: "home",
-    pattern: /\b(outdoor games?|swim|pool|water play|inflatables?|pool toys?)\b/,
-  },
-  {
-    slug: "gaming",
-    pattern: /\b(gaming|console|consoles|playstation|xbox|nintendo|games|game|gaming monitors|monitor|monitors|vga cards|motherboard|motherboards|memory|power supply|power supplies|atx case|atx cases|cpu|cpus|gpu|gpus|pc components|pc accessories|pc gaming|cooling fans?|case fans?|pc fans?|mouse|mice|keyboard|keyboards|controllers|controller acc|console acc|driving simulation|simulation)\b/,
-  },
-  {
-    slug: "tv",
-    pattern: /\b(tv|tvs|television|televisions|home cinema|home theater|home theaters|smart tv|smart tvs|projector|projectors|display|displays|monitor|monitors)\b/,
-  },
-  {
-    slug: "appliances",
-    pattern: /\b(appliance|appliances|home appliances|kitchen appliances|small appliances|large appliances|microwave|microwaves|vacuum|vacuums|oven|ovens|blender|blenders|kettle|kettles|toaster|toasters|coffee machine|coffee machines|coffee maker|coffee makers|coffee brewer|coffee brewers|brewer|brewers|air conditioner|air conditioners|air conditioning|climate control|air cooler|air coolers|fan|fans|iron|irons|dishwasher|dishwashers|food processor|food processors|food preparation|food preparatn|food prep|cooker|cookers|stove|stoves|hood|hoods|water cooler|water coolers|water dispenser|water dispensers|air purifier|air purifiers|heater|heaters|humidifier|humidifiers|sewing machine|sewing machines|hair styler|hair stylers|hair dryer|hair dryers|split ac|split a c|split air conditioner|grill|grills|sandwich maker|sandwich makers)\b/,
-  },
-  {
-    // Eyewear is a personal accessory: an "outdoor-travel-sunglasses" leaf is
-    // not a camping aisle.
-    slug: "beauty",
-    pattern: /\b(sunglasses?|sunglass|eyewear|screenglass|reading glasses|optical)\b/,
-  },
-  {
-    slug: "home",
-    pattern: /\b(home|furniture|decor|decoration|decorations|home decor|home fragrance|home care|kitchen|kitchenware|tableware|serveware|glassware|cookware|dining|cutlery|flatware|spoon|spoons|fork|forks|knife|knives|household|cleaning|laundry|laundry care|bedding|bed|bathroom|bath linen|bath accessories|towels|curtains|curtain|rugs|rug|carpets|carpet|lighting|lamps|lamp|bulb|bulbs|led strip|led strips|light strip|light strips|garden|outdoor|tools|hardware|diy|storage|organisation|organization|organizers|disposables|paper|foil|wraps|toys|toy|figures|figure|action figure|action figures|stationery|office supplies|school supplies|arts crafts|art supplies|smart home|smart plug|smart plugs|smart bulb|smart bulbs|doorbell|doorbells|security camera|security cameras|cctv|sensor|sensors|router|routers|modem|modems|mesh|networking|printer|printers|ink|toner|scanner|scanners|label printers|bag|bags|backpack|backpacks|luggage|trolley|costumes|dress up|scale models|models|essentials|solar panels|solar panel|security|smart devices|photography|office equipmen|fressko|sports|sport|fitness|workout|exercise|gym|ball|balls|pet|pets|dog|dogs|cat|cats|petzone|clothing|apparel|fashion|trainers|pumps|mules|flats|wedges|heels|shoes|sneakers|boots|sandals|tops|t shirts|tshirts|shirts|pants|trousers|jeans|skirts|dresses|abayas|jalabiyas|wallets|handbags|purses|totes|loafers|ballerinas|slip ons|clutches|earrings|necklaces|sweaters|knitwear|flip flops|slippers|espadrilles|sportswear|jackets|rings|key chains|travel|patches|pins|swim|pool|socks|tights|hosiery|leggings|kidswear|fabrics|joggers|sweatpants|hoodies|sweatshirts|caps|footwear|shemagh|ghutra|poncho|underwear|remote control|remote controlled|rc|car|cars|truck|trucks|helicopter|drone|air freshener|air fresheners|room spray|linen spray|napkin|napkins|mop|mops|fitted sheet|fitted sheets|bed sheet|bed sheets|sheet|sheets|birds|bird|fish|aquarium|reptile|camera|cameras|dishwashing|washing up|dish soap)\b/,
-  },
-  {
-    slug: "laptops",
-    pattern: /\b(laptop|laptops|notebook|notebooks|macbook|macbooks|chromebook|chromebooks|computer|computers|it|tablet|tablets|ipad|ipads|matepad)\b/,
-  },
-  {
-    slug: "beauty",
-    pattern: /\b(beauty|cosmetics|skincare|skin care|haircare|hair care|hair treatment|hair treatments|hair mask|hair masks|hair oil|hair serum|hair colorant|hair colorants|hair colour|hair colourants|hair mist|body mist|concealer|lipstick|lipsticks|lip liner|lip liners|lip pencil|lip pencils|lip oil|lip oils|lip serum|lip serums|lip colour|lipcolor|lip gloss|lipgloss|eyeshadow|eye shadow|eye shadows|brow|brows|eyebrow|eyebrows|primer|primers|face primer|skin tint|setting spray|edt|eau de toilette|bakhour|bukhour|oud|dihin|mabkhar|oriental|all over spray|all over sprays|incense|hydration|hydrating|conditioner|conditioners|conditioning|clear pad|clear pads|toner pad|toner pads|calming pad|calming pads|peel pad|peel pads|toothbrush|toothbrushes|serum|serums|powder|powders|brush|brushes|hair scrunchies|scrunchies|hand wash|handwash|hand soap|blush|blushes|highlighter|highlighters|contour|bronzer|sanitary|face body|face care|facecream|facial care|body care|bath body|bath and body|personal care|toiletries|hygiene|perfume|perfumes|fragrance|fragrances|makeup|make up|nail|nails|oral care|dental|mens grooming|men s grooming|grooming|shaving|deodorant|soap|shower|feminine care|feminine hygiene|for men|for women|unisex|sunglasses|jewellery|jewelry|women|men)\b/,
-  },
-  {
-    slug: "pharmacy",
-    pattern: /\b(pharmacy|health|health care|healthcare|medicine|medicines|supplements|vitamins|otc|first aid|medical|wellness|baby|baby care|baby food|nutrition|scales|personal scales)\b/,
-  },
-  {
-    slug: "grocery",
-    pattern: /\b(grocery|groceries|supermarket|hypermarket|food|foods|beverage|beverages|drinks|drink|juice|juices|pantry|dairy|bakery|bread|produce|fresh|fruit|fruits|vegetable|vegetables|frozen|chilled|meat|poultry|butchery|seafood|fish|snacks|snack|chips|biscuits|biscuit|cookies|cookie|cakes|cake|candies|candy|confectionery|confectionary|chocolate|chocolates|sweets|gums|gum|breakfast|breakfast spreads|cereals|cereal|grains|pulses|legumes|nuts|dried|dried fruits|canned|canned food|ingredients|cooking ingredients|cooking|cookery|dressings|dressings table sauces sides|sauces|sauce|spreads|spread|condiments|spices|spices herbs|herbs|honey|jam|sugar|flour|oil|oils|rice|pasta|noodles|noodle|tea|coffee|dates|water|milk|cheese|butter|cream|ice cream|yogurt|yoghurt|eggs|egg|sides|syrup|molasses|vinegar|dip|dips)\b/,
-  },
-];
+interface StoreRule {
+  pattern: RegExp;
+  /** A child category slug, or a department root slug for a bucket rule. */
+  slug: string;
+}
 
-/** The last source-path pass: aisle families that are a companion of a
- *  device or a household good rather than a class of their own. These are
- *  checked after the specific table, so a path that already names a device
- *  never reaches them. */
-const FALLBACK_RULES: readonly PathRule[] = [
-  {
-    slug: "phones",
-    pattern: /\b(accessories|accessory|gadgets|gadget|batteries|battery|power strip|power strips|surge protector|surge protectors|photo accessori|photo accessories|photo accessory)\b/,
-  },
-  { slug: "tv", pattern: /\b(streaming)\b/ },
-];
+interface StoreMap {
+  /** Ordered: first match wins. */
+  rules: readonly StoreRule[];
+  /** Paths that name a department bucket rather than a product class. Exact
+   *  matches only, so "home appliances" is an appliance leaf, not a bucket. */
+  buckets?: readonly RegExp[];
+  /** The department/category an unmapped leaf of this store's tree means. */
+  defaultSlug?: string;
+}
 
-/** Retailer-specific vocabulary that the generic table would misread, plus the
- *  trees whose leaves are not English product nouns. One entry per retailer
- *  whose source publishes a category path; retailers without an entry still
- *  get the generic table. */
-const RETAILER_RULES: Record<string, readonly PathRule[]> = {
-  blink: [
-    { slug: "phones", pattern: /\b(gaming mobile|mobile|phone|phones)\b/ },
-    { slug: "gaming", pattern: /\b(console acc|console|digital card|bundle|vga cards|mouse|mice|gaming monitor|gaming monitors)\b/ },
-  ],
-  wibi: [{ slug: "gaming", pattern: /\b(console acc|console|digital card|bundle)\b/ }],
-  zayoom: [{ slug: "tv", pattern: /\b(tvs new|tv|tvs)\b/ }],
-  astore: [{ slug: "gaming", pattern: /\b(console acc|console|digital card|bundle)\b/ }],
-  switch: [{ slug: "headphones", pattern: /\b(earbuds|headphone|headphones)\b/ }],
-  quadra: [{ slug: "gaming", pattern: /\b(vga cards|mouse|mice|console acc|console|gaming)\b/ }],
-  xcite: [
-    { slug: "beauty", pattern: /\b(gift sets?)\b/ },
-    { slug: "tv", pattern: /\b(home cinema|home theater|tv|tvs|television)\b/ },
-    { slug: "laptops", pattern: /\b(tablet|tablets|ipad|ipads)\b/ },
-    { slug: "phones", pattern: /\b(mobile phones|smartphone|smartphones|phone|phones)\b/ },
-    { slug: "watches", pattern: /\b(wearables|smart watch|smart watches)\b/ },
-    { slug: "gaming", pattern: /\b(gaming|console|consoles)\b/ },
-  ],
-  eureka: [
-    { slug: "laptops", pattern: /\b(tablet|tablets)\b/ },
-    { slug: "phones", pattern: /\b(smartphone|smartphones|mobile|mobiles)\b/ },
-    { slug: "appliances", pattern: /\b(home appliances|appliance|appliances)\b/ },
-  ],
-  best: [
-    { slug: "tv", pattern: /\b(home cinema|television|televisions|tv|tvs)\b/ },
-    { slug: "appliances", pattern: /\b(small appliances|large appliances|home appliances|appliance|appliances)\b/ },
-  ],
-  "jarir-kw": [
-    // Jarir is a bookstore first: a book about freezers must not become a
-    // refrigerator, and a cookbook is not an air fryer. Books stay Other; the
-    // office/school aisles are household goods and map to Home.
-    { slug: "other", pattern: /\b(book|books|magazine|magazines|english books|arabic books)\b/ },
-    { slug: "home", pattern: /\b(office supplies|school supplies|stationery|arts crafts|art supplies|toys kids learning)\b/ },
-  ],
-  lulu: [
-    { slug: "laptops", pattern: /\b(tablet|tablets)\b/ },
-    { slug: "phones", pattern: /\b(smartphone|smartphones|mobile|mobiles)\b/ },
-  ],
-  taw9eel: [
-    { slug: "home", pattern: /\b(pets?|pet food|pet health)\b/ },
-    { slug: "beauty", pattern: /\b(facial skin|skin care|facial care|bath care)\b/ },
-    { slug: "pharmacy", pattern: /\b(health|pharmacy|baby care)\b/ },
-    // An explicit "other" leaf is the honest bucket; do not let the
-    // supermarket default turn a subscription into grocery.
-    { slug: "other", pattern: /\bother\b/ },
-  ],
-  chicbom: [
-    { slug: "beauty", pattern: /\b(calming pad|clear pad|toner pad|peel pad)\b/ },
-  ],
-  "sultan-center": [
-    { slug: "home", pattern: /\b(cat food|dog food|pet food|cat|dog|pet)\b/ },
-    { slug: "grocery", pattern: /\b(grocery|groceries|food|dairy|bakery|produce|fresh|frozen|beverage|beverages)\b/ },
-  ],
-  "alpha-store": [
-    { slug: "phones", pattern: /\b(ipad accessories)\b/ },
-    { slug: "laptops", pattern: /\b(ipad|ipads|macbook|macbooks|laptop|laptops|imac|imacs|customize macs)\b/ },
-    { slug: "phones", pattern: /\b(iphone|iphones|accessories|cables|adapters|converters)\b/ },
-    { slug: "watches", pattern: /\b(apple watch|watch|watches)\b/ },
-    { slug: "audio", pattern: /\b(airpods|airpod|audio|speakers?)\b/ },
-  ],
-  "ubuy-kw": [
-    { slug: "beauty", pattern: /\b(perfume|perfumes|beauty|cosmetics)\b/ },
-    { slug: "phones", pattern: /\b(iphone|iphones|smartphone|smartphones|phone|phones)\b/ },
-  ],
-  // These three sell one aisle: furniture, homeware and hardware. Their tree is
-  // entirely Home in our taxonomy, so the whole tree maps.
-  "ikea-kw": [{ slug: "home", pattern: /./ }],
-  "home-centre": [{ slug: "home", pattern: /./ }],
-  "ace-hardware": [{ slug: "home", pattern: /./ }],
-  "next-store": [{ slug: "home", pattern: /\b(furniture|home|decor|lighting)\b/ }],
-  // Candles and home fragrance with no aisle path (the body-care titles are
-  // still decided by the beauty title rules over this broad Home hint).
-  "bath-body-works": [{ slug: "home", pattern: /./ }],
-};
+const rule = (slug: string, pattern: RegExp): StoreRule => ({ pattern, slug });
+
+/** A store's top-level bucket. A path that is exactly this word names a
+ *  department, not a class. */
+const bucket = (words: string): RegExp => new RegExp(`^(${words})$`);
+
+/* ---------------------------------------------------------------------------
+ * Shared vocabulary for retailers without a map entry.
+ * ------------------------------------------------------------------------- */
+
+const ELECTRONICS_WORDS =
+  /\b(electronics?|electricals?|mobiles?|phones?|smartphones?|tablets?|laptops?|computers?|tvs?|televisions?|audio|headphones?|earbuds?|speakers?|cameras?|gaming|consoles?|appliances?|home appliances|small appliances|large appliances|kitchen appliances|air conditioners?|air conditioning|refrigerators?|fridges?|washing machines?|washers?|air fryers?|microwaves?|ovens?|blenders?|vacuums?|wearables?|smart watch(?:es)?)\b/;
+
+const FASHION_WORDS =
+  /\b(clothing|clothes|apparel|fashion|garments?|wear|womens?|women|ladies|mens?|men|kids?|boys?|girls?|childrens?|baby|footwear|shoes?|sneakers?|sandals?|boots?|bags?|handbags?|purses?|backpacks?|luggage|watch(?:es)?|jewellery|jewelry|earrings?|necklaces?|bracelets?|rings?|abayas?|jalabiyas?|dress(?:es)?|skirts?|tops?|t shirts?|tshirts?|shirts?|pants?|trousers?|jeans|shorts?|jackets?|coats?|sweaters?|knitwear|hoodies?|sweatshirts?|leggings?|socks?|underwear|lingerie|swimwear|sportswear|activewear)\b/;
+
+const TOY_WORDS =
+  /\b(toys?|games?|lego|nerf|dolls?|puzzles?|board games?|action figures?|figures?|plush|soft toys?|baby gear|strollers?|pushchairs?|car seats?|high chairs?|sports?|sporting goods|fitness|gym|exercise|yoga|dumbbells?|balls?|stationery|school supplies|office supplies|books?|magazines?|pets?|pet food|pet care|dog|cat|birds?|fish|aquarium|reptile|animal)\b/;
+
+const BEAUTY_WORDS =
+  /\b(beauty|cosmetics|make ?up|skincare|skin care|fragrances?|perfumes?|hair care|haircare|personal care|toiletries|grooming|nails?|nail care|bath body|bath and body|body care|oral care|shaving|mens grooming)\b/;
+
+const PHARMACY_WORDS =
+  /\b(pharmacy|health|health care|healthcare|medicine|medicines|supplements?|vitamins?|first aid|medical|wellness|baby care|mother baby|nutrition)\b/;
+
+const GROCERY_WORDS =
+  /\b(grocery|groceries|supermarket|hypermarket|food|foods|beverages?|drinks?|juices?|pantry|dairy|bakery|bread|produce|fresh|fruits?|vegetables?|frozen|chilled|meat|poultry|butchery|seafood|fish|snacks?|chips|biscuits?|cookies?|cakes?|candies?|candy|confectionery|chocolates?|sweets?|breakfast|cereals?|grains|pulses|legumes|nuts|dried fruits?|canned|cooking ingredients|dressings?|sauces?|spreads?|condiments|spices|herbs|honey|jam|sugar|flour|oils?|rice|pasta|noodles?|tea|coffee|dates|water|milk|cheese|butter|cream|ice cream|yogurt|yoghurt|eggs?)\b/;
+
+const HOUSEHOLD_WORDS =
+  /\b(household|cleaning|laundry|laundry care|detergents?|fabric softeners?|dishwashing|washing up|dish soap|bleach|disinfectants?|cleaners?|mops?|brooms?|tissues?|paper|foil|wraps?|car care|automotive|air fresheners?|insect killers?|pest control|disposables|bin bags?|garbage bags?)\b/;
+
+const HOME_WORDS =
+  /\b(home|homeware|houseware|furniture|decor|decoration|home decor|home fragrance|candles?|kitchen|kitchenware|tableware|serveware|glassware|cookware|dining|cutlery|bedding|bed|bath|bathroom|towels?|curtains?|rugs?|carpets?|lighting|lamps?|bulbs?|storage|organis|organizers?|garden|outdoor|patio|tools?|hardware|diy|diy tools?|power tools?|hand tools?|paint|plumbing|wallpaper|flooring|smart home|home appliances)\b/;
 
 /**
- * A supermarket's tree root. Applied only after the title rules have had their
- * say, so a product whose title names a device or a class never inherits the
- * supermarket default.
+ * Shared ordered rules, used for a retailer without its own map. The order is
+ * the decision: a narrower class before a broader one, and the companion
+ * bucket (`electronics-accessories`) last so "bath accessories" stays Home.
  */
-const RETAILER_DEFAULT: Record<string, CategoryDecision> = {
-  "sultan-center": "grocery",
-  lulu: "grocery",
-  taw9eel: "grocery",
-  nest: "home",
-  "bath-body-works": "home",
+const GENERIC_RULES: readonly StoreRule[] = [
+  rule("vacuums-cleaning", /\b(pressure washers?|power washers?)\b/),
+  rule("air-fryers", /\b(air fryers?|airfryers?|fryers?|multi cookers?)\b/),
+  rule("washing-machines", /\b(washing machines?|washers?|laundry machines?)\b/),
+  rule("refrigerators", /\b(refrigerators?|fridges?|freezers?)\b/),
+  rule("cooling", /\b(air conditioners?|air conditioning|split acs?|split a c|window acs?|air coolers?|cooling|fans?|climate control)\b/),
+  rule("headphones", /\b(headphones?|earbuds?|earphones?|airpods?|headsets?)\b/),
+  rule("audio", /\b(audio|speakers?|sound ?bars?|hifi|hi fi|home audio|microphones?|musical instruments?)\b/),
+  rule("watches", /\b(watch(?:es)?|smartwatch(?:es)?|wearables?|smart wearables?)\b/),
+  rule("cameras", /\b(cameras?|dslrs?|mirrorless|camcorders?|drones?|gimbals?|lenses|lens)\b/),
+  rule("phones", /\b(phones?|mobiles?|smartphones?|iphones?|telecom|sims?|mobile accessories|phone accessories|cables?|chargers?|power banks?|adapters?|converters?|hubs?|docks?|docking|micro sd|sd cards?|flash drives?|memory cards?|storage devices?)\b/),
+  rule("tablets", /\b(tablets?|ipads?|matepads?)\b/),
+  rule("laptops", /\b(laptops?|notebooks?|macbooks?|chromebooks?|computers?|desktops?|all in ones?|imacs?|monitors?|printers?|scanners?)\b/),
+  rule("tv", /\b(tvs?|televisions?|home cinema|home theater|projectors?|displays?)\b/),
+  rule("gaming", /\b(gaming|consoles?|playstation|xbox|nintendo|games|game|vga cards?|motherboards?|power supplies?|atx cases?|cpus?|gpus?|pc components?|pc accessories|pc gaming|case fans?|mouse|mice|keyboards?|controllers?|virtual reality|vr)\b/),
+  rule("kitchen-appliances", /\b(blenders?|kettles?|toasters?|coffee machines?|coffee makers?|espresso|microwaves?|ovens?|stoves?|cookers?|food processors?|grinders?|juicers?|sandwich makers?|grills?|pressure cookers?|rice cookers?)\b/),
+  rule("vacuums-cleaning", /\b(vacuums?|vacuum cleaners?|robovacs?|robot vacuums?|steam mops?|carpet cleaners?|pressure washers?|power washers?)\b/),
+  rule("appliances", /\b(appliances?|home appliances|kitchen appliances|small appliances|large appliances|dishwashers?|air purifiers?|heaters?|humidifiers?|water dispensers?|water coolers?|irons?|sewing machines?|hair dryers?|hair stylers?)\b/),
+  rule("electronics", ELECTRONICS_WORDS),
+  rule("shoes", /\b(shoes?|sneakers?|sandals?|boots?|trainers?|pumps?|heels?|flats?|mules?|wedges?|ballerinas?|loafers?|slippers?|flip flops?|slip ons?|espadrilles?|footwear)\b/),
+  rule("bags", /\b(bags?|handbags?|purses?|backpacks?|totes?|clutches?|luggage|suitcases?|trolleys?)\b/),
+  rule("watches-jewellery", /\b(jewellery|jewelry|earrings?|necklaces?|bracelets?|rings?|watch(?:es)?)\b/),
+  rule("beauty", /\b(sunglasses?|sunglass|eyewear|screenglass|reading glasses|optical)\b/),
+  rule("fashion-women", /\b(womens?|women|ladies|lady|dress(?:es)?|skirts?|blouses?|abayas?|jalabiyas?|lingerie|sleepwear|jumpsuits?|playsuits?)\b/),
+  rule("fashion-men", /\b(mens?|men|gentlemen|polos?|suits?|thobes?|dishdashas?)\b/),
+  rule("fashion-kids", /\b(kids?|boys?|girls?|childrens?|baby|infant|toddler)\b/),
+  rule("fashion", FASHION_WORDS),
+  rule("pets", /\b(pets?|pet food|pet care|dog|dogs|cat|cats|birds?|fish|aquarium|reptiles?|animal)\b/),
+  rule("toys-games", /\b(toys?|games?|lego|nerf|dolls?|puzzles?|board games?|action figures?|figures?|plush|soft toys?)\b/),
+  rule("baby-gear", /\b(baby gear|strollers?|pushchairs?|car seats?|high chairs?|baby monitors?|nursery)\b/),
+  rule("sports", /\b(sports?|sporting goods|fitness|gym|exercise|yoga|dumbbells?|balls?|treadmills?|bikes?|bicycles?)\b/),
+  rule("stationery-books", /\b(stationery|school supplies|office supplies|books?|magazines?|notebooks?|pens?|pencils?|arts? crafts?|art supplies)\b/),
+  rule("toys", TOY_WORDS),
+  rule("beauty", BEAUTY_WORDS),
+  rule("pharmacy", PHARMACY_WORDS),
+  rule("household", HOUSEHOLD_WORDS),
+  rule("home", HOME_WORDS),
+  rule("grocery", GROCERY_WORDS),
+  rule("electronics-accessories", /\b(accessories|accessory|gadgets?|batteries|battery|power strips?|surge protectors?|photo accessories|streaming)\b/),
+];
+
+/** Buckets a retailer publishes as a department root rather than a class. */
+const GENERIC_BUCKETS: readonly (readonly [RegExp, string])[] = [
+  [bucket("electronics?|electricals?"), "electronics"],
+  [bucket("it|computers?"), "electronics"],
+  [bucket("home|home ?& ?(?:furniture|living)|housewares?"), "home-furniture"],
+  [bucket("grocery|groceries|supermarket|hypermarket|food"), "groceries"],
+  [bucket("beauty|health ?& ?beauty|cosmetics"), "beauty-care"],
+  [bucket("fashion|apparel|clothing|clothes"), "fashion"],
+  [bucket("toys?|kids?|baby"), "toys"],
+];
+
+/* ---------------------------------------------------------------------------
+ * Per-store maps: each entry is the store's own tree read against our tree.
+ * ------------------------------------------------------------------------- */
+
+const STORE_MAPS: Readonly<Record<string, StoreMap>> = {
+  // AIVI publishes a three-level breadcrumb ("Women /// Shoes /// Sandals").
+  // The gender level is the department signal for clothing; the class level
+  // decides shoes, bags and jewellery. The ingester keeps the breadcrumb so
+  // the gender survives.
+  aivi: {
+    rules: [
+      rule("shoes", /\b(shoes?|sandals?|trainers?|sneakers?|pumps?|mules?|flats?|wedges?|ballerinas?|boots?|loafers?|slippers?|flip flops?|espadrilles?|lace up|formal|athletic|boat shoes?|brogues?|oxford|shoe care|foot care|footwear accessories)\b/),
+      rule("bags", /\b(bags?|totes?|clutches?|backpacks?|duffel|messenger|tech sleeve|laptop bags?|shoulder bags?|mini bags?|cross body)\b/),
+      rule("watches-jewellery", /\b(jewellery|jewelry|earrings?|necklaces?|bracelets?|rings?|watch(?:es)?|body jewellery)\b/),
+      rule("makeup", /\bmake ?up\b/),
+      rule("skincare", /\bskincare\b/),
+      rule("fragrance", /\bfragrance\b/),
+      rule("personal-care", /\b(grooming|tools ?& ?accessories)\b/),
+      rule("fashion-women", /\b(women|womens|woman)\b/),
+      rule("fashion-men", /\b(men|mens|man)\b/),
+      rule("fashion-kids", /\b(kids?|girl|boy|baby)\b/),
+    ],
+    defaultSlug: "fashion-women",
+  },
+
+  // IKEA, Home Centre and Next are furniture/homeware stores: their whole tree
+  // is Home & furniture, and the leaf picks the subcategory.
+  "ikea-kw": {
+    rules: [
+      rule("furniture", /\b(sofas?|armchairs?|chairs?|beds?|bed frames?|mattress|tables?|desks?|wardrobes?|shelv|shelving|bookcase|bookcases?|dressers?|cabinets?|day ?beds?|children s (?:beds?|furniture)|furniture|sofa beds?|benches?|stools?)\b/),
+      rule("bedding-bath", /\b(bed linen|duvets?|pillows?|quilts?|towels?|bath|shower|curtains?|blinds?|mattress protectors?|bedspreads?|throws?)\b/),
+      rule("lighting", /\b(lighting|lamps?|bulbs?|led|spotlights?|track|chandeliers?|string lights?)\b/),
+      rule("kitchen-dining", /\b(cookware|tableware|glassware|cutlery|plates?|mugs?|knives|containers?|food storage|bakeware|pots?|pans?|dish(?:es)?|serving)\b/),
+      rule("storage", /\b(storage|organis|organiz|box(?:es)?|baskets?|hangers?|wardrobe systems?|drawers?)\b/),
+      rule("tools-diy", /\b(tools?|hardware|drills?|screwdriv|hammer|measuring|fittings?|fasteners?|screws?|nails?|batteries)\b/),
+      rule("home-decor", /\b(decor|decoration|rugs?|carpets?|mirrors?|frames?|vases?|plants?|candles?|art|wallpaper)\b/),
+      rule("home", HOME_WORDS),
+    ],
+    defaultSlug: "home",
+  },
+  "home-centre": {
+    rules: [
+      rule("furniture", /\b(sofas?|armchairs?|chairs?|beds?|mattress|tables?|desks?|wardrobes?|shelv|shelving|bookcase|bookcases?|dressers?|cabinets?|furniture|benches?|stools?)\b/),
+      rule("bedding-bath", /\b(bed linen|duvets?|pillows?|quilts?|towels?|bath|shower|curtains?|blinds?|bedspreads?|throws?)\b/),
+      rule("lighting", /\b(lighting|lamps?|bulbs?|led|spotlights?|chandeliers?|string lights?)\b/),
+      rule("kitchen-dining", /\b(cookware|tableware|glassware|cutlery|plates?|mugs?|knives|containers?|bakeware|pots?|pans?|dish(?:es)?|serving)\b/),
+      rule("storage", /\b(storage|organis|organiz|box(?:es)?|baskets?|hangers?|drawers?)\b/),
+      rule("tools-diy", /\b(tools?|hardware|drills?|screwdriv|hammer|fittings?|fasteners?)\b/),
+      rule("home-decor", /\b(decor|decoration|rugs?|carpets?|mirrors?|frames?|vases?|plants?|candles?|art|wallpaper)\b/),
+      rule("home", HOME_WORDS),
+    ],
+    defaultSlug: "home",
+  },
+  "next-store": {
+    rules: [
+      rule("fashion-women", /\b(womens?|women|ladies|dress(?:es)?|tops?|blouses?|skirts?)\b/),
+      rule("fashion-men", /\b(mens?|men|shirts?|trousers?)\b/),
+      rule("fashion-kids", /\b(kids?|boys?|girls?|baby|children)\b/),
+      rule("shoes", /\b(shoes?|sneakers?|sandals?|pumps?|mules?|boots?|trainers?)\b/),
+      rule("bags", /\b(bags?|handbags?|wallets?|backpacks?)\b/),
+      rule("fashion", FASHION_WORDS),
+      rule("furniture", /\b(furniture|sofas?|chairs?|beds?|tables?|wardrobes?|desks?)\b/),
+      rule("home-decor", /\b(decor|rugs?|mirrors?|vases?|candles?|frames?)\b/),
+      rule("bedding-bath", /\b(bedding|bed linen|towels?|pillows?|duvets?|bath)\b/),
+      rule("lighting", /\b(lighting|lamps?|bulbs?)\b/),
+      rule("home", HOME_WORDS),
+    ],
+    defaultSlug: "home",
+  },
+
+  // ACE is a hardware and home-improvement store; it also carries pet food,
+  // which is Toys, kids & more (pets), not Grocery.
+  "ace-hardware": {
+    rules: [
+      rule("pets", /\b(pets?|pet food|pet care|dog|dogs|cat|cats|birds?|fish|aquarium|reptiles?|animal)\b/),
+      rule("appliances", /\b(appliances?|home appliances|small appliances|air conditioners?|heaters?)\b/),
+      rule("lighting", /\b(lighting|lamps?|bulbs?|led)\b/),
+      rule("tools-diy", /\b(tools?|hardware|power tools?|hand tools?|drills?|saws?|wrenches?|screwdriv|hammer|plumb|paint|painters?|garden|outdoor|patio|grill|barbecue|automotive|car care|electrical|building materials?|safety)\b/),
+      rule("kitchen-dining", /\b(kitchen|cookware|tableware|bakeware|food storage|containers?)\b/),
+      rule("storage", /\b(storage|organis|organiz|box(?:es)?|baskets?|shelv)\b/),
+      rule("home-decor", /\b(decor|rugs?|mirrors?|vases?|candles?|frames?)\b/),
+      rule("home", HOME_WORDS),
+    ],
+    defaultSlug: "home",
+  },
+
+  // Bath & Body Works is a body-care and home-fragrance store. A candle scent
+  // ("Cinnamon Caramel Swirl") is a candle, never a grocery item.
+  "bath-body-works": {
+    rules: [
+      rule("home-decor", /\b(candles?|holders?|wallflowers?|room sprays?|home fragrance|reed diffusers?|car fragrance)\b/),
+      rule("fragrance", /\b(perfumes?|body mists?|eau de|colognes?|mists?)\b/),
+      rule("hair", /\b(hair|shampoo|conditioner)\b/),
+      rule("skincare", /\b(moisturi|serums?|facial|face|cleansers?|scrubs?)\b/),
+      rule("makeup", /\b(make ?up|lip|mascara|foundation|eyeshadow)\b/),
+      rule("personal-care", /\b(lotion|creams?|body wash|hand soaps?|soaps?|sanitizers?|body care|bath)\b/),
+      rule("home-decor", /\b(candles?|holders?|wallflowers?|room sprays?|home fragrance|reed diffusers?|car fragrance|accessories)\b/),
+    ],
+    defaultSlug: "beauty",
+  },
+
+  // Jarir is a bookstore, an office-supply store and an electronics store. Its
+  // books and stationery are Toys, kids & more (stationery & books), never a
+  // grocery or appliance aisle.
+  "jarir-kw": {
+    rules: [
+      rule("stationery-books", /\b(books?|magazines?|english books|arabic books|office supplies|school supplies|stationery|arts crafts|art supplies|notebooks?|pens?|pencils?|papers?)\b/),
+      rule("toys-games", /\b(toys kids learning|toys?|games?|lego|puzzles?)\b/),
+      rule("laptops", /\b(laptops?|notebooks? computers?|computers?|desktops?|monitors?)\b/),
+      rule("tablets", /\b(tablets?|ipads?)\b/),
+      rule("phones", /\b(mobile phones?|smartphones?|phones?|iphones?)\b/),
+      rule("tv", /\b(home cinema|home theater|televisions?|tvs?)\b/),
+      rule("gaming", /\b(gaming|consoles?|playstation|xbox|nintendo)\b/),
+      rule("headphones", /\b(headphones?|earbuds?|airpods?|headsets?)\b/),
+      rule("audio", /\b(speakers?|sound ?bars?|audio)\b/),
+      rule("watches", /\b(watch(?:es)?|smart watch(?:es)?|wearables?)\b/),
+      rule("cameras", /\b(cameras?|lenses|lens)\b/),
+      rule("electronics-accessories", /\b(printers?|ink|toner|scanners?|networking|routers?|accessories|cables?|chargers?|power banks?|storage)\b/),
+      rule("appliances", /\b(home appliances|small appliances|large appliances|appliances?|kitchen appliances)\b/),
+      rule("cooling", /\b(air conditioners?|air conditioning|split acs?|cooling)\b/),
+      rule("washing-machines", /\b(washing machines?|washers?)\b/),
+      rule("refrigerators", /\b(refrigerators?|fridges?|freezers?)\b/),
+      rule("air-fryers", /\b(air fryers?|airfryers?)\b/),
+    ],
+    defaultSlug: "electronics-accessories",
+  },
+
+  xcite: {
+    rules: [
+      rule("other", /\b(gift cards?|digital cards?|vouchers?)\b/),
+      rule("cooling", /\b(air conditioners?|air conditioning|split acs?|split a c|window acs?|cooling|air coolers?)\b/),
+      rule("washing-machines", /\b(washing machines?|washers?|laundry machines?)\b/),
+      rule("refrigerators", /\b(refrigerators?|fridges?|freezers?)\b/),
+      rule("kitchen-appliances", /\b(blenders?|kettles?|toasters?|coffee machines?|coffee makers?|microwaves?|ovens?|food processors?|juicers?|grinders?|sandwich makers?)\b/),
+      rule("vacuums-cleaning", /\b(vacuums?|vacuum cleaners?|robovacs?|robot vacuums?)\b/),
+      rule("appliances", /\b(home appliances|appliances?|small appliances|large appliances)\b/),
+      rule("tablets", /\b(tablets?|ipads?)\b/),
+      rule("laptops", /\b(laptops?|notebooks?|computers?|desktops?|monitors?)\b/),
+      rule("phones", /\b(mobile phones?|smartphones?|phones?|iphones?)\b/),
+      rule("watches", /\b(wearables?|smart watch(?:es)?|smartwatch)\b/),
+      rule("gaming", /\b(gaming|consoles?)\b/),
+      rule("tv", /\b(home cinema|home theater|televisions?|tvs?|projectors?)\b/),
+      rule("headphones", /\b(headphones?|earbuds?|airpods?|headsets?)\b/),
+      rule("audio", /\b(speakers?|sound ?bars?|audio)\b/),
+      rule("cameras", /\b(cameras?|drones?|gimbals?)\b/),
+      rule("electronics-accessories", /\b(accessories|accessory|cables?|chargers?|power banks?|storage|printers?|networking|routers?)\b/),
+    ],
+    buckets: [bucket("gift sets?|gift cards?")],
+    defaultSlug: "electronics-accessories",
+  },
+
+  wibi: {
+    rules: [
+      rule("phones", /\b(power banks?|phone accessories|mobile accessories)\b/),
+      rule("gaming", /\b(console acc|console|consoles?|digital cards?|bundles?|gaming|vga cards?|graphics cards?|mouse|mice|keyboards?|monitors?|motherboards?|power supplies?|cpus?|cases?|cooling|fans?)\b/),
+      rule("laptops", /\b(laptops?|notebooks?|computers?)\b/),
+      rule("phones", /\b(mobiles?|phones?|smartphones?)\b/),
+      rule("headphones", /\b(headphones?|earbuds?|headsets?)\b/),
+      rule("audio", /\b(speakers?|audio|sound ?bars?)\b/),
+      rule("electronics-accessories", /\b(accessories|accessory|cables?|chargers?|power supplies?|storage|ssds?|hdd)\b/),
+    ],
+    defaultSlug: "electronics-accessories",
+  },
+
+  zayoom: {
+    rules: [
+      rule("gaming", /\b(gaming|consoles?|playstation|xbox|nintendo|switch|games?)\b/),
+      rule("tv", /\b(tvs?|televisions?|home cinema)\b/),
+      rule("laptops", /\b(laptops?|computers?|monitors?)\b/),
+      rule("phones", /\b(phones?|mobiles?|smartphones?)\b/),
+      rule("headphones", /\b(headphones?|earbuds?|audio)\b/),
+      rule("appliances", /\b(appliances?|home appliances|small appliances)\b/),
+      rule("electronics-accessories", /\b(accessories|accessory|cables?|chargers?)\b/),
+    ],
+    defaultSlug: "electronics-accessories",
+  },
+
+  astore: {
+    rules: [
+      rule("gaming", /\b(console acc|console|digital cards?|bundles?|gaming)\b/),
+      rule("phones", /\b(phones?|mobiles?|smartphones?)\b/),
+      rule("laptops", /\b(laptops?|computers?)\b/),
+      rule("electronics-accessories", /\b(accessories|accessory|cables?|chargers?)\b/),
+    ],
+    defaultSlug: "electronics-accessories",
+  },
+
+  quadra: {
+    rules: [
+      rule("gaming", /\b(vga cards?|graphics cards?|mouse|mice|console acc|console|gaming|motherboards?|processors?|cpus?|power supplies?|cases?|cooling)\b/),
+      rule("laptops", /\b(laptops?|computers?|monitors?)\b/),
+      rule("phones", /\b(phones?|mobiles?)\b/),
+      rule("electronics-accessories", /\b(accessories|accessory|cables?|chargers?)\b/),
+    ],
+    defaultSlug: "electronics-accessories",
+  },
+
+  blink: {
+    rules: [
+      rule("phones", /\b(gaming mobile|mobile|phones?|accessories|accessory)\b/),
+      rule("gaming", /\b(console acc|console|digital cards?|bundles?|vga cards?|mouse|mice|gaming monitors?)\b/),
+      rule("laptops", /\b(laptops?|computers?|tablets?)\b/),
+      rule("headphones", /\b(headphones?|earbuds?|audio)\b/),
+      rule("electronics-accessories", /\b(accessories|accessory|cables?|chargers?)\b/),
+    ],
+    defaultSlug: "electronics-accessories",
+  },
+
+  switch: {
+    rules: [
+      rule("headphones", /\b(earbuds?|headphones?|headsets?)\b/),
+      rule("phones", /\b(phones?|mobiles?)\b/),
+      rule("electronics-accessories", /\b(accessories|accessory|cables?|chargers?)\b/),
+    ],
+    defaultSlug: "electronics-accessories",
+  },
+
+  eureka: {
+    rules: [
+      rule("tablets", /\b(tablets?|ipads?)\b/),
+      rule("phones", /\b(smartphones?|mobiles?|phones?)\b/),
+      rule("laptops", /\b(laptops?|computers?|monitors?)\b/),
+      rule("appliances", /\b(home appliances|appliances?|small appliances|large appliances)\b/),
+      rule("tv", /\b(tvs?|televisions?|home cinema)\b/),
+      rule("gaming", /\b(gaming|consoles?)\b/),
+      rule("headphones", /\b(headphones?|earbuds?|audio)\b/),
+      rule("electronics-accessories", /\b(accessories|accessory|cables?|chargers?)\b/),
+    ],
+    defaultSlug: "electronics-accessories",
+  },
+
+  best: {
+    rules: [
+      rule("tv", /\b(home cinema|televisions?|tvs?)\b/),
+      rule("appliances", /\b(small appliances|large appliances|home appliances|appliances?)\b/),
+      rule("laptops", /\b(laptops?|computers?|monitors?)\b/),
+      rule("phones", /\b(phones?|mobiles?|telecom|smartphones?)\b/),
+      rule("headphones", /\b(headphones?|earbuds?|audio)\b/),
+      rule("electronics-accessories", /\b(accessories|accessory|cables?|chargers?)\b/),
+    ],
+    defaultSlug: "electronics-accessories",
+  },
+
+  "alpha-store": {
+    rules: [
+      rule("tablets", /\b(ipad accessories|ipads?)\b/),
+      rule("laptops", /\b(ipads?|macbooks?|laptops?|imacs?|customize macs?)\b/),
+      rule("phones", /\b(iphones?|accessories|cables?|adapters?|converters?)\b/),
+      rule("watches", /\b(apple watch|watch(?:es)?)\b/),
+      rule("audio", /\b(airpods?|audio|speakers?)\b/),
+    ],
+    defaultSlug: "electronics-accessories",
+  },
+
+  "ubuy-kw": {
+    rules: [
+      rule("beauty", /\b(perfumes?|beauty|cosmetics)\b/),
+      rule("phones", /\b(iphones?|smartphones?|phones?)\b/),
+    ],
+    defaultSlug: "electronics-accessories",
+  },
+
+  // Boutiqaat sells beauty and fashion; its tree is those two departments.
+  boutiqaat: {
+    rules: [
+      rule("fragrance", /\b(perfumes?|fragrances?|oud|bakhour|deodorants?|body mists?)\b/),
+      rule("makeup", /\b(make ?up|lipsticks?|mascara|foundation|eyeshadow|blush|concealer|powder)\b/),
+      rule("skincare", /\b(skincare|skin care|serums?|moisturi|cleansers?|toners?|sunscreen|face masks?)\b/),
+      rule("hair", /\b(hair care|haircare|shampoo|conditioner|hair oils?|hair masks?|hair treatments?)\b/),
+      rule("personal-care", /\b(personal care|body care|bath body|soaps?|lotions?|creams?|shaving|oral care)\b/),
+      rule("shoes", /\b(shoes?|sneakers?|sandals?|boots?|heels?|flats?|footwear)\b/),
+      rule("bags", /\b(bags?|handbags?|purses?|backpacks?|clutches?)\b/),
+      rule("watches-jewellery", /\b(jewellery|jewelry|watch(?:es)?|earrings?|necklaces?|bracelets?)\b/),
+      rule("fashion-kids", /\b(kidswear|childrenswear|boys?|girls?|baby|kids?)\b/),
+      rule("fashion-women", /\b(womens?|women|ladies|dress(?:es)?|abayas?|tops?|joggers?|sweatpants?|leggings?|hoodies?|sweatshirts?)\b/),
+      rule("fashion-men", /\b(mens?|men|shirts?|shemagh|ghutra|thobes?|dishdashas?)\b/),
+      rule("fashion", FASHION_WORDS),
+    ],
+    defaultSlug: "beauty",
+  },
+
+  chicbom: {
+    rules: [
+      rule("skincare", /\b(calming pads?|clear pads?|toner pads?|peel pads?|skincare|serums?|moisturi|cleansers?)\b/),
+      rule("makeup", /\b(make ?up|lipsticks?|mascara|foundation|eyeshadow)\b/),
+      rule("hair", /\b(hair care|shampoo|conditioner)\b/),
+    ],
+    defaultSlug: "beauty",
+  },
+
+  // Nest is a home and lifestyle store, not a grocery aisle.
+  nest: {
+    rules: [
+      rule("kitchen-dining", /\b(kitchen|tableware|cookware|glassware|cutlery|dining)\b/),
+      rule("bedding-bath", /\b(bedding|bed linen|towels?|pillows?|bath)\b/),
+      rule("home-decor", /\b(decor|rugs?|vases?|candles?|frames?|mirrors?)\b/),
+      rule("storage", /\b(storage|organis|organiz|box(?:es)?)\b/),
+      rule("furniture", /\b(furniture|sofas?|chairs?|tables?|beds?)\b/),
+      rule("lighting", /\b(lighting|lamps?|bulbs?)\b/),
+    ],
+    defaultSlug: "home",
+  },
+
+  // The hypermarkets: a food tree with named fashion, toy, home, beauty,
+  // electronics and household aisles above the grocery default.
+  lulu: {
+    rules: [
+      rule("beauty", /\b(grooming|beauty|cosmetics|personal care|skin care|hair care|perfumes?|fragrances?)\b/),
+      rule("household", HOUSEHOLD_WORDS),
+      rule("fashion-women", /\b(womens?|women|ladies|dress(?:es)?|abayas?|tops?|skirts?)\b/),
+      rule("fashion-men", /\b(mens?|men|shirts?|trousers?)\b/),
+      rule("fashion-kids", /\b(kids?|boys?|girls?|baby clothing)\b/),
+      rule("shoes", /\b(shoes?|sneakers?|sandals?|footwear)\b/),
+      rule("bags", /\b(bags?|handbags?|backpacks?)\b/),
+      rule("pets", /\b(pets?|pet food|pet care|dog|cat|birds?|fish|aquarium)\b/),
+      rule("toys-games", /\b(toys?|games?|lego|puzzles?)\b/),
+      rule("baby-gear", /\b(baby gear|strollers?|car seats?|baby monitors?)\b/),
+      rule("sports", /\b(sports?|fitness|gym|exercise|yoga|balls?)\b/),
+      rule("stationery-books", /\b(stationery|school supplies|office supplies|books?)\b/),
+      rule("beauty", BEAUTY_WORDS),
+      rule("pharmacy", PHARMACY_WORDS),
+      rule("appliances", /\b(appliances?|home appliances|small appliances)\b/),
+      rule("phones", /\b(smartphones?|mobiles?|phones?)\b/),
+      rule("tablets", /\b(tablets?)\b/),
+      rule("laptops", /\b(laptops?|computers?)\b/),
+      rule("electronics", ELECTRONICS_WORDS),
+      rule("fresh", /\b(fresh|fruits?|vegetables?|produce|meat|poultry|butchery|seafood|fish|bakery|bread|dairy|chilled|frozen|eggs?)\b/),
+      rule("drinks", /\b(beverages?|drinks?|juices?|water|soft drinks?|tea|coffee)\b/),
+      rule("snacks", /\b(snacks?|chips|biscuits?|cookies?|cand(y|ies)|chocolates?|sweets?)\b/),
+      rule("pantry", /\b(pantry|canned|cooking|spices|oils?|rice|pasta|flour|sugar|grains|pulses|condiments|sauces?|breakfast|cereals?|honey|jam)\b/),
+      rule("baby-food", /\b(baby food|baby milk|infant formula|baby cereal)\b/),
+      rule("groceries", GROCERY_WORDS),
+    ],
+    buckets: [bucket("electronics?|home|household|general|other")],
+    defaultSlug: "grocery",
+  },
+
+  "sultan-center": {
+    rules: [
+      rule("beauty", /\b(grooming|beauty|cosmetics|personal care|skin care|hair care|perfumes?|fragrances?)\b/),
+      rule("household", HOUSEHOLD_WORDS),
+      rule("fashion-women", /\b(womens?|women|ladies|dress(?:es)?|abayas?)\b/),
+      rule("fashion-men", /\b(mens?|men|shirts?)\b/),
+      rule("fashion-kids", /\b(kids?|boys?|girls?|baby clothing)\b/),
+      rule("shoes", /\b(shoes?|sneakers?|sandals?)\b/),
+      rule("bags", /\b(bags?|handbags?)\b/),
+      rule("pets", /\b(cat food|dog food|pet food|cat|dog|pets?)\b/),
+      rule("toys-games", /\b(toys?|games?|lego|puzzles?)\b/),
+      rule("sports", /\b(sports?|fitness|gym)\b/),
+      rule("stationery-books", /\b(stationery|school supplies|books?)\b/),
+      rule("beauty", BEAUTY_WORDS),
+      rule("pharmacy", PHARMACY_WORDS),
+      rule("appliances", /\b(appliances?|home appliances|small appliances)\b/),
+      rule("electronics", ELECTRONICS_WORDS),
+      rule("fresh", /\b(fresh|fruits?|vegetables?|produce|meat|poultry|seafood|fish|bakery|dairy|chilled|frozen|eggs?)\b/),
+      rule("drinks", /\b(beverages?|drinks?|juices?|water|soft drinks?)\b/),
+      rule("snacks", /\b(snacks?|chips|biscuits?|cookies?|cand(y|ies)|chocolates?)\b/),
+      rule("pantry", /\b(pantry|canned|cooking|spices|oils?|rice|pasta|flour|sugar|grains|condiments|sauces?)\b/),
+      rule("groceries", GROCERY_WORDS),
+    ],
+    buckets: [bucket("electronics?|home|household|general|other")],
+    defaultSlug: "grocery",
+  },
+
+  taw9eel: {
+    rules: [
+      rule("beauty", /\b(grooming|beauty|cosmetics|personal care|skin care|hair care|perfumes?|fragrances?)\b/),
+      rule("household", HOUSEHOLD_WORDS),
+      rule("fashion-women", /\b(womens?|women|ladies|dress(?:es)?|abayas?)\b/),
+      rule("fashion-men", /\b(mens?|men|shirts?)\b/),
+      rule("fashion-kids", /\b(kids?|boys?|girls?|baby clothing)\b/),
+      rule("shoes", /\b(shoes?|sneakers?|sandals?)\b/),
+      rule("bags", /\b(bags?|handbags?)\b/),
+      rule("pets", /\b(pets?|pet food|pet care|pet health|dog|cat|birds?|fish|aquarium)\b/),
+      rule("toys-games", /\b(toys?|games?|lego)\b/),
+      rule("sports", /\b(sports?|fitness)\b/),
+      rule("stationery-books", /\b(stationery|books?)\b/),
+      rule("beauty", /\b(facial skin|skin care|facial care|bath care|beauty|cosmetics|perfumes?|make ?up)\b/),
+      rule("pharmacy", /\b(health|pharmacy|baby care|vitamins?|supplements?)\b/),
+      rule("appliances", /\b(appliances?|home appliances)\b/),
+      rule("electronics", ELECTRONICS_WORDS),
+      rule("fresh", /\b(fresh|fruits?|vegetables?|meat|poultry|seafood|fish|bakery|dairy|chilled|frozen|eggs?)\b/),
+      rule("drinks", /\b(beverages?|drinks?|juices?|water)\b/),
+      rule("snacks", /\b(snacks?|chips|biscuits?|cookies?|chocolates?)\b/),
+      rule("pantry", /\b(pantry|canned|cooking|spices|oils?|rice|pasta|flour|sugar)\b/),
+      rule("groceries", GROCERY_WORDS),
+      // An explicit "other" leaf stays the honest bucket rather than becoming
+      // grocery just because the store's tree is a food tree.
+      rule("other", /\bother\b/),
+    ],
+    defaultSlug: "grocery",
+  },
 };
 
 /** Words a slugified path is split on, so `washing-machine` reads as two words
@@ -238,74 +577,72 @@ export function sourcePathOf(input: {
   return null;
 }
 
+function decisionFor(slug: string, broad: boolean): StoreDecision {
+  // An explicit "other" leaf is a decision: it stops the chain.
+  if (slug === "other") return { department: "other", category: null, broad: true, fromDefault: false };
+  // A department root is a bucket: the title may still name the department.
+  if (DEPARTMENT_SET.has(slug)) return { department: slug, category: null, broad: true, fromDefault: false };
+  return { department: departmentOf(slug), category: slug, broad, fromDefault: false };
+}
+
 /**
- * The category a retailer's own path means, or null when the path does not
- * decide (the caller falls through to title rules). An explicit "other" is a
- * decision: it stops the chain.
+ * The decision a retailer's own tree gives for one product, or null when the
+ * path decides nothing (the caller falls through to the title rules).
+ *
+ * A store path decides the department: a rule that names a child category
+ * decides both; a rule that names a department bucket decides only the
+ * department and leaves the subcategory to the title rules. An explicit
+ * "other" is a decision too (a Jarir book is not a refrigerator).
  */
-export function categoryFromSourcePath(
+export function storeDecision(
   retailerSlug: string | null | undefined,
   sourcePath: string | null | undefined,
-): CategoryDecision | null {
+): StoreDecision | null {
   if (!sourcePath) return null;
   const text = words(sourcePath);
   if (!text) return null;
-  const retailerRules = retailerSlug ? RETAILER_RULES[retailerSlug] : undefined;
-  for (const rule of retailerRules ?? []) {
-    if (rule.pattern.test(text)) return rule.slug;
+  const map = retailerSlug ? STORE_MAPS[retailerSlug] : undefined;
+  for (const entry of map?.rules ?? []) {
+    if (entry.pattern.test(text)) return decisionFor(entry.slug, false);
   }
-  for (const rule of GENERIC_RULES) {
-    if (rule.pattern.test(text)) return rule.slug;
+  for (const pattern of map?.buckets ?? []) {
+    if (pattern.test(text)) {
+      const department = map?.defaultSlug ? departmentOf(map.defaultSlug) : "other";
+      return { department, category: null, broad: true, fromDefault: false };
+    }
   }
-  for (const rule of FALLBACK_RULES) {
-    if (rule.pattern.test(text)) return rule.slug;
+  for (const [pattern, department] of GENERIC_BUCKETS) {
+    if (pattern.test(text)) return { department, category: null, broad: true, fromDefault: false };
   }
+  for (const entry of GENERIC_RULES) {
+    if (entry.pattern.test(text)) return decisionFor(entry.slug, false);
+  }
+  if (map?.defaultSlug) return { ...decisionFor(map.defaultSlug, false), fromDefault: true };
   return null;
 }
 
-/** A root path that names a department rather than a product class (Xcite's
- *  "it" carries laptops, monitors, calculators and printers). It is a hint
- *  like the broad buckets, so a title that names a class decides over it. */
-const BROAD_PATH_RE = /^it$/;
-
-export function isBroadSourcePath(sourcePath: string | null | undefined): boolean {
-  if (!sourcePath) return false;
-  return BROAD_PATH_RE.test(words(sourcePath));
-}
-
-/** Leaves that name a product class rather than a department bucket. The title
- *  rules do not override these: a pet shampoo in a "pets health supplies" leaf
- *  is Home even though its title says "shampoo". */
-const SPECIFIC_LEAVES: ReadonlySet<string> = new Set([
-  "calming pad",
-  "facial skin bath care",
-  "pet food",
-  "pets health supplies",
-  "school supplies",
-]);
-
-export function isSpecificSourcePath(sourcePath: string | null | undefined): boolean {
-  if (!sourcePath) return false;
-  return SPECIFIC_LEAVES.has(words(sourcePath));
-}
-
-/** The supermarket tree default, when this retailer has one. */
-export function categoryFromRetailerDefault(
+ /** True when the path is a department bucket, so the title may still decide
+ *  the department. */
+export function isBroadStorePath(
   retailerSlug: string | null | undefined,
-): CategoryDecision | null {
-  return retailerSlug ? (RETAILER_DEFAULT[retailerSlug] ?? null) : null;
+  sourcePath: string | null | undefined,
+): boolean {
+  return storeDecision(retailerSlug, sourcePath)?.broad === true;
 }
 
-/** The category slugs the source map can produce — used by the coverage report
- *  to name the mapping table without a second copy of the data. */
-export function mappedSlugs(): CatalogCategorySlug[] {
-  const out = new Set<CatalogCategorySlug>();
-  for (const rule of GENERIC_RULES) if (rule.slug !== "other") out.add(rule.slug);
-  for (const rules of Object.values(RETAILER_RULES)) {
-    for (const rule of rules) if (rule.slug !== "other") out.add(rule.slug);
-  }
-  for (const slug of Object.values(RETAILER_DEFAULT)) {
-    if (slug !== "other") out.add(slug);
-  }
-  return [...out];
+/** The category a retailer's own path means, or null when the path does not
+ *  decide one. Kept for the coverage report and the rules tests. */
+export function categoryFromSourcePath(
+  retailerSlug: string | null | undefined,
+  sourcePath: string | null | undefined,
+): string | null {
+  return storeDecision(retailerSlug, sourcePath)?.category ?? null;
+}
+
+/** The department a retailer's own path means, or null. */
+export function departmentFromSourcePath(
+  retailerSlug: string | null | undefined,
+  sourcePath: string | null | undefined,
+): string | null {
+  return storeDecision(retailerSlug, sourcePath)?.department ?? null;
 }

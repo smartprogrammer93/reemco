@@ -69,7 +69,7 @@ describe("ingest enrichment", () => {
     expect(row.title_en).toBe("SAMSUNG 8KG WASHING MACHINE WW80T");
     expect(row.display_title).toBe("Samsung 8 kg Washing Machine WW80T");
     expect(row.category_slug).toBe("washing-machines");
-    expect(row.category_source).toBe("retailer_path");
+    expect(row.category_source).toBe("title_rule");
     expect(row.source_category).toBe("appliances-home-washing-machine");
     expect(row.accessory).toBe(false);
     expect(row.brand).toBe("Samsung");

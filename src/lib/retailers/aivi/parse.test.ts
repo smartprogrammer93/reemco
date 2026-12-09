@@ -80,7 +80,7 @@ describe("aivi parse", () => {
   it("reads the category path, colour and the published size range", () => {
     const items = parseAiviHits(fixture("index.json"), options);
     const sandals = items.find((item) => item.externalId === "699582");
-    expect(sandals?.categorySlug).toBe("sandals");
+    expect(sandals?.categorySlug).toBe("women-shoes-sandals");
     expect(sandals?.attributes?.Sizes).toContain("36");
   });
 

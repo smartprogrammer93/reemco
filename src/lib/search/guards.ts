@@ -18,6 +18,7 @@ import {
   storageMatches,
   type QueryConstraints,
 } from "./constraints";
+import { departmentOf } from "@/lib/departments";
 import type { SearchQuery } from "./query";
 
 /** Apply the stated constraints to the shelf. A constraint the catalog can
@@ -56,7 +57,9 @@ export function applyClassGuard(
   products: readonly CatalogSearchProduct[],
 ): CatalogSearchProduct[] {
   const conflictGuarded = applyClassConflictGuard(query.classTerms, products);
-  if (query.category !== "home" || query.accessoryQuery) return conflictGuarded;
+  if (!query.category || departmentOf(query.category) !== "home-furniture" || query.accessoryQuery) {
+    return conflictGuarded;
+  }
   const queryClass = queryHomeClass([...query.tokens, ...query.classTerms]);
   if (!queryClass) return conflictGuarded;
   const kept = conflictGuarded.filter((product) =>

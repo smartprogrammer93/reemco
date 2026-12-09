@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { CATEGORY_SURFACES } from "@/lib/categories";
+import { DEPARTMENTS, departmentOf } from "@/lib/departments";
 import {
   categoryFromTitle,
   enrichItem,
@@ -9,18 +9,17 @@ import {
   shopperTitle,
 } from "@/lib/enrich/rules";
 import { categoryFromBrand, enrichItem as enrich } from "@/lib/enrich/rules";
-import {
-  categoryFromRetailerDefault,
-  categoryFromSourcePath,
-  sourcePathOf,
-} from "@/lib/enrich/source-map";
+import { categoryFromSourcePath, departmentFromSourcePath, sourcePathOf } from "@/lib/enrich/source-map";
 import { CATALOG_CATEGORY_SLUGS } from "@/lib/enrich/taxonomy";
 
+const TREE_SLUGS = new Set<string>([
+  ...DEPARTMENTS.filter((department) => department.tile).map((department) => department.slug),
+  ...DEPARTMENTS.flatMap((department) => department.categories.map((category) => category.slug)),
+]);
+
 describe("enrichment taxonomy", () => {
-  it("is exactly the curated /c/ registry the sitemap serves", () => {
-    expect([...CATALOG_CATEGORY_SLUGS].sort()).toEqual(
-      CATEGORY_SURFACES.map((surface) => surface.slug).sort(),
-    );
+  it("is every category in the department tree, roots and children", () => {
+    expect([...CATALOG_CATEGORY_SLUGS].sort()).toEqual([...TREE_SLUGS].sort());
   });
 });
 
@@ -37,14 +36,14 @@ describe("retailer tree mapping", () => {
   it("maps a retailer's own leaf vocabulary", () => {
     expect(categoryFromSourcePath("blink", "gaming-mobile")).toBe("phones");
     expect(categoryFromSourcePath("quadra", "vga-cards")).toBe("gaming");
-    expect(categoryFromSourcePath("eureka", "tablets")).toBe("laptops");
+    expect(categoryFromSourcePath("eureka", "tablets")).toBe("tablets");
     expect(categoryFromSourcePath("best", "home-cinema")).toBe("tv");
     expect(categoryFromSourcePath("lulu", "smartphones")).toBe("phones");
-    expect(categoryFromSourcePath("ikea-kw", "two-seat-sofas")).toBe("home");
+    expect(categoryFromSourcePath("ikea-kw", "two-seat-sofas")).toBe("furniture");
   });
 
   it("keeps a Jarir book out of the appliance aisles", () => {
-    expect(categoryFromSourcePath("jarir-kw", "books")).toBe("other");
+    expect(categoryFromSourcePath("jarir-kw", "books")).toBe("stationery-books");
     expect(categoryFromSourcePath("jarir-kw", "freezer")).toBe("refrigerators");
   });
 
@@ -71,8 +70,8 @@ describe("source path extraction", () => {
   });
 
   it("maps a supermarket aisle leaf and keeps a broad root undecided", () => {
-    expect(categoryFromSourcePath("lulu", "cooking-ingredients")).toBe("grocery");
-    expect(categoryFromSourcePath("lulu", "fruits-vegetables")).toBe("grocery");
+    expect(categoryFromSourcePath("lulu", "cooking-ingredients")).toBe("pantry");
+    expect(categoryFromSourcePath("lulu", "fruits-vegetables")).toBe("fresh");
     expect(categoryFromSourcePath("lulu", "serveware")).toBe("home");
     expect(categoryFromSourcePath("lulu", "mens-grooming")).toBe("beauty");
     expect(categoryFromSourcePath("lulu", "electronics")).toBeNull();
@@ -85,19 +84,19 @@ describe("source path extraction", () => {
 
   it("places the companion-aisle and household families", () => {
     expect(categoryFromSourcePath("blink", "accessories-other-accessories")).toBe("phones");
-    expect(categoryFromSourcePath("blink", "gadgets-new")).toBe("phones");
+    expect(categoryFromSourcePath("blink", "gadgets-new")).toBe("electronics-accessories");
     expect(categoryFromSourcePath("wibi", "accessories-power-bank")).toBe("phones");
     expect(categoryFromSourcePath("best", "pc-components")).toBe("gaming");
     expect(categoryFromSourcePath("xcite", "digital-gift-cards")).toBeNull();
-    expect(categoryFromSourcePath("jarir-kw", "english-books")).toBe("other");
+    expect(categoryFromSourcePath("jarir-kw", "english-books")).toBe("stationery-books");
   });
 
-  it("maps a fashion tree to Home", () => {
-    expect(categoryFromSourcePath("next-store", "clothing")).toBe("home");
-    expect(categoryFromSourcePath("next-store", "pumps")).toBe("home");
-    expect(categoryFromSourcePath("next-store", "mules")).toBe("home");
-    expect(categoryFromSourcePath("next-store", "tops-tshirts")).toBe("home");
-    expect(categoryFromSourcePath("next-store", "wallets")).toBe("home");
+  it("maps a fashion tree to Fashion", () => {
+    expect(departmentFromSourcePath("next-store", "clothing")).toBe("fashion");
+    expect(categoryFromSourcePath("next-store", "pumps")).toBe("shoes");
+    expect(categoryFromSourcePath("next-store", "mules")).toBe("shoes");
+    expect(categoryFromSourcePath("next-store", "tops-tshirts")).toBe("fashion-women");
+    expect(categoryFromSourcePath("next-store", "wallets")).toBe("bags");
   });
 
   it("lets a title name a specific class over a broad aisle bucket", () => {
@@ -139,13 +138,13 @@ describe("source path extraction", () => {
       sourceCategory: "appliances-home-washing-machine",
     });
     expect(result.category).toBe("washing-machines");
-    expect(result.categorySource).toBe("retailer_path");
+    expect(result.categorySource).toBe("title_rule");
   });
 
   it("applies a supermarket tree default only for a supermarket", () => {
-    expect(categoryFromRetailerDefault("lulu")).toBe("grocery");
-    expect(categoryFromRetailerDefault("sultan-center")).toBe("grocery");
-    expect(categoryFromRetailerDefault("blink")).toBeNull();
+    expect(categoryFromSourcePath("lulu", "some-aisle-no-rule-knows")).toBe("grocery");
+    expect(categoryFromSourcePath("sultan-center", "some-aisle-no-rule-knows")).toBe("grocery");
+    expect(categoryFromSourcePath("blink", "some-aisle-no-rule-knows")).toBe("electronics-accessories");
   });
 });
 
@@ -177,8 +176,8 @@ describe("title category rules", () => {
     expect(categoryFromTitle("Sony WH-1000XM6 Headphones")).toBe("headphones");
     expect(categoryFromTitle("PlayStation 5 Slim Console")).toBe("gaming");
     expect(categoryFromTitle("Nivea Soft Cream")).toBe("beauty");
-    expect(categoryFromTitle("Panadol Extra 500 mg")).toBe("pharmacy");
-    expect(categoryFromTitle("Basmati Rice 5 kg")).toBe("grocery");
+    expect(categoryFromTitle("Panadol Extra 500 mg")).toBe("medicine");
+    expect(categoryFromTitle("Basmati Rice 5 kg")).toBe("pantry");
   });
 
   it("keeps an accessory class out of the wrong shelf", () => {
@@ -190,26 +189,26 @@ describe("title category rules", () => {
 
 describe("measured sample classes", () => {
   it("keeps a food container word from turning food into homeware", () => {
-    expect(categoryFromTitle("Ahmad Tea Rooibos & Cinnamon 20 Foil Tea Bags (6 x 30 g)")).toBe("grocery");
-    expect(categoryFromTitle("Twinings Pure Anise Mint Tea Bags")).toBe("grocery");
-    expect(categoryFromTitle("Storck Chocolate Toffees Bag 325 g")).toBe("grocery");
+    expect(categoryFromTitle("Ahmad Tea Rooibos & Cinnamon 20 Foil Tea Bags (6 x 30 g)")).toBe("pantry");
+    expect(categoryFromTitle("Twinings Pure Anise Mint Tea Bags")).toBe("pantry");
+    expect(categoryFromTitle("Storck Chocolate Toffees Bag 325 g")).toBe("snacks");
     expect(categoryFromTitle("Canderel Green Stevia Sweetener Tablets 100 pcs")).toBe("grocery");
-    expect(categoryFromTitle("Awal Caramel Syrup 650 g")).toBe("grocery");
+    expect(categoryFromTitle("Awal Caramel Syrup 650 g")).toBe("pantry");
   });
 
   it("separates household fragrance and laundry from beauty and grocery", () => {
-    expect(categoryFromTitle("Ambreeze Essential Oil Diffuser Refill Innovative Breeze 200 ML")).toBe("home");
+    expect(categoryFromTitle("Ambreeze Essential Oil Diffuser Refill Innovative Breeze 200 ML")).toBe("home-decor");
     expect(categoryFromTitle("Zone Scent Confidence Oil, 250 mL")).toBe("home");
-    expect(categoryFromTitle("Downy Vanilla & Musk Concentrate Fabric Conditioner 2.9 L")).toBe("home");
+    expect(categoryFromTitle("Downy Vanilla & Musk Concentrate Fabric Conditioner 2.9 L")).toBe("household");
     expect(categoryFromTitle("Eda Taspinar Bronzing Bomb Oil 200 ml")).toBe("beauty");
     expect(categoryFromTitle("IWhite Korea Bb Holic Everyday Bb Cream Beige 25 ML")).toBe("beauty");
     expect(categoryFromTitle("Fomme Kids Interdental Brushes 8 pcs")).toBe("beauty");
   });
 
   it("places toys, stationery and a calculator where a shopper looks", () => {
-    expect(categoryFromTitle("Lego 42203 Tipping Dump Truck - LEGO-6526812")).toBe("home");
-    expect(categoryFromTitle("Spiderman Nerf Spiderbolt Blaster, E8575")).toBe("home");
-    expect(categoryFromTitle("Dragon Coffee spoon")).toBe("home");
+    expect(categoryFromTitle("Lego 42203 Tipping Dump Truck - LEGO-6526812")).toBe("toys-games");
+    expect(categoryFromTitle("Spiderman Nerf Spiderbolt Blaster, E8575")).toBe("toys-games");
+    expect(categoryFromTitle("Dragon Coffee spoon")).toBe("kitchen-dining");
     expect(categoryFromTitle("Casio Scientific Calculator FX-95MS-2-W-DT-V")).toBe("home");
   });
 
@@ -236,35 +235,35 @@ describe("measured sample classes", () => {
   });
 
   it("keeps a food box, a pet aisle, a sports ball and a hair mask off the wrong shelf", () => {
-    expect(categoryFromTitle("Al Baraka Premium Box- Sukkari Dates")).toBe("grocery");
+    expect(categoryFromTitle("Al Baraka Premium Box- Sukkari Dates")).toBe("fresh");
     expect(categoryFromTitle("Arkemuza Smooth Mask 500 ML")).toBe("beauty");
     expect(categoryFromTitle("Fc Barcaleona Ball - 5 Standard")).toBe("home");
   });
 
   it("reads a medical monitor as pharmacy, not gaming", () => {
-    expect(categoryFromTitle("Beurer Bp Monitor BM35")).toBe("pharmacy");
+    expect(categoryFromTitle("Beurer Bp Monitor BM35")).toBe("medical-devices");
     expect(categoryFromTitle("AOC 24 inch Gaming Monitor")).toBe("gaming");
   });
 
   it("places apparel, luggage, toys and stationery in Home", () => {
     expect(categoryFromTitle("Party Fusion Christmas Santa Hat 28x36cm")).toBe("home");
-    expect(categoryFromTitle("Sumo Ifly Radiant Two Pieces 20” 24” Luggage Set")).toBe("home");
+    expect(categoryFromTitle("Sumo Ifly Radiant Two Pieces 20” 24” Luggage Set")).toBe("bags");
     expect(categoryFromTitle("Skid Fusion 3.5 Channel Remote Control Helicopter")).toBe("home");
-    expect(categoryFromTitle("Value Pack - Staedtler Rasoplast Eraser 20 pieces")).toBe("home");
-    expect(categoryFromTitle("Sports Inc Skating Shoes PW-117C")).toBe("home");
+    expect(categoryFromTitle("Value Pack - Staedtler Rasoplast Eraser 20 pieces")).toBe("stationery-books");
+    expect(categoryFromTitle("Sports Inc Skating Shoes PW-117C")).toBe("shoes");
   });
 
   it("keeps the long-tail kitchen and IT shapes out of the wrong shelf", () => {
     expect(categoryFromTitle("Hexagonal silicone cake Mold")).toBe("home");
-    expect(categoryFromTitle("Panasonic Meat Mincer 1700 w MK-GX1711WTZ")).toBe("appliances");
+    expect(categoryFromTitle("Panasonic Meat Mincer 1700 w MK-GX1711WTZ")).toBe("kitchen-appliances");
     expect(categoryFromTitle("Pawa Chiller Portable Ice Maker")).toBe("appliances");
     expect(categoryFromTitle("Philips Nano Protect Comfort Air Filter (FY2422/30)")).toBe("appliances");
     expect(categoryFromTitle("Metod High cab f fridge/freezer w 3 doors")).toBe("home");
-    expect(categoryFromTitle("Port Yosemite Eco Xl laptop Backpack, 15.6 inch")).toBe("home");
+    expect(categoryFromTitle("Port Yosemite Eco Xl laptop Backpack, 15.6 inch")).toBe("bags");
     expect(categoryFromTitle("12000 Mah Car Jumper with LCD Display & Torch")).toBe("home");
     expect(categoryFromTitle("Cleenwood Rechargeable Zoom Light 4000 mah")).toBe("home");
     expect(categoryFromTitle("Caterpillar Polarized Men's Sunglass Square")).toBe("beauty");
-    expect(categoryFromTitle("Jld Wooden Detangling Hair Brush - Brown")).toBe("beauty");
+    expect(categoryFromTitle("Jld Wooden Detangling Hair Brush - Brown")).toBe("hair");
     expect(categoryFromTitle("Apple 49 mm Dark Green Alpine Loop - Small")).toBe("watches");
   });
 
@@ -279,7 +278,7 @@ describe("measured sample classes", () => {
   });
 
   it("places the latest random-sample long-tail classes where a shopper looks", () => {
-    expect(categoryFromTitle("Dabbous Korean Bear Xxl 2-Ply Embossed Blanket, 220 x 240 cm, Assorted")).toBe("home");
+    expect(categoryFromTitle("Dabbous Korean Bear Xxl 2-Ply Embossed Blanket, 220 x 240 cm, Assorted")).toBe("bedding-bath");
     expect(categoryFromTitle("Ikon Rechargeable 3-in-1 Fly Swatter, IK-CF007")).toBe("home");
     expect(categoryFromTitle("Cannon Striped With Bamboo Poly Resin Bath Accessories 2 Piece")).toBe("home");
     expect(categoryFromTitle("Sot of 12 Oil Pastels Junior Colors by Camel")).toBe("home");
@@ -287,8 +286,8 @@ describe("measured sample classes", () => {
     expect(categoryFromTitle("Chanel Rouge Allure Luminous Intense Lip Colour - 96 Excentrique")).toBe("beauty");
     expect(categoryFromTitle("Chrissie Soothing Aftersun Face & Body Fluid Gel 150 ml")).toBe("beauty");
     expect(categoryFromTitle("Fiji Infused With Coconut Oil Coconut Lime Whole Body Sugar Scrub 591 ML")).toBe("beauty");
-    expect(categoryFromTitle("Rudy La Mallorca Liquid Soap Rome Hand Wash - 500 ML")).toBe("beauty");
-    expect(categoryFromTitle("ICafilas Easy Delivery Coffee Brewer - Brown")).toBe("appliances");
+    expect(categoryFromTitle("Rudy La Mallorca Liquid Soap Rome Hand Wash - 500 ML")).toBe("personal-care");
+    expect(categoryFromTitle("ICafilas Easy Delivery Coffee Brewer - Brown")).toBe("kitchen-appliances");
     expect(categoryFromTitle("Monchou Catfood Tuna With Chicken In Jelly For 1 Year Over 80 g")).toBe("home");
     const giftSet = enrich({
       title: "Paco Rabanne Invictus 3 Pcs Men's Gift Set - 100 ML",
@@ -299,51 +298,51 @@ describe("measured sample classes", () => {
   });
 
   it("keeps the measured makeup shapes in Beauty, not Home, Grocery or Other", () => {
-    expect(categoryFromTitle("Fenty Beauty Trace'd Out - Lip Liner")).toBe("beauty");
-    expect(categoryFromTitle("Layla Eye Art Eyeshadow")).toBe("beauty");
-    expect(categoryFromTitle("Benefit Cosmetics The Porefessional Face Primer")).toBe("beauty");
-    expect(categoryFromTitle("Nyx Micro Brow Pencil")).toBe("beauty");
-    expect(categoryFromTitle("Makeup By Mario Ultra Suede® Sculpting Lip Pencil")).toBe("beauty");
+    expect(categoryFromTitle("Fenty Beauty Trace'd Out - Lip Liner")).toBe("makeup");
+    expect(categoryFromTitle("Layla Eye Art Eyeshadow")).toBe("makeup");
+    expect(categoryFromTitle("Benefit Cosmetics The Porefessional Face Primer")).toBe("makeup");
+    expect(categoryFromTitle("Nyx Micro Brow Pencil")).toBe("makeup");
+    expect(categoryFromTitle("Makeup By Mario Ultra Suede® Sculpting Lip Pencil")).toBe("makeup");
     expect(categoryFromSourcePath("chicbom", "lip-liner")).toBe("beauty");
-    expect(categoryFromSourcePath("chicbom", "eyeshadow")).toBe("beauty");
+    expect(categoryFromSourcePath("chicbom", "eyeshadow")).toBe("makeup");
     expect(categoryFromSourcePath("chicbom", "face-primer")).toBe("beauty");
     expect(categoryFromSourcePath("chicbom", "brow")).toBe("beauty");
     expect(categoryFromSourcePath("chicbom", "skin-tint")).toBe("beauty");
   });
 
   it("keeps a pressure washer out of the washing machines and a pen highlighter out of Beauty", () => {
-    expect(categoryFromTitle("BLACK+DECKER Pressure Washer 2000 w BEPW2000-B5")).toBe("appliances");
-    expect(categoryFromSourcePath("best", "pressure-washers")).toBe("appliances");
+    expect(categoryFromTitle("BLACK+DECKER Pressure Washer 2000 w BEPW2000-B5")).toBe("vacuums-cleaning");
+    expect(categoryFromSourcePath("best", "pressure-washers")).toBe("vacuums-cleaning");
     expect(categoryFromTitle("Roco 90 Slim Highlighter, 1 - 4 mm Chisel Tip, Assorted Color")).toBe("home");
-    expect(categoryFromTitle("Huda Beauty Blush Filter Blurring Blushlighters Palette")).toBe("beauty");
+    expect(categoryFromTitle("Huda Beauty Blush Filter Blurring Blushlighters Palette")).toBe("makeup");
   });
 
   it("places the next random-sample long-tail classes where a shopper looks", () => {
     expect(categoryFromTitle("Barner Holly Glossy Screenglass - Crystal")).toBe("beauty");
     expect(categoryFromTitle("Kool Reading Glasses Brown C3 +1.50")).toBe("beauty");
-    expect(categoryFromTitle("Entertainment One Pj Masks Backpack, Green/Red/Blue")).toBe("home");
+    expect(categoryFromTitle("Entertainment One Pj Masks Backpack, Green/Red/Blue")).toBe("bags");
     expect(categoryFromTitle("Female Tap Adapter 1/2 Inch")).toBe("home");
     expect(categoryFromTitle("Pioneer VM-80 loudspeaker 2-way Black Wired")).toBe("audio");
     expect(categoryFromTitle("Rechargeable Mini Fan")).toBe("appliances");
     expect(categoryFromTitle("Teen Patti Gold 3.3 Cr Max Chips International")).not.toBe("grocery");
     expect(categoryFromTitle("Winter Candy Apple")).toBe("home");
     expect(categoryFromSourcePath("wibi", "outdoor-travel-sunglasses")).toBe("beauty");
-    expect(categoryFromSourcePath("taw9eel", "ac-climate-control")).toBe("appliances");
+    expect(categoryFromSourcePath("taw9eel", "ac-climate-control")).toBe("cooling");
   });
 
   it("maps the new fashion retailer's leaves to Home", () => {
-    expect(categoryFromSourcePath("boutiqaat", "kidswear")).toBe("home");
-    expect(categoryFromSourcePath("boutiqaat", "joggers-sweatpants")).toBe("home");
-    expect(categoryFromSourcePath("boutiqaat", "shemagh-ghutra")).toBe("home");
-    expect(categoryFromSourcePath("boutiqaat", "footwear")).toBe("home");
-    expect(categoryFromTitle("Basic Cotton Hoodie")).toBe("home");
+    expect(categoryFromSourcePath("boutiqaat", "kidswear")).toBe("fashion-kids");
+    expect(categoryFromSourcePath("boutiqaat", "joggers-sweatpants")).toBe("fashion-women");
+    expect(categoryFromSourcePath("boutiqaat", "shemagh-ghutra")).toBe("fashion-men");
+    expect(categoryFromSourcePath("boutiqaat", "footwear")).toBe("shoes");
+    expect(categoryFromTitle("Basic Cotton Hoodie")).toBe("fashion-women");
   });
 
   it("places the next fresh-sample classes and keeps appliance bundles unflagged", () => {
-    expect(categoryFromTitle("Black+Decker Juice Extractor 400 w 2 Speeds 1.3L")).toBe("appliances");
-    expect(categoryFromTitle("Black One Shoulder Top by The Loft")).toBe("home");
-    expect(categoryFromTitle("Sumo Insect Killer 20 w - Sik - 205B")).toBe("home");
-    expect(categoryFromTitle("Terminator Voltage Tester Tnt 202 l")).toBe("home");
+    expect(categoryFromTitle("Black+Decker Juice Extractor 400 w 2 Speeds 1.3L")).toBe("kitchen-appliances");
+    expect(categoryFromTitle("Black One Shoulder Top by The Loft")).toBe("fashion-women");
+    expect(categoryFromTitle("Sumo Insect Killer 20 w - Sik - 205B")).toBe("household");
+    expect(categoryFromTitle("Terminator Voltage Tester Tnt 202 l")).toBe("tools-diy");
     expect(categoryFromTitle("Apple Pro Stand (for 32\" Xdr display)")).toBe("gaming");
     expect(isAccessoryForCategory("Orca Stand Blender 1.5 Liter 500 w", "appliances")).toBe(false);
     expect(isAccessoryForCategory("Sades Gale Spill Proof Gaming Mousepad SA-P10", "gaming")).toBe(true);
@@ -351,10 +350,10 @@ describe("measured sample classes", () => {
   });
 
   it("places the held-out sample classes where a shopper looks", () => {
-    expect(categoryFromTitle("Amalfi Fragrance Set - 3 pcs")).toBe("beauty");
+    expect(categoryFromTitle("Amalfi Fragrance Set - 3 pcs")).toBe("fragrance");
     expect(enrich({ title: "Benefit Cosmetics The Porefessional Hydro Pop", retailerSlug: "chicbom", sourceCategory: "hydration" }).category).toBe("beauty");
     expect(categoryFromTitle("Flormar Full Color Nail Enamel Fc09 Neo Love Story")).toBe("beauty");
-    expect(categoryFromTitle("Pretty By Flormar Mattifying Pressed Powder Light Coffee 010")).toBe("beauty");
+    expect(categoryFromTitle("Pretty By Flormar Mattifying Pressed Powder Light Coffee 010")).toBe("makeup");
     expect(categoryFromTitle("Apple Mac Mini - M4 Pro / 24 GB RAM / 1 TB SSD")).toBe("laptops");
     expect(categoryFromTitle("Neewer 2 Pack RGB1200 LED Video Light")).toBe("home");
     expect(categoryFromTitle("Intex Wave Rider Swim Set 55647")).toBe("home");
@@ -362,11 +361,11 @@ describe("measured sample classes", () => {
     expect(categoryFromTitle("Homewell Prayer Mat, 70 x 110 cm, GR500")).toBe("home");
     expect(categoryFromTitle("Chord RumourX Speaker Cable 50m")).toBe("audio");
     expect(categoryFromTitle("World of Warcraft [Eu] - 60Days - Prepaid Card")).toBe("gaming");
-    expect(categoryFromTitle("Kfm Milk Toast With Vitamin D3")).toBe("grocery");
+    expect(categoryFromTitle("Kfm Milk Toast With Vitamin D3")).toBe("fresh");
     expect(categoryFromTitle("Apple Watch Ultra 2 GPS + Cellular 49 mm with Blue Trail Loop")).toBe("watches");
     expect(isAccessoryForCategory("Apple Watch Ultra 2 GPS + Cellular 49 mm with Blue Trail Loop", "watches")).toBe(false);
     expect(isAccessoryForCategory("Statik Magnetic Tips - 1x Lightning, 1x USB-C", "phones")).toBe(true);
-    expect(categoryFromSourcePath("boutiqaat", "bakhour-maamoul")).toBe("beauty");
+    expect(categoryFromSourcePath("boutiqaat", "bakhour-maamoul")).toBe("fragrance");
     expect(categoryFromSourcePath("boutiqaat", "all-over-spray")).toBe("beauty");
     expect(categoryFromSourcePath("chicbom", "hydration")).toBe("beauty");
   });
@@ -374,17 +373,17 @@ describe("measured sample classes", () => {
   it("places the seed-20261225 fresh-sample classes where a shopper looks", () => {
     expect(categoryFromTitle("Aqua Leisure Crabby Swim Mask for Kids")).toBe("home");
     expect(categoryFromTitle("Argan Oil Leave-In Conditioning Repair Cream - 453g")).toBe("beauty");
-    expect(categoryFromTitle("Cosrx One Step Original Clear Pad – 70 Pads")).toBe("beauty");
+    expect(categoryFromTitle("Cosrx One Step Original Clear Pad – 70 Pads")).toBe("skincare");
     expect(categoryFromTitle("Uppfylld Cheese slicer")).toBe("home");
     expect(
       enrich({ title: "Beaphar Shampoo Aloe Vera Yellow Brown Coat 250 ML", retailerSlug: "taw9eel", sourceCategory: "pets-health-supplies" }).category,
-    ).toBe("home");
+    ).toBe("pets");
     expect(
       enrich({ title: "Dreamies Cheese 60G", retailerSlug: "ace-hardware", sourceCategory: "pet-food" }).category,
-    ).toBe("home");
+    ).toBe("pets");
     expect(
       enrich({ title: "Roco Epoxy Sticker, Coffee & Sweets", retailerSlug: "jarir-kw", sourceCategory: "school-supplies" }).category,
-    ).toBe("home");
+    ).toBe("stationery-books");
     expect(
       enrich({ title: "Storytel 3 Months Subscription Gcc", retailerSlug: "taw9eel", sourceCategory: "other" }).category,
     ).toBe("other");
@@ -393,7 +392,7 @@ describe("measured sample classes", () => {
     ).toBe("beauty");
     expect(
       enrich({ title: "Cosrx One Step Original Clear Pad", retailerSlug: "chicbom", sourceCategory: "calming-pad" }).category,
-    ).toBe("beauty");
+    ).toBe("skincare");
     const gimbal = enrich({ title: "Dji Osmo Mobile 8 Smartphone Gimbal Gray", retailerSlug: "eureka", sourceCategory: "photo-accessori" });
     expect(gimbal.category).toBe("phones");
     expect(gimbal.accessory).toBe(true);
@@ -542,7 +541,7 @@ describe("brand normalisation", () => {
 
 describe("beauty and household title classes", () => {
   it("places sunscreen by its SPF claim", () => {
-    expect(categoryFromTitle("Acm Medisun Spf50+ Mattifying Gel - 40 ml")).toBe("beauty");
+    expect(categoryFromTitle("Acm Medisun Spf50+ Mattifying Gel - 40 ml")).toBe("skincare");
     expect(categoryFromTitle("Amara Monthly Lovely Forever Lenses-Mirage")).toBe("beauty");
     expect(categoryFromTitle("Bigen Speedy Conditioning Color, 61 Dark Ash Blonde")).toBe("beauty");
   });
@@ -552,7 +551,7 @@ describe("beauty and household title classes", () => {
   });
 
   it("places household goods a supermarket aisle would call grocery", () => {
-    expect(categoryFromTitle("Chefline Borosilicate Glass Round Baking Dish 2.0 Litre")).toBe("home");
+    expect(categoryFromTitle("Chefline Borosilicate Glass Round Baking Dish 2.0 Litre")).toBe("kitchen-dining");
     expect(categoryFromTitle("Ac Delco ULTRA-MAX Alkaline Aaa Batteries - 4 Pieces")).toBe("home");
     expect(categoryFromTitle("Casio Scientific Calculator")).toBe("home");
     expect(categoryFromTitle("Coleman FastPitch Shelter")).toBe("home");
@@ -597,24 +596,24 @@ describe("live-sample regressions", () => {
   // Titles from the random catalog sample that the first rules revision got
   // wrong; each must land in the aisle a shopper expects.
   const cases: [string, string][] = [
-    ["2.0MP Wi-Fi Panoramic Bulb Camera", "home"],
-    ["طقم فنجان قهوة عربي لون ازرق فاتح بتصميم الدلة عدد 6 حبة", "home"],
+    ["2.0MP Wi-Fi Panoramic Bulb Camera", "cameras"],
+    ["طقم فنجان قهوة عربي لون ازرق فاتح بتصميم الدلة عدد 6 حبة", "kitchen-dining"],
     ["Aaron 100 Yard Clear Tape", "home"],
-    ["Class Xpointer Pens 2+1 Pack", "home"],
-    ["Gentlemen's Tonic Soothing Aftershave Balm 100 ml", "beauty"],
-    ["Glucophage Xr 750mg for Type 2 Diabetes 30 Tablets", "pharmacy"],
-    ["Krups Coffee Grinder, 110Watt, GVX231 - Black and Silver", "appliances"],
-    ["LePRESSO Smooth Crema Blended Coffee Capsules - Pink Color", "grocery"],
-    ["Magnetic Rubber Bracelet (6 Pieces)", "home"],
+    ["Class Xpointer Pens 2+1 Pack", "stationery-books"],
+    ["Gentlemen's Tonic Soothing Aftershave Balm 100 ml", "personal-care"],
+    ["Glucophage Xr 750mg for Type 2 Diabetes 30 Tablets", "medicine"],
+    ["Krups Coffee Grinder, 110Watt, GVX231 - Black and Silver", "kitchen-appliances"],
+    ["LePRESSO Smooth Crema Blended Coffee Capsules - Pink Color", "drinks"],
+    ["Magnetic Rubber Bracelet (6 Pieces)", "watches-jewellery"],
     ["Optimal Narrow Neck Feeding Bottle 140 ml", "home"],
-    ["Pampers Ultimate Comfort Taped Diapers, Size 4, Mega Pack", "pharmacy"],
+    ["Pampers Ultimate Comfort Taped Diapers, Size 4, Mega Pack", "mother-baby"],
     ["Porodo LifeStyle Neck and Back Massager - Dark Grey", "home"],
-    ["سكرية مع ملعقة - أخضر", "home"],
+    ["سكرية مع ملعقة - أخضر", "kitchen-dining"],
     ["Skid Fusion School Bus Play Tent, 668-75", "home"],
-    ["Slim Fit Suspender Set With girls' Shorts 3-4", "home"],
+    ["Slim Fit Suspender Set With girls' Shorts 3-4", "fashion-kids"],
     ["Terminator 2 Way 3 m Universal Power Extension – White", "home"],
     ["Xiaomi Air Fryer 6.5L BHR084KGB White", "air-fryers"],
-    ["Master Kettle Cooked Sea Salt Potato Chips 76g", "grocery"],
+    ["Master Kettle Cooked Sea Salt Potato Chips 76g", "snacks"],
   ];
   it.each(cases)("places %s", (title, expected) => {
     expect(categoryFromTitle(title)).toBe(expected);
@@ -634,16 +633,16 @@ describe("live-sample regressions", () => {
 
 describe("reviewer sample classes", () => {
   it("places supplements, syrups and creams by what they are", () => {
-    expect(categoryFromTitle("Dr.Gummy Kids Iron 60 Gummies-Strawberry")).toBe("pharmacy");
-    expect(categoryFromTitle("Monin Lemon Glasco Syrup")).toBe("grocery");
+    expect(categoryFromTitle("Dr.Gummy Kids Iron 60 Gummies-Strawberry")).toBe("vitamins-supplements");
+    expect(categoryFromTitle("Monin Lemon Glasco Syrup")).toBe("pantry");
     expect(categoryFromTitle("Korff Collagen Age Filler Facecream 50 ml")).toBe("beauty");
     expect(categoryFromTitle("Essence Eid Beauty Calendar")).toBe("beauty");
   });
 
   it("keeps household linen, mops and remote-control toys in Home", () => {
-    expect(categoryFromTitle("Smart Klean Pva Mop AD1000")).toBe("home");
+    expect(categoryFromTitle("Smart Klean Pva Mop AD1000")).toBe("household");
     expect(categoryFromTitle("Homewell Napkin Set, 4 PC, 40 x 40 cm, Olive Green")).toBe("home");
-    expect(categoryFromTitle("Somer Field King Fitted Sheet, 200 x 200+30 cm")).toBe("home");
+    expect(categoryFromTitle("Somer Field King Fitted Sheet, 200 x 200+30 cm")).toBe("bedding-bath");
     expect(categoryFromTitle("Skid Fusion Remote Controlled 1:12 5512-13")).toBe("home");
     expect(categoryFromTitle("Passage Vi Room & linen Spray 400 ML")).toBe("home");
     expect(categoryFromTitle("Green Pitted Olives 300 g")).toBe("grocery");
@@ -709,14 +708,14 @@ describe("reviewer sample classes", () => {
   });
 
   it("places the fresh-sample long tail", () => {
-    expect(categoryFromTitle("Amco Precision Screwdriver Set - 6 Pcs")).toBe("home");
+    expect(categoryFromTitle("Amco Precision Screwdriver Set - 6 Pcs")).toBe("tools-diy");
     expect(categoryFromTitle("HP 37 Original Ink Cartridge Tri-Color - 7FP44AE")).toBe("home");
-    expect(categoryFromTitle("Aushadhi Pitnil Herbal Antacid Syrup 200 ml")).toBe("pharmacy");
+    expect(categoryFromTitle("Aushadhi Pitnil Herbal Antacid Syrup 200 ml")).toBe("medicine");
     expect(categoryFromTitle("S-26 Goat Milk Growing Up Formula Stage 3 (1-3 Years)")).toBe("pharmacy");
     expect(categoryFromTitle("Tynor knee Cap Open Patella (Single) - D07")).toBe("pharmacy");
-    expect(categoryFromTitle("Tiger Stainless Steel Handy Jug, 1.2L - Blue")).toBe("home");
-    expect(categoryFromTitle("Mima Gardens Light Kashkaval Cheese 350 g")).toBe("grocery");
-    expect(categoryFromTitle("Volvic Sport Cap Mineral Water 12 x 750 ML")).toBe("grocery");
+    expect(categoryFromTitle("Tiger Stainless Steel Handy Jug, 1.2L - Blue")).toBe("kitchen-dining");
+    expect(categoryFromTitle("Mima Gardens Light Kashkaval Cheese 350 g")).toBe("fresh");
+    expect(categoryFromTitle("Volvic Sport Cap Mineral Water 12 x 750 ML")).toBe("drinks");
   });
 
   it("flags a card reader, a keyboard and a console screen protector", () => {
@@ -735,12 +734,12 @@ describe("reviewer sample classes", () => {
     expect(categoryFromTitle("IBRIT Pro Plus Wireless Earbuds")).toBe("headphones");
     expect(categoryFromTitle("Anker Soundcore Life U2i - Black")).toBe("headphones");
     expect(categoryFromTitle("Ibrit Wireless Sports Neckband")).toBe("headphones");
-    expect(categoryFromTitle("Opaque Tights (2 pcs) - Black")).toBe("home");
-    expect(categoryFromTitle("Bahar Dishwashing Liquid Max Power")).toBe("home");
-    expect(categoryFromTitle("Dettol Anti-Bacterial Cleaner Pine Scent")).toBe("home");
-    expect(categoryFromTitle("Galaxy Minstrels Milk Chocolate Mini Eggs 80g")).toBe("grocery");
+    expect(categoryFromTitle("Opaque Tights (2 pcs) - Black")).toBe("fashion-women");
+    expect(categoryFromTitle("Bahar Dishwashing Liquid Max Power")).toBe("household");
+    expect(categoryFromTitle("Dettol Anti-Bacterial Cleaner Pine Scent")).toBe("household");
+    expect(categoryFromTitle("Galaxy Minstrels Milk Chocolate Mini Eggs 80g")).toBe("snacks");
     expect(categoryFromTitle("Samsung Galaxy S24 Ultra")).toBe("phones");
-    expect(categoryFromTitle("Taj Mahal Saffron Plastic Box 2 g")).toBe("grocery");
+    expect(categoryFromTitle("Taj Mahal Saffron Plastic Box 2 g")).toBe("pantry");
     expect(
       isAccessoryForCategory("PanzerGlass Hoops Camera Lens Protector For Fold 8 Ultra", "phones"),
     ).toBe(true);
@@ -754,7 +753,7 @@ describe("reviewer sample classes", () => {
         retailerSlug: "lulu",
         sourceCategory: "chocolate-candy",
       }).category,
-    ).toBe("grocery");
+    ).toBe("snacks");
   });
 
   it("places the third-review long tail", () => {
@@ -764,9 +763,9 @@ describe("reviewer sample classes", () => {
     ).toBe("gaming");
     expect(categoryFromTitle("Dr. Marcus Pump Spray Car Freshener")).toBe("home");
     expect(categoryFromTitle("Fresh Balsam")).toBe("home");
-    expect(categoryFromTitle("Golf Set of 2 Men's Boxer White")).toBe("home");
-    expect(categoryFromTitle("Korkmaz Browni 28 cm Granite Frypan, A2919")).toBe("home");
-    expect(categoryFromTitle("McVitie's The Original Digestive Biscuits 400g")).toBe("grocery");
+    expect(categoryFromTitle("Golf Set of 2 Men's Boxer White")).toBe("fashion-men");
+    expect(categoryFromTitle("Korkmaz Browni 28 cm Granite Frypan, A2919")).toBe("kitchen-dining");
+    expect(categoryFromTitle("McVitie's The Original Digestive Biscuits 400g")).toBe("snacks");
     expect(categoryFromTitle("Septona Alcohol Antibacterial Wipes (2 x 15 Wipes)")).toBe("home");
     expect(
       enrich({
@@ -789,18 +788,18 @@ describe("reviewer sample classes", () => {
         retailerSlug: "taw9eel",
         sourceCategory: "cat-food",
       }).category,
-    ).toBe("home");
+    ).toBe("pets");
   });
 
   it("places the fourth-review long tail", () => {
     expect(categoryFromTitle("Adjustable Water Bottle Holder Strap for Stanley 40oz")).toBe("home");
     expect(categoryFromTitle("Arcopal Lanciar Long Water Glasses Set Of 6 Pcs")).toBe("home");
-    expect(categoryFromTitle("Lustrous Earrings 103")).toBe("home");
+    expect(categoryFromTitle("Lustrous Earrings 103")).toBe("watches-jewellery");
     expect(categoryFromTitle("Make-Up Remover Wipes Travel Size")).toBe("beauty");
     expect(categoryFromTitle("Philips 7-in-1 Multi Grooming Kit MG3920/15")).toBe("beauty");
     expect(categoryFromTitle("Sanita Bambi Baby Pants 4 Large From 8 to 14 KG")).toBe("pharmacy");
     expect(categoryFromTitle("Staedtler Noris Glue Stick, 20g x 3 pcs")).toBe("home");
-    expect(categoryFromTitle("Tefal Tempo Flame Kebbe Oven Dish, 30 cm")).toBe("home");
+    expect(categoryFromTitle("Tefal Tempo Flame Kebbe Oven Dish, 30 cm")).toBe("kitchen-dining");
     expect(categoryFromTitle("Sundus Asma Allah Al Hosna Speaker")).toBe("audio");
     expect(categoryFromTitle("Waterpik Classic High-Pressure Jet Tip")).toBe("beauty");
     expect(isAccessoryForCategory("Powerey 4 Way Privacy Glass For iPhone 16 Pro", "phones")).toBe(true);
@@ -808,42 +807,42 @@ describe("reviewer sample classes", () => {
     expect(isAccessoryForCategory("AndaSeat Stealth Ii A6D Ergonomic Single Monitor Arm", "gaming")).toBe(true);
     expect(
       enrich({ title: "Beeztees Cotton Rope Perch Small", retailerSlug: "taw9eel", sourceCategory: "birds-fish" }).category,
-    ).toBe("home");
+    ).toBe("pets");
     expect(
       enrich({ title: "Classic Black Slip-Ons -10008356", retailerSlug: "toms", sourceCategory: "slip-ons" }).category,
-    ).toBe("home");
+    ).toBe("shoes");
     expect(
       enrich({ title: "GoPro Macro Lens Mod for Hero 13 - Black", retailerSlug: "taw9eel", sourceCategory: "cameras-accessories" }).category,
-    ).toBe("home");
+    ).toBe("cameras");
     expect(
       enrich({
         title: "Booby Tape Skin Anti-Wrinkle Silicone Chest Pad 1 Piece",
         retailerSlug: "taw9eel",
         sourceCategory: "hair-skin-care",
       }).category,
-    ).toBe("beauty");
+    ).toBe("skincare");
   });
 
   it("places the fifth-review long tail", () => {
     expect(categoryFromTitle("Aptamil Lactose Free Milk Formula From 0-6 Months 400 g")).toBe("pharmacy");
     expect(categoryFromTitle("Ava Geranium Water 250 ML")).toBe("beauty");
     expect(categoryFromTitle("Hourglass Ambient Lighting Edit - Flushed Edit")).toBe("beauty");
-    expect(categoryFromTitle("Inglot Lab Micellar Water - Multi Lab Micellar Water")).toBe("beauty");
+    expect(categoryFromTitle("Inglot Lab Micellar Water - Multi Lab Micellar Water")).toBe("skincare");
     expect(categoryFromTitle("Kiddicare Size 4 Toddler Ultra Dry 30 Nappy Pants 10-14kg")).toBe("pharmacy");
     expect(
       categoryFromTitle("Powerology Solar Power Bank with Fm Radio Speaker and Lights - 16000 mah"),
     ).toBe("phones");
     expect(
       categoryFromTitle("Purina Fancy Feast Grilled Chicken Feast In Gravy Cat Food 6 x 85 g"),
-    ).toBe("home");
+    ).toBe("pets");
     expect(
       categoryFromTitle("Qaadu Soothing Baby Massage Oil With Essential Oils Grapeseed Oil Shea Butter"),
-    ).toBe("pharmacy");
+    ).toBe("mother-baby");
     expect(
       categoryFromTitle("Vatika Naturals Hair Fall Control Styling Hair Cream Ghergir Cactus & Olive"),
-    ).toBe("beauty");
+    ).toBe("hair");
     expect(categoryFromTitle("Swiss Military Strap for Rhine 3 Smart Band, Blue")).toBe("watches");
-    expect(enrich({ title: "Champagne Toast", retailerSlug: "bath-body-works" }).category).toBe("home");
+    expect(enrich({ title: "Champagne Toast", retailerSlug: "bath-body-works" }).category).toBe("other");
     expect(
       isAccessoryForCategory("Samsung Galaxy Watch 9 Sport Band, (S/M), ET-SNL34SGEGWW", "watches"),
     ).toBe(true);
@@ -853,11 +852,11 @@ describe("reviewer sample classes", () => {
   });
 
   it("places the sixth-review long tail", () => {
-    expect(categoryFromTitle("Chanel Chance Eau Vive Hair Mist For Her 35 ML")).toBe("beauty");
-    expect(categoryFromTitle("Chef Seasons Pasta Spice Blend Tomato with Grinder 150 g")).toBe("grocery");
+    expect(categoryFromTitle("Chanel Chance Eau Vive Hair Mist For Her 35 ML")).toBe("hair");
+    expect(categoryFromTitle("Chef Seasons Pasta Spice Blend Tomato with Grinder 150 g")).toBe("pantry");
     expect(
       categoryFromTitle("Kosas Revealer Concealer - Tone 06 O - Medium+ With Olive Undertones"),
-    ).toBe("beauty");
+    ).toBe("makeup");
     expect(categoryFromTitle("Kingston 2 TB External SSD Portable Drive SXS1000R/2TB Red")).toBe("phones");
     expect(categoryFromTitle("Skid Fusion Soft Bullet Gun Set, 111-15A")).toBe("home");
     expect(
@@ -890,16 +889,16 @@ describe("reviewer sample classes", () => {
     expect(
       categoryFromTitle("Babyliss Hair Dryer with Diffuser With Fast-Protect Drying, 2100 w"),
     ).toBe("appliances");
-    expect(categoryFromTitle("Water Jet Steam Mop")).toBe("home");
+    expect(categoryFromTitle("Water Jet Steam Mop")).toBe("household");
     expect(categoryFromTitle("Energizer Vision Head Light")).toBe("home");
     expect(categoryFromTitle("Vileda Extra Soft Ironing Board Cover, 125 x 46 cm")).toBe("home");
-    expect(categoryFromTitle("Refy Tinted Lip Gloss")).toBe("beauty");
+    expect(categoryFromTitle("Refy Tinted Lip Gloss")).toBe("makeup");
     expect(categoryFromTitle("Olaplex No.7 Bond Oil")).toBe("beauty");
-    expect(categoryFromTitle("Sinarline Register Book A4 2QR")).toBe("home");
-    expect(categoryFromTitle("Maxiplus Syrup 100 ML")).toBe("pharmacy");
+    expect(categoryFromTitle("Sinarline Register Book A4 2QR")).toBe("stationery-books");
+    expect(categoryFromTitle("Maxiplus Syrup 100 ML")).toBe("medicine");
     expect(
       categoryFromTitle("Johnson's Vita-Rich Revitalizing Body Wash With Aloe Vera & Vitamin E"),
-    ).toBe("beauty");
+    ).toBe("personal-care");
     expect(categoryFromTitle("J5create JDSH814 8K HDMI 2.1 4-Way Splitter")).toBe("tv");
     expect(isAccessoryForCategory("J5create JDSH814 8K HDMI 2.1 4-Way Splitter", "tv")).toBe(true);
     expect(
@@ -908,14 +907,14 @@ describe("reviewer sample classes", () => {
         retailerSlug: "sultan-center",
         sourceCategory: "cat-food",
       }).category,
-    ).toBe("home");
+    ).toBe("pets");
     expect(
       enrich({
         title: "Whiskas Bites Chicken In Sauce",
         retailerSlug: "sultan-center",
         sourceCategory: "cat-food",
       }).category,
-    ).toBe("home");
+    ).toBe("pets");
     expect(
       isAccessoryForCategory(
         "Apple iPhone 18 Pro Max 512 GB + iPhone 18 Pro Max Silicone MagSafe Case",
@@ -929,7 +928,7 @@ describe("reviewer sample classes", () => {
 
   it("places the eighth-review long tail", () => {
     expect(categoryFromTitle("Babyliss Hair Straightner, ST251PSDE")).toBe("appliances");
-    expect(categoryFromTitle("Cathejell Lidocaine C Sterile Lubricant Gel 12.5Gm")).toBe("pharmacy");
+    expect(categoryFromTitle("Cathejell Lidocaine C Sterile Lubricant Gel 12.5Gm")).toBe("medicine");
     expect(
       categoryFromTitle(
         "Corsair iCUE SP140 RGB Elite Performance Pwm Fan Dual Fan Kit With Lighting Node Core",
@@ -937,19 +936,19 @@ describe("reviewer sample classes", () => {
     ).toBe("gaming");
     expect(
       categoryFromTitle("Dr.Brown's Super Soft Bandana Bib With Snap On Teether Whales"),
-    ).toBe("pharmacy");
-    expect(categoryFromTitle("Future Cursive Writing Book Assorted")).toBe("home");
+    ).toBe("mother-baby");
+    expect(categoryFromTitle("Future Cursive Writing Book Assorted")).toBe("stationery-books");
     expect(categoryFromTitle("Kistenmacher Domestic Cable Reel 10M")).toBe("home");
-    expect(categoryFromTitle("Layla F106 Blush & Highlighter")).toBe("beauty");
+    expect(categoryFromTitle("Layla F106 Blush & Highlighter")).toBe("makeup");
     expect(
       categoryFromTitle("Nana Goodnight Maxi Thick Extra Long Sanitary Pads with Wings 45 pcs"),
-    ).toBe("beauty");
-    expect(categoryFromTitle("Printed Pocket Padded Rucksack - Grey 796736-CATH")).toBe("home");
-    expect(categoryFromTitle("سكرية مع حامل لملاعق الشاي - رمادي/أسود")).toBe("home");
+    ).toBe("personal-care");
+    expect(categoryFromTitle("Printed Pocket Padded Rucksack - Grey 796736-CATH")).toBe("bags");
+    expect(categoryFromTitle("سكرية مع حامل لملاعق الشاي - رمادي/أسود")).toBe("kitchen-dining");
     expect(
       categoryFromTitle("دولكة زجاجية للماء والعصائر من الزجاج مع غطاء ومصفاة"),
     ).toBe("home");
-    expect(categoryFromTitle("Yasmin Farms Stirred Yoghurt With Pear Caramel Cup")).toBe("grocery");
+    expect(categoryFromTitle("Yasmin Farms Stirred Yoghurt With Pear Caramel Cup")).toBe("fresh");
     expect(
       isAccessoryForCategory(
         "Ravpower Bundle 2X 4-IN-1 Gan 25 w Travel Adapter RP-PC1092",
@@ -963,13 +962,13 @@ describe("reviewer sample classes", () => {
 
   it("places the ninth-review long tail", () => {
     expect(categoryFromTitle("Apple Wrist Strap - Black")).toBe("watches");
-    expect(categoryFromTitle("Danny Home Glass Storage Jar, 12 cm, CB-62")).toBe("home");
+    expect(categoryFromTitle("Danny Home Glass Storage Jar, 12 cm, CB-62")).toBe("storage");
     expect(
       categoryFromTitle("Elgato Stream Deck + LCD Keys, for Gaming Laptop/Gaming Desktop Computer"),
     ).toBe("gaming");
-    expect(categoryFromTitle("Johnsons Baby Powder 400+200g")).toBe("beauty");
+    expect(categoryFromTitle("Johnsons Baby Powder 400+200g")).toBe("personal-care");
     expect(categoryFromTitle("Maggi Air Fryer Garlic & Herbs Seasoning Mix")).toBe("grocery");
-    expect(categoryFromTitle("Oxi Abaya Shampoo Automatic Laundry Detergent Gel 3 kg")).toBe("home");
+    expect(categoryFromTitle("Oxi Abaya Shampoo Automatic Laundry Detergent Gel 3 kg")).toBe("household");
     expect(
       categoryFromTitle("Papco Clear Round Microwave Containers with Lids 32 Oz 2 x 5 Pcs"),
     ).toBe("home");
@@ -979,7 +978,7 @@ describe("reviewer sample classes", () => {
         retailerSlug: "taw9eel",
         sourceCategory: "photography",
       }).category,
-    ).toBe("home");
+    ).toBe("cameras");
     expect(
       enrich({
         title: "Corsair iCUE SP140 RGB Elite Performance 140 mm Fan",
@@ -1010,31 +1009,142 @@ describe("enrichItem", () => {
       sourceCategory: "mobile-phones",
     });
     expect(result.category).toBe("phones");
-    expect(result.categorySource).toBe("retailer_path");
+    expect(result.categorySource).toBe("title_rule");
     expect(result.accessory).toBe(true);
     expect(result.brand).toBe("Samsung");
     expect(result.displayTitle).toBe("Samsung Galaxy S24 Ultra Case Cover");
   });
 });
 
+describe("the board's named classification misses (2026-12-09)", () => {
+  it("routes a body-care store's candle scent to Home decor, not Grocery", () => {
+    const result = enrich({
+      title: "Cinnamon Caramel Swirl 3-Wick Candle",
+      retailerSlug: "bath-body-works",
+      sourceCategory: "home-fragrance",
+    });
+    expect(result.category).toBe("home-decor");
+    expect(departmentOf(result.category)).toBe("home-furniture");
+  });
+
+  it("keeps an electronics store's cable in Electronics", () => {
+    const result = enrich({
+      title: "AudioQuest Cinnamon HDMI Cable 1.5m",
+      retailerSlug: "xcite",
+      sourceCategory: "home-theater-system-tvs-home-theaters-projectors-home-cinema",
+    });
+    expect(departmentOf(result.category)).toBe("electronics");
+  });
+
+  it("keeps a bookstore's accessory in Electronics and its books in Toys", () => {
+    const tag = enrich({ title: "Apple AirTag", retailerSlug: "jarir-kw", sourceCategory: "accessories" });
+    expect(departmentOf(tag.category)).toBe("electronics");
+    const book = enrich({ title: "Arabic Books - Novel", retailerSlug: "jarir-kw", sourceCategory: "arabic-books" });
+    expect(departmentOf(book.category)).toBe("toys");
+    expect(book.category).toBe("stationery-books");
+  });
+
+  it("keeps a PC case in Electronics, not Grocery", () => {
+    const result = enrich({
+      title: "HYTE Y70 Milky Edition Taro Milk PC Case",
+      retailerSlug: "wibi",
+      sourceCategory: "cases",
+    });
+    expect(departmentOf(result.category)).toBe("electronics");
+  });
+
+  it("keeps a perfume store's Cool Water in Beauty", () => {
+    const result = enrich({
+      title: "Cool Water Eau de Toilette 125 ml",
+      retailerSlug: "boutiqaat",
+      sourceCategory: "perfumes",
+    });
+    expect(departmentOf(result.category)).toBe("beauty-care");
+    expect(result.category).toBe("fragrance");
+  });
+
+  it("routes pet food to Toys, kids & more", () => {
+    const result = enrich({
+      title: "Whiskas Cat Food Tuna 400 g",
+      retailerSlug: "ace-hardware",
+      sourceCategory: "pet-food",
+    });
+    expect(departmentOf(result.category)).toBe("toys");
+    expect(result.category).toBe("pets");
+  });
+
+  it("routes an air conditioner to Electronics cooling", () => {
+    const result = enrich({
+      title: "LG Split AC 18000 BTU Inverter",
+      retailerSlug: "xcite",
+      sourceCategory: "air-conditioners",
+    });
+    expect(departmentOf(result.category)).toBe("electronics");
+    expect(result.category).toBe("cooling");
+  });
+
+  it("routes washing powder and washing-up liquid to Grocery household", () => {
+    const powder = enrich({
+      title: "Ariel Washing Powder 3kg",
+      retailerSlug: "lulu",
+      sourceCategory: "household-laundry-washing-powder",
+    });
+    expect(powder.category).toBe("household");
+    expect(departmentOf(powder.category)).toBe("groceries");
+    const up = enrich({
+      title: "Fairy Washing Up Liquid 500 ml",
+      retailerSlug: "lulu",
+      sourceCategory: "dishwashing-washing-up",
+    });
+    expect(up.category).toBe("household");
+  });
+
+  it("keeps a dishwasher out of the washing machines", () => {
+    const result = enrich({ title: "غسالة صحون بوش 12 مكان" });
+    expect(result.category).toBe("appliances");
+  });
+
+  it("places the Arabic phone, charger, case and earphone words", () => {
+    expect(enrich({ title: "شاحن ايفون 20 واط" }).category).toBe("phones");
+    expect(enrich({ title: "كفر ايفون 15 برو" }).category).toBe("phones");
+    expect(enrich({ title: "سماعة ابل ايربودز برو" }).category).toBe("headphones");
+  });
+
+  it("routes AIVI's breadcrumb to Fashion and its subcategory", () => {
+    const sandals = enrich({
+      title: "Strappy Sandals",
+      retailerSlug: "aivi",
+      sourceCategory: "women-shoes-sandals",
+    });
+    expect(departmentOf(sandals.category)).toBe("fashion");
+    expect(sandals.category).toBe("shoes");
+    const dress = enrich({
+      title: "Floral Midi Dress",
+      retailerSlug: "aivi",
+      sourceCategory: "women-clothing-dresses",
+    });
+    expect(dress.category).toBe("fashion-women");
+  });
+});
+
 describe("REEA-1874 — the matching review's classification findings", () => {
   it("M4: a washing path is laundry, not a washing machine", () => {
-    expect(enrich({ title: "Ariel Washing Powder 3kg", retailerSlug: "lulu", sourceCategory: "household/laundry/washing-powder" }).category).toBe("home");
-    expect(enrich({ title: "Persil Washing Liquid", retailerSlug: "sultan-center", sourceCategory: "household-laundry-washing-liquid" }).category).toBe("home");
-    expect(enrich({ title: "Fairy Washing Up Liquid", retailerSlug: "lulu", sourceCategory: "dishwashing-washing-up" }).category).toBe("home");
+    expect(enrich({ title: "Ariel Washing Powder 3kg", retailerSlug: "lulu", sourceCategory: "household/laundry/washing-powder" }).category).toBe("household");
+    expect(enrich({ title: "Persil Washing Liquid", retailerSlug: "sultan-center", sourceCategory: "household-laundry-washing-liquid" }).category).toBe("household");
+    expect(enrich({ title: "Fairy Washing Up Liquid", retailerSlug: "lulu", sourceCategory: "dishwashing-washing-up" }).category).toBe("household");
     expect(enrich({ title: "Car Shampoo", retailerSlug: "lulu", sourceCategory: "car-care/car-washing" }).category).not.toBe("washing-machines");
   });
 
-  it("M5: AC titles land in appliances, not Other or Home", () => {
+  it("M5: AC titles land in Electronics cooling", () => {
     for (const title of [
       "Gree Split AC 18000 BTU",
       "Samsung Wind-Free AC 24000 BTU Inverter",
       "LG Window AC 2 Ton with Remote Control",
       "مكيف سبليت جري 18000 وحدة",
     ]) {
-      expect(enrich({ title }).category).toBe("appliances");
+      expect(enrich({ title }).category).toBe("cooling");
     }
-    expect(enrich({ title: "LG Window AC 2 Ton with Remote Control", retailerSlug: "xcite", sourceCategory: "home-appliances/air-conditioners" }).category).toBe("appliances");
+    expect(enrich({ title: "LG Window AC 2 Ton with Remote Control", retailerSlug: "xcite", sourceCategory: "home-appliances/air-conditioners" }).category).toBe("cooling");
   });
 
   it("M5: washer fluid, a window washer robot and a dishwasher are not laundry machines", () => {
@@ -1054,7 +1164,7 @@ describe("REEA-1874 — the matching review's classification findings", () => {
   });
 
   it("M5: kettle chips are a snack, not an appliance", () => {
-    expect(enrich({ title: "Kettle Chips Sea Salt" }).category).toBe("grocery");
+    expect(enrich({ title: "Kettle Chips Sea Salt" }).category).toBe("snacks");
   });
 
   it("L3: device consumables and a standalone watch band are accessories", () => {
@@ -1071,7 +1181,7 @@ describe("REEA-1874 — the matching review's classification findings", () => {
 
   it("L5: diapers have one aisle", () => {
     expect(enrich({ title: "Pampers Baby Dry Size 4" }).category).toBe("pharmacy");
-    expect(enrich({ title: "Pampers Diapers" }).category).toBe("pharmacy");
+    expect(enrich({ title: "Pampers Diapers" }).category).toBe("mother-baby");
     expect(categoryFromBrand("Huggies")).toBe("pharmacy");
   });
 });

@@ -16,12 +16,21 @@ export const runtime = "nodejs";
 
 const CACHE = "public, max-age=0, s-maxage=120, stale-while-revalidate=300";
 
-export async function GET() {
+export async function GET(request: Request) {
   if (!process.env.DATABASE_URL) {
     return NextResponse.json({ ok: false, error: "DATABASE_URL is not set" }, { status: 503 });
   }
+  const params = new URL(request.url).searchParams;
+  // ?sample=N draws a fresh uniform random sample for the eye-checked
+  // acceptance read; ?arabic=1 restricts it to Arabic-only titles; ?paths=1
+  // lists every store's own category paths. The aggregate answer is unchanged
+  // when none is asked for.
+  const sampleRaw = Number(params.get("sample"));
+  const sample = Number.isInteger(sampleRaw) && sampleRaw > 0 ? Math.min(sampleRaw, 300) : 0;
+  const arabicOnly = params.get("arabic") === "1" || params.get("arabic") === "true";
+  const paths = params.get("paths") === "1" || params.get("paths") === "true";
   try {
-    const report = await loadEnrichmentReport(catalogDb());
+    const report = await loadEnrichmentReport(catalogDb(), { sample, arabicOnly, paths });
     return NextResponse.json(
       { ok: true, ...report },
       { headers: { "cache-control": CACHE } },
