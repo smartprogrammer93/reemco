@@ -612,7 +612,7 @@ export async function requeueTransientImageFailures(
         select id from images
          where status = 'failed'
            and (requeued_at is null or requeued_at < now() - ($2 || ' minutes')::interval)
-           and last_error ~ '^(http-(408|425|429|5[0-9][0-9])([|][^|]*)?|timeout|network|empty-body|host-blocked)$'
+           and last_error ~ '^(http-(408|425|429|5[0-9][0-9])([|][^|]*)?|timeout|network|empty-body|host-blocked|dns-failed|dns-empty)$'
          order by requeued_at asc nulls first
          limit $1
          for update skip locked

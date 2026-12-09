@@ -194,6 +194,14 @@ export interface RetailerSource {
    */
   egress?: "kw";
   /**
+   * The egress the store's photos use, when that differs from the store's own.
+   * A store whose pages need the Kuwait proxy may publish its photos on a
+   * global CDN the box reaches directly; `"direct"` keeps those fetches off the
+   * proxy (and earns their clearance cookie from the box's own address).
+   * Absent means the photos follow `egress`.
+   */
+  imageEgress?: "kw" | "direct";
+  /**
    * Whether the scheduler should enqueue this source. A registered source that
    * its zone makes unreachable (plan §3.2: drop a retailer that cannot supply
    * structured data) stays registered with its parser and fixtures, but is

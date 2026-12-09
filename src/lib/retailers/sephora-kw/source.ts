@@ -148,6 +148,11 @@ export const sephoraKuwaitSource: RetailerSource = {
   // Akamai refuses the box's own address on every product page; the Kuwait
   // egress serves the hardened browser (see docs/retailers.md's egress map).
   egress: "kw",
+  // The photos live on Sephora's global Salesforce CDN, which the box reaches
+  // directly; asking the Kuwait relay for it failed at the connection level
+  // (network / DNS) while the box resolves the CDN itself. The clearance
+  // cookie is earned from the same direct address.
+  imageEgress: "direct",
   politeness: POLITENESS,
   policy: {
     deliveryFeeFreeAboveKwd: "20.000",
