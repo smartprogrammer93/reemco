@@ -11,6 +11,8 @@
  * The resolver must keep them apart, and the axis repair must split a row the
  * old catalog already merged, keeping the group the card's own title states.
  */
+import { readFile } from "node:fs/promises";
+import { resolve } from "node:path";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { applyMigrations } from "@/lib/catalog/migrate";
 import { createPgliteCatalogDb, type PgliteDb } from "@/lib/catalog/pglite";
@@ -201,5 +203,35 @@ describe("axis repair", () => {
     );
     expect(offers.length).toBeGreaterThan(0);
     for (const offer of offers) expect(offer.axes.count).toBe("compartment:3");
+  });
+
+  it("realigns photos an old split left on the merged row", async () => {
+    const a = await store(blinkId, raw(ARAREE_CASE, "Araree", { imageUrls: ["https://cdn.example/araree-case.jpg"] }));
+    const b = await store(wibiId, raw(TORRII_LENS, "Torrii", { imageUrls: ["https://cdn.example/torrii-lens.jpg"] }));
+    const c = await store(wibiId, raw(ARAREE_LENS, "Araree", { imageUrls: ["https://cdn.example/araree-lens.jpg"] }));
+    await db.query("update offers set product_id = $1 where product_id = any($2::uuid[])", [
+      a.productId,
+      [b.productId, c.productId],
+    ]);
+    await db.query("update images set product_id = $1 where product_id = any($2::uuid[])", [
+      a.productId,
+      [b.productId, c.productId],
+    ]);
+    await db.query("delete from products where id = any($1::uuid[])", [[b.productId, c.productId]]);
+    await restampOfferAxes(db, {});
+    await splitAxisMixes(db, {});
+    // Simulate the split that ran before it learned to move the photos: put
+    // the lens photos back on the case row.
+    await db.query("update images set product_id = $1 where source_url = any($2::text[])", [
+      a.productId,
+      ["https://cdn.example/torrii-lens.jpg", "https://cdn.example/araree-lens.jpg"],
+    ]);
+    const sql = await readFile(resolve(process.cwd(), "db/migrations/0017_image_realign.sql"), "utf8");
+    await db.transaction(async (tx) => tx.exec(sql));
+    const { rows: photos } = await db.query<{ source_url: string }>(
+      "select source_url from images where product_id = $1 order by source_url",
+      [a.productId],
+    );
+    expect(photos.map((row) => row.source_url)).toEqual(["https://cdn.example/araree-case.jpg"]);
   });
 });
