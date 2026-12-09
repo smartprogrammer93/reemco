@@ -92,6 +92,13 @@ export interface HeadlessOptions {
    * the same settle budget; a page that never carries one is still returned.
    */
   waitForJsonLdType?: string;
+  /**
+   * The store's own page origin, when the caller has one. A photo fetched from
+   * a blank page carries `Origin: null`, which a bot-scored CDN may stall or
+   * challenge; the same fetch from a page on the store's own origin is the
+   * request its own gallery makes, and it answers with CORS.
+   */
+  baseUrl?: string;
 }
 
 type BrowserLike = {
@@ -777,11 +784,19 @@ export async function headlessImageBytes(
         page = await shared.context.newPage();
         await applyIdentity(shared.context, page, shared.identity);
         // The store's CDN answers a browser `fetch` with CORS, so the bytes can
-        // be read from a blank page without a navigation — and a navigation is
-        // what costs a challenge solve (~25 s) for every photo. Try the cheap
-        // path first, bounded: a fetch stalled on the store's proxy must not
-        // hold an image slot, so past the budget the navigation below takes
-        // over. A refused fetch also falls through to it.
+        // be read without navigating to the photo — and that navigation is what
+        // costs a challenge solve (~25 s) for every image. Give the page the
+        // store's own origin first (robots.txt is small and never challenged),
+        // because a fetch from a blank page presents `Origin: null` and a
+        // bot-scored CDN stalls it. Both steps are bounded: a stalled fetch
+        // must not hold an image slot, so past the budget the navigation below
+        // takes over, and a refused fetch also falls through to it.
+        if (options.baseUrl) {
+          const origin = new URL(options.baseUrl);
+          await page
+            .goto(`${origin.origin}/robots.txt`, { waitUntil: "commit", timeout: 10_000 })
+            .catch(() => null);
+        }
         const quick = await Promise.race([
           readImageDataUrl(page, url).catch(() => null),
           new Promise<null>((resolve) => setTimeout(() => resolve(null), IMAGE_QUICK_FETCH_MS)),
