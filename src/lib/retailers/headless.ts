@@ -124,6 +124,7 @@ type PageResponse = {
   status(): number;
   headers(): Record<string, string>;
   body(): Promise<Buffer>;
+  url?(): string;
 };
 
 type PageLike = {
@@ -132,6 +133,7 @@ type PageLike = {
   content(): Promise<string>;
   url(): string;
   on?(event: string, handler: (response: PageResponse) => void): void;
+  waitForResponse?(predicate: (response: PageResponse) => boolean): Promise<PageResponse>;
   evaluate<T>(script: (arg?: string) => T, arg?: string): Promise<T>;
   close(): Promise<void>;
 };
@@ -731,6 +733,43 @@ async function readImageDataUrl(
   return { bytes: Buffer.from(dataUrl.slice(comma + 1), "base64"), contentType };
 }
 
+/** Load the photo as an `<img>` on the store's own page and take the browser's
+ *  response. A subresource image load is exactly what the storefront's own
+ *  gallery does, so an edge that refuses a cross-origin `fetch` (a CSP with no
+ *  `connect-src`, or CORS) still answers it; the request carries the browser's
+ *  TLS fingerprint, the page's cookies and `Sec-Fetch-Dest: image`. */
+async function readImageElement(
+  page: PageLike,
+  url: string,
+  budgetMs: number,
+): Promise<{ bytes: Buffer; contentType: string } | null> {
+  if (!page.waitForResponse) return null;
+  const answered = page
+    .waitForResponse((response) => {
+      const type = (response.headers()["content-type"] ?? "").split(";")[0].trim().toLowerCase();
+      const same = typeof response.url !== "function" || response.url() === url;
+      return same && type.startsWith("image/");
+    })
+    .catch(() => null);
+  await page
+    .evaluate((src) => {
+      const img = document.createElement("img");
+      img.src = String(src);
+      img.style.display = "none";
+      document.body?.appendChild(img);
+    }, url)
+    .catch(() => undefined);
+  const response = await Promise.race([
+    answered,
+    new Promise<null>((resolve) => setTimeout(() => resolve(null), budgetMs)),
+  ]);
+  if (!response) return null;
+  const type = (response.headers()["content-type"] ?? "").split(";")[0].trim().toLowerCase();
+  if (!type.startsWith("image/")) return null;
+  const bytes = await response.body().catch(() => Buffer.alloc(0));
+  return bytes.length > 0 ? { bytes, contentType: type } : null;
+}
+
 /** The bytes the browser already downloaded for the navigation. A direct
  *  image document can have an opaque origin, so its in-page `fetch` is refused
  *  even though the browser holds the photo; the navigation response still has
@@ -800,6 +839,12 @@ export async function headlessImageBytes(
             .goto(`${origin.origin}/robots.txt`, { waitUntil: "commit", timeout: 6_000 })
             .catch(() => null);
         }
+        // A subresource `<img>` load is the request the storefront's own
+        // gallery makes, and an edge that refuses a cross-origin `fetch` still
+        // answers it. Try that first; the `fetch` below stays for edges that
+        // only expose the bytes to script.
+        const element = await readImageElement(page, url, IMAGE_QUICK_FETCH_MS);
+        if (element) return element;
         const quick = await Promise.race([
           readImageDataUrl(page, url).catch(() => null),
           new Promise<null>((resolve) => setTimeout(() => resolve(null), IMAGE_QUICK_FETCH_MS)),
