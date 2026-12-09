@@ -460,20 +460,33 @@ The board's rule change allows a real-browser identity, challenge solving,
 clearance cookies and a Kuwait egress; Kuwait-only, per-store pacing,
 robots.txt where the data path allows it, and no invented data still apply.
 
-| Store | Class | How it reads now | Production (2026-12-08 22:3xZ) |
+| Store | Class | How it reads now | Production (2026-12-09 01:45Z) |
 |---|---|---|---|
-| Alpha Store | (a) | Woo Store API direct; 6 s gap, 10/min, six attempts over 20 s-5 min | 2,902 offers, all from 12-07: the 22:23Z sweep died inside a 502 burst, the next attempt runs on the longer backoff |
-| Home Centre | (c) | category sitemap + product pages through the KW-egress browser | 4,246 fresh offers, 100% image, 17x 403/24 h |
-| Boutiqaat | (c) | storefront `__NEXT_DATA__` through the KW-egress browser | 17,426 offers and climbing, 99.9% image, 12x 403/24 h |
-| ACE Hardware | (c) | filter endpoint + product pages through the KW-egress browser | 4,404 fresh offers, 98.6% image, 0x 403, 0x 429 |
-| Next Store | (c) | category navigation + product JSON-LD through the KW-egress browser | admitted again: 348 offers and climbing, 0x 403, 0x 429 |
-| noon Kuwait | (c)/(d) | listing + product pages through the KW-egress browser (1,281,570 B rendered) | first sweep queued on its 22:08Z daily slot |
+| Alpha Store | (a) | Woo Store API direct; 6 s gap, 10/min, six attempts over 20 s-5 min | 2,906 fresh offers (fetched 01:11Z), 99.9% image, 2,889 with an identifier; the 01:06Z sweep finished ok with 0x 403 and 0x 429 (the 24 h counter's 162x 403 is the pre-fix 12-08 06:04Z run, aging out) |
+| Home Centre | (c) | category sitemap + product pages through the KW-egress browser | 4,246 fresh offers (fetched 20:47Z), 99.95% image, 16x 403/24 h |
+| Boutiqaat | (c) | storefront `__NEXT_DATA__` through the KW-egress browser | 29,796 fresh offers (fetched 01:35Z), 99.8% image, 12x 403/24 h |
+| ACE Hardware | (c) | filter endpoint + product pages through the KW-egress browser | 4,404 fresh offers (fetched 20:47Z), 98.9% image, 0x 403, 0x 429 |
+| Next Store | (c) | category navigation + product JSON-LD through the KW-egress browser | 564 fresh offers (fetched 23:21Z), 95.7% image, 0x 403, 0x 429 |
+| noon Kuwait | (c)/(d) | listing + product pages through the KW-egress browser | 3,798 fresh offers (fetched 01:39Z), 100% image, 0x 403, 0x 429; the 01:26Z sweep finished ok |
 
 Two defects were fixed on the shared tier rather than per store: a persisted
 clearance cookie earned on the box's own address is dropped and the page asked
 again clean (that is what failed Next Store's first sweep), and a refresh stops
 on the first 403 instead of spending one blocked request per SKU (Alpha's 06:04Z
 run recorded 162).
+
+The stale-lane scheduler hole was fixed as well: a failed sweep no longer counts
+as a recent attempt, so a lane with no fresh offers is swept at the next
+scheduler pass instead of waiting for its daily slot. That is what moved Alpha
+Store from 35 h stale to a completed 01:06Z sweep.
+
+On 2026-12-09 02:09Z, 20 products per lane were checked card → product page →
+store page: **120/120 passed** (same product, price and store). Home Centre,
+Boutiqaat and ACE store pages were rendered in Chromium; Alpha Store, Next
+Store and noon store pages were read through the free `r.jina.ai` reader because
+this container's egress gets Alpha's 502 burst and Next Store's Cloudflare
+challenge, while noon's Akamai edge resets HTTP/2. The ingesters themselves read
+those pages on the box through the browser tier and the Kuwait egress.
 
 The product photos are fetched by the image worker on the box's own egress, not
 through a store's proxy, so the CDN hosts that are missing from the proxy
@@ -577,11 +590,11 @@ storefronts (Bath & Body Works 1,171; Chicbom 4,763) plus the hypermarket beauty
 aisles. Specialist-only the count is 2; the gap to 5 is 1–2 under the plan's
 rule and 3 specialist-only, and the candidates below close either reading.
 
-The per-retailer offer totals on 2026-12-08 (`GET /api/catalog/stats`) are the
-cross-check: AIVI 22,521; IKEA 8,767; Lulu 24,371; Sultan Center 13,996;
-Taw9eel 63,294; Bath & Body Works 1,171; Chicbom 4,763; Boutiqaat 17,426; Home
-Centre 4,246; ACE Hardware 4,404; Alpha Store 2,902 (stale, 12-07); noon and
-Next Store 0 pending their first post-fix sweep. The API exposes the department on the search path, not as a
+The per-retailer offer totals on 2026-12-09 01:45Z (`GET /api/catalog/stats`) are
+the cross-check: AIVI 22,521; IKEA 8,767; Lulu 24,371; Sultan Center 14,492;
+Taw9eel 63,294; Bath & Body Works 1,171; Chicbom 4,763; Boutiqaat 29,796; Home
+Centre 4,246; ACE Hardware 4,404; Alpha Store 2,906 (fresh 01:11Z); noon 3,798;
+Next Store 564 — all six re-admitted lanes now carry fresh offers. The API exposes the department on the search path, not as a
 per-store table, so the store counts are the plan's tally, not re-derived here.
 
 **How the probe was run.** On 2026-12-08 the agents' run container egresses
