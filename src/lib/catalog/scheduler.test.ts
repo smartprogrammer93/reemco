@@ -198,6 +198,23 @@ describe("ingest scheduler", () => {
     expect(second).toBeNull();
   });
 
+  it("claims a lane with no fresh offer before a lane with a full shelf", async () => {
+    // The silent lane is the one that adds nothing to the catalog; the shelf
+    // can wait for its slot. A deploy that keeps aborting the long sweeps must
+    // not let them re-claim the front forever.
+    await upsertRetailer(db, {
+      slug: "silent",
+      name: "Silent",
+      baseUrl: "https://silent.com.kw",
+      sourceKind: "sitemap",
+      politeness: SHOPIFY_POLITENESS,
+    });
+    await seedCatalog(1);
+    await enqueueDueJobs(db, { now: new Date("2026-12-06T09:00:00Z") });
+    const claimed = await claimJob(db, "w1", new Date("2026-12-06T09:00:00Z"));
+    expect(claimed?.retailer_slug).toBe("silent");
+  });
+
   it("reclaims a job whose worker lock expired", async () => {
     await enqueueDueJobs(db, { now: new Date("2026-12-06T09:00:00Z") });
     const claimed = await claimJob(db, "dead-worker", new Date("2026-12-06T09:00:00Z"));

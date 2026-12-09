@@ -379,12 +379,9 @@ function politeError(
   attempts: number,
   cause?: unknown,
 ): PoliteFetchError {
-  const detail =
-    cause instanceof Error
-      ? (cause as { code?: string }).code || cause.message
-      : cause != null
-        ? String(cause)
-        : "";
+  // undici wraps the real fault one or two levels down ("fetch failed" is only
+  // the outer TypeError); walk the chain so the run names the socket error.
+  const detail = causeDetail(cause);
   const error = new Error(
     `fetch failed after ${attempts} attempt(s): ${url}${status ? ` (HTTP ${status})` : ""}${detail ? ` — ${detail}` : ""}`,
   ) as PoliteFetchError;
@@ -392,6 +389,22 @@ function politeError(
   error.attempts = attempts;
   if (status != null) error.status = status;
   return error;
+}
+
+function causeDetail(cause: unknown): string {
+  const seen = new Set<unknown>();
+  let current: unknown = cause;
+  let detail = "";
+  while (current && typeof current === "object" && !seen.has(current)) {
+    seen.add(current);
+    const value = current as { code?: string; message?: string; cause?: unknown };
+    const text = [value.code, value.message]
+      .filter((part): part is string => typeof part === "string" && part.length > 0)
+      .join(" — ");
+    if (text) detail = text;
+    current = value.cause;
+  }
+  return detail;
 }
 
 function isPoliteFetchError(error: unknown): error is PoliteFetchError {
