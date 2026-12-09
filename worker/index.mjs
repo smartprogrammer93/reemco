@@ -80,7 +80,7 @@ const [
     requeueStaleImageFailures,
     requeueImagesForAliasedHosts,
   },
-  { runMatcherRematchIfNeeded, splitAxisMixes, integrityViolations },
+  { runMatcherRematchIfNeeded, restampOfferAxes, splitAxisMixes, integrityViolations },
   { mergeTitleTwins },
   { autoResolveRuleDecided },
   { closeOrphanedRuns },
@@ -485,6 +485,30 @@ async function main() {
   // re-resolves the offers that arrived while it ran.
   const rematchTask = (async () => {
     try {
+      // Repair the stored evidence BEFORE the long re-resolution. The rebuild
+      // takes hours, but every reader (the integrity SQL, the split, the twin
+      // repair, the audit) must see axesOf() keys now, and the axis mixes must
+      // be split now. A clean catalog makes each pass a no-op.
+      const restamped = await restampOfferAxes(db, { log, signal: shutdown.signal });
+      if (restamped.updated > 0) {
+        log("axis-restamp-done", restamped);
+        await rebuildProductStats(db, log);
+      }
+      // Two rows the same sellable variant, kept apart by a regional barcode or
+      // part number, are joined here (criterion 2's title-agreement rule).
+      const twins = await mergeTitleTwins(db, { log, signal: shutdown.signal });
+      if (twins.merged > 0) {
+        log("title-twin-merge-done", twins);
+        await rebuildProductStats(db, log);
+      }
+      // A row that still holds two values of one variant axis (a generic title
+      // that absorbed size variants) is split here.
+      const split = await splitAxisMixes(db, { log, signal: shutdown.signal });
+      if (split.moved > 0) {
+        log("axis-split-done", split);
+        await rebuildProductStats(db, log);
+      }
+      // Then the full re-resolution of the catalog (resumable, hours).
       const report = await runMatcherRematchIfNeeded(db, { log, signal: shutdown.signal });
       if (report) {
         log("rematch", {
@@ -493,22 +517,6 @@ async function main() {
           items: report.items,
           reResolved: report.re_resolved,
         });
-        await rebuildProductStats(db, log);
-      }
-      // Two rows the same sellable variant, kept apart by a regional barcode or
-      // part number, are joined here (criterion 2's title-agreement rule).
-      // Idempotent, so a clean catalog makes it a no-op.
-      const twins = await mergeTitleTwins(db, { log, signal: shutdown.signal });
-      if (twins.merged > 0) {
-        log("title-twin-merge-done", twins);
-        await rebuildProductStats(db, log);
-      }
-      // A row that still holds two values of one variant axis (a generic title
-      // that absorbed size variants) is split here. It is idempotent, so a
-      // clean catalog makes it a no-op.
-      const split = await splitAxisMixes(db, { log, signal: shutdown.signal });
-      if (split.moved > 0) {
-        log("axis-split-done", split);
         await rebuildProductStats(db, log);
       }
     } catch (error) {

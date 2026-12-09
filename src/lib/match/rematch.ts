@@ -435,6 +435,62 @@ function axisTuple(axes: Record<string, unknown>): string {
     .join("|");
 }
 
+/**
+ * Re-stamp the stored axis evidence from each offer's own raw payload.
+ *
+ * The v6 rebuild wrote `matchAttributes().axes` (`screenSize`, `packSize`),
+ * while every reader — the integrity SQL, the axis split, the twin repair and
+ * the audit — reads `axesOf()` (`screen`, `pack`, `model`). One batched pass
+ * rewrites the catalog's stored keys; it is idempotent (a catalog whose offers
+ * already carry the reader keys is a no-op) and safe beside ingest, because it
+ * only rewrites the evidence from the payload the offer was resolved from.
+ */
+export async function restampOfferAxes(
+  db: CatalogDb,
+  options: RematchOptions = {},
+): Promise<{ scanned: number; updated: number }> {
+  const log = options.log ?? (() => {});
+  let scanned = 0;
+  let updated = 0;
+  // Forward cursor on the primary key: a batch that rescanned from the start
+  // would re-read every already-stamped row, which is quadratic on 300k rows.
+  let cursor = "00000000-0000-0000-0000-000000000000";
+  for (;;) {
+    if (options.signal?.aborted) break;
+    const { rows } = await db.query<{ id: string; payload: unknown }>(
+      `select distinct on (o.id) o.id, ro.payload
+         from offers o
+         join raw_offers ro
+           on ro.retailer_id = o.retailer_id and ro.external_id = o.external_id
+        where o.id > $1::uuid
+          and (o.axes->>'screen' is null
+            or o.axes->>'pack' is null
+            or o.axes->>'model' is null)
+        order by o.id, ro.fetched_at desc
+        limit 500`,
+      [cursor],
+    );
+    if (rows.length === 0) break;
+    cursor = rows[rows.length - 1].id;
+    await db.transaction(async (tx) => {
+      for (const row of rows) {
+        const raw = rawFromPayload(row.payload);
+        // An unusable payload has no title to read: clear the old keys rather
+        // than leave a row the loop would select forever.
+        await tx.query("update offers set axes = $1::jsonb, updated_at = now() where id = $2", [
+          JSON.stringify(raw ? axesOf(raw.title) : {}),
+          row.id,
+        ]);
+        updated += 1;
+      }
+    });
+    scanned += rows.length;
+    if (scanned % 10000 === 0) log("axis-restamp", { scanned, updated });
+  }
+  if (updated > 0) log("axis-restamp-done", { scanned, updated });
+  return { scanned, updated };
+}
+
 /** A post-swap repair for a product that still holds two values of one axis:
  *  a generic-title row ("Heinz Tomato Ketchup") that absorbed the size
  *  variants, or two spellings of the same capacity. The join gates prevent

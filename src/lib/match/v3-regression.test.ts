@@ -18,7 +18,7 @@ import { SHOPIFY_POLITENESS } from "@/lib/retailers/politeness";
 import type { RawProduct } from "@/lib/retailers/types";
 import { matchAttributes, sameSkuForCatalog, isVariantOf } from "@/lib/match/attributes";
 import { codesAgree, normalizeIdentity } from "@/lib/match/identity";
-import { MATCHER_VERSION, integrityViolations, rematchCatalog, rematchPreRebuildOffers, splitAxisMixes } from "@/lib/match/rematch";
+import { MATCHER_VERSION, integrityViolations, rematchCatalog, rematchPreRebuildOffers, restampOfferAxes, splitAxisMixes } from "@/lib/match/rematch";
 import { isBundleTitle, variantAxesConflict, variantAxesOf } from "@/lib/match/variant";
 
 let db: PgliteDb;
@@ -501,5 +501,25 @@ describe("live over-merges", () => {
       [await productOf(orangeA)],
     );
     expect(stores.rows[0]?.stores).toBe(2);
+  });
+});
+
+describe("stored axis evidence", () => {
+  it("re-stamps the v6 writer keys into the reader keys from the offer payload", async () => {
+    const title = "Samsung 55 inch Smart TV Pack of 2";
+    await store(blinkId, raw(title));
+    // The v6 rebuild wrote matchAttributes().axes: screenSize / packSize.
+    await db.query("update offers set axes = $1::jsonb", [JSON.stringify(matchAttributes(title).axes)]);
+    const before = await db.query<{ screen: string | null }>("select axes->>'screen' as screen from offers");
+    expect(before.rows[0]?.screen).toBeNull();
+
+    const restamped = await restampOfferAxes(db, {});
+    expect(restamped.updated).toBe(1);
+    const after = await db.query<{ screen: string; pack: string; model: string }>(
+      "select axes->>'screen' as screen, axes->>'pack' as pack, axes->>'model' as model from offers",
+    );
+    expect(after.rows[0]).toEqual({ screen: "55in", pack: "2", model: "" });
+    // Idempotent: a clean catalog is a no-op.
+    expect((await restampOfferAxes(db, {})).updated).toBe(0);
   });
 });
