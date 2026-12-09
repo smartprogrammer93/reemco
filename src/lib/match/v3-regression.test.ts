@@ -656,3 +656,16 @@ describe("stored axis evidence", () => {
     expect(sheet.productId).not.toBe(juice.productId);
     expect(sheet.productId).not.toBe(switchGame.productId);
   });
+
+  it("retires a stale dimension identity before the pass", async () => {
+    const bed = await store(blinkId, raw("Anasa King Bed - 180x200 cm"));
+    await db.query(
+      "insert into product_identities (product_id, kind, value, normalized) values ($1, 'model', '180x200', '180X200')",
+      [bed.productId],
+    );
+    await rematchCatalog(db);
+    const { rows } = await db.query<{ n: number }>(
+      "select count(*)::int as n from product_identities where kind = 'model' and normalized = '180X200'",
+    );
+    expect(rows[0]?.n).toBe(0);
+  });
