@@ -35,8 +35,10 @@ interface PathRule {
 const GENERIC_RULES: readonly PathRule[] = [
   { slug: "appliances", pattern: /\b(pressure washers?|power washers?)\b/ },
   {
+    // A bare "washing" is a laundry aisle, not a machine: a path like
+    // "household/laundry/washing-powder" is detergent, not a washer.
     slug: "washing-machines",
-    pattern: /\b(washing|washer|washers|washing machine|washing machines|laundry machine|laundry machines)\b/,
+    pattern: /\b(washer|washers|washing machine|washing machines|laundry machine|laundry machines)\b/,
   },
   { slug: "air-fryers", pattern: /\b(air fryer|air fryers|airfryer|airfryers|fryer|fryers|multi cooker|multi cookers)\b/ },
   { slug: "refrigerators", pattern: /\b(refrigerator|refrigerators|fridge|fridges|freezer|freezers)\b/ },

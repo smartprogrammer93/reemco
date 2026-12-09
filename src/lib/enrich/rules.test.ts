@@ -1016,3 +1016,62 @@ describe("enrichItem", () => {
     expect(result.displayTitle).toBe("Samsung Galaxy S24 Ultra Case Cover");
   });
 });
+
+describe("REEA-1874 — the matching review's classification findings", () => {
+  it("M4: a washing path is laundry, not a washing machine", () => {
+    expect(enrich({ title: "Ariel Washing Powder 3kg", retailerSlug: "lulu", sourceCategory: "household/laundry/washing-powder" }).category).toBe("home");
+    expect(enrich({ title: "Persil Washing Liquid", retailerSlug: "sultan-center", sourceCategory: "household-laundry-washing-liquid" }).category).toBe("home");
+    expect(enrich({ title: "Fairy Washing Up Liquid", retailerSlug: "lulu", sourceCategory: "dishwashing-washing-up" }).category).toBe("home");
+    expect(enrich({ title: "Car Shampoo", retailerSlug: "lulu", sourceCategory: "car-care/car-washing" }).category).not.toBe("washing-machines");
+  });
+
+  it("M5: AC titles land in appliances, not Other or Home", () => {
+    for (const title of [
+      "Gree Split AC 18000 BTU",
+      "Samsung Wind-Free AC 24000 BTU Inverter",
+      "LG Window AC 2 Ton with Remote Control",
+      "مكيف سبليت جري 18000 وحدة",
+    ]) {
+      expect(enrich({ title }).category).toBe("appliances");
+    }
+    expect(enrich({ title: "LG Window AC 2 Ton with Remote Control", retailerSlug: "xcite", sourceCategory: "home-appliances/air-conditioners" }).category).toBe("appliances");
+  });
+
+  it("M5: washer fluid, a window washer robot and a dishwasher are not laundry machines", () => {
+    expect(enrich({ title: "Car Washer Fluid" }).category).not.toBe("washing-machines");
+    expect(enrich({ title: "Window Washer Robot" }).category).not.toBe("washing-machines");
+    expect(enrich({ title: "Washer Fluid 5L" }).category).not.toBe("washing-machines");
+    expect(enrich({ title: "غسالة صحون بوش" }).category).toBe("appliances");
+  });
+
+  it("M5: Arabic phone, charger and case titles are Phones (and accessories)", () => {
+    for (const title of ["شاحن ايفون", "كفر ايفون 15"]) {
+      const result = enrich({ title });
+      expect(result.category).toBe("phones");
+      expect(result.accessory).toBe(true);
+    }
+    expect(enrich({ title: "سماعة ابل ايربودز" }).category).toBe("headphones");
+  });
+
+  it("M5: kettle chips are a snack, not an appliance", () => {
+    expect(enrich({ title: "Kettle Chips Sea Salt" }).category).toBe("grocery");
+  });
+
+  it("L3: device consumables and a standalone watch band are accessories", () => {
+    expect(isAccessoryForCategory("Apple Watch Sport Band 45mm", "watches")).toBe(true);
+    expect(isAccessoryForCategory("Air Fryer Liners Paper 100 pcs", "air-fryers")).toBe(true);
+    expect(isAccessoryForCategory("Air Fryer Silicone Pot", "air-fryers")).toBe(true);
+    expect(isAccessoryForCategory("Refrigerator Deodorizer", "refrigerators")).toBe(true);
+    expect(isAccessoryForCategory("Fridge Organizer Bins", "refrigerators")).toBe(true);
+    expect(isAccessoryForCategory("Washing Machine Cleaner Tablets", "washing-machines")).toBe(true);
+    expect(isAccessoryForCategory("Air Conditioner Cleaner Spray", "appliances")).toBe(true);
+    // A vacuum cleaner is the appliance itself, not a cleaner for one.
+    expect(isAccessoryForCategory("Sia Car Vacuum 18kpa", "appliances")).toBe(false);
+  });
+
+  it("L5: diapers have one aisle", () => {
+    expect(enrich({ title: "Pampers Baby Dry Size 4" }).category).toBe("pharmacy");
+    expect(enrich({ title: "Pampers Diapers" }).category).toBe("pharmacy");
+    expect(categoryFromBrand("Huggies")).toBe("pharmacy");
+  });
+});

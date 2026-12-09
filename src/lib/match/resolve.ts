@@ -25,8 +25,6 @@
 import type { CatalogDb } from "@/lib/catalog/db";
 import { productSlug } from "@/lib/catalog/slug";
 import { isKnownBrand } from "@/lib/collect/canonical-product";
-import { PRICE_PLAUSIBILITY_RATIO } from "@/lib/collect/price-plausibility";
-import { medianOf } from "@/lib/collect/price-sanity";
 import type { RawProduct } from "@/lib/retailers/types";
 import {
   createLocalAdjudicator,
@@ -83,18 +81,26 @@ const GLOBAL_PRIORITY = ["gtin", "mpn", "part_number", "model"];
 async function findProductByIdentity(
   db: CatalogDb,
   identities: MatchIdentity[],
+  rebuildVersion: number | null | undefined,
 ): Promise<{ productId: string; kind: string } | null> {
   const globals = identities.filter((identity) => identity.scope === "global");
   if (globals.length === 0) return null;
   const kinds = globals.map((identity) => identity.kind);
   const values = globals.map((identity) => identity.normalized);
+  // During a rebuild the rows being replaced must not answer an identity
+  // lookup: only identities owned by the version being built are candidates.
+  // A stale owner is taken over in `attachIdentities`.
+  const scopeFor = (param: number): string =>
+    rebuildVersion ? ` and pi.product_id in (select id from products where rebuild_version = $${param})` : "";
+  const scopeParams = rebuildVersion ? [rebuildVersion] : [];
   const { rows } = await db.query<{ kind: string; normalized: string; product_id: string }>(
     `select pi.kind, pi.normalized, pi.product_id
        from product_identities pi
+       join products p on p.id = pi.product_id and p.status = 'active'
        join unnest($1::text[], $2::text[]) as v(kind, normalized)
          on pi.kind = v.kind and pi.normalized = v.normalized
-      where pi.retailer_id is null`,
-    [kinds, values],
+      where pi.retailer_id is null${scopeFor(3)}`,
+    [kinds, values, ...scopeParams],
   );
   if (rows.length > 0) return bestIdentityRow(rows, globals);
 
@@ -110,12 +116,13 @@ async function findProductByIdentity(
   const near = await db.query<{ kind: string; normalized: string; product_id: string }>(
     `select pi.kind, pi.normalized, pi.product_id
        from product_identities pi
+       join products p on p.id = pi.product_id and p.status = 'active'
       where pi.retailer_id is null
         and pi.kind = any($1::text[])
         and pi.kind in ('mpn', 'part_number')
-        and (pi.normalized like any($2::text[]) or pi.normalized like any($3::text[]))
+        and (pi.normalized like any($2::text[]) or pi.normalized like any($3::text[]))${scopeFor(4)}
       limit 5`,
-    [kinds, prefixes, suffixes],
+    [kinds, prefixes, suffixes, ...scopeParams],
   );
   return near.rows.length > 0 ? bestIdentityRow(near.rows, globals) : null;
 }
@@ -153,6 +160,7 @@ async function attachIdentities(
   retailerId: string,
   identities: MatchIdentity[],
   attrs: MatchAttributes,
+  rebuildVersion: number | null | undefined,
 ): Promise<string> {
   for (const identity of identities) {
     if (identity.scope === "global") {
@@ -169,6 +177,25 @@ async function attachIdentities(
           [identity.kind, identity.normalized],
         );
         const ownerId = owner.rows[0]?.product_id;
+        // During a rebuild, an identity still owned by the catalog being
+        // replaced is taken over by the rebuilt row instead of dragging the
+        // item back onto the stale product (the old rows are invisible to
+        // the rebuild's scoped lookup, so nothing deleted them up front).
+        if (ownerId && ownerId !== productId) {
+          const ownerState = await productStateOf(db, ownerId);
+          const staleOwner =
+            ownerState === null ||
+            ownerState.status !== "active" ||
+            (rebuildVersion != null && ownerState.rebuild_version !== rebuildVersion);
+          if (staleOwner) {
+            await db.query(
+              `update product_identities set product_id = $1
+                where retailer_id is null and kind = $2 and normalized = $3`,
+              [productId, identity.kind, identity.normalized],
+            );
+            continue;
+          }
+        }
         if (ownerId && ownerId !== productId) {
           const ownerTitle = await productTitleOf(db, ownerId);
           if (ownerTitle) {
@@ -314,6 +341,31 @@ export function identityConflict(
   return false;
 }
 
+/** Both titles state a size or pack axis (capacity, storage, screen, pack). */
+export function statesSizeOrPackAxis(attrs: MatchAttributes): boolean {
+  const axes = attrs.axes;
+  return axes.capacity !== "" || axes.storage !== "" || axes.screenSize !== "" || axes.packSize !== "";
+}
+
+/**
+ * The conflict gate for a title-agreement join. A GTIN conflict always blocks:
+ * one GTIN is one exact trade item, pack size included, and the title parser
+ * can only refuse a join on an axis it reads. An MPN or part-number conflict
+ * is relaxed only when the titles agree AND both state a size or pack axis —
+ * the sizes are known and equal, so the code difference is a regional or
+ * retailer suffix, not a different sellable unit.
+ */
+export function identityConflictBlocks(
+  incoming: MatchIdentity[],
+  existing: { kind: string; normalized: string }[],
+  a: MatchAttributes,
+  b: MatchAttributes,
+): boolean {
+  if (identityConflict(incoming.filter((identity) => identity.kind === "gtin"), existing)) return true;
+  if (!identityConflict(incoming.filter((identity) => identity.kind !== "gtin"), existing)) return false;
+  return !(sameSkuForCatalog(a, b) && statesSizeOrPackAxis(a) && statesSizeOrPackAxis(b));
+}
+
 interface CandidateRow {
   id: string;
   title_en: string;
@@ -398,59 +450,6 @@ async function candidateRows(
     params,
   );
   return rows;
-}
-
-/** The offer price vs the card median: >60% below the median is a review. */
-async function priceOutlier(
-  db: CatalogDb,
-  productId: string,
-  priceKwd: string,
-): Promise<{ median: number; ratio: number } | null> {
-  const { rows } = await db.query<{ price_kwd: string }>(
-    `select price_kwd::text from offers
-      where product_id = $1 and in_stock and price_available and fetched_at > now() - interval '48 hours'`,
-    [productId],
-  );
-  const prices = rows.map((row) => Number(row.price_kwd)).filter((price) => price > 0);
-  if (prices.length === 0) return null;
-  const median = medianOf(prices);
-  if (median <= 0) return null;
-  const ratio = Number(priceKwd) / median;
-  return ratio < PRICE_PLAUSIBILITY_RATIO ? { median, ratio } : null;
-}
-
-/**
- * A price that is far below the card median is reviewed on every join path —
- * an identity join included: the SKU may be right and the price wrong, and
- * "best price" must never publish it without a human seeing it.
- */
-async function reviewPriceOutlier(
-  db: CatalogDb,
-  options: ResolveOptions,
-  raw: RawProduct,
-  productId: string,
-  candidateTitle: string | null,
-): Promise<boolean> {
-  // During a rebuild the product's offers are still the OLD grouping: the new
-  // assignment lives in `product_id_next` until the swap, so a per-item median
-  // would be read from the very rows being replaced and flag false outliers.
-  // Price sanity is re-run set-based over the rebuilt catalog instead
-  // (price-guard.ts), which is also where the thresholds live.
-  if (options.rebuildVersion) return false;
-  const outlier = await priceOutlier(db, productId, raw.priceKwd);
-  if (!outlier) return false;
-  await enqueueReview(db, {
-    kind: "price_outlier",
-    productId,
-    retailerId: options.retailerId,
-    runId: options.runId,
-    title: raw.title,
-    candidateTitle,
-    confidence: null,
-    reason: `offer ${(outlier.ratio * 100).toFixed(0)}% of the card median (KD ${outlier.median.toFixed(3)})`,
-    evidence: { priceKwd: raw.priceKwd, medianKwd: outlier.median.toFixed(3), ratio: outlier.ratio },
-  });
-  return true;
 }
 
 function joinConfidence(a: MatchAttributes, b: MatchAttributes): number {
@@ -561,12 +560,30 @@ async function createAndAttach(
     familyId,
     options.rebuildVersion ?? null,
   );
-  const owner = await attachIdentities(db, productId, options.retailerId, identities, attrs);
+  const owner = await attachIdentities(
+    db,
+    productId,
+    options.retailerId,
+    identities,
+    attrs,
+    options.rebuildVersion ?? null,
+  );
   if (owner !== productId) {
     await db.query("delete from products where id = $1", [productId]);
     return { productId: owner, created: false, matched: true };
   }
   return { productId, created: true, matched: false };
+}
+
+async function productStateOf(
+  db: CatalogDb,
+  productId: string,
+): Promise<{ status: string; rebuild_version: number | null } | null> {
+  const { rows } = await db.query<{ status: string; rebuild_version: number | null }>(
+    "select status, rebuild_version from products where id = $1",
+    [productId],
+  );
+  return rows[0] ?? null;
 }
 
 async function productTitleOf(db: CatalogDb, productId: string): Promise<string | null> {
@@ -597,13 +614,14 @@ async function attachAliasProductIdentities(
   retailerId: string,
   identities: MatchIdentity[],
   attrs: MatchAttributes,
+  rebuildVersion: number | null | undefined,
 ): Promise<string> {
   const familyId = await familyIdOf(db, productId);
   const attachable =
     familyId === null
       ? identities
       : identities.filter((identity) => !(identity.scope === "global" && identity.kind === "model"));
-  return attachIdentities(db, productId, retailerId, attachable, attrs);
+  return attachIdentities(db, productId, retailerId, attachable, attrs, rebuildVersion);
 }
 
 /**
@@ -669,7 +687,7 @@ export async function resolveCatalogProduct(
   // 1. A GTIN/MPN/part number is the sellable SKU itself: it decides, no
   //    title/attribute question. A title-derived MODEL code names a family, so
   //    it is handled after the variant check below.
-  const byIdentity = await findProductByIdentity(db, identities);
+  const byIdentity = await findProductByIdentity(db, identities, options.rebuildVersion ?? null);
   if (byIdentity && byIdentity.kind !== "model") {
     const ownerTitle = await productTitleOf(db, byIdentity.productId);
     const ownerAttrs = ownerTitle ? matchAttributes(ownerTitle) : null;
@@ -680,9 +698,11 @@ export async function resolveCatalogProduct(
     // same model code must not share one card).
     const axisConflict = ownerAttrs !== null && variantAxesConflict(attrs.axes, ownerAttrs.axes);
     if (!axisConflict) {
-      const owner = await attachIdentities(db, byIdentity.productId, options.retailerId, identities, attrs);
+      const owner = await attachIdentities(
+        db, byIdentity.productId, options.retailerId, identities, attrs, options.rebuildVersion ?? null,
+      );
       await writeAlias(db, "title", raw.title, titleAliasKey(raw.title), owner, 0.99, "matcher", aliasBlocked);
-      const reviewQueued = await reviewPriceOutlier(db, options, raw, owner, null);
+      const reviewQueued = false;
       return { productId: owner, created: false, matched: true, via: "identity", reviewQueued, familyId: null };
     }
   }
@@ -706,8 +726,10 @@ export async function resolveCatalogProduct(
         if (!sameSkuForCatalog(attrs, aliasAttrs)) {
           return linkVariant(db, options, raw, attrs, categoryId, identities, byAlias, true);
         }
-        const owner = await attachAliasProductIdentities(db, byAlias, options.retailerId, identities, attrs);
-        const reviewQueued = await reviewPriceOutlier(db, options, raw, owner, null);
+        const owner = await attachAliasProductIdentities(
+          db, byAlias, options.retailerId, identities, attrs, options.rebuildVersion ?? null,
+        );
+        const reviewQueued = false;
         return { productId: owner, created: false, matched: true, via: "alias", reviewQueued, familyId: null };
       }
     }
@@ -725,9 +747,11 @@ export async function resolveCatalogProduct(
         if (!sameSkuForCatalog(attrs, headAttrs)) {
           return linkVariant(db, options, raw, attrs, categoryId, identities, byIdentity.productId);
         }
-        const owner = await attachIdentities(db, byIdentity.productId, options.retailerId, identities, attrs);
+        const owner = await attachIdentities(
+          db, byIdentity.productId, options.retailerId, identities, attrs, options.rebuildVersion ?? null,
+        );
         await writeAlias(db, "title", raw.title, titleAliasKey(raw.title), owner, 0.99, "matcher", aliasBlocked);
-        const reviewQueued = await reviewPriceOutlier(db, options, raw, owner, null);
+        const reviewQueued = false;
         return { productId: owner, created: false, matched: true, via: "identity", reviewQueued, familyId: null };
       }
     }
@@ -745,21 +769,10 @@ export async function resolveCatalogProduct(
   for (const row of rows) {
     const candidateAttrs = matchAttributes(row.title_en);
     const stored = storedIdentities.get(row.id) ?? [];
-    const titlesAgree = sameSkuForCatalog(attrs, candidateAttrs);
-    // Criterion 2's title-agreement join outranks an identifier disagreement:
-    // the same iPhone is listed under regional barcodes and part numbers, and
-    // the same PS5 under two retailer codes. When brand, model family and every
-    // variant axis agree, the titles are the evidence; the identifiers cannot
-    // keep two rows apart. A variant disagreement still splits (below).
-    const hardConflict = identityConflict(
-      identities.filter((identity) => identity.kind !== "gtin"),
-      stored,
-    );
-    const gtinConflict = identityConflict(
-      identities.filter((identity) => identity.kind === "gtin"),
-      stored,
-    );
-    if ((hardConflict || gtinConflict) && !titlesAgree) {
+    // A GTIN disagreement is always decisive. An MPN/part-number disagreement
+    // is decisive too, unless both titles state a size or pack axis and agree
+    // on it: then the code difference is a regional/retailer suffix.
+    if (identityConflictBlocks(identities, stored, attrs, candidateAttrs)) {
       conflictCandidates.push({ row, attrs: candidateAttrs, score: 0 });
       continue;
     }
@@ -784,7 +797,9 @@ export async function resolveCatalogProduct(
     familyId: string | null,
     forceAlias = false,
   ): Promise<ResolveOutcome> => {
-    const owner = await attachIdentities(db, candidate.row.id, options.retailerId, identities, attrs);
+    const owner = await attachIdentities(
+      db, candidate.row.id, options.retailerId, identities, attrs, options.rebuildVersion ?? null,
+    );
     await writeAlias(db, "title", raw.title, titleAliasKey(raw.title), owner, confidence, "matcher", forceAlias);
     let reviewQueued = false;
     if (confidence < 0.8) {
@@ -802,13 +817,13 @@ export async function resolveCatalogProduct(
       });
       reviewQueued = true;
     }
-    const outlierQueued = await reviewPriceOutlier(db, options, raw, owner, candidate.row.title_en);
+    
     return {
       productId: owner,
       created: false,
       matched: true,
       via,
-      reviewQueued: reviewQueued || outlierQueued,
+      reviewQueued,
       familyId,
     };
   };
@@ -899,6 +914,10 @@ export async function resolveCatalogProduct(
       confidence: null,
       reason: "stored identity disagrees with this listing, but the titles agree",
       evidence: {
+        // The rules decided to keep these rows apart (a GTIN conflict, or an
+        // MPN conflict without a stated size/pack axis). The queue records the
+        // evidence; the repair lane may close it as "rejected = kept apart".
+        ruleDecided: true,
         incomingIdentities: identities.filter((identity) => identity.scope === "global"),
         candidateIdentities: storedIdentities.get(other.row.id) ?? [],
         candidateTitle: other.row.title_en,

@@ -657,32 +657,40 @@ function modelNumberOf(title: string): string {
  *  agree while 5 kg and 7 kg never do. Only appliance/pack capacities are
  *  read here; GB/TB storage already has its own slot. */
 const CAPACITY_RE =
-  /(\d+(?:\.\d+)?)\s*(c\.?\s*f\.?\s*t?\.?|cu\.?\s*ft\.?|litres?|liters?|ltrs?|l|kgs?|ml|btu|tons?|ton)(?![a-z])/g;
+  /(\d+(?:\.\d+)?)\s*(c\.?\s*f\.?\s*t?\.?|cu\.?\s*ft\.?|litres?|liters?|ltrs?|لتر|ليتر|l|kgs?|كيلوغرام|كجم|كغ|كيلو|ml|ملل|مل|btu|وحدة|وحده|tons?|ton|طن|grams?|غرام|جرام)(?![a-zء-ي])/g;
 
 /** REEA-1784 — a pack multiplier in front of a size ("2 x 200 ml", "3x500g",
  *  "Pack of 2 200ml"). Pack count is identity: a 200 ml jar and a 2 × 200 ml
  *  pack are two variants, never one product (board case: Nivea Soft Cream). */
 const PACK_RE =
-  /(?:pack\s+of\s+)?(\d{1,2})\s*[x×]\s*(\d+(?:\.\d+)?)\s*(ml|l|g|kg|cl)(?![a-z])/g;
+  /(?:pack\s+of\s+)?(\d{1,2})\s*[x×]\s*(\d+(?:\.\d+)?)\s*(ml|l|g|kg|cl|ملل|مل|لتر|كجم|كغ|كيلو|غرام|جرام)(?![a-zء-ي])/g;
 
-/** A weight in grams: "567 g", "500g". At least two digits, so the network
- *  words "5G"/"4G" are not read as 5 g / 4 g. */
-const GRAM_RE = /(\d{2,}(?:\.\d+)?)\s*g(?![a-z])/g;
+/** A weight in grams: "567 g", "500g", "٥٠٠ غرام". At least two digits, so
+ *  the network words "5G"/"4G" are not read as 5 g / 4 g. */
+const GRAM_RE = /(\d{2,}(?:\.\d+)?)\s*(?:g|غرام|جرام)(?![a-zء-ي])/g;
 
 function capacityOf(title: string): string {
   const lower = title.toLowerCase();
   // Retailers spell a decimal capacity with a space where the dot belongs
   // ("3 28 CFT", "1 5 litres"). Fold that pair before matching, so the same
   // fridge does not read as 3.28 CFT on one lane and 28 CFT on another
-  // (golden g0296/g0327).
-  const normalized = lower.replace(/(\d+)\s+(\d{1,2})\s*(cft|l|kg|ml|btu|ton)\b/g, "$1.$2 $3");
+  // (golden g0296/g0327). A pair right after "in"/"x"/"of" is not a decimal
+  // ("2 in 1 3 kg" is a 3 kg pack, not 1.3 kg).
+  const normalized = lower.replace(
+    /(?<!in\s)(?<!x\s)(?<!of\s)(\d+)\s+(\d{1,2})\s*(cft|l|kg|ml|btu|ton|لتر|ليتر|ملل|مل|كجم|كغ|كيلو|طن|وحدة|وحده)(?![a-zء-ي])/g,
+    "$1.$2 $3",
+  );
   const found = new Set<string>();
   for (const match of normalized.matchAll(CAPACITY_RE)) {
     const rawUnit = match[2].replace(/[.\s]/g, "");
     const unit =
       rawUnit.startsWith("c") && rawUnit.includes("f") ? "cft"
-      : rawUnit.startsWith("l") ? "l"
-      : rawUnit.startsWith("kg") ? "kg"
+      : /^(?:litres?|liters?|ltrs?|l|لتر|ليتر)$/.test(rawUnit) ? "l"
+      : /^(?:kgs?|كيلوغرام|كجم|كغ|كيلو)$/.test(rawUnit) ? "kg"
+      : /^(?:ml|ملل|مل)$/.test(rawUnit) ? "ml"
+      : /^(?:tons?|ton|طن)$/.test(rawUnit) ? "ton"
+      : /^(?:btu|وحدة|وحده)$/.test(rawUnit) ? "btu"
+      : /^(?:grams?|غرام|جرام)$/.test(rawUnit) ? "g"
       : rawUnit;
     found.add(`${match[1]}${unit}`);
   }

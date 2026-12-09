@@ -26,13 +26,13 @@
  */
 import type { CatalogDb } from "@/lib/catalog/db";
 import type { RawProduct } from "@/lib/retailers/types";
-import { matchAttributes } from "./attributes";
+import { axesOf, matchAttributes } from "./attributes";
 import { autoResolveRuleDecided } from "./review";
 import { createProduct, resolveCatalogProduct, writeAlias } from "@/lib/match/resolve";
 import { titleAliasKey } from "./normalize";
 
 /** Bump when the join rules change in a way that must re-resolve the catalog. */
-export const MATCHER_VERSION = 6;
+export const MATCHER_VERSION = 7;
 
 const STATE_ID = "catalog";
 /** Small batches: the catalog database is capped at 2 CPUs, and a chunk must
@@ -253,7 +253,7 @@ async function rebuildChunk(db: CatalogDb, batch: RawRow[], cursor: { retailer: 
       { retailerId: row.retailer_id, runId: null, rebuildVersion: MATCHER_VERSION },
       raw,
     );
-    const axes = JSON.stringify(matchAttributes(raw.title).axes);
+    const axes = JSON.stringify(axesOf(raw.title));
     await tx.query(
       `update offers set product_id_next = $1, axes = $2::jsonb, updated_at = now()
         where retailer_id = $3 and external_id = $4`,
@@ -393,7 +393,7 @@ export async function rematchPreRebuildOffers(
               { retailerId: row.retailer_id, runId: null, rebuildVersion: MATCHER_VERSION },
               raw,
             );
-            const axes = JSON.stringify(matchAttributes(raw.title).axes);
+            const axes = JSON.stringify(axesOf(raw.title));
             await tx.query(
               `update offers set product_id = $1, product_id_next = null, axes = $2::jsonb, updated_at = now()
                 where retailer_id = $3 and external_id = $4`,
@@ -511,7 +511,7 @@ export async function splitAxisMixes(
         await db.query(
           `update offers set product_id = $1, axes = $2::jsonb, updated_at = now()
             where id = any($3::uuid[])`,
-          [created, JSON.stringify(attrs.axes), list.map((offer) => offer.id)],
+          [created, JSON.stringify(axesOf(raw.title)), list.map((offer) => offer.id)],
         );
         await writeAlias(db, "title", raw.title, titleAliasKey(raw.title), created, 0.9, "matcher", true);
         moved += list.length;
@@ -552,12 +552,14 @@ export async function rematchCatalog(
       : await counts(db);
 
   if (!resuming) {
-    // Matcher-internal tables only: no shopper surface reads aliases, stored
-    // identities or the pending queue, so a fresh start costs nothing live.
+    // Do NOT wipe aliases, identities or pending reviews here. The pass runs
+    // for hours beside live ingest, and a wipe makes every new offer resolve
+    // against a catalog with no identities and no decided aliases (duplicate
+    // cards), while human decisions and pending reviews are destroyed. The
+    // rebuild's own lookups are scoped to its version, and a global identity
+    // still owned by an old row is taken over in `attachIdentities`; stale
+    // aliases/identities are retired with their archived rows at the swap.
     await db.transaction(async (tx) => {
-      await tx.exec("delete from aliases");
-      await tx.exec("delete from product_identities");
-      await tx.exec("delete from review_queue where status = 'pending'");
       await tx.exec("update offers set product_id_next = null where product_id_next is not null");
     });
     cursorRetailer = ZERO_UUID;
@@ -674,6 +676,26 @@ export async function rematchCatalog(
           where p.status = 'archived'
             and exists (select 1 from offers o where o.product_id = p.id)`,
         [],
+      );
+      // Retire the stale matcher rows of the catalog being replaced: an
+      // identity or alias owned by an empty old product would otherwise block
+      // (or mis-answer) a future join. Rows that still hold offers (an
+      // unusable payload) keep theirs.
+      await tx.query(
+        `delete from product_identities pi
+           using products p
+          where pi.product_id = p.id
+            and p.rebuild_version is distinct from $1
+            and not exists (select 1 from offers o where o.product_id = p.id)`,
+        [MATCHER_VERSION],
+      );
+      await tx.query(
+        `delete from aliases a
+           using products p
+          where a.product_id = p.id
+            and p.rebuild_version is distinct from $1
+            and not exists (select 1 from offers o where o.product_id = p.id)`,
+        [MATCHER_VERSION],
       );
       // Price-outlier rows raised during the pass compared an offer with the
       // OLD grouping's median, so they are evidence about a catalog that no

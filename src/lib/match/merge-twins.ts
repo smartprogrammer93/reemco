@@ -14,6 +14,8 @@
 import type { CatalogDb } from "@/lib/catalog/db";
 import { matchAttributes, sameSkuForCatalog } from "./attributes";
 import { joinBlock } from "./join-guard";
+import { identityConflictBlocks } from "./resolve";
+import type { MatchIdentity, MatchIdentityKind } from "./identity";
 
 export interface MergeTwinsOptions {
   log?: (message: string, data?: Record<string, unknown>) => void;
@@ -37,6 +39,13 @@ async function mergeProductRows(db: CatalogDb, ownerId: string, orphanId: string
   const moved = rows[0]?.n ?? 0;
   if (moved === 0) return 0;
   await db.transaction(async (tx) => {
+    // Lock both rows first: a concurrent ingest that resolved to the orphan
+    // serialises behind this transaction, and its post-write status re-check
+    // then sees the archived row and re-resolves instead of leaving an offer
+    // on a product no shopper can reach.
+    await tx.query("select id from products where id = any($1::uuid[]) order by id for update", [
+      [ownerId, orphanId],
+    ]);
     await tx.query("update offers set product_id = $1, updated_at = now() where product_id = $2", [
       ownerId,
       orphanId,
@@ -84,7 +93,12 @@ async function mergeProductRows(db: CatalogDb, ownerId: string, orphanId: string
     ]);
     await tx.query("delete from product_stats where product_id = $1", [orphanId]);
     // A family head the orphan owned keeps its variants pointing at the owner.
-    await tx.query("update products set family_id = $1 where family_id = $2", [ownerId, orphanId]);
+    // Exclude the owner itself: when the owner was a variant of the orphan,
+    // a plain update would set family_id = id (a self-loop).
+    await tx.query("update products set family_id = $1 where family_id = $2 and id <> $1", [
+      ownerId,
+      orphanId,
+    ]);
     await tx.query(
       `update products p set family_id = coalesce(p.family_id, o.family_id), updated_at = now()
          from products o
@@ -170,12 +184,39 @@ export async function mergeTitleTwins(
       }
       return true;
     };
+    // A GTIN disagreement is always decisive here too: the v6 pass folded
+    // same-titled rows across different barcodes, and the repair must not fold
+    // them again. MPN/part numbers may be relaxed on a stated size/pack pair.
+    const { rows: identityRows } = await db.query<{
+      product_id: string;
+      kind: string;
+      normalized: string;
+    }>(
+      `select product_id, kind, normalized from product_identities
+        where retailer_id is null and product_id = any($1::uuid[])`,
+      [list.map((row) => row.id)],
+    );
+    const identitiesByProduct = new Map<string, { kind: string; normalized: string }[]>();
+    for (const row of identityRows) {
+      const list = identitiesByProduct.get(row.product_id) ?? [];
+      list.push({ kind: row.kind, normalized: row.normalized });
+      identitiesByProduct.set(row.product_id, list);
+    }
+    const identitiesOf = (productId: string): MatchIdentity[] =>
+      (identitiesByProduct.get(productId) ?? []).map((row) => ({
+        kind: row.kind as MatchIdentityKind,
+        value: row.normalized,
+        normalized: row.normalized,
+        scope: "global",
+      }));
+
     const mergedRows = new Set<string>();
     for (let i = 0; i < list.length; i += 1) {
       if (mergedRows.has(list[i].id)) continue;
       for (let j = i + 1; j < list.length; j += 1) {
         if (mergedRows.has(list[j].id)) continue;
         if (!axisCompatible(list[i].id, list[j].id)) continue;
+        if (identityConflictBlocks(identitiesOf(list[i].id), identitiesByProduct.get(list[j].id) ?? [], attrs[i], attrs[j])) continue;
         if (joinBlock({ title: list[i].title_en }, { title: list[j].title_en }) !== null) continue;
         if (!sameSkuForCatalog(attrs[i], attrs[j])) continue;
         moved += await mergeProductRows(db, list[i].id, list[j].id);

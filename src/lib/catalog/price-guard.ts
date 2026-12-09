@@ -249,16 +249,12 @@ export async function backfillPriceAvailability(
      ),
      flagged as (
        select f.id, f.product_id, f.retailer_id, f.price_kwd, a.median, a.min_price, a.max_price, a.n,
-              case when a.n = 2 and f.price_kwd = a.max_price then 'outlier_high'
-                   when f.price_kwd > a.median * ${PRICE_OUTLIER_HIGH_RATIO} then 'outlier_high'
+              case when f.price_kwd > a.median * ${PRICE_OUTLIER_HIGH_RATIO} then 'outlier_high'
                    else 'outlier_low' end as note,
-              case when a.n = 2 then a.max_price / nullif(a.min_price, 0)
-                   else f.price_kwd / nullif(a.median, 0) end as ratio
+              f.price_kwd / nullif(a.median, 0) as ratio
          from fresh f join agg a on a.product_id = f.product_id
-        where (a.n >= 3 and (f.price_kwd > a.median * ${PRICE_OUTLIER_HIGH_RATIO}
-                             or f.price_kwd < a.median * ${PRICE_OUTLIER_LOW_RATIO}))
-           or (a.n = 2 and a.max_price > a.min_price * ${PRICE_OUTLIER_HIGH_RATIO}
-               and f.price_kwd = a.max_price)
+        where a.n >= 3 and (f.price_kwd > a.median * ${PRICE_OUTLIER_HIGH_RATIO}
+                            or f.price_kwd < a.median * ${PRICE_OUTLIER_LOW_RATIO})
      ),
      updated as (
        update offers o
@@ -269,7 +265,7 @@ export async function backfillPriceAvailability(
      ),
      queued as (
        insert into review_queue (kind, product_id, retailer_id, run_id, title, reason, evidence)
-       select distinct on (u.product_id)
+       select distinct on (u.product_id, u.retailer_id)
               'price_outlier', u.product_id, u.retailer_id, null, p.title_en,
               'offer KD ' || u.price_kwd::text || ' is outside the same product''s other-store evidence',
               jsonb_build_object('priceKwd', u.price_kwd::text, 'note', u.note,
@@ -279,9 +275,32 @@ export async function backfillPriceAvailability(
         where not exists (
                 select 1 from review_queue q
                  where q.status = 'pending' and q.kind = 'price_outlier' and q.product_id = u.product_id
+                   and q.retailer_id is not distinct from u.retailer_id
               )
-       order by u.product_id, abs(u.ratio - 1) desc
+       order by u.product_id, u.retailer_id
        returning 1
+     ),
+     -- Two offers and no majority: suppress neither and queue the pair. The
+     -- old rule hid the higher price, so one bogus low price withheld the
+     -- correct one and the bogus one was shown as "best".
+     two_offer as (
+       insert into review_queue (kind, product_id, retailer_id, run_id, title, reason, evidence)
+       select distinct on (a.product_id)
+              'price_outlier', a.product_id,
+              (select f.retailer_id from fresh f where f.product_id = a.product_id order by f.price_kwd desc limit 1),
+              null, p.title_en,
+              'two offers disagree by ' || round((a.max_price / nullif(a.min_price, 0))::numeric, 1) || 'x; neither is suppressed',
+              jsonb_build_object('note', 'two_offer_conflict', 'minKwd', a.min_price,
+                                 'maxKwd', a.max_price, 'offers', a.n,
+                                 'ratio', round((a.max_price / nullif(a.min_price, 0))::numeric, 2))
+         from agg a join products p on p.id = a.product_id
+        where a.n = 2 and a.max_price > a.min_price * ${PRICE_OUTLIER_HIGH_RATIO}
+          and not exists (
+                select 1 from review_queue q
+                 where q.status = 'pending' and q.kind = 'price_outlier' and q.product_id = a.product_id
+              )
+        order by a.product_id
+        returning 1
      )
      select id from updated`,
   );

@@ -36,7 +36,9 @@ const TITLE_RULES: readonly TitleRule[] = [
   {
     slug: "washing-machines",
     pattern: /\b(washing\s?machine|washer|laundry machine)\b|غسالة/i,
-    exclude: /\b(dishwashers?|pressure washers?|power washers?)\b/i,
+    // "Car Washer Fluid", "Window Washer Robot", "Washer Fluid" and a
+    // dishwasher (غسالة صحون) are not laundry machines.
+    exclude: /\b(dishwashers?|pressure washers?|power washers?|fluid|robot|car)\b|صحون/i,
   },
   { slug: "air-fryers", pattern: /\b(air\s?fryer|airfryer|multi\s?cooker)\b|قلاية/i, exclude: /\b(seasonings?|mix|mixes|spices?)\b/i },
   {
@@ -65,7 +67,7 @@ const TITLE_RULES: readonly TitleRule[] = [
     // backpack is a bag.
     exclude: /\b(notebook (?:a[45]|ruled|lined|grid|hardcover|softcover|wirebound|spiral)|notebook paper|pages?|backpacks?|stream decks?|webcams?)\b/i,
   },
-  { slug: "headphones", pattern: /\b(headphones?|earbuds?|earphones?|airpods?|headsets?|soundcore|neckband)\b|سماعات?/i },
+  { slug: "headphones", pattern: /\b(headphones?|earbuds?|earphones?|airpods?|headsets?|soundcore|neckband)\b|سماع(?:ة|ات)/i },
   { slug: "audio", pattern: /\b(speakers?|speaker cables?|loudspeakers?|sound\s?bars?|soundbar|microphones?|home audio|hi fi|hifi)\b|مكبر|صوتيات/i },
   { slug: "watches", pattern: /\b(watch|watches|smartwatch|smart ?bands?|wrist straps?|wrist bands?)\b|ساعة/i },
   {
@@ -75,7 +77,7 @@ const TITLE_RULES: readonly TitleRule[] = [
   { slug: "tv", pattern: /\b(televisions?|tv|smart\s?tv|projectors?|splitters?|hdmi splitters?)\b|تلفاز|تلفزيون/i },
   {
     slug: "phones",
-    pattern: /\b(iphones?|smartphones?|phones?|galaxy (?:s|a|z|m|note|fold|flip|tab|watch|buds)\d*|redmi|pixel|honor|oppo|vivo|realme|oneplus|nokia|infinix|tecno|ipads?|power ?banks?|chargers?|charging cable|usb cables?|docking stations?|selfie sticks?|selfie|stylus|tripods?)\b|هاتف|جوال/i,
+    pattern: /\b(iphones?|smartphones?|phones?|galaxy (?:s|a|z|m|note|fold|flip|tab|watch|buds)\d*|redmi|pixel|honor|oppo|vivo|realme|oneplus|nokia|infinix|tecno|ipads?|power ?banks?|chargers?|charging cable|usb cables?|docking stations?|selfie sticks?|selfie|stylus|tripods?)\b|هاتف|جوال|شاحن|كفر|جراب|ايفون|آيفون|ايباد/i,
   },
   {
     slug: "gaming",
@@ -89,7 +91,7 @@ const TITLE_RULES: readonly TitleRule[] = [
   },
   {
     slug: "appliances",
-    pattern: /\b(microwave|oven|dishwasher|vacuum|pressure washers?|power washers?|blender|juicers?|juice extractors?|extractors?|kettle(?!\s*cooked)|toaster|coffee machine|coffee makers?|coffee brewers?|brewers?|espresso machine|air conditioner|air conditioning|electric fan|fans?|air purifier|heater|humidifier|water dispenser|water cooler|stove|cooker|range hood|iron|food processor|grinder|grinders|mincers?|meat grinders?|choppers?|slicers?|ice makers?|ice machines?|air filters?|hepa|hair dryers?|hair stylers?|hair straighteners?|straightners?|robovac|robot vacuums?|sewing machine)\b|مكنسة|خلاط|فرن|ميكروويف|مكواة/i,
+    pattern: /\b(microwave|oven|dishwasher|vacuum|pressure washers?|power washers?|blender|juicers?|juice extractors?|extractors?|kettle(?!\s*(?:cooked|chips))|toaster|coffee machine|coffee makers?|coffee brewers?|brewers?|espresso machine|air conditioner|air conditioning|electric fan|fans?|air purifier|heater|humidifier|water dispenser|water cooler|stove|cooker|range hood|iron|food processor|grinder|grinders|mincers?|meat grinders?|choppers?|slicers?|ice makers?|ice machines?|air filters?|hepa|hair dryers?|hair stylers?|hair straighteners?|straightners?|robovac|robot vacuums?|sewing machine)\b|\b(split|window|inverter)\s+ac\b|\bac\b.*\bbtu\b|\bbtu\b|مكنسة|خلاط|فرن|ميكروويف|مكواة|مكيف|غسالة صحون/i,
     exclude: /\b(gummies?|tablets?|capsules?|softgels?|supplements?|oven (?:dish|dishes|tray|trays|pan|pans|glove|gloves|mitt|mitts)|spices?|spice blend|seasoning|containers?|lids?|microwave safe|cheese slicers?|case fans?|pc fans?|cpu fans?|cooling fans?|rgb fans?|chassis fans?|\d+\s?mm fans?)\b/i,
   },
   {
@@ -181,7 +183,7 @@ const DEVICE_CATEGORIES: ReadonlySet<CategoryDecision> = new Set([
  *  protector or a mount. Whole-word classes only, so "Cordless" is not a cord
  *  and "Samsung The Frame" is not a frame screen. */
 const ACCESSORY_RE =
-  /\b(cases?|covers?|screen protectors?|screen protect|protectors?|tempered glass|lens protectors?|camera lens|cables?|chargers?|charging cable|charging dock|power adapters?|adapters?|micro ?sd|sd cards?|memory cards?|flash drives?|usb flash|external ssds?|portable ssds?|portable drives?|external hard drives?|card readers?|keyboards?|watch bands?|watch straps?|nato straps?|replacement straps?|bands? for|straps? for|straps?|holders?|stands?|docks?|hubs?|sleeves?|bumpers?|screen guards?|ear ?tips|eartips|backlights?|tv ?box(?:es)?|bags?|pouches?|power ?banks?|glass shields?|screen glass|privacy glass|filters?|splitters?|carts?|monitor arms?|airsuit|tripods?|gimbals?|selfie sticks?|selfie|stylus|styluses?|pencils?|mouse ?pads?|starter kits?|tips?|mag ?click)\b|\b(?:wall|car|tv|monitor|projector|camera|phone|ceiling|desk|bike|window)\s?mounts?\b|\bmounts?\s+(?:for|kit|bracket|plate)\b|كفر|جراب|واقي|غطاء|شاحن|كابل|وصلة|حامل/i;
+  /\b(cases?|covers?|screen protectors?|screen protect|protectors?|tempered glass|lens protectors?|camera lens|cables?|chargers?|charging cable|charging dock|power adapters?|adapters?|micro ?sd|sd cards?|memory cards?|flash drives?|usb flash|external ssds?|portable ssds?|portable drives?|external hard drives?|card readers?|keyboards?|watch bands?|watch straps?|nato straps?|replacement straps?|bands? for|straps? for|straps?|holders?|stands?|docks?|hubs?|sleeves?|bumpers?|screen guards?|ear ?tips|eartips|backlights?|tv ?box(?:es)?|bags?|pouches?|power ?banks?|glass shields?|screen glass|privacy glass|filters?|splitters?|carts?|monitor arms?|airsuit|tripods?|gimbals?|selfie sticks?|selfie|stylus|styluses?|pencils?|mouse ?pads?|starter kits?|tips?|mag ?click|liners?|pots?|cleaners?|deodori[sz]ers?|organi[sz]ers?)\b|\b(?:wall|car|tv|monitor|projector|camera|phone|ceiling|desk|bike|window)\s?mounts?\b|\bmounts?\s+(?:for|kit|bracket|plate)\b|كفر|جراب|واقي|غطاء|شاحن|كابل|وصلة|حامل/i;
 
 /** True when the title names an accessory OF a device rather than a device. */
 export function isAccessoryForCategory(title: string, category: CategoryDecision | null): boolean {
@@ -191,6 +193,9 @@ export function isAccessoryForCategory(title: string, category: CategoryDecision
   // A vacuum that ships "With Two Filters" is the device; the filters are
   // included parts, not a companion.
   if (/\bwith\b.*\bfilters?\b/i.test(title)) return false;
+  // "Vacuum Cleaner" / "Steam Cleaner" IS the appliance; a "Washing Machine
+  // Cleaner" is a consumable for one.
+  if (/\b(vacuum|steam|pressure|power|window)\s+cleaners?\b/i.test(title)) return false;
   // A storage spec inside a device title ("512GB SSD", "1TB SSD") is not an
   // accessory: the device noun wins. A standalone "External SSD" still is.
   if (
@@ -215,6 +220,12 @@ export function isAccessoryForCategory(title: string, category: CategoryDecision
     if (deviceAt >= 0 && caseAt > deviceAt) return false;
   }
   if (category === "watches") {
+    // A real watch model marker. A case diameter is one only when the title
+    // is not a standalone band/strap/loop: "Apple Watch Sport Band 45mm" is
+    // the band, while "Apple Watch Series 12, 42 mm" is the watch.
+    const watchModelMarker =
+      /\b(series|se|gps|cellular|ultra)\b/i.test(title) ||
+      (/\d+\s?mm\b/i.test(title) && !/\b(band|strap|loop)\b/i.test(title));
     // "Araree … Case for Watch GT6" is a case; the watch's own "Aluminium
     // Case with Sport Band" is part of the watch.
     if (
@@ -236,13 +247,10 @@ export function isAccessoryForCategory(title: string, category: CategoryDecision
     // standalone band/strap for a watch is the accessory.
     if (/\b(watch bands?|watch straps?|bands? for|straps? for|alpine loop|solo loop|sport loop|ocean band)\b/i.test(title)) return true;
     // A watch that ships with a "Trail Loop" is the watch, not the band.
-    if (/\bloops?\b/i.test(title) && !/\b(series|se|gps|cellular|ultra|\d+\s?mm)\b/i.test(title)) return true;
+    if (/\bloops?\b/i.test(title) && !watchModelMarker) return true;
     // "Galaxy Watch 9 Sport Band" is the band; "Apple Watch Series 12 … Sport
     // Band" is the watch (the model markers give it away).
-    if (
-      /\b(sport band|sport loop|watch band|watch strap)\b/i.test(title) &&
-      !/\b(series|se|gps|cellular|ultra|\d+\s?mm)\b/i.test(title)
-    ) {
+    if (/\b(sport band|sport loop|watch band|watch strap)\b/i.test(title) && !watchModelMarker) {
       return true;
     }
     if (/\b(watch|smartwatch)\b/i.test(title)) return false;
@@ -635,7 +643,7 @@ const BRAND_CATEGORY: Readonly<Record<string, CatalogCategorySlug>> = {
   persil: "home", ariel: "home", tide: "home", comfort: "home", downy: "home", fairy: "home",
   clorox: "home", lysol: "home", sunlight: "home", finish: "home", vim: "home", harpic: "home",
   domex: "home", cif: "home", "mr muscle": "home", kleenex: "home", fine: "home", scott: "home",
-  pampers: "home", huggies: "home", "glad": "home", fressko: "home", lego: "home", nerf: "home", eufy: "appliances", "white barn": "home", gerber: "pharmacy",
+  pampers: "pharmacy", huggies: "pharmacy", "glad": "home", fressko: "home", lego: "home", nerf: "home", eufy: "appliances", "white barn": "home", gerber: "pharmacy",
   // Beauty / personal care
   nivea: "beauty", dove: "beauty", garnier: "beauty", loreal: "beauty", "l oreal": "beauty",
   maybelline: "beauty", olay: "beauty", pantene: "beauty", sunsilk: "beauty", rexona: "beauty", essie: "beauty", wella: "beauty",

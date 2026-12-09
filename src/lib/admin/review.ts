@@ -15,6 +15,7 @@
  */
 import type { CatalogDb } from "@/lib/catalog/db";
 import { productSlug } from "@/lib/catalog/ingest";
+import { titleAliasKey } from "@/lib/match/normalize";
 
 export const REVIEW_LIMIT = 50;
 
@@ -223,7 +224,9 @@ async function writeDecisionAlias(
   productId: string,
   decidedBy = "manual",
 ): Promise<void> {
-  const normalized = title.trim().toUpperCase().replace(/\s+/g, " ");
+  // The resolver looks up `titleAliasKey(title)`, not an upper-cased title:
+  // a decision written under any other key never sticks.
+  const normalized = titleAliasKey(title);
   await db.query(
     `insert into aliases (kind, alias, normalized, product_id, confidence, decided_by)
      values ('title', $1, $2, $3, 1, $4)

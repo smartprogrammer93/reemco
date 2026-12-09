@@ -213,3 +213,52 @@ describe("unit price wiring for the consumable departments", () => {
     ).toEqual({ basis: "L", value: 10 });
   });
 });
+
+describe("parseSizePack — decimal folding never invents a size (H4)", () => {
+  it("does not fold a pair after in/x/of", () => {
+    expect(packOf("Persil Power Gel 2 in 1 3 kg")).toMatchObject({ total: 3000, label: "3 kg" });
+    expect(packOf("Tide 2 in 1 5 kg")).toMatchObject({ total: 5000, label: "5 kg" });
+  });
+
+  it("reads a thousands separator as a thousand, not a decimal", () => {
+    expect(packOf("Rice 1,000 g")).toMatchObject({ total: 1000, label: "1 kg" });
+    expect(packOf("Oil 1,500 ml")).toMatchObject({ total: 1500, label: "1.5 L" });
+  });
+
+  it("keeps a two-digit size and its pack count", () => {
+    expect(packOf("Lux Soap 3 75 g")).toMatchObject({ total: 75, label: "75 g" });
+    expect(packOf("Pepsi Pack of 6 33 cl")).toMatchObject({ total: 1980, packCount: 6, label: "6 × 330 ml" });
+  });
+});
+
+describe("parseSizePack — count boundaries (M1)", () => {
+  it("reads a four-digit count as itself, not its last three digits", () => {
+    expect(packOf("Cotton Buds 1200 pcs")).toMatchObject({ total: 1200 });
+    expect(packOf("Tissue 1500 sheets")).toMatchObject({ total: 1500 });
+    expect(packOf("Bags 2500 pieces")).toMatchObject({ total: 2500 });
+    expect(packOf("Sugar Sachets 1250 count")).toMatchObject({ total: 1250 });
+    expect(packOf("Napkins 1000 pcs")).toMatchObject({ total: 1000 });
+    expect(packOf("Vitamin C 1000 tablets")).toMatchObject({ total: 1000 });
+  });
+
+  it("reads a four-digit multipack count", () => {
+    expect(packOf("Wet Wipes 1000x10 pcs")).toMatchObject({ total: 10000, packCount: 1000 });
+  });
+});
+
+describe("parseSizePack — trailing and leading pack counts (M2)", () => {
+  it("multiplies a size by the pack count stated beside it", () => {
+    expect(packOf("Coca cola 330ml 6 pack")).toMatchObject({ total: 1980, packCount: 6 });
+    expect(packOf("Coca cola 6 pack 330ml")).toMatchObject({ total: 1980, packCount: 6 });
+    expect(packOf("Water 330 ml 24 pieces")).toMatchObject({ total: 7920, packCount: 24 });
+    expect(packOf("Milk 1 L Pack of 4")).toMatchObject({ total: 4000, packCount: 4 });
+  });
+
+  it("reads a fraction as a decimal quantity", () => {
+    expect(packOf("Cheese 12 x 1/2 kg")).toMatchObject({ total: 6000, packCount: 12 });
+  });
+
+  it("folds the Arabic decimal separator", () => {
+    expect(packOf("زيت ١٫٥ لتر")).toMatchObject({ total: 1500, packCount: 1 });
+  });
+});

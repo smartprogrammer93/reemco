@@ -119,8 +119,19 @@ describe("catalog price backfill", () => {
        values ('pny-rtx-pro-4500', 'PNY Nvidia RTX Pro 4500', 'active') returning id`,
     );
     const productId = product.rows[0].id;
+    // Three offers give a median to trust: the 100000 one is the outlier.
+    const third = (
+      await upsertRetailer(db, {
+        slug: "quadra",
+        name: "Quadra",
+        baseUrl: "https://quadrastores.com",
+        sourceKind: "shopify_json",
+        politeness: SHOPIFY_POLITENESS,
+      })
+    ).id;
     const offers = [
       { retailer: blinkId, price: "1000.000", available: true, stock: true },
+      { retailer: third, price: "1099.000", available: true, stock: true },
       { retailer: wibiId, price: "100000.000", available: true, stock: true },
     ];
     for (const offer of offers) {
@@ -135,12 +146,44 @@ describe("catalog price backfill", () => {
     const report = await backfillPriceAvailability(db, [source as never]);
     expect(report.outliers).toBeGreaterThanOrEqual(1);
     const rows = await db.query<{ price_kwd: string; price_available: boolean; price_note: string }>(
-      "select price_kwd::text, price_available, price_note from offers order by price_kwd",
+      "select price_kwd::text, price_available, price_note from offers order by price_kwd::numeric",
     );
     expect(rows.rows[0].price_available).toBe(true);
-    expect(rows.rows[1].price_available).toBe(false);
-    expect(rows.rows[1].price_note).toBe("outlier_high");
+    expect(rows.rows[1].price_available).toBe(true);
+    expect(rows.rows[2].price_available).toBe(false);
+    expect(rows.rows[2].price_note).toBe("outlier_high");
     expect((await db.query("select 1 from review_queue where kind = 'price_outlier'")).rows.length).toBeGreaterThanOrEqual(1);
+  });
+
+  it("never suppresses one of only two offers: the pair is queued instead", async () => {
+    const { backfillPriceAvailability } = await import("@/lib/catalog/price-guard");
+    const product = await db.query<{ id: string }>(
+      `insert into products (slug, title_en, status)
+       values ('pny-rtx-pro-4500-two', 'PNY Nvidia RTX Pro 4500', 'active') returning id`,
+    );
+    const productId = product.rows[0].id;
+    for (const [retailer, price] of [
+      [blinkId, "0.500"],
+      [wibiId, "129.000"],
+    ] as const) {
+      await db.query(
+        `insert into offers (retailer_id, product_id, external_id, source_url, price_kwd,
+                             in_stock, fetched_at, price_available)
+         values ($1, $2, $3, $4, $5, true, now(), true)`,
+        [retailer, productId, `two:${price}`, `https://example.com/${price}`, price],
+      );
+    }
+    const source = { slug: "wibi", priceRules: { placeholderKwd: [], evidence: { sourceUrl: "x", observedAt: "2026-12-07", note: "x" } } };
+    const report = await backfillPriceAvailability(db, [source as never]);
+    expect(report.outliers).toBe(0);
+    const rows = await db.query<{ price_available: boolean }>(
+      "select price_available from offers order by price_kwd",
+    );
+    expect(rows.rows.every((row) => row.price_available)).toBe(true);
+    const queued = await db.query<{ evidence: { note?: string } }>(
+      "select evidence from review_queue where kind = 'price_outlier'",
+    );
+    expect(queued.rows[0]?.evidence.note).toBe("two_offer_conflict");
   });
 
   it("withholds a declared placeholder on the existing catalog", async () => {
