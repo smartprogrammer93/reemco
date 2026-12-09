@@ -9,15 +9,15 @@ import { T } from "./strings.js";
 const img = (file) => `/assets/photos/${file.endsWith(".webp") ? file : file + ".webp"}`;
 const find = (cat, file) => PHOTOS[cat].products.find((p) => p.file === file || p.file === file + ".webp") || PHOTOS[cat].products[0];
 
-const TOTALS = { phones: 22968, furniture: 4618, shoes: 11197, beauty: 7078, grocery: 5368, pharmacy: 1828, "toys-games": 3126 };
+const TOTALS = { electronics: 42052, "home-furniture": 20097, fashion: 33749, "beauty-care": 38580, groceries: 35024, "pharmacy-health": 5284, toys: 13048 };
 
 const DEPTS = [
   { slug: "electronics", nameEn: "Electronics", nameAr: "الإلكترونيات", art: "phones-0", cat: "phones" },
   { slug: "home-furniture", nameEn: "Home & furniture", nameAr: "المنزل والأثاث", art: "furniture-4", cat: "furniture" },
   { slug: "fashion", nameEn: "Fashion", nameAr: "الأزياء", art: "shoes-4", cat: "shoes" },
-  { slug: "beauty", nameEn: "Beauty", nameAr: "الجمال", art: "beauty-4", cat: "beauty" },
-  { slug: "grocery", nameEn: "Grocery", nameAr: "البقالة", art: "grocery-0", cat: "grocery" },
-  { slug: "pharmacy", nameEn: "Pharmacy & health", nameAr: "الصيدلية والصحة", art: "pharmacy-0", cat: "pharmacy" },
+  { slug: "beauty-care", nameEn: "Beauty", nameAr: "الجمال", art: "beauty-4", cat: "beauty" },
+  { slug: "groceries", nameEn: "Grocery", nameAr: "البقالة", art: "grocery-0", cat: "grocery" },
+  { slug: "pharmacy-health", nameEn: "Pharmacy & health", nameAr: "الصيدلية والصحة", art: "pharmacy-0", cat: "pharmacy" },
   { slug: "toys", nameEn: "Toys, kids & more", nameAr: "الألعاب والأطفال والمزيد", art: "toys-games-4", cat: "toys-games" },
 ];
 
@@ -40,7 +40,7 @@ const S = {
     deptNote: "The representative photo is the catalog image of the department's top product by store count — here the Apple iPhone 17 Pro, KD 322.900, at 12 Kuwait stores.",
     products: "Top in Electronics",
     tiles: "Category tiles",
-    tilesNote: "One plate, one inset, one radius, at 88 px (390) and 120 px (1440). The art box never changes with the photo or the label.",
+    tilesNote: "One plate, one inset, one radius, at 88 px (390) and 120 px (1440). The art box never changes with the photo or the label. Counts are the live department counts (/d/<slug>, read 2026-12-09).",
     mixed: "Mixed store photos",
     mixedNote: "The same plate and inset applied to white, grey, coloured and black store backgrounds. Raw photo on the left, treated tile on the right.",
     raw: "As the store publishes it",
@@ -58,7 +58,7 @@ const S = {
     productsLabel: "products",
     storesLabel: "stores",
     viewDept: "Browse Electronics",
-    count: "22,968 products · 28 Kuwait stores",
+    count: "42,052 products · 17 Kuwait stores",
     alt: "iPhone 17 Pro",
   },
   ar: {
@@ -68,7 +68,7 @@ const S = {
     deptNote: "الصورة التمثيلية هي صورة الكتالوج لأعلى منتج في القسم بعدد المتاجر — هنا آيفون 17 برو، 322.900 د.ك، في 12 متجرًا كويتيًا.",
     products: "الأكثر رواجًا في الإلكترونيات",
     tiles: "مربعات الفئات",
-    tilesNote: "سطح واحد، وهامش واحد، واستدارة واحدة، بحجم 88 بكسل (390) و120 بكسل (1440). مساحة الصورة لا تتغير مع الصورة أو العنوان.",
+    tilesNote: "سطح واحد، وهامش واحد، واستدارة واحدة، بحجم 88 بكسل (390) و120 بكسل (1440). مساحة الصورة لا تتغير مع الصورة أو العنوان. الأعداد هي أعداد الأقسام الحية (/d/<slug>، قُرئت في 2026-12-09).",
     mixed: "صور متاجر مختلطة",
     mixedNote: "السطح والهامش نفسهما على خلفيات بيضاء ورمادية وملوّنة وسوداء. الصورة الأصلية على اليسار والمربع المعالج على اليمين.",
     raw: "كما ينشرها المتجر",
@@ -86,7 +86,7 @@ const S = {
     productsLabel: "منتجًا",
     storesLabel: "متجرًا",
     viewDept: "تصفح الإلكترونيات",
-    count: "22,968 منتجًا · 28 متجرًا كويتيًا",
+    count: "42,052 منتجًا · 17 متجرًا كويتيًا",
     alt: "آيفون 17 برو",
   },
 };
@@ -96,7 +96,7 @@ const tile = (d, lang, t) => {
   return `<a class="cat-tile" href="#" aria-label="${esc(name)}">
     <span class="cat-plate"><img src="${img(d.art)}" alt=""></span>
     <span class="cat-label">${esc(name)}</span>
-    <span class="cat-count">${TOTALS[d.cat].toLocaleString("en-US")} ${t.productsLabel}</span>
+    <span class="cat-count">${TOTALS[d.slug].toLocaleString("en-US")} ${t.productsLabel}</span>
   </a>`;
 };
 
@@ -110,6 +110,7 @@ export function photosPage(lang) {
   const cards = top.map((c) => productCard(c, lang, tt)).join("");
   const tiles = DEPTS.map((d) => tile(d, lang, t)).join("");
   const mixed = MIXED.map((m) => {
+    const p = find(m.cat, m.file);
     return `<div class="mixcard">
       <div class="mixhead">${esc(p.title).slice(0, 46)}<span>${m.bg}</span></div>
       <div class="mixrow">
@@ -156,7 +157,7 @@ ${header(lang, T[lang])}
   <section class="section"><div class="wrap">
     <div class="sechead"><h2>${t.fallback}</h2><span>${t.fallbackNote}</span></div>
     <div class="fallbackrow">
-      <a class="cat-tile" href="#"><span class="cat-plate"><img src="${img("pharmacy-0")}" alt=""></span><span class="cat-label">${lang === "ar" ? "الصيدلية والصحة" : "Pharmacy & health"}</span><span class="cat-count">1,828 ${t.productsLabel}</span></a>
+      <a class="cat-tile" href="#"><span class="cat-plate"><img src="${img("pharmacy-0")}" alt=""></span><span class="cat-label">${lang === "ar" ? "الصيدلية والصحة" : "Pharmacy & health"}</span><span class="cat-count">5,284 ${t.productsLabel}</span></a>
       <a class="cat-tile" href="#"><span class="cat-plate fallback"><svg viewBox="0 0 480 480" aria-hidden="true"><rect width="480" height="480" rx="96" fill="var(--brand-100)"/><path d="M112 210h256l-30 158H142z" fill="none" stroke="var(--brand-700)" stroke-width="14" stroke-linejoin="round"/><path d="M150 210c0-42 28-70 62-70M250 210c0-42 28-70 62-70" fill="none" stroke="var(--accent-500)" stroke-width="14" stroke-linecap="round"/><rect x="180" y="240" width="44" height="84" rx="10" fill="none" stroke="var(--accent-500)" stroke-width="14"/><circle cx="286" cy="286" r="34" fill="none" stroke="var(--accent-500)" stroke-width="14"/></svg></span><span class="cat-label">${lang === "ar" ? "البقالة" : "Grocery"}</span><span class="cat-count">${lang === "ar" ? "لا صورة صالحة" : "No usable photo"}</span></a>
       <div class="rulecard"><h3>${t.rules}</h3><ul>${t.rulesList.map((r) => `<li>${r}</li>`).join("")}</ul></div>
     </div>

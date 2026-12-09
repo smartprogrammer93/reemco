@@ -40,8 +40,11 @@ The department page opens with a header band, not a full-bleed lifestyle photo
   whole to be recognisable. `object-fit: contain; object-position: center`.
 - No text, price or badge is drawn into the image; labels and counts are HTML,
   so EN and AR share one photo and the accessible name is a string.
-- The count is the catalog product count, and the store count is the number of
-  Kuwait stores with a fresh offer — the same numbers the results header uses.
+- The count is the department's catalog product count, and the store count is the
+  number of Kuwait stores with a fresh offer in that department — the same numbers
+  the department page (`/d/<slug>`) prints. The mockup reads them live from the
+  page (2026-12-09: electronics 42,052 products · 17 stores); a department count
+  is not a leaf-category count, and the tile must not show the leaf number.
 
 ## 2. Category tile
 
@@ -61,6 +64,21 @@ Same plate, square.
   the photo's aspect ratio.
 - The same geometry as the illustrated department grid, so a tile with a photo
   and a tile with an illustration sit in one row without reflow.
+- The tile's `slug` is the live department slug, not a leaf category: `electronics`,
+  `home-furniture`, `fashion`, `beauty-care`, `groceries`, `pharmacy-health`,
+  `toys`. The representative photo may come from a leaf category inside the
+  department (e.g. `phones` for electronics); the count and the label are the
+  department's.
+
+| Department | Live slug | Products (2026-12-09) | Stores |
+|---|---|---|---|
+| Electronics | `electronics` | 42,052 | 17 |
+| Home & furniture | `home-furniture` | 20,097 | — |
+| Fashion | `fashion` | 33,749 | — |
+| Beauty | `beauty-care` | 38,580 | — |
+| Grocery | `groceries` | 35,024 | — |
+| Pharmacy & health | `pharmacy-health` | 5,284 | — |
+| Toys, kids & more | `toys` | 13,048 | — |
 
 ## 3. Making mixed store photos consistent
 

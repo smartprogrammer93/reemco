@@ -109,10 +109,16 @@ export function storesPage(lang) {
   };
   const sheet = stores.map((s) => tileRow(s.slug, lang)).join("");
   const cards = CARD_ITEMS.map((c) => productCard(c, lang, tt)).join("");
-  const offers = OFFERS.map((o, i) => offerRow(o, i, lang, tt, i === 1)).join("");
+  const offers = OFFERS.map((o, i) => offerRow(o, i, lang, tt, i === 0)).join("");
   const store = STORE_LOGOS["jarir-kw"];
   const storeCards = CARD_ITEMS.slice(0, 4).map((c) => productCard(c, lang, tt)).join("");
-  const storeOffers = OFFERS.filter((o) => o[0] === "jarir-kw" || o[0] === "xcite").map((o, i) => offerRow(o, i, lang, tt, i === 0)).join("");
+  const STORE_OFFERS = [
+    ["jarir-kw", 429.9, 1.5, "tomorrow", "official", "KNET", "in"],
+    ["jarir-kw", 349.9, 1.5, "tomorrow", "official", "KNET", "in"],
+    ["jarir-kw", 189.9, 1.5, "2 days", "official", "KNET · Tabby", "in"],
+    ["jarir-kw", 129.9, 1.5, "tomorrow", "official", "KNET", "low"],
+  ];
+  const storeOffers = STORE_OFFERS.map((o, i) => `<div class="storeoffer"><div class="so-title">${esc(CARD_ITEMS[i][0])}</div>${offerRow(o, i, lang, tt, i === 0)}</div>`).join("");
 
   return page(lang, `
 <main>
