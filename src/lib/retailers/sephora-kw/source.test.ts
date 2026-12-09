@@ -1,7 +1,21 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { describe, expect, it } from "vitest";
-import { sephoraProductUrls, sephoraSitemaps } from "@/lib/retailers/sephora-kw/source";
+import { describe, expect, it, vi } from "vitest";
+
+// The browser tier launches Chromium; the sitemap and reader tests inject a
+// 403 page or a fixture body instead, so they run in CI without a browser.
+const { headlessHtmlMock } = vi.hoisted(() => ({ headlessHtmlMock: vi.fn() }));
+vi.mock("@/lib/retailers/headless", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/lib/retailers/headless")>();
+  return { ...actual, headlessHtml: headlessHtmlMock };
+});
+
+import {
+  sephoraKuwaitSource,
+  sephoraProductUrls,
+  sephoraSitemaps,
+} from "@/lib/retailers/sephora-kw/source";
+import type { IngestContext } from "@/lib/retailers/types";
 
 function fixture(name: string): string {
   return readFileSync(join(process.cwd(), "src/lib/retailers/sephora-kw/fixtures", name), "utf8");
@@ -28,5 +42,34 @@ describe("Sephora Kuwait sitemap", () => {
 
   it("returns no sitemaps for an index without KW entries", () => {
     expect(sephoraSitemaps("<sitemapindex><sitemap><loc>https://www.sephora.me/sitemap/en-AE/x.xml</loc></sitemap></sitemapindex>")).toEqual([]);
+  });
+});
+
+describe("Sephora Kuwait access", () => {
+  it("reads the store's page through the reader when the browser is refused", async () => {
+    headlessHtmlMock.mockResolvedValue({
+      status: 403,
+      html: '<html><head><title>Access Denied</title></head><body></body></html>',
+      finalUrl: "https://www.sephora.me/kw-en/p/honey-gloss-ceramide-therapy-hair-mask/P10061523",
+    });
+    const seen: string[] = [];
+    const ctx: IngestContext = {
+      fetch: async (url) => {
+        seen.push(url);
+        return new Response(fixture("product.html"), { status: 200, headers: { "content-type": "text/html" } });
+      },
+      now: () => new Date("2026-12-08T23:50:00Z"),
+      log: () => {},
+    };
+    const item = await sephoraKuwaitSource.getProduct(
+      {
+        externalId: "P10061523",
+        sourceUrl: "https://www.sephora.me/kw-en/p/honey-gloss-ceramide-therapy-hair-mask/P10061523",
+      },
+      ctx,
+    );
+    expect(item?.title).toBe("Honey Gloss Ceramide Therapy Hair Mask");
+    expect(item?.priceKwd).toBe("8.000");
+    expect(seen[0]).toBe("https://r.jina.ai/https://www.sephora.me/kw-en/p/honey-gloss-ceramide-therapy-hair-mask/P10061523");
   });
 });

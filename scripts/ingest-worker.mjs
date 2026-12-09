@@ -11,6 +11,12 @@
  * proof and the smoke check use.
  */
 import { register } from "node:module";
+import { setDefaultResultOrder } from "node:dns";
+
+// Same DNS order as the production worker: prefer IPv4 when a host also
+// publishes an AAAA record the box cannot route.
+setDefaultResultOrder("ipv4first");
+
 register("./ts-path-loader.mjs", import.meta.url);
 
 const args = process.argv.slice(2);

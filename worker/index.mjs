@@ -24,6 +24,12 @@
 import { register } from "node:module";
 import fs from "node:fs";
 import path from "node:path";
+import { setDefaultResultOrder } from "node:dns";
+
+// A host that publishes an AAAA record the box cannot route (Zain's
+// www.kw.zain.com) timed out on connect while its A record was reachable.
+// Prefer IPv4 for every plain fetch; the box's IPv4 path is the reliable one.
+setDefaultResultOrder("ipv4first");
 
 register("../scripts/ts-path-loader.mjs", import.meta.url);
 
