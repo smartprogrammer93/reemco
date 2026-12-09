@@ -265,3 +265,19 @@ describe("a Wi-Fi tablet is not the cellular one", () => {
     expect(matchAttributes("Apple iPad Pro 11 Wi-Fi + Cellular").axes.connectivity).toBe("");
   });
 });
+
+describe("a cable length is a size, not a wording difference", () => {
+  it("separates two lengths of the same cable", () => {
+    const short = matchAttributes("Kuwes Digi Theater HDMI Cable 4K/8K Version 2.1 - 0.5 Meter");
+    const long = matchAttributes("Kuwes Digi Theater HDMI Cable 4K/8K Version 2.1 - 10 Meter");
+    expect(short.axes.capacity).toBe("0.5m");
+    expect(long.axes.capacity).toBe("10m");
+    expect(sameSkuForCatalog(short, long)).toBe(false);
+  });
+
+  it("does not read a battery or network spec as metres", () => {
+    expect(axesOf("Anker PowerCore 5000mAh").capacity).toBe("");
+    expect(axesOf("Xiaomi 5G Phone 256GB").capacity).toBe("");
+    expect(axesOf("Sanita Club Maxi Roll 350m").capacity).toBe("350m");
+  });
+});
