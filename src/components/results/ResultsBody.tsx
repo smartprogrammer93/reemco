@@ -53,7 +53,11 @@ export async function ResultsBody({
       )}
       <div className="min-w-0 flex-1">
         <DepartmentChips view={view} />
-        <p className="text-[12.5px] leading-[1.5] text-ink-subtle">{resultsCountLine(view)}</p>
+        {/* The count line is a match count; "0 products · 0 Kuwait stores"
+            above a no-results card states nothing the card does not. */}
+        {!view.empty && (
+          <p className="text-[12.5px] leading-[1.5] text-ink-subtle">{resultsCountLine(view)}</p>
+        )}
         <div className="mb-3 mt-2">
           <ResultsControls
             locale={locale}

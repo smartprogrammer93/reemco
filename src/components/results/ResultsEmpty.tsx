@@ -1,8 +1,7 @@
 import { EmptyState } from "@/components/ds/EmptyState";
 import { categoryHref } from "@/lib/categories";
 import { localeHref } from "@/lib/locale-url";
-import { DEPARTMENTS } from "@/lib/departments";
-import { departmentHref, departmentLabel } from "@/lib/department-copy";
+import { TILE_DEPARTMENTS, departmentHref, departmentLabel } from "@/lib/department-copy";
 import { EXAMPLE_QUERIES } from "@/lib/example-queries";
 import { suggest } from "@/lib/search/suggest";
 import type { ResultsView } from "@/lib/results/view";
@@ -75,7 +74,7 @@ export function ResultsEmpty({ view }: { view: ResultsView }) {
       <nav aria-label={t.departmentsHeading} className="flex flex-col items-center gap-2">
         <span className="text-[12.5px] font-semibold text-ink-subtle">{t.departmentsHeading}</span>
         <ul className="flex list-none flex-wrap justify-center gap-2 p-0">
-          {DEPARTMENTS.map((department) => (
+          {TILE_DEPARTMENTS.map((department) => (
             <li key={department.slug}>
               <a
                 href={localeHref(view.locale, departmentHref(department.slug))}
