@@ -623,11 +623,21 @@ export async function splitAxisMixes(
       // A row titled "3 compartments" must keep the 3-compartment offers, not
       // whichever group happened to be largest; a generic title that states no
       // axis keeps the largest group, as before.
-      const ownerTuple = owner[0]
-        ? axisTuple(axesOf(owner[0].title_en, owner[0].brand ?? undefined))
-        : "";
+      const ownerAxes = owner[0]
+        ? axesOf(owner[0].title_en, owner[0].brand ?? undefined)
+        : {};
+      const ownerTuple = axisTuple(ownerAxes);
       const ordered = [...groups.values()].sort((a, b) => b.length - a.length);
-      const keep = groups.get(ownerTuple) ?? ordered[0];
+      let keep = groups.get(ownerTuple);
+      // The card's own brand may be missing while its title states the job
+      // ("Araree case"); keep the one group that matches that job instead of
+      // handing the title to the largest group.
+      const ownerJob = String(ownerAxes.job ?? "");
+      if (!keep && ownerJob !== "") {
+        const jobMatches = ordered.filter((group) => String(group[0]?.axes.job ?? "") === ownerJob);
+        if (jobMatches.length === 1) keep = jobMatches[0];
+      }
+      if (!keep) keep = ordered[0];
       for (const list of ordered.filter((group) => group !== keep)) {
         const first = list[0];
         const { rows: rawRows } = await db.query<{ payload: unknown }>(

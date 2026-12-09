@@ -259,15 +259,23 @@ describe("catalog rebuild", () => {
       capacity_mix: 0,
       storage_mix: 0,
       model_mix: 0,
-      size_mix: 0,
+      screen_mix: 0,
+      pack_mix: 0,
       bundle_mix: 0,
+      job_mix: 0,
+      count_mix: 0,
+      vendor_mix: 0,
     });
     expect(await integrityViolations(db)).toEqual({
       capacity_mix: 0,
       storage_mix: 0,
       model_mix: 0,
-      size_mix: 0,
+      screen_mix: 0,
+      pack_mix: 0,
       bundle_mix: 0,
+      job_mix: 0,
+      count_mix: 0,
+      vendor_mix: 0,
     });
     expect(report.items).toBe(2);
   });
@@ -430,8 +438,12 @@ describe("live over-merges", () => {
       capacity_mix: 0,
       storage_mix: 0,
       model_mix: 0,
-      size_mix: 0,
+      screen_mix: 0,
+      pack_mix: 0,
       bundle_mix: 0,
+      job_mix: 0,
+      count_mix: 0,
+      vendor_mix: 0,
     });
   });
 
@@ -471,7 +483,17 @@ describe("live over-merges", () => {
 
     const report = (await rematchCatalog(db))!;
     expect(report.status).toBe("ok");
-    const zero = { capacity_mix: 0, storage_mix: 0, model_mix: 0, size_mix: 0, bundle_mix: 0 };
+    const zero = {
+      capacity_mix: 0,
+      storage_mix: 0,
+      model_mix: 0,
+      screen_mix: 0,
+      pack_mix: 0,
+      bundle_mix: 0,
+      job_mix: 0,
+      count_mix: 0,
+      vendor_mix: 0,
+    };
     expect(report.violations).toEqual(zero);
     expect(await integrityViolations(db)).toEqual(zero);
 
