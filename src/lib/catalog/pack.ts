@@ -111,10 +111,11 @@ function foldDecimals(text: string): string {
       // "1,5 L" is a decimal comma.
       .replace(/(\d),(\d{1,2})(?!\d)/g, "$1.$2")
       // "1 5 L" is a spaced decimal. A pair after "in"/"x"/"of" is not
-      // ("2 in 1 3 kg" is 3 kg), and the second figure is a single digit.
+      // ("2 in 1 3 kg" is 3 kg), a figure glued to a model token is not
+      // ("B5 4L" is 4 L, not 5.4 L), and the second figure is a single digit.
       .replace(
         new RegExp(
-          `(?<!in\\s)(?<!x\\s)(?<!of\\s)(\\d+)\\s+(\\d)(?!\\d)\\s*(${units})${NOT_LETTER}`,
+          `(?<!in\\s)(?<!x\\s)(?<!of\\s)(?<![a-z])(\\d+)\\s+(\\d)(?!\\d)\\s*(${units})${NOT_LETTER}`,
           "gi",
         ),
         "$1.$2 $3",
