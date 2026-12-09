@@ -41,6 +41,9 @@ const READER_HEADERS: Record<string, string> = {
   // version; sending both makes the answer HTML wherever the request lands.
   "x-respond-with": "html",
   "x-return-format": "html",
+  // The reader caches a render; a page it cached while Akamai refused it kept
+  // answering the box with the edge's block page after the store was serving.
+  "x-no-cache": "true",
 };
 /**
  * The reader is a different origin with its own budget, so it gets its own
@@ -197,17 +200,19 @@ export const sephoraKuwaitSource: RetailerSource = {
       try {
         item = await readPage(ctx, url);
       } catch (error) {
-        // One refused product page does not fail the sweep. Six in a row do:
-        // the reader's own render is intermittent (a page refused once often
-        // answers on the next paced attempt), so three was too eager and
-        // abandoned pages the store would have served; six names a store-wide
-        // block while still bounding the browser and reader budget. Failing
-        // here records the reason on the run instead of a silent empty sweep.
+        // One refused product page does not fail the sweep. Twenty in a row do:
+        // the reader's own render is intermittent from the box (a page refused
+        // once often answers on the next paced attempt), and the sitemap head
+        // carries a run of pages the reader cannot fetch; aborting at three or
+        // six abandoned most of the 300-product head after one stored offer.
+        // Twenty still names a store-wide block (about a minute of paced
+        // attempts) while letting the resumable sweep reach the pages that do
+        // answer. Failing here records the reason on the run.
         blocked += 1;
         consecutiveFailures += 1;
         firstError ??= error instanceof Error ? error : new Error(String(error));
         ctx.log("sephora-kw: product page skipped", { url, error: firstError.message });
-        if (consecutiveFailures >= 6) throw firstError;
+        if (consecutiveFailures >= 20) throw firstError;
         continue;
       }
       consecutiveFailures = 0;
