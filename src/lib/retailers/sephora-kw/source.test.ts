@@ -52,11 +52,16 @@ describe("Sephora Kuwait access", () => {
       html: '<html><head><title>Access Denied</title></head><body></body></html>',
       finalUrl: "https://www.sephora.me/kw-en/p/honey-gloss-ceramide-therapy-hair-mask/P10061523",
     });
+    // The reader is its own origin: it fetches directly, never through the
+    // store's Kuwait egress, so the test stubs the process fetch.
     const seen: string[] = [];
+    vi.stubGlobal("fetch", async (input: RequestInfo | URL) => {
+      seen.push(String(input));
+      return new Response(fixture("product.html"), { status: 200, headers: { "content-type": "text/html" } });
+    });
     const ctx: IngestContext = {
-      fetch: async (url) => {
-        seen.push(url);
-        return new Response(fixture("product.html"), { status: 200, headers: { "content-type": "text/html" } });
+      fetch: async () => {
+        throw new Error("the store proxy must not carry the reader");
       },
       now: () => new Date("2026-12-08T23:50:00Z"),
       log: () => {},
@@ -71,5 +76,6 @@ describe("Sephora Kuwait access", () => {
     expect(item?.title).toBe("Honey Gloss Ceramide Therapy Hair Mask");
     expect(item?.priceKwd).toBe("8.000");
     expect(seen[0]).toBe("https://r.jina.ai/https://www.sephora.me/kw-en/p/honey-gloss-ceramide-therapy-hair-mask/P10061523");
+    vi.unstubAllGlobals();
   });
 });
