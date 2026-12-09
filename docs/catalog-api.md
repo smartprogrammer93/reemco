@@ -189,6 +189,12 @@ select id, price_kwd, observed_at from price_history
   while it refreshes; the payload carries its own `generated_at`, so a stale
   answer is labelled. A cold computation is 10–40 s; a repeat is under a
   second.
+- `GET /api/catalog/audit` is a **board-only** diagnostic behind the same Basic
+  credential as `/admin/*` (user `reemco`, password in `/etc/reemco/app.env`;
+  `scripts/probe-match.mjs` sends it from `ADMIN_USER`/`ADMIN_PASSWORD`). It
+  returns the integrity counts, multi-store and single-store samples and the
+  price extremes, and it runs whole-catalog `order by random()` queries (about
+  17 s / 260 KB), so an anonymous caller gets a 401 challenge before any work.
 
 ## Bank-card offers and retailer coupons
 
