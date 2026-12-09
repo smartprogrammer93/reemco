@@ -573,7 +573,7 @@ async function main() {
     while (!stopping) {
       try {
         const result = await backfillEnrichment(db, {
-          batchSize: 500,
+          batchSize: 2000,
           maxBatches: 1,
           llmLimit: 100,
           maxMs: 120000,

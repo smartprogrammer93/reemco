@@ -204,6 +204,7 @@ const STORE_MAPS: Readonly<Record<string, StoreMap>> = {
   },
   "next-store": {
     rules: [
+      rule("electronics", /\b(apple|electronics?|electricals?)\b/),
       rule("fashion-women", /\b(womens?|women|ladies|dress(?:es)?|tops?|blouses?|skirts?)\b/),
       rule("fashion-men", /\b(mens?|men|shirts?|trousers?)\b/),
       rule("fashion-kids", /\b(kids?|boys?|girls?|baby|children)\b/),
@@ -321,6 +322,7 @@ const STORE_MAPS: Readonly<Record<string, StoreMap>> = {
       rule("phones", /\b(phones?|mobiles?|smartphones?)\b/),
       rule("headphones", /\b(headphones?|earbuds?|audio)\b/),
       rule("appliances", /\b(appliances?|home appliances|small appliances)\b/),
+      rule("beauty", /\b(perfumes?|fragrances?|beauty|cosmetics|make ?up|skincare|hair care)\b/),
       rule("electronics-accessories", /\b(accessories|accessory|cables?|chargers?)\b/),
     ],
     defaultSlug: "electronics-accessories",
@@ -328,6 +330,7 @@ const STORE_MAPS: Readonly<Record<string, StoreMap>> = {
 
   astore: {
     rules: [
+      rule("watches-jewellery", /\b(jewellery|jewelry|watches?|earrings?|necklaces?|bracelets?)\b/),
       rule("gaming", /\b(console acc|console|digital cards?|bundles?|gaming)\b/),
       rule("phones", /\b(phones?|mobiles?|smartphones?)\b/),
       rule("laptops", /\b(laptops?|computers?)\b/),
@@ -372,6 +375,7 @@ const STORE_MAPS: Readonly<Record<string, StoreMap>> = {
       rule("phones", /\b(smartphones?|mobiles?|phones?)\b/),
       rule("laptops", /\b(laptops?|computers?|monitors?)\b/),
       rule("appliances", /\b(home appliances|appliances?|small appliances|large appliances)\b/),
+      rule("beauty", /\b(personal care|beauty|cosmetics|skincare|perfumes?|hair care|toiletries)\b/),
       rule("tv", /\b(tvs?|televisions?|home cinema)\b/),
       rule("gaming", /\b(gaming|consoles?)\b/),
       rule("headphones", /\b(headphones?|earbuds?|audio)\b/),
@@ -424,7 +428,7 @@ const STORE_MAPS: Readonly<Record<string, StoreMap>> = {
       rule("watches-jewellery", /\b(jewellery|jewelry|watch(?:es)?|earrings?|necklaces?|bracelets?)\b/),
       rule("fashion-kids", /\b(kidswear|childrenswear|boys?|girls?|baby|kids?)\b/),
       rule("fashion-women", /\b(womens?|women|ladies|dress(?:es)?|abayas?|tops?|joggers?|sweatpants?|leggings?|hoodies?|sweatshirts?)\b/),
-      rule("fashion-men", /\b(mens?|men|shirts?|shemagh|ghutra|thobes?|dishdashas?)\b/),
+      rule("fashion-men", /\b(mens?|men|shemagh|ghutra|thobes?|dishdashas?)\b/),
       rule("fashion", FASHION_WORDS),
     ],
     defaultSlug: "beauty",
