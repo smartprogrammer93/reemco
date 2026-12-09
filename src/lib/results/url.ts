@@ -46,12 +46,13 @@ export function resultsHref(input: {
 export function resultsBatchEndpoint(
   view: Pick<
     ResultsView,
-    "locale" | "query" | "sort" | "activeFilters" | "showOutOfStock" | "probe" | "dept"
+    "locale" | "query" | "sort" | "activeFilters" | "showOutOfStock" | "probe" | "dept" | "store"
   >,
 ): string {
   const params = new URLSearchParams({ surface: "results" });
   if (view.query) params.set("q", view.query);
   if (view.dept) params.set("dept", view.dept);
+  if (view.store) params.set("store", view.store);
   if (view.sort !== "relevance") params.set("sort", view.sort);
   for (const [id, values] of Object.entries(view.activeFilters)) {
     if (values.length > 0) params.set(id, values.join(","));

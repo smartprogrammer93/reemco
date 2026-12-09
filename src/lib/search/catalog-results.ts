@@ -101,6 +101,7 @@ export function catalogSnapshot(result: CatalogSearchResult): LiveSearchResult {
     predictedDepartment: result.predictedDepartment,
     departmentChips: result.departments,
     scopeProductTotal: result.storeProductTotal ?? null,
+    storeSlug: result.retailer?.slug ?? null,
     ...(newestMs !== undefined
       ? { collectedAt: new Date(newestMs).toISOString(), collectedAtEpochMs: newestMs }
       : {}),
