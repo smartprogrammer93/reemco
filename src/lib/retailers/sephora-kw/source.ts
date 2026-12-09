@@ -48,24 +48,16 @@ const READER_FETCHER = createPoliteFetcher({
 });
 /** True once the browser has been refused in this process; a sweep uses the reader after that. */
 let readerOnly = false;
-/** True once the store's proxy has been shown not to carry the reader's host. */
-let readerDirect = false;
 
 async function readWithReader(ctx: IngestContext, url: string): Promise<RawProduct> {
-  const readerUrl = `${READER_URL}${url}`;
-  let response: Response | null = null;
-  if (!readerDirect) {
-    try {
-      response = await ctx.fetch(readerUrl, { headers: READER_HEADERS });
-    } catch {
-      response = null;
-    }
-    if (response && !response.ok) response = null;
-    if (!response) readerDirect = true;
-  }
-  if (!response) {
-    response = await READER_FETCHER.fetch(readerUrl, { headers: READER_HEADERS, signal: ctx.signal });
-  }
+  // Always the reader's own fetcher: the store's Kuwait egress is for
+  // sephora.me, and the relay does not carry r.jina.ai. Asking the store's
+  // proxy anyway returned a page without the schema.org record, which read as
+  // a blocked store and failed the sweep.
+  const response = await READER_FETCHER.fetch(`${READER_URL}${url}`, {
+    headers: READER_HEADERS,
+    signal: ctx.signal,
+  });
   if (!response.ok) throw new Error(`Sephora ${url} reader answered HTTP ${response.status}`);
   const item = parseSephoraProductPage(await response.text(), url, ctx.now());
   if (!item) throw new Error(`Sephora ${url} reader carried no schema.org Product record`);
@@ -147,7 +139,6 @@ export const sephoraKuwaitSource: RetailerSource = {
     // Try the store's browser again on every sweep; a blocked day does not
     // condemn the lane to the reader forever.
     readerOnly = false;
-    readerDirect = false;
     const index = await ctx.fetch(SITEMAP_INDEX, { headers: SITEMAP_HEADERS });
     if (!index.ok) throw new Error(`Sephora sitemap index answered HTTP ${index.status}`);
     const sitemaps = sephoraSitemaps(await index.text());
