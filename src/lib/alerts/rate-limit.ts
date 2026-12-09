@@ -21,10 +21,18 @@ export const ALERT_IP_RATE_LIMIT: RateLimitOptions = { limit: 5, windowMs: 60_00
 /** Five confirmation emails a day per address. */
 export const ALERT_ADDRESS_RATE_LIMIT: RateLimitOptions = { limit: 5, windowMs: 24 * 60 * 60 * 1000 };
 
-/** The caller key: the client IP Caddy forwards, never a header trusted blindly. */
+/**
+ * The caller key: Caddy appends the peer address to any client-supplied
+ * `X-Forwarded-For`, so the LAST hop is the address our edge observed and the
+ * first is spoofable. Mirrors `clientAddressOf` in src/proxy.ts.
+ */
 export function alertClientKey(request: Request): string {
-  const fwd = request.headers.get("x-forwarded-for");
-  return (fwd ? fwd.split(",")[0].trim() : "") || request.headers.get("x-real-ip") || "unknown";
+  const forwarded = request.headers.get("x-forwarded-for");
+  if (forwarded) {
+    const hops = forwarded.split(",").map((hop) => hop.trim()).filter(Boolean);
+    if (hops.length > 0) return hops[hops.length - 1];
+  }
+  return request.headers.get("x-real-ip")?.trim() || "unknown";
 }
 
 /** Namespaced bucket keys so alerts cannot share another route's budget. */

@@ -59,7 +59,7 @@ function post(body: unknown, ip = "203.0.113.9"): Promise<Response> {
   return subscribe(
     new Request("https://reemco.test/api/alerts", {
       method: "POST",
-      headers: { "content-type": "application/json", "x-forwarded-for": `${ip}, 10.0.0.1` },
+      headers: { "content-type": "application/json", "x-forwarded-for": ip },
       body: JSON.stringify(body),
     }),
   );
