@@ -317,16 +317,22 @@ export async function finishJob(
 }
 
 /** Put a failed job back in the queue with a delay (bounded attempts). */
-export async function requeueJob(db: CatalogDb, jobId: string, delayMs: number): Promise<void> {
+export async function requeueJob(
+  db: CatalogDb,
+  jobId: string,
+  delayMs: number,
+  lastError?: string,
+): Promise<void> {
   await db.query(
     `update ingest_jobs
         set status = 'queued',
             run_after = now() + ($2::int * interval '1 millisecond'),
             locked_by = null,
             locked_until = null,
+            last_error = coalesce($3, last_error),
             updated_at = now()
       where id = $1`,
-    [jobId, Math.max(0, delayMs)],
+    [jobId, Math.max(0, delayMs), lastError?.slice(0, 500) ?? null],
   );
 }
 
@@ -353,12 +359,16 @@ export async function releaseOrphanedJobs(db: CatalogDb): Promise<number> {
  * Hand a claimed job back for a shutdown, not a failure. `run_after` is left
  * alone, so a sweep interrupted by a deploy keeps the queue position it had
  * when it was claimed and resumes before fresh work instead of going to the
- * back of the queue every time.
+ * back of the queue every time. The claim counted as an attempt; a shutdown is
+ * not a failure, so that attempt is given back. Without this, a lane that
+ * deploys keep interrupting reached the retry cap on aborts alone and its
+ * first real error parked it until the scheduler's guard expired.
  */
 export async function releaseJob(db: CatalogDb, jobId: string): Promise<void> {
   await db.query(
     `update ingest_jobs
         set status = 'queued',
+            attempts = greatest(attempts - 1, 0),
             locked_by = null,
             locked_until = null,
             updated_at = now()
