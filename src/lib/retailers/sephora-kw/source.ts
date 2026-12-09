@@ -60,23 +60,29 @@ async function readWithReader(ctx: IngestContext, url: string): Promise<RawProdu
   // sephora.me, and the relay does not carry r.jina.ai. Asking the store's
   // proxy anyway returned a page without the schema.org record, which read as
   // a blocked store and failed the sweep.
-  const response = await READER_FETCHER.fetch(`${READER_URL}${url}`, {
-    headers: READER_HEADERS,
-    signal: ctx.signal,
-  });
-  if (!response.ok) throw new Error(`Sephora ${url} reader answered HTTP ${response.status}`);
-  const body = await response.text();
-  const item = parseSephoraProductPage(body, url, ctx.now());
-  if (!item) {
-    // Name what the reader actually returned: the run log is the only place a
-    // board reader can see why a page did not carry the store's record.
-    const type = response.headers.get("content-type") ?? "no content-type";
-    const head = body.replace(/\s+/g, " ").slice(0, 160);
-    throw new Error(
-      `Sephora ${url} reader carried no schema.org Product record (HTTP ${response.status}, ${type}, ${body.length} B: ${head})`,
-    );
+  const readerUrl = `${READER_URL}${url}`;
+  let last: { status: number; type: string; body: string } | null = null;
+  for (let attempt = 1; attempt <= 2; attempt += 1) {
+    const response = await READER_FETCHER.fetch(readerUrl, {
+      headers: READER_HEADERS,
+      signal: ctx.signal,
+    });
+    if (!response.ok) throw new Error(`Sephora ${url} reader answered HTTP ${response.status}`);
+    const body = await response.text();
+    const item = parseSephoraProductPage(body, url, ctx.now());
+    if (item) return item;
+    last = { status: response.status, type: response.headers.get("content-type") ?? "no content-type", body };
+    // A tiny answer is the edge's own "Access Denied" page, not a settled "no
+    // record": the reader's render is intermittent, so one more paced attempt.
+    // A full-size page without the record is a real answer (a retired SKU).
+    if (attempt === 2 || body.length >= 4000) break;
   }
-  return item;
+  // Name what the reader actually returned: the run log is the only place a
+  // board reader can see why a page did not carry the store's record.
+  const head = (last?.body ?? "").replace(/\s+/g, " ").slice(0, 160);
+  throw new Error(
+    `Sephora ${url} reader carried no schema.org Product record (HTTP ${last?.status}, ${last?.type}, ${last?.body.length} B: ${head})`,
+  );
 }
 
 async function readPage(ctx: IngestContext, url: string): Promise<RawProduct | null> {

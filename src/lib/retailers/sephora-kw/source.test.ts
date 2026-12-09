@@ -46,6 +46,38 @@ describe("Sephora Kuwait sitemap", () => {
 });
 
 describe("Sephora Kuwait access", () => {
+  it("retries the reader once when its answer is the edge's block page", async () => {
+    headlessHtmlMock.mockResolvedValue({
+      status: 403,
+      html: '<html><head><title>Access Denied</title></head><body></body></html>',
+      finalUrl: "https://www.sephora.me/kw-en/p/honey-gloss-ceramide-therapy-hair-mask/P10061523",
+    });
+    const BLOCK = '<html><head> <title>Access Denied</title> </head><body> <h1>Access Denied</h1> You don\'t have permission </body></html>';
+    let calls = 0;
+    vi.stubGlobal("fetch", async () => {
+      calls += 1;
+      const body = calls === 1 ? BLOCK : fixture("product.html");
+      return new Response(body, { status: 200, headers: { "content-type": "text/plain" } });
+    });
+    const ctx: IngestContext = {
+      fetch: async () => {
+        throw new Error("the store proxy must not carry the reader");
+      },
+      now: () => new Date("2026-12-08T23:50:00Z"),
+      log: () => {},
+    };
+    const item = await sephoraKuwaitSource.getProduct(
+      {
+        externalId: "P10061523",
+        sourceUrl: "https://www.sephora.me/kw-en/p/honey-gloss-ceramide-therapy-hair-mask/P10061523",
+      },
+      ctx,
+    );
+    expect(calls).toBe(2);
+    expect(item?.title).toBe("Honey Gloss Ceramide Therapy Hair Mask");
+    vi.unstubAllGlobals();
+  });
+
   it("reads the store's page through the reader when the browser is refused", async () => {
     headlessHtmlMock.mockResolvedValue({
       status: 403,
