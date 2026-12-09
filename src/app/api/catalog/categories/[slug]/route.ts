@@ -33,11 +33,16 @@ export async function GET(
   }
 
   try {
-    const category = await readCategory(catalogDb(), categorySlug, { now: new Date(), limit });
+    // The read answers the WHOLE category (the page's sorts, filters and facet
+    // counts need it); the API's own `limit` slices the served rows.
+    const category = await readCategory(catalogDb(), categorySlug, { now: new Date() });
     if (!category) {
       return NextResponse.json({ ok: false, error: "category not found" }, { status: 404 });
     }
-    return NextResponse.json({ ok: true, ...category }, { headers: { "cache-control": CACHE } });
+    return NextResponse.json(
+      { ok: true, ...category, products: category.products.slice(0, limit) },
+      { headers: { "cache-control": CACHE } },
+    );
   } catch (error) {
     return NextResponse.json(
       { ok: false, error: error instanceof Error ? error.message : String(error) },

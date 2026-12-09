@@ -11,7 +11,7 @@
  * stable id tiebreak (see each view module).
  */
 import { catalogDb } from "@/lib/catalog/db";
-import { CATEGORY_READ_LIMIT, buildCategoryView, parseCategoryParams } from "@/lib/category/view";
+import { buildCategoryView, parseCategoryParams } from "@/lib/category/view";
 import { readCategory } from "@/lib/catalog/categories-read";
 import { readDeals } from "@/lib/catalog/deals-read";
 import { DEALS_PAGE_SIZE, buildDealsView, parseDealsParams } from "@/lib/deals/view";
@@ -120,10 +120,7 @@ async function categoryBatch(sp: URLSearchParams, locale: Locale): Promise<Listi
   const page = sanitizePage(sp.get("page"));
   if (!slug) return { ...EMPTY, page, loadedThrough: page, pageSize: 24 };
   try {
-    const read = await readCategory(catalogDb(), slug, {
-      now: new Date(),
-      limit: CATEGORY_READ_LIMIT,
-    });
+    const read = await readCategory(catalogDb(), slug, { now: new Date() });
     if (!read) return { ...EMPTY, page, loadedThrough: page, pageSize: 24 };
     const view = buildCategoryView(read, { ...params, page }, locale, Date.now());
     return {

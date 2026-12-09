@@ -40,7 +40,7 @@ describe("category read shelf", () => {
 
   it("serves the shelf for repeat reads and drops it on reset", async () => {
     resetCategoryShelf();
-    const first = await readCategory(catalog.db, "phones", { now: NOW, limit: 100 });
+    const first = await readCategory(catalog.db, "phones", { now: NOW });
     expect(first?.products.length).toBe(1);
 
     // A second product lands after the first read. Inside the shelf window the
@@ -58,11 +58,11 @@ describe("category read shelf", () => {
         identities: [{ kind: "mpn", value: "ACME-B", scope: "global" }],
       }),
     );
-    const shelved = await readCategory(catalog.db, "phones", { now: NOW, limit: 100 });
+    const shelved = await readCategory(catalog.db, "phones", { now: NOW });
     expect(shelved?.products.length).toBe(1);
 
     resetCategoryShelf();
-    const fresh = await readCategory(catalog.db, "phones", { now: NOW, limit: 100 });
+    const fresh = await readCategory(catalog.db, "phones", { now: NOW });
     expect(fresh?.products.length).toBe(2);
   }, 60_000);
 });

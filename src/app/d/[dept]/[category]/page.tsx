@@ -7,11 +7,7 @@ import { CategoryFaq, CategoryGuide } from "@/components/category/CategoryGuide"
 import { CategoryStructuredData } from "@/components/category/CategoryStructuredData";
 import { catalogDb } from "@/lib/catalog/db";
 import { readCategory } from "@/lib/catalog/categories-read";
-import {
-  CATEGORY_READ_LIMIT,
-  buildCategoryView,
-  parseCategoryParams,
-} from "@/lib/category/view";
+import { buildCategoryView, parseCategoryParams } from "@/lib/category/view";
 import { isDepartmentCategory } from "@/lib/catalog/departments-read";
 import {
   departmentCategoryHref,
@@ -41,10 +37,7 @@ const loadCategory = cache(async (slug: string) => {
   // a catalog lets a read failure through: a database error is a retryable
   // 5xx, never "this category does not exist".
   if (!process.env.DATABASE_URL) return null;
-  return readCategory(catalogDb(), slug, {
-    now: new Date(),
-    limit: CATEGORY_READ_LIMIT,
-  });
+  return readCategory(catalogDb(), slug, { now: new Date() });
 });
 
 export async function generateMetadata({
