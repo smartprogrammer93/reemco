@@ -76,3 +76,32 @@ describe("home autocomplete — H-03", () => {
     expect(foldForSuggest("آيفون ١٧ برو")).toContain("17");
   });
 });
+
+/**
+ * A typo the catalog recognises is worth one suggestion — and a nonsense query
+ * must not be handed an invented "did you mean".
+ */
+describe("typo tolerance for the no-results state", () => {
+  it("recognises a near miss on a product word", () => {
+    const [first] = suggest("iphnoe", "en", 1);
+    expect(first?.query.toLowerCase()).toContain("iphone");
+  });
+
+  it("recognises a near miss on a brand", () => {
+    const [first] = suggest("samsnug", "en", 1);
+    expect(first?.query.toLowerCase()).toContain("samsung");
+  });
+
+  it("keeps a short query exact: two letters never fuzz onto a neighbour", () => {
+    // Only prefix/substring matches count at this length; a typo budget of 0
+    // keeps "tv" from landing on "Tefal".
+    const [first] = suggest("tv", "en", 1);
+    expect(first?.query.toLowerCase()).toContain("tv");
+  });
+
+  it("offers nothing for a keysmash", () => {
+    expect(suggest("xqzvbnk", "en", 1)).toEqual([]);
+    expect(suggest("asdfghjkl", "en", 1)).toEqual([]);
+    expect(suggest("glorbnak", "en", 1)).toEqual([]);
+  });
+});

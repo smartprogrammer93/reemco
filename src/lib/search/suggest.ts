@@ -218,6 +218,41 @@ function formsOf(entry: IndexEntry): string[] {
   return [entry.en, entry.ar, ...(entry.aliases ?? [])].map(foldForSuggest).filter(Boolean);
 }
 
+/** Levenshtein distance, bounded: stops as soon as it cannot fit `max`. */
+function editDistance(a: string, b: string, max: number): number {
+  if (Math.abs(a.length - b.length) > max) return max + 1;
+  let previous = Array.from({ length: b.length + 1 }, (_, index) => index);
+  for (let i = 1; i <= a.length; i += 1) {
+    const current = [i];
+    let rowBest = i;
+    for (let j = 1; j <= b.length; j += 1) {
+      const cost = a[i - 1] === b[j - 1] ? 0 : 1;
+      const value = Math.min(previous[j] + 1, current[j - 1] + 1, previous[j - 1] + cost);
+      current.push(value);
+      if (value < rowBest) rowBest = value;
+    }
+    if (rowBest > max) return max + 1;
+    previous = current;
+  }
+  return previous[b.length];
+}
+
+/**
+ * A typo the catalog recognises: "iphnoe" is "iphone" with two characters out
+ * of place. Only words in the query's own length band count, and only queries
+ * long enough that a one- or two-character slip is plausibly the same word
+ * ("tv" never fuzzes onto anything).
+ */
+function typoScore(query: string, form: string): number {
+  const budget = query.length >= 6 ? 2 : query.length >= 4 ? 1 : 0;
+  if (budget === 0) return 0;
+  for (const word of form.split(" ")) {
+    if (Math.abs(word.length - query.length) > budget) continue;
+    if (editDistance(query, word, budget) <= budget) return 60;
+  }
+  return 0;
+}
+
 /** 0 means "no match"; higher is a closer match. */
 function scoreForm(query: string, form: string): number {
   if (!form) return 0;
@@ -226,6 +261,10 @@ function scoreForm(query: string, form: string): number {
   // A word inside the form that starts with the query ("pro" in "iphone 17 pro").
   const words = form.split(" ");
   if (words.some((word) => word.startsWith(query))) return 72;
+  // A near miss on one word ("iphnoe" → "iphone"), so a typo can still reach
+  // the right product instead of an arbitrary shelf.
+  const typo = typoScore(query, form);
+  if (typo > 0) return typo;
   if (form.includes(query)) return 50;
   return 0;
 }

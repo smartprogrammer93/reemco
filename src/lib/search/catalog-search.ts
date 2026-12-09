@@ -492,14 +492,30 @@ function buildAttempts(
       });
     }
   }
-  attempts.push({
-    query: browseQuery(query),
-    retailerId: null,
-    shelf: null,
-    storeShelf: false,
-    label: "browse",
-    department,
-  });
+  // A query with no searchable words is a browse: an empty `/results`, or a
+  // department scope with no text. The catalogue's most-viewed products ARE
+  // the answer there.
+  //
+  // A DEPARTMENT-scoped query keeps that shelf too: the shopper explicitly
+  // narrowed to one department, so "samsung" inside Grocery answers with the
+  // department's own catalogue (never another department's rows) under a
+  // banner that says the scope.
+  //
+  // An UNSCOPED query with words that matched nothing must NOT fall back to
+  // the global shelf: it paints products the shopper never asked for and calls
+  // them matches ("xqzvbnk" answered 200 products). It answers zero, and the
+  // page shows the no-results state with a spelling suggestion and department
+  // chips.
+  if (query.tsquery.length === 0 || department !== null) {
+    attempts.push({
+      query: browseQuery(query),
+      retailerId: null,
+      shelf: null,
+      storeShelf: false,
+      label: "browse",
+      department,
+    });
+  }
   return attempts;
 }
 
