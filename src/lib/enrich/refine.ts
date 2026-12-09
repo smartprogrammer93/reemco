@@ -59,7 +59,7 @@ const FASHION: readonly RefineRule[] = [
   rule("shoes", /\b(shoes?|sneakers?|trainers?|sandals?|boots?|heels?|flats?|loafers?|slippers?|flip flops?|slip[ -]?ons?|espadrilles?|pumps?|mules?|wedges?|ballerinas?|brogues?|oxfords?)\b|حذاء/i, /\b(pump sprays?|water pumps?|air pumps?|fuel pumps?|sump pumps?)\b/i),
   rule("bags", /\b(bags?|handbags?|purses?|clutches?|totes?|backpacks?|rucksacks?|duffels?|messenger bags?|luggage|suitcases?|trolleys?|wallets?)\b|حقيبة/i),
   rule("watches-jewellery", /\b(jewellery|jewelry|earrings?|necklaces?|bracelets?|rings?|watch(?:es)?|body jewellery)\b|ساعة|سوار|قلادة/i),
-  rule("fashion-kids", /\b(kids?|boys?|girls?|childrens?|baby|infant|toddler)\b/i),
+  rule("fashion-kids", /\b(kids?|boys?|girls?|childrens?|baby|infant|toddler|youth|juniors?)\b/i),
   rule("fashion-men", /\b(mens?|men|gentlemen|gents)\b/i),
   rule("fashion-women", /\b(womens?|women|ladies|lady|dress(?:es)?|skirts?|blouses?|abayas?|jalibiyas?|jalabiyas?|lingerie|sleepwear|jumpsuits?|playsuits?|t shirts?|tshirts?|tops?|tanks?|tank tops?|shirts?|blouses?|pants?|trousers?|jeans|shorts?|jackets?|coats?|sweaters?|knitwear|hoodies?|sweatshirts?|leggings?|socks?|tights?|underwear|swimwear|sportswear)\b/i),
 ];
@@ -77,7 +77,7 @@ const GROCERY: readonly RefineRule[] = [
   rule("baby-food", /\b(baby food|baby cereal|baby milk|infant formula|follow.?on formula|growing up formula|toddler milk)\b/i),
   rule("drinks", /\b(water|mineral water|juices?|soft drinks?|cola|pepsi|sprite|fanta|energy drinks?|iced tea|coffee|nescafe|nespresso capsules?|drink mixes?)\b|ماء|عصير|قهوة/i, /\b(candy|jelly|jellies|gummy|gummies|sweets?)\b/i),
   rule("snacks", /\b(chips|crisps|biscuits?|cookies?|cand(y|ies)|chocolates?|sweets?|toffee|toffees|fudge|brownies?|popcorn|nuts|dried fruits?|snack bars?|wafer|wafers|truffles?|nougat|candy|gum|jellies|jelly)\b|شوكولاتة/i),
-  rule("fresh", /\b(milk|cheese|yogurt|yoghurt|labneh|cream|butter|eggs?|chicken|meat|beef|lamb|mutton|fish|seafood|shrimp|prawns|fruits?|vegetables?|produce|salad|bread|bakery|buns|pastries?|frozen|ice cream|dates)\b|حليب|جبن|بيض|لحم|دجاج|سمك|فواكه|خضار|تمر/i, /\b(coconut milk|milk powder|milk tea|milk chocolate|milkshake|condensed milk|evaporated milk|milk drink|chips|crisps|rings|puffs|popcorn|snack|biscuits?|cookies?|noodles?|pasta|soup|sauce|flavou?r)\b/i),
+  rule("fresh", /\b(milk|cheese|yogurt|yoghurt|labneh|cream|butter|eggs?|chicken|meat|beef|lamb|mutton|fish|seafood|shrimp|prawns|fruits?|vegetables?|produce|salad|bread|bakery|buns|pastries?|frozen|ice cream|dates)\b|حليب|جبن|بيض|لحم|دجاج|سمك|فواكه|خضار|تمر/i, /\b(coconut milk|milk powder|milk tea|milk chocolate|milkshake|condensed milk|evaporated milk|milk drink|chips|crisps|rings|puffs|popcorn|snack|biscuits?|cookies?|noodles?|pasta|soup|sauce|flavou?r|drink|juice|beverage|cleaning|cleaners?)\b/i),
   rule("pantry", /\b(tea bags?|tea|rice|basmati|pasta|noodles?|oils?|olive oil|flour|sugar|salt|spices?|spice|masala|turmeric|paprika|cumin|cardamom|cinnamon|sumac|zaatar|saffron|sauces?|seasonings?|ketchup|mayonnaise|honey|jam|vinegar|molasses|syrup|canned|canned food|beans|lentils|pulses|grains|cereals?|breakfast|corn flakes|oats|peanut butter|spreads?|condiments)\b|أرز|زيت|طحين|سكر/i),
 ];
 

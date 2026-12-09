@@ -69,6 +69,11 @@ const TITLE_RULES: readonly TitleRule[] = [
     pattern: /\b(bp monitor|blood pressure monitor|glucose monitor|heart rate monitor|oximeter|pulse oximeter)\b/i,
   },
   {
+    slug: "tablets",
+    pattern: /\b(ipads?|tablets?|galaxy tabs?|matepads?|tab [a-z]?\d+)\b|تابلت/i,
+    exclude: /\b(sweeteners?|stevia|multivitamins?|vitamins?|supplements?)\b|\b\d+\s?(?:tablets?|capsules?)\b|\bmg\b/i,
+  },
+  {
     slug: "laptops",
     pattern: /\b(laptop|macbook|mac mini|mac studio|mac pro|chromebook|imac|desktop computer|all in one pc|ipads?|tablet pc|android tablets?|galaxy tabs?|lenovo tabs?|matepad|tab [a-z]?\d+)\b|لابتوب|حاسوب/i,
     // A paper notebook is stationery, not a portable computer; a laptop
@@ -100,7 +105,7 @@ const TITLE_RULES: readonly TitleRule[] = [
   {
     slug: "appliances",
     pattern: /\b(microwave|oven|dishwasher|vacuum|pressure washers?|power washers?|blender|juicers?|juice extractors?|extractors?|kettle(?!\s*cooked)|toaster|coffee machine|coffee makers?|coffee brewers?|brewers?|espresso machine|air conditioner|air conditioning|electric fan|fans?|air purifier|heater|humidifier|water dispenser|water cooler|stove|cooker|range hood|iron|food processor|grinder|grinders|mincers?|meat grinders?|choppers?|slicers?|ice makers?|ice machines?|air filters?|air pumps?|electric air pumps?|hepa|hair dryers?|hair stylers?|hair straighteners?|straightners?|robovac|robot vacuums?|sewing machine)\b|مكنسة|خلاط|فرن|ميكروويف|مكواة|صحون/i,
-    exclude: /\b(gummies?|tablets?|capsules?|softgels?|supplements?|oven (?:dish|dishes|tray|trays|pan|pans|glove|gloves|mitt|mitts)|spices?|spice blend|seasoning|chips?|crisps?|containers?|lids?|microwave safe|cheese slicers?|case fans?|pc fans?|cpu fans?|cooling fans?|rgb fans?|chassis fans?|\d+\s?mm fans?)\b/i,
+    exclude: /\b(gummies?|tablets?|capsules?|softgels?|supplements?|oven (?:dish|dishes|tray|trays|pan|pans|glove|gloves|mitt|mitts)|spices?|spice blend|seasoning|salt|chips?|crisps?|containers?|lids?|microwave safe|cheese slicers?|case fans?|pc fans?|cpu fans?|cooling fans?|rgb fans?|chassis fans?|\d+\s?mm fans?)\b/i,
   },
   {
     slug: "pharmacy",
@@ -148,7 +153,7 @@ const TITLE_RULES: readonly TitleRule[] = [
   { slug: "lighting", pattern: /\b(lightings?|lamps?|bulbs?|light switch(?:es)?|switch(?:es)?|sockets?|led strips?|light strips?|string lights?|nightlights?|flashlights?|torches?|work lights?)\b|مصباح/i, exclude: /\b(ambient lighting|lighting edit|lighting palette)\b/i },
   { slug: "tools-diy", pattern: /\b(tools?|tool kits?|drills?|screwdrivers?|hammers?|wrenches?|pliers?|tape measures?|ladders?|saws?|multimeters?|voltage testers?)\b/i },
   { slug: "home-decor", pattern: /\b(decor|decoration|rugs?|carpets?|candles?|vases?|mirrors?|frames?|curtains?|blinds?|wall ?art|art prints?|wallpaper|air fresheners?|diffusers?|essential oils?|fragrance oils?|incense)\b|سجادة|ستائر/i, exclude: /\b(baby oils?|massage oils?)\b/i },
-  { slug: "household", pattern: /\b(detergents?|washing powder|laundry (?:liquid|powder|care)|fabric (?:softener|conditioner)|dishwashing|washing up|dish soap|bleach|disinfectants?|cleaners?|surface cleaner|glass cleaner|mops?|brooms?|tissues?|toilet paper|kitchen roll|foil|cling film|wraps?|bin bags?|garbage bags?|insect killers?|floor wax|floor polish|floor cleaner|cleaning wipes?|surface wipes?|car care)\b|منظف/i, exclude: /\b(tea bags?|tea|coffee|chocolate|cereal|snack|biscuits?|multigrain|tortilla|bread|baby wipes)\b/i },
+  { slug: "household", pattern: /\b(detergents?|washing powder|laundry (?:liquid|powder|care)|fabric (?:softener|conditioner)|dishwashing|washing up|dish soap|bleach|disinfectants?|cleaners?|surface cleaner|glass cleaner|mops?|brooms?|tissues?|toilet paper|kitchen roll|foil|cling film|wraps?|bin bags?|garbage bags?|insect killers?|floor wax|floor polish|floor cleaner|cleaning wipes?|surface wipes?|car care)\b|منظف/i, exclude: /\b(tea bags?|tea|coffee|chocolate|cereal|snack|biscuits?|multigrain|tortilla|bread|baby wipes|sunglasses?|sunglass|wrap round)\b/i },
   {
     slug: "watches-jewellery",
     pattern: /\b(sunglasses?|sunglass|eyewear)\b/i,
@@ -166,6 +171,10 @@ const TITLE_RULES: readonly TitleRule[] = [
     // Caramel/maple syrup is food, not medicine; a dishwasher capsule is
     // cleaning, not a supplement.
     exclude: /\b(caramel|maple|golden|chocolate|strawberry|raspberry|vanilla|rose|simple|fruit|lemon|orange|mint|ginger|berry|blueberry|passion|peach|mango|pineapple|coconut|hazelnut|almond|coffee|cola|gingerbread|pumpkin|banana|grape|apple|cranberry|pomegranate|hibiscus|lavender)\b.*\bsyrup\b|\b(dishwashers?|washing|laundry|bbq|kitchen|cooking|meat|oven|grill|body wash|shampoo|conditioner|lotion|body cream|hand cream|face wash|toast|bread)\b/i,
+  },
+  {
+    slug: "personal-care",
+    pattern: /\b(massagers?|massage guns?|shoulder (?:and|&) neck massagers?)\b/i,
   },
   {
     slug: "electronics-accessories",
