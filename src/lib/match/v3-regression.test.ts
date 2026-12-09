@@ -269,6 +269,7 @@ describe("catalog rebuild", () => {
       connectivity_mix: 0,
       edition_mix: 0,
       shade_mix: 0,
+      family_mix: 0,
     });
     expect(await integrityViolations(db)).toEqual({
       capacity_mix: 0,
@@ -284,6 +285,7 @@ describe("catalog rebuild", () => {
       connectivity_mix: 0,
       edition_mix: 0,
       shade_mix: 0,
+      family_mix: 0,
     });
     expect(report.items).toBe(2);
   });
@@ -456,6 +458,7 @@ describe("live over-merges", () => {
       connectivity_mix: 0,
       edition_mix: 0,
       shade_mix: 0,
+      family_mix: 0,
     });
   });
 
@@ -514,6 +517,7 @@ describe("live over-merges", () => {
       connectivity_mix: 1,
       edition_mix: 1,
       shade_mix: 1,
+      family_mix: 0,
     });
     expect((await splitAxisMixes(db, {})).moved).toBeGreaterThan(0);
     expect(await integrityViolations(db)).toEqual({
@@ -530,6 +534,7 @@ describe("live over-merges", () => {
       connectivity_mix: 0,
       edition_mix: 0,
       shade_mix: 0,
+      family_mix: 0,
     });
   });
 
@@ -583,6 +588,7 @@ describe("live over-merges", () => {
       connectivity_mix: 0,
       edition_mix: 0,
       shade_mix: 0,
+      family_mix: 0,
     };
     expect(report.violations).toEqual(zero);
     expect(await integrityViolations(db)).toEqual(zero);
@@ -668,4 +674,18 @@ describe("stored axis evidence", () => {
       "select count(*)::int as n from product_identities where kind = 'model' and normalized = '180X200'",
     );
     expect(rows[0]?.n).toBe(0);
+  });
+
+  it("splits a card that absorbed another model line", async () => {
+    const bedItem = raw("Anasa King Bed - 180x200 cm");
+    const mattress = await store(quadraId, raw("Comfort Sleep King Foam and Bonnell Spring Mattress - 180x200 cm"));
+    await store(blinkId, bedItem);
+    await db.query("update offers set product_id = $1 where retailer_id = $2 and external_id = $3", [
+      mattress.productId,
+      blinkId,
+      bedItem.externalId,
+    ]);
+    expect((await integrityViolations(db)).family_mix).toBe(1);
+    expect((await splitAxisMixes(db, {})).moved).toBeGreaterThan(0);
+    expect((await integrityViolations(db)).family_mix).toBe(0);
   });

@@ -180,7 +180,7 @@ export async function mergeTitleTwins(
     const axisCompatible = (aId: string, bId: string): boolean => {
       const a = axesByProduct.get(aId) ?? {};
       const b = axesByProduct.get(bId) ?? {};
-      for (const key of ["capacity", "storage", "model", "screen", "pack", "bundle", "job", "count", "vendor", "stage", "connectivity", "edition", "shade"]) {
+      for (const key of ["capacity", "storage", "model", "screen", "pack", "bundle", "job", "count", "vendor", "stage", "connectivity", "edition", "shade", "family"]) {
         if (new Set([...(a[key] ?? []), ...(b[key] ?? [])]).size > 1) return false;
       }
       return true;

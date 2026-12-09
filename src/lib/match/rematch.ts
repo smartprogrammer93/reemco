@@ -32,7 +32,7 @@ import { createProduct, resolveCatalogProduct, writeAlias } from "@/lib/match/re
 import { titleAliasKey } from "./normalize";
 
 /** Bump when the join rules change in a way that must re-resolve the catalog. */
-export const MATCHER_VERSION = 11;
+export const MATCHER_VERSION = 12;
 
 const STATE_ID = "catalog";
 /** Small batches: the catalog database is capped at 2 CPUs, and a chunk must
@@ -109,6 +109,8 @@ interface IntegrityCounts {
   edition_mix: number;
   /** Products holding two shade/model decimals of one line. */
   shade_mix: number;
+  /** Products whose offers name different families. */
+  family_mix: number;
 }
 
 interface StateRow {
@@ -253,7 +255,12 @@ export async function integrityViolations(db: CatalogDb): Promise<IntegrityCount
           select product_id from offers
            group by product_id
           having count(distinct nullif(axes->>'shade', '')) > 1
-        ) x) as shade_mix`,
+        ) x) as shade_mix,
+       (select count(*)::int from (
+          select product_id from offers
+           group by product_id
+          having count(distinct nullif(axes->>'family', '')) > 1
+        ) x) as family_mix`,
   );
   return rows[0];
 }
@@ -503,7 +510,7 @@ interface OfferAxisRow {
 }
 
 function axisTuple(axes: Record<string, unknown>): string {
-  return ["capacity", "storage", "model", "screen", "pack", "bundle", "job", "count", "vendor", "stage", "connectivity", "edition", "shade"]
+  return ["capacity", "storage", "model", "screen", "pack", "bundle", "job", "count", "vendor", "stage", "connectivity", "edition", "shade", "family"]
     .map((key) => String(axes[key] ?? ""))
     .join("|");
 }
@@ -514,7 +521,7 @@ const RESTAMP_STATE_ID = "axis-restamp";
 /** Bump when the axis parser changes in a way that must reach stored offers.
  *  It is deliberately independent of MATCHER_VERSION: a parser fix re-stamps
  *  the evidence without forcing a whole catalog re-resolution. */
-const AXIS_PARSER_VERSION = 11;
+const AXIS_PARSER_VERSION = 12;
 
 /**
  * Re-stamp the stored axis evidence from each offer's own raw payload.
@@ -641,6 +648,7 @@ export async function splitAxisMixes(
            or count(distinct nullif(axes->>'connectivity', '')) > 1
            or count(distinct nullif(axes->>'edition', '')) > 1
            or count(distinct nullif(axes->>'shade', '')) > 1
+           or count(distinct nullif(axes->>'family', '')) > 1
         limit 400`,
     );
     if (violating.length === 0) break;
