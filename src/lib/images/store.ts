@@ -762,16 +762,31 @@ export interface ImageBatchResult {
 export async function claimPendingImages(
   db: CatalogDb,
   batchSize: number,
+  weights?: Readonly<Record<string, number>>,
 ): Promise<PendingImageRow[]> {
   const perRetailer = Math.max(2, Math.ceil(batchSize / 6));
+  // A store that declared its photo concurrency has that many slots it can
+  // keep busy, and a store with a huge backlog should fill them instead of
+  // taking the same flat share as a store with a handful of rows. The claim
+  // gives each store up to eight times its declared slots and orders the batch
+  // by that weight, so Boutiqaat's 36k backlog is not paced to a handful of
+  // photos per batch while its browser slots sit idle.
+  const weightMap = JSON.stringify(weights ?? {});
   const { rows: uncovered } = await db.query<{ id: string }>(
-    `select id from (
-       select i.id, i.created_at,
+    `with quota as (
+       select r.id as retailer_id,
+              greatest($3, coalesce((($4::jsonb) ->> r.slug)::int, 0) * 8) as weight,
+              coalesce((($4::jsonb) ->> r.slug)::int, 1) as share
+         from retailers r
+     ),
+     ranked as (
+       select i.id, i.created_at, q.weight, q.share,
               row_number() over (
                 partition by i.retailer_id
                 order by i.attempts asc, i.created_at asc
               ) as rn
          from images i
+         join quota q on q.retailer_id = i.retailer_id
         where i.status = 'pending'
           and i.position = 0
           and (i.claimed_at is null or i.claimed_at < now() - ($2 || ' minutes')::interval)
@@ -779,11 +794,12 @@ export async function claimPendingImages(
                 select 1 from images s
                  where s.product_id = i.product_id and s.status = 'stored'
               )
-     ) ranked
-     where rn <= $3
-     order by rn asc, created_at asc
-     limit $1`,
-    [batchSize, String(IMAGE_CLAIM_LEASE_MINUTES), perRetailer],
+     )
+     select id from ranked
+      where rn <= weight
+      order by rn::float / share asc, created_at asc
+      limit $1`,
+    [batchSize, String(IMAGE_CLAIM_LEASE_MINUTES), perRetailer, weightMap],
   );
   const ids = uncovered.map((row) => row.id);
   if (ids.length < batchSize) {
@@ -861,7 +877,7 @@ export async function processPendingImages(
 ): Promise<ImageBatchResult> {
   const batchSize = options.batchSize ?? 200;
   const concurrency = Math.max(1, Math.min(options.concurrency ?? 6, batchSize));
-  const rows = await claimPendingImages(db, batchSize);
+  const rows = await claimPendingImages(db, batchSize, options.imageConcurrency);
   const result: ImageBatchResult = {
     claimed: rows.length,
     stored: 0,
