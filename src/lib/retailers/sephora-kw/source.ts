@@ -25,15 +25,24 @@ const POLITENESS = resolvePoliteness({
   minGapMs: 3000,
 });
 
-const HEADLESS_OPTIONS = { store: "sephora-kw", egress: "kw" } as const;
+const HEADLESS_OPTIONS = { store: "sephora-kw", egress: "kw", waitForJsonLdType: "Product" } as const;
 const SITEMAP_HEADERS: Record<string, string> = { "user-agent": BROWSER_UA, accept: "application/xml,text/xml;q=0.9,*/*;q=0.8" };
 
 async function readPage(ctx: IngestContext, url: string): Promise<RawProduct | null> {
   const page = await headlessHtml(url, POLITENESS, HEADLESS_OPTIONS);
+  // The page's JSON-LD arrives late in a multi-MB stream; the browser tier
+  // waits for the Product record before it hands the document over. A served
+  // page with no record is a real answer; a 4xx status is the edge refusing
+  // the request, and it must not read as an empty catalog.
+  const item = parseSephoraProductPage(page.html, page.finalUrl || url, ctx.now());
+  if (item) return item;
+  if (page.status >= 400) {
+    throw new Error(`Sephora ${url} answered HTTP ${page.status} (${page.html.length} B)`);
+  }
   if (isBlockedPage(page.html)) {
     throw new Error(`Sephora ${url} answered a block page (HTTP ${page.status})`);
   }
-  return parseSephoraProductPage(page.html, page.finalUrl || url, ctx.now());
+  return null;
 }
 
 /** The Kuwait product sitemaps the store's index publishes. */
@@ -132,9 +141,10 @@ export const sephoraKuwaitSource: RetailerSource = {
       read += 1;
       if (!item) {
         // A served page with no schema.org Product record is a parser gap, not
-        // a block; five in a row name it instead of reporting an empty shop.
+        // a block; a long run of them names it instead of reporting an empty
+        // shop. Twenty, not five: a sitemap head can list retired SKUs.
         consecutiveEmpty += 1;
-        if (consecutiveEmpty >= 5) throw new Error(`Sephora ${url} carried no schema.org Product record`);
+        if (consecutiveEmpty >= 20) throw new Error(`Sephora ${url} carried no schema.org Product record`);
         continue;
       }
       consecutiveEmpty = 0;

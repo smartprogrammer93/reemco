@@ -85,6 +85,13 @@ export interface HeadlessOptions {
   store?: string;
   /** The store opts into the Kuwait egress; the browser gets a proxied context. */
   egress?: "kw";
+  /**
+   * A schema.org type to wait for before the document is read. A Next.js page
+   * streams its JSON-LD near the end of a multi-MB body, so a settle that only
+   * checks the document length reads a partial DOM with no record. Bounded by
+   * the same settle budget; a page that never carries one is still returned.
+   */
+  waitForJsonLdType?: string;
 }
 
 type BrowserLike = {
@@ -499,6 +506,31 @@ async function settle(page: PageLike, shellGiveUpMs = SETTLE_BUDGET_MS): Promise
   }
 }
 
+/**
+ * Wait for a schema.org record the page streams near the end of its body.
+ * A Next.js page can be multi-MB and its JSON-LD arrives late in the stream;
+ * a settle that only checks the document length reads a partial DOM. A block
+ * or challenge shell (under 4 KB) carries no record, so it is not waited on.
+ */
+async function waitForJsonLd(page: PageLike, type: string): Promise<void> {
+  const deadline = Date.now() + SETTLE_BUDGET_MS;
+  while (Date.now() < deadline) {
+    const state = await page
+      .evaluate((wanted) => {
+        const pattern = new RegExp(`"@type"\\s*:\\s*"${wanted}"`);
+        const scripts = Array.from(document.querySelectorAll('script[type="application/ld+json"]'));
+        return {
+          length: document.documentElement ? document.documentElement.outerHTML.length : 0,
+          found: scripts.some((script) => pattern.test(script.textContent ?? "")),
+        };
+      }, type)
+      .catch(() => null);
+    if (state?.found) return;
+    if (state && state.length < 4_000) return;
+    await sleep(750);
+  }
+}
+
 /** Close and forget one store's context, leaving other stores' pages alone. */
 async function resetStoreContext(store: string, egress?: "kw"): Promise<void> {
   const key = `${store}:${egress ?? "direct"}`;
@@ -533,6 +565,7 @@ async function fetchWithBrowser(url: string, options: HeadlessOptions): Promise<
     // A challenge shell is recognised quickly (SHELL_GIVE_UP_MS); a real page
     // returns as soon as it has painted.
     await settle(page, SHELL_GIVE_UP_MS);
+    if (options.waitForJsonLdType) await waitForJsonLd(page, options.waitForJsonLdType);
     let html = await readDocument(page);
     // A challenge shell is re-navigated once with the clearance cookie the
     // browser just earned, instead of being read as the page.
@@ -540,6 +573,7 @@ async function fetchWithBrowser(url: string, options: HeadlessOptions): Promise<
     if (isShell(title, html.length)) {
       await page.goto(url, { waitUntil: "commit", timeout: NAVIGATION_TIMEOUT_MS }).catch(() => null);
       await settle(page, SHELL_GIVE_UP_MS * 2);
+      if (options.waitForJsonLdType) await waitForJsonLd(page, options.waitForJsonLdType);
       html = await readDocument(page);
     }
     // A persisted clearance cookie can be worse than none: an edge that issued
@@ -552,6 +586,7 @@ async function fetchWithBrowser(url: string, options: HeadlessOptions): Promise<
       await shared.context.clearCookies().catch(() => {});
       await page.goto(url, { waitUntil: "commit", timeout: NAVIGATION_TIMEOUT_MS }).catch(() => null);
       await settle(page, SHELL_GIVE_UP_MS * 2);
+      if (options.waitForJsonLdType) await waitForJsonLd(page, options.waitForJsonLdType);
       html = await readDocument(page);
     }
     const finalUrl = page.url();

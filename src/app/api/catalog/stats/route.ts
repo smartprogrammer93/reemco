@@ -138,10 +138,17 @@ async function computeCatalogStats() {
         order by run.started_at desc
         limit 100`,
     );
-    // The queue the worker is draining: what is queued or running, when it is
-    // due, and its last error. A lane that never runs is indistinguishable
-    // from a lane that runs and stores nothing in `recent_runs`; this is the
-    // readout that tells them apart.
+    // The queue the worker is draining: what is queued or running (in the
+    // order claimJob takes it), the totals by status, and the recent failures
+    // with their reason. A lane that never runs is indistinguishable from one
+    // that runs and stores nothing in `recent_runs`; this readout tells them
+    // apart, including a job that keeps failing before it can start a run.
+    const queueSummary = await db.query<{ status: string; kind: string; jobs: number }>(
+      `select j.status, j.kind, count(*)::int as jobs
+         from ingest_jobs j
+        group by j.status, j.kind
+        order by j.status, j.kind`,
+    );
     const queue = await db.query<{
       retailer: string;
       kind: string;
@@ -154,8 +161,24 @@ async function computeCatalogStats() {
          from ingest_jobs j
          join retailers r on r.id = j.retailer_id
         where j.status in ('queued', 'running')
-        order by j.run_after
-        limit 100`,
+        order by case j.kind when 'full' then 0 when 'delta' then 1 else 2 end,
+                 case j.status when 'running' then 0 else 1 end,
+                 j.run_after
+        limit 40`,
+    );
+    const failedJobs = await db.query<{
+      retailer: string;
+      kind: string;
+      attempts: number;
+      last_error: string | null;
+      updated_at: Date | string;
+    }>(
+      `select r.slug as retailer, j.kind, j.attempts, j.last_error, j.updated_at
+         from ingest_jobs j
+         join retailers r on r.id = j.retailer_id
+        where j.status = 'failed'
+        order by j.updated_at desc
+        limit 20`,
     );
     // Per-store proof: how much each retailer has in the catalog, whether
     // every offer still has an image, and how many offers carry an identity.
@@ -353,11 +376,14 @@ async function computeCatalogStats() {
         non_ok_24h: nonOk.rows,
       },
       queue: {
-        queued: queue.rows.filter((row) => row.status === "queued").length,
-        running: queue.rows.filter((row) => row.status === "running").length,
+        summary: queueSummary.rows,
         jobs: queue.rows.map((row) => ({
           ...row,
           run_after: row.run_after instanceof Date ? row.run_after.toISOString() : row.run_after,
+        })),
+        failed: failedJobs.rows.map((row) => ({
+          ...row,
+          updated_at: row.updated_at instanceof Date ? row.updated_at.toISOString() : row.updated_at,
         })),
       },
       matcher: matcher ? { version: matcher.version, report: matcher.report } : null,
