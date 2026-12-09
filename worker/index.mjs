@@ -444,6 +444,54 @@ async function main() {
     return;
   }
 
+  let stopping = false;
+  // The sweep reads this between items and the fetcher reads it in flight, so
+  // a deploy restart ends the run as partial and requeues the job at once,
+  // instead of the replacement process waiting out a 30-minute stale lock.
+  const shutdown = new AbortController();
+  const stop = (signal) => {
+    log("worker-stopping", { signal });
+    stopping = true;
+    shutdown.abort();
+  };
+  process.on("SIGTERM", () => stop("SIGTERM"));
+  process.on("SIGINT", () => stop("SIGINT"));
+
+  // P1.6 — the image job runs CONCURRENTLY with the ingest queue, not after
+  // it. It also starts BEFORE the catalog rebuild and the clearance solve: a
+  // deploy that restarts this worker costs a minute or more of startup, and a
+  // box that redeploys every few minutes would otherwise spend most of each
+  // life before the first photo is claimed. Each iteration stores one bounded
+  // batch; an empty queue sleeps instead of spinning.
+  let imageCookies = {};
+  const imageState = { stored: 0, pending: 0, failed: 0, blocked: 0, requeued: 0 };
+  let lastRequeue = 0;
+  const imageTask = (async () => {
+    while (!stopping) {
+      try {
+        if (Date.now() - lastRequeue >= IMAGE_REQUEUE_EVERY_MS) {
+          lastRequeue = Date.now();
+          const transient = await requeueTransientImageFailures(db, { max: 20000 });
+          const stale = await requeueStaleImageFailures(db, { max: 20000, minAgeMinutes: IMAGE_REQUEUE_AGE_MINUTES });
+          imageCookies = await imageClearanceCookies(db, sources);
+          imageState.requeued += transient + stale;
+          log("images-requeued", { transient, stale });
+        }
+        const result = await drainImages(db, 1, imageAliases, imageRewrites, imageRefererMap, imageCookies, imageEgressMap, imageConcurrencyMap, imageFetchMap);
+        imageState.stored = result.stored;
+        imageState.pending = result.pending;
+        imageState.failed = result.failed;
+        imageState.blocked = result.blocked;
+        if (result.claimed === 0) {
+          await new Promise((resolve) => setTimeout(resolve, IDLE_POLL_MS));
+        }
+      } catch (err) {
+        log("images-error", { error: String((err && err.stack) || err) });
+        await new Promise((resolve) => setTimeout(resolve, IDLE_POLL_MS));
+      }
+    }
+  })();
+
   // REEA-1845 — the per-product aggregates are derived, and a worker start is
   // the point where the catalog's rules may have changed under them (the price
   // rules above, a new matcher version). Rebuild them before the ingest loop:
@@ -466,7 +514,7 @@ async function main() {
   // A deploy kills the previous worker mid-batch; its 15-minute claim leases
   // would keep the queue locked through every following restart.
   log("image-claims-released", { rows: await releaseOrphanedImageClaims(db) });
-  let imageCookies = await imageClearanceCookies(db, sources);
+  imageCookies = await imageClearanceCookies(db, sources);
   // This process is the only long-running ingest worker, so a `running` run or
   // job here was left by a killed predecessor. Close the run as partial so
   // /admin/ingest shows a finished run with its counters instead of one frozen
@@ -475,19 +523,6 @@ async function main() {
   log("orphaned-jobs-released", { jobs: await releaseOrphanedJobs(db) });
   const sender = alertSender();
   heartbeat({ state: "idle" });
-
-  let stopping = false;
-  // The sweep reads this between items and the fetcher reads it in flight, so
-  // a deploy restart ends the run as partial and requeues the job at once,
-  // instead of the replacement process waiting out a 30-minute stale lock.
-  const shutdown = new AbortController();
-  const stop = (signal) => {
-    log("worker-stopping", { signal });
-    stopping = true;
-    shutdown.abort();
-  };
-  process.on("SIGTERM", () => stop("SIGTERM"));
-  process.on("SIGINT", () => stop("SIGINT"));
 
   // Matcher — re-resolve the whole stored catalog once per matcher version.
   // It runs CONCURRENTLY with ingest, like the image and enrichment tasks: a
@@ -547,40 +582,6 @@ async function main() {
   // every claimed job started a fresh budget and a queue of refresh jobs burst
   // straight through the retailer's rate limit.
   const fetchers = new Map();
-
-  // P1.6 — the image job runs CONCURRENTLY with the ingest queue, not after
-  // it. A full sweep (Xcite/Eureka/Best sitemaps, Next Store headless) can hold
-  // runDueJobs for tens of minutes, and a sequential drain left the image
-  // queue frozen for that whole time (measured: stored count flat for 40 min
-  // while a full sweep ran). Each iteration stores one bounded batch; an empty
-  // queue sleeps instead of spinning.
-  const imageState = { stored: 0, pending: 0, failed: 0, blocked: 0, requeued: 0 };
-  let lastRequeue = 0;
-  const imageTask = (async () => {
-    while (!stopping) {
-      try {
-        if (Date.now() - lastRequeue >= IMAGE_REQUEUE_EVERY_MS) {
-          lastRequeue = Date.now();
-          const transient = await requeueTransientImageFailures(db, { max: 20000 });
-          const stale = await requeueStaleImageFailures(db, { max: 20000, minAgeMinutes: IMAGE_REQUEUE_AGE_MINUTES });
-          imageCookies = await imageClearanceCookies(db, sources);
-          imageState.requeued += transient + stale;
-          log("images-requeued", { transient, stale });
-        }
-        const result = await drainImages(db, 1, imageAliases, imageRewrites, imageRefererMap, imageCookies, imageEgressMap, imageConcurrencyMap, imageFetchMap);
-        imageState.stored = result.stored;
-        imageState.pending = result.pending;
-        imageState.failed = result.failed;
-        imageState.blocked = result.blocked;
-        if (result.claimed === 0) {
-          await new Promise((resolve) => setTimeout(resolve, IDLE_POLL_MS));
-        }
-      } catch (err) {
-        log("images-error", { error: String((err && err.stack) || err) });
-        await new Promise((resolve) => setTimeout(resolve, IDLE_POLL_MS));
-      }
-    }
-  })();
 
   // R2.2 — catalog enrichment runs CONCURRENTLY with ingest, one bounded
   // batch at a time, so a full catalog sweep is not held behind it. The rules
