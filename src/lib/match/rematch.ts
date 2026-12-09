@@ -438,6 +438,10 @@ function axisTuple(axes: Record<string, unknown>): string {
 /** The one-time re-stamp marker row in `matcher_state` (a sibling of the
  *  catalog row, so it cannot disturb the rebuild's own state). */
 const RESTAMP_STATE_ID = "axis-restamp";
+/** Bump when the axis parser changes in a way that must reach stored offers.
+ *  It is deliberately independent of MATCHER_VERSION: a parser fix re-stamps
+ *  the evidence without forcing a whole catalog re-resolution. */
+const AXIS_PARSER_VERSION = 8;
 
 /**
  * Re-stamp the stored axis evidence from each offer's own raw payload.
@@ -463,7 +467,7 @@ export async function restampOfferAxes(
     "select version, report from matcher_state where id = $1",
     [RESTAMP_STATE_ID],
   );
-  if ((marker[0]?.version ?? 0) >= MATCHER_VERSION) return { scanned: 0, updated: 0 };
+  if ((marker[0]?.version ?? 0) >= AXIS_PARSER_VERSION) return { scanned: 0, updated: 0 };
   let scanned = marker[0]?.report?.scanned ?? 0;
   let updated = marker[0]?.report?.updated ?? 0;
   // Forward cursor on the primary key, persisted between deploys: a batch that
@@ -520,7 +524,7 @@ export async function restampOfferAxes(
        values ($1, $2, now(), $3::jsonb)
        on conflict (id) do update
          set version = excluded.version, ran_at = now(), report = excluded.report`,
-      [RESTAMP_STATE_ID, MATCHER_VERSION, JSON.stringify({ scanned, updated })],
+      [RESTAMP_STATE_ID, AXIS_PARSER_VERSION, JSON.stringify({ scanned, updated })],
     );
     if (updated > 0) log("axis-restamp-done", { scanned, updated });
   }
@@ -543,7 +547,10 @@ export async function splitAxisMixes(
   let products = 0;
   let moved = 0;
   let skipped = 0;
-  for (let round = 0; round < 3; round += 1) {
+  // A one-time re-stamp can expose thousands of mixes at once, so the first
+  // repair needs more than the three rounds a post-swap pass needs. Bounded
+  // and idempotent: a clean catalog stops on the first empty scan.
+  for (let round = 0; round < 8; round += 1) {
     if (options.signal?.aborted) break;
     const { rows: violating } = await db.query<{ product_id: string }>(
       `select product_id from offers

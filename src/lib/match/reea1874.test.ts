@@ -130,6 +130,12 @@ describe("H4 — decimal folding does not turn a 3 kg pack into 1.3 kg", () => {
     expect(onePointThree.axes.capacity).toBe("1.3kg");
     expect(sameSkuForCatalog(three, onePointThree)).toBe(false);
   });
+
+  it("does not fold a figure glued to a model token", () => {
+    // "HM4125-B5 4L" is a 4 L humidifier, not 5.4 L.
+    expect(axesOf("Black+Decker Humidifier HM4125-B5 4L30W").capacity).toBe("4l");
+    expect(axesOf("Black+Decker HM4125-B5 Humidifier - 40 m2 / 4Ltr / White").capacity).toBe("4l");
+  });
 });
 
 describe("L2 — a screen size does not fold a model token", () => {

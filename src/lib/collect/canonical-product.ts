@@ -675,9 +675,10 @@ function capacityOf(title: string): string {
   // ("3 28 CFT", "1 5 litres"). Fold that pair before matching, so the same
   // fridge does not read as 3.28 CFT on one lane and 28 CFT on another
   // (golden g0296/g0327). A pair right after "in"/"x"/"of" is not a decimal
-  // ("2 in 1 3 kg" is a 3 kg pack, not 1.3 kg).
+  // ("2 in 1 3 kg" is a 3 kg pack, not 1.3 kg), and neither is a figure glued
+  // to a model token ("HM4125-B5 4L" is 4 L, not 5.4 L).
   const normalized = lower.replace(
-    /(?<!in\s)(?<!x\s)(?<!of\s)(\d+)\s+(\d{1,2})\s*(cft|l|kg|ml|btu|ton|لتر|ليتر|ملل|مل|كجم|كغ|كيلو|طن|وحدة|وحده)(?![a-zء-ي])/g,
+    /(?<!in\s)(?<!x\s)(?<!of\s)(?<![a-z])(\d+)\s+(\d{1,2})\s*(cft|l|kg|ml|btu|ton|لتر|ليتر|ملل|مل|كجم|كغ|كيلو|طن|وحدة|وحده)(?![a-zء-ي])/g,
     "$1.$2 $3",
   );
   const found = new Set<string>();
