@@ -105,6 +105,32 @@ describe("ingest scheduler", () => {
     expect(new Date(jobs.rows[0].run_after).toISOString()).toBe("2026-12-06T09:00:00.000Z");
   });
 
+  it("sweeps a stale lane now even when its last attempt failed two hours ago", async () => {
+    // The stored offers are outside the freshness window, and the store's
+    // daily slot (07:36) is still ahead. The only run inside the three-hour
+    // guard is a failed one that stored nothing; it must not park the lane on
+    // that slot, while the one-hour failed-run guard keeps the retry polite.
+    const runId = await startRun(db, blinkId, "full");
+    await storeRawProduct(db, { retailerId: blinkId, runId }, {
+      ...item(1),
+      fetchedAt: new Date("2026-12-04T09:00:00Z"),
+    });
+    await db.query("update ingest_runs set status = 'ok', started_at = $2 where id = $1", [
+      runId,
+      "2026-12-04T08:00:00Z",
+    ]);
+    const failedId = await startRun(db, blinkId, "full");
+    await db.query("update ingest_runs set status = 'failed', started_at = $2 where id = $1", [
+      failedId,
+      "2026-12-06T04:00:00Z",
+    ]);
+    const result = await enqueueDueJobs(db, { now: new Date("2026-12-06T06:00:00Z") });
+    expect(result.full).toBe(1);
+    const jobs = await db.query<{ run_after: string }>("select run_after from ingest_jobs where kind = 'full'");
+    expect(jobs.rows).toHaveLength(1);
+    expect(new Date(jobs.rows[0].run_after).toISOString()).toBe("2026-12-06T06:00:00.000Z");
+  });
+
   it("leaves a lane with fresh offers on its daily slot", async () => {
     await seedCatalog(3);
     const runId = await startRun(db, blinkId, "full");

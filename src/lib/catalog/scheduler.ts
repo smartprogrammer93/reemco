@@ -82,6 +82,10 @@ export async function enqueueDueJobs(db: CatalogDb, options: SchedulerOptions = 
   // A full job already queued for such a lane is dropped before the insert
   // below runs, so a job parked on a later slot cannot keep a store that
   // stores nothing out of the queue. The one-hour guard keeps the retry polite.
+  // Only a run that actually completed (ok/partial) counts as "we tried
+  // recently": a failed attempt stores nothing, so it must not park a stale
+  // lane on its daily slot — the separate one-hour failed-run guard is what
+  // paces the retry.
   await db.query(
     `delete from ingest_jobs j
        using retailers r
@@ -110,7 +114,7 @@ export async function enqueueDueJobs(db: CatalogDb, options: SchedulerOptions = 
             case
               when last.started_at is null then $1::timestamptz
               when not exists ( select 1 from offers o where o.retailer_id = r.id and o.fetched_at > $1::timestamptz - interval '24 hours' )
-                and not exists ( select 1 from ingest_runs ir2 where ir2.retailer_id = r.id and ir2.kind = 'full' and ir2.started_at > $1::timestamptz - interval '3 hours' ) then $1::timestamptz
+                and not exists ( select 1 from ingest_runs ir2 where ir2.retailer_id = r.id and ir2.kind = 'full' and ir2.status in ('ok', 'partial') and ir2.started_at > $1::timestamptz - interval '3 hours' ) then $1::timestamptz
               else least(
                 $1::timestamptz + interval '12 hours',
                 greatest(
@@ -146,6 +150,7 @@ export async function enqueueDueJobs(db: CatalogDb, options: SchedulerOptions = 
                 select 1 from ingest_runs ir2
                  where ir2.retailer_id = r.id
                    and ir2.kind = 'full'
+                   and ir2.status in ('ok', 'partial')
                    and ir2.started_at > $1::timestamptz - interval '3 hours'
               )
           )
