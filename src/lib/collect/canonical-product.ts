@@ -657,7 +657,7 @@ function modelNumberOf(title: string): string {
  *  agree while 5 kg and 7 kg never do. Only appliance/pack capacities are
  *  read here; GB/TB storage already has its own slot. */
 const CAPACITY_RE =
-  /(\d+(?:\.\d+)?)\s*(c\.?\s*f\.?\s*t?\.?|cu\.?\s*ft\.?|litres?|liters?|ltrs?|لتر|ليتر|l|kgs?|كيلوغرام|كجم|كغ|كيلو|ml|ملل|مل|btu|وحدة|وحده|tons?|ton|طن|grams?|غرام|جرام)(?![a-zء-ي])/g;
+  /(\d+(?:\.\d+)?)\s*(c\.?\s*f\.?\s*t?\.?|cu\.?\s*ft\.?|litres?|liters?|ltrs?|لتر|ليتر|l|kgs?|كيلوغرام|كجم|كغ|كيلو|ml|ملل|مل|metres?|meters?|meter|metre|m|btu|وحدة|وحده|tons?|ton|طن|grams?|غرام|جرام)(?![a-zء-ي2²])/g;
 
 /** REEA-1784 — a pack multiplier in front of a size ("2 x 200 ml", "3x500g",
  *  "Pack of 2 200ml"). Pack count is identity: a 200 ml jar and a 2 × 200 ml
@@ -692,6 +692,7 @@ function capacityOf(title: string): string {
       : /^(?:tons?|ton|طن)$/.test(rawUnit) ? "ton"
       : /^(?:btu|وحدة|وحده)$/.test(rawUnit) ? "btu"
       : /^(?:grams?|غرام|جرام)$/.test(rawUnit) ? "g"
+      : /^(?:metres?|meters?|meter|metre|m)$/.test(rawUnit) ? "m"
       : rawUnit;
     found.add(`${match[1]}${unit}`);
   }
