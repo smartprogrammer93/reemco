@@ -252,6 +252,11 @@ export const zainKuwaitSource: RetailerSource = {
   currency: "KWD",
   baseUrl: BASE_URL,
   sourceKind: "sitemap",
+  // The box cannot reach www.kw.zain.com (connect timeout on 443; the origin
+  // refuses its address), while the Kuwait egress reads it. Every request
+  // this source makes — sitemap, product pages, the portlet's price calls and
+  // its photos — uses the store's declared egress.
+  egress: "kw",
   politeness: POLITENESS,
   policy: {
     // The shop's checkout accepts KNET and cards, the Kuwait operators'

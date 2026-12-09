@@ -85,7 +85,9 @@ describe("Kuwait retailer registry", () => {
     expect(sourceFor("sephora-kw")?.sourceKind).toBe("sitemap");
     expect(sourceFor("sephora-kw")?.egress).toBe("kw");
     expect(sourceFor("stc-kw")?.egress).toBeUndefined();
-    expect(sourceFor("zain-kw")?.egress).toBeUndefined();
+    // The box cannot reach the Zain origin (connect timeout); the Kuwait
+    // egress reads it, so the store is opted in like Sephora.
+    expect(sourceFor("zain-kw")?.egress).toBe("kw");
     expect(sourceFor("stc-kw")?.needsImageClearance).toBe(true);
     expect(sourceFor("sephora-kw")?.needsImageClearance).toBe(true);
   });

@@ -423,7 +423,9 @@ the lane fails with `kw egress unreachable` — it never silently falls back to
 the box IP.
 
 Opted in today, from this map: **Home Centre, Next Store, noon Kuwait, ACE
-Hardware, Boutiqaat, Sephora KW**. Alpha Store, stc and Zain stay direct.
+Hardware, Boutiqaat, Sephora KW, Zain KW**. Alpha Store and stc stay direct;
+Zain moved to the egress after the box measured a connect timeout to its
+origin (`www.kw.zain.com:443`) while the Kuwait egress reads it.
 
 **How their photos are read.** The same stores' image hosts refuse a plain
 client. IKEA, ACE and Home Centre declare `imageFetch: "browser"` (and an
@@ -538,7 +540,7 @@ tests; this is the access method each declares:
 |---|---|---|---|
 | Sephora Kuwait `sephora.me/kw-en` | `egress: "kw"` | Kuwait product sitemap (`sitemap/en-KW/catalog/productSlugsCO-en_KW-*.xml`) → hardened browser per product page → schema.org Product record (KWD price, availability, photo, brand, department). The daily sweep reads a bounded 300-product head; the SKU in the sitemap URL lets it skip offers already stored in the window before paying for a browser navigation, so a deploy-interrupted sweep resumes where it stopped. When Akamai refuses the browser (a plain 403 "Access Denied", not a challenge), the free Jina reader renders the same page from its own browser and returns the HTML with the same record; the source uses it for the rest of that sweep and tries the browser again on the next one. The hourly top-SKU refresh re-reads individual offers. | sitemap |
 | stc device shop `stc.com.kw/en/devices` | direct | hardened browser once for the Akamai clearance cookie → `POST /api/client-cred` for the gateway bearer token → `dig-estoreAllDevices` JSON (90 devices, 67 priced) → `b2cSC_getProductDetailPage` per model for each storage's cash price, stock, photos and SKU. Images replay the same clearance cookie. | platform_api |
-| Zain device shop `zain.com/kw/en/shop` | direct | `sitemap_new.xml` → product page with the shop's session cookie (the portlet's `cpDefinitionId`, `p_auth` and availability map) → `productOptions` for storage/colour → `checkCPInstance` for the cash price, SKU, MPN and GTIN. The worker resolves DNS IPv4-first: `www.kw.zain.com` publishes an AAAA record the box cannot route, and the connect timed out on it. | sitemap |
+| Zain device shop `zain.com/kw/en/shop` | `egress: "kw"` | `sitemap_new.xml` → product page with the shop's session cookie (the portlet's `cpDefinitionId`, `p_auth` and availability map) → `productOptions` for storage/colour → `checkCPInstance` for the cash price, SKU, MPN and GTIN. The box's own address cannot reach the origin (`www.kw.zain.com:443` connect timeout, IPv4 and IPv6 alike), so the store is opted into the Kuwait egress; its photos use the same egress. | sitemap |
 
 The three modules are registered in `src/lib/retailers/registry.ts`; the
 click-out allowlist in `src/lib/go.ts` now carries `sephora.me`, `stc.com.kw`
