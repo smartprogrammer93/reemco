@@ -50,7 +50,20 @@ describe("/go/<offer> click-out (Recovery Plan §5.4)", () => {
   it("redirects home for an invalid token instead of dead-ending the click", async () => {
     const res = await call("not-a-token");
     expect(res.status).toBe(302);
-    expect(res.headers.get("location")).toBe("https://reemco.example/");
+    // A RELATIVE Location: the shopper stays on the host they used. Behind
+    // Caddy the app sees an internal URL, so building the redirect from
+    // `req.url` sent them to https://0.0.0.0:3000/ on production.
+    expect(res.headers.get("location")).toBe("/");
     expect(appendEvents).not.toHaveBeenCalled();
+  });
+
+  it("keeps an invalid token's redirect on the shopper's host, not the bind address", async () => {
+    const req = new NextRequest("http://0.0.0.0:3000/go/broken-token", {
+      headers: { "user-agent": BROWSER_UA, host: "ns539626.ip-144-217-72.net" },
+    });
+    const res = await GET(req, { params: Promise.resolve({ token: "broken-token" }) });
+    expect(res.status).toBe(302);
+    expect(res.headers.get("location")).toBe("/");
+    expect(res.headers.get("location")).not.toContain("0.0.0.0");
   });
 });

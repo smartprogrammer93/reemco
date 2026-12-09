@@ -619,3 +619,37 @@ describe("click-out budget on /go/", () => {
     resetGoRateLimiter();
   });
 });
+
+/**
+ * A truncated share link or a chat client that ate the trailing bytes of an
+ * Arabic slug carries a percent-escape that `decodeURIComponent` rejects. Next
+ * decodes a dynamic segment while resolving the route and throws a DecodeError
+ * for it, which surfaced as a 500 on `/product/…` and `/d/…`. That is a bad
+ * request, not a server fault: the proxy answers 400 before the router decodes
+ * the segment, so the route never sees it.
+ */
+describe("malformed percent-escapes are a 400, not a 500", () => {
+  const BASE = "https://ns539626.ip-144-217-72.net";
+
+  it.each(["/d/%C3%28", "/d/electronics/%C3%28", "/product/%C3%28", "/ar/product/%C3%28"])(
+    "answers 400 for %s",
+    async (path) => {
+      const res = await proxy(new NextRequest(BASE + path));
+      expect(res.status).toBe(400);
+      expect(res.headers.get("Content-Type")).toContain("text/plain");
+      expect(res.headers.get("Cache-Control")).toContain("no-store");
+      expect(res.headers.get("X-Content-Type-Options")).toBe("nosniff");
+      expect(res.headers.get("Content-Security-Policy")).toContain("default-src 'self'");
+    },
+  );
+
+  it("lets a correctly encoded path through to the route", async () => {
+    // "%C3%A8" is a valid escape (è); "%25" is a literal percent sign.
+    expect((await proxy(new NextRequest(BASE + "/d/electronics/%C3%A8"))).status).toBe(200);
+    expect((await proxy(new NextRequest(BASE + "/product/50%25-off"))).status).toBe(200);
+    expect((await proxy(new NextRequest(BASE + "/results?q=iphone%2017"))).status).toBe(200);
+    // A double-encoded segment is valid, not malformed: it decodes once to a
+    // literal "%C3%28" string and the route must not decode it a second time.
+    expect((await proxy(new NextRequest(BASE + "/api/catalog/products/%25C3%2528"))).status).toBe(200);
+  });
+});

@@ -22,7 +22,8 @@ export async function GET(
     return NextResponse.json({ ok: false, error: "DATABASE_URL is not set" }, { status: 503 });
   }
   const { slug } = await params;
-  const departmentSlug = decodeURIComponent(slug ?? "").trim().toLowerCase();
+  // Already decoded by Next; a second decode throws on a literal "%".
+  const departmentSlug = String(slug ?? "").trim().toLowerCase();
   if (!isDepartmentSlug(departmentSlug)) {
     return NextResponse.json({ ok: false, error: "department not found" }, { status: 404 });
   }

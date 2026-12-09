@@ -6,11 +6,6 @@ import ProductPageViewBeacon from "@/components/ProductPageViewBeacon";
 import { loadCatalogPdp } from "@/lib/product/read-pdp";
 import { paintedOffers } from "@/lib/product/offers";
 import { carriedProbe } from "@/lib/probe-carry";
-import {
-  canonicalProductIdForSlug,
-  humanizeProductSlug,
-  productTitleForId,
-} from "@/lib/product-canonical";
 import { resolveResultsMarket } from "@/lib/country";
 import { countryLabel } from "@/lib/results-meta";
 import { fill, getStrings } from "@/lib/i18n";
@@ -35,6 +30,12 @@ import "../../globals.css";
  *
  * The head and the body share the memoized catalog read, so the preview price
  * and the painted offer set can never disagree.
+ *
+ * There is deliberately NO route-level `loading.tsx`: a segment-level loading
+ * boundary flushes the 200 shell (and its skeleton) before this page's read
+ * resolves, so `notFound()` could only paint the not-found UI inside an
+ * already-started 200 response. Without the boundary the status is decided
+ * from the read, and an unknown product is a real 404 in both locales.
  */
 export async function generateMetadata({
   params,
@@ -100,24 +101,12 @@ export async function generateMetadata({
       ...shareCardMetadata(card),
     };
   }
-  // No catalog row: the page 404s, but the head still carries a stable
-  // canonical and a readable title (a UUID slug never becomes the title).
-  const canonicalId = canonicalProductIdForSlug(productId);
-  const title = productTitleForId(canonicalId) ?? humanizeProductSlug(productId);
-  const alternates = localeAlternates({
-    locale,
-    origin: siteOrigin(),
-    path: `/product/${encodeURIComponent(canonicalId)}`,
-    search: canonicalSearch,
-  });
-  return {
-    title: fill(strings.productMetaTitle, { title, country: marketLabel }),
-    description: fill(strings.productMetaDescription, {
-      title,
-      country: marketLabel,
-    }),
-    alternates: { canonical: alternates.canonical, languages: alternates.languages },
-  };
+  // No catalog row: a real 404. It is thrown here, in the metadata pass that
+  // runs before the shell streams, because a `notFound()` in the page body
+  // would answer 200 with the loading skeleton already flushed (the route has
+  // a `loading.tsx`). The slug is never echoed into a title: an unknown
+  // address must not mint a titled page on the domain.
+  notFound();
 }
 
 export const dynamic = "force-dynamic";

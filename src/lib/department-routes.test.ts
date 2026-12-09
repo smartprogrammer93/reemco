@@ -42,13 +42,14 @@ describe("retired category addresses", () => {
     expect(res.status).toBe(200);
   });
 
-  it("answers 404 for every malformed category path", async () => {
-    // An undecodable slug is not a category. Falling through handed the still
-    // encoded path to the retired /c/[slug] route, which decoded it again and
-    // answered 500 for /c/%E0%A4 (a complete, invalid UTF-8 sequence).
+  it("answers 400 for every malformed category path", async () => {
+    // An undecodable percent-escape is a malformed URL, not a missing
+    // category: the proxy answers 400 before the router decodes the segment.
+    // (It used to 500: the still-encoded path fell through to the retired
+    // /c/[slug] route, which decoded it again and threw on /c/%E0%A4.)
     for (const path of ["/c/%E0%A4", "/c/%E0%A4%A", "/c/%FF"]) {
       const res = await proxy(new NextRequest(`${BASE}${path}`));
-      expect(res.status).toBe(404);
+      expect(res.status).toBe(400);
     }
   });
 

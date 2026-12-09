@@ -22,7 +22,9 @@ export async function GET(
     return NextResponse.json({ ok: false, error: "DATABASE_URL is not set" }, { status: 503 });
   }
   const { id } = await params;
-  const productId = decodeURIComponent(id ?? "").trim();
+  // Next hands a route handler the DECODED segment; decoding it again turned a
+  // slug containing a literal "%" into a URIError (500) and mangled "%2540".
+  const productId = String(id ?? "").trim();
   if (!productId) {
     return NextResponse.json({ ok: false, error: "product id is required" }, { status: 400 });
   }

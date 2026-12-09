@@ -37,15 +37,14 @@ type DepartmentCategoryParams = Promise<{ dept: string; category: string }>;
 
 const loadCategory = cache(async (slug: string) => {
   // No DATABASE_URL on a local/preview host: `catalogDb()` throws
-  // synchronously, so the guard turns it into the page's 404 path.
-  try {
-    return await readCategory(catalogDb(), slug, {
-      now: new Date(),
-      limit: CATEGORY_READ_LIMIT,
-    });
-  } catch {
-    return null;
-  }
+  // synchronously, so the guard turns it into the page's 404 path. A host WITH
+  // a catalog lets a read failure through: a database error is a retryable
+  // 5xx, never "this category does not exist".
+  if (!process.env.DATABASE_URL) return null;
+  return readCategory(catalogDb(), slug, {
+    now: new Date(),
+    limit: CATEGORY_READ_LIMIT,
+  });
 });
 
 export async function generateMetadata({

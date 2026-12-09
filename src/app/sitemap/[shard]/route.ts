@@ -67,7 +67,8 @@ export async function GET(
   { params }: { params: Promise<{ shard: string }> },
 ) {
   const { shard: raw } = await params;
-  const shard = decodeURIComponent(raw ?? "").replace(/\.xml$/i, "");
+  // Already decoded by Next; a second decode throws on a literal "%".
+  const shard = String(raw ?? "").replace(/\.xml$/i, "");
   const origin = siteOrigin();
 
   if (shard === SITEMAP_PAGES_SHARD) {

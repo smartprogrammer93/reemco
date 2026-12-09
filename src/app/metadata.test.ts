@@ -245,14 +245,17 @@ describe("product page canonical + title (REEA-1189)", () => {
     expect(String(meta.title)).toContain("Apple iPhone 17 Pro 256GB");
   }, 20_000);
 
-  it("a live-only SKU keeps its own canonical and a readable title", async () => {
-    const meta = await productMetadata({
-      params: Promise.resolve({ productId: "apple-iphone17-pro-512gb" }),
-      searchParams: Promise.resolve({}),
-    });
-    expect(meta.alternates?.canonical).toBe(
-      "https://ns539626.ip-144-217-72.net/product/apple-iphone17-pro-512gb",
-    );
-    expect(String(meta.title)).toContain("Apple iPhone 17 Pro 512GB");
+  // An identity neither the catalog nor the curated feed holds is a real 404.
+  // It used to answer 200 with the slug echoed into the title
+  // ("Apple Iphone17 Pro 512Gb prices in Kuwait"), which let anyone mint a
+  // titled page on the domain from any address. The 404 is thrown in the
+  // metadata pass, before the shell streams.
+  it("a SKU that neither the catalog nor the feed holds is a real 404", async () => {
+    await expect(
+      productMetadata({
+        params: Promise.resolve({ productId: "apple-iphone17-pro-512gb" }),
+        searchParams: Promise.resolve({}),
+      }),
+    ).rejects.toThrow(/NEXT_HTTP_ERROR_FALLBACK;404/);
   }, 20_000);
 });
