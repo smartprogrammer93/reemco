@@ -859,6 +859,11 @@ export function resetChipShelf(): void {
   chipShelf.clear();
 }
 
+/** Test helper: the current number of shelved queries (the bound must hold). */
+export function chipShelfSize(): number {
+  return chipShelf.size;
+}
+
 async function departmentServedCounts(
   db: CatalogDb,
   rawQuery: string,
