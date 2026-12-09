@@ -30,6 +30,7 @@ ENV VERCEL_GIT_COMMIT_SHA=$REEMCO_COMMIT \
     NEXT_OUTPUT=standalone \
     NEXT_TELEMETRY_DISABLED=1
 RUN printf '%s\n' "$REEMCO_COMMIT" > public/__commit.txt \
+ && node scripts/stamp-sw.mjs \
  && npm run build
 
 # P1.1 — the ingest worker image (`reemco/ingest:<sha>`), built from the same

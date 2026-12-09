@@ -7,11 +7,18 @@
  *    shopper can reopen it without a connection;
  *  - the most recent results/search page is kept separately as the offline
  *    fallback, because that is the screen "offline last results" names;
- *  - same-origin static assets are cache-first (they are content-hashed);
+ *  - same-origin static assets are cache-first (they are content-hashed, except
+ *    the design/brand/icons/fonts art, which this versioning refreshes);
  *  - `/api/*` is never cached. A price is a live fact, and a cached API answer
  *    would let a stale figure outlive its 48 h window.
+ *
+ * The cache name is the deployed build sha, stamped into this file by the image
+ * build (scripts/stamp-sw.mjs). A new deploy therefore ships new worker bytes,
+ * the browser installs the new worker and `activate` deletes every older
+ * `rc-*` cache — including the design and brand art that used to stay in the
+ * old cache forever, so updated art never reached returning visitors.
  */
-const VERSION = "v1";
+const VERSION = "__REEMCO_BUILD_SHA__";
 const SHELL = `rc-shell-${VERSION}`;
 const PAGES = `rc-pages-${VERSION}`;
 const LAST = `rc-last-${VERSION}`;
@@ -31,8 +38,11 @@ self.addEventListener("install", (event) => {
 self.addEventListener("activate", (event) => {
   event.waitUntil(
     (async () => {
+      const current = new Set([SHELL, PAGES, LAST]);
       const keys = await caches.keys();
-      await Promise.all(keys.filter((key) => !key.endsWith(VERSION)).map((key) => caches.delete(key)));
+      await Promise.all(
+        keys.filter((key) => key.startsWith("rc-") && !current.has(key)).map((key) => caches.delete(key)),
+      );
       await self.clients.claim();
     })(),
   );
