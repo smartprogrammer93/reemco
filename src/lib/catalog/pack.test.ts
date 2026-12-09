@@ -1,5 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { lowestUnitPrice, parseSizePack, sizePackOfListing, unitPriceKwd } from "./pack";
+import {
+  isUnitPriceDepartment,
+  lowestUnitPrice,
+  parseSizePack,
+  sizePackOfListing,
+  unitPriceKwd,
+  unitPriceOfListing,
+} from "./pack";
 
 function packOf(title: string) {
   const pack = parseSizePack(title);
@@ -171,5 +178,38 @@ describe("sizePackOfListing", () => {
 
   it("falls back to the title when the attribute states no pack", () => {
     expect(sizePackOfListing("Nivea Soft Cream 200 ml", { Size: "M" })).toMatchObject({ total: 200 });
+  });
+});
+
+describe("unit price wiring for the consumable departments", () => {
+  it("names grocery, beauty and pharmacy, and nothing else", () => {
+    expect(isUnitPriceDepartment("groceries")).toBe(true);
+    expect(isUnitPriceDepartment("beauty-care")).toBe(true);
+    expect(isUnitPriceDepartment("pharmacy-health")).toBe(true);
+    expect(isUnitPriceDepartment("electronics")).toBe(false);
+    expect(isUnitPriceDepartment("home-furniture")).toBe(false);
+    expect(isUnitPriceDepartment(null)).toBe(false);
+  });
+
+  it("computes the unit price from the source's own size attribute", () => {
+    expect(unitPriceOfListing("Nivea Soft Cream", { "Net Content": "200 ml" }, 1.2)).toEqual({
+      basis: "L",
+      value: 6,
+    });
+    expect(unitPriceOfListing("Daawat Rice", { "Net Weight": "5 kg" }, 3.75)).toEqual({
+      basis: "kg",
+      value: 0.75,
+    });
+  });
+
+  it("refuses a listing whose pack is not stated", () => {
+    expect(unitPriceOfListing("Loose Bananas", undefined, 0.85)).toBeNull();
+    expect(unitPriceOfListing("TV 55 inch", undefined, 199)).toBeNull();
+  });
+
+  it("reads the pack from the size attribute for the lowest unit price", () => {
+    expect(
+      lowestUnitPrice([{ priceKwd: 2, title: "Nivea Soft Cream" }], { "Net Content": "200 ml" }),
+    ).toEqual({ basis: "L", value: 10 });
   });
 });

@@ -310,6 +310,9 @@ export interface NormalizedProduct {
   /** The department the catalog category derives to (`/d/<dept>`), or absent
    *  for a live row or an Other product. */
   department?: string;
+  /** Structured attributes the catalog published (net weight, size, storage),
+   *  so a card's pack/unit-price read uses the retailer's own statement. */
+  specs?: Record<string, string>;
   /**
    * REEA-1430 — the query intent the serve-time classifier resolved for this
    * card's query. Payload-carried so the renderer, the EN and the AR page read

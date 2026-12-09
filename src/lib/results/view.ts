@@ -35,6 +35,7 @@ import {
   type DepartmentSlug,
 } from "@/lib/department-copy";
 import { facetSpecsOf } from "@/lib/search/facets";
+import { isUnitPriceDepartment, lowestUnitPrice, type UnitPrice } from "@/lib/catalog/pack";
 import { formatInt, discountPercent, type Locale } from "@/components/ds/format";
 import { localizedUpdatedFor } from "@/lib/relative-time";
 import { localeHref } from "@/lib/locale-url";
@@ -64,7 +65,7 @@ export const RESULTS_PAGE_SIZE = 24;
  */
 export const RESULTS_FIRST_BATCH = 12;
 
-export type ResultSort = "relevance" | "price" | "price_desc" | "drop" | "stores";
+export type ResultSort = "relevance" | "price" | "price_desc" | "drop" | "stores" | "unit";
 
 export type ResultStore = { name: string; markSrc?: string };
 
@@ -115,6 +116,10 @@ export type ResultCard = {
   accessory?: boolean;
   /** Lowest observed price for sort "biggest drop". */
   dropPercent: number;
+  /** KD per kg / litre / 100 pieces, only in the consumable departments and
+   *  only when the pack is proven from the title or the source's own size
+   *  attribute. The card never prints a unit price it cannot back. */
+  unitPrice?: UnitPrice;
   /** Deterministic relevance key from the shelf chain (lower is better). */
   relevance: number;
 };
@@ -486,6 +491,16 @@ function toCard(
   const hasDeliveryToday = familyOffers.some((offer) => isDeliveryToday(deliveryOf(offer)));
   const pct =
     claimedWas !== undefined && best !== null ? discountPercent(best.price, claimedWas) ?? 0 : 0;
+  // Grocery, beauty and pharmacy compare by weight, volume or count. The unit
+  // price rides the same fresh offers the card's "from" figure comes from, so
+  // the two numbers on the card reconcile when checked by hand.
+  const unitPrice =
+    best && isUnitPriceDepartment(product.department)
+      ? lowestUnitPrice(
+          lead.offers.map((offer) => ({ priceKwd: effectiveKwdOfOffer(offer), title: product.title })),
+          product.specs,
+        )
+      : null;
 
   return {
     id: product.productId,
@@ -522,6 +537,7 @@ function toCard(
     inStock: !anyOutOfStock,
     ...(catalog && product.productScope === "accessory" ? { accessory: true } : {}),
     dropPercent: pct,
+    ...(unitPrice ? { unitPrice } : {}),
     relevance,
   };
 }
@@ -809,6 +825,18 @@ function sortCards(cards: ResultCard[], sort: ResultSort): ResultCard[] {
       return sorted.sort(
         (a, b) => stockFirst(a, b) || b.storeCount - a.storeCount || a.price - b.price || tie(a, b),
       );
+    case "unit":
+      // Cheapest per kg / litre / 100 pieces first; a card without a proven
+      // pack stays at the end rather than being guessed a place. The basis is
+      // printed on every card, so a broad mixed query still reads honestly.
+      return sorted.sort(
+        (a, b) =>
+          stockFirst(a, b) ||
+          (a.unitPrice?.value ?? Number.POSITIVE_INFINITY) -
+            (b.unitPrice?.value ?? Number.POSITIVE_INFINITY) ||
+          a.price - b.price ||
+          tie(a, b),
+      );
     default:
       return sorted.sort(
         (a, b) => stockFirst(a, b) || a.relevance - b.relevance || a.price - b.price || tie(a, b),
@@ -947,17 +975,23 @@ export function parseResultsParams(
     const list = Array.isArray(value) ? value : value === undefined ? [] : [value];
     return [...new Set(list.flatMap((entry) => entry.split(",")).map((entry) => entry.trim()).filter(Boolean))];
   };
+  const deptRaw = typeof raw.dept === "string" ? raw.dept.trim().toLowerCase() : "";
+  const dept = isDepartmentSlug(deptRaw) ? deptRaw : null;
   const sortRaw = typeof raw.sort === "string" ? raw.sort : "";
+  // The unit-price sort is a consumable-department sort; under All (or in
+  // Electronics) the same URL falls back to relevance instead of ranking a
+  // card by a basis it does not share.
   const sort: ResultSort =
     sortRaw === "price" || sortRaw === "price_desc" || sortRaw === "drop" || sortRaw === "stores"
       ? sortRaw
-      : "relevance";
+      : sortRaw === "unit" && isUnitPriceDepartment(dept)
+        ? "unit"
+        : "relevance";
   const pageRaw = typeof raw.page === "string" ? Number(raw.page) : 1;
   const page = Number.isInteger(pageRaw) && pageRaw > 0 ? pageRaw : 1;
-  const deptRaw = typeof raw.dept === "string" ? raw.dept.trim().toLowerCase() : "";
   return {
     query: typeof raw.q === "string" ? raw.q : "",
-    dept: isDepartmentSlug(deptRaw) ? deptRaw : null,
+    dept,
     page,
     sort,
     filters: {

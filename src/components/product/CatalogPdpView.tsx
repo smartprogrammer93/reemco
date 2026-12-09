@@ -271,6 +271,7 @@ function Offers({
         checkedLabel={checked ? fill(copy.checked, { x: checked }) : undefined}
         stale={offer.stale}
         promotions={promotions}
+        unitPrice={offer.unitPrice}
       />
     );
   };

@@ -319,3 +319,86 @@ describe("department facets on the shopper results page", () => {
     expect(view.facets.some((facet) => facet.id === "color")).toBe(true);
   });
 });
+
+/**
+ * Departments plan phase 4 — a consumable card prints its unit price (KD per
+ * kg / litre / 100 pieces) and Grocery, Beauty and Pharmacy offer the
+ * "lowest unit price" sort. These pin the read and the sort, not the copy.
+ */
+describe("unit price on consumable results", () => {
+  const grocery = {
+    catalog: true,
+    products: [
+      product({
+        productId: "rice-5kg",
+        title: "Daawat Basmati Rice 5 kg",
+        brand: "Daawat",
+        department: "groceries",
+        offers: [offer("Lulu", 3.75)],
+      }),
+      product({
+        productId: "milk-1l",
+        title: "Almarai Fresh Milk 1 L",
+        brand: "Almarai",
+        department: "groceries",
+        offers: [offer("Lulu", 0.9)],
+      }),
+      product({
+        productId: "tv-55",
+        title: "Samsung TV 55 inch",
+        brand: "Samsung",
+        department: "electronics",
+        offers: [offer("Xcite", 199)],
+      }),
+    ],
+  };
+
+  it("prints KD per kg or litre only where the department compares by unit", () => {
+    const view = buildResultsView(grocery, { ...params, query: "" }, "en", NOW);
+    const byId = new Map(view.cards.map((card) => [card.id, card]));
+    expect(byId.get("rice-5kg")?.unitPrice).toEqual({ basis: "kg", value: 0.75 });
+    expect(byId.get("milk-1l")?.unitPrice).toEqual({ basis: "L", value: 0.9 });
+    // Electronics has no unit price to print, and the card never guesses one.
+    expect(byId.get("tv-55")?.unitPrice).toBeUndefined();
+  });
+
+  it("sorts by lowest unit price and keeps a card without a pack at the end", () => {
+    const view = buildResultsView(
+      grocery,
+      { ...params, query: "", dept: "groceries", sort: "unit" },
+      "en",
+      NOW,
+    );
+    expect(view.cards.map((card) => card.id)).toEqual(["rice-5kg", "milk-1l", "tv-55"]);
+  });
+
+  it("only accepts the unit sort inside grocery, beauty and pharmacy", () => {
+    expect(parseResultsParams({ sort: "unit", dept: "groceries" }, false).sort).toBe("unit");
+    expect(parseResultsParams({ sort: "unit", dept: "beauty-care" }, false).sort).toBe("unit");
+    expect(parseResultsParams({ sort: "unit", dept: "pharmacy-health" }, false).sort).toBe("unit");
+    expect(parseResultsParams({ sort: "unit", dept: "electronics" }, false).sort).toBe("relevance");
+    expect(parseResultsParams({ sort: "unit" }, false).sort).toBe("relevance");
+  });
+
+  it("reads the pack from the source's size attribute, not just the title", () => {
+    const view = buildResultsView(
+      {
+        catalog: true,
+        products: [
+          product({
+            productId: "nivea-200",
+            title: "Nivea Soft Cream",
+            brand: "Nivea",
+            department: "beauty-care",
+            specs: { "Net Content": "200 ml" },
+            offers: [offer("Blink", 1.2)],
+          }),
+        ],
+      },
+      { ...params, query: "nivea", dept: "beauty-care" },
+      "en",
+      NOW,
+    );
+    expect(view.cards[0]?.unitPrice).toEqual({ basis: "L", value: 6 });
+  });
+});
