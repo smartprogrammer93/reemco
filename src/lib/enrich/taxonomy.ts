@@ -26,7 +26,7 @@ export function isCatalogCategorySlug(value: string): value is CatalogCategorySl
  * than this; bump it whenever a mapping, title rule, brand rule or display
  * title rule changes in a way that should reach the whole catalog.
  */
-export const ENRICHMENT_VERSION = 34;
+export const ENRICHMENT_VERSION = 35;
 
 /** How a category decision was made. Stored next to the decision. */
 export type CategorySource = "retailer_path" | "title_rule" | "llm" | "manual" | "other";
