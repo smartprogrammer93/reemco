@@ -48,9 +48,10 @@ export const boutiqaatSource: RetailerSource = {
   // Cloudflare answers the box's address with "Attention Required"; the
   // Kuwait egress serves the storefront (docs/retailers.md's egress map).
   egress: "kw",
-  // The CDN refuses a plain fetch (403) and answers the browser; six photos in
-  // flight drains the store's card-image backlog instead of two at a time.
-  imageConcurrency: 6,
+  // The CDN refuses a plain fetch (403) and answers the browser; the browser
+  // navigation through the Kuwait egress is slow, so ten photos in flight
+  // drain the store's card-image backlog instead of two at a time.
+  imageConcurrency: 10,
   imageFetch: "browser",
   politeness: resolvePoliteness({
     ...API_POLITENESS,
