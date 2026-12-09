@@ -141,48 +141,48 @@ function feedPdp(idOrSlug: string): CatalogPdpData | null {
 /** Memoized per request: metadata and the page share one catalog read. */
 export const loadCatalogPdp = cache(async (idOrSlug: string): Promise<CatalogPdpData | null> => {
   if (!process.env.DATABASE_URL) return feedPdp(idOrSlug);
-  try {
-    const db = catalogDb();
-    const now = new Date();
-    const detail = await readProduct(db, idOrSlug, { now });
-    if (!detail) return feedPdp(idOrSlug);
-    // REEA-1843 — these three reads are independent, so they run together
-    // instead of as three sequential round trips. The product page is
-    // `force-dynamic` and awaits this read before painting anything, so every
-    // sequential stage was pure LCP: the mobile LCP gate measured the product
-    // surface at 2872 ms against its 2500 ms budget once the family rows were
-    // added here.
-    const [history, similar, familyRows] = await Promise.all([
-      readPriceHistory(db, detail.product.id, { now }),
-      readSimilarProducts(db, detail.product.id, { now, limit: 4 }),
-      // The family's other rows: same `family_id` root. A product with none
-      // returns just itself, and the page hides the picker.
-      readFamilyVariantRows(db, detail.product.id).catch(
-        () => [] as { id: string; slug: string }[],
-      ),
-    ]);
-    const siblings = familyRows
-      .filter((row) => row.id !== detail.product.id)
-      .slice(0, MAX_FAMILY_VARIANTS - 1);
-    const others = await Promise.all(
-      siblings.map(async (row) => {
-        // That sibling's history is keyed by the row id we already hold, so it
-        // does not have to wait for the sibling's detail read.
-        const [siblingDetail, siblingHistory] = await Promise.all([
-          readProduct(db, row.id, { now }),
-          readPriceHistory(db, row.id, { now }),
-        ]);
-        if (!siblingDetail) return null;
-        return { detail: siblingDetail, history: siblingHistory };
-      }),
-    );
-    const family: CatalogPdpVariant[] = [
-      { detail, history },
-      ...others.filter((row): row is CatalogPdpVariant => row !== null),
-    ];
-    return { detail, history, family, similar, nowMs: now.getTime() };
-  } catch {
-    // A catalog hiccup still serves a curated identity; anything else 404s.
-    return feedPdp(idOrSlug);
-  }
+  const db = catalogDb();
+  const now = new Date();
+  const detail = await readProduct(db, idOrSlug, { now });
+  // A row the catalog does not hold is a 404. A catalog that cannot answer
+  // throws instead: a pool timeout or a database error is a 5xx, never
+  // "not found" (the page must not tell a shopper a product stopped existing
+  // because Postgres was busy). A curated legacy slug still resolves from the
+  // bundled feed when the catalog has no row for it.
+  if (!detail) return feedPdp(idOrSlug);
+  // REEA-1843 — these three reads are independent, so they run together
+  // instead of as three sequential round trips. The product page is
+  // `force-dynamic` and awaits this read before painting anything, so every
+  // sequential stage was pure LCP: the mobile LCP gate measured the product
+  // surface at 2872 ms against its 2500 ms budget once the family rows were
+  // added here.
+  const [history, similar, familyRows] = await Promise.all([
+    readPriceHistory(db, detail.product.id, { now }),
+    readSimilarProducts(db, detail.product.id, { now, limit: 4 }),
+    // The family's other rows: same `family_id` root. A product with none
+    // returns just itself, and the page hides the picker.
+    readFamilyVariantRows(db, detail.product.id).catch(
+      () => [] as { id: string; slug: string }[],
+    ),
+  ]);
+  const siblings = familyRows
+    .filter((row) => row.id !== detail.product.id)
+    .slice(0, MAX_FAMILY_VARIANTS - 1);
+  const others = await Promise.all(
+    siblings.map(async (row) => {
+      // That sibling's history is keyed by the row id we already hold, so it
+      // does not have to wait for the sibling's detail read.
+      const [siblingDetail, siblingHistory] = await Promise.all([
+        readProduct(db, row.id, { now }),
+        readPriceHistory(db, row.id, { now }),
+      ]);
+      if (!siblingDetail) return null;
+      return { detail: siblingDetail, history: siblingHistory };
+    }),
+  );
+  const family: CatalogPdpVariant[] = [
+    { detail, history },
+    ...others.filter((row): row is CatalogPdpVariant => row !== null),
+  ];
+  return { detail, history, family, similar, nowMs: now.getTime() };
 });

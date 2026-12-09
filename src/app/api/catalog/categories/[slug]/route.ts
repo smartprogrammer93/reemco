@@ -20,7 +20,8 @@ export async function GET(
     return NextResponse.json({ ok: false, error: "DATABASE_URL is not set" }, { status: 503 });
   }
   const { slug } = await params;
-  const categorySlug = decodeURIComponent(slug ?? "").trim();
+  // Already decoded by Next; a second decode throws on a literal "%".
+  const categorySlug = String(slug ?? "").trim();
   if (!categorySlug) {
     return NextResponse.json({ ok: false, error: "category slug is required" }, { status: 400 });
   }

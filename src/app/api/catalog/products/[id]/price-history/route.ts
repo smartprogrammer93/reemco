@@ -23,7 +23,8 @@ export async function GET(
     return NextResponse.json({ ok: false, error: "DATABASE_URL is not set" }, { status: 503 });
   }
   const { id } = await params;
-  const idOrSlug = decodeURIComponent(id ?? "").trim();
+  // Already decoded by Next; a second decode throws on a literal "%".
+  const idOrSlug = String(id ?? "").trim();
   if (!idOrSlug) {
     return NextResponse.json({ ok: false, error: "product id is required" }, { status: 400 });
   }

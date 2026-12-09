@@ -13,6 +13,7 @@ import { adminChallengeHeaders, isAdminAuthorized, isAdminPath } from "./lib/adm
 import { crawlShelfCacheHeaders } from "./lib/crawl-shelf";
 import { isLiveFanoutRoute } from "./lib/live-fanout-routes";
 import { hasLocalePrefix, stripLocalePrefix } from "./lib/locale-url";
+import { decodeSegment } from "./lib/url-decode";
 import { catalogDb } from "./lib/catalog/db";
 import { legacyCatalogSlug } from "./lib/product/legacy-slug";
 import { categoryNode, departmentOf } from "./lib/departments";
@@ -36,8 +37,10 @@ const PRODUCT_UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{
 async function legacyProductRedirect(request: NextRequest): Promise<NextResponse | null> {
   const match = PRODUCT_PATH.exec(request.nextUrl.pathname);
   if (!match || !process.env.DATABASE_URL) return null;
-  const id = decodeURIComponent(match[1]);
-  if (PRODUCT_UUID.test(id)) return null;
+  // A malformed escape is already answered 400 before this runs; the null
+  // guard keeps the helper safe if it is ever called on its own.
+  const id = decodeSegment(match[1]);
+  if (id === null || PRODUCT_UUID.test(id)) return null;
   try {
     const slug = await legacyCatalogSlug(catalogDb(), id);
     if (!slug || slug === id) return null;
@@ -400,6 +403,25 @@ function categoryPathRedirect(request: NextRequest): NextResponse | null {
 }
 
 export async function proxy(request: NextRequest) {
+  // A path segment whose percent-escape cannot be decoded is a malformed URL,
+  // not a page. Answer 400 here, before Next decodes the segment for the
+  // route and a `URIError` becomes a 500 on a shopper address (a truncated
+  // share link, a chat client that ate the trailing bytes of an Arabic slug).
+  if (decodeSegment(request.nextUrl.pathname) === null) {
+    const malformed = new NextResponse("Bad Request — the URL is not valid.", {
+      status: 400,
+      headers: {
+        "Content-Type": "text/plain; charset=utf-8",
+        "Cache-Control": "no-store",
+        ...hardeningHeaders(),
+      },
+    });
+    malformed.headers.set(
+      CSP_MODE === "enforce" ? "Content-Security-Policy" : "Content-Security-Policy-Report-Only",
+      buildCsp(crypto.randomUUID().replace(/-/g, "")),
+    );
+    return malformed;
+  }
   // Resolve a retired live-scrape product URL before the render starts.
   const legacyRedirect = await legacyProductRedirect(request);
   if (legacyRedirect) return legacyRedirect;

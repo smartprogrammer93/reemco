@@ -61,20 +61,19 @@ export default async function DepartmentPage({ params }: { params: DepartmentPar
   const copy = departmentCopy(locale);
   const name = departmentLabel(slug, locale);
   // A host without a catalog (local dev / preview) has no DATABASE_URL, and
-  // `catalogDb()` throws synchronously; the guard keeps that a 404 here
-  // instead of an error boundary.
-  let read = null;
-  try {
-    read = await readDepartment(catalogDb(), slug, {
-      now: new Date(),
-      limit: 12,
-      // Every rule-qualified store is shown: a strip that hides 6 of 18 while
-      // the header says 18 is the same dishonesty this rule exists to remove.
-      storeLimit: 24,
-    });
-  } catch {
-    read = null;
-  }
+  // `catalogDb()` throws synchronously; that host answers 404 rather than
+  // opening an error boundary. A host WITH a catalog lets the read's error
+  // through: a pool timeout or a database failure is a retryable 5xx, never
+  // "this department does not exist".
+  const read = process.env.DATABASE_URL
+    ? await readDepartment(catalogDb(), slug, {
+        now: new Date(),
+        limit: 12,
+        // Every rule-qualified store is shown: a strip that hides 6 of 18 while
+        // the header says 18 is the same dishonesty this rule exists to remove.
+        storeLimit: 24,
+      })
+    : null;
   if (!read) notFound();
   const count = (n: number) => String(n);
 

@@ -34,9 +34,12 @@ export async function GET(
   const { token } = await ctx.params;
   const target = decodeGoToken(token);
   if (target === null) {
-    return NextResponse.redirect(new URL("/", req.url), {
+    // A relative Location keeps the shopper on the host they actually used.
+    // Building it from `req.url` sent them to the container's bind address
+    // (`https://0.0.0.0:3000/`) because Caddy hands the app an internal URL.
+    return new Response(null, {
       status: 302,
-      headers: { "cache-control": "no-store" },
+      headers: { location: "/", "cache-control": "no-store" },
     });
   }
 

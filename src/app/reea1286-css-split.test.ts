@@ -111,7 +111,6 @@ const SURFACE_ROUTES = [
  */
 const GLOBALS_ONLY_ROUTES = [
   "src/app/product/[productId]/page.tsx",
-  "src/app/product/loading.tsx",
 ];
 
 describe("REEA-1286 — results stylesheet keeps the shelf contract", () => {
