@@ -359,6 +359,10 @@ services:
       # sweep); the ingest volume is the only writable path in this container.
       REEMCO_HEADLESS_STATE_DIR: /data/ingest/headless
       REEMCO_HEADLESS_TMPDIR: /data/ingest/tmp
+      # Headed mode (Xvfb) is opt-in per deploy: set to "1" to run the browser
+      # tier headed. deploy.sh restarts the worker when this file changes, so
+      # the toggle takes effect on the new tag instead of on the next restart.
+      REEMCO_HEADLESS_HEADED: "0"
       # Absolute links in alert emails, same derivation as the app service.
       REEMCO_SITE_ORIGIN: https://${REEMCO_SITE_ADDRESS:-ns539626.ip-144-217-72.net}
     volumes:
