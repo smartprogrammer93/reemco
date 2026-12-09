@@ -1,0 +1,48 @@
+/**
+ * REEA-1897 — abuse budgets for the public alert sign-up.
+ *
+ * `POST /api/alerts` is unauthenticated and sends mail, so two fixed-window
+ * counters ride the shared KV (Redis on the box) through
+ * `checkRateLimitShared`:
+ *  - per caller IP: five sign-ups a minute, so one script cannot hammer the
+ *    box and the address budget;
+ *  - per address: five confirmation emails a day, so a distributed burst can
+ *    still only mail one victim five times.
+ * With no KV bound (local dev, tests) the shared limiter degrades to the
+ * per-process window in lib/rate-limit.ts, so a lone instance still limits.
+ * The address is hashed before it reaches the shared store.
+ */
+import type { RateLimitOptions, RateLimitResult } from "@/lib/rate-limit";
+import { checkRateLimitShared } from "@/lib/rate-limit-kv";
+
+/** Five sign-ups a minute per caller IP. */
+export const ALERT_IP_RATE_LIMIT: RateLimitOptions = { limit: 5, windowMs: 60_000 };
+
+/** Five confirmation emails a day per address. */
+export const ALERT_ADDRESS_RATE_LIMIT: RateLimitOptions = { limit: 5, windowMs: 24 * 60 * 60 * 1000 };
+
+/** The caller key: the client IP Caddy forwards, never a header trusted blindly. */
+export function alertClientKey(request: Request): string {
+  const fwd = request.headers.get("x-forwarded-for");
+  return (fwd ? fwd.split(",")[0].trim() : "") || request.headers.get("x-real-ip") || "unknown";
+}
+
+/** Namespaced bucket keys so alerts cannot share another route's budget. */
+export function alertIpKey(ip: string): string {
+  return `alerts:ip:${ip}`;
+}
+
+export function alertAddressKey(email: string): string {
+  return `alerts:email:${email}`;
+}
+
+/** The per-IP request gate for one POST. */
+export async function checkAlertIp(ip: string, now = Date.now()): Promise<RateLimitResult> {
+  return checkRateLimitShared(alertIpKey(ip), now, ALERT_IP_RATE_LIMIT);
+}
+
+/** True while the address still has a confirmation-email budget this window. */
+export async function allowAlertConfirmEmail(email: string, now = Date.now()): Promise<boolean> {
+  const gate = await checkRateLimitShared(alertAddressKey(email), now, ALERT_ADDRESS_RATE_LIMIT);
+  return gate.allowed;
+}

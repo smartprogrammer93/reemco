@@ -1,7 +1,7 @@
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import { dispatchPriceAlerts } from "@/lib/alerts/dispatch";
 import type { Mailer, OutboundEmail } from "@/lib/alerts/mailer";
-import { confirmAlert, subscribeToAlert, unsubscribeAlert } from "@/lib/alerts/subscriptions";
+import { confirmAlert, subscribeToAlert, subscriptionState, unsubscribeAlert } from "@/lib/alerts/subscriptions";
 import { signAlertToken } from "@/lib/alerts/tokens";
 import { createTestCatalog, daysBefore, rawItem, store, type TestCatalog } from "@/lib/catalog/test-catalog";
 
@@ -232,6 +232,49 @@ describe("price-drop alerts", () => {
       (await dispatchPriceAlerts(catalog.db, { now: NOW, mailer, secret: SECRET, origin: ORIGIN }))
         .sent,
     ).toBe(0);
+  });
+
+  it("keeps an unsubscribe until the person clicks a fresh confirm link", async () => {
+    const first = await storeAt(undefined, "349.000", daysBefore(NOW, 3));
+    await subscribeAndConfirm({ product: first.productId, kind: "any_drop" });
+    const { rows } = await catalog.db.query<{ id: string }>("select id from alert_subscriptions");
+    const unsubscribed = await unsubscribeAlert(
+      catalog.db,
+      signAlertToken(rows[0].id, "unsubscribe", SECRET),
+      { now: NOW, secret: SECRET, origin: ORIGIN },
+    );
+    expect(unsubscribed.status).toBe("unsubscribed");
+
+    // A bare re-subscribe edits the row and sends a fresh confirm link, but it
+    // does not turn the unsubscribe off by itself.
+    const again = await subscribeToAlert(catalog.db, {
+      product: first.productId,
+      email: EMAIL,
+      kind: "any_drop",
+      now: NOW,
+      origin: ORIGIN,
+      secret: SECRET,
+      mailer,
+    });
+    expect(again.ok).toBe(true);
+    if (!again.ok) throw new Error("resubscribe failed");
+    expect(again.status).toBe("unsubscribed");
+    expect(again.confirmEmailSent).toBe(true);
+    expect((await subscriptionState(catalog.db, { product: first.productId, email: EMAIL }))?.status).toBe(
+      "unsubscribed",
+    );
+
+    // Clicking the fresh confirm link is the explicit opt-in.
+    const confirmMail = mailer.sent[mailer.sent.length - 1];
+    const confirmed = await confirmAlert(catalog.db, tokenFrom(confirmMail.text, "confirm"), {
+      now: NOW,
+      secret: SECRET,
+      origin: ORIGIN,
+    });
+    expect(confirmed.status).toBe("confirmed");
+    expect((await subscriptionState(catalog.db, { product: first.productId, email: EMAIL }))?.status).toBe(
+      "confirmed",
+    );
   });
 
   it("does not confirm an expired link, and skips a tampered one", async () => {

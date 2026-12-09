@@ -68,6 +68,25 @@ purpose (`confirm`/`unsubscribe`) inside the MAC, so a confirm token cannot
 unsubscribe anyone. `503` means the host cannot run alerts yet (no catalog
 database, no signing secret, or no SMTP configuration); nothing is stored then.
 
+### Abuse controls (REEA-1897)
+
+`POST /api/alerts` is public and sends mail, so it carries two fixed-window
+budgets on the shared KV (Redis on the box), via `src/lib/alerts/rate-limit.ts`:
+
+- **Per caller IP: 5 sign-ups a minute.** The 6th answers `429` with
+  `Retry-After` and `X-RateLimit-*`, before any DB or SMTP work.
+- **Per address: 5 confirmation emails a day.** Past that the row still updates
+  but no further confirmation email is sent (the response says
+  `confirmEmailSent: false`), so a distributed burst can only mail one victim
+  five times.
+
+An unsubscribe is permanent: a bare re-subscribe edits the row and sends a fresh
+confirm link, but leaves `status = 'unsubscribed'` and does not email any price
+drop. The person opts back in only by clicking that confirm link (a valid,
+unexpired token), which sets `confirmed`. Alert and digest sends already read
+`status = 'confirmed'` only, so no alert email is ever sent before double
+opt-in.
+
 ## Worker
 
 Alerts run in the ingest worker, never on a shopper request: after a tick that
