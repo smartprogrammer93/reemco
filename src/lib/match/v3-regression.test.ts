@@ -267,6 +267,8 @@ describe("catalog rebuild", () => {
       vendor_mix: 0,
       stage_mix: 0,
       connectivity_mix: 0,
+      edition_mix: 0,
+      shade_mix: 0,
     });
     expect(await integrityViolations(db)).toEqual({
       capacity_mix: 0,
@@ -280,6 +282,8 @@ describe("catalog rebuild", () => {
       vendor_mix: 0,
       stage_mix: 0,
       connectivity_mix: 0,
+      edition_mix: 0,
+      shade_mix: 0,
     });
     expect(report.items).toBe(2);
   });
@@ -450,6 +454,8 @@ describe("live over-merges", () => {
       vendor_mix: 0,
       stage_mix: 0,
       connectivity_mix: 0,
+      edition_mix: 0,
+      shade_mix: 0,
     });
   });
 
@@ -462,6 +468,10 @@ describe("live over-merges", () => {
     const stage3 = raw("Similac Total Comfort Gold Stage 3 360 g");
     const wired = raw("ASUS ROG PELTA Core Wired Gaming Headset - Black");
     const wireless = raw("ASUS ROG PELTA Wireless Gaming Headset - Black");
+    const shade631 = raw("Garnier Color Naturals Caramel 6.31");
+    const shade731 = raw("Garnier Color Naturals Caramel 7.31");
+    const charcoal = raw("Colgate Optic White Charcoal Toothpaste 75 ml");
+    const sparkling = raw("Colgate Optic White Sparkling Toothpaste 75 ml");
     const tv55Product = await store(blinkId, tv55);
     await store(quadraId, tv65);
     const water12Product = await store(blinkId, water12);
@@ -470,6 +480,10 @@ describe("live over-merges", () => {
     await store(luluId, stage3);
     const wiredProduct = await store(blinkId, wired);
     await store(quadraId, wireless);
+    const shade631Product = await store(blinkId, shade631);
+    await store(luluId, shade731);
+    const charcoalProduct = await store(blinkId, charcoal);
+    await store(quadraId, sparkling);
     // Force the joins the gates refuse, so the acceptance SQL has to report
     // each axis on its own, and the split has to clear every one of them.
     for (const [productId, retailerId, externalId] of [
@@ -477,6 +491,8 @@ describe("live over-merges", () => {
       [water12Product.productId, luluId, water24.externalId],
       [stage2Product.productId, luluId, stage3.externalId],
       [wiredProduct.productId, quadraId, wireless.externalId],
+      [shade631Product.productId, luluId, shade731.externalId],
+      [charcoalProduct.productId, quadraId, sparkling.externalId],
     ]) {
       await db.query("update offers set product_id = $1 where retailer_id = $2 and external_id = $3", [
         productId,
@@ -496,6 +512,8 @@ describe("live over-merges", () => {
       vendor_mix: 0,
       stage_mix: 1,
       connectivity_mix: 1,
+      edition_mix: 1,
+      shade_mix: 1,
     });
     expect((await splitAxisMixes(db, {})).moved).toBeGreaterThan(0);
     expect(await integrityViolations(db)).toEqual({
@@ -510,6 +528,8 @@ describe("live over-merges", () => {
       vendor_mix: 0,
       stage_mix: 0,
       connectivity_mix: 0,
+      edition_mix: 0,
+      shade_mix: 0,
     });
   });
 
@@ -561,6 +581,8 @@ describe("live over-merges", () => {
       vendor_mix: 0,
       stage_mix: 0,
       connectivity_mix: 0,
+      edition_mix: 0,
+      shade_mix: 0,
     };
     expect(report.violations).toEqual(zero);
     expect(await integrityViolations(db)).toEqual(zero);

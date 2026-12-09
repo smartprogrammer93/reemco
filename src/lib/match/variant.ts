@@ -43,6 +43,10 @@ export interface VariantAxes {
   stage: string;
   /** How the product connects when the title says it ("wired"/"wireless"), or "". */
   connectivity: string;
+  /** The form/flavour words the title names ("powder","charcoal"), or "". */
+  edition: string;
+  /** A bare shade/model decimal the title states ("6.31"), or "". */
+  shade: string;
 }
 
 /** Colour words retailers use as a standalone colourway name. The canonical
@@ -181,6 +185,35 @@ function connectivityOf(title: string): string {
   return "";
 }
 
+/** Form and flavour words that name one sellable variant of an aisle product:
+ *  pepper "powder" is not "whole", a "charcoal" toothpaste is not "sparkling",
+ *  and a "milder" mouthwash is not the regular one. The list is deliberately
+ *  short and unambiguous; a title that states none is unknown. */
+const EDITION_WORDS: ReadonlySet<string> = new Set([
+  "powder", "whole", "ground", "charcoal", "sparkling", "milder",
+  "instant", "decaf", "unsalted", "salted", "diet", "zero",
+]);
+
+function editionOf(title: string): string {
+  // Scan the words themselves: the canonical tokenizer glues a word to a
+  // following figure ("powder75"), which would hide the form.
+  const found = new Set<string>();
+  for (const match of title.toLowerCase().matchAll(/[a-z]+/g)) {
+    if (EDITION_WORDS.has(match[0])) found.add(match[0]);
+  }
+  return [...found].sort().join(",");
+}
+
+/** A bare decimal the title states without a unit ("Caramel 6.31"): a shade or
+ *  model code, not a size. A figure followed by a unit is capacity/screen and
+ *  is left to those axes. */
+const SHADE_RE =
+  /\b(\d{1,2}\.\d{1,2})\b(?![\s-]*(?:kg|g|mg|l|ml|cl|mm|cm|m|in\b|inch|tb|gb|w\b|v\b|%|ton))/i;
+
+function shadeOf(title: string): string {
+  return title.match(SHADE_RE)?.[1] ?? "";
+}
+
 /** One spelling for a source brand: "Araree", "ARAREE" and "Araree " agree. */
 export function normalizedBrandKey(value: string | undefined): string {
   if (!value) return "";
@@ -304,6 +337,8 @@ export function variantAxesOf(title: string, sourceBrand?: string): VariantAxes 
     vendor: job !== "" ? normalizedBrandKey(sourceBrand) : "",
     stage: stageOf(folded),
     connectivity: connectivityOf(folded),
+    edition: editionOf(folded),
+    shade: shadeOf(folded),
   };
 }
 
@@ -326,6 +361,8 @@ export function variantKeyOf(axes: VariantAxes): string {
     axes.vendor,
     axes.stage,
     axes.connectivity,
+    axes.edition,
+    axes.shade,
     axes.bundle ? "bundle" : "",
     axes.colour,
   ]
@@ -359,6 +396,8 @@ export function variantAxesConflict(a: VariantAxes, b: VariantAxes): boolean {
   // not spellings of one: "Stage 2" is not "Stage 3", "wired" is not "wireless".
   if (bothStatedDiffer(a.stage, b.stage)) return true;
   if (bothStatedDiffer(a.connectivity, b.connectivity)) return true;
+  if (bothStatedDiffer(a.edition, b.edition)) return true;
+  if (bothStatedDiffer(a.shade, b.shade)) return true;
   if (a.modelNumber !== "" && b.modelNumber !== "" && !modelNumbersAgree(a.modelNumber, b.modelNumber)) {
     return true;
   }
@@ -385,5 +424,7 @@ export function axesEvidence(axes: VariantAxes): Record<string, string | boolean
     vendor: axes.vendor,
     stage: axes.stage,
     connectivity: axes.connectivity,
+    edition: axes.edition,
+    shade: axes.shade,
   };
 }

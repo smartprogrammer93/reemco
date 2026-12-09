@@ -88,7 +88,7 @@ describe("H2 — stored evidence uses the reader's axes keys", () => {
     expect(stored).not.toHaveProperty("screenSize");
     expect(stored).not.toHaveProperty("packSize");
     expect(Object.keys(axesEvidence(variantAxesOf(title))).sort()).toEqual(
-      ["bundle", "capacity", "colour", "connectivity", "count", "job", "model", "pack", "screen", "stage", "storage", "vendor"].sort(),
+      ["bundle", "capacity", "colour", "connectivity", "count", "edition", "job", "model", "pack", "screen", "shade", "stage", "storage", "vendor"].sort(),
     );
   });
 });
@@ -177,5 +177,41 @@ describe("a formula stage and a wired/wireless build are different models", () =
 
   it("reads the Arabic wireless spelling", () => {
     expect(matchAttributes("سماعة لاسلكية").axes.connectivity).toBe("wireless");
+  });
+});
+
+describe("a form/flavour edition and a bare shade decimal are different models", () => {
+  it("separates pepper powder from whole pepper", () => {
+    const powder = matchAttributes("Ahlia Black Pepper Powder 75 g");
+    const whole = matchAttributes("Ahlia Black Pepper Whole 75 g");
+    expect(powder.axes.edition).toBe("powder");
+    expect(whole.axes.edition).toBe("whole");
+    expect(sameSkuForCatalog(powder, whole)).toBe(false);
+  });
+
+  it("separates two toothpaste editions", () => {
+    const charcoal = matchAttributes("Colgate Optic White Charcoal Toothpaste 75 ml");
+    const sparkling = matchAttributes("Colgate Optic White Sparkling Toothpaste 75 ml");
+    expect(charcoal.axes.edition).toBe("charcoal");
+    expect(sparkling.axes.edition).toBe("sparkling");
+    expect(sameSkuForCatalog(charcoal, sparkling)).toBe(false);
+  });
+
+  it("separates two hair-colour shades", () => {
+    const six = matchAttributes("Garnier Color Naturals Caramel 6.31");
+    const seven = matchAttributes("Garnier Color Naturals Caramel 7.31");
+    expect(six.axes.shade).toBe("6.31");
+    expect(seven.axes.shade).toBe("7.31");
+    expect(sameSkuForCatalog(six, seven)).toBe(false);
+  });
+
+  it("does not read a decimal with a unit as a shade", () => {
+    expect(matchAttributes("Nada Apple Juice 1.35 L").axes.shade).toBe("");
+    expect(matchAttributes('Apple iPad 10.9-inch 64GB').axes.shade).toBe("");
+    expect(matchAttributes("Scotch-Brite Pad 4.3 in. L 3 pk").axes.shade).toBe("");
+  });
+
+  it("does not read a form word on one side as a conflict", () => {
+    expect(matchAttributes("Ahlia Black Pepper 75 g").axes.edition).toBe("");
   });
 });
