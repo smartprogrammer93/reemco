@@ -658,10 +658,12 @@ export async function headlessHtml(
  * Fetch one image through the browser and return its bytes. Some edges answer a
  * plain client with a challenge but load the same URL in a real browser; this is
  * the last resort when the cookie replay is refused. Photos are not page
- * navigations: they run in their own small pool instead of waiting behind the
- * ingester's serialized navigations.
+ * navigations: they run in their own pool instead of waiting behind the
+ * ingester's serialized navigations. The pool covers the declared photo
+ * concurrency of every browser-only store at once, so one store's backlog
+ * cannot starve the others.
  */
-const IMAGE_POOL = 20;
+const IMAGE_POOL = 28;
 let imageActive = 0;
 const imageWaiters: Array<() => void> = [];
 

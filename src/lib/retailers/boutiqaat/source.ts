@@ -52,10 +52,11 @@ export const boutiqaatSource: RetailerSource = {
   // egress with a WAF 403, and no clearance cookie changes that, so the plain
   // fetch is skipped: the photo is read through the store's browser context
   // (which the CDN does answer) and the retry queue carries a refusal instead
-  // of the worker spending a plain round trip on it first. Twelve photos in
-  // flight keep the 36k backlog moving.
+  // of the worker spending a plain round trip on it first. Sixteen photos in
+  // flight keep the 36k backlog moving; the store is the largest remaining
+  // gap, so it gets the largest share of the browser image pool.
   imageFetch: "browser",
-  imageConcurrency: 12,
+  imageConcurrency: 16,
   politeness: resolvePoliteness({
     ...API_POLITENESS,
     requestsPerMinute: 30,
