@@ -751,30 +751,62 @@ export interface ImageBatchResult {
  * workers idle, so several hosts' card photos drain in parallel; the per-host
  * pacing in `processPendingImages` still keeps every CDN polite. Gallery rows
  * fill whatever the card images did not claim.
+ *
+ * The card rows are drawn from products that have NO stored photo yet first.
+ * The card metric counts a product once, and a second offer of a product that
+ * already has a photo costs a download without moving it; on the live queue
+ * about three in five stored photos were landing on an already-covered
+ * product. When every uncovered product is drained, the rest of the batch
+ * falls back to the ordinary order so gallery extras keep filling in.
  */
 export async function claimPendingImages(
   db: CatalogDb,
   batchSize: number,
 ): Promise<PendingImageRow[]> {
   const perRetailer = Math.max(2, Math.ceil(batchSize / 6));
-  const { rows: cardRows } = await db.query<{ id: string }>(
+  const { rows: uncovered } = await db.query<{ id: string }>(
     `select id from (
-       select id, created_at,
+       select i.id, i.created_at,
               row_number() over (
-                partition by retailer_id
-                order by attempts asc, created_at asc
+                partition by i.retailer_id
+                order by i.attempts asc, i.created_at asc
               ) as rn
-         from images
-        where status = 'pending'
-          and position = 0
-          and (claimed_at is null or claimed_at < now() - ($2 || ' minutes')::interval)
+         from images i
+        where i.status = 'pending'
+          and i.position = 0
+          and (i.claimed_at is null or i.claimed_at < now() - ($2 || ' minutes')::interval)
+          and not exists (
+                select 1 from images s
+                 where s.product_id = i.product_id and s.status = 'stored'
+              )
      ) ranked
      where rn <= $3
      order by rn asc, created_at asc
      limit $1`,
     [batchSize, String(IMAGE_CLAIM_LEASE_MINUTES), perRetailer],
   );
-  const ids = cardRows.map((row) => row.id);
+  const ids = uncovered.map((row) => row.id);
+  if (ids.length < batchSize) {
+    const { rows: cardRows } = await db.query<{ id: string }>(
+      `select id from (
+         select id, created_at,
+                row_number() over (
+                  partition by retailer_id
+                  order by attempts asc, created_at asc
+                ) as rn
+           from images
+          where status = 'pending'
+            and position = 0
+            and not (id = any($4::uuid[]))
+            and (claimed_at is null or claimed_at < now() - ($2 || ' minutes')::interval)
+       ) ranked
+       where rn <= $3
+       order by rn asc, created_at asc
+       limit $1`,
+      [batchSize - ids.length, String(IMAGE_CLAIM_LEASE_MINUTES), perRetailer, ids],
+    );
+    ids.push(...cardRows.map((row) => row.id));
+  }
   if (ids.length < batchSize) {
     const { rows: extras } = await db.query<{ id: string }>(
       `select id from images
