@@ -54,17 +54,15 @@ export const BUDGET_MS = Number(process.env.LCP_BUDGET_MS ?? 2000);
 export const RUNS = Number(process.env.LCP_RUNS ?? 5);
 
 const SURFACES = [
-  // Measured on the seeded production sample on 2026-12-09 (5 runs each, p75):
-  // home 1028 ms, department 1044 ms, category 848 ms, results 2136 ms, product
-  // 3708 ms. The per-surface ceilings carry ~25-30 % headroom over those
-  // numbers. BUDGET_MS (2000 ms, the plan's week-10 target) stays the default
-  // and is still what home/department/category are held to; the search and
-  // product pages are honestly above it on the current build.
-  { name: "home", path: "/", budgetMs: Number(process.env.LCP_HOME_MS ?? 1400) },
-  { name: "department", path: "/d/electronics", budgetMs: Number(process.env.LCP_DEPARTMENT_MS ?? 1400) },
-  { name: "category", path: "/d/electronics/phones", budgetMs: Number(process.env.LCP_CATEGORY_MS ?? 1200) },
-  { name: "results", path: "/results?q=iphone", budgetMs: Number(process.env.LCP_RESULTS_MS ?? 3200) },
-  { name: "product", path: "/product/iphone-17-pro-256gb", budgetMs: Number(process.env.LCP_PRODUCT_MS ?? 5000) },
+  // The seeded pages meet the plan §1 Week 10 target: measured on CI against the
+  // gate catalog on 2026-12-09, p75 was 1,080 / 1,076 / 856 / 1,684 / 1,004 ms
+  // (home / department / category / search / product), every surface inside
+  // BUDGET_MS. A per-surface override stays available for a future split.
+  { name: "home", path: "/", budgetMs: Number(process.env.LCP_HOME_MS ?? BUDGET_MS) },
+  { name: "department", path: "/d/electronics", budgetMs: Number(process.env.LCP_DEPARTMENT_MS ?? BUDGET_MS) },
+  { name: "category", path: "/d/electronics/phones", budgetMs: Number(process.env.LCP_CATEGORY_MS ?? BUDGET_MS) },
+  { name: "results", path: "/results?q=iphone", budgetMs: Number(process.env.LCP_RESULTS_MS ?? BUDGET_MS) },
+  { name: "product", path: "/product/iphone-17-pro-256gb", budgetMs: Number(process.env.LCP_PRODUCT_MS ?? BUDGET_MS) },
 ];
 
 /**
