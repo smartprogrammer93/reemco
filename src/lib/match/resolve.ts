@@ -439,7 +439,15 @@ async function candidateRows(
   // and an equality-only predicate made the join depend on which row the pass
   // reached first.
   if (brand !== "") add("(brand_norm = '' or brand_norm = $?)", brand);
-  if (head !== "") add("(model_head = '' or model_head like $? || '%' or $? like model_head || '%')", head);
+  // A one-letter head ("n s11" from "N/S 11\"") would match every title
+  // starting with that letter, so the prefix rule only reads heads of two
+  // characters or more.
+  if (head !== "") {
+    add(
+      "(model_head = '' or (length(model_head) >= 2 and (model_head like $? || '%' or $? like model_head || '%')))",
+      head,
+    );
+  }
   if (capacity !== "") add("(capacity = '' or capacity = $?)", capacity);
   if (storage !== "") add("(storage = '' or storage = $?)", storage);
   if (options.rebuildVersion) add("rebuild_version = $?", options.rebuildVersion);

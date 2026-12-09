@@ -11,7 +11,7 @@ import { axesOf, matchAttributes, sameSkuForCatalog } from "./attributes";
 import { matchableTitle } from "./normalize";
 import { identityConflictBlocks, statesSizeOrPackAxis } from "./resolve";
 import { axesEvidence, variantAxesOf } from "./variant";
-import { extractIdentities, strongModelNumber, type MatchIdentity } from "./identity";
+import { extractIdentities, isDimensionCode, strongModelNumber, type MatchIdentity } from "./identity";
 
 const gtin = (value: string): MatchIdentity => ({
   kind: "gtin",
@@ -279,5 +279,22 @@ describe("a cable length is a size, not a wording difference", () => {
     expect(axesOf("Anker PowerCore 5000mAh").capacity).toBe("");
     expect(axesOf("Xiaomi 5G Phone 256GB").capacity).toBe("");
     expect(axesOf("Sanita Club Maxi Roll 350m").capacity).toBe("350m");
+  });
+});
+
+describe("a feed model field that is a size is not an identity", () => {
+  it("drops a dimension code", () => {
+    expect(isDimensionCode("180x200")).toBe(true);
+    expect(isDimensionCode("11x14.5")).toBe(true);
+    expect(isDimensionCode("AF3500")).toBe(false);
+    expect(isDimensionCode("50489012")).toBe(false);
+    expect(extractIdentities({
+      title: "Anasa King Bed - 180x200 cm",
+      identities: [{ kind: "model", value: "180x200", scope: "global" }],
+    }).filter((i) => i.kind === "model")).toEqual([]);
+    expect(extractIdentities({
+      title: "Sony WH-1000XM5",
+      identities: [{ kind: "model", value: "WH1000XM5", scope: "global" }],
+    }).filter((i) => i.kind === "model").map((i) => i.value)).toContain("WH1000XM5");
   });
 });

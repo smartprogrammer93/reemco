@@ -641,3 +641,18 @@ describe("stored axis evidence", () => {
     const mattress = await store(quadraId, raw("Bliss 5-Zone Foam King Mattress - 180x200 cm"));
     expect(bed.productId).not.toBe(mattress.productId);
   });
+
+  it("does not fold a bed and a mattress that share a feed size code", async () => {
+    const size = [{ kind: "model" as const, value: "180x200", scope: "global" as const }];
+    const bed = await store(blinkId, raw("Anasa King Bed - 180x200 cm", { identities: size }));
+    const mattress = await store(quadraId, raw("Bliss 5-Zone Foam King Mattress - 180x200 cm", { identities: size }));
+    expect(bed.productId).not.toBe(mattress.productId);
+  });
+
+  it("does not let a one-letter model head absorb the aisle", async () => {
+    const sheet = await store(blinkId, raw('N/S 11" X 14.5" BAKING SHEET'));
+    const juice = await store(quadraId, raw("Nada Orange Juice"));
+    const switchGame = await store(luluId, raw("NINTENDO SWITCH 2"));
+    expect(sheet.productId).not.toBe(juice.productId);
+    expect(sheet.productId).not.toBe(switchGame.productId);
+  });
