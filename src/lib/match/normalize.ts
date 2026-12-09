@@ -67,8 +67,12 @@ export function matchableTitle(title: string): string {
   // `٫` (U+066B) is the Arabic decimal separator: it is the same quantity as
   // a Latin decimal point, so "١٫٥ لتر" and "1.5 L" reach one tuple.
   const foldedDigits = foldArabicDigits(title).replace(/٫/g, ".");
-  if (!ARABIC_SCRIPT.test(foldedDigits)) return foldedDigits;
-  return foldedDigits
+  // A size printed with spaces ("70 x 140 cm", "180 × 200") is the same size
+  // as "70x140": folding the separator keeps one family for the same product
+  // instead of forking a duplicate card on a retailer's spacing.
+  const foldedSizes = foldedDigits.replace(/(?<=\d)\s*[x×]\s*(?=\d)/gi, "x");
+  if (!ARABIC_SCRIPT.test(foldedSizes)) return foldedSizes;
+  return foldedSizes
     .split(/\s+/)
     .map((token) => {
       // Retailer punctuation rides inside a whitespace token ("ماكس," or

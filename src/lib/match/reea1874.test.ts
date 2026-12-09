@@ -11,7 +11,7 @@ import { axesOf, matchAttributes, sameSkuForCatalog } from "./attributes";
 import { matchableTitle } from "./normalize";
 import { identityConflictBlocks, statesSizeOrPackAxis } from "./resolve";
 import { axesEvidence, variantAxesOf } from "./variant";
-import type { MatchIdentity } from "./identity";
+import { extractIdentities, strongModelNumber, type MatchIdentity } from "./identity";
 
 const gtin = (value: string): MatchIdentity => ({
   kind: "gtin",
@@ -213,5 +213,35 @@ describe("a form/flavour edition and a bare shade decimal are different models",
 
   it("does not read a form word on one side as a conflict", () => {
     expect(matchAttributes("Ahlia Black Pepper 75 g").axes.edition).toBe("");
+  });
+});
+
+describe("a bedding dimension is not a global model identity", () => {
+  it("does not claim the catalog-wide slot", () => {
+    expect(strongModelNumber("180X200")).toBe(false);
+    expect(strongModelNumber("70X140")).toBe(false);
+    // A real shelf code still does.
+    expect(strongModelNumber("AF3500")).toBe(true);
+    expect(strongModelNumber("WH1000XM5")).toBe(true);
+    expect(extractIdentities({ title: "Anasa King Bed - 180x200 cm" }).filter((i) => i.kind === "model")).toEqual([]);
+  });
+});
+
+describe("a size printed with spaces folds to the same tuple", () => {
+  it("does not fork a card on a retailer's spacing", () => {
+    expect(matchableTitle("Amberjack Bath Towel 70 x 140 cm")).toContain("70x140");
+    const a = matchAttributes("Amberjack Bath Towel - 70x140 cm");
+    const b = matchAttributes("Amberjack Bath Towel 70 x 140 cm");
+    expect(a.familyKey).toBe(b.familyKey);
+    expect(sameSkuForCatalog(a, b)).toBe(true);
+  });
+
+  it("keeps a multipack's x as the pack operator", () => {
+    expect(matchableTitle("Coca Cola 24 x 330 ml")).toContain("24x330");
+    // The same pack reads the same however the retailer spaces the x.
+    expect(matchAttributes("Coca Cola 24 x 330 ml").axes.capacity).toBe(
+      matchAttributes("Coca Cola 24x330 ml").axes.capacity,
+    );
+    expect(matchAttributes("Coca Cola 24 x 330 ml").axes.capacity).toContain("330ml");
   });
 });

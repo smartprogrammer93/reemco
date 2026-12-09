@@ -635,3 +635,9 @@ describe("stored axis evidence", () => {
     expect((await restampOfferAxes(db, {})).updated).toBe(0);
   });
 });
+
+  it("keeps a bed and a mattress of the same size apart", async () => {
+    const bed = await store(blinkId, raw("Anasa King Bed - 180x200 cm"));
+    const mattress = await store(quadraId, raw("Bliss 5-Zone Foam King Mattress - 180x200 cm"));
+    expect(bed.productId).not.toBe(mattress.productId);
+  });

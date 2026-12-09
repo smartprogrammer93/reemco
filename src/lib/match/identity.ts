@@ -129,10 +129,16 @@ export function modelNumberInTitle(title: string): string {
  */
 export function strongModelNumber(code: string): boolean {
   if (code === "") return false;
+  // A dimension ("180X200", "70X140") is two digit runs but not a model: it
+  // names the size of a mattress, a sheet and a towel alike, so as a global
+  // identity it folds every bedding product of that size onto one card. Those
+  // rows still join on their family (brand + model line + size), which keeps
+  // a mattress with its own siblings and never with a bed frame.
+  if (/^\d+(?:[x×]\d+)+$/i.test(code)) return false;
   const runs = (code.match(/\d+/g) ?? []).length;
   if (runs >= 2) return true;
-  if (/^[a-z]{1,2}\d{3,}$/.test(code)) return true;
-  return /^[a-z]{2,5}\d{1,4}[a-z]{2,}$/.test(code);
+  if (/^[a-z]{1,2}\d{3,}$/i.test(code)) return true;
+  return /^[a-z]{2,5}\d{1,4}[a-z]{2,}$/i.test(code);
 }
 
 /**
