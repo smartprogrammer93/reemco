@@ -503,7 +503,7 @@ async function loadDepartmentShowcase(
                   else i.source_url
                 end as url
            from images i
-          where i.product_id = ranked.id
+          where i.product_id = ranked.id and i.status <> 'failed'
           order by i.position asc, i.created_at asc
           limit 1
        ) image on true

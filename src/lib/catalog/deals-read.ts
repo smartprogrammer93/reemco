@@ -287,7 +287,7 @@ async function loadDeals(db: CatalogDb, options: DealsOptions): Promise<DealsRea
       }>(
         `select distinct on (i.product_id) i.product_id, i.source_url, i.sha, i.renditions
            from images i
-          where i.product_id = any($1::uuid[])
+          where i.product_id = any($1::uuid[]) and i.status <> 'failed'
           order by i.product_id, i.position asc, i.created_at asc`,
         [chosenProductIds],
       )

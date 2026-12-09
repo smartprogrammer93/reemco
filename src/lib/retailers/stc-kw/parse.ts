@@ -274,7 +274,12 @@ export function stcOffer(
   if (variant.color) attributes.Color = variant.color;
   if (device.category) attributes.Category = device.category;
 
-  const images = variant.imageUrls.length > 0 ? variant.imageUrls : detail.images.length > 0 ? detail.images : device.imageUrls;
+  // The detail record's photo can be a dead URL (the store publishes
+  // `16s-black.AVIF` where the file is `.avif`), so the grid's own card photos
+  // stay on the offer as fallbacks: the image worker stores the first one that
+  // answers, and a dead lead photo is not an imageless offer.
+  const primary = variant.imageUrls.length > 0 ? variant.imageUrls : detail.images;
+  const images = [...primary, ...device.imageUrls].filter((url, index, all) => all.indexOf(url) === index);
 
   return {
     externalId: `${device.externalId}:${variant.capacity.toLowerCase()}`,
