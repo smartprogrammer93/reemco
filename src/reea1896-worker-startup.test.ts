@@ -1,0 +1,50 @@
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import { describe, expect, it } from "vitest";
+
+/**
+ * The ingest worker must claim its first job as soon as it can. A restart used
+ * to spend ~3.5 min before the first claim (the clearance solve twice, the
+ * policy/price-rule backfills over 185k offers and the product-stats rebuild),
+ * so a sweep longer than the gap between deploys never finished.
+ */
+const worker = readFileSync(join(process.cwd(), "worker/index.mjs"), "utf8");
+
+function between(start: string, end: string): string {
+  const from = worker.indexOf(start);
+  const to = worker.indexOf(end);
+  expect(from).toBeGreaterThan(-1);
+  expect(to).toBeGreaterThan(from);
+  return worker.slice(from, to);
+}
+
+describe("ingest worker startup", () => {
+  it("does not await the clearance solve before the queue starts", () => {
+    const startup = between("let stopping = false;", "let lastSchedule = 0;");
+    // The pre-loop `imageCookies = await imageClearanceCookies(...)` is gone:
+    // the image task fetches the cookies itself before its first drain.
+    expect(startup).not.toMatch(/\n  imageCookies = await imageClearanceCookies/);
+    expect(startup).toContain("imageCookies = await imageClearanceCookies(db, sources);");
+  });
+
+  it("runs the catalog backfills and the stats rebuild beside the queue, not before it", () => {
+    const startup = between("let stopping = false;", "let lastSchedule = 0;");
+    expect(startup).toContain("const catalogTask = (async () => {");
+    expect(startup).toContain("await backfillCatalog();");
+    expect(startup).not.toMatch(/\n  await backfillCommercialPolicies/);
+    expect(startup).not.toMatch(/\n  await backfillPriceRules/);
+    expect(startup).not.toMatch(/\n  await rebuildProductStats\(db, log\);/);
+  });
+
+  it("marks the worker ready before the main loop claims a job", () => {
+    const started = worker.indexOf('log("worker-started"');
+    expect(started).toBeGreaterThan(-1);
+    expect(started).toBeLessThan(worker.indexOf("let lastSchedule = 0;"));
+    // The matcher and the integrity repair must not overtake the backfills.
+    expect(between("const rematchTask", "const fetchers")).toContain("await catalogTask;");
+  });
+
+  it("keeps the one-shot modes on the old ordering", () => {
+    expect(worker).toContain('if (mode !== "") await backfillCatalog();');
+  });
+});
