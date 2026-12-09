@@ -12,7 +12,7 @@
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 
 process.env.METRICS_DIR = mkdtempSync(join(tmpdir(), "reemco-test-metrics-"));
 process.env.EVENTS_DIR = mkdtempSync(join(tmpdir(), "reemco-test-events-"));
@@ -31,6 +31,16 @@ const { appendEvents } = await import("@/lib/event-store");
 // into W38 (2026-09-14), breaking the CI-parity chain for every deploy.
 const WEEK_MS = Date.now(); // current real week, whatever it is
 const WEEK_KEY = isoWeekKey(WEEK_MS);
+
+// The routes stamp the live Date.now(): a run that loads this file just before
+// Monday 00:00Z would read WEEK_KEY from the old week and write the new one.
+// Pin the clock to WEEK_MS for the whole file (boundary race, found 2026-12-09).
+beforeAll(() => {
+  vi.spyOn(Date, "now").mockReturnValue(WEEK_MS);
+});
+afterAll(() => {
+  vi.restoreAllMocks();
+});
 
 function jsonReq(url: string, body?: unknown, headers: Record<string, string> = {}): Request {
   return new Request(url, {

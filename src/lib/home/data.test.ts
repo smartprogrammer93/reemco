@@ -4,7 +4,7 @@
  * number is the catalog's true number, and the trending rail folds the same
  * fresh offers the results shelf reads.
  */
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { applyMigrations } from "@/lib/catalog/migrate";
 import { createPgliteCatalogDb, type PgliteDb } from "@/lib/catalog/pglite";
 import { upsertRetailer } from "@/lib/catalog/retailers";
@@ -63,6 +63,15 @@ async function seed(retailerId: string, raw: RawProduct, kind: "full" | "delta" 
 }
 
 describe("home store list — computed from the catalog", () => {
+  // The fixture is pinned to NOW, but product_stats is refreshed with SQL now()
+  // (PGlite reads Date.now), so pin the clock or the 48 h freshness window
+  // expires in real time (time-bomb, found 2026-12-09).
+  beforeAll(() => {
+    vi.spyOn(Date, "now").mockReturnValue(NOW.getTime());
+  });
+  afterAll(() => {
+    vi.restoreAllMocks();
+  });
   beforeAll(async () => {
     const blink = await retailer("blink", "Blink");
     const wibi = await retailer("wibi", "Wibi");
