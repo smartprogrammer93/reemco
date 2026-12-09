@@ -2,8 +2,10 @@
  * Per-store egress opt-in.
  *
  * The Kuwait proxy carries ONLY the lanes that need it. A source opts in with
- * `egress: "kw"`; every other store, the image worker, the database and the
- * app keep using the box's own address. Nothing here sets `HTTPS_PROXY`,
+ * `egress: "kw"`; every other store, the database and the app keep using the
+ * box's own address. The image worker uses the proxy only for an opted-in
+ * store's photos, which is correct: the photo host refuses the box's address
+ * for the same reason the storefront does. Nothing here sets `HTTPS_PROXY`,
  * `HTTP_PROXY` or `ALL_PROXY` on the process — the proxy is a per-request
  * dispatcher (and a dedicated browser context), so one store's opt-in cannot
  * move another store's traffic.
@@ -44,6 +46,11 @@ export async function egressFetch(
   try {
     return (await undiciFetch(url, { ...init, dispatcher: agent } as Parameters<typeof undiciFetch>[1])) as unknown as Response;
   } catch (error) {
+    // A caller abort (a deploy SIGTERM) or our own request timeout is not a
+    // dead tunnel: keep the error's name so the run records "aborted"/"timeout"
+    // instead of blaming the proxy.
+    const name = (error as { name?: string } | null)?.name;
+    if (name === "AbortError" || name === "TimeoutError") throw error;
     const message = error instanceof Error ? error.message : String(error);
     throw new Error(`kw egress unreachable: ${message}`);
   }

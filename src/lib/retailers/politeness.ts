@@ -21,7 +21,11 @@ export const DEFAULT_POLITENESS: PolitenessConfig = {
   maxAttempts: 4,
   backoffBaseMs: 5000,
   backoffMaxMs: 5 * 60 * 1000,
-  respectRobotsTxt: true,
+  // robots.txt stopped being binding on 2026-12-09 (board decision with the
+  // user). Rate limits and backoff still are, so no ingester fetches robots.txt
+  // per page; the polite fetcher's optional support stays for a source that
+  // opts back in.
+  respectRobotsTxt: false,
   userAgent: REEMCO_USER_AGENT,
 };
 

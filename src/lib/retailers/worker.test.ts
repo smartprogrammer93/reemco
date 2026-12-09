@@ -182,10 +182,10 @@ describe("ingest worker", () => {
       http_5xx: 0,
     });
 
-    // The sweep paged once, saw the empty second page, and stopped. robots.txt is
-    // read once; it is not counted as a catalog request.
+    // The sweep paged once, saw the empty second page, and stopped. robots.txt
+    // is not binding since 2026-12-09, so no robots request is spent.
     expect(calls.filter((url) => url.includes("/products.json")).length).toBe(1);
-    expect(calls.filter((url) => url.endsWith("/robots.txt")).length).toBe(1);
+    expect(calls.filter((url) => url.endsWith("/robots.txt")).length).toBe(0);
     expect(await db.query("select 1 from ingest_jobs where status = 'done'")).toHaveProperty("rows");
     const job = await db.query<{ status: string }>("select status from ingest_jobs");
     expect(job.rows[0].status).toBe("done");

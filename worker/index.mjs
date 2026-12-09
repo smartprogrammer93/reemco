@@ -182,8 +182,11 @@ async function runAlerts(db, sender) {
 const IMAGE_BATCH = 200;
 /** Downloads in flight. A retailer CDN is a static file server; 16 is polite. */
 const IMAGE_CONCURRENCY = 16;
-/** How often a transient image failure (502/429/timeout) gets another try. */
+/** How often the transient (5xx/429/timeout) requeue runs. Blocked hosts and
+ *  structural rows wait for the daily backfill instead of an hourly retry. */
 const IMAGE_REQUEUE_EVERY_MS = 15 * 60 * 1000;
+/** A failed row is retried about once a day, as documented on the requeue. */
+const IMAGE_REQUEUE_AGE_MINUTES = 24 * 60;
 
 /** Per-retailer photo concurrency, keyed by slug; the adapter declares it. */
 function imageConcurrency(sources) {
@@ -277,7 +280,10 @@ async function imageClearanceCookies(db, sources) {
         ...(source.egress ? { egress: source.egress } : {}),
       });
       if (page.cookie) {
-        cookies[new URL(url).hostname] = page.cookie;
+        // Keyed by store and egress: the cookie is bound to the address that
+        // earned it, so two stores sharing a CDN host must not swap it.
+        const key = `${source.slug}|${source.egress ?? "direct"}|${new URL(url).hostname}`;
+        cookies[key] = page.cookie;
         log("image-clearance", { retailer: source.slug, host: new URL(url).hostname });
       } else {
         log("image-clearance-none", { retailer: source.slug });
@@ -290,7 +296,7 @@ async function imageClearanceCookies(db, sources) {
 }
 
 async function drainImages(db, batches, aliases, rewrites, referers, cookies, egress, concurrency, fetchModes) {
-  const totals = { batches: 0, stored: 0, retry: 0, failed: 0, pending: 0, bytes: 0 };
+  const totals = { batches: 0, stored: 0, retry: 0, failed: 0, blocked: 0, pending: 0, bytes: 0 };
   for (let i = 0; i < batches; i++) {
     const result = await processPendingImages(db, {
       batchSize: IMAGE_BATCH,
@@ -313,6 +319,7 @@ async function drainImages(db, batches, aliases, rewrites, referers, cookies, eg
     totals.stored += result.stored;
     totals.retry += result.retry;
     totals.failed += result.failed;
+    totals.blocked += result.blocked;
     totals.pending = result.pending;
     totals.bytes = result.bytes;
     log("images", result);
@@ -421,7 +428,7 @@ async function main() {
   // The image job on its own: download and store every pending image URL.
   if (mode === "--images") {
     log("image-hosts-requeued", { rows: await requeueImagesForAliasedHosts(db, imageAliases) });
-    log("image-failures-backfilled", { rows: await requeueStaleImageFailures(db, { max: 200000, minAgeMinutes: 60 }) });
+    log("image-failures-backfilled", { rows: await requeueStaleImageFailures(db, { max: 200000, minAgeMinutes: IMAGE_REQUEUE_AGE_MINUTES }) });
     const result = await drainImages(db, Number(process.env.REEMCO_IMAGE_BATCHES || 1000), imageAliases, imageRewrites, imageRefererMap, await imageClearanceCookies(db, sources), imageEgressMap, imageConcurrencyMap, imageFetchMap);
     log("images-done", result);
     await db.close();
@@ -443,9 +450,10 @@ async function main() {
   // that published the URL is corrected or the retailer's CDN recovers. The
   // attempt budget is spent, so a worker start re-queues every failed row whose
   // last retry is older than a day; the fetch re-checks each URL once and a row
-  // that still fails goes back to failed. `requeued_at` keeps this a daily
-  // cycle, not a restart burst.
-  log("image-failures-backfilled", { rows: await requeueStaleImageFailures(db, { max: 200000, minAgeMinutes: 60 }) });
+  // that still fails goes back to failed. Permanent errors (404/410/not an
+  // image) are left failed: asking again cannot change them. `requeued_at`
+  // keeps this a daily cycle, not a restart burst.
+  log("image-failures-backfilled", { rows: await requeueStaleImageFailures(db, { max: 200000, minAgeMinutes: IMAGE_REQUEUE_AGE_MINUTES }) });
   let imageCookies = await imageClearanceCookies(db, sources);
   // This process is the only long-running ingest worker, so a `running` run or
   // job here was left by a killed predecessor. Close the run as partial so
@@ -519,7 +527,7 @@ async function main() {
   // queue frozen for that whole time (measured: stored count flat for 40 min
   // while a full sweep ran). Each iteration stores one bounded batch; an empty
   // queue sleeps instead of spinning.
-  const imageState = { stored: 0, pending: 0, failed: 0, requeued: 0 };
+  const imageState = { stored: 0, pending: 0, failed: 0, blocked: 0, requeued: 0 };
   let lastRequeue = 0;
   const imageTask = (async () => {
     while (!stopping) {
@@ -527,7 +535,7 @@ async function main() {
         if (Date.now() - lastRequeue >= IMAGE_REQUEUE_EVERY_MS) {
           lastRequeue = Date.now();
           const transient = await requeueTransientImageFailures(db, { max: 20000 });
-          const stale = await requeueStaleImageFailures(db, { max: 20000, minAgeMinutes: 60 });
+          const stale = await requeueStaleImageFailures(db, { max: 20000, minAgeMinutes: IMAGE_REQUEUE_AGE_MINUTES });
           imageCookies = await imageClearanceCookies(db, sources);
           imageState.requeued += transient + stale;
           log("images-requeued", { transient, stale });
@@ -536,6 +544,7 @@ async function main() {
         imageState.stored = result.stored;
         imageState.pending = result.pending;
         imageState.failed = result.failed;
+        imageState.blocked = result.blocked;
         if (result.claimed === 0) {
           await new Promise((resolve) => setTimeout(resolve, IDLE_POLL_MS));
         }

@@ -219,11 +219,11 @@ export function createPoliteFetcher(options: PoliteFetchOptions): PoliteFetcher 
     }
     active += 1;
     try {
-      // Token bucket over a trailing minute plus the minimum gap. Re-check
-      // only while the clock actually advances with the sleep: a clock that
-      // ignores it (a test double, or a suspended timer) would otherwise
-      // recompute the same wait forever and hang the worker.
-      let attempts = 0;
+      // Token bucket over a trailing minute plus the minimum gap. A waiter that
+      // wakes with the slot already taken (a concurrent request started first)
+      // sleeps again; it never proceeds past the declared budget. The only exit
+      // that skips a wait is a clock that did not move at all (a test double or
+      // a suspended timer), where recomputing the same wait would spin forever.
       for (;;) {
         if (signal?.aborted) throw abortError();
         const t = now();
@@ -238,10 +238,7 @@ export function createPoliteFetcher(options: PoliteFetchOptions): PoliteFetcher 
         if (waitMs <= 0) break;
         const before = t;
         await sleep(waitMs, signal);
-        attempts += 1;
-        // One wait is enough when the clock moved; a frozen clock gets one
-        // sleep and proceeds. The cap bounds a clock that crawls.
-        if (attempts >= 4 || now() === before) break;
+        if (now() === before) break;
       }
       lastStartAt = now();
       starts.push(lastStartAt);

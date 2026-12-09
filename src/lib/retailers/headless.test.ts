@@ -12,7 +12,7 @@ import {
   usesKwEgress,
   writeFontsConf,
 } from "@/lib/retailers/headless";
-import { KW_EGRESS_ENV, egressAgent } from "@/lib/retailers/egress";
+import { KW_EGRESS_ENV, egressAgent, egressFetch } from "@/lib/retailers/egress";
 import { createPoliteFetcher } from "@/lib/retailers/polite-fetch";
 import { registeredSources, sourceFor } from "@/lib/retailers/registry";
 import { resolvePoliteness } from "@/lib/retailers/politeness";
@@ -105,6 +105,19 @@ describe("Kuwait egress opt-in", () => {
     expect(() => createPoliteFetcher({ politeness: resolvePoliteness(), egress: "kw" })).toThrow(
       /kw egress unreachable/,
     );
+  });
+
+  it("keeps a caller abort as an abort, not a dead tunnel", async () => {
+    const agent = new ProxyAgent("http://127.0.0.1:9");
+    try {
+      const controller = new AbortController();
+      controller.abort();
+      await expect(
+        egressFetch("https://example.test/x", { signal: controller.signal }, agent),
+      ).rejects.toMatchObject({ name: "AbortError" });
+    } finally {
+      await agent.close();
+    }
   });
 
   it("never hands the proxy to a store that did not opt in", async () => {

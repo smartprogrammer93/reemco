@@ -15,6 +15,9 @@ import { createPgliteCatalogDb, type PgliteDb } from "@/lib/catalog/pglite";
 import { renditionFileName, renditionUrl } from "@/lib/images/paths";
 import {
   claimPendingImages,
+  fetchImageBytes,
+  clearImageCookieJar,
+  HOST_REFUSAL_LIMIT,
   imageFetchUrl,
   imageFetchUrlFor,
   processPendingImages,
@@ -44,6 +47,7 @@ afterAll(async () => {
 });
 
 beforeEach(async () => {
+  clearImageCookieJar();
   await db.exec("truncate retailers, products, images restart identity cascade");
   const retailer = await db.query<{ id: string }>(
     `insert into retailers (slug, name, base_url, source_kind, politeness)
@@ -68,11 +72,11 @@ function response(body: Buffer, type = "image/png", status = 200): Response {
   return new Response(new Uint8Array(body), { status, headers: { "content-type": type } });
 }
 
-async function addImage(sourceUrl: string): Promise<string> {
+async function addImage(sourceUrl: string, position = 0): Promise<string> {
   const { rows } = await db.query<{ id: string }>(
     `insert into images (product_id, retailer_id, source_url, position)
-     values ($1, $2, $3, 0) returning id`,
-    [productId, retailerId, sourceUrl],
+     values ($1, $2, $3, $4) returning id`,
+    [productId, retailerId, sourceUrl, position],
   );
   return rows[0].id;
 }
@@ -387,7 +391,7 @@ describe("P1.6 — a broken source fails loudly and is retried a bounded number 
       dir,
       fetchImpl: fetchMock,
       resolve: publicResolver,
-      cookies: { "www.ikea.com": "cf_clearance=abc" },
+      cookies: { "blink|direct|www.ikea.com": "cf_clearance=abc" },
     });
     expect(result.stored).toBe(1);
   });
@@ -616,16 +620,28 @@ describe("P1.6 — a transient upstream failure gets another try, a structural o
     expect(result.stored).toBe(1);
   });
 
-  it("re-queues a structural failure after a day, so an adapter fix can backfill it", async () => {
-    const dead = await addImage("https://cdn.shopify.com/s/files/1/2/retired.jpg");
+  it("re-queues a blocked failure after a day, but leaves permanent errors failed", async () => {
+    const blocked = await addImage("https://cdn.shopify.com/s/files/1/2/blocked.jpg");
+    const missing = await addImage("https://cdn.shopify.com/s/files/1/2/missing.jpg");
+    const notImage = await addImage("https://cdn.shopify.com/s/files/1/2/not-image.jpg");
     const recent = await addImage("https://cdn.shopify.com/s/files/1/2/just-failed.jpg");
     await db.query(
-      `update images set status = 'failed', attempts = 3, last_error = 'http-404',
+      `update images set status = 'failed', attempts = 3, last_error = 'http-403',
               requeued_at = now() - interval '2 days' where id = $1`,
-      [dead],
+      [blocked],
     );
     await db.query(
       `update images set status = 'failed', attempts = 3, last_error = 'http-404',
+              requeued_at = now() - interval '2 days' where id = $1`,
+      [missing],
+    );
+    await db.query(
+      `update images set status = 'failed', attempts = 3, last_error = 'not-an-image',
+              requeued_at = now() - interval '2 days' where id = $1`,
+      [notImage],
+    );
+    await db.query(
+      `update images set status = 'failed', attempts = 3, last_error = 'http-403',
               requeued_at = now() where id = $1`,
       [recent],
     );
@@ -636,8 +652,10 @@ describe("P1.6 — a transient upstream failure gets another try, a structural o
       "select id, status, attempts from images order by id",
     );
     const byId = new Map(rows.rows.map((row) => [row.id, row]));
-    expect(byId.get(dead)?.status).toBe("pending");
-    expect(byId.get(dead)?.attempts).toBe(0);
+    expect(byId.get(blocked)?.status).toBe("pending");
+    expect(byId.get(blocked)?.attempts).toBe(0);
+    expect(byId.get(missing)?.status).toBe("failed");
+    expect(byId.get(notImage)?.status).toBe("failed");
     expect(byId.get(recent)?.status).toBe("failed");
 
     // The backfilled row stores once the source answers again.
@@ -648,6 +666,38 @@ describe("P1.6 — a transient upstream failure gets another try, a structural o
       resolve: publicResolver,
     });
     expect(result.stored).toBe(1);
+  });
+
+  it("stops a refusing host's batch after a handful of 403s and parks the rest", async () => {
+    for (let index = 0; index < 12; index += 1) {
+      // Two card rows and ten gallery extras: one retailer's card quota is 2.
+      await addImage(`https://www.ikea.com/kw/en/images/products/sofa_${index}_s5.jpg`, index < 2 ? 0 : 1);
+    }
+    const calls: string[] = [];
+    const result = await processPendingImages(db, {
+      batchSize: 12,
+      concurrency: 1,
+      dir,
+      resolve: publicResolver,
+      fetchImpl: async (url) => {
+        calls.push(url);
+        return new Response("<html>Attention Required</html>", {
+          status: 403,
+          headers: { "content-type": "text/html" },
+        });
+      },
+    });
+
+    // Every refused row costs the plain fetch plus the plain-accept retry; the
+    // breaker stops the batch after a few refusals instead of paying that for
+    // all twelve rows and again on the next batch.
+    expect(result.blocked).toBe(12);
+    expect(calls.length).toBe(HOST_REFUSAL_LIMIT * 2);
+    const rows = await db.query<{ status: string; last_error: string }>(
+      "select status, last_error from images",
+    );
+    expect(rows.rows.every((row) => row.status === "failed")).toBe(true);
+    expect(rows.rows.some((row) => row.last_error === "host-blocked")).toBe(true);
   });
 });
 
@@ -705,5 +755,28 @@ describe("P1.6 — the claim is a lease, so a row is never downloaded twice at o
     expect(claimed).toHaveLength(2);
     expect(new Set(claimed.map((row) => row.retailer_id)).size).toBe(2);
     expect(claimed.every((row) => row.position === 0)).toBe(true);
+  });
+});
+
+describe("P1.6 — an image cookie never crosses stores or egresses", () => {
+  it("keeps one store's cookie out of another store's request on the same host", async () => {
+    const sent: Array<string | undefined> = [];
+    const fetchImpl = async (_url: string, init?: RequestInit) => {
+      sent.push((init?.headers as Record<string, string> | undefined)?.cookie);
+      return new Response(new Uint8Array(await photo()), {
+        status: 200,
+        headers: { "content-type": "image/png", "set-cookie": "__cf_bm=blink-only; Path=/" },
+      });
+    };
+    const options = { fetchImpl, resolve: publicResolver } as const;
+
+    await fetchImageBytes("https://cdn.shopify.com/files/1/a.png", { ...options, retailer: "blink" });
+    await fetchImageBytes("https://cdn.shopify.com/files/1/b.png", { ...options, retailer: "wibi" });
+    await fetchImageBytes("https://cdn.shopify.com/files/1/c.png", { ...options, retailer: "blink" });
+
+    expect(sent[0]).toBeUndefined();
+    // wibi shares cdn.shopify.com with blink but must not replay blink's cookie.
+    expect(sent[1]).toBeUndefined();
+    expect(sent[2]).toContain("__cf_bm=blink-only");
   });
 });

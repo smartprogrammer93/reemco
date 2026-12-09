@@ -108,6 +108,22 @@ async function computeCatalogStats() {
         group by date_trunc('hour', started_at)
         order by date_trunc('hour', started_at)`,
     );
+    // Per store per hour, so the politeness acceptance can check every store's
+    // busiest hour against its declared requests/minute instead of only a
+    // catalog-wide total that one noisy lane could dominate.
+    const storeActivity = await db.query(
+      `select r.slug as retailer,
+              to_char(date_trunc('hour', run.started_at) at time zone 'UTC', 'YYYY-MM-DD"T"HH24:00:00"Z"') as hour,
+              count(*)::int as runs,
+              coalesce(sum(run.http_requests), 0)::int as requests,
+              coalesce(sum(run.http_429), 0)::int as http_429,
+              coalesce(sum(run.http_403), 0)::int as http_403
+         from ingest_runs run
+         join retailers r on r.id = run.retailer_id
+        where run.started_at > now() - interval '24 hours'
+        group by r.slug, date_trunc('hour', run.started_at)
+        order by date_trunc('hour', run.started_at), r.slug`,
+    );
     const nonOk = await db.query(
       `select r.slug as retailer, run.kind, run.status, run.started_at, run.finished_at,
               run.items_seen, run.offers_upserted, run.http_requests, run.http_429, run.http_403,
@@ -138,6 +154,8 @@ async function computeCatalogStats() {
       last_fetched: string | null;
       http_429_24h: number;
       http_403_24h: number;
+      http_requests_24h: number;
+      max_requests_hour_24h: number;
     }>(
       `select r.slug, r.name,
               (select count(*)::int from offers o where o.retailer_id = r.id) as offers,
@@ -175,7 +193,20 @@ async function computeCatalogStats() {
                   and run.started_at > now() - interval '24 hours') as http_429_24h,
               (select coalesce(sum(run.http_403), 0)::int from ingest_runs run
                 where run.retailer_id = r.id
-                  and run.started_at > now() - interval '24 hours') as http_403_24h
+                  and run.started_at > now() - interval '24 hours') as http_403_24h,
+              -- The politeness acceptance reads these: the trailing-day request
+              -- total and the busiest single hour, so a store that went over its
+              -- declared requests/minute cannot hide in a quiet average.
+              (select coalesce(sum(run.http_requests), 0)::int from ingest_runs run
+                where run.retailer_id = r.id
+                  and run.started_at > now() - interval '24 hours') as http_requests_24h,
+              (select coalesce(max(hourly), 0)::int from (
+                 select sum(run.http_requests)::int as hourly
+                   from ingest_runs run
+                  where run.retailer_id = r.id
+                    and run.started_at > now() - interval '24 hours'
+                  group by date_trunc('hour', run.started_at)
+               ) busiest) as max_requests_hour_24h
          from retailers r
         where r.enabled
         order by r.slug`,
@@ -299,6 +330,7 @@ async function computeCatalogStats() {
       recent_runs: runs.rows,
       ingest_activity: {
         runs_per_hour: activity.rows,
+        store_hours: storeActivity.rows,
         non_ok_24h: nonOk.rows,
       },
       matcher: matcher ? { version: matcher.version, report: matcher.report } : null,
