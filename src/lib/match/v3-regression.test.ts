@@ -447,6 +447,40 @@ describe("live over-merges", () => {
     });
   });
 
+  it("counts screen and pack mixes as separate integrity rows", async () => {
+    const tv55 = raw("Samsung 55 inch Neo QLED 4K QN70H Smart TV");
+    const tv65 = raw("Samsung 65 inch Neo QLED 4K QN70H Smart TV");
+    const water12 = raw("Aquafina Water 500ml 12 Bottles");
+    const water24 = raw("Aquafina Water 500ml 24 Bottles");
+    const tv55Product = await store(blinkId, tv55);
+    await store(quadraId, tv65);
+    const water12Product = await store(blinkId, water12);
+    await store(luluId, water24);
+    // Force the two joins the gates refuse, so the acceptance SQL has to
+    // report them: a screen mix and a pack mix, not one shared counter.
+    await db.query("update offers set product_id = $1 where retailer_id = $2 and external_id = $3", [
+      tv55Product.productId,
+      quadraId,
+      tv65.externalId,
+    ]);
+    await db.query("update offers set product_id = $1 where retailer_id = $2 and external_id = $3", [
+      water12Product.productId,
+      luluId,
+      water24.externalId,
+    ]);
+    expect(await integrityViolations(db)).toEqual({
+      capacity_mix: 0,
+      storage_mix: 0,
+      model_mix: 0,
+      screen_mix: 1,
+      pack_mix: 1,
+      bundle_mix: 0,
+      job_mix: 0,
+      count_mix: 0,
+      vendor_mix: 0,
+    });
+  });
+
   it("rebuilds a snapshot of the board's live cases to integrity 0", async () => {
     const gtin = [{ kind: "gtin" as const, value: "8801234567890", scope: "global" as const }];
     const washer8 = "Samsung Washer 8kg WA80F18B9BGK";
