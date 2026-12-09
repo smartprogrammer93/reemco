@@ -42,11 +42,14 @@ describe("retired category addresses", () => {
     expect(res.status).toBe(200);
   });
 
-  it("does not 500 on a malformed category path", async () => {
-    // decodeURIComponent("/c/%E0%A4%A") used to throw inside the proxy and
-    // answer 500 for a URL that was a 404 before the redirect landed.
-    const res = await proxy(new NextRequest(`${BASE}/c/%E0%A4%A`));
-    expect(res.status).toBe(200);
+  it("answers 404 for every malformed category path", async () => {
+    // An undecodable slug is not a category. Falling through handed the still
+    // encoded path to the retired /c/[slug] route, which decoded it again and
+    // answered 500 for /c/%E0%A4 (a complete, invalid UTF-8 sequence).
+    for (const path of ["/c/%E0%A4", "/c/%E0%A4%A", "/c/%FF"]) {
+      const res = await proxy(new NextRequest(`${BASE}${path}`));
+      expect(res.status).toBe(404);
+    }
   });
 
   it("is a department category only for a real child, never the root itself", () => {

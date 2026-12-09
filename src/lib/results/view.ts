@@ -653,22 +653,19 @@ function departmentFacetIds(dept: DepartmentSlug | null): Set<string> | null {
 }
 
 /**
- * The filters a department link may keep: a filter whose facet the target
- * department does not render must be dropped, or the chip opens a page that
- * hides the filter it is still applying ("samsung" + storage=256 GB → the Home
- * & furniture chip → 0 cards with no visible reason). All stays as it is.
+ * The filters a department chip carries. A department switch drops every
+ * active filter: a chip count is the served card count of that department's
+ * unfiltered scoped read, so a link that kept a filter would open a page whose
+ * count is not the chip count (samsung + storage=256 GB advertised Electronics
+ * 121 and opened 0). The All row keeps the shopper's filters (it is the same
+ * surface, not a switch).
  */
 export function filtersForDepartment(
   filters: Record<string, string[]>,
   dept: DepartmentSlug | null,
 ): Record<string, string[]> {
-  const allowed = departmentFacetIds(dept);
-  if (allowed === null) return filters;
-  const out: Record<string, string[]> = {};
-  for (const [id, values] of Object.entries(filters)) {
-    if (values.length > 0 && allowed.has(id)) out[id] = values;
-  }
-  return out;
+  if (dept === null) return filters;
+  return {};
 }
 
 function buildFacets(

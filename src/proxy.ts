@@ -378,14 +378,15 @@ function hardeningHeaders(): Record<string, string> {
 function categoryPathRedirect(request: NextRequest): NextResponse | null {
   const match = request.nextUrl.pathname.match(CATEGORY_PATH);
   if (!match) return null;
-  // A malformed percent-encoding ("/c/%E0%A4%A") throws URIError inside the
-  // proxy, which turned a 404 into a 500. An undecodable slug is simply not a
-  // category: fall through to the route's own 404.
+  // A malformed percent-encoding ("/c/%E0%A4") throws URIError inside the
+  // proxy. Falling through handed the still-encoded path to the retired
+  // /c/[slug] route, which decoded it again and answered 500. An undecodable
+  // slug is simply not a category: answer 404 here, before the route sees it.
   let slug: string;
   try {
     slug = decodeURIComponent(match[1]);
   } catch {
-    return null;
+    return new NextResponse("Not Found", { status: 404 });
   }
   const department = departmentOf(slug);
   // A department root is not a category: "/c/electronics" must keep its old
