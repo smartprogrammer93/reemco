@@ -13,6 +13,7 @@
  * Read-only: no retailer fetch happens on this path.
  */
 import type { CatalogDb } from "@/lib/catalog/db";
+import { boundedSet } from "@/lib/bounded-cache";
 import { CRAWL_SHELF_TTL_MS } from "@/lib/crawl-shelf";
 import {
   MIN_VALIDATED_DROP_PERCENT,
@@ -137,6 +138,12 @@ function categoryOf(row: ProductRow): CatalogCategoryRef | null {
  * observation time.
  */
 const DEALS_SHELF_MAX_MS = 300_000;
+/**
+ * The shelf key includes a caller-supplied limit/floor/category, so the map
+ * must be bounded: the public API route lets anyone mint a key per request.
+ * 100 entries covers every variant the pages and the API use with room over.
+ */
+const DEALS_SHELF_CAP = 100;
 const dealsShelf = new Map<string, { at: number; read: DealsRead }>();
 const dealsRefreshing = new Set<string>();
 /** Shelf entries are per catalog handle, so a test catalog never reads another
@@ -170,14 +177,14 @@ export async function readDeals(db: CatalogDb, options: DealsOptions): Promise<D
       // response, so the document never waits on the scan again.
       dealsRefreshing.add(key);
       void loadDeals(db, options)
-        .then((read) => dealsShelf.set(key, { at: Date.now(), read }))
+        .then((read) => boundedSet(dealsShelf, key, { at: Date.now(), read }, DEALS_SHELF_CAP))
         .catch(() => undefined)
         .finally(() => dealsRefreshing.delete(key));
     }
     return hit.read;
   }
   const read = await loadDeals(db, options);
-  dealsShelf.set(key, { at: Date.now(), read });
+  boundedSet(dealsShelf, key, { at: Date.now(), read }, DEALS_SHELF_CAP);
   return read;
 }
 

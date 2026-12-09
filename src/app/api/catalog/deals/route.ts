@@ -9,6 +9,7 @@
 import { NextResponse } from "next/server";
 import { catalogDb } from "@/lib/catalog/db";
 import { readDeals } from "@/lib/catalog/deals-read";
+import { categoryNode } from "@/lib/departments";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -28,7 +29,11 @@ export async function GET(request: Request) {
   const search = new URL(request.url).searchParams;
   const limit = intParam(search.get("limit"), 20);
   const minDropPercent = intParam(search.get("min_drop_pct"), 5);
-  const categorySlug = search.get("category")?.trim() || null;
+  // The category is part of the shelf key, so free text minted one shelf entry
+  // per request. Only a real catalog category narrows the read; anything else
+  // is All (the same content the page shows), never a guessed scope.
+  const rawCategory = search.get("category")?.trim() || null;
+  const categorySlug = rawCategory && categoryNode(rawCategory) ? rawCategory.toLowerCase() : null;
 
   if (limit == null || limit < 1 || limit > 100) {
     return NextResponse.json({ ok: false, error: "limit must be 1-100" }, { status: 400 });
