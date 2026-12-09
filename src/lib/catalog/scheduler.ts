@@ -94,10 +94,28 @@ export async function enqueueDueJobs(db: CatalogDb, options: SchedulerOptions = 
         and j.status = 'queued'
         and j.run_after > $1::timestamptz
         and r.enabled
-        and not exists (
-          select 1 from offers o
-           where o.retailer_id = r.id
-             and o.fetched_at > $1::timestamptz - interval '24 hours'
+        and (
+          not exists (
+            select 1 from offers o
+             where o.retailer_id = r.id
+               and o.fetched_at > $1::timestamptz - interval '24 hours'
+          )
+          -- A lane whose latest full sweep failed stored only part of its
+          -- shelf; a job parked on a later slot must not keep it there.
+          or exists (
+            select 1 from ingest_runs f
+             where f.retailer_id = r.id
+               and f.kind = 'full'
+               and f.status = 'failed'
+               and f.started_at > $1::timestamptz - interval '24 hours'
+               and not exists (
+                 select 1 from ingest_runs c
+                  where c.retailer_id = r.id
+                    and c.kind = 'full'
+                    and c.status in ('ok', 'partial')
+                    and c.started_at > f.started_at
+               )
+          )
         )
         and not exists (
           select 1 from ingest_runs ir2
@@ -113,6 +131,7 @@ export async function enqueueDueJobs(db: CatalogDb, options: SchedulerOptions = 
      select r.id, 'full',
             case
               when last.started_at is null then $1::timestamptz
+              when failed.latest_failed then $1::timestamptz
               when not exists ( select 1 from offers o where o.retailer_id = r.id and o.fetched_at > $1::timestamptz - interval '24 hours' )
                 and not exists ( select 1 from ingest_runs ir2 where ir2.retailer_id = r.id and ir2.kind = 'full' and ir2.status in ('ok', 'partial') and ir2.started_at > $1::timestamptz - interval '3 hours' ) then $1::timestamptz
               else least(
@@ -132,6 +151,26 @@ export async function enqueueDueJobs(db: CatalogDb, options: SchedulerOptions = 
             and ir.kind = 'full'
             and ir.status in ('ok', 'partial')
        ) last on true
+       left join lateral (
+         -- True when the lane's most recent full sweep failed (no successful
+         -- run after it): a broken sweep that stored a few offers is not a
+         -- settled lane, and the one-hour failed-run guard below is what paces
+         -- its retry.
+         select exists (
+           select 1 from ingest_runs f
+            where f.retailer_id = r.id
+              and f.kind = 'full'
+              and f.status = 'failed'
+              and f.started_at > $1::timestamptz - interval '24 hours'
+              and not exists (
+                select 1 from ingest_runs c
+                 where c.retailer_id = r.id
+                   and c.kind = 'full'
+                   and c.status in ('ok', 'partial')
+                   and c.started_at > f.started_at
+              )
+         ) as latest_failed
+       ) failed on true
       where r.enabled
         and not exists (
           select 1 from ingest_jobs j
@@ -154,6 +193,7 @@ export async function enqueueDueJobs(db: CatalogDb, options: SchedulerOptions = 
                    and ir2.started_at > $1::timestamptz - interval '3 hours'
               )
           )
+          or failed.latest_failed
         )
         -- A failed sweep (a 403 stop or a network error) is not retried on
         -- every scheduler tick: one attempt an hour is the polite backoff.

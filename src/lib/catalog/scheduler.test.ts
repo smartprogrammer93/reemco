@@ -142,6 +142,56 @@ describe("ingest scheduler", () => {
     expect(result.full).toBe(0);
   });
 
+  it("retries a failed sweep that stored some fresh offers instead of waiting for its slot", async () => {
+    await seedCatalog(3);
+    const okId = await startRun(db, blinkId, "full");
+    await db.query("update ingest_runs set status = 'ok', started_at = $2 where id = $1", [
+      okId,
+      "2026-12-05T09:00:00Z",
+    ]);
+    const failedId = await startRun(db, blinkId, "full");
+    await db.query("update ingest_runs set status = 'failed', started_at = $2 where id = $1", [
+      failedId,
+      "2026-12-06T06:00:00Z",
+    ]);
+    // The failed sweep left fresh offers behind, but the lane is not settled:
+    // its latest full sweep broke, so it is retried now (the one-hour
+    // failed-run guard is the only backoff).
+    const result = await enqueueDueJobs(db, { now: new Date("2026-12-06T09:00:00Z") });
+    expect(result.full).toBe(1);
+    const jobs = await db.query<{ run_after: string }>("select run_after from ingest_jobs where kind = 'full'");
+    expect(jobs.rows).toHaveLength(1);
+    expect(new Date(jobs.rows[0].run_after).toISOString()).toBe("2026-12-06T09:00:00.000Z");
+  });
+
+  it("pulls a sweep parked on a later slot forward when the lane's latest sweep failed", async () => {
+    await seedCatalog(3);
+    // The seeding run is `running` with the real clock's timestamp; move it
+    // out of the one-hour guard so the parked job can be pulled forward.
+    await db.query("update ingest_runs set started_at = $1 where status = 'running'", [
+      "2026-12-05T08:00:00Z",
+    ]);
+    const okId = await startRun(db, blinkId, "full");
+    await db.query("update ingest_runs set status = 'ok', started_at = $2 where id = $1", [
+      okId,
+      "2026-12-05T09:00:00Z",
+    ]);
+    const failedId = await startRun(db, blinkId, "full");
+    await db.query("update ingest_runs set status = 'failed', started_at = $2 where id = $1", [
+      failedId,
+      "2026-12-06T06:00:00Z",
+    ]);
+    await db.query(
+      "insert into ingest_jobs (retailer_id, kind, run_after) values ($1, 'full', $2)",
+      [blinkId, "2026-12-07T09:00:00Z"],
+    );
+    const result = await enqueueDueJobs(db, { now: new Date("2026-12-06T09:00:00Z") });
+    expect(result.full).toBe(1);
+    const jobs = await db.query<{ run_after: string }>("select run_after from ingest_jobs where kind = 'full'");
+    expect(jobs.rows).toHaveLength(1);
+    expect(new Date(jobs.rows[0].run_after).toISOString()).toBe("2026-12-06T09:00:00.000Z");
+  });
+
   it("enqueues a changed-only delta for an incremental source after a successful sweep", async () => {
     await db.query("update retailers set incremental = true where id = $1", [blinkId]);
     const runId = await startRun(db, blinkId, "full");
