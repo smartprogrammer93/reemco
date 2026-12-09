@@ -120,6 +120,24 @@ interface StateRow {
   chunks: number;
 }
 
+/** The one-time axis re-stamp marker, so a long re-stamp is visible in
+ *  /api/catalog/stats instead of looking like a stalled rebuild. */
+export async function restampState(
+  db: CatalogDb,
+): Promise<{ version: number; scanned: number; updated: number } | null> {
+  const { rows } = await db.query<{
+    version: number;
+    report: { scanned?: number; updated?: number } | null;
+  }>("select version, report from matcher_state where id = $1", [RESTAMP_STATE_ID]);
+  const row = rows[0];
+  if (!row) return null;
+  return {
+    version: row.version,
+    scanned: row.report?.scanned ?? 0,
+    updated: row.report?.updated ?? 0,
+  };
+}
+
 export async function matcherState(db: CatalogDb): Promise<StateRow | null> {
   const { rows } = await db.query<StateRow>(
     `select version, report, cursor_retailer, cursor_external, items, chunks
