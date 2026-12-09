@@ -88,7 +88,7 @@ describe("H2 — stored evidence uses the reader's axes keys", () => {
     expect(stored).not.toHaveProperty("screenSize");
     expect(stored).not.toHaveProperty("packSize");
     expect(Object.keys(axesEvidence(variantAxesOf(title))).sort()).toEqual(
-      ["bundle", "capacity", "colour", "connectivity", "count", "edition", "job", "model", "pack", "screen", "shade", "stage", "storage", "vendor"].sort(),
+      ["bundle", "capacity", "colour", "connectivity", "count", "edition", "family", "job", "model", "pack", "screen", "shade", "stage", "storage", "vendor"].sort(),
     );
   });
 });

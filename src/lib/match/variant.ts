@@ -434,5 +434,8 @@ export function axesEvidence(axes: VariantAxes): Record<string, string | boolean
     connectivity: axes.connectivity,
     edition: axes.edition,
     shade: axes.shade,
+    // The family the offer's own title names. A card that absorbed another
+    // family (a bed frame on a mattress row) is visible to the repair lane.
+    family: [axes.modelLine, axes.platform].filter((value) => value !== "").join("|"),
   };
 }
