@@ -684,12 +684,12 @@ function releaseImageSlot(): void {
 /** The image path's JS challenge takes a few seconds on the box; the earlier
  *  2.5 s wait broke out while the challenge shell was still showing, so every
  *  photo answered 403. An image document has no title once it is loaded. */
-const IMAGE_CHALLENGE_WAIT_MS = 20_000;
+const IMAGE_CHALLENGE_WAIT_MS = 10_000;
 
 /** Budget for the no-navigation browser fetch. A photo answered in ~0.2 s; a
  *  fetch stalled on the store's proxy hands the slot back to the navigation
  *  path instead of holding it indefinitely. */
-const IMAGE_QUICK_FETCH_MS = 8_000;
+const IMAGE_QUICK_FETCH_MS = 2_500;
 
 /** Wait until the document is no longer the block/challenge shell. An image
  *  document has no title; the challenge shell keeps one until it is solved.
@@ -794,7 +794,7 @@ export async function headlessImageBytes(
         if (options.baseUrl) {
           const origin = new URL(options.baseUrl);
           await page
-            .goto(`${origin.origin}/robots.txt`, { waitUntil: "commit", timeout: 10_000 })
+            .goto(`${origin.origin}/robots.txt`, { waitUntil: "commit", timeout: 6_000 })
             .catch(() => null);
         }
         const quick = await Promise.race([
