@@ -197,15 +197,17 @@ export const sephoraKuwaitSource: RetailerSource = {
       try {
         item = await readPage(ctx, url);
       } catch (error) {
-        // One refused product page does not fail the sweep. Three in a row do:
-        // the edge is answering the whole store, and grinding through the rest
-        // of the head only burns the browser budget. Failing here records the
-        // reason on the run instead of leaving a silent empty sweep.
+        // One refused product page does not fail the sweep. Six in a row do:
+        // the reader's own render is intermittent (a page refused once often
+        // answers on the next paced attempt), so three was too eager and
+        // abandoned pages the store would have served; six names a store-wide
+        // block while still bounding the browser and reader budget. Failing
+        // here records the reason on the run instead of a silent empty sweep.
         blocked += 1;
         consecutiveFailures += 1;
         firstError ??= error instanceof Error ? error : new Error(String(error));
         ctx.log("sephora-kw: product page skipped", { url, error: firstError.message });
-        if (consecutiveFailures >= 3) throw firstError;
+        if (consecutiveFailures >= 6) throw firstError;
         continue;
       }
       consecutiveFailures = 0;
