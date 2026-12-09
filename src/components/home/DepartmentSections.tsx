@@ -8,6 +8,7 @@ import {
   departmentText,
 } from "@/lib/department-copy";
 import { getHomeDepartmentSections } from "@/lib/departments/home";
+import { productCountPhrase, storeCountPhrase } from "@/lib/count-nouns";
 import { homeCopy } from "@/lib/home/copy";
 import { localeHref } from "@/lib/locale-url";
 import type { Locale } from "@/lib/i18n";
@@ -84,9 +85,9 @@ export async function DepartmentSections({ locale }: { locale: Locale }) {
                 </h2>
                 <p className="mt-1 text-[13px] leading-[1.45] text-ink-subtle">
                   <bdi>
-                    {departmentText(copy.storeCount, { count: section.storeCount })}
+                    {storeCountPhrase(section.storeCount, locale)}
                     {" · "}
-                    {departmentText(copy.productCount, { count: section.productCount })}
+                    {productCountPhrase(section.productCount, locale)}
                   </bdi>
                 </p>
               </div>

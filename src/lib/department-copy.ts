@@ -114,8 +114,6 @@ export interface DepartmentCopy {
   breadcrumbDepartments: string;
   allDepartments: string;
   empty: string;
-  productCount: string;
-  storeCount: string;
   title: string;
   /* Phase 3 (home tiles, department pages, scope chrome). */
   homeTitle: string;
@@ -158,8 +156,6 @@ const enCopy: DepartmentCopy = {
   breadcrumbDepartments: "Departments",
   allDepartments: "All departments",
   empty: "No {name} matches this load — we don't pad the shelf with other departments.",
-  productCount: "{count} products",
-  storeCount: "{count} stores",
   title: "{name} prices in Kuwait",
   homeTitle: "Shop by department",
   homeSub: "Pick a section to see what Kuwait stores sell there.",
@@ -202,8 +198,6 @@ const arCopy: DepartmentCopy = {
   breadcrumbDepartments: "الأقسام",
   allDepartments: "كل الأقسام",
   empty: "لا توجد مطابقات في {name} هذه الجولة — لا نملأ الرف بأقسام أخرى.",
-  productCount: "{count} منتجًا",
-  storeCount: "{count} متجرًا",
   title: "أسعار {name} في الكويت",
   homeTitle: "تسوّق حسب القسم",
   homeSub: "اختر قسمًا لتشاهد ما تبيعه متاجر الكويت فيه.",
