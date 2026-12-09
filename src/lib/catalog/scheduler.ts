@@ -290,9 +290,25 @@ export async function claimJob(db: CatalogDb, workerId: string, now = new Date()
        from retailers r
       where j.retailer_id = r.id
         and j.id = (
-          select id from ingest_jobs
-           where status = 'queued' and run_after <= $3::timestamptz
-           order by case kind when 'full' then 0 when 'delta' then 1 else 2 end, run_after
+          select id from ingest_jobs j2
+           where j2.status = 'queued' and j2.run_after <= $3::timestamptz
+           order by case j2.kind when 'full' then 0 when 'delta' then 1 else 2 end,
+                    -- A lane with no fresh offer is the one that most needs its
+                    -- sweep: it contributes nothing to the catalog, while a
+                    -- lane with a full shelf can wait for its slot. Without
+                    -- this, a deploy that keeps aborting the same long sweeps
+                    -- re-claims them from the front and a silent lane never
+                    -- gets a slot.
+                    case
+                      when j2.kind <> 'full' then 0
+                      when exists (
+                        select 1 from offers o
+                         where o.retailer_id = j2.retailer_id
+                           and o.fetched_at > $3::timestamptz - interval '24 hours'
+                      ) then 1
+                      else 0
+                    end,
+                    j2.run_after
            limit 1
            for update skip locked
         )
