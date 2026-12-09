@@ -137,9 +137,10 @@ viewport.
 - The plate is 4:3 with 8 % inner padding; the fallback is the category
   illustration, never an empty box.
 - **Department tiles** (8, in
-  [`../../public/design/departments/`](../../public/design/departments/)): flat-shaded
-  objects on a soft plate, one plate tint per department, no text in the art;
-  labels are HTML. Spec: [departments.md](departments.md).
+  [`../../public/design/departments/`](../../public/design/departments/)): full-bleed
+  illustrated fields with a rim, ground shadow and a large object cluster, one
+  field per department, no text in the art; labels are HTML. Spec:
+  [departments.md](departments.md).
 
 ### 3.5 Footer
 
