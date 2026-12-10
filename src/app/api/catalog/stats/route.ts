@@ -193,6 +193,7 @@ async function computeCatalogStats() {
       offers_with_payment: number;
       offers_with_warranty: number;
       fresh_offers: number;
+      fresh_12h: number;
       last_fetched: string | null;
       http_429_24h: number;
       http_403_24h: number;
@@ -229,6 +230,12 @@ async function computeCatalogStats() {
               (select count(*)::int from offers o
                 where o.retailer_id = r.id
                   and o.fetched_at > now() - interval '48 hours') as fresh_offers,
+              -- REEA-1891 item 3 — the per-store freshness lane's target: the
+              -- offers observed inside 12 hours, so a store's 2,000 most-viewed
+              -- products can be read against the <12 h acceptance.
+              (select count(*)::int from offers o
+                where o.retailer_id = r.id
+                  and o.fetched_at > now() - interval '12 hours') as fresh_12h,
               (select max(o.fetched_at) from offers o where o.retailer_id = r.id) as last_fetched,
               (select coalesce(sum(run.http_429), 0)::int from ingest_runs run
                 where run.retailer_id = r.id
