@@ -371,14 +371,26 @@ async function auditFilterSheet(page, label) {
   }
   const sheetOpen = () =>
     page.evaluate(() => Boolean(document.querySelector('div[role="dialog"][aria-modal="true"]')));
-  await trigger.click();
-  await page.waitForTimeout(500);
-  if (!(await sheetOpen())) {
-    // The trigger is server-rendered but its handler needs hydration; a live
-    // page can still be hydrating when the click lands.
-    await page.waitForTimeout(1500);
-    await trigger.click().catch(() => {});
-    await page.waitForTimeout(500);
+  const waitForSheet = async (ms) => {
+    const start = Date.now();
+    while (Date.now() - start < ms) {
+      if (await sheetOpen()) return true;
+      await page.waitForTimeout(300);
+    }
+    return false;
+  };
+  // The trigger is server-rendered but its handler needs hydration; a live
+  // page can still be hydrating when the click lands (the Arabic category page
+  // is slower), so settle the page, poll for the sheet and retry once rather
+  // than skipping the sheet and colour-facet checks.
+  await page.waitForLoadState("networkidle", { timeout: 15000 }).catch(() => {});
+  await trigger.click().catch(() => {});
+  if (!(await waitForSheet(2500))) {
+    // Only click again when the sheet is genuinely closed: a second click on
+    // the trigger while the sheet is open would hit its backdrop and close it.
+    await page.waitForTimeout(1000);
+    if (!(await sheetOpen())) await trigger.click().catch(() => {});
+    await waitForSheet(3000);
   }
   const colourFacet = await page.evaluate(() => {
     const legend = [...document.querySelectorAll("fieldset legend")].find((el) =>
