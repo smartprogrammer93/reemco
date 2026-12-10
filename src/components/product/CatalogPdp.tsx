@@ -45,9 +45,13 @@ function Breadcrumb({
             </li>
           </>
         ) : null}
-        <li aria-hidden>›</li>
-        <li className="min-w-0 truncate text-ink-muted" aria-current="page">
-          {title}
+        {/* The full title repeats the H1. On a phone it costs a line and reads
+            as plumbing, so the crumb is desktop-only (plan D3.3). */}
+        <li className="hidden min-w-0 items-center gap-1.5 md:flex">
+          <span aria-hidden>›</span>
+          <span className="min-w-0 truncate text-ink-muted" aria-current="page">
+            {title}
+          </span>
         </li>
       </ol>
     </nav>
@@ -232,7 +236,7 @@ export function CatalogPdp({
   });
 
   return (
-    <div className="mx-auto flex w-full max-w-[1180px] flex-col gap-6 px-4 py-5 lg:px-6">
+    <div className="mx-auto flex w-full max-w-[1180px] flex-col gap-3 px-4 py-3 md:gap-6 md:py-5 lg:px-6">
       {jsonLd ? (
         <script
           type="application/ld+json"

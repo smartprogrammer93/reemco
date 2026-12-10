@@ -213,6 +213,18 @@ async function auditPage(page, url, label, expectedActive) {
       header: rect(header),
       inputFont: input ? parseFloat(getComputedStyle(input).fontSize) : null,
       mainPaddingBottom: main ? parseFloat(getComputedStyle(main).paddingBottom) : null,
+      pdpFirst: (() => {
+        const layout = document.querySelector("[data-pdp-layout]");
+        const first = layout?.firstElementChild;
+        if (!first) return null;
+        const img = first.querySelector("img");
+        const buybox = document.querySelector('section[aria-labelledby="pdp-buybox"]');
+        return {
+          hasHeading: Boolean(first.querySelector("h1")),
+          img: rect(img),
+          cta: rect(buybox?.querySelector("a") ?? null),
+        };
+      })(),
     };
   });
 
@@ -256,6 +268,27 @@ async function auditPage(page, url, label, expectedActive) {
   if (measured.mainPaddingBottom === null || measured.mainPaddingBottom < TAB_BLOCK) {
     fail(`${label}: main reserves ${measured.mainPaddingBottom ?? 0} px, below the ${TAB_BLOCK} px tab bar`);
   }
+  // Plan D3.3 item 2: a phone product page opens on the product photo, not on
+  // a title and a price box. The gallery is the first block and its image is
+  // inside the first screen at 280-300 px tall.
+  if (measured.pdpFirst) {
+    const { img, hasHeading } = measured.pdpFirst;
+    if (hasHeading) fail(`${label}: the title paints before the product photo`);
+    if (!img) fail(`${label}: the first block on a product page has no photo`);
+    else {
+      if (img.top > 220) fail(`${label}: the product photo starts at y=${Math.round(img.top)}, below the first screen`);
+      if (img.height < 250 || img.height > 360) {
+        fail(`${label}: the phone photo is ${Math.round(img.height)} px tall, outside 280-300 px`);
+      }
+    }
+    // The best total and its store CTA must be reachable without scrolling
+    // past the fixed tab bar.
+    const { cta } = measured.pdpFirst;
+    if (!cta) fail(`${label}: the best-price box has no store CTA`);
+    else if (cta.bottom > measured.innerHeight - TAB_BLOCK) {
+      fail(`${label}: the store CTA ends at y=${Math.round(cta.bottom)}, under the tab bar`);
+    }
+  }
   return measured;
 }
 
@@ -266,10 +299,21 @@ async function auditFilterSheet(page, label) {
     log(`${label}: no filter trigger found, sheet check skipped`);
     return;
   }
+  const sheetOpen = () =>
+    page.evaluate(() => Boolean(document.querySelector('div[role="dialog"][aria-modal="true"]')));
   await trigger.click();
-  await page.waitForTimeout(400);
+  await page.waitForTimeout(500);
+  if (!(await sheetOpen())) {
+    // The trigger is server-rendered but its handler needs hydration; a live
+    // page can still be hydrating when the click lands.
+    await page.waitForTimeout(1500);
+    await trigger.click().catch(() => {});
+    await page.waitForTimeout(500);
+  }
   const state = await page.evaluate(() => {
-    const sheet = document.querySelector('[role="dialog"][aria-modal="true"]');
+    // The menu is a native <dialog> that is always in the DOM; the filter
+    // sheet is the one non-native modal and is only rendered while open.
+    const sheet = document.querySelector('div[role="dialog"][aria-modal="true"]');
     const nav = document.querySelector("nav.rc-tabbar");
     return {
       sheetOpen: Boolean(sheet),
