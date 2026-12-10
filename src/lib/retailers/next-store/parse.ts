@@ -155,8 +155,10 @@ export function parseNextStoreCategoryPage(html: string, options: NextStoreParse
       priceKwd: card.price,
       ...(card.wasPrice ? { wasPriceKwd: card.wasPrice } : {}),
       // The listing card has no stock marker; the product-page refresh reads
-      // the schema.org availability and corrects it.
+      // the schema.org availability. Until it does, the state is unknown — not
+      // a fake "in stock" — and the offer stays sellable.
       inStock: true,
+      stockUnknown: true,
       warrantyType: "unknown",
       fetchedAt: options.fetchedAt,
     });
@@ -235,6 +237,7 @@ function parseNextStoreProduct(payload: NextStoreProductLd, options: NextStorePa
   const externalId = options.externalId ?? sku;
   const sourceUrl = options.sourceUrl ?? payload.offers?.url ?? "";
   if (!externalId || !sourceUrl) return null;
+  const availability = payload.offers?.availability;
 
   return {
     externalId,
@@ -246,7 +249,8 @@ function parseNextStoreProduct(payload: NextStoreProductLd, options: NextStorePa
     identities,
     imageUrls: images.slice(0, 12),
     priceKwd: price,
-    inStock: /InStock/i.test(payload.offers?.availability ?? ""),
+    inStock: availability ? /InStock/i.test(availability) : true,
+    ...(availability ? {} : { stockUnknown: true }),
     ...(commercial.deliveryFeeKwd ? { deliveryFeeKwd: commercial.deliveryFeeKwd } : {}),
     ...(commercial.deliveryEta ? { deliveryEta: commercial.deliveryEta } : {}),
     ...(commercial.paymentMethods ? { paymentMethods: commercial.paymentMethods } : {}),

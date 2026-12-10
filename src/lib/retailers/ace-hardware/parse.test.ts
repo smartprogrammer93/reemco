@@ -49,6 +49,36 @@ describe("ace hardware parse", () => {
     const items = parseAceFilter(json("filter-page.json"), options);
     expect(items.find((item) => item.externalId === "62898")?.inStock).toBe(true);
     expect(items.find((item) => item.externalId === "56383")?.inStock).toBe(true);
+    // The card stated the state, so neither is unknown.
+    expect(items.every((item) => item.stockUnknown !== true)).toBe(true);
+  });
+
+  it("reads the card's own out-of-stock block, and records a silent card as unknown", () => {
+    const card = (id: string, extra: string) => `
+      <div class="product_card col">
+        <input type="checkbox" value="${id}" id="check${id}">
+        <a href="https://www.acekuwait.com/product/item-${id}">
+          <img srcset="https://acekuwait.com/products/${id}.jpg" alt="Item ${id}">
+        </a>
+        <div class="recitem-title">Item ${id}</div>
+        <div class="price">2.500KD</div>
+        ${extra}
+      </div>`;
+    const items = parseAceFilter(
+      {
+        status: "success",
+        total: 3,
+        last_page: 1,
+        products:
+          card("90001", `<div class="out-stock"><p class="m-0">Item Is out of stock.</p></div>`) +
+          card("90002", `<a href="javascript:void(0);" class="g-u-btn" data-product-id="90002">Add to cart</a>`) +
+          card("90003", ""),
+      },
+      options,
+    );
+    expect(items.find((item) => item.externalId === "90001")?.inStock).toBe(false);
+    expect(items.find((item) => item.externalId === "90002")?.inStock).toBe(true);
+    expect(items.find((item) => item.externalId === "90003")?.stockUnknown).toBe(true);
   });
 
   it("reads the filter page count and the category slug", () => {
@@ -71,6 +101,17 @@ describe("ace hardware parse", () => {
     expect(item?.inStock).toBe(false);
     expect(item?.deliveryFeeKwd).toBe("0.000");
     expect(item?.warrantyType).toBe("unknown");
+  });
+
+  it("records a product page with no add-to-cart control as unknown stock", () => {
+    const html = `<html><head><meta property="og:title" content="No Control Item"/><meta property="og:price:amount" content="4.250 KD"/></head><body></body></html>`;
+    const item = parseAceProductPage(html, {
+      fetchedAt: options.fetchedAt,
+      externalId: "90004",
+      sourceUrl: "https://www.acekuwait.com/product/no-control-item",
+    });
+    expect(item?.stockUnknown).toBe(true);
+    expect(item?.inStock).toBe(true);
   });
 
   it("reads the category slugs and CSRF token from the storefront", () => {

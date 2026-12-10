@@ -230,6 +230,31 @@ describe("catalog ingest", () => {
     expect(offer.rows[0].price_available).toBe(false);
   });
 
+  it("stores an unknown stock state without claiming in stock", async () => {
+    const outcome = await storeRawProduct(db, { retailerId: blinkId, runId }, raw({ stockUnknown: true }));
+    const offer = await db.query<{ in_stock: boolean; stock_unknown: boolean }>(
+      "select in_stock, stock_unknown from offers where id = $1",
+      [outcome.offerId],
+    );
+    expect(offer.rows[0]).toEqual({ in_stock: true, stock_unknown: true });
+  });
+
+  it("does not let an unknown observation overwrite a state a refresh read", async () => {
+    await storeRawProduct(db, { retailerId: blinkId, runId }, raw({ inStock: false }));
+    const second = await storeRawProduct(
+      db,
+      { retailerId: blinkId, runId },
+      raw({ inStock: true, stockUnknown: true, priceKwd: "399.000", fetchedAt: new Date("2026-12-07T09:00:00Z") }),
+    );
+    const offer = await db.query<{ in_stock: boolean; stock_unknown: boolean; price_kwd: string }>(
+      "select in_stock, stock_unknown, price_kwd::text from offers where id = $1",
+      [second.offerId],
+    );
+    // The known out-of-stock state survives the listing sweep; the price does
+    // not, because the sweep did observe it.
+    expect(offer.rows[0]).toEqual({ in_stock: false, stock_unknown: false, price_kwd: "399.000" });
+  });
+
   it("normalizes identities and builds collision-free slugs", () => {
     expect(normalizeIdentity("gtin", "6291041500213")).toBe("6291041500213");
     expect(normalizeIdentity("gtin", "629-1041-500213")).toBe("6291041500213");

@@ -153,9 +153,11 @@ export function parseJarirPayload(payload: unknown, options: JarirParseOptions):
       imageUrls: data?.image_url ? [data.image_url] : [],
       priceKwd: price,
       ...(wasPrice ? { wasPriceKwd: wasPrice } : {}),
-      // Constructor does not publish availability; a listed item with a price
-      // is sold, and the product-page refresh (where it answers) corrects it.
+      // The Constructor browse/search feed publishes no availability field,
+      // and the refresh reads the same feed, so the stock state is unknown —
+      // never assumed in stock. The offer stays sellable.
       inStock: true,
+      stockUnknown: true,
       ...(commercial.deliveryFeeKwd ? { deliveryFeeKwd: commercial.deliveryFeeKwd } : {}),
       ...(commercial.deliveryEta ? { deliveryEta: commercial.deliveryEta } : {}),
       ...(commercial.paymentMethods ? { paymentMethods: commercial.paymentMethods } : {}),

@@ -75,6 +75,14 @@ export interface RawProduct {
   /** The source's strikethrough price, when it is higher than the current price. */
   wasPriceKwd?: string;
   inStock: boolean;
+  /**
+   * True when the source publishes no availability signal for this item (the
+   * sweep read a listing card that carries no stock state, and no refresh has
+   * stated one yet). The offer is still stored and treated as sellable so a
+   * shopper can reach it, but it is not counted as in-stock evidence: a store
+   * that says nothing is recorded as unknown, never as a fake 100% in stock.
+   */
+  stockUnknown?: boolean;
   deliveryFeeKwd?: string;
   deliveryEta?: string;
   /** Payment methods the source publishes (KNET, Apple Pay, Tabby, COD, ...). */

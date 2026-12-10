@@ -18,6 +18,7 @@ describe("Sephora Kuwait parse", () => {
     expect(item?.priceKwd).toBe("8.000");
     expect(item?.brand).toBe("Gisou");
     expect(item?.inStock).toBe(true);
+    expect(item?.stockUnknown).toBeUndefined();
     expect(item?.sourceUrl).toBe(sourceUrl);
     expect(item?.imageUrls[0]).toContain("bkwk-prd.my.commercecloud.salesforce.com");
     expect(item?.categorySlug).toBe("hair-mask");
@@ -40,6 +41,13 @@ describe("Sephora Kuwait parse", () => {
     expect(item?.brand).toBe("Dyson");
     expect(item?.categorySlug).toBe("straightener-curler");
     expect(item?.imageUrls.length).toBeGreaterThan(0);
+  });
+
+  it("records a product with no availability as unknown, not in stock", () => {
+    const html = fixture("product.html").replace(/"availability"\s*:\s*"[^"]*"/, '"availability":""');
+    const item = parseSephoraProductPage(html, "https://www.sephora.me/kw-en/p/honey-gloss/P10061523", fetchedAt);
+    expect(item?.stockUnknown).toBe(true);
+    expect(item?.inStock).toBe(true);
   });
 
   it("returns null when the page has no Product record or no KWD price", () => {

@@ -219,6 +219,34 @@ Al-Yousifi, the five Wave 2a sources, the three Wave 2b sources, and the two
 Wave 3 sources below. Twenty-four are enabled for the scheduler. Ubuy Kuwait
 stays registered but is disabled because it ships to Kuwait from abroad.
 
+### Stock truth
+
+An offer whose source publishes no availability state is stored with
+`stock_unknown = true`, never as in stock. It stays sellable so a shopper can
+reach it, but the per-store in-stock share counts known offers only, so
+`/api/catalog/stats` reports `stock_signal: "unknown"` and a null share instead
+of a fake 100%. An unknown observation never overwrites a state a product-page
+refresh already read (the daily listing sweep cannot turn a known
+out-of-stock offer back into "in stock").
+
+- **Jarir Kuwait:** the Constructor feed has no availability field, and the
+  refresh reads the same feed → unknown.
+- **Taw9eel:** the Unbxd record's `availability` flag is read (`1`/`true` in
+  stock, `0`/`false` out); the index only lists sellable items, so its 100% is
+  the source's own answer. An absent flag is unknown.
+- **ACE Hardware:** the filter card's `out-stock` block / "Add to cart" action
+  is the state; the product page's `addToCartLink` disabled state is the refresh
+  read. A card with neither is unknown.
+- **Home Centre:** the category ItemList's schema.org `availability` is read;
+  an absent one is unknown.
+- **noon Kuwait:** the listing ItemList's `isBuyable` covers only some cards;
+  an uncovered card is unknown, and the product page's offer availability is
+  the refresh read.
+- **Next Store:** the listing card has no stock marker → unknown; the product
+  page JSON-LD availability is the refresh read.
+- **Sephora Kuwait:** the product page JSON-LD availability is read; an absent
+  one is unknown.
+
 ## Wave 2a — structured Kuwait sources (REEA-1800)
 
 Five more Kuwait retailers, each on its own structured source. Captured from

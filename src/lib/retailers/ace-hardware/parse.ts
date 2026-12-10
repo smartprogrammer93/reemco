@@ -66,7 +66,12 @@ export function parseAceFilter(payload: unknown, options: AceParseOptions): RawP
     if (!externalId || !sourceUrl || !title || !price) continue;
 
     const image = cardImage(segment);
-    const disabled = /add-to-cart[^>]*\bdisabled\b|>Out of stock</i.test(segment);
+    // The filter card states stock through its own button: an in-stock card
+    // renders "Add to cart", an out-of-stock one renders the `out-stock` block
+    // ("Item Is out of stock."). A card with neither is unknown, not in stock.
+    const outOfStock = /class="out-stock"|Item Is out of stock|>\s*Out of stock\s*</i.test(segment);
+    const canAdd = /Add to cart/i.test(segment);
+    const stockState = outOfStock ? false : canAdd ? true : null;
     const identities: ProductIdentity[] = [{ kind: "sku", value: externalId, scope: "retailer" }];
 
     out.push({
@@ -77,7 +82,8 @@ export function parseAceFilter(payload: unknown, options: AceParseOptions): RawP
       identities,
       imageUrls: image ? [image] : [],
       priceKwd: price,
-      inStock: !disabled,
+      inStock: stockState ?? true,
+      ...(stockState === null ? { stockUnknown: true } : {}),
       warrantyType: "unknown",
       fetchedAt: options.fetchedAt,
     });
@@ -131,6 +137,10 @@ export function parseAceProductPage(
   const warranty = warrantyFromText(text);
   const image = meta(html, "og:image") ?? metaName(html, "twitter:image");
   const brand = meta(html, "product:brand");
+  // The product page's own add-to-cart control carries the state: a disabled
+  // link (or its "Out of stock" label) is the store saying no. A page with no
+  // control at all is unknown, not in stock.
+  const hasCart = /id="addToCartLink"/i.test(html);
   const disabled = /id="addToCartLink"[^>]*\bdisabled\b|id="addToCartLink"[^>]*>\s*Out of stock/i.test(html);
   const identities: ProductIdentity[] = [{ kind: "sku", value: options.externalId, scope: "retailer" }];
 
@@ -144,7 +154,8 @@ export function parseAceProductPage(
     identities,
     imageUrls: image && /^https?:\/\//.test(image) ? [image] : [],
     priceKwd: price,
-    inStock: !disabled,
+    inStock: hasCart ? !disabled : true,
+    ...(hasCart ? {} : { stockUnknown: true }),
     ...(commercial.deliveryFeeKwd ? { deliveryFeeKwd: commercial.deliveryFeeKwd } : {}),
     ...(commercial.deliveryEta ? { deliveryEta: commercial.deliveryEta } : {}),
     ...(commercial.paymentMethods ? { paymentMethods: commercial.paymentMethods } : {}),

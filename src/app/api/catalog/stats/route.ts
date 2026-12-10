@@ -59,6 +59,8 @@ async function computeCatalogStats() {
          -- card) and active products whose every offer is parked. The cleanup
          -- must leave the second at 0.
          (select count(*)::int from offers where price_note = 'non_kw') as non_kw_offers,
+         -- Honest stock: offers whose source published no availability state.
+         (select count(*)::int from offers where stock_unknown) as stock_unknown_offers,
          (select count(*)::int from products p
            where p.status = 'active'
              and exists (select 1 from offers o where o.product_id = p.id)
@@ -204,6 +206,8 @@ async function computeCatalogStats() {
       offers_with_warranty: number;
       fresh_offers: number;
       fresh_12h: number;
+      in_stock_offers: number;
+      stock_unknown_offers: number;
       last_fetched: string | null;
       http_429_24h: number;
       http_403_24h: number;
@@ -212,6 +216,14 @@ async function computeCatalogStats() {
     }>(
       `select r.slug, r.name,
               (select count(*)::int from offers o where o.retailer_id = r.id) as offers,
+              -- REEA-1918 — stock truth. An offer whose source stated a state
+              -- and is in stock, and the offers whose source said nothing
+              -- (unknown). The in-stock share is computed over known offers
+              -- only, so a silent listing cannot read as a fake 100%.
+              (select count(*)::int from offers o
+                where o.retailer_id = r.id and o.in_stock and not o.stock_unknown) as in_stock_offers,
+              (select count(*)::int from offers o
+                where o.retailer_id = r.id and o.stock_unknown) as stock_unknown_offers,
               (select count(*)::int from offers o
                 where o.retailer_id = r.id
                   and exists (select 1 from images i
@@ -345,6 +357,8 @@ async function computeCatalogStats() {
       const offers = Number(row.offers ?? 0);
       const identified = Number(row.offers_with_identifier ?? 0);
       const share = (count: number) => (offers > 0 ? Math.round((count / offers) * 1000) / 10 : 0);
+      const stockUnknown = Number(row.stock_unknown_offers ?? 0);
+      const stockKnown = Math.max(0, offers - stockUnknown);
       return {
         ...row,
         last_run: ingest?.lastRun ?? null,
@@ -357,6 +371,13 @@ async function computeCatalogStats() {
         match_rate: matchRate(ingest?.lastRun ?? null),
         image_coverage: coverage,
         image_coverage_label: percent(coverage),
+        // The honest stock read: known offers only. A store whose source
+        // publishes no state reports `stock_signal: "unknown"` and a null
+        // share, never a fake 100%.
+        stock_known_offers: stockKnown,
+        stock_signal: stockKnown > 0 ? "known" : "unknown",
+        in_stock_share_pct:
+          stockKnown > 0 ? Math.round((Number(row.in_stock_offers ?? 0) / stockKnown) * 1000) / 10 : null,
         identifier_coverage_pct: share(identified),
         delivery_coverage_pct: share(Number(row.offers_with_delivery ?? 0)),
         payment_coverage_pct: share(Number(row.offers_with_payment ?? 0)),
