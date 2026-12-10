@@ -395,10 +395,13 @@ services:
     cpu_shares: 256
     # REEA-1845 — deploys restart this worker only when its own source changed
     # (deploy.sh compares a source hash). When they do, SIGTERM starts a
-    # checkpoint: the in-flight job is aborted and requeued, and the matcher
-    # rebuild transaction (started before the queue loop) is given up to five
-    # minutes to commit instead of being SIGKILLed after Docker's 10 s default.
-    stop_grace_period: 300s
+    # checkpoint: the in-flight job is aborted and requeued, every task stops at
+    # its next checkpoint, and the matcher rebuild commits in chunks rather than
+    # needing minutes for one transaction (worker/index.mjs settles the tasks
+    # with a 45 s deadline and exits on its own).
+    # REEA-1906 — 60 s is enough for the last bounded write and keeps a deploy's
+    # worker restart under the push-to-live budget instead of the old 300 s.
+    stop_grace_period: 60s
     restart: unless-stopped
     logging:
       driver: json-file

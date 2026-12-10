@@ -15,6 +15,7 @@
  * claim itself stays `FOR UPDATE SKIP LOCKED`, so two slots never take the
  * same row.
  */
+import { setTimeout } from "node:timers/promises";
 
 export interface PoolJob {
   /** The retailer the job belongs to; one retailer runs at most one job. */
@@ -46,7 +47,16 @@ export interface JobPoolOptions<J extends PoolJob> {
   log?: (message: string, data?: Record<string, unknown>) => void;
 }
 
-const defaultSleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
+// The production sleep takes the pool's shutdown signal, so an idle poll does
+// not hold the worker open for its full interval on a deploy restart. An abort
+// is a normal stop: the slot loop re-checks the signal and returns.
+const defaultSleep = async (ms: number, signal?: AbortSignal) => {
+  try {
+    await setTimeout(ms, undefined, { signal });
+  } catch (error) {
+    if ((error as { name?: string })?.name !== "AbortError") throw error;
+  }
+};
 
 /**
  * Run the pool. Each slot loops claim -> run -> claim until the signal aborts

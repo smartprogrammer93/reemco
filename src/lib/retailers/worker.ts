@@ -88,9 +88,13 @@ export async function registerSources(db: CatalogDb, sources: RetailerSource[]):
 export async function backfillCommercialPolicies(
   db: CatalogDb,
   sources: RetailerSource[],
+  options: { signal?: AbortSignal } = {},
 ): Promise<number> {
   const updated = new Set<string>();
   for (const source of sources) {
+    // A restart stops between stores: each store's statements are one bounded
+    // set and the pass is idempotent, so the next start resumes it.
+    if (options.signal?.aborted) break;
     const policy = source.policy;
     const hasPolicy = Boolean(
       policy.deliveryFeeKwd ||
@@ -198,8 +202,9 @@ export async function backfillCommercialPolicies(
 export async function backfillPriceRules(
   db: CatalogDb,
   sources: RetailerSource[],
+  options: { signal?: AbortSignal } = {},
 ): Promise<{ placeholders: number; outliers: number; reviews: number }> {
-  return backfillPriceAvailability(db, sources);
+  return backfillPriceAvailability(db, sources, options);
 }
 
 function seedFor(source: RetailerSource) {

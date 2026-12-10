@@ -529,7 +529,8 @@ run_long() {
 # the whole catalog) and the in-flight job, so a job longer than the gap
 # between deploys never finished. The hash below covers the files the ingest
 # image runs; a docs/app-only deploy leaves the worker untouched. The worker
-# gets SIGTERM first and up to stop_grace_period (300 s) to checkpoint.
+# gets SIGTERM first and up to stop_grace_period (60 s) to checkpoint; the
+# worker stops every task at its next checkpoint and exits within 45 s.
 #
 # REEA-1876 — also cover the two files that shape the worker without being
 # worker source: the Dockerfile's ingest stage (packages, CMD, memory cap) and
