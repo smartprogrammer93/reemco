@@ -1383,6 +1383,20 @@ describe("Classification v2 — the review corpus (2026-12-09)", () => {
       ["NAN Infant Formula Stage 1", "lulu", "baby-food-drinks", "pharmacy-health"],
       ["Duracell AA Batteries 4 Pack", "ace-hardware", "household", "electronics"],
       ["Glade Air Freshener", "taw9eel", "air-fresheners-candles", "home-furniture"],
+      // the board spot check of v44 (2026-12-09)
+      ["Black+Decker Garment Steamer GST1620", "xcite", "garment-steamers", "electronics"],
+      ["Duracell Lithium Coin Battery 2032", "ace-hardware", "batteries", "electronics"],
+      ["Masterplug 8-Gang Extension Lead", "ace-hardware", "power-strips-surge-protectors", "electronics"],
+      ["Rexel AutoFeed+ 50X shredder", "ace-hardware", "shredders", "electronics"],
+      ["Wansa Cross Trainer + Philips Digital Fryer", "best", "air-fryers", "electronics"],
+      ["Bestway Inflation Pump 37cm", "zayoom", "outdoor-play", "toys"],
+      ["Tesla Toys+ AA Alkaline Batteries", "taw9eel", "emergency-needs", "electronics"],
+      ["Roco Copy Paper A5", "jarir-kw", "office-supplies", "toys"],
+      ["Roco Certificate Paper, Brief Card", "jarir-kw", "office-supplies", "toys"],
+      ["Atrium Mug, stainless", "jarir-kw", "office-supplies", "home-furniture"],
+      ["Roco 3 \"O\" Ring Presentation Binder", null, null, "toys"],
+      ["Homewell Single Flat Bed Sheet Set", null, null, "home-furniture"],
+      ["Playzo Suitcase 2-in-1 Ride On Car", null, null, "toys"],
     ];
     for (const [title, retailer, path, expected] of cases) {
       expect(`${title} -> ${decide(title, retailer, path)}`).toBe(`${title} -> ${expected}`);

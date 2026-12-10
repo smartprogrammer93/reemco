@@ -848,6 +848,18 @@ export function storeDecision(
   if (/\b(refrigerators?|fridges?|freezers?)\b/.test(text)) {
     return decisionFor("refrigerators", false);
   }
+  if (/\b(air fryers?|airfryers?|fryers?)\b/.test(text)) {
+    return decisionFor("air-fryers", false);
+  }
+  if (/\b(shredders?|paper shredders?)\b/.test(text)) {
+    return decisionFor("electronics-accessories", false);
+  }
+  if (/\b(garment steamers?|steamers?|irons?)\b/.test(text)) {
+    return decisionFor("appliances", false);
+  }
+  if (/\b(batter(?:y|ies))\b/.test(text)) {
+    return decisionFor("electronics-accessories", false);
+  }
 
   // 3. Mixed aisles do not decide a department.
   if (BROAD_LEAVES.test(text) && !DEVICE_LEAF.test(text)) {

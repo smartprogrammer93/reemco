@@ -74,8 +74,8 @@ export const STRONG_CLASSES: readonly ClassRule[] = [
   },
   {
     slug: "electronics-accessories",
-    pattern: /\b(toner cartridges?|ink cartridges?|ink bottles?|ink|printers?|print supplies?|laserjet|deskjet|mice|mouse|keyboards?|mouse pads?|webcams?|routers?|mesh|modems?|switches?|network switches?|hubs?|card readers?|flash drives?|memory cards?|sd cards?|external ssds?|ssds?|hard drives?|power stations?|solar panels?|power strips?|extension leads?|surge protectors?|multi ?adaptors?|adaptors?|adapters?|batter(?:y|ies))\b/i,
-    exclude: /\b(mickey|minnie|swim|pool|character|plush|toy|toys?|gaming chairs?|gaming desks?|switches? (?:for|cover)|light switches?|battery operated|battery-powered|batteries included)\b/i,
+    pattern: /\b(toner cartridges?|ink cartridges?|ink bottles?|ink|printers?|print supplies?|laserjet|deskjet|mice|mouse|keyboards?|mouse pads?|webcams?|routers?|mesh|modems?|switches?|network switches?|hubs?|card readers?|flash drives?|memory cards?|sd cards?|external ssds?|ssds?|hard drives?|power stations?|solar panels?|power strips?|extension leads?|surge protectors?|shredders?|multi ?adaptors?|adaptors?|adapters?|batter(?:y|ies))\b/i,
+    exclude: /\b(mickey|minnie|swim|pool|character|plush|gaming chairs?|gaming desks?|switches? (?:for|cover)|light switches?|battery operated|battery-powered|batteries included)\b/i,
   },
   {
     slug: "headphones",
@@ -173,10 +173,10 @@ export const STRONG_CLASSES: readonly ClassRule[] = [
  * white" all used to land in Fashion/shoes).
  */
 export const FASHION_BLOCKERS =
-  /\b(dryers?|tumble dryers?|condenser dryers?|heat pumps?|heat-pump|scales?|luggage scales?|doorbells?|organisers?|organizers?|trays?|breast|breast pumps?|bikes?|bicycles?|coffee|nescafe|dolce gusto|pharmacy|vitamins?|machines?|appliances?|tools?|pumps? with|floor pumps?|ice cube trays?|flat white|flatbread|flat bread)\b/i;
+  /\b(dryers?|tumble dryers?|condenser dryers?|heat pumps?|heat-pump|scales?|luggage scales?|doorbells?|organisers?|organizers?|trays?|breast|breast pumps?|bikes?|bicycles?|coffee|nescafe|dolce gusto|pharmacy|vitamins?|machines?|appliances?|tools?|pumps? with|floor pumps?|ice cube trays?|flat white|flatbread|flat bread|garment steamers?|steamers?|cross trainers?|brief cards?|binders?|flat sheets?|fitted sheets?|bed sheets?|ride ?on|ride-on)\b/i;
 
 export const CLOTHING_CONTEXT =
-  /\b(dress(?:es)?|shirts?|t-shirts?|tshirts?|pants?|trousers?|jeans|shorts?|jackets?|coats?|sweaters?|knitwear|hoodies?|sweatshirts?|cardigans?|leggings?|socks?|tights?|underwear|boxers?|briefs?|lingerie|swimwear|sportswear|bras?|jerseys?|abayas?|jalabiyas?|thobes?|kaftans?|skirts?|blouses?|shoes?|sneakers?|heels?|loafers?|sandals?|slippers?|flip flops?|mules?|ballerinas?|brogues?|oxfords?|handbags?|purses?|clutches?|totes?|backpacks?|suitcases?|wallets?|jewellery|jewelry|earrings?|necklaces?|bracelets?|womens?|women|mens?|men|ladies|kids?|boys?|girls?|childrens?|size)\b/i;
+  /\b(dress(?:es)?|shirts?|t-shirts?|tshirts?|pants?|trousers?|jeans|shorts?|jackets?|coats?|sweaters?|knitwear|hoodies?|sweatshirts?|cardigans?|leggings?|socks?|tights?|underwear|boxers?|lingerie|swimwear|sportswear|bras?|jerseys?|abayas?|jalabiyas?|thobes?|kaftans?|skirts?|blouses?|shoes?|sneakers?|heels?|loafers?|sandals?|slippers?|flip flops?|mules?|ballerinas?|brogues?|oxfords?|handbags?|purses?|clutches?|totes?|backpacks?|wallets?|jewellery|jewelry|earrings?|necklaces?|bracelets?|womens?|women|mens?|men|ladies|kids?|boys?|girls?|childrens?|size)\b/i;
 
 /**
  * The strong class the title states, or null. Device and consumable classes
