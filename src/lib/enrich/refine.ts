@@ -94,7 +94,7 @@ const TOYS: readonly RefineRule[] = [
   rule("pets", /\b(pet food|cat food|dog food|cat litter|pet supplies?|pet care|aquarium|fish food|whiskas|felix|purina|fancy feast|sheba|pedigree|royal canin|kitten|puppy|dog|cat|bird|fish)\b|مستلزمات الحيوانات/i, /\b(cat ?[5-8]|category|catalog|concatenat)\b/i),
   rule("baby-gear", /\b(strollers?|pushchairs?|car seats?|high chairs?|baby monitors?|baby gear|nursery|playpens?|baby carriers?)\b/i),
   rule("sports", /\b(dumbbells?|yoga mats?|treadmills?|exercise bikes?|elliptical|fitness|gym|footballs?|basketballs?|volleyballs?|rackets?|swimming goggles?|sports?)\b/i),
-  rule("stationery-books", /\b(stationery|pens?|pencils?|notebooks?|notepads?|journals?|markers?|crayons?|erasers?|sharpeners?|rulers?|sticky notes?|calculators?|books?|magazines?)\b/i),
+  rule("stationery-books", /\b(stationery|pens?|pencils?|notebooks?|notepads?|journals?|markers?|crayons?|erasers?|sharpeners?|rulers?|sticky notes?|calculators?|papers?|binders?|ring binders?|books?|magazines?)\b/i),
   rule("toys-games", /\b(lego|nerf|dolls?|puzzles?|board games?|action figures?|figures?|plush|soft toys?|toys?|barbie|funko|playmobil|hot wheels|blasters?|building blocks?|play sets?|role ?play|melissa (&|and) doug|pretend play|wooden toys?|toy kitchen|make-a-cake)\b/i),
 ];
 
