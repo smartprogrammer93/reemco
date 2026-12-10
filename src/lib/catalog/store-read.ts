@@ -194,20 +194,33 @@ async function loadStore(db: CatalogDb, slug: string, options: StoreOptions): Pr
   const productIds = rows.rows.map((row) => row.id);
   const factsQuery = productIds.length
     ? db.query<{ product_id: string; stores: string[]; official: boolean; delivery_today: boolean }>(
-        `select o.product_id,
-                array_agg(distinct r.name) as stores,
-                bool_or(o.in_stock and o.price_available
-                  and o.fetched_at > $1::timestamptz - make_interval(hours => 48)
-                  and o.warranty_type = 'official') as official,
-                bool_or(o.in_stock and o.price_available
-                  and o.fetched_at > $1::timestamptz - make_interval(hours => 48)
-                  and coalesce(o.delivery_eta, '') ~* '(today|same[ -]?day|اليوم)') as delivery_today
-           from offers o
-           join retailers r on r.id = o.retailer_id
-          where o.product_id = any($2::uuid[])
-            and o.price_available
-            and ${KUWAIT_RETAILER}
-          group by o.product_id`,
+        `with priced as (
+           select o.product_id, r.name,
+                  (o.price_kwd + coalesce(o.delivery_fee_kwd, 0)) as total,
+                  (o.in_stock and o.fetched_at > $1::timestamptz - make_interval(hours => 48)) as fresh,
+                  (o.in_stock and not o.variant_unconfirmed
+                   and o.fetched_at > $1::timestamptz - make_interval(hours => 48)) as priced_fresh,
+                  o.warranty_type, o.delivery_eta
+             from offers o
+             join retailers r on r.id = o.retailer_id
+            where o.product_id = any($2::uuid[])
+              and o.price_available
+              and ${KUWAIT_RETAILER}
+         ),
+         lowest as (
+           select product_id, min(total) as min_total from priced where priced_fresh group by product_id
+         )
+         -- REEA-1890 — name the stores AT the card's "from" price, not an
+         -- unordered list that can name the most expensive shops.
+         select p.product_id,
+                array_agg(distinct p.name order by p.name)
+                  filter (where p.priced_fresh and p.total = l.min_total) as stores,
+                bool_or(p.fresh and p.warranty_type = 'official') as official,
+                bool_or(p.fresh
+                  and coalesce(p.delivery_eta, '') ~* '(today|same[ -]?day|اليوم)') as delivery_today
+           from priced p
+           join lowest l on l.product_id = p.product_id
+          group by p.product_id`,
         [now, productIds],
       )
     : Promise.resolve({ rows: [] as { product_id: string; stores: string[]; official: boolean; delivery_today: boolean }[] });
