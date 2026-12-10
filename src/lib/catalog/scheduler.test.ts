@@ -334,6 +334,23 @@ describe("ingest scheduler", () => {
     expect(result.refresh).toBe(0);
   });
 
+  it("marks a re-claimed job as resumed and keeps its first claim time", async () => {
+    await enqueueDueJobs(db, { now: new Date("2026-12-06T09:00:00Z") });
+    const first = await claimJob(db, "w1", new Date("2026-12-06T09:00:00Z"));
+    expect(first?.resumed).toBe(false);
+    expect(first?.first_claimed_at).not.toBeNull();
+
+    // A deploy kills the worker; the job is released and claimed again later.
+    await releaseJob(db, first!.id);
+    const resumed = await claimJob(db, "w2", new Date("2026-12-06T09:10:00Z"));
+    expect(resumed?.id).toBe(first!.id);
+    expect(resumed?.resumed).toBe(true);
+    // The cut-off stays the original claim, not the restart.
+    expect(new Date(resumed!.first_claimed_at!).toISOString()).toBe(
+      new Date(first!.first_claimed_at!).toISOString(),
+    );
+  });
+
   it("claims a lane with no fresh offer before a lane with a full shelf", async () => {
     // The silent lane is the one that adds nothing to the catalog; the shelf
     // can wait for its slot. A deploy that keeps aborting the long sweeps must

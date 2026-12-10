@@ -191,6 +191,42 @@ describe("ingest worker", () => {
     expect(job.rows[0].status).toBe("done");
   });
 
+  it("keeps the prices a fresh daily sweep already downloaded", async () => {
+    const { fetchImpl } = blinkFetch();
+    let clock = 0;
+    const options = {
+      workerId: "test-worker",
+      maxJobs: 1,
+      fetchImpl,
+      sleep: async (ms: number) => {
+        clock += ms;
+      },
+      politenessNow: () => clock,
+    };
+    await enqueueDueJobs(db, { now: new Date("2026-12-06T09:00:00Z") });
+    const first = await runDueJobs(db, [blinkSource], options);
+    expect(first[0]?.counters.offersUpserted).toBe(7);
+
+    // Tomorrow's sweep is a fresh job (no first claim), so it stores every item
+    // its listing page carries instead of skipping the last 24 hours.
+    await db.query(
+      `insert into ingest_jobs (retailer_id, kind, run_after)
+       select id, 'full', $1 from retailers where slug = 'blink'`,
+      ["2026-12-07T09:00:00Z"],
+    );
+    const second = await runDueJobs(db, [blinkSource], {
+      ...options,
+      now: () => new Date("2026-12-07T09:00:00Z"),
+    });
+    expect(second[0]?.status).toBe("ok");
+    expect(second[0]?.counters.itemsSeen).toBe(7);
+    expect(second[0]?.counters.offersUpserted).toBe(7);
+    // The same shelf, so no price moved; the observation is still refreshed.
+    expect(second[0]?.counters.priceChanges).toBe(0);
+    const offers = await db.query<{ fetched_at: string }>("select fetched_at from offers");
+    expect(offers.rows).toHaveLength(7);
+  });
+
   it("backfills a retailer's policy into offers stored before it was recorded", async () => {
     const { fetchImpl } = blinkFetch();
     let clock = 0;

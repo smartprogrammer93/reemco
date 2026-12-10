@@ -339,6 +339,10 @@ export interface IngestJob {
   kind: "full" | "refresh" | "delta";
   product_id: string | null;
   attempts: number;
+  /** When the job was first claimed; null if it never has been. */
+  first_claimed_at: string | null;
+  /** True when this claim resumes a job that an earlier attempt started. */
+  resumed: boolean;
 }
 
 /**
@@ -374,46 +378,49 @@ export async function claimJob(
     [now.toISOString()],
   );
   const { rows } = await db.query<IngestJob>(
-    `update ingest_jobs j
+    `with next as (
+       select j2.id, j2.first_claimed_at as prior_first_claim
+         from ingest_jobs j2
+         join retailers r2 on r2.id = j2.retailer_id
+        where j2.status = 'queued' and j2.run_after <= $3::timestamptz
+          and not (r2.slug = any($4::text[]))
+        order by case
+                   when j2.kind = any($5::text[]) then 0
+                   when j2.kind = 'full' then 1
+                   when j2.kind = 'delta' then 2
+                   else 3
+                 end,
+                 -- A lane with no fresh offer is the one that most needs its
+                 -- sweep: it contributes nothing to the catalog, while a
+                 -- lane with a full shelf can wait for its slot. Without
+                 -- this, a deploy that keeps aborting the same long sweeps
+                 -- re-claims them from the front and a silent lane never
+                 -- gets a slot.
+                 case
+                   when j2.kind <> 'full' then 0
+                   when exists (
+                     select 1 from offers o
+                      where o.retailer_id = j2.retailer_id
+                        and o.fetched_at > $3::timestamptz - interval '24 hours'
+                   ) then 1
+                   else 0
+                 end,
+                 j2.run_after
+        limit 1
+        for update of j2 skip locked
+     )
+     update ingest_jobs j
         set status = 'running',
             attempts = j.attempts + 1,
             locked_by = $1,
             locked_until = $2::timestamptz,
+            first_claimed_at = coalesce(j.first_claimed_at, $3::timestamptz),
             updated_at = $3::timestamptz
-       from retailers r
-      where j.retailer_id = r.id
-        and j.id = (
-          select j2.id
-            from ingest_jobs j2
-            join retailers r2 on r2.id = j2.retailer_id
-           where j2.status = 'queued' and j2.run_after <= $3::timestamptz
-             and not (r2.slug = any($4::text[]))
-           order by case
-                      when j2.kind = any($5::text[]) then 0
-                      when j2.kind = 'full' then 1
-                      when j2.kind = 'delta' then 2
-                      else 3
-                    end,
-                    -- A lane with no fresh offer is the one that most needs its
-                    -- sweep: it contributes nothing to the catalog, while a
-                    -- lane with a full shelf can wait for its slot. Without
-                    -- this, a deploy that keeps aborting the same long sweeps
-                    -- re-claims them from the front and a silent lane never
-                    -- gets a slot.
-                    case
-                      when j2.kind <> 'full' then 0
-                      when exists (
-                        select 1 from offers o
-                         where o.retailer_id = j2.retailer_id
-                           and o.fetched_at > $3::timestamptz - interval '24 hours'
-                      ) then 1
-                      else 0
-                    end,
-                    j2.run_after
-           limit 1
-           for update of j2 skip locked
-        )
-     returning j.id, j.retailer_id, r.slug as retailer_slug, j.kind, j.product_id, j.attempts`,
+       from next n, retailers r
+      where j.id = n.id
+        and j.retailer_id = r.id
+     returning j.id, j.retailer_id, r.slug as retailer_slug, j.kind, j.product_id, j.attempts,
+               j.first_claimed_at, (n.prior_first_claim is not null) as resumed`,
     [workerId, lockUntil.toISOString(), now.toISOString(), excludeRetailers, preferKinds],
   );
   return rows[0] ?? null;

@@ -171,7 +171,6 @@ export const stcKuwaitSource: RetailerSource = {
       for (const offer of offers) {
         if (seen.has(offer.externalId)) continue;
         seen.add(offer.externalId);
-        if (ctx.hasRecentOffer?.(offer.externalId)) continue;
         yield offer;
       }
     }

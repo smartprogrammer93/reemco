@@ -101,7 +101,6 @@ export const aiviSource: RetailerSource = {
         for (const item of items) {
           if (seen.has(item.externalId)) continue;
           seen.add(item.externalId);
-          if (ctx.hasRecentOffer?.(item.externalId)) continue;
           yield item;
         }
         if ((page + 1) * PAGE_SIZE >= leaf.count) break;
@@ -120,7 +119,6 @@ export const aiviSource: RetailerSource = {
         for (const item of items) {
           if (seen.has(item.externalId)) continue;
           seen.add(item.externalId);
-          if (ctx.hasRecentOffer?.(item.externalId)) continue;
           yield item;
         }
         if ((page + 1) * PAGE_SIZE >= aiviTotal(payload)) break;

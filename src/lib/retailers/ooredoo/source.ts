@@ -56,7 +56,6 @@ export const ooredooSource: RetailerSource = {
         sourceUrl,
       });
       for (const item of items) {
-        if (ctx.hasRecentOffer?.(item.externalId)) continue;
         yield item;
       }
     }

@@ -173,7 +173,7 @@ describe("Wave-1 electronics sweep into Postgres", () => {
     for (const row of prices.rows) expect(row.price_kwd).toMatch(/^\d+\.\d{3}$/);
   });
 
-  it("resumes an interrupted sweep instead of re-reading stored offers", async () => {
+  it("stores the listing items a resumed sweep already paid for", async () => {
     const fetcher = createPoliteFetcher({
       politeness: { ...xciteSource.politeness, respectRobotsTxt: false },
       fetchImpl: electronicsFetch(),
@@ -185,6 +185,9 @@ describe("Wave-1 electronics sweep into Postgres", () => {
     });
     let items = 0;
     for await (const _item of xciteSource.listProducts(ctx)) items += 1;
-    expect(items).toBe(0);
+    // The listing page was already fetched; its items are stored even though an
+    // earlier attempt of the same resumed sweep wrote them. Only an extra
+    // per-item detail fetch is skipped.
+    expect(items).toBe(3);
   });
 });
