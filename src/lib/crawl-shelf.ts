@@ -90,6 +90,29 @@ export const CRAWL_SHELF_CATEGORY_PATH_SOURCES = [
   "/ar/c/:path*",
 ] as const;
 
+/**
+ * Department browse surfaces (`/d/<department>` and its categories).
+ *
+ * They answer from the same whole-listing shelf a category does — the
+ * department's subcategory counts, its stores, its deals and its popular
+ * products — and were still sent `private, no-cache, no-store`, so every
+ * crawler hit paid a cold origin render. The page states its own catalog
+ * updated-at age, so a bounded 120 s shared window cannot claim a freshness
+ * the page does not deliver.
+ */
+export const CRAWL_SHELF_DEPARTMENT_PATH_SOURCES = [
+  "/d/:path*",
+  "/ar/d/:path*",
+] as const;
+
+/** Store browse surfaces (`/store/<slug>` and its department scopes). The
+ *  same shelf, the same bounded window: the store page reads the store's whole
+ *  catalogue, and a crawler was paying for it on every hit. */
+export const CRAWL_SHELF_STORE_PATH_SOURCES = [
+  "/store/:path*",
+  "/ar/store/:path*",
+] as const;
+
 /** The shared-cache header pair for every crawl-shelf surface. */
 export function crawlShelfCacheHeaders(): { "Cache-Control": string; Vary: string } {
   return {

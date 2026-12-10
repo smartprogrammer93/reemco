@@ -14,7 +14,9 @@ import nextConfig from "../next.config";
 import {
   CRAWL_SHELF_CATEGORY_PATH_SOURCES,
   CRAWL_SHELF_CORE_PATH_SOURCES,
+  CRAWL_SHELF_DEPARTMENT_PATH_SOURCES,
   CRAWL_SHELF_PRODUCT_PATH_SOURCES,
+  CRAWL_SHELF_STORE_PATH_SOURCES,
   CRAWL_SHELF_SWR_S,
   CRAWL_SHELF_S_MAXAGE_S,
   CRAWL_SHELF_TTL_MS,
@@ -29,6 +31,8 @@ const ALL_SHELF_SOURCES = [
   ...CRAWL_SHELF_CORE_PATH_SOURCES,
   ...CRAWL_SHELF_PRODUCT_PATH_SOURCES,
   ...CRAWL_SHELF_CATEGORY_PATH_SOURCES,
+  ...CRAWL_SHELF_DEPARTMENT_PATH_SOURCES,
+  ...CRAWL_SHELF_STORE_PATH_SOURCES,
   ...RESULTS_PATH_SOURCES,
 ];
 
@@ -80,6 +84,10 @@ describe("REEA-1499 crawl shelf path coverage", () => {
       "/c/:path*",
       "/ar/product/:path*",
       "/ar/c/:path*",
+      "/d/:path*",
+      "/ar/d/:path*",
+      "/store/:path*",
+      "/ar/store/:path*",
     ]) {
       expect(ALL_SHELF_SOURCES).toContain(source);
     }

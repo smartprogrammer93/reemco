@@ -15,6 +15,7 @@
  */
 import type { CatalogDb } from "@/lib/catalog/db";
 import { readDeals, type DealRow } from "@/lib/catalog/deals-read";
+import { boundedSet } from "@/lib/bounded-cache";
 import { CRAWL_SHELF_TTL_MS } from "@/lib/crawl-shelf";
 import { categoryNode, departmentBySlug, departmentOf } from "@/lib/departments";
 
@@ -98,8 +99,15 @@ async function departmentRoot(
  * served while the fresh one loads behind the response.
  */
 const DEPARTMENT_SHELF_MAX_MS = 300_000;
+/** Seven departments, times the limit/storeLimit combinations a page or the
+ *  API can ask for; bounded so a caller looping a parameter cannot leak. */
+const DEPARTMENT_SHELF_CAP = 32;
 const departmentShelf = new Map<string, { at: number; read: DepartmentRead | null }>();
 const departmentRefreshing = new Set<string>();
+/** Concurrent misses share one scan; the shelf only helps the request after. */
+const departmentInflight = new Map<string, Promise<DepartmentRead | null>>();
+const summariesInflight = new Map<number, Promise<DepartmentSummary[]>>();
+const showcaseInflight = new Map<number, Promise<DepartmentShowcaseProduct[]>>();
 /** Per catalog handle, so a test catalog never reads another catalog's rows. */
 const dbIds = new WeakMap<object, number>();
 let nextDbId = 1;
@@ -108,6 +116,9 @@ let nextDbId = 1;
 export function resetDepartmentShelf(): void {
   departmentShelf.clear();
   departmentRefreshing.clear();
+  departmentInflight.clear();
+  summariesInflight.clear();
+  showcaseInflight.clear();
   summariesShelf.clear();
   showcaseShelf.clear();
 }
@@ -130,15 +141,22 @@ export async function readDepartment(
     if (nowMs - hit.at > CRAWL_SHELF_TTL_MS && !departmentRefreshing.has(shelfKey)) {
       departmentRefreshing.add(shelfKey);
       void loadDepartment(db, key, options)
-        .then((read) => departmentShelf.set(shelfKey, { at: Date.now(), read }))
+        .then((read) => boundedSet(departmentShelf, shelfKey, { at: Date.now(), read }, DEPARTMENT_SHELF_CAP))
         .catch(() => undefined)
         .finally(() => departmentRefreshing.delete(shelfKey));
     }
     return hit.read;
   }
-  const read = await loadDepartment(db, key, options);
-  departmentShelf.set(shelfKey, { at: Date.now(), read });
-  return read;
+  const running = departmentInflight.get(shelfKey);
+  if (running) return running;
+  const run = loadDepartment(db, key, options)
+    .then((read) => {
+      boundedSet(departmentShelf, shelfKey, { at: Date.now(), read }, DEPARTMENT_SHELF_CAP);
+      return read;
+    })
+    .finally(() => departmentInflight.delete(shelfKey));
+  departmentInflight.set(shelfKey, run);
+  return run;
 }
 
 async function loadDepartment(
@@ -378,9 +396,16 @@ export async function readDepartmentSummaries(
   const nowMs = Date.now();
   const hit = summariesShelf.get(id);
   if (hit && nowMs - hit.at <= DEPARTMENT_SHELF_MAX_MS) return hit.rows;
-  const rows = await loadDepartmentSummaries(db, options);
-  summariesShelf.set(id, { at: nowMs, rows });
-  return rows;
+  const running = summariesInflight.get(id);
+  if (running) return running;
+  const run = loadDepartmentSummaries(db, options)
+    .then((rows) => {
+      summariesShelf.set(id, { at: nowMs, rows });
+      return rows;
+    })
+    .finally(() => summariesInflight.delete(id));
+  summariesInflight.set(id, run);
+  return run;
 }
 
 async function loadDepartmentSummaries(
@@ -463,9 +488,16 @@ export async function readDepartmentShowcase(
   const nowMs = Date.now();
   const hit = showcaseShelf.get(id);
   if (hit && nowMs - hit.at <= DEPARTMENT_SHELF_MAX_MS) return hit.rows;
-  const rows = await loadDepartmentShowcase(db, options);
-  showcaseShelf.set(id, { at: nowMs, rows });
-  return rows;
+  const running = showcaseInflight.get(id);
+  if (running) return running;
+  const run = loadDepartmentShowcase(db, options)
+    .then((rows) => {
+      showcaseShelf.set(id, { at: nowMs, rows });
+      return rows;
+    })
+    .finally(() => showcaseInflight.delete(id));
+  showcaseInflight.set(id, run);
+  return run;
 }
 
 async function loadDepartmentShowcase(
