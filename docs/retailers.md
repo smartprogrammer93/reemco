@@ -153,8 +153,12 @@ Source notes:
   numbers (e.g. `AP2MW2Q3`) become global MPNs; other SKUs stay retailer-scoped.
   The Store API intermittently answers HTTP 403 from some egresses; the
   ingester retries once after a pause and surfaces a persistent block in the
-  run error. The catalog keeps its last fresh offers until the next successful
-  sweep (documented per plan §4).
+  run error. On 2026-12-10 the box's own address answered 403 on the Store API
+  while the same request from the Kuwait egress answered 200, so the source
+  declares `egress: "kw"`; its photos stay direct (`imageEgress: "direct"`),
+  since the box's image fetch works and its 502s are the origin's own burst.
+  The catalog keeps its last fresh offers until the next successful sweep
+  (documented per plan §4).
 - **Jarir Kuwait:** `GTM_final_price` is the running price when it is lower than
   `data.price`; `bar_code1`/`bar_code2` are stored only when the GTIN check
   digit validates; `metadata.mpn` and `metadata.model` become global identities.
@@ -425,7 +429,7 @@ automation signals, per-store persistent context).
 | Host | Box plain | Box browser | Box + KW plain | Box + KW browser | Run container plain | Run container browser | Class |
 |---|---|---|---|---|---|---|---|
 | Home Centre `homecentre.com/kw/en` | 403 challenge | 403 (challenge loop) | 403/200 intermittent | **200 — sitemap 60,267 B, product page 706,878 B, KWD 17.90** | 200 | 200 | (c) |
-| Alpha Store `alphastore.com.kw` | 200 Store API | 200 | 200 | 200 | 200 | 200 | (a) |
+| Alpha Store `alphastore.com.kw` | **403 Store API (2026-12-10)** | 200 | 200 | 200 | 200 | 200 | (c) |
 | Next Store `nextstore.com.kw` | 403 Attention Required | 403 | 403 challenge | **200 — 200,679 B** | 403 | 200 | (c) |
 | noon Kuwait `noon.com/kuwait-en` | timeout | 403 Akamai | timeout | **200 — 1,281,570 B** | timeout | 200 | (c)/(d) |
 | ACE Hardware `acekuwait.com` | ECONNREFUSED | empty | ECONNREFUSED | **200 — 1,292,561 B** | 429 page + robots | 200 | (c) |
@@ -455,9 +459,11 @@ the lane fails with `kw egress unreachable` — it never silently falls back to
 the box IP.
 
 Opted in today, from this map: **Home Centre, Next Store, noon Kuwait, ACE
-Hardware, Boutiqaat, Sephora KW, Zain KW**. Alpha Store and stc stay direct;
+Hardware, Boutiqaat, Sephora KW, Zain KW, Alpha Store**. stc stays direct;
 Zain moved to the egress after the box measured a connect timeout to its
-origin (`www.kw.zain.com:443`) while the Kuwait egress reads it.
+origin (`www.kw.zain.com:443`) while the Kuwait egress reads it. Alpha Store
+moved on 2026-12-10 after the box's address answered 403 on the Store API and
+the Kuwait egress answered 200.
 
 **How their photos are read.** The same stores' image hosts refuse a plain
 client. IKEA, ACE and Home Centre declare `imageFetch: "browser"` (and an
@@ -512,7 +518,7 @@ longer binding since 2026-12-09).
 
 | Store | Class | How it reads now | Production (2026-12-09 01:45Z) |
 |---|---|---|---|
-| Alpha Store | (a) | Woo Store API direct; 6 s gap, 10/min, six attempts over 20 s-5 min | 2,906 fresh offers (fetched 01:11Z), 99.9% image, 2,889 with an identifier; the 01:06Z sweep finished ok with 0x 403 and 0x 429 (the 24 h counter's 162x 403 is the pre-fix 12-08 06:04Z run, aging out) |
+| Alpha Store | (c) | Woo Store API through the KW egress; 6 s gap, 10/min, six attempts over 20 s-5 min; photos direct | 2,906 offers (78.5% image before the 2026-12-10 egress fix; the full sweep retries on the proxy) |
 | Home Centre | (c) | category sitemap + product pages through the KW-egress browser | 4,246 fresh offers (fetched 20:47Z), 99.95% image, 16x 403/24 h |
 | Boutiqaat | (c) | storefront `__NEXT_DATA__` through the KW-egress browser | 29,796 fresh offers (fetched 01:35Z), 99.8% image, 12x 403/24 h |
 | ACE Hardware | (c) | filter endpoint + product pages through the KW-egress browser | 4,404 fresh offers (fetched 20:47Z), 98.9% image, 0x 403, 0x 429 |

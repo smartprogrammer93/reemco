@@ -140,6 +140,7 @@ describe("Kuwait egress opt-in", () => {
       .sort();
     expect(optedIn).toEqual([
       "ace-hardware",
+      "alpha-store",
       "boutiqaat",
       "home-centre",
       "next-store",
@@ -147,7 +148,9 @@ describe("Kuwait egress opt-in", () => {
       "sephora-kw",
       "zain-kw",
     ]);
-    // Alpha Store answers the box's own address, so it must stay direct.
-    expect(sourceFor("alpha-store")?.egress).toBeUndefined();
+    // REEA-1891 — Alpha Store's box egress now answers 403 on the Store API
+    // while the KW egress answers 200; its photos stay direct.
+    expect(sourceFor("alpha-store")?.egress).toBe("kw");
+    expect(sourceFor("alpha-store")?.imageEgress).toBe("direct");
   });
 });

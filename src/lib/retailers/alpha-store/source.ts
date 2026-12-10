@@ -37,6 +37,13 @@ export const alphaStoreSource: RetailerSource = {
   currency: "KWD",
   baseUrl: BASE_URL,
   sourceKind: "platform_api",
+  // REEA-1891 item 4 — the box's own address now gets HTTP 403 from the
+  // Store API while the same request from the Kuwait egress answers 200; the
+  // store is reachable, so route its requests through the declared proxy.
+  egress: "kw",
+  // The photos are served from the same host but the box's direct image fetch
+  // works (its 502s are the origin's own burst); keep them off the proxy.
+  imageEgress: "direct",
   politeness: resolvePoliteness({
     ...API_POLITENESS,
     requestsPerMinute: 10,
