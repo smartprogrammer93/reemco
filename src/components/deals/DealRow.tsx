@@ -44,7 +44,13 @@ export function DealRow({
           <span dir="auto" className="line-clamp-2 text-[14px] font-semibold leading-[1.35] text-ink">
             {row.title}
           </span>
-          <StoreBadge name={row.store.name} markSrc={row.store.markSrc} locale={locale} size="compact" />
+          <StoreBadge
+            name={row.store.name}
+            markSrc={row.store.markSrc}
+            tileSrc={row.store.tileSrc}
+            locale={locale}
+            size="compact"
+          />
           <span className="flex flex-wrap items-baseline gap-2">
             <PriceTag amount={row.now} was={row.was} locale={locale} size="deal" showDiscount={false} />
           </span>

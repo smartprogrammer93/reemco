@@ -35,6 +35,10 @@ export function StoreBadge({
       <span className="flex h-10 w-24 items-center justify-center rounded-sm bg-sand-100 px-2 dark:bg-surface-sunken">
         {markSrc ? (
           <img src={markSrc} alt="" className="h-9 w-[132px] max-w-full object-contain dark:invert" />
+        ) : tileSrc ? (
+          // A store without a wordmark still has its published square tile:
+          // show the mark instead of a two-letter monogram.
+          <img src={tileSrc} alt="" className="h-10 w-10 object-contain" />
         ) : (
           <span className="numeric text-[13px] font-semibold text-ink-muted">
             {monogram(name)}

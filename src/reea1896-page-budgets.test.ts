@@ -51,7 +51,7 @@ describe("seeded page budgets", () => {
   it("publishes the measured sizes and the honest budgets", () => {
     // Re-based 2026-12-10 when the department page started painting product
     // cards and the product page gained the photo-first gallery (plan D3.3).
-    expect(readme).toContain("232,736");
+    expect(readme).toContain("233,022");
     expect(readme).toContain("244,000 bytes");
     expect(readme).toContain("106,000 bytes");
     expect(readme).toContain("176,000 bytes");

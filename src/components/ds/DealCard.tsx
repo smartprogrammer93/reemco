@@ -31,7 +31,7 @@ export function DealCard({
   now: number;
   was: number;
   dropLabel: string;
-  store: { name: string; markSrc?: string };
+  store: { name: string; markSrc?: string; tileSrc?: string };
   imageSrc?: string;
   imageAlt: string;
   fallbackSrc: string;
@@ -67,7 +67,13 @@ export function DealCard({
           {/* The saffron flag already carries the discount: a second badge
               beside the was-price would repeat it (docs/design/components.md §10). */}
           <PriceTag amount={now} was={was} locale={locale} size="deal" showDiscount={false} />
-          <StoreBadge name={store.name} markSrc={store.markSrc} locale={locale} size="compact" />
+          <StoreBadge
+            name={store.name}
+            markSrc={store.markSrc}
+            tileSrc={store.tileSrc}
+            locale={locale}
+            size="compact"
+          />
           <span className="inline-flex items-center gap-1 text-[11.5px] font-semibold text-deal-600">
             <svg viewBox="0 0 16 16" width="11" height="11" aria-hidden fill="none" stroke="currentColor" strokeWidth="2">
               <path d="m3 8.5 3.2 3L13 4.5" />

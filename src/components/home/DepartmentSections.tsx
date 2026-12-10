@@ -61,7 +61,11 @@ export async function DepartmentSections({ locale }: { locale: Locale }) {
                   now={deal.now}
                   was={deal.was}
                   dropLabel={deal.dropLabel}
-                  store={{ name: deal.storeName, markSrc: deal.storeMarkSrc }}
+                  store={{
+                    name: deal.storeName,
+                    markSrc: deal.storeMarkSrc,
+                    tileSrc: deal.storeTileSrc,
+                  }}
                   imageSrc={deal.imageSrc}
                   imageAlt={deal.imageAlt}
                   fallbackSrc={deal.fallbackSrc}

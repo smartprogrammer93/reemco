@@ -20,6 +20,7 @@ import { categoryArtOf } from "@/lib/category-art";
 import { displayCardTitle } from "@/lib/display-title";
 import { localizedAgeFromStamp } from "@/lib/relative-time";
 import { retailerMarkSrc } from "@/lib/results/view";
+import { retailerTileSrc } from "@/lib/stores/tiles";
 import { homeCopy } from "@/lib/home/copy";
 import { productCountPhrase, storeCountPhrase } from "@/lib/count-nouns";
 import { resolveRequestLocale } from "@/lib/i18n-server";
@@ -206,6 +207,7 @@ export default async function DepartmentPage({ params }: { params: DepartmentPar
                     store={{
                       name: deal.offer.retailer.name,
                       markSrc: retailerMarkSrc(deal.offer.retailer.name),
+                      tileSrc: retailerTileSrc(deal.offer.retailer),
                     }}
                     imageSrc={proxiedImageSrc(deal.imageUrl) ?? undefined}
                     imageAlt={title}
