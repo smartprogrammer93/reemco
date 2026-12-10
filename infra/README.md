@@ -111,6 +111,11 @@ switch, not a stop-then-start:
    recreates the proxy once if its running command drifts from the declared
    compose one, so the flag reaches an already-running host without waiting for
    a reboot; the switch is a reload, so that recreate costs ~1 s, once.
+   The switch itself is retried and verified against Caddy's live admin dial
+   (`switch_upstream`), because one `docker exec` can fail while the proxy
+   container is restarting. If the post-verify rollback switch still fails, the
+   new slot is left running rather than stopped, so the proxy can never point
+   at a stopped slot.
 5. Run the full `verify.sh` gate on the switched surface. If it fails, reload
    the upstream back to the old slot and stop the new one.
 6. Only then stop the old slot. It is kept **stopped, not removed**, so
