@@ -100,7 +100,7 @@ describe("pruneReviewQueue", () => {
     await db.query(
       `insert into matcher_state (id, version, ran_at, report)
        values ('catalog', $1, now(), $2::jsonb)`,
-      [MATCHER_VERSION, JSON.stringify({ status: "running", started_at: "2026-12-10T05:00:00.000Z" })],
+      [MATCHER_VERSION, JSON.stringify({ status: "ok", started_at: "2026-12-10T05:00:00.000Z" })],
     );
     await queueRow("conflict", gone.productId, first.productId, "2026-12-10T06:00:00.000Z", "about an archived product");
     await queueRow("conflict", first.productId, gone.productId, "2026-12-10T06:00:00.000Z", "candidate archived");

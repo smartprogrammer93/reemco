@@ -198,3 +198,26 @@ describe("resumable and versioned", () => {
     expect(await offersOf(after)).toBe(1);
   });
 });
+
+describe("the repair only runs on the swapped-in catalog", () => {
+  it("does not consume its version marker while the pass is still running", async () => {
+    const single = await store(blinkId, raw("Coca Cola Can 330ml", { priceKwd: "0.150" }));
+    const pack = await store(quadraId, raw("Coca Cola Can 330ml 6 Pack", { priceKwd: "0.850" }));
+    await foldOnto(single.productId, [pack.productId]);
+    // The periodic worker sees the mix while the pass is still pre-swap.
+    await db.query(
+      `insert into matcher_state (id, version, ran_at, report)
+       values ('catalog', $1, now(), $2::jsonb)`,
+      [MATCHER_VERSION, JSON.stringify({ status: "running" })],
+    );
+    const skipped = await repairSplitMerges(db, {});
+    expect(skipped.done).toBe(false);
+    expect(skipped.moved).toBe(0);
+    expect(await repairState(db)).toBeNull();
+    // The swap itself forces the repair, and only then does the marker stick.
+    const forced = await repairSplitMerges(db, { postSwap: true });
+    expect(forced.done).toBe(true);
+    expect(forced.moved).toBeGreaterThan(0);
+    expect((await repairState(db))?.version).toBe(MATCHER_VERSION);
+  });
+});

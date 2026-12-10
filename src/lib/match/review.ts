@@ -168,7 +168,19 @@ const REVIEW_PRUNE_ID = "review-prune";
  */
 export async function pruneReviewQueue(
   db: CatalogDb,
+  options: { postSwap?: boolean } = {},
 ): Promise<{ archived: number; done: boolean }> {
+  // Only prune the catalog the current version has already swapped in: on the
+  // pre-swap catalog every row is about to be re-raised by the pass, and the
+  // version marker would then block the post-swap prune.
+  if (!options.postSwap) {
+    const { rows: state } = await db.query<{ version: number; report: { status?: string } | null }>(
+      "select version, report from matcher_state where id = 'catalog'",
+    );
+    if (state[0]?.version === MATCHER_VERSION && state[0]?.report?.status === "running") {
+      return { archived: 0, done: false };
+    }
+  }
   const { rows: marker } = await db.query<{ version: number }>(
     "select version from matcher_state where id = $1",
     [REVIEW_PRUNE_ID],

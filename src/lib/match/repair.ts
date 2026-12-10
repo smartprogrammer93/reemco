@@ -34,9 +34,22 @@ const ZERO_UUID = "00000000-0000-0000-0000-000000000000";
 /** Products per batch: small enough to finish inside a deploy's patience. */
 const BATCH = 500;
 
+/** True while the current matcher version is mid-pass (pre-swap). A repair
+ *  run then would split rows the swap is about to rebuild, and its version
+ *  marker would block the post-swap run. */
+export async function catalogIsSwapping(db: CatalogDb): Promise<boolean> {
+  const { rows } = await db.query<{ version: number; report: { status?: string } | null }>(
+    "select version, report from matcher_state where id = 'catalog'",
+  );
+  return rows[0]?.version === MATCHER_VERSION && rows[0]?.report?.status === "running";
+}
+
 export interface RepairOptions {
   log?: (message: string, data?: Record<string, unknown>) => void;
   signal?: AbortSignal;
+  /** Set by the swap itself: the repair then runs even though the matcher
+   *  state still says the pass is running (it is written after the repair). */
+  postSwap?: boolean;
 }
 
 export interface RepairResult {
@@ -187,6 +200,9 @@ export async function repairSplitMerges(
   options: RepairOptions = {},
 ): Promise<RepairResult> {
   const log = options.log ?? (() => {});
+  if (!options.postSwap && (await catalogIsSwapping(db))) {
+    return { scanned: 0, products: 0, moved: 0, skipped: 0, done: false };
+  }
   // REEA-1890 — repair the family links first: a split hands the new product
   // the owner's family, so a wrong family would spread to the new row. The
   // family pass has its own marker and is a no-op once it has run.

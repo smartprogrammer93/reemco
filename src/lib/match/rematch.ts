@@ -166,6 +166,9 @@ export interface RematchOptions {
   log?: (message: string, data?: Record<string, unknown>) => void;
   signal?: AbortSignal;
   force?: boolean;
+  /** Set by the swap itself, so the repair/prune run even though the matcher
+   *  state still says the pass is running. */
+  postSwap?: boolean;
 }
 
 /** Run the rebuild when the stored catalog predates the current matcher. */
@@ -767,7 +770,7 @@ export async function rematchCatalog(
     const delta = await rematchPreRebuildOffers(db, options);
     // A generic-title row that absorbed a size variant, or two spellings of one
     // capacity, is split here so the acceptance SQL reads 0 after the swap.
-    const split = await splitAxisMixes(db, options);
+    const split = await splitAxisMixes(db, { ...options, postSwap: true });
     try {
       await db.query(
         `update products p set status = 'archived'
@@ -794,7 +797,7 @@ export async function rematchCatalog(
     const autoResolved = await autoResolveRuleDecided(db);
     // REEA-1890 item 6 — archive the review rows about the catalog this pass
     // replaced, so the queue is the current catalog's open decisions.
-    const pruned = await pruneReviewQueue(db);
+    const pruned = await pruneReviewQueue(db, { postSwap: true });
     const after = await counts(db);
     const violations = await integrityViolations(db);
     const finishedAt = new Date();
