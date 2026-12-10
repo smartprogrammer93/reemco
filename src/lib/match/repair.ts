@@ -24,7 +24,7 @@
  */
 import type { CatalogDb } from "@/lib/catalog/db";
 import type { RawProduct } from "@/lib/retailers/types";
-import { axesOf, matchAttributes } from "@/lib/match/attributes";
+import { axesOf, matchAttributes, sameFamily } from "@/lib/match/attributes";
 import { createProduct, writeAlias } from "@/lib/match/resolve";
 import { titleAliasKey } from "@/lib/match/normalize";
 import { MATCHER_VERSION } from "@/lib/match/rematch";
@@ -187,6 +187,10 @@ export async function repairSplitMerges(
   options: RepairOptions = {},
 ): Promise<RepairResult> {
   const log = options.log ?? (() => {});
+  // REEA-1890 — repair the family links first: a split hands the new product
+  // the owner's family, so a wrong family would spread to the new row. The
+  // family pass has its own marker and is a no-op once it has run.
+  await repairFamilies(db, options);
   const { rows: marker } = await db.query<{
     version: number;
     report: { cursor?: string; scanned?: number; products?: number; moved?: number; skipped?: number } | null;
@@ -283,12 +287,14 @@ async function splitProduct(
     `select family_id, category_id, title_en, brand from products where id = $1`,
     [productId],
   );
-  const familyId = owner[0]?.family_id ?? productId;
   const categoryId = owner[0]?.category_id ?? null;
   // Keep the tuple the card's own title states on the row. A row titled
   // "3 compartments" must keep the 3-compartment offers, not whichever group
   // happened to be largest; a generic title keeps the largest group.
   const ownerAxes = owner[0] ? axesOf(owner[0].title_en, owner[0].brand ?? undefined) : {};
+  const ownerAttrs = owner[0]
+    ? matchAttributes(owner[0].title_en, owner[0].brand ?? undefined)
+    : null;
   const ownerTuple = axisTuple(ownerAxes);
   const ordered = [...groups.values()].sort((a, b) => b.length - a.length);
   let keep = groups.get(ownerTuple);
@@ -320,13 +326,18 @@ async function splitProduct(
       continue;
     }
     const attrs = matchAttributes(firstRaw.title, firstRaw.brand);
+    // REEA-1890 — a split only links its new row to the owner's family when it
+    // shares the owner's model head; otherwise the split would spread a wrong
+    // family to the new product.
+    const splitFamilyId =
+      ownerAttrs !== null && sameFamily(attrs, ownerAttrs) ? owner[0]?.family_id ?? productId : null;
     const created = await createProduct(
       db,
       first.retailer_id,
       firstRaw,
       attrs,
       categoryId,
-      familyId,
+      splitFamilyId,
       MATCHER_VERSION,
     );
     await db.query(
@@ -359,4 +370,121 @@ async function splitProduct(
     products += 1;
   }
   return { products, moved, skipped };
+}
+
+/** The family repair's own marker: it repairs the stored links once, not once
+ *  per matcher version, so a re-resolution is free to rebuild families. */
+const FAMILY_STATE_ID = "family-repair";
+const FAMILY_REPAIR_VERSION = 1;
+
+/**
+ * REEA-1890 — repair the stored families.
+ *
+ * A family head that was archived left its members pointing at a dead row
+ * (330 products), and a variant that chained onto an unrelated model left one
+ * family holding a Motorola, a Samsung and a hair dryer (1,013 families). The
+ * pass promotes an active member of an orphaned family to head, then clears
+ * every member whose family key does not match the head's, and dissolves a
+ * family whose head states no family key (brand + colour only). Idempotent: a
+ * clean catalog changes nothing.
+ */
+export async function repairFamilies(
+  db: CatalogDb,
+  options: RepairOptions = {},
+): Promise<{ orphaned: number; cleared: number; done: boolean }> {
+  const log = options.log ?? (() => {});
+  const { rows: marker } = await db.query<{ version: number }>(
+    "select version from matcher_state where id = $1",
+    [FAMILY_STATE_ID],
+  );
+  if ((marker[0]?.version ?? 0) >= FAMILY_REPAIR_VERSION) {
+    return { orphaned: 0, cleared: 0, done: true };
+  }
+  // 1. A family whose head is archived: promote an active member with the most
+  //    family evidence to head, re-point the members that share its key, and
+  //    clear the rest.
+  const promoted = await db.query(
+    `with heads as (
+       select distinct on (p.family_id)
+              p.family_id as old_head, p.id as new_head, p.family_key as head_key
+         from products p
+         join products h on h.id = p.family_id
+        where p.status = 'active' and h.status <> 'active'
+        order by p.family_id, (p.family_key is not null and p.family_key <> '') desc, p.id
+     )
+     update products p
+        set family_id = case
+              when p.id = heads.new_head then null
+              when p.family_key is not distinct from heads.head_key then heads.new_head
+              else null
+            end
+       from heads
+      where p.family_id = heads.old_head and p.status = 'active'
+     returning 1`,
+  );
+  // 2. A member whose family key differs from its active head's is not a
+  //    variant of that head.
+  const cleared = await db.query(
+    `update products p
+        set family_id = null
+       from products h
+      where p.family_id = h.id
+        and p.status = 'active'
+        and h.status = 'active'
+        and p.family_key is distinct from h.family_key
+     returning 1`,
+  );
+  // 3. A family head with no model evidence (brand + colour only) has no
+  //    family to offer: dissolve it.
+  const dissolved = await db.query(
+    `update products p
+        set family_id = null
+       from products h
+      where p.family_id = h.id
+        and p.status = 'active'
+        and (h.family_key is null or h.family_key = '')
+     returning 1`,
+  );
+  await db.query(
+    `insert into matcher_state (id, version, ran_at, report)
+     values ($1, $2, now(), $3::jsonb)
+     on conflict (id) do update
+       set version = excluded.version, ran_at = now(), report = excluded.report`,
+    [
+      FAMILY_STATE_ID,
+      FAMILY_REPAIR_VERSION,
+      JSON.stringify({
+        orphaned: promoted.rows.length,
+        cleared: cleared.rows.length + dissolved.rows.length,
+      }),
+    ],
+  );
+  log("family-repair-done", {
+    orphaned: promoted.rows.length,
+    cleared: cleared.rows.length,
+    dissolved: dissolved.rows.length,
+  });
+  return {
+    orphaned: promoted.rows.length,
+    cleared: cleared.rows.length + dissolved.rows.length,
+    done: true,
+  };
+}
+
+/** The family repair's progress marker for `/api/catalog/stats`. */
+export async function familyRepairState(
+  db: CatalogDb,
+): Promise<{ version: number; orphaned: number; cleared: number; done: boolean } | null> {
+  const { rows } = await db.query<{
+    version: number;
+    report: { orphaned?: number; cleared?: number } | null;
+  }>("select version, report from matcher_state where id = $1", [FAMILY_STATE_ID]);
+  const row = rows[0];
+  if (!row) return null;
+  return {
+    version: row.version,
+    orphaned: row.report?.orphaned ?? 0,
+    cleared: row.report?.cleared ?? 0,
+    done: row.version >= FAMILY_REPAIR_VERSION,
+  };
 }

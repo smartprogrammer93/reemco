@@ -115,6 +115,10 @@ interface IntegrityCounts {
   generation_one_sided: number;
   /** Products whose offers are more than 2x apart with no GTIN/model identity. */
   price_spread: number;
+  /** Active products whose family head is no longer active. */
+  family_orphan: number;
+  /** Families whose members name different model families. */
+  family_split: number;
 }
 
 interface StateRow {
@@ -235,7 +239,17 @@ export async function integrityViolations(db: CatalogDb): Promise<IntegrityCount
        count(*) filter (where pack_stated > 0 and pack_unstated > 0 and hi > 1.6 * lo)::int as pack_one_sided,
        count(*) filter (where connector_stated > 0 and connector_unstated > 0)::int as connector_one_sided,
        count(*) filter (where generation_stated > 0 and generation_unstated > 0)::int as generation_one_sided,
-       count(*) filter (where hi > 2 * lo and not has_identity)::int as price_spread
+       count(*) filter (where hi > 2 * lo and not has_identity)::int as price_spread,
+       (select count(*)::int from products p
+          join products h on h.id = p.family_id
+         where p.status = 'active' and h.status <> 'active') as family_orphan,
+       (select count(*)::int from (
+          select distinct p.family_id
+            from products p
+            join products h on h.id = p.family_id
+           where p.status = 'active' and h.status = 'active'
+             and p.family_key is distinct from h.family_key
+        ) x) as family_split
       from grouped`,
   );
   return rows[0];

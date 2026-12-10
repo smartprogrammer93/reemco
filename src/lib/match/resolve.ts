@@ -35,6 +35,7 @@ import {
   identityScore,
   isVariantOf,
   matchAttributes,
+  sameFamily,
   sameSkuForCatalog,
   type MatchAttributes,
 } from "./attributes";
@@ -659,7 +660,14 @@ async function linkVariant(
   headId: string,
   forceAlias = false,
 ): Promise<ResolveOutcome> {
-  const familyId = (await familyIdOf(db, headId)) ?? headId;
+  // REEA-1890 — a variant may only join a family whose model head it shares.
+  // An alias or an identity can point at a row whose family was chained onto
+  // an unrelated model, and linking would keep that wrong family alive.
+  const headTitle = await productTitleOf(db, headId);
+  const headAttrs = headTitle
+    ? matchAttributes(headTitle, (await productBrandOf(db, headId)) ?? undefined)
+    : null;
+  const familyId = headAttrs !== null && sameFamily(attrs, headAttrs) ? (await familyIdOf(db, headId)) ?? headId : null;
   // The title-derived model code names the FAMILY and is already owned by the
   // head product; attaching it to the variant would adopt the head's row.
   // GTIN/MPN/part numbers still attach (they are the variant's own identity).
@@ -883,7 +891,12 @@ export async function resolveCatalogProduct(
           return outcome;
         }
         if (result.decision === "variant_of" && result.confidence >= 0.6) {
-          const familyId = candidate.row.family_id ?? candidate.row.id;
+          // REEA-1890 — the model may call a pair a variant, but a variant may
+          // only join a family whose model head it shares. Otherwise the row
+          // would chain onto an unrelated family.
+          const familyId = sameFamily(attrs, candidate.attrs)
+            ? candidate.row.family_id ?? candidate.row.id
+            : null;
           const created = await createAndAttach(db, options, matchRaw, attrs, categoryId, familyId, identities);
           await writeAlias(db, "title", matchRaw.title, titleAliasKey(matchRaw.title), created.productId, result.confidence, "llm", aliasBlocked);
           return {
