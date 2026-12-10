@@ -728,6 +728,7 @@ const PATH_TABLE: Readonly<Record<string, Readonly<Record<string, string>>>> = {
     "office supplies": "broad",
     "smartphone accessories": "phones",
     "default category": "broad",
+    "computers tablets": "broad",
   },
   taw9eel: {
     "emergency needs": "broad",
@@ -754,6 +755,7 @@ const PATH_TABLE: Readonly<Record<string, Readonly<Record<string, string>>>> = {
     "lunch box bags": "kitchen-dining",
     "tea coffee sets": "kitchen-dining",
     "fashion accessories": "fashion-women",
+    "computer accessories": "electronics-accessories",
     "tea coffee accessories": "kitchen-dining",
     "shower accessories": "personal-care",
     "wallet grips stands": "phones",
@@ -807,6 +809,7 @@ const PATH_TABLE: Readonly<Record<string, Readonly<Record<string, string>>>> = {
     "baby products": "broad",
     "accessories other accessories": "broad",
     "appliances kitchen blenders juicers mixers grinders": "kitchen-appliances",
+    "accessories memory laptop memory": "electronics-accessories",
   },
   nest: {
     utensils: "kitchen-dining",
@@ -873,7 +876,25 @@ export function storeDecision(
   }
   if (exact) return decisionFor(exact, false);
 
-  // 2. A washer/dryer leaf is a machine, even when the store's tree calls it
+  // 2. Computer hardware leaves that name a component or an accessory are not
+  //    a laptop, whatever the store's "computers" bucket says. A gaming
+  //    monitor is gaming; a plain monitor is an electronics accessory; a PC
+  //    case is a component; a hub or a laptop charger is an accessory.
+  if (/\b(gaming monitors?|gaming displays?)\b/.test(text)) return decisionFor("gaming", false);
+  if (
+    /\b(monitors?|display monitors?)\b/.test(text) &&
+    !/\b(bp|blood pressure|baby|temperature|humidity|glucose)\b/.test(text)
+  ) {
+    return decisionFor("electronics-accessories", false);
+  }
+  if (/\b(computer cases?|pc cases?|atx cases?|tower cases?|mid tower)\b/.test(text)) {
+    return decisionFor("gaming", false);
+  }
+  if (/\b(computer supplies?|computer accessories?|laptop chargers?|laptop adapters?|laptop accessories?)\b/.test(text)) {
+    return decisionFor("electronics-accessories", false);
+  }
+
+  // 3. A washer/dryer leaf is a machine, even when the store's tree calls it
   //    something else (Xcite's heat-pump-dryers and dryers leaves).
   if (WASHER_LEAF.test(text) && !WASHER_EXCLUDE.test(text)) return decisionFor("washing-machines", false);
 

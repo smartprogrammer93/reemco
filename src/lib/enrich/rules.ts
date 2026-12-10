@@ -79,11 +79,17 @@ const TITLE_RULES: readonly TitleRule[] = [
     exclude: /\b(sweeteners?|stevia|multivitamins?|vitamins?|supplements?)\b|\b\d+\s?(?:tablets?|capsules?)\b|\bmg\b/i,
   },
   {
+    // Tablets are their own leaf; a "Lenovo Tab" is not a laptop.
+    slug: "tablets",
+    pattern: /\b(ipads?|tablets?|galaxy tabs?|lenovo tabs?|matepads?|tab [a-z]?\d+|surface pro)\b|تابلت/i,
+    exclude: /\b(medicine tablets?|vitamin tablets?|sweetener tablets?|tablet cases?|tablet covers?|tablet holders?|\d+\s?(?:tablets?|capsules?|softgels?|pcs)|\d+\s?mg)\b/i,
+  },
+  {
     slug: "laptops",
-    pattern: /\b(laptop|macbook|mac mini|mac studio|mac pro|chromebook|imac|desktop computer|all in one pc|ipads?|tablet pc|android tablets?|galaxy tabs?|lenovo tabs?|matepad|tab [a-z]?\d+)\b|لابتوب|حاسوب/i,
+    pattern: /\b(laptop|macbook|mac mini|mac studio|mac pro|chromebook|imac|desktop computer|all in one pc)\b|لابتوب|حاسوب/i,
     // A paper notebook is stationery, not a portable computer; a laptop
     // backpack is a bag.
-    exclude: /\b(notebook (?:a[45]|ruled|lined|grid|hardcover|softcover|wirebound|spiral)|notebook paper|pages?|backpacks?|stream decks?|webcams?)\b/i,
+    exclude: /\b(notebook (?:a[45]|ruled|lined|grid|hardcover|softcover|wirebound|spiral)|notebook paper|pages?|backpacks?|stream decks?|webcams?|microshield|sleeves?|shells?|skins?|covers?|cables?|hubs?)\b/i,
   },
   { slug: "headphones", pattern: /\b(headphones?|earbuds?|earphones?|airpods?|headsets?|soundcore|neckband)\b|سماع(?:ة|ات)/i, exclude: /\b(speakers?|sound ?bars?)\b/i },
   { slug: "audio", pattern: /\b(speakers?|speaker cables?|loudspeakers?|sound\s?bars?|soundbar|microphones?|home audio|hi fi|hifi|cajons?|percussion|drums?|dj controllers?|turntables?|record players?)\b|مكبر|صوتيات/i },
@@ -99,8 +105,15 @@ const TITLE_RULES: readonly TitleRule[] = [
   },
   {
     slug: "gaming",
-    pattern: /\b(playstation|ps[45]|xbox|nintendo|gaming|console|controllers?|gamepads?|keyboards?|mouse|mice|mouse ?pad|monitors?|pro stand|display stand|monitor stand|case fans?|cpu coolers?|pc fans?|pwm fans?|cooling fans?|fan kits?|(?:case|pc|cooling|rgb|\d{2,3}\s?mm)\s?fans?|stream decks?|webcams?|capture cards?|valorant|steam deck|steam games?|steam card|steam wallet|steam key|steam account|fortnite|roblox|minecraft|world of warcraft|warcraft)\b|بلايستيشن|قيمنق/i,
+    pattern: /\b(playstation|ps[45]|xbox|nintendo|gaming|console|controllers?|gamepads?|keyboards?|mouse|mice|mouse ?pad|pro stand|display stand|monitor stand|case fans?|cpu coolers?|pc fans?|pwm fans?|cooling fans?|fan kits?|(?:case|pc|cooling|rgb|\d{2,3}\s?mm)\s?fans?|stream decks?|webcams?|capture cards?|valorant|steam deck|steam games?|steam card|steam wallet|steam key|steam account|fortnite|roblox|minecraft|world of warcraft|warcraft)\b|بلايستيشن|قيمنق/i,
     exclude: /\b(gaming chair|gaming desk|bp monitor|blood pressure monitor|glucose monitor|heart rate monitor)\b/i,
+  },
+  {
+    // A monitor is gaming gear, never a laptop; a BP/baby monitor is medical
+    // or mother & baby and is caught by the excludes below.
+    slug: "gaming",
+    pattern: /\b(monitors?|display monitors?)\b/i,
+    exclude: /\b(bp monitors?|blood pressure|heart rate|glucose|baby monitors?|temperature|humidity)\b/i,
   },
   {
     // A supplement is not an "iron" appliance.
@@ -137,7 +150,7 @@ const TITLE_RULES: readonly TitleRule[] = [
     // because the word "women" is in the title, and a backpack is a bag even
     // when its licensed name says "PJ Masks".
     slug: "fashion",
-    pattern: /\b(clothing|clothes|apparel|garments?|dress(?:es)?|skirts?|blouses?|abayas?|jalabiyas?|thobes?|dishdashas?|kaftans?|scarves?|hijabs?|shawls?|shirts?|t-shirts?|tshirts?|tops?|pants?|trousers?|jeans|shorts?|jackets?|coats?|sweaters?|knitwear|hoodies?|sweatshirts?|cardigans?|leggings?|socks?|tights?|hosiery|underwear|boxers?|briefs?|lingerie|swimwear|sportswear|bras?|sports bras?|jerseys?|polo shirts?|shoes?|sneakers?|trainers?|heels?|flats?|loafers?|boots?|sandals?|slippers?|flip flops?|espadrilles?|pumps?|mules?|wedges?|ballerinas?|brogues?|oxfords?|handbags?|purses?|clutches?|totes?|backpacks?|rucksacks?|duffels?|messenger bags?|luggage|suitcases?|hard trolleys?|trollys?|trollies?|wallets?|jewellery|jewelry|earrings?|necklaces?|bracelets?|rings?)\b|حقيبة|حذاء/i,
+    pattern: /\b(clothing|clothes|apparel|garments?|dress(?:es)?|skirts?|blouses?|abayas?|jalabiyas?|thobes?|dishdashas?|kaftans?|scarves?|hijabs?|shawls?|shirts?|t-shirts?|tshirts?|tops?|pants?|trousers?|jeans|shorts?|jackets?|coats?|sweaters?|knitwear|hoodies?|sweatshirts?|cardigans?|leggings?|socks?|tights?|hosiery|underwear|boxers?|briefs?|lingerie|swimwear|sportswear|bras?|sports bras?|jerseys?|polo shirts?|shoes?|sneakers?|trainers?|heels?|flats?|loafers?|boots?|sandals?|slippers?|flip flops?|espadrilles?|pumps?|mules?|wedges?|ballerinas?|brogues?|oxfords?|handbags?|purses?|clutches?|totes?|backpacks?|rucksacks?|duffels?|messenger bags?|laptop bags?|laptop sleeves?|laptop cases?|luggage|suitcases?|hard trolleys?|trollys?|trollies?|wallets?|jewellery|jewelry|earrings?|necklaces?|bracelets?|rings?)\b|حقيبة|حذاء/i,
     exclude: /\b(table ?tops?|table top|cook ?tops?|cooktop|desktop|mountains?|ring ?lights?|boxing ring|pump sprays?|water pumps?|air pumps?|fuel pumps?|baby pants?|diaper pants?|nappy pants?|instant dry pants?|dry pants?|training pants?|baby wipes|diapers?|nappies|shampoos?|detergents?|laundry|fabric conditioners?)\b/i,
   },
   {

@@ -36,7 +36,7 @@ const ELECTRONICS: readonly RefineRule[] = [
   rule("cameras", /\b(cameras?|dslrs?|mirrorless|camcorders?|drones?)\b|كاميرا/i, /\bcamera lens(es)?\b|\bcctv\b|\bsecurity cameras?\b/i),
   rule("phones", /\b(chargers?|charging cables?|usb cables?|power adapters?|adaptors?|adapters?|power ?banks?|gimbals?|selfie sticks?)\b|شاحن|كابل/i, /\b(laptops?|desktop|monitors?|printers?) (?:power )?(?:adapters?|chargers?|cables?|suppl(?:y|ies))\b/i),
   rule("tablets", /\b(tablets?|ipads?|matepads?)\b|تابلت/i),
-  rule("laptops", /\b(laptops?|macbooks?|chromebooks?|desktop computers?|all in one pcs?|imacs?|monitors?)\b|لابتوب/i, /\b(notebook paper|backpacks?|webcams?)\b/i),
+  rule("laptops", /\b(laptops?|macbooks?|chromebooks?|desktop computers?|all in one pcs?|imacs?|mac mini|mac studio)\b|لابتوب/i, /\b(notebook paper|backpacks?|webcams?|laptop memory|cables?|hubs?|headsets?|headphones?|earbuds?|earphones?)\b/i),
   rule("phones", /\b(iphones?|smartphones?|phones?|mobile phones?|galaxy (?:s|a|z|m|note|fold|flip|buds)\d*|redmi|pixel|honor|oppo|vivo|realme|oneplus|nokia|infinix|tecno)\b|هاتف|جوال|ايفون|آيفون/i, /\b(earbuds?|earphones?|headphones?|airpods?|watch(?:es)?|smartwatch(?:es)?)\b/i),
   rule("tv", /\b(televisions?|smart\s?tvs?|tvs?|projectors?)\b|تلفاز|تلفزيون/i),
   rule("gaming", /\b(playstation|ps[45]|xbox|nintendo|console|controllers?|gamepads?|keyboards?|mouse|mice|gaming monitors?|case fans?|cpu coolers?|pc fans?|(?:case|pc|cooling|rgb|\d{2,3}\s?mm)\s?fans?)\b|بلايستيشن|قيمنق/i, /\b(gaming chair|gaming desk|cables?)\b/i),

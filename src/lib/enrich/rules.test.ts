@@ -1449,6 +1449,18 @@ describe("Classification v3 — a specific store leaf beats a bare title word (2
       ["BabyJoy Compressed Diamond Medium Size 3 Diapers 6-12 kg 68 Pcs", "taw9eel", "diapers-and-wipes", "pharmacy-health"],
       ["Bestway13'1\" X 6'11\" X 32\"/4.00M X 2.11M X 81Cm Pool Set", "ace-hardware", "swimming-pools", "toys"],
       ["Kdd Good For Me No Added Sugar Vanilla Ice Cream Cup", "sultan-center", "cups", "groceries"],
+      // The Laptops page's non-laptops: monitors, a PC case, hubs, cables and
+      // a laptop case were all in the laptops category.
+      ["Samsung 27 inch S7 ViewFinity Monitor 4K UHD Display", "noon-kw", "samsung", "electronics"],
+      ["Samsung Odyssey G91SD G9 Gaming Curved Monitor, 49\" OLED", "noon-kw", "samsung", "electronics"],
+      ["YUWELL Upper Arm Blood Pressure Monitor YE660E", "wibi", "cool-gadgets-health-personal-care", "pharmacy-health"],
+      ["Rossmax Automatic Blood Pressure Monitor-Z1", "taw9eel", "medical-devices", "pharmacy-health"],
+      ["FSP S380-BA 3 ARGB Fans ATX Case - Black", "quadra", "computer-cases", "electronics"],
+      ["FeelTek Multi-port Station, USB-C, 6 Port", "jarir-kw", "computer-supplies", "electronics"],
+      ["AudioQuest Splitter Flexible 3.5mm Mini Plug", "xcite", "laptop-chargers-adapters", "electronics"],
+      ["Macbook Pro 16\" Frame Snap on Case - Transparent", "boutiqaat", "computer-accessories", "electronics"],
+      ["DICOTA D3250603 laptop case 40.6 cm (16\") Briefcase Black", "xcite", "messenger-shoulder-bags", "fashion"],
+      ["HP 2024 Newest ProBook 460 G11 Laptop With 16-Inch IPS Display", "noon-kw", "hp", "electronics"],
       // The Arabic titles from the same read (Nest's own tree).
       ["طقم ملاعق شاي نحل 6 قطع باللون الذهبي اللامع", "nest", "utensils", "home-furniture"],
       ["جنطة باليد مصنوعة من الجلد باللون اوف وايت", "nest", "bags", "fashion"],
