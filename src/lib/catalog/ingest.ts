@@ -294,7 +294,13 @@ export async function storeRawProduct(
 
     // The shopper surfaces rank by store coverage and lowest fresh price; keep
     // the derived aggregate in the same transaction as the offer it describes.
-    await refreshProductStats(tx, [productId]);
+    // REEA-1891 — a merge moves the offer to a new product; the product it
+    // left keeps a stale store_count/lowest_total and a home card with no
+    // offer behind it. Refresh both, and the empty one's row is dropped.
+    await refreshProductStats(
+      tx,
+      prior && prior.product_id !== productId ? [productId, prior.product_id] : [productId],
+    );
 
     return {
       productId,

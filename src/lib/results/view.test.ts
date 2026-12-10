@@ -80,6 +80,28 @@ const params = {
   showOutOfStock: false,
 };
 
+  it("never lets a variant_unconfirmed offer set a card's from price", () => {
+    const view = buildResultsView(
+      {
+        products: [
+          product({
+            productId: "iphone-512-unconfirmed",
+            title: "Apple iPhone 17 Pro Max 512 GB",
+            offers: [
+              { ...offer("Taw9eel", 300), variantUnconfirmed: true },
+              offer("Wibi", 374.9),
+            ],
+          }),
+        ],
+      },
+      { ...params, query: "iphone 512" },
+      "en",
+      NOW,
+    );
+    const card = view.cards.find((entry) => entry.title.includes("512"));
+    expect(card?.price).toBe(374.9);
+  });
+
 describe("buildResultsView", () => {
   it("groups storage/colour variants into one family card", () => {
     const view = buildResultsView(snapshot, params, "en", NOW);

@@ -270,6 +270,12 @@ describe("ingest scheduler", () => {
     expect(new Set(jobs.rows.map((job) => job.retailer_id)).size).toBe(2);
   });
 
+  it("uses the ticket's 2,000-per-store lane by default", async () => {
+    await seedCatalog(10);
+    const result = await enqueueDueJobs(db, { now: new Date("2026-12-06T09:00:00Z") });
+    expect(result.refresh).toBe(10);
+  });
+
   it("skips a refresh pair that was refreshed inside the interval", async () => {
     await seedCatalog(2);
     await enqueueDueJobs(db, { now: new Date("2026-12-06T09:00:00Z"), refreshTopPerStore: 100 });

@@ -125,6 +125,33 @@ describe("variant binding at the source", () => {
     expect(offers.rows.map((row) => row.price_kwd)).toEqual(["374.900", "430.000"]);
   });
 
+  it("drops the old product's aggregate when an offer moves to another product", async () => {
+    const first = await storeRawProduct(
+      db,
+      { retailerId: blinkId, runId, retailer: { slug: "blink", name: "Blink" } },
+      blinkVariant("256GB", "370.000"),
+    );
+    // The same retailer re-lists the same model with a 512 GB title; it
+    // resolves to a different product, so the first product's aggregate must
+    // not keep counting the moved offer.
+    await storeRawProduct(
+      db,
+      { retailerId: blinkId, runId, retailer: { slug: "blink", name: "Blink" } },
+      {
+        ...blinkVariant("512GB", "430.000"),
+        externalId: "apple-iphone-17-pro-max:512-moved",
+        sourceUrl: "https://blink.com.kw/products/apple-iphone-17-pro-max?variant=512-moved",
+        title: "Apple iPhone 17 Pro Max 512 GB",
+        attributes: { Storage: "512GB", Color: "Cosmic Orange" },
+      },
+    );
+    const stats = await db.query<{ store_count: number }>(
+      "select store_count from product_stats where product_id = $1",
+      [first.productId],
+    );
+    expect(stats.rows[0]?.store_count).toBe(1);
+  });
+
   it("never lets an unbound Taw9eel record set the headline price", async () => {
     const unbound = await storeRawProduct(
       db,
