@@ -38,7 +38,7 @@ describe("ingest worker startup", () => {
   it("runs the catalog backfills and the stats rebuild beside the queue, not before it", () => {
     const startup = between("let stopping = false;", QUEUE_START);
     expect(startup).toContain("const catalogTask = (async () => {");
-    expect(startup).toContain("await backfillCatalog();");
+    expect(startup).toContain("await backfillCatalog(shutdown.signal);");
     expect(startup).not.toMatch(/\n  await backfillCommercialPolicies/);
     expect(startup).not.toMatch(/\n  await backfillPriceRules/);
     expect(startup).not.toMatch(/\n  await rebuildProductStats\(db, log\);/);

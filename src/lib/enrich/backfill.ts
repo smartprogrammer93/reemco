@@ -26,6 +26,8 @@ export interface BackfillOptions {
   classifier?: CategoryClassifier | null;
   log?: (message: string, data?: Record<string, unknown>) => void;
   now?: () => number;
+  /** Stops the pass between batches on a deploy restart; it resumes next start. */
+  signal?: AbortSignal;
 }
 
 export interface BackfillResult {
@@ -286,6 +288,12 @@ async function runRulesPass(
 ): Promise<void> {
   const deadline = options.now ? options.now() + (options.maxMs ?? 15 * 60 * 1000) : null;
   for (let batch = 0; batch < options.maxBatches; batch += 1) {
+    // A restart stops between batches; the next start continues from the
+    // oldest un-enriched products.
+    if (options.signal?.aborted) {
+      result.incomplete = true;
+      return;
+    }
     if (deadline !== null && options.now!() > deadline) {
       result.incomplete = true;
       return;
@@ -338,8 +346,9 @@ async function runModelPass(
   limit: number,
   result: BackfillResult,
   log?: BackfillOptions["log"],
+  signal?: AbortSignal,
 ): Promise<void> {
-  if (limit <= 0) return;
+  if (limit <= 0 || signal?.aborted) return;
   const { rows } = await db.query<OtherRow>(OTHER_SQL, [ENRICHMENT_VERSION, limit]);
   if (rows.length === 0) return;
 
@@ -373,6 +382,7 @@ async function runModelPass(
   let cursor = 0;
   async function worker(): Promise<void> {
     for (;;) {
+      if (signal?.aborted) return;
       const job = pending[cursor];
       cursor += 1;
       if (!job) return;
@@ -441,7 +451,7 @@ export async function backfillEnrichment(
   await runRulesPass(db, { ...options, batchSize, maxBatches }, result);
   const classifier = options.classifier === undefined ? null : options.classifier;
   if (classifier) {
-    await runModelPass(db, classifier, options.llmLimit ?? 400, result, options.log);
+    await runModelPass(db, classifier, options.llmLimit ?? 400, result, options.log, options.signal);
   }
   return result;
 }

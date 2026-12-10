@@ -25,6 +25,7 @@ import { register } from "node:module";
 import fs from "node:fs";
 import path from "node:path";
 import { setDefaultResultOrder } from "node:dns";
+import { setTimeout as delay } from "node:timers/promises";
 
 // A host that publishes an AAAA record the box cannot route (Zain's
 // www.kw.zain.com) timed out on connect while its A record was reachable.
@@ -59,6 +60,20 @@ const SCHEDULE_OPTIONS = {
 const now = () => new Date().toISOString();
 const log = (msg, extra = {}) =>
   console.log(JSON.stringify({ ts: now(), msg, ...extra }));
+
+/**
+ * An abortable wait. Every loop that sleeps between batches takes the shutdown
+ * signal, so a deploy restart ends it at once instead of after the poll
+ * interval (or the enrichment's full minute). An abort is a normal stop, not
+ * an error: the task logs its stop and returns.
+ */
+async function idle(ms, signal) {
+  try {
+    await delay(ms, undefined, { signal });
+  } catch (error) {
+    if (error?.name !== "AbortError") throw error;
+  }
+}
 
 // Durable liveness marker for the box/board: written atomically (tmp + rename)
 // so a reader never sees a half-written file.
@@ -133,9 +148,15 @@ const [
  * reassigns offers between products with plain SQL, so the aggregates written
  * by the ingest path no longer describe the catalog; readers rank by them.
  */
-async function rebuildProductStats(db, log, attempts = 3) {
+async function rebuildProductStats(db, log, attempts = 3, signal) {
   const started = Date.now();
   for (let attempt = 1; attempt <= attempts; attempt++) {
+    // The rebuild is two statements and derived data: a restart skips it
+    // instead of holding the container open for a full table rewrite.
+    if (signal?.aborted) {
+      log("product-stats-rebuild-skipped", { reason: "stopping", attempt });
+      return;
+    }
     try {
       await refreshAllProductStats(db);
       log("product-stats-rebuilt", { ms: Date.now() - started, attempt });
@@ -149,13 +170,60 @@ async function rebuildProductStats(db, log, attempts = 3) {
       // stale. Anything else is derived data — log it and let the next ingest
       // write repair the products it touches.
       if (attempt < attempts && /deadlock/i.test(message)) {
-        await new Promise((resolve) => setTimeout(resolve, 2000));
+        await idle(2000, signal);
         continue;
       }
       log("product-stats-rebuild-failed", { error: message, attempt });
       return;
     }
   }
+}
+
+/**
+ * Wait for the shutdown tasks. Each stops at its own next checkpoint (the
+ * sweeps between items, the matcher between chunks, the image queue between
+ * batches). `worker-task-stopped {task, ms}` is the evidence for the next
+ * deploy, measured from SIGTERM. The deadline only starts when the stop
+ * arrives; a task still blocked in one long statement past it is named and the
+ * process exits anyway, because leases and cursors make the work resumable and
+ * Docker's SIGKILL is worse.
+ */
+function settleTasks(tasks, signal, deadlineMs, shutdownClock) {
+  return new Promise((resolve) => {
+    const pending = new Set(Object.keys(tasks));
+    let settled = false;
+    let timer = null;
+    const finish = () => {
+      if (settled) return;
+      settled = true;
+      if (timer) clearTimeout(timer);
+      resolve();
+    };
+    const armDeadline = () => {
+      if (settled) return;
+      timer = setTimeout(() => {
+        if (settled) return;
+        settled = true;
+        log("worker-shutdown-deadline", { ms: deadlineMs, pending: [...pending] });
+        process.exit(0);
+      }, deadlineMs);
+    };
+    if (signal.aborted) armDeadline();
+    else signal.addEventListener("abort", armDeadline, { once: true });
+    for (const [task, promise] of Object.entries(tasks)) {
+      Promise.resolve(promise)
+        .catch((error) => {
+          log("worker-task-failed", { task, error: String((error && error.stack) || error) });
+        })
+        .finally(() => {
+          if (shutdownClock.at) {
+            log("worker-task-stopped", { task, ms: Date.now() - shutdownClock.at });
+          }
+          pending.delete(task);
+          if (pending.size === 0) finish();
+        });
+    }
+  });
 }
 
 
@@ -322,9 +390,12 @@ async function imageClearanceCookies(db, sources) {
   return cookies;
 }
 
-async function drainImages(db, batches, aliases, rewrites, referers, cookies, egress, concurrency, fetchModes) {
+async function drainImages(db, batches, aliases, rewrites, referers, cookies, egress, concurrency, fetchModes, signal) {
   const totals = { batches: 0, stored: 0, retry: 0, failed: 0, blocked: 0, pending: 0, bytes: 0 };
   for (let i = 0; i < batches; i++) {
+    // A restart stops between batches, not after the whole queue drain: the
+    // claimed rows keep their lease and the next process resumes them.
+    if (signal?.aborted) break;
     const result = await processPendingImages(db, {
       batchSize: IMAGE_BATCH,
       concurrency: IMAGE_CONCURRENCY,
@@ -335,6 +406,7 @@ async function drainImages(db, batches, aliases, rewrites, referers, cookies, eg
       imageConcurrency: concurrency,
       imageFetch: fetchModes,
       cookies,
+      signal,
       browserFetch: (url, retailer, storeEgress) =>
         headlessImageBytes(url, HEADLESS_POLITENESS, {
           store: retailer ?? new URL(url).hostname,
@@ -389,9 +461,12 @@ async function main() {
   // the same rules to the offers it writes, so this closes the gap without
   // waiting a day. Each pass is idempotent, so the daemon runs them beside the
   // queue (catalogTask below) instead of holding the first claim for ~30 s.
-  const backfillCatalog = async () => {
-    log("commercial-policy-backfilled", { offers: await backfillCommercialPolicies(db, sources) });
-    log("price-rules-backfilled", await backfillPriceRules(db, sources));
+  const backfillCatalog = async (signal) => {
+    log("commercial-policy-backfilled", {
+      offers: await backfillCommercialPolicies(db, sources, { signal }),
+    });
+    if (signal?.aborted) return;
+    log("price-rules-backfilled", await backfillPriceRules(db, sources, { signal }));
   };
   // One-shot modes exit, so they have no queue to start while the backfills run.
   if (mode !== "") await backfillCatalog();
@@ -467,13 +542,19 @@ async function main() {
   }
 
   let stopping = false;
+  // When SIGTERM arrived. Every task that stops logs how long it took, so the
+  // next task that is slow to stop is visible in `docker logs` instead of
+  // being inferred from a Docker force-kill line.
+  const shutdownClock = { at: 0 };
   // The sweep reads this between items and the fetcher reads it in flight, so
   // a deploy restart ends the run as partial and requeues the job at once,
   // instead of the replacement process waiting out a 30-minute stale lock.
   const shutdown = new AbortController();
   const stop = (signal) => {
+    if (stopping) return;
     log("worker-stopping", { signal });
     stopping = true;
+    shutdownClock.at = Date.now();
     shutdown.abort();
   };
   process.on("SIGTERM", () => stop("SIGTERM"));
@@ -486,8 +567,8 @@ async function main() {
   // run. On the 185k-offer catalog they used to hold the first claim ~30 s.
   const catalogTask = (async () => {
     try {
-      await backfillCatalog();
-      await rebuildProductStats(db, log);
+      await backfillCatalog(shutdown.signal);
+      await rebuildProductStats(db, log, 3, shutdown.signal);
     } catch (error) {
       log("catalog-backfill-failed", { error: error instanceof Error ? error.message : String(error) });
     }
@@ -513,17 +594,17 @@ async function main() {
           imageState.requeued += transient + stale;
           log("images-requeued", { transient, stale });
         }
-        const result = await drainImages(db, 1, imageAliases, imageRewrites, imageRefererMap, imageCookies, imageEgressMap, imageConcurrencyMap, imageFetchMap);
+        const result = await drainImages(db, 1, imageAliases, imageRewrites, imageRefererMap, imageCookies, imageEgressMap, imageConcurrencyMap, imageFetchMap, shutdown.signal);
         imageState.stored = result.stored;
         imageState.pending = result.pending;
         imageState.failed = result.failed;
         imageState.blocked = result.blocked;
         if (result.claimed === 0) {
-          await new Promise((resolve) => setTimeout(resolve, IDLE_POLL_MS));
+          await idle(IDLE_POLL_MS, shutdown.signal);
         }
       } catch (err) {
         log("images-error", { error: String((err && err.stack) || err) });
-        await new Promise((resolve) => setTimeout(resolve, IDLE_POLL_MS));
+        await idle(IDLE_POLL_MS, shutdown.signal);
       }
     }
   })();
@@ -578,7 +659,7 @@ async function main() {
         : await restampOfferAxes(db, { log, signal: shutdown.signal });
       if (restamped.updated > 0) {
         log("axis-restamp-done", restamped);
-        await rebuildProductStats(db, log);
+        await rebuildProductStats(db, log, 3, shutdown.signal);
       }
       // Two rows the same sellable variant, kept apart by a regional barcode or
       // part number, are joined here (criterion 2's title-agreement rule).
@@ -589,7 +670,7 @@ async function main() {
         : await mergeTitleTwins(db, { log, signal: shutdown.signal });
       if (twins.merged > 0) {
         log("title-twin-merge-done", twins);
-        await rebuildProductStats(db, log);
+        await rebuildProductStats(db, log, 3, shutdown.signal);
       }
       // A row that still holds two values of one variant axis (a generic title
       // that absorbed size variants) is split here.
@@ -598,7 +679,7 @@ async function main() {
         : await splitAxisMixes(db, { log, signal: shutdown.signal });
       if (split.moved > 0) {
         log("axis-split-done", split);
-        await rebuildProductStats(db, log);
+        await rebuildProductStats(db, log, 3, shutdown.signal);
       }
       // Then the full re-resolution of the catalog (resumable, hours).
       const report = await runMatcherRematchIfNeeded(db, { log, signal: shutdown.signal });
@@ -609,7 +690,7 @@ async function main() {
           items: report.items,
           reResolved: report.re_resolved,
         });
-        await rebuildProductStats(db, log);
+        await rebuildProductStats(db, log, 3, shutdown.signal);
       }
     } catch (error) {
       log("rematch-skipped", { error: error instanceof Error ? error.message : String(error) });
@@ -636,17 +717,18 @@ async function main() {
           llmLimit: 100,
           maxMs: 120000,
           classifier: enrichClassifier,
+          signal: shutdown.signal,
           log,
         });
         enrichState.decided += result.decided;
         enrichState.categorised += result.categorised;
         enrichState.done = result.decided === 0;
         if (result.decided === 0) {
-          await new Promise((resolve) => setTimeout(resolve, 60 * 1000));
+          await idle(60 * 1000, shutdown.signal);
         }
       } catch (err) {
         log("enrichment-error", { error: String((err && err.stack) || err) });
-        await new Promise((resolve) => setTimeout(resolve, IDLE_POLL_MS));
+        await idle(IDLE_POLL_MS, shutdown.signal);
       }
     }
   })();
@@ -697,15 +779,15 @@ async function main() {
           const split = await splitAxisMixes(db, { log, signal: shutdown.signal });
           if (split.moved > 0) {
             log("integrity-repair-done", { violations, split });
-            await rebuildProductStats(db, log);
+            await rebuildProductStats(db, log, 3, shutdown.signal);
           }
         }
       } catch (error) {
         log("integrity-repair-failed", { error: String((error && error.stack) || error) });
       }
-      for (let waited = 0; waited < REPAIR_EVERY_MS && !stopping; waited += IDLE_POLL_MS) {
-        await new Promise((resolve) => setTimeout(resolve, IDLE_POLL_MS));
-      }
+      // One abortable wait instead of a poll loop: a restart ends the sleep
+      // immediately, and the loop condition re-checks the stop between passes.
+      await idle(REPAIR_EVERY_MS, shutdown.signal);
     }
   })();
 
@@ -766,9 +848,7 @@ async function main() {
         // A mail failure must never stop ingestion.
         log("alerts-failed", { error: String(error) });
       }
-      for (let waited = 0; waited < SCHEDULE_EVERY_MS && !stopping; waited += IDLE_POLL_MS) {
-        await new Promise((resolve) => setTimeout(resolve, IDLE_POLL_MS));
-      }
+      await idle(SCHEDULE_EVERY_MS, shutdown.signal);
     }
   })();
 
@@ -799,13 +879,17 @@ async function main() {
     });
   }, HEARTBEAT_EVERY_MS);
 
-  await catalogTask;
-  await imageTask;
-  await enrichmentTask;
-  await rematchTask;
-  await repairTask;
-  await poolTask;
-  await scheduleTask;
+  // A deploy gives the container 60 s (stop_grace_period) to exit. Every task
+  // above stops at its next checkpoint, so a normal restart is seconds; the
+  // 45 s deadline names whatever is still pending and exits before Docker has
+  // to SIGKILL it.
+  const SHUTDOWN_DEADLINE_MS = 45_000;
+  await settleTasks(
+    { catalogTask, imageTask, enrichmentTask, rematchTask, repairTask, poolTask, scheduleTask },
+    shutdown.signal,
+    SHUTDOWN_DEADLINE_MS,
+    shutdownClock,
+  );
   clearInterval(heartbeatTimer);
   await db.close();
 }

@@ -196,6 +196,7 @@ export interface PriceBackfillReport {
 export async function backfillPriceAvailability(
   db: CatalogDb,
   sources: readonly RetailerSource[],
+  options: { signal?: AbortSignal } = {},
 ): Promise<PriceBackfillReport> {
   let placeholders = 0;
   let outliers = 0;
@@ -212,6 +213,9 @@ export async function backfillPriceAvailability(
   placeholders += floor.rows.length;
 
   for (const source of sources) {
+    // A restart stops between stores: each store's statement is one bounded
+    // set and the pass is idempotent, so the next start resumes it.
+    if (options.signal?.aborted) break;
     const rules: PriceRules | undefined = source.priceRules;
     if (!rules) continue;
     const placeholdersKwd = rules.placeholderKwd.map((value) => kwd3(value));
@@ -231,6 +235,7 @@ export async function backfillPriceAvailability(
   // Same-product outliers: compare each offer with the other stores' median.
   // A two-offer product has no median to trust, so the 6x gap on min/max is
   // the evidence there.
+  if (options.signal?.aborted) return { placeholders, outliers, reviews };
   const productFlagged = await db.query<{ id: string }>(
     `with fresh as (
        select o.id, o.product_id, o.retailer_id, o.price_kwd
@@ -308,6 +313,7 @@ export async function backfillPriceAvailability(
 
   // Category outliers: an offer outside its category's observed 10th–90th
   // percentile by 10x, with enough of the category observed to trust it.
+  if (options.signal?.aborted) return { placeholders, outliers, reviews };
   const categoryFlagged = await db.query<{ id: string }>(
     `with bounds as (
        select p.category_id,
@@ -362,6 +368,7 @@ export async function backfillPriceAvailability(
 
   // A placeholder observation is not a price point. Only the rows that carry
   // the withheld amount are marked; an offer's real earlier observations stay.
+  if (options.signal?.aborted) return { placeholders, outliers, reviews };
   await db.query(
     `update price_history ph
         set price_available = false
