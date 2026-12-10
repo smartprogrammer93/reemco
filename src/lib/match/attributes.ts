@@ -28,6 +28,7 @@ import {
   axesEvidence,
   colourDiffers,
   familyKeyOf,
+  hasModelEvidence,
   variantAxesConflict,
   variantAxesOf,
   variantKeyOf,
@@ -93,10 +94,19 @@ export function isVariantOf(a: MatchAttributes, b: MatchAttributes): boolean {
  * Matcher v3 — the catalog join rule: same sellable variant, no hard axis
  * conflict, no colour difference. Title similarity alone may only join when
  * brand, model family and every variant attribute agree.
+ *
+ * REEA-1890 — two different titles whose model line is only the brand and the
+ * colour ("UGREEN … HP202 White" and "BS-HP-010316 – White", both reduced to
+ * "hp" + "white") carry no model evidence, so they are not enough to share a
+ * card. Two spellings of the SAME title still join: there is nothing else to
+ * tell apart.
  */
 export function sameSkuForCatalog(a: MatchAttributes, b: MatchAttributes): boolean {
   if (variantAxesConflict(a.axes, b.axes)) return false;
   if (colourDiffers(a.axes, b.axes)) return false;
+  if (!hasModelEvidence(a.axes) && !hasModelEvidence(b.axes) && a.title.toLowerCase() !== b.title.toLowerCase()) {
+    return false;
+  }
   return (
     a.fields.brand === b.fields.brand || a.fields.brand === "" || b.fields.brand === ""
   ) && sameSkuCompatible(a.fields, b.fields);

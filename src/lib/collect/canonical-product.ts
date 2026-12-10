@@ -114,6 +114,13 @@ const BRANDS = new Set([
  * the consumable rule keys on the first identity token, not on this list), so
  * callers ask this only for device titles.
  */
+/** True when a token is a colour name the tuple recognizes. Callers that ask
+ *  "does this title name anything beyond a brand and a colour?" need the same
+ *  vocabulary the tuple uses, not a second list. */
+export function isColourToken(token: string): boolean {
+  return COLORS.has(token);
+}
+
 export function isKnownBrand(name: string): boolean {
   const normalized = name
     .toLowerCase()
