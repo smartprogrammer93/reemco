@@ -858,7 +858,7 @@ export function storeDecision(
   if (/\b(garment steamers?|steamers?|irons?)\b/.test(text)) {
     return decisionFor("appliances", false);
   }
-  if (/\b(6-12 months|0-6 months|1-3 years|baby food|infant formula)\b/.test(text)) {
+  if (/\b(6 12 months|0 6 months|1 3 years|baby food|infant formula)\b/.test(text)) {
     return decisionFor("mother-baby", false);
   }
   if (/\b(sun protection|sun care)\b/.test(text)) {
@@ -875,6 +875,12 @@ export function storeDecision(
   }
   if (/\b(hair treatments?|hair care|hair masks?|hair serums?)\b/.test(text)) {
     return decisionFor("hair", false);
+  }
+  if (/\b(earphones?|earbuds?|headphones?|headsets?)\b/.test(text)) {
+    return decisionFor("headphones", false);
+  }
+  if (/\b(iphone accessories?|phone accessories?|mobile accessories?)\b/.test(text)) {
+    return decisionFor("phones", false);
   }
   if (/\b(containers?|food storage|jugs?|water jugs?|pitchers?)\b/.test(text)) {
     return decisionFor("kitchen-dining", false);
