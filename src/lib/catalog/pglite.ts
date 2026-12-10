@@ -14,9 +14,12 @@ export interface PgliteDb extends CatalogDb {
   readonly pglite: PGlite;
 }
 
-export async function createPgliteCatalogDb(): Promise<PgliteDb> {
+export async function createPgliteCatalogDb(options: { dataDir?: string } = {}): Promise<PgliteDb> {
   // The search migration installs pg_trgm; PGlite loads it from contrib.
-  const pglite = new PGlite({ extensions: { pg_trgm } });
+  const pglite = new PGlite({
+    extensions: { pg_trgm },
+    ...(options.dataDir ? { dataDir: options.dataDir } : {}),
+  });
   const db: PgliteDb = {
     pglite,
     async query<T = Record<string, unknown>>(sql: string, params: unknown[] = []): Promise<QueryResult<T>> {
