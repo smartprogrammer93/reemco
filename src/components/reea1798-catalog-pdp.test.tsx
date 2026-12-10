@@ -216,7 +216,9 @@ describe("catalog product page", () => {
     const rows = [...container.querySelectorAll("article[data-offer-warranty]")];
     expect(rows.length).toBe(3);
     const totals = rows.map((row) => {
-      const match = (row.textContent ?? "").match(/KD ([\d,]+\.\d{3})/);
+      // The compact phone row prints the delivery fee before the total, so the
+      // row carries its total explicitly rather than by first-match.
+      const match = (row.getAttribute("data-offer-total") ?? "").match(/KD ([\d,]+\.\d{3})/);
       return Number((match?.[1] ?? "0").replace(/,/g, ""));
     });
     expect(totals).toEqual([431.4, 434.9, 435.9]);
@@ -288,27 +290,47 @@ describe("catalog product page", () => {
     expect(headings).toContain("Out of stock");
   });
 
-  it("paints the buy side before the gallery on mobile, gallery left on desktop", () => {
-    // Board decision 2026-12-07 (P-01): the best total and its CTA must be in
-    // the first 375×812 viewport. The buy column is ordered first on mobile and
-    // the two-column desktop layout is restored with explicit grid placement.
-    const { container } = renderPdp("en");
-    const grid = container.querySelector(".grid.grid-cols-1");
+  it("opens with the product photo on mobile, gallery left on desktop", () => {
+    // Plan D3.3 (mobile review 2026-12-09, HIGH #24) supersedes the 2026-12-07
+    // board decision: a phone must open on the photo, then the title, then the
+    // best total with its CTA, then the picker. Desktop keeps gallery left,
+    // title/variants/buybox right.
+    const { container } = render(
+      <CatalogPdp
+        detail={detail}
+        history={history}
+        variants={variantFamily()}
+        similar={similar}
+        locale="en"
+        nowMs={NOW_MS}
+      />,
+    );
+    const grid = container.querySelector("[data-pdp-layout]");
     expect(grid).toBeTruthy();
     const blocks = [...(grid?.children ?? [])];
     expect(blocks.length).toBe(3);
-    expect(blocks[0].textContent).toContain("Best total price");
-    expect(blocks[0].textContent).toContain("Go to store");
-    expect(blocks[0].querySelector("h1")).toBeTruthy();
-    expect(blocks[1].querySelector("h1")).toBeNull();
-    expect(blocks[1].textContent).toContain("Photo via");
+    // 1. the swipeable photo strip.
+    expect(blocks[0].textContent).toContain("Photo via");
+    expect(blocks[0].className).toContain("lg:col-start-1");
+    // 2. the buy side: title, then the best total and its store CTA.
+    expect(blocks[1].querySelector("h1")).toBeTruthy();
+    expect(blocks[1].textContent).toContain("Best total price");
+    expect(blocks[1].textContent).toContain("Go to store");
+    expect(blocks[1].className).toContain("lg:col-start-2");
+    // 3. key specs.
     expect(blocks[2].textContent).toContain("Key specs");
-    expect(blocks[0].className).toContain("order-1");
-    expect(blocks[1].className).toContain("order-2");
-    expect(blocks[2].className).toContain("order-3");
-    expect(blocks[1].className).toContain("lg:col-start-1");
-    expect(blocks[0].className).toContain("lg:col-start-2");
     expect(blocks[2].className).toContain("lg:col-start-2");
+    // Within the buy side the best total paints before the picker on a phone;
+    // desktop restores the spec's variants-then-buybox order.
+    const buybox = blocks[1].querySelector(".order-2");
+    const picker = blocks[1].querySelector(".order-3");
+    const actions = blocks[1].querySelector(".order-4");
+    expect(buybox?.textContent).toContain("Best total price");
+    expect(picker?.textContent).toContain("Storage");
+    expect(actions?.textContent).toContain("Save");
+    expect(buybox?.className).toContain("lg:order-4");
+    expect(picker?.className).toContain("lg:order-3");
+    expect(actions?.className).toContain("lg:order-2");
   });
 
   it("carries the price history guidance and same-category similar products", () => {

@@ -109,8 +109,10 @@ function renderPdp(locale: "en" | "ar") {
 
 describe("catalog product page paints card and coupon terms", () => {
   it("shows the bank-card line in English, linked to its source page", () => {
-    const { container, getByText } = renderPdp("en");
-    const line = getByText("Gulf Bank card · up to 5%");
+    const { container, getAllByText } = renderPdp("en");
+    // The row paints the term twice (phone disclosure and desktop table);
+    // both point at the same source page.
+    const line = getAllByText("Gulf Bank card · up to 5%")[0];
     expect(line.closest("a")?.getAttribute("href")).toBe(PROMO_SOURCE);
     expect(line.closest("a")?.getAttribute("target")).toBe("_blank");
     expect(line.closest("a")?.getAttribute("rel")).toContain("noopener");
@@ -119,8 +121,8 @@ describe("catalog product page paints card and coupon terms", () => {
   });
 
   it("shows the same term in Arabic, never the English line", () => {
-    const { container, getByText } = renderPdp("ar");
-    expect(getByText("بنك الخليج · حتى 5%")).toBeTruthy();
+    const { container, getAllByText } = renderPdp("ar");
+    expect(getAllByText("بنك الخليج · حتى 5%").length).toBeGreaterThan(0);
     expect(container.textContent).not.toContain("Gulf Bank card");
     expect(container.textContent).toContain("تم التحقق من الشروط");
   });

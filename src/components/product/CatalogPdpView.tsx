@@ -16,6 +16,7 @@ import { proxiedImageSrc } from "@/lib/image-proxy";
 import { localeHref } from "@/lib/locale-url";
 import { localizedAgeFromStamp } from "@/lib/relative-time";
 import { retailerMarkSrc } from "@/lib/results/view";
+import { retailerTileSrc } from "@/lib/stores/tiles";
 import { withProbe } from "@/lib/probe-carry";
 import type { CatalogVariantSummary } from "@/lib/product/read-pdp";
 import type { SavedProduct } from "@/lib/shopper-list";
@@ -134,7 +135,7 @@ function Buybox({
           ? copy.warrantyGrey
           : copy.warrantyUnknown;
   return (
-    <section className="flex flex-col gap-3 rounded-xl border border-line bg-surface p-4 shadow-e1" aria-labelledby="pdp-buybox">
+    <section className="flex flex-col gap-2 rounded-xl border border-line bg-surface p-3 shadow-e1 md:gap-3 md:p-4" aria-labelledby="pdp-buybox">
       <h2 id="pdp-buybox" className="text-[12.5px] font-semibold text-ink-subtle">
         {copy.bestTotal}
       </h2>
@@ -259,7 +260,11 @@ function Offers({
       <OfferRow
         key={offer.id}
         locale={locale}
-        store={{ name: offer.retailer.name, markSrc: retailerMarkSrc(offer.retailer.name) }}
+        store={{
+          name: offer.retailer.name,
+          markSrc: retailerMarkSrc(offer.retailer.name),
+          tileSrc: retailerTileSrc(offer.retailer),
+        }}
         total={Number(offer.totalKwd)}
         price={Number(offer.priceKwd)}
         delivery={offer.deliveryFeeKwd == null ? null : Number(offer.deliveryFeeKwd)}
@@ -505,7 +510,9 @@ export function CatalogPdpView({
   const category = selected.detail.product.category;
   const similarHref = localeHref(locale, category ? categoryHref(category.slug) : "/");
   const noOffers = selected.detail.offers.length === 0;
-  const shots: GalleryShot[] = selected.detail.gallery.map((image) => ({
+  // A phone gallery is a swipe strip, not the whole image archive: six
+  // photos cover the product without shipping 40+ <img> tags in the document.
+  const shots: GalleryShot[] = selected.detail.gallery.slice(0, 6).map((image) => ({
     src: proxiedImageSrc(image.url) ?? image.url,
     retailer:
       selected.detail.offers.find((offer) => offer.retailer.slug === image.retailerSlug)?.retailer.name ??
@@ -521,19 +528,32 @@ export function CatalogPdpView({
 
   return (
     <>
-      {selected.detail.storeCount > 0 && freshAge ? (
-        <p className="text-[12px] text-ink-subtle">
-          {selected.detail.storeCount === 1
-            ? fill(copy.freshnessOne, { x: freshAge })
-            : fill(copy.freshnessLine, { n: selected.detail.storeCount, x: freshAge })}
-        </p>
+      {/* The first stored photo is the phone LCP element. Hoist its request
+          into the head so it starts with the sheet instead of after the
+          streamed body (the results page does the same). */}
+      {shots[0]?.src.startsWith("/img/") ? (
+        <link rel="preload" as="image" href={shots[0].src} fetchPriority="high" />
       ) : null}
-      <div className="grid grid-cols-1 gap-6 lg:grid-cols-[1.15fr_.85fr] lg:items-start">
-        {/* Mobile-first: the buy side paints before the gallery, so the best
-            total and its CTA stay inside the first 375×812 viewport even when
-            a family picker is on the page. Desktop keeps the two columns. */}
-        <div className="order-1 flex flex-col gap-4 lg:order-2 lg:col-start-2 lg:row-start-1 lg:sticky lg:top-[88px]">
-          <div className="flex flex-col gap-2">
+      <link rel="preload" as="image" href={categoryArtOf(selected.title)} />
+      <div
+        data-pdp-layout="1"
+        className="flex flex-col gap-4 lg:grid lg:grid-cols-[1.15fr_.85fr] lg:items-start lg:gap-6"
+      >
+        {/* Phone order is the shopping-app one (plan D3.3): the product photo
+            first, then the title, the best total with its store CTA, then the
+            variant picker. Desktop keeps the design spec's two columns
+            (gallery left; title, variants and buybox right). */}
+        <div className="lg:col-start-1 lg:row-start-1 lg:row-span-2">
+          <CatalogGallery
+            key={selected.detail.product.id}
+            locale={locale}
+            title={selected.title}
+            shots={shots}
+            fallbackSrc={categoryArtOf(selected.title)}
+          />
+        </div>
+        <div className="flex flex-col gap-4 lg:col-start-2 lg:row-start-1 lg:sticky lg:top-[88px]">
+          <div className="order-1 flex flex-col gap-2">
             <div className="flex items-start justify-between gap-3">
               <h1 className="line-clamp-2 text-[24px] font-bold leading-[1.22] text-ink lg:line-clamp-none" dir="auto">
                 {selected.title}
@@ -555,23 +575,30 @@ export function CatalogPdpView({
                   : ""}
               </p>
             ) : null}
-            <PdpActions locale={locale} item={selected.savedItem} />
-            {groups.length > 0 ? (
-              <VariantPicker locale={locale} groups={groups} initial={current} />
+            {selected.detail.storeCount > 0 && freshAge ? (
+              <p className="text-[12px] text-ink-subtle">
+                {selected.detail.storeCount === 1
+                  ? fill(copy.freshnessOne, { x: freshAge })
+                  : fill(copy.freshnessLine, { n: selected.detail.storeCount, x: freshAge })}
+              </p>
             ) : null}
           </div>
-          <Buybox locale={locale} best={best} copy={copy} probe={probe} />
+          <div className="order-2 lg:order-4">
+            <Buybox locale={locale} best={best} copy={copy} probe={probe} />
+          </div>
+          {groups.length > 0 ? (
+            <div className="order-3 lg:order-3">
+              <VariantPicker locale={locale} groups={groups} initial={current} />
+            </div>
+          ) : null}
+          {/* Save/compare sit under the title on desktop; on a phone they follow
+              the buybox and the picker, so the photo, title and store CTA own
+              the first screen (plan D3.3 item 2). */}
+          <div className="order-4 lg:order-2">
+            <PdpActions locale={locale} item={selected.savedItem} />
+          </div>
         </div>
-        <div className="order-2 flex flex-col gap-5 lg:order-1 lg:col-start-1 lg:row-start-1 lg:row-span-2">
-          <CatalogGallery
-            key={selected.detail.product.id}
-            locale={locale}
-            title={selected.title}
-            shots={shots}
-            fallbackSrc={categoryArtOf(selected.title)}
-          />
-        </div>
-        <div className="order-3 lg:col-start-2 lg:row-start-2">
+        <div className="lg:col-start-2 lg:row-start-2">
           <Specs detail={selected.detail} locale={locale} />
         </div>
       </div>
