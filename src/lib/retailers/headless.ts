@@ -665,7 +665,7 @@ export async function headlessHtml(
  * concurrency of every browser-only store at once, so one store's backlog
  * cannot starve the others.
  */
-const IMAGE_POOL = 28;
+const IMAGE_POOL = 40;
 let imageActive = 0;
 const imageWaiters: Array<() => void> = [];
 
