@@ -15,6 +15,13 @@ export const dynamic = "force-dynamic";
 export async function GET(request: Request): Promise<NextResponse> {
   const url = new URL(request.url);
   const batch = await readListingBatch(url.searchParams);
+  // `count=1` is the filter sheet's provisional count: the same read, but
+  // only the total crosses the wire (no cards the sheet cannot paint).
+  if (url.searchParams.get("count") === "1") {
+    return NextResponse.json({ total: batch.total }, {
+      headers: { "Cache-Control": "private, no-store" },
+    });
+  }
   return NextResponse.json(batch, {
     headers: { "Cache-Control": "private, no-store" },
   });
