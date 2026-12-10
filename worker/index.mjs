@@ -891,7 +891,13 @@ async function main() {
     shutdownClock,
   );
   clearInterval(heartbeatTimer);
-  await db.close();
+  // The tasks are stopped, so the queue state is already durable. `pool.end()`
+  // can still wait on a connection an abandoned image fetch holds, so bound it:
+  // the container must exit inside the grace period, and the next process
+  // releases the stale leases itself.
+  await Promise.race([db.close(), delay(5_000)]);
+  log("worker-stopped", { ms: shutdownClock.at ? Date.now() - shutdownClock.at : 0 });
+  process.exit(0);
 }
 
 main().catch((err) => {
