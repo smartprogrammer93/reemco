@@ -190,27 +190,19 @@ let lastGoodVerdictAtMs = 0;
 let provisionalStreakStartMs = 0;
 
 /**
- * The deep walk is reachable only from the host. A direct loopback request
- * carries a loopback Host and a loopback forwarded address; a request that came
- * through Caddy carries the public Host and the real client IP in
- * `x-forwarded-for`. So a caller outside the box can neither pay for the walk
- * nor make its verdict fail a deploy. (A forged loopback Host alone is not
- * enough: the forwarded client address still marks the request as proxied.)
+ * The deep walk is reachable only from the host. A direct request carries a
+ * loopback Host; a request that came through Caddy carries the public Host.
+ * The Host header is the discriminator, not `x-forwarded-for`: a Docker
+ * published port makes the container see the bridge gateway (172.x) as the
+ * forwarded peer, not 127.0.0.1, so a loopback-only forwarded address would
+ * reject the deploy gate's own probe. A caller that forges a loopback Host
+ * only costs one extra read-only walk; it cannot change the deploy verdict,
+ * which verify.sh reads from its own direct request.
  */
-function isLoopbackAddress(value: string): boolean {
-  const address = value.trim().replace(/^::ffff:/i, "");
-  return address === "127.0.0.1" || address === "::1" || address === "localhost" || address.startsWith("127.");
-}
-
 export function isLoopbackRequest(req: NextRequest): boolean {
   const host = req.headers.get("host") ?? "";
   const hostname = host.replace(/:\d+$/, "").replace(/^\[|\]$/g, "");
-  const loopbackHost = hostname === "127.0.0.1" || hostname === "::1" || hostname === "localhost";
-  if (!loopbackHost) return false;
-  const forwarded = req.headers.get("x-forwarded-for");
-  if (!forwarded) return true;
-  const hops = forwarded.split(",").map((hop) => hop.trim()).filter(Boolean);
-  return hops.length > 0 && hops.every(isLoopbackAddress);
+  return hostname === "127.0.0.1" || hostname === "::1" || hostname === "localhost";
 }
 
 function verdictResponse(ok: boolean, reason?: string | null): Response {
