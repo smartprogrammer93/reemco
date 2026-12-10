@@ -144,10 +144,13 @@ There is exactly one deploy path: push to `main` and let
    a ~2,000-product sample of the production catalog across every department)
    into the runner's disposable Postgres, then measures home, `/d/electronics`,
    `/d/electronics/phones`, `/results?q=iphone` and a seeded product page **as
-   served** at 375 px. Measured on CI 2026-12-09: 222,526 / 62,731 / 105,287 /
-   160,058 / 95,470 bytes; the published budgets are 244,000 bytes for home,
-   69,000 bytes for a department, 116,000 bytes for a category, 176,000 bytes
-   for search and 105,000 bytes for a product page (~10 % headroom). Before
+   served** at 375 px. Measured with the committed gate catalog on 2026-12-10:
+   228,797 / 96,432 / 107,194 / 155,575 / 104,509 bytes; the published budgets
+   are 244,000 bytes for home, 106,000 bytes for a department, 116,000 bytes
+   for a category, 176,000 bytes for search and 115,000 bytes for a product
+   page (~10 % headroom). The department page grew when it started painting the
+   home product card with real photos; the product page carries the photo-first
+   gallery and compact offers. Before
    this the gate ran with no database, so it measured the empty catalog's
    states: the real home was 222 KB against a 120 KB budget and nothing failed. The measurement is
    deterministic and offline: the seeded catalog is committed, the live

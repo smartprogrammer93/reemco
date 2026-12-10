@@ -161,6 +161,14 @@ export function ProductCard({
       <a href={href} aria-label={label} className="flex min-h-0 flex-1 flex-col">
         <div className="relative aspect-square w-full overflow-hidden bg-white">
           <img
+            ref={(el) => {
+              // A photo that 404s during the initial HTML parse fails before
+              // React hydrates, so onError never runs. Swap in the category
+              // art for that already-failed state.
+              if (el && el.complete && el.naturalWidth === 0 && imgSrc !== fallbackSrc) {
+                setImgSrc(fallbackSrc);
+              }
+            }}
             src={imgSrc}
             alt={imageAlt}
             loading={priority ? "eager" : "lazy"}

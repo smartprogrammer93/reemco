@@ -1,6 +1,7 @@
 import LocaleLink from "@/components/LocaleLink";
 import { DealCard } from "@/components/ds/DealCard";
 import { ProductCard } from "@/components/ds/ProductCard";
+import { SwipeRow, SwipeRowItem } from "@/components/ds/SwipeRow";
 import {
   departmentCopy,
   departmentHref,
@@ -50,9 +51,9 @@ export async function DepartmentSections({ locale }: { locale: Locale }) {
               {copy.viewAllDeals}
             </LocaleLink>
           </div>
-          <ul className="mt-4 grid list-none grid-cols-2 gap-3 p-0 md:grid-cols-2 md:gap-4 lg:grid-cols-4 lg:gap-5">
+          <SwipeRow label={home.dropsTitle}>
             {deals.map((deal) => (
-              <li key={deal.productId} className="min-w-0">
+              <SwipeRowItem key={deal.productId}>
                 <DealCard
                   locale={locale}
                   href={localeHref(locale, deal.href)}
@@ -65,9 +66,9 @@ export async function DepartmentSections({ locale }: { locale: Locale }) {
                   imageAlt={deal.imageAlt}
                   fallbackSrc={deal.fallbackSrc}
                 />
-              </li>
+              </SwipeRowItem>
             ))}
-          </ul>
+          </SwipeRow>
         </section>
       ) : null}
 
@@ -98,9 +99,9 @@ export async function DepartmentSections({ locale }: { locale: Locale }) {
                 {departmentText(copy.seeDepartment, { name })}
               </LocaleLink>
             </div>
-            <ul className="mt-4 grid list-none grid-cols-2 gap-3 p-0 md:grid-cols-2 md:gap-4 lg:grid-cols-4 lg:gap-5">
+            <SwipeRow label={name}>
               {section.products.map((product) => (
-                <li key={product.productId} className="min-w-0">
+                <SwipeRowItem key={product.productId}>
                   <ProductCard
                     locale={locale}
                     productId={product.productId}
@@ -113,9 +114,9 @@ export async function DepartmentSections({ locale }: { locale: Locale }) {
                     imageAlt={product.imageAlt}
                     fallbackSrc={product.fallbackSrc}
                   />
-                </li>
+                </SwipeRowItem>
               ))}
-            </ul>
+            </SwipeRow>
           </section>
         );
       })}

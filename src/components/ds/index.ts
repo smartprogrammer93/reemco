@@ -12,6 +12,7 @@ export { CompareButton, CompareLink } from "./CompareButton";
 export { CategoryTile } from "./CategoryTile";
 export { DealCard } from "./DealCard";
 export { EmptyState } from "./EmptyState";
+export { SwipeRow, SwipeRowItem } from "./SwipeRow";
 export { Skeleton } from "./Skeleton";
 export type { Locale } from "./format";
 export type { CardStore } from "./ProductCard";
