@@ -19,6 +19,9 @@ describe("jarir kuwait parse", () => {
     expect(phone.wasPriceKwd).toBe("479.900");
     expect(phone.sourceUrl).toBe("https://www.jarir.com/kw-en/apple-iphone-18-pro-max-smartphones-689861.html");
     expect(phone.inStock).toBe(true);
+    // The Constructor feed publishes no availability field, so the state is
+    // unknown — not a hard-coded "in stock".
+    expect(phone.stockUnknown).toBe(true);
   });
 
   it("keeps the product photo the feed publishes", () => {

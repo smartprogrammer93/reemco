@@ -151,6 +151,9 @@ export function parseNoonPlp(html: string, options: NoonParseOptions): RawProduc
     if (!externalId || !price) continue;
 
     const wasPrice = priceText(segment, /class="_oldPrice_[^"]*"[^>]*>([\d.,]+)</);
+    // The listing's ItemList marks only some cards buyable; a card it does not
+    // cover is unknown, not a default "in stock".
+    const buyableFlag = buyable.get(externalId);
     const images = [
       ...new Set(
         [...segment.matchAll(/src="(https:\/\/f\.nooncdn\.com\/p\/[^"]+)"/g)]
@@ -168,7 +171,8 @@ export function parseNoonPlp(html: string, options: NoonParseOptions): RawProduc
       imageUrls: images,
       priceKwd: price,
       ...(wasPrice && Number(wasPrice) > Number(price) ? { wasPriceKwd: wasPrice } : {}),
-      inStock: buyable.get(externalId) ?? true,
+      inStock: buyableFlag ?? true,
+      ...(buyableFlag === undefined ? { stockUnknown: true } : {}),
       fetchedAt: options.fetchedAt,
     });
   }
@@ -257,6 +261,7 @@ export function parseNoonProductPage(
   const eta = deliveryEta(offer);
   const fee = deliveryFee(offer);
   const warranty = warrantyFromText(description);
+  const availability = typeof offer.availability === "string" ? offer.availability : "";
 
   return {
     externalId,
@@ -270,7 +275,8 @@ export function parseNoonProductPage(
     imageUrls: images,
     priceKwd: price,
     ...(wasPrice && Number(wasPrice) > Number(price) ? { wasPriceKwd: wasPrice } : {}),
-    inStock: (offer.availability ?? "").endsWith("/InStock"),
+    inStock: availability ? availability.endsWith("/InStock") : true,
+    ...(availability ? {} : { stockUnknown: true }),
     ...(fee ? { deliveryFeeKwd: fee } : {}),
     ...(eta ? { deliveryEta: eta } : {}),
     warrantyType: warranty.type,

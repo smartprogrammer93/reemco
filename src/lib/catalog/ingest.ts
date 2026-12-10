@@ -127,15 +127,25 @@ export async function storeRawProduct(
       price_kwd: string;
       was_price_kwd: string | null;
       in_stock: boolean;
+      stock_unknown: boolean;
       price_available: boolean;
       price_reviewed_at: Date | string | null;
     }>(
-      `select id, product_id, price_kwd::text, was_price_kwd::text, in_stock,
+      `select id, product_id, price_kwd::text, was_price_kwd::text, in_stock, stock_unknown,
               price_available, price_reviewed_at
          from offers where retailer_id = $1 and external_id = $2`,
       [options.retailerId, raw.externalId],
     );
     const prior = existing.rows[0];
+
+    // An unknown stock observation (a listing card with no availability state)
+    // must never erase a state a refresh already read. The offer keeps the
+    // known state and the new price; only an offer that has never had a signal
+    // stays unknown.
+    const observedStockUnknown = raw.stockUnknown === true;
+    const keepKnownStock = observedStockUnknown && prior != null && !prior.stock_unknown;
+    const stockUnknown = keepKnownStock ? false : observedStockUnknown;
+    const inStock = keepKnownStock ? prior.in_stock : raw.inStock;
 
     // REEA-1846 — a placeholder amount is stored, but never published. When
     // the store did not declare a sentinel, the catalog's own other-store and
@@ -166,7 +176,8 @@ export async function storeRawProduct(
     }
 
     const priceChanged = prior ? prior.price_kwd !== price : true;
-    const stockChanged = prior ? prior.in_stock !== raw.inStock : true;
+    const stockChanged = prior ? prior.in_stock !== inStock : true;
+    const stockUnknownChanged = prior ? prior.stock_unknown !== stockUnknown : true;
     const availabilityChanged = prior ? prior.price_available !== priceAvailable : true;
 
     // Serialise with the twin-merge repair: it locks both product rows in its
@@ -181,10 +192,10 @@ export async function storeRawProduct(
       await tx.query(
         `update offers
             set product_id = $2, source_url = $3, price_kwd = $4, was_price_kwd = $5,
-                in_stock = $6, delivery_fee_kwd = $7, delivery_eta = $8,
-                payment_methods = $9, warranty_type = $10, fetched_at = $11,
-                run_id = $12, axes = $13::jsonb, price_available = $14, price_note = $15,
-                variant_unconfirmed = $16, last_seen_at = now(), updated_at = now()
+                in_stock = $6, stock_unknown = $7, delivery_fee_kwd = $8, delivery_eta = $9,
+                payment_methods = $10, warranty_type = $11, fetched_at = $12,
+                run_id = $13, axes = $14::jsonb, price_available = $15, price_note = $16,
+                variant_unconfirmed = $17, last_seen_at = now(), updated_at = now()
           where id = $1`,
         [
           offerId,
@@ -192,7 +203,8 @@ export async function storeRawProduct(
           raw.sourceUrl,
           price,
           wasPriceValid,
-          raw.inStock,
+          inStock,
+          stockUnknown,
           deliveryFee,
           raw.deliveryEta ?? null,
           paymentMethods(raw.paymentMethods),
@@ -209,9 +221,9 @@ export async function storeRawProduct(
       const inserted = await tx.query<{ id: string }>(
         `insert into offers
            (retailer_id, product_id, external_id, source_url, price_kwd, was_price_kwd,
-            in_stock, delivery_fee_kwd, delivery_eta, payment_methods, warranty_type,
+            in_stock, stock_unknown, delivery_fee_kwd, delivery_eta, payment_methods, warranty_type,
             fetched_at, run_id, axes, price_available, price_note, variant_unconfirmed)
-         values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14::jsonb, $15, $16, $17)
+         values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15::jsonb, $16, $17, $18)
          returning id`,
         [
           options.retailerId,
@@ -220,7 +232,8 @@ export async function storeRawProduct(
           raw.sourceUrl,
           price,
           wasPriceValid,
-          raw.inStock,
+          inStock,
+          stockUnknown,
           deliveryFee,
           raw.deliveryEta ?? null,
           paymentMethods(raw.paymentMethods),
@@ -271,10 +284,10 @@ export async function storeRawProduct(
            (offer_id, product_id, retailer_id, price_kwd, was_price_kwd, in_stock, observed_at, run_id)
          values ($1, $2, $3, $4, $5, $6, $7, $8)
          on conflict (offer_id, observed_at) do nothing`,
-        [offerId, productId, options.retailerId, price, wasPriceValid, raw.inStock, observedAt, options.runId],
+        [offerId, productId, options.retailerId, price, wasPriceValid, inStock, observedAt, options.runId],
       );
     }
-    if (offerCreated || priceChanged || stockChanged || availabilityChanged) {
+    if (offerCreated || priceChanged || stockChanged || stockUnknownChanged || availabilityChanged) {
       await tx.query(
         `insert into raw_offers (retailer_id, run_id, external_id, source_url, payload, fetched_at)
          values ($1, $2, $3, $4, $5::jsonb, $6)`,

@@ -24,13 +24,20 @@ describe("noon Kuwait parse", () => {
     expect(phone?.fetchedAt.toISOString()).toBe("2026-12-08T00:30:00.000Z");
   });
 
-  it("keeps the listing gallery and marks every card in stock from the ItemList", () => {
+  it("keeps the listing gallery and reads only the cards the ItemList covers", () => {
     const items = parseNoonPlp(fixture("plp-electronics.html"), options);
     const phone = items.find((item) => item.externalId === "N70283855V");
     expect(phone?.imageUrls.length).toBeGreaterThan(1);
     for (const url of phone?.imageUrls ?? []) expect(url).toContain("f.nooncdn.com/p/");
     for (const item of items) expect(item.imageUrls.length).toBeGreaterThan(0);
-    expect(items.every((item) => item.inStock)).toBe(true);
+    const known = items.filter((item) => item.stockUnknown !== true);
+    const unknown = items.filter((item) => item.stockUnknown === true);
+    // The listing's ItemList marks only some cards; the rest are unknown, not
+    // a default "in stock".
+    expect(known.length).toBeGreaterThan(0);
+    expect(unknown.length).toBeGreaterThan(0);
+    for (const item of known) expect(item.inStock).toBe(true);
+    for (const item of unknown) expect(item.inStock).toBe(true);
   });
 
   it("records the retailer SKU as an identity", () => {
@@ -52,6 +59,13 @@ describe("noon Kuwait parse", () => {
     expect(item?.attributes?.Model).toBe("Galaxy S26 Ultra");
     expect(item?.attributes?.Seller).toBe("Viola-UAE");
     expect(item?.categorySlug).toBe("smartphones");
+  });
+
+  it("records a product page with no availability as unknown, not in stock", () => {
+    const html = fixture("product.html").replace(/"availability"\s*:\s*"[^"]*"/, '"availability":""');
+    const item = parseNoonProductPage(html, options);
+    expect(item?.stockUnknown).toBe(true);
+    expect(item?.inStock).toBe(true);
   });
 
   it("keeps the product page gallery, all absolute", () => {

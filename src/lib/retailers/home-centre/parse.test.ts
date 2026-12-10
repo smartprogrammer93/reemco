@@ -46,6 +46,29 @@ describe("home centre parse", () => {
     const items = parseHomeCentreCategory(fixture("category-page.html"), options);
     expect(items.find((item) => item.externalId === "167156474")?.inStock).toBe(true);
     expect(items.find((item) => item.externalId === "167155445")?.inStock).toBe(true);
+    // The listing stated the state, so neither is unknown.
+    expect(items.every((item) => item.stockUnknown !== true)).toBe(true);
+  });
+
+  it("records a record with no availability as unknown, not in stock", () => {
+    const html = `<html><head><script type="application/ld+json">${JSON.stringify({
+      "@type": "ItemList",
+      mainEntity: {
+        itemListElement: [
+          {
+            item: {
+              "@type": "Product",
+              name: "Unstated item",
+              url: "https://www.homecentre.com/kw/en/buy-unstated/p/900001",
+              offers: { price: 9.9, priceCurrency: "KWD" },
+            },
+          },
+        ],
+      },
+    })}</script></head></html>`;
+    const [item] = parseHomeCentreCategory(html, options);
+    expect(item?.stockUnknown).toBe(true);
+    expect(item?.inStock).toBe(true);
   });
 
   it("carries the category slug the sweep is walking", () => {

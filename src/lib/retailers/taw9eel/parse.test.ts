@@ -45,6 +45,36 @@ describe("taw9eel parse", () => {
     const items = parseTaw9eelProducts(fixture("unbxd-page.json"), options);
     expect(items.find((item) => item.externalId === "CCPT5944-5951-T9J")?.inStock).toBe(true);
     expect(items.find((item) => item.externalId === "UMDI5371-T9Q")?.inStock).toBe(true);
+    // The index stated the state, so neither is unknown.
+    expect(items.every((item) => item.stockUnknown !== true)).toBe(true);
+  });
+
+  it("records an unstated availability as unknown, not in stock", () => {
+    const [item] = parseTaw9eelProducts(
+      {
+        response: {
+          numberOfProducts: 1,
+          products: [{ sku: "D", title_en: "Unstated", productUrl: "https://x.test/p", price: 2 }],
+        },
+      },
+      options,
+    );
+    expect(item?.stockUnknown).toBe(true);
+    expect(item?.inStock).toBe(true);
+  });
+
+  it("reads an explicit zero availability as out of stock", () => {
+    const [item] = parseTaw9eelProducts(
+      {
+        response: {
+          numberOfProducts: 1,
+          products: [{ sku: "E", title_en: "Out", productUrl: "https://x.test/p", price: 2, availability: "0" }],
+        },
+      },
+      options,
+    );
+    expect(item?.inStock).toBe(false);
+    expect(item?.stockUnknown).toBeUndefined();
   });
 
   it("reads the published delivery text and the option attributes", () => {

@@ -32,6 +32,9 @@ describe("next store parse", () => {
       "https://www.nextstore.com.kw/promate-powerline-ai120-high-tensile-strength-data-sync-charge-cable-with-lightning-connector-white.html",
     );
     expect(cable?.inStock).toBe(true);
+    // The listing card has no stock marker, so the sweep's state is unknown
+    // until a product-page refresh reads the schema.org availability.
+    expect(cable?.stockUnknown).toBe(true);
     expect(cable?.categorySlug).toBe("apple-products");
   });
 
@@ -52,8 +55,20 @@ describe("next store parse", () => {
     expect(items[0].title).toBe("Apple USB-C To USB- A Adapter for MacBookPro/Air, Mac Studio, iPads and iPhones | MW5L3ZM/A");
     expect(items[0].priceKwd).toBe("6.200");
     expect(items[0].inStock).toBe(true);
+    expect(items[0].stockUnknown).toBeUndefined();
     expect(items[0].imageUrls[0]).toMatch(/^https:\/\/www\.nextstore\.com\.kw\/media\//);
     expect(items[0].identities).toEqual([{ kind: "mpn", value: "MW5L3ZM/A", scope: "global" }]);
+  });
+
+  it("records a product page with no availability as unknown, not in stock", () => {
+    const html = fixture("product-page.html").replace(/"availability"\s*:\s*"[^"]*"/, '"availability":""');
+    const items = parseNextStoreProductPage(html, {
+      ...options,
+      externalId: "21849",
+      sourceUrl: "https://www.nextstore.com.kw/apple-usb-c-to-usb-a-adapter.html",
+    });
+    expect(items[0]?.stockUnknown).toBe(true);
+    expect(items[0]?.inStock).toBe(true);
   });
 
   it("recognizes a listing page by its own toolbar", () => {

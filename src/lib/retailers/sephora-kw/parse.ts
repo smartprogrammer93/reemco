@@ -60,8 +60,9 @@ function offerRecord(product: JsonRecord): JsonRecord | null {
   return record(offers);
 }
 
-function availabilityOf(offer: JsonRecord | null): boolean {
+function availabilityOf(offer: JsonRecord | null): boolean | null {
   const value = text(offer?.availability)?.toLowerCase() ?? "";
+  if (!value) return null;
   return !value.includes("outofstock") && !value.includes("soldout") && !value.includes("discontinued");
 }
 
@@ -111,6 +112,7 @@ export function parseSephoraProductPage(html: string, sourceUrl: string, fetched
 
   const description = stripHtml(decodeHtmlEntities(text(product.description) ?? ""));
   const categorySlug = sephoraCategorySlug(records);
+  const stock = availabilityOf(offer);
   const attributes: Record<string, string> = {};
   if (brand) attributes.Brand = brand;
   if (categorySlug) attributes.Category = categorySlug;
@@ -126,7 +128,8 @@ export function parseSephoraProductPage(html: string, sourceUrl: string, fetched
     identities,
     imageUrls: images.filter((url, index) => images.indexOf(url) === index),
     priceKwd,
-    inStock: availabilityOf(offer),
+    inStock: stock ?? true,
+    ...(stock === null ? { stockUnknown: true } : {}),
     warrantyType: "unknown",
     fetchedAt,
   };

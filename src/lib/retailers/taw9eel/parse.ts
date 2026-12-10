@@ -161,6 +161,7 @@ export function parseTaw9eelProducts(payload: unknown, options: Taw9eelParseOpti
     const variantUnconfirmed = variantUnconfirmedOf({ title, attributes });
     const category = product.category_en?.[0] ?? product.categoryPath_en?.[0];
     const eta = deliveryEta(product);
+    const availability = typeof product.availability === "string" ? product.availability : "";
 
     out.push({
       externalId: sku,
@@ -176,7 +177,8 @@ export function parseTaw9eelProducts(payload: unknown, options: Taw9eelParseOpti
       priceKwd: price,
       ...(wasPrice ? { wasPriceKwd: wasPrice } : {}),
       ...(variantUnconfirmed ? { variantUnconfirmed: true } : {}),
-      inStock: product.availability === "true" || product.availability === "1",
+      inStock: availability ? availability === "true" || availability === "1" : true,
+      ...(availability ? {} : { stockUnknown: true }),
       ...(commercial.deliveryFeeKwd ? { deliveryFeeKwd: commercial.deliveryFeeKwd } : {}),
       ...(eta ? { deliveryEta: eta } : {}),
       ...(commercial.paymentMethods ? { paymentMethods: commercial.paymentMethods } : {}),

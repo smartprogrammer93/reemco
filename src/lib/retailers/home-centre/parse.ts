@@ -104,6 +104,7 @@ function buildProduct(product: JsonLdProduct, options: HomeCentreParseOptions): 
   const commercial = commercialFacts(title, description);
   const warranty = warrantyFromText(description);
   const category = options.categorySlug ?? (product.category ? slugify(product.category.split("/").pop() ?? "") : undefined);
+  const availability = product.offers?.availability;
 
   return {
     externalId: code,
@@ -115,7 +116,8 @@ function buildProduct(product: JsonLdProduct, options: HomeCentreParseOptions): 
     identities: identitiesOf(code),
     imageUrls: imageUrls(product),
     priceKwd: price,
-    inStock: /InStock/i.test(product.offers?.availability ?? ""),
+    inStock: availability ? /InStock/i.test(availability) : true,
+    ...(availability ? {} : { stockUnknown: true }),
     ...(commercial.deliveryFeeKwd ? { deliveryFeeKwd: commercial.deliveryFeeKwd } : {}),
     ...(commercial.deliveryEta ? { deliveryEta: commercial.deliveryEta } : {}),
     ...(commercial.paymentMethods ? { paymentMethods: commercial.paymentMethods } : {}),
