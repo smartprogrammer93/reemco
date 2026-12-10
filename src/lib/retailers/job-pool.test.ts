@@ -195,4 +195,30 @@ describe("ingest job pool", () => {
     expect(remaining()).toBe(0);
     expect(done).toEqual(["ok"]);
   });
+
+  it("tells each slot its index so one slot can be reserved", async () => {
+    const clock = simulatedClock();
+    const { claim } = fakeQueue([
+      { id: "one", retailer: "store-one", minutes: 1 },
+      { id: "two", retailer: "store-two", minutes: 1 },
+      { id: "three", retailer: "store-three", minutes: 1 },
+    ]);
+    const slotsSeen: number[] = [];
+
+    await runJobPool<FakeJob>({
+      slots: 3,
+      claim: async (excludeRetailers, slotIndex) => {
+        slotsSeen.push(slotIndex);
+        return claim(excludeRetailers);
+      },
+      sleep: clock.sleep,
+      drainWhenIdle: true,
+      idlePollMs: 60_000,
+      run: async (job) => {
+        await clock.sleep(job.minutes * 60_000);
+      },
+    });
+
+    expect(new Set(slotsSeen)).toEqual(new Set([0, 1, 2]));
+  });
 });

@@ -47,6 +47,12 @@ export interface WorkerOptions {
   drainWhenIdle?: boolean;
   /** Wait between empty claim attempts. */
   idlePollMs?: number;
+  /**
+   * Reserve one slot for refresh/delta work while full sweeps are running, so
+   * the hourly price lane cannot be starved by a burst of daily sweeps. The
+   * reserved slot still takes the next due job when no refresh/delta is due.
+   */
+  reserveRefreshSlot?: boolean;
 }
 
 export interface JobOutcome {
@@ -540,6 +546,11 @@ interface DueJob {
  * still running. The claim filter excludes the retailers that already have a
  * job in flight, so two sweeps never write the same offers at once and one
  * retailer stays serialized. Each retailer keeps its own politeness budget.
+ *
+ * With two or more slots, one is reserved for refresh/delta work while a full
+ * sweep is running: the daily sweeps cannot starve the hourly price lane. It
+ * still takes the next due job when no refresh/delta is due, so no capacity
+ * sits idle while full sweeps wait.
  */
 export async function runDueJobs(
   db: CatalogDb,
@@ -553,10 +564,18 @@ export async function runDueJobs(
   const fetchers = options.fetchers ?? new Map<string, PoliteFetcher>();
   const outcomes: JobOutcome[] = [];
   const continuous = options.drainWhenIdle === false;
+  const reservedSlot = options.reserveRefreshSlot !== false && slots >= 2 ? 0 : -1;
 
-  const claim = async (excludeRetailers: string[]): Promise<DueJob | null> => {
+  const claim = async (excludeRetailers: string[], slotIndex: number): Promise<DueJob | null> => {
+    const preferKinds = slotIndex === reservedSlot ? (["refresh", "delta"] as const) : [];
     for (;;) {
-      const job = await claimJob(db, workerId, options.now?.() ?? new Date(), excludeRetailers);
+      const job = await claimJob(
+        db,
+        workerId,
+        options.now?.() ?? new Date(),
+        excludeRetailers,
+        [...preferKinds],
+      );
       if (!job) return null;
       const source = bySlug.get(job.retailer_slug);
       if (source) return { retailer: job.retailer_slug, job, source };

@@ -29,6 +29,12 @@ export interface SchedulerOptions {
   refreshTopPerStore?: number;
   /** Hard cap on refresh jobs enqueued in one tick. */
   maxRefreshJobs?: number;
+  /**
+   * Cap on queued or running refresh jobs a single retailer may hold. Without
+   * it, a store with a big shelf fills the whole refresh lane and other
+   * stores' prices age out.
+   */
+  maxQueuedRefreshesPerRetailer?: number;
 }
 
 export interface ScheduleResult {
@@ -51,6 +57,20 @@ export async function enqueueDueJobs(db: CatalogDb, options: SchedulerOptions = 
   const refreshIntervalHours = options.refreshIntervalHours ?? 1;
   const refreshTopPerStore = options.refreshTopPerStore ?? 2_000;
   const maxRefreshJobs = options.maxRefreshJobs ?? 5_000;
+  const maxQueuedRefreshesPerRetailer = options.maxQueuedRefreshesPerRetailer ?? 100;
+
+  // A refresh job that waited longer than the refresh interval is stale: its
+  // price is already older than the lane promises, and the insert below
+  // enqueues a fresh job for the same SKU if it is still in the store's lane.
+  // Without this, an undrained queue keeps every old job and grows forever
+  // (41,926 were queued with the oldest from 12-06).
+  await db.query(
+    `delete from ingest_jobs
+      where kind = 'refresh'
+        and status = 'queued'
+        and run_after < $1::timestamptz - ($2::int * interval '1 hour')`,
+    [now.toISOString(), refreshIntervalHours],
+  );
 
   // A deploy that switches the cadence can leave the old hourly queue behind.
   // Drop the queued full sweeps for incremental stores that already had a
@@ -296,10 +316,17 @@ export async function enqueueDueJobs(db: CatalogDb, options: SchedulerOptions = 
                  and ir.http_403 > 0
                  and ir.started_at > $1::timestamptz - interval '1 hour'
             )
+        -- One store's shelf must not fill the whole lane: cap its queued work.
+        and (
+              select count(*) from ingest_jobs jq
+               where jq.retailer_id = ranked.retailer_id
+                 and jq.kind = 'refresh'
+                 and jq.status in ('queued', 'running')
+            ) < $5::int
       order by ranked.retailer_id, ranked.rn
       limit $4
      returning id`,
-    [now.toISOString(), refreshIntervalHours, refreshTopPerStore, maxRefreshJobs],
+    [now.toISOString(), refreshIntervalHours, refreshTopPerStore, maxRefreshJobs, maxQueuedRefreshesPerRetailer],
   );
 
   return { full: full.rows.length, delta: delta.rows.length, refresh: refresh.rows.length };
@@ -327,12 +354,17 @@ export interface IngestJob {
  * the caller's pool, so two slots never run the same retailer at once. It is
  * a filter on the claim, not a batch: the next claim after a short job skips
  * only the retailers that are still running.
+ *
+ * `preferKinds` lets a reserved slot take refresh/delta work first while full
+ * sweeps are running. It only reorders the claim; a slot with nothing in its
+ * preferred kinds still takes the next due job instead of idling.
  */
 export async function claimJob(
   db: CatalogDb,
   workerId: string,
   now = new Date(),
   excludeRetailers: string[] = [],
+  preferKinds: IngestJob["kind"][] = [],
 ): Promise<IngestJob | null> {
   const lockUntil = new Date(now.getTime() + 30 * 60 * 1000);
   await db.query(
@@ -356,7 +388,12 @@ export async function claimJob(
             join retailers r2 on r2.id = j2.retailer_id
            where j2.status = 'queued' and j2.run_after <= $3::timestamptz
              and not (r2.slug = any($4::text[]))
-           order by case j2.kind when 'full' then 0 when 'delta' then 1 else 2 end,
+           order by case
+                      when j2.kind = any($5::text[]) then 0
+                      when j2.kind = 'full' then 1
+                      when j2.kind = 'delta' then 2
+                      else 3
+                    end,
                     -- A lane with no fresh offer is the one that most needs its
                     -- sweep: it contributes nothing to the catalog, while a
                     -- lane with a full shelf can wait for its slot. Without
@@ -377,7 +414,7 @@ export async function claimJob(
            for update of j2 skip locked
         )
      returning j.id, j.retailer_id, r.slug as retailer_slug, j.kind, j.product_id, j.attempts`,
-    [workerId, lockUntil.toISOString(), now.toISOString(), excludeRetailers],
+    [workerId, lockUntil.toISOString(), now.toISOString(), excludeRetailers, preferKinds],
   );
   return rows[0] ?? null;
 }

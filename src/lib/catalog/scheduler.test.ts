@@ -273,6 +273,67 @@ describe("ingest scheduler", () => {
     expect(await claimJob(db, "w1", new Date("2026-12-06T09:00:00Z"), ["blink"])).toBeNull();
   });
 
+  it("lets a reserved slot take refresh work before a full sweep", async () => {
+    // The hourly price lane must not wait behind a burst of daily sweeps.
+    await seedCatalog(1);
+    const product = await db.query<{ id: string }>("select id from products limit 1");
+    await db.query(
+      `insert into ingest_jobs (retailer_id, kind, product_id, run_after)
+       values ($1, 'refresh', $2, $3)`,
+      [blinkId, product.rows[0]!.id, "2026-12-06T09:00:00Z"],
+    );
+    await enqueueDueJobs(db, { now: new Date("2026-12-06T09:00:00Z") });
+    const claimed = await claimJob(
+      db,
+      "w1",
+      new Date("2026-12-06T09:00:00Z"),
+      [],
+      ["refresh", "delta"],
+    );
+    expect(claimed?.kind).toBe("refresh");
+  });
+
+  it("drops a queued refresh older than the refresh interval", async () => {
+    await seedCatalog(1);
+    const product = await db.query<{ id: string }>("select id from products limit 1");
+    const old = await db.query<{ id: string }>(
+      `insert into ingest_jobs (retailer_id, kind, product_id, run_after)
+       values ($1, 'refresh', $2, $3) returning id`,
+      [blinkId, product.rows[0]!.id, "2026-12-06T07:00:00Z"],
+    );
+    const result = await enqueueDueJobs(db, {
+      now: new Date("2026-12-06T09:00:00Z"),
+      refreshIntervalHours: 1,
+      refreshTopPerStore: 10,
+    });
+    // The stale row is gone; the fresh lane re-enqueues the SKU at the tick.
+    expect((await db.query("select 1 from ingest_jobs where id = $1", [old.rows[0]!.id])).rows).toHaveLength(0);
+    expect(result.refresh).toBe(1);
+    const queued = await db.query<{ run_after: string }>(
+      "select run_after from ingest_jobs where kind = 'refresh'",
+    );
+    expect(new Date(queued.rows[0]!.run_after).toISOString()).toBe("2026-12-06T09:00:00.000Z");
+  });
+
+  it("caps the queued refreshes a single retailer can hold", async () => {
+    await seedCatalog(3);
+    const products = await db.query<{ id: string }>("select id from products order by id limit 2");
+    for (const product of products.rows) {
+      await db.query(
+        `insert into ingest_jobs (retailer_id, kind, product_id, run_after)
+         values ($1, 'refresh', $2, $3)`,
+        [blinkId, product.id, "2026-12-06T09:00:00Z"],
+      );
+    }
+    const result = await enqueueDueJobs(db, {
+      now: new Date("2026-12-06T09:00:00Z"),
+      refreshTopPerStore: 10,
+      maxQueuedRefreshesPerRetailer: 2,
+    });
+    // The store already holds its cap; the third product waits for a later tick.
+    expect(result.refresh).toBe(0);
+  });
+
   it("claims a lane with no fresh offer before a lane with a full shelf", async () => {
     // The silent lane is the one that adds nothing to the catalog; the shelf
     // can wait for its slot. A deploy that keeps aborting the long sweeps must

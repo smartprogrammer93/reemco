@@ -24,8 +24,12 @@ export interface PoolJob {
 export interface JobPoolOptions<J extends PoolJob> {
   /** How many jobs may run at once. The worker keeps its current concurrency. */
   slots: number;
-  /** Claim the next due job, never one for a retailer in `excludeRetailers`. */
-  claim: (excludeRetailers: string[]) => Promise<J | null>;
+  /**
+   * Claim the next due job, never one for a retailer in `excludeRetailers`.
+   * `slotIndex` is the zero-based slot asking, so a caller can reserve one
+   * slot for a lane (refresh/delta) without splitting the pool.
+   */
+  claim: (excludeRetailers: string[], slotIndex: number) => Promise<J | null>;
   /** Run one claimed job. A thrown error frees the slot instead of stopping the pool. */
   run: (job: J) => Promise<void>;
   /** Wait between empty claim attempts. */
@@ -60,9 +64,9 @@ export async function runJobPool<J extends PoolJob>(options: JobPoolOptions<J>):
   // starts. Without this, two slots could both claim while the in-flight set is
   // empty and run two jobs for the same retailer at once.
   let claimQueue: Promise<void> = Promise.resolve();
-  const claimOne = (): Promise<J | null> => {
+  const claimOne = (slotIndex: number): Promise<J | null> => {
     const claimed = claimQueue.then(async () => {
-      const job = await options.claim([...inFlight]);
+      const job = await options.claim([...inFlight], slotIndex);
       if (job) inFlight.add(job.retailer);
       return job;
     });
@@ -80,11 +84,11 @@ export async function runJobPool<J extends PoolJob>(options: JobPoolOptions<J>):
     await sleep(idlePollMs, options.signal);
   };
 
-  const slot = async () => {
+  const slot = async (slotIndex: number) => {
     while (!drained && !options.signal?.aborted) {
       let job: J | null = null;
       try {
-        job = await claimOne();
+        job = await claimOne(slotIndex);
       } catch (error) {
         // A claim failure (the catalog database is briefly unavailable) must
         // not take the slot down with it: log it and try again next poll.
@@ -112,5 +116,5 @@ export async function runJobPool<J extends PoolJob>(options: JobPoolOptions<J>):
     }
   };
 
-  await Promise.all(Array.from({ length: slots }, () => slot()));
+  await Promise.all(Array.from({ length: slots }, (_, slotIndex) => slot(slotIndex)));
 }
