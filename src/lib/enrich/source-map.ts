@@ -240,7 +240,7 @@ const STORE_MAPS: Readonly<Record<string, StoreMap>> = {
       rule("pets", /\b(pets?|pet food|pet care|dog|dogs|cat|cats|birds?|fish|aquarium|reptiles?|animal)\b/),
       rule("appliances", /\b(appliances?|home appliances|small appliances|air conditioners?|heaters?)\b/),
       rule("lighting", /\b(lighting|lamps?|bulbs?|led|lanterns?)\b/),
-      rule("tools-diy", /\b(tools?|hardware|power tools?|hand tools?|drills?|saws?|wrenches?|screwdriv|hammer|plumb|paint|painters?|garden|outdoor|patio|grill|barbecue|automotive|car care|electrical|building materials?|safety|nails?|screws?|bolts?|brads?|tubes?|pipes?|rods?|padlocks?|locks?|hooks?|crimpers?|strippers?|cutters?)\b/),
+      rule("tools-diy", /\b(tools?|hardware|power tools?|hand tools?|drills?|saws?|wrenches?|screwdriv|hammer|plumb|paint|painters?|garden|outdoor|patio|grill|barbecue|automotive|car care|electrical|building materials?|safety|nails?|screws?|bolts?|brads?|tubes?|pipes?|rods?|padlocks?|locks?|hooks?|crimpers?|strippers?|cutters?|drivers?|nut drivers?)\b/),
       rule("kitchen-dining", /\b(kitchen|cookware|tableware|bakeware|food storage|containers?|bowls?|plates?|mugs?|glassware|cutlery|dinnerware|tea|coffee)\b/),
       rule("storage", /\b(storage|organis|organiz|box(?:es)?|baskets?|shelv)\b/),
       rule("home-decor", /\b(decor|rugs?|mirrors?|vases?|candles?|frames?)\b/),
@@ -862,6 +862,33 @@ export function storeDecision(
   }
   if (/\b(sun protection|sun care)\b/.test(text)) {
     return decisionFor("skincare", false);
+  }
+  if (/\b(speakers?|floorstanding|sound ?bars?)\b/.test(text)) {
+    return decisionFor("audio", false);
+  }
+  if (/\b(network adapters?|wi-?fi adapters?|network cards?)\b/.test(text)) {
+    return decisionFor("electronics-accessories", false);
+  }
+  if (/\b(gaming monitors?)\b/.test(text)) {
+    return decisionFor("gaming", false);
+  }
+  if (/\b(vr headsets?|virtual reality|vr gaming)\b/.test(text)) {
+    return decisionFor("gaming", false);
+  }
+  if (/\b(cookware|bakeware|fry ?pans?|pots and pans?)\b/.test(text)) {
+    return decisionFor("kitchen-dining", false);
+  }
+  if (/\b(candles?|tea lights?|home scents?|home fragrances?)\b/.test(text)) {
+    return decisionFor("home-decor", false);
+  }
+  if (/\b(brake fluids?|motor oils?|car care|automotive)\b/.test(text)) {
+    return decisionFor("tools-diy", false);
+  }
+  if (/\b(pvc|fittings?|plumbing|pipes?)\b/.test(text)) {
+    return decisionFor("tools-diy", false);
+  }
+  if (/\b(smart watches?|smartwatch(?:es)?|watches?)\b/.test(text)) {
+    return decisionFor("watches", false);
   }
   if (/\b(batter(?:y|ies))\b/.test(text)) {
     return decisionFor("electronics-accessories", false);

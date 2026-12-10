@@ -70,12 +70,12 @@ export const STRONG_CLASSES: readonly ClassRule[] = [
   {
     slug: "tablets",
     pattern: /\b(ipads?|tablets?|galaxy tabs?|matepads?|tab [a-z]?\d+|tab|pencil tips?|apple pencil|stylus|styluses?)\b|تابلت/i,
-    exclude: /\b(medicine tablets?|vitamin tablets?|tablet cases?|tablet covers?|tablet holders?)\b/i,
+    exclude: /\b(medicine tablets?|vitamin tablets?|tablet cases?|tablet covers?|tablet holders?|\d+\s?mg\b|\btab\b)\b/i,
   },
   {
     slug: "electronics-accessories",
-    pattern: /\b(toner cartridges?|ink cartridges?|ink bottles?|ink|printers?|print supplies?|laserjet|deskjet|mice|mouse|keyboards?|mouse pads?|webcams?|routers?|mesh|modems?|switches?|network switches?|hubs?|card readers?|flash drives?|memory cards?|sd cards?|external ssds?|ssds?|hard drives?|power stations?|solar panels?|power strips?|extension leads?|surge protectors?|shredders?|multi ?adaptors?|adaptors?|adapters?|batter(?:y|ies))\b/i,
-    exclude: /\b(mickey|minnie|swim|pool|character|plush|gaming chairs?|gaming desks?|switches? (?:for|cover)|light switches?|battery operated|battery-powered|batteries included)\b/i,
+    pattern: /\b(toner cartridges?|ink cartridges?|ink bottles?|ink|printers?|print supplies?|laserjet|deskjet|mice|mouse|keyboards?|mouse pads?|webcams?|routers?|mesh|modems?|switches?|network switches?|hubs?|card readers?|flash drives?|memory cards?|sd cards?|external ssds?|ssds?|hard drives?|power stations?|solar panels?|power strips?|extension leads?|surge protectors?|shredders?|cables?|charging cables?|sync cables?|usb cables?|mounts?|car mounts?|phone holders?|multi ?adaptors?|adaptors?|adapters?|batter(?:y|ies))\b/i,
+    exclude: /\b(mickey|minnie|swim|pool|character|plush|gaming chairs?|gaming desks?|switches? (?:for|cover)|light switches?|battery operated|battery-powered|batteries included|cable ties?|cable clips?|cable organizers?|zip ties?)\b/i,
   },
   {
     slug: "headphones",
@@ -102,7 +102,7 @@ export const STRONG_CLASSES: readonly ClassRule[] = [
   },
   {
     slug: "watches",
-    pattern: /\b(smartwatch(?:es)?|smart ?watches?|smart ?bands?|fitness trackers?|apple watch|galaxy watch|huawei watch|amazfit|garmin|earrings?|jewellery|jewelry|necklaces?|bracelets?)\b|ساعة ذكية/i,
+    pattern: /\b(smartwatch(?:es)?|smart ?watches?|smart ?bands?|fitness trackers?|apple watch|galaxy watch|huawei watch|amazfit|garmin|wristwatch|watch(?:es)?)\b|ساعة/i,
     exclude: /\b(swim rings?|pool rings?|gymnastic rings?|key ?rings?|keychains?)\b/i,
   },
   {
@@ -114,6 +114,11 @@ export const STRONG_CLASSES: readonly ClassRule[] = [
     slug: "bags",
     pattern: /\b(backpacks?|school bags?|laptop bags?|laptop sleeves?|handbags?|purses?|clutches?|totes?|duffels?|luggage|suitcases?|wallets?)\b/i,
     exclude: /\b(camera bags?|golf bags?|sleeping bags?|luggage scales?|weighing scales?|ride ?on|ride-on)\b/i,
+  },
+  {
+    slug: "watches-jewellery",
+    pattern: /\b(earrings?|jewellery|jewelry|necklaces?|pendants?|bracelets?|rings?|anklets?)\b/i,
+    exclude: /\b(swim rings?|pool rings?|gym rings?|gymnastic rings?|ring binders?|binders?|key ?rings?|keychains?|onion rings?)\b/i,
   },
   {
     slug: "fragrance",
@@ -148,6 +153,10 @@ export const STRONG_CLASSES: readonly ClassRule[] = [
   {
     slug: "mother-baby",
     pattern: /\b(diapers?|nappies|baby wipes|infant formula|baby formula|follow.?on formula|growing up formula|toddler milk|breast pumps?|baby bottles?|pacifiers?|soothers?|teethers?|teats?|nursing pads?|baby monitors?|strollers?|pushchairs?|car seats?|high chairs?|playpens?)\b|حفاض|رضاعة/i,
+  },
+  {
+    slug: "storage",
+    pattern: /\b(clothes racks?|clothing racks?|shoe racks?|storage racks?|shelv(?:es|ing)?|storage boxes?|storage baskets?)\b/i,
   },
   {
     slug: "sports",
