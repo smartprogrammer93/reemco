@@ -192,13 +192,13 @@ export const getHomeDepartmentSections = cache(
         seenDeal.add(key);
         return true;
       })
-      .slice(0, 8);
+      .slice(0, 4);
 
     const departments = TILE_DEPARTMENTS.flatMap((department) => {
       const products = (showcaseBySlug.get(department.slug) ?? [])
         .map((row) => toShowcaseProduct(row, locale))
         .filter((product) => product.imageSrc)
-        .slice(0, 8);
+        .slice(0, 4);
       if (products.length < 4) return [];
       const summary = summaryBySlug.get(department.slug);
       return [
