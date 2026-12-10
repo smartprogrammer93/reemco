@@ -696,6 +696,11 @@ const IMAGE_CHALLENGE_WAIT_MS = 10_000;
  *  path instead of holding it indefinitely. */
 const IMAGE_QUICK_FETCH_MS = 2_500;
 
+/** Budget for the `<img>` load on the store's own page. A slow store egress
+ *  answers in a few seconds; the 2.5 s fetch budget is too tight for it, and
+ *  missing it costs the 30 s navigation, so this one is deliberately longer. */
+const IMAGE_ELEMENT_LOAD_MS = 8_000;
+
 /** Budget for the in-page fetch itself. The page's own `fetch` has no timeout,
  *  so a store proxy that accepts the connection and never answers would hold
  *  the image slot forever; the abort ends it and the navigation path takes
@@ -875,7 +880,7 @@ export async function headlessImageBytes(
         // gallery makes, and an edge that refuses a cross-origin `fetch` still
         // answers it. Try that first; the `fetch` below stays for edges that
         // only expose the bytes to script.
-        const element = await readImageElement(page, url, IMAGE_QUICK_FETCH_MS);
+        const element = await readImageElement(page, url, IMAGE_ELEMENT_LOAD_MS);
         if (element) return element;
         const quick = await Promise.race([
           readImageDataUrl(page, url).catch(() => null),
