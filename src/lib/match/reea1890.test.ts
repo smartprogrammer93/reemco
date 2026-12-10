@@ -254,3 +254,30 @@ describe("resolve — the live wrong merges stay apart end to end", () => {
     expect(tail.productMatched).toBe(true);
   });
 });
+
+describe("airflow and the packing medium are sellable-unit axes", () => {
+  it("separates two fan airflow ratings", () => {
+    const a = matchAttributes("Panasonic Ventilating Fan 8 Inch 262 CFM - White");
+    const b = matchAttributes("Panasonic Ventilating Fan 8 Inch 318 CFM");
+    expect(a.axes.capacity).toBe("262cfm");
+    expect(b.axes.capacity).toBe("318cfm");
+    expect(sameSkuForCatalog(a, b)).toBe(false);
+  });
+
+  it("separates tuna in water, in sunflower oil and in olive oil", () => {
+    const water = matchAttributes("Americana White Meat Tuna in Water 185 g");
+    const sunflower = matchAttributes("Americana White Meat Tuna in Sunflower Oil 185 g");
+    const olive = matchAttributes("Americana White Meat Tuna in Olive Oil 185 g");
+    expect(water.axes.edition).toBe("water");
+    expect(sunflower.axes.edition).toBe("sunflower");
+    expect(olive.axes.edition).toBe("olive");
+    expect(sameSkuForCatalog(water, sunflower)).toBe(false);
+    expect(sameSkuForCatalog(sunflower, olive)).toBe(false);
+    expect(
+      sameSkuForCatalog(
+        matchAttributes("Americana White Meat Tuna in Sunflower Oil 185 g"),
+        matchAttributes("Americana White Meat Tuna In Sunflower Oil 185G"),
+      ),
+    ).toBe(true);
+  });
+});

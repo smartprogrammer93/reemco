@@ -228,6 +228,9 @@ function connectivityOf(title: string): string {
 const EDITION_WORDS: ReadonlySet<string> = new Set([
   "powder", "whole", "ground", "charcoal", "sparkling", "milder",
   "instant", "decaf", "unsalted", "salted", "diet", "zero",
+  // REEA-1890 — the packing medium/flavour of a tinned or bottled food:
+  // tuna in water is not the sunflower-oil one, and olive oil is its own SKU.
+  "water", "olive", "sunflower",
 ]);
 
 function editionOf(title: string): string {
