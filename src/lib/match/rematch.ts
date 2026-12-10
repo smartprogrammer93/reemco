@@ -27,7 +27,7 @@
 import type { CatalogDb } from "@/lib/catalog/db";
 import type { RawProduct } from "@/lib/retailers/types";
 import { axesOf } from "./attributes";
-import { autoResolveRuleDecided } from "./review";
+import { autoResolveRuleDecided, pruneReviewQueue } from "./review";
 import { resolveCatalogProduct } from "@/lib/match/resolve";
 import { repairSplitMerges, rawFromPayload } from "./repair";
 import { MATCHER_VERSION } from "./version";
@@ -59,6 +59,8 @@ export interface RematchReport {
    *  the swap. */
   re_resolved?: number;
   axis_split?: number;
+  /** Pending review rows archived as stale after the swap. */
+  review_archived?: number;
   error?: string;
 }
 
@@ -790,6 +792,9 @@ export async function rematchCatalog(
     }
 
     const autoResolved = await autoResolveRuleDecided(db);
+    // REEA-1890 item 6 — archive the review rows about the catalog this pass
+    // replaced, so the queue is the current catalog's open decisions.
+    const pruned = await pruneReviewQueue(db);
     const after = await counts(db);
     const violations = await integrityViolations(db);
     const finishedAt = new Date();
@@ -809,6 +814,7 @@ export async function rematchCatalog(
       violations,
       re_resolved: delta.items,
       axis_split: split.moved,
+      review_archived: pruned.archived,
     };
     await db.query(
       `insert into matcher_state

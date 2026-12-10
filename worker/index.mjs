@@ -91,7 +91,7 @@ const [
   },
   { runMatcherRematchIfNeeded, restampOfferAxes, splitAxisMixes, integrityViolations, matcherState, MATCHER_VERSION },
   { mergeTitleTwins },
-  { autoResolveRuleDecided },
+  { autoResolveRuleDecided, pruneReviewQueue },
   { closeOrphanedRuns },
   { dispatchPriceAlerts },
   { sendWeeklyDigest },
@@ -690,6 +690,8 @@ async function main() {
         if (moot.rows.length > 0) log("review-moot-dropped", { dropped: moot.rows.length });
         const resolved = await autoResolveRuleDecided(db);
         if (resolved > 0) log("review-auto-resolved", { resolved });
+        const pruned = await pruneReviewQueue(db);
+        if (pruned.archived > 0) log("review-archived", pruned);
         const violations = await integrityViolations(db);
         if (Object.values(violations).some((count) => count > 0)) {
           const split = await splitAxisMixes(db, { log, signal: shutdown.signal });

@@ -11,6 +11,7 @@
  * `/admin/match`; nothing is decided silently.
  */
 import type { CatalogDb } from "@/lib/catalog/db";
+import { MATCHER_VERSION } from "./version";
 
 export type ReviewKind = "join" | "variant" | "price_outlier" | "conflict" | "new_brand";
 
@@ -148,4 +149,61 @@ export async function autoResolveRuleDecided(db: CatalogDb): Promise<number> {
      select count(*)::int as count from resolved`,
   );
   return rows[0]?.count ?? 0;
+}
+
+/** The one-time prune marker: the queue is pruned once per matcher version. */
+const REVIEW_PRUNE_ID = "review-prune";
+
+/**
+ * REEA-1890 item 6 — archive the pending review rows whose decision is no
+ * longer open, so the queue is the genuinely ambiguous decisions of the
+ * catalog it describes and not a graveyard of rows about rows that no longer
+ * exist.
+ *
+ * A row is archived when its product (or its candidate) is archived or gone,
+ * when the pair resolved to one product, or when it was queued before the
+ * current matcher version's pass started: the swap re-resolves every offer
+ * and re-raises what is still ambiguous. Marker-gated per matcher version and
+ * idempotent; the rows keep their evidence, only the status changes.
+ */
+export async function pruneReviewQueue(
+  db: CatalogDb,
+): Promise<{ archived: number; done: boolean }> {
+  const { rows: marker } = await db.query<{ version: number }>(
+    "select version from matcher_state where id = $1",
+    [REVIEW_PRUNE_ID],
+  );
+  if ((marker[0]?.version ?? 0) >= MATCHER_VERSION) return { archived: 0, done: true };
+  const { rows: state } = await db.query<{ report: { started_at?: string } | null }>(
+    "select report from matcher_state where id = 'catalog'",
+  );
+  const startedAt = state[0]?.report?.started_at ?? null;
+  const archived = await db.query(
+    `with stale as (
+       select r.id
+         from review_queue r
+         left join products p on p.id = r.product_id
+         left join products c on c.id = r.candidate_product_id
+        where r.status = 'pending'
+          and (p.id is null or p.status <> 'active'
+               or (r.candidate_product_id is not null
+                   and (c.id is null or c.status <> 'active'))
+               or r.product_id = r.candidate_product_id
+               or ($1::timestamptz is not null and r.created_at < $1::timestamptz))
+     )
+     update review_queue r
+        set status = 'rejected', decided_by = 'matcher-version', decided_at = now()
+       from stale
+      where r.id = stale.id
+     returning 1`,
+    [startedAt],
+  );
+  await db.query(
+    `insert into matcher_state (id, version, ran_at, report)
+     values ($1, $2, now(), $3::jsonb)
+     on conflict (id) do update
+       set version = excluded.version, ran_at = now(), report = excluded.report`,
+    [REVIEW_PRUNE_ID, MATCHER_VERSION, JSON.stringify({ archived: archived.rows.length, started_at: startedAt })],
+  );
+  return { archived: archived.rows.length, done: true };
 }
