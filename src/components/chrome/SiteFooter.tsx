@@ -5,6 +5,7 @@ import BrandLockup from "@/components/chrome/BrandLockup";
 import InstallApp from "@/components/chrome/InstallApp";
 import { shopperCopy } from "@/lib/shopper-copy";
 import { getStrings, type Locale } from "@/lib/i18n";
+import { COMPARE_ENABLED } from "@/lib/features";
 import type { Theme } from "@/lib/theme";
 
 /**
@@ -36,7 +37,7 @@ export default function SiteFooter({
       { href: "/deals", label: t.navDeals },
       { href: "/price-drops", label: t.footerPriceDrops },
       { href: "/wishlist", label: shop.navWishlist },
-      { href: "/compare", label: shop.navCompare },
+      ...(COMPARE_ENABLED ? [{ href: "/compare", label: shop.navCompare }] : []),
     ] },
     { heading: t.colophonCompany, items: [
       { href: "/about", label: t.footerAbout },
