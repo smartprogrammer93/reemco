@@ -51,12 +51,12 @@ export const STRONG_CLASSES: readonly ClassRule[] = [
   {
     slug: "kitchen-appliances",
     pattern: /\b(mixers?|hand mixers?|stand mixers?|kitchen machines?|blenders?|kettles?|toasters?|coffee machines?|coffee makers?|coffee brewers?|brewers?|espresso machines?|rice cookers?|pressure cookers?|slow cookers?|sandwich makers?|juicers?|food processors?|grinders?|mincers?|choppers?|slicers?|microwaves?|ovens?|stoves?|cookers?|induction cookers?|ice makers?|electric fryers?)\b|خلاط|فرن|ميكروويف/i,
-    exclude: /\b(liners?|oven (?:dish|dishes|tray|trays|pan|pans|glove|gloves|mitt|mitts)|kettle chips|papers?|make-a-cake|toy|play|lego|wooden|melissa|doug)\b/i,
+    exclude: /\b(liners?|oven (?:dish|dishes|tray|trays|pan|pans|glove|gloves|mitt|mitts)|dutch ovens?|spice blends?|spices?|seasoning|salt|pepper|kettle chips|papers?|make-a-cake|toy|play|lego|wooden|melissa|doug)\b/i,
   },
   {
     slug: "vacuums-cleaning",
     pattern: /\b(vacuum cleaners?|vacuums?|robovacs?|robot vacuums?|steam mops?|carpet cleaners?|pressure washers?|power washers?)\b|مكنسة/i,
-    exclude: /\b(cleaner tablets?|bags?|filters?|detergents?)\b/i,
+    exclude: /\b(cleaner tablets?|bags?|filters?|detergents?|vacuum flasks?|vacuum bottles?|vacuum containers?)\b/i,
   },
   {
     slug: "appliances",
@@ -69,7 +69,7 @@ export const STRONG_CLASSES: readonly ClassRule[] = [
   },
   {
     slug: "tablets",
-    pattern: /\b(ipads?|tablets?|galaxy tabs?|matepads?|tab [a-z]?\d+|tab|pencil tips?|apple pencil)\b|تابلت/i,
+    pattern: /\b(ipads?|tablets?|galaxy tabs?|matepads?|tab [a-z]?\d+|tab|pencil tips?|apple pencil|stylus|styluses?)\b|تابلت/i,
     exclude: /\b(medicine tablets?|vitamin tablets?|tablet cases?|tablet covers?|tablet holders?)\b/i,
   },
   {
@@ -111,6 +111,11 @@ export const STRONG_CLASSES: readonly ClassRule[] = [
     exclude: /\b(camera lens(es)?|lens protectors?|camera bags?|camera design|camera straps?|contact lens(es)?|monthly|daily|colou?red|toric|cosmetic lens(es)?|cases?|covers?)\b/i,
   },
   {
+    slug: "bags",
+    pattern: /\b(backpacks?|school bags?|laptop bags?|laptop sleeves?|handbags?|purses?|clutches?|totes?|duffels?|luggage|suitcases?|wallets?)\b/i,
+    exclude: /\b(camera bags?|golf bags?|sleeping bags?|luggage scales?|weighing scales?|ride ?on|ride-on)\b/i,
+  },
+  {
     slug: "fragrance",
     pattern: /\b(edt|edp|eau de parfum|eau de toilette|eau de toillete|parfum|parfums|cologne|colognes?|perfumes?|fragrances?|body mists?|all over sprays?|deodorants?)\b|عطر/i,
     exclude: /\b(home fragrances?|home scents?|room sprays?|diffusers?|air fresheners?)\b/i,
@@ -122,15 +127,17 @@ export const STRONG_CLASSES: readonly ClassRule[] = [
   },
   {
     slug: "skincare",
-    pattern: /\b(sunscreen|sun cream|spf ?\d*\+?|moisturi[sz]ers?|moisturising|serums?|cleansers?|toners?|face wash|face masks?|face cream|night cream|day cream|eye cream|essence|peeling pads?)\b/i,
+    pattern: /\b(sunscreen|sun cream|sun protection|sun fluid|spf ?\d*\+?|moisturi[sz]ers?|moisturising|serums?|cleansers?|toners?|face wash|face masks?|face cream|night cream|day cream|eye cream|essence|peeling pads?)\b/i,
+    exclude: /\b(hair serums?|hair oils?|hair masks?)\b/i,
   },
   {
     slug: "makeup",
-    pattern: /\b(lipsticks?|lip gloss|lip glazes?|lip glaze oil|lip liners?|lip pencils?|mascara|foundation|eyeshadow|eye shadows?|eyeliner|kohl|blush|concealer|highlighter|makeup|make-up|palettes?)\b|مكياج/i,
+    pattern: /\b(lipsticks?|lip gloss|lip glazes?|lip glaze oil|lip oils?|lip balms?|lip colou?rs?|nail polish|nail polish removers?|lip liners?|lip pencils?|mascara|foundation|eyeshadow|eye shadows?|eyeliner|kohl|blush|concealer|highlighter|makeup|make-up|palettes?)\b|مكياج/i,
+    exclude: /\b(highlighter pens?|stick pens?|pen highlighters?|nail polish removers? spray)\b/i,
   },
   {
     slug: "personal-care",
-    pattern: /\b(toothpaste|toothbrush(?:es)?|mouthwash|deodorants?|antiperspirants?|hand wash|hand soap|body wash|shower gels?|bar soaps?|soaps?|razors?|shaving|sanitary pads?|sanitary napkins?|sanitary towels?|panty liners?|tampons?|maxi pads?|baby wipes|wet wipes|body butters?|body lotions?|massagers?|massage guns?)\b/i,
+    pattern: /\b(toothpaste|toothbrush(?:es)?|mouthwash|deodorants?|antiperspirants?|hand wash|hand soap|body wash|shower gels?|bar soaps?|soaps?|razors?|shaving|sanitary pads?|sanitary napkins?|sanitary towels?|panty liners?|tampons?|maxi pads?|feminine napkins?|baby wipes|wet wipes|contact lenses?|body butters?|body lotions?|massagers?|massage guns?)\b/i,
     exclude: /\b(soap dispensers?|soap dishes?|toothbrush holders?|tissue boxes?)\b/i,
   },
   {
@@ -143,17 +150,27 @@ export const STRONG_CLASSES: readonly ClassRule[] = [
     pattern: /\b(diapers?|nappies|baby wipes|infant formula|baby formula|follow.?on formula|growing up formula|toddler milk|breast pumps?|baby bottles?|pacifiers?|soothers?|teethers?|teats?|nursing pads?|baby monitors?|strollers?|pushchairs?|car seats?|high chairs?|playpens?)\b|حفاض|رضاعة/i,
   },
   {
+    slug: "sports",
+    pattern: /\b(treadmills?|steppers?|stair steppers?|exercise bikes?|dumbbells?|yoga mats?|fitness|gym|trampolines?|rowing machines?|ellipticals?)\b/i,
+  },
+  {
     slug: "toys-games",
     pattern: /\b(lego|nerf|dolls?|puzzles?|board games?|action figures?|figures?|plush|soft toys?|toys?|barbie|funko|playmobil|hot wheels|blasters?|building blocks?|play sets?|guns?|soft bullets?|dart guns?|balloons?|role ?play|pretend play|wooden toys?|toy kitchen|make-a-cake|monopoly|chess|drawing boards?|science kits?)\b/i,
   },
   {
     slug: "vitamins-supplements",
     pattern: /\b(vitamins?|supplements?|multivitamins?|probiotics?|omega 3|fish oil|collagen|mct oil|glucosamine|calcium|magnesium|zinc|b-complex|biotin|coenzyme|coq10)\b/i,
+    exclude: /\b(hair|shampoo|conditioners?|leave-in|cleansers?|face wash|toners?|serums?|lotions?|creams?|masks?|shower|body wash|soaps?|toast|bread|bakery|fortified|protein bars?|bars?|spray paints?|primer|paint|retinol|bi-phase)\b/i,
   },
   {
     slug: "stationery-books",
     pattern: /\b(stationery|pens?|pencils?|notebooks?|notepads?|journals?|markers?|crayons?|erasers?|sharpeners?|rulers?|sticky notes?|stickers?|sticker rolls?|vinyl stickers?|acrylic paint|paint markers?|colour pencils?|books?|magazines?)\b/i,
     exclude: /\b(brow pencils?|lip pencils?|lip liners?|eye pencils?|eyeliner pencils?|pencil liners?|pencil brushes?|pencil tips?)\b/i,
+  },
+  {
+    slug: "grocery",
+    pattern: /\b(apples?|bananas?|oranges?|grapes?|mangoes?|strawberries?|blueberries?)\b/i,
+    exclude: /\b(apple watch|apple tv|apple pencil|apple airtag|apple macbook|apple iphone|apple ipad|apple airpods|apple vision|apple magic|apple homepod)\b/i,
   },
   {
     slug: "pets",
