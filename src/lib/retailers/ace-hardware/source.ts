@@ -76,12 +76,27 @@ export const aceHardwareSource: RetailerSource = {
     const home = await readHome(ctx);
     let token = home.token;
     const categories = home.categories;
-    ctx.log("ace-hardware: category nav parsed", { categories: categories.length });
+    // A restart resumes at the category page an earlier attempt reached; the
+    // cursor is `{ category, page }`. An unknown category starts the walk over.
+    const saved = ctx.cursor as { category?: unknown; page?: unknown } | undefined;
+    const savedCategory = typeof saved?.category === "string" ? saved.category : null;
+    const savedPage =
+      typeof saved?.page === "number" && Number.isFinite(saved.page) && saved.page >= 1
+        ? Math.floor(saved.page)
+        : 1;
+    const startIndex = savedCategory ? Math.max(0, categories.indexOf(savedCategory)) : 0;
+    ctx.log("ace-hardware: category nav parsed", {
+      categories: categories.length,
+      resume: savedCategory,
+      page: savedPage,
+    });
 
     const seen = new Set<string>();
-    for (const slug of categories) {
+    for (let index = startIndex; index < categories.length; index += 1) {
+      const slug = categories[index]!;
+      const firstPage = index === startIndex ? savedPage : 1;
       let yielded = 0;
-      for (let page = 1; page <= MAX_PAGES_PER_CATEGORY; page += 1) {
+      for (let page = firstPage; page <= MAX_PAGES_PER_CATEGORY; page += 1) {
         let response = await readFilter(ctx, slug, page, token);
         if (response.status === 419) {
           // The CSRF token expired; read the storefront once more and retry.
@@ -91,13 +106,18 @@ export const aceHardwareSource: RetailerSource = {
         if (!response.ok) throw new Error(`ACE category ${slug} answered HTTP ${response.status}`);
         const payload = await response.json();
         const items = parseAceFilter(payload, { fetchedAt: ctx.now(), categorySlug: slug });
-        if (items.length === 0) break;
+        if (items.length === 0) {
+          await ctx.saveCursor?.({ category: slug, page: page + 1 });
+          break;
+        }
         yielded += items.length;
         for (const item of items) {
           if (seen.has(item.externalId)) continue;
           seen.add(item.externalId);
           yield item;
         }
+        // The page's items are stored; a restart resumes at the next page.
+        await ctx.saveCursor?.({ category: slug, page: page + 1 });
         if (page >= aceLastPage(payload)) break;
       }
       ctx.log("ace-hardware: category parsed", { category: slug, items: yielded });

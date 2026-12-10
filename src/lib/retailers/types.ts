@@ -98,6 +98,13 @@ export interface ProductRef {
   sourceUrl: string;
 }
 
+/**
+ * A saved listing position (category + page, offset, or the last external id).
+ * The shape belongs to the source that wrote it; the worker stores it opaquely
+ * on the job row and hands it back to a resumed attempt.
+ */
+export type IngestCursor = Record<string, unknown>;
+
 /** Counters and logging handed to an ingester. The worker owns persistence. */
 export interface IngestContext {
   /**
@@ -108,6 +115,18 @@ export interface IngestContext {
   now(): Date;
   log(message: string, data?: Record<string, unknown>): void;
   signal?: AbortSignal;
+  /**
+   * The position an interrupted attempt of this job saved, if any. A source
+   * that pages a listing starts from it instead of the first page. Undefined
+   * on a fresh sweep.
+   */
+  cursor?: IngestCursor;
+  /**
+   * Persist the position after a page's items are stored. The worker writes it
+   * on the job row, so a deploy restart resumes at that page instead of
+   * re-reading the listing. Only sources that page call it.
+   */
+  saveCursor?(cursor: IngestCursor): Promise<void>;
   /**
    * Whether an earlier attempt of this same resumed sweep already stored
    * `externalId`. Only a resumed sweep sets it; a fresh daily sweep has no

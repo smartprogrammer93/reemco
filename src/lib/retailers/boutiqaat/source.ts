@@ -70,15 +70,39 @@ export const boutiqaatSource: RetailerSource = {
   policy: {},
 
   async *listProducts(ctx: IngestContext): AsyncIterable<RawProduct> {
+    // A restart resumes at the gender/category page an earlier attempt reached;
+    // the cursor is `{ gender, category, page }`.
+    const saved = ctx.cursor as { gender?: unknown; category?: unknown; page?: unknown } | undefined;
+    const savedGender = typeof saved?.gender === "string" ? saved.gender : null;
+    const savedCategory = typeof saved?.category === "string" ? saved.category : null;
+    const savedPage =
+      typeof saved?.page === "number" && Number.isFinite(saved.page) && saved.page >= 1
+        ? Math.floor(saved.page)
+        : 1;
+    const startGender = savedGender ? Math.max(0, GENDERS.indexOf(savedGender as (typeof GENDERS)[number])) : 0;
+
     const seen = new Set<string>();
-    for (const gender of GENDERS) {
+    for (let genderIndex = startGender; genderIndex < GENDERS.length; genderIndex += 1) {
+      const gender = GENDERS[genderIndex]!;
       const sitemapUrl = `${BASE_URL}/en-kw/${gender}/categories.xml`;
       const xml = await readPage(ctx, sitemapUrl);
       const categories = parseBoutiqaatCategories(xml);
-      ctx.log("boutiqaat: category sitemap parsed", { gender, categories: categories.length });
-      for (const category of categories) {
-        let page = 1;
-        let totalPages = 1;
+      const resumeIndex = genderIndex === startGender && savedCategory ? categories.indexOf(savedCategory) : -1;
+      ctx.log("boutiqaat: category sitemap parsed", {
+        gender,
+        categories: categories.length,
+        resume: resumeIndex >= 0 ? savedCategory : null,
+        page: resumeIndex >= 0 ? savedPage : 1,
+      });
+      for (let categoryIndex = 0; categoryIndex < categories.length; categoryIndex += 1) {
+        const category = categories[categoryIndex]!;
+        // Categories before the saved one were already walked by the earlier
+        // attempt; only the saved category resumes mid-pagination.
+        if (resumeIndex >= 0 && categoryIndex < resumeIndex) continue;
+        let page = resumeIndex >= 0 && categoryIndex === resumeIndex ? savedPage : 1;
+        // A resumed page has no known page count yet; the cap bounds the walk
+        // until the first page fetch reports the real total.
+        let totalPages = MAX_PAGES_PER_CATEGORY;
         while (page <= totalPages && page <= MAX_PAGES_PER_CATEGORY) {
           const html = await readPage(ctx, requestUrl(category, `limit=${PAGE_SIZE}&page=${page}`));
           const payload = boutiqaatNextData(html);
@@ -90,6 +114,8 @@ export const boutiqaatSource: RetailerSource = {
             seen.add(item.externalId);
             yield item;
           }
+          // The page's items are stored; a restart resumes at the next page.
+          await ctx.saveCursor?.({ gender, category, page: page + 1 });
           page += 1;
         }
       }
