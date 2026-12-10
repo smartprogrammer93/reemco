@@ -137,12 +137,12 @@ export const STRONG_CLASSES: readonly ClassRule[] = [
   },
   {
     slug: "makeup",
-    pattern: /\b(lipsticks?|lip gloss|lip glazes?|lip glaze oil|lip oils?|lip balms?|lip colou?rs?|nail polish|nail polish removers?|lip liners?|lip pencils?|mascara|foundation|eyeshadow|eye shadows?|eyeliner|kohl|blush|concealer|highlighter|makeup|make-up|palettes?)\b|مكياج/i,
+    pattern: /\b(lipsticks?|lip gloss|lip glazes?|lip glaze oil|lip oils?|lip balms?|lip colou?rs?|nail polish|nail polish removers?|bronzers?|kajal|lip liners?|lip pencils?|mascara|foundation|eyeshadow|eye shadows?|eyeliner|kohl|blush|concealer|highlighter|makeup|make-up|palettes?)\b|مكياج/i,
     exclude: /\b(highlighter pens?|stick pens?|pen highlighters?|nail polish removers? spray)\b/i,
   },
   {
     slug: "personal-care",
-    pattern: /\b(toothpaste|toothbrush(?:es)?|mouthwash|deodorants?|antiperspirants?|hand wash|hand soap|body wash|shower gels?|bar soaps?|soaps?|razors?|shaving|sanitary pads?|sanitary napkins?|sanitary towels?|panty liners?|tampons?|maxi pads?|feminine napkins?|baby wipes|wet wipes|contact lenses?|body butters?|body lotions?|body milks?|body creams?|bath bombs?|bath salts?|blemish extractors?|massagers?|massage guns?)\b/i,
+    pattern: /\b(toothpaste|toothbrush(?:es)?|mouthwash|deodorants?|antiperspirants?|hand wash|hand soap|body wash|shower gels?|bar soaps?|soaps?|razors?|shaving|sanitary pads?|sanitary napkins?|sanitary towels?|panty liners?|tampons?|maxi pads?|feminine napkins?|baby wipes|wet wipes|contact lenses?|body butters?|body lotions?|body milks?|body creams?|bath bombs?|bath salts?|blemish extractors?|manicure|pedicure|mani|pedi|massagers?|massage guns?)\b/i,
     exclude: /\b(soap dispensers?|soap dishes?|toothbrush holders?|tissue boxes?)\b/i,
   },
   {
@@ -173,7 +173,7 @@ export const STRONG_CLASSES: readonly ClassRule[] = [
   {
     slug: "vitamins-supplements",
     pattern: /\b(vitamins?|supplements?|multivitamins?|probiotics?|omega 3|fish oil|collagen|mct oil|glucosamine|calcium|magnesium|zinc|b-complex|biotin|coenzyme|coq10)\b/i,
-    exclude: /\b(hair|shampoo|conditioners?|leave-in|cleansers?|face wash|toners?|serums?|lotions?|creams?|masks?|shower|body wash|soaps?|toast|bread|bakery|fortified|protein bars?|bars?|spray paints?|primer|paint|retinol|bi-phase)\b/i,
+    exclude: /\b(hair|shampoo|conditioners?|leave-in|cleansers?|cleansing|face wash|foaming wash|toners?|micellar|serums?|lotions?|creams?|masks?|balms?|shower|body wash|soaps?|facial|nozzles?|wands?|toast|bread|bakery|fortified|protein bars?|bars?|spray paints?|primer|paint|retinol|bi-phase)\b/i,
   },
   {
     slug: "stationery-books",
