@@ -27,6 +27,9 @@ const en = {
   specCategory: "Category",
 
   bestTotal: "Best total price",
+  /** A product whose only painted offer is out of stock has no "best" price to
+   *  lead with — the figure is the last one we saw. */
+  bestTotalLastSeen: "Last seen price",
   bestTotalBadge: "Best total",
   bestStore: "at {x}",
   deliveryLabel: "Delivery",
@@ -113,6 +116,7 @@ const ar: Shape = {
   specCategory: "الفئة",
 
   bestTotal: "أفضل سعر إجمالي",
+  bestTotalLastSeen: "آخر سعر معروف",
   bestTotalBadge: "أفضل إجمالي",
   bestStore: "في {x}",
   deliveryLabel: "التوصيل",

@@ -19,14 +19,15 @@ describe("REEA-1647 price-drop navigation", () => {
     expect(footer).not.toContain("results?q=price%20drop");
   });
 
-  it("serves both deals routes from the one validated view", () => {
+  it("serves the one price-drops page and redirects /deals to it", () => {
     const listing = read("src/app/price-drops/page.tsx");
-    const deals = read("src/app/deals/page.tsx");
-    for (const page of [listing, deals]) {
-      expect(page).toContain("DealsPageView");
-      expect(page).not.toContain("results?q=price%20drop");
-    }
+    expect(listing).toContain("DealsPageView");
+    expect(listing).not.toContain("results?q=price%20drop");
     expect(listing).toContain('route="/price-drops"');
-    expect(deals).toContain('route="/deals"');
+    // One address, one document: /deals answers a permanent redirect.
+    const proxy = read("src/proxy.ts");
+    expect(proxy).toContain("function dealsRedirect");
+    expect(proxy).toContain("/deals");
+    expect(proxy).toContain("308");
   });
 });

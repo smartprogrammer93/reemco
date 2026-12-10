@@ -232,9 +232,8 @@ describe("REEA-1714 AC4 — the tag never enters the canonical URL class", () =>
         probe: "human",
       }),
     ).toBe("?q=iphone&market=sa&stock=all");
-    expect(canonicalPdpSearch({ market: "sa", probe: "human" })).toBe(
-      "?market=sa",
-    );
+    // Kuwait-only PDP: no market param, and never the probe tag.
+    expect(canonicalPdpSearch()).toBe("");
   });
 
   it("the hreflang/canonical pair carries the canonical search, never probe", () => {

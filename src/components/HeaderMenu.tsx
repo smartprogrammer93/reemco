@@ -109,8 +109,7 @@ export default function HeaderMenu({ locale, switchHref, initialTheme = null }: 
 
   const links = [
     { href: "/#departments", label: t.navCategories },
-    { href: "/deals", label: t.navDeals },
-    { href: "/price-drops", label: t.footerPriceDrops },
+    { href: "/price-drops", label: t.navDeals },
     { href: "/wishlist", label: shopperCopy(loc).navWishlist },
     ...(COMPARE_ENABLED ? [{ href: "/compare", label: shopperCopy(loc).navCompare }] : []),
     { href: "/about", label: t.menuHowCompare },

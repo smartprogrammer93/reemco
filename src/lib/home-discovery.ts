@@ -148,8 +148,8 @@ export function categoryOfTitle(title: string): string | null {
   return null;
 }
 
-function productHref(productId: string): string {
-  return `/product/${encodeURIComponent(productId)}`;
+function productHref(product: { productId: string; slug?: string }): string {
+  return `/product/${encodeURIComponent(product.slug ?? product.productId)}`;
 }
 
 function coverageRank(merchant: string): number {
@@ -286,7 +286,7 @@ function buildPriceDrops(
           ...(offer.collectedAtEpochMs != null
             ? { checkedAtEpochMs: offer.collectedAtEpochMs }
             : {}),
-          href: productHref(product.productId),
+          href: productHref(product),
         };
         const current = bestByProduct.get(product.productId);
         if (

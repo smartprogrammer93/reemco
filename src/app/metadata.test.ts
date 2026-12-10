@@ -6,11 +6,7 @@ import { generateMetadata as resultsMetadata } from "@/app/results/page";
 import { generateMetadata as searchMetadata } from "@/app/search/page";
 import * as robotsModule from "@/app/robots";
 import * as sitemapShardModule from "@/app/sitemap/[shard]/route";
-import {
-  SITEMAP_QUERY_SEEDS,
-  queriesWithResults,
-  selectSitemapQueries,
-} from "@/lib/sitemap-queries";
+import { queriesWithResults, selectSitemapQueries } from "@/lib/sitemap-queries";
 import type { FunnelEvent } from "@/lib/events";
 
 // REEA-1192 / REEA-1211 — the sitemap now runs each catalog identity's own
@@ -48,7 +44,15 @@ describe("robots route handler (/robots.txt)", () => {
     // AI crawlers are disallowed the live search/API surfaces only.
     const ai = rules.find((r) => r.userAgent === "GPTBot");
     expect(ai).toBeDefined();
-    expect(ai!.disallow).toEqual(["/results", "/ar/results", "/search", "/api/", "/admin"]);
+    expect(ai!.disallow).toEqual([
+      "/results",
+      "/ar/results",
+      "/search",
+      "/ar/search",
+      "/api/",
+      "/ar/api/",
+      "/admin",
+    ]);
     expect(out.sitemap).toBe("https://ns539626.ip-144-217-72.net/sitemap.xml");
   });
 });
@@ -62,26 +66,19 @@ describe("sitemap shard handler (/sitemap/<shard>.xml)", () => {
     return [...xml.matchAll(/<loc>([^<]+)<\/loc>/g)].map((match) => match[1]);
   }
 
-  it("lists the core pages and ≥10 query URLs as absolute URLs", async () => {
+  it("lists the core pages as absolute URLs and no search URLs", async () => {
     const urls = await locs();
     expect(urls).toContain("https://ns539626.ip-144-217-72.net/");
     expect(urls).toContain("https://ns539626.ip-144-217-72.net/about");
     expect(urls).toContain("https://ns539626.ip-144-217-72.net/privacy");
     expect(urls).toContain("https://ns539626.ip-144-217-72.net/contact");
-    // The long-tail query set is at least ten URLs.
-    expect(urls.filter((u) => /^https:\/\/ns539626\.ip-144-217-72\.net\/results\?q=\S/.test(u)).length)
-      .toBeGreaterThanOrEqual(10);
-    // /search?q= is the duplicate address; only /results?q= is listed.
+    expect(urls).toContain("https://ns539626.ip-144-217-72.net/price-drops");
+    // /results answers noindex,follow, so its query URLs stay out of the
+    // sitemap entirely (they were 12 of the 39 entries).
+    expect(urls.some((u) => u.includes("/results?q="))).toBe(false);
     expect(urls.some((u) => u.includes("/search?q="))).toBe(false);
     // Every entry is absolute — relative URLs break XML sitemap validation.
     expect(urls.every((u) => /^https:\/\//.test(u))).toBe(true);
-    // The curated preset pills are always present, even when the funnel store
-    // is empty (the QA anchor queries).
-    for (const query of SITEMAP_QUERY_SEEDS.slice(0, 3)) {
-      expect(urls).toContain(
-        `https://ns539626.ip-144-217-72.net/results?q=${encodeURIComponent(query)}`,
-      );
-    }
   });
 
   it("lists every department and its category pages, not the retired /c/ paths", async () => {
@@ -107,8 +104,9 @@ describe("results canonical shape (REEA-1168 AC-3)", () => {
     expect(meta.alternates?.canonical).toBe(
       "https://ns539626.ip-144-217-72.net/results?q=iphone%2017%20pro",
     );
-    // No noindex on an indexable query surface.
-    expect(meta.robots).toBeUndefined();
+    // Every query is its own URL, so /results answers noindex,follow and the
+    // sitemap no longer submits it.
+    expect(meta.robots).toMatchObject({ index: false, follow: true });
   });
 
   it("the /search duplicate points its canonical at /results?q=", async () => {

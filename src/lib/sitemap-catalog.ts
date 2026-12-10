@@ -140,9 +140,42 @@ export function buildProductSitemapEntry(
   };
 }
 
+/** A category that currently holds a shopper-visible product, with the
+ *  department root that owns it: the pages shard submits the same
+ *  `/d/<dept>/<category>` address the department page links to. */
+export interface SitemapBrowseCategory {
+  slug: string;
+  departmentSlug: string;
+}
+
+/** The content date the static trust pages last changed. A crawler learns to
+ *  ignore a `lastmod` that is just the request time, so these entries carry a
+ *  fixed date that is bumped with the copy — never `new Date()` per request. */
+export const STATIC_PAGES_LASTMOD = "2026-12-10T00:00:00.000Z";
+
+/** Categories with at least one active product the catalog can paint a price
+ *  row for. Reads the same `product_stats` shelf the department page counts
+ *  from, so the sitemap cannot advertise an empty category page. */
+export async function readSitemapBrowseCategories(
+  db: CatalogDb,
+): Promise<SitemapBrowseCategory[]> {
+  const { rows } = await db.query<{ slug: string; department_slug: string }>(
+    `select c.slug, parent.slug as department_slug
+       from products p
+       join categories c on c.id = p.category_id
+       join categories parent on parent.id = c.parent_id and parent.parent_id is null
+       join product_stats s on s.product_id = p.id
+      where p.status = 'active'
+        and c.id <> p.department_id
+        and s.fresh_offer_count > 0
+      group by c.slug, parent.slug
+      order by c.slug asc`,
+  );
+  return rows.map((row) => ({ slug: row.slug, departmentSlug: row.department_slug }));
+}
+
 export interface PagesSitemapArgs {
   origin: string;
-  now: Date;
   /** Category surfaces from the ONE registry (`CATEGORY_SURFACES`). */
   categories: readonly { slug: string; href: string }[];
   /** Department pages and their category pages, from the ONE department tree. */
@@ -151,15 +184,20 @@ export interface PagesSitemapArgs {
     href: string;
     categories: readonly { slug: string; href: string }[];
   }[];
-  /** Indexable query strings (curated seeds + recent trending tail). */
-  queries: readonly string[];
+  /** Catalog categories that currently hold products, beyond the static tree. */
+  browseCategories?: readonly SitemapBrowseCategory[];
+  /** Store slugs whose store page lists products. */
+  stores?: readonly string[];
 }
 
-/** The static surfaces a crawler should know: the core pages, every live
- *  category landing page and the query URLs that render results. */
+/** The static surfaces a crawler should know: the core pages, every populated
+ *  department/category landing page and every populated store page. Search
+ *  result pages are deliberately absent: `/results` is `noindex` (any query
+ *  would otherwise mint an indexable page) and its URLs stay out of the
+ *  sitemap. */
 export function buildPagesSitemapEntries(args: PagesSitemapArgs): SitemapEntry[] {
   const origin = args.origin.replace(/\/$/, "");
-  const now = args.now.toISOString();
+  const now = STATIC_PAGES_LASTMOD;
   const core = [
     { path: "/", changefreq: "weekly" as const, priority: 1 },
     { path: "/about", changefreq: "monthly" as const, priority: 0.6 },
@@ -207,19 +245,30 @@ export function buildPagesSitemapEntries(args: PagesSitemapArgs): SitemapEntry[]
       alternates: localeAlternates(url),
     });
   }
-  const seen = new Set<string>();
-  for (const query of args.queries) {
-    const trimmed = query.trim();
-    if (trimmed === "") continue;
-    const key = trimmed.toLowerCase();
-    if (seen.has(key)) continue;
-    seen.add(key);
-    const url = `${origin}/results?q=${encodeURIComponent(trimmed)}`;
+  // One entry per address: the static tree and the catalog read overlap on the
+  // categories the registry already serves.
+  const seen = new Set(entries.map((entry) => entry.loc));
+  for (const category of args.browseCategories ?? []) {
+    const url = `${origin}/d/${encodeURIComponent(category.departmentSlug)}/${encodeURIComponent(category.slug)}`;
+    if (seen.has(url)) continue;
+    seen.add(url);
     entries.push({
       loc: url,
       lastmod: now,
       changefreq: "daily",
       priority: 0.9,
+      alternates: localeAlternates(url),
+    });
+  }
+  for (const slug of args.stores ?? []) {
+    const url = `${origin}/store/${encodeURIComponent(slug)}`;
+    if (seen.has(url)) continue;
+    seen.add(url);
+    entries.push({
+      loc: url,
+      lastmod: now,
+      changefreq: "daily",
+      priority: 0.85,
       alternates: localeAlternates(url),
     });
   }

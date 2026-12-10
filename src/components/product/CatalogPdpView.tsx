@@ -137,7 +137,7 @@ function Buybox({
   return (
     <section className="flex flex-col gap-2 rounded-xl border border-line bg-surface p-3 shadow-e1 md:gap-3 md:p-4" aria-labelledby="pdp-buybox">
       <h2 id="pdp-buybox" className="text-[12.5px] font-semibold text-ink-subtle">
-        {copy.bestTotal}
+        {best.inStock ? copy.bestTotal : copy.bestTotalLastSeen}
       </h2>
       <bdi dir="ltr" className="numeric text-[32px] font-bold leading-none text-ink">
         {formatKwd(Number(best.totalKwd), locale)}

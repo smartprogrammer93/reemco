@@ -36,8 +36,8 @@ describe("HeaderMenu (REEA-1357)", () => {
 
     const hrefs = [...dialog.querySelectorAll("a")].map((a) => a.getAttribute("href"));
     expect(hrefs).toContain("/#departments"); // Categories
-    expect(hrefs).toContain("/deals"); // Deals
-    expect(hrefs).toContain("/price-drops"); // Price drops
+    expect(hrefs).toContain("/price-drops"); // Deals
+    expect(hrefs).not.toContain("/deals"); // the retired duplicate address
     expect(hrefs.filter((h) => h === "/about")).toHaveLength(2); // How we compare + About
     expect(hrefs).toContain("/privacy");
     expect(hrefs).toContain("/contact");
@@ -57,7 +57,7 @@ describe("HeaderMenu (REEA-1357)", () => {
     ]) {
       expect(hrefs).toContain(`/d/${slug}`);
     }
-    expect(hrefs).toHaveLength(COMPARE_ENABLED ? 17 : 16);
+    expect(hrefs).toHaveLength(COMPARE_ENABLED ? 16 : 15);
   });
 
   it("closes on Escape and restores focus to the trigger", () => {

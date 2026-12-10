@@ -191,11 +191,10 @@ describe("REEA-1212 — JSON-LD describes the card's visible offer set", () => {
     expect(nodes[0].offers).toHaveLength(1);
     expect(nodes[0].offers[0].price).toBe(314.9);
     expect(nodes[0].offers[0].validFrom).toBe(staleAt);
-    // The validity window is still derived from the observation stamp; it can
-    // be in the past for a row the page itself labels "Stale".
-    expect(nodes[0].offers[0].priceValidUntil).toBe(
-      new Date(Date.parse(staleAt) + STRUCTURED_DATA_FRESHNESS_MS).toISOString().slice(0, 10),
-    );
+    // A row the page labels "Stale" publishes no priceValidUntil at all: the
+    // observation stamp + 24 h is already in the past, and Google treats an
+    // expired date as an invalid offer.
+    expect(nodes[0].offers[0].priceValidUntil).toBeUndefined();
     expect(nodes[0].description).toContain("starting at 314.9 KWD");
   });
 
@@ -430,14 +429,10 @@ describe("REEA-1168 AC-7 product-page structured data", () => {
         collectedAt: freshAt,
       }),
     ]);
-    expect(node!.aggregateOffer).toEqual({
-      "@type": "AggregateOffer",
-      lowPrice: 314.9,
-      highPrice: 319.9,
-      priceCurrency: "KWD",
-      offerCount: 2,
-      availability: "https://schema.org/InStock",
-    });
+    expect(node!.offers).toHaveLength(2);
+    // The Product node carries the Offer list, not a second aggregate; the
+    // headline price it quotes is the cheapest in-stock row.
+    expect(node!.description).toContain("starting at 314.9 KWD");
   });
 
   it("emits Arabic name/description on an Arabic PDP", () => {
@@ -504,11 +499,13 @@ describe("REEA-1168 AC-7 product-page structured data", () => {
     ]);
     expect(node).not.toBeNull();
     expect(node!.offers).toHaveLength(5);
-    expect(node!.aggregateOffer!.offerCount).toBe(5);
     expect(node!.description).toContain("from 5 stores");
-    // All five are inside the plan's 48 h best-price window.
-    expect(node!.aggregateOffer!.lowPrice).toBe(139.9);
-    expect(node!.aggregateOffer!.availability).toBe("https://schema.org/InStock");
+    // All five are inside the plan's 48 h best-price window, so the headline
+    // is the cheapest in-stock row.
+    expect(node!.description).toContain("starting at 139.9 KWD");
+    expect(node!.offers.every((row) => row.availability === "https://schema.org/InStock")).toBe(
+      true,
+    );
   });
 
   it("keeps an out-of-stock painted row as OutOfStock without letting it set lowPrice", () => {
@@ -530,8 +527,9 @@ describe("REEA-1168 AC-7 product-page structured data", () => {
       }),
     ]);
     expect(node!.offers).toHaveLength(3);
-    expect(node!.aggregateOffer!.offerCount).toBe(3);
-    expect(node!.aggregateOffer!.lowPrice).toBe(139.9);
+    // The out-of-stock row keeps its own price and availability; the headline
+    // is the cheapest in-stock row.
+    expect(node!.description).toContain("starting at 139.9 KWD");
     const out = node!.offers.find((row) => row.seller.name === "Xcite");
     expect(out?.availability).toBe("https://schema.org/OutOfStock");
     expect(out?.price).toBe(129.9);
@@ -551,11 +549,20 @@ describe("REEA-1168 AC-7 product-page structured data", () => {
       }),
     ]);
     expect(node!.offers).toHaveLength(2);
-    expect(node!.aggregateOffer!.offerCount).toBe(2);
-    expect(node!.aggregateOffer!.lowPrice).toBe(139.9);
+    expect(node!.description).toContain("starting at 139.9 KWD");
     expect(node!.offers.find((row) => row.seller.name === "Blink")?.price).toBe(119.9);
     expect(node!.description).toContain("139.9");
     expect(node!.description).not.toContain("119.9");
+  });
+
+  it("never publishes a priceValidUntil date that has already passed", () => {
+    const staleAt = new Date(NOW - 30 * 60 * 60 * 1000).toISOString();
+    const stale = buildPdp([liveOffer({ collectedAt: staleAt })]);
+    expect(stale!.offers[0].priceValidUntil).toBeUndefined();
+    const freshAt = new Date(NOW - 60 * 1000).toISOString();
+    const fresh = buildPdp([liveOffer({ collectedAt: freshAt })]);
+    expect(fresh!.offers[0].priceValidUntil).toBeDefined();
+    expect(Date.parse(fresh!.offers[0].priceValidUntil as string)).toBeGreaterThan(NOW);
   });
 
   it("still emits the painted rows when they are stale or unstamped", () => {
@@ -563,7 +570,7 @@ describe("REEA-1168 AC-7 product-page structured data", () => {
     const stale = buildPdp([liveOffer({ collectedAt: staleAt })]);
     expect(stale).not.toBeNull();
     expect(stale!.offers).toHaveLength(1);
-    expect(stale!.aggregateOffer!.offerCount).toBe(1);
+    expect(stale!.offers).toHaveLength(1);
 
     const unstamped = buildPdp([liveOffer({ collectedAt: "" })]);
     expect(unstamped).not.toBeNull();

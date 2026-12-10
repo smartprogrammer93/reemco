@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { catalogDb } from "@/lib/catalog/db";
 import { DEPARTMENTS } from "@/lib/departments";
-import { readEvents } from "@/lib/event-store";
+import { readServingStores } from "@/lib/catalog/stores-read";
 import { siteOrigin } from "@/lib/site-origin";
 import {
   SITEMAP_PAGES_SHARD,
@@ -13,54 +13,24 @@ import {
   buildUrlsetXml,
   countSitemapProducts,
   productShardIndex,
+  readSitemapBrowseCategories,
   readSitemapProducts,
 } from "@/lib/sitemap-catalog";
-import {
-  SITEMAP_QUERY_SEEDS,
-  queriesWithResults,
-  selectSitemapQueries,
-} from "@/lib/sitemap-queries";
-import { getTrendingChips } from "@/lib/trending-chips";
 
 // The catalog and the serving origin are runtime facts; render per request.
 export const dynamic = "force-dynamic";
 
-/** Upper bound on query URLs: the curated seeds plus the recent top-query
- *  tail, enough long-tail coverage without an unbounded list. */
-const MAX_QUERY_URLS = 20;
-
-/** The `/results?q=` URLs worth submitting: the curated seeds merged with the
- *  last-24 h top queries, minus any query whose latest search returned zero
- *  results (a dead end is not an indexable page). Every read degrades to the
- *  curated seeds instead of failing the shard. */
-async function indexableQueries(nowMs: number): Promise<string[]> {
-  let trending: string[] = [];
-  try {
-    trending = (await getTrendingChips(SITEMAP_QUERY_SEEDS)).map((chip) => chip.query);
-  } catch {
-    trending = [];
-  }
-  let indexable: Set<string> | null = null;
-  try {
-    indexable = queriesWithResults(await readEvents(), nowMs);
-  } catch {
-    indexable = null;
-  }
-  return selectSitemapQueries(SITEMAP_QUERY_SEEDS, trending, indexable).slice(
-    0,
-    MAX_QUERY_URLS,
-  );
-}
-
 /**
  * `/sitemap/<shard>.xml` — one sitemap file.
  *
- * `pages` carries the static surfaces, every live category landing page and
- * the indexable query URLs. `products-<n>` carries the n-th block of 50,000
- * catalog products, ordered by slug so a shard boundary is stable across
- * requests. An unknown shard name and an out-of-range numeric shard are real
- * 404s; a database failure is a 503
- * so the crawler retries instead of caching an empty inventory.
+ * `pages` carries the static surfaces, every populated department/category
+ * page and every populated store page. Search result pages are deliberately
+ * absent: `/results` answers `noindex`, so submitting its query URLs would
+ * only teach a crawler to discard them. `products-<n>` carries the n-th block
+ * of 50,000 catalog products, ordered by slug so a shard boundary is stable
+ * across requests. An unknown shard name and an out-of-range numeric shard are
+ * real 404s; a database failure is a 503 so the crawler retries instead of
+ * caching an empty inventory.
  */
 export async function GET(
   _request: Request,
@@ -72,14 +42,29 @@ export async function GET(
   const origin = siteOrigin();
 
   if (shard === SITEMAP_PAGES_SHARD) {
+    // Both reads degrade to the static tree instead of failing the shard: a
+    // crawler that gets a 503 for the pages file retries a file it already
+    // has, and the core pages would disappear from the index in the meantime.
+    let browseCategories: Awaited<ReturnType<typeof readSitemapBrowseCategories>> = [];
+    let stores: string[] = [];
+    try {
+      browseCategories = await readSitemapBrowseCategories(catalogDb());
+    } catch {
+      browseCategories = [];
+    }
+    try {
+      stores = (await readServingStores(catalogDb(), new Date())).stores.map((store) => store.slug);
+    } catch {
+      stores = [];
+    }
     const entries = buildPagesSitemapEntries({
       origin,
-      now: new Date(),
       // The canonical browse address is the department-scoped one; /c/<slug>
       // 301s there, so the sitemap submits only /d/<dept>/<category>.
       // Only the categories the browse registry actually serves are submitted:
       // the tree seeds every future child now, and an unserved one renders an
-      // empty page a crawler would keep.
+      // empty page a crawler would keep. The catalog read adds every other
+      // category that holds products today (tablets, cameras, appliances…).
       categories: [],
       departments: DEPARTMENTS.filter((department) => department.tile).map((department) => ({
         slug: department.slug,
@@ -91,7 +76,8 @@ export async function GET(
             href: `/d/${department.slug}/${category.slug}`,
           })),
       })),
-      queries: await indexableQueries(Date.now()),
+      browseCategories,
+      stores,
     });
     return xmlResponse(buildUrlsetXml(entries));
   }

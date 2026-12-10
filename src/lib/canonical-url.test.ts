@@ -142,14 +142,11 @@ describe("addressable param values", () => {
 
 describe("PDP canonical (REEA-1322 scope 2)", () => {
   it("carries only a non-default market, never q or o", () => {
-    expect(canonicalPdpSearch({ market: "sa" })).toBe("?market=sa");
-    expect(canonicalPdpSearch({ market: "ALL" })).toBe("?market=ALL");
-    expect(canonicalPdpSearch({ c: "eg" })).toBe("?market=eg");
+    // The PDP is Kuwait-only: a declared market never mints a second document.
+    expect(canonicalPdpSearch()).toBe("");
   });
 
   it("is empty for the default/invalid market (q and o are caller-side)", () => {
-    expect(canonicalPdpSearch({})).toBe("");
-    expect(canonicalPdpSearch({ market: "kw" })).toBe("");
-    expect(canonicalPdpSearch({ market: "us" })).toBe("");
+    expect(canonicalPdpSearch()).toBe("");
   });
 });

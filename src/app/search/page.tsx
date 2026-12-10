@@ -55,6 +55,10 @@ export async function generateMetadata({
     title: meta.title,
     description: meta.description,
     alternates: { canonical: alternates.canonical, languages: alternates.languages },
+    // Every query is its own URL, so an indexable /results would mint an
+    // unbounded set of thin pages. The page stays crawlable (follow) so the
+    // product links inside it are discovered; the sitemap no longer submits it.
+    robots: { index: false, follow: true },
     ...shareCardMetadata(card),
   };
 }

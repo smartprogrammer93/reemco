@@ -178,28 +178,18 @@ export function canonicalResultsSearch(params: {
 }
 
 /**
- * The `/product/<slug>` canonical search string. Per the PM decision the PDP
- * canonical keeps `q` out (it is provenance for the collection, not identity)
- * and carries only a non-default market when one is explicitly declared.
- * `o=` (clicked-card seed) and `rc_refresh`/`_r` are transient and never enter.
- * REEA-1714 AC4 — `probe` is the URL-borne measurement tag and never enters
- * the PDP canonical either.
+ * The `/product/<slug>` canonical search string.
+ *
+ * The PDP is Kuwait-only: the offers, the price and the store list are the same
+ * document whatever market the address declares. `?market=sa` / `?market=ALL`
+ * used to mint a self-canonical duplicate of a page whose content never
+ * changed, so the PDP canonical is now the bare path.
+ *
+ * `q=` is provenance for the collection, not identity; `o=` (clicked-card
+ * seed) and `rc_refresh`/`_r` are transient; REEA-1714 AC4 — `probe` is the
+ * URL-borne measurement tag. None of them enter the canonical, so the
+ * signature stays for callers that pass the whole request.
  */
-export function canonicalPdpSearch(params: {
-  market?: unknown;
-  c?: unknown;
-  probe?: unknown;
-}): string {
-  const explicitMarket = sanitizeMarket(firstParam(params.market));
-  const legacyMarket = sanitizeMarket(firstParam(params.c));
-  const market = explicitMarket ?? legacyMarket;
-  const value =
-    market === null
-      ? null
-      : market === "ALL"
-        ? "ALL"
-        : market === DEFAULT_RESULTS_MARKET
-          ? null
-          : market.toLowerCase();
-  return value === null ? "" : `?market=${value}`;
+export function canonicalPdpSearch(): string {
+  return "";
 }

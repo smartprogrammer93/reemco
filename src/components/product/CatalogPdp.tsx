@@ -153,6 +153,7 @@ function variantDataOf(
   };
   const structuredProduct: NormalizedProduct = {
     productId: detail.product.id,
+    slug: detail.product.slug,
     title,
     brand: detail.product.brand ?? "",
     ...(image ? { image: proxiedImageSrc(image) ?? image } : {}),

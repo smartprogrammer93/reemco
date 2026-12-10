@@ -45,12 +45,12 @@ export async function generateMetadata({
   searchParams: Promise<{ [key: string]: string | string[] | undefined }>;
 }): Promise<Metadata> {
   const { productId } = await params;
-  const { c, market, probe } = await searchParams;
+  const { c, market } = await searchParams;
   const locale = await resolveRequestLocale();
   const country = resolveResultsMarket(market, c, undefined, undefined);
   const marketLabel = countryLabel(country, locale);
   const strings = getStrings(locale);
-  const canonicalSearch = canonicalPdpSearch({ market, c, probe });
+  const canonicalSearch = canonicalPdpSearch();
   const catalog = await loadCatalogPdp(productId);
   if (catalog) {
     // A legacy live-scrape slug resolves onto the catalog row. Redirect here,

@@ -50,6 +50,7 @@ function normalizedOf(product: CatalogSearchProduct): NormalizedProduct {
   const newest = newestOfferAt(product);
   return {
     productId: product.id,
+    ...(product.slug ? { slug: product.slug } : {}),
     title: product.titleEn,
     ...(product.titleAr ? { titleAr: product.titleAr } : {}),
     ...(product.listingKind !== "new" ? { condition: product.listingKind } : {}),
