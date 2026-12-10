@@ -216,23 +216,28 @@ export function OfferRow({
           />
           <span className="min-w-0 flex-1">
             <span className="flex min-w-0 items-center gap-1.5">
-              <bdi dir="auto" className="truncate text-[13px] font-semibold text-ink">{storeLabel}</bdi>
+              {/* The name keeps its first 7ch; the warranty tag is what
+                  truncates at 360, never "st…". */}
+              <bdi dir="auto" className="min-w-[7ch] flex-1 truncate text-[13px] font-semibold text-ink">{storeLabel}</bdi>
               {best ? (
                 <span className="shrink-0 rounded-xs bg-deal-50 px-1.5 py-0.5 text-[10px] font-semibold text-deal-700 dark:text-deal-600">
                   {t.best}
                 </span>
-              ) : (
+              ) : null}
+            </span>
+            <span className="mt-0.5 flex min-w-0 items-center gap-1 text-[11px] text-ink-subtle">
+              {/* ETA first: when the line has to give way, the fee is the part
+                  that goes, not the delivery time. */}
+              <span className="min-w-0 flex-1 truncate">
+                <bdi>{etaText}</bdi> · {deliveryLine}
+              </span>
+              {!best ? (
                 <span
-                  className={`shrink-0 truncate rounded-xs px-1 py-0.5 text-[10px] font-semibold ${w.cls}`}
+                  className={`max-w-[9ch] shrink-0 truncate rounded-xs px-1 py-0.5 text-[10px] font-semibold ${w.cls}`}
                 >
                   {warrantyLabel}
                 </span>
-              )}
-            </span>
-            <span className="mt-0.5 flex min-w-0 items-center gap-1 text-[11px] text-ink-subtle">
-              <span className="truncate">
-                {deliveryLine} · <bdi>{etaText}</bdi>
-              </span>
+              ) : null}
             </span>
           </span>
           <span className="flex flex-none items-center gap-1">

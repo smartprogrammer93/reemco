@@ -8,10 +8,10 @@ import type { DealsRowView } from "@/lib/deals/view";
 
 /**
  * One validated deal row (docs/specs/deals.md D-07): 96 px art at 375 and
- * 132 px at 1440, title, store, now + was price, the real relative timestamp,
- * the deal-green −% badge, and a separate CTA target. The row body and the
- * CTA are two distinct links (≥44 × 44 px, ≥8 px apart), so tapping the CTA
- * cannot fire the row.
+ * 132 px at 1440, title, store, now + was price, the real relative timestamp
+ * and the deal-green −% badge. The row body is the one link: a separate
+ * "View product" button duplicated the same destination and cost a second
+ * 44 px target on every row.
  *
  * The was-price and the timestamp are server props: this component never
  * reads a clock or formats a locale (React #418 rule). Only the image
@@ -20,11 +20,9 @@ import type { DealsRowView } from "@/lib/deals/view";
 export function DealRow({
   row,
   locale,
-  cta,
 }: {
   row: DealsRowView;
   locale: Locale;
-  cta: string;
 }) {
   const [imgSrc, setImgSrc] = useState(row.imageSrc ?? row.fallbackSrc);
   const storeName = locale === "ar" ? row.store.nameAr ?? row.store.name : row.store.name;
@@ -64,12 +62,6 @@ export function DealRow({
             <span className="rounded-xs bg-deal-50 px-1.5 py-0.5 dark:bg-deal-700/30">{row.badge}</span>
           </span>
         </span>
-      </LocaleLink>
-      <LocaleLink
-        href={row.href}
-        className="inline-flex min-h-11 min-w-11 shrink-0 items-center justify-center rounded-md border border-line-strong bg-surface px-3 text-[12.5px] font-semibold text-ink hover:border-primary hover:text-primary sm:self-center"
-      >
-        {cta}
       </LocaleLink>
     </article>
   );

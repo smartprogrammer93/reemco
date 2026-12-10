@@ -19,7 +19,6 @@ export interface DealsCopy {
   wasLabel: string;
   dropSeen: string;
   dropBadge: string;
-  cta: string;
   validationTitle: string;
   validationBody: string;
   emptyTitle: string;
@@ -40,7 +39,6 @@ const en: DealsCopy = {
   wasLabel: "was",
   dropSeen: "Drop seen {age}",
   dropBadge: "−{pct}\u2009%",
-  cta: "View product",
   validationTitle: "How we validate a drop",
   validationBody:
     "We only show a was-price that we observed ourselves in the last 30 days. A store's own strikethrough is ignored.",
@@ -63,7 +61,6 @@ const ar: DealsCopy = {
   wasLabel: "كان",
   dropSeen: "انخفض السعر {age}",
   dropBadge: "−{pct}\u2009%",
-  cta: "عرض المنتج",
   validationTitle: "كيف نتحقق من الانخفاض",
   validationBody:
     "نعرض فقط سعرًا سابقًا رصدناه بأنفسنا خلال آخر 30 يومًا. شطب المتجر وحده لا يُحتسب.",

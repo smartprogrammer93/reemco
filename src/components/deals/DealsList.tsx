@@ -20,7 +20,6 @@ export function DealsList({
   hasMore,
   endpoint,
   baseHref,
-  cta,
 }: {
   locale: Locale;
   initialRows: DealsRowView[];
@@ -29,7 +28,6 @@ export function DealsList({
   hasMore: boolean;
   endpoint: string;
   baseHref: string;
-  cta: string;
 }) {
   const pager = useInfiniteBatches<DealsRowView>({
     initialItems: initialRows,
@@ -46,7 +44,7 @@ export function DealsList({
     <div className="flex flex-col gap-3">
       <div className="flex flex-col gap-3" data-product-count={pager.items.length}>
         {pager.items.map((row) => (
-          <DealRow key={row.productId} row={row} locale={locale} cta={cta} />
+          <DealRow key={row.productId} row={row} locale={locale} />
         ))}
       </div>
       <LoadMore

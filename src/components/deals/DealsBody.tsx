@@ -96,7 +96,6 @@ export function DealsBody({ view }: { view: DealsView }) {
                 view.locale,
                 dealsHref(view.route, { category: view.activeCategory }),
               )}
-              cta={copy.cta}
             />
           </section>
 
