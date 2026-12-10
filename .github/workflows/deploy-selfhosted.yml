@@ -210,13 +210,14 @@ jobs:
       - name: ${{ matrix.name }}
         run: ${{ matrix.run }}
 
-  deploy:
-    needs: [preflight, checks]
-    # Run after a green gate, a preflight-proven already-gated tree, or an
-    # explicit rollback (checks skipped).
-    if: always() && github.event_name != 'pull_request' && (inputs.rollback_sha != '' || needs.checks.result == 'success' || needs.preflight.outputs.skip_checks == 'true')
+  # REEA-1906 item 3 — build the app and ingest images while the checks run.
+  # A failed check simply means the built image is never deployed; the prune
+  # step below removes it. The rollback path is unchanged: a cached rollback
+  # artifact skips the rebuild and the deploy runs from the cache.
+  build:
+    if: github.event_name != 'pull_request'
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
@@ -232,19 +233,6 @@ jobs:
           echo "sha=$SHA" >> "$GITHUB_OUTPUT"
           if [ -n "${{ inputs.rollback_sha }}" ]; then echo "Deploying $SHA as a ROLLBACK"; else echo "Deploying $SHA as a fresh build"; fi
 
-      # Production dependency audit. The committed lockfile is what the box
-      # builds from, so a high/critical production advisory fails the deploy
-      # before any SSH. Skipped for an explicit rollback (already verified).
-      - name: Production dependency audit gate (0 high/critical)
-        if: github.event_name == 'push' || inputs.rollback_sha == ''
-        run: |
-          set -euo pipefail
-          npm audit --omit=dev --audit-level=high
-
-      # REEA-1061 — refuse to ship a stack whose hardening invariants regressed.
-      - name: Assert compose hardening invariants
-        run: bash infra/scripts/assert-compose-hardening.sh infra/compose.prod.yml
-
       - name: Prepare SSH
         run: |
           set -euo pipefail
@@ -253,11 +241,11 @@ jobs:
           chmod 600 ~/.ssh/id_ed25519
           printf '%s\n' "${{ secrets.DEPLOY_KNOWN_HOSTS }}" > ~/.ssh/known_hosts
           chmod 644 ~/.ssh/known_hosts
-          # The ingest reconcile can legitimately wait out the worker's 300 s
-          # stop grace with no output, and an idle SSH session was reset at
-          # ~4m21s (run 48222550661) with exit 255 after the switch. `Host *`
-          # applies the keepalive to EVERY ssh/scp/rsync this job runs: probe
-          # every 15 s and give up only after 8 unanswered probes.
+          # The ingest reconcile can wait out the worker's 60 s stop grace with
+          # no output, and an idle SSH session was reset at ~4m21s (run
+          # 48222550661) with exit 255 after the switch. `Host *` applies the
+          # keepalive to EVERY ssh/scp/rsync this job runs: probe every 15 s and
+          # give up only after 8 unanswered probes.
           cat > ~/.ssh/config <<'EOF'
           Host *
             ServerAliveInterval 15
@@ -265,18 +253,23 @@ jobs:
             TCPKeepAlive yes
           EOF
           chmod 600 ~/.ssh/config
-          # Prove the keepalive is in effect before any remote command: `ssh -G`
-          # parses the config without connecting, so a deploy through this gate
-          # shows the effective values in its log.
           echo "ssh keepalive (Host *, every ssh/scp/rsync in this job):"
           ssh -G localhost | grep -iE '^(serveraliveinterval|serveralivecountmax|tcpkeepalive) ' || {
             echo "::error::SSH keepalive is not in effect (missing ServerAliveInterval/ServerAliveCountMax)"
             exit 1
           }
 
-      # Ship the versioned config and scripts, then deploy. The host never
-      # accumulates hand edits: /opt/reemco config+scripts are overwritten from
-      # git each run, and /opt/reemco/src is replaced by the exact checkout.
+      # Cheap pre-SSH gates: a vulnerable lockfile or a regressed stack fails
+      # before the first remote command or image build.
+      - name: Production dependency audit gate (0 high/critical)
+        if: github.event_name == 'push' || inputs.rollback_sha == ''
+        run: |
+          set -euo pipefail
+          npm audit --omit=dev --audit-level=high
+
+      - name: Assert compose hardening invariants
+        run: bash infra/scripts/assert-compose-hardening.sh infra/compose.prod.yml
+
       - name: Sync infra to host
         run: |
           set -euo pipefail
@@ -350,6 +343,61 @@ jobs:
             exit 1
           fi
           $SSH "$TARGET" "tail -10 $INGEST_LOG" || true
+
+  deploy:
+    needs: [preflight, checks, build]
+    # Run after a green gate (or a preflight-proven already-gated tree) AND a
+    # successful build, or on an explicit rollback (checks skipped, the cached
+    # artifact reused). A red check means the built image is simply not deployed.
+    if: always() && github.event_name != 'pull_request' && (inputs.rollback_sha != '' || ((needs.checks.result == 'success' || needs.preflight.outputs.skip_checks == 'true') && needs.build.result == 'success'))
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          ref: ${{ inputs.rollback_sha || github.sha }}
+          fetch-depth: 0
+
+      - name: Resolve the tag to deploy
+        id: tag
+        run: |
+          set -euo pipefail
+          SHA="${{ inputs.rollback_sha || github.sha }}"
+          printf '%s' "$SHA" | grep -Eq '^[0-9a-f]{40}$' || { echo "::error::not a commit sha: $SHA"; exit 1; }
+          echo "sha=$SHA" >> "$GITHUB_OUTPUT"
+          if [ -n "${{ inputs.rollback_sha }}" ]; then echo "Deploying $SHA as a ROLLBACK"; else echo "Deploying $SHA as a fresh build"; fi
+
+      # The audit and compose-hardening gates already ran in the build job
+      # before the image was built; this job only switches the served slot.
+      - name: Prepare SSH
+        run: |
+          set -euo pipefail
+          mkdir -p ~/.ssh && chmod 700 ~/.ssh
+          printf '%s\n' "${{ secrets.DEPLOY_SSH_KEY }}" > ~/.ssh/id_ed25519
+          chmod 600 ~/.ssh/id_ed25519
+          printf '%s\n' "${{ secrets.DEPLOY_KNOWN_HOSTS }}" > ~/.ssh/known_hosts
+          chmod 644 ~/.ssh/known_hosts
+          # The ingest reconcile can wait out the worker's 60 s stop grace with
+          # no output, and an idle SSH session was reset at ~4m21s (run
+          # 48222550661) with exit 255 after the switch. `Host *` applies the
+          # keepalive to EVERY ssh/scp/rsync this job runs: probe every 15 s and
+          # give up only after 8 unanswered probes.
+          cat > ~/.ssh/config <<'EOF'
+          Host *
+            ServerAliveInterval 15
+            ServerAliveCountMax 8
+            TCPKeepAlive yes
+          EOF
+          chmod 600 ~/.ssh/config
+          echo "ssh keepalive (Host *, every ssh/scp/rsync in this job):"
+          ssh -G localhost | grep -iE '^(serveraliveinterval|serveralivecountmax|tcpkeepalive) ' || {
+            echo "::error::SSH keepalive is not in effect (missing ServerAliveInterval/ServerAliveCountMax)"
+            exit 1
+          }
+
+      # The build job synced the versioned config/scripts and built both images
+      # from this exact checkout, so the deploy only switches the served slot.
+      # (A rollback reuses the cached artifact the build job verified.)
 
       # REEA-1886 — the remote deploy must survive a quiet stretch (the ingest
       # worker waits out its stop grace with no output), and a lost session must
