@@ -136,7 +136,7 @@ const TITLE_RULES: readonly TitleRule[] = [
   },
   {
     slug: "cameras",
-    pattern: /\b(cameras?|dslrs?|mirrorless|camcorders?|drones?|gimbals?|webcams?|action cams?|security cameras?|camera lenses?|lenses?|lens)\b|كاميرا/i,
+    pattern: /\b(cameras?|dslrs?|mirrorless|camcorders?|drones?|gimbals?|webcams?|action cams?|insta ?360|gopro|security cameras?|camera lenses?|lenses?|lens)\b|كاميرا/i,
     exclude: /\b(camera lens(es)?|lens protectors?|camera bags?|camera design|camera straps?|contact lens(es)?|monthly|daily|colou?red|toric|cosmetic lens(es)?)\b/i,
   },
   {
@@ -160,13 +160,13 @@ const TITLE_RULES: readonly TitleRule[] = [
     pattern: /\b(pet food|cat food|dog food|cat litter|pet supplies?|pet care|pet health|aquarium|fish food|whiskas|felix|purina|fancy feast|sheba|pedigree|royal canin|kitten|puppy|dog|cat|bird)\b|مستلزمات الحيوانات/i,
     exclude: /\b(cat ?[5-8]|category|catalog|concatenat|hot ?dog|lego|bricks?|building blocks?|puzzles?|plush|dolls?|action figures?|stickers?|epoxy|decal)\b/i,
   },
-  { slug: "toys-games", pattern: /\b(lego|nerf|dolls?|puzzles?|board games?|action figures?|figures?|plush|soft toys?|toys?|barbie|funko|playmobil|hot wheels|blasters?|building blocks?|play sets?|guns?|soft bullets?|dart guns?|balloons?|ride ?on|ride-on|role ?play|melissa (&|and) doug|pretend play|wooden toys?|toy kitchen|make-a-cake)\b/i },
+  { slug: "toys-games", pattern: /\b(lego|nerf|dolls?|puzzles?|board games?|action figures?|figures?|plush|soft toys?|toys?|barbie|funko|playmobil|hot wheels|die ?cast|pull ?back|toy cars?|vehicles?|flags?|blasters?|building blocks?|play sets?|guns?|soft bullets?|dart guns?|balloons?|ride ?on|ride-on|role ?play|melissa (&|and) doug|pretend play|wooden toys?|toy kitchen|make-a-cake)\b/i },
   { slug: "baby-gear", pattern: /\b(strollers?|pushchairs?|car seats?|high chairs?|baby monitors?|baby gear|nursery|playpens?|baby carriers?)\b/i },
   { slug: "sports", pattern: /\b(dumbbells?|yoga mats?|treadmills?|exercise bikes?|bikes?|bicycles?|elliptical|fitness|gym|footballs?|basketballs?|volleyballs?|rackets?|swimming goggles?|sports?)\b/i, exclude: /\b(sport caps?|sports? ?caps?|sport ?bottles?|sports? ?drinks?|chocolate|chocolates?|snacks?|detergents?|washing powders?|fabric softeners?|laundry|dish soap|dishwashing)\b/i },
   { slug: "stationery-books", pattern: /\b(stationery|pens?|pencils?|notebooks?|notepads?|journals?|planners?|markers?|crayons?|erasers?|sharpeners?|rulers?|sticky notes?|calculators?|papers?|sheet protectors?|binders?|ring binders?|books?|magazines?)\b/i, exclude: /\b(toilet paper|kitchen roll|tissue paper|paper towels?|wrapping paper|brow pencils?|lip pencils?|lip liners?|eye pencils?|eyeliner pencils?|pencil liners?|pencil brushes?)\b/i },
   { slug: "furniture", pattern: /\b(sofas?|couch|armchairs?|chairs?|beds?|bed frames?|mattress(?:es)?|tables?|desks?|wardrobes?|shelv(?:es|ing)?|bookcases?|dressers?|cabinets?|furniture|stools?|benches?)\b|كنبة|سرير|طاولة|كرسي|خزانة/i, exclude: /\b(table ?tops?|tableware|bed ?sheets?|bedding|bedside|trundle)\b/i },
   { slug: "bedding-bath", pattern: /\b(bedding|bed linen|sheets?|pillows?|duvets?|quilts?|blankets?|throws?|towels?|bath mats?|bathrobes?|mattress protectors?)\b|منشفة|بطانية|وسادة/i },
-  { slug: "kitchen-dining", pattern: /\b(plates?|mugs?|cutlery|spoons?|forks?|knives|glassware|tableware|serveware|cookware|dinnerware|frypans?|pans?|pots?|dish(?:es)?|tumblers?|jugs?|thermos|flasks?|moulds?|molds?|tablecloths?|placemats?)\b|صحن|أطباق|كوب|أكواب|فنجان|فناجين|ملعقة|ملاعق|شوكة|سكين|قدر/i },
+  { slug: "kitchen-dining", pattern: /\b(plates?|mugs?|cutlery|spoons?|forks?|knives|glassware|tableware|serveware|cookware|dinnerware|frypans?|pans?|pots?|stewpots?|dish(?:es)?|tumblers?|jugs?|thermos|flasks?|moulds?|molds?|tablecloths?|placemats?)\b|صحن|أطباق|كوب|أكواب|فنجان|فناجين|ملعقة|ملاعق|شوكة|سكين|قدر/i },
   { slug: "storage", pattern: /\b(storage|organis(?:er|ers|ation)|box(?:es)?|baskets?|hangers?|drying racks?|storage jars?)\b/i, exclude: /\b(chocolate|cereal|tea|dates?|cookies?|biscuits?|candy|sweets?)\b/i },
   { slug: "lighting", pattern: /\b(lightings?|lamps?|bulbs?|flood ?lights?|led ?lights?|light bulbs?|light switch(?:es)?|switch(?:es)?|sockets?|led strips?|light strips?|string lights?|nightlights?|flashlights?|torches?|work lights?|camping lights?|outdoor lights?)\b|مصباح/i, exclude: /\b(ambient lighting|lighting edit|lighting palette)\b/i },
   { slug: "tools-diy", pattern: /\b(tools?|tool kits?|drills?|screwdrivers?|hammers?|wrenches?|pliers?|tape measures?|ladders?|saws?|multimeters?|voltage testers?|scales?|weighing scales?|luggage scales?)\b/i },
@@ -192,7 +192,7 @@ const TITLE_RULES: readonly TitleRule[] = [
   },
   {
     slug: "personal-care",
-    pattern: /\b(massagers?|massage guns?|shoulder (?:and|&) neck massagers?|sleep masks?)\b/i,
+    pattern: /\b(massagers?|massage guns?|shoulder (?:and|&) neck massagers?|sleep masks?|facial hair remov\w*|hair remov\w*|epilators?|nail (?:care|nippers?|clippers?)|toe nippers?)\b/i,
   },
   {
     slug: "stationery-books",
