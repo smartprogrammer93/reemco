@@ -281,3 +281,19 @@ describe("airflow and the packing medium are sellable-unit axes", () => {
     ).toBe(true);
   });
 });
+
+describe("a game credit amount is a denomination", () => {
+  it("separates CARROM coin packs", () => {
+    const small = matchAttributes("CARROM Gold CARD 40000 Coin International");
+    const large = matchAttributes("CARROM Gold CARD 3700000 Coin International");
+    expect(small.axes.denomination).toBe("40000coin");
+    expect(large.axes.denomination).toBe("3700000coin");
+    expect(sameSkuForCatalog(small, large)).toBe(false);
+    expect(
+      sameSkuForCatalog(
+        matchAttributes("Carrom Gold 40000 Coin Global - Delivered by Whatsapp & Email"),
+        matchAttributes("CARROM Gold CARD 40000 Coin International"),
+      ),
+    ).toBe(true);
+  });
+});
