@@ -577,9 +577,33 @@ export function variantAxesOf(title: string, sourceBrand?: string): VariantAxes 
   };
 }
 
+/** Words that name a shelf or a listing tail, not a model: a family keyed on
+ *  one of them groups unrelated products ("… White", "… 3 pcs"). */
+const GENERIC_HEADS = new Set([
+  "set", "pack", "pcs", "piece", "pieces", "new", "edition", "bundle", "combo",
+  "original", "genuine", "imported", "offer", "value", "size", "inch", "mm",
+]);
+
+/** The model head a family can be keyed on, or "": the first model token that
+ *  is not the brand, a colour, a unit or a generic word. A title whose model
+ *  line is only a colour ("… White") has no family. */
+export function familyHeadOf(axes: VariantAxes): string {
+  const tokens = axes.modelLine
+    .split(" ")
+    .filter((token) => token !== "" && token !== axes.colour && !isColourToken(token));
+  const head = tokens[0] ?? "";
+  if (head.length < 2 || GENERIC_HEADS.has(head)) return "";
+  return head;
+}
+
 /** The family one title belongs to: brand + model line + platform. Colour is
- *  deliberately absent, so its colourways share the family. */
+ *  deliberately absent, so its colourways share the family.
+ *
+ *  REEA-1890 — a title with no model head (the model line is only a colour or
+ *  a unit, "… White") has NO family. Keying it on the brand alone grouped a
+ *  Motorola, a Samsung and a hair dryer under one "pink" family. */
 export function familyKeyOf(axes: VariantAxes): string {
+  if (familyHeadOf(axes) === "") return "";
   return [axes.brand, axes.modelLine, axes.platform].filter((value) => value !== "").join("|");
 }
 

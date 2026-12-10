@@ -79,11 +79,19 @@ export function sameCategory(aTitle: string, bTitle: string): boolean {
   return categoryGuardAllows(aTitle, bTitle);
 }
 
-/** Same family, different variant: a hard axis or the colour differs. */
-export function isVariantOf(a: MatchAttributes, b: MatchAttributes): boolean {
+/** True when two listings may share a family: a non-empty family key that
+ *  agrees, and the same bundle state. REEA-1890 — this is the one check every
+ *  variant link (attributes, alias, identity, LLM) goes through, so a variant
+ *  can never be chained onto a family whose model head it does not share. */
+export function sameFamily(a: MatchAttributes, b: MatchAttributes): boolean {
   if (a.familyKey === "" || a.familyKey !== b.familyKey) return false;
   // A bundle is its own family, never a variant of the single item.
-  if (a.axes.bundle !== b.axes.bundle) return false;
+  return a.axes.bundle === b.axes.bundle;
+}
+
+/** Same family, different variant: a hard axis or the colour differs. */
+export function isVariantOf(a: MatchAttributes, b: MatchAttributes): boolean {
+  if (!sameFamily(a, b)) return false;
   // Storage/capacity/screen/pack differences are variants of one family: each
   // keeps its own product row, linked to the head (the selector the plan
   // wants). The same-SKU rule above is what keeps prices inside a variant.

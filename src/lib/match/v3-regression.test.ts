@@ -282,6 +282,8 @@ describe("catalog rebuild", () => {
       connector_one_sided: 0,
       generation_one_sided: 0,
       price_spread: 0,
+      family_orphan: 0,
+      family_split: 0,
     });
     expect(await integrityViolations(db)).toEqual({
       capacity_mix: 0,
@@ -310,6 +312,8 @@ describe("catalog rebuild", () => {
       connector_one_sided: 0,
       generation_one_sided: 0,
       price_spread: 0,
+      family_orphan: 0,
+      family_split: 0,
     });
     expect(report.items).toBe(2);
   });
@@ -507,6 +511,8 @@ describe("live over-merges", () => {
       connector_one_sided: 0,
       generation_one_sided: 0,
       price_spread: 0,
+      family_orphan: 0,
+      family_split: 0,
     });
   });
 
@@ -578,6 +584,8 @@ describe("live over-merges", () => {
       connector_one_sided: 0,
       generation_one_sided: 0,
       price_spread: 0,
+      family_orphan: 0,
+      family_split: 0,
     });
     expect((await splitAxisMixes(db, {})).moved).toBeGreaterThan(0);
     expect(await integrityViolations(db)).toEqual({
@@ -607,6 +615,8 @@ describe("live over-merges", () => {
       connector_one_sided: 0,
       generation_one_sided: 0,
       price_spread: 0,
+      family_orphan: 0,
+      family_split: 0,
     });
   });
 
@@ -673,6 +683,8 @@ describe("live over-merges", () => {
       connector_one_sided: 0,
       generation_one_sided: 0,
       price_spread: 0,
+      family_orphan: 0,
+      family_split: 0,
     };
     expect(report.violations).toEqual(zero);
     expect(await integrityViolations(db)).toEqual(zero);

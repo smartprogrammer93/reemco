@@ -16,7 +16,7 @@ import { NextResponse } from "next/server";
 import { catalogDb } from "@/lib/catalog/db";
 import { imageCoverage, loadIngestSnapshot, matchRate, percent } from "@/lib/admin/metrics";
 import { integrityViolations, matcherState, restampState } from "@/lib/match/rematch";
-import { repairState } from "@/lib/match/repair";
+import { familyRepairState, repairState } from "@/lib/match/repair";
 import { getCachedCatalogStats } from "@/lib/catalog/stats-cache";
 
 export const dynamic = "force-dynamic";
@@ -318,6 +318,7 @@ async function computeCatalogStats() {
     const matcher = await matcherState(db);
     const restamp = await restampState(db);
     const repair = await repairState(db);
+    const family = await familyRepairState(db);
     const violations = await integrityViolations(db);
     const snapshot = await loadIngestSnapshot(db);
     const ingestBySlug = new Map(snapshot.retailers.map((row) => [row.slug, row]));
@@ -396,7 +397,7 @@ async function computeCatalogStats() {
           updated_at: row.updated_at instanceof Date ? row.updated_at.toISOString() : row.updated_at,
         })),
       },
-      matcher: matcher ? { version: matcher.version, report: matcher.report, restamp, repair } : null,
+      matcher: matcher ? { version: matcher.version, report: matcher.report, restamp, repair, family } : null,
       integrity: violations,
       generated_at: snapshot.generatedAt,
       totals: snapshot.totals,
