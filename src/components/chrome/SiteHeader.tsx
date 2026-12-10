@@ -5,6 +5,7 @@ import HeaderMenu from "@/components/HeaderMenu";
 import LocaleLink from "@/components/LocaleLink";
 import LocaleToggle from "@/components/LocaleToggle";
 import BrandLockup from "@/components/chrome/BrandLockup";
+import HeaderSearchField from "@/components/chrome/HeaderSearchField";
 import { useHydrated } from "@/components/chrome/use-hydrated";
 import { shopperCopy } from "@/lib/shopper-copy";
 import { getStrings, type Locale } from "@/lib/i18n";
@@ -182,14 +183,13 @@ export default function SiteHeader({
                 <path d="m20 20-3.6-3.6" />
               </svg>
             </button>
-            <input
+            <HeaderSearchField
               key={routeKey}
-              type="search"
-              name="q"
+              locale={locale}
+              id="header-q"
               defaultValue={query || undefined}
               placeholder={scopedPlaceholder}
-              aria-label={scopedPlaceholder}
-              autoComplete="off"
+              ariaLabel={scopedPlaceholder}
             />
           </form>
         ) : null}

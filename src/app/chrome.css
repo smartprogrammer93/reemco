@@ -160,6 +160,7 @@ html[lang="ar"] .sc-wordmark {
   background: var(--color-accent);
 }
 .sc-search {
+  position: relative;
   display: flex;
   align-items: center;
   gap: 10px;
@@ -225,6 +226,14 @@ html[lang="ar"] .sc-wordmark {
   color: var(--color-ink-muted);
   opacity: 1;
 }
+/* The native WebKit clear control is drawn over the magnifier in the field;
+ * the magnifier is the affordance we keep (plan D3.3 item 5 / review #37). */
+input[type="search"]::-webkit-search-cancel-button,
+input[type="search"]::-webkit-search-decoration {
+  -webkit-appearance: none;
+  appearance: none;
+}
+
 /* Departments in the chrome (plan D3): a select before the desktop field, a
  * scope pill inside the 375 field. Both read the live address, so the scope
  * always names the page the shopper is on. */

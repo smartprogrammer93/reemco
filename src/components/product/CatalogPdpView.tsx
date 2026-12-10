@@ -510,9 +510,9 @@ export function CatalogPdpView({
   const category = selected.detail.product.category;
   const similarHref = localeHref(locale, category ? categoryHref(category.slug) : "/");
   const noOffers = selected.detail.offers.length === 0;
-  // A phone gallery is a swipe strip, not the whole image archive: six
+  // A phone gallery is a swipe strip, not the whole image archive: five
   // photos cover the product without shipping 40+ <img> tags in the document.
-  const shots: GalleryShot[] = selected.detail.gallery.slice(0, 6).map((image) => ({
+  const shots: GalleryShot[] = selected.detail.gallery.slice(0, 5).map((image) => ({
     src: proxiedImageSrc(image.url) ?? image.url,
     retailer:
       selected.detail.offers.find((offer) => offer.retailer.slug === image.retailerSlug)?.retailer.name ??

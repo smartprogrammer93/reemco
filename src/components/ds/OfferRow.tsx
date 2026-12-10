@@ -215,7 +215,6 @@ export function OfferRow({
               ) : (
                 <span
                   className={`shrink-0 truncate rounded-xs px-1 py-0.5 text-[10px] font-semibold ${w.cls}`}
-                  title={warrantyNote}
                 >
                   {warrantyLabel}
                 </span>
