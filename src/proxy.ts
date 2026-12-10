@@ -14,6 +14,7 @@ import { crawlShelfCacheHeaders } from "./lib/crawl-shelf";
 import { isLiveFanoutRoute } from "./lib/live-fanout-routes";
 import { hasLocalePrefix, stripLocalePrefix } from "./lib/locale-url";
 import { decodeSegment } from "./lib/url-decode";
+import { COMPARE_ENABLED } from "./lib/features";
 import { catalogDb } from "./lib/catalog/db";
 import { legacyCatalogSlug } from "./lib/product/legacy-slug";
 import { categoryNode, departmentBySlug, departmentOf } from "./lib/departments";
@@ -25,6 +26,21 @@ const PRODUCT_PATH = /^(?:\/ar)?\/product\/([^/]+)\/?$/;
  *  department (`/d/<dept>/<slug>`). */
 const CATEGORY_PATH = /^(?:\/ar)?\/c\/([^/]+)\/?$/;
 const PRODUCT_UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const COMPARE_PATH = /^(?:\/ar)?\/compare\/?$/;
+
+/**
+ * Compare is hidden from shoppers while the catalog has no category specs
+ * (board decision, 2026-12-10). The route and its components stay in the tree
+ * behind the `COMPARE_ENABLED` build switch; a direct visit — a bookmark, an
+ * old share link, a back-button restore — lands on the locale home instead of
+ * a page the shopper cannot use. The status decision lives here because a
+ * redirect thrown while the page shell streams would only reach the client as
+ * a meta refresh. Returns the redirect target, or null to render the page.
+ */
+export function compareHiddenRedirect(pathname: string, enabled = COMPARE_ENABLED): string | null {
+  if (enabled || !COMPARE_PATH.test(pathname)) return null;
+  return pathname.startsWith("/ar/") ? "/ar" : "/";
+}
 
 /**
  * A retired live-scrape URL resolves onto its catalog row before the page
@@ -459,6 +475,9 @@ export async function proxy(request: NextRequest) {
     );
     return malformed;
   }
+  // Compare is hidden while the build switch is off: send a direct visit home.
+  const compareTarget = compareHiddenRedirect(request.nextUrl.pathname);
+  if (compareTarget) return NextResponse.redirect(new URL(compareTarget, request.url), 307);
   // A store browse belongs on the store page, before any render work.
   const storeRedirect = await storeScopeRedirect(request);
   if (storeRedirect) return storeRedirect;

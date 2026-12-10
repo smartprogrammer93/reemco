@@ -13,6 +13,7 @@
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
 import HeaderMenu from "@/components/HeaderMenu";
+import { COMPARE_ENABLED } from "@/lib/features";
 
 afterEach(cleanup);
 
@@ -41,7 +42,8 @@ describe("HeaderMenu (REEA-1357)", () => {
     expect(hrefs).toContain("/privacy");
     expect(hrefs).toContain("/contact");
     expect(hrefs).toContain("/wishlist"); // Wishlist
-    expect(hrefs).toContain("/compare"); // Compare
+    // Compare is listed only while its build switch is on.
+    expect(hrefs.includes("/compare")).toBe(COMPARE_ENABLED);
     expect(hrefs).toContain("/ar"); // language switch
     // The department entry (plan D3): all seven departments in the mobile menu.
     for (const slug of [
@@ -55,7 +57,7 @@ describe("HeaderMenu (REEA-1357)", () => {
     ]) {
       expect(hrefs).toContain(`/d/${slug}`);
     }
-    expect(hrefs).toHaveLength(17);
+    expect(hrefs).toHaveLength(COMPARE_ENABLED ? 17 : 16);
   });
 
   it("closes on Escape and restores focus to the trigger", () => {

@@ -11,6 +11,7 @@ import { shopperCopy } from "@/lib/shopper-copy";
 import { getStrings, type Locale } from "@/lib/i18n";
 import { localeHref, stripLocalePrefix } from "@/lib/locale-url";
 import { departmentBySlug } from "@/lib/departments";
+import { COMPARE_ENABLED } from "@/lib/features";
 import {
   departmentCopy,
   departmentHref,
@@ -134,7 +135,7 @@ export default function SiteHeader({
             {t.navDeals}
           </LocaleLink>
           <LocaleLink href="/wishlist">{shop.navWishlist}</LocaleLink>
-          <LocaleLink href="/compare">{shop.navCompare}</LocaleLink>
+          {COMPARE_ENABLED ? <LocaleLink href="/compare">{shop.navCompare}</LocaleLink> : null}
         </nav>
         {!isHome ? (
           <form className="sc-search" role="search" action={searchAction} method="get">
