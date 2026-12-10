@@ -149,6 +149,10 @@ jobs:
           --health-retries 12
     env:
       GATE_DATABASE_URL: postgres://postgres:postgres@127.0.0.1:5432/reemco_gate
+      # REEA-1906 item 6 — a pull request samples the paint budget three times
+      # instead of five (samples spread under 10%, 44-70% of the 2,000 ms
+      # budget); main and the nightly keep the full five-run sample.
+      LCP_RUNS: ${{ github.event_name == 'pull_request' && 3 || 5 }}
     strategy:
       fail-fast: false
       matrix:
@@ -157,8 +161,15 @@ jobs:
             run: npm run lint
           - name: typecheck
             run: npx next typegen && npx tsc --noEmit
-          - name: test
-            run: NODE_ENV=test KV_REST_API_URL= KV_REST_API_TOKEN= npm run test
+          # REEA-1906 item 5 — the suite is sharded across three matrix legs.
+          # The repo is public, so GitHub-hosted runners are free; `gate` still
+          # requires every leg, so the merge bar is unchanged.
+          - name: test (shard 1/3)
+            run: NODE_ENV=test KV_REST_API_URL= KV_REST_API_TOKEN= npx vitest run --shard=1/3
+          - name: test (shard 2/3)
+            run: NODE_ENV=test KV_REST_API_URL= KV_REST_API_TOKEN= npx vitest run --shard=2/3
+          - name: test (shard 3/3)
+            run: NODE_ENV=test KV_REST_API_URL= KV_REST_API_TOKEN= npx vitest run --shard=3/3
           - name: page-weight
             run: |
               DATABASE_URL="$GATE_DATABASE_URL" node scripts/gate-catalog.mjs
@@ -207,6 +218,18 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
+      # REEA-1906 item 6 — the LCP and page-weight gates build the app from
+      # scratch on every run ("No build cache found"). Restore the Next build
+      # cache keyed by the lockfile plus the source hash; a source change still
+      # rebuilds the changed routes, and the restore key gives a warm base.
+      - name: Cache Next build output
+        if: matrix.name == 'lcp' || matrix.name == 'page-weight'
+        uses: actions/cache@5a3ec84eff668545956fd18022155c47e93e2684 # v4.2.3
+        with:
+          path: .next/cache
+          key: next-${{ runner.os }}-${{ hashFiles('package-lock.json') }}-${{ hashFiles('src/**', 'public/**', 'next.config.ts', 'postcss.config.mjs') }}
+          restore-keys: |
+            next-${{ runner.os }}-${{ hashFiles('package-lock.json') }}-
       - name: ${{ matrix.name }}
         run: ${{ matrix.run }}
 

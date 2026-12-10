@@ -26,10 +26,26 @@
  *  - data stays live-fetched: every assertion reads stub-served rows only.
  */
 import "./test-cache-dir";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { PER_RETAILER_TIMEOUT_MS } from "@/lib/collect/types";
 import { scrapeOffer } from "@/lib/collect/scraper";
 import { collectLiveResultsStaged } from "@/lib/collect/live-search";
+
+/**
+ * REEA-1906 — the delays below are wall-clock fixtures (2.4 s, 3 s, 4.4 s).
+ * Fake timers collapse them while the injected fetch still honours the abort
+ * signal, so the budget boundaries are asserted without real waiting.
+ */
+async function runFake<T>(fn: () => Promise<T>): Promise<T> {
+  vi.useFakeTimers();
+  try {
+    const running = fn();
+    await vi.runAllTimersAsync();
+    return await running;
+  } finally {
+    vi.useRealTimers();
+  }
+}
 
 const okHtml = '<script type="application/ld+json">{"price":"11.5"}</script>';
 
@@ -80,26 +96,26 @@ describe("REEA-866 Sultan Center shared lane budget", () => {
   it("runner path: a SC hop answering at ~2.4s LANDS (the shape the old 2s cap cut)", async () => {
     // Late-but-answerable store: answers at ~2.4 s — inside the shared 4 s
     // budget, and exactly the round the REEA-264 cap aborted into a retry.
-    const outcome = await scrapeOffer(scOffer, {
-      fetchImpl: slowFetch(2_400, okHtml),
-    });
+    const outcome = await runFake(() =>
+      scrapeOffer(scOffer, { fetchImpl: slowFetch(2_400, okHtml) }),
+    );
     expect(outcome.timedOut).toBeUndefined();
     expect(outcome.offers[0]).toMatchObject({ merchant: "Sultan Center", price: 11.5 });
   }, 10_000);
 
   it("runner path: a SC hop silent past the shared budget is cut like any other lane", async () => {
-    const outcome = await scrapeOffer(scOffer, {
-      fetchImpl: slowFetch(4_400, okHtml),
-    });
+    const outcome = await runFake(() =>
+      scrapeOffer(scOffer, { fetchImpl: slowFetch(4_400, okHtml) }),
+    );
     expect(outcome.timedOut).toBe(true);
     expect(outcome.error).toBe("Timed out after 4s");
     expect(outcome.offers).toHaveLength(0);
   }, 10_000);
 
   it("runner path: a late-but-in-budget answer on another lane is untouched", async () => {
-    const outcome = await scrapeOffer(otherOffer, {
-      fetchImpl: slowFetch(2_400, okHtml),
-    });
+    const outcome = await runFake(() =>
+      scrapeOffer(otherOffer, { fetchImpl: slowFetch(2_400, okHtml) }),
+    );
     expect(outcome.timedOut).toBeUndefined();
     expect(outcome.offers[0]).toMatchObject({ merchant: "Xcite", price: 11.5 });
   }, 10_000);
@@ -118,11 +134,13 @@ describe("REEA-866 Sultan Center shared lane budget", () => {
       if (url.includes("sultan-center.com")) return slowFetch(3_000, sultanBody, calls)(url, init);
       return new Response(JSON.stringify({}), { status: 200 });
     };
-    // Generous finalize window so the assertion sees the CONVERGED tail, not
-    // the 1.8 s stream close: the ~3 s answer lands behind the finalize and
-    // folds in through the follow-up feed exactly as the staged design says.
-    const staged = collectLiveResultsStaged("nescafe coffee", { fetchImpl, deadlineMs: 9_000 });
-    const snap = await staged.final;
+    const snap = await runFake(async () => {
+      // Generous finalize window so the assertion sees the CONVERGED tail, not
+      // the 1.8 s stream close: the ~3 s answer lands behind the finalize and
+      // folds in through the follow-up feed exactly as the staged design says.
+      const staged = collectLiveResultsStaged("nescafe coffee", { fetchImpl, deadlineMs: 9_000 });
+      return await staged.final;
+    });
     // The live rows themselves are served — stub data, live-fetched only.
     expect(snap.products.some((p) => p.offers.some((o) => o.merchant === "Sultan Center"))).toBe(true);
   }, 15_000);
@@ -135,8 +153,10 @@ describe("REEA-866 Sultan Center shared lane budget", () => {
       }), calls)(url, init);
       return new Response(JSON.stringify({}), { status: 200 });
     };
-    const staged = collectLiveResultsStaged("nescafe coffee", { fetchImpl });
-    const snap = await staged.final;
+    const snap = await runFake(async () => {
+      const staged = collectLiveResultsStaged("nescafe coffee", { fetchImpl });
+      return await staged.final;
+    });
     const scNote = snap.notes.find((n) => n.merchant === "Sultan Center");
     expect(scNote!.hits).toBeGreaterThanOrEqual(1);
     expect(calls.n).toBe(1); // no needless retry when the hop lands inside the budget

@@ -19,7 +19,7 @@
  *
  * No public internet is touched: the hop is injected.
  */
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   COLLECTORS,
   resetShopifyGateForTests,
@@ -69,9 +69,19 @@ describe("REEA-1691 — the shared Shopify gate must not spend a lane's answer w
     // store) instead of one process-wide queue of 3 shared by six DIFFERENT
     // stores, so these six lanes no longer queue behind each other at all.
     expect(shopifyGateState().maxConcurrent).toBe(2);
-    const settled = await Promise.allSettled(
-      SHOPIFY_LANES.map((merchant) => collectorOf(merchant).collect("iphone 17", slowShopifyFetch)),
-    );
+    // REEA-1906 — the 4.5 s hop is a fixture: fake timers run the same batch
+    // sequence (batch two starts after the gate admits it) without real waiting.
+    vi.useFakeTimers();
+    let settled: PromiseSettledResult<unknown>[];
+    try {
+      const running = Promise.allSettled(
+        SHOPIFY_LANES.map((merchant) => collectorOf(merchant).collect("iphone 17", slowShopifyFetch)),
+      );
+      await vi.runAllTimersAsync();
+      settled = await running;
+    } finally {
+      vi.useRealTimers();
+    }
     const rejected = settled
       .map((result, i) => ({ result, merchant: SHOPIFY_LANES[i] }))
       .filter(({ result }) => result.status === "rejected");

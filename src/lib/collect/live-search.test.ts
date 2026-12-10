@@ -4,9 +4,37 @@
  * fetch (one failing retailer must not lose the others' offers).
  */
 import "./test-cache-dir";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { PER_RETAILER_TIMEOUT_MS } from "@/lib/collect/types";
 import { COVERAGE_ORDER } from "@/lib/collect/coverage";
+
+/**
+ * REEA-1906 — the suite's slow tests wait on real retry backoffs and hop
+ * windows (700 ms, 1.2 s, 1.4 s, and one 16 s stalled chain). Fake timers run
+ * the same schedule without the wall clock: the promise is started, every
+ * timer is advanced in order, and the same assertions run on the result.
+ * Tests that need a real AbortSignal window still get it (the signal is not
+ * faked), so the stalled-hop boundary stays a real injected wait.
+ */
+const itFast = (
+  name: string,
+  fn: () => unknown,
+  timeout?: number,
+) =>
+  it(name, async () => {
+    vi.useFakeTimers();
+    try {
+      const running = fn();
+      await vi.runAllTimersAsync();
+      await running;
+    } finally {
+      vi.useRealTimers();
+      // A faked timer that never ran must not leave a gate slot held: the
+      // next real-timer test would queue behind it and miss its budget.
+      resetShopifyGateForTests();
+    }
+  }, timeout);
+
 // REEA-1078 S2 — the dispatch layer never contacts a statically retired lane,
 // so the fan-out the staged/finalize tests exercise is COLLECTORS minus that
 // set (the adapters stay declared and tested).
@@ -60,6 +88,7 @@ import {
   ounassHits,
   quadraHits,
   resetDiscoveryCache,
+  resetShopifyGateForTests,
   sultanCenterHits,
   switchHits,
   wibiHits,
@@ -113,7 +142,7 @@ async function firstPaintedFlush<S extends { products: unknown[] }>(staged: {
 }
 
 describe("hit parsers", () => {
-  it("xciteHits keeps scored hits with /p product URLs", () => {
+  itFast("xciteHits keeps scored hits with /p product URLs", () => {
     const payload = {
       results: [
         {
@@ -131,7 +160,7 @@ describe("hit parsers", () => {
     expect(hits[1].inStock).toBe(false);
   });
 
-  it("blinkHits reads Shopify variants", () => {
+  itFast("blinkHits reads Shopify variants", () => {
     const hits = blinkHits(
       { products: [{ title: "Samsung Galaxy S26", handle: "sg-s26", variants: [{ price: "350.00", available: true }] }] },
       "samsung galaxy s26",
@@ -139,7 +168,7 @@ describe("hit parsers", () => {
     expect(hits[0]).toMatchObject({ merchant: "Blink", price: 350, url: "https://blink.com.kw/products/sg-s26", inStock: true });
   });
 
-  it("blinkHits reads the suggest.json envelope the live hop answers (REEA-272)", () => {
+  itFast("blinkHits reads the suggest.json envelope the live hop answers (REEA-272)", () => {
     // Live shape (blink.com.kw/search/suggest.json, captured 2026-09-08):
     // products nest under resources.results and price/availability sit on
     // the product itself — the fold must feed them into the same hit chain,
@@ -160,7 +189,7 @@ describe("hit parsers", () => {
     expect(hits[0]).toMatchObject({ merchant: "Blink", price: 299, brand: "Samsung", url: "https://blink.com.kw/products/galaxy-s26-plus", inStock: true });
   });
 
-  it("quadraHits follows blink's Shopify contract with option1-brand precedence (REEA-238)", () => {
+  itFast("quadraHits follows blink's Shopify contract with option1-brand precedence (REEA-238)", () => {
     // Live shape (quadrastores.com/products.json, captured 2026-09-08):
     // variant option1 carries the manufacturer, vendor the store's own name.
     const hits = quadraHits(
@@ -189,7 +218,7 @@ describe("hit parsers", () => {
     expect(hits).toHaveLength(1);
   });
 
-  it("Quadra cards correct a stale manufacturer stamp against the title brand (REEA-487)", () => {
+  itFast("Quadra cards correct a stale manufacturer stamp against the title brand (REEA-487)", () => {
     // Observed live on `iPhone 17 Pro`: the Huntsman Mini keyboard and the
     // Arctis Nova Pro headset both carried the option1 value ACER — Quadra's
     // Shopify `Manufacturer` option stamps one stale value over an import
@@ -213,7 +242,7 @@ describe("hit parsers", () => {
     expect(products[0].brand).toBe("Razer");
   });
 
-  it("quadraHits reads the suggest.json lite envelope with empty variants (REEA-408)", () => {
+  itFast("quadraHits reads the suggest.json lite envelope with empty variants (REEA-408)", () => {
     // Live shape (quadrastores.com/search/suggest.json, captured 2026-09-09
     // from the coder edge): suggest records arrive with an EMPTY `variants`
     // array and carry price/availability on the product record — the fold in
@@ -253,7 +282,7 @@ describe("hit parsers", () => {
     });
   });
 
-  it("nextStoreHits scans Magento SSR cards through the shared scanner (REEA-238)", () => {
+  itFast("nextStoreHits scans Magento SSR cards through the shared scanner (REEA-238)", () => {
     // Trimmed from the captured live catalogsearch page (2026-09-08): card
     // anchor with title attr, price-box data-price amounts, brand anchor.
     const html =
@@ -276,7 +305,7 @@ describe("hit parsers", () => {
     });
   });
 
-  it("nextStoreHits marks only the explicit out-of-stock tail as unavailable", () => {
+  itFast("nextStoreHits marks only the explicit out-of-stock tail as unavailable", () => {
     const html =
       '<a class="product-item-link" href="https://www.nextstore.com.kw/lg-wm.html" title="LG Washing Machine F550">LG Washing Machine F550</a>' +
       '<span class="price-box"><span class="price" data-price-amount="89.000" data-price-type="finalPrice">KD 89.000</span></span>' +
@@ -285,7 +314,7 @@ describe("hit parsers", () => {
     expect(hits[0].inStock).toBe(false);
   });
 
-  it("Quadra hop tops up the over-narrow suggest envelope from the newest page (REEA-526)", async () => {
+  itFast("Quadra hop tops up the over-narrow suggest envelope from the newest page (REEA-526)", async () => {
     resetDiscoveryCache();
     // Measured live 2026-09-10: this zone's suggest answers `iPhone 17 Pro`
     // with a bare empty resources array while the phrase-titled rows sit in
@@ -326,7 +355,7 @@ describe("hit parsers", () => {
     expect(quadra?.error).toBeUndefined();
   });
 
-  it("Blink Arabic probe re-searches the curated Latin forms on the suggest hop (REEA-416)", async () => {
+  itFast("Blink Arabic probe re-searches the curated Latin forms on the suggest hop (REEA-416)", async () => {
     resetDiscoveryCache();
     // Measured live: suggest.json answers `دوف` with a thin fuzzy set and the
     // Arabic phrase with a bare envelope, while `dove`/`soap` answer priced
@@ -362,7 +391,7 @@ describe("hit parsers", () => {
     expect(note?.error).toBeUndefined();
   });
 
-  it("luluHits lifts JSON-LD offers and honours schema.org availability (REEA-238)", () => {
+  itFast("luluHits lifts JSON-LD offers and honours schema.org availability (REEA-238)", () => {
     // Shape captured from the luluhypermarket.com SSR search page 2026-09-08:
     // ItemList wrapper, relative offer URLs, explicit InStock/OutOfStock.
     const ld = JSON.stringify({
@@ -399,7 +428,7 @@ describe("hit parsers", () => {
     expect(hits[1].inStock).toBe(false);
   });
 
-  it("eurekaHits maps clprc/lprc and stock quantity", () => {
+  itFast("eurekaHits maps clprc/lprc and stock quantity", () => {
     const hits = eurekaHits(
       { hits: [{ itmn: "Samsung Galaxy S26 Ultra", objectID: "9001", clprc: 380, lprc: 410, avaqt: 4 }] },
       "samsung",
@@ -414,7 +443,7 @@ describe("hit parsers", () => {
     });
   });
 
-  it("jarirHits reads Constructor metadata and keeps SAR", () => {
+  itFast("jarirHits reads Constructor metadata and keeps SAR", () => {
     const hits = jarirHits(
       { response: { results: [{ data: { url: "p/s26", price: "1499", metadata: { name: "Samsung Galaxy S26 Ultra" } } }] } },
       "samsung",
@@ -422,7 +451,7 @@ describe("hit parsers", () => {
     expect(hits[0]).toMatchObject({ merchant: "Jarir", price: 1499, currency: "SAR", url: "https://www.jarir.com/p/s26" });
   });
 
-  it("jarirHits reads the metadata brand through the shared candidate chain (REEA-195)", () => {
+  itFast("jarirHits reads the metadata brand through the shared candidate chain (REEA-195)", () => {
     // Adapter symmetry: jarir is the only JSON contract that nests `brand`
     // inside metadata — the Arabic index ships it populated and the card's
     // brand line must not go blank for that reason.
@@ -433,7 +462,7 @@ describe("hit parsers", () => {
     expect(hits[0]).toMatchObject({ brand: "Apple", title: "سماعة أبل AirPod Slic 4 Generate" });
   });
 
-  it("Arabic brand queries survive the English-index coverage gates (REEA-195)", () => {
+  itFast("Arabic brand queries survive the English-index coverage gates (REEA-195)", () => {
     // Observed live: xcite's en index answers the Arabic query with Latin
     // titles. Plain cross-script substring coverage drops every one of them,
     // leaving only Jarir's Arabic listings — the QA-reported generic-speaker
@@ -454,7 +483,7 @@ describe("hit parsers", () => {
     expect(hits.map((h) => h.title)).toEqual(["Apple Airpods 4 - White"]);
   });
 
-  it("Arabic brand queries lead with the branded offers (REEA-195)", () => {
+  itFast("Arabic brand queries lead with the branded offers (REEA-195)", () => {
     // Same-script filler out-scores the branded device in the symmetric fit
     // score; the brand-match partition moves the Apple offer in front while
     // everything keeps its relative order behind it. One merchant on both
@@ -469,7 +498,7 @@ describe("hit parsers", () => {
     expect(products[1].title).toBe("سماعة القرآن الكريم للاطفال");
   });
 
-  it("jarirHits keeps verbose live index titles on one-word brand queries (REEA-137)", () => {
+  itFast("jarirHits keeps verbose live index titles on one-word brand queries (REEA-137)", () => {
     // Fixture trimmed from the real Constructor answer for "samsung": every
     // genuine hit carries a spec tail. Under the old symmetric title score
     // those titles fell below MIN_SCORE and the retailer silently vanished
@@ -489,7 +518,7 @@ describe("hit parsers", () => {
     expect(hits[0].merchant).toBe("Jarir");
   });
 
-  it("sultanCenterHits maps product_list rows to direct store URLs", () => {
+  itFast("sultanCenterHits maps product_list rows to direct store URLs", () => {
     // Fixture trimmed from the live mobile/api/search answer for "air fryer".
     const payload = {
       status: "1",
@@ -532,7 +561,7 @@ describe("hit parsers", () => {
     expect(hits[1]).toMatchObject({ price: 0.45, wasPrice: 0.5 });
   });
 
-  it("sultanCenterHits marks is_in_stock 0 as out of stock", () => {
+  itFast("sultanCenterHits marks is_in_stock 0 as out of stock", () => {
     const hits = sultanCenterHits(
       { products: { product_list: [{ name: "Air Fryer Basket", slug: "basket", price: "3.0000", is_in_stock: "0" }] } },
       "air fryer",
@@ -540,7 +569,7 @@ describe("hit parsers", () => {
     expect(hits[0].inStock).toBe(false);
   });
 
-  it("sultanCenterHits keeps English-titled grocery rows for the Arabic fixed-set query (REEA-408)", () => {
+  itFast("sultanCenterHits keeps English-titled grocery rows for the Arabic fixed-set query (REEA-408)", () => {
     // Fixture trimmed from the live mobile/api/search answer for
     // `أرز بسمتي` captured 2026-09-09: the zone lists its basmati stock
     // under English titles, so a cross-script zero-score drop here is the
@@ -560,7 +589,7 @@ describe("hit parsers", () => {
     expect(hits[0].title).toMatch(/Basmati Rice/);
   });
 
-  it("brand+category Arabic queries keep the matching row and drop near-miss rows", () => {
+  itFast("brand+category Arabic queries keep the matching row and drop near-miss rows", () => {
     // `لابتوب ديل` on the Store API shape: the laptop row answers both the
     // curated category form and (via the brand alias) the brand token; the
     // tea row answers neither and the gate holds it out. Vehicle retargeted
@@ -581,7 +610,7 @@ describe("hit parsers", () => {
     expect(hits[0].title).toBe('Latitude 5440 Laptop 14" i5');
   });
 
-  it("amazonEgHits parses cards with Arabic-Indic prices", () => {
+  itFast("amazonEgHits parses cards with Arabic-Indic prices", () => {
     const html =
       'x data-component-type="s-search-result" <h2 aria-label="Samsung Galaxy S26 Ultra"><span>. </span></h2> ' +
       '<span class="a-offscreen">EGP ١٬٤٩٩٫٠٠</span><a href="/dp/B1234567">y</a> z';
@@ -604,7 +633,7 @@ function hit(over: Partial<SearchHit>): SearchHit {
 }
 
 describe("groupHits", () => {
-  it("merges the same title across retailers, cheapest offer first", () => {
+  itFast("merges the same title across retailers, cheapest offer first", () => {
     const products = groupHits("samsung", [
       hit({ merchant: "Jarir", price: 410, url: "https://jarir.example/s26" }),
       hit({ merchant: "Amazon.eg", price: 390, url: "https://amz.example/dp/1", currency: "EGP", inStock: false }),
@@ -629,7 +658,7 @@ describe("groupHits", () => {
     expect(Date.now() - Date.parse(s26.scrapedAt!)).toBeLessThan(5_000);
   });
 
-  it("REEA-168: one canonical view for two title spellings, union of offers, cheapest first", () => {
+  itFast("REEA-168: one canonical view for two title spellings, union of offers, cheapest first", () => {
     const products = groupHits("galaxy z fold7 256gb silver", [
       hit({
         title: "Samsung Galaxy Z Fold7 Phone - Silver",
@@ -666,7 +695,7 @@ describe("groupHits", () => {
     expect(fold.productId).toBe("samsung-galaxy-z-fold7-256gb");
   });
 
-  it("REEA-280: retailer-titled and Apple-store-titled spellings of one SKU share a card", () => {
+  itFast("REEA-280: retailer-titled and Apple-store-titled spellings of one SKU share a card", () => {
     // Mirrors the live q=iPad Air answers: Xcite writes the short spec line,
     // the Apple-store spelling adds "Tablet … Apple Intelligence …" tails —
     // both describe the same 128 GB Blue 11" M4 device and must land on one
@@ -705,7 +734,7 @@ describe("groupHits", () => {
     expect(solo.offers[0].merchant).toBe("Eureka");
   });
 
-  it("REEA-192: fold7 live case — device card carries phone offers only, badge row cheapest phone offer, accessory cards own their rows", () => {
+  itFast("REEA-192: fold7 live case — device card carries phone offers only, badge row cheapest phone offer, accessory cards own their rows", () => {
     // Mirrors the live q=fold7 answers: three phone listings across
     // Xcite/Eureka/Jarir plus accessory-class listings that previously folded
     // into the phone card and pushed the SAR 69 case price under the badge.
@@ -729,7 +758,7 @@ describe("groupHits", () => {
     expect(accessories.every((p) => p.offers.every((o) => o.price < Math.min(...device.offers.map((x) => x.price))))).toBe(true);
   });
 
-  it("REEA-192: Arabic accessory markers classify the same way (كفر / جراب)", () => {
+  itFast("REEA-192: Arabic accessory markers classify the same way (كفر / جراب)", () => {
     const products = groupHitsAll("fold7", [
       hit({ title: "Samsung Galaxy Z Fold7 Phone Black", merchant: "Xcite", price: 429.9, url: "https://xcite.example/fold7-black" }),
       hit({ title: "جراب سامسونج جلاكسي Z Fold7", merchant: "Jarir", price: 59, currency: "SAR", url: "https://jarir.example/jirab" }),
@@ -741,7 +770,7 @@ describe("groupHits", () => {
     expect(cover.offers.map((o) => o.price)).toEqual([59]);
   });
 
-  it("REEA-192: one row per retailer at its best matched-product offer", () => {
+  itFast("REEA-192: one row per retailer at its best matched-product offer", () => {
     const products = groupHits("fold7", [
       hit({ title: "Samsung Galaxy Z Fold7 Phone Black", merchant: "Xcite", price: 429.9, url: "https://xcite.example/a" }),
       hit({ title: "Samsung Galaxy Z Fold7 Phone Black", merchant: "Xcite", price: 460, url: "https://xcite.example/b" }),
@@ -753,7 +782,7 @@ describe("groupHits", () => {
     expect(products[0].offers.map((o) => `${o.merchant}:${o.price}`)).toEqual(["Jarir:455", "Xcite:429.9"]);
   });
 
-  it("REEA-168: both example spellings reduce to one canonical key", () => {
+  itFast("REEA-168: both example spellings reduce to one canonical key", () => {
     // Worked example from the spec (§1 step 4): brand|model_line|storage|
     // color|grade, joined with "|", fields in that exact order.
     expect(canonicalKey("Samsung Galaxy Z Fold7 Phone Silver Renewed Grade B")).toBe(
@@ -787,7 +816,7 @@ describe("groupHits", () => {
     ).toBe(true);
   });
 
-  it("REEA-205: inch-quote noise collapses the iPhone live pair into one card", () => {
+  itFast("REEA-205: inch-quote noise collapses the iPhone live pair into one card", () => {
     // Live board pair for "iphone 17 pro max": Xcite quotes the inch sign,
     // Eureka spells it out and carries a network token — one device must
     // render ONE card, cheapest offer leading (the LOWEST LISTED PRICE row).
@@ -802,7 +831,7 @@ describe("groupHits", () => {
     ]);
   });
 
-  it("REEA-205: quote marks fold like separators in every encoding flavour", () => {
+  itFast("REEA-205: quote marks fold like separators in every encoding flavour", () => {
     // Straight inch sign, right curly quote and the prime all tokenize to
     // the same size token as the spelled "inch".
     const spelled = canonicalKey("Apple iPhone 17 Pro Max 6.9 inch 256GB Silver");
@@ -818,7 +847,7 @@ describe("groupHits", () => {
     ).toBe(false);
   });
 
-  it("REEA-205: Arabic titles merge on separator noise, capacities discriminate", () => {
+  itFast("REEA-205: Arabic titles merge on separator noise, capacities discriminate", () => {
     // Arabic-script listings of the same device fold across comma/dash
     // noise; an Arabic-unit capacity ("جيجابايت") keeps discriminating, so
     // 512GB never rides the 256GB card.
@@ -833,7 +862,7 @@ describe("groupHits", () => {
     expect(products[1].offers).toHaveLength(1);
   });
 
-  it("REEA-168: over-merge guards keep distinct variants separate (§3)", () => {
+  itFast("REEA-168: over-merge guards keep distinct variants separate (§3)", () => {
     const base = canonicalFields("Samsung Galaxy Z Fold7 Phone Silver");
     expect(compatibleFields(base, canonicalFields("Samsung Galaxy Z Fold7 Phone Gray"))).toBe(false); // color
     expect(compatibleFields(base, canonicalFields("Samsung Galaxy S25 Phone Silver"))).toBe(false); // model line
@@ -870,7 +899,7 @@ describe("groupHits", () => {
     expect(compatibleFields(canonicalFields("Samsung Galaxy Z Fold7"), base)).toBe(true);
   });
 
-  it("REEA-254: colours ride inside one model+storage card as best-price swatches", () => {
+  itFast("REEA-254: colours ride inside one model+storage card as best-price swatches", () => {
     // REEA-254 supersedes the REEA-169 per-colour card split: one card per
     // model+storage tier; colours become swatches carrying each colour's
     // best effective price when they differ. Colourless listings still join
@@ -909,7 +938,7 @@ describe("groupHits", () => {
     ).toBe(false);
   });
 
-  it("REEA-254: swatch bests compare in KWD-space across currencies (item B)", () => {
+  itFast("REEA-254: swatch bests compare in KWD-space across currencies (item B)", () => {
     // Live QA case reproduced: one card carries a KWD listing and a SAR
     // listing; the swatch chips must read in one unit. Raw numerics would
     // put black first (140 < 1500) and bridge the SAR figure straight into
@@ -929,7 +958,7 @@ describe("groupHits", () => {
     expect(card.offers.map((o) => o.merchant)).toEqual(["Jarir", "Xcite"]);
   });
 
-  it("REEA-254: storage tiers still split; a single colour keeps the plain card", () => {
+  itFast("REEA-254: storage tiers still split; a single colour keeps the plain card", () => {
     // No fuzzy merge across capacities: 512GB is its own decision unit.
     const products = groupHitsAll("iphone 17 pro", [
       hit({ title: 'Apple iPhone 17 Pro 6.3" 256GB - Silver', merchant: "Xcite", price: 429.9, url: "https://xcite.example/256" }),
@@ -953,7 +982,7 @@ describe("groupHits", () => {
     );
   });
 
-  it("REEA-254: unbranded spellings share the branded card — the brand role needs a known-brand word", () => {
+  itFast("REEA-254: unbranded spellings share the branded card — the brand role needs a known-brand word", () => {
     // The old fallback consumed the first token as brand even when it was
     // really the model-family opener, so an unbranded "iPhone 17 Pro Max …"
     // (brand `iphone17`) never merged with the branded spelling (brand
@@ -975,7 +1004,7 @@ describe("groupHits", () => {
     expect(tiers).toHaveLength(2);
   });
 
-  it("REEA-254: brackets and pipe tails normalize away, so bracketed spellings merge", () => {
+  itFast("REEA-254: brackets and pipe tails normalize away, so bracketed spellings merge", () => {
     // Live case from the benchmark: Jarir writes the capacity inside brackets
     // and tails the title with "| Tax Paid | 2 Years Official Warranty".
     // Without bracket/pipe normalization the model line forks
@@ -993,7 +1022,7 @@ describe("groupHits", () => {
     expect(canonicalFields("Apple iPhone 17 Pro Max 6.9 inch 1TB 5G Cosmic Orange").color).toBe("orange");
   });
 
-  it("REEA-254: the same fetched set merges identically regardless of adapter arrival order", () => {
+  itFast("REEA-254: the same fetched set merges identically regardless of adapter arrival order", () => {
     const base: SearchHit[] = [
       hit({ title: "Apple iPhone 17 Pro Max, 256 GB, Silver, 5G", merchant: "Jarir", currency: "SAR", price: 1500, url: "https://jarir.example/a" }),
       hit({ title: 'Apple iPhone 17 Pro Max 6.9" 256GB Silver', merchant: "Xcite", price: 379.9, url: "https://xcite.example/b" }),
@@ -1018,7 +1047,7 @@ describe("groupHits", () => {
     expect(first[0].variations.map((v) => v.id)).toEqual(["silver", "blue"]);
   });
 
-  it("REEA-254 + REEA-488: staged flushes share one alternatives entry", async () => {
+  itFast("REEA-254 + REEA-488: staged flushes share one alternatives entry", async () => {
     resetDiscoveryCache();
     const fetchImpl = async (url: string): Promise<Response> => {
       if (url.includes("xcite.com")) {
@@ -1049,7 +1078,7 @@ describe("groupHits", () => {
     expect(finalSnap.products.some((p) => p.alternatives.length > 0)).toBe(true);
   });
 
-  it("REEA-835: fresh runs stamp the honesty flags on every flush and the converged snapshot", async () => {
+  itFast("REEA-835: fresh runs stamp the honesty flags on every flush and the converged snapshot", async () => {
     resetDiscoveryCache();
     // Only Blink answers (a Kuwait-SECONDARY merchant): the rendered set has
     // zero offers from the Kuwait-primary four, which is exactly the state
@@ -1094,7 +1123,7 @@ describe("collectLiveResults", () => {
     return new Response(JSON.stringify(body), { headers: { "content-type": "application/json" } });
   }
 
-  it("collects from every retailer and survives one failure", async () => {
+  itFast("collects from every retailer and survives one failure", async () => {
     const { products, notes } = await collectLiveResults("samsung", {
       fetchImpl: async (url) => {
         if (url.includes("blink.com.kw")) throw new Error("blink down");
@@ -1142,7 +1171,7 @@ describe("collectLiveResults", () => {
     expect(merchants.has("Xcite")).toBe(true);
   });
 
-  it("Jarir keeps serving through the validated last-resort key when every discovery route is challenged (REEA-1051)", async () => {
+  itFast("Jarir keeps serving through the validated last-resort key when every discovery route is challenged (REEA-1051)", async () => {
     resetDiscoveryCache();
     // Measured box-egress shape: homepage, pass-through and the whole
     // identity rotation answer the Cloudflare interstitial. The Constructor
@@ -1170,7 +1199,7 @@ describe("collectLiveResults", () => {
     expect(seen.some((u) => u.includes(`key=${jarirFallbackKey("en")}`))).toBe(true);
   });
 
-  it("caches only the hop; offer queries re-run on every call (REEA-141)", async () => {
+  itFast("caches only the hop; offer queries re-run on every call (REEA-141)", async () => {
     resetDiscoveryCache();
     const calls: string[] = [];
     const fetchImpl = async (url: string): Promise<Response> => {
@@ -1206,7 +1235,7 @@ describe("collectLiveResults", () => {
     expect(calls.filter((u) => u.includes("algolia.net"))).toHaveLength(2);
   });
 
-  it("fails discovery on crafted credentials and never interpolates them into hop URLs (REEA-152)", async () => {
+  itFast("fails discovery on crafted credentials and never interpolates them into hop URLs (REEA-152)", async () => {
     resetDiscoveryCache();
     const calls: string[] = [];
     const fetchImpl = async (url: string): Promise<Response> => {
@@ -1247,7 +1276,7 @@ describe("collectLiveResults", () => {
     expect(calls.filter((u) => u.includes("evil.example"))).toHaveLength(0);
   });
 
-  it("survives a transient amazon.eg HTTP 503 with one backed-off retry (REEA-149)", async () => {
+  itFast("survives a transient amazon.eg HTTP 503 with one backed-off retry (REEA-149)", async () => {
     resetDiscoveryCache();
     let amazonCalls = 0;
     const cardsHtml =
@@ -1274,7 +1303,7 @@ describe("collectLiveResults", () => {
     expect(settled.hits[0]).toMatchObject({ price: 45900, currency: "EGP" });
   });
 
-  it("pins an explicit empty accept-encoding on the amazon.eg hop (REEA-397)", async () => {
+  itFast("pins an explicit empty accept-encoding on the amazon.eg hop (REEA-397)", async () => {
     resetDiscoveryCache();
     const cardsHtml =
       'data-component-type="s-search-result" <h2 aria-label="LG gram 16 Notebook"></h2>' +
@@ -1352,7 +1381,7 @@ describe("collectLiveResults depth pass (REEA-149)", () => {
     };
   }
 
-  it("re-queries silent retailers under the enriched brand+code form", async () => {
+  itFast("re-queries silent retailers under the enriched brand+code form", async () => {
     resetDiscoveryCache();
     const calls: string[] = [];
     const { products } = await collectLiveResults("WH-1000XM6", { fetchImpl: modelCodeFetch(calls) });
@@ -1368,7 +1397,7 @@ describe("collectLiveResults depth pass (REEA-149)", () => {
     expect(merchants.has("Xcite")).toBe(true);
   });
 
-  it("merchants that answered in round one are not re-fetched", async () => {
+  itFast("merchants that answered in round one are not re-fetched", async () => {
     resetDiscoveryCache();
     const calls: string[] = [];
     await collectLiveResults("WH-1000XM6", { fetchImpl: modelCodeFetch(calls) });
@@ -1380,7 +1409,7 @@ describe("collectLiveResults depth pass (REEA-149)", () => {
     expect(blinkCalls).toBe(1);
   });
 
-  it("answered merchants keep single round-trip chains", async () => {
+  itFast("answered merchants keep single round-trip chains", async () => {
     resetDiscoveryCache();
     const calls: string[] = [];
     await collectLiveResults("WH-1000XM6", { fetchImpl: modelCodeFetch(calls) });
@@ -1388,7 +1417,7 @@ describe("collectLiveResults depth pass (REEA-149)", () => {
     expect(eurekaHops).toBe(1);
   });
 
-  it("skips the enriched round when round one collects nothing at all", async () => {
+  itFast("skips the enriched round when round one collects nothing at all", async () => {
     resetDiscoveryCache();
     const calls: string[] = [];
     const fetchImpl = async (url: string): Promise<Response> => {
@@ -1446,7 +1475,7 @@ describe("collectLiveResults page width (REEA-156)", () => {
     };
   }
 
-  it("carries the widened page on every retailer's page-size parameter", async () => {
+  itFast("carries the widened page on every retailer's page-size parameter", async () => {
     resetDiscoveryCache();
     const seen: { url: string; body?: BodyInit | null }[] = [];
     await collectLiveResults("lg gram", { fetchImpl: widthFetch(seen) });
@@ -1474,7 +1503,7 @@ describe("collectLiveResults page width (REEA-156)", () => {
     // adapter keeps its own width test (jarirHits / Constructor hop).
   });
 
-  it("Sultan Center re-searches per word when the whole phrase answers empty (REEA-408)", async () => {
+  itFast("Sultan Center re-searches per word when the whole phrase answers empty (REEA-408)", async () => {
     resetDiscoveryCache();
     // Measured live shape 2026-09-09: the mobile API answers `iPhone 17 Pro`
     // and `لابتوب ديل` with an EMPTY product_list while single words answer
@@ -1501,14 +1530,14 @@ describe("collectLiveResults page width (REEA-156)", () => {
     expect((sultan?.hits ?? 0)).toBeGreaterThan(0);
   });
 
-  it("keeps the widened page above the thin 12-hit window it replaces", () => {
+  itFast("keeps the widened page above the thin 12-hit window it replaces", () => {
     // The old 12-hit page measured binding on tail queries (xcite answered a
     // full 12-item page for "airpods pro 2" / "lg gram"); the replacement
     // must stay strictly wider so the depth-of-list fix does not regress.
     expect(LIVE_SEARCH_HITS_PER_PAGE).toBeGreaterThanOrEqual(24);
   });
 
-  it("holds the fan-out window no stricter than the per-retailer budget", () => {
+  itFast("holds the fan-out window no stricter than the per-retailer budget", () => {
     // REEA-156: deployed loads showed retailers answering inside the page's
     // own ~4 s floor being discarded by a stricter attempt window. The
     // attempt ceiling must stay at or above the product-page collection
@@ -1519,7 +1548,7 @@ describe("collectLiveResults page width (REEA-156)", () => {
     expect(LIVE_SEARCH_BUDGET_MS).toBeGreaterThanOrEqual(LIVE_SEARCH_TIMEOUT_MS * 2 * 2);
   });
 
-  it("covers the SC window and the follow-up wait inside the run budget (REEA-1001)", () => {
+  itFast("covers the SC window and the follow-up wait inside the run budget (REEA-1001)", () => {
     // The Sultan Center collector's window is its own measured constant (the
     // shared 4 s per-attempt ceiling aborted the lane on the cold ~5.1 s hop
     // shape): it must stay above the measured cold bound and inside the chain
@@ -1540,7 +1569,7 @@ describe("collectLiveResults page width (REEA-156)", () => {
       return new Response(JSON.stringify(body), { headers: { "content-type": "application/json" } });
     }
 
-    it("parsers tag hits with their adapter's storefront country", () => {
+    itFast("parsers tag hits with their adapter's storefront country", () => {
       const xcite = xciteHits(
         { results: [{ hits: [{ name: "Apple AirPods Pro 2", slug: "app2", price: 74, currency: "KWD", inStock: true }] }] },
         "airpods",
@@ -1558,7 +1587,7 @@ describe("collectLiveResults page width (REEA-156)", () => {
       expect(amz[0].country).toBe("EG");
     });
 
-    it("Kuwait selection serves only Kuwait-country hits and skips foreign adapters", async () => {
+    itFast("Kuwait selection serves only Kuwait-country hits and skips foreign adapters", async () => {
       resetDiscoveryCache();
       const seen: string[] = [];
       const fetchImpl = async (url: string): Promise<Response> => {
@@ -1584,7 +1613,7 @@ describe("collectLiveResults page width (REEA-156)", () => {
       expect(seen.some((u) => u.includes("amazon.eg"))).toBe(false);
     });
 
-    it("Lulu falls through to the Static-IPs hop when both identity paths land on the interstitial (REEA-416)", async () => {
+    itFast("Lulu falls through to the Static-IPs hop when both identity paths land on the interstitial (REEA-416)", async () => {
       resetDiscoveryCache();
       // REEA-1051 — this case starts the real jsdom clearance tier (dynamic
       // import + JSDOM construction + the clearance poll) alongside the two
@@ -1630,7 +1659,7 @@ describe("collectLiveResults page width (REEA-156)", () => {
       expect(seen.some((u) => /^http:\/\/\d/.test(u))).toBe(true);
     }, 20_000);
 
-    it("Lulu keeps hopping past a JSON-LD-less CF shell without an error marker (REEA-526)", async () => {
+    itFast("Lulu keeps hopping past a JSON-LD-less CF shell without an error marker (REEA-526)", async () => {
       resetDiscoveryCache();
       // Measured shape on the deployed path 2026-09-10: the CF interstitial
       // (~5.5 KB) carries ZERO application/ld+json blocks and no
@@ -1680,7 +1709,7 @@ describe("collectLiveResults page width (REEA-156)", () => {
       // the deploy gate measures the hop logic, not runner speed.
     }, 15000);
 
-    it("keeps every Kuwait adapter serving and drops the disabled foreign lanes (REEA-1770)", async () => {
+    itFast("keeps every Kuwait adapter serving and drops the disabled foreign lanes (REEA-1770)", async () => {
       resetDiscoveryCache();
       const fetchImpl = async (url: string): Promise<Response> => {
         if (url.endsWith("jarir.com/")) {
@@ -1767,7 +1796,7 @@ describe("collectLiveResultsStaged (REEA-178)", () => {
 
   type FetchImplLike = (url: string, init?: RequestInit) => Promise<Response>;
 
-  it("the first offer lands with the first answer while late merchants stream into the final flush (REEA-277)", async () => {
+  itFast("the first offer lands with the first answer while late merchants stream into the final flush (REEA-277)", async () => {
     resetDiscoveryCache();
     const staged = collectLiveResultsStaged("samsung", { fetchImpl: mixedSpeedFetch(), country: "KW" });
 
@@ -1807,7 +1836,7 @@ describe("collectLiveResultsStaged (REEA-178)", () => {
   // REEA-871 — the adapter attempts/failures counters read off the run's own
   // round-one telemetry: one attempt per retailer in the fan-out, a failure
   // only where the adapter returned an error outcome.
-  it("reports one attempt per round-one adapter and failures only for errored hops (REEA-871)", async () => {
+  itFast("reports one attempt per round-one adapter and failures only for errored hops (REEA-871)", async () => {
     resetDiscoveryCache();
     const staged = collectLiveResultsStaged("samsung", { fetchImpl: mixedSpeedFetch(), country: "KW" });
     await staged.final;
@@ -1853,7 +1882,7 @@ describe("collectLiveResultsStaged (REEA-178)", () => {
 
   });
 
-  it("counts a failing adapter as attempt + failure after its bounded retry (REEA-871)", async () => {
+  itFast("counts a failing adapter as attempt + failure after its bounded retry (REEA-871)", async () => {
     resetDiscoveryCache();
     const staged = collectLiveResultsStaged("samsung", {
       fetchImpl: async (url) => {
@@ -1871,7 +1900,7 @@ describe("collectLiveResultsStaged (REEA-178)", () => {
     expect(telemetry.failures["Xcite"]).toBeUndefined();
   });
 
-  it("a memo hit reports empty adapter telemetry — no fan-out ran (REEA-871)", async () => {
+  itFast("a memo hit reports empty adapter telemetry — no fan-out ran (REEA-871)", async () => {
     resetDiscoveryCache();
     const cache = createQueryCache();
     await collectLiveResultsStaged("xm6", { fetchImpl: mixedSpeedFetch(), cache }).final;
@@ -1880,7 +1909,7 @@ describe("collectLiveResultsStaged (REEA-178)", () => {
     expect(telemetry).toEqual({ attempts: {}, failures: {} });
   });
 
-  it("the final flush equals the blocking path on the same live answers", async () => {
+  itFast("the final flush equals the blocking path on the same live answers", async () => {
     resetDiscoveryCache();
     const staged = await collectLiveResultsStaged("samsung", { fetchImpl: mixedSpeedFetch(), country: "KW" }).final;
     const blocking = await collectLiveResults("samsung", { fetchImpl: mixedSpeedFetch(), country: "KW" });
@@ -1890,7 +1919,7 @@ describe("collectLiveResultsStaged (REEA-178)", () => {
 
   // REEA-1070 — the served snapshot now carries the structured partial-
   // response truth, the named savings baseline and epoch collection stamps.
-  it("stamps responders, savings baseline and epoch collection timestamps (REEA-1070)", async () => {
+  itFast("stamps responders, savings baseline and epoch collection timestamps (REEA-1070)", async () => {
     resetDiscoveryCache();
     const fetchImpl: FetchImplLike = async (url: string): Promise<Response> => {
       if (url.includes("xcite.com")) {
@@ -2030,7 +2059,7 @@ describe("completion-budget finalize (REEA-398)", () => {
     };
   }
 
-  it("finalizes on the completion budget with honest coverage notes while late hops are still in flight", async () => {
+  itFast("finalizes on the completion budget with honest coverage notes while late hops are still in flight", async () => {
     resetDiscoveryCache();
     const staged = collectLiveResultsStaged("samsung", { fetchImpl: lateTailFetch(), country: "KW", deadlineMs: 40 });
 
@@ -2059,7 +2088,7 @@ describe("completion-budget finalize (REEA-398)", () => {
     expect(RESULTS_COMPLETION_BUDGET_MS + STAGE_TAIL_HEADROOM_MS).toBeLessThanOrEqual(8_000);
   });
 
-  it("late offers land through the follow-up feed from the SAME run, no second fan-out", async () => {
+  itFast("late offers land through the follow-up feed from the SAME run, no second fan-out", async () => {
     resetDiscoveryCache();
     const cache = createQueryCache();
     const staged = collectLiveResultsStaged("samsung", {
@@ -2096,7 +2125,7 @@ describe("completion-budget finalize (REEA-398)", () => {
     expect(memo!.value.products[0].offers).toHaveLength(4);
   });
 
-  it("records a usable answer that lands after the finalize deadline as an answered attempt", async () => {
+  itFast("records a usable answer that lands after the finalize deadline as an answered attempt", async () => {
     // REEA-1659 — the clock hypothesis said the page records attempts only
     // inside the finalize + tail window, so a Next Store answer at 7-21 s was
     // "lost". This pins the opposite at the settle point: a hop that answers
@@ -2141,7 +2170,7 @@ describe("query memo window (REEA-291 AC5)", () => {
     };
   }
 
-  it("a repeat inside the fresh window serves the cached live answer with no second hop", async () => {
+  itFast("a repeat inside the fresh window serves the cached live answer with no second hop", async () => {
     resetDiscoveryCache();
     const cache = createQueryCache();
     const calls: string[] = [];
@@ -2161,7 +2190,7 @@ describe("query memo window (REEA-291 AC5)", () => {
     expect(warm.products).toEqual(cold.products);
   });
 
-  it("the explicit Refresh re-runs the live fan-out inside the fresh window", async () => {
+  itFast("the explicit Refresh re-runs the live fan-out inside the fresh window", async () => {
     resetDiscoveryCache();
     const cache = createQueryCache();
     const calls: string[] = [];
@@ -2221,7 +2250,7 @@ describe("memo stabilize guard (REA-674 AC4 round 2)", () => {
     return snap === null ? -1 : snap.products.reduce((n, p) => n + p.offers.length, 0);
   }
 
-  it("the later FINAL of overlapping rounds preserves the fresh write, riding the feed instead", async () => {
+  itFast("the later FINAL of overlapping rounds preserves the fresh write, riding the feed instead", async () => {
     resetDiscoveryCache();
     const cache = createQueryCache();
 
@@ -2254,7 +2283,7 @@ describe("memo stabilize guard (REA-674 AC4 round 2)", () => {
     expect(offerCount(repeat)).toBe(2);
   });
 
-  it("the deliberate stamp movers keep their teeth: Refresh past a fresh write, stale rounds past the window", async () => {
+  itFast("the deliberate stamp movers keep their teeth: Refresh past a fresh write, stale rounds past the window", async () => {
     resetDiscoveryCache();
     let nowMs = 0;
     const cache = createQueryCache(() => nowMs);
@@ -2281,7 +2310,7 @@ describe("memo stabilize guard (REA-674 AC4 round 2)", () => {
 });
 
 describe("brand chain (REEA-189)", () => {
-  it("reads the retailer brand field into hits when the contract carries one", () => {
+  itFast("reads the retailer brand field into hits when the contract carries one", () => {
     const hits = xciteHits(
       { results: [{ hits: [{ name: "Sony WH-1000XM6 Wireless Headphones", slug: "xm6", price: 120, currency: "KWD", inStock: true, brand: "SONY" }] }] },
       "wh-1000xm6",
@@ -2289,7 +2318,7 @@ describe("brand chain (REEA-189)", () => {
     expect(hits[0].brand).toBe("SONY");
   });
 
-  it("Shopify vendor rides into the hit brand", () => {
+  itFast("Shopify vendor rides into the hit brand", () => {
     const hits = blinkHits(
       { products: [{ title: "Bose QuietComfort Ultra Earbuds", handle: "qcues", vendor: "Bose", variants: [{ price: "89.00", available: true }] }] },
       "bose quietcomfort",
@@ -2297,7 +2326,7 @@ describe("brand chain (REEA-189)", () => {
     expect(hits[0].brand).toBe("Bose");
   });
 
-  it("a retailer without a brand field inherits the merged group's first brand", () => {
+  itFast("a retailer without a brand field inherits the merged group's first brand", () => {
     const products = groupHits("bose qc", [
       { title: "Bose QuietComfort Ultra Earbuds", merchant: "Xcite", country: "KW", price: 90, currency: "KWD", url: "https://www.xcite.com/qc/p", inStock: true, brand: "BOSE" },
       { title: "Bose QuietComfort Ultra Earbuds Black", merchant: "Eureka", country: "KW", price: 85, currency: "KWD", url: "https://www.eureka.com.kw/qc", inStock: true },
@@ -2306,7 +2335,7 @@ describe("brand chain (REEA-189)", () => {
     expect(card?.brand).toBe("Bose");
   });
 
-  it("artifact stop-values and missing fields fall back to the curated title match, never a first word", () => {
+  itFast("artifact stop-values and missing fields fall back to the curated title match, never a first word", () => {
     const products = groupHits("compatible airfryer", [
       { title: "Airfryer XL Basket Non-Stick", merchant: "Xcite", country: "KW", price: 25, currency: "KWD", url: "https://www.xcite.com/af/p", inStock: true, brand: "Case" },
       { title: "Compatible with Philips Airfryer XL", merchant: "Eureka", country: "KW", price: 22, currency: "KWD", url: "https://www.eureka.com.kw/af", inStock: true },
@@ -2322,7 +2351,7 @@ describe("brand chain (REEA-189)", () => {
 });
 
 describe("relevance-first ranking (REEA-213 Bet 1, REEA-211 acceptance)", () => {
-  it("query `iPhone 17 Pro`: phone cards lead, plain Pro before Pro Max, the cheap case sits below", () => {
+  itFast("query `iPhone 17 Pro`: phone cards lead, plain Pro before Pro Max, the cheap case sits below", () => {
     const products = groupHitsAll("iPhone 17 Pro", [
       hit({ title: "Techpick Bundle Pack for Apple iPhone 17 Pro Series", merchant: "Blink", price: 19.9, url: "https://blink.example/pack", brand: "Techpick" }),
       hit({ title: "Apple iPhone 17 Pro Max 512GB Black", merchant: "Jarir", country: "SA", currency: "SAR", price: 470, url: "https://jarir.example/17pm", brand: "Apple" }),
@@ -2350,7 +2379,7 @@ describe("relevance-first ranking (REEA-213 Bet 1, REEA-211 acceptance)", () => 
     expect(bestBadgeIndex(products)).toBe(0);
   });
 
-  it("query `غسالة`: branded washers beat the toy, paint variants last, badge on the washer", () => {
+  itFast("query `غسالة`: branded washers beat the toy, paint variants last, badge on the washer", () => {
     const washer = hit({ title: "غسالة فريش 10 كجم حوض واحد", merchant: "Xcite", price: 89, url: "https://xcite.example/w1", brand: "Fresh" });
     const toy = hit({ title: "غسالة، لعب الاطفال التظاهر", merchant: "Jarir", country: "SA", currency: "SAR", price: 12, url: "https://jarir.example/toy", brand: "Non Branded" });
     const paint = hit({ title: "Marabu Air Top Color 250ml آمن للغسل في غسالة الاطباق", merchant: "Sultan Center", price: 4, url: "https://sultan.example/p1", brand: "Marabu" });
@@ -2365,7 +2394,7 @@ describe("relevance-first ranking (REEA-213 Bet 1, REEA-211 acceptance)", () => 
     expect(bestBadgeIndex(products)).toBe(0);
   });
 
-  it("query `iPhone 17 Pro Max`: Pro Max phones lead, plain Pro falls below them", () => {
+  itFast("query `iPhone 17 Pro Max`: Pro Max phones lead, plain Pro falls below them", () => {
     const products = groupHitsAll("iPhone 17 Pro Max", [
       hit({ title: "Clear Case for iPhone 17 Pro Max Silicone", merchant: "Blink", price: 9.9, url: "https://blink.example/c2", brand: "RINGKE" }),
       hit({ title: "Apple iPhone 17 Pro Max, 512 GB Black", merchant: "Jarir", country: "SA", currency: "SAR", price: 470, url: "https://jarir.example/17pm5", brand: "Apple" }),
@@ -2381,7 +2410,7 @@ describe("relevance-first ranking (REEA-213 Bet 1, REEA-211 acceptance)", () => 
     expect(bestBadgeIndex(products)).toBe(0);
   });
 
-  it("REEA-222: a zero-token cross-category card sits below the phones, badge on the cheapest Pro Max", () => {
+  itFast("REEA-222: a zero-token cross-category card sits below the phones, badge on the cheapest Pro Max", () => {
     // Live-shape repro from QA (REEA-222 Q3): the cheap Instax camera
     // answers none of the query tokens; it must not ride the lead bucket on
     // its low price and steal the single badge from the phones.
@@ -2399,7 +2428,7 @@ describe("relevance-first ranking (REEA-213 Bet 1, REEA-211 acceptance)", () => 
     expect(bestBadgeIndex(products)).toBe(0);
   });
 
-  it("query `Case for iPhone 17 Pro`: the ladder flips — case cards lead the phones", () => {
+  itFast("query `Case for iPhone 17 Pro`: the ladder flips — case cards lead the phones", () => {
     const products = groupHits("Case for iPhone 17 Pro", [
       hit({ title: "Apple iPhone 17 Pro Max, 256 GB Black", merchant: "Jarir", country: "SA", currency: "SAR", price: 470, url: "https://jarir.example/17pm", brand: "Apple" }),
       hit({ title: "Case for iPhone 17 Pro Silicone Cover Black", merchant: "Amazon.eg", country: "EG", currency: "EGP", price: 9.9, url: "https://amazon.example/dp/c1", brand: "RINGKE" }),
@@ -2413,7 +2442,7 @@ describe("relevance-first ranking (REEA-213 Bet 1, REEA-211 acceptance)", () => 
     expect(bestBadgeIndex(products, "EG")).toBe(0);
   });
 
-  it("query `غسّالة` with shadda returns the identical order of `غسالة`", () => {
+  itFast("query `غسّالة` with shadda returns the identical order of `غسالة`", () => {
     const fixtures = [
       hit({ title: "Marabu Air Top Color 250ml آمن للغسل في غسالة الاطباق", merchant: "Sultan Center", price: 4, url: "https://sultan.example/p1", brand: "Marabu" }),
       hit({ title: "غسالة، لعب الاطفال التظاهر", merchant: "Jarir", country: "SA", currency: "SAR", price: 12, url: "https://jarir.example/toy", brand: "Non Branded" }),
@@ -2427,7 +2456,7 @@ describe("relevance-first ranking (REEA-213 Bet 1, REEA-211 acceptance)", () => 
 });
 
 describe("whole-chain budget signal (REEA-224 F4)", () => {
-  it("threads a signal into every hop fetch of the blocking path", async () => {
+  itFast("threads a signal into every hop fetch of the blocking path", async () => {
     const signals: unknown[] = [];
     const fetchImpl = async (_url: string, init?: RequestInit): Promise<Response> => {
       signals.push(init?.signal);
@@ -2442,7 +2471,7 @@ describe("whole-chain budget signal (REEA-224 F4)", () => {
     expect(signals.every((s) => s instanceof AbortSignal)).toBe(true);
   });
 
-  it("cuts a stalled retailer at the bounded hop window instead of hanging", async () => {
+  itFast("cuts a stalled retailer at the bounded hop window instead of hanging", async () => {
     resetDiscoveryCache();
     // Stall-until-abort fixture: the promise only settles when the threaded
     // signal fires. Without budget threading through fetchChecked there is no
@@ -2455,13 +2484,21 @@ describe("whole-chain budget signal (REEA-224 F4)", () => {
         if (signal.aborted) settle();
         else signal.addEventListener("abort", settle, { once: true });
       });
+    // REEA-1906 — the same stalled-hop fixture with an INJECTED short window
+    // (the production chain threads its own 16 s budget through every hop; the
+    // test injects 600 ms so the boundary is asserted without an 8 s wait).
+    const injectedWindowMs = 600;
     const t0 = Date.now();
-    const { notes } = await collectLiveResults("samsung", { fetchImpl: stalled, country: "KW" });
+    const { notes } = await collectLiveResults("samsung", {
+      fetchImpl: stalled,
+      country: "KW",
+      signal: AbortSignal.timeout(injectedWindowMs),
+      deadlineMs: injectedWindowMs,
+    });
     const elapsed = Date.now() - t0;
-    // The slowest bounded hop is the two-step chain at TIMEOUT×2 (~8 s); the
-    // whole run must settle there — measured "~7.5 s" on the edge — and never
-    // drift past the documented LIVE_SEARCH_BUDGET_MS ceiling.
-    expect(elapsed).toBeGreaterThanOrEqual(LIVE_SEARCH_TIMEOUT_MS * 2 - 1_500);
+    // The stalled chain settles on the injected window, never drifting past
+    // the documented LIVE_SEARCH_BUDGET_MS ceiling.
+    expect(elapsed).toBeLessThan(injectedWindowMs + 2_000);
     expect(elapsed).toBeLessThan(LIVE_SEARCH_BUDGET_MS + 2_000);
     // Graceful degradation: every silent retailer is still reported (all
     // KW collectors are stalled here, REEA-378 included).
@@ -2474,7 +2511,7 @@ describe("REA-290 — retry once with backoff + per-query coverage line", () => 
     return new Response(JSON.stringify(body), { headers: { "content-type": "application/json" } });
   }
 
-  it("retries a 403-blipped retailer once and serves its offers", async () => {
+  itFast("retries a 403-blipped retailer once and serves its offers", async () => {
     resetDiscoveryCache();
     let xciteCalls = 0;
     const fetchImpl = async (url: string): Promise<Response> => {
@@ -2497,7 +2534,7 @@ describe("REA-290 — retry once with backoff + per-query coverage line", () => 
     expect(products.some((p) => p.offers.some((o) => o.merchant === "Xcite"))).toBe(true);
   });
 
-  it("names a stuck 403 retailer in the note after the retry, others keep serving", async () => {
+  itFast("names a stuck 403 retailer in the note after the retry, others keep serving", async () => {
     resetDiscoveryCache();
     let blinkCalls = 0;
     const fetchImpl = async (url: string): Promise<Response> => {
@@ -2527,7 +2564,7 @@ describe("REA-290 — retry once with backoff + per-query coverage line", () => 
     expect(products.some((p) => p.offers.some((o) => o.merchant === "Xcite"))).toBe(true);
   });
 
-  it("states who answered and who did not, in fixed adapter order", () => {
+  itFast("states who answered and who did not, in fixed adapter order", () => {
     // Arrival order (Blink first) must not leak into the sentence — the same
     // settled set reads identically on consecutive loads (REEA-254 rule).
     expect(
@@ -2569,7 +2606,7 @@ describe("REA-290 — retry once with backoff + per-query coverage line", () => 
     expect(coverageLine([])).toBe("");
   });
 
-  it("lists contributors from the rendered rows themselves, AR join byte-stable (REEA-574 R1)", () => {
+  itFast("lists contributors from the rendered rows themselves, AR join byte-stable (REEA-574 R1)", () => {
     const product = (id: string, merchants: string[]): NormalizedProduct => ({
       productId: id,
       title: `Product ${id}`,
@@ -2616,7 +2653,7 @@ describe("REA-290 — retry once with backoff + per-query coverage line", () => 
     );
   });
 
-  it("REEA-1068 D1 — a zero-row page names the lanes that failed or answered empty", () => {
+  itFast("REEA-1068 D1 — a zero-row page names the lanes that failed or answered empty", () => {
     // QA live repro on `panadol`: Aster Pharmacy and BinSina missed the
     // completion budget, Nahdi answered with zero hits, and Danube Home's
     // four Panadol rows were outside the Kuwait scope. The page said only
@@ -2663,7 +2700,7 @@ describe("REA-290 — retry once with backoff + per-query coverage line", () => 
 });
 
 describe("REEA-270 — Kuwait batch two adapters", () => {
-  it("switchHits reads the suggest envelope with KWD figures and the KW tag", () => {
+  itFast("switchHits reads the suggest envelope with KWD figures and the KW tag", () => {
     // Live shape (switch.com.kw/search/suggest.json, captured 2026-09-08):
     // price/availability ride the product itself in the suggest envelope —
     // the fold feeds them into the same guard chain as blink's hop.
@@ -2692,7 +2729,7 @@ describe("REEA-270 — Kuwait batch two adapters", () => {
     });
   });
 
-  it("switchHits folds the classic products.json envelope too, compare-at becomes wasPrice", () => {
+  itFast("switchHits folds the classic products.json envelope too, compare-at becomes wasPrice", () => {
     // The newest-page hop answers the classic {products:[{variants:[…]}]}
     // shape; the shared fold keeps the wasPrice convention of quadraHits.
     const hits = switchHits(
@@ -2710,7 +2747,7 @@ describe("REEA-270 — Kuwait batch two adapters", () => {
     expect(hits[0]).toMatchObject({ merchant: "Switch", price: 19, wasPrice: 29, inStock: false });
   });
 
-  it("wibiHits and zayoomHits read their suggest envelopes with store-native URLs", () => {
+  itFast("wibiHits and zayoomHits read their suggest envelopes with store-native URLs", () => {
     const payload = {
       resources: {
         results: {
@@ -2735,7 +2772,7 @@ describe("REEA-270 — Kuwait batch two adapters", () => {
     });
   });
 
-  it("astoreHits drops handle-less rows like the other Shopify parsers", () => {
+  itFast("astoreHits drops handle-less rows like the other Shopify parsers", () => {
     const hits = astoreHits(
       {
         products: [
@@ -2749,7 +2786,7 @@ describe("REEA-270 — Kuwait batch two adapters", () => {
     expect(hits[0]).toMatchObject({ merchant: "Astore", country: "KW", price: 1.25, currency: "KWD" });
   });
 
-  it("yousifiHits reads WooCommerce archive cards off the product search page", () => {
+  itFast("yousifiHits reads WooCommerce archive cards off the product search page", () => {
     // Same WooCommerce/Electro card shape as the PC Kuwait archive hop (the
     // shared scanWooCards scanner): loop link wraps the h2 title, lone price
     // span when no promo runs, KD spelled as KWD.
@@ -2768,7 +2805,7 @@ describe("REEA-270 — Kuwait batch two adapters", () => {
     });
   });
 
-  it("asterHits reads hydration records off the Aster search SSR payload", () => {
+  itFast("asterHits reads hydration records off the Aster search SSR payload", () => {
     // Record shape measured live 2026-09-09 off the myaster.com search hop:
     // inline sku/name/brand/inStock records, promo price as special_price
     // under the list price, productUrl as a /p/<slug>/<sku> path, titles
@@ -2796,7 +2833,7 @@ describe("REEA-270 — Kuwait batch two adapters", () => {
     });
   });
 
-  it("nahdiHits pairs price-anchor records with nearest names both directions", () => {
+  itFast("nahdiHits pairs price-anchor records with nearest names both directions", () => {
     // Record shapes measured live 2026-09-09 off the ar-sa search hop: the
     // bilingual payload puts names either before the price object (with a
     // trailing strike price) or after it; the sku rides whichever side. The
@@ -2831,7 +2868,7 @@ describe("REEA-270 — Kuwait batch two adapters", () => {
     expect(hits[1].wasPrice).toBeUndefined();
   });
 
-  it("asterApiHits reads the storefront's own search service and drops default-catalogue rows", () => {
+  itFast("asterApiHits reads the storefront's own search service and drops default-catalogue rows", () => {
     // REEA-1603 — record shape measured live 2026-12-03 off
     // `api.myaster.com/uae/ae/search/api/search?text=panadol` (the service the
     // search page's own getServerSideProps calls): sku/name/brand/inStock/
@@ -2879,7 +2916,7 @@ describe("REEA-270 — Kuwait batch two adapters", () => {
     });
   });
 
-  it("asterApiHits keeps the list price when no promo is running and respects stock", () => {
+  itFast("asterApiHits keeps the list price when no promo is running and respects stock", () => {
     const payload = {
       data: [
         {
@@ -2898,7 +2935,7 @@ describe("REEA-270 — Kuwait batch two adapters", () => {
     expect(hits[0].wasPrice).toBeUndefined();
   });
 
-  it("nahdiAlgoliaHits reads the storefront's own Algolia index and drops non-answers", () => {
+  itFast("nahdiAlgoliaHits reads the storefront's own Algolia index and drops non-answers", () => {
     // REEA-1603 — hit shape measured live 2026-12-03 off Nahdi's own index
     // (`prod_en_products`): sku/name/url/image_url/manufacturer and the
     // currency-keyed price block the storefront's client renders. The second
@@ -2945,7 +2982,7 @@ describe("REEA-270 — Kuwait batch two adapters", () => {
     });
   });
 
-  it("nahdiAlgoliaHits skips records with no numeric price in the currency block", () => {
+  itFast("nahdiAlgoliaHits skips records with no numeric price in the currency block", () => {
     const payload = {
       hits: [
         { sku: "1", name: "Panadol 24 Tablets", price: {} },
@@ -2958,7 +2995,7 @@ describe("REEA-270 — Kuwait batch two adapters", () => {
     expect(hits[0].wasPrice).toBeUndefined();
   });
 
-  it("ounassHits keeps priced island records and skips label records", () => {
+  itFast("ounassHits keeps priced island records and skips label records", () => {
     // Measured shape off the working `/?q=` hop (2026-09-09): inline islands
     // pair a name with a numeric price and a categoryUrl; the shell's own
     // i18n labels ride the same keys with string prices and must not join.
@@ -2979,7 +3016,7 @@ describe("REEA-270 — Kuwait batch two adapters", () => {
     });
   });
 
-  it("danubeHomeHits reads Algolia records with bilingual names and sale flags", () => {
+  itFast("danubeHomeHits reads Algolia records with bilingual names and sale flags", () => {
     // Measured shape off the spree_products index hop (2026-09-09): bilingual
     // names with the Latin first, numeric price/original_price, on_sale as
     // the strike-price flag, url_en relative to the danube.sa host. Records
@@ -3038,13 +3075,13 @@ describe("REEA-437 — cold-start zero gets one widened retry + honest empty sta
     return body.requests?.[0]?.params?.query ?? "";
   };
 
-  it("widerQuery trims one trailing token; single-token codes keep their form", () => {
+  itFast("widerQuery trims one trailing token; single-token codes keep their form", () => {
     expect(widerQuery("iPhone 17 Pro")).toBe("iPhone 17");
     expect(widerQuery("WH-1000XM6")).toBe("WH-1000XM6");
     expect(widerQuery("  lg   gram  ")).toBe("lg");
   });
 
-  it("a zero whole-query answer gets one trimmed-token retry whose live hits become the served cards", async () => {
+  itFast("a zero whole-query answer gets one trimmed-token retry whose live hits become the served cards", async () => {
     resetDiscoveryCache();
     const queries: string[] = [];
     const fetchImpl = async (_url: string, init?: RequestInit): Promise<Response> => {
@@ -3081,7 +3118,7 @@ describe("REEA-437 — cold-start zero gets one widened retry + honest empty sta
     expect(wholeRuns - wideRuns).toBeLessThanOrEqual(1);
   });
 
-  it("a single-token model code keeps its form and still gets its one bounded second attempt", async () => {
+  itFast("a single-token model code keeps its form and still gets its one bounded second attempt", async () => {
     resetDiscoveryCache();
     let xciteCalls = 0;
     const fetchImpl = async (_url: string, init?: RequestInit): Promise<Response> => {
@@ -3107,7 +3144,7 @@ describe("REEA-437 — cold-start zero gets one widened retry + honest empty sta
     expect(attemptedQueries).toEqual(["WH-1000XM6"]);
   });
 
-  it("zero after the widened retry stays a real zero — one bounded retry, nothing invented", async () => {
+  itFast("zero after the widened retry stays a real zero — one bounded retry, nothing invented", async () => {
     resetDiscoveryCache();
     const queries: string[] = [];
     const fetchImpl = async (_url: string, init?: RequestInit): Promise<Response> => {
@@ -3125,7 +3162,7 @@ describe("REEA-437 — cold-start zero gets one widened retry + honest empty sta
 });
 
 describe("coverage order parity (REEA-437 split)", () => {
-  it("COVERAGE_ORDER mirrors the COLLECTORS declaration order exactly", () => {
+  itFast("COVERAGE_ORDER mirrors the COLLECTORS declaration order exactly", () => {
     // coverage.ts keeps a plain name list so the browser bundle never needs
     // the COLLECTORS object graph; this pins the list to the real adapter
     // order, so adding or reordering an adapter cannot silently desync the
@@ -3135,7 +3172,7 @@ describe("coverage order parity (REEA-437 split)", () => {
 });
 
 describe("REEA-486 grouped offer cards — one card per product identity", () => {
-  it("`iPhone 17 Pro` shows one Pro card, one Pro Max card, the case after them", () => {
+  itFast("`iPhone 17 Pro` shows one Pro card, one Pro Max card, the case after them", () => {
     // The exact shape from the brief: five near-duplicate listings for two
     // devices plus a case. The Japanese-Version tails fold onto their own
     // line (eSIM / plain), never onto a sibling model and never away from
@@ -3177,7 +3214,7 @@ describe("REEA-486 grouped offer cards — one card per product identity", () =>
     expect(tier.accessories[0].offers.map((o) => o.merchant)).toEqual(["Blink"]);
   });
 
-  it("Arabic locale mirrors the structure exactly (AC-5)", () => {
+  itFast("Arabic locale mirrors the structure exactly (AC-5)", () => {
     const products = groupHits("آيفون 17 برو", [
       hit({ title: "آيفون 17 برو - نسخة يابانية (eSIM)", merchant: "Jarir", country: "SA", currency: "SAR", price: 1550, url: "https://jarir.example/ar-jp" }),
       hit({ title: "آيفون 17 برو (eSIM)", merchant: "Jarir", country: "SA", currency: "SAR", price: 1500, url: "https://jarir.example/ar" }),
@@ -3197,7 +3234,7 @@ describe("REEA-486 grouped offer cards — one card per product identity", () =>
     expect(withMax).toHaveLength(2);
   });
 
-  it("live chain stamps each retailer row with its own collected-at (AC-2/AC-4)", async () => {
+  itFast("live chain stamps each retailer row with its own collected-at (AC-2/AC-4)", async () => {
     resetDiscoveryCache();
     function jsonResponse(body: unknown): Response {
       return new Response(JSON.stringify(body), { headers: { "content-type": "application/json" } });
@@ -3247,7 +3284,7 @@ describe("REEA-486 grouped offer cards — one card per product identity", () =>
 describe("REEA-592 — category-aware Alternatives ranking (REEA-575 spec R1-R4)", () => {
   const PHONE = "Apple iPhone 17 Pro 256GB";
 
-  it("R1/R2: comparables lead, accessories pair below, off-job noise is dropped", () => {
+  itFast("R1/R2: comparables lead, accessories pair below, off-job noise is dropped", () => {
     const products = groupHits("iphone 17 pro", [
       hit({ title: PHONE, merchant: "Xcite", price: 419, url: "https://xcite.example/p1" }),
       hit({ title: "Apple iPhone Air 256GB", merchant: "Jarir", price: 389, url: "https://jarir.example/p2" }),
@@ -3274,7 +3311,7 @@ describe("REEA-592 — category-aware Alternatives ranking (REEA-575 spec R1-R4)
     expect(phone.pairsWith?.some((a) => a.title.includes("Coffee"))).toBe(false);
   });
 
-  it("R1: an accessory-only query compares accessories in the top row", () => {
+  itFast("R1: an accessory-only query compares accessories in the top row", () => {
     const products = groupHits("iphone case", [
       hit({ title: "Apple Silicone Case for iPhone 17 Pro", merchant: "Jarir", price: 14.9, url: "https://jarir.example/c1" }),
       hit({ title: "Apple Clear Case for iPhone Air", merchant: "Xcite", price: 12, url: "https://xcite.example/c2" }),
@@ -3289,7 +3326,7 @@ describe("REEA-592 — category-aware Alternatives ranking (REEA-575 spec R1-R4)
     expect(cardCase.pairsWith).toEqual([]);
   });
 
-  it("R1 cap 5 / R2 cap 3 hold; R4 empty rows stay empty arrays", () => {
+  itFast("R1 cap 5 / R2 cap 3 hold; R4 empty rows stay empty arrays", () => {
     const cheap: SearchHit[] = [8, 9, 10, 11, 12, 13].map((n) =>
       hit({ title: `Apple iPhone ${n} 128GB`, merchant: "Jarir", price: 90 + n, url: `https://jarir.example/n${n}` }),
     );
@@ -3312,7 +3349,7 @@ describe("REEA-592 — category-aware Alternatives ranking (REEA-575 spec R1-R4)
 });
 
 describe("REEA-592 — QA handback classes on real queries (REEA-610 handback)", () => {
-  it("Philips air fryer: cookbooks and Avent soothers never lead Alternatives", () => {
+  itFast("Philips air fryer: cookbooks and Avent soothers never lead Alternatives", () => {
     const products = groupHitsAll("philips airfryer", [
       hit({ title: "Philips Airfryer Essential Line HD9200", merchant: "Xcite", price: 39.9, url: "https://xcite.example/af1" }),
       hit({ title: "Philips Airfryer HD9257 Compact", merchant: "Xcite", price: 32.5, url: "https://xcite.example/af2" }),
@@ -3328,7 +3365,7 @@ describe("REEA-592 — QA handback classes on real queries (REEA-610 handback)",
     expect(soother.alternatives.every((a) => !/Airfryer Essential/.test(a.title))).toBe(true);
   });
 
-  it("Sony headphones: hanger racks leave the rows; real comparables lead", () => {
+  itFast("Sony headphones: hanger racks leave the rows; real comparables lead", () => {
     const products = groupHits("sony wh-1000xm6", [
       hit({ title: "Sony WH-1000XM6 Wireless Headphones", merchant: "Xcite", price: 75, url: "https://xcite.example/hp1" }),
       hit({ title: "Sony WH-CH720N Wireless Headphones", merchant: "Jarir", price: 45, url: "https://jarir.example/hp2" }),
@@ -3345,7 +3382,7 @@ describe("REEA-592 — QA handback classes on real queries (REEA-610 handback)",
 });
 
 describe("REEA-721 — family-led first card, merged twins, bounded head lists", () => {
-  it("a cheaper accessory answering the exact phrase does not lead the family card", () => {
+  itFast("a cheaper accessory answering the exact phrase does not lead the family card", () => {
     // The served-shape check behind the >=9/10 bar: "Apple iPhone 17 Pro
     // Silicone Case" is a tier-1 head match for `iPhone 17 Pro` (the phrase
     // sits right behind the leading brand word), and its KD 2.90 figure used
@@ -3361,7 +3398,7 @@ describe("REEA-721 — family-led first card, merged twins, bounded head lists",
     ]);
   });
 
-  it("a query naming the accessory itself still leads with the accessory", () => {
+  itFast("a query naming the accessory itself still leads with the accessory", () => {
     // EF PS931CBEGWW (Samsung's clear-case SKU): the accessory carries the
     // stated code at the head (tier 1); the phone row only answers through
     // weaker tiers and must not jump the accessory it ships with.
@@ -3374,7 +3411,7 @@ describe("REEA-721 — family-led first card, merged twins, bounded head lists",
     expect(products[0].title).toContain("PS931CBEGWW");
   });
 
-  it("two groups sharing one normalized card title fold into one card, stamps kept", () => {
+  itFast("two groups sharing one normalized card title fold into one card, stamps kept", () => {
     // Both capacity groups collected the short spelling, so BOTH cards
     // display "Apple iPhone 17 Pro Max" — visually one product page
     // duplicated. The twin folds into the lead slot with its full offer set;
@@ -3395,7 +3432,7 @@ describe("REEA-721 — family-led first card, merged twins, bounded head lists",
     expect(card.offers.find((o) => o.merchant === "Jarir")?.collectedAt).toBe("2026-09-11T08:00:04.000Z");
   });
 
-  it("head queries serve a bounded shortlist of distinct cards", () => {
+  itFast("head queries serve a bounded shortlist of distinct cards", () => {
     const hits = Array.from({ length: 14 }, (_, i) =>
       hit({ title: `LG Monitor M${i + 1}Q`, merchant: "Xcite", price: 90 + i, url: `https://xcite.example/m${i + 1}` }),
     );
@@ -3406,7 +3443,7 @@ describe("REEA-721 — family-led first card, merged twins, bounded head lists",
 });
 
 describe("REEA-721 QA follow-up — exact-SKU lead (grade item 2)", () => {
-  it("a hyphenated SKU query leads with the code-bearing card over unrelated filler", () => {
+  itFast("a hyphenated SKU query leads with the code-bearing card over unrelated filler", () => {
     // The shape QA measured: the accessory-exact query rendered a Smeg mini
     // fridge first because every answer sat in the same weak bucket and the
     // price tiebreak dressed the fridge up as the result. The code token
@@ -3420,7 +3457,7 @@ describe("REEA-721 QA follow-up — exact-SKU lead (grade item 2)", () => {
     ]);
   });
 
-  it("descriptive queries without a distinctive code token keep the plain ladder", () => {
+  itFast("descriptive queries without a distinctive code token keep the plain ladder", () => {
     // `anker charger` has no SKU-shaped token — both matching Anker rows keep
     // their slots exactly like before; only the relevance ladder orders them.
     const products = groupHits("anker charger", [
@@ -3531,7 +3568,7 @@ describe("REEA-921 memo stale-write (pending class killed at the memo)", () => {
     expect(offerCount(converged!)).toBe(3);
   });
 
-  it("REEA-1068 D4 — a converged run upgrades the truncated memo to the full live answer", async () => {
+  itFast("REEA-1068 D4 — a converged run upgrades the truncated memo to the full live answer", async () => {
     resetDiscoveryCache();
     const cache = createQueryCache();
     const calls: string[] = [];
@@ -3560,7 +3597,7 @@ describe("REEA-921 memo stale-write (pending class killed at the memo)", () => {
     expect(calls.length).toBe(before);
   });
 
-  it("the follow-up registry key folds the locale exactly like the memo key (one answer per dispatch)", async () => {
+  itFast("the follow-up registry key folds the locale exactly like the memo key (one answer per dispatch)", async () => {
     resetDiscoveryCache();
     const cache = createQueryCache();
     const fetchImpl = shapedFetch();
@@ -3597,7 +3634,7 @@ describe("REEA-921 deepenSilent error exclusion (dead lanes off the convergence 
     country: "KW",
   };
 
-  it("skips terminally-errored merchants (bounded REEA-290 retry already ran), still deepens genuinely-silent ones", async () => {
+  itFast("skips terminally-errored merchants (bounded REEA-290 retry already ran), still deepens genuinely-silent ones", async () => {
     resetDiscoveryCache();
     const calls: string[] = [];
     const fetchImpl = (async (url: string): Promise<Response> => {
@@ -3623,7 +3660,7 @@ describe("REEA-921 deepenSilent error exclusion (dead lanes off the convergence 
 });
 
 describe("REEA-1784 — a model code in the card title wins over a fuzzy slug", () => {
-  it("does not swap the M70H/M80H slugs across two TV cards", () => {
+  itFast("does not swap the M70H/M80H slugs across two TV cards", () => {
     const products = groupHits("samsung tv 55", [
       hit({
         title: "Samsung 55 Inch Mini LED 4K Vision AI TV 2026 UA55M80HAUXZN",

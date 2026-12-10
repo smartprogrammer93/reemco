@@ -13,6 +13,7 @@ import {
   readDepartmentSummaries,
   refreshDepartmentStores,
 } from "@/lib/catalog/departments-read";
+import { refreshAllProductStats } from "@/lib/catalog/product-stats";
 import {
   createTestCatalog,
   daysBefore,
@@ -166,35 +167,34 @@ describe("department reads", () => {
 describe("department store rule", () => {
   let catalog: TestCatalog;
 
-  // The matcher reads a number in a title as a variant axis, so a synthetic
-  // catalogue needs word-only model tokens to stay distinct products.
-  const word = (index: number) => {
-    let n = index;
-    let out = "";
-    for (let k = 0; k < 3; k += 1) {
-      out = String.fromCharCode(97 + (n % 26)) + out;
-      n = Math.floor(n / 26);
-    }
-    return `m${out}`;
-  };
-
+  // REEA-1906 — 1,111 fixtures through the per-item ingest path cost ~18 s on
+  // PGlite (one transaction and a matcher resolution each). These rows only
+  // feed the coverage view (products + offers), so insert them set-based and
+  // rebuild the stats the summaries read once. The reads under test are
+  // unchanged.
   const bulk = async (retailerId: string, prefix: string, categorySlug: string, count: number) => {
-    for (let index = 0; index < count; index += 1) {
-      const token = word(index);
-      await store(
-        catalog,
-        retailerId,
-        item({
-          externalId: `${prefix}-${token}`,
-          sourceUrl: `https://blink.com.kw/products/${prefix}-${token}`,
-          title: `${prefix} ${token} Series`,
-          brand: "Test",
-          categorySlug,
-          identities: [],
-          priceKwd: "1.000",
-        }),
-      );
-    }
+    await catalog.db.query(
+      `with cat as (
+         select id from categories where slug = $3 limit 1
+       ),
+       made as (
+         insert into products (slug, title_en, brand, category_id, status)
+         select 'bulk-' || $2 || '-' || i,
+                $2 || ' ' || i || ' Series',
+                'Test',
+                cat.id,
+                'active'
+           from generate_series(1, $4::int) i, cat
+         returning id, slug
+       )
+       insert into offers (retailer_id, product_id, external_id, source_url,
+                           price_kwd, in_stock, price_available, fetched_at, run_id)
+       select $1::uuid, made.id, made.slug,
+              'https://blink.com.kw/products/' || made.slug,
+              1.000, true, true, now(), $5::uuid
+         from made`,
+      [retailerId, prefix, categorySlug, count, catalog.runId],
+    );
   };
 
   beforeAll(async () => {
@@ -223,6 +223,9 @@ describe("department store rule", () => {
         priceKwd: "9.900",
       }),
     );
+    // The summaries join product_stats, so rebuild the aggregates for the
+    // set-based fixtures before refreshing the coverage view.
+    await refreshAllProductStats(catalog.db);
     await refreshDepartmentStores(catalog.db, new Date(Date.now() + 60 * 60 * 1000));
   }, 240_000);
 
