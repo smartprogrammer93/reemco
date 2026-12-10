@@ -1,0 +1,104 @@
+import type { Metadata } from "next";
+import { notFound } from "next/navigation";
+import { StoreBody } from "@/components/store/StoreBody";
+import { catalogDb } from "@/lib/catalog/db";
+import { readStore } from "@/lib/catalog/store-read";
+import { buildStoreView } from "@/lib/store/view";
+import { parseCategoryParams } from "@/lib/category/view";
+import { departmentLabel, isDepartmentSlug } from "@/lib/department-copy";
+import { markFor } from "@/lib/home/data";
+import { resolveRequestLocale } from "@/lib/i18n-server";
+import { localeAlternates, localeHref } from "@/lib/locale-url";
+import { siteOrigin } from "@/lib/site-origin";
+import "../../globals.css";
+
+/**
+ * `/store/<slug>` — the store page (ticket D3.2 item 5).
+ *
+ * A store is a surface, not a filter: its name and logo, the departments it
+ * earns a place in under the board's 50+ / 5% rule, the delivery and payment
+ * facts its own offers state, its cheapest products, and its catalogue with
+ * the same sort/filter controls as a category page. An unknown slug is a real
+ * 404. `?dept=` scopes the listing to one department (a department page's
+ * store chip) and the title says so.
+ */
+export const dynamic = "force-dynamic";
+
+type StoreParams = Promise<{ slug: string }>;
+
+async function loadStoreView(slug: string, searchParams: { [key: string]: string | string[] | undefined }) {
+  const deptRaw = typeof searchParams.dept === "string" ? searchParams.dept.trim().toLowerCase() : "";
+  const dept = isDepartmentSlug(deptRaw) ? deptRaw : null;
+  const read = await readStore(catalogDb(), slug, { now: new Date(), dept });
+  if (!read) return null;
+  const locale = await resolveRequestLocale();
+  const view = buildStoreView(read, parseCategoryParams(searchParams), locale, Date.now(), dept);
+  return { view, locale };
+}
+
+export async function generateMetadata({
+  params,
+  searchParams,
+}: {
+  params: StoreParams;
+  searchParams: Promise<{ [key: string]: string | string[] | undefined }>;
+}): Promise<Metadata> {
+  const { slug } = await params;
+  const sp = await searchParams;
+  const loaded = await loadStoreView(slug, sp);
+  if (!loaded) notFound();
+  const { view, locale } = loaded;
+  const deptRaw = typeof sp.dept === "string" ? sp.dept.trim().toLowerCase() : "";
+  const dept = isDepartmentSlug(deptRaw) ? deptRaw : null;
+  const name = dept ? `${view.storeProfile.name} · ${departmentLabel(dept, locale)}` : view.storeProfile.name;
+  const alternates = localeAlternates({
+    locale,
+    origin: siteOrigin(),
+    path: `/store/${encodeURIComponent(view.slug)}`,
+    search: dept ? `?dept=${dept}` : "",
+  });
+  return {
+    title:
+      locale === "ar"
+        ? `${name} — أسعار الكويت | ريمكو`
+        : `${name} prices in Kuwait | Reemco`,
+    description:
+      locale === "ar"
+        ? `قارن ${view.total} منتجًا من ${view.storeProfile.name} في الكويت — التوصيل والدفع والضمان.`
+        : `Compare ${view.total} products from ${view.storeProfile.name} in Kuwait — delivery, payment and warranty.`,
+    alternates: { canonical: alternates.canonical, languages: alternates.languages },
+  };
+}
+
+export default async function StorePage({
+  params,
+  searchParams,
+}: {
+  params: StoreParams;
+  searchParams: Promise<{ [key: string]: string | string[] | undefined }>;
+}) {
+  const { slug } = await params;
+  const sp = await searchParams;
+  const loaded = await loadStoreView(slug, sp);
+  if (!loaded) notFound();
+  const { view, locale } = loaded;
+  // The committed mark when the design pack has one; otherwise the header
+  // falls back to a monogram, never a broken image.
+  const logo = markFor(view.storeProfile.name).markSrc;
+  return (
+    <main className="mx-auto w-full max-w-[1200px] px-4 py-6 md:px-8">
+      <nav aria-label="Breadcrumb" className="text-[12px] text-ink-subtle">
+        <ol className="flex list-none items-center gap-1.5 p-0">
+          <li>
+            <a href={localeHref(locale, "/")} className="hover:underline">
+              {locale === "ar" ? "الرئيسية" : "Home"}
+            </a>
+          </li>
+          <li aria-hidden="true">/</li>
+          <li aria-current="page">{view.storeProfile.name}</li>
+        </ol>
+      </nav>
+      <StoreBody view={view} logo={logo} />
+    </main>
+  );
+}

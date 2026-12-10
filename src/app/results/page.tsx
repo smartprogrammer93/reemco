@@ -1,4 +1,6 @@
 import { ResultsHeader } from "@/components/results/ResultsHeader";
+import { readRetailerName } from "@/lib/catalog/store-read";
+import { catalogDb } from "@/lib/catalog/db";
 import { ResultsBody } from "@/components/results/ResultsBody";
 import { ResultsSkeleton } from "@/components/results/ResultsSkeleton";
 import { buildResultsView, parseResultsParams, type ResultsParams } from "@/lib/results/view";
@@ -380,6 +382,17 @@ export default async function ResultsPage({
   // resolves it — the page never matches a display name against a slug.
   const storeParam = Array.isArray(params.store) ? params.store[0] : params.store;
   const store = (storeParam ?? "").trim();
+  // A store scope must say WHOSE catalogue it is: the heading used to read
+  // "All products" over a store's rows. One indexed name lookup, and a store
+  // page link, before the header paints.
+  let storeName: string | null = null;
+  if (store) {
+    try {
+      storeName = await readRetailerName(catalogDb(), store);
+    } catch {
+      storeName = null;
+    }
+  }
   // REEA-170 — optional country selection (`?c=`); null keeps today's behavior.
   // REEA-280 — with no explicit param the default is the persisted market
   // choice from the language-preference cookie, then the coarse
@@ -1047,6 +1060,8 @@ export default async function ResultsPage({
         locale={locale}
         dept={dept}
         departmentName={dept ? departmentLabel(dept, locale) : null}
+        storeSlug={store || null}
+        storeName={storeName}
       />
       {/* The grid, facets and sorts stream in behind a fixed header: the H1 is
           the first paint (LCP), and the eight-card body replaces the skeleton

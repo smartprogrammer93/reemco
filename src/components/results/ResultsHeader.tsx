@@ -33,15 +33,20 @@ export function ResultsHeader({
   locale,
   dept,
   departmentName,
+  storeSlug,
+  storeName,
 }: {
   query: string;
   locale: Locale;
   /** The department scope this result view is in, if the shopper picked one. */
   dept?: string | null;
   departmentName?: string | null;
+  /** The store scope (`?store=`), so the page says whose catalogue it is. */
+  storeSlug?: string | null;
+  storeName?: string | null;
 }) {
   const t = copy[locale];
-  const heading = query.length > 0 ? query : departmentName ?? t.all;
+  const heading = query.length > 0 ? query : storeName ?? departmentName ?? t.all;
   return (
     <header className="mb-3">
       <nav aria-label={locale === "ar" ? "مسار التنقل" : "Breadcrumb"} className="mb-2 text-[12px] text-ink-subtle">
@@ -51,6 +56,16 @@ export function ResultsHeader({
         <span aria-hidden className="px-1.5">
           /
         </span>
+        {storeSlug && storeName ? (
+          <>
+            <a href={localeHref(locale, `/store/${encodeURIComponent(storeSlug)}`)} className="hover:text-primary">
+              <bdi>{storeName}</bdi>
+            </a>
+            <span aria-hidden className="px-1.5">
+              /
+            </span>
+          </>
+        ) : null}
         {dept && departmentName ? (
           <>
             <a href={localeHref(locale, `/d/${dept}`)} className="hover:text-primary">

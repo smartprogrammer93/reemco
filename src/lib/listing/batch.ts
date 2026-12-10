@@ -14,6 +14,9 @@ import { catalogDb } from "@/lib/catalog/db";
 import { buildCategoryView, parseCategoryParams } from "@/lib/category/view";
 import { readCategory } from "@/lib/catalog/categories-read";
 import { readDeals } from "@/lib/catalog/deals-read";
+import { readStore } from "@/lib/catalog/store-read";
+import { buildStoreView } from "@/lib/store/view";
+import { isDepartmentSlug } from "@/lib/department-copy";
 import { DEALS_PAGE_SIZE, buildDealsView, parseDealsParams } from "@/lib/deals/view";
 import { withStoredImages } from "@/lib/images/resolve";
 import { carriedProbe } from "@/lib/probe-carry";
@@ -136,6 +139,30 @@ async function categoryBatch(sp: URLSearchParams, locale: Locale): Promise<Listi
   }
 }
 
+async function storeBatch(sp: URLSearchParams, locale: Locale): Promise<ListingBatch> {
+  const slug = (sp.get("store") ?? "").trim();
+  const deptRaw = (sp.get("dept") ?? "").trim().toLowerCase();
+  const dept = isDepartmentSlug(deptRaw) ? deptRaw : null;
+  const params = parseCategoryParams(rawOf(sp));
+  const page = sanitizePage(sp.get("page"));
+  if (!slug) return { ...EMPTY, page, loadedThrough: page, pageSize: 12 };
+  try {
+    const read = await readStore(catalogDb(), slug, { now: new Date(), dept });
+    if (!read) return { ...EMPTY, page, loadedThrough: page, pageSize: 12 };
+    const view = buildStoreView(read, { ...params, page }, locale, Date.now(), dept);
+    return {
+      items: tail(view.cards, view.loadedThrough, view.pageSize),
+      page: view.loadedThrough,
+      loadedThrough: view.loadedThrough,
+      hasMore: view.hasMore,
+      total: view.matchCount,
+      pageSize: view.pageSize,
+    };
+  } catch {
+    return { ...EMPTY, page, loadedThrough: page, pageSize: 12 };
+  }
+}
+
 async function dealsBatch(sp: URLSearchParams, locale: Locale): Promise<ListingBatch> {
   const route = sp.get("route") === "/deals" ? "/deals" : "/price-drops";
   const params = parseDealsParams(rawOf(sp));
@@ -165,6 +192,8 @@ export async function readListingBatch(sp: URLSearchParams): Promise<ListingBatc
       return categoryBatch(sp, locale);
     case "deals":
       return dealsBatch(sp, locale);
+    case "store":
+      return storeBatch(sp, locale);
     default:
       return resultsBatch(sp, locale);
   }

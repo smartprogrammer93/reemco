@@ -55,6 +55,7 @@ export function CategoryBody({ view }: { view: CategoryView }) {
             baseHref={localeHref(
               view.locale,
               categoryViewHref({
+                dept: view.scopeDept ?? undefined,
                 locale: view.locale,
                 slug: view.slug,
                 basePath: view.hrefBase,

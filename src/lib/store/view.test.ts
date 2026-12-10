@@ -1,0 +1,105 @@
+/**
+ * The store page's view: the store's own catalogue with the category listing's
+ * rules. The heading names the store (and the department when scoped), the
+ * counts are the rows it can show, and its batch endpoint addresses the store
+ * surface so scroll batches stay inside the store.
+ */
+import { describe, expect, it } from "vitest";
+import { buildStoreView } from "./view";
+import { type CategoryProduct, type StoreListing } from "@/lib/catalog/store-read";
+import { filterRowOf } from "@/lib/catalog/categories-read";
+import { categoryBatchEndpoint, parseCategoryParams } from "@/lib/category/view";
+
+const NOW = Date.parse("2026-12-10T00:00:00Z");
+
+function product(overrides: Partial<CategoryProduct> & { id: string; titleEn: string }): CategoryProduct {
+  return {
+    slug: overrides.id,
+    titleAr: null,
+    brand: "Acme",
+    storeCount: 1,
+    offerCount: 1,
+    lowestTotalKwd: "10.000",
+    imageUrl: null,
+    categorySlug: "phones",
+    stores: ["Xcite"],
+    official: false,
+    deliveryToday: false,
+    wasPriceKwd: null,
+    ...overrides,
+  };
+}
+
+const products: CategoryProduct[] = [
+  product({ id: "cheap", titleEn: "Acme Budget Phone 64GB White", lowestTotalKwd: "0.500" }),
+  product({ id: "mid", titleEn: "Acme Phone 128GB Black", lowestTotalKwd: "10.000" }),
+  product({ id: "dear", titleEn: "Acme Phone 256GB Black", lowestTotalKwd: "99.000", official: true }),
+];
+
+const listing: StoreListing = {
+  profile: {
+    slug: "xcite",
+    name: "Xcite",
+    productCount: 3,
+    catalogUpdatedAt: new Date(NOW - 60_000).toISOString(),
+    departments: [
+      { slug: "electronics", nameEn: "Electronics", nameAr: "الإلكترونيات", productCount: 3 },
+    ],
+    deliveryFromKwd: "1.000",
+    payments: ["KNET", "Apple Pay"],
+    official: true,
+  },
+  products,
+  filterRows: products.map(filterRowOf),
+  total: 3,
+};
+
+describe("store page view", () => {
+  it("names the store and leads with its own cheapest products", () => {
+    const view = buildStoreView(listing, parseCategoryParams({ sort: "price" }), "en", NOW, null);
+    expect(view.name).toBe("Xcite");
+    expect(view.surface).toBe("store");
+    expect(view.cards[0]?.id).toBe("cheap");
+    expect(view.cards.map((card) => card.price)).toEqual([0.5, 10, 99]);
+    expect(view.cheapest[0]?.id).toBe("cheap");
+    expect(view.countLine).toContain("3 products");
+    expect(view.countLine).toContain("1 Kuwait store");
+    expect(view.storeProfile.deliveryLine).toContain("1.000");
+    expect(view.storeProfile.paymentsLine).toContain("KNET");
+  });
+
+  it("scopes to a department and says so in the heading", () => {
+    const view = buildStoreView(listing, parseCategoryParams({}), "en", NOW, "electronics");
+    expect(view.name).toBe("Xcite · Electronics");
+    expect(view.scopeDept).toBe("electronics");
+    const endpoint = categoryBatchEndpoint(view);
+    expect(endpoint).toContain("surface=store");
+    expect(endpoint).toContain("store=xcite");
+    expect(endpoint).toContain("dept=electronics");
+  });
+
+  it("drops the store facet (every row is the same store) and keeps the rest", () => {
+    const view = buildStoreView(listing, parseCategoryParams({}), "en", NOW, null);
+    expect(view.facets.some((facet) => facet.id === "store")).toBe(false);
+    expect(view.facets.some((facet) => facet.id === "brand")).toBe(true);
+    expect(view.facets.some((facet) => facet.id === "price")).toBe(true);
+  });
+
+  it("filters the store's catalogue like a category page", () => {
+    const view = buildStoreView(
+      listing,
+      parseCategoryParams({ brand: "acme", warranty: "official" }),
+      "en",
+      NOW,
+      null,
+    );
+    expect(view.matchCount).toBe(1);
+    expect(view.cards.map((card) => card.id)).toEqual(["dear"]);
+  });
+
+  it("renders the Arabic heading in the page language", () => {
+    const view = buildStoreView(listing, parseCategoryParams({}), "ar", NOW, "electronics");
+    expect(view.name).toContain("Xcite");
+    expect(view.name).toContain("الإلكترونيات");
+  });
+});

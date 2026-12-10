@@ -103,6 +103,7 @@ export function catalogSnapshot(result: CatalogSearchResult): LiveSearchResult {
     departmentChips: result.departments,
     scopeProductTotal: result.storeProductTotal ?? null,
     storeSlug: result.retailer?.slug ?? null,
+    storeName: result.retailer?.name ?? null,
     ...(newestMs !== undefined
       ? { collectedAt: new Date(newestMs).toISOString(), collectedAtEpochMs: newestMs }
       : {}),
