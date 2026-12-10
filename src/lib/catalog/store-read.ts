@@ -24,6 +24,7 @@
 import { boundedSet } from "@/lib/bounded-cache";
 import type { CatalogDb } from "@/lib/catalog/db";
 import type { CategoryFilterRow, CategoryProduct } from "@/lib/catalog/categories-read";
+export type { CategoryProduct } from "@/lib/catalog/categories-read";
 import { filterRowOf } from "@/lib/catalog/categories-read";
 import { CRAWL_SHELF_TTL_MS } from "@/lib/crawl-shelf";
 import { departmentOf } from "@/lib/departments";
