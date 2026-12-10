@@ -10,7 +10,7 @@ import {
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { afterAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 // REEA-1506 — deploy run 46602241928 attempt 1 failed at "Deploy pinned tag"
 // AFTER the new slot had already been switched in, because an orphaned
@@ -189,11 +189,19 @@ esac
 exit 0
 `;
 
-const dirs: string[] = [];
+// Each case starts the real script, which spawns dozens of short-lived
+// processes (one fake `docker` per inspect/exec). Alone this file takes about
+// 5 s; on a busy machine single cases crossed vitest's 5 s default and failed
+// the full run even though nothing was broken. Give this file its own
+// realistic budget rather than raising the global timeout, which would hide a
+// real hang elsewhere in the suite. One shim directory for the whole file also
+// removes the per-case mkdtemp + script writes.
+const FILE_TIMEOUT_MS = 30_000;
 
-function fixtureDir() {
+let shim: { dir: string; bin: string };
+
+beforeAll(() => {
   const dir = mkdtempSync(path.join(tmpdir(), "reea1506-"));
-  dirs.push(dir);
   const bin = path.join(dir, "bin");
   mkdirSync(bin);
 
@@ -216,16 +224,23 @@ function fixtureDir() {
     `REEMCO_IMAGE_TAG=${ACTIVE_TAG}\nREEMCO_ACTIVE_SLOT=app\n`,
   );
   writeFileSync(path.join(dir, "release.env"), "");
-  return { dir, bin };
-}
+  shim = { dir, bin };
+});
+
+afterAll(() => {
+  rmSync(shim.dir, { recursive: true, force: true });
+});
+
+let fixtureSeq = 0;
 
 function run(extra: FakeContainer[]) {
-  const { dir, bin } = fixtureDir();
+  const { dir, bin } = shim;
   const containers = [
     ...baseStack.map((c) => ({ ...c, service: c.id === "rid" ? "redis" : c.id === "pid" ? "proxy" : "app" })),
     ...extra,
   ];
-  const fixturePath = path.join(dir, "docker.json");
+  // Unique per case so the file stays correct if cases ever run concurrently.
+  const fixturePath = path.join(dir, `docker-${++fixtureSeq}.json`);
   writeFileSync(
     fixturePath,
     JSON.stringify({
@@ -260,11 +275,7 @@ function run(extra: FakeContainer[]) {
   };
 }
 
-afterAll(() => {
-  for (const dir of dirs) rmSync(dir, { recursive: true, force: true });
-});
-
-describe("REEA-1506 published-port opt-out", () => {
+describe("REEA-1506 published-port opt-out", { timeout: FILE_TIMEOUT_MS }, () => {
   it("passes for a labelled probe publishing 18080/18443 and prints the skip reason", () => {
     const { status, stdout } = run([
       {
