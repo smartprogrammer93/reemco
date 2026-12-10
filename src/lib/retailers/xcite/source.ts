@@ -210,9 +210,11 @@ export const xciteSource: RetailerSource = {
     if (!slug) return null;
     const product = await readProductPage(BASE_URL, slug, ctx, ref.sourceUrl);
     if (!product) return null;
-    // The sweep key is the index objectID; the product page keys on the item
-    // SKU. Either id identifies the same sellable item for the caller.
-    return product.externalId === ref.externalId ? product : { ...product, externalId: ref.externalId };
+    // Xcite keeps serving a renamed item at its original slug (a legacy alias),
+    // so a URL that reads like another product can still land on this offer's
+    // item. Confirm the page by the SKU it publishes: a different SKU means the
+    // URL now opens another product, and the offer keeps its last observation.
+    return product.externalId === ref.externalId ? product : null;
   },
 };
 

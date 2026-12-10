@@ -107,6 +107,15 @@ prefers.
   product-page read adds the GTIN (`eanNumber`), gallery, specification table,
   delivery methods (free standard delivery fee and ETA) and payment/warranty
   terms when the page states them.
+  - **Slugs can be legacy aliases.** Xcite keeps the original URL after a
+    rename: the Royal Oud perfume (SKU 199308) is served at
+    `https://www.xcite.com/mont-blanc-emblem-100-ml/p`, and that page publishes
+    the Royal Oud title and SKU. The storefront's own search links to that URL,
+    and a title-derived slug soft-404s (HTTP 200 with no product data), so the
+    index `slug` is the correct offer URL even when it reads like another
+    product. Verify a store link by the landing page's SKU, not by its slug
+    text; `refreshOffer` returns null when the page's SKU no longer matches the
+    offer's.
 - **Eureka:** one item per item-service record, KWD price, strike-through,
   stock quantity, gallery from `productimages/largeimages/`, description and
   the specification table. `Model` and `Item No` become identities; a spec
