@@ -635,9 +635,10 @@ export async function splitAxisMixes(
   let moved = 0;
   let skipped = 0;
   // A one-time re-stamp can expose thousands of mixes at once, so the first
-  // repair needs more than the three rounds a post-swap pass needs. Bounded
-  // and idempotent: a clean catalog stops on the first empty scan.
-  for (let round = 0; round < 8; round += 1) {
+  // repair needs more than the three rounds a post-swap pass needs: a new
+  // model-line axis can expose a whole retailer aisle in one pass. Bounded and
+  // idempotent: a clean catalog stops on the first empty scan.
+  for (let round = 0; round < 20; round += 1) {
     if (options.signal?.aborted) break;
     const { rows: violating } = await db.query<{ product_id: string }>(
       `select product_id from offers
