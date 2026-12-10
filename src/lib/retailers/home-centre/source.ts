@@ -162,7 +162,7 @@ export const homeCentreSource: RetailerSource = {
   egress: "kw",
   // The media host stalls a plain fetch through the proxy and answers the
   // browser; four photos in flight drain the store's backlog.
-  imageConcurrency: 8,
+  imageConcurrency: 6,
   imageFetch: "browser",
   politeness: resolvePoliteness({
     ...SITEMAP_POLITENESS,

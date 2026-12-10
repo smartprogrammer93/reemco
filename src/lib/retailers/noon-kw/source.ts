@@ -64,7 +64,7 @@ export const noonKuwaitSource: RetailerSource = {
   egress: "kw",
   // The CDN answers a plain fetch through the proxy slowly; eight photos in
   // flight drain the sweep that put ~5.5k offers in the queue.
-  imageConcurrency: 8,
+  imageConcurrency: 6,
   politeness: POLITENESS,
   policy: {
     // The storefront publishes a KW delivery service ("Domestic delivery

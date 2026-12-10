@@ -661,11 +661,11 @@ export async function headlessHtml(
  * plain client with a challenge but load the same URL in a real browser; this is
  * the last resort when the cookie replay is refused. Photos are not page
  * navigations: they run in their own pool instead of waiting behind the
- * ingester's serialized navigations. The pool covers the declared photo
- * concurrency of every browser-only store at once, so one store's backlog
- * cannot starve the others.
+ * ingester's serialized navigations. The pool is the box's measured
+ * ceiling: 40 concurrent pages made every photo slower, 28 is where the
+ * browser and the Kuwait egress deliver the most throughput.
  */
-const IMAGE_POOL = 40;
+const IMAGE_POOL = 28;
 let imageActive = 0;
 const imageWaiters: Array<() => void> = [];
 

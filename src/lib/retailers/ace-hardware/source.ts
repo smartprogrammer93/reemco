@@ -52,7 +52,7 @@ export const aceHardwareSource: RetailerSource = {
   egress: "kw",
   // The photo host stalls a plain fetch through the proxy and answers the
   // browser; four photos in flight drain the store's backlog.
-  imageConcurrency: 8,
+  imageConcurrency: 6,
   imageFetch: "browser",
   politeness: resolvePoliteness({
     ...API_POLITENESS,
