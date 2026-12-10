@@ -55,6 +55,15 @@ async function computeCatalogStats() {
                           where i.product_id = p.id and i.status = 'stored')) as products_with_stored_image,
          (select count(*)::int from price_history) as price_history,
          (select min(price_kwd)::text from offers where in_stock and price_available and fetched_at > now() - interval '48 hours') as lowest_price_kwd,
+         -- Kuwait-only proof: offers parked as a non-Kuwait price (a Saudi gift
+         -- card) and active products whose every offer is parked. The cleanup
+         -- must leave the second at 0.
+         (select count(*)::int from offers where price_note = 'non_kw') as non_kw_offers,
+         (select count(*)::int from products p
+           where p.status = 'active'
+             and exists (select 1 from offers o where o.product_id = p.id)
+             and not exists (select 1 from offers o
+                              where o.product_id = p.id and o.price_note is distinct from 'non_kw')) as non_kw_only_products,
          -- Matcher v2 evidence: products carrying offers from two or more
          -- retailers (the comparison cards), variants linked to a family, and
          -- decisions waiting for a human.

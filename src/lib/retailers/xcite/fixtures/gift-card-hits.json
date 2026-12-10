@@ -1,0 +1,814 @@
+{
+  "results": [
+    {
+      "hits": [
+        {
+          "objectType": "product",
+          "ctId": "d28044cb-2d36-4072-aea2-401b1d1f73e7",
+          "name": "AIRLINE Gift Card 2000 SAR",
+          "slug": "airline-gift-card-2000-sar",
+          "unmodifiedPrice": 169.4,
+          "price": 169.4,
+          "discountDiff": 0,
+          "firstOfferDate": "2025-01-01T00:00:00.000Z",
+          "currency": "KWD",
+          "categoryIds": [
+            "6ecd1433-1feb-4274-90b5-2e57a7f1a300"
+          ],
+          "categoryKeys": [
+            "category-kw-virtual-cards"
+          ],
+          "categoryNames": [
+            "Digital Gift Cards"
+          ],
+          "categorySlugs": [
+            ""
+          ],
+          "categories": {
+            "lvl0": [
+              "Digital Gift Cards"
+            ]
+          },
+          "inStock": true,
+          "crossLanguage": "بطاقة هدايا خطوط الطيران 2000 ريال سعودي - PC",
+          "thumbnail_url": "https://cdn.media.amplience.net/s/xcite/671823-SET?img404=default&w=640&qlt=75&fmt=auto",
+          "image_url": "https://cdn.media.amplience.net/s/xcite/671823-SET?img404=default&w=640&qlt=75&fmt=auto",
+          "categoryIdsCompareFlag": [
+            {
+              "id": "6ecd1433-1feb-4274-90b5-2e57a7f1a300",
+              "flag": false
+            }
+          ],
+          "clickAndCollectAvailable": false,
+          "excludeFromXpay": null,
+          "excludeFromXPay": false,
+          "consoleRegion": "Saudi Arabia",
+          "monthlyInstallmentAmount": "6.000",
+          "modelNumber": "8695",
+          "variantName": "AIRLINE Gift Card 2000 SAR",
+          "brand": "PC",
+          "XPayMonthlyInstallment": "43.000",
+          "variantSlug": "airline-gift-card-2000-sar",
+          "status": "In Stock",
+          "status_key": "InStock",
+          "labels": [],
+          "objectID": "671823",
+          "_highlightResult": {
+            "name": {
+              "value": "AIRLINE Gift Card 2000 <em>SAR</em>",
+              "matchLevel": "full",
+              "fullyHighlighted": false,
+              "matchedWords": [
+                "sar"
+              ]
+            },
+            "categoryIds": [
+              {
+                "value": "6ecd1433-1feb-4274-90b5-2e57a7f1a300",
+                "matchLevel": "none",
+                "matchedWords": []
+              }
+            ],
+            "categoryNames": [
+              {
+                "value": "Digital Gift Cards",
+                "matchLevel": "none",
+                "matchedWords": []
+              }
+            ],
+            "categories": {
+              "lvl0": [
+                {
+                  "value": "Digital Gift Cards",
+                  "matchLevel": "none",
+                  "matchedWords": []
+                }
+              ]
+            },
+            "crossLanguage": {
+              "value": "بطاقة هدايا خطوط الطيران 2000 ريال سعودي - PC",
+              "matchLevel": "none",
+              "matchedWords": []
+            },
+            "modelNumber": {
+              "value": "8695",
+              "matchLevel": "none",
+              "matchedWords": []
+            },
+            "brand": {
+              "value": "PC",
+              "matchLevel": "none",
+              "matchedWords": []
+            }
+          }
+        },
+        {
+          "objectType": "product",
+          "ctId": "cc816f17-8640-4744-a18b-65618deebf3c",
+          "name": "AIRLINE Gift Card 5000 SAR",
+          "slug": "airline-gift-card-5000-sar",
+          "unmodifiedPrice": 423.5,
+          "price": 423.5,
+          "discountDiff": 0,
+          "firstOfferDate": "2025-01-01T00:00:00.000Z",
+          "currency": "KWD",
+          "categoryIds": [
+            "6ecd1433-1feb-4274-90b5-2e57a7f1a300"
+          ],
+          "categoryKeys": [
+            "category-kw-virtual-cards"
+          ],
+          "categoryNames": [
+            "Digital Gift Cards"
+          ],
+          "categorySlugs": [
+            ""
+          ],
+          "categories": {
+            "lvl0": [
+              "Digital Gift Cards"
+            ]
+          },
+          "inStock": true,
+          "crossLanguage": "بطاقة هدايا خطوط الطيران 5000 ريال سعودي - PC",
+          "thumbnail_url": "https://cdn.media.amplience.net/s/xcite/671822-SET?img404=default&w=640&qlt=75&fmt=auto",
+          "image_url": "https://cdn.media.amplience.net/s/xcite/671822-SET?img404=default&w=640&qlt=75&fmt=auto",
+          "categoryIdsCompareFlag": [
+            {
+              "id": "6ecd1433-1feb-4274-90b5-2e57a7f1a300",
+              "flag": false
+            }
+          ],
+          "clickAndCollectAvailable": false,
+          "excludeFromXpay": null,
+          "excludeFromXPay": false,
+          "consoleRegion": "Saudi Arabia",
+          "monthlyInstallmentAmount": "15.000",
+          "modelNumber": "8696",
+          "variantName": "AIRLINE Gift Card 5000 SAR",
+          "brand": "PC",
+          "XPayMonthlyInstallment": "106.000",
+          "variantSlug": "airline-gift-card-5000-sar",
+          "status": "In Stock",
+          "status_key": "InStock",
+          "labels": [],
+          "objectID": "671822",
+          "_highlightResult": {
+            "name": {
+              "value": "AIRLINE Gift Card 5000 <em>SAR</em>",
+              "matchLevel": "full",
+              "fullyHighlighted": false,
+              "matchedWords": [
+                "sar"
+              ]
+            },
+            "categoryIds": [
+              {
+                "value": "6ecd1433-1feb-4274-90b5-2e57a7f1a300",
+                "matchLevel": "none",
+                "matchedWords": []
+              }
+            ],
+            "categoryNames": [
+              {
+                "value": "Digital Gift Cards",
+                "matchLevel": "none",
+                "matchedWords": []
+              }
+            ],
+            "categories": {
+              "lvl0": [
+                {
+                  "value": "Digital Gift Cards",
+                  "matchLevel": "none",
+                  "matchedWords": []
+                }
+              ]
+            },
+            "crossLanguage": {
+              "value": "بطاقة هدايا خطوط الطيران 5000 ريال سعودي - PC",
+              "matchLevel": "none",
+              "matchedWords": []
+            },
+            "modelNumber": {
+              "value": "8696",
+              "matchLevel": "none",
+              "matchedWords": []
+            },
+            "brand": {
+              "value": "PC",
+              "matchLevel": "none",
+              "matchedWords": []
+            }
+          }
+        },
+        {
+          "objectType": "product",
+          "ctId": "0d97c6d2-3749-40f6-8fb2-9b0666b8774c",
+          "name": "Adobe Acrobat Standard 1 Year Subscription",
+          "slug": "adobe-acrobat-standard-1-year-subscription",
+          "unmodifiedPrice": 47.75,
+          "price": 47.75,
+          "discountDiff": 0,
+          "firstOfferDate": "2025-01-01T00:00:00.000Z",
+          "currency": "KWD",
+          "categoryIds": [
+            "6ecd1433-1feb-4274-90b5-2e57a7f1a300",
+            "21888c6f-02c3-4da5-b6af-22ec53e24eff",
+            "264e4604-56e2-4eaf-9587-0952c61ac632"
+          ],
+          "categoryKeys": [
+            "category-kw-virtual-cards",
+            "category-kw-software-cards",
+            "catagory-kw-adobe-cards"
+          ],
+          "categoryNames": [
+            "Digital Gift Cards",
+            "Software",
+            "Adobe"
+          ],
+          "categorySlugs": [
+            "",
+            "",
+            ""
+          ],
+          "categories": {
+            "lvl2": [
+              "Digital Gift Cards > Software > Adobe"
+            ],
+            "lvl0": [
+              "Digital Gift Cards"
+            ],
+            "lvl1": [
+              "Digital Gift Cards > Software"
+            ]
+          },
+          "inStock": true,
+          "crossLanguage": "أدوبي أكروبات ستاندارد - اشتراك سنة واحدة - PC",
+          "thumbnail_url": "https://cdn.media.amplience.net/s/xcite/671835-SET?img404=default&w=640&qlt=75&fmt=auto",
+          "image_url": "https://cdn.media.amplience.net/s/xcite/671835-SET?img404=default&w=640&qlt=75&fmt=auto",
+          "categoryIdsCompareFlag": [
+            {
+              "id": "6ecd1433-1feb-4274-90b5-2e57a7f1a300",
+              "flag": false
+            },
+            {
+              "id": "21888c6f-02c3-4da5-b6af-22ec53e24eff",
+              "flag": true
+            },
+            {
+              "id": "264e4604-56e2-4eaf-9587-0952c61ac632",
+              "flag": true
+            }
+          ],
+          "clickAndCollectAvailable": false,
+          "excludeFromXpay": null,
+          "excludeFromXPay": false,
+          "monthlyInstallmentAmount": "2.000",
+          "modelNumber": "9055",
+          "variantName": "Adobe Acrobat Standard 1 Year Subscription",
+          "brand": "PC",
+          "XPayMonthlyInstallment": "12.000",
+          "variantSlug": "adobe-acrobat-standard-1-year-subscription",
+          "status": "In Stock",
+          "status_key": "InStock",
+          "labels": [],
+          "objectID": "671835",
+          "_highlightResult": {
+            "name": {
+              "value": "Adobe Acrobat Standard 1 Year Subscription",
+              "matchLevel": "none",
+              "matchedWords": []
+            },
+            "categoryIds": [
+              {
+                "value": "6ecd1433-1feb-4274-90b5-2e57a7f1a300",
+                "matchLevel": "none",
+                "matchedWords": []
+              },
+              {
+                "value": "21888c6f-02c3-4da5-b6af-22ec53e24eff",
+                "matchLevel": "none",
+                "matchedWords": []
+              },
+              {
+                "value": "264e4604-56e2-4eaf-9587-0952c61ac632",
+                "matchLevel": "none",
+                "matchedWords": []
+              }
+            ],
+            "categoryNames": [
+              {
+                "value": "Digital <em>Gift</em> <em>Cards</em>",
+                "matchLevel": "full",
+                "fullyHighlighted": false,
+                "matchedWords": [
+                  "gift",
+                  "card"
+                ]
+              },
+              {
+                "value": "Software",
+                "matchLevel": "none",
+                "matchedWords": []
+              },
+              {
+                "value": "Adobe",
+                "matchLevel": "none",
+                "matchedWords": []
+              }
+            ],
+            "categories": {
+              "lvl2": [
+                {
+                  "value": "Digital <em>Gift</em> <em>Cards</em> > Software > Adobe",
+                  "matchLevel": "full",
+                  "fullyHighlighted": false,
+                  "matchedWords": [
+                    "gift",
+                    "card"
+                  ]
+                }
+              ],
+              "lvl0": [
+                {
+                  "value": "Digital <em>Gift</em> <em>Cards</em>",
+                  "matchLevel": "full",
+                  "fullyHighlighted": false,
+                  "matchedWords": [
+                    "gift",
+                    "card"
+                  ]
+                }
+              ],
+              "lvl1": [
+                {
+                  "value": "Digital <em>Gift</em> <em>Cards</em> > Software",
+                  "matchLevel": "full",
+                  "fullyHighlighted": false,
+                  "matchedWords": [
+                    "gift",
+                    "card"
+                  ]
+                }
+              ]
+            },
+            "crossLanguage": {
+              "value": "أدوبي أكروبات ستاندارد - اشتراك سنة واحدة - PC",
+              "matchLevel": "none",
+              "matchedWords": []
+            },
+            "modelNumber": {
+              "value": "9055",
+              "matchLevel": "none",
+              "matchedWords": []
+            },
+            "brand": {
+              "value": "PC",
+              "matchLevel": "none",
+              "matchedWords": []
+            }
+          }
+        },
+        {
+          "objectType": "product",
+          "ctId": "91789e88-d133-4567-a2b1-efac24ed0e8e",
+          "name": "Saramonic SmartMic Di Mini Ultra-Compact Omnidirectional Condenser Microphone with Lightning Adapter - Black",
+          "slug": "saramonic-smartmic-di-mini-ultra-compact-omnidirectional-condenser-microphone-with-lightning-adapter-black",
+          "unmodifiedPrice": 4,
+          "price": 1.5,
+          "discountDiff": 63,
+          "firstOfferDate": "2023-04-02T00:00:00.000Z",
+          "currency": "KWD",
+          "categoryIds": [
+            "8b4c703c-40ea-4c22-a511-6d4aeec475c4",
+            "3f6fb1cb-02fe-4702-81a2-ddf192779d7f",
+            "b1760cd0-e913-42d6-aa6e-402d6c07b3ea"
+          ],
+          "categoryKeys": [
+            "category-kw-phones-photography-accessories",
+            "category-kw-phones-and-accessories",
+            "category-kw-phone-accessories"
+          ],
+          "categoryNames": [
+            "Phones Photography Accessories",
+            "Phones & Personal Audio",
+            "Phones  Accessories"
+          ],
+          "categorySlugs": [
+            "",
+            "",
+            ""
+          ],
+          "categories": {
+            "lvl2": [
+              "Phones & Personal Audio > Phones  Accessories > Phones Photography Accessories"
+            ],
+            "lvl0": [
+              "Phones & Personal Audio"
+            ],
+            "lvl1": [
+              "Phones & Personal Audio > Phones  Accessories"
+            ]
+          },
+          "inStock": true,
+          "crossLanguage": "ميكروفون سمارت مايك دي ميني مكثف متعدد الاتجاهات صغير الحجم للغاية من سارامونيك مع محول لايتننج - أسود - SARAMONIC",
+          "thumbnail_url": "//cdn.media.amplience.net/s/xcite/650989-SET?img404=default&w=640&qlt=75&fmt=auto",
+          "image_url": "//cdn.media.amplience.net/s/xcite/650989-SET?img404=default&w=640&qlt=75&fmt=auto",
+          "categoryIdsCompareFlag": [
+            {
+              "id": "8b4c703c-40ea-4c22-a511-6d4aeec475c4",
+              "flag": true
+            },
+            {
+              "id": "3f6fb1cb-02fe-4702-81a2-ddf192779d7f",
+              "flag": false
+            },
+            {
+              "id": "b1760cd0-e913-42d6-aa6e-402d6c07b3ea",
+              "flag": true
+            }
+          ],
+          "clickAndCollectAvailable": true,
+          "color": "Black",
+          "accCompatibilityFinal": [],
+          "magentoProductId": "325623",
+          "XPayMonthlyInstallment": "1.000",
+          "accForFinal": [
+            "Audio"
+          ],
+          "accTypeFinal": "Microphone",
+          "excludeFromXPay": false,
+          "creditPurchase": true,
+          "accProductTypeFinal": "Microphone",
+          "monthlyInstallmentAmount": "1.000",
+          "modelNumber": "SmartMic Di Mini",
+          "variantName": "Saramonic SmartMic Di Mini Ultra-Compact Omnidirectional Condenser Microphone with Lightning Adapter - Black",
+          "brand": "SARAMONIC",
+          "variantSlug": "saramonic-smartmic-di-mini-ultra-compact-omnidirectional-condenser-microphone-with-lightning-adapter-black",
+          "status": "In Stock",
+          "status_key": "InStock",
+          "objectID": "650989",
+          "_highlightResult": {
+            "name": {
+              "value": "<em>Sar</em>amonic SmartMic Di Mini Ultra-Compact Omnidirectional Condenser Microphone with Lightning Adapter - Black",
+              "matchLevel": "full",
+              "fullyHighlighted": false,
+              "matchedWords": [
+                "sar"
+              ]
+            },
+            "categoryIds": [
+              {
+                "value": "8b4c703c-40ea-4c22-a511-6d4aeec475c4",
+                "matchLevel": "none",
+                "matchedWords": []
+              },
+              {
+                "value": "3f6fb1cb-02fe-4702-81a2-ddf192779d7f",
+                "matchLevel": "none",
+                "matchedWords": []
+              },
+              {
+                "value": "b1760cd0-e913-42d6-aa6e-402d6c07b3ea",
+                "matchLevel": "none",
+                "matchedWords": []
+              }
+            ],
+            "categoryNames": [
+              {
+                "value": "Phones Photography Accessories",
+                "matchLevel": "none",
+                "matchedWords": []
+              },
+              {
+                "value": "Phones & Personal Audio",
+                "matchLevel": "none",
+                "matchedWords": []
+              },
+              {
+                "value": "Phones  Accessories",
+                "matchLevel": "none",
+                "matchedWords": []
+              }
+            ],
+            "categories": {
+              "lvl2": [
+                {
+                  "value": "Phones & Personal Audio > Phones  Accessories > Phones Photography Accessories",
+                  "matchLevel": "none",
+                  "matchedWords": []
+                }
+              ],
+              "lvl0": [
+                {
+                  "value": "Phones & Personal Audio",
+                  "matchLevel": "none",
+                  "matchedWords": []
+                }
+              ],
+              "lvl1": [
+                {
+                  "value": "Phones & Personal Audio > Phones  Accessories",
+                  "matchLevel": "none",
+                  "matchedWords": []
+                }
+              ]
+            },
+            "crossLanguage": {
+              "value": "ميكروفون سمارت مايك دي ميني مكثف متعدد الاتجاهات صغير الحجم للغاية من سارامونيك مع محول لايتننج - أسود - <em>SAR</em>AMONIC",
+              "matchLevel": "full",
+              "fullyHighlighted": false,
+              "matchedWords": [
+                "sar"
+              ]
+            },
+            "modelNumber": {
+              "value": "SmartMic Di Mini",
+              "matchLevel": "none",
+              "matchedWords": []
+            },
+            "brand": {
+              "value": "<em>SAR</em>AMONIC",
+              "matchLevel": "full",
+              "fullyHighlighted": false,
+              "matchedWords": [
+                "sar"
+              ]
+            }
+          }
+        },
+        {
+          "objectType": "product",
+          "ctId": "9c2897e8-05a0-4d77-8fb5-8ccd40f9c18a",
+          "name": "Sudio A3 True Wireless Earbuds - Pink",
+          "slug": "sudio-a3-true-wireless-earbuds-pink",
+          "unmodifiedPrice": 10.9,
+          "price": 5,
+          "discountDiff": 54,
+          "firstOfferDate": "2025-07-01T00:00:00.000Z",
+          "currency": "KWD",
+          "categoryIds": [
+            "ae596fa8-84d4-4a8b-a022-25d930a03ec5",
+            "125b9b98-4485-4712-b98f-f7d1bffe5b2f",
+            "11b77e22-1899-4f54-a72c-67bd854d037d",
+            "3f6fb1cb-02fe-4702-81a2-ddf192779d7f",
+            "cda5ad60-b91f-451e-9afc-f6170fa050bd"
+          ],
+          "categoryKeys": [
+            "category-kw-wireless-earphones",
+            "category-kw-earphones",
+            "category-kw-earbuds",
+            "category-kw-phones-and-accessories",
+            "category-kw-personal-audio"
+          ],
+          "categoryNames": [
+            "Wireless Earphones",
+            "Earphones",
+            "Earbuds",
+            "Phones & Personal Audio",
+            "Audio"
+          ],
+          "categorySlugs": [
+            "",
+            "",
+            "",
+            "",
+            ""
+          ],
+          "categories": {
+            "lvl4": [
+              "Phones & Personal Audio > Audio > Earphones > Wireless Earphones > Earbuds"
+            ],
+            "lvl2": [
+              "Phones & Personal Audio > Audio > Earphones"
+            ],
+            "lvl3": [
+              "Phones & Personal Audio > Audio > Earphones > Wireless Earphones"
+            ],
+            "lvl0": [
+              "Phones & Personal Audio"
+            ],
+            "lvl1": [
+              "Phones & Personal Audio > Audio"
+            ]
+          },
+          "inStock": true,
+          "crossLanguage": "سماعات أذن ايه 3 اللاسلكية من سوديو - وردي - SUDIO",
+          "thumbnail_url": "https://cdn.media.amplience.net/s/xcite/551935-SET?img404=default&w=640&qlt=75&fmt=auto",
+          "image_url": "https://cdn.media.amplience.net/s/xcite/551935-SET?img404=default&w=640&qlt=75&fmt=auto",
+          "categoryIdsCompareFlag": [
+            {
+              "id": "ae596fa8-84d4-4a8b-a022-25d930a03ec5",
+              "flag": true
+            },
+            {
+              "id": "125b9b98-4485-4712-b98f-f7d1bffe5b2f",
+              "flag": true
+            },
+            {
+              "id": "11b77e22-1899-4f54-a72c-67bd854d037d",
+              "flag": true
+            },
+            {
+              "id": "3f6fb1cb-02fe-4702-81a2-ddf192779d7f",
+              "flag": false
+            },
+            {
+              "id": "cda5ad60-b91f-451e-9afc-f6170fa050bd",
+              "flag": true
+            }
+          ],
+          "clickAndCollectAvailable": true,
+          "color": "Pink",
+          "accCompatibilityFinal": [
+            "Universal"
+          ],
+          "magentoProductId": "406837",
+          "XPayMonthlyInstallment": "2.000",
+          "accConnectionsFinal": [
+            "True Wireless"
+          ],
+          "labels": [],
+          "accForFinal": [
+            "Phones"
+          ],
+          "accTypeFinal": "Headphones & Earphones",
+          "excludeFromXPay": false,
+          "creditPurchase": true,
+          "accProductTypeFinal": "Earbud",
+          "waterResistantAudio": null,
+          "monthlyInstallmentAmount": "1.000",
+          "modelNumber": "SUDIO A3",
+          "variantName": "Sudio A3 True Wireless Earbuds - Pink",
+          "brand": "SUDIO",
+          "variantSlug": "sudio-a3-true-wireless-earbuds-pink",
+          "status": "In Stock",
+          "status_key": "InStock",
+          "objectID": "551935",
+          "_highlightResult": {
+            "name": {
+              "value": "<em>Sudi</em>o A3 True Wireless Earbuds - Pink",
+              "matchLevel": "full",
+              "fullyHighlighted": false,
+              "matchedWords": [
+                "saudi"
+              ]
+            },
+            "categoryIds": [
+              {
+                "value": "ae596fa8-84d4-4a8b-a022-25d930a03ec5",
+                "matchLevel": "none",
+                "matchedWords": []
+              },
+              {
+                "value": "125b9b98-4485-4712-b98f-f7d1bffe5b2f",
+                "matchLevel": "none",
+                "matchedWords": []
+              },
+              {
+                "value": "11b77e22-1899-4f54-a72c-67bd854d037d",
+                "matchLevel": "none",
+                "matchedWords": []
+              },
+              {
+                "value": "3f6fb1cb-02fe-4702-81a2-ddf192779d7f",
+                "matchLevel": "none",
+                "matchedWords": []
+              },
+              {
+                "value": "cda5ad60-b91f-451e-9afc-f6170fa050bd",
+                "matchLevel": "none",
+                "matchedWords": []
+              }
+            ],
+            "categoryNames": [
+              {
+                "value": "Wireless Earphones",
+                "matchLevel": "none",
+                "matchedWords": []
+              },
+              {
+                "value": "Earphones",
+                "matchLevel": "none",
+                "matchedWords": []
+              },
+              {
+                "value": "Earbuds",
+                "matchLevel": "none",
+                "matchedWords": []
+              },
+              {
+                "value": "Phones & Personal Audio",
+                "matchLevel": "none",
+                "matchedWords": []
+              },
+              {
+                "value": "Audio",
+                "matchLevel": "none",
+                "matchedWords": []
+              }
+            ],
+            "categories": {
+              "lvl2": [
+                {
+                  "value": "Phones & Personal Audio > Audio > Earphones",
+                  "matchLevel": "none",
+                  "matchedWords": []
+                }
+              ],
+              "lvl3": [
+                {
+                  "value": "Phones & Personal Audio > Audio > Earphones > Wireless Earphones",
+                  "matchLevel": "none",
+                  "matchedWords": []
+                }
+              ],
+              "lvl0": [
+                {
+                  "value": "Phones & Personal Audio",
+                  "matchLevel": "none",
+                  "matchedWords": []
+                }
+              ],
+              "lvl1": [
+                {
+                  "value": "Phones & Personal Audio > Audio",
+                  "matchLevel": "none",
+                  "matchedWords": []
+                }
+              ]
+            },
+            "crossLanguage": {
+              "value": "سماعات أذن ايه 3 اللاسلكية من سوديو - وردي - <em>SUDI</em>O",
+              "matchLevel": "full",
+              "fullyHighlighted": false,
+              "matchedWords": [
+                "saudi"
+              ]
+            },
+            "modelNumber": {
+              "value": "<em>SUDI</em>O A3",
+              "matchLevel": "full",
+              "fullyHighlighted": false,
+              "matchedWords": [
+                "saudi"
+              ]
+            },
+            "brand": {
+              "value": "<em>SUDI</em>O",
+              "matchLevel": "full",
+              "fullyHighlighted": false,
+              "matchedWords": [
+                "saudi"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Saudi Cushion Multicolor 50X50 cm",
+          "slug": "saudi-cushion-multicolor-50x50-cm",
+          "price": 3.9,
+          "currency": "KWD",
+          "inStock": true,
+          "status_key": "InStock",
+          "image_url": "https://cdn.media.amplience.net/s/xcite/700000-SET?img404=default&w=640&qlt=75&fmt=auto",
+          "modelNumber": "CUSH-50",
+          "brand": "Xcite",
+          "objectID": "700000",
+          "categories": {
+            "lvl0": [
+              "Home & Furniture"
+            ],
+            "lvl1": [
+              "Home & Furniture > Cushions & Throws"
+            ]
+          },
+          "categoryNames": [
+            "Home & Furniture > Cushions & Throws"
+          ]
+        },
+        {
+          "name": "بطاقة هدايا 100 ريال سعودي",
+          "slug": "gift-card-100-sar-ar",
+          "price": 8.2,
+          "currency": "KWD",
+          "inStock": true,
+          "status_key": "InStock",
+          "image_url": "https://cdn.media.amplience.net/s/xcite/700001-SET?img404=default&w=640&qlt=75&fmt=auto",
+          "modelNumber": "GC-100",
+          "brand": "Xcite",
+          "objectID": "700001",
+          "categories": {
+            "lvl0": [
+              "Digital Gift Cards"
+            ]
+          },
+          "categoryNames": [
+            "Digital Gift Cards"
+          ]
+        }
+      ]
+    }
+  ]
+}
