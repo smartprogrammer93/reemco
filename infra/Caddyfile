@@ -82,6 +82,12 @@
 	# new config and keeps the running one on error. The `:app:3000` default
 	# keeps a cold start / un-migrated host working.
 	#
+	# REEA-1919 — the switch must outlive the proxy process. The proxy runs with
+	# `--resume` (compose.prod.yml), so a restart or reboot boots the config
+	# Caddy autosaved on the caddy-config volume at the last `caddy reload`
+	# (the active slot) instead of this container's creation-time env. Without
+	# an autosave (fresh host) it falls back to this file and the default below.
+	#
 	# REEA-1085 (F7b) — drop the proxy fingerprint. reverse_proxy adds
 	# `Via: 1.1 Caddy` to every forwarded response AFTER the header/header_down
 	# directives run, so `header -Via` / `header_down -Via` cannot remove it and

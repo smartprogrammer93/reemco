@@ -102,6 +102,15 @@ switch, not a stop-then-start:
 4. Switch Caddy with `docker exec -e REEMCO_APP_UPSTREAM=<slot>:3000 … caddy
    reload`. The Caddyfile reads that placeholder; Caddy validates and keeps the
    running config on error, so a failed reload leaves the old slot serving.
+   **REEA-1919:** every `caddy reload` autosaves the switched config on the
+   `caddy-config` volume, and the proxy runs with `--resume`
+   (`compose.prod.yml`), so `docker restart`/a reboot comes back on the slot
+   that was serving, not on the container's creation-time `REEMCO_APP_UPSTREAM`
+   env (which goes stale at the first switch). A fresh host with no autosave
+   falls back to the Caddyfile and its `app:3000` default. `deploy.sh` also
+   recreates the proxy once if its running command drifts from the declared
+   compose one, so the flag reaches an already-running host without waiting for
+   a reboot; the switch is a reload, so that recreate costs ~1 s, once.
 5. Run the full `verify.sh` gate on the switched surface. If it fails, reload
    the upstream back to the old slot and stop the new one.
 6. Only then stop the old slot. It is kept **stopped, not removed**, so
