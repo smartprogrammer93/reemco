@@ -372,6 +372,18 @@ services:
     depends_on:
       postgres:
         condition: service_healthy
+    # REEA-1919 — liveness the deploy gate and alerting can read. The worker
+    # writes /data/ingest/heartbeat.json every 15 s (worker/index.mjs), so a
+    # stamp older than 10 min means it is wedged or dead. Docker reports this as
+    # Health; deploy.sh fails a deploy on `unhealthy` and reads RestartCount
+    # instead of State.Running (which is true during restart back-off). The
+    # 5-minute start period covers a cold container before its first writes.
+    healthcheck:
+      test: ["CMD", "node", "-e", "const fs=require('fs');const h=JSON.parse(fs.readFileSync('/data/ingest/heartbeat.json','utf8'));process.exit(Date.now()-Date.parse(h.ts)<=600000?0:1)"]
+      interval: 2m
+      timeout: 15s
+      retries: 2
+      start_period: 5m
     # uid 1001 is the image's `reemco` service user (same as the app).
     user: "1001:1001"
     cap_drop:

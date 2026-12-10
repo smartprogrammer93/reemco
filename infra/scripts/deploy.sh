@@ -627,7 +627,7 @@ ingest_source_sha_v1() {
 }
 
 reconcile_ingest() {
-  local tag="$1" want have have_tag cid running running_image desired
+  local tag="$1" want have have_tag cid running_image desired baseline verdict alive count
   [ -n "$tag" ] || return 0
   case "$tag" in 0000000000000000000000000000000000000000) return 0 ;; esac
   if ! docker image inspect "${INGEST_REPO}:${tag}" >/dev/null 2>&1; then
@@ -637,17 +637,28 @@ reconcile_ingest() {
   want=$(ingest_source_sha "$tag")
   have=$(sed -n '1p' "$INGEST_SOURCE_FILE" 2>/dev/null || true)
   have_tag=$(sed -n '2p' "$INGEST_SOURCE_FILE" 2>/dev/null || true)
+  baseline=$(sed -n '3p' "$INGEST_SOURCE_FILE" 2>/dev/null || true)
   cid=$(compose ps -q ingest 2>/dev/null | head -1)
-  running=$(docker inspect --format '{{.State.Running}}' "$cid" 2>/dev/null || true)
   running_image=$(docker inspect --format '{{.Config.Image}}' "$cid" 2>/dev/null || true)
   desired="${INGEST_REPO}:${tag}"
+  # REEA-1919 — `State.Running` is true during Docker's restart back-off, so a
+  # crash-looping worker used to look alive and later deploys stayed green.
+  # Read the health status and the RestartCount delta against the baseline the
+  # last good deploy recorded instead (line 3 of the state file).
+  verdict=$(/opt/reemco/scripts/ingest-liveness.sh "$baseline" 2>&1) || alive=$?
+  alive=${alive:-0}
+  count=$(printf '%s\n' "$verdict" | sed -n 's/.*restarts=\([0-9][0-9]*\).*/\1/p')
+  if [ "$alive" -ne 0 ]; then
+    log "ingest worker is not alive (${verdict}) — reconciling it"
+  fi
   # REEA-1876 — the hash is only trusted while the container is still the one
   # it was written for. If the running image tag drifted (a manual restart, a
   # failed `up`, a stack reconcile onto another tag), reconcile instead of
   # leaving a container that no longer matches the recorded source.
-  if [ -n "$want" ] && [ "$want" = "$have" ] && [ "$running" = "true" ] \
+  if [ "$alive" -eq 0 ] && [ -n "$want" ] && [ "$want" = "$have" ] \
      && [ -n "$have_tag" ] && [ "$running_image" = "${INGEST_REPO}:${have_tag}" ]; then
-    log "ingest source unchanged (${want:0:12}) — leaving the running worker on ${running_image}"
+    printf '%s\n%s\n%s\n' "$want" "$have_tag" "${count:-0}" > "$INGEST_SOURCE_FILE"
+    log "ingest source unchanged (${want:0:12}) — leaving the running worker on ${running_image} (${verdict})"
     return 0
   fi
   # One-time migration to the v2 hash: recompute the old hash, and when it still
@@ -658,18 +669,16 @@ reconcile_ingest() {
     "")
       ;;
     *)
-      if [ -n "$want" ] && [ "$running" = "true" ] && [ -n "$have_tag" ] \
+      if [ "$alive" -eq 0 ] && [ -n "$want" ] && [ -n "$have_tag" ] \
          && [ "$running_image" = "${INGEST_REPO}:${have_tag}" ] \
          && [ "$(ingest_source_sha_v1)" = "$have" ]; then
-        printf '%s\n%s\n' "$want" "$have_tag" > "$INGEST_SOURCE_FILE"
-        log "ingest source unchanged (legacy hash ${have:0:12} matches; recorded v2 ${want:0:12}) — leaving the running worker on ${running_image}"
+        printf '%s\n%s\n%s\n' "$want" "$have_tag" "${count:-0}" > "$INGEST_SOURCE_FILE"
+        log "ingest source unchanged (legacy hash ${have:0:12} matches; recorded v2 ${want:0:12}) — leaving the running worker on ${running_image} (${verdict})"
         return 0
       fi
       ;;
   esac
   if run_long "ingest worker restart" compose up -d --no-deps ingest; then
-    printf '%s\n%s\n' "$want" "$tag" > "$INGEST_SOURCE_FILE"
-    log "ingest worker reconciled on ${desired} (source ${want:0:12}, was ${have:0:12}, running ${running_image:-none})"
     # `compose up` exits green even when the new worker crash-loops (a
     # type-only import left as a value import, a failed migration), so a deploy
     # used to be green with no ingest at all. Watch the new container: a
@@ -678,6 +687,12 @@ reconcile_ingest() {
       log "FAILED: the ingest worker on ${desired} did not stay up — the app is serving, but ingest is down"
       return 1
     fi
+    # REEA-1919 — record the new container's RestartCount as the baseline, so
+    # the next deploy can tell a fresh restart from a crash loop.
+    verdict=$(/opt/reemco/scripts/ingest-liveness.sh "" 2>&1 || true)
+    count=$(printf '%s\n' "$verdict" | sed -n 's/.*restarts=\([0-9][0-9]*\).*/\1/p')
+    printf '%s\n%s\n%s\n' "$want" "$tag" "${count:-0}" > "$INGEST_SOURCE_FILE"
+    log "ingest worker reconciled on ${desired} (source ${want:0:12}, was ${have:0:12}, running ${running_image:-none}; ${verdict})"
   else
     log "FAILED: could not reconcile the ingest worker on ${desired}"
     return 1

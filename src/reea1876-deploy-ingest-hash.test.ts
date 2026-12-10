@@ -46,13 +46,15 @@ describe("REEA-1876/1896 ingest reconcile", () => {
 
   it("records the tag with the hash so a drifted container is reconciled", () => {
     const body = block("reconcile_ingest");
-    expect(body).toContain('printf \'%s\\n%s\\n\' "$want" "$tag" > "$INGEST_SOURCE_FILE"');
+    // REEA-1919 — line 3 is the RestartCount baseline the crash-loop check
+    // reads; the first two lines keep the source hash and tag.
+    expect(body).toContain('printf \'%s\\n%s\\n%s\\n\' "$want" "$tag" "${count:-0}" > "$INGEST_SOURCE_FILE"');
   });
 
   it("migrates a pre-v2 recorded hash without restarting an unchanged worker", () => {
     const body = block("reconcile_ingest");
     expect(body).toContain("v2:*)");
     expect(body).toContain('"$(ingest_source_sha_v1)" = "$have"');
-    expect(body).toContain('printf \'%s\\n%s\\n\' "$want" "$have_tag" > "$INGEST_SOURCE_FILE"');
+    expect(body).toContain('printf \'%s\\n%s\\n%s\\n\' "$want" "$have_tag" "${count:-0}" > "$INGEST_SOURCE_FILE"');
   });
 });

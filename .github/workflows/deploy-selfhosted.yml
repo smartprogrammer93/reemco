@@ -312,6 +312,7 @@ jobs:
             infra/scripts/pg-backup.sh \
             infra/scripts/stats-warm.sh \
             infra/scripts/alerts.sh \
+            infra/scripts/ingest-liveness.sh \
             "$TARGET:/opt/reemco/scripts/"
           # P1.1 — the versioned systemd units. deploy.sh installs the catalog
           # backup timer from here while it is already running as root (its sudo
