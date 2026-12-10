@@ -426,6 +426,28 @@ describe("P1.6 — a broken source fails loudly and is retried a bounded number 
     expect(result.stored).toBe(1);
   });
 
+  it("frees a row whose photo fetch never settles", async () => {
+    await addImage("https://images.example.com/stalled.jpg");
+    const started = Date.now();
+    const result = await processPendingImages(db, {
+      batchSize: 1,
+      dir,
+      resolve: publicResolver,
+      // A proxy that accepts the connection and never answers: the fetch
+      // promise stays pending forever unless the row has a deadline.
+      fetchImpl: () => new Promise<Response>(() => {}),
+      rowTimeoutMs: 50,
+    });
+    expect(result.retry).toBe(1);
+    expect(Date.now() - started).toBeLessThan(5_000);
+    const row = await db.query<{ status: string; last_error: string | null }>(
+      "select status, last_error from images",
+    );
+    // The slot was freed and the row is claimable again, not stuck in flight.
+    expect(row.rows[0]?.status).toBe("pending");
+    expect(row.rows[0]?.last_error).toBe("timeout");
+  });
+
   it("tells the browser which retailer the photo belongs to", async () => {
     await addImage("https://images.example.com/brand.jpg");
     const seen: Array<{ retailer?: string; egress?: string }> = [];
