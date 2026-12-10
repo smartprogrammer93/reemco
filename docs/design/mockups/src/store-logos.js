@@ -209,7 +209,7 @@ export const STORE_LOGOS = {
   },
   "taw9eel": {
     "name": "Taw9eel",
-    "nameAr": "تسعيل",
+    "nameAr": "توصيل",
     "logo": "/stores/taw9eel-ff76c313.png",
     "tile": "/stores/taw9eel-tile-60944dbe.png",
     "ink": "dark",
