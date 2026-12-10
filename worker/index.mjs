@@ -44,7 +44,7 @@ const IDLE_POLL_MS = 15 * 1000;
 const HEARTBEAT_EVERY_MS = 15 * 1000;
 // The queue runs as a pool of this many slots. The default keeps the old
 // concurrency (4): the change is about fairness, not more load.
-const MAX_JOB_SLOTS = Math.max(1, Math.min(8, Number(process.env.REEMCO_INGEST_SLOTS) || 4));
+const MAX_JOB_SLOTS = Math.max(1, Math.min(12, Number(process.env.REEMCO_INGEST_SLOTS) || 6));
 /**
  * The polite cadence (Recovery Plan §3.2): a full sweep once a day, spread
  * across the day by the scheduler's per-store slot, and an hourly changed-only
