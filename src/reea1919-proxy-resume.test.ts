@@ -42,6 +42,30 @@ describe("REEA-1919 persisted proxy upstream", () => {
     expect(deploy).toContain('docker exec -e REEMCO_APP_UPSTREAM="${slot}:3000"');
   });
 
+  it("retries a switch lost to a restarting proxy and proves the live dial", () => {
+    const start = deploy.indexOf("switch_upstream() {");
+    expect(start).toBeGreaterThan(-1);
+    const body = deploy.slice(start, deploy.indexOf("\n}\n", start));
+    expect(body).toMatch(/for attempt in 1 2 3 4 5/);
+    expect(body).toContain("http://127.0.0.1:2019/config/");
+    expect(body).toContain('if [ "$dial" = "${slot}:3000" ]');
+    expect(body).toContain("sleep 2");
+  });
+
+  it("never stops the target slot when the rollback switch failed", () => {
+    const branch = deploy.slice(
+      deploy.indexOf('log "post-switch verify FAILED'),
+      deploy.indexOf('log "stopping $ACTIVE'),
+    );
+    expect(branch).toContain("if switch_upstream \"$ACTIVE\"; then");
+    expect(branch).toContain("compose stop \"$TARGET\"");
+    expect(branch).toContain("leaving $TARGET running");
+    // The stop lives inside the success branch only.
+    const failAt = branch.indexOf("ROLLBACK SWITCH FAILED");
+    const stopAt = branch.indexOf('compose stop "$TARGET"');
+    expect(stopAt).toBeLessThan(failAt);
+  });
+
   it("converges a proxy whose running command drifted from compose, once", () => {
     expect(deploy).toContain("ensure_proxy_definition() {");
     expect(deploy).toContain(".services.proxy.command // empty");

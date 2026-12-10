@@ -419,15 +419,35 @@ ensure_volume_ownership() {
 # versioned Caddyfile with the exec environment (the same placeholder the
 # proxy's own env carries), and Caddy validates before swapping: on error the
 # RUNNING config is kept, so the caller can rely on the old slot still serving.
+#
+# REEA-1919 — a single `docker exec` can lose the switch without Caddy
+# rejecting anything: the container may be restarting (a reboot, a proxy
+# recreate, a concurrent operator restart), and then the exec fails before the
+# POST. That left the proxy on the slot the deploy had just stopped (one
+# 11-minute outage). Retry briefly, then read the live dial from Caddy's admin
+# API and require it to be the slot asked for — an exit code alone is not proof.
 switch_upstream() {
-  local slot="$1" proxy_cid
+  local slot="$1" proxy_cid attempt dial
   proxy_cid=$(compose ps -q proxy 2>/dev/null | head -1)
   [ -n "$proxy_cid" ] || proxy_cid=$(docker ps -q --filter "label=com.docker.compose.service=proxy" | head -1)
   [ -n "$proxy_cid" ] || die "no proxy container found (compose project reemco)"
 
-  log "switching proxy upstream to ${slot}:3000"
-  docker exec -e REEMCO_APP_UPSTREAM="${slot}:3000" "$proxy_cid" \
-    caddy reload --config /etc/caddy/Caddyfile --adapter caddyfile >>"$LOG" 2>&1
+  for attempt in 1 2 3 4 5; do
+    log "switching proxy upstream to ${slot}:3000 (attempt ${attempt})"
+    if docker exec -e REEMCO_APP_UPSTREAM="${slot}:3000" "$proxy_cid" \
+      caddy reload --config /etc/caddy/Caddyfile --adapter caddyfile >>"$LOG" 2>&1; then
+      dial=$(docker exec "$proxy_cid" sh -c \
+        'wget -qO- http://127.0.0.1:2019/config/ 2>/dev/null | grep -o "\"dial\":\"[^\"]*\"" | head -1 | sed "s/.*\"dial\":\"//;s/\"$//"' \
+        2>/dev/null || true)
+      if [ "$dial" = "${slot}:3000" ]; then
+        return 0
+      fi
+      log "proxy reload succeeded but the live dial is '${dial:-unknown}' — retrying"
+    fi
+    sleep 2
+  done
+  log "proxy still not on ${slot}:3000 after 5 attempts"
+  return 1
 }
 
 # wait_ready <slot> <tag> — the new build must answer 200 on the commit stamp
@@ -866,13 +886,16 @@ if /opt/reemco/scripts/verify.sh --tag "$TAG"; then
   fi
 else
   log "post-switch verify FAILED for $TAG — switching the proxy back to $ACTIVE"
-  if ! switch_upstream "$ACTIVE"; then
-    log "ROLLBACK SWITCH FAILED — page the on-call (proxy may still point at $TARGET)"
-  else
+  if switch_upstream "$ACTIVE"; then
     record_served "$ACTIVE_TAG" "$ACTIVE" "reverted" "$TAG"
+    write_state "$NEW_BLUE" "$NEW_GREEN" "$ACTIVE"
+    compose stop "$TARGET" >>"$LOG" 2>&1 || true
+  else
+    # REEA-1919 — the proxy may still be on $TARGET, so never stop it: a
+    # stopped slot behind a live upstream is a 503 for every shopper, while an
+    # idle extra slot costs nothing. The next deploy re-switches cleanly.
+    log "ROLLBACK SWITCH FAILED — page the on-call; leaving $TARGET running (the proxy may still point at it)"
   fi
-  write_state "$NEW_BLUE" "$NEW_GREEN" "$ACTIVE"
-  compose stop "$TARGET" >>"$LOG" 2>&1 || true
   exit 1
 fi
 
