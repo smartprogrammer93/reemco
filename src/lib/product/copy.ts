@@ -184,22 +184,78 @@ export function productCopy(locale: Locale): Shape {
   return locale === "ar" ? ar : en;
 }
 
+type ArabicUnit = "hour" | "day" | "week";
+
+/** Counted-noun forms: 1, 2, 3–10, 11+ (11+ takes the singular). */
+const ARABIC_UNITS: Record<ArabicUnit, { one: string; two: string; few: string; many: string }> = {
+  hour: { one: "ساعة واحدة", two: "ساعتين", few: "ساعات", many: "ساعة" },
+  day: { one: "يوم واحد", two: "يومين", few: "أيام", many: "يومًا" },
+  week: { one: "أسبوع واحد", two: "أسبوعين", few: "أسابيع", many: "أسبوعًا" },
+};
+
+/**
+ * A counted duration in Arabic with the number's own noun form: 1 takes the
+ * singular ("يوم واحد"), 2 the dual ("يومين"), 3–10 the plural ("3 أيام"),
+ * 11+ the singular accusative ("24 ساعة"). Never "24 ساعات" or "2 أيام".
+ */
+export function arabicDuration(n: number, unit: ArabicUnit, working = false): string {
+  if (!Number.isFinite(n) || n <= 0) return "نفس اليوم";
+  const forms = ARABIC_UNITS[unit];
+  if (working && unit === "day") {
+    if (n === 1) return "يوم عمل";
+    if (n === 2) return "يومَي عمل";
+    return n <= 10 ? `${n} أيام عمل` : `${n} يوم عمل`;
+  }
+  if (n === 1) return forms.one;
+  if (n === 2) return forms.two;
+  if (n <= 10) return `${n} ${forms.few}`;
+  return `${n} ${forms.many}`;
+}
+
+const ETA_UNITS: Record<string, ArabicUnit> = {
+  hour: "hour",
+  hours: "hour",
+  day: "day",
+  days: "day",
+  week: "week",
+  weeks: "week",
+};
+
 /**
  * A retailer's free-text delivery ETA ("1-2 days", "tomorrow") in the page
  * language. English passes through; Arabic gets the common words a Kuwaiti
- * store actually publishes. Unknown text stays as published (never invented).
+ * store actually publishes, with the count's correct noun form. Unknown text
+ * stays as published (never invented).
  */
 export function localizeEta(eta: string, locale: Locale): string {
   if (locale !== "ar") return eta;
-  return eta
+  const text = eta.trim();
+  const sameDayTo = /^same\s*day\s*(?:to|-|–)\s*(\d+)\s*(hours?|days?|weeks?)$/i.exec(text);
+  if (sameDayTo) {
+    const unit = ETA_UNITS[sameDayTo[2].toLowerCase()];
+    return unit ? `من نفس اليوم إلى ${arabicDuration(Number(sameDayTo[1]), unit)}` : text;
+  }
+  const range = /^(\d+)\s*(?:-|–|to)\s*(\d+)\s*((?:working|business)\s+)?(hours?|days?|weeks?)$/i.exec(text);
+  if (range) {
+    const low = Number(range[1]);
+    const high = Number(range[2]);
+    const unit = ETA_UNITS[range[4].toLowerCase()];
+    const working = Boolean(range[3]);
+    if (!unit) return text;
+    if (low === high) return arabicDuration(low, unit, working);
+    if (high === 2) return `${arabicDuration(1, unit, working)} إلى ${arabicDuration(2, unit, working)}`;
+    return `${low} إلى ${arabicDuration(high, unit, working)}`;
+  }
+  const single = /^(\d+)\s*((?:working|business)\s+)?(hours?|days?|weeks?)$/i.exec(text);
+  if (single) {
+    const unit = ETA_UNITS[single[3].toLowerCase()];
+    return unit ? arabicDuration(Number(single[1]), unit, Boolean(single[2])) : text;
+  }
+  // Only whole phrases are translated here: a bare unit word ("within a
+  // week") keeps the store's own sentence rather than mixing languages.
+  return text
     .replace(/\bsame day\b/gi, "نفس اليوم")
     .replace(/\bnext day\b/gi, "اليوم التالي")
-    .replace(/\bdays\b/gi, "أيام")
-    .replace(/\bday\b/gi, "يوم")
-    .replace(/\bhours\b/gi, "ساعات")
-    .replace(/\bhour\b/gi, "ساعة")
-    .replace(/\bweeks\b/gi, "أسابيع")
-    .replace(/\bweek\b/gi, "أسبوع")
     .replace(/\btomorrow\b/gi, "غدًا")
     .replace(/\btoday\b/gi, "اليوم");
 }

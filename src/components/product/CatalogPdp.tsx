@@ -28,7 +28,7 @@ function Breadcrumb({
 }) {
   const copy = productCopy(locale);
   return (
-    <nav aria-label="Breadcrumb" className="text-[12px] text-ink-subtle">
+    <nav aria-label={locale === "ar" ? "مسار التنقل" : "Breadcrumb"} className="text-[12px] text-ink-subtle">
       <ol className="flex flex-wrap items-center gap-1.5">
         <li>
           <a href={localeHref(locale, "/")} className="hover:text-primary">
@@ -37,7 +37,7 @@ function Breadcrumb({
         </li>
         {category ? (
           <>
-            <li aria-hidden>›</li>
+            <li aria-hidden>/</li>
             <li>
               <a href={localeHref(locale, categoryHref(category.slug))} className="hover:text-primary">
                 {locale === "ar" ? category.nameAr ?? category.nameEn : category.nameEn}
@@ -48,7 +48,7 @@ function Breadcrumb({
         {/* The full title repeats the H1. On a phone it costs a line and reads
             as plumbing, so the crumb is desktop-only (plan D3.3). */}
         <li className="hidden min-w-0 items-center gap-1.5 md:flex">
-          <span aria-hidden>›</span>
+          <span aria-hidden>/</span>
           <span className="min-w-0 truncate text-ink-muted" aria-current="page">
             {title}
           </span>

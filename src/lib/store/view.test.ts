@@ -105,10 +105,15 @@ describe("store page view", () => {
     expect(view.cards.map((card) => card.id)).toEqual(["dear"]);
   });
 
-  it("renders the Arabic heading in the page language", () => {
+  it("renders the Arabic heading with the store\x27s published Arabic name", () => {
     const view = buildStoreView(listing, parseCategoryParams({}), "ar", NOW, "electronics");
-    expect(view.name).toContain("Xcite");
-    expect(view.name).toContain("الإلكترونيات");
+    expect(view.name).toBe("إكسايت · الإلكترونيات");
+    expect(view.storeProfile.name).toBe("إكسايت");
+    expect(view.storeProfile.cheapestTitle).toContain("إكسايت");
+    expect(view.storeProfile.departmentsTitle).toContain("إكسايت");
+    expect(view.heroSentence).toContain("إكسايت");
+    // The canonical Latin name still drives marks and links.
+    expect(view.store).toEqual({ slug: "xcite", name: "Xcite" });
   });
 
   it("caps a deep ?page=N replay and ?all=1 on a 51K-row store", () => {

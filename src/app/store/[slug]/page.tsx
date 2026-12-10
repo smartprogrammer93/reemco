@@ -92,10 +92,10 @@ export default async function StorePage({
   const { view, locale } = loaded;
   // The committed mark when the design pack has one; otherwise the header
   // falls back to a monogram, never a broken image.
-  const logo = markFor(view.storeProfile.name).markSrc;
+  const logo = markFor(view.store?.name ?? view.storeProfile.name).markSrc;
   return (
     <main className="mx-auto w-full max-w-[1200px] px-4 py-6 md:px-8">
-      <nav aria-label="Breadcrumb" className="text-[12px] text-ink-subtle">
+      <nav aria-label={locale === "ar" ? "مسار التنقل" : "Breadcrumb"} className="text-[12px] text-ink-subtle">
         <ol className="flex list-none items-center gap-1.5 p-0">
           <li>
             <a href={localeHref(locale, "/")} className="hover:underline">

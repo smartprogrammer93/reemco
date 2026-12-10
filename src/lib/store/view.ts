@@ -18,6 +18,7 @@ import {
   type CategoryView,
 } from "@/lib/category/view";
 import { localizedUpdatedFor } from "@/lib/relative-time";
+import { storeArtOf } from "@/lib/stores/tiles";
 import { productCountPhrase } from "@/lib/count-nouns";
 import type { StoreListing } from "@/lib/catalog/store-read";
 import { departmentLabel } from "@/lib/department-copy";
@@ -153,9 +154,13 @@ export function buildStoreView(
     .filter((card): card is CategoryCard => card !== null);
 
   const departmentName = dept ? departmentLabel(dept, locale) : null;
+  // The published Arabic name, so the AR page never heads itself with the
+  // Latin name the manifest already has an Arabic form for.
+  const displayName =
+    locale === "ar" ? storeArtOf({ slug: read.profile.slug, name: read.profile.name })?.nameAr ?? read.profile.name : read.profile.name;
   const name = departmentName
-    ? t.scoped(read.profile.name, departmentName)
-    : read.profile.name;
+    ? t.scoped(displayName, departmentName)
+    : displayName;
   const deliveryLine =
     read.profile.deliveryFromKwd === null
       ? t.deliveryUnknown
@@ -186,7 +191,7 @@ export function buildStoreView(
     facets,
     activeFilters: params.filters,
     sort: params.sort,
-    heroSentence: t.hero(read.profile.name),
+    heroSentence: t.hero(displayName),
     deliveryBadge: deliveryLine,
     officialAvailable: rows.some((row) => row.official),
     countLine: t.countLine(
@@ -204,7 +209,7 @@ export function buildStoreView(
     empty: filtered.length === 0,
     category: null,
     storeProfile: {
-      name: read.profile.name,
+      name: displayName,
       departments: read.profile.departments.map((department) => ({
         slug: department.slug,
         label: locale === "ar" ? (department.nameAr ?? department.nameEn) : department.nameEn,
@@ -213,9 +218,9 @@ export function buildStoreView(
       deliveryLine,
       paymentsLine,
       official: read.profile.official,
-      departmentsTitle: t.departmentsTitle(read.profile.name),
+      departmentsTitle: t.departmentsTitle(displayName),
     noDepartments: t.noDepartments,
-      cheapestTitle: t.cheapestTitle(read.profile.name),
+      cheapestTitle: t.cheapestTitle(displayName),
     },
     cheapest,
   };
