@@ -52,6 +52,8 @@ interface IndexEntry {
   aliases?: readonly string[];
   /** Category slug for a category entry. */
   slug?: string;
+  /** The department the entry lives in, when the vocabulary knows it. */
+  dept?: DepartmentSlug;
 }
 
 /**
@@ -105,6 +107,26 @@ const BRANDS: readonly IndexEntry[] = [
   { kind: "brand", en: "Logitech", ar: "لوجيتك", aliases: ["logitech"] },
   { kind: "brand", en: "Razer", ar: "ريزر", aliases: ["razer"] },
   { kind: "brand", en: "Nintendo", ar: "نينتندو", aliases: ["nintendo", "switch"] },
+];
+
+/**
+ * Model heads: the family a shopper names when they misspell a brand or a
+ * model line ("ipone", "galaxi", "playstasion"). A near miss lands on the head
+ * term — the shelf the shopper meant — instead of an arbitrary product row, so
+ * "ipone" offers iPhone rather than one particular iPhone. Committed
+ * vocabulary, not offer data.
+ */
+const MODEL_HEADS: readonly IndexEntry[] = [
+  { kind: "product", en: "iPhone", ar: "آيفون", aliases: ["iphone", "aifon", "ايفون"], dept: "electronics" },
+  { kind: "product", en: "Samsung Galaxy", ar: "سامسونج جالاكسي", aliases: ["galaxy", "samsung galaxy", "جالاكسي"], dept: "electronics" },
+  { kind: "product", en: "PlayStation 5", ar: "بلايستيشن 5", aliases: ["playstation", "ps5", "بلايستيشن"], dept: "electronics" },
+  { kind: "product", en: "Xbox", ar: "إكس بوكس", aliases: ["xbox", "اكس بوكس"], dept: "electronics" },
+  { kind: "product", en: "AirPods", ar: "إيربودز", aliases: ["airpods", "airpod", "ايربودز"], dept: "electronics" },
+  { kind: "product", en: "MacBook", ar: "ماك بوك", aliases: ["macbook", "mac book", "ماك بوك"], dept: "electronics" },
+  { kind: "product", en: "iPad", ar: "آيباد", aliases: ["ipad", "ايباد"], dept: "electronics" },
+  { kind: "product", en: "Apple Watch", ar: "ساعة آبل", aliases: ["apple watch", "ساعة ابل"], dept: "electronics" },
+  { kind: "product", en: "Perfume", ar: "عطر", aliases: ["perfume", "fragrance", "عطر"], dept: "beauty-care" },
+  { kind: "product", en: "Basmati rice", ar: "أرز بسمتي", aliases: ["rice", "basmati", "رز"], dept: "groceries" },
 ];
 
 /**
@@ -188,6 +210,7 @@ const CATEGORY_ENTRIES: readonly IndexEntry[] = CATEGORY_SURFACES.map((def) => (
 
 /** The whole committed index. Replace with the catalog search index later. */
 export const SUGGESTION_INDEX: readonly IndexEntry[] = [
+  ...MODEL_HEADS,
   ...CATEGORY_ENTRIES,
   ...BRANDS,
   ...PRODUCTS,
@@ -218,23 +241,28 @@ function formsOf(entry: IndexEntry): string[] {
   return [entry.en, entry.ar, ...(entry.aliases ?? [])].map(foldForSuggest).filter(Boolean);
 }
 
-/** Levenshtein distance, bounded: stops as soon as it cannot fit `max`. */
+/** Edit distance with an adjacent transposition counted as one slip
+ *  ("xbxo" for "xbox", "iphnoe" for "iphone"), bounded so a long distance
+ *  stops early. */
 function editDistance(a: string, b: string, max: number): number {
   if (Math.abs(a.length - b.length) > max) return max + 1;
-  let previous = Array.from({ length: b.length + 1 }, (_, index) => index);
+  const rows: number[][] = [Array.from({ length: b.length + 1 }, (_, index) => index)];
   for (let i = 1; i <= a.length; i += 1) {
     const current = [i];
     let rowBest = i;
     for (let j = 1; j <= b.length; j += 1) {
       const cost = a[i - 1] === b[j - 1] ? 0 : 1;
-      const value = Math.min(previous[j] + 1, current[j - 1] + 1, previous[j - 1] + cost);
+      let value = Math.min(rows[i - 1][j] + 1, current[j - 1] + 1, rows[i - 1][j - 1] + cost);
+      if (i > 1 && j > 1 && a[i - 1] === b[j - 2] && a[i - 2] === b[j - 1]) {
+        value = Math.min(value, rows[i - 2][j - 2] + 1);
+      }
       current.push(value);
       if (value < rowBest) rowBest = value;
     }
     if (rowBest > max) return max + 1;
-    previous = current;
+    rows.push(current);
   }
-  return previous[b.length];
+  return rows[a.length][b.length];
 }
 
 /**
@@ -246,6 +274,10 @@ function editDistance(a: string, b: string, max: number): number {
 function typoScore(query: string, form: string): number {
   const budget = query.length >= 6 ? 2 : query.length >= 4 ? 1 : 0;
   if (budget === 0) return 0;
+  // A multi-word head ("air fryer") can be mistyped as one word ("airfrier").
+  if (Math.abs(form.length - query.length) <= budget && editDistance(query, form, budget) <= budget) {
+    return 60;
+  }
   for (const word of form.split(" ")) {
     if (Math.abs(word.length - query.length) > budget) continue;
     if (editDistance(query, word, budget) <= budget) return 60;
@@ -281,6 +313,7 @@ function scoreEntry(query: string, entry: IndexEntry): number {
  * directly does, and so does a category.
  */
 function departmentOfEntry(entry: IndexEntry): DepartmentSlug | null {
+  if (entry.dept) return entry.dept;
   if (entry.kind === "category" && entry.slug) return departmentOf(entry.slug);
   if (entry.kind !== "product") return null;
   const text = entry.en.toLowerCase();
