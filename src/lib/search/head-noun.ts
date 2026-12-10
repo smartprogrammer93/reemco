@@ -118,7 +118,7 @@ const TYPE_RULES: readonly TypeRule[] = [
   { id: "oven", department: "electronics", patterns: [/\b(?:ovens?|stoves?|cookers?)\b/gi, /(?<![\p{L}\p{N}])فرن(?![\p{L}\p{N}])/gu] },
   { id: "kettle", department: "electronics", patterns: [/\bkettles?\b/gi, /(?<![\p{L}\p{N}])غلاية(?![\p{L}\p{N}])/gu] },
   { id: "blender", department: "electronics", patterns: [/\b(?:blenders?|mixers?|food\s+processors?|juicers?|grinders?)\b/gi, /(?<![\p{L}\p{N}])خلاط(?![\p{L}\p{N}])/gu] },
-  { id: "coffee-machine", department: "electronics", patterns: [/\b(?:coffee|espresso)\s+(?:machines?|makers?|brewers?)\b/gi, /\bcoffee\s+machines?\b/gi, /(?<![\p{L}\p{N}])(?:ماكينة\s+قهوة|ماكينه\s+قهوه|آلة\s+قهوة|الة\s+قهوه)(?![\p{L}\p{N}])/gu] },
+  { id: "coffee-machine", department: "electronics", patterns: [/\b(?:coffee|espresso)\s+(?:machines?|makers?|brewers?|grinders?|roasters?)\b/gi, /\bcoffee\s+machines?\b/gi, /\b(?:coffee|spice)\s+grinders?\b/gi, /(?<![\p{L}\p{N}])(?:ماكينة\s+قهوة|ماكينه\s+قهوه|آلة\s+قهوة|الة\s+قهوه)(?![\p{L}\p{N}])/gu] },
   { id: "rice-cooker", department: "electronics", patterns: [/\brice\s+(?:cookers?|steamers?)\b/gi] },
   { id: "air-fryer", department: "electronics", patterns: [/\b(?:air\s?fryers?|airfryers?|multi\s?cookers?)\b/gi, /(?<![\p{L}\p{N}])قلاية(?:\s+هوائية)?(?![\p{L}\p{N}])/gu] },
   { id: "vacuum", department: "electronics", patterns: [/\b(?:vacuum\s+cleaners?|vacuums?|robovacs?|robot\s+vacuums?|steam\s+mops?)\b/gi, /(?<![\p{L}\p{N}])مكنسة(?![\p{L}\p{N}])/gu] },
