@@ -29,27 +29,27 @@ const copy = {
     countLine: (products: string, freshness: string) => `${products} · ${freshness}`,
     hero: (name: string) => `Every product ${name} sells, compared at its own price.`,
     scoped: (name: string, department: string) => `${name} · ${department}`,
-    cheapestTitle: (name: string) => `Cheapest at ${name}`,
+    dropsTitle: (name: string) => `Biggest drops at ${name}`,
+    popularTitle: (name: string) => `Popular at ${name}`,
     departmentsTitle: (name: string) => `Departments ${name} sells in`,
     delivery: (fee: string) => `Delivery from KD ${fee}`,
     deliveryFree: "Free delivery on some offers",
     deliveryUnknown: "Delivery fee stated at checkout",
     payments: (list: string) => `Pays with ${list}`,
     official: "Official-agent warranty on some offers",
-    noDepartments: "This store does not yet meet the 50-product department rule.",
   },
   ar: {
     countLine: (products: string, freshness: string) => `${products} · ${freshness}`,
     hero: (name: string) => `كل منتجات ${name} بأسعارها لدى المتجر.`,
     scoped: (name: string, department: string) => `${name} · ${department}`,
-    cheapestTitle: (name: string) => `الأرخص لدى ${name}`,
+    dropsTitle: (name: string) => `أكبر انخفاضات الأسعار لدى ${name}`,
+    popularTitle: (name: string) => `الأكثر رواجًا لدى ${name}`,
     departmentsTitle: (name: string) => `الأقسام التي يبيعها ${name}`,
     delivery: (fee: string) => `التوصيل من ${fee} د.ك`,
     deliveryFree: "توصيل مجاني على بعض العروض",
     deliveryUnknown: "رسوم التوصيل تظهر عند الدفع",
     payments: (list: string) => `الدفع عبر ${list}`,
     official: "ضمان الوكيل الرسمي على بعض العروض",
-    noDepartments: "لم يستوفِ هذا المتجر قاعدة الـ 50 منتجًا لكل قسم بعد.",
   },
 } as const;
 
@@ -96,11 +96,12 @@ export interface StoreView extends CategoryView {
     paymentsLine: string | null;
     official: boolean;
     departmentsTitle: string;
-    noDepartments: string;
-    cheapestTitle: string;
+    /** "Biggest drops at X" or "Popular at X" — never a price-ranked strip. */
+    stripTitle: string;
   };
-  /** The cheapest rows in this store (the "cheapest here" strip). */
-  cheapest: CategoryCard[];
+  /** The store's lead strip: its biggest validated drops, or its most
+   *  comparison-useful rows when it has no drop. Never price-ranked. */
+  featured: CategoryCard[];
 }
 
 /**
@@ -143,10 +144,16 @@ export function buildStoreView(
     if (product) cards.push(toCard(product, locale));
   }
 
-  // "Cheapest here": the store's own lowest total prices, from the same rows.
-  const cheapest = [...read.filterRows]
-    .sort((a, b) => a.price - b.price || a.id.localeCompare(b.id))
-    .slice(0, 4)
+  // The lead strip ranks by shopper usefulness, not by price: a store's own
+  // biggest validated drops first; when it has none, the catalogue's own
+  // relevance order (devices before accessories, new before used).
+  const dropRows = [...read.filterRows]
+    .filter((row) => row.dropPercent > 0)
+    .sort((a, b) => b.dropPercent - a.dropPercent || a.id.localeCompare(b.id))
+    .slice(0, 4);
+  const featuredRows =
+    dropRows.length > 0 ? dropRows : sortRows(read.filterRows, "relevance").slice(0, 4);
+  const featured = featuredRows
     .map((row) => {
       const product = byId.get(row.id);
       return product ? toCard(product, locale) : null;
@@ -219,9 +226,8 @@ export function buildStoreView(
       paymentsLine,
       official: read.profile.official,
       departmentsTitle: t.departmentsTitle(displayName),
-    noDepartments: t.noDepartments,
-      cheapestTitle: t.cheapestTitle(displayName),
+      stripTitle: dropRows.length > 0 ? t.dropsTitle(displayName) : t.popularTitle(displayName),
     },
-    cheapest,
+    featured,
   };
 }

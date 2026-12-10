@@ -60,13 +60,13 @@ const listing: StoreListing = {
 };
 
 describe("store page view", () => {
-  it("names the store and leads with its own cheapest products", () => {
+  it("names the store and leads with its comparison-useful rows", () => {
     const view = buildStoreView(listing, parseCategoryParams({ sort: "price" }), "en", NOW, null);
     expect(view.name).toBe("Xcite");
     expect(view.surface).toBe("store");
     expect(view.cards[0]?.id).toBe("cheap");
     expect(view.cards.map((card) => card.price)).toEqual([0.5, 10, 99]);
-    expect(view.cheapest[0]?.id).toBe("cheap");
+    expect(view.featured[0]?.id).toBe("cheap");
     expect(view.countLine).toContain("3 products");
     // A store page counts its own catalogue; the "N stores" count is the
     // page's subject, not a row count.
@@ -74,6 +74,38 @@ describe("store page view", () => {
     expect(view.storeProfile.deliveryLine).toContain("1.000");
     expect(view.storeProfile.paymentsLine).toContain("KNET");
     expect(view.storeProfile.paymentsLine).toContain("Apple Pay");
+  });
+
+  it("leads with the biggest validated drops, never the cheapest rows", () => {
+    const dropProducts = [
+      product({ id: "drop-small", titleEn: "Acme Phone 64GB White", lowestTotalKwd: "90.000", wasPriceKwd: "100.000" }),
+      product({ id: "drop-big", titleEn: "Acme Phone 256GB Black", lowestTotalKwd: "50.000", wasPriceKwd: "200.000" }),
+      product({ id: "no-drop", titleEn: "Acme Phone 128GB Black", lowestTotalKwd: "0.500" }),
+    ];
+    const dropListing: StoreListing = {
+      ...listing,
+      products: dropProducts,
+      filterRows: dropProducts.map(filterRowOf),
+      total: 3,
+    };
+    const view = buildStoreView(dropListing, parseCategoryParams({}), "en", NOW, null);
+    expect(view.featured.map((card) => card.id)).toEqual(["drop-big", "drop-small"]);
+    expect(view.storeProfile.stripTitle).toBe("Biggest drops at Xcite");
+  });
+
+  it("falls back to the catalogue's relevance order, not price, when there is no drop", () => {
+    const reordered = [products[2], products[0], products[1]];
+    const noDrop: StoreListing = {
+      ...listing,
+      products: reordered,
+      filterRows: reordered.map(filterRowOf),
+      total: 3,
+    };
+    const view = buildStoreView(noDrop, parseCategoryParams({}), "en", NOW, null);
+    // "dear" is the most expensive row and still leads: the strip is not
+    // price-ranked, so a KD 0.100 ruler cannot sit above a phone.
+    expect(view.featured[0]?.id).toBe("dear");
+    expect(view.storeProfile.stripTitle).toBe("Popular at Xcite");
   });
 
   it("scopes to a department and says so in the heading", () => {
@@ -109,7 +141,7 @@ describe("store page view", () => {
     const view = buildStoreView(listing, parseCategoryParams({}), "ar", NOW, "electronics");
     expect(view.name).toBe("إكسايت · الإلكترونيات");
     expect(view.storeProfile.name).toBe("إكسايت");
-    expect(view.storeProfile.cheapestTitle).toContain("إكسايت");
+    expect(view.storeProfile.stripTitle).toContain("إكسايت");
     expect(view.storeProfile.departmentsTitle).toContain("إكسايت");
     expect(view.heroSentence).toContain("إكسايت");
     // The canonical Latin name still drives marks and links.

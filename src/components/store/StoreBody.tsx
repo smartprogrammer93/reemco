@@ -76,17 +76,15 @@ export function StoreBody({ view, logo }: { view: StoreView; logo?: string }) {
             ))}
           </ul>
         </section>
-      ) : (
-        <p className="mt-4 text-[12.5px] text-ink-subtle">{profile.noDepartments}</p>
-      )}
+      ) : null}
 
-      {view.cheapest.length > 0 ? (
-        <section className="mt-6" aria-labelledby="store-cheapest">
-          <h2 id="store-cheapest" className="text-[16px] font-semibold text-ink">
-            {profile.cheapestTitle}
+      {view.featured.length > 0 ? (
+        <section className="mt-6" aria-labelledby="store-featured">
+          <h2 id="store-featured" className="text-[16px] font-semibold text-ink">
+            {profile.stripTitle}
           </h2>
           <ul className="mt-2 grid list-none grid-cols-2 gap-3 p-0 lg:grid-cols-4 lg:gap-5">
-            {view.cheapest.map((card) => (
+            {view.featured.map((card) => (
               <li key={card.id} className="min-w-0">
                 <ProductCard
                   locale={view.locale}
@@ -128,7 +126,9 @@ export function StoreBody({ view, logo }: { view: StoreView; logo?: string }) {
               <div className="mb-3">
                 <CategoryControls view={view} />
               </div>
-              <h2 id="store-products" className="mb-2 text-[18px] font-semibold leading-[1.25] text-ink md:text-[20px]">
+              {/* The page H1 already names the store; this heading only
+                  labels the grid landmark, so it is not repeated visibly. */}
+              <h2 id="store-products" className="sr-only">
                 {view.storeProfile.name}
               </h2>
               <CategoryGrid
