@@ -322,6 +322,53 @@ export function buildQueryShareCard(args: QueryShareCardArgs): ShareCard {
   };
 }
 
+export interface BrandShareCardArgs {
+  surface: "home" | "department" | "category" | "store";
+  locale: Locale;
+  origin: string;
+  canonicalUrl: string;
+  /** The page's own localized title (og:title and the card's name line). */
+  name: string;
+  /** The page's own localized description (og:description). */
+  description: string;
+  /** A short, already-localized line printed under the name on the card. */
+  line?: string;
+}
+
+/**
+ * The branded share card for a browse surface: home, a department, a category
+ * or a store page.
+ *
+ * These pages have no single product to price, so the card carries the site's
+ * own mark, its tagline and the page's name — no "live" claim and no LIVE
+ * badge, because prices are checked at each store on a schedule. The line is
+ * passed in from the page's own data (the counts its metadata already read),
+ * so `generateMetadata` never adds a second catalog read: that read pushed
+ * TTFB out on the home page the last time it was tried.
+ */
+export function buildBrandShareCard(args: BrandShareCardArgs): ShareCard {
+  const t = getStrings(args.locale);
+  const origin = args.origin.replace(/\/+$/, "");
+  const name = args.name.trim();
+  const params = new URLSearchParams();
+  params.set("lang", args.locale);
+  params.set("s", args.surface);
+  params.set("name", name);
+  if (args.line && args.line.trim() !== "") params.set("line", args.line.trim());
+  return {
+    title: name,
+    description: args.description.trim(),
+    canonicalUrl: args.canonicalUrl,
+    imageUrl: `${origin}/api/og?${params.toString()}`,
+    imageAlt: fill(t.ogBrandImageAlt, { title: name }),
+    ogType: "website",
+    ogLocale: args.locale === "ar" ? "ar_KW" : "en_KW",
+    siteName: t.ogSiteName,
+    hasPrice: false,
+    bestPrice: null,
+  };
+}
+
 /**
  * Map a share card onto Next's metadata objects.
  *

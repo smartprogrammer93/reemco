@@ -19,6 +19,8 @@ import {
 import { resolveRequestLocale } from "@/lib/i18n-server";
 import { localeAlternates } from "@/lib/locale-url";
 import { siteOrigin } from "@/lib/site-origin";
+import { buildBrandShareCard, shareCardMetadata } from "@/lib/social-card";
+import { productCountPhrase } from "@/lib/count-nouns";
 import "../../../globals.css";
 
 /**
@@ -61,14 +63,28 @@ export async function generateMetadata({
     origin: siteOrigin(),
     path: departmentCategoryHref(department, slug),
   });
+  const description =
+    locale === "ar"
+      ? `قارن أسعار ${name} من متاجر الكويت — التوصيل والضمان والتوفر في مكان واحد.`
+      : `Compare ${name.toLowerCase()} prices from Kuwait stores — delivery, warranty and stock in one place.`;
+  // The count rides the read this metadata already made, so the share card adds
+  // no catalog read of its own.
+  const total = read?.total ?? 0;
+  const card = buildBrandShareCard({
+    surface: "category",
+    locale,
+    origin: siteOrigin(),
+    canonicalUrl: alternates.canonical,
+    name,
+    description,
+    ...(total > 0 ? { line: productCountPhrase(total, locale) } : {}),
+  });
   return {
     title: `${name} — ${departmentLabel(department, locale)} | ${locale === "ar" ? "ريمكو" : "Reemco"}`,
-    description:
-      locale === "ar"
-        ? `قارن أسعار ${name} من متاجر الكويت — التوصيل والضمان والتوفر في مكان واحد.`
-        : `Compare ${name.toLowerCase()} prices from Kuwait stores — delivery, warranty and stock in one place.`,
+    description,
     alternates: { canonical: alternates.canonical, languages: alternates.languages },
     robots: isDeepBrowsePage(await searchParams) ? { index: false, follow: true } : undefined,
+    ...shareCardMetadata(card),
   };
 }
 

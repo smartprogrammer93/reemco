@@ -11,6 +11,8 @@ import { markFor } from "@/lib/home/data";
 import { resolveRequestLocale } from "@/lib/i18n-server";
 import { localeAlternates, localeHref } from "@/lib/locale-url";
 import { siteOrigin } from "@/lib/site-origin";
+import { buildBrandShareCard, shareCardMetadata } from "@/lib/social-card";
+import { productCountPhrase } from "@/lib/count-nouns";
 import "../../globals.css";
 
 /**
@@ -74,17 +76,30 @@ export async function generateMetadata({
     path: `/store/${encodeURIComponent(view.slug)}`,
     search: dept ? `?dept=${dept}` : "",
   });
+  const description =
+    locale === "ar"
+      ? `قارن ${productCountPhrase(view.total, "ar")} من ${view.storeProfile.name} في الكويت — التوصيل والدفع والضمان.`
+      : `Compare ${productCountPhrase(view.total, "en")} from ${view.storeProfile.name} in Kuwait — delivery, payment and warranty.`;
+  // The store card carries the mark, the tagline and the store's own count —
+  // from the view this metadata already loaded, never a second read.
+  const card = buildBrandShareCard({
+    surface: "store",
+    locale,
+    origin: siteOrigin(),
+    canonicalUrl: alternates.canonical,
+    name,
+    description,
+    ...(view.total > 0 ? { line: productCountPhrase(view.total, locale) } : {}),
+  });
   return {
     title:
       locale === "ar"
         ? `${name} — أسعار الكويت | ريمكو`
         : `${name} prices in Kuwait | Reemco`,
-    description:
-      locale === "ar"
-        ? `قارن ${view.total} منتجًا من ${view.storeProfile.name} في الكويت — التوصيل والدفع والضمان.`
-        : `Compare ${view.total} products from ${view.storeProfile.name} in Kuwait — delivery, payment and warranty.`,
+    description,
     alternates: { canonical: alternates.canonical, languages: alternates.languages },
     robots: isDeepBrowsePage(sp) ? { index: false, follow: true } : undefined,
+    ...shareCardMetadata(card),
   };
 }
 

@@ -7,6 +7,7 @@
  */
 import { describe, expect, it } from "vitest";
 import {
+  buildBrandShareCard,
   buildOrganizationJsonLd,
   buildShareCard,
   buildWebsiteJsonLd,
@@ -104,7 +105,7 @@ describe("product share card (AC-1/AC-3/AC-4)", () => {
     expect(card.hasPrice).toBe(false);
     expect(card.title).toBe("Keychron V3 Max · Reemco");
     expect(card.title).not.toContain("KD");
-    expect(card.description).toBe("Collecting live prices");
+    expect(card.description).toBe("Prices checked at each store");
     expect(card.imageUrl).not.toContain("price=");
   });
 
@@ -121,7 +122,7 @@ describe("product share card (AC-1/AC-3/AC-4)", () => {
       requireStamp: true,
     });
     expect(card.hasPrice).toBe(false);
-    expect(card.description).toBe("Collecting live prices");
+    expect(card.description).toBe("Prices checked at each store");
   });
 
   it("keeps the cross-market rows out of the asserted local price", () => {
@@ -236,6 +237,53 @@ describe("metadata mapping (AC-1/AC-6)", () => {
     expect(tw.card).toBe("summary_large_image");
     expect(tw.title).toBe(og.title);
     expect(tw.description).toBe(og.description);
+  });
+});
+
+describe("branded share cards for browse surfaces", () => {
+  const surfaces = ["home", "department", "category", "store"] as const;
+
+  for (const surface of surfaces) {
+    it(`${surface}: carries the page title, its own description and a branded image`, () => {
+      const card = buildBrandShareCard({
+        surface,
+        locale: "en",
+        origin: ORIGIN,
+        canonicalUrl: `${ORIGIN}/${surface === "home" ? "" : surface}`,
+        name: "Electronics",
+        description: "Compare electronics prices from Kuwait stores.",
+        line: "2,866 products",
+      });
+      expect(card.title).toBe("Electronics");
+      expect(card.description).toBe("Compare electronics prices from Kuwait stores.");
+      expect(card.imageUrl).toContain("/api/og?");
+      expect(card.imageUrl).toContain("s=" + surface);
+      expect(card.imageUrl).toContain("name=Electronics");
+      expect(card.imageUrl).toContain("line=2%2C866+products");
+      // No "live" claim, no amount: this is a browse surface, not a product.
+      expect(card.hasPrice).toBe(false);
+      expect(card.description.toLowerCase()).not.toContain("live");
+      const meta = shareCardMetadata(card);
+      expect(meta.openGraph.type).toBe("website");
+      expect(meta.openGraph.title).toBe("Electronics");
+      expect((meta.openGraph.images as { url: string }[])[0].url).toBe(card.imageUrl);
+    });
+  }
+
+  it("AR keeps the Arabic page name and the ar_KW locale", () => {
+    const card = buildBrandShareCard({
+      surface: "department",
+      locale: "ar",
+      origin: ORIGIN,
+      canonicalUrl: `${ORIGIN}/ar/d/electronics`,
+      name: "الإلكترونيات",
+      description: "قارن أسعار الإلكترونيات من متاجر الكويت.",
+      line: "2,866 منتجًا",
+    });
+    expect(card.title).toBe("الإلكترونيات");
+    expect(card.ogLocale).toBe("ar_KW");
+    expect(card.imageUrl).toContain("lang=ar");
+    expect(card.imageUrl).toContain("s=department");
   });
 });
 

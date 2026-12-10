@@ -761,14 +761,16 @@ const en = {
     "{n} stores compared in Kuwait · {age} · prices from {min} to {max}",
   ogDescriptionOne: "1 store compared in Kuwait · {age}",
   ogDescriptionNoSpread: "{n} stores compared in Kuwait · {age}",
-  ogCollecting: "Collecting live prices",
+  ogCollecting: "Prices checked at each store",
   ogImageAlt: "{title} — prices in Kuwait",
+  /** The branded browse card's alt: the page name and the site, no price claim. */
+  ogBrandImageAlt: "{title} — Reemco",
   ogImageBestLabel: "Best effective price",
   ogImageRetailers: "{n} stores compared in Kuwait",
   ogImageRetailersOne: "1 store compared in Kuwait",
   ogImageSpread: "Price spread",
   ogImageMarket: "KUWAIT · KWD",
-  ogImagePending: "Collecting live prices",
+  ogImagePending: "Prices checked at each store",
 };
 
 /** The AR dictionary is checked against the EN shape at compile time. */
@@ -1325,14 +1327,15 @@ const ar: typeof en = {
     "{n} متاجر في الكويت · {age} · الأسعار من {min} إلى {max}",
   ogDescriptionOne: "متجر واحد في الكويت · {age}",
   ogDescriptionNoSpread: "{n} متاجر في الكويت · {age}",
-  ogCollecting: "جارٍ جمع الأسعار المباشرة",
+  ogCollecting: "الأسعار مفحوصة لدى كل متجر",
   ogImageAlt: "{title} — أسعار في الكويت",
+  ogBrandImageAlt: "{title} — ريمكو",
   ogImageBestLabel: "أفضل سعر فعلي",
   ogImageRetailers: "{n} متاجر في الكويت",
   ogImageRetailersOne: "متجر واحد في الكويت",
   ogImageSpread: "مدى الأسعار",
   ogImageMarket: "الكويت · د.ك",
-  ogImagePending: "جارٍ جمع الأسعار المباشرة",
+  ogImagePending: "الأسعار مفحوصة لدى كل متجر",
 };
 
 export type Strings = typeof en;

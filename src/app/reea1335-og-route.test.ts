@@ -44,6 +44,27 @@ describe("GET /api/og", () => {
     expect(buffer.readUInt32BE(20)).toBe(OG_CARD_HEIGHT);
   });
 
+  it("renders the branded card for a department, a store and the home page", async () => {
+    for (const surface of ["home", "department", "category", "store"]) {
+      const { res, buffer } = await call(
+        `lang=en&s=${surface}&name=Electronics&line=${encodeURIComponent("2,866 products")}`,
+      );
+      expect(res.status).toBe(200);
+      expect(res.headers.get("content-type")).toContain("image/png");
+      expect(buffer.readUInt32BE(16)).toBe(OG_CARD_WIDTH);
+      expect(buffer.readUInt32BE(20)).toBe(OG_CARD_HEIGHT);
+      expect(res.headers.get("x-og-card")).toContain(`en:${surface}:pending:0`);
+    }
+  });
+
+  it("renders the AR branded card from the same route", async () => {
+    const { res, buffer } = await call(
+      `lang=ar&s=department&name=${encodeURIComponent("الإلكترونيات")}&line=${encodeURIComponent("2,866 منتجًا")}`,
+    );
+    expect(res.status).toBe(200);
+    expect(buffer.readUInt32BE(16)).toBe(OG_CARD_WIDTH);
+  });
+
   it("degrades malformed input to a pending 200 PNG", async () => {
     const { res, buffer } = await call("lang=xx&s=nope&name=&price=abc&n=999&age=-4");
     expect(res.status).toBe(200);
