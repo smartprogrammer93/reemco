@@ -241,6 +241,9 @@ export interface CatalogSearchResult {
   /** False when the shelf holds no card above the floor (nonsense query). */
   hasRelevantResults: boolean;
   total: number;
+  /** The served-card cap this read applied, and whether it hit it. */
+  readCap: number;
+  readCapped: boolean;
   products: CatalogSearchProduct[];
   facets: CatalogSearchFacets;
   sorts: CatalogSearchSort[];
@@ -1145,6 +1148,9 @@ export async function searchCatalog(
     topRelevance,
     hasRelevantResults,
     total: products.length,
+    /** The cap this read applied, and whether it hit it (more matches exist). */
+    readCap: limit,
+    readCapped: products.length >= limit,
     products,
     facets: facetsOf(products, facetDepartment),
     sorts: ["relevance", "price", "drop", "stores"],

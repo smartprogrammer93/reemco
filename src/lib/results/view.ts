@@ -161,6 +161,8 @@ export type ResultsView = {
   store?: string | null;
   /** The store scope's display name, for the page heading. */
   storeName?: string | null;
+  /** The catalog read's cap, when the answer is a catalog read. */
+  readCap?: number;
   /** The catalog's own product count for a store scope, when the search knows
    *  it: the department page's store chip and this page must state the same
    *  number, and the served slice is capped. Absent/null on every other view. */
@@ -920,6 +922,7 @@ export function buildResultsView(
     scopeProductTotal?: number | null;
     storeSlug?: string | null;
     storeName?: string | null;
+    readCap?: number;
   },
   params: ResultsParams,
   locale: Locale,
@@ -1021,6 +1024,7 @@ export function buildResultsView(
     total,
     store: snapshot.storeSlug ?? null,
     storeName: snapshot.storeName ?? null,
+    readCap: snapshot.readCap,
     scopeProductTotal: snapshot.scopeProductTotal ?? null,
     pageCount,
     storeCount: stores.size,

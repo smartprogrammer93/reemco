@@ -73,6 +73,9 @@ export interface LiveSearchResult {
   storeSlug?: string | null;
   /** The store scope's display name, so the page can title it. */
   storeName?: string | null;
+  /** The catalog read's cap, and whether the answer hit it (more matches). */
+  readCap?: number;
+  readCapped?: boolean;
   /** Per-retailer notes for the diagnostics panel; failures included.
    *  REEA-488 item 2: `coupons` counts that merchant's kept offers carrying
    *  coupon info among `hits` — coupon coverage per stage, so under-delivery

@@ -55,13 +55,20 @@ export function LoadMore({
     readCap !== undefined &&
     catalogTotal > loaded &&
     loaded >= readCap;
+  // A saturated read whose catalog total is unknown (a search) must not claim
+  // "that's all N" either: the list really is the top N of more.
+  const cappedUnknown = !capped && readCap !== undefined && loaded >= readCap;
   const endLine = capped
     ? locale === "ar"
       ? `عرض أفضل ${formatInt(loaded)} من ${formatInt(catalogTotal)} منتجًا`
       : `Showing the top ${formatInt(loaded)} of ${formatInt(catalogTotal)} products`
-    : locale === "ar"
-      ? `هذه كل المنتجات — ${formatInt(loaded)}`
-      : `That's all ${formatInt(loaded)} products`;
+    : cappedUnknown
+      ? locale === "ar"
+        ? `عرض أفضل ${formatInt(loaded)} منتجًا`
+        : `Showing the top ${formatInt(loaded)} products`
+      : locale === "ar"
+        ? `هذه كل المنتجات — ${formatInt(loaded)}`
+        : `That's all ${formatInt(loaded)} products`;
   const loadingMessage = locale === "ar" ? "جارٍ تحميل المزيد…" : "Loading more products…";
 
   return (

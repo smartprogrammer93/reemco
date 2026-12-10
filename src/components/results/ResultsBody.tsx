@@ -81,6 +81,8 @@ export async function ResultsBody({
             total={view.total}
             hasMore={view.hasMore}
             imageWeightBytes={view.imageWeightBytes}
+            catalogTotal={view.scopeProductTotal ?? undefined}
+            readCap={view.readCap}
             endpoint={resultsBatchEndpoint(view)}
             baseHref={resultsHref({
               locale,
