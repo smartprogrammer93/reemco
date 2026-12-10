@@ -112,9 +112,10 @@ export function shelfSectionsFromProducts(
   query: string,
   country: CountryCode | null,
   showOutOfStock: boolean,
-  /** Catalog search supplies its own relevance order (offers/popularity for a
-   *  generic shelf, model identity for a brand query); the live path keeps
-   *  the shipped price-first ranking. */
+  /** Catalog search supplies its own shelf — one ranked product per row,
+   *  devices before accessories (offers/popularity for a generic shelf, model
+   *  identity for a brand query); the live path keeps the shipped price-first
+   *  ranking. */
   preserveOrder = false,
 ): ShelfSections {
   // REEA-1142 AC1/AC3 — the market selection no longer DROPS other-market
@@ -133,6 +134,20 @@ export function shelfSectionsFromProducts(
   // primary shelf population byte-for-byte (the R2-2/R2-7 basis).
   const more = filtered.filter((p) => p.shelfSlot === "more");
   const shelfProducts = filtered.filter((p) => p.shelfSlot !== "more");
+  // A catalog answer IS the shelf: its rank already leads with the product the
+  // query names and demotes accessories behind the devices (search ranking).
+  // Re-partitioning it into a primary/accessory band and re-sorting the
+  // accessory band by price/retailer depth made the page disagree with the
+  // API it was served from — a case whose title repeats the phone's model line
+  // and brand landed above the phone. The catalog rows keep their own order.
+  if (preserveOrder) {
+    return {
+      primary: uniqueCardsByProductId(shelfProducts),
+      related: [],
+      accessory: [],
+      more: uniqueCardsByProductId(more),
+    };
+  }
   const sections = hasPayloadScope(shelfProducts)
     ? scopeSections(shelfProducts, query)
     : confidenceSections(shelfProducts, query);
@@ -143,13 +158,11 @@ export function shelfSectionsFromProducts(
   // buried under cheaper neighbours of another brand.
   const ranked = {
     ...sections,
-    primary: preserveOrder
-      ? sections.primary
-      : rankPrimaryByEffective(
-          sections.primary,
-          marketViewScope(country),
-          query,
-        ),
+    primary: rankPrimaryByEffective(
+      sections.primary,
+      marketViewScope(country),
+      query,
+    ),
   };
   // REEA-1178 AC1 — the page-level invariant: no two shelf cards share a
   // productId. The collector resolves group collisions (a "+ Wireless

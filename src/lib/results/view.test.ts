@@ -11,6 +11,7 @@ import {
   RESULTS_FIRST_BATCH,
   RESULTS_PAGE_SIZE,
   resultsHref,
+  servedCardCount,
   toggleFacet,
 } from "./view";
 import type { NormalizedProduct } from "@/types/product";
@@ -115,6 +116,87 @@ describe("buildResultsView", () => {
     ).toHaveLength(1);
     expect(pro?.variantCount).toBeGreaterThan(1);
     expect(pro?.variantLabel).toMatch(/colours|storage/);
+  });
+
+  it("a catalog answer is the shelf: its order, one card per row, no title fold", () => {
+    // The catalog already returns canonical products in its own rank (devices
+    // before accessories). Folding rows by title merged a Samsung-branded case
+    // into the phone's family — same payload brand, same canonical model line —
+    // and the cheapest member (the case) took the card, so the phone vanished
+    // from the grid while the API still ranked it first.
+    const catalog = {
+      catalog: true,
+      products: [
+        product({
+          productId: "s26-ultra-256",
+          title: "Samsung Galaxy S26 Ultra Dual SIM 256 GB",
+          brand: "Samsung",
+          offers: [offer("Noon", 393.66)],
+        }),
+        product({
+          productId: "s26-ultra-512",
+          title: "Samsung Galaxy S26 Ultra Dual SIM 512 GB",
+          brand: "Samsung",
+          offers: [offer("Noon", 439.17)],
+        }),
+        product({
+          productId: "melkco-case",
+          title: "Melkco Alcantara Magsafe Case For Samsung Galaxy S26 Ultra - Gray",
+          brand: "Samsung",
+          productScope: "accessory",
+          offers: [offer("Wibi", 12.9)],
+        }),
+        product({
+          productId: "rugged-case",
+          title: "Samsung Galaxy S26 Ultra Rugged Magnet Case - Black",
+          brand: "Samsung",
+          productScope: "accessory",
+          offers: [offer("Xcite", 14.9)],
+        }),
+      ],
+    };
+    const view = buildResultsView(catalog, { ...params, query: "galaxy s26 ultra" }, "en", NOW);
+    // The rendered grid is the API's product order, card for card.
+    expect(view.cards.map((card) => card.id)).toEqual([
+      "s26-ultra-256",
+      "s26-ultra-512",
+      "melkco-case",
+      "rugged-case",
+    ]);
+    expect(view.cards[0]?.accessory).toBeUndefined();
+    expect(view.cards[2]?.accessory).toBe(true);
+    // The department-chip count follows the same population as the grid.
+    expect(servedCardCount(catalog, "galaxy s26 ultra", false, NOW)).toBe(view.cards.length);
+  });
+
+  it("does not re-sort a catalog's accessory rows by price", () => {
+    const catalog = {
+      catalog: true,
+      products: [
+        product({
+          productId: "phone",
+          title: "Apple iPhone 17 Pro 256 GB",
+          brand: "Apple",
+          offers: [offer("Xcite", 319.9)],
+        }),
+        product({
+          productId: "pricey-case",
+          title: "Apple iPhone 17 Pro Leather Case",
+          brand: "Apple",
+          productScope: "accessory",
+          offers: [offer("Eureka", 19.9)],
+        }),
+        product({
+          productId: "cheap-case",
+          title: "Apple iPhone 17 Pro Silicone Case",
+          brand: "Apple",
+          productScope: "accessory",
+          offers: [offer("Blink", 4.9)],
+        }),
+      ],
+    };
+    const view = buildResultsView(catalog, { ...params, query: "iphone 17 pro" }, "en", NOW);
+    expect(view.cards.map((card) => card.id)).toEqual(["phone", "pricey-case", "cheap-case"]);
   });
 
   it("uses the cheapest fresh in-stock offer and counts its stores", () => {
