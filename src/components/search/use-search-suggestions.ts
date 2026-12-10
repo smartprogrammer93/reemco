@@ -2,8 +2,29 @@
 
 import { useEffect, useId, useRef, useState } from "react";
 import { localeHref } from "@/lib/locale-url";
-import { suggest, type Suggestion } from "@/lib/search/suggest";
+import type { Suggestion } from "@/lib/search/suggest";
 import type { Locale } from "@/lib/i18n";
+
+/**
+ * The committed suggestion index is loaded on demand: it is only needed once
+ * the shopper touches the field, and keeping it out of the initial header
+ * bundle keeps the first paint/hydration of every page light (the results LCP
+ * gate is 2 s under 4x CPU). The first focus starts the import, so by the time
+ * the shopper types the chunk is usually already there; if not, the instant
+ * list lands one tick later, still inside the 300 ms budget.
+ */
+type SuggestFn = (query: string, locale: Locale) => Suggestion[];
+let suggestFn: SuggestFn | null = null;
+let suggestLoading: Promise<void> | null = null;
+function loadSuggest(): Promise<void> {
+  if (suggestFn) return Promise.resolve();
+  if (!suggestLoading) {
+    suggestLoading = import("@/lib/search/suggest").then((mod) => {
+      suggestFn = mod.suggest;
+    });
+  }
+  return suggestLoading;
+}
 
 /**
  * The bilingual suggestion engine shared by the home hero and the header
@@ -62,6 +83,7 @@ export function useSearchSuggestions(locale: Locale, initialValue = "") {
       });
   };
 
+  const latestQuery = useRef("");
   const onChange = (next: string) => {
     setValue(next);
     setActive(-1);
@@ -69,15 +91,23 @@ export function useSearchSuggestions(locale: Locale, initialValue = "") {
     if (timerRef.current) clearTimeout(timerRef.current);
     abortRef.current?.abort();
     const trimmed = next.trim();
+    latestQuery.current = trimmed;
     if (trimmed.length < 2) {
       setItems([]);
       setOpen(false);
       return;
     }
     // Instant, local answer — the 300 ms budget is spent here, not on a hop.
-    const local = suggest(trimmed, locale);
-    setItems(local);
-    setOpen(true);
+    if (suggestFn) {
+      setItems(suggestFn(trimmed, locale));
+      setOpen(true);
+    } else {
+      void loadSuggest().then(() => {
+        if (!suggestFn || latestQuery.current !== trimmed) return;
+        setItems(suggestFn(trimmed, locale));
+        setOpen(true);
+      });
+    }
     timerRef.current = setTimeout(() => runServerConfirm(trimmed), 250);
   };
 
@@ -115,6 +145,8 @@ export function useSearchSuggestions(locale: Locale, initialValue = "") {
   };
 
   const onFocus = () => {
+    // Start the index import on the touch, before the first keystroke needs it.
+    void loadSuggest();
     if (value.trim().length >= 2 && items.length > 0) setOpen(true);
   };
 
