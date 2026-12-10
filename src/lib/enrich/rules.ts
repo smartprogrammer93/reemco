@@ -93,7 +93,7 @@ const TITLE_RULES: readonly TitleRule[] = [
   },
   { slug: "headphones", pattern: /\b(headphones?|earbuds?|earphones?|airpods?|headsets?|soundcore|neckband)\b|سماع(?:ة|ات)/i, exclude: /\b(speakers?|sound ?bars?)\b/i },
   { slug: "audio", pattern: /\b(speakers?|speaker cables?|loudspeakers?|sound\s?bars?|soundbar|microphones?|home audio|hi fi|hifi|cajons?|percussion|drums?|dj controllers?|turntables?|record players?)\b|مكبر|صوتيات/i },
-  { slug: "watches", pattern: /\b(watch|watches|smartwatch|smart ?bands?|wrist straps?|wrist bands?|bands? for|fitbit|whoop|fitness trackers?|activity trackers?|silicone bands?)\b|ساعة/i, exclude: /\b(swim rings?|pool rings?|swim ring|inflatable rings?|gymnastic rings?|ring binders?|binders?)\b/i },
+  { slug: "watches", pattern: /\b(watch|watches|smartwatch|smart ?bands?|wrist straps?|wrist bands?|bands? for|fitbit|whoop|fishing lures?|lures?|fitness trackers?|activity trackers?|silicone bands?)\b|ساعة/i, exclude: /\b(swim rings?|pool rings?|swim ring|inflatable rings?|gymnastic rings?|ring binders?|binders?)\b/i },
   {
     slug: "watches",
     pattern: /\b(watch bands?|watch straps?|classic band|band \d|strap \d|alpine loop|solo loop|sport loop|ocean band)\b|سوار/i,
@@ -166,7 +166,7 @@ const TITLE_RULES: readonly TitleRule[] = [
   { slug: "stationery-books", pattern: /\b(stationery|pens?|pencils?|notebooks?|notepads?|journals?|planners?|markers?|crayons?|erasers?|sharpeners?|rulers?|sticky notes?|calculators?|papers?|sheet protectors?|binders?|ring binders?|books?|magazines?|activities?|activity books?)\b/i, exclude: /\b(toilet paper|kitchen roll|tissue paper|paper towels?|wrapping paper|brow pencils?|lip pencils?|lip liners?|eye pencils?|eyeliner pencils?|pencil liners?|pencil brushes?)\b/i },
   { slug: "furniture", pattern: /\b(sofas?|couch|armchairs?|chairs?|beds?|bed frames?|mattress(?:es)?|tables?|desks?|wardrobes?|shelv(?:es|ing)?|bookcases?|dressers?|cabinets?|furniture|stools?|benches?)\b|كنبة|سرير|طاولة|كرسي|خزانة/i, exclude: /\b(table ?tops?|tableware|bed ?sheets?|bedding|bedside|trundle)\b/i },
   { slug: "bedding-bath", pattern: /\b(bedding|bed linen|sheets?|pillows?|duvets?|quilts?|blankets?|throws?|towels?|bath mats?|bathrobes?|mattress protectors?)\b|منشفة|بطانية|وسادة/i },
-  { slug: "kitchen-dining", pattern: /\b(plates?|mugs?|cutlery|spoons?|forks?|knives|glassware|tableware|serveware|cookware|dinnerware|frypans?|pans?|pots?|stewpots?|dish(?:es)?|tumblers?|jugs?|thermos|flasks?|water bottles?|water sets?|moulds?|molds?|tablecloths?|placemats?)\b|صحن|أطباق|كوب|أكواب|فنجان|فناجين|ملعقة|ملاعق|شوكة|سكين|قدر/i },
+  { slug: "kitchen-dining", pattern: /\b(plates?|mugs?|cutlery|spoons?|forks?|knives|glassware|tableware|serveware|cookware|dinnerware|frypans?|pans?|pots?|stewpots?|dish(?:es)?|tumblers?|jugs?|thermos|flasks?|water bottles?|water sets?|colanders?|strainers?|bbq gloves?|oven gloves?|moulds?|molds?|tablecloths?|placemats?)\b|صحن|أطباق|كوب|أكواب|فنجان|فناجين|ملعقة|ملاعق|شوكة|سكين|قدر/i },
   { slug: "storage", pattern: /\b(storage|organis(?:er|ers|ation)|box(?:es)?|baskets?|hangers?|drying racks?|storage jars?)\b/i, exclude: /\b(chocolate|cereal|tea|dates?|cookies?|biscuits?|candy|sweets?)\b/i },
   { slug: "lighting", pattern: /\b(lightings?|lamps?|bulbs?|flood ?lights?|led ?lights?|panel lights?|photo lights?|flat lamps?|light bulbs?|light switch(?:es)?|switch(?:es)?|sockets?|led strips?|light strips?|string lights?|nightlights?|flashlights?|torches?|work lights?|camping lights?|outdoor lights?)\b|مصباح/i, exclude: /\b(ambient lighting|lighting edit|lighting palette)\b/i },
   { slug: "tools-diy", pattern: /\b(tools?|tool kits?|drills?|screwdrivers?|hammers?|wrenches?|pliers?|tape measures?|ladders?|saws?|multimeters?|voltage testers?|scales?|weighing scales?|luggage scales?)\b/i },
@@ -174,7 +174,7 @@ const TITLE_RULES: readonly TitleRule[] = [
   { slug: "household", pattern: /\b(detergents?|washing powder|laundry (?:liquid|powder|care)|fabric (?:softener|conditioner)|dishwashing|washing up|dish soap|bleach|disinfectants?|disinfectant sprays?|sanitizers?|cleaners?|surface cleaner|glass cleaner|mops?|brooms?|tissues?|toilet paper|kitchen roll|foil|cling film|wraps?|bin bags?|garbage bags?|insect killers?|floor wax|floor polish|floor cleaner|cleaning wipes?|surface wipes?|wipes?|car care)\b|منظف/i, exclude: /\b(tea bags?|tea|coffee|chocolate|cereal|snack|biscuits?|multigrain|tortilla|bread|baby wipes|skin wipes?|hand sanitizers?|make-?up removers?|makeup removers?|sunglasses?|sunglass|wrap round)\b/i },
   {
     slug: "watches-jewellery",
-    pattern: /\b(sunglasses?|sunglass|eyewear|cufflinks?|smart rings?|galaxy rings?)\b/i,
+    pattern: /\b(sunglasses?|sunglass|eyewear|cufflinks?|earrings?|smart rings?|galaxy rings?)\b/i,
   },
   {
     slug: "beauty",
@@ -192,7 +192,7 @@ const TITLE_RULES: readonly TitleRule[] = [
   },
   {
     slug: "personal-care",
-    pattern: /\b(massagers?|massage guns?|shoulder (?:and|&) neck massagers?|sleep masks?|ear plugs?|facial hair remov\w*|hair remov\w*|epilators?|nail (?:care|nippers?|clippers?)|toe nippers?)\b/i,
+    pattern: /\b(massagers?|massage guns?|shoulder (?:and|&) neck massagers?|sleep masks?|ear plugs?|contact lenses?|facial hair remov\w*|hair remov\w*|epilators?|nail (?:care|nippers?|clippers?)|toe nippers?)\b/i,
   },
   {
     slug: "stationery-books",
@@ -200,7 +200,7 @@ const TITLE_RULES: readonly TitleRule[] = [
   },
   {
     slug: "electronics-accessories",
-    pattern: /\b(toner\s?cartridges?|ink\s?cartridges?|ink|inkjet|laserjet|printers?|print supplies?|power stations?|solar panels?|solar generators?|portable power|wi-?fi|mesh|extenders?|routers?|modems?|extension cords?|batter(?:y|ies)|wan|lan)\b/i,
+    pattern: /\b(toner\s?cartridges?|ink\s?cartridges?|ink|inkjet|laserjet|printers?|print supplies?|power stations?|solar panels?|solar generators?|portable power|wi-?fi|mesh|extenders?|routers?|modems?|extension cords?|inverters?|power inverters?|batter(?:y|ies)|wan|lan)\b/i,
   },
   {
     slug: "home",

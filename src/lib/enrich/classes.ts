@@ -80,7 +80,7 @@ export const STRONG_CLASSES: readonly ClassRule[] = [
   {
     slug: "electronics-accessories",
     pattern: /\b(toner\s?cartridges?|ink\s?cartridges?|ink\s?bottles?|ink|inkjet|laserjet|deskjet|printers?|print supplies?|mice|mouse|keyboards?|mouse pads?|webcams?|routers?|mesh|modems?|switches?|network switches?|hubs?|card readers?|flash drives?|memory cards?|sd cards?|external ssds?|ssds?|hard drives?|power stations?|solar panels?|power strips?|extension leads?|surge protectors?|shredders?|cables?|charging cables?|sync cables?|usb cables?|mounts?|car mounts?|phone holders?|airtags?|air tags?|multi ?adaptors?|adaptors?|adapters?|batter(?:y|ies)|wan|lan|trackers?|power extensions?)\b/i,
-    exclude: /\b(mickey|minnie|swim|pool|character|plush|gaming chairs?|gaming desks?|switches? (?:for|cover)|light switches?|battery operated|battery-powered|batteries included|cable ties?|cable clips?|cable organizers?|zip ties?|cable locks?|bike locks?|padlocks?|locks?|ink colou?rs?|ballpoint|pens?|pencils?|bp monitors?|blood pressure|heart rate|glucose|baby monitors?|temperature|humidity|fitness trackers?|activity trackers?|health trackers?|sleep trackers?|galaxy rings?|smart rings?)\b/i,
+    exclude: /\b(mickey|minnie|swim|pool|character|plush|gaming chairs?|gaming desks?|switches? (?:for|cover)|light switches?|battery operated|battery-powered|batteries included|cable ties?|cable clips?|cable organizers?|zip ties?|cable locks?|bike locks?|padlocks?|locks?|ink colou?rs?|ballpoint|pens?|pencils?|bp monitors?|blood pressure|heart rate|glucose|baby monitors?|temperature|humidity|fitness trackers?|activity trackers?|health trackers?|sleep trackers?|galaxy rings?|smart rings?|colanders?|strainers?)\b/i,
   },
   {
     slug: "headphones",
@@ -193,7 +193,7 @@ export const STRONG_CLASSES: readonly ClassRule[] = [
   },
   {
     slug: "pets",
-    pattern: /\b(cat food|dog food|pet food|cat litter|pet supplies?|pet care|pet health|whiskas|felix|purina|fancy feast|sheba|pedigree|royal canin|kitten|puppy)\b|مستلزمات الحيوانات/i,
+    pattern: /\b(cat food|dog food|pet food|cat litter|pet supplies?|pet care|pet health|whiskas|felix|purina|fancy feast|sheba|pedigree|royal canin|kitten|puppy)\b|مستلزمات الحيوانات/i, exclude: /\b(cat ear mirrors?|cat earrings?|dog earrings?)\b/i,
   },
   {
     slug: "grocery",
