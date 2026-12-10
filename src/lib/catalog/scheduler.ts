@@ -23,9 +23,9 @@ export interface SchedulerOptions {
   /**
    * The per-store refresh lane: the top N offers of each non-incremental
    * retailer, ranked by the product's store coverage (the home/department
-   * showcases) and cheapest total, then oldest observation first. 500 keeps
-   * the queue inside the worker's drain rate (4 jobs/tick); the hourly pass
-   * covers a store's top 2,000 across four hours, inside the <12 h target.
+   * showcases) and cheapest total, then oldest observation first. 2,000 is
+   * the ticket's freshness lane; refresh work is interleaved across stores so
+   * a free worker slot takes the next job.
    */
   refreshTopPerStore?: number;
   /** Hard cap on refresh jobs enqueued in one tick. */
@@ -56,7 +56,7 @@ export async function enqueueDueJobs(db: CatalogDb, options: SchedulerOptions = 
   const fullIntervalHours = options.fullIntervalHours ?? 24;
   const deltaIntervalHours = options.deltaIntervalHours ?? 1;
   const refreshIntervalHours = options.refreshIntervalHours ?? 1;
-  const refreshTopPerStore = options.refreshTopPerStore ?? 500;
+  const refreshTopPerStore = options.refreshTopPerStore ?? 2_000;
   const maxRefreshJobs = options.maxRefreshJobs ?? 5_000;
   const maxQueuedRefreshesPerRetailer = options.maxQueuedRefreshesPerRetailer ?? 100;
 

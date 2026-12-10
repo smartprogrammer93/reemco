@@ -679,7 +679,10 @@ async function rankAttempt(
     const brandMatch = brandMatchOf(attempt.query, row.brand);
     const modelBrandMatch = modelBrandMatchOf(attempt.query, row.brand);
     const mappedOffers = productOffers.map((offer) => offerOf(offer, dropByOffer.get(offer.id)));
-    const lowest = mappedOffers.reduce((best, offer) =>
+    // REEA-1891 — the card's headline is the cheapest CONFIRMED row; an
+    // unconfirmed row still paints its store, but never the "from" price.
+    const confirmedOffers = mappedOffers.filter((offer) => !offer.variantUnconfirmed);
+    const lowest = (confirmedOffers.length > 0 ? confirmedOffers : mappedOffers).reduce((best, offer) =>
       kwd3ToFils(offer.totalKwd) < kwd3ToFils(best.totalKwd) ? offer : best,
     );
     const storeCount = new Set(mappedOffers.map((offer) => offer.retailerSlug)).size;

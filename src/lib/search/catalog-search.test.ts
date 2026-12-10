@@ -495,6 +495,45 @@ describe("model query in a crowded accessory catalog", () => {
   });
 });
 
+describe("variant_unconfirmed headline", () => {
+  let catalog: TestCatalog;
+  beforeAll(async () => {
+    catalog = await createTestCatalog();
+  });
+  afterAll(async () => {
+    await catalog?.db.close();
+  });
+
+  it("never lets a variant_unconfirmed offer set a search card's from price", async () => {
+    await store(catalog, catalog.blinkId, item({
+      externalId: "unconfirmed-512",
+      sourceUrl: "https://blink.com.kw/products/unconfirmed-512",
+      title: "Apple iPhone 17 Pro Max 512 GB Cosmic Orange",
+      brand: "Apple",
+      categorySlug: "phones",
+      attributes: { storage: "512 GB" },
+      identities: [{ kind: "mpn", value: "UNCONF-512", scope: "global" }],
+      priceKwd: "300.000",
+      variantUnconfirmed: true,
+    }));
+    await store(catalog, catalog.blinkId, item({
+      externalId: "confirmed-512",
+      sourceUrl: "https://blink.com.kw/products/confirmed-512",
+      title: "Apple iPhone 17 Pro Max 512 GB Cosmic Orange",
+      brand: "Apple",
+      categorySlug: "phones",
+      attributes: { storage: "512 GB" },
+      identities: [{ kind: "mpn", value: "CONF-512", scope: "global" }],
+      priceKwd: "374.900",
+    }));
+    const result = await searchCatalog(catalog.db, { query: "iphone 17 pro max 512", now: NOW });
+    const product = result.products.find((entry) => /iPhone 17 Pro Max 512/i.test(entry.titleEn));
+    expect(product?.lowestTotalKwd).toBe("374.900");
+  });
+});
+
+
+
 describe("card-level relevance", () => {
   let catalog: TestCatalog;
 

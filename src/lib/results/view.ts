@@ -328,6 +328,9 @@ function cheapestOf(offers: readonly PriceOffer[]): PriceOffer | null {
   let best: PriceOffer | null = null;
   let bestValue = Infinity;
   for (const offer of offers) {
+    // REEA-1891 — a variant_unconfirmed row may price another size; it never
+    // sets a card's headline.
+    if (offer.variantUnconfirmed) continue;
     const value = effectiveKwdOfOffer(offer);
     if (Number.isFinite(value) && value < bestValue) {
       bestValue = value;

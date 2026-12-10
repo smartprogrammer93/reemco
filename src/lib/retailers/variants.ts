@@ -28,6 +28,17 @@ function fold(value: string): string {
   return value.toLowerCase().replace(/[^a-z0-9]+/g, "");
 }
 
+/** Whole tokens only: "1" must not match the "1" inside "17". */
+function tokensOf(value: string): string[] {
+  return value.toLowerCase().split(/[^a-z0-9]+/).filter(Boolean);
+}
+
+/** True when every token the choice states is a whole token of the title. */
+function tokensIn(titleTokens: ReadonlySet<string>, choice: string): boolean {
+  const choiceTokens = tokensOf(choice);
+  return choiceTokens.length > 0 && choiceTokens.every((token) => titleTokens.has(token));
+}
+
 function isSingleVariantValue(value: string): boolean {
   const trimmed = value.trim();
   if (trimmed === "" || trimmed.length > 60) return false;
@@ -79,7 +90,7 @@ export function variantUnconfirmedOf(
 ): boolean {
   if (raw.variantUnconfirmed === true) return true;
   if (raw.variantUnconfirmed === false) return false;
-  const title = fold(raw.title);
+  const titleTokens = new Set(tokensOf(raw.title));
   for (const [key, value] of Object.entries(raw.attributes ?? {})) {
     if (!VARIANT_KEYS.test(key) || key === "variant") continue;
     if (isSingleVariantValue(value)) continue;
@@ -90,7 +101,7 @@ export function variantUnconfirmedOf(
     if (choices.length < 2) continue;
     // The title picks one of the choices: that is the variant this record
     // sells, even though the source lists the others.
-    if (choices.some((choice) => title.includes(fold(choice)))) continue;
+    if (choices.some((choice) => tokensIn(titleTokens, choice))) continue;
     return true;
   }
   return false;
