@@ -620,6 +620,35 @@ alert) pointed at `/api/health` and `/__commit.txt` — no secret on the box and
 no new server, so it stays inside the "no second server" constraint. Needs one
 human signup; flagged to the CEO in [REEA-1194](/REEA/issues/REEA-1194).
 
+### Box alerts (REEA-1919)
+
+`reemco-alerts.timer` (every 5 minutes) → `reemco-alerts.service` →
+`/opt/reemco/scripts/alerts.sh` mails the board through the box's null-client
+postfix. Four conditions, each mailed once per incident and re-armed when the
+condition clears (state in `/var/lib/reemco/alerts.state`, 6 h cooldown):
+
+| Condition | Threshold | Mail subject |
+| --- | --- | --- |
+| ingest stall | no `ingest_jobs` row finished for 30 min | `ingest stall: no job finished in N min` |
+| stale store | a store's `fresh_12h` has been 0 for 6 h (its last offer is 18 h old) | `<slug>: no fresh offers for 6h` |
+| disk | `/` above 85% | `disk N% full` |
+| worker crash loop | `RestartCount` delta > 3 in a trailing hour | `ingest worker restarted N times in an hour` |
+
+Recipient: `REEMCO_ALERT_TO` in `/etc/reemco/release.env` (falls back to the
+board owner's address). Thresholds are env-overridable for a staged test — this
+posts real mail, so run it once per condition:
+
+```sh
+sudo -u deploy ALERT_INGEST_STALL_MIN=0 /opt/reemco/scripts/alerts.sh
+sudo -u deploy ALERT_STORE_STALE_H=0 /opt/reemco/scripts/alerts.sh
+sudo -u deploy ALERT_DISK_PCT=0 /opt/reemco/scripts/alerts.sh
+sudo -u deploy ALERT_RESTARTS_PER_HOUR=0 /opt/reemco/scripts/alerts.sh   # after one restart
+```
+
+The state file is what keeps a persistent condition to one mail; delete it to
+re-arm every alert. `src/reea1919-alerts.test.ts` drives the script against fake
+docker/df/sendmail inputs (fire, de-duplicate, clear, re-fire).
+
 ### Latency tripwire + capacity baseline (REEA-1302)
 
 QA's first-card p75 verdicts were being taken on a host whose `/api/health` TTFB

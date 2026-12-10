@@ -1,0 +1,16 @@
+[Unit]
+# REEA-1919 — the box's own alerting: ingest stall, a store with no fresh
+# offers for 6 h, disk above 85%, and an ingest worker restarting more than
+# 3 times an hour. One script, one timer; the script de-duplicates its mail.
+Description=Reemco box alerts (ingest, freshness, disk, worker restarts)
+After=network-online.target docker.service
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=deploy
+# The script reads the catalog through the postgres container (deploy is in the
+# docker group) and mails through the box's null-client postfix.
+ExecStart=/opt/reemco/scripts/alerts.sh
+TimeoutStartSec=120
+Nice=10
