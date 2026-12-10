@@ -62,8 +62,10 @@ function slugFilter(slugs: string[] | undefined): string[] | null {
 
 /**
  * Active promotions for the given retailers (all of them when no slugs are
- * given). Expired rows are filtered out by SQL; the apply engine re-checks the
- * window and the minimum spend against the offer it is shown on.
+ * given). A row without an end date is never returned: a promotion that does
+ * not state when it ends cannot be proven current. Expired rows are filtered
+ * out by SQL; the apply engine re-checks the window and the minimum spend
+ * against the offer it is shown on.
  */
 export async function readPromotions(
   db: CatalogDb,
@@ -84,7 +86,7 @@ export async function readPromotions(
         and r.enabled and r.country = 'KW' and r.currency = 'KWD'
       where b.status = 'active'
         and (b.starts_at is null or b.starts_at <= $1)
-        and (b.ends_at is null or b.ends_at >= $1)
+        and b.ends_at >= $1
         and ($2::text[] is null or r.slug = any($2::text[]))
       order by r.slug, b.bank, b.discount_value desc`,
     [now, slugs],
@@ -102,7 +104,7 @@ export async function readPromotions(
         and r.enabled and r.country = 'KW' and r.currency = 'KWD'
       where c.status = 'active'
         and (c.starts_at is null or c.starts_at <= $1)
-        and (c.ends_at is null or c.ends_at >= $1)
+        and c.ends_at >= $1
         and ($2::text[] is null or r.slug = any($2::text[]))
       order by r.slug, c.code nulls first`,
     [now, slugs],

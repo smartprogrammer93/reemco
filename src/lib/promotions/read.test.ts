@@ -33,6 +33,7 @@ describe("promotion catalog writes", () => {
       sourceUrl: "https://www.e-gulfbank.com/en/personal/cards/prepaidcards/lulu-prepaid-cashback-card/",
       fetchedAt: new Date(NOW.getTime() - DAY),
       validatedAt: new Date(NOW.getTime() - DAY),
+      endsAt: new Date(NOW.getTime() + 30 * DAY),
     });
     const promotions = await readPromotions(catalog.db, { now: NOW });
     const stored = promotions.find((promotion) => promotion.id === id);
@@ -60,6 +61,7 @@ describe("promotion catalog writes", () => {
       sourceUrl: "https://blink.com.kw/pages/offers",
       fetchedAt: new Date(NOW.getTime() - 60 * 60 * 1000),
       validatedAt: new Date(NOW.getTime() - 60 * 60 * 1000),
+      endsAt: new Date(NOW.getTime() + 30 * DAY),
     });
     const promotions = await readPromotions(catalog.db, { now: NOW, retailerSlugs: ["blink"] });
     expect(promotions.map((promotion) => promotion.id)).toContain(id);
@@ -76,6 +78,7 @@ describe("promotion catalog writes", () => {
       discountValue: "5",
       sourceUrl: "https://www.nbk.com/kuwait/nbk-rewards/search-offers.html",
       fetchedAt: new Date(NOW.getTime() - 2 * DAY),
+      endsAt: new Date(NOW.getTime() + 30 * DAY),
     };
     const first = await upsertBankCardOffer(catalog.db, rule);
     const second = await upsertBankCardOffer(catalog.db, { ...rule, fetchedAt: new Date(NOW.getTime() - DAY) });
@@ -107,6 +110,7 @@ describe("promotion catalog writes", () => {
       discountKind: "percent" as const,
       sourceUrl: "https://www.nbk.com/kuwait/nbk-rewards/search-offers.html",
       fetchedAt: new Date(NOW),
+      endsAt: new Date(NOW.getTime() + 30 * DAY),
     };
     await expect(upsertBankCardOffer(catalog.db, { ...base, discountValue: "120" })).rejects.toThrow(
       /0–100/,
@@ -120,6 +124,11 @@ describe("promotion catalog writes", () => {
     await expect(
       upsertBankCardOffer(catalog.db, { ...base, discountValue: "5", retailerSlug: "nowhere" }),
     ).rejects.toThrow(/unknown or disabled/);
+    // A promotion that does not state when it ends is rejected, not shown
+    // forever.
+    await expect(
+      upsertBankCardOffer(catalog.db, { ...base, discountValue: "5", endsAt: null }),
+    ).rejects.toThrow(/endsAt is required/);
     await expect(
       upsertCoupon(catalog.db, {
         retailerSlug: "lulu",
@@ -128,6 +137,7 @@ describe("promotion catalog writes", () => {
         discountValue: "5.00",
         sourceUrl: "https://lulukuwait.com/offers",
         fetchedAt: new Date(NOW),
+        endsAt: new Date(NOW.getTime() + 30 * DAY),
       }),
     ).resolves.toBeTruthy();
     await expect(
@@ -138,6 +148,7 @@ describe("promotion catalog writes", () => {
         discountValue: "five",
         sourceUrl: "https://lulukuwait.com/offers",
         fetchedAt: new Date(NOW),
+        endsAt: new Date(NOW.getTime() + 30 * DAY),
       }),
     ).rejects.toThrow(/KWD amount/);
   });
@@ -175,6 +186,7 @@ describe("product read carries promotions", () => {
       discountValue: "10",
       sourceUrl: "https://blink.com.kw/pages/offers",
       fetchedAt: new Date(NOW.getTime() - 60 * 60 * 1000),
+      endsAt: new Date(NOW.getTime() + 30 * DAY),
     });
     const { rows } = await catalog.db.query<{ slug: string }>("select slug from products limit 1");
     const product = await readProduct(catalog.db, rows[0].slug, { now: NOW });

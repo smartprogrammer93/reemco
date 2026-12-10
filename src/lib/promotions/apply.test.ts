@@ -29,6 +29,7 @@ function bankOffer(overrides: Partial<Promotion> = {}): Promotion {
     sourceUrl: "https://www.nbk.com/kuwait/nbk-rewards/search-offers.html",
     fetchedAt: new Date(NOW - DAY).toISOString(),
     validatedAt: new Date(NOW - DAY).toISOString(),
+    endsAt: new Date(NOW + 30 * DAY).toISOString(),
     status: "active",
     ...overrides,
   };
@@ -50,6 +51,7 @@ function coupon(overrides: Partial<Promotion> = {}): Promotion {
     sourceUrl: "https://blink.com.kw/pages/offers",
     fetchedAt: new Date(NOW - DAY).toISOString(),
     validatedAt: new Date(NOW - DAY).toISOString(),
+    endsAt: new Date(NOW + 30 * DAY).toISOString(),
     status: "active",
     ...overrides,
   };
@@ -105,6 +107,15 @@ describe("promotion applicability", () => {
     expect(applicablePromotions({ retailer: "xcite", priceKwd: "100.000" }, [closed], NOW).all).toHaveLength(0);
     const future = bankOffer({ startsAt: new Date(NOW + DAY).toISOString() });
     expect(applicablePromotions({ retailer: "xcite", priceKwd: "100.000" }, [future], NOW).all).toHaveLength(0);
+  });
+
+  it("a record with no end date is never live", () => {
+    // A promotion that does not state when it ends cannot be proven current.
+    const openEnded = bankOffer({ endsAt: null });
+    expect(isPromotionLive(openEnded, NOW)).toBe(false);
+    expect(
+      applicablePromotions({ retailer: "xcite", priceKwd: "100.000" }, [openEnded], NOW).all,
+    ).toHaveLength(0);
   });
 
   it("skips an inactive record and a retailer it does not belong to", () => {
