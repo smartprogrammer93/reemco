@@ -59,6 +59,29 @@ const CANDIDATE_COLUMNS = `p.id, p.slug, p.title_en, coalesce(p.display_title, p
 const KUWAIT_RETAILER = `r.enabled and r.country = 'KW' and r.currency = 'KWD'`;
 
 /**
+ * The product ids whose identity rows carry one of the query's model codes,
+ * read once through the `normalized` index (0022). The candidate SQL states
+ * them as an array (`p.id = any(...)`) instead of probing product_identities
+ * per candidate row: the correlated EXISTS had no index leading with
+ * `normalized`, so a model-token search walked the whole identities table
+ * (406 ms on the production snapshot). A query with no code never reads it.
+ */
+async function identityProductIds(
+  db: CatalogDb,
+  modelTokens: readonly string[],
+): Promise<string[]> {
+  if (modelTokens.length === 0) return [];
+  const { rows } = await db.query<{ product_id: string }>(
+    `select distinct i.product_id
+       from product_identities i
+      where i.normalized = any($1::text[])`,
+    [modelTokens],
+  );
+  return rows.map((row) => row.product_id);
+}
+
+
+/**
  * The department scope as a SQL predicate on the product's own department id
  * (kept by the tree trigger and indexed). `null` (All) states the guard as a
  * constant so the planner keeps the unscoped plan.
@@ -94,20 +117,13 @@ export async function exactCandidateRows(
   const tsParam = hasFts ? bind(query.tsquery) : "";
   const ftsCondition = hasFts ? `p.search_vector @@ to_tsquery('simple', ${tsParam})` : "false";
   const ftsRank = hasFts ? `ts_rank(p.search_vector, to_tsquery('simple', ${tsParam}))` : "0";
-  // The identity lookup is a correlated subquery over every matching row, so
-  // it is only worth running when the query actually carries a model code. A
-  // query without one states the clause as a constant `false`: an empty
+  // The identity hits are one indexed read, not a per-row probe: a query
+  // without a model code states the clause as a constant `false` (an empty
   // `= any($n)` made the planner keep its row estimate at ~106k and choose a
-  // sequential scan of 192k products (7.3 s) over the GIN index, and gating it
-  // on a boolean parameter still left the planner probing product_identities
-  // once per match, which is the generic term search's dominant cost.
-  const modelParam = query.modelTokens.length > 0 ? bind(query.modelTokens) : "";
-  const identity = query.modelTokens.length > 0
-    ? `exists (
-    select 1 from product_identities i
-     where i.product_id = p.id and i.normalized = any(${modelParam}::text[])
-  )`
-    : "false";
+  // sequential scan of 192k products, 7.3 s, over the GIN index).
+  const identityIds = await identityProductIds(db, query.modelTokens);
+  const identityParam = identityIds.length > 0 ? bind(identityIds) : "";
+  const identity = identityIds.length > 0 ? `p.id = any(${identityParam}::uuid[])` : "false";
   const brandParam = bind(brandFilter);
   const brandGuard = `(${brandParam}::text is null or lower(p.brand) = lower(${brandParam}) or lower(p.brand) like lower(${brandParam}) || ' %')`;
   const deptParam = department === null ? "" : bind(department);
@@ -199,11 +215,9 @@ export async function legacyCandidateRows(
     const param = bind(token);
     return `(p.title_en ilike '%' || ${param} || '%' or coalesce(p.title_ar, '') ilike '%' || ${param} || '%' or coalesce(p.brand, '') ilike '%' || ${param} || '%')`;
   });
-  const modelParam = bind(query.modelTokens);
-  const identity = `exists (
-    select 1 from product_identities i
-     where i.product_id = p.id and i.normalized = any(${modelParam}::text[])
-  )`;
+  const identityIds = await identityProductIds(db, query.modelTokens);
+  const identityParam = identityIds.length > 0 ? bind(identityIds) : "";
+  const identity = identityIds.length > 0 ? `p.id = any(${identityParam}::uuid[])` : "false";
   const brandParam = bind(brandFilter);
   const brandGuard = `(${brandParam}::text is null or lower(p.brand) = lower(${brandParam}) or lower(p.brand) like lower(${brandParam}) || ' %')`;
   const deptParam = department === null ? "" : bind(department);

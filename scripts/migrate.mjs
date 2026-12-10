@@ -43,6 +43,32 @@ const isLockTimeout = (error) =>
 
 const client = new pg.Client({ connectionString });
 await client.connect();
+// The role may carry a statement_timeout (the worker's is 300 s). A
+// `CREATE INDEX CONCURRENTLY` cancelled by it stays INVALID, and the next
+// deploy's `IF NOT EXISTS` then records it as applied without rebuilding it.
+// Migrations get their own timeout; the index validity is checked below.
+await client.query("set statement_timeout = 0");
+
+async function invalidIndexes() {
+  const { rows } = await client.query(
+    `select c.relname as name
+       from pg_index x
+       join pg_class c on c.oid = x.indexrelid
+       join pg_namespace n on n.oid = c.relnamespace
+      where not x.indisvalid and n.nspname = current_schema()`,
+  );
+  return rows.map((row) => row.name);
+}
+
+async function dropInvalidIndexes(version) {
+  const invalid = await invalidIndexes();
+  if (invalid.length === 0) return;
+  for (const name of invalid) await client.query(`drop index concurrently if exists "${name}"`);
+  throw new Error(
+    `migrate: ${version} left invalid index(es) ${invalid.join(", ")}; dropped them, run the deploy again`,
+  );
+}
+
 try {
   await client.query(
     "create table if not exists schema_migrations (version text primary key, applied_at timestamptz not null default now())",
@@ -61,6 +87,7 @@ try {
       // the live transactions it must see end, and cancelling that wait would
       // leave an invalid index. One idempotent statement.
       await client.query(sql);
+      await dropInvalidIndexes(version);
       await client.query(
         "insert into schema_migrations (version) values ($1) on conflict do nothing",
         [version],
@@ -75,6 +102,7 @@ try {
         await client.query(sql);
         await client.query("insert into schema_migrations (version) values ($1)", [version]);
         await client.query("commit");
+        await dropInvalidIndexes(version);
         console.log(`migrate: applied ${version}`);
         break;
       } catch (error) {
