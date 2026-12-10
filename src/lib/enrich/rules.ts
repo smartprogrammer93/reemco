@@ -93,7 +93,7 @@ const TITLE_RULES: readonly TitleRule[] = [
   },
   { slug: "headphones", pattern: /\b(headphones?|earbuds?|earphones?|airpods?|headsets?|soundcore|neckband)\b|سماع(?:ة|ات)/i, exclude: /\b(speakers?|sound ?bars?)\b/i },
   { slug: "audio", pattern: /\b(speakers?|speaker cables?|loudspeakers?|sound\s?bars?|soundbar|microphones?|home audio|hi fi|hifi|cajons?|percussion|drums?|dj controllers?|turntables?|record players?)\b|مكبر|صوتيات/i },
-  { slug: "watches", pattern: /\b(watch|watches|smartwatch|smart ?bands?|wrist straps?|wrist bands?|bands? for|fitbit|silicone bands?)\b|ساعة/i, exclude: /\b(swim rings?|pool rings?|swim ring|inflatable rings?|gymnastic rings?|ring binders?|binders?)\b/i },
+  { slug: "watches", pattern: /\b(watch|watches|smartwatch|smart ?bands?|wrist straps?|wrist bands?|bands? for|fitbit|whoop|fitness trackers?|activity trackers?|silicone bands?)\b|ساعة/i, exclude: /\b(swim rings?|pool rings?|swim ring|inflatable rings?|gymnastic rings?|ring binders?|binders?)\b/i },
   {
     slug: "watches",
     pattern: /\b(watch bands?|watch straps?|classic band|band \d|strap \d|alpine loop|solo loop|sport loop|ocean band)\b|سوار/i,
@@ -106,7 +106,7 @@ const TITLE_RULES: readonly TitleRule[] = [
   {
     slug: "gaming",
     pattern: /\b(playstation|ps[45]|xbox|nintendo|gaming|console|controllers?|gamepads?|keyboards?|mouse|mice|mouse ?pad|pro stand|display stand|monitor stand|case fans?|cpu coolers?|pc fans?|pwm fans?|cooling fans?|fan kits?|(?:case|pc|cooling|rgb|\d{2,3}\s?mm)\s?fans?|stream decks?|webcams?|capture cards?|valorant|steam deck|steam games?|steam card|steam wallet|steam key|steam account|fortnite|roblox|minecraft|world of warcraft|warcraft)\b|بلايستيشن|قيمنق/i,
-    exclude: /\b(gaming chair|gaming desk|bp monitor|blood pressure monitor|glucose monitor|heart rate monitor)\b/i,
+    exclude: /\b(gaming chair|gaming desk|bp monitor|blood pressure monitor|glucose monitor|heart rate monitor|fitness monitors?|sleep monitors?|health monitors?)\b/i,
   },
   {
     // A monitor is gaming gear, never a laptop; a BP/baby monitor is medical
@@ -132,7 +132,7 @@ const TITLE_RULES: readonly TitleRule[] = [
   {
     // Spices are food even when the pack is a box.
     slug: "grocery",
-    pattern: /\b(saffron|spices?|spice|herbs?|seasoning|masala|turmeric|paprika|cumin|cardamom|cinnamon|sumac|zaatar|barberry|zereshk|pesto|pickles?|relish)\b/i,
+    pattern: /\b(saffron|spices?|spice|herbs?|seasoning|masala|curry powders?|turmeric|paprika|cumin|cardamom|cinnamon|sumac|zaatar|barberry|zereshk|pesto|pickles?|relish)\b/i,
   },
   {
     slug: "cameras",
@@ -166,7 +166,7 @@ const TITLE_RULES: readonly TitleRule[] = [
   { slug: "stationery-books", pattern: /\b(stationery|pens?|pencils?|notebooks?|notepads?|journals?|planners?|markers?|crayons?|erasers?|sharpeners?|rulers?|sticky notes?|calculators?|papers?|sheet protectors?|binders?|ring binders?|books?|magazines?|activities?|activity books?)\b/i, exclude: /\b(toilet paper|kitchen roll|tissue paper|paper towels?|wrapping paper|brow pencils?|lip pencils?|lip liners?|eye pencils?|eyeliner pencils?|pencil liners?|pencil brushes?)\b/i },
   { slug: "furniture", pattern: /\b(sofas?|couch|armchairs?|chairs?|beds?|bed frames?|mattress(?:es)?|tables?|desks?|wardrobes?|shelv(?:es|ing)?|bookcases?|dressers?|cabinets?|furniture|stools?|benches?)\b|كنبة|سرير|طاولة|كرسي|خزانة/i, exclude: /\b(table ?tops?|tableware|bed ?sheets?|bedding|bedside|trundle)\b/i },
   { slug: "bedding-bath", pattern: /\b(bedding|bed linen|sheets?|pillows?|duvets?|quilts?|blankets?|throws?|towels?|bath mats?|bathrobes?|mattress protectors?)\b|منشفة|بطانية|وسادة/i },
-  { slug: "kitchen-dining", pattern: /\b(plates?|mugs?|cutlery|spoons?|forks?|knives|glassware|tableware|serveware|cookware|dinnerware|frypans?|pans?|pots?|stewpots?|dish(?:es)?|tumblers?|jugs?|thermos|flasks?|water bottles?|moulds?|molds?|tablecloths?|placemats?)\b|صحن|أطباق|كوب|أكواب|فنجان|فناجين|ملعقة|ملاعق|شوكة|سكين|قدر/i },
+  { slug: "kitchen-dining", pattern: /\b(plates?|mugs?|cutlery|spoons?|forks?|knives|glassware|tableware|serveware|cookware|dinnerware|frypans?|pans?|pots?|stewpots?|dish(?:es)?|tumblers?|jugs?|thermos|flasks?|water bottles?|water sets?|moulds?|molds?|tablecloths?|placemats?)\b|صحن|أطباق|كوب|أكواب|فنجان|فناجين|ملعقة|ملاعق|شوكة|سكين|قدر/i },
   { slug: "storage", pattern: /\b(storage|organis(?:er|ers|ation)|box(?:es)?|baskets?|hangers?|drying racks?|storage jars?)\b/i, exclude: /\b(chocolate|cereal|tea|dates?|cookies?|biscuits?|candy|sweets?)\b/i },
   { slug: "lighting", pattern: /\b(lightings?|lamps?|bulbs?|flood ?lights?|led ?lights?|panel lights?|photo lights?|flat lamps?|light bulbs?|light switch(?:es)?|switch(?:es)?|sockets?|led strips?|light strips?|string lights?|nightlights?|flashlights?|torches?|work lights?|camping lights?|outdoor lights?)\b|مصباح/i, exclude: /\b(ambient lighting|lighting edit|lighting palette)\b/i },
   { slug: "tools-diy", pattern: /\b(tools?|tool kits?|drills?|screwdrivers?|hammers?|wrenches?|pliers?|tape measures?|ladders?|saws?|multimeters?|voltage testers?|scales?|weighing scales?|luggage scales?)\b/i },
@@ -174,7 +174,7 @@ const TITLE_RULES: readonly TitleRule[] = [
   { slug: "household", pattern: /\b(detergents?|washing powder|laundry (?:liquid|powder|care)|fabric (?:softener|conditioner)|dishwashing|washing up|dish soap|bleach|disinfectants?|disinfectant sprays?|sanitizers?|cleaners?|surface cleaner|glass cleaner|mops?|brooms?|tissues?|toilet paper|kitchen roll|foil|cling film|wraps?|bin bags?|garbage bags?|insect killers?|floor wax|floor polish|floor cleaner|cleaning wipes?|surface wipes?|wipes?|car care)\b|منظف/i, exclude: /\b(tea bags?|tea|coffee|chocolate|cereal|snack|biscuits?|multigrain|tortilla|bread|baby wipes|skin wipes?|hand sanitizers?|make-?up removers?|makeup removers?|sunglasses?|sunglass|wrap round)\b/i },
   {
     slug: "watches-jewellery",
-    pattern: /\b(sunglasses?|sunglass|eyewear|cufflinks?)\b/i,
+    pattern: /\b(sunglasses?|sunglass|eyewear|cufflinks?|smart rings?|galaxy rings?)\b/i,
   },
   {
     slug: "beauty",
@@ -188,7 +188,7 @@ const TITLE_RULES: readonly TitleRule[] = [
     pattern: /\b(vitamin|supplements?|panadol|paracetamol|ibuprofen|aspirin|antibiotic|contraceptives?|softgels?|syrup|antacids?|indigestion|lidocaine|anaesthetics?|anesthetics?|cough|antiseptic|bandage|plaster|wounds?|sanitizer|thermometer|first aid|medical|medicine|pharmacy|diapers?|baby (?:formula|food|wipes)|baby pants?|diaper pants?|nappy pants?|bibs?|teethers?|teats?|pacifiers?|soothers?|nappy|milk formula|infant milk|follow-on milk|toddler milk|baby oil|massage oil|follow.?up formula|growing up formula|follow-on formula|knee caps?|knee supports?|brace|braces|orthopaedic|orthopedic|\d+\s?mg|\d+\s?(?:tablets?|capsules?)|omega 3|fish oil)\b|فيتامين|دواء|حبوب|شراب|مطهر|ضمادة/i,
     // Caramel/maple syrup is food, not medicine; a dishwasher capsule is
     // cleaning, not a supplement.
-    exclude: /\b(caramel|maple|golden|sweet|sweeteners?|stevia|sucralose|chocolate|strawberry|raspberry|vanilla|rose|simple|fruit|lemon|orange|mint|ginger|berry|blueberry|passion|peach|mango|pineapple|coconut|hazelnut|almond|coffee|cola|gingerbread|pumpkin|banana|grape|apple|cranberry|pomegranate|hibiscus|lavender)\b.*\bsyrup\b|\b(dishwashers?|washing|laundry|bbq|kitchen|cooking|meat|oven|grill|body wash|shampoo|conditioner|lotion|body cream|hand cream|face wash|toast|bread)\b/i,
+    exclude: /\b(caramel|maple|golden|sweet|sweeteners?|stevia|sucralose|chocolate|strawberry|raspberry|vanilla|rose|simple|fruit|lemon|orange|mint|ginger|berry|blueberry|passion|peach|mango|pineapple|coconut|hazelnut|almond|coffee|cola|gingerbread|pumpkin|banana|grape|apple|cranberry|pomegranate|hibiscus|lavender)\b.*\bsyrup\b|\b(dishwashers?|washing|laundry|sweeteners?|stevia|bbq|kitchen|cooking|meat|oven|grill|body wash|shampoo|conditioner|lotion|body cream|hand cream|face wash|toast|bread)\b/i,
   },
   {
     slug: "personal-care",
@@ -207,7 +207,7 @@ const TITLE_RULES: readonly TitleRule[] = [
     pattern: /\b(sofa|mattress|bed|tables?|chairs?|curtains?|rug|carpet|wardrobe|shelf|pillow|blankets?|towel|bath accessories|bathroom accessories?|bath mixers?|taps?|faucets?|shower sets?|bath mats?|bath sets?|detergent|cleaning|tissue|kitchen|tableware|cookware|serveware|glassware|cutlery|spoon|spoons|fork|forks|knife|knives|cups?|mugs?|plates?|bowls?|dish(?:es)?|containers?|box(?:es)?|box|trays?|pots?|pans?|tape|pens?|pencils?|pastels?|crayons?|highlighters?|paint brush(?:es)?|erasers?|paper|tissue|tents?|shelter|camping|toys?|lego|nerf|blaster|action|action figures?|dolls?|puzzles?|board games?|hot wheels|barbie|funko|playmobil|bracelets?|socks?|tights?|leggings?|clothing|shirts?|tops?|pants?|shorts?|dress|dresses|skirts?|jackets?|sweaters?|hoodies?|sweatshirts?|joggers?|sweatpants?|hats?|baseball caps?|footwear|shemagh|ghutra|poncho|kidswear|fabrics?|costumes?|shoes?|boots?|sandals?|sneakers?|bottles?|brush(?:es)?|sponges?|cleaners?|cloths?|hangers?|extension|sockets?|plugs?|bulbs?|lamps?|lighting|nightlights?|zoom light|work light|light bar|light stick|flashlights?|torch|torches|light bulbs?|string lights?|sensors?|massagers?|clocks?|calculator|batter(?:y|ies)|power stations?|solar panels?|solar generators?|portable power|smart plug|smart bulb|led strip|light strip|router|modem|modems?|mesh|doorbell|security camera|cctv|sensor|figures?|stationery|office supplies|school supplies|fabric conditioner|fabric softener|diffuser|diffusers|essential oil|fragrance oil|home fragrance|reed diffuser|scent|luggage|suitcase|trolley|backpacks?|remote control|remote controlled|rc|helicopter|drone|trucks?|sports|sportswear|fitness|gym|ball|balls|molds?|moulds?|cabinets?|cab|safes?|car jumper|jump starters?|printers?|scanners?|screwdrivers?|ink cartridges?|ink|toner|jugs?|thermos|flasks?|mops?|fly swatters?|swatters?|patch(?:es)?|pins?|mats?|video lights?|led video lights?|swim|pool|insect killers?|bug zappers?|voltage testers?|multimeters?|tap adapters?|faucet adapters?|pipe adapters?|hose adapters?|napkins?|fitted sheets?|bed sheets?|sheets?|air freshener|room spray|linen spray|dishwashing|dish soap|washing up liquid|dishwashers?|car fresheners?|fresheners?|candles?|candy apples?|balsam|boxers?|underwear|frypans?|frying pans?|wipes?|glasses set|drinking glasses?|water glasses?|tumblers?|earrings?|necklaces?|bracelets?|glue sticks?|glue|cat food|catfood|dog food|pet food|whiskas|felix|purina|fancy feast|sheba|pedigree|royal canin|guns?|soft bullet|dart gun|head ?lights?|head ?lamps?|ironing boards?|ironing|register books?|writing books?|notebooks?|notepads?|journals?|rucksacks?|cable reels?|storage jars?|glass jars?|cheese slicers?)\b|كنبة|سرير|طاولة|كرسي|سجاد|ستائر|خزانة|منظف|فنجان|فناجين|كوب|أكواب|صحن|أطباق|وعاء|أوعية|صينية|ملعقة|ملاعق|شوكة|سكين|قدر|منشفة|بطانية|وسادة|سكرية|دولكة|زجاجية/i,
     // Dates are food even when the pack is a box. (Olive is a colour too, so
     // olives are left to the Grocery rule.)
-    exclude: /\b(dates?|yoghurt|yogurt|ice cream)\b/i,
+    exclude: /\b(dates?|yoghurt|yogurt|ice cream|curry powders?|masala powders?|spice powders?)\b/i,
   },
   {
     slug: "grocery",
