@@ -37,6 +37,10 @@ describe("ingest worker shutdown", () => {
     expect(worker).toContain("process.exit(0);");
     // The deadline only arms on the stop, not at process start.
     expect(worker).toContain('signal.addEventListener("abort", armDeadline, { once: true });');
+    // A pool whose end() waits on a checked-out connection must not hold the
+    // container open past the grace: the exit is bounded and explicit.
+    expect(worker).toContain("await Promise.race([db.close(), delay(5_000)]);");
+    expect(worker).toContain('log("worker-stopped", { ms: shutdownClock.at ? Date.now() - shutdownClock.at : 0 });');
   });
 
   it("keeps the container grace at 60 s so the deploy worker phase stays short", () => {
