@@ -31,7 +31,7 @@ export const SEARCH_CANDIDATE_LIMIT = 400;
  * model intent therefore reads a deeper candidate set; the ranker still caps
  * the served cards at `SEARCH_RESULT_LIMIT`.
  */
-export const SEARCH_MODEL_CANDIDATE_LIMIT = 2000;
+export const SEARCH_MODEL_CANDIDATE_LIMIT = 1200;
 
 export interface CandidateRow {
   id: string;

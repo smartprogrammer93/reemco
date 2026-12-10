@@ -57,7 +57,7 @@ import { facetsOf, type CatalogSearchFacets } from "./facets";
 import { applyClassGuard, applyConstraints } from "./guards";
 import {
   departmentForHeadNoun,
-  headNounRelation,
+  headNounRelationFor,
   listingKindOf,
   listingRankOf,
   queryHeadNoun,
@@ -659,6 +659,8 @@ async function rankAttempt(
   }
 
   const products: CatalogSearchProduct[] = [];
+  // One read of the query's product type for the whole candidate window.
+  const queryHead = queryHeadNoun(attempt.query);
   const consoleQuery = /(ps5|ps4|playstation|xbox|console)/i.test(attempt.query.normalized);
   for (const row of candidates.rows) {
     const productOffers = offersByProduct.get(row.id);
@@ -682,7 +684,7 @@ async function rankAttempt(
     // This is what keeps "coffee" on coffee rather than a coffee maker and
     // "rice" on rice rather than rice cakes, independent of the stored
     // category that classification is still correcting.
-    const headNoun = headNounRelation(attempt.query, row.display_title, row.title_ar);
+    const headNoun = headNounRelationFor(queryHead, row.display_title, row.title_ar);
     const listingKind = listingKindOf(row.title_en, row.title_ar, row.bundle);
     const relevance = relevanceOf({
       ftsRank: asNumber(row.fts_rank),

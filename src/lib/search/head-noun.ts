@@ -248,15 +248,26 @@ export function headNounRelation(
   titleEn: string,
   titleAr: string | null,
 ): HeadNounRelation {
-  const wanted = queryHeadNoun(query);
+  return headNounRelationFor(queryHeadNoun(query), titleEn, titleAr);
+}
+
+/** The same relation with the query's head noun precomputed once per search:
+ *  a model query hands the ranker up to 2,000 rows, and re-reading the query
+ *  vocabulary for every row was measurable work. */
+export function headNounRelationFor(
+  wanted: HeadNounMatch | null,
+  titleEn: string,
+  titleAr: string | null,
+): HeadNounRelation {
   if (!wanted) return "none";
+  const text = `${titleEn} ${titleAr ?? ""}`.toLowerCase();
+  // Most candidates do not carry the queried type at all; skip the full
+  // vocabulary scan in that case.
+  if (!textContainsType(text, wanted.type)) return "none";
+  if (BRAND_LIKE_TYPES.has(wanted.type)) return "same";
   const titleHead = titleHeadNoun(titleEn, titleAr);
   if (titleHead?.type === wanted.type) return "same";
-  const text = `${titleEn} ${titleAr ?? ""}`.toLowerCase();
-  const mentioned = textContainsType(text, wanted.type);
-  if (mentioned && BRAND_LIKE_TYPES.has(wanted.type)) return "same";
-  if (mentioned) return "modifier";
-  return "none";
+  return "modifier";
 }
 
 /** True when the text carries the type's own spelling. */
