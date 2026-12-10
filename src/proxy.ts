@@ -16,7 +16,7 @@ import { hasLocalePrefix, stripLocalePrefix } from "./lib/locale-url";
 import { decodeSegment } from "./lib/url-decode";
 import { catalogDb } from "./lib/catalog/db";
 import { legacyCatalogSlug } from "./lib/product/legacy-slug";
-import { categoryNode, departmentOf } from "./lib/departments";
+import { categoryNode, departmentBySlug, departmentOf } from "./lib/departments";
 
 const CSP_MODE = (process.env.CSP_MODE ?? "enforce").toLowerCase(); // "enforce" | "report-only"
 
@@ -402,6 +402,43 @@ function categoryPathRedirect(request: NextRequest): NextResponse | null {
   return NextResponse.redirect(new URL(target, request.nextUrl.origin), 301);
 }
 
+/**
+ * `/results?store=<slug>` with no query is a store's catalogue, not a search.
+ * The results list can only reach its read cap there (199 of a 10,354-product
+ * store), so it belongs on the store page, which paginates to the end. The
+ * redirect happens in the proxy because the route's loading boundary flushes
+ * a 200 shell before the page body runs, and a redirect there could only
+ * repaint the URL client-side.
+ */
+async function storeScopeRedirect(request: NextRequest): Promise<NextResponse | null> {
+  const bare = stripLocalePrefix(request.nextUrl.pathname);
+  if (bare !== "/results" && bare !== "/search") return null;
+  const store = (request.nextUrl.searchParams.get("store") ?? "").trim();
+  const query = (request.nextUrl.searchParams.get("q") ?? "").trim();
+  if (!store || query || !process.env.DATABASE_URL) return null;
+  try {
+    const { rows } = await catalogDb().query<{ name: string }>(
+      `select name from retailers where slug = $1::text
+         and enabled and country = 'KW' and currency = 'KWD'`,
+      [store],
+    );
+    if (rows.length === 0) return null;
+    const qs = new URLSearchParams();
+    const department = departmentBySlug((request.nextUrl.searchParams.get("dept") ?? "").trim());
+    if (department?.tile) qs.set("dept", department.slug);
+    const sort = (request.nextUrl.searchParams.get("sort") ?? "").trim();
+    if (sort && sort !== "relevance") qs.set("sort", sort);
+    const prefix = hasLocalePrefix(request.nextUrl.pathname) ? "/ar" : "";
+    const suffix = qs.toString() ? `?${qs.toString()}` : "";
+    return NextResponse.redirect(
+      new URL(`${prefix}/store/${encodeURIComponent(store)}${suffix}`, request.nextUrl.origin),
+      307,
+    );
+  } catch {
+    return null;
+  }
+}
+
 export async function proxy(request: NextRequest) {
   // A path segment whose percent-escape cannot be decoded is a malformed URL,
   // not a page. Answer 400 here, before Next decodes the segment for the
@@ -422,6 +459,9 @@ export async function proxy(request: NextRequest) {
     );
     return malformed;
   }
+  // A store browse belongs on the store page, before any render work.
+  const storeRedirect = await storeScopeRedirect(request);
+  if (storeRedirect) return storeRedirect;
   // Resolve a retired live-scrape product URL before the render starts.
   const legacyRedirect = await legacyProductRedirect(request);
   if (legacyRedirect) return legacyRedirect;
