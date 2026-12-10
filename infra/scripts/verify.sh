@@ -129,9 +129,15 @@ echo "public health OK: 200"
 # returns 503, so retry with a generous per-attempt timeout; a genuinely dead
 # origin still fails every attempt. The gate is "eventually healthy", not
 # "healthy on one sample".
+# The deep route accepts only a loopback Host AND a loopback forwarded
+# address. The call is loopback on the host, but Docker's published port makes
+# the container see the bridge gateway as the peer, which Next copies into
+# x-forwarded-for — so state the caller's real identity explicitly. (An
+# external client that forges Host: 127.0.0.1 through Caddy still carries its
+# own public address there, so the guard keeps holding.)
 DEEP_OK=0
 for attempt in 1 2 3 4 5; do
-  CODE=$(curl -s -o /tmp/reemco-health-deep.json -w '%{http_code}' -m 45 "$APP_BASE/api/health/deep" || echo 000)
+  CODE=$(curl -s -H "X-Forwarded-For: 127.0.0.1" -o /tmp/reemco-health-deep.json -w '%{http_code}' -m 45 "$APP_BASE/api/health/deep" || echo 000)
   if [ "$CODE" = "200" ]; then DEEP_OK=1; break; fi
   echo "deep funnel attempt $attempt/5 returned $CODE — retrying in 15s"
   sleep 15
