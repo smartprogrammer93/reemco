@@ -94,6 +94,16 @@ export function ResultsControls({
     })),
   }));
 
+  // Filter-free base for the sheet's live count; the sheet adds its ticks.
+  const countParams = new URLSearchParams({ surface: "results" });
+  if (query) countParams.set("q", query);
+  if (dept) countParams.set("dept", dept);
+  if (sort !== "relevance") countParams.set("sort", sort);
+  if (showOutOfStock) countParams.set("stock", "all");
+  countParams.set("l", locale);
+  if (probe) countParams.set("probe", probe);
+  const countBase = `/api/listing?${countParams.toString()}`;
+
   const activeCount = Object.values(activeFilters).reduce((n, values) => n + values.length, 0);
   const labelOf = (id: string, value: string) =>
     facets.find((facet) => facet.id === id)?.options.find((option) => option.value === value)?.label ?? value;
@@ -198,6 +208,7 @@ export function ResultsControls({
         locale={locale}
         facets={sheetFacets}
         resultCount={total}
+        countBase={countBase}
         open={open}
         onOpenChange={setOpen}
         onApply={applySheet}

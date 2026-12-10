@@ -39,6 +39,18 @@ export function CategoryControls({
   }));
 
   const activeCount = Object.values(view.activeFilters).reduce((n, values) => n + values.length, 0);
+  // Filter-free base for the sheet's live count; the sheet adds its ticks.
+  const countParams = new URLSearchParams({
+    surface: view.surface === "store" ? "store" : "category",
+    l: view.locale,
+  });
+  if (view.surface === "store") countParams.set("store", view.slug);
+  else countParams.set("slug", view.slug);
+  if (view.hrefBase.startsWith("/d/")) countParams.set("dept", view.hrefBase.slice(3));
+  if (view.scopeDept) countParams.set("dept", view.scopeDept);
+  if (view.sort !== "relevance") countParams.set("sort", view.sort);
+  const countBase = `/api/listing?${countParams.toString()}`;
+
   const labelOf = (id: string, value: string) =>
     view.facets.find((facet) => facet.id === id)?.options.find((option) => option.value === value)?.label ?? value;
   const without = (id: string, value: string): Record<string, string[]> => {
@@ -139,6 +151,7 @@ export function CategoryControls({
         locale={view.locale}
         facets={sheetFacets}
         resultCount={view.matchCount}
+        countBase={countBase}
         title={copy.filters}
         open={open}
         onOpenChange={setOpen}
