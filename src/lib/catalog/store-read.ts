@@ -69,9 +69,22 @@ export interface StoreOptions {
 }
 
 const STORE_SHELF_MAX_MS = 300_000;
-const STORE_SHELF_CAP = 10;
+/**
+ * One entry per store, not per store scope. 28 Kuwait stores have sellable
+ * products; a `?dept=` scope used to add a key of its own (up to 11 per store)
+ * and a cap of 10 evicted most of the site on any browse. A department scope
+ * is now derived from the store's own read, so every store fits.
+ *
+ * Measured locally over a 23,672-product snapshot: every category and every
+ * store shelved together held about 32 MB of heap (~0.9 KB a row). The
+ * production catalogue is 384K products, so the shelves can reach a few
+ * hundred MB, inside the app container's 6 GB limit.
+ */
+const STORE_SHELF_CAP = 40;
 const storeShelf = new Map<string, { at: number; read: StoreListing | null }>();
 const storeRefreshing = new Set<string>();
+/** Concurrent misses share one scan; the shelf only helps the request after. */
+const storeInflight = new Map<string, Promise<StoreListing | null>>();
 const storeDbIds = new WeakMap<object, number>();
 let nextStoreDbId = 1;
 
@@ -79,15 +92,30 @@ let nextStoreDbId = 1;
 export function resetStoreShelf(): void {
   storeShelf.clear();
   storeRefreshing.clear();
+  storeInflight.clear();
 }
 
-function storeShelfKey(db: CatalogDb, slug: string, options: StoreOptions): string {
+function storeShelfKey(db: CatalogDb, slug: string): string {
   let id = storeDbIds.get(db as object);
   if (id === undefined) {
     id = nextStoreDbId++;
     storeDbIds.set(db as object, id);
   }
-  return `${id}|${slug}|${options.dept ?? ""}`;
+  return `${id}|${slug}`;
+}
+
+/** A department scope is a filter over the store's own rows, never a second
+ *  scan: the SQL read is the same one the unscoped page uses. */
+function scopeStore(read: StoreListing | null, dept: string | null | undefined): StoreListing | null {
+  if (!read || !dept) return read;
+  const products = read.products.filter((product) => departmentOf(product.categorySlug) === dept);
+  const ids = new Set(products.map((product) => product.id));
+  return {
+    profile: read.profile,
+    products,
+    filterRows: read.filterRows.filter((row) => ids.has(row.id)),
+    total: products.length,
+  };
 }
 
 const KUWAIT_RETAILER = `r.enabled and r.country = 'KW' and r.currency = 'KWD'`;
@@ -138,7 +166,6 @@ async function loadStore(db: CatalogDb, slug: string, options: StoreOptions): Pr
   // view has not been refreshed yet (the view is materialised hourly).
   const profileCount = Number(catalog.rows[0]?.product_count ?? 0);
 
-  const deptParam = options.dept ?? null;
   const rows = await db.query<{
     id: string;
     slug: string;
@@ -159,7 +186,6 @@ async function loadStore(db: CatalogDb, slug: string, options: StoreOptions): Pr
          from offers o
          join retailers r on r.id = o.retailer_id
         where r.slug = $2 and ${KUWAIT_RETAILER} and ${FRESH_OFFER}
-          and ($3::text is null or true)
         order by o.product_id,
                  (o.price_kwd + coalesce(o.delivery_fee_kwd, 0)) asc,
                  o.fetched_at desc
@@ -186,9 +212,8 @@ async function loadStore(db: CatalogDb, slug: string, options: StoreOptions): Pr
           order by i.position asc, i.created_at asc
           limit 1
        ) image on true
-      where $3::text is null or p.department_id = (select id from categories where slug = $3)
       order by p.accessory asc, p.popularity desc, p.title_en asc, p.id`,
-    [now, slug, deptParam],
+    [now, slug],
   );
 
   const productIds = rows.rows.map((row) => row.id);
@@ -280,9 +305,15 @@ async function loadStore(db: CatalogDb, slug: string, options: StoreOptions): Pr
   };
 }
 
-/** One store page's data, shelved for the site's bounded freshness window. */
+/**
+ * One store page's data, shelved for the site's bounded freshness window.
+ *
+ * A cold miss is shared: simultaneous first visitors on the same store wait on
+ * one scan instead of each running their own. A `?dept=` scope filters the
+ * store's own read rather than scanning again.
+ */
 export async function readStore(db: CatalogDb, slug: string, options: StoreOptions): Promise<StoreListing | null> {
-  const key = storeShelfKey(db, slug, options);
+  const key = storeShelfKey(db, slug);
   const nowMs = Date.now();
   const hit = storeShelf.get(key);
   if (hit && nowMs - hit.at <= STORE_SHELF_MAX_MS) {
@@ -293,11 +324,18 @@ export async function readStore(db: CatalogDb, slug: string, options: StoreOptio
         .catch(() => undefined)
         .finally(() => storeRefreshing.delete(key));
     }
-    return hit.read;
+    return scopeStore(hit.read, options.dept);
   }
-  const read = await loadStore(db, slug, options);
-  boundedSet(storeShelf, key, { at: Date.now(), read }, STORE_SHELF_CAP);
-  return read;
+  const running = storeInflight.get(key);
+  if (running) return scopeStore(await running, options.dept);
+  const run = loadStore(db, slug, options)
+    .then((read) => {
+      boundedSet(storeShelf, key, { at: Date.now(), read }, STORE_SHELF_CAP);
+      return read;
+    })
+    .finally(() => storeInflight.delete(key));
+  storeInflight.set(key, run);
+  return scopeStore(await run, options.dept);
 }
 
 /** The department a product's category belongs to, for the store page's scope. */

@@ -8,6 +8,7 @@
  * store catalogue is reachable (its last product included).
  */
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import type { CatalogDb } from "@/lib/catalog/db";
 import { createTestCatalog, rawItem, store, type TestCatalog } from "@/lib/catalog/test-catalog";
 import { readStore, resetStoreShelf } from "./store-read";
 
@@ -139,4 +140,47 @@ describe("store page read", () => {
   it("answers null for a slug that is not a Kuwait store", async () => {
     expect(await readStore(catalog.db, "no-such-store", { now: NOW })).toBeNull();
   });
+
+  it("shares one scan between simultaneous first visitors", async () => {
+    resetStoreShelf();
+    const counting = countingDb(catalog.db);
+    await readStore(counting, "blink", { now: NOW });
+    const perScan = counting.calls;
+
+    resetStoreShelf();
+    counting.calls = 0;
+    const [first, second] = await Promise.all([
+      readStore(counting, "blink", { now: NOW }),
+      readStore(counting, "blink", { now: NOW }),
+    ]);
+    expect(first!.products.length).toBe(63);
+    expect(second!.products.length).toBe(63);
+    expect(counting.calls).toBe(perScan);
+  });
+
+  it("derives a department scope from the store's own read, without a second scan", async () => {
+    resetStoreShelf();
+    const counting = countingDb(catalog.db);
+    await readStore(counting, "blink", { now: NOW });
+    const afterAll = counting.calls;
+    const electronics = await readStore(counting, "blink", { now: NOW, dept: "electronics" });
+    expect(electronics!.products.length).toBe(60);
+    expect(counting.calls).toBe(afterAll);
+  });
 });
+
+/** A catalog handle that counts the queries a read issues, so a test can tell
+ *  one scan from two. */
+function countingDb(db: TestCatalog["db"]) {
+  const counter = {
+    calls: 0,
+    query: <T = Record<string, unknown>>(sql: string, params?: unknown[]) => {
+      counter.calls += 1;
+      return db.query<T>(sql, params);
+    },
+    exec: (sql: string) => db.exec(sql),
+    transaction: <T>(fn: (handle: CatalogDb) => Promise<T>) => db.transaction(fn),
+    close: () => db.close(),
+  };
+  return counter;
+}

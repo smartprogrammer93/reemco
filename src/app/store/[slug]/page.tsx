@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { cache } from "react";
 import { notFound } from "next/navigation";
 import { StoreBody } from "@/components/store/StoreBody";
 import { catalogDb } from "@/lib/catalog/db";
@@ -33,15 +34,24 @@ function storeParamsOf(searchParams: { [key: string]: string | string[] | undefi
   return rest;
 }
 
-async function loadStoreView(slug: string, searchParams: { [key: string]: string | string[] | undefined }) {
-  const deptRaw = typeof searchParams.dept === "string" ? searchParams.dept.trim().toLowerCase() : "";
-  const dept = isDepartmentSlug(deptRaw) ? deptRaw : null;
-  const read = await readStore(catalogDb(), slug, { now: new Date(), dept });
-  if (!read) return null;
-  const locale = await resolveRequestLocale();
-  const view = buildStoreView(read, parseCategoryParams(storeParamsOf(searchParams)), locale, Date.now(), dept);
-  return { view, locale };
-}
+/**
+ * Built once per request. `generateMetadata` and the page both need the same
+ * view, and calling the builder twice meant two filter/sort/facet passes over
+ * the store's whole catalogue (up to 51K rows) behind one document GET. The
+ * query is part of the key, so a `?dept=`/`?sort=` address gets its own view.
+ */
+const loadStoreView = cache(
+  async (slug: string, searchKey: string) => {
+    const searchParams = JSON.parse(searchKey) as { [key: string]: string | string[] | undefined };
+    const deptRaw = typeof searchParams.dept === "string" ? searchParams.dept.trim().toLowerCase() : "";
+    const dept = isDepartmentSlug(deptRaw) ? deptRaw : null;
+    const read = await readStore(catalogDb(), slug, { now: new Date(), dept });
+    if (!read) return null;
+    const locale = await resolveRequestLocale();
+    const view = buildStoreView(read, parseCategoryParams(storeParamsOf(searchParams)), locale, Date.now(), dept);
+    return { view, locale };
+  },
+);
 
 export async function generateMetadata({
   params,
@@ -52,7 +62,7 @@ export async function generateMetadata({
 }): Promise<Metadata> {
   const { slug } = await params;
   const sp = await searchParams;
-  const loaded = await loadStoreView(slug, sp);
+  const loaded = await loadStoreView(slug, JSON.stringify(sp));
   if (!loaded) notFound();
   const { view, locale } = loaded;
   const deptRaw = typeof sp.dept === "string" ? sp.dept.trim().toLowerCase() : "";
@@ -87,7 +97,7 @@ export default async function StorePage({
 }) {
   const { slug } = await params;
   const sp = await searchParams;
-  const loaded = await loadStoreView(slug, sp);
+  const loaded = await loadStoreView(slug, JSON.stringify(sp));
   if (!loaded) notFound();
   const { view, locale } = loaded;
   // The committed mark when the design pack has one; otherwise the header
