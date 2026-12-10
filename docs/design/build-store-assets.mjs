@@ -79,7 +79,7 @@ const STORES = [
 const ICON_DIR = path.join(here, "assets/store-icons");
 const ICON_ORIGIN = "site favicon, https://www.google.com/s2/favicons?sz=128&domain=";
 
-const ARABIC = {"ace-hardware":"إيس هاردوير الكويت","aivi":"أيفي","alpha-store":"ألفا ستور","astore":"أستور","bath-body-works":"باث آند بودي ووركس","best":"بست اليوسفي","blink":"بلينك","boutiqaat":"بوتيكات","chicbom":"شيك بوم","eureka":"يوريكا","home-centre":"هوم سنتر","ikea-kw":"إيكيا","jarir-kw":"جرير","lulu":"لولو هايبرماركت","nest":"نست","next-store":"نكست ستور","noon-kw":"نون","ooredoo":"أوريدو","quadra":"كوادرا","sephora-kw":"سيفورا","stc-kw":"إس تي سي","sultan-center":"مركز سلطان","switch":"سويتش","taw9eel":"تسعيل","wibi":"ويبي","xcite":"إكسايت","zain-kw":"زين","zayoom":"زايوم"};
+const ARABIC = {"ace-hardware":"إيس هاردوير الكويت","aivi":"أيفي","alpha-store":"ألفا ستور","astore":"أستور","bath-body-works":"باث آند بودي ووركس","best":"بست اليوسفي","blink":"بلينك","boutiqaat":"بوتيكات","chicbom":"شيك بوم","eureka":"يوريكا","home-centre":"هوم سنتر","ikea-kw":"إيكيا","jarir-kw":"جرير","lulu":"لولو هايبرماركت","nest":"نست","next-store":"نكست ستور","noon-kw":"نون","ooredoo":"أوريدو","quadra":"كوادرا","sephora-kw":"سيفورا","stc-kw":"إس تي سي","sultan-center":"مركز سلطان","switch":"سويتش","taw9eel":"توصيل","wibi":"ويبي","xcite":"إكسايت","zain-kw":"زين","zayoom":"زايوم"};
 
 const INK = "#FFFFFF";
 const DARK_INK = "#1B1614";
