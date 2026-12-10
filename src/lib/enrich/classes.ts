@@ -51,7 +51,7 @@ export const STRONG_CLASSES: readonly ClassRule[] = [
   {
     slug: "kitchen-appliances",
     pattern: /\b(mixers?|hand mixers?|stand mixers?|kitchen machines?|blenders?|kettles?|toasters?|coffee machines?|coffee makers?|coffee brewers?|brewers?|espresso machines?|rice cookers?|pressure cookers?|slow cookers?|sandwich makers?|juicers?|food processors?|grinders?|mincers?|choppers?|slicers?|microwaves?|ovens?|stoves?|cookers?|induction cookers?|ice makers?|electric fryers?)\b|خلاط|فرن|ميكروويف/i,
-    exclude: /\b(liners?|oven (?:dish|dishes|tray|trays|pan|pans|glove|gloves|mitt|mitts)|dutch ovens?|spice blends?|spices?|seasoning|salt|pepper|kettle chips|papers?|make-a-cake|toy|play|lego|wooden|melissa|doug)\b/i,
+    exclude: /\b(liners?|oven (?:dish|dishes|tray|trays|pan|pans|glove|gloves|mitt|mitts)|dutch ovens?|spice blends?|spices?|seasoning|salt|pepper|kettle chips|papers?|make-a-cake|toy|play|lego|wooden|melissa|doug|bath mixers?|shower mixers?)\b/i,
   },
   {
     slug: "vacuums-cleaning",
@@ -118,7 +118,7 @@ export const STRONG_CLASSES: readonly ClassRule[] = [
   {
     slug: "bags",
     pattern: /\b(backpacks?|school bags?|laptop bags?|laptop sleeves?|laptop cases?|laptop briefcases?|handbags?|purses?|clutch(?:es)?|totes?|duffels?|luggage|suitcases?|trolleys?|trollys?|trollies?|wallets?|sleeves?|storage bags?|camping bags?|equipment bags?|waterproof bags?|meal prep bags?|toiletry bags?)\b/i,
-    exclude: /\b(camera bags?|golf bags?|sleeping bags?|luggage scales?|weighing scales?|ride ?on|ride-on)\b/i,
+    exclude: /\b(camera bags?|golf bags?|sleeping bags?|water bottles?|bottles?|luggage scales?|weighing scales?|ride ?on|ride-on)\b/i,
   },
   {
     slug: "watches-jewellery",
@@ -142,7 +142,7 @@ export const STRONG_CLASSES: readonly ClassRule[] = [
   },
   {
     slug: "makeup",
-    pattern: /\b(lipsticks?|lip gloss|lip glazes?|lip glaze oil|lip oils?|lip balms?|lip colou?rs?|powder|compact powder|loose powder|pressed powder|nail polish|nail polish removers?|bronzers?|kajal|lip liners?|lip pencils?|mascara|foundation|eyeshadow|eye shadows?|eyeliner|kohl|blush|concealer|highlighter|makeup|make-up|palettes?)\b|مكياج/i,
+    pattern: /\b(lipsticks?|lip gloss|lip glazes?|lip glaze oil|lip oils?|lip balms?|lip colou?rs?|face powder|compact powder|loose powder|pressed powder|setting powder|powder foundation|powder blush|nail polish|nail polish removers?|bronzers?|kajal|lip liners?|lip pencils?|mascara|foundation|eyeshadow|eye shadows?|eyeliner|kohl|blush|concealer|highlighter|makeup|make-up|palettes?)\b|مكياج/i,
     exclude: /\b(highlighter pens?|stick pens?|pen highlighters?|nail polish removers? spray|washing powders?|powder detergents?|protein powders?|baking powders?|cocoa powders?|chilli powders?|milk powders?|curry powders?|spice powders?|drinking powders?|drink powders?)\b/i,
   },
   {
@@ -157,7 +157,7 @@ export const STRONG_CLASSES: readonly ClassRule[] = [
   },
   {
     slug: "mother-baby",
-    pattern: /\b(diapers?|nappies|baby wipes|infant formula|baby formula|follow.?on formula|growing up formula|toddler milk|breast pumps?|baby bottles?|nursing bottles?|feeding bottles?|pacifiers?|soothers?|teethers?|teats?|nursing pads?|baby monitors?|strollers?|pushchairs?|car seats?|high chairs?|playpens?)\b|حفاض|رضاعة/i,
+    pattern: /\b(diapers?|nappies|baby wipes|infant formula|baby formula|follow.?on formula|growing up formula|toddler milk|breast pumps?|baby bottles?|nursing bottles?|feeding bottles?|pacifiers?|soothers?|teethers?|teats?|nipples?|nursing pads?|baby monitors?|strollers?|pushchairs?|car seats?|high chairs?|playpens?)\b|حفاض|رضاعة/i,
   },
   {
     slug: "furniture",
@@ -184,7 +184,7 @@ export const STRONG_CLASSES: readonly ClassRule[] = [
   {
     slug: "stationery-books",
     pattern: /\b(stationery|pens?|pencils?|notebooks?|notepads?|journals?|markers?|crayons?|erasers?|sharpeners?|rulers?|sticky notes?|stickers?|sticker rolls?|vinyl stickers?|acrylic paint|acrylic colou?rs?|paint markers?|colour pencils?|films?|self-adhesive films?|labels?|books?|magazines?)\b/i,
-    exclude: /\b(brow pencils?|lip pencils?|lip liners?|eye pencils?|eyeliner pencils?|pencil liners?|pencil brushes?|pencil tips?)\b/i,
+    exclude: /\b(brow pencils?|lip pencils?|lip liners?|eye pencils?|eyeliner pencils?|pencil liners?|pencil brushes?|pencil tips?|plant labels?|barcode labels?|address labels?)\b/i,
   },
   {
     slug: "grocery",
@@ -198,7 +198,7 @@ export const STRONG_CLASSES: readonly ClassRule[] = [
   {
     slug: "grocery",
     pattern: /\b(chips?|crisps?|potato chips?|chocolate|chocolates?|biscuits?|cookies?|candy|candies?|jelly|jellies|wafer|wafers|noodles?|ramen|pasta|instant noodles?|rice|flour|sugar|sweeteners?|stevia|tea|coffee|juice|cheese|yogurt|yoghurt|labneh|kefir|laban|bread|bakery|buns?|croissants?|dates?|nuts?|honey|jam|sauce|ketchup|mayonnaise|dressing|relish|oil|vinegar|cereal|cereals?|snacks?|frozen|fresh|meat|chicken|beef|lamb|mutton|fish|seafood|shrimp|prawns|eggs?|butter|milk powder|coconut milk|flat white)\b|رز|أرز|زيت|حليب|ماء|طحين|سكر|شاي|قهوة|تمر|فواكه|خضار/i,
-    exclude: /\b(tea tree|tea bags? (?:holder|box)|coffee table|coffee maker|coffee machine|coffee spoons?|spoons?|forks?|knives|cutlery|milk frother|milk chocolate bar|gift cards?|vouchers?|cat food|dog food|pet food|kitten|puppy|pets?|stickers?|epoxy|decal|oud|attar|perfume oil|fragrance oil|essential oil|mct oil|lip therapy|petroleum jelly|vaseline)\b/i,
+    exclude: /\b(tea tree|tea bags? (?:holder|box)|coffee table|coffee maker|coffee machine|coffee spoons?|spoons?|forks?|knives|cutlery|milk frother|milk chocolate bar|gift cards?|vouchers?|cat food|dog food|pet food|kitten|puppy|pets?|stickers?|epoxy|decal|oud|attar|perfume oil|fragrance oil|essential oil|body oils?|hair oils?|mct oil|lip therapy|petroleum jelly|vaseline)\b/i,
   },
 ];
 

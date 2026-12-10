@@ -41,6 +41,10 @@ export interface StoreDecision {
   /** True when the answer is the store's tree default for an unmapped leaf
    *  rather than a matched leaf; a brand aisle or title may then decide. */
   fromDefault: boolean;
+  /** True when the store's whole tree is one department: an unmapped leaf
+   *  keeps that department against a *weak* title class, but a strong class
+   *  still vetoes it. */
+  strongDefault?: boolean;
 }
 
 interface StoreRule {
@@ -245,9 +249,9 @@ const STORE_MAPS: Readonly<Record<string, StoreMap>> = {
       rule("electronics-accessories", /\b(power strips?|surge protectors?|extension leads?|batter(?:y|ies)|smart plugs?|doorbells?)\b/),
       rule("tools-diy", /\b(tools?|hardware|power tools?|hand tools?|drills?|saws?|wrenches?|screwdriv|hammer|plumb|paint|paints?|painters?|spray paints?|paint\+primer|sockets?|socket sets?|ratchets?|garden|outdoor|patio|grill|barbecue|automotive|car care|fuel|leather|electrical|building materials?|safety|nails?|screws?|bolts?|brads?|tubes?|pipes?|rods?|padlocks?|locks?|hooks?|crimpers?|strippers?|cutters?|drivers?|nut drivers?)\b/),
       rule("kitchen-dining", /\b(kitchen|cookware|tableware|bakeware|food storage|containers?|bowls?|plates?|mugs?|glassware|cutlery|dinnerware|tea|coffee|mills?|pepper mills?|salt mills?|grinders?)\b/),
-      rule("storage", /\b(storage|organis|organiz|box(?:es)?|baskets?|shelv)\b/),
+      rule("storage", /\b(storage|organis|organiz|box(?:es)?|baskets?|shelv(?:es|ing)?)\b/),
       rule("home-decor", /\b(decor|rugs?|mirrors?|vases?|candles?|frames?)\b/),
-      rule("household", /\b(floor polish|floor wax|floor cleaner|cleaners?|cleaning|degreasers?|detergents?|stain removers?|fabric softeners?|brooms?|mops?|mop refills?|dusters?|dust pans?|sponges?|cloth)\b/),
+      rule("household", /\b(floor polish|floor wax|floor cleaner|cleaners?|cleaning|degreasers?|detergents?|stain removers?|fabric softeners?|brooms?|mops?|mop refills?|trash bags?|recycling bags?|squeegees?|dusters?|dust pans?|sponges?|cloth)\b/),
       rule("sports", /\b(camping|tents?|camp shower|sleeping bags?|swimming pools?|pool sets?|pools?|water slides?|inflatables?|ball pits?|play pools?|play houses?)\b/),
       rule("home", HOME_WORDS),
     ],
@@ -480,7 +484,7 @@ const STORE_MAPS: Readonly<Record<string, StoreMap>> = {
       rule("makeup", /\b(nail care|nails?|nail polish|nail enamel|cuticle)\b/),
       rule("shoes", /\b(shoes?|sneakers?|sandals?|slides?|boots?|heels?|flats?|footwear|lace ?ups?|oxfords?|brogues?|slippers?|clogs?)\b/),
       rule("bags", /\b(bags?|handbags?|purses?|backpacks?|clutches?|card ?holders?|wallets?|portfolios?|key ?rings?|keychains?|satchels?)\b/),
-      rule("kitchen-dining", /\b(mugs?|cups?|tumblers?|glassware|tableware|dinnerware|drinking sets?|drinkware|forks?|spoons?|cutlery|flatware|bottles?|flasks?|kitchen|salad spinners?|scales?|utensils?)\b/),
+      rule("kitchen-dining", /\b(mugs?|cups?|tumblers?|glassware|tableware|dinnerware|drinking sets?|drinkware|forks?|spoons?|cutlery|flatware|bottles?|flasks?|kitchen|salad spinners?|scales?|utensils?|bowls?)\b/),
       rule("phones", /\b(screen protectors?|screen guards?|tempered glass)\b/),
       rule("watches-jewellery", /\b(analogue|watches?|watch)\b/),
       rule("stationery-books", /\b(pens?|pencils?|markers?|notebooks?)\b/),
@@ -756,6 +760,7 @@ const PATH_TABLE: Readonly<Record<string, Readonly<Record<string, string>>>> = {
     "outdoor camping": "broad",
     "first aid kit wound care": "medical-devices",
     "hygiene essentials": "broad",
+    "home center": "broad",
     pharmacy: "broad",
   },
   lulu: {
@@ -767,6 +772,7 @@ const PATH_TABLE: Readonly<Record<string, Readonly<Record<string, string>>>> = {
     "pc accessories": "electronics-accessories",
     "health personal care": "broad",
     household: "broad",
+    "rice cooker": "kitchen-appliances",
   },
   boutiqaat: {
     "bottles accessories": "kitchen-dining",
@@ -806,6 +812,9 @@ const PATH_TABLE: Readonly<Record<string, Readonly<Record<string, string>>>> = {
     "hair straighteners flat irons": "hair",
     "small appliances": "appliances",
     swimwear: "fashion-women",
+    cables: "electronics-accessories",
+    "shopper totes": "bags",
+    "power banks": "phones",
   },
   "sultan-center": {
     "shower bath": "personal-care",
@@ -1018,6 +1027,9 @@ export function storeDecision(
   }
   if (/\b(manicure|pedicure|mani|pedi)\b/.test(text)) {
     return decisionFor("personal-care", false);
+  }
+  if (/\b(magazine files?|document files?|paper files?)\b/.test(text)) {
+    return decisionFor("stationery-books", false);
   }
   if (/\b(files?|mill files?|rasps?)\b/.test(text)) {
     return decisionFor("tools-diy", false);
