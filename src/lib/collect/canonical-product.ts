@@ -419,10 +419,12 @@ const CAPACITY_UNITS = new Map([
   ["l", "l"], ["litre", "l"], ["litres", "l"], ["liter", "l"], ["liters", "l"],
   ["ltr", "l"], ["ltrs", "l"], ["ml", "ml"], ["kg", "kg"], ["kgs", "kg"],
   ["cft", "cft"], ["btu", "btu"], ["ton", "ton"], ["tons", "ton"],
+  // REEA-1890 — fan airflow: 262 CFM is not the 318 CFM sibling.
+  ["cfm", "cfm"],
 ]);
 
 /** A joined capacity token, carried by the capacity slot and never identity. */
-const CAPACITY_TOKEN_RE = /^\d+(?:\.\d+)?(?:l|ml|kg|cft|btu|ton)$/;
+const CAPACITY_TOKEN_RE = /^\d+(?:\.\d+)?(?:l|ml|kg|cft|btu|ton|cfm)$/;
 
 /** Numeric size of a storage token, so the largest stated figure wins. */
 function storageAmount(token: string): number {
@@ -664,7 +666,7 @@ function modelNumberOf(title: string): string {
  *  agree while 5 kg and 7 kg never do. Only appliance/pack capacities are
  *  read here; GB/TB storage already has its own slot. */
 const CAPACITY_RE =
-  /(\d+(?:\.\d+)?)\s*(c\.?\s*f\.?\s*t?\.?|cu\.?\s*ft\.?|litres?|liters?|ltrs?|لتر|ليتر|l|kgs?|كيلوغرام|كجم|كغ|كيلو|ml|ملل|مل|metres?|meters?|meter|metre|m|btu|وحدة|وحده|tons?|ton|طن|grams?|غرام|جرام)(?![a-zء-ي2²])/g;
+  /(\d+(?:\.\d+)?)\s*(c\.?\s*f\.?\s*t?\.?|cu\.?\s*ft\.?|cfm|litres?|liters?|ltrs?|لتر|ليتر|l|kgs?|كيلوغرام|كجم|كغ|كيلو|ml|ملل|مل|metres?|meters?|meter|metre|m|btu|وحدة|وحده|tons?|ton|طن|grams?|غرام|جرام)(?![a-zء-ي2²])/g;
 
 /** REEA-1784 — a pack multiplier in front of a size ("2 x 200 ml", "3x500g",
  *  "Pack of 2 200ml"). Pack count is identity: a 200 ml jar and a 2 × 200 ml
@@ -685,14 +687,15 @@ function capacityOf(title: string): string {
   // ("2 in 1 3 kg" is a 3 kg pack, not 1.3 kg), and neither is a figure glued
   // to a model token ("HM4125-B5 4L" is 4 L, not 5.4 L).
   const normalized = lower.replace(
-    /(?<!in\s)(?<!x\s)(?<!of\s)(?<![a-z])(\d+)\s+(\d{1,2})\s*(cft|l|kg|ml|btu|ton|لتر|ليتر|ملل|مل|كجم|كغ|كيلو|طن|وحدة|وحده)(?![a-zء-ي])/g,
+    /(?<!in\s)(?<!x\s)(?<!of\s)(?<![a-z])(\d+)\s+(\d{1,2})\s*(cft|cfm|l|kg|ml|btu|ton|لتر|ليتر|ملل|مل|كجم|كغ|كيلو|طن|وحدة|وحده)(?![a-zء-ي])/g,
     "$1.$2 $3",
   );
   const found = new Set<string>();
   for (const match of normalized.matchAll(CAPACITY_RE)) {
     const rawUnit = match[2].replace(/[.\s]/g, "");
     const unit =
-      rawUnit.startsWith("c") && rawUnit.includes("f") ? "cft"
+      rawUnit === "cfm" ? "cfm"
+      : rawUnit.startsWith("c") && rawUnit.includes("f") ? "cft"
       : /^(?:litres?|liters?|ltrs?|l|لتر|ليتر)$/.test(rawUnit) ? "l"
       : /^(?:kgs?|كيلوغرام|كجم|كغ|كيلو)$/.test(rawUnit) ? "kg"
       : /^(?:ml|ملل|مل)$/.test(rawUnit) ? "ml"
