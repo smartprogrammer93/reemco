@@ -150,8 +150,8 @@ const TITLE_RULES: readonly TitleRule[] = [
     // because the word "women" is in the title, and a backpack is a bag even
     // when its licensed name says "PJ Masks".
     slug: "fashion",
-    pattern: /\b(clothing|clothes|apparel|garments?|dress(?:es)?|skirts?|blouses?|abayas?|jalabiyas?|thobes?|dishdashas?|kaftans?|scarves?|hijabs?|shawls?|shirts?|t-shirts?|tshirts?|tops?|pants?|trousers?|jeans|shorts?|jackets?|coats?|sweaters?|knitwear|hoodies?|sweatshirts?|cardigans?|leggings?|socks?|tights?|hosiery|underwear|boxers?|briefs?|lingerie|swimwear|sportswear|bras?|sports bras?|jerseys?|polo shirts?|shoes?|sneakers?|trainers?|heels?|flats?|loafers?|boots?|sandals?|slippers?|flip flops?|espadrilles?|pumps?|mules?|wedges?|ballerinas?|brogues?|oxfords?|handbags?|purses?|clutches?|totes?|backpacks?|rucksacks?|duffels?|messenger bags?|laptop bags?|laptop sleeves?|laptop cases?|luggage|suitcases?|hard trolleys?|trollys?|trollies?|wallets?|jewellery|jewelry|earrings?|necklaces?|bracelets?|rings?)\b|حقيبة|حذاء/i,
-    exclude: /\b(table ?tops?|table top|cook ?tops?|cooktop|desktop|mountains?|ring ?lights?|boxing ring|pump sprays?|water pumps?|air pumps?|fuel pumps?|baby pants?|diaper pants?|nappy pants?|instant dry pants?|dry pants?|training pants?|baby wipes|diapers?|nappies|shampoos?|detergents?|laundry|fabric conditioners?)\b/i,
+    pattern: /\b(clothing|clothes|apparel|garments?|dress(?:es)?|skirts?|blouses?|abayas?|jalabiyas?|thobes?|dishdashas?|kaftans?|scarves?|hijabs?|shawls?|shirts?|t-shirts?|tshirts?|tops?|pants?|trousers?|jeans|shorts?|jackets?|coats?|sweaters?|knitwear|hoodies?|sweatshirts?|cardigans?|leggings?|socks?|tights?|hosiery|underwear|boxers?|briefs?|lingerie|swimwear|swimsuit|swim shorts?|beachwear|sportswear|bras?|sports bras?|jerseys?|polo shirts?|shoes?|sneakers?|trainers?|heels?|flats?|loafers?|boots?|sandals?|slippers?|flip flops?|espadrilles?|pumps?|mules?|wedges?|ballerinas?|brogues?|oxfords?|handbags?|purses?|clutches?|totes?|backpacks?|rucksacks?|duffels?|messenger bags?|laptop bags?|laptop sleeves?|laptop cases?|luggage|suitcases?|hard trolleys?|trollys?|trollies?|wallets?|jewellery|jewelry|earrings?|necklaces?|bracelets?|rings?|bangles?|belts?)\b|حقيبة|حذاء/i,
+    exclude: /\b(table ?tops?|table top|cook ?tops?|cooktop|desktop|mountains?|ring ?lights?|boxing ring|pump sprays?|water pumps?|air pumps?|fuel pumps?|inflation pumps?|baby pants?|diaper pants?|nappy pants?|instant dry pants?|dry pants?|training pants?|baby wipes|diapers?|nappies|shampoos?|detergents?|laundry|fabric conditioners?)\b/i,
   },
   {
     // Toys, baby gear, sports, stationery and pets are one department; pets
@@ -160,7 +160,7 @@ const TITLE_RULES: readonly TitleRule[] = [
     pattern: /\b(pet food|cat food|dog food|cat litter|pet supplies?|pet care|pet health|aquarium|fish food|whiskas|felix|purina|fancy feast|sheba|pedigree|royal canin|kitten|puppy|dog|cat|bird)\b|مستلزمات الحيوانات/i,
     exclude: /\b(cat ?[5-8]|category|catalog|concatenat|hot ?dog|lego|bricks?|building blocks?|puzzles?|plush|dolls?|action figures?|stickers?|epoxy|decal)\b/i,
   },
-  { slug: "toys-games", pattern: /\b(lego|nerf|dolls?|puzzles?|board games?|action figures?|figures?|plush|soft toys?|toys?|barbie|funko|playmobil|hot wheels|die ?cast|pull ?back|toy cars?|vehicles?|flags?|blasters?|building blocks?|play sets?|guns?|soft bullets?|dart guns?|balloons?|ride ?on|ride-on|role ?play|melissa (&|and) doug|pretend play|wooden toys?|toy kitchen|make-a-cake)\b/i },
+  { slug: "toys-games", pattern: /\b(lego|nerf|dolls?|puzzles?|board games?|action figures?|figures?|plush|soft toys?|toys?|barbie|funko|playmobil|hot wheels|die ?cast|pull ?back|toy cars?|vehicles?|flags?|inflation pumps?|air pumps?|ball pits?|play pools?|blasters?|building blocks?|play sets?|guns?|soft bullets?|dart guns?|balloons?|ride ?on|ride-on|role ?play|melissa (&|and) doug|pretend play|wooden toys?|toy kitchen|make-a-cake)\b/i },
   { slug: "baby-gear", pattern: /\b(strollers?|pushchairs?|car seats?|high chairs?|baby monitors?|baby gear|nursery|playpens?|baby carriers?)\b/i },
   { slug: "sports", pattern: /\b(dumbbells?|yoga mats?|treadmills?|exercise bikes?|bikes?|bicycles?|elliptical|fitness|gym|footballs?|basketballs?|volleyballs?|rackets?|swimming goggles?|sports?)\b/i, exclude: /\b(sport caps?|sports? ?caps?|sport ?bottles?|sports? ?drinks?|chocolate|chocolates?|snacks?|detergents?|washing powders?|fabric softeners?|laundry|dish soap|dishwashing)\b/i },
   { slug: "stationery-books", pattern: /\b(stationery|pens?|pencils?|notebooks?|notepads?|journals?|planners?|markers?|crayons?|erasers?|sharpeners?|rulers?|sticky notes?|calculators?|papers?|sheet protectors?|binders?|ring binders?|books?|magazines?|activities?|activity books?)\b/i, exclude: /\b(toilet paper|kitchen roll|tissue paper|paper towels?|wrapping paper|brow pencils?|lip pencils?|lip liners?|eye pencils?|eyeliner pencils?|pencil liners?|pencil brushes?)\b/i },
@@ -200,7 +200,7 @@ const TITLE_RULES: readonly TitleRule[] = [
   },
   {
     slug: "electronics-accessories",
-    pattern: /\b(toner cartridges?|ink cartridges?|ink|printers?|print supplies?|power stations?|solar panels?|solar generators?|portable power|wi-?fi|mesh|extenders?|routers?|modems?|batter(?:y|ies))\b/i,
+    pattern: /\b(toner\s?cartridges?|ink\s?cartridges?|ink|inkjet|laserjet|printers?|print supplies?|power stations?|solar panels?|solar generators?|portable power|wi-?fi|mesh|extenders?|routers?|modems?|batter(?:y|ies)|wan|lan)\b/i,
   },
   {
     slug: "home",

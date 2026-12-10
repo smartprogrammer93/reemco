@@ -1578,3 +1578,43 @@ describe("Classification v6 — the fresh v55 read's store-leaf misses (2026-12-
     }
   });
 });
+
+describe("Classification v7 — the CEO's live v56 review (2026-12-10)", () => {
+  const decide = (title: string, retailer: string | null, sourceCategory: string | null) => {
+    const result = enrich({ title, retailerSlug: retailer, retailerName: retailer, sourceCategory, brandField: null, gtin: null });
+    return departmentOf(result.category);
+  };
+
+  it("lands the live v44 rows and the catch-all misses in their department", () => {
+    const cases: [string, string | null, string | null, string][] = [
+      // The two live v44 spot-check rows that were still wrong.
+      ["Masterplug Ben2 8-Gang Extension Lead", "xcite", "power-strips-surge-protectors", "electronics"],
+      ["Bestway Inflation Pump 37cm", "xcite", "outdoor-play", "toys"],
+      // Laptops: the router and the HP ink that the HP filter showed.
+      ["Asus RT-BE58U 4K-QAM, Mlo, AI Detection 2.5G WAN/LAN port", "xcite", "laptops", "electronics"],
+      ["Asus RT-BE58U 4K-QAM, Mlo, AI Detection 2.5G WAN/LAN port", "jarir-kw", "laptops", "electronics"],
+      ["HP 650 Inkjet Cartridge, Tri-colour (Cyan;Magenta;Yellow)", "jarir-kw", "office-supplies", "electronics"],
+      ["HP 216A Black LaserJet TonerCartridge", "best", "it", "electronics"],
+      // The swimwear that fell to Grocery/snacks.
+      ["Swim Shorts - Sweet Home", "boutiqaat", "swimwear", "fashion"],
+      // The ACE home fallback: tools and kitchen leaves.
+      ["Craftsman 15 Mm X 3/8 In. Drive Metric 6 Point Shallow Socket 1 Pc", "ace-hardware", "sockets", "home-furniture"],
+      ["Rust-Oleum Painter'S Touch 2X Ultra Cover Flat White Paint+Primer Spray Paint 12", "ace-hardware", "general-purpose-spray-paints", "home-furniture"],
+      ["Norpro Pepper Mill", "ace-hardware", "mills", "home-furniture"],
+      ["Bestway Ball Pit", "ace-hardware", "outdoor-play", "toys"],
+      // The Boutiqaat beauty fallback: fashion and electronics leaves.
+      ["Bangle", "boutiqaat", "bangles", "fashion"],
+      ["Loafers", "boutiqaat", "loafers", "fashion"],
+      ["Belt", "boutiqaat", "belts", "fashion"],
+      ["TravelGo Adapter", "boutiqaat", "adapters", "electronics"],
+      ["35W Fast Charger", "boutiqaat", "chargers", "electronics"],
+      ["Bathrobe - Green", "boutiqaat", "robes", "fashion"],
+      // The electronics-accessories fallback: bags and art supplies.
+      ["Naturehike Camping Equipment Storage Bag 19.3L", "taw9eel", "outdoor-camping", "fashion"],
+      ["Roco Acrylic Colour", "jarir-kw", "arts-crafts", "toys"],
+    ];
+    for (const [title, retailer, path, expected] of cases) {
+      expect(`${title} -> ${decide(title, retailer, path)}`).toBe(`${title} -> ${expected}`);
+    }
+  });
+});
