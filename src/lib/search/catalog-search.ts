@@ -162,6 +162,9 @@ export interface CatalogSearchProduct {
   headNoun: "same" | "modifier" | "none";
   /** 2 = the title IS the queried product type, 1 = unknown, 0 = modifier. */
   headNounRank: number;
+  /** 2 = the title carries the query's model phrase/identity, 1 = same head
+   *  noun only, 0 = neither. This is the "named product first" rank. */
+  namedProductRank: number;
   /** The listing's own condition: new single, used, refurbished or bundle. */
   listingKind: ListingKind;
   /** 0 = new single, 1 = used/refurbished, 2 = bundle (the shelf order). */
@@ -689,6 +692,12 @@ async function rankAttempt(
     // category that classification is still correcting.
     const headNoun = headNounRelationFor(queryHead, row.display_title, row.title_ar);
     const listingKind = listingKindOf(row.title_en, row.title_ar, row.bundle);
+    // The title that carries the query's own model phrase/identity is the
+    // product the shopper named ("iphone 13" before an iPhone 17, even when
+    // the iPhone 13 is refurbished). This rank sits above the listing
+    // condition, so a new but different model cannot outrank it.
+    const phraseHit = phraseMatch(attempt.query, row.title_en);
+    const namedProductRank = exactModel || phraseHit ? 2 : headNoun === "same" ? 1 : 0;
     const relevance = relevanceOf({
       ftsRank: asNumber(row.fts_rank),
       trgmSim: asNumber(row.trgm_sim),
@@ -701,7 +710,7 @@ async function rankAttempt(
       storeCount,
       offerCount: mappedOffers.length,
       popularity: asNumber(row.popularity),
-      phraseHit: phraseMatch(attempt.query, row.title_en),
+      phraseHit,
       headNoun,
       listingKind,
     }) + (consoleQuery && /\bconsole\b/i.test(row.title_en) ? 4 : 0);
@@ -729,6 +738,7 @@ async function rankAttempt(
       isAccessory: accessory,
       headNoun,
       headNounRank: headNounRankOf(headNoun),
+      namedProductRank,
       listingKind,
       listingRank: listingRankOf(listingKind),
       scope,
