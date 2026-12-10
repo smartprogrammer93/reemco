@@ -26,6 +26,7 @@ import { productCountPhrase, storeCountPhrase } from "@/lib/count-nouns";
 import { resolveRequestLocale } from "@/lib/i18n-server";
 import { localeAlternates, localeHref } from "@/lib/locale-url";
 import { siteOrigin } from "@/lib/site-origin";
+import { buildBrandShareCard, shareCardMetadata } from "@/lib/social-card";
 import "../../globals.css";
 
 /**
@@ -56,10 +57,23 @@ export async function generateMetadata({
     origin: siteOrigin(),
     path: `/d/${slug}`,
   });
+  const description = departmentBlurb(slug, locale);
+  // A branded card: mark + tagline + the department and its blurb. No second
+  // catalog read here (the review measured one adding seconds to TTFB).
+  const card = buildBrandShareCard({
+    surface: "department",
+    locale,
+    origin: siteOrigin(),
+    canonicalUrl: alternates.canonical,
+    name,
+    description,
+    line: description,
+  });
   return {
     title: `${departmentText(copy.title, { name })} | ${locale === "ar" ? "ريمكو" : "Reemco"}`,
-    description: departmentBlurb(slug, locale),
+    description,
     alternates: { canonical: alternates.canonical, languages: alternates.languages },
+    ...shareCardMetadata(card),
   };
 }
 

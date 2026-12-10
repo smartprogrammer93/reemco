@@ -13,9 +13,8 @@ import { HowItWorks } from "@/components/home/HowItWorks";
 import { getStrings } from "@/lib/i18n";
 import { resolveRequestLocale } from "@/lib/i18n-server";
 import { localeAlternates } from "@/lib/locale-url";
-import { HOME_MARKET } from "@/lib/market";
 import { carriedProbe } from "@/lib/probe-carry";
-import { buildShareCard, shareCardMetadata } from "@/lib/social-card";
+import { buildBrandShareCard, shareCardMetadata } from "@/lib/social-card";
 import { siteOrigin } from "@/lib/site-origin";
 // The home body is pure design-system utilities, so this route ships only the
 // app sheet. Every shared header/footer class lives in globals.css; the legacy
@@ -44,17 +43,16 @@ export async function generateMetadata(): Promise<Metadata> {
   const t = getStrings(locale);
   const origin = siteOrigin();
   const alternates = localeAlternates({ locale, origin, path: "/" });
-  const card = buildShareCard({
+  // A branded card: the mark, the tagline and the home title. No price is
+  // asserted (the shell has collected nothing yet) and no "live" claim is
+  // made — prices are checked at each store on a schedule.
+  const card = buildBrandShareCard({
     surface: "home",
     locale,
     origin,
     canonicalUrl: alternates.canonical,
     name: t.homeTitle,
-    offers: [],
-    coupons: [],
-    scope: HOME_MARKET,
-    nowMs: Date.now(),
-    requireStamp: true,
+    description: t.homeDescription,
   });
   return {
     title: t.homeTitle,

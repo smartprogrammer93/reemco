@@ -8,7 +8,7 @@
  * malformed parameter degrades to the honest pending card rather than a 500).
  */
 import type { NextRequest } from "next/server";
-import { renderShareCardPng } from "@/lib/og-image";
+import { renderShareCardPng, type OgSurface } from "@/lib/og-image";
 
 export const runtime = "nodejs";
 // Query-driven per-request render: never prerendered at build.
@@ -20,21 +20,28 @@ function readNumber(raw: string | null): number | null {
   return Number.isFinite(n) ? n : null;
 }
 
-function readSurface(
-  raw: string | null,
-): "product" | "category" | "home" | "results" {
-  // REEA-1398 — the query-results head reuses this route; `results` is a
-  // label/diagnostics value only (the layout is shared by every surface).
-  if (raw === "category" || raw === "home" || raw === "results") return raw;
-  return "product";
+const SURFACES: readonly OgSurface[] = [
+  "product",
+  "results",
+  "category",
+  "department",
+  "store",
+  "home",
+];
+
+function readSurface(raw: string | null): OgSurface {
+  // The browse and brand surfaces render the mark + tagline card; product and
+  // results render the price card. An unknown value is a product card.
+  return SURFACES.find((surface) => surface === raw) ?? "product";
 }
 
 export async function GET(req: NextRequest) {
   const params = req.nextUrl.searchParams;
   const lang = params.get("lang") === "ar" ? "ar" : "en";
   const surface = readSurface(params.get("s"));
-  // Retailer names are short; cap so a hostile query cannot bloat the render.
+  // Page names are short; cap so a hostile query cannot bloat the render.
   const name = (params.get("name") ?? "Reemco").slice(0, 160);
+  const line = params.get("line")?.slice(0, 160) ?? undefined;
   const price = readNumber(params.get("price"));
   const curRaw = (params.get("cur") ?? "KWD").trim().toUpperCase();
   const currency = /^[A-Z]{3}$/.test(curRaw) ? curRaw : "KWD";
@@ -53,6 +60,7 @@ export async function GET(req: NextRequest) {
     lang,
     surface,
     name,
+    line,
     price: price !== null && price > 0 ? price : null,
     currency,
     min,
