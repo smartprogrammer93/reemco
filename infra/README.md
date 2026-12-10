@@ -97,8 +97,9 @@ switch, not a stop-then-start:
 3. Refuse to touch the proxy until that slot answers 200 on `/__commit.txt`
    (the exact tag) **and** on the home page on its own port
    (`READY_TIMEOUT`, default 180 s). A slot that cannot answer never receives
-   traffic. The full health walk runs in step 5 (verify.sh) and still
-   auto-rolls-back on failure.
+   traffic. The full funnel walk runs in step 5 (verify.sh) against the
+   active slot's loopback `/api/health/deep` and still auto-rolls-back on
+   failure.
 4. Switch Caddy with `docker exec -e REEMCO_APP_UPSTREAM=<slot>:3000 … caddy
    reload`. The Caddyfile reads that placeholder; Caddy validates and keeps the
    running config on error, so a failed reload leaves the old slot serving.
@@ -282,7 +283,8 @@ the `bot/scoreboard` branch, and a lane lands it with `scripts/push-main.sh`.
 4. On-host build of the pinned commit tag.
 5. Deploy of the pinned tag — `deploy.sh` auto-rolls-back if its on-box verify
    fails. Readiness is the exact `/__commit.txt` stamp plus the home page; the
-   full health walk is part of verify.sh.
+   full funnel walk is part of verify.sh, on the active slot's loopback
+   `/api/health/deep` (loopback-only, so outside traffic cannot 503 the gate).
 6. Public-surface verification — served `/__commit.txt` must equal the intended
    SHA, all four security headers must be present, and `X-Powered-By` must be
    absent. The CSP must carry a per-request nonce plus `'strict-dynamic'` and no

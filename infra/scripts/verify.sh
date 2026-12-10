@@ -2,12 +2,15 @@
 # REEA-1044 — post-deploy verification gate. A deploy is only "done" when this
 # passes. A rollback is verified by the exact same checks (no special path).
 #
-#   /opt/reemco/scripts/verify.sh --tag <sha> [--base https://host]
+#   /opt/reemco/scripts/verify.sh --tag <sha> [--base https://host] [--app-base http://127.0.0.1:PORT]
 #
 # Checks, in order:
 #   1. /__commit.txt equals the tag that was deployed (artifact identity)
 #   2. the four security headers the Vercel pipeline asserts are present
-#   3. /api/health answers 200 through the proxy
+#   3. /api/health answers 200 through the proxy (cheap liveness + build stamp),
+#      and /api/health/deep — the funnel walk — answers 200 on the ACTIVE slot's
+#      loopback port. The deep check is loopback-only, so outside traffic can
+#      never drive the deploy gate to 503 (review 7 B-N2).
 #   4. container hardening on the running stack (REEA-1061): non-root redis and
 #      proxy, cap_drop ALL, read-only rootfs, pinned image digests, segmented
 #      networks; plus the enforced ingress surface (REEA-1087 F9): the published
@@ -25,10 +28,12 @@ set -uo pipefail
 
 TAG=""
 BASE=""
+APP_BASE=""
 while [ $# -gt 0 ]; do
   case "$1" in
     --tag) TAG="${2:-}"; shift 2 ;;
     --base) BASE="${2:-}"; shift 2 ;;
+    --app-base) APP_BASE="${2:-}"; shift 2 ;;
     *) echo "verify.sh: unknown argument $1" >&2; exit 2 ;;
   esac
 done
@@ -45,7 +50,19 @@ esac
 BASE="${BASE%/}"
 
 fail() { echo "VERIFY FAILED: $*" >&2; exit 1; }
-echo "verifying $BASE"
+
+# The deep funnel check runs on the ACTIVE slot's loopback port, which only the
+# host can reach. deploy.sh passes --app-base with the slot it just switched to;
+# a manual run derives it from the deploy state instead.
+if [ -z "$APP_BASE" ] && [ -f /etc/reemco/image-tag.env ]; then
+  ACTIVE_SLOT=$(sed -n 's/^REEMCO_ACTIVE_SLOT=//p' /etc/reemco/image-tag.env | tail -1)
+  case "$ACTIVE_SLOT" in
+    app_green) APP_BASE="http://127.0.0.1:3001" ;;
+    app) APP_BASE="http://127.0.0.1:3000" ;;
+  esac
+fi
+[ -n "$APP_BASE" ] || fail "no --app-base and no REEMCO_ACTIVE_SLOT: the deep funnel check needs host loopback"
+echo "verifying $BASE (deep funnel on $APP_BASE)"
 
 # 1. Artifact identity. Retry briefly: Caddy may still be warming the upstream.
 SERVED=""
@@ -92,36 +109,53 @@ printf '%s\n' "$HEADERS" | grep -iq "^via:" && fail "Via leaked"
 printf '%s\n' "$HEADERS" | grep -iq "^x-powered-by:" && fail "X-Powered-By leaked"
 echo "security headers OK (4/4), CSP nonce + strict-dynamic, no Via leak, X-Powered-By absent"
 
-# 3. Health through the proxy — proves Caddy→app routing, not just loopback.
-# REEA-1044: this endpoint walks the live shopper funnel (home → results →
-# product against real retailer adapters), so a single sample is not a stable
-# gate: a cold walk legitimately takes ~20-26 s and one transient adapter
-# error returns 503. Retry with a generous per-attempt timeout instead of
-# failing the deploy on the first flake; a genuinely dead origin still fails
-# every attempt. The gate is "eventually healthy", not "healthy on one sample".
-HEALTH_OK=0
+# 3a. Cheap public liveness through the proxy — proves Caddy→app routing and the
+# build stamp without paying for a funnel walk. The answer is static, so a
+# single sample plus a couple of retries is enough (Caddy may still be warming
+# the upstream right after the switch).
+PUBLIC_OK=0
+for attempt in 1 2 3; do
+  CODE=$(curl -s -o /tmp/reemco-health-public.json -w '%{http_code}' -m 15 "$BASE/api/health" || echo 000)
+  if [ "$CODE" = "200" ]; then PUBLIC_OK=1; break; fi
+  echo "public health attempt $attempt/3 returned $CODE — retrying in 5s"
+  sleep 5
+done
+[ "$PUBLIC_OK" = "1" ] || fail "/api/health never returned 200 (last: $CODE)"
+echo "public health OK: 200"
+
+# 3b. The funnel walk on the ACTIVE slot's loopback port. This is the real
+# deploy gate: home → results → product against the app's own origin. It is
+# loopback-only, so outside traffic cannot drain its bucket or turn it into a
+# 503. A cold walk legitimately takes ~20-26 s and one transient adapter error
+# returns 503, so retry with a generous per-attempt timeout; a genuinely dead
+# origin still fails every attempt. The gate is "eventually healthy", not
+# "healthy on one sample".
+DEEP_OK=0
 for attempt in 1 2 3 4 5; do
-  CODE=$(curl -s -o /tmp/reemco-health.json -w '%{http_code}' -m 45 "$BASE/api/health" || echo 000)
-  if [ "$CODE" = "200" ]; then HEALTH_OK=1; break; fi
-  echo "health attempt $attempt/5 returned $CODE — retrying in 15s"
+  CODE=$(curl -s -o /tmp/reemco-health-deep.json -w '%{http_code}' -m 45 "$APP_BASE/api/health/deep" || echo 000)
+  if [ "$CODE" = "200" ]; then DEEP_OK=1; break; fi
+  echo "deep funnel attempt $attempt/5 returned $CODE — retrying in 15s"
   sleep 15
 done
-[ "$HEALTH_OK" = "1" ] || fail "/api/health never returned 200 (last: $CODE)"
-echo "health OK: 200"
+[ "$DEEP_OK" = "1" ] || fail "/api/health/deep never returned 200 (last: $CODE)"
+echo "deep funnel OK: 200"
 
-# 3b. REEA-1262 (AC-5) — the artifact identity must agree across both stamps.
-# /__commit.txt is the shipped static file; /api/health.build resolves the same
-# file, so a disagreement means the proxy is answering from a different build
-# than the one the stamp advertises (e.g. a half-applied slot switch). Compare
-# the health build to the deployed tag; skip only when no --tag was given.
+# 3c. REEA-1262 (AC-5) — the artifact identity must agree across both stamps.
+# /__commit.txt is the shipped static file; the health bodies resolve the same
+# file, so a disagreement means the proxy or slot is answering from a different
+# build than the one the stamp advertises (e.g. a half-applied slot switch).
+# Compare both health builds to the deployed tag; skip only when no --tag was
+# given.
 if [ -n "$TAG" ]; then
-  BUILD=$(jq -r '.build // empty' /tmp/reemco-health.json 2>/dev/null || true)
-  [ -n "$BUILD" ] || fail "/api/health returned no build field (REEA-1262 AC-5)"
-  case "$TAG" in
-    "$BUILD"*) : ;;
-    *) fail "/api/health build '$BUILD' does not match deployed tag '$TAG' (REEA-1262 AC-5)" ;;
-  esac
-  echo "health build agrees with the deployed tag: $BUILD"
+  for name in public deep; do
+    BUILD=$(jq -r '.build // empty' "/tmp/reemco-health-${name}.json" 2>/dev/null || true)
+    [ -n "$BUILD" ] || fail "/api/health/${name} returned no build field (REEA-1262 AC-5)"
+    case "$TAG" in
+      "$BUILD"*) : ;;
+      *) fail "/api/health/${name} build '$BUILD' does not match deployed tag '$TAG' (REEA-1262 AC-5)" ;;
+    esac
+    echo "${name} health build agrees with the deployed tag: $BUILD"
+  done
 fi
 
 # 4. Container hardening (REEA-1061). The compose file is only a declaration;

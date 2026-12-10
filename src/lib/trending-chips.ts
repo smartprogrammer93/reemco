@@ -12,11 +12,12 @@
  * count descending, case-folded name ascending).
  *
  * Stability (AC2): the chip set is baked once per hour into a per-instance
- * memory memo — the same lifecycle as the health verdict in
- * app/api/health/route.ts and the per-instance memos in lib/query-cache.ts.
- * Repeated loads inside the hour render the identical set; the hourly Vercel
- * cron GET of /api/health calls invalidateTrendingChips(), so a warm instance
- * re-bakes on the hourly tick instead of waiting out the TTL.
+ * memory memo — the same lifecycle as the deep health verdict in
+ * app/api/health/deep/route.ts and the per-instance memos in
+ * lib/query-cache.ts. Repeated loads inside the hour render the identical set;
+ * the health timer's loopback GET of /api/health/deep calls
+ * invalidateTrendingChips(), so a warm instance re-bakes on the timer tick
+ * instead of waiting out the TTL.
  *
  * Degradation + fallback (AC3): a failed feed read, or fewer than
  * MIN_ELIGIBLE_QUERIES distinct eligible queries in the window (immature

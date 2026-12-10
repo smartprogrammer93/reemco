@@ -36,6 +36,20 @@ describe("REEA-1092 freshness-chip matcher", () => {
     expect(new RegExp(FRESH_CHIP_RE, "i").test("updated 2 mins ago")).toBe(true);
   });
 
+  it("matches the hour/day copy the catalog shelf actually renders", () => {
+    // localizedUpdatedFor renders "updated 1 hr ago" / "updated 2 days ago".
+    // A catalog whose newest offer is hours old is still valid (under 48 h),
+    // so the deploy gate must not read its honest chip as missing.
+    for (const copy of [
+      "170 products · 10 Kuwait stores · updated 1 hr ago",
+      "updated 23 hr ago",
+      "updated 1 day ago",
+      "updated 3 days ago",
+    ]) {
+      expect(new RegExp(FRESH_CHIP_RE, "i").test(copy), copy).toBe(true);
+    }
+  });
+
   it("matches the stale and unknown badges", () => {
     expect(new RegExp(FRESH_CHIP_ALT_RE, "i").test(en.staleSuffix)).toBe(true);
     expect(new RegExp(FRESH_CHIP_ALT_RE, "i").test(en.freshUnknown)).toBe(true);

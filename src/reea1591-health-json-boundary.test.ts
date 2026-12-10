@@ -14,7 +14,11 @@
  *    explicit `ok:false`, the build stamp, and a named failure — no funnel walk;
  *  - `?fault=throw` raises a real error, proving the route's catch converts an
  *    unexpected throw to the same JSON shape instead of an HTML page;
- *  - the healthy path is unchanged: 200 `{ok:true,build}`.
+ *  - the healthy path is 200 `{ok:true,build}` from module state, with no
+ *    funnel walk, no database read and no timer hooks (review 7 B-N2: the
+ *    public endpoint must be cheap and cannot be driven to fail a deploy).
+ *
+ * The deep funnel walk is pinned separately in src/app/api-health-verdict.test.ts.
  *
  * The edge half (both Caddy 5xx handlers answer JSON for `/api/*` and
  * `/__commit.txt`, preserving an upstream JSON body) is pinned in
@@ -23,34 +27,16 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { NextRequest } from "next/server";
 
-// The daily link-smoke / lane-health / zone-status passes ride `after()` behind
-// the response; they are not under test here.
-vi.mock("next/server", () => ({
-  after: () => {},
-}));
-
-process.env.REEMCO_HEALTH_ORIGIN = "http://health.test";
 // A plain local checkout has no shipped public/__commit.txt, so pin the stamp
 // through the runtime env the self-hosted image injects.
 process.env.REEMCO_COMMIT = "1591faultbeef";
 
 const { GET } = await import("@/app/api/health/route");
-const { resetRateLimiter } = await import("@/lib/rate-limit");
-
-const HOME_HTML = '<header class="sc-header">Reemco</header>';
-const PASS_RESULTS_HTML =
-  '<article class="result-card"><span class="freshness-chip">Updated just now</span>' +
-  '<a href="/product/sony-wh-1000xm5">Sony WH-1000XM5</a></article>';
-const PRODUCT_HTML = "<main>product page</main>";
 
 const fetchCalls: string[] = [];
 
 const stubFetch = vi.fn(async (input: RequestInfo | URL): Promise<Response> => {
-  const url = String(input);
-  fetchCalls.push(url);
-  if (url.endsWith("/")) return new Response(HOME_HTML, { status: 200 });
-  if (url.includes("/results")) return new Response(PASS_RESULTS_HTML, { status: 200 });
-  if (url.includes("/product/")) return new Response(PRODUCT_HTML, { status: 200 });
+  fetchCalls.push(String(input));
   return new Response("not found", { status: 404 });
 });
 
@@ -68,7 +54,6 @@ async function bodyOf(res: Response): Promise<Record<string, unknown>> {
 }
 
 beforeEach(() => {
-  resetRateLimiter();
   fetchCalls.length = 0;
   vi.restoreAllMocks();
   vi.stubGlobal("fetch", stubFetch);
@@ -105,7 +90,7 @@ describe("REEA-1591 GET /api/health failure path is JSON, never HTML", () => {
     expect(body.reason).toBe("fault-injection");
   });
 
-  it("the healthy path is unchanged: 200 {ok:true,build}", async () => {
+  it("the healthy path is cheap: 200 {ok:true,build} with no funnel walk", async () => {
     const res = await GET(healthReq());
     expect(res.status).toBe(200);
     const body = await bodyOf(res);
@@ -114,5 +99,8 @@ describe("REEA-1591 GET /api/health failure path is JSON, never HTML", () => {
     expect(String(body.build).length).toBeGreaterThan(0);
     // No fault field on the healthy body (the REEA-377 minimum shape).
     expect(Object.keys(body).sort()).toEqual(["build", "ok"]);
+    // Review 7 B-N2 — the public answer is module state only: no home/results/
+    // product walk, so an outside caller cannot amplify it or drive it to 503.
+    expect(fetchCalls).toHaveLength(0);
   });
 });

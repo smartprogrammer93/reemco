@@ -776,7 +776,7 @@ if [ "$RECONCILE" = "1" ]; then
       ;;
   esac
   reconcile_ledger "$ACTIVE_TAG" "$ACTIVE"
-  exec /opt/reemco/scripts/verify.sh --tag "$ACTIVE_TAG"
+  exec /opt/reemco/scripts/verify.sh --tag "$ACTIVE_TAG" --app-base "http://127.0.0.1:$(slot_port "$ACTIVE")"
 fi
 
 [ -n "$TAG" ] || die "--tag is required (the pinned 40-char commit sha)"
@@ -871,7 +871,7 @@ fi
 write_state "$NEW_BLUE" "$NEW_GREEN" "$TARGET"
 record_served "$TAG" "$TARGET" "served" "$ACTIVE_TAG"
 
-if /opt/reemco/scripts/verify.sh --tag "$TAG"; then
+if /opt/reemco/scripts/verify.sh --tag "$TAG" --app-base "http://127.0.0.1:$(slot_port "$TARGET")"; then
   log "deploy verified: $TAG on $TARGET"
   # REEA-1845 — apply compose-level infra changes (Postgres limits/tuning)
   # before touching the worker, so the worker restarts onto the new database.

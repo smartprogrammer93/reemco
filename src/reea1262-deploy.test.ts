@@ -59,6 +59,12 @@ describe("REEA-1262 zero-downtime deploy", () => {
     expect(deploy).toMatch(/slot_port\(\)/);
     const verify = readFileSync(path.join(repoRoot, "infra", "scripts", "verify.sh"), "utf8");
     expect(verify).toContain("/api/health");
+    // Review 7 B-N2 — the funnel walk is the loopback-only deep route, and the
+    // deploy passes the just-switched slot's loopback port so outside traffic
+    // cannot drive the gate to 503.
+    expect(verify).toContain("/api/health/deep");
+    expect(verify).toContain("--app-base");
+    expect(deploy).toContain('--app-base "http://127.0.0.1:$(slot_port "$TARGET")"');
   });
 
   it("leaves the old slot serving when the new one never becomes ready", () => {
