@@ -9,7 +9,7 @@
  * place where a retailer's rate limit lives.
  */
 import { egressAgent, egressFetch } from "@/lib/retailers/egress";
-import type { IngestContext, PolitenessConfig } from "@/lib/retailers/types";
+import type { IngestContext, IngestCursor, PolitenessConfig } from "@/lib/retailers/types";
 
 export interface PoliteFetchStats {
   requests: number;
@@ -420,6 +420,10 @@ export function createIngestContext(
     now?: () => Date;
     /** External ids already stored inside the sweep window, so a resumed sweep skips them. */
     recentExternalIds?: ReadonlySet<string>;
+    /** A listing position saved by an interrupted attempt of the same job. */
+    cursor?: IngestCursor;
+    /** Persist the next listing position on the job row. */
+    saveCursor?: (cursor: IngestCursor) => Promise<void>;
   } = {},
 ): IngestContext {
   const recent = options.recentExternalIds;
@@ -432,6 +436,8 @@ export function createIngestContext(
     now: options.now ?? (() => new Date()),
     log: options.log ?? (() => {}),
     signal: options.signal,
+    ...(options.cursor ? { cursor: options.cursor } : {}),
+    ...(options.saveCursor ? { saveCursor: options.saveCursor } : {}),
     ...(recent
       ? {
           hasRecentOffer: (externalId: string) => recent.has(externalId),

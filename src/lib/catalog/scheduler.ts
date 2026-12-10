@@ -345,6 +345,8 @@ export interface IngestJob {
   first_claimed_at: string | null;
   /** True when this claim resumes a job that an earlier attempt started. */
   resumed: boolean;
+  /** The listing position an interrupted attempt saved, if any. */
+  cursor: Record<string, unknown> | null;
 }
 
 /**
@@ -422,7 +424,7 @@ export async function claimJob(
       where j.id = n.id
         and j.retailer_id = r.id
      returning j.id, j.retailer_id, r.slug as retailer_slug, j.kind, j.product_id, j.attempts,
-               j.first_claimed_at, (n.prior_first_claim is not null) as resumed`,
+               j.first_claimed_at, (n.prior_first_claim is not null) as resumed, j.cursor`,
     [workerId, lockUntil.toISOString(), now.toISOString(), excludeRetailers, preferKinds],
   );
   return rows[0] ?? null;

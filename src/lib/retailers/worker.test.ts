@@ -7,7 +7,7 @@ import { closeOrphanedRuns, emptyCounters, finishRun, startRun } from "@/lib/cat
 import { enqueueDueJobs } from "@/lib/catalog/scheduler";
 import { blinkSource } from "@/lib/retailers/blink/source";
 import { backfillCommercialPolicies, registerSources, runDueJobs } from "@/lib/retailers/worker";
-import type { RetailerSource } from "@/lib/retailers/types";
+import type { RawProduct, RetailerSource } from "@/lib/retailers/types";
 
 let db: PgliteDb;
 
@@ -29,6 +29,20 @@ beforeEach(async () => {
 
 function fixture(name: string): unknown {
   return JSON.parse(readFileSync(join(process.cwd(), "src/lib/retailers/blink/fixtures", name), "utf8"));
+}
+
+/** One listing item a fake paged source yields. */
+function rawProduct(externalId: string): RawProduct {
+  return {
+    externalId,
+    sourceUrl: `https://blink.com.kw/products/${externalId}`,
+    title: `Cursor product ${externalId}`,
+    identities: [{ kind: "mpn", value: externalId, scope: "global" }],
+    imageUrls: [`https://cdn.example/${externalId}.jpg`],
+    priceKwd: "10.000",
+    inStock: true,
+    fetchedAt: new Date("2026-12-06T09:00:00Z"),
+  };
 }
 
 /** A later fetch of the Honor page: the source dropped the price. */
@@ -225,6 +239,63 @@ describe("ingest worker", () => {
     expect(second[0]?.counters.priceChanges).toBe(0);
     const offers = await db.query<{ fetched_at: string }>("select fetched_at from offers");
     expect(offers.rows).toHaveLength(7);
+  });
+
+  it("resumes a long listing from the cursor an interrupted attempt saved", async () => {
+    const shutdown = new AbortController();
+    let interrupted = false;
+    let resumedCursor: unknown = null;
+    const pageItems: RawProduct[][] = [
+      Array.from({ length: 3 }, (_, index) => rawProduct(`page-1-${index}`)),
+      Array.from({ length: 4 }, (_, index) => rawProduct(`page-2-${index}`)),
+      Array.from({ length: 3 }, (_, index) => rawProduct(`page-3-${index}`)),
+    ];
+    const source: RetailerSource = {
+      ...blinkSource,
+      async *listProducts(ctx) {
+        resumedCursor = ctx.cursor ?? null;
+        const saved = ctx.cursor as { page?: unknown } | undefined;
+        const start =
+          typeof saved?.page === "number" && saved.page >= 1 ? Math.floor(saved.page) : 1;
+        for (let page = start; page <= pageItems.length; page += 1) {
+          for (const item of pageItems[page - 1]!) yield item;
+          // The page's items were stored; save the next position, then let the
+          // deploy restart land before the next page.
+          await ctx.saveCursor?.({ page: page + 1 });
+          if (page === 1 && !interrupted) {
+            interrupted = true;
+            shutdown.abort();
+          }
+        }
+      },
+    };
+    await enqueueDueJobs(db, { now: new Date("2026-12-06T09:00:00Z") });
+    const first = await runDueJobs(db, [source], {
+      maxJobs: 1,
+      signal: shutdown.signal,
+      fetchImpl: blinkFetch().fetchImpl,
+    });
+    expect(first[0]?.aborted).toBe(true);
+    expect(first[0]?.counters.offersUpserted).toBe(3);
+
+    // The interrupted attempt left the next page on the job row.
+    const saved = await db.query<{ cursor: { page?: number } | null; status: string }>(
+      "select cursor, status from ingest_jobs",
+    );
+    expect(saved.rows[0]?.status).toBe("queued");
+    expect(saved.rows[0]?.cursor).toEqual({ page: 2 });
+
+    // The replacement worker resumes at page 2 instead of re-reading page 1.
+    const second = await runDueJobs(db, [source], { maxJobs: 1 });
+    expect(resumedCursor).toEqual({ page: 2 });
+    expect(second[0]?.status).toBe("ok");
+    expect(second[0]?.counters.itemsSeen).toBe(7);
+    expect(second[0]?.counters.offersUpserted).toBe(7);
+    expect((await db.query("select 1 from offers")).rows).toHaveLength(10);
+    const finished = await db.query<{ cursor: { page?: number } | null }>(
+      "select cursor from ingest_jobs",
+    );
+    expect(finished.rows[0]?.cursor).toEqual({ page: 4 });
   });
 
   it("backfills a retailer's policy into offers stored before it was recorded", async () => {

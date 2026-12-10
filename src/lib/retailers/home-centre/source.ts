@@ -179,16 +179,33 @@ export const homeCentreSource: RetailerSource = {
   async *listProducts(ctx: IngestContext): AsyncIterable<RawProduct> {
     const sitemap = await readHtml(ctx, CATEGORY_SITEMAP);
     const categories = parseHomeCentreCategories(sitemap);
-    ctx.log("home-centre: category sitemap parsed", { categories: categories.length });
     if (categories.length === 0) throw new Error("Home Centre category sitemap listed no categories");
+    // A restart resumes at the category page an earlier attempt reached; the
+    // cursor is `{ category, page }`. An unknown category starts the walk over.
+    const saved = ctx.cursor as { category?: unknown; page?: unknown } | undefined;
+    const savedCategory = typeof saved?.category === "string" ? saved.category : null;
+    const savedPage =
+      typeof saved?.page === "number" && Number.isFinite(saved.page) && saved.page >= 1
+        ? Math.floor(saved.page)
+        : 1;
+    const startIndex = savedCategory
+      ? Math.max(0, categories.findIndex((url) => (url.split("/c/").pop() ?? "") === savedCategory))
+      : 0;
+    ctx.log("home-centre: category sitemap parsed", {
+      categories: categories.length,
+      resume: savedCategory,
+      page: savedPage,
+    });
 
     const seen = new Set<string>();
     let lastBlock: Error | null = null;
     let consecutiveRefused = 0;
-    outer: for (const categoryUrl of categories) {
+    outer: for (let index = startIndex; index < categories.length; index += 1) {
+      const categoryUrl = categories[index]!;
       const categorySlug = categoryUrl.split("/c/").pop() ?? "";
+      const firstPage = index === startIndex ? savedPage : 1;
       let yielded = 0;
-      for (let page = 1; page <= MAX_PAGES_PER_CATEGORY; page += 1) {
+      for (let page = firstPage; page <= MAX_PAGES_PER_CATEGORY; page += 1) {
         const url = page === 1 ? categoryUrl : `${categoryUrl}?p=${page}`;
         let html: string;
         try {
@@ -217,13 +234,18 @@ export const homeCentreSource: RetailerSource = {
         }
         if (page === 1) consecutiveRefused = 0;
         const items = parseHomeCentreCategory(html, { fetchedAt: ctx.now(), categorySlug });
-        if (items.length === 0) break;
+        if (items.length === 0) {
+          await ctx.saveCursor?.({ category: categorySlug, page: page + 1 });
+          break;
+        }
         yielded += items.length;
         for (const item of items) {
           if (seen.has(item.externalId)) continue;
           seen.add(item.externalId);
           yield item;
         }
+        // The page's items are stored; a restart resumes at the next page.
+        await ctx.saveCursor?.({ category: categorySlug, page: page + 1 });
       }
       ctx.log("home-centre: category parsed", { category: categorySlug, items: yielded });
     }

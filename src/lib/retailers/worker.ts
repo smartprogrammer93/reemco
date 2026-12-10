@@ -286,6 +286,15 @@ async function runFullSweep(
     log: options.log,
     signal: options.signal,
     now: options.now,
+    // A long listing resumes from the page it reached before the restart; the
+    // cursor is written on the job row after each page's items are stored.
+    ...(job.cursor ? { cursor: job.cursor } : {}),
+    saveCursor: async (cursor) => {
+      await db.query(
+        "update ingest_jobs set cursor = $2::jsonb, updated_at = now() where id = $1",
+        [job.id, JSON.stringify(cursor)],
+      );
+    },
     ...(recent ? { recentExternalIds: new Set(recent.rows.map((row) => row.external_id)) } : {}),
   });
   await runSweep(db, source, retailerId, runId, counters, options, errors, source.listProducts(ctx));
