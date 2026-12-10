@@ -1232,3 +1232,98 @@ describe("relevance floor calibration", () => {
     expect(result.relaxed).toBe("browse");
   });
 });
+
+/**
+ * A model query without a variant word must rank the model it names above the
+ * bigger variant. "iphone 17 pro" opened on a Pro Max, because both titles
+ * carry the phrase and the Max had more stores.
+ */
+describe("model variant ranking", () => {
+  let catalog: TestCatalog;
+
+  beforeAll(async () => {
+    catalog = await createTestCatalog();
+    await store(catalog, catalog.blinkId, item({
+      externalId: "iphone-17-pro-256",
+      sourceUrl: "https://blink.com.kw/products/iphone-17-pro-256",
+      title: "Apple iPhone 17 Pro 256GB Black",
+      brand: "Apple",
+      categorySlug: "phones",
+      attributes: { storage: "256 GB" },
+      identities: [{ kind: "mpn", value: "IP17P256", scope: "global" }],
+      priceKwd: "374.900",
+    }));
+    // The bigger variant carries three stores, so relevance alone put it first.
+    for (const [retailerId, externalId, price] of [
+      [catalog.blinkId, "iphone-17-pro-max-256", "399.900"],
+      [catalog.quadraId, "quadra-iphone-17-pro-max-256", "405.000"],
+      [catalog.luluId, "lulu-iphone-17-pro-max-256", "410.000"],
+    ] as const) {
+      await store(catalog, retailerId, item({
+        externalId,
+        sourceUrl: `https://example.com/products/${externalId}`,
+        title: "Apple iPhone 17 Pro Max 256GB Black",
+        brand: "Apple",
+        categorySlug: "phones",
+        attributes: { storage: "256 GB" },
+        identities: [{ kind: "mpn", value: "IP17PM256", scope: "global" }],
+        priceKwd: price,
+      }));
+    }
+    // A same-generation variant with its own suffix word (FE), three stores.
+    await store(catalog, catalog.blinkId, item({
+      externalId: "galaxy-s25-256",
+      sourceUrl: "https://blink.com.kw/products/galaxy-s25-256",
+      title: "Samsung Galaxy S25 256GB Silver",
+      brand: "Samsung",
+      categorySlug: "phones",
+      attributes: { storage: "256 GB" },
+      identities: [{ kind: "mpn", value: "GS25-256", scope: "global" }],
+      priceKwd: "249.900",
+    }));
+    for (const [retailerId, externalId, price] of [
+      [catalog.blinkId, "galaxy-s25-fe-256", "199.900"],
+      [catalog.quadraId, "quadra-galaxy-s25-fe-256", "205.000"],
+      [catalog.luluId, "lulu-galaxy-s25-fe-256", "210.000"],
+    ] as const) {
+      await store(catalog, retailerId, item({
+        externalId,
+        sourceUrl: `https://example.com/products/${externalId}`,
+        title: "Samsung Galaxy S25 FE 256GB Blue",
+        brand: "Samsung",
+        categorySlug: "phones",
+        attributes: { storage: "256 GB" },
+        identities: [{ kind: "mpn", value: "GS25FE-256", scope: "global" }],
+        priceKwd: price,
+      }));
+    }
+  }, 120_000);
+
+  afterAll(async () => {
+    await catalog?.db.close();
+  });
+
+  it("ranks the exact model above a bigger variant the query did not name", async () => {
+    const result = await searchCatalog(catalog.db, { query: "iphone 17 pro", now: NOW });
+    const pro = result.products.findIndex((entry) => /iPhone 17 Pro 256/i.test(entry.titleEn));
+    const max = result.products.findIndex((entry) => /Pro Max/i.test(entry.titleEn));
+    expect(pro).toBeGreaterThanOrEqual(0);
+    expect(max).toBeGreaterThanOrEqual(0);
+    expect(pro).toBeLessThan(max);
+    expect(result.products[0]?.titleEn).toMatch(/iPhone 17 Pro 256/i);
+  });
+
+  it("keeps the named variant first when the query names it", async () => {
+    const result = await searchCatalog(catalog.db, { query: "iphone 17 pro max", now: NOW });
+    expect(result.products[0]?.titleEn).toMatch(/Pro Max/i);
+  });
+
+  it("ranks the plain generation above its FE variant", async () => {
+    const result = await searchCatalog(catalog.db, { query: "galaxy s25", now: NOW });
+    const plain = result.products.findIndex((entry) => /Galaxy S25 256/i.test(entry.titleEn));
+    const fe = result.products.findIndex((entry) => /Galaxy S25 FE/i.test(entry.titleEn));
+    expect(plain).toBeGreaterThanOrEqual(0);
+    expect(fe).toBeGreaterThanOrEqual(0);
+    expect(plain).toBeLessThan(fe);
+  });
+});

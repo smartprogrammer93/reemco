@@ -32,6 +32,7 @@ import { validatedDrops, type ValidatedDrop } from "@/lib/catalog/validated-pric
 import { departmentBySlug, departmentOf } from "@/lib/departments";
 import { departmentIntentOf, isDepartmentSlug } from "@/lib/department-copy";
 import { renditionUrl } from "@/lib/images/paths";
+import { isModelExtended } from "@/lib/relevance";
 import type { MatchReason, ProductScope } from "@/types/product";
 import {
   browseCandidateRows,
@@ -690,7 +691,19 @@ async function rankAttempt(
     // the iPhone 13 is refurbished). This rank sits above the listing
     // condition, so a new but different model cannot outrank it.
     const phraseHit = phraseMatch(attempt.query, row.title_en);
-    const namedProductRank = exactModel || phraseHit ? 2 : headNoun === "same" ? 1 : 0;
+    // The model the shopper named, then that model extended by a variant word:
+    // under "iphone 17 pro" an iPhone 17 Pro Max is the same family but not the
+    // model asked for, so it ranks below the plain Pro and above a non-match.
+    // A query that names the variant itself ("iphone 17 pro max") is not
+    // extended, because its own tokens consume the suffix word.
+    const namedProductRank =
+      exactModel || phraseHit
+        ? isModelExtended(attempt.query.raw, row.title_en)
+          ? 1
+          : 2
+        : headNoun === "same"
+          ? 1
+          : 0;
     const relevance = relevanceOf({
       ftsRank: asNumber(row.fts_rank),
       trgmSim: asNumber(row.trgm_sim),
