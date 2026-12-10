@@ -7,11 +7,14 @@
  * the real SQL against PGlite.
  */
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import type { CatalogDb } from "@/lib/catalog/db";
+import { resetDealsShelf } from "@/lib/catalog/deals-read";
 import {
   readDepartment,
   readDepartmentStoreProductCount,
   readDepartmentSummaries,
   refreshDepartmentStores,
+  resetDepartmentShelf,
 } from "@/lib/catalog/departments-read";
 import { refreshAllProductStats } from "@/lib/catalog/product-stats";
 import {
@@ -156,7 +159,58 @@ describe("department reads", () => {
     expect(groceries?.productCount).toBe(1);
     expect(summaries.some((entry) => entry.slug === "other")).toBe(false);
   });
+
+  it("shares one department scan between simultaneous first visitors", async () => {
+    resetDepartmentShelf();
+    resetDealsShelf();
+    const counting = countingDb(catalog.db);
+    await readDepartment(counting, "electronics", { now: NOW });
+    const perScan = counting.calls;
+
+    resetDepartmentShelf();
+    resetDealsShelf();
+    counting.calls = 0;
+    const [first, second] = await Promise.all([
+      readDepartment(counting, "electronics", { now: NOW }),
+      readDepartment(counting, "electronics", { now: NOW }),
+    ]);
+    expect(first?.productCount).toBe(2);
+    expect(second?.productCount).toBe(2);
+    expect(counting.calls).toBe(perScan);
+  });
+
+  it("shares one summaries read between simultaneous first visitors", async () => {
+    resetDepartmentShelf();
+    const counting = countingDb(catalog.db);
+    await readDepartmentSummaries(counting, { now: NOW });
+    const perScan = counting.calls;
+
+    resetDepartmentShelf();
+    counting.calls = 0;
+    const [first, second] = await Promise.all([
+      readDepartmentSummaries(counting, { now: NOW }),
+      readDepartmentSummaries(counting, { now: NOW }),
+    ]);
+    expect(first.length).toBe(second.length);
+    expect(counting.calls).toBe(perScan);
+  });
 });
+
+/** A catalog handle that counts the queries a read issues, so a test can tell
+ *  one scan from two. */
+function countingDb(db: TestCatalog["db"]) {
+  const counter = {
+    calls: 0,
+    query: <T = Record<string, unknown>>(sql: string, params?: unknown[]) => {
+      counter.calls += 1;
+      return db.query<T>(sql, params);
+    },
+    exec: (sql: string) => db.exec(sql),
+    transaction: <T>(fn: (handle: CatalogDb) => Promise<T>) => db.transaction(fn),
+    close: () => db.close(),
+  };
+  return counter;
+}
 
 /**
  * The board's department store rule (2026-12-09): a store appears in a

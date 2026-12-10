@@ -3,7 +3,9 @@ import type { NextConfig } from "next";
 import {
   CRAWL_SHELF_CATEGORY_PATH_SOURCES,
   CRAWL_SHELF_CORE_PATH_SOURCES,
+  CRAWL_SHELF_DEPARTMENT_PATH_SOURCES,
   CRAWL_SHELF_PRODUCT_PATH_SOURCES,
+  CRAWL_SHELF_STORE_PATH_SOURCES,
 } from "./src/lib/crawl-shelf";
 import { RESULTS_PATH_SOURCES, sharedWindowHeaders, sitemapCacheHeaders } from "./src/proxy";
 
@@ -80,13 +82,16 @@ const nextConfig: NextConfig = {
   },
   headers: async () => {
     const windowHeaders = sharedWindowHeaders();
-    // REEA-1499 — the sitemap's indexable surfaces: core, product, category
-    // and query pages. Deduped so a source can never be declared twice.
+    // REEA-1499 — the sitemap's indexable surfaces: core, product, category,
+    // department, store and query pages. Deduped so a source can never be
+    // declared twice.
     const shelfSources = [
       ...new Set<string>([
         ...CRAWL_SHELF_CORE_PATH_SOURCES,
         ...CRAWL_SHELF_PRODUCT_PATH_SOURCES,
         ...CRAWL_SHELF_CATEGORY_PATH_SOURCES,
+        ...CRAWL_SHELF_DEPARTMENT_PATH_SOURCES,
+        ...CRAWL_SHELF_STORE_PATH_SOURCES,
         ...RESULTS_PATH_SOURCES,
       ]),
     ];
