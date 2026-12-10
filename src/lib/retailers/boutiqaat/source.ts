@@ -56,7 +56,7 @@ export const boutiqaatSource: RetailerSource = {
   // flight keep the 36k backlog moving; the store is the largest remaining
   // gap, so it gets the largest share of the browser image pool.
   imageFetch: "browser",
-  imageConcurrency: 20,
+  imageConcurrency: 16,
   politeness: resolvePoliteness({
     ...API_POLITENESS,
     requestsPerMinute: 30,
