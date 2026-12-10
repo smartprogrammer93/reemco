@@ -79,7 +79,7 @@ export const STRONG_CLASSES: readonly ClassRule[] = [
   },
   {
     slug: "electronics-accessories",
-    pattern: /\b(toner cartridges?|ink cartridges?|ink bottles?|ink|printers?|print supplies?|laserjet|deskjet|mice|mouse|keyboards?|mouse pads?|webcams?|routers?|mesh|modems?|switches?|network switches?|hubs?|card readers?|flash drives?|memory cards?|sd cards?|external ssds?|ssds?|hard drives?|power stations?|solar panels?|power strips?|extension leads?|surge protectors?|shredders?|cables?|charging cables?|sync cables?|usb cables?|mounts?|car mounts?|phone holders?|airtags?|air tags?|multi ?adaptors?|adaptors?|adapters?|batter(?:y|ies))\b/i,
+    pattern: /\b(toner\s?cartridges?|ink\s?cartridges?|ink\s?bottles?|ink|inkjet|laserjet|deskjet|printers?|print supplies?|mice|mouse|keyboards?|mouse pads?|webcams?|routers?|mesh|modems?|switches?|network switches?|hubs?|card readers?|flash drives?|memory cards?|sd cards?|external ssds?|ssds?|hard drives?|power stations?|solar panels?|power strips?|extension leads?|surge protectors?|shredders?|cables?|charging cables?|sync cables?|usb cables?|mounts?|car mounts?|phone holders?|airtags?|air tags?|multi ?adaptors?|adaptors?|adapters?|batter(?:y|ies)|wan|lan)\b/i,
     exclude: /\b(mickey|minnie|swim|pool|character|plush|gaming chairs?|gaming desks?|switches? (?:for|cover)|light switches?|battery operated|battery-powered|batteries included|cable ties?|cable clips?|cable organizers?|zip ties?|cable locks?|bike locks?|padlocks?|locks?|ink colou?rs?|ballpoint|pens?|pencils?|bp monitors?|blood pressure|heart rate|glucose|baby monitors?|temperature|humidity)\b/i,
   },
   {
@@ -117,7 +117,7 @@ export const STRONG_CLASSES: readonly ClassRule[] = [
   },
   {
     slug: "bags",
-    pattern: /\b(backpacks?|school bags?|laptop bags?|laptop sleeves?|laptop cases?|laptop briefcases?|handbags?|purses?|clutch(?:es)?|totes?|duffels?|luggage|suitcases?|trolleys?|trollys?|trollies?|wallets?|sleeves?)\b/i,
+    pattern: /\b(backpacks?|school bags?|laptop bags?|laptop sleeves?|laptop cases?|laptop briefcases?|handbags?|purses?|clutch(?:es)?|totes?|duffels?|luggage|suitcases?|trolleys?|trollys?|trollies?|wallets?|sleeves?|storage bags?|camping bags?|equipment bags?)\b/i,
     exclude: /\b(camera bags?|golf bags?|sleeping bags?|luggage scales?|weighing scales?|ride ?on|ride-on)\b/i,
   },
   {
@@ -183,7 +183,7 @@ export const STRONG_CLASSES: readonly ClassRule[] = [
   },
   {
     slug: "stationery-books",
-    pattern: /\b(stationery|pens?|pencils?|notebooks?|notepads?|journals?|markers?|crayons?|erasers?|sharpeners?|rulers?|sticky notes?|stickers?|sticker rolls?|vinyl stickers?|acrylic paint|paint markers?|colour pencils?|films?|self-adhesive films?|labels?|books?|magazines?)\b/i,
+    pattern: /\b(stationery|pens?|pencils?|notebooks?|notepads?|journals?|markers?|crayons?|erasers?|sharpeners?|rulers?|sticky notes?|stickers?|sticker rolls?|vinyl stickers?|acrylic paint|acrylic colou?rs?|paint markers?|colour pencils?|films?|self-adhesive films?|labels?|books?|magazines?)\b/i,
     exclude: /\b(brow pencils?|lip pencils?|lip liners?|eye pencils?|eyeliner pencils?|pencil liners?|pencil brushes?|pencil tips?)\b/i,
   },
   {
