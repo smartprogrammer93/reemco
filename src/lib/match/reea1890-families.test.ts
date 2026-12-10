@@ -194,3 +194,18 @@ describe("repairFamilies", () => {
     expect(again.cleared).toBe(0);
   });
 });
+
+describe("two different products do not share a family", () => {
+  it("keeps a lurex prayer mat apart from a velvet one", () => {
+    const lurex = matchAttributes("Homewell Lurex Prayer Mat, 70x110 cm, Assorted");
+    const velvet = matchAttributes("Premium Velvet Prayer Mat with Reclining Backrest 70x110 cm - Gray");
+    expect(sameFamily(lurex, velvet)).toBe(false);
+    expect(isVariantOf(lurex, velvet)).toBe(false);
+  });
+
+  it("keeps two different Arabic books apart", () => {
+    const a = matchAttributes("تحت سماء واطئة");
+    const b = matchAttributes("العصفورية");
+    expect(sameFamily(a, b)).toBe(false);
+  });
+});
