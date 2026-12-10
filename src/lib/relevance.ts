@@ -848,7 +848,7 @@ export function relevanceTier(query: string, title: string, metadata = ""): numb
 
 /** Model-suffix qualifiers: short trailing words that extend a model-name
  *  phrase ("iPhone 17 Pro Max") instead of bounding it. */
-const MODEL_SUFFIX_RE = /^(max|plus|mini|ultra|lite|neo|turbo|one|pro|gt|xr)$/i;
+const MODEL_SUFFIX_RE = /^(max|plus|mini|ultra|lite|neo|turbo|one|pro|gt|xr|fe|edge)$/i;
 
 /**
  * True when, after the matched query phrase, the title continues with another

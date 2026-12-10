@@ -11,7 +11,7 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createTestCatalog, rawItem, store, type TestCatalog } from "@/lib/catalog/test-catalog";
 import { refreshDepartmentStores } from "@/lib/catalog/departments-read";
-import { chipShelfSize, resetChipShelf, searchCatalog } from "./catalog-search";
+import { searchCatalog } from "./catalog-search";
 import { catalogSnapshot } from "./catalog-results";
 import { buildSearchQuery } from "./query";
 import { buildResultsView, parseResultsParams } from "@/lib/results/view";
@@ -894,27 +894,33 @@ describe("department chips, prediction and store scope", () => {
     }
   });
 
-  it("bounds the chip shelf keyed by the shopper's query text", async () => {
-    // The shelf key is the query text, so a crawler looping distinct queries
-    // must not grow the one process that serves shoppers. The bounded-cache
-    // pin proves the eviction policy; this proves this shelf is wired to it.
-    resetChipShelf();
-    for (const query of [
-      "milk",
-      "milk powder",
-      "anchor milk",
-      "nivea milk",
-      "milk body lotion",
-      "air conditioner",
-      "split air conditioner",
-      "gree air conditioner",
-      "hair conditioner",
-      "shark conditioner",
-    ]) {
-      await searchCatalog(catalog.db, { query, now: NOW });
-    }
-    expect(chipShelfSize()).toBeGreaterThan(0);
-    expect(chipShelfSize()).toBeLessThanOrEqual(200);
+  it("counts every chip from the one served set, with no per-department search", async () => {
+    // The chips used to re-run the whole pipeline once per department (19-25
+    // searches for one uncached query). They are counted from the served set
+    // instead: no scoped candidate read, and the row can never sum past the
+    // total it sits under.
+    const statements: string[] = [];
+    const db = new Proxy(catalog.db, {
+      get(target, prop) {
+        if (prop === "query") {
+          return (sql: string, values?: unknown[]) => {
+            statements.push(sql);
+            return target.query(sql, values);
+          };
+        }
+        const value = Reflect.get(target, prop);
+        return typeof value === "function" ? value.bind(target) : value;
+      },
+    });
+    const result = await searchCatalog(db, { query: "milk", now: NOW });
+    const scopedReads = statements.filter((sql) =>
+      sql.includes("p.department_id = (select id from categories"),
+    );
+    expect(scopedReads).toHaveLength(0);
+    const sum = result.departments.reduce((n, chip) => n + chip.count, 0);
+    expect(sum).toBeGreaterThan(0);
+    expect(sum).toBeLessThanOrEqual(result.total);
+    for (const chip of result.departments) expect(chip.count).toBeLessThanOrEqual(result.total);
   });
 
   it("resolves a store scope by slug and states the scope's own product count", async () => {
@@ -1224,5 +1230,100 @@ describe("relevance floor calibration", () => {
     const result = await searchCatalog(catalog.db, { query: "", now: NOW });
     expect(result.products.length).toBeGreaterThan(0);
     expect(result.relaxed).toBe("browse");
+  });
+});
+
+/**
+ * A model query without a variant word must rank the model it names above the
+ * bigger variant. "iphone 17 pro" opened on a Pro Max, because both titles
+ * carry the phrase and the Max had more stores.
+ */
+describe("model variant ranking", () => {
+  let catalog: TestCatalog;
+
+  beforeAll(async () => {
+    catalog = await createTestCatalog();
+    await store(catalog, catalog.blinkId, item({
+      externalId: "iphone-17-pro-256",
+      sourceUrl: "https://blink.com.kw/products/iphone-17-pro-256",
+      title: "Apple iPhone 17 Pro 256GB Black",
+      brand: "Apple",
+      categorySlug: "phones",
+      attributes: { storage: "256 GB" },
+      identities: [{ kind: "mpn", value: "IP17P256", scope: "global" }],
+      priceKwd: "374.900",
+    }));
+    // The bigger variant carries three stores, so relevance alone put it first.
+    for (const [retailerId, externalId, price] of [
+      [catalog.blinkId, "iphone-17-pro-max-256", "399.900"],
+      [catalog.quadraId, "quadra-iphone-17-pro-max-256", "405.000"],
+      [catalog.luluId, "lulu-iphone-17-pro-max-256", "410.000"],
+    ] as const) {
+      await store(catalog, retailerId, item({
+        externalId,
+        sourceUrl: `https://example.com/products/${externalId}`,
+        title: "Apple iPhone 17 Pro Max 256GB Black",
+        brand: "Apple",
+        categorySlug: "phones",
+        attributes: { storage: "256 GB" },
+        identities: [{ kind: "mpn", value: "IP17PM256", scope: "global" }],
+        priceKwd: price,
+      }));
+    }
+    // A same-generation variant with its own suffix word (FE), three stores.
+    await store(catalog, catalog.blinkId, item({
+      externalId: "galaxy-s25-256",
+      sourceUrl: "https://blink.com.kw/products/galaxy-s25-256",
+      title: "Samsung Galaxy S25 256GB Silver",
+      brand: "Samsung",
+      categorySlug: "phones",
+      attributes: { storage: "256 GB" },
+      identities: [{ kind: "mpn", value: "GS25-256", scope: "global" }],
+      priceKwd: "249.900",
+    }));
+    for (const [retailerId, externalId, price] of [
+      [catalog.blinkId, "galaxy-s25-fe-256", "199.900"],
+      [catalog.quadraId, "quadra-galaxy-s25-fe-256", "205.000"],
+      [catalog.luluId, "lulu-galaxy-s25-fe-256", "210.000"],
+    ] as const) {
+      await store(catalog, retailerId, item({
+        externalId,
+        sourceUrl: `https://example.com/products/${externalId}`,
+        title: "Samsung Galaxy S25 FE 256GB Blue",
+        brand: "Samsung",
+        categorySlug: "phones",
+        attributes: { storage: "256 GB" },
+        identities: [{ kind: "mpn", value: "GS25FE-256", scope: "global" }],
+        priceKwd: price,
+      }));
+    }
+  }, 120_000);
+
+  afterAll(async () => {
+    await catalog?.db.close();
+  });
+
+  it("ranks the exact model above a bigger variant the query did not name", async () => {
+    const result = await searchCatalog(catalog.db, { query: "iphone 17 pro", now: NOW });
+    const pro = result.products.findIndex((entry) => /iPhone 17 Pro 256/i.test(entry.titleEn));
+    const max = result.products.findIndex((entry) => /Pro Max/i.test(entry.titleEn));
+    expect(pro).toBeGreaterThanOrEqual(0);
+    expect(max).toBeGreaterThanOrEqual(0);
+    expect(pro).toBeLessThan(max);
+    expect(result.products[0]?.titleEn).toMatch(/iPhone 17 Pro 256/i);
+  });
+
+  it("keeps the named variant first when the query names it", async () => {
+    const result = await searchCatalog(catalog.db, { query: "iphone 17 pro max", now: NOW });
+    expect(result.products[0]?.titleEn).toMatch(/Pro Max/i);
+  });
+
+  it("ranks the plain generation above its FE variant", async () => {
+    const result = await searchCatalog(catalog.db, { query: "galaxy s25", now: NOW });
+    const plain = result.products.findIndex((entry) => /Galaxy S25 256/i.test(entry.titleEn));
+    const fe = result.products.findIndex((entry) => /Galaxy S25 FE/i.test(entry.titleEn));
+    expect(plain).toBeGreaterThanOrEqual(0);
+    expect(fe).toBeGreaterThanOrEqual(0);
+    expect(plain).toBeLessThan(fe);
   });
 });

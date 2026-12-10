@@ -24,10 +24,17 @@ function count(value: number): number {
   return Number.isFinite(value) && value > 0 ? Math.trunc(value) : 0;
 }
 
-/** "1 product" / "N products" / "منتج واحد" / "N منتجات". */
-export function productCountPhrase(value: number, locale: Locale): string {
+/** "1 product" / "N products" / "منتج واحد" / "N منتجات".
+ *
+ *  `more` states a lower bound ("200+ products" / "أكثر من 200 منتج") when a
+ *  read stopped at its cap: the page shows N of more, so N is not the total. */
+export function productCountPhrase(value: number, locale: Locale, more = false): string {
   const n = count(value);
-  if (locale === "en") return n === 1 ? "1 product" : `${formatInt(n)} products`;
+  if (locale === "en") {
+    if (more) return `${formatInt(n)}+ products`;
+    return n === 1 ? "1 product" : `${formatInt(n)} products`;
+  }
+  if (more) return n <= 10 ? `أكثر من ${formatInt(n)} منتجات` : `أكثر من ${formatInt(n)} منتج`;
   if (n === 1) return "1 منتج";
   if (n === 2) return "2 منتجان";
   if (n <= 10) return `${formatInt(n)} منتجات`;

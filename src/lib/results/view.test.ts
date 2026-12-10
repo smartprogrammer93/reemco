@@ -10,6 +10,7 @@ import {
   parseResultsParams,
   RESULTS_FIRST_BATCH,
   RESULTS_PAGE_SIZE,
+  resultsCountLine,
   resultsHref,
   servedCardCount,
   toggleFacet,
@@ -606,5 +607,53 @@ describe("a saturated catalog read", () => {
     );
     expect(view.scopeProductTotal).toBe(10354);
     expect(view.readCap).toBe(200);
+  });
+
+  it("states a capped read as a lower bound, never as the total", () => {
+    const view = buildResultsView(many, { ...params, query: "bulk" }, "en", NOW);
+    expect(view.readCapped).toBe(true);
+    expect(resultsCountLine(view)).toContain("200+ products");
+    // The store scope's own catalog figure keeps its plain form.
+    const store = buildResultsView(
+      { ...many, storeSlug: "xcite", storeName: "Xcite", scopeProductTotal: 10354 },
+      { ...params, query: "", dept: "electronics" },
+      "en",
+      NOW,
+    );
+    expect(resultsCountLine(store)).toContain("10,354 products");
+    expect(resultsCountLine(store)).not.toContain("+");
+  });
+});
+
+/**
+ * "dior sauvage" printed "16 products" above a grid that ended at "That's all
+ * 12": the count was taken before the rows the page drops. The count line, the
+ * cards and the end line now read one population.
+ */
+describe("count and list from one population", () => {
+  const mixed = {
+    products: Array.from({ length: 16 }, (_, i) =>
+      product({
+        productId: `mix-${String(i).padStart(2, "0")}`,
+        title: `Acme Mix Item M${String(i).padStart(2, "0")}`,
+        // Four rows carry only an unconfirmed variant: the view cannot state
+        // a headline price for them, so they paint no card.
+        offers:
+          i < 4
+            ? [{ ...offer("Xcite", 100 + i), variantUnconfirmed: true }]
+            : [offer("Xcite", 100 + i)],
+      }),
+    ),
+    catalog: true,
+  };
+
+  it("counts the cards the page paints, not the rows it was handed", () => {
+    const view = buildResultsView(mixed, { ...params, query: "mix" }, "en", NOW);
+    expect(view.total).toBe(12);
+    expect(view.cards).toHaveLength(12);
+    expect(view.pageCount).toBe(1);
+    expect(view.hasMore).toBe(false);
+    expect(resultsCountLine(view)).toContain("12 products");
+    expect(resultsCountLine(view)).not.toContain("16");
   });
 });

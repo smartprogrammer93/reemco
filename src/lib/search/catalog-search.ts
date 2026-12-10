@@ -30,21 +30,15 @@ import { readDepartmentStoreProductCount } from "@/lib/catalog/departments-read"
 import { kwd3ToFils } from "@/lib/catalog/kwd";
 import { validatedDrops, type ValidatedDrop } from "@/lib/catalog/validated-price";
 import { departmentBySlug, departmentOf } from "@/lib/departments";
-import {
-  departmentIntentOf,
-  isDepartmentSlug,
-  TILE_DEPARTMENTS,
-} from "@/lib/department-copy";
+import { departmentIntentOf, isDepartmentSlug } from "@/lib/department-copy";
 import { renditionUrl } from "@/lib/images/paths";
-import { servedCardCount } from "@/lib/results/view";
+import { isModelExtended } from "@/lib/relevance";
 import type { MatchReason, ProductScope } from "@/types/product";
 import {
   browseCandidateRows,
   candidateRows,
   categoryCandidateRows,
-  departmentCounts,
   type CandidateRow,
-  type DepartmentCount,
   type DepartmentScope,
   SEARCH_CANDIDATE_LIMIT,
   SEARCH_MODEL_CANDIDATE_LIMIT,
@@ -76,8 +70,6 @@ import {
   sortProducts,
 } from "./ranking";
 import { detectRetailerScope, retailerScopeBySlug, type RetailerScope } from "./retailer-scope";
-import { boundedSet } from "@/lib/bounded-cache";
-import { catalogSnapshot } from "./catalog-results";
 import { searchClock, type CatalogSearchTimings, type SearchClock } from "./search-timing";
 
 export {
@@ -197,10 +189,6 @@ export interface CatalogSearchOptions {
   /** A store scope (`?store=<slug>`): the retailer's own catalogue in scope,
    *  resolved to its identity, never matched by display name. */
   store?: string | null;
-  /** A chip count only needs the card population, not the images, all-store
-   *  counts or validated drops; skipping that enrichment keeps the chip fold
-   *  off the page's critical path. */
-  countOnly?: boolean;
 }
 
 /** One department chip under All: the department and how many matches it holds. */
@@ -639,8 +627,6 @@ async function rankAttempt(
   clock: SearchClock,
   /** The department the query most likely wants (All only); its cards lead. */
   predictedDepartment: string | null,
-  /** True for the chip fold: the card population is all it needs. */
-  countOnly = false,
 ): Promise<{ products: CatalogSearchProduct[]; applied: QueryConstraints | null }> {
   const ids = candidates.rows.map((row) => row.id);
   const offers = await clock.run("offers", () => offerRows(db, ids, now, attempt.retailerId));
@@ -681,8 +667,13 @@ async function rankAttempt(
     const mappedOffers = productOffers.map((offer) => offerOf(offer, dropByOffer.get(offer.id)));
     // REEA-1891 — the card's headline is the cheapest CONFIRMED row; an
     // unconfirmed row still paints its store, but never the "from" price.
+    // A row whose every offer is variant-unconfirmed cannot state a headline
+    // price, and the results view drops it (its own cheapestOf skips those
+    // rows). Drop it here too, so the served count, the cards and the chips
+    // describe one population instead of three.
     const confirmedOffers = mappedOffers.filter((offer) => !offer.variantUnconfirmed);
-    const lowest = (confirmedOffers.length > 0 ? confirmedOffers : mappedOffers).reduce((best, offer) =>
+    if (confirmedOffers.length === 0) continue;
+    const lowest = confirmedOffers.reduce((best, offer) =>
       kwd3ToFils(offer.totalKwd) < kwd3ToFils(best.totalKwd) ? offer : best,
     );
     const storeCount = new Set(mappedOffers.map((offer) => offer.retailerSlug)).size;
@@ -700,7 +691,19 @@ async function rankAttempt(
     // the iPhone 13 is refurbished). This rank sits above the listing
     // condition, so a new but different model cannot outrank it.
     const phraseHit = phraseMatch(attempt.query, row.title_en);
-    const namedProductRank = exactModel || phraseHit ? 2 : headNoun === "same" ? 1 : 0;
+    // The model the shopper named, then that model extended by a variant word:
+    // under "iphone 17 pro" an iPhone 17 Pro Max is the same family but not the
+    // model asked for, so it ranks below the plain Pro and above a non-match.
+    // A query that names the variant itself ("iphone 17 pro max") is not
+    // extended, because its own tokens consume the suffix word.
+    const namedProductRank =
+      exactModel || phraseHit
+        ? isModelExtended(attempt.query.raw, row.title_en)
+          ? 1
+          : 2
+        : headNoun === "same"
+          ? 1
+          : 0;
     const relevance = relevanceOf({
       ftsRank: asNumber(row.fts_rank),
       trgmSim: asNumber(row.trgm_sim),
@@ -778,7 +781,7 @@ async function rankAttempt(
     return { ranked: ranked.slice(0, limit), applied: constrained.applied };
   });
 
-  if (!countOnly) await enrichServed(db, served.ranked, now, sort, dropByOffer, clock);
+  await enrichServed(db, served.ranked, now, sort, dropByOffer, clock);
   return { products: served.ranked, applied: served.applied };
 }
 
@@ -878,7 +881,6 @@ async function candidatesFor(
 function predictDepartmentFromBestMatches(
   rows: readonly CandidateRow[],
   query: SearchQuery,
-  counts: readonly { department: string; count: number }[],
 ): string | null {
   // The product TYPE the query names is the strongest department signal: the
   // catalog's best FTS matches for "coffee" are coffee makers (Electronics),
@@ -887,8 +889,11 @@ function predictDepartmentFromBestMatches(
   const headDepartment = departmentForHeadNoun(queryHeadNoun(query)?.type);
   if (headDepartment && isDepartmentSlug(headDepartment)) return headDepartment;
 
+  // The candidate window's own department spread, not just its first rows:
+  // the whole-catalog grouped count this used to read cost 95-143 ms on a
+  // model query, and the window carries the same signal.
   const tally = new Map<string, number>();
-  for (const row of rows.slice(0, 12)) {
+  for (const row of rows) {
     const department = departmentOf(row.category_slug);
     if (!isDepartmentSlug(department)) continue;
     tally.set(department, (tally.get(department) ?? 0) + 1);
@@ -896,16 +901,12 @@ function predictDepartmentFromBestMatches(
   const ranked = [...tally.entries()].sort((a, b) => b[1] - a[1]);
   if (ranked.length > 0 && ranked[0][1] >= 3) return ranked[0][0];
 
-  const countByDepartment = new Map(counts.map((entry) => [entry.department, entry.count]));
-  const top = [...counts].sort((a, b) => b.count - a.count)[0];
+  // The query's own words name a department ("diapers", "milk"): a word is a
+  // stronger signal than the candidate window's own spread, which can be
+  // crowded by accessories. The tally leader is the last resort.
   const byWords = departmentIntentOf(query.normalized);
-  if (byWords && isDepartmentSlug(byWords)) {
-    const wordCount = countByDepartment.get(byWords) ?? 0;
-    // The word is only a signal when its own department carries comparable
-    // coverage; otherwise the count leader is the honest prediction.
-    if (wordCount > 0 && (top === undefined || wordCount >= 0.5 * top.count)) return byWords;
-  }
-  return top && top.count > 0 && isDepartmentSlug(top.department) ? top.department : null;
+  if (byWords && isDepartmentSlug(byWords)) return byWords;
+  return ranked.length > 0 ? ranked[0][0] : null;
 }
 
 /** The All chips row, predicted department first, then by match count. */
@@ -926,80 +927,23 @@ function departmentChipsOf(
 }
 
 /**
- * The All chips' counts: the served card count of the SAME scoped search the
- * chip opens, for every department whose raw matches can answer. A raw FTS
- * count (capped at the served limit, before the brand/class guards and the
- * family grouping) promised numbers the page could not keep; this runs the
- * page's own pipeline and counts its cards, so the chip and the page agree.
- *
- * Shelved for a short window: seven scoped reads on every unscoped search is
- * the cost this pays once per query per shelf window instead of per request.
+ * The All chips' counts from the SAME served set the page lists, grouped by
+ * the department each card was placed in. One pass, no per-department search:
+ * the chips row used to run the whole search pipeline 19-25 times per uncached
+ * search. A chip can never promise more cards than the page it opens (the
+ * scoped read contains every card counted here), and the row can never sum
+ * past the total it sits under.
  */
-const CHIP_SHELF_MAX_MS = 300_000;
-/**
- * Keyed by the shopper's own query text, so it must be bounded: every distinct
- * query a crawler or shopper types would otherwise add a permanent entry to
- * the one process that serves them. 200 covers the top-500 query list's
- * working set with room over.
- */
-const CHIP_SHELF_CAP = 200;
-const chipShelf = new Map<string, { at: number; chips: DepartmentCount[] }>();
-const chipDbIds = new WeakMap<object, number>();
-let nextChipDbId = 1;
-
-/** Test helper: drop the chip shelf. */
-export function resetChipShelf(): void {
-  chipShelf.clear();
-}
-
-/** Test helper: the current number of shelved queries (the bound must hold). */
-export function chipShelfSize(): number {
-  return chipShelf.size;
-}
-
-async function departmentServedCounts(
-  db: CatalogDb,
-  rawQuery: string,
-  now: Date,
-  rawCounts: readonly DepartmentCount[],
-): Promise<DepartmentCount[]> {
-  const candidates = rawCounts.filter((entry) => entry.count > 0 && isDepartmentSlug(entry.department));
-  if (candidates.length === 0) return [];
-  let dbId = chipDbIds.get(db as object);
-  if (dbId === undefined) {
-    dbId = nextChipDbId++;
-    chipDbIds.set(db as object, dbId);
+function departmentChipsFromServed(
+  products: readonly CatalogSearchProduct[],
+): { department: string; count: number }[] {
+  const tally = new Map<string, number>();
+  for (const product of products) {
+    const department = product.department;
+    if (!isDepartmentSlug(department)) continue;
+    tally.set(department, (tally.get(department) ?? 0) + 1);
   }
-  // The shelf key is the shopper's own query text, not the store-stripped
-  // remainder: "lulu rice" and "rice" are different chip rows, and a key on the
-  // remainder would hand one the other's counts.
-  const key = `${dbId}|${normalizeQueryText(rawQuery)}|${candidates.map((entry) => entry.department).sort().join(",")}`;
-  const nowMs = Date.now();
-  const hit = chipShelf.get(key);
-  if (hit && nowMs - hit.at <= CHIP_SHELF_MAX_MS) return hit.chips;
-
-  const counted = await Promise.all(
-    candidates.map(async (entry) => {
-      try {
-        // The chip link carries the shopper's query verbatim, so the count is
-        // read with the same text (a named store resolves to the same scope).
-        const result = await searchCatalog(db, {
-          query: rawQuery,
-          now,
-          dept: entry.department,
-          limit: SEARCH_RESULT_LIMIT,
-          countOnly: true,
-        });
-        const count = servedCardCount(catalogSnapshot(result), rawQuery, false, now.getTime());
-        return { department: entry.department, count };
-      } catch {
-        return { department: entry.department, count: 0 };
-      }
-    }),
-  );
-  const chips = counted.filter((entry) => entry.count > 0);
-  boundedSet(chipShelf, key, { at: nowMs, chips }, CHIP_SHELF_CAP);
-  return chips;
+  return [...tally.entries()].map(([department, count]) => ({ department, count }));
 }
 
 /**
@@ -1036,18 +980,9 @@ export async function searchCatalog(
   const dept = isDepartmentSlug(requestedDept) ? requestedDept : null;
   const departmentScope: DepartmentScope = dept;
 
-  // Raw per-department match counts tell us which departments can answer at
-  // all; the CHIP numbers come from the served card count below (the same
-  // pipeline the chip opens), never from this pre-guard count. A scoped search
+  // The chips and the prediction both read the one candidate/served set, so
+  // an unscoped search costs no whole-catalog grouped count. A scoped search
   // has no chips (the scope is the chip).
-  const rawCounts =
-    dept === null && query.tsquery.length > 0
-      ? await clock.run("departments", () =>
-          // The chips are a convenience, never the answer: a host whose search
-          // columns are mid-migration still serves the shelf without them.
-          departmentCounts(db, query, now, TILE_DEPARTMENTS.map((d) => d.slug)).catch(() => []),
-        )
-      : [];
   let predictedDepartment = dept;
 
   const attempts = buildAttempts(query, base, retailer, departmentScope);
@@ -1055,6 +990,7 @@ export async function searchCatalog(
   const brandFilters = new Map<string, string | null>();
   let served: ServedShelf | null = null;
   let firstAnswer: ServedShelf | null = null;
+  let servedCapped = false;
   for (const attempt of attempts) {
     let brandFilter: string | null = null;
     if (attempt.query.brand) {
@@ -1075,23 +1011,31 @@ export async function searchCatalog(
     // read once, off the first candidate set that can answer. Under All it only
     // reorders the shelf (and leads the chips); a scoped search keeps its scope.
     if (predictedDepartment === null) {
-      predictedDepartment = predictDepartmentFromBestMatches(candidates.rows, query, rawCounts);
+      predictedDepartment = predictDepartmentFromBestMatches(candidates.rows, query);
     }
+    // One row past the cap answers "is there more?" exactly: "200+" is
+    // printed only when a 201st card exists, never for a shelf that happens to
+    // hold exactly the cap.
     const ranked = await rankAttempt(
       db,
       attempt,
       candidates,
       now,
       sort,
-      limit,
+      limit + 1,
       clock,
       predictedDepartment,
-      options.countOnly === true,
     );
-    const answer: ServedShelf = { attempt, products: ranked.products, applied: ranked.applied };
+    const capped = ranked.products.length > limit;
+    const answer: ServedShelf = {
+      attempt,
+      products: capped ? ranked.products.slice(0, limit) : ranked.products,
+      applied: ranked.applied,
+    };
     if (!firstAnswer) firstAnswer = answer;
-    if (ranked.products.length > 0) {
+    if (answer.products.length > 0) {
       served = answer;
+      servedCapped = capped;
       break;
     }
   }
@@ -1103,19 +1047,14 @@ export async function searchCatalog(
     retailer && (chosen === null || chosen.attempt.retailerId === retailer.id) ? retailer : null;
   const department = departmentBySlug(dept);
 
-  // The chips are the served card count of each department's own scoped read,
-  // so "Grocery 87" opens a page that shows 87. A store-scoped page states the
-  // coverage view's own product count for that store, the number its chip
-  // promised; the served slice stays capped, so the count line is the catalog
-  // truth, not the batch size.
+  // The chips are counted from the one served set below: "Grocery 87" means
+  // 87 of these cards are grocery, and the chip's own page shows at least 87.
+  // A store scope is the narrowing (the store facet is the chip): the
+  // per-department chips count across every store, so they would advertise
+  // numbers this page cannot show.
   const chips =
-    // A store scope is the narrowing (the store facet is the chip): the
-    // per-department chips count across every store, so they would advertise
-    // numbers this page cannot show.
-    dept === null && storeValue === "" && rawCounts.length > 0
-      ? await clock.run("departments", () =>
-          departmentServedCounts(db, options.query, now, rawCounts).catch(() => []),
-        )
+    dept === null && storeValue === "" && products.length > 0
+      ? departmentChipsFromServed(products)
       : [];
   // The coverage count belongs to the query-less store scope (a department
   // page's store chip). A search inside a store, or a query that names one,
@@ -1163,7 +1102,7 @@ export async function searchCatalog(
     total: products.length,
     /** The cap this read applied, and whether it hit it (more matches exist). */
     readCap: limit,
-    readCapped: products.length >= limit,
+    readCapped: servedCapped,
     products,
     facets: facetsOf(products, facetDepartment),
     sorts: ["relevance", "price", "drop", "stores"],

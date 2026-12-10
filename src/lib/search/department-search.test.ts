@@ -138,7 +138,7 @@ describe("department search", () => {
     expect(unscoped.products.length).toBe(2);
   });
 
-  it("counts the All chips from one grouped catalog query", async () => {
+  it("counts the All chips from the one served set", async () => {
     const result = await searchCatalog(catalog.db, { query: "samsung", now: NOW });
     const chips = new Map(result.departments.map((chip) => [chip.slug, chip.count]));
     expect(chips.get("electronics")).toBe(2);

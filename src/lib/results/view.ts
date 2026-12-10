@@ -165,6 +165,10 @@ export type ResultsView = {
   storeName?: string | null;
   /** The catalog read's cap, when the answer is a catalog read. */
   readCap?: number;
+  /** True when the read hit that cap, so there are more matches than the
+   *  page can show and the count line must not state a capped number as the
+   *  total. */
+  readCapped?: boolean;
   /** The catalog's own product count for a store scope, when the search knows
    *  it: the department page's store chip and this page must state the same
    *  number, and the served slice is capped. Absent/null on every other view. */
@@ -943,6 +947,7 @@ export function buildResultsView(
     storeSlug?: string | null;
     storeName?: string | null;
     readCap?: number;
+    readCapped?: boolean;
   },
   params: ResultsParams,
   locale: Locale,
@@ -1046,6 +1051,7 @@ export function buildResultsView(
     store: snapshot.storeSlug ?? null,
     storeName: snapshot.storeName ?? null,
     readCap: snapshot.readCap,
+    readCapped: snapshot.readCapped,
     scopeProductTotal: snapshot.scopeProductTotal ?? null,
     pageCount,
     storeCount: stores.size,
@@ -1160,8 +1166,16 @@ export { resultsHref, resultsBatchEndpoint, toggleFacet } from "./url";
  *  chip promised); every other page states the served card count. The nouns
  *  are counted forms ("1 Kuwait store", "4 متاجر"), never a fixed plural. */
 export function resultsCountLine(view: ResultsView): string {
+  // A read that stopped at its cap lists the top N of more, so N is a lower
+  // bound, not the total: "200+ products". A store scope's coverage count is
+  // the catalog's own figure, so it keeps its plain form.
+  const capped = view.readCapped === true && view.scopeProductTotal == null;
   return [
-    productCountPhrase(view.scopeProductTotal ?? view.total, view.locale),
+    productCountPhrase(
+      capped ? (view.readCap ?? view.total) : (view.scopeProductTotal ?? view.total),
+      view.locale,
+      capped,
+    ),
     kuwaitStoreCountPhrase(view.storeCount, view.locale),
     view.freshnessLabel,
   ]
