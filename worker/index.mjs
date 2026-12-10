@@ -54,7 +54,10 @@ const MAX_JOB_SLOTS = Math.max(1, Math.min(12, Number(process.env.REEMCO_INGEST_
 const SCHEDULE_OPTIONS = {
   fullIntervalHours: 24,
   deltaIntervalHours: 1,
-  maxRefreshJobs: 120,
+  // REEA-1891 — 120 per 10-minute tick was 720/hour across 28 stores, so
+  // Lulu got ~26/hour against its 167/hour target. Raise the cap; the pool
+  // drains it under each store's own politeness budget.
+  maxRefreshJobs: 1_200,
 };
 
 const now = () => new Date().toISOString();

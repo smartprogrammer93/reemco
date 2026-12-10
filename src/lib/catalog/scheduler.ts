@@ -273,10 +273,9 @@ export async function enqueueDueJobs(db: CatalogDb, options: SchedulerOptions = 
     // "top 20%" was ordered by popularity (0 across the catalog) then by
     // updated_at, so a store whose sweep ran hours ago fell out of the slice
     // and its offers aged to 23 h. Rank each store's own offers by the
-    // product's store coverage (the home/department showcase membership) and
-    // oldest observation first. A 500-job lane keeps the queue inside the
-    // worker's drain rate; the hourly pass covers a store's top 2,000 across
-    // four hours, inside the <12 h target.
+    // oldest observation first, then store coverage and price. The 2,000-job
+    // lane drains oldest first, so a store whose sweep aged out of the 12 h
+    // window refreshes before its already-fresh showcase rows.
     //
     // One row per (retailer, product): a retailer can hold several offers on
     // one product, and two ranked rows for it in the same INSERT violate the
@@ -298,9 +297,9 @@ export async function enqueueDueJobs(db: CatalogDb, options: SchedulerOptions = 
        select c.retailer_id, c.product_id,
               row_number() over (
                 partition by c.retailer_id
-                order by coalesce(s.store_count, 0) desc,
-                         coalesce(s.lowest_total_kwd, 999999) asc,
-                         c.fetched_at asc
+                order by c.fetched_at asc,
+                         coalesce(s.store_count, 0) desc,
+                         coalesce(s.lowest_total_kwd, 999999) asc
               ) as rn
          from candidates c
          left join product_stats s on s.product_id = c.product_id
