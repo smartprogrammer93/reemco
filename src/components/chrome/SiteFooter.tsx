@@ -13,9 +13,10 @@ import type { Theme } from "@/lib/theme";
  *
  * A light brand-tinted band on the same 1200px grid as the header, four
  * groups (Brand, Shop, Company, Help), proportional type and no monospace,
- * letter-spacing or caps anywhere. The legal line carries the KWD 3-decimal
- * fact once. On mobile the links sit in two columns so the footer is compact
- * instead of one link per line.
+ * letter-spacing or caps anywhere. The legal line is a fixed string — the year
+ * and the currency are literals, never a render-time clock read. On mobile the
+ * links sit in two columns so the footer is compact instead of one link per
+ * line.
  *
  * Language and theme are real settings here: the theme control is a
  * `<button aria-pressed>` that writes the theme cookie.

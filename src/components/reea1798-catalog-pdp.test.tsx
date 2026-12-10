@@ -486,7 +486,7 @@ describe("catalog product page — out of stock and structured data", () => {
     expect(node).not.toBeNull();
     expect((node!.offers as unknown[]).length).toBe(painted);
     expect((node!.aggregateOffer as Record<string, unknown>).offerCount).toBe(painted);
-    expect(String(node!.description)).toContain("5 retailer offers");
+    expect(String(node!.description)).toContain("from 5 stores");
   });
 
   it("keeps the freshness line and the price with an out-of-stock badge", () => {

@@ -80,8 +80,8 @@ describe("REEA-1178 AC3 — a possible mismatch is visible but not a comparison 
     // The headline is the card's own product, not the accessory's figure.
     expect(container.textContent).toContain("KD 22.99");
     // One retailer: the accessory did not become a second comparison lane.
-    expect(container.textContent).toContain("1 retailer");
-    expect(container.textContent).not.toContain("2 retailers");
+    expect(container.textContent).toContain("1 store");
+    expect(container.textContent).not.toContain("2 stores");
   });
 
   it("does not mark a high outlier — fold 7's phones stay a comparison", () => {
@@ -103,7 +103,7 @@ describe("REEA-1178 AC3 — a possible mismatch is visible but not a comparison 
     expect(queryByText("Possible mismatch")).toBeNull();
     // Two clean in-market lanes keep the comparison claim (REEA-1177's basis
     // line reads "best effective price" once the claim is earned).
-    expect(container.textContent).toContain("Best effective price");
+    expect(container.textContent).toContain("Best total price");
   });
 });
 

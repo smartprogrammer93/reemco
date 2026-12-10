@@ -144,7 +144,7 @@ describe("REEA-1212 — JSON-LD describes the card's visible offer set", () => {
     expect(node.offers.filter((o) => o.seller.name === "Eureka")).toHaveLength(1);
 
     // "starting at" is the page's visible best price, not a second claim.
-    expect(node.description).toContain("3 retailer offers, starting at 314.9 KWD");
+    expect(node.description).toContain("from 3 stores, starting at 314.9 KWD");
     // No emitted Offer may be absent from the painted rows.
     const visibleUrls = new Set(visible.rows.map((o) => o.url));
     for (const emitted of node.offers) {
@@ -463,10 +463,10 @@ describe("REEA-1168 AC-7 product-page structured data", () => {
 
   it("says one retailer offer, not 'retailer offers', when a single row is claimable", () => {
     const node = buildPdp([liveOffer()]);
-    expect(node!.description).toContain("1 retailer offer, starting at");
+    expect(node!.description).toContain("from 1 store, starting at");
     expect(node!.description).not.toContain("1 retailer offers");
     const ar = buildPdp([liveOffer()], "ar");
-    expect(ar!.description).toContain("عرض واحد من المتاجر");
+    expect(ar!.description).toContain("عرض واحد من متجر كويتي");
   });
 
   it("counts every painted offer row, including rows outside the 24 h status window", () => {
@@ -505,7 +505,7 @@ describe("REEA-1168 AC-7 product-page structured data", () => {
     expect(node).not.toBeNull();
     expect(node!.offers).toHaveLength(5);
     expect(node!.aggregateOffer!.offerCount).toBe(5);
-    expect(node!.description).toContain("5 retailer offers");
+    expect(node!.description).toContain("from 5 stores");
     // All five are inside the plan's 48 h best-price window.
     expect(node!.aggregateOffer!.lowPrice).toBe(139.9);
     expect(node!.aggregateOffer!.availability).toBe("https://schema.org/InStock");
@@ -535,7 +535,7 @@ describe("REEA-1168 AC-7 product-page structured data", () => {
     const out = node!.offers.find((row) => row.seller.name === "Xcite");
     expect(out?.availability).toBe("https://schema.org/OutOfStock");
     expect(out?.price).toBe(129.9);
-    expect(node!.description).toContain("3 retailer offers");
+    expect(node!.description).toContain("from 3 stores");
   });
 
   it("never lets a row older than 48 h set the best price", () => {

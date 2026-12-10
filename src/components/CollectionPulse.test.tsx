@@ -31,7 +31,7 @@ describe("CollectionPulse (plan §2.6, REEA-90 C8)", () => {
     expect(screen.getByRole("progressbar").getAttribute("aria-valuenow")).toBe("50");
     // REEA-1350 — the streaming bar is exposed as a progressbar, so it must
     // have an accessible name (axe aria-progressbar-name, serious).
-    expect(screen.getByRole("progressbar").getAttribute("aria-label")).toBe("Collecting live offers");
+    expect(screen.getByRole("progressbar").getAttribute("aria-label")).toBe("Checking prices");
     expect(container.querySelector(".rc-chip-rail")).toBeTruthy();
     expect(container.querySelector(".pulse-spinner")).toBeTruthy();
     expect(screen.getByText("Failed")).toBeTruthy();
@@ -50,7 +50,7 @@ describe("CollectionPulse (plan §2.6, REEA-90 C8)", () => {
       ),
     };
     const { container } = render(<CollectionPulse job={done} />);
-    expect(screen.getByText("Collection complete")).toBeTruthy();
+    expect(screen.getByText("Prices checked")).toBeTruthy();
     // REEA-101 AC-5: only the progress bar collapses when settled — the chip
     // rail stays mounted with per-retailer arrival states so the synchronous
     // production path still shows which retailer landed what.
@@ -90,10 +90,10 @@ describe("PulseOfferCascade", () => {
     expect(badges.length).toBe(1);
     // Savings emphasis (design-v3 §5.3): pill directly after the best price.
     expect(screen.getByText(/^Save /)).toBeTruthy();
-    // Provenance chip on EVERY card (§5.5), live vs cache labeled.
+    // Provenance chip on EVERY card (§5.5), checked-now vs checked-earlier labeled.
     expect(container.querySelectorAll(".fresh-chip").length).toBe(2);
-    expect(container.textContent).toMatch(/live/);
-    expect(container.textContent).toMatch(/cached/);
+    expect(container.textContent).toMatch(/checked/);
+    expect(container.textContent).toMatch(/checked earlier/);
   });
 
   it("never invents savings when there is a single offer", () => {

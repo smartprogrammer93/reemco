@@ -73,7 +73,7 @@ describe("REEA-1255 AC2/AC5(a) — the rendered wa.me payload", () => {
     expect(decoded).toContain("1. Xcite KD 204.900");
     expect(decoded).toContain("2. Yousifi KD 204.900");
     expect(decoded).toContain("3. Eureka KD 239.900");
-    expect(decoded).toContain(`Live comparison: ${PDP_URL}`);
+    expect(decoded).toContain(`Price comparison: ${PDP_URL}`);
     // Cross-market Jarir and OOS Blink are excluded.
     expect(decoded).not.toContain("Jarir");
     expect(decoded).not.toContain("Blink");
@@ -180,7 +180,7 @@ describe("REEA-1255 AC2 — AR bidi hardening", () => {
     expect(share.message).toContain("\u2066Yousifi د.ك 204.900\u2069");
     expect(share.message).toContain("\u2066Eureka د.ك 239.900\u2069");
     expect(share.message).toContain("مقارنة أسعار في الكويت");
-    expect(share.message).toContain("المقارنة المباشرة:");
+    expect(share.message).toContain("مقارنة الأسعار:");
   });
 });
 
@@ -307,7 +307,7 @@ describe("REEA-1348 — the share names the selected variant and quotes its amou
     });
     expect(share.message).toContain("1. Lulu Hypermarket KD 15.900");
     expect(share.message).toContain("2. Xcite KD 18.900");
-    expect(share.message).toContain(`Live comparison: ${buildPdpShareUrl(ORIGIN, "apple-iphone15")}`);
+    expect(share.message).toContain(`Price comparison: ${buildPdpShareUrl(ORIGIN, "apple-iphone15")}`);
     expect(decodeURIComponent(share.href.slice("https://wa.me/?text=".length))).toBe(share.message);
     expect(share.href.length).toBeLessThan(WHATSAPP_SHARE_MAX_HREF);
   });

@@ -192,10 +192,10 @@ describe("AC-2 — the count line counts the exact-model cards it renders", () =
     expect(isExactModelQuery("keychron v3 max")).toBe(true);
     expect(exactModelOnlyOutsideMarket(exact, "KW")).toBe(true);
     expect(exactModelCountText("en", exact.length, "Kuwait", true)).toBe(
-      "1 retailer carries this model · none in Kuwait",
+      "1 store carries this model · none in Kuwait",
     );
     expect(exactModelCountText("en", exact.length, "Kuwait", false)).toBe(
-      "1 retailer carries this exact model",
+      "1 store carries this exact model",
     );
   });
 

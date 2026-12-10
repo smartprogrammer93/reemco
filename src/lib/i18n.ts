@@ -53,11 +53,11 @@ const en = {
   footerContact: "Contact",
   footerNav: "Footer",
   footerTagline: "Kuwait prices, side by side.",
-  footerLegal: "© 2026 Reemco · Prices in Kuwaiti dinar (KWD), 3 decimals.",
+  footerLegal: "© 2026 Reemco · All prices in Kuwaiti dinar.",
   footerPriceDrops: "Price drops",
   // Affiliate programmes are deferred until after launch, so the chrome makes
   // no commission claim: the line states only where the prices come from.
-  footerDisclosure: "Prices come from Kuwait stores and are refreshed on a schedule.",
+  footerDisclosure: "Prices come from Kuwait stores and are checked on a schedule.",
   filterCountryAria: "Filter offers by country",
   filterAll: "All",
   countryKW: "Kuwait",
@@ -83,7 +83,7 @@ const en = {
   // REEA-1322 AC5 — the collection failed entirely; the inherited/seed rows
   // stay visible but are labelled degraded, with a retry, never as final.
   pdpDegradedSeed:
-    "Retailers didn’t answer this time — showing the prices from your search. Retry to check again.",
+    "Stores didn’t answer this time — showing the prices from your search. Try again to check.",
   lowestListed: "Lowest listed price",
   // REEA-963 R1 FR-1.3 — the sanity warning affordance: flagged offers stay
   // visible but never read as trustworthy. The badge label is short (inline
@@ -103,7 +103,7 @@ const en = {
     "This figure is far from the typical price for this search, so it may not be comparable.",
   verifyCurrency:
     "The currency on this listing could not be verified, so the figure may be misstated.",
-  verifyNoPrice: "The retailer served no usable price for this listing.",
+  verifyNoPrice: "The store had no usable price for this listing.",
   saveLead: "Save",
   effectiveLead: "Effective",
   effectiveTail: "with coupon",
@@ -156,20 +156,20 @@ const en = {
   // "Best effective price KD 42.90 → Xcite"; when the figure folds a coupon
   // the existing effectiveTail ("with coupon" / "بالكوبون") names the basis.
   // The arrow flips with the reading direction, matching viewAtRetailer's ←.
-  ctaBestLead: "Best effective price",
+  ctaBestLead: "Best total price",
   ctaArrow: "→",
-  pricesSectionAria: "Prices and availability by retailer",
-  pricesHeading: "Prices at retailers · excl. delivery",
+  pricesSectionAria: "Prices and availability by store",
+  pricesHeading: "Prices at stores · excl. delivery",
   colourOptionsAria: "Colour options",
   variationsLabel: "Variations",
   // REEA-836 AC3 — disclosure label above the untouched retailer title string.
-  originalTitleLabel: "Original retailer title",
+  originalTitleLabel: "Title at the store",
   alternativesLabel: "Alternatives",
   pairsWithLabel: "Pairs with",
   devicesLabel: "Devices",
   accessoriesLabel: "Accessories",
-  retailersOne: "retailer",
-  retailersMany: "retailers",
+  retailersOne: "store",
+  retailersMany: "stores",
   fromWord: "from",
   offerOne: "offer",
   offerMany: "offers",
@@ -177,30 +177,30 @@ const en = {
   timedOut: "Timed out",
   failedLabel: "Failed",
   retry: "Retry",
-  retryCollection: "Retry collection",
-  collectNow: "Collect now",
-  collectAgain: "Collect again",
-  startingLive: "Starting live collection…",
-  idleLive: "Live collection idle.",
-  liveCollectionAria: "Live price collection",
-  collectingAria: "Collecting live offers",
+  retryCollection: "Try again",
+  collectNow: "Check now",
+  collectAgain: "Check again",
+  startingLive: "Checking prices…",
+  idleLive: "Prices are up to date.",
+  liveCollectionAria: "Price checking",
+  collectingAria: "Checking prices",
   liveStamp: "LIVE",
-  checkingStores: "Checking live stores…",
+  checkingStores: "Checking stores…",
   checkingStore: "Checking {x}…",
-  collectionComplete: "Collection complete",
-  collectionFailed: "Collection failed",
+  collectionComplete: "Prices checked",
+  collectionFailed: "We couldn’t check the prices",
   pricesInLead: "Prices in",
-  pricesInTail: ". Collection is scoped to this product only.",
-  viewAtRetailer: "View at retailer →",
-  cachedLead: "Cached — refreshed at",
-  showingCachedLead: "Showing last cached results — collected",
+  pricesInTail: ". Prices are checked for this product only.",
+  viewAtRetailer: "View at store →",
+  cachedLead: "Last checked — updated",
+  showingCachedLead: "Showing the last prices we checked — checked",
   staleNote: "(stale)",
-  liveResultsLead: "Live results · collected",
+  liveResultsLead: "Results · collected",
   collectedWord: "collected",
   dateUnknown: "date unknown",
   justNow: "just now",
-  liveWord: "live",
-  cachedWord: "cached",
+  liveWord: "just checked",
+  cachedWord: "checked earlier",
   updatedWord: "updated",
   freshUpdatedMinutes: "Updated {n} minutes ago",
   freshUpdatedMinute: "Updated 1 minute ago",
@@ -227,7 +227,7 @@ const en = {
   shareWaCopyFailed: "Copy this message",
   shareWaLoadingAria: "Share when prices load",
   shareWaLead: "Kuwait price check",
-  shareWaLink: "Live comparison:",
+  shareWaLink: "Price comparison:",
   shareWaNotStocked: "not stocked in Kuwait right now. Compare alternatives:",
   // REEA-1361 (Mizan §3.10) — the share sheet/popover. EN copy is pinned by
   // the spec: title, row labels, LIVE LINK marker, the reopen note and the
@@ -238,8 +238,8 @@ const en = {
   shareRowCopy: "Copy link",
   shareRowWhatsApp: "WhatsApp",
   shareRowX: "X",
-  shareNote: "Prices stay live at the link.",
-  shareCopiedToast: "Link copied. Prices stay live at the link.",
+  shareNote: "The link shows the current prices.",
+  shareCopiedToast: "Link copied. It shows the current prices.",
   shareCopyFailed: "Couldn't copy — select the link and copy it manually.",
   shareClose: "Close",
   couponMoreSuffix: "more",
@@ -265,17 +265,17 @@ const en = {
   // "N RETAILERS CHECKED LIVE" counter was the run's own plumbing.
   emptyKicker: "NO MATCH",
   // Arabic counted-noun forms retained for the store-count phrase.
-  retailerCountOne: "1 retailer",
-  retailerCountTwo: "2 retailers",
-  retailerCountMany: "{n} retailers",
-  retailerCountFew: "{n} retailers",
+  retailerCountOne: "1 store",
+  retailerCountTwo: "2 stores",
+  retailerCountMany: "{n} stores",
+  retailerCountFew: "{n} stores",
   emptyTitle: "Nothing matched “{q}”.",
   emptyBody:
     "Try a shorter name, a model number, or a category. We do not invent results to fill the page.",
   // REEA-1362 — state library copy (Mizan spec §3.13). Counts are 8px mono
   // in the strip; the note states the arrival rule so a partial page never
   // reads as a finished comparison.
-  collectionHeading: "Collecting live offers",
+  collectionHeading: "Checking prices",
   collectionCounting: "{answered} / {total} ANSWERED · COLLECTING",
   /* REEA-1478 — the pending first paint states the dispatched denominator only;
      it must never claim "0 answered" while the same document already paints
@@ -302,11 +302,11 @@ const en = {
   collectionStopped: "SHOWING WHAT ARRIVED · {time}",
   stopWaiting: "Stop waiting",
   collectingRow: "COLLECTING",
-  waitingRow: "WAITING…",
-  degradedTitle: "No retailer answered this time",
+  waitingRow: "Checking…",
+  degradedTitle: "No store answered this time",
   degradedCopy:
     "We checked {n} retailers at {time}. Nothing is shown rather than a stale price.",
-  retryLiveCheck: "Retry live check",
+  retryLiveCheck: "Check again",
   retrying: "Retrying…",
   seeHowWeCompare: "See how we compare",
   staleBestLabel: "BEST AVAILABLE · STALE",
@@ -371,7 +371,7 @@ const en = {
   foreignOnlyBandLabelMixed: "Delivered from abroad · customs may apply",
   foreignOnlyBandAria: "Delivered from Saudi Arabia — not sold in Kuwait",
   foreignOnlyBandAriaMixed: "Delivered from abroad — not sold in Kuwait",
-  zeroInMarketStatement: "No Kuwait retailer carries this — showing Saudi prices",
+  zeroInMarketStatement: "No Kuwait store carries this — showing Saudi prices",
   // REEA-1458 — the same statement on a shelf whose foreign-only cards are not
   // all Saudi storefronts (Egypt-only or a mixed foreign set). It must not keep
   // claiming Saudi prices beside an Egyptian row while the band heading above it
@@ -379,7 +379,7 @@ const en = {
   // (`foreignOnlyCardsAreSaudiOnly` in lib/market-tier.ts). The Saudi case keeps
   // the exact AC-1/AC-2 copy above, byte-for-byte.
   zeroInMarketStatementMixed:
-    "No Kuwait retailer carries this — showing prices from abroad",
+    "No Kuwait store carries this — showing prices from abroad",
   // REEA-1334 — the zero-exact-match recovery shelf. The header states the
   // honesty contract in one sentence (none carry the exact model), and every
   // card carries the visible stamp plus the payload's own match reason, so a
@@ -418,14 +418,14 @@ const en = {
   // exact-model cards the shelf renders and never a neighbour's padding. When
   // every exact-model card is cross-market only, the line says so instead of
   // letting "1 retailer carries this" read as Kuwait stock.
-  exactModelCountOne: "1 retailer carries this exact model",
-  exactModelCountDual: "{n} retailers carry this exact model",
-  exactModelCountFew: "{n} retailers carry this exact model",
-  exactModelCountMany: "{n} retailers carry this exact model",
-  exactModelNoneInMarketOne: "1 retailer carries this model · none in {market}",
-  exactModelNoneInMarketDual: "{n} retailers carry this model · none in {market}",
-  exactModelNoneInMarketFew: "{n} retailers carry this model · none in {market}",
-  exactModelNoneInMarketMany: "{n} retailers carry this model · none in {market}",
+  exactModelCountOne: "1 store carries this exact model",
+  exactModelCountDual: "{n} stores carry this exact model",
+  exactModelCountFew: "{n} stores carry this exact model",
+  exactModelCountMany: "{n} stores carry this exact model",
+  exactModelNoneInMarketOne: "1 store carries this model · none in {market}",
+  exactModelNoneInMarketDual: "{n} stores carry this model · none in {market}",
+  exactModelNoneInMarketFew: "{n} stores carry this model · none in {market}",
+  exactModelNoneInMarketMany: "{n} stores carry this model · none in {market}",
   // REEA-1201 AC 7b-2 / REEA-1430 — the labelled accessory band. Renamed from
   // "Accessories for this product": on a zero-hero page there is no product to
   // own accessories, so the band states what it actually holds — compatible
@@ -470,10 +470,6 @@ const en = {
   heroLead: "Find the real",
   heroAccent: "best price",
   heroTail: ".",
-  heroSub:
-    "Prices, coupons and stock, collected live from every retailer the moment you open a product — compared honestly, never from a stale snapshot.",
-  heroCaption:
-    "Live collection starts as soon as you pick a product — first offers usually land within half a second, and every price shows when it was collected and by whom.",
   allOffersLead: "← All offers for this product",
   aboutTitle: "About Reemco",
   aboutWhatLabel: "WHAT WE DO",
@@ -485,7 +481,7 @@ const en = {
   aboutWhoEmpty: "No store has a fresh price right now.",
   aboutFreshLabel: "HOW FRESH PRICES ARE",
   aboutFreshBody:
-    "Prices come from each Kuwait store's public catalog on a schedule, not from a live scrape at search time. Every result shows when its price was last fetched; an offer older than 48 hours never counts as the best price.",
+    "Prices are checked at each Kuwait store on a schedule, not when you search. Every offer shows when its price was last checked, and a price older than 48 hours never counts as the best price.",
   privacyTitle: "Privacy",
   privacyLead: "In plain language: what Reemco records, and why.",
   privacyRecordLabel: "WHAT WE RECORD",
@@ -498,15 +494,15 @@ const en = {
   privacyLeaveBody:
     "Clicking through opens the retailer's own site. From that click on, the retailer's own privacy policy applies.",
   contactTitle: "Contact",
-  contactLead: "Questions, corrections, or a retailer we should add? Email us.",
+  contactLead: "Questions, corrections, or a store we should add? Email us.",
   contactReply: "We aim to reply within one business day.",
-  contactInclude: "Include the product name and the retailer you saw.",
+  contactInclude: "Include the product name and the store you saw.",
   // REEA-400 — per-query results-page metadata: the title carries the query so
   // each query becomes its own indexed landing surface. {q} query, {country}
   // resolved market label; empty queries substitute allProducts for {q}.
   metaTitle: "{q} prices in {country} - Reemco",
   metaDescription:
-    "Compare live prices, coupons and stock for {q} across retailers in {country}. Offers are collected the moment you search — best effective price wins.",
+    "Compare prices, stock and delivery for {q} across {country} stores. Every offer shows when its price was last checked.",
   // REEA-1168 — Product/Offer JSON-LD copy. {title} product, {country} market,
   // {n} fresh offers, {price}/{cur} cheapest claimable offer. The EN name is
   // the retailer's own product title; the AR name carries the localized
@@ -514,9 +510,9 @@ const en = {
   // data instead of an English-only name.
   jsonLdProductName: "{title}",
   jsonLdProductDescription:
-    "Live prices for {title} in {country}: {n} retailer offers, starting at {price} {cur}.",
+    "Prices for {title} in {country} from {n} stores, starting at {price} {cur}.",
   jsonLdProductDescriptionOne:
-    "Live prices for {title} in {country}: 1 retailer offer, starting at {price} {cur}.",
+    "Prices for {title} in {country} from 1 store, starting at {price} {cur}.",
   // REEA-1189 — per-product page metadata. {title} product, {country} market.
   productMetaTitle: "{title} prices in {country} - Reemco",
   productMetaDescription:
@@ -538,7 +534,6 @@ const en = {
   colophonHelp: "Help",
   colophonLanguage: "Language",
   colophonCoverage: "Coverage",
-  legalLine: "© 2026 REEMCO · PRICES IN KWD",
   menuLabel: "Menu",
   menuClose: "Close menu",
   menuHowCompare: "How we compare",
@@ -596,14 +591,13 @@ const en = {
   statusLive: "Live",
   statusUnverified: "Needs verification",
   statusStale: "Stale",
-  statusVerifiedTip: "Cross-checked against the retailer’s live page during this collection run.",
-  statusUnverifiedTip: "Collected from the retailer, not yet cross-checked. Treat as indicative.",
+  statusVerifiedTip: "Cross-checked against the store’s page during this check.",
+  statusUnverifiedTip: "From the store, not yet cross-checked. Treat as indicative.",
   statusStaleTip: "Collected more than 24 hours ago. Re-check before you buy.",
   savingsBaseline: "vs {x} listed price",
-  bestEffectiveLabel: "best effective price",
   /* REEA-1359 / Mizan §3.3 item 4 — the ledger entry's best-price block label
      is 8px mono and explicitly names the effective figure. */
-  bestEffectivePriceLabel: "Best effective price",
+  bestEffectivePriceLabel: "Best total price",
   /* REEA-1417 — the qualified label while a must-carry retailer is missing:
      a market-wide "best" claim is unverifiable when Xcite/Jarir/Eureka/Sultan
      Center did not answer, so the card names the responding population. */
@@ -620,8 +614,8 @@ const en = {
   collectionCollecting: "{n} COLLECTING",
   collectionNoResponse: "{n} NO RESPONSE",
   collectionPartial: "PARTIAL",
-  collectionAllAnswered: "ALL {total} ANSWERED · {time}",
-  collectionNote: "Rows arrive as retailers answer. No price is guessed.",
+  collectionAllAnswered: "ALL {total} STORES CHECKED · {time}",
+  collectionNote: "Prices appear as stores answer. Nothing is guessed.",
   /* REEA-1689 — the last-good shelf stamp: the collection could not answer in
      this window, so the page shows the last stored shelf, PARTIAL, with its
      own collection time and age and the lanes that did not answer. {time} is
@@ -637,12 +631,12 @@ const en = {
   mustCarryMissMany: "{names} didn't answer — their prices may be missing",
   mustCarryMissMore: "{n} more",
   /* REEA-1359 / Mizan §4.2 — 375 search row + Filters sheet. */
-  sortBestEffective: "SORT · BEST EFFECTIVE",
+  sortBestEffective: "SORT · LOWEST TOTAL PRICE",
   filtersTrigger: "Filters ({n})",
   filtersSheetTitle: "Filters",
   filtersSheetApply: "Apply",
   filtersSheetStock: "In stock only",
-  filtersSheetRefresh: "Refresh live prices",
+  filtersSheetRefresh: "Check prices again",
   searchRowAria: "Search the market",
   // REEA-1142 — market scope on the live offer set: a cross-market listing
   // names its market on the row ("Saudi price · ≈KD X") and the headline is
@@ -670,25 +664,25 @@ const en = {
      card anatomy. */
   viewAllOffers: "View all {n} offers",
   cardMoreDetails: "Coupons, accessories & details",
-  offersTableAria: "All offers by retailer",
-  tableRetailer: "Retailer",
+  offersTableAria: "All offers by store",
+  tableRetailer: "Store",
   tablePrice: "Price",
   tableStock: "Stock",
   tableStatus: "Status",
   tableChecked: "Checked",
-  productCollected: "Collected live {age} · {n} retailers answered",
-  productCollectedOne: "Collected live {age} · 1 retailer answered",
-  productRetailersAnswered: "{n} retailers answered",
+  productCollected: "Checked {age} · {n} stores",
+  productCollectedOne: "Checked {age} · 1 store",
+  productRetailersAnswered: "{n} stores answered",
   /* REEA-1360 — the product surface's Mizan grammar (spec §3.6/§3.8/§3.9/
      §3.11/§4.3). Every string is a literal, resolved server-side and passed
      down, so EN/AR never diverge at render time. */
-  bestEffectivePrice: "Best effective price",
-  bestFinePrint: "Prices collected live at query time.",
+  bestEffectivePrice: "Best total price",
+  bestFinePrint: "Prices are checked at each store; every offer shows when.",
   belowNextBest: "below next best",
   imageVia: "Photo from {x}",
-  noImageFromRetailer: "No image from retailer",
-  bestLivePrice: "Best live price",
-  collectingLiveOffers: "Collecting live offers",
+  noImageFromRetailer: "No photo from the store",
+  bestLivePrice: "Best price",
+  collectingLiveOffers: "Checking prices",
   answeredOf: "{n} of {m} answered",
   autoCheckIn30s: "Auto-check in 30s",
   collectionLog: "Collection log",
@@ -702,13 +696,13 @@ const en = {
   couponCopied: "Copied",
   couponCopiedAnnounce: "Copied coupon code {x}",
   couponExpired: "Expired",
-  couponUnverified: "Code not confirmed by retailer",
+  couponUnverified: "Code not confirmed by the store",
   couponExpires: "Ends {x}",
   lowestLiveOffer: "Lowest price",
-  collectingCta: "Collecting…",
+  collectingCta: "Checking…",
   couponApplied: "{x} coupon applied at checkout",
-  homeRetailersTitle: "Retailers collecting now",
-  homeLiveNote: "live per-query collection · last answer {age}",
+  homeRetailersTitle: "Stores checking now",
+  homeLiveNote: "last answer {age}",
   retailerLive: "live",
   retailerNoResponse: "no response",
   retailersMore: "+{n} more checked",
@@ -716,11 +710,11 @@ const en = {
   // summary cell names only the count; its status label carries "checked".
   retailersMoreShort: "+{n} more",
   homeDropsTitle: "Price drops right now",
-  homeDropsNote: "Live · updated in the last minute",
+  homeDropsNote: "Updated in the last minute",
   homeAllDrops: "All price drops",
   homeDropsEmptyTitle: "No price drops in the last hour",
   homeDropsEmptyNote:
-    "We checked every retailer live just now. Nothing moved yet — the next collection runs when you open a product.",
+    "We checked every store just now. Nothing moved yet — the next check runs when you open a product.",
   dropLower: "lower than its listed price",
   // REEA-1358 H-06 — the 8px mono delta on the 72px drop row (target sheet
   // wording: "below listed").
@@ -734,28 +728,28 @@ const en = {
   catAudio: "Audio",
   homeMethodTitle: "How the price you see is chosen",
   homeMethodBody:
-    "We collect every retailer offer live, apply coupons that work at checkout, and rank by the price you actually pay. The best effective price always wins — no paid placement.",
-  trustBest: "Best effective price ranks first, always",
+    "We check the price at every store, apply coupons that work at checkout, and rank by the price you actually pay. The lowest total price always wins — no paid placement.",
+  trustBest: "Lowest total price ranks first, always",
   trustCoupons: "Coupons applied before ranking",
-  trustProvenance: "Every price shows when it was collected and by whom",
+  trustProvenance: "Every price shows when it was last checked",
   trustAffiliate: "Affiliate commission never changes the order",
-  homeModuleLoading: "Checking retailers live…",
-  homeModuleNoResponse: "No retailer answered just now.",
+  homeModuleLoading: "Checking stores…",
+  homeModuleNoResponse: "No store answered just now.",
   homeChecked: "Checked",
-  homePartialNote: "Some retailers are still answering — showing the live prices that arrived.",
-  emptyRetailersAsked: "We asked every retailer just now.",
-  errorRetailersTitle: "We couldn’t reach the retailers",
+  homePartialNote: "Some stores are still answering — showing the prices that arrived.",
+  emptyRetailersAsked: "We asked every store just now.",
+  errorRetailersTitle: "We couldn’t reach the stores",
   errorRetailersBody:
-    "No prices are being shown rather than showing a stale snapshot. Try again in a moment.",
+    "No prices are shown rather than an old price. Try again in a moment.",
   tryAgain: "Try again",
   footerHowCompare: "How we compare",
   marketLine: "Kuwait · prices in KWD",
   // REEA-448 G1: home-page chrome pair. The results templates localize through
   // buildResultsMeta; the home pair rides the same table so the ar session no
   // longer keeps the English <title>/description under lang="ar".
-  homeTitle: "Reemco Price Compare",
+  homeTitle: "Reemco — compare prices across Kuwait stores",
   homeDescription:
-    "Prices, coupons and stock, compared honestly across retailers.",
+    "Compare prices, delivery and stock from Kuwait stores. Every offer shows when its price was last checked.",
   // REEA-1335 — server-rendered share-preview copy. One contract for the
   // og:/twitter: tags and the /api/og card: an amount is asserted only when
   // the painted shelf holds a live offer; a pending shelf says so instead.
@@ -764,14 +758,14 @@ const en = {
   ogTitleWithPrice: "{title} — {price} · Reemco",
   ogTitlePending: "{title} · Reemco",
   ogDescription:
-    "{n} retailers compared in Kuwait · {age} · prices from {min} to {max}",
-  ogDescriptionOne: "1 retailer compared in Kuwait · {age}",
-  ogDescriptionNoSpread: "{n} retailers compared in Kuwait · {age}",
+    "{n} stores compared in Kuwait · {age} · prices from {min} to {max}",
+  ogDescriptionOne: "1 store compared in Kuwait · {age}",
+  ogDescriptionNoSpread: "{n} stores compared in Kuwait · {age}",
   ogCollecting: "Collecting live prices",
-  ogImageAlt: "{title} — live prices in Kuwait",
+  ogImageAlt: "{title} — prices in Kuwait",
   ogImageBestLabel: "Best effective price",
-  ogImageRetailers: "{n} retailers compared in Kuwait",
-  ogImageRetailersOne: "1 retailer compared in Kuwait",
+  ogImageRetailers: "{n} stores compared in Kuwait",
+  ogImageRetailersOne: "1 store compared in Kuwait",
   ogImageSpread: "Price spread",
   ogImageMarket: "KUWAIT · KWD",
   ogImagePending: "Collecting live prices",
@@ -791,9 +785,9 @@ const ar: typeof en = {
   footerContact: "اتصل بنا",
   footerNav: "تذييل الصفحة",
   footerTagline: "أسعار الكويت، جنبًا إلى جنب.",
-  footerLegal: "© 2026 ريمكو · الأسعار بالدينار الكويتي بثلاث خانات عشرية.",
+  footerLegal: "© 2026 ريمكو · جميع الأسعار بالدينار الكويتي.",
   footerPriceDrops: "انخفاضات الأسعار",
-  footerDisclosure: "الأسعار من متاجر كويتية وتُحدَّث وفق جدول منتظم.",
+  footerDisclosure: "الأسعار من متاجر كويتية وتُفحص وفق جدول منتظم.",
   filterCountryAria: "تصفية العروض حسب البلد",
   filterAll: "الكل",
   countryKW: "الكويت",
@@ -813,7 +807,7 @@ const ar: typeof en = {
   pdpProvisional: "جارٍ فحص متاجر أخرى — سعر مبدئي",
   // REEA-1322 AC5 — AR side of the degraded-seed label (EN above).
   pdpDegradedSeed:
-    "لم يستجب المتاجر هذه المرة — نعرض الأسعار التي وصلت من بحثك. أعد المحاولة للتحقق مرة أخرى.",
+    "لم تستجب المتاجر هذه المرة — نعرض الأسعار التي وصلت من بحثك. أعد المحاولة للتحقق مرة أخرى.",
   lowestListed: "أقل سعر معروض",
   // REEA-963 — AR side of the sanity warning affordance (EN above). The badge
   // stays short; the per-reason sentences ride the title attribute.
@@ -856,7 +850,7 @@ const ar: typeof en = {
   ageMin: "قبل {n}د",
   ageHour: "قبل {n}س",
   ageDay: "قبل {n}ي",
-  ctaBestLead: "أفضل سعر فعلي",
+  ctaBestLead: "أفضل سعر إجمالي",
   ctaArrow: "←",
   pricesSectionAria: "الأسعار والتوافر حسب المتجر",
   pricesHeading: "أسعار المتاجر · دون التوصيل",
@@ -878,29 +872,29 @@ const ar: typeof en = {
   failedLabel: "فشل",
   retry: "إعادة المحاولة",
   retryCollection: "أعد المحاولة",
-  collectNow: "ابدأ الجمع",
-  collectAgain: "اجمع من جديد",
-  startingLive: "جارٍ بدء الجمع المباشر…",
-  idleLive: "الجمع المباشر غير نشط.",
-  liveCollectionAria: "جمع الأسعار المباشر",
-  collectingAria: "جمع العروض المباشرة",
+  collectNow: "افحص الآن",
+  collectAgain: "افحص من جديد",
+  startingLive: "جارٍ التحقق من الأسعار…",
+  idleLive: "الأسعار محدّثة.",
+  liveCollectionAria: "فحص الأسعار",
+  collectingAria: "فحص الأسعار",
   liveStamp: "مباشر",
   checkingStores: "جارٍ التحقق من المتاجر…",
   checkingStore: "جارٍ التحقق من {x}…",
-  collectionComplete: "اكتمل الجمع",
-  collectionFailed: "تعذّر جمع الأسعار",
+  collectionComplete: "تم فحص الأسعار",
+  collectionFailed: "تعذّر فحص الأسعار",
   pricesInLead: "الأسعار بعملة",
-  pricesInTail: "، والجمع خاص بهذا المنتج فقط.",
+  pricesInTail: "، والفحص خاص بهذا المنتج فقط.",
   viewAtRetailer: "افتح لدى المتجر ←",
-  cachedLead: "نسخة مخزَّنة — حُدِّثت عند",
+  cachedLead: "آخر فحص — حُدِّث عند",
   showingCachedLead: "نعرض آخر النتائج المخزَّنة — جُمعت",
   staleNote: "(قديمة)",
-  liveResultsLead: "نتائج مباشرة · جُمعت",
+  liveResultsLead: "نتائج · جُمعت",
   collectedWord: "جُمعت",
   dateUnknown: "وقت غير معروف",
   justNow: "الآن",
-  liveWord: "مباشر",
-  cachedWord: "مخزَّن",
+  liveWord: "فُحص الآن",
+  cachedWord: "فُحص سابقًا",
   updatedWord: "حُدِّث",
   freshUpdatedMinutes: "حُدِّث قبل {n} دقيقة",
   freshUpdatedMinute: "حُدِّث قبل دقيقة",
@@ -924,7 +918,7 @@ const ar: typeof en = {
   shareWaCopyFailed: "انسخ هذه الرسالة",
   shareWaLoadingAria: "شارك عند تحميل الأسعار",
   shareWaLead: "مقارنة أسعار في الكويت",
-  shareWaLink: "المقارنة المباشرة:",
+  shareWaLink: "مقارنة الأسعار:",
   shareWaNotStocked: "غير متوفر في الكويت حالياً. قارن البدائل:",
   // REEA-1361 — AR side of the Mizan §3.10 share sheet (title, rows, note,
   // copy confirmation). The LIVE LINK marker is Arabic text, not uppercased.
@@ -934,8 +928,8 @@ const ar: typeof en = {
   shareRowCopy: "انسخ الرابط",
   shareRowWhatsApp: "واتساب",
   shareRowX: "X",
-  shareNote: "الأسعار تبقى محدّثة على الرابط.",
-  shareCopiedToast: "تم نسخ الرابط. تبقى الأسعار مباشرة على الرابط.",
+  shareNote: "يعرض الرابط الأسعار الحالية.",
+  shareCopiedToast: "تم نسخ الرابط. ويعرض الأسعار الحالية.",
   shareCopyFailed: "تعذّر النسخ — حدّد الرابط وانسخه يدوياً.",
   shareClose: "إغلاق",
   couponMoreSuffix: "أخرى",
@@ -959,7 +953,7 @@ const ar: typeof en = {
     "جرّب اسمًا أقصر أو رقم موديل أو فئة. نحن لا نخترع نتائج لملء الصفحة.",
   // REEA-1362 — AR state-library copy. Counts stay Latin digits (the shipped
   // mono grammar); the words are Arabic so the strip reads as designed RTL.
-  collectionHeading: "جارٍ جمع العروض المباشرة",
+  collectionHeading: "جارٍ فحص الأسعار",
   collectionCounting: "{answered} / {total} استجاب · جارٍ الجمع",
   collectionStores: "{total} متجر",
   collectionNoOffers: "{n} بلا عروض",
@@ -976,11 +970,11 @@ const ar: typeof en = {
   collectionStopped: "نعرض ما وصل · {time}",
   stopWaiting: "إيقاف الانتظار",
   collectingRow: "قيد الجمع",
-  waitingRow: "في الانتظار…",
+  waitingRow: "جارٍ التحقق…",
   degradedTitle: "لم يستجب أي متجر هذه المرة",
   degradedCopy:
     "تحققنا من {n} متجرًا عند {time}. لا نعرض شيئًا بدلًا من سعر قديم.",
-  retryLiveCheck: "أعد التحقق المباشر",
+  retryLiveCheck: "تحقّق مرة أخرى",
   retrying: "جارٍ إعادة المحاولة…",
   seeHowWeCompare: "كيف نقارن",
   staleBestLabel: "أفضل سعر متاح · قديم",
@@ -1091,10 +1085,6 @@ const ar: typeof en = {
   heroLead: "اعثر على",
   heroAccent: "أفضل سعر",
   heroTail: ".",
-  heroSub:
-    "الأسعار والكوبونات وحالة التوافر تُجمع مباشرة من كل متجر لحظة فتح المنتج — مقارنة نزيهة، دون اعتماد على لقطات قديمة.",
-  heroCaption:
-    "يبدأ الجمع المباشر فور اختيار منتجك — تصل أولى العروض عادة خلال ثانية واحدة، ويعرض كل سعر وقت جمعه والمتجر الذي جمعه.",
   allOffersLead: "كل عروض هذا المنتج ←",
   aboutTitle: "عن ريمكو",
   aboutWhatLabel: "ما نفعله",
@@ -1104,7 +1094,7 @@ const ar: typeof en = {
   aboutWhoEmpty: "لا يوجد متجر لديه سعر حديث الآن.",
   aboutFreshLabel: "مدى حداثة الأسعار",
   aboutFreshBody:
-    "تأتي الأسعار من كتالوج كل متجر كويتي وفق جدول منتظم، لا من جمع مباشر لحظة البحث. وتعرض كل نتيجة وقت آخر جلب لسعرها؛ والعرض الأقدم من 48 ساعة لا يُحتسب كأفضل سعر.",
+    "نفحص الأسعار لدى كل متجر كويتي وفق جدول منتظم، لا عند البحث. ويوضّح كل عرض وقت آخر فحص لسعره، والسعر الأقدم من 48 ساعة لا يُحتسب كأفضل سعر.",
   privacyTitle: "الخصوصية",
   privacyLead: "بعبارة بسيطة: ما تسجله ريمكو، ولماذا.",
   privacyRecordLabel: "ما نسجله",
@@ -1122,15 +1112,15 @@ const ar: typeof en = {
   contactInclude: "أرفق اسم المنتج والمتجر الذي رأيت فيه السعر.",
   metaTitle: "أسعار {q} في {country} - ريمكو",
   metaDescription:
-    "قارن الأسعار والكوبونات وحالة التوافر لـ{q} عبر متاجر {country}. تُجمع العروض لحظة بحثك — أفضل سعر فعلي يفوز.",
+    "قارن الأسعار والتوافر والتوصيل لـ{q} عبر متاجر {country}. ويوضّح كل عرض وقت آخر فحص لسعره.",
   // REEA-1168 — Arabic structured data: the name carries the localized
   // market phrase and the description is Arabic, matching the same Offer
   // freshness rules as the English page.
   jsonLdProductName: "{title} — أسعار في {country}",
   jsonLdProductDescription:
-    "أسعار {title} في {country}: {n} عرضًا من المتاجر، تبدأ من {price} {cur}.",
+    "أسعار {title} في {country}: {n} عرضًا من متاجر كويتية، تبدأ من {price} {cur}.",
   jsonLdProductDescriptionOne:
-    "أسعار {title} في {country}: عرض واحد من المتاجر، يبدأ من {price} {cur}.",
+    "أسعار {title} في {country}: عرض واحد من متجر كويتي، يبدأ من {price} {cur}.",
   // REEA-1189 — Arabic per-product page metadata, written in Arabic.
   productMetaTitle: "{title} — أسعار في {country} - ريمكو",
   productMetaDescription:
@@ -1154,7 +1144,6 @@ const ar: typeof en = {
   colophonHelp: "المساعدة",
   colophonLanguage: "اللغة",
   colophonCoverage: "التغطية",
-  legalLine: "© 2026 ريمكو · الأسعار بالدينار الكويتي",
   menuLabel: "القائمة",
   menuClose: "أغلق القائمة",
   menuHowCompare: "كيف نقارن",
@@ -1206,9 +1195,8 @@ const ar: typeof en = {
   statusUnverifiedTip: "جُمع من المتجر ولم يُتحقق منه بعد. تعامل معه كإشارة.",
   statusStaleTip: "جُمع قبل أكثر من 24 ساعة. أعد التحقق قبل الشراء.",
   savingsBaseline: "مقارنةً بسعر {x} المعلن",
-  bestEffectiveLabel: "أفضل سعر فعلي",
   /* REEA-1359 / Mizan §3.3 — the Arabic ledger labels (no uppercase in AR). */
-  bestEffectivePriceLabel: "أفضل سعر فعلي",
+  bestEffectivePriceLabel: "أفضل سعر إجمالي",
   /* REEA-1417 — the Arabic equivalent of the qualified label. */
   bestPriceAmongResponding: "أفضل سعر",
   priceDeltaBelowNext: "↓ {x} أقل من العرض التالي",
@@ -1219,7 +1207,7 @@ const ar: typeof en = {
   collectionNoResponse: "{n} بلا رد",
   collectionPartial: "جزئي",
   collectionAllAnswered: "كل {total} مجاب · {time}",
-  collectionNote: "تصل الصفوف مع رد المتاجر. لا يُخمَّن أي سعر.",
+  collectionNote: "تظهر الأسعار مع رد المتاجر. لا يُخمَّن أي سعر.",
   /* REEA-1689 — AR counterpart of the last-good shelf stamp. */
   partialShelfTitle: "جزئي",
   partialShelfBody: "نعرض آخر الأسعار التي جمعناها في {time} ({age}). تعذّر تحديثها في هذه النافذة.",
@@ -1228,12 +1216,12 @@ const ar: typeof en = {
   mustCarryMissOne: "لم يستجب {x} — قد تكون أسعاره غير مضمّنة",
   mustCarryMissMany: "لم يستجب {names} — قد تكون أسعارهم غير مضمّنة",
   mustCarryMissMore: "{n} أخرى",
-  sortBestEffective: "الترتيب · أفضل سعر فعلي",
+  sortBestEffective: "الترتيب · أقل سعر إجمالي",
   filtersTrigger: "التصفية ({n})",
   filtersSheetTitle: "التصفية",
   filtersSheetApply: "تطبيق",
   filtersSheetStock: "المتوفر فقط",
-  filtersSheetRefresh: "تحديث الأسعار المباشرة",
+  filtersSheetRefresh: "افحص الأسعار مرة أخرى",
   searchRowAria: "ابحث في السوق",
   // REEA-1142 — نفس نطاق السوق في النسخة العربية.
   marketPrice: "سعر {market}",
@@ -1257,16 +1245,16 @@ const ar: typeof en = {
   tableStock: "التوافر",
   tableStatus: "الحالة",
   tableChecked: "وقت الجمع",
-  productCollected: "جُمع مباشرةً {age} · استجاب {n} من المتاجر",
-  productCollectedOne: "جُمع مباشرةً {age} · استجاب متجر واحد",
+  productCollected: "فُحص {age} · {n} متاجر",
+  productCollectedOne: "فُحص {age} · متجر واحد",
   productRetailersAnswered: "استجاب {n} متاجر",
-  bestEffectivePrice: "أفضل سعر فعلي",
-  bestFinePrint: "الأسعار مجموعة مباشرةً وقت البحث.",
+  bestEffectivePrice: "أفضل سعر إجمالي",
+  bestFinePrint: "الأسعار مفحوصة لدى كل متجر؛ ويوضّح كل عرض وقت آخر فحص.",
   belowNextBest: "أقل من العرض التالي",
   imageVia: "الصورة من {x}",
   noImageFromRetailer: "لا صورة من المتجر",
-  bestLivePrice: "أفضل سعر مباشر",
-  collectingLiveOffers: "جارٍ جمع العروض المباشرة",
+  bestLivePrice: "أفضل سعر",
+  collectingLiveOffers: "جارٍ التحقق من الأسعار",
   answeredOf: "استجاب {n} من {m}",
   autoCheckIn30s: "فحص تلقائي خلال 30 ثانية",
   collectionLog: "سجل الجمع",
@@ -1283,20 +1271,20 @@ const ar: typeof en = {
   couponUnverified: "الكود غير مؤكد من المتجر",
   couponExpires: "ينتهي {x}",
   lowestLiveOffer: "أقل سعر",
-  collectingCta: "جارٍ الجمع…",
+  collectingCta: "جارٍ التحقق…",
   couponApplied: "كوبون {x} يُطبَّق عند الدفع",
-  homeRetailersTitle: "متاجر تجمع الآن",
-  homeLiveNote: "جمع مباشر لكل بحث · آخر إجابة {age}",
+  homeRetailersTitle: "متاجر تتحقق الآن",
+  homeLiveNote: "آخر إجابة {age}",
   retailerLive: "مباشر",
   retailerNoResponse: "لا استجابة",
   retailersMore: "+{n} أخرى تم فحصها",
   retailersMoreShort: "+{n} أخرى",
   homeDropsTitle: "انخفاضات الأسعار الآن",
-  homeDropsNote: "مباشر · حُدِّث خلال الدقيقة الأخيرة",
+  homeDropsNote: "حُدِّث خلال الدقيقة الأخيرة",
   homeAllDrops: "كل انخفاضات الأسعار",
   homeDropsEmptyTitle: "لا انخفاضات خلال الساعة الأخيرة",
   homeDropsEmptyNote:
-    "تحققنا من كل متجر مباشرةً الآن. لم يتغير شيء بعد — يبدأ الجمع التالي عند فتح منتج.",
+    "تحققنا من كل متجر الآن. لم يتغير شيء بعد — يبدأ الفحص التالي عند فتح منتج.",
   dropLower: "أقل من سعره المعلن",
   dropBelowListed: "أقل من المعلن",
   productImageAlt: "صورة المنتج: {x}",
@@ -1307,15 +1295,15 @@ const ar: typeof en = {
   catAudio: "صوتيات",
   homeMethodTitle: "كيف يُختار السعر الذي تراه",
   homeMethodBody:
-    "نجمع كل عرض من المتاجر مباشرةً، ونطبق الكوبونات الصالحة عند الدفع، ونرتب حسب السعر الذي تدفعه فعليًا. أفضل سعر فعلي يفوز دائمًا — بلا ترتيب مدفوع.",
-  trustBest: "أفضل سعر فعلي يتصدر دائمًا",
+    "نفحص سعر كل متجر، ونطبق الكوبونات الصالحة عند الدفع، ونرتب حسب السعر الذي تدفعه فعليًا. أقل سعر إجمالي يتصدر دائمًا — بلا ترتيب مدفوع.",
+  trustBest: "أقل سعر إجمالي يتصدر دائمًا",
   trustCoupons: "تُطبق الكوبونات قبل الترتيب",
-  trustProvenance: "كل سعر يوضح وقت جمعه ومن جمعه",
+  trustProvenance: "كل سعر يوضح وقت آخر فحص له",
   trustAffiliate: "عمولة الإحالة لا تغير الترتيب",
-  homeModuleLoading: "جارٍ التحقق من المتاجر مباشرة…",
+  homeModuleLoading: "جارٍ التحقق من المتاجر…",
   homeModuleNoResponse: "لم يستجب أي متجر الآن.",
   homeChecked: "تم التحقق",
-  homePartialNote: "بعض المتاجر لا تزال تستجيب — تُعرض الأسعار المباشرة التي وصلت.",
+  homePartialNote: "بعض المتاجر لا تزال تستجيب — تُعرض الأسعار التي وصلت.",
   emptyRetailersAsked: "سألنا كل متجر الآن.",
   errorRetailersTitle: "تعذّر الوصول إلى المتاجر",
   errorRetailersBody: "لا نعرض أسعارًا بدلًا من عرض لقطة قديمة. حاول مرة أخرى بعد قليل.",
@@ -1325,7 +1313,7 @@ const ar: typeof en = {
   // REEA-448 G1: Arabic home chrome pair, verbatim from the REEA-440 spec.
   homeTitle: "ريمكو — قارن الأسعار في الكويت",
   homeDescription:
-    "قارن الأسعار والكوبونات وحالة التوافر عبر متاجر الكويت. تُجمع العروض لحظة بحثك — أفضل سعر فعلي يفوز.",
+    "قارن الأسعار والتوصيل والتوافر عبر متاجر الكويت. ويوضّح كل عرض وقت آخر فحص لسعره.",
   // REEA-1335 — share-preview copy. The amount rides an LTR isolate (the
   // literal U+2066/U+2069 in the template) followed by د.ك, so the RTL
   // sentence never reorders the figure; the age phrase is the shared
@@ -1338,7 +1326,7 @@ const ar: typeof en = {
   ogDescriptionOne: "متجر واحد في الكويت · {age}",
   ogDescriptionNoSpread: "{n} متاجر في الكويت · {age}",
   ogCollecting: "جارٍ جمع الأسعار المباشرة",
-  ogImageAlt: "{title} — أسعار مباشرة في الكويت",
+  ogImageAlt: "{title} — أسعار في الكويت",
   ogImageBestLabel: "أفضل سعر فعلي",
   ogImageRetailers: "{n} متاجر في الكويت",
   ogImageRetailersOne: "متجر واحد في الكويت",

@@ -143,6 +143,6 @@ describe("REEA-1142 AC2 — the headline is the local offer", () => {
     expect(cta).not.toBeNull();
     const ctaText = text(cta as HTMLElement);
     expect(ctaText).toContain("Saudi price KD 0.473");
-    expect(ctaText).not.toContain("Best effective price");
+    expect(ctaText).not.toContain("Best total price");
   });
 });

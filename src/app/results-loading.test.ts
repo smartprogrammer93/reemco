@@ -58,7 +58,7 @@ beforeEach(() => {
 describe("ResultsLoading flash locale (REA-437 / REEA-448 G2)", () => {
   it("renders the English stamp with no header hint and does not throw", async () => {
     const html = await renderFlash();
-    expect(await stamp(html)).toBe("Checking live stores…");
+    expect(await stamp(html)).toBe("Checking stores…");
     expect(html).toContain("data-state-rows");
     expect(html).toContain("data-collection-strip");
     // REEA-778 check 2 — the reserves ride the flash markup itself so the
@@ -88,7 +88,7 @@ describe("ResultsLoading flash locale (REA-437 / REEA-448 G2)", () => {
   it("falls back silently when request-time header reads are unavailable", async () => {
     headersThrows = true;
     const html = await renderFlash();
-    expect(await stamp(html)).toBe("Checking live stores…");
+    expect(await stamp(html)).toBe("Checking stores…");
   });
 });
 
