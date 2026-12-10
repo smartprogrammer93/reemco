@@ -31,13 +31,14 @@ export function DealCard({
   now: number;
   was: number;
   dropLabel: string;
-  store: { name: string; markSrc?: string; tileSrc?: string };
+  store: { name: string; nameAr?: string; markSrc?: string; tileSrc?: string };
   imageSrc?: string;
   imageAlt: string;
   fallbackSrc: string;
 }) {
   const [imgSrc, setImgSrc] = useState(imageSrc ?? fallbackSrc);
   const pct = discountPercent(now, was);
+  const storeName = locale === "ar" ? store.nameAr ?? store.name : store.name;
 
   return (
     <article className="group relative flex h-full flex-col overflow-hidden rounded-lg border border-line bg-surface shadow-e1">
@@ -51,7 +52,7 @@ export function DealCard({
             className="absolute inset-0 h-full w-full object-contain p-[10%]"
           />
           {pct !== null && (
-            <span className="absolute start-2 top-2 rounded-xs bg-accent-500 px-1.5 py-1 text-[12px] font-bold text-on-accent">
+            <span dir="ltr" className="absolute start-2 top-2 rounded-xs bg-accent-500 px-1.5 py-1 text-[12px] font-bold text-on-accent">
               −{pct}
               {"\u2009%"}
             </span>
@@ -59,8 +60,9 @@ export function DealCard({
         </div>
         <div className="flex flex-1 flex-col gap-1.5 px-3.5 pb-3.5 pt-3">
           <p
+            dir="auto"
             data-card-title
-            className="line-clamp-2 min-h-[38px] text-[14px] font-semibold leading-[1.35] text-ink"
+            className="line-clamp-2 min-h-[38px] text-[14px] font-semibold leading-[1.35] text-ink rtl:text-right"
           >
             {title}
           </p>
@@ -68,7 +70,7 @@ export function DealCard({
               beside the was-price would repeat it (docs/design/components.md §10). */}
           <PriceTag amount={now} was={was} locale={locale} size="deal" showDiscount={false} />
           <StoreBadge
-            name={store.name}
+            name={storeName}
             markSrc={store.markSrc}
             tileSrc={store.tileSrc}
             locale={locale}

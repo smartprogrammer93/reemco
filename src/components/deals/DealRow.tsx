@@ -27,7 +27,8 @@ export function DealRow({
   cta: string;
 }) {
   const [imgSrc, setImgSrc] = useState(row.imageSrc ?? row.fallbackSrc);
-  const label = [row.title, row.dropLabel, row.badge, row.store.name].join(", ");
+  const storeName = locale === "ar" ? row.store.nameAr ?? row.store.name : row.store.name;
+  const label = [row.title, row.dropLabel, row.badge, storeName].join(", ");
   return (
     <article className="flex flex-col gap-3 rounded-lg border border-line bg-surface p-3 shadow-e1 sm:flex-row sm:items-center">
       <LocaleLink href={row.href} aria-label={label} className="flex min-w-0 flex-1 items-center gap-3">
@@ -45,7 +46,7 @@ export function DealRow({
             {row.title}
           </span>
           <StoreBadge
-            name={row.store.name}
+            name={storeName}
             markSrc={row.store.markSrc}
             tileSrc={row.store.tileSrc}
             locale={locale}

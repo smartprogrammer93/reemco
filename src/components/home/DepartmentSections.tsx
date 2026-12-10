@@ -63,6 +63,7 @@ export async function DepartmentSections({ locale }: { locale: Locale }) {
                   dropLabel={deal.dropLabel}
                   store={{
                     name: deal.storeName,
+                    nameAr: deal.storeNameAr,
                     markSrc: deal.storeMarkSrc,
                     tileSrc: deal.storeTileSrc,
                   }}

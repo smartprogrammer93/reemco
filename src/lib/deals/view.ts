@@ -17,7 +17,7 @@ import { proxiedImageSrc } from "@/lib/image-proxy";
 import { categoryArtSrc } from "@/lib/category/view";
 import { categoryBySlug, categorySlugForTitle } from "@/lib/categories";
 import { categoryArtOf, retailerMarkSrc } from "@/lib/results/view";
-import { retailerTileSrc } from "@/lib/stores/tiles";
+import { retailerNameAr, retailerTileSrc } from "@/lib/stores/tiles";
 import { localizedAgeFor, localizedUpdatedFor } from "@/lib/relative-time";
 import { discountPercent } from "@/components/ds/format";
 import { dealsCopy, fillDealsCopy } from "@/lib/deals/copy";
@@ -28,7 +28,7 @@ export interface DealsRowView {
   productId: string;
   title: string;
   href: string;
-  store: { name: string; markSrc?: string; tileSrc?: string };
+  store: { name: string; nameAr?: string; markSrc?: string; tileSrc?: string };
   now: number;
   was: number;
   dropPercent: number;
@@ -157,6 +157,7 @@ function toRow(row: DealRow, locale: Locale, nowMs: number): DealsRowView | null
     href: `/product/${encodeURIComponent(row.product.slug)}`,
     store: {
       name: storeName,
+      nameAr: retailerNameAr({ name: storeName }),
       markSrc: retailerMarkSrc(storeName),
       tileSrc: retailerTileSrc({ name: storeName }),
     },

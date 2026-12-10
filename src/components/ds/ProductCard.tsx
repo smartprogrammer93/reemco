@@ -192,7 +192,7 @@ export function ProductCard({
             />
           ) : null}
           {pct !== null && (
-            <span className="absolute start-2 top-2 rounded-xs bg-accent-500 px-[7px] py-1 text-[11px] font-bold text-on-accent">
+            <span dir="ltr" className="absolute start-2 top-2 rounded-xs bg-accent-500 px-[7px] py-1 text-[11px] font-bold text-on-accent">
               −{pct}
               {"\u2009%"}
             </span>
