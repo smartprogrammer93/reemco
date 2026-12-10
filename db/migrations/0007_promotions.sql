@@ -76,6 +76,10 @@ create index if not exists retailer_coupons_retailer on retailer_coupons (retail
 -- that retailer yet simply gets no row (never a dangling one). A re-run of the
 -- migration is skipped by schema_migrations, so these are one-time seeds; the
 -- promotions loader (src/lib/promotions/write.ts) refreshes them afterwards.
+--
+-- A promotion must state when it ends (0024_promotions_expiry.sql). A bank
+-- page that states no end is given a conservative 30-day validity from the
+-- read that stored it; the loader must re-read the source inside that window.
 
 -- NBK Al Manzel Program at Xcite: 5% off purchases KD 1,000–10,000 and 10%
 -- above KD 10,000. Source: NBK rewards search (brand Xcite).
@@ -87,7 +91,7 @@ select 'nbk', 'NBK cards (Al Manzel Program)', r.id, 'percent', 5, false,
        1000, null,
        '5% off Xcite purchases from KD 1,000 to KD 10,000 under the NBK Al Manzel Program.',
        'خصم 5% على مشتريات Xcite من 1,000 د.ك إلى 10,000 د.ك ضمن برنامج المنزل من بنك الكويت الوطني.',
-       null, null,
+       null, now() + interval '30 days',
        'https://www.nbk.com/kuwait/nbk-rewards/search-offers.html',
        now(), now()
   from retailers r where r.slug = 'xcite'
@@ -101,7 +105,7 @@ select 'nbk', 'NBK cards (Al Manzel Program)', r.id, 'percent', 10, false,
        10000, null,
        '10% off Xcite purchases above KD 10,000 under the NBK Al Manzel Program.',
        'خصم 10% على مشتريات Xcite التي تتجاوز 10,000 د.ك ضمن برنامج المنزل من بنك الكويت الوطني.',
-       null, null,
+       null, now() + interval '30 days',
        'https://www.nbk.com/kuwait/nbk-rewards/search-offers.html',
        now(), now()
   from retailers r where r.slug = 'xcite'
@@ -132,7 +136,7 @@ select 'gulf_bank', 'Gulf Bank LuLu Prepaid Cashback Card', r.id, 'percent', 5, 
        null, null,
        'Up to 5% cashback on purchases at LuLu Hypermarket with the LuLu Prepaid Cashback Card (annual cashback cap KD 600).',
        'استرداد نقدي يصل إلى 5% على مشتريات LuLu Hypermarket ببطاقة LuLu مسبقة الدفع (بحد أقصى 600 د.ك سنوياً).',
-       null, null,
+       null, now() + interval '30 days',
        'https://www.e-gulfbank.com/en/personal/cards/prepaidcards/lulu-prepaid-cashback-card/',
        now(), now()
   from retailers r where r.slug = 'lulu'

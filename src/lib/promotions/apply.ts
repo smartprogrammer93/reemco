@@ -109,13 +109,17 @@ function timeOf(value: string | null | undefined): number | null {
   return Number.isFinite(t) ? t : null;
 }
 
-/** True when the record is inside the window its source states. */
+/**
+ * True when the record is inside the window its source states. A record with
+ * no end date is not live: a promotion that does not state when it ends
+ * cannot be proven current.
+ */
 export function isPromotionLive(promotion: Promotion, now: number): boolean {
   if (promotion.status !== "active") return false;
   const starts = timeOf(promotion.startsAt);
   if (starts != null && now < starts) return false;
   const ends = timeOf(promotion.endsAt);
-  if (ends != null && now > ends) return false;
+  if (ends == null || now > ends) return false;
   return true;
 }
 

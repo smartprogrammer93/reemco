@@ -4,7 +4,8 @@
  * the source's public page calls these functions with that URL and read time.
  *
  * Nothing is invented: a non-KWD amount, a percent outside 0–100, a missing
- * source URL or an unknown retailer is rejected here rather than rendered.
+ * source URL, an unknown retailer or a promotion with no end date is rejected
+ * here rather than rendered.
  */
 import type { CatalogDb } from "@/lib/catalog/db";
 import { kwd3ToFils } from "@/lib/catalog/kwd";
@@ -79,13 +80,15 @@ function normalizeRule(rule: PromotionRuleInput): PromotionRuleInput {
   ] as const) {
     if (value != null && kwd3ToFils(value) < 0) throw new Error(`${field} is negative`);
   }
+  const endsAt = requireDate(rule.endsAt, "endsAt");
+  if (endsAt == null) throw new Error("endsAt is required: a promotion must state when it ends");
   return {
     ...rule,
     sourceUrl: requireSource(rule.sourceUrl),
     fetchedAt: requireDate(rule.fetchedAt, "fetchedAt") as Date,
     validatedAt: requireDate(rule.validatedAt, "validatedAt"),
     startsAt: requireDate(rule.startsAt, "startsAt"),
-    endsAt: requireDate(rule.endsAt, "endsAt"),
+    endsAt,
   };
 }
 
