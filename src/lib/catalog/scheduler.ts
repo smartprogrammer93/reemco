@@ -277,14 +277,13 @@ export async function enqueueDueJobs(db: CatalogDb, options: SchedulerOptions = 
     // oldest observation first. A 500-job lane keeps the queue inside the
     // worker's drain rate; the hourly pass covers a store's top 2,000 across
     // four hours, inside the <12 h target.
-    `with ranked as (
-       select o.retailer_id, o.product_id,
-              row_number() over (
-                partition by o.retailer_id
-                order by coalesce(s.store_count, 0) desc,
-                         coalesce(s.lowest_total_kwd, 999999) asc,
-                         o.fetched_at asc
-              ) as rn
+    //
+    // One row per (retailer, product): a retailer can hold several offers on
+    // one product, and two ranked rows for it in the same INSERT violate the
+    // live-job unique index (the pre-insert `not exists` cannot see the rows
+    // this statement is adding), which failed the whole refresh lane.
+    `with candidates as (
+       select o.retailer_id, o.product_id, min(o.fetched_at) as fetched_at
          from offers o
          join retailers r
            on r.id = o.retailer_id
@@ -292,8 +291,19 @@ export async function enqueueDueJobs(db: CatalogDb, options: SchedulerOptions = 
           and not r.incremental
           and r.country = 'KW'
           and r.currency = 'KWD'
-         left join product_stats s on s.product_id = o.product_id
         where o.in_stock
+        group by o.retailer_id, o.product_id
+     ),
+     ranked as (
+       select c.retailer_id, c.product_id,
+              row_number() over (
+                partition by c.retailer_id
+                order by coalesce(s.store_count, 0) desc,
+                         coalesce(s.lowest_total_kwd, 999999) asc,
+                         c.fetched_at asc
+              ) as rn
+         from candidates c
+         left join product_stats s on s.product_id = c.product_id
      )
      insert into ingest_jobs (retailer_id, kind, product_id, run_after)
      select ranked.retailer_id, 'refresh', ranked.product_id, $1::timestamptz
