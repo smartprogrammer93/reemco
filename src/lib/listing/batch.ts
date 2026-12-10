@@ -119,7 +119,9 @@ async function resultsBatch(sp: URLSearchParams, locale: Locale): Promise<Listin
 
 async function categoryBatch(sp: URLSearchParams, locale: Locale): Promise<ListingBatch> {
   const slug = (sp.get("slug") ?? "").trim();
-  const params = parseCategoryParams(rawOf(sp));
+  // The batch reader is not a crawlable address, so it is not bounded by the
+  // page replay cap: a shopper's pager may legitimately be past page 20.
+  const params = parseCategoryParams(rawOf(sp), Number.POSITIVE_INFINITY);
   const page = sanitizePage(sp.get("page"));
   if (!slug) return { ...EMPTY, page, loadedThrough: page, pageSize: 24 };
   try {
@@ -151,7 +153,9 @@ async function storeBatch(sp: URLSearchParams, locale: Locale): Promise<ListingB
   delete raw.store;
   delete raw.surface;
   delete raw.slug;
-  const params = parseCategoryParams(raw);
+  // The batch reader is not a crawlable address, so it is not bounded by the
+  // page replay cap: a shopper's pager may legitimately be past page 20.
+  const params = parseCategoryParams(raw, Number.POSITIVE_INFINITY);
   const page = sanitizePage(sp.get("page"));
   if (!slug) return { ...EMPTY, page, loadedThrough: page, pageSize: 12 };
   try {

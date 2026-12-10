@@ -4,7 +4,7 @@ import { StoreBody } from "@/components/store/StoreBody";
 import { catalogDb } from "@/lib/catalog/db";
 import { readStore } from "@/lib/catalog/store-read";
 import { buildStoreView } from "@/lib/store/view";
-import { parseCategoryParams } from "@/lib/category/view";
+import { isDeepBrowsePage, parseCategoryParams } from "@/lib/category/view";
 import { departmentLabel, isDepartmentSlug } from "@/lib/department-copy";
 import { markFor } from "@/lib/home/data";
 import { resolveRequestLocale } from "@/lib/i18n-server";
@@ -74,6 +74,7 @@ export async function generateMetadata({
         ? `قارن ${view.total} منتجًا من ${view.storeProfile.name} في الكويت — التوصيل والدفع والضمان.`
         : `Compare ${view.total} products from ${view.storeProfile.name} in Kuwait — delivery, payment and warranty.`,
     alternates: { canonical: alternates.canonical, languages: alternates.languages },
+    robots: isDeepBrowsePage(sp) ? { index: false, follow: true } : undefined,
   };
 }
 

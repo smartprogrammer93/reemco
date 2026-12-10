@@ -1,6 +1,12 @@
 import { describe, expect, it } from "vitest";
 import type { CategoryRead } from "@/lib/catalog/categories-read";
-import { buildCategoryView, CATEGORY_PAGE_SIZE, parseCategoryParams } from "@/lib/category/view";
+import {
+  BROWSE_PAGE_CAP,
+  buildCategoryView,
+  CATEGORY_PAGE_SIZE,
+  isDeepBrowsePage,
+  parseCategoryParams,
+} from "@/lib/category/view";
 
 const NOW = new Date("2026-12-06T22:00:00.000Z");
 const NOW_MS = NOW.getTime();
@@ -211,5 +217,51 @@ describe("category view", () => {
     const view = buildCategoryView(arabic, parseCategoryParams({}), "ar", NOW_MS);
     expect(view.cards[0]?.title).toContain("لينوفو");
     expect(view.cards[0]?.condition).toBe("refurbished");
+  });
+
+  it("caps a deep ?page=N replay instead of painting N batches", () => {
+    const big: CategoryRead = {
+      ...read(),
+      total: 600,
+      products: Array.from({ length: 600 }, (_, i) => ({
+        id: `product-${String(i).padStart(3, "0")}`,
+        slug: `product-${i}`,
+        titleEn: `Acme Gadget G${String(i).padStart(3, "0")}`,
+        titleAr: null,
+        brand: "Acme",
+        storeCount: 1,
+        offerCount: 1,
+        lowestTotalKwd: "100.000",
+        imageUrl: null,
+        categorySlug: "laptops",
+        stores: ["Xcite"],
+        official: false,
+        deliveryToday: false,
+        wasPriceKwd: null,
+      })),
+    };
+    const deep = buildCategoryView(big, parseCategoryParams({ page: "999" }), "en", NOW_MS);
+    expect(deep.loadedThrough).toBe(BROWSE_PAGE_CAP);
+    expect(deep.cards).toHaveLength(BROWSE_PAGE_CAP * CATEGORY_PAGE_SIZE);
+    // The list is not over: the pager still appends from /api/listing.
+    expect(deep.hasMore).toBe(true);
+    expect(deep.page).toBe(BROWSE_PAGE_CAP);
+
+    const all = buildCategoryView(big, parseCategoryParams({ all: "1" }), "en", NOW_MS);
+    expect(all.loadedThrough).toBe(BROWSE_PAGE_CAP);
+    expect(all.cards).toHaveLength(BROWSE_PAGE_CAP * CATEGORY_PAGE_SIZE);
+
+    // A page under the cap is untouched, and the batch reader is not capped.
+    const page3 = buildCategoryView(big, parseCategoryParams({ page: "3" }), "en", NOW_MS);
+    expect(page3.loadedThrough).toBe(3);
+    expect(parseCategoryParams({ page: "999" }, Number.POSITIVE_INFINITY).page).toBe(999);
+  });
+
+  it("marks a deep browse address noindex and leaves page 1 indexable", () => {
+    expect(isDeepBrowsePage({})).toBe(false);
+    expect(isDeepBrowsePage({ page: "1" })).toBe(false);
+    expect(isDeepBrowsePage({ page: "2" })).toBe(true);
+    expect(isDeepBrowsePage({ page: "999" })).toBe(true);
+    expect(isDeepBrowsePage({ all: "1" })).toBe(true);
   });
 });

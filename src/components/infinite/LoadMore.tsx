@@ -93,11 +93,14 @@ export function LoadMore({
           <div className="flex justify-center">
             <a
               href={nextHref}
+              rel="nofollow"
               data-load-more
               aria-busy={loading || undefined}
               onClick={(event: MouseEvent<HTMLAnchorElement>) => {
                 // No-JS and crawlers follow the href; with JS the batch is
                 // appended in place, so the shopper keeps their position.
+                // `nofollow` keeps a crawler on page 1 of a browse surface:
+                // following every "Show more" on Phones was ~22 GB of HTML.
                 event.preventDefault();
                 onLoad();
               }}

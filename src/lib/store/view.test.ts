@@ -8,7 +8,12 @@ import { describe, expect, it } from "vitest";
 import { buildStoreView } from "./view";
 import { type CategoryProduct, type StoreListing } from "@/lib/catalog/store-read";
 import { filterRowOf } from "@/lib/catalog/categories-read";
-import { categoryBatchEndpoint, parseCategoryParams } from "@/lib/category/view";
+import {
+  BROWSE_PAGE_CAP,
+  CATEGORY_PAGE_SIZE,
+  categoryBatchEndpoint,
+  parseCategoryParams,
+} from "@/lib/category/view";
 
 const NOW = Date.parse("2026-12-10T00:00:00Z");
 
@@ -104,5 +109,27 @@ describe("store page view", () => {
     const view = buildStoreView(listing, parseCategoryParams({}), "ar", NOW, "electronics");
     expect(view.name).toContain("Xcite");
     expect(view.name).toContain("الإلكترونيات");
+  });
+
+  it("caps a deep ?page=N replay and ?all=1 on a 51K-row store", () => {
+    const many = Array.from({ length: 600 }, (_, i) =>
+      product({
+        id: `p-${String(i).padStart(3, "0")}`,
+        titleEn: `Acme Phone G${String(i).padStart(3, "0")}`,
+      }),
+    );
+    const big: StoreListing = {
+      ...listing,
+      products: many,
+      filterRows: many.map(filterRowOf),
+      total: 600,
+    };
+    const deep = buildStoreView(big, parseCategoryParams({ page: "999" }), "en", NOW, null);
+    expect(deep.loadedThrough).toBe(BROWSE_PAGE_CAP);
+    expect(deep.cards).toHaveLength(BROWSE_PAGE_CAP * CATEGORY_PAGE_SIZE);
+    expect(deep.hasMore).toBe(true);
+    const all = buildStoreView(big, parseCategoryParams({ all: "1" }), "en", NOW, null);
+    expect(all.loadedThrough).toBe(BROWSE_PAGE_CAP);
+    expect(all.cards).toHaveLength(BROWSE_PAGE_CAP * CATEGORY_PAGE_SIZE);
   });
 });

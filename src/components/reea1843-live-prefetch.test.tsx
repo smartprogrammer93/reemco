@@ -43,6 +43,10 @@ describe("REEA-1843 live-fan-out routes", () => {
       "/ar/price-drops",
       "/c/laptops",
       "/ar/c/laptops",
+      "/d/electronics/phones",
+      "/ar/d/electronics/phones",
+      "/store/boutiqaat",
+      "/ar/store/boutiqaat",
     ];
     for (const path of live) {
       expect(isLiveFanoutRoute(path), path).toBe(true);
@@ -60,6 +64,8 @@ describe("REEA-1843 live-fan-out routes", () => {
     expect(shouldPrefetch("/price-drops")).toBe(false);
     expect(shouldPrefetch("/ar/product/abc123?q=ink")).toBe(false);
     expect(shouldPrefetch("/ar/price-drops?category=gaming")).toBe(false);
+    expect(shouldPrefetch("/store/boutiqaat")).toBe(false);
+    expect(shouldPrefetch("/ar/d/electronics/phones")).toBe(false);
     expect(shouldPrefetch("/ar/deals")).toBe(true);
     expect(shouldPrefetch("/ar/wishlist")).toBe(true);
     expect(shouldPrefetch("/")).toBe(true);

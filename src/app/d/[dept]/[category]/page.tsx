@@ -7,7 +7,7 @@ import { CategoryFaq, CategoryGuide } from "@/components/category/CategoryGuide"
 import { CategoryStructuredData } from "@/components/category/CategoryStructuredData";
 import { catalogDb } from "@/lib/catalog/db";
 import { readCategory } from "@/lib/catalog/categories-read";
-import { buildCategoryView, parseCategoryParams } from "@/lib/category/view";
+import { buildCategoryView, isDeepBrowsePage, parseCategoryParams } from "@/lib/category/view";
 import { isDepartmentCategory } from "@/lib/catalog/departments-read";
 import {
   departmentCategoryHref,
@@ -42,8 +42,10 @@ const loadCategory = cache(async (slug: string) => {
 
 export async function generateMetadata({
   params,
+  searchParams,
 }: {
   params: DepartmentCategoryParams;
+  searchParams: Promise<{ [key: string]: string | string[] | undefined }>;
 }): Promise<Metadata> {
   const { dept, category } = await params;
   const department = String(dept ?? "").trim().toLowerCase();
@@ -66,6 +68,7 @@ export async function generateMetadata({
         ? `قارن أسعار ${name} من متاجر الكويت — التوصيل والضمان والتوفر في مكان واحد.`
         : `Compare ${name.toLowerCase()} prices from Kuwait stores — delivery, warranty and stock in one place.`,
     alternates: { canonical: alternates.canonical, languages: alternates.languages },
+    robots: isDeepBrowsePage(await searchParams) ? { index: false, follow: true } : undefined,
   };
 }
 
