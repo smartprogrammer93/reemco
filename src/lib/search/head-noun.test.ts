@@ -40,6 +40,7 @@ describe("head nouns", () => {
   it("answers the product the query names before a modifier", () => {
     expect(relation("coffee", "Nescafe Gold Coffee 200 g")).toBe("same");
     expect(relation("coffee", "Philips Espresso Coffee Maker")).toBe("modifier");
+    expect(relation("coffee", "Wansa Manual Coffee Grinder135 Watts (CG9101)")).toBe("modifier");
     expect(relation("rice", "Country Basmati Rice 5 KG")).toBe("same");
     expect(relation("rice", "Rice Up Protein Bar")).toBe("modifier");
     expect(relation("milk", "Kdd Full Cream Milk Drink")).toBe("same");
