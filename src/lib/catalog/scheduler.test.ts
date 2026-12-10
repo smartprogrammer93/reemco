@@ -248,6 +248,31 @@ describe("ingest scheduler", () => {
     expect(second).toBeNull();
   });
 
+  it("skips a retailer that already has a job in flight and takes the next one", async () => {
+    // A pool slot must be able to claim other retailers while this one sweeps.
+    await upsertRetailer(db, {
+      slug: "other",
+      name: "Other",
+      baseUrl: "https://other.com.kw",
+      sourceKind: "sitemap",
+      politeness: SHOPIFY_POLITENESS,
+    });
+    await enqueueDueJobs(db, { now: new Date("2026-12-06T09:00:00Z") });
+    const first = await claimJob(db, "w1", new Date("2026-12-06T09:00:00Z"));
+    expect(first).not.toBeNull();
+    const next = await claimJob(db, "w1", new Date("2026-12-06T09:00:00Z"), [first!.retailer_slug]);
+    expect(next).not.toBeNull();
+    expect(next!.retailer_slug).not.toBe(first!.retailer_slug);
+    expect(next!.id).not.toBe(first!.id);
+  });
+
+  it("claims nothing when every due job belongs to a retailer in flight", async () => {
+    await enqueueDueJobs(db, { now: new Date("2026-12-06T09:00:00Z") });
+    const first = await claimJob(db, "w1", new Date("2026-12-06T09:00:00Z"));
+    expect(first?.retailer_slug).toBe("blink");
+    expect(await claimJob(db, "w1", new Date("2026-12-06T09:00:00Z"), ["blink"])).toBeNull();
+  });
+
   it("claims a lane with no fresh offer before a lane with a full shelf", async () => {
     // The silent lane is the one that adds nothing to the catalog; the shelf
     // can wait for its slot. A deploy that keeps aborting the long sweeps must

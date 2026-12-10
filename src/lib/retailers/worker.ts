@@ -12,13 +12,14 @@ import { upsertRetailer } from "@/lib/catalog/retailers";
 import { emptyCounters, finishRun, recordRunError, startRun, type RunCounters } from "@/lib/catalog/runs";
 import { claimJob, finishJob, releaseJob, requeueJob, type IngestJob } from "@/lib/catalog/scheduler";
 import { createIngestContext, createPoliteFetcher, type PoliteFetcher } from "@/lib/retailers/polite-fetch";
+import { runJobPool } from "@/lib/retailers/job-pool";
 import { withCommercialPolicy } from "@/lib/retailers/policies";
 import { withPriceRules } from "@/lib/retailers/price-rules";
 import type { RawProduct, RetailerSource } from "@/lib/retailers/types";
 
 export interface WorkerOptions {
   workerId?: string;
-  /** Stop after this many jobs (one tick in production). */
+  /** How many jobs may run at once: the pool's slots, not a batch size. */
   maxJobs?: number;
   maxJobAttempts?: number;
   now?: () => Date;
@@ -34,6 +35,18 @@ export interface WorkerOptions {
    * budget and minimum gap survive from one claimed job to the next.
    */
   fetchers?: Map<string, PoliteFetcher>;
+  /**
+   * Called as each job settles. The long-lived worker logs from here; a
+   * continuous pool does not retain every outcome in memory.
+   */
+  onOutcome?: (outcome: JobOutcome) => void;
+  /**
+   * Return once the queue drains (one-shot runs and tests) instead of running
+   * until `signal` aborts (the long-lived worker).
+   */
+  drainWhenIdle?: boolean;
+  /** Wait between empty claim attempts. */
+  idlePollMs?: number;
 }
 
 export interface JobOutcome {
@@ -510,15 +523,23 @@ async function runClaimedJob(
   }
 }
 
+/** One claimed job and the source that runs it; the pool keys on `retailer`. */
+interface DueJob {
+  retailer: string;
+  job: IngestJob;
+  source: RetailerSource;
+}
+
 /**
  * Drain due jobs. A failed job is retried with a delay until `maxJobAttempts`,
- * then marked failed. Returns per-job outcomes for the tick's log line.
+ * then marked failed. Returns per-job outcomes for a bounded drain; the
+ * long-lived worker receives them through `onOutcome` instead.
  *
- * The batch is claimed up front and different retailers run together, each on
- * its own politeness budget: one long sweep (Taw9eel's 62k index) no longer
- * holds every other retailer until it finishes. Jobs for the same retailer run
- * in order, so two sweeps never write the same offers at once, and no job is
- * claimed while another is in flight, so a long sweep keeps its lock.
+ * The queue runs as a pool: `maxJobs` slots each claim, run and claim again, so
+ * a slot freed by a short job takes the next due job while a long sweep is
+ * still running. The claim filter excludes the retailers that already have a
+ * job in flight, so two sweeps never write the same offers at once and one
+ * retailer stays serialized. Each retailer keeps its own politeness budget.
  */
 export async function runDueJobs(
   db: CatalogDb,
@@ -526,46 +547,40 @@ export async function runDueJobs(
   options: WorkerOptions = {},
 ): Promise<JobOutcome[]> {
   const workerId = options.workerId ?? `worker-${process.pid}`;
-  const maxJobs = options.maxJobs ?? 1;
+  const slots = options.maxJobs ?? 1;
   const maxJobAttempts = options.maxJobAttempts ?? 3;
   const bySlug = new Map(sources.map((source) => [source.slug, source]));
   const fetchers = options.fetchers ?? new Map<string, PoliteFetcher>();
   const outcomes: JobOutcome[] = [];
+  const continuous = options.drainWhenIdle === false;
 
-  const claimed: IngestJob[] = [];
-  for (let index = 0; index < maxJobs; index += 1) {
-    if (options.signal?.aborted) break;
-    const job = await claimJob(db, workerId, options.now?.() ?? new Date());
-    if (!job) break;
-    const source = bySlug.get(job.retailer_slug);
-    if (!source) {
+  const claim = async (excludeRetailers: string[]): Promise<DueJob | null> => {
+    for (;;) {
+      const job = await claimJob(db, workerId, options.now?.() ?? new Date(), excludeRetailers);
+      if (!job) return null;
+      const source = bySlug.get(job.retailer_slug);
+      if (source) return { retailer: job.retailer_slug, job, source };
+      // A job for a retailer this process does not know cannot run; fail it
+      // here and claim the next one instead of leaving the slot idle.
       await finishJob(db, job.id, "failed", `no registered source for ${job.retailer_slug}`);
-      continue;
     }
-    claimed.push(job);
-  }
+  };
 
-  const byRetailer = new Map<string, IngestJob[]>();
-  for (const job of claimed) {
-    const queue = byRetailer.get(job.retailer_slug) ?? [];
-    queue.push(job);
-    byRetailer.set(job.retailer_slug, queue);
-  }
-
-  const groups = await Promise.all(
-    [...byRetailer.entries()].map(async ([slug, jobs]) => {
-      const source = bySlug.get(slug);
-      if (!source) return [];
-      const group: JobOutcome[] = [];
-      for (const job of jobs) {
-        if (options.signal?.aborted) break;
-        const outcome = await runClaimedJob(db, source, job, options, fetchers, maxJobAttempts);
-        if (outcome) group.push(outcome);
-      }
-      return group;
-    }),
-  );
-  for (const group of groups) outcomes.push(...group);
+  await runJobPool<DueJob>({
+    slots,
+    claim,
+    run: async ({ job, source }) => {
+      const outcome = await runClaimedJob(db, source, job, options, fetchers, maxJobAttempts);
+      if (!outcome) return;
+      options.onOutcome?.(outcome);
+      if (!continuous) outcomes.push(outcome);
+    },
+    idlePollMs: options.idlePollMs ?? (continuous ? 5_000 : 250),
+    sleep: options.sleep,
+    signal: options.signal,
+    drainWhenIdle: !continuous,
+    log: options.log,
+  });
 
   return outcomes;
 }

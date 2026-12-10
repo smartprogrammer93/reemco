@@ -38,10 +38,12 @@ const HEARTBEAT =
 const DATABASE_URL = process.env.DATABASE_URL || "";
 const SCHEDULE_EVERY_MS = 10 * 60 * 1000;
 const IDLE_POLL_MS = 15 * 1000;
-// A 25-job batch kept the loop inside `runDueJobs` for hours, so a retailer
-// whose sweep had failed was not re-enqueued until every queued job drained.
-// A small batch returns to the scheduler often enough to retry it.
-const MAX_JOBS_PER_TICK = 4;
+// The heartbeat writes on its own interval, so a long sweep never makes the
+// worker look dead while the queue is still moving.
+const HEARTBEAT_EVERY_MS = 15 * 1000;
+// The queue runs as a pool of this many slots. The default keeps the old
+// concurrency (4): the change is about fairness, not more load.
+const MAX_JOB_SLOTS = Math.max(1, Math.min(8, Number(process.env.REEMCO_INGEST_SLOTS) || 4));
 /**
  * The polite cadence (Recovery Plan §3.2): a full sweep once a day, spread
  * across the day by the scheduler's per-store slot, and an hourly changed-only
@@ -706,74 +708,104 @@ async function main() {
     }
   })();
 
-  let lastSchedule = 0;
-  while (!stopping) {
-    if (Date.now() - lastSchedule >= SCHEDULE_EVERY_MS) {
-      log("scheduled", await enqueueDueJobs(db, SCHEDULE_OPTIONS));
-      // The department store coverage view is refreshed at most hourly, off
-      // the request path (Departments plan D5).
-      try {
-        log("department-stores-refreshed", { refreshed: await refreshDepartmentStores(db) });
-      } catch (error) {
-        log("department-stores-refresh-failed", { error: String(error) });
-      }
-      lastSchedule = Date.now();
-    }
-    heartbeat({ state: "working" });
-    const outcomes = await runDueJobs(db, sources, {
-      maxJobs: MAX_JOBS_PER_TICK,
+  // The queue runs as a pool of slots, not a batch: each slot claims, runs and
+  // claims again, so a short job's freed slot takes the next due job while a
+  // long sweep is still running. Per-retailer serialization is the claim
+  // filter; a retailer keeps its own politeness budget.
+  const jobState = { lastJobAt: null, lastJobs: 0, alertsSent: 0, digestSent: 0 };
+  const poolTask = (async () => {
+    await runDueJobs(db, sources, {
+      maxJobs: MAX_JOB_SLOTS,
       maxJobAttempts: 6,
       fetchers,
       signal: shutdown.signal,
+      drainWhenIdle: false,
+      idlePollMs: 5_000,
+      onOutcome: (outcome) => {
+        jobState.lastJobAt = now();
+        jobState.lastJobs += 1;
+        log("job-done", {
+          retailer: outcome.retailer,
+          kind: outcome.kind,
+          status: outcome.status,
+          aborted: outcome.aborted ?? false,
+          items: outcome.counters.itemsSeen,
+          offers: outcome.counters.offersUpserted,
+          priceChanges: outcome.counters.priceChanges,
+          images: outcome.counters.imagesSeen,
+          http: outcome.counters.httpRequests,
+          http429: outcome.counters.http429,
+          http5xx: outcome.counters.http5xx,
+          errors: outcome.errors,
+        });
+      },
     });
-    for (const outcome of outcomes) {
-      log("job-done", {
-        retailer: outcome.retailer,
-        kind: outcome.kind,
-        status: outcome.status,
-        aborted: outcome.aborted ?? false,
-        items: outcome.counters.itemsSeen,
-        offers: outcome.counters.offersUpserted,
-        priceChanges: outcome.counters.priceChanges,
-        images: outcome.counters.imagesSeen,
-        http: outcome.counters.httpRequests,
-        http429: outcome.counters.http429,
-        http5xx: outcome.counters.http5xx,
-        errors: outcome.errors,
-      });
-    }
-    // Price alerts and the weekly digest follow the ingest, so an email only
-    // ever describes a price that is already in the catalog.
-    let alerts = null;
-    if (outcomes.length > 0) {
+  })();
+
+  // Scheduling has its own timer. A 40-60 minute sweep in a slot must not hold
+  // back the next enqueue or the retry of a failed lane: that is what made the
+  // queue look idle while jobs were due.
+  const scheduleTask = (async () => {
+    while (!stopping) {
       try {
-        alerts = await runAlerts(db, sender);
-      } catch (err) {
+        log("scheduled", await enqueueDueJobs(db, SCHEDULE_OPTIONS));
+        // The department store coverage view is refreshed at most hourly, off
+        // the request path (Departments plan D5).
+        log("department-stores-refreshed", { refreshed: await refreshDepartmentStores(db) });
+      } catch (error) {
+        log("schedule-failed", { error: String((error && error.stack) || error) });
+      }
+      // Price alerts and the weekly digest describe prices already in the
+      // catalog, so they run beside the queue instead of after a job.
+      try {
+        const alerts = await runAlerts(db, sender);
+        jobState.alertsSent = alerts?.alerts.sent ?? 0;
+        jobState.digestSent = alerts?.digest.sent ?? 0;
+      } catch (error) {
         // A mail failure must never stop ingestion.
-        log("alerts-failed", { error: String(err) });
+        log("alerts-failed", { error: String(error) });
+      }
+      for (let waited = 0; waited < SCHEDULE_EVERY_MS && !stopping; waited += IDLE_POLL_MS) {
+        await new Promise((resolve) => setTimeout(resolve, IDLE_POLL_MS));
       }
     }
+  })();
+
+  // The heartbeat writes on its own interval, independent of the queue. If the
+  // timer fires late, the event loop was blocked (a synchronous rebuild, a GC
+  // pause): skip the write so the stamp ages and alerting sees the stall
+  // instead of a fresh timestamp that hides it.
+  let lastHeartbeatTick = Date.now();
+  const heartbeatTimer = setInterval(() => {
+    const tickedAt = Date.now();
+    const late = tickedAt - lastHeartbeatTick - HEARTBEAT_EVERY_MS;
+    lastHeartbeatTick = tickedAt;
+    if (late > HEARTBEAT_EVERY_MS) {
+      log("heartbeat-skipped", { lateMs: late });
+      return;
+    }
     heartbeat({
-      state: imageState.stored > 0 ? "storing-images" : "idle",
-      lastJobs: outcomes.length,
+      state: imageState.stored > 0 ? "storing-images" : "working",
+      lastJobAt: jobState.lastJobAt,
+      lastJobs: jobState.lastJobs,
       imagesStored: imageState.stored,
       imagesPending: imageState.pending,
       enrichedDecided: enrichState.decided,
       enrichedCategorised: enrichState.categorised,
       enrichmentDone: enrichState.done,
-      alertsSent: alerts?.alerts.sent ?? 0,
-      digestSent: alerts?.digest.sent ?? 0,
+      alertsSent: jobState.alertsSent,
+      digestSent: jobState.digestSent,
     });
-    if (outcomes.length === 0) {
-      await new Promise((resolve) => setTimeout(resolve, IDLE_POLL_MS));
-    }
-  }
+  }, HEARTBEAT_EVERY_MS);
 
   await catalogTask;
   await imageTask;
   await enrichmentTask;
   await rematchTask;
   await repairTask;
+  await poolTask;
+  await scheduleTask;
+  clearInterval(heartbeatTimer);
   await db.close();
 }
 

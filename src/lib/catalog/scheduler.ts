@@ -322,8 +322,18 @@ export interface IngestJob {
  * per-SKU refresh: the refresh queue refills faster than one worker drains it,
  * so a sweep ordered purely by run_after could sit behind thousands of price
  * refreshes and never run.
+ *
+ * `excludeRetailers` names the retailers that already have a job in flight in
+ * the caller's pool, so two slots never run the same retailer at once. It is
+ * a filter on the claim, not a batch: the next claim after a short job skips
+ * only the retailers that are still running.
  */
-export async function claimJob(db: CatalogDb, workerId: string, now = new Date()): Promise<IngestJob | null> {
+export async function claimJob(
+  db: CatalogDb,
+  workerId: string,
+  now = new Date(),
+  excludeRetailers: string[] = [],
+): Promise<IngestJob | null> {
   const lockUntil = new Date(now.getTime() + 30 * 60 * 1000);
   await db.query(
     `update ingest_jobs
@@ -341,8 +351,11 @@ export async function claimJob(db: CatalogDb, workerId: string, now = new Date()
        from retailers r
       where j.retailer_id = r.id
         and j.id = (
-          select id from ingest_jobs j2
+          select j2.id
+            from ingest_jobs j2
+            join retailers r2 on r2.id = j2.retailer_id
            where j2.status = 'queued' and j2.run_after <= $3::timestamptz
+             and not (r2.slug = any($4::text[]))
            order by case j2.kind when 'full' then 0 when 'delta' then 1 else 2 end,
                     -- A lane with no fresh offer is the one that most needs its
                     -- sweep: it contributes nothing to the catalog, while a
@@ -361,10 +374,10 @@ export async function claimJob(db: CatalogDb, workerId: string, now = new Date()
                     end,
                     j2.run_after
            limit 1
-           for update skip locked
+           for update of j2 skip locked
         )
      returning j.id, j.retailer_id, r.slug as retailer_slug, j.kind, j.product_id, j.attempts`,
-    [workerId, lockUntil.toISOString(), now.toISOString()],
+    [workerId, lockUntil.toISOString(), now.toISOString(), excludeRetailers],
   );
   return rows[0] ?? null;
 }
