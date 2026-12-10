@@ -802,3 +802,33 @@ describe("P1.6 — an image cookie never crosses stores or egresses", () => {
     expect(sent[2]).toContain("__cf_bm=blink-only");
   });
 });
+
+describe("P1.6 — a deploy restart stops the image queue at once", () => {
+  it("returns on abort instead of waiting out the row's 90 s fetch budget", async () => {
+    const imageId = await addImage("https://cdn.shopify.com/s/files/1/2/abort.png");
+    const controller = new AbortController();
+    const fetchMock = vi.fn(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 5_000));
+      return response(await photo());
+    });
+    const started = Date.now();
+    const running = processPendingImages(db, {
+      batchSize: 5,
+      dir,
+      fetchImpl: fetchMock,
+      resolve: publicResolver,
+      signal: controller.signal,
+    });
+    setTimeout(() => controller.abort(), 50);
+    const result = await running;
+    expect(Date.now() - started).toBeLessThan(2_000);
+    const row = await db.query<{ status: string; last_error: string | null }>(
+      "select status, last_error from images where id = $1",
+      [imageId],
+    );
+    // The row goes back to the queue so the next process claims it.
+    expect(row.rows[0].status).toBe("pending");
+    expect(row.rows[0].last_error).toBe("stopped");
+    expect(result.retry).toBeGreaterThanOrEqual(1);
+  });
+});
