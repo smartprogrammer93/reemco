@@ -221,6 +221,29 @@ describe("ingest scheduler", () => {
     for (const job of jobs.rows) expect(job.product_id).not.toBeNull();
   });
 
+  it("enqueues one refresh job when a store holds two offers on one product", async () => {
+    // Two ranked rows for the same (retailer, product) in one INSERT violate
+    // the live-job unique index, which failed the whole refresh lane.
+    await seedCatalog(1);
+    const product = await db.query<{ id: string }>("select id from products limit 1");
+    await db.query(
+      `insert into offers (retailer_id, product_id, external_id, source_url, price_kwd, in_stock, fetched_at)
+       values ($1, $2, 'sku-1-dup', 'https://blink.com.kw/products/sku-1-dup', 10.000, true, $3)`,
+      [blinkId, product.rows[0]!.id, "2026-12-06T08:00:00Z"],
+    );
+    const result = await enqueueDueJobs(db, {
+      now: new Date("2026-12-06T09:00:00Z"),
+      refreshTopPerStore: 10,
+      maxRefreshJobs: 100,
+    });
+    expect(result.refresh).toBe(1);
+    const jobs = await db.query<{ product_id: string }>(
+      "select product_id from ingest_jobs where kind = 'refresh'",
+    );
+    expect(jobs.rows).toHaveLength(1);
+    expect(jobs.rows[0]?.product_id).toBe(product.rows[0]!.id);
+  });
+
   it("skips a refresh pair that was refreshed inside the interval", async () => {
     await seedCatalog(2);
     await enqueueDueJobs(db, { now: new Date("2026-12-06T09:00:00Z"), refreshTopPerStore: 100 });
