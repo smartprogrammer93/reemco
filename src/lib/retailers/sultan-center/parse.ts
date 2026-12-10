@@ -77,6 +77,18 @@ function priceOf(row: SultanRow): { price?: string; wasPrice?: string } {
   return { price: kwd3(regular) };
 }
 
+/**
+ * The size a product slug ends in ("...-100-g", "...-2-l", "...-1-kg"). The
+ * app's rows sometimes publish an empty measurement while the slug still names
+ * the size; without it the 100 g and 150 g rows share one matcher title and
+ * merge. REEA-1891.
+ */
+function sizeFromSlug(slug: string): string | undefined {
+  const match = /(?:^|-)(\d+(?:\.\d+)?)-?(kg|g|ml|l|cl|oz|pcs|pieces?|pack|x\d+)$/i.exec(slug);
+  if (!match) return undefined;
+  return `${match[1]} ${match[2].toLowerCase()}`.trim();
+}
+
 /** Parse one category-scoped product page into catalog items. */
 export function parseSultanProducts(payload: unknown, options: SultanParseOptions): RawProduct[] {
   const rows = (payload as { products?: { product_list?: SultanRow[] } })?.products?.product_list;
@@ -92,7 +104,8 @@ export function parseSultanProducts(payload: unknown, options: SultanParseOption
 
     const identities: ProductIdentity[] = [{ kind: "sku", value: sku, scope: "retailer" }];
     const attributes: Record<string, string> = {};
-    if (row.product_measurement) attributes.size = row.product_measurement;
+    const size = row.product_measurement?.trim() || sizeFromSlug(slug);
+    if (size) attributes.size = size;
     attributes.category = options.categoryName;
 
     out.push({
