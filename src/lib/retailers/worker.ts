@@ -259,28 +259,34 @@ async function runFullSweep(
   options: WorkerOptions,
   errors: string[],
   fetcher: PoliteFetcher,
+  job: IngestJob,
 ): Promise<void> {
-  // A full sweep that a deploy interrupted resumes where it stopped: offers
-  // already stored inside the sweep window are skipped by the ingester, so the
-  // next attempt reads only what is still missing instead of restarting the
-  // whole catalog.
+  // Only a resumed sweep skips what an earlier attempt already stored: the
+  // cut-off is that job's first claim time, so the offers written before the
+  // restart are not read again. A fresh daily sweep has no cut-off, so every
+  // item it downloads is stored: the listing page is already paid for, and a
+  // price change on day two must reach the catalog (the old 24-hour window
+  // discarded exactly those prices).
   // REEA-1891 item 4 — an offer whose product has no image row is re-read even
-  // inside the sweep window: the last attempt stored the price but no photo
-  // (an image-less listing, or a resume that skipped the item), and skipping
-  // it again would leave the gap. Pending rows are not re-read; the image
-  // worker owns those.
-  const recent = await db.query<{ external_id: string }>(
-    `select o.external_id from offers o
-      where o.retailer_id = $1
-        and o.fetched_at > now() - interval '24 hours'
-        and exists (select 1 from images i where i.product_id = o.product_id)`,
-    [retailerId],
-  );
+  // inside a resume window: the last attempt stored the price but no photo (an
+  // image-less listing, or a resume that skipped the item), and skipping it
+  // again would leave the gap. Pending rows are not re-read; the image worker
+  // owns those.
+  const recent =
+    job.resumed && job.first_claimed_at
+      ? await db.query<{ external_id: string }>(
+          `select o.external_id from offers o
+            where o.retailer_id = $1
+              and o.fetched_at > $2::timestamptz
+              and exists (select 1 from images i where i.product_id = o.product_id)`,
+          [retailerId, job.first_claimed_at],
+        )
+      : null;
   const ctx = createIngestContext(fetcher, {
     log: options.log,
     signal: options.signal,
     now: options.now,
-    recentExternalIds: new Set(recent.rows.map((row) => row.external_id)),
+    ...(recent ? { recentExternalIds: new Set(recent.rows.map((row) => row.external_id)) } : {}),
   });
   await runSweep(db, source, retailerId, runId, counters, options, errors, source.listProducts(ctx));
 }
@@ -432,7 +438,7 @@ export async function runIngestJob(
     fetcher = fetcherFor(source, options, fetchers);
     baseline = { ...fetcher.stats };
     if (job.kind === "full") {
-      await runFullSweep(db, source, retailer.id, runId, counters, options, errors, fetcher);
+      await runFullSweep(db, source, retailer.id, runId, counters, options, errors, fetcher, job);
     } else if (job.kind === "delta") {
       await runDeltaSweep(db, source, retailer.id, runId, counters, options, errors, fetcher);
     } else {

@@ -65,7 +65,6 @@ export const bathBodyWorksSource: RetailerSource = {
       ctx.log("bath-body-works: index page parsed", { page, records: items.length, total });
       if (items.length === 0) break;
       for (const item of items) {
-        if (ctx.hasRecentOffer?.(item.externalId)) continue;
         yield item;
       }
       if ((page + 1) * PAGE_SIZE >= total) break;

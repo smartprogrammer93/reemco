@@ -109,17 +109,18 @@ export interface IngestContext {
   log(message: string, data?: Record<string, unknown>): void;
   signal?: AbortSignal;
   /**
-   * Whether this retailer already holds a fresh offer for `externalId`
-   * (fetched inside the sweep window). A full sweep that was interrupted
-   * resumes where it stopped instead of re-reading the catalog from the top:
-   * the ingester skips that item and the stored offer keeps its last
-   * observation. Undefined outside a sweep (e.g. on an hourly refresh).
+   * Whether an earlier attempt of this same resumed sweep already stored
+   * `externalId`. Only a resumed sweep sets it; a fresh daily sweep has no
+   * cut-off and stores everything it downloads. An ingester uses it to skip an
+   * extra per-item detail fetch, never to discard a listing item it already
+   * paid for. Undefined outside a resumed sweep (and on an hourly refresh).
    */
   hasRecentOffer?(externalId: string): boolean;
   /**
-   * The same window as ids, so a source whose offer ids are
-   * `<model>:<variant>` can skip a listing page before paying for it when any
-   * of that model's variants is already stored. Undefined outside a sweep.
+   * The same set as ids, so a source whose offer ids are `<model>:<variant>`
+   * can skip a listing page before paying for it when any of that model's
+   * variants was already stored by this resumed sweep. Undefined outside a
+   * resumed sweep.
    */
   recentExternalIds?: ReadonlySet<string>;
 }

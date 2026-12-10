@@ -90,7 +90,6 @@ export const bestSource: RetailerSource = {
       for (const [offset, payload] of payloads.entries()) {
         const items = parseOccSearch(payload, fetchedAt);
         for (const item of items) {
-          if (ctx.hasRecentOffer?.(item.externalId)) continue;
           seen += 1;
           yield item;
         }

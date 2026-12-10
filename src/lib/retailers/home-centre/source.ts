@@ -222,7 +222,6 @@ export const homeCentreSource: RetailerSource = {
         for (const item of items) {
           if (seen.has(item.externalId)) continue;
           seen.add(item.externalId);
-          if (ctx.hasRecentOffer?.(item.externalId)) continue;
           yield item;
         }
       }
