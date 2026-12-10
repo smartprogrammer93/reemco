@@ -70,7 +70,7 @@ export const STRONG_CLASSES: readonly ClassRule[] = [
   {
     slug: "laptops",
     pattern: /\b(laptops?|note ?books?|notebooks?|macbooks?|chromebooks?|desktops?|all in one (?:pcs?|computers?|desktops?)|imacs?|mac mini|mac studio|mac pro)\b|لابتوب|حاسوب/i,
-    exclude: /\b(notebook (?:a[45]|ruled|lined|grid|hardcover|softcover|wirebound|spiral)|notebook paper|composition notebook|exercise book|backpacks?|laptop bags?|laptop sleeves?|laptop cases?|microshield|sleeves?|shells?|skins?|covers?|webcams?|ink|toner|seasonings?|soup|sauce|mixes?|spices?|cables?|hubs?|splitters?|adapters?)\b/i,
+    exclude: /\b(notebook (?:a[45]|ruled|lined|grid|hardcover|softcover|wirebound|spiral)|notebook paper|composition notebook|exercise book|backpacks?|laptop bags?|laptop sleeves?|laptop cases?|messenger bags?|microshield|sleeves?|shells?|skins?|covers?|webcams?|ink|toner|seasonings?|soup|sauce|mixes?|spices?|cables?|hubs?|splitters?|adapters?)\b/i,
   },
   {
     slug: "tablets",
@@ -79,8 +79,8 @@ export const STRONG_CLASSES: readonly ClassRule[] = [
   },
   {
     slug: "electronics-accessories",
-    pattern: /\b(toner\s?cartridges?|ink\s?cartridges?|ink\s?bottles?|ink|inkjet|laserjet|deskjet|printers?|print supplies?|mice|mouse|keyboards?|mouse pads?|webcams?|routers?|mesh|modems?|switches?|network switches?|hubs?|card readers?|flash drives?|memory cards?|sd cards?|external ssds?|ssds?|hard drives?|power stations?|solar panels?|power strips?|extension leads?|surge protectors?|shredders?|cables?|charging cables?|sync cables?|usb cables?|mounts?|car mounts?|phone holders?|airtags?|air tags?|multi ?adaptors?|adaptors?|adapters?|batter(?:y|ies)|wan|lan)\b/i,
-    exclude: /\b(mickey|minnie|swim|pool|character|plush|gaming chairs?|gaming desks?|switches? (?:for|cover)|light switches?|battery operated|battery-powered|batteries included|cable ties?|cable clips?|cable organizers?|zip ties?|cable locks?|bike locks?|padlocks?|locks?|ink colou?rs?|ballpoint|pens?|pencils?|bp monitors?|blood pressure|heart rate|glucose|baby monitors?|temperature|humidity)\b/i,
+    pattern: /\b(toner\s?cartridges?|ink\s?cartridges?|ink\s?bottles?|ink|inkjet|laserjet|deskjet|printers?|print supplies?|mice|mouse|keyboards?|mouse pads?|webcams?|routers?|mesh|modems?|switches?|network switches?|hubs?|card readers?|flash drives?|memory cards?|sd cards?|external ssds?|ssds?|hard drives?|power stations?|solar panels?|power strips?|extension leads?|surge protectors?|shredders?|cables?|charging cables?|sync cables?|usb cables?|mounts?|car mounts?|phone holders?|airtags?|air tags?|multi ?adaptors?|adaptors?|adapters?|batter(?:y|ies)|wan|lan|trackers?|power extensions?)\b/i,
+    exclude: /\b(mickey|minnie|swim|pool|character|plush|gaming chairs?|gaming desks?|switches? (?:for|cover)|light switches?|battery operated|battery-powered|batteries included|cable ties?|cable clips?|cable organizers?|zip ties?|cable locks?|bike locks?|padlocks?|locks?|ink colou?rs?|ballpoint|pens?|pencils?|bp monitors?|blood pressure|heart rate|glucose|baby monitors?|temperature|humidity|fitness trackers?|activity trackers?|health trackers?|sleep trackers?|galaxy rings?|smart rings?)\b/i,
   },
   {
     slug: "headphones",
@@ -198,7 +198,7 @@ export const STRONG_CLASSES: readonly ClassRule[] = [
   {
     slug: "grocery",
     pattern: /\b(chips?|crisps?|potato chips?|chocolate|chocolates?|biscuits?|cookies?|candy|candies?|jelly|jellies|wafer|wafers|noodles?|ramen|pasta|instant noodles?|rice|flour|sugar|sweeteners?|stevia|tea|coffee|juice|cheese|yogurt|yoghurt|labneh|kefir|laban|bread|bakery|buns?|croissants?|dates?|nuts?|honey|jam|sauce|ketchup|mayonnaise|dressing|relish|oil|vinegar|cereal|cereals?|snacks?|frozen|fresh|meat|chicken|beef|lamb|mutton|fish|seafood|shrimp|prawns|eggs?|butter|milk powder|coconut milk|flat white)\b|رز|أرز|زيت|حليب|ماء|طحين|سكر|شاي|قهوة|تمر|فواكه|خضار/i,
-    exclude: /\b(tea tree|tea bags? (?:holder|box)|coffee table|coffee maker|coffee machine|coffee spoons?|spoons?|forks?|knives|cutlery|milk frother|milk chocolate bar|gift cards?|vouchers?|cat food|dog food|pet food|kitten|puppy|pets?|stickers?|epoxy|decal|oud|attar|perfume oil|fragrance oil|essential oil|body oils?|hair oils?|mct oil|lip therapy|petroleum jelly|vaseline)\b/i,
+    exclude: /\b(tea tree|tea bags? (?:holder|box)|coffee table|coffee maker|coffee machine|coffee spoons?|spoons?|forks?|knives|cutlery|milk frother|milk chocolate bar|gift cards?|vouchers?|cat food|dog food|pet food|kitten|puppy|pets?|stickers?|epoxy|decal|oud|attar|perfume oil|fragrance oil|essential oil|body oils?|hair oils?|drills?|hammer drills?|bits?|tools?|mct oil|lip therapy|petroleum jelly|vaseline)\b/i,
   },
 ];
 
