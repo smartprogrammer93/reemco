@@ -50,6 +50,23 @@ describe("sultan center parse", () => {
     expect(items[0].attributes).toEqual({ size: "1 kg", category: "Fruits" });
   });
 
+  it("falls back to the slug's size when the row publishes no measurement", () => {
+    const items = parseSultanProducts(
+      {
+        products: {
+          total: "2",
+          product_list: [
+            { name: "Sebamed Baby Cleansing Bar", slug: "sebamed-baby-cleansing-bar-100-g", sku: "1", price: "0.930", is_in_stock: "1" },
+            { name: "Sebamed Baby Cleansing Bar 150 g", slug: "sebamed-baby-cleansing-bar-150-g", sku: "2", price: "1.210", is_in_stock: "1" },
+          ],
+        },
+      },
+      options,
+    );
+    expect(items[0].attributes?.size).toBe("100 g");
+    expect(items[1].attributes?.size).toBe("150 g");
+  });
+
   it("uses the running special price and keeps the regular price as the strikethrough", () => {
     const items = parseSultanProducts(
       {
