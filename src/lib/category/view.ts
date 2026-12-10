@@ -30,6 +30,7 @@ import { adaptivePriceBuckets, parsePriceBucket, priceInBucket } from "@/lib/sea
 import { localizedUpdatedFor } from "@/lib/relative-time";
 import { categoryCopy, fillCategoryCopy, guideFor, kuwaitStorePhrase, productCountLabel, storeCountLabel } from "@/lib/category/copy";
 import type { Locale } from "@/lib/i18n";
+import { categoryViewHref, type CategorySort } from "./href";
 import {
   filterRowOf,
   type CatalogCategory,
@@ -38,7 +39,8 @@ import {
   type CategoryRead,
 } from "@/lib/catalog/categories-read";
 
-export type CategorySort = "relevance" | "price" | "price_desc" | "drop" | "stores";
+export type { CategorySort } from "./href";
+export { categoryViewHref, toggleCategoryFacet } from "./href";
 
 export interface CategoryStore {
   name: string;
@@ -280,30 +282,6 @@ export function isDeepBrowsePage(
   return (Number.isInteger(page) && page > 1) || raw.all === "1" || raw.all === "true";
 }
 
-export function categoryViewHref(input: {
-  locale: Locale;
-  slug: string;
-  filters?: Record<string, string[]>;
-  sort?: CategorySort;
-  page?: number;
-  showAll?: boolean;
-  /** `/d/<department>` for the department category page; `/c` by default. */
-  basePath?: string;
-  /** A page-level department scope to keep (a store page dept scope). */
-  dept?: string | null;
-}): string {
-  const params = new URLSearchParams();
-  if (input.dept) params.set("dept", input.dept);
-  if (input.sort !== undefined && input.sort !== "relevance") params.set("sort", input.sort);
-  for (const [id, values] of Object.entries(input.filters ?? {})) {
-    if (values.length > 0) params.set(id, values.join(","));
-  }
-  if (input.page !== undefined && input.page > 1) params.set("page", String(input.page));
-  if (input.showAll) params.set("all", "1");
-  const qs = params.toString();
-  return `${input.basePath ?? "/c"}/${input.slug}${qs ? `?${qs}` : ""}`;
-}
-
 /** The one batch endpoint the category sentinel fetches; the client adds `page`. */
 export function categoryBatchEndpoint(
   view: Pick<
@@ -323,18 +301,6 @@ export function categoryBatchEndpoint(
   }
   params.set("l", view.locale);
   return `/api/listing?${params.toString()}`;
-}
-
-export function toggleCategoryFacet(
-  filters: Record<string, string[]>,
-  id: string,
-  value: string,
-): Record<string, string[]> {
-  const current = filters[id] ?? [];
-  const next = current.includes(value)
-    ? current.filter((entry) => entry !== value)
-    : [...current, value];
-  return { ...filters, [id]: next };
 }
 
 function priceOf(product: CategoryProduct): number {

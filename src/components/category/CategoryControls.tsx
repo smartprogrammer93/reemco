@@ -5,7 +5,7 @@ import { useState, useTransition } from "react";
 import { ActiveFilterChips, FilterSheet, type ActiveFilterChip, type FilterFacet } from "@/components/ds";
 import { categoryCopy } from "@/lib/category/copy";
 import type { CategorySort, CategoryView } from "@/lib/category/view";
-import { categoryViewHref, toggleCategoryFacet } from "@/lib/category/view";
+import { categoryViewHref, toggleCategoryFacet } from "@/lib/category/href";
 import { localeHref } from "@/lib/locale-url";
 
 /**
