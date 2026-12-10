@@ -47,6 +47,9 @@ export const IMAGE_CLAIM_LEASE_MINUTES = 15;
 export const PER_HOST_IMAGE_CONCURRENCY = 2;
 /** Minimum gap between two request starts to one image host (5/s). */
 export const PER_HOST_IMAGE_MIN_GAP_MS = 200;
+/** Per-row budget for one photo, including a challenged store's two browser
+ *  navigations. Past it the row goes back to retry and the slot is freed. */
+export const IMAGE_ROW_DEADLINE_MS = 90_000;
 /** Refusals from one image host before its remaining rows are parked for the
  *  day: a host that said no five times will say no to the next thousand too. */
 export const HOST_REFUSAL_LIMIT = 5;
@@ -726,6 +729,13 @@ export interface ImageBatchOptions extends ImageStoreOptions {
   batchSize?: number;
   concurrency?: number;
   signal?: AbortSignal;
+  /**
+   * Per-row deadline. A photo fetch that never settles (a store proxy accepts
+   * the connection and never answers) would otherwise hold its host slot and
+   * the whole batch forever. At the deadline the row is marked retry and the
+   * slot is freed; the abandoned fetch may still write `stored` if it lands.
+   */
+  rowTimeoutMs?: number;
 }
 
 export interface ImageBatchResult {
@@ -980,15 +990,37 @@ export async function processPendingImages(
       }
       await acquireHost(host, hostLimit(row));
       await paceHost(host);
+      const rowTimeoutMs = options.rowTimeoutMs ?? IMAGE_ROW_DEADLINE_MS;
       let reason = "";
       try {
-        const outcome = await storeImageRow(db, row, {
+        const settled = storeImageRow(db, row, {
           ...options,
-          onOutcome: (_row, settled, why) => {
-            options.onOutcome?.(_row, settled, why);
+          onOutcome: (_row, outcome, why) => {
+            options.onOutcome?.(_row, outcome, why);
             reason = why;
           },
         });
+        const outcome = await Promise.race([
+          settled,
+          new Promise<"retry">((resolve) => setTimeout(() => resolve("retry"), rowTimeoutMs)),
+        ]);
+        if (outcome === "retry" && reason === "") {
+          // The photo fetch never settled inside the row's budget. Hand the row
+          // back so the queue does not hold it as claimed, and free this slot
+          // now; the abandoned fetch may still land and write `stored`.
+          await db.query(
+            `update images
+                set status = 'pending', claimed_at = null, last_error = 'timeout'
+              where id = $1 and status = 'pending'`,
+            [row.id],
+          );
+          options.log?.("image-row-timeout", {
+            image: row.id,
+            retailer: row.retailer_slug,
+            url: row.source_url,
+            ms: rowTimeoutMs,
+          });
+        }
         if (outcome === "stored") {
           result.stored += 1;
         } else if (outcome === "retry") {

@@ -134,7 +134,7 @@ type PageLike = {
   url(): string;
   on?(event: string, handler: (response: PageResponse) => void): void;
   waitForResponse?(predicate: (response: PageResponse) => boolean): Promise<PageResponse>;
-  evaluate<T>(script: (arg?: string) => T, arg?: string): Promise<T>;
+  evaluate<T>(script: (arg?: string) => T | Promise<T>, arg?: string): Promise<T>;
   close(): Promise<void>;
 };
 
@@ -696,6 +696,20 @@ const IMAGE_CHALLENGE_WAIT_MS = 10_000;
  *  path instead of holding it indefinitely. */
 const IMAGE_QUICK_FETCH_MS = 2_500;
 
+/** Budget for the in-page fetch itself. The page's own `fetch` has no timeout,
+ *  so a store proxy that accepts the connection and never answers would hold
+ *  the image slot forever; the abort ends it and the navigation path takes
+ *  over. */
+const IMAGE_IN_PAGE_FETCH_MS = 8_000;
+
+/** Bound a browser protocol call: a wedged page cannot hold an image slot. */
+function withDeadline<T>(promise: Promise<T>, ms: number, fallback: T): Promise<T> {
+  return Promise.race([
+    promise,
+    new Promise<T>((resolve) => setTimeout(() => resolve(fallback), ms)),
+  ]);
+}
+
 /** Wait until the document is no longer the block/challenge shell. An image
  *  document has no title; the challenge shell keeps one until it is solved.
  *  The title is checked before the first pause: a direct image document is
@@ -703,7 +717,7 @@ const IMAGE_QUICK_FETCH_MS = 2_500;
 async function waitForImageDocument(page: PageLike, budgetMs: number): Promise<void> {
   const deadline = Date.now() + budgetMs;
   for (;;) {
-    const title = await page.title().catch(() => "");
+    const title = await withDeadline(page.title().catch(() => ""), 3_000, "");
     if (!title || !BLOCK_MARKERS.test(title)) return;
     if (Date.now() >= deadline) return;
     await sleep(250);
@@ -716,17 +730,31 @@ async function readImageDataUrl(
   page: PageLike,
   url: string,
 ): Promise<{ bytes: Buffer; contentType: string } | null> {
-  const dataUrl = await page.evaluate(async (src?: string) => {
-    const res = await fetch(String(src), { credentials: "include" });
-    if (!res.ok) return "";
-    const blob = await res.blob();
-    return await new Promise<string>((resolve) => {
-      const reader = new FileReader();
-      reader.onload = () => resolve(String(reader.result));
-      reader.onerror = () => resolve("");
-      reader.readAsDataURL(blob);
-    });
-  }, url);
+  // The in-page fetch carries its own abort (the same budget as the outer
+  // race), so a stalled proxy connection cannot keep the evaluate pending.
+  const dataUrl = await withDeadline(
+    page.evaluate(async (src?: string) => {
+      try {
+        const res = await fetch(String(src), {
+          credentials: "include",
+          signal: AbortSignal.timeout(8000),
+        });
+        if (!res.ok) return "";
+        const blob = await res.blob();
+        return await new Promise<string>((resolve) => {
+          const reader = new FileReader();
+          reader.onload = () => resolve(String(reader.result));
+          reader.onerror = () => resolve("");
+          reader.readAsDataURL(blob);
+        });
+      } catch {
+        // An aborted fetch falls through to the navigation path.
+        return "";
+      }
+    }, url),
+    IMAGE_IN_PAGE_FETCH_MS + 2_000,
+    "",
+  );
   if (!dataUrl.startsWith("data:")) return null;
   const comma = dataUrl.indexOf(",");
   const contentType = dataUrl.slice(5, comma).split(";")[0] || "application/octet-stream";
@@ -751,14 +779,18 @@ async function readImageElement(
       return same && type.startsWith("image/");
     })
     .catch(() => null);
-  await page
-    .evaluate((src) => {
-      const img = document.createElement("img");
-      img.src = String(src);
-      img.style.display = "none";
-      document.body?.appendChild(img);
-    }, url)
-    .catch(() => undefined);
+  await withDeadline(
+    page
+      .evaluate((src) => {
+        const img = document.createElement("img");
+        img.src = String(src);
+        img.style.display = "none";
+        document.body?.appendChild(img);
+      }, url)
+      .catch(() => undefined),
+    budgetMs,
+    undefined,
+  );
   const response = await Promise.race([
     answered,
     new Promise<null>((resolve) => setTimeout(() => resolve(null), budgetMs)),
@@ -766,7 +798,7 @@ async function readImageElement(
   if (!response) return null;
   const type = (response.headers()["content-type"] ?? "").split(";")[0].trim().toLowerCase();
   if (!type.startsWith("image/")) return null;
-  const bytes = await response.body().catch(() => Buffer.alloc(0));
+  const bytes = await withDeadline(response.body().catch(() => Buffer.alloc(0)), 10_000, Buffer.alloc(0));
   return bytes.length > 0 ? { bytes, contentType: type } : null;
 }
 
@@ -780,7 +812,7 @@ async function readNavigationImage(
   if (!response || response.status() !== 200) return null;
   const declared = (response.headers()["content-type"] ?? "").split(";")[0].trim().toLowerCase();
   if (!declared.startsWith("image/")) return null;
-  const bytes = await response.body();
+  const bytes = await withDeadline(response.body(), 10_000, Buffer.alloc(0));
   if (bytes.length === 0) return null;
   return { bytes, contentType: declared };
 }
@@ -867,7 +899,7 @@ export async function headlessImageBytes(
         });
         const capturedImage = async (): Promise<{ bytes: Buffer; contentType: string } | null> => {
           if (captured.length === 0) return null;
-          const answers = await Promise.all(captured);
+          const answers = await withDeadline(Promise.all(captured), 5_000, []);
           return answers.filter((answer): answer is { bytes: Buffer; contentType: string } => answer !== null).pop() ?? null;
         };
         const response = await page.goto(url, { waitUntil: "domcontentloaded", timeout: 30_000 });
