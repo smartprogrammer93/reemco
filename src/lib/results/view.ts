@@ -38,7 +38,7 @@ import { facetSpecsOf } from "@/lib/search/facets";
 import { adaptivePriceBuckets, parsePriceBucket, priceInBucket } from "@/lib/search/price-buckets";
 import { isUnitPriceDepartment, lowestUnitPrice, type UnitPrice } from "@/lib/catalog/pack";
 import { storeArtOf } from "@/lib/stores/tiles";
-import { colourLabel, genderLabel, isColour } from "@/lib/catalog/variant-labels";
+import { colourKey, colourLabel, genderLabel } from "@/lib/catalog/variant-labels";
 import { discountPercent, type Locale } from "@/components/ds/format";
 import { kuwaitStoreCountPhrase, productCountPhrase } from "@/lib/count-nouns";
 import { localizedUpdatedFor } from "@/lib/relative-time";
@@ -634,7 +634,10 @@ function matchesFacet(card: ResultCard, id: string, value: string): boolean {
     case "gender":
       return card.gender === value;
     case "color":
-      return card.color === value || (card.colorOptions?.includes(value) ?? false);
+      return (
+        colourKey(card.color ?? "") === colourKey(value) ||
+        (card.colorOptions?.some((token) => colourKey(token) === colourKey(value)) ?? false)
+      );
     case "instock":
       return value === "in" ? card.inStock : true;
     case "warranty":
@@ -751,7 +754,7 @@ function buildFacets(
   }
 
   const storages = new Map<string, number>();
-  const colors = new Map<string, number>();
+  const colourKeys = new Set<string>();
   for (const card of cards) {
     // Count every variant the family carries, not only the lead card's
     // storage: the family card groups 256 GB / 512 GB / 1 TB / 2 TB into one
@@ -760,7 +763,8 @@ function buildFacets(
       storages.set(value, (storages.get(value) ?? 0) + 1);
     }
     for (const value of card.colorOptions ?? (card.color ? [card.color] : [])) {
-      colors.set(value, (colors.get(value) ?? 0) + 1);
+      const key = colourKey(value);
+      if (key) colourKeys.add(key);
     }
   }
   if (want("storage") && storages.size > 1) {
@@ -770,14 +774,18 @@ function buildFacets(
       options: [...storages.entries()].sort((a, b) => b[1] - a[1]).map(([value, count]) => ({ value, label: value.toUpperCase(), count })),
     });
   }
-  const colourValues = [...colors.entries()].filter(([value]) => isColour(value));
-  if (want("color") && colourValues.length > 1) {
+  if (want("color") && colourKeys.size > 1) {
     facets.push({
       id: "color",
       label: copy.color,
-      options: colourValues
-        .sort((a, b) => b[1] - a[1])
-        .map(([value, count]) => ({ value, label: colourLabel(value, locale), count })),
+      options: [...colourKeys]
+        .map((key) => ({
+          value: key,
+          label: colourLabel(key, locale),
+          count: countFacet(cards, "color", key),
+        }))
+        .filter((option) => option.count > 0)
+        .sort((a, b) => b.count - a.count || a.value.localeCompare(b.value)),
     });
   }
 

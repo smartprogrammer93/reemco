@@ -53,7 +53,7 @@ const COLOUR_AR: Record<string, string> = {
   ivory: "عاجي",
   maroon: "كستنائي",
   turquoise: "فيروزي",
-  cyan: "سماوي",
+  cyan: "سماوي فاتح",
   magenta: "أرجواني",
   olive: "زيتوني",
   lime: "ليموني",
@@ -76,6 +76,7 @@ const COLOUR_AR: Record<string, string> = {
   khaki: "كاكي",
   denim: "جينز",
   sky: "سماوي",
+  cyan2: "سماوي فاتح",
   ocean: "محيطي",
   forest: "حرجي",
   blush: "وردي فاتح",
@@ -112,17 +113,33 @@ function capitalise(value: string): string {
   return value.charAt(0).toUpperCase() + value.slice(1);
 }
 
+/** Synonyms that name the same colour collapse to one facet value. */
+const COLOUR_SYNONYMS: Record<string, string> = {
+  gray: "grey",
+  silver2: "silver",
+};
+
+/**
+ * The canonical facet value for a colour token: suffix digits removed,
+ * synonyms folded, and "" when the token is a raw variant code rather than a
+ * colour. Two tokens that name the same colour share one option (and one
+ * filter value), so the facet never shows the same colour twice.
+ */
+export function colourKey(value: string): string {
+  const key = normalize(value);
+  if (!(key in COLOUR_AR)) return "";
+  return COLOUR_SYNONYMS[key] ?? key;
+}
+
 /** True when the token names a colour we can label in both languages. */
 export function isColour(value: string): boolean {
-  return normalize(value) in COLOUR_AR;
+  return colourKey(value) !== "";
 }
 
 export function colourLabel(value: string, locale: Locale): string {
-  const key = normalize(value);
-  if (locale === "ar") {
-    return COLOUR_AR[key] ?? capitalise(key);
-  }
-  return capitalise(key);
+  const key = colourKey(value);
+  const label = key ? COLOUR_AR[key] ?? capitalise(key) : capitalise(normalize(value));
+  return label;
 }
 
 export function genderLabel(value: string, locale: Locale): string {

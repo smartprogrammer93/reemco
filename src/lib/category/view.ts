@@ -23,7 +23,7 @@ import { proxiedImageSrc } from "@/lib/image-proxy";
 import { categoryBySlug } from "@/lib/categories";
 import { retailerMarkSrc } from "@/lib/results/view";
 import { storeArtOf } from "@/lib/stores/tiles";
-import { colourLabel, isColour } from "@/lib/catalog/variant-labels";
+import { colourKey, colourLabel } from "@/lib/catalog/variant-labels";
 import { isAccessoryProduct } from "@/lib/search/ranking";
 import { listingKindOf } from "@/lib/search/head-noun";
 import { adaptivePriceBuckets, parsePriceBucket, priceInBucket } from "@/lib/search/price-buckets";
@@ -360,7 +360,7 @@ function matchesFacet(row: CategoryFilterRow, id: string, value: string): boolea
     case "storage":
       return row.storage === value;
     case "color":
-      return row.color === value;
+      return colourKey(row.color ?? "") === colourKey(value);
     case "instock":
       return value === "in";
     case "warranty":
@@ -466,12 +466,13 @@ export function buildFacets(
   }
 
   const storages = new Map<string, number>();
-  const colors = new Map<string, number>();
+  const colourKeys = new Set<string>();
   for (const row of others("storage")) {
     if (row.storage) storages.set(row.storage, (storages.get(row.storage) ?? 0) + 1);
   }
   for (const row of others("color")) {
-    if (row.color) colors.set(row.color, (colors.get(row.color) ?? 0) + 1);
+    const key = colourKey(row.color ?? "");
+    if (key) colourKeys.add(key);
   }
   if (storages.size > 1) {
     facets.push({
@@ -482,18 +483,18 @@ export function buildFacets(
         .map(([value, count]) => ({ value, label: value.toUpperCase(), count })),
     });
   }
-  const colourValues = [...colors.entries()].filter(([value]) => isColour(value));
-  if (colourValues.length > 1) {
+  if (colourKeys.size > 1) {
     facets.push({
       id: "color",
       label: copy.facet.color,
-      options: colourValues
-        .sort((a, b) => b[1] - a[1])
-        .map(([value, count]) => ({
-          value,
-          label: colourLabel(value, locale),
-          count,
-        })),
+      options: [...colourKeys]
+        .map((key) => ({
+          value: key,
+          label: colourLabel(key, locale),
+          count: countFacet(others("color"), "color", key),
+        }))
+        .filter((option) => option.count > 0)
+        .sort((a, b) => b.count - a.count || a.value.localeCompare(b.value)),
     });
   }
 
