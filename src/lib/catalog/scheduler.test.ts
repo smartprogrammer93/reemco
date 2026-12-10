@@ -244,6 +244,32 @@ describe("ingest scheduler", () => {
     expect(jobs.rows[0]?.product_id).toBe(product.rows[0]!.id);
   });
 
+  it("interleaves refresh jobs across stores instead of filling one store's lane", async () => {
+    // A tick ordered by retailer gave every job to the first store; the pool's
+    // free slots could not help because a retailer runs one job at a time.
+    await seedCatalog(2);
+    const other = await upsertRetailer(db, {
+      slug: "zeta",
+      name: "Zeta",
+      baseUrl: "https://zeta.com.kw",
+      sourceKind: "sitemap",
+      politeness: SHOPIFY_POLITENESS,
+    });
+    const otherRun = await startRun(db, other.id, "full");
+    await storeRawProduct(db, { retailerId: other.id, runId: otherRun }, item(100));
+    await storeRawProduct(db, { retailerId: other.id, runId: otherRun }, item(101));
+    const result = await enqueueDueJobs(db, {
+      now: new Date("2026-12-06T09:00:00Z"),
+      refreshTopPerStore: 10,
+      maxRefreshJobs: 2,
+    });
+    expect(result.refresh).toBe(2);
+    const jobs = await db.query<{ retailer_id: string }>(
+      "select retailer_id from ingest_jobs where kind = 'refresh'",
+    );
+    expect(new Set(jobs.rows.map((job) => job.retailer_id)).size).toBe(2);
+  });
+
   it("skips a refresh pair that was refreshed inside the interval", async () => {
     await seedCatalog(2);
     await enqueueDueJobs(db, { now: new Date("2026-12-06T09:00:00Z"), refreshTopPerStore: 100 });
